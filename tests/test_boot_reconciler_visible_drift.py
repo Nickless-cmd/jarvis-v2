@@ -331,7 +331,15 @@ def test_opslaget_bruger_FAKTISK_graensen(_lager, monkeypatch):
     _lager["raekker"] = [("autonomous-zombie", "running")]
     _lager["kendte"] = {}
     sbr._ryd_visible_drift(True)
-    assert _lager["sidste_parametre"] == (valgt.isoformat(), uden_omk.isoformat())
+    # Fjerde gren (17/11-2026) binder «nu» som TREDJE parameter. Den skal vaere
+    # et tidspunkt omkring nu — ikke endnu en graense. Binder man den til
+    # graensen i stedet, bliver `started_at > graense` sand for hver eneste
+    # levende koersel, og reconcileren bliver aggressiv.
+    from datetime import UTC as _UTC, datetime as _datetime
+    parametre = _lager["sidste_parametre"]
+    assert parametre[:2] == (valgt.isoformat(), uden_omk.isoformat())
+    tredje = _datetime.fromisoformat(parametre[2])
+    assert abs((tredje - _datetime.now(_UTC)).total_seconds()) < 60
 
 
 def test_TERMINAL_post_er_IKKE_et_fritagelsesbrev(_lager):

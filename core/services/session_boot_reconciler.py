@@ -301,7 +301,8 @@ def _ryd_visible_drift(enforced: bool) -> int:
     except Exception:
         return 0
     try:
-        graense = _drift_graense().isoformat()
+        nu = datetime.now(UTC)
+        graense = _drift_graense(nu).isoformat()
         with connect() as conn:
             # To tilstande, samme fravaers-bevis (25/9-2026):
             #  * `running` uden `finished_at` — processen doede midt i koerslen.
@@ -344,8 +345,30 @@ def _ryd_visible_drift(enforced: bool) -> int:
                 "     AND started_at < ?"
                 "     AND NOT EXISTS ("
                 "         SELECT 1 FROM costs c WHERE c.run_id = visible_runs.run_id))"
+                # FJERDE GREN (17/11-2026): `started_at` ligger i FREMTIDEN.
+                #
+                # Alle tre grene ovenfor spoerger «er den blevet gammel nok?» —
+                # og en fremtidsdato bliver aldrig aeldre. Maalt paa CT105:
+                # `autonomous-3747083662…` og `autonomous-875451ccba…` stod
+                # `running` med tom `finished_at` og `started_at` 2026-12-20,
+                # seks uger ude i fremtiden, uden EN `costs`-post. De matchede
+                # ingen gren og var zombier for evigt — ogsaa med
+                # kill-switchen slaaet til, fordi det er SQL'en der ikke ser
+                # dem, ikke flaget.
+                #
+                # En koersel der STARTER i fremtiden er per definition drift:
+                # enten er uret skaevt, eller raekken er skrevet forkert. Det er
+                # ikke et levende run, og alderen kan derfor ikke vaere beviset —
+                # denne gren spoerger om FORTEGNET, ikke om afstanden.
+                #
+                # `min(started_at, nu)` blev maalt og forkastet 17/11-2026:
+                # klampet til nu er `nu < nu - 6h` falsk, saa den fangede
+                # praecis lige saa lidt som de tre andre grene.
+                " OR ((status = 'running' OR status = 'recovering')"
+                "     AND (finished_at IS NULL OR finished_at = '')"
+                "     AND started_at > ?)"
                 ") LIMIT 200",
-                (graense, _uden_omkostning_graense().isoformat()),
+                (graense, _uden_omkostning_graense().isoformat(), nu.isoformat()),
             ).fetchall()
     except Exception as exc:
         logger.warning("session_boot_reconciler: visible-drift-opslag fejlede: %s", exc)

@@ -119,6 +119,37 @@ def test_graensen_er_praecis(db):
     assert db["stemplet"] == ["visible-lige-over"]
 
 
+def test_raekke_med_starttid_i_FREMTIDEN_ryddes(db):
+    """Fjerde gren (17/11-2026): en fremtidsdato bliver aldrig «gammel nok».
+
+    Maalt paa CT105: `autonomous-37470836622d4a74` og
+    `autonomous-875451ccbae946ae` stod `running` med tom `finished_at` og
+    `started_at` 2026-12-20 — seks uger ude i fremtiden — uden en eneste
+    `costs`-post. Alle tre grene kraevede `started_at < graense`, saa ingen af
+    dem matchede, og raekkerne var zombier for evigt.
+
+    `min(started_at, nu)` blev maalt og forkastet: klampet til nu er
+    `nu < nu - 6h` falsk. Kun `started_at > nu` fanger dem.
+    """
+    db["tilfoej"]("autonomous-37470836622d4a74", "running", -6 * 7 * 24 * 60)
+    assert sbr._ryd_visible_drift(True) == 1
+    assert db["stemplet"] == ["autonomous-37470836622d4a74"]
+
+
+def test_fremtidsgrenen_goer_IKKE_reconcileren_aggressiv(db):
+    """Modstykket, og den vigtigste halvdel: et run der lige er startet maa
+    stadig ikke roeres.
+
+    Binder man den nye parameter til en graense i stedet for til nu, bliver
+    `started_at > graense` sand for hver levende koersel. Derfor staar den
+    friske raekke her side om side med fremtids-raekken i SAMME sweep.
+    """
+    db["tilfoej"]("visible-ny", "running", 2)
+    db["tilfoej"]("autonomous-fremtid", "running", -60)
+    assert sbr._ryd_visible_drift(True) == 1
+    assert db["stemplet"] == ["autonomous-fremtid"]
+
+
 def test_den_SEKS_TIMERS_gren_gaelder_stadig(db):
     """Den gamle regel maa ikke forsvinde: et gammelt run MED omkostninger
     fanges stadig af alderen alene."""

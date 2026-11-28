@@ -202,12 +202,34 @@ export function opdel(blokke: readonly ContentBlock[], underArbejde = false, _sv
   // begyndte. -1 = serveren har ikke sagt det, og klienten gætter ikke.
   // The persisted code boundary survives legacy phase normalisation. Read
   // block metadata even when the historical row has no transient live lock.
-  let foersteSvar = blokke.findIndex((b) => b?.type === 'text' && b.code_answer_start)
+  // ── DEN TERMINALE LEVERANCE EJER GRÆNSEN (28/11-2026) ────────────────────
+  //
+  // Runtime's `delivery === 'terminal'` er det eksplicitte løfte om hvilken
+  // blok der ER slutsvaret — det signal der allerede åbner folden
+  // (`terminalContentVisible`). Grænsen brugte det ikke: den faldt på den
+  // FØRSTE `code_answer_start`, og så blev hver syntese før slutsvaret
+  // klassificeret som svar og stod uden for folden for evigt.
+  //
+  // MÅLT 28/11-2026 på forløbet `r0 → Syntese-A → R1 → Syntese-B → R2 →
+  // Syntese-C` (Bjørn: «foldet i code mode tager kun runder før foldet, det
+  // skal også tage synteserne før foldet»): med grænsen på A gav `opdel`
+  // `FOLD=[r0]`, `SVAR=[A,R1,B,R2,C]`. Med grænsen på den terminale C giver
+  // den `FOLD=[r0,A,R1,B,R2]`, `SVAR=[C]` — synteserne hører til i folden,
+  // og kun slutsvaret står uden for den.
+  //
+  // Grænsen er stadig MONOTON: den terminale blok kan ikke komme før de blokke
+  // den følger, så en senere blok kan ikke skubbe noget ind i folden bagud.
+  // Findes der ingen terminal-slot (ældre relay, chat mode), gælder den gamle
+  // regel uændret.
+  const terminalIndeks = blokke.findIndex((b) => b?.type === 'text' && b.delivery === 'terminal')
+  let foersteSvar = terminalIndeks >= 0
+    ? terminalIndeks
+    : blokke.findIndex((b) => b?.type === 'text' && b.code_answer_start)
   const explicitProtocol = blokke.some((b) => b?.type === 'text' && b.code_answer_protocol === 1)
   if (foersteSvar < 0 && !explicitProtocol) {
     foersteSvar = blokke.findIndex((b) => b?.type === 'text' && b.phase === 'final_answer')
   }
-  if (foersteSvar >= 0 && sidsteKald < 0) {
+  if (terminalIndeks < 0 && foersteSvar >= 0 && sidsteKald < 0) {
     // A plain multi-block reply has no work boundary to hide earlier prose.
     foersteSvar = blokke.findIndex((b) => b?.type === 'text')
   }

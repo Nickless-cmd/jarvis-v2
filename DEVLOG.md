@@ -1,3 +1,32 @@
+## 2026-11-28 — Foldet tager synteserne, ikke kun runderne (code mode)
+
+**MÅLT:** `opdel()` satte grænsen på den FØRSTE `code_answer_start`, ikke på den
+terminale leverance. På forløbet `r0 → Syntese-A → R1 → Syntese-B → R2 →
+Syntese-C` gav det `FOLD=[r0]`, `SVAR=[A,R1,B,R2,C]`: hver syntese stod uden
+for folden for evigt. Bjørn: «foldet i code mode tager kun runder før foldet,
+det skal også tage synteserne før foldet.»
+
+**RETTET:** grænsen er nu runtime's `delivery === 'terminal'` — det eksplicitte
+løfte om hvilken blok der ER slutsvaret, og det samme signal der allerede åbner
+folden (`terminalContentVisible`). Findes ingen terminal-slot (ældre relay,
+chat mode), gælder den gamle regel uændret. Grænsen er stadig monoton.
+
+**MÅLT EFTER:** `FOLD=[r0,A,R1,B,R2]`, `SVAR=[C]`. I Chromium: Syntese A og B
+ligger inde i `.rv-gruppe-ydre`, C står i `.rv-svar` uden for, og ved genåbning
+kommer A og B tilbage på deres pladser. Kronologien i DOM er
+`runde → syntese → runde → syntese`, så R1 lander mellem A og B.
+
+**HARNESS-FIXTUR RETTET:** `rundelivscyklus.tsx` stemplede Syntese-A som
+`final_answer`, altså målte den en verden hvor den FØRSTE syntese var
+slutsvaret. Fixturen følger nu kontrakten: kun C er `delivery: 'terminal'`.
+
+**VERIFICERET:** fuld suite 496 filer / 3.799 tests grøn; `tsc` ren; begge
+builds grønne.
+
+**ÅBENT:** den aktive rundelinjes fade-timing *inde i* folden er ikke målt
+præcist nok til at være erklæret løst — R1 og B monteres i samme frame ved
+trin 4. Det er næste måling, ikke en konklusion.
+
 # Development log
 ## 2026-11-27 — Late rounds keep their place; the active line hands over when its fade ends
 

@@ -347,7 +347,7 @@ class OllamaFollowupAdapter:
                         try:
                             r.close()
                         except Exception:
-                            logger.debug("watchdog socket already closed", exc_info=True)
+                            _log.debug("watchdog socket already closed", exc_info=True)
 
                 watchdog = threading.Thread(
                     target=_first_byte_watchdog,
@@ -463,7 +463,7 @@ class OllamaFollowupAdapter:
                                            "round": int(round_index or 0), "str_arg_count": len(_bad),
                                            "model": str(model or "")})
                     except Exception:
-                        logger.debug("optional malformed-request observation failed", exc_info=True)
+                        _log.debug("optional malformed-request observation failed", exc_info=True)
                 last_exc = he
                 code = int(getattr(he, "code", 0) or 0)
                 # 429 = rate-limit (Ollama cloud efter mange hurtige tool-runder).

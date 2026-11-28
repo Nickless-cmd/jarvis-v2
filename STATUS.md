@@ -5,6 +5,28 @@ The repository-wide status source remains
 This file records the status of the delivered Jarvis Desk changes requested for
 implementation.
 
+## Desk: active round line follows the lifecycle, and the fold is decoupled from the pacer (2026-11-28)
+
+Measured in Chromium through `MessageRow` → `ChatFlowPresentation` /
+`RaekkeTranskript` (the branch `MessageRow` itself takes), not isolated gates.
+
+- **Root cause 1.** `usePacingWorkLine`'s symmetric 420 ms threshold was a time
+  assumption: that the pause between two deltas is shorter than the threshold. It
+  is not. With 500 or 1,500 ms between deltas the line faded back in *mid-synthesis*.
+- **Root cause 2.** `ChatFlowPresentation` held the fold open on `!svarFaerdigPacet`
+  and hid the answer with `visibility: hidden` until the fold finished — so the
+  pacer wrote behind an invisible surface and dumped already-paced text when the
+  veil lifted.
+- **Fix.** `usePacingWorkLine(skrives)` is a pure derivation — no state, no timer.
+  Visibility is the lifecycle: the pacer is behind the source, or the last block is
+  still text while streaming. Both `MessageRow` and `ChatFlowPresentation` use it.
+  The fold gate reads `codeAnswerStarted(blocks)` (arrival in the source) instead of
+  `pacedBlocks`; `foldNede`/`skjulSvar` is removed entirely.
+- **Measured (both modes).** Active line hidden through the whole synthesis including
+  600/1,500 ms delta pauses; hidden when the next round arrives mid-synthesis; fold
+  closes on the terminal block while the answer paces visibly; open → close → open
+  restores the internal content and external rounds.
+
 ## Desk: active round line fades for the synthesis, not for the pacer catching up (2026-11-28)
 
 Measured in Chromium through the production `MessageRow`, with the synthesis

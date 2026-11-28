@@ -132,10 +132,30 @@ function CodeAssistantTranscript({ blocks, density, streaming, finalAnswerStarte
   // pacen var slut. Bjørns kontrakt er «fade ind når pacen er slut».
   // Stabiliteten hører i `usePacingWorkLine`, som nu kræver et VEDVARENDE
   // skift før den viser linjen — ikke i denne gate.
-  const skjulAktivRunde = usePacingWorkLine(
-    streaming && alleTekst.length > 0 && !pacingFaerdig,
-    turId ?? runId ?? beskedId ?? null,
-  )
+  // ── Er en syntese i arbejde? (målt 28/11-2026) ───────────────────────────
+  //
+  // `pacingFaerdig` betyder «paceren har indhentet alt MODTAGET indtil nu» —
+  // ikke «syntesen er færdig». En syntese ankommer som deltas, så paceren
+  // indhenter i pausen mellem to af dem. En midlertidigt indhentet buffer er
+  // ikke en afsluttet syntese.
+  //
+  // Bjørns kontrakt er LIVSCYKLUSSEN, ikke et ur: linjen viger mens syntesen
+  // skrives og vender tilbage når den er færdigpræsenteret. To strukturelle
+  // læsninger af blokkene:
+  //
+  //   · paceren mangler at indhente kilden — teksten skrives lige nu, eller
+  //   · den sidste blok er stadig tekst under streaming — der kan komme flere
+  //     deltas til netop den blok, og runtime må gerne være foran klienten.
+  //
+  // Hverken «ankommer der tekst» alene (det holdt linjen skjult indtil næste
+  // BLOKTYPE, altså for længe) eller «paceren har indhentet» alene (det slap
+  // linjen midt i syntesen) er nok. Det er de to tilsammen — og ingen af dem
+  // er et delay.
+  const sidsteBlok = blocks[blocks.length - 1]
+  const sidsteErTekst = sidsteBlok?.type === 'text'
+  const pacingMangler = alleTekst.length > 0 && vistTekst !== alleTekst
+  const synteseSkrives = alleTekst.length > 0 && (pacingMangler || (streaming && sidsteErTekst))
+  const skjulAktivRunde = usePacingWorkLine(synteseSkrives)
   const hasLateWork = raekker && codeHasLateWork(blocks)
   const onPacedRef = useRef(onPaced)
   onPacedRef.current = onPaced

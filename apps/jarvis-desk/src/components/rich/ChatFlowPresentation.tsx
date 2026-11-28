@@ -409,10 +409,23 @@ export function ChatFlowPresentation({
   // mens pacen ruller, så Jarvis-markørens animation og layoutet ikke hopper,
   // og fader ind igen når pacen er forbi. Korte synteser når ikke tærsklen
   // (420 ms) og blinker derfor aldrig.
-  const skjulAktivRunde = usePacingWorkLine(
-    aktiv && targetSvar.length > 0 && !svarFaerdigPacet,
-    runId ?? beskedId ?? null,
-  )
+  // ── Samme livscyklus som code mode (målt 28/11-2026) ───────────────────
+  //
+  // Her stod `aktiv && targetSvar.length > 0 && !svarFaerdigPacet` — altså
+  // pacerens cursor. Det er samme fejl som code mode havde: «paceren har
+  // indhentet det modtagne» er ikke «syntesen er færdig». Chat mode deler
+  // `usePacingWorkLine`, så den arver den nye kontrakt: linjen viger mens en
+  // syntese skrives, og vender tilbage når den er færdigpræsenteret.
+  //
+  // Signalet er strukturelt, ikke et ur: paceren mangler at indhente kilden,
+  // ELLER den sidste blok er stadig tekst mens turen kører (der kan komme
+  // flere deltas til netop den blok).
+  const sidsteBlokChat = blocks[blocks.length - 1]
+  const sidsteErTekstChat = sidsteBlokChat?.type === 'text'
+  const pacingManglerChat = targetSvar.length > 0 && targetSvar !== vistSvar
+  const synteseSkrivesChat = targetSvar.length > 0
+    && (pacingManglerChat || (aktiv && sidsteErTekstChat))
+  const skjulAktivRunde = usePacingWorkLine(synteseSkrivesChat)
   const activeLine = mode === 'calm'
     ? model.calmStatus
     : model.visibleSynthesis.at(-1)
@@ -787,59 +800,41 @@ export function ChatFlowPresentation({
       segment.slags === 'runde'
       && segment.plassering === 'efter'
       && segment.blokke.some((block) => block.type !== 'text' && block.type !== 'thinking')))
-  const aaben = aabenManuelt ?? ((streaming || (explicitProtocol && !svarFaerdigPacet))
-    && (!shownAnswerStarted || (!explicitProtocol && arbejdeUdenContainer)))
+  // ── Folden lukker på ANKOMST, ikke på pace (Bjørn 28/11-2026) ──────────
+  //
+  // Her stod `!svarFaerdigPacet` og `!shownAnswerStarted`, hvor
+  // `shownAnswerStarted` læser `pacedBlocks`. Begge er pacerens ur, så
+  // fold-animationen ventede på at paceren indhentede slutsvaret — og paceren
+  // skrev dermed bag en åben fold. Bjørns kontrakt er den modsatte: foldet er
+  // en visuel animation, det skal ikke styre paceren og paceren skal ikke
+  // styre foldet. Fold-animationen skal begynde FØR eller SAMTIDIG med
+  // slutbeskedens pacing.
+  //
+  // Signalet er derfor ankomsten i KILDEN: `codeAnswerStarted(blocks)` — den
+  // terminale blok lander, og folden begynder at glide i samme frame. Paceren
+  // kører uafhængigt af det, og `arbejdeUdenContainer` holder stadig folden
+  // åben når der er arbejde uden container (uændret).
+  const answerStartedIKilde = explicitProtocol ? codeAnswerStarted(blocks) : finalAnswerStarted
+  const aaben = aabenManuelt ?? ((streaming || (explicitProtocol && !answerStartedIKilde))
+    && (!answerStartedIKilde || (!explicitProtocol && arbejdeUdenContainer)))
   // Arbejdsdetaljerne under rundelinjen. Mens der arbejdes er de foldet
   // sammen som udgangspunkt — den levende linje er nok — men Bjørn kan folde
   // dem ud UNDER streaming (17/10-2026: «runde linjen under streaming bør
   // have > i ende og kunne foldes ud»). Efter turen følger de turhovedets
   // fold, som før.
-  // FOLDET SKAL VÆRE NEDE FØR SLUTBESKEDEN BEGYNDER (Bjørn 28/11-2026).
-//
-// Målt 28/11-2026 i Chromium: besvarelsen blev synlig ~230ms FØR foldet var
-// nede, fordi dens synlighed var bundet til pacingens `shownAnswerStarted` og
-// ikke til foldens egen afslutning. Foldet animerede korrekt — men den tekst
-// det skulle afsløre, stod allerede fremme.
-//
-// Signalet er det SAMME som hale-runderne bruger: `transitionend` for
-// `grid-template-rows` på selve gruppen. Ingen fast delay, intet nyt ur —
-// browseren siger selv hvornår den er færdig. Loftet er kun et sikkerhedsnet
-// for en afbrudt transition (samme form som `afmonterede`-mekanismen).
-const gruppeRef = useRef<HTMLDivElement | null>(null)
-const [foldNede, setFoldNede] = useState(true)
-const forrigeAaben = useRef(aaben)
-if (forrigeAaben.current !== aaben) {
-  // Synkront i render, som `useFoldHukommelse` gør det: ventede vi på en
-  // effekt, ville besvarelsen stå synlig i præcis den frame foldet begyndte.
-  const varAaben = forrigeAaben.current
-  forrigeAaben.current = aaben
-  setFoldNede(!(varAaben && !aaben))
-}
-useEffect(() => {
-  if (foldNede) return
-  const node = gruppeRef.current
-  if (!node) {
-    setFoldNede(true)
-    return
-  }
-  let faerdig = false
-  const afslut = () => {
-    if (faerdig) return
-    faerdig = true
-    setFoldNede(true)
-  }
-  const påTransition = (e: TransitionEvent) => {
-    if (e.target === node && e.propertyName === 'grid-template-rows') afslut()
-  }
-  node.addEventListener('transitionend', påTransition)
-  const loft = setTimeout(afslut, 1200)
-  return () => {
-    node.removeEventListener('transitionend', påTransition)
-    clearTimeout(loft)
-  }
-}, [foldNede])
-const skjulSvar = !foldNede
-const arbejdeAabent = aktiv ? aabenManuelt === true : aaben
+  // ── Folden er ren CSS-animation (Bjørn 28/11-2026) ─────────────────────
+  //
+  // Her stod en `foldNede`-state der blev sat af `transitionend` på gruppen,
+  // og `skjulSvar = !foldNede` blev brugt som `data-fold-pending` →
+  // `visibility: hidden` på svaret. Hensigten var at holde svaret usynligt
+  // indtil fold-animationen var færdig. Men det gjorde paceren til en skjult
+  // skribent: den skrev bag en usynlig overflade, og når folden løftede
+  // sløret, stod der allerede pacet tekst — det «dump» Bjørn afviser.
+  //
+  // Nu bærer folden kun sin egen `data-aaben`, og svaret ligger under gruppen
+  // i layoutet og glider op i samme bevægelse som folden kollapser. Pacing og
+  // fold er uafhængige, præcis som de skal være. Ingen state, intet ur.
+  const arbejdeAabent = aktiv ? aabenManuelt === true : aaben
   // Once revealed, retain the details through the outer fold's transition.
   const detailsRunRef = useRef<string | null>(null)
   if (arbejdeAabent) detailsRunRef.current = runKey
@@ -928,8 +923,7 @@ const arbejdeAabent = aktiv ? aabenManuelt === true : aaben
           Chromium og Safari; `height: auto` ville kræve `interpolate-size`,
           som kun Chromium har). */}
       {visArbejdsgruppe ? (
-          <div ref={gruppeRef} className="chat-flow-gruppe-ydre" data-aaben={aaben ? 'true' : 'false'}
-data-fold-pending={skjulSvar ? '' : undefined}
+          <div className="chat-flow-gruppe-ydre" data-aaben={aaben ? 'true' : 'false'}
             /* `inert` er den ærlige erklæring om den lukkede fold (18/11-2026):
                indholdet bliver i DOM'en så rækken kan animere, men det er
                fjernet fra tilgængelighedstræet og tab-rækkefølgen. Uden den
@@ -1047,8 +1041,7 @@ data-fold-pending={skjulSvar ? '' : undefined}
           til turen er slut. En hale-runde tilføjes UNDER den — den flytter
           intet her. */}
       {explicitProtocol ? (
-        <div className="chat-flow-answer chat-flow-answer--ordered"
-                data-fold-pending={skjulSvar ? '' : undefined}>
+        <div className="chat-flow-answer chat-flow-answer--ordered">
           {model.segmenter.filter((segment) => segment.slags === 'besvarelse' || segment.plassering === 'efter')
             .map((segment) => segment.slags === 'besvarelse' ? (
               <div key={segment.id} className="chat-flow-answer-text" data-segment="besvarelse">
@@ -1071,7 +1064,7 @@ data-fold-pending={skjulSvar ? '' : undefined}
         </div>
       ) : <>
       {synligeSvar.length > 0 ? (
-        <div className="chat-flow-answer" data-fold-pending={skjulSvar ? '' : undefined}>
+        <div className="chat-flow-answer">
           {svarDokumenter.map((dok) => (
             <div key={dok.noegle} className="chat-flow-answer-text" data-content-id={dok.noegle}>
               <BlocksRenderer blocks={dok.blokke} density={density} streaming={streaming}

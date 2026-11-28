@@ -384,8 +384,9 @@
 .raekkevisning .rv-arbejdsrunde[data-fejl] .rv-arbejdsmeta { color: var(--error-fg); }
 
 /* Den aktive slot bliver stående, så tur-uret fortsætter og teksten ovenover
-   ikke hopper. Under reel syntese-pacing forsvinder hele linjen visuelt;
-   korte synteser når ikke hertil (420 ms gate i usePacingWorkLine). */
+   ikke hopper. Under reel syntese-pacing forsvinder hele linjen visuelt —
+   så længe syntesen er i arbejde (se `usePacingWorkLine`: livscyklus, ikke et
+   ur). */
 .raekkevisning .rv-arbejdsrunde[data-aktiv-runde] {
   opacity: 1;
   transform: translateY(0);

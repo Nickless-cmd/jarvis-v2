@@ -177,8 +177,7 @@ describe('ChatFlowPresentation — rå tekst må ikke dumpe i svar-lanen', () =>
 describe('ChatFlowPresentation — aktiv rundelinje under pacing', () => {
   afterEach(() => vi.useRealTimers())
 
-  it('fader den aktive rundelinje ud mens pacen ruller', () => {
-    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  it('fader den aktive rundelinje ud i samme frame som pacen begynder', () => {
     const blokke: ContentBlock[] = [arbejde, { type: 'text', text: LANG }]
     const view = render(
       <ChatFlowPresentation blocks={blokke} mode="living" density="compact"
@@ -187,10 +186,10 @@ describe('ChatFlowPresentation — aktiv rundelinje under pacing', () => {
     frame()
     const linje = view.container.querySelector('[data-testid="chat-flow-round"]') as HTMLElement
     expect(linje).toBeInTheDocument()
-    // Foer taersklen: linjen staar urørt, saa en kort syntese aldrig blinker.
-    expect(linje).not.toHaveAttribute('data-pacing-skjult')
-
-    act(() => { vi.advanceTimersByTime(420) })
+    // INGEN TÆRSKEL (målt 28/11-2026). Linjen viger i samme frame som syntesen
+    // begynder at skrive: synligheden er livscyklussen, ikke et ur. En pause
+    // mellem to deltas er ikke en afsluttet syntese, uanset om den varer 50
+    // eller 1.500 ms — en 420 ms-tærskel kunne ikke skelne dem.
     expect(linje).toHaveAttribute('data-pacing-skjult')
     // Synteselinjen maa IKKE fade med: da begge fadede samtidig blev skaermen
     // tom (Bjørn 22/10-2026).
@@ -235,18 +234,21 @@ describe('ChatFlowPresentation — aktiv rundelinje under pacing', () => {
     expect(view.container.querySelector('[data-testid="chat-flow-activity"]')).not.toBeNull()
   })
 
-  it('lader korte synteser passere uden at blinke linjen', () => {
-    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  it('holder linjen skjult gennem hele syntesen, ogsaa naar pacen indhenter', () => {
     const blokke: ContentBlock[] = [arbejde, { type: 'text', text: 'Kort.' }]
     const view = render(
       <ChatFlowPresentation blocks={blokke} mode="living" density="compact"
         streaming status="working" finalAnswerStarted={false} runId="run-kort" />,
     )
-    // Pacen indhenter fem tegn paa under 420 ms, saa timeren naar aldrig at fyre.
-    for (let i = 0; i < 20; i += 1) frame()
-    act(() => { vi.advanceTimersByTime(420) })
+    frame()
     const linje = view.container.querySelector('[data-testid="chat-flow-round"]') as HTMLElement
-    expect(linje).not.toHaveAttribute('data-pacing-skjult')
+    // Kort syntese: linjen viger straks — der er ingen tærskel at vente på.
+    expect(linje).toHaveAttribute('data-pacing-skjult')
+    // Pacen indhenter 'Kort.' — men syntesen er stadig den SIDSTE blok og kan
+    // modtage flere deltas. En midlertidigt indhentet buffer er ikke en
+    // afsluttet syntese (målt 28/11-2026): derfor bliver linjen skjult.
+    for (let i = 0; i < 20; i += 1) frame()
+    expect(linje).toHaveAttribute('data-pacing-skjult')
   })
 
   it('rundelinjens levende Jarvis-markør overlever faden', () => {

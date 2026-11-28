@@ -12,20 +12,21 @@ const text = (value: string, start = false): ContentBlock => ({ type: 'text', te
 const blocks = [tool('before'), text('Arbejdsnotat.'), text('Det oprindelige svar.', true), tool('lateA'), text('Syntese A.'), tool('lateB'), text('Syntese B.')]
 const props = { mode: 'living' as const, density: 'compact' as const, streaming: true, status: 'working' as const, finalAnswerStarted: true, blocks }
 
-it('folds at the first paced answer word even when server completion arrives first', () => {
+it('folds on the terminal block arrival, not on the first paced word', () => {
   shown = [blocks[0]!, blocks[1]!, { ...blocks[2], text: '' } as ContentBlock]
   const { container, rerender } = render(<ChatFlowPresentation {...props} />)
   const fold = container.querySelector('.chat-flow-gruppe-ydre')!
-  expect(fold).toHaveAttribute('data-aaben', 'true')
-  expect(container.querySelector('.rv-tur')).not.toBeVisible()
-  expect(container.querySelectorAll('[data-plassering="efter"]')).toHaveLength(0)
+  // Den terminale blok er ANKOMMET i kilden. Folden lukker straks — den er en
+  // animation og venter ikke på pacen (Bjørn 28/11/2026: «foldet skal ske før
+  // eller samtidig med slutbeskeden»). Paceren kører uafhængigt af det.
+  expect(fold).toHaveAttribute('data-aaben', 'false')
+  expect(container.querySelector('.rv-tur')).toBeVisible()
   rerender(<ChatFlowPresentation {...props} streaming={false} status="done" paceFinalAnswer />)
-  expect(fold).toHaveAttribute('data-aaben', 'true')
-  expect(container.querySelector('.rv-tur')).not.toBeVisible()
+  expect(fold).toHaveAttribute('data-aaben', 'false')
   shown = [blocks[0]!, blocks[1]!, { ...blocks[2], text: 'D' } as ContentBlock]
   rerender(<ChatFlowPresentation {...props} streaming={false} status="done" paceFinalAnswer />)
   expect(fold).toHaveAttribute('data-aaben', 'false')
-  expect(container.querySelector('.rv-tur')).toBeVisible()
+  // Svaret paces SYNLIGT mens folden er nede — ingen skjult overflade at dumpe bag.
   expect(container.querySelector('.chat-flow-answer')).toHaveTextContent('D')
 })
 

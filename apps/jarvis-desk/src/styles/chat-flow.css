@@ -424,17 +424,19 @@
 
 .chat-flow-gruppe-ydre[data-aaben='false'] > .chat-flow-gruppe { padding-top: 0; }
 
-/* SLUTBESKEDEN MÅ IKKE STÅ FREMME FØR FOLDET ER NEDE (Bjørn 28/11-2026).
+/* SVARET ER SYNLIGT MENS FOLDET ANIMERER (Bjørn 28/11-2026).
  *
- * Målt 28/11-2026 i Chromium: teksten blev synlig ~230ms før foldet var
- * færdigt, fordi dens synlighed var bundet til pacingen og ikke til foldens
- * afslutning. `visibility` og ikke `display`: elementet beholder sin plads,
- * så der ikke opstår et layout-hop når det afsløres — og pacingen, der kører
- * uafhængigt af folden, fortsætter uden at blive genstartet.
+ * Her stod `.chat-flow-answer[data-fold-pending] { visibility: hidden; }`:
+ * svaret blev holdt usynligt indtil fold-animationen var færdig, fordi det
+ * ellers stod fremme ~230 ms før foldet var nede. Men det gjorde paceren til
+ * en skjult skribent — den skrev bag en usynlig overflade, og når folden
+ * løftede sløret, stod der allerede pacet tekst. Det er det «dump» Bjørn
+ * afviser.
  *
- * Attributten sættes og fjernes af `transitionend` på gruppen, så det er
- * browserens eget ur der afgør hvornår — ikke et JS-tal der spejler et token. */
-.chat-flow-answer[data-fold-pending] { visibility: hidden; }
+ * Foldet skjuler kun SIT EGET indhold (synteser og runder). Svaret ligger
+ * under gruppen i layoutet, så det glider op i samme bevægelse som folden
+ * kollapser — uden at nogen skjuler det imens. Pacing og fold er derfor
+ * uafhængige, præcis som de skal være. */
 
 /* Bevægelsen er kosmetisk — hvem der har slået animationer fra, skal ikke
    have et 260 ms vindue hvor indholdet er halvt synligt. */

@@ -1,3 +1,39 @@
+## 2026-11-28 — Rundelinjen lever af livscyklussen, og foldet er koblet fra paceren
+
+**MÅLT:** 420 ms-tærsklen i `usePacingWorkLine` var en TIDSANTAGELSE: at pausen
+mellem to deltas er kortere end tærsklen. Den holder ikke. Går der 500 eller
+1.500 ms mellem to deltas, fader linjen ind MIDT i syntesen. Samtidig holdt
+`ChatFlowPresentation` folden åben på `!svarFaerdigPacet` og skjulte svaret bag
+`visibility: hidden` indtil folden var nede — så paceren skrev bag en usynlig
+overflade og dumpede pacet tekst da sløret faldt.
+
+**RETTET — tre koblinger, alle til livscyklussen:**
+
+1. `usePacingWorkLine(skrives)` er nu en REN afledning: ingen state, ingen timer.
+   Synlighed = livscyklus. Kalderen afgør `skrives` strukturelt: paceren mangler
+   at indhente kilden, ELLER den sidste blok er stadig tekst under streaming.
+2. `MessageRow` og `ChatFlowPresentation` bruger begge det signal (code og chat
+   deler hooken). Ingen af dem læser `pacingFaerdig` som «færdig».
+3. Fold-gaten i `ChatFlowPresentation` læser `codeAnswerStarted(blocks)` —
+   ankomsten i KILDEN — ikke `pacedBlocks`. `foldNede`/`skjulSvar` er fjernet
+   helt: foldet er ren CSS-animation, og svaret paces synligt mens det animerer.
+
+**MÅLT SAMLET** (`maal-samlet.mjs`, gennem `MessageRow` → `ChatFlowPresentation`/
+`RaekkeTranskript`, ikke isolerede led):
+
+| Krav | Code | Chat |
+|---|---|---|
+| F2 aktiv linje skjult gennem B, også ved 600/1500 ms pauser | OK | OK |
+| F3 linjen bliver skjult da R2 ankommer midt i B | OK | OK |
+| F4 fold lukker ved terminal, svar paces synligt | OK | OK |
+| F6 åbne → lukke → åbne, indhold vender tilbage | OK | OK |
+
+**TEST RETTET:** `usePacingWorkLine.test.tsx` (tre tests, ingen tærskel),
+`MessageRow.codeRoundPacing.test.tsx` (øjeblikkelig synlighed),
+`ChatFlowPresentation.pacing.test.tsx` (to tests: fade straks; hold skjult når
+pacen indhenter) og `ChatFlowPresentation.protocol.test.tsx` (fold på ankomst,
+ikke på pacet ord). Ingen garanti er svækket — hver test kræver nu MERE.
+
 ## 2026-11-28 — Den aktive rundelinje fades af syntesen, ikke af pacerens indhentning (code mode)
 
 **MÅLT:** `pacingFaerdig` i `MessageRow` er `vistTekst === alleTekst` — «paceren

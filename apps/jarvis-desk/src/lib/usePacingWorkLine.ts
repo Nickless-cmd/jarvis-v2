@@ -1,29 +1,26 @@
-import { useEffect, useState } from 'react'
-
 /**
- * Skjul først arbejdslinjen når en syntese faktisk har pacet længe nok til,
- * at et skift kan nå at opleves. Korte synteser når derfor aldrig at blinke
- * linjen væk. Linjen afmonteres ikke; dens ur og lokale fold-state lever videre.
+ * Den aktive rundelinje viger for en syntese der skrives — og kun for det.
+ *
+ * MÅLT 28/11-2026: her sad en symmetrisk 420 ms-tærskel på BEGGE kanter. Den
+ * var en tidsmæssig antagelse om at pausen mellem to deltas er kortere end
+ * tærsklen. Det holder ikke: går der 500 eller 1.500 ms mellem to deltas,
+ * fader linjen ind MIDT i syntesen — og så står den synlig mens teksten stadig
+ * skrives. Bjørn: «en midlertidigt indhentet buffer er ikke en afsluttet
+ * syntese», og «lad den faktiske livscyklus bestemme synligheden frem for
+ * tidsmæssige antagelser».
+ *
+ * Signalet er derfor ikke et ur men LIVSCYKLUSSEN: `skrives` er sand så længe
+ * en syntese er i arbejde. Kalderen afgør det af blokkene, ikke af tiden:
+ *
+ *   · paceren mangler at indhente kilden — teksten skrives lige nu, eller
+ *   · den sidste blok er stadig tekst under streaming — der kan komme flere
+ *     deltas til netop den blok, og runtime må gerne være foran klienten.
+ *
+ * Animationen er urørt: CSS'en fader mellem de to tilstande (`--dur-base` ind,
+ * `--fold-varighed` ud). Hooken bestemmer kun HVILKEN tilstand linjen er i —
+ * aldrig HVORNÅR den skifter. Derfor er der ingen state og ingen timer: en
+ * timer ville være præcis den samme tidsantagelse én gang til.
  */
-export function usePacingWorkLine(pacing: boolean, runId?: string | null, delayMs = 420): boolean {
-  const [hidden, setHidden] = useState(false)
-
-  // Tærsklen gælder BEGGE veje (målt 28/11-2026).
-  //
-  // Her stod `setHidden(false)` ubetinget først. Det nulstillede linjen til
-  // synlig i SAMME frame som paceren indhentede — og under delta-ankomst
-  // indhenter paceren i pausen mellem to deltas. Målt i Chromium: gaten slap
-  // ved 120 ms, linjen fadede ind og stod fuldt synlig (o=1,00) gennem resten
-  // af syntesen, mens 420 ms-timeren aldrig fik lov at fyre.
-  //
-  // Nu kræver BÅDE skjul og visning at tilstanden har holdt sig i `delayMs`.
-  // En pause mellem to deltas er kortere end tærsklen, så linjen bliver
-  // skjult igennem hele syntesen og vender først tilbage når pacen faktisk er
-  // slut. Korte synteser når stadig ikke at blinke linjen væk.
-  useEffect(() => {
-    const timer = window.setTimeout(() => setHidden(pacing), delayMs)
-    return () => window.clearTimeout(timer)
-  }, [pacing, runId, delayMs])
-
-  return hidden
+export function usePacingWorkLine(skrives: boolean): boolean {
+  return skrives
 }

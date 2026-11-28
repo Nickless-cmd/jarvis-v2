@@ -1,47 +1,38 @@
-import { act, renderHook } from '@testing-library/react'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { renderHook } from '@testing-library/react'
+import { describe, expect, it } from 'vitest'
 import { usePacingWorkLine } from './usePacingWorkLine'
 
 describe('usePacingWorkLine', () => {
-  afterEach(() => vi.useRealTimers())
-
-  it('lader korte synteser passere uden blink', () => {
-    vi.useFakeTimers()
-    const { result, rerender } = renderHook(
-      ({ pacing }) => usePacingWorkLine(pacing, 'run-1'),
-      { initialProps: { pacing: true } },
-    )
-    act(() => vi.advanceTimersByTime(419))
-    expect(result.current).toBe(false)
-    rerender({ pacing: false })
-    act(() => vi.advanceTimersByTime(1))
+  it('viser linjen når syntesen ikke skrives', () => {
+    const { result } = renderHook(() => usePacingWorkLine(false))
     expect(result.current).toBe(false)
   })
 
-  it('skjuler efter tærsklen og viser først når pacen har holdt op', () => {
-    // Kontrakten er Bjørns (28/11-2026): «den skal fade ud når syntesen paces
-    // og fade ind når pacen er slut». Under delta-ankomst indhenter paceren i
-    // pausen MELLEM to deltas — det er ikke «pacen er slut». Derfor må
-    // tilbagevisningen kræve at pacingen har holdt sig væk i tærsklen, præcis
-    // som skjulningen gør. Testen her låser BEGGE kanter.
-    vi.useFakeTimers()
+  it('skjuler linjen i samme frame som syntesen begynder at skrive', () => {
+    // Ingen tærskel: signalet ER livscyklussen (Bjørn 28/11-2026). Går der
+    // 500 eller 1.500 ms mellem to deltas, må linjen ikke fades ind midt i
+    // syntesen — derfor er der ingen timer at vente på, hverken ind eller ud.
     const { result, rerender } = renderHook(
-      ({ pacing }) => usePacingWorkLine(pacing, 'run-1'),
-      { initialProps: { pacing: true } },
+      ({ skrives }) => usePacingWorkLine(skrives),
+      { initialProps: { skrives: true } },
     )
-    act(() => vi.advanceTimersByTime(420))
     expect(result.current).toBe(true)
-    // Catch-up midt i syntesen: skiftet er kortere end tærsklen.
-    rerender({ pacing: false })
-    act(() => vi.advanceTimersByTime(419))
+    rerender({ skrives: false })
+    expect(result.current).toBe(false)
+  })
+
+  it('skifter straks — uanset hvor længe tilstanden har holdt', () => {
+    // Den gamle symmetriske tærskel kunne ikke skelne en kort pause fra en
+    // afsluttet syntese. Nu er der intet ur: tilstanden er signalet.
+    const { result, rerender } = renderHook(
+      ({ skrives }) => usePacingWorkLine(skrives),
+      { initialProps: { skrives: true } },
+    )
     expect(result.current).toBe(true)
-    // Næste delta nulstiller tællingen — linjen bliver skjult.
-    rerender({ pacing: true })
-    act(() => vi.advanceTimersByTime(419))
+    // «Paceren indhenter» — men syntesen kan stadig modtage deltas.
+    rerender({ skrives: true })
     expect(result.current).toBe(true)
-    // Pacen er faktisk slut: efter tærsklen vender linjen tilbage.
-    rerender({ pacing: false })
-    act(() => vi.advanceTimersByTime(420))
+    rerender({ skrives: false })
     expect(result.current).toBe(false)
   })
 })

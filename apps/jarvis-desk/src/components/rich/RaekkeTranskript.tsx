@@ -924,8 +924,19 @@ const svarRullerAktiv = svarRuller ?? (streaming && (!terminalVisible || arbejde
 // derfor aldrig; først når turen er terminal samles de, styret af
 // `svarSamles && !aaben`.
 const samlet = streaming ? false : (svarSamles && !aaben)
-          return (
-            <div key={`r${i}`} className="rv-sen-runde" data-samles={samlet ? 'true' : 'false'}
+            // NØGLEN ER RUNDENS IDENTITET, IKKE DENS INDEKS (målt 28/11-2026).
+            //
+            // Her stod `key={`r${i}`}`. `svarSektioner` vokser hver gang en ny
+            // syntese lander, så indekset flyttede sig — og React remountede
+            // runden. Målt i Chromium: R1 stod færdig ved h=84/o=1, blev så
+            // nulstillet til h=0/o=0 i samme frame som SYNTESE-B ankom og fadede
+            // ind IGEN midt i syntesen. Det er præcis «genopståen»: runden landede
+            // korrekt før syntesen og genopstod så. `noegleForRunde` giver
+            // `runde:<tool_use-id>`, som er stabil gennem hele turen — samme nøgle
+            // som foldens runder bruger.
+            const rundeNoegle = noegleForRunde(s.elementer) ?? `r${i}`
+            return (
+              <div key={rundeNoegle} className="rv-sen-runde" data-noegle={rundeNoegle} data-samles={samlet ? 'true' : 'false'}
               aria-hidden={samlet} {...(samlet ? { inert: true } : {})}>
               <div className="rv-sen-runde-indhold">
                 <Arbejdsrunde

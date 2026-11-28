@@ -1,21 +1,21 @@
 # Capability Matrix
 
-Statisk audit af `core/services/` genereret af `scripts/capability_audit.py`.
-Sidst kørt: 2026-11-28T15:03:00+00:00
+Statisk audit af `core/services/` genereret af `scripts/capability_audit.py`.  
+Sidst kørt: 2026-11-28T15:30:10+00:00  
 Total services: 1277
 
 ## Sammenfatning
 
 | Score | Antal | Andel |
 |---|---:|---:|
-| 🟢 LIVE | 618 | 48.4% |
-| 🟡 PARTIAL | 506 | 39.6% |
+| 🟢 LIVE | 619 | 48.5% |
+| 🟡 PARTIAL | 505 | 39.5% |
 | 🟠 STALE | 133 | 10.4% |
 | 🔴 SUSPICIOUS | 19 | 1.5% |
 | ⚫ ORPHAN | 1 | 0.1% |
 
-**Median filstørrelse:** 218 linjer
-**Totale linjer:** 414810
+**Median filstørrelse:** 218 linjer  
+**Totale linjer:** 414825  
 **Services > 1000 linjer:** 48
 
 ## Boy Scout Candidates
@@ -24,7 +24,7 @@ Services over 1000 linjer der trænger til at blive skåret ned (prioriteret eft
 
 | Fil | Linjer | Score | Sidst rørt |
 |---|---:|---|---|
-| `core/services/visible_runs.py` | 7581 | 🟢 LIVE | 0d |
+| `core/services/visible_runs.py` | 7583 | 🟢 LIVE | 0d |
 | `core/services/heartbeat_runtime.py` | 7168 | 🟢 LIVE | 10d |
 | `core/services/prompt_contract.py` | 4922 | 🟢 LIVE | 11d |
 | `core/services/jarvis_brain.py` | 2260 | 🟢 LIVE | 12d |
@@ -36,7 +36,7 @@ Services over 1000 linjer der trænger til at blive skåret ned (prioriteret eft
 | `core/services/side_tasks.py` | 1685 | 🟢 LIVE | 11d |
 | `core/services/cluster_daemon.py` | 1682 | 🟢 LIVE | 51d |
 | `core/services/gut_engine.py` | 1592 | 🟢 LIVE | 15d |
-| `core/services/in_flight_runs.py` | 1570 | 🟢 LIVE | 11d |
+| `core/services/in_flight_runs.py` | 1570 | 🟢 LIVE | 12d |
 | `core/services/cheap_provider_runtime_selection.py` | 1535 | 🟢 LIVE | 35d |
 | `core/services/visible_model_adapters.py` | 1499 | 🟢 LIVE | 25d |
 | `core/services/cheap_lane_balancer.py` | 1444 | 🟢 LIVE | 48d |
@@ -145,7 +145,7 @@ Services med score 🔴 SUSPICIOUS eller ⚫ ORPHAN — ejeren skal gennemgå de
 | `core/services/agent_outcomes_log.py` | 🟠 STALE | 132 | 184d | yes | apps.api.jarvis_api.routes.mission_control_agents, core.services.agent_runtime_spawn, core.services.prompt_heartbeat_self_knowledge | 1 | test_ops_and_analysis_surfaces.py | 5 | 1 | no | no | no |
 | `core/services/agent_parking.py` | 🟢 LIVE | 122 | 51d | yes | core.services.agent_contract_service, core.services.agent_runtime_spawn | 1 | test_agent_parking.py | 3 | 6 | no | no | no |
 | `core/services/agent_pool_router.py` | 🟢 LIVE | 148 | 51d | yes | core.services.agent_runtime_spawn, core.services.prompt_sections.pool_status_section | 3 | test_pool_status_section.py, test_agent_model_fitness.py, test_agent_pool_router.py | 5 | 5 | no | no | no |
-| `core/services/agent_pool_surface.py` | 🟡 PARTIAL | 211 | 72d | yes | apps.api.jarvis_api.routes.agent_pool | 1 | test_agent_pool_surface.py | 2 | 2 | no | no | no |
+| `core/services/agent_pool_surface.py` | 🟡 PARTIAL | 211 | 73d | yes | apps.api.jarvis_api.routes.agent_pool | 1 | test_agent_pool_surface.py | 2 | 2 | no | no | no |
 | `core/services/agent_prompt_layers.py` | 🟢 LIVE | 159 | 51d | yes | core.runtime.db_agent_contract, core.services.agent_runtime_spawn | 4 | test_agent_fork_policy.py, test_agent_prompt_layers.py, test_agent_runtime_spawn.py | 6 | 5 | no | no | no |
 | `core/services/agent_relay.py` | 🟠 STALE | 169 | 215d | yes | core.tools.simple_tools, core.tools.simple_tools_definitions | 1 | test_role_registry_and_relay.py | 3 | 2 | yes | no | no |
 | `core/services/agent_result_inbox.py` | 🟢 LIVE | 193 | 16d | yes | core.services.visible_runs | 7 | test_agent_activation.py, test_agent_contract_tools.py, test_agent_integration.py | 8 | 6 | no | no | no |
@@ -156,7 +156,7 @@ Services med score 🔴 SUSPICIOUS eller ⚫ ORPHAN — ejeren skal gennemgå de
 | `core/services/agent_runtime_spawn.py` | 🟢 LIVE | 1831 | 9d | yes | apps.api.jarvis_api.routes.central, core.services.agent_contract_service, core.services.agent_parking | 34 | test_team_e2e.py, test_agent_cost_logging.py, test_agent_spawn_central_wiring.py | 40 | 38 | yes | no | no |
 | `core/services/agent_runtime_surfaces.py` | 🟡 PARTIAL | 164 | 79d | yes | core.services.agent_runtime, core.services.agent_runtime_council, core.services.agent_runtime_spawn | 2 | test_agent_runtime_surfaces.py, test_effective_policy.py | 5 | 2 | no | no | no |
 | `core/services/agent_sandbox.py` | 🟢 LIVE | 234 | 51d | yes | core.services.agent_contract_service, core.services.agent_worker_runner, core.services.agent_worktree_exec | 9 | test_agent_contract_service.py, test_agent_contract_writes.py, test_agent_parking.py | 12 | 0 | no | no | no |
-| `core/services/agent_self_evaluation.py` | 🟢 LIVE | 845 | 24d | yes | core.services.auto_improvement_proposer, core.services.consolidation_judge_daemon, core.services.crisis_marker_detector | 8 | test_agent_self_evaluation.py, test_auto_improvement_and_experiments.py, test_auto_improvement_proposer.py | 21 | 6 | yes | no | no |
+| `core/services/agent_self_evaluation.py` | 🟢 LIVE | 845 | 25d | yes | core.services.auto_improvement_proposer, core.services.consolidation_judge_daemon, core.services.crisis_marker_detector | 8 | test_agent_self_evaluation.py, test_auto_improvement_and_experiments.py, test_auto_improvement_proposer.py | 21 | 6 | yes | no | no |
 | `core/services/agent_skill_distiller.py` | 🟡 PARTIAL | 160 | 140d | yes | core.services.governance_bootstrap, core.services.learning_pipeline_orchestrator | 1 | test_signal_and_idea_daemons.py | 3 | 5 | no | no | no |
 | `core/services/agent_skill_library.py` | 🟠 STALE | 355 | 215d | yes | core.services.agent_runtime_spawn, core.services.agent_skill_distiller, core.tools.simple_tools | 3 | test_agent_skill_library.py, test_db_agent_memory.py, test_signal_and_idea_daemons.py | 8 | 2 | yes | no | no |
 | `core/services/agent_task_facade.py` | 🟢 LIVE | 420 | 13d | yes | core.services.agent_council, core.tools.agent_contract_tools | 6 | test_agent_cli_policy.py, test_agent_contract_writes.py, test_agent_council.py | 8 | 9 | no | no | no |
@@ -180,7 +180,7 @@ Services med score 🔴 SUSPICIOUS eller ⚫ ORPHAN — ejeren skal gennemgå de
 | `core/services/alarm_ud.py` | 🟢 LIVE | 149 | 37d | yes | core.services.action_router, core.services.background_resume, core.services.central_core | 7 | test_alarm_ud.py, test_ambient_presence.py, test_background_resume.py | 17 | 3 | no | no | no |
 | `core/services/ambient_presence.py` | 🟢 LIVE | 158 | 52d | yes | core.services.dream_carry_over, core.services.heartbeat_daemon_ticks | 2 | test_ambient_presence.py, test_ambient_presence_uden_telefon.py | 4 | 1 | yes | no | no |
 | `core/services/ambient_sound_daemon.py` | 🟢 LIVE | 549 | 20d | yes | core.services.active_sensing_daemon, core.services.daemon_manager, core.services.heartbeat_runtime_influence | 6 | test_active_sensing_daemon.py, test_ambient_sound_daemon.py, test_ambient_sound_klipning.py | 12 | 7 | yes | no | no |
-| `core/services/anthropic_identity.py` | 🟠 STALE | 63 | 205d | yes | apps.api.jarvis_api.routes.anthropic_compat | 1 | test_anthropic_identity.py | 2 | 0 | no | no | no |
+| `core/services/anthropic_identity.py` | 🟠 STALE | 63 | 206d | yes | apps.api.jarvis_api.routes.anthropic_compat | 1 | test_anthropic_identity.py | 2 | 0 | no | no | no |
 | `core/services/anthropic_sse_emitter.py` | 🟡 PARTIAL | 163 | 141d | yes | apps.api.jarvis_api.routes.anthropic_compat | 3 | test_anthropic_sse_emitter.py, test_anthropic_translator.py, test_sse_tool_result_block.py | 4 | 0 | no | no | no |
 | `core/services/anthropic_translator.py` | 🟢 LIVE | 277 | 34d | yes | apps.api.jarvis_api.routes.anthropic_compat | 1 | test_anthropic_translator.py | 2 | 0 | no | no | no |
 | `core/services/anticipatory_action_daemon.py` | 🟡 PARTIAL | 249 | 63d | yes | core.services.autonomous_outreach_daemon, core.services.daemon_state_surface, core.services.heartbeat_daemon_ticks | 1 | test_anticipatory_action_daemon.py | 6 | 4 | yes | no | no |
@@ -223,7 +223,7 @@ Services med score 🔴 SUSPICIOUS eller ⚫ ORPHAN — ejeren skal gennemgå de
 | `core/services/autonomous_supervisor.py` | 🟡 PARTIAL | 80 | 134d | yes | core.services.visible_autonomous_run | 1 | test_autonomous_supervisor.py | 2 | 3 | no | no | no |
 | `core/services/autonomous_work_daemon.py` | 🟢 LIVE | 806 | 16d | yes | core.services.daemon_state_surface, core.services.heartbeat_daemon_ticks, core.services.heartbeat_runtime | 2 | test_autonomous_work_daemon.py, test_creative_instinct_adoption.py | 6 | 8 | yes | no | no |
 | `core/services/autonomy_budget.py` | 🟡 PARTIAL | 208 | 84d | yes | core.services.conflict_resolution, core.services.heartbeat_runtime_influence, core.services.inner_state_surface | 1 | test_autonomy_budget.py | 4 | 3 | yes | no | no |
-| `core/services/autonomy_pressure_signal_tracking.py` | 🟠 STALE | 865 | 228d | yes | apps.api.jarvis_api.routes.mission_control_imports, core.services.dream_articulation, core.services.heartbeat_runtime | 1 | conftest.py | 12 | 15 | yes | no | no |
+| `core/services/autonomy_pressure_signal_tracking.py` | 🟠 STALE | 865 | 229d | yes | apps.api.jarvis_api.routes.mission_control_imports, core.services.dream_articulation, core.services.heartbeat_runtime | 1 | conftest.py | 12 | 15 | yes | no | no |
 | `core/services/autonomy_proposal_queue.py` | 🟢 LIVE | 912 | 24d | yes | apps.api.jarvis_api.routes.central_absorb_routes, apps.api.jarvis_api.routes.cowork, apps.api.jarvis_api.routes.mission_control_runs_ops | 6 | test_agent_cold_resume.py, test_autonomy_proposal_queue.py, test_central_absorb_extra_routes.py | 18 | 13 | yes | no | no |
 | `core/services/avoidance_detector.py` | 🟡 PARTIAL | 197 | 144d | yes | core.services.autonomous_outreach_daemon, core.services.creative_instinct_daemon, core.services.heartbeat_runtime | 1 | test_signal_and_idea_daemons.py | 6 | 1 | no | no | no |
 | `core/services/background_attention.py` | 🟢 LIVE | 261 | 15d | yes | core.services.autonomous_side_task_dispatcher, core.services.governance_bootstrap, core.services.internal_cadence | 6 | test_autonomous_side_task_dispatcher.py, test_background_attention.py, test_daemon_alert_tools.py | 14 | 6 | yes | no | no |
@@ -234,7 +234,7 @@ Services med score 🔴 SUSPICIOUS eller ⚫ ORPHAN — ejeren skal gennemgå de
 | `core/services/baggrundsjob_vagt.py` | 🟢 LIVE | 267 | 16d | yes | core.services.internal_cadence_core | 1 | test_baggrundsjob_vagt.py | 2 | 7 | no | no | no |
 | `core/services/bash_sandbox.py` | 🟢 LIVE | 432 | 36d | yes | apps.api.jarvis_api.routes.workbench, core.runtime.profile_enforcement, core.services.effective_policy | 8 | test_bash_indespaerring_rapporteres.py, test_bash_sandbox.py, test_bash_sandbox_brugerisolation.py | 13 | 5 | no | no | no |
 | `core/services/behavioral_decisions.py` | 🟢 LIVE | 392 | 28d | yes | core.services.central_agent_smith, core.services.central_consequence, core.services.creative_drift_daemon | 16 | test_behavioral_decisions.py, test_central_agent_smith.py, test_central_consequence.py | 30 | 6 | yes | no | no |
-| `core/services/besked_run_kobling.py` | 🟢 LIVE | 206 | 48d | yes | core.services.chat_sessions, core.services.visible_run_recovery_dispatcher, core.services.visible_runs_outcomes | 2 | test_besked_run_kobling.py, test_recovery_ikke_naar_runnet_svarede.py | 5 | 3 | no | no | no |
+| `core/services/besked_run_kobling.py` | 🟢 LIVE | 206 | 0d | yes | core.services.chat_sessions, core.services.visible_run_recovery_dispatcher, core.services.visible_runs_outcomes | 2 | test_besked_run_kobling.py, test_recovery_ikke_naar_runnet_svarede.py | 5 | 3 | no | no | no |
 | `core/services/body_memory.py` | 🟡 PARTIAL | 175 | 63d | yes | apps.api.jarvis_api.routes.mission_control_imports, core.services.central_hub, core.services.daemon_state_surface | 1 | test_body_memory.py | 6 | 3 | no | no | no |
 | `core/services/booking_dedup.py` | 🟢 LIVE | 102 | 19d | yes | core.services.scheduled_tasks, core.services.self_wakeup, core.services.wakeup_staleness | 1 | test_booking_dedup.py | 4 | 0 | no | no | no |
 | `core/services/boredom_curiosity_bridge.py` | 🟡 PARTIAL | 305 | 63d | yes | apps.api.jarvis_api.routes.mission_control_imports, core.services.heartbeat_daemon_ticks, core.services.heartbeat_phases | 1 | test_boredom_curiosity_bridge.py | 9 | 5 | no | no | no |
@@ -258,7 +258,7 @@ Services med score 🔴 SUSPICIOUS eller ⚫ ORPHAN — ejeren skal gennemgå de
 | `core/services/cadence_producers.py` | 🟢 LIVE | 1032 | 14d | yes | apps.api.jarvis_api.app, apps.api.jarvis_api.routes.mission_control_introspection, core.services.heartbeat_runtime | 6 | test_cadence_producers.py, test_contradiction_resolver.py, test_conversation_topics.py | 10 | 29 | yes | no | no |
 | `core/services/calm_anchor.py` | 🟠 STALE | 271 | 198d | yes | core.services.central_soul_feel, core.services.heartbeat_daemon_ticks, core.services.heartbeat_runtime | 2 | test_affect_and_anchor_surfaces.py, test_central_soul_feel.py | 6 | 6 | yes | no | no |
 | `core/services/candidate_hygiene.py` | 🟢 LIVE | 157 | 56d | yes | core.services.candidate_tracking, core.services.end_of_run_memory_consolidation, core.services.memory_md_update_proposal_tracking | 1 | test_candidate_hygiene.py | 4 | 0 | no | no | no |
-| `core/services/candidate_review_digest.py` | 🟢 LIVE | 194 | 56d | yes | core.services.cluster_daemon_families, core.services.inner_state_surface | 2 | test_candidate_review_digest.py, test_cluster_memory.py | 4 | 4 | yes | no | no |
+| `core/services/candidate_review_digest.py` | 🟢 LIVE | 194 | 57d | yes | core.services.cluster_daemon_families, core.services.inner_state_surface | 2 | test_candidate_review_digest.py, test_cluster_memory.py | 4 | 4 | yes | no | no |
 | `core/services/candidate_tracking.py` | 🟢 LIVE | 1274 | 49d | yes | core.services.end_of_run_memory_consolidation, core.services.heartbeat_runtime, core.services.prompt_sections.memory_recall | 1 | conftest.py | 6 | 13 | yes | no | no |
 | `core/services/causal_graph.py` | 🟡 PARTIAL | 193 | 144d | yes | core.services.central_soul_digest, core.services.counterfactual_engine, core.services.daemon_state_surface | 2 | test_causal_alerts.py, test_causal_graph.py | 9 | 1 | no | no | no |
 | `core/services/causal_inference_daemon.py` | 🟢 LIVE | 466 | 20d | yes | core.services.central_causal_quality, core.services.central_tool_infra_surface, core.services.cluster_daemon | 7 | test_causal_graph.py, test_causal_inference_daemon.py, test_cluster_cognition.py | 12 | 2 | yes | no | no |
@@ -278,14 +278,14 @@ Services med score 🔴 SUSPICIOUS eller ⚫ ORPHAN — ejeren skal gennemgå de
 | `core/services/central_body_mood_feel.py` | 🟡 PARTIAL | 412 | 136d | yes | core.services.central_hub, core.services.central_self_state, core.services.internal_cadence_central_wiring | 3 | test_central_body_mood_feel.py, test_central_self_state.py, test_lag4_raw_awareness.py | 7 | 7 | no | no | no |
 | `core/services/central_brain_link.py` | 🟡 PARTIAL | 191 | 148d | yes | core.services.central_hub, core.services.internal_cadence_central_wiring | 1 | test_central_brain_link.py | 3 | 7 | no | no | no |
 | `core/services/central_cadence_conductor.py` | 🟢 LIVE | 280 | 14d | yes | core.services.central_hub, core.services.internal_cadence, core.services.internal_cadence_central_wiring | 2 | test_cadence_tempo_consumption.py, test_central_cadence_conductor.py | 6 | 6 | no | no | no |
-| `core/services/central_capture.py` | 🟡 PARTIAL | 41 | 159d | yes | core.services.central_core, core.services.contradiction_resolver, core.services.doc_repair_agent | 1 | test_central_capture.py | 4 | 1 | no | no | no |
+| `core/services/central_capture.py` | 🟡 PARTIAL | 41 | 160d | yes | core.services.central_core, core.services.contradiction_resolver, core.services.doc_repair_agent | 1 | test_central_capture.py | 4 | 1 | no | no | no |
 | `core/services/central_catalog.py` | 🟡 PARTIAL | 552 | 136d | yes | apps.api.jarvis_api.routes.central, core.services.central_arbitration, core.services.central_correlate | 27 | test_agents.py, test_autonomous_observe.py, test_autonomous_supervisor.py | 38 | 1 | no | no | no |
 | `core/services/central_causal_quality.py` | 🟡 PARTIAL | 158 | 149d | yes | apps.api.jarvis_api.routes.central, core.services.internal_cadence_central_wiring | 2 | test_central_causal_quality.py, test_central_diagnostics_route.py | 4 | 5 | no | no | no |
 | `core/services/central_consequence.py` | 🟢 LIVE | 765 | 14d | yes | core.services.central_analyst, core.services.central_continuity_healer, core.services.central_dejavu | 8 | test_central_analyst.py, test_central_consequence.py, test_central_exile.py | 20 | 5 | no | no | no |
 | `core/services/central_construct.py` | 🟡 PARTIAL | 96 | 144d | yes | apps.api.jarvis_api.routes.central_matrix, core.services.central_matrix_ensemble, core.services.internal_cadence_matrix | 1 | test_central_construct.py | 4 | 2 | no | no | no |
 | `core/services/central_continuity_healer.py` | 🟢 LIVE | 491 | 14d | yes | apps.api.jarvis_api.routes.central_matrix, core.services.central_matrix_ensemble, core.services.internal_cadence_matrix | 2 | test_central_continuity_healer.py, test_karakter_levers.py | 5 | 3 | no | no | no |
 | `core/services/central_convene_judge.py` | 🟢 LIVE | 430 | 14d | yes | core.services.event_trigger_shadow, core.services.existential_wonder_daemon | 5 | test_convene_judge_shadow.py, test_event_trigger_shadow_durable.py, test_central_convene_judge.py | 7 | 5 | no | no | no |
-| `core/services/central_core.py` | 🟢 LIVE | 285 | 52d | yes | apps.api.jarvis_api.app, apps.api.jarvis_api.routes.account, apps.api.jarvis_api.routes.central_breakers | 85 | test_agents_result_nerve.py, test_autonomous_run_nudge.py, test_gate_rich_logging.py | 248 | 11 | yes | no | no |
+| `core/services/central_core.py` | 🟢 LIVE | 285 | 52d | yes | apps.api.jarvis_api.app, apps.api.jarvis_api.routes.account, apps.api.jarvis_api.routes.central_breakers | 86 | test_agents_result_nerve.py, test_autonomous_run_nudge.py, test_gate_rich_logging.py | 249 | 11 | yes | no | no |
 | `core/services/central_correlate.py` | 🟡 PARTIAL | 69 | 158d | yes | core.services.autonomous_supervisor, core.services.central_todo | 3 | test_autonomous_supervisor.py, test_central_correlate.py, test_central_todo.py | 5 | 3 | no | no | no |
 | `core/services/central_cost_surface.py` | 🟢 LIVE | 186 | 43d | yes | apps.api.jarvis_api.routes.central, core.services.central_hub | 1 | test_central_cost_surface.py | 3 | 1 | no | no | no |
 | `core/services/central_coverage.py` | 🟡 PARTIAL | 230 | 147d | yes | apps.api.jarvis_api.routes.central, core.services.central_body_map_pulse, core.services.central_coverage_action | 4 | test_central_body_map_pulse.py, test_central_coverage.py, test_central_coverage_action.py | 8 | 9 | no | no | no |
@@ -411,8 +411,8 @@ Services med score 🔴 SUSPICIOUS eller ⚫ ORPHAN — ejeren skal gennemgå de
 | `core/services/cheap_lane_success_rate.py` | 🟢 LIVE | 222 | 48d | yes | core.services.cheap_lane_balancer | 1 | test_cheap_lane_success_rate.py | 2 | 2 | no | no | no |
 | `core/services/cheap_lane_trace_context.py` | 🟡 PARTIAL | 53 | 71d | yes | core.services.cheap_provider_runtime_selection | 1 | test_cheap_lane_trace_context.py | 2 | 0 | no | no | no |
 | `core/services/cheap_provider_breaker_adapters.py` | 🟡 PARTIAL | 65 | 87d | yes | core.services.cheap_provider_runtime_adapters | 2 | test_cheap_provider_breaker_adapters.py, test_daemon_llm_quality_lane.py | 3 | 2 | no | no | no |
-| `core/services/cheap_provider_catalogue.py` | 🟢 LIVE | 1285 | 53d | yes | core.services.cheap_lane_quotas, core.services.cheap_provider_runtime_adapters | 8 | test_cheap_lane_quotas.py, test_cheap_provider_catalogue.py, test_cheap_provider_runtime.py | 12 | 0 | no | no | no |
-| `core/services/cheap_provider_reasoning_budget.py` | 🟡 PARTIAL | 37 | 71d | yes | core.services.cheap_provider_runtime_adapters | 1 | test_cheap_provider_reasoning_budget.py | 2 | 0 | no | no | no |
+| `core/services/cheap_provider_catalogue.py` | 🟢 LIVE | 1285 | 53d | yes | core.services.cheap_lane_quotas, core.services.cheap_provider_runtime_adapters, core.services.visible_followup | 8 | test_cheap_lane_quotas.py, test_cheap_provider_catalogue.py, test_cheap_provider_runtime.py | 13 | 0 | no | no | no |
+| `core/services/cheap_provider_reasoning_budget.py` | 🟡 PARTIAL | 37 | 72d | yes | core.services.cheap_provider_runtime_adapters | 1 | test_cheap_provider_reasoning_budget.py | 2 | 0 | no | no | no |
 | `core/services/cheap_provider_runtime.py` | 🟡 PARTIAL | 174 | 62d | yes | apps.api.jarvis_api.routes.chat, core.cli.provider_config, core.context.compact_llm | 32 | conftest.py, test_agent_cost_single_site.py, test_daemon_llm_cost.py | 66 | 8 | no | no | no |
 | `core/services/cheap_provider_runtime_adapters.py` | 🟢 LIVE | 1847 | 20d | yes | core.services.agent_fork_policy, core.services.agent_model_policy, core.services.auth_profile_scan | 21 | __init__.py, test_deepseek_thinking_param.py, test_visible_model_thinking_param.py | 45 | 20 | no | no | no |
 | `core/services/cheap_provider_runtime_keys.py` | 🟢 LIVE | 81 | 53d | yes | core.services.auth_profile_scan, core.services.cheap_provider_runtime_adapters | 3 | test_auth_profile_scan.py, test_cheap_provider_catalogue.py, test_cheap_provider_runtime_keys.py | 6 | 1 | no | no | no |
@@ -435,7 +435,7 @@ Services med score 🔴 SUSPICIOUS eller ⚫ ORPHAN — ejeren skal gennemgå de
 | `core/services/code_aesthetic_daemon.py` | 🟢 LIVE | 144 | 20d | yes | apps.api.jarvis_api.routes.mission_control_living_mind, core.services.central_inner_life_digest, core.services.cluster_daemon_families | 1 | test_code_aesthetic_daemon.py | 8 | 4 | yes | no | no |
 | `core/services/cognitive_architecture_surface.py` | 🟡 PARTIAL | 56 | 158d | yes | apps.api.jarvis_api.routes.mission_control_common, core.services.central_hub, core.services.runtime_self_model_surfaces | 4 | test_central_hub_state.py, test_cognitive_architecture_surface.py, test_mission_control_operations_route.py | 7 | 3 | no | no | no |
 | `core/services/cognitive_chronicle.py` | 🔴 SUSPICIOUS | 51 | 184d | no | — | 1 | test_scope_filters.py | 1 | 2 | no | no | no |
-| `core/services/cognitive_core_experiments.py` | 🟡 PARTIAL | 268 | 63d | yes | apps.api.jarvis_api.routes.central_absorb_routes, apps.api.jarvis_api.routes.mission_control_introspection, core.services.cognitive_architecture_surface | 4 | test_central_remaining_routes.py, test_cognitive_core_experiments.py, test_consciousness_experiments.py | 11 | 6 | no | no | no |
+| `core/services/cognitive_core_experiments.py` | 🟡 PARTIAL | 268 | 64d | yes | apps.api.jarvis_api.routes.central_absorb_routes, apps.api.jarvis_api.routes.mission_control_introspection, core.services.cognitive_architecture_surface | 4 | test_central_remaining_routes.py, test_cognitive_core_experiments.py, test_consciousness_experiments.py | 11 | 6 | no | no | no |
 | `core/services/cognitive_episodes.py` | 🟡 PARTIAL | 576 | 84d | yes | core.services.daemon_state_surface, core.services.runtime_cognitive_conductor, core.services.visible_runs | 9 | test_cognitive_episodes.py, test_counterfactual_self_simulation.py, test_curiosity_hypothesis_debt.py | 12 | 11 | yes | no | no |
 | `core/services/cognitive_state_assembly.py` | 🟢 LIVE | 1407 | 35d | yes | apps.api.jarvis_api.routes.mission_control_introspection, core.runtime.db_cognitive, core.services.central_injection_units | 5 | test_associative_recall.py, test_cognitive_state_assembly.py, test_cognitive_state_cache.py | 14 | 38 | no | no | no |
 | `core/services/cognitive_state_narrativizer.py` | 🟢 LIVE | 431 | 35d | yes | core.services.cognitive_state_assembly, core.services.heartbeat_runtime | 3 | test_cognitive_state_narrativizer_smoke.py, test_cognitive_state_narrativizer_worker.py, test_cognitive_state_narrativizer.py | 5 | 3 | no | no | no |
@@ -469,7 +469,7 @@ Services med score 🔴 SUSPICIOUS eller ⚫ ORPHAN — ejeren skal gennemgå de
 | `core/services/continuity.py` | 🟢 LIVE | 793 | 17d | yes | core.services.handover_tools, core.services.prompt_contract, core.services.visible_runs_memory | 8 | test_capsule_hygiene.py, test_capsule_maalte_skrivere.py, test_continuity.py | 11 | 4 | no | no | no |
 | `core/services/continuity_kernel.py` | 🟡 PARTIAL | 191 | 63d | yes | apps.api.jarvis_api.routes.mission_control_imports, core.services.affective_state_renderer, core.services.central_existence_feel | 2 | test_central_existence_feel.py, test_continuity_kernel.py | 10 | 2 | no | no | no |
 | `core/services/contract_evolution.py` | 🟠 STALE | 162 | 235d | yes | apps.api.jarvis_api.routes.mission_control_introspection, core.services.dream_carry_over, core.services.heartbeat_runtime | 0 | — | 3 | 2 | yes | no | no |
-| `core/services/contradiction_engine.py` | 🟠 STALE | 234 | 199d | yes | core.services.cadence_producers, core.services.central_stance, core.services.contradiction_resolver | 2 | test_central_stance.py, test_latent_service_surfaces.py | 7 | 2 | yes | no | no |
+| `core/services/contradiction_engine.py` | 🟠 STALE | 234 | 200d | yes | core.services.cadence_producers, core.services.central_stance, core.services.contradiction_resolver | 2 | test_central_stance.py, test_latent_service_surfaces.py | 7 | 2 | yes | no | no |
 | `core/services/contradiction_resolver.py` | 🟡 PARTIAL | 257 | 141d | yes | core.services.cadence_producers, core.services.daemon_state_surface, core.services.signal_surface_router | 1 | test_contradiction_resolver.py | 4 | 6 | yes | no | no |
 | `core/services/conversation_rhythm.py` | 🟠 STALE | 83 | 235d | yes | apps.api.jarvis_api.routes.mission_control_introspection, core.services.cadence_producers, core.services.daemon_state_surface | 0 | — | 4 | 2 | yes | no | no |
 | `core/services/conversation_topics.py` | 🟡 PARTIAL | 45 | 79d | yes | core.services.cadence_producers | 1 | test_conversation_topics.py | 2 | 1 | no | no | no |
@@ -673,7 +673,7 @@ Services med score 🔴 SUSPICIOUS eller ⚫ ORPHAN — ejeren skal gennemgå de
 | `core/services/google_login.py` | 🟡 PARTIAL | 128 | 74d | yes | apps.api.jarvis_api.routes.auth, apps.api.jarvis_api.routes.oauth | 1 | test_google_login.py | 3 | 4 | no | no | no |
 | `core/services/google_tasks_mirror.py` | 🟢 LIVE | 184 | 27d | yes | core.tools.scheduled_task_tools | 2 | test_google_tasks_mirror.py, test_scheduled_task_tools.py | 3 | 2 | no | no | no |
 | `core/services/governance_bootstrap.py` | 🟢 LIVE | 515 | 12d | yes | apps.api.jarvis_api.app, core.identity.user_attribution_migrations | 3 | test_wakeup_guard_e2e.py, test_bootstrap_longing_mortality_process_surfaces.py, test_governance_bootstrap.py | 5 | 30 | no | no | no |
-| `core/services/graf_render.py` | 🟢 LIVE | 146 | 52d | yes | core.tools.graf_tools | 1 | test_graf_render.py | 2 | 0 | no | no | no |
+| `core/services/graf_render.py` | 🟢 LIVE | 146 | 53d | yes | core.tools.graf_tools | 1 | test_graf_render.py | 2 | 0 | no | no | no |
 | `core/services/gratitude_tracker.py` | 🟡 PARTIAL | 66 | 149d | yes | apps.api.jarvis_api.routes.mission_control_introspection, core.services.relation_creative_state_surface, core.services.visible_runs | 1 | test_gratitude_tracker.py | 4 | 3 | yes | no | no |
 | `core/services/ground_truth_registry.py` | 🟢 LIVE | 522 | 43d | yes | core.services.claim_scanner, core.services.cluster_daemon_families, core.services.daemon_manager | 2 | test_cluster_infra.py, test_ground_truth_registry.py | 5 | 1 | no | no | no |
 | `core/services/grounded_capability_followup.py` | 🟡 PARTIAL | 226 | 82d | yes | core.services.visible_runs | 1 | test_grounded_capability_followup.py | 2 | 3 | no | no | no |
@@ -688,7 +688,7 @@ Services med score 🔴 SUSPICIOUS eller ⚫ ORPHAN — ejeren skal gennemgå de
 | `core/services/heartbeat_action_hints.py` | 🟡 PARTIAL | 124 | 76d | yes | core.services.heartbeat_runtime | 1 | test_heartbeat_action_hints.py | 2 | 1 | no | no | no |
 | `core/services/heartbeat_daemon_ticks.py` | 🟢 LIVE | 476 | 56d | yes | core.services.heartbeat_phases | 3 | test_background_job_watch.py, test_heartbeat_daemon_ticks.py, test_heartbeat_phases.py | 4 | 49 | no | no | no |
 | `core/services/heartbeat_delivery.py` | 🟢 LIVE | 537 | 16d | yes | core.services.heartbeat_runtime | 3 | test_trigger_delivery_cutover.py, test_heartbeat_bridge_triggers.py, test_heartbeat_delivery.py | 4 | 12 | yes | no | no |
-| `core/services/heartbeat_manage_runtime_work.py` | 🟡 PARTIAL | 166 | 73d | yes | core.services.heartbeat_runtime | 1 | test_heartbeat_manage_runtime_work.py | 2 | 6 | no | no | no |
+| `core/services/heartbeat_manage_runtime_work.py` | 🟡 PARTIAL | 166 | 74d | yes | core.services.heartbeat_runtime | 1 | test_heartbeat_manage_runtime_work.py | 2 | 6 | no | no | no |
 | `core/services/heartbeat_phases.py` | 🟢 LIVE | 968 | 24d | yes | core.services.dreaming_session, core.services.heartbeat_runtime, core.services.identity_sketch | 13 | test_wakeup_guard_e2e.py, test_dreaming_session.py, test_gates.py | 21 | 35 | yes | no | no |
 | `core/services/heartbeat_provider_fallback.py` | 🟢 LIVE | 303 | 24d | yes | core.context.compact_llm, core.memory.inner_llm_enrichment, core.services.heartbeat_runtime | 4 | test_cache_project_and_fallback_surfaces.py, test_compact_llm.py, test_heartbeat_provider_fallback.py | 8 | 5 | no | no | no |
 | `core/services/heartbeat_purpose.py` | 🟢 LIVE | 190 | 10d | yes | core.runtime.db_heartbeat | 2 | test_db_heartbeat.py, test_heartbeat_purpose.py | 3 | 0 | no | no | no |
@@ -713,7 +713,7 @@ Services med score 🔴 SUSPICIOUS eller ⚫ ORPHAN — ejeren skal gennemgå de
 | `core/services/idle_consolidation.py` | 🟠 STALE | 522 | 229d | yes | apps.api.jarvis_api.routes.mission_control_imports, core.services.adaptive_learning_runtime, core.services.affective_meta_state | 2 | conftest.py, test_runtime_self_model_identity.py | 11 | 8 | yes | no | no |
 | `core/services/idle_thinking.py` | 🟠 STALE | 87 | 229d | yes | apps.api.jarvis_api.routes.mission_control_introspection, core.services.daemon_state_surface, core.services.heartbeat_runtime | 0 | — | 3 | 4 | yes | no | no |
 | `core/services/impulse_executor.py` | 🟡 PARTIAL | 415 | 149d | yes | core.services.action_router | 1 | test_impulse_executor.py | 2 | 5 | yes | no | no |
-| `core/services/in_flight_runs.py` | 🟢 LIVE | 1570 | 11d | yes | apps.api.jarvis_api.app, apps.api.jarvis_api.routes.chat, apps.api.jarvis_api.routes.chat_run_streams | 64 | test_team_e2e.py, run_stream_producer.py, test_visible_runs_lifecycle.py | 90 | 7 | no | no | no |
+| `core/services/in_flight_runs.py` | 🟢 LIVE | 1570 | 12d | yes | apps.api.jarvis_api.app, apps.api.jarvis_api.routes.chat, apps.api.jarvis_api.routes.chat_run_streams | 64 | test_team_e2e.py, run_stream_producer.py, test_visible_runs_lifecycle.py | 90 | 7 | no | no | no |
 | `core/services/inbox_gate.py` | 🟢 LIVE | 489 | 11d | yes | core.services.simple_tool_executor | 6 | test_afvist_forpligtelse.py, test_inbox_gate.py, test_inbox_gate_agent_kvittering.py | 8 | 12 | yes | no | no |
 | `core/services/inbox_idle_waker.py` | 🟢 LIVE | 742 | 11d | yes | core.services.autonomous_side_task_dispatcher, core.services.scheduled_tasks | 12 | test_wakeup_guard_e2e.py, test_afvist_forpligtelse.py, test_background_start_reservation.py | 14 | 15 | yes | no | no |
 | `core/services/inbox_importance.py` | 🟢 LIVE | 31 | 25d | yes | core.runtime.db_inbox, core.services.inbox_prompt_section, core.services.inbox_view | 2 | test_inbox_importance.py, test_inbox_importance_delivery.py | 6 | 0 | no | no | no |
@@ -784,7 +784,7 @@ Services med score 🔴 SUSPICIOUS eller ⚫ ORPHAN — ejeren skal gennemgå de
 | `core/services/markdown_structure.py` | 🟢 LIVE | 357 | 34d | yes | core.services.visible_runs, core.services.visible_runs_outcomes | 1 | test_markdown_structure.py | 3 | 1 | no | no | no |
 | `core/services/matrix_karakterer.py` | 🟢 LIVE | 185 | 14d | yes | apps.api.jarvis_api.routes.mission_control_introspection, core.services.internal_cadence | 1 | test_matrix_karakterer.py | 3 | 6 | no | no | no |
 | `core/services/mcp_apps.py` | 🟢 LIVE | 134 | 23d | yes | core.services.mcp_manager, core.tools.mcp_tool | 2 | test_mcp_apps.py, test_mcp_tool.py | 4 | 3 | no | no | no |
-| `core/services/mcp_auth.py` | 🟢 LIVE | 168 | 42d | yes | core.services.mcp_client | 2 | test_mcp_auth.py, test_state_shield.py | 3 | 1 | no | no | no |
+| `core/services/mcp_auth.py` | 🟢 LIVE | 168 | 43d | yes | core.services.mcp_client | 2 | test_mcp_auth.py, test_state_shield.py | 3 | 1 | no | no | no |
 | `core/services/mcp_client.py` | 🟢 LIVE | 380 | 23d | yes | core.services.mcp_manager | 1 | test_mcp_client.py | 2 | 4 | no | no | no |
 | `core/services/mcp_manager.py` | 🟢 LIVE | 181 | 23d | yes | apps.api.jarvis_api.routes.account, core.tools.code_navigation_tools, core.tools.madopskrift_tools | 5 | test_account_apps_mcp.py, test_code_navigation_tools.py, test_madopskrift_tools.py | 9 | 5 | no | no | no |
 | `core/services/mcp_registry.py` | 🟢 LIVE | 80 | 40d | yes | apps.api.jarvis_api.routes.account, core.services.mcp_manager | 3 | test_account_apps_mcp.py, test_mcp_manager.py, test_mcp_registry.py | 5 | 1 | no | no | no |
@@ -858,7 +858,7 @@ Services med score 🔴 SUSPICIOUS eller ⚫ ORPHAN — ejeren skal gennemgå de
 | `core/services/oauth_store.py` | 🟢 LIVE | 207 | 27d | yes | apps.api.jarvis_api.routes.oauth, core.services.connectors, core.services.github_connector | 3 | test_connectors.py, test_oauth_routes.py, test_oauth_store.py | 9 | 4 | no | no | no |
 | `core/services/offline_recomposition_engine.py` | 🟠 STALE | 120 | 207d | yes | core.services.cognitive_episodes, core.services.cognitive_state_assembly, core.services.infra_state_surface | 1 | test_offline_recomposition_engine.py | 4 | 3 | yes | no | no |
 | `core/services/ollama_balance.py` | 🟢 LIVE | 111 | 22d | yes | core.services.routine_runner | 1 | test_ollama_balance.py | 2 | 0 | no | no | no |
-| `core/services/ollama_model_names.py` | 🟡 PARTIAL | 87 | 76d | yes | core.services.visible_followup_ollama, core.services.visible_model_ollama | 2 | test_ollama_model_names.py, test_visible_followup_adapters.py | 4 | 1 | no | no | no |
+| `core/services/ollama_model_names.py` | 🟡 PARTIAL | 87 | 76d | yes | core.services.visible_followup_ollama, core.services.visible_model_ollama | 3 | test_ollama_model_names.py, test_visible_followup_adapters.py, test_visible_followup_ollama.py | 5 | 1 | no | no | no |
 | `core/services/ollama_visible_prompt.py` | 🟡 PARTIAL | 139 | 70d | yes | core.services.visible_delivery, core.services.visible_model_ollama, core.services.visible_runs | 9 | test_ollama_visible_prompt_smoke.py, test_ollama_visible_prompt.py, test_streaming_fault_injection.py | 13 | 0 | no | no | no |
 | `core/services/open_loop_closure_proposal_tracking.py` | 🟠 STALE | 445 | 242d | yes | apps.api.jarvis_api.routes.mission_control_imports, core.services.autonomy_pressure_signal_tracking, core.services.proactive_loop_lifecycle_tracking | 1 | conftest.py | 6 | 7 | yes | no | no |
 | `core/services/open_loop_signal_tracking.py` | 🟢 LIVE | 1352 | 12d | yes | apps.api.jarvis_api.routes.central_self, apps.api.jarvis_api.routes.internal_runtime_surface, apps.api.jarvis_api.routes.mission_control_imports | 3 | conftest.py, test_cross_layer_domain_keys.py, test_open_loop_signal_tracking.py | 28 | 11 | yes | no | no |
@@ -940,7 +940,7 @@ Services med score 🔴 SUSPICIOUS eller ⚫ ORPHAN — ejeren skal gennemgå de
 | `core/services/prompt_memory_recall.py` | 🟢 LIVE | 34 | 25d | yes | core.services.prompt_contract | 1 | test_prompt_memory_recall.py | 2 | 1 | no | no | no |
 | `core/services/prompt_mode_layout.py` | 🟢 LIVE | 122 | 25d | yes | core.services.attention_budget, core.services.prompt_contract, core.services.prompt_sections.agent_orchestration | 2 | test_prompt_mode_layout.py, test_visible_chat_pragmatics.py | 9 | 2 | no | no | no |
 | `core/services/prompt_mutation_loop.py` | 🟡 PARTIAL | 562 | 63d | yes | core.services.autonomy_proposal_queue, core.services.heartbeat_daemon_ticks, core.services.heartbeat_runtime | 3 | test_gate_mutation.py, test_prompt_evolution_apply_vej.py, test_prompt_mutation_loop.py | 8 | 7 | yes | no | no |
-| `core/services/prompt_observer.py` | 🟡 PARTIAL | 231 | 83d | yes | core.services.prompt_contract | 2 | test_prompt_contract.py, test_prompt_observer.py | 3 | 5 | no | no | no |
+| `core/services/prompt_observer.py` | 🟡 PARTIAL | 231 | 84d | yes | core.services.prompt_contract | 2 | test_prompt_contract.py, test_prompt_observer.py | 3 | 5 | no | no | no |
 | `core/services/prompt_overhead.py` | 🟢 LIVE | 98 | 18d | yes | apps.api.jarvis_api.routes.chat_context_usage, core.services.prompt_sections.transcript_sections | 1 | test_prompt_overhead.py | 3 | 4 | no | no | no |
 | `core/services/prompt_relevance_backend.py` | 🟡 PARTIAL | 866 | 83d | yes | core.services.prompt_contract, core.services.prompt_sections.memory_selection | 3 | test_relevance_deepseek_model.py, test_ollama_prompt_path.py, test_prompt_relevance_backend.py | 5 | 9 | no | no | no |
 | `core/services/prompt_section_impact.py` | 🟡 PARTIAL | 106 | 84d | yes | core.services.prompt_assembly_telemetri, core.services.visible_runs | 2 | test_context_prompt_improvements.py, test_prompt_section_impact.py | 4 | 1 | yes | no | no |
@@ -1098,7 +1098,7 @@ Services med score 🔴 SUSPICIOUS eller ⚫ ORPHAN — ejeren skal gennemgå de
 | `core/services/self_dream_state_surface.py` | 🟢 LIVE | 139 | 20d | yes | apps.api.jarvis_api.routes.central | 1 | test_self_dream_state_surface.py | 2 | 1 | no | no | no |
 | `core/services/self_experiments.py` | 🟡 PARTIAL | 533 | 63d | yes | apps.api.jarvis_api.routes.mission_control_introspection, core.services.heartbeat_manage_runtime_work, core.services.heartbeat_runtime | 3 | test_cognitive_core_experiments.py, test_heartbeat_manage_runtime_work.py, test_self_experiments.py | 6 | 5 | yes | no | no |
 | `core/services/self_history_grounding.py` | 🟡 PARTIAL | 186 | 79d | yes | core.services.prompt_contract | 1 | test_self_history_grounding.py | 2 | 4 | no | no | no |
-| `core/services/self_model_blind_spots.py` | 🟡 PARTIAL | 326 | 83d | yes | apps.api.jarvis_api.routes.mission_control_introspection, core.services.chronicle_engine | 1 | test_self_model_blind_spots.py | 3 | 5 | yes | no | no |
+| `core/services/self_model_blind_spots.py` | 🟡 PARTIAL | 326 | 84d | yes | apps.api.jarvis_api.routes.mission_control_introspection, core.services.chronicle_engine | 1 | test_self_model_blind_spots.py | 3 | 5 | yes | no | no |
 | `core/services/self_model_distiller.py` | 🟡 PARTIAL | 211 | 79d | yes | core.services.internal_cadence_central_wiring | 2 | test_self_model_distiller.py, test_self_model_history.py | 3 | 6 | no | no | no |
 | `core/services/self_model_history.py` | 🟡 PARTIAL | 213 | 79d | yes | core.services.infra_state_surface, core.services.self_history_grounding, core.services.self_model_distiller | 2 | test_self_history_grounding.py, test_self_model_history.py | 5 | 1 | no | no | no |
 | `core/services/self_model_predictive.py` | 🟢 LIVE | 681 | 15d | yes | core.services.inner_state_surface, core.services.prompt_contract | 4 | test_prediction_loop.py, test_prompt_surface_helpers.py, test_self_model_predictive.py | 6 | 5 | no | no | no |
@@ -1263,7 +1263,7 @@ Services med score 🔴 SUSPICIOUS eller ⚫ ORPHAN — ejeren skal gennemgå de
 | `core/services/turens_vaerktoejer.py` | 🟢 LIVE | 172 | 11d | yes | core.services.session_prewarm, core.services.visible_agentic_toolbox, core.services.visible_model_adapters | 4 | test_primary_cache_warmer.py, test_session_prewarm.py, test_turens_vaerktoejer.py | 9 | 4 | no | no | no |
 | `core/services/turn_changelog.py` | 🟠 STALE | 144 | 215d | yes | core.services.prompt_contract, core.services.visible_runs | 1 | test_turn_side_text_gc_surfaces.py | 3 | 2 | no | no | no |
 | `core/services/turn_tail_timing.py` | 🟡 PARTIAL | 88 | 76d | yes | core.services.visible_runs | 1 | test_turn_tail_timing.py | 2 | 0 | no | no | no |
-| `core/services/turn_trace.py` | 🟡 PARTIAL | 103 | 132d | yes | apps.api.jarvis_api.routes.chat_stream_v2, core.costing.ledger, core.services.memory_search | 0 | — | 7 | 0 | no | no | no |
+| `core/services/turn_trace.py` | 🟡 PARTIAL | 103 | 133d | yes | apps.api.jarvis_api.routes.chat_stream_v2, core.costing.ledger, core.services.memory_search | 0 | — | 7 | 0 | no | no | no |
 | `core/services/ui_panel_store.py` | 🟢 LIVE | 117 | 55d | yes | apps.api.jarvis_api.routes.cowork, core.tools.ui_panel_tools | 2 | test_ui_panel_store.py, test_ui_panel_tools.py | 4 | 1 | no | no | no |
 | `core/services/unconscious_modulation.py` | 🟡 PARTIAL | 112 | 149d | yes | core.services.modulator_witness, core.services.visible_model_adapters | 3 | test_modulator_witness.py, test_unconscious_modulation.py, test_visible_model_adapters.py | 6 | 3 | no | no | no |
 | `core/services/unconscious_temperature_field.py` | 🟢 LIVE | 48 | 25d | yes | apps.api.jarvis_api.routes.mission_control_imports, core.services.daemon_state_surface, core.services.prompt_sections.private_layer_sections | 3 | conftest.py, test_private_layer_sections.py, test_workspace_per_bruger_temperature.py | 6 | 2 | no | no | no |
@@ -1271,7 +1271,7 @@ Services med score 🔴 SUSPICIOUS eller ⚫ ORPHAN — ejeren skal gennemgå de
 | `core/services/untrusted_fencing.py` | 🟢 LIVE | 141 | 41d | yes | core.services.mcp_client, core.services.mcp_manager, core.services.simple_tool_executor | 1 | test_untrusted_fencing.py | 4 | 0 | no | no | no |
 | `core/services/upload_sandbox.py` | 🟡 PARTIAL | 248 | 86d | yes | apps.api.jarvis_api.routes.attachments | 1 | test_upload_sandbox.py | 2 | 1 | no | no | no |
 | `core/services/user_activity.py` | 🟡 PARTIAL | 84 | 144d | yes | apps.api.jarvis_api.routes.central_users, core.services.relation_creative_state_surface | 0 | — | 2 | 2 | no | no | no |
-| `core/services/user_contradiction_tracker.py` | 🟢 LIVE | 583 | 56d | yes | core.services.heartbeat_runtime, core.services.relation_creative_state_surface, core.services.signal_surface_router | 1 | test_user_contradiction_tracker.py | 4 | 3 | yes | no | no |
+| `core/services/user_contradiction_tracker.py` | 🟢 LIVE | 583 | 57d | yes | core.services.heartbeat_runtime, core.services.relation_creative_state_surface, core.services.signal_surface_router | 1 | test_user_contradiction_tracker.py | 4 | 3 | yes | no | no |
 | `core/services/user_emotional_resonance.py` | 🟠 STALE | 165 | 235d | yes | apps.api.jarvis_api.routes.mission_control_introspection, core.services.relation_creative_state_surface, core.services.visible_runs | 0 | — | 3 | 2 | yes | no | no |
 | `core/services/user_hensyn.py` | 🟢 LIVE | 693 | 34d | yes | core.services.daemon_manager, core.services.heartbeat_runtime_influence, core.services.prompt_contract | 1 | test_user_hensyn.py | 4 | 5 | no | no | no |
 | `core/services/user_md_update_proposal_tracking.py` | 🟠 STALE | 370 | 245d | yes | apps.api.jarvis_api.routes.mission_control_imports, core.services.candidate_tracking, core.services.heartbeat_runtime | 1 | conftest.py | 5 | 3 | yes | no | no |
@@ -1293,18 +1293,18 @@ Services med score 🔴 SUSPICIOUS eller ⚫ ORPHAN — ejeren skal gennemgå de
 | `core/services/visible_chat_pragmatics.py` | 🟢 LIVE | 188 | 11d | yes | core.services.prompt_sections.chat_mode, core.services.visible_model | 6 | test_chat_form_feedback.py, test_chat_mode.py, test_chat_response_policy.py | 8 | 7 | no | no | no |
 | `core/services/visible_chat_quality.py` | 🟢 LIVE | 138 | 34d | yes | core.services.visible_runs_outcomes | 1 | test_visible_chat_quality.py | 2 | 3 | no | no | no |
 | `core/services/visible_content_phases.py` | 🟢 LIVE | 167 | 0d | yes | core.services.visible_delivery, core.services.visible_lifecycle_stream, core.services.visible_turn_accumulator | 1 | test_visible_content_phases.py | 4 | 1 | no | no | no |
-| `core/services/visible_delivery.py` | 🟢 LIVE | 260 | 0d | yes | core.services.visible_runs | 1 | test_visible_delivery.py | 2 | 17 | no | no | no |
+| `core/services/visible_delivery.py` | 🟢 LIVE | 263 | 0d | yes | core.services.visible_runs | 1 | test_visible_delivery.py | 2 | 17 | no | no | no |
 | `core/services/visible_delivery_adapters.py` | 🟢 LIVE | 68 | 0d | yes | core.services.visible_delivery | 2 | test_visible_delivery_adapters.py, test_visible_delivery_runtime.py | 3 | 4 | no | no | no |
 | `core/services/visible_first_pass_output.py` | 🟢 LIVE | 162 | 25d | yes | core.services.visible_runs | 2 | test_visible_first_pass_dsml.py, test_visible_first_pass_output.py | 3 | 4 | no | no | no |
 | `core/services/visible_first_pass_pump.py` | 🟢 LIVE | 68 | 36d | yes | core.services.visible_runs | 2 | test_agentic_pump_tool_scope.py, test_visible_first_pass_pump.py | 3 | 5 | no | no | no |
 | `core/services/visible_first_pass_results.py` | 🟢 LIVE | 273 | 33d | yes | core.services.visible_runs | 4 | test_approval_runtime.py, test_approval_wait.py, test_unattended_approval.py | 5 | 11 | no | no | no |
 | `core/services/visible_first_pass_text.py` | 🟡 PARTIAL | 71 | 87d | yes | core.services.visible_runs | 1 | test_visible_first_pass_text.py | 2 | 1 | no | no | no |
-| `core/services/visible_followup.py` | 🟢 LIVE | 796 | 0d | yes | core.services.visible_delivery, core.services.visible_followup, core.services.visible_followup_adapters | 20 | test_agentic_round_cost.py, test_cache_telemetri_session_id.py, test_lean_agentic_prompt.py | 28 | 12 | no | no | no |
+| `core/services/visible_followup.py` | 🟢 LIVE | 806 | 0d | yes | core.services.visible_delivery, core.services.visible_followup, core.services.visible_followup_adapters | 21 | test_agentic_round_cost.py, test_cache_telemetri_session_id.py, test_lean_agentic_prompt.py | 29 | 13 | no | no | no |
 | `core/services/visible_followup_adapters.py` | 🟢 LIVE | 915 | 0d | yes | core.services.visible_followup, core.services.visible_followup_ollama | 7 | test_runde_hale_bryder_ikke_cachen.py, test_spild.py, test_visible_followup_adapters.py | 9 | 25 | no | no | no |
 | `core/services/visible_followup_codex.py` | 🟢 LIVE | 135 | 0d | yes | core.services.visible_followup_adapters | 1 | test_visible_followup_codex.py | 2 | 4 | no | no | no |
-| `core/services/visible_followup_events.py` | 🟢 LIVE | 216 | 0d | yes | core.services.flade_korrektion, core.services.prosa_korrektion, core.services.tool_result_aging | 13 | test_fejlstatus_paritet.py, test_flade_korrektion.py, test_prosa_korrektion.py | 27 | 2 | no | no | no |
+| `core/services/visible_followup_events.py` | 🟢 LIVE | 216 | 0d | yes | core.services.flade_korrektion, core.services.prosa_korrektion, core.services.tool_result_aging | 14 | test_fejlstatus_paritet.py, test_flade_korrektion.py, test_prosa_korrektion.py | 28 | 2 | no | no | no |
 | `core/services/visible_followup_lean.py` | 🟢 LIVE | 253 | 34d | yes | core.services.visible_followup | 2 | test_visible_chat_pragmatics.py, test_visible_followup_lean.py | 3 | 2 | no | no | no |
-| `core/services/visible_followup_ollama.py` | 🟡 PARTIAL | 547 | n/a | yes | core.services.visible_followup_adapters | 1 | test_visible_followup_ollama.py | 2 | 8 | no | no | no |
+| `core/services/visible_followup_ollama.py` | 🟢 LIVE | 547 | 0d | yes | core.services.visible_followup_adapters | 1 | test_visible_followup_ollama.py | 2 | 8 | no | no | no |
 | `core/services/visible_followup_results.py` | 🟢 LIVE | 103 | 43d | yes | core.services.visible_runs | 2 | test_visible_followup_results.py, test_visible_turn_accumulator.py | 3 | 2 | no | no | no |
 | `core/services/visible_inner_life.py` | 🟢 LIVE | 1354 | 20d | yes | apps.api.jarvis_api.routes.central_feel, core.services.initiative_queue, core.services.inner_voice_daemon | 6 | test_felt_surface_store.py, test_inner_life_hardware.py, test_inner_life_voice.py | 11 | 27 | no | no | no |
 | `core/services/visible_lifecycle_stream.py` | 🟢 LIVE | 68 | 0d | yes | core.services.visible_runs | 1 | test_visible_lifecycle_stream.py | 2 | 2 | no | no | no |
@@ -1321,7 +1321,7 @@ Services med score 🔴 SUSPICIOUS eller ⚫ ORPHAN — ejeren skal gennemgå de
 | `core/services/visible_post_tool_synthesis.py` | 🔴 SUSPICIOUS | 95 | 55d | no | — | 1 | test_visible_post_tool_synthesis.py | 1 | 3 | no | no | no |
 | `core/services/visible_preview_crypto.py` | 🟢 LIVE | 27 | 50d | yes | core.runtime.db_visible, core.services.visible_runs_outcomes, core.services.visible_runs_sections.run_finalization | 1 | test_visible_preview_crypto.py | 4 | 3 | no | no | no |
 | `core/services/visible_run_abandonment.py` | 🟡 PARTIAL | 113 | 79d | yes | core.services.visible_runs | 1 | test_visible_run_abandonment.py | 2 | 4 | no | no | no |
-| `core/services/visible_run_cost.py` | 🟢 LIVE | 67 | 58d | yes | core.services.visible_runs | 2 | test_costs_run_id.py, test_visible_run_cost.py | 3 | 1 | no | no | no |
+| `core/services/visible_run_cost.py` | 🟢 LIVE | 67 | 58d | yes | core.services.visible_runs | 3 | test_costs_run_id.py, test_visible_delivery_runtime.py, test_visible_run_cost.py | 4 | 1 | no | no | no |
 | `core/services/visible_run_firstpass.py` | 🟢 LIVE | 162 | 25d | yes | core.services.cheap_provider_runtime_streaming, core.services.visible_model_adapters, core.services.visible_runs | 2 | test_stille_udbyder.py, test_visible_run_firstpass.py | 5 | 0 | no | no | no |
 | `core/services/visible_run_guard_notices.py` | 🟢 LIVE | 251 | 56d | yes | core.services.inbox_gate, core.services.prompt_sections.transcript_sections, core.services.session_inbox | 3 | test_inbox_gate.py, test_session_inbox.py, test_visible_run_guard_notices.py | 8 | 0 | no | no | no |
 | `core/services/visible_run_interruption.py` | 🟡 PARTIAL | 72 | 70d | yes | core.services.visible_runs | 1 | test_visible_run_interruption.py | 2 | 0 | no | no | no |
@@ -1329,14 +1329,14 @@ Services med score 🔴 SUSPICIOUS eller ⚫ ORPHAN — ejeren skal gennemgå de
 | `core/services/visible_run_outcome_state.py` | 🟡 PARTIAL | 115 | 80d | yes | core.services.visible_runs | 1 | test_visible_delivery.py | 2 | 0 | no | no | no |
 | `core/services/visible_run_presentation_invariants.py` | 🟢 LIVE | 80 | 0d | yes | core.services.visible_runs | 1 | test_visible_run_presentation_invariants.py | 2 | 1 | no | no | no |
 | `core/services/visible_run_recovery_coordinator.py` | 🟡 PARTIAL | 161 | 71d | yes | core.services.visible_run_segment_settlement, core.services.visible_runs | 4 | test_visible_recovery_fault_matrix.py, test_visible_run_failure_classes.py, test_visible_run_recovery_coordinator.py | 6 | 3 | no | no | no |
-| `core/services/visible_run_recovery_dispatcher.py` | 🟢 LIVE | 458 | 15d | yes | apps.api.jarvis_api.app, core.services.agent_wake_intentions | 9 | test_agent_approval_notify.py, test_db_agent_lease.py, test_db_agent_wait.py | 11 | 12 | no | no | no |
+| `core/services/visible_run_recovery_dispatcher.py` | 🟢 LIVE | 458 | 0d | yes | apps.api.jarvis_api.app, core.services.agent_wake_intentions | 9 | test_agent_approval_notify.py, test_db_agent_lease.py, test_db_agent_wait.py | 11 | 12 | no | no | no |
 | `core/services/visible_run_segment_exit.py` | 🟢 LIVE | 94 | 58d | yes | core.services.visible_delivery, core.services.visible_runs | 4 | test_loop_stop_reasons.py, test_visible_delivery.py, test_visible_run_segment_exit.py | 6 | 2 | no | no | no |
 | `core/services/visible_run_segment_settlement.py` | 🟢 LIVE | 232 | 51d | yes | apps.api.jarvis_api.routes.chat, core.services.visible_run_segment_exit, core.services.visible_runs | 6 | test_db_agent_wait.py, test_visible_recovery_fault_matrix.py, test_visible_run_failure_classes.py | 9 | 4 | no | no | no |
 | `core/services/visible_run_steers.py` | 🟢 LIVE | 40 | 51d | yes | core.services.visible_runs | 1 | test_visible_run_steers.py | 2 | 1 | no | no | no |
-| `core/services/visible_run_terminal_recovery.py` | 🟢 LIVE | 115 | 29d | yes | core.services.visible_run_segment_settlement | 1 | test_visible_run_terminal_recovery.py | 2 | 1 | no | no | no |
+| `core/services/visible_run_terminal_recovery.py` | 🟢 LIVE | 115 | 30d | yes | core.services.visible_run_segment_settlement | 1 | test_visible_run_terminal_recovery.py | 2 | 1 | no | no | no |
 | `core/services/visible_run_trace.py` | 🟢 LIVE | 369 | 14d | yes | core.services.visible_runs, core.services.visible_runs_cognitive, core.services.visible_runs_memory | 3 | test_hoest_etiketter.py, test_visible_run_trace.py, test_visible_runs_no_model_call.py | 7 | 5 | yes | no | no |
 | `core/services/visible_run_wire.py` | 🟢 LIVE | 21 | 0d | yes | core.services.visible_capability_round, core.services.visible_delivery, core.services.visible_lifecycle_stream | 2 | test_visible_lifecycle_stream.py, test_visible_run_wire.py | 6 | 0 | no | no | no |
-| `core/services/visible_runs.py` | 🟢 LIVE | 7581 | 0d | yes | apps.api.jarvis_api.mcp_server, apps.api.jarvis_api.routes.chat, apps.api.jarvis_api.routes.chat_stream_v2 | 103 | conftest.py, test_autonomous_run_nudge.py, test_visible_runs_lifecycle.py | 151 | 225 | yes | no | no |
+| `core/services/visible_runs.py` | 🟢 LIVE | 7583 | 0d | yes | apps.api.jarvis_api.mcp_server, apps.api.jarvis_api.routes.chat, apps.api.jarvis_api.routes.chat_stream_v2 | 103 | conftest.py, test_autonomous_run_nudge.py, test_visible_runs_lifecycle.py | 151 | 225 | yes | no | no |
 | `core/services/visible_runs_approvals.py` | 🟢 LIVE | 440 | 28d | yes | core.services.approval_runtime, core.services.visible_runs | 6 | test_approval_expiry.py, test_approval_kort_frist.py, test_approval_runtime.py | 8 | 14 | yes | no | no |
 | `core/services/visible_runs_capabilities.py` | 🟡 PARTIAL | 540 | 144d | yes | core.services.visible_runs | 0 | — | 1 | 4 | yes | no | no |
 | `core/services/visible_runs_cognitive.py` | 🟢 LIVE | 636 | 14d | yes | core.services.heartbeat_runtime, core.services.visible_runs | 3 | test_learning_loop_evidence.py, test_visible_runs_cognitive.py, test_visible_runs_no_model_call.py | 5 | 8 | no | no | no |

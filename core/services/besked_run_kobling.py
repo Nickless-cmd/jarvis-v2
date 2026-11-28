@@ -184,15 +184,22 @@ def afleverede_run(run_id: str) -> bool:
     prefix, cannot cancel recovery. Message presence remains an identity API.
     """
     import json
+    from core.identity.samtale_scope import aktuel_samtale_workspace
     from core.runtime.db import connect
     try:
         ids = [mid for mid, rid in _laes().items() if rid == str(run_id or '')]
         if not ids:
             return False
+        # chat_messages er ÉN pulje for alle brugere. Uden dette filter kan
+        # genoptagelsen laese en anden samtales svar som bevis for levering.
+        ws = aktuel_samtale_workspace()
+        if not ws:
+            return False
         with connect() as conn:
             rows = conn.execute(
-                'SELECT content_json FROM chat_messages WHERE role = ? AND message_id IN ('
-                + ','.join('?' for _ in ids) + ')', ['assistant', *ids],
+                'SELECT content_json FROM chat_messages WHERE role = ?'
+                ' AND workspace_name = ? AND message_id IN ('
+                + ','.join('?' for _ in ids) + ')', ['assistant', ws, *ids],
             ).fetchall()
         for row in rows:
             blocks = json.loads(row[0] or '[]')

@@ -1,5 +1,48 @@
 # Development log
 
+## 2026-11-28 — Runtime-owned delivery for ordinary visible runs
+
+Completed the remaining runtime contract after checkpoint `86d60f779`. Ordinary
+work output and explicit partial answers now stream before a separate runtime
+commit. Successful work exits request a tool-free final answer from the same
+active visible provider/model. The v2 relay no longer buffers unclassified
+answers or promotes text at transport completion. Cancellation, recovery and
+failed terminal delivery preserve canonical prefixes without reopening closed
+tool work. Recovery requires completed delivery proof, not message presence.
+
+Preserved all six checkpoint fixes, adapted newer non-ancestor identity and
+answer-container fixes narrowly, and kept the requested old `main` checkout.
+No newer branch was merged or deployed over. The user clarified that visible
+lanes are Ollama and DeepSeek API; the extra finalization does not enter
+sub-agent/council/swarm execution, and the unnecessary cheap-catalogue registry
+expansion was reverted. A regression also caught and removed estimated delivery
+tokens being charged again on the first-pass cost row.
+
+Validation: 3,602 client tests passed (2 skipped); affected Python paths passed
+441 tests, recovery/delivery/docs checks passed 59, and delivery/cost checks
+passed 30. Real Chromium audits passed for both render modes, including ordinary
+runtime/provider-seam partials, multiple rounds, recovery, cancellation, replay,
+manual disclosure and outside-round identity. One bounded real run per intended
+visible provider completed two read-only work rounds and one committed delivery;
+both saved traces passed renderer replay without more model calls. Renderer,
+web/service-worker and Electron builds passed. Separate actual-client profiles
+were prepared against an isolated runtime snapshot and API; production profiles
+were not changed.
+
+The full checkpoint Python suite completed with 50 baseline failures. The final
+complete candidate run measured 49 failed, 25,913 passed, 13 skipped. A
+differential review of that run found one real regression introduced here:
+`besked_run_kobling.afleverede_run` read `chat_messages` without a
+`workspace_name` filter, so recovery could accept another conversation's answer
+as completed delivery. It is now fail-closed through `aktuel_samtale_workspace()`,
+its test models the real schema, and 36 targeted tests pass. The other differing
+IDs were artefacts of running the candidates under the system python, which lacks
+`dotenv`; re-run under `/opt/conda/envs/ai/bin/python` they pass. No second full
+run was taken, so the post-fix total is 48 by subtraction, not measurement. The
+user's actual Desk/PWA visual approval remains pending, so the task remains open. See the
+[implementation and integration report](docs/reports/2026-11-28-runtime-finalization.md)
+and [exact baseline failures](docs/reports/2026-11-28-lifecycle-python-baseline.md).
+
 ## 2026-11-28 — Separate round settlement, content phase and terminal delivery
 
 Implemented the locally verifiable lifecycle fixes on the requested existing

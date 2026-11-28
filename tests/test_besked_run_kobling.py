@@ -185,13 +185,21 @@ def test_only_completed_runtime_delivery_proves_a_run_answered(monkeypatch, deli
     import sqlite3
     from contextlib import contextmanager
     K.noter('message-proof', 'run-proof')
+    # `chat_messages` er ÉN pulje for alle brugere, og beviset læses nu
+    # workspace-afgrænset. Stub-tabellen skal derfor bære kolonnen, og
+    # konteksten skal være sat — ellers svarer den fail-closed «intet bevis».
+    monkeypatch.setattr(
+        'core.identity.workspace_context.current_workspace_name', lambda: 'bjorn')
     conn = sqlite3.connect(':memory:')
-    conn.execute('CREATE TABLE chat_messages (message_id TEXT, role TEXT, content_json TEXT)')
+    conn.execute(
+        'CREATE TABLE chat_messages '
+        '(message_id TEXT, role TEXT, content_json TEXT, workspace_name TEXT)')
     block = {'type':'text', 'phase':'final_answer', 'text':'A legitimate partial answer.',
              'lifecycle_contract':2}
     if delivery_status != 'work':
         block.update(delivery='terminal', delivery_status=delivery_status)
-    conn.execute('INSERT INTO chat_messages VALUES (?, ?, ?)', ('message-proof', 'assistant', json.dumps([block])))
+    conn.execute('INSERT INTO chat_messages VALUES (?, ?, ?, ?)',
+                 ('message-proof', 'assistant', json.dumps([block]), 'bjorn'))
     @contextmanager
     def connect():
         yield conn

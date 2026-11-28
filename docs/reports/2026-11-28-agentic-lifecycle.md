@@ -1,8 +1,9 @@
 # Agentic lifecycle and transition audit — 2026-11-28
 
-Status: implemented and verified locally for the explicit lifecycle contract;
-the complete task remains open for legacy unclassified model output and live
-deployed-client acceptance.
+Historical checkpoint report. Its remaining-runtime-gap and incomplete-suite
+statements describe the first checkpoint, not the current implementation.
+See [the runtime finalization report](2026-11-28-runtime-finalization.md) for
+subsequent work, completed baseline testing and pending user visual acceptance.
 
 ## Investigation scope and evidence
 

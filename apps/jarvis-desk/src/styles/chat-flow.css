@@ -424,6 +424,18 @@
 
 .chat-flow-gruppe-ydre[data-aaben='false'] > .chat-flow-gruppe { padding-top: 0; }
 
+/* SLUTBESKEDEN MÅ IKKE STÅ FREMME FØR FOLDET ER NEDE (Bjørn 28/11-2026).
+ *
+ * Målt 28/11-2026 i Chromium: teksten blev synlig ~230ms før foldet var
+ * færdigt, fordi dens synlighed var bundet til pacingen og ikke til foldens
+ * afslutning. `visibility` og ikke `display`: elementet beholder sin plads,
+ * så der ikke opstår et layout-hop når det afsløres — og pacingen, der kører
+ * uafhængigt af folden, fortsætter uden at blive genstartet.
+ *
+ * Attributten sættes og fjernes af `transitionend` på gruppen, så det er
+ * browserens eget ur der afgør hvornår — ikke et JS-tal der spejler et token. */
+.chat-flow-answer[data-fold-pending] { visibility: hidden; }
+
 /* Bevægelsen er kosmetisk — hvem der har slået animationer fra, skal ikke
    have et 260 ms vindue hvor indholdet er halvt synligt. */
 @media (prefers-reduced-motion: reduce) {

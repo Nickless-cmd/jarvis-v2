@@ -775,3 +775,64 @@ en ESLint-error. Efter rettelsen: `0 errors, 79 warnings`.
 Målt efter rettelsen: acceptmålingen 10/10 i både code og chat, tsc 0 fejl,
 fuld suite 496 filer / 3.799 tests grønne, `build:renderer` og `build:web`
 begge grønne.
+
+## 2026-11-28 — Hovedfoldet: målt overgang, rettet slutbeskedens timing
+
+### Måleapparatets blindplet (rettet)
+
+`turhoved.tsx` sender `streaming: false` i sin LIVE-tilstand. Med
+`aaben = aabenManuelt ?? ((streaming || (explicitProtocol && !svarFaerdigPacet)) && …)`
+er foldet LUKKET fra første frame dér — enhver fold-måling i den harness har
+målt en container der aldrig var åben.
+
+Ny harness `fold-overgang.tsx` starter i den tilstand appen selv starter i
+(`streaming: true`, `finalAnswerStarted: false`) og går gennem produktionens
+tre faser: arbejde → svar begynder (transporten kører stadig) → tur slutter.
+Ny måling `maal-fold-overgang.mjs` stiller FORUDSÆTNINGSKRAV først: er foldet
+ikke åbent (data-aaben=true OG højde > 0) afbrydes målingen med exit 2.
+
+### Målt: fold-animationen virker
+
+F1–F5 grønne i både chat og code: foldet var åbent (27,98 px), lukker,
+containeren bliver i DOM'en hele vejen, 16 faldende frames,
+`transitionstart` → `transitionend` på 366 ms (matcher `--dur-fold: 379ms`),
+samme DOM-node før og efter.
+
+### Målt defekt: slutbeskeden stod fremme før foldet var nede
+
+F6 fejlede i begge modes: teksten blev synlig ~230 ms før foldet var færdigt,
+fordi dens synlighed var bundet til pacingens `shownAnswerStarted` — ikke til
+foldens egen afslutning. `skjult`-gaten på TurHoved styrer hovedet, ikke
+besvarelsen, og slipper i samme frame som foldet begynder.
+
+Rettelse: `foldNede` genbruger det EKSISTERENDE signal — `transitionend` for
+`grid-template-rows` på gruppen, samme form som `afmonterede`-mekanismen for
+hale-runder. Ingen fast delay, intet nyt ur; 1200 ms-loftet er kun
+sikkerhedsnet for en afbrudt transition. Besvarelsen holdes `visibility:
+hidden` (ikke `display: none`, så intet layout-hop) indtil foldet er nede.
+
+Måleapparatet blev samtidig rettet: `textContent` kan IKKE skelne skjult fra
+fjernet — den er upåvirket af `visibility: hidden`. Synlighed måles nu som
+computed style.
+
+### Målt efter rettelsen
+
+| Krav | Chat | Code |
+|---|---|---|
+| F1 forudsætning: foldet åbent | OK (27,98px) | OK (27,98px) |
+| F2 foldet lukker | OK | OK |
+| F3 container i DOM hele vejen | OK | OK |
+| F4 animeret, 16 faldende frames | OK | OK |
+| F5 samme DOM-node | OK | OK |
+| F6 svar først synligt efter foldet | OK (1494 > 1377) | OK (1539 > 1422) |
+
+`tsc --noEmit`: 0 fejl. Fuld Desk-suite: 496 filer / 3.799 tests, 0 fejl.
+`build:renderer` og `build:web`: begge exit 0.
+
+### ÅBENT — ikke løst i denne runde
+
+Den sekventielle kæde i Code mode er ikke koordineret: den efterladte runde
+skal være synlig FØR syntesen begynder, og næste aktive rundelinje først
+EFTER syntesen er færdigpacet. Målt 28/11: `Committer`-etiketten bliver
+synlig mens den foregående syntese stadig paces. Årsagen er ikke lokaliseret
+endnu — den kræver samme fælles-tidslinje-måling som foldet fik her.

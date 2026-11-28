@@ -325,3 +325,17 @@ Six original defects, each verified individually in real Chromium:
 
 Negative control kept: `maal-defekter.mjs --negativ` exits 1 with the inverted
 requirement named.
+
+## 2026-11-28 — fold-overgang målt og rettet
+
+- `fold-overgang.tsx` + `maal-fold-overgang.mjs`: ny harness og måling der
+  KAN åbne foldet, med eksplicit forudsætningskrav (exit 2 hvis foldet ikke
+  er åbent før lukningen).
+- Fold-animationen er målt intakt: 16 faldende frames, 366 ms transition,
+  samme DOM-node. Den tidligere påstand om at den manglede var forkert.
+- Rettet: besvarelsen blev synlig ~230 ms før foldet var nede. `foldNede`
+  genbruger `transitionend` på gruppen; besvarelsen holdes `visibility:
+  hidden` indtil da. Målt grøn i både chat og code (F6).
+- Måleapparatet rettet: `textContent` kan ikke se `visibility: hidden`.
+- ÅBENT: Code modes rundelivscyklus-rækkefølge (efterladt runde før syntese,
+  aktiv rundelinje efter syntese) er ikke koordineret endnu.

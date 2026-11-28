@@ -304,3 +304,24 @@ package publication, or service restart.
 
 Release state: committed to `integrate/lifecycle` only. No deployment, tag or
 service restart.
+
+## 2026-11-28 (latest) — Lifecycle: six defects verified, timeline retired
+
+`answerRoundTimeline` had zero production readers and was deleted. The presentation
+model is `deriveChatFlow` + `model.segmenter` (unchanged, bit-identical to main), and
+the lifecycle contract (`delivery`, `final_answer_start`, `round_complete`,
+`terminalContentVisible`) is integrated into it.
+
+Six original defects, each verified individually in real Chromium:
+
+| # | Defect | Requirement | Measured |
+|---|---|---|---|
+| 1 | Head does not fold under rounds | head closed during turn | `hoved=false` all frames |
+| 2 | Finished round retracts without waiting | 0 early-collapse frames | 0 frames (code 178, chat 53 with text left) |
+| 3 | New active round fades in exactly once | one run to full visibility, no flicker | 1 run, 0 flicker, both modes |
+| 4 | Synthesis stays in its place | y order A<R1<B<R2<C, constant gap | A@90 R1@160 B@198 R2@711 C@749 |
+| 5 | Finish must not dump paced text | pacer monotone across server stop | monotone, text left at stop |
+| 6 | Fold open/close restores rounds with identity | same DOM nodes, same order, same y | `n1-R1→n1-R1`, y ±0 |
+
+Negative control kept: `maal-defekter.mjs --negativ` exits 1 with the inverted
+requirement named.

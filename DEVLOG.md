@@ -701,3 +701,61 @@ requirement produced exit 1 with exactly that requirement named.
   height 0 → 2.3 → 26.8 → 41.13 → 56.22 → 65.55 → 70.97 → 73.69 → 74.34 →
   74.39 px with no falling frame; `gruppeHarTrin` false throughout; unmounted
   after the turn with the answer still standing.
+
+## 2026-11-28 — Six defects verified individually; `answerRoundTimeline` retired
+
+Bjørn's question: was `codeVisibleBlocks` filtering the first answer and the tool
+calls out of the ordered branch — a harness bug, a protocol misuse, or a real loss
+of chronological information in the presentation chain?
+
+**Measured answer: none of them.** `codeVisibleBlocks(source, paced)` is a pacing
+projection: it truncates the paced list at the first text block the pacer has not
+caught up with yet, and returns `paced` unchanged when nothing is behind. It filters
+no answer and no tool call. The earlier report that it did was wrong, and the
+conclusion is recorded here as a correction, not a silent edit.
+
+### The original scenario, measured in real Chromium
+
+`rundelivscyklus.tsx` drives `MessageRow` through A → R1 → B → R2 → C with the
+explicit protocol (`code_answer_protocol: 1` + `code_answer_start`), and with plain
+agentic turns in chat mode. `maal-rundelivscyklus.mjs` measures DOM geometry,
+visibility, order and pacer progress frame by frame.
+
+- code mode: **53/53 requirements met**
+- chat mode: **47/47 requirements met**
+
+### The two gaps the geometry measurement did not cover
+
+Geometry proves placement and collapse. It does not prove that the node that comes
+back is the *same* node — a remount gives identical geometry with a new node, and the
+user sees a flash. `maal-defekter.mjs` tags each round node and requires the same
+node back after fold open → close → open, and counts fade-in runs.
+
+- **D3 (new active round fades in exactly once):** R1 reaches full visibility in
+  exactly one run in both modes; zero flicker after full visibility. A single-frame
+  transition glint is counted and reported separately — it is an animation that
+  starts and is immediately superseded by the next synthesis, not a repeated fade.
+- **D6 (fold open/close restores rounds with identity):** R1 and R2 are the *same*
+  DOM nodes after close → reopen (`n1-R1→n1-R1`, `n2-R2→n2-R2`), in the same
+  chronological order, at their original y (±1px: R1 160.5→160.5, R2 711.6→711.6).
+- code mode: **10/10**; chat mode: **10/10**.
+- Negative control: `--negativ` inverts one requirement and exits **1** with that
+  requirement named — the instrument can distinguish correct from wrong.
+
+Two measurement errors were found and fixed during this round, both recorded:
+1. The first run tested fold identity without calling `__serverSlut()`, so
+   `streaming` was still true and the rounds were `live` — they did not collapse.
+2. The first fade criterion counted any frame above 0.05 opacity as a fade-in,
+   which caught a single-frame transition start. The criterion is now "reaches full
+   visibility", and the partial glint is reported as a diagnostic instead.
+
+A third finding: in code mode R2 never becomes a visible line (max opacity 0), because
+code mode shows one active line at a time. The measurement now skips rounds that never
+become visible *with an explicit note*, so the absence cannot hide.
+
+### Verification
+
+- `tsc --noEmit`: 0 errors
+- Full Desk suite: 496 test files, 3799 tests passed, 0 failed
+- `npm run build:renderer` and `npm run build:web`: both exit 0
+- Chromium accept measurements: code 53/53 + 10/10, chat 47/47 + 10/10

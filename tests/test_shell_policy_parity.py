@@ -91,8 +91,8 @@ def test_den_vedvarende_sti_siger_HOEJT_at_den_ikke_er_indespaerret(
     """Uden den linje ville en taendt sandkasse se ud som om den daekkede bash,
     mens den normale vej gik udenom."""
     import inspect
-    from core.tools import simple_tools_web as W
-    kilde = inspect.getsource(W._exec_bash)
+    from core.tools import bash_tool_session as session_route
+    kilde = inspect.getsource(session_route.execute_in_persistent_session)
     assert '"actual": False' in kilde and '"honored": False' in kilde
     assert "kan ikke indespaerres" in kilde.replace("æ", "ae")
 

@@ -496,97 +496,21 @@ def _exec_bash(args: dict[str, Any]) -> dict[str, Any]:
         }
 
     # Auto-approved (read-only). Route through the bash_session daemon so
-    # we get:
-    #   • A persistent shared shell (cd, env-vars, virtualenvs persist
-    #     across calls) — no more "lost cwd" between bash invocations.
-    #   • A 300s default timeout instead of MAX_BASH_SECONDS=15s.
-    #   • Auto-recovery if the daemon died (session re-opened on next call).
-    # The legacy subprocess path is kept as a fallback if the daemon
-    # really cannot be reached.
-    try:
-        from core.tools.bash_session import _exec_bash_session_run
-        _bash_scope = _default_bash_session_scope(args)
-        sid = _get_or_open_default_bash_session(_bash_scope)
-    except Exception as exc:
-        sid = None
-        # WARNING, ikke DEBUG (6/9-2026): en NameError her gjorde HELE den
-        # persistente sti doed i det stille — bash virkede jo, bare uden
-        # shell-tilstand. En fejl der koster en funktion maa ikke logges paa
-        # et niveau ingen laeser.
-        logger.warning("bash: kunne ikke aabne persistent session (%s) — "
-                       "falder tilbage til engangs-subprocess", exc)
+    # cwd, env-vars and virtualenvs persist across calls.  The lifecycle and
+    # result normalisation live in a small, focused module (Boy Scout rule).
+    from core.tools.bash_tool_session import execute_in_persistent_session
 
-    if sid:
-        run_result = _exec_bash_session_run({
-            "session_id": sid,
-            "command": command,
-            "timeout": 120.0,  # bump from 15s — most ops need more
-            "_runtime_tool_use_id": args.get("_runtime_tool_use_id"),
-        })
-        # If the session died between resolve and run (rare but possible),
-        # transparently retry with a fresh session once.
-        err = str(run_result.get("error") or "")
-        if "unknown session_id" in err or "session terminated" in err:
-            _reset_default_bash_session(_bash_scope)
-            try:
-                sid2 = _get_or_open_default_bash_session(_bash_scope)
-            except Exception:
-                sid2 = None
-            if sid2:
-                run_result = _exec_bash_session_run({
-                    "session_id": sid2,
-                    "command": command,
-                    "timeout": 120.0,
-                    "_runtime_tool_use_id": args.get("_runtime_tool_use_id"),
-                })
-        # Normalize bash_session_run shape -> bash shape
-        if run_result.get("status") in ("ok", None) and "exit_code" in run_result:
-            output = str(run_result.get("output") or "").strip()
-            # `text_full` beholder HELE outputtet til tool-result-storen.
-            # Foer 6/9-2026 klippede bash sig selv HER, saa den "fulde" gemte
-            # udgave ogsaa havde hullet — og `read_tool_result` kunne ikke
-            # hente en midte der aldrig blev bevaret. Maalt: 60.932 tegn vaek
-            # uden nogen vej tilbage.
-            fuld = output
-            if len(output) > MAX_BASH_OUTPUT_CHARS:
-                output = _clip_head_tail(output, limit=MAX_BASH_OUTPUT_CHARS)
-            svar = {
-                "text": output or "[no output]",
-                "exit_code": run_result.get("exit_code"),
-                "status": "ok",
-            }
-            if _kanal_note:
-                svar["kanal"] = {"note": _kanal_note}
-            # ØNSKET vs. FAKTISK indespærring, også her (Fase 3, K9).
-            #
-            # Den VEDVARENDE shell kan ikke indespærres pr. kommando — et
-            # fængsel kan ikke lægges om en shell der bliver stående mellem
-            # kald. Det er en egenskab ved stien, ikke en fejl.
-            #
-            # Men det skal SIGES. Uden denne linje ville en tændt sandbox se
-            # ud som om den dækkede bash, mens den normale vej gik udenom og
-            # kun reserve-stien blev indespærret. Rapporten er hele forskellen
-            # mellem «ikke indespærret» og «troede den var det».
-            try:
-                from core.services.bash_sandbox import is_enabled, kan_koere
-                if is_enabled():
-                    svar["confinement"] = {
-                        "requested": True, "actual": False, "honored": False,
-                        # BRUGBAR, ikke «findes» — modellen faar ellers at
-                        # vide at bash er indespaerret naar den ikke er.
-                        "available": kan_koere()[0], "enabled": True,
-                        "reason": ("vedvarende delt shell — kan ikke indespærres "
-                                   "pr. kommando; kun engangs-stien kan"),
-                    }
-            except Exception:
-                logger.warning("bash: kunne ikke afgoere indespaerring paa den "
-                               "vedvarende sti", exc_info=True)
-            if fuld != output:
-                svar["text_full"] = fuld
-            return svar
-        # Daemon-side error — fall through to subprocess fallback so a
-        # transient daemon problem doesn't break bash entirely.
-        logger.warning("bash: session path errored, falling back to subprocess: %s", err)
+    _persistent = execute_in_persistent_session(
+        args,
+        kanal_note=_kanal_note,
+        session_scope=_default_bash_session_scope,
+        get_session=_get_or_open_default_bash_session,
+        reset_session=_reset_default_bash_session,
+        clip_output=_clip_head_tail,
+        max_output_chars=MAX_BASH_OUTPUT_CHARS,
+    )
+    if _persistent is not None:
+        return _persistent
 
     # Fallback: legacy one-shot subprocess.
     #

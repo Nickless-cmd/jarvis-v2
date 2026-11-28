@@ -145,6 +145,13 @@ _Persistent bash sessions — Jarvis' one-shot bash forced him to restart his_
 | function | `_exec_bash_session_close` | `(args)` | — | [src](../../../core/tools/bash_session.py#L1049) |
 | function | `_exec_bash_session_list` | `(_args)` | — | [src](../../../core/tools/bash_session.py#L1056) |
 
+## `core/tools/bash_tool_session.py`
+_Persistent-session execution for the ordinary ``bash`` tool._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `execute_in_persistent_session` | `(args, *, kanal_note, session_scope, get_session, reset_session, clip_output, max_output_chars)` | Run through the shared PTY session. | [src](../../../core/tools/bash_tool_session.py#L16) |
+
 ## `core/tools/brain_write_gate.py`
 _HARD gate for user-initiated writes to Jarvis' brain._
 
@@ -530,16 +537,4 @@ _Forgetting tools — Lag 11 self-track._
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
 | function | `_exec_release_memory` | `(args)` | Hard-delete a memory and leave an absence-marker. | [src](../../../core/tools/forgetting_tools.py#L15) |
-
-## `core/tools/fuzzy_edit.py`
-_Fuzzy tekst-match til fil-redigering — porteret fra jarvis-code._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_exact_find` | `(content, old_text)` | All exact-match spans of old_text in content. [] if none. | [src](../../../core/tools/fuzzy_edit.py#L33) |
-| function | `_whitespace_fuzzy_find` | `(content, old_text)` | Match old_text against content with ALL whitespace (on BOTH sides) | [src](../../../core/tools/fuzzy_edit.py#L48) |
-| function | `_indent_insensitive_find` | `(content, old_text)` | Match old_text LINE-BY-LINE ignoring leading indent — each content | [src](../../../core/tools/fuzzy_edit.py#L81) |
-| function | `_reapply_indent` | `(new_text, indent)` | Re-apply `indent` as a leading prefix on every non-blank line of | [src](../../../core/tools/fuzzy_edit.py#L109) |
-| function | `_difflib_fuzzy_find` | `(content, old_text, threshold=…)` | Best-matching line-window in content vs. old_text, by | [src](../../../core/tools/fuzzy_edit.py#L126) |
-| function | `resolve_edit` | `(content, old_text, new_text, replace_all=…)` | Loes et redigerings-oenske mod filens FAKTISKE indhold. | [src](../../../core/tools/fuzzy_edit.py#L159) |
 

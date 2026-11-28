@@ -9,6 +9,7 @@ import { useTurSekunder } from '../../lib/turTid'
 import { usePacingWorkLine } from '../../lib/usePacingWorkLine'
 import '../../styles/chat-flow.css'
 import { BlocksRenderer } from './BlocksRenderer'
+import { Arbejdsforloeb } from './RaekkeTranskript'
 import { JarvisRing } from '../shell/JarvisRing'
 import { SynteseLinje } from './LabelSkift'
 import { TitelCrossfade, TurHoved } from './TurHoved'
@@ -16,6 +17,8 @@ import { FladeKontrolContext } from './NativeRichBlock'
 import { FladeDeferredTurnContext } from '../../lib/fladeDeferredTurn'
 import { udførDeferredTool } from '../../lib/fladeHandling'
 import { RullendeTokens } from '../feedback/RullendeTal'
+import { terminalContentVisible } from '../../lib/terminalDelivery'
+import { answerRoundTimeline, type AnswerTimelineItem } from '../../lib/answerRoundTimeline'
 
 export interface ChatFlowPresentationProps {
   blocks: ContentBlock[]
@@ -225,8 +228,11 @@ export function ChatFlowPresentation({
   // kan være kompakt.
   const inlineQuestions = retainedWork.filter((block) =>
     block.type === 'tool_use' && block.name === 'pause_and_ask')
-  const foldWork = retainedWork.filter((block) =>
-    block.type !== 'tool_use' || block.name !== 'pause_and_ask')
+  const explicitAnswerIndex = pacedBlocks.findIndex((block) => block.type === 'text' && block.phase === 'final_answer')
+  const transcriptTail = explicitAnswerIndex < 0 ? null : pacedBlocks.slice(explicitAnswerIndex)
+  const tailBlocks = new Set(transcriptTail ?? [])
+  const foldWork = retainedWork.filter((block) => !tailBlocks.has(block)
+    && (block.type !== 'tool_use' || block.name !== 'pause_and_ask'))
   // Bjørn 20/10-2026: «det hurtige svar skal aldrig vises».
   //
   // `confirmedTexts` er den RÅ tekst fra serveren. Da den blev lagt foran
@@ -276,6 +282,17 @@ export function ChatFlowPresentation({
   // den eneste ejer, så svar-lanen må aldrig bære den.
   const synligeSvar = answer.filter((block) => !erLeverance(block))
   const ventendeLeverancer = venterPaaPace ? answer.filter(erLeverance) : []
+  const transcript = transcriptTail ? answerRoundTimeline(transcriptTail.filter((block) => !erLeverance(block)
+    && !(block.type === 'tool_use' && block.name === 'pause_and_ask'))).reduce<AnswerTimelineItem[]>((items, item) => {
+      const previous = items.at(-1)
+      // Adjacent answer chunks remain one Markdown document, including split words/fences.
+      if (item.kind === 'content' && item.block.type === 'text' && item.block.phase === 'final_answer'
+        && previous?.kind === 'content' && previous.block.type === 'text' && previous.block.phase === 'final_answer') {
+        items[items.length - 1] = { ...previous, block: { ...previous.block, text: previous.block.text + item.block.text } }
+      } else items.push(item)
+      return items
+    }, []) : null
+  const hasTailRound = transcript?.some((item) => item.kind === 'round') ?? false
   useEffect(() => {
     if (paceFinalAnswer && svarFaerdigPacet) onAnswerPaced?.()
   }, [onAnswerPaced, paceFinalAnswer, svarFaerdigPacet])
@@ -513,12 +530,10 @@ export function ChatFlowPresentation({
   // række har `activeRunId`, og den persisterede besked bærer samme id i
   // `run_id`. Uden nøgle opfører den sig som før (rent lokal state).
   const [aabenManuelt, setAabenManuelt] = useFoldHukommelse(runId ?? beskedId)
-  // Låsen beskyttede SVARET, men med «gem turhoved til det foldes» (14/11-2026)
-  // er der ikke længere noget hoved at folde under streamen — rundelinjen ER
-  // turens ansigt indtil turen slutter. Folden skal derfor følge TUREN, ikke
-  // svar-låsen: ellers lukkede gruppen i samme øjeblik slutsvaret begyndte, og
-  // både rundelinje og ur forsvandt midt i turen (målt: `data-aaben=false`).
-  const arbejdeKoerer = streaming || arbejdeEfterSvar
+  // Runtime intent and paced visibility jointly define the visual handoff.
+  // Content phases and the persistent answer lock do not own this fold.
+  const terminalVisible = terminalContentVisible(pacedBlocks, finalAnswerStarted)
+  const arbejdeKoerer = (streaming && !terminalVisible) || arbejdeEfterSvar
   const aaben = aabenManuelt ?? arbejdeKoerer
   // Arbejdsdetaljerne under rundelinjen. Mens der arbejdes er de foldet
   // sammen som udgangspunkt — den levende linje er nok — men Bjørn kan folde
@@ -526,6 +541,11 @@ export function ChatFlowPresentation({
   // have > i ende og kunne foldes ud»). Efter turen følger de turhovedets
   // fold, som før.
   const arbejdeAabent = aktiv ? aabenManuelt === true : aaben
+  const detailsRevealed = useRef(false)
+  if (arbejdeAabent || !turenKoerer) detailsRevealed.current = true
+  const roundTools = targetModel.workBlocks.filter((block) => block.type === 'tool_use')
+  const activeRound = roundTools.find((tool) => !tool.roundComplete)
+  const roundKey = activeRound?.id ?? (roundTools.length ? null : '__waiting__')
 
   return (
     // `control` er kun en chat-flade (14/11-2026). `BlocksRenderer` deles med
@@ -592,7 +612,7 @@ export function ChatFlowPresentation({
                 Nu styrer `visArbejdsgruppe` om indholdet FINDES, og `aaben`
                 styrer kun om det er SYNLIGT (via rammens rækkehøjde og
                 `aria-hidden`). Så glider det ud i stedet for at forsvinde. */}
-            {harArbejde || turenKoerer || levendeSyntese || model.arbejdsTilstand === 'placeholder' ? (
+            {!hasTailRound && (harArbejde || turenKoerer || levendeSyntese || model.arbejdsTilstand === 'placeholder') ? (
               <div className={`chat-flow-activity chat-flow-activity--${mode} chat-flow-activity--motion-safe`}
                 data-testid="chat-flow-activity" role="status" aria-live="polite" aria-atomic="true"
                 aria-label={[activeSynthesis, rundeTekst].filter(Boolean).join('. ')}>
@@ -607,8 +627,8 @@ export function ChatFlowPresentation({
                     <SynteseLinje tekst={levendeSyntese.tekst} noegle={levendeSyntese.noegle} />
                   </div>
                 ) : null}
-                {!arbejdeAabent && (rundeTekst || turenKoerer || model.arbejdsTilstand === 'placeholder') ? (
-                  <div className="chat-flow-round" data-testid="chat-flow-round"
+                {!arbejdeAabent && roundKey && (rundeTekst || turenKoerer || model.arbejdsTilstand === 'placeholder') ? (
+                  <div key={roundKey} className="chat-flow-round" data-testid="chat-flow-round" data-round-id={roundKey}
                     data-pacing-skjult={skjulAktivRunde ? '' : undefined}>
                     <div className="chat-flow-round-line" data-testid="chat-flow-round-line"
                       aria-hidden="true">
@@ -645,28 +665,11 @@ export function ChatFlowPresentation({
               </div>
             ) : null}
 
-            {/* Arbejdsdetaljerne bliver OGSÅ i DOM'en (18/11-2026 — blink 1,
-                anden halvdel). De var de sidste der blev afmonteret ved lukket
-                fold: man foldede ud, klikkede luk, og i samme frame som rækken
-                begyndte at glide var indholdet væk — rækken gled tom.
-                Gaten er derfor ikke `arbejdeAabent` alene, men tre tilfælde:
-                  · brugeren har åbnet folden        → monteret og synligt
-                  · turen er slut                    → monteret, rammen skjuler
-                  · turen kører og er ikke åbnet     → IKKE monteret
-                Det sidste er ikke en undtagelse for nemhedens skyld: i den
-                levende fold har detaljerne aldrig været vist (rundelinjen er
-                turens ansigt), så der er intet at animere — og `foldWork` er
-                fyldt allerede under streaming, så en ubetinget montering ville
-                vælte hele arbejdsloggen ind under rundelinjen midt i turen.
-                Prisen i de to første tilfælde holdes nede af rammen: den
-                lukkede gruppe er `display: none`, så browseren springer layout
-                og maling af undertræet over. */}
-            {foldWork.length > 0 && (arbejdeAabent || !turenKoerer) ? (
-              <div className="chat-flow-work-details">
-                <BlocksRenderer blocks={foldWork} density={density} streaming={streaming}
+            {/* Keep revealed round nodes mounted through manual fold transitions. */}
+            {foldWork.length > 0 && detailsRevealed.current ? (
+              <div className="chat-flow-work-details raekkevisning">
+                <Arbejdsforloeb blocks={foldWork} streaming={streaming}
                   rundeEtiketter={rundeEtiketter} tankeResumeer={tankeResumeer}
-                  visTankeResumeer
-                  samletTanke
                   beskedId={beskedId} config={config} />
               </div>
             ) : null}
@@ -681,12 +684,25 @@ export function ChatFlowPresentation({
         </div>
       ) : null}
 
-      {synligeSvar.length > 0 ? (
-        <div className="chat-flow-answer">
-          <BlocksRenderer blocks={synligeSvar} density={density} streaming={streaming}
-            beskedId={beskedId} config={config} />
-        </div>
-      ) : null}
+      {synligeSvar.length > 0 || transcript?.length ? <div className="chat-flow-answer">
+        {transcript ? transcript.map((item) => {
+          if (item.kind === 'content') return item.block.type === 'text' && item.block.phase === 'commentary'
+            ? <Arbejdsforloeb key={item.key} blocks={[item.block]} streaming={streaming}
+                beskedId={beskedId} config={config} />
+            : <BlocksRenderer key={item.key} blocks={[item.block]} density={density} streaming={streaming}
+                beskedId={beskedId} config={config} />
+          const visible = streaming || aaben
+          return <div key={item.key} className="rv-historisk-runde raekkevisning" data-aaben={visible ? 'true' : 'false'}
+            {...(visible ? {} : { inert: true })} aria-hidden={!visible}>
+            <div className="rv-historisk-runde-indhold raekkevisning">
+              <Arbejdsforloeb blocks={item.blocks} streaming={streaming}
+                rundeEtiketter={rundeEtiketter} tankeResumeer={tankeResumeer}
+                beskedId={beskedId} config={config} />
+            </div>
+          </div>
+        }) : <BlocksRenderer blocks={synligeSvar} density={density} streaming={streaming}
+          beskedId={beskedId} config={config} />}
+      </div> : null}
 
       {/* Leverancen (widgetten) ankommer EFTER pacen — ikke midt i den.
           Bjørn 29/10-2026: «det bør kun tilføjes naturligt i enden af pacen».

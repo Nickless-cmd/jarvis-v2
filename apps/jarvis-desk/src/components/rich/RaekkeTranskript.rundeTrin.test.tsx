@@ -24,7 +24,7 @@ const tekst = (t: string): ContentBlock => ({ type: 'text', text: t })
 
 const overskrift = (c: HTMLElement) =>
   c.querySelector('.rv-arbejdsfortaelling')?.textContent ?? null
-const trin = (c: HTMLElement) => Array.from(c.querySelectorAll('.rv-trinRaekke'))
+const trin = (c: HTMLElement) => Array.from(c.querySelectorAll('.rv-trin-fold[data-aaben="true"] .rv-trinRaekke'))
 const meta = (c: HTMLElement) => c.querySelector('.rv-arbejdsmeta')?.textContent ?? null
 const detaljer = (c: HTMLElement) => c.querySelector('.rv-arbejdsdetaljer')
 
@@ -93,7 +93,7 @@ describe('Runde-tidslinjen — aktiv runde viser processen', () => {
         streaming workingStep="Tester rendering i Chromium…" />)
 
     // Præcis ÉN trin-liste: den der arbejder lige nu.
-    expect(container.querySelectorAll('.rv-trin')).toHaveLength(1)
+    expect(container.querySelectorAll('.rv-trin-fold[data-aaben="true"] .rv-trin')).toHaveLength(1)
     expect(trin(container)).toHaveLength(2)
     // De to afsluttede runder bærer hverken trin-liste eller meta: de gik
     // som de skulle, og så er der intet at advare om (Bjørn 15/11-2026).

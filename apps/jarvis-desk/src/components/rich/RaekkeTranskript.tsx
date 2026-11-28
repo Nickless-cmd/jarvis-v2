@@ -34,13 +34,15 @@ import { isMeaningfulStatus } from '../../lib/chatFlowModel'
 import { diffFraResultat, diffStat } from '../../lib/diffStat'
 import { postFor, kropFor } from './raekkeKroppe'
 import { erUnderagent } from '../../lib/agentKald'
-import { BlocksRenderer, afslutForladteKald, etiketterFraBlokke } from './BlocksRenderer'
+import { BlocksRenderer, afslutForladteKald, etiketterFraBlokke, resumeerFraBlokke } from './BlocksRenderer'
 import { MarkdownRenderer } from './MarkdownRenderer'
 import { useFoldPosition } from './useFoldPosition'
 import { useFoldHukommelse } from '../../lib/foldHukommelse'
 import { BilledArbejdeAnimation, levendeBilledArbejde } from './ImageGeneration'
 import { JarvisRing } from '../shell/JarvisRing'
 import { RullendeCifre, RullendeTokens, RullendeUr } from '../feedback/RullendeTal'
+import { answerRoundTimeline } from '../../lib/answerRoundTimeline'
+import { terminalContentVisible } from '../../lib/terminalDelivery'
 
 /** Første linje af en tanke — resten ligger i kroppen. */
 function foersteLinje(s: string): string {
@@ -358,7 +360,9 @@ function ArbejdsrundeImpl({
   // modellen tænker på næste runde, og rækken stod død i et par sekunder.
   // Puls, det samlede tur-ur og ét fælles shimmerfelt bliver derfor på den
   // sidste aktive runde helt til stream-stop.
-  const aktivRunde = streaming && sidste
+  const aktivRunde = streaming && sidste && !vaerktoejer.every((tool) => tool.roundComplete)
+  // Capture mount ownership once. Status/text updates must never replay entry.
+  const entrer = useRef(aktivRunde).current
   const mekanisk = summarizeRound(vaerktoejer)
   // Under udførelse: Jarvis' `description` eller den aktuelle handling.
   // Bagefter: modelens rundeopsummering, ellers en faktuel afslutning.
@@ -397,6 +401,8 @@ function ArbejdsrundeImpl({
   const advarsel = aktivRunde ? '' : trinMeta(trin)
   return (
     <div className="rv-arbejdsrunde"
+      data-round-id={vaerktoejer[0]?.id}
+      data-round-enter={entrer ? '' : undefined}
       {...(aktivRunde ? { 'data-aktiv-runde': '', 'data-pacing-skjult': skjult ? '' : undefined } : {})}
       {...(!aktivRunde && trin.some((t) => t.status === 'failed') ? { 'data-fejl': '' } : {})}
       aria-hidden={aktivRunde && skjult ? true : undefined}>
@@ -435,7 +441,10 @@ function ArbejdsrundeImpl({
           læser, ikke en affordance. Hver række er nøglet på kaldets id, så en
           statusændring opdaterer glyffen i stedet for at genopbygge listen
           (kravet om at indholdet ikke hopper, Bjørn 15/11-2026). */}
-      {aktivRunde && synligeTrin.length > 0 && (
+      {synligeTrin.length > 0 && (
+        <div className="rv-trin-fold" data-aaben={aktivRunde ? 'true' : 'false'}
+          {...(aktivRunde ? {} : { inert: true })} aria-hidden={!aktivRunde}>
+        <div className="rv-trin-clip">
         <ol className="rv-trin" aria-label="Arbejdstrin">
           {synligeTrin.map((t) => (
             <li key={t.id} className="rv-trinRaekke" data-status={t.status}>
@@ -445,6 +454,8 @@ function ArbejdsrundeImpl({
             </li>
           ))}
         </ol>
+        </div>
+        </div>
       )}
       <Arbejdsdetaljer elementer={elementer} aaben={aaben} streaming={streaming} config={config} beskedId={beskedId} />
     </div>
@@ -457,6 +468,34 @@ const Arbejdsrunde = memo(ArbejdsrundeImpl, (a, b) =>
   && a.skjult === b.skjult && a.workingStep === b.workingStep
   && a.config === b.config && a.beskedId === b.beskedId && a.etiket === b.etiket
   && sammeArbejdsElementer(a.elementer, b.elementer))
+
+/** Shared work-round history for Desk and browser chat folds. */
+export function Arbejdsforloeb({ blocks, streaming, config, beskedId, rundeEtiketter = {}, tankeResumeer = {} }: {
+  blocks: ContentBlock[]; streaming: boolean; config?: ApiConfig; beskedId?: string
+  rundeEtiketter?: Record<string, string>; tankeResumeer?: Record<string, string>
+}) {
+  const labels = { ...etiketterFraBlokke(blocks), ...rundeEtiketter }
+  const thoughts = { ...resumeerFraBlokke(blocks), ...tankeResumeer }
+  const usedThoughts = new Set<string>()
+  const work = blocks.flatMap((block): ContentBlock[] => {
+    if (block.type === 'tool_use_summary') return []
+    // Only the work projection enters here. The answer projection stays outside.
+    if (block.type === 'text') return [{ ...block, phase: 'commentary' }]
+    const thought = block.type === 'tool_use' ? thoughts[block.id] : undefined
+    if (!thought || usedThoughts.has(thought)) return [block]
+    usedThoughts.add(thought)
+    return [{ type: 'thinking', thinking: thought }, block]
+  })
+  const sections = opdelArbejdsrunder(opdel(work, true).arbejde)
+  return <>{sections.map((section, index) => {
+    if (section.slags === 'syntese') return <Syntese key={`s${index}`} tekst={section.tekst} streaming={streaming} />
+    if (section.slags === 'enkelt') return <Element key={`e${index}`} e={section.element}
+      streaming={streaming} config={config} beskedId={beskedId} />
+    return <Arbejdsrunde key={noegleForRunde(section.elementer) ?? index}
+      elementer={section.elementer} streaming={streaming} sidste={index === sections.length - 1}
+      config={config} beskedId={beskedId} etiket={etiketFor(section.elementer, labels)} />
+  })}</>
+}
 
 function etiketFor(elementer: ArbejdsElement[], etiketter: Record<string, string>): string | undefined {
   for (let i = elementer.length - 1; i >= 0; i--) {
@@ -509,7 +548,10 @@ function RaekkeTranskriptImpl({
   // snart der kommer tekst efter det, fordi den læser tekst som «svaret er
   // begyndt». For en rundelinje er det forkert — kaldet kan stadig køre, og
   // «Læser app.ts» blev til «Læste app.ts» (målt 15/11-2026).
-  const { arbejde, svar, kald } = opdel(transcriptBlocks, streaming && !finalAnswerStarted)
+  const answerIndex = transcriptBlocks.findIndex((b) => b.type === 'text' && b.phase === 'final_answer')
+  const headBlocks = answerIndex < 0 ? transcriptBlocks : transcriptBlocks.slice(0, answerIndex)
+  const answerTimeline = answerIndex < 0 ? null : answerRoundTimeline(transcriptBlocks.slice(answerIndex))
+  const { arbejde, svar, kald } = opdel(headBlocks, streaming && !finalAnswerStarted)
   const billedArbejde = streaming
     ? levendeBilledArbejde(afslutForladteKald(blocks, true).flatMap((b) => b.type === 'tool_use' ? [b] : []))
     : null
@@ -542,7 +584,8 @@ function RaekkeTranskriptImpl({
   // kommet arbejde efter låsen, kører turen stadig — og hovedet skal være
   // ÅBENT, så rundens tekst er synlig mens den skriver. Uden det andet led
   // foldede hovedet i samme frame som det nye run startede.
-  const arbejdeKoerer = streaming && (!finalAnswerStarted || arbejdeEfterSvar)
+  const terminalVisible = terminalContentVisible(blocks, finalAnswerStarted)
+  const arbejdeKoerer = streaming && (!terminalVisible || arbejdeEfterSvar)
   const turSekunder = streaming ? Math.max(0, Math.floor(elapsedMs / 1000)) : varighedSekunder
   // Hovedet er turens RESULTAT, ikke en status — samme regel som chat mode.
   // Bjørn 14/11-2026: «lad turhoved være som det er, gør det usynlig til hoved
@@ -550,7 +593,8 @@ function RaekkeTranskriptImpl({
   // turens ansigt og bærer uret; hovedet dukker først op når folden lukker
   // (`arbejdeKoerer` falsk), og står derefter fast på turen.
   // Et rent, afsluttet svar uden arbejde beholder den enkle visning uden hoved.
-  const visTurhoved = !arbejdeKoerer && arbejde.length > 0
+  const harRundeHistorik = arbejde.length > 0 || !!answerTimeline?.some((item) => item.kind === 'round')
+  const visTurhoved = !arbejdeKoerer && harRundeHistorik
   // Tokenfeltet eksisterer først når tælleren faktisk er begyndt. Dermed står
   // der hverken `0 tokens` eller et ensomt `k tokens` ved turstart.
   //
@@ -560,6 +604,11 @@ function RaekkeTranskriptImpl({
   // resultat i den fase det ejer. Samme regel som chat mode.
   const visTokens = Number.isFinite(tokens) && tokens > 0
   const aaben = aabenManuelt ?? arbejdeKoerer
+  // Keep revealed rounds in their original slots. Collapsing the outer head
+  // must not reset a round's manual fold or restart its entrance animation.
+  const [harVaeretAaben, setHarVaeretAaben] = useState(aaben)
+  useEffect(() => { if (aaben) setHarVaeretAaben(true) }, [aaben])
+  const monterArbejde = aaben || harVaeretAaben
   // ── Rundelinjen findes fra turstart (Bjørn 16/11-2026) ──────────────────
   //
   // «den aktive rundelinje skal være synlig fra starten for det er den der
@@ -591,7 +640,7 @@ function RaekkeTranskriptImpl({
           meta={visTokens ? <span className="rv-turMeta">~<RullendeTokens tokens={tokens} /> output</span> : null}
           levende={streaming}
           sekunder={!streaming ? turSekunder : null}
-          foldbar={arbejde.length > 0}
+          foldbar={harRundeHistorik}
           onToggle={() => { huskFold(); setAabenManuelt(!aaben) }}
         />
       )}
@@ -617,8 +666,10 @@ function RaekkeTranskriptImpl({
         </div>
       )}
       {arbejde.length > 0 && (
-        <div className="rv-gruppe" hidden={!aaben}>
-              {aaben && sektioner.map((s, i) => {
+        <div className="rv-gruppe-ydre" data-aaben={aaben ? 'true' : 'false'}
+          {...(aaben ? {} : { inert: true })} aria-hidden={!aaben}>
+        <div className="rv-gruppe">
+              {monterArbejde && sektioner.map((s, i) => {
                 if (s.slags === 'syntese') return <Syntese key={i} tekst={s.tekst} streaming={streaming} />
                 if (s.slags === 'enkelt') return <Element key={i} e={s.element} streaming={streaming} config={config} beskedId={beskedId} />
                 const aktiv = i === aktivRundeIndex
@@ -629,6 +680,7 @@ function RaekkeTranskriptImpl({
                   workingStep={aktiv ? workingStep : undefined} />
               })}
             </div>
+        </div>
       )}
       {billedArbejde ? <BilledArbejdeAnimation arbejde={billedArbejde} config={config} /> : null}
       {inlineQuestions.length > 0 ? (
@@ -647,10 +699,26 @@ function RaekkeTranskriptImpl({
           Den er tom indtil det første svar-delta, og `:not(:empty)` i CSS'en
           holder marginen væk så længe. */}
       <div className="rv-svar">
+        {answerTimeline ? answerTimeline.map((item, index) => {
+          if (item.kind === 'content') return item.block.type === 'text' && item.block.phase === 'commentary'
+            ? <Syntese key={item.key} tekst={item.block.text} streaming={streaming} />
+            : <BlocksRenderer key={item.key} blocks={[item.block]} density="compact"
+                streaming={streaming} beskedId={beskedId} config={config} />
+          const elements = opdel(item.blocks, true).arbejde
+          const visible = streaming || aaben
+          return <div key={item.key} className="rv-historisk-runde" data-aaben={visible ? 'true' : 'false'}
+            {...(visible ? {} : { inert: true })} aria-hidden={!visible}>
+            <div className="rv-historisk-runde-indhold">
+              <Arbejdsrunde elementer={elements} streaming={streaming} sidste={index === answerTimeline.length - 1}
+                config={config} beskedId={beskedId} etiket={etiketFor(elements, etiketter)} />
+            </div>
+          </div>
+        }) : (
         <BlocksRenderer
           blocks={svar} density="compact" streaming={streaming}
           beskedId={beskedId} config={config}
         />
+        )}
       </div>
     </div>
   )

@@ -108,7 +108,7 @@ describe('ChatView integration', () => {
       )
       expect(await screen.findByText('Sikkert svar')).toBeInTheDocument()
       expect(container.querySelector('[data-chat-flow-mode="living"]')).toBeInTheDocument()
-      expect(container.querySelector('.raekkevisning')).not.toBeInTheDocument()
+      expect(container.querySelector('.rv-gruppe-ydre')).not.toBeInTheDocument()
     } finally {
       writeRaekkevisning(false)
     }
@@ -240,12 +240,12 @@ describe('ChatView integration', () => {
     expect(await screen.findByText('hej', {}, { timeout: 1500 })).toBeInTheDocument()
   })
 
-  it('viser hele den resterende pacing-tekst ved message_stop uden final_answer_start', async () => {
+  it('fortsætter pacingen efter message_stop uden at dumpe restteksten', async () => {
     // Svar uden tools får ingen final_answer_start fra relæet. DeepSeek kan
     // levere dem i store bidder; wakeup/follow-modellen leverer typisk små og
     // skjulte derfor fejlen. Den lokale Chat-række skal pace fra første delta
     // og blive monteret, mens resten ruller færdig efter message_stop.
-    const text = 'Et længere normalt chatsvar uden værktøj. '.repeat(40)
+    const text = 'Et længere normalt chatsvar uden værktøj. '.repeat(12)
     const view = render(
       <SettingsProvider initialConfig={cfg}><SessionProvider config={cfg}>
         <StreamProvider config={cfg}><PermissionProvider><PanelProvider defaultWidth={400}>
@@ -270,14 +270,15 @@ describe('ChatView integration', () => {
     await waitFor(() => expect(synligTekst()).toBeGreaterThan(0))
     act(() => { handlersRef.current?.onEvent({ type: 'message_stop' }) })
     const synligtMaal = text.trimEnd() // Markdown tegner ikke terminal whitespace.
+    expect(synligTekst()).toBeLessThan(synligtMaal.length)
     await waitFor(() => {
       const answer = view.container.querySelector('.chat-flow-answer')
       expect(answer).toBeInTheDocument()
       expect(answer?.textContent).toBe(synligtMaal)
       expect(answer?.textContent?.length).toBe(synligtMaal.length)
-    })
+    }, { timeout: 6000 })
     view.unmount()
-  })
+  }, 10000)
 
   it('viser eget uploadet billede straks og skjuler kørselstal i chat', async () => {
     URL.createObjectURL = vi.fn(() => 'blob:chat-preview')

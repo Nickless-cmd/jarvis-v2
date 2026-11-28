@@ -322,6 +322,33 @@
   transform: translateY(0);
   transition: opacity var(--dur-base) var(--ease-out), transform var(--dur-base) var(--ease-out);
 }
+.raekkevisning .rv-arbejdsrunde[data-round-enter] {
+  animation: rv-round-enter var(--dur-base) var(--ease-out);
+}
+@keyframes rv-round-enter { from { opacity: 0; } to { opacity: 1; } }
+.raekkevisning .rv-trin-fold {
+  display: grid;
+  grid-template-rows: 1fr;
+  transition: grid-template-rows var(--dur-fold) var(--ease-fold);
+}
+.raekkevisning .rv-trin-fold[data-aaben='false'] { grid-template-rows: 0fr; }
+.raekkevisning .rv-trin-clip { min-height: 0; overflow: hidden; }
+.raekkevisning .rv-gruppe-ydre {
+  display: grid;
+  grid-template-rows: 1fr;
+  transition: grid-template-rows var(--dur-fold) var(--ease-fold);
+}
+.raekkevisning .rv-gruppe-ydre[data-aaben='false'] { grid-template-rows: 0fr; }
+.raekkevisning .rv-gruppe-ydre > .rv-gruppe { min-height: 0; overflow: hidden; margin-top: 0; }
+.raekkevisning .rv-historisk-runde,
+.raekkevisning.rv-historisk-runde {
+  display: grid; grid-template-rows: 1fr; opacity: 1;
+  transition: grid-template-rows var(--dur-fold) var(--ease-fold), opacity var(--dur-fold) var(--ease-fold);
+}
+.raekkevisning .rv-historisk-runde[data-aaben='false'],
+.raekkevisning.rv-historisk-runde[data-aaben='false'] { grid-template-rows: 0fr; opacity: 0; }
+.raekkevisning .rv-historisk-runde-indhold,
+.raekkevisning.rv-historisk-runde > .rv-historisk-runde-indhold { min-height: 0; overflow: hidden; }
 .raekkevisning .rv-arbejdsrunde[data-pacing-skjult] {
   opacity: 0;
   transform: translateY(3px);
@@ -331,6 +358,11 @@
 }
 @media (prefers-reduced-motion: reduce) {
   .raekkevisning .rv-arbejdsrunde[data-aktiv-runde] { transition: none; transform: none; }
+  .raekkevisning .rv-arbejdsrunde[data-round-enter] { animation: none; }
+  .raekkevisning .rv-trin-fold { transition: none; }
+  .raekkevisning .rv-gruppe-ydre { transition: none; }
+  .raekkevisning .rv-historisk-runde,
+.raekkevisning.rv-historisk-runde { transition: none; }
 }
 
 .raekkevisning .rv-arbejdsdetaljer {
@@ -358,7 +390,7 @@
    som mellem to selvstændige blokke. Arbejdet og svaret hører til samme tur:
    8px markerer skiftet uden at rive dem fra hinanden.
    Højere specificitet end reglen ovenfor, så den vinder uden `!important`. */
-.raekkevisning .rv-tur ~ .rv-gruppe:not([hidden]) ~ .rv-svar:not(:empty) {
+.raekkevisning .rv-tur ~ .rv-gruppe-ydre[data-aaben='true'] ~ .rv-svar:not(:empty) {
   margin-top: 8px;
 }
 

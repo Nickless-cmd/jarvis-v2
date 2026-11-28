@@ -154,7 +154,7 @@ describe('RaekkeTranskript', () => {
 
     rerender(<RaekkeTranskript blocks={[...arbejde, tekst('Jeg tjekker mere.'), kald('grep'), tekst('Færdig.')]} streaming={false} />)
     expect(container.querySelector('.rv-tur')).toHaveAttribute('aria-expanded', 'false')
-    expect(container.querySelector('.rv-gruppe')).toHaveAttribute('hidden')
+    expect(container.querySelector('.rv-gruppe-ydre')).toHaveAttribute('data-aaben', 'false')
     expect(screen.getByText('Færdig.')).toBeInTheDocument()
   })
 
@@ -427,7 +427,7 @@ describe('RaekkeTranskript', () => {
       { type: 'text', text: 'Her er resultatet.', phase: 'final_answer' },
     ]} streaming finalAnswerStarted />)
     expect(container.querySelector('.rv-tur')).toHaveAttribute('aria-expanded', 'false')
-    expect(container.querySelector('.rv-gruppe')).toHaveAttribute('hidden')
+    expect(container.querySelector('.rv-gruppe-ydre')).toHaveAttribute('data-aaben', 'false')
     expect(container.querySelector('.rv-svar')).toHaveTextContent('Her er resultatet.')
 
     fireEvent.click(container.querySelector('.rv-tur')!)
@@ -542,8 +542,10 @@ describe('RaekkeTranskript', () => {
     fireEvent.click(container.querySelector('.rv-tur')!)
     expect(container.querySelectorAll('.rv-arbejdsrunde')).toHaveLength(2)
     expect(container.querySelectorAll('.rv-r').length).toBeGreaterThan(0)
+    const rounds = [...container.querySelectorAll('.rv-arbejdsrunde')]
     fireEvent.click(container.querySelector('.rv-tur')!)
-    expect(container.querySelectorAll('.rv-arbejdsrunde')).toHaveLength(0)
+    expect([...container.querySelectorAll('.rv-arbejdsrunde')]).toEqual(rounds)
+    expect(container.querySelector('.rv-gruppe-ydre')).toHaveAttribute('inert')
   })
 
   it('holder foldelinjen på samme sted i viewport når arbejdet åbnes', () => {
@@ -557,7 +559,7 @@ describe('RaekkeTranskript', () => {
 
     expect(button).toHaveAttribute('aria-expanded', 'true')
     expect(scroller.scrollTop).toBe(0)
-    expect(container.querySelector('.rv-gruppe')?.previousElementSibling).toBe(button)
+    expect(container.querySelector('.rv-gruppe-ydre')?.previousElementSibling).toBe(button)
   })
 
   it('viser arbejdet mens der streames — man skal kunne følge med', () => {
@@ -579,7 +581,7 @@ describe('RaekkeTranskript', () => {
     const hoved = container.querySelector('.rv-tur')!
     expect(hoved).toHaveAttribute('aria-expanded', 'false')
     expect([...container.querySelector('.raekkevisning')!.children].map((e) => e.className))
-      .toEqual(['rv-tur', 'rv-gruppe', 'rv-svar'])
+      .toEqual(['rv-tur', 'rv-gruppe-ydre', 'rv-svar'])
   })
 
   it('folder ved det bekræftede slutsvar før svarteksten er færdig med at streame', () => {

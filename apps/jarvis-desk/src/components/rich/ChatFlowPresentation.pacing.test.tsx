@@ -223,7 +223,7 @@ describe('ChatFlowPresentation — aktiv rundelinje under pacing', () => {
     // mode: gaten følger turen, ikke pacen.
     expect(view.container.querySelector('.rv-tur')).not.toBeNull()
     const ydre = view.container.querySelector('.chat-flow-gruppe-ydre') as HTMLElement
-    expect(ydre).toHaveAttribute('data-aaben', 'true')
+    expect(ydre).toHaveAttribute('data-aaben', 'false')
     // Rundelinjen ER monteret her — det er hele pointen i den nye regel:
     // slutsvaret er begyndt, men turen løber, så rundelinjen bærer den.
     expect(view.container.querySelector('[data-testid="chat-flow-activity"]')).not.toBeNull()

@@ -110,7 +110,7 @@ describe('VAGT — hovedet hænger sammen med beskeden', () => {
     expect(gruppe).toContain('margin-top: 2px')
 
     const sStart = raekke.indexOf(
-      '.raekkevisning .rv-tur ~ .rv-gruppe:not([hidden]) ~ .rv-svar:not(:empty)',
+      ".raekkevisning .rv-tur ~ .rv-gruppe-ydre[data-aaben='true'] ~ .rv-svar:not(:empty)",
     )
     expect(sStart).toBeGreaterThan(-1)
     const svar = raekke.slice(sStart, raekke.indexOf('}', sStart))

@@ -1089,7 +1089,7 @@ export function CodeView({
   // code-fladen havde ingen af dem — derfor gik det kun ud over Code Mode.
   // Nu holder den levende raekke skaermen indtil pacingen selv melder faerdig.
   // (Beregningen selv står nu FØR scroll-hooken — se linje ~660.)
-  const visLevendeTur = stream.status === 'working' || afslutterSvarPacing
+  const visLevendeTur = runLever || afslutterSvarPacing
 
   const visibleMessages = sessions.messages.filter((m) => m.role === 'user' || m.role === 'assistant')
   // Godkendelsen er ARBEJDE i turen, ikke en samtale-besked (31/10-2026).
@@ -1443,14 +1443,14 @@ export function CodeView({
             </Fragment>
           ))}
           {visLevendeTur && (
-            <MessageRow presentation="code" role="assistant" blocks={withoutPauseAsk(liveBlokke(stream))} density="compact" streaming={stream.status === 'working'} finalAnswerStarted={stream.finalAnswerStarted || stream.svarLaast} arbejdeEfterSvar={stream.arbejdeEfterSvar} rundeEtiketter={stream.rundeEtiketter} tankeResumeer={stream.tankeResumeer} config={config}
+            <MessageRow presentation="code" role="assistant" blocks={withoutPauseAsk(liveBlokke(stream))} density="compact" streaming={runLever} finalAnswerStarted={stream.finalAnswerStarted} arbejdeEfterSvar={stream.arbejdeEfterSvar} rundeEtiketter={stream.rundeEtiketter} tankeResumeer={stream.tankeResumeer} config={config}
               runId={stream.activeRunId} workingStep={stream.workingStep} onAnswerPaced={markerSvarPacet}
               elapsedMs={stream.elapsedMs} tokens={stream.usage.output} />
           )}
           {/* Cross-device: live-stream fra et run startet på en anden enhed (mobil).
               Kun når VI ikke selv streamer, så ingen dobbelt-render. */}
           {stream.status !== 'working' && bgActive && followState.status === 'working' && (
-            <MessageRow presentation="code" role="assistant" blocks={liveBlokke(followState)} density="compact" streaming finalAnswerStarted={followState.finalAnswerStarted || followState.svarLaast} arbejdeEfterSvar={followState.arbejdeEfterSvar} rundeEtiketter={followState.rundeEtiketter} tankeResumeer={followState.tankeResumeer} config={config}
+            <MessageRow presentation="code" role="assistant" blocks={liveBlokke(followState)} density="compact" streaming finalAnswerStarted={followState.finalAnswerStarted} arbejdeEfterSvar={followState.arbejdeEfterSvar} rundeEtiketter={followState.rundeEtiketter} tankeResumeer={followState.tankeResumeer} config={config}
               runId={followState.activeRunId} workingStep={followState.workingStep}
               elapsedMs={bgElapsedMs} tokens={followState.usage.output} />
           )}

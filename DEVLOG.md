@@ -1,5 +1,38 @@
 # Development log
 
+## 2026-11-28 — Separate round settlement, content phase and terminal delivery
+
+Implemented the locally verifiable lifecycle fixes on the requested existing
+`main` checkout. [The audit](docs/reports/2026-11-28-agentic-lifecycle.md) records
+the event path, previous fixes, distinct verified causes, ownership, regression
+reproductions and remaining acceptance gaps. `docs/CONTEXT.md` is absent here.
+
+Runtime tool batches now publish identity-bound `round_complete` frames before
+subsequent model work; their identity survives persistence. Content phases and
+the answer lock no longer declare terminal delivery. Existing tool-free final
+synthesis paths explicitly label delivery, and the reducer establishes its
+content slot atomically so the header waits for the first paced terminal text.
+Reconnect/hung states retain the live row. Stop no longer flushes the chat
+pacer. New rounds enter once; completed rows collapse naturally. Faded rounds
+after partial answers stay in their original slots and reappear as the same
+nodes, preserving manual disclosure state when the head opens. Chat history
+uses the shared `Arbejdsforloeb` round component instead of tool-card rows;
+partial answers and later rounds retain chronological transcript positions.
+
+Validation: 3,596 client tests passed (2 skipped), 134 targeted Python tests
+passed, 166 CI structural guards passed; TypeScript, ESLint (zero errors, 72
+existing warnings), Ruff, renderer/web builds and compileall passed. Chromium frame
+audits passed for default Desk renderer and web build modes: intermediate
+opacity, one entrance per round, stable round/synthesis nodes, terminal fold
+coincident with visible text, no stop dump, and original-slot restoration.
+
+The broad Python attempt was interrupted after 7,667 passes and 13 failures;
+all 13 failures reproduce on untouched `24f2ca517`. The whole Python suite was
+not completed. The complete task remains open: legacy unclassified provider
+text still uses the existing pending-text/completed-run fallback. Installed
+Electron/PWA behavior with live providers has not been certified. No deployment
+or claim of universal visual acceptance is made.
+
 ## 2026-11-16 — A prune function nobody called, and a guard that cried wolf
 
 Bjørn asked whether the database needed a different solution as it grows. The

@@ -5,6 +5,27 @@ The repository-wide status source remains
 This file records the status of the delivered Jarvis Desk changes requested for
 implementation.
 
+## Agentic lifecycle continuity — local fixes verified; full acceptance open (2026-11-28)
+
+- Round completion is emitted by the executing runtime batch and projected by
+  stable run/tool identity, including consecutive rounds without synthesis.
+- Explicit answer content no longer folds the header independently. Committed
+  terminal synthesis has a paced content slot; reconnect/inactivity preserves
+  the live presentation and `done` no longer dumps the chat pacer remainder.
+- New active rounds fade once. Completed rounds and synthesis keep their
+  positions. Opening the head restores faded outside rounds in their original
+  transcript slots, with the same nodes and manual disclosure state. Chat
+  uses shared work rounds, including rounds between partial answers.
+- Validation: 3,596 client tests, 134 targeted Python tests and 166 structural
+  guards passed. Typecheck, lint, renderer/web builds and compileall passed. Real
+  Chromium frame audits passed in Desk-renderer and web build modes.
+- Full acceptance remains open for legacy provider text without authoritative
+  live classification and for installed Electron/PWA runs with live providers.
+  The broad Python suite was interrupted with 13 failures, all reproduced on
+  untouched `24f2ca517`; it is not green or fully executed.
+- Details and repeatable verification:
+  [lifecycle audit](docs/reports/2026-11-28-agentic-lifecycle.md).
+
 ## Cadence retention wired up, guard no longer cries wolf — complete locally (2026-11-16)
 
 - `prune_cadence_decisions` now runs from `cache_maintenance_daemon` alongside

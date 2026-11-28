@@ -150,6 +150,9 @@ async def translate_to_v2(
         # Er fold-signalet sendt? Det maa ikke afhaenge af, om der
         # tilfaeldigt laa tekst i koen (se done-grenen).
         "final_answer_started": False,
+        #: Runtime's eksplicitte leveringsløfte. Eneste tilladte kilde til
+        #: den terminale grænse — turens afslutning er ikke et løfte.
+        "delivery_committed": False,
         # Stroemmer slutsvaret allerede? Sat naar tærsklen nedenfor har
         # promoveret den ventende tekst til `final_answer`. Fra da af skrives
         # ny tekst DIREKTE i den aabne blok — ellers ville den gaa i
@@ -212,54 +215,45 @@ async def translate_to_v2(
             _unresolved_text_indexes.add(idx)
         _state["text_block_open"] = True
 
-    async def _emit_model_text(raw_text: str) -> None:
+    async def _emit_model_text(
+        raw_text: str, *, phase: str | None = None, delivery: str | None = None,
+    ) -> None:
+        """Lever teksten STRAKS i den fase runtime gav den.
+
+        Runtime ejer to beslutninger, og transporten må ikke gætte på nogen af
+        dem: HVAD teksten er (``phase``) og OM den er terminal levering
+        (``delivery``).
+
+        Før 28/11-2026 blev tekst efter et værktøjskald holdt tilbage i
+        ``_pending_text`` og først klassificeret ved ``done`` — med en tærskel
+        på 350 tegn som erstatning for den beslutning runtime allerede havde
+        truffet. Konsekvensen var målt: tekst kom forsinket, og leveringsgrænsen
+        blev opfundet undervejs i stedet for at følge et løfte.
+
+        Tekst uden fase er kompatibilitetstekst fra en ældre producent. Den
+        skal være synlig med det samme, og den må aldrig selv starte levering.
+        """
         text = echo_filter.feed(raw_text)
-        if text:
-            if _state["svar_stroemmer"] or _state["code_answer_active"]:
-                await _ensure_text_block_open(phase="final_answer")
-                _blok = int(_state["text_block_index"])
-                _text_block_lengths[_blok] = _text_block_lengths.get(_blok, 0) + len(text)
-                await queue.put(ContentBlockDelta(
-                    index=_blok,
-                    delta_type="text_delta",
-                    content=text,
-                ).to_sse_line())
-            elif _state["has_tool"]:
-                _pending_text.append(text)
-                _state["svar_kandidat_len"] += len(text)
-                await queue.put(SystemEvent(
-                    kind="provisional_text_delta",
-                    payload={"run_id": str(_state["run_id"] or ""), "delta": text},
-                ).to_sse_line())
-                if (
-                    not _state["final_answer_started"]
-                    and _state["svar_kandidat_len"] >= _svar_taerskel
-                ):
-                    logger.info(
-                        "fold-signal: TAERSKEL (%d tegn >= %d, koe=%d)",
-                        _state["svar_kandidat_len"],
-                        _svar_taerskel,
-                        len(_pending_text),
-                    )
-                    if _pending_text:
-                        await _flush_pending_text(final=True)
-                    else:
-                        _state["final_answer_started"] = True
-                        await queue.put(SystemEvent(
-                            kind="final_answer_start",
-                            payload={"run_id": str(_state["run_id"] or "")},
-                        ).to_sse_line())
-                        await _ensure_text_block_open(phase="final_answer")
-                    _state["svar_stroemmer"] = True
-            else:
-                await _ensure_text_block_open(phase=None)
-                _blok = int(_state["text_block_index"])
-                _text_block_lengths[_blok] = _text_block_lengths.get(_blok, 0) + len(text)
-                await queue.put(ContentBlockDelta(
-                    index=_blok,
-                    delta_type="text_delta",
-                    content=text,
-                ).to_sse_line())
+        if not text:
+            return
+        if delivery == "terminal" or _state["svar_stroemmer"] or _state["code_answer_active"]:
+            _maal = "final_answer"
+        else:
+            _maal = phase
+        # En fase-overgang er en blok-grænse: ellers ville en commentary-blok
+        # fortsætte som svar og bære den forkerte fase resten af runden.
+        if _state["text_block_open"] and _text_block_phases.get(
+            int(_state["text_block_index"])
+        ) != _maal:
+            await _close_text_block_if_open()
+        await _ensure_text_block_open(phase=_maal)
+        _blok = int(_state["text_block_index"])
+        _text_block_lengths[_blok] = _text_block_lengths.get(_blok, 0) + len(text)
+        await queue.put(ContentBlockDelta(
+            index=_blok,
+            delta_type="text_delta",
+            content=text,
+        ).to_sse_line())
 
 
     async def _emit_message_start_if_needed() -> None:
@@ -460,90 +454,33 @@ async def translate_to_v2(
             _state["text_block_open"] = False
 
     async def _flush_pending_text(*, final: bool = False) -> None:
+        """Tøm echo-filterets hale ind i den åbne blok.
+
+        Bufferen er væk (28/11-2026). Teksten leveres ved ankomst i sin
+        runtime-givne fase, så der er intet ventende svar at klassificere her.
+        Tilbage er kun filterets hale: den holdes tilbage for at kunne afvise
+        en ekko-linje, og de sidste tegn skal ud før blokken lukkes, ellers
+        forsvinder de i et afvist ekko.
+
+        ``final`` bevares i signaturen for kalderne, men styrer intet længere:
+        leveringsgrænsen kommer fra runtime's løfte, ikke herfra.
+        """
         tail = echo_filter.flush()
         if tail:
-            _pending_text.append(tail)
-            if _state["has_tool"]:
-                await queue.put(SystemEvent(
-                    kind="provisional_text_delta",
-                    payload={"run_id": str(_state["run_id"] or ""), "delta": tail},
-                ).to_sse_line())
-        if not _pending_text:
-            return
-        text = "".join(_pending_text)
-        _pending_text.clear()
-        # Folden sendes KUN én gang. Er den allerede sendt — fordi
-        # `_promote_earlier_answer_block` valgte en blok der stod på skærmen
-        # før halen — så er den ventende tekst noget der kom EFTER svaret. Den
-        # skal åbnes som `commentary`, så den bliver stående synligt uden for
-        # foldet i stedet for at blive svaret.
-        _fold_allerede = bool(_state["final_answer_started"])
-        if final and not _fold_allerede:
-            _state["final_answer_started"] = True
-            await queue.put(SystemEvent(
-                kind="final_answer_start",
-                payload={"run_id": str(_state["run_id"] or "")},
-            ).to_sse_line())
-        await _ensure_text_block_open(
-            phase="final_answer" if (final and not _fold_allerede) else "commentary",
-        )
-        # Replay teksten i ~30 små dele — BÅDE slutsvaret og den mellemliggende
-        # syntese.
-        #
-        # MÅLT 3/10-2026 (Bjørn: «det første du skriver før første runde
-        # streamer korrekt og efter første runde dumper det ind»). Forklaringen
-        # stod i `delta`-grenen ovenfor: teksten FØR første værktøj går ud som
-        # `content_block_delta` token-for-token og glider. Teksten EFTER første
-        # værktøj lægges i `_pending_text` og bliver først sendt her — og med
-        # `chunk_size = len(text)` når `final=False` landede HELE syntesen som
-        # ÉT delta. Blokken åbnes først lige her, så den var tom indtil da:
-        # den sprang fra tom til fuld, og den synlige strøm blev et dump.
-        #
-        # Delingen gør de to veje ens. Det er samme tekst, uden et nyt
-        # modelkald — og `provisional_text_commit` sendes stadig til sidst, så
-        # klienternes foreløbige visning og den bekræftede blok følges ad.
-        if final:
-            # SLUTSVARET er det Bjørn faktisk LÆSER — det skal rulle, ikke
-            # vælte ind. MÅLT 17/10-2026 («det er når hoved folder sammen den
-            # dumper»): den gamle form delte i 30 bidder med 30 ms mellemrum,
-            # altså 0,87 s UANSET svarets længde — 3000 tegn landede med
-            # ~3400 tegn/sekund, hvilket læses som et dump, ikke som strøm.
-            #
-            # Nu er hastigheden tidsbaseret og læsbar (~900 tegn/s), og den
-            # samlede tid har et loft, så et meget langt svar ikke hænger i
-            # mange sekunder. Kun `final`: en MELLEMLIGGENDE syntese awaiter
-            # også her, og dér må replayen ikke forsinke det værktøjskald der
-            # kommer lige efter.
-            _REPLAY_MIN_CHARS_PER_SECOND = 900.0
-            _REPLAY_MAX_SECONDS = 6.0
-            _REPLAY_TICK_S = 0.03
-            _rate = max(_REPLAY_MIN_CHARS_PER_SECOND, len(text) / _REPLAY_MAX_SECONDS)
-            # Loftet `len//4` sikrer at selv et KORT svar deles i mindst fire
-            # bidder: ellers ville en 19-tegns-slutbemærkning komme som ÉT
-            # delta (chunken er 27), og så er der intet at rulle.
-            chunk_size = max(2, min(int(round(_rate * _REPLAY_TICK_S)), max(2, len(text) // 4)))
-        else:
-            chunk_size = max(16, (len(text) + 29) // 30)
-        _blok = int(_state["text_block_index"])
-        for offset in range(0, len(text), chunk_size):
-            _bid = text[offset:offset + chunk_size]
-            _text_block_lengths[_blok] = _text_block_lengths.get(_blok, 0) + len(_bid)
+            if not _state["text_block_open"]:
+                await _ensure_text_block_open(phase="final_answer" if final else None)
+            _blok = int(_state["text_block_index"])
+            _text_block_lengths[_blok] = _text_block_lengths.get(_blok, 0) + len(tail)
             await queue.put(ContentBlockDelta(
                 index=_blok,
                 delta_type="text_delta",
-                content=_bid,
+                content=tail,
             ).to_sse_line())
-            if offset + chunk_size < len(text):
-                await asyncio.sleep(0.03)
         if not final:
-            await queue.put(SystemEvent(
-                kind="provisional_text_commit",
-                payload={"run_id": str(_state["run_id"] or "")},
-            ).to_sse_line())
-            # En commentary-blok er en afsluttet arbejdsrunde. Luk den her,
-            # så næste rundes terminale tekst kan åbne sin egen blok med
-            # ``phase=final_answer`` i stedet for at arve commentary-fasen.
-            await _close_text_block_if_open()
+            # Runde-grænsen er runtime-ejet: `round_complete` lukker blokken.
+            # En flush må ikke skære en igangværende rundes tekst i to — den
+            # kaldes også midt i en runde når ræsonnementet skifter.
+            pass
 
     #: Hvilke billeder streamen allerede har sendt — nøgle er `attachment_id`.
     #: Uden den ville hvert efterfølgende billedværktøjs-resultat sende turens
@@ -864,9 +801,23 @@ async def translate_to_v2(
                 elif event_name == "delta":
                     await _emit_message_start_if_needed()
                     await _close_thinking_block_if_open()  # tanke færdig → nu svaret
+                    _lev = payload.get("delivery")
+                    _fas = payload.get("phase")
+                    # Kun runtime's eksplicitte leveringsløfte må starte
+                    # terminal levering. En indholds-fase er ikke den
+                    # beslutning — det er hele adskillelsen.
+                    if _lev == "terminal" and not _state["final_answer_started"]:
+                        await _flush_pending_text()
+                        await _close_text_block_if_open()
+                        _state["final_answer_started"] = True
+                        _state["svar_stroemmer"] = True
+                        await queue.put(SystemEvent(
+                            kind="final_answer_start",
+                            payload={"run_id": str(_state["run_id"] or "")},
+                        ).to_sse_line())
                     for kind, value in answer_marker.feed(str(payload.get("delta") or "")):
                         if kind == "text":
-                            await _emit_model_text(value)
+                            await _emit_model_text(value, phase=_fas, delivery=_lev)
                         elif not _state["code_answer_started"]:
                             await _flush_pending_text()
                             await _close_text_block_if_open()
@@ -927,6 +878,28 @@ async def translate_to_v2(
                     await _emit_message_start_if_needed()
                     await _emit_tool_use(payload)
 
+                elif event_name == "round_complete":
+                    # Runde-grænsen er runtime-ejet: den kommer fra
+                    # `round_complete()`-wire-funktionen, ikke fra et gæt i
+                    # transporten. Blokken lukkes her, så næste rundes tekst
+                    # får sin egen blok i kildeorden i stedet for at arve den
+                    # forrige rundes fase.
+                    await _flush_pending_text()
+                    await _close_text_block_if_open()
+                    await queue.put(SystemEvent(
+                        kind="round_complete",
+                        payload=payload,
+                    ).to_sse_line())
+
+                elif event_name == "delivery_committed":
+                    # Runtime har lukket arbejdet og lover at det der følger er
+                    # svaret. Det er den ENESTE kilde til leveringsgrænsen.
+                    _state["delivery_committed"] = True
+                    await _emit_message_start_if_needed()
+                    await queue.put(SystemEvent(
+                        kind="delivery_committed", payload=payload,
+                    ).to_sse_line())
+
                 elif event_name == "done":
                     for kind, value in answer_marker.flush():
                         await _emit_model_text(value)
@@ -935,12 +908,20 @@ async def translate_to_v2(
                     await _close_thinking_block_if_open()
                     _completed = str(payload.get("status") or "") == "completed"
                     await _resolve_unresolved_text(
-                        phase="final_answer" if _completed and not _state["has_tool"] else "commentary",
+                        phase=(
+                            "final_answer"
+                            if _completed and _state["delivery_committed"]
+                            and not _state["has_tool"]
+                            else "commentary"
+                        ),
                     )
                     # Svar-blokken vælges FØR fold-signalet. Bagefter ville
                     # grænsen flytte sig mens brugeren ser på den — og det er
                     # præcis det «blink» der er blevet jagtet på visningen.
-                    if _completed:
+                    # Kun et løfte må vælge svarets blok. Uden et løfte er
+                    # tekstlængde det eneste kriterium — og længde er en
+                    # præsentationsheuristik, ikke en livscyklus-beslutning.
+                    if _completed and _state["delivery_committed"]:
                         await _promote_earlier_answer_block()
                     await _flush_pending_text(final=_completed)
                     # Bjoern 20/10-2026: «en runde linje der hang saa hoved ikk
@@ -955,7 +936,11 @@ async def translate_to_v2(
                     #
                     # Signatet er ikke en transportdetalje: det er beskeden
                     # «svaret er faerdigt». Det skal ud, uanset koen.
-                    if _completed and not _state["final_answer_started"]:
+                    if (
+                        _completed
+                        and _state["delivery_committed"]
+                        and not _state["final_answer_started"]
+                    ):
                         logger.info(
                             "fold-signal: DONE (taersklen aldrig naaet, %d tegn, has_tool=%s)",
                             _state["svar_kandidat_len"],

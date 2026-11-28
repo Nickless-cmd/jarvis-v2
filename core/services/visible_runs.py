@@ -5219,7 +5219,9 @@ async def _stream_visible_run(
                 # tragt alt gemt indhold loeber igennem.
                 followup_text = _vts.fjern_interne_markoerer(followup_text)
                 total_input_tokens = result.input_tokens
-                total_output_tokens = result.output_tokens + _estimate_tokens(followup_text)
+                # Each follow-up, including committed delivery, owns its cost row.
+                # Adding an estimate here charges the same delivered text twice.
+                total_output_tokens = result.output_tokens
                 # 2026-06-13: denne agentiske completion-gren satte input/output
                 # men IKKE cache-vars — så cost-persistensen kastede
                 # UnboundLocalError og crashede HELE visible-run'et midt i

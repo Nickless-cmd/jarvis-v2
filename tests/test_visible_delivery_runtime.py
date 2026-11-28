@@ -48,6 +48,9 @@ async def test_unclassified_provider_output_streams_before_distinct_committed_de
     if with_tools and provider == 'openai':
         pytest.skip('native OpenAI first pass does not advertise tools')
     calls = []
+    first_pass_costs = []
+    monkeypatch.setattr('core.services.visible_run_cost.bogfoer_koerslens_omkostning',
+                        lambda run, **usage: first_pass_costs.append(usage))
     hook_calls = []
     if hook_stop:
         monkeypatch.setattr('core.services.lifecycle_hooks.hooks_for',
@@ -102,6 +105,9 @@ async def test_unclassified_provider_output_streams_before_distinct_committed_de
         assert len(hook_calls) == 1
         assert len([call for call in calls if call['round_index'] != 903]) >= 3
     assert runtime[-1][0] == 'Final answer.'
+    # Follow-up/finalization adapters book their own usage. Never estimate
+    # the delivered answer again on the first-pass cost row.
+    assert first_pass_costs[-1]['output_tokens'] == 5
     blocks = runtime[-1][1]['blocks']
     assert blocks[-1]['delivery'] == 'terminal'
     assert blocks[-1]['delivery_status'] == 'completed'

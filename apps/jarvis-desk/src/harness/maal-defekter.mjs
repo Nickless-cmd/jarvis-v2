@@ -70,10 +70,10 @@ async function main() {
       let i = 0
       while (i < xs.length) {
         if (xs[i] < 0.05) {
-          let j = i + 1, naaet = false, fald = false
+          let j = i + 1, naaet = false
           while (j < xs.length && xs[j] >= 0.05) {
             if (xs[j] >= 0.9) naaet = true
-            if (naaet && xs[j] < xs[j - 1] - 0.15) { fald = true; break }
+            if (naaet && xs[j] < xs[j - 1] - 0.15) break
             j++
           }
           if (naaet) ud.push({ start: i + 1, slut: j })

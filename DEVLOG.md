@@ -759,3 +759,19 @@ become visible *with an explicit note*, so the absence cannot hide.
 - Full Desk suite: 496 test files, 3799 tests passed, 0 failed
 - `npm run build:renderer` and `npm run build:web`: both exit 0
 - Chromium accept measurements: code 53/53 + 10/10, chat 47/47 + 10/10
+
+### CI-fix — lint-fejlen der blokerede release (0.6.462)
+
+`desk-release` på `jarvis-desktop-v0.6.461` fejlede, og `ci` på samme commit
+fejlede i jobbet `desk (lint + typecheck + test)` ved trinnet **Lint** —
+typecheck og test nåede aldrig at køre. Årsagen var én ubrugt variabel:
+`fald` i `src/harness/maal-defekter.mjs:76` blev sat til `true` men aldrig
+læst, fordi `break` i samme sætning gjorde arbejdet alene.
+
+Verifikationen lokalt havde kørt `tsc` og vitest, men **ikke** `npm run lint`.
+Det er den konkrete mangel: et grønt tsc og 3.799 grønne tests kan ikke se
+en ESLint-error. Efter rettelsen: `0 errors, 79 warnings`.
+
+Målt efter rettelsen: acceptmålingen 10/10 i både code og chat, tsc 0 fejl,
+fuld suite 496 filer / 3.799 tests grønne, `build:renderer` og `build:web`
+begge grønne.

@@ -36,6 +36,7 @@
  * til tekstens plads.
  */
 import type { ContentBlock } from './sseProtocol'
+import { startsNewRound } from './answerRoundTimeline'
 
 /** Et element i arbejdsområdet: enten en række eller et kort mellemsvar. */
 export type ArbejdsElement =
@@ -80,6 +81,9 @@ export function opdelArbejdsrunder(arbejde: readonly ArbejdsElement[]): ArbejdsS
     elementer = []
   }
   for (const e of arbejde) {
+    if (e.slags === 'blok' && startsNewRound(
+      elementer.flatMap((item) => item.slags === 'blok' ? [item.blok] : []), e.blok,
+    )) afslut()
     if (e.slags === 'mellemsvar') {
       afslut()
       sektioner.push({ slags: 'syntese', tekst: e.tekst })
@@ -143,6 +147,16 @@ export function opdel(blokke: readonly ContentBlock[], underArbejde = false): Ra
   for (let i = 0; i < blokke.length; i++) {
     const b = blokke[i]
     if (!b) continue
+
+    // Content ownership survives later tools. It does not finish the run.
+    if (b.type === 'text' && b.phase === 'final_answer') {
+      svar.push(b)
+      continue
+    }
+    if (b.type === 'text' && b.phase === 'commentary') {
+      if (b.text.trim()) arbejde.push({ slags: 'mellemsvar', tekst: b.text.trim() })
+      continue
+    }
 
     if (i > sidsteKald) {
       // En tekst efter et værktøj er først et slutsvar, når serveren sender
@@ -353,7 +367,9 @@ export function projektion(blokke: readonly ContentBlock[], underArbejde = false
       // kald (`sidsteKald >= 0`). En besked uden værktøjskald er derfor rent
       // svar — også mens turen kører. Uden den halvdel blev en kald-fri tur
       // lagt i arbejdet, hvor den hørte til svaret.
-      const fase: Fase = efterSidsteKald && (!underArbejde || sidsteKald < 0) ? 'svar' : 'arbejde'
+      const fase: Fase = b.phase === 'final_answer'
+        || (b.phase !== 'commentary' && efterSidsteKald && (!underArbejde || sidsteKald < 0))
+        ? 'svar' : 'arbejde'
       elementer.push({ fase, slags: 'blok', blok: b })
       if (fase === 'arbejde') harArbejde = true
       continue

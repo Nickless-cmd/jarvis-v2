@@ -25,7 +25,7 @@ export interface ContentBlockStartEvent {
   type: 'content_block_start'
   index: number
   content_block:
-    | { type: 'text'; text: string; phase?: AssistantTextPhase }
+    | { type: 'text'; text: string; phase?: AssistantTextPhase; delivery?: 'terminal' }
     | { type: 'thinking'; thinking: string }
     | { type: 'tool_use'; id: string; name: string; input: Record<string, unknown> }
     | { type: 'tool_result'; tool_use_id: string; status: string; content: string; is_error?: boolean }
@@ -177,7 +177,7 @@ export type StreamEvent =
 export type AssistantTextPhase = 'commentary' | 'final_answer'
 
 export type ContentBlock =
-  | { type: 'text'; text: string; phase?: AssistantTextPhase }
+  | { type: 'text'; text: string; phase?: AssistantTextPhase; delivery?: 'terminal' }
   /**
    * `seconds`: målt varighed. Gemte beskeder har serverens tal; live sætter
    * reduceren den, når næste blok starter. `startet`: klientens ur da blokken
@@ -222,6 +222,9 @@ export type ContentBlock =
       input: Record<string, unknown>
       partialJson?: string
       status?: 'running' | 'done' | 'error'
+      /** Projection of runtime round_complete; tool result alone is insufficient. */
+      roundComplete?: boolean
+      roundId?: string
       result?: string
       /** Flygtigt terminal-output mens kaldet kører. Slutresultatet er stadig
        *  kanonisk og rydder disse felter ved settlement. */

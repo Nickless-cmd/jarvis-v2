@@ -73,7 +73,7 @@ export function svarPacingGate(input: PacingInput): PacingGate {
     && (input.harSlutblok || input.finalAnswerStarted || input.levendeTekst.length > 0)
 
   // DEN LEVENDE TUR tegnes mens strømmen løber og mens pacen indhenter den.
-  const visLevendeTur = input.status === 'working' || afslutterSvarPacing
+  const visLevendeTur = ['working', 'reconnecting', 'hung'].includes(input.status) || afslutterSvarPacing
 
   // FILTERET følger tegningen — men kræver indhold. En tom levende tur må ikke
   // skjule den persisterede række, for så er der intet tilbage på skærmen.

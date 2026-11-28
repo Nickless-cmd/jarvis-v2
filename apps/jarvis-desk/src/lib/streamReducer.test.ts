@@ -75,7 +75,7 @@ describe('streamReducer', () => {
     expect(streamReducer(after, start('r2')).finalAnswerStarted).toBe(false)
   })
 
-  it('bruger tekstblokkens fase som autoritativ live-grænse', () => {
+  it('bruger tekstblokkens fase til indhold uden at erklære terminal levering', () => {
     const started = reduce([{
       type: 'message_start',
       message: { id: 'r1', model: 'm', provider: 'p', lane: 'primary', session_id: 's', usage: { input_tokens: 0, output_tokens: 0 } },
@@ -92,7 +92,8 @@ describe('streamReducer', () => {
       content_block: { type: 'text', text: '', phase: 'final_answer' },
     })
     expect(answer.blocks[1]).toEqual({ type: 'text', text: '', phase: 'final_answer' })
-    expect(answer.finalAnswerStarted).toBe(true)
+    expect(answer.finalAnswerStarted).toBe(false)
+    expect(answer.svarLaast).toBe(true)
   })
 
   it('afgør en tidlig tekst live uden at folde hovedet før fasen er kendt', () => {
@@ -122,7 +123,8 @@ describe('streamReducer', () => {
       type: 'system_event', kind: 'text_phase_update',
       payload: { run_id: 'r1', index: 0, phase: 'final_answer' },
     })
-    expect(final.finalAnswerStarted).toBe(true)
+    expect(final.finalAnswerStarted).toBe(false)
+    expect(final.svarLaast).toBe(true)
   })
 
   it('message_start sets working + activeRunId', () => {

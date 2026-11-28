@@ -14,7 +14,8 @@ export function foldToolResults(blocks: Array<Record<string, unknown>>): Content
   for (const b of blocks || []) {
     if (b.type === 'tool_use') {
       idxById.set(String(b.id), out.length)
-      out.push({ type: 'tool_use', id: String(b.id), name: String(b.name ?? ''), input: (b.input as Record<string, unknown>) ?? {}, status: 'running' })
+      out.push({ type: 'tool_use', id: String(b.id), name: String(b.name ?? ''), input: (b.input as Record<string, unknown>) ?? {}, status: 'running',
+        ...(typeof b.round_id === 'string' ? { roundId: b.round_id, roundComplete: true } : {}) })
     } else if (b.type === 'tool_result') {
       const at = idxById.get(String(b.tool_use_id))
       if (at === undefined) {

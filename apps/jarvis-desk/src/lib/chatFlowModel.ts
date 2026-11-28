@@ -288,7 +288,7 @@ export function deriveChatFlow(input: ChatFlowInput): ChatFlowModel {
   const end = terminal(input.status)
   // Den ENE «kører»-definition. `arbejdeEfterSvar` dækker vinduet mellem to
   // streams, hvor `status` allerede er `done` men et nyt run er i gang.
-  const koerer = input.status === 'working' || !!input.arbejdeEfterSvar
+  const koerer = ['working', 'reconnecting', 'hung'].includes(input.status) || !!input.arbejdeEfterSvar
   const terminalFallback = end.terminalState !== 'active' && !input.finalAnswerStarted
 
   let lastWorkIndex = -1

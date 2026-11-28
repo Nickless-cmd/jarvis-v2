@@ -30,7 +30,7 @@ export interface StreamState {
    *
    * Er svaret først begyndt at rulle ud, ER det begyndt. Et værktøjskald
    * bagefter er en ny runde EFTER svaret — ikke en annullering af det.
-   * Derfor denne lås: den sættes sammen med `finalAnswerStarted` og kan
+   * Derfor denne indholdslås: den sættes af svarfasen og kan
    * ALDRIG åbnes igen inden for samme tur. Kun `message_start` for et helt
    * nyt run (ny tur) rydder den.
    */
@@ -343,7 +343,7 @@ export function streamReducer(state: StreamState, event: StreamEvent): StreamSta
         // Naar fortsaettelsen faktisk koerer, har det sagt sit — og fejler den
         // ogsaa, kommer der et nyt.
         recoveryNotice: _sameRun ? state.recoveryNotice : undefined,
-        finalAnswerStarted: _bevar ? state.finalAnswerStarted : false,
+        finalAnswerStarted: _sameRun ? state.finalAnswerStarted : false,
         // En bruger-runde bevarer låsen; en fremmed tur med origin rydder den.
         svarLaast: _bevar ? state.svarLaast : false,
         // En ny runde i samme tur ER arbejde — også når svaret er låst. Uden
@@ -373,6 +373,7 @@ export function streamReducer(state: StreamState, event: StreamEvent): StreamSta
       const forrige = state.blocks[event.index]
       if (cb.type === 'text') blocks[event.index] = {
         type: 'text', text: cb.text ?? '', ...(cb.phase ? { phase: cb.phase } : {}),
+        ...(cb.delivery === 'terminal' ? { delivery: cb.delivery } : {}),
       }
       else if (cb.type === 'thinking') blocks[event.index] = {
         type: 'thinking', thinking: cb.thinking ?? '',
@@ -403,6 +404,8 @@ export function streamReducer(state: StreamState, event: StreamEvent): StreamSta
         } else {
           blocks[event.index] = {
             type: 'tool_use', id: cb.id, name: cb.name, input, partialJson: '', status: 'running',
+            ...(forrige?.type === 'tool_use' && forrige.id === cb.id && forrige.roundComplete
+              ? { roundComplete: true, roundId: forrige.roundId } : {}),
             startet: forrige && forrige.type === 'tool_use' && forrige.startet != null ? forrige.startet : nu,
           }
         }
@@ -490,8 +493,6 @@ export function streamReducer(state: StreamState, event: StreamEvent): StreamSta
       }
       return {
         ...state, blocks,
-        finalAnswerStarted: state.finalAnswerStarted
-          || (cb.type === 'text' && cb.phase === 'final_answer'),
         svarLaast: state.svarLaast
           || (cb.type === 'text' && cb.phase === 'final_answer'),
         provisionalBlockIndex: cb.type === 'text' && state.provisionalText
@@ -632,9 +633,30 @@ export function streamReducer(state: StreamState, event: StreamEvent): StreamSta
       }
       if (event.kind === 'final_answer_start') {
         const rid = String(event.payload?.run_id ?? '')
-        return rid && rid === state.activeRunId
-          ? { ...state, finalAnswerStarted: true }
-          : state
+        if (!rid || rid !== state.activeRunId) return state
+        const index = event.payload?.content_index
+        const blocks = state.blocks.slice()
+        // Establish the paced delivery slot atomically with the boundary.
+        // A previous partial answer must not cause a one-frame early fold.
+        if (typeof index === 'number' && Number.isInteger(index) && index >= 0) {
+          const block = blocks[index]
+          if (!block || block.type === 'text') blocks[index] = {
+            ...(block ?? { type: 'text', text: '', phase: 'final_answer' }), delivery: 'terminal',
+          }
+        }
+        return { ...state, blocks, finalAnswerStarted: true, arbejdeEfterSvar: false }
+      }
+      if (event.kind === 'round_complete') {
+        if (event.payload?.run_id !== state.activeRunId || !Array.isArray(event.payload?.tool_use_ids)) return state
+        const ids = new Set(event.payload.tool_use_ids.filter((id): id is string => typeof id === 'string'))
+        const roundId = String(event.payload.round_id || event.payload.tool_use_ids[0] || '')
+        let changed = false
+        const blocks = state.blocks.map((block) => {
+          if (block?.type !== 'tool_use' || !ids.has(block.id) || block.roundComplete) return block
+          changed = true
+          return { ...block, roundComplete: true, roundId }
+        })
+        return changed ? { ...state, blocks } : state
       }
       if (event.kind === 'text_phase_update') {
         const runId = String(event.payload?.run_id ?? '')
@@ -650,8 +672,6 @@ export function streamReducer(state: StreamState, event: StreamEvent): StreamSta
         return {
           ...state,
           blocks,
-          finalAnswerStarted: phase === 'final_answer'
-            || blocks.some((block) => block?.type === 'text' && block.phase === 'final_answer'),
           // Låsen sættes af `final_answer` og kan ikke åbnes af en retræt til
           // `commentary` — ellers ville et sent phase-event folde hovedet ud.
           svarLaast: state.svarLaast || phase === 'final_answer'
@@ -751,6 +771,7 @@ export function streamReducer(state: StreamState, event: StreamEvent): StreamSta
               ...state,
               status: 'working',
               activeRunId: rp.run_id,
+              finalAnswerStarted: false,
               workingStep: null,
               // Runden ER arbejde: hovedet skal folde ud, så dens tekst er
               // synlig mens den kører — ikke først når streamen slutter.

@@ -17,6 +17,11 @@ const grund = (over: Partial<PacingInput> = {}): PacingInput => ({
 })
 
 describe('svarPacingGate', () => {
+  it.each(['reconnecting', 'hung'])('retains the runtime presentation during %s', (status) => {
+    const gate = svarPacingGate(grund({ status, harSlutblok: false, finalAnswerStarted: false }))
+    expect(gate.visLevendeTur).toBe(true)
+    expect(gate.filterAktiv).toBe(true)
+  })
   // ── Det målte tilfælde (Bjørn 29/10-2026) ──────────────────────────────
   //
   // Turen går tilbage til værktøjsarbejde EFTER teksten. `deriveChatFlow`

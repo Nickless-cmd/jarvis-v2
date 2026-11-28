@@ -138,6 +138,8 @@ async def stream_delivery(
                     record_cost(lane='agentic_round', provider=run.provider, model=run.model,
                                 run_id=run.run_id, **event.usage,
                                 cost_usd=compute_cost_usd(run.provider, run.model, **event.usage))
+                if event.pending_tool_intent or event.finish_reason in ('tool_calls', 'function_call'):
+                    raise RuntimeError('tool intent rejected after delivery commitment')
                 if event.finish_reason == 'length':
                     raise RuntimeError('delivery-provider-truncated')
                 # A nonstreaming adapter may only supply Done. Keep the streamed prefix.

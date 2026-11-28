@@ -117,3 +117,21 @@ async def test_cancellation_before_commit_never_starts_delivery(monkeypatch):
             outcome=RunOutcomeState(), controller=SimpleNamespace(is_cancelled=lambda: True),
             work_text='Visible partial.', reason='policy-closed'):
             pytest.fail('cancellation emitted a delivery frame')
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize('completion', [
+    FollowupDone('Visible prefix.', pending_tool_intent=True),
+    FollowupDone('Visible prefix.', finish_reason='tool_calls'),
+])
+async def test_delivery_rejects_unstructured_tool_intent_after_commit(completion):
+    def provider(**kwargs):
+        yield FollowupDelta('Visible prefix.')
+        yield completion
+    seen = []
+    with pytest.raises(RuntimeError, match='tool'):
+        async for item in stream_delivery(run(), commit=DeliveryCommit.close_work(reason='finished'),
+                                          base_messages=[], exchanges=[], provider_stream=provider):
+            if not isinstance(item, DeliveryResult):
+                seen.append(item.text)
+    assert ''.join(seen) == 'Visible prefix.'

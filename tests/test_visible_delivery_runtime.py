@@ -129,13 +129,17 @@ async def test_unclassified_provider_output_streams_before_distinct_committed_de
 
 
 @pytest.mark.asyncio
-async def test_delivery_transport_failure_preserves_visible_prefix_without_replaying_it(runtime, monkeypatch):
+@pytest.mark.parametrize('failure_mode', ['transport', 'tool_intent'])
+async def test_delivery_transport_failure_preserves_visible_prefix_without_replaying_it(runtime, monkeypatch, failure_mode):
     def first_pass(**kw):
         yield VisibleModelDelta('Work is complete.')
         yield VisibleModelStreamDone(VisibleModelResult('Work is complete.', 10, 5, 0))
     def followup(**kw):
         yield FollowupDelta('Delivered prefix.')
-        raise ConnectionError('delivery transport dropped')
+        if failure_mode == 'tool_intent':
+            yield FollowupDone('Delivered prefix.', pending_tool_intent=True)
+        else:
+            raise ConnectionError('delivery transport dropped')
     monkeypatch.setattr(vr, 'stream_visible_model', first_pass)
     monkeypatch.setattr(vf, 'stream_visible_followup', followup)
     run = vr.VisibleRun(run_id='r-delivery-drop', session_id='s-delivery-drop', lane='primary',

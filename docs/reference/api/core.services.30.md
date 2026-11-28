@@ -391,7 +391,7 @@ _Runtime-owned, tool-free final answer delivery after continuation policy closes
 | class | `DeliveryHeartbeat` | `` | — | [src](../../../core/services/visible_delivery.py#L33) |
 | class | `DeliveryResult` | `` | — | [src](../../../core/services/visible_delivery.py#L38) |
 | function | `stream_delivery` | `(run, *, commit, base_messages, exchanges, controller=…, provider_stream=…)` | Generate a fresh answer with the selected visible provider/model, without tools. | [src](../../../core/services/visible_delivery.py#L42) |
-| function | `complete_delivery` | `(run, *, turn, outcome, controller, work_text, reason, base_messages=…, exchanges=…, tool_scope=…)` | Shared runtime exit: close policy, stream delivery, retain canonical bytes. | [src](../../../core/services/visible_delivery.py#L172) |
+| function | `complete_delivery` | `(run, *, turn, outcome, controller, work_text, reason, base_messages=…, exchanges=…, tool_scope=…)` | Shared runtime exit: close policy, stream delivery, retain canonical bytes. | [src](../../../core/services/visible_delivery.py#L174) |
 
 ## `core/services/visible_delivery_adapters.py`
 _Tool-free delivery adapters for visible providers outside follow-up dispatch._

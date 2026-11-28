@@ -836,3 +836,35 @@ skal være synlig FØR syntesen begynder, og næste aktive rundelinje først
 EFTER syntesen er færdigpacet. Målt 28/11: `Committer`-etiketten bliver
 synlig mens den foregående syntese stadig paces. Årsagen er ikke lokaliseret
 endnu — den kræver samme fælles-tidslinje-måling som foldet fik her.
+
+### 2026-11-28 (fortsat) — Code modes rundelivscyklus: efterladt runde kollapsede
+
+Målt i Chromium gennem hele forløbet (`rundelivscyklus?mode=code`), med de
+faktiske DOM-klasser (`rv-sen-runde`, ikke `rv-runde`):
+
+| Trin | Serveren har sendt | `rv-sen-runde` |
+|---|---|---|
+| 3 | SYNTESE-A + R1 | ingen |
+| 4 | + SYNTESE-B skrives | R1 **h=0, o=0** |
+| 5 | + R2 | R1 h=38, R2 h=84 |
+| 6 | + SYNTESE-C skrives | R1 h=38, R2 **h=0, o=0** |
+
+Den efterladte runde var altså usynlig netop mens den næste syntese blev
+skrevet — det modsatte af kontrakten. Årsag: `samlet = streaming ? (aktiv &&
+synteseSkriver) : …` kollapsede den SENESTE runde så snart en syntese skrev
+efter den. På det tidspunkt er runden ikke aktiv, den er EFTERLADT.
+
+Rettelse: `samlet = streaming ? false : (svarSamles && !aaben)`. Under turen
+kollapser de sene runder aldrig; kun den aktive STATUSLINJE viger for syntesen
+(den styres af `skjulAktivRunde`, ikke af denne gate). Først når turen er
+terminal samles de.
+
+Målt efter: TRIN4 R1 **h=41, o=1**; TRIN6 R2 **h=41, o=1**.
+
+Forsøgt og RULLET TILBAGE: at give `skjulAktivRunde` et `synteseSkriver`-signal
+i `MessageRow`. To tests i `MessageRow.codeRoundPacing.test.tsx` fangede det —
+det oprindelige `pacingFaerdig` er netop det der FRIGIVER linjen igen, og
+`synteseSkriver` slipper aldrig. Testen havde ret; ændringen blev kasseret.
+
+`tsc`: 0 fejl. Fuld Desk-suite: 3.799 tests, 0 fejl. Begge builds: exit 0.
+Fold-acceptmålingen: F1-F6 grønne i både chat og code.

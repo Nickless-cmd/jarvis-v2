@@ -339,3 +339,14 @@ requirement named.
 - Måleapparatet rettet: `textContent` kan ikke se `visibility: hidden`.
 - ÅBENT: Code modes rundelivscyklus-rækkefølge (efterladt runde før syntese,
   aktiv rundelinje efter syntese) er ikke koordineret endnu.
+
+### 2026-11-28 — rundelivscyklus i code mode
+
+- Målt: efterladt runde havde h=0/o=0 mens næste syntese blev skrevet.
+- Rettet `samlet`-gaten: under turen kollapser sene runder ikke; kun den
+  aktive statuslinje viger. Målt efter: h=41/o=1 i begge tilfælde.
+- `MessageRow`-ændring forsøgt og rullet tilbage — to tests fangede at
+  `pacingFaerdig` er det frigivende signal.
+- ÅBENT: den aktive rundelinje kan stadig stå fremme i code mode, fordi
+  `pacingFaerdig` er sand straks (`paceFinalAnswer` falsk). Kræver en
+  koordinering der ikke svækker `codeRoundPacing`-testen.

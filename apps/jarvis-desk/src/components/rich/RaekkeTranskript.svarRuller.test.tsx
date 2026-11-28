@@ -31,9 +31,17 @@ const kald = (navn: string): ContentBlock => ({
 })
 
 /** En tur med arbejde og et svar — nok til at hoved og gruppe begge findes. */
+// Svaret ERKLAERES af runtime — ikke af at streamen er slut, og ikke af
+// tekstens længde. Under livscykluskontrakten er en tekstblok uden
+// `delivery` arbejde; kun `delivery: 'terminal'` gør den til turens svar.
 const TUR: ContentBlock[] = [
   kald('bash'),
-  { type: 'text', text: 'Svaret begynder her og fortsætter et stykke endnu.' },
+  {
+    type: 'text',
+    text: 'Svaret begynder her og fortsætter et stykke endnu.',
+    phase: 'final_answer',
+    delivery: 'terminal',
+  },
 ]
 
 beforeEach(() => { localStorage.setItem(RAEKKE_KEY, '1') })

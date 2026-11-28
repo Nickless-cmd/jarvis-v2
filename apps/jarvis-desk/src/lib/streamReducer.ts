@@ -470,6 +470,7 @@ export function streamReducer(state: StreamState, event: StreamEvent): StreamSta
         type: 'text', text: cb.text ?? '', blokId, ...(cb.phase ? { phase: cb.phase } : {}),
         ...(cb.code_answer_protocol === 1 ? { code_answer_protocol: 1 } : {}),
         ...(cb.code_answer_start ? { code_answer_start: true } : {}),
+        ...(cb.delivery ? { delivery: cb.delivery } : {}),
       }
       else if (cb.type === 'thinking') blocks[event.index] = {
         type: 'thinking', thinking: cb.thinking ?? '', blokId,
@@ -587,8 +588,6 @@ export function streamReducer(state: StreamState, event: StreamEvent): StreamSta
       }
       return {
         ...state, blocks, blokTaeller,
-        finalAnswerStarted: state.finalAnswerStarted
-          || (cb.type === 'text' && cb.phase === 'final_answer'),
         svarLaast: state.svarLaast
           || (cb.type === 'text' && cb.phase === 'final_answer'),
         provisionalBlockIndex: cb.type === 'text' && state.provisionalText
@@ -735,6 +734,22 @@ export function streamReducer(state: StreamState, event: StreamEvent): StreamSta
           provisionalMissingBlockIndex: null,
           usage: { ...state.usage, output: estimateOutputTokens(blocks) } }
       }
+      if (event.kind === 'round_complete') {
+        // Runden projiceres paa VAERKTOEJS-IDENTITET: status siger om kaldet
+        // lykkedes, ikke om runden er slut. Replay af samme ids er en no-op.
+        const rid = String(event.payload?.run_id ?? '')
+        if (rid && rid !== state.activeRunId) return state
+        const ids = Array.isArray(event.payload?.tool_use_ids)
+          ? (event.payload.tool_use_ids as unknown[]).map(String) : []
+        if (!ids.length) return state
+        let aendret = false
+        const blocks = state.blocks.map((b) => {
+          if (!b || b.type !== 'tool_use' || !ids.includes(b.id) || b.roundComplete) return b
+          aendret = true
+          return { ...b, roundComplete: true }
+        })
+        return aendret ? { ...state, blocks } : state
+      }
       if (event.kind === 'final_answer_start') {
         const rid = String(event.payload?.run_id ?? '')
         return rid && rid === state.activeRunId
@@ -765,8 +780,6 @@ export function streamReducer(state: StreamState, event: StreamEvent): StreamSta
         return {
           ...state,
           blocks,
-          finalAnswerStarted: phase === 'final_answer'
-            || blocks.some((block) => block?.type === 'text' && block.phase === 'final_answer'),
           // Låsen sættes af `final_answer` og kan ikke åbnes af en retræt til
           // `commentary` — ellers ville et sent phase-event folde hovedet ud.
           svarLaast: state.svarLaast || phase === 'final_answer'

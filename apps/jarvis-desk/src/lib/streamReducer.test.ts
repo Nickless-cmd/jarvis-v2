@@ -75,7 +75,7 @@ describe('streamReducer', () => {
     expect(streamReducer(after, start('r2')).finalAnswerStarted).toBe(false)
   })
 
-  it('bruger tekstblokkens fase som autoritativ live-grænse', () => {
+  it('fasen laaser svaret men aabner ikke foldet — kun leveringsloeftet goer det', () => {
     const started = reduce([{
       type: 'message_start',
       message: { id: 'r1', model: 'm', provider: 'p', lane: 'primary', session_id: 's', usage: { input_tokens: 0, output_tokens: 0 } },
@@ -92,7 +92,12 @@ describe('streamReducer', () => {
       content_block: { type: 'text', text: '', phase: 'final_answer' },
     })
     expect(answer.blocks[1]).toMatchObject({ type: 'text', text: '', phase: 'final_answer' })
-    expect(answer.finalAnswerStarted).toBe(true)
+    // 28/11-2026: kontrakten siger at TERMINAL levering ejes af runtime'ens
+    // loefte, ikke af en fase. `phase` er indholds-klassificering og laaser
+    // svaret (`svarLaast`), men maa ikke folde hovedet — ellers ville en
+    // tidligere delvis besvarelse blive vist som det endelige svar.
+    expect(answer.finalAnswerStarted).toBe(false)
+    expect(answer.svarLaast).toBe(true)
   })
 
   it('afgør en tidlig tekst live uden at folde hovedet før fasen er kendt', () => {
@@ -122,7 +127,15 @@ describe('streamReducer', () => {
       type: 'system_event', kind: 'text_phase_update',
       payload: { run_id: 'r1', index: 0, phase: 'final_answer' },
     })
-    expect(final.finalAnswerStarted).toBe(true)
+    // Fasen stemplet som svar laaser turen, men foldet aabnes kun af
+    // `final_answer_start` — runtime'ens leveringsloefte (28/11-2026).
+    expect(final.finalAnswerStarted).toBe(false)
+    expect(final.svarLaast).toBe(true)
+
+    const loefte = streamReducer(final, {
+      type: 'system_event', kind: 'final_answer_start', payload: { run_id: 'r1' },
+    })
+    expect(loefte.finalAnswerStarted).toBe(true)
   })
 
   it('message_start sets working + activeRunId', () => {

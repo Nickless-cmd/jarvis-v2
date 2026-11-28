@@ -53,19 +53,19 @@ _SSE v2 event-dataclasses — Anthropic-style streaming protocol._
 | class | `MessageStart` | `` | Markerer starten på et nyt assistant-svar. | [src](../../../apps/api/jarvis_api/sse_v2_events.py#L34) |
 | method | `MessageStart.to_sse_line` | `(self)` | Returnér message_start SSE-blokken med run-metadata og nul-usage. | [src](../../../apps/api/jarvis_api/sse_v2_events.py#L47) |
 | class | `ContentBlockStart` | `` | Markerer start på en content-block (text, thinking, eller tool_use). | [src](../../../apps/api/jarvis_api/sse_v2_events.py#L64) |
-| method | `ContentBlockStart.to_sse_line` | `(self)` | Returnér content_block_start SSE-blokken; content_block afhænger af block_type. | [src](../../../apps/api/jarvis_api/sse_v2_events.py#L77) |
-| class | `ContentBlockDelta` | `` | Inkrementelt indhold til en aktiv content-block. | [src](../../../apps/api/jarvis_api/sse_v2_events.py#L101) |
-| method | `ContentBlockDelta.to_sse_line` | `(self)` | Returnér content_block_delta SSE-blokken; delta-feltet afhænger af delta_type. | [src](../../../apps/api/jarvis_api/sse_v2_events.py#L113) |
-| class | `ContentBlockStop` | `` | Markerer at en bestemt content-block er færdig. | [src](../../../apps/api/jarvis_api/sse_v2_events.py#L130) |
-| method | `ContentBlockStop.to_sse_line` | `(self)` | Returnér content_block_stop SSE-blokken for den angivne block-index. | [src](../../../apps/api/jarvis_api/sse_v2_events.py#L138) |
-| class | `MessageDelta` | `` | Opdaterer message-level metadata mod slutningen. | [src](../../../apps/api/jarvis_api/sse_v2_events.py#L147) |
-| method | `MessageDelta.to_sse_line` | `(self)` | Returnér message_delta SSE-blokken med stop_reason og final usage-tal. | [src](../../../apps/api/jarvis_api/sse_v2_events.py#L164) |
-| class | `MessageStop` | `` | Sidste event — assistant-svaret er færdigt. | [src](../../../apps/api/jarvis_api/sse_v2_events.py#L183) |
-| method | `MessageStop.to_sse_line` | `(self)` | Returnér den afsluttende message_stop SSE-blok. | [src](../../../apps/api/jarvis_api/sse_v2_events.py#L186) |
-| class | `Ping` | `` | Keepalive event hver ~5s under streaming. | [src](../../../apps/api/jarvis_api/sse_v2_events.py#L192) |
-| method | `Ping.to_sse_line` | `(self)` | Returnér ping keepalive SSE-blokken. | [src](../../../apps/api/jarvis_api/sse_v2_events.py#L199) |
-| class | `SystemEvent` | `` | Jarvis-specifik extension der ikke passer i Anthropic-skema. | [src](../../../apps/api/jarvis_api/sse_v2_events.py#L205) |
-| method | `SystemEvent.to_sse_line` | `(self)` | Returnér system_event SSE-blokken med kind og payload. | [src](../../../apps/api/jarvis_api/sse_v2_events.py#L219) |
+| method | `ContentBlockStart.to_sse_line` | `(self)` | Returnér content_block_start SSE-blokken; content_block afhænger af block_type. | [src](../../../apps/api/jarvis_api/sse_v2_events.py#L78) |
+| class | `ContentBlockDelta` | `` | Inkrementelt indhold til en aktiv content-block. | [src](../../../apps/api/jarvis_api/sse_v2_events.py#L104) |
+| method | `ContentBlockDelta.to_sse_line` | `(self)` | Returnér content_block_delta SSE-blokken; delta-feltet afhænger af delta_type. | [src](../../../apps/api/jarvis_api/sse_v2_events.py#L116) |
+| class | `ContentBlockStop` | `` | Markerer at en bestemt content-block er færdig. | [src](../../../apps/api/jarvis_api/sse_v2_events.py#L133) |
+| method | `ContentBlockStop.to_sse_line` | `(self)` | Returnér content_block_stop SSE-blokken for den angivne block-index. | [src](../../../apps/api/jarvis_api/sse_v2_events.py#L141) |
+| class | `MessageDelta` | `` | Opdaterer message-level metadata mod slutningen. | [src](../../../apps/api/jarvis_api/sse_v2_events.py#L150) |
+| method | `MessageDelta.to_sse_line` | `(self)` | Returnér message_delta SSE-blokken med stop_reason og final usage-tal. | [src](../../../apps/api/jarvis_api/sse_v2_events.py#L167) |
+| class | `MessageStop` | `` | Sidste event — assistant-svaret er færdigt. | [src](../../../apps/api/jarvis_api/sse_v2_events.py#L186) |
+| method | `MessageStop.to_sse_line` | `(self)` | Returnér den afsluttende message_stop SSE-blok. | [src](../../../apps/api/jarvis_api/sse_v2_events.py#L189) |
+| class | `Ping` | `` | Keepalive event hver ~5s under streaming. | [src](../../../apps/api/jarvis_api/sse_v2_events.py#L195) |
+| method | `Ping.to_sse_line` | `(self)` | Returnér ping keepalive SSE-blokken. | [src](../../../apps/api/jarvis_api/sse_v2_events.py#L202) |
+| class | `SystemEvent` | `` | Jarvis-specifik extension der ikke passer i Anthropic-skema. | [src](../../../apps/api/jarvis_api/sse_v2_events.py#L208) |
+| method | `SystemEvent.to_sse_line` | `(self)` | Returnér system_event SSE-blokken med kind og payload. | [src](../../../apps/api/jarvis_api/sse_v2_events.py#L222) |
 
 ## `apps/api/jarvis_api/ui_static.py`
 _Select the shared Desk web build and serve its static files with safe caching._

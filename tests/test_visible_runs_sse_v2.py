@@ -1054,18 +1054,8 @@ async def test_runde_linje_efter_svaret_maa_ikke_fjerne_fold_signalet():
 
 
 @pytest.mark.asyncio
-async def test_run_uden_done_maa_heller_ikke_miste_fold_signalet():
-    """Bjørn 20/10-2026, anden doer: gendannelsesvejen.
-
-    `finally`-grenen sender `message_stop` naar streamen slutter uden `done`
-    (fejl, cancel, legacy-stream der bare ender). Den kaldte
-    `_flush_pending_text()` UDEN `final=True`, saa fold-signalet blev aldrig
-    sendt — og klienten faldt fra «arbejde koerer» til «faerdig» i EET glip,
-    samme symptom som den tomme tekstkoe gav.
-
-    Kontrakten: naar klienten faar `message_stop`, skal den ALDRIG foerst
-    have undvaeret fold-signalet.
-    """
+async def test_run_without_done_stops_without_inventing_answer_delivery():
+    """Recovery closes transport; it never pretends an answer is starting."""
     async def legacy() -> AsyncIterator[str]:
         yield _legacy_sse("working_step", _annoncering())
         yield _legacy_sse("capability", {
@@ -1082,8 +1072,7 @@ async def test_run_uden_done_maa_heller_ikke_miste_fold_signalet():
     stop_at = next((i for i, (kind, _d) in enumerate(events) if kind == "message_stop"), None)
 
     assert stop_at is not None, "message_stop skal altid komme (terminal-garanti)"
-    assert signaler, "fold-signalet manglede paa gendannelsesvejen"
-    assert signaler[0] < stop_at, "fold-signalet skal komme FOER message_stop"
+    assert not signaler, "recovery must not invent terminal answer delivery"
 
 
 @pytest.mark.asyncio

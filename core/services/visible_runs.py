@@ -2390,6 +2390,7 @@ async def _stream_visible_run(
                 # i prompt-kopien nedenfor: laa den her, blev den skrevet ind i
                 # `tool_result.content` og gjorde en JSON-streng ugyldig.
                 _turn.add_tools(_collected_native_tool_calls, _fp_followup_results)
+                yield round_complete(run.run_id, _collected_native_tool_calls)
                 _followup_exchanges: list[_vf.ToolExchange] = [
                     _vf.ToolExchange(
                         text="",
@@ -4936,6 +4937,7 @@ async def _stream_visible_run(
                         _a_tool_calls, _a_followup_results,
                         forced=bool(_hollow_forced_this_round),
                     )
+                    yield round_complete(run.run_id, _a_tool_calls)
                     _followup_exchanges.append(
                         _vf.ToolExchange(
                             text=_exchange_text(),
@@ -5241,6 +5243,7 @@ async def _stream_visible_run(
                                 elif not run.autonomous:
                                     yield _sse("delta", {
                                         "type": "delta", "run_id": run.run_id,
+                                        "delivery": "terminal",
                                         "delta": _s.tekst,
                                     })
                         except Exception:
@@ -5305,6 +5308,7 @@ async def _stream_visible_run(
                             elif not run.autonomous:
                                 yield _sse("delta", {
                                     "type": "delta", "run_id": run.run_id,
+                                    "delivery": "terminal",
                                     "delta": _s.tekst,
                                 })
                         if should_replace_with_synthesis(_real_answer, _synth_guard):
@@ -6932,8 +6936,7 @@ def _bounded_error(error_message: str, limit: int = 160) -> str:
     return normalized[: limit - 1].rstrip() + "…"
 
 
-def _sse(event: str, data: dict) -> str:
-    return f"event: {event}\ndata: {json.dumps(data, ensure_ascii=False)}\n\n"
+from core.services.visible_run_wire import _sse, round_complete  # noqa: E402,F401
 
 
 class PresentationInvariantError(RuntimeError):

@@ -69,99 +69,9 @@ _KNOWN_SYSTEM_EVENT_KINDS = {
 }
 
 
-# Echo-mønstre for tool-leak backstop (Del A2 i Phase 2-spec):
-#  - _ECHO_BUILDING: en partiel linje der STADIG kan blive til "[tool]:"
-#    (vi holder den tilbage indtil den enten fuldføres eller diverger).
-#  - _ECHO_FULL: en bekræftet "[tool]:"-præfiks — droppes hvis <tool> er et
-#    kendt registreret toolnavn.
-_ECHO_BUILDING_RE = re.compile(r"^\s*\[[a-z0-9_]*\]?\s*:?\s*$")
-_ECHO_FULL_RE = re.compile(r"^\s*\[([a-z0-9_]+)\]\s*:")
-
-
-class ToolEchoFilter:
-    """Streaming-backstop mod at modellen ekkoer rå tool-output i sit svar.
-
-    Dropper hele linjer der starter med ``[<kendt_tool>]:`` (fx
-    ``[read_file]: <fil-dump>``) men lader al anden tekst flyde igennem
-    token-for-token (minimal latency — vi holder kun tilbage når en linje
-    ved line-start *kunne* blive til en tool-echo).
-
-    Brug: ``feed(text)`` pr. delta, ``flush()`` ved stream-slut.
-    """
-
-    def __init__(self, tool_names=None) -> None:
-        if tool_names is None:
-            try:
-                from core.tools.simple_tools import _TOOL_HANDLERS
-                tool_names = list(_TOOL_HANDLERS.keys())
-            except Exception:
-                tool_names = []
-        self._names = {str(n).lower() for n in tool_names}
-        self._held = ""             # holdt partiel linje (mulig echo)
-        self._at_line_start = True  # er vi ved starten af en ny linje?
-        self._dropping = False      # dropper vi resten af en bekræftet echo-linje?
-
-    def _is_echo_line(self, line: str) -> bool:
-        m = _ECHO_FULL_RE.match(line)
-        return bool(m and m.group(1).lower() in self._names)
-
-    def feed(self, text: str) -> str:
-        if not text:
-            return ""
-        out: list[str] = []
-        buf = self._held + text
-        self._held = ""
-        while buf:
-            if self._dropping:
-                nl = buf.find("\n")
-                if nl == -1:
-                    buf = ""
-                else:
-                    buf = buf[nl + 1:]
-                    self._dropping = False
-                    self._at_line_start = True
-                continue
-            if not self._at_line_start:
-                nl = buf.find("\n")
-                if nl == -1:
-                    out.append(buf)
-                    buf = ""
-                else:
-                    out.append(buf[:nl + 1])
-                    buf = buf[nl + 1:]
-                    self._at_line_start = True
-                continue
-            # Ved line-start.
-            nl = buf.find("\n")
-            if nl != -1:
-                line = buf[:nl + 1]
-                buf = buf[nl + 1:]
-                if not self._is_echo_line(line):
-                    out.append(line)
-                # echo-linje droppes
-                self._at_line_start = True
-                continue
-            # Partiel linje uden newline endnu.
-            line = buf
-            buf = ""
-            if _ECHO_BUILDING_RE.match(line):
-                self._held = line          # endnu uafklaret — hold tilbage
-            elif self._is_echo_line(line):
-                self._dropping = True      # bekræftet echo, drop resten af linjen
-            else:
-                out.append(line)
-                self._at_line_start = False
-            break
-        return "".join(out)
-
-    def flush(self) -> str:
-        held = self._held
-        self._held = ""
-        if not held:
-            return ""
-        if self._is_echo_line(held):
-            return ""
-        return held
+from core.services.visible_tool_echo import (  # noqa: E402,F401
+    ToolEchoFilter, _ECHO_BUILDING_RE, _ECHO_FULL_RE,
+)
 
 
 def _parse_legacy_sse(chunk: str) -> tuple[str, dict] | None:
@@ -403,6 +313,7 @@ async def translate_to_v2(
         _state["text_block_index"] = idx
         await queue.put(ContentBlockStart(
             index=idx, block_type="text", phase=phase,
+            delivery="terminal" if _state["final_answer_started"] else None,
         ).to_sse_line())
         _text_block_phases[idx] = phase
         if phase is None:
@@ -909,10 +820,35 @@ async def translate_to_v2(
                 elif event_name == "delta":
                     await _emit_message_start_if_needed()
                     await _close_thinking_block_if_open()  # tanke færdig → nu svaret
+                    # Only runtime-committed final synthesis may start terminal
+                    # delivery before done. A content phase is not that decision.
+                    if payload.get("delivery") == "terminal" and not _state["final_answer_started"]:
+                        await _flush_pending_text()
+                        await _close_text_block_if_open()
+                        _state["final_answer_started"] = True
+                        await queue.put(SystemEvent(
+                            kind="final_answer_start",
+                            payload={"run_id": str(_state["run_id"] or ""),
+                                     "content_index": int(_state["next_index"])},
+                        ).to_sse_line())
+                    phase = "final_answer" if _state["final_answer_started"] else payload.get("phase")
+                    if phase in ("commentary", "final_answer"):
+                        if _pending_text:
+                            await _flush_pending_text()
+                        if (_state["text_block_open"] and _text_block_phases.get(
+                            int(_state["text_block_index"])
+                        ) != phase):
+                            await _close_text_block_if_open()
                     raw_text = str(payload.get("delta") or "")
                     text = echo_filter.feed(raw_text)
                     if text:
-                        if _state["has_tool"]:
+                        if phase in ("commentary", "final_answer"):
+                            await _ensure_text_block_open(phase=phase)
+                            await queue.put(ContentBlockDelta(
+                                index=int(_state["text_block_index"]),
+                                delta_type="text_delta", content=text,
+                            ).to_sse_line())
+                        elif _state["has_tool"]:
                             _pending_text.append(text)
                             await queue.put(SystemEvent(
                                 kind="provisional_text_delta",
@@ -1144,19 +1080,7 @@ async def translate_to_v2(
                     await _close_thinking_block_if_open()
                     await _flush_pending_text()
                     await _close_text_block_if_open()
-                    # Samme kontrakt paa GENDANNELSES-vejen (maalt 20/10-2026):
-                    # et run der slutter uden `done` (fejl, cancel, legacy-stream
-                    # der bare ender) sendte `message_stop` uden at have sendt
-                    # fold-signalet — klienten faldt fra «arbejde koerer» til
-                    # «faerdig» i EET glip, praecis som den tomme tekstkoe gav.
-                    # Kommer `message_stop`, skal fold-signalet altid vaere sendt
-                    # foerst; ellers er der intet at folde til.
-                    if not _state["final_answer_started"]:
-                        _state["final_answer_started"] = True
-                        await queue.put(SystemEvent(
-                            kind="final_answer_start",
-                            payload={"run_id": str(_state["run_id"] or "")},
-                        ).to_sse_line())
+                    # Recovery ends transport without asserting answer delivery.
                     if not _state["saw_done"]:
                         from core.services.visible_terminal_policy import recovery_notice
                         _reason = str(

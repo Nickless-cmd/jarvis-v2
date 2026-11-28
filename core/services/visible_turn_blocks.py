@@ -156,6 +156,8 @@ def _mark_text_phases(blocks: list[dict]) -> list[dict]:
     for index, block in enumerate(blocks):
         if block.get("type") != "text":
             continue
+        if block.get("phase") in ("commentary", "final_answer"):
+            continue
         block["phase"] = "final_answer" if index == sidste_tekst else "commentary"
     return blocks
 
@@ -356,6 +358,10 @@ def _build_turn_blocks(
             blocks[-1:-1] = _spor
         else:
             blocks.extend(_spor)
+    round_ids = {str(tc.get("id")): tc["round_id"] for tc in (tool_calls or []) if tc.get("round_id")}
+    for block in blocks:
+        if block.get("type") == "tool_use" and block.get("id") in round_ids:
+            block["round_id"] = round_ids[block["id"]]
     return _mark_text_phases(blocks)
 
 

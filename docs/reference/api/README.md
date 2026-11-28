@@ -1,6 +1,6 @@
 # Codebase API reference
 
-Generated per-package reference for `core/`+`apps/`+`scripts/`. 18850 functions/methods, 54% with docstrings. Undocumented public functions: see [`DOCSTRING_COVERAGE.md`](../DOCSTRING_COVERAGE.md).
+Generated per-package reference for `core/`+`apps/`+`scripts/`. 18852 functions/methods, 54% with docstrings. Undocumented public functions: see [`DOCSTRING_COVERAGE.md`](../DOCSTRING_COVERAGE.md).
 
 **Convention (code ↔ doc):** a module `<pkg>/<mod>.py` is documented on the page for its package (`docs/reference/api/<dotted pkg>[.chunk].md`), section `## \`<pkg>/<mod>.py\``. Each entry links back to the source at `file#Lline`.
 
@@ -15,6 +15,7 @@ Generated per-package reference for `core/`+`apps/`+`scripts/`. 18850 functions/
 - [`apps.api.jarvis_api.schemas`](apps.api.jarvis_api.schemas.md)
 - [`apps.central_cli.central_cli`](apps.central_cli.central_cli.md)
 - [`apps.desktop`](apps.desktop.md)
+- [`apps.jarvis-desk.scripts`](apps.jarvis-desk.scripts.md)
 - [`apps.voice_agent`](apps.voice_agent.md)
 - [`core.auth`](core.auth.md)
 - [`core.browser`](core.browser.md)
@@ -62,8 +63,8 @@ Generated per-package reference for `core/`+`apps/`+`scripts/`. 18850 functions/
 - [`core.services.28`](core.services.28.md) — `standing_orders_registry` … `thought_leak_guard`
 - [`core.services.29`](core.services.29.md) — `thought_stream_daemon` … `upload_sandbox`
 - [`core.services.30`](core.services.30.md) — `user_activity` … `visible_model_types`
-- [`core.services.31`](core.services.31.md) — `visible_outcome_text` … `vision_backend`
-- [`core.services.32`](core.services.32.md) — `vision_preview` … `world_model_signal_tracking`
+- [`core.services.31`](core.services.31.md) — `visible_outcome_text` … `visible_turn_blocks`
+- [`core.services.32`](core.services.32.md) — `visible_work_surfaces` … `world_model_signal_tracking`
 - [`core.services.decision_triggers`](core.services.decision_triggers.md)
 - [`core.services.prompt_sections`](core.services.prompt_sections.md)
 - [`core.services.routine-execution`](core.services.routine-execution.md) — `agentic_execution` … `routine_trigger_adapters`

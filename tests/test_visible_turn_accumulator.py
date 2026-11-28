@@ -60,7 +60,7 @@ def test_openai_formen_faar_sine_argumenter_PARSET():
     dobbelt-sandhed mod resten, der er dicts."""
     a = TurnAccumulator()
     a.add_tools([{"id": "c1", "function": {"name": "bash", "arguments": '{"command": "ls"}'}}], [])
-    assert a.tool_calls == [{"id": "c1", "name": "bash", "input": {"command": "ls"}}]
+    assert a.tool_calls == [{"id": "c1", "round_id": "c1", "name": "bash", "input": {"command": "ls"}}]
 
 
 def test_den_flade_form_virker_ogsaa():

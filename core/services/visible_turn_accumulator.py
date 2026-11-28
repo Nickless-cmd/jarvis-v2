@@ -24,6 +24,10 @@ from __future__ import annotations
 
 import json
 from dataclasses import dataclass, field
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from core.services.citation_markorer import Kilder
 
 
 def _ny_kilder():
@@ -141,11 +145,14 @@ class TurnAccumulator:
         ``_med_interne_kald_foer_svaret``).
         """
         try:
+            round_id = next((str(tc.get("id")) for tc in (tool_calls or [])
+                             if isinstance(tc, dict) and tc.get("id")), "")
             for tc in (tool_calls or []):
                 fn = (tc.get("function") or {}) if isinstance(tc, dict) else {}
                 _tid = str((tc.get("id") if isinstance(tc, dict) else "") or "")
                 self.tool_calls.append({
                     "id": _tid,
+                    **({"round_id": round_id} if round_id else {}),
                     "name": str(
                         fn.get("name")
                         or (tc.get("name") if isinstance(tc, dict) else None)

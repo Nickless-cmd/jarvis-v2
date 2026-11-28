@@ -20,6 +20,27 @@ ud — og det er præcis dét Bjørn ser som «et tomrun».
 from __future__ import annotations
 
 from core.services.visible_turn_blocks import _mark_text_phases
+from core.services.visible_turn_blocks import _build_turn_blocks
+
+
+def test_runtime_round_identity_survives_persistence():
+    blocks = _build_turn_blocks(text="Answer", tool_calls=[
+        {"id": "a", "name": "bash", "input": {}, "round_id": "a"},
+        {"id": "b", "name": "bash", "input": {}, "round_id": "a"},
+        {"id": "c", "name": "bash", "input": {}, "round_id": "c"},
+    ], tool_results=[])
+    assert [block["round_id"] for block in blocks if block["type"] == "tool_use"] == ["a", "a", "c"]
+
+
+def test_explicit_partial_answer_phases_are_not_overwritten():
+    blocks = _mark_text_phases([
+        {"type": "text", "text": "A", "phase": "final_answer"},
+        {"type": "tool_use", "id": "a"},
+        {"type": "text", "text": "B", "phase": "final_answer"},
+        {"type": "tool_use", "id": "b"},
+        {"type": "text", "text": "Synthesis", "phase": "commentary"},
+    ])
+    assert [block["phase"] for block in blocks if block["type"] == "text"] == ["final_answer", "final_answer", "commentary"]
 
 
 def _typer(blocks: list[dict]) -> list[str]:

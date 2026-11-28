@@ -45,7 +45,19 @@ function Harness() {
   w.__trin = (n: number) => { setSlut(false); setTrin(n) }
   w.__serverSlut = () => setSlut(true)
   w.__persisteret = () => setPersist(true)
-  const blocks = ALLE.slice(0, ANTAL[trin])
+  // ── DELTA-LEVERING (28/11-2026) ────────────────────────────────────────
+  // Fixturen leverede hver syntese som ÉN færdig blok. Det er ikke den form
+  // serveren sender i: en syntese ankommer som deltas, og paceren indhenter i
+  // pausen mellem dem. Uden deltas kan harnessen ikke afgøre om gaten holder
+  // gennem hele syntesen eller slipper mellem to delta. `__delta(i, n)` klipper
+  // blok `i` til `n` tegn, så ankomsten kan drives frame for frame.
+  const [klippet, setKlippet] = useState<Record<number, number>>({})
+  w.__delta = (i: number, n: number) => setKlippet((d) => ({ ...d, [i]: n }))
+  w.__nulstilDelta = () => setKlippet({})
+  const blocks = ALLE.slice(0, ANTAL[trin]).map((b, i) => {
+    const n = klippet[i]
+    return n === undefined || b.type !== 'text' ? b : { ...b, text: b.text.slice(0, n) }
+  })
   const streaming = !persist && !slut && trin > 0
   const live = !persist && trin > 0
   return (

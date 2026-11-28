@@ -106,10 +106,26 @@ function CodeAssistantTranscript({ blocks, density, streaming, finalAnswerStarte
   // `message_stop` hvor paceren indhenter resten. Falsk for en persisteret
   // besked (alt er vist fra start) og for en tur uden tekst.
   const svarRuller = streaming || (alleTekst.length > 0 && !pacingFaerdig)
-  // Arbejdslinjen viger også for synteser efter svarstart. En 420 ms tærskel
-  // gør at korte synteser aldrig får arbejdslinjen til at blinke.
+  // ── Er der stadig tekst UNDER ANKOMST? (målt 28/11-2026) ─────────────────
+  //
+  // `pacingFaerdig` betyder «paceren har indhentet alt MODTAGET indtil nu» —
+  // ikke «syntesen er færdig». En syntese ankommer som deltas, så paceren
+  // indhenter i pausen mellem to af dem, og gaten faldt i det vindue.
+  // Målt i Chromium gennem en delta-ankomst: gaten slap ved 120 ms, og
+  // `usePacingWorkLine` nulstiller til synlig ved HVERT skift — så 420 ms-
+  // tærsklen nåede aldrig at fyre, og rundelinjen stod fuldt synlig (o=1.00)
+  // gennem resten af syntesen. Det er Bjørns «Committer bliver synlig, inden
+  // den foregående syntese er færdigpacet».
+  //
+  // Så længe den SIDSTE blok er tekst, kan der komme flere deltas til netop
+  // den blok. Syntesen er først færdig når en anden bloktype følger efter den,
+  // eller turen slutter. Det er strukturel læsning af blokkene — ikke et delay.
+  const sisteBlok = blocks[blocks.length - 1]
+  const tekstAnkommer = streaming && sisteBlok?.type === 'text'
+  // Arbejdslinjen viger for synteser efter svarstart. En 420 ms tærskel gør at
+  // korte synteser aldrig får arbejdslinjen til at blinke.
   const skjulAktivRunde = usePacingWorkLine(
-    streaming && alleTekst.length > 0 && !pacingFaerdig,
+    streaming && alleTekst.length > 0 && (tekstAnkommer || !pacingFaerdig),
     turId ?? runId ?? beskedId ?? null,
   )
   const hasLateWork = raekker && codeHasLateWork(blocks)

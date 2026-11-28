@@ -1,3 +1,35 @@
+## 2026-11-28 — Den aktive rundelinje fades af syntesen, ikke af pacerens indhentning (code mode)
+
+**MÅLT:** `pacingFaerdig` i `MessageRow` er `vistTekst === alleTekst` — «paceren
+har indhentet alt MODTAGET indtil nu», ikke «syntesen er færdig». En syntese
+ankommer som deltas, så paceren indhenter i pausen mellem to af dem. Målt i
+Chromium gennem en delta-ankomst (`maal-delta-fade.mjs`): gaten slap ved 120 ms,
+og `usePacingWorkLine` nulstiller til synlig ved HVERT skift — så 420 ms-tærsklen
+fik aldrig lov at fyre. Rundelinjen stod fuldt synlig (`o=1,00`) fra t≈615 ms
+gennem resten af syntesen, mens teksten voksede til 679 tegn. Det er Bjørns
+«Committer bliver synlig, inden den foregående syntese er færdigpacet».
+
+**RETTET:** gaten kræver nu at den SIDSTE blok ikke længere er tekst under
+streaming. Så længe den er det, kan der komme flere deltas til netop den blok, og
+syntesen er ikke færdig. Linjen vender tilbage når en anden bloktype følger efter
+syntesen — eller turen slutter. Det er strukturel læsning af blokkene, ikke et
+delay.
+
+**MÅLT EFTER:** `skjult=J o=0.00` gennem hele syntesen (t=123 → t=2942), mens
+teksten voksede til 679 tegn, og ingen genoptræden i noget frame (D1). Ved næste
+runde (trin 5): `skjult=N o=1.00` — linjen vender tilbage (D2).
+
+**TEST RETTET:** `MessageRow.codeRoundPacing.test.tsx` krævede at linjen blev
+synlig igen så snart paceren havde indhentet — den kobling er selve fejlen.
+Testen kræver nu det modsatte gennem syntesen og en ny overgang ved næste runde.
+
+**HARNESS:** `rundelivscyklus.tsx` fik `__delta(i, n)`, så en syntese kan ankomme
+som serveren sender den. Uden det kunne harnessen ikke se oscillationen: den
+leverede hver syntese som ÉN færdig blok.
+
+**VERIFICERET:** fuld suite 474 filer / 3.677 tests grøn; `tsc` ren; begge builds
+grønne.
+
 ## 2026-11-28 — Foldet tager synteserne, ikke kun runderne (code mode)
 
 **MÅLT:** `opdel()` satte grænsen på den FØRSTE `code_answer_start`, ikke på den

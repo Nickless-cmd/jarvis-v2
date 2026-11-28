@@ -287,7 +287,8 @@ export function ChatFlowPresentation({
       const previous = items.at(-1)
       // Adjacent answer chunks remain one Markdown document, including split words/fences.
       if (item.kind === 'content' && item.block.type === 'text' && item.block.phase === 'final_answer'
-        && previous?.kind === 'content' && previous.block.type === 'text' && previous.block.phase === 'final_answer') {
+        && previous?.kind === 'content' && previous.block.type === 'text' && previous.block.phase === 'final_answer'
+        && item.block.delivery === previous.block.delivery) {
         items[items.length - 1] = { ...previous, block: { ...previous.block, text: previous.block.text + item.block.text } }
       } else items.push(item)
       return items
@@ -689,8 +690,10 @@ export function ChatFlowPresentation({
           if (item.kind === 'content') return item.block.type === 'text' && item.block.phase === 'commentary'
             ? <Arbejdsforloeb key={item.key} blocks={[item.block]} streaming={streaming}
                 beskedId={beskedId} config={config} />
-            : <BlocksRenderer key={item.key} blocks={[item.block]} density={density} streaming={streaming}
-                beskedId={beskedId} config={config} />
+            : <div key={item.key} data-content-id={item.key}>
+                <BlocksRenderer blocks={[item.block]} density={density} streaming={streaming}
+                  beskedId={beskedId} config={config} />
+              </div>
           const visible = streaming || aaben
           return <div key={item.key} className="rv-historisk-runde raekkevisning" data-aaben={visible ? 'true' : 'false'}
             {...(visible ? {} : { inert: true })} aria-hidden={!visible}>

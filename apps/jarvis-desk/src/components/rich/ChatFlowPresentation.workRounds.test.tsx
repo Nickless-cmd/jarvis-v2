@@ -57,3 +57,19 @@ describe('chat work rounds shared by Desk and browser', () => {
   })
 
 })
+
+it('keeps a partial answer container when a distinct terminal delivery starts and stops', () => {
+  const partial: ContentBlock = { type: 'text', text: 'Partial A.', phase: 'final_answer', blokId: 'partial' }
+  const terminal: ContentBlock = { type: 'text', text: 'Final answer.', phase: 'final_answer',
+    delivery: 'terminal', blokId: 'terminal' }
+  const { container, rerender } = render(view([partial]))
+  const original = container.querySelector('[data-content-id="partial"]')
+  expect(original).not.toBeNull()
+  rerender(view([partial, terminal]))
+  expect(container.querySelector('[data-content-id="partial"]')).toBe(original)
+  expect(original).toHaveTextContent('Partial A.')
+  expect(original).not.toHaveTextContent('Final answer.')
+  expect(container.querySelector('[data-content-id="terminal"]')).toHaveTextContent('Final answer.')
+  rerender(view([partial, terminal], false))
+  expect(container.querySelector('[data-content-id="partial"]')).toBe(original)
+})

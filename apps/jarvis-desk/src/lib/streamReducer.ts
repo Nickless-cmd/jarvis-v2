@@ -13,6 +13,9 @@ export interface StreamState {
   provider: string
   lane: string
   blocks: ContentBlock[]
+  /** Birth identity is independent of mutable run IDs, text, phase and projections. */
+  blokTaeller: number
+  stopReason?: string
   provisionalText: string
   provisionalBlockIndex: number | null
   provisionalMissingBlockIndex: number | null
@@ -102,7 +105,7 @@ export interface StreamState {
 }
 
 export function initialStreamState(): StreamState {
-  return { status: 'idle', activeRunId: null, model: '', provider: '', lane: '', blocks: [], provisionalText: '', provisionalBlockIndex: null, provisionalMissingBlockIndex: null, workingStep: null, finalAnswerStarted: false, svarLaast: false, arbejdeEfterSvar: false, turStart: null, turSlut: null, selvstaendigRunId: null, usage: { input: 0, output: 0, cacheHit: 0, cacheMiss: 0, ttftMs: null, tokPerSek: null } }
+  return { status: 'idle', activeRunId: null, model: '', provider: '', lane: '', blocks: [], blokTaeller: 0, provisionalText: '', provisionalBlockIndex: null, provisionalMissingBlockIndex: null, workingStep: null, finalAnswerStarted: false, svarLaast: false, arbejdeEfterSvar: false, turStart: null, turSlut: null, selvstaendigRunId: null, usage: { input: 0, output: 0, cacheHit: 0, cacheMiss: 0, ttftMs: null, tokPerSek: null } }
 }
 
 /** Estimer output-tokens fra akkumuleret tekst/tænkning i blocks. Bruges
@@ -320,6 +323,7 @@ export function streamReducer(state: StreamState, event: StreamEvent): StreamSta
       const _bevar = _sameRun || (state.svarLaast && !_selvstaendig)
       return {
         ...state,
+        stopReason: undefined,
         status: 'working',
         activeRunId: _indkommende || state.activeRunId,
         model: event.message.model || state.model,
@@ -371,12 +375,16 @@ export function streamReducer(state: StreamState, event: StreamEvent): StreamSta
       const cb = event.content_block
       const blocks = (cb.type === 'tool_result' ? state.blocks : lukTanker(state.blocks, nu, event.index)).slice()
       const forrige = state.blocks[event.index]
+      let blokTaeller = state.blokTaeller ?? 0
+      const priorIdentity = forrige && (forrige.type === 'text' || forrige.type === 'thinking') ? forrige.blokId : undefined
+      const blokId = cb.type === 'text' || cb.type === 'thinking'
+        ? priorIdentity ?? `blok:${++blokTaeller}` : undefined
       if (cb.type === 'text') blocks[event.index] = {
-        type: 'text', text: cb.text ?? '', ...(cb.phase ? { phase: cb.phase } : {}),
+        type: 'text', text: cb.text ?? '', blokId, ...(cb.phase ? { phase: cb.phase } : {}),
         ...(cb.delivery === 'terminal' ? { delivery: cb.delivery } : {}),
       }
       else if (cb.type === 'thinking') blocks[event.index] = {
-        type: 'thinking', thinking: cb.thinking ?? '',
+        type: 'thinking', thinking: cb.thinking ?? '', blokId,
         startet: forrige && forrige.type === 'thinking' && forrige.startet != null ? forrige.startet : nu,
       }
       else if (cb.type === 'tool_use') {
@@ -492,7 +500,7 @@ export function streamReducer(state: StreamState, event: StreamEvent): StreamSta
         return { ...state, blocks }
       }
       return {
-        ...state, blocks,
+        ...state, blocks, blokTaeller,
         svarLaast: state.svarLaast
           || (cb.type === 'text' && cb.phase === 'final_answer'),
         provisionalBlockIndex: cb.type === 'text' && state.provisionalText
@@ -622,12 +630,13 @@ export function streamReducer(state: StreamState, event: StreamEvent): StreamSta
       if (event.kind === 'provisional_text_commit') {
         if (String(event.payload?.run_id ?? '') !== state.activeRunId) return state
         const blocks = state.blocks.slice()
+        let blokTaeller = state.blokTaeller ?? 0
         if (state.provisionalMissingBlockIndex != null && state.provisionalText) {
           blocks[state.provisionalMissingBlockIndex] = {
-            type: 'text', text: state.provisionalText, phase: 'commentary',
+            type: 'text', text: state.provisionalText, phase: 'commentary', blokId: `blok:${++blokTaeller}`,
           }
         }
-        return { ...state, blocks, provisionalText: '', provisionalBlockIndex: null,
+        return { ...state, blocks, blokTaeller, provisionalText: '', provisionalBlockIndex: null,
           provisionalMissingBlockIndex: null,
           usage: { ...state.usage, output: estimateOutputTokens(blocks) } }
       }
@@ -636,15 +645,16 @@ export function streamReducer(state: StreamState, event: StreamEvent): StreamSta
         if (!rid || rid !== state.activeRunId) return state
         const index = event.payload?.content_index
         const blocks = state.blocks.slice()
+        let blokTaeller = state.blokTaeller ?? 0
         // Establish the paced delivery slot atomically with the boundary.
         // A previous partial answer must not cause a one-frame early fold.
         if (typeof index === 'number' && Number.isInteger(index) && index >= 0) {
           const block = blocks[index]
           if (!block || block.type === 'text') blocks[index] = {
-            ...(block ?? { type: 'text', text: '', phase: 'final_answer' }), delivery: 'terminal',
+            ...(block ?? { type: 'text', text: '', phase: 'final_answer', blokId: `blok:${++blokTaeller}` }), delivery: 'terminal',
           }
         }
-        return { ...state, blocks, finalAnswerStarted: true, arbejdeEfterSvar: false }
+        return { ...state, blocks, blokTaeller, finalAnswerStarted: true, arbejdeEfterSvar: false }
       }
       if (event.kind === 'round_complete') {
         if (event.payload?.run_id !== state.activeRunId || !Array.isArray(event.payload?.tool_use_ids)) return state
@@ -859,6 +869,7 @@ export function streamReducer(state: StreamState, event: StreamEvent): StreamSta
     case 'message_delta':
       return {
         ...state,
+        stopReason: event.delta.stop_reason,
         recoveryNotice: ['end_turn', 'completed'].includes(event.delta.stop_reason)
           ? undefined
           : state.recoveryNotice,
@@ -879,20 +890,26 @@ export function streamReducer(state: StreamState, event: StreamEvent): StreamSta
       }
 
     case 'message_stop': {
+      const recovering = state.stopReason === 'recovering'
+      const status: StreamStatus = recovering ? 'reconnecting'
+        : state.stopReason === 'failed' ? 'error'
+        : ['cancelled', 'canceled', 'interrupted', 'blocked_by_hook'].includes(state.stopReason ?? '') ? 'interrupted'
+        : 'done'
       // Svaret er slut: intet kører længere. Et kald hvis resultat aldrig kom,
       // stod ellers og pulserede under et færdigt svar.
+      let blokTaeller = state.blokTaeller ?? 0
       const blocks = lukTanker(state.blocks, Date.now()).map((b) =>
-        b && b.type === 'tool_use' && (b.status ?? 'running') === 'running' ? { ...b, status: 'done' as const } : b)
+        status === 'done' && b && b.type === 'tool_use' && (b.status ?? 'running') === 'running' ? { ...b, status: 'done' as const } : b)
       if (state.provisionalMissingBlockIndex != null && state.provisionalText) {
         blocks[state.provisionalMissingBlockIndex] = {
-          type: 'text', text: state.provisionalText,
+          type: 'text', text: state.provisionalText, blokId: `blok:${++blokTaeller}`,
           phase: state.finalAnswerStarted ? 'final_answer' : 'commentary',
         }
       }
-      return { ...state, status: 'done', blocks, provisionalText: '',
+      return { ...state, status, blocks, blokTaeller, provisionalText: '',
         // Turens ur skal stå stille fra nu af — og blive stående i hovedet.
         // (Bjørn 17/10-2026: «ueret skal osse når strømmen er forbi».)
-        turSlut: state.turSlut ?? Date.now(),
+        turSlut: recovering ? null : state.turSlut ?? Date.now(),
         // Låsen bliver (svaret skal stadig ikke rives op), men der kører ikke
         // længere noget arbejde — så hovedet må folde sammen igen.
         arbejdeEfterSvar: false,

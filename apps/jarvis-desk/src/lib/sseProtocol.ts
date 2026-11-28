@@ -25,7 +25,7 @@ export interface ContentBlockStartEvent {
   type: 'content_block_start'
   index: number
   content_block:
-    | { type: 'text'; text: string; phase?: AssistantTextPhase; delivery?: 'terminal' }
+    | { type: 'text'; text: string; blokId?: string; phase?: AssistantTextPhase; delivery?: 'terminal' }
     | { type: 'thinking'; thinking: string }
     | { type: 'tool_use'; id: string; name: string; input: Record<string, unknown> }
     | { type: 'tool_result'; tool_use_id: string; status: string; content: string; is_error?: boolean }
@@ -177,7 +177,7 @@ export type StreamEvent =
 export type AssistantTextPhase = 'commentary' | 'final_answer'
 
 export type ContentBlock =
-  | { type: 'text'; text: string; phase?: AssistantTextPhase; delivery?: 'terminal' }
+  | { type: 'text'; text: string; blokId?: string; phase?: AssistantTextPhase; delivery?: 'terminal' }
   /**
    * `seconds`: målt varighed. Gemte beskeder har serverens tal; live sætter
    * reduceren den, når næste blok starter. `startet`: klientens ur da blokken
@@ -185,7 +185,7 @@ export type ContentBlock =
    * når runderne grupperes eller svaret bliver færdigt, og så startede uret
    * forfra og «Tænkte i xx s» forsvandt (Bjørn 17/9-2026).
    */
-  | { type: 'thinking'; thinking: string; seconds?: number; startet?: number }
+  | { type: 'thinking'; thinking: string; seconds?: number; startet?: number; blokId?: string }
   | { type: 'skill_surface'; matches: SkillMatchInfo[]; primary: boolean }
   /**
    * Et godkendelses-kort, flettet ind i den TUR det hoerte til (31/10-2026).

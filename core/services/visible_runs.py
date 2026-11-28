@@ -6146,10 +6146,14 @@ async def _stream_visible_run(
             from core.services.visible_run_segment_settlement import settle_segment_exit as _settle
             _exc_settle = _settle(
                 run_id=run.run_id, session_id=run.session_id,
-                exit_reason=f"runtime-{type(_outer_exc).__name__}",
+                exit_reason=('provider-delivery-failed' if _turn.delivery_status == 'failed'
+                             else f"runtime-{type(_outer_exc).__name__}"),
                 final_text=visible_output_text or "",
                 summary=_outer_error[:200],
-                failure_class=_FK.RUNTIME,
+                failure_class=_FK.PROVIDER if _turn.delivery_status == 'failed' else _FK.RUNTIME,
+                # Closed tool work must not be reopened by a delivery transport failure.
+                **({'recovery_limit': 0, 'final_synthesis_attempted': True}
+                   if _turn.delivery_status == 'failed' else {}),
             )
             if _exc_settle.event_name:
                 _exc_settle.event_payload["run_id"] = run.run_id

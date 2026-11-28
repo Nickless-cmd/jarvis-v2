@@ -228,6 +228,7 @@ async def complete_delivery(
     if work_text:
         history.append(ToolExchange(text=work_text, tool_calls=[], results=[]))
     commit = DeliveryCommit.close_work(reason=reason)
+    turn.delivery_status = 'committed'
     runtime._update_visible_execution_trace(run, {
         'delivery_phase': 'committed', 'delivery_reason': commit.reason,
         'delivery_provider': run.provider, 'delivery_model': run.model,
@@ -251,7 +252,9 @@ async def complete_delivery(
                                    'phase': 'final_answer', 'delivery': 'terminal', 'delta': event.text})
     except BaseException as exc:
         phase = 'cancelled' if isinstance(exc, (VisibleModelStreamCancelled, asyncio.CancelledError)) else 'failed'
+        turn.delivery_status = phase
         runtime._update_visible_execution_trace(run, {'delivery_phase': phase,
                                                      'delivery_error': str(exc)[:300]})
         raise
+    turn.delivery_status = 'completed'
     runtime._update_visible_execution_trace(run, {'delivery_phase': 'completed'})

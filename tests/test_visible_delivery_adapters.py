@@ -31,7 +31,8 @@ def test_native_openai_delivery_uses_responses_and_has_no_tools(monkeypatch):
     assert costs and costs[0]['input_tokens'] == 12
 
 
-def test_every_tool_enabled_catalogue_provider_has_the_shared_followup_transport():
+def test_user_lanes_have_followup_without_activating_the_cheap_catalogue():
     from core.services.cheap_provider_catalogue import _OPENAI_COMPATIBLE_PROVIDERS
     from core.services.visible_followup import supported_followup_providers
-    assert _OPENAI_COMPATIBLE_PROVIDERS <= set(supported_followup_providers())
+    assert {'ollama', 'deepseek'} <= set(supported_followup_providers())
+    assert _OPENAI_COMPATIBLE_PROVIDERS - set(supported_followup_providers())

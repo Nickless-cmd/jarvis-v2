@@ -1389,3 +1389,17 @@ def test_ollama_requires_provider_completion_and_preserves_truncation(monkeypatc
         events = list(vf.stream_visible_followup(provider="ollama", model="m", base_messages=[], exchanges=[]))
     assert any(isinstance(e, vf.FollowupFailed) for e in events)
     assert not any(isinstance(e, vf.FollowupDone) for e in events)
+
+
+def test_copilot_followup_resolves_the_same_oauth_profile_as_first_pass(monkeypatch):
+    from types import SimpleNamespace
+    import core.auth.copilot_session as copilot
+    import core.services.non_visible_lane_execution as lane
+    monkeypatch.setattr('core.runtime.settings.load_settings', lambda: SimpleNamespace(visible_auth_profile='default'))
+    monkeypatch.setattr(copilot, 'resolve_copilot_profile', lambda preferred: 'configured-copilot')
+    seen = []
+    monkeypatch.setattr(lane, '_load_github_copilot_token', lambda **kw: seen.append(kw['profile']))
+    monkeypatch.setattr(copilot, 'get_copilot_session_token', lambda **kw: seen.append(kw['profile']) or 'test-session')
+    vf.OpenAICompatFollowupAdapter(provider_id='github-copilot')._build_request(
+        model='gpt-4.1', messages=[{'role':'user','content':'hi'}], tool_definitions=None)
+    assert seen == ['configured-copilot', 'configured-copilot']

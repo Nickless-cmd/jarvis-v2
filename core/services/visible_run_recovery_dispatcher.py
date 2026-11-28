@@ -156,7 +156,9 @@ def _samtalen_gik_videre(session_id: str, efter: str) -> bool:
 
 
 def _runnet_har_svaret(run_id: str) -> bool:
-    """Har kørslen SELV allerede svaret Bjørn?
+    """Har kørslen SELV fuldført en autoritativ terminal leverance?
+
+    En gemt delbesked er ikke bevis; runtime delivery_status skal være completed.
 
     Søsteren til `_samtalen_gik_videre`, og den fanger en anden fejl: den anden
     spørger om BRUGEREN skrev nyt, denne om RUNNET selv svarede.
@@ -173,8 +175,8 @@ def _runnet_har_svaret(run_id: str) -> bool:
     ventede på. Det var grænsen der standsede denne søster 3/10.
     """
     try:
-        from core.services.besked_run_kobling import skrev_run
-        return skrev_run(run_id)
+        from core.services.besked_run_kobling import afleverede_run
+        return afleverede_run(run_id)
     except Exception:
         logger.warning("recovery-dispatcher: kunne ikke afgoere om %s svarede",
                        str(run_id or "")[:24], exc_info=True)

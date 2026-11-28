@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 10308/18874 functions/methods documented (54%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 10309/18875 functions/methods documented (54%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -27,7 +27,7 @@ Generated from source. 10308/18874 functions/methods documented (54%). The list 
 | `core.memory` | 55 | 142 | 38% |
 | `core.plugins` | 6 | 9 | 66% |
 | `core.runtime` | 913 | 1627 | 56% |
-| `core.services` | 6919 | 12822 | 53% |
+| `core.services` | 6920 | 12823 | 53% |
 | `core.services.decision_triggers` | 3 | 6 | 50% |
 | `core.services.prompt_sections` | 147 | 229 | 64% |
 | `core.services.trading` | 4 | 20 | 20% |
@@ -2314,11 +2314,11 @@ Generated from source. 10308/18874 functions/methods documented (54%). The list 
 - `core/services/visible_first_pass_output.py` :: `FirstPassOutputFilter.flush` (L140)
 - `core/services/visible_first_pass_pump.py` :: `pump_first_pass` (L10)
 - `core/services/visible_first_pass_text.py` :: `FirstPassText.text` (L39)
-- `core/services/visible_followup_adapters.py` :: `OllamaFollowupAdapter.stream_followup` (L323)
-- `core/services/visible_followup_adapters.py` :: `OpenAICompatFollowupAdapter.stream_followup` (L927)
+- `core/services/visible_followup_adapters.py` :: `OpenAICompatFollowupAdapter.stream_followup` (L421)
 - `core/services/visible_followup_codex.py` :: `CodexFollowupAdapter.stream_followup` (L69)
 - `core/services/visible_followup_events.py` :: `FollowupAdapter.stream_followup` (L207)
 - `core/services/visible_followup_events.py` :: `er_fejlstatus` (L168)
+- `core/services/visible_followup_ollama.py` :: `OllamaFollowupAdapter.stream_followup` (L227)
 - `core/services/visible_followup_results.py` :: `to_followup_results` (L39)
 - `core/services/visible_member_prompt.py` :: `build_member_prompt` (L30)
 - `core/services/visible_model.py` :: `available_ollama_models_for_visible_target` (L404)
@@ -2343,14 +2343,14 @@ Generated from source. 10308/18874 functions/methods documented (54%). The list 
 - `core/services/visible_runs.py` :: `VisibleRunController.cancel` (L630)
 - `core/services/visible_runs.py` :: `VisibleRunController.clear_stream` (L627)
 - `core/services/visible_runs.py` :: `VisibleRunController.is_cancelled` (L637)
-- `core/services/visible_runs.py` :: `cancel_visible_run` (L7097)
-- `core/services/visible_runs.py` :: `get_active_visible_run` (L7122)
-- `core/services/visible_runs.py` :: `get_last_visible_capability_use` (L7160)
-- `core/services/visible_runs.py` :: `get_last_visible_run_outcome` (L7156)
-- `core/services/visible_runs.py` :: `get_visible_run_controller` (L7093)
-- `core/services/visible_runs.py` :: `register_visible_run` (L7055)
-- `core/services/visible_runs.py` :: `set_last_visible_capability_use` (L7177)
-- `core/services/visible_runs.py` :: `unregister_visible_run` (L7108)
+- `core/services/visible_runs.py` :: `cancel_visible_run` (L7101)
+- `core/services/visible_runs.py` :: `get_active_visible_run` (L7126)
+- `core/services/visible_runs.py` :: `get_last_visible_capability_use` (L7164)
+- `core/services/visible_runs.py` :: `get_last_visible_run_outcome` (L7160)
+- `core/services/visible_runs.py` :: `get_visible_run_controller` (L7097)
+- `core/services/visible_runs.py` :: `register_visible_run` (L7059)
+- `core/services/visible_runs.py` :: `set_last_visible_capability_use` (L7181)
+- `core/services/visible_runs.py` :: `unregister_visible_run` (L7112)
 - `core/services/visible_runs_learning_signals.py` :: `record_visible_run_learning_signals` (L53)
 - `core/services/visible_runs_outcomes.py` :: `set_last_visible_run_outcome` (L772)
 - `core/services/visible_runs_sections/approval_wait.py` :: `unregister_live_approval` (L77)
@@ -2362,11 +2362,11 @@ Generated from source. 10308/18874 functions/methods documented (54%). The list 
 - `core/services/visible_terminal_policy.py` :: `recovery_notice` (L180)
 - `core/services/visible_tool_echo.py` :: `ToolEchoFilter.feed` (L42)
 - `core/services/visible_tool_echo.py` :: `ToolEchoFilter.flush` (L91)
-- `core/services/visible_turn_accumulator.py` :: `TurnAccumulator.close_segment` (L122)
-- `core/services/visible_turn_accumulator.py` :: `TurnAccumulator.close_thinking` (L331)
-- `core/services/visible_turn_accumulator.py` :: `TurnAccumulator.note_text` (L126)
-- `core/services/visible_turn_accumulator.py` :: `TurnAccumulator.note_tool` (L130)
-- `core/services/visible_turn_accumulator.py` :: `TurnAccumulator.start_model_round` (L101)
+- `core/services/visible_turn_accumulator.py` :: `TurnAccumulator.close_segment` (L123)
+- `core/services/visible_turn_accumulator.py` :: `TurnAccumulator.close_thinking` (L332)
+- `core/services/visible_turn_accumulator.py` :: `TurnAccumulator.note_text` (L127)
+- `core/services/visible_turn_accumulator.py` :: `TurnAccumulator.note_tool` (L131)
+- `core/services/visible_turn_accumulator.py` :: `TurnAccumulator.start_model_round` (L102)
 - `core/services/visible_work_surfaces.py` :: `get_visible_selected_work_item` (L111)
 - `core/services/visible_work_surfaces.py` :: `get_visible_selected_work_note` (L163)
 - `core/services/visible_work_surfaces.py` :: `get_visible_selected_work_surface` (L80)

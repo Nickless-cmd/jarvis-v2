@@ -88,6 +88,7 @@ class TurnAccumulator:
     # Live lifecycle v2: source-order work and separately committed delivery.
     content_protocol: bool = False
     delivery_text: str = ''
+    delivery_status: str = 'work'
     _work_projection: object = field(default=None, repr=False)
     _segment_open: bool = False
     _thinking_open: bool = False
@@ -396,7 +397,9 @@ class TurnAccumulator:
                         block['seconds'] = round(float(value), 1)
             if self.delivery_text:
                 blocks.append({'type':'text', 'text':self.delivery_text,
-                               'phase':'final_answer', 'delivery':'terminal'})
+                               'phase':'final_answer', 'delivery':'terminal',
+                               'delivery_status':self.delivery_status})
+            blocks = [{**block, 'lifecycle_contract': 2} for block in blocks]
             blocks = _med_etiketter_foer_svaret(blocks, [dict(b) for b in self.round_labels])
             return [dict(self.skill_surface), *blocks] if self.skill_surface else blocks
         blokke = _build_turn_blocks(

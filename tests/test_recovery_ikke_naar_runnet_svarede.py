@@ -46,7 +46,13 @@ def _isolerede_poster(monkeypatch):
     # Koblingskortet i hukommelsen, så testen ikke rører den ægte fil.
     kort: dict[str, str] = {}
     monkeypatch.setattr(K, "_laes", lambda: dict(kort))
-    monkeypatch.setattr(K, "noter", lambda mid, rid: kort.__setitem__(str(mid), str(rid)))
+    completed_deliveries = set()
+    def noter_completed_delivery(mid, rid):
+        kort[str(mid)] = str(rid)
+        completed_deliveries.add(str(rid))
+    # These existing cases intend an actually delivered answer, not mere presence.
+    monkeypatch.setattr(K, "noter", noter_completed_delivery)
+    monkeypatch.setattr(K, "afleverede_run", lambda rid: rid in completed_deliveries)
     return poster, kort
 
 
@@ -181,3 +187,12 @@ def test_uden_svar_genoptages_tvungen_afslutning_ogsaa(spawn, _isolerede_poster)
 
     assert svar["started"] == 1
     assert len(spawn) == 1
+
+
+def test_persisted_partial_answer_does_not_suppress_recovery(spawn, _isolerede_poster):
+    _forladt_opgave('visible-partial')
+    _isolerede_poster[1]['partial-message'] = 'visible-partial'
+    assert K.skrev_run('visible-partial')
+    result = D.recover_due_once()
+    assert result['started'] == 1
+    assert spawn[0]['recovery_task_id'] == 'visible-partial'

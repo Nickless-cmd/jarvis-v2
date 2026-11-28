@@ -175,3 +175,32 @@ def ryd() -> None:
             state_store.save_json(NOEGLE, {})
     except Exception:
         logger.warning("kunne ikke rydde besked-run-koblinger", exc_info=True)
+
+
+def afleverede_run(run_id: str) -> bool:
+    """Read authoritative completed delivery for this run's bound messages.
+
+    A persisted commentary/partial answer, or even an interrupted terminal
+    prefix, cannot cancel recovery. Message presence remains an identity API.
+    """
+    import json
+    from core.runtime.db import connect
+    try:
+        ids = [mid for mid, rid in _laes().items() if rid == str(run_id or '')]
+        if not ids:
+            return False
+        with connect() as conn:
+            rows = conn.execute(
+                'SELECT content_json FROM chat_messages WHERE role = ? AND message_id IN ('
+                + ','.join('?' for _ in ids) + ')', ['assistant', *ids],
+            ).fetchall()
+        for row in rows:
+            blocks = json.loads(row[0] or '[]')
+            if isinstance(blocks, list) and any(
+                isinstance(block, dict) and block.get('delivery') == 'terminal'
+                and block.get('delivery_status') == 'completed' for block in blocks
+            ):
+                return True
+    except Exception:
+        logger.warning('could not verify completed delivery for run %s', str(run_id)[:28], exc_info=True)
+    return False

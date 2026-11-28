@@ -177,3 +177,24 @@ def test_en_skrivning_fjerner_ikke_den_andens(tmp_path):
     assert K.run_for("message-a") == "visible-1"
     assert K.run_for("message-b") == "autonomous-2"
     assert K.antal() == 2
+
+
+@pytest.mark.parametrize('delivery_status,expected', [('work', False), ('failed', False), ('committed', False), ('completed', True)])
+def test_only_completed_runtime_delivery_proves_a_run_answered(monkeypatch, delivery_status, expected):
+    import json
+    import sqlite3
+    from contextlib import contextmanager
+    K.noter('message-proof', 'run-proof')
+    conn = sqlite3.connect(':memory:')
+    conn.execute('CREATE TABLE chat_messages (message_id TEXT, role TEXT, content_json TEXT)')
+    block = {'type':'text', 'phase':'final_answer', 'text':'A legitimate partial answer.',
+             'lifecycle_contract':2}
+    if delivery_status != 'work':
+        block.update(delivery='terminal', delivery_status=delivery_status)
+    conn.execute('INSERT INTO chat_messages VALUES (?, ?, ?)', ('message-proof', 'assistant', json.dumps([block])))
+    @contextmanager
+    def connect():
+        yield conn
+    monkeypatch.setattr('core.runtime.db.connect', connect)
+    assert K.afleverede_run('run-proof') is expected
+    conn.close()

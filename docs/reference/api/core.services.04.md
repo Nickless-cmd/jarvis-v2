@@ -187,6 +187,7 @@ _Hvilket run skrev denne besked? — så klienten ikke skal gætte ud fra prosa.
 | function | `skrev_run` | `(run_id)` | Har DETTE run persisteret mindst én besked? | [src](../../../core/services/besked_run_kobling.py#L134) |
 | function | `antal` | `()` | Hvor mange koblinger der huskes nu. Til test og diagnostik. | [src](../../../core/services/besked_run_kobling.py#L163) |
 | function | `ryd` | `()` | Tøm kortet. Kun til test — ingen produktionsvej rydder det. | [src](../../../core/services/besked_run_kobling.py#L171) |
+| function | `afleverede_run` | `(run_id)` | Read authoritative completed delivery for this run's bound messages. | [src](../../../core/services/besked_run_kobling.py#L180) |
 
 ## `core/services/body_memory.py`
 _Body Memory — Jarvis' kropslige erindringer._

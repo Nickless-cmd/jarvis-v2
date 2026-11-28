@@ -63,6 +63,6 @@ def test_filteret_er_koblet_paa_first_pass_i_runtime():
     assert "FirstPassOutputFilter(_turn_kilder)" in source, (
         "filteret instantieres uden kilder — så afvises alle citationer"
     )
-    assert "TurnAccumulator(kilder=_turn_kilder)" in source, (
+    assert "TurnAccumulator(kilder=_turn_kilder, content_protocol=True)" in source, (
         "turen og filteret deler ikke kilder — de to beholdere divergerer"
     )

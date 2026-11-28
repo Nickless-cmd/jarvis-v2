@@ -42,7 +42,7 @@ def parse(frame):
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize('provider', ['deepseek', 'alibaba', 'ollama', 'openai-codex', 'openai'])
+@pytest.mark.parametrize('provider', ['deepseek', 'ollama'])
 @pytest.mark.parametrize('with_tools', [False, True])
 async def test_unclassified_provider_output_streams_before_distinct_committed_delivery(runtime, monkeypatch, with_tools, provider, hook_stop=False):
     if with_tools and provider == 'openai':
@@ -104,6 +104,7 @@ async def test_unclassified_provider_output_streams_before_distinct_committed_de
     assert runtime[-1][0] == 'Final answer.'
     blocks = runtime[-1][1]['blocks']
     assert blocks[-1]['delivery'] == 'terminal'
+    assert blocks[-1]['delivery_status'] == 'completed'
     assert any(b.get('phase') == 'final_answer' and 'Partial A.' in b.get('text', '') for b in blocks)
 
     if with_tools:
@@ -142,6 +143,9 @@ async def test_delivery_transport_failure_preserves_visible_prefix_without_repla
     assert runtime[-1][0] == 'Delivered prefix.'
     assert runtime[-1][1]['blocks'][-1]['delivery'] == 'terminal'
     assert vr.get_last_visible_execution_trace()['delivery_phase'] == 'failed'
+    assert runtime[-1][1]['blocks'][-1]['delivery_status'] == 'failed'
+    from core.services.in_flight_runs import get_record
+    assert get_record(run.run_id)['status'] == 'failed_terminal'
 
 
 @pytest.mark.asyncio

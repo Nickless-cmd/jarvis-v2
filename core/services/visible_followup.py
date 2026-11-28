@@ -95,20 +95,23 @@ _log = logging.getLogger(__name__)
 # ── Registry / dispatcher ────────────────────────────────────────────────────
 
 
-from core.services.cheap_provider_catalogue import _OPENAI_COMPATIBLE_PROVIDERS
-
-
 _OLLAMA_ADAPTER = OllamaFollowupAdapter()
 _COPILOT_ADAPTER = OpenAICompatFollowupAdapter(provider_id="github-copilot")
 
 _ADAPTERS: dict[str, FollowupAdapter] = {
     "ollama": _OLLAMA_ADAPTER,
     "github-copilot": _COPILOT_ADAPTER,
-    # The catalogue is the source of truth for all advertised OpenAI-chat providers.
-    # A second handwritten subset left 38 tool-enabled first-pass paths without
-    # a continuation/final-delivery transport despite using the same protocol.
-    **{provider: OpenAICompatFollowupAdapter(provider_id=provider)
-       for provider in _OPENAI_COMPATIBLE_PROVIDERS},
+    # Share a single OpenAICompatFollowupAdapter instance per openai-compat
+    # provider so agentic tool-calling loops work for the same providers the
+    # visible lane can already dispatch to (see cheap_provider_runtime
+    # _OPENAI_COMPATIBLE_PROVIDERS).
+    "opencode": OpenAICompatFollowupAdapter(provider_id="opencode"),
+    "groq": OpenAICompatFollowupAdapter(provider_id="groq"),
+    "openrouter": OpenAICompatFollowupAdapter(provider_id="openrouter"),
+    "mistral": OpenAICompatFollowupAdapter(provider_id="mistral"),
+    "nvidia-nim": OpenAICompatFollowupAdapter(provider_id="nvidia-nim"),
+    "sambanova": OpenAICompatFollowupAdapter(provider_id="sambanova"),
+    "deepseek": OpenAICompatFollowupAdapter(provider_id="deepseek"),
     # Codex Responses API — own adapter (function_call/function_call_output replay)
     # so gpt-5.4-mini / gpt-5.x can complete agentic tool-calling turns.
     "openai-codex": CodexFollowupAdapter(),

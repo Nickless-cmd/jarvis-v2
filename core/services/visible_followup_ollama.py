@@ -1,0 +1,547 @@
+"""Ollama NDJSON follow-up transport; shared facade imports remain compatible."""
+from __future__ import annotations
+
+import json
+import logging
+import threading
+import time
+from typing import Iterator
+from urllib import error as urllib_error
+from urllib import request as urllib_request
+
+from core.services import spild as _spild
+from core.services.stream_failure_kind import (
+    MalformedStreamPayload,
+    classify_failure,
+    compute_backoff_with_jitter,
+    safe_decode_line,
+    try_parse_json_line,
+)
+from core.services.visible_followup_events import (
+    FollowupDelta,
+    FollowupDone,
+    FollowupEvent,
+    FollowupFailed,
+    FollowupReasoningDelta,
+    FollowupToolCalls,
+    ToolExchange,
+    ToolResult,
+    _observe_malformed_stream_payload,
+)
+
+_log = logging.getLogger(__name__)
+
+
+class OllamaFollowupAdapter:
+    """Follow-up via Ollama's ``/api/chat`` streaming NDJSON endpoint.
+
+    Uses the modern OpenAI-spec tool message format: assistant turns carry
+    structured ``tool_calls``, and results are sent back as ``role=tool``
+    messages with ``tool_call_id`` linking them to the originating call.
+    Modern Ollama (0.2+) and modern instruction-tuned models (Qwen3+,
+    Llama 3+, deepseek-v4 etc.) are all trained on this format and continue
+    agentic loops naturally — no soft "you may call more tools" prompt
+    needed.
+
+    Historical context: until 2026-04-25 this adapter packed tool results
+    into a synthetic *user* message ("[tool_name]:\\nresult ... Please
+    respond. You may call additional tools."). That worked OK for old
+    models (Llama 2, tiny Qwens) but starved newer ones of the structural
+    cue they were trained on. Symptom: the model would write a "Lad mig X"
+    plan in prose and end its turn instead of emitting another tool_call.
+    Switching to the structured format gives the same agentic-loop quality
+    we always had on the GitHub Copilot path.
+    """
+
+    provider_id = "ollama"
+
+    def _normalize_tool_calls(self, tool_calls: list[dict]) -> list[dict]:
+        """Replay tool_calls — men REPARÉR afkortede/malformede argument-strenge først.
+
+        Ollama's /api/chat accepterer ``arguments`` som dict. MEN hvis et tidligere tool-kald
+        blev cuttet midt i stream'en (model-output afbrudt) er ``arguments`` en AFKORTET streng
+        som ``{"path": "/foo`` — ollama afviser så HELE followup-request-body'en med HTTP 400
+        'Value looks like object, but can't find closing "}" symbol'. Det dræber hele runden
+        (cut-off: "spinner → stop → intet"). Tool'et er ALLEREDE kørt; argumenterne er kun
+        replay-kontekst → ved uparselig streng falder vi tilbage til {} fremfor at vælte runden.
+        """
+        out: list[dict] = []
+        for raw in tool_calls:
+            if not isinstance(raw, dict):
+                continue
+            tc = dict(raw)
+            # arguments kan ligge top-level (tc["arguments"]) eller under function-dict'en.
+            self._repair_arguments(tc)
+            fn = tc.get("function")
+            if isinstance(fn, dict):
+                fn = dict(fn)            # kopiér så vi ikke muterer kilde-exchanges
+                self._repair_arguments(fn)
+                tc["function"] = fn
+            out.append(tc)
+        return out
+
+    @staticmethod
+    def _repair_arguments(container: dict) -> None:
+        """Hvis container['arguments'] er en STRENG der ikke er gyldig JSON → erstat med {}.
+        Dict-argumenter (ollama-native) og gyldige JSON-strenge røres ikke."""
+        if "arguments" not in container:
+            return
+        args = container.get("arguments")
+        if not isinstance(args, str):
+            return
+        s = args.strip()
+        if not s:
+            container["arguments"] = {}
+            return
+        try:
+            import json as _json
+            parsed = _json.loads(s)
+            # Gyldig JSON-streng → PARSE til dict (ollama-native: /api/chat foretrækker
+            # ``arguments`` som dict, jf. docstring). FØR (2026-06-29) lod vi strengen stå
+            # → ollama RE-PARSER den selv, og en afkortet/grænse-ramt streng (fx write_file
+            # med en KÆMPE spec som content) → HTTP 400 'Value looks like object, but can't
+            # find closing "}" symbol' → hele runden dør. Sender vi en færdig dict, re-parser
+            # ollama aldrig en streng → fejlen er umulig. Ikke-dict (liste/skalar) → {}.
+            container["arguments"] = parsed if isinstance(parsed, dict) else {}
+        except Exception:
+            container["arguments"] = {}  # afkortet/malformet → safe fallback
+
+    def _compact_exchanges(self, exchanges: list[ToolExchange]) -> list[ToolExchange]:
+        """Bound Ollama follow-up replay so long tool loops do not 400.
+
+        Ollama cloud accepts large contexts, but repeated structured
+        assistant/tool turns with full file contents can still make
+        /api/chat reject the payload in later rounds. Keep recent tool
+        history and trim each tool result; durable checkpoints retain the
+        full local details outside the provider payload.
+        """
+        from core.services.visible_followup_adapters import (
+            _OLLAMA_MAX_FOLLOWUP_EXCHANGES, _OLLAMA_MAX_TOOL_RESULT_CHARS,
+        )
+        bounded = list(exchanges)[-_OLLAMA_MAX_FOLLOWUP_EXCHANGES:]
+        compacted: list[ToolExchange] = []
+        for exch in bounded:
+            results: list[ToolResult] = []
+            for tr in exch.results:
+                content = str(tr.content or "")
+                if len(content) > _OLLAMA_MAX_TOOL_RESULT_CHARS:
+                    # SPILD frem for klip (20/9-2026). Før stod her kun «N
+                    # chars omitted», og halen var reelt væk — kaldte han om,
+                    # fik han samme klip igen. Nu ligger hele resultatet i en
+                    # privat fil, og modellen får stien med. Lykkes skrivningen
+                    # ikke, klipper vi som før: et resultat må ikke gå tabt
+                    # fordi disken sagde nej.
+                    i_alt = len(content)
+                    hoved = content[:_OLLAMA_MAX_TOOL_RESULT_CHARS]
+                    sti = _spild.gem(content, vaerktoej=str(tr.tool_name or ""))
+                    if sti:
+                        content = hoved + _spild.henvisning(
+                            sti, vist=_OLLAMA_MAX_TOOL_RESULT_CHARS, i_alt=i_alt)
+                    else:
+                        content = hoved + (
+                            f"\n\n[tool result truncated for follow-up context; "
+                            f"{i_alt - _OLLAMA_MAX_TOOL_RESULT_CHARS} chars omitted]"
+                        )
+                results.append(
+                    ToolResult(
+                        tool_call_id=tr.tool_call_id,
+                        tool_name=tr.tool_name,
+                        content=content,
+                        image_data_url=tr.image_data_url,
+                    )
+                )
+            compacted.append(
+                ToolExchange(
+                    text=exch.text,
+                    tool_calls=list(exch.tool_calls),
+                    results=results,
+                    reasoning_content=exch.reasoning_content,
+                    # Skal baeres igennem: ombygningen skaber et NYT objekt, og
+                    # uden dette felt forsvandt bruger-styringen sporloest i
+                    # Ollama-lanen (maalt 7/10-2026 af steer-testen).
+                    user_message=exch.user_message,
+                )
+            )
+        return compacted
+
+    def _serialize_exchanges(self, exchanges: list[ToolExchange]) -> list[dict]:
+        """Replay exchanges as structured assistant + role=tool messages.
+
+        For each exchange:
+          {"role": "assistant", "content": <text>, "tool_calls": [...]}
+          {"role": "tool", "tool_call_id": "...", "name": "...", "content": "..."}
+          (one tool message per result)
+
+        No "Continue." or "Please respond" seed prompt — modern models
+        infer continuation from the structured turn pattern.
+        """
+        from core.services.visible_followup_adapters import _billed_besked, _billeder_efter_tool_svarene
+        messages: list[dict] = []
+        for exch in self._compact_exchanges(exchanges):
+            # En bruger-styring der landede mellem runder: ÉN gang, i sin
+            # naturlige position — ikke i halen (se ToolExchange.user_message).
+            if exch.user_message:
+                messages.append({"role": "user", "content": exch.user_message})
+                # En ren styrings-baerer (ingen tekst, ingen kald, ingen svar)
+                # maa ikke efterlade et TOMT assistant-turn lige efter
+                # brugerens besked. Se ToolExchange.user_message.
+                if not exch.text and not exch.tool_calls and not exch.results:
+                    continue
+            _asst: dict[str, object] = {
+                "role": "assistant",
+                "content": exch.text,
+            }
+            # 4. sep 2026 (empty-tool_calls-jagten): en tekst-runde uden tool-kald
+            # (hollow-promise-nudge, opsummering) blev replayet som
+            # `"tool_calls": []` → DeepSeek/OpenAI-spec afviser HTTP 400
+            # "Invalid 'messages[N].tool_calls': empty array" → hele runden
+            # afbrudt (10×/dag). Tekst-kun assistant-beskeder har INGEN nøgle.
+            _tcs = self._normalize_tool_calls(list(exch.tool_calls))
+            if _tcs:
+                _asst["tool_calls"] = _tcs
+            # Replay thinking-modellens ræsonnering tilbage så deepseek/GLM/...
+            # beholder sin tankerække mellem tool-runder (ellers re-tænker den
+            # forfra hver runde → tool-spam → tabt svar). Ollama accepterer
+            # `thinking` i assistant-beskeder for thinking-modeller.
+            if exch.reasoning_content:
+                _asst["thinking"] = exch.reasoning_content
+            messages.append(_asst)
+            _billeder: list[dict] = []
+            for tr in exch.results:
+                tool_msg: dict[str, object] = {
+                    "role": "tool",
+                    "content": tr.content,
+                }
+                if tr.tool_call_id:
+                    tool_msg["tool_call_id"] = tr.tool_call_id
+                if tr.tool_name:
+                    tool_msg["name"] = tr.tool_name
+                messages.append(tool_msg)
+                _billede = _billed_besked(tr)
+                if _billede is not None:
+                    _billeder.append(_billede)
+            # EFTER alle tool-svarene — se `_billeder_efter_tool_svarene`.
+            _billeder_efter_tool_svarene(messages, _billeder)
+        return messages
+
+    def stream_followup(
+        self,
+        *,
+        model: str,
+        base_messages: list[dict],
+        exchanges: list[ToolExchange],
+        tool_definitions: list[dict] | None = None,
+        round_index: int = 0,
+        thinking_mode: str = "think",
+        temperature: float | None = None,
+        top_p: float | None = None,
+        trailing_messages: list[dict] | None = None,
+    ) -> Iterator[FollowupEvent]:
+        # 2026-06-13: ollama-followup skal bruge OLLAMA-providerens base_url, ikke
+        # visible-lanen (deepseek-API). Ellers POST'er tool-runden ollama-format til
+        # deepseek → 401, og members' værktøjsbrug brækker.
+        from core.runtime.provider_router import (
+            load_provider_router_registry as _lprr,
+            _provider_base_url as _pburl,
+        )
+        base_url = (
+            _pburl(provider="ollama", registry=_lprr()) or "http://127.0.0.1:11434"
+        ).rstrip("/")
+
+        messages = (list(base_messages) + self._serialize_exchanges(exchanges)
+                    + list(trailing_messages or []))
+
+        _options: dict[str, object] = {"num_ctx": 262_144}
+        # Lav agentisk temperatur (anti-hallucination). Ollama læser sampling-
+        # parametre fra "options". None = udeladt (model-default).
+        if temperature is not None:
+            _options["temperature"] = float(temperature)
+        if top_p is not None:
+            _options["top_p"] = float(top_p)
+        # Ollamas cloud-modeller hedder `<navn>:cloud`; et bart navn giver 404
+        # «model not found». Oversættelsen fandtes (ollama_model_names), men blev
+        # kun kaldt på den synlige stream-vej — followup-pumpen sendte det bare
+        # navn videre. Jarvis målte det 17/9-2026: autonomous-5365c59c døde på
+        # runde 1 med «model 'glm-5.2' not found», og settlement bogførte den
+        # som completed. Fail-open: kender ollama navnet, eller kan tag-listen
+        # ikke hentes, sendes det uændret.
+        try:
+            from core.services.ollama_model_names import resolve_model_name as _ollama_navn
+            model = _ollama_navn(model)
+        except Exception:
+            _log.debug("ollama-followup: kunne ikke opløse modelnavn %s", model, exc_info=True)
+        payload: dict[str, object] = {
+            "model": model,
+            "messages": messages,
+            "stream": True,
+            # Match the first-pass num_ctx so accumulated tool-result rounds
+            # don't get truncated. See _VISIBLE_OLLAMA_NUM_CTX in
+            # core/services/visible_model.py.
+            "options": _options,
+        }
+        # Mirror first-pass thinking-mode controls so subsequent rounds
+        # respect the user's choice (Fast/Think/Deep) for reasoning models
+        # like deepseek-v4-flash.
+        _mode = (thinking_mode or "think").strip().lower()
+        if _mode == "fast":
+            payload["think"] = False
+        elif _mode == "deep":
+            payload["reasoning_effort"] = "high"
+        if tool_definitions:
+            payload["tools"] = tool_definitions
+
+        req = urllib_request.Request(
+            f"{base_url}/api/chat",
+            data=json.dumps(payload, ensure_ascii=False).encode("utf-8"),
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+
+        parts: list[str] = []
+        reasoning_parts: list[str] = []  # ollama `message.thinking` for thinking-models
+        collected_tool_calls: list[dict] = []
+        last_exc: BaseException | None = None
+
+        attempts = 3
+        for attempt in range(attempts):
+            try:
+                # Two-stage deadline (replaces single read-timeout):
+                #
+                #   FIRST_BYTE_BUDGET (90s): how long to wait for ANY
+                #   data from Ollama. Big prompts → long warmup is OK.
+                #
+                #   INTER_BYTE_BUDGET (90s, applied via urllib timeout):
+                #   once stream is alive, max gap between bytes. If
+                #   Ollama freezes mid-stream, the outer visible-run
+                #   watchdog still marks the run interrupted. Keep this
+                #   at least as generous as the outer 75s silence budget
+                #   so the adapter does not preempt productive slow
+                #   follow-up rounds.
+                #
+                # Why this matters: a single 180s read-timeout meant
+                # Bjørn waited 3 minutes for "stuck" runs to die. A
+                # single 90s timeout killed legitimate slow-warmup
+                # responses on big prompts. Two-stage gets both:
+                # generous on warmup, fast-fail on freeze.
+                #
+                # Implementation: urllib's `timeout` IS the per-read
+                # deadline (= inter-byte once stream is alive). For
+                # the first-byte budget we use a watchdog thread that
+                # force-closes the response socket if no bytes arrive
+                # within the budget — surfacing as URLError to the
+                # outer loop's existing retry/handling.
+                FIRST_BYTE_BUDGET_S = 90
+                INTER_BYTE_BUDGET_S = 90
+
+                got_first_byte = threading.Event()
+                watchdog_response = {"resp": None}
+
+                def _first_byte_watchdog():
+                    if got_first_byte.wait(timeout=FIRST_BYTE_BUDGET_S):
+                        return  # stream is alive, watchdog done
+                    # First-byte budget exceeded — kill the connection.
+                    # Closing the response forces the read loop to
+                    # raise, which the outer `except` catches normally.
+                    r = watchdog_response["resp"]
+                    if r is not None:
+                        try:
+                            r.close()
+                        except Exception:
+                            logger.debug("watchdog socket already closed", exc_info=True)
+
+                watchdog = threading.Thread(
+                    target=_first_byte_watchdog,
+                    name="ollama-first-byte-watchdog",
+                    daemon=True,
+                )
+                watchdog.start()
+
+                # A11 (spec §11.1): saw_done = nåede terminal; saw_malformed = sprang
+                # ≥1 dårlig chunk over. Slutter streamen uden done EFTER et skip →
+                # typed retryable MalformedStreamPayload (4.1's rund-retry fanger den).
+                saw_done = False
+                completion_usage = {}
+                finish_reason = ""
+                saw_malformed = False
+                with urllib_request.urlopen(req, timeout=INTER_BYTE_BUDGET_S) as resp:
+                    watchdog_response["resp"] = resp
+                    for raw_line in resp:
+                        # First byte received — disarm the watchdog.
+                        # Subsequent reads are governed by urllib's
+                        # per-read timeout; the outer visible-run
+                        # watchdog is responsible for classifying a
+                        # truly silent follow-up round.
+                        if not got_first_byte.is_set():
+                            got_first_byte.set()
+                        # A11 pkt. 1: decode UDEN at rejse (split æøå/emoji → U+FFFD).
+                        line = safe_decode_line(raw_line).strip()
+                        if not line:
+                            continue
+                        # A11 pkt. 2: én malformet NDJSON-linje må IKKE dræbe streamen.
+                        event, _ok = try_parse_json_line(line)
+                        if not _ok:
+                            saw_malformed = True
+                            _observe_malformed_stream_payload(
+                                "ollama", model, round_index,
+                                ended_malformed=False, detail=line[:120])
+                            continue
+                        if event is None:
+                            continue
+                        msg = event.get("message") or {}
+                        delta = str(msg.get("content") or "")
+                        if delta:
+                            parts.append(delta)
+                            yield FollowupDelta(delta=delta)
+                        # 2026-06-13: deepseek-v4/GLM/minimax thinking-modeller via
+                        # ollama lægger ræsonneringen i `message.thinking` (separat
+                        # felt), content er TOM under tool-runder. Uden at læse det
+                        # var hver runde text_chars=0, tankerækken gik tabt, og
+                        # modellen mistede kontinuitet mellem runder → tool-spam →
+                        # tabt endeligt svar. Fang + surface + replay (Bjørn fandt det).
+                        think = str(msg.get("thinking") or "")
+                        if think:
+                            reasoning_parts.append(think)
+                            yield FollowupReasoningDelta(delta=think)
+                        tc = msg.get("tool_calls") or []
+                        if tc:
+                            collected_tool_calls.extend(tc)
+                        if event.get("done"):
+                            saw_done = True
+                            finish_reason = str(event.get("done_reason") or "stop")
+                            completion_usage = {"input_tokens": int(event.get("prompt_eval_count") or 0),
+                                                "output_tokens": int(event.get("eval_count") or 0)}
+                            break
+                # Make sure watchdog exits cleanly even on early-break
+                got_first_byte.set()
+                # A11: streamen sluttede UDEN done EFTER et malformet-skip →
+                # trunkeret final-JSON. Rejs typed retryable så den klassificeres
+                # som malformed_stream_payload (caught af except Exception nedenfor
+                # → FollowupFailed → 4.1's rund-retry).
+                if not saw_done and saw_malformed:
+                    _observe_malformed_stream_payload(
+                        "ollama", model, round_index, ended_malformed=True,
+                        detail="stream ended without done after malformed chunk")
+                    raise MalformedStreamPayload(
+                        "Ollama followup stream ended malformed (truncated final JSON)")
+                if not saw_done:
+                    raise MalformedStreamPayload("Ollama followup ended without provider completion")
+                last_exc = None
+                break
+            except urllib_error.HTTPError as he:
+                # Læs provider-body'en så DEN ÆGTE årsag (fx Geminis
+                # "missing a thought_signature") når frem til brugeren — ikke kun
+                # det nøgne "HTTP Error 400: Bad Request" (Bjørn 2026-06-16).
+                _http_body = ""
+                try:
+                    _http_body = he.read().decode("utf-8", "replace").strip()
+                except Exception:
+                    _http_body = ""
+                if _http_body:
+                    setattr(he, "_jarvis_body", _http_body[:300])
+                # Diagnostik (Bjørn 29. jun): malformet JSON i request-body'en
+                # ("Value looks like object, but can't find closing '}'"). Find hvilke
+                # tool_calls der STADIG har streng-arguments (burde være dicts efter
+                # _repair_arguments) — så hvis fejlen overlever fixet ved vi hvor den bor.
+                if _http_body and ("looks like object" in _http_body or "closing" in _http_body
+                                   or "can't find" in _http_body):
+                    try:
+                        _bad = []
+                        for _m in (payload.get("messages") or []):
+                            if not isinstance(_m, dict):
+                                continue
+                            for _tc in (_m.get("tool_calls") or []):
+                                _fn = _tc.get("function") if isinstance(_tc, dict) else None
+                                for _src in (_tc, _fn):
+                                    if isinstance(_src, dict) and isinstance(_src.get("arguments"), str):
+                                        _bad.append({"name": (_fn or {}).get("name") if isinstance(_fn, dict) else None,
+                                                     "len": len(_src["arguments"]),
+                                                     "head": _src["arguments"][:80]})
+                        _log.warning("ollama-400-malformed-json round=%d str_arg_tool_calls=%s body=%s",
+                                     round_index, _bad[:5], _http_body[:160])
+                        from core.services.central_core import central
+                        central().observe({"cluster": "loop", "nerve": "malformed_request_body",
+                                           "round": int(round_index or 0), "str_arg_count": len(_bad),
+                                           "model": str(model or "")})
+                    except Exception:
+                        logger.debug("optional malformed-request observation failed", exc_info=True)
+                last_exc = he
+                code = int(getattr(he, "code", 0) or 0)
+                # 429 = rate-limit (Ollama cloud efter mange hurtige tool-runder).
+                # Tidligere ikke-retryable → runnet aborterede midt i loopet og
+                # tabte det endelige svar. Nu: backoff + retry, respektér
+                # Retry-After-headeren hvis sat (2026-06-13, Bjørn så 429-cutoff).
+                retryable = code in {429, 502, 503, 504}
+                if retryable and attempt < (attempts - 1):
+                    if code == 429:
+                        try:
+                            _ra = float(he.headers.get("Retry-After") or 0)
+                        except (ValueError, TypeError, AttributeError):
+                            _ra = 0.0
+                        # Delt jitter-helper (spec §11.2): mere generøs base for
+                        # rate-limit + respektér Retry-After som gulv, men med
+                        # jitter så samtidige runs ikke retry'er i lås.
+                        backoff = compute_backoff_with_jitter(
+                            attempt, base=2.0, retry_after=_ra or None)
+                    else:
+                        backoff = compute_backoff_with_jitter(attempt)
+                    _log.warning(
+                        "ollama followup round %d retrying after HTTP %s in %.1fs (attempt %d/%d)",
+                        round_index, code, backoff, attempt + 1, attempts,
+                    )
+                    time.sleep(backoff)
+                    continue
+                break
+            except urllib_error.URLError as ue:
+                last_exc = ue
+                if attempt < (attempts - 1):
+                    _log.warning(
+                        "ollama followup round %d retrying after URLError: %s (attempt %d/%d)",
+                        round_index,
+                        ue,
+                        attempt + 1,
+                        attempts,
+                    )
+                    time.sleep(compute_backoff_with_jitter(attempt))
+                    continue
+                break
+            except Exception as e:
+                last_exc = e
+                break
+
+        if last_exc is not None:
+            _body = getattr(last_exc, "_jarvis_body", "")
+            _err_text = str(last_exc) or "unknown"
+            if _body:
+                _err_text = f"{_err_text}: {_body}"
+            summary = f"followup-round-{round_index + 1}-timeout"
+            if "timed out" not in str(last_exc).lower():
+                summary = (
+                    f"followup-round-{round_index + 1}-provider-error: {_err_text}"
+                )
+            _log.error(
+                "ollama followup round %d failed: %s", round_index, _err_text, exc_info=True
+            )
+            _status = (
+                int(getattr(last_exc, "code", 0) or 0)
+                if isinstance(last_exc, urllib_error.HTTPError)
+                else None
+            )
+            _kind, _ = classify_failure(http_status=_status, error_text=_err_text)
+            yield FollowupFailed(
+                round_index=round_index,
+                error=_err_text,
+                summary=summary,
+                failure_kind=_kind,
+                http_status=_status,
+            )
+            return
+
+        if collected_tool_calls:
+            yield FollowupToolCalls(tool_calls=collected_tool_calls)
+        yield FollowupDone(
+            text="".join(parts),
+            reasoning_content="".join(reasoning_parts),
+            finish_reason=finish_reason, usage=completion_usage,
+        )
+
+

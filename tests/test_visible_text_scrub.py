@@ -202,26 +202,15 @@ def test_de_STREAMEDE_synteser_bruger_stroem_skrubberen():
     kilde = pathlib.Path("core/services/visible_runs.py").read_text()
     træ = ast.parse(kilde)
 
-    # Hver løkke over `stream_final_synthesis` skal have en skrubber i sin
-    # egen krop. AST, ikke grep: en kommentar der nævner navnet må ikke tælle,
-    # og denne fils egne docstrings nævner dem alle.
+    # Both runtime exits delegate to the same live delivery scrubber. Do not
+    # pin the retired rescue-synthesis loops: the contract moved upstream.
     strømme = [n for n in ast.walk(træ)
                if isinstance(n, ast.AsyncFor)
-               and "stream_final_synthesis" in ast.unparse(n.iter)]
-    assert len(strømme) >= 2, \
-        f"forventede mindst to streamede synteser, fandt {len(strømme)}"
-    for n in strømme:
-        krop = ast.unparse(n)
-        # Skrubningen sker ENTEN inline (`.foed(`) ELLER gennem den udskilte
-        # enhed `visible_synthesis_stream`. Begge opfylder kravet; det der ikke
-        # maa forekomme er en loekke der sender `_synth_event.text` direkte
-        # videre.
-        #
-        # Vagten foelger altsaa DELEGERINGEN frem for at pinne hvor koden bor.
-        # En vagt der maaler et sted braekker af en lovlig flytning — og saa
-        # bliver den loesnet i stedet for fulgt. Det er saadan en vagt doer.
-        assert ".foed(" in krop or "skrubbet_syntese(" in krop, \
-            "en streamet syntese sender RAA tekst ud — markoerer naar skaermen"
+               and "complete_delivery" in ast.unparse(n.iter)]
+    assert len(strømme) == 2
+    delivery = pathlib.Path("core/services/visible_delivery.py").read_text()
+    assert "scrubber.foed(" in delivery
+    assert "scrubber.skyl()" in delivery
 
     # Og den udskilte enhed SKAL skylle sin hale. Uden `skyl()` staar en
     # markoer til sidst tilbageholdt for evigt, og det sidste stykke svar

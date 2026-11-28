@@ -31,7 +31,14 @@ const tool = (id: string): ContentBlock => ({ type: 'tool_use', id, name: 'bash'
 // synteserne før den hører til i folden. Fixturen følger nu den kontrakt.
 const text = (navn: string, terminal = false): ContentBlock => ({
   type: 'text', text: lang(navn), phase: terminal ? 'final_answer' : 'commentary',
-  code_answer_protocol: 1, ...(terminal ? { delivery: 'terminal' as const } : {}),
+  code_answer_protocol: 1,
+  // `code_answer_start` er det signal der FAKTISK lukker folden i produktion
+  // (`codeAnswerStarted`). Uden det stod `svarBegyndt` falsk for evigt, folden
+  // blev aldrig lukket, og harnessen målte en verden hvor terminal-pacingen
+  // altid kørte foran fold-animationen — målt 28/11-2026: `aaben=true`,
+  // `ydreO=1.00` gennem hele trin 6. Målingen af «pacing bag fold-animation»
+  // var derfor ugyldig, ikke grøn.
+  ...(terminal ? { delivery: 'terminal' as const, code_answer_start: true } : {}),
 })
 const ALLE: ContentBlock[] = [tool('r0'), text('SYNTESE-A'), tool('R1'), text('SYNTESE-B'), tool('R2'), text('SYNTESE-C', true)]
 // trin → antal blokke serveren har sendt (1 = kun arbejde, 2 = slutbeskeden begynder)

@@ -120,12 +120,20 @@ function CodeAssistantTranscript({ blocks, density, streaming, finalAnswerStarte
   // Så længe den SIDSTE blok er tekst, kan der komme flere deltas til netop
   // den blok. Syntesen er først færdig når en anden bloktype følger efter den,
   // eller turen slutter. Det er strukturel læsning af blokkene — ikke et delay.
-  const sisteBlok = blocks[blocks.length - 1]
-  const tekstAnkommer = streaming && sisteBlok?.type === 'text'
   // Arbejdslinjen viger for synteser efter svarstart. En 420 ms tærskel gør at
   // korte synteser aldrig får arbejdslinjen til at blinke.
+  //
+  // Gaten er PACERENS EGEN TILSTAND — ikke om der ankommer tekst.
+  //
+  // MÅLT 28/11-2026: her stod også `tekstAnkommer` («den sidste blok er
+  // tekst»), indført for at holde linjen skjult mens deltas landede. Den
+  // gjorde gaten for konservativ: linjen blev først synlig når en ANDEN
+  // bloktype fulgte efter syntesen — altså når næste runde begyndte, ikke når
+  // pacen var slut. Bjørns kontrakt er «fade ind når pacen er slut».
+  // Stabiliteten hører i `usePacingWorkLine`, som nu kræver et VEDVARENDE
+  // skift før den viser linjen — ikke i denne gate.
   const skjulAktivRunde = usePacingWorkLine(
-    streaming && alleTekst.length > 0 && (tekstAnkommer || !pacingFaerdig),
+    streaming && alleTekst.length > 0 && !pacingFaerdig,
     turId ?? runId ?? beskedId ?? null,
   )
   const hasLateWork = raekker && codeHasLateWork(blocks)

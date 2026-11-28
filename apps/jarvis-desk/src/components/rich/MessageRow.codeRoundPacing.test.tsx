@@ -35,11 +35,13 @@ it.each([false, true])('the active round fades with synthesis pacing (after answ
   expect(container.querySelector('.rv-arbejdsrunde[data-aktiv-runde]'))
     .toHaveAttribute('data-pacing-skjult')
 
-  // Næste runde ankommer: nu er syntesen færdig, og linjen vender tilbage.
+  // Næste runde ankommer: syntesen er færdig, og linjen vender tilbage —
+  // efter tærsklen, som nu gælder begge veje (se `usePacingWorkLine`).
   const naeste: ContentBlock = { type: 'tool_use', id: 'naeste', name: 'bash', input: {}, status: 'running' }
   shown = [...blocks, naeste]
   rerender(<MessageRow presentation="code" role="assistant" density="compact" streaming
     blocks={[...blocks, naeste]} runId={`run-${afterAnswer}`} turId={`turn-${afterAnswer}`} />)
+  act(() => vi.advanceTimersByTime(421))
   expect(container.querySelector('.rv-arbejdsrunde[data-aktiv-runde]'))
     .not.toHaveAttribute('data-pacing-skjult')
 })

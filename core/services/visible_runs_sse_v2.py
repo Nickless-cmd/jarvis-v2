@@ -334,8 +334,14 @@ async def translate_to_v2(
         if not _unresolved_text_indexes:
             return
         if phase == "final_answer":
-            # Gammel klient-kontrakt bevares; nye klienter bruger blokfasen.
-            await _emit_terminal_boundary()
+            # Uden runtime's loefte er der intet svar at stemple. Ellers fik
+            # klienten en `final_answer`-blok uden et `final_answer_start` —
+            # en fase-aendring den ikke kan folde paa.
+            if not _state["delivery_committed"]:
+                phase = "commentary"
+            else:
+                # Gammel klient-kontrakt bevares; nye klienter bruger blokfasen.
+                await _emit_terminal_boundary()
         for index in sorted(_unresolved_text_indexes):
             _text_block_phases[index] = phase
             await queue.put(SystemEvent(
@@ -372,6 +378,11 @@ async def translate_to_v2(
         tekst. Alt efter den valgte blok er svar, uanset hvad den bærer.
         """
         if not _text_block_lengths:
+            return None
+        # Samme invariant som `_promote_last_text_block_to_answer`: et svar
+        # stemples kun paa runtime's loefte, ellers ville blokfasen og
+        # fold-signalet pege hver sin vej.
+        if not _state["delivery_committed"]:
             return None
         # Har serveren allerede stemplet et svar — fx en ren teksttur — rører
         # vi den ikke. Klienten læser den FØRSTE `final_answer`, så et sent
@@ -424,6 +435,12 @@ async def translate_to_v2(
         ikke opfinde et svar.
         """
         if not _text_block_phases:
+            return
+        # Uden runtime's loefte er der intet svar at stemple. En tur der
+        # slutter er ikke en leverance, og et `final_answer` uden et
+        # `final_answer_start` er en fase-aendring klienten ikke kan folde
+        # paa — praecis den tavse opfindelse kontrakten forbyder.
+        if not _state["delivery_committed"]:
             return
         # Er der allerede stemplet et svar, er det valgt med vilje — se
         # `_promote_earlier_answer_block`. Kun naar ingen blok er svar endnu,

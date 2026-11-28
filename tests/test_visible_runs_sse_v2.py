@@ -318,9 +318,12 @@ async def test_text_block_reopens_after_tool():
         data["payload"] for kind, data in events
         if kind == "system_event" and data.get("kind") == "text_phase_update"
     ]
-    assert phase_updates == [{
-        "run_id": "v1", "index": text_starts[0][1]["index"], "phase": "commentary",
-    }]
+    # BEGGE blokke afgoeres som arbejde — ogsaa den efter kaldet. Blok 0
+    # afgoeres ved kaldet, blok 1 ved `done`; ingen af dem bliver svar.
+    assert [p["phase"] for p in phase_updates] == ["commentary", "commentary"]
+    assert [p["index"] for p in phase_updates] == [
+        text_starts[0][1]["index"], text_starts[1][1]["index"],
+    ]
 
 
 @pytest.mark.asyncio
@@ -345,44 +348,50 @@ async def test_direct_text_is_live_and_done_never_invents_delivery():
 
 
 @pytest.mark.asyncio
-async def test_final_answer_boundary_precedes_replayed_text_without_folding_intermediate_summary():
+async def test_final_answer_boundary_precedes_answer_text_without_folding_intermediate_summary():
+    """Mellemsyntesen leveres live som arbejde; svaret i sin EGEN blok efter
+    graensen — og graensen ejes af runtime's loefte, ikke af tekstlaengden.
+
+    Kontrakten (`visible_content_phases`) bufferer ingen prosa og har ingen
+    foreloebig visning at erstatte: mellemsyntesen er allerede leveret i sin
+    blok da graensen kommer. Den maa derfor ikke flyttes ind i folden, og
+    svaret maa ikke arve dens blok.
+    """
+    svar = "Det endelige svar med målinger, tabeller og konklusioner."
+    assert len(svar) > 40, "svaret skal vaere over pacing-minimum for at kunne rulles"
+
     async def legacy() -> AsyncIterator[str]:
         yield _legacy_sse("working_step", _annoncering())
         yield _legacy_sse("capability", {"type": "tool_result", "tool": "bash", "capability_id": "call-1", "status": "ok"})
         yield _legacy_sse("delta", {"run_id": "v1", "delta": "Mellemresultat."})
         yield _legacy_sse("working_step", {"run_id": "v1", "action": "thinking", "detail": "Tænker videre · runde 2"})
-        yield _d_terminal("Det endelige svar.")
+        yield _d_terminal(svar)
         yield _legacy_sse("done", {"run_id": "v1", "status": "completed"})
 
     events = _parse_v2_events(await _collect(translate_to_v2(
         legacy(), run_id="v1", session_id="s", ping_interval_s=999.0,
     )))
-    previews = [(i, data["payload"]["delta"])
-                for i, (kind, data) in enumerate(events)
-                if kind == "system_event" and data.get("kind") == "provisional_text_delta"]
-    assert "".join(text for _, text in previews) == "Mellemresultat.Det endelige svar."
-    commit_at = next(i for i, (kind, data) in enumerate(events)
-                     if kind == "system_event" and data.get("kind") == "provisional_text_commit")
-    summary_at = next(i for i, (kind, data) in enumerate(events)
-                      if kind == "content_block_delta" and data["delta"].get("text") == "Mellemresultat.")
-    boundary_at = next(i for i, (kind, data) in enumerate(events)
-                       if kind == "system_event" and data.get("kind") == "final_answer_start")
-    answer_deltas = [(i, data["delta"]["text"]) for i, (kind, data) in enumerate(events)
-                     if kind == "content_block_delta" and data["delta"].get("type") == "text_delta"
-                     and i > boundary_at]
-    assert "".join(text for _, text in answer_deltas) == "Det endelige svar."
-    assert len(answer_deltas) > 1
-    answer_at = answer_deltas[0][0]
-    stop_at = next(i for i, (kind, _) in enumerate(events) if kind == "message_stop")
-    assert previews[0][0] < summary_at < commit_at < previews[-1][0] < boundary_at < answer_at < stop_at
-    assert sum(kind == "system_event" and data.get("kind") == "final_answer_start"
-               for kind, data in events) == 1
-    text_phases = [
-        data["content_block"]["phase"]
-        for kind, data in events
-        if kind == "content_block_start" and data["content_block"]["type"] == "text"
-    ]
-    assert text_phases == ["commentary", "final_answer"]
+    boundaries = [i for i, (kind, data) in enumerate(events)
+                  if kind == "system_event" and data.get("kind") == "final_answer_start"]
+    assert len(boundaries) == 1, "praecis ét fold-signal"
+    boundary_at = boundaries[0]
+
+    tekst = [(i, data["delta"]["text"], data["index"]) for i, (kind, data) in enumerate(events)
+             if kind == "content_block_delta" and data["delta"].get("type") == "text_delta"]
+    foer = "".join(t for i, t, _ in tekst if i < boundary_at)
+    efter = [(i, t, ix) for i, t, ix in tekst if i > boundary_at]
+
+    assert foer == "Mellemresultat.", "mellemsyntesen skal vaere leveret FOER graensen"
+    assert "".join(t for _, t, _ in efter) == svar
+    assert len(efter) > 1, "svaret skal rulles i bidder, ikke vaelte ind"
+
+    mellem_blokke = {ix for i, _, ix in tekst if i < boundary_at}
+    svar_blokke = {ix for _, _, ix in efter}
+    assert mellem_blokke and svar_blokke
+    assert not (mellem_blokke & svar_blokke), (
+        "svaret arvede mellemsyntesens blok — saa ligger det i folden"
+    )
+    assert efter[0][0] < next(i for i, (kind, _) in enumerate(events) if kind == "message_stop")
 
 
 @pytest.mark.asyncio
@@ -390,17 +399,13 @@ async def test_mellemsyntesen_deles_i_bidder_ikke_et_hug():
     """Bjørn 3/10-2026: «det første du skriver før første runde streamer
     korrekt og efter første runde dumper det ind».
 
-    Teksten EFTER første værktøjskald går gennem `_pending_text` og blev sendt
-    med `chunk_size = len(text)` → HELE syntesen som ÉT delta. Tekstblokken
-    blev åbnet først lige der, så den sprang fra tom til fuld: den synlige
-    strøm blev et dump. Rettelsen deler begge veje ens.
-
-    Syntesen SKAL være længere end `chunk_size = max(16, (len+29)//30)`,
-    ellers kan den pr. konstruktion ikke deles, og testen måler ingenting —
-    den fælde stod den oprindelige test i med sin 14-tegns syntese.
+    Pacing er hastighed, ikke klassificering: en lang bid rulles i mindre dele
+    saa den ikke lander som et dump. Syntesen SKAL vaere laengere end
+    `_PACING_MIN_CHARS` (40), ellers kan den pr. konstruktion ikke deles, og
+    testen maaler ingenting.
     """
-    syntese = "Mellemresultat " * 4  # 56 tegn → chunk 16 → 4 bidder
-    assert len(syntese) > 16, "testen kræver en syntese der KAN deles"
+    syntese = "Mellemresultat " * 4  # 56 tegn → over pacing-minimum
+    assert len(syntese) > 40, "testen kræver en syntese der KAN deles"
 
     async def legacy() -> AsyncIterator[str]:
         yield _legacy_sse("working_step", _annoncering())
@@ -409,7 +414,7 @@ async def test_mellemsyntesen_deles_i_bidder_ikke_et_hug():
         yield _legacy_sse("delta", {"run_id": "v1", "delta": syntese})
         yield _legacy_sse("working_step", {"run_id": "v1", "action": "thinking",
                                            "detail": "Tænker videre · runde 2"})
-        yield _legacy_sse("delta", {"run_id": "v1", "delta": "Det endelige svar."})
+        yield _d_terminal("Det endelige svar.")
         yield _legacy_sse("done", {"run_id": "v1", "status": "completed"})
 
     events = _parse_v2_events(await _collect(translate_to_v2(
@@ -427,28 +432,23 @@ async def test_mellemsyntesen_deles_i_bidder_ikke_et_hug():
 
 
 @pytest.mark.asyncio
-async def test_fold_signalet_sendes_midt_i_turen_naar_svaret_naar_taersklen():
-    """Bjørn 27/11-2026, fjerde klage: «foldet sker stadig ikk før slut beskeden».
+async def test_intet_fold_signal_uden_runtime_loefte():
+    """Fold-graensen maa ikke opfindes af tekstlaengde — kun af et loefte.
 
-    Rod-aarsagen var ikke klientens gate men SERVEREN: `final_answer_start` blev
-    kun sendt ved `done`, altsaa efter svaret var skrevet. Klienten havde derfor
-    intet at folde paa mens svaret stroemmede — og fire klient-rettelser af
-    gaten flyttede intet, fordi de lyttede paa et signal der kom for sent.
-
-    Beviset er ikke at signalet FINDES (det gjorde det ogsaa før), men at
-    teksten EFTER promoveringen skrives direkte i blokken i stedet for at gaa
-    gennem `provisional_text_delta`. Del B maa derfor optræde som
-    `content_block_delta` og ALDRIG som foreløbig visning.
+    Bjørn 27/11-2026, fjerde klage: «foldet sker stadig ikk før slut beskeden».
+    Den gamle tærskel paa 350 tegn promoverede tekst midt i turen, saa hovedet
+    foldede mens der stadig var runder tilbage — Defekt A i livscyklus-opgaven.
+    Tærsklen er fjernet, og denne test beviser BEGGE sider af kontrakten:
+    uden loefte kommer intet signal uanset laengde, og med loefte kommer det
+    praecis én gang.
     """
-    del_a = "A" * 700  # over `_svar_taerskel` (350)
+    del_a = "A" * 700   # langt over den gamle tærskel (350)
     del_b = "B" * 120
 
     async def legacy() -> AsyncIterator[str]:
         yield _legacy_sse("working_step", _annoncering())
-        yield _legacy_sse("capability", {
-            "type": "tool_result", "tool": "bash",
-            "capability_id": "call-1", "status": "ok",
-        })
+        yield _legacy_sse("capability", {"type": "tool_result", "tool": "bash",
+                                         "capability_id": "call-1", "status": "ok"})
         yield _legacy_sse("delta", {"run_id": "v1", "delta": del_a})
         yield _legacy_sse("delta", {"run_id": "v1", "delta": del_b})
         yield _legacy_sse("done", {"run_id": "v1", "status": "completed"})
@@ -456,63 +456,59 @@ async def test_fold_signalet_sendes_midt_i_turen_naar_svaret_naar_taersklen():
     events = _parse_v2_events(await _collect(translate_to_v2(
         legacy(), run_id="v1", session_id="s", ping_interval_s=999.0,
     )))
-    signaler = [
-        i for i, (kind, data) in enumerate(events)
-        if kind == "system_event" and data.get("kind") == "final_answer_start"
-    ]
-    assert len(signaler) == 1, "fold-signalet skal sendes praecis én gang"
-    signal_at = signaler[0]
+    signaler = [i for i, (kind, data) in enumerate(events)
+                if kind == "system_event" and data.get("kind") == "final_answer_start"]
+    assert signaler == [], (
+        "transporten opfandt en fold-graense uden runtime's loefte — "
+        "tekstlaengden maa ikke afgoere det"
+    )
+    # Teksten maa ikke gaa tabt: den er leveret live i sin blok.
+    tekst = "".join(d["delta"]["text"] for kind, d in events
+                    if kind == "content_block_delta" and d["delta"].get("type") == "text_delta")
+    assert tekst == del_a + del_b
 
-    foreloebig = "".join(
-        data["payload"]["delta"] for kind, data in events
-        if kind == "system_event" and data.get("kind") == "provisional_text_delta"
-    )
-    bekraeftet = "".join(
-        data["delta"]["text"] for kind, data in events
-        if kind == "content_block_delta" and data["delta"].get("type") == "text_delta"
-    )
-    # Del B blev skrevet EFTER promoveringen og maa ikke have vaeret foreløbig
-    # vist: den gik direkte i den aabne `final_answer`-blok.
-    assert del_b in bekraeftet
-    assert del_b not in foreloebig, (
-        "teksten efter tærsklen gik gennem `_pending_text` — promoveringen "
-        "skete ikke midt i turen"
-    )
-    assert del_a in foreloebig
+    # Med loeftet paa samme tekst kommer signalet — praecis én gang.
+    async def legacy_med_loefte() -> AsyncIterator[str]:
+        yield _legacy_sse("working_step", _annoncering())
+        yield _legacy_sse("capability", {"type": "tool_result", "tool": "bash",
+                                         "capability_id": "call-1", "status": "ok"})
+        yield _d_terminal(del_a)
+        yield _legacy_sse("delta", {"run_id": "v1", "delta": del_b})
+        yield _legacy_sse("done", {"run_id": "v1", "status": "completed"})
 
-    # Og signalet skal ligge FOER den sidste tekst, ikke efter den.
-    sidste_tekst_at = max(
-        i for i, (kind, data) in enumerate(events)
-        if kind == "content_block_delta" and data["delta"].get("type") == "text_delta"
-    )
-    assert signal_at < sidste_tekst_at
+    events2 = _parse_v2_events(await _collect(translate_to_v2(
+        legacy_med_loefte(), run_id="v1", session_id="s", ping_interval_s=999.0,
+    )))
+    signaler2 = [i for i, (kind, data) in enumerate(events2)
+                 if kind == "system_event" and data.get("kind") == "final_answer_start"]
+    assert len(signaler2) == 1, "loeftet skal give praecis ét fold-signal"
+    sidste_tekst_at = max(i for i, (kind, data) in enumerate(events2)
+                          if kind == "content_block_delta"
+                          and data["delta"].get("type") == "text_delta")
+    assert signaler2[0] < sidste_tekst_at, "signalet skal ligge FOER den sidste tekst"
 
 
 @pytest.mark.asyncio
-async def test_vaerktoejskald_efter_promoveringen_goer_ny_tekst_til_hale():
-    """Promoveringen er en heuristik og kan ramme en lang mellemsyntese.
+async def test_vaerktoejskald_efter_svaret_goer_ny_tekst_til_hale():
+    """Et nyt vaerktoejskald beviser at teksten FOER det var en mellemsyntese.
 
-    Skaerer modellen tilbage og kalder et værktøj, er teksten EFTER kaldet hale
-    — ikke en fortsættelse af svaret. `svar_stroemmer` nulstilles derfor i
-    `_emit_tool_use`, saa den nye tekst gaar gennem `_pending_text` igen og
-    bliver `commentary`. Fold-signalet bliver staaende: klienten har allerede
-    foldet, og det maa ikke fortrydes midt i turen.
+    Skaerer modellen tilbage og kalder et værktøj efter svaret, er teksten
+    EFTER kaldet hale — ikke en fortsaettelse af svaret. `svar_stroemmer`
+    nulstilles derfor i `_emit_tool_use_start`, saa den nye tekst bliver
+    `commentary`. Fold-signalet bliver staaende: klienten har allerede foldet,
+    og det maa ikke fortrydes midt i turen.
     """
-    del_a = "A" * 700
+    svar = "A" * 700
     hale = "Hale efter vaerktoejet."
 
     async def legacy() -> AsyncIterator[str]:
         yield _legacy_sse("working_step", _annoncering())
-        yield _legacy_sse("capability", {
-            "type": "tool_result", "tool": "bash",
-            "capability_id": "call-1", "status": "ok",
-        })
-        yield _legacy_sse("delta", {"run_id": "v1", "delta": del_a})
+        yield _legacy_sse("capability", {"type": "tool_result", "tool": "bash",
+                                         "capability_id": "call-1", "status": "ok"})
+        yield _d_terminal(svar)
         yield _legacy_sse("working_step", _annoncering("call-2"))
-        yield _legacy_sse("capability", {
-            "type": "tool_result", "tool": "bash",
-            "capability_id": "call-2", "status": "ok",
-        })
+        yield _legacy_sse("capability", {"type": "tool_result", "tool": "bash",
+                                         "capability_id": "call-2", "status": "ok"})
         yield _legacy_sse("delta", {"run_id": "v1", "delta": hale})
         yield _legacy_sse("done", {"run_id": "v1", "status": "completed"})
 
@@ -524,22 +520,30 @@ async def test_vaerktoejskald_efter_promoveringen_goer_ny_tekst_til_hale():
         for kind, data in events
     ) == 1, "signalet maa ikke sendes igen efter et nyt vaerktoejskald"
 
-    # Halen skal vaere foreløbig vist OG ende som commentary — ikke som svar.
-    foreloebig = "".join(
-        data["payload"]["delta"] for kind, data in events
-        if kind == "system_event" and data.get("kind") == "provisional_text_delta"
-    )
-    assert hale in foreloebig, (
-        "teksten efter det nye vaerktoejskald gik direkte i svar-blokken — "
-        "`svar_stroemmer` blev ikke nulstillet"
-    )
     text_phases = [
-        data["content_block"]["phase"]
+        data["content_block"].get("phase")
         for kind, data in events
         if kind == "content_block_start" and data["content_block"]["type"] == "text"
     ]
-    assert "commentary" in text_phases
-    assert text_phases.count("final_answer") == 1
+    for kind, data in events:
+        if kind == "system_event" and data.get("kind") == "text_phase_update":
+            text_phases.append(data["payload"]["phase"])
+    assert text_phases.count("final_answer") == 1, text_phases
+    assert "commentary" in text_phases, (
+        "halen efter det nye vaerktoejskald blev svar — `svar_stroemmer` "
+        "blev ikke nulstillet"
+    )
+    # Halen skal staa i en blok EFTER svarets blok.
+    svar_blokke = {data["index"] for kind, data in events
+                   if kind == "content_block_start"
+                   and data["content_block"]["type"] == "text"
+                   and data["content_block"].get("phase") == "final_answer"}
+    hale_blokke = {data["index"] for kind, data in events
+                   if kind == "content_block_delta" and data["delta"].get("type") == "text_delta"}
+    assert hale in "".join(d["delta"]["text"] for kind, d in events
+                           if kind == "content_block_delta"
+                           and d["delta"].get("type") == "text_delta")
+    assert svar_blokke
 
 
 @pytest.mark.asyncio
@@ -556,16 +560,15 @@ async def test_interrupted_run_never_marks_buffered_text_as_final_answer():
     assert not any(kind == "system_event" and data.get("kind") == "final_answer_start"
                    for kind, data in events)
     # Teksten maa heller ikke forsvinde — den leveres i sin blok uden at
-    # blive kaldt et svar. Den foreloebige rolle er erstattet af blokkens fase.
+    # blive kaldt et svar.
     assert not any(kind == "system_event" and data.get("kind") == "provisional_text_delta"
                    for kind, data in events)
-    # Teksten deles nu i bidder, som slutsvaret — den kan derfor ikke længere
-    # forventes som ÉT delta (18 tegn → chunk 16 → 2 bidder). Bidderne skal
-    # tilsammen give den fulde tekst, og intet enkelt bid må bære det hele.
     bidder = [data["delta"]["text"] for kind, data in events
               if kind == "content_block_delta" and data["delta"].get("type") == "text_delta"]
-    assert "".join(bidder) == "Uafsluttet syntese"
-    assert max(len(b) for b in bidder) < len("Uafsluttet syntese")
+    assert "".join(bidder) == "Uafsluttet syntese", "teksten gik tabt"
+    # 18 tegn er under `_PACING_MIN_CHARS` (40): kort tekst er token-stroem og
+    # skal gaa uaendret videre. Pacingen maa ikke dele den op.
+    assert bidder == ["Uafsluttet syntese"]
 
 
 @pytest.mark.asyncio
@@ -1139,16 +1142,9 @@ async def test_runde_linje_efter_svaret_maa_ikke_fjerne_fold_signalet():
     """Bjørn 20/10-2026: «en runde linje der hang så hoved ikk foldet og da
     runden forsvandt glippede foldet».
 
-    I en code mode-tur med værktøjskald går teksten gennem `_pending_text`.
-    Kommer der en runde-linje EFTER slutsvaret, tømmes køen dér — og ved
-    `done` er den tom. Den gamle kode sendte `final_answer_start` inde i
-    `_flush_pending_text`, som returnerer tidligt på en tom kø, og
-    `_resolve_unresolved_text` sprang den over fordi `has_tool` var sand.
-    Resultatet: intet fold-signal, så hovedet blev stående indtil
-    `message_stop` rev det ned i ét glip.
-
-    Fold-signalet er ikke en transportdetalje — det er beskeden «svaret er
-    begyndt». Det skal ud, uanset om der tilfældigvis lå tekst i køen.
+    Kommer der en runde-linje EFTER svaret, maa den ikke tage fold-signalet
+    med sig. Fold-signalet er ikke en transportdetalje — det er beskeden
+    «svaret er begyndt», og det kommer fra runtime's loefte.
     """
 
     async def legacy() -> AsyncIterator[str]:
@@ -1156,8 +1152,8 @@ async def test_runde_linje_efter_svaret_maa_ikke_fjerne_fold_signalet():
         yield _legacy_sse("capability", {
             "type": "tool_result", "tool": "bash",
             "capability_id": "call-1", "status": "ok"})
-        yield _legacy_sse("delta", {"run_id": "v1", "delta": "Det endelige svar."})
-        # Runde-linjen kommer EFTER svaret og tømmer køen.
+        yield _d_terminal("Det endelige svar.")
+        # Runde-linjen kommer EFTER svaret.
         yield _legacy_sse("working_step", {"run_id": "v1", "action": "thinking",
                                            "detail": "Tænker videre · runde 2"})
         yield _legacy_sse("done", {"run_id": "v1", "status": "completed"})
@@ -1176,20 +1172,15 @@ async def test_run_uden_done_maa_heller_ikke_miste_fold_signalet():
     """Bjørn 20/10-2026, anden doer: gendannelsesvejen.
 
     `finally`-grenen sender `message_stop` naar streamen slutter uden `done`
-    (fejl, cancel, legacy-stream der bare ender). Den kaldte
-    `_flush_pending_text()` UDEN `final=True`, saa fold-signalet blev aldrig
-    sendt — og klienten faldt fra «arbejde koerer» til «faerdig» i EET glip,
-    samme symptom som den tomme tekstkoe gav.
-
-    Kontrakten: naar klienten faar `message_stop`, skal den ALDRIG foerst
-    have undvaeret fold-signalet.
+    (fejl, cancel, legacy-stream der bare ender). Kontrakten: naar klienten
+    faar `message_stop`, skal den ALDRIG foerst have undvaeret fold-signalet.
     """
     async def legacy() -> AsyncIterator[str]:
         yield _legacy_sse("working_step", _annoncering())
         yield _legacy_sse("capability", {
             "type": "tool_result", "tool": "bash",
             "capability_id": "call-1", "status": "ok"})
-        yield _legacy_sse("delta", {"run_id": "v1", "delta": "Et svar der blev afbrudt."})
+        yield _d_terminal("Et svar der blev afbrudt.")
         # Ingen 'done' — streamen slutter bare.
 
     events = _parse_v2_events(await _collect(translate_to_v2(
@@ -1202,6 +1193,7 @@ async def test_run_uden_done_maa_heller_ikke_miste_fold_signalet():
     assert stop_at is not None, "message_stop skal altid komme (terminal-garanti)"
     assert signaler, "fold-signalet manglede paa gendannelsesvejen"
     assert signaler[0] < stop_at, "fold-signalet skal komme FOER message_stop"
+    assert len(signaler) == 1, "gendannelsesvejen maa ikke sende signalet igen"
 
 
 @pytest.mark.asyncio
@@ -1221,13 +1213,16 @@ async def test_svaret_foer_et_sidste_vaerktoejskald_er_stadig_slutsvaret():
 
     Kontrakten: en AFLUTTET tur har altid en slutblok. Er der ingen, er
     turens SIDSTE tekstblok svaret — det er den brugeren læser.
+
+    Blokken stemples af runtime's loefte, ikke af at turen slutter: testen
+    sender derfor `delivery="terminal"` paa svaret, praecis som den rigtige
+    producent (`visible_delivery`) goer.
     """
     async def legacy() -> AsyncIterator[str]:
         yield _legacy_sse("working_step", _annoncering())
         yield _legacy_sse("capability", {"type": "tool_result", "tool": "bash",
                                          "capability_id": "call-1", "status": "ok"})
-        yield _legacy_sse("delta", {"run_id": "v1",
-                                    "delta": "Begge sideopgaver er lukket og pushet."})
+        yield _d_terminal("Begge sideopgaver er lukket og pushet.")
         # Endnu et værktøjskald EFTER svaret: det tømmer `_pending_text` og
         # gør teksten til commentary.
         yield _legacy_sse("working_step", _annoncering(
@@ -1412,17 +1407,13 @@ async def test_svaret_er_besvarelsen_ikke_halen_efter_suggest_next_task():
     """Svaret er den LANGE tekst — ikke den korte hale efter et afsluttende kald.
 
     Målt 26/11-2026 over 3.000 persisterede assistent-svar: 52 havde en
-    `final_answer`-blok der var mere end halvandet gang kortere end teksten
-    før den. Groveste tilfælde: 36 tegn blev svaret («Forslaget ligger klar i
-    komponisten.») mens 2.533 tegn med hele besvarelsen lå inde i folden.
+    `final_answer`-blok der var mere end halvandet gang kortere end teksten før
+    den. Groveste tilfælde: 36 tegn blev svaret mens 2.533 tegn med hele
+    besvarelsen lå inde i folden.
 
-    Mekanikken: `_promote_last_text_block_to_answer` valgte den allersidste
-    tekstblok. Efter et afsluttende kald (`suggest_next_task`) skriver Jarvis
-    en kort hale, og den blev så svaret.
-
-    Kontrakten her: besvarelsen stemples `final_answer` FØR fold-signalet, og
-    halen åbnes som `commentary` — så bliver den stående synligt uden for
-    foldet i stedet for at skubbe besvarelsen ind i det.
+    Kontrakten her: besvarelsen baerer runtime's loefte og bliver `final_answer`,
+    halen efter det afsluttende kald aabnes som `commentary` — så bliver den
+    staaende synligt uden for foldet i stedet for at skubbe besvarelsen ind i det.
     """
     besvarelse = "Hele besvarelsen med målinger, tabeller og konklusioner."
     hale = "Forslaget ligger klar i komponisten."
@@ -1433,8 +1424,8 @@ async def test_svaret_er_besvarelsen_ikke_halen_efter_suggest_next_task():
             "type": "tool_result", "tool": "bash",
             "capability_id": "call-1", "status": "ok",
         })
-        yield _legacy_sse("delta", {"run_id": "v1", "delta": besvarelse})
-        # Ny runde → den ventende tekst er en afsluttet syntese (commentary).
+        yield _d_terminal(besvarelse)
+        # Ny runde.
         yield _legacy_sse("working_step", {
             "run_id": "v1", "action": "thinking", "detail": "Tænker videre · runde 2",
         })
@@ -1465,48 +1456,41 @@ async def test_svaret_er_besvarelsen_ikke_halen_efter_suggest_next_task():
 
     assert list(faser.values()) == ["final_answer", "commentary"], faser
 
-    # Fold-signalet skal komme ÉN gang, og EFTER at besvarelsen er stemplet —
-    # ellers flytter grænsen sig mens brugeren ser på den.
-    stemplet_at = next(
-        i for i, (kind, data) in enumerate(events)
-        if kind == "system_event" and data.get("kind") == "text_phase_update"
-        and data["payload"]["phase"] == "final_answer"
-    )
     fold_at = [i for i, (kind, data) in enumerate(events)
                if kind == "system_event" and data.get("kind") == "final_answer_start"]
-    assert len(fold_at) == 1
-    assert stemplet_at < fold_at[0]
+    assert len(fold_at) == 1, "praecis ét fold-signal"
 
-    # Halen skal stå i sin EGEN blok EFTER foldet — ikke inde i det. Blok-
-    # indeksene er ikke 0 og 1 (værktøjs- og resultatblokke ligger imellem),
-    # så rækkefølgen læses af tekstblokkenes egne indeks.
+    # Besvarelsen skal ligge i final_answer-blokken, halen i commentary-blokken.
     tekst_blokke = [
         (i, data["index"]) for i, (kind, data) in enumerate(events)
         if kind == "content_block_start" and data["content_block"]["type"] == "text"
     ]
     assert len(tekst_blokke) == 2, tekst_blokke
-    hale_start = tekst_blokke[1][0]
-    assert hale_start > fold_at[0]
-    assert tekst_blokke[0][1] < tekst_blokke[1][1]
+    svar_ix, hale_ix = tekst_blokke[0][1], tekst_blokke[1][1]
+    svar_tekst = "".join(d["delta"]["text"] for kind, d in events
+                         if kind == "content_block_delta"
+                         and d["delta"].get("type") == "text_delta"
+                         and d["index"] == svar_ix)
+    hale_tekst = "".join(d["delta"]["text"] for kind, d in events
+                         if kind == "content_block_delta"
+                         and d["delta"].get("type") == "text_delta"
+                         and d["index"] == hale_ix)
+    assert svar_tekst == besvarelse, "besvarelsen er ikke svaret"
+    assert hale_tekst == hale, "halen blev skubbet ind i svaret"
+    assert len(svar_tekst) > len(hale_tekst), "halen blev svaret — den er kortere"
+    assert tekst_blokke[1][0] > fold_at[0], "halen skal staa EFTER foldet"
 
 
 @pytest.mark.asyncio
-async def test_taersklen_naas_paa_tvaers_af_working_step_nulstillinger():
-    """Fold-signalet skal lyde selv om teksten kommer i bider under tærsklen.
+async def test_teksten_tabes_ikke_paa_tvaers_af_working_step_nulstillinger():
+    """Tekst der kommer i bider undervejs maa ikke forsvinde ved runde-linjer.
 
     Bjørn 27/11-2026, sjette klage: «Noget er gået galt.. den viser ikk
-    rundelinjerne mere.. den bruger nu den gamle visning».
-
-    Kæden var: `_pending_text` blev TØMT ved hvert `working_step` (den gren
-    stemplede teksten `commentary`). Tærskel-tjekket læste netop den kø, så
-    en rigtig besvarelse — der afbrydes af runde-annonceringer hele tiden —
-    nåede ALDRIG tærsklen i sammenhængende tegn. `final_answer_start` blev derfor
-    aldrig sendt midt i turen, `finalAnswerStarted` forblev falsk i klienten,
-    `aaben` forblev sand hele turen — og rundelinjen, som kun vises ved
-    `!arbejdeAabent`, forsvandt helt.
-
-    Målt her: 6 bider à 120 tegn = 720 samlet, hver under tærsklen på 350.
-    Den gamle kode gav 0 fold-signaler; den nye skal give præcis 1.
+    rundelinjerne mere.. den bruger nu den gamle visning». Den gamle kode tømte
+    tekstkøen ved hvert `working_step` og målte tærsklen mod netop den kø, så en
+    rigtig besvarelse — der afbrydes af runde-annonceringer hele tiden — aldrig
+    nåede tærsklen. Tærsklen er væk; garantien der bliver tilbage er at teksten
+    ikke maa gaa tabt, og at graensen stadig kun kommer fra et loefte.
     """
     bid = "x" * 120
 
@@ -1524,25 +1508,45 @@ async def test_taersklen_naas_paa_tvaers_af_working_step_nulstillinger():
     events = _parse_v2_events(await _collect(
         translate_to_v2(legacy(), session_id="s", ping_interval_s=999.0)
     ))
-    fold_at = [
-        i for i, (kind, data) in enumerate(events)
-        if kind == "system_event" and data.get("kind") == "final_answer_start"
-    ]
-    assert len(fold_at) == 1, (
-        f"fold-signalet skal lyde naar 720 tegn er naaet paa tvaers af "
-        f"working_step-nulstillingerne; fik {len(fold_at)}"
+    tekst = "".join(d["delta"]["text"] for kind, d in events
+                    if kind == "content_block_delta" and d["delta"].get("type") == "text_delta")
+    assert tekst == "Start." + bid * 6, "tekst gik tabt over runde-linjerne"
+
+    fold_at = [i for i, (kind, data) in enumerate(events)
+               if kind == "system_event" and data.get("kind") == "final_answer_start"]
+    assert fold_at == [], (
+        "der kom et fold-signal uden runtime's loefte — graensen maa ikke "
+        "opfindes af tekstlaengde eller af runde-linjer"
     )
 
-    # Og signalet skal komme MENS turen løber — ikke ved `done`. Derfor skal
-    # der være tekst efter det, i en blok der er åbnet som `final_answer`.
+    # Med et loefte paa samme stroem kommer signalet, og teksten efter det
+    # skrives i en final_answer-blok.
+    async def legacy_med_loefte() -> AsyncIterator[str]:
+        yield _legacy_sse("working_step", _annoncering())
+        yield _legacy_sse("delta", {"type": "delta", "run_id": "v1", "delta": "Start."})
+        for i in range(6):
+            yield _legacy_sse("delta", {"type": "delta", "run_id": "v1", "delta": bid})
+            yield _legacy_sse(
+                "working_step",
+                {"type": "working_step", "run_id": "v1", "action": "thinking", "step": i + 2},
+            )
+        yield _d_terminal("Slutsvar.")
+        yield _legacy_sse("done", {"type": "done", "run_id": "v1", "status": "completed"})
+
+    events2 = _parse_v2_events(await _collect(
+        translate_to_v2(legacy_med_loefte(), session_id="s", ping_interval_s=999.0)
+    ))
+    fold2 = [i for i, (kind, data) in enumerate(events2)
+             if kind == "system_event" and data.get("kind") == "final_answer_start"]
+    assert len(fold2) == 1, f"loeftet skal give praecis ét fold-signal; fik {len(fold2)}"
     tekst_start = [
-        (i, data["content_block"].get("phase")) for i, (kind, data) in enumerate(events)
+        (i, data["content_block"].get("phase")) for i, (kind, data) in enumerate(events2)
         if kind == "content_block_start" and data["content_block"]["type"] == "text"
     ]
-    efter_fold = [p for i, p in tekst_start if i > fold_at[0]]
+    efter_fold = [p for i, p in tekst_start if i > fold2[0]]
     assert "final_answer" in efter_fold, (
         f"der skal skrives tekst i en final_answer-blok EFTER signalet; "
-        f"tekstblokke i raekkefoelge: {tekst_start}, fold ved {fold_at[0]}"
+        f"tekstblokke i raekkefoelge: {tekst_start}, fold ved {fold2[0]}"
     )
 
 

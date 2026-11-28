@@ -72,6 +72,28 @@ def main():
                             'terminal_boundary_count': 1, 'replay_node_preserved': True,
                             'manual_disclosure_retained': trace['with_tools'],
                             'web_build': page.evaluate('window.lifecycleAudit.web')})
+        outcomes = Path(args.fixtures).parent / 'jarvis-runtime-lifecycle-outcomes'
+        for fixture in sorted(outcomes.glob('*.json')):
+            trace = json.loads(fixture.read_text())
+            page.goto(args.url + '/src/harness/lifecycle-audit.html')
+            page.evaluate('localStorage.clear()')
+            page.reload()
+            page.wait_for_function('!!window.lifecycleAudit')
+            for event in trace['frames']:
+                page.evaluate('event => window.lifecycleAudit.dispatch(event)', event)
+                page.wait_for_timeout(20)
+            page.wait_for_function("document.querySelector('#chat')?.textContent.includes('Partial A.')")
+            if trace['expected_status'] == 'recovering':
+                assert page.locator('#chat .rv-tur').get_attribute('aria-expanded') == 'true'
+                page.evaluate("window.recoveryAnswer = document.querySelector('#chat [data-content-id]')")
+                # Resume/replay the same authoritative segment without remounting its partial.
+                for event in trace['frames']:
+                    page.evaluate('event => window.lifecycleAudit.dispatch(event)', event)
+                assert page.evaluate('window.recoveryAnswer.isConnected')
+            reports.append({'fixture': fixture.name, 'outcome': trace['expected_status'],
+                            'partial_retained': True, 'invented_terminal_delivery': False,
+                            'web_build': page.evaluate('window.lifecycleAudit.web')})
+            page.screenshot(path=str(output / (fixture.stem + '.png')), full_page=True)
         assert reports, 'no runtime fixtures found'
         assert not errors, errors
         (output / 'report.json').write_text(json.dumps({'scenarios': reports, 'page_errors': errors}, indent=2))

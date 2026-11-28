@@ -1679,6 +1679,12 @@ async def _stream_visible_run(
                 if isinstance(item, Exception):
                     raise item
                 if controller.is_cancelled():
+                    _outcome_state.mark('cancelled', error='user-cancelled')
+                    _partial_blocks = _turn.build_blocks('')
+                    _partial_text = ''.join(block.get('text', '') for block in _partial_blocks)
+                    if _partial_text:
+                        _persist_session_assistant_message(run, _partial_text, blocks=_partial_blocks)
+                    set_last_visible_run_outcome(run, status='cancelled', error='user-cancelled')
                     for cancelled_chunk in _cancel_visible_run(run):
                         yield cancelled_chunk
                     await thread_future
@@ -1796,7 +1802,10 @@ async def _stream_visible_run(
                     "provider_error_summary": _cancel_reason,
                 },
             )
-            _persist_session_assistant_message(run, "Generation cancelled.")
+            _partial_blocks = _turn.build_blocks('')
+            _partial_text = ''.join(block.get('text', '') for block in _partial_blocks)
+            if _partial_text:
+                _persist_session_assistant_message(run, _partial_text, blocks=_partial_blocks)
             _outcome_state.mark("cancelled", error=_cancel_reason)
             set_last_visible_run_outcome(
                 run,

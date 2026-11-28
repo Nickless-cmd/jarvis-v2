@@ -26,7 +26,7 @@ function Audit() {
       <h2>{presentation === 'chat' ? 'Chat — arbejdsrunder (Desk / PWA)' : 'Code — særskilt transkriptkontrol'}</h2>
       <MessageRow role="assistant" presentation={presentation} density="compact"
         blocks={liveChatBlokke(state)} runId={state.activeRunId} turStart={state.turStart}
-        streaming={state.status === 'working'} status={state.status}
+        streaming={['working', 'reconnecting', 'hung'].includes(state.status)} status={state.status}
         finalAnswerStarted={state.finalAnswerStarted} paceFinalAnswer={state.status === 'done'} />
     </section>)}
   </main>

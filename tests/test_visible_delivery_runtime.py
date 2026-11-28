@@ -44,10 +44,21 @@ def parse(frame):
 @pytest.mark.asyncio
 @pytest.mark.parametrize('provider', ['deepseek', 'alibaba', 'ollama', 'openai-codex', 'openai'])
 @pytest.mark.parametrize('with_tools', [False, True])
-async def test_unclassified_provider_output_streams_before_distinct_committed_delivery(runtime, monkeypatch, with_tools, provider):
+async def test_unclassified_provider_output_streams_before_distinct_committed_delivery(runtime, monkeypatch, with_tools, provider, hook_stop=False):
     if with_tools and provider == 'openai':
         pytest.skip('native OpenAI first pass does not advertise tools')
     calls = []
+    hook_calls = []
+    if hook_stop:
+        monkeypatch.setattr('core.services.lifecycle_hooks.hooks_for',
+                            lambda event, **kw: [object()] if event == 'Stop' else [])
+        async def fire(event, payload, **kw):
+            if event == 'Stop':
+                hook_calls.append(payload)
+                assert not any(call['round_index'] == 903 for call in calls)
+                return {'action': 'block', 'message': 'Check one more finding.'}
+            return {'action': 'allow'}
+        monkeypatch.setattr('core.services.lifecycle_hooks.fire_async', fire)
     def first_pass(**kw):
         yield VisibleModelDelta('Looking.\n[[jarvis:answer]]Partial A.')
         if with_tools:
@@ -87,6 +98,9 @@ async def test_unclassified_provider_output_streams_before_distinct_committed_de
     assert partial < commit
     assert not any(k == 'system_event' and d['kind'] == 'provisional_text_delta' for k, d in frames)
     assert len([kw for kw in calls if kw['round_index'] == 903]) == 1
+    if hook_stop:
+        assert len(hook_calls) == 1
+        assert len([call for call in calls if call['round_index'] != 903]) >= 3
     assert runtime[-1][0] == 'Final answer.'
     blocks = runtime[-1][1]['blocks']
     assert blocks[-1]['delivery'] == 'terminal'
@@ -105,3 +119,68 @@ async def test_unclassified_provider_output_streams_before_distinct_committed_de
         (path / f'{provider}-{"tools" if with_tools else "plain"}.json').write_text(
             json.dumps({'provider': provider, 'with_tools': with_tools,
                         'frames': [data for _, data in frames], 'persisted_blocks': blocks}), encoding='utf-8')
+
+
+@pytest.mark.asyncio
+async def test_delivery_transport_failure_preserves_visible_prefix_without_replaying_it(runtime, monkeypatch):
+    def first_pass(**kw):
+        yield VisibleModelDelta('Work is complete.')
+        yield VisibleModelStreamDone(VisibleModelResult('Work is complete.', 10, 5, 0))
+    def followup(**kw):
+        yield FollowupDelta('Delivered prefix.')
+        raise ConnectionError('delivery transport dropped')
+    monkeypatch.setattr(vr, 'stream_visible_model', first_pass)
+    monkeypatch.setattr(vf, 'stream_visible_followup', followup)
+    run = vr.VisibleRun(run_id='r-delivery-drop', session_id='s-delivery-drop', lane='primary',
+                       provider='deepseek', model='visible-model', user_message='task')
+    frames = [parse(frame) async for frame in translate_to_v2(
+        vr._stream_visible_run(run), run_id=run.run_id, session_id=run.session_id)]
+    text = ''.join(data['delta']['text'] for kind, data in frames
+                   if kind == 'content_block_delta' and data['delta']['type'] == 'text_delta')
+    assert text.count('Delivered prefix.') == 1
+    assert any(kind == 'message_delta' and data['delta']['stop_reason'] == 'failed' for kind, data in frames)
+    assert runtime[-1][0] == 'Delivered prefix.'
+    assert runtime[-1][1]['blocks'][-1]['delivery'] == 'terminal'
+    assert vr.get_last_visible_execution_trace()['delivery_phase'] == 'failed'
+
+
+@pytest.mark.asyncio
+async def test_stop_hook_continuation_precedes_runtime_delivery_commit(runtime, monkeypatch):
+    await test_unclassified_provider_output_streams_before_distinct_committed_delivery(
+        runtime, monkeypatch, with_tools=True, provider='deepseek', hook_stop=True)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize('scenario', ['recovery', 'cancel'])
+async def test_nonterminal_segment_outcome_never_invents_terminal_delivery(runtime, monkeypatch, scenario):
+    import threading
+    release = threading.Event()
+    run = vr.VisibleRun(run_id=f'r-{scenario}', session_id=f's-{scenario}', lane='primary',
+                       provider='deepseek', model='visible-model', user_message='task')
+    def first_pass(**kw):
+        yield VisibleModelDelta('Looking.\n[[jarvis:answer]]Partial A.')
+        if scenario == 'cancel':
+            assert release.wait(2)
+            vr.get_visible_run_controller(run.run_id).cancel()
+        yield VisibleModelStreamDone(VisibleModelResult('Looking.\n[[jarvis:answer]]Partial A.', 10, 5, 0))
+    monkeypatch.setattr(vr, 'stream_visible_model', first_pass)
+    monkeypatch.setattr('core.runtime.process_lifecycle.lukker_ned', lambda: scenario == 'recovery')
+    frames = []
+    async for frame in translate_to_v2(vr._stream_visible_run(run), run_id=run.run_id, session_id=run.session_id):
+        kind, data = parse(frame)
+        frames.append((kind, data))
+        if kind == 'content_block_delta' and 'Partial A.' in data['delta'].get('text', ''):
+            release.set()
+    assert not any(kind == 'system_event' and data['kind'] in ('delivery_committed', 'final_answer_start') for kind, data in frames)
+    stop = next(data['delta']['stop_reason'] for kind, data in frames if kind == 'message_delta')
+    assert stop == ('recovering' if scenario == 'recovery' else 'cancelled')
+    assert any(kind == 'content_block_delta' and 'Partial A.' in data['delta'].get('text', '') for kind, data in frames)
+    assert runtime and any('Partial A.' in block.get('text', '') for block in runtime[-1][1].get('blocks', []))
+    import os
+    from pathlib import Path
+    destination = os.environ.get('JARVIS_LIFECYCLE_FIXTURE_DIR')
+    if destination:
+        path = Path(destination).parent / 'jarvis-runtime-lifecycle-outcomes'
+        path.mkdir(parents=True, exist_ok=True)
+        (path / f'{scenario}.json').write_text(json.dumps({
+            'scenario': scenario, 'expected_status': stop, 'frames': [data for _, data in frames]}))

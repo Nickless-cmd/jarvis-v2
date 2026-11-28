@@ -1022,6 +1022,11 @@ async def translate_to_v2(
                     # til /chat/tool_results. Payload bærer allerede den fulde form
                     # {type, run_id, session_id, call_id, name, arguments}.
                     await _flush_pending_text()
+                    await _resolve_unresolved_text(phase="commentary")
+                    # Tekst FOER kaldet hoerer til den runde der slutter her. Uden
+                    # lukningen arver teksten efter kaldet den forrige rundes blok
+                    # og dens plads — Defekt B i livscyklus-opgaven.
+                    await _close_text_block_if_open()
                     _state["has_tool"] = True
                     await _emit_message_start_if_needed()
                     await queue.put(_sse_format("tool_call", payload))

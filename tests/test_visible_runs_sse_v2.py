@@ -311,7 +311,9 @@ async def test_text_block_reopens_after_tool():
     assert len(text_starts) == 2
     assert text_starts[0][1]["index"] != text_starts[1][1]["index"]
     assert "phase" not in text_starts[0][1]["content_block"]
-    assert text_starts[1][1]["content_block"]["phase"] == "final_answer"
+    # Livscyklus-kontrakten: uden runtime's leveringsloefte er teksten efter
+    # kaldet stadig arbejde. Transporten maa ikke goere den til svar selv.
+    assert "phase" not in text_starts[1][1]["content_block"]
     phase_updates = [
         data["payload"] for kind, data in events
         if kind == "system_event" and data.get("kind") == "text_phase_update"
@@ -322,7 +324,7 @@ async def test_text_block_reopens_after_tool():
 
 
 @pytest.mark.asyncio
-async def test_direct_text_stays_unresolved_until_done_then_becomes_final():
+async def test_direct_text_is_live_and_done_never_invents_delivery():
     async def legacy() -> AsyncIterator[str]:
         yield _legacy_sse("delta", {"run_id": "v1", "delta": "Direkte svar"})
         yield _legacy_sse("done", {"run_id": "v1", "status": "completed"})
@@ -332,15 +334,14 @@ async def test_direct_text_stays_unresolved_until_done_then_becomes_final():
     )))
     start_at = next(i for i, (kind, data) in enumerate(events)
                     if kind == "content_block_start" and data["content_block"]["type"] == "text")
-    boundary_at = next(i for i, (kind, data) in enumerate(events)
-                       if kind == "system_event" and data.get("kind") == "final_answer_start")
-    update_at, update = next(
-        (i, data["payload"]) for i, (kind, data) in enumerate(events)
-        if kind == "system_event" and data.get("kind") == "text_phase_update"
-    )
     assert "phase" not in events[start_at][1]["content_block"]
-    assert update["phase"] == "final_answer"
-    assert start_at < boundary_at < update_at
+    # Uden et leveringsloefte maa `done` IKKE opfinde graensen. Teksten er
+    # leveret live i sin blok; klienten faar message_stop som terminalsignal.
+    assert not any(kind == "system_event" and data.get("kind") == "final_answer_start"
+                   for kind, data in events)
+    tekst = "".join(d["delta"]["text"] for kind, d in events
+                    if kind == "content_block_delta" and d["delta"].get("type") == "text_delta")
+    assert tekst == "Direkte svar"
 
 
 @pytest.mark.asyncio
@@ -350,7 +351,7 @@ async def test_final_answer_boundary_precedes_replayed_text_without_folding_inte
         yield _legacy_sse("capability", {"type": "tool_result", "tool": "bash", "capability_id": "call-1", "status": "ok"})
         yield _legacy_sse("delta", {"run_id": "v1", "delta": "Mellemresultat."})
         yield _legacy_sse("working_step", {"run_id": "v1", "action": "thinking", "detail": "Tænker videre · runde 2"})
-        yield _legacy_sse("delta", {"run_id": "v1", "delta": "Det endelige svar."})
+        yield _d_terminal("Det endelige svar.")
         yield _legacy_sse("done", {"run_id": "v1", "status": "completed"})
 
     events = _parse_v2_events(await _collect(translate_to_v2(
@@ -551,12 +552,13 @@ async def test_interrupted_run_never_marks_buffered_text_as_final_answer():
     events = _parse_v2_events(await _collect(translate_to_v2(
         legacy(), run_id="v1", session_id="s", ping_interval_s=999.0,
     )))
+    # En afbrudt tur er ikke en leverance: ingen graense maa opfindes.
     assert not any(kind == "system_event" and data.get("kind") == "final_answer_start"
                    for kind, data in events)
-    assert any(kind == "system_event" and data.get("kind") == "provisional_text_delta"
-               for kind, data in events)
-    assert any(kind == "system_event" and data.get("kind") == "provisional_text_commit"
-               for kind, data in events)
+    # Teksten maa heller ikke forsvinde — den leveres i sin blok uden at
+    # blive kaldt et svar. Den foreloebige rolle er erstattet af blokkens fase.
+    assert not any(kind == "system_event" and data.get("kind") == "provisional_text_delta"
+                   for kind, data in events)
     # Teksten deles nu i bidder, som slutsvaret — den kan derfor ikke længere
     # forventes som ÉT delta (18 tegn → chunk 16 → 2 bidder). Bidderne skal
     # tilsammen give den fulde tekst, og intet enkelt bid må bære det hele.
@@ -1115,7 +1117,7 @@ async def test_slutsvaret_ruller_i_laesbar_hastighed():
         yield _legacy_sse("capability", {
             "type": "tool_result", "tool": "bash",
             "capability_id": "call-1", "status": "ok"})
-        yield _legacy_sse("delta", {"run_id": "v1", "delta": langt})
+        yield _d_terminal(langt)
         yield _legacy_sse("done", {"run_id": "v1", "status": "completed"})
 
     events = _parse_v2_events(await _collect(translate_to_v2(
@@ -1329,6 +1331,18 @@ def _vaerktoej() -> str:
 
 def _d(tekst: str) -> str:
     return _legacy_sse("delta", {"type": "delta", "run_id": "autonomous-1", "delta": tekst})
+
+
+def _d_terminal(tekst: str, run_id: str = "v1") -> str:
+    """Et delta der baerer runtime's eksplicitte leveringsloefte.
+
+    Under livscyklus-kontrakten er `phase` indhold og `delivery` livscyklus.
+    Slutsvaret skal baere loeftet — transporten maa ikke udlede graensen af
+    tekstlaengde eller af at turen slutter.
+    """
+    return _legacy_sse("delta", {
+        "type": "delta", "run_id": run_id, "delta": tekst, "delivery": "terminal",
+    })
 
 
 def _r(tekst: str) -> str:

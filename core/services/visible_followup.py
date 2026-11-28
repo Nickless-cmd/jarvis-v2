@@ -144,6 +144,7 @@ def stream_visible_followup(
     session_id: str = "",
     autonomous: bool = False,
     trailing_messages: list[dict] | None = None,
+    delivery_only: bool = False,
 ) -> Iterator[FollowupEvent]:
     """Dispatch to the provider's follow-up adapter; yield FollowupEvents.
 

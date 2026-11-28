@@ -15,6 +15,21 @@ def _sse(event: str, data: dict) -> str:
     return f"event: {event}\ndata: {json.dumps(data, ensure_ascii=False)}\n\n"
 
 
+def round_complete(run_id: str, calls: list[dict]) -> str:
+    """Close one executed tool batch without closing the agentic run.
+
+    Runtime-owned: a round closes because the runtime executed and settled its
+    tool batch, never because a provider invocation returned or because no
+    tools happen to be pending. Presentation consumes this frame instead of
+    inferring round completion from transport inactivity.
+    """
+    ids = [str(call["id"]) for call in calls if call.get("id")]
+    return _sse("round_complete", {
+        "run_id": run_id, "round_id": ids[0] if ids else "",
+        "tool_use_ids": ids,
+    })
+
+
 def explicit_answer_stream(function):
     """Turn the model's marker into one boundary event for every channel.
 

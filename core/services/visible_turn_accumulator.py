@@ -84,6 +84,20 @@ class TurnAccumulator:
     _segment_open: bool = False
     _thinking_open: bool = False
 
+    # Live lifecycle v2 (opt-in): kildeordens-arbejdsprojektion og en separat
+    # committet leveringstekst. Slukket som standard, så den etablerede
+    # persistens-form ikke ændrer sig for kaldere der endnu ikke er migreret.
+    content_protocol: bool = False
+    delivery_text: str = ''
+    delivery_status: str = 'work'
+    _work_projection: object = field(default=None, repr=False)
+
+    def _content(self):
+        if self._work_projection is None:
+            from core.services.visible_content_phases import WorkContentProjection
+            self._work_projection = WorkContentProjection()
+        return self._work_projection
+
     # ── tekst ────────────────────────────────────────────────────────────
     def add_text(self, chunk: str) -> None:
         """Læg tekst i det ÅBNE segment, eller åbn et nyt.
@@ -93,6 +107,8 @@ class TurnAccumulator:
         """
         if not chunk:
             return
+        if self.content_protocol:
+            self._content().add_text(chunk)
         if self._segment_open and self.text_segments:
             self.text_segments[-1] += chunk
         else:
@@ -107,7 +123,9 @@ class TurnAccumulator:
         self._luk_tanketid()
         self.interleave.append("text")
 
-    def note_tool(self) -> None:
+    def note_tool(self, call: dict | None = None) -> None:
+        if self.content_protocol:
+            self._content().announce_tool(call)
         self._luk_tanketid()
         self.interleave.append("tool")
 

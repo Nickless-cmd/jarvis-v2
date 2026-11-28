@@ -6991,14 +6991,13 @@ def _bounded_error(error_message: str, limit: int = 160) -> str:
 from core.services.visible_run_wire import _sse  # noqa: E402 — compatibility re-export
 
 
-class PresentationInvariantError(RuntimeError):
-    """Raised when user-visible text contains internal runtime markers.
-
-    Internal runtime artifacts — tool-result markers like ``[search_memory]:``,
-    completion placeholders like ``[Completed: foo]`` — must never leak into
-    the visible chat stream or persisted assistant messages. This exception
-    exists so regressions fail loudly rather than silently polluting user UX.
-    """
+# The invariant class moved to `visible_run_presentation_invariants` so the
+# leak checks can be tested without the orchestrator. Re-exported here because
+# callers and the persistence path import it from this module — one class, two
+# import paths, never two identities.
+from core.services.visible_run_presentation_invariants import (  # noqa: E402
+    PresentationInvariantError,
+)
 
 
 _PRESENTATION_INVARIANT_PATTERNS: tuple[re.Pattern[str], ...] = (

@@ -1,6 +1,6 @@
 # Codebase API reference
 
-Generated per-package reference for `core/`+`apps/`+`scripts/`. 19250 functions/methods, 54% with docstrings. Undocumented public functions: see [`DOCSTRING_COVERAGE.md`](../DOCSTRING_COVERAGE.md).
+Generated per-package reference for `core/`+`apps/`+`scripts/`. 19272 functions/methods, 54% with docstrings. Undocumented public functions: see [`DOCSTRING_COVERAGE.md`](../DOCSTRING_COVERAGE.md).
 
 **Convention (code ↔ doc):** a module `<pkg>/<mod>.py` is documented on the page for its package (`docs/reference/api/<dotted pkg>[.chunk].md`), section `## \`<pkg>/<mod>.py\``. Each entry links back to the source at `file#Lline`.
 
@@ -63,9 +63,9 @@ Generated per-package reference for `core/`+`apps/`+`scripts/`. 19250 functions/
 - [`core.services.28`](core.services.28.md) — `skill_autosurface` … `telegram_gateway`
 - [`core.services.29`](core.services.29.md) — `telemetry_gate` … `tool_result_aging`
 - [`core.services.30`](core.services.30.md) — `tool_result_binding_store` … `visible_autonomous_run`
-- [`core.services.31`](core.services.31.md) — `visible_chat_pragmatics` … `visible_runs`
-- [`core.services.32`](core.services.32.md) — `visible_runs_approvals` … `witness_signal_tracking`
-- [`core.services.33`](core.services.33.md) — `work_coordination` … `world_model_signal_tracking`
+- [`core.services.31`](core.services.31.md) — `visible_capability_round` … `visible_run_segment_exit`
+- [`core.services.32`](core.services.32.md) — `visible_run_segment_settlement` … `wall_guard`
+- [`core.services.33`](core.services.33.md) — `web_push_gateway` … `world_model_signal_tracking`
 - [`core.services.decision_triggers`](core.services.decision_triggers.md)
 - [`core.services.prompt_sections`](core.services.prompt_sections.md)
 - [`core.services.routine-execution`](core.services.routine-execution.md) — `agentic_execution` … `routine_trigger_adapters`

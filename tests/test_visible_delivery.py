@@ -135,3 +135,23 @@ async def test_delivery_rejects_unstructured_tool_intent_after_commit(completion
             if not isinstance(item, DeliveryResult):
                 seen.append(item.text)
     assert ''.join(seen) == 'Visible prefix.'
+
+
+@pytest.mark.asyncio
+async def test_governed_compatible_fallback_delivers_without_activating_more_work_lanes(monkeypatch):
+    from core.services import visible_followup as followup
+    calls = []
+    def transport(self, **kwargs):
+        calls.append((self.provider_id, kwargs))
+        yield FollowupDelta('Grounded result.')
+        yield FollowupDone('Grounded result.')
+    monkeypatch.setattr(followup.OpenAICompatFollowupAdapter, 'stream_followup', transport)
+    target = run()
+    target.provider = 'alibaba'
+    items = [item async for item in stream_delivery(target,
+        commit=DeliveryCommit.close_work(reason='governed-fallback-work-closed'),
+        base_messages=[], exchanges=[])]
+    assert items[-1] == DeliveryResult('Grounded result.')
+    assert len(calls) == 1 and calls[0][0] == 'alibaba'
+    assert calls[0][1]['tool_definitions'] is None and calls[0][1]['tool_choice'] == 'none'
+    assert 'alibaba' not in followup.supported_followup_providers()

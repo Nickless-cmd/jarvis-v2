@@ -2309,7 +2309,7 @@ Generated from source. 10309/18875 functions/methods documented (54%). The list 
 - `core/services/visible_content_phases.py` :: `WorkContentProjection.settle_tools` (L147)
 - `core/services/visible_content_phases.py` :: `WorkContentProjection.snapshot` (L164)
 - `core/services/visible_content_phases.py` :: `WorkContentProjection.start_round` (L114)
-- `core/services/visible_delivery.py` :: `DeliveryCommit.close_work` (L21)
+- `core/services/visible_delivery.py` :: `DeliveryCommit.close_work` (L22)
 - `core/services/visible_first_pass_output.py` :: `FirstPassOutputFilter.feed` (L117)
 - `core/services/visible_first_pass_output.py` :: `FirstPassOutputFilter.flush` (L140)
 - `core/services/visible_first_pass_pump.py` :: `pump_first_pass` (L10)

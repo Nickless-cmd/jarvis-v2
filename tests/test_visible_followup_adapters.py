@@ -1403,3 +1403,24 @@ def test_copilot_followup_resolves_the_same_oauth_profile_as_first_pass(monkeypa
     vf.OpenAICompatFollowupAdapter(provider_id='github-copilot')._build_request(
         model='gpt-4.1', messages=[{'role':'user','content':'hi'}], tool_definitions=None)
     assert seen == ['configured-copilot', 'configured-copilot']
+
+
+def test_delivery_only_transport_does_not_activate_cheap_work_continuation(monkeypatch):
+    calls = []
+    def transport(self, **kwargs):
+        calls.append((self.provider_id, kwargs))
+        yield vf.FollowupDone('Grounded delivery.')
+    monkeypatch.setattr(vf.OpenAICompatFollowupAdapter, 'stream_followup', transport)
+    assert 'alibaba' not in vf.supported_followup_providers()
+    ordinary = list(vf.stream_visible_followup(provider='alibaba', model='m', base_messages=[], exchanges=[]))
+    assert isinstance(ordinary[0], vf.FollowupFailed) and not calls
+    delivered = list(vf.stream_visible_followup(provider='alibaba', model='m', base_messages=[],
+        exchanges=[], tool_definitions=None, tool_choice='none', delivery_only=True))
+    assert delivered[-1].text == 'Grounded delivery.'
+    assert calls[0][0] == 'alibaba' and calls[0][1]['tool_definitions'] is None
+    assert calls[0][1]['tool_choice'] == 'none'
+    assert 'alibaba' not in vf.supported_followup_providers()
+    import pytest
+    with pytest.raises(ValueError, match='tool'):
+        list(vf.stream_visible_followup(provider='alibaba', model='m', base_messages=[], exchanges=[],
+            tool_definitions=[{'name':'bash'}], delivery_only=True))

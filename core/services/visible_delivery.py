@@ -10,6 +10,7 @@ import asyncio
 import threading
 import time
 from dataclasses import dataclass
+from functools import partial
 from typing import AsyncIterator
 
 
@@ -56,7 +57,7 @@ async def stream_delivery(
     from core.services.visible_tool_echo import ToolEchoFilter
     from core.services.visible_model_types import VisibleModelStreamCancelled
 
-    stream = provider_stream or stream_visible_followup
+    stream = provider_stream or partial(stream_visible_followup, delivery_only=True)
     if provider_stream is None and run.provider == 'openai':
         from core.services.visible_delivery_adapters import stream_openai_delivery
         stream = stream_openai_delivery

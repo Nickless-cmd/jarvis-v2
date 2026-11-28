@@ -122,8 +122,8 @@ def supported_followup_providers() -> tuple[str, ...]:
     """Provider ids with a working follow-up adapter.
 
     Used by ``visible_runs.py`` to decide whether to enter the agentic loop
-    at all. Providers not in this set fall back to persisting the first-pass
-    text (already streamed live) as the assistant response.
+    at all. Tool-free delivery may use a compatible transport without adding
+    that provider to this tool-enabled work registry.
     """
     return tuple(sorted(_ADAPTERS.keys()))
 
@@ -144,6 +144,7 @@ def stream_visible_followup(
     session_id: str = "",
     autonomous: bool = False,
     trailing_messages: list[dict] | None = None,
+    delivery_only: bool = False,
 ) -> Iterator[FollowupEvent]:
     """Dispatch to the provider's follow-up adapter; yield FollowupEvents.
 
@@ -160,13 +161,22 @@ def stream_visible_followup(
     For unsupported providers a single :class:`FollowupFailed` is yielded so
     the caller can record a trace event and fall back cleanly.
     """
+    if delivery_only and (tool_definitions or tool_choice != "none"):
+        raise ValueError("delivery-only transport requires tools disabled")
     # Fejl-injektions-hook (Fase 0) — STRENGT prod-no-op når intet er registreret
     # (returnerer None øjeblikkeligt). Test/repro-script registrerer via inject_fault().
     _injected = _maybe_inject_fault(round_index)
     if _injected is not None:
         yield from _injected
         return
-    adapter = _ADAPTERS.get((provider or "").strip().lower())
+    normalized = (provider or "").strip().lower()
+    adapter = _ADAPTERS.get(normalized)
+    if adapter is None and delivery_only:
+        from core.services.cheap_provider_catalogue import _OPENAI_COMPATIBLE_PROVIDERS
+        if normalized in _OPENAI_COMPATIBLE_PROVIDERS:
+            # A governed visible fallback can deliver its result without
+            # activating another provider's tool-enabled work loop.
+            adapter = OpenAICompatFollowupAdapter(provider_id=normalized)
     if adapter is None:
         yield FollowupFailed(
             round_index=round_index,

@@ -21,11 +21,12 @@
  * Prosaen går stadig gennem `BlocksRenderer`, så markdown, kodeblokke og
  * billeder er nøjagtig som i bobblevisningen.
  */
-import { memo, useEffect, useRef, useState } from 'react'
+import { memo, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Sparkles, Sparkle, ChevronDown, Check, X, CircleSlash, Loader2, type LucideIcon } from 'lucide-react'
 import { FoldPil, TitelCrossfade, TurHoved } from './TurHoved'
 import type { ContentBlock } from '../../lib/sseProtocol'
 import type { ApiConfig } from '../../lib/api'
+import { CODE_FOLD_MS, codeAnswerStarted } from '../../lib/codeTurnPresentation'
 import { opdel, opdelArbejdsrunder, turFortalt, type ArbejdsElement } from '../../lib/raekkeModel'
 import { lookupTool } from '../../lib/toolRegistry'
 import { describeTool, subjectFromInput, summarizeRound, summerDiff } from '../../lib/toolRound'
@@ -41,7 +42,6 @@ import { useFoldHukommelse } from '../../lib/foldHukommelse'
 import { BilledArbejdeAnimation, levendeBilledArbejde } from './ImageGeneration'
 import { JarvisRing } from '../shell/JarvisRing'
 import { RullendeCifre, RullendeTokens, RullendeUr } from '../feedback/RullendeTal'
-import { answerRoundTimeline } from '../../lib/answerRoundTimeline'
 import { terminalContentVisible } from '../../lib/terminalDelivery'
 
 /** Første linje af en tanke — resten ligger i kroppen. */
@@ -278,7 +278,7 @@ function Element({ e, streaming, hale, config, beskedId }: {
   // til — gaar gennem bobblevisningens renderer. En `return null` her ville
   // lade blokke forsvinde SPORLOEST: ingen fejl, ingen tom raekke, bare
   // indhold der ikke er der. Det er praecis hvad der skete for `progress`.
-  return <BlocksRenderer blocks={[b]} density="compact" streaming={streaming}  hale={hale}/>
+  return <BlocksRenderer blocks={[b]} density="compact" streaming={streaming} />
 }
 
 /** Arbejdsrundernes skjulte kroppe bliver stående i DOM'en. Under streaming
@@ -362,9 +362,56 @@ function ArbejdsrundeImpl({
   // modellen tænker på næste runde, og rækken stod død i et par sekunder.
   // Puls, det samlede tur-ur og ét fælles shimmerfelt bliver derfor på den
   // sidste aktive runde helt til stream-stop.
-  const aktivRunde = streaming && sidste && !vaerktoejer.every((tool) => tool.roundComplete)
-  // Capture mount ownership once. Status/text updates must never replay entry.
-  const entrer = useRef(aktivRunde).current
+  // ── Overdragelsen aktiv → afsluttet sker på fadets AFSLUTNING (27/11-2026) ──
+  //
+  // `skjult` er pacerens signal om at en syntese nu skriver sig. Den aktive
+  // linje fader da ud (`data-pacing-skjult`), men blev stående som en usynlig
+  // boks i fuld højde (målt: 84 px) under hele syntesen — et tomrum mellem
+  // runden og den syntese der er begyndt — og først når næste runde ankom,
+  // sprang den til 38 px og blev synlig igen, så teksten under den rykkede 46 px
+  // i én frame. Nu overtager den AFSLUTTEDE linje pladsen når fadet er færdigt
+  // (`transitionend`, ikke en timer): samme plads, uden spring, og uden at røre
+  // paceren — den læses kun som input (`skjult`), aldrig skrevet til.
+  const [overdraget, setOverdraget] = useState(false)
+  const aktivSidste = streaming && sidste
+  // Har linjen nogensinde stået synlig som aktiv? Kun da findes der et fade at
+  // vente på.
+  //
+  // RETTET 27/11-2026 (Bjørn: «den aktive rundelinje er væk i code mode????»).
+  // Her stod `if (!havdeVaeretSynlig.current || udenAnimation) setOverdraget(true)`.
+  // Den gren antog at en runde der monteres MENS pacen skriver, aldrig bliver
+  // synlig — men det er kun sandt hvis den aldrig bliver aktiveret. I code mode
+  // skrives synteser mellem runderne hele turen, så `skjulAktivRunde` er sand
+  // næsten fra første sekund: hver ny runde blev født med `skjult = true`,
+  // `havdeVaeretSynlig` var falsk, og `overdraget` blev sat i samme frame.
+  // `aktivRunde` faldt dermed til falsk fra første frame — ingen `data-aktiv-runde`,
+  // intet ikon, ingen shimmer, intet ur, og trinlisten kollapsede med det samme.
+  // Linjen var der ikke.
+  //
+  // Reglen er nu: en runde der fødes midt i pacing SKAL stå synlig som aktiv.
+  // Fadet kommer når syntesen tager over, og `transitionend` bærer overdragelsen.
+  // Kun `prefers-reduced-motion` — hvor der ikke findes noget fade at vente på —
+  // giver en øjeblikkelig overdragelse.
+  const havdeVaeretSynlig = useRef(false)
+  // Layout-effekt: den fadede frame må ikke nå at blive malet.
+  useLayoutEffect(() => {
+    if (!aktivSidste) { setOverdraget(false); havdeVaeretSynlig.current = false; return }
+    if (!skjult) { havdeVaeretSynlig.current = true; return }
+    // Uden animation findes der intet fade-slut at vente på.
+    const udenAnimation = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+    if (udenAnimation) { setOverdraget(true); return }
+    // Linjen er synlig fra sin første malede frame — også når pacen allerede
+    // skriver. Uden dette ville den aldrig få et fade at vente på, og
+    // `transitionend` ville aldrig komme.
+    havdeVaeretSynlig.current = true
+  }, [aktivSidste, skjult])
+  // RUNTIME EJER RUNDE-GRAENSEN (28/11-2026). `overdraget` er den VISUELLE
+// overdragelse — fadets afslutning. `roundComplete` er runtime-beviset for at
+// alle kallene i runden er afsluttet. De svarer paa to forskellige spoergsmaal,
+// og en runde der er mekanisk faerdig maa ikke staa som aktiv mens den venter
+// paa et fade. Derfor kraeves begge.
+const alleKaldFaerdige = vaerktoejer.length > 0 && vaerktoejer.every((tool) => tool.roundComplete)
+const aktivRunde = aktivSidste && !overdraget && !alleKaldFaerdige
   const mekanisk = summarizeRound(vaerktoejer)
   // Under udførelse: Jarvis' `description` eller den aktuelle handling.
   // Bagefter: modelens rundeopsummering, ellers en faktuel afslutning.
@@ -387,27 +434,47 @@ function ArbejdsrundeImpl({
   // Trinnene udledes af rundens egne `tool_use`-blokke (`lib/rundeTrin.ts`),
   // så et trin kun kan stå der hvis serveren faktisk sendte kaldet.
   const trin = arbejdsTrin(elementer, aktivRunde)
+  // ── Højden må ikke springe når runden forlades (målt 27/11-2026) ────────
+  //
+  // `arbejdsTrin(elementer, aktivRunde)` giver en TOM liste i samme frame som
+  // runden holder op med at være aktiv. Målt i Chromium: linjen faldt 84 px →
+  // 38 px i ÉN frame, og teksten under den rykkede 46 px op.
+  //
+  // Listen bliver derfor MONTERET gennem wrapperens `1fr → 0fr`-glidning og
+  // fjernes først når den glidning er slut (`onTransitionEnd` nedenfor) — ikke
+  // efter en timer. Den er `aria-hidden` uden for den aktive runde: den er
+  // visuel overgang, ikke indhold man kan læse som en kørende proces.
+  const sidsteTrin = trin[trin.length - 1]
   // Overskriften ER det kørende trin når serveren ikke har sin egen
   // arbejdsbeskrivelse (`working_step`). Så må den ikke stå to gange: linjen
   // bærer den — med ring og shimmer — og listen viser historikken op til den.
   // Kun ved `active`: et FEJLET enkelt-kald må ikke forsvinde ind i
   // overskriften, for så ville krydset forsvinde sammen med det.
-  const sidsteTrin = trin[trin.length - 1]
   const overskriftErSidste = Boolean(
     sidsteTrin && sidsteTrin.status === 'active' && sidsteTrin.tekst === beskrivelse,
   )
-  const synligeTrin = overskriftErSidste ? trin.slice(0, -1) : trin
+  const aktiveTrin = overskriftErSidste ? trin.slice(0, -1) : trin
+  const holdtTrin = useRef<typeof trin>([])
+  const [, tegnForfra] = useState(0)
+  if (aktivRunde) holdtTrin.current = aktiveTrin
+  const synligeTrin = aktivRunde ? aktiveTrin : holdtTrin.current
+  // Listen er åben mens runden er aktiv og IKKE er ved at fade: fadet og
+  // listens kollaps bruger samme `--dur-fold`, så højden er væk når fadet er
+  // det — og overdragelsen ændrer ingen højde.
+  const trinAaben = aktivRunde && !skjult && synligeTrin.length > 0
   // Kun det man ikke kan se af sig selv: at noget fejlede eller aldrig fik et
   // svar. Antallet og «Fold ud» stod her før, men pilen viser allerede at
   // rækken kan foldes, og tallet sagde intet om udfaldet (Bjørn 15/11-2026).
   const advarsel = aktivRunde ? '' : trinMeta(trin)
   return (
     <div className="rv-arbejdsrunde"
-      data-round-id={vaerktoejer[0]?.id}
-      data-round-enter={entrer ? '' : undefined}
       {...(aktivRunde ? { 'data-aktiv-runde': '', 'data-pacing-skjult': skjult ? '' : undefined } : {})}
       {...(!aktivRunde && trin.some((t) => t.status === 'failed') ? { 'data-fejl': '' } : {})}
-      aria-hidden={aktivRunde && skjult ? true : undefined}>
+      aria-hidden={aktivRunde && skjult ? true : undefined}
+      onTransitionEnd={(e) => {
+        // Fadet er slut → den afsluttede linje overtager pladsen.
+        if (e.target === e.currentTarget && e.propertyName === 'opacity' && aktivSidste && skjult) setOverdraget(true)
+      }}>
       <button type="button" ref={foldRef} className="rv-arbejdsknap" aria-expanded={aaben}
         {...(aktivRunde ? { 'data-koerer': '' } : {})}
         onClick={() => { huskFold(); setAaben((v) => !v) }}>
@@ -443,22 +510,43 @@ function ArbejdsrundeImpl({
           læser, ikke en affordance. Hver række er nøglet på kaldets id, så en
           statusændring opdaterer glyffen i stedet for at genopbygge listen
           (kravet om at indholdet ikke hopper, Bjørn 15/11-2026). */}
-      {synligeTrin.length > 0 && (
-        <div className="rv-trin-fold" data-aaben={aktivRunde ? 'true' : 'false'}
-          {...(aktivRunde ? {} : { inert: true })} aria-hidden={!aktivRunde}>
-        <div className="rv-trin-clip">
-        <ol className="rv-trin" aria-label="Arbejdstrin">
-          {synligeTrin.map((t) => (
-            <li key={t.id} className="rv-trinRaekke" data-status={t.status}>
-              <span className="rv-trinGlyf" aria-hidden="true"><TrinGlyf status={t.status} /></span>
-              <span className="rv-trinTekst">{t.tekst}</span>
-              {t.note ? <span className="rv-trinNote">{t.note}</span> : null}
-            </li>
-          ))}
-        </ol>
+      {/* Niveau 1: den aktive rundes proces. Ligger UDEN for knappen, så
+          trinnene ikke er klikbare som en del af folden — de er indhold man
+          læser, ikke en affordance. Hver række er nøglet på kaldets id, så en
+          statusændring opdaterer glyffen i stedet for at genopbygge listen
+          (kravet om at indholdet ikke hopper, Bjørn 15/11-2026).
+
+          WRAPPEREN ER NY (27/11-2026). Målt i Chromium: da runden holdt op med
+          at være aktiv, faldt den fra 74px til 38px — 36px, som er præcis
+          trinlistens højde — i ÉN frame, mens resten af huset bevæger sig over
+          `--dur-fold`. Naboen (slutbeskeden) rykkede derfor 36px op, og det så
+          ud som om faden tog den med. Nu bliver listen stående i DOM'en og
+          wrapperen animerer `1fr → 0fr`, så højden glider med foldens egen
+          varighed. Samme mønster som `.chat-flow-runde`; `align-self: start`
+          og `min-height: 0` er ikke kosmetik — se chat-flow.css. */}
+      <div className="rv-trin-ydre" data-aaben={trinAaben ? 'true' : 'false'}
+        onTransitionEnd={(e) => {
+          // Kollapset er færdigt → listen må forlade DOM'en uden at nogen kan se det.
+          if (e.target === e.currentTarget && e.propertyName === 'grid-template-rows'
+            && !trinAaben && holdtTrin.current.length > 0 && !aktivRunde) {
+            holdtTrin.current = []
+            tegnForfra((n) => n + 1)
+          }
+        }}>
+        <div className="rv-trin-indre">
+          {synligeTrin.length > 0 && (
+            <ol className="rv-trin" aria-label="Arbejdstrin" aria-hidden={aktivRunde ? undefined : true}>
+              {synligeTrin.map((t) => (
+                <li key={t.id} className="rv-trinRaekke" data-status={t.status}>
+                  <span className="rv-trinGlyf" aria-hidden="true"><TrinGlyf status={t.status} /></span>
+                  <span className="rv-trinTekst">{t.tekst}</span>
+                  {t.note ? <span className="rv-trinNote">{t.note}</span> : null}
+                </li>
+              ))}
+            </ol>
+          )}
         </div>
-        </div>
-      )}
+      </div>
       <Arbejdsdetaljer elementer={elementer} aaben={aaben} streaming={streaming} hale={hale} config={config} beskedId={beskedId} />
     </div>
   )
@@ -471,34 +559,32 @@ const Arbejdsrunde = memo(ArbejdsrundeImpl, (a, b) =>
   && a.config === b.config && a.beskedId === b.beskedId && a.etiket === b.etiket
   && sammeArbejdsElementer(a.elementer, b.elementer))
 
-/** Shared work-round history for Desk and browser chat folds. */
+/** Shared round-line view inside a turn's work fold. */
 export function Arbejdsforloeb({ blocks, streaming, hale = streaming, config, beskedId, rundeEtiketter = {}, tankeResumeer = {} }: {
-  blocks: ContentBlock[]; streaming: boolean
-  /** Ordhalen skal leve mens TEKSTEN ruller — ikke mens SSE-socket'en er aaben. */
-  hale?: boolean
-  config?: ApiConfig; beskedId?: string
-  rundeEtiketter?: Record<string, string>; tankeResumeer?: Record<string, string>
+  blocks: ContentBlock[]; streaming: boolean; hale?: boolean; config?: ApiConfig; beskedId?: string
+  rundeEtiketter?: Record<string, string>
+  tankeResumeer?: Record<string, string>
 }) {
   const labels = { ...etiketterFraBlokke(blocks), ...rundeEtiketter }
+  // Serverens resumeer supplerer de udledte — samme moenster som `rundeEtiketter`.
   const thoughts = { ...resumeerFraBlokke(blocks), ...tankeResumeer }
   const usedThoughts = new Set<string>()
-  const work = blocks.flatMap((block): ContentBlock[] => {
-    if (block.type === 'tool_use_summary') return []
-    // Only the work projection enters here. The answer projection stays outside.
-    if (block.type === 'text') return [{ ...block, phase: 'commentary' }]
-    const thought = block.type === 'tool_use' ? thoughts[block.id] : undefined
-    if (!thought || usedThoughts.has(thought)) return [block]
+  const work = blocks.flatMap((b): ContentBlock[] => {
+    if (b.type === 'tool_use_summary') return []
+    if (b.type === 'text') return [{ ...b, phase: 'commentary', code_answer_protocol: 1, code_answer_start: false }]
+    const thought = b.type === 'tool_use' ? thoughts[b.id] : undefined
+    if (!thought || usedThoughts.has(thought)) return [b]
     usedThoughts.add(thought)
-    return [{ type: 'thinking', thinking: thought }, block]
+    return [{ type: 'thinking', thinking: thought }, b]
   })
   const sections = opdelArbejdsrunder(opdel(work, true).arbejde)
   return <>{sections.map((section, index) => {
-    if (section.slags === 'syntese') return <Syntese key={`s${index}`} tekst={section.tekst} streaming={streaming}  hale={hale}/>
+    if (section.slags === 'syntese') return <Syntese key={`s${index}`} tekst={section.tekst} streaming={streaming} hale={hale} />
     if (section.slags === 'enkelt') return <Element key={`e${index}`} e={section.element}
-      streaming={streaming} config={config} beskedId={beskedId}  hale={hale}/>
+      streaming={streaming} hale={hale} config={config} beskedId={beskedId} />
     return <Arbejdsrunde key={noegleForRunde(section.elementer) ?? index}
-      elementer={section.elementer} streaming={streaming} sidste={index === sections.length - 1}
-      config={config} beskedId={beskedId} etiket={etiketFor(section.elementer, labels)}  hale={hale}/>
+      elementer={section.elementer} streaming={streaming} hale={hale} sidste={index === sections.length - 1}
+      config={config} beskedId={beskedId} etiket={etiketFor(section.elementer, labels)} />
   })}</>
 }
 
@@ -518,34 +604,31 @@ function noegleForRunde(elementer: ArbejdsElement[]): string | undefined {
 }
 
 function RaekkeTranskriptImpl({
-  blocks, streaming, finalAnswerStarted = false, arbejdeEfterSvar = false, beskedId, runId, config, rundeEtiketter,
+  blocks, streaming, finalAnswerStarted = false, svarRuller, arbejdeEfterSvar = false, beskedId, runId, turId, config, rundeEtiketter,
   elapsedMs = 0, tokens = 0, varighedSekunder = null,
-  skjulAktivRunde = false, workingStep, svarRuller, turId,
+  skjulAktivRunde = false, workingStep,
 }: {
   /** Serverens nyeste `working_step` — levende kilde til den aktive rundelinje. */
   workingStep?: string | null
   blocks: ContentBlock[]
   streaming: boolean
   finalAnswerStarted?: boolean
-  /** Der er kommet arbejde efter svar-låsen — hovedet skal folde ud igen. */
+  /** Ruller svaret stadig? Sand til det sidste tegn er vist — ogsaa efter
+   *  `message_stop`, hvor paceren indhenter resten. Sene runder venter her. */
+  svarRuller?: boolean
+  /** Der er kommet arbejde efter svar-låsen; hovedet forbliver foldet. */
   arbejdeEfterSvar?: boolean
   beskedId?: string
   /** Run'et der skrev beskeden. Sammen med `beskedId` den nøgle folden huskes
    *  på, så den overlever overgangen live → persisteret besked. */
   runId?: string | null
+  turId?: string | null
   config?: ApiConfig
   rundeEtiketter?: Record<string, string>
   elapsedMs?: number
   tokens?: number
   varighedSekunder?: number | null
   skjulAktivRunde?: boolean
-  /** Sand fra turen starter til det SIDSTE tegn er vist — ikke til
-   *  SSE-socket'en lukker. Baerer ordhalen efter `message_stop`, mens
-   *  paceren indhenter de sidste ord (maalt 21/11-2026). */
-  svarRuller?: boolean
-  /** Turens identitet. En tur kan spaende flere runs, og `runId` skifter
-   *  mellem dem — fold-hukommelsen skal noegles paa turen, ikke runnet. */
-  turId?: string | null
 }) {
   // `pause_and_ask` er en besked til brugeren, ikke skjult arbejdsdiagnostik.
   // Hold den derfor ude af arbejdsfolden og stående i transkriptet, mens resten
@@ -554,16 +637,53 @@ function RaekkeTranskriptImpl({
   const transcriptBlocks = inlineQuestions.length > 0
     ? blocks.filter((blok) => !(blok.type === 'tool_use' && blok.name === 'pause_and_ask'))
     : blocks
+  const declaredProtocol = transcriptBlocks.some((b) => b.type === 'text' && b.code_answer_protocol === 1)
+  const effectiveAnswerStarted = declaredProtocol ? codeAnswerStarted(transcriptBlocks) : finalAnswerStarted
   // Kald uden svar bærer `status: 'running'` videre fra `foldToolResults`, og
   // `arbejdsTrin` gør dem til «afbrudt» når runden ikke længere er aktiv.
   // `afslutForladteKald` må IKKE bruges her: den stempler et kald som «done» så
   // snart der kommer tekst efter det, fordi den læser tekst som «svaret er
   // begyndt». For en rundelinje er det forkert — kaldet kan stadig køre, og
   // «Læser app.ts» blev til «Læste app.ts» (målt 15/11-2026).
-  const answerIndex = transcriptBlocks.findIndex((b) => b.type === 'text' && b.phase === 'final_answer')
-  const headBlocks = answerIndex < 0 ? transcriptBlocks : transcriptBlocks.slice(0, answerIndex)
-  const answerTimeline = answerIndex < 0 ? null : answerRoundTimeline(transcriptBlocks.slice(answerIndex))
-  const { arbejde, svar, kald } = opdel(headBlocks, streaming && !finalAnswerStarted)
+  // `effectiveAnswerStarted` sendes ogsaa som SVAR-LAAS: naar serveren har
+  // bekræftet at svaret er begyndt, maa et senere vaerktoejskald ikke flytte
+  // skillelinjen og goere slutteksten til arbejde (målt 21/11-2026).
+  const { arbejde: oprindeligtArbejde, svar, svarSektioner, kald } = opdel(transcriptBlocks, streaming && !effectiveAnswerStarted, effectiveAnswerStarted)
+  const svarSamles = !streaming && !(svarRuller ?? false)
+  // ── Skriver en syntese sig lige nu? (målt 27/11-2026) ───────────────────
+  //
+  // Bjørn: «den aktive rundelinje … nu vises den mens syntesen skrives … den
+  // skal komme efter syntesen». Målt i Chromium: i code mode stod R1 med
+  // `h=84, o=1, aktiv` gennem HELE syntese B's pacing (285 → 482 tegn). Den
+  // fadede aldrig. Årsagen er at `skjulAktivRunde` hænger på pacerens
+  // `pacingFaerdig`, og `paceFinalAnswer` er falsk i code mode — så pacingen er
+  // «færdig» i samme frame teksten ankommer, og gaten bliver aldrig sand.
+  //
+  // Signalet her findes i BEGGE modes og kræver ingen pacer: er den nyeste
+  // indholdsblok tekst, er det en syntese der skrives. Er den et værktøjskald,
+  // er vi i mellemrummet mellem to synteser — og det er præcis dér rundelinjen
+  // hører til. `tool_result` og `thinking` springes over: de lander mellem
+  // kaldet og syntesen og må ikke få linjen til at poppe tilbage midt i den.
+  let sisteIndhold: ContentBlock | undefined
+  for (let i = blocks.length - 1; i >= 0; i--) {
+    const b = blocks[i]
+    if (b?.type === 'text' || b?.type === 'tool_use') { sisteIndhold = b; break }
+  }
+  const synteseSkriver = streaming && sisteIndhold?.type === 'text'
+  // Text always stays in the answer lane, and so do the late rounds: they keep
+  // their chronological place between the syntheses for the whole life of the
+  // turn (the transcript owns the order). Only the fold state decides whether
+  // they are visible — see `senRundeSamles` below.
+  //
+  // MÅLT 27/11-2026 (side-bfbddc76a8): ved turens slutning blev de sene runder
+  // KOPIERET ind i foldens arbejdsliste, hvor `opdelArbejdsrunder` smeltede dem
+  // sammen med de tidlige runder til én linje i bunden af folden — mens deres
+  // egne pladser forblev kollapsede. Udfoldet hoved viste derfor aldrig R1/R2
+  // mellem synteserne. Folden bærer nu kun arbejdet FØR svaret; de sene
+  // runder tælles stadig med til hovedets tekst og foldbarhed (`arbejdeTilHoved`).
+  const arbejde = oprindeligtArbejde
+  const senRunder = svarSektioner.flatMap((s) => s.slags === 'runde' ? s.elementer : [])
+  const arbejdeTilHoved = svarSamles ? [...oprindeligtArbejde, ...senRunder] : oprindeligtArbejde
   const billedArbejde = streaming
     ? levendeBilledArbejde(afslutForladteKald(blocks, true).flatMap((b) => b.type === 'tool_use' ? [b] : []))
     : null
@@ -575,12 +695,21 @@ function RaekkeTranskriptImpl({
   for (let i = 0; i < sektioner.length; i++) {
     if (sektioner[i]?.slags === 'runde') sidsteRundeIndex = i
   }
-  const aktivRundeIndex = streaming && sidsteRundeIndex === sektioner.length - 1
+  const aktivRundeIndex = streaming
     ? sidsteRundeIndex
     : -1
+  // Den aktive runde efter foldet. Bjørn 27/11-2026: «runderne og den aktive
+  // runde linje skal forsætte udenfor foldet» — også den der kører lige nu.
+  // Den skal have samme levende markering som den aktive runde inde i folden,
+  // ellers står en kørende runde død uden for hovedet.
+  let sidsteSvarRundeIndex = -1
+  for (let i = 0; i < svarSektioner.length; i++) {
+    if (svarSektioner[i]?.slags === 'runde') sidsteSvarRundeIndex = i
+  }
+  const aktivSvarRundeIndex = streaming ? sidsteSvarRundeIndex : -1
   // Familien pr. kald — SAMME kilde som kroppene (`postFor`), så turens
   // hoved og rækkerne aldrig kan fortælle to forskellige historier.
-  const familier = arbejde.flatMap((e) =>
+  const familier = arbejdeTilHoved.flatMap((e) =>
     e.slags === 'blok' && e.blok.type === 'tool_use' ? [postFor(e.blok.name).familie] : [],
   )
   const etiketter = { ...etiketterFraBlokke(blocks), ...(rundeEtiketter ?? {}) }
@@ -592,27 +721,93 @@ function RaekkeTranskriptImpl({
   // nøgle: den levende række har `activeRunId`, den persisterede besked bærer
   // samme id i `run_id`. Uden nøgle opfører den sig som før (rent lokal state).
   const [aabenManuelt, setAabenManuelt] = useFoldHukommelse(runId ?? beskedId, turId)
-  // Låsen beskytter SVARET, ikke hovedets tilstand (Bjørn 29/10-2026). Er der
-  // kommet arbejde efter låsen, kører turen stadig — og hovedet skal være
-  // ÅBENT, så rundens tekst er synlig mens den skriver. Uden det andet led
-  // foldede hovedet i samme frame som det nye run startede.
-  const terminalVisible = terminalContentVisible(blocks, finalAnswerStarted)
-  const arbejdeKoerer = streaming && (!terminalVisible || arbejdeEfterSvar)
+  // LEVERINGSLOEFTET ER DEN PRAECISE GATE (28/11-2026). `effectiveAnswerStarted`
+// svarer paa om serveren HAR erklaeret et svar; `terminalContentVisible` svarer
+// paa om den terminale levering faktisk ER synlig. Forskellen er vinduet hvor
+// `final_answer_start` er faldet, men den terminale blok endnu er tom i pacet
+// output — der maa arbejdet ikke rives vaek, for der er intet svar at folde om.
+const terminalVisible = terminalContentVisible(blocks, finalAnswerStarted)
+const svarRullerAktiv = svarRuller ?? (streaming && (!terminalVisible || arbejdeEfterSvar))
+  const arbejdeKoerer = arbejdeEfterSvar || svarRullerAktiv
   // Ordhalen skal leve mens TEKSTEN ruller — ikke mens SSE-socket'en er aaben.
-  // `MarkdownRenderer` faar kun `streaming`, som bliver falsk ved
-  // `message_stop`, mens paceren stadig indhenter de sidste ord. Maalt
-  // 21/11-2026 (Bjorn: «Kan det passe farven forsvinder fra ord animationen
-  // efter hoveds fold?»): de sidste ord landede EFTER halen var doed.
+  // MÅLT 20/11-2026 (Bjørn: «Kan det passe farven forsvinder fra ord
+  // animationen efter hoveds fold?»): `MarkdownRenderer` fik kun `streaming`,
+  // som bliver falsk ved `message_stop`, mens paceren stadig indhentede de
+  // sidste ord. `svarRuller` er sand til det sidste tegn er vist.
   const hale = svarRuller ?? streaming
+  // ── Folden lukker naar SVARET FINDES, ikke naar det er faerdigt ──────────
+  //
+  // VENDT 21/11-2026 (Bjørn: «Hoved folder foerst naar beskeden er faerdig..
+  // Det skal ske naar slutbeskeden fortsaetter? Hvad goer GPT?»). Svar: GPT
+  // afleder `completed` af om der FINDES assistent-indhold — ikke af om
+  // streamen er slut. Deres hoved folder altsaa i det oejeblik svaret begynder,
+  // og teksten ruller videre inde i det feredige hoved.
+  //
+  // Den gamle regel bandt folden til `svarRuller` (sand til sidste tegn), saa
+  // arbejdet blev revet vaek i praecis den frame teksten landede — oejets hop.
+  // `svarLaas` i `opdel` goer at teksten bliver i `svar` naar den foerst er
+  // begyndt, saa der ER et svar at folde om; den tomme flade fra 20/11 kan
+  // derfor ikke opstaa her.
+  //
+  // `arbejdeEfterSvar` er daekket: naar et nyt run arbejder efter svaret, er
+  // `svarBegyndt` stadig sand — folden bliver lukket, og hovedet bliver
+  // turens ansigt. Det var netop fejlen 20/11 at den sprang OP i stedet.
+  const explicitProtocol = declaredProtocol
+  // KUN DEN TERMINALE LEVERING AABNER FOLDEN (28/11-2026). En aeldre delvis
+  // besvarelse maa ikke lukke hovedet mens den nye terminale blok stadig er tom
+  // — praecis den fejl `delivery` blev indfoert for at forhindre. Er der ingen
+  // terminal-slot (aeldre relay), gaelder den gamle regel uaendret.
+  const harTerminalSlot = blocks.some((b) => b.type === 'text' && b.delivery === 'terminal')
+  const svarBegyndt = effectiveAnswerStarted || codeAnswerStarted(transcriptBlocks)
+    || (!explicitProtocol && (harTerminalSlot
+      ? terminalContentVisible(blocks, finalAnswerStarted)
+      : svar.some((b) => b.type === 'text' ? b.text.trim().length > 0
+        : b.type === 'image' || b.type === 'file' || b.type === 'video')))
+  const aaben = aabenManuelt ?? (arbejdeKoerer && !svarBegyndt)
+  // ── Folden skal GLIDE, ikke blinke (målt 21/11-2026) ────────────────────
+  //
+  // Bjørn: «så skal foldet bar matche ord animationen.. lige nu sker foldet i
+  // et blink». Folden blev fjernet med `hidden` — `display: none` i ÉN frame —
+  // så der var ingen højde at animere fra, og billedet rykked sammen med
+  // præcis linjernes højde. Samme fejl som chat mode målte 20/10-2026, og
+  // løsningen er den samme: rammen bliver i layoutet og glider `1fr → 0fr`.
+  //
+  // Indholdet må heller ikke forsvinde i samme frame som rammen begynder at
+  // glide. Uden børn er der intet at animere, og folden bliver et hop igen —
+  // så det bliver stående `FOLD_MS` efter folden er lukket.
+  //
+  // Hvorfor ikke bare lade det stå altid? Fordi skjulte runder ikke må fylde
+  // DOM'en i en lang gemt samtale (målt 22/9-2026, se `monterer først
+  // rækkerne`). Forsinkelsen er præcis så lang som folden varer.
+  //
+  // 379 ms = `--dur-fold` i `styles/tokens.css`, som er ord-animationens
+  // samlede landing for `Snappy` (220 + 99 + 2×30 i `lib/streamingTextTail.ts`).
+  // To tal for samme varighed er en kendt pris: CSS kan ikke læse en TS-konstant,
+  // og en transition kan ikke vente på en tilstand. Ændres den ene, skal den
+  // anden følge med — derfor står udregningen begge steder.
+  const [indholdVises, setIndholdVises] = useState(aaben)
+  useEffect(() => {
+    if (aaben) { setIndholdVises(true); return }
+    const t = setTimeout(() => setIndholdVises(false), CODE_FOLD_MS)
+    return () => clearTimeout(t)
+  }, [aaben])
   const turSekunder = streaming ? Math.max(0, Math.floor(elapsedMs / 1000)) : varighedSekunder
-  // Hovedet er turens RESULTAT, ikke en status — samme regel som chat mode.
-  // Bjørn 14/11-2026: «lad turhoved være som det er, gør det usynlig til hoved
-  // folder», gentaget for code mode 15/11. Mens arbejdet kører, er rundelinjen
-  // turens ansigt og bærer uret; hovedet dukker først op når folden lukker
-  // (`arbejdeKoerer` falsk), og står derefter fast på turen.
-  // Et rent, afsluttet svar uden arbejde beholder den enkle visning uden hoved.
-  const harRundeHistorik = arbejde.length > 0 || !!answerTimeline?.some((item) => item.kind === 'round')
-  const visTurhoved = !arbejdeKoerer && harRundeHistorik
+  // Invarianten: hovedet er turens resultat og dens fold-knap. Paa en FÆRDIG
+  // tur findes det altid — ogsaa naar folden staar aaben, for det er hovedet
+  // man folder sammen med. Mens arbejdet koerer, er rundelinjen turens ansigt,
+  // og hovedet vises kun hvis folden er lukket (saa det er det eneste ansigt).
+  // Den formel daekker begge: der findes ingen tilstand hvor arbejdet er
+  // skjult OG hovedet vaek — det var den tomme flade.
+  // Before the first model content, the animated mark carries liveness.
+  // It is not a work round and must not duplicate the first real round.
+  const venterPaaModel = streaming && !effectiveAnswerStarted && !arbejdeEfterSvar
+    && !transcriptBlocks.some((block) =>
+    block.type === 'text' ? block.text.trim().length > 0
+      : block.type === 'thinking' ? block.thinking.trim().length > 0
+        : block.type === 'tool_use')
+  const visTurhoved =
+    (arbejdeTilHoved.length > 0 && (svarBegyndt || !arbejdeKoerer || !aaben))
+    || (arbejdeTilHoved.length === 0 && arbejdeKoerer)
   // Tokenfeltet eksisterer først når tælleren faktisk er begyndt. Dermed står
   // der hverken `0 tokens` eller et ensomt `k tokens` ved turstart.
   //
@@ -621,36 +816,19 @@ function RaekkeTranskriptImpl({
   // falsk. Bandt vi tallet til streamen, ville resultatet mangle sit eget
   // resultat i den fase det ejer. Samme regel som chat mode.
   const visTokens = Number.isFinite(tokens) && tokens > 0
-  const aaben = aabenManuelt ?? arbejdeKoerer
-  // Keep revealed rounds in their original slots. Collapsing the outer head
-  // must not reset a round's manual fold or restart its entrance animation.
-  const [harVaeretAaben, setHarVaeretAaben] = useState(aaben)
-  useEffect(() => { if (aaben) setHarVaeretAaben(true) }, [aaben])
-  const monterArbejde = aaben || harVaeretAaben
-  // ── Rundelinjen findes fra turstart (Bjørn 16/11-2026) ──────────────────
-  //
-  // «den aktive rundelinje skal være synlig fra starten for det er den der
-  // bærer livet... sådan er det os i chat mode».
-  //
-  // Målt: `senesteRunde` kræver mindst ét `tool_use`-element, og `visTurhoved`
-  // kræver `arbejde.length > 0`. Fra turen starter til det første værktøjskald
-  // lander, var code mode derfor HELT tom — turen havde intet ansigt, hverken
-  // ring eller ord, i præcis det vindue hvor brugeren venter på et livstegn.
-  // Chat mode har haft en placeholder hele tiden (`rundeTekst` falder tilbage
-  // på `model.hovedTekst`); det er den samme form her, med code-modens egne
-  // klasser så den ventende linje og den rigtige runde står på samme plads.
-  //
-  // Teksten er serverens rapporterede arbejde når det findes — ellers «Tænker»,
-  // som er den ærlige tilstand: turen kører, og der er endnu intet at fortælle.
-  const ventendeArbejde = (workingStep ?? '').replace(/\s+/g, ' ').trim()
-  const venterTekst = isMeaningfulStatus(ventendeArbejde) ? ventendeArbejde : 'Tænker'
   const turRef = useRef<HTMLButtonElement>(null)
   const huskFold = useFoldPosition(turRef, aaben)
 
   return (
     <div className="raekkevisning">
-      {visTurhoved && (
+      {venterPaaModel ? (
+        <div className="rv-modelventer" role="status" aria-label="Jarvis tænker">
+          <JarvisRing size={15} spinning tone="working" />
+        </div>
+      ) : null}
+      {visTurhoved && !venterPaaModel && (
         <TurHoved
+          skjult={!svarBegyndt && aaben && arbejdeKoerer}
           knapRef={turRef}
           aaben={aaben}
           koerer={arbejdeKoerer}
@@ -658,7 +836,7 @@ function RaekkeTranskriptImpl({
           meta={visTokens ? <span className="rv-turMeta">~<RullendeTokens tokens={tokens} /> output</span> : null}
           levende={streaming}
           sekunder={!streaming ? turSekunder : null}
-          foldbar={harRundeHistorik}
+          foldbar={arbejdeTilHoved.length > 0}
           onToggle={() => { huskFold(); setAabenManuelt(!aaben) }}
         />
       )}
@@ -667,46 +845,35 @@ function RaekkeTranskriptImpl({
           hoved det skulle overlevere til, i præcis det øjeblik hovedet blev
           usynligt. Chat mode målte den fejl 14/11-2026 (`.rv-tur` var barn af
           samme gren); code mode arvede den og får samme split her. */}
-      {/* Den ventende rundelinje — turens ansigt før det første værktøjskald.
-          Samme wrapper, ikon og tekststil som den aktive runde, så overgangen
-          til rigtigt arbejde ikke flytter noget: rækken skifter indhold, ikke
-          plads. Uden fold-pil, for der er intet at folde endnu. */}
-      {arbejdeKoerer && arbejde.length === 0 && (
-        <div className="rv-arbejdsrunde" data-aktiv-runde="">
-          <div className="rv-arbejdsknap rv-venter" data-koerer="">
-            <span className="rv-arbejdsikon" aria-hidden="true">
-              <JarvisRing size={15} spinning tone="working" />
-            </span>
-            <span className="rv-arbejdsindhold shimmer">
-              <TitelCrossfade tekst={venterTekst} aktiv className="rv-arbejdsfortaelling" />
-            </span>
-          </div>
-        </div>
-      )}
-      {arbejde.length > 0 && (
+      {/* Her stod en ventende rundelinje før det første værktøjskald. Den er
+          fjernet (Bjørn 27/11-2026): den viste den første rundes tekst uden
+          for folden, mens de rigtige rundelinjer står inde i den. Turen har
+          ét ansigt uden for folden — hovedet ovenfor — og det bærer turen fra
+          første frame via `visTurhoved`. */}
+      {arbejde.length > 0 && !venterPaaModel && (
         <div className="rv-gruppe-ydre" data-aaben={aaben ? 'true' : 'false'}
-          {...(aaben ? {} : { inert: true })} aria-hidden={!aaben}>
-        <div className="rv-gruppe">
-              {monterArbejde && sektioner.map((s, i) => {
-                if (s.slags === 'syntese') return <Syntese key={i} tekst={s.tekst} streaming={streaming}  hale={hale}/>
-                if (s.slags === 'enkelt') return <Element key={i} e={s.element} streaming={streaming} config={config} beskedId={beskedId}  hale={hale}/>
+          {...(aaben ? {} : { inert: true })}>
+          <div className="rv-gruppe" aria-hidden={!aaben}>
+              {indholdVises && sektioner.map((s, i) => {
+                if (s.slags === 'syntese') return <Syntese key={i} tekst={s.tekst} streaming={streaming} hale={hale} />
+                if (s.slags === 'enkelt') return <Element key={i} e={s.element} streaming={streaming} hale={hale} config={config} beskedId={beskedId} />
                 const aktiv = i === aktivRundeIndex
                 return <Arbejdsrunde key={noegleForRunde(s.elementer) ?? i}
-                  elementer={s.elementer} streaming={streaming} sidste={aktiv}
+                  elementer={s.elementer} streaming={streaming} hale={hale} sidste={aktiv}
                   config={config} etiket={etiketFor(s.elementer, etiketter)} beskedId={beskedId}
                   turSekunder={turSekunder} skjult={aktiv && skjulAktivRunde}
-                  workingStep={aktiv ? workingStep : undefined}  hale={hale}/>
+                  workingStep={aktiv ? workingStep : undefined} />
               })}
-            </div>
+          </div>
         </div>
       )}
       {billedArbejde ? <BilledArbejdeAnimation arbejde={billedArbejde} config={config} /> : null}
       {inlineQuestions.length > 0 ? (
         <div className="rv-inline-question">
           <BlocksRenderer
-            blocks={inlineQuestions} density="compact" streaming={streaming}
+            blocks={inlineQuestions} density="compact" streaming={streaming} hale={hale}
             beskedId={beskedId} config={config}
-           hale={hale}/>
+          />
         </div>
       ) : null}
       {/* Svar-containeren findes fra FØRSTE frame (målt 19/10-2026).
@@ -717,26 +884,52 @@ function RaekkeTranskriptImpl({
           Den er tom indtil det første svar-delta, og `:not(:empty)` i CSS'en
           holder marginen væk så længe. */}
       <div className="rv-svar">
-        {answerTimeline ? answerTimeline.map((item, index) => {
-          if (item.kind === 'content') return item.block.type === 'text' && item.block.phase === 'commentary'
-            ? <Syntese key={item.key} tekst={item.block.text} streaming={streaming}  hale={hale}/>
-            : <BlocksRenderer key={item.key} blocks={[item.block]} density="compact"
-                streaming={streaming} beskedId={beskedId} config={config}  hale={hale}/>
-          const elements = opdel(item.blocks, true).arbejde
-          const visible = streaming || aaben
-          return <div key={item.key} className="rv-historisk-runde" data-aaben={visible ? 'true' : 'false'}
-            {...(visible ? {} : { inert: true })} aria-hidden={!visible}>
-            <div className="rv-historisk-runde-indhold">
-              <Arbejdsrunde elementer={elements} streaming={streaming} sidste={index === answerTimeline.length - 1}
-                config={config} beskedId={beskedId} etiket={etiketFor(elements, etiketter)}  hale={hale}/>
+        {svarSektioner.map((s, i) => {
+          if (s.slags === 'blokke') {
+            return (
+              <div key={`b${i}`} className="rv-svar-tekst">
+                <BlocksRenderer blocks={s.blokke} density="compact" streaming={streaming} hale={hale}
+                  beskedId={beskedId} config={config} />
+              </div>
+            )
+          }
+          // Runden EFTER foldet tegnes med den SAMME komponent som runderne inde
+          // i folden (Bjørn 27/11-2026: «det er runderne efter foldet der skal
+          // være lige som dem ingen i»). Faldt den i `svar`, tog
+          // `BlocksRenderer`s bobble-sprog den — fast `</>`-ikon, ur, og
+          // tænkningen som sin EGEN linje ved siden af. To sprog for den samme
+          // ting; nu er der ét.
+          const aktiv = streaming && i === aktivSvarRundeIndex
+          // Foldetilstanden styrer KUN synlighed og animation: efter turen er
+          // runden samlet når hovedet er lukket og åben på sin egen plads når
+          // det er foldet ud. Pladsen er den samme hele tiden.
+          //
+          // Under turen gælder en anden regel (Bjørn 27/11-2026): den linje der
+          // ARBEJDER kollapser mens en syntese skriver sig og glider ind igen
+          // når syntesen slipper. Kun den aktive linje — en runde der allerede
+          // er afsluttet bliver STÅENDE på sin plads gennem resten af turen
+          // (Bjørn 27/11-2026: «de efterladte runde linjer … skal jo først
+          // forsvinde når turen er slut»). Først når turen er terminal samles
+          // de, styret af `svarSamles && !aaben`.
+          //
+          // Målt 27/11-2026: med `synteseSkriver || !aktiv` kollapsede hver
+          // runde der ikke var den nyeste, så de efterladte linjer forsvandt
+          // midt i turen — kun ét `false→true`-skift i hele forløbet og intet
+          // tilbage. `!aktiv` er derfor væk.
+          const samlet = streaming ? (aktiv && synteseSkriver) : (svarSamles && !aaben)
+          return (
+            <div key={`r${i}`} className="rv-sen-runde" data-samles={samlet ? 'true' : 'false'}
+              aria-hidden={samlet} {...(samlet ? { inert: true } : {})}>
+              <div className="rv-sen-runde-indhold">
+                <Arbejdsrunde
+                  elementer={s.elementer} streaming={streaming} hale={hale} sidste={aktiv}
+                  config={config} etiket={etiketFor(s.elementer, etiketter)} beskedId={beskedId}
+                  turSekunder={turSekunder} skjult={aktiv && skjulAktivRunde}
+                  workingStep={aktiv ? workingStep : undefined} />
+              </div>
             </div>
-          </div>
-        }) : (
-        <BlocksRenderer
-          blocks={svar} density="compact" streaming={streaming}
-          beskedId={beskedId} config={config}
-         hale={hale}/>
-        )}
+          )
+        })}
       </div>
     </div>
   )

@@ -330,7 +330,10 @@ function byggSegmenter(
     sette.set(basis, forekomst + 1)
     const id = kildeNoegle(block, forekomst)
     const sidste = ud[ud.length - 1]
-    if (sidste && sidste.slags === rolle) {
+    const forrigeBlok = sidste?.blokke[sidste.blokke.length - 1]
+    const sammeLoefte = forrigeBlok?.type !== 'text' || block.type !== 'text'
+      || forrigeBlok.delivery === block.delivery
+    if (sidste && sidste.slags === rolle && sammeLoefte) {
       // Et segment der allerede har en id beholder den. `skillFlade` bliver
       // præpendet af `liveChatBlokke` og smelter sammen med det første
       // runde-segment — men den må ikke ARVE segmentets identitet, for så

@@ -277,3 +277,30 @@ API serves the built PWA from disk.
 
 Release state: committed locally only. No automatic deployment, tag, push,
 package publication, or service restart.
+
+## Lifecycle contract in main's presentation model — complete locally
+
+- `deriveChatFlow` remains the authoritative presentation model; `plassering`
+  and the existing segment identity are unchanged and were never modified.
+- `chat-flow-runder-efter` is restored as its own container with the four-state
+  lifetime (`live → aaben → kollapset → unmount`) driven by the real
+  `transitionend`, not a hardcoded timeout.
+- The contract supplies lifecycle events: `delivery`, authoritative terminal
+  delivery, `final_answer_start` and runtime-owned `round_complete`.
+  `terminalContentVisible` gates the work lane; `roundComplete` marks a round
+  mechanically finished.
+- `delivery` breaks both the answer-document merge and the segment split, so a
+  partial answer keeps its node when the terminal delivery arrives.
+- `answerRoundTimeline` is removed — zero production readers, and it was a
+  second owner of the chronology.
+- The main fold still coordinates with the first visible terminal text, and
+  pacing continues naturally after the transport ends.
+- Verification: 496 Desk test files passed (3,799 tests, 0 failed);
+  `tsc --noEmit` clean; renderer and web builds exit 0; Chromium acceptance
+  measurement passes with node stability, correct tail placement, no double
+  ownership, continuous height glide and unmount after the turn.
+- Known gap: `maal-oplevelse.mjs` cannot measure the current DOM (its selector
+  has never existed in the component). Recorded, not papered over.
+
+Release state: committed to `integrate/lifecycle` only. No deployment, tag or
+service restart.

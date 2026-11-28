@@ -112,4 +112,45 @@ console.log('=== 3. TUREN SLUTTER ===')
 for (const k of slut) console.log(JSON.stringify(k))
 
 console.log('=== SIDE-FEJL ===', fejl.length ? fejl : 'ingen')
+
+// ── DOMMEN ────────────────────────────────────────────────────────────────
+// Uden den her er maalingen kun en kurve. Et script der altid slutter med
+// exit 0 kan ikke skelne "kravene holder" fra "ingen maalte dem", og saa er
+// den groenne status teater. Kravene er dem filens egen dokumentation stiller.
+const brudt = []
+const allePunkter = [...kurve, ...slut]
+const underAnkomst = kurve.filter((k) => k.hale)
+
+// 1. Besvarelsens node OG dens direkte barn overlever hele forloebet.
+const remount = allePunkter.filter((k) => k.svarSammeNode === false || k.svarBarnSammeNode === false)
+if (remount.length) {
+  brudt.push(`besvarelsen remountede i ${remount.length} frames (foerste ved t=${remount[0].t})`)
+}
+
+// 2. Hale-containeren staar EFTER besvarelsen, ikke inde i den.
+const forkertPlads = underAnkomst.filter((k) => k.haleEfterSvar !== true)
+if (forkertPlads.length) brudt.push(`hale-containeren stod ikke efter besvarelsen i ${forkertPlads.length} frames`)
+
+// 3. Folden viser IKKE rundens blokke — dobbelt ejerskab er den fejl KONTRAKT 1b værner mod.
+const dobbelt = allePunkter.filter((k) => k.gruppeHarTrin === true)
+if (dobbelt.length) brudt.push(`dobbelt ejerskab: folden viste rundens trin i ${dobbelt.length} frames`)
+
+// 4. Runden glider ind i hoejde — ingen frame maa falde, og den skal naa frem.
+const hoejder = underAnkomst.map((k) => Number(k.haleHoejde)).filter((h) => Number.isFinite(h))
+for (let i = 1; i < hoejder.length; i += 1) {
+  if (hoejder[i] < hoejder[i - 1] - 0.5) {
+    brudt.push(`hale-hoejden faldt under ankomsten: ${hoejder[i - 1]} -> ${hoejder[i]} px`)
+    break
+  }
+}
+if (!hoejder.length || hoejder.at(-1) < 20) brudt.push(`hale-hoejden naaede ikke frem (sidste: ${hoejder.at(-1)} px)`)
+
+// 5. Efter turen er slut skal runden vaere afmonteret — og besvarelsen stadig staa.
+const sidste = slut.at(-1)
+if (sidste && sidste.runder !== 0) brudt.push(`runden blev ikke afmonteret efter turen (runder=${sidste.runder})`)
+if (sidste && sidste.svarSammeNode !== true) brudt.push('besvarelsen forsvandt da runden blev afmonteret')
+
+console.log('\n=== SAMLET ===')
+console.log(brudt.length ? `IKKE BESTAET (${brudt.length} krav brudt)\n  - ${brudt.join('\n  - ')}` : 'BESTAET — node, plads, ejerskab, glidning og afmontering holder')
 await browser.close()
+process.exit(brudt.length || fejl.length ? 1 : 0)

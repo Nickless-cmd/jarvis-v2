@@ -96,7 +96,11 @@ describe('code-modens fold lukker naar svaret findes', () => {
   it('falder tilbage til den gamle regel naar signalet ikke er givet', () => {
     // Kald uden `svarRuller` (fx andre flader) skal opfoere sig uaendret:
     // arbejde koerer naar strommen er i gang og svaret ikke er begyndt.
-    const view = render(<RaekkeTranskript blocks={TUR} streaming />)
+    // Fixturen maa ikke baere `final_answer`/`delivery`: testen handler om
+    // netop det tilfaelde hvor svaret IKKE er erklæret. En tekst der er
+    // stempl et som svar er per kontrakten begyndt, og saa er praemissen en anden.
+    const UDEN_SVAR: ContentBlock[] = [kald('bash'), { type: 'text', text: 'Arbejder stadig.' }]
+    const view = render(<RaekkeTranskript blocks={UDEN_SVAR} streaming />)
     expect(gruppeSkjult(view.container)).toBe(false)
   })
 })

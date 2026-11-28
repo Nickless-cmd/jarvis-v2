@@ -1,4 +1,4 @@
-import { fireEvent, render } from '@testing-library/react'
+import { render } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
 import { RaekkeTranskript } from './RaekkeTranskript'
 import type { ContentBlock } from '../../lib/sseProtocol'
@@ -29,21 +29,21 @@ describe('round lifecycle before paced synthesis', () => {
     expect(container.querySelector('.rv-svar')).toHaveTextContent('Answer A')
   })
 
-  it('restores faded outside rounds in their original slots when the head opens', () => {
+  // Codex' tidslinje gjorde den sene runde til et `rv-historisk-runde`-element
+  // inde i besvarelsen. Main's model ejer den som `rv-sen-runde` paa sin EGEN
+  // plads i svar-lanen — samme adfaerd, den model der faktisk renderer.
+  it('beholder den sene runde paa sin plads naar hovedet foldes ud', () => {
     const blocks: ContentBlock[] = [tool('a', true), { type: 'text', text: 'Answer A', phase: 'final_answer' },
       tool('b'), { type: 'text', text: 'Answer B', phase: 'final_answer' }]
     const { container, rerender } = render(<RaekkeTranskript blocks={blocks} streaming />)
-    const outside = container.querySelector('.rv-historisk-runde')!
-    const round = outside.querySelector('.rv-arbejdsrunde')!
-    fireEvent.click(round.querySelector('button')!)
+    const sen = container.querySelector('.rv-sen-runde')
+    expect(sen).not.toBeNull()
+    // Runden staar MELLEM de to synteser — dens oprindelige plads.
+    expect(sen!.previousElementSibling).toHaveTextContent('Answer A')
+    expect(sen!.nextElementSibling).toHaveTextContent('Answer B')
+
     rerender(<RaekkeTranskript blocks={blocks} streaming={false} finalAnswerStarted />)
-    expect(outside).toHaveAttribute('data-aaben', 'false')
-    fireEvent.click(container.querySelector('.rv-tur')!)
-    expect(container.querySelector('.rv-historisk-runde')).toBe(outside)
-    expect(outside.querySelector('.rv-arbejdsrunde')).toBe(round)
-    expect(round.querySelector('button')).toHaveAttribute('aria-expanded', 'true')
-    expect(outside).toHaveAttribute('data-aaben', 'true')
-    expect(outside.previousElementSibling).toHaveTextContent('Answer A')
-    expect(outside.nextElementSibling).toHaveTextContent('Answer B')
+    // Samme node efter turen er slut — pladsen og identiteten er bevaret.
+    expect(container.querySelector('.rv-sen-runde')).toBe(sen)
   })
 })

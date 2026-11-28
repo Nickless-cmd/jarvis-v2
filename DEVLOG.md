@@ -631,3 +631,73 @@ Verification on 2026-10-15:
   onboarding acknowledgement timing.
 
 No deployment, push, tag, package publication, or service restart was performed.
+
+## 2026-11-28 — Lifecycle contract integrated into main's presentation model
+
+The lifecycle contract is now the authoritative source of lifecycle *events*,
+while main's existing work-round presentation owns how those events are shown.
+Two models no longer compete for the chronology.
+
+**What was measured before changing anything.** `chatFlowModel.ts` was
+byte-identical to main (553 lines, zero diff): `plassering`, `kildeNoegl` and
+`slags` were never touched. The regression was in the consumer —
+`ChatFlowPresentation.tsx` had stopped reading `model.segmenter` and built
+`answerRoundTimeline` beside it. `RaekkeTranskript.tsx` had the same shape:
+main's `svarSektioner`, `svarSamles`, `senRunder` and `overdraget` were gone,
+replaced by an `answerTimeline` branch.
+
+**Restored from main's presentation layer.** `efterSegmenter`/`efterBlokke`
+(single ownership of tail rounds), `chat-flow-runder-efter` as its own
+container with `data-plassering="efter"`, the four-state lifetime
+(`live → aaben → kollapset → unmount`) driven by a per-segment callback ref and
+the container's real `transitionend`, the ordered branch with
+`explicitProtocol`/`codeVisibleBlocks`/`codeAnswerStarted`, and main's
+`svarSektioner`-based answer lane.
+
+**Integrated from the contract, surgically.** `terminalContentVisible` gates the
+work lane on the terminal delivery actually being visible rather than on
+`final_answer_start` having fired; `roundComplete` marks a round mechanically
+finished independently of the visual handover; `delivery` now breaks both the
+answer-document merge (`samletSvarMarkdown`) and the segment split
+(`byggSegmenter`), so a partial answer keeps its own node when the terminal
+delivery arrives.
+
+**`answerRoundTimeline` removed.** Measured: zero production readers — only its
+own unit test and a comment. It was the competing chronology owner, so the
+module and its test are deleted. The behaviour it guarded (chronological
+placement between partial answers, stable node identity) is now covered by
+`chatFlowModel.segmenter.test.ts`, `RaekkeTranskript.nyRundeEfterSvar.test.tsx`
+and `ChatFlowPresentation.workRounds.test.tsx`.
+
+**Two real defects the tests found.** `samletSvarMarkdown` merged adjacent text
+blocks across a `delivery` boundary, so a stale partial inherited the new
+block's container and read as the answer. `byggSegmenter` did the same at the
+segment level. Both now break on the delivery promise.
+
+**The acceptance harness could not see the DOM.** `maal-oplevelse.mjs` queried
+`[data-segment="besvarelse"]`, an attribute no commit has ever set in
+`ChatFlowPresentation.tsx` (`git log -S` finds none). It returned "could not
+find two answers" for both container heights — a green-looking gate that could
+never fail. The ordered branch now carries the attribute the README documents,
+but the harness's A/round/B scenario only exists in that branch, and
+`codeVisibleBlocks` filters the first answer and all tool calls out of it, so
+the measurement is still not meaningful there. Recorded as a defect rather than
+papered over.
+
+`maal-ekstra-runde.mjs` measured the right things but had no verdict — only
+`page.on('pageerror')` — so its exit 0 proved nothing. It now fails on the four
+requirements its own documentation states (answer node and its direct child
+survive, tail container sits after the answer, no double ownership, height
+glides in) plus unmount after the turn. Negative control: flipping one
+requirement produced exit 1 with exactly that requirement named.
+
+**Verification.**
+- `node_modules/.bin/tsc --noEmit`: 0 errors.
+- Full Desk suite: 496 test files passed, 12 skipped; 3,799 tests passed, 33
+  skipped; 0 failed.
+- `npm run build:renderer` and `npm run build:web`: both exit 0.
+- Chromium acceptance (`maal-ekstra-runde.mjs`): PASSED. Answer node and its
+  direct child stable through every frame; tail container after the answer;
+  height 0 → 2.3 → 26.8 → 41.13 → 56.22 → 65.55 → 70.97 → 73.69 → 74.34 →
+  74.39 px with no falling frame; `gruppeHarTrin` false throughout; unmounted
+  after the turn with the answer still standing.

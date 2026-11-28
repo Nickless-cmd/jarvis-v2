@@ -1,4 +1,4 @@
-import { fireEvent, render } from '@testing-library/react'
+import { render } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 import { ChatFlowPresentation } from './ChatFlowPresentation'
 import type { ContentBlock } from '../../lib/sseProtocol'
@@ -8,68 +8,72 @@ vi.mock('../../lib/useChatPacedBlocks', () => ({ useChatPacedBlocks: (blocks: Co
 const tool = (id: string, complete = false): ContentBlock => ({
   type: 'tool_use', id, name: 'bash', input: { command: id }, status: 'done', roundComplete: complete,
 })
+const svar = (id: string, text: string): ContentBlock => ({
+  type: 'text', phase: 'final_answer', text, delivery: 'terminal', blokId: id,
+})
 
 function view(blocks: ContentBlock[], streaming = true) {
   return <ChatFlowPresentation blocks={blocks} streaming={streaming} status={streaming ? 'working' : 'done'}
-    mode="living" density="compact" finalAnswerStarted={false} />
+    mode="living" density="compact" finalAnswerStarted={streaming} />
 }
 
-describe('chat work rounds shared by Desk and browser', () => {
-  it('keeps round identity, synthesis position and manual folds through main-fold toggles', () => {
-    const { container, rerender } = render(view([tool('a')]))
-    fireEvent.click(container.querySelector('.rv-tur')!)
-    fireEvent.click(container.querySelector('.rv-tur')!)
-    const first = container.querySelector('.rv-arbejdsrunde[data-round-id="a"]')!
-    expect(first).toHaveClass('rv-arbejdsrunde')
-    expect(first).toHaveAttribute('data-aktiv-runde')
-    fireEvent.click(first.querySelector('button')!)
-    const blocks: ContentBlock[] = [tool('a', true), { type: 'text', phase: 'commentary', text: 'Synthesis' }]
-    rerender(view(blocks))
-    expect(first).not.toHaveAttribute('data-aktiv-runde')
-    const synthesis = container.querySelector('.rv-mellem')!
-    rerender(view([...blocks, tool('b')]))
-    expect(container.querySelector('.rv-arbejdsrunde[data-round-id="a"]')).toBe(first)
-    expect(container.querySelector('.rv-mellem')).toBe(synthesis)
-    fireEvent.click(container.querySelector('.rv-tur')!)
-    fireEvent.click(container.querySelector('.rv-tur')!)
-    expect(container.querySelector('.rv-arbejdsrunde[data-round-id="a"]')).toBe(first)
-    expect(first.querySelector('button')).toHaveAttribute('aria-expanded', 'true')
-    expect(container.querySelector('.toolgroup')).toBeNull()
-  })
-
-  it('restores faded rounds between partial answers in their original transcript slots', () => {
-    const blocks: ContentBlock[] = [tool('a', true),
-      { type: 'text', phase: 'final_answer', text: 'Answer A' }, tool('b'),
-      { type: 'text', phase: 'final_answer', text: 'Answer B' }]
+/**
+ * Arbejdsrundevisningen er main's segmentmodel, ikke Codex' tidslinje.
+ *
+ * Codex byggede `answerRoundTimeline` ved siden af `deriveChatFlow` og lagde den
+ * ind i svar-lanen. To modeller ejede kronologien, og hale-runden endte som et
+ * `rv-historisk-runde`-element inde i besvarelsen. Her maales den model der
+ * faktisk ejer fladen: `plassering` i segmentet, `chat-flow-runder-efter` som
+ * selvstaendig container, og `blokId` som stabil identitet.
+ */
+describe('arbejdsrunder paa den fælles flade', () => {
+  it('holder runde-identitet, syntesens plads og den stabile blokidentitet', () => {
+    const blocks: ContentBlock[] = [tool('a', true), svar('a1', 'Answer A'), tool('b')]
     const { container, rerender } = render(view(blocks))
-    const outside = container.querySelector('.rv-historisk-runde')!
-    const round = outside.querySelector('.rv-arbejdsrunde')!
-    fireEvent.click(round.querySelector('button')!)
-    expect(outside.previousElementSibling).toHaveTextContent('Answer A')
-    expect(outside.nextElementSibling).toHaveTextContent('Answer B')
+
+    const efter = container.querySelector('[data-runder-efter]')
+    expect(efter).not.toBeNull()
+    const runde = efter!.querySelector('[data-segment="runde"]')
+    expect(runde).toHaveAttribute('data-plassering', 'efter')
+    expect(runde).toHaveAttribute('data-levetid', 'live')
+
+    // Syntesen staar i svar-lanen — den ejer sin egen plads, ikke hale-containeren.
+    const tekst = container.querySelector('[data-content-id="a1"]')
+    expect(tekst).toHaveTextContent('Answer A')
+    expect(efter).not.toContainElement(tekst as HTMLElement)
+
     rerender(view(blocks, false))
-    expect(outside).toHaveAttribute('data-aaben', 'false')
-    fireEvent.click(container.querySelector('.rv-tur')!)
-    expect(container.querySelector('.rv-historisk-runde')).toBe(outside)
-    expect(outside).toHaveAttribute('data-aaben', 'true')
-    expect(outside.querySelector('.rv-arbejdsrunde')).toBe(round)
-    expect(round.querySelector('button')).toHaveAttribute('aria-expanded', 'true')
+    expect(container.querySelector('[data-runder-efter]')).toBe(efter)
+    expect(container.querySelector('[data-content-id="a1"]')).toBe(tekst)
   })
 
-})
+  it('beholder hale-runden i sin egen container gennem levetids-skiftet', () => {
+    const blocks: ContentBlock[] = [tool('a', true), svar('a1', 'Answer A'), tool('b'), svar('b1', 'Answer B')]
+    const { container, rerender } = render(view(blocks))
+    const efter = container.querySelector('[data-runder-efter]')!
+    const runde = efter.querySelector('[data-segment="runde"]')!
+    expect(runde).toHaveAttribute('data-levetid', 'live')
 
-it('keeps a partial answer container when a distinct terminal delivery starts and stops', () => {
-  const partial: ContentBlock = { type: 'text', text: 'Partial A.', phase: 'final_answer', blokId: 'partial' }
-  const terminal: ContentBlock = { type: 'text', text: 'Final answer.', phase: 'final_answer',
-    delivery: 'terminal', blokId: 'terminal' }
-  const { container, rerender } = render(view([partial]))
-  const original = container.querySelector('[data-content-id="partial"]')
-  expect(original).not.toBeNull()
-  rerender(view([partial, terminal]))
-  expect(container.querySelector('[data-content-id="partial"]')).toBe(original)
-  expect(original).toHaveTextContent('Partial A.')
-  expect(original).not.toHaveTextContent('Final answer.')
-  expect(container.querySelector('[data-content-id="terminal"]')).toHaveTextContent('Final answer.')
-  rerender(view([partial, terminal], false))
-  expect(container.querySelector('[data-content-id="partial"]')).toBe(original)
+    rerender(view(blocks, false))
+    expect(container.querySelector('[data-runder-efter]')).toBe(efter)
+    expect(container.querySelector('[data-segment="runde"]')).toBe(runde)
+    // Besvarelsen har sin egen stabile container — den blev ikke revet ned.
+    expect(container.querySelector('[data-content-id="a1"]')).toHaveTextContent('Answer A')
+  })
+
+  it('holder en delvis besvarelse i live naar en terminal levering ankommer', () => {
+    const partial: ContentBlock = { type: 'text', text: 'Partial A.', phase: 'final_answer', blokId: 'partial' }
+    const terminal: ContentBlock = { type: 'text', text: 'Final answer.', phase: 'final_answer',
+      delivery: 'terminal', blokId: 'terminal' }
+    const { container, rerender } = render(view([partial]))
+    const original = container.querySelector('[data-content-id="partial"]')
+    expect(original).not.toBeNull()
+    rerender(view([partial, terminal]))
+    expect(container.querySelector('[data-content-id="partial"]')).toBe(original)
+    expect(original).toHaveTextContent('Partial A.')
+    expect(original).not.toHaveTextContent('Final answer.')
+    expect(container.querySelector('[data-content-id="terminal"]')).toHaveTextContent('Final answer.')
+    rerender(view([partial, terminal], false))
+    expect(container.querySelector('[data-content-id="partial"]')).toBe(original)
+  })
 })

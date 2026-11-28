@@ -1,0 +1,68 @@
+"""Project runtime lifecycle and content roles onto every visible SSE channel."""
+from __future__ import annotations
+
+import json
+from functools import wraps
+
+from core.services.visible_content_phases import ContentPhaseStream
+from core.services.visible_run_wire import _sse
+
+
+def work_content_stream(function):
+    """Classify work output incrementally; only runtime commitment permits delivery.
+
+    The scanner understands partial-answer declarations. It cannot close work,
+    create a delivery commitment or infer one from provider/transport completion.
+    """
+    @wraps(function)
+    async def wrapped(*args, **kwargs):
+        scanner = ContentPhaseStream()
+        committed = False
+        run_id = str(getattr(args[0], 'run_id', '') if args else '')
+        source = function(*args, **kwargs)
+        def encode(parts, payload):
+            for phase, text in parts:
+                yield _sse('delta', {**payload, 'phase': phase, 'delta': text})
+        try:
+            async for chunk in source:
+                lines = chunk.splitlines()
+                event = next((line[7:] for line in lines if line.startswith('event: ')), '')
+                raw = next((line[6:] for line in lines if line.startswith('data: ')), '')
+                payload = json.loads(raw) if raw else {}
+                run_id = str(payload.get('run_id') or run_id)
+                if event == 'delta':
+                    terminal = payload.get('delivery') == 'terminal'
+                    if terminal and not committed:
+                        raise RuntimeError('terminal text emitted without runtime delivery commitment')
+                    if terminal:
+                        # The committed finalizer already sanitizes protocol bytes.
+                        # Re-scanning here could hold whitespace and lose its delivery role.
+                        yield _sse('delta', {**payload, 'phase': 'final_answer'})
+                        continue
+                    parts = scanner.feed(str(payload.get('delta') or ''))
+                    if payload.get('phase') in ('commentary', 'final_answer'):
+                        parts = [(payload['phase'], text) for _, text in parts]
+                    yield_parts = encode(parts, payload)
+                    for frame in yield_parts:
+                        yield frame
+                    continue
+                if committed and (event in ('tool_call', 'tool_result', 'round_complete') or
+                                  (event == 'working_step' and payload.get('er_vaerktoej'))):
+                    raise RuntimeError('tool work emitted after runtime delivery commitment')
+                reset = event in ('delivery_committed', 'done', 'round_complete') or (
+                    event == 'working_step' and (payload.get('er_vaerktoej') or
+                        (payload.get('action') == 'thinking' and not payload.get('tool_id'))))
+                if reset:
+                    for frame in encode(scanner.flush(), {'type': 'delta', 'run_id': run_id}):
+                        yield frame
+                    scanner = ContentPhaseStream()
+                if event == 'delivery_committed':
+                    if committed:
+                        raise RuntimeError('runtime attempted a second delivery commitment')
+                    committed = True
+                if event == 'run':
+                    chunk = _sse(event, {**payload, 'lifecycle_contract': 2})
+                yield chunk
+        finally:
+            await source.aclose()
+    return wrapped

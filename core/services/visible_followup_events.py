@@ -14,7 +14,7 @@ backward compatibility — import from either module.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Iterator, Protocol, runtime_checkable
 
 
@@ -92,6 +92,8 @@ class FollowupDone:
     finish_reason: str = ""
     # Raw DSML requested a tool while structured tool calls were unavailable.
     pending_tool_intent: bool = False
+    # Native transport usage; OpenAI-compatible adapters own their ledger entry.
+    usage: dict[str, int] = field(default_factory=dict)
 
 
 @dataclass(frozen=True, slots=True)

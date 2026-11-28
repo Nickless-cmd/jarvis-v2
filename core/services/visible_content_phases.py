@@ -1,0 +1,167 @@
+"""Incremental content roles shared by every visible provider and persistence.
+
+Declarations classify partial answers, never terminal runtime intent. Work defaults
+are explicit commentary; the runtime's separate delivery call owns terminal text.
+Only line-start declarations outside fenced code are protocol. No prose is buffered.
+"""
+from __future__ import annotations
+
+import re
+
+_MARKERS = {'[[jarvis:answer]]': 'final_answer', '[[jarvis:commentary]]': 'commentary'}
+_FENCE = re.compile(r'^ {0,3}(`{3,}|~{3,})(.*)$')
+
+
+class ContentPhaseStream:
+    """Hold only a possible declaration prefix; emit ordinary text immediately."""
+
+    def __init__(self) -> None:
+        self.phase = 'commentary'
+        self.pending = ''
+        self.line = ''
+        self.line_start = True
+        self.fence = ''
+
+    def feed(self, text: str) -> list[tuple[str, str]]:
+        out: list[tuple[str, str]] = []
+        literal: list[str] = []
+        def emit():
+            if literal:
+                out.append((self.phase, ''.join(literal)))
+                literal.clear()
+        for char in text:
+            if self.pending or (self.line_start and not self.fence and char == '['):
+                self.pending += char
+                if any(marker.startswith(self.pending) for marker in _MARKERS):
+                    if self.pending in _MARKERS:
+                        emit()
+                        self.phase = _MARKERS[self.pending]
+                        self.pending = ''
+                        self.line_start = False
+                    continue
+                literal.append(self.pending)
+                self.line = self.pending[:512]
+                self.line_start = False
+                self.pending = ''
+            else:
+                literal.append(char)
+                if char != '\n' and len(self.line) < 512:
+                    self.line += char
+                self.line_start = False
+            if char == '\n':
+                match = _FENCE.match(self.line)
+                if match:
+                    run, suffix = match.groups()
+                    if not self.fence:
+                        self.fence = run
+                    elif run[0] == self.fence[0] and len(run) >= len(self.fence) and not suffix.strip():
+                        self.fence = ''
+                self.line = ''
+                self.line_start = True
+        emit()
+        return out
+
+    def flush(self) -> list[tuple[str, str]]:
+        pending, self.pending = self.pending, ''
+        return [(self.phase, pending)] if pending and not pending.startswith('[[jarvis:') else []
+
+
+def project_work_blocks(blocks: list[dict]) -> list[dict]:
+    """Persist explicit partials without inferring terminality from their position."""
+    result: list[dict] = []
+    for block in blocks:
+        if block.get('type') != 'text':
+            result.append(block)
+            continue
+        parser = ContentPhaseStream()
+        for phase, text in parser.feed(str(block.get('text') or '')) + parser.flush():
+            if text:
+                result.append({**block, 'text': text, 'phase': phase})
+    return result
+
+
+class WorkContentProjection:
+    """Canonical source-order work blocks, using the same incremental content parser.
+
+    Invocation boundaries reset only content role. Tool announcements fix ownership
+    before results, and settlement fills the same identities instead of moving text.
+    This projection supplies content_json; the old reconstruction is compatibility only.
+    """
+
+    def __init__(self) -> None:
+        from core.services.visible_tool_echo import ToolEchoFilter
+        self.echo = ToolEchoFilter()
+        self.blocks: list[dict] = []
+        self.parser = ContentPhaseStream()
+        self.text_index: int | None = None
+        self.thinking_index: int | None = None
+
+    def _append(self, parts: list[tuple[str, str]]) -> None:
+        for phase, text in parts:
+            if not text:
+                continue
+            block = self.blocks[self.text_index] if self.text_index is not None else None
+            if block is not None and block.get('phase') == phase:
+                block['text'] += text
+            else:
+                self.text_index = len(self.blocks)
+                self.blocks.append({'type':'text', 'text':text, 'phase':phase})
+
+    def add_text(self, text: str) -> None:
+        self.thinking_index = None
+        self._append(self.parser.feed(self.echo.feed(text)))
+
+    def start_round(self) -> None:
+        from core.services.visible_tool_echo import ToolEchoFilter
+        self._append(self.parser.feed(self.echo.flush()))
+        self.echo = ToolEchoFilter()
+        self._append(self.parser.flush())
+        self.parser = ContentPhaseStream()
+        self.text_index = None
+        self.thinking_index = None
+
+    def announce_tool(self, call: dict | None) -> None:
+        self.start_round()
+        if not call or not call.get('id'):
+            return
+        import json
+        function = call.get('function') or {}
+        arguments = function.get('arguments', call.get('input', {}))
+        if isinstance(arguments, str):
+            try:
+                arguments = json.loads(arguments)
+            except (ValueError, TypeError):
+                arguments = {}
+        tid = str(call['id'])
+        if not any(block.get('type') == 'tool_use' and block.get('id') == tid for block in self.blocks):
+            self.blocks.append({'type':'tool_use', 'id':tid,
+                'name':str(function.get('name') or call.get('name') or 'tool'),
+                'input':arguments if isinstance(arguments, dict) else {}})
+
+    def add_thinking(self, text: str) -> None:
+        if self.thinking_index is None:
+            self.thinking_index = len(self.blocks)
+            self.blocks.append({'type':'thinking', 'thinking':''})
+        self.blocks[self.thinking_index]['thinking'] += text
+
+    def settle_tools(self, calls: list[dict], results: list[dict]) -> None:
+        for call in calls:
+            tid = str(call.get('id') or '')
+            block = next((b for b in self.blocks if b.get('type') == 'tool_use' and b.get('id') == tid), None)
+            if block is None:
+                self.announce_tool(call)
+                block = self.blocks[-1] if tid else None
+            if block is not None:
+                block.update({'input':call.get('input') or {}, **({'round_id':call['round_id']} if call.get('round_id') else {})})
+        for result in results:
+            tid = result.get('tool_use_id')
+            block = next((b for b in self.blocks if b.get('type') == 'tool_result' and b.get('tool_use_id') == tid), None)
+            if block is None:
+                self.blocks.append({'type':'tool_result', **result})
+            else:
+                block.update(result)
+
+    def snapshot(self) -> list[dict]:
+        self._append(self.parser.feed(self.echo.flush()))
+        self._append(self.parser.flush())
+        return [dict(block) for block in self.blocks]

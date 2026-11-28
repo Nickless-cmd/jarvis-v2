@@ -22,7 +22,7 @@ import time
 # som helst — går i gulvet.» Den kostede to fejlslagne forsøg dér også.
 logger = logging.getLogger("uvicorn.error")
 from datetime import UTC, datetime
-from dataclasses import dataclass, field
+from dataclasses import dataclass, replace, field
 from typing import AsyncIterator
 from uuid import uuid4
 
@@ -1213,6 +1213,10 @@ def _handle_compact_command(run: "VisibleRun") -> str:
         return f"Komprimering mislykkedes: {exc}"
 
 
+from core.services.visible_lifecycle_stream import work_content_stream  # noqa: E402
+
+
+@work_content_stream
 async def _stream_visible_run(
     run: VisibleRun,
     *,
@@ -1534,7 +1538,7 @@ async def _stream_visible_run(
     # (core/services/visible_turn_accumulator.py). Udskilt 2026-09-09 efter Boy
     # Scout-reglen — fem loese variabler og fire lukninger blev ét objekt.
     from core.services.visible_turn_accumulator import TurnAccumulator
-    _turn = TurnAccumulator(kilder=_turn_kilder)
+    _turn = TurnAccumulator(kilder=_turn_kilder, content_protocol=True)
 
     # Akkumuleret first-pass-tekst + degenerations-vagt i ét objekt
     # (core/services/visible_first_pass_text.py).
@@ -1740,8 +1744,8 @@ async def _stream_visible_run(
                     # loggen tools, _trust_interleave faldt, og hele turen røg i
                     # fallback — tools først, ét samlet tekstblok til sidst.
                     # Præcis den fejl Bjørn så efter streaming (2026-09-02).
-                    for _ in (item.tool_calls or [None]):
-                        _turn.note_tool()
+                    for _call in (item.tool_calls or [None]):
+                        _turn.note_tool(_call)
                     _turn.close_segment()
                     continue
                 if isinstance(item, VisibleModelStreamDone):
@@ -2601,6 +2605,7 @@ async def _stream_visible_run(
                     _agentic_temp, _agentic_top_p = 0.3, 0.9
                 for _agentic_round in range(_AGENTIC_MAX_ROUNDS):
                     _run_stage = f"agentic_round_{_agentic_round + 1}"
+                    _turn.start_model_round()
                     # LUKKER PROCESSEN? Så stop her, ved rundegrænsen.
                     #
                     # Målt 11/9-2026: uden dette kørte turen runde 3 → 10 EFTER
@@ -3333,8 +3338,8 @@ async def _stream_visible_run(
                                 continue
                             if isinstance(_a_item, _vf.FollowupToolCalls):
                                 _a_tool_calls.extend(_a_item.tool_calls)
-                                for _ in (_a_item.tool_calls or [None]):
-                                    _turn.note_tool()
+                                for _call in (_a_item.tool_calls or [None]):
+                                    _turn.note_tool(_call)
                                 _turn.close_segment()
                                 continue
                             if isinstance(_a_item, _vf.FollowupFailed):
@@ -5152,211 +5157,26 @@ async def _stream_visible_run(
 
                 # ── End agentic loop ───────────────────────────────────────────────
 
+                from core.services.visible_delivery import complete_delivery
+                async for _delivery_frame in complete_delivery(
+                    replace(run, provider=_active_provider, model=_active_model),
+                    turn=_turn, outcome=_outcome_state, controller=controller,
+                    work_text=''.join(_a_parts), reason='agentic-continuation-policy-closed',
+                    base_messages=base_messages, exchanges=_followup_exchanges,
+                    tool_scope=tool_scope or '',
+                ):
+                    visible_output_text = _turn.delivery_text or ''.join(_all_followup_parts)
+                    yield _delivery_frame
+
                 # Autonomous runs: only use the final round's text so the
                 # persisted message is a clean summary, not all intermediate
                 # tool-call reasoning concatenated together.
                 # Interactive runs: stream everything (already yielded live).
-                if run.autonomous:
-                    followup_text = "".join(_a_parts).strip()
-                else:
-                    followup_text = "".join(_all_followup_parts).strip()
-
+                followup_text = _turn.delivery_text or (
+                    ''.join(_a_parts) if run.autonomous else ''.join(_all_followup_parts)
+                ).strip()
                 if not followup_text:
-                    # No follow-up text from the provider-specific agentic loop.
-                    # Fall back to the
-                    # first-pass text — already streamed live to the user via
-                    # VisibleModelDelta — as the persisted assistant message.
-                    # If the first pass was tool-calls-only with no prose,
-                    # followup_text stays empty and _persist_session_assistant_message
-                    # declines to persist. NEVER emit synthetic internal
-                    # markers like "[Completed: ...]" to the user.
-                    followup_text = (getattr(result, "text", "") or "").strip()
-
-                if not followup_text:
-                    # I1-heal (2026-06-30 — DEN ægte cutoff-rod): thinking-modeller
-                    # (deepseek-v4-flash/v4-pro/reasoner) lægger NOGLE GANGE hele svaret i
-                    # reasoning mens content er tomt. Reasoning-deltaerne ER streamet til
-                    # klienten (brugeren SÅ teksten), men content-accumulatoren var tom →
-                    # falsk empty_completion → fallback wiper det ægte svar. Sidste udvej:
-                    # surfacér det akkumulerede reasoning (denne runde + first-pass) som svaret.
-                    _reasoning_join = "".join(_all_followup_reasoning_parts).strip()
-                    if not _reasoning_join:
-                        _reasoning_join = str(getattr(result, "reasoning_content", "") or "").strip()
-                    if _reasoning_join:
-                        try:
-                            from core.services.visible_model import (
-                                _reasoning_fallback_text,
-                                _observe_content_empty_thinking_fallback,
-                            )
-                            followup_text = _reasoning_fallback_text(
-                                _reasoning_join,
-                                finish_reason="length" if _a_truncated else "stop",
-                            )
-                            if followup_text:
-                                _observe_content_empty_thinking_fallback(
-                                    run.provider, run.model, "agentic_followup", len(_reasoning_join),
-                                )
-                        except Exception:
-                            followup_text = "" if _a_truncated else _reasoning_join
-
-                if not followup_text:
-                    # #1453-RESCUE (2026-06-30 — verificeret DeepSeek-bug): thinking-
-                    # modellerne (v4-flash/v4-pro/reasoner) returnerer INTERMITTENT helt
-                    # tomt efter tool-kald (content+reasoning tomme, HTTP 200) og bliver
-                    # ved at være tomme ved retry i SAMME thinking-kontekst (GitHub
-                    # DeepSeek-V3 #1453). Eneste kendte kur = omgå thinking-maskineriet.
-                    # Kør ÉN frisk syntese-runde med non-thinking deepseek-chat (force-
-                    # prose, fuld tool-kontekst). Rent additivt: kun når loopet ALLEREDE
-                    # endte tomt EFTER tool-kald; værste fald er rescue også tom → vi
-                    # falder igennem til de eksisterende fallbacks. Idempotent (ingen
-                    # tools eksekveres). await via to_thread så event-loopet ikke blokeres.
-                    # HARNESS-FINALIZE lag 2b (Bjørn 4. jul): PROVIDER-AGNOSTISK. Var
-                    # der tool-kald men endte turen tom, kør ÉT tool-frit syntese-kald
-                    # der TVINGER prosa fra HVILKEN SOM HELST lane (fjerner tools fysisk +
-                    # eksplicit finalize-instruktion). synthesize_final_answer swapper
-                    # selv deepseek-thinking→chat (#1453). Var før KUN deepseek → ollama/
-                    # kimi/glm/copilot/codex fik aldrig et syntese-forsøg og faldt direkte
-                    # til en tom-note. Nu får alle lanes et ægte svar-forsøg her.
-                    _fu_ex_r = locals().get("_followup_exchanges") or []
-                    _had_tools_r = any(
-                        getattr(_ex, "tool_calls", None) for _ex in _fu_ex_r)
-                    if _had_tools_r:
-                        from core.services import visible_post_tool_synthesis as _vps
-                        _rescued = ""
-                        # Skrubningen bor i `visible_synthesis_stream` — ÉT
-                        # sted for begge syntese-strømme. To kopier af en
-                        # skrubning driver fra hinanden, og det var præcis
-                        # sådan fejlen opstod: tre skrub-steder blev til ét,
-                        # fordi ingen af dem var den samme kode.
-                        from core.services import visible_synthesis_stream as _vss
-                        try:
-                            async for _s in _vss.skrubbet_syntese(
-                                _vps.stream_final_synthesis(
-                                    provider=run.provider, model=run.model,
-                                    base_messages=locals().get("base_messages") or [],
-                                    exchanges=_fu_ex_r,
-                                ),
-                                delta_klasse=_vps.SynthesisDelta,
-                            ):
-                                if isinstance(_s, _vss.SyntesFacit):
-                                    _rescued = _s.tekst
-                                elif not run.autonomous:
-                                    yield _sse("delta", {
-                                        "type": "delta", "run_id": run.run_id,
-                                        "delivery": "terminal",
-                                        "delta": _s.tekst,
-                                    })
-                        except Exception:
-                            _rescued = ""
-                        if _rescued:
-                            followup_text = _rescued
-                            _observe_streamed_text_recovered(
-                                run, chars=len(_rescued), source="finalize_synthesis")
-
-                if not followup_text:
-                    # DAG-ÉT DIVERGENS-FIX (sidste udvej, agentisk gren): hvis
-                    # first-pass streamede ægte prosa (brugeren SÅ den) men den
-                    # senere followup-runde endte tom OG result.text/reasoning også
-                    # var tomme, så er de streamede first-pass-bytes stadig det
-                    # eneste sande billede af hvad brugeren så. Genbrug dem frem for
-                    # at lade fallback'en wipe svaret. Spejler first-pass-stien
-                    # (~4125). No-op hvis intet streamede.
-                    _streamed_fp_ag = str(_fp_text.text or "").strip()
-                    if _streamed_fp_ag:
-                        followup_text = _streamed_fp_ag
-                        _observe_streamed_text_recovered(
-                            run, chars=len(_fp_text), source="agentic_first_pass_stream",
-                        )
-
-                # ── Tavs cut-off-vagt (2026-06-23, udvidet) ────────────────────
-                # Provider-AGNOSTISK fejlklasse (Bjørn: "cutter random på tværs af
-                # ALLE modeller/providers"): et 'completed' run der IKKE producerede
-                # et ÆGTE svar. To former, begge verificeret via rå-SSE-reproduktion:
-                #   1) tom-efter-tools — first-pass kaldte et tool, followup-runden
-                #      gav 0 tokens → followup_text faldt tilbage til placeholderen
-                #      "[tool calls only]" (linje ~1680) → IKKE tom → glap forbi den
-                #      gamle guard → persist afviste markøren → tavst hæng.
-                #   2) helt-tom first-pass — provideren returnerede intet (ingen tekst,
-                #      ingen tools) → _followup_exchanges tomt → tool-gaten fejlede.
-                # Transient (samme tur lykkes nogle gange). Nu: behandl placeholder
-                # SOM tom + fyr uanset tools → ALDRIG tavst; bruger får ÉT svar +
-                # Centralen ser klassen. (Den ægte kur = retry; foreslået separat.)
-                _real_answer = str(followup_text or "").strip()
-                if _real_answer in ("[tool calls only]", "[Completed]", "[tool calls only]."):
-                    _real_answer = ""
-                try:
-                    from core.services.post_tool_answer_guard import (
-                        is_hollow_post_tool_answer,
-                        should_replace_with_synthesis,
-                    )
-                    _fu_ex_guard = locals().get("_followup_exchanges") or []
-                    if is_hollow_post_tool_answer(_real_answer, _fu_ex_guard):
-                        from core.services import visible_post_tool_synthesis as _vps
-                        _synth_guard = ""
-                        from core.services import visible_synthesis_stream as _vss
-                        async for _s in _vss.skrubbet_syntese(
-                            _vps.stream_final_synthesis(
-                                provider=run.provider, model=run.model,
-                                base_messages=locals().get("base_messages") or [],
-                                exchanges=_fu_ex_guard,
-                                min_chars=max(24, len(_real_answer.strip()) + 12),
-                            ),
-                            delta_klasse=_vps.SynthesisDelta,
-                        ):
-                            if isinstance(_s, _vss.SyntesFacit):
-                                _synth_guard = _s.tekst
-                            elif not run.autonomous:
-                                yield _sse("delta", {
-                                    "type": "delta", "run_id": run.run_id,
-                                    "delivery": "terminal",
-                                    "delta": _s.tekst,
-                                })
-                        if should_replace_with_synthesis(_real_answer, _synth_guard):
-                            followup_text = _synth_guard
-                            _real_answer = _synth_guard
-                except Exception:
-                    pass
-                if not _real_answer and _outcome_state.status == "completed":
-                    _fu_ex = locals().get("_followup_exchanges") or []
-                    _tools_ct = sum(len(getattr(_ex, "tool_calls", []) or [])
-                                    for _ex in _fu_ex)
-                    try:
-                        from core.services import followup_observer as _fu_obs
-                        _fu_obs.note_empty_completion(
-                            run.run_id, provider=run.provider, model=run.model,
-                            rounds=locals().get("_agentic_round", -1) + 1,
-                            tools_executed=_tools_ct,
-                            session_id=run.session_id or "", path="agentic_block")
-                    except Exception:
-                        pass
-                    # KORRELATION: loop-lag ved cutoff (samme spørgsmål — sultning?).
-                    try:
-                        from core.services.central_loop_lag import recent_peak_ms as _lag_ag
-                        from core.services.central_core import central as _c_ag
-                        _c_ag().observe({
-                            "cluster": "stream", "nerve": "cutoff_at_loop_lag",
-                            "run_id": str(run.run_id or ""), "provider": str(run.provider or ""),
-                            "model": str(run.model or ""), "path": "agentic_block",
-                            "loop_lag_peak_ms": round(_lag_ag(10.0), 1),
-                        })
-                    except Exception:
-                        pass
-                    if _tools_ct:
-                        _empty_cutoff_note = (
-                            "Jeg kørte værktøjerne, men nåede ikke at formulere et "
-                            "færdigt svar. Sig til, så fortsætter jeg derfra.")
-                    else:
-                        _empty_cutoff_note = (
-                            "Jeg fik ikke formuleret et svar den gang — spørg mig "
-                            "gerne igen.")
-                    # Kun interaktive runs får en synlig fallback (autonome må gerne
-                    # ende tomt uden at persistere støj); nerven fyrer i begge.
-                    if not run.autonomous:
-                        yield _sse("delta", {
-                            "type": "delta", "run_id": run.run_id,
-                            "delta": _empty_cutoff_note,
-                        })
-                        followup_text = _empty_cutoff_note
+                    followup_text = str(getattr(result, 'text', '') or '').strip()
 
                 if _outcome_state.status == "interrupted":
                     _resume_note = (
@@ -5734,18 +5554,14 @@ async def _stream_visible_run(
 
         all_capabilities = capability_plan.get("all_capabilities") or []
         if all_capabilities:
-            for planned_step in _planned_visible_capability_steps(
-                run,
-                all_capabilities=all_capabilities,
-                step_offset=100,
+            from core.services.visible_capability_round import stream_capability_round
+            _cap_batch = {}
+            async for frame in stream_capability_round(
+                run, entries=all_capabilities, offset=100, turn=_turn, out=_cap_batch,
             ):
-                yield _sse("working_step", planned_step)
-            capability_results, any_executed, capability_events = _execute_visible_capability_entries(
-                run,
-                all_capabilities=all_capabilities,
-            )
-            for event in capability_events:
-                yield _sse("capability", event)
+                yield frame
+            capability_results = _cap_batch['results']
+            any_executed = _cap_batch['executed']
 
             _update_visible_execution_trace(
                 run,
@@ -5808,21 +5624,14 @@ async def _stream_visible_run(
                     second_pass_plan = _extract_capability_plan(followup_result.text)
                     second_pass_caps = second_pass_plan.get("all_capabilities") or []
                     if second_pass_caps:
-                        for planned_step in _planned_visible_capability_steps(
-                            run,
-                            all_capabilities=second_pass_caps,
-                            step_offset=200,
+                        _cap_batch = {}
+                        async for frame in stream_capability_round(
+                            run, entries=second_pass_caps, offset=200, turn=_turn, out=_cap_batch,
                         ):
-                            yield _sse("working_step", planned_step)
-                        followup_capability_results, followup_any_executed, followup_events = (
-                            _execute_visible_capability_entries(
-                                run,
-                                all_capabilities=second_pass_caps,
-                            )
-                        )
+                            yield frame
+                        followup_capability_results = _cap_batch['results']
+                        followup_any_executed = _cap_batch['executed']
                         capability_results.extend(followup_capability_results)
-                        for event in followup_events:
-                            yield _sse("capability", event)
                         if followup_any_executed:
                             yield _sse(
                                 "working_step",
@@ -5980,6 +5789,17 @@ async def _stream_visible_run(
             except Exception:
                 pass
 
+        from core.services.visible_delivery import complete_delivery
+        async for _delivery_frame in complete_delivery(
+            run, turn=_turn, outcome=_outcome_state, controller=controller,
+            work_text=visible_output_text, reason='first-pass-and-capability-policy-closed',
+            tool_scope=tool_scope or '',
+        ):
+            visible_output_text = _turn.delivery_text or visible_output_text
+            yield _delivery_frame
+        if _turn.delivery_text:
+            visible_output_text = _turn.delivery_text
+
         from core.services.visible_run_cost import bogfoer_koerslens_omkostning
         bogfoer_koerslens_omkostning(
             run,
@@ -6014,7 +5834,7 @@ async def _stream_visible_run(
                 "lane": run.lane,
                 "provider": run.provider,
                 "model": run.model,
-                "status": "completed",
+                "status": _outcome_state.status,
                 "started_at": controller.started_at,
                 "finished_at": finished_at,
                 "input_tokens": total_input_tokens,
@@ -6027,7 +5847,7 @@ async def _stream_visible_run(
             {
                 "total_input_tokens": total_input_tokens,
                 "total_output_tokens": total_output_tokens,
-                "final_status": "completed",
+                "final_status": _outcome_state.status,
             },
         )
         yield _sse("trace", _visible_trace_payload(run))
@@ -6274,13 +6094,32 @@ async def _stream_visible_run(
             {
                 "type": "done",
                 "run_id": run.run_id,
-                "status": "completed",
+                "status": _outcome_state.status,
                 "input_tokens": total_input_tokens,
                 "output_tokens": total_output_tokens,
                 "total_tokens": total_input_tokens + total_output_tokens,
             },
         )
     except Exception as _outer_exc:
+        if isinstance(_outer_exc, VisibleModelStreamCancelled):
+            _outcome_state.mark('cancelled', error=str(_outer_exc))
+            if _turn.delivery_text or _turn.text_segments:
+                _persist_session_assistant_message(
+                    run, _turn.delivery_text or ''.join(_turn.text_segments),
+                    blocks=_turn.build_blocks(_turn.delivery_text) or None,
+                )
+            for _cancel_frame in _cancel_visible_run(run):
+                yield _cancel_frame
+            return
+        if _turn.content_protocol and (_turn.delivery_text or _turn.text_segments):
+            visible_output_text = _turn.delivery_text or ''.join(_turn.text_segments)
+            try:
+                _persist_session_assistant_message(
+                    run, visible_output_text, blocks=_turn.build_blocks(visible_output_text) or None,
+                )
+            except Exception as persist_error:
+                _observe_persist_failed(run, persist_error)
+
         # Catch any unhandled exception from tool execution or second-pass streaming
         # and send a proper failed SSE so the browser gets a clean error instead of
         # an abrupt connection close ("Error in input stream").
@@ -6327,7 +6166,7 @@ async def _stream_visible_run(
                 )
         except Exception:
             pass
-        for _fail_chunk in _fail_visible_run(run, _outer_error, partial_text=visible_output_text):
+        for _fail_chunk in _fail_visible_run(run, _outer_error, partial_text="" if _turn.content_protocol else visible_output_text):
             yield _fail_chunk
         unregister_visible_run(run.run_id)
         return
@@ -6519,7 +6358,8 @@ async def _stream_visible_run(
                 # ("lad mig først se...") without continuing. Detector
                 # scans output for pause-patterns; on match it spawns
                 # an autonomous-run that wakes him again with context.
-                _maybe_trigger_continuation(run, visible_output_text)
+                if not _turn.content_protocol:
+                    _maybe_trigger_continuation(run, visible_output_text)
                 # Bjørn-gate (16. jun 2026, udkoblet 13/11-2026 — side-02afb491ea):
                 # løfte-registrering køres UAFHÆNGIGT af continuation-spawning,
                 # så cooldown og spørgsmåls-guarden ikke afgør om et løfte huskes.
@@ -6939,75 +6779,10 @@ def _bounded_error(error_message: str, limit: int = 160) -> str:
 from core.services.visible_run_wire import _sse, round_complete  # noqa: E402,F401
 
 
-class PresentationInvariantError(RuntimeError):
-    """Raised when user-visible text contains internal runtime markers.
-
-    Internal runtime artifacts — tool-result markers like ``[search_memory]:``,
-    completion placeholders like ``[Completed: foo]`` — must never leak into
-    the visible chat stream or persisted assistant messages. This exception
-    exists so regressions fail loudly rather than silently polluting user UX.
-    """
-
-
-_PRESENTATION_INVARIANT_PATTERNS: tuple[re.Pattern[str], ...] = (
-    re.compile(r"^\s*\[Completed(?:[:\]]|$)"),
-    # [tool_name]: ... at start of message (bare or wrapped in (...))
-    re.compile(r"^\s*[\(\[]?\s*\[[a-z_][a-z0-9_]*\]\s*:", re.IGNORECASE),
+from core.services.visible_run_presentation_invariants import (  # noqa: E402,F401
+    PresentationInvariantError, _assert_presentation_invariant,
+    _PRESENTATION_INVARIANT_PATTERNS, _TOOL_CALL_LEAK_PATTERN,
 )
-
-# Tool-call signature anywhere in the text — e.g. "([send_webchat_message]: {"
-# or "[send_mail]: {". A literal `[name]: {` followed by JSON-ish payload is
-# never legitimate user-visible content; it's the model emitting a tool call
-# as prose instead of a structured tool_calls field.
-_TOOL_CALL_LEAK_PATTERN = re.compile(
-    r"\[[a-z_][a-z0-9_]*\]\s*:\s*\{",
-    re.IGNORECASE,
-)
-
-#: Protokol-token-lækage (målt 3/11-2026, se `provider_error_guard`): en model
-#: skrev sine værktøjskald som RÅ TEKST i sit eget token-format, og 536 tegn
-#: token-skov gik direkte i chatten. `_TOOL_CALL_LEAK_PATTERN` ovenfor leder efter
-#: `[navn]: {` og var blind for `<]minimax[>` og `[<tool_call>{`.
-#:
-#: Detektoren bor nu i `provider_error_guard.looks_like_protocol_leak`, fordi
-#: failover-kæden skal bruge PRÆCIS samme dom — og den kan ikke importere denne
-#: fil, som selv importerer fallback-modulet. Én definition, to brugere.
-
-
-def _assert_presentation_invariant(text: str) -> None:
-    stripped = (text or "").lstrip()
-    if not stripped:
-        return
-    for pattern in _PRESENTATION_INVARIANT_PATTERNS:
-        if pattern.match(stripped):
-            logger.warning(
-                "presentation-invariant-leak kind=marker preview=%r",
-                stripped[:120],
-            )
-            raise PresentationInvariantError(
-                f"internal runtime marker leaked into user-visible text: "
-                f"{stripped[:80]!r}"
-            )
-    if _TOOL_CALL_LEAK_PATTERN.search(stripped):
-        logger.warning(
-            "presentation-invariant-leak kind=tool-call-as-prose preview=%r",
-            stripped[:200],
-        )
-        raise PresentationInvariantError(
-            f"tool-call emitted as prose instead of structured tool_calls: "
-            f"{stripped[:120]!r}"
-        )
-    # Protokol-token-lækage (3/11-2026). Detektoren bor i provider_error_guard,
-    # så failover-kæden bruger PRÆCIS samme dom uden at importere denne fil.
-    if looks_like_protocol_leak(stripped):
-        logger.warning(
-            "presentation-invariant-leak kind=protokol-token preview=%r",
-            stripped[:200],
-        )
-        raise PresentationInvariantError(
-            f"model protocol tokens leaked into user-visible text: "
-            f"{stripped[:120]!r}"
-        )
 
 
 from core.services.visible_tool_labels import (

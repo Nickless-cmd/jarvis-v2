@@ -85,8 +85,22 @@ class TurnAccumulator:
     #: og klientens skillerum flytter sig ned under det (målt 9/10-2026:
     #: 339 af 369 fyringer tvang et kald, overvejende ``bash``/``edit_file``).
     forced_tool_ids: set[str] = field(default_factory=set)
+    # Live lifecycle v2: source-order work and separately committed delivery.
+    content_protocol: bool = False
+    delivery_text: str = ''
+    _work_projection: object = field(default=None, repr=False)
     _segment_open: bool = False
     _thinking_open: bool = False
+
+    def _content(self):
+        if self._work_projection is None:
+            from core.services.visible_content_phases import WorkContentProjection
+            self._work_projection = WorkContentProjection()
+        return self._work_projection
+
+    def start_model_round(self) -> None:
+        if self.content_protocol:
+            self._content().start_round()
 
     # ── tekst ────────────────────────────────────────────────────────────
     def add_text(self, chunk: str) -> None:
@@ -97,6 +111,8 @@ class TurnAccumulator:
         """
         if not chunk:
             return
+        if self.content_protocol:
+            self._content().add_text(chunk)
         if self._segment_open and self.text_segments:
             self.text_segments[-1] += chunk
         else:
@@ -111,7 +127,9 @@ class TurnAccumulator:
         self._luk_tanketid()
         self.interleave.append("text")
 
-    def note_tool(self) -> None:
+    def note_tool(self, call: dict | None = None) -> None:
+        if self.content_protocol:
+            self._content().announce_tool(call)
         self._luk_tanketid()
         self.interleave.append("tool")
 
@@ -194,6 +212,12 @@ class TurnAccumulator:
                         # Indholdet er ikke JSON (fx en rå fejltekst) — der er
                         # ingen kilder at hente, og det er ikke en fejl.
                         pass
+            if self.content_protocol:
+                ids = {str(tc.get('id') or '') for tc in (tool_calls or []) if isinstance(tc, dict)}
+                self._content().settle_tools(
+                    [call for call in self.tool_calls if call['id'] in ids],
+                    [result for result in self.tool_results if result['tool_use_id'] in ids],
+                )
         except Exception:
             # Blok-opsamlingen er kosmetisk: fejler den, er konsekvensen kun at
             # et vaerktoejskald mangler sin blok — aldrig at svaret vaelter.
@@ -276,6 +300,8 @@ class TurnAccumulator:
         # at ÅBNE en tanke på ren luft er forkert.
         if not chunk.strip() and not self._thinking_open:
             return
+        if self.content_protocol:
+            self._content().add_thinking(chunk)
         nu = self._nu()
         if not self._thinking_open:
             self.thinking_segments.append("")
@@ -360,6 +386,19 @@ class TurnAccumulator:
             _build_turn_blocks,
             _mark_text_phases,
         )
+        if self.content_protocol:
+            blocks = self._content().snapshot()
+            seconds = iter(self.thinking_seconds())
+            for block in blocks:
+                if block.get('type') == 'thinking':
+                    value = next(seconds, None)
+                    if value is not None:
+                        block['seconds'] = round(float(value), 1)
+            if self.delivery_text:
+                blocks.append({'type':'text', 'text':self.delivery_text,
+                               'phase':'final_answer', 'delivery':'terminal'})
+            blocks = _med_etiketter_foer_svaret(blocks, [dict(b) for b in self.round_labels])
+            return [dict(self.skill_surface), *blocks] if self.skill_surface else blocks
         blokke = _build_turn_blocks(
             text=text,
             tool_calls=self.tool_calls,

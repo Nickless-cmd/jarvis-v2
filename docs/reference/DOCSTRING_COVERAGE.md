@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 10308/18873 functions/methods documented (54%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 10308/18874 functions/methods documented (54%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -12,7 +12,7 @@ Generated from source. 10308/18873 functions/methods documented (54%). The list 
 | `apps.api.jarvis_api.schemas` | 0 | 0 | 0% |
 | `apps.central_cli.central_cli` | 70 | 172 | 40% |
 | `apps.desktop` | 6 | 7 | 85% |
-| `apps.jarvis-desk.scripts` | 0 | 1 | 0% |
+| `apps.jarvis-desk.scripts` | 0 | 2 | 0% |
 | `apps.voice_agent` | 4 | 22 | 18% |
 | `core.auth` | 7 | 52 | 13% |
 | `core.browser` | 14 | 28 | 50% |
@@ -44,7 +44,7 @@ Generated from source. 10308/18873 functions/methods documented (54%). The list 
 | `scripts.diagnostics` | 1 | 7 | 14% |
 | `scripts.pipelines` | 64 | 83 | 77% |
 
-## Undocumented public functions (2651)
+## Undocumented public functions (2652)
 
 - `apps/api/jarvis_api/app.py` :: `create_app` (L234)
 - `apps/api/jarvis_api/middleware/anthropic_auth.py` :: `invalidate_cache` (L40)
@@ -194,6 +194,7 @@ Generated from source. 10308/18873 functions/methods documented (54%). The list 
 - `apps/central_cli/central_cli/tui.py` :: `CentralApp.on_mount` (L34)
 - `apps/central_cli/central_cli/tui.py` :: `run_tui` (L74)
 - `apps/jarvis-desk/scripts/verify-lifecycle.py` :: `main` (L9)
+- `apps/jarvis-desk/scripts/verify-runtime-lifecycle.py` :: `main` (L14)
 - `apps/voice_agent/agent.py` :: `JarvisMarkoer.chat` (L139)
 - `apps/voice_agent/agent.py` :: `JarvisStemme.llm_node` (L198)
 - `apps/voice_agent/agent.py` :: `WhisperSTT.varm_op` (L86)

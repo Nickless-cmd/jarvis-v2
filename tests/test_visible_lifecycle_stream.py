@@ -67,3 +67,43 @@ async def test_round_partial_and_terminal_boundaries_stream_before_source_comple
     assert boundary[0] < next(i for i, text in texts if text == "Final ")
     assert not any(kind == "system_event" and data.get("kind") == "provisional_text_delta"
                    for kind, data in received)
+
+
+@pytest.mark.asyncio
+async def test_untagged_compatibility_text_is_live_and_done_never_invents_delivery():
+    release = asyncio.Event()
+    seen = []
+    async def source():
+        yield _sse('run', {'run_id': 'r'})
+        yield _sse('working_step', {'run_id': 'r', 'tool_id': 'a', 'tool': 'bash',
+                                  'er_vaerktoej': True, 'status': 'running'})
+        yield _sse('delta', {'run_id': 'r', 'delta': 'Unclassified live text.'})
+        await release.wait()
+        yield _sse('done', {'run_id': 'r', 'status': 'completed'})
+    async def consume():
+        async for frame in translate_to_v2(source(), run_id='r', session_id='s', ping_interval_s=999):
+            kind, data = parse(frame)
+            seen.append((kind, data))
+            if kind == 'content_block_delta' and data.get('delta', {}).get('text') == 'Unclassified live text.':
+                release.set()
+    await asyncio.wait_for(consume(), timeout=1)
+    assert not any(k == 'system_event' and d['kind'] in ('final_answer_start', 'provisional_text_delta')
+                   for k, d in seen)
+
+
+@pytest.mark.asyncio
+async def test_runtime_commit_is_required_and_terminal_whitespace_keeps_its_role():
+    from core.services.visible_lifecycle_stream import work_content_stream
+    @work_content_stream
+    async def invalid():
+        yield _sse('delta', {'run_id': 'r', 'delta': 'Answer', 'delivery': 'terminal'})
+    with pytest.raises(RuntimeError, match='without runtime delivery commitment'):
+        _ = [frame async for frame in invalid()]
+    @work_content_stream
+    async def valid():
+        yield _sse('delivery_committed', {'run_id': 'r'})
+        yield _sse('delta', {'run_id': 'r', 'delta': 'Answer ', 'delivery': 'terminal'})
+        yield _sse('done', {'run_id': 'r'})
+    frames = [parse(frame) async for frame in valid()]
+    text = [data for kind, data in frames if kind == 'delta']
+    assert text == [{'run_id': 'r', 'delta': 'Answer ', 'delivery': 'terminal', 'phase': 'final_answer'}]

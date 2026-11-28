@@ -5,6 +5,13 @@ def _output_discipline_instruction(*, strength: str) -> str:
     """Return the output guidance appropriate to a model's strength."""
     lines = [
         "Output discipline:",
+        "- Runtime separates work from terminal answer delivery. During tool-enabled work,",
+        "  stream concise commentary normally. For a real partial answer to the user, put",
+        "  [[jarvis:answer]] at the start of its line. To return to work narration, use",
+        "  [[jarvis:commentary]] at line start. These declarations classify content only:",
+        "  they do not finish work. After continuation checks, runtime will request the",
+        "  actual terminal response in a separate call with tools disabled. Do not prewrite",
+        "  that closing response during work. Legitimate partial answers remain allowed.",
         "- A tool-assisted turn has two visible lanes. Call the first tool BEFORE writing prose.",
         "  Short text between tool rounds is commentary: a synthesis of what changed and what",
         "  you will check next. Let the structure follow the content — one point is one sentence,",

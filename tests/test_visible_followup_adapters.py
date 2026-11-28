@@ -1374,3 +1374,18 @@ def test_et_navn_ollama_kender_sendes_uaendret(monkeypatch: pytest.MonkeyPatch) 
                                        results=[vf.ToolResult(tool_call_id="x", tool_name="f", content="ok")])],
         ))
     assert captured["body"]["model"] == "qwen3:8b"
+
+
+def test_ollama_requires_provider_completion_and_preserves_truncation(monkeypatch):
+    with _patched_urlopen(monkeypatch, [
+        b'{"message":{"content":"Prefix"}}',
+        b'{"done":true,"done_reason":"length","prompt_eval_count":12,"eval_count":3}',
+    ]):
+        events = list(vf.stream_visible_followup(provider="ollama", model="m", base_messages=[], exchanges=[]))
+    done = next(e for e in events if isinstance(e, vf.FollowupDone))
+    assert done.finish_reason == "length"
+    assert done.usage == {"input_tokens": 12, "output_tokens": 3}
+    with _patched_urlopen(monkeypatch, [b'{"message":{"content":"Prefix"}}']):
+        events = list(vf.stream_visible_followup(provider="ollama", model="m", base_messages=[], exchanges=[]))
+    assert any(isinstance(e, vf.FollowupFailed) for e in events)
+    assert not any(isinstance(e, vf.FollowupDone) for e in events)

@@ -310,144 +310,80 @@ async def test_text_block_reopens_after_tool():
     ]
     assert len(text_starts) == 2
     assert text_starts[0][1]["index"] != text_starts[1][1]["index"]
-    assert "phase" not in text_starts[0][1]["content_block"]
-    assert text_starts[1][1]["content_block"]["phase"] == "final_answer"
-    phase_updates = [
-        data["payload"] for kind, data in events
-        if kind == "system_event" and data.get("kind") == "text_phase_update"
-    ]
-    assert phase_updates == [{
-        "run_id": "v1", "index": text_starts[0][1]["index"], "phase": "commentary",
-    }]
-
-
-@pytest.mark.asyncio
-async def test_direct_text_stays_unresolved_until_done_then_becomes_final():
-    async def legacy() -> AsyncIterator[str]:
-        yield _legacy_sse("delta", {"run_id": "v1", "delta": "Direkte svar"})
-        yield _legacy_sse("done", {"run_id": "v1", "status": "completed"})
-
-    events = _parse_v2_events(await _collect(translate_to_v2(
-        legacy(), run_id="v1", session_id="s", ping_interval_s=999.0,
-    )))
-    start_at = next(i for i, (kind, data) in enumerate(events)
-                    if kind == "content_block_start" and data["content_block"]["type"] == "text")
-    boundary_at = next(i for i, (kind, data) in enumerate(events)
-                       if kind == "system_event" and data.get("kind") == "final_answer_start")
-    update_at, update = next(
-        (i, data["payload"]) for i, (kind, data) in enumerate(events)
-        if kind == "system_event" and data.get("kind") == "text_phase_update"
-    )
-    assert "phase" not in events[start_at][1]["content_block"]
-    assert update["phase"] == "final_answer"
-    assert start_at < boundary_at < update_at
-
-
-@pytest.mark.asyncio
-async def test_final_answer_boundary_precedes_replayed_text_without_folding_intermediate_summary():
-    async def legacy() -> AsyncIterator[str]:
-        yield _legacy_sse("working_step", _annoncering())
-        yield _legacy_sse("capability", {"type": "tool_result", "tool": "bash", "capability_id": "call-1", "status": "ok"})
-        yield _legacy_sse("delta", {"run_id": "v1", "delta": "Mellemresultat."})
-        yield _legacy_sse("working_step", {"run_id": "v1", "action": "thinking", "detail": "Tænker videre · runde 2"})
-        yield _legacy_sse("delta", {"run_id": "v1", "delta": "Det endelige svar."})
-        yield _legacy_sse("done", {"run_id": "v1", "status": "completed"})
-
-    events = _parse_v2_events(await _collect(translate_to_v2(
-        legacy(), run_id="v1", session_id="s", ping_interval_s=999.0,
-    )))
-    previews = [(i, data["payload"]["delta"])
-                for i, (kind, data) in enumerate(events)
-                if kind == "system_event" and data.get("kind") == "provisional_text_delta"]
-    assert "".join(text for _, text in previews) == "Mellemresultat.Det endelige svar."
-    commit_at = next(i for i, (kind, data) in enumerate(events)
-                     if kind == "system_event" and data.get("kind") == "provisional_text_commit")
-    summary_at = next(i for i, (kind, data) in enumerate(events)
-                      if kind == "content_block_delta" and data["delta"].get("text") == "Mellemresultat.")
-    boundary_at = next(i for i, (kind, data) in enumerate(events)
-                       if kind == "system_event" and data.get("kind") == "final_answer_start")
-    answer_deltas = [(i, data["delta"]["text"]) for i, (kind, data) in enumerate(events)
-                     if kind == "content_block_delta" and data["delta"].get("type") == "text_delta"
-                     and i > boundary_at]
-    assert "".join(text for _, text in answer_deltas) == "Det endelige svar."
-    assert len(answer_deltas) > 1
-    answer_at = answer_deltas[0][0]
-    stop_at = next(i for i, (kind, _) in enumerate(events) if kind == "message_stop")
-    assert previews[0][0] < summary_at < commit_at < previews[-1][0] < boundary_at < answer_at < stop_at
-    assert sum(kind == "system_event" and data.get("kind") == "final_answer_start"
-               for kind, data in events) == 1
-    text_phases = [
-        data["content_block"]["phase"]
-        for kind, data in events
-        if kind == "content_block_start" and data["content_block"]["type"] == "text"
-    ]
-    assert text_phases == ["commentary", "final_answer"]
-
-
-@pytest.mark.asyncio
-async def test_mellemsyntesen_deles_i_bidder_ikke_et_hug():
-    """Bjørn 3/10-2026: «det første du skriver før første runde streamer
-    korrekt og efter første runde dumper det ind».
-
-    Teksten EFTER første værktøjskald går gennem `_pending_text` og blev sendt
-    med `chunk_size = len(text)` → HELE syntesen som ÉT delta. Tekstblokken
-    blev åbnet først lige der, så den sprang fra tom til fuld: den synlige
-    strøm blev et dump. Rettelsen deler begge veje ens.
-
-    Syntesen SKAL være længere end `chunk_size = max(16, (len+29)//30)`,
-    ellers kan den pr. konstruktion ikke deles, og testen måler ingenting —
-    den fælde stod den oprindelige test i med sin 14-tegns syntese.
-    """
-    syntese = "Mellemresultat " * 4  # 56 tegn → chunk 16 → 4 bidder
-    assert len(syntese) > 16, "testen kræver en syntese der KAN deles"
-
-    async def legacy() -> AsyncIterator[str]:
-        yield _legacy_sse("working_step", _annoncering())
-        yield _legacy_sse("capability", {"type": "tool_result", "tool": "bash",
-                                         "capability_id": "call-1", "status": "ok"})
-        yield _legacy_sse("delta", {"run_id": "v1", "delta": syntese})
-        yield _legacy_sse("working_step", {"run_id": "v1", "action": "thinking",
-                                           "detail": "Tænker videre · runde 2"})
-        yield _legacy_sse("delta", {"run_id": "v1", "delta": "Det endelige svar."})
-        yield _legacy_sse("done", {"run_id": "v1", "status": "completed"})
-
-    events = _parse_v2_events(await _collect(translate_to_v2(
-        legacy(), run_id="v1", session_id="s", ping_interval_s=999.0,
-    )))
-    boundary_at = next(i for i, (kind, data) in enumerate(events)
-                       if kind == "system_event" and data.get("kind") == "final_answer_start")
-    mellem = [data["delta"]["text"] for i, (kind, data) in enumerate(events)
-              if kind == "content_block_delta" and data["delta"].get("type") == "text_delta"
-              and i < boundary_at]
-
-    assert len(mellem) > 1, "mellemsyntesen kom som ÉT hug — opdelingen virker ikke"
-    assert "".join(mellem) == syntese, "bidderne udgør tilsammen ikke syntesen"
-    assert max(len(b) for b in mellem) < len(syntese), "et enkelt bid bar hele teksten"
-
-
-@pytest.mark.asyncio
-async def test_interrupted_run_never_marks_buffered_text_as_final_answer():
-    async def legacy() -> AsyncIterator[str]:
-        yield _legacy_sse("working_step", _annoncering())
-        yield _legacy_sse("delta", {"run_id": "v1", "delta": "Uafsluttet syntese"})
-        yield _legacy_sse("done", {"run_id": "v1", "status": "interrupted"})
-
-    events = _parse_v2_events(await _collect(translate_to_v2(
-        legacy(), run_id="v1", session_id="s", ping_interval_s=999.0,
-    )))
-    assert not any(kind == "system_event" and data.get("kind") == "final_answer_start"
+    assert [start[1]['content_block']['phase'] for start in text_starts] == ['commentary', 'commentary']
+    assert not any(kind == 'system_event' and data.get('kind') == 'text_phase_update'
                    for kind, data in events)
-    assert any(kind == "system_event" and data.get("kind") == "provisional_text_delta"
-               for kind, data in events)
-    assert any(kind == "system_event" and data.get("kind") == "provisional_text_commit"
-               for kind, data in events)
-    # Teksten deles nu i bidder, som slutsvaret — den kan derfor ikke længere
-    # forventes som ÉT delta (18 tegn → chunk 16 → 2 bidder). Bidderne skal
-    # tilsammen give den fulde tekst, og intet enkelt bid må bære det hele.
-    bidder = [data["delta"]["text"] for kind, data in events
-              if kind == "content_block_delta" and data["delta"].get("type") == "text_delta"]
-    assert "".join(bidder) == "Uafsluttet syntese"
-    assert max(len(b) for b in bidder) < len("Uafsluttet syntese")
+
+
+@pytest.mark.asyncio
+async def test_untagged_text_is_live_commentary_and_done_is_not_delivery():
+    async def legacy():
+        yield _legacy_sse('delta', {'run_id': 'v1', 'delta': 'Direkte tekst'})
+        yield _legacy_sse('done', {'run_id': 'v1', 'status': 'completed'})
+    events = _parse_v2_events(await _collect(translate_to_v2(
+        legacy(), run_id='v1', session_id='s', ping_interval_s=999)))
+    text_starts = [d for k, d in events if k == 'content_block_start' and d['content_block']['type'] == 'text']
+    assert text_starts[0]['content_block']['phase'] == 'commentary'
+    assert not any(k == 'system_event' and d['kind'] in ('final_answer_start', 'text_phase_update') for k, d in events)
+    assert _tekst_blokke(events) == ['Direkte tekst']
+
+
+@pytest.mark.asyncio
+async def test_committed_delivery_boundary_precedes_live_terminal_text_without_replay():
+    async def legacy():
+        yield _legacy_sse('working_step', _annoncering())
+        yield _legacy_sse('capability', {'type': 'tool_result', 'tool': 'bash', 'capability_id': 'call-1', 'status': 'ok'})
+        yield _legacy_sse('delta', {'run_id': 'v1', 'delta': 'Mellemresultat.'})
+        yield _legacy_sse('working_step', {'run_id': 'v1', 'action': 'thinking'})
+        for chunk in ('Det endelige ', 'svar.'):
+            yield _legacy_sse('delta', {'run_id': 'v1', 'delivery': 'terminal', 'delta': chunk})
+        yield _legacy_sse('done', {'run_id': 'v1', 'status': 'completed'})
+    events = _parse_v2_events(await _collect(translate_to_v2(
+        legacy(), run_id='v1', session_id='s', ping_interval_s=999)))
+    boundary = next(i for i, (k, d) in enumerate(events) if k == 'system_event' and d['kind'] == 'final_answer_start')
+    text = [(i, d['delta']['text']) for i, (k, d) in enumerate(events)
+            if k == 'content_block_delta' and d['delta']['type'] == 'text_delta']
+    assert text[0][0] < boundary < text[1][0]
+    assert [value for _, value in text] == ['Mellemresultat.', 'Det endelige ', 'svar.']
+    assert not any(k == 'system_event' and d['kind'].startswith('provisional_text') for k, d in events)
+    assert [d['content_block']['phase'] for k, d in events if k == 'content_block_start'
+            and d['content_block']['type'] == 'text'] == ['commentary', 'final_answer']
+
+
+@pytest.mark.asyncio
+async def test_inter_round_synthesis_keeps_provider_chunks_without_waiting_for_next_round():
+    release = asyncio.Event()
+    chunks = ['Mellemresultat ', 'kommer ', 'løbende.']
+    seen = []
+    async def legacy():
+        yield _legacy_sse('working_step', _annoncering())
+        yield _legacy_sse('capability', {'type':'tool_result', 'tool':'bash', 'capability_id':'call-1', 'status':'ok'})
+        yield _legacy_sse('delta', {'run_id':'v1', 'delta':chunks[0]})
+        await release.wait()
+        for chunk in chunks[1:]:
+            yield _legacy_sse('delta', {'run_id':'v1', 'delta':chunk})
+        yield _legacy_sse('done', {'run_id':'v1', 'status':'completed'})
+    async def consume():
+        async for frame in translate_to_v2(legacy(), run_id='v1', session_id='s', ping_interval_s=999):
+            for kind, data in _parse_v2_events([frame]):
+                if kind == 'content_block_delta' and data['delta']['type'] == 'text_delta':
+                    seen.append(data['delta']['text'])
+                    release.set()
+    await asyncio.wait_for(consume(), timeout=1)
+    assert seen == chunks
+
+
+@pytest.mark.asyncio
+async def test_interrupted_run_keeps_live_text_without_inventing_delivery_or_replay():
+    async def legacy():
+        yield _legacy_sse('working_step', _annoncering())
+        yield _legacy_sse('delta', {'run_id':'v1', 'delta':'Uafsluttet syntese'})
+        yield _legacy_sse('done', {'run_id':'v1', 'status':'interrupted'})
+    events = _parse_v2_events(await _collect(translate_to_v2(
+        legacy(), run_id='v1', session_id='s', ping_interval_s=999)))
+    assert _tekst_blokke(events) == ['Uafsluttet syntese']
+    assert not any(k == 'system_event' and d['kind'] in (
+        'final_answer_start', 'provisional_text_delta', 'provisional_text_commit') for k, d in events)
 
 
 @pytest.mark.asyncio
@@ -981,76 +917,33 @@ async def test_samme_billede_sendes_ikke_to_gange(monkeypatch):
 
 
 @pytest.mark.asyncio
-async def test_slutsvaret_ruller_i_laesbar_hastighed():
-    """Bjørn 17/10-2026: «det er når hoved folder sammen den dumper».
-
-    Slutsvaret blev delt i 30 bidder med 30 ms mellemrum — 0,87 s UANSET
-    længde. For et 3000-tegnssvar er det ~3400 tegn/sekund, hvilket læses som
-    et dump. Nu er hastigheden tidsbaseret (~900 tegn/s), så et langt svar
-    kommer i mange flere bidder, og ingen enkelt bid bærer hele teksten.
-
-    (Ingen monkeypatch af `asyncio.sleep` her: det sulter forbrugeren og får
-    testen til at hænge. De ~3 s er prisen for at måle den ægte hastighed.)
-    """
-    langt = "Svar " * 600  # 3000 tegn
-
-    async def legacy() -> AsyncIterator[str]:
-        yield _legacy_sse("working_step", _annoncering())
-        yield _legacy_sse("capability", {
-            "type": "tool_result", "tool": "bash",
-            "capability_id": "call-1", "status": "ok"})
-        yield _legacy_sse("delta", {"run_id": "v1", "delta": langt})
-        yield _legacy_sse("done", {"run_id": "v1", "status": "completed"})
-
+async def test_terminal_provider_chunks_are_not_replayed_or_paced_by_the_relay():
+    # The client pacer owns readability. A second backend pacer buffered text
+    # and inserted a fixed replay delay, which hid the actual delivery boundary.
+    chunks = ['Svar ' * 100 for _ in range(6)]
+    async def legacy():
+        yield _legacy_sse('working_step', _annoncering())
+        for chunk in chunks:
+            yield _legacy_sse('delta', {'run_id':'v1', 'delta':chunk, 'delivery':'terminal'})
+        yield _legacy_sse('done', {'run_id':'v1', 'status':'completed'})
     events = _parse_v2_events(await _collect(translate_to_v2(
-        legacy(), run_id="v1", session_id="s", ping_interval_s=999.0)))
-    graense = next(i for i, (kind, data) in enumerate(events)
-                   if kind == "system_event" and data.get("kind") == "final_answer_start")
-    dele = [data["delta"]["text"] for i, (kind, data) in enumerate(events)
-            if kind == "content_block_delta"
-            and data["delta"].get("type") == "text_delta" and i > graense]
-    assert "".join(dele) == langt
-    # ~900 tegn/s og 30 ms pr. bid giver ~27 tegn pr. bid → ~111 dele.
-    # Den gamle regel gav 30 dele à 100 tegn, altså hele teksten i 30 hug.
-    assert len(dele) >= 60, len(dele)
-    assert max(len(d) for d in dele) <= 40
+        legacy(), run_id='v1', session_id='s', ping_interval_s=999)))
+    received = [d['delta']['text'] for k, d in events if k == 'content_block_delta' and d['delta']['type'] == 'text_delta']
+    assert received == chunks
+    assert sum(k == 'system_event' and d['kind'] == 'final_answer_start' for k, d in events) == 1
 
 
 @pytest.mark.asyncio
-async def test_runde_linje_efter_svaret_maa_ikke_fjerne_fold_signalet():
-    """Bjørn 20/10-2026: «en runde linje der hang så hoved ikk foldet og da
-    runden forsvandt glippede foldet».
-
-    I en code mode-tur med værktøjskald går teksten gennem `_pending_text`.
-    Kommer der en runde-linje EFTER slutsvaret, tømmes køen dér — og ved
-    `done` er den tom. Den gamle kode sendte `final_answer_start` inde i
-    `_flush_pending_text`, som returnerer tidligt på en tom kø, og
-    `_resolve_unresolved_text` sprang den over fordi `has_tool` var sand.
-    Resultatet: intet fold-signal, så hovedet blev stående indtil
-    `message_stop` rev det ned i ét glip.
-
-    Fold-signalet er ikke en transportdetalje — det er beskeden «svaret er
-    begyndt». Det skal ud, uanset om der tilfældigvis lå tekst i køen.
-    """
-
-    async def legacy() -> AsyncIterator[str]:
-        yield _legacy_sse("working_step", _annoncering())
-        yield _legacy_sse("capability", {
-            "type": "tool_result", "tool": "bash",
-            "capability_id": "call-1", "status": "ok"})
-        yield _legacy_sse("delta", {"run_id": "v1", "delta": "Det endelige svar."})
-        # Runde-linjen kommer EFTER svaret og tømmer køen.
-        yield _legacy_sse("working_step", {"run_id": "v1", "action": "thinking",
-                                           "detail": "Tænker videre · runde 2"})
-        yield _legacy_sse("done", {"run_id": "v1", "status": "completed"})
-
+async def test_provider_round_after_partial_answer_cannot_create_a_terminal_fold_signal():
+    async def legacy():
+        yield _legacy_sse('working_step', _annoncering())
+        yield _legacy_sse('delta', {'run_id':'v1', 'phase':'final_answer', 'delta':'Partial answer.'})
+        yield _legacy_sse('working_step', {'run_id':'v1', 'action':'thinking'})
+        yield _legacy_sse('done', {'run_id':'v1', 'status':'completed'})
     events = _parse_v2_events(await _collect(translate_to_v2(
-        legacy(), run_id="v1", session_id="s", ping_interval_s=999.0)))
-    signaler = [i for i, (kind, data) in enumerate(events)
-                if kind == "system_event" and data.get("kind") == "final_answer_start"]
-    stop_at = next(i for i, (kind, _) in enumerate(events) if kind == "message_stop")
-    assert len(signaler) == 1, f"forventede præcis ét fold-signal, fik {len(signaler)}"
-    assert signaler[0] < stop_at, "fold-signalet skal komme før message_stop"
+        legacy(), run_id='v1', session_id='s', ping_interval_s=999)))
+    assert _tekst_blokke(events) == ['Partial answer.']
+    assert not any(k == 'system_event' and d['kind'] == 'final_answer_start' for k, d in events)
 
 
 @pytest.mark.asyncio
@@ -1076,63 +969,20 @@ async def test_run_without_done_stops_without_inventing_answer_delivery():
 
 
 @pytest.mark.asyncio
-async def test_svaret_foer_et_sidste_vaerktoejskald_er_stadig_slutsvaret():
-    """Bjørn 29/10-2026: «alt der sker efter slut svaret gør hoved holdes
-    lukkes, og svaret først paces ind i det lukket hoved».
-
-    Målt i 395 persisterede assistent-svar: 11 (2,8 %) havde mønstret
-    `text → tool_use → progress`. Svaret lå inde i folden.
-
-    Årsagen er her: ved `done` afgøres uafklaret tekst som `commentary` når
-    turen har haft et værktøjskald (`has_tool`). Er svaret allerede sendt ud
-    FØR det sidste værktøjskald, ligger der intet i `_pending_text` ved
-    `done` — så der åbnes ingen slutblok, og turens sidste tekst bliver
-    stående som arbejde. `deriveChatFlow` flytter den derfor ind i folden,
-    `finalBlocks` er tom, og paceren har intet at rulle ud: tom skærm.
-
-    Kontrakten: en AFLUTTET tur har altid en slutblok. Er der ingen, er
-    turens SIDSTE tekstblok svaret — det er den brugeren læser.
-    """
-    async def legacy() -> AsyncIterator[str]:
-        yield _legacy_sse("working_step", _annoncering())
-        yield _legacy_sse("capability", {"type": "tool_result", "tool": "bash",
-                                         "capability_id": "call-1", "status": "ok"})
-        yield _legacy_sse("delta", {"run_id": "v1",
-                                    "delta": "Begge sideopgaver er lukket og pushet."})
-        # Endnu et værktøjskald EFTER svaret: det tømmer `_pending_text` og
-        # gør teksten til commentary.
-        yield _legacy_sse("working_step", _annoncering(
-            tool_id="call-2", navn="verify_file_contains"))
-        yield _legacy_sse("capability", {"type": "tool_result",
-                                         "tool": "verify_file_contains",
-                                         "capability_id": "call-2", "status": "ok"})
-        yield _legacy_sse("done", {"run_id": "v1", "status": "completed"})
-
+async def test_explicit_partial_answer_before_a_later_tool_retains_its_content_role():
+    async def legacy():
+        yield _legacy_sse('working_step', _annoncering())
+        yield _legacy_sse('delta', {'run_id':'v1', 'phase':'final_answer', 'delta':'Both findings are ready.'})
+        yield _legacy_sse('working_step', _annoncering(tool_id='call-2', navn='verify_file_contains'))
+        yield _legacy_sse('capability', {'type':'tool_result', 'tool':'verify_file_contains', 'capability_id':'call-2', 'status':'ok'})
+        yield _legacy_sse('done', {'run_id':'v1', 'status':'completed'})
     events = _parse_v2_events(await _collect(translate_to_v2(
-        legacy(), run_id="v1", session_id="s", ping_interval_s=999.0,
-    )))
-
-    # Slutfasen pr. tekstblok: åbningsfasen, derefter evt. phase-updates.
-    faser: dict[int, str] = {}
-    for kind, data in events:
-        if kind == "content_block_start" and data["content_block"]["type"] == "text":
-            faser[data["index"]] = data["content_block"].get("phase") or ""
-        elif kind == "system_event" and data.get("kind") == "text_phase_update":
-            faser[data["payload"]["index"]] = data["payload"]["phase"]
-
-    svar_idx = [i for i, fase in faser.items() if fase == "final_answer"]
-    assert svar_idx, (
-        "ingen slutblok — turens svar ligger i folden og skærmen bliver tom "
-        f"mens paceren venter på et svar der ikke findes. Faser: {faser}"
-    )
-
-    tekst = "".join(
-        data["delta"]["text"] for kind, data in events
-        if kind == "content_block_delta"
-        and data["delta"].get("type") == "text_delta"
-        and data["index"] == svar_idx[0]
-    )
-    assert tekst == "Begge sideopgaver er lukket og pushet."
+        legacy(), run_id='v1', session_id='s', ping_interval_s=999)))
+    starts = [d for k, d in events if k == 'content_block_start' and d['content_block']['type'] == 'text']
+    assert starts[0]['content_block']['phase'] == 'final_answer'
+    assert 'delivery' not in starts[0]['content_block']
+    assert _tekst_blokke(events) == ['Both findings are ready.']
+    assert not any(k == 'system_event' and d['kind'] == 'final_answer_start' for k, d in events)
 
 
 @pytest.mark.asyncio

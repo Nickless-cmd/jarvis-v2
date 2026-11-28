@@ -402,21 +402,21 @@ def test_kill_switch_flag_reads_from_config_when_no_env(monkeypatch) -> None:
 
 
 def test_final_synthesis_after_tool_round_emits_multiple_live_deltas(monkeypatch):
-    monkeypatch.setattr(vf, "stream_visible_followup",
-                        lambda **_kw: iter([vf.FollowupDone(text="")]))
-
-    def synthesize(*, on_delta=None, **_kw):
-        if on_delta:
-            on_delta("Første del ")
-            on_delta("og anden del.")
-        return "Første del og anden del."
-
-    res = _drive(monkeypatch, vf.FAULT_CLEAN_FAIL_BEFORE_DELTA,
-                 run_id="post-tool-stream", synthesis=synthesize)
-    deltas = [event.get("delta", "") for event in res.event_data("delta")]
-    assert "Første del" in deltas
-    assert " og anden del." in deltas
-    assert res.persisted_text.endswith("Første del og anden del.")
+    def provider(**kwargs):
+        if kwargs['round_index'] == 903:
+            assert kwargs['tool_definitions'] is None
+            yield vf.FollowupDelta('Første del ')
+            yield vf.FollowupDelta('og anden del.')
+            yield vf.FollowupDone('Første del og anden del.')
+        else:
+            yield vf.FollowupDone(text='')
+    monkeypatch.setattr(vf, 'stream_visible_followup', provider)
+    res = _drive(monkeypatch, vf.FAULT_CLEAN_FAIL_BEFORE_DELTA, run_id='post-tool-stream')
+    deltas = [event.get('delta', '') for event in res.event_data('delta')]
+    assert 'Første del' in deltas
+    assert ' og anden del.' in deltas
+    assert len(res.events_of('delivery_committed')) == 1
+    assert res.persisted_text.endswith('Første del og anden del.')
 
 
 def test_clean_fail_before_delta_ends_interrupted_no_retry(monkeypatch) -> None:

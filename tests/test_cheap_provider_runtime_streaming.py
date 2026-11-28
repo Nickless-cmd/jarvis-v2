@@ -104,3 +104,21 @@ def test_deepseek_visible_stream_records_component_signatures(monkeypatch):
     assert recorded[0]["tail_sha"]
     assert recorded[0]["cache_hit"] == 80
     assert recorded[0]["cache_miss"] == 20
+
+
+def test_codex_transport_drop_is_not_provider_completion(isolated_runtime, monkeypatch):
+    import pytest
+    from contextlib import nullcontext
+    from types import SimpleNamespace
+    import core.services.cheap_provider_runtime as cheap
+    import core.auth.openai_oauth as oauth
+    monkeypatch.setattr(oauth, 'get_openai_bearer_token', lambda **kw: 'fake-token')
+    response = SimpleNamespace(status_code=200, headers={}, iter_lines=lambda: iter([
+        'data: {"type":"response.output_text.delta","delta":"Visible prefix"}',
+    ]))
+    monkeypatch.setattr(cheap.httpx, 'stream', lambda *a, **kw: nullcontext(response))
+    events = cheap._iter_openai_codex_chat_events(
+        model='m', auth_profile='codex', base_url='', message='hi', tools=None)
+    assert next(events) == {'kind': 'delta', 'text': 'Visible prefix'}
+    with pytest.raises(cheap.CheapProviderError, match='completion'):
+        list(events)

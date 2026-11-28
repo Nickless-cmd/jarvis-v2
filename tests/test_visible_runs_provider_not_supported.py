@@ -88,6 +88,10 @@ def test_provider_uden_followup_afslutter_turen_rent(monkeypatch) -> None:
     # `provider-not-supported` FOER per-forsoeg-initialiseringen.
     monkeypatch.setattr(vf, "supported_followup_providers", lambda: ())
 
+    # The runtime can leave this legacy work loop cleanly, but terminal
+    # delivery still requires an available finalizer. Never call a live provider.
+    monkeypatch.setattr(vf, 'stream_visible_followup', lambda **kw: iter([
+        vf.FollowupFailed(round_index=903, error='unsupported-provider', summary='unsupported-provider')]))
     run = vr.VisibleRun(
         run_id="visible-provider-not-supported",
         lane="primary",
@@ -112,5 +116,8 @@ def test_provider_uden_followup_afslutter_turen_rent(monkeypatch) -> None:
     # fanges; en ren afslutning giver "completed". Maalt 12. sep 2026: uden
     # fixet fejler denne assertion, med fixet bestaar den.
     outcome = vr.get_last_visible_run_outcome() or {}
-    assert outcome.get("status") == "completed", (
+    assert "UnboundLocalError" not in joined
+    assert "_a_truncated" not in str(outcome.get("error", ""))
+    assert "unsupported-provider" in str(outcome.get("error", ""))
+    assert outcome.get("status") == "failed", (
         f"turen fejlede i stedet for at afsluttes: {outcome} | frames: {joined[-300:]}")

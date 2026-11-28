@@ -213,6 +213,9 @@ def test_h5_persist_failure_in_run_fires_nerve(monkeypatch):
         VisibleModelResult, VisibleModelStreamDone,
     )
 
+    from core.services import visible_followup as vf
+    monkeypatch.setattr(vf, 'stream_visible_followup', lambda **kw: iter([
+        vf.FollowupDelta('et synligt svar'), vf.FollowupDone('et synligt svar')]))
     sink = _install_sink(monkeypatch)
 
     def _fake_stream_model(**_kw):

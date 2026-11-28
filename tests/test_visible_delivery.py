@@ -81,3 +81,39 @@ async def test_delivery_live_and_canonical_text_drop_the_same_tool_echo():
         commit=DeliveryCommit.close_work(reason='finished'), base_messages=[], exchanges=[], provider_stream=provider)]
     assert items[-1].text == 'Visible answer.'
     assert ''.join(item.text for item in items if not isinstance(item, DeliveryResult)) == 'Visible answer.'
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize('reason', ['shutdown', 'pending-tool-intent'])
+async def test_recovery_policy_prevents_delivery_commit_before_any_terminal_token(monkeypatch, reason):
+    from core.services.visible_delivery import complete_delivery
+    from core.services.visible_run_outcome_state import RunOutcomeState
+    from core.services.visible_turn_accumulator import TurnAccumulator
+    decisions = []
+    def settle(**kwargs):
+        decisions.append(kwargs)
+        return SimpleNamespace(decision=SimpleNamespace(should_continue=True),
+            exit_reason=reason, event_name='run_recovery', event_payload={'continuing': True})
+    monkeypatch.setattr('core.services.visible_run_segment_exit.afgoer_segment_udfald', settle)
+    monkeypatch.setattr('core.runtime.process_lifecycle.lukker_ned', lambda: reason == 'shutdown')
+    monkeypatch.setattr('core.services.unfinished_intent.detect_unfinished_intent', lambda text: object())
+    outcome = RunOutcomeState()
+    frames = [frame async for frame in complete_delivery(run(),
+        turn=TurnAccumulator(content_protocol=True), outcome=outcome,
+        controller=SimpleNamespace(is_cancelled=lambda: False), work_text='Work remains.', reason='policy-closed')]
+    assert outcome.status == 'recovering'
+    assert len(decisions) == 1 and decisions[0]['exit_reason'] == reason
+    assert frames and all('delivery_committed' not in frame and '"delivery": "terminal"' not in frame for frame in frames)
+
+
+@pytest.mark.asyncio
+async def test_cancellation_before_commit_never_starts_delivery(monkeypatch):
+    from core.services.visible_delivery import complete_delivery
+    from core.services.visible_run_outcome_state import RunOutcomeState
+    from core.services.visible_turn_accumulator import TurnAccumulator
+    from core.services.visible_model_types import VisibleModelStreamCancelled
+    with pytest.raises(VisibleModelStreamCancelled):
+        async for _ in complete_delivery(run(), turn=TurnAccumulator(content_protocol=True),
+            outcome=RunOutcomeState(), controller=SimpleNamespace(is_cancelled=lambda: True),
+            work_text='Visible partial.', reason='policy-closed'):
+            pytest.fail('cancellation emitted a delivery frame')

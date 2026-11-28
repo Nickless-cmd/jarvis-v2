@@ -223,7 +223,7 @@ async def complete_delivery(
             session_id=run.session_id, provider=run.provider, model=run.model,
             caller_phase='delivery',
         )
-        base_messages = serialize_ollama_chat_messages(items)
+        base_messages = items if run.provider == 'openai' else serialize_ollama_chat_messages(items)
     history = list(exchanges or [])
     if work_text:
         history.append(ToolExchange(text=work_text, tool_calls=[], results=[]))

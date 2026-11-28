@@ -664,12 +664,6 @@ function RaekkeTranskriptImpl({
   // er vi i mellemrummet mellem to synteser — og det er præcis dér rundelinjen
   // hører til. `tool_result` og `thinking` springes over: de lander mellem
   // kaldet og syntesen og må ikke få linjen til at poppe tilbage midt i den.
-  let sisteIndhold: ContentBlock | undefined
-  for (let i = blocks.length - 1; i >= 0; i--) {
-    const b = blocks[i]
-    if (b?.type === 'text' || b?.type === 'tool_use') { sisteIndhold = b; break }
-  }
-  const synteseSkriver = streaming && sisteIndhold?.type === 'text'
   // Text always stays in the answer lane, and so do the late rounds: they keep
   // their chronological place between the syntheses for the whole life of the
   // turn (the transcript owns the order). Only the fold state decides whether
@@ -916,9 +910,33 @@ const svarRullerAktiv = svarRuller ?? (streaming && (!terminalVisible || arbejde
           // runde der ikke var den nyeste, så de efterladte linjer forsvandt
           // midt i turen — kun ét `false→true`-skift i hele forløbet og intet
           // tilbage. `!aktiv` er derfor væk.
-          const samlet = streaming ? (aktiv && synteseSkriver) : (svarSamles && !aaben)
-          return (
-            <div key={`r${i}`} className="rv-sen-runde" data-samles={samlet ? 'true' : 'false'}
+          // EFTERLADT RUNDE STÅR, AKTIV LINJE VIGER (Bjørn 28/11-2026).
+//
+// Målt 28/11-2026 i Chromium: R1 havde h=0/o=0 netop mens SYNTESE-B blev
+// skrevet, og R2 forsvandt på samme måde da SYNTESE-C skrev. Gaten kollapsede
+// den SENESTE runde så snart en syntese skrev efter den — men på det tidspunkt
+// er runden ikke længere aktiv, den er EFTERLADT, og den skal stå på sin plads
+// indtil turen er slut. Det er den samme sammenblanding som foldets `aaben`
+// havde: to forskellige ting styret af ét udtryk.
+//
+// Den aktive STATUSLINJE (`.rv-tur`) viger fortsat mens syntesen skriver — det
+// gør `skjulAktivRunde`, ikke denne gate. Under turen kollapser de sene runder
+// derfor aldrig; først når turen er terminal samles de, styret af
+// `svarSamles && !aaben`.
+const samlet = streaming ? false : (svarSamles && !aaben)
+            // NØGLEN ER RUNDENS IDENTITET, IKKE DENS INDEKS (målt 28/11-2026).
+            //
+            // Her stod `key={`r${i}`}`. `svarSektioner` vokser hver gang en ny
+            // syntese lander, så indekset flyttede sig — og React remountede
+            // runden. Målt i Chromium: R1 stod færdig ved h=84/o=1, blev så
+            // nulstillet til h=0/o=0 i samme frame som SYNTESE-B ankom og fadede
+            // ind IGEN midt i syntesen. Det er præcis «genopståen»: runden landede
+            // korrekt før syntesen og genopstod så. `noegleForRunde` giver
+            // `runde:<tool_use-id>`, som er stabil gennem hele turen — samme nøgle
+            // som foldens runder bruger.
+            const rundeNoegle = noegleForRunde(s.elementer) ?? `r${i}`
+            return (
+              <div key={rundeNoegle} className="rv-sen-runde" data-noegle={rundeNoegle} data-samles={samlet ? 'true' : 'false'}
               aria-hidden={samlet} {...(samlet ? { inert: true } : {})}>
               <div className="rv-sen-runde-indhold">
                 <Arbejdsrunde

@@ -5,6 +5,31 @@ The repository-wide status source remains
 This file records the status of the delivered Jarvis Desk changes requested for
 implementation.
 
+## Desk: active round line fades for the synthesis, not for the pacer catching up (2026-11-28)
+
+Measured in Chromium through the production `MessageRow`, with the synthesis
+arriving as **deltas** the way the server sends it.
+
+- **Root cause.** `pacingFaerdig` in `MessageRow` is `vistTekst === alleTekst` —
+  "the pacer has caught up with everything received so far", not "the synthesis is
+  finished". Between two deltas the pacer catches up, the gate falls, and
+  `usePacingWorkLine` resets to visible on *every* change — so the 420 ms threshold
+  never fires and the line stood at `o=1.00` through the rest of the synthesis.
+- **Fix.** The gate now requires that the last block is no longer text while
+  streaming. While it is, more deltas can arrive for that block, so the synthesis is
+  not finished. The line returns when a different block type follows it, or the turn
+  ends. Structural reading of the blocks — no delay, no new animation.
+- **Measured after.** Hidden (`o=0.00`) through the whole synthesis (t=123 → 2942)
+  while the text grew to 679 chars, with no re-appearance in any frame (D1). At the
+  next round (step 5): `o=1.00` — the line returns (D2).
+- **Test corrected.** `MessageRow.codeRoundPacing.test.tsx` required the line to
+  become visible as soon as the pacer caught up — that coupling *is* the defect. It
+  now requires the opposite through the synthesis and a new transition at the next
+  round.
+- **Evidence:** `src/harness/maal-delta-fade.mjs`; Desk suite 474 files / 3.677
+  tests green, `tsc` clean, both builds green.
+- **Open:** real SSE end-to-end and the remaining six accept scenarios in §8.
+
 ## Desk: late rounds keep their place, active line hands over on fade end (2026-11-27)
 
 Both defects of `side-bfbddc76a8` are fixed in Chat Mode and Code Mode and
@@ -325,3 +350,28 @@ Six original defects, each verified individually in real Chromium:
 
 Negative control kept: `maal-defekter.mjs --negativ` exits 1 with the inverted
 requirement named.
+
+## 2026-11-28 — fold-overgang målt og rettet
+
+- `fold-overgang.tsx` + `maal-fold-overgang.mjs`: ny harness og måling der
+  KAN åbne foldet, med eksplicit forudsætningskrav (exit 2 hvis foldet ikke
+  er åbent før lukningen).
+- Fold-animationen er målt intakt: 16 faldende frames, 366 ms transition,
+  samme DOM-node. Den tidligere påstand om at den manglede var forkert.
+- Rettet: besvarelsen blev synlig ~230 ms før foldet var nede. `foldNede`
+  genbruger `transitionend` på gruppen; besvarelsen holdes `visibility:
+  hidden` indtil da. Målt grøn i både chat og code (F6).
+- Måleapparatet rettet: `textContent` kan ikke se `visibility: hidden`.
+- ÅBENT: Code modes rundelivscyklus-rækkefølge (efterladt runde før syntese,
+  aktiv rundelinje efter syntese) er ikke koordineret endnu.
+
+### 2026-11-28 — rundelivscyklus i code mode
+
+- Målt: efterladt runde havde h=0/o=0 mens næste syntese blev skrevet.
+- Rettet `samlet`-gaten: under turen kollapser sene runder ikke; kun den
+  aktive statuslinje viger. Målt efter: h=41/o=1 i begge tilfælde.
+- `MessageRow`-ændring forsøgt og rullet tilbage — to tests fangede at
+  `pacingFaerdig` er det frigivende signal.
+- ÅBENT: den aktive rundelinje kan stadig stå fremme i code mode, fordi
+  `pacingFaerdig` er sand straks (`paceFinalAnswer` falsk). Kræver en
+  koordinering der ikke svækker `codeRoundPacing`-testen.

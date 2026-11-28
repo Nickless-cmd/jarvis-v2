@@ -1,3 +1,64 @@
+## 2026-11-28 — Den aktive rundelinje fades af syntesen, ikke af pacerens indhentning (code mode)
+
+**MÅLT:** `pacingFaerdig` i `MessageRow` er `vistTekst === alleTekst` — «paceren
+har indhentet alt MODTAGET indtil nu», ikke «syntesen er færdig». En syntese
+ankommer som deltas, så paceren indhenter i pausen mellem to af dem. Målt i
+Chromium gennem en delta-ankomst (`maal-delta-fade.mjs`): gaten slap ved 120 ms,
+og `usePacingWorkLine` nulstiller til synlig ved HVERT skift — så 420 ms-tærsklen
+fik aldrig lov at fyre. Rundelinjen stod fuldt synlig (`o=1,00`) fra t≈615 ms
+gennem resten af syntesen, mens teksten voksede til 679 tegn. Det er Bjørns
+«Committer bliver synlig, inden den foregående syntese er færdigpacet».
+
+**RETTET:** gaten kræver nu at den SIDSTE blok ikke længere er tekst under
+streaming. Så længe den er det, kan der komme flere deltas til netop den blok, og
+syntesen er ikke færdig. Linjen vender tilbage når en anden bloktype følger efter
+syntesen — eller turen slutter. Det er strukturel læsning af blokkene, ikke et
+delay.
+
+**MÅLT EFTER:** `skjult=J o=0.00` gennem hele syntesen (t=123 → t=2942), mens
+teksten voksede til 679 tegn, og ingen genoptræden i noget frame (D1). Ved næste
+runde (trin 5): `skjult=N o=1.00` — linjen vender tilbage (D2).
+
+**TEST RETTET:** `MessageRow.codeRoundPacing.test.tsx` krævede at linjen blev
+synlig igen så snart paceren havde indhentet — den kobling er selve fejlen.
+Testen kræver nu det modsatte gennem syntesen og en ny overgang ved næste runde.
+
+**HARNESS:** `rundelivscyklus.tsx` fik `__delta(i, n)`, så en syntese kan ankomme
+som serveren sender den. Uden det kunne harnessen ikke se oscillationen: den
+leverede hver syntese som ÉN færdig blok.
+
+**VERIFICERET:** fuld suite 474 filer / 3.677 tests grøn; `tsc` ren; begge builds
+grønne.
+
+## 2026-11-28 — Foldet tager synteserne, ikke kun runderne (code mode)
+
+**MÅLT:** `opdel()` satte grænsen på den FØRSTE `code_answer_start`, ikke på den
+terminale leverance. På forløbet `r0 → Syntese-A → R1 → Syntese-B → R2 →
+Syntese-C` gav det `FOLD=[r0]`, `SVAR=[A,R1,B,R2,C]`: hver syntese stod uden
+for folden for evigt. Bjørn: «foldet i code mode tager kun runder før foldet,
+det skal også tage synteserne før foldet.»
+
+**RETTET:** grænsen er nu runtime's `delivery === 'terminal'` — det eksplicitte
+løfte om hvilken blok der ER slutsvaret, og det samme signal der allerede åbner
+folden (`terminalContentVisible`). Findes ingen terminal-slot (ældre relay,
+chat mode), gælder den gamle regel uændret. Grænsen er stadig monoton.
+
+**MÅLT EFTER:** `FOLD=[r0,A,R1,B,R2]`, `SVAR=[C]`. I Chromium: Syntese A og B
+ligger inde i `.rv-gruppe-ydre`, C står i `.rv-svar` uden for, og ved genåbning
+kommer A og B tilbage på deres pladser. Kronologien i DOM er
+`runde → syntese → runde → syntese`, så R1 lander mellem A og B.
+
+**HARNESS-FIXTUR RETTET:** `rundelivscyklus.tsx` stemplede Syntese-A som
+`final_answer`, altså målte den en verden hvor den FØRSTE syntese var
+slutsvaret. Fixturen følger nu kontrakten: kun C er `delivery: 'terminal'`.
+
+**VERIFICERET:** fuld suite 496 filer / 3.799 tests grøn; `tsc` ren; begge
+builds grønne.
+
+**ÅBENT:** den aktive rundelinjes fade-timing *inde i* folden er ikke målt
+præcist nok til at være erklæret løst — R1 og B monteres i samme frame ved
+trin 4. Det er næste måling, ikke en konklusion.
+
 # Development log
 ## 2026-11-27 — Late rounds keep their place; the active line hands over when its fade ends
 
@@ -775,3 +836,96 @@ en ESLint-error. Efter rettelsen: `0 errors, 79 warnings`.
 Målt efter rettelsen: acceptmålingen 10/10 i både code og chat, tsc 0 fejl,
 fuld suite 496 filer / 3.799 tests grønne, `build:renderer` og `build:web`
 begge grønne.
+
+## 2026-11-28 — Hovedfoldet: målt overgang, rettet slutbeskedens timing
+
+### Måleapparatets blindplet (rettet)
+
+`turhoved.tsx` sender `streaming: false` i sin LIVE-tilstand. Med
+`aaben = aabenManuelt ?? ((streaming || (explicitProtocol && !svarFaerdigPacet)) && …)`
+er foldet LUKKET fra første frame dér — enhver fold-måling i den harness har
+målt en container der aldrig var åben.
+
+Ny harness `fold-overgang.tsx` starter i den tilstand appen selv starter i
+(`streaming: true`, `finalAnswerStarted: false`) og går gennem produktionens
+tre faser: arbejde → svar begynder (transporten kører stadig) → tur slutter.
+Ny måling `maal-fold-overgang.mjs` stiller FORUDSÆTNINGSKRAV først: er foldet
+ikke åbent (data-aaben=true OG højde > 0) afbrydes målingen med exit 2.
+
+### Målt: fold-animationen virker
+
+F1–F5 grønne i både chat og code: foldet var åbent (27,98 px), lukker,
+containeren bliver i DOM'en hele vejen, 16 faldende frames,
+`transitionstart` → `transitionend` på 366 ms (matcher `--dur-fold: 379ms`),
+samme DOM-node før og efter.
+
+### Målt defekt: slutbeskeden stod fremme før foldet var nede
+
+F6 fejlede i begge modes: teksten blev synlig ~230 ms før foldet var færdigt,
+fordi dens synlighed var bundet til pacingens `shownAnswerStarted` — ikke til
+foldens egen afslutning. `skjult`-gaten på TurHoved styrer hovedet, ikke
+besvarelsen, og slipper i samme frame som foldet begynder.
+
+Rettelse: `foldNede` genbruger det EKSISTERENDE signal — `transitionend` for
+`grid-template-rows` på gruppen, samme form som `afmonterede`-mekanismen for
+hale-runder. Ingen fast delay, intet nyt ur; 1200 ms-loftet er kun
+sikkerhedsnet for en afbrudt transition. Besvarelsen holdes `visibility:
+hidden` (ikke `display: none`, så intet layout-hop) indtil foldet er nede.
+
+Måleapparatet blev samtidig rettet: `textContent` kan IKKE skelne skjult fra
+fjernet — den er upåvirket af `visibility: hidden`. Synlighed måles nu som
+computed style.
+
+### Målt efter rettelsen
+
+| Krav | Chat | Code |
+|---|---|---|
+| F1 forudsætning: foldet åbent | OK (27,98px) | OK (27,98px) |
+| F2 foldet lukker | OK | OK |
+| F3 container i DOM hele vejen | OK | OK |
+| F4 animeret, 16 faldende frames | OK | OK |
+| F5 samme DOM-node | OK | OK |
+| F6 svar først synligt efter foldet | OK (1494 > 1377) | OK (1539 > 1422) |
+
+`tsc --noEmit`: 0 fejl. Fuld Desk-suite: 496 filer / 3.799 tests, 0 fejl.
+`build:renderer` og `build:web`: begge exit 0.
+
+### ÅBENT — ikke løst i denne runde
+
+Den sekventielle kæde i Code mode er ikke koordineret: den efterladte runde
+skal være synlig FØR syntesen begynder, og næste aktive rundelinje først
+EFTER syntesen er færdigpacet. Målt 28/11: `Committer`-etiketten bliver
+synlig mens den foregående syntese stadig paces. Årsagen er ikke lokaliseret
+endnu — den kræver samme fælles-tidslinje-måling som foldet fik her.
+
+### 2026-11-28 (fortsat) — Code modes rundelivscyklus: efterladt runde kollapsede
+
+Målt i Chromium gennem hele forløbet (`rundelivscyklus?mode=code`), med de
+faktiske DOM-klasser (`rv-sen-runde`, ikke `rv-runde`):
+
+| Trin | Serveren har sendt | `rv-sen-runde` |
+|---|---|---|
+| 3 | SYNTESE-A + R1 | ingen |
+| 4 | + SYNTESE-B skrives | R1 **h=0, o=0** |
+| 5 | + R2 | R1 h=38, R2 h=84 |
+| 6 | + SYNTESE-C skrives | R1 h=38, R2 **h=0, o=0** |
+
+Den efterladte runde var altså usynlig netop mens den næste syntese blev
+skrevet — det modsatte af kontrakten. Årsag: `samlet = streaming ? (aktiv &&
+synteseSkriver) : …` kollapsede den SENESTE runde så snart en syntese skrev
+efter den. På det tidspunkt er runden ikke aktiv, den er EFTERLADT.
+
+Rettelse: `samlet = streaming ? false : (svarSamles && !aaben)`. Under turen
+kollapser de sene runder aldrig; kun den aktive STATUSLINJE viger for syntesen
+(den styres af `skjulAktivRunde`, ikke af denne gate). Først når turen er
+terminal samles de.
+
+Målt efter: TRIN4 R1 **h=41, o=1**; TRIN6 R2 **h=41, o=1**.
+
+Forsøgt og RULLET TILBAGE: at give `skjulAktivRunde` et `synteseSkriver`-signal
+i `MessageRow`. To tests i `MessageRow.codeRoundPacing.test.tsx` fangede det —
+det oprindelige `pacingFaerdig` er netop det der FRIGIVER linjen igen, og
+`synteseSkriver` slipper aldrig. Testen havde ret; ændringen blev kasseret.
+
+`tsc`: 0 fejl. Fuld Desk-suite: 3.799 tests, 0 fejl. Begge builds: exit 0.
+Fold-acceptmålingen: F1-F6 grønne i både chat og code.

@@ -24,10 +24,16 @@ const LEN = Number(new URLSearchParams(location.search).get('len') ?? 4)
 // B og C er lange (`len`): de pacer længe nok til at fadet og overdragelsen kan observeres.
 const lang = (navn: string) => `${navn}. ` + 'Dette er en lang syntese der skal pace gennem flere sekunder. '.repeat(navn === 'SYNTESE-A' ? 4 : LEN)
 const tool = (id: string): ContentBlock => ({ type: 'tool_use', id, name: 'bash', input: { command: `echo ${id}` }, status: 'done', result: 'ok' })
-const text = (navn: string, start = false): ContentBlock => ({
-  type: 'text', text: lang(navn), phase: start ? 'final_answer' : 'commentary', code_answer_protocol: 1, code_answer_start: start,
+// KUN SLUTBESKEDEN ER TERMINAL (28/11-2026). Fixturen stemplede før Syntese-A
+// som `final_answer`, og så målte harnessen en verden hvor den FØRSTE syntese
+// var slutsvaret: alt efter den faldt ud af folden. Runtime stemplet i
+// virkeligheden kun den terminale leverance med `delivery: 'terminal'`, og
+// synteserne før den hører til i folden. Fixturen følger nu den kontrakt.
+const text = (navn: string, terminal = false): ContentBlock => ({
+  type: 'text', text: lang(navn), phase: terminal ? 'final_answer' : 'commentary',
+  code_answer_protocol: 1, ...(terminal ? { delivery: 'terminal' as const } : {}),
 })
-const ALLE: ContentBlock[] = [tool('r0'), text('SYNTESE-A', true), tool('R1'), text('SYNTESE-B'), tool('R2'), text('SYNTESE-C')]
+const ALLE: ContentBlock[] = [tool('r0'), text('SYNTESE-A'), tool('R1'), text('SYNTESE-B'), tool('R2'), text('SYNTESE-C', true)]
 // trin → antal blokke serveren har sendt (1 = kun arbejde, 2 = slutbeskeden begynder)
 const ANTAL = [0, 1, 2, 3, 4, 5, 6]
 
@@ -39,7 +45,19 @@ function Harness() {
   w.__trin = (n: number) => { setSlut(false); setTrin(n) }
   w.__serverSlut = () => setSlut(true)
   w.__persisteret = () => setPersist(true)
-  const blocks = ALLE.slice(0, ANTAL[trin])
+  // ── DELTA-LEVERING (28/11-2026) ────────────────────────────────────────
+  // Fixturen leverede hver syntese som ÉN færdig blok. Det er ikke den form
+  // serveren sender i: en syntese ankommer som deltas, og paceren indhenter i
+  // pausen mellem dem. Uden deltas kan harnessen ikke afgøre om gaten holder
+  // gennem hele syntesen eller slipper mellem to delta. `__delta(i, n)` klipper
+  // blok `i` til `n` tegn, så ankomsten kan drives frame for frame.
+  const [klippet, setKlippet] = useState<Record<number, number>>({})
+  w.__delta = (i: number, n: number) => setKlippet((d) => ({ ...d, [i]: n }))
+  w.__nulstilDelta = () => setKlippet({})
+  const blocks = ALLE.slice(0, ANTAL[trin]).map((b, i) => {
+    const n = klippet[i]
+    return n === undefined || b.type !== 'text' ? b : { ...b, text: b.text.slice(0, n) }
+  })
   const streaming = !persist && !slut && trin > 0
   const live = !persist && trin > 0
   return (

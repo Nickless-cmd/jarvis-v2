@@ -794,7 +794,52 @@ export function ChatFlowPresentation({
   // dem ud UNDER streaming (17/10-2026: «runde linjen under streaming bør
   // have > i ende og kunne foldes ud»). Efter turen følger de turhovedets
   // fold, som før.
-  const arbejdeAabent = aktiv ? aabenManuelt === true : aaben
+  // FOLDET SKAL VÆRE NEDE FØR SLUTBESKEDEN BEGYNDER (Bjørn 28/11-2026).
+//
+// Målt 28/11-2026 i Chromium: besvarelsen blev synlig ~230ms FØR foldet var
+// nede, fordi dens synlighed var bundet til pacingens `shownAnswerStarted` og
+// ikke til foldens egen afslutning. Foldet animerede korrekt — men den tekst
+// det skulle afsløre, stod allerede fremme.
+//
+// Signalet er det SAMME som hale-runderne bruger: `transitionend` for
+// `grid-template-rows` på selve gruppen. Ingen fast delay, intet nyt ur —
+// browseren siger selv hvornår den er færdig. Loftet er kun et sikkerhedsnet
+// for en afbrudt transition (samme form som `afmonterede`-mekanismen).
+const gruppeRef = useRef<HTMLDivElement | null>(null)
+const [foldNede, setFoldNede] = useState(true)
+const forrigeAaben = useRef(aaben)
+if (forrigeAaben.current !== aaben) {
+  // Synkront i render, som `useFoldHukommelse` gør det: ventede vi på en
+  // effekt, ville besvarelsen stå synlig i præcis den frame foldet begyndte.
+  const varAaben = forrigeAaben.current
+  forrigeAaben.current = aaben
+  setFoldNede(!(varAaben && !aaben))
+}
+useEffect(() => {
+  if (foldNede) return
+  const node = gruppeRef.current
+  if (!node) {
+    setFoldNede(true)
+    return
+  }
+  let faerdig = false
+  const afslut = () => {
+    if (faerdig) return
+    faerdig = true
+    setFoldNede(true)
+  }
+  const påTransition = (e: TransitionEvent) => {
+    if (e.target === node && e.propertyName === 'grid-template-rows') afslut()
+  }
+  node.addEventListener('transitionend', påTransition)
+  const loft = setTimeout(afslut, 1200)
+  return () => {
+    node.removeEventListener('transitionend', påTransition)
+    clearTimeout(loft)
+  }
+}, [foldNede])
+const skjulSvar = !foldNede
+const arbejdeAabent = aktiv ? aabenManuelt === true : aaben
   // Once revealed, retain the details through the outer fold's transition.
   const detailsRunRef = useRef<string | null>(null)
   if (arbejdeAabent) detailsRunRef.current = runKey
@@ -883,7 +928,8 @@ export function ChatFlowPresentation({
           Chromium og Safari; `height: auto` ville kræve `interpolate-size`,
           som kun Chromium har). */}
       {visArbejdsgruppe ? (
-          <div className="chat-flow-gruppe-ydre" data-aaben={aaben ? 'true' : 'false'}
+          <div ref={gruppeRef} className="chat-flow-gruppe-ydre" data-aaben={aaben ? 'true' : 'false'}
+data-fold-pending={skjulSvar ? '' : undefined}
             /* `inert` er den ærlige erklæring om den lukkede fold (18/11-2026):
                indholdet bliver i DOM'en så rækken kan animere, men det er
                fjernet fra tilgængelighedstræet og tab-rækkefølgen. Uden den
@@ -1001,7 +1047,8 @@ export function ChatFlowPresentation({
           til turen er slut. En hale-runde tilføjes UNDER den — den flytter
           intet her. */}
       {explicitProtocol ? (
-        <div className="chat-flow-answer chat-flow-answer--ordered">
+        <div className="chat-flow-answer chat-flow-answer--ordered"
+                data-fold-pending={skjulSvar ? '' : undefined}>
           {model.segmenter.filter((segment) => segment.slags === 'besvarelse' || segment.plassering === 'efter')
             .map((segment) => segment.slags === 'besvarelse' ? (
               <div key={segment.id} className="chat-flow-answer-text" data-segment="besvarelse">
@@ -1024,7 +1071,7 @@ export function ChatFlowPresentation({
         </div>
       ) : <>
       {synligeSvar.length > 0 ? (
-        <div className="chat-flow-answer">
+        <div className="chat-flow-answer" data-fold-pending={skjulSvar ? '' : undefined}>
           {svarDokumenter.map((dok) => (
             <div key={dok.noegle} className="chat-flow-answer-text" data-content-id={dok.noegle}>
               <BlocksRenderer blocks={dok.blokke} density={density} streaming={streaming}

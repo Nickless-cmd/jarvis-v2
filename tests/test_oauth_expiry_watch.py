@@ -256,7 +256,7 @@ def test_sund_probe_giver_ingen_advarsel(monkeypatch):
         "url": "https://oauth2.googleapis.com/token",
         "data": {
             "client_id": "configured",
-            "client_secret": "configured",
+            "client_secret": "configured",  # pragma: allowlist secret
             "grant_type": "refresh_token",
             "refresh_token": "refresh-token",
         },

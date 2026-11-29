@@ -1,3 +1,13 @@
+## 2026-11-29 — Boredom: None means unknown, not measured zero (in the engine itself)
+
+`update_boredom_state` now takes `idle_hours: float | None = None` and `open_loop_count: int | None = None`. None skips that contribution entirely (previously 0 meant "just active" = less restlessness, and 0 loops meant +0.1 = more restlessness: opposite biases, neither neutral). Concrete numbers behave exactly as before. `execute_boredom_update` passes None through (no more `else 0.0`) and also reports an unreadable compass as `source_open_loop_count=None` instead of 0. `_idle_hours_from_sessions` skips a single unparseable timestamp with a warning instead of failing the whole population.
+
+**Ownership decision:** the autonomous heartbeat deliberately measures ALL conversation activity (unfiltered `list_chat_sessions()`), because boredom means "is there something to do" and a live conversation with any user is something to do. Documented as a comment at the call site.
+
+**Known limitations:** `rename_chat_session` bumps `updated_at`, so a rename counts as activity (no new source added). `cadence_producers` calls `update_boredom_state(tick_monotony=...)` without idle/loop data; it now gets no idle contribution and no +0.1 (previously +0.1 always).
+
+**Tests:** `tests/test_heartbeat_boredom_action.py` + bridges/cadence/curiosity: 43 passed. Negative control in a /tmp copy (restored `else 0.0`) -> `test_action_passes_none_through_to_engine` fails.
+
 ## 2026-11-29 — Ref-gate gjort virksom: nul-OID lukket, installeret kopi kan importere core
 
 **Godkendt og installeret efter Bjørns mandat.** Diffen fra `asg-3dd53f15ec584e8d` er ikke længere kun en diff.

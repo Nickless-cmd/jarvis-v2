@@ -30,7 +30,7 @@ def test_compass_open_loop_count_is_reported_as_source(monkeypatch) -> None:
     assert result["open_loop_count"] == 7
 
 
-def test_unavailable_compass_degrades_to_zero_without_raising(monkeypatch) -> None:
+def test_unavailable_compass_is_unknown_not_zero(monkeypatch) -> None:
     def _boom() -> dict:
         raise RuntimeError("compass nede")
 
@@ -41,7 +41,7 @@ def test_unavailable_compass_degrades_to_zero_without_raising(monkeypatch) -> No
 
     result = module.execute_boredom_update()
 
-    assert result["source_open_loop_count"] == 0
+    assert result["source_open_loop_count"] is None
 
 
 # --- idle-kilden: regression mod brudt import (chat_session_manager fandtes ikke) ---
@@ -110,3 +110,52 @@ def test_pressure_and_compass_import_targets_exist() -> None:
 
     assert callable(mood_oscillator.build_mood_oscillator_surface)
     assert callable(rdb.get_latest_cognitive_compass_state)
+
+
+# --- None-semantik: ukendt er ikke målt nul ---
+def _restlessness(**kw) -> float:
+    return boredom_engine.update_boredom_state(**kw)["restlessness"]
+
+
+def test_none_idle_hours_adds_no_idle_contribution() -> None:
+    # open_loop_count=3 isolerer idle-leddet; None == ingen bidrag
+    assert _restlessness(idle_hours=None, open_loop_count=3) == 0.0
+    assert _restlessness(idle_hours=6, open_loop_count=3) == 0.4  # min(0.4, 6/12)
+
+
+def test_none_open_loop_count_adds_no_plus_point_one() -> None:
+    assert _restlessness(idle_hours=None, open_loop_count=None) == 0.0
+    assert _restlessness(idle_hours=None, open_loop_count=0) == 0.1
+
+
+def test_concrete_idle_hours_keeps_its_contribution() -> None:
+    assert _restlessness(idle_hours=5, open_loop_count=2) == 0.4  # min(0.4, 5/12)
+    assert _restlessness(idle_hours=3, open_loop_count=2) == 0.25
+
+
+def test_action_passes_none_through_to_engine(monkeypatch) -> None:
+    import core.services.chat_sessions as cs
+
+    monkeypatch.setattr(cs, "list_chat_sessions", lambda: [])
+    monkeypatch.setattr(db, "get_latest_cognitive_compass_state", lambda: None)
+    seen = {}
+    monkeypatch.setattr(
+        boredom_engine, "update_boredom_state", lambda **kw: seen.update(kw) or {}
+    )
+    result = module.execute_boredom_update()
+    assert seen["idle_hours"] is None
+    assert seen["open_loop_count"] is None
+    assert result["idle_hours_available"] is False
+
+
+def test_one_invalid_timestamp_does_not_poison_the_rest(caplog) -> None:
+    now = datetime.now(UTC)
+    sessions = [
+        {"id": "bad", "updated_at": "ikke-en-dato"},
+        {"id": "ok", "updated_at": (now - timedelta(hours=3)).isoformat()},
+    ]
+    with caplog.at_level(logging.WARNING):
+        idle = module._idle_hours_from_sessions(sessions, now)
+    assert 2.9 < idle < 3.1
+    assert any("unparseable" in r.message for r in caplog.records)
+    assert module._idle_hours_from_sessions([{"updated_at": "x"}], now) is None

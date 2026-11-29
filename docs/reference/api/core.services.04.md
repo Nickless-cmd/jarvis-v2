@@ -316,8 +316,8 @@ _Boredom Engine — productive restlessness as first-class experience._
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
 | function | `update_boredom_state` | `(*, idle_hours=…, tick_monotony=…, novelty_score=…, open_loop_count=…)` | — | [src](../../../core/services/boredom_engine.py#L11) |
-| function | `get_boredom_state` | `()` | — | [src](../../../core/services/boredom_engine.py#L49) |
-| function | `build_boredom_surface` | `()` | — | [src](../../../core/services/boredom_engine.py#L53) |
+| function | `get_boredom_state` | `()` | — | [src](../../../core/services/boredom_engine.py#L53) |
+| function | `build_boredom_surface` | `()` | — | [src](../../../core/services/boredom_engine.py#L57) |
 
 ## `core/services/boundary_awareness.py`
 _Boundary Awareness — "Where do I end?"_

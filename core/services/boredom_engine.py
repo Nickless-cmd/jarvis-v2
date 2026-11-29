@@ -9,18 +9,22 @@ _BOREDOM_STATE: dict[str, object] = {"level": "none", "restlessness": 0.0, "desi
 
 
 def update_boredom_state(
-    *, idle_hours: float = 0, tick_monotony: int = 0,
-    novelty_score: float = 0.5, open_loop_count: int = 0,
+    *, idle_hours: float | None = None, tick_monotony: int = 0,
+    novelty_score: float = 0.5, open_loop_count: int | None = None,
 ) -> dict[str, object]:
+    # None = UNKNOWN, not measured zero. An unknown input contributes nothing:
+    # idle_hours=0 would mean "just active" (less restlessness) and
+    # open_loop_count=0 would mean "no open loop" (+0.1) — opposite biases,
+    # neither neutral. Concrete numbers behave exactly as before.
     global _BOREDOM_STATE
     restlessness = 0.0
-    if idle_hours >= 2:
+    if idle_hours is not None and idle_hours >= 2:
         restlessness += min(0.4, idle_hours / 12.0)
     if tick_monotony >= 5:
         restlessness += 0.2
     if novelty_score < 0.3:
         restlessness += 0.15
-    if open_loop_count == 0:
+    if open_loop_count is not None and open_loop_count == 0:
         restlessness += 0.1
 
     restlessness = min(1.0, restlessness)

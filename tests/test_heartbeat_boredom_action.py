@@ -168,3 +168,19 @@ def test_one_invalid_timestamp_does_not_poison_the_rest(caplog) -> None:
     assert 2.9 < idle < 3.1
     assert any("unparseable" in r.message for r in caplog.records)
     assert module._idle_hours_from_sessions([{"updated_at": "x"}], now) is None
+
+
+def test_failed_idle_source_invalidates_previous_value(monkeypatch) -> None:
+    import core.services.chat_sessions as cs
+
+    boredom_engine.update_boredom_state(idle_hours=9.0, source="heartbeat_boredom_action")
+    monkeypatch.setattr(db, "get_latest_cognitive_compass_state", lambda: None)
+
+    def boom():
+        raise RuntimeError("sessions down")
+    monkeypatch.setattr(cs, "list_chat_sessions", boom)
+    result = module.execute_boredom_update()
+    assert result["idle_hours_available"] is False
+    f = result["fields"]["idle_hours"]
+    assert f["unavailable"] and f["stale"]
+    assert result["restlessness"] == 0.0

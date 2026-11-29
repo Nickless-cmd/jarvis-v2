@@ -237,3 +237,91 @@ def test_measurement_exactly_at_limit_is_still_fresh() -> None:
     _heartbeat(idle=6.0, loops=2)
     st = boredom_engine.get_boredom_state(now=T0 + boredom_engine.MEASUREMENT_MAX_AGE)
     assert st["fields"]["idle_hours"]["stale"] is False
+
+
+# --- unavailable vs omitted, edge-triggered signal, per-field age, consumer ---
+def _published(monkeypatch):
+    events: list[tuple] = []
+    monkeypatch.setattr(boredom_engine.event_bus, "publish",
+                        lambda kind, payload=None: events.append((kind, payload)))
+    return events
+
+
+def test_failed_measurement_does_not_leave_fresh_value() -> None:
+    _heartbeat(idle=6.0, loops=2)
+    st = boredom_engine.update_boredom_state(
+        unavailable=("idle_hours",), source=HB, now=T0 + timedelta(minutes=1))
+    assert st["fields"]["idle_hours"]["stale"] and st["fields"]["idle_hours"]["unavailable"]
+    assert "idle_hours" in st["unavailable_fields"]
+    assert "idle_hours" in st["missing_fields"]
+    assert st["restlessness"] == 0.0  # the old 6h idle no longer contributes
+    # omitted (None) is different: it leaves a stored value alone
+    boredom_engine.reset_boredom_state()
+    _heartbeat(idle=6.0, loops=2)
+    st = boredom_engine.update_boredom_state(source=HB, now=T0 + timedelta(minutes=1))
+    assert st["restlessness"] == 0.4
+
+
+def test_new_value_revalidates_unavailable_field() -> None:
+    _heartbeat()
+    boredom_engine.update_boredom_state(unavailable=("idle_hours",), source=HB, now=T0)
+    st = _heartbeat(now=T0 + timedelta(minutes=1), idle=6.0)
+    assert not st["fields"]["idle_hours"]["unavailable"]
+
+
+def test_value_and_unavailable_together_is_rejected() -> None:
+    with pytest.raises(ValueError):
+        boredom_engine.update_boredom_state(idle_hours=1.0, unavailable=("idle_hours",))
+    with pytest.raises(ValueError):
+        boredom_engine.update_boredom_state(unavailable=("nope",))
+
+
+def test_productive_signal_is_edge_triggered(monkeypatch) -> None:
+    events = _published(monkeypatch)
+    _heartbeat(idle=12.0, loops=0)
+    _cadence(now=T0 + timedelta(minutes=1), mono=9)  # productive (0.4+0.1+0.2=0.7)
+    assert len(events) == 1
+    _cadence(now=T0 + timedelta(minutes=2), mono=9)
+    _heartbeat(now=T0 + timedelta(minutes=3), idle=12.0, loops=0)
+    assert len(events) == 1  # repeats are silent
+    _heartbeat(now=T0 + timedelta(minutes=4), idle=0.5, loops=3)  # leaves productive
+    assert len(events) == 1  # moving away publishes nothing
+    _heartbeat(now=T0 + timedelta(minutes=5), idle=12.0, loops=0)  # re-enters
+    assert len(events) == 2
+
+
+def test_per_field_max_age() -> None:
+    _heartbeat()
+    _cadence(now=T0)
+    # 7h: heartbeat fields (6h) expired, tick_monotony (12h) still valid
+    st = boredom_engine.get_boredom_state(now=T0 + timedelta(hours=7))
+    assert set(st["stale_fields"]) == {"idle_hours", "open_loop_count"}
+    assert st["basis"] == "partial"
+    st = boredom_engine.get_boredom_state(now=T0 + timedelta(hours=13))
+    assert st["basis"] == "none"
+
+
+def test_monotony_unknown_not_constructed() -> None:
+    st = _heartbeat()
+    assert st["basis"] == "partial"
+    assert "tick_monotony" in st["missing_fields"]
+    assert "tick_monotony" not in st["fields"]
+
+
+def test_consumer_distinguishes_measured_partial_none() -> None:
+    from core.services.runtime_self_knowledge import _build_passive_inner_forces
+
+    def item():
+        out = _build_passive_inner_forces()
+        found = [i for i in out.get("items", []) if i.get("id") == "boredom-state"]
+        return found[0] if found else None
+
+    boredom_engine.reset_boredom_state()
+    none_item = item()
+    assert none_item and "[no basis]" in none_item["detail"]
+    now = datetime.now(UTC)
+    boredom_engine.update_boredom_state(idle_hours=6.0, open_loop_count=0, source=HB, now=now)
+    assert "[partial]" in item()["detail"]
+    boredom_engine.update_boredom_state(tick_monotony=1, source=CAD, now=now)
+    measured = item()  # measured calm-ish: 0.4+0.1 -> restless, no suffix
+    assert measured and "[" not in measured["detail"]

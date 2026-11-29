@@ -315,11 +315,11 @@ _Boredom Engine — productive restlessness as first-class experience._
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| function | `reset_boredom_state` | `()` | Forget all measurements (test isolation / explicit restart). | [src](../../../core/services/boredom_engine.py#L34) |
-| function | `_evaluate` | `(now)` | — | [src](../../../core/services/boredom_engine.py#L39) |
-| function | `update_boredom_state` | `(*, idle_hours=…, tick_monotony=…, novelty_score=…, open_loop_count=…, source=…, now=…)` | Record the fields the caller measured and return the derived state. | [src](../../../core/services/boredom_engine.py#L111) |
-| function | `get_boredom_state` | `(*, now=…)` | — | [src](../../../core/services/boredom_engine.py#L140) |
-| function | `build_boredom_surface` | `()` | — | [src](../../../core/services/boredom_engine.py#L144) |
+| function | `reset_boredom_state` | `()` | Forget all measurements (test isolation / explicit restart). | [src](../../../core/services/boredom_engine.py#L81) |
+| function | `_evaluate` | `(now)` | — | [src](../../../core/services/boredom_engine.py#L88) |
+| function | `update_boredom_state` | `(*, idle_hours=…, tick_monotony=…, novelty_score=…, open_loop_count=…, unavailable=…, source=…, now=…)` | Record the fields the caller measured and return the derived state. | [src](../../../core/services/boredom_engine.py#L167) |
+| function | `get_boredom_state` | `(*, now=…)` | — | [src](../../../core/services/boredom_engine.py#L222) |
+| function | `build_boredom_surface` | `()` | — | [src](../../../core/services/boredom_engine.py#L226) |
 
 ## `core/services/boundary_awareness.py`
 _Boundary Awareness — "Where do I end?"_
@@ -529,10 +529,11 @@ _Cadence Producers — central orchestration for waking up dead MC fields._
 | function | `sync_personality_to_self_model` | `()` | Bridge: sync personality_vector changes to self_model_signal. | [src](../../../core/services/cadence_producers.py#L767) |
 | function | `progress_signal_lifecycles` | `()` | Move signals through lifecycle stages: active → carried → fading → released. | [src](../../../core/services/cadence_producers.py#L855) |
 | function | `_observe_frozen` | `(nerve, meta)` | EGRESS-FRI liveness for en vækket frossen detektor (rettet 2026-07-01: var central().observe). | [src](../../../core/services/cadence_producers.py#L890) |
-| function | `tick_frozen_detectors` | `(tick_count)` | LivingNeuron Fase B: væk de frosne detektorer på LAV cadence (deres consumers sultede på | [src](../../../core/services/cadence_producers.py#L899) |
-| function | `build_cadence_producers_surface` | `()` | MC surface for cadence producer status. | [src](../../../core/services/cadence_producers.py#L975) |
-| function | `_levende_register` | `()` | Registrets producenter i prioritetsraekkefoelge. Selv-sikker: tomt ved | [src](../../../core/services/cadence_producers.py#L1003) |
-| function | `_graf_rapport` | `()` | Sidste validering af producent-grafen. Selv-sikker: en flade maa ikke | [src](../../../core/services/cadence_producers.py#L1024) |
+| function | `_measure_tick_monotony` | `(window=…)` | Return how many of the last ``window`` decided heartbeat ticks share the | [src](../../../core/services/cadence_producers.py#L902) |
+| function | `tick_frozen_detectors` | `(tick_count)` | LivingNeuron Fase B: væk de frosne detektorer på LAV cadence (deres consumers sultede på | [src](../../../core/services/cadence_producers.py#L929) |
+| function | `build_cadence_producers_surface` | `()` | MC surface for cadence producer status. | [src](../../../core/services/cadence_producers.py#L1016) |
+| function | `_levende_register` | `()` | Registrets producenter i prioritetsraekkefoelge. Selv-sikker: tomt ved | [src](../../../core/services/cadence_producers.py#L1044) |
+| function | `_graf_rapport` | `()` | Sidste validering af producent-grafen. Selv-sikker: en flade maa ikke | [src](../../../core/services/cadence_producers.py#L1065) |
 
 ## `core/services/calm_anchor.py`
 _Calm Anchor — baseline reference state Jarvis can return to._

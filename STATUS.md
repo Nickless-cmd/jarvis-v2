@@ -5,6 +5,30 @@ The repository-wide status source remains
 This file records the status of the delivered Jarvis Desk changes requested for
 implementation.
 
+## Consent: classifier gets the full message; five scopes (2026-11-29)
+
+- The classifier now receives `run.user_message`, not the 64-character preview: measured before the
+  change, the preview was what `visible_runs_outcomes` passed into `_update_cognitive_systems_async`.
+- One classification path (`classify_user_message` / `register_from_message`) with five scopes:
+  persistent, revoke, temporary, `own_action`, none. Uncertain (confidence < 0.7) is never injected.
+- Entries keep `user_id`, `session_id`, `run_id`, `message_id`; the prompt section is scoped to the
+  caller and ownerless legacy entries. Dedup collapses only identical entries.
+- The 50 live entries are classified read-only (`scripts/review_consent_registry.py`): 35 propose_deactivate,
+  10 review, 5 keep — as data for a human decision, nothing deleted. One measured entry is assistant
+  text registered as a user preference. Not yet live: runtime needs a restart.
+
+## Boredom: monotony from tick decisions, per-field age, explicit unavailable (2026-11-29)
+
+- `tick_count % 100` is gone. `_measure_tick_monotony()` counts repetition of
+  `(decision_type, action_type)` over the last 10 decision ticks; measured 6 of 10 on the real table.
+  Under 10 rows -> unknown; a raising source -> `unavailable`.
+- Age limits are per field (`MEASUREMENT_MAX_AGE_BY_FIELD`): 6h for idle/loops/novelty, 12h for
+  monotony, tuned to the measured ~16.3-minute tick cadence.
+- `update_boredom_state(unavailable=...)` separates "did not measure" from "tried and failed", so a
+  failed measurement cannot leave an old value looking fresh. Consumer shows `[no basis]`/`[partial]`.
+- `cognitive_state.boredom_productive` is edge-triggered. State remains process-local; persistence
+  need documented, not implemented. Not yet live: runtime needs a restart.
+
 ## Boredom: per-field origin/age, merge semantics (2026-11-29)
 
 - `boredom_engine` keeps `{value, source, measured_at}` per field; partial updates merge; fields older than 6h are `stale` and excluded; output carries `basis` (`measured`/`partial`/`none`). Staged, not committed. Live-process state not inspected; cadence `tick_count % 100` monotony semantics still questionable.

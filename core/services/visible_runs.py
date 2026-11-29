@@ -7492,6 +7492,22 @@ def set_last_visible_capability_use(
     }
 
 
+def _register_consent_from_run(
+    *, preview: str, full: str, user_id: str, session_id: str | None, run_id: str
+) -> None:
+    """Classify the FULL user message (never the 64-char preview) for consent."""
+    from core.services.consent_registry import register_from_message
+
+    # Sentence-level rule classification lives in the registry; a bare
+    # "altid"/"husk at" substring is no longer evidence of a preference.
+    register_from_message(
+        full or preview,
+        user_id=user_id,
+        session_id=str(session_id or ""),
+        run_id=run_id,
+    )
+
+
 def _update_cognitive_systems_async(
     *,
     run_id: str,
@@ -7500,8 +7516,16 @@ def _update_cognitive_systems_async(
     user_message: str,
     assistant_response: str,
     outcome_status: str,
+    user_id: str = "",
+    full_user_message: str = "",
 ) -> None:
-    """Fire-and-forget updates to all cognitive accumulation systems."""
+    """Fire-and-forget updates to all cognitive accumulation systems.
+
+    ``user_message`` is the (possibly 64-char) PREVIEW and stays a display
+    value. ``full_user_message`` is the complete message; it is used only where
+    the whole text is evidence (consent classification). Callers that do not
+    pass it fall back to ``user_message`` (backward compatible).
+    """
     import threading
 
     def _run() -> None:
@@ -7741,22 +7765,10 @@ def _update_cognitive_systems_async(
 
         # --- Consent registry: detect user preferences/boundaries ---
         try:
-            from core.services.consent_registry import register_consent
-            _msg = user_message.lower()
-            _avoid = ("gør ikke", "stop med", "undgå", "vil ikke have at du", "ikke mere", "aldrig igen", "lad være med")
-            _prefer = ("altid", "foretrækker", "vil gerne have at du", "husk at", "jeg vil have at du", "sørg for at")
-            if any(p in _msg for p in _avoid):
-                register_consent(
-                    kind="avoid",
-                    statement=user_message[:200],
-                    source_session_id=run_id,
-                )
-            elif any(p in _msg for p in _prefer):
-                register_consent(
-                    kind="prefer",
-                    statement=user_message[:200],
-                    source_session_id=run_id,
-                )
+            _register_consent_from_run(
+                preview=user_message, full=full_user_message,
+                user_id=user_id, session_id=session_id, run_id=run_id,
+            )
         except Exception:
             pass
 

@@ -6,8 +6,31 @@ Measurements are kept PER FIELD with origin and time. Two producers feed the
 engine (heartbeat: idle_hours/open_loop_count; cadence: tick_monotony), so a
 partial update must only replace what that producer actually measured. The
 state is derived from the stored measurements at read time, so a measurement
-that has aged past ``MEASUREMENT_MAX_AGE`` stops contributing and is reported
-as stale instead of being silently reused as "now".
+that has aged past its field's limit stops contributing and is reported as
+stale instead of being silently reused as "now".
+
+Three distinct input meanings (never conflate them):
+
+* value given            -> measured now, replaces the stored measurement.
+* omitted (``None``)     -> "this producer did not measure it": the stored
+                            measurement is left untouched.
+* named in ``unavailable`` -> "I tried and the source failed": the stored
+                            measurement is invalidated (it must not keep
+                            looking current) and the field becomes unknown.
+
+PROCESS-LOCAL STATE AND RESTART. ``_MEASUREMENTS`` is a module global; there is
+deliberately no persistence. After a process restart every measurement is gone
+and ``basis`` is ``"none"`` (unknown, NOT calm) until a producer reports again:
+the cadence producer after at most 15 heartbeat ticks (~4 h at the live ~16 min
+tick interval measured 2026-11-29), the heartbeat boredom action only when the
+heartbeat LLM chooses it (see below). Consequence: boredom has no continuity
+across restarts — idle_hours/open_loop_count are re-derivable from their
+sources on the next report, so nothing is *lost*, only unknown for a while, and
+consumers see that honestly via ``basis``. Persistence would only be needed if
+the "unknown after restart" window became harmful (e.g. frequent restarts with a
+rarely-chosen heartbeat action); that need is documented, not implemented.
+The ``cognitive_state.boredom_productive`` edge memory (``_LAST_LEVEL``) is
+equally process-local: the first productive update after a restart publishes.
 """
 from __future__ import annotations
 
@@ -15,25 +38,51 @@ from datetime import UTC, datetime, timedelta
 
 from core.eventbus.bus import event_bus
 
-# Staleness limit. The heartbeat (the only idle_hours/open_loop_count producer)
-# defaults to a 180-minute interval (heartbeat_runtime: interval_minutes default
-# 180). 6h = two full default intervals: one missed/late beat is tolerated, a
-# genuinely silent producer is not. idle_hours additionally *grows* with wall
-# time, so a measurement older than this misstates the present by hours.
-MEASUREMENT_MAX_AGE = timedelta(hours=6)
+# Per-field validity, derived from each producer's ACTUAL cadence.
+#
+# idle_hours / open_loop_count come from the heartbeat boredom action. That
+# action is chosen by the heartbeat LLM (``update_boredom_state`` action type),
+# so it has no fixed cadence; the only documented anchor is the heartbeat
+# default interval of 180 min (heartbeat_runtime: ``interval_minutes or 180``).
+# 6h = two default intervals. idle_hours also *grows* with wall time, so an old
+# value misstates the present by hours. NOT measured: no executed
+# ``update_boredom_state`` action exists in heartbeat_runtime_ticks.
+#
+# tick_monotony comes from cadence_producers every 15th heartbeat tick. Measured
+# live interval between ticks: ~16.3 min (last 200 ticks) -> ~4.1 h between
+# reports. 6h would expire it after a single late report, so it gets 12h
+# (~3 cycles). At the 180 min DEFAULT interval the period would be ~45 h and
+# this limit would expire the value between reports: it is tuned to the live
+# cadence and must be revisited if the heartbeat interval changes.
+MEASUREMENT_MAX_AGE_BY_FIELD: dict[str, timedelta] = {
+    "idle_hours": timedelta(hours=6),
+    "open_loop_count": timedelta(hours=6),
+    "tick_monotony": timedelta(hours=12),
+    "novelty_score": timedelta(hours=6),  # no producer today
+}
+MEASUREMENT_MAX_AGE = timedelta(hours=6)  # fallback for unknown field names
 
-# Fields a complete picture needs. novelty_score has no producer today, so it
-# is not required (its absence contributes nothing, same as the old default 0.5).
+# Fields a complete picture needs. tick_monotony stays required: it now HAS a
+# producer (cadence_producers measures it from the recorded heartbeat ticks), so
+# basis="measured" is reachable. Had it no producer it would have to be removed
+# from here, otherwise "measured" could never be reached. novelty_score has no
+# producer today, so it is not required.
 _REQUIRED_FIELDS = ("idle_hours", "open_loop_count", "tick_monotony")
 _ALL_FIELDS = _REQUIRED_FIELDS + ("novelty_score",)
 
-# field -> {"value", "source", "measured_at": datetime}
+# field -> {"value", "source", "measured_at": datetime, "unavailable": bool}
 _MEASUREMENTS: dict[str, dict[str, object]] = {}
+
+# Level after the previous update; used to publish only on the edge INTO
+# "productive". None = no previous update in this process.
+_LAST_LEVEL: str | None = None
 
 
 def reset_boredom_state() -> None:
     """Forget all measurements (test isolation / explicit restart)."""
+    global _LAST_LEVEL
     _MEASUREMENTS.clear()
+    _LAST_LEVEL = None
 
 
 def _evaluate(now: datetime) -> dict[str, object]:
@@ -45,13 +94,18 @@ def _evaluate(now: datetime) -> dict[str, object]:
             continue
         measured_at: datetime = m["measured_at"]  # type: ignore[assignment]
         age = max(0.0, (now - measured_at).total_seconds())
-        stale = age > MEASUREMENT_MAX_AGE.total_seconds()
+        limit = MEASUREMENT_MAX_AGE_BY_FIELD.get(name, MEASUREMENT_MAX_AGE)
+        unavailable = bool(m.get("unavailable"))
+        # An invalidated (failed) measurement is unknown regardless of age.
+        stale = unavailable or age > limit.total_seconds()
         fields[name] = {
             "value": m["value"],
             "source": m["source"],
             "measured_at": measured_at.isoformat(),
             "age_seconds": round(age, 1),
             "stale": stale,
+            "unavailable": unavailable,
+            "max_age_seconds": limit.total_seconds(),
         }
         if not stale:
             fresh[name] = m["value"]
@@ -91,6 +145,7 @@ def _evaluate(now: datetime) -> dict[str, object]:
 
     missing = [f for f in _REQUIRED_FIELDS if f not in fresh]
     stale_fields = [f for f, d in fields.items() if d["stale"]]
+    unavailable_fields = [f for f, d in fields.items() if d["unavailable"]]
     if not fresh:
         basis = "none"          # nothing currently measured: level is "unknown", not calm
     elif missing:
@@ -104,6 +159,7 @@ def _evaluate(now: datetime) -> dict[str, object]:
         "basis": basis,
         "missing_fields": missing,
         "stale_fields": stale_fields,
+        "unavailable_fields": unavailable_fields,
         "fields": fields,
     }
 
@@ -111,14 +167,25 @@ def _evaluate(now: datetime) -> dict[str, object]:
 def update_boredom_state(
     *, idle_hours: float | None = None, tick_monotony: int | None = None,
     novelty_score: float | None = None, open_loop_count: int | None = None,
+    unavailable: tuple[str, ...] = (),
     source: str = "unknown", now: datetime | None = None,
 ) -> dict[str, object]:
     """Record the fields the caller measured and return the derived state.
 
     ``None`` means "this producer did not measure it": the stored measurement
-    (with its original source/time) is left untouched. ``source`` names the
-    producer and is stamped on every field it supplies.
+    (with its original source/time) is left untouched. A field named in
+    ``unavailable`` means the producer TRIED and its source failed: the stored
+    measurement is invalidated (kept for diagnostics, flagged, never used) so a
+    failed read cannot leave an older value looking current. Naming a field both
+    as a value and as unavailable is a caller bug and raises ``ValueError``.
+
+    ``cognitive_state.boredom_productive`` is edge-triggered: published only
+    when the level moves INTO "productive" (previous level differed or unknown).
+    Repeated productive updates are silent. Moving away publishes nothing; the
+    edge memory is simply updated, so a later return to productive publishes
+    again.
     """
+    global _LAST_LEVEL
     now = now or datetime.now(UTC)
     supplied = {
         "idle_hours": idle_hours,
@@ -126,12 +193,27 @@ def update_boredom_state(
         "novelty_score": novelty_score,
         "open_loop_count": open_loop_count,
     }
+    for name in unavailable:
+        if name not in supplied:
+            raise ValueError(f"unknown boredom field: {name}")
+        if supplied[name] is not None:
+            raise ValueError(f"{name} is both supplied and unavailable")
     for name, value in supplied.items():
         if value is not None:
-            _MEASUREMENTS[name] = {"value": value, "source": source, "measured_at": now}
+            _MEASUREMENTS[name] = {"value": value, "source": source,
+                                   "measured_at": now, "unavailable": False}
+    for name in unavailable:
+        prev = _MEASUREMENTS.get(name)
+        _MEASUREMENTS[name] = {
+            "value": prev["value"] if prev else None,
+            "source": source,
+            "measured_at": prev["measured_at"] if prev else now,
+            "unavailable": True,
+        }
 
     state = _evaluate(now)
-    if state["level"] == "productive":
+    previous, _LAST_LEVEL = _LAST_LEVEL, str(state["level"])
+    if state["level"] == "productive" and previous != "productive":
         event_bus.publish("cognitive_state.boredom_productive",
                          {"restlessness": state["restlessness"]})
     return state

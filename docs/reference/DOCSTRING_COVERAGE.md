@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 10605/19307 functions/methods documented (54%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 10612/19323 functions/methods documented (54%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -27,7 +27,7 @@ Generated from source. 10605/19307 functions/methods documented (54%). The list 
 | `core.memory` | 55 | 142 | 38% |
 | `core.plugins` | 6 | 9 | 66% |
 | `core.runtime` | 933 | 1651 | 56% |
-| `core.services` | 7124 | 13113 | 54% |
+| `core.services` | 7131 | 13128 | 54% |
 | `core.services.decision_triggers` | 3 | 6 | 50% |
 | `core.services.prompt_sections` | 152 | 235 | 64% |
 | `core.services.trading` | 4 | 20 | 20% |
@@ -39,12 +39,12 @@ Generated from source. 10605/19307 functions/methods documented (54%). The list 
 | `core.tools.claude_dispatch` | 10 | 37 | 27% |
 | `core.undo` | 2 | 18 | 11% |
 | `core.util` | 12 | 13 | 92% |
-| `scripts` | 365 | 729 | 50% |
+| `scripts` | 365 | 730 | 50% |
 | `scripts.acceptance` | 3 | 7 | 42% |
 | `scripts.diagnostics` | 1 | 7 | 14% |
 | `scripts.pipelines` | 64 | 83 | 77% |
 
-## Undocumented public functions (2698)
+## Undocumented public functions (2699)
 
 - `apps/api/jarvis_api/app.py` :: `create_app` (L236)
 - `apps/api/jarvis_api/middleware/anthropic_auth.py` :: `invalidate_cache` (L40)
@@ -939,8 +939,8 @@ Generated from source. 10605/19307 functions/methods documented (54%). The list 
 - `core/services/body_memory.py` :: `describe_body_memory` (L124)
 - `core/services/body_memory.py` :: `format_body_for_prompt` (L133)
 - `core/services/body_memory.py` :: `reset_body_memory` (L138)
-- `core/services/boredom_engine.py` :: `build_boredom_surface` (L144)
-- `core/services/boredom_engine.py` :: `get_boredom_state` (L140)
+- `core/services/boredom_engine.py` :: `build_boredom_surface` (L226)
+- `core/services/boredom_engine.py` :: `get_boredom_state` (L222)
 - `core/services/boundary_awareness.py` :: `build_boundary_awareness_surface` (L37)
 - `core/services/bounded_action_continuity_runtime.py` :: `build_bounded_action_continuity_surface` (L12)
 - `core/services/bounded_mutation_intent_runtime.py` :: `build_bounded_mutation_intent_surface` (L25)
@@ -1128,8 +1128,8 @@ Generated from source. 10605/19307 functions/methods documented (54%). The list 
 - `core/services/conflict_resolution.py` :: `QuietInitiative.to_dict` (L73)
 - `core/services/conflict_resolution.py` :: `build_conflict_resolution_surface` (L615)
 - `core/services/connectors.py` :: `set_enabled` (L208)
-- `core/services/consent_registry.py` :: `build_consent_registry_surface` (L143)
-- `core/services/consent_registry.py` :: `get_active_consents` (L112)
+- `core/services/consent_registry.py` :: `build_consent_registry_surface` (L528)
+- `core/services/consent_registry.py` :: `get_active_consents` (L444)
 - `core/services/consolidation_judge_daemon.py` :: `now_date_str` (L442)
 - `core/services/consolidation_target_signal_tracking.py` :: `build_runtime_consolidation_target_signal_surface` (L55)
 - `core/services/consolidation_target_signal_tracking.py` :: `refresh_runtime_consolidation_target_signal_statuses` (L51)
@@ -2704,6 +2704,7 @@ Generated from source. 10605/19307 functions/methods documented (54%). The list 
 - `scripts/requirements_gen.py` :: `scan` (L29)
 - `scripts/requirements_gen.py` :: `third_party` (L40)
 - `scripts/reset_heartbeat_state.py` :: `main` (L36)
+- `scripts/review_consent_registry.py` :: `main` (L19)
 - `scripts/rewrite_legacy_memory_provenance.py` :: `main` (L57)
 - `scripts/ryd_ejerloese_kandidater.py` :: `main` (L33)
 - `scripts/score_frozen_predictions.py` :: `main` (L744)

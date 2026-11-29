@@ -281,3 +281,36 @@ def test_fokus_titlen_bruger_ordgraense():
     kilde = _kilde()
     assert "title=_klippet(bearing, 80)" in kilde
     assert "title=bearing[:80]" not in kilde
+
+
+def test_boredom_monotony_is_observed_not_counter_derived(monkeypatch):
+    import core.runtime.db_heartbeat as dbh
+    from core.services import boredom_engine, cadence_producers
+
+    boredom_engine.reset_boredom_state()
+    assert "tick_count % 100" not in _kilde().replace(
+        "`tick_count % 100`", "")  # only the explanatory comment may mention it
+    # too little history -> unknown, not 0
+    monkeypatch.setattr(dbh, "recent_heartbeat_runtime_ticks", lambda limit=10: [])
+    assert cadence_producers._measure_tick_monotony() is None
+    cadence_producers.tick_frozen_detectors(15)
+    assert "tick_monotony" not in boredom_engine.get_boredom_state()["fields"]
+
+    def rows(types):
+        return lambda limit=10: [{"decision_type": t, "action_type": a} for t, a in types]
+
+    same = [("execute", "follow_open_loop")] * 7 + [("noop", "")] * 3
+    monkeypatch.setattr(dbh, "recent_heartbeat_runtime_ticks",
+                        rows([("tick_dispatched", "")] * 5 + same))
+    assert cadence_producers._measure_tick_monotony() == 7  # dispatch rows skipped
+    cadence_producers.tick_frozen_detectors(15)
+    assert boredom_engine.get_boredom_state()["fields"]["tick_monotony"]["value"] == 7
+
+    # a failing source invalidates instead of leaving the old value fresh
+    def boom(limit=10):
+        raise RuntimeError("db down")
+    monkeypatch.setattr(dbh, "recent_heartbeat_runtime_ticks", boom)
+    cadence_producers.tick_frozen_detectors(15)
+    f = boredom_engine.get_boredom_state()["fields"]["tick_monotony"]
+    assert f["unavailable"] and f["stale"]
+    boredom_engine.reset_boredom_state()

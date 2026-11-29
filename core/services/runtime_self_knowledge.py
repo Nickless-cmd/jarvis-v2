@@ -459,15 +459,25 @@ def _build_passive_inner_forces() -> dict[str, object]:
     try:
         from core.services.boredom_engine import get_boredom_state
         boredom = get_boredom_state()
-        if boredom.get("level") not in ("none", ""):
+        basis = boredom.get("basis")
+        # level "none" is ambiguous: measured calm vs. no fresh measurement at
+        # all. Only the former may stay silent; "no basis" must be visible.
+        if basis == "none":
+            items.append({
+                "id": "boredom-state",
+                "label": "Boredom: unknown",
+                "status": "unknown",
+                "mutability": "temporal",
+                "detail": "[no basis] no fresh measurement — unknown, not calm",
+            })
+        elif boredom.get("level") not in ("none", ""):
             items.append({
                 "id": "boredom-state",
                 "label": f"Boredom: {boredom.get('level')}",
                 "status": "active",
                 "mutability": "temporal",
                 "detail": (str(boredom.get("desire") or "")[:60]
-                           + ("" if boredom.get("basis") == "measured"
-                              else f" [{boredom.get('basis')} info]")),
+                           + ("" if basis == "measured" else f" [{basis}]")),
             })
     except Exception:
         pass

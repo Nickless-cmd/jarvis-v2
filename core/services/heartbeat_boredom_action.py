@@ -45,6 +45,7 @@ def execute_boredom_update() -> dict[str, object]:
 
     # None = kilden kunne ikke læses. Det er IKKE det samme som 0.0 timer.
     idle_hours: float | None = None
+    idle_failed = False
     try:
         from core.services.chat_sessions import list_chat_sessions
 
@@ -58,12 +59,14 @@ def execute_boredom_update() -> dict[str, object]:
         # activity; no new activity source is introduced here.
         idle_hours = _idle_hours_from_sessions(list_chat_sessions(), datetime.now(UTC))
     except Exception:
+        idle_failed = True
         logger.exception(
             "Boredom idle-time source UNAVAILABLE — idle_hours er ukendt, ikke 0"
         )
 
     # None = compass unreadable/absent: unknown, not "no open loops".
     open_loop_count: int | None = None
+    loops_failed = False
     try:
         from core.runtime.db import get_latest_cognitive_compass_state
 
@@ -71,6 +74,7 @@ def execute_boredom_update() -> dict[str, object]:
         if compass and compass.get("open_loop_count") is not None:
             open_loop_count = int(compass["open_loop_count"])
     except Exception as exc:
+        loops_failed = True
         logger.warning("Boredom compass source unavailable: %s", exc)
 
     result = update_boredom_state(
@@ -78,6 +82,12 @@ def execute_boredom_update() -> dict[str, object]:
         # 0-timer eller +0.1 for "intet loop"); markøren nedenfor gør hullet synligt.
         idle_hours=idle_hours,
         open_loop_count=open_loop_count,
+        # A FAILED read invalidates the stored value (it must not stay "fresh");
+        # an absent compass row (not an exception) is merely "not measured".
+        unavailable=tuple(
+            n for n, failed in (("idle_hours", idle_failed),
+                                ("open_loop_count", loops_failed)) if failed
+        ),
         # Heartbeat measures idle/loops only; it must not claim monotony/novelty
         # (cadence owns monotony) — omitted fields keep their other producer's value.
         source="heartbeat_boredom_action",

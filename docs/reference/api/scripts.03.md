@@ -320,6 +320,13 @@ _Reset heartbeat scheduler state when it gets stuck._
 |---|---|---|---|---|
 | function | `main` | `()` | — | [src](../../../scripts/reset_heartbeat_state.py#L36) |
 
+## `scripts/review_consent_registry.py`
+_Read-only audit of CONSENT_REGISTRY.json. Deletes and modifies nothing._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `main` | `()` | — | [src](../../../scripts/review_consent_registry.py#L19) |
+
 ## `scripts/rewrite_legacy_memory_provenance.py`
 _Bulk-rewrite legacy `[MEMORY.md]` / `[USER.md]` prefixes in daily memory._
 
@@ -444,10 +451,4 @@ _Read-only report for visible tool latency and prompt assembly cache behavior._
 | function | `_fmt_stats` | `(stats)` | — | [src](../../../scripts/tool_latency_report.py#L164) |
 | function | `_print_text` | `(report, *, days)` | — | [src](../../../scripts/tool_latency_report.py#L171) |
 | function | `main` | `()` | — | [src](../../../scripts/tool_latency_report.py#L185) |
-
-## `scripts/tool_result_cleanup.py`
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `main` | `()` | — | [src](../../../scripts/tool_result_cleanup.py#L6) |
 

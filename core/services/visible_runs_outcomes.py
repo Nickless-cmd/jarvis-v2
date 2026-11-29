@@ -1240,4 +1240,10 @@ def _persist_visible_run_outcome(
         user_message=(user_message_preview or "") if not getattr(run, "autonomous", False) else "",
         assistant_response=work_preview or "",
         outcome_status=status,
+        user_id=str(getattr(run, "user_id", "") or ""),
+        # The preview above is display text; consent classification needs the
+        # whole message. Autonomous runs have no user message at all.
+        full_user_message=(
+            "" if getattr(run, "autonomous", False) else str(getattr(run, "user_message", "") or "")
+        ),
     )

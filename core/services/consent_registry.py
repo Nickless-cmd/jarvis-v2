@@ -5,10 +5,20 @@ Unlike SOUL.md (hardcoded ethics), consent entries are emergent from conversatio
 They are injected as critical constraints in the visible prompt.
 
 Persisted to CONSENT_REGISTRY.json in the default workspace runtime dir.
+
+Semantic integrity (2026-11): four concepts are kept apart.
+  * consent / revocation  -> kind "boundary" / "revoke" (explicit "du må (ikke)")
+  * persistent preference -> kind "avoid" / "prefer", only when the sentence is
+    phrased as a general rule (generality marker + rule form)
+  * temporary instruction -> NOT registered ("husk at bruge google tools")
+  * ordinary talk, questions, quotes, JSON, system notifications -> NOT registered
+A bare substring such as "altid" or "husk at" is never sufficient evidence.
+``classify_user_message`` is the single, deterministic (regex) classifier.
 """
 from __future__ import annotations
 
 import json
+import re
 import threading
 from datetime import UTC, datetime
 from pathlib import Path
@@ -21,6 +31,11 @@ _LOCK = threading.Lock()
 _LOADED = False
 _ENTRIES: list[dict[str, object]] = []
 _MAX_ENTRIES = 50
+_STATEMENT_MAX = 200
+_TRUNC_MARK = " […afkortet]"
+# Entries below this confidence are recorded but never injected as constraints.
+_INJECT_MIN_CONFIDENCE = 0.7
+_PROMPT_PER_KIND = 5
 
 
 def _persist_file() -> Path:
@@ -48,8 +63,8 @@ def _load() -> None:
         if p.exists():
             data = json.loads(p.read_text(encoding="utf-8"))
             _ENTRIES[:] = list(data.get("entries") or [])
-    except Exception:
-        pass
+    except Exception:  # a corrupt registry must not break prompt assembly: an empty registry
+        pass           # is a degraded constraint, a raised exception is no answer at all
 
 
 def _save() -> None:
@@ -60,8 +75,237 @@ def _save() -> None:
             json.dumps({"entries": _ENTRIES[-_MAX_ENTRIES:]}, indent=2, ensure_ascii=False),
             encoding="utf-8",
         )
+    except Exception:  # persistence is best-effort: the in-memory entry already took effect,
+        pass           # and a write failure must not fail the turn that produced it
+
+
+# ---------------------------------------------------------------------------
+# Classification — deterministic, sentence-level, no ML
+# ---------------------------------------------------------------------------
+
+_GENERAL = r"(?:altid|aldrig|fra nu af|fremover|i fremtiden|hver gang|som (?:en )?(?:generel )?regel)"
+_TASK_SCOPE = re.compile(
+    r"\b(?:det her|den her|dette|denne|dette her|lige nu|i dag|idag|i denne|til opgaven|"
+    r"til denne|i den her|i det her)\b",
+    re.IGNORECASE,
+)
+_VERBS = r"(?:brug|svar|skriv|lav|giv|start|afslut|sig|spørg|tjek|tilføj|vis|send|tal|hold|ring|gør)"
+_REVOKE = re.compile(
+    r"(?:\b(?:glem|ignorer|se bort fra)\b.{0,40}\b(?:sagde|bad|regel|det med|det om)\b"
+    r"|\bdet (?:gælder|gaelder) ikke (?:længere|laengere|mere)\b"
+    r"|\bdu (?:må|maa) (?:gerne|godt)\b.{0,50}\bigen\b"
+    r"|\bjeg (?:har )?(?:ændret|ombestemt|skiftet) (?:mening|mig)\b"
+    r"|\b(?:træk|tag)\b.{0,25}\btilbage\b"
+    r"|\bdu behøver ikke (?:længere|mere)\b)",
+    re.IGNORECASE,
+)
+_BOUNDARY = re.compile(
+    r"\b(?:du (?:må|maa) (?:aldrig|under ingen omstændigheder)|det (?:her )?(?:må|maa) du (?:aldrig|ikke))\b",
+    re.IGNORECASE,
+)
+_AVOID_RULE = re.compile(
+    rf"(?:\b(?:gør|lav|brug|skriv|send|sig|spørg|tilføj)\s+aldrig\b"
+    rf"|\bdu\s+(?:skal|bør)\s+aldrig\b"
+    rf"|\b(?:skal|bør)\s+du\s+(?:\w+\s+){{0,2}}?aldrig\b)",
+    re.IGNORECASE,
+)
+# Direct imperative addressed to me ("stop med at spørge om det"): an instruction,
+# not a mere trigger word. Sentence-initial only, so reports ("han sagde stop med")
+# and questions never match.
+_DIRECT_STOP = re.compile(
+    r"^\s*(?:(?:og|men|så)\s+)?(?:stop med|lad være med|undgå|gør ikke|du må ikke|du maa ikke)\b",
+    re.IGNORECASE,
+)
+# The user describing their OWN past actions is not a rule for me, even when it
+# contains "aldrig igen" ("Jeg har en gang forsøgt ... det sker aldrig igen").
+_OWN_PAST = re.compile(
+    r"^\s*(?:(?:og|men|så|jeg)\s+)?(?:jeg\s+(?:har|havde|prøvede|forsøgte|brugte|sagde|bad|gjorde|skrev|"
+    r"var|fik|lavede|testede)\b|(?:i går|igår|sidste \w+|engang)\b)"
+    r"|\b(?:en gang|engang|tidligere|dengang)\b.{0,60}\b(?:forsøgte|prøvede|brugte|havde)\b",
+    re.IGNORECASE,
+)
+_AVOID_WEAK = re.compile(
+    r"\b(?:gør ikke|stop med|undgå|vil ikke have at du|ikke mere|aldrig igen|lad være med|du må ikke)\b",
+    re.IGNORECASE,
+)
+_PREFER_RULE = re.compile(
+    rf"(?:\b(?:du\s+(?:skal|bør)|jeg\s+vil(?:\s+gerne)?(?:\s+have(?:\s+at\s+du)?)?|husk|"
+    rf"sørg\s+for\s+at\s+du|vil\s+gerne\s+have\s+at\s+du)\s+(?:\w+\s+){{0,2}}?altid\b"
+    rf"|\b(?:skal|bør)\s+du\s+(?:\w+\s+){{0,2}}?altid\b"
+    rf"|^\s*(?:{_VERBS})\s+(?:\w+\s+){{0,3}}?altid\b"
+    rf"|^\s*altid\s+{_VERBS}\b"
+    rf"|\b(?:fra nu af|fremover|i fremtiden)\b.{{0,60}}\b(?:du skal|skal du|bør du|jeg vil|{_VERBS})\b"
+    rf"|\bjeg foretrækker\b)",
+    re.IGNORECASE,
+)
+_PREFER_WEAK = re.compile(
+    r"\b(?:husk at|sørg for at|jeg vil have at du|vil gerne have at du|foretrækker)\b",
+    re.IGNORECASE,
+)
+_GENERAL_RE = re.compile(rf"\b{_GENERAL}\b", re.IGNORECASE)
+_QUOTE_RE = re.compile(r"```.*?```|\"[^\"]*\"|«[^»]*»|“[^”]*”", re.DOTALL)
+
+
+def _looks_like_data(text: str) -> bool:
+    t = text.strip()
+    if not t:
+        return True
+    if t[0] in "{[" or t.startswith("<"):
+        return True
+    if t.count(" · ") >= 2:  # system notification, e.g. "Nyt login på … · Danmark"
+        return True
+    return False
+
+
+def _sentences(text: str) -> list[str]:
+    return [s.strip() for s in re.split(r"(?<=[.!?])\s+|\n+", text) if s.strip()]
+
+
+def classify_user_message(message: str) -> dict[str, object]:
+    """Classify a user message. Pure function.
+
+    Returns ``{"kind", "scope", "confidence", "statement", "reason"}``.
+    ``kind`` is None when nothing should be registered; ``scope`` is one of
+    persistent | uncertain | revoke | temporary | none.
+    """
+    raw = (message or "").strip()
+    none = {"kind": None, "scope": "none", "confidence": 0.0, "statement": "", "reason": "no rule expressed"}
+    if _looks_like_data(raw):
+        return {**none, "reason": "data / system notification / empty"}
+    text = _QUOTE_RE.sub(" ", raw)  # quoted material is not the user's own rule
+    sents = _sentences(text)
+    has_question = any(s.endswith("?") for s in sents)
+    best: dict[str, object] | None = None
+    saw_temporary = False
+    saw_own_past = False
+    for sent in sents:
+        if sent.endswith("?"):
+            continue
+        hit: dict[str, object] | None = None
+        if _REVOKE.search(sent):
+            hit = {"kind": "revoke", "scope": "revoke", "confidence": 0.85, "reason": "explicit revocation"}
+        elif _OWN_PAST.search(sent):
+            saw_own_past = True  # description of the user's own actions: no rule for me
+            continue
+        elif _BOUNDARY.search(sent):
+            hit = {"kind": "boundary", "scope": "persistent", "confidence": 0.9, "reason": "explicit prohibition"}
+        elif _AVOID_RULE.search(sent) or (_AVOID_WEAK.search(sent) and _GENERAL_RE.search(sent)):
+            hit = {"kind": "avoid", "scope": "persistent", "confidence": 0.85, "reason": "general avoid rule"}
+        elif _PREFER_RULE.search(sent):
+            hit = {"kind": "prefer", "scope": "persistent", "confidence": 0.85, "reason": "general preference rule"}
+        elif _DIRECT_STOP.search(sent) and not _TASK_SCOPE.search(sent):
+            hit = {"kind": "avoid", "scope": "persistent", "confidence": 0.75,
+                   "reason": "direct instruction to me to stop/avoid"}
+        elif _AVOID_WEAK.search(sent) or _PREFER_WEAK.search(sent):
+            weak_kind = "avoid" if _AVOID_WEAK.search(sent) else "prefer"
+            if has_question or _TASK_SCOPE.search(sent):
+                saw_temporary = True  # bound to the concrete task at hand
+                continue
+            hit = {"kind": weak_kind, "scope": "uncertain", "confidence": 0.4,
+                   "reason": "trigger word without rule form"}
+        if hit and (best is None or float(hit["confidence"]) > float(best["confidence"])):  # type: ignore[arg-type]
+            best = {**hit, "statement": sent}
+    if best is None:
+        if saw_temporary:
+            return {**none, "scope": "temporary", "reason": "instruction bound to a concrete task"}
+        if saw_own_past:
+            return {**none, "scope": "own_action", "reason": "user describing their own past actions"}
+        return none
+    return best
+
+
+# ---------------------------------------------------------------------------
+# Helpers
+# ---------------------------------------------------------------------------
+
+def _clip(text: str, limit: int = _STATEMENT_MAX) -> tuple[str, bool]:
+    """Clip at a word boundary and say so explicitly. Never a silent cut."""
+    t = (text or "").strip()
+    if len(t) <= limit:
+        return t, False
+    room = limit - len(_TRUNC_MARK)
+    cut = t[:room]
+    if not t[room].isspace() and " " in cut:
+        cut = cut.rsplit(" ", 1)[0]
+    return cut.rstrip(" ,;:-–") + _TRUNC_MARK, True
+
+
+def _norm(text: str) -> str:
+    return re.sub(r"\s+", " ", re.sub(r"[^\w\s]", " ", (text or "").lower())).strip()
+
+
+_STOP = set("jeg du dig mig det den de at og i er en et for på til med af som må ikke aldrig altid skal vil gerne "
+            "have fra nu fremover igen mere længere glem ignorer sagde om min mit din dit så der her".split())
+
+
+def _content_words(text: str) -> set[str]:
+    return {w for w in _norm(text).split() if len(w) > 2 and w not in _STOP}
+
+
+def _overlap(a: str, b: str) -> float:
+    wa, wb = _content_words(a), _content_words(b)
+    if not wa or not wb:
+        return 0.0
+    return len(wa & wb) / min(len(wa), len(wb))
+
+
+def _now() -> str:
+    return datetime.now(UTC).isoformat().replace("+00:00", "Z")
+
+
+def _is_injectable(e: dict[str, object]) -> bool:
+    if not e.get("active"):
+        return False
+    kind = e.get("kind")
+    if kind == "boundary":
+        return True  # explicit boundaries are never weakened by the confidence gate
+    if kind not in ("avoid", "prefer"):
+        return False
+    if e.get("scope") == "uncertain":
+        return False
+    try:
+        return float(e.get("confidence", 0.0)) >= _INJECT_MIN_CONFIDENCE  # type: ignore[arg-type]
+    except (TypeError, ValueError):  # a malformed confidence is not evidence of consent:
+        return False                # the entry stays stored but is not injected
+
+
+def _archive_file() -> Path:
+    return _persist_file().with_name("CONSENT_REGISTRY_ARCHIVE.json")
+
+
+def _evict_locked() -> None:
+    """Respect the cap without losing data: overflow goes to an archive file."""
+    over = len(_ENTRIES) - _MAX_ENTRIES
+    if over <= 0:
+        return
+    referenced = {str(e.get(k)) for e in _ENTRIES for k in ("revokes_consent_id", "revoked_by") if e.get(k)}
+
+    def rank(item: tuple[int, dict[str, object]]) -> tuple[int, int]:
+        i, e = item
+        if e.get("consent_id") in referenced:
+            tier = 3
+        elif not e.get("active"):
+            tier = 0
+        elif e.get("scope") == "uncertain":
+            tier = 1
+        elif e.get("kind") == "boundary":
+            tier = 4
+        else:
+            tier = 2
+        return (tier, i)
+
+    victims = {i for i, _ in sorted(enumerate(_ENTRIES), key=rank)[:over]}
+    gone = [e for i, e in enumerate(_ENTRIES) if i in victims]
+    try:
+        ap = _archive_file()
+        old: list[object] = []
+        if ap.exists():
+            old = list(json.loads(ap.read_text(encoding="utf-8")).get("entries") or [])
+        ap.parent.mkdir(parents=True, exist_ok=True)
+        ap.write_text(json.dumps({"entries": old + gone}, indent=2, ensure_ascii=False), encoding="utf-8")
     except Exception:
-        pass
+        return  # could not archive -> evict nothing rather than lose data
+    _ENTRIES[:] = [e for i, e in enumerate(_ENTRIES) if i not in victims]
 
 
 def register_consent(
@@ -70,42 +314,130 @@ def register_consent(
     statement: str,
     source_session_id: str = "",
     confidence: float = 0.8,
+    user_id: str = "",
+    message_id: str = "",
+    session_id: str = "",
+    scope: str = "persistent",
+    context: str = "",
+    revokes_consent_id: str = "",
 ) -> dict[str, object]:
-    """Register a user preference or boundary.
+    """Register a user preference, boundary or revocation.
 
-    kind: "avoid" | "prefer" | "boundary"
-    statement: what the user expressed (max 200 chars)
+    kind: "avoid" | "prefer" | "boundary" | "revoke"
+    statement: what the user expressed (clipped to 200 chars at a word
+      boundary, with an explicit "[…afkortet]" marker + ``truncated`` flag).
+    Identical repeats (same user, kind, text, still active) collapse into the
+    existing entry (``repeat_count``). Anything else is a NEW entry; a
+    revocation links to the entry it revokes, and a contradicting instruction
+    is linked both ways via ``conflicts_with`` — nothing is overwritten.
     """
     _ensure_loaded()
-    now = datetime.now(UTC).isoformat().replace("+00:00", "Z")
-    entry: dict[str, object] = {
-        "consent_id": f"cns-{uuid4().hex[:8]}",
-        "kind": kind,
-        "statement": statement[:200].strip(),
-        "source_session_id": source_session_id,
-        "confidence": round(min(1.0, max(0.1, confidence)), 2),
-        "active": True,
-        "registered_at": now,
-        "updated_at": now,
-    }
+    now = _now()
+    clipped, truncated = _clip(statement)
+    ctx, ctx_truncated = _clip(context, 400) if context else ("", False)
     with _LOCK:
+        for e in _ENTRIES:
+            if (e.get("active") and e.get("kind") == kind and e.get("user_id", "") == user_id
+                    and _norm(str(e.get("statement", ""))) == _norm(clipped)
+                    and (kind != "revoke" or e.get("revokes_consent_id", "") == revokes_consent_id)):
+                e["repeat_count"] = int(e.get("repeat_count", 1)) + 1  # type: ignore[arg-type]
+                e["last_seen_at"] = now
+                _save()
+                return e
+        entry: dict[str, object] = {
+            "consent_id": f"cns-{uuid4().hex[:8]}",
+            "kind": kind,
+            "statement": clipped,
+            "truncated": truncated,
+            "scope": scope,
+            "source_session_id": source_session_id,  # historically holds a run id
+            "session_id": session_id,
+            "message_id": message_id,
+            "user_id": user_id,
+            "context": ctx,
+            "context_truncated": ctx_truncated,
+            "confidence": round(min(1.0, max(0.1, confidence)), 2),
+            "active": True,
+            "repeat_count": 1,
+            "registered_at": now,
+            "updated_at": now,
+        }
+        if revokes_consent_id:
+            entry["revokes_consent_id"] = revokes_consent_id
+            for e in _ENTRIES:
+                if e.get("consent_id") == revokes_consent_id:
+                    e["active"] = False
+                    e["revoked_by"] = entry["consent_id"]
+                    e["updated_at"] = now
+        elif kind in ("avoid", "prefer", "boundary"):
+            opposite = {"prefer": ("avoid", "boundary"), "avoid": ("prefer",), "boundary": ("prefer",)}[kind]
+            clash = [
+                str(e["consent_id"]) for e in _ENTRIES
+                if e.get("active") and e.get("kind") in opposite and e.get("user_id", "") == user_id
+                and _overlap(str(e.get("statement", "")), clipped) >= 0.5
+            ]
+            if clash:
+                entry["conflicts_with"] = clash
+                for e in _ENTRIES:
+                    if e.get("consent_id") in clash:
+                        e["conflicts_with"] = sorted(set(list(e.get("conflicts_with") or []) + [entry["consent_id"]]))  # type: ignore[arg-type]
         _ENTRIES.append(entry)
+        _evict_locked()
         _save()
     event_bus.publish(
         "cognitive_state.consent_registered",
-        {"kind": kind, "statement": entry["statement"]},
+        {"kind": kind, "statement": entry["statement"], "scope": scope},
     )
     return entry
 
 
+def register_from_message(
+    message: str,
+    *,
+    user_id: str = "",
+    session_id: str = "",
+    run_id: str = "",
+    message_id: str = "",
+) -> dict[str, object] | None:
+    """Classify a user message and register only what is genuinely a rule."""
+    c = classify_user_message(message)
+    kind = c.get("kind")
+    if not kind:
+        return None
+    statement = str(c["statement"])
+    target = ""
+    if kind == "revoke":
+        _ensure_loaded()
+        best = 0.0
+        with _LOCK:
+            for e in _ENTRIES:
+                if e.get("active") and e.get("kind") in ("avoid", "prefer", "boundary") \
+                        and e.get("user_id", "") == user_id:
+                    o = _overlap(str(e.get("statement", "")), statement)
+                    if o > best and o >= 0.34:
+                        best, target = o, str(e["consent_id"])
+    return register_consent(
+        kind=str(kind),
+        statement=statement,
+        source_session_id=run_id,
+        session_id=session_id,
+        message_id=message_id,
+        user_id=user_id,
+        confidence=float(c["confidence"]),  # type: ignore[arg-type]
+        scope=str(c["scope"]),
+        context=message if message.strip() != statement else "",
+        revokes_consent_id=target,
+    )
+
+
 def revoke_consent(consent_id: str) -> None:
-    """Mark a consent entry as inactive."""
+    """Mark a consent entry as inactive (kept on file, never deleted)."""
     _ensure_loaded()
     with _LOCK:
         for e in _ENTRIES:
             if e.get("consent_id") == consent_id:
                 e["active"] = False
-                e["updated_at"] = datetime.now(UTC).isoformat().replace("+00:00", "Z")
+                e["updated_at"] = _now()
         _save()
 
 
@@ -114,30 +446,83 @@ def get_active_consents() -> list[dict[str, object]]:
     return [e for e in _ENTRIES if e.get("active")]
 
 
-def build_consent_prompt_section() -> str | None:
-    """Return a prompt section with active consent entries, or None if empty."""
-    active = get_active_consents()
+def build_consent_prompt_section(user_id: str | None = None) -> str | None:
+    """Return a prompt section with injectable consent entries, or None.
+
+    Low-confidence / uncertain entries are registered but not injected.
+    Selection per kind is NEWEST first (a later statement is the user's
+    current word), capped at 5 as before; omitted older ones are counted.
+    """
+    active = [e for e in get_active_consents() if _is_injectable(e)]
+    if user_id is None:
+        try:
+            from core.identity.workspace_context import current_user_id
+            user_id = str(current_user_id() or "") or None  # no user in context: no filtering
+        except Exception:
+            user_id = None
+    if user_id is not None:
+        # Storage is shared (one file), ownership is per entry: only entries
+        # owned by the current user or legacy ownerless ones apply to this turn.
+        active = [e for e in active if e.get("user_id", "") in ("", user_id)]
     if not active:
         return None
-    avoid = [e for e in active if e.get("kind") == "avoid"]
-    prefer = [e for e in active if e.get("kind") == "prefer"]
-    boundary = [e for e in active if e.get("kind") == "boundary"]
+    active.sort(key=lambda e: str(e.get("registered_at", "")), reverse=True)
     lines: list[str] = []
-    if boundary:
-        lines.append("Brugerens grænser (respekter disse ubetinget):")
-        for e in boundary[:5]:
-            lines.append(f"  - {e['statement']}")
-    if avoid:
-        lines.append("Brugeren har bedt om at undgå:")
-        for e in avoid[:5]:
-            lines.append(f"  - {e['statement']}")
-    if prefer:
-        lines.append("Brugeren foretrækker:")
-        for e in prefer[:5]:
-            lines.append(f"  - {e['statement']}")
-    if not lines:
-        return None
-    return "\n".join(lines)
+
+    def render(kind: str, header: str) -> None:
+        rows = [e for e in active if e.get("kind") == kind]
+        if not rows:
+            return
+        lines.append(header)
+        for e in rows[:_PROMPT_PER_KIND]:
+            mark = "  [modstrider en anden instruks]" if e.get("conflicts_with") else ""
+            lines.append(f"  - {e['statement']}{mark}")
+        if len(rows) > _PROMPT_PER_KIND:
+            lines.append(f"  (+{len(rows) - _PROMPT_PER_KIND} ældre ikke vist)")
+
+    render("boundary", "Brugerens grænser (respekter disse ubetinget):")
+    render("avoid", "Brugeren har bedt om at undgå:")
+    render("prefer", "Brugeren foretrækker:")
+    return "\n".join(lines) if lines else None
+
+
+def review_existing_entries(entries: list[dict[str, object]] | None = None) -> list[dict[str, object]]:
+    """READ-ONLY audit of stored entries. Deletes/changes nothing.
+
+    Proposes a status per entry for a human to decide: keep | review |
+    propose_deactivate, plus duplicate_of and suspected truncation.
+    """
+    _ensure_loaded()
+    rows = list(_ENTRIES if entries is None else entries)
+    first_seen: dict[str, str] = {}
+    out: list[dict[str, object]] = []
+    for e in rows:
+        st = str(e.get("statement", ""))
+        c = classify_user_message(st)
+        key = (str(e.get("kind")), _norm(st))
+        dup = first_seen.get(str(key))
+        first_seen.setdefault(str(key), str(e.get("consent_id")))
+        if c["scope"] == "persistent" and c["kind"] == e.get("kind"):
+            status, why = "keep", "expresses a general rule"
+        elif c["scope"] == "persistent" or c["scope"] == "revoke":
+            status, why = "review", f"re-classified as {c['kind']}"
+        elif c["scope"] == "uncertain":
+            status, why = "review", "trigger word, no rule form"
+        else:
+            status, why = "propose_deactivate", str(c["reason"]) if c["scope"] != "none" else "no rule expressed (question, report or data)"
+        out.append({
+            "consent_id": e.get("consent_id"),
+            "kind": e.get("kind"),
+            "statement": st,
+            "registered_at": e.get("registered_at"),
+            "origin": {"run_id": e.get("source_session_id"), "message_id": e.get("message_id"),
+                       "user_id": e.get("user_id")},
+            "proposed_status": status,
+            "reason": why,
+            "duplicate_of": dup,
+            "suspected_truncated": len(st) >= _STATEMENT_MAX - 1 and not st.rstrip().endswith((".", "!", "?", "afkortet]")),
+        })
+    return out
 
 
 def build_consent_registry_surface() -> dict[str, object]:
@@ -148,6 +533,8 @@ def build_consent_registry_surface() -> dict[str, object]:
         "avoid_count": sum(1 for e in active if e.get("kind") == "avoid"),
         "prefer_count": sum(1 for e in active if e.get("kind") == "prefer"),
         "boundary_count": sum(1 for e in active if e.get("kind") == "boundary"),
+        "uncertain_count": sum(1 for e in active if e.get("scope") == "uncertain"),
+        "injected_count": sum(1 for e in active if _is_injectable(e)),
         "summary": (
             f"{len(active)} active consent entries"
             if active else "No consent preferences recorded"

@@ -896,6 +896,36 @@ def _observe_frozen(nerve: str, meta: dict[str, object]) -> None:
         pass
 
 
+MONOTONY_WINDOW = 10
+
+
+def _measure_tick_monotony(window: int = MONOTONY_WINDOW) -> int | None:
+    """Return how many of the last ``window`` decided heartbeat ticks share the
+    most common (decision_type, action_type), or None when there is not enough
+    history to say (unknown, never 0).
+
+    Basis (verified 2026-11-29 against jarvis.db): heartbeat_runtime_ticks DOES
+    carry started_at/finished_at plus decision_type and action_type; the rows
+    are recorded per tick, so repetition is directly observable.
+    ``tick_dispatched`` rows are dispatch markers, not decisions, and are
+    skipped. The engine's ">= 5" threshold is reused unchanged and is NOT
+    empirically calibrated.
+    """
+    from core.runtime.db_heartbeat import recent_heartbeat_runtime_ticks
+
+    rows = [
+        r for r in recent_heartbeat_runtime_ticks(limit=window * 4)
+        if str(r.get("decision_type") or "") not in ("", "tick_dispatched")
+    ][:window]
+    if len(rows) < window:
+        return None
+    counts: dict[tuple[str, str], int] = {}
+    for r in rows:
+        key = (str(r.get("decision_type") or ""), str(r.get("action_type") or ""))
+        counts[key] = counts.get(key, 0) + 1
+    return max(counts.values())
+
+
 def tick_frozen_detectors(tick_count: int) -> dict[str, int]:
     """LivingNeuron Fase B: væk de frosne detektorer på LAV cadence (deres consumers sultede på
     tom surface — 'ligger stille og dør'). Bevidst sjælden (tunge queries) + fuldt self-safe efter
@@ -955,7 +985,18 @@ def tick_frozen_detectors(tick_count: int) -> dict[str, int]:
         # desire-flag, ALDRIG desire-teksten). NB: desire-output har endnu ingen action-consumer (Fase D).
         try:
             from core.services.boredom_engine import update_boredom_state, get_boredom_state
-            update_boredom_state(tick_monotony=tick_count % 100, source="cadence_producers")
+            # tick_monotony is OBSERVED from recorded ticks, never derived from the
+            # tick counter (the old `tick_count % 100` was a counter remainder,
+            # >= 5 about 95 % of the time, i.e. a near-constant +0.2).
+            try:
+                monotony = _measure_tick_monotony()
+                failed: tuple[str, ...] = ()
+            except Exception:
+                logger.debug("tick_frozen_detectors: monotony source failed", exc_info=True)
+                monotony, failed = None, ("tick_monotony",)
+            # None (too little history) = unknown: nothing is stored or invented.
+            update_boredom_state(tick_monotony=monotony, unavailable=failed,
+                                 source="cadence_producers")
             st = get_boredom_state() or {}
             out["boredom"] = 1
             _observe_frozen("boredom", {"restlessness": st.get("restlessness"), "has_desire": bool(st.get("desire"))})

@@ -1,3 +1,102 @@
+## 2026-11-29 — Consent: the classifier gets the message, not a preview; five scopes kept apart
+
+**Measured first, then fixed.** `visible_runs_outcomes.py` computed `user_message_preview`
+(`_preview_text` -> `text[:64] + "…"`) and passed it as `user_message=` into
+`_update_cognitive_systems_async`, which forwarded it to the consent classifier as
+`statement=user_message[:200]`. The classifier therefore never saw the message — it saw a
+64-character preview with an ellipsis. `run.user_message` (the full text) sat unused on the
+same call site.
+
+**Measured in the live DB, before the change:** 50 active entries, 28 unique statements.
+`build_consent_prompt_section()` takes every active entry and slices `[:5]` per kind, so the
+section was 1885 characters over 12 lines and showed only **8 of 50** entries — **39 were
+crowded out** of the window, including real preferences such as "Ja gør det, og husk at bygge
+pwa web buildt og desk ci …". One entry was **assistant text**: "HAHAHAHA! 🤣❤️ Bjørn, nu
+begynder jeg at forstå, hvor du og Jarvis vil hen med Centralen" — my own reply, registered as a
+user preference. That is not noise; it attributes an intention the user never expressed.
+
+**Changed:**
+- `_update_cognitive_systems_async` takes `full_user_message` and `user_id`;
+  `_persist_visible_run_outcome` passes `run.user_message` (empty for autonomous runs). The
+  consent call moved to `_register_consent_from_run(preview, full, ...)` using `full or preview`.
+  Old callers without the new parameter behave as before. Persisted previews (`text_preview`,
+  work notes) are untouched — they are display, not authoritative text.
+- One classification path: `classify_user_message` (pure function) returns
+  `{kind, scope, confidence, statement, reason}`; `register_from_message` registers only what is
+  a genuine rule. The old `_avoid`/`_prefer` substring block in `visible_runs.py` is gone.
+- Five scopes: `persistent`, `revoke`, `temporary`, `own_action` (new), `none`. A sentence-initial
+  imperative ("stop med", "undgå", "du må ikke") is a direct instruction to me; bound to a concrete
+  task it becomes `temporary` and is not registered. The user's own history ("Jeg har en gang
+  forsøgt …") is `own_action`, never a rule.
+- `_is_injectable` blocks `scope=uncertain` and confidence below 0.7; boundary entries always
+  inject. The field already existed and was never used for filtering — now it is.
+- Every entry keeps `user_id`, `session_id`, `run_id` (`source_session_id`) and `message_id`.
+  `build_consent_prompt_section(user_id=None)` reads `current_user_id()` and shows only the
+  caller's own plus ownerless legacy entries; with no user in context it does not filter.
+- Dedup collapses only identical entries (same user, kind and text). Changes, revocations and
+  contradictions stay as separate entries.
+
+**Three measured defects fixed:** (A) "fra nu af skal du altid spørge før du skriver" found no
+rule (pattern required "du skal … altid") -> now prefer/persistent/0.85. (B) "stop med at spørge
+om det" became uncertain/0.4 and was never injected -> now avoid/persistent/0.75. (C) "Jeg har en
+gang forsøgt at bruge gpt til din stemme det sker ikke igen" became avoid/persistent/0.85 -> now
+`own_action`, no registration.
+
+**Existing 50 entries: classified read-only, nothing deleted.** `scripts/review_consent_registry.py`
+proposes 35 `propose_deactivate`, 10 `review`, 5 `keep` as data for a human decision.
+
+**Tests:** 37 passed (consent + critical prompt self-knowledge). New
+`tests/test_consent_registry_full_message.py` covers full message vs preview, the five categories,
+A/B/C, revoke, uncertain, ownership, origin fields, dedup with change.
+
+**Not proven:** the regex classifier is heuristic and only exercised on the named cases and the 50
+entries; wiring from `_persist_visible_run_outcome` to `_register_consent_from_run` was verified by
+source inspection and a direct call, not a real run; `message_id` has no source at the call site, so
+it is empty in practice; `session_id` does not bound a persistent rule (it applies across sessions
+for the same user). The live runtime still runs the pre-fix code until restart.
+
+## 2026-11-29 — Boredom: monotony measured from tick decisions, per-field age, explicit unavailable
+
+**Correction to my own premise.** I had measured `heartbeat_runtime_ticks` as having no timestamp
+column. It has `started_at` and `finished_at` (31 columns, 13,545 rows, 2026-03-24 to 2026-11-29) —
+I had read only the first 20 and the last 8 column rows and missed columns 20-21. The basis for a
+monotony measurement therefore exists; the previous note saying it did not was wrong.
+
+**Changed:**
+- `tick_count % 100` removed from `cadence_producers.py`. It is arithmetically correct but it is a
+  counter residue: `>= 5` for ~95% of ticks, so it added +0.2 restlessness almost always without
+  any observed property behind it. `_measure_tick_monotony()` now counts how many of the last 10
+  decision ticks share the most common `(decision_type, action_type)`; `tick_dispatched` rows are
+  skipped as dispatch markers rather than decisions. Under 10 rows -> `None` (unknown). A raising
+  source marks the field `unavailable`. Measured against the real table: 6 of 10.
+- `tick_monotony` stays in `_REQUIRED_FIELDS` because it now has a producer, so `basis="measured"`
+  is reachable; reasoned in a code comment.
+- Age limits are per field in `MEASUREMENT_MAX_AGE_BY_FIELD`: `idle_hours`, `open_loop_count`,
+  `novelty_score` 6h; `tick_monotony` 12h. Measured cadence over the last 200 ticks is ~16.3 min,
+  so every 15th tick is ~4.1h — three cycles fit in 12h. At the documented 180-minute default the
+  cycle would be ~45h and the value would expire between reports; noted in code.
+- `update_boredom_state` takes `unavailable: tuple[str, ...]`. A field listed there is kept for
+  diagnosis but never used, so a failed measurement cannot leave an old value looking fresh. `None`
+  still means "this producer did not measure it" and leaves the stored value. Supplying a value and
+  listing it as unavailable, or an unknown name, raises `ValueError`. The heartbeat producer passes
+  `unavailable` when the session source or compass fails; a missing compass row without an exception
+  is still just "not measured".
+- `runtime_self_knowledge.py` shows the item with `[no basis]` at `basis="none"` and `[partial]` at
+  `partial`, so a measured calm and a missing basis are no longer identical to the consumer.
+- `cognitive_state.boredom_productive` is edge-triggered: only on the transition INTO productive.
+  No event on the transition away, but `_LAST_LEVEL` updates so a later return fires again. After a
+  restart the first productive update fires.
+
+**Tests:** 71 passed (boredom engine, heartbeat action, cadence, curiosity bridge) in a clean
+worktree and again in the authoritative tree.
+
+**Not determined:** whether the 12h limit is right for a shifting heartbeat interval; whether the
+`>= 5` threshold yields meaningful levels (not calibrated); the heartbeat producer has no observed
+cadence — no executed row with `action_type like '%bore%'` exists in the table, so `idle_hours` and
+`open_loop_count` are probably almost always unknown and the 6h limit rests only on the documented
+default. State is still process-local: after a restart `basis="none"` until a producer reports, at
+most ~4h for cadence. Persistence is not implemented; the need is documented in the docstring.
+
 ## 2026-11-29 — Boredom: per-field origin and age; partial updates merge (no new engine)
 
 **Measured (code reading + tests, NOT in the live runtime process):** `_BOREDOM_STATE` was one process-local dict rebuilt wholesale on every `update_boredom_state` call, so the last producer won: the cadence call (`tick_monotony` only, every 15 ticks) discarded heartbeat's `idle_hours`/`open_loop_count`. There was no validity logic at all. I could not inspect the memory of the running `jarvis-runtime` (:8011) process with my tools, so the live effect is inferred from identical code, not observed.

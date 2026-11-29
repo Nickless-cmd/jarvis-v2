@@ -2343,15 +2343,15 @@
       ]
     },
     "agent_integration_authorizations": {
-      "digest": "2c:f0:b0:f1:47:5d:b7:9d:4b:aa:b8:4c:df:be:45:62:f8:32:a4:0e:78:d7:ba:5e:fe:3b:01:3d:e9:fd:d5:f8",
+      "digest": "e0:8a:dc:56:df:9c:a9:7f:04:3c:8d:d7:88:28:e8:19:da:94:00:37:f4:37:71:9b:39:14:70:71:ba:fe:e2:22",
       "schema": {
         "columns": [
           {
             "name": "approval_id",
             "type": "TEXT",
-            "nullable": true,
+            "nullable": false,
             "default": null,
-            "pk": 1,
+            "pk": 0,
             "hidden": 0
           },
           {
@@ -2391,7 +2391,7 @@
             "type": "TEXT",
             "nullable": false,
             "default": null,
-            "pk": 0,
+            "pk": 3,
             "hidden": 0
           },
           {
@@ -2399,7 +2399,7 @@
             "type": "TEXT",
             "nullable": false,
             "default": null,
-            "pk": 0,
+            "pk": 1,
             "hidden": 0
           },
           {
@@ -2415,7 +2415,7 @@
             "type": "TEXT",
             "nullable": false,
             "default": null,
-            "pk": 0,
+            "pk": 2,
             "hidden": 0
           }
         ],
@@ -2456,25 +2456,6 @@
             "partial": false,
             "parts": [
               {
-                "column": "approval_id",
-                "descending": false,
-                "key": true
-              },
-              {
-                "column": null,
-                "descending": false,
-                "key": false
-              }
-            ],
-            "sql": null
-          },
-          {
-            "name": "sqlite_autoindex_agent_integration_authorizations_2",
-            "unique": true,
-            "origin": "u",
-            "partial": false,
-            "parts": [
-              {
                 "column": "repo_path",
                 "descending": false,
                 "key": true
@@ -2500,7 +2481,7 @@
         ]
       },
       "created_at_formats": [
-        "unobserved"
+        "iso_utc_z"
       ]
     },
     "agent_leases": {

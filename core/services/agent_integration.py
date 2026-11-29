@@ -175,15 +175,23 @@ def _merge(wt: dict[str, Any], approval: dict[str, Any], args: dict[str, Any]) -
                 "summary": f"konflikt i {len(conflicts)} fil(er) ift. repoets nuvaerende HEAD: {', '.join(conflicts[:10])}"}
     merged = g.commit_tree(repo, tree, [target, agent_commit],
                            _attributed_message(f"Integrate agent work {assignment}", approval))
-    record_authorization(
-        approval_id=approval["approval_id"],
-        assignment_id=assignment,
-        repo=repo,
-        target_ref=args["target_ref"],
-        target_commit=target,
-        integrate_commit=merged,
-        diff_sha256=args["diff_sha256"],
-    )
+    # Den beskyttede ref-gate kraever en autorisations-post pr. commit der baerer
+    # integration-traileren. Baade merge-committen OG agent-committen (dens anden
+    # foraelder) baerer ``Approved-By: policy:integration-approved``; en post for
+    # merge-committen alene fik gaten til at afvise fast-forwarden med
+    # «no approval record for <agent-commit>» (maalt 29/11-2026). Hver post bindes
+    # til sin egen commits FOERSTE foraelder, fordi det er hvad gaten sammenligner
+    # med — agent-committen skrives ovenpaa worktree'ets base, ikke ovenpaa target.
+    for commit, base in ((merged, target), (agent_commit, wt["base_commit"])):
+        record_authorization(
+            approval_id=approval["approval_id"],
+            assignment_id=assignment,
+            repo=repo,
+            target_ref=args["target_ref"],
+            target_commit=base,
+            integrate_commit=commit,
+            diff_sha256=args["diff_sha256"],
+        )
     g.create_ref(repo, ref, merged)
     return {"status": "integrated", "integrate_branch": ref.removeprefix("refs/heads/"), "commit": merged,
             "agent_branch": wt["branch"], "agent_commit": agent_commit, "merged_into": target,

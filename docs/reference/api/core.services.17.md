@@ -55,10 +55,12 @@ _Durable authorization records for protected-ref agent integrations._
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| function | `ensure_integration_authorization_tables` | `(conn)` | — | [src](../../../core/services/integration_authorization.py#L14) |
-| function | `record_authorization` | `(*, approval_id, assignment_id, repo, target_ref, target_commit, integrate_commit, diff_sha256)` | Persist the exact protected-ref action covered by one human approval. | [src](../../../core/services/integration_authorization.py#L36) |
-| function | `find_authorization` | `(*, repo, target_ref, integrate_commit)` | Return the matching exact-OID authorization, if one exists. | [src](../../../core/services/integration_authorization.py#L74) |
-| function | `is_authorized` | `(*, repo, target_ref, integrate_commit)` | — | [src](../../../core/services/integration_authorization.py#L88) |
+| function | `_primary_key_columns` | `(conn)` | — | [src](../../../core/services/integration_authorization.py#L52) |
+| function | `_migrate_legacy_approval_id_primary_key` | `(conn)` | Rewrite a table keyed on ``approval_id`` alone to the exact-ref identity. | [src](../../../core/services/integration_authorization.py#L58) |
+| function | `ensure_integration_authorization_tables` | `(conn)` | — | [src](../../../core/services/integration_authorization.py#L76) |
+| function | `record_authorization` | `(*, approval_id, assignment_id, repo, target_ref, target_commit, integrate_commit, diff_sha256)` | Persist the exact protected-ref action covered by one human approval. | [src](../../../core/services/integration_authorization.py#L90) |
+| function | `find_authorization` | `(*, repo, target_ref, integrate_commit)` | Return the matching exact-OID authorization, if one exists. | [src](../../../core/services/integration_authorization.py#L133) |
+| function | `is_authorized` | `(*, repo, target_ref, integrate_commit)` | — | [src](../../../core/services/integration_authorization.py#L147) |
 
 ## `core/services/interlanguage_practice.py`
 _Inter-sprog practice engine — internaliseret protokol på tværs af modeller._

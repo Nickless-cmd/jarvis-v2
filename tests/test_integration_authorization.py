@@ -86,3 +86,78 @@ def test_repo_path_is_normalized_through_realpath(authz) -> None:
         target_ref=authz["target_ref"],
         integrate_commit=authz["integrate_commit"],
     ) is True
+
+
+def test_one_approval_can_authorize_the_merge_and_the_agent_commit(authz) -> None:
+    """An agent integration covers two commits, so one approval needs two records.
+
+    The gate asks per commit.  Keying the table on the approval id alone made the
+    second record collide, and the fast-forward was refused with «no approval
+    record for <agent commit>» (measured 29/11-2026).
+    """
+    merge_commit = "b" * 40
+    agent_commit = "e" * 40
+
+    record_authorization(**{**authz, "integrate_commit": merge_commit})
+    record_authorization(**{**authz, "integrate_commit": agent_commit})
+
+    for commit in (merge_commit, agent_commit):
+        assert is_authorized(
+            repo=authz["repo"],
+            target_ref=authz["target_ref"],
+            integrate_commit=commit,
+        ) is True
+
+
+def test_legacy_approval_id_primary_key_is_migrated_in_place() -> None:
+    """A table created by the old schema is rewritten, keeping its rows."""
+    import sqlite3
+
+    from core.services.integration_authorization import (
+        ensure_integration_authorization_tables,
+    )
+
+    conn = sqlite3.connect(":memory:")
+    conn.row_factory = sqlite3.Row
+    conn.execute(
+        """
+        CREATE TABLE agent_integration_authorizations (
+            approval_id TEXT PRIMARY KEY,
+            assignment_id TEXT NOT NULL,
+            repo_path TEXT NOT NULL,
+            target_ref TEXT NOT NULL,
+            target_commit TEXT NOT NULL,
+            integrate_commit TEXT NOT NULL,
+            diff_sha256 TEXT NOT NULL,
+            created_at TEXT NOT NULL,
+            UNIQUE (repo_path, target_ref, integrate_commit)
+        )
+        """
+    )
+    conn.execute(
+        "INSERT INTO agent_integration_authorizations VALUES (?,?,?,?,?,?,?,?)",
+        ("apr-1", "asg-1", "/tmp/r", "refs/heads/main", "a" * 40, "b" * 40, "c" * 64,
+         "2026-01-01T00:00:00Z"),
+    )
+
+    ensure_integration_authorization_tables(conn)
+
+    rows = conn.execute("PRAGMA table_info(agent_integration_authorizations)").fetchall()
+    assert [r[1] for r in sorted((r[5], r[1]) for r in rows if r[5])] == [
+        "repo_path", "target_ref", "integrate_commit"
+    ]
+    kept = conn.execute("SELECT * FROM agent_integration_authorizations").fetchone()
+    assert (kept["approval_id"], kept["integrate_commit"]) == ("apr-1", "b" * 40)
+    assert kept["consumed_at"] is None
+
+    # The migrated table accepts a second commit under the same approval.
+    conn.execute(
+        "INSERT INTO agent_integration_authorizations (approval_id, assignment_id, "
+        "repo_path, target_ref, target_commit, integrate_commit, diff_sha256, created_at) "
+        "VALUES (?,?,?,?,?,?,?,?)",
+        ("apr-1", "asg-1", "/tmp/r", "refs/heads/main", "a" * 40, "e" * 40, "c" * 64,
+         "2026-01-01T00:00:00Z"),
+    )
+    assert conn.execute(
+        "SELECT COUNT(*) FROM agent_integration_authorizations"
+    ).fetchone()[0] == 2

@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 10613/19323 functions/methods documented (54%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 10614/19325 functions/methods documented (54%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -27,7 +27,7 @@ Generated from source. 10613/19323 functions/methods documented (54%). The list 
 | `core.memory` | 55 | 142 | 38% |
 | `core.plugins` | 6 | 9 | 66% |
 | `core.runtime` | 933 | 1651 | 56% |
-| `core.services` | 7132 | 13128 | 54% |
+| `core.services` | 7133 | 13130 | 54% |
 | `core.services.decision_triggers` | 3 | 6 | 50% |
 | `core.services.prompt_sections` | 152 | 235 | 64% |
 | `core.services.trading` | 4 | 20 | 20% |
@@ -1396,8 +1396,8 @@ Generated from source. 10613/19323 functions/methods documented (54%). The list 
 - `core/services/inner_voice_notifier.py` :: `stop_inner_voice_notifier` (L59)
 - `core/services/inner_voice_shadow.py` :: `AppraisalRecord.to_dict` (L127)
 - `core/services/inner_voice_shadow.py` :: `shadow_helpful_signal` (L449)
-- `core/services/integration_authorization.py` :: `ensure_integration_authorization_tables` (L14)
-- `core/services/integration_authorization.py` :: `is_authorized` (L88)
+- `core/services/integration_authorization.py` :: `ensure_integration_authorization_tables` (L76)
+- `core/services/integration_authorization.py` :: `is_authorized` (L147)
 - `core/services/internal_opposition_signal_tracking.py` :: `build_runtime_internal_opposition_signal_surface` (L73)
 - `core/services/internal_opposition_signal_tracking.py` :: `refresh_runtime_internal_opposition_signal_statuses` (L69)
 - `core/services/internal_opposition_signal_tracking.py` :: `track_runtime_internal_opposition_signals_for_visible_turn` (L61)

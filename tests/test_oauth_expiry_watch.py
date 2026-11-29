@@ -96,13 +96,14 @@ def test_check_laeser_butikken_og_rapporterer_uden_at_skrive(monkeypatch):
     monkeypatch.setattr(oauth_store, "list_providers", lambda uid: sorted(tokens.get(uid, {})))
     monkeypatch.setattr(oauth_store, "get_token", lambda uid, prov: tokens.get(uid, {}).get(prov))
 
-    resultat = check_oauth_expiry(now=nu)
+    resultat = check_oauth_expiry(now=nu, live_probe=False)
 
     assert resultat["status"] == "ok"
     assert len(resultat["advarsler"]) == 1
     advarsel = resultat["advarsler"][0]
     assert advarsel["provider"] == "google"
     assert advarsel["dage_tilbage"] < 1.5
+    assert advarsel["verifikation"] == "metadata-only"
     assert resultat["sunde"] == 0
 
 
@@ -127,9 +128,136 @@ def test_check_taeller_sunde_og_ukendte_hver_for_sig(monkeypatch):
     monkeypatch.setattr(oauth_store, "list_providers", lambda uid: sorted(tokens.get(uid, {})))
     monkeypatch.setattr(oauth_store, "get_token", lambda uid, prov: tokens.get(uid, {}).get(prov))
 
-    resultat = check_oauth_expiry(now=nu)
+    resultat = check_oauth_expiry(now=nu, live_probe=False)
 
     assert resultat["advarsler"] == []
     assert resultat["sunde"] == 1
     grunde = {u["grund"] for u in resultat["ukendte"]}
     assert "levetid-ukendt" in grunde
+
+
+def _patch_token_store(monkeypatch, tokens):
+    from core.services import oauth_store
+
+    monkeypatch.setattr(oauth_store, "get_runtime_state_value", lambda key, default=None: tokens)
+    monkeypatch.setattr(oauth_store, "list_providers", lambda uid: sorted(tokens.get(uid, {})))
+    monkeypatch.setattr(oauth_store, "get_token", lambda uid, prov: tokens.get(uid, {}).get(prov))
+
+
+def _google_token(*, now):
+    return {
+        "access_token": "access-token",
+        "refresh_token": "refresh-token",
+        "refresh_token_expires_in": 7 * 86400,
+        "obtained_at": now - 3600,
+    }
+
+
+def _patch_google_credentials(monkeypatch):
+    from core.services import oauth_flow
+
+    monkeypatch.setattr(oauth_flow, "_secret", lambda key, default="": "configured")
+
+
+def test_invalid_grant_giver_tilbagekaldt_advarsel(monkeypatch):
+    """Et tilbagekaldt token maa overtrumfe en sund metadata-nedtaelling."""
+    import httpx
+
+    nu = 1_800_000_000.0
+    _patch_token_store(monkeypatch, {"u1": {"google": _google_token(now=nu)}})
+    _patch_google_credentials(monkeypatch)
+
+    class _Response:
+        status_code = 400
+
+        def json(self):
+            return {"error": "invalid_grant"}
+
+    monkeypatch.setattr(httpx, "post", lambda *args, **kwargs: _Response())
+
+    resultat = check_oauth_expiry(now=nu)
+
+    assert resultat["sunde"] == 0
+    assert resultat["advarsler"] == [{
+        "user_id": "u1",
+        "provider": "google",
+        "tilstand": "tilbagekaldt",
+        "alvor": "kritisk",
+        "error": "invalid_grant",
+    }]
+
+
+def test_netvaerksfejl_er_ukendt_ikke_tilbagekaldt(monkeypatch):
+    """Transportfejl beviser intet om tokenets gyldighed."""
+    import httpx
+
+    nu = 1_800_000_000.0
+    _patch_token_store(monkeypatch, {"u1": {"google": _google_token(now=nu)}})
+    _patch_google_credentials(monkeypatch)
+
+    def _offline(*args, **kwargs):
+        raise httpx.ConnectError("offline")
+
+    monkeypatch.setattr(httpx, "post", _offline)
+
+    resultat = check_oauth_expiry(now=nu)
+
+    assert not any(a.get("tilstand") == "tilbagekaldt" for a in resultat["advarsler"])
+    assert resultat["ukendte"] == [{
+        "user_id": "u1",
+        "provider": "google",
+        "grund": "probe-ukendt",
+        "verifikation": "metadata-only",
+        "metadata_tilstand": "sund",
+    }]
+
+
+def test_sund_probe_giver_ingen_advarsel(monkeypatch):
+    """HTTP 200 bekræfter et token hvis metadata heller ikke er ved at udløbe."""
+    import httpx
+
+    nu = 1_800_000_000.0
+    from core.services import oauth_store
+
+    _patch_token_store(monkeypatch, {"u1": {"google": _google_token(now=nu)}})
+    _patch_google_credentials(monkeypatch)
+    monkeypatch.setattr(
+        oauth_store,
+        "get_fresh_token",
+        lambda *args, **kwargs: (_ for _ in ()).throw(AssertionError("maa ikke kaldes")),
+    )
+    kald = {}
+
+    class _Response:
+        status_code = 200
+
+        def json(self):
+            return {"access_token": "ignored"}
+
+    def _post(url, **kwargs):
+        kald["url"] = url
+        kald["data"] = kwargs["data"]
+        return _Response()
+
+    monkeypatch.setattr(httpx, "post", _post)
+
+    resultat = check_oauth_expiry(now=nu)
+
+    assert resultat["advarsler"] == []
+    assert resultat["ukendte"] == []
+    assert resultat["sunde"] == 1
+    assert resultat["forbindelser"] == [{
+        "user_id": "u1",
+        "provider": "google",
+        "tilstand": "sund",
+        "verifikation": "live-probe",
+    }]
+    assert kald == {
+        "url": "https://oauth2.googleapis.com/token",
+        "data": {
+            "client_id": "configured",
+            "client_secret": "configured",
+            "grant_type": "refresh_token",
+            "refresh_token": "refresh-token",
+        },
+    }

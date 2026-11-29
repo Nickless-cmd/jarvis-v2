@@ -11,15 +11,15 @@ som er en anden provider. Et felt der findes, som ingen ser paa, er samme
 fejlklasse som `daemon_health_alert` (bygget, nul kald) og de to 0-byte
 brain-poster (indekseret, ulaeselige): mekanismen ser ud som om den virker.
 
-Vagten spoerger ikke «virker tokenet nu» — det goer `get_fresh_token` allerede,
-og den fornyer access-tokenet paa 0,09 s. Den spoerger: «hvor laenge holder
-det refresh-token jeg ikke selv kan forny». Det er det eneste spoergsmaal
-koden ikke selv kan svare sig ud af.
+Vagten kombinerer metadata-spoergsmaalet «hvor laenge holder tokenet» med en
+skrivefri refresh-probe, der svarer paa «virker tokenet nu». Det sidste maa
+ikke gaa gennem `get_fresh_token`, fordi den funktion gemmer providerens svar.
 """
 
 from __future__ import annotations
 
 import logging
+import re
 import time
 from typing import Any
 
@@ -35,6 +35,65 @@ _ADVARSEL_DAGE = 5.0
 # ikke oplyst den, og et gaet paa «uendelig» ville skjule praecis det vi leder
 # efter. Vi advarer ikke, men vi rapporterer at vi ikke ved det.
 _UKENDT = 0.0
+
+_ERROR_CODE = re.compile(r"^[A-Za-z0-9_.-]{1,80}$")
+
+
+def _probe_refresh_token(provider: str, refresh_token: str) -> dict[str, str]:
+    """Afproev et refresh-token uden at gemme providerens svar.
+
+    Kun HTTP-status og OAuth-svarets `error`-kode fortolkes. Hverken tokenet,
+    response body eller andre credentials logges eller returneres.
+    """
+    from core.services import oauth_flow
+
+    konfiguration = oauth_flow._PROVIDERS.get((provider or "").strip().lower())
+    if not konfiguration or not konfiguration.get("token_url"):
+        return {"status": "metadata-only"}
+
+    client_id = oauth_flow._secret(konfiguration["id_key"])
+    client_secret = oauth_flow._secret(konfiguration["secret_key"])
+    if not client_id or not client_secret:
+        return {"status": "metadata-only"}
+
+    try:
+        import httpx
+
+        svar = httpx.post(
+            konfiguration["token_url"],
+            data={
+                "client_id": client_id,
+                "client_secret": client_secret,
+                "grant_type": "refresh_token",
+                "refresh_token": refresh_token,
+            },
+            headers={"Accept": "application/json"},
+            timeout=20,
+        )
+        try:
+            body = svar.json()
+        except Exception:
+            body = {}
+        raw_error = body.get("error") if isinstance(body, dict) else None
+        error = str(raw_error or "")
+        if error and not _ERROR_CODE.fullmatch(error):
+            error = "ukendt_error"
+
+        if svar.status_code == 200:
+            resultat = {"status": "sund"}
+        elif error == "invalid_grant":
+            resultat = {"status": "tilbagekaldt", "error": error}
+        else:
+            resultat = {"status": "ukendt", "error": error or f"http_{svar.status_code}"}
+    except Exception:
+        resultat = {"status": "ukendt"}
+
+    logger.info(
+        "oauth_expiry_watch probe: status=%s error=%s",
+        resultat["status"],
+        resultat.get("error", ""),
+    )
+    return resultat
 
 
 def _levetid_resterende(tok: dict[str, Any], *, now: float | None = None) -> float | None:
@@ -67,12 +126,14 @@ def _levetid_resterende(tok: dict[str, Any], *, now: float | None = None) -> flo
     return levetid_f - (ur - udstedt_f)
 
 
-def check_oauth_expiry(*, now: float | None = None) -> dict[str, Any]:
-    """Gaa alle brugere og providere igennem; rapportér dem der er taet paa udloeb.
+def check_oauth_expiry(
+    *, now: float | None = None, live_probe: bool = True,
+) -> dict[str, Any]:
+    """Rapportér sunde, snart udloebne og tilbagekaldte OAuth-forbindelser.
 
-    Read-only: den fornyer intet og skriver intet til tokenet. Fornyelse af et
-    refresh-token kraever brugerens samtykke og kan ikke goeres her — det er
-    hele pointen med at advare i stedet.
+    Read-only: live-proben sender et refresh-kald, men ignorerer token-svaret og
+    skriver aldrig til oauth_store. Kan proben ikke koere, markeres resultatet
+    eksplicit som metadata-only.
     """
     from core.services import oauth_store
 
@@ -85,6 +146,7 @@ def check_oauth_expiry(*, now: float | None = None) -> dict[str, Any]:
 
     advarsler: list[dict[str, Any]] = []
     ukendte: list[dict[str, str]] = []
+    forbindelser: list[dict[str, str]] = []
     sunde = 0
 
     for uid in butik:
@@ -102,23 +164,101 @@ def check_oauth_expiry(*, now: float | None = None) -> dict[str, Any]:
                 ukendte.append({"user_id": uid, "provider": prov, "grund": "intet-refresh-token"})
                 continue
             rest = _levetid_resterende(tok, now=ur)
+
             if rest is None:
-                ukendte.append({"user_id": uid, "provider": prov, "grund": "levetid-ukendt"})
-                continue
-            if rest <= advarsel_sek:
+                metadata_tilstand = "ukendt"
+            elif rest <= advarsel_sek:
+                metadata_tilstand = "udloeber-snart"
+            else:
+                metadata_tilstand = "sund"
+
+            probe = (
+                _probe_refresh_token(prov, str(tok["refresh_token"]))
+                if live_probe
+                else {"status": "metadata-only"}
+            )
+            probe_status = probe["status"]
+
+            if probe_status == "tilbagekaldt":
                 advarsler.append({
                     "user_id": uid,
                     "provider": prov,
+                    "tilstand": "tilbagekaldt",
+                    "alvor": "kritisk",
+                    "error": "invalid_grant",
+                })
+                forbindelser.append({
+                    "user_id": uid,
+                    "provider": prov,
+                    "tilstand": "tilbagekaldt",
+                    "verifikation": "live-probe",
+                })
+                continue
+
+            if probe_status == "ukendt":
+                ukendte.append({
+                    "user_id": uid,
+                    "provider": prov,
+                    "grund": "probe-ukendt",
+                    "verifikation": "metadata-only",
+                    "metadata_tilstand": metadata_tilstand,
+                })
+                forbindelser.append({
+                    "user_id": uid,
+                    "provider": prov,
+                    "tilstand": "ukendt",
+                    "verifikation": "metadata-only",
+                    "metadata_tilstand": metadata_tilstand,
+                })
+                if metadata_tilstand != "udloeber-snart":
+                    continue
+
+            verifikation = "live-probe" if probe_status == "sund" else "metadata-only"
+            if rest is None:
+                ukendte.append({
+                    "user_id": uid,
+                    "provider": prov,
+                    "grund": "levetid-ukendt",
+                    "verifikation": verifikation,
+                })
+                forbindelser.append({
+                    "user_id": uid,
+                    "provider": prov,
+                    "tilstand": "ukendt",
+                    "verifikation": verifikation,
+                })
+                continue
+            if metadata_tilstand == "udloeber-snart":
+                advarsler.append({
+                    "user_id": uid,
+                    "provider": prov,
+                    "tilstand": "udloeber-snart",
+                    "alvor": "high",
+                    "verifikation": verifikation,
                     "dage_tilbage": round(rest / 86400.0, 2),
                     "udloeber_om_timer": round(rest / 3600.0, 1),
                 })
+                if probe_status != "ukendt":
+                    forbindelser.append({
+                        "user_id": uid,
+                        "provider": prov,
+                        "tilstand": "udloeber-snart",
+                        "verifikation": verifikation,
+                    })
             else:
                 sunde += 1
+                forbindelser.append({
+                    "user_id": uid,
+                    "provider": prov,
+                    "tilstand": "sund",
+                    "verifikation": verifikation,
+                })
 
     return {
         "status": "ok",
         "advarsler": advarsler,
         "ukendte": ukendte,
+        "forbindelser": forbindelser,
         "sunde": sunde,
         "taerskel_dage": _ADVARSEL_DAGE,
     }
@@ -139,11 +279,19 @@ def varsle_om_udloeb(*, now: float | None = None) -> dict[str, Any]:
     if not advarsler:
         return {**resultat, "varslet": False}
 
-    linjer = [
-        f"{a['provider']} (bruger {a['user_id']}): {a['dage_tilbage']} døgn tilbage"
-        for a in advarsler
-    ]
+    linjer = []
+    for advarsel in advarsler:
+        if advarsel.get("tilstand") == "tilbagekaldt":
+            linjer.append(
+                f"{advarsel['provider']} (bruger {advarsel['user_id']}): tilbagekaldt"
+            )
+        else:
+            linjer.append(
+                f"{advarsel['provider']} (bruger {advarsel['user_id']}): "
+                f"{advarsel['dage_tilbage']} døgn tilbage"
+            )
     tekst = "; ".join(linjer)
+    har_tilbagekaldt = any(a.get("tilstand") == "tilbagekaldt" for a in advarsler)
 
     try:
         from core.services.background_attention import report_background_outcome
@@ -152,8 +300,12 @@ def varsle_om_udloeb(*, now: float | None = None) -> dict[str, Any]:
             source_kind="oauth-expiry-watch",
             source_id="refresh-token-udloeb",
             status="failed",
-            severity="high",
-            summary=f"OAuth refresh-token udløber snart — {tekst}",
+            severity="critical" if har_tilbagekaldt else "high",
+            summary=(
+                f"OAuth refresh-token tilbagekaldt — {tekst}"
+                if har_tilbagekaldt
+                else f"OAuth refresh-token udløber snart — {tekst}"
+            ),
             suggested_next_step=(
                 "Byg et nyt authorize-link med de fulde scopes og send det til brugeren, "
                 "så forbindelsen kan fornyes før den dør. Access-tokenet fornyer sig selv; "

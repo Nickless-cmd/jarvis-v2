@@ -469,6 +469,21 @@ def start_user_run_detached(
                             rel.alias(eget, run_id)
                             indre_run_id = eget
                             aliaseret = True
+                            # Gør parret VARIGT (29/11-2026). `rel.alias` lever
+                            # kun i denne proces' hukommelse, så en korrelation
+                            # mellem `svar_tempo_maalinger` (nøglet på wrapperen)
+                            # og `visible_runs`/cache-telemetrien (nøglet på det
+                            # indre id) måtte ellers gættes på tidsafstand.
+                            # Samme gren som ejerskabs-tjekket godkendte, så et
+                            # fremmed id aldrig kan skrive sig ind i parret.
+                            try:
+                                from core.runtime import db_run_alias as _alias_db
+                                _alias_db.gem_alias(run_id, eget)
+                            except Exception:
+                                logger.warning(
+                                    "detached-run: kunne ikke gemme alias %s -> %s",
+                                    run_id, eget, exc_info=True,
+                                )
             finally:
                 try:
                     await gen.aclose()  # -> _stream_visible_run finally -> unregister

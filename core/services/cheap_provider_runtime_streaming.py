@@ -372,8 +372,23 @@ def _iter_openai_compatible_chat_events(
                     break
             _psha, _plen = prefix_signature(_sys_c, tools)
             _parts = component_signatures(messages, tools)
+            # KØRSLENS ID (29/11-2026). MÅLT: alle 129 linjer med tomt run_id i
+            # `cache_telemetry.jsonl` var præcis denne lane — den kaltype der
+            # bærer ~30 % af al cache-miss og derfor er den mindst målbare.
+            # Id'et findes allerede i en ContextVar sat af kørslen selv
+            # (`visible_runs.py:1371` sætter `run.run_id`, altså det INDRE id
+            # som `visible_runs` også skriver under). Vi genbruger den kilde
+            # frem for at opfinde en ny; `current_run_id()` kaster aldrig.
+            try:
+                from core.services.run_autonomy_context import (
+                    current_run_id as _current_run_id,
+                )
+                _kald_rid = str(_current_run_id() or "")
+            except Exception:
+                _kald_rid = ""
             record_visible_cache(
                 lane="visible-call", provider=provider, model=model,
+                run_id=_kald_rid,
                 prefix_sha=_psha, prefix_len=_plen,
                 cache_hit=cache_hit, cache_miss=cache_miss,
                 **_parts,

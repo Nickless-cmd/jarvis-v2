@@ -5,6 +5,36 @@ The repository-wide status source remains
 This file records the status of the delivered Jarvis Desk changes requested for
 implementation.
 
+## Measurement: one turn had two run ids, so the measurements could not explain each other (2026-11-29)
+
+- **Measured.** A visible turn carries two run ids. The *wrapper* id comes from
+  `run_event_log.claim_or_create()` before prompt assembly; the *inner* id is
+  created in `visible_runs.start_visible_run()` (line 1181) and travels in the
+  first `system_event(kind=run)` frame. `svar_tempo_maalinger` is keyed on the
+  wrapper, `visible_runs` and `cache_telemetry.jsonl` on the inner: 760 tempo
+  rows, zero shared ids. Proof: tempo `visible-81ec001f…` ends 09:19:31.484,
+  `visible_runs` `visible-1efea83a…` ends 09:19:31.498 — 14 ms apart.
+- **The relation already existed** as `rel.alias(inner, wrapper)` in
+  `detached_run`, but `_RUNS`/`_ALIASER` are process-local and die on restart,
+  so any correlation had to be guessed from time proximity.
+- **Fix 1.** `core/runtime/db_run_alias.py` persists that same relation in
+  `run_id_aliases(wrapper_run_id PK, inner_run_id, created_at)`, written from
+  the branch where the ownership check already approved the pairing.
+- **Fix 2.** `visible-call` telemetry now carries `run_id` from the existing
+  `run_autonomy_context.current_run_id()` ContextVar (set with the inner id at
+  `visible_runs.py:1371`). All 129 empty-`run_id` lines were this lane — the
+  call type carrying ~30 % of all cache miss.
+- **Causal bound.** TTFT ends at the first delta, i.e. in round 0. Correlated
+  against the FIRST provider call's miss rather than the turn's accumulated
+  cache: n=605, pearson 0.174, Q1 5.611 ms → Q4 6.180 ms. Still a hypothesis:
+  the `visible-call` dropout is systematic in the population.
+- **The two warmers are separate mechanisms.** `primary_cache_warmer` is a
+  `*/10` cron warming the system prompt alone without tools (21.065 calls,
+  $1.74); `session_cache_warmer` is `session_prewarm.py` rebuilding the whole
+  assembly for one session on return, cooldown 1200 s (1.467 calls, $5.28).
+- **Not yet verified live:** the alias table is empty until the next visible
+  turn runs; the `visible-call` fix is not yet observed in production data.
+
 ## Desk: active round line follows the lifecycle, and the fold is decoupled from the pacer (2026-11-28)
 
 Measured in Chromium through `MessageRow` → `ChatFlowPresentation` /

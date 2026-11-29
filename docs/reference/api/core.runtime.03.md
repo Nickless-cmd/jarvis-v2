@@ -2,6 +2,54 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `core/runtime/db_runtime_private.py`
+_Persistence for Jarvis' runtime private-* signal cluster._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `upsert_runtime_private_inner_note_signal` | `(*, signal_id, signal_type, canonical_key, status, title, summary, rationale, source_kind, confidence, evidence_summary, support_summary, status_reason=…, run_id=…, session_id=…, support_count=…, session_count=…, created_at, updated_at)` | Upsert (insert-or-merge) et private inner-note-signal via _upsert_signal. | [src](../../../core/runtime/db_runtime_private.py#L31) |
+| function | `list_runtime_private_inner_note_signals` | `(*, status=…, limit=…)` | List private inner-note-signaler, nyeste først (ORDER BY id DESC). | [src](../../../core/runtime/db_runtime_private.py#L104) |
+| function | `get_runtime_private_inner_note_signal` | `(signal_id)` | Hent ét private inner-note-signal på signal_id, eller None hvis ukendt. | [src](../../../core/runtime/db_runtime_private.py#L154) |
+| function | `update_runtime_private_inner_note_signal_status` | `(signal_id, *, status, updated_at, status_reason=…)` | Opdatér status/status_reason/updated_at på ét inner-note-signal. | [src](../../../core/runtime/db_runtime_private.py#L191) |
+| function | `supersede_runtime_private_inner_note_signals_for_focus` | `(*, focus_key, exclude_signal_id, updated_at, status_reason)` | Markér øvrige active/stale inner-note-signaler for et fokus som superseded. | [src](../../../core/runtime/db_runtime_private.py#L228) |
+| function | `upsert_runtime_private_initiative_tension_signal` | `(*, signal_id, signal_type, canonical_key, status, title, summary, rationale, source_kind, confidence, evidence_summary, support_summary, status_reason=…, run_id=…, session_id=…, support_count=…, session_count=…, created_at, updated_at)` | Upsert (insert-or-merge) et private initiative-tension-signal via _upsert_signal. | [src](../../../core/runtime/db_runtime_private.py#L264) |
+| function | `list_runtime_private_initiative_tension_signals` | `(*, status=…, limit=…)` | List private initiative-tension-signaler, nyeste først (ORDER BY id DESC). | [src](../../../core/runtime/db_runtime_private.py#L337) |
+| function | `get_runtime_private_initiative_tension_signal` | `(signal_id)` | Hent ét private initiative-tension-signal på signal_id, eller None hvis ukendt. | [src](../../../core/runtime/db_runtime_private.py#L387) |
+| function | `update_runtime_private_initiative_tension_signal_status` | `(signal_id, *, status, updated_at, status_reason=…)` | Opdatér status/status_reason/updated_at på ét initiative-tension-signal. | [src](../../../core/runtime/db_runtime_private.py#L426) |
+| function | `supersede_runtime_private_initiative_tension_signals_for_domain` | `(*, domain_key, exclude_signal_id, updated_at, status_reason)` | Markér øvrige active/stale initiative-tension-signaler for et domæne som superseded. | [src](../../../core/runtime/db_runtime_private.py#L463) |
+| function | `upsert_runtime_private_inner_interplay_signal` | `(*, signal_id, signal_type, canonical_key, status, title, summary, rationale, source_kind, confidence, evidence_summary, support_summary, status_reason=…, run_id=…, session_id=…, support_count=…, session_count=…, created_at, updated_at)` | Upsert (insert-or-merge) et private inner-interplay-signal via _upsert_signal. | [src](../../../core/runtime/db_runtime_private.py#L498) |
+| function | `list_runtime_private_inner_interplay_signals` | `(*, status=…, limit=…)` | List private inner-interplay-signaler, nyeste først (ORDER BY id DESC). | [src](../../../core/runtime/db_runtime_private.py#L569) |
+| function | `get_runtime_private_inner_interplay_signal` | `(signal_id)` | Hent ét private inner-interplay-signal på signal_id, eller None hvis ukendt. | [src](../../../core/runtime/db_runtime_private.py#L619) |
+| function | `update_runtime_private_inner_interplay_signal_status` | `(signal_id, *, status, updated_at, status_reason=…)` | Opdatér status/status_reason/updated_at på ét inner-interplay-signal. | [src](../../../core/runtime/db_runtime_private.py#L658) |
+| function | `supersede_runtime_private_inner_interplay_signals_for_relation` | `(*, relation_key, exclude_signal_id, updated_at, status_reason)` | Markér øvrige active/stale inner-interplay-signaler for en relation som superseded. | [src](../../../core/runtime/db_runtime_private.py#L695) |
+| function | `upsert_runtime_private_state_snapshot` | `(*, snapshot_id, snapshot_type, canonical_key, status, title, summary, rationale, source_kind, confidence, evidence_summary, support_summary, status_reason=…, run_id=…, session_id=…, support_count=…, session_count=…, created_at, updated_at)` | Upsert (insert-or-merge) et private state-snapshot via _upsert_signal. | [src](../../../core/runtime/db_runtime_private.py#L730) |
+| function | `list_runtime_private_state_snapshots` | `(*, status=…, limit=…)` | List private state-snapshots, nyeste først (ORDER BY id DESC). | [src](../../../core/runtime/db_runtime_private.py#L801) |
+| function | `get_runtime_private_state_snapshot` | `(snapshot_id)` | Hent ét private state-snapshot på snapshot_id, eller None hvis ukendt. | [src](../../../core/runtime/db_runtime_private.py#L851) |
+| function | `update_runtime_private_state_snapshot_status` | `(snapshot_id, *, status, updated_at, status_reason=…)` | Opdatér status/status_reason/updated_at på ét state-snapshot. | [src](../../../core/runtime/db_runtime_private.py#L888) |
+| function | `supersede_runtime_private_state_snapshots_for_focus` | `(*, focus_key, exclude_snapshot_id, updated_at, status_reason)` | Markér øvrige active/stale state-snapshots for et fokus som superseded. | [src](../../../core/runtime/db_runtime_private.py#L925) |
+| function | `upsert_runtime_private_temporal_curiosity_state` | `(*, state_id, state_type, canonical_key, status, title, summary, rationale, source_kind, confidence, evidence_summary, support_summary, status_reason=…, run_id=…, session_id=…, support_count=…, session_count=…, created_at, updated_at)` | Upsert (insert-or-merge) et private temporal-curiosity-state via _upsert_signal. | [src](../../../core/runtime/db_runtime_private.py#L960) |
+| function | `list_runtime_private_temporal_curiosity_states` | `(*, status=…, limit=…)` | List private temporal-curiosity-states, nyeste først (ORDER BY id DESC). | [src](../../../core/runtime/db_runtime_private.py#L1031) |
+| function | `get_runtime_private_temporal_curiosity_state` | `(state_id)` | Hent ét private temporal-curiosity-state på state_id, eller None hvis ukendt. | [src](../../../core/runtime/db_runtime_private.py#L1081) |
+| function | `update_runtime_private_temporal_curiosity_state_status` | `(state_id, *, status, updated_at, status_reason=…)` | Opdatér status/status_reason/updated_at på ét temporal-curiosity-state. | [src](../../../core/runtime/db_runtime_private.py#L1120) |
+| function | `supersede_runtime_private_temporal_curiosity_states_for_focus` | `(*, focus_key, exclude_state_id, updated_at, status_reason)` | Markér øvrige active/stale temporal-curiosity-states for et fokus som superseded. | [src](../../../core/runtime/db_runtime_private.py#L1157) |
+| function | `upsert_runtime_private_temporal_promotion_signal` | `(*, signal_id, signal_type, canonical_key, status, title, summary, rationale, source_kind, confidence, evidence_summary, support_summary, status_reason=…, run_id=…, session_id=…, support_count=…, session_count=…, created_at, updated_at)` | Upsert (insert-or-merge) et private temporal-promotion-signal via _upsert_signal. | [src](../../../core/runtime/db_runtime_private.py#L1192) |
+| function | `list_runtime_private_temporal_promotion_signals` | `(*, status=…, limit=…)` | List private temporal-promotion-signaler, nyeste først (ORDER BY id DESC). | [src](../../../core/runtime/db_runtime_private.py#L1265) |
+| function | `get_runtime_private_temporal_promotion_signal` | `(signal_id)` | Hent ét private temporal-promotion-signal på signal_id, eller None hvis ukendt. | [src](../../../core/runtime/db_runtime_private.py#L1315) |
+| function | `update_runtime_private_temporal_promotion_signal_status` | `(signal_id, *, status, updated_at, status_reason=…)` | Opdatér status/status_reason/updated_at på ét temporal-promotion-signal. | [src](../../../core/runtime/db_runtime_private.py#L1354) |
+| function | `supersede_runtime_private_temporal_promotion_signals_for_focus` | `(*, focus_key, exclude_signal_id, updated_at, status_reason)` | Markér øvrige active/stale temporal-promotion-signaler for et fokus som superseded. | [src](../../../core/runtime/db_runtime_private.py#L1391) |
+| function | `_ensure_runtime_private_inner_note_signal_table` | `(conn)` | — | [src](../../../core/runtime/db_runtime_private.py#L1426) |
+| function | `_ensure_runtime_private_initiative_tension_signal_table` | `(conn)` | — | [src](../../../core/runtime/db_runtime_private.py#L1467) |
+| function | `_ensure_runtime_private_inner_interplay_signal_table` | `(conn)` | — | [src](../../../core/runtime/db_runtime_private.py#L1510) |
+| function | `_ensure_runtime_private_state_snapshot_table` | `(conn)` | — | [src](../../../core/runtime/db_runtime_private.py#L1553) |
+| function | `_ensure_runtime_private_temporal_curiosity_state_table` | `(conn)` | — | [src](../../../core/runtime/db_runtime_private.py#L1594) |
+| function | `_ensure_runtime_private_temporal_promotion_signal_table` | `(conn)` | — | [src](../../../core/runtime/db_runtime_private.py#L1637) |
+| function | `_runtime_private_inner_note_signal_from_row` | `(row)` | — | [src](../../../core/runtime/db_runtime_private.py#L1680) |
+| function | `_runtime_private_initiative_tension_signal_from_row` | `(row)` | — | [src](../../../core/runtime/db_runtime_private.py#L1704) |
+| function | `_runtime_private_inner_interplay_signal_from_row` | `(row)` | — | [src](../../../core/runtime/db_runtime_private.py#L1730) |
+| function | `_runtime_private_state_snapshot_from_row` | `(row)` | — | [src](../../../core/runtime/db_runtime_private.py#L1756) |
+| function | `_runtime_private_temporal_curiosity_state_from_row` | `(row)` | — | [src](../../../core/runtime/db_runtime_private.py#L1780) |
+| function | `_runtime_private_temporal_promotion_signal_from_row` | `(row)` | — | [src](../../../core/runtime/db_runtime_private.py#L1806) |
+
 ## `core/runtime/db_runtime_relational_signals.py`
 _Persistence for Jarvis' runtime relational-* signal cluster._
 
@@ -747,17 +795,4 @@ _Fornyelse af bearer-tokens — så en klient ikke låses ude af tiden alene._
 | function | `udloebs_alder_dage` | `(raw_token)` | Hvor mange dage er tokenet udløbet? Kun til LOGNING. | [src](../../../core/runtime/token_renewal.py#L163) |
 | function | `renew` | `(raw_token, *, now=…)` | Veksl et bearer-token til et friskt et. | [src](../../../core/runtime/token_renewal.py#L189) |
 | function | `revoke_user_tokens` | `(user_id)` | Sortlist alle fornyede tokens for én bruger. Returnerer antallet. | [src](../../../core/runtime/token_renewal.py#L268) |
-
-## `core/runtime/work_ref.py`
-_Én præfikset reference til et stykke arbejde — og ét sted at opløse den._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| class | `UgyldigReference` | `` | Referencen kan ikke opløses. Rejses hellere end at gætte en art. | [src](../../../core/runtime/work_ref.py#L62) |
-| function | `lav` | `(art, id_)` | Byg en reference. Afviser ukendte arter og tomme id'er. | [src](../../../core/runtime/work_ref.py#L66) |
-| function | `opløs` | `(reference)` | `art:id` → `(art, id)`. Afviser alt den ikke kan opløse. | [src](../../../core/runtime/work_ref.py#L88) |
-| function | `er_gyldig` | `(reference)` | Kan referencen opløses? Til steder der skal filtrere, ikke fejle. | [src](../../../core/runtime/work_ref.py#L109) |
-| function | `lager_for` | `(reference)` | Hvilket lager peger referencen ind i? Til fejlbeskeder og flader. | [src](../../../core/runtime/work_ref.py#L118) |
-| function | `fra_run` | `(run_id)` | Genvej for den hyppigste rod: en synlig eller autonom kørsel. | [src](../../../core/runtime/work_ref.py#L124) |
-| function | `fra_task` | `(task_id)` | — | [src](../../../core/runtime/work_ref.py#L129) |
 

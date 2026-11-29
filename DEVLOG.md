@@ -1,3 +1,50 @@
+## 2026-11-29 — To identiteter for én tur: målingerne kunne ikke forklare hinanden
+
+**MÅLT:** En synlig tur har TO run-id'er, og begge er ægte. Wrapper-id'et dannes
+af `run_event_log.claim_or_create()` FØR prompt-assembly; det indre id dannes i
+`visible_runs.start_visible_run()` (linje 1181) og bæres i den første
+`system_event(kind=run)`-ramme.
+
+Konsekvensen var målbar: `svar_tempo_maalinger` er nøglet på wrapperen, mens
+`visible_runs` og `cache_telemetry.jsonl` er nøglet på det indre. 760
+tempo-rækker, nul fælles id'er — selv om det er de samme ture. Bevis: tempo
+`visible-81ec001f…` slutter 09:19:31.484; `visible_runs` `visible-1efea83a…`
+slutter 09:19:31.498 — 14 ms fra hinanden, forskellige id'er.
+
+Relationen fandtes ALLEREDE: `detached_run` kalder `rel.alias(indre, wrapper)`
+når den første run-ramme ankommer, og bruger den til ejerskabs-tjek. Men
+`_RUNS`/`_ALIASER` er proceslokale og forsvinder ved genstart, så en
+korrelation måtte gættes på tidsafstand — og tidsafstand er ikke identitet.
+
+**RETTET — to steder, ingen ny identitet:**
+
+1. `core/runtime/db_run_alias.py` + tabel `run_id_aliases(wrapper_run_id PK,
+   inner_run_id, created_at)`. Skrives fra `detached_run._consume` i SAMME gren
+   som ejerskabs-tjekket godkendte, så et fremmed id aldrig kan skrive sig ind.
+2. `cheap_provider_runtime_streaming.py` sender nu `run_id` til
+   `record_visible_cache` fra den EKSISTERENDE ContextVar
+   (`run_autonomy_context.current_run_id`, sat af `visible_runs.py:1371` med det
+   indre id). Målt før: alle 129 tomme run_id-linjer var præcis denne lane — den
+   kaltype der bærer ~30 % af al cache-miss og derfor var den mindst målbare.
+
+**KORRELATIONEN, KAUSALT AFGRÆNSET:** TTFT slutter ved første delta, altså i
+runde 0. Målt mod FØRSTE provider-kalds miss (ikke hele turens akkumulerede):
+n=605, pearson 0,174; Q1 (17.554 miss) → 5.611 ms, Q4 (52.576 miss) → 6.180 ms.
+Tre gange mere miss i første kald koster ~570 ms (~10 %). Hypotesen «ventetiden
+ligger ikke i cachen» holder altså også på det kausalt korrekte led — men den er
+stadig en HYPOTESE, fordi `visible-call`-frafaldet systematisk mangler i
+populationen.
+
+**WARMERNE ER TO FORSKELLIGE MEKANISMER:** `primary_cache_warmer` er et
+cron-script (*/10) der varmer system-prompt alene uden tools — 21.065 kald,
+$1,74. `session_cache_warmer` er `session_prewarm.py`, der på tilbagevenden
+bygger HELE assembly'en for én session (cooldown 1200 s pr. session) — 1.467
+kald, $5,28. Den dyre er den session-bundne, ikke cron-jobbet.
+
+**BEGRÆNSNING (ikke verificeret live):** alias-tabellen er tom indtil næste
+synlige tur har kørt, og `visible-call`-rettelsen er ikke observeret i
+produktionsdata endnu. 7 nye tests grønne (`tests/test_db_run_alias.py`).
+
 ## 2026-11-28 — Rundelinjen lever af livscyklussen, og foldet er koblet fra paceren
 
 **MÅLT:** 420 ms-tærsklen i `usePacingWorkLine` var en TIDSANTAGELSE: at pausen

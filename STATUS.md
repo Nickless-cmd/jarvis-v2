@@ -5,6 +5,23 @@ The repository-wide status source remains
 This file records the status of the delivered Jarvis Desk changes requested for
 implementation.
 
+## Measurement chain verified on new data, not assumed (2026-11-29)
+
+- Alias era, 60 finished visible runs: alias 60/60, `visible_runs` 60/60, cache
+  telemetry 60/60, tempo 48/60 (80 %). All four id sets unique 60/60.
+- Simultaneous runs: **not observed** — zero overlapping pairs in the window.
+  That is a measurement of absence, not evidence that concurrency is handled.
+- Reconnect observed twice (single-flight attach); both produced no new run,
+  no new alias, no new tempo row. Behaviour matches the design.
+- Double counting: 58 runs carry both a `visible-call` and a `round=0` line and
+  are joinable. **0 of 58** share `(hit, miss)` — two distinct provider calls.
+- The 12 runs without tempo are **not** explained by route: all 60 carry a
+  `visible-call` line, so all went through v2. `db_tempo.gem` refuses to write
+  when `ttft_ms` is None, so `afslut` returned None for them. Cause narrowed,
+  not found; the next step is logging both ids in `start`/`afslut`.
+- `turn_tail_timing` persists nothing (no table exists), so the critical path to
+  first token cannot be reconstructed retrospectively.
+
 ## Ownerless is not universal; revocation measured against the rule (2026-11-29)
 
 - Fixed: `str(e.get("user_id") or "") == str(user_id or "")` was true for two empty strings, so

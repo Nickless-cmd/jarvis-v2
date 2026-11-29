@@ -1466,3 +1466,49 @@ Fold-acceptmålingen: F1-F6 grønne i både chat og code.
   do not infer Bjorn or any default user; the intentional omission is logged.
 - Focused regression: 75 tests passed. Python compilation and full-suite result
   are recorded separately in the verification entry for this change.
+## 2026-11-29 — Identitetskæden målt på nye data (ingen ændringer)
+
+Verifikation af måleinfrastrukturen fra `e2093ed93c81`, ikke ændring af den.
+Vindue: alias-tabellen live 10:18:35 → 22:00:07, i alt **60 afsluttede
+visible-ture**. Alle tal er per-tur-join, ikke formodninger.
+
+**Dækning (60 ture):** alias 60/60 · visible_runs 60/60 · cache-telemetri 60/60
+· tempo 48/60 (**80 %**). Unikhed 60/60 på alle fire id-sæt — ingen kollision.
+Kontrolcasen reproducerer: wrapper `visible-8d49e1445e8e4e26ac3b72cf4acbc492` →
+indre `visible-ef5a3fed8c4345b7b53af128acb16087`, `finished_at` 10:23:29.413,
+tempo 10:23:29.399 med `ttft_ms=19464.1` — 14 ms mellem de to skrivninger.
+
+**Samtidige kørsler: IKKE observeret.** Nul par med overlap >2 s i hele
+perioden. Det er en måling af at der ikke VAR samtidighed — ikke et bevis for
+at samtidighed håndteres korrekt. Ingen krydskobling kunne måles, fordi der
+ikke var noget at krydskoble.
+
+**Reconnect: observeret og korrekt.** To single-flight-attachments i journalen
+(17:23:35 og 17:41:01, begge session `chat-cfec4033799a4e7`) hægtede sig på et
+kørende run med beskeden «ingen nyt run». Ingen ny visible_runs-række, ingen ny
+alias, ingen ny tempo-række — som designet.
+
+**Dobbelttælling: nu et rigtigt nul.** 58 af de 60 har BÅDE en `visible-call`-
+linje og en `round=0`-linje, og join er mulig fordi de nye linjer bærer run_id.
+**0 af 58** visible-call-linjer deler `(hit, miss)` med nogen round-0-linje. Det
+er to forskellige fysiske provider-kald, ikke ét talt to gange. Det tidligere
+«nul overlap» var værdiløst fordi 129 historiske linjer ikke kunne join'es; det
+er dette ikke.
+
+**De 12 ture uden tempo — rutehypotesen er FALSKIFICERET.** Alle 60 har en
+`visible-call`-linje, altså gik alle gennem v2-ruten; `chat.py:1549`,
+`mcp_server.py:169` og `openai_compat.py:150/189` forklarer derfor ingen af dem.
+De 12 er heller ikke et tidsbånd (de er flettet ind mellem ture der HAR tempo:
+15:54 mangler, 16:02 har, 16:11 har, 16:21 mangler) og ikke en procesgrænse —
+`jarvis-api` blev kun genstartet 11:17:43, før vinduet. `db_tempo.gem` afviser
+rækker uden TTFT (`if ttft_ms is None: return False`), så `svar_tempo.afslut`
+har returneret `None` for dem: enten fandtes run_id ikke i `_tempi`, eller
+`foerste` var aldrig sat. Alle 12 har tekst (320 tegns preview) og fuld
+telemetri, så «ingen indholdstoken» holder ikke som forklaring alene. **Årsagen
+er indsnævret, ikke fundet** — næste skridt er at logge begge id'er i
+`start`/`afslut`, ikke at gætte. Tom `session_id` skelner ikke: alle 60 har tom.
+
+**Kritisk sti kan ikke måles retrospektivt.** `turn_tail_timing` har `start`/
+`mark`/`slut` men **ingen persistering** — ingen tabel findes i `jarvis.db`.
+Faseanalysen af ventetiden frem til første token kræver live-instrumentering
+eller en ny tabel; den kan ikke rekonstrueres af det der ligger nu.

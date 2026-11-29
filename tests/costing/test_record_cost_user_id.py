@@ -116,3 +116,42 @@ def test_record_cost_keeps_empty_user_id_for_unknown_run(
             "SELECT user_id FROM costs WHERE run_id = ?", ("unknown-run",)
         ).fetchone()
     assert row["user_id"] == ""
+
+
+def test_record_cost_resolves_delegated_owner_from_agent_run(
+    isolated_runtime, monkeypatch
+):
+    isolated_connect = _bind_isolated_connection(monkeypatch)
+    with isolated_connect() as conn:
+        from core.runtime.db_agent_contract import ensure_agent_contract_tables
+
+        ensure_agent_contract_tables(conn)
+        conn.execute(
+            """
+            INSERT INTO agent_runs (
+                run_id, agent_id, status, owner_user_id, created_at, updated_at
+            ) VALUES (?, ?, ?, ?, ?, ?)
+            """,
+            (
+                "run-delegated-cost",
+                "agent-delegated",
+                "completed",
+                "delegating-owner",
+                "2026-11-29T00:00:00+00:00",
+                "2026-11-29T00:00:00+00:00",
+            ),
+        )
+
+    ledger.record_cost(
+        lane="agent",
+        provider="openai",
+        model="gpt-test",
+        cost_usd=0.001,
+        run_id="run-delegated-cost",
+    )
+
+    with isolated_connect() as conn:
+        row = conn.execute(
+            "SELECT user_id FROM costs WHERE run_id = ?", ("run-delegated-cost",)
+        ).fetchone()
+    assert row["user_id"] == "delegating-owner"

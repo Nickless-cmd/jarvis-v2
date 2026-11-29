@@ -47,6 +47,7 @@ def bogfoer_ollama_kald_status(
     cache_hit_tokens: int = 0,
     cache_miss_tokens: int = 0,
     lane: str,
+    run_id: str = "",
 ) -> tuple[float, bool]:
     """Bogfør ét Ollama-kald og sig BÅDE prisen og om rækken blev skrevet.
 
@@ -77,12 +78,13 @@ def bogfoer_ollama_kald_status(
                 output_tokens=output_tokens,
             )
         )
-        try:
-            from core.services.session_context_resolve import aktivt_run_id
+        if not str(run_id or "").strip():
+            try:
+                from core.services.session_context_resolve import aktivt_run_id
 
-            run_id = aktivt_run_id("")
-        except Exception:
-            run_id = ""
+                run_id = aktivt_run_id("")
+            except Exception:
+                run_id = ""
         record_cost(
             lane=lane,
             provider=provider,
@@ -115,6 +117,7 @@ def bogfoer_ollama_kald(
     cache_hit_tokens: int = 0,
     cache_miss_tokens: int = 0,
     lane: str,
+    run_id: str = "",
 ) -> float:
     """Bogfør ét Ollama-kald og returnér prisen — den gamle, ene kontrakt.
 
@@ -129,6 +132,7 @@ def bogfoer_ollama_kald(
         cache_hit_tokens=cache_hit_tokens,
         cache_miss_tokens=cache_miss_tokens,
         lane=lane,
+        run_id=run_id,
     )[0]
 
 

@@ -3730,46 +3730,23 @@ def build_heartbeat_prompt_assembly(
         parts.append(due_summary)
         derived_inputs.append("due schedules and open-loop summary")
 
-    # --- Budget-controlled runtime sections ---
-    hb_ctx = heartbeat_context or {}
-    raw_sections = {
-        "capability_truth": _heartbeat_capability_truth_instruction(hb_ctx),
-        "continuity": _heartbeat_continuity_summary(hb_ctx),
-        "liveness": _heartbeat_liveness_summary(hb_ctx),
-        "private_brain": _heartbeat_private_brain_section(hb_ctx),
-        "self_knowledge": _heartbeat_self_knowledge_section(),
-        "cognitive_frame": _cognitive_frame_section(),
-        # These are visible-only; supply None for correct budget omission
-        "self_report": None,
-        "support_signals": None,
-        "inner_visible_bridge": None,
-    }
-
-    selected, attention_trace_obj = _run_budget_selection(
-        profile="heartbeat",
-        sections=raw_sections,
+    # Boy Scout extraction: the complete heartbeat budget unit now lives in a
+    # focused module; callbacks retain the established test/monkeypatch seams.
+    from core.services.prompt_sections.heartbeat_budget import (
+        append_heartbeat_budget_sections,
     )
-
-    _hb_labels = {
-        "capability_truth": "compact capability truth",
-        "continuity": "optional compact continuity summary",
-        "liveness": "bounded heartbeat liveness support",
-        "private_brain": "bounded private brain continuity context",
-        "self_knowledge": "bounded runtime self-knowledge map",
-        "cognitive_frame": "bounded cognitive frame (mode, salience, affordances)",
-    }
-    for sec_name in (
-        "capability_truth",
-        "cognitive_frame",
-        "private_brain",
-        "self_knowledge",
-        "continuity",
-        "liveness",
-    ):
-        content = selected.get(sec_name)
-        if content:
-            parts.append(content)
-            derived_inputs.append(_hb_labels.get(sec_name, sec_name))
+    attention_trace_obj = append_heartbeat_budget_sections(
+        context=heartbeat_context or {},
+        parts=parts,
+        derived_inputs=derived_inputs,
+        capability_truth_builder=_heartbeat_capability_truth_instruction,
+        continuity_builder=_heartbeat_continuity_summary,
+        liveness_builder=_heartbeat_liveness_summary,
+        private_brain_builder=_heartbeat_private_brain_section,
+        self_knowledge_builder=_heartbeat_self_knowledge_section,
+        cognitive_frame_builder=_cognitive_frame_section,
+        run_budget_selection=_run_budget_selection,
+    )
 
     return PromptAssembly(
         mode="heartbeat",

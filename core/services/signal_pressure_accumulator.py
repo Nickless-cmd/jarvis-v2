@@ -272,10 +272,12 @@ def run_pressure_accumulator_tick() -> dict[str, Any]:
 
     # 4. Ingest mood/affect signals
     try:
-        from core.services.mood_oscillator import get_mood_snapshot
-        mood = get_mood_snapshot()
+        from core.services.mood_oscillator import build_mood_oscillator_surface
+        mood = build_mood_oscillator_surface()
         if mood:
-            valence = mood.get("valence", 0.5)
+            # The oscillator's owned signed state is mood_nudge [-1, 1].
+            # Normalize it to the accumulator's historical valence [0, 1].
+            valence = (float(mood.get("mood_nudge") or 0.0) + 1.0) / 2.0
             if valence < 0.3:
                 ingest_signal("mood_negative", {
                     "id": "mood",
@@ -290,8 +292,8 @@ def run_pressure_accumulator_tick() -> dict[str, Any]:
                     "canonical_key": "mood_positive",
                     "topic": "mood",
                 })
-    except Exception:
-        logger.debug("No mood data available")
+    except Exception as exc:
+        logger.warning("Mood pressure source unavailable: %s", exc)
 
     # 5. Decay
     decay_all()

@@ -222,9 +222,12 @@ def stream_visible_followup(
     # compat (deepseek-stien) honorerer det i payloaden.
     if isinstance(adapter, OpenAICompatFollowupAdapter) and tool_choice is not None:
         _kwargs["tool_choice"] = tool_choice
-    # Cache-telemetri-kontekst (kun openai-compat-adapteren bruger det i dag).
-    if isinstance(adapter, OpenAICompatFollowupAdapter):
+    # Run-identiteten skal følge worker-tråden eksplicit. ContextVar-fallbacken
+    # kan ikke bevare den på tværs af trådgrænsen.
+    if isinstance(adapter, (OllamaFollowupAdapter, OpenAICompatFollowupAdapter)):
         _kwargs["run_id"] = run_id
+    # Den øvrige cache-telemetri-kontekst bruges kun af openai-compat.
+    if isinstance(adapter, OpenAICompatFollowupAdapter):
         _kwargs["session_id"] = session_id
         _kwargs["autonomous"] = autonomous
     yield from adapter.stream_followup(**_kwargs)

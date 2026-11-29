@@ -1625,8 +1625,10 @@ def _run_heartbeat_tick_locked(
                 build_loop_runtime_surface,
             )
 
+            from core.services.heartbeat_loop_runtime import active_attention_loops
+
             loops_surface = build_loop_runtime_surface()
-            open_loops = list(loops_surface.get("open_loops") or [])
+            open_loops = active_attention_loops(loops_surface)
             top_summary = str(
                 (open_loops[0].get("summary") or "") if open_loops else ""
             )
@@ -5512,27 +5514,9 @@ def _execute_heartbeat_internal_action(
     # --- Cognitive architecture idle actions ---
     if action_type == "update_compass":
         try:
-            from core.services.compass_engine import maybe_update_compass
-            from core.services.loop_runtime import (
-                build_loop_runtime_surface,
-            )
+            from core.services.heartbeat_loop_runtime import execute_compass_update
 
-            loops_surface = build_loop_runtime_surface()
-            open_loops = list(loops_surface.get("open_loops") or [])[:20]
-            result = maybe_update_compass(open_loops=open_loops)
-            if result:
-                return {
-                    "status": "executed",
-                    "summary": f"Compass updated: {result.get('bearing', '')[:80]}",
-                    "artifact": json.dumps(result, ensure_ascii=False, default=str),
-                    "blocked_reason": "",
-                }
-            return {
-                "status": "executed",
-                "summary": "Compass is current — no update needed.",
-                "artifact": "",
-                "blocked_reason": "",
-            }
+            return execute_compass_update()
         except Exception as exc:
             return {
                 "status": "blocked",
@@ -5581,9 +5565,10 @@ def _execute_heartbeat_internal_action(
             from core.services.loop_runtime import (
                 build_loop_runtime_surface,
             )
+            from core.services.heartbeat_loop_runtime import active_attention_loops
 
             loops_surface = build_loop_runtime_surface()
-            open_loops = list(loops_surface.get("open_loops") or [])
+            open_loops = active_attention_loops(loops_surface)
             top_summary = str(
                 (open_loops[0].get("summary") or "") if open_loops else ""
             )
@@ -5920,40 +5905,9 @@ def _execute_heartbeat_internal_action(
 
     if action_type == "update_boredom_state":
         try:
-            from core.services.boredom_engine import update_boredom_state
+            from core.services.heartbeat_boredom_action import execute_boredom_update
 
-            # Gather runtime signals for boredom calculation
-            _idle_hours = 0.0
-            _tick_monotony = 0
-            _novelty_score = 0.5
-            _open_loop_count = 0
-            try:
-                from core.runtime.db import recent_chat_session_messages
-                from core.services.chat_session_manager import list_chat_sessions
-                sessions = list_chat_sessions(limit=1)
-                if sessions:
-                    last_msg = sessions[0].get("updated_at") or sessions[0].get("created_at") or ""
-                    if last_msg:
-                        try:
-                            last_dt = datetime.fromisoformat(last_msg.replace("Z", "+00:00"))
-                            _idle_hours = (datetime.now(UTC) - last_dt).total_seconds() / 3600.0
-                        except Exception:
-                            pass
-            except Exception:
-                pass
-            try:
-                from core.services.compass_engine import get_compass_state
-                compass = get_compass_state()
-                _open_loop_count = int(compass.get("open_loop_count") or 0) if compass else 0
-            except Exception:
-                pass
-
-            result = update_boredom_state(
-                idle_hours=_idle_hours,
-                tick_monotony=_tick_monotony,
-                novelty_score=_novelty_score,
-                open_loop_count=_open_loop_count,
-            )
+            result = execute_boredom_update()
             return {
                 "status": "executed",
                 "summary": f"Boredom: {result.get('level', 'none')} ({result.get('restlessness', 0):.0%})",
@@ -6170,9 +6124,10 @@ def _execute_heartbeat_internal_action(
             from core.services.loop_runtime import (
                 build_loop_runtime_surface,
             )
+            from core.services.heartbeat_loop_runtime import active_attention_loops
 
             loops_surface = build_loop_runtime_surface()
-            open_loops = list(loops_surface.get("open_loops") or [])
+            open_loops = active_attention_loops(loops_surface)
             top_loop_summary = str(
                 (open_loops[0].get("summary") or "")[:120] if open_loops else ""
             )

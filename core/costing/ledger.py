@@ -107,6 +107,23 @@ def record_cost(
                 visible_run = None
             if visible_run is not None:
                 user_id = str(visible_run["user_id"] or "")
+            if not str(user_id or "").strip():
+                try:
+                    agent_run = conn.execute(
+                        "SELECT owner_user_id FROM agent_runs WHERE run_id = ?",
+                        (str(run_id),),
+                    ).fetchone()
+                except sqlite3.OperationalError as exc:
+                    if "no such table: agent_runs" not in str(exc):
+                        raise
+                    agent_run = None
+                if agent_run is not None:
+                    delegated_owner = str(agent_run["owner_user_id"] or "").strip()
+                    # The contract deliberately uses this sentinel for legacy
+                    # rows whose owner is not proven.  It is not a user id and
+                    # must remain unattributed in the cost ledger.
+                    if delegated_owner != "legacy_unscoped":
+                        user_id = delegated_owner
         conn.execute(
             """
             INSERT INTO costs (

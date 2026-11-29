@@ -36,17 +36,17 @@ def maybe_update_compass(
     loop_count = len(loops)
 
     if loop_count == 0:
-        bearing = "Ingen åbne loops — klar til nye initiativer."
+        bearing = "Ingen aktive loops i opmærksomhedsfladen — det siger intet om signaler uden for den."
         rationale = "clean_slate"
     elif loop_count <= 2:
         top = str(loops[0].get("title") or loops[0].get("summary") or "")[:80]
-        bearing = f"Fokusér på at afslutte: {top}" if top else "Afslut åbne loops før nye opgaver."
+        bearing = f"Fokusér på at afslutte (opmærksomhedsfladen): {top}" if top else "Afslut aktive loops i opmærksomhedsfladen før nye opgaver."
         rationale = "focused_completion"
     elif loop_count <= 5:
-        bearing = f"{loop_count} åbne loops — prioritér de vigtigste, parkér resten."
+        bearing = f"{loop_count} prioriterede aktive loops i opmærksomhedsfladen — prioritér de vigtigste, parkér resten."
         rationale = "selective_focus"
     else:
-        bearing = f"{loop_count} åbne loops — reducer belastningen, afslut eller aflys."
+        bearing = f"{loop_count} prioriterede aktive loops i opmærksomhedsfladen — reducer belastningen, afslut eller aflys."
         rationale = "overload_reduction"
 
     result = upsert_cognitive_compass_state(

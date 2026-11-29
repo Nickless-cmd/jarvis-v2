@@ -332,6 +332,7 @@ class OllamaFollowupAdapter:
         temperature: float | None = None,
         top_p: float | None = None,
         trailing_messages: list[dict] | None = None,
+        run_id: str = "",
     ) -> Iterator[FollowupEvent]:
         # 2026-06-13: ollama-followup skal bruge OLLAMA-providerens base_url, ikke
         # visible-lanen (deepseek-API). Ellers POST'er tool-runden ollama-format til
@@ -647,6 +648,7 @@ class OllamaFollowupAdapter:
             cache_hit_tokens=cache_hit,
             cache_miss_tokens=cache_miss,
             lane="agentic_round",
+            run_id=run_id,
         )
         if collected_tool_calls:
             yield FollowupToolCalls(tool_calls=collected_tool_calls)

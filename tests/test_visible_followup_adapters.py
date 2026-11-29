@@ -644,6 +644,7 @@ def test_ollama_followup_bogfoerer_terminal_eventets_tokens(monkeypatch):
             model="deepseek-v4.1-flash:cloud",
             base_messages=[{"role": "user", "content": "hi"}],
             exchanges=[],
+            run_id="visible-ollama-followup",
         )
     )
     assert any(isinstance(event, vf.FollowupDone) for event in events)
@@ -653,6 +654,7 @@ def test_ollama_followup_bogfoerer_terminal_eventets_tokens(monkeypatch):
     assert rows[0]["cache_hit_tokens"] == 1100
     assert rows[0]["cache_miss_tokens"] == 400
     assert rows[0]["cost_usd"] > 0
+    assert rows[0]["run_id"] == "visible-ollama-followup"
 
 
 def test_ollama_normalize_repairs_truncated_arguments():

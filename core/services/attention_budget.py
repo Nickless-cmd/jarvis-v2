@@ -51,6 +51,11 @@ class AttentionBudget:
     #: profiler er urørte; kun de to visible-profiler tænder den. Indholdet
     #: er tomt uden for scope=chat, så code mode betaler intet for den.
     chat_tone: SectionBudget = SectionBudget(max_chars=0, max_items=0, must_include=False, priority=9)
+    # Heartbeat-only safety lane. Critical runtime truths bypass the ordinary
+    # self_knowledge cap without inflating that lower-priority budget.
+    critical_self_knowledge: SectionBudget = SectionBudget(
+        max_chars=0, max_items=0, must_include=False, priority=9
+    )
 
 
 # Pre-defined budget profiles
@@ -124,6 +129,9 @@ BUDGET_HEARTBEAT = AttentionBudget(
     liveness=SectionBudget(max_chars=300, max_items=3, must_include=False, priority=5),
     capability_truth=SectionBudget(max_chars=300, max_items=4, must_include=True, priority=1),
     cognitive_state=SectionBudget(max_chars=400, max_items=5, must_include=False, priority=3),
+    critical_self_knowledge=SectionBudget(
+        max_chars=10_000, max_items=20, must_include=True, priority=0
+    ),
 )
 
 # V2 enlarges only the selector envelope needed by the stable mode contract.
@@ -408,6 +416,7 @@ def select_sections_under_budget(
         # Uden denne linje ville sektionen blive DROPPET i stilhed — samme
         # fælde som mode_orientation blev fanget i 22/10-2026.
         "chat_tone": budget.chat_tone,
+        "critical_self_knowledge": budget.critical_self_knowledge,
     }
 
     # Sort by priority (lowest number = highest priority)

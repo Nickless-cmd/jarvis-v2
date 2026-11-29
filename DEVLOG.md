@@ -1,3 +1,7 @@
+## 2026-11-29 — Compass navngiver opmærksomhedsfladen
+
+`compass_engine` beskriver nu bearing som «aktive loops i opmærksomhedsfladen», ikke som global sandhed (118 åbne signaler ≠ 11 opmærksomhedsbegrænsede items ≠ 0 persisterede Compass-loops). Heartbeat læste den ikke-eksisterende nøgle `open_loops` fra `build_loop_runtime_surface` (som returnerer `items`); ny `heartbeat_loop_runtime.active_attention_loops` læser `items`, og manglende `items` er «blocked» — ikke «ingen loops». Samme fejl rettet i mirror-tick (heartbeat_runtime) og to andre heartbeat-steder. Kadence urørt. Åbent: `runtime_cognitive_conductor._safe_open_loops` returnerer tom `items` ved exception (konflerer fejl med tom).
+
 ## 2026-11-29 — Fire undersøgelser: regnskabs-dækning, godkendelses-race, rapporternes fund
 
 **UNDERSØGT — ingen kode ændret i denne runde; fundene er bevaret som side-opgaver.**
@@ -1206,3 +1210,23 @@ det oprindelige `pacingFaerdig` er netop det der FRIGIVER linjen igen, og
 
 `tsc`: 0 fejl. Fuld Desk-suite: 3.799 tests, 0 fejl. Begge builds: exit 0.
 Fold-acceptmålingen: F1-F6 grønne i både chat og code.
+## 2026-11-29 — Critical heartbeat prompt lane and state bridges
+
+- Added critical-first heartbeat self-knowledge rendering and split it into a
+  dedicated `must_include` attention lane. The ordinary `self_knowledge`
+  budget remains 350 characters; critical content has a heartbeat-only bypass
+  and is recorded as an attention-budget overshoot instead of being clipped.
+- Verified all seven configured critical producers (consent, desperation,
+  memory-write policy, prompt mutation, infrastructure weather, shadow
+  feedback, and sustained attention) through rendering, tight-budget
+  selection, heartbeat assembly, and provider dispatch.
+- Extracted heartbeat budget assembly from the oversized prompt contract and
+  boredom input collection from the oversized heartbeat runtime before logic
+  changes, preserving existing monkeypatch/import seams.
+- Replaced dead imports with existing truth owners: cognitive compass state is
+  read from the runtime DB, while mood pressure is derived from the mood
+  oscillator surface. Source failures now log rather than disappearing.
+- Relational warmth still fails closed without a user owner. Autonomous runs
+  do not infer Bjorn or any default user; the intentional omission is logged.
+- Focused regression: 75 tests passed. Python compilation and full-suite result
+  are recorded separately in the verification entry for this change.

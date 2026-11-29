@@ -540,3 +540,17 @@ requirement named.
 - ÅBENT: den aktive rundelinje kan stadig stå fremme i code mode, fordi
   `pacingFaerdig` er sand straks (`paceFinalAnswer` falsk). Kræver en
   koordinering der ikke svækker `codeRoundPacing`-testen.
+## 2026-11-29 — Critical renderer and dead prompt bridges repaired locally
+
+- Heartbeat critical self-knowledge now precedes foreground/background content
+  and survives ordinary `self_knowledge` clipping through a separate
+  heartbeat-only must-include lane.
+- All seven critical producer connections are covered through provider dispatch
+  under a deliberately tiny total attention budget.
+- Compass open-loop data now reaches boredom updates from
+  `cognitive_compass_states`; mood oscillator state now creates non-zero signal
+  pressure. Failures on both source reads are observable in logs.
+- Missing relational user context remains an ownership boundary, not a reason
+  to select an implicit user. The omission is now logged.
+- No deployment, push, service restart, or change to the ordinary 350-character
+  self-knowledge budget was performed.

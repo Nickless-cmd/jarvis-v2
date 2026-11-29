@@ -1,4 +1,61 @@
-## 2026-11-29 — Consent: the classifier gets the message, not a preview; five scopes kept apart
+## 2026-11-29 — Consent ownership is authority, not visibility; revocation needs an unambiguous target
+
+**Measured before changing anything, against the live DB and the real registry:**
+
+- **All 50 active entries carry an empty `user_id`.** `visible_runs.user_id` is empty for
+  22,477 of 22,977 rows, and none of the 50 entries can be traced to a non-empty owner through
+  `source_session_id` (0 of 50). Ownership therefore cannot be *derived* from the data that
+  exists. A strict `user_id == caller` filter would have hidden every entry from everybody —
+  a cross-user leak traded for a total blackout, which the task explicitly forbids.
+- **The heartbeat prompt calls `build_consent_prompt_section()` with no owner**, and
+  `current_user_id()` returns `''` outside a user session. Any "return None when no owner"
+  rule would have made the section permanently empty in the exact prompt where it is marked
+  `importance="critical"`.
+- **Revocation lifted legitimate rules on one shared word.** `_overlap` divides by the smaller
+  word set, so "glem det med praecist" scored **1.0** against "svar altid kort og praecist" and
+  deactivated it. Two similar rules ("…i kode" / "…i dokumentation") were resolved by list
+  order alone. An ambiguous reading could therefore revoke a real user boundary.
+- **A failed archive still lost entries.** `_evict_locked()` correctly evicts nothing when it
+  cannot write the archive — but `_save()` then wrote `_ENTRIES[-_MAX_ENTRIES:]`, clipping the
+  oldest anyway. Negative control: cap 5, archive path blocked, 7 entries registered → 7 in
+  memory, **5 after reload**; "regel nummer 0" and "1" were gone. The comment "evict nothing
+  rather than lose data" was a guarantee the code did not keep.
+- **A result-less measurement looked fresh.** `_measure_tick_monotony()` returns `None` on too
+  little history, and the caller set `monotony, failed = None, ()` — the field was not marked
+  unavailable, so an older `tick_monotony` survived as current. Same shape in the heartbeat
+  producer: `_idle_hours_from_sessions` returns `None` without raising, so `idle_failed` stayed
+  `False`.
+
+**Not confirmed, and therefore not changed:** the claim that `_LAST_LEVEL` suppresses a later
+legitimate transition to productive. When measurements expire the level falls to `"none"`, so
+`_LAST_LEVEL` becomes `"none"` and a later productive edge publishes again.
+
+**Changed:**
+- `build_consent_prompt_section` splits **owned** from **unattributed**. Owned entries render as
+  this user's rules; ownerless legacy entries are preserved and rendered under an explicit
+  header stating their provenance is unknown. With no owner in context nothing is presented as
+  this turn's confirmed rules, and the omission is logged at INFO. No entry is deleted, and no
+  missing ownership is silently upgraded to universal authority.
+- Revocation requires a confident classification, an **absolute** minimum of shared content
+  words (`_REVOKE_MIN_SHARED_WORDS = 2`), a clear winner over the runner-up
+  (`_REVOKE_MIN_MARGIN`), and near-identity (`_REVOKE_BOUNDARY_MIN = 0.85`) before it may lift a
+  boundary. An uncertain reading records the revocation and mutates nothing.
+- `_save()` writes all entries; the cap is enforced only by archiving, so a failed archive can
+  no longer lose data on the next write.
+- A scheduled read that yields no measurement now marks the field `unavailable` in both
+  producers, so a stale value cannot stay apparently fresh.
+
+**Documented, not "fixed":** `_measure_tick_monotony` counts repetition of the *dominant*
+`(decision_type, action_type)`. A A A A A B B B B B and A B A B A B A B A B both return 5, so it
+is a real observation but **not** a validated monotony measure; the window's 10 ticks spanned
+146 minutes on the live table. The `>= 5` threshold and the 12-hour validity remain hypotheses.
+
+**Verification:** 100 tests pass across the five affected suites, including new regression tests
+for partial-overlap revocation, ambiguous revocation, honoured revocation, boundary near-identity,
+and the ownerless-entry block. Not live: `jarvis-runtime` started 18:45:15 and is still running
+the pre-change code.
+
+
 
 **Measured first, then fixed.** `visible_runs_outcomes.py` computed `user_message_preview`
 (`_preview_text` -> `text[:64] + "…"`) and passed it as `user_message=` into

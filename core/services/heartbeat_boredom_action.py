@@ -58,6 +58,7 @@ def execute_boredom_update() -> dict[str, object]:
         # rename_chat_session (chat_sessions.py), so a rename counts as
         # activity; no new activity source is introduced here.
         idle_hours = _idle_hours_from_sessions(list_chat_sessions(), datetime.now(UTC))
+        idle_failed = idle_hours is None
     except Exception:
         idle_failed = True
         logger.exception(
@@ -73,6 +74,7 @@ def execute_boredom_update() -> dict[str, object]:
         compass = get_latest_cognitive_compass_state()
         if compass and compass.get("open_loop_count") is not None:
             open_loop_count = int(compass["open_loop_count"])
+        loops_failed = open_loop_count is None
     except Exception as exc:
         loops_failed = True
         logger.warning("Boredom compass source unavailable: %s", exc)
@@ -82,8 +84,8 @@ def execute_boredom_update() -> dict[str, object]:
         # 0-timer eller +0.1 for "intet loop"); markøren nedenfor gør hullet synligt.
         idle_hours=idle_hours,
         open_loop_count=open_loop_count,
-        # A FAILED read invalidates the stored value (it must not stay "fresh");
-        # an absent compass row (not an exception) is merely "not measured".
+        # A scheduled read that raises or yields no measurement invalidates the
+        # stored value; otherwise an older value would remain apparently fresh.
         unavailable=tuple(
             n for n, failed in (("idle_hours", idle_failed),
                                 ("open_loop_count", loops_failed)) if failed

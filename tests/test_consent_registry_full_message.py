@@ -74,7 +74,7 @@ def test_A_reverse_word_order_is_a_persistent_preference():
 def test_B_direct_instruction_is_injected():
     e = cr.register_from_message("stop med at spørge om det", user_id="u1")
     assert e["kind"] == "avoid" and e["scope"] == "persistent"
-    assert "spørge om det" in (cr.build_consent_prompt_section() or "")
+    assert "spørge om det" in (cr.build_consent_prompt_section("u1") or "")
 
 
 def test_B_task_bound_stop_is_not_permanent():
@@ -91,18 +91,18 @@ def test_C_users_own_past_is_not_a_rule():
 def test_revoke_beats_original_rule_in_prompt():
     cr.register_from_message("Du skal altid bruge emojis i svar.", user_id="u1")
     cr.register_from_message("Det gælder ikke længere med emojis i svar.", user_id="u1")
-    assert cr.build_consent_prompt_section() is None
+    assert cr.build_consent_prompt_section("u1") is None
 
 
 def test_uncertain_candidate_registered_never_injected():
     e = cr.register_from_message("husk at bruge google tools", user_id="u1")
     assert e and e["scope"] == "uncertain"
-    assert cr.build_consent_prompt_section() is None
+    assert cr.build_consent_prompt_section("u1") is None
 
 
 def test_low_confidence_persistent_entry_not_injected():
     cr.register_consent(kind="avoid", statement="undgå x", scope="persistent", confidence=0.5, user_id="u1")
-    assert cr.build_consent_prompt_section() is None
+    assert cr.build_consent_prompt_section("u1") is None
 
 
 def test_injection_scoped_to_owner():

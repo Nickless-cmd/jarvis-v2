@@ -154,7 +154,26 @@ def test_action_passes_none_through_to_engine(monkeypatch) -> None:
     result = module.execute_boredom_update()
     assert seen["idle_hours"] is None
     assert seen["open_loop_count"] is None
+    assert set(seen["unavailable"]) == {"idle_hours", "open_loop_count"}
     assert result["idle_hours_available"] is False
+
+
+def test_none_sources_invalidate_previous_values(monkeypatch) -> None:
+    import core.services.chat_sessions as cs
+
+    boredom_engine.update_boredom_state(
+        idle_hours=9.0,
+        open_loop_count=4,
+        source="heartbeat_boredom_action",
+    )
+    monkeypatch.setattr(cs, "list_chat_sessions", lambda: [])
+    monkeypatch.setattr(db, "get_latest_cognitive_compass_state", lambda: None)
+
+    result = module.execute_boredom_update()
+
+    for name in ("idle_hours", "open_loop_count"):
+        assert result["fields"][name]["unavailable"]
+        assert result["fields"][name]["stale"]
 
 
 def test_one_invalid_timestamp_does_not_poison_the_rest(caplog) -> None:

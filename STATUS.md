@@ -5,7 +5,35 @@ The repository-wide status source remains
 This file records the status of the delivered Jarvis Desk changes requested for
 implementation.
 
-## Consent: classifier gets the full message; five scopes (2026-11-29)
+## Consent ownership is authority, not visibility (2026-11-29)
+
+- Measured: all 50 live entries have an empty `user_id`; `visible_runs.user_id` is empty for
+  22,477 of 22,977 rows, and 0 of 50 entries can be traced to an owner via `source_session_id`.
+  Ownership cannot be derived. A strict equality filter would black out every entry for
+  everyone, and the heartbeat prompt calls the section with no owner at all
+  (`current_user_id()` returns `''`), so "return None when no owner" would silence it permanently
+  where it is marked `critical`.
+- `build_consent_prompt_section` now separates **owned** from **unattributed**: owned entries
+  render as this user's rules, ownerless ones render under a header stating provenance is
+  unknown. With no owner in context, nothing is presented as confirmed rules and the omission is
+  logged. Nothing is deleted; missing ownership is never upgraded to universal authority.
+- Revocation safety: `_overlap` divides by the smaller word set, so one shared word scored 1.0
+  and "glem det med praecist" deactivated "svar altid kort og praecist". Revocation now requires
+  a confident classification, at least two shared content words, a clear margin over the
+  runner-up, and near-identity for a boundary. An uncertain reading records the revocation and
+  mutates nothing.
+- `_save()` writes every entry; only archiving enforces the cap, so a failed archive can no
+  longer lose the oldest entries on the next write (negative control: cap 5, blocked archive,
+  7 entries → 7 survived reload, previously 5).
+- A scheduled read that yields no measurement marks the field `unavailable` in both boredom
+  producers, so a stale value cannot stay apparently fresh.
+- `_measure_tick_monotony` is documented as an observation of the dominant category, **not** a
+  validated monotony measure (5+5 blocks and strict alternation both return 5; the 10-tick
+  window spanned 146 minutes). Threshold and validity remain hypotheses.
+- 100 tests pass across the five affected suites. Not yet live: `jarvis-runtime` started
+  18:45:15 and still runs the pre-change code.
+
+
 
 - The classifier now receives `run.user_message`, not the 64-character preview: measured before the
   change, the preview was what `visible_runs_outcomes` passed into `_update_cognitive_systems_async`.

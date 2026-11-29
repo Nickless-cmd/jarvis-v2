@@ -18,6 +18,7 @@ A bare substring such as "altid" or "husk at" is never sufficient evidence.
 from __future__ import annotations
 
 import json
+import logging
 import re
 import threading
 from datetime import UTC, datetime
@@ -26,6 +27,8 @@ from uuid import uuid4
 
 from core.eventbus.bus import event_bus
 from core.runtime.workspace_paths import shared_dir
+
+logger = logging.getLogger(__name__)
 
 _LOCK = threading.Lock()
 _LOADED = False
@@ -36,6 +39,19 @@ _TRUNC_MARK = " […afkortet]"
 # Entries below this confidence are recorded but never injected as constraints.
 _INJECT_MIN_CONFIDENCE = 0.7
 _PROMPT_PER_KIND = 5
+# Revocation thresholds (measured 2026-11-29). The old rule picked any target
+# with overlap >= 0.34 and deactivated it, so a single shared word could lift a
+# boundary and two similar rules were resolved by list order. A revocation now
+# needs a confident classification, a clear winner over the runner-up, and —
+# for a boundary — near-identity before it can remove a safety väern.
+_REVOKE_MIN_OVERLAP = 0.6
+_REVOKE_MIN_CONFIDENCE = 0.6
+_REVOKE_BOUNDARY_MIN = 0.85
+_REVOKE_MIN_MARGIN = 0.2
+#: Absolute floor on shared content words. `_overlap` divides by the smaller
+#: word set, so a single common word yields 1.0; without this a revocation
+#: naming one adjective would lift an unrelated rule (measured 2026-11-29).
+_REVOKE_MIN_SHARED_WORDS = 2
 
 
 def _persist_file() -> Path:
@@ -72,7 +88,7 @@ def _save() -> None:
         p = _persist_file()
         p.parent.mkdir(parents=True, exist_ok=True)
         p.write_text(
-            json.dumps({"entries": _ENTRIES[-_MAX_ENTRIES:]}, indent=2, ensure_ascii=False),
+            json.dumps({"entries": _ENTRIES}, indent=2, ensure_ascii=False),
             encoding="utf-8",
         )
     except Exception:  # persistence is best-effort: the in-memory entry already took effect,
@@ -294,8 +310,14 @@ def _evict_locked() -> None:
             tier = 2
         return (tier, i)
 
-    victims = {i for i, _ in sorted(enumerate(_ENTRIES), key=rank)[:over]}
+    # An archived entry is no longer injected. Active, injectable constraints
+    # therefore stay in the live registry even when that temporarily exceeds
+    # the cap; only entries that are already non-applicable may be archived.
+    candidates = (item for item in enumerate(_ENTRIES) if not _is_injectable(item[1]))
+    victims = {i for i, _ in sorted(candidates, key=rank)[:over]}
     gone = [e for i, e in enumerate(_ENTRIES) if i in victims]
+    if not gone:
+        return
     try:
         ap = _archive_file()
         old: list[object] = []
@@ -408,14 +430,37 @@ def register_from_message(
     target = ""
     if kind == "revoke":
         _ensure_loaded()
-        best = 0.0
+        # A revocation may only lift what it unambiguously names (measured
+        # 2026-11-29: "glem det med praecist" deactivated the legitimate
+        # boundary "svar altid kort og praecist" on one shared content word,
+        # and two similar rules — "...i kode" / "...i dokumentation" — were
+        # resolved by iteration order alone). An uncertain reading therefore
+        # revokes nothing: the entry is recorded, no existing rule is mutated.
+        # ``_overlap`` divides by min(len) of the two word sets, so ONE shared
+        # content word scores 1.0 — "glem det med praecist" matched the boundary
+        # "svar altid kort og praecist" perfectly. A ratio cannot stand alone:
+        # the target must also share an ABSOLUTE minimum of content words.
+        revoke_words = _content_words(statement)
+        candidates: list[tuple[float, int, str, str]] = []
         with _LOCK:
             for e in _ENTRIES:
                 if e.get("active") and e.get("kind") in ("avoid", "prefer", "boundary") \
-                        and e.get("user_id", "") == user_id:
+                        and str(e.get("user_id") or "") == str(user_id or ""):
+                    entry_words = _content_words(str(e.get("statement", "")))
+                    shared = len(revoke_words & entry_words)
+                    if shared < _REVOKE_MIN_SHARED_WORDS:
+                        continue
                     o = _overlap(str(e.get("statement", "")), statement)
-                    if o > best and o >= 0.34:
-                        best, target = o, str(e["consent_id"])
+                    if o >= _REVOKE_MIN_OVERLAP:
+                        candidates.append((o, shared, str(e["consent_id"]), str(e.get("kind") or "")))
+        candidates.sort(reverse=True)
+        if candidates and float(c["confidence"]) >= _REVOKE_MIN_CONFIDENCE:  # type: ignore[arg-type]
+            best_o, _best_shared, best_id, best_kind = candidates[0]
+            runner_up = candidates[1][0] if len(candidates) > 1 else 0.0
+            # A boundary is a safety väern: it needs near-identity, not overlap.
+            required = _REVOKE_BOUNDARY_MIN if best_kind == "boundary" else _REVOKE_MIN_OVERLAP
+            if best_o >= required and (best_o - runner_up) >= _REVOKE_MIN_MARGIN:
+                target = best_id
     return register_consent(
         kind=str(kind),
         statement=statement,
@@ -457,32 +502,55 @@ def build_consent_prompt_section(user_id: str | None = None) -> str | None:
     if user_id is None:
         try:
             from core.identity.workspace_context import current_user_id
-            user_id = str(current_user_id() or "") or None  # no user in context: no filtering
+            user_id = str(current_user_id() or "") or None
         except Exception:
             user_id = None
-    if user_id is not None:
-        # Storage is shared (one file), ownership is per entry: only entries
-        # owned by the current user or legacy ownerless ones apply to this turn.
-        active = [e for e in active if e.get("user_id", "") in ("", user_id)]
-    if not active:
+    # Ownership decides AUTHORITY, not just visibility (measured 2026-11-29:
+    # all 50 live entries carry an empty user_id, so an equality filter alone
+    # would hide every one of them from everybody — a leak traded for a blackout).
+    owned = [e for e in active if str(e.get("user_id") or "") == str(user_id or "")]
+    unattributed = [e for e in active if not str(e.get("user_id") or "")]
+    if not user_id and unattributed:
+        logger.info(
+            "Consent section has no owner identity in context: %d unattributed "
+            "entries are shown as unconfirmed, never as this turn's rules",
+            len(unattributed),
+        )
+    if not owned and not unattributed:
         return None
-    active.sort(key=lambda e: str(e.get("registered_at", "")), reverse=True)
     lines: list[str] = []
 
-    def render(kind: str, header: str) -> None:
-        rows = [e for e in active if e.get("kind") == kind]
-        if not rows:
-            return
-        lines.append(header)
-        for e in rows[:_PROMPT_PER_KIND]:
-            mark = "  [modstrider en anden instruks]" if e.get("conflicts_with") else ""
-            lines.append(f"  - {e['statement']}{mark}")
-        if len(rows) > _PROMPT_PER_KIND:
-            lines.append(f"  (+{len(rows) - _PROMPT_PER_KIND} ældre ikke vist)")
+    def render(entries: list[dict[str, object]], headers: dict[str, str]) -> None:
+        for kind in ("boundary", "avoid", "prefer"):
+            rows = [e for e in entries if e.get("kind") == kind]
+            if not rows:
+                continue
+            lines.append(headers[kind])
+            for e in rows[:_PROMPT_PER_KIND]:
+                mark = "  [modstrider en anden instruks]" if e.get("conflicts_with") else ""
+                lines.append(f"  - {e['statement']}{mark}")
+            if len(rows) > _PROMPT_PER_KIND:
+                lines.append(f"  (+{len(rows) - _PROMPT_PER_KIND} ældre ikke vist)")
 
-    render("boundary", "Brugerens grænser (respekter disse ubetinget):")
-    render("avoid", "Brugeren har bedt om at undgå:")
-    render("prefer", "Brugeren foretrækker:")
+    owned.sort(key=lambda e: str(e.get("registered_at", "")), reverse=True)
+    unattributed.sort(key=lambda e: str(e.get("registered_at", "")), reverse=True)
+    render(owned, {
+        "boundary": "Brugerens grænser (respekter disse ubetinget):",
+        "avoid": "Brugeren har bedt om at undgå:",
+        "prefer": "Brugeren foretrækker:",
+    })
+    if unattributed:
+        if lines:
+            lines.append("")
+        lines.append(
+            "Uattribute tidligere ytringer (oprindelse ukendt — ikke bekræftet "
+            "som denne brugers præference; behandl som usikre):"
+        )
+        render(unattributed, {
+            "boundary": "  mulige grænser (uattribute):",
+            "avoid": "  muligt undgået (uattribute):",
+            "prefer": "  mulige præferencer (uattribute):",
+        })
     return "\n".join(lines) if lines else None
 
 

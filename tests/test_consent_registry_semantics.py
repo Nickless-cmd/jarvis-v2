@@ -43,20 +43,20 @@ def test_explicit_rule_becomes_persistent_preference():
     assert e["statement"] == "Du skal altid svare på dansk."  # the rule, not the whole message
     assert (e["user_id"], e["session_id"], e["message_id"], e["source_session_id"]) == ("u1", "s1", "m1", "r1")
     assert "Tak for hjælpen" in e["context"]
-    assert "svare på dansk" in (cr.build_consent_prompt_section() or "")
+    assert "svare på dansk" in (cr.build_consent_prompt_section("u1") or "")
 
 
 def test_uncertain_is_recorded_but_not_injected():
     e = cr.register_from_message("Husk at læse loven og gør det klart", user_id="u1")
     assert e and e["scope"] == "uncertain" and e["confidence"] < 0.7
     assert e in cr.get_active_consents()
-    assert cr.build_consent_prompt_section() is None
+    assert cr.build_consent_prompt_section("u1") is None
 
 
 def test_explicit_boundary_still_injected():
     e = cr.register_from_message("Du må aldrig sende mails uden at spørge mig.", user_id="u1")
     assert e["kind"] == "boundary"
-    assert "sende mails" in cr.build_consent_prompt_section()
+    assert "sende mails" in cr.build_consent_prompt_section("u1")
 
 
 def test_identical_repeat_collapses_but_change_is_new():
@@ -75,7 +75,7 @@ def test_contradiction_is_kept_and_linked_both_ways():
     assert b["conflicts_with"] == [a["consent_id"]]
     assert a["conflicts_with"] == [b["consent_id"]]
     assert a["active"] and b["active"]
-    assert "modstrider" in cr.build_consent_prompt_section()
+    assert "modstrider" in cr.build_consent_prompt_section("u1")
 
 
 def test_revocation_is_preserved_and_traceable():
@@ -84,7 +84,7 @@ def test_revocation_is_preserved_and_traceable():
     assert r["kind"] == "revoke" and r["revokes_consent_id"] == a["consent_id"]
     assert a["active"] is False and a["revoked_by"] == r["consent_id"]
     assert a in cr._ENTRIES and r in cr._ENTRIES  # nothing deleted
-    assert cr.build_consent_prompt_section() is None
+    assert cr.build_consent_prompt_section("u1") is None
     # same rule stated again later is a NEW entry, not a revived one
     again = cr.register_from_message("Du skal altid bruge emojis i svar.", user_id="u1")
     assert again["consent_id"] != a["consent_id"] and again["active"]
@@ -108,24 +108,83 @@ def test_truncation_is_word_bounded_and_marked():
 
 def test_prompt_prefers_newest_and_reports_omitted():
     for i in range(7):
-        cr.register_consent(kind="avoid", statement=f"regel nummer {i}", confidence=0.85)
-    out = cr.build_consent_prompt_section()
+        cr.register_consent(kind="avoid", statement=f"regel nummer {i}", confidence=0.85,
+                            user_id="u1")
+    out = cr.build_consent_prompt_section("u1")
     assert "regel nummer 6" in out and "regel nummer 0" not in out
     assert "+2 ældre ikke vist" in out
 
 
-def test_legacy_entries_without_scope_keep_being_injected():
-    cr._ENTRIES.append({"consent_id": "cns-old", "kind": "boundary", "statement": "Aldrig slet filer",
-                        "confidence": 0.8, "active": True, "registered_at": "2026-01-01T00:00:00Z"})
-    assert "Aldrig slet filer" in cr.build_consent_prompt_section()
+def test_prompt_is_owner_scoped_and_unattributed_entries_lose_authority(monkeypatch, caplog):
+    """Ownerless legacy entries are preserved but never presented as a rule.
+
+    Measured 2026-11-29: all 50 live entries carry an empty user_id, and
+    visible_runs.user_id is empty for 22,477 of 22,977 rows, so ownership
+    cannot be derived from origin. A strict equality filter would therefore
+    black out every entry for everyone — including legitimate boundaries —
+    which the task explicitly forbids. Ownership decides AUTHORITY: owned
+    entries render as this user's rules, unattributed ones render under a
+    header that states their provenance is unknown.
+    """
+    cr.register_consent(kind="boundary", statement="Alice-regel", user_id="alice")
+    cr.register_consent(kind="boundary", statement="Bob-regel", user_id="bob")
+    cr.register_consent(kind="boundary", statement="Ejerløs legacy-regel", user_id="")
+
+    alice = cr.build_consent_prompt_section("alice") or ""
+    assert "Alice-regel" in alice
+    assert "Bob-regel" not in alice
+    owned_block, _, unconfirmed_block = alice.partition("Uattribute tidligere ytringer")
+    assert "Ejerløs legacy-regel" not in owned_block
+    assert "Ejerløs legacy-regel" in unconfirmed_block
+
+    bob = cr.build_consent_prompt_section("bob") or ""
+    assert "Bob-regel" in bob and "Alice-regel" not in bob
+
+    import core.identity.workspace_context as workspace_context
+    monkeypatch.setattr(workspace_context, "current_user_id", lambda: None)
+    with caplog.at_level("INFO"):
+        anonymous = cr.build_consent_prompt_section() or ""
+    # No owner in context: nothing may be presented as this turn's rules.
+    assert "Alice-regel" not in anonymous and "Bob-regel" not in anonymous
+    assert "Ejerløs legacy-regel" in anonymous
+    assert any("owner identity" in record.message for record in caplog.records)
 
 
 def test_cap_archives_instead_of_deleting(_isolated):
     for i in range(cr._MAX_ENTRIES + 3):
-        cr.register_consent(kind="prefer", statement=f"unik regel {i}")
+        cr.register_consent(kind="prefer", statement=f"unik regel {i}", scope="uncertain")
     assert len(cr._ENTRIES) == cr._MAX_ENTRIES
     archived = json.loads((_isolated / "CONSENT_REGISTRY_ARCHIVE.json").read_text())["entries"]
     assert len(archived) == 3
+
+
+def test_cap_never_archives_active_injectable_constraints(_isolated, monkeypatch):
+    monkeypatch.setattr(cr, "_MAX_ENTRIES", 1)
+    cr.register_consent(kind="prefer", statement="Svar kort", user_id="u1")
+    cr.register_consent(kind="boundary", statement="Slet aldrig filer", user_id="u1")
+
+    assert len(cr._ENTRIES) == 2
+    prompt = cr.build_consent_prompt_section("u1") or ""
+    assert "Svar kort" in prompt
+    assert "Slet aldrig filer" in prompt
+    assert not (_isolated / "CONSENT_REGISTRY_ARCHIVE.json").exists()
+
+
+def test_failed_archive_preserves_every_entry_across_reload(_isolated, monkeypatch):
+    monkeypatch.setattr(cr, "_MAX_ENTRIES", 5)
+    blocker = _isolated / "not-a-directory"
+    blocker.write_text("file blocks archive parent", encoding="utf-8")
+    monkeypatch.setattr(cr, "_archive_file", lambda: blocker / "archive.json")
+
+    for i in range(7):
+        cr.register_consent(kind="prefer", statement=f"unik regel {i}", user_id="u1")
+    assert len(cr._ENTRIES) == 7
+
+    cr._ENTRIES.clear()
+    cr._load()
+    assert [entry["statement"] for entry in cr._ENTRIES] == [
+        f"unik regel {i}" for i in range(7)
+    ]
 
 
 def test_review_is_read_only_and_flags_noise():
@@ -139,3 +198,70 @@ def test_review_is_read_only_and_flags_noise():
     assert [r["proposed_status"] for r in rows] == ["propose_deactivate", "keep", "keep"]
     assert rows[2]["duplicate_of"] == "b"
     assert json.dumps(legacy) == before
+
+
+def test_partial_overlap_never_lifts_a_legitimate_rule():
+    """One shared adjective must not revoke a rule (measured 2026-11-29).
+
+    ``_overlap`` divides by the smaller word set, so "praecist" alone scored
+    1.0 against "svar altid kort og praecist" and deactivated it. A revocation
+    now also needs an absolute number of shared content words.
+    """
+    rule = cr.register_consent(kind="prefer", statement="svar altid kort og praecist",
+                               user_id="u1", confidence=0.9)
+    r = cr.register_from_message("glem det med praecist", user_id="u1")
+    assert rule["active"] is True
+    assert not r.get("revokes_consent_id")
+    assert "svar altid kort og praecist" in (cr.build_consent_prompt_section("u1") or "")
+
+
+def test_ambiguous_revocation_mutates_nothing():
+    """Two similar rules: an unclear revocation must pick neither."""
+    a = cr.register_consent(kind="avoid", statement="brug aldrig metriske enheder i kode",
+                            user_id="u1", confidence=0.9)
+    b = cr.register_consent(kind="avoid", statement="brug aldrig metriske enheder i dokumentation",
+                            user_id="u1", confidence=0.9)
+    r = cr.register_from_message("glem det med metriske enheder", user_id="u1")
+    assert a["active"] and b["active"]
+    assert not r.get("revokes_consent_id")
+
+
+def test_unambiguous_revocation_still_works():
+    """The safety must not turn revocation into a no-op."""
+    rule = cr.register_consent(kind="avoid", statement="brug aldrig metriske enheder i kode",
+                               user_id="u1", confidence=0.9)
+    r = cr.register_from_message("glem det med metriske enheder i kode", user_id="u1")
+    assert r.get("revokes_consent_id") == rule["consent_id"]
+    assert rule["active"] is False
+    assert rule in cr._ENTRIES  # preserved, never deleted
+
+
+def test_boundary_needs_more_than_one_shared_word_to_be_lifted():
+    """A boundary is a safety väern: one shared word must not remove it.
+
+    Measured 2026-11-29: `_overlap` divides by the smaller word set, so a
+    revocation sharing a single content word scores 1.0. The absolute floor
+    (_REVOKE_MIN_SHARED_WORDS) is what stops it.
+    """
+    boundary = cr.register_consent(
+        kind="boundary", statement="du maa aldrig sende mails uden at spoerge mig foerst",
+        user_id="u1", confidence=0.9,
+    )
+    # Shares only "mails" — a different instruction entirely.
+    r = cr.register_from_message("glem det med mails", user_id="u1")
+    assert boundary["active"] is True
+    assert not r.get("revokes_consent_id")
+    assert "spoerge mig foerst" in (cr.build_consent_prompt_section("u1") or "")
+
+
+def test_near_identical_boundary_revocation_is_honoured():
+    """The safety must not make a genuine boundary revocation impossible."""
+    boundary = cr.register_consent(
+        kind="boundary", statement="du maa aldrig sende mails uden at spoerge",
+        user_id="u1", confidence=0.9,
+    )
+    r = cr.register_from_message("glem det med at sende mails uden at spoerge", user_id="u1")
+    assert r.get("revokes_consent_id") == boundary["consent_id"]
+    assert boundary["active"] is False
+    assert boundary in cr._ENTRIES  # preserved, never deleted
+

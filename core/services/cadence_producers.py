@@ -908,8 +908,16 @@ def _measure_tick_monotony(window: int = MONOTONY_WINDOW) -> int | None:
     carry started_at/finished_at plus decision_type and action_type; the rows
     are recorded per tick, so repetition is directly observable.
     ``tick_dispatched`` rows are dispatch markers, not decisions, and are
-    skipped. The engine's ">= 5" threshold is reused unchanged and is NOT
-    empirically calibrated.
+    skipped.
+
+    NOT a validated monotony measure (measured 2026-11-29). The count is the
+    same for 5+5 blocks and for strict alternation — A A A A A B B B B B and
+    A B A B A B A B A B both return 5 — so it observes how often the DOMINANT
+    category repeats, not how repetitive the sequence is. Identical category
+    pairs can also cover different work, and different pairs can cover the same
+    work. The window's 10 ticks spanned 146 minutes on the live DB, so a fresh
+    computation is not automatically a recent observation. The engine's ">= 5"
+    threshold and the 12-hour validity are HYPOTHESES, not calibrated values.
     """
     from core.runtime.db_heartbeat import recent_heartbeat_runtime_ticks
 
@@ -990,11 +998,13 @@ def tick_frozen_detectors(tick_count: int) -> dict[str, int]:
             # >= 5 about 95 % of the time, i.e. a near-constant +0.2).
             try:
                 monotony = _measure_tick_monotony()
-                failed: tuple[str, ...] = ()
+                # The scheduled producer did run: None means this attempt could
+                # not measure, so an older value must not remain apparently fresh.
+                failed: tuple[str, ...] = (() if monotony is not None
+                                           else ("tick_monotony",))
             except Exception:
                 logger.debug("tick_frozen_detectors: monotony source failed", exc_info=True)
                 monotony, failed = None, ("tick_monotony",)
-            # None (too little history) = unknown: nothing is stored or invented.
             update_boredom_state(tick_monotony=monotony, unavailable=failed,
                                  source="cadence_producers")
             st = get_boredom_state() or {}

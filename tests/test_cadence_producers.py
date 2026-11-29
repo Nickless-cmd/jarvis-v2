@@ -290,11 +290,12 @@ def test_boredom_monotony_is_observed_not_counter_derived(monkeypatch):
     boredom_engine.reset_boredom_state()
     assert "tick_count % 100" not in _kilde().replace(
         "`tick_count % 100`", "")  # only the explanatory comment may mention it
-    # too little history -> unknown, not 0
+    # too little history -> attempted but unavailable, not 0
     monkeypatch.setattr(dbh, "recent_heartbeat_runtime_ticks", lambda limit=10: [])
     assert cadence_producers._measure_tick_monotony() is None
     cadence_producers.tick_frozen_detectors(15)
-    assert "tick_monotony" not in boredom_engine.get_boredom_state()["fields"]
+    field = boredom_engine.get_boredom_state()["fields"]["tick_monotony"]
+    assert field["unavailable"] and field["stale"]
 
     def rows(types):
         return lambda limit=10: [{"decision_type": t, "action_type": a} for t, a in types]
@@ -313,4 +314,24 @@ def test_boredom_monotony_is_observed_not_counter_derived(monkeypatch):
     cadence_producers.tick_frozen_detectors(15)
     f = boredom_engine.get_boredom_state()["fields"]["tick_monotony"]
     assert f["unavailable"] and f["stale"]
+    boredom_engine.reset_boredom_state()
+
+
+def test_monotony_not_scheduled_leaves_existing_field_untouched(monkeypatch):
+    from core.services import boredom_engine, cadence_producers
+
+    boredom_engine.reset_boredom_state()
+    boredom_engine.update_boredom_state(
+        tick_monotony=6, source="cadence_producers"
+    )
+    before = boredom_engine.get_boredom_state()["fields"]["tick_monotony"].copy()
+
+    monkeypatch.setattr(
+        cadence_producers,
+        "_measure_tick_monotony",
+        lambda: pytest.fail("monotony producer must not run off cadence"),
+    )
+    cadence_producers.tick_frozen_detectors(7)
+
+    assert boredom_engine.get_boredom_state()["fields"]["tick_monotony"] == before
     boredom_engine.reset_boredom_state()

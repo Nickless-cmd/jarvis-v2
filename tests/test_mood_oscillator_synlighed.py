@@ -145,16 +145,13 @@ def test_workflow_kontrakten_beder_om_batching() -> None:
     naturlige valg. Narrationen skal blive — Bjørn skal kunne følge med — men
     den må ikke koste en runde pr. filopslag.
     """
-    import inspect
-    from core.services import prompt_contract as pc
+    from core.services.prompt_workflow_contract import workflow_narration_contract
 
-    kilde = inspect.getsource(pc)
-    i = kilde.index("WORKFLOW (every round)")
-    kontrakt = kilde[i:i + 900]
+    kontrakt = workflow_narration_contract()
     assert "same round" in kontrakt, (
         "workflow-kontrakten beder ikke om batching — så kalder han ét "
         "værktøj ad gangen og brænder runder"
     )
     # Narrationen skal stadig staa der; batching maa ikke have spist den.
-    assert "one short synthesis" in kontrakt
-    assert "Never run a round silently" in kontrakt
+    assert "intermediate synthesis" in kontrakt
+    assert "Never narrate routine progress" in kontrakt

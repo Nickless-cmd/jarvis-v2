@@ -1,6 +1,6 @@
 # Codebase API reference
 
-Generated per-package reference for `core/`+`apps/`+`scripts/`. 19280 functions/methods, 54% with docstrings. Undocumented public functions: see [`DOCSTRING_COVERAGE.md`](../DOCSTRING_COVERAGE.md).
+Generated per-package reference for `core/`+`apps/`+`scripts/`. 19287 functions/methods, 54% with docstrings. Undocumented public functions: see [`DOCSTRING_COVERAGE.md`](../DOCSTRING_COVERAGE.md).
 
 **Convention (code ↔ doc):** a module `<pkg>/<mod>.py` is documented on the page for its package (`docs/reference/api/<dotted pkg>[.chunk].md`), section `## \`<pkg>/<mod>.py\``. Each entry links back to the source at `file#Lline`.
 
@@ -47,27 +47,28 @@ Generated per-package reference for `core/`+`apps/`+`scripts/`. 19280 functions/
 - [`core.services.12`](core.services.12.md) — `desktop_notifications` … `dream_session_lessons`
 - [`core.services.13`](core.services.13.md) — `dreaming_session` … `experience_episodes`
 - [`core.services.14`](core.services.14.md) — `experience_substrate` … `gate_proactivity`
-- [`core.services.15`](core.services.15.md) — `gate_review` … `heartbeat_runtime`
-- [`core.services.16`](core.services.16.md) — `heartbeat_runtime_helpers` … `inner_voice_shadow`
-- [`core.services.17`](core.services.17.md) — `interlanguage_practice` … `local_small_model`
-- [`core.services.18`](core.services.18.md) — `local_tool_broker` … `meta_cognition_daemon`
-- [`core.services.19`](core.services.19.md) — `meta_learning_aggregator` … `notifikations_valg`
-- [`core.services.20`](core.services.20.md) — `ntfy_gateway` … `personality_drift`
-- [`core.services.21`](core.services.21.md) — `personality_vector` … `prompt_assembly_runtime`
-- [`core.services.22`](core.services.22.md) — `prompt_assembly_telemetri` … `r2_5_haandhaevelse`
-- [`core.services.23`](core.services.23.md) — `raesonnering_eksperiment` … `research_orchestrator`
-- [`core.services.24`](core.services.24.md) — `research_prompt_context` … `runtime_action_executor`
-- [`core.services.25`](core.services.25.md) — `runtime_action_outcome_tracking` … `self_compassion`
-- [`core.services.26`](core.services.26.md) — `self_critique_runtime` … `session_inbox`
-- [`core.services.27`](core.services.27.md) — `session_milestones` … `simple_tool_executor`
-- [`core.services.28`](core.services.28.md) — `skill_autosurface` … `telegram_gateway`
-- [`core.services.29`](core.services.29.md) — `telemetry_gate` … `tool_result_aging`
-- [`core.services.30`](core.services.30.md) — `tool_result_binding_store` … `visible_autonomous_run`
-- [`core.services.31`](core.services.31.md) — `visible_capability_round` … `visible_run_segment_exit`
-- [`core.services.32`](core.services.32.md) — `visible_run_segment_settlement` … `wall_guard`
-- [`core.services.33`](core.services.33.md) — `web_push_gateway` … `world_model_signal_tracking`
+- [`core.services.15`](core.services.15.md) — `gate_review` … `heartbeat_provider_fallback`
+- [`core.services.16`](core.services.16.md) — `heartbeat_purpose` … `inner_voice_daemon`
+- [`core.services.17`](core.services.17.md) — `inner_voice_notifier` … `llm_pricing`
+- [`core.services.18`](core.services.18.md) — `local_intent_gate` … `mermaid_render`
+- [`core.services.19`](core.services.19.md) — `message_feedback` … `notifikations_emittere`
+- [`core.services.20`](core.services.20.md) — `notifikations_opstart` … `permission_engine`
+- [`core.services.21`](core.services.21.md) — `personal_project` … `projection_tool_router`
+- [`core.services.22`](core.services.22.md) — `promise_ledger` … `query_language_bridge`
+- [`core.services.23`](core.services.23.md) — `quota_store` … `research_contract`
+- [`core.services.24`](core.services.24.md) — `research_evidence_collector` … `run_stream_locator`
+- [`core.services.25`](core.services.25.md) — `run_stream_proxy` … `selective_consolidation_daemon`
+- [`core.services.26`](core.services.26.md) — `selective_forgetting_candidate_tracking` … `session_continuity`
+- [`core.services.27`](core.services.27.md) — `session_distillation` … `silence_listener`
+- [`core.services.28`](core.services.28.md) — `silence_patterns` … `task_tool_mapping`
+- [`core.services.29`](core.services.29.md) — `task_worker` … `tool_observer`
+- [`core.services.30`](core.services.30.md) — `tool_outcome_memory` … `versioneret_json_svar`
+- [`core.services.31`](core.services.31.md) — `veto_gate` … `visible_run_presentation_invariants`
+- [`core.services.32`](core.services.32.md) — `visible_run_recovery_coordinator` … `wakeup_dispatcher`
+- [`core.services.33`](core.services.33.md) — `wakeup_staleness` … `world_model_signal_tracking`
 - [`core.services.decision_triggers`](core.services.decision_triggers.md)
-- [`core.services.prompt_sections`](core.services.prompt_sections.md)
+- [`core.services.prompt_sections.01`](core.services.prompt_sections.01.md) — `__init__` … `visible_capability_truth`
+- [`core.services.prompt_sections.02`](core.services.prompt_sections.02.md) — `workspace_files` … `workspace_files`
 - [`core.services.routine-execution`](core.services.routine-execution.md) — `agentic_execution` … `routine_trigger_adapters`
 - [`core.services.routine-migration`](core.services.routine-migration.md) — `routine_migration` … `routine_migration`
 - [`core.services.trading`](core.services.trading.md)

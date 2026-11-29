@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 10585/19280 functions/methods documented (54%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 10591/19287 functions/methods documented (54%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -27,9 +27,9 @@ Generated from source. 10585/19280 functions/methods documented (54%). The list 
 | `core.memory` | 55 | 142 | 38% |
 | `core.plugins` | 6 | 9 | 66% |
 | `core.runtime` | 933 | 1651 | 56% |
-| `core.services` | 7112 | 13099 | 54% |
+| `core.services` | 7118 | 13105 | 54% |
 | `core.services.decision_triggers` | 3 | 6 | 50% |
-| `core.services.prompt_sections` | 152 | 234 | 64% |
+| `core.services.prompt_sections` | 152 | 235 | 64% |
 | `core.services.trading` | 4 | 20 | 20% |
 | `core.services.visible_runs_sections` | 29 | 45 | 64% |
 | `core.skills` | 0 | 0 | 0% |
@@ -44,7 +44,7 @@ Generated from source. 10585/19280 functions/methods documented (54%). The list 
 | `scripts.diagnostics` | 1 | 7 | 14% |
 | `scripts.pipelines` | 64 | 83 | 77% |
 
-## Undocumented public functions (2696)
+## Undocumented public functions (2697)
 
 - `apps/api/jarvis_api/app.py` :: `create_app` (L236)
 - `apps/api/jarvis_api/middleware/anthropic_auth.py` :: `invalidate_cache` (L40)
@@ -322,8 +322,8 @@ Generated from source. 10585/19280 functions/methods documented (54%). The list 
 - `core/context/kompaktering.py` :: `seneste_log` (L291)
 - `core/context/output_style.py` :: `saet_stil` (L129)
 - `core/context/tool_result_lifecycle.py` :: `get_cold_floor` (L243)
-- `core/costing/ledger.py` :: `recent_costs` (L158)
-- `core/costing/ledger.py` :: `telemetry_summary` (L138)
+- `core/costing/ledger.py` :: `recent_costs` (L188)
+- `core/costing/ledger.py` :: `telemetry_summary` (L168)
 - `core/desktop/x_session.py` :: `XSession.start` (L300)
 - `core/desktop/x_session.py` :: `XSession.stop` (L505)
 - `core/eventbus/bus.py` :: `EventBus.recent` (L248)
@@ -887,10 +887,10 @@ Generated from source. 10585/19280 functions/methods documented (54%). The list 
 - `core/services/attachment_topology_signal_tracking.py` :: `build_runtime_attachment_topology_signal_surface` (L85)
 - `core/services/attachment_topology_signal_tracking.py` :: `refresh_runtime_attachment_topology_signal_statuses` (L81)
 - `core/services/attachment_topology_signal_tracking.py` :: `track_runtime_attachment_topology_signals_for_visible_turn` (L44)
-- `core/services/attention_budget.py` :: `AttentionTrace.included_sections` (L196)
-- `core/services/attention_budget.py` :: `AttentionTrace.omitted_sections` (L200)
-- `core/services/attention_budget.py` :: `AttentionTrace.summary` (L207)
-- `core/services/attention_budget.py` :: `AttentionTrace.trimmed_sections` (L204)
+- `core/services/attention_budget.py` :: `AttentionTrace.included_sections` (L204)
+- `core/services/attention_budget.py` :: `AttentionTrace.omitted_sections` (L208)
+- `core/services/attention_budget.py` :: `AttentionTrace.summary` (L215)
+- `core/services/attention_budget.py` :: `AttentionTrace.trimmed_sections` (L212)
 - `core/services/attention_contour.py` :: `build_attention_contour_surface` (L123)
 - `core/services/attention_contour.py` :: `describe_attention` (L115)
 - `core/services/attention_contour.py` :: `format_attention_for_prompt` (L119)
@@ -1364,7 +1364,7 @@ Generated from source. 10585/19280 functions/methods documented (54%). The list 
 - `core/services/hardware_body.py` :: `build_hardware_body_surface` (L204)
 - `core/services/heartbeat_manage_runtime_work.py` :: `execute_manage_runtime_work` (L18)
 - `core/services/heartbeat_runtime.py` :: `heartbeat_runtime_surface` (L492)
-- `core/services/heartbeat_runtime.py` :: `load_heartbeat_policy` (L2333)
+- `core/services/heartbeat_runtime.py` :: `load_heartbeat_policy` (L2335)
 - `core/services/heartbeat_runtime.py` :: `poll_heartbeat_schedule` (L307)
 - `core/services/heartbeat_runtime.py` :: `run_heartbeat_tick` (L1261)
 - `core/services/heartbeat_runtime.py` :: `stop_heartbeat_scheduler` (L277)
@@ -1690,13 +1690,13 @@ Generated from source. 10585/19280 functions/methods documented (54%). The list 
 - `core/services/prompt_assembly_turn_cache.py` :: `lookup` (L26)
 - `core/services/prompt_assembly_turn_cache.py` :: `store` (L39)
 - `core/services/prompt_cache_probe.py` :: `ProbeVerdict.as_line` (L61)
-- `core/services/prompt_contract.py` :: `build_future_agent_task_prompt_assembly` (L3798)
-- `core/services/prompt_contract.py` :: `build_heartbeat_prompt_assembly` (L3646)
-- `core/services/prompt_contract.py` :: `build_prompt_relevance_decision` (L3935)
+- `core/services/prompt_contract.py` :: `build_future_agent_task_prompt_assembly` (L3762)
+- `core/services/prompt_contract.py` :: `build_heartbeat_prompt_assembly` (L3633)
+- `core/services/prompt_contract.py` :: `build_prompt_relevance_decision` (L3899)
 - `core/services/prompt_contract.py` :: `build_runtime_inner_visible_prompt_bridge_surface` (L173)
 - `core/services/prompt_contract.py` :: `build_runtime_memory_selection_surface` (L121)
 - `core/services/prompt_contract.py` :: `build_runtime_relevance_decision_surface` (L148)
-- `core/services/prompt_contract.py` :: `prompt_mode_loader_summary` (L5018)
+- `core/services/prompt_contract.py` :: `prompt_mode_loader_summary` (L4982)
 - `core/services/prompt_evolution_runtime.py` :: `build_prompt_evolution_from_inputs` (L229)
 - `core/services/prompt_evolution_runtime.py` :: `build_prompt_evolution_runtime_surface` (L473)
 - `core/services/prompt_mutation_loop.py` :: `build_prompt_mutation_loop_prompt_section` (L529)
@@ -1719,6 +1719,7 @@ Generated from source. 10585/19280 functions/methods documented (54%). The list 
 - `core/services/prompt_section_stale_cache.py` :: `clear` (L109)
 - `core/services/prompt_sections/cross_session_arc.py` :: `invalidate_cache` (L192)
 - `core/services/prompt_sections/dead_skills.py` :: `dead_skills_section` (L23)
+- `core/services/prompt_sections/heartbeat_budget.py` :: `append_heartbeat_budget_sections` (L11)
 - `core/services/prompt_sections/learned_about_user.py` :: `selection_counts` (L184)
 - `core/services/prompt_sections/pattern_counterfactuals.py` :: `invalidate_cache` (L94)
 - `core/services/prompt_sections/transcript_sections.py` :: `chat_session_messages_since_last_compact` (L154)
@@ -2353,9 +2354,9 @@ Generated from source. 10585/19280 functions/methods documented (54%). The list 
 - `core/services/visible_first_pass_output.py` :: `FirstPassOutputFilter.flush` (L140)
 - `core/services/visible_first_pass_pump.py` :: `pump_first_pass` (L10)
 - `core/services/visible_first_pass_text.py` :: `FirstPassText.text` (L39)
-- `core/services/visible_followup_adapters.py` :: `CodexFollowupAdapter.stream_followup` (L1494)
+- `core/services/visible_followup_adapters.py` :: `CodexFollowupAdapter.stream_followup` (L1496)
 - `core/services/visible_followup_adapters.py` :: `OllamaFollowupAdapter.stream_followup` (L323)
-- `core/services/visible_followup_adapters.py` :: `OpenAICompatFollowupAdapter.stream_followup` (L942)
+- `core/services/visible_followup_adapters.py` :: `OpenAICompatFollowupAdapter.stream_followup` (L944)
 - `core/services/visible_followup_events.py` :: `FollowupAdapter.stream_followup` (L205)
 - `core/services/visible_followup_events.py` :: `er_fejlstatus` (L166)
 - `core/services/visible_followup_results.py` :: `to_followup_results` (L39)

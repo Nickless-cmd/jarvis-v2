@@ -1,3 +1,55 @@
+## 2026-11-29 — Wrapperen kan ikke skifte indre run: overskrivning var en tavs historik-tab
+
+**MÅLT — præmissen bag `INSERT OR REPLACE` holder ikke.** Der findes ingen
+produktionsvej hvor samme wrapper får et nyt indre run:
+
+* `run_event_log.claim_or_create()` returnerer kun et eksisterende id når
+  runnet **ikke** er `done` — og i netop den gren kaldes
+  `start_user_run_detached` slet ikke (klienten hægter sig på det kørende run
+  og injicerer sin besked som steer).
+* `approval_followup.py:205` og `visible_run_recovery_dispatcher.py:369` sender
+  slet ikke `run_id`, så de får et friskt wrapper-id af `claim_or_create`.
+* Den eneste kalder der sender et id eksplicit er `detached_run.py:688`, og det
+  id er netop claimet i samme funktion (`is_new=True`).
+
+Relationen er derfor én-til-én. Et nyt indre run for samme wrapper er et
+**kontraktbrud**, ikke en nyere kendsgerning.
+
+**RETTET:** `gem_alias` bruger nu `INSERT OR IGNORE` + opslag. Samme par igen
+er idempotent **inklusive `created_at`** — en gentaget registrering er den
+samme kendsgerning, ikke en ny. Et afvigende indre id afvises, den
+oprindelige række røres ikke, og bruddet skrives i `run_id_alias_konflikter`
+(med `antal`, så en gentaget fejlende ramme ikke skjuler sig som ét brud).
+Det gamle `INSERT OR REPLACE` ville have forbundet tidligere målinger med en
+kørsel de ikke hører til — præcis den fejl tabellen findes for at forhindre.
+
+**MÅLT — de 316 ture uden TTFT er ikke fejl.** 179 er `visible-*`, 137 er
+`autonomous-*`. Af de 179 `visible-*`: 152 `completed`, 20 `interrupted`,
+6 `cancelled`, 1 `running`. Alle har `lane=primary` (deepseek 154, ollama 25),
+så det er ikke lanen der udelukker dem. Årsagen er ruten: `svar_tempo.start`
+findes **kun** i `chat_stream_v2.py:547`, mens `chat.py:1549` (`/stream`),
+`mcp_server.py:169` og `openai_compat.py:150/189` starter et synligt run uden
+at starte uret. TTFT måles altså kun på Desk-chat-ruten — det er et
+dækningsområde, ikke et frafald af døde ture. `autonomous-*` har ingen TTFT
+per konstruktion.
+
+**MÅLT — `visible-call` og `round 0` dobbelttælles ikke.** Nul runs har både
+en `visible-call`-linje og en `round-0`-linje (701 runs med telemetri, 12.814
+linjer, fem logfiler). Der er intet overlap at tælle to gange i den nuværende
+population.
+
+**MÅLT — den kørende proces har ikke koden.** `jarvis-api` og `jarvis-runtime`
+startede 28/11 15:59; commit `6ff24b450` er fra 29/11 10:38, og
+`run_id_aliases` findes ikke i databasen. En ikke-tom tabel ville heller ikke
+være bevis for korrekt kobling — derfor er den post-restart-verifikation
+booket som næste skridt, ikke påstået her.
+
+**BEGRÆNSNING:** der findes ingen request-, attempt- eller trace-identitet i
+provider-laget (`cheap_provider_runtime_streaming.py` har kun `retry-after`-
+håndtering). Provider-kald kan derfor kun skelnes på `(run_id, round)`.
+Retries og fallback kan ikke identificeres enkeltvis med den nuværende
+telemetri — det er ikke målt, og det er ikke det samme som at de ikke sker.
+
 ## 2026-11-29 — To identiteter for én tur: målingerne kunne ikke forklare hinanden
 
 **MÅLT:** En synlig tur har TO run-id'er, og begge er ægte. Wrapper-id'et dannes

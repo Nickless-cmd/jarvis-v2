@@ -5,6 +5,43 @@ The repository-wide status source remains
 This file records the status of the delivered Jarvis Desk changes requested for
 implementation.
 
+## Measurement: the wrapper cannot change inner run, so overwriting was a silent history loss (2026-11-29)
+
+- **Measured — the premise behind `INSERT OR REPLACE` does not hold.** No
+  production path gives one wrapper a second inner run. `claim_or_create`
+  returns an existing id only while the run is **not** `done`, and in exactly
+  that branch `start_user_run_detached` is never called (the client attaches to
+  the running run and injects its message as a steer). `approval_followup.py:205`
+  and `visible_run_recovery_dispatcher.py:369` pass no `run_id` at all and get a
+  fresh wrapper. The only caller passing an id explicitly is
+  `detached_run.py:688`, and that id was claimed in the same function
+  (`is_new=True`). The relation is one-to-one.
+- **Fixed.** `gem_alias` now uses `INSERT OR IGNORE` plus a lookup: the same
+  pair again is idempotent **including `created_at`**, a diverging inner id is
+  rejected, the existing row is left untouched, and the breach is recorded in
+  `run_id_alias_konflikter` with a `antal` counter. The old replace semantics
+  would have attached earlier measurements to a run they do not belong to.
+- **Measured — the 316 runs without TTFT are not failures.** 179 `visible-*`
+  and 137 `autonomous-*`. Of the 179: 152 `completed`, 20 `interrupted`,
+  6 `cancelled`, 1 `running`; all `lane=primary` (deepseek 154, ollama 25), so
+  lane does not exclude them. The cause is the route: `svar_tempo.start` exists
+  **only** in `chat_stream_v2.py:547`, while `chat.py:1549` (`/stream`),
+  `mcp_server.py:169` and `openai_compat.py:150/189` start a visible run without
+  starting the clock. TTFT covers the Desk chat route only — a coverage
+  boundary, not a population of dead turns.
+- **Measured — `visible-call` and `round 0` are not double counted.** Zero runs
+  carry both a `visible-call` line and a `round-0` line across 701 runs and
+  12,814 lines in five log files.
+- **Measured — the running process does not have the code.** `jarvis-api` and
+  `jarvis-runtime` started 28/11 15:59; commit `6ff24b450` is from 29/11 10:38,
+  and `run_id_aliases` does not exist in the database. Post-restart
+  verification is booked as the next step rather than claimed here — a non-empty
+  table would not by itself prove a correct identity binding.
+- **Limitation.** The provider layer has no request, attempt or trace identity
+  (`cheap_provider_runtime_streaming.py` handles only `retry-after`), so provider
+  calls can be distinguished only by `(run_id, round)`. Individual retries and
+  fallbacks cannot be identified with the current telemetry.
+
 ## Measurement: one turn had two run ids, so the measurements could not explain each other (2026-11-29)
 
 - **Measured.** A visible turn carries two run ids. The *wrapper* id comes from

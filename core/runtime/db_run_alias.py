@@ -28,6 +28,25 @@ ejerskabs-tjek. Men ``_RUNS``/``_ALIASER`` er PROCESLOKALE (se
 Denne tabel er præcis den samme relation, blot varig. Der dannes ingen nye
 id'er, og intet id skifter navn — der gemmes et par der allerede er kendt.
 
+## Relationen er ÉN-TIL-ÉN, og det er efterprøvet
+
+MÅLT 29/11-2026: der findes ingen produktionsvej hvor samme wrapper får et nyt
+indre run. ``claim_or_create`` returnerer kun et eksisterende id når runnet
+**ikke** er ``done`` — og i netop den gren kaldes ``start_user_run_detached``
+slet ikke (klienten hægter sig på det kørende run og injicerer sin besked som
+steer). De to øvrige kaldeveje — ``approval_followup`` og
+``visible_run_recovery_dispatcher`` — sender slet ikke ``run_id`` og får derfor
+et friskt wrapper-id af ``claim_or_create``.
+
+Derfor er en modstridende relation **ikke** en nyere kendsgerning: den er et
+brud på kontrakten. Den afvises, den eksisterende række røres ikke, og bruddet
+registreres i ``run_id_alias_konflikter`` — ellers ville et overskriv forbinde
+tidligere målinger med en kørsel de ikke hører til, og et tavst drop ville
+skjule at kontrakten blev brudt.
+
+Gentagen registrering af SAMME par er idempotent og bevarer det oprindelige
+tidspunkt: det er den samme kendsgerning, ikke en ny.
+
 ## Skrive- og læsekæden
 
 Skrives fra ``detached_run._consume`` i det øjeblik ``rel.alias`` binder
@@ -63,35 +82,78 @@ def _ensure(conn: sqlite3.Connection) -> None:
         "CREATE INDEX IF NOT EXISTS idx_run_id_aliases_inner"
         " ON run_id_aliases(inner_run_id)"
     )
+    # Integritetsbrud skal kunne ses efter logrotation. Én række pr. unikt
+    # (wrapper, afvist indre) — `antal` viser hvor mange gange bruddet blev
+    # meldt, saa en gentagen fejlende gen-sending ikke skjuler sig som én.
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS run_id_alias_konflikter (
+            wrapper_run_id TEXT NOT NULL,
+            gemt_inner     TEXT NOT NULL,
+            afvist_inner   TEXT NOT NULL,
+            foerste_set    TEXT NOT NULL,
+            seneste_set    TEXT NOT NULL,
+            antal          INTEGER NOT NULL DEFAULT 1,
+            PRIMARY KEY (wrapper_run_id, afvist_inner)
+        )
+        """
+    )
 
 
 def gem_alias(wrapper_run_id: str, inner_run_id: str) -> bool:
-    """Gem parret. Returnerer True hvis det landede.
+    """Gem parret. Returnerer True hvis wrapperen peger på ``inner_run_id``.
 
-    ``wrapper_run_id`` er PRIMARY KEY: én wrapper har præcis ét indre run i den
-    normale vej. En genoptagelse får et NYT wrapper-id af ``claim_or_create``,
-    så gentagne forsøg på samme opgave giver flere rækker — ikke en overskrift
-    der skjuler hvor mange forsøg der var.
-
-    ``INSERT OR REPLACE`` fordi en gen-sendt run-ramme (reconnect) kan nå at
-    melde samme par igen; det er den samme kendsgerning, ikke en ny.
+    ``wrapper_run_id`` er PRIMARY KEY, og relationen er én-til-én: én wrapper
+    har præcis ét indre run. Et nyt indre run for samme wrapper er derfor et
+    kontraktbrud, ikke en opdatering — se modulets docstring for den målte
+    begrundelse. Det afvises, den eksisterende række bevares, og bruddet
+    registreres i ``run_id_alias_konflikter``.
     """
     wrapper = str(wrapper_run_id or "").strip()
     indre = str(inner_run_id or "").strip()
     if not wrapper or not indre:
         return False
+    now = datetime.now(UTC).isoformat()
     try:
         with connect() as conn:
             _ensure(conn)
-            conn.execute(
+            # Atomisk: INSERT OR IGNORE lader en eksisterende række staa urørt,
+            # saa det oprindelige tidspunkt bevares ved en gentaget registrering.
+            cur = conn.execute(
                 """
-                INSERT OR REPLACE INTO run_id_aliases
+                INSERT OR IGNORE INTO run_id_aliases
                     (wrapper_run_id, inner_run_id, created_at)
                 VALUES (?, ?, ?)
                 """,
-                (wrapper, indre, datetime.now(UTC).isoformat()),
+                (wrapper, indre, now),
             )
-        return True
+            if cur.rowcount == 1:
+                return True
+            row = conn.execute(
+                "SELECT inner_run_id FROM run_id_aliases WHERE wrapper_run_id = ?",
+                (wrapper,),
+            ).fetchone()
+            if row is not None and str(row[0]) == indre:
+                return True  # samme par igen — samme kendsgerning
+            gemt = str(row[0]) if row else ""
+            conn.execute(
+                """
+                INSERT INTO run_id_alias_konflikter
+                    (wrapper_run_id, gemt_inner, afvist_inner,
+                     foerste_set, seneste_set, antal)
+                VALUES (?, ?, ?, ?, ?, 1)
+                ON CONFLICT(wrapper_run_id, afvist_inner) DO UPDATE SET
+                    seneste_set = excluded.seneste_set,
+                    antal       = antal + 1
+                """,
+                (wrapper, gemt, indre, now, now),
+            )
+        logger.error(
+            "run-alias: INTEGRITETSKONFLIKT — wrapper %s peger allerede paa %s,"
+            " afviste %s (én wrapper skal have præcis ét indre run)",
+            wrapper, gemt, indre,
+        )
+        return False
     except Exception as exc:  # noqa: BLE001
         # En manglende alias-række koster en korrelation, ikke en tur. Log med
         # begge id'er så et systematisk frafald kan ses frem for at give et
@@ -144,6 +206,32 @@ def wrapper_for(inner_run_id: str) -> list[str]:
     return [str(r[0] or "") for r in rows]
 
 
+def konflikter(*, limit: int = 50) -> list[dict[str, Any]]:
+    """Registrerede kontraktbrud — nyeste først.
+
+    Tom liste betyder «relationen har holdt». Den er ikke det samme som «vi har
+    ikke kigget»: tabellen findes altid efter første skrivning, og et brud
+    skrives i samme transaktion som afvisningen.
+    """
+    try:
+        with connect() as conn:
+            _ensure(conn)
+            rows = conn.execute(
+                """
+                SELECT wrapper_run_id, gemt_inner, afvist_inner,
+                       foerste_set, seneste_set, antal
+                FROM run_id_alias_konflikter
+                ORDER BY seneste_set DESC
+                LIMIT ?
+                """,
+                (max(1, int(limit)),),
+            ).fetchall()
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("run-alias: kunne ikke laese konflikter: %s", exc)
+        return []
+    return [dict(row) for row in rows]
+
+
 def seneste(*, limit: int = 200) -> list[dict[str, Any]]:
     """De nyeste par, nyeste først."""
     try:
@@ -164,4 +252,4 @@ def seneste(*, limit: int = 200) -> list[dict[str, Any]]:
     return [dict(row) for row in rows]
 
 
-__all__ = ["gem_alias", "indre_for", "wrapper_for", "seneste"]
+__all__ = ["gem_alias", "indre_for", "wrapper_for", "konflikter", "seneste"]

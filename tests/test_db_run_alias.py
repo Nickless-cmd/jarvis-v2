@@ -5,10 +5,12 @@ MÅLT 29/11-2026: `svar_tempo_maalinger` er nøglet på wrapper-id'et, mens
 tempo-rækker og nul fælles id'er. Relationen fandtes allerede i
 `run_event_log.alias`, men kun i proceshukommelsen.
 
-Testene måler de valg der blev truffet — at et ufuldstændigt par afvises frem
+Testene måler de valg der blev truffet: at et ufuldstændigt par afvises frem
 for at skrive en halv række, at en genoptaget opgave giver FLERE wrapper-id'er
-bag samme indre kørsel (ikke ét tilfældigt), og at et gen-sendt par er den
-samme kendsgerning frem for en dublet.
+bag samme indre kørsel (ikke ét tilfældigt), at et gen-sendt par er den samme
+kendsgerning — inklusive det oprindelige tidspunkt — og at en wrapper der
+melder et ANDET indre run afvises som et kontraktbrud frem for at overskrive
+historikken.
 """
 from __future__ import annotations
 
@@ -59,19 +61,50 @@ def test_genoptaget_opgave_giver_flere_wrappere_bag_samme_indre_koersel(alias):
 
 def test_samme_par_to_gange_er_en_kendsgerning_ikke_en_dublet(alias):
     """Reconnect kan melde samme run-ramme igen. Det må ikke give to rækker,
-    og det må ikke vælte."""
+    det må ikke vælte — og det må ikke rykke det oprindelige tidspunkt."""
     assert alias.gem_alias("visible-wrapper", "visible-indre") is True
+    foerste = alias.seneste()[0]["created_at"]
     assert alias.gem_alias("visible-wrapper", "visible-indre") is True
-    assert len(alias.seneste()) == 1
+    rækker = alias.seneste()
+    assert len(rækker) == 1
+    # Idempotent INKLUSIVE tidspunktet: en gentaget registrering er den samme
+    # kendsgerning, ikke en ny. Rykkede `created_at` sig, ville rækken lyve om
+    # hvornår parret faktisk blev kendt.
+    assert rækker[0]["created_at"] == foerste
 
 
-def test_ny_ramme_for_samme_wrapper_retter_det_indre_id(alias):
-    """Wrapperen er PRIMARY KEY: melder den et nyt indre id, er det den
-    nyeste kendsgerning der gælder — ikke den første."""
+def test_en_wrapper_kan_ikke_pege_paa_to_indre_runs(alias):
+    """MÅLT 29/11-2026: ingen produktionsvej giver samme wrapper et nyt indre
+    run. `claim_or_create` returnerer kun et levende id, og i den gren kaldes
+    `start_user_run_detached` slet ikke; de to øvrige kaldeveje får et friskt
+    wrapper-id. Et nyt indre run for samme wrapper er derfor et kontraktbrud:
+    det afvises, den oprindelige række bevares, og bruddet registreres — ellers
+    ville tidligere målinger blive forbundet med en kørsel de ikke hører til."""
+    assert alias.gem_alias("visible-wrapper", "visible-indre-A") is True
+    assert alias.gem_alias("visible-wrapper", "visible-indre-B") is False
+    # Den oprindelige relation står urørt.
+    assert alias.indre_for("visible-wrapper") == "visible-indre-A"
+    assert alias.wrapper_for("visible-indre-A") == ["visible-wrapper"]
+    assert alias.wrapper_for("visible-indre-B") == []
+    # Og bruddet er synligt efter logrotation, ikke kun i journalen.
+    konflikter = alias.konflikter()
+    assert len(konflikter) == 1
+    assert konflikter[0]["wrapper_run_id"] == "visible-wrapper"
+    assert konflikter[0]["gemt_inner"] == "visible-indre-A"
+    assert konflikter[0]["afvist_inner"] == "visible-indre-B"
+    assert konflikter[0]["antal"] == 1
+
+
+def test_gjentaget_brud_taelles_men_overskriver_ikke(alias):
+    """En gen-sendt fejlende ramme må ikke skjule sig som ét enkelt brud — men
+    den må heller ikke ændre hvilken relation der gælder."""
     alias.gem_alias("visible-wrapper", "visible-indre-A")
     alias.gem_alias("visible-wrapper", "visible-indre-B")
-    assert alias.indre_for("visible-wrapper") == "visible-indre-B"
-    assert alias.wrapper_for("visible-indre-A") == []
+    alias.gem_alias("visible-wrapper", "visible-indre-B")
+    konflikter = alias.konflikter()
+    assert len(konflikter) == 1
+    assert konflikter[0]["antal"] == 2
+    assert alias.indre_for("visible-wrapper") == "visible-indre-A"
 
 
 def test_seneste_giver_nyeste_foerst(alias):

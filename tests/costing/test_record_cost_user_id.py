@@ -51,3 +51,68 @@ def test_record_cost_user_id_defaults_empty(monkeypatch):
                        input_tokens=1, output_tokens=1, cost_usd=0.0)
     # additive default: no user_id passed -> '' written, old call sites unaffected
     assert sink["params"][-2] == ""  # user_id is second-to-last (before created_at)
+
+
+def _bind_isolated_connection(monkeypatch):
+    """Bind ledger's module-level import to isolated_runtime's reloaded DB."""
+    from core.runtime.db import connect as isolated_connect
+
+    monkeypatch.setattr(ledger, "connect", isolated_connect)
+    return isolated_connect
+
+
+def test_record_cost_resolves_empty_user_id_from_visible_run(
+    isolated_runtime, monkeypatch
+):
+    isolated_connect = _bind_isolated_connection(monkeypatch)
+    with isolated_connect() as conn:
+        conn.execute(
+            """
+            INSERT INTO visible_runs (
+                run_id, lane, provider, model, status, finished_at, user_id
+            ) VALUES (?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                "visible-user-cost",
+                "visible",
+                "openai",
+                "gpt-test",
+                "done",
+                "2026-11-29T00:00:00+00:00",
+                "mikkel",
+            ),
+        )
+
+    ledger.record_cost(
+        lane="visible",
+        provider="openai",
+        model="gpt-test",
+        cost_usd=0.001,
+        run_id="visible-user-cost",
+    )
+
+    with isolated_connect() as conn:
+        row = conn.execute(
+            "SELECT user_id FROM costs WHERE run_id = ?", ("visible-user-cost",)
+        ).fetchone()
+    assert row["user_id"] == "mikkel"
+
+
+def test_record_cost_keeps_empty_user_id_for_unknown_run(
+    isolated_runtime, monkeypatch
+):
+    isolated_connect = _bind_isolated_connection(monkeypatch)
+
+    ledger.record_cost(
+        lane="agent",
+        provider="openai",
+        model="gpt-test",
+        cost_usd=0.001,
+        run_id="unknown-run",
+    )
+
+    with isolated_connect() as conn:
+        row = conn.execute(
+            "SELECT user_id FROM costs WHERE run_id = ?", ("unknown-run",)
+        ).fetchone()
+    assert row["user_id"] == ""

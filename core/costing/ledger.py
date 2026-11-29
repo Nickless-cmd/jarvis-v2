@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from datetime import UTC, datetime
+import sqlite3
 from typing import Any
 
 from core.runtime.db import connect
@@ -94,6 +95,18 @@ def record_cost(
         except Exception:
             pass
     with connect() as conn:
+        if not str(user_id or "").strip() and str(run_id or "").strip():
+            try:
+                visible_run = conn.execute(
+                    "SELECT user_id FROM visible_runs WHERE run_id = ?",
+                    (str(run_id),),
+                ).fetchone()
+            except sqlite3.OperationalError as exc:
+                if "no such table: visible_runs" not in str(exc):
+                    raise
+                visible_run = None
+            if visible_run is not None:
+                user_id = str(visible_run["user_id"] or "")
         conn.execute(
             """
             INSERT INTO costs (

@@ -5,6 +5,21 @@ The repository-wide status source remains
 This file records the status of the delivered Jarvis Desk changes requested for
 implementation.
 
+## Ownerless is not universal; revocation measured against the rule (2026-11-29)
+
+- Fixed: `str(e.get("user_id") or "") == str(user_id or "")` was true for two empty strings, so
+  an ownerless entry rendered twice in one prompt — once as "the user asked to avoid" and once
+  as unattributed. Ownership now requires a real identity on the caller side.
+- Ownerless entries are preserved but not shown in an identified user's prompt; they surface
+  only in context with no user identity, as unconfirmed. No deletion, no ownership assignment.
+- Revocation now requires coverage of the RULE's content words (0.5), with an absolute floor of
+  one word for rules of two or fewer content words. Boundary near-identity is 0.75 of the rule.
+  These are heuristics, not semantic certainty.
+- `get_boredom_state` now updates the `_LAST_LEVEL` edge memory, so an expiry between two
+  producer writes no longer swallows the next genuine transition into `productive`.
+- Monotony still weighs on `restlessness`: removing it was measured to make `productive`
+  unreachable (0.65 max against a 0.7 threshold). Its thresholds remain hypotheses.
+
 ## Consent ownership is authority, not visibility (2026-11-29)
 
 - Measured: all 50 live entries have an empty `user_id`; `visible_runs.user_id` is empty for

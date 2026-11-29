@@ -35,28 +35,28 @@ _Consent Registry — user preferences and boundaries that persist across sessio
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| function | `_persist_file` | `()` | — | [src](../../../core/services/consent_registry.py#L57) |
-| function | `_ensure_loaded` | `()` | — | [src](../../../core/services/consent_registry.py#L64) |
-| function | `_load` | `()` | — | [src](../../../core/services/consent_registry.py#L75) |
-| function | `_save` | `()` | — | [src](../../../core/services/consent_registry.py#L86) |
-| function | `_looks_like_data` | `(text)` | — | [src](../../../core/services/consent_registry.py#L165) |
-| function | `_sentences` | `(text)` | — | [src](../../../core/services/consent_registry.py#L176) |
-| function | `classify_user_message` | `(message)` | Classify a user message. Pure function. | [src](../../../core/services/consent_registry.py#L180) |
-| function | `_clip` | `(text, limit=…)` | Clip at a word boundary and say so explicitly. Never a silent cut. | [src](../../../core/services/consent_registry.py#L237) |
-| function | `_norm` | `(text)` | — | [src](../../../core/services/consent_registry.py#L249) |
-| function | `_content_words` | `(text)` | — | [src](../../../core/services/consent_registry.py#L257) |
-| function | `_overlap` | `(a, b)` | — | [src](../../../core/services/consent_registry.py#L261) |
-| function | `_now` | `()` | — | [src](../../../core/services/consent_registry.py#L268) |
-| function | `_is_injectable` | `(e)` | — | [src](../../../core/services/consent_registry.py#L272) |
-| function | `_archive_file` | `()` | — | [src](../../../core/services/consent_registry.py#L288) |
-| function | `_evict_locked` | `()` | Respect the cap without losing data: overflow goes to an archive file. | [src](../../../core/services/consent_registry.py#L292) |
-| function | `register_consent` | `(*, kind, statement, source_session_id=…, confidence=…, user_id=…, message_id=…, session_id=…, scope=…, context=…, revokes_consent_id=…)` | Register a user preference, boundary or revocation. | [src](../../../core/services/consent_registry.py#L333) |
-| function | `register_from_message` | `(message, *, user_id=…, session_id=…, run_id=…, message_id=…)` | Classify a user message and register only what is genuinely a rule. | [src](../../../core/services/consent_registry.py#L416) |
-| function | `revoke_consent` | `(consent_id)` | Mark a consent entry as inactive (kept on file, never deleted). | [src](../../../core/services/consent_registry.py#L478) |
-| function | `get_active_consents` | `()` | — | [src](../../../core/services/consent_registry.py#L489) |
-| function | `build_consent_prompt_section` | `(user_id=…)` | Return a prompt section with injectable consent entries, or None. | [src](../../../core/services/consent_registry.py#L494) |
-| function | `review_existing_entries` | `(entries=…)` | READ-ONLY audit of stored entries. Deletes/changes nothing. | [src](../../../core/services/consent_registry.py#L557) |
-| function | `build_consent_registry_surface` | `()` | — | [src](../../../core/services/consent_registry.py#L596) |
+| function | `_persist_file` | `()` | — | [src](../../../core/services/consent_registry.py#L66) |
+| function | `_ensure_loaded` | `()` | — | [src](../../../core/services/consent_registry.py#L73) |
+| function | `_load` | `()` | — | [src](../../../core/services/consent_registry.py#L84) |
+| function | `_save` | `()` | — | [src](../../../core/services/consent_registry.py#L95) |
+| function | `_looks_like_data` | `(text)` | — | [src](../../../core/services/consent_registry.py#L174) |
+| function | `_sentences` | `(text)` | — | [src](../../../core/services/consent_registry.py#L185) |
+| function | `classify_user_message` | `(message)` | Classify a user message. Pure function. | [src](../../../core/services/consent_registry.py#L189) |
+| function | `_clip` | `(text, limit=…)` | Clip at a word boundary and say so explicitly. Never a silent cut. | [src](../../../core/services/consent_registry.py#L246) |
+| function | `_norm` | `(text)` | — | [src](../../../core/services/consent_registry.py#L258) |
+| function | `_content_words` | `(text)` | — | [src](../../../core/services/consent_registry.py#L266) |
+| function | `_overlap` | `(a, b)` | — | [src](../../../core/services/consent_registry.py#L270) |
+| function | `_now` | `()` | — | [src](../../../core/services/consent_registry.py#L277) |
+| function | `_is_injectable` | `(e)` | — | [src](../../../core/services/consent_registry.py#L281) |
+| function | `_archive_file` | `()` | — | [src](../../../core/services/consent_registry.py#L297) |
+| function | `_evict_locked` | `()` | Respect the cap without losing data: overflow goes to an archive file. | [src](../../../core/services/consent_registry.py#L301) |
+| function | `register_consent` | `(*, kind, statement, source_session_id=…, confidence=…, user_id=…, message_id=…, session_id=…, scope=…, context=…, revokes_consent_id=…)` | Register a user preference, boundary or revocation. | [src](../../../core/services/consent_registry.py#L342) |
+| function | `register_from_message` | `(message, *, user_id=…, session_id=…, run_id=…, message_id=…)` | Classify a user message and register only what is genuinely a rule. | [src](../../../core/services/consent_registry.py#L425) |
+| function | `revoke_consent` | `(consent_id)` | Mark a consent entry as inactive (kept on file, never deleted). | [src](../../../core/services/consent_registry.py#L495) |
+| function | `get_active_consents` | `()` | — | [src](../../../core/services/consent_registry.py#L506) |
+| function | `build_consent_prompt_section` | `(user_id=…)` | Return a prompt section with injectable consent entries, or None. | [src](../../../core/services/consent_registry.py#L511) |
+| function | `review_existing_entries` | `(entries=…)` | READ-ONLY audit of stored entries. Deletes/changes nothing. | [src](../../../core/services/consent_registry.py#L587) |
+| function | `build_consent_registry_surface` | `()` | — | [src](../../../core/services/consent_registry.py#L626) |
 
 ## `core/services/consolidation_judge_daemon.py`
 _Consolidation Judge Daemon — nightly reckoning, not observation._

@@ -290,6 +290,36 @@ def test_productive_signal_is_edge_triggered(monkeypatch) -> None:
     assert len(events) == 2
 
 
+def test_expiry_between_writes_does_not_swallow_the_next_transition(monkeypatch) -> None:
+    """The edge memory must hold what was last OBSERVED, not what was last written.
+
+    Measured 2026-11-29: ``_LAST_LEVEL`` was only updated inside
+    ``update_boredom_state``. A sequence of (producer -> productive,
+    measurements expire, consumer reads "none", producer -> productive) left
+    the memory at "productive" through the expiry, so the second genuine
+    transition published nothing. The read is the only place expiry becomes
+    visible, so the read has to update the memory.
+    """
+    events = _published(monkeypatch)
+    _heartbeat(idle=12.0, loops=0)
+    _cadence(now=T0 + timedelta(minutes=1), mono=9)
+    assert len(events) == 1  # first transition into productive
+
+    # All measurements expire without a new producer write. tick_monotony has
+    # a 12h validity, longer than MEASUREMENT_MAX_AGE, so wait past both.
+    expired = T0 + timedelta(hours=13)
+    read = boredom_engine.get_boredom_state(now=expired)
+    assert read["level"] == "none"
+    assert boredom_engine._LAST_LEVEL == "none"  # the read updated the memory
+
+    # A new producer update establishes productive again: a genuine transition.
+    st = boredom_engine.update_boredom_state(
+        idle_hours=12.0, open_loop_count=0, tick_monotony=9, source=HB,
+        now=expired + timedelta(minutes=1))
+    assert st["level"] == "productive"
+    assert len(events) == 2, "the second legitimate transition must publish"
+
+
 def test_per_field_max_age() -> None:
     _heartbeat()
     _cadence(now=T0)

@@ -133,9 +133,13 @@ def test_prompt_is_owner_scoped_and_unattributed_entries_lose_authority(monkeypa
     alice = cr.build_consent_prompt_section("alice") or ""
     assert "Alice-regel" in alice
     assert "Bob-regel" not in alice
-    owned_block, _, unconfirmed_block = alice.partition("Uattribute tidligere ytringer")
-    assert "Ejerløs legacy-regel" not in owned_block
-    assert "Ejerløs legacy-regel" in unconfirmed_block
+    # An identified user's prompt carries only that user's rules. An ownerless
+    # entry is not shown to them at all: a possible preference of an unknown
+    # person is still information sharing, header or no header. Measured
+    # 2026-11-29: the previous equality check made the same ownerless entry
+    # appear twice in one prompt — once as "the user asked to avoid" and once
+    # as unattributed — because "" == "" is true.
+    assert "Ejerløs legacy-regel" not in alice
 
     bob = cr.build_consent_prompt_section("bob") or ""
     assert "Bob-regel" in bob and "Alice-regel" not in bob

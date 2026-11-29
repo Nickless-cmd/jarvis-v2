@@ -1,4 +1,43 @@
-## 2026-11-29 — Consent ownership is authority, not visibility; revocation needs an unambiguous target
+## 2026-11-29 — Ownerless is not universal; a revocation is measured against the rule
+
+**Every claim below was measured against the code and the live DB before it was changed.**
+
+- **`"" == ""` made an ownerless entry both authoritative and doubtful.** My previous
+  ownership fix compared `str(e.get("user_id") or "") == str(user_id or "")`, which is true
+  when both sides are empty. Measured with one ownerless entry: `user_id=None` and `user_id=""`
+  each rendered it TWICE in one prompt — under "the user asked to avoid" and again under
+  "unattributed earlier statements". Ownership now requires an actual identity to compare
+  against (`user_id and ...`).
+- **Ownerless entries are no longer shown in an identified user's prompt.** Showing a possible
+  preference of an unknown person is information sharing even when a header disclaims
+  authority. They remain stored, and surface only where there is no user identity to leak
+  into (internal/heartbeat context), as unconfirmed — never as this turn's rules. No deletion
+  and no assignment of ownership.
+- **`_overlap` divides by the smaller word set, so coverage was never measured.** Measured:
+  "glem det med kort praecist" scored 1.00 against the six-word boundary "svar altid kort og
+  praecist naar jeg spoerger om kode", because the two sets compared were the revocation's own
+  words. Revocation now requires coverage of the RULE's content words
+  (`_REVOKE_MIN_RULE_COVERAGE = 0.5`), with an absolute floor of one word for rules of two or
+  fewer content words so a short rule stays revocable. Boundary near-identity is 0.75 of the
+  rule, not 0.85 of a ratio that was already saturated. **These are heuristics, not semantic
+  certainty.**
+- **Six controls, run against the real functions:** a conditional rule survives two loose words;
+  a rule survives a semantically different revocation sharing one keyword; a short rule with one
+  content word is still revocable; an unambiguous revocation works; a near-identical boundary
+  revocation works; an unrelated message lifts nothing.
+- **`_LAST_LEVEL` kept a stale edge and swallowed a real transition.** Measured with GPT's exact
+  sequence: producer -> productive, all measurements expire, consumer reads "none", producer ->
+  productive. The memory stayed "productive" through the expiry because it was only written
+  inside `update_boredom_state`, so the second genuine transition published nothing. The read is
+  the only place expiry becomes visible, so `get_boredom_state` now updates the edge memory.
+  Regression test: `test_expiry_between_writes_does_not_swallow_the_next_transition`.
+- **Monotony still weighs on the live state — deliberately, and documented.** The score gives
+  the same value for AAAAABBBBB and ABABABABAB, and it exceeded the threshold on 6 of 10 live
+  rows. Removing the term was measured to make "productive" unreachable (max 0.4 idle + 0.1
+  loop + 0.15 novelty = 0.65 against a 0.7 threshold), which trades a weak signal for no signal.
+  The thresholds (5 of 10, 12h validity) remain HYPOTHESES, not calibrated values.
+
+
 
 **Measured before changing anything, against the live DB and the real registry:**
 

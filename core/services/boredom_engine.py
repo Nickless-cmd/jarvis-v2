@@ -121,6 +121,16 @@ def _evaluate(now: datetime) -> dict[str, object]:
     restlessness = 0.0
     if idle_hours is not None and idle_hours >= 2:
         restlessness += min(0.4, idle_hours / 12.0)
+    # tick_monotony IS an unvalidated indicator and it DOES affect the live
+    # state. That consequence is deliberate and documented rather than hidden:
+    # the score is the count of the most common (decision_type, action_type)
+    # among ten ticks, so AAAAABBBBB and ABABABABAB both score 5 — it does not
+    # separate repetition from alternation — and it exceeded the threshold on
+    # 6 of 10 rows in the live database. Removing the term was measured to make
+    # "productive" unreachable (max 0.4 idle + 0.1 loop + 0.15 novelty = 0.65
+    # against a 0.7 threshold), which would replace a weak signal with no
+    # signal. The thresholds (5 of 10, 12h validity) remain HYPOTHESES, not
+    # calibrated values, until the indicator itself is validated.
     if tick_monotony is not None and tick_monotony >= 5:
         restlessness += 0.2
     if novelty_score is not None and novelty_score < 0.3:
@@ -220,7 +230,21 @@ def update_boredom_state(
 
 
 def get_boredom_state(*, now: datetime | None = None) -> dict[str, object]:
-    return _evaluate(now or datetime.now(UTC))
+    """Read the derived state, and let the read count as an observation.
+
+    ``_LAST_LEVEL`` is the edge memory for ``cognitive_state.boredom_productive``:
+    it must hold the level someone last OBSERVED, not the level the last
+    producer WRITE happened to compute. Measured 2026-11-29: with the memory
+    only updated on writes, a sequence of (producer -> productive, measurements
+    expire, consumer reads "none", producer -> productive) kept the memory at
+    "productive" through the expiry, so the second genuine transition published
+    nothing. A read is the only place the expiry becomes visible, so it has to
+    update the memory.
+    """
+    global _LAST_LEVEL
+    state = _evaluate(now or datetime.now(UTC))
+    _LAST_LEVEL = str(state["level"])
+    return state
 
 
 def build_boredom_surface() -> dict[str, object]:

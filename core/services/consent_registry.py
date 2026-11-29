@@ -46,12 +46,21 @@ _PROMPT_PER_KIND = 5
 # for a boundary — near-identity before it can remove a safety väern.
 _REVOKE_MIN_OVERLAP = 0.6
 _REVOKE_MIN_CONFIDENCE = 0.6
-_REVOKE_BOUNDARY_MIN = 0.85
+_REVOKE_BOUNDARY_MIN = 0.75
 _REVOKE_MIN_MARGIN = 0.2
 #: Absolute floor on shared content words. `_overlap` divides by the smaller
 #: word set, so a single common word yields 1.0; without this a revocation
 #: naming one adjective would lift an unrelated rule (measured 2026-11-29).
 _REVOKE_MIN_SHARED_WORDS = 2
+#: How much of the RULE a revocation must name. Measured 2026-11-29: scoring
+#: against the smaller word set made "glem det med kort praecist" a perfect
+#: (1.0) match for the six-word boundary "svar altid kort og praecist naar jeg
+#: spoerger om kode", because the two sets it compared were the revocation's
+#: own words. Coverage is measured against the rule instead, so naming a
+#: fragment of a conditional rule is not the same as naming the rule. A rule
+#: with two or fewer content words keeps the absolute floor of one word, so a
+#: short rule stays revocable — this is a heuristic, not semantic certainty.
+_REVOKE_MIN_RULE_COVERAGE = 0.5
 
 
 def _persist_file() -> Path:
@@ -448,17 +457,25 @@ def register_from_message(
                         and str(e.get("user_id") or "") == str(user_id or ""):
                     entry_words = _content_words(str(e.get("statement", "")))
                     shared = len(revoke_words & entry_words)
-                    if shared < _REVOKE_MIN_SHARED_WORDS:
+                    if not entry_words:
                         continue
-                    o = _overlap(str(e.get("statement", "")), statement)
-                    if o >= _REVOKE_MIN_OVERLAP:
-                        candidates.append((o, shared, str(e["consent_id"]), str(e.get("kind") or "")))
+                    # Coverage against the RULE's words, not the smaller set:
+                    # see _REVOKE_MIN_RULE_COVERAGE for the measured failure.
+                    coverage = shared / len(entry_words)
+                    min_shared = 1 if len(entry_words) <= 2 else _REVOKE_MIN_SHARED_WORDS
+                    if shared < min_shared or coverage < _REVOKE_MIN_RULE_COVERAGE:
+                        continue
+                    candidates.append((coverage, shared, str(e["consent_id"]), str(e.get("kind") or "")))
         candidates.sort(reverse=True)
         if candidates and float(c["confidence"]) >= _REVOKE_MIN_CONFIDENCE:  # type: ignore[arg-type]
             best_o, _best_shared, best_id, best_kind = candidates[0]
             runner_up = candidates[1][0] if len(candidates) > 1 else 0.0
             # A boundary is a safety väern: it needs near-identity, not overlap.
-            required = _REVOKE_BOUNDARY_MIN if best_kind == "boundary" else _REVOKE_MIN_OVERLAP
+            # ``best_o`` is coverage against the rule's words, so the floor for
+            # a non-boundary is the coverage floor — not the old overlap ratio,
+            # which would make a two-word rule with one content word (coverage
+            # 0.5) impossible to revoke at all.
+            required = _REVOKE_BOUNDARY_MIN if best_kind == "boundary" else _REVOKE_MIN_RULE_COVERAGE
             if best_o >= required and (best_o - runner_up) >= _REVOKE_MIN_MARGIN:
                 target = best_id
     return register_consent(
@@ -508,9 +525,22 @@ def build_consent_prompt_section(user_id: str | None = None) -> str | None:
     # Ownership decides AUTHORITY, not just visibility (measured 2026-11-29:
     # all 50 live entries carry an empty user_id, so an equality filter alone
     # would hide every one of them from everybody — a leak traded for a blackout).
-    owned = [e for e in active if str(e.get("user_id") or "") == str(user_id or "")]
+    # An empty owner on BOTH sides is not a match (measured 2026-11-29: the
+    # equality alone made every ownerless entry appear twice in the same
+    # prompt — once under "the user asked to avoid" and once as unattributed,
+    # so the same statement was both an authoritative rule and a doubtful
+    # quote). Ownership requires an actual identity to compare against.
+    owned = [e for e in active
+             if user_id and str(e.get("user_id") or "") == str(user_id)]
     unattributed = [e for e in active if not str(e.get("user_id") or "")]
-    if not user_id and unattributed:
+    # Ownerless entries are preserved for review, but they are NOT shown in an
+    # identified user's prompt: showing another person's possible preference is
+    # information sharing even when a header disclaims authority. They surface
+    # only where there is no user identity to leak into — internal/heartbeat
+    # context — and even there as unconfirmed, never as this turn's rules.
+    if user_id:
+        unattributed = []
+    elif unattributed:
         logger.info(
             "Consent section has no owner identity in context: %d unattributed "
             "entries are shown as unconfirmed, never as this turn's rules",

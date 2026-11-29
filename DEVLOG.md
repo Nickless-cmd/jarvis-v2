@@ -1,3 +1,73 @@
+## 2026-11-29 — Kardinaliteten er ikke symmetrisk, og «tom liste» var tre ting
+
+**RETTET — min egen over-bredte påstand (Bjørns indvending).** Posten nedenfor
+siger «relationen er én-til-én». Det er kun sandt i ÉN retning, og formuleringen
+var derfor for bred:
+
+* **wrapper → indre er én-til-én.** `wrapper_run_id` er PRIMARY KEY, fordi det er
+  wrapperen der ikke må skifte. Målt: ingen produktionsvej giver samme wrapper et
+  nyt indre run.
+* **indre → wrapper er én-til-mange.** En genoptaget opgave får et NYT wrapper-id
+  pr. forsøg bag samme indre kørsel. `inner_run_id` er derfor bevidst IKKE unik —
+  kun indekseret — og `wrapper_for()` returnerer en liste. Testen
+  `test_genoptaget_opgave_giver_flere_wrappere_bag_samme_indre_koersel` kræver
+  præcis dette.
+
+De to retninger modsiger ikke hinanden: nøglen sidder på wrapperen, fordi det er
+den der ikke må skifte. Datamodellen er ikke ændret — kun beskrivelsen af den.
+
+**RETTET — `konflikter()` kunne ikke skelne ro fra blindhed.** Den returnerede
+`[]` både når tabellen var tom OG når læsningen fejlede. Det er samme fejlklasse
+som `central_relational.landing` blev rettet for 13/11-2026: en læser kunne udlede
+«relationen holdt» af en kørsel der aldrig målte. Den returnerer nu et `outcome`:
+`maalt_uden_konflikter` / `maalt_med_konflikter` / `utilgaengelig`, med `reason`.
+To tests måler hver sin kant — én for den tomme tavle, én hvor forbindelsen med
+vilje er brækket.
+
+**RETTET — «nul overlap» var ikke et bevis.** Den gamle måling kunne ikke afgøre
+spørgsmålet: 129 af de historiske `visible-call`-linjer havde tomt `run_id`, så de
+kunne slet ikke join'es. Fravær af overlap i et datasæt hvor halvdelen ikke kan
+kobles er ikke fravær af dobbelttælling.
+
+**MÅLT EFTER GENSTARTEN — rettelsen virker.** `jarvis-api` og `jarvis-runtime`
+startede 29/11 11:17:48/49; commit `cef40be5c` er fra 11:16:48. Kæden er nu
+bevist på en rigtig tur:
+
+| Trin | Målt værdi |
+|---|---|
+| Wrapper (claim-id) | `visible-8d49e1445e8e…` |
+| Indre id | `visible-ef5a3fed8c43…` |
+| Alias-række skrevet | 11:18:35.720 |
+| Indre `visible_runs`-række | `started_at` 11:18:35.717 |
+| `visible-call`-linje | `run_id=visible-ef5a3fed8c43…`, round −1, hit 75.136 / miss 27.526 |
+
+Aliaset blev skrevet **3 ms efter** den indre række blev oprettet, og
+`visible-call` bærer nu et id. **Nul af 8 nye telemetrilinjer mangler `run_id`**
+(mod 129 af 129 før). Turen er stadig `running` og har derfor korrekt ingen
+tempo-række endnu — det er `db_tempo.gem`s frafald, ikke et identitetstab.
+
+**MÅLT — de 179 uden TTFT er tre populationer, ikke én.**
+
+| Population | Antal | Forklaring |
+|---|---|---|
+| Før instrumentets første måling (20/11 11:06) | **89** | Tabellen fandtes ikke. Fødselsdag, ikke en rute. |
+| Ture uden tekst overhovedet | **4** | Producerede aldrig et token → `db_tempo.gem` udelader dem korrekt. |
+| **Uforklarede** | **81** | 64 `completed`, 16 `interrupted`, 1 `running`, jævnt fordelt 21.–29.11. |
+
+Rute-forklaringen fra posten nedenfor dækker altså **ikke** hele populationen.
+De 81 kræver per-tur rute-evidens jeg ikke har, og den påstand er derfor ikke
+længere en forklaring men et åbent spørgsmål.
+
+**MÅLT — jeg fandt selv en målebug undervejs.** Min første tidsmatchning parrede
+`run_id` som tidsstempel, så nøglesættet blev tomt og ALLE 941 ture faldt ud som
+«uden tempo». Det falske tal blev fanget før det blev rapporteret. Rettelsen gav
+de 762/179 der står ovenfor.
+
+**TESTS:** 84 grønne, 1 xfailed, på tværs af alias, tempo, cache-telemetri,
+detached run og session-prewarm.
+
+---
+
 ## 2026-11-29 — Wrapperen kan ikke skifte indre run: overskrivning var en tavs historik-tab
 
 **MÅLT — præmissen bag `INSERT OR REPLACE` holder ikke.** Der findes ingen

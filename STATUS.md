@@ -5,6 +5,42 @@ The repository-wide status source remains
 This file records the status of the delivered Jarvis Desk changes requested for
 implementation.
 
+## Measurement: cardinality is not symmetric, and "empty list" meant three things (2026-11-29)
+
+- **Corrected — my own over-broad claim (Bjørn's objection).** The entry below
+  says "the relation is one-to-one". That holds in only ONE direction.
+  **wrapper → inner is one-to-one** (`wrapper_run_id` is PRIMARY KEY, because the
+  wrapper is what must not change). **inner → wrapper is one-to-many**: a resumed
+  task gets a NEW wrapper id per attempt behind the same inner run, so
+  `inner_run_id` is deliberately not unique — only indexed — and `wrapper_for()`
+  returns a list. The data model was not changed; only its description was.
+- **Fixed — `konflikter()` could not distinguish calm from blindness.** It
+  returned `[]` both when the table was empty and when the read failed — the same
+  error class `central_relational.landing` was fixed for on 13/11-2026. It now
+  returns an `outcome`: `maalt_uden_konflikter`, `maalt_med_konflikter` or
+  `utilgaengelig`, with a `reason`. Two tests cover each edge.
+- **Corrected — "zero overlap" was not proof.** The old measurement could not
+  settle the question: 129 of the historical `visible-call` lines had an empty
+  `run_id`, so they could not be joined at all.
+- **Measured after restart — the fix works.** `jarvis-api`/`jarvis-runtime`
+  started 11:17:48/49; commit `cef40be5c` is 11:16:48. Wrapper
+  `visible-8d49e1445e8e…` → inner `visible-ef5a3fed8c43…`, alias written
+  11:18:35.720, inner `visible_runs` row `started_at` 11:18:35.717 — **3 ms**
+  apart. The `visible-call` line now carries
+  `run_id=visible-ef5a3fed8c43…` (round −1, hit 75,136 / miss 27,526), and
+  **zero of 8 new telemetry lines lack a `run_id`** (vs. 129 of 129 before).
+- **Measured — the 179 runs without TTFT are three populations, not one.**
+  89 fall before the instrument's first measurement (20/11 11:06 — the table did
+  not exist); 4 produced no text at all (`db_tempo.gem` correctly omits them);
+  **81 remain unexplained** (64 `completed`, 16 `interrupted`, 1 `running`, spread
+  evenly 21.–29.11). The route explanation below therefore does **not** cover the
+  whole population — it is now an open question, not a finding.
+- **Measured — a measurement bug of my own.** My first time-join paired `run_id`
+  as a timestamp, emptying the key set so all 941 runs fell out as "without
+  tempo". Caught before it was reported; the fix produced the 762/179 split.
+- **Tests:** 84 passed, 1 xfailed across alias, tempo, cache telemetry, detached
+  run and session prewarm.
+
 ## Measurement: the wrapper cannot change inner run, so overwriting was a silent history loss (2026-11-29)
 
 - **Measured — the premise behind `INSERT OR REPLACE` does not hold.** No

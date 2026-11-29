@@ -535,12 +535,12 @@ _Wrapper- og indre run-id for samme tur — den eksisterende relation, gjort var
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| function | `_ensure` | `(conn)` | — | [src](../../../core/runtime/db_run_alias.py#L71) |
-| function | `gem_alias` | `(wrapper_run_id, inner_run_id)` | Gem parret. Returnerer True hvis wrapperen peger på ``inner_run_id``. | [src](../../../core/runtime/db_run_alias.py#L103) |
-| function | `indre_for` | `(wrapper_run_id)` | Det indre id for en wrapper — tom streng når parret ikke kendes. | [src](../../../core/runtime/db_run_alias.py#L167) |
-| function | `wrapper_for` | `(inner_run_id)` | Alle wrapper-id'er der peger på dette indre run — nyeste først. | [src](../../../core/runtime/db_run_alias.py#L185) |
-| function | `konflikter` | `(*, limit=…)` | Registrerede kontraktbrud — nyeste først. | [src](../../../core/runtime/db_run_alias.py#L209) |
-| function | `seneste` | `(*, limit=…)` | De nyeste par, nyeste først. | [src](../../../core/runtime/db_run_alias.py#L235) |
+| function | `_ensure` | `(conn)` | — | [src](../../../core/runtime/db_run_alias.py#L85) |
+| function | `gem_alias` | `(wrapper_run_id, inner_run_id)` | Gem parret. Returnerer True hvis wrapperen peger på ``inner_run_id``. | [src](../../../core/runtime/db_run_alias.py#L117) |
+| function | `indre_for` | `(wrapper_run_id)` | Det indre id for en wrapper — tom streng når parret ikke kendes. | [src](../../../core/runtime/db_run_alias.py#L181) |
+| function | `wrapper_for` | `(inner_run_id)` | Alle wrapper-id'er der peger på dette indre run — nyeste først. | [src](../../../core/runtime/db_run_alias.py#L199) |
+| function | `konflikter` | `(*, limit=…)` | Registrerede kontraktbrud — MED målingens udfald skilt ud. | [src](../../../core/runtime/db_run_alias.py#L223) |
+| function | `seneste` | `(*, limit=…)` | De nyeste par, nyeste først. | [src](../../../core/runtime/db_run_alias.py#L274) |
 
 ## `core/runtime/db_runtime_browser.py`
 _Persistence for the `runtime_browser_bodies` table — Jarvis' browser bodies._

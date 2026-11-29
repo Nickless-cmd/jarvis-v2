@@ -11,6 +11,11 @@ bag samme indre kørsel (ikke ét tilfældigt), at et gen-sendt par er den samme
 kendsgerning — inklusive det oprindelige tidspunkt — og at en wrapper der
 melder et ANDET indre run afvises som et kontraktbrud frem for at overskrive
 historikken.
+
+KARDINALITETEN ER IKKE SYMMETRISK (Bjørns indvending 29/11-2026): wrapper → indre
+er én-til-én, indre → wrapper er én-til-mange. Begge retninger er målt her, fordi
+en test der kun dækkede den ene ville tillade at datamodellen blev «forenklet»
+til det der tilfældigvis passede.
 """
 from __future__ import annotations
 
@@ -50,13 +55,24 @@ def test_ukendt_wrapper_giver_tom_streng_ikke_gaet(alias):
 def test_genoptaget_opgave_giver_flere_wrappere_bag_samme_indre_koersel(alias):
     """`claim_or_create` giver et NYT wrapper-id pr. forsøg. En analyse skal se
     alle forsøgene — ikke ét tilfældigt valgt — ellers ser en genoptaget tur ud
-    som én tur."""
+    som én tur. Det er den ENE retning hvor kardinaliteten er én-til-mange."""
     assert alias.gem_alias("visible-forsoeg1", "visible-indre") is True
     assert alias.gem_alias("visible-forsoeg2", "visible-indre") is True
     wrappere = alias.wrapper_for("visible-indre")
     assert sorted(wrappere) == ["visible-forsoeg1", "visible-forsoeg2"]
-    # Én wrapper peger stadig kun på ét indre run.
+    # Én wrapper peger stadig kun på ét indre run — den anden retning.
     assert alias.indre_for("visible-forsoeg1") == "visible-indre"
+    assert alias.indre_for("visible-forsoeg2") == "visible-indre"
+
+
+def test_flere_forsoeg_paa_samme_indre_er_ikke_en_konflikt(alias):
+    """Mange-til-én i den ene retning må ikke registreres som et brud. Kun et
+    skift i wrapper→indre-retningen er et kontraktbrud."""
+    for forsøg in ("visible-forsoeg1", "visible-forsoeg2", "visible-forsoeg3"):
+        assert alias.gem_alias(forsøg, "visible-indre") is True
+    udfald = alias.konflikter()
+    assert udfald["outcome"] == "maalt_uden_konflikter"
+    assert udfald["konflikter"] == []
 
 
 def test_samme_par_to_gange_er_en_kendsgerning_ikke_en_dublet(alias):
@@ -87,7 +103,9 @@ def test_en_wrapper_kan_ikke_pege_paa_to_indre_runs(alias):
     assert alias.wrapper_for("visible-indre-A") == ["visible-wrapper"]
     assert alias.wrapper_for("visible-indre-B") == []
     # Og bruddet er synligt efter logrotation, ikke kun i journalen.
-    konflikter = alias.konflikter()
+    udfald = alias.konflikter()
+    assert udfald["outcome"] == "maalt_med_konflikter"
+    konflikter = udfald["konflikter"]
     assert len(konflikter) == 1
     assert konflikter[0]["wrapper_run_id"] == "visible-wrapper"
     assert konflikter[0]["gemt_inner"] == "visible-indre-A"
@@ -101,10 +119,38 @@ def test_gjentaget_brud_taelles_men_overskriver_ikke(alias):
     alias.gem_alias("visible-wrapper", "visible-indre-A")
     alias.gem_alias("visible-wrapper", "visible-indre-B")
     alias.gem_alias("visible-wrapper", "visible-indre-B")
-    konflikter = alias.konflikter()
-    assert len(konflikter) == 1
-    assert konflikter[0]["antal"] == 2
+    udfald = alias.konflikter()
+    assert udfald["outcome"] == "maalt_med_konflikter"
+    assert len(udfald["konflikter"]) == 1
+    assert udfald["konflikter"][0]["antal"] == 2
     assert alias.indre_for("visible-wrapper") == "visible-indre-A"
+
+
+def test_tom_tabel_er_maalt_ikke_utilgaengelig(alias):
+    """Bjørns indvending 29/11-2026: en tom liste betød tre ting på én gang.
+
+    «Ingen konflikter» og «kunne ikke måles» må ikke kunne læses som det samme —
+    ellers ser en databasefejl ud som en ren tavle. Det er samme fejlklasse som
+    `central_relational.landing` blev rettet for."""
+    udfald = alias.konflikter()
+    assert udfald["outcome"] == "maalt_uden_konflikter"
+    assert udfald["konflikter"] == []
+    assert "tom" in udfald["reason"]
+
+
+def test_konflikter_raaber_utilgaengelig_naar_den_ikke_kan_maale(alias, monkeypatch):
+    """Når læsningen fejler, skal udfaldet sige det — ikke give en tom liste der
+    ligner ro. Testen brækker forbindelsen med vilje."""
+    import core.runtime.db_run_alias as modul
+
+    def braekket():
+        raise RuntimeError("database utilgaengelig i test")
+
+    monkeypatch.setattr(modul, "connect", braekket)
+    udfald = alias.konflikter()
+    assert udfald["outcome"] == "utilgaengelig"
+    assert udfald["konflikter"] == []
+    assert "kunne ikke" in udfald["reason"]
 
 
 def test_seneste_giver_nyeste_foerst(alias):

@@ -28,15 +28,29 @@ ejerskabs-tjek. Men ``_RUNS``/``_ALIASER`` er PROCESLOKALE (se
 Denne tabel er præcis den samme relation, blot varig. Der dannes ingen nye
 id'er, og intet id skifter navn — der gemmes et par der allerede er kendt.
 
-## Relationen er ÉN-TIL-ÉN, og det er efterprøvet
+## Kardinaliteten er ikke symmetrisk — og det er efterprøvet i BEGGE retninger
 
-MÅLT 29/11-2026: der findes ingen produktionsvej hvor samme wrapper får et nyt
-indre run. ``claim_or_create`` returnerer kun et eksisterende id når runnet
-**ikke** er ``done`` — og i netop den gren kaldes ``start_user_run_detached``
-slet ikke (klienten hægter sig på det kørende run og injicerer sin besked som
-steer). De to øvrige kaldeveje — ``approval_followup`` og
-``visible_run_recovery_dispatcher`` — sender slet ikke ``run_id`` og får derfor
-et friskt wrapper-id af ``claim_or_create``.
+MÅLT 29/11-2026 (Bjørns indvending: «inner_run_id er ikke unik»): relationen
+har forskellig kardinalitet alt efter hvilken vej man læser den.
+
+**wrapper → indre er ÉN-TIL-ÉN.** Der findes ingen produktionsvej hvor samme
+wrapper får et nyt indre run. ``claim_or_create`` returnerer kun et eksisterende
+id når runnet **ikke** er ``done`` — og i netop den gren kaldes
+``start_user_run_detached`` slet ikke (klienten hægter sig på det kørende run og
+injicerer sin besked som steer). De to øvrige kaldeveje — ``approval_followup``
+og ``visible_run_recovery_dispatcher`` — sender slet ikke ``run_id`` og får
+derfor et friskt wrapper-id af ``claim_or_create``. Det er derfor
+``wrapper_run_id`` er PRIMARY KEY.
+
+**indre → wrapper er ÉN-TIL-MANGE.** En genoptaget opgave får et NYT wrapper-id
+pr. forsøg, men kan fortsætte samme indre kørsel. Derfor er ``inner_run_id``
+bevidst IKKE unik — kun indekseret — og ``wrapper_for()`` returnerer en liste.
+En analyse der kun fik det ene tilfældigt valgte id ville se en genoptaget tur
+som én tur.
+
+De to retninger modsiger ikke hinanden: nøglen sidder på wrapperen, fordi det er
+wrapperen der ikke må skifte. Læses relationen den anden vej, er flere rækker
+med samme ``inner_run_id`` den korrekte og forventede tilstand.
 
 Derfor er en modstridende relation **ikke** en nyere kendsgerning: den er et
 brud på kontrakten. Den afvises, den eksisterende række røres ikke, og bruddet
@@ -206,12 +220,22 @@ def wrapper_for(inner_run_id: str) -> list[str]:
     return [str(r[0] or "") for r in rows]
 
 
-def konflikter(*, limit: int = 50) -> list[dict[str, Any]]:
-    """Registrerede kontraktbrud — nyeste først.
+def konflikter(*, limit: int = 50) -> dict[str, Any]:
+    """Registrerede kontraktbrud — MED målingens udfald skilt ud.
 
-    Tom liste betyder «relationen har holdt». Den er ikke det samme som «vi har
-    ikke kigget»: tabellen findes altid efter første skrivning, og et brud
-    skrives i samme transaktion som afvisningen.
+    (Bjørns indvending 29/11-2026: «funktionen returnerer også en tom liste ved
+    databasefejl».) En tom liste betød tre forskellige ting på én gang, og det
+    er samme fejlklasse som ``central_relational.landing`` blev rettet for: en
+    læser kunne udlede «relationen holdt» af en kørsel der aldrig målte.
+
+    ``outcome`` skiller dem nu ad:
+
+    * ``"maalt_uden_konflikter"`` — vi læste tabellen, og den var tom.
+    * ``"maalt_med_konflikter"`` — vi læste tabellen, og den havde rækker.
+    * ``"utilgaengelig"`` — vi kunne IKKE læse. Det er ikke det samme som ro.
+
+    Returnerer ``{"outcome": …, "konflikter": [...], "reason": …}``. Kaldesteder
+    må ikke behandle ``utilgaengelig`` som et grønt lys.
     """
     try:
         with connect() as conn:
@@ -228,8 +252,23 @@ def konflikter(*, limit: int = 50) -> list[dict[str, Any]]:
             ).fetchall()
     except Exception as exc:  # noqa: BLE001
         logger.warning("run-alias: kunne ikke laese konflikter: %s", exc)
-        return []
-    return [dict(row) for row in rows]
+        return {
+            "outcome": "utilgaengelig",
+            "konflikter": [],
+            "reason": f"konflikt-tabellen kunne ikke laeses ({exc})",
+        }
+    fundet = [dict(row) for row in rows]
+    if fundet:
+        return {
+            "outcome": "maalt_med_konflikter",
+            "konflikter": fundet,
+            "reason": f"{len(fundet)} wrapper(e) peger paa et andet indre run end det gemte",
+        }
+    return {
+        "outcome": "maalt_uden_konflikter",
+        "konflikter": [],
+        "reason": "tabellen blev laest og var tom",
+    }
 
 
 def seneste(*, limit: int = 200) -> list[dict[str, Any]]:

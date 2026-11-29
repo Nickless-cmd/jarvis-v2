@@ -3149,21 +3149,8 @@ def _build_visible_chat_prompt_assembly_impl(
     # som en ny sektion: det er samme kontrakt, og den ville ellers konkurrere
     # mod 22k tegn cognitive_state et andet sted i prompten. Must stay in the head so it survives the
     # lean transform and applies to ALL agentic rounds. Static → cache-safe.
-    _dyn_tail.append(
-        "🎬 WORKFLOW (every round): before calling tools, first write one short "
-        "sentence on what you are about to do and why. Then call EVERY tool that "
-        "step needs — all at once, in the same round. Two file reads, a grep and "
-        "a bash check that do not depend on each other belong in ONE round, not "
-        "four. Only split when a call genuinely needs the previous result. "
-        "After a round of tool "
-        "results: write one short synthesis of what you found and what it means "
-        "BEFORE starting the next round. Let the structure follow the content: one "
-        "point is one sentence, three findings are three lines — never one run-on "
-        "line that merges them. Keep it short only when there is little to say; "
-        "when several findings carry the round, the lines carry them. "
-        "Never run a round silently — Bjørn must be "
-        "able to follow your thinking as you go, not just see the final result."
-    )
+    from core.services.prompt_workflow_contract import workflow_narration_contract
+    _dyn_tail.append(workflow_narration_contract())
     derived_inputs.append("workflow/narration contract (action contract)")
 
     # ── Per-turn-dynamisk hale → flyttes til BRUGER-beskeden (2026-06-13, lever #3)

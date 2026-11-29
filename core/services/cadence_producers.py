@@ -955,7 +955,7 @@ def tick_frozen_detectors(tick_count: int) -> dict[str, int]:
         # desire-flag, ALDRIG desire-teksten). NB: desire-output har endnu ingen action-consumer (Fase D).
         try:
             from core.services.boredom_engine import update_boredom_state, get_boredom_state
-            update_boredom_state(tick_monotony=tick_count % 100)
+            update_boredom_state(tick_monotony=tick_count % 100, source="cadence_producers")
             st = get_boredom_state() or {}
             out["boredom"] = 1
             _observe_frozen("boredom", {"restlessness": st.get("restlessness"), "has_desire": bool(st.get("desire"))})

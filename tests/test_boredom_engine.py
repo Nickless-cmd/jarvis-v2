@@ -13,7 +13,18 @@ Neither is a neutral default, so both inputs now accept ``None`` meaning
 
 from __future__ import annotations
 
+import pytest
+
 from core.services import boredom_engine
+
+
+@pytest.fixture(autouse=True)
+def _fresh_boredom_state():
+    # Measurements are retained across calls (partial updates merge), so each
+    # test starts from an empty engine.
+    boredom_engine.reset_boredom_state()
+    yield
+    boredom_engine.reset_boredom_state()
 
 
 def _restlessness(**kwargs: object) -> float:
@@ -72,6 +83,7 @@ def test_idle_below_threshold_adds_nothing() -> None:
 
 def test_monotony_and_novelty_are_unchanged() -> None:
     assert _restlessness(idle_hours=None, open_loop_count=2, tick_monotony=5) == 0.2
+    boredom_engine.reset_boredom_state()  # partial updates merge; isolate the terms
     assert _restlessness(idle_hours=None, open_loop_count=2, novelty_score=0.2) == 0.15
 
 
@@ -112,3 +124,116 @@ def test_unknown_state_is_reported_as_none_level_not_restless() -> None:
     assert state["restlessness"] == 0.0
     assert state["level"] == "none"
     assert state["desire"] == ""
+
+
+# --- two producers, one engine: origin, merge, staleness ---
+from datetime import UTC, datetime, timedelta  # noqa: E402
+
+T0 = datetime(2026, 11, 29, 12, 0, tzinfo=UTC)
+HB = "heartbeat_boredom_action"
+CAD = "cadence_producers"
+
+
+def _heartbeat(now=T0, idle=6.0, loops=0):
+    return boredom_engine.update_boredom_state(
+        idle_hours=idle, open_loop_count=loops, source=HB, now=now)
+
+
+def _cadence(now=T0, mono=50):
+    return boredom_engine.update_boredom_state(
+        tick_monotony=mono, source=CAD, now=now)
+
+
+def test_heartbeat_then_cadence_keeps_idle_and_loops() -> None:
+    _heartbeat()
+    st = _cadence(now=T0 + timedelta(minutes=1))
+    assert st["fields"]["idle_hours"]["value"] == 6.0
+    assert st["fields"]["open_loop_count"]["value"] == 0
+    assert st["restlessness"] == 0.4 + 0.1 + 0.2
+    assert st["basis"] == "measured"
+
+
+def test_cadence_then_heartbeat_gives_same_state() -> None:
+    _cadence()
+    a = _heartbeat(now=T0 + timedelta(minutes=1))
+    boredom_engine.reset_boredom_state()
+    _heartbeat()
+    b = _cadence(now=T0 + timedelta(minutes=1))
+    assert a["restlessness"] == b["restlessness"] == 0.7
+    assert a["level"] == b["level"] == "productive"
+
+
+def test_origin_and_time_are_kept_per_field() -> None:
+    _heartbeat()
+    later = T0 + timedelta(minutes=5)
+    st = _cadence(now=later)
+    f = st["fields"]
+    assert f["idle_hours"]["source"] == HB
+    assert f["idle_hours"]["measured_at"] == T0.isoformat()
+    assert f["tick_monotony"]["source"] == CAD
+    assert f["tick_monotony"]["measured_at"] == later.isoformat()
+
+
+def test_repeated_updates_from_same_producer_replace_only_its_fields() -> None:
+    _heartbeat(idle=3.0, loops=2)
+    st = _heartbeat(now=T0 + timedelta(minutes=10), idle=8.0, loops=2)
+    assert st["fields"]["idle_hours"]["value"] == 8.0
+    assert st["fields"]["idle_hours"]["measured_at"] == (T0 + timedelta(minutes=10)).isoformat()
+    _cadence(mono=7)
+    st = _cadence(now=T0 + timedelta(minutes=11), mono=2)
+    assert st["fields"]["tick_monotony"]["value"] == 2
+    assert st["fields"]["idle_hours"]["value"] == 8.0
+
+
+def test_none_from_one_producer_does_not_erase_the_others_data() -> None:
+    _heartbeat()
+    # heartbeat could not read its sources this time: nothing is overwritten
+    st = boredom_engine.update_boredom_state(
+        idle_hours=None, open_loop_count=None, source=HB, now=T0 + timedelta(minutes=1))
+    assert st["fields"]["idle_hours"]["value"] == 6.0
+    # cadence with None monotony likewise leaves heartbeat data alone
+    st = boredom_engine.update_boredom_state(
+        tick_monotony=None, source=CAD, now=T0 + timedelta(minutes=2))
+    assert st["fields"]["idle_hours"]["source"] == HB
+    assert st["restlessness"] == 0.5
+
+
+def test_cadence_alone_is_partial_not_measured() -> None:
+    st = _cadence(now=datetime.now(UTC))  # surface reads at real "now"
+    assert st["basis"] == "partial"
+    assert set(st["missing_fields"]) == {"idle_hours", "open_loop_count"}
+    surface = boredom_engine.build_boredom_surface()
+    assert surface["basis"] == "partial"
+    assert "partial" in surface["summary"]
+
+
+def test_empty_engine_is_basis_none_not_calm() -> None:
+    st = boredom_engine.get_boredom_state()
+    assert st["basis"] == "none"
+    assert boredom_engine.build_boredom_surface()["basis"] == "none"
+
+
+def test_stale_measurement_is_marked_and_not_used_as_current() -> None:
+    _heartbeat(idle=6.0, loops=0)
+    late = T0 + boredom_engine.MEASUREMENT_MAX_AGE + timedelta(minutes=1)
+    st = _cadence(now=late)  # cadence is fresh, heartbeat data is old
+    assert st["fields"]["idle_hours"]["stale"] is True
+    assert st["fields"]["idle_hours"]["value"] == 6.0  # kept for inspection...
+    assert st["restlessness"] == 0.2                    # ...but contributes nothing
+    assert set(st["stale_fields"]) == {"idle_hours", "open_loop_count"}
+    assert st["basis"] == "partial"
+    assert "idle_hours" in st["missing_fields"]
+
+
+def test_staleness_applies_at_read_time_without_a_new_update() -> None:
+    _heartbeat(idle=6.0, loops=2)
+    assert boredom_engine.get_boredom_state(now=T0 + timedelta(hours=1))["level"] == "restless"
+    old = boredom_engine.get_boredom_state(now=T0 + timedelta(hours=7))
+    assert old["basis"] == "none" and old["level"] == "none"
+    assert old["fields"]["idle_hours"]["stale"] is True
+
+
+def test_measurement_exactly_at_limit_is_still_fresh() -> None:
+    _heartbeat(idle=6.0, loops=2)
+    st = boredom_engine.get_boredom_state(now=T0 + boredom_engine.MEASUREMENT_MAX_AGE)
+    assert st["fields"]["idle_hours"]["stale"] is False

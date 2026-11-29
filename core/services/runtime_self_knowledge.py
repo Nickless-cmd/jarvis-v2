@@ -465,7 +465,9 @@ def _build_passive_inner_forces() -> dict[str, object]:
                 "label": f"Boredom: {boredom.get('level')}",
                 "status": "active",
                 "mutability": "temporal",
-                "detail": str(boredom.get("desire") or "")[:60],
+                "detail": (str(boredom.get("desire") or "")[:60]
+                           + ("" if boredom.get("basis") == "measured"
+                              else f" [{boredom.get('basis')} info]")),
             })
     except Exception:
         pass

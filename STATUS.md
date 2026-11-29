@@ -5,6 +5,10 @@ The repository-wide status source remains
 This file records the status of the delivered Jarvis Desk changes requested for
 implementation.
 
+## Boredom: per-field origin/age, merge semantics (2026-11-29)
+
+- `boredom_engine` keeps `{value, source, measured_at}` per field; partial updates merge; fields older than 6h are `stale` and excluded; output carries `basis` (`measured`/`partial`/`none`). Staged, not committed. Live-process state not inspected; cadence `tick_count % 100` monotony semantics still questionable.
+
 ## Investigation: four audits, findings preserved as side tasks (2026-11-29)
 
 - **Per-user accounting — fixed but insufficient.** `record_cost` now backfills

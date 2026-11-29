@@ -1,3 +1,18 @@
+## 2026-11-29 — Boredom: per-field origin and age; partial updates merge (no new engine)
+
+**Measured (code reading + tests, NOT in the live runtime process):** `_BOREDOM_STATE` was one process-local dict rebuilt wholesale on every `update_boredom_state` call, so the last producer won: the cadence call (`tick_monotony` only, every 15 ticks) discarded heartbeat's `idle_hours`/`open_loop_count`. There was no validity logic at all. I could not inspect the memory of the running `jarvis-runtime` (:8011) process with my tools, so the live effect is inferred from identical code, not observed.
+
+**Changed (all inside `core/services/boredom_engine.py`):**
+- State is now `_MEASUREMENTS`: per field `{value, source, measured_at}`. `update_boredom_state(..., source=, now=)` stores only the fields passed non-None; None = "this producer did not measure it" and leaves the stored value (with its original source/time) untouched. `tick_monotony`/`novelty_score` defaults changed 0/0.5 -> None; arithmetic is identical (neither contributed at those values). Thresholds unchanged.
+- State is derived at read time. A field older than `MEASUREMENT_MAX_AGE = 6h` is flagged `stale`, stays visible in `fields` but contributes nothing. 6h = two default heartbeat intervals (180 min): one late beat is tolerated, a silent producer is not; idle_hours also drifts hours from the truth once old.
+- Output carries `basis` (`measured` = all of idle_hours/open_loop_count/tick_monotony fresh, `partial`, `none` = nothing fresh: unknown, not calm), `missing_fields`, `stale_fields`, per-field `fields`. `get_boredom_state()` and `build_boredom_surface()` (summary suffix) both carry it; self-knowledge item and the self-state tool line show the basis.
+- Heartbeat passes `source="heartbeat_boredom_action"` and no longer claims `tick_monotony=0`/`novelty=0.5`; cadence passes `source="cadence_producers"`. `_observe_frozen` untouched (still an observer of scalars, not a state collector).
+- Added `reset_boredom_state()`; two existing test files got an autouse reset fixture because state is now retained across calls, and one chained assertion got an explicit reset.
+
+**Tests:** new scenarios in `tests/test_boredom_engine.py` — both producer orders, repeated same-producer updates, None from one producer, stale via `now=` shift, read-time staleness, exact-limit boundary. Required pytest set: 51 passed.
+
+**Not determined:** (1) live-process state; (2) whether 6h is right for cadence monotony (tick period unmeasured); (3) `tick_count % 100` is a counter residue, not a monotony measurement — it is >=5 for 95% of ticks, so cadence adds +0.2 almost always. Not changed; arguably a separate defect. (4) State is still process-local (restart loses it) by design — no new store.
+
 ## 2026-11-29 — Boredom: None means unknown, not measured zero (in the engine itself)
 
 `update_boredom_state` now takes `idle_hours: float | None = None` and `open_loop_count: int | None = None`. None skips that contribution entirely (previously 0 meant "just active" = less restlessness, and 0 loops meant +0.1 = more restlessness: opposite biases, neither neutral). Concrete numbers behave exactly as before. `execute_boredom_update` passes None through (no more `else 0.0`) and also reports an unreadable compass as `source_open_loop_count=None` instead of 0. `_idle_hours_from_sessions` skips a single unparseable timestamp with a warning instead of failing the whole population.

@@ -6,9 +6,18 @@ a calm mind.
 """
 from __future__ import annotations
 
+import pytest
+
 import core.runtime.db as db
 import core.services.boredom_engine as boredom_engine
 from core.services import heartbeat_boredom_action as module
+
+
+@pytest.fixture(autouse=True)
+def _fresh_boredom_state():
+    boredom_engine.reset_boredom_state()
+    yield
+    boredom_engine.reset_boredom_state()
 
 
 def test_compass_open_loop_count_is_reported_as_source(monkeypatch) -> None:

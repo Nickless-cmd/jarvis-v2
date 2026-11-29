@@ -77,9 +77,10 @@ def execute_boredom_update() -> dict[str, object]:
         # None sendes igennem: ukendt bidrager ikke i beregningen (hverken
         # 0-timer eller +0.1 for "intet loop"); markøren nedenfor gør hullet synligt.
         idle_hours=idle_hours,
-        tick_monotony=0,
-        novelty_score=0.5,
         open_loop_count=open_loop_count,
+        # Heartbeat measures idle/loops only; it must not claim monotony/novelty
+        # (cadence owns monotony) — omitted fields keep their other producer's value.
+        source="heartbeat_boredom_action",
     )
     return {
         **result,

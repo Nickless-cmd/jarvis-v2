@@ -315,9 +315,11 @@ _Boredom Engine — productive restlessness as first-class experience._
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| function | `update_boredom_state` | `(*, idle_hours=…, tick_monotony=…, novelty_score=…, open_loop_count=…)` | — | [src](../../../core/services/boredom_engine.py#L11) |
-| function | `get_boredom_state` | `()` | — | [src](../../../core/services/boredom_engine.py#L53) |
-| function | `build_boredom_surface` | `()` | — | [src](../../../core/services/boredom_engine.py#L57) |
+| function | `reset_boredom_state` | `()` | Forget all measurements (test isolation / explicit restart). | [src](../../../core/services/boredom_engine.py#L34) |
+| function | `_evaluate` | `(now)` | — | [src](../../../core/services/boredom_engine.py#L39) |
+| function | `update_boredom_state` | `(*, idle_hours=…, tick_monotony=…, novelty_score=…, open_loop_count=…, source=…, now=…)` | Record the fields the caller measured and return the derived state. | [src](../../../core/services/boredom_engine.py#L111) |
+| function | `get_boredom_state` | `(*, now=…)` | — | [src](../../../core/services/boredom_engine.py#L140) |
+| function | `build_boredom_surface` | `()` | — | [src](../../../core/services/boredom_engine.py#L144) |
 
 ## `core/services/boundary_awareness.py`
 _Boundary Awareness — "Where do I end?"_

@@ -368,7 +368,7 @@ def _exec_read_mood(_args: dict[str, Any]) -> dict[str, Any]:
         from core.services.boredom_engine import get_boredom_state
         boredom = get_boredom_state()
         result["boredom"] = boredom
-        lines.append(f"\nBoredom: level={boredom.get('level','?')} restlessness={float(boredom.get('restlessness', 0)):.0%}")
+        lines.append(f"\nBoredom: level={boredom.get('level','?')} restlessness={float(boredom.get('restlessness', 0)):.0%} basis={boredom.get('basis','?')}")
         if boredom.get("desire"):
             lines.append(f"  desire: {boredom['desire']}")
     except Exception as exc:

@@ -68,6 +68,53 @@ class TestExistingClassificationStillWorks:
         assert classify_command("cat /etc/hostname") == "auto"
 
 
+class TestGitCommandsAreClassifiedBySemantics:
+    """A Git noun is not a permission boundary; its arguments select the action."""
+
+    @pytest.mark.parametrize("command", [
+        "git branch",
+        "git branch -a",
+        "git branch -r",
+        "git branch -v",
+        "git branch --list feature/*",
+        "git branch --show-current",
+        "git -C /tmp/repo branch --list",
+        "git tag",
+        "git tag --list 'v*'",
+        "git stash list",
+        "git stash show stash@{0}",
+        "git remote -v",
+        "git remote show origin",
+        "git remote get-url origin",
+        "git reflog show main",
+    ])
+    def test_read_only_variants_are_auto(self, command):
+        assert classify_command(command) == "auto"
+
+    @pytest.mark.parametrize("command", [
+        "git branch -f main deadbeef",
+        "git branch -D feature",
+        "git branch -d feature",
+        "git branch -m old new",
+        "git branch -M old new",
+        "git branch --set-upstream-to=origin/main main",
+        "git branch --unset-upstream main",
+        "git tag -f v1 deadbeef",
+        "git tag -d v1",
+        "git tag v1 deadbeef",
+        "git stash drop stash@{0}",
+        "git stash clear",
+        "git remote add backup /tmp/repo",
+        "git remote set-url origin ssh://example/repo",
+        "git remote remove backup",
+        "git reflog expire --expire=now --all",
+        "git reflog delete main@{0}",
+        "git status && git branch -f main deadbeef",
+    ])
+    def test_mutating_variants_need_approval(self, command):
+        assert classify_command(command) == "approval"
+
+
 class TestGithubCliReadOnly:
     """`gh` er en ren læsning for view/list-subkommandoerne — og kun dem.
 

@@ -25,6 +25,7 @@ from core.runtime import db_agent_approvals as appr
 from core.runtime.db_agent_contract import ContractError, _conn, _now_iso
 from core.services import agent_worktree_git as g
 from core.services import agent_worktrees as wtm
+from core.services.integration_authorization import record_authorization
 from core.services.commit_attribution import (
     CommitAttribution,
     new_manual_run_id,
@@ -35,6 +36,7 @@ logger = logging.getLogger(__name__)
 
 TOOL_NAME = "integrate_worktree"
 PREVIEW_FILES = 30
+TARGET_REF = "refs/heads/main"
 
 
 def _retained_worktree(owner_user_id: str, assignment_id: str) -> dict[str, Any]:
@@ -60,6 +62,10 @@ def request_integration(*, owner_user_id: str, origin_session_id: str, assignmen
     wt = _retained_worktree(owner_user_id, assignment_id)
     try:
         snap = _snapshot(wt)
+        snap.update(
+            target_ref=TARGET_REF,
+            target_commit=g.resolve_commit(wt["repo_path"], TARGET_REF),
+        )
     except g.GitError as exc:
         raise ContractError("INVALID_SCOPE", f"aendringerne kunne ikke laeses: {exc.detail}") from exc
     if snap["files"] == 0:
@@ -101,6 +107,11 @@ def execute_approved(approval: dict[str, Any]) -> dict[str, Any]:
         now = _snapshot(wt)
         if now["diff_sha256"] != args["diff_sha256"]:
             outcome.update(error_code="DIFF_CHANGED", summary="arbejdet er aendret siden godkendelsen - anmod igen")
+        elif g.resolve_commit(wt["repo_path"], args["target_ref"]) != args["target_commit"]:
+            outcome.update(
+                error_code="HEAD_MOVED",
+                summary="target-ref er flyttet siden godkendelsen - anmod igen",
+            )
         else:
             outcome = _merge(wt, approval, args)
     except Exception as exc:
@@ -154,7 +165,7 @@ def _merge(wt: dict[str, Any], approval: dict[str, Any], args: dict[str, Any]) -
         wt["gitdir"], wt["path"], wt["base_commit"],
         _attributed_message(f"Agent {wt['agent_id']}: {assignment}", approval))
     g.set_ref(repo, f"refs/heads/{wt['branch']}", agent_commit, frem[0] if frem else wt["base_commit"])
-    target = g.current_head(repo)
+    target = args["target_commit"]
     ref = f"refs/heads/integrate/{g.safe_name(assignment, 'assignment_id')}"
     if g.ref_exists(repo, ref):
         return {"status": "failed", "error_code": "BRANCH_EXISTS", "summary": f"{ref} findes allerede"}
@@ -164,6 +175,15 @@ def _merge(wt: dict[str, Any], approval: dict[str, Any], args: dict[str, Any]) -
                 "summary": f"konflikt i {len(conflicts)} fil(er) ift. repoets nuvaerende HEAD: {', '.join(conflicts[:10])}"}
     merged = g.commit_tree(repo, tree, [target, agent_commit],
                            _attributed_message(f"Integrate agent work {assignment}", approval))
+    record_authorization(
+        approval_id=approval["approval_id"],
+        assignment_id=assignment,
+        repo=repo,
+        target_ref=args["target_ref"],
+        target_commit=target,
+        integrate_commit=merged,
+        diff_sha256=args["diff_sha256"],
+    )
     g.create_ref(repo, ref, merged)
     return {"status": "integrated", "integrate_branch": ref.removeprefix("refs/heads/"), "commit": merged,
             "agent_branch": wt["branch"], "agent_commit": agent_commit, "merged_into": target,

@@ -187,6 +187,11 @@ def current_head(repo: str) -> str:
     return run_git(["rev-parse", "--verify", "HEAD^{commit}"], cwd=repo).stdout.decode().strip()
 
 
+def resolve_commit(repo: str, ref: str) -> str:
+    """Resolve one named ref to a commit without relying on the checked-out HEAD."""
+    return run_git(["rev-parse", "--verify", f"{ref}^{{commit}}"], cwd=repo).stdout.decode().strip()
+
+
 def ref_exists(repo: str, ref: str) -> bool:
     return run_git(["show-ref", "--verify", "--quiet", ref], cwd=repo, check=False).returncode == 0
 

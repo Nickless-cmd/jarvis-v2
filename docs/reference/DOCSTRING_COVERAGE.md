@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 10591/19287 functions/methods documented (54%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 10602/19304 functions/methods documented (54%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -27,24 +27,24 @@ Generated from source. 10591/19287 functions/methods documented (54%). The list 
 | `core.memory` | 55 | 142 | 38% |
 | `core.plugins` | 6 | 9 | 66% |
 | `core.runtime` | 933 | 1651 | 56% |
-| `core.services` | 7118 | 13105 | 54% |
+| `core.services` | 7121 | 13110 | 54% |
 | `core.services.decision_triggers` | 3 | 6 | 50% |
 | `core.services.prompt_sections` | 152 | 235 | 64% |
 | `core.services.trading` | 4 | 20 | 20% |
 | `core.services.visible_runs_sections` | 29 | 45 | 64% |
 | `core.skills` | 0 | 0 | 0% |
 | `core.skills.voice` | 39 | 49 | 79% |
-| `core.tools` | 657 | 1255 | 52% |
+| `core.tools` | 659 | 1258 | 52% |
 | `core.tools.agent_dispatch_tool` | 0 | 1 | 0% |
 | `core.tools.claude_dispatch` | 10 | 37 | 27% |
 | `core.undo` | 2 | 18 | 11% |
 | `core.util` | 12 | 13 | 92% |
-| `scripts` | 359 | 720 | 49% |
+| `scripts` | 365 | 729 | 50% |
 | `scripts.acceptance` | 3 | 7 | 42% |
 | `scripts.diagnostics` | 1 | 7 | 14% |
 | `scripts.pipelines` | 64 | 83 | 77% |
 
-## Undocumented public functions (2697)
+## Undocumented public functions (2699)
 
 - `apps/api/jarvis_api/app.py` :: `create_app` (L236)
 - `apps/api/jarvis_api/middleware/anthropic_auth.py` :: `invalidate_cache` (L40)
@@ -418,7 +418,7 @@ Generated from source. 10591/19287 functions/methods documented (54%). The list 
 - `core/runtime/db_agent_bridge.py` :: `unknown_for_assignment` (L163)
 - `core/runtime/db_agent_bridge.py` :: `unresolved_for_client` (L156)
 - `core/runtime/db_agent_capacity.py` :: `ensure_capacity_columns` (L22)
-- `core/runtime/db_agent_contract.py` :: `open_assignment_for_agent` (L1300)
+- `core/runtime/db_agent_contract.py` :: `open_assignment_for_agent` (L1303)
 - `core/runtime/db_agent_council.py` :: `create` (L96)
 - `core/runtime/db_agent_council.py` :: `ensure_council_tables` (L55)
 - `core/runtime/db_agent_council.py` :: `find_by_key` (L120)
@@ -814,17 +814,17 @@ Generated from source. 10591/19287 functions/methods documented (54%). The list 
 - `core/services/agent_worker_protocol.py` :: `send` (L27)
 - `core/services/agent_worktree_git.py` :: `add_worktree` (L101)
 - `core/services/agent_worktree_git.py` :: `changed_files` (L121)
-- `core/services/agent_worktree_git.py` :: `commit_tree` (L216)
+- `core/services/agent_worktree_git.py` :: `commit_tree` (L221)
 - `core/services/agent_worktree_git.py` :: `commits_since` (L129)
 - `core/services/agent_worktree_git.py` :: `current_head` (L186)
 - `core/services/agent_worktree_git.py` :: `ensure_dir` (L174)
 - `core/services/agent_worktree_git.py` :: `path_is_inside` (L169)
-- `core/services/agent_worktree_git.py` :: `ref_exists` (L190)
+- `core/services/agent_worktree_git.py` :: `ref_exists` (L195)
 - `core/services/agent_worktree_git.py` :: `resolve_commit` (L83)
 - `core/services/agent_worktree_git.py` :: `run_git` (L40)
 - `core/services/agent_worktree_git.py` :: `safe_name` (L60)
 - `core/services/agent_worktree_git.py` :: `safe_ref` (L53)
-- `core/services/agent_worktree_git.py` :: `set_ref` (L228)
+- `core/services/agent_worktree_git.py` :: `set_ref` (L233)
 - `core/services/agent_worktree_git.py` :: `stage_all` (L110)
 - `core/services/agent_worktree_gitdir.py` :: `sandbox_env` (L120)
 - `core/services/agent_worktree_gitdir.py` :: `work_ref` (L62)
@@ -1398,6 +1398,8 @@ Generated from source. 10591/19287 functions/methods documented (54%). The list 
 - `core/services/inner_voice_notifier.py` :: `stop_inner_voice_notifier` (L59)
 - `core/services/inner_voice_shadow.py` :: `AppraisalRecord.to_dict` (L127)
 - `core/services/inner_voice_shadow.py` :: `shadow_helpful_signal` (L449)
+- `core/services/integration_authorization.py` :: `ensure_integration_authorization_tables` (L14)
+- `core/services/integration_authorization.py` :: `is_authorized` (L88)
 - `core/services/internal_opposition_signal_tracking.py` :: `build_runtime_internal_opposition_signal_surface` (L73)
 - `core/services/internal_opposition_signal_tracking.py` :: `refresh_runtime_internal_opposition_signal_statuses` (L69)
 - `core/services/internal_opposition_signal_tracking.py` :: `track_runtime_internal_opposition_signals_for_visible_turn` (L61)
@@ -2528,7 +2530,7 @@ Generated from source. 10591/19287 functions/methods documented (54%). The list 
 - `scripts/bench_ollama_concurrency.py` :: `main` (L93)
 - `scripts/block_literal_credentials.py` :: `check` (L125)
 - `scripts/block_unattributed_rebase.py` :: `main` (L9)
-- `scripts/block_unattributed_ref_rewrite.py` :: `main` (L24)
+- `scripts/block_unattributed_ref_rewrite.py` :: `main` (L170)
 - `scripts/brain_salience_reset.py` :: `main` (L65)
 - `scripts/cache_break_report.py` :: `main` (L88)
 - `scripts/cache_rate_monitor.py` :: `append_log` (L120)

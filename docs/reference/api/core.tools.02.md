@@ -62,6 +62,15 @@ _Native geolocation-tools til Jarvis — geocode, reverse-geocode, routing,_
 | function | `exec_google_weather` | `(args)` | — | [src](../../../core/tools/geolocation_tools.py#L964) |
 | function | `exec_google_air_quality` | `(args)` | — | [src](../../../core/tools/geolocation_tools.py#L968) |
 
+## `core/tools/git_command_classification.py`
+_Argument-aware classification of read-only Git commands._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_subcommand_tokens` | `(command)` | — | [src](../../../core/tools/git_command_classification.py#L41) |
+| function | `_options_are_read_only` | `(args, allowed)` | Accept flags in ``allowed`` and values attached to/after those flags. | [src](../../../core/tools/git_command_classification.py#L66) |
+| function | `is_read_only_git_command` | `(command)` | Return whether one shell-free Git invocation is semantically read-only. | [src](../../../core/tools/git_command_classification.py#L94) |
+
 ## `core/tools/github_pr_tools.py`
 _GitHub PR creation and CI status tools via the per-user connector._
 
@@ -562,13 +571,4 @@ _pause_and_ask — structured clarification prompts mid-run._
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
 | function | `_exec_pause_and_ask` | `(args)` | — | [src](../../../core/tools/pause_and_ask_tools.py#L28) |
-
-## `core/tools/personality_retire_tools.py`
-_Pensionering af personligheds-poster — den indgang der manglede._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_exec_retire_mistake` | `(args)` | — | [src](../../../core/tools/personality_retire_tools.py#L25) |
-| function | `_exec_retire_strength` | `(args)` | — | [src](../../../core/tools/personality_retire_tools.py#L29) |
-| function | `_retire` | `(args, funktion, navn)` | — | [src](../../../core/tools/personality_retire_tools.py#L33) |
 

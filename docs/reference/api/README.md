@@ -1,6 +1,6 @@
 # Codebase API reference
 
-Generated per-package reference for `core/`+`apps/`+`scripts/`. 19287 functions/methods, 54% with docstrings. Undocumented public functions: see [`DOCSTRING_COVERAGE.md`](../DOCSTRING_COVERAGE.md).
+Generated per-package reference for `core/`+`apps/`+`scripts/`. 19304 functions/methods, 54% with docstrings. Undocumented public functions: see [`DOCSTRING_COVERAGE.md`](../DOCSTRING_COVERAGE.md).
 
 **Convention (code ↔ doc):** a module `<pkg>/<mod>.py` is documented on the page for its package (`docs/reference/api/<dotted pkg>[.chunk].md`), section `## \`<pkg>/<mod>.py\``. Each entry links back to the source at `file#Lline`.
 
@@ -49,23 +49,23 @@ Generated per-package reference for `core/`+`apps/`+`scripts/`. 19287 functions/
 - [`core.services.14`](core.services.14.md) — `experience_substrate` … `gate_proactivity`
 - [`core.services.15`](core.services.15.md) — `gate_review` … `heartbeat_provider_fallback`
 - [`core.services.16`](core.services.16.md) — `heartbeat_purpose` … `inner_voice_daemon`
-- [`core.services.17`](core.services.17.md) — `inner_voice_notifier` … `llm_pricing`
-- [`core.services.18`](core.services.18.md) — `local_intent_gate` … `mermaid_render`
-- [`core.services.19`](core.services.19.md) — `message_feedback` … `notifikations_emittere`
-- [`core.services.20`](core.services.20.md) — `notifikations_opstart` … `permission_engine`
-- [`core.services.21`](core.services.21.md) — `personal_project` … `projection_tool_router`
-- [`core.services.22`](core.services.22.md) — `promise_ledger` … `query_language_bridge`
-- [`core.services.23`](core.services.23.md) — `quota_store` … `research_contract`
-- [`core.services.24`](core.services.24.md) — `research_evidence_collector` … `run_stream_locator`
-- [`core.services.25`](core.services.25.md) — `run_stream_proxy` … `selective_consolidation_daemon`
-- [`core.services.26`](core.services.26.md) — `selective_forgetting_candidate_tracking` … `session_continuity`
-- [`core.services.27`](core.services.27.md) — `session_distillation` … `silence_listener`
-- [`core.services.28`](core.services.28.md) — `silence_patterns` … `task_tool_mapping`
-- [`core.services.29`](core.services.29.md) — `task_worker` … `tool_observer`
-- [`core.services.30`](core.services.30.md) — `tool_outcome_memory` … `versioneret_json_svar`
-- [`core.services.31`](core.services.31.md) — `veto_gate` … `visible_run_presentation_invariants`
-- [`core.services.32`](core.services.32.md) — `visible_run_recovery_coordinator` … `wakeup_dispatcher`
-- [`core.services.33`](core.services.33.md) — `wakeup_staleness` … `world_model_signal_tracking`
+- [`core.services.17`](core.services.17.md) — `inner_voice_notifier` … `llm_json`
+- [`core.services.18`](core.services.18.md) — `llm_pricing` … `memory_write_queue`
+- [`core.services.19`](core.services.19.md) — `mermaid_render` … `notifikationer_hydrering`
+- [`core.services.20`](core.services.20.md) — `notifikations_emittere` … `permission_classifier`
+- [`core.services.21`](core.services.21.md) — `permission_engine` … `projection_runtime`
+- [`core.services.22`](core.services.22.md) — `projection_tool_router` … `pushback`
+- [`core.services.23`](core.services.23.md) — `query_language_bridge` … `report_claim_guard`
+- [`core.services.24`](core.services.24.md) — `research_contract` … `run_message_provenance`
+- [`core.services.25`](core.services.25.md) — `run_stream_locator` … `selective_attention`
+- [`core.services.26`](core.services.26.md) — `selective_consolidation_daemon` … `session_context_resolve`
+- [`core.services.27`](core.services.27.md) — `session_continuity` … `silence_detector`
+- [`core.services.28`](core.services.28.md) — `silence_listener` … `tanke_resume`
+- [`core.services.29`](core.services.29.md) — `task_tool_mapping` … `tool_lifecycle_hooks`
+- [`core.services.30`](core.services.30.md) — `tool_observer` … `verification_gate_telemetry`
+- [`core.services.31`](core.services.31.md) — `versioneret_json_svar` … `visible_run_outcome_state`
+- [`core.services.32`](core.services.32.md) — `visible_run_presentation_invariants` … `wake_gateway`
+- [`core.services.33`](core.services.33.md) — `wakeup_dispatcher` … `world_model_signal_tracking`
 - [`core.services.decision_triggers`](core.services.decision_triggers.md)
 - [`core.services.prompt_sections.01`](core.services.prompt_sections.01.md) — `__init__` … `visible_capability_truth`
 - [`core.services.prompt_sections.02`](core.services.prompt_sections.02.md) — `workspace_files` … `workspace_files`
@@ -76,9 +76,9 @@ Generated per-package reference for `core/`+`apps/`+`scripts/`. 19287 functions/
 - [`core.skills`](core.skills.md)
 - [`core.skills.voice`](core.skills.voice.md)
 - [`core.tools.01`](core.tools.01.md) — `__init__` … `forgetting_tools`
-- [`core.tools.02`](core.tools.02.md) — `fuzzy_edit` … `personality_retire_tools`
-- [`core.tools.03`](core.tools.03.md) — `phone_adb` … `speak_tool`
-- [`core.tools.04`](core.tools.04.md) — `staged_edits_tools` … `world_model_tools`
+- [`core.tools.02`](core.tools.02.md) — `fuzzy_edit` … `pause_and_ask_tools`
+- [`core.tools.03`](core.tools.03.md) — `personality_retire_tools` … `smart_outline`
+- [`core.tools.04`](core.tools.04.md) — `speak_tool` … `world_model_tools`
 - [`core.tools.agent_dispatch_tool`](core.tools.agent_dispatch_tool.md)
 - [`core.tools.claude_dispatch`](core.tools.claude_dispatch.md)
 - [`core.undo`](core.undo.md)

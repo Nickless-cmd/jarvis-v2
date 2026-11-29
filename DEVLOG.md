@@ -1,4 +1,20 @@
-## 2026-11-29 — Compass navngiver opmærksomhedsfladen
+## 2026-11-29 — Ref-gate gjort virksom: nul-OID lukket, installeret kopi kan importere core
+
+**Godkendt og installeret efter Bjørns mandat.** Diffen fra `asg-3dd53f15ec584e8d` er ikke længere kun en diff.
+
+**1. Nul-OID-hullet (målt, ikke udledt).** `git branch -f main <uattribueret>` og `git update-ref refs/heads/main <uattribueret>` flyttede `main` med exit 0. Årsag: git sender `old=0000…` til `reference-transaction` når ref'en ikke er udtjekket i den kaldende klon, og hooken havde `if old == ZERO_OID or new == ZERO_OID: continue`. Fix: `_commits_entering` returnerer `(new,)` ved nul-old, og `main()` autoriserer på `new` alene (attribution ELLER eksakt integrationsrecord ELLER live origin/main; ellers fail closed). Sletning af beskyttet ref blokeres fortsat.
+
+**2. Arbejdstræet var kontamineret af min egen falsifikationstest.** Efter falsifikationsmålingen stod `if old == ZERO_OID: continue` plus et dødt `if False:`-blok tilbage i den rigtige fil i stedet for i en kopi — 4 af 7 tests fejlede derfor. Gendannet ordret fra agentens hunk; 117 passed.
+
+**3. Den installerede hook kunne ikke importere `core` (målt).** `install_git_hooks.py` kopierer scriptet til `.git/hooks/reference-transaction.jarvis.py`, hvor `_REPO_ROOT = dirname(dirname(__file__))` blev `.git`. Målt med `env -u PYTHONPATH`: `integration authorization: gate error: No module named 'core'` → fail-closed → **enhver** opdatering af `refs/heads/main` ville blive blokeret, også legitime commits. Fix: stiger ét niveau op når roden ender på `.git`. Regressionstest `test_installed_copy_resolves_repo_root_from_dot_git_hooks` kører uden `PYTHONPATH`.
+
+**4. Installeret og verificeret live.** `install_git_hooks.py --repo .` → installeret implementation md5-identisk med træets (`5524231f…`). Manuel transaktion mod uattribueret commit: `hook exit=1`, afvist med begge begrundelser.
+
+**Tests:** `tests/test_ref_gate_real_git.py`, `test_block_unattributed_ref_rewrite.py`, `test_agent_integration.py`, `test_simple_tools_command_classification.py`, `test_git_command_classification.py`, `test_integration_authorization.py` → 158 passed.
+
+**Åbent:** branch protection på GitHub og `receive.denycurrentbranch` på fjernen er stadig ikke målt; gaten dækker den lokale ref-transaktion.
+
+
 
 `compass_engine` beskriver nu bearing som «aktive loops i opmærksomhedsfladen», ikke som global sandhed (118 åbne signaler ≠ 11 opmærksomhedsbegrænsede items ≠ 0 persisterede Compass-loops). Heartbeat læste den ikke-eksisterende nøgle `open_loops` fra `build_loop_runtime_surface` (som returnerer `items`); ny `heartbeat_loop_runtime.active_attention_loops` læser `items`, og manglende `items` er «blocked» — ikke «ingen loops». Samme fejl rettet i mirror-tick (heartbeat_runtime) og to andre heartbeat-steder. Kadence urørt. Åbent: `runtime_cognitive_conductor._safe_open_loops` returnerer tom `items` ved exception (konflerer fejl med tom).
 

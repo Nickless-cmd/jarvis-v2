@@ -2,6 +2,14 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `core/services/query_language_bridge.py`
+_Bro fra Bjoerns dansk til de engelske vektorer — foer et embedding-opslag._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `normalise_for_embedding` | `(text)` | Byt danske fagord til engelske foer et embedding-opslag. | [src](../../../core/services/query_language_bridge.py#L80) |
+| function | `build_query_language_bridge_surface` | `(text=…)` | Observationsflade — hvad broen ville goere ved denne besked. | [src](../../../core/services/query_language_bridge.py#L103) |
+
 ## `core/services/quota_store.py`
 _Kvote-regnskab pr. bruger/mode med daglig nulstilling (spec §21)._
 
@@ -727,21 +735,4 @@ _Efterproev det et barn PAASTAAR — Fase 6._
 |---|---|---|---|---|
 | function | `_opsloegere` | `(context)` | Vaelg den maskine paastanden skal efterproeves PAA. | [src](../../../core/services/report_claim_guard.py#L40) |
 | function | `tjek_rapport` | `(text, *, agent_id=…, role=…, run_id=…, context=…)` | Efterproev en barne-rapports filstier og linjenumre. Kaster ALDRIG. | [src](../../../core/services/report_claim_guard.py#L83) |
-
-## `core/services/research_contract.py`
-_Typed contracts and source normalization for explicit research runs._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| class | `ResearchPolicy` | `` | — | [src](../../../core/services/research_contract.py#L30) |
-| class | `ResearchDecision` | `` | — | [src](../../../core/services/research_contract.py#L44) |
-| class | `ResearchTask` | `` | — | [src](../../../core/services/research_contract.py#L57) |
-| class | `ResearchPlan` | `` | — | [src](../../../core/services/research_contract.py#L64) |
-| class | `ResearchSource` | `` | — | [src](../../../core/services/research_contract.py#L70) |
-| class | `ResearchFinding` | `` | — | [src](../../../core/services/research_contract.py#L83) |
-| class | `ResearchContract` | `` | — | [src](../../../core/services/research_contract.py#L92) |
-| function | `_clean` | `(value)` | — | [src](../../../core/services/research_contract.py#L99) |
-| function | `canonicalize_url` | `(raw)` | — | [src](../../../core/services/research_contract.py#L103) |
-| function | `normalize_source` | `(value)` | — | [src](../../../core/services/research_contract.py#L120) |
-| function | `load_research_contract` | `(query=…)` | Load the canonical skill deterministically; fall back without hiding it. | [src](../../../core/services/research_contract.py#L137) |
 

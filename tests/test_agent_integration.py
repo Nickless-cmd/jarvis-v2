@@ -88,6 +88,8 @@ def test_a_request_binds_the_exact_diff_and_only_jarvis_asked(ig):
     assert (args["worktree_id"], args["branch"], args["base_commit"], args["files"]) == (
         wt["worktree_id"], wt["branch"], wt["base_commit"], 2)
     assert len(args["diff_sha256"]) == 64 and sorted(args["files_preview"]) == ["A ny.py", "M a.txt"]
+    assert args["target_ref"] == "refs/heads/main"
+    assert args["target_commit"] == ig.host()["head"]
     assert ig.ask(acc)["approval_id"] == r["approval_id"]                      # idempotent for samme diff
 
 
@@ -149,6 +151,38 @@ def test_the_merge_keeps_changes_made_on_main_after_the_agent_started(ig):
     assert sh("git", "show", f"{branch}:b.txt", cwd=ig.repo_) == "b - aendret paa main bagefter\n"
     assert sh("git", "show", f"{branch}:a.txt", cwd=ig.repo_).count("AGENTENS") == 1
     assert sh("git", "log", "-1", "--format=%P", branch, cwd=ig.repo_).split()[0] == new_head
+
+
+def test_head_moving_after_the_request_is_an_explicit_failure(ig):
+    acc, wt = ig.finished()
+    request = ig.ask(acc)
+    open(os.path.join(ig.repo_, "b.txt"), "w").write("main moved after approval snapshot\n")
+    sh("git", "commit", "-qam", "main moved", cwd=ig.repo_)
+
+    out = ig.human(request)
+
+    assert out["integration"]["status"] == "failed"
+    assert out["integration"]["error_code"] == "HEAD_MOVED"
+    assert f"integrate/{acc['assignment_id']}" not in ig.host()["branches"]
+    assert ig.W_.get(worktree_id=wt["worktree_id"])["status"] == "retained"
+
+
+def test_success_persists_the_exact_authorized_ref_update(ig):
+    from core.services.integration_authorization import find_authorization
+
+    acc, _ = ig.finished()
+    request = ig.ask(acc)
+    args = json.loads(request["arguments_json"])
+    out = ig.human(request)
+    merged = out["integration"]["commit"]
+
+    authorization = find_authorization(
+        repo=ig.repo_, target_ref="refs/heads/main", integrate_commit=merged
+    )
+    assert authorization is not None
+    assert authorization["approval_id"] == request["approval_id"]
+    assert authorization["diff_sha256"] == args["diff_sha256"]
+    assert authorization["integrate_commit"] == merged
 
 
 def test_the_approval_is_used_exactly_once_and_the_worktree_is_marked_integrated(ig):

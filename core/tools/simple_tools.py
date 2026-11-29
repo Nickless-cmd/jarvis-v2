@@ -33,6 +33,10 @@ from core.services.tool_result_store import get_tool_result
 from core.runtime.config import JARVIS_HOME, PROJECT_ROOT
 from core.runtime.workspace_paths import shared_dir
 from core.tools import geolocation_tools as _geo_tools
+from core.tools.git_command_classification import (
+    _READ_ONLY_GIT_SUBCOMMANDS,
+    is_read_only_git_command,
+)
 from core.tools.browser_tools import (
     BROWSER_TOOL_DEFINITIONS,
     _exec_browser_navigate,
@@ -791,8 +795,7 @@ _READ_ONLY_COMMAND_PREFIXES = [
     "grep ", "rg ", "ag ", "ack ",
     "wc ", "sort ", "uniq ", "diff ", "comm ",
     "file ", "stat ", "du ", "df ",
-    "git status", "git log", "git diff", "git show", "git branch",
-    "git remote", "git tag", "git stash list", "git rev-parse",
+    "git status", "git log", "git diff", "git show", "git rev-parse",
     "git blame", "git shortlog", "git describe",
     "pwd", "whoami", "hostname", "uname", "id ",
     "lscpu", "lshw", "lsblk", "lspci", "lsusb", "lsmod",
@@ -871,13 +874,6 @@ _BLOCKED_COMMANDS = [
     r"\bwget\b.*\|\s*bash",
     r"\bsudo\s+rm\b",
 ]
-
-
-_READ_ONLY_GIT_SUBCOMMANDS = {
-    "status", "log", "diff", "show", "branch", "remote", "tag",
-    "stash list", "rev-parse", "blame", "shortlog", "describe",
-    "ls-files", "ls-tree", "cat-file", "reflog",
-}
 
 
 #: `gh`-underkommandoer der kun LÆSER — samme form som git-sættet ovenfor.
@@ -1049,6 +1045,37 @@ def classify_command(command: str) -> str:
             return "auto"
         return "approval"
 
+    # &&-chained commands must be decided before any prefix can return for the
+    # first segment.  Each Git segment uses the same semantic classifier as a
+    # standalone invocation.
+    if "&&" in normalized:
+        def _segment_is_safe(seg: str) -> bool:
+            seg = seg.strip()
+            if not seg:
+                return True
+            if re.match(r"^cd(\s+\S+)?$", seg):
+                return True
+            for pattern in _BLOCKED_COMMANDS:
+                if re.search(pattern, seg):
+                    return False
+            for pattern in _DESTRUCTIVE_PATTERNS:
+                if re.search(pattern, seg):
+                    return False
+            if seg.startswith("git "):
+                return is_read_only_git_command(seg)
+            for prefix in _READ_ONLY_COMMAND_PREFIXES:
+                if seg.startswith(prefix) or seg == prefix.strip():
+                    return True
+            gh_m = re.match(r"gh\s+(?:-\S+\s+\S+\s+)*(\S+(?:\s+\S+)?)", seg)
+            return bool(gh_m and any(
+                gh_m.group(1).startswith(s) for s in _READ_ONLY_GH_SUBCOMMANDS
+            ))
+
+        segments = [s.strip() for s in normalized.split("&&")]
+        if all(_segment_is_safe(s) for s in segments if s):
+            return "auto"
+        return "approval"
+
     for prefix in _READ_ONLY_COMMAND_PREFIXES:
         if normalized.startswith(prefix) or normalized == prefix.strip():
             return "auto"
@@ -1067,12 +1094,10 @@ def classify_command(command: str) -> str:
             and ">" not in normalized and ";" not in normalized:
         return "auto"
 
-    # Git with flags before subcommand (e.g. git -C /path log)
-    git_match = re.match(r"git\s+(?:-\S+\s+\S+\s+)*(\S+(?:\s+\S+)?)", normalized)
-    if git_match:
-        subcmd = git_match.group(1)
-        if any(subcmd.startswith(s) for s in _READ_ONLY_GIT_SUBCOMMANDS):
-            return "auto"
+    # Git is classified by the action selected by its arguments.  The nouns
+    # branch/tag/stash/remote/reflog each contain both reads and writes.
+    if is_read_only_git_command(normalized):
+        return "auto"
 
     # `gh` — samme form som git ovenfor. Underkommandoen matches som ET PAR
     # («release view»), fordi det er parret der afgør om der læses eller
@@ -1085,34 +1110,6 @@ def classify_command(command: str) -> str:
 
     # Piped commands er afgjort ovenfor (FØR prefix-listen) — en pipe må ikke
     # nå herned og blive afgjort af sit første ord.
-
-    # &&-chained commands: classify each segment independently
-    # If ALL segments are auto or read-only, the chain is auto
-    if "&&" in normalized:
-        def _segment_is_safe(seg: str) -> bool:
-            seg = seg.strip()
-            if not seg:
-                return True
-            # Allow cd by itself (just changes dir, no side effects)
-            if re.match(r"^cd(\s+\S+)?$", seg):
-                return True
-            for pattern in _BLOCKED_COMMANDS:
-                if re.search(pattern, seg):
-                    return False
-            for pattern in _DESTRUCTIVE_PATTERNS:
-                if re.search(pattern, seg):
-                    return False
-            for prefix in _READ_ONLY_COMMAND_PREFIXES:
-                if seg.startswith(prefix) or seg == prefix.strip():
-                    return True
-            git_m = re.match(r"git\s+(?:-\S+\s+\S+\s+)*(\S+(?:\s+\S+)?)", seg)
-            if git_m and any(git_m.group(1).startswith(s) for s in _READ_ONLY_GIT_SUBCOMMANDS):
-                return True
-            return False
-
-        segments = [s.strip() for s in normalized.split("&&")]
-        if all(_segment_is_safe(s) for s in segments if s):
-            return "auto"
 
     # Sudo commands with allowlisted subcommands are auto-approved.
     # This mirrors APPROVED_SUDO_EXEC_ALLOWLIST from workspace_capabilities.py.

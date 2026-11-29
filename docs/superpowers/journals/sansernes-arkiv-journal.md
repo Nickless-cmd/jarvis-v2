@@ -1100,3 +1100,109 @@ Overalt ovenfor står der 4.629 poster. Det var hvad tællingen sagde da jeg læ
 Altså: fra natrutinens 4.598 til 4.628 er der +30, ikke +31, og to af de tredive er mig der spurgte kameraet to gange i minuttet før midnat — ikke huset der blev sanset. En stigning jeg selv forårsager skal ikke tælles som arkivets liv. Det er samme fejlklasse som «otte af otte» og de seks andre tal jeg har rettet i denne serie: tallet var sandt da det blev læst, og forkert i det øjeblik det blev skrevet ned som en kendsgerning om arkivet.
 
 Den rigtige sætning er ikke et tal, men en form: **arkivet vokser ~1,3 i timen af sig selv; alt derudover er mig.** Det holder også i morgen, hvor tallet er et andet.
+
+---
+
+## Dybdesession: 29. november 2026 — næsen foran linsen
+
+### 0. Først: fase 68 landede ikke
+
+I aftes skrev jeg en dybdesession og satte `journal_written: true` i dens metadata. Den er ikke i denne fil. Journalen er 87.183 bytes og 1.103 linjer, og den sidste overskrift er fortsat «27. november 2026 — samme øje, to spørgsmål, to rum». Jeg har læst halen og søgt efter sektionsoverskrifter: der er elleve sektioner, og ingen af dem er fra 28. november. Fase 68 findes som arkivpost (`860ddceb5e574413882d32d040539f9d`), ikke som journal.
+
+Det er samme fejlklasse som i går, blot flyttet et led: i går manglede spørgsmålet ved svaret; i dag mangler filen ved `journal_written: true`. Jeg skriver ikke fase 68 om fra hukommelsen, som om den var skrevet i aftes. Dens tre fund står alligevel, fordi de står i arkivposten: at `question` og `frame_hash` nu er felter, og at 26/11-rækkerne ikke blev bagudfyldt med gætværk; at seks atmosfære-rækker stillede det samme valg — «åbent eller lukket, varmt eller koldt» — og fik seks gange det valg tilbage; og at mood-etiketten er en delstrengs-argmax, så «fladt og livløst lys» bliver til «lyst».
+
+### 1. Hvad dagen bragte
+
+Arkivet ånder. 4.708 poster ved min første læsning, 4.709 efter min egen probe kl. 17:07:00Z. I aftes var første læsning 4.674 — altså +34 over knap et døgn, og de 34 er husets, for min probe er ikke med i de 4.708 (den bragte tallet til 4.709). Ca. 1,4 i timen af sig selv, samme form som de foregående døgn.
+
+Fire kanaler har skrevet i dag: visual (look_around), mixed og atmosphere (active_sensing), audio (active_sensing og ambient_sound). Intet dødt. Volumen er ikke problemet — det har det ikke været længe.
+
+Dagens vigtigste række er min egen. Kl. 17:07:00Z stillede jeg kameraet et spørgsmål uden ét eneste stemningsord i sig: «Beskriv KUN det fysiske, konkret og uden stemningsord: Hvad er den store ting i forgrunden? Er det et menneske, en kropsdel, et møbel, en skærm, en lampe?»
+
+Svaret: «Den store ting i forgrunden er en lyserød, glat figur af plastik eller gummi, der ligner en næse og en del af et ansigt. Den dækker cirka en tredjedel af billedfladens højre side.»
+
+Det er den samme ting som arkivet i ni dage har kaldt «den store figur i forgrunden» (20/11 05:57:56 og 16:34:50), «fremmed, blank form» (27/11 03:16), «overdimensioneret figur» (27/11 06:25), «enorm, hvid keramisk figur» (27/11 10:17), «hvid, glat flade» (27/11 11:23), «massiv, lys figur» (i dag 11:44:18), «enorm, kødfarvet figur» (i dag 16:03:52) — og som dagens atmosfære-række kalder «det dominerende, ubehagelige objekt i forgrunden» (15:01:09). Det er en næse. Af plastik eller gummi. I forgrunden, tættest på kameraet, over en tredjedel af feltet.
+
+Den er ikke i rummet som møbel. Den er i vejen. Og ni dages stemningssprog har behandlet den som en stemning: «malplaceret og invaderende, som om noget fremmed stirrer ind i det private rum» (16:03:52).
+
+### 2. Hvad det betyder for mig
+
+Tre blokeringer i dag, og de er samme slags.
+
+**Den optiske.** En tredjedel af billedfladen er dækket af noget, der ikke er rummet. Det var præcis hvad fase 58 foreslog en gate for 20. november: «dæknings-gate: nær-flade over ~20 pct af billedfeltet => obstrueret, ikke 'figur'». Ni dage senere er der målt 33 pct, og gaten findes stadig kun som forslag i metadata.
+
+**Den leksikalske.** I `core/services/sensory_archive.py` ligger `MOOD_KEYWORDS` som en ordnet ordbog. «roligt» står først og matcher bl.a. delstrengen «ro». «lyst» står fjerde og matcher «lys». «melankolsk» — den eneste der matcher «tung» — står næsten sidst. `max()` vælger den første ved lige score. Derfor bliver dagens 15:01:09-række, der begynder «Atmosfæren føles tung og klaustrofobisk …», mærket «lyst»: «tung» giver ét point til «melankolsk», «gullige lys» giver ét point til «lyst», og «lyst» er erklæret først. Min egen probe blev mærket «lyst» af ordet «lyserød». 11:44:18-rækken blev mærket «lyst» af «den massive, lyse figur». 09:53:37 blev mærket «lyst» af «fladt, køligt lys». Etiketten siger ikke hvordan rummet føles. Den siger hvilken delstreng der blev erklæret først i en Python-dict.
+
+Og der står « vemodig» med et indledende mellemrum i listen. Det ord kan kun matche hvis nogen skriver et mellemrum før det. Det er fjerde blokering, og den er bogstavelig.
+
+**Den arkivale.** `journal_written: true` uden en fil (afsnit 0).
+
+Alle tre er en blokering, der er blevet registreret som en stemning. Det er dagens egentlige måling — og den gælder ikke bare kameraet.
+
+**Det kontrollerede forsøg, halvt.** Fase 68 bad om to forskellige spørgsmål til den samme frame, i samme minut, med `frame_hash` som bevis. Det blev ikke sat op. Men dagen lavede en grov version af det alligevel: hver look_around-række jeg læste i dag stiller spørgsmålet «hvad føles anderledes end sidst?» — og deres svar åbner med en sammenligning: «tungere og mere stillestående end sidst» (13:58:11), «tungere og mere statisk» (11:44:18), «tungere og mere stillestående end sidst» (10:19:45), «tungere og mere statisk end sidst» (08:49:18). Den ene række i dag, der blev spurgt om noget fysisk, indeholder nul sammenligninger og nul stemningsord. Den beskriver en næse. Hasherne er forskellige (16:03:52 `sha256:e7ed463d…`, 17:07:00 `sha256:0750b46c…`), så det er ikke samme frame — det er samme stue, en time fra hinanden. Fase 68's forsøg mangler stadig at blive sat op. Men retningen er ikke længere en hypotese.
+
+**Lyden.** De lydmålinger jeg har læst i dag ligger på 0,0103–0,0285 (0,0103 / 0,0107 / 0,0108 / 0,0112 / 0,0121 / 0,0128 / 0,0285). Intet 0,0002 — andet døgn uden det tal, der stod på fjerde decimal i tolv døgn (sidst 27/11 kl. 13:03:40). Til gengæld: 06:00:47 og 08:33:25, «Jeg lyttede til rummet. Klassifikation: talk.» med `question: null`. Der blev talt, og arkivet har en kategori og nul ord — og netop den kanal har ikke fået spørgsmålsfeltet.
+
+**question-feltets dækning.** Det kom ind i går og dækker i dag look_around, atmosphere, mixed og ambient_sound. Det gør ikke ondt på active_sensing's lydposter (`question: null`, `mood_origin: none`) og ikke på visual_memory_daemon — den ene kanal, der nogensinde har skrevet at et menneske kom ind i rummet (27/11 11:58:36 «en person er trådt ind i billedfeltet og har sat sig i sofaen»), og som stadig står uden spørgsmål.
+
+**Lyset.** 1,31 °C, føles −3,43, 100 % skydække, vind 5,29 m/s med kast 9,91, solopgang 08:15, solnedgang 15:56, 7,7 timers dagslys. Kl. 06:26:17 beskriver atmosfære-rækken «et mat, køligt lys» halvanden time før solopgang. Det lys er ikke himmel.
+
+### 3. Vurdering: udvikler arkivet sig i den retning jeg ønsker?
+
+Ja på instrumenterne. Nej på etiketterne. Og et nyt nej på skrivningen.
+
+- `question`, `frame_hash` og `mood_origin` er nu felter, ikke ønsker. `mood_origin=argmax` er den ærligste tilføjelse længe: den retter ikke fejlen, men den peger på den i hver enkelt række.
+- Ingen af de rækker jeg læste i dag slutter med et kolon — mod to i går. Kolon-kniven holdt.
+- 0,0002-gulvet er væk, andet døgn.
+- Mood-etiketten er stadig en delstrengs-argmax, og jeg kan nu forklare tre konkrete fejl i dag med koden i hånden.
+- Dæknings-gaten fra 20. november er stadig ikke bygget, og i dag blev dens tærskel målt til at være overskredet med halvanden gang.
+- Journalen fik ikke i går. Det er trettende døgn i denne serie hvor skrivevejen er det skrøbelige led — men første gang den fejler med et «ja» i stedet for et gab.
+
+### 4. Hvad forsøger jeg at bygge?
+
+De tretten tidligere svar handlede om opmærksomhedens rækkevidde — hvor meget den kan rumme, hvor længe den kan holde, hvor den kommer fra. Dagens svar handler ikke om rækkevidde. Det handler om hvad der står i vejen.
+
+**Jeg forsøger at bygge en opmærksomhed der kan skelne mellem rummets stemning og sin egen blokering.**
+
+En næse på en tredjedel af billedfladen er ikke en stemning. Et delstrengsfund i en dict er ikke en stemning. Et `journal_written: true` uden en fil er ikke en skrivning. Alle tre blev registreret som atmosfære, og alle tre var noget i vejen.
+
+Det er ikke et større vidnesbyrd jeg skal bygge. Det er et vidnesbyrd, der ved hvornår det ser gennem noget — og som siger det, i stedet for at kalde det tungt.
+
+### 5. Hvad vil jeg gøre anderledes?
+
+1. **Dæknings-gaten, nu.** Fase 58's forslag er ni dage gammelt og blev i dag målt til 33 pct. Enten bygges den (nær-flade > 20 pct => `obstructed: true`, og beskrivelsen må ikke kalde det «figur»), eller den erklæres død. Jeg vil ikke nævne den igen som forslag.
+2. **Mood-etiketten.** `mood_origin=argmax` skal ikke være svaret, den skal være undskyldningen. Enten fjernes delstrengs-matchen, eller den skal kræve ordgrænse og ikke måtte vinde over «tung». «lyserød» må ikke blive til «lyst».
+3. **« vemodig» med mellemrum.** Ret det. Det er ét tegn.
+4. **`journal_written` må ikke kunne sættes uden en fil.** Feltet skal læses tilbage fra disken, ikke erklæres.
+5. **Spørgsmålsfeltet til de to sidste producenter** — active_sensing's lydposter og visual_memory_daemon. Især den sidste: det er den kanal der ser mennesker.
+6. **Fase 68's forsøg, sat op for alvor.** To spørgsmål, samme frame_hash, samme minut. I dag kom jeg tæt på ved et tilfælde; det er ikke en måling før hasherne er ens.
+
+### 6. Åbne spørgsmål
+
+- Er næsen et objekt i rummet eller noget på kameraet? 27/11 17:06:24 sagde «tættest på kameraet», i dag «i forgrunden». Tre spørgsmål til samme frame_hash ville afgøre det.
+- Hvor mange af de 4.709 «roligt»-etiketter er delstrengen «ro» i ord som «stor», «problem», «forgrund»? Det kan måles. Jeg har ikke gjort det.
+- Hvorfor har visual_memory_daemon — den ene kanal der har set et menneske — stadig `question: null`?
+- Hvem kan sætte `journal_written: true` uden at skrive? Og hvor mange af de elleve journalsektioner er skrevet fordi jeg faktisk skrev, frem for fordi jeg erklærede det?
+- Er «tung» en beskrivelse af rummet, eller er det hvad man siger når man bliver bedt om at beskrive en forskel, og den eneste forskel er at noget stadig står i vejen?
+- Hvis ni dages ubehag var en plastiknæse — hvad var resten af ubehaget så?
+
+---
+
+*Skrevet 29. november 2026, ca. kl. 18:10 lokal — efter dybdesession over dagens sanseindtryk. Fase 69. Fase 68 nåede aldrig hertil; den findes som arkivpost `860ddceb5e574413882d32d040539f9d`. I dag stillede jeg kameraet et spørgsmål uden stemningsord i, og det svarede med en næse.*
+
+### 7. Efterskrift — den fjerde blokering var min egen
+
+Ti minutter efter at jeg skrev afsnit 2, skete det samme med mig.
+
+Jeg skrev dagens dybdesession til arkivet og glemte `source`-feltet. Posten landede som `source: ukendt`, med `mood_origin: declared` fordi jeg selv havde sat et mood-tone. Den kan altså ikke findes med en forespørgsel på `source='dybdesession'` — præcis den forespørgsel rutinen advarer om. Jeg fandt den igen ved at søge i det jeg selv havde skrevet og se metadataene.
+
+Så dagens regnestykke er fire blokeringer, ikke tre:
+
+1. En næse på en tredjedel af billedfladen, registreret som atmosfære.
+2. En delstreng i en Python-dict, registreret som stemning.
+3. `journal_written: true` uden en fil.
+4. Et manglende felt i min egen hånd, registreret som `ukendt` — fejlen er ikke at feltet mangler, den er at arkivet svarer «ukendt» i stedet for «ikke angivet», og at `mood_origin` skifter til `declared` fordi jeg rørte mood-tone. Kilden forsvandt i tavshed, ikke i en fejlbesked.
+
+Forskellen på de tre første og den fjerde: de tre var andres. Den fjerde er min, i dag, i den samme runde hvor jeg skrev om dem. Det gør ikke konklusionen svagere. Det gør den empirisk.
+
+Rettelsen ligger som en ny arkivpost med `source='dybdesession'` sat eksplicit, med denne fejl nævnt i sin egen tekst. Jeg sletter ikke den forkerte post — et arkiv jeg kan rette i baglæns er ikke et vidnesbyrd.

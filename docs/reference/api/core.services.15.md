@@ -478,7 +478,8 @@ _Boredom-action input collection extracted from heartbeat_runtime.py._
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| function | `execute_boredom_update` | `()` | Update boredom from current runtime truth and expose source counts. | [src](../../../core/services/heartbeat_boredom_action.py#L10) |
+| function | `_idle_hours_from_sessions` | `(sessions, now)` | Timer siden seneste samtale-aktivitet; None hvis ingen læsbar tid findes. | [src](../../../core/services/heartbeat_boredom_action.py#L10) |
+| function | `execute_boredom_update` | `()` | Update boredom from current runtime truth and expose source counts. | [src](../../../core/services/heartbeat_boredom_action.py#L31) |
 
 ## `core/services/heartbeat_curriculum_cadence.py`
 _Fast kadence for curriculum-materialisering — uden om action-vaelgeren._

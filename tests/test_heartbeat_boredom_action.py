@@ -42,3 +42,71 @@ def test_unavailable_compass_degrades_to_zero_without_raising(monkeypatch) -> No
     result = module.execute_boredom_update()
 
     assert result["source_open_loop_count"] == 0
+
+
+# --- idle-kilden: regression mod brudt import (chat_session_manager fandtes ikke) ---
+import importlib
+import inspect
+import logging
+from datetime import UTC, datetime, timedelta
+
+
+def test_import_targets_exist() -> None:
+    """Hver import i modulet skal pege på et eksisterende modul OG symbol."""
+    import ast
+
+    tree = ast.parse(inspect.getsource(module))
+    for node in ast.walk(tree):
+        if isinstance(node, ast.ImportFrom) and node.module and node.module.startswith("core."):
+            mod = importlib.import_module(node.module)
+            for alias in node.names:
+                assert hasattr(mod, alias.name), f"{node.module}.{alias.name} findes ikke"
+
+
+def test_idle_hours_uses_real_session_source(monkeypatch) -> None:
+    import core.services.chat_sessions as cs
+
+    old = (datetime.now(UTC) - timedelta(hours=5)).isoformat()
+    monkeypatch.setattr(cs, "list_chat_sessions", lambda: [{"updated_at": old}])
+    monkeypatch.setattr(db, "get_latest_cognitive_compass_state", lambda: None)
+    seen = {}
+    monkeypatch.setattr(
+        boredom_engine, "update_boredom_state", lambda **kw: seen.update(kw) or {}
+    )
+    result = module.execute_boredom_update()
+    assert 4.9 < seen["idle_hours"] < 5.1
+    assert result["idle_hours_available"] is True
+
+
+def test_unreadable_idle_source_is_marked_unavailable_and_logged(monkeypatch, caplog) -> None:
+    import core.services.chat_sessions as cs
+
+    def _boom():
+        raise RuntimeError("db nede")
+
+    monkeypatch.setattr(cs, "list_chat_sessions", _boom)
+    monkeypatch.setattr(db, "get_latest_cognitive_compass_state", lambda: None)
+    monkeypatch.setattr(boredom_engine, "update_boredom_state", lambda **_k: {})
+    with caplog.at_level(logging.ERROR):
+        result = module.execute_boredom_update()
+    assert result["idle_hours_available"] is False
+    assert result["source_idle_hours"] is None
+    assert any("UNAVAILABLE" in r.message for r in caplog.records)
+
+
+def test_latest_session_is_max_not_first() -> None:
+    now = datetime.now(UTC)
+    sessions = [
+        {"updated_at": (now - timedelta(hours=30)).isoformat()},  # pinned, gammel
+        {"updated_at": (now - timedelta(hours=1)).isoformat()},
+    ]
+    assert 0.9 < module._idle_hours_from_sessions(sessions, now) < 1.1
+    assert module._idle_hours_from_sessions([], now) is None
+
+
+def test_pressure_and_compass_import_targets_exist() -> None:
+    from core.services import mood_oscillator
+    import core.runtime.db as rdb
+
+    assert callable(mood_oscillator.build_mood_oscillator_surface)
+    assert callable(rdb.get_latest_cognitive_compass_state)

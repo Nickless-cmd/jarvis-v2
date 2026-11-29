@@ -2342,6 +2342,167 @@
         "iso_utc_z"
       ]
     },
+    "agent_integration_authorizations": {
+      "digest": "2c:f0:b0:f1:47:5d:b7:9d:4b:aa:b8:4c:df:be:45:62:f8:32:a4:0e:78:d7:ba:5e:fe:3b:01:3d:e9:fd:d5:f8",
+      "schema": {
+        "columns": [
+          {
+            "name": "approval_id",
+            "type": "TEXT",
+            "nullable": true,
+            "default": null,
+            "pk": 1,
+            "hidden": 0
+          },
+          {
+            "name": "assignment_id",
+            "type": "TEXT",
+            "nullable": false,
+            "default": null,
+            "pk": 0,
+            "hidden": 0
+          },
+          {
+            "name": "consumed_at",
+            "type": "TEXT",
+            "nullable": true,
+            "default": null,
+            "pk": 0,
+            "hidden": 0
+          },
+          {
+            "name": "created_at",
+            "type": "TEXT",
+            "nullable": false,
+            "default": null,
+            "pk": 0,
+            "hidden": 0
+          },
+          {
+            "name": "diff_sha256",
+            "type": "TEXT",
+            "nullable": false,
+            "default": null,
+            "pk": 0,
+            "hidden": 0
+          },
+          {
+            "name": "integrate_commit",
+            "type": "TEXT",
+            "nullable": false,
+            "default": null,
+            "pk": 0,
+            "hidden": 0
+          },
+          {
+            "name": "repo_path",
+            "type": "TEXT",
+            "nullable": false,
+            "default": null,
+            "pk": 0,
+            "hidden": 0
+          },
+          {
+            "name": "target_commit",
+            "type": "TEXT",
+            "nullable": false,
+            "default": null,
+            "pk": 0,
+            "hidden": 0
+          },
+          {
+            "name": "target_ref",
+            "type": "TEXT",
+            "nullable": false,
+            "default": null,
+            "pk": 0,
+            "hidden": 0
+          }
+        ],
+        "indexes": [
+          {
+            "name": "idx_agent_integration_authorized_ref",
+            "unique": false,
+            "origin": "c",
+            "partial": false,
+            "parts": [
+              {
+                "column": "repo_path",
+                "descending": false,
+                "key": true
+              },
+              {
+                "column": "target_ref",
+                "descending": false,
+                "key": true
+              },
+              {
+                "column": "integrate_commit",
+                "descending": false,
+                "key": true
+              },
+              {
+                "column": null,
+                "descending": false,
+                "key": false
+              }
+            ],
+            "sql": "CREATE INDEX idx_agent_integration_authorized_ref ON agent_integration_authorizations(repo_path, target_ref, integrate_commit)"
+          },
+          {
+            "name": "sqlite_autoindex_agent_integration_authorizations_1",
+            "unique": true,
+            "origin": "pk",
+            "partial": false,
+            "parts": [
+              {
+                "column": "approval_id",
+                "descending": false,
+                "key": true
+              },
+              {
+                "column": null,
+                "descending": false,
+                "key": false
+              }
+            ],
+            "sql": null
+          },
+          {
+            "name": "sqlite_autoindex_agent_integration_authorizations_2",
+            "unique": true,
+            "origin": "u",
+            "partial": false,
+            "parts": [
+              {
+                "column": "repo_path",
+                "descending": false,
+                "key": true
+              },
+              {
+                "column": "target_ref",
+                "descending": false,
+                "key": true
+              },
+              {
+                "column": "integrate_commit",
+                "descending": false,
+                "key": true
+              },
+              {
+                "column": null,
+                "descending": false,
+                "key": false
+              }
+            ],
+            "sql": null
+          }
+        ]
+      },
+      "created_at_formats": [
+        "unobserved"
+      ]
+    },
     "agent_leases": {
       "digest": "75:b6:96:b8:26:76:1b:f6:24:d7:17:cb:79:2f:e6:52:df:8d:d7:18:e8:c9:cd:3c:02:dc:51:ed:4e:81:10:4f",
       "schema": {
@@ -10385,7 +10546,7 @@
         ]
       },
       "created_at_formats": [
-        "iso_utc_offset"
+        "unobserved"
       ]
     },
     "cheap_lane_admission_state": {

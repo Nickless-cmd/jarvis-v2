@@ -28,6 +28,40 @@ overflade og dumpede pacet tekst da sløret faldt.
 | F4 fold lukker ved terminal, svar paces synligt | OK | OK |
 | F6 åbne → lukke → åbne, indhold vender tilbage | OK | OK |
 
+**RETTET 29/11-2026 — tabellen OVENFOR er ugyldig som evidens.** Den blev
+skrevet før målingen kunne skelne de to modes, og de fire rækker dækkede ikke
+det samme i dem. F2/F3 blev målt med `textContent` og attribut-læsning, som
+hverken beviste synlighed, placering eller identitet, og `0 === 0` på eksterne
+runder kunne bestå fordi fixturen slet ikke havde nogen. Tabellen står tilbage
+som historik; den gældende evidens er tabellen nedenfor. Den faktiske kørsel (`node src/harness/maal-samlet.mjs [chat]`) giver nu:
+
+| Krav | Code | Chat |
+|---|---|---|
+| F1 intern R1-række lander synligt før B | OK | **N/A** |
+| F2 aktiv linje fader ud (målt opacity-kurve) | OK | **N/A** |
+| F2b hide → round på SAMME node | OK | **N/A** |
+| F2/F3 ingen aktiv linje synlig under pacing | OK | OK |
+| F3b aktiv linje fader ind efter B | OK | OK |
+| F4 fold lukker, svar vokser synligt | OK | OK |
+| F5/F6/F7/F8 eksterne runder, fold, genåbning, gemt besked | OK | OK |
+
+**Hvorfor N/A og ikke OK:** chat mode tegner ingen runde-elementer under
+turen. Målt med `probe-chat-struktur.mjs` 29/11-2026: ved trin 3 og 4 er
+`.chat-flow-work-details`, `.rv-arbejdsrunde` og `.chat-flow-runde` alle
+tomme — der findes kun én `.chat-flow-round` (den aktive linje) og én
+`.chat-flow-live-synthesis`. De interne runder monteres først når folden
+åbnes bagefter (F7 finder dem: 3 i DOM). F1/F2/F2b måler derfor en struktur
+chat mode ikke har mens turen kører, og kan hverken bestå eller fejle der.
+Det er en **ugyldig måling i den mode** — ikke en fejl i koden, og ikke en
+grøn garanti.
+
+**Historik, bevaret med vilje:** den første udgave af F2 krævede at én
+mærket node forblev usynlig gennem HELE B. Det er den forkerte kontrakt —
+den efterladte runde SKAL lande synligt (demoens `hide() → round()`). Den
+blev derfor målt på klasseniveau i stedet. F4's chat-vækst målte `ord`, som
+nulstilles ved syntese-skift (347 → 137 midt i fold-animationen) og blev læst
+som et synligt tab; den måler nu samlet malet tekst (295 → 921 monotont).
+
 **TEST RETTET:** `usePacingWorkLine.test.tsx` (tre tests, ingen tærskel),
 `MessageRow.codeRoundPacing.test.tsx` (øjeblikkelig synlighed),
 `ChatFlowPresentation.pacing.test.tsx` (to tests: fade straks; hold skjult når
@@ -63,8 +97,9 @@ Testen kræver nu det modsatte gennem syntesen og en ny overgang ved næste rund
 som serveren sender den. Uden det kunne harnessen ikke se oscillationen: den
 leverede hver syntese som ÉN færdig blok.
 
-**VERIFICERET:** fuld suite 474 filer / 3.677 tests grøn; `tsc` ren; begge builds
-grønne.
+**VERIFICERET:** fuld suite (`npx vitest run`) 496 filer / 3.800 tests grøn;
+`tsc --noEmit` ren; begge builds grønne. Det tidligere tal her (474 / 3.677) var
+målt med en anden kommando og er ikke det inventar repoet faktisk har.
 
 ## 2026-11-28 — Foldet tager synteserne, ikke kun runderne (code mode)
 
@@ -790,7 +825,7 @@ requirement produced exit 1 with exactly that requirement named.
 
 **Verification.**
 - `node_modules/.bin/tsc --noEmit`: 0 errors.
-- Full Desk suite: 496 test files passed, 12 skipped; 3,799 tests passed, 33
+- Full Desk suite: 496 test files passed, 12 skipped; 3,800 tests passed, 33
   skipped; 0 failed.
 - `npm run build:renderer` and `npm run build:web`: both exit 0.
 - Chromium acceptance (`maal-ekstra-runde.mjs`): PASSED. Answer node and its

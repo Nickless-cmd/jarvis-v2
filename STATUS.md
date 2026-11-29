@@ -26,6 +26,15 @@ Measured in Chromium through `MessageRow` → `ChatFlowPresentation` /
   600/1,500 ms delta pauses; hidden when the next round arrives mid-synthesis; fold
   closes on the terminal block while the answer paces visibly; open → close → open
   restores the internal content and external rounds.
+- **What the two modes can and cannot prove.** Chat mode draws no round elements
+  during the turn — `.chat-flow-work-details` and `.chat-flow-runde` are mounted only
+  when the fold opens afterwards. The internal-round landing and active-line identity
+  checks (F1/F2/F2b) are therefore **N/A in chat mode**, not green: they measure a
+  structure chat does not have while the turn runs. The class-level checks (no active
+  line visible while pacing, fade-in after, fold, external rounds, reopen, saved
+  message) are measured and green in both modes.
+- **External rounds.** The fixture carries R3 and R4 after the terminal delivery, so
+  F5/F6/F7 assert on a real count (`antal=2`) rather than on `0 === 0`.
 
 ## Desk: active round line fades for the synthesis, not for the pacer catching up (2026-11-28)
 
@@ -48,8 +57,8 @@ arriving as **deltas** the way the server sends it.
   become visible as soon as the pacer caught up — that coupling *is* the defect. It
   now requires the opposite through the synthesis and a new transition at the next
   round.
-- **Evidence:** `src/harness/maal-delta-fade.mjs`; Desk suite 474 files / 3.677
-  tests green, `tsc` clean, both builds green.
+- **Evidence:** `src/harness/maal-samlet.mjs`; Desk suite 496 files / 3.800
+  tests green (`npx vitest run`), `tsc` clean, both builds green.
 - **Open:** real SSE end-to-end and the remaining six accept scenarios in §8.
 
 ## Desk: late rounds keep their place, active line hands over on fade end (2026-11-27)
@@ -342,7 +351,7 @@ package publication, or service restart.
   second owner of the chronology.
 - The main fold still coordinates with the first visible terminal text, and
   pacing continues naturally after the transport ends.
-- Verification: 496 Desk test files passed (3,799 tests, 0 failed);
+- Verification: 496 Desk test files passed (3,800 tests, 0 failed);
   `tsc --noEmit` clean; renderer and web builds exit 0; Chromium acceptance
   measurement passes with node stability, correct tail placement, no double
   ownership, continuous height glide and unmount after the turn.

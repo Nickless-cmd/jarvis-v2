@@ -1,10 +1,30 @@
 /**
- * BROWSER-HARNESS — rundernes visuelle livscyklus i BEGGE tilstande, gennem den
- * produktions-komponent der faktisk tegner en besked (`MessageRow`).
+ * BROWSER-HARNESS — den godkendte HTML-demos livscyklus, gennem den komponent
+ * der faktisk tegner en besked (`MessageRow`).
  *
- * `?mode=chat|code`. Forløbet er Syntese A → Runde 1 → Syntese B → Runde 2 →
- * Syntese C. `window.__trin(n)` ruller serveren frem, `window.__persisteret()`
- * remounter som en gemt besked (ingen pacing, ingen streaming).
+ * ## Kontrakten er demoen, ikke min fortolkning
+ *
+ * `~/Hentet/jarvis-livscyklus.html` (Bjørns maskine) er acceptkontrakten.
+ * Dens `run()` er læst ord for ord, og rækkefølgen er:
+ *
+ *   Syntese A → R1 → Syntese B → R2 → [hovedfold lukker] → Slutbesked
+ *     → R3 → Syntese C → R4 → Syntese D → tur afsluttet
+ *
+ * Demoen viser med sin `cycle()` præcis fire trin pr. runde:
+ *
+ *   hide()   → den aktive rundelinje fader ud (260 ms)
+ *   round()  → den EFTERLADTE runde lander som en synlig række på sin plads
+ *   text()   → syntesen paces ord for ord, mens den aktive linje er skjult
+ *   show()   → den aktive linje fader ind igen med NÆSTE etiket
+ *
+ * R3/R4/C/D ligger EFTER den terminale leverance. Demoen holder dem synlige
+ * hele turen og folder dem først væk ved tur-slut (`external.forEach(closed)`).
+ * Uden dem kan en måling af «eksterne runder foldes væk» bestå på `0 === 0`.
+ *
+ * `?mode=chat|code`. `window.__trin(n)` ruller serveren frem,
+ * `window.__delta(i, n)` klipper blok `i` til `n` tegn (delta-ankomst),
+ * `window.__serverSlut()` afslutter turen, `window.__persisteret()` remounter
+ * som en gemt besked (ingen pacing, ingen streaming).
  *
  * Køres med `npx vite --port 5299` → `/src/harness/rundelivscyklus.html?mode=code`.
  */
@@ -20,15 +40,25 @@ import type { ContentBlock } from '../lib/sseProtocol'
 localStorage.setItem(RAEKKE_KEY, '1')
 const mode = new URLSearchParams(location.search).get('mode') === 'chat' ? 'chat' : 'code'
 const LEN = Number(new URLSearchParams(location.search).get('len') ?? 4)
-// A er altid kort: så er paceren færdig med den når R1 ankommer, og R1 er synlig som aktiv linje.
-// B og C er lange (`len`): de pacer længe nok til at fadet og overdragelsen kan observeres.
+
+// A er kort: paceren er færdig med den når R1 ankommer, så R1 bliver synlig
+// som aktiv linje. B og de øvrige er lange (`len`): de pacer længe nok til at
+// fadet, overdragelsen og fold-animationen kan observeres frame for frame.
 const lang = (navn: string) => `${navn}. ` + 'Dette er en lang syntese der skal pace gennem flere sekunder. '.repeat(navn === 'SYNTESE-A' ? 4 : LEN)
-const tool = (id: string): ContentBlock => ({ type: 'tool_use', id, name: 'bash', input: { command: `echo ${id}` }, status: 'done', result: 'ok' })
+// `roundComplete` er RUNTIME-BEVISET for at alle kallene i runden er afsluttet
+// (`round_complete`-eventet). Uden det i fixturen blev den produktionsgren der
+// læser det, aldrig prøvet — og en måling af «linjen bliver skjult gennem
+// syntesen» kunne bestå på et felt der aldrig var sat. Runtime sender det for
+// R1's kald før syntese B ankommer, så fixturen skal gøre det samme.
+const tool = (id: string, complete = false): ContentBlock => ({
+  type: 'tool_use', id, name: 'bash', input: { command: `echo ${id}` },
+  status: 'done', result: 'ok', roundComplete: complete,
+})
+
 // KUN SLUTBESKEDEN ER TERMINAL (28/11-2026). Fixturen stemplede før Syntese-A
 // som `final_answer`, og så målte harnessen en verden hvor den FØRSTE syntese
-// var slutsvaret: alt efter den faldt ud af folden. Runtime stemplet i
-// virkeligheden kun den terminale leverance med `delivery: 'terminal'`, og
-// synteserne før den hører til i folden. Fixturen følger nu den kontrakt.
+// var slutsvaret: alt efter den faldt ud af folden. Runtime stempler i
+// virkeligheden kun den terminale leverance med `delivery: 'terminal'`.
 const text = (navn: string, terminal = false): ContentBlock => ({
   type: 'text', text: lang(navn), phase: terminal ? 'final_answer' : 'commentary',
   code_answer_protocol: 1,
@@ -36,13 +66,18 @@ const text = (navn: string, terminal = false): ContentBlock => ({
   // (`codeAnswerStarted`). Uden det stod `svarBegyndt` falsk for evigt, folden
   // blev aldrig lukket, og harnessen målte en verden hvor terminal-pacingen
   // altid kørte foran fold-animationen — målt 28/11-2026: `aaben=true`,
-  // `ydreO=1.00` gennem hele trin 6. Målingen af «pacing bag fold-animation»
-  // var derfor ugyldig, ikke grøn.
+  // `ydreO=1.00` gennem hele trin 6. Målingen var derfor ugyldig, ikke grøn.
   ...(terminal ? { delivery: 'terminal' as const, code_answer_start: true } : {}),
 })
-const ALLE: ContentBlock[] = [tool('r0'), text('SYNTESE-A'), tool('R1'), text('SYNTESE-B'), tool('R2'), text('SYNTESE-C', true)]
-// trin → antal blokke serveren har sendt (1 = kun arbejde, 2 = slutbeskeden begynder)
-const ANTAL = [0, 1, 2, 3, 4, 5, 6]
+
+// Indeks:  0     1            2    3            4    5          6    7    8    9
+const ALLE: ContentBlock[] = [
+  tool('r0'), text('SYNTESE-A'), tool('R1'), text('SYNTESE-B'), tool('R2'),
+  text('SLUTBESKED', true),
+  tool('R3'), text('SYNTESE-C'), tool('R4'), text('SYNTESE-D'),
+]
+// trin → antal blokke serveren har sendt
+const ANTAL = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
 
 function Harness() {
   const [trin, setTrin] = useState(0)
@@ -61,6 +96,12 @@ function Harness() {
   const [klippet, setKlippet] = useState<Record<number, number>>({})
   w.__delta = (i: number, n: number) => setKlippet((d) => ({ ...d, [i]: n }))
   w.__nulstilDelta = () => setKlippet({})
+  // Blokkens FULDE længde — så målingen kan afgøre «paceren er bagud» mod det
+  // target der faktisk gælder, i stedet for at gætte ud fra DOM'en.
+  w.__fuld = (i: number) => {
+    const b = ALLE[i]
+    return b && b.type === 'text' ? b.text.length : 0
+  }
   const blocks = ALLE.slice(0, ANTAL[trin]).map((b, i) => {
     const n = klippet[i]
     return n === undefined || b.type !== 'text' ? b : { ...b, text: b.text.slice(0, n) }

@@ -14,7 +14,7 @@ def _isolated(tmp_path, monkeypatch):
     monkeypatch.setattr(cr.event_bus, "publish", lambda *a, **k: None)
 
 
-def _run_cognitive(monkeypatch, user_message, full_user_message="", user_id=""):
+def _run_cognitive(monkeypatch, user_message, full_user_message=None, user_id=""):
     from core.services import visible_runs as vr
 
     vr._register_consent_from_run(
@@ -122,3 +122,51 @@ def test_dedup_keeps_change_and_revocation():
     cr.register_from_message("Du skal altid svare på dansk.", user_id="u1")
     b = cr.register_from_message("Du skal altid svare på engelsk.", user_id="u1")
     assert a["repeat_count"] == 2 and b["consent_id"] != a["consent_id"] and len(cr._ENTRIES) == 2
+
+
+# --- Indsat tredjepartstekst er aldrig en regel om Jarvis --------------------
+PASTED = "Du skal aldrig bruge emojis i dine svar, og stop med at spørge om lov."
+
+
+def test_own_text_without_pastes_strips_marker_and_flags_paste():
+    from core.services.paste_store import own_text_without_pastes
+
+    assert own_text_without_pastes("stop med at spørge om det") is None  # ingen paste
+    assert own_text_without_pastes("[paste:deadbeefdeadbeef +4 linjer]") == ""
+    assert own_text_without_pastes("læs [paste:abc123 +4 linjer] tak") == "læs  tak"
+
+
+def test_pure_paste_is_not_registered(monkeypatch):
+    """Maalt: indsat ChatGPT-besked blev cns-…, kind=avoid. Ren paste → intet af hans eget."""
+    from core.services.paste_store import own_text_without_pastes
+
+    own = own_text_without_pastes("[paste:deadbeefdeadbeef +1 linjer]")
+    # ekspanderet user_message (preview) indeholder den indsatte tekst
+    _run_cognitive(monkeypatch, PASTED[:64], own, "u1")
+    assert cr._ENTRIES == []
+
+
+def test_direct_instruction_still_registered_without_paste(monkeypatch):
+    from core.services.paste_store import own_text_without_pastes
+
+    msg = "stop med at spørge om det"
+    assert own_text_without_pastes(msg) is None  # → consent_text ikke sat
+    _run_cognitive(monkeypatch, msg, msg, "u1")
+    assert [e["kind"] for e in cr._ENTRIES] == ["avoid"]
+
+
+def test_own_instruction_next_to_paste_registers_but_paste_does_not(monkeypatch):
+    from core.services.paste_store import own_text_without_pastes
+
+    own = own_text_without_pastes("Du skal altid svare på dansk. [paste:abc123 +9 linjer]")
+    _run_cognitive(monkeypatch, "x", own, "u1")
+    stmts = " ".join(e.get("statement", "") for e in cr._ENTRIES)
+    assert len(cr._ENTRIES) == 1 and "dansk" in stmts and "emojis" not in stmts
+
+
+def test_outcomes_prefers_consent_text_over_expanded_user_message():
+    import inspect
+
+    from core.services import visible_runs_outcomes as vo
+
+    assert "consent_text" in inspect.getsource(vo._persist_visible_run_outcome)

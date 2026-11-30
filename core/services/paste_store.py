@@ -159,6 +159,20 @@ def expand_paste_references(content: str) -> str:
     return PASTE_REFERENCE_RE.sub(_sub, raw)
 
 
+def own_text_without_pastes(content: str) -> str | None:
+    """Brugerens EGNE ord: beskeden uden paste-referencerne.
+
+    Indsat tekst er tredjepartstekst (en ChatGPT-besked, en log, en artikel) og
+    kan aldrig vaere en regel om Jarvis. Referencen er det strukturerede maerke
+    — ekspansionen sletter det, saa ejerskabet laeses HER, foer den sker.
+    Returnerer None naar der ingen reference er (= hele beskeden er hans egen).
+    """
+    raw = str(content or "")
+    if not PASTE_REFERENCE_RE.search(raw):
+        return None
+    return PASTE_REFERENCE_RE.sub("", raw).strip()
+
+
 def paste_inline_to_model_enabled() -> bool:
     """Flag: skal modellen se den FULDE paste-tekst (default ON) eller referencen (OFF)?
 

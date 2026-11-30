@@ -1,6 +1,6 @@
 # Codebase API reference
 
-Generated per-package reference for `core/`+`apps/`+`scripts/`. 19356 functions/methods, 54% with docstrings. Undocumented public functions: see [`DOCSTRING_COVERAGE.md`](../DOCSTRING_COVERAGE.md).
+Generated per-package reference for `core/`+`apps/`+`scripts/`. 19357 functions/methods, 54% with docstrings. Undocumented public functions: see [`DOCSTRING_COVERAGE.md`](../DOCSTRING_COVERAGE.md).
 
 **Convention (code ↔ doc):** a module `<pkg>/<mod>.py` is documented on the page for its package (`docs/reference/api/<dotted pkg>[.chunk].md`), section `## \`<pkg>/<mod>.py\``. Each entry links back to the source at `file#Lline`.
 
@@ -43,29 +43,29 @@ Generated per-package reference for `core/`+`apps/`+`scripts/`. 19356 functions/
 - [`core.services.08`](core.services.08.md) — `central_trace` … `child_authority`
 - [`core.services.09`](core.services.09.md) — `child_failure_signal` … `conflict_resolution`
 - [`core.services.10`](core.services.10.md) — `connections` … `curiosity_budget`
-- [`core.services.11`](core.services.11.md) — `curiosity_consolidation` … `desk_render_capability`
-- [`core.services.12`](core.services.12.md) — `desktop_notifications` … `dream_session_lessons`
-- [`core.services.13`](core.services.13.md) — `dreaming_session` … `experience_episodes`
-- [`core.services.14`](core.services.14.md) — `experience_substrate` … `gate_proactivity`
-- [`core.services.15`](core.services.15.md) — `gate_review` … `heartbeat_provider_fallback`
-- [`core.services.16`](core.services.16.md) — `heartbeat_purpose` … `inner_voice_daemon`
-- [`core.services.17`](core.services.17.md) — `inner_voice_notifier` … `llm_json`
-- [`core.services.18`](core.services.18.md) — `llm_pricing` … `memory_write_policy`
-- [`core.services.19`](core.services.19.md) — `memory_write_queue` … `notifikationer`
-- [`core.services.20`](core.services.20.md) — `notifikationer_hydrering` … `permission_axes`
-- [`core.services.21`](core.services.21.md) — `permission_classifier` … `projection_guard`
-- [`core.services.22`](core.services.22.md) — `projection_runtime` … `push_dispatcher`
-- [`core.services.23`](core.services.23.md) — `pushback` … `repo_index`
-- [`core.services.24`](core.services.24.md) — `report_claim_guard` … `run_guard`
-- [`core.services.25`](core.services.25.md) — `run_message_provenance` … `seed_system`
-- [`core.services.26`](core.services.26.md) — `selective_attention` … `session_boot_reconciler`
-- [`core.services.27`](core.services.27.md) — `session_context_resolve` … `signal_tracking_framework`
-- [`core.services.28`](core.services.28.md) — `silence_detector` … `system_cartographer`
-- [`core.services.29`](core.services.29.md) — `tanke_resume` … `tool_lexical_match`
-- [`core.services.30`](core.services.30.md) — `tool_lifecycle_hooks` … `verification_gate`
-- [`core.services.31`](core.services.31.md) — `verification_gate_telemetry` … `visible_run_journal`
-- [`core.services.32`](core.services.32.md) — `visible_run_outcome_state` … `voice_daemon`
-- [`core.services.33`](core.services.33.md) — `wake_gateway` … `world_model_signal_tracking`
+- [`core.services.11`](core.services.11.md) — `curiosity_consolidation` … `desk_pacing_capability`
+- [`core.services.12`](core.services.12.md) — `desk_render_capability` … `dream_motif_daemon`
+- [`core.services.13`](core.services.13.md) — `dream_session_lessons` … `experience_correction_listener`
+- [`core.services.14`](core.services.14.md) — `experience_episodes` … `gate_privacy`
+- [`core.services.15`](core.services.15.md) — `gate_proactivity` … `heartbeat_phases`
+- [`core.services.16`](core.services.16.md) — `heartbeat_provider_fallback` … `inner_visible_support_signal_tracking`
+- [`core.services.17`](core.services.17.md) — `inner_voice_daemon` … `living_heartbeat_cycle`
+- [`core.services.18`](core.services.18.md) — `llm_json` … `memory_tattoos`
+- [`core.services.19`](core.services.19.md) — `memory_write_policy` … `notification_router`
+- [`core.services.20`](core.services.20.md) — `notifikationer` … `periodic_jobs_scheduler`
+- [`core.services.21`](core.services.21.md) — `permission_axes` … `projection_drift`
+- [`core.services.22`](core.services.22.md) — `projection_guard` … `published_files`
+- [`core.services.23`](core.services.23.md) — `push_dispatcher` … `repetition_guard`
+- [`core.services.24`](core.services.24.md) — `repo_index` … `run_follow`
+- [`core.services.25`](core.services.25.md) — `run_guard` … `security_guard`
+- [`core.services.26`](core.services.26.md) — `seed_system` … `session_binding`
+- [`core.services.27`](core.services.27.md) — `session_boot_reconciler` … `signal_surface_router`
+- [`core.services.28`](core.services.28.md) — `signal_tracking_framework` … `svar_tempo`
+- [`core.services.29`](core.services.29.md) — `system_cartographer` … `tool_intent_runtime`
+- [`core.services.30`](core.services.30.md) — `tool_lexical_match` … `value_formation`
+- [`core.services.31`](core.services.31.md) — `verification_gate` … `visible_run_interruption`
+- [`core.services.32`](core.services.32.md) — `visible_run_journal` … `voice_curator`
+- [`core.services.33`](core.services.33.md) — `voice_daemon` … `world_model_signal_tracking`
 - [`core.services.decision_triggers`](core.services.decision_triggers.md)
 - [`core.services.prompt_sections.01`](core.services.prompt_sections.01.md) — `__init__` … `visible_capability_truth`
 - [`core.services.prompt_sections.02`](core.services.prompt_sections.02.md) — `workspace_files` … `workspace_files`

@@ -424,6 +424,17 @@ def build_cognitive_state_for_prompt(*, compact: bool = False, force: bool = Fal
         parts.append(f"[SELF] {self_anchor}")
         sources_used.append("self_anchor")
 
+    try:
+        from core.services.curriculum_prompt import (
+            build_learning_curriculum_prompt_section,
+        )
+        curriculum_line = build_learning_curriculum_prompt_section()
+        if curriculum_line:
+            parts.append(curriculum_line)
+            sources_used.append("learning_curriculum")
+    except Exception as exc:
+        logger.warning("cognitive_state_assembly: curriculum kunne ikke laeses: %s", exc)
+
     # --- Narrativ embodied state (LLM-grounded in real embodied state) ---
     narrativ_body = future_embodied.result()
     if narrativ_body:

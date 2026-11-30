@@ -91,7 +91,6 @@ const text = async (value, { answer = false, terminal = false, chunks = 1, uneve
   await event({ type: 'content_block_stop', index: i })
 }
 const stop = async () => event({ type: 'message_delta', delta: { stop_reason: 'end_turn' }, usage: { input_tokens: 10, output_tokens: 200, cache_hit_tokens: 0, cache_miss_tokens: 0 } }, { type: 'message_stop' })
-const roundNode = () => page.locator('.rv-arbejdsrunde').first()
 const roundsData = () => page.evaluate(() => [...document.querySelectorAll('.rv-arbejdsrunde')].map((e) => ({ id: window.__life.id(e), state: e.dataset.roundState, h: e.getBoundingClientRect().height, icon: !!e.querySelector('.rv-arbejdsikon'), text: e.textContent })))
 
 await reset('one-tool')

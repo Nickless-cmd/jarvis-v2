@@ -357,12 +357,22 @@ export const MarkdownBlok = memo(function MarkdownBlok({
  *  ikke de sidste ords animation ved at skifte til færdig-render. */
 export const HALE_AFVIKLING_MS = 500
 
-export function MarkdownRenderer({ text, streaming, hale = streaming }: {
+export function MarkdownRenderer({ text, streaming, hale = streaming, bevarBlokke = false }: {
   text: string
   streaming: boolean
   /** Ruller teksten stadig? Sand mens paceren indhenter efter `message_stop`.
    *  Standard: følger `streaming`, så en persisteret besked aldrig farves. */
   hale?: boolean
+  /** Code Mode: hold blok-opdelingen stabil efter streamens slutning, så
+   *  svarparagraffen beholder sin komponent- og DOM-identitet.
+   *
+   *  MÅLT 30/11-2026 (isolerede kontroller A/B/C): det er BLOK-STRUKTUREN
+   *  (N nøglede blokke → én unøglet), ikke rehype-plugin-sættet, der
+   *  remounter `<p>`. Med stabil blok-struktur overlever paragraffen også når
+   *  plugin-sættet skifter; med skiftende blok-struktur remountes den.
+   *  Udeladt = den gamle adfærd (ét samlet parse ved slutning), som Chat Mode
+   *  og de øvrige flader beholder. */
+  bevarBlokke?: boolean
 }) {
   // Afvikling: hale true→false i samme instans. Afledt tilstand under
   // render (ikke i en effekt), så der ikke nås en færdig-render imellem, som
@@ -415,7 +425,10 @@ export function MarkdownRenderer({ text, streaming, hale = streaming }: {
   // Under streaming: blokke, så kun den sidste (levende) parses ved hver
   // delta (lib/markdownBlokke). Færdig tekst: ét samlet parse — det er den
   // endelige gengivelse, og blokdelingen skal aldrig kunne ændre den.
-  const blokke = useMemo(() => (levende ? delIBlokke(md) : null), [md, levende])
+  const blokke = useMemo(
+    () => ((levende || bevarBlokke) ? delIBlokke(md) : null),
+    [md, levende, bevarBlokke],
+  )
   if (!blokke) return <MarkdownBlok md={md} />
   // Kun den SIDSTE blok er levende — de øvrige er frosne og færdige. Det er
   // samme antagelse delIBlokke selv bygger på (kun halen parses igen). Derfor

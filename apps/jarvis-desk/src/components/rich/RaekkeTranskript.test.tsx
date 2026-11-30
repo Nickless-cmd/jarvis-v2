@@ -758,8 +758,11 @@ describe('RaekkeTranskript', () => {
 
   it('viser grønne og røde diff-tal på den foldbare arbejdsrække', () => {
     const redigering: ContentBlock[] = [
+      // To kald af SAMME værktøj i samme tur: id'et er kaldets identitet, så
+      // de skal være forskellige (serveren giver dem hvert sit). Ellers deler
+      // de React-nøgle og React advarer om `edit_file-1`.
       kald('edit_file', { path: 'a.ts', old_text: 'a', new_text: 'a\nb' }),
-      kald('edit_file', { path: 'b.ts', old_text: 'c', new_text: 'c\nd\ne' }),
+      { ...kald('edit_file', { path: 'b.ts', old_text: 'c', new_text: 'c\nd\ne' }), id: 'edit_file-2' },
       tekst('Rettet.'),
     ]
     const { container, rerender } = render(<RaekkeTranskript blocks={redigering} streaming />)

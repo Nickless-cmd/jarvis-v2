@@ -1,3 +1,12 @@
+## 2026-11-30 — Code Mode lifecycle: paragraph continuity measured and fixed
+
+- **Root cause measured, not assumed:** the answer paragraph was remounted by the block split (`blokke → null`), not by the rehype plugin set. Three isolated controls (A/B/C) separated the two variables.
+- **`bevarBlokke` is a Code Mode-only flag** on `MarkdownRenderer`/`BlocksRenderer`/`BlockView`. Chat Mode, Native Mobile and pacing are untouched.
+- **PWA harness: 26/26 checks OK**, including `live to saved retains answer paragraph` and `answer paragraph survives late merge`; 0 renderer errors; all negative controls green.
+- **Duplicate `edit_file-1` key fixed** in the test fixture (production already keys on the call id).
+- **Desk Electron: NOT verified.** `firstWindow` times out even with forced x11-ozone. Remaining blocker for the Desk half of the visual acceptance.
+- Not pushed, not merged. Production standard unchanged.
+
 # Feature status
 
 The repository-wide status source remains

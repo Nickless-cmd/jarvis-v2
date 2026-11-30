@@ -175,7 +175,7 @@ function CodeAssistantTranscript({ blocks, density, streaming, finalAnswerStarte
         beskedId={beskedId} runId={runId} turId={turId} config={config} rundeEtiketter={rundeEtiketter}
         elapsedMs={elapsedMs} tokens={tokens} varighedSekunder={varighedSekunder}
         skjulAktivRunde={skjulAktivRunde} workingStep={workingStep} />
-    : <BlocksRenderer blocks={paced} density={density} streaming={streaming} hale={svarRuller}
+    : <BlocksRenderer blocks={paced} density={density} streaming={streaming} hale={svarRuller} bevarBlokke
         rundeEtiketter={rundeEtiketter} tankeResumeer={tankeResumeer}
         beskedId={beskedId} config={config} />
 }

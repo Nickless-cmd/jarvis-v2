@@ -1,3 +1,13 @@
+## 2026-11-30 — Answer-paragraph continuity: the cause was the block split, not the plugin set
+
+**Every claim below was measured in real Chromium before it was written.**
+
+- **The remount came from `blokke → null`, not from the rehype plugin set.** Three isolated controls rendered the same finished text through `MarkdownRenderer`'s two paths: A kept the block split stable while the plugin set changed, B kept the plugin set stable while the block split changed, C kept both stable. A and C preserved the `<p>` node identity (`SAMME=true`); B remounted it (`SAMME=false`). So the paragraph was never remounted by `rehypeStreamingTextTail` being added or removed — it was remounted because the finished text switched from N keyed `MarkdownBlok` children to one unkeyed `MarkdownBlok`.
+- **The fix is scoped to Code Mode.** `MarkdownRenderer` takes `bevarBlokke` (default `false`); when set, `blokke` is never `null`, so the block structure stays identical across the stream ending. `BlocksRenderer` and `BlockView` thread the flag through, and only the Code Mode paths set it (`MessageRow`'s Code transcript, `RaekkeTranskript`'s two renderers). Chat Mode, the other surfaces and the global streaming renderer keep the old single-parse final render unchanged.
+- **Both paragraph-continuity checks are green in PWA.** `live to saved retains answer paragraph` and `answer paragraph survives late merge` failed before; after the change the harness reports 26/26 checks OK, 0 renderer errors, and all six negative controls (duplicate, blink, remount, continuity, resurrection, jump) still detect their targets.
+- **The duplicate `edit_file-1` key was a fixture artefact, not a product key.** Production keys on the tool call's own id (`ToolGroupCard key={t.id}`, `RaekkeTranskript e.blok.id`). The test helper gave every call the id `${navn}-1`, so two `edit_file` calls in one round shared a key. The fixture now gives the second colliding call its own id; the React warning is gone and all 56 tests in the file pass.
+- **Desk Electron is still blocked.** The harness never receives a window: `electronApplication.firstWindow: Timeout 30000ms`. Forcing `--ozone-platform=x11` and `--disable-gpu` in the generated Electron main did not help. Desk is therefore NOT verified against the same event sequence — only PWA is. The honest status is one client green, one blocked.
+
 ## 2026-11-30 — Code Mode work-round lifecycle: taking over and finishing
 
 **Every claim below was measured against the real renderer, the real test runner or a live Chromium run.**

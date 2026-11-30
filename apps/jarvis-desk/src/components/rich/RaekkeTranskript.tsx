@@ -111,7 +111,7 @@ function DiffStat({ add, del }: { add: number; del: number }) {
 }
 
 const Syntese = memo(function Syntese({ tekst, streaming, hale }: { tekst: string; streaming: boolean; hale?: boolean }) {
-  return <div className="rv-mellem"><MarkdownRenderer text={tekst} streaming={streaming} hale={hale} /></div>
+  return <div className="rv-mellem"><MarkdownRenderer text={tekst} streaming={streaming} hale={hale} bevarBlokke /></div>
 })
 
 function Raekke({
@@ -279,7 +279,7 @@ function Element({ e, streaming, hale, config, beskedId }: {
   // til — gaar gennem bobblevisningens renderer. En `return null` her ville
   // lade blokke forsvinde SPORLOEST: ingen fejl, ingen tom raekke, bare
   // indhold der ikke er der. Det er praecis hvad der skete for `progress`.
-  return <BlocksRenderer blocks={[b]} density="compact" streaming={streaming} />
+  return <BlocksRenderer blocks={[b]} density="compact" streaming={streaming} bevarBlokke />
 }
 
 /** Arbejdsrundernes skjulte kroppe bliver stående i DOM'en. Under streaming
@@ -884,7 +884,7 @@ const svarRullerAktiv = svarRuller ?? (streaming && (!terminalVisible || arbejde
           if (s.slags === 'blokke') {
             return (
               <div key={s.noegle} className="rv-svar-tekst">
-                <BlocksRenderer blocks={s.blokke} density="compact" streaming={streaming} hale={hale}
+                <BlocksRenderer blocks={s.blokke} density="compact" streaming={streaming} hale={hale} bevarBlokke
                   beskedId={beskedId} config={config} />
               </div>
             )

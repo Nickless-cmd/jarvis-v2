@@ -11,7 +11,7 @@ let browser, electron, context, page
 const options = { recordVideo: { dir: resolve(output, 'video'), size: { width: 1000, height: 900 } } }
 if (client === 'desk') {
   const main = resolve(output, 'electron-fixture.cjs')
-  writeFileSync(main, `const {app,BrowserWindow}=require(${JSON.stringify(resolve('node_modules/electron'))});\napp.commandLine.appendSwitch('disable-renderer-backgrounding');\napp.whenReady().then(()=>{const w=new BrowserWindow({width:1020,height:950,show:false,webPreferences:{backgroundThrottling:false,contextIsolation:true,nodeIntegration:false}});w.loadURL(${JSON.stringify(url)});});`)
+  writeFileSync(main, `const {app,BrowserWindow}=require(${JSON.stringify(resolve('node_modules/electron'))});\napp.commandLine.appendSwitch('disable-renderer-backgrounding');\napp.commandLine.appendSwitch('ozone-platform','x11');\napp.commandLine.appendSwitch('disable-gpu');\napp.whenReady().then(()=>{const w=new BrowserWindow({width:1020,height:950,show:false,webPreferences:{backgroundThrottling:false,contextIsolation:true,nodeIntegration:false}});w.loadURL(${JSON.stringify(url)});});`)
   const env = { ...process.env, DISPLAY: process.env.DISPLAY || ':0' }
   delete env.ELECTRON_RUN_AS_NODE
   electron = await _electron.launch({ executablePath: resolve('node_modules/electron/dist/electron'), args: ['--no-sandbox', main], env, ...options })

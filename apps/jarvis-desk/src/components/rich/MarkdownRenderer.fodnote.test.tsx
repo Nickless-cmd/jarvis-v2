@@ -44,9 +44,9 @@ describe('fodnote-definition der ankommer sent i streamen', () => {
     expect(container.querySelectorAll('section[data-footnotes]')).toHaveLength(1)
 
     // Kontinuitet: de paragraffer der IKKE citerer noten er de samme DOM-noder.
-    // (Noterne ejes af den citerende blok og står derfor efter den — ikke til
-    // dokumentets slutning som ved hel-parse. Afvejningen er bevidst: korrekt
-    // indhold og uændret blokantal frem for korrekt placering.)
+    // (Siden 30/11-2026 kommer Code Mode fra én dokument-global AST, så
+    // sektionen står ved dokumentets slutning som ved hel-parse — den gamle
+    // afvejning «placering opgivet for blokantal» er væk.)
     const find = (txt: string) =>
       Array.from(container.querySelectorAll('p')).find((x) => x.textContent?.startsWith(txt))
     expect(find('Andet afsnit')).toBe(pFoer[1])

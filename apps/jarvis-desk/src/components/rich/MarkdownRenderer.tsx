@@ -4,6 +4,11 @@ import ReactMarkdown, { type Components } from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import remarkMath from 'remark-math'
 import rehypeKatex from 'rehype-katex'
+import { unified } from 'unified'
+import remarkParse from 'remark-parse'
+import remarkRehype from 'remark-rehype'
+import { toJsxRuntime } from 'hast-util-to-jsx-runtime'
+import { Fragment, jsx, jsxs } from 'react/jsx-runtime'
 import { stabilizeStreamingMarkdown } from '../../lib/streamingMarkdown'
 import { enforceStructure } from '../../lib/enforceStructure'
 import { stripToolEchoes } from '../../lib/stripToolEchoes'
@@ -305,6 +310,91 @@ const dropFodnoteSektion = () => (tree: { children?: unknown[] }) => {
   })
 }
 
+/** Én dokument-global parse til Code Mode. Samme kæde som ReactMarkdown selv
+ *  bygger (`react-markdown/lib/index.js:269-273`), så semantikken er identisk.
+ *
+ *  `rehypeStreamingTextTail` er IKKE med her: ordhalen er præsentation og
+ *  køres kun på den levende gruppe. `rehypeKatex` er derimod dokument-global —
+ *  en formel er ikke bundet til en præsentationsblok. */
+const GLOBAL_PROCESSOR = unified()
+  .use(remarkParse)
+  .use(PLUGINS as never)
+  .use(remarkRehype, { allowDangerousHtml: true })
+  .use(REHYPE_PLUGINS as never)
+
+type AstNode = {
+  type: string
+  children?: AstNode[]
+  position?: { start?: { offset?: number } }
+}
+
+/** Topniveau-elementer bliver præsentationsblokke; tekst-noderne mellem dem
+ *  (linjeskift) hænger på den foregående gruppe, så gruppen er selvstændig. */
+function delIGrupper(children: AstNode[]): AstNode[][] {
+  const ud: AstNode[][] = []
+  for (const n of children) {
+    if (n.type === 'element' || ud.length === 0) ud.push([n])
+    else ud[ud.length - 1]!.push(n)
+  }
+  return ud
+}
+
+const JSX_OPTS = { Fragment, jsx, jsxs, components: KOMPONENTER } as never
+
+/** Code Mode: én global AST, skåret i præsentationsblokke.
+ *
+ *  Fodnoternes identitet, nummerering, referencer og definitioner er
+ *  dokument-globale egenskaber; præsentationsblokken er en visningsegenskab.
+ *  Per-blok-parse kan ikke levere begge: for at få global nummerering skulle
+ *  hver blok have hele definitionssættet som præfiks, og så ændrer ALLE
+ *  blokkes tekst sig når en definition ankommer sent — hvilket remounter dem.
+ *  Derfor parses dokumentet ÉN gang, og resultatet skæres ved topniveau.
+ *
+ *  Identiteten er `blokId` (raekkeModel'ens eksisterende blok-identitet) plus
+ *  gruppens POSITION i topniveau-listen.
+ *
+ *  MÅLT 30/11-2026: en offset-baseret nøgle (`position.start.offset`) holder
+ *  IKKE. Da paragraf 1 voksede, flyttede paragraf 2's start-offset sig, og
+ *  paragraf 2 fik dermed en ny nøgle og blev remountet — præcis den fejl
+ *  identiteten skulle forhindre. Positionen er derimod stabil gennem
+ *  tekstvækst, fordi vækst tilføjer eller forlænger det SIDSTE element;
+ *  positioner før det er uændrede. To identiske paragraffer får hver sin
+ *  nøgle fordi positionen er unik. Der oprettes ingen ny lifecycle-model;
+ *  nøglen forankrer i den eksisterende. */
+function GlobalAst({ md, streaming, hale, blokId }: {
+  md: string
+  streaming: boolean
+  hale: boolean
+  blokId?: string
+}) {
+  const grupper = useMemo(() => {
+    const træ = GLOBAL_PROCESSOR.runSync(GLOBAL_PROCESSOR.parse(enforceStructure(md))) as AstNode
+    return delIGrupper(træ.children ?? [])
+  }, [md])
+  const sidste = grupper.length - 1
+  return (
+    <FladeStreamingContext.Provider value={streaming}>
+      <MermaidStreamingContext.Provider value={streaming}>
+        {grupper.map((noder, i) => {
+          // Ordhalen muterer træet, så den levende gruppe får sin egen kopi —
+          // de frosne grupper skal kunne genbruges uændret fra memoen.
+          const levendeGruppe = hale && i === sidste
+          const brug = levendeGruppe
+            ? (JSON.parse(JSON.stringify(noder)) as AstNode[])
+            : noder
+          const træ: AstNode = { type: 'root', children: brug }
+          if (levendeGruppe) rehypeStreamingTextTail({})(træ as never)
+          return (
+            <Fragment key={`${blokId ?? 'md'}:${i}`}>
+              {toJsxRuntime(træ as never, JSX_OPTS)}
+            </Fragment>
+          )
+        })}
+      </MermaidStreamingContext.Provider>
+    </FladeStreamingContext.Provider>
+  )
+}
+
 /** Én blok markdown. Memoiseret på strengen: en færdig blok parses én gang. */
 export const MarkdownBlok = memo(function MarkdownBlok({
   md,
@@ -371,7 +461,7 @@ export const MarkdownBlok = memo(function MarkdownBlok({
  *  ikke de sidste ords animation ved at skifte til færdig-render. */
 export const HALE_AFVIKLING_MS = 500
 
-export function MarkdownRenderer({ text, streaming, hale = streaming, bevarBlokke = false }: {
+export function MarkdownRenderer({ text, streaming, hale = streaming, bevarBlokke = false, blokId }: {
   text: string
   streaming: boolean
   /** Ruller teksten stadig? Sand mens paceren indhenter efter `message_stop`.
@@ -387,6 +477,8 @@ export function MarkdownRenderer({ text, streaming, hale = streaming, bevarBlokk
    *  Udeladt = den gamle adfærd (ét samlet parse ved slutning), som Chat Mode
    *  og de øvrige flader beholder. */
   bevarBlokke?: boolean
+  /** Code Mode: beskedens blok-identitet — se `GlobalAst`. */
+  blokId?: string
 }) {
   // Afvikling: hale true→false i samme instans. Afledt tilstand under
   // render (ikke i en effekt), så der ikke nås en færdig-render imellem, som
@@ -440,9 +532,11 @@ export function MarkdownRenderer({ text, streaming, hale = streaming, bevarBlokk
   // delta (lib/markdownBlokke). Færdig tekst: ét samlet parse — det er den
   // endelige gengivelse, og blokdelingen skal aldrig kunne ændre den.
   const blokke = useMemo(
-    () => ((levende || bevarBlokke) ? delIBlokke(md) : null),
+    () => ((levende && !bevarBlokke) ? delIBlokke(md) : null),
     [md, levende, bevarBlokke],
   )
+  // Code Mode: dokument-global AST — se `GlobalAst`. Alle hooks er kørt.
+  if (bevarBlokke) return <GlobalAst md={md} streaming={streaming} hale={hale} blokId={blokId} />
   if (!blokke) return <MarkdownBlok md={md} />
   // Kun den SIDSTE blok er levende — de øvrige er frosne og færdige. Det er
   // samme antagelse delIBlokke selv bygger på (kun halen parses igen). Derfor

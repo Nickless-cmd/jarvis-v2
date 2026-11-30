@@ -1548,3 +1548,24 @@ slutning. Korrekt indhold og uændret blokantal er valgt frem for placeringen.
 
 Fire præeksisterende testfejl (pacing/rundelinje/turhoved) er målt på ren HEAD
 og er ikke forårsaget af denne ændring.
+
+## 2026-11-30 — Code Mode: dokument-global AST for Markdown
+
+Fodnoter er dokument-globale: nummerering, id'er, referencer og definitioner
+hører til dokumentet, ikke til præsentationsblokken. Den blok-opdelte vej
+kunne ikke levere begge dele — for global nummerering skulle hver blok have
+hele definitionssættet som præfiks, og så ændrede ALLE blokkes tekst sig når
+en definition ankom sent, hvilket remountede dem.
+
+Målt (probe, `unified` + `remark-gfm`): hel-parse giver `fn-1`, `fn-2`, én
+sektion sidst og begge noter. Blok-parse gav `fn-1` alene og tabte note 2.
+En offset-baseret nøgle holdt IKKE: da paragraf 1 voksede, flyttede paragraf
+2's offset sig og den blev remountet. Position i topniveau-listen er stabil
+gennem vækst og er ikke afledt af indhold.
+
+Løsning: `bevarBlokke` (kun Code Mode) parser dokumentet ÉN gang gennem samme
+kæde som ReactMarkdown selv bygger (`react-markdown/lib/index.js:269-273`),
+skærer resultatet ved topniveau og renderer hver gruppe med `toJsxRuntime` og
+de eksisterende `KOMPONENTER`. `rehypeKatex` kører dokument-globalt;
+`rehypeStreamingTextTail` kører kun på den levende gruppe. Chat Mode, pacing
+og reveal er urørte — performance-vagterne bruger ikke `bevarBlokke`.

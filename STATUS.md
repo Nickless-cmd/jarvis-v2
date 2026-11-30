@@ -656,3 +656,12 @@ requirement named.
 - Fodnote-definitioner: blokantal stabilt gennem streamen; kun citerende blokke præfikses.
 - Typefejl i `RaekkeTranskript.test.tsx:765` rettet (spread på union → id-parameter).
 - `observe_media` svarer `ok` for enkeltbilleder uden observationer eller billede — registreret som separat fejl, blokerer ikke visuel accept.
+
+## Code Mode Markdown (30/11-2026)
+
+- `bevarBlokke` → dokument-global AST. Fodnote-sektion ved dokumentets
+  slutning, global nummerering, unikke `fn-N`-id'er, ingen tabte noter.
+- Identitet = `blokId` + gruppeposition (offset målt ustabil ved vækst).
+- Acceptance: `MarkdownRenderer.codeFodnoter.test.tsx` (6 forløb).
+- Uden for scope: de fire kendte regressioner fra `163478516`
+  (pacing/fold) og to præeksisterende fejl i godkendelses-kortet.

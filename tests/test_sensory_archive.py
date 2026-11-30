@@ -725,3 +725,27 @@ def test_lyd_under_gulv_markeres_instrument_gulv(isolated_runtime) -> None:
         "Samtale i baggrunden i rummet nu.", metadata={"amplitude_mean": 0.02}
     )
     assert "instrument_state" not in ok["metadata"]
+
+
+@pytest.mark.parametrize(
+    "tekst, forventet",
+    [
+        ("En lyserød figur fylder hele billedet foran kameraet.", None),
+        ("Et stort problem i forgrunden af et stort rum uden andet.", None),
+        ("Rummet er roligt og stille, ingen bevægelse overhovedet.", "roligt"),
+        ("Stemningen er vemodig og tung over hele rummet nu.", "melankolsk"),
+    ],
+)
+def test_mood_matcher_hele_ord_ikke_delstrenge(tekst, forventet) -> None:
+    from core.services.sensory_archive import _extract_mood_from_content
+
+    assert _extract_mood_from_content(tekst, "visual") == forventet
+
+
+def test_mood_uafgjort_bryder_ikke_paa_dict_raekkefoelge() -> None:
+    from core.services import sensory_archive as sa
+
+    # "lys" (lyst) and "kølig" (køligt) both score 1; the longer keyword wins,
+    # not whichever label comes first in the dict.
+    assert sa._extract_mood_from_content("Fladt, køligt lys over bordet.", "visual") == "køligt"
+    assert sa._extract_mood_from_content("Lyserød plastik på gulvet i rummet.", "visual") is None

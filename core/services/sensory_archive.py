@@ -26,62 +26,84 @@ from core.services.sensory_source import normalize_metadata
 logger = logging.getLogger(__name__)
 
 
-def _extract_mood_from_content(content: str, modality: str) -> str | None:
-    """Auto-extract a short Danish mood tone from content using keyword matching.
+# Danish mood keywords grouped by theme. Order does NOT matter: ties are broken
+# by the (score, longest keyword, label) rule, never by dict position.
+_MOOD_KEYWORDS = {
+    # Visual moods
+    "roligt": ["rolig", "stille", "fredfyldt", "afslappet", "ro", "stilhed"],
+    "travlt": ["travl", "aktiv", "hektisk", "bevægelse", "gang i den"],
+    "mørkt": ["mørk", "dunkel", "skygge", "skumring", "aften"],
+    "lyst": ["lys", "oplyst", "klar", "sol", "dag"],
+    "tomt": ["tom", "øde", "fravær", "ingen"],
+    "fyldt": ["fyldt", "pakket", "mange ting", "rod"],
+    "koncentreret": ["koncentreret", "fokus", "arbejdsro", "studie"],
+    "varmt": ["varm", "gylden", "hyggelig", "intim", "blød"],
+    "køligt": ["køl", "kølig", "kold", "steril", "hvid", "blå"],
+    "kaotisk": ["kaos", "rodet", "ufriseret", "kaotisk"],
+    "ordentligt": ["orden", "ryddelig", "struktureret", "systematisk"],
     
-    Fast, reliable, no external dependencies. Scans for mood-indicating Danish
-    words and returns the most prominent one. Returns None if no mood detected.
+    # Audio moods
+    "stille": ["stille", "lydløs", "fravær af lyd", "ro"],
+    "livligt": ["livlig", "energi", "muntret", "glad"],
+    "intenst": ["intens", "højt", "kraftigt", "stærk"],
+    "blødt": ["blød", "dæmpet", "svag", "lav"],
+    "hårdt": ["hård", "skarp", "høj", "støjende"],
+    "rytmisk": ["rytme", "takt", "gentagende", "pulserende"],
+    "harmonisk": ["harmonisk", "melodisk", "smuk", "behagelig"],
+    
+    # General moods
+    "melankolsk": ["melankoli", "tung", "sad", "vemodig"],
+    "muntert": ["munter", "glad", "lystig", "sjov"],
+    "neutralt": ["neutral", "hverdag", "normal", "almindelig"],
+    "mystisk": ["mystisk", "magisk", "underlig", "mærkelig"],
+    "hverdagsagtigt": ["hverdag", "rutine", "sædvanlig", "kendt"],
+}
+
+# Keywords are matched as whole words, allowing only a short Danish inflection
+# ending. Plain substring matching made "ro" hit "stor"/"problem", and "lys" hit
+# "lyserød" — and max() then picked the first key on ties.
+_INFLECTION = r"(?:e|t|et|ede|ende|s|er|en|ne)?"
+_MOOD_PATTERNS: dict[str, list[tuple[str, "re.Pattern[str]"]]] = {
+    mood: [
+        (kw, re.compile(r"(?<!\w)" + re.escape(kw) + _INFLECTION + r"(?!\w)"))
+        for kw in kws
+    ]
+    for mood, kws in _MOOD_KEYWORDS.items()
+}
+
+
+# DECISION (2026-11-29): the coverage gate ("near-field object over ~20% of the
+# frame => obstructed: true, never describe it as a 'figure'") is DEAD. Nothing
+# in the pipeline measures frame coverage: archive content is free text from a
+# vision model, and the 33% figure was a one-off manual measurement. A gate
+# would need a new pixel-measurement subsystem, which is out of scope. Do not
+# re-propose it without a real coverage signal in the frame metadata.
+
+
+def _extract_mood_from_content(content: str, modality: str) -> str | None:
+    """Derive a short Danish mood label from content by keyword matching.
+
+    Whole-word matching (with a short inflection suffix allowed). Ties on score
+    are broken deterministically: longest matched keyword wins, then the label
+    alphabetically — never dict order. Returns None if no mood is detected.
     """
     if not content or len(content.strip()) < 10:
         return None
-    
+
     content_lower = content.lower()
-    
-    # Danish mood keywords grouped by theme — order matters (first match wins)
-    MOOD_KEYWORDS = {
-        # Visual moods
-        "roligt": ["rolig", "stille", "fredfyldt", "afslappet", "ro", "stilhed"],
-        "travlt": ["travl", "aktiv", "hektisk", "bevægelse", "gang i den"],
-        "mørkt": ["mørk", "dunkel", "skygge", "skumring", "aften"],
-        "lyst": ["lys", "oplyst", "klar", "sol", "dag"],
-        "tomt": ["tom", "øde", "fravær", "ingen"],
-        "fyldt": ["fyldt", "pakket", "mange ting", "rod"],
-        "koncentreret": ["koncentreret", "fokus", "arbejdsro", "studie"],
-        "varmt": ["varm", "gylden", "hyggelig", "intim", "blød"],
-        "køligt": ["køl", "kold", "steril", "hvid", "blå"],
-        "kaotisk": ["kaos", "rodet", "ufriseret", "kaotisk"],
-        "ordentligt": ["orden", "ryddelig", "struktureret", "systematisk"],
-        
-        # Audio moods
-        "stille": ["stille", "lydløs", "fravær af lyd", "ro"],
-        "livligt": ["livlig", "energi", "muntret", "glad"],
-        "intenst": ["intens", "højt", "kraftigt", "stærk"],
-        "blødt": ["blød", "dæmpet", "svag", "lav"],
-        "hårdt": ["hård", "skarp", "høj", "støjende"],
-        "rytmisk": ["rytme", "takt", "gentagende", "pulserende"],
-        "harmonisk": ["harmonisk", "melodisk", "smuk", "behagelig"],
-        
-        # General moods
-        "melankolsk": ["melankoli", "tung", "sad", " vemodig"],
-        "muntert": ["munter", "glad", "lystig", "sjov"],
-        "neutralt": ["neutral", "hverdag", "normal", "almindelig"],
-        "mystisk": ["mystisk", "magisk", "underlig", "mærkelig"],
-        "hverdagsagtigt": ["hverdag", "rutine", "sædvanlig", "kendt"],
-    }
-    
-    # Score each mood by counting keyword matches
-    mood_scores = {}
-    for mood, keywords in MOOD_KEYWORDS.items():
-        score = sum(1 for kw in keywords if kw in content_lower)
-        if score > 0:
-            mood_scores[mood] = score
-    
-    if not mood_scores:
-        return None
-    
-    # Return the mood with highest score
-    best_mood = max(mood_scores.keys(), key=lambda m: mood_scores[m])
-    return best_mood
+
+    best: tuple[int, int, str] | None = None
+    for mood, patterns in _MOOD_PATTERNS.items():
+        matched = [kw for kw, pat in patterns if pat.search(content_lower)]
+        if not matched:
+            continue
+        cand = (len(matched), max(len(k) for k in matched), mood)
+        # More matches, then longer keyword; on a full tie the alphabetically
+        # first label — independent of dict order.
+        if best is None or cand[:2] > best[:2] or (cand[:2] == best[:2] and cand[2] < best[2]):
+            best = cand
+    return best[2] if best else None
+
 
 __all__ = [
     "record_visual",

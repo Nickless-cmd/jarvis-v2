@@ -162,6 +162,29 @@ def test_billede_gaar_gennem_vision(tmp_path, monkeypatch):
     assert any("ingen observation af forløb" in x for x in out["limits"])
 
 
+def test_billede_med_tomt_visionssvar_fejler_aerligt(tmp_path, monkeypatch):
+    """Et tomt modelsvar maa ikke blive rapporteret som en observation."""
+    rod = tmp_path / "uploads"
+    rod.mkdir()
+    fil = rod / "frame.png"
+    fil.write_bytes(b"\x89PNG\r\n\x1a\n" + b"x" * 32)
+    monkeypatch.setattr(mo, "_allowed_roots", lambda: [rod])
+    monkeypatch.setattr(
+        mo, "_describe_frame",
+        lambda path, **kw: {"text": " \n\t", "provider": "ollama", "model": "vision"},
+    )
+    monkeypatch.setattr(
+        "core.services.vision_backend.active_visible_target", lambda: ("", ""),
+    )
+
+    out = mo.observe_media(
+        str(fil), question="hvad ser du?", model="vision", provider="ollama",
+    )
+
+    assert out["status"] == "error"
+    assert "tomt" in out["reason"]
+
+
 def test_vision_fejl_er_ikke_en_tom_fil(tmp_path, monkeypatch):
     rod = tmp_path / "uploads"
     rod.mkdir()

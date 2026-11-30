@@ -1474,7 +1474,7 @@ Generated from source. 10641/19355 functions/methods documented (54%). The list 
 - `core/services/meaning_significance_signal_tracking.py` :: `build_runtime_meaning_significance_signal_surface` (L69)
 - `core/services/meaning_significance_signal_tracking.py` :: `refresh_runtime_meaning_significance_signal_statuses` (L65)
 - `core/services/meaning_significance_signal_tracking.py` :: `track_runtime_meaning_significance_signals_for_visible_turn` (L39)
-- `core/services/media_observation.py` :: `build_media_observation_surface` (L583)
+- `core/services/media_observation.py` :: `build_media_observation_surface` (L590)
 - `core/services/memory_breathing.py` :: `build_memory_breathing_surface` (L114)
 - `core/services/memory_decay_daemon.py` :: `build_memory_decay_surface` (L146)
 - `core/services/memory_decay_daemon.py` :: `get_latest_rediscovery` (L142)

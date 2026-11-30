@@ -112,11 +112,11 @@ _Block local branch rewrites that can preserve stale actor attribution._
 | function | `_is_integration_commit` | `(commit)` | Semantic test: agent-integration subject OR the integration approver trailer. | [src](../../../scripts/block_unattributed_ref_rewrite.py#L49) |
 | function | `_commit_is_validly_attributed` | `(commit)` | — | [src](../../../scripts/block_unattributed_ref_rewrite.py#L63) |
 | function | `_repo_path` | `()` | Main repository path (the key integration approvals are stored under). | [src](../../../scripts/block_unattributed_ref_rewrite.py#L69) |
-| function | `_integration_is_authorized` | `(commit, old, ref)` | Exact-OID approval record, bound to ref and to the approved base. | [src](../../../scripts/block_unattributed_ref_rewrite.py#L80) |
-| function | `_is_on_live_origin_main` | `(commit)` | Is ``commit`` an ancestor of the CURRENT origin/main (live ls-remote)? | [src](../../../scripts/block_unattributed_ref_rewrite.py#L111) |
-| function | `_authorize_protected_update` | `(old, new, ref)` | Gate updates of protected refs; unprotected refs always pass. | [src](../../../scripts/block_unattributed_ref_rewrite.py#L124) |
-| function | `_is_ancestor` | `(old, new)` | — | [src](../../../scripts/block_unattributed_ref_rewrite.py#L160) |
-| function | `main` | `(argv=…, *, input_text=…)` | — | [src](../../../scripts/block_unattributed_ref_rewrite.py#L170) |
+| function | `_integration_is_authorized` | `(commit, old, new, ref)` | Exact-OID approval record, bound to ref and to the approved base. | [src](../../../scripts/block_unattributed_ref_rewrite.py#L80) |
+| function | `_is_on_live_origin_main` | `(commit)` | Is ``commit`` an ancestor of the CURRENT origin/main (live ls-remote)? | [src](../../../scripts/block_unattributed_ref_rewrite.py#L121) |
+| function | `_authorize_protected_update` | `(old, new, ref)` | Gate updates of protected refs; unprotected refs always pass. | [src](../../../scripts/block_unattributed_ref_rewrite.py#L134) |
+| function | `_is_ancestor` | `(old, new)` | — | [src](../../../scripts/block_unattributed_ref_rewrite.py#L170) |
+| function | `main` | `(argv=…, *, input_text=…)` | — | [src](../../../scripts/block_unattributed_ref_rewrite.py#L180) |
 
 ## `scripts/brain_salience_reset.py`
 _One-off: cap runaway salience_bumps in Jarvis' brain (memory repair 2026-09-04, R1)._

@@ -77,7 +77,7 @@ def _repo_path() -> str:
     )
 
 
-def _integration_is_authorized(commit: str, old: str, ref: str) -> bool:
+def _integration_is_authorized(commit: str, old: str, new: str, ref: str) -> bool:
     """Exact-OID approval record, bound to ref and to the approved base."""
     if _REPO_ROOT not in sys.path:
         sys.path.insert(0, _REPO_ROOT)
@@ -96,9 +96,19 @@ def _integration_is_authorized(commit: str, old: str, ref: str) -> bool:
             file=sys.stderr,
         )
         return False
-    if old != ZERO_OID and old != record["target_commit"] and not _is_ancestor(
-        old, record["target_commit"]
-    ):
+    if old != ZERO_OID and old != record["target_commit"]:
+        if _is_ancestor(old, record["target_commit"]):
+            # Ref'en staar paa eller bag den godkendte base: intet er reviewet
+            # mod arbejde som ref'en endnu ikke indeholder.
+            return True
+        # Kun den commit der FAKTISK flytter ref'en skal ligge praecist paa den
+        # godkendte base. En commit der kommer ind sammen med den er merge'ens
+        # anden-foraelder (agentens egen commit), hvis godkendte base er
+        # worktree-basen - legitimt aeldre, saa laenge ref'en allerede indeholder
+        # den. Maalt 30/11-2026: den omvendte retning afviste en fast-forward
+        # hvor begge commits var registreret under samme godkendelse.
+        if commit != new and _is_ancestor(record["target_commit"], old):
+            return True
         print(
             f"integration authorization: {ref} moved from approved base "
             f"{record['target_commit']} to {old}; request integration again",
@@ -134,7 +144,7 @@ def _authorize_protected_update(old: str, new: str, ref: str) -> bool:
     try:
         for commit in _commits_entering(old, new):
             if _is_integration_commit(commit):
-                if not _integration_is_authorized(commit, old, ref):
+                if not _integration_is_authorized(commit, old, new, ref):
                     print(
                         f"integration authorization: no approval record for {commit} "
                         f"on {ref}",

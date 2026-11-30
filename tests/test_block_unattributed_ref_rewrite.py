@@ -107,3 +107,57 @@ def test_gate_allows_live_origin_sync_but_does_not_call_it_authorization():
         "scripts.block_unattributed_ref_rewrite._is_on_live_origin_main", return_value=True
     ):
         assert _authorize_protected_update("old", "new", "refs/heads/main")
+
+
+def test_second_parent_may_sit_on_an_older_base_than_the_ref(monkeypatch):
+    """Agentens egen commit er bygget paa worktree-basen, ikke paa target.
+
+    Maalt 30/11-2026: merge-committens foerste foraelder er den godkendte base,
+    men anden-foraelderen (agent-committen) er bygget paa en aeldre main. Hooken
+    kraevede at den gamle ref var forfader til den godkendte base - den omvendte
+    retning - og afviste derfor en fast-forward hvor BEGGE commits var registreret.
+    """
+    from types import SimpleNamespace
+
+    import scripts.block_unattributed_ref_rewrite as hook
+    from core.services import integration_authorization as authz
+
+    tip, agent, old, older = "c" * 40, "a" * 40, "b" * 40, "d" * 40
+    records = {tip: {"target_commit": old}, agent: {"target_commit": older}}
+    parents = {tip: [old, agent], agent: [older]}
+
+    def fake_git(args, timeout=20):
+        commit = args[-1]
+        return SimpleNamespace(stdout=" ".join([commit, *parents[commit]]), returncode=0)
+
+    monkeypatch.setattr(authz, "find_authorization", lambda **kw: records.get(kw["integrate_commit"]))
+    monkeypatch.setattr(hook, "_git", fake_git)
+    monkeypatch.setattr(hook, "_repo_path", lambda: "/repo")
+    monkeypatch.setattr(hook, "_is_ancestor", lambda a, b: (a, b) == (older, old))
+
+    assert hook._integration_is_authorized(agent, old, tip, "refs/heads/main") is True
+
+
+def test_the_commit_that_moves_the_ref_must_sit_on_the_approved_base(monkeypatch, capsys):
+    """Tip-committen maa ikke merges naar ref'en er flyttet siden godkendelsen."""
+    from types import SimpleNamespace
+
+    import scripts.block_unattributed_ref_rewrite as hook
+    from core.services import integration_authorization as authz
+
+    tip, old, approved = "c" * 40, "b" * 40, "e" * 40
+    monkeypatch.setattr(
+        authz, "find_authorization", lambda **kw: {"target_commit": approved}
+    )
+    monkeypatch.setattr(
+        hook,
+        "_git",
+        lambda args, timeout=20: SimpleNamespace(
+            stdout=f"{args[-1]} {approved}", returncode=0
+        ),
+    )
+    monkeypatch.setattr(hook, "_repo_path", lambda: "/repo")
+    monkeypatch.setattr(hook, "_is_ancestor", lambda a, b: False)
+
+    assert hook._integration_is_authorized(tip, old, tip, "refs/heads/main") is False
+    assert "request integration again" in capsys.readouterr().err

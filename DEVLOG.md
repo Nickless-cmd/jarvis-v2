@@ -1,3 +1,13 @@
+## 2026-11-30 — The approval guard follows the render chain, and the mutation log was misread
+
+**Every claim below was measured with the real test runner or the recorded Chromium mutation log.**
+
+- **The guard measured file placement, not capability.** `godkendelseskortetTegnesEtSted` required `HistoriskGodkendelse` to sit in the same file as `Composer`. The lifecycle work moved the transcript from `CodeView` into `CodeMessageRows`, and the history moved with it — so `CodeView.tsx` no longer names it, while the surface is intact. The test now walks the **render chain** from every `Composer` view through relative imports and asserts that both `GodkendelsesKort` (the answerable card) and `HistoriskGodkendelse` (the history) are reachable. `CodeView → CodeMessageRows` is followed, not assumed.
+- **Three behavioural assertions replace the placement assertion.** The live card draws **exactly one** answerable card (`.approvalcard:not(.approvalcard-historik)`), `Godkend` calls `approve('ap-1')` and `Afvis` calls `deny('ap-1')`, and no card is drawn when nothing is pending. The historical row is re-rendered from the same server row after an unmount — a reload — and must produce an equal node with status «Godkendt».
+- **The mutation log registered a new node, not a different element.** Isolating every `.rv-mellem` mutation from the recorded realistic turn: each node id has **mount = 1 and unmount = 1**, and no node is ever mounted twice. Correlating ids against the frame text: node 3 carries the full synthesis-A text for 3 frames (2.23–2.24 s) and node 4 starts with «Workt» at 2.27 s, growing to the full sentence. So it is **the same synthesis in a new DOM node** — not a second element sharing the class. The swap is ~30 ms, the text is identical and the box keeps its height (19.25 px), which is why nothing visually disappears. GPT's frame-by-frame finding and the mutation log agree; the earlier «blink» reading was mine, not the data's.
+- **No visual change was made on the back of that reading.** The remount is recorded as behaviour, not fixed blind.
+- **Full regression: 3832 passed, 0 failed, 500 test files.** The two previous `godkendelseskortet` failures are gone because they were replaced by the behavioural tests above — not silenced.
+
 ## 2026-11-30 — blokId anchors the Code Mode syntheses, and four branch regressions resolved
 
 **Every claim below was measured with the real test runner, the real AST pipeline or a live Chromium run.**

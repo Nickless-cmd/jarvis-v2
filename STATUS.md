@@ -1,3 +1,11 @@
+## 2026-11-30 — Approval guard follows the render chain
+
+- **Guard rewritten from file placement to render chain.** It follows relative imports from every `Composer` view and asserts both `GodkendelsesKort` and `HistoriskGodkendelse` are reachable — `CodeView → CodeMessageRows` is walked, not assumed.
+- **Three behavioural assertions:** exactly one answerable card, `approve`/`deny` called with the right id, and the historical row survives unmount + re-render (reload).
+- **Mutation log resolved:** the `.rv-mellem` mount → unmount → mount is the **same synthesis in a new DOM node** (~30 ms, identical text, identical height) — not a second element with the same class. No visual change made on that basis.
+- **Full regression 3832 passed / 0 failed** (500 files).
+- Not pushed, not merged. Soft pacing branch still separate.
+
 ## 2026-11-30 — Code Mode: blokId anchored, four branch regressions resolved
 
 - **`blokId` wired at all Code Mode call sites** (`BlocksRenderer` → `block.blokId`; `Syntese` → `raekkeModel.noegle` at three sites). Identity comes from the existing model — no new lifecycle.

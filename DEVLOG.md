@@ -1534,3 +1534,17 @@ er indsnævret, ikke fundet** — næste skridt er at logge begge id'er i
 `mark`/`slut` men **ingen persistering** — ingen tabel findes i `jarvis.db`.
 Faseanalysen af ventetiden frem til første token kræver live-instrumentering
 eller en ny tabel; den kan ikke rekonstrueres af det der ligger nu.
+
+## 2026-11-30 — fodnote-definitioner bevarer blokstrukturen
+
+Målt: fodnote-fallbacken i `delIBlokke` returnerede hele teksten som én blok, så
+hver paragraf efter den første blev remountet når definitionen ankom sent i
+streamen. Nu får kun de blokke der citerer en definition præfikset, rene
+definitionsblokke filtreres væk (så blokantallet er uændret), og kun den
+citerende blok ejer `<section data-footnotes>`.
+
+Afvejning: noterne står efter den citerende blok i stedet for ved dokumentets
+slutning. Korrekt indhold og uændret blokantal er valgt frem for placeringen.
+
+Fire præeksisterende testfejl (pacing/rundelinje/turhoved) er målt på ren HEAD
+og er ikke forårsaget af denne ændring.

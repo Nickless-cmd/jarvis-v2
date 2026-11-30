@@ -20,8 +20,8 @@ import { resolve } from 'node:path'
 const tekst = (t: string): ContentBlock => ({ type: 'text', text: t })
 const tanke = (t: string, s?: number): ContentBlock =>
   s == null ? { type: 'thinking', thinking: t } : { type: 'thinking', thinking: t, seconds: s }
-const kald = (navn: string, input: Record<string, unknown> = {}, result?: string): ContentBlock => ({
-  type: 'tool_use', id: `${navn}-1`, name: navn, input, ...(result ? { result } : {}),
+const kald = (navn: string, input: Record<string, unknown> = {}, result?: string, id = `${navn}-1`): ContentBlock => ({
+  type: 'tool_use', id, name: navn, input, ...(result ? { result } : {}),
 })
 const statusKald = (navn: string, input: Record<string, unknown>, status: 'running' | 'done'): ContentBlock => ({
   type: 'tool_use', id: `${navn}-1`, name: navn, input, status,
@@ -762,7 +762,7 @@ describe('RaekkeTranskript', () => {
       // de skal være forskellige (serveren giver dem hvert sit). Ellers deler
       // de React-nøgle og React advarer om `edit_file-1`.
       kald('edit_file', { path: 'a.ts', old_text: 'a', new_text: 'a\nb' }),
-      { ...kald('edit_file', { path: 'b.ts', old_text: 'c', new_text: 'c\nd\ne' }), id: 'edit_file-2' },
+      kald('edit_file', { path: 'b.ts', old_text: 'c', new_text: 'c\nd\ne' }, undefined, 'edit_file-2'),
       tekst('Rettet.'),
     ]
     const { container, rerender } = render(<RaekkeTranskript blocks={redigering} streaming />)

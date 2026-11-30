@@ -7,7 +7,7 @@ import rehypeKatex from 'rehype-katex'
 import { stabilizeStreamingMarkdown } from '../../lib/streamingMarkdown'
 import { enforceStructure } from '../../lib/enforceStructure'
 import { stripToolEchoes } from '../../lib/stripToolEchoes'
-import { delIBlokke } from '../../lib/markdownBlokke'
+import { blokEjerNoter, delIBlokke } from '../../lib/markdownBlokke'
 import { safeLinkHref } from '../../lib/sanitize'
 import { isCommitHref, linkifyRefs, refKind, refVaerdi, type RefKind } from '../../lib/linkifyRefs'
 import { aabnRef } from '../../lib/refAabn'
@@ -294,14 +294,28 @@ export function harAabentHegn(tekst: string): boolean {
   return ((tekst.match(/```/g) ?? []).length % 2) === 1
 }
 
+/** Fjerner fodnote-sektionen fra én blok. Kun ÉN blok må eje noterne — se
+ *  `delIBlokke`: de øvrige blokke bærer definitionen for at referencerne kan
+ *  slå op i den, men må ikke gentage sektionen. */
+const dropFodnoteSektion = () => (tree: { children?: unknown[] }) => {
+  if (!Array.isArray(tree.children)) return
+  tree.children = tree.children.filter((n) => {
+    const el = n as { tagName?: string; properties?: Record<string, unknown> }
+    return !(el?.tagName === 'section' && el.properties?.dataFootnotes != null)
+  })
+}
+
 /** Én blok markdown. Memoiseret på strengen: en færdig blok parses én gang. */
 export const MarkdownBlok = memo(function MarkdownBlok({
   md,
   streaming = false,
   hale = streaming,
+  dropFootnotes = false,
 }: {
   md: string
   streaming?: boolean
+  /** Se `dropFodnoteSektion` — kun den blok der ejer noterne må vise dem. */
+  dropFootnotes?: boolean
   /** Ordhalen kører også efter streamens slutning (`HALE_AFVIKLING_MS`) — uden
    *  at fladernes streaming-kontekst gør det. Standard: følger `streaming`. */
   hale?: boolean
@@ -309,10 +323,10 @@ export const MarkdownBlok = memo(function MarkdownBlok({
   // 29/9-2026: en frossen blok har stabil tekst, så strukturarbejdet skal
   // følge blokkens levetid i stedet for at genkøre på hele streamets historie.
   const struktureret = useMemo(() => enforceStructure(md), [md])
-  const rehypePlugins = useMemo(
-    () => (hale ? [...REHYPE_PLUGINS, [rehypeStreamingTextTail, {}]] : REHYPE_PLUGINS),
-    [hale],
-  )
+  const rehypePlugins = useMemo(() => {
+    const basis = hale ? [...REHYPE_PLUGINS, [rehypeStreamingTextTail, {}]] : [...REHYPE_PLUGINS]
+    return dropFootnotes ? [...basis, dropFodnoteSektion] : basis
+  }, [hale, dropFootnotes])
   // De to udfald `pre`-grenen ALDRIG kan se (25/10-2026, side-155f2dc398):
   //
   //   wrong-lang  — blokken HAR en fence med jarvis-ui, men linjen er ikke
@@ -434,9 +448,14 @@ export function MarkdownRenderer({ text, streaming, hale = streaming, bevarBlokk
   // samme antagelse delIBlokke selv bygger på (kun halen parses igen). Derfor
   // må et diagram i en frossen blok gerne tegnes straks, mens halen venter.
   const sidste = blokke.length - 1
+  // Noterne vises i den blok der citerer dem — kun den må beholde sektionen.
+  const noterEjer = blokke.findIndex((b) => blokEjerNoter(b))
   return (
     <>
-      {blokke.map((b, i) => <MarkdownBlok key={i} md={b} streaming={streaming && i === sidste} hale={levende && i === sidste} />)}
+      {blokke.map((b, i) => (
+        <MarkdownBlok key={i} md={b} streaming={streaming && i === sidste}
+          hale={levende && i === sidste} dropFootnotes={i !== noterEjer} />
+      ))}
     </>
   )
 }

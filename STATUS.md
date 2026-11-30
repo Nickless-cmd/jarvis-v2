@@ -651,3 +651,8 @@ requirement named.
   to select an implicit user. The omission is now logged.
 - No deployment, push, service restart, or change to the ordinary 350-character
   self-knowledge budget was performed.
+
+### 30/11-2026
+- Fodnote-definitioner: blokantal stabilt gennem streamen; kun citerende blokke præfikses.
+- Typefejl i `RaekkeTranskript.test.tsx:765` rettet (spread på union → id-parameter).
+- `observe_media` svarer `ok` for enkeltbilleder uden observationer eller billede — registreret som separat fejl, blokerer ikke visuel accept.

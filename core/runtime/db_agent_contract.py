@@ -17,6 +17,7 @@ import logging
 import re
 import sqlite3
 import uuid
+from datetime import datetime, timedelta, timezone
 from typing import Any
 
 from core.runtime.db_core import _now_iso, connect
@@ -139,12 +140,16 @@ def ensure_agent_contract_tables(conn: sqlite3.Connection) -> None:
             last_run_id TEXT NOT NULL DEFAULT '',
             payload_json TEXT NOT NULL,
             delivery_status TEXT NOT NULL DEFAULT 'accepted',
+            claimed_by_run_id TEXT NOT NULL DEFAULT '',
             created_at TEXT NOT NULL,
             updated_at TEXT NOT NULL,
             UNIQUE (assignment_id, result_type)
         )
         """
     )
+    _add_columns(conn, "agent_result_outbox", [
+        ("claimed_by_run_id", "TEXT NOT NULL DEFAULT ''"),
+    ])
     conn.execute(
         "CREATE INDEX IF NOT EXISTS idx_agent_result_outbox_recipient "
         "ON agent_result_outbox(owner_user_id, origin_session_id, delivery_status)"
@@ -537,6 +542,42 @@ def advance_delivery(*, message_id: str, owner_user_id: str, to_status: str) -> 
         raise
     return _row(_conn().execute(
         "SELECT * FROM agent_result_outbox WHERE message_id=?", (message_id,)).fetchone())
+
+
+def release_stale_claims(*, older_than_seconds: int = 1800) -> dict[str, Any]:
+    """Frigiv claims hvis ejende tur døde før den kvitterede.
+
+    ``claim_pending_results`` flytter atomisk til ``claimed_by_model_step``, men
+    der findes ingen vej tilbage: dør turen (bruger-cancel, genstart, timeout)
+    mellem claim og ``acknowledge``, ligger leverancen fast for evigt. Målt
+    30/11-2026: 59 rækker, 57 af dem over seks timer gamle, fordelt på tre
+    afsluttede chatsessioner — de er hverken leverede eller kvitterede, altså
+    tabte.
+
+    Tilstanden går tilbage til ``accepted`` (»ulæst, kan hentes igen«) — ALDRIG
+    til ``acknowledged``. En kvittering er en erklæring om at resultatet er
+    læst, og det er det ikke. ``advance_delivery`` kan ikke gå baglæns med
+    vilje, så denne funktion skriver sin egen UPDATE; det er den eneste vej.
+
+    Aldersgrænsen er den sikre del: en levende tur kvitterer inden for sekunder,
+    så en claim der har ligget i 30 minutter har ingen ejer tilbage.
+    """
+    cutoff = (datetime.now(timezone.utc) - timedelta(seconds=older_than_seconds)).isoformat()
+    conn = _conn()
+    conn.execute("BEGIN IMMEDIATE")
+    try:
+        cur = conn.execute(
+            "UPDATE agent_result_outbox SET delivery_status='accepted', updated_at=? "
+            "WHERE delivery_status='claimed_by_model_step' AND updated_at < ?",
+            (_now_iso(), cutoff))
+        released = cur.rowcount or 0
+        conn.commit()
+    except BaseException:
+        conn.rollback()
+        raise
+    if released:
+        logger.info("frigav %d foraeldede claims (aaldre end %ds)", released, older_than_seconds)
+    return {"released": released, "cutoff": cutoff}
 
 
 def list_pending_results(*, owner_user_id: str, origin_session_id: str) -> list[dict[str, Any]]:
@@ -1257,7 +1298,42 @@ def settle_agent_status(*, agent_id: str, registry_status: str) -> dict[str, Any
     )
 
 
-def claim_pending_results(*, owner_user_id: str, origin_session_id: str) -> list[dict[str, Any]]:
+def claimed_result_run_ids(*, owner_user_id: str, origin_session_id: str) -> list[str]:
+    """Eksplicitte ejere af claims i ét ejer/session-scope."""
+    rows = _conn().execute(
+        "SELECT DISTINCT claimed_by_run_id FROM agent_result_outbox "
+        "WHERE owner_user_id=? AND origin_session_id=? "
+        "AND delivery_status='claimed_by_model_step' AND claimed_by_run_id != ''",
+        (owner_user_id, origin_session_id),
+    ).fetchall()
+    return [str(r["claimed_by_run_id"]) for r in rows]
+
+
+def requeue_claimed_results(*, owner_user_id: str, origin_session_id: str,
+                            claimed_by_run_id: str) -> int:
+    """Frigiv claims ejet af ET run. Kvitterer ALDRIG deres payload."""
+    if not claimed_by_run_id:
+        return 0
+    conn = _conn()
+    conn.execute("BEGIN IMMEDIATE")
+    try:
+        cur = conn.execute(
+            "UPDATE agent_result_outbox SET delivery_status='accepted', "
+            "claimed_by_run_id='', updated_at=? WHERE owner_user_id=? "
+            "AND origin_session_id=? AND delivery_status='claimed_by_model_step' "
+            "AND claimed_by_run_id=?",
+            (_now_iso(), owner_user_id, origin_session_id, claimed_by_run_id),
+        )
+        n = int(cur.rowcount)
+        conn.commit()
+    except BaseException:
+        conn.rollback()
+        raise
+    return n
+
+
+def claim_pending_results(*, owner_user_id: str, origin_session_id: str,
+                          claiming_run_id: str = "") -> list[dict[str, Any]]:
     """Atomisk claim: alle ubehandlede (accepted/delivered) terminalbeskeder for
     netop denne ejer og session flyttes til `claimed_by_model_step` i ÉN
     transaktion og returneres. To samtidige kaldere deler dem aldrig."""
@@ -1273,8 +1349,9 @@ def claim_pending_results(*, owner_user_id: str, origin_session_id: str) -> list
         now = _now_iso()
         for r in rows:
             conn.execute("UPDATE agent_result_outbox SET delivery_status="
-                         "'claimed_by_model_step', updated_at=? WHERE message_id=?",
-                         (now, r["message_id"]))
+                         "'claimed_by_model_step', claimed_by_run_id=?, updated_at=? "
+                         "WHERE message_id=?",
+                         (claiming_run_id, now, r["message_id"]))
         conn.commit()
     except BaseException:
         conn.rollback()
@@ -1283,6 +1360,7 @@ def claim_pending_results(*, owner_user_id: str, origin_session_id: str) -> list
     for r in rows:
         d = _row(r)
         d["delivery_status"] = "claimed_by_model_step"
+        d["claimed_by_run_id"] = claiming_run_id
         out.append(d)
     return out
 

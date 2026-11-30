@@ -3456,7 +3456,7 @@
       ]
     },
     "agent_result_outbox": {
-      "digest": "b5:85:48:28:75:70:e5:66:52:c4:24:b7:8b:66:df:8f:44:32:25:58:97:a1:6c:fc:48:8b:48:a8:ec:16:5c:cd",
+      "digest": "89:08:66:dd:90:21:40:0e:0a:f5:0d:4c:47:4c:fa:1e:b6:5c:fb:52:da:d8:87:b6:e9:ca:7e:df:d1:e0:07:c3",
       "schema": {
         "columns": [
           {
@@ -3464,6 +3464,14 @@
             "type": "TEXT",
             "nullable": false,
             "default": null,
+            "pk": 0,
+            "hidden": 0
+          },
+          {
+            "name": "claimed_by_run_id",
+            "type": "TEXT",
+            "nullable": false,
+            "default": "''",
             "pk": 0,
             "hidden": 0
           },

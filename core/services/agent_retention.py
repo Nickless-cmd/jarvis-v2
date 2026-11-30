@@ -252,4 +252,12 @@ def run_if_due() -> dict[str, Any] | None:
     except Exception:  # artefakt-retentionen er allerede udfoert; en fejlende
         # worktree-runde maa ikke rulle den tilbage eller skjule dens resultat.
         logger.warning("retention: worktree-sweep fejlede", exc_info=True)
+    try:
+        from core.runtime.db_agent_contract import release_stale_claims
+        result["stale_claims"] = release_stale_claims()
+    except Exception:  # retentionen er udfoert; en fejlende claim-runde maa
+        # ikke skjule dens resultat. Maalt 30/11-2026: 59 raekker laa fast i
+        # claimed_by_model_step uden nogen vej tilbage, fordi claim-stien er
+        # envejs og en tur der doer foer acknowledge aldrig frigiver dem.
+        logger.warning("retention: frigivelse af foraeldede claims fejlede", exc_info=True)
     return result

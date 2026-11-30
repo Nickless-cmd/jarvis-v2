@@ -278,16 +278,32 @@ def _ukvitterede_fejlede_agenter(bruger_id: str) -> list[str]:
     ``claimed_by_model_step`` var atomisk leveret, men blev stadig valgt af
     ``!= 'acknowledged'`` og blokerede næste ``bash``. Kun terminale assignments
     tæller. Navnet er historisk.
+
+    SESSION-FILTER (målt 30/11-2026): ``claim_pending_results`` kræver at både
+    ejer OG ``origin_session_id`` matcher, så en leverance fra en afsluttet
+    session kan ALDRIG hentes i en anden. Uden filteret låste 59 forældede
+    claims fra tre døde sessioner enhver senere ``bash`` — en gæld der ikke kan
+    betales i den tur der straffes. Er sessionen ukendt (heartbeat, intern
+    kontekst), bevares den gamle adfærd: så gælder gaten for alt.
     """
     from core.runtime.db_agent_contract import ASSIGNMENT_TERMINAL, _conn
+    try:
+        from core.identity.workspace_context import current_session_id
+        _sid = str(current_session_id() or "")
+    except Exception:  # uden en session maa filteret ikke gætte — bred adfaerd er den sikre
+        _sid = ""
     marks = ",".join("?" for _ in ASSIGNMENT_TERMINAL)
+    session_filter = " AND o.origin_session_id=?" if _sid else ""
+    args: list[Any] = [bruger_id, *sorted(ASSIGNMENT_TERMINAL)]
+    if _sid:
+        args.append(_sid)
     rows = _conn().execute(
         "SELECT a.assignment_id FROM agent_assignments a "
         f"WHERE a.owner_user_id=? AND a.status IN ({marks}) AND EXISTS ("
         "SELECT 1 FROM agent_result_outbox o WHERE o.assignment_id=a.assignment_id "
-        "AND o.delivery_status IN ('accepted','delivered')) "
+        "AND o.delivery_status IN ('accepted','delivered')" + session_filter + ") "
         "ORDER BY a.created_at, a.rowid",
-        (bruger_id, *sorted(ASSIGNMENT_TERMINAL))).fetchall()
+        tuple(args)).fetchall()
     return [str(r["assignment_id"]) for r in rows]
 
 

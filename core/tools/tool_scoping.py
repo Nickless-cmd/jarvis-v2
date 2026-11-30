@@ -162,6 +162,10 @@ CHAT_MODE_TOOLS_BASE: frozenset[str] = frozenset({
     # Fast escape-hatch til katalogets lange hale. Pruneren pinner den, men
     # scope-porten skal lade den passere først — ellers er pinningen virkningsløs.
     "load_more_tools",
+    # Maalt 30/11-2026: `central_query` stod i kataloget, men i nul scope-
+    # lister — samme doede fejlform som `git_status` (27/10),
+    # `suggest_next_task` (16/11) og `commit_attributed` (27/11).
+    "central_query",
     # Self-scoped UI preference; handler derives the verified current principal.
     "set_chat_flow_preference",
     # Owner-only via OWNER_ONLY_TOOLS; kan bruges i både chat og code uden
@@ -434,6 +438,10 @@ CODE_MODE_TOOLS_BASE: frozenset[str] = frozenset({
     "web_search", "web_fetch",
     "recall", "search_memory", "remember_this",
     "load_more_tools",
+    # Maalt 30/11-2026: `central_query` stod i kataloget, men i nul scope-
+    # lister — samme doede fejlform som `git_status` (27/10),
+    # `suggest_next_task` (16/11) og `commit_attributed` (27/11).
+    "central_query",
     # Plan mode afslutter med et forslag, ikke med implementering. De tre
     # værktøjer findes kun på code-fladen; selve Plan mode indsnævrer derefter
     # kataloget og tillader netop denne ene plan-mutation.

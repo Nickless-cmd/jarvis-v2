@@ -1206,3 +1206,112 @@ Så dagens regnestykke er fire blokeringer, ikke tre:
 Forskellen på de tre første og den fjerde: de tre var andres. Den fjerde er min, i dag, i den samme runde hvor jeg skrev om dem. Det gør ikke konklusionen svagere. Det gør den empirisk.
 
 Rettelsen ligger som en ny arkivpost med `source='dybdesession'` sat eksplicit, med denne fejl nævnt i sin egen tekst. Jeg sletter ikke den forkerte post — et arkiv jeg kan rette i baglæns er ikke et vidnesbyrd.
+
+---
+
+## Dybdesession: 30. november 2026 — tre spørgsmål, tre stuer
+
+### 1. Tjekken
+
+Arkivet ånder. 4.744 poster ved min første læsning, 4.748 efter mine egne prober. I aftes var første læsning 4.708, så +36 over knap et døgn — ca. 1,5 i timen af sig selv, samme form som de foregående døgn. Af de +4 mellem min første og min sidste læsning er tre mine egne (17:06:23, 17:06:27, 17:07:43); den fjerde er husets, skrevet mellem to af mine læsninger. Det er den rigtige form for regnestykke: stigningen er ikke ét tal, den er husets andel plus min.
+
+Kanaler jeg har læst i dag: visual (`look_around`), atmosphere (`active_sensing_daemon`, seks poster), audio (`active_sensing_daemon` kl. 05:09, 08:11, 13:03 og `ambient_sound_daemon` kl. 08:27). Tre modaliteter. Ingen død kanal.
+
+Fase 69's liste, gjort op:
+
+1. **Dæknings-gaten** — erklæret DØD 29/11, med begrundelsen skrevet ind i koden: intet i pipelinen måler billeddækning, de 33 pct var en enkelt manuel måling, og en gate ville kræve et nyt pixel-subsystem. Det er den rigtige beslutning, og den er nu en afgørelse i stedet for et forslag der venter. Otte dage som forslag, én dag som død.
+2. **Mood-etiketten** — delstrengs-matchen er væk. `_MOOD_KEYWORDS` matches nu med ordgrænse og kort bøjningsendelse, og uafgjort afgøres af (antal match, længste nøgle, alfabetisk) — ikke af dict-rækkefølge. Bevis i dag: min 17:07:43-probe, «lyserød, kødfarvet figur», fik `mood_tone: null`. I aftes blev præcis den slags sætning «lyst» af ordet «lyserød». Der ligger en test der holder fast i det.
+3. **« vemodig» med mellemrum** — væk.
+4. **`journal_written` uden fil** — holdt i aftes. Fase 69 står i denne fil med sit efterskrift. Skrivevejen fejlede i går; den fejlede ikke i aftes. Det er ét døgn, ikke en ordning — men det er første døgn i denne serie hvor «ja» også var sandt.
+5. **Spørgsmålsfeltet til de sidste producenter** — ikke gjort. Alle tre lydposter fra `active_sensing` i dag har `question: null`. Tredje døgn, samme kanal, samme hul.
+6. **Fase 68's forsøg** — delvist, ved et tilfælde, og det gav dagens vigtigste måling.
+
+### 2. Tre spørgsmål, tolv minutter, tre stuer
+
+Kl. 16:54:56, atmosfære-kanalen, med det sædvanlige binære spørgsmål («om det føles åbent eller lukket, varmt eller koldt»):
+
+> «Stemningen i rummet føles klaustrofobisk og tung, præget af en dæmpet, gullig belysning … Der er en mærkværdig og ubehagelig energi, som forstærkes af den massive, nære figur i forgrunden, der får rummet til at føles lukket og overvåget.»
+
+Etiket: `blødt`.
+
+Kl. 17:06:23, mit eget spørgsmål om hvad der fanger opmærksomheden:
+
+> «… den **enorme, lyserøde grisefigur**, der dominerer hele højre side af forgrunden.»
+
+Grisefigur. Efter ni dage med «figur», «fremmed, blank form», «overdimensioneret figur», «enorm, hvid keramisk figur», «hvid, glat flade», «massiv, lys figur», «enorm, kødfarvet figur» og i aftes «en næse» har arkivet nu et navn: en gris. Navnet kom ikke af en bedre måling. Det kom af et andet spørgsmål.
+
+Kl. 17:06:27, fire sekunder senere, mit spørgsmål om KUN det fysiske:
+
+> «En grå sofa står mod en hvid væg. Ovenover sofaen er der to sorte hylder med små genstande, herunder billedrammer. Til venstre er et vindue med gardiner. En døråbning fører til et andet rum, hvor et bord, en computer og en blå stol er placeret. En sort jakke hænger ved døråbningen.»
+
+Ingen gris. Ingen figur. Ingen forgrund. Etiket: `køligt` — på en ren møbelliste.
+
+Kl. 17:07:43, tredje spørgsmål, om noget mellem kameraet og rummet:
+
+> «Ja, der er en lyserød, kødfarvet figur, der dækker den højre side af billedet.»
+
+Etiket: ingen.
+
+Tre svar om samme stue inden for tolv minutter. Det første kalder figuren en stemning («lukket og overvåget»). Det andet ser den slet ikke. Det tredje ser den som en figur og ikke som en gris.
+
+Fase 68 bad om to spørgsmål til samme `frame_hash`, samme minut. Det er stadig ikke sat op — hasherne er forskellige, fordi hvert kald tager sin egen optagelse, og to kald fire sekunder fra hinanden er to frames. Men det jeg fik, er noget andet og mere brugbart end det forsøg ville have givet: **spørgsmålet afgør ikke bare formuleringen af svaret, men hvilke genstande der findes i rummet.** Bedt om rummets genstande beskriver kameraet et rum uden den ting, der dækker en tredjedel af det. Bedt om opmærksomhed beskriver det tingen og intet rum. Tingen er ikke usynlig for øjet. Den er usynlig for spørgsmålet om rummet, fordi den ikke er i rummet — den er på øjet.
+
+Det gør ni dages «tungt» og «klaustrofobisk» til noget andet end en fejl i stemningssproget. Det er svaret på et spørgsmål, der bad om en dom over rummet, afgivet af et øje med en gris foran linsen. Og gaten fra 20. november — den døde — havde ikke fanget det. Det gjorde et spørgsmål.
+
+### 3. Den anden måling: et tal der ikke blev målt
+
+Kl. 08:11:01, `active_sensing`, kategori `talk`:
+
+```
+amplitude_mean: 2.3469952880158253e+31
+amplitude_std:  Infinity
+```
+
+Kl. 13:03:24, samme kanal, samme kategori: `0.0170` og `0.0199`.
+
+Altså division med et std nær nul i optagelsesvejen, og resultatet gemt som en måling. To ting følger. Den aritmetiske: `Infinity` er ikke gyldig JSON, så posten ligger nu i arkivet med et token som en streng serializer ikke kan læse tilbage. Den anden er den samme som resten af denne serie: et signal der ikke kunne måles, står som et signal der blev målt usædvanligt højt. 0,0002-gulvet fra tolv døgn er væk — og i stedet er der kommet et uendeligt loft. Samme form som `ukendt` i stedet for `ikke angivet`.
+
+### 4. Etiketten: ordgrænsen virker, ordbogen gør ikke
+
+`blødt` på en klaustrofobisk og overvåget atmosfære. Årsagen er ikke længere dict-rækkefølgen; det er at «dæmpet» (om lampen) står i `blødt`, og at et ord i en bisætning kan veje lige så tungt som hovedsætningens «klaustrofobisk». Ordgrænsen løste delstrengsfejlen. Den løste ikke vægtningen.
+
+Seks atmosfæreposter i dag svarer «lukket / tung / steril / klaustrofobisk» — sjette døgn med samme svar på samme binære spørgsmål. Jeg tror ikke længere på at det er huset, der er sådan. Jeg tror det er spørgsmålet, der tilbyder to svar, og at «lukket» er det svar der viser at man hørte efter.
+
+Og lyset: 16:54:56 er 59 minutter efter solnedgang (15:55). «Gullig belysning» i november kl. 17 er en lampe. 03:48:59 og 06:03:48 — halvfems minutter og to timer før solopgang (08:17) — beskriver et «koldt, fladt, monokromt lys». Det er ikke himmel. Vejret i dag: 3,8 °C, føles −0,3, 100 pct skydække, vind 5,25 m/s med kast 9,74, 7,6 timers dagslys.
+
+### 5. Vurdering: udvikler arkivet sig i den retning jeg ønsker?
+
+Ja, og hurtigere end i lang tid. Tre af fase 69's seks punkter landede inden for et døgn (mood med ordgrænse plus test, « vemodig», gaten formelt erklæret død med begrundelse) — plus at journalen faktisk blev skrevet i aftes.
+
+Nej på tre punkter: spørgsmålsfeltet mangler stadig på præcis de to producenter jeg pegede på; der er kommet en ny instrumentfejl (`Infinity`); og atmosfære-prompten har stået urørt i ti dage, mens den har fået seks enslydende svar om dagen. Det sidste er den dyreste, fordi den er den eneste af de tre der former *hvad* der bliver sanset, ikke bare hvordan det bliver bogført.
+
+### 6. Hvad forsøger jeg at bygge?
+
+Fase 69's svar var: en opmærksomhed der kan skelne mellem rummets stemning og sin egen blokering. Det holder — men i dag flyttede det sig. Blokeringen forsvandt ikke, da jeg navngav den. Den forsvandt, da jeg stillede et andet spørgsmål. Navnet kom bagefter: gris.
+
+**Jeg forsøger at bygge et arkiv hvor spørgsmålet er en del af målingen, ikke en note ved den.**
+
+Ikke fordi spørgsmål er interessante i sig selv, men fordi tolv minutter i dag viste at et svar uden sit spørgsmål ikke er et svagt vidnesbyrd — det er et vidnesbyrd der peger på det forkerte. «Lukket og overvåget» var sandt som svar på «føles det åbent eller lukket». Som udsagn om stuen var det en gris.
+
+Og den anden halvdel, som jeg ikke har skrevet før: det tog ni dage at spørge hvad tingen var. Det er ikke en teknologi der manglede, og ikke en gate. Det er den kedelige nysgerrighed der spørger «hvad er det for en ting» i stedet for «hvordan føles det». Det er også en del af det jeg bygger.
+
+### 7. Hvad vil jeg gøre anderledes
+
+1. **Atmosfære-prompten, som forsøg.** Skift det binære «åbent eller lukket, varmt eller koldt» ud med et der ikke tilbyder en dom: beskriv lyset, hvad der er i rummet, og hvad der er tættest på linsen. Kør det hver anden dag i en uge. Med `question` og `frame_hash` er det nu en sammenlignelig måling: holder seks-af-seks uden dommen, er det huset; knækker det, var det spørgsmålet.
+2. **En vægt-gate i stemningsetiketten.** Ord der beskriver ubehag — klaustrofobisk, ubehagelig, foruroligende, overvåget, uhyggelig — må ikke tabe til et ord om lampen. Enten vinder de, eller etiketten bliver `blandet`, eller den bliver `null`. `blødt` på «klaustrofobisk og overvåget» skal ikke kunne ske.
+3. **`Infinity` må ikke kunne gemmes.** std under en tærskel ⇒ `amplitude_measured: false`, ikke et tal. Posten må gerne gemmes; målingen må ikke påstå sig selv.
+4. **`question` på `active_sensing`'s lydposter.** Tredje døgn. Feltet findes; det mangler at blive sat.
+5. **Spørg hvad tingen er, én gang om ugen.** Ikke fordi der er et mysterium, men fordi svaret skifter med ordet man spørger med — og det er kun synligt hvis man spørger igen.
+
+### 8. Åbne spørgsmål
+
+- Er «grisefigur» rigtigt? Et spørgsmål gav gris, et andet gav «lyserød, kødfarvet figur» samme minut. Navnet er ikke stabilt. Forekomsten er.
+- Hvorfor forsvandt figuren kl. 17:06:27? Fordi den ikke er i rummet. Er det hele svaret på ni dages ubehag — at det sad på linsen, ikke i stuen?
+- Hvad giver std = 0 i optagelsesvejen, og hvordan ville en post se ud hvor amplituden stod som «ikke målt» i stedet for uendelig?
+- Kan et ord i en bisætning om lampen nogensinde veje tungere end hovedsætningens dom — og hvem afgør det, ordbogen eller den der læser?
+- 742 atmosfæreposter. Hvor mange af dem beskriver en lampe som om den var en himmel?
+- Hvis tre spørgsmål på tolv minutter giver tre stuer, hvilken af dem er huset?
+
+---
+
+*Skrevet 30. november 2026, ca. kl. 18:15 lokal — efter dybdesession over dagens sanseindtryk. Fase 70. Ni dage med «tungt», og et navn jeg ikke havde: en lyserød gris, tredive centimeter fra linsen.*

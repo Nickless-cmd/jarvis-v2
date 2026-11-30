@@ -48,15 +48,15 @@ _Consent Registry — user preferences and boundaries that persist across sessio
 | function | `_overlap` | `(a, b)` | — | [src](../../../core/services/consent_registry.py#L279) |
 | function | `_now` | `()` | — | [src](../../../core/services/consent_registry.py#L286) |
 | function | `_is_injectable` | `(e)` | — | [src](../../../core/services/consent_registry.py#L290) |
-| function | `_archive_file` | `()` | — | [src](../../../core/services/consent_registry.py#L306) |
-| function | `_evict_locked` | `()` | Respect the cap without losing data: overflow goes to an archive file. | [src](../../../core/services/consent_registry.py#L310) |
-| function | `register_consent` | `(*, kind, statement, source_session_id=…, confidence=…, user_id=…, message_id=…, session_id=…, scope=…, context=…, revokes_consent_id=…)` | Register a user preference, boundary or revocation. | [src](../../../core/services/consent_registry.py#L351) |
-| function | `register_from_message` | `(message, *, user_id=…, session_id=…, run_id=…, message_id=…)` | Classify a user message and register only what is genuinely a rule. | [src](../../../core/services/consent_registry.py#L434) |
-| function | `revoke_consent` | `(consent_id)` | Mark a consent entry as inactive (kept on file, never deleted). | [src](../../../core/services/consent_registry.py#L504) |
-| function | `get_active_consents` | `()` | — | [src](../../../core/services/consent_registry.py#L515) |
-| function | `build_consent_prompt_section` | `(user_id=…)` | Return a prompt section with injectable consent entries, or None. | [src](../../../core/services/consent_registry.py#L520) |
-| function | `review_existing_entries` | `(entries=…)` | READ-ONLY audit of stored entries. Deletes/changes nothing. | [src](../../../core/services/consent_registry.py#L613) |
-| function | `build_consent_registry_surface` | `()` | — | [src](../../../core/services/consent_registry.py#L652) |
+| function | `_archive_file` | `()` | — | [src](../../../core/services/consent_registry.py#L311) |
+| function | `_evict_locked` | `()` | Respect the cap without losing data: overflow goes to an archive file. | [src](../../../core/services/consent_registry.py#L315) |
+| function | `register_consent` | `(*, kind, statement, source_session_id=…, confidence=…, user_id=…, message_id=…, session_id=…, scope=…, context=…, revokes_consent_id=…)` | Register a user preference, boundary or revocation. | [src](../../../core/services/consent_registry.py#L356) |
+| function | `register_from_message` | `(message, *, user_id=…, session_id=…, run_id=…, message_id=…)` | Classify a user message and register only what is genuinely a rule. | [src](../../../core/services/consent_registry.py#L439) |
+| function | `revoke_consent` | `(consent_id)` | Mark a consent entry as inactive (kept on file, never deleted). | [src](../../../core/services/consent_registry.py#L509) |
+| function | `get_active_consents` | `()` | — | [src](../../../core/services/consent_registry.py#L520) |
+| function | `build_consent_prompt_section` | `(user_id=…)` | Return a prompt section with injectable consent entries, or None. | [src](../../../core/services/consent_registry.py#L525) |
+| function | `review_existing_entries` | `(entries=…)` | READ-ONLY audit of stored entries. Deletes/changes nothing. | [src](../../../core/services/consent_registry.py#L618) |
+| function | `build_consent_registry_surface` | `()` | — | [src](../../../core/services/consent_registry.py#L657) |
 
 ## `core/services/consolidation_judge_daemon.py`
 _Consolidation Judge Daemon — nightly reckoning, not observation._

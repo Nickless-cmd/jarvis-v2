@@ -295,7 +295,12 @@ def _is_injectable(e: dict[str, object]) -> bool:
         return True  # explicit boundaries are never weakened by the confidence gate
     if kind not in ("avoid", "prefer"):
         return False
-    if e.get("scope") == "uncertain":
+    # En post uden `scope` er skrevet af en klassifikator der ikke kunne saette
+    # et — dens indhold er derfor ikke verificeret som en regel. Maalt 30/11-2026:
+    # 50 poster bar scope=None og confidence=0.8 (ens for alle), skrevet foer
+    # `classify_user_message` kraevede scope. De gik alle gennem denne vagt.
+    scope = e.get("scope")
+    if not scope or scope == "uncertain":
         return False
     try:
         return float(e.get("confidence", 0.0)) >= _INJECT_MIN_CONFIDENCE  # type: ignore[arg-type]

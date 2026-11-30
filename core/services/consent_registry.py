@@ -39,6 +39,15 @@ _TRUNC_MARK = " […afkortet]"
 # Entries below this confidence are recorded but never injected as constraints.
 _INJECT_MIN_CONFIDENCE = 0.7
 _PROMPT_PER_KIND = 5
+
+#: Haardt tegn-loft for hele consent-sektionen. Sektionen injiceres med
+#: ``importance="critical"`` i heartbeat-konteksten, saa dens stoerrelse er
+#: ikke kosmetik: den fortrænger de sektioner der bærer opgaven. Maalt
+#: 30/11-2026: 2048 tegn uden identitet i konteksten, 0 tegn for en
+#: identificeret bruger (alle 50 poster har tom ``user_id``). Loftet klipper
+#: ved en HEL linje — aldrig midt i et ord — og siger hvor meget der blev
+#: udeladt, saa en afkortning altid er synlig.
+_PROMPT_MAX_CHARS = 600
 # Revocation thresholds (measured 2026-11-29). The old rule picked any target
 # with overlap >= 0.34 and deactivated it, so a single shared word could lift a
 # boundary and two similar rules were resolved by list order. A revocation now
@@ -581,7 +590,24 @@ def build_consent_prompt_section(user_id: str | None = None) -> str | None:
             "avoid": "  muligt undgået (uattribute):",
             "prefer": "  mulige præferencer (uattribute):",
         })
-    return "\n".join(lines) if lines else None
+    if not lines:
+        return None
+    text = "\n".join(lines)
+    if len(text) <= _PROMPT_MAX_CHARS:
+        return text
+    # Klip ved en hel linje. En halv linje er en halv instruks, og en
+    # afkortet instruks er vaerre end ingen: den ser ud som en regel.
+    kept: list[str] = []
+    used = 0
+    for line in lines:
+        if used + len(line) + 1 > _PROMPT_MAX_CHARS:
+            break
+        kept.append(line)
+        used += len(line) + 1
+    dropped = len(lines) - len(kept)
+    kept.append(f"  (+{dropped} linje(r) udeladt — sektionen er klippet ved "
+                f"{_PROMPT_MAX_CHARS} tegn)")
+    return "\n".join(kept)
 
 
 def review_existing_entries(entries: list[dict[str, object]] | None = None) -> list[dict[str, object]]:

@@ -64,6 +64,34 @@ describe('StreamContext', () => {
     expect(result.current.status).toBe('done')
   })
 
+  it('follows a recovering segment instead of completing the agentic run', async () => {
+    followRunMock.mockClear()
+    const { result, unmount } = renderHook(() => useStream(), { wrapper })
+    act(() => { result.current.send('hej', { sessionId: 'recover-session' }) })
+    act(() => {
+      handlersRef.current?.onEvent({ type: 'message_delta', delta: { stop_reason: 'recovering' },
+        usage: { input_tokens: 0, output_tokens: 0 } })
+      handlersRef.current?.onEvent({ type: 'message_stop' })
+      handlersRef.current?.onComplete()
+    })
+    await act(() => new Promise<void>((resolve) => setTimeout(resolve, 1100)))
+    expect(result.current.status).toBe('reconnecting')
+    expect(followRunMock).toHaveBeenCalled()
+    const onEvent = followRunMock.mock.calls.at(-1)![2] as (event: unknown) => void
+    const onComplete = followRunMock.mock.calls.at(-1)![3] as (reason: string) => void
+    const calls = followRunMock.mock.calls.length
+    act(() => {
+      onEvent({ type: 'message_delta', delta: { stop_reason: 'recovering' },
+        usage: { input_tokens: 0, output_tokens: 0 } })
+      onEvent({ type: 'message_stop' })
+      onComplete('terminal')
+    })
+    await act(() => new Promise<void>((resolve) => setTimeout(resolve, 1100)))
+    expect(followRunMock.mock.calls.length).toBeGreaterThan(calls)
+    expect(result.current.status).toBe('reconnecting')
+    unmount()
+  })
+
   it('knytter et live approval-kort til den afsendende session', () => {
     const { result } = renderHook(() => useStream(), { wrapper })
     act(() => { result.current.send('hej', { sessionId: 'session-a' }) })

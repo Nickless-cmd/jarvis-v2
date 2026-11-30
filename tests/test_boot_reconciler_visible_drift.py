@@ -331,7 +331,8 @@ def test_opslaget_bruger_FAKTISK_graensen(_lager, monkeypatch):
     _lager["raekker"] = [("autonomous-zombie", "running")]
     _lager["kendte"] = {}
     sbr._ryd_visible_drift(True)
-    assert _lager["sidste_parametre"] == (valgt.isoformat(), uden_omk.isoformat())
+    assert _lager["sidste_parametre"][:2] == (valgt.isoformat(), uden_omk.isoformat())
+    assert len(_lager["sidste_parametre"]) == 3
 
 
 def test_TERMINAL_post_er_IKKE_et_fritagelsesbrev(_lager):
@@ -380,3 +381,39 @@ def test_LEVENDE_post_beskytter_stadig(_lager):
     }
     assert sbr._ryd_visible_drift(True) == 0
     assert _lager["stemplet"] == []
+
+
+@pytest.mark.parametrize('enforced', [False, True])
+def test_future_timestamps_are_found_without_touching_live_owners(_lager, monkeypatch, enforced):
+    import sqlite3
+    from datetime import UTC, datetime, timedelta
+    from contextlib import contextmanager
+    import core.runtime.db as db
+
+    conn = sqlite3.connect(':memory:')
+    conn.execute('CREATE TABLE visible_runs (run_id TEXT, status TEXT, finished_at TEXT, started_at TEXT)')
+    conn.execute('CREATE TABLE costs (run_id TEXT)')
+    now = datetime.now(UTC)
+    future = (now + timedelta(days=20)).isoformat()
+    conn.executemany('INSERT INTO visible_runs VALUES (?, ?, ?, ?)', [
+        ('future-running', 'running', None, future),
+        ('future-recovering', 'recovering', '', future),
+        ('future-owned', 'running', None, future),
+        ('recent', 'running', None, now.isoformat()),
+        ('completed', 'completed', now.isoformat(), future),
+    ])
+    # Even a cost row must not hide a future-dated orphan.
+    conn.execute("INSERT INTO costs VALUES ('future-running')")
+    _lager['kendte'] = {'future-owned': {'run_id': 'future-owned', 'status': 'running'}}
+
+    @contextmanager
+    def connect():
+        yield conn
+
+    monkeypatch.setattr(db, 'connect', connect)
+    try:
+        assert sbr._ryd_visible_drift(enforced) == 2
+        assert [rid for rid, _ in _lager['stemplet']] == (['future-running'] if enforced else [])
+        assert [rid for rid, _ in _lager['afloest']] == (['future-recovering'] if enforced else [])
+    finally:
+        conn.close()

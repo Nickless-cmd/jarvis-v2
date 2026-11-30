@@ -301,7 +301,8 @@ def _ryd_visible_drift(enforced: bool) -> int:
     except Exception:
         return 0
     try:
-        graense = _drift_graense().isoformat()
+        nu = datetime.now(UTC)
+        graense = _drift_graense(nu).isoformat()
         with connect() as conn:
             # To tilstande, samme fravaers-bevis (25/9-2026):
             #  * `running` uden `finished_at` — processen doede midt i koerslen.
@@ -344,8 +345,12 @@ def _ryd_visible_drift(enforced: bool) -> int:
                 "     AND started_at < ?"
                 "     AND NOT EXISTS ("
                 "         SELECT 1 FROM costs c WHERE c.run_id = visible_runs.run_id))"
+                # Future timestamps never age into either stale-run branch.
+                " OR ((status = 'running' OR status = 'recovering')"
+                "     AND (finished_at IS NULL OR finished_at = '')"
+                "     AND started_at > ?)"
                 ") LIMIT 200",
-                (graense, _uden_omkostning_graense().isoformat()),
+                (graense, _uden_omkostning_graense(nu).isoformat(), nu.isoformat()),
             ).fetchall()
     except Exception as exc:
         logger.warning("session_boot_reconciler: visible-drift-opslag fejlede: %s", exc)

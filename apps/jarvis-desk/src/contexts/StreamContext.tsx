@@ -317,6 +317,7 @@ export function StreamProvider({
         return
       }
       let sawStop = false
+      let segmentRecovering = false
       // Afbryd den forrige FOER vi laver en ny. Uden det kunne to
       // `/live`-strømme paa samme session dispatche parallelt.
       reconnectCtrlRef.current?.abort()
@@ -338,13 +339,16 @@ export function StreamProvider({
             canonical.addFromEventPayload(payload)
             setOverride('error')
           }
+          if (e.type === 'message_delta') segmentRecovering = e.delta.stop_reason === 'recovering'
           if (e.type === 'message_stop') sawStop = true
           dispatch(e)
         },
         (reason) => {
           if (!erAktuel()) return
           reconnectCtrlRef.current = null
-          if (reason === 'terminal' && sawStop) {
+          if (reason === 'terminal' && sawStop && segmentRecovering) {
+            reattach(sessionId)
+          } else if (reason === 'terminal' && sawStop) {
             reconnectAttemptRef.current = 0
             setOverride(null)
             dispatch({ type: 'message_stop' } as StreamEvent)
@@ -422,6 +426,7 @@ export function StreamProvider({
     controlRef.current?.abort()
     const minKoersel = ++controlGenRef.current
     const koerslenErAktuel = () => controlGenRef.current === minKoersel
+    let segmentRecovering = false
     controlRef.current = startStream(
       {
         apiBaseUrl: config.apiBaseUrl,
@@ -444,6 +449,7 @@ export function StreamProvider({
       {
         onEvent: (e: StreamEvent) => {
           if (!koerslenErAktuel()) return
+          if (e.type === 'message_delta') segmentRecovering = e.delta.stop_reason === 'recovering'
           connectionHealthyRef.current = true
           // En frame er landet: er vi ved at genforbinde, er vi det ikke
           // laengere. Uden dette ville «genforbinder» blive haengende paa
@@ -522,6 +528,11 @@ export function StreamProvider({
           }
         },
         onComplete: () => {
+          if (!koerslenErAktuel()) return
+          if (segmentRecovering && opts.sessionId) {
+            reattach(opts.sessionId)
+            return
+          }
           connectionHealthyRef.current = true
           deskRunBridge()?.setActiveRun?.(null)
           // Terminal-garanti klient-side: ved bruger-abort kappes forbindelsen

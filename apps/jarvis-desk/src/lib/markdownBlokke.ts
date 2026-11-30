@@ -21,9 +21,18 @@
 import { closingFence, openingFence, type FenceMark } from './fenceScanner'
 
 const LISTEPUNKT = /^(?:\s{0,3}(?:[-*+]|\d{1,9}[.)])\s|\s{0,3}\*\*\d{1,3}\s*·\s)/
+/** `[label]: url` — dokument-global, genererer ingen output selv. */
+const REFERENCE_DEFINITION = /^ {0,3}\[[^\]^][^\]]*\]:/
+/** `[^label]: tekst` — genererer en `<section class="footnotes">` ved dokumentets slutning. */
+const FODNOTE_DEFINITION = /^ {0,3}\[\^[^\]]*\]:/
 
 export function delIBlokke(md: string): string[] {
   const linjer = md.split('\n')
+  // 30/11-2026 (målt): en fodnote-definition i sin egen blok genererer en
+  // footnotes-sektion dér, mens referencen i en anden blok står som rå tekst.
+  // Duplikerede man definitionen ind i hver blok, fik hver blok sin egen
+  // sektion — det er ikke samme dokument. Fodnoter kræver derfor hele teksten.
+  if (linjer.some((l) => FODNOTE_DEFINITION.test(l))) return [md]
   const blokke: string[] = []
   let aktuel: string[] = []
   let fence: FenceMark | null = null
@@ -56,5 +65,12 @@ export function delIBlokke(md: string): string[] {
     aktuel.push(l)
   }
   if (aktuel.length > 0) blokke.push(aktuel.join('\n'))
-  return blokke
+  // 30/11-2026 (målt): `[tekst][ref]` blev rå tekst når `[ref]: url` stod i en
+  // anden blok — definitioner er dokument-globale for remark. De genererer
+  // ingen output, så vi præfikser hver blok med dem i stedet for at slå
+  // blokkene sammen (som ville remounte paragraffen).
+  const definitioner = linjer.filter((l) => REFERENCE_DEFINITION.test(l))
+  if (definitioner.length === 0) return blokke
+  const præfiks = definitioner.join('\n') + '\n'
+  return blokke.map((b) => præfiks + b)
 }

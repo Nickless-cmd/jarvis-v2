@@ -1,58 +1,31 @@
-## 2026-11-30 — Live verification: the image reached my own context, and the post is now durable
+## 2026-11-30 — Tempo-ID'et er wrapperen; diagnostikken skal skelne ur-tab fra token-tab
 
-**Every claim below was measured against the running service, the live database, and my own eyes.**
+**MÅLT I KODEN, IKKE GÆTTET:** Den serverautoritative vej kalder
+`translate_to_v2(..., run_id=run_id)` med wrapper-id'et fra
+`claim_or_create`. `visible_runs_sse_v2.translate_to_v2` initialiserer
+`_state["run_id"]` med dette argument, og legacy-payloadens indre id tildeles
+kun som `_state["run_id"] or payload_id`. Wrapperen er allerede sand, så både
+normalafslutningen og gendannelsesvejen kalder `_laes_tempo`/`afslut` med
+wrapper-id'et. Et wrapper/indre-skift inde i SSE-translatoren forklarer derfor
+ikke de 12 manglende rækker.
 
-- **The image reached my own multimodal context.** After the deferred restart fired at
-  15:39:22 (after `f3ca4dce6`), a live `observe_media` call on `qa-pwa-comparison.webm`
-  at `[33, 34.5, 36, 37]` returned a contact sheet that I could SEE and read: four frames,
-  each with four lanes (`3 jarvis-eventer … i rereol`, `Code — Soft 95 ms`,
-  `Code — Soft 120 ms`, `Chat Mode — kun tekst`). The proof is the observation itself,
-  not `status: ok` or the byte size.
-- **`central.observe` is an in-memory ring buffer, not a database.** Measured: `TraceSink`
-  holds a `deque` and writes nowhere. So the observation post could NOT be read back from
-  the database — "written" was a claim, not a fact. Fixed by publishing `vision.observation`
-  through the existing event bus (`events` table) — no new table, no parallel store.
-- **The event family was unregistered.** The first durable attempt was rejected with
-  `Unsupported event family: vision` and swallowed by `_record_observation`'s own `except` —
-  exactly the silent-telemetry failure class documented in `events.py` (measured 3/10-2026).
-  Registered `vision` with that reason. Verified: event `10538205`, `vision.observation`,
-  carrying source name, frames, model and `ok` — and **no image data**.
-- **Regression test.** `test_billeddata_overlever_service_wrapper_og_kontekst` chains all
-  three seams: service (`observe_media`) → tool-wrapper (`_exec_observe_media`) →
-  multimodal context assembly (`to_followup_results`). A future loss of `image_data_url`
-  in any one of them now fails the test instead of silently degrading "own eyes" to text.
+**INSTRUMENTERET, IKKE ENDNU PRODUKTIONSMÅLT:** `svar_tempo.start` og
+`svar_tempo.afslut` logger nu `run_id`, `wrapper_run_id`, `inner_run_id` og om
+`_tempi` havde nøglen før operationen. Ved start er `inner_run_id` tomt med
+vilje: aliasen fødes først af den første `system_event(kind=run)`-ramme. Ved
+afslutning slås det indre id best-effort op i den eksisterende alias-tabel.
+Dermed kan de næste manglende tempo-rækker deles mekanisk i:
 
-## 2026-11-30 — Seeing what I already had access to: media observation without upload
+- `tempo_key_present=False`: procesuret fandtes ikke under wrapper-nøglen.
+- `tempo_key_present=True`: uret fandtes, men intet `delta`/`reasoning_delta`
+  satte `foerste` før afslutning.
 
-**Every claim below was measured against the code and a live call before it was written.**
+**IKKE BESLUTTET:** Der skrives fortsat ingen NULL-række, og uret er ikke
+flyttet. Den faktiske årsag kræver den aftalte dags drift og et join af
+slutloglinjerne mod manglende `svar_tempo_maalinger`; først derefter kan en
+årsagskode eller ny urplacering vælges på evidens.
 
-- **The gap was the entrance, not the eyes.** `read_attachment` resolves only through
-  `channel_attachments` — a file that arrived through a conversation. A frame I extracted
-  myself was invisible to me until Bjørn uploaded it by hand. `vision_backend.describe`,
-  `model_can_see`, `active_visible_target` and `_allowed_send_roots` all existed and worked;
-  nothing connected a path on disk to them.
-- **`core/services/media_observation.py`** adds that connection and reuses all three contracts:
-  sight from `vision_backend`, access from `attachment_service._allowed_send_roots()`,
-  observability from `central.observe` (cluster `vision`). No parallel vision backend, no
-  second model router, no new access rule.
-- **Own eyes first (Bjørn, 2026-11-30).** When the answering model can see, the frames go into
-  ITS context as one contact sheet (`image_data_url`, timestamp burned into each cell) instead
-  of a description another model wrote before the question existed. Measured: active model
-  `deepseek-v4-flash` → `model_can_see: True` → `mode: own_eyes`, contact sheet 133 KB from
-  four frames. The vision-model path remains the fallback when the model cannot see.
-- **A contact sheet, not N images.** A tool result carries ONE `image_data_url`, and a sequence
-  is several moments. The sheet shows the whole sequence in one context at the cost of one call.
-- **Access is fail-closed and tested negatively.** `/etc/passwd` denied; a path outside the
-  authorised roots denied; empty path, directory, missing file, oversized file and a symlink
-  inside `uploads/` pointing out are all denied, because the path is resolved before comparison.
-- **The limits follow the conclusion.** The answer states that frames are MOMENTS, not an
-  observation of motion; that intervening frames are unseen; and that `probe` is measured, not
-  seen. A valid video file is not necessarily a correct recording.
-- **Scope from the start.** `observe_media` is in `_TOOL_HANDLERS`, `TOOL_DEFINITIONS`,
-  `CHAT_MODE_TOOLS_BASE` and `CODE_MODE_TOOLS_BASE` — the same invisibility that hit
-  `read_attachment` (6/9) and the display tools (27/10) is closed before it can occur.
-- **21 new tests** on the real seams (`resolve_observable_path`, `_plan_timestamps`,
-  `build_contact_sheet`), not mocks that could see anything.
+**TESTS:** 18 grønne i `tests/test_svar_tempo.py`.
 
 ## 2026-11-29 — Ownerless is not universal; a revocation is measured against the rule
 

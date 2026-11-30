@@ -51,11 +51,27 @@ _MAKS: int = 64
 _tempi: dict[str, dict[str, Any]] = {}
 
 
+def _indre_run_id(wrapper_run_id: str) -> str:
+    """Best-effort alias-opslag til diagnostik; maa aldrig paavirke uret."""
+    try:
+        from core.runtime import db_run_alias
+        return str(db_run_alias.indre_for(wrapper_run_id) or "")
+    except Exception:  # noqa: BLE001 — diagnostik maa ikke vaelte en tur
+        return ""
+
+
 def start(run_id: str) -> None:
     """Uret begynder. Kaldes når turen går mod udbyderen."""
     rid = str(run_id or "").strip()
     if not rid:
         return
+    # Det indre id findes endnu ikke: aliasen registreres foerst, naar den
+    # foerste system_event(kind=run)-ramme har foedt det indre run.
+    logger.info(
+        "tempo: start run_id=%s wrapper_run_id=%s inner_run_id=%s "
+        "tempo_key_present=%s",
+        rid, rid, "", rid in _tempi,
+    )
     if len(_tempi) >= _MAKS:
         # Ældste ud. En fejlet oprydning må ikke blive en hukommelses-lækage,
         # og et tabt måletal er billigere end et run der ikke kan starte.
@@ -85,7 +101,14 @@ def afslut(run_id: str, *, output_tokens: int = 0) -> dict[str, float | None]:
     måleresultat. Den manglende værdi er sin egen tilstand, og klienten viser
     allerede en tankestreg for den.
     """
-    d = _tempi.pop(str(run_id or "").strip(), None)
+    rid = str(run_id or "").strip()
+    havde_noeglen = rid in _tempi
+    logger.info(
+        "tempo: afslut run_id=%s wrapper_run_id=%s inner_run_id=%s "
+        "tempo_key_present=%s",
+        rid, rid, _indre_run_id(rid), havde_noeglen,
+    )
+    d = _tempi.pop(rid, None)
     if d is None:
         return {"ttft_ms": None, "tok_per_sek": None}
     nu = time.monotonic()

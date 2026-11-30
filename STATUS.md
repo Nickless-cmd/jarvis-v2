@@ -5,30 +5,20 @@ The repository-wide status source remains
 This file records the status of the delivered Jarvis Desk changes requested for
 implementation.
 
-## Media observation — own eyes first (2026-11-30)
+## Tempo diagnostics staged; production cause still pending (2026-11-30)
 
-- **Live-verified in the running service (2026-11-30).** After restart, a live call returned a
-  contact sheet that reached the answering model's own multimodal context — verified by reading
-  the frames, not by status fields.
-- **Durable observation post.** `vision.observation` is published to the `events` table
-  (family registered in `ALLOWED_EVENT_FAMILIES`); the payload carries source name, frames,
-  model and outcome, never image data. Read back from the live DB: event `10538205`.
-- **Regression test** `test_billeddata_overlever_service_wrapper_og_kontekst` guards the
-  service → tool-wrapper → context-assembly chain against loss of `image_data_url`.
-
-
-- `observe_media` takes a path under an authorised root, extracts frames with ffmpeg at exact
-  timestamps, and delivers them as ONE contact sheet into the answering model's own context
-  when that model can see. Fallback: `vision_backend.describe` per frame.
-- Access: `resolve_observable_path` is fail-closed and shares `_allowed_send_roots()` with
-  delivery. Measured denials: `/etc/passwd`, out-of-root path, empty path, directory, missing
-  file, oversized file, escaping symlink.
-- Temporal: `frames` (explicit timestamps) wins over `count`/`start`/`end`. Max 12 frames.
-- Observability: one `central.observe` record per observation, cluster `vision`, source logged
-  as file NAME only — no image data and no path in the trace.
-- Verified: 21 unit tests green; a live call produced `mode: own_eyes` and a 133 KB sheet.
-- **NOT yet verified in live runtime**: the tool is not in the running API's tool list until
-  the service restarts. Until then the path is proven only from a process that imported it.
+- Both normal and recovery completion paths pass the wrapper id to
+  `svar_tempo.afslut`; `_state["run_id"]` is initialized from the wrapper and
+  the later inner id only fills an empty state. An SSE-side id switch is not
+  the explanation for the 12 missing rows.
+- `svar_tempo.start`/`afslut` now log wrapper id, best-effort inner id, and
+  whether `_tempi` held the wrapper key before the operation. Start records an
+  empty inner id because the alias does not exist until the first run frame;
+  completion resolves it from `run_id_aliases`.
+- No NULL persistence or clock move has been made. One day of these completion
+  records must be joined against missing `svar_tempo_maalinger`: key absent
+  proves clock/key loss; key present proves `foerste` was never marked.
+- 18 focused tests pass.
 
 ## Measurement chain verified on new data, not assumed (2026-11-29)
 

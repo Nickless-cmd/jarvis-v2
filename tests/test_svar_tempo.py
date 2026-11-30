@@ -6,8 +6,11 @@ at «ikke målt» er sin egen tilstand frem for et nul.
 """
 from __future__ import annotations
 
+import logging
+
 import pytest
 
+from core.runtime import db_run_alias
 from core.services import svar_tempo
 
 
@@ -114,6 +117,43 @@ def test_glem_smider_maalingen_vaek():
     svar_tempo.start("r")
     svar_tempo.glem("r")
     assert svar_tempo.afslut("r") == {"ttft_ms": None, "tok_per_sek": None}
+
+
+def test_start_logger_wrapper_og_at_noeglen_ikke_fandtes(caplog):
+    with caplog.at_level(logging.INFO, logger=svar_tempo.__name__):
+        svar_tempo.start("wrapper-1")
+
+    assert caplog.records[-1].getMessage() == (
+        "tempo: start run_id=wrapper-1 wrapper_run_id=wrapper-1 "
+        "inner_run_id= tempo_key_present=False"
+    )
+
+
+def test_afslut_logger_begge_ider_og_at_noeglen_fandtes(caplog, monkeypatch):
+    monkeypatch.setattr(db_run_alias, "indre_for", lambda wrapper: "inner-1")
+    svar_tempo.start("wrapper-1")
+    caplog.clear()
+
+    with caplog.at_level(logging.INFO, logger=svar_tempo.__name__):
+        svar_tempo.afslut("wrapper-1")
+
+    assert caplog.records[-1].getMessage() == (
+        "tempo: afslut run_id=wrapper-1 wrapper_run_id=wrapper-1 "
+        "inner_run_id=inner-1 tempo_key_present=True"
+    )
+
+
+def test_afslut_logger_at_ukendt_noegle_ikke_fandtes(caplog, monkeypatch):
+    monkeypatch.setattr(db_run_alias, "indre_for", lambda wrapper: "inner-2")
+
+    with caplog.at_level(logging.INFO, logger=svar_tempo.__name__):
+        resultat = svar_tempo.afslut("wrapper-2")
+
+    assert resultat == {"ttft_ms": None, "tok_per_sek": None}
+    assert caplog.records[-1].getMessage() == (
+        "tempo: afslut run_id=wrapper-2 wrapper_run_id=wrapper-2 "
+        "inner_run_id=inner-2 tempo_key_present=False"
+    )
 
 
 # ── Hændelsen og klienten ──────────────────────────────────────────────────

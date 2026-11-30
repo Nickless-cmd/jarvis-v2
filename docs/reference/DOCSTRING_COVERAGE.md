@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 10629/19340 functions/methods documented (54%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 10640/19354 functions/methods documented (54%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -27,14 +27,14 @@ Generated from source. 10629/19340 functions/methods documented (54%). The list 
 | `core.memory` | 55 | 142 | 38% |
 | `core.plugins` | 6 | 9 | 66% |
 | `core.runtime` | 938 | 1656 | 56% |
-| `core.services` | 7141 | 13138 | 54% |
+| `core.services` | 7151 | 13151 | 54% |
 | `core.services.decision_triggers` | 3 | 6 | 50% |
 | `core.services.prompt_sections` | 152 | 235 | 64% |
 | `core.services.trading` | 4 | 20 | 20% |
 | `core.services.visible_runs_sections` | 29 | 45 | 64% |
 | `core.skills` | 0 | 0 | 0% |
 | `core.skills.voice` | 39 | 49 | 79% |
-| `core.tools` | 659 | 1258 | 52% |
+| `core.tools` | 660 | 1259 | 52% |
 | `core.tools.agent_dispatch_tool` | 0 | 1 | 0% |
 | `core.tools.claude_dispatch` | 10 | 37 | 27% |
 | `core.undo` | 2 | 18 | 11% |
@@ -44,7 +44,7 @@ Generated from source. 10629/19340 functions/methods documented (54%). The list 
 | `scripts.diagnostics` | 1 | 7 | 14% |
 | `scripts.pipelines` | 64 | 83 | 77% |
 
-## Undocumented public functions (2697)
+## Undocumented public functions (2698)
 
 - `apps/api/jarvis_api/app.py` :: `create_app` (L236)
 - `apps/api/jarvis_api/middleware/anthropic_auth.py` :: `invalidate_cache` (L40)
@@ -1474,6 +1474,7 @@ Generated from source. 10629/19340 functions/methods documented (54%). The list 
 - `core/services/meaning_significance_signal_tracking.py` :: `build_runtime_meaning_significance_signal_surface` (L69)
 - `core/services/meaning_significance_signal_tracking.py` :: `refresh_runtime_meaning_significance_signal_statuses` (L65)
 - `core/services/meaning_significance_signal_tracking.py` :: `track_runtime_meaning_significance_signals_for_visible_turn` (L39)
+- `core/services/media_observation.py` :: `build_media_observation_surface` (L559)
 - `core/services/memory_breathing.py` :: `build_memory_breathing_surface` (L114)
 - `core/services/memory_decay_daemon.py` :: `build_memory_decay_surface` (L146)
 - `core/services/memory_decay_daemon.py` :: `get_latest_rediscovery` (L142)
@@ -2503,11 +2504,11 @@ Generated from source. 10629/19340 functions/methods documented (54%). The list 
 - `core/tools/tool_definition_v2.py` :: `all_definitions` (L226)
 - `core/tools/tool_schema_contract.py` :: `Brud.haard` (L72)
 - `core/tools/tool_schema_contract.py` :: `haarde` (L177)
-- `core/tools/tool_scoping.py` :: `reset_local_exec` (L611)
-- `core/tools/tool_scoping.py` :: `reset_tool_scope` (L589)
-- `core/tools/tool_scoping.py` :: `set_local_exec` (L607)
-- `core/tools/tool_scoping.py` :: `set_tool_scope` (L585)
-- `core/tools/tool_scoping.py` :: `tool_scope` (L616)
+- `core/tools/tool_scoping.py` :: `reset_local_exec` (L620)
+- `core/tools/tool_scoping.py` :: `reset_tool_scope` (L598)
+- `core/tools/tool_scoping.py` :: `set_local_exec` (L616)
+- `core/tools/tool_scoping.py` :: `set_tool_scope` (L594)
+- `core/tools/tool_scoping.py` :: `tool_scope` (L625)
 - `core/tools/wake_word_tool.py` :: `wake_word_status` (L217)
 - `core/tools/workspace_capabilities.py` :: `classify_workspace_execution_mode` (L1870)
 - `core/tools/workspace_capabilities.py` :: `get_capability_invocation_truth` (L555)

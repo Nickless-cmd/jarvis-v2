@@ -1160,6 +1160,70 @@ def _exec_list_attachments(args: dict[str, Any]) -> dict[str, Any]:
         return {"status": "error", "text": f"list_attachments error: {exc}"}
 
 
+def _exec_observe_media(args: dict[str, Any]) -> dict[str, Any]:
+    """Se på en fil Jarvis selv har adgang til — uden at nogen uploader den.
+
+    Målt 30/11-2026: han kunne finde en video, kopiere den, udtrække frames og
+    måle dem — men ikke SE dem, fordi `read_attachment` kun slår op i
+    `channel_attachments`. Se `core/services/media_observation.py`.
+    """
+    path = str(args.get("path") or "").strip()
+    if not path:
+        return {"status": "error", "text": "path is required"}
+    frames_raw = args.get("frames")
+    frames: list[float] | None = None
+    if isinstance(frames_raw, list) and frames_raw:
+        try:
+            frames = [float(x) for x in frames_raw]
+        except (TypeError, ValueError):
+            return {"status": "error", "text": "frames must be a list of numbers"}
+    try:
+        from core.services.media_observation import (
+            ObservationDenied,
+            observe_media,
+        )
+    except Exception as exc:
+        return {"status": "error", "text": f"observe_media unavailable: {exc}"}
+    try:
+        out = observe_media(
+            path,
+            question=str(args.get("question") or ""),
+            frames=frames,
+            count=int(args.get("count") or 4),
+            start=args.get("start"),
+            end=args.get("end"),
+            model=str(args.get("model") or ""),
+        )
+    except ObservationDenied as exc:
+        # Adgangsafvisning er ikke en fejl i observationen — den er svaret.
+        return {"status": "error", "text": f"Observation denied: {exc}"}
+    except Exception as exc:
+        return {"status": "error", "text": f"observe_media error: {exc}"}
+    if out.get("status") != "ok":
+        return {"status": "error",
+                "text": f"Observation failed: {out.get('reason')}"}
+
+    linjer: list[str] = []
+    probe = out.get("probe") or {}
+    if out.get("kind") == "video":
+        linjer.append(
+            f"[{Path(out['path']).name} — video {probe.get('duration_s')}s, "
+            f"{probe.get('width')}x{probe.get('height')}, {probe.get('codec')}]")
+    else:
+        linjer.append(f"[{Path(out['path']).name} — billede]")
+    for obs in out.get("observations") or []:
+        if obs.get("status") != "ok":
+            linjer.append(f"t={obs.get('t')}s: [frame kunne ikke observeres: "
+                          f"{obs.get('reason', '')}]")
+            continue
+        linjer.append(f"t={obs.get('t')}s: {obs.get('text', '')}")
+    for grænse in out.get("limits") or []:
+        linjer.append(f"Begrænsning: {grænse}")
+    return {"status": "ok", "text": "\n".join(linjer),
+            "kind": out.get("kind"), "probe": probe,
+            "frames": out.get("frames") or [0.0]}
+
+
 def _exec_query_why(args: dict[str, Any]) -> dict[str, Any]:
     """Query the causal graph for why an event happened.
 
@@ -2954,6 +3018,7 @@ __all__ = [
     "_exec_trigger_heartbeat_tick",
     "_exec_send_telegram_message",
     "_exec_read_attachment",
+    "_exec_observe_media",
     "_exec_list_attachments",
     "_exec_query_why",
     "_exec_send_ntfy",

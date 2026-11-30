@@ -1,6 +1,6 @@
 # CAPABILITIES
 
-> Generated 2026-11-29 — 547 tools (8 mutating). Regenerate: `python scripts/capabilities_gen.py`. DO NOT hand-edit.
+> Generated 2026-11-30 — 548 tools (8 mutating). Regenerate: `python scripts/capabilities_gen.py`. DO NOT hand-edit.
 
 | Tool | Kind | Mutating |
 |---|---|---|
@@ -271,6 +271,7 @@
 | `nudge_inspect` | native | no |
 | `nudge_send` | native | no |
 | `nudge_vent` | native | no |
+| `observe_media` | native | no |
 | `open_loop_thread` | native | no |
 | `open_ui_panel` | native | no |
 | `openrouter_image` | native | no |

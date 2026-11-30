@@ -1,3 +1,35 @@
+## 2026-11-30 — Seeing what I already had access to: media observation without upload
+
+**Every claim below was measured against the code and a live call before it was written.**
+
+- **The gap was the entrance, not the eyes.** `read_attachment` resolves only through
+  `channel_attachments` — a file that arrived through a conversation. A frame I extracted
+  myself was invisible to me until Bjørn uploaded it by hand. `vision_backend.describe`,
+  `model_can_see`, `active_visible_target` and `_allowed_send_roots` all existed and worked;
+  nothing connected a path on disk to them.
+- **`core/services/media_observation.py`** adds that connection and reuses all three contracts:
+  sight from `vision_backend`, access from `attachment_service._allowed_send_roots()`,
+  observability from `central.observe` (cluster `vision`). No parallel vision backend, no
+  second model router, no new access rule.
+- **Own eyes first (Bjørn, 2026-11-30).** When the answering model can see, the frames go into
+  ITS context as one contact sheet (`image_data_url`, timestamp burned into each cell) instead
+  of a description another model wrote before the question existed. Measured: active model
+  `deepseek-v4-flash` → `model_can_see: True` → `mode: own_eyes`, contact sheet 133 KB from
+  four frames. The vision-model path remains the fallback when the model cannot see.
+- **A contact sheet, not N images.** A tool result carries ONE `image_data_url`, and a sequence
+  is several moments. The sheet shows the whole sequence in one context at the cost of one call.
+- **Access is fail-closed and tested negatively.** `/etc/passwd` denied; a path outside the
+  authorised roots denied; empty path, directory, missing file, oversized file and a symlink
+  inside `uploads/` pointing out are all denied, because the path is resolved before comparison.
+- **The limits follow the conclusion.** The answer states that frames are MOMENTS, not an
+  observation of motion; that intervening frames are unseen; and that `probe` is measured, not
+  seen. A valid video file is not necessarily a correct recording.
+- **Scope from the start.** `observe_media` is in `_TOOL_HANDLERS`, `TOOL_DEFINITIONS`,
+  `CHAT_MODE_TOOLS_BASE` and `CODE_MODE_TOOLS_BASE` — the same invisibility that hit
+  `read_attachment` (6/9) and the display tools (27/10) is closed before it can occur.
+- **21 new tests** on the real seams (`resolve_observable_path`, `_plan_timestamps`,
+  `build_contact_sheet`), not mocks that could see anything.
+
 ## 2026-11-29 — Ownerless is not universal; a revocation is measured against the rule
 
 **Every claim below was measured against the code and the live DB before it was changed.**

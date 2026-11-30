@@ -2,6 +2,14 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `core/services/silence_detector.py`
+_Silence Detector — what is the user NOT saying?_
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `detect_silence_signals` | `(*, recent_topics, expected_topics, conversation_length=…, user_corrections=…)` | Detect what's missing from the conversation. | [src](../../../core/services/silence_detector.py#L17) |
+| function | `build_silence_surface` | `()` | — | [src](../../../core/services/silence_detector.py#L62) |
+
 ## `core/services/silence_listener.py`
 _Silence Listener — experience of empty space._
 
@@ -601,14 +609,4 @@ _System Cartographer — broad map of Jarvis' runtime and inner layers._
 | function | `_theater_audit_surface` | `()` | — | [src](../../../core/services/system_cartographer.py#L854) |
 | function | `_tool_count` | `()` | — | [src](../../../core/services/system_cartographer.py#L867) |
 | function | `_classify_service` | `(*, name, text)` | — | [src](../../../core/services/system_cartographer.py#L876) |
-
-## `core/services/tanke_resume.py`
-_Én linje om hvad Jarvis TÆNKTE i en runde — til visningstilstanden «Tænkning»._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_klip` | `(s, n)` | — | [src](../../../core/services/tanke_resume.py#L45) |
-| function | `byg_prompt` | `(tanke, hensigt=…)` | — | [src](../../../core/services/tanke_resume.py#L50) |
-| function | `_ryd` | `(s)` | — | [src](../../../core/services/tanke_resume.py#L61) |
-| function | `tanke_resume` | `(tanke, hensigt=…)` | Én linje om rundens tænkning, eller `""`. | [src](../../../core/services/tanke_resume.py#L75) |
 

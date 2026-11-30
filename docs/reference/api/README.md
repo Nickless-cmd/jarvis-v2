@@ -1,6 +1,6 @@
 # Codebase API reference
 
-Generated per-package reference for `core/`+`apps/`+`scripts/`. 19340 functions/methods, 54% with docstrings. Undocumented public functions: see [`DOCSTRING_COVERAGE.md`](../DOCSTRING_COVERAGE.md).
+Generated per-package reference for `core/`+`apps/`+`scripts/`. 19354 functions/methods, 54% with docstrings. Undocumented public functions: see [`DOCSTRING_COVERAGE.md`](../DOCSTRING_COVERAGE.md).
 
 **Convention (code ↔ doc):** a module `<pkg>/<mod>.py` is documented on the page for its package (`docs/reference/api/<dotted pkg>[.chunk].md`), section `## \`<pkg>/<mod>.py\``. Each entry links back to the source at `file#Lline`.
 
@@ -50,22 +50,22 @@ Generated per-package reference for `core/`+`apps/`+`scripts/`. 19340 functions/
 - [`core.services.15`](core.services.15.md) — `gate_review` … `heartbeat_provider_fallback`
 - [`core.services.16`](core.services.16.md) — `heartbeat_purpose` … `inner_voice_daemon`
 - [`core.services.17`](core.services.17.md) — `inner_voice_notifier` … `llm_json`
-- [`core.services.18`](core.services.18.md) — `llm_pricing` … `memory_write_queue`
-- [`core.services.19`](core.services.19.md) — `mermaid_render` … `notifikationer_hydrering`
-- [`core.services.20`](core.services.20.md) — `notifikations_emittere` … `permission_classifier`
-- [`core.services.21`](core.services.21.md) — `permission_engine` … `projection_runtime`
-- [`core.services.22`](core.services.22.md) — `projection_tool_router` … `pushback`
-- [`core.services.23`](core.services.23.md) — `query_language_bridge` … `report_claim_guard`
-- [`core.services.24`](core.services.24.md) — `research_contract` … `run_message_provenance`
-- [`core.services.25`](core.services.25.md) — `run_stream_locator` … `selective_attention`
-- [`core.services.26`](core.services.26.md) — `selective_consolidation_daemon` … `session_context_resolve`
-- [`core.services.27`](core.services.27.md) — `session_continuity` … `silence_detector`
-- [`core.services.28`](core.services.28.md) — `silence_listener` … `tanke_resume`
-- [`core.services.29`](core.services.29.md) — `task_tool_mapping` … `tool_lifecycle_hooks`
-- [`core.services.30`](core.services.30.md) — `tool_observer` … `verification_gate_telemetry`
-- [`core.services.31`](core.services.31.md) — `versioneret_json_svar` … `visible_run_outcome_state`
-- [`core.services.32`](core.services.32.md) — `visible_run_presentation_invariants` … `wake_gateway`
-- [`core.services.33`](core.services.33.md) — `wakeup_dispatcher` … `world_model_signal_tracking`
+- [`core.services.18`](core.services.18.md) — `llm_pricing` … `memory_write_policy`
+- [`core.services.19`](core.services.19.md) — `memory_write_queue` … `notifikationer`
+- [`core.services.20`](core.services.20.md) — `notifikationer_hydrering` … `permission_axes`
+- [`core.services.21`](core.services.21.md) — `permission_classifier` … `projection_guard`
+- [`core.services.22`](core.services.22.md) — `projection_runtime` … `push_dispatcher`
+- [`core.services.23`](core.services.23.md) — `pushback` … `repo_index`
+- [`core.services.24`](core.services.24.md) — `report_claim_guard` … `run_guard`
+- [`core.services.25`](core.services.25.md) — `run_message_provenance` … `seed_system`
+- [`core.services.26`](core.services.26.md) — `selective_attention` … `session_boot_reconciler`
+- [`core.services.27`](core.services.27.md) — `session_context_resolve` … `signal_tracking_framework`
+- [`core.services.28`](core.services.28.md) — `silence_detector` … `system_cartographer`
+- [`core.services.29`](core.services.29.md) — `tanke_resume` … `tool_lexical_match`
+- [`core.services.30`](core.services.30.md) — `tool_lifecycle_hooks` … `verification_gate`
+- [`core.services.31`](core.services.31.md) — `verification_gate_telemetry` … `visible_run_journal`
+- [`core.services.32`](core.services.32.md) — `visible_run_outcome_state` … `voice_daemon`
+- [`core.services.33`](core.services.33.md) — `wake_gateway` … `world_model_signal_tracking`
 - [`core.services.decision_triggers`](core.services.decision_triggers.md)
 - [`core.services.prompt_sections.01`](core.services.prompt_sections.01.md) — `__init__` … `visible_capability_truth`
 - [`core.services.prompt_sections.02`](core.services.prompt_sections.02.md) — `workspace_files` … `workspace_files`

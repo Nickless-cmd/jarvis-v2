@@ -5,6 +5,21 @@ The repository-wide status source remains
 This file records the status of the delivered Jarvis Desk changes requested for
 implementation.
 
+## Media observation — own eyes first (2026-11-30)
+
+- `observe_media` takes a path under an authorised root, extracts frames with ffmpeg at exact
+  timestamps, and delivers them as ONE contact sheet into the answering model's own context
+  when that model can see. Fallback: `vision_backend.describe` per frame.
+- Access: `resolve_observable_path` is fail-closed and shares `_allowed_send_roots()` with
+  delivery. Measured denials: `/etc/passwd`, out-of-root path, empty path, directory, missing
+  file, oversized file, escaping symlink.
+- Temporal: `frames` (explicit timestamps) wins over `count`/`start`/`end`. Max 12 frames.
+- Observability: one `central.observe` record per observation, cluster `vision`, source logged
+  as file NAME only — no image data and no path in the trace.
+- Verified: 21 unit tests green; a live call produced `mode: own_eyes` and a 133 KB sheet.
+- **NOT yet verified in live runtime**: the tool is not in the running API's tool list until
+  the service restarts. Until then the path is proven only from a process that imported it.
+
 ## Measurement chain verified on new data, not assumed (2026-11-29)
 
 - Alias era, 60 finished visible runs: alias 60/60, `visible_runs` 60/60, cache

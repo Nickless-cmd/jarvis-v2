@@ -2795,6 +2795,69 @@ TOOL_DEFINITIONS: list[dict[str, Any]] = [
     {
         "type": "function",
         "function": {
+            "name": "observe_media",
+            "description": (
+                "Se på en fil du selv har adgang til — et billede eller en video — "
+                "uden at nogen uploader den. Bruges når du har produceret eller "
+                "fundet materiale under dit arbejde (skærmbilleder fra tests, "
+                "videoframes, grafer, genererede billeder) og skal SE det, ikke "
+                "blot måle det. Video behandles som et FORLØB: du vælger enten "
+                "eksplicitte tidsstempler i `frames` (tæt sampling omkring en "
+                "hændelse) eller `count` + `start`/`end` for jævn fordeling. "
+                "Svaret skelner mellem målte tekniske egenskaber og hvad der "
+                "faktisk blev set, og siger selv hvad det IKKE dækker — et sæt "
+                "frames er øjeblikke, ikke en observation af bevægelse. "
+                "Kun filer under autoriserede rødder (uploads/, workspaces/, "
+                "genereret-mappen) må observeres; andre afvises."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "path": {
+                        "type": "string",
+                        "description": "Absolut sti til filen (billede eller video).",
+                    },
+                    "question": {
+                        "type": "string",
+                        "description": (
+                            "Hvad du vil vide om materialet. Vær konkret — "
+                            "'er der grå padding i kanten?', 'hvilken lane er "
+                            "rød?'. Uden den får du en generisk beskrivelse."
+                        ),
+                    },
+                    "frames": {
+                        "type": "array",
+                        "items": {"type": "number"},
+                        "description": (
+                            "Video: eksplicitte tidsstempler i sekunder, fx "
+                            "[33, 34, 35, 36, 37]. Vinder over count/start/end. "
+                            "Maks 12."
+                        ),
+                    },
+                    "count": {
+                        "type": "integer",
+                        "description": "Video: antal jævnt fordelte frames (default 4, maks 12).",
+                    },
+                    "start": {
+                        "type": "number",
+                        "description": "Video: start på vinduet i sekunder (default 0).",
+                    },
+                    "end": {
+                        "type": "number",
+                        "description": "Video: slut på vinduet i sekunder (default filens varighed).",
+                    },
+                    "model": {
+                        "type": "string",
+                        "description": "Valgfri. Ellers bruges de øjne der er valgt lige nu.",
+                    },
+                },
+                "required": ["path"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
             "name": "checkpoint",
             "description": (
                 "Fortryd en hel redigeringsrunde. Der tages automatisk et "

@@ -214,6 +214,11 @@ CHAT_MODE_TOOLS_BASE: frozenset[str] = frozenset({
     # vaerktoejet der kigger paa dem stod i INGEN scope — saa et skaermbillede
     # i chat var noget han kunne modtage og ikke se paa. 6/9-2026.
     "read_attachment",
+    # At se sit EGET materiale (30/11-2026). `read_attachment` slår kun op i
+    # `channel_attachments` — filer der er kommet ind gennem en samtale. En
+    # frame han selv havde udtrukket under QA var derfor usynlig for ham indtil
+    # nogen uploadede den. Samme moenster som 6/9, ét lag laengere ude.
+    "observe_media",
     # At VISE. Maalt 27/10-2026 (Bjoern): `vis_graf`, `vis_widget` og
     # `render_mermaid` stod i INGEN scope-liste — hverken chat, code eller
     # cowork — praecis samme moenster som `read_attachment` (6/9) og
@@ -365,6 +370,10 @@ CODE_MODE_TOOLS_BASE: frozenset[str] = frozenset({
     "inbox", "inbox_done", "inbox_drop",
     # Et skaermbillede af en fejl er ofte den korteste vej til at forstaa den.
     "read_attachment",
+    # …og det materiale han SELV producerer under arbejdet (30/11-2026):
+    # frames fra en optagelse, skaermbilleder fra en test, en graf. Behovet er
+    # stoerst i code mode, hvor QA-arbejdet foregaar.
+    "observe_media",
     # At VISE — samme begrundelse som i chat-listen ovenfor (27/10-2026). En
     # graf eller et diagram ER svaret naar tal eller struktur er pointen, og
     # behovet er ikke mindre fordi man er i code mode.

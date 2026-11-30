@@ -227,6 +227,32 @@ def test_loft_pr_runde(inbox_db, monkeypatch):
     assert len(startet) == w.MAKS_PR_RUNDE
 
 
+def test_uvaekkelige_poster_foerst_i_koeen_sulter_ikke_en_vaekkelig(
+    inbox_db, monkeypatch,
+):
+    """wake-92cbfbe79b (30/11-2026): fyrede 18:51 og blev aldrig vaekket.
+
+    To aeldre poster UDEN samtale laa foerst i koeen. Loftet blev taelt paa
+    UNDERSOEGTE poster (`poster[:MAKS_PR_RUNDE]`), saa de to optog begge
+    pladser hver eneste runde og wake-92 — den tredje — blev aldrig set. Loftet
+    gaelder STARTEDE runs, ikke poster der blev sprunget over.
+    """
+    from core.services import inbox_idle_waker as w
+
+    adresse = {"u1": "", "u2": "", "wake-92": "chat-1"}
+    for pid in adresse:
+        _post(id=pid)
+    monkeypatch.setattr(w, "_maal_session", lambda post: adresse[post["kilde_id"]])
+    monkeypatch.setattr(w, "_noget_koerer", lambda: False)
+    startet = []
+    monkeypatch.setattr(w, "_start_run", lambda tekst, **kw: startet.append(kw["kilde_id"]))
+
+    r = w.vaek_paa_aabne_poster(bruger_id="bjorn")
+
+    assert r == {"status": "ok", "vaekket": 1}
+    assert startet == ["wake-92"]
+
+
 # ── gaten må ikke blinde vækkeren ───────────────────────────────────────────
 
 def test_gatens_spor_blinder_ikke_vaekkeren(inbox_db, monkeypatch):

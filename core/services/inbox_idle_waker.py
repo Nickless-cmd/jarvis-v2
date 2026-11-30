@@ -651,12 +651,19 @@ def vaek_paa_aabne_poster(*, bruger_id: str) -> dict[str, Any]:
     from core.runtime import db_inbox
 
     vaekket = 0
-    for indeks, post in enumerate(poster[:MAKS_PR_RUNDE]):
+    # LOFTET TÆLLER STARTEDE RUNS, IKKE UNDERSØGTE POSTER (30/11-2026).
+    # Her stod `poster[:MAKS_PR_RUNDE]`: de to ældste poster optog begge
+    # pladser selv når de ikke kunne vækkes (ingen samtale, forbudt kilde,
+    # aktiv samtale). Målt: wake-92cbfbe79b fyrede 18:51 som tredje åbne post
+    # bag to adresseløse, og blev aldrig set af nogen runde.
+    for post in poster:
+        if vaekket >= MAKS_PR_RUNDE:
+            break
         # MELLEM-ITERATIONERNES TJEK (14/10-2026). Pre-loop-tjekket ovenfor ser
         # kun tilstanden FOER foerste start. Uden dette kunne to poster starte
         # to runs i samme runde — `MAKS_PR_RUNDE = 2` var et loft uden en vagt
         # undervejs. Den spoerger den SAMME cross-process-vagt som pre-checket.
-        if indeks and _noget_koerer():
+        if vaekket and _noget_koerer():
             break
         kilde_id = str(post.get("kilde_id") or post.get("id") or "")
         # HVOR skal runnet køre? En post uden en samtale vækkes IKKE — den

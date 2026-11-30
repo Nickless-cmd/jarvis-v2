@@ -1219,9 +1219,17 @@ def _exec_observe_media(args: dict[str, Any]) -> dict[str, Any]:
         linjer.append(f"t={obs.get('t')}s: {obs.get('text', '')}")
     for grænse in out.get("limits") or []:
         linjer.append(f"Begrænsning: {grænse}")
-    return {"status": "ok", "text": "\n".join(linjer),
+    # Maalt 30/11-2026: uden denne linje byggede servicen kontaktarket og
+    # smed det vaek — svaret var ren tekst, saa Jarvis fik værktøjets egne
+    # begrænsningslinjer tilbage og intet billede. `read_attachment` bærer
+    # `image_data_url` videre; samme form kraeves her, ellers er "egne øjne"
+    # en tom påstand.
+    svar = {"status": "ok", "text": "\n".join(linjer),
             "kind": out.get("kind"), "probe": probe,
             "frames": out.get("frames") or [0.0]}
+    if out.get("image_data_url"):
+        svar["image_data_url"] = out["image_data_url"]
+    return svar
 
 
 def _exec_query_why(args: dict[str, Any]) -> dict[str, Any]:

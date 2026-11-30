@@ -1,5 +1,7 @@
 """Maaleinstrumentet for halen efter svaret."""
+import json
 import logging
+from types import SimpleNamespace
 
 from core.services import turn_tail_timing as tt
 
@@ -35,6 +37,45 @@ def test_mark_UDEN_start_er_gratis_og_tavs():
     # Instrumentet maa aldrig kunne vaelte det det maaler.
     tt.mark("aldrig-startet", "x")
     assert tt.slut("aldrig-startet") == 0.0
+
+
+def test_afsluttet_tur_efterlader_en_laesbar_jsonl_raekke(tmp_path, monkeypatch):
+    """Fanger en manglende append i ``slut`` eller en ulæselig række."""
+    monkeypatch.setenv("JARVIS_HOME", str(tmp_path))
+    monotont_ur = iter([10.0, 10.125, 10.5])
+    monkeypatch.setattr(tt, "time", SimpleNamespace(
+        monotonic=lambda: next(monotont_ur),
+        time=lambda: 1_800_000_000.0,
+    ))
+
+    tt.start("run-persistent")
+    tt.mark("run-persistent", "persist")
+    assert tt.slut("run-persistent") == 0.5
+
+    sti = tmp_path / "logs" / "turn_tail_timing.jsonl"
+    raekker = [json.loads(linje) for linje in sti.read_text(encoding="utf-8").splitlines()]
+    assert raekker == [{
+        "run_id": "run-persistent",
+        "started_at": "2027-01-15T08:00:00+00:00",
+        "finished_at": "2027-01-15T08:00:00.500000+00:00",
+        "phases": [{
+            "name": "persist",
+            "finished_at": "2027-01-15T08:00:00.125000+00:00",
+            "duration_ms": 125.0,
+        }],
+        "total_ms": 500.0,
+    }]
+
+
+def test_tur_uden_slut_skriver_ingen_halv_raekke(tmp_path, monkeypatch):
+    """Fanger persistens fra ``start`` eller ``mark`` før turen er afsluttet."""
+    monkeypatch.setenv("JARVIS_HOME", str(tmp_path))
+
+    tt.start("run-uafsluttet")
+    tt.mark("run-uafsluttet", "persist")
+
+    sti = tmp_path / "logs" / "turn_tail_timing.jsonl"
+    assert not sti.exists()
 
 
 def test_et_tomt_run_id_ignoreres():

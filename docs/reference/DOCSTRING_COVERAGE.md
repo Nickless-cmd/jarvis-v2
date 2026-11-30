@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 10614/19325 functions/methods documented (54%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 10621/19332 functions/methods documented (54%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -26,8 +26,8 @@ Generated from source. 10614/19325 functions/methods documented (54%). The list 
 | `core.identity` | 84 | 175 | 48% |
 | `core.memory` | 55 | 142 | 38% |
 | `core.plugins` | 6 | 9 | 66% |
-| `core.runtime` | 933 | 1651 | 56% |
-| `core.services` | 7133 | 13130 | 54% |
+| `core.runtime` | 935 | 1653 | 56% |
+| `core.services` | 7138 | 13135 | 54% |
 | `core.services.decision_triggers` | 3 | 6 | 50% |
 | `core.services.prompt_sections` | 152 | 235 | 64% |
 | `core.services.trading` | 4 | 20 | 20% |
@@ -44,7 +44,7 @@ Generated from source. 10614/19325 functions/methods documented (54%). The list 
 | `scripts.diagnostics` | 1 | 7 | 14% |
 | `scripts.pipelines` | 64 | 83 | 77% |
 
-## Undocumented public functions (2698)
+## Undocumented public functions (2697)
 
 - `apps/api/jarvis_api/app.py` :: `create_app` (L236)
 - `apps/api/jarvis_api/middleware/anthropic_auth.py` :: `invalidate_cache` (L40)
@@ -399,12 +399,12 @@ Generated from source. 10614/19325 functions/methods documented (54%). The list 
 - `core/plugins/base_plugin.py` :: `get_status` (L110)
 - `core/runtime/bootstrap.py` :: `ensure_runtime_dirs` (L32)
 - `core/runtime/bootstrap.py` :: `ensure_settings_file` (L38)
-- `core/runtime/db_agent_approvals.py` :: `audit_trail` (L450)
+- `core/runtime/db_agent_approvals.py` :: `audit_trail` (L481)
 - `core/runtime/db_agent_approvals.py` :: `ensure_approval_tables` (L46)
 - `core/runtime/db_agent_approvals.py` :: `get` (L152)
 - `core/runtime/db_agent_approvals.py` :: `get_for_owner` (L156)
-- `core/runtime/db_agent_approvals.py` :: `parked_checkpoint` (L482)
-- `core/runtime/db_agent_approvals.py` :: `unannounced_pending` (L421)
+- `core/runtime/db_agent_approvals.py` :: `parked_checkpoint` (L513)
+- `core/runtime/db_agent_approvals.py` :: `unannounced_pending` (L452)
 - `core/runtime/db_agent_artifacts.py` :: `artifact_ref` (L139)
 - `core/runtime/db_agent_artifacts.py` :: `ensure_artifact_tables` (L47)
 - `core/runtime/db_agent_artifacts.py` :: `get_artifact_record` (L134)
@@ -763,7 +763,7 @@ Generated from source. 10614/19325 functions/methods documented (54%). The list 
 - `core/services/agent_contract_projection.py` :: `close` (L621)
 - `core/services/agent_contract_projection.py` :: `followup` (L596)
 - `core/services/agent_contract_projection.py` :: `mark_read` (L512)
-- `core/services/agent_contract_service.py` :: `list_approvals` (L964)
+- `core/services/agent_contract_service.py` :: `list_approvals` (L965)
 - `core/services/agent_loop_core.py` :: `LoopIO.after_round` (L790)
 - `core/services/agent_loop_core.py` :: `LoopIO.after_tool` (L788)
 - `core/services/agent_loop_core.py` :: `LoopIO.model` (L783)
@@ -812,20 +812,19 @@ Generated from source. 10614/19325 functions/methods documented (54%). The list 
 - `core/services/agent_worker_main.py` :: `main` (L86)
 - `core/services/agent_worker_protocol.py` :: `FrameReader.read` (L42)
 - `core/services/agent_worker_protocol.py` :: `send` (L27)
-- `core/services/agent_worktree_git.py` :: `add_worktree` (L101)
-- `core/services/agent_worktree_git.py` :: `changed_files` (L121)
-- `core/services/agent_worktree_git.py` :: `commit_tree` (L221)
-- `core/services/agent_worktree_git.py` :: `commits_since` (L129)
-- `core/services/agent_worktree_git.py` :: `current_head` (L186)
-- `core/services/agent_worktree_git.py` :: `ensure_dir` (L174)
-- `core/services/agent_worktree_git.py` :: `path_is_inside` (L169)
-- `core/services/agent_worktree_git.py` :: `ref_exists` (L195)
-- `core/services/agent_worktree_git.py` :: `resolve_commit` (L83)
+- `core/services/agent_worktree_git.py` :: `add_worktree` (L107)
+- `core/services/agent_worktree_git.py` :: `changed_files` (L127)
+- `core/services/agent_worktree_git.py` :: `commit_tree` (L222)
+- `core/services/agent_worktree_git.py` :: `commits_since` (L135)
+- `core/services/agent_worktree_git.py` :: `current_head` (L192)
+- `core/services/agent_worktree_git.py` :: `ensure_dir` (L180)
+- `core/services/agent_worktree_git.py` :: `path_is_inside` (L175)
+- `core/services/agent_worktree_git.py` :: `ref_exists` (L196)
 - `core/services/agent_worktree_git.py` :: `run_git` (L40)
 - `core/services/agent_worktree_git.py` :: `safe_name` (L60)
 - `core/services/agent_worktree_git.py` :: `safe_ref` (L53)
-- `core/services/agent_worktree_git.py` :: `set_ref` (L233)
-- `core/services/agent_worktree_git.py` :: `stage_all` (L110)
+- `core/services/agent_worktree_git.py` :: `set_ref` (L234)
+- `core/services/agent_worktree_git.py` :: `stage_all` (L116)
 - `core/services/agent_worktree_gitdir.py` :: `sandbox_env` (L120)
 - `core/services/agent_worktree_gitdir.py` :: `work_ref` (L62)
 - `core/services/agent_worktrees.py` :: `allowed_workspace_roots` (L94)
@@ -2324,7 +2323,7 @@ Generated from source. 10614/19325 functions/methods documented (54%). The list 
 - `core/services/trading/grid_bot.py` :: `GridState.to_dict` (L74)
 - `core/services/truth_gate_v2.py` :: `classify_severity` (L218)
 - `core/services/turn_changelog.py` :: `build_turn_changelog` (L67)
-- `core/services/turn_tail_timing.py` :: `start` (L42)
+- `core/services/turn_tail_timing.py` :: `start` (L47)
 - `core/services/turn_trace.py` :: `active` (L36)
 - `core/services/upload_sandbox.py` :: `ExtractResult.as_dict` (L55)
 - `core/services/user_hensyn.py` :: `Hensyn.from_dict` (L189)

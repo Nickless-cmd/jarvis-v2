@@ -1086,7 +1086,7 @@ def resolve(side_task_id: str, *, decision: str,
 
 def _luk_indbakke_poster(side_task_id: str, decision: str, *,
                          bevis: str, reason: str) -> dict[str, Any]:
-    """Luk de `background_attention`-poster der handler om DENNE sideopgave.
+    """Luk indbakke-poster der handler om DENNE terminale sideopgave.
 
     Målt 8/11-2026: post 10342 («stadig åben efter 3 autonome forsøg») stod
     `aaben` 3 minutter efter at `side-61032568a1` var lukket med bevis, og
@@ -1099,6 +1099,11 @@ def _luk_indbakke_poster(side_task_id: str, decision: str, *,
     `report_background_outcome`). Derfor lukkes både det nøjagtige id og alle
     `<id>-…`-poster, men kun dem der stadig er åbne.
 
+    En sovende sideopgave har desuden en gateway-post med id
+    `vaek-side-opgave:<id>`. Den har med vilje ingen chat-adresse og kan derfor
+    ikke forbruges af idle-wakeren. Når opgaven er terminal, er den post også
+    afgjort og lukkes her; andre sideopgavers wakeup-poster røres ikke.
+
     Lukningen går gennem `db_inbox.afgoer` (den samme som `inbox_state` bruger),
     og `afgjort_grund` peger på beviset/grunden. Fejl SLUGES IKKE: de returneres
     i `fejl` og logges, for en post der ikke kan lukkes er en post der bliver
@@ -1108,6 +1113,7 @@ def _luk_indbakke_poster(side_task_id: str, decision: str, *,
     try:
         from core.runtime import db_inbox
         from core.services import background_attention
+        from core.services.wake_gateway import vaekning_kilde_id
 
         owner = background_attention._owner_user_id()
         if not owner:
@@ -1115,7 +1121,8 @@ def _luk_indbakke_poster(side_task_id: str, decision: str, *,
             logger.error("side_task %s lukket, men ejer mangler: indbakke-poster urørt",
                          side_task_id)
             return out
-        prefix = f"background-side-task-{side_task_id}"
+        background_prefix = f"background-side-task-{side_task_id}"
+        wakeup_id = vaekning_kilde_id(f"side-opgave:{side_task_id}")
         if decision == "completed":
             ny_status = db_inbox.STATUS_DONE
             grund = f"sideopgave {side_task_id} lukket med bevis: {bevis}"[:500]
@@ -1124,9 +1131,14 @@ def _luk_indbakke_poster(side_task_id: str, decision: str, *,
             grund = f"sideopgave {side_task_id} afvist: {reason}"[:500]
         for post in db_inbox.liste(bruger_id=owner, kun_aabne=True, maks=5000):
             kilde_id = str(post.get("kilde_id") or "")
-            if str(post.get("kildetype") or "") != "background_attention":
-                continue
-            if kilde_id != prefix and not kilde_id.startswith(prefix + "-"):
+            kildetype = str(post.get("kildetype") or "")
+            er_background = (
+                kildetype == "background_attention"
+                and (kilde_id == background_prefix
+                     or kilde_id.startswith(background_prefix + "-"))
+            )
+            er_wakeup = kildetype == "vaekning" and kilde_id == wakeup_id
+            if not er_background and not er_wakeup:
                 continue
             r = db_inbox.afgoer(bruger_id=owner, kilde_id=kilde_id,
                                 ny_status=ny_status, grund=grund)

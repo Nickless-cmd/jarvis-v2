@@ -373,6 +373,37 @@ def consume(*, approval_id: str, digest: str, now: datetime | None = None) -> bo
     return won
 
 
+TERMINAL_EVENTS = ("integrated", "failed")
+
+
+def record_terminal(*, approval_id: str, event: str, detail: str = "") -> bool:
+    """Skriv den TERMINALE audit-post for en forbrugt approval (``integrated`` / ``failed``).
+
+    Skriver aldrig i ``agent_approvals`` (autorisationen roeres ikke) og kun for en approval der er
+    ``consumed``; hoejst én terminal post pr. approval. ``True`` hvis posten blev skrevet."""
+    if event not in TERMINAL_EVENTS:
+        raise ValueError(f"ukendt terminal event: {event}")
+    conn = _conn()
+    row = conn.execute("SELECT status FROM agent_approvals WHERE approval_id=?", (approval_id,)).fetchone()
+    if row is None or row["status"] != "consumed":
+        return False
+    if conn.execute("SELECT 1 FROM agent_approval_audit WHERE approval_id=? AND event IN ('integrated','failed')",
+                    (approval_id,)).fetchone():
+        return False
+    _audit(conn, approval_id, event, "runtime", detail)
+    conn.commit()
+    return True
+
+
+def consumed_without_terminal(*, kind: str = "integration") -> list[dict[str, Any]]:
+    """Forbrugte approvals uden ``integrated``/``failed`` - en tavs udeblivelse gjort synlig."""
+    rows = _conn().execute(
+        "SELECT a.approval_id, a.assignment_id, a.consumed_at FROM agent_approvals a WHERE a.status='consumed' "
+        "AND a.kind=? AND NOT EXISTS (SELECT 1 FROM agent_approval_audit x WHERE x.approval_id=a.approval_id "
+        "AND x.event IN ('integrated','failed')) ORDER BY a.consumed_at", (kind,)).fetchall()
+    return [dict(r) for r in rows]
+
+
 def expire_due(*, now: datetime | None = None) -> list[str]:
     """Udloeb ventende og ubrugte godkendte approvals der har overskredet fristen."""
     t = now or datetime.now(UTC)

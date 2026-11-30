@@ -192,8 +192,46 @@ def test_the_approval_is_used_exactly_once_and_the_worktree_is_marked_integrated
     assert ig.appr_.get(approval_id=r["approval_id"])["status"] == "consumed"
     assert ig.I_.execute_approved(ig.appr_.get(approval_id=r["approval_id"])) == {"status": "not_consumed"}
     w = ig.W_.get(worktree_id=wt["worktree_id"])
-    assert (w["status"], w["decision"]) == ("decided", "integrated")
+    assert w["status"] == "retained" and w["decision"] == ""      # branch oprettet != main flyttet
     assert len(ig.messages()) == 1
+
+
+def _refuse_main_updates(repo):
+    """En ægte afvisning: reference-transaction-hook der nægter enhver opdatering af refs/heads/main."""
+    hook = os.path.join(repo, ".git", "hooks", "reference-transaction")
+    open(hook, "w").write('#!/bin/sh\n[ "$1" = prepared ] || exit 0\n'
+                          'while read old new ref; do [ "$ref" = refs/heads/main ] && exit 1; done\nexit 0\n')
+    os.chmod(hook, 0o755)
+
+
+def test_accepted_ref_update_marks_integrated(ig):
+    acc, wt = ig.finished()
+    r = ig.ask(acc)
+    out = ig.human(r)
+    branch = out["integration"]["integrate_branch"]
+    assert ig.I_.reconcile_integrated() == []                     # foer fast-forward: intet at stemple
+    sh("git", "merge", "--ff-only", branch, cwd=ig.repo_)
+    assert ig.I_.reconcile_integrated() == [wt["worktree_id"]]
+    w = ig.W_.get(worktree_id=wt["worktree_id"])
+    assert (w["status"], w["decision"]) == ("decided", "integrated")
+    assert ig.I_.reconcile_integrated() == []                     # idempotent
+
+
+def test_refused_ref_update_leaves_the_worktree_retained_and_requestable(ig):
+    acc, wt = ig.finished()
+    r = ig.ask(acc)
+    out = ig.human(r)
+    branch = out["integration"]["integrate_branch"]
+    head = ig.host()["head"]
+    _refuse_main_updates(ig.repo_)
+    with pytest.raises(subprocess.CalledProcessError):
+        sh("git", "merge", "--ff-only", branch, cwd=ig.repo_)
+    assert ig.host()["head"] == head                              # main uroert: arbejdet er IKKE i main
+    ig.svc_.supervise()
+    ig.I_.reconcile_integrated()
+    w = ig.W_.get(worktree_id=wt["worktree_id"])
+    assert (w["status"], w["decision"]) == ("retained", "")       # ikke integrated; kan stadig besluttes
+    assert ig.W_.decide(owner_user_id=O, worktree_id=wt["worktree_id"], decision="kept")["decision"] == "kept"
 
 
 def test_jarvis_is_told_the_outcome_through_the_normal_inbox(ig):
@@ -365,3 +403,60 @@ def test_begge_commits_baerer_de_seks_attribution_trailere(ig):
         for trailer in MANAGED_TRAILERS:
             assert f"{trailer}: " in message, f"{label}-commit mangler {trailer}"
         assert "Actor: jarvis" in message and "Actor-Type: agent" in message
+
+
+def _terminal(ig, approval_id):
+    return [t for t in ig.appr_.audit_trail(approval_id=approval_id) if t["event"] in ("integrated", "failed")]
+
+
+def test_a_completed_integration_leaves_an_integrated_terminal_post(ig):
+    acc, _ = ig.finished()
+    r = ig.ask(acc)
+    out = ig.human(r)
+    term = _terminal(ig, r["approval_id"])
+    assert [t["event"] for t in term] == ["integrated"]
+    assert term[0]["detail"] == out["integration"]["commit"]
+    assert ig.appr_.consumed_without_terminal() == []
+
+
+def test_a_refused_integration_leaves_a_failed_terminal_post_with_reason(ig):
+    acc, _ = ig.finished()
+    sh("git", "branch", f"integrate/{acc['assignment_id']}", cwd=ig.repo_)
+    r = ig.ask(acc)
+    ig.human(r)
+    term = _terminal(ig, r["approval_id"])
+    assert [t["event"] for t in term] == ["failed"]
+    assert "BRANCH_EXISTS" in term[0]["detail"]
+    assert ig.appr_.consumed_without_terminal() == []
+
+
+def test_an_exception_during_execution_still_leaves_a_failed_post(ig, monkeypatch):
+    acc, _ = ig.finished()
+    r = ig.ask(acc)
+    monkeypatch.setattr(ig.I_, "_merge", lambda *a, **k: (_ for _ in ()).throw(RuntimeError("boom")))
+    ig.human(r)
+    term = _terminal(ig, r["approval_id"])
+    assert [t["event"] for t in term] == ["failed"] and "boom" in term[0]["detail"]
+
+
+def test_a_failing_result_message_cannot_hide_the_terminal_post(ig, monkeypatch):
+    acc, _ = ig.finished()
+    r = ig.ask(acc)
+    monkeypatch.setattr(ig.I_, "_result_message", lambda *a, **k: (_ for _ in ()).throw(RuntimeError("outbox")))
+    ig.human(r)
+    assert [t["event"] for t in _terminal(ig, r["approval_id"])] == ["integrated"]
+
+
+def test_a_consumed_approval_without_terminal_is_detected_and_reconciled(ig):
+    acc, _ = ig.finished()
+    r = ig.ask(acc)
+    ig.appr_.decide(approval_id=r["approval_id"], decision="approve", actor_user_id=O, actor_kind="human",
+                    digest=r["args_digest"])
+    assert ig.appr_.consume(approval_id=r["approval_id"], digest=r["args_digest"])   # forbrugt, processen doede
+    assert [x["approval_id"] for x in ig.appr_.consumed_without_terminal()] == [r["approval_id"]]
+    assert ig.I_.reconcile_unterminated() == []                                      # for ung: stadig i gang
+    assert [x["approval_id"] for x in ig.appr_.consumed_without_terminal()] == [r["approval_id"]]
+    assert ig.I_.reconcile_unterminated(min_age_s=0) == [r["approval_id"]]
+    term = _terminal(ig, r["approval_id"])
+    assert [t["event"] for t in term] == ["failed"] and "INTERRUPTED" in term[0]["detail"]
+    assert ig.appr_.get(approval_id=r["approval_id"])["status"] == "consumed"        # autorisationen uroert

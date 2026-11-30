@@ -81,6 +81,12 @@ def validate_repo(path: str, allowed_roots: list[str]) -> str:
 
 
 def resolve_commit(repo: str, ref: str = "HEAD") -> str:
+    """Resolve one named ref to a commit without relying on the checked-out HEAD.
+
+    ÉN definition: den validerer ref'en gennem ``safe_ref`` og har en default, saa kald uden
+    argument virker. (Maalt 30/11-2026: en dublet nedenfor overskrev denne og kraevede ``ref``,
+    hvilket fik fem tests til at fejle med TypeError.)
+    """
     out = run_git(["rev-parse", "--verify", "--quiet", f"{safe_ref(ref)}^{{commit}}"], cwd=repo)
     return out.stdout.decode().strip()
 
@@ -187,11 +193,6 @@ def current_head(repo: str) -> str:
     return run_git(["rev-parse", "--verify", "HEAD^{commit}"], cwd=repo).stdout.decode().strip()
 
 
-def resolve_commit(repo: str, ref: str) -> str:
-    """Resolve one named ref to a commit without relying on the checked-out HEAD."""
-    return run_git(["rev-parse", "--verify", f"{ref}^{{commit}}"], cwd=repo).stdout.decode().strip()
-
-
 def ref_exists(repo: str, ref: str) -> bool:
     return run_git(["show-ref", "--verify", "--quiet", ref], cwd=repo, check=False).returncode == 0
 
@@ -232,3 +233,8 @@ def create_ref(repo: str, ref: str, oid: str) -> None:
 
 def set_ref(repo: str, ref: str, new: str, old: str) -> None:
     run_git(["update-ref", ref, new, old], cwd=repo)
+
+
+def is_ancestor(repo: str, commit: str, ref: str) -> bool:
+    """Er ``commit`` ancestor af (eller lig) ``ref``? Ukendt objekt/ref => False (aldrig en paastand uden bevis)."""
+    return run_git(["merge-base", "--is-ancestor", commit, ref], cwd=repo, check=False).returncode == 0

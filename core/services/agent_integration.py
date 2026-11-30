@@ -100,9 +100,10 @@ def execute_approved(approval: dict[str, Any]) -> dict[str, Any]:
         return {"status": "ignored"}
     if not appr.consume(approval_id=aid, digest=approval["args_digest"]):
         return {"status": "not_consumed"}                      # en anden har allerede udfoert den, eller den er udloebet
-    args = json.loads(approval["arguments_json"])
     outcome: dict[str, Any] = {"status": "failed", "summary": "", "error_code": "INTEGRATION_FAILED"}
+    args: dict[str, Any] = {}
     try:
+        args = json.loads(approval["arguments_json"])
         wt = _retained_worktree(approval["owner_user_id"], approval["assignment_id"])
         now = _snapshot(wt)
         if now["diff_sha256"] != args["diff_sha256"]:
@@ -117,13 +118,76 @@ def execute_approved(approval: dict[str, Any]) -> dict[str, Any]:
     except Exception as exc:
         logger.warning("integration %s fejlede", aid, exc_info=True)
         outcome.update(summary=f"{type(exc).__name__}: {exc}"[:300])
-    _result_message(approval, outcome)
-    if outcome["status"] == "integrated":
-        try:
-            wtm.decide(owner_user_id=approval["owner_user_id"], worktree_id=args["worktree_id"], decision="integrated")
-        except ContractError:
-            logger.warning("worktree-beslutning kunne ikke registreres for %s", aid, exc_info=True)
+    finally:
+        # Terminal post FOERST og uanset hvad: forbrug uden udfald maa ikke kunne ske tavst.
+        _record_outcome(approval, outcome)
+    try:
+        _result_message(approval, outcome)
+    except Exception:
+        logger.warning("integration %s: resultatbesked kunne ikke skrives", aid, exc_info=True)
+    # Worktree'et stemples IKKE her. ``integrated`` fra ``_merge`` betyder kun at ``integrate/<asg>``
+    # findes; hovedgrenen er ikke flyttet, og ref-gaten kan afvise fast-forwarden (maalt 29/11-2026:
+    # worktree decided/integrated mens arbejdet ikke var i main). ``reconcile_integrated`` stempler
+    # foerst naar arbejdet er observeret som ancestor af target-ref.
     return outcome
+
+
+def _record_outcome(approval: dict[str, Any], outcome: dict[str, Any]) -> None:
+    """Skriv ``integrated`` (med commit-sha) eller ``failed`` (med fejlkode + aarsag) og log ét journal-spor."""
+    aid, asg = approval["approval_id"], approval["assignment_id"]
+    ok = outcome.get("status") == "integrated"
+    if ok:
+        event, detail = "integrated", str(outcome.get("commit", ""))
+    else:
+        event = "failed"
+        detail = f"{outcome.get('error_code') or outcome.get('status')}: {outcome.get('summary', '')}"
+    try:
+        appr.record_terminal(approval_id=aid, event=event, detail=detail)
+    except Exception:
+        logger.error("integration %s (%s): terminal audit-post kunne IKKE skrives", aid, asg, exc_info=True)
+    (logger.warning if not ok else logger.info)("integration %s assignment=%s udfald=%s %s", aid, asg, event, detail)
+
+
+def reconcile_unterminated(*, min_age_s: float = 300.0) -> list[str]:
+    """Forbrugte integrationer uden terminal post (f.eks. processen doede midt i udfoerelsen) faar ``failed``.
+    Genkoerer aldrig integrationen; en approval bruges hoejst én gang."""
+    from datetime import UTC, datetime
+
+    done = []
+    for r in appr.consumed_without_terminal(kind="integration"):
+        try:      # en integration der stadig koerer maa ikke erklaeres afbrudt
+            if (datetime.now(UTC) - appr._parse(r["consumed_at"])).total_seconds() < min_age_s:
+                continue
+        except Exception:  # kan consumed_at ikke laeses, maa raekken ikke erklaeres afbrudt: hellere springe over end at stemple en integration der maaske koerer
+            pass
+        if appr.record_terminal(approval_id=r["approval_id"], event="failed",
+                                detail="INTERRUPTED: forbrugt uden udfald (proces afbrudt?)"):
+            logger.error("integration %s assignment=%s udfald=failed INTERRUPTED", r["approval_id"], r["assignment_id"])
+            done.append(r["approval_id"])
+    return done
+
+
+def reconcile_integrated() -> list[str]:
+    """Stempl ``decided/integrated`` paa retained worktrees hvis arbejde FAKTISK er i target-ref.
+
+    Beviset er git selv: en commit der har en autorisations-post for assignmentet (merge-committen
+    eller agent-committen) er ancestor af target-reffens nuvaerende spids. Afvist/ikke-udfoert
+    fast-forward => worktree'et forbliver ``retained``. Idempotent og self-safe pr. raekke.
+    """
+    done: list[str] = []
+    rows = _conn().execute(
+        "SELECT w.worktree_id, w.owner_user_id, a.repo_path, a.target_ref, a.integrate_commit "
+        "FROM agent_worktrees w JOIN agent_integration_authorizations a ON a.assignment_id = w.assignment_id "
+        "WHERE w.status='retained'").fetchall()
+    for r in rows:
+        try:
+            if not g.is_ancestor(r["repo_path"], r["integrate_commit"], r["target_ref"]):
+                continue
+            wtm.decide(owner_user_id=r["owner_user_id"], worktree_id=r["worktree_id"], decision="integrated")
+            done.append(r["worktree_id"])
+        except Exception:  # noqa: BLE001 — en raekke maa ikke stoppe de andre
+            logger.warning("reconcile_integrated fejlede for %s", r["worktree_id"], exc_info=True)
+    return done
 
 
 def _attributed_message(message: str, approval: dict[str, Any]) -> str:
@@ -208,4 +272,5 @@ def run_pending() -> list[str]:
     for r in rows:
         if execute_approved(r).get("status") != "not_consumed":
             done.append(r["approval_id"])
+    reconcile_integrated()          # ogsaa for fast-forwards Bjoern har lavet efter udfoerelsen
     return done

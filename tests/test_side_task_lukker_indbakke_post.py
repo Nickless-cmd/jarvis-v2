@@ -72,6 +72,33 @@ def test_dismissed_dropper_posten_med_grunden(opsaetning):
     assert "Ikke relevant længere" in post["afgjort_grund"]
 
 
+@pytest.mark.parametrize(
+    ("decision", "kwargs", "forventet_status"),
+    [
+        ("completed", {"bevis": BEVIS}, "done"),
+        ("dismissed", {"reason": "Ikke relevant længere"}, "drop"),
+    ],
+)
+def test_terminal_sideopgave_lukker_vaekpost_men_aaben_opgave_bevarer_sin(
+    opsaetning, decision, kwargs, forventet_status,
+):
+    terminal = side_tasks.flag(title="Terminal", prompt="Gør terminal")['side_task_id']
+    aaben = side_tasks.flag(title="Åben", prompt="Forbliv åben")['side_task_id']
+    terminal_post = f"vaek-side-opgave:{terminal}"
+    aaben_post = f"vaek-side-opgave:{aaben}"
+    _post(terminal_post, kildetype="vaekning")
+    _post(aaben_post, kildetype="vaekning")
+
+    side_tasks.resolve(terminal, decision=decision, **kwargs)
+
+    lukket = _hent(terminal_post)
+    stadig_aaben = _hent(aaben_post)
+    assert lukket["status"] == forventet_status
+    assert lukket["afgjort_at"]
+    assert stadig_aaben["status"] == "aaben"
+    assert side_tasks.get(aaben)["status"] == "pending"
+
+
 def test_lukning_der_fejler_sluges_ikke(opsaetning, monkeypatch):
     tid = side_tasks.flag(title="A", prompt="Gør A")["side_task_id"]
     _post(f"background-side-task-{tid}")

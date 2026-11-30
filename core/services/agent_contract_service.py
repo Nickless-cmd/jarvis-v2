@@ -920,8 +920,9 @@ def supervise() -> list[dict[str, Any]]:
         logger.warning("ensure_wakes fejlede", exc_info=True)
     resumed = resume_decided(_start_execution)
     try:
-        from core.services.agent_integration import run_pending
+        from core.services.agent_integration import reconcile_unterminated, run_pending
         run_pending()
+        reconcile_unterminated()
     except Exception:
         logger.warning("godkendte integrationer kunne ikke udfoeres", exc_info=True)
     try:

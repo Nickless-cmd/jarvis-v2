@@ -1007,6 +1007,19 @@ def tick_frozen_detectors(tick_count: int) -> dict[str, int]:
                 monotony, failed = None, ("tick_monotony",)
             update_boredom_state(tick_monotony=monotony, unavailable=failed,
                                  source="cadence_producers")
+            # idle_hours og open_loop_count havde kun én leverandoer:
+            # action-typen update_boredom_state, som heartbeat-LLM'en aldrig har
+            # valgt (maalt 30/11-2026: 0 forekomster nogensinde). Den tvungne
+            # kadence maaler dem nu, saa motoren ikke regner paa tomt grundlag.
+            # execute_boredom_update sender ikke monotony, saa den bevares.
+            try:
+                from core.services.heartbeat_boredom_action import execute_boredom_update
+                execute_boredom_update()
+            except Exception:
+                logger.debug(
+                    "tick_frozen_detectors: boredom idle/loops source failed",
+                    exc_info=True,
+                )
             st = get_boredom_state() or {}
             out["boredom"] = 1
             _observe_frozen("boredom", {"restlessness": st.get("restlessness"), "has_desire": bool(st.get("desire"))})

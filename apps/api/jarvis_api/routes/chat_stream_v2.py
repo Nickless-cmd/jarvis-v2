@@ -321,6 +321,13 @@ async def chat_stream_v2(request: ChatStreamRequest) -> StreamingResponse:
         model_message = project_paste_for_model(effective_message)
     except Exception:
         model_message = effective_message
+    # Samtykke-klassifikatoren maa kun se hans EGNE ord — ekspansionen ovenfor
+    # sletter markoeren, saa indsat tredjepartstekst ellers blev til en regel.
+    try:
+        from core.services.paste_store import own_text_without_pastes
+        _consent_text = own_text_without_pastes(effective_message)
+    except Exception:
+        _consent_text = None
 
     # `@sti` i beskeden (22/11-2026): uden dette er file_mention_resolver død kode, og
     # en mention når modellen som rå tekst den kan tage for filindhold. Opløsningen
@@ -536,6 +543,7 @@ async def chat_stream_v2(request: ChatStreamRequest) -> StreamingResponse:
             research_mode=bool(request.research_mode),
             plan_mode=_plan_mode,
             surface=getattr(request, "surface", "") or "",
+            **({"consent_text": _consent_text} if _consent_text is not None else {}),
         )
         if not _attached:
             # TTFT-uret starter HER: i det oejeblik runnet begynder, foer noget

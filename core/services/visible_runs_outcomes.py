@@ -1244,6 +1244,10 @@ def _persist_visible_run_outcome(
         # The preview above is display text; consent classification needs the
         # whole message. Autonomous runs have no user message at all.
         full_user_message=(
-            "" if getattr(run, "autonomous", False) else str(getattr(run, "user_message", "") or "")
+            "" if getattr(run, "autonomous", False) else str(
+                getattr(run, "consent_text", None)
+                if getattr(run, "consent_text", None) is not None
+                else getattr(run, "user_message", "") or ""
+            )
         ),
     )

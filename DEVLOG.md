@@ -25,6 +25,64 @@ flyttet. Den faktiske årsag kræver den aftalte dags drift og et join af
 slutloglinjerne mod manglende `svar_tempo_maalinger`; først derefter kan en
 årsagskode eller ny urplacering vælges på evidens.
 
+- **`blokId` was declared but never passed.** `GlobalAst` keyed on `${blokId ?? 'md'}:${i}`, but neither Code Mode call site supplied `blokId`, so every synthesis shared the key prefix `md:`. `BlocksRenderer` now forwards `block.blokId`, and `Syntese` takes a `blokId` prop fed from the existing `raekkeModel.noegle` at all three call sites. No new identity model was introduced.
+- **Group position is stable under structural Markdown transformations, not just append-only growth.** A probe rendered every streaming prefix of two realistic documents (footnotes with repeated references, a fenced code block, a bullet list, a GFM table, an inline bold-label split) and compared consecutive prefixes. Result: **zero** cases where a frozen group moved position. The same probe showed three cases where a frozen group's *content* changed on the same position — the footnote references becoming `<sup>` when the definition arrived. That is the decisive argument against a content-hash key: it would have remounted exactly those paragraphs, while position keeps them mounted and lets React update their contents in place.
+- **The four branch regressions were three different classes, and only two were stale expectations.**
+  - `MessageRow.codeRoundPacing` was a **stale expectation from before the lifecycle contract**. It demanded `data-pacing-skjult` on the Code Mode round line; the lifecycle work deliberately removed that coupling (`!codeLifecycle &&`), and its sibling test in `RaekkeTranskript.test.tsx` — «lader rundens livscyklus være uafhængig af pacerens skjul-signal» — asserts the opposite. The test now measures what still holds: the same node survives the pacer catching up, two tool calls without text between them stay one round, and the round keeps its place relative to the answer.
+  - `RaekkeTranskript.ansigtUdenFold` was a **stale expectation contradicted by its own file header**, which documents the 27/11 decision: in phase 1 the head is the turn's only face and carries it from the first frame. The test now asserts that contract (`rv-tur--statisk`, no fold, text «Arbejder») instead of demanding the head be absent.
+  - `turhovedArgumenter.maaling` is a **source-text guard** that matched `<RullendeUr sek={turSekunder} />`. The expression became `(codeLifecycle ? frozenSeconds.current : turSekunder)`; `frozenSeconds.current` is assigned `turSekunder` while the round is mechanically active, so the clock still ticks in the active round and freezes only once the calls finish. The guard's premise holds, and it now matches the real expression.
+  - **A first attempt at the pacing fix was wrong and was reverted.** Removing the `!codeLifecycle` guard made `MessageRow.codeRoundPacing` green and broke `RaekkeTranskript.test.tsx` instead — which is the measurement that the lifecycle, not the pacer, owns the round line in Code Mode.
+- **Full regression: 3828 passed, 2 failed.** Both remaining failures are in `godkendelseskortetTegnesEtSted` and were measured on a clean HEAD with the changes stashed — they fail identically there and are not caused by this work.
+- **Footnote-link behaviour is preserved, not changed.** `KOMPONENTER.a` still replaces `#`-fragments with `<span>` via `safeLinkHref`, so footnote references remain non-clickable in Desk. That is pre-existing behaviour outside this delivery and is registered as its own task (`side-8c0192b8ba`).
+
+## 2026-11-30 — Answer-paragraph continuity: the cause was the block split, not the plugin set
+
+**Every claim below was measured in real Chromium before it was written.**
+
+- **The remount came from `blokke → null`, not from the rehype plugin set.** Three isolated controls rendered the same finished text through `MarkdownRenderer`'s two paths: A kept the block split stable while the plugin set changed, B kept the plugin set stable while the block split changed, C kept both stable. A and C preserved the `<p>` node identity (`SAMME=true`); B remounted it (`SAMME=false`). So the paragraph was never remounted by `rehypeStreamingTextTail` being added or removed — it was remounted because the finished text switched from N keyed `MarkdownBlok` children to one unkeyed `MarkdownBlok`.
+- **The fix is scoped to Code Mode.** `MarkdownRenderer` takes `bevarBlokke` (default `false`); when set, `blokke` is never `null`, so the block structure stays identical across the stream ending. `BlocksRenderer` and `BlockView` thread the flag through, and only the Code Mode paths set it (`MessageRow`'s Code transcript, `RaekkeTranskript`'s two renderers). Chat Mode, the other surfaces and the global streaming renderer keep the old single-parse final render unchanged.
+- **Both paragraph-continuity checks are green in PWA.** `live to saved retains answer paragraph` and `answer paragraph survives late merge` failed before; after the change the harness reports 26/26 checks OK, 0 renderer errors, and all six negative controls (duplicate, blink, remount, continuity, resurrection, jump) still detect their targets.
+- **The duplicate `edit_file-1` key was a fixture artefact, not a product key.** Production keys on the tool call's own id (`ToolGroupCard key={t.id}`, `RaekkeTranskript e.blok.id`). The test helper gave every call the id `${navn}-1`, so two `edit_file` calls in one round shared a key. The fixture now gives the second colliding call its own id; the React warning is gone and all 56 tests in the file pass.
+- **Desk Electron is still blocked.** The harness never receives a window: `electronApplication.firstWindow: Timeout 30000ms`. Forcing `--ozone-platform=x11` and `--disable-gpu` in the generated Electron main did not help. Desk is therefore NOT verified against the same event sequence — only PWA is. The honest status is one client green, one blocked.
+
+## 2026-11-30 — Code Mode work-round lifecycle: taking over and finishing
+
+**Every claim below was measured against the real renderer, the real test runner or a live Chromium run.**
+
+- **The work was larger than the handoff note said.** Seven modified files *and* six new ones were uncommitted on `codex/code-round-visual-continuity`: a presence hook, a row wrapper, a browser harness and two scripts. Nothing was committed, so the branch point carried no record of it.
+- **Twenty-four of twenty-six harness checks passed before I changed anything.** The two failures were real and both concerned the answer paragraph: `live to saved retains answer paragraph` and `answer paragraph survives late merge`.
+- **The first fix was necessary but not sufficient.** `svarSektioner` grows when a late round is inserted, and the answer block was keyed by its index in that growing list (`b${i}`), so the paragraph remounted. Each answer section now carries `noegle`, counted only across answer sections, so an inserted round cannot move it.
+- **The measurement then located the real cause.** A Chromium probe showed the paragraph surviving live→saved unchanged (identity 1 → 1) but remounting when `streaming` turns false. The cause is `hale` switching the rehype plugin set (`rehypeStreamingTextTail`), which changes the AST shape at the moment the stream settles. That is a deep change in the streaming renderer and was not hacked in late in the run.
+- **`video.saveAs` never ran.** The script closed the browser before saving the recording, so no replay video was produced by any run. Saving now happens between `context.close()` and `browser.close()`.
+- **The Desk measurement did not complete.** The Electron fixture launches but produces no report; the PWA path in Chromium does. Desk is therefore unverified in this round and no Desk replay exists.
+- **Tests:** 115 green across five files (lifecycle, round steps, transcript, rows, model). Typecheck clean.
+## 2026-11-30 — Tempo-ID'et er wrapperen; diagnostikken skal skelne ur-tab fra token-tab
+
+**MÅLT I KODEN, IKKE GÆTTET:** Den serverautoritative vej kalder
+`translate_to_v2(..., run_id=run_id)` med wrapper-id'et fra
+`claim_or_create`. `visible_runs_sse_v2.translate_to_v2` initialiserer
+`_state["run_id"]` med dette argument, og legacy-payloadens indre id tildeles
+kun som `_state["run_id"] or payload_id`. Wrapperen er allerede sand, så både
+normalafslutningen og gendannelsesvejen kalder `_laes_tempo`/`afslut` med
+wrapper-id'et. Et wrapper/indre-skift inde i SSE-translatoren forklarer derfor
+ikke de 12 manglende rækker.
+
+**INSTRUMENTERET, IKKE ENDNU PRODUKTIONSMÅLT:** `svar_tempo.start` og
+`svar_tempo.afslut` logger nu `run_id`, `wrapper_run_id`, `inner_run_id` og om
+`_tempi` havde nøglen før operationen. Ved start er `inner_run_id` tomt med
+vilje: aliasen fødes først af den første `system_event(kind=run)`-ramme. Ved
+afslutning slås det indre id best-effort op i den eksisterende alias-tabel.
+Dermed kan de næste manglende tempo-rækker deles mekanisk i:
+
+- `tempo_key_present=False`: procesuret fandtes ikke under wrapper-nøglen.
+- `tempo_key_present=True`: uret fandtes, men intet `delta`/`reasoning_delta`
+  satte `foerste` før afslutning.
+
+**IKKE BESLUTTET:** Der skrives fortsat ingen NULL-række, og uret er ikke
+flyttet. Den faktiske årsag kræver den aftalte dags drift og et join af
+slutloglinjerne mod manglende `svar_tempo_maalinger`; først derefter kan en
+årsagskode eller ny urplacering vælges på evidens.
+
 **TESTS:** 18 grønne i `tests/test_svar_tempo.py`.
 
 ## 2026-11-29 — Ownerless is not universal; a revocation is measured against the rule

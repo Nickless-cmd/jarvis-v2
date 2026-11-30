@@ -607,6 +607,10 @@ class VisibleRun:
     user_message: str
     session_id: str | None = None
     autonomous: bool = False  # True = heartbeat-triggered, no user present
+    # Brugerens egne ord UDEN indsat tredjepartstekst. `user_message` er allerede
+    # ekspanderet (paste-markoeren er vaek), saa samtykke-klassifikatoren kan ikke
+    # selv se forskel. None = ingen paste → hele user_message er hans egen.
+    consent_text: str | None = None
     trust_all: bool = False   # True = auto-approve all tool calls without prompting
     thinking_mode: str = "think"  # "fast" | "think" | "deep" — for reasoning models
     # True naar tilstanden blev VALGT af resolve_thinking_mode ud fra beskedens
@@ -862,10 +866,13 @@ def start_visible_run(
     surface: str = "",
     recovery_task_id: str = "",
     origin: str = "",
+    consent_text: str | None = None,
 ) -> AsyncIterator[str]:
     """Begin a visible run.
 
     Args:
+        consent_text: brugerens EGNE ord uden indsat (paste) tekst. None = hele
+            beskeden er hans egen. Kun samtykke-klassifikatoren laeser den.
         recovery_task_id: opgavens id, naar denne tur er en GENOPTAGELSE.
             Uden den journalfoerer den indre koersel sig under sit EGET id
             (`mark_started` falder tilbage til `run_id`), og dens post baerer
@@ -1192,6 +1199,7 @@ def start_visible_run(
         surface=str(surface or "").strip().lower(),
         origin=str(origin or "").strip().lower(),
         tool_scope=str(tool_scope or "").strip().lower(),
+        consent_text=consent_text,
     )
     # KERNE-FORRANG (2026-07-22): markér den synlige tur som aktiv i HELE dens levetid
     # (assembly + streaming) via en in-proces gate, så private baggrunds-LLM-lag
@@ -7493,7 +7501,7 @@ def set_last_visible_capability_use(
 
 
 def _register_consent_from_run(
-    *, preview: str, full: str, user_id: str, session_id: str | None, run_id: str
+    *, preview: str, full: str | None, user_id: str, session_id: str | None, run_id: str
 ) -> None:
     """Classify the FULL user message (never the 64-char preview) for consent."""
     from core.services.consent_registry import register_from_message
@@ -7501,7 +7509,9 @@ def _register_consent_from_run(
     # Sentence-level rule classification lives in the registry; a bare
     # "altid"/"husk at" substring is no longer evidence of a preference.
     register_from_message(
-        full or preview,
+        # None = ingen separat fuld tekst → preview. "" er et SVAR (ren paste:
+        # intet af hans eget) og maa ikke falde tilbage til den ekspanderede preview.
+        preview if full is None else full,
         user_id=user_id,
         session_id=str(session_id or ""),
         run_id=run_id,
@@ -7517,7 +7527,7 @@ def _update_cognitive_systems_async(
     assistant_response: str,
     outcome_status: str,
     user_id: str = "",
-    full_user_message: str = "",
+    full_user_message: str | None = None,
 ) -> None:
     """Fire-and-forget updates to all cognitive accumulation systems.
 

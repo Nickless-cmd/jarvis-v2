@@ -1,3 +1,32 @@
+## 2026-11-30 — Tempo-ID'et er wrapperen; diagnostikken skal skelne ur-tab fra token-tab
+
+**MÅLT I KODEN, IKKE GÆTTET:** Den serverautoritative vej kalder
+`translate_to_v2(..., run_id=run_id)` med wrapper-id'et fra
+`claim_or_create`. `visible_runs_sse_v2.translate_to_v2` initialiserer
+`_state["run_id"]` med dette argument, og legacy-payloadens indre id tildeles
+kun som `_state["run_id"] or payload_id`. Wrapperen er allerede sand, så både
+normalafslutningen og gendannelsesvejen kalder `_laes_tempo`/`afslut` med
+wrapper-id'et. Et wrapper/indre-skift inde i SSE-translatoren forklarer derfor
+ikke de 12 manglende rækker.
+
+**INSTRUMENTERET, IKKE ENDNU PRODUKTIONSMÅLT:** `svar_tempo.start` og
+`svar_tempo.afslut` logger nu `run_id`, `wrapper_run_id`, `inner_run_id` og om
+`_tempi` havde nøglen før operationen. Ved start er `inner_run_id` tomt med
+vilje: aliasen fødes først af den første `system_event(kind=run)`-ramme. Ved
+afslutning slås det indre id best-effort op i den eksisterende alias-tabel.
+Dermed kan de næste manglende tempo-rækker deles mekanisk i:
+
+- `tempo_key_present=False`: procesuret fandtes ikke under wrapper-nøglen.
+- `tempo_key_present=True`: uret fandtes, men intet `delta`/`reasoning_delta`
+  satte `foerste` før afslutning.
+
+**IKKE BESLUTTET:** Der skrives fortsat ingen NULL-række, og uret er ikke
+flyttet. Den faktiske årsag kræver den aftalte dags drift og et join af
+slutloglinjerne mod manglende `svar_tempo_maalinger`; først derefter kan en
+årsagskode eller ny urplacering vælges på evidens.
+
+**TESTS:** 18 grønne i `tests/test_svar_tempo.py`.
+
 ## 2026-11-29 — Ownerless is not universal; a revocation is measured against the rule
 
 **Every claim below was measured against the code and the live DB before it was changed.**

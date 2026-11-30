@@ -5,6 +5,21 @@ The repository-wide status source remains
 This file records the status of the delivered Jarvis Desk changes requested for
 implementation.
 
+## Tempo diagnostics staged; production cause still pending (2026-11-30)
+
+- Both normal and recovery completion paths pass the wrapper id to
+  `svar_tempo.afslut`; `_state["run_id"]` is initialized from the wrapper and
+  the later inner id only fills an empty state. An SSE-side id switch is not
+  the explanation for the 12 missing rows.
+- `svar_tempo.start`/`afslut` now log wrapper id, best-effort inner id, and
+  whether `_tempi` held the wrapper key before the operation. Start records an
+  empty inner id because the alias does not exist until the first run frame;
+  completion resolves it from `run_id_aliases`.
+- No NULL persistence or clock move has been made. One day of these completion
+  records must be joined against missing `svar_tempo_maalinger`: key absent
+  proves clock/key loss; key present proves `foerste` was never marked.
+- 18 focused tests pass.
+
 ## Measurement chain verified on new data, not assumed (2026-11-29)
 
 - Alias era, 60 finished visible runs: alias 60/60, `visible_runs` 60/60, cache

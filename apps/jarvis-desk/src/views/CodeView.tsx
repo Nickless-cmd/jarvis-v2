@@ -1,10 +1,9 @@
 import { maaPolle, AKTIVE_RUNS_LOFT_SYNLIG_MS } from '../lib/ro'
-import { Fragment } from 'react'
 import { useRammeReducer } from '../lib/useRammeReducer'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useVoiceConversation } from '../hooks/useVoiceConversation'
 import { FolderTree, PanelRight, Lock, ShieldCheck, FolderOpen, Gauge, SquareStack, FileDiff, Bot, Globe, ListTodo, Monitor, Search } from 'lucide-react'
-import { onPauseLuk, onPauseSvar, withoutPauseAsk } from '../lib/pauseAsk'
+import { onPauseLuk, onPauseSvar } from '../lib/pauseAsk'
 import { useStream } from '../hooks/useStream'
 import { usePermission } from '../hooks/usePermission'
 import { useSettings } from '../hooks/useSettings'
@@ -12,7 +11,7 @@ import { useSessions } from '../hooks/useSessions'
 import { usePanel } from '../hooks/usePanel'
 import { usePersistedState } from '../hooks/usePersistedState'
 import { readModelPrefs, readThinkingMode } from '../lib/composerPrefs'
-import { MessageRow } from '../components/rich/MessageRow'
+import { CodeMessageRows, liveCodeRow } from '../components/code/CodeMessageRows'
 import { udenAktivRun, normaliseretTekst } from '../lib/transcriptFilter'
 import { WidgetPrompt } from '../components/rich/WidgetBlock'
 import { Composer, type ComposerSendOpts } from '../components/shell/Composer'
@@ -20,8 +19,7 @@ import { GenoptagelsesVarsel } from '../components/feedback/GenoptagelsesVarsel'
 import { InterruptedBanner } from '../components/feedback/InterruptedBanner'
 import { HangPrompt } from '../components/feedback/HangPrompt'
 import { ErrorBanner } from '../components/feedback/ErrorBanner'
-import { HistoriskGodkendelse } from '../components/rich/HistoriskGodkendelse'
-import { fletGodkendelser, forsteGodkendelse } from '../lib/godkendelseIFolden'
+import { fletGodkendelser } from '../lib/godkendelseIFolden'
 import { GodkendelsesKort } from '../components/feedback/GodkendelsesKort'
 import { PauseAskKort } from '../components/feedback/PauseAskKort'
 import { PresenceDot } from '../components/shell/PresenceDot'
@@ -59,7 +57,6 @@ import { useResizableWidth } from '../components/panel/useResizableWidth'
 import { onHighlight } from '../lib/fileTreeHighlight'
 import { useRefPanelLytting } from '../lib/refAabn'
 import { getWorkspaceTrust, setWorkspaceTrust, getContextInfo, getContextUsage, compactNow, getActiveRunSessions, followRun, warmSession, steerRun, cancelRun, cancelActiveRun, type CompactionStats } from '../lib/api'
-import { CompactionNotice } from '../components/transcript/CompactionNotice'
 import { streamReducer, initialStreamState, liveBlokke } from '../lib/streamReducer'
 import { useOnline } from '../hooks/useOnline'
 import { useSendeKoe } from '../hooks/useSendeKoe'
@@ -71,7 +68,6 @@ import { useVisning, VisningContext } from '../lib/visning'
 import { JumpToLatest } from '../components/transcript/JumpToLatest'
 import { useChatScroll } from '../lib/useChatScroll'
 import { useNyeBeskeder } from '../hooks/useNyeBeskeder'
-import { NyeBeskederLinje } from '../components/transcript/NyeBeskederLinje'
 import { HeaderMere } from '../components/shell/HeaderMere'
 import { useFigurVist } from '../lib/figurVist'
 import '../styles/transcript-ydelse.css'
@@ -132,7 +128,6 @@ export function CodeView({
   const savedWs = (() => {
     try { return JSON.parse(localStorage.getItem('jarvis-desk:code-ws') || '{}') } catch { return {} }
   })() as { kind?: WsKind; root?: string; wsPath?: string }
-
   const canUseLocalWorkspace = hasHostCapability('folder-picker')
   const [kind, setKind] = useState<WsKind>(canUseLocalWorkspace && savedWs.kind === 'workstation' ? 'workstation' : 'container')
   const [root, setRoot] = useState<string>(savedWs.root && serverRoots.includes(savedWs.root as never) ? savedWs.root : serverRoots[0])
@@ -157,7 +152,6 @@ export function CodeView({
   const [gauge, setGauge] = useState<{ tokens: number; denominator: number; provider: string; model: string }>({
     tokens: 0, denominator: 0, provider: '', model: '',
   })
-
   const [gitRefresh, setGitRefresh] = useState(0) // bumpes når et run slutter → GitChip gen-henter
   // Miljø-felt: toggle som panel-ikonerne. null = auto (vis ved fuld skærm / bredt
   // vindue, skjul når smalt så det ikke dækker chatten). Bruger kan overstyre.
@@ -546,7 +540,6 @@ export function CodeView({
     },
     kanSteer: !!steerRunId,
   })
-
   const handleSend = (text: string, opts: ComposerSendOpts) => {
     const t = text.trim()
     if (/^\/compact(\s|$)/i.test(t)) {
@@ -609,7 +602,6 @@ export function CodeView({
   const aabnSideOpgavePanel = useCallback(() => setSideOpgaveOpen(true), [setSideOpgaveOpen])
   const aabnJobsPanel = useCallback(() => setJobsOpen(true), [setJobsOpen])
   useRefPanelLytting({ sideopgave: aabnSideOpgavePanel, jobs: aabnJobsPanel })
-
   const effRoot = kind === 'container' ? root : wsPath
   const ready = !!effRoot // workstation kræver at en mappe er valgt
 
@@ -731,17 +723,7 @@ export function CodeView({
     }
   }, [bgActive, bgRunId, followRetry, sessionId, settings])
 
-  // Én scroll-koordinator — samme som ChatView (spec'ens punkt 1a+1c, 29/9-2026).
-  // Før havde dette view KUN pin-ved-start: interval-nettet fra 17/9 og
-  // ResizeObserveren fandtes slet ikke her. Konsekvensen var konkret: et svar der
-  // landede ad en vej hvor hverken stream-blokke, follow-blokke eller
-  // besked-antallet ændrede sig — og hvor ResizeObserveren heller ikke så det,
-  // fordi den kigger på containeren og ikke indholdet — havde INTET net i
-  // code-mode. Det er den bug Bjørn mærkede i chat 17/9-2026, og den stod stadig
-  // åben her. Koordinatoren bærer nettet for begge views.
-  // 25/10-2026: pacing-flaget skal beregnes FØR scroll-hooken — paceren skriver
-  // svaret ud efter `status` bliver `done`, og i den fase voksede indholdet uden
-  // at nettet kørte (samme fejl som ChatView havde i PWA'en).
+  // Retain the live row while its unchanged pacer catches up after stream stop.
   const [pacedRunId, setPacedRunId] = useState<string | null>(null)
   const markerSvarPacet = useCallback(() => {
     if (stream.activeRunId) setPacedRunId(stream.activeRunId)
@@ -751,7 +733,6 @@ export function CodeView({
     && !!stream.activeRunId
     && pacedRunId !== stream.activeRunId
     && harPacetekst
-
   const scroll = useChatScroll(transcriptRef, {
     arbejder: stream.status === 'working',
     aktiv: stream.status === 'working' || bgActive || followState.status === 'working',
@@ -812,7 +793,6 @@ export function CodeView({
     return () => { cancelled = true }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [kind, effRoot, config?.apiBaseUrl, config?.authToken])
-
   const trustFolder = async () => {
     if (!config || !ready) return
     try {
@@ -901,7 +881,6 @@ export function CodeView({
       thinkingMode: readThinkingMode(),
     })
   }
-
 
   // Et levende pause_and_ask-run kan ikke afslutte før svaret kommer. Send
   // derfor direkte ind i run'et; den almindelige sendekø ville først blive
@@ -1081,40 +1060,15 @@ export function CodeView({
   const pinFor = useRaekkeFn((id) => fastgjorte.skift(id))
   const rewindFor = useRaekkeFn((id) => void tilbage.spol(id))
 
-  // ── Pacing-holderen (maalt 20/10-2026) ────────────────────────────────────
-  //
-  // Bjørn: «hoved folder korrekt, og pacen køre roligt et par linjer og bang
-  // så lander hele svaret». Aarsagen er IKKE paceren — den fortsaetter efter
-  // `message_stop` via `harVaeretLive`. Det er VISNINGEN: ved `done` blev den
-  // levende raekke revet ned (gaten var `status === 'working'`) og den
-  // persisterede raekke lagt ind med HELE svaret i samme frame.
-  //
-  // Chat-laget har haft `afslutterSvarPacing` + `udenAktivRun` siden 20/10;
-  // code-fladen havde ingen af dem — derfor gik det kun ud over Code Mode.
-  // Nu holder den levende raekke skaermen indtil pacingen selv melder faerdig.
-  // (Beregningen selv står nu FØR scroll-hooken — se linje ~660.)
+  // Keep the active run until its existing pacing-complete callback fires.
+  // CodeMessageRows preserves the same row when the server message takes over.
   const visLevendeTur = stream.status === 'working' || afslutterSvarPacing
 
   const visibleMessages = sessions.messages.filter((m) => m.role === 'user' || m.role === 'assistant')
-  // Godkendelsen er ARBEJDE i turen, ikke en samtale-besked (31/10-2026).
-// `fletGodkendelser` grupperer pending+afgoerelse til ÉN linje og laegger den
-// ind i den assistent-tur den hørte til. En raekke hvis tur endnu ikke er
-// skrevet bliver staaende — den skal kunne besvares NU.
-  // Den HENTEDE ventende godkendelse flettes IKKE længere ind som række
-  // (16/11-2026, anden vending). Den var broen til det gamle mønster hvor
-  // transcriptet var den besvarbare flade; nu står kortet over composeren, og
-  // en syntetisk række ville vise det samme spørgsmål to steder på skærmen.
+  // Pending approvals live above the composer; merge their history into the owning turn.
   const flettede = fletGodkendelser(sessions.messages)
   const transcriptMessages = flettede.filter((m) => m.role === 'user' || m.role === 'assistant' || m.role === 'compact_marker' || m.role === 'approval_request')
-  // Mens den levende sluttekst ruller faerdig, findes samme svar allerede som
-  // persisteret serverraekke. Skjul KUN samme run indtil den levende raekke
-  // melder faerdig — ellers staar hele svaret ved siden af pacingen.
-  // Cross-device (16/11-2026): den PASSIVE klient har intet lokalt run — dens
-  // levende tur ligger i `followState`, ikke i `stream`. Foer fik filteret kun
-  // den lokale stream, saa for et run startet paa den ANDEN enhed var baade
-  // run-id og levende tekst tomme: den persisterede raekke blev ikke skjult
-  // mens follow-stroemmen tegnede det samme svar, og beskeden stod to gange.
-  // Samme rangorden som `steerRunId` laengere oppe: lokal stream foerst.
+  // Suppress the saved copy while the local or cross-device live row owns the run.
   const followErLevende = bgActive || followState.status === 'working'
   const tegnerLevende = visLevendeTur || followErLevende
   const aktivRunIdForVisning = stream.activeRunId
@@ -1140,11 +1094,8 @@ export function CodeView({
     return ud
   }, [transcriptMessages])
   const compactionById = new Map(compactions.map((c) => [c.marker_id, c]))
-  // «Nye beskeder»-skillelinjen: første besked man ikke har set (Claude Desktop §10).
+  // Keep the existing new-message marker and saved-rail pin anchors.
   const nyeFra = useNyeBeskeder(sessionId ?? null, visibleMessages.map((m) => m.id), scroll.atBottom)
-  // Saved rail: kapitler + komprimeringer — samme regel som i Chat (lib/railAnkre.ts).
-  // Før hentede Code slet ikke kapitler og viste én streg pr. besked.
-  // Samme kobling som i Chat: en pin bliver et anker paa skinnen.
   const fastgjorte = useFastgjorte(sessionId)
   const railAnchors = useRailAnkre(
     settings ? { apiBaseUrl: settings.apiBaseUrl, authToken: settings.authToken } : null,
@@ -1157,12 +1108,8 @@ export function CodeView({
   useEffect(() => {
     melder('ny-besked')
   }, [visibleMessages.length, sessionId, melder])
-  // Alt der vokser mens man står i bund — stream-blokke, skiftet fra den
-  // levende række til den gemte besked når svaret stopper, kilder og knapper
-  // der dukker op bagefter — holdes i bund af browserens scroll-anker
-  // (.bund-anker, styles/transcript-ydelse.css). Før læste en effekt
-  // scrollHeight ved hver stream-opdatering, og intet pinnede EFTER streamen:
-  // svaret stoppede halvt nede (Bjørn 19/9-2026).
+  // The existing bottom anchor owns scrolling while live content grows and
+  // while the saved message takes over the same mounted conversation row.
 
   const isEmpty =
     !sessionId ||
@@ -1419,63 +1366,24 @@ export function CodeView({
           containerRef={transcriptRef}
           anchors={railAnchors}
         />
-        {/* Samme som ChatView: bund-fade'en slukkes naar man ER i bunden. */}
         <div className={`transcript${scroll.atBottom ? ' is-at-bottom' : ''}`} ref={scroll.containerRef} onScroll={scroll.onScroll}>
-          {renderedTranscriptMessages.map((m) => m.role === 'compact_marker' ? (
-            <div key={m.id} data-rail-id={m.id} className="msg-block">
-              <CompactionNotice stats={compactionById.get(m.id)} />
-            </div>
-          ) : m.role === 'approval_request' ? (
-            /* Godkendelsen som historik (31/10-2026) — samme gren som i
-             * ChatView. Uden den blev raekken vist som en af MINE beskeder. */
-            <div key={m.id} data-rail-id={m.id} className="msg-block">
-              <HistoriskGodkendelse
-                data={forsteGodkendelse(m.content_json)}
-              />
-            </div>
-          ) : (
-            <Fragment key={m.id}>
-            {/* Samme boks som en besked — se ChatView. */}
-            {m.id === nyeFra && <div className="msg-block"><NyeBeskederLinje /></div>}
-            <div data-rail-id={m.id} className="msg-block"
-              data-just-completed={m.clientStatus === 'server_missing_keep_stream' ? '' : undefined}>
-            <MessageRow
-              presentation="code"
-              role={m.role === 'user' ? 'user' : 'assistant'}
-              blocks={m.content}
-              density="compact"
-              streaming={false}
-              varighedSekunder={varighedForBesked.get(m.id) ?? null}
-              createdAt={m.created_at}
-              runId={m.run_id}
-              beskedId={m.id}
-              sessionId={sessionId}
-              canUndo={isOwner}
-              config={config}
-              onResend={m.role === 'user' ? resendStabil : undefined}
-              pinned={fastgjorte.pins.includes(m.id)}
-              onTogglePin={sessionId ? pinFor(m.id) : undefined}
-              onRewind={m.role === 'user' && sessionId && !m.id.startsWith('u-') && stream.status !== 'working' ? rewindFor(m.id) : undefined}
-            />
-            </div>
-            </Fragment>
-          ))}
-          {visLevendeTur && (
-            <MessageRow presentation="code" role="assistant" blocks={withoutPauseAsk(liveBlokke(stream))} density="compact" streaming={stream.status === 'working'} finalAnswerStarted={stream.finalAnswerStarted || stream.svarLaast} arbejdeEfterSvar={stream.arbejdeEfterSvar} rundeEtiketter={stream.rundeEtiketter} tankeResumeer={stream.tankeResumeer} config={config}
-              runId={stream.activeRunId} turId={stream.turId} workingStep={stream.workingStep} onAnswerPaced={markerSvarPacet}
-              elapsedMs={stream.elapsedMs} tokens={stream.usage.output} />
-          )}
-          {/* Cross-device: live-stream fra et run startet på en anden enhed (mobil).
-              Kun når VI ikke selv streamer, så ingen dobbelt-render. */}
-          {stream.status !== 'working' && bgActive && followState.status === 'working' && (
-            <MessageRow presentation="code" role="assistant" blocks={liveBlokke(followState)} density="compact" streaming finalAnswerStarted={followState.finalAnswerStarted || followState.svarLaast} arbejdeEfterSvar={followState.arbejdeEfterSvar} rundeEtiketter={followState.rundeEtiketter} tankeResumeer={followState.tankeResumeer} config={config}
-              runId={followState.activeRunId} turId={followState.turId} workingStep={followState.workingStep}
-              elapsedMs={bgElapsedMs} tokens={followState.usage.output} />
-          )}
-          {/* Scroll-ankeret: det ENESTE browseren må forankre til (overflow-anchor,
-              styles/transcript-ydelse.css). Står man i bund, holdes det i bund —
-              uanset hvad der vokser ovenover. Er man rullet op, er det ude af syne,
-              og intet flytter sig. */}
+          <CodeMessageRows messages={renderedTranscriptMessages} compactions={compactionById} nyeFra={nyeFra}
+            savedProps={(m) => ({
+              presentation: 'code', role: m.role === 'user' ? 'user' : 'assistant',
+              blocks: m.content, density: 'compact', streaming: false,
+              varighedSekunder: varighedForBesked.get(m.id) ?? null, createdAt: m.created_at,
+              runId: m.run_id, beskedId: m.id, sessionId, canUndo: isOwner, config,
+              onResend: m.role === 'user' ? resendStabil : undefined,
+              pinned: fastgjorte.pins.includes(m.id), onTogglePin: sessionId ? pinFor(m.id) : undefined,
+              onRewind: m.role === 'user' && sessionId && !m.id.startsWith('u-') && stream.status !== 'working'
+                ? rewindFor(m.id) : undefined,
+            })}
+            live={visLevendeTur ? liveCodeRow(stream, config, {
+              onAnswerPaced: markerSvarPacet, filterQuestions: true,
+            }) : null}
+            follow={stream.status !== 'working' && bgActive && followState.status === 'working'
+              ? liveCodeRow(followState, config, { elapsedMs: bgElapsedMs }) : null} />
+          {/* Keep the existing single scroll anchor. */}
           <div className="bund-anker" aria-hidden="true" />
         </div>
         </WidgetPrompt.Provider>

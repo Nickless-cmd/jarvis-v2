@@ -1,4 +1,4 @@
-import { render } from '@testing-library/react'
+import { render, waitFor } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
 import { RaekkeTranskript } from './RaekkeTranskript'
 import type { ContentBlock } from '../../lib/sseProtocol'
@@ -9,12 +9,14 @@ const tool = (id: string, complete = false): ContentBlock => ({
 })
 
 describe('round lifecycle before paced synthesis', () => {
-  it('settles before synthesis and keeps the same node when another round starts', () => {
+  it('separates mechanical completion from visual handoff and retains the round node', async () => {
     const { container, rerender } = render(<RaekkeTranskript blocks={[tool('a')]} streaming />)
     const first = container.querySelector('.rv-arbejdsrunde')!
     expect(first).toHaveAttribute('data-aktiv-runde')
     rerender(<RaekkeTranskript blocks={[tool('a', true)]} streaming />)
-    expect(first).not.toHaveAttribute('data-aktiv-runde')
+    expect(first).toHaveAttribute('data-mechanical-complete', 'true')
+    expect(first).toHaveAttribute('data-round-state', 'settling')
+    await waitFor(() => expect(first).toHaveAttribute('data-round-state', 'settled'))
     rerender(<RaekkeTranskript blocks={[tool('a', true), { type: 'text', text: 'Synthesis', phase: 'commentary' }]} streaming />)
     const synthesis = container.querySelector('.rv-mellem')!
     rerender(<RaekkeTranskript blocks={[tool('a', true), { type: 'text', text: 'Synthesis', phase: 'commentary' }, tool('b')]} streaming />)
@@ -46,4 +48,25 @@ describe('round lifecycle before paced synthesis', () => {
     // Samme node efter turen er slut — pladsen og identiteten er bevaret.
     expect(container.querySelector('.rv-sen-runde')).toBe(sen)
   })
+})
+
+it('gives each thought its own completed-round owner without remounting on the first tool', () => {
+  const thought = (id: string): ContentBlock => ({ type: 'thinking', blokId: id, thinking: id, seconds: 2 })
+  const blocks = [thought('thought-one'), tool('one', true), thought('thought-two')]
+  const { container, rerender } = render(<RaekkeTranskript blocks={blocks} streaming />)
+  const rounds = Array.from(container.querySelectorAll('[data-code-round]'))
+  expect(rounds).toHaveLength(2)
+  expect(rounds[0]).toHaveTextContent('thought-one')
+  expect(rounds[0]).not.toHaveTextContent('thought-two')
+  expect(rounds[1]).not.toHaveTextContent('thought-one')
+  const secondThought = rounds[1]!.querySelector('[data-tanke]')
+  rerender(<RaekkeTranskript blocks={[...blocks, tool('two')]} streaming />)
+  expect(container.querySelectorAll('[data-code-round]')[1]).toBe(rounds[1])
+  expect(rounds[1]!.querySelector('[data-tanke]')).toBe(secondThought)
+  expect(secondThought).not.toHaveAttribute('data-aaben')
+})
+
+it('does not split parallel completed calls into separate rounds', () => {
+  const { container } = render(<RaekkeTranskript blocks={[tool('one', true), tool('two', true)]} streaming />)
+  expect(container.querySelectorAll('[data-code-round]')).toHaveLength(1)
 })

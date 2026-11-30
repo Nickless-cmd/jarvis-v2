@@ -986,3 +986,57 @@
   min-height: var(--rv-h);
   color: var(--fg-3);
 }
+
+/* Code Mode only. Mechanical completion settles status immediately; the
+   existing round line remains the visual owner throughout its collapse.
+   Neither these transitions nor their presence depend on the text cursor. */
+.raekkevisning[data-code-lifecycle] .rv-code-hoved {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  transition: grid-template-rows var(--fold-varighed) var(--fold-kurve),
+    opacity var(--fold-varighed) var(--fold-kurve);
+}
+.raekkevisning[data-code-lifecycle] .rv-code-hoved[data-synlig='true'] {
+  grid-template-rows: 1fr;
+  opacity: 1;
+}
+.raekkevisning[data-code-lifecycle] .rv-code-hoved-indre { min-height: 0; overflow: hidden; }
+.raekkevisning[data-code-lifecycle] [data-code-round] {
+  opacity: 1;
+  transform: none;
+  animation: rv-code-runde-ind var(--dur-base) var(--ease-out);
+}
+@keyframes rv-code-runde-ind { from { opacity: 0; } to { opacity: 1; } }
+.raekkevisning[data-code-lifecycle] [data-code-round] .rv-arbejdsikon {
+  width: 16px;
+  opacity: 1;
+  overflow: hidden;
+  transition: width var(--fold-varighed) var(--fold-kurve),
+    opacity var(--fold-varighed) var(--fold-kurve),
+    margin-right var(--fold-varighed) var(--fold-kurve);
+}
+.raekkevisning[data-code-lifecycle] [data-code-round]:not([data-round-state='active']) .rv-arbejdsikon {
+  width: 0;
+  opacity: 0;
+  margin-right: -9px;
+}
+.raekkevisning[data-code-lifecycle] [data-code-round] .rv-rundeur {
+  transition: opacity var(--fold-varighed) var(--fold-kurve);
+}
+.raekkevisning[data-code-lifecycle] [data-code-round]:not([data-round-state='active']) .rv-rundeur {
+  opacity: 0;
+}
+@media (prefers-reduced-motion: reduce) {
+  .raekkevisning[data-code-lifecycle] .rv-code-hoved,
+  .raekkevisning[data-code-lifecycle] .rv-gruppe-ydre,
+  .raekkevisning[data-code-lifecycle] [data-code-round] .rv-arbejdsikon,
+  .raekkevisning[data-code-lifecycle] [data-code-round] .rv-rundeur { transition: none; }
+  .raekkevisning[data-code-lifecycle] [data-code-round] { animation: none; }
+}
+.raekkevisning[data-code-lifecycle] > .rv-code-hoved[data-synlig='true'] ~ .rv-svar:not(:empty) {
+  margin-top: 2px;
+}
+.raekkevisning[data-code-lifecycle] > .rv-code-hoved ~ .rv-gruppe-ydre[data-aaben='true'] ~ .rv-svar:not(:empty) {
+  margin-top: 8px;
+}

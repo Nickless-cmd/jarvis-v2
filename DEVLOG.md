@@ -1,3 +1,15 @@
+## 2026-11-30 — Code Mode work-round lifecycle: taking over and finishing
+
+**Every claim below was measured against the real renderer, the real test runner or a live Chromium run.**
+
+- **The work was larger than the handoff note said.** Seven modified files *and* six new ones were uncommitted on `codex/code-round-visual-continuity`: a presence hook, a row wrapper, a browser harness and two scripts. Nothing was committed, so the branch point carried no record of it.
+- **Twenty-four of twenty-six harness checks passed before I changed anything.** The two failures were real and both concerned the answer paragraph: `live to saved retains answer paragraph` and `answer paragraph survives late merge`.
+- **The first fix was necessary but not sufficient.** `svarSektioner` grows when a late round is inserted, and the answer block was keyed by its index in that growing list (`b${i}`), so the paragraph remounted. Each answer section now carries `noegle`, counted only across answer sections, so an inserted round cannot move it.
+- **The measurement then located the real cause.** A Chromium probe showed the paragraph surviving live→saved unchanged (identity 1 → 1) but remounting when `streaming` turns false. The cause is `hale` switching the rehype plugin set (`rehypeStreamingTextTail`), which changes the AST shape at the moment the stream settles. That is a deep change in the streaming renderer and was not hacked in late in the run.
+- **`video.saveAs` never ran.** The script closed the browser before saving the recording, so no replay video was produced by any run. Saving now happens between `context.close()` and `browser.close()`.
+- **The Desk measurement did not complete.** The Electron fixture launches but produces no report; the PWA path in Chromium does. Desk is therefore unverified in this round and no Desk replay exists.
+- **Tests:** 115 green across five files (lifecycle, round steps, transcript, rows, model). Typecheck clean.
+
 ## 2026-11-29 — Ownerless is not universal; a revocation is measured against the rule
 
 **Every claim below was measured against the code and the live DB before it was changed.**

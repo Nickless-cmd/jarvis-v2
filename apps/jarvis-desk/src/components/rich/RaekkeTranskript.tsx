@@ -26,7 +26,7 @@ import { Sparkles, Sparkle, ChevronDown, Check, X, CircleSlash, Loader2, type Lu
 import { FoldPil, TitelCrossfade, TurHoved } from './TurHoved'
 import type { ContentBlock } from '../../lib/sseProtocol'
 import type { ApiConfig } from '../../lib/api'
-import { CODE_FOLD_MS, codeAnswerStarted } from '../../lib/codeTurnPresentation'
+import { codeAnswerStarted } from '../../lib/codeTurnPresentation'
 import { opdel, opdelArbejdsrunder, turFortalt, type ArbejdsElement } from '../../lib/raekkeModel'
 import { lookupTool } from '../../lib/toolRegistry'
 import { describeTool, subjectFromInput, summarizeRound, summerDiff } from '../../lib/toolRound'
@@ -43,6 +43,7 @@ import { BilledArbejdeAnimation, levendeBilledArbejde } from './ImageGeneration'
 import { JarvisRing } from '../shell/JarvisRing'
 import { RullendeCifre, RullendeTokens, RullendeUr } from '../feedback/RullendeTal'
 import { terminalContentVisible } from '../../lib/terminalDelivery'
+import { useCodeCollapsePresence } from './useCodeCollapsePresence'
 
 /** Første linje af en tanke — resten ligger i kroppen. */
 function foersteLinje(s: string): string {
@@ -298,9 +299,10 @@ function sammeArbejdsElementer(a: ArbejdsElement[], b: ArbejdsElement[]): boolea
   return true
 }
 
-const Arbejdsdetaljer = memo(function Arbejdsdetaljer({ elementer, aaben, streaming, hale, config, beskedId }: {
+const Arbejdsdetaljer = memo(function Arbejdsdetaljer({ elementer, aaben, streaming, hale, config, beskedId, codeLifecycle = false }: {
   elementer: ArbejdsElement[]
   aaben: boolean
+  codeLifecycle?: boolean
   streaming: boolean
   hale?: boolean
   config?: ApiConfig
@@ -308,11 +310,13 @@ const Arbejdsdetaljer = memo(function Arbejdsdetaljer({ elementer, aaben, stream
 }) {
   return (
     <div className="rv-arbejdsdetaljer" hidden={!aaben}>
-      {elementer.map((e, i) => <Element key={i} e={e} streaming={streaming} hale={hale} config={config} beskedId={beskedId} />)}
+      {elementer.map((e, i) => <Element key={codeLifecycle && e.slags === 'blok'
+        ? (e.blok.type === 'tool_use' ? e.blok.id : ('blokId' in e.blok && e.blok.blokId) || e.noegle || i)
+        : i} e={e} streaming={streaming} hale={hale} config={config} beskedId={beskedId} />)}
     </div>
   )
 }, (a, b) => a.aaben === b.aaben && a.streaming === b.streaming && a.hale === b.hale
-  && a.config === b.config && a.beskedId === b.beskedId
+  && a.config === b.config && a.beskedId === b.beskedId && a.codeLifecycle === b.codeLifecycle
   && sammeArbejdsElementer(a.elementer, b.elementer))
 
 /** Et trin i rundens arbejdsliste. Glyffen er STATUS, ikke dekoration: et
@@ -328,9 +332,10 @@ function TrinGlyf({ status }: { status: TrinStatus }) {
 }
 
 function ArbejdsrundeImpl({
-  elementer, streaming, hale, sidste, config, etiket, beskedId, turSekunder, skjult = false, workingStep,
+  elementer, streaming, hale, sidste, config, etiket, beskedId, turSekunder, skjult = false, workingStep, codeLifecycle = false,
 }: {
   workingStep?: string | null
+  codeLifecycle?: boolean
   elementer: ArbejdsElement[]
   streaming: boolean
   hale?: boolean
@@ -374,6 +379,15 @@ function ArbejdsrundeImpl({
   // paceren — den læses kun som input (`skjult`), aldrig skrevet til.
   const [overdraget, setOverdraget] = useState(false)
   const aktivSidste = streaming && sidste
+  const alleKaldFaerdige = vaerktoejer.length > 0 && vaerktoejer.every((tool) => tool.roundComplete)
+  const mekaniskAktiv = aktivSidste && !alleKaldFaerdige
+  const codeClosing = !mekaniskAktiv
+  const codePresence = useCodeCollapsePresence(!codeClosing, true)
+  const frozenSeconds = useRef(turSekunder)
+  if (mekaniskAktiv) frozenSeconds.current = turSekunder
+  useLayoutEffect(() => {
+    if (codeLifecycle) setOverdraget(codeClosing && !codePresence.present)
+  }, [codeLifecycle, codeClosing, codePresence.present])
   // Har linjen nogensinde stået synlig som aktiv? Kun da findes der et fade at
   // vente på.
   //
@@ -395,6 +409,7 @@ function ArbejdsrundeImpl({
   const havdeVaeretSynlig = useRef(false)
   // Layout-effekt: den fadede frame må ikke nå at blive malet.
   useLayoutEffect(() => {
+    if (codeLifecycle) return
     if (!aktivSidste) { setOverdraget(false); havdeVaeretSynlig.current = false; return }
     if (!skjult) { havdeVaeretSynlig.current = true; return }
     // Uden animation findes der intet fade-slut at vente på.
@@ -404,14 +419,14 @@ function ArbejdsrundeImpl({
     // skriver. Uden dette ville den aldrig få et fade at vente på, og
     // `transitionend` ville aldrig komme.
     havdeVaeretSynlig.current = true
-  }, [aktivSidste, skjult])
+  }, [aktivSidste, skjult, codeLifecycle])
   // RUNTIME EJER RUNDE-GRAENSEN (28/11-2026). `overdraget` er den VISUELLE
 // overdragelse — fadets afslutning. `roundComplete` er runtime-beviset for at
 // alle kallene i runden er afsluttet. De svarer paa to forskellige spoergsmaal,
 // og en runde der er mekanisk faerdig maa ikke staa som aktiv mens den venter
 // paa et fade. Derfor kraeves begge.
-const alleKaldFaerdige = vaerktoejer.length > 0 && vaerktoejer.every((tool) => tool.roundComplete)
-const aktivRunde = aktivSidste && !overdraget && !alleKaldFaerdige
+const aktivRunde = codeLifecycle ? !overdraget && (aktivSidste || codePresence.present)
+  : aktivSidste && !overdraget && !alleKaldFaerdige
   const mekanisk = summarizeRound(vaerktoejer)
   // Under udførelse: Jarvis' `description` eller den aktuelle handling.
   // Bagefter: modelens rundeopsummering, ellers en faktuel afslutning.
@@ -433,7 +448,7 @@ const aktivRunde = aktivSidste && !overdraget && !alleKaldFaerdige
   // Den AKTIVE runde viser processen, den AFSLUTTEDE viser resultatet.
   // Trinnene udledes af rundens egne `tool_use`-blokke (`lib/rundeTrin.ts`),
   // så et trin kun kan stå der hvis serveren faktisk sendte kaldet.
-  const trin = arbejdsTrin(elementer, aktivRunde)
+  const trin = arbejdsTrin(elementer, codeLifecycle ? mekaniskAktiv : aktivRunde)
   // ── Højden må ikke springe når runden forlades (målt 27/11-2026) ────────
   //
   // `arbejdsTrin(elementer, aktivRunde)` giver en TOM liste i samme frame som
@@ -457,44 +472,47 @@ const aktivRunde = aktivSidste && !overdraget && !alleKaldFaerdige
   const holdtTrin = useRef<typeof trin>([])
   const [, tegnForfra] = useState(0)
   if (aktivRunde) holdtTrin.current = aktiveTrin
-  const synligeTrin = aktivRunde ? aktiveTrin : holdtTrin.current
+  const synligeTrin = codeLifecycle && overdraget ? [] : aktivRunde ? aktiveTrin : holdtTrin.current
   // Listen er åben mens runden er aktiv og IKKE er ved at fade: fadet og
   // listens kollaps bruger samme `--dur-fold`, så højden er væk når fadet er
   // det — og overdragelsen ændrer ingen højde.
-  const trinAaben = aktivRunde && !skjult && synligeTrin.length > 0
+  const trinAaben = (codeLifecycle ? mekaniskAktiv : aktivRunde && !skjult) && synligeTrin.length > 0
   // Kun det man ikke kan se af sig selv: at noget fejlede eller aldrig fik et
   // svar. Antallet og «Fold ud» stod her før, men pilen viser allerede at
   // rækken kan foldes, og tallet sagde intet om udfaldet (Bjørn 15/11-2026).
   const advarsel = aktivRunde ? '' : trinMeta(trin)
   return (
-    <div className="rv-arbejdsrunde"
-      {...(aktivRunde ? { 'data-aktiv-runde': '', 'data-pacing-skjult': skjult ? '' : undefined } : {})}
+    <div ref={codeLifecycle ? codePresence.ref : undefined} className="rv-arbejdsrunde"
+      {...(codeLifecycle ? { 'data-code-round': '', 'data-round-id': noegleForRunde(elementer, true),
+        'data-round-state': mekaniskAktiv ? 'active' : overdraget ? 'settled' : 'settling',
+        'data-mechanical-complete': alleKaldFaerdige ? 'true' : 'false' } : {})}
+      {...(aktivRunde ? { 'data-aktiv-runde': '', 'data-pacing-skjult': !codeLifecycle && skjult ? '' : undefined } : {})}
       {...(!aktivRunde && trin.some((t) => t.status === 'failed') ? { 'data-fejl': '' } : {})}
-      aria-hidden={aktivRunde && skjult ? true : undefined}
+      aria-hidden={!codeLifecycle && aktivRunde && skjult ? true : undefined}
       onTransitionEnd={(e) => {
         // Fadet er slut → den afsluttede linje overtager pladsen.
-        if (e.target === e.currentTarget && e.propertyName === 'opacity' && aktivSidste && skjult) setOverdraget(true)
+        if (e.target === e.currentTarget && e.propertyName === 'opacity' && !codeLifecycle && aktivSidste && skjult) setOverdraget(true)
       }}>
       <button type="button" ref={foldRef} className="rv-arbejdsknap" aria-expanded={aaben}
-        {...(aktivRunde ? { 'data-koerer': '' } : {})}
+        {...((codeLifecycle ? mekaniskAktiv : aktivRunde) ? { 'data-koerer': '' } : {})}
         onClick={() => { huskFold(); setAaben((v) => !v) }}>
         {/* Kun den AKTIVE runde bærer et ikon (Bjørn 15/11-2026: «fjern
             iconerne foran de færdige rundelinjer men ikk den aktive»).
             Den færdige runde er ren tekst — dens form er allerede fortalt i
             ordene, og et værktøjsikon foran hver afsluttet linje gjorde
             kolonnen urolig uden at tilføje noget man kunne handle på. */}
-        {aktivRunde && (
+        {(codeLifecycle ? !overdraget : aktivRunde) && (
           <span className="rv-arbejdsikon" aria-hidden="true">
-            <JarvisRing size={15} spinning tone="working" />
+            <JarvisRing size={15} spinning={!codeLifecycle || mekaniskAktiv} tone="working" />
           </span>
         )}
-        <span className={`rv-arbejdsindhold${aktivRunde ? ' shimmer' : ''}`}>
-          {aktivRunde
-            ? <TitelCrossfade tekst={beskrivelse} aktiv className="rv-arbejdsfortaelling" />
+        <span className={`rv-arbejdsindhold${(codeLifecycle ? mekaniskAktiv : aktivRunde) ? ' shimmer' : ''}`}>
+          {(codeLifecycle || aktivRunde)
+            ? <TitelCrossfade tekst={beskrivelse || (codeLifecycle ? 'Tænker' : '')} aktiv={codeLifecycle ? mekaniskAktiv : true} className="rv-arbejdsfortaelling" />
             : <span className="rv-arbejdsfortaelling">{beskrivelse}</span>}
           {diff && <DiffStat add={diff.add} del={diff.del} />}
-          {aktivRunde && typeof turSekunder === 'number'
-            ? <span className="rv-rundeur"><RullendeUr sek={turSekunder} /></span>
+          {(codeLifecycle ? !overdraget : aktivRunde) && typeof (codeLifecycle ? frozenSeconds.current : turSekunder) === 'number'
+            ? <span className="rv-rundeur"><RullendeUr sek={(codeLifecycle ? frozenSeconds.current : turSekunder)!} /></span>
             : null}
           {/* Niveau 2: kun det udfald man ikke kan se af sig selv. Den
               afsluttede runde bærer sin syntese; fejl og kald uden svar får
@@ -535,7 +553,7 @@ const aktivRunde = aktivSidste && !overdraget && !alleKaldFaerdige
         }}>
         <div className="rv-trin-indre">
           {synligeTrin.length > 0 && (
-            <ol className="rv-trin" aria-label="Arbejdstrin" aria-hidden={aktivRunde ? undefined : true}>
+            <ol className="rv-trin" aria-label="Arbejdstrin" aria-hidden={(codeLifecycle ? mekaniskAktiv : aktivRunde) ? undefined : true}>
               {synligeTrin.map((t) => (
                 <li key={t.id} className="rv-trinRaekke" data-status={t.status}>
                   <span className="rv-trinGlyf" aria-hidden="true"><TrinGlyf status={t.status} /></span>
@@ -547,7 +565,7 @@ const aktivRunde = aktivSidste && !overdraget && !alleKaldFaerdige
           )}
         </div>
       </div>
-      <Arbejdsdetaljer elementer={elementer} aaben={aaben} streaming={streaming} hale={hale} config={config} beskedId={beskedId} />
+      <Arbejdsdetaljer codeLifecycle={codeLifecycle} elementer={elementer} aaben={aaben} streaming={streaming} hale={hale} config={config} beskedId={beskedId} />
     </div>
   )
 }
@@ -555,6 +573,7 @@ const aktivRunde = aktivSidste && !overdraget && !alleKaldFaerdige
 const Arbejdsrunde = memo(ArbejdsrundeImpl, (a, b) =>
   a.streaming === b.streaming && a.hale === b.hale && a.sidste === b.sidste
   && a.turSekunder === b.turSekunder
+  && a.codeLifecycle === b.codeLifecycle
   && a.skjult === b.skjult && a.workingStep === b.workingStep
   && a.config === b.config && a.beskedId === b.beskedId && a.etiket === b.etiket
   && sammeArbejdsElementer(a.elementer, b.elementer))
@@ -596,7 +615,12 @@ function etiketFor(elementer: ArbejdsElement[], etiketter: Record<string, string
   return undefined
 }
 
-function noegleForRunde(elementer: ArbejdsElement[]): string | undefined {
+function noegleForRunde(elementer: ArbejdsElement[], codeLifecycle = false): string | undefined {
+  const first = elementer[0]
+  if (codeLifecycle && first?.slags === 'blok' && first.blok.type === 'thinking') {
+    if (first.blok.blokId) return `runde:${first.blok.blokId}`
+    if (first.noegle) return `runde:${first.noegle}`
+  }
   for (const e of elementer) {
     if (e.slags === 'blok' && e.blok.type === 'tool_use') return `runde:${e.blok.id}`
   }
@@ -648,7 +672,7 @@ function RaekkeTranskriptImpl({
   // `effectiveAnswerStarted` sendes ogsaa som SVAR-LAAS: naar serveren har
   // bekræftet at svaret er begyndt, maa et senere vaerktoejskald ikke flytte
   // skillelinjen og goere slutteksten til arbejde (målt 21/11-2026).
-  const { arbejde: oprindeligtArbejde, svar, svarSektioner, kald } = opdel(transcriptBlocks, streaming && !effectiveAnswerStarted, effectiveAnswerStarted)
+  const { arbejde: oprindeligtArbejde, svar, svarSektioner, kald } = opdel(transcriptBlocks, streaming && !effectiveAnswerStarted, effectiveAnswerStarted, true)
   const svarSamles = !streaming && !(svarRuller ?? false)
   // ── Skriver en syntese sig lige nu? (målt 27/11-2026) ───────────────────
   //
@@ -681,7 +705,7 @@ function RaekkeTranskriptImpl({
   const billedArbejde = streaming
     ? levendeBilledArbejde(afslutForladteKald(blocks, true).flatMap((b) => b.type === 'tool_use' ? [b] : []))
     : null
-  const sektioner = opdelArbejdsrunder(arbejde)
+  const sektioner = opdelArbejdsrunder(arbejde, true)
   // Kun en runde der faktisk er sidste sektion ejer den levende bundplads.
   // Når dens syntese lander bagefter, bliver runden stående historisk foran
   // syntesen i stedet for at blive løftet ned under den.
@@ -758,33 +782,10 @@ const svarRullerAktiv = svarRuller ?? (streaming && (!terminalVisible || arbejde
       : svar.some((b) => b.type === 'text' ? b.text.trim().length > 0
         : b.type === 'image' || b.type === 'file' || b.type === 'video')))
   const aaben = aabenManuelt ?? (arbejdeKoerer && !svarBegyndt)
-  // ── Folden skal GLIDE, ikke blinke (målt 21/11-2026) ────────────────────
-  //
-  // Bjørn: «så skal foldet bar matche ord animationen.. lige nu sker foldet i
-  // et blink». Folden blev fjernet med `hidden` — `display: none` i ÉN frame —
-  // så der var ingen højde at animere fra, og billedet rykked sammen med
-  // præcis linjernes højde. Samme fejl som chat mode målte 20/10-2026, og
-  // løsningen er den samme: rammen bliver i layoutet og glider `1fr → 0fr`.
-  //
-  // Indholdet må heller ikke forsvinde i samme frame som rammen begynder at
-  // glide. Uden børn er der intet at animere, og folden bliver et hop igen —
-  // så det bliver stående `FOLD_MS` efter folden er lukket.
-  //
-  // Hvorfor ikke bare lade det stå altid? Fordi skjulte runder ikke må fylde
-  // DOM'en i en lang gemt samtale (målt 22/9-2026, se `monterer først
-  // rækkerne`). Forsinkelsen er præcis så lang som folden varer.
-  //
-  // 379 ms = `--dur-fold` i `styles/tokens.css`, som er ord-animationens
-  // samlede landing for `Snappy` (220 + 99 + 2×30 i `lib/streamingTextTail.ts`).
-  // To tal for samme varighed er en kendt pris: CSS kan ikke læse en TS-konstant,
-  // og en transition kan ikke vente på en tilstand. Ændres den ene, skal den
-  // anden følge med — derfor står udregningen begge steder.
-  const [indholdVises, setIndholdVises] = useState(aaben)
-  useEffect(() => {
-    if (aaben) { setIndholdVises(true); return }
-    const t = setTimeout(() => setIndholdVises(false), CODE_FOLD_MS)
-    return () => clearTimeout(t)
-  }, [aaben])
+  // Code Mode keeps content through the actual CSS transition, including
+  // cancellation and reduced motion, without sharing the pacer's clock.
+  const foldPresence = useCodeCollapsePresence(aaben)
+  const indholdVises = foldPresence.present
   const turSekunder = streaming ? Math.max(0, Math.floor(elapsedMs / 1000)) : varighedSekunder
   // Invarianten: hovedet er turens resultat og dens fold-knap. Paa en FÆRDIG
   // tur findes det altid — ogsaa naar folden staar aaben, for det er hovedet
@@ -814,15 +815,16 @@ const svarRullerAktiv = svarRuller ?? (streaming && (!terminalVisible || arbejde
   const huskFold = useFoldPosition(turRef, aaben)
 
   return (
-    <div className="raekkevisning">
+    <div className="raekkevisning" data-code-lifecycle="">
       {venterPaaModel ? (
         <div className="rv-modelventer" role="status" aria-label="Jarvis tænker">
           <JarvisRing size={15} spinning tone="working" />
         </div>
       ) : null}
-      {visTurhoved && !venterPaaModel && (
-        <TurHoved
-          skjult={!svarBegyndt && aaben && arbejdeKoerer}
+      {!venterPaaModel && (visTurhoved || arbejdeTilHoved.length > 0) && (
+        <div className="rv-code-hoved" data-synlig={visTurhoved ? 'true' : 'false'} aria-hidden={!visTurhoved}
+          {...(!visTurhoved ? { inert: true } : {})}>
+        <div className="rv-code-hoved-indre">{visTurhoved && <TurHoved
           knapRef={turRef}
           aaben={aaben}
           koerer={arbejdeKoerer}
@@ -832,7 +834,7 @@ const svarRullerAktiv = svarRuller ?? (streaming && (!terminalVisible || arbejde
           sekunder={!streaming ? turSekunder : null}
           foldbar={arbejdeTilHoved.length > 0}
           onToggle={() => { huskFold(); setAabenManuelt(!aaben) }}
-        />
+        />}</div></div>
       )}
       {/* Arbejdsgruppen har sin EGEN gate — ikke hovedets.
           Lå den inde i hovedets fragment, forsvandt arbejdet sammen med det
@@ -845,14 +847,14 @@ const svarRullerAktiv = svarRuller ?? (streaming && (!terminalVisible || arbejde
           ét ansigt uden for folden — hovedet ovenfor — og det bærer turen fra
           første frame via `visTurhoved`. */}
       {arbejde.length > 0 && !venterPaaModel && (
-        <div className="rv-gruppe-ydre" data-aaben={aaben ? 'true' : 'false'}
+        <div ref={foldPresence.ref} className="rv-gruppe-ydre" data-aaben={aaben ? 'true' : 'false'}
           {...(aaben ? {} : { inert: true })}>
           <div className="rv-gruppe" aria-hidden={!aaben}>
               {indholdVises && sektioner.map((s, i) => {
-                if (s.slags === 'syntese') return <Syntese key={i} tekst={s.tekst} streaming={streaming} hale={hale} />
+                if (s.slags === 'syntese') return <Syntese key={s.noegle ?? `syntese:${i}`} tekst={s.tekst} streaming={streaming} hale={hale} />
                 if (s.slags === 'enkelt') return <Element key={i} e={s.element} streaming={streaming} hale={hale} config={config} beskedId={beskedId} />
                 const aktiv = i === aktivRundeIndex
-                return <Arbejdsrunde key={noegleForRunde(s.elementer) ?? i}
+                return <Arbejdsrunde key={noegleForRunde(s.elementer, true) ?? i} codeLifecycle
                   elementer={s.elementer} streaming={streaming} hale={hale} sidste={aktiv}
                   config={config} etiket={etiketFor(s.elementer, etiketter)} beskedId={beskedId}
                   turSekunder={turSekunder} skjult={aktiv && skjulAktivRunde}
@@ -881,7 +883,7 @@ const svarRullerAktiv = svarRuller ?? (streaming && (!terminalVisible || arbejde
         {svarSektioner.map((s, i) => {
           if (s.slags === 'blokke') {
             return (
-              <div key={`b${i}`} className="rv-svar-tekst">
+              <div key={s.noegle} className="rv-svar-tekst">
                 <BlocksRenderer blocks={s.blokke} density="compact" streaming={streaming} hale={hale}
                   beskedId={beskedId} config={config} />
               </div>
@@ -934,12 +936,12 @@ const samlet = streaming ? false : (svarSamles && !aaben)
             // korrekt før syntesen og genopstod så. `noegleForRunde` giver
             // `runde:<tool_use-id>`, som er stabil gennem hele turen — samme nøgle
             // som foldens runder bruger.
-            const rundeNoegle = noegleForRunde(s.elementer) ?? `r${i}`
+            const rundeNoegle = noegleForRunde(s.elementer, true) ?? `r${i}`
             return (
               <div key={rundeNoegle} className="rv-sen-runde" data-noegle={rundeNoegle} data-samles={samlet ? 'true' : 'false'}
               aria-hidden={samlet} {...(samlet ? { inert: true } : {})}>
               <div className="rv-sen-runde-indhold">
-                <Arbejdsrunde
+                <Arbejdsrunde codeLifecycle
                   elementer={s.elementer} streaming={streaming} hale={hale} sidste={aktiv}
                   config={config} etiket={etiketFor(s.elementer, etiketter)} beskedId={beskedId}
                   turSekunder={turSekunder} skjult={aktiv && skjulAktivRunde}

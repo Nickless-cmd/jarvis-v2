@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 10630/19341 functions/methods documented (54%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 10631/19341 functions/methods documented (54%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -26,7 +26,7 @@ Generated from source. 10630/19341 functions/methods documented (54%). The list 
 | `core.identity` | 84 | 175 | 48% |
 | `core.memory` | 55 | 142 | 38% |
 | `core.plugins` | 6 | 9 | 66% |
-| `core.runtime` | 938 | 1656 | 56% |
+| `core.runtime` | 939 | 1656 | 56% |
 | `core.services` | 7142 | 13139 | 54% |
 | `core.services.decision_triggers` | 3 | 6 | 50% |
 | `core.services.prompt_sections` | 152 | 235 | 64% |
@@ -44,7 +44,7 @@ Generated from source. 10630/19341 functions/methods documented (54%). The list 
 | `scripts.diagnostics` | 1 | 7 | 14% |
 | `scripts.pipelines` | 64 | 83 | 77% |
 
-## Undocumented public functions (2697)
+## Undocumented public functions (2696)
 
 - `apps/api/jarvis_api/app.py` :: `create_app` (L236)
 - `apps/api/jarvis_api/middleware/anthropic_auth.py` :: `invalidate_cache` (L40)
@@ -508,10 +508,9 @@ Generated from source. 10630/19341 functions/methods documented (54%). The list 
 - `core/runtime/db_decisions.py` :: `delete_decision` (L453)
 - `core/runtime/db_decisions.py` :: `get_decision` (L399)
 - `core/runtime/db_decisions.py` :: `list_reviews` (L442)
-- `core/runtime/db_devices.py` :: `browser_anmodning` (L247)
-- `core/runtime/db_devices.py` :: `kraev_aktivt` (L320)
-- `core/runtime/db_devices.py` :: `saet_kraev` (L329)
-- `core/runtime/db_devices.py` :: `ventende_browser_anmodninger` (L258)
+- `core/runtime/db_devices.py` :: `browser_anmodning` (L248)
+- `core/runtime/db_devices.py` :: `kraev_aktivt` (L336)
+- `core/runtime/db_devices.py` :: `saet_kraev` (L345)
 - `core/runtime/db_embeddings.py` :: `count_embeddings` (L157)
 - `core/runtime/db_embeddings.py` :: `delete_embedding` (L93)
 - `core/runtime/db_embeddings.py` :: `get_embedding` (L78)

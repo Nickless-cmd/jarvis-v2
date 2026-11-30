@@ -35,6 +35,7 @@ import secrets
 from typing import Any
 
 from core.runtime.db import connect
+from core.runtime.db_core import skriv_med_genforsoeg
 
 __all__ = [
     "registrer_telefon", "registrer_computer", "liste", "fjern", "telefon_status",
@@ -256,20 +257,35 @@ def browser_anmodning(request_id: str, user_id: str) -> dict[str, Any] | None:
 
 
 def ventende_browser_anmodninger(user_id: str) -> list[dict[str, Any]]:
+    """Ventende anmodninger; udloebne markeres som 'expired' undervejs.
+
+    Skrivningen i en laese-sti er maalt 30/11-2026: 12 af 28 «database is
+    locked» i doegnet ramte praecis denne UPDATE. Mekanismen er ikke
+    busy_timeout (den er sat, maalt 5000 ms paa en pooled forbindelse): en
+    deferred transaktion der har laest skemaet, fejler OEJEBLIKKELIGT naar en
+    anden proces committer imellem — SQLite kalder ikke busy-handleren, fordi
+    det ville vaere en deadlock. Derfor genforsoeg med voksende pause, samme
+    helper som syv andre db_-moduler bruger.
+    """
     now = time.time()
-    with connect() as conn:
-        _sikr(conn)
-        conn.execute(
-            "UPDATE enheds_anmodninger SET status = 'expired' "
-            "WHERE user_id = ? AND status = 'pending' AND udloeber < ?",
-            ((user_id or "").strip(), now),
-        )
-        rows = conn.execute(
-            "SELECT id, user_id, app_id, navn, status, oprettet, udloeber, afgjort "
-            "FROM enheds_anmodninger WHERE user_id = ? AND status = 'pending' "
-            "ORDER BY oprettet ASC",
-            ((user_id or "").strip(),),
-        ).fetchall()
+    uid = (user_id or "").strip()
+
+    def _laes() -> list[Any]:
+        with connect() as conn:
+            _sikr(conn)
+            conn.execute(
+                "UPDATE enheds_anmodninger SET status = 'expired' "
+                "WHERE user_id = ? AND status = 'pending' AND udloeber < ?",
+                (uid, now),
+            )
+            return conn.execute(
+                "SELECT id, user_id, app_id, navn, status, oprettet, udloeber, afgjort "
+                "FROM enheds_anmodninger WHERE user_id = ? AND status = 'pending' "
+                "ORDER BY oprettet ASC",
+                (uid,),
+            ).fetchall()
+
+    rows = skriv_med_genforsoeg(_laes)
     return [r for row in rows if (r := _browser_request_row(row)) is not None]
 
 

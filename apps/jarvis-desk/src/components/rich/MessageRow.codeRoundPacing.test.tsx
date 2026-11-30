@@ -36,13 +36,19 @@ it.each([false, true])('rundelinjen ejes af livscyklussen — pacerens skjul-sig
   expect(efterIndhentning).toBe(round)
   expect(efterIndhentning).not.toHaveAttribute('data-pacing-skjult')
 
-  // Endnu et vaerktoejskald uden tekst imellem hoerer til SAMME arbejdsrunde
-  // (runder er praesentationsenheden, ikke det enkelte kald). Linjen skal derfor
-  // fortsat vaere den SAMME node — ikke rives ned og bygges op igen.
+  // Endnu et værktøjskald uden tekst imellem hører til en NY runde — syntesen
+  // lukkede den forrige. Noden skal overleve (ikke rives ned og bygges op
+  // igen), men den er ikke længere den aktive: præcis ÉN linje må fremstå
+  // aktiv. Her stod før `toBe(round)` på den aktive linje, hvilket krævede at
+  // den FORRIGE runde blev ved med at være aktiv mens den næste opstod —
+  // præcis den dobbelt-aktive tilstand (målt 30/11-2026).
   const naeste: ContentBlock = { type: 'tool_use', id: 'naeste', name: 'bash', input: {}, status: 'running' }
   shown = [...blocks, naeste]
   rerender(<MessageRow presentation="code" role="assistant" density="compact" streaming
     blocks={[...blocks, naeste]} runId={`run-${afterAnswer}`} turId={`turn-${afterAnswer}`} />)
   expect(container.contains(round)).toBe(true)
-  expect(container.querySelector('.rv-arbejdsrunde[data-aktiv-runde]')).toBe(round)
+  expect(round).not.toHaveAttribute('data-aktiv-runde')
+  const aktive = container.querySelectorAll('.rv-arbejdsrunde[data-aktiv-runde]')
+  expect(aktive).toHaveLength(1)
+  expect(aktive[0]).not.toBe(round)
 })

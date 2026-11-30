@@ -120,7 +120,20 @@ export function opdelArbejdsrunder(arbejde: readonly ArbejdsElement[], codeLifec
       afslut()
       sektioner.push({ slags: 'syntese', tekst: e.tekst, ...(codeLifecycle ? { noegle: e.noegle } : {}) })
     } else {
-      if (codeLifecycle && starterNyRunde(elementer, e)) afslut()
+      if (codeLifecycle && starterNyRunde(elementer, e)) {
+        // Tænkeblokke der kom EFTER forrige rundes sidste kald hører til DEN
+        // runde der nu begynder: de er forberedelse til det arbejde der følger.
+        // De flytter derfor med over i stedet for at blive en hale på den
+        // forrige — indholdet og ejerskabet bevares, kun rundens grænse flyttes.
+        const baerende: ArbejdsElement[] = []
+        while (elementer.length) {
+          const hale = elementer[elementer.length - 1]
+          if (hale?.slags === 'blok' && hale.blok.type === 'thinking') baerende.unshift(elementer.pop()!)
+          else break
+        }
+        afslut()
+        elementer.push(...baerende)
+      }
       elementer.push(e)
     }
   }
@@ -128,15 +141,28 @@ export function opdelArbejdsrunder(arbejde: readonly ArbejdsElement[], codeLifec
   return sektioner
 }
 
-/** A new thought after an authoritative round_complete belongs to the next
- * round, even before its first tool arrives. Tool status alone is not a boundary.
- * This refines the existing round grouping only for Code Mode.
+/** Hvad der åbner en ny arbejdsrunde i Code Mode.
+ *
+ * KUN et værktøjskald med en ANDEN `roundId`. En tænkeblok er ikke en grænse
+ * (rettet 30/11-2026).
+ *
+ * Her stod før `if (next.blok.type === 'thinking') return tools.every((t) =>
+ * t.roundComplete)` — altså: enhver tanke efter en afsluttet runde blev sin
+ * egen sektion. Målt i den kørende Desk: to værktøjskald gav TRE rundesektioner,
+ * hvor de to var rene tænkeblokke, og hver ny sektion blev født med
+ * `overdraget = false` — altså en ny AKTIV rundelinje midt i en tur der ikke
+ * havde nogen ny runde. Det er den «genopståen» Bjørn så, og den gav samtidig
+ * to linjer der begge fremstod aktive.
+ *
+ * En tanke efter `round_complete` er forberedelse til syntesen eller til det
+ * næste arbejde. Den hører til den runde der følger — ikke til en ny rundes
+ * visuelle identitet. Kommer der aldrig et nyt kald, bliver den stående i den
+ * runde den kom efter, hvilket er præcis dens faktiske ejerskab.
  */
 function starterNyRunde(elementer: readonly ArbejdsElement[], next: ArbejdsElement): boolean {
   if (next.slags !== 'blok') return false
   const tools = elementer.flatMap((e) => e.slags === 'blok' && e.blok.type === 'tool_use' ? [e.blok] : [])
   if (!tools.length) return false
-  if (next.blok.type === 'thinking') return tools.every((tool) => tool.roundComplete)
   if (next.blok.type !== 'tool_use') return false
   const previous = tools[tools.length - 1]!
   return Boolean(previous.roundId && next.blok.roundId && previous.roundId !== next.blok.roundId)

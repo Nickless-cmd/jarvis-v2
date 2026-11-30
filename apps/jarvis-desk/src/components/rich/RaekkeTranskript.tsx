@@ -386,12 +386,41 @@ function ArbejdsrundeImpl({
   const aktivSidste = streaming && sidste
   const alleKaldFaerdige = vaerktoejer.length > 0 && vaerktoejer.every((tool) => tool.roundComplete)
   const mekaniskAktiv = aktivSidste && !alleKaldFaerdige
-  const codeClosing = !mekaniskAktiv
+  // ── MEKANISK AFSLUTNING ER IKKE VISUEL OVERDRAGELSE (rettet 30/11-2026) ──
+  //
+  // `round_complete` fryser uret og er sandheden om at rundens kald er færdige
+  // (`data-mechanical-complete`). Den må IKKE alene rive linjen ned.
+  //
+  // MÅLT 30/11-2026 i den kørende Desk (4.885 samples à 40 ms): linjen gik til
+  // `settling` 57 ms efter `round_complete` og var `settled` 453 ms efter —
+  // mens syntesen først begyndte at skrive ~2,3 s senere. I det vindue stod der
+  // hverken en aktiv linje eller en syntese. Bjørn: «den aktive skal forlade
+  // samtidig med syntesen starter eller lige før».
+  //
+  // Overdragelsen hænger derfor på DENNE rundes syntese. `skjult` er allerede
+  // «denne runde er den sidste, og der skrives tekst nu» — et strukturelt
+  // signal fra blokkene, ikke et ur. Den LATCHES: når overdragelsen er begyndt,
+  // kan et skift i pacerens tilstand ikke kalde linjen tilbage.
+  const [synteseStartet, setSynteseStartet] = useState(() => codeLifecycle && (!sidste || !streaming))
+  useLayoutEffect(() => {
+    if (!codeLifecycle || synteseStartet) return
+    // Syntesen for denne runde skriver sig nu — og rundens egne kald er ikke
+    // længere i gang. `koerer` er den strukturelle vagt: en linje må ikke
+    // forlade mens dens seneste kald stadig står som `running`, uanset hvad
+    // kalderen sender af skjul-signal.
+    if (skjult && !koerer) { setSynteseStartet(true); return }
+    // Terminale undtagelser, så en linje aldrig bliver hængende: en ny runde har
+    // overtaget pladsen, eller turen sluttede uden en syntese (agentic-vejen kan
+    // mangle `round_complete`, og så findes der intet at vente på).
+    if (!sidste || !streaming) setSynteseStartet(true)
+  }, [codeLifecycle, synteseStartet, skjult, koerer, sidste, streaming])
+  const codeClosing = codeLifecycle ? synteseStartet : !mekaniskAktiv
   const codePresence = useCodeCollapsePresence(!codeClosing, true)
   const frozenSeconds = useRef(turSekunder)
   if (mekaniskAktiv) frozenSeconds.current = turSekunder
   useLayoutEffect(() => {
-    if (codeLifecycle) setOverdraget(codeClosing && !codePresence.present)
+    // Kun ÉN vej til `settled`: fadets afslutning — og aldrig tilbage.
+    if (codeLifecycle && codeClosing && !codePresence.present) setOverdraget(true)
   }, [codeLifecycle, codeClosing, codePresence.present])
   // Har linjen nogensinde stået synlig som aktiv? Kun da findes der et fade at
   // vente på.
@@ -430,7 +459,7 @@ function ArbejdsrundeImpl({
 // alle kallene i runden er afsluttet. De svarer paa to forskellige spoergsmaal,
 // og en runde der er mekanisk faerdig maa ikke staa som aktiv mens den venter
 // paa et fade. Derfor kraeves begge.
-const aktivRunde = codeLifecycle ? !overdraget && (aktivSidste || codePresence.present)
+const aktivRunde = codeLifecycle ? !codeClosing
   : aktivSidste && !overdraget && !alleKaldFaerdige
   const mekanisk = summarizeRound(vaerktoejer)
   // Under udførelse: Jarvis' `description` eller den aktuelle handling.
@@ -481,42 +510,52 @@ const aktivRunde = codeLifecycle ? !overdraget && (aktivSidste || codePresence.p
   // Listen er åben mens runden er aktiv og IKKE er ved at fade: fadet og
   // listens kollaps bruger samme `--dur-fold`, så højden er væk når fadet er
   // det — og overdragelsen ændrer ingen højde.
-  const trinAaben = (codeLifecycle ? mekaniskAktiv : aktivRunde && !skjult) && synligeTrin.length > 0
+  // Trinnene bliver stående så længe linjen er aktiv — også efter
+  // `round_complete`, hvor syntesen afventes. Kollapset sker først ved selve
+  // overdragelsen, i samme `--dur-fold` som fadet.
+  const trinAaben = (codeLifecycle ? aktivRunde : aktivRunde && !skjult) && synligeTrin.length > 0
+  // Afviklingen: linjen er ikke aktiv længere, men den er heller ikke efterladt
+  // endnu. Metalinjen og fejlfarven hører til den EFTERLADTE linje og må ikke
+  // dukke op midt i fadet og ændre højden mens det løber.
+  const roligOvergang = codeLifecycle && codeClosing && !overdraget
   // Kun det man ikke kan se af sig selv: at noget fejlede eller aldrig fik et
   // svar. Antallet og «Fold ud» stod her før, men pilen viser allerede at
   // rækken kan foldes, og tallet sagde intet om udfaldet (Bjørn 15/11-2026).
-  const advarsel = aktivRunde ? '' : trinMeta(trin)
+  const advarsel = aktivRunde || roligOvergang ? '' : trinMeta(trin)
   return (
     <div ref={codeLifecycle ? codePresence.ref : undefined} className="rv-arbejdsrunde"
       {...(codeLifecycle ? { 'data-code-round': '', 'data-round-id': noegleForRunde(elementer, true),
-        'data-round-state': mekaniskAktiv ? 'active' : overdraget ? 'settled' : 'settling',
+        'data-round-state': codeClosing ? (overdraget ? 'settled' : 'settling') : 'active',
         'data-mechanical-complete': alleKaldFaerdige ? 'true' : 'false' } : {})}
       // Code Mode: synligheden ejes af `data-round-state` (livscyklussen), ikke
       // af pacerens skjul-signal — se `RaekkeTranskript.test.tsx`, «lader
       // rundens livscyklus være uafhængig af pacerens skjul-signal».
       {...(aktivRunde ? { 'data-aktiv-runde': '', 'data-pacing-skjult': !codeLifecycle && skjult ? '' : undefined } : {})}
-      {...(!aktivRunde && trin.some((t) => t.status === 'failed') ? { 'data-fejl': '' } : {})}
+      {...(!aktivRunde && !roligOvergang && trin.some((t) => t.status === 'failed') ? { 'data-fejl': '' } : {})}
       aria-hidden={!codeLifecycle && aktivRunde && skjult ? true : undefined}
       onTransitionEnd={(e) => {
         // Fadet er slut → den afsluttede linje overtager pladsen.
         if (e.target === e.currentTarget && e.propertyName === 'opacity' && !codeLifecycle && aktivSidste && skjult) setOverdraget(true)
       }}>
       <button type="button" ref={foldRef} className="rv-arbejdsknap" aria-expanded={aaben}
-        {...((codeLifecycle ? mekaniskAktiv : aktivRunde) ? { 'data-koerer': '' } : {})}
+        {...(aktivRunde ? { 'data-koerer': '' } : {})}
         onClick={() => { huskFold(); setAaben((v) => !v) }}>
         {/* Kun den AKTIVE runde bærer et ikon (Bjørn 15/11-2026: «fjern
             iconerne foran de færdige rundelinjer men ikk den aktive»).
             Den færdige runde er ren tekst — dens form er allerede fortalt i
             ordene, og et værktøjsikon foran hver afsluttet linje gjorde
             kolonnen urolig uden at tilføje noget man kunne handle på. */}
+        {/* Ikonet BLIVER monteret gennem afviklingen (`!overdraget`), men det
+            spinner ikke: en afviklende linje må ikke se aktiv ud, og en
+            afmontering ville ændre højden midt i fadet. */}
         {(codeLifecycle ? !overdraget : aktivRunde) && (
           <span className="rv-arbejdsikon" aria-hidden="true">
-            <JarvisRing size={15} spinning={!codeLifecycle || mekaniskAktiv} tone="working" />
+            <JarvisRing size={15} spinning={!codeLifecycle || aktivRunde} tone="working" />
           </span>
         )}
-        <span className={`rv-arbejdsindhold${(codeLifecycle ? mekaniskAktiv : aktivRunde) ? ' shimmer' : ''}`}>
+        <span className={`rv-arbejdsindhold${aktivRunde ? ' shimmer' : ''}`}>
           {(codeLifecycle || aktivRunde)
-            ? <TitelCrossfade tekst={beskrivelse || (codeLifecycle ? 'Tænker' : '')} aktiv={codeLifecycle ? mekaniskAktiv : true} className="rv-arbejdsfortaelling" />
+            ? <TitelCrossfade tekst={beskrivelse || (codeLifecycle ? 'Tænker' : '')} aktiv={codeLifecycle ? aktivRunde : true} className="rv-arbejdsfortaelling" />
             : <span className="rv-arbejdsfortaelling">{beskrivelse}</span>}
           {diff && <DiffStat add={diff.add} del={diff.del} />}
           {(codeLifecycle ? !overdraget : aktivRunde) && typeof (codeLifecycle ? frozenSeconds.current : turSekunder) === 'number'

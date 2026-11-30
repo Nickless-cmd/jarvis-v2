@@ -4973,6 +4973,24 @@ async def _stream_visible_run(
                                 except Exception as _a_retry_exc:
                                     _observe_persist_failed(run, _a_retry_exc)
 
+                    # ── RUNDE-GRÆNSEN for den AGENTISKE vej (målt 30/11-2026) ──
+                    # First-pass-vejen får sin grænse i `publish_first_pass_results`;
+                    # denne vej kalder `run_tool_batch` direkte og publicerer selv,
+                    # så den havde ingen. Uden den stod klientens `roundComplete`
+                    # falsk for hver agentisk runde, og den aktive rundelinje kunne
+                    # kun afvikles når den NÆSTE runde ankom — ikke af sin egen
+                    # lifecycle. Grænsen lægges EFTER publiceringen ovenfor: klienten
+                    # skal have resultaterne først, ellers lukker runden et tomt kald.
+                    _a_graense_kald = [
+                        {"id": str(_sr.get("call_id") or "")}
+                        for _sr in _a_results if _sr.get("call_id")
+                    ]
+                    if _a_graense_kald:
+                        from core.services.visible_run_wire import (
+                            round_complete as _round_complete,
+                        )
+                        yield _round_complete(str(run.run_id or ""), _a_graense_kald)
+
                     _a_followup_results = _to_followup_results(
                         _a_tool_calls,
                         _a_results,

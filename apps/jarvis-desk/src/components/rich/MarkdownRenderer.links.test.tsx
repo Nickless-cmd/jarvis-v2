@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { fireEvent, render } from '@testing-library/react'
 import { MarkdownRenderer } from './MarkdownRenderer'
 import { KODE_REPO } from '../../lib/linkifyRefs'
@@ -143,5 +143,39 @@ describe('MarkdownRenderer — de øvrige referencetyper (27/10-2026)', () => {
 
   it('en version som 0.6.270 bliver ikke et fil-link', () => {
     expect(html('Version `0.6.270` er ude.')).not.toContain('href="#fil=')
+  })
+})
+
+describe('MarkdownRenderer — fodnoter', () => {
+  const md = 'Tekst[^1] og mere[^2].\n\n[^1]: Første note.\n[^2]: Anden note.\n'
+
+  it('reference og backreference er <a href=#…> der peger på et reelt id', () => {
+    const { container } = render(<MarkdownRenderer text={md} streaming={false} />)
+    const refs = Array.from(container.querySelectorAll('sup a[href^="#"]'))
+    expect(refs.map((a) => a.getAttribute('href'))).toEqual(['#user-content-fn-1', '#user-content-fn-2'])
+    for (const a of refs) {
+      expect(container.querySelector(`[id="${a.getAttribute('href')!.slice(1)}"]`)).not.toBeNull()
+    }
+    const tilbage = Array.from(container.querySelectorAll('a[href^="#user-content-fnref"]'))
+    expect(tilbage.length).toBeGreaterThan(0)
+    for (const a of tilbage) {
+      expect(container.querySelector(`[id="${a.getAttribute('href')!.slice(1)}"]`)).not.toBeNull()
+    }
+  })
+
+  it('klik scroller til noten og navigerer ikke', () => {
+    const { container } = render(<MarkdownRenderer text={md} streaming={false} />)
+    const maal = container.querySelector('[id="user-content-fn-1"]') as HTMLElement
+    const scroll = vi.fn()
+    maal.scrollIntoView = scroll
+    document.body.appendChild(container)
+    const a = container.querySelector('sup a[href="#user-content-fn-1"]')!
+    expect(fireEvent.click(a)).toBe(false) // preventDefault kaldt
+    expect(scroll).toHaveBeenCalledOnce()
+  })
+
+  it('javascript: og ugyldige fragmenter er stadig <span>, ikke links', () => {
+    const { container } = render(<MarkdownRenderer text="[x](javascript:alert(1)) og [y](#a:b)" streaming={false} />)
+    expect(container.querySelector('a')).toBeNull()
   })
 })

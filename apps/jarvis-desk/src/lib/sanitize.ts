@@ -21,6 +21,11 @@ export function safeLinkHref(raw: string): string | null {
   // tavst. Derfor er reglen nu generaliseret, men stadig lukket: kun de kendte
   // præfikser, kun tegn der kan indgå i et id eller en sti, og intet scheme.
   if (/^#(?:side-opgave|agent|worktree|wake|run|fil)=[\w./-]{1,120}$/i.test(raw)) return raw
+  // Samme-dokument-anker (`#user-content-fn-1`): fodnotereferencer og
+  // backreferences fra remark-gfm. Kun et rent fragment af id-tegn — intet
+  // scheme, intet `=`, ingen `/` eller `:` — så det aldrig kan pege uden for
+  // dokumentet eller kollidere med de interne `#kind=id`-referencer ovenfor.
+  if (/^#[\w-]{1,120}$/.test(raw)) return raw
   let url: URL
   try {
     url = new URL(raw)

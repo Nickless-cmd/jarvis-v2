@@ -993,6 +993,20 @@ _FEJL_KATEGORIER: tuple[tuple[str, tuple[str, ...]], ...] = (
             r"konkluderer.*(ud fra|uden|bare|blot)",
             r"k(oe)rer som det skal",
             r"paastaar.*uden (at )?(verific|tjek|bevis)",
+            # Dommerens faktiske form (målt i levende DB 30/11-2026):
+            # «Sluttede med at konkludere at … uden først at have verificeret»,
+            # «… bygge en konklusion/forklaring på …».
+            r"konkluder(e|er)\b.*\buden (foerst )?at have (verificeret|maalt|tjekket)",
+            r"bygge (en |sin )?(konklusion|forklaring)\b",
+        ),
+    ),
+    (
+        # «Sluttede med at <handling>, i stedet for at have lagt <måling> frem»
+        # — svaret endte i en henvisning/plan frem for evidens. Kræver BÅDE
+        # åbningen og kontrasten, så en vilkårlig sætning ikke rammer.
+        "slutter-uden-evidens",
+        (
+            r"^slutt?ede med at .*\bi stedet for (selv |foerst )*at ",
         ),
     ),
 )

@@ -719,3 +719,39 @@ def test_kun_sporet_kan_kalde_et_tal_maalt(isolated_runtime):
         "en rettelse i spoeret blev laest som en maaling"
     )
     assert "uden en maaling bag" in str(poster["kun-rettet"].get("suggestion") or "")
+
+
+def test_dommerens_faktiske_fejlform_fra_levende_db_klassificeres():
+    """Fixture = ordret `recurring_mistakes`-poster fra den levende DB
+    (cognitive_personality_vectors, version 58041, 30/11-2026). Producentens
+    returform er en JSON-liste af strenge; formen er «Sluttede med at …, i
+    stedet for at …». Før rettelsen gav alle 20 ``ukendt-fejl``."""
+    from core.services.self_experiments import (
+        UKENDT_FEJL_DOMAENE,
+        normaliser_fejl_til_domaene as n,
+    )
+
+    henvisning = (
+        "Sluttede med at henvise til at CI-fejlene hentes nu, i stedet for at "
+        "have lagt den faktiske fejludskrift frem — henvisningen blev stående "
+        "som svarets afslutning, ikke et fund."
+    )
+    konklusion = (
+        "Sluttede med at konkludere at seks af syv worktrees var væk, uden "
+        "først at have verificeret at søgningen kørte fra det rigtige "
+        "arbejdsbibliotek — fraværet blev læst som bevis på at filerne ikke "
+        "fandtes."
+    )
+    gaet = (
+        "Sluttede med at lede efter dagens frontend i det forkerte repository "
+        "og behandle ældre lifecycle-grene som dagens arbejde, i stedet for at "
+        "hente den autoritative frontend på CheifOne — fejlen var at vælge en "
+        "erstatning frem for at slå kilden op."
+    )
+    assert n(henvisning) == "slutter-uden-evidens"
+    assert n(konklusion) == "konkluderer-uden-bevis"
+    assert n(gaet) == "slutter-uden-evidens"
+    for t in (henvisning, konklusion, gaet):
+        assert n(t) != UKENDT_FEJL_DOMAENE
+    # Ikke bredere end dataene: almindelig tekst er stadig ukendt.
+    assert n("Sluttede med at skrive en fil.") == UKENDT_FEJL_DOMAENE

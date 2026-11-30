@@ -2,6 +2,13 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `core/services/gate_proactivity.py`
+_Proactivity-cluster gate — verifikations-disciplin, GRADERET (R2 blød / R2.5 hård)._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `proactivity_gate` | `(ctx)` | ctx: {reasoning_tier}. Returnér ét GRADERET Verdict for verifikations-disciplin. | [src](../../../core/services/gate_proactivity.py#L26) |
+
 ## `core/services/gate_review.py`
 _Review-cluster gate — selv-review-vurdering, GRADERET._
 
@@ -554,12 +561,4 @@ _Heartbeat phases — explicit Sense / Reflect / Act structure on top of existin
 | function | `tick_with_phases` | `(*, name=…, trigger=…)` | Run all 3 phases in sequence, return structured result. | [src](../../../core/services/heartbeat_phases.py#L847) |
 | function | `_exec_phased_tick` | `(args)` | — | [src](../../../core/services/heartbeat_phases.py#L923) |
 | function | `_exec_sense_only` | `(args)` | Read-only: gather current signals without running reflection or action. | [src](../../../core/services/heartbeat_phases.py#L930) |
-
-## `core/services/heartbeat_provider_fallback.py`
-_Heartbeat provider fallback — cheap cloud lane when primary (Groq) fails._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `execute_openai_compat_heartbeat_prompt` | `(*, prompt, target, max_tokens=…, temperature=…, timeout=…)` | Call an OpenAI-chat/completions-compatible provider for heartbeat. | [src](../../../core/services/heartbeat_provider_fallback.py#L62) |
-| function | `try_heartbeat_cheap_fallback` | `(prompt, *, budget_s=…)` | Try cheap lane providers (skip groq + ollamafreeapi) as heartbeat fallback. | [src](../../../core/services/heartbeat_provider_fallback.py#L184) |
 

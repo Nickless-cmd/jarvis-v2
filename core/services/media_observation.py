@@ -416,6 +416,13 @@ def observe_media(
             logger.warning("observe_media: vision fejlede for %s: %s", fuld, exc)
             return {"status": "error", "reason": f"vision fejlede: {exc}",
                     "path": str(fuld), "probe": probe}
+        if not str(obs.get("text") or "").strip():
+            return {
+                "status": "error",
+                "reason": "vision returnerede et tomt observationssvar",
+                "path": str(fuld),
+                "probe": probe,
+            }
         _record_observation(
             path=str(fuld), kind="image", frames=[0.0], model=model,
             provider=provider, run_id=run_id, session_id=session_id,

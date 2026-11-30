@@ -348,8 +348,8 @@ _Visuel observation af filer Jarvis selv har adgang til — uden upload._
 | function | `_data_url_for_file` | `(path)` | `data:`-URL for en billedfil — samme form som `image_data_url`. | [src](../../../core/services/media_observation.py#L293) |
 | function | `_describe_frame` | `(path, *, question, model, provider)` | Send én frame gennem de øjne der er valgt lige nu. | [src](../../../core/services/media_observation.py#L312) |
 | function | `observe_media` | `(path, *, question=…, frames=…, count=…, start=…, end=…, model=…, provider=…, run_id=…, session_id=…)` | Se på en fil — ét billede eller et forløb af frames. | [src](../../../core/services/media_observation.py#L323) |
-| function | `_record_observation` | `(*, path, kind, frames, model, provider, run_id, session_id, ok, extra=…)` | Observability: ét spor pr. observation, uden billeddata i loggen. | [src](../../../core/services/media_observation.py#L529) |
-| function | `build_media_observation_surface` | `()` | — | [src](../../../core/services/media_observation.py#L583) |
+| function | `_record_observation` | `(*, path, kind, frames, model, provider, run_id, session_id, ok, extra=…)` | Observability: ét spor pr. observation, uden billeddata i loggen. | [src](../../../core/services/media_observation.py#L536) |
+| function | `build_media_observation_surface` | `()` | — | [src](../../../core/services/media_observation.py#L590) |
 
 ## `core/services/memory_breathing.py`
 _Memory Breathing — use-strengthens, disuse-fades._

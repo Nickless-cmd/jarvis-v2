@@ -8,6 +8,7 @@ from core.tools.tool_scoping import (
     current_tool_scope,
     CHAT_MODE_TOOLS_BASE,
     CHAT_MODE_OWNER_EXTRA,
+    CODE_MODE_TOOLS_BASE,
     COMPUTER_USE_TOOLS,
     OWNER_ONLY_TOOLS,
 )
@@ -142,6 +143,20 @@ class TestScopeContextVar:
 
 
 class TestAllowlistSanity:
+
+    def test_central_query_is_owner_only_in_chat_and_code_scopes(self):
+        names = ["central_query"]
+
+        assert "central_query" in CHAT_MODE_TOOLS_BASE
+        assert "central_query" in CODE_MODE_TOOLS_BASE
+        assert "central_query" not in CHAT_MODE_OWNER_EXTRA
+        for scope in ("chat", "code"):
+            assert allowed_tool_names(
+                role="owner", scope=scope, all_names=names,
+            ) == {"central_query"}
+            assert "central_query" not in allowed_tool_names(
+                role="member", scope=scope, all_names=names,
+            )
 
     def test_base_and_owner_extra_disjoint(self):
         assert not (CHAT_MODE_TOOLS_BASE & CHAT_MODE_OWNER_EXTRA)

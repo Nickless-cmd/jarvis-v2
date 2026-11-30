@@ -318,8 +318,8 @@ _Boredom Engine — productive restlessness as first-class experience._
 | function | `reset_boredom_state` | `()` | Forget all measurements (test isolation / explicit restart). | [src](../../../core/services/boredom_engine.py#L81) |
 | function | `_evaluate` | `(now)` | — | [src](../../../core/services/boredom_engine.py#L88) |
 | function | `update_boredom_state` | `(*, idle_hours=…, tick_monotony=…, novelty_score=…, open_loop_count=…, unavailable=…, source=…, now=…)` | Record the fields the caller measured and return the derived state. | [src](../../../core/services/boredom_engine.py#L177) |
-| function | `get_boredom_state` | `(*, now=…)` | Read the derived state, and let the read count as an observation. | [src](../../../core/services/boredom_engine.py#L232) |
-| function | `build_boredom_surface` | `()` | — | [src](../../../core/services/boredom_engine.py#L250) |
+| function | `get_boredom_state` | `(*, now=…)` | Read the derived state. A read is an observation, never a write. | [src](../../../core/services/boredom_engine.py#L232) |
+| function | `build_boredom_surface` | `()` | — | [src](../../../core/services/boredom_engine.py#L253) |
 
 ## `core/services/boundary_awareness.py`
 _Boundary Awareness — "Where do I end?"_

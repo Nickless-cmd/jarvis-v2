@@ -291,33 +291,71 @@ def test_productive_signal_is_edge_triggered(monkeypatch) -> None:
 
 
 def test_expiry_between_writes_does_not_swallow_the_next_transition(monkeypatch) -> None:
-    """The edge memory must hold what was last OBSERVED, not what was last written.
+    """A read must never steer the next publication.
 
-    Measured 2026-11-29: ``_LAST_LEVEL`` was only updated inside
-    ``update_boredom_state``. A sequence of (producer -> productive,
-    measurements expire, consumer reads "none", producer -> productive) left
-    the memory at "productive" through the expiry, so the second genuine
-    transition published nothing. The read is the only place expiry becomes
-    visible, so the read has to update the memory.
+    History: until 2026-11-30 this test asserted the OPPOSITE — that
+    ``get_boredom_state`` had to assign ``_LAST_LEVEL`` so an expiry became
+    visible as a transition. That made two identical producer sequences publish
+    differently depending on read cadence (measured: one event without a
+    consumer read at expiry, two with one). An event whose occurrence depends
+    on who looked is not a property of the state, so the assignment was removed.
+
+    The contract now: only ``update_boredom_state`` moves the edge memory.
+    An expiry is a measurement gap, not an observed transition, so the pair
+    (productive -> expiry -> productive) publishes once, not twice.
     """
     events = _published(monkeypatch)
     _heartbeat(idle=12.0, loops=0)
     _cadence(now=T0 + timedelta(minutes=1), mono=9)
     assert len(events) == 1  # first transition into productive
+    assert boredom_engine._LAST_LEVEL == "productive"
 
     # All measurements expire without a new producer write. tick_monotony has
     # a 12h validity, longer than MEASUREMENT_MAX_AGE, so wait past both.
     expired = T0 + timedelta(hours=13)
     read = boredom_engine.get_boredom_state(now=expired)
     assert read["level"] == "none"
-    assert boredom_engine._LAST_LEVEL == "none"  # the read updated the memory
+    assert boredom_engine._LAST_LEVEL == "productive", (
+        "a read must not move the edge memory — expiry is a gap, not a transition"
+    )
 
-    # A new producer update establishes productive again: a genuine transition.
+    # A new producer update establishes productive again. That is NOT a new
+    # edge: the state never observably left productive, it only went stale.
     st = boredom_engine.update_boredom_state(
         idle_hours=12.0, open_loop_count=0, tick_monotony=9, source=HB,
         now=expired + timedelta(minutes=1))
     assert st["level"] == "productive"
-    assert len(events) == 2, "the second legitimate transition must publish"
+    assert len(events) == 1, "a re-entry after an expiry gap must not re-publish"
+
+
+def test_read_cadence_cannot_change_what_is_published(monkeypatch) -> None:
+    """Two identical producer sequences must publish identically.
+
+    This is the invariant the 2026-11-29 read-mutation broke: inserting a
+    consumer read at the expiry point changed the number of published events.
+    """
+    def run_sequence(*, read_at_expiry: bool) -> int:
+        for mod in (boredom_engine,):
+            mod.reset_boredom_state() if hasattr(mod, "reset_boredom_state") else None
+        monkeypatch.setattr(boredom_engine, "_MEASUREMENTS", {})
+        monkeypatch.setattr(boredom_engine, "_LAST_LEVEL", None)
+        events = _published(monkeypatch)
+        _heartbeat(idle=12.0, loops=0)
+        _cadence(now=T0 + timedelta(minutes=1), mono=9)
+        expired = T0 + timedelta(hours=13)
+        if read_at_expiry:
+            boredom_engine.get_boredom_state(now=expired)
+        boredom_engine.update_boredom_state(
+            idle_hours=12.0, open_loop_count=0, tick_monotony=9, source=HB,
+            now=expired + timedelta(minutes=1))
+        return len(events)
+
+    without_read = run_sequence(read_at_expiry=False)
+    with_read = run_sequence(read_at_expiry=True)
+    assert without_read == with_read, (
+        f"read cadence changed publication: {without_read} without a read, "
+        f"{with_read} with one"
+    )
 
 
 def test_per_field_max_age() -> None:

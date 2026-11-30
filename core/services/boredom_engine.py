@@ -230,21 +230,24 @@ def update_boredom_state(
 
 
 def get_boredom_state(*, now: datetime | None = None) -> dict[str, object]:
-    """Read the derived state, and let the read count as an observation.
+    """Read the derived state. A read is an observation, never a write.
 
-    ``_LAST_LEVEL`` is the edge memory for ``cognitive_state.boredom_productive``:
-    it must hold the level someone last OBSERVED, not the level the last
-    producer WRITE happened to compute. Measured 2026-11-29: with the memory
-    only updated on writes, a sequence of (producer -> productive, measurements
-    expire, consumer reads "none", producer -> productive) kept the memory at
-    "productive" through the expiry, so the second genuine transition published
-    nothing. A read is the only place the expiry becomes visible, so it has to
-    update the memory.
+    ``_LAST_LEVEL`` is the edge memory for ``cognitive_state.boredom_productive``
+    and is assigned ONLY by the producer path (:func:`update_boredom_state`).
+
+    Measured 2026-11-29/30: letting this reader assign ``_LAST_LEVEL`` made two
+    identical producer sequences publish differently depending on read cadence.
+    With a consumer read at the moment the fields expired, ``productive`` was
+    published twice instead of once. An event whose occurrence depends on who
+    looked is not a property of the state.
+
+    The cost is that (producer -> productive, fields expire, producer ->
+    productive) no longer publishes the second time. That is the intended
+    outcome: an expiry is a measurement gap, not an observed transition.
+    Publishing fewer genuine edges beats publishing edges manufactured by the
+    observation that revealed them.
     """
-    global _LAST_LEVEL
-    state = _evaluate(now or datetime.now(UTC))
-    _LAST_LEVEL = str(state["level"])
-    return state
+    return _evaluate(now or datetime.now(UTC))
 
 
 def build_boredom_surface() -> dict[str, object]:

@@ -230,10 +230,26 @@ def run(*, now: datetime | None = None) -> dict[str, Any]:
 
 
 def run_if_due() -> dict[str, Any] | None:
-    """Throttlet til højst én runde i timen pr. proces (runden er idempotent, saa to processer er ufarligt)."""
+    """Throttlet til højst én runde i timen pr. proces (runden er idempotent, saa to processer er ufarligt).
+
+    Kalder ogsaa ``agent_worktrees.sweep``. Maalt 30/11-2026: sweep havde INGEN
+    automatisk kalder — kun denne funktion kørte af sig selv, og den ryddede
+    artefakter men ikke worktrees. 24 afgjorte raekker blev derfor liggende og
+    holdt kvoten, indtil en manuel sweep frigav dem. De to runder er allerede
+    hver for sig idempotente og konservative (sweep blokerer paa ``unknown`` og
+    ``creating`` og arkiverer for den fjerner), saa at kalde dem i samme runde
+    tilfoejer ingen ny mekanisme — kun den manglende forbindelse.
+    """
     global _last_run
     with _run_lock:
         if time.monotonic() - _last_run < RUN_EVERY_S and _last_run:
             return None
         _last_run = time.monotonic()
-    return run()
+    result = run()
+    try:
+        from core.services import agent_worktrees as _wt
+        result["worktrees"] = _wt.sweep()
+    except Exception:  # artefakt-retentionen er allerede udfoert; en fejlende
+        # worktree-runde maa ikke rulle den tilbage eller skjule dens resultat.
+        logger.warning("retention: worktree-sweep fejlede", exc_info=True)
+    return result

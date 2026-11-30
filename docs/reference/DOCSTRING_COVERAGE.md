@@ -938,7 +938,7 @@ Generated from source. 10621/19332 functions/methods documented (54%). The list 
 - `core/services/body_memory.py` :: `describe_body_memory` (L124)
 - `core/services/body_memory.py` :: `format_body_for_prompt` (L133)
 - `core/services/body_memory.py` :: `reset_body_memory` (L138)
-- `core/services/boredom_engine.py` :: `build_boredom_surface` (L250)
+- `core/services/boredom_engine.py` :: `build_boredom_surface` (L253)
 - `core/services/boundary_awareness.py` :: `build_boundary_awareness_surface` (L37)
 - `core/services/bounded_action_continuity_runtime.py` :: `build_bounded_action_continuity_surface` (L12)
 - `core/services/bounded_mutation_intent_runtime.py` :: `build_bounded_mutation_intent_surface` (L25)

@@ -23,6 +23,18 @@ describe('safeLinkHref', () => {
   })
 })
 
+describe('safeLinkHref — samme-dokument-anker', () => {
+  it('tillader rene fragmenter (fodnoter)', () => {
+    expect(safeLinkHref('#user-content-fn-1')).toBe('#user-content-fn-1')
+    expect(safeLinkHref('#user-content-fnref-1-2')).toBe('#user-content-fnref-1-2')
+  })
+  it('afviser alt andet med # eller scheme', () => {
+    for (const x of ['#', '#a b', '#a/b', '#a:b', '#javascript:alert(1)', '#x=y', 'javascript:alert(1)', '//evil.dk/#a']) {
+      expect(safeLinkHref(x)).toBeNull()
+    }
+  })
+})
+
 describe('safeImageSrc', () => {
   it('allows https', () => {
     expect(safeImageSrc('https://cdn.x/img.png')).toBe('https://cdn.x/img.png')

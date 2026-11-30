@@ -219,6 +219,23 @@ const KOMPONENTER = {
   // Målt 30/10-2026 — lint fejlede på `pre` med 1 error, og CI kører lint.
   pre: Pre,
   'jarvis-stream-word': StreamingWord,
+  // Fodnote-referencen: remark-gfm lægger backreference-linket (`↩`) ind med
+  // href `#user-content-fnref-N`, men giver ikke selv `<sup>` det id den peger
+  // på. Målt 30/11-2026: uden id'et er `↩` et dødt link — det ser klikbart ud
+  // og gør ingenting. Id'et udledes af barnets href, så kun en fodnote-`sup`
+  // får det; en almindelig `sup` (x², ordmærker) røres ikke.
+  sup: ({ children, ...props }) => {
+    const barn = (Array.isArray(children) ? children[0] : children) as
+      | { props?: { href?: unknown } }
+      | undefined
+    const href = barn?.props?.href
+    const nr = typeof href === 'string' ? /^#user-content-fn-(\d+)$/.exec(href) : null
+    return (
+      <sup {...props} {...(nr ? { id: `user-content-fnref-${nr[1]}` } : {})}>
+        {children}
+      </sup>
+    )
+  },
   a: ({ href, children }) => {
     const safe = href ? safeLinkHref(href) : null
     if (!safe) return <span>{children}</span>
@@ -232,6 +249,7 @@ const KOMPONENTER = {
     // ingenting. Nu afgør `refKind` både ikon, klasse og klikmål ét sted.
     const kind = refKind(safe)
     const vaerdi = kind ? refVaerdi(safe) : null
+    const anker = !kind && /^#[\w-]+$/.test(safe)
     const ekstern = /^https?:/i.test(safe)
     const commit = isCommitHref(safe)
     const klasse = kind
@@ -253,6 +271,11 @@ const KOMPONENTER = {
           // openExternal, som ville fejle på det interne scheme.
           if (kind && vaerdi) {
             aabnRef(kind, vaerdi)
+            return
+          }
+          // Samme-dokument-anker (fodnote): ingen URL at åbne — scroll til målet.
+          if (anker) {
+            document.getElementById(safe.slice(1))?.scrollIntoView?.({ block: 'center' })
             return
           }
           openExternal(safe)

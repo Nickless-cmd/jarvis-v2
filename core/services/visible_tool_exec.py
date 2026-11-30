@@ -263,7 +263,19 @@ async def run_tool_batch(
         if _tc_name:
             step_counter += 1
             _tc_args = _parse_tc_args(_tc)
+            # ── IDENTITETEN ER RUNTIME-EJET (målt 30/11-2026) ─────────────
+            # Nogle providers leverer native tool_calls uden `id`. Uden en
+            # identitet kunne annonceringen, eksekveringen og resultatet ikke
+            # parres, og positions-parringen længere nede skrev en TOM
+            # `call_id` — som `round_complete` filtrerer væk, så blokken
+            # aldrig fik sin mekaniske afslutning. Vi tildeler derfor id'et
+            # her, hvor kaldet FØDES, og skriver det TILBAGE i `_tc`, så
+            # annoncering, exec og resultat bærer præcis samme id. Det er
+            # runtime-ejerskab af identiteten, ikke et gæt bagud.
             _tool_id = str(_tc.get("id") or "")
+            if not _tool_id:
+                _tool_id = f"rt-{run.run_id[-8:]}-{step_counter}"
+                _tc["id"] = _tool_id
             if _tool_id:
                 start_call(
                     _tool_id,

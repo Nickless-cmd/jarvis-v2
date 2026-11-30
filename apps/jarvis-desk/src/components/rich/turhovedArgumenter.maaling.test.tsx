@@ -193,7 +193,12 @@ describe('TurHoved-argumenter — de to flader sammenlignet', () => {
     // måler næsten intet. Der matches derfor på den præcise attribut.
     const tekst = kilde('RaekkeTranskript.tsx')
     expect(tekst).toContain('className="rv-rundeur"')
-    expect(tekst).toContain('<RullendeUr sek={turSekunder} />')
+    // 30/11-2026: udtrykket blev `(codeLifecycle ? frozenSeconds.current : turSekunder)`.
+    // `frozenSeconds.current` sættes til `turSekunder` mens runden er mekanisk
+    // aktiv, så uret TÆLLER stadig i den aktive runde — og fryser først når
+    // kaldene er færdige. Præmissen («code mode viser uret LIVE i rundelinjen»)
+    // holder derfor; vagten matcher nu den faktiske form i stedet for den gamle.
+    expect(tekst).toContain('(codeLifecycle ? frozenSeconds.current : turSekunder)')
   })
 
   it('skillelinjen er VÆK fra begge flader — ikke længere en forskel', () => {

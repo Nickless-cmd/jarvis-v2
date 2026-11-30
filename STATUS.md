@@ -1,3 +1,12 @@
+## 2026-11-30 — Code Mode: blokId anchored, four branch regressions resolved
+
+- **`blokId` wired at all Code Mode call sites** (`BlocksRenderer` → `block.blokId`; `Syntese` → `raekkeModel.noegle` at three sites). Identity comes from the existing model — no new lifecycle.
+- **Position is the right key, measured:** across every streaming prefix of two realistic documents (footnotes, fence, list, table, bold-label split) **zero** frozen groups moved. Content changed on the same position three times (footnote refs → `<sup>`), which is why a content hash would have been wrong.
+- **Four branch regressions resolved:** two stale expectations (pacing attribute moved to `data-round-state`; head visible from frame 1 per the 27/11 contract), one stale source guard (clock expression), and one wrong fix of mine that was reverted after a sibling test caught it.
+- **Full regression 3828 passed / 2 failed** — both remaining failures are pre-existing in `godkendelseskortetTegnesEtSted`, verified on clean HEAD.
+- **Footnote links unchanged** (still non-clickable in Desk); registered as `side-8c0192b8ba`.
+- Not pushed, not merged.
+
 ## 2026-11-30 — Code Mode lifecycle: paragraph continuity measured and fixed
 
 - **Root cause measured, not assumed:** the answer paragraph was remounted by the block split (`blokke → null`), not by the rehype plugin set. Three isolated controls (A/B/C) separated the two variables.

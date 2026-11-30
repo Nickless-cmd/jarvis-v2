@@ -110,8 +110,13 @@ function DiffStat({ add, del }: { add: number; del: number }) {
   )
 }
 
-const Syntese = memo(function Syntese({ tekst, streaming, hale }: { tekst: string; streaming: boolean; hale?: boolean }) {
-  return <div className="rv-mellem"><MarkdownRenderer text={tekst} streaming={streaming} hale={hale} bevarBlokke /></div>
+const Syntese = memo(function Syntese({ tekst, streaming, hale, blokId }: {
+  tekst: string; streaming: boolean; hale?: boolean
+  /** Sektionens eksisterende blok-identitet fra `raekkeModel.noegle` — se
+   *  `MarkdownRenderer.blokId`. Uden den deler alle synteser nøglen «md». */
+  blokId?: string
+}) {
+  return <div className="rv-mellem"><MarkdownRenderer text={tekst} streaming={streaming} hale={hale} bevarBlokke blokId={blokId} /></div>
 })
 
 function Raekke({
@@ -192,7 +197,7 @@ function Element({ e, streaming, hale, config, beskedId }: {
   if (e.slags === 'mellemsvar') {
     // Jarvis' korte narration MELLEM kaldene. Den bor i gruppen og folder sig
     // sammen med arbejdet — den er ikke en besked (Bjoern 22/9-2026).
-    return <Syntese tekst={e.tekst} streaming={streaming} hale={hale} />
+    return <Syntese tekst={e.tekst} streaming={streaming} hale={hale} blokId={e.noegle} />
   }
   if (e.slags === 'spor') {
     // ÉN linje der opdaterer sig — den viser det SENESTE trin, og hele
@@ -486,6 +491,9 @@ const aktivRunde = codeLifecycle ? !overdraget && (aktivSidste || codePresence.p
       {...(codeLifecycle ? { 'data-code-round': '', 'data-round-id': noegleForRunde(elementer, true),
         'data-round-state': mekaniskAktiv ? 'active' : overdraget ? 'settled' : 'settling',
         'data-mechanical-complete': alleKaldFaerdige ? 'true' : 'false' } : {})}
+      // Code Mode: synligheden ejes af `data-round-state` (livscyklussen), ikke
+      // af pacerens skjul-signal — se `RaekkeTranskript.test.tsx`, «lader
+      // rundens livscyklus være uafhængig af pacerens skjul-signal».
       {...(aktivRunde ? { 'data-aktiv-runde': '', 'data-pacing-skjult': !codeLifecycle && skjult ? '' : undefined } : {})}
       {...(!aktivRunde && trin.some((t) => t.status === 'failed') ? { 'data-fejl': '' } : {})}
       aria-hidden={!codeLifecycle && aktivRunde && skjult ? true : undefined}
@@ -598,7 +606,7 @@ export function Arbejdsforloeb({ blocks, streaming, hale = streaming, config, be
   })
   const sections = opdelArbejdsrunder(opdel(work, true).arbejde)
   return <>{sections.map((section, index) => {
-    if (section.slags === 'syntese') return <Syntese key={`s${index}`} tekst={section.tekst} streaming={streaming} hale={hale} />
+    if (section.slags === 'syntese') return <Syntese key={section.noegle ?? `s${index}`} tekst={section.tekst} streaming={streaming} hale={hale} blokId={section.noegle} />
     if (section.slags === 'enkelt') return <Element key={`e${index}`} e={section.element}
       streaming={streaming} hale={hale} config={config} beskedId={beskedId} />
     return <Arbejdsrunde key={noegleForRunde(section.elementer) ?? index}
@@ -851,7 +859,7 @@ const svarRullerAktiv = svarRuller ?? (streaming && (!terminalVisible || arbejde
           {...(aaben ? {} : { inert: true })}>
           <div className="rv-gruppe" aria-hidden={!aaben}>
               {indholdVises && sektioner.map((s, i) => {
-                if (s.slags === 'syntese') return <Syntese key={s.noegle ?? `syntese:${i}`} tekst={s.tekst} streaming={streaming} hale={hale} />
+                if (s.slags === 'syntese') return <Syntese key={s.noegle ?? `syntese:${i}`} tekst={s.tekst} streaming={streaming} hale={hale} blokId={s.noegle} />
                 if (s.slags === 'enkelt') return <Element key={i} e={s.element} streaming={streaming} hale={hale} config={config} beskedId={beskedId} />
                 const aktiv = i === aktivRundeIndex
                 return <Arbejdsrunde key={noegleForRunde(s.elementer, true) ?? i} codeLifecycle

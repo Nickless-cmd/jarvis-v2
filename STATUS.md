@@ -7,6 +7,16 @@ implementation.
 
 ## Media observation — own eyes first (2026-11-30)
 
+- **Live-verified in the running service (2026-11-30).** After restart, a live call returned a
+  contact sheet that reached the answering model's own multimodal context — verified by reading
+  the frames, not by status fields.
+- **Durable observation post.** `vision.observation` is published to the `events` table
+  (family registered in `ALLOWED_EVENT_FAMILIES`); the payload carries source name, frames,
+  model and outcome, never image data. Read back from the live DB: event `10538205`.
+- **Regression test** `test_billeddata_overlever_service_wrapper_og_kontekst` guards the
+  service → tool-wrapper → context-assembly chain against loss of `image_data_url`.
+
+
 - `observe_media` takes a path under an authorised root, extracts frames with ffmpeg at exact
   timestamps, and delivers them as ONE contact sheet into the answering model's own context
   when that model can see. Fallback: `vision_backend.describe` per frame.

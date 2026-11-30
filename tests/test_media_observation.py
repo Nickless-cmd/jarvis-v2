@@ -258,3 +258,56 @@ def test_observation_registreres_uden_billeddata(tmp_path, monkeypatch):
     # Kun NAVNET, ikke stien og ikke indholdet.
     assert ev["source"] == "frame.png"
     assert "/home/bs" not in str(ev)
+
+
+# ── Regression: billeddata må ikke tabe mellem service, wrapper og kontekst ─
+
+def test_billeddata_overlever_service_wrapper_og_kontekst(tmp_path, monkeypatch):
+    """Regression (30/11-2026): arket blev bygget og derefter smidt væk.
+
+    `_exec_observe_media` returnerede et tekst-kun svar, så Jarvis fik
+    værktøjets begrænsningslinjer tilbage og intet billede — «egne øjne» var
+    en tom påstand. Testen rammer alle TRE sømme i kæden, så tab i én af dem
+    fanges: service → tool-wrapper → multimodal kontekst-assembly.
+    """
+    rod = tmp_path / "uploads"
+    rod.mkdir()
+    fil = rod / "frame.png"
+    fil.write_bytes(b"\x89PNG\r\n\x1a\n" + b"x" * 32)
+    monkeypatch.setattr(mo, "_allowed_roots", lambda: [rod])
+    ark = "data:image/png;base64,QUJD"
+    monkeypatch.setattr(mo, "_data_url_for_file", lambda p: ark)
+    monkeypatch.setattr(mo, "_record_observation", lambda **kw: None)
+    # Modellen kan se → egne øjne (samme regel som read_attachment).
+    monkeypatch.setattr(
+        "core.services.vision_backend.active_visible_target",
+        lambda: ("deepseek", "deepseek-v4-flash"),
+    )
+    monkeypatch.setattr(
+        "core.services.vision_backend.model_can_see", lambda m: True,
+    )
+
+    # 1) SERVICE: arket følger med ud af observe_media.
+    out = mo.observe_media(str(fil))
+    assert out["status"] == "ok"
+    assert out["mode"] == "own_eyes"
+    assert out["image_data_url"] == ark
+
+    # 2) WRAPPER: den samme URL må ikke tabes her (det var den ægte fejl).
+    from core.tools.simple_tools_native import _exec_observe_media
+    wrapped = _exec_observe_media({"path": str(fil)})
+    assert wrapped["status"] == "ok"
+    assert wrapped.get("image_data_url") == ark, (
+        "tool-wrapperen tabte billeddata — så når billedet aldrig modellen")
+
+    # 3) KONTEKST-ASSEMBLY: resultatet skal bære billedet ind i modellens tur.
+    from core.services.visible_followup_results import to_followup_results
+    trs = to_followup_results(
+        tool_calls=[{"id": "tc1", "function": {"name": "observe_media"}}],
+        round_results=[{"tool_name": "observe_media", "status": "ok",
+                        "result": wrapped, "result_text": wrapped["text"]}],
+        resolved_texts={0: wrapped["text"]},
+    )
+    assert len(trs) == 1
+    assert trs[0].image_data_url == ark, (
+        "kontekst-assembly tabte billeddata — modellen får tekst uden billede")

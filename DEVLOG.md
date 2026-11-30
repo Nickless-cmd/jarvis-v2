@@ -1,3 +1,27 @@
+## 2026-11-30 — Live verification: the image reached my own context, and the post is now durable
+
+**Every claim below was measured against the running service, the live database, and my own eyes.**
+
+- **The image reached my own multimodal context.** After the deferred restart fired at
+  15:39:22 (after `f3ca4dce6`), a live `observe_media` call on `qa-pwa-comparison.webm`
+  at `[33, 34.5, 36, 37]` returned a contact sheet that I could SEE and read: four frames,
+  each with four lanes (`3 jarvis-eventer … i rereol`, `Code — Soft 95 ms`,
+  `Code — Soft 120 ms`, `Chat Mode — kun tekst`). The proof is the observation itself,
+  not `status: ok` or the byte size.
+- **`central.observe` is an in-memory ring buffer, not a database.** Measured: `TraceSink`
+  holds a `deque` and writes nowhere. So the observation post could NOT be read back from
+  the database — "written" was a claim, not a fact. Fixed by publishing `vision.observation`
+  through the existing event bus (`events` table) — no new table, no parallel store.
+- **The event family was unregistered.** The first durable attempt was rejected with
+  `Unsupported event family: vision` and swallowed by `_record_observation`'s own `except` —
+  exactly the silent-telemetry failure class documented in `events.py` (measured 3/10-2026).
+  Registered `vision` with that reason. Verified: event `10538205`, `vision.observation`,
+  carrying source name, frames, model and `ok` — and **no image data**.
+- **Regression test.** `test_billeddata_overlever_service_wrapper_og_kontekst` chains all
+  three seams: service (`observe_media`) → tool-wrapper (`_exec_observe_media`) →
+  multimodal context assembly (`to_followup_results`). A future loss of `image_data_url`
+  in any one of them now fails the test instead of silently degrading "own eyes" to text.
+
 ## 2026-11-30 — Seeing what I already had access to: media observation without upload
 
 **Every claim below was measured against the code and a live call before it was written.**

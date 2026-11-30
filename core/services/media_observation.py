@@ -555,6 +555,30 @@ def _record_observation(
         logger.debug("media_observation: kunne ikke registrere observation",
                      exc_info=True)
 
+    # DURABEL post (målt 30/11-2026): `central.observe` skriver kun til en
+    # in-memory ringbuffer, så observationsposten kunne IKKE læses tilbage fra
+    # databasen. Eventbus'en ER husets durable event-lag — samme `events`-tabel
+    # som resten af systemet. Uden denne linje er «skrevet» en påstand.
+    # Billeddata må aldrig med: kun kildenavn, frames og metoden.
+    try:
+        from core.eventbus.bus import event_bus
+
+        event_bus.publish("vision.observation", {
+            "run_id": str(run_id or ""),
+            "session_id": str(session_id or ""),
+            "kind": kind,
+            "source": Path(path).name,
+            "frames": [round(float(t), 3) for t in frames],
+            "model": str(model or ""),
+            "provider": str(provider or ""),
+            "ok": bool(ok),
+            **(extra or {}),
+        })
+    except Exception:
+        # Best-effort: en manglende telemetri-post må ikke vælte observationen,
+        # men den skal kunne ses i loggen frem for at forsvinde.
+        logger.warning("media_observation: durable post fejlede", exc_info=True)
+
 
 def build_media_observation_surface() -> dict[str, Any]:
     return {

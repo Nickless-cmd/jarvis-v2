@@ -34,6 +34,11 @@ ALLOWED_EVENT_FAMILIES = {
     # for membranen, ikke en fejl. Skal de kunne publiceres, kræver det en
     # anden familie (fx `central_governance`) — ikke at denne åbnes.
     "connector",  # connectors.py (connector.<event>)
+    # Visuelle observationer (media_observation, 30/11-2026). Uden denne linje
+    # blev `vision.observation` afvist med "Unsupported event family" og faldt
+    # i `_record_observation`s egen except — den durable post var en påstand.
+    # Samme fejlklasse som de fire familier ovenfor, målt 3/10-2026.
+    "vision",
     "candidate_review_digest",  # candidate_review_digest.py
     "approvals",
     "council",

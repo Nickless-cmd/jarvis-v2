@@ -28,11 +28,10 @@ def _git(args: list[str], timeout: int = 20) -> subprocess.CompletedProcess:
 
 def _commits_entering(old: str, new: str) -> tuple[str, ...]:
     """Commits reachable from ``new`` but not ``old`` (fails closed on error)."""
-    if old == ZERO_OID:
-        # Creation / unknown base: decide from ``new`` alone (its full history
-        # predates attribution and cannot be validated commit by commit).
-        return (new,)
-    args = ["rev-list", new, f"^{old}"]
+    # old == ZERO_OID here means a genuine creation with no known base: the
+    # WHOLE history of ``new`` enters, not just the tip. (main() resolves the
+    # real current tip first, so an existing ref never reaches this with ZERO.)
+    args = ["rev-list", new] if old == ZERO_OID else ["rev-list", new, f"^{old}"]
     result = _git(args)
     if result.returncode != 0:
         raise RuntimeError(result.stderr.strip() or "git rev-list failed")
@@ -46,9 +45,29 @@ def _message(commit: str) -> str:
     return result.stdout
 
 
-def _is_integration_commit(commit: str) -> bool:
-    """Semantic test: agent-integration subject OR the integration approver trailer."""
+def _is_integration_commit(commit: str, ref: str | None = None) -> bool:
+    """Is this an agent-integration commit?
+
+    Anchored (not self-reported): an authorization record exists for the OID
+    (consumed or not) - the record is written by the runtime, not the commit.
+    Self-reported fallback: subject prefix / integration approver trailer.
+
+    KNOWN LIMITATION: the self-reported markers can be written by any commit,
+    and an integration commit that has no record and omits the markers is
+    classified as ordinary attributed work. Closing that needs the runtime to
+    record every integrate OID (or link agent-run commits) at creation time,
+    which is a data-model change not made here. Claiming the markers only
+    tightens the gate (a record is then required), so spoofing them gains nothing.
+    """
     from core.services.commit_attribution import parse_git_trailers
+
+    if ref is not None:
+        from core.services.integration_authorization import has_any_authorization_record
+
+        if has_any_authorization_record(
+            repo=_repo_path(), target_ref=ref, integrate_commit=commit
+        ):
+            return True
 
     message = _message(commit)
     subject = message.lstrip().splitlines()[0] if message.strip() else ""
@@ -131,7 +150,31 @@ def _is_on_live_origin_main(commit: str) -> bool:
     return _is_ancestor(commit, fields[0])
 
 
-def _authorize_protected_update(old: str, new: str, ref: str) -> bool:
+def _consume_integrations(commits: list[tuple[str, str]]) -> bool:
+    """Single use, ATOMIC: consume every authorizing record or none.
+
+    Consumption at ``prepared`` is final; see the recovery notes in
+    core.services.integration_authorization.  ``committed``/``aborted`` are
+    delivered by git but intentionally ignored (``main`` returns 0 for them).
+    """
+    from core.services.integration_authorization import consume_authorizations
+
+    # (commit, ref) pairs -> (ref, commit); de-duplicate so one OID entering
+    # via two refs in one transaction is judged per (ref, commit) record.
+    pairs = list(dict.fromkeys((ref, commit) for commit, ref in commits))
+    if not consume_authorizations(repo=_repo_path(), target_ref_commits=pairs):
+        print(
+            "integration authorization: a record is missing or already "
+            "consumed; nothing was consumed",
+            file=sys.stderr,
+        )
+        return False
+    return True
+
+
+def _authorize_protected_update(
+    old: str, new: str, ref: str, used: list[tuple[str, str]] | None = None
+) -> bool:
     """Gate updates of protected refs; unprotected refs always pass.
 
     * integration commits (agent work merged after human approval) need an
@@ -143,7 +186,7 @@ def _authorize_protected_update(old: str, new: str, ref: str) -> bool:
         return True
     try:
         for commit in _commits_entering(old, new):
-            if _is_integration_commit(commit):
+            if _is_integration_commit(commit, ref):
                 if not _integration_is_authorized(commit, old, new, ref):
                     print(
                         f"integration authorization: no approval record for {commit} "
@@ -151,6 +194,8 @@ def _authorize_protected_update(old: str, new: str, ref: str) -> bool:
                         file=sys.stderr,
                     )
                     return False
+                if used is not None:
+                    used.append((commit, ref))
             elif not (
                 _commit_is_validly_attributed(commit)
                 or _is_on_live_origin_main(commit)
@@ -165,6 +210,15 @@ def _authorize_protected_update(old: str, new: str, ref: str) -> bool:
         print(f"integration authorization: gate error: {exc}", file=sys.stderr)
         return False
     return True
+
+
+def _creation_descends_from_origin(new: str) -> bool:
+    """Creating a protected ref must fast-forward the live origin tip (fail closed)."""
+    result = _git(["ls-remote", "origin", "refs/heads/main"], timeout=15)
+    fields = result.stdout.split()
+    if result.returncode != 0 or not fields:
+        return False
+    return _is_ancestor(fields[0], new)
 
 
 def _is_ancestor(old: str, new: str) -> bool:
@@ -183,11 +237,15 @@ def main(
     input_text: str | None = None,
 ) -> int:
     args = argv or sys.argv[1:]
+    # Only ``prepared`` is acted on.  git also sends ``committed`` and
+    # ``aborted`` (verified), but consumption is final and never rolled back
+    # on ``aborted`` - see integration_authorization module docs.
     if not args or args[0] != "prepared":
         return 0
     escape = os.environ.get("JARVIS_ATTRIBUTED_REWRITE") == "1"
 
     updates = input_text if input_text is not None else sys.stdin.read()
+    used: list[tuple[str, str]] = []
     for line in updates.splitlines():
         fields = line.split()
         if len(fields) != 3:
@@ -204,26 +262,29 @@ def main(
             return 1
         if new == ZERO_OID:
             continue
-        if old == ZERO_OID:
+        if old == ZERO_OID and ref in PROTECTED_REFS:
             # git reports old=0 when the ref is not checked out in the invoking
-            # clone (branch -f, update-ref). That is NOT a free pass: authorize
-            # on ``new`` alone, and still require fast-forward vs the real tip.
-            if not _authorize_protected_update(old, new, ref):
+            # clone (branch -f, update-ref). That is NOT a free pass: resolve the
+            # real current tip and treat it as ``old``, so every commit entering
+            # is examined and fast-forward is enforced against the real tip.
+            real = _git(["rev-parse", "--verify", "-q", f"{ref}^{{commit}}"])
+            if real.returncode == 0 and real.stdout.strip():
+                old = real.stdout.strip()
+            elif not escape and not _creation_descends_from_origin(new):
                 print(
-                    f"commit attribution: protected update of {ref} failed "
-                    "authorization",
+                    f"commit attribution: creating {ref} requires a fast-forward "
+                    "of live origin/main",
                     file=sys.stderr,
                 )
                 return 1
-            continue
         # Authorization first: the attributed-rewrite escape never waives it.
-        if not _authorize_protected_update(old, new, ref):
+        if not _authorize_protected_update(old, new, ref, used):
             print(
                 f"commit attribution: protected update of {ref} failed authorization",
                 file=sys.stderr,
             )
             return 1
-        if escape:
+        if escape or old == ZERO_OID:
             continue
         if not _is_ancestor(old, new):
             print(
@@ -231,6 +292,13 @@ def main(
                 f"for {ref}; rebase/reset can preserve a stale Actor trailer",
                 file=sys.stderr,
             )
+            return 1
+    if used:
+        try:
+            if not _consume_integrations(used):
+                return 1
+        except Exception as exc:  # fail closed
+            print(f"integration authorization: gate error: {exc}", file=sys.stderr)
             return 1
     return 0
 

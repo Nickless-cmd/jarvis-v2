@@ -161,3 +161,109 @@ def test_legacy_approval_id_primary_key_is_migrated_in_place() -> None:
     assert conn.execute(
         "SELECT COUNT(*) FROM agent_integration_authorizations"
     ).fetchone()[0] == 2
+
+
+def test_consumed_authorization_cannot_authorize_again(authz) -> None:
+    from core.services.integration_authorization import (
+        consume_authorization,
+        has_any_authorization_record,
+    )
+
+    record_authorization(**authz)
+    key = dict(
+        repo=authz["repo"],
+        target_ref=authz["target_ref"],
+        integrate_commit=authz["integrate_commit"],
+    )
+    assert consume_authorization(**key) is True
+    assert consume_authorization(**key) is False
+    assert find_authorization(**key) is None
+    assert is_authorized(**key) is False
+    assert has_any_authorization_record(**key) is True
+    with pytest.raises(Exception):  # UNIQUE still holds: no re-recording
+        record_authorization(**authz)
+
+
+# --- transaction semantics --------------------------------------------------
+
+def _rec(authz, commit):
+    record_authorization(**{**authz, "approval_id": f"apr-{commit[:4]}", "integrate_commit": commit})
+    return (authz["target_ref"], commit)
+
+
+def _consumed(authz, commit) -> bool:
+    return find_authorization(
+        repo=authz["repo"], target_ref=authz["target_ref"], integrate_commit=commit
+    ) is None
+
+
+def test_multi_consume_is_atomic_no_partial_consumption(authz) -> None:
+    from core.services.integration_authorization import (
+        consume_authorization,
+        consume_authorizations,
+    )
+
+    c1, c2, c3 = "1" * 40, "2" * 40, "3" * 40
+    pairs = [_rec(authz, c) for c in (c1, c2, c3)]
+    # c2 is already spent by someone else
+    assert consume_authorization(
+        repo=authz["repo"], target_ref=authz["target_ref"], integrate_commit=c2
+    )
+    assert consume_authorizations(repo=authz["repo"], target_ref_commits=pairs) is False
+    # c1 (processed BEFORE the failing c2) must NOT have been consumed
+    assert not _consumed(authz, c1)
+    assert not _consumed(authz, c3)
+
+
+def test_multi_consume_success_consumes_all_and_replay_is_rejected(authz) -> None:
+    from core.services.integration_authorization import consume_authorizations
+
+    pairs = [_rec(authz, c * 40) for c in "ab"]
+    assert consume_authorizations(repo=authz["repo"], target_ref_commits=pairs) is True
+    assert all(_consumed(authz, c) for _, c in pairs)
+    assert consume_authorizations(repo=authz["repo"], target_ref_commits=pairs) is False
+
+
+def test_multi_consume_missing_record_rolls_back(authz) -> None:
+    from core.services.integration_authorization import consume_authorizations
+
+    pair = _rec(authz, "a" * 40)
+    ghost = (authz["target_ref"], "f" * 40)
+    assert consume_authorizations(repo=authz["repo"], target_ref_commits=[pair, ghost]) is False
+    assert not _consumed(authz, "a" * 40)
+
+
+def test_concurrent_consumers_exactly_one_wins(authz) -> None:
+    import threading
+
+    from core.services.integration_authorization import consume_authorizations
+
+    pairs = [_rec(authz, c * 40) for c in "xy"]
+    results: list[bool] = []
+    barrier = threading.Barrier(8)
+
+    def worker() -> None:
+        barrier.wait()
+        results.append(
+            consume_authorizations(repo=authz["repo"], target_ref_commits=pairs)
+        )
+
+    threads = [threading.Thread(target=worker) for _ in range(8)]
+    [t.start() for t in threads]
+    [t.join() for t in threads]
+    assert results.count(True) == 1 and results.count(False) == 7
+
+
+def test_any_state_record_check_still_sees_consumed(authz) -> None:
+    from core.services.integration_authorization import (
+        consume_authorization,
+        has_any_authorization_record,
+    )
+
+    record_authorization(**authz)
+    key = dict(repo=authz["repo"], target_ref=authz["target_ref"],
+               integrate_commit=authz["integrate_commit"])
+    consume_authorization(**key)
+    # classification must stay True after consumption (replay stays "integration")
+    assert has_any_authorization_record(**key) is True
+    assert is_authorized(**key) is False

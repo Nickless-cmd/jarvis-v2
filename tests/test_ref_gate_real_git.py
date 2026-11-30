@@ -161,3 +161,170 @@ def test_installed_copy_resolves_repo_root_from_dot_git_hooks(tmp_path, env):
     )
 
     assert "No module named 'core'" not in r.stderr, r.stderr
+
+
+# ---------------------------------------------------------------------------
+# Null-OID history hole + single-use authorizations (real git, no mocks)
+# ---------------------------------------------------------------------------
+
+def _install(b, hook_script):
+    hook = b / ".git" / "hooks" / "reference-transaction"
+    hook.write_text(f'#!/bin/sh\nexec {sys.executable} {hook_script} "$@"\n')
+    hook.chmod(0o755)
+
+
+def _chain(b, env, base):
+    """base -> sneaky(unattributed) -> mid(attributed) -> tip(attributed)."""
+    def c(msg):
+        git(b, env, "commit", "--allow-empty", "-m", msg)
+        return git(b, env, "rev-parse", "HEAD").stdout.strip()
+    esc = {**env, "JARVIS_ATTRIBUTED_REWRITE": "1"}
+    git(b, esc, "reset", "--hard", base)
+    sneaky = c("sneaky buried change")
+    c("mid" + ATTRIBUTION)
+    tip = c("tip" + ATTRIBUTION)
+    git(b, esc, "reset", "--hard", base)
+    return sneaky, tip
+
+
+def _attempt_buried_history(world, env, hook_script, *, create):
+    b, base, *_ = world
+    sneaky, tip = _chain(b, env, base)
+    if create:  # genuine creation: no local main at all (old really is 0)
+        (b / ".git" / "hooks" / "reference-transaction").unlink()
+        git(b, env, "update-ref", "-d", "refs/heads/main")
+    _install(b, hook_script)
+    r = git(b, env, "branch", "-f", "main", tip, check=False)
+    return r, tip, base
+
+
+@pytest.mark.parametrize("create", [False, True])
+def test_buried_unattributed_commit_below_attributed_tip_is_rejected(world, env, create):
+    """old=0 must examine every entering commit, not just the tip."""
+    r, tip, base = _attempt_buried_history(world, env, HOOK_SCRIPT, create=create)
+    b = world[0]
+    assert r.returncode != 0, "hook allowed a buried unattributed commit"
+    if not create:
+        assert main_oid(b, env) == base
+
+
+def _isolated_copy(tmp_path, transform):
+    """Copy the hook to a temp dir, patch the COPY; the real file is never touched."""
+    root = tmp_path / "falsify"
+    (root / "scripts").mkdir(parents=True)
+    (root / "core").symlink_to(REPO_ROOT / "core", target_is_directory=True)
+    src = HOOK_SCRIPT.read_text()
+    patched = transform(src)
+    assert patched != src, "falsification patch did not apply"
+    copy = root / "scripts" / HOOK_SCRIPT.name
+    copy.write_text(patched)
+    return copy
+
+
+def test_falsification_tip_only_null_oid_branch_is_caught(world, env, tmp_path):
+    before = HOOK_SCRIPT.read_bytes()
+    marker = "    # old == ZERO_OID here means"
+    assert marker in HOOK_SCRIPT.read_text()
+    copy = _isolated_copy(
+        tmp_path,
+        lambda s: s.replace(
+            marker, "    if old == ZERO_OID:\n        return (new,)\n" + marker, 1
+        ),
+    )
+    r, *_ = _attempt_buried_history(world, env, copy, create=True)
+    assert r.returncode == 0, "patched (tip-only) hook should wrongly allow this"
+    assert HOOK_SCRIPT.read_bytes() == before, "authoritative hook was modified"
+
+
+def _record(b, env, integ, base):
+    code = (
+        "import sys;from core.services.integration_authorization import "
+        "record_authorization as r;"
+        "r(approval_id='apr-1',assignment_id='asg-1',repo=sys.argv[1],"
+        "target_ref='refs/heads/main',target_commit=sys.argv[2],"
+        "integrate_commit=sys.argv[3],diff_sha256='d'*64)"
+    )
+    subprocess.run(
+        [sys.executable, "-c", code, str(b), base, integ],
+        cwd=REPO_ROOT, env={**env, "PYTHONPATH": str(REPO_ROOT)}, check=True,
+    )
+
+
+def _use_twice(world, env, hook_script):
+    b, base, _bad, _good, integ = world
+    _install(b, hook_script)
+    _record(b, env, integ, base)
+    first = git(b, env, "branch", "-f", "main", integ, check=False)
+    git(b, {**env, "JARVIS_ATTRIBUTED_REWRITE": "1"}, "update-ref", "refs/heads/main", base)
+    second = git(b, env, "branch", "-f", "main", integ, check=False)
+    return first, second, b, integ
+
+
+def test_authorization_is_single_use(world, env):
+    first, second, b, integ = _use_twice(world, env, HOOK_SCRIPT)
+    assert first.returncode == 0, first.stderr
+    assert second.returncode != 0, "consumed authorization was reused"
+    assert main_oid(b, env) == world[1]
+
+
+def test_falsification_unconsumed_authorization_is_caught(world, env, tmp_path):
+    before = HOOK_SCRIPT.read_bytes()
+    marker = "def _consume_integrations(commits: list[tuple[str, str]]) -> bool:\n"
+    assert marker in HOOK_SCRIPT.read_text()
+    copy = _isolated_copy(
+        tmp_path, lambda s: s.replace(marker, marker + "    return True\n", 1)
+    )
+    first, second, *_ = _use_twice(world, env, copy)
+    assert first.returncode == 0 and second.returncode == 0, "patched hook should allow reuse"
+    assert HOOK_SCRIPT.read_bytes() == before, "authoritative hook was modified"
+
+
+# --- abort-after-prepared: documented semantics, verified against real git ---
+
+def _install_logging_wrapper(b, tmp_path, fail_flag):
+    """Gate + phase log; optionally fail AFTER the gate passed (simulates any
+    later abort: lock failure on a sibling ref, another hook, a crash)."""
+    log = tmp_path / "phases.log"
+    hook = b / ".git" / "hooks" / "reference-transaction"
+    hook.write_text(
+        "#!/bin/sh\n"
+        f'echo "$1" >> {log}\n'
+        f"{sys.executable} {HOOK_SCRIPT} \"$@\" || exit $?\n"
+        f'if [ "$1" = prepared ] && [ -e {fail_flag} ]; then exit 1; fi\n'
+        "exit 0\n"
+    )
+    hook.chmod(0o755)
+    return log
+
+
+def test_abort_after_prepared_keeps_consumption_final(world, env, tmp_path):
+    b, base, _bad, _good, integ = world
+    flag = tmp_path / "fail-after-gate"
+    log = _install_logging_wrapper(b, tmp_path, flag)
+    _record(b, env, integ, base)
+
+    flag.write_text("x")  # something else aborts after our prepared hook passed
+    first = git(b, env, "branch", "-f", "main", integ, check=False)
+    assert first.returncode != 0
+    assert main_oid(b, env) == base, "ref must not have moved"
+    phases = log.read_text().split()
+    # git DOES deliver aborted (not just prepared) to the hook
+    assert phases == ["prepared", "aborted"], phases
+
+    # Documented semantics: the approval was spent at prepared and is NOT
+    # reopened by aborted.  Retrying (even with nothing failing) is rejected.
+    flag.unlink()
+    retry = git(b, env, "branch", "-f", "main", integ, check=False)
+    assert retry.returncode != 0
+    # rejected at the authorization lookup (the record is spent), not at consume
+    assert "no approval record" in retry.stderr or "already consumed" in retry.stderr
+    assert main_oid(b, env) == base
+
+
+def test_successful_update_delivers_committed(world, env, tmp_path):
+    b, base, _bad, _good, integ = world
+    log = _install_logging_wrapper(b, tmp_path, tmp_path / "never")
+    _record(b, env, integ, base)
+    r = git(b, env, "branch", "-f", "main", integ, check=False)
+    assert r.returncode == 0, r.stderr
+    assert log.read_text().split() == ["prepared", "committed"]

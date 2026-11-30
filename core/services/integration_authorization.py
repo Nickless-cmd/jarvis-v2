@@ -11,6 +11,31 @@ so the table's identity is the exact ref update
 the approval id alone made a second authorized commit from the same approval
 impossible; measured 29/11-2026 the gate then refused the fast-forward with
 ``no approval record for <agent commit>`` and approved work could not land.
+
+Consumption semantics (verified empirically against real git, see tests)
+------------------------------------------------------------------------
+* Single use.  ``consume_authorization`` / ``consume_authorizations`` flip
+  ``consumed_at`` with ``UPDATE ... WHERE consumed_at IS NULL`` and require
+  ``rowcount == 1``.  SQLite serializes writers (``BEGIN IMMEDIATE`` +
+  ``busy_timeout``), so of N concurrent consumers exactly one wins.
+* Multi-commit atomicity.  ``consume_authorizations`` consumes a whole list in
+  ONE transaction: either every record is consumed or none is (rollback on
+  the first record that is missing or already consumed).
+* Consumption is FINAL once the reference-transaction ``prepared`` hook has
+  consumed.  Git does deliver ``committed`` and ``aborted`` to the hook, but
+  the gate deliberately does NOT un-consume on ``aborted``:
+    - ``aborted`` also fires for a REJECTED REPLAY of an already-consumed OID;
+      the hook has no transaction id, so it cannot tell "my own aborted
+      attempt" from "a replay of someone else's consumed approval".  Reopening
+      the record there would turn every failed replay into a re-arm.
+    - Failing closed (a spent approval that did not land) costs one new human
+      approval; failing open would cost a replayable protected-ref write.
+* Recovery.  If git aborts AFTER ``prepared`` (lock failure on a sibling ref,
+  another hook rejecting, crash), the record stays consumed and the ref did
+  not move.  Recovery is a NEW human approval: a new approval_id for the same
+  OID cannot be recorded (UNIQUE on repo/ref/commit), so an operator must
+  either re-create the integration commit (new OID) or explicitly clear the
+  row by hand.  There is no automatic retry.
 """
 
 from __future__ import annotations
@@ -81,6 +106,9 @@ def ensure_integration_authorization_tables(conn: sqlite3.Connection) -> None:
         _migrate_legacy_approval_id_primary_key(conn)
     else:
         conn.execute(_CREATE)
+    columns = {row[1] for row in conn.execute(f"PRAGMA table_info({_TABLE})").fetchall()}
+    if "consumed_at" not in columns:  # table already on the new key, pre-single-use
+        conn.execute(f"ALTER TABLE {_TABLE} ADD COLUMN consumed_at TEXT")
     conn.execute(
         f"CREATE INDEX IF NOT EXISTS idx_agent_integration_authorized_ref "
         f"ON {_TABLE}(repo_path, target_ref, integrate_commit)"
@@ -130,15 +158,89 @@ def record_authorization(
     ) or {}
 
 
+def has_any_authorization_record(
+    *, repo: str, target_ref: str, integrate_commit: str
+) -> bool:
+    """True if a record exists for the OID in ANY state, consumed or not.
+
+    Classification only - NOT an authorization check (use ``is_authorized`` /
+    ``consume_authorization``).  Deliberately unfiltered: if consumed records
+    were excluded, a replay of a consumed integration commit that carries no
+    self-reported markers would be re-classified as ordinary attributed work
+    and slip past the integration gate.
+    """
+    from core.runtime.db_agent_contract import _conn
+
+    row = _conn().execute(
+        "SELECT 1 FROM agent_integration_authorizations "
+        "WHERE repo_path=? AND target_ref=? AND integrate_commit=?",
+        (os.path.realpath(repo), target_ref, integrate_commit),
+    ).fetchone()
+    return row is not None
+
+
+def consume_authorization(
+    *, repo: str, target_ref: str, integrate_commit: str
+) -> bool:
+    """Atomically mark the record consumed. True only for the one caller that wins."""
+    from core.runtime.db_agent_contract import _conn, _now_iso
+
+    conn = _conn()
+    cur = conn.execute(
+        "UPDATE agent_integration_authorizations SET consumed_at=? "
+        "WHERE repo_path=? AND target_ref=? AND integrate_commit=? "
+        "AND consumed_at IS NULL",
+        (_now_iso(), os.path.realpath(repo), target_ref, integrate_commit),
+    )
+    conn.commit()
+    return cur.rowcount == 1
+
+
+def consume_authorizations(
+    *, repo: str, target_ref_commits: list[tuple[str, str]]
+) -> bool:
+    """Consume many records ATOMICALLY: all or none.
+
+    ``target_ref_commits`` is a list of ``(target_ref, integrate_commit)``.
+    One ``BEGIN IMMEDIATE`` transaction; if any record is missing or already
+    consumed (rowcount != 1) everything is rolled back and False is returned,
+    so a rejected multi-commit update never leaves a partial consumption.
+    """
+    from core.runtime.db_agent_contract import _conn, _now_iso
+
+    conn = _conn()
+    if conn.in_transaction:
+        conn.commit()
+    repo_path = os.path.realpath(repo)
+    conn.execute("BEGIN IMMEDIATE")
+    try:
+        for target_ref, commit in target_ref_commits:
+            cur = conn.execute(
+                "UPDATE agent_integration_authorizations SET consumed_at=? "
+                "WHERE repo_path=? AND target_ref=? AND integrate_commit=? "
+                "AND consumed_at IS NULL",
+                (_now_iso(), repo_path, target_ref, commit),
+            )
+            if cur.rowcount != 1:
+                conn.rollback()
+                return False
+        conn.commit()
+        return True
+    except BaseException:
+        conn.rollback()
+        raise
+
+
 def find_authorization(
     *, repo: str, target_ref: str, integrate_commit: str
 ) -> dict[str, Any] | None:
-    """Return the matching exact-OID authorization, if one exists."""
+    """Return the matching UNCONSUMED exact-OID authorization, if one exists."""
     from core.runtime.db_agent_contract import _conn
 
     row = _conn().execute(
         f"SELECT * FROM {_TABLE} "
-        "WHERE repo_path=? AND target_ref=? AND integrate_commit=?",
+        "WHERE repo_path=? AND target_ref=? AND integrate_commit=? "
+        "AND consumed_at IS NULL",
         (os.path.realpath(repo), target_ref, integrate_commit),
     ).fetchone()
     return None if row is None else {key: row[key] for key in row.keys()}

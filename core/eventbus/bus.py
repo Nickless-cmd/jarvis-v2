@@ -17,6 +17,13 @@ from core.runtime.db import connect
 logger = logging.getLogger(__name__)
 
 _WRITER_QUEUE_MAXSIZE = 10_000
+# Hver abonnents in-memory kø er begrænset. Før var den ubegrænset, så en død
+# eller langsom forbruger voksede lydløst i hukommelsen (målt 30/11-2026). Ved
+# overflow droppes det NYE event for den ene abonnent (writer-tråden blokerer
+# aldrig), tælles og logges.
+_SUBSCRIBER_QUEUE_MAXSIZE = 10_000
+# Overflow-advarsler rate-limites: første, og derefter højst hvert N sekund.
+_OVERFLOW_LOG_INTERVAL_SECS = 60.0
 # Hvor mange egne event-id'er der huskes. Relæet poller hvert sekund, så
 # vinduet skal kun dække det relæet ikke har nået endnu — rigeligt.
 _EGNE_IDS_MAX = 50_000
@@ -36,6 +43,9 @@ _WRITER_SHUTDOWN_TIMEOUT = 5.0
 # fordi de alle læser tabellen hvor rækken aldrig kom. Filen er append-only og
 # rører ikke DB'en, så den kan skrives netop når DB'en er låst.
 _DEAD_LETTER_FILENAME = "eventbus_dead_letter.jsonl"
+# Korrupte linjer i dead-letter-filen kan ikke genindlæses, men må heller ikke
+# forsvinde når filen skrives om — de karantæneres her til manuel inspektion.
+_DEAD_LETTER_CORRUPT_FILENAME = "eventbus_dead_letter.corrupt.jsonl"
 # Hvor tit writer'en forsøger at genindlæse filen — kun når køen er tom (roligt).
 _DRAIN_INTERVAL_SECS = 60.0
 
@@ -79,6 +89,15 @@ class EventBus:
         # En tæller over UAFGJORTE events kan ikke springe over noget: den falder
         # kun når writer-tråden faktisk har behandlet batchen færdig.
         self._pending: int = 0
+        # Events droppet fordi writer-køen var fuld. Beskyttet af _seq_lock.
+        self._dropped_total: int = 0
+        # Events droppet for en abonnent fordi dennes kø var fuld.
+        self._subscriber_overflow_total: int = 0
+        self._last_overflow_log = 0.0
+        # Gange get_current_event() fejlede, så kausalkæden blev brudt.
+        self._causal_context_errors: int = 0
+        # Korrupte dead-letter-linjer sat i karantæne.
+        self._corrupt_total: int = 0
 
         # Id'er på events DENNE proces har skrevet. Krydsproces-relæet
         # (core/eventbus/krydsproces.py) springer dem over, så en lokal
@@ -134,6 +153,15 @@ class EventBus:
 
                 caused_by = get_current_event()
             except Exception:
+                # Kausalkæden brydes her — det må ikke ske tavst.
+                with self._seq_lock:
+                    self._causal_context_errors += 1
+                logger.warning(
+                    "eventbus: get_current_event fejlede — caused_by=None, "
+                    "kausalkæden brydes for kind=%s",
+                    kind,
+                    exc_info=True,
+                )
                 caused_by = None
 
         event = Event.create(kind=kind, payload=payload)
@@ -174,11 +202,15 @@ class EventBus:
             # tilbage — ellers venter flush() på noget der ikke findes.
             with self._seq_lock:
                 self._pending -= 1
+                self._dropped_total += 1
+                dropped_total = self._dropped_total
             logger.error(
-                "eventbus-writer queue FULL (limit=%d) — dropping event kind=%s seq=%d",
+                "eventbus-writer queue FULL (limit=%d) — dropping event kind=%s "
+                "seq=%d (dropped_total=%d)",
                 _WRITER_QUEUE_MAXSIZE,
                 kind,
                 seq,
+                dropped_total,
             )
             # Drop-tælleren i `_write_seq` er FJERNET (12/11-2026). Den sprang
             # flush() frem til et seq hvis forgængere stadig lå i køen: 10.000
@@ -314,7 +346,9 @@ class EventBus:
         ]
 
     def subscribe(self) -> queue.Queue[dict[str, Any] | None]:
-        subscriber: queue.Queue[dict[str, Any] | None] = queue.Queue()
+        subscriber: queue.Queue[dict[str, Any] | None] = queue.Queue(
+            maxsize=_SUBSCRIBER_QUEUE_MAXSIZE
+        )
         with self._lock:
             self._subscribers.append(subscriber)
         return subscriber
@@ -323,7 +357,19 @@ class EventBus:
         with self._lock:
             if subscriber in self._subscribers:
                 self._subscribers.remove(subscriber)
-        subscriber.put_nowait(None)
+        # Sentinellen skal ind selv hvis køen er fuld (ellers kaster put_nowait
+        # queue.Full og forbrugerens loop får aldrig stop-signalet).
+        try:
+            subscriber.put_nowait(None)
+        except queue.Full:
+            try:
+                subscriber.get_nowait()
+            except queue.Empty:
+                pass
+            try:
+                subscriber.put_nowait(None)
+            except queue.Full:
+                logger.warning("eventbus: kunne ikke levere stop-sentinel til fuld abonnent-kø")
 
     # ---- Writer thread -------------------------------------------------
 
@@ -467,21 +513,50 @@ class EventBus:
                 return 0
             try:
                 raa = path.read_text(encoding="utf-8")
-            except OSError:  # filen kan ikke læses — behandl den som tom
+            except OSError:  # filen kan ikke læses — næste drain forsøger igen
+                logger.warning(
+                    "eventbus-writer: kunne ikke læse dead-letter-filen %s", path, exc_info=True
+                )
                 return 0
             poster: list[dict[str, Any]] = []
+            korrupte: list[str] = []
             for linje in raa.splitlines():
                 if not linje.strip():
                     continue
                 try:
                     poster.append(json.loads(linje))
                 except (TypeError, ValueError):
-                    continue  # korrupt linje kan ikke genindlæses — spring den over
+                    korrupte.append(linje)
+            if korrupte:
+                # Linjerne kan ikke genindlæses, men omskrivningen nedenfor ville
+                # slette dem for altid. Karantænér dem FØR filen røres; fejler
+                # det, røres dead-letter-filen slet ikke.
+                try:
+                    with path.with_name(_DEAD_LETTER_CORRUPT_FILENAME).open(
+                        "a", encoding="utf-8"
+                    ) as fh:
+                        fh.write("\n".join(korrupte) + "\n")
+                except OSError:
+                    logger.warning(
+                        "eventbus-writer: %d korrupte dead-letter-linjer kunne ikke "
+                        "karantæneres — filen er urørt",
+                        len(korrupte),
+                        exc_info=True,
+                    )
+                    return 0
+                self._corrupt_total += len(korrupte)
+                logger.warning(
+                    "eventbus-writer: %d korrupte dead-letter-linjer flyttet til %s",
+                    len(korrupte),
+                    _DEAD_LETTER_CORRUPT_FILENAME,
+                )
             if not poster:
                 try:
                     path.write_text("", encoding="utf-8")
                 except OSError:  # kan ikke tømme filen nu — næste drain forsøger igen
-                    pass
+                    logger.warning(
+                        "eventbus-writer: kunne ikke tømme dead-letter-filen", exc_info=True
+                    )
                 return 0
 
             skrevet = 0
@@ -522,7 +597,8 @@ class EventBus:
             path = self._dead_letter_path()
             if not path.exists() or path.stat().st_size == 0:
                 return
-        except OSError:  # ingen fil eller stat — der er intet at dræne
+        except OSError:  # stat fejlede — kan skjule en fil med spillede events
+            logger.warning("eventbus-writer: stat af dead-letter-filen fejlede", exc_info=True)
             return
         try:
             antal = self._drain_dead_letter()
@@ -535,11 +611,26 @@ class EventBus:
     def dead_letter_stats(self) -> dict[str, Any]:
         """Tællere + filstørrelse — så «taber vi events?» er et tal, ikke en eftersøgning."""
         path = self._dead_letter_path()
+        stat_error = False
         try:
             pending = path.stat().st_size if path.exists() else 0
         except OSError:
             pending = 0
+            stat_error = True
+        with self._lock:
+            subscribers = list(self._subscribers)
+            subscriber_overflow = self._subscriber_overflow_total
+        with self._seq_lock:
+            dropped = self._dropped_total
+            causal_errors = self._causal_context_errors
         return {
+            "dropped_total": dropped,
+            "subscriber_overflow_total": subscriber_overflow,
+            "max_subscriber_queue_depth": max((s.qsize() for s in subscribers), default=0),
+            "subscriber_queue_maxsize": _SUBSCRIBER_QUEUE_MAXSIZE,
+            "causal_context_errors_total": causal_errors,
+            "corrupt_total": self._corrupt_total,
+            "stat_error": stat_error,
             "spilled_total": self._spilled_total,
             "drained_total": self._drained_total,
             "pending_bytes": pending,
@@ -624,8 +715,29 @@ class EventBus:
         for subscriber in subscribers:
             try:
                 subscriber.put_nowait(item)
+            except queue.Full:
+                # En slow/død abonnent må ikke stalle bussen — men tabet skal ses.
+                self._note_subscriber_overflow(subscriber, item)
             except Exception:
-                pass  # a slow subscriber should not stall the bus
+                logger.warning("eventbus: notifikation af abonnent fejlede", exc_info=True)
+
+    def _note_subscriber_overflow(
+        self, subscriber: queue.Queue[dict[str, Any] | None], item: dict[str, Any]
+    ) -> None:
+        with self._lock:
+            self._subscriber_overflow_total += 1
+            total = self._subscriber_overflow_total
+            nu = time.monotonic()
+            if self._last_overflow_log and nu - self._last_overflow_log < _OVERFLOW_LOG_INTERVAL_SECS:
+                return
+            self._last_overflow_log = nu
+        logger.warning(
+            "eventbus: abonnent-kø FULD (limit=%d) — dropper event kind=%s for én "
+            "abonnent (overflow_total=%d); forbrugeren er død eller for langsom",
+            _SUBSCRIBER_QUEUE_MAXSIZE,
+            item.get("kind"),
+            total,
+        )
 
     def _serialize_event(
         self,

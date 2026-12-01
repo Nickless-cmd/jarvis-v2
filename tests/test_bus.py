@@ -319,6 +319,7 @@ class TestPublishAndFlush:
         b._publish_seq = 0
         b._write_seq = 0
         b._pending = 0
+        b._dropped_total = 0
         b._writer_queue = queue.Queue(maxsize=1)
         b._writer_queue.put_nowait({"optaget": True})  # køen er nu fuld
 
@@ -749,3 +750,92 @@ class TestDeadLetter:
         assert efter["spilled_total"] == 2
         assert efter["drained_total"] == 2
         assert efter["pending_bytes"] == 0
+
+
+# ---------------------------------------------------------------------------
+# Tavse fejlveje (30/11-2026): drop-tæller, subscriber-overflow, korrupte linjer
+# ---------------------------------------------------------------------------
+
+
+class TestSilentFailurePaths:
+    def test_droppet_event_taelles_i_dead_letter_stats(self, event_bus, monkeypatch):
+        import core.eventbus.bus as bus_mod
+
+        b = event_bus
+        b.flush()
+        # Fuld kø uden at writer kan dræne: erstat midlertidigt med en fuld kø.
+        original = b._writer_queue
+        fuld = queue.Queue(maxsize=1)
+        fuld.put_nowait({"optaget": True})
+        monkeypatch.setattr(b, "_writer_queue", fuld)
+        try:
+            assert b.dead_letter_stats()["dropped_total"] == 0
+            assert b.publish("alpha.drop", {}) is None
+            assert b.publish("alpha.drop", {}) is None
+            assert b.dead_letter_stats()["dropped_total"] == 2
+        finally:
+            monkeypatch.setattr(b, "_writer_queue", original)
+        assert bus_mod  # modul importeret
+
+    def test_subscriber_overflow_taelles_logges_og_stalder_ikke(
+        self, event_bus, monkeypatch, caplog
+    ):
+        import core.eventbus.bus as bus_mod
+
+        monkeypatch.setattr(bus_mod, "_SUBSCRIBER_QUEUE_MAXSIZE", 2)
+        b = event_bus
+        sub = b.subscribe()
+        assert sub.maxsize == 2
+        with caplog.at_level("WARNING", logger="core.eventbus.bus"):
+            for i in range(5):
+                b._notify_subscribers({"kind": "alpha.x", "i": i})
+        assert sub.qsize() == 2
+        stats = b.dead_letter_stats()
+        assert stats["subscriber_overflow_total"] == 3
+        assert stats["max_subscriber_queue_depth"] == 2
+        assert any("abonnent-kø FULD" in r.getMessage() for r in caplog.records)
+
+    def test_unsubscribe_leverer_sentinel_til_fuld_koe(self, event_bus, monkeypatch):
+        import core.eventbus.bus as bus_mod
+
+        monkeypatch.setattr(bus_mod, "_SUBSCRIBER_QUEUE_MAXSIZE", 1)
+        sub = event_bus.subscribe()
+        event_bus._notify_subscribers({"kind": "alpha.x"})
+        event_bus.unsubscribe(sub)  # må ikke kaste queue.Full
+        assert sub.get_nowait() is None
+
+    def test_korrupt_dead_letter_linje_karantaenes_ikke_slettes(
+        self, event_bus, tmp_path, caplog
+    ):
+        fil = _dead_letter_fil(tmp_path / "jarvis.db")
+        god = json.dumps(
+            {
+                "kind": "alpha.god",
+                "payload": {},
+                "payload_json": "{}",
+                "created_at": "2026-11-30T00:00:00+00:00",
+                "caused_by": None,
+                "edge_kind": "triggered",
+            }
+        )
+        fil.write_text("{ikke json\n" + god + "\n", encoding="utf-8")
+        with caplog.at_level("WARNING", logger="core.eventbus.bus"):
+            assert event_bus._drain_dead_letter() == 1
+        karantaene = fil.with_name("eventbus_dead_letter.corrupt.jsonl")
+        assert "{ikke json" in karantaene.read_text(encoding="utf-8")
+        assert event_bus.dead_letter_stats()["corrupt_total"] == 1
+        assert any("korrupte" in r.getMessage() for r in caplog.records)
+
+    def test_get_current_event_fejl_logges_og_taelles(
+        self, event_bus, monkeypatch, caplog
+    ):
+        import core.eventbus.context as ctx
+
+        def _boom():
+            raise RuntimeError("ctx kaput")
+
+        monkeypatch.setattr(ctx, "get_current_event", _boom)
+        with caplog.at_level("WARNING", logger="core.eventbus.bus"):
+            event_bus.publish("alpha.ctx", {})
+        assert event_bus.dead_letter_stats()["causal_context_errors_total"] == 1
+        assert any("kausalkæden" in r.getMessage() for r in caplog.records)

@@ -142,7 +142,7 @@ _Én doer ind og ud af en godkendelse — Fase 4's sidste stykke._
 | function | `decide` | `(approval_id, *, approved, answered_by=…)` | Svar paa en godkendelse. Den ENE vej ind for enhver svarer. | [src](../../../core/services/approval_runtime.py#L356) |
 | function | `state` | `(approval_id)` | Hvad ved vi om dette kort? None hvis det ikke findes. | [src](../../../core/services/approval_runtime.py#L370) |
 | function | `sweep_expired` | `()` | Fjern udloebne kort. Returnerer hvad der blev fejet. | [src](../../../core/services/approval_runtime.py#L392) |
-| function | `build_approval_runtime_surface` | `()` | Mission Control-surface: hvilke godkendelses-kort venter lige nu? | [src](../../../core/services/approval_runtime.py#L421) |
+| function | `build_approval_runtime_surface` | `()` | Mission Control-surface: hvilke godkendelses-kort venter lige nu? | [src](../../../core/services/approval_runtime.py#L435) |
 
 ## `core/services/approval_state_surface.py`
 _Samlet flade for godkendelses- og samtykke-lagene — de build_*_surface ingen rute kaldte._

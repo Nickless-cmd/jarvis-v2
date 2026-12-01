@@ -182,6 +182,48 @@ def test_merge_deduplikerer_saa_en_gentagelse_ikke_bliver_to_poster():
     assert ud["recurring_mistakes"] == ["glemmer at køre suiten", "ny fejl"]
 
 
+def test_skabelonfyld_frarades_i_prompten():
+    """Prompten skal advare mod skabelonfyld — en post der bare gentager
+    svarets egne ord uden at beskrive en adfærd. Målt 1/12-2026: dommeren
+    skrev poster som «nævnte X» eller citerede svaret, uden at beskrive hvad
+    der gik galt."""
+    p = _prompt()
+    assert "SKABELONFYLD" in p and "ADFÆRD" in p
+
+
+def test_afvis_skabelonfyld_dropper_udklip_af_svaret():
+    """En post der er et ordret udklip af svaret er skabelonfyld og afvises.
+    En ægte post der beskriver en adfærd med egne ord består."""
+    from core.services.personality_vector import _afvis_skabelonfyld
+
+    svar = "Jeg gættede på kolonnenavnene i runtime_tasks før schemaet var læst."
+
+    # Ordret udklip af svaret → skabelonfyld, afvises.
+    assert _afvis_skabelonfyld(
+        ["gættede på kolonnenavnene i runtime_tasks"], svar
+    ) == []
+
+    # Ægte post med egne ord (deler ingen ord med svaret) → består.
+    assert _afvis_skabelonfyld(
+        ["Skrev til databasen uden at læse schemaet først"], svar
+    ) == ["Skrev til databasen uden at læse schemaet først"]
+
+    # Blanding: udklippet droppes, den ægte består.
+    assert _afvis_skabelonfyld(
+        ["gættede på kolonnenavnene", "Skrev til databasen uden at læse schemaet først"],
+        svar,
+    ) == ["Skrev til databasen uden at læse schemaet først"]
+
+
+def test_afvis_skabelonfyld_uden_svar_eller_poster_er_noop():
+    """Uden svar eller uden poster gør filteret intet — det må ikke kaste."""
+    from core.services.personality_vector import _afvis_skabelonfyld
+
+    assert _afvis_skabelonfyld(["en post"], "") == ["en post"]
+    assert _afvis_skabelonfyld([], "et svar") == []
+    assert _afvis_skabelonfyld("ikke en liste", "et svar") == []
+
+
 # ── Svaret naaede sjældent frem (målt 26/9-2026) ───────────────────────────
 
 

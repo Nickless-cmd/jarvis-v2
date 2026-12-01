@@ -1,3 +1,10 @@
+## 2026-12-01 — Valgt: H (fastholdt tempo) ved 80 %; afprøvet i den komplette Code Mode-præsentation
+
+**Valgt af Bjørn efter visuel afprøvning:** fast tempo ved 80 %, med den eksisterende bløde ordanimation. Konfigurationen er frosset (`valgt.mjs`, `docs/audits/2026-12-01-pacer-valgt-h80.md`, golden-spor for ti scenarier; `--tjek` fejler hvis motoren ændres).
+**Prøven** kører H 80 % gennem produktionsvejen (SSE → reducer → `MessageRow presentation="code"` → rundelinjer, efterladte runder, synteser, fold) via `vite.proeve.config.ts`, der kun i prøve-serveren erstatter `lib/usePacedBlocks`; ingen produktionsfil er ændret, Chat Mode er urørt.
+**MÅLT:** genafspilning af den optagede målstreng gennem motoren alene giver samme vist-længde som browseren (maks. 3–6 tegns afvigelse) i kort, lang og et nyt efterslæbs-scenarie: pacingen er upåvirket af rundelinjer, runder og fold. Tempoændring ≤ 1,6 % pr. frame, største DOM-hug 4–8 tegn (main Code-standard: 29–118).
+**ÅBENT:** når visningen er langsommere end leveringen, venter senere rundelinjer på teksten (`codeVisibleBlocks`): i efterslæbs-scenariet tegnes tre af fire runder først 4,5–4,8 s efter værktøjsstart og ses aldrig aktive (Chat Mode: de to sidste). Registreret, ikke rettet. Dokument: `docs/audits/2026-12-01-pacer-kode-proeve.md`.
+
 ## 2026-12-01 — H (fastholdt tempo): ét tempo fra første til sidste tegn (svar på D afdæmpet ved 65 %)
 
 **Tilbagemelding:** D afdæmpet ved 65 % starter sløvt, sætter farten op efter ca. 5 s og bremser til sidst. Målt: 30 → 188 → 32 tegn/s; **i midten kører «65 %» faktisk med 100 %**, og de sidste ca. 100 tegn tager 3 s.

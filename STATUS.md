@@ -1,3 +1,10 @@
+## 2026-12-01 — Chosen: H (hold tempo) at 80 %; tried in the complete Code Mode presentation
+
+- **Chosen by Bjørn after visual trial:** constant tempo at 80 %, keeping the existing soft word animation. Configuration frozen (`valgt.mjs`, `docs/audits/2026-12-01-pacer-valgt-h80.md`, golden traces for ten scenarios; `--tjek` fails if the engine changes).
+- **Trial:** H 80 % runs through the production path (SSE -> reducer -> `MessageRow presentation="code"` -> round lines, left-behind rounds, syntheses, fold) via `vite.proeve.config.ts`, which only in the trial server replaces `lib/usePacedBlocks`. No production file changed, Chat Mode untouched.
+- **Measured:** replaying the recorded target stream through the engine alone reproduces the browser's shown length (max 3-6 chars off) in short, long and a new backlog scenario: pacing is unaffected by round lines, rounds and fold. Tempo change <= 1.6 % per frame, largest DOM burst 4-8 chars (main Code-standard: 29-118).
+- **Open:** when display is slower than delivery, later round lines wait for the text (`codeVisibleBlocks`): in the backlog scenario three of four rounds are drawn 4.5-4.8 s after tool start and never seen active (Chat Mode: the last two). Recorded, not fixed. Doc: `docs/audits/2026-12-01-pacer-kode-proeve.md`.
+
 ## 2026-12-01 — H (hold tempo): one tempo from first to last character (answer to D damped at 65 %)
 
 - **Feedback:** D damped at 65 % starts sluggish, speeds up after ~5 s and brakes at the end. Measured 30 → 188 → 32 chars/s; **the middle actually runs at 100 %**, and the last ~100 characters take 3 s.

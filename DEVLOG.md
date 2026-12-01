@@ -1,3 +1,10 @@
+## 2026-12-01 — Autoritativ rundeidentitet: verificeret mod virkelige serverdata (intet implementeret)
+
+**origin/main er merget ind** (13 commits, bl.a. `tankeUndervejs`-vagten og fodnote-rettelsen). H 80 %, ordanimation og Chat Mode uændrede.
+**Runtime har identiteten ved fødslen:** første pas = runde 0, hver agentisk iteration publicerer `agentic_round_start{round}`; i 824 virkelige runs er `round` 1..N uden huller eller gentagelser (op til 38). Ledningen bærer den ikke: kun `round_complete` (efter udførelsen, med første kalds id). **Valg:** mint `round_id = <run>:round:<n>` ved kilden (to fødselssteder, ét kald hver), send `round_start`, stempl alle blokke/events i translatoren, bevar i reduceren, stempl gemte blokke.
+**Negativ kontrol mod optælling i reduceren:** replay giver 4 runder (rigtigt 2), manglende `round_complete` giver 1, afbrydelse kan ikke ses. **Gemt form:** 916 virkelige beskeder, 0 med `round_id`; efter et resultat følger tænkning 57 %, tekst 1 %, direkte nyt kald 42 % (tvetydigt: parallelt eller ny runde), så udledning for gamle beskeder er lossy og må mærkes `udledt`.
+**Ikke verificeret:** ingen live-SSE-trace optaget (kræver et ægte modelkald, ikke godkendt). Dokument: `docs/audits/2026-12-01-runde-identitet.md`. Implementering i fire afgrænsede commits er planlagt, ikke påbegyndt.
+
 ## 2026-12-01 — Kæden for rundeidentitet og thinking: server → SSE → reducer → blokmodel → præsentation (målt, intet implementeret)
 
 **H 80 % uændret; ingen produktionsfil, ingen acceleration, ingen delays, Chat Mode urørt.** Målt med serverens egen `translate_to_v2` på en syntetisk legacy-strøm (`docs/audits/data/2026-12-01-runde-kaede/`).

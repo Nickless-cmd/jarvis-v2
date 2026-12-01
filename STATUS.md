@@ -1,3 +1,10 @@
+## 2026-12-01 — Authoritative round identity verified against real server data (nothing implemented)
+
+- **origin/main merged in.** H 80 %, word animation and Chat Mode unchanged.
+- **Runtime has the identity at birth:** first pass = round 0, every agentic iteration publishes `agentic_round_start{round}`; in 824 real runs `round` is 1..N with no gaps or repeats (max 38). The wire carries none of it; only `round_complete` (after execution, first call's id). **Decision:** mint `round_id = <run>:round:<n>` at the source, emit `round_start`, stamp all blocks/events in the translator, keep it in the reducer, stamp persisted blocks.
+- **Negative control against counting in the reducer:** replay gives 4 rounds (truth 2), a missing `round_complete` gives 1, an interruption is invisible. **Persisted form:** 916 real messages, 0 with `round_id`; after a result comes thinking 57 %, text 1 %, a direct new call 42 % (ambiguous), so derivation for old messages is lossy and must be marked `derived`.
+- **Not verified:** no live SSE trace recorded (needs a real model call, not approved). Doc: `docs/audits/2026-12-01-runde-identitet.md`. Four scoped implementation commits planned, not started.
+
 ## 2026-12-01 — Round identity chain, server to presentation (measured, nothing implemented)
 
 - **H 80 % unchanged; no production file, acceleration, delays or Chat Mode change.** Measured with the server's own `translate_to_v2`.

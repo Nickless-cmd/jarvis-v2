@@ -196,3 +196,8 @@ ratchetens hukommelse. `soft.sim.mjs` simulerer Soft-pacerens rene ur (kører f�
 `kandidater.sim.mjs` kører 168 konfigurationer × 11 planer og tidskonstant-sweep, `kandidater.rapport.mjs` laver tabellerne med Chat som
 responsivitetsbudget, og `pacer-lab.html` viser kontrol, kandidater og den rigtige Chat-hook side om side på samme leveringsplan.
 Rapport: `docs/audits/2026-12-01-pacer-kandidater.md`.
+
+### Pacer-lab, fem varianter (1/12-2026)
+
+`pacer-lab.html` sammenligner Chat Mode, Main Code-standard, Soft (original) og SP10+R1+G06 / SP10+R2+G06 med samme tekst, leveringsplan, typografi og den faktiske
+`MarkdownRenderer`; standard er blind. `lab.mjs` bygger scenarier og tekst, `pacer-lab.verify.mjs` verificerer værktøjet i en rigtig browser. Dokument: `docs/audits/2026-12-01-pacer-lab.md`.

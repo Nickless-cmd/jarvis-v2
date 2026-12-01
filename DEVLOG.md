@@ -1,3 +1,10 @@
+## 2026-12-01 — Rundeidentitet: server-trace, fuld suite og koordinering med Jarvis
+
+**Server-trace optaget (isoleret):** frisk sandbox-config (egen `database_url`), `bwrap` med skrivebeskyttet filsystem undtagen sandbox, preflight før modelkaldet (stier i sandbox, skrivning til levende runtime/DB afvist), ét ægte DeepSeek-kald, to optagelser (`start_visible_run`+translator med ægte timing; den rigtige rute med persistens). Live og gemt har **samme `round_key` pr. blok**; Chromium: én rundenode for tænkning+tekst+kald, ingen remount, aktiv 2,65 s. Sandbox-nøgler slettet bagefter; den levende runtime er urørt.
+**Fuld suite:** Desk 505 filer/3881 tests grønne. Python 27200 bestået, **69 fejl/error — ikke grøn**: 61 fejler identisk på `origin/main` (`ec680b032`), 8 består i isolation. Intet skyldes branchen. Testernes tmp lå på `/media/projects/.claude-pytest-tmp` (ryddet bagefter; andres tmp rørt ikke).
+**Jarvis:** `23d4ad07a` merget (ligger i `skjulAktivRunde`-vejen, ikke brugt af autoritative runder). Hans fund `runtimeBlokke=paced` rettet (`blocks`, test for uafhængighed af viste tegn). Handover mod første synlige tegn er ikke ændret; kræver hans par-måling først.
+**Working steps:** `RundeTilstand.aktivitet` adskiller aktivitet fra identitet og beskrivelse; ikke implementeret (hans opgave). **Ingen aktivering.** Dokument: `docs/audits/2026-12-01-runde-implementering.md` §5–9.
+
 ## 2026-12-01 — Implementering af autoritativ rundeidentitet, commit 3–4 (ikke aktiveret)
 
 **Commit 3 (`2fc98679e`):** strukturen bygges af runtime `roundKey` (én linje, samme node og nøgle fra fødslen, tekst før første kald er arbejde), tilstanden læses af den komplette blokmodel (`runtimeBlokke`), visningens front styrer kun fremkomsten. Runder afsluttet bag fronten fremkommer afsluttede, uden foregiven aktivitet. Udledte runder uændret på den gamle vej; `tankeUndervejs` urørt for dem. Fire mutationer rødmarkeres af de nye tests.

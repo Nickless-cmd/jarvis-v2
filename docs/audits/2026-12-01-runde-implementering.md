@@ -40,19 +40,39 @@
 
 Runder født bag fronten fremkommer afsluttede (fx `tanke-mellem`/h80: aktiv, aktiv, afsluttet, afsluttet). Tænkningen er stadig usynlig mens den sker, hvis den ligger bag fronten (3067 af 4517 ms uden aktiv linje i `tanke-mellem`): det følger direkte af kravet om at den aktive linje først glider ind efter syntesens visuelle afslutning, og er ikke ændret af identiteten.
 
-## 5. Den virkelige server-trace: ikke optaget
+## 5. Den virkelige server-trace (optaget 1/12-2026)
 
-Isolationen er verificeret, men trace'en er ikke taget:
+Dokumenteret i `docs/audits/data/2026-12-01-server-trace/` (scripts, optagelser, `preflight.txt`, sammenligning).
 
-- `HOME=<sandbox>` flytter `JARVIS_HOME`, `STATE_DIR`, `runtime.json` og `state_store` til sandboxen (målt). `bwrap --ro-bind` af den levende `~/.jarvis-v2` gør skrivning dertil umulig (målt: «Read-only file system»), mens sandboxen er skrivbar. Isolationen er altså tilstrækkelig, også mod de absolutte `/home/bs/.jarvis-v2`-stier i koden (kun læsning).
-- **Fælde fundet:** den levende `runtime.json` har `database_url = sqlite:////home/bs/.jarvis-v2/state/jarvis.db` (absolut). En kopi af den config ville pege sandboxen på den levende database. Sandbox-config skal derfor skrives frisk med egen `database_url`.
-- Det der mangler: en sandbox-config med visible-model, provider-router og ét provider-nøgle-felt (kopieret ind i sandboxen, aldrig udskrevet), en frisk DB med bootstrap, identitetsfiler, API-auth, et prompt der udløser ét harmløst værktøjskald, og optagelse af legacy-events → SSE → reducer → gemte blokke → Chromium. Det er ikke gjort, og der er ikke faldet tilbage til den levende runtime.
-- Konsekvens: **ingen aktivering i drift** før trace'en er optaget og sammenholdt.
+**Isolation (verificeret før modelkaldet).** `trace_prepare.py` skriver en FRISK sandbox-`runtime.json` med egen `database_url` (den levende har en absolut sti til den levende DB) og kopierer kun én provider-nøgle (aldrig udskrevet). `trace_run.sh` kører i `bwrap` med hele filsystemet skrivebeskyttet undtagen sandboxen og uddata (tom `/tmp`), og `trace_preflight.py` fejler hvis noget peger på den levende runtime. Målt: `JARVIS_HOME`, `STATE_DIR`, `runtime.json` og `database_url` i sandboxen; skrivning til den levende runtime og DB afvist («Read-only file system»); levende DB uændret (`stat` før/efter). Nøgle-kopierne i sandboxen er slettet efter kørslen. Intet blev rørt i den levende runtime.
+
+**Ét afgrænset ægte modelkald** (DeepSeek `deepseek-reasoner`, prompt: kør `echo hej`), to optagelser:
+
+- `run3` (`start_visible_run` → legacy → `translate_to_v2`, ægte timing): tænkning → tekst → `bash` → `round_complete` → `round_start` → tekst. Alle blokke bærer `round_key`; `round_complete` og `round_start` bærer den. Turen endte `failed` fordi sandbox-DB'en manglede de tabeller `app`-bootstrap opretter (ikke en følge af identiteten).
+- `run5` (den rigtige rute `POST /chat/stream/v2` med lifespan, session og persistens): runde 0 = `tool_use`+resultat, runde 1 = tænkning + slutsvar. Gemt besked: samme `round_key` på tænkning, tekst, kald og resultat.
+
+**Sammenligning live (reducer) mod gemt (`foldToolResults`)** på `run5`: runde pr. blok **identisk**; præsentationsstruktur identisk når det gemte `progress`-spor (findes kun gemt) ses bort fra. På `run3`: `runde[thinking,tool_use] | syntese | syntese`, én rundenode for tænkning + tekst + kald i runde 0.
+**Chromium** (afspilning af optagelsen gennem produktionsvejen, `trace.afspil.mjs`): `run3` giver én node `runde:<run>:round:0`, aktiv 2,65 s fra tænkningen begynder til runde 1's tekst, label «Tænker» → «Skriv hej til terminalen», ingen remount, identisk uden pacing og med H 80 %. `run5` har ingen brugbar timing (TestClient bufferer strømmen).
+Begrænsning: kun to korte ture og ét modelkald (intet `thinking → tekst → thinking → kald` i samme runde fra en rigtig model; den sekvens er dækket af DOM-tests og scriptede kørsler). 8 sekunder før første token er ren modellatens.
 
 ## 6. Tests
 
-Målrettet (efter aftale; den fulde python-suite er IKKE kørt til ende, se nedenfor):
+| suite | resultat |
+|---|---|
+| Desk (hele, endelig commit) | **505 filer / 3881 tests bestået**, 13 filer skippet, `tsc` rent |
+| Python (hele, 37 min, `TMPDIR`/`--basetemp` på `/media/projects/.claude-pytest-tmp`, kun egne filer ryddet) | **27200 bestået, 68 fejlet, 1 fejl** — **ikke grøn** |
 
-- Python, berørte områder (round identity, SSE v2-translator, accumulator, blokbygger, lifecycle-stream, first-pass-resultater, detached run, auto-continuation): **193 bestået, 1 xfail**.
-- Desk `src/lib` og `src/components/rich`: **272 filer / 2367 tests bestået**; hele Desk-suiten (505 filer, 3878 tests) var grøn før de sidste harness-ændringer. `tsc` rent.
-- **Fuld python-suite: ikke kørt til ende.** Et forsøg med `-x -n 4` fejlede (årsag tabt, log overskrevet) og et sekventielt forsøg viste `F`/`E` ved ca. 67 % samtidig med at `/tmp` løb tør for kvote (suiten skriver flere GB). Fejlene er uundersøgte og kan skyldes kvoten. Under oprydningen blev `/tmp/pytest-of-bs` slettet; der kørte ingen andre pytest-processer. Suiten skal køres, før noget aktiveres.
+Fordelingen af de 69 (`docs/audits/data/2026-12-01-fuld-suite/`): **61 fejler identisk på nuværende `origin/main` (`ec680b032`)** uden mine ændringer (bl.a. `test_visible_delivery_runtime`, `test_genoptag_afbrudte_koersler`, `test_document_create_tools`, `test_agent_worker_main`, `test_aktiv_session_vagten`); **8 fejler kun i den fulde kørsel og består i isolation** på min branch (115 bestået) — afhængige af tilstand fra den fulde kørsel eller netværk, ikke af identiteten. De 6 uafhængige fejl fra den afbrudte første kørsel er de samme som på main. De berørte suiter (round identity, SSE v2, accumulator, blokbygger, lifecycle-stream, first-pass-resultater, detached run, auto-continuation) er grønne (193 bestået).
+**Fuld grøn CI er derfor ikke opnået**, men ingen af de 69 skyldes denne branch.
+
+## 7. Koordinering med Jarvis
+
+Jarvis' rettelse `23d4ad07a` (tomme tekstblokke, tidligere synteses efterslæb) ligger i `skjulAktivRunde`-vejen og er merget; autoritative runder bruger ikke den vej. Hans gennemgang (`ec680b032`) fandt at `runtimeBlokke={paced}` bandt tilstanden til pacerens cursor: rettet (`blocks` er nu den komplette modtagne strøm; en test viser at tilstanden kun afhænger af hvilke blokke der findes, ikke af hvor meget tekst der er vist). Hans præcisering om **overdragelsens timing** (første modtagne tegn / første synlige tegn / afvikling) er ikke implementeret: i dag lukker en autoritativ runde, når dens efterfølger *findes* i runtime; det kan være tidligere end syntesens første synlige tegn. Det skal måles som par (hans opgave) før reglen ændres; modellen har det der skal til (`efterfoelgerFindes`, `aktivitet`, blokindeks), og visningens front kendes i `RaekkeTranskript` (`blocks` = det viste præfiks).
+
+## 8. Working steps (separat opgave, ikke implementeret)
+
+Modellen adskiller nu **identitet** (`noegle`), **aktivitet** (`RundeTilstand.aktivitet`: tænker / værktøj / venter / færdig / afbrudt) og **beskrivelse** (udledes af præsentationen af kald, `working_step` og etiket, ikke af modellen). Den ønskede nutid → datid kræver kun at beskrivelsen skifter ved `aktivitet === 'faerdig'`; ingen af de tre rører nøglen eller noden.
+
+## 9. Resterende begrænsninger og afvigelser
+
+Fuld Python-suite er ikke grøn (69 uden relation til branchen, se §6). Tænkning bag fronten er usynlig mens den sker (følger af kravet om at linjen glider ind efter syntesen). Handover er knyttet til efterfølgerens *eksistens*, ikke dens første synlige tegn (§7). Kun ét ægte modelkald er optaget. Ingen aktivering i drift.

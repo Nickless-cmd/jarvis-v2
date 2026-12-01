@@ -110,7 +110,7 @@ describe('aktivitet er adskilt fra identitet og beskrivelse', () => {
 
 describe('tilstanden afhænger af hvilke blokke der findes, ikke af hvor meget tekst der er vist', () => {
   it('pacet (afkortet) og komplet tekst giver identisk rundetilstand for alle præfikser', () => {
-    const fuld: ContentBlock[] = [tænk(R(0), 1), tekst(R(0), 'Jeg læser filen og finder fejlen'), kald('c0', R(0), { roundComplete: true }), tænk(R(1)), tekst(R(1), 'Næste syntese')]
+    const fuld: ContentBlock[] = [tænk(R(0), 1), { ...tekst(R(0)), text: 'Jeg læser filen og finder fejlen' } as ContentBlock, kald('c0', R(0), { roundComplete: true }), tænk(R(1)), { ...tekst(R(1)), text: 'Næste syntese' } as ContentBlock]
     const afkortet = (n: number) => fuld.map((b) => (b.type === 'text' ? { ...b, text: b.text.slice(0, n) } : b))
     for (const n of [0, 3, 12, 99]) expect(rundeTilstande(afkortet(n), true)).toEqual(rundeTilstande(fuld, true))
   })

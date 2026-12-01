@@ -1,3 +1,9 @@
+## 2026-12-01 — Round identity: server trace, full suite, coordination with Jarvis
+
+- **Isolated server trace recorded:** fresh sandbox config, read-only `bwrap`, preflight before the model call, one real DeepSeek call, two recordings (translator with real timing; the real route with persistence). Live and persisted carry the **same `round_key` per block**; Chromium shows one round node for thinking+text+call, no remount. Sandbox keys deleted; live runtime untouched.
+- **Full suite:** Desk 505 files/3881 tests green. Python 27200 passed, **69 failures/errors, not green**: 61 fail identically on `origin/main` (`ec680b032`), 8 pass in isolation. None caused by the branch.
+- **Jarvis:** `23d4ad07a` merged; his `runtimeBlokke=paced` finding fixed (`blocks`). Handover vs first visible character unchanged pending his paired measurement. `RundeTilstand.aktivitet` separates activity from identity/description for his working-steps task. **No activation.**
+
 ## 2026-12-01 — Authoritative round identity: commits 3-4 (not activated)
 
 - **Commit 3 (`2fc98679e`):** structure built from runtime `roundKey` (one line, same node/key from birth; text before the first call is work); state read from the complete block model; the visual front only governs appearance. Rounds finished behind the front appear finished, no fake activity. Derived rounds keep the old path; `tankeUndervejs` untouched for them. Four mutations are caught by the new tests.

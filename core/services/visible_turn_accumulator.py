@@ -83,6 +83,12 @@ class TurnAccumulator:
     forced_tool_ids: set[str] = field(default_factory=set)
     _segment_open: bool = False
     _thinking_open: bool = False
+    #: Autoritativ rundeidentitet (`visible_round_identity`). `round_key` er den aktuelle runde;
+    #: segmentnøglerne er parallelle med `text_segments`/`thinking_segments` og sættes ved fødslen.
+    round_key: str | None = None
+    rounds_begun: list[str] = field(default_factory=list)
+    text_segment_keys: list[str | None] = field(default_factory=list)
+    thinking_segment_keys: list[str | None] = field(default_factory=list)
 
     # Live lifecycle v2 (opt-in): kildeordens-arbejdsprojektion og en separat
     # committet leveringstekst. Slukket som standard, så den etablerede
@@ -92,10 +98,24 @@ class TurnAccumulator:
     delivery_status: str = 'work'
     _work_projection: object = field(default=None, repr=False)
 
+    def begin_round(self, key: str) -> bool:
+        """Fødsel af en runde. Idempotent: en kendt runde returnerer False og flytter intet."""
+        if key in self.rounds_begun:
+            return False
+        self.rounds_begun.append(key)
+        self.round_key = key
+        # Tekst og tænkning lukkes af rundegrænsen: intet segment krydser en runde.
+        self._segment_open = False
+        self._luk_tanketid()
+        if self._work_projection is not None:
+            self._work_projection.round_key = key
+        return True
+
     def _content(self):
         if self._work_projection is None:
             from core.services.visible_content_phases import WorkContentProjection
             self._work_projection = WorkContentProjection()
+            self._work_projection.round_key = self.round_key
         return self._work_projection
 
     # ── tekst ────────────────────────────────────────────────────────────
@@ -113,6 +133,7 @@ class TurnAccumulator:
             self.text_segments[-1] += chunk
         else:
             self.text_segments.append(chunk)
+            self.text_segment_keys.append(self.round_key)
             self._segment_open = True
 
     def close_segment(self) -> None:
@@ -163,6 +184,7 @@ class TurnAccumulator:
                 fn = (tc.get("function") or {}) if isinstance(tc, dict) else {}
                 _tid = str((tc.get("id") if isinstance(tc, dict) else "") or "")
                 self.tool_calls.append({
+                    **({"round_key": self.round_key} if self.round_key else {}),
                     "id": _tid,
                     "name": str(
                         fn.get("name")
@@ -186,6 +208,7 @@ class TurnAccumulator:
             for r in (results or []):
                 fejl = er_fejlstatus(getattr(r, "status", ""))
                 self.tool_results.append({
+                    **({"round_key": self.round_key} if self.round_key else {}),
                     "tool_use_id": str(getattr(r, "tool_call_id", "") or ""),
                     "status": "error" if fejl else "done",
                     "content": str(getattr(r, "content", "") or ""),
@@ -290,6 +313,7 @@ class TurnAccumulator:
         nu = self._nu()
         if not self._thinking_open:
             self.thinking_segments.append("")
+            self.thinking_segment_keys.append(self.round_key)
             self.thinking_times.append([nu, nu])
             self.interleave.append("think")
             self._thinking_open = True
@@ -379,6 +403,8 @@ class TurnAccumulator:
             text_segments=self.text_segments,
             thinking_segments=self.thinking_segments,
             thinking_seconds=self.thinking_seconds(),
+            text_segment_keys=self.text_segment_keys,
+            thinking_segment_keys=self.thinking_segment_keys,
         )
         # Etiketterne SIDST blandt arbejdet, men FØR det sidste svar.
         #

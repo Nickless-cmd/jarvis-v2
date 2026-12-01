@@ -95,6 +95,13 @@ class WorkContentProjection:
         self.parser = ContentPhaseStream()
         self.text_index: int | None = None
         self.thinking_index: int | None = None
+        #: Autoritativ rundeidentitet (sættes af `TurnAccumulator.begin_round`); stemples på nye blokke.
+        self.round_key: str | None = None
+
+    def _stamp(self, block: dict) -> dict:
+        if self.round_key:
+            block['round_key'] = self.round_key
+        return block
 
     def _append(self, parts: list[tuple[str, str]]) -> None:
         for phase, text in parts:
@@ -105,7 +112,7 @@ class WorkContentProjection:
                 block['text'] += text
             else:
                 self.text_index = len(self.blocks)
-                self.blocks.append({'type':'text', 'text':text, 'phase':phase})
+                self.blocks.append(self._stamp({'type':'text', 'text':text, 'phase':phase}))
 
     def add_text(self, text: str) -> None:
         self.thinking_index = None
@@ -134,14 +141,14 @@ class WorkContentProjection:
                 arguments = {}
         tid = str(call['id'])
         if not any(block.get('type') == 'tool_use' and block.get('id') == tid for block in self.blocks):
-            self.blocks.append({'type':'tool_use', 'id':tid,
+            self.blocks.append(self._stamp({'type':'tool_use', 'id':tid,
                 'name':str(function.get('name') or call.get('name') or 'tool'),
-                'input':arguments if isinstance(arguments, dict) else {}})
+                'input':arguments if isinstance(arguments, dict) else {}}))
 
     def add_thinking(self, text: str) -> None:
         if self.thinking_index is None:
             self.thinking_index = len(self.blocks)
-            self.blocks.append({'type':'thinking', 'thinking':''})
+            self.blocks.append(self._stamp({'type':'thinking', 'thinking':''}))
         self.blocks[self.thinking_index]['thinking'] += text
 
     def settle_tools(self, calls: list[dict], results: list[dict]) -> None:
@@ -157,7 +164,7 @@ class WorkContentProjection:
             tid = result.get('tool_use_id')
             block = next((b for b in self.blocks if b.get('type') == 'tool_result' and b.get('tool_use_id') == tid), None)
             if block is None:
-                self.blocks.append({'type':'tool_result', **result})
+                self.blocks.append(self._stamp({'type':'tool_result', **result}))
             else:
                 block.update(result)
 

@@ -49,7 +49,7 @@ def work_content_stream(function):
                 if committed and (event in ('tool_call', 'tool_result', 'round_complete') or
                                   (event == 'working_step' and payload.get('er_vaerktoej'))):
                     raise RuntimeError('tool work emitted after runtime delivery commitment')
-                reset = event in ('delivery_committed', 'done', 'round_complete') or (
+                reset = event in ('delivery_committed', 'done', 'round_complete', 'round_start') or (
                     event == 'working_step' and (payload.get('er_vaerktoej') or
                         (payload.get('action') == 'thinking' and not payload.get('tool_id'))))
                 if reset:

@@ -30,6 +30,16 @@ def round_complete(run_id: str, calls: list[dict]) -> str:
     })
 
 
+def round_start(run_id: str, round_key: str, index: int) -> str:
+    """Runtime-ejet fødsel af en runde (se `visible_round_identity`).
+
+    Additiv: ældre klienter pakker ukendte events som `system_event(kind=round_start)` og ignorerer
+    dem. `round_complete.round_id` er uændret (første kalds id); den autoritative identitet er
+    `round_key`, som translatoren stempler på blokkene og på `round_complete`.
+    """
+    return _sse("round_start", {"run_id": run_id, "round_key": round_key, "round_index": int(index)})
+
+
 def explicit_answer_stream(function):
     """Turn the model's marker into one boundary event for every channel.
 
@@ -78,6 +88,10 @@ def explicit_answer_stream(function):
                 # A new model round starts a new prose line even when the
                 # previous synthesis had no trailing newline. Never carry a
                 # half marker or a code-fence context across tool boundaries.
+                if event == "round_start":
+                    for part in encode(scanner.flush(), {"type": "delta", "run_id": run_id}):
+                        yield part
+                    scanner.reset_round()
                 if event == "working_step":
                     payload = json.loads(raw)
                     if payload.get("action") == "thinking" and not payload.get("tool_id"):

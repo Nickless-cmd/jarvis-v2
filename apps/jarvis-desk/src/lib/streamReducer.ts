@@ -463,6 +463,9 @@ export function streamReducer(state: StreamState, event: StreamEvent): StreamSta
       // end fødslen. Den kan ikke udledes af teksten (den vokser), af `phase`
       // (kan sættes senere) eller af positionen i den projicerede liste (huller
       // udfyldes, og en skill-flade kan præpendes).
+      // Rundeidentiteten er autoritativ og ÆNDRES ALDRIG: en replay af samme blok (genforbindelse) beholder den
+      // runde blokken blev født i, også hvis framen skulle bære en anden.
+      const rundeNoegle = (forrige && 'roundKey' in forrige && forrige.roundKey) || ('round_key' in cb ? cb.round_key : undefined)
       const arvetBlokId = forrige && 'blokId' in forrige && forrige.blokId ? forrige.blokId : null
       const blokId = arvetBlokId ?? `b${state.blokTaeller}`
       const blokTaeller = arvetBlokId ? state.blokTaeller : state.blokTaeller + 1
@@ -471,10 +474,12 @@ export function streamReducer(state: StreamState, event: StreamEvent): StreamSta
         ...(cb.code_answer_protocol === 1 ? { code_answer_protocol: 1 } : {}),
         ...(cb.code_answer_start ? { code_answer_start: true } : {}),
         ...(cb.delivery ? { delivery: cb.delivery } : {}),
+        ...(rundeNoegle ? { roundKey: rundeNoegle } : {}),
       }
       else if (cb.type === 'thinking') blocks[event.index] = {
         type: 'thinking', thinking: cb.thinking ?? '', blokId,
         startet: forrige && forrige.type === 'thinking' && forrige.startet != null ? forrige.startet : nu,
+        ...(rundeNoegle ? { roundKey: rundeNoegle } : {}),
       }
       else if (cb.type === 'tool_use') {
         // Et medie-kald bliver sin EGEN part, ikke en værktøjslinje i
@@ -502,6 +507,7 @@ export function streamReducer(state: StreamState, event: StreamEvent): StreamSta
           blocks[event.index] = {
             type: 'tool_use', id: cb.id, name: cb.name, input, partialJson: '', status: 'running',
             startet: forrige && forrige.type === 'tool_use' && forrige.startet != null ? forrige.startet : nu,
+            ...(rundeNoegle ? { roundKey: rundeNoegle } : {}),
           }
         }
       }

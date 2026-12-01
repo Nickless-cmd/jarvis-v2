@@ -25,10 +25,10 @@ export interface ContentBlockStartEvent {
   type: 'content_block_start'
   index: number
   content_block:
-    | { type: 'text'; text: string; phase?: AssistantTextPhase; code_answer_protocol?: number; code_answer_start?: boolean; delivery?: 'terminal' }
-    | { type: 'thinking'; thinking: string }
-    | { type: 'tool_use'; id: string; name: string; input: Record<string, unknown> }
-    | { type: 'tool_result'; tool_use_id: string; status: string; content: string; is_error?: boolean }
+    | { type: 'text'; text: string; phase?: AssistantTextPhase; code_answer_protocol?: number; code_answer_start?: boolean; delivery?: 'terminal'; round_key?: string }
+    | { type: 'thinking'; thinking: string; round_key?: string }
+    | { type: 'tool_use'; id: string; name: string; input: Record<string, unknown>; round_key?: string }
+    | { type: 'tool_result'; tool_use_id: string; status: string; content: string; is_error?: boolean; round_key?: string }
     // Billede UNDER kørslen (27/9-2026). Samme konvolut som `tool_result`:
     // ingen ny event-type, kun en blok mere `content_block_start` kan bære.
     // LIVE har den `src` (data-URL) og tegnes straks; er billedet for stort
@@ -185,7 +185,7 @@ export type ContentBlock =
    * forskubber sig når huller udfyldes eller en skill-flade præpendes.
    * Persisterede blokke har den ikke — deres liste er til gengæld frossen.
    */
-  | { type: 'text'; text: string; phase?: AssistantTextPhase; code_answer_start?: boolean; code_answer_protocol?: number; blokId?: string; delivery?: 'terminal' }
+  | { type: 'text'; text: string; phase?: AssistantTextPhase; code_answer_start?: boolean; code_answer_protocol?: number; blokId?: string; delivery?: 'terminal'; roundKey?: string }
   /**
    * `seconds`: målt varighed. Gemte beskeder har serverens tal; live sætter
    * reduceren den, når næste blok starter. `startet`: klientens ur da blokken
@@ -193,7 +193,7 @@ export type ContentBlock =
    * når runderne grupperes eller svaret bliver færdigt, og så startede uret
    * forfra og «Tænkte i xx s» forsvandt (Bjørn 17/9-2026).
    */
-  | { type: 'thinking'; thinking: string; seconds?: number; startet?: number; blokId?: string }
+  | { type: 'thinking'; thinking: string; seconds?: number; startet?: number; blokId?: string; roundKey?: string }
   | { type: 'skill_surface'; matches: SkillMatchInfo[]; primary: boolean }
   /**
    * Et godkendelses-kort, flettet ind i den TUR det hoerte til (31/10-2026).
@@ -233,8 +233,11 @@ export type ContentBlock =
       /** Runden er afsluttet — projiceret paa vaerktoejs-identitet, ikke status. */
       roundComplete?: boolean
       /** Runde-identitet projiceret af reduceren; lader tidslinjen gruppere uden
-       *  at gaette ud fra raekkefoelge eller status. */
+       *  at gaette ud fra raekkefoelge eller status. (Aldrig sat; erstattet af `roundKey`.) */
       roundId?: string
+      /** AUTORITATIV rundeidentitet fra runtime (`<run>:round:<n>`), stemplet ved blokkens fødsel
+       *  og bevaret gennem persistens. Fraværende på ældre servere/beskeder. */
+      roundKey?: string
       result?: string
       /** Flygtigt terminal-output mens kaldet kører. Slutresultatet er stadig
        *  kanonisk og rydder disse felter ved settlement. */

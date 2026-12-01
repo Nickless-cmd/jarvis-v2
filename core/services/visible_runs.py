@@ -1626,6 +1626,11 @@ async def _stream_visible_run(
                 "origin": str(getattr(run, "origin", "") or ""),
             },
         )
+        # Rundens fødsel (autoritativ identitet, se visible_round_identity): første pas er runde 0.
+        from core.services.visible_round_identity import begin_round as _begin_round
+        _rf = _begin_round(run.run_id, _turn, 0)
+        if _rf:
+            yield _rf
         yield _sse(
             "working_step",
             {
@@ -2704,6 +2709,11 @@ async def _stream_visible_run(
                         run_id=run.run_id, round_num=_agentic_round + 1,
                     )
                     _set_round_ctx(_round_event_id)
+                    # Samme runde-tal som `agentic_round_start`: iteration i er runde i+1 (første pas er 0).
+                    from core.services.visible_round_identity import begin_round as _begin_round
+                    _rf = _begin_round(run.run_id, _turn, _agentic_round + 1)
+                    if _rf:
+                        yield _rf
                     # Measure inter-round gap: tid fra forrige round-end til
                     # at this round actually starts LLM work. Bjørn
                     # observed May 7 that the gap sometimes feels very

@@ -14,7 +14,7 @@ export function foldToolResults(blocks: Array<Record<string, unknown>>): Content
   for (const b of blocks || []) {
     if (b.type === 'tool_use') {
       idxById.set(String(b.id), out.length)
-      out.push({ type: 'tool_use', id: String(b.id), name: String(b.name ?? ''), input: (b.input as Record<string, unknown>) ?? {}, status: 'running' })
+      out.push({ type: 'tool_use', id: String(b.id), name: String(b.name ?? ''), input: (b.input as Record<string, unknown>) ?? {}, status: 'running', ...(typeof b.round_key === 'string' && b.round_key ? { roundKey: b.round_key } : {}) })
     } else if (b.type === 'tool_result') {
       const at = idxById.get(String(b.tool_use_id))
       if (at === undefined) {
@@ -52,7 +52,8 @@ export function foldToolResults(blocks: Array<Record<string, unknown>>): Content
         ? b.phase : undefined
       out.push({ type: 'text', text: String(b.text ?? ''), ...(phase ? { phase } : {}),
         ...(b.code_answer_start === true ? { code_answer_start: true } : {}),
-        ...(b.code_answer_protocol === 1 ? { code_answer_protocol: 1 } : {}) })
+        ...(b.code_answer_protocol === 1 ? { code_answer_protocol: 1 } : {}),
+        ...(typeof b.round_key === 'string' && b.round_key ? { roundKey: b.round_key } : {}) })
     } else if (b.type === 'thinking') {
       // Gemte tanke-blokke hedder `text`, ikke `thinking` (visible_turn_blocks).
       // Kun `thinking` blev læst, så en tanke var ALTID tom efter reload.
@@ -60,6 +61,7 @@ export function foldToolResults(blocks: Array<Record<string, unknown>>): Content
         type: 'thinking',
         thinking: String(b.thinking ?? b.text ?? ''),
         ...(typeof b.seconds === 'number' ? { seconds: b.seconds } : {}),
+        ...(typeof b.round_key === 'string' && b.round_key ? { roundKey: b.round_key } : {}),
       })
     } else if (b.type === 'skill_surface' && Array.isArray(b.matches)) {
       // Skills runtimen lagde i prompten (gemt først i turen).

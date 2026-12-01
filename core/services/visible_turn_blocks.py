@@ -169,6 +169,8 @@ def _build_turn_blocks(
     text_segments: list[str] | None = None,
     thinking_segments: list[str] | None = None,
     thinking_seconds: list | None = None,
+    text_segment_keys: list | None = None,
+    thinking_segment_keys: list | None = None,
 ) -> list[dict]:
     """Byg den kanoniske content-blok-array for en assistant-tur (spec §4).
 
@@ -232,21 +234,30 @@ def _build_turn_blocks(
         # Segmenter: ét pr. text-markør, i rækkefølge. Er de der, placeres hvert
         # segment hvor det hørte hjemme — det er dét der genskaber
         # fortælling → værktøj → fortælling.
-        segments = [s for s in (text_segments or []) if str(s or "").strip()]
+        _sn = list(text_segment_keys or [])
+        _sn += [None] * (len(text_segments or []) - len(_sn))
+        _seg_par = [(s, k) for s, k in zip(text_segments or [], _sn) if str(s or "").strip()]
+        segments = [s for s, _k in _seg_par]
+        segment_keys = [k for _s, k in _seg_par]
         seg_i = 0
         # Tid og tekst holdes PARVIS. Filtrerer man kun teksterne, skrider
         # indekset, og tanke nr. 3 faar tanke nr. 2's varighed.
+        _tn = list(thinking_segment_keys or [])
+        _tn += [None] * (len(thinking_segments or []) - len(_tn))
         _par = list(zip(
             thinking_segments or [],
             (thinking_seconds or []) + [None] * len(thinking_segments or []),
+            _tn,
         ))
-        tanker = [(t, sek) for t, sek in _par if str(t or "").strip()]
+        tanker = [(t, sek) for t, sek, _k in _par if str(t or "").strip()]
+        tanke_keys = [k for t, _sek, k in _par if str(t or "").strip()]
         tank_i = 0
         for idx, kind in enumerate(deduped):
             if kind == "text":
                 if segments:
                     if seg_i < len(segments):
-                        blocks.append({"type": "text", "text": segments[seg_i].strip()})
+                        blocks.append({"type": "text", "text": segments[seg_i].strip(),
+                                       **({"round_key": segment_keys[seg_i]} if segment_keys[seg_i] else {})})
                         seg_i += 1
                         text_placed = True
                 elif not text_placed and clean and idx == last_text_idx:
@@ -254,7 +265,10 @@ def _build_turn_blocks(
                     text_placed = True
             elif kind == "think":
                 if tank_i < len(tanker):
-                    blocks.append(_tanke_blok(tanker[tank_i]))
+                    _tb = _tanke_blok(tanker[tank_i])
+                    if tanke_keys[tank_i]:
+                        _tb["round_key"] = tanke_keys[tank_i]
+                    blocks.append(_tb)
                     tank_i += 1
             elif kind == "tool":
                 if pi < len(tool_pairs):
@@ -265,11 +279,13 @@ def _build_turn_blocks(
                         "id": tid,
                         "name": str(tc.get("name") or ""),
                         "input": tc.get("input") or {},
+                        **({"round_key": tc["round_key"]} if tc.get("round_key") else {}),
                     })
                     r = results_by_id.get(tid)
                     if r is not None:
                         status = str(r.get("status") or "done")
                         blocks.append({
+                            **({"round_key": r["round_key"]} if r.get("round_key") else {}),
                             "type": "tool_result",
                             "tool_use_id": tid,
                             "status": "error" if (r.get("is_error") or status == "error") else "done",
@@ -283,11 +299,13 @@ def _build_turn_blocks(
             tc = tool_pairs[pi]
             tid = str(tc.get("id") or "")
             blocks.append({"type": "tool_use", "id": tid,
-                           "name": str(tc.get("name") or ""), "input": tc.get("input") or {}})
+                           "name": str(tc.get("name") or ""), "input": tc.get("input") or {},
+                           **({"round_key": tc["round_key"]} if tc.get("round_key") else {})})
             r = results_by_id.get(tid)
             if r is not None:
                 status = str(r.get("status") or "done")
                 blocks.append({
+                    **({"round_key": r["round_key"]} if r.get("round_key") else {}),
                     "type": "tool_result", "tool_use_id": tid,
                     "status": "error" if (r.get("is_error") or status == "error") else "done",
                     "content": str(r.get("content") or ""), "is_error": bool(r.get("is_error")),
@@ -295,7 +313,10 @@ def _build_turn_blocks(
             pi += 1
         # Rester: tanker der ikke fik en markør må ikke tabes.
         while tank_i < len(tanker):
-            blocks.append(_tanke_blok(tanker[tank_i]))
+            _tb = _tanke_blok(tanker[tank_i])
+            if tanke_keys[tank_i]:
+                _tb["round_key"] = tanke_keys[tank_i]
+            blocks.append(_tb)
             tank_i += 1
         # Rester: segmenter der ikke fik en markør må ikke tabes.
         if segments:
@@ -323,11 +344,13 @@ def _build_turn_blocks(
                 "id": tid,
                 "name": str(tc.get("name") or ""),
                 "input": tc.get("input") or {},
+                **({"round_key": tc["round_key"]} if tc.get("round_key") else {}),
             })
             r = results_by_id.get(tid)
             if r is not None:
                 status = str(r.get("status") or "done")
                 blocks.append({
+                    **({"round_key": r["round_key"]} if r.get("round_key") else {}),
                     "type": "tool_result",
                     "tool_use_id": tid,
                     "status": "error" if (r.get("is_error") or status == "error") else "done",

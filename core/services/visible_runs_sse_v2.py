@@ -141,6 +141,8 @@ async def translate_to_v2(
         "session_id": session_id,
         "origin": origin,
         "has_tool": False,
+        #: Aktuel runde (autoritativ, fra runtime's `round_start`) og de runder der allerede er født.
+        "round_key": None,
         "code_answer_started": False,
         "code_answer_pending": False,
         "code_answer_active": False,
@@ -166,6 +168,7 @@ async def translate_to_v2(
     # Hold kun den uafklarede tekst tilbage; et nyt værktøj/en ny runde gør
     # den til arbejde, mens terminal done gør den til et bekræftet svar.
     _pending_text: list[str] = []
+    _rounds_begun: set[str] = set()
     # Tekst kan komme FØR modellen afslører om runden kalder et værktøj. Den
     # må derfor ikke stemples final ved første token: det var præcis dét der
     # klappede Chat-hovedet sammen i PWA'en, når et tool fulgte bagefter.
@@ -206,7 +209,7 @@ async def translate_to_v2(
         idx = _alloc_index()
         _state["text_block_index"] = idx
         await queue.put(ContentBlockStart(
-            index=idx, block_type="text", phase=phase,
+            index=idx, block_type="text", phase=phase, round_key=_state["round_key"],
             code_answer_protocol=1,
             code_answer_start=bool(_state["code_answer_pending"]),
         ).to_sse_line())
@@ -463,7 +466,7 @@ async def translate_to_v2(
     async def _open_thinking_block() -> None:
         idx = _alloc_index()
         _state["thinking_block_index"] = idx
-        await queue.put(ContentBlockStart(index=idx, block_type="thinking").to_sse_line())
+        await queue.put(ContentBlockStart(index=idx, block_type="thinking", round_key=_state["round_key"]).to_sse_line())
         _state["thinking_block_open"] = True
         # Varigheden måles HER, hvor tænkningen faktisk begynder, og læses ved
         # persistering. Ræsonneringens tekst blev allerede gemt; tallet manglede,
@@ -581,6 +584,7 @@ async def translate_to_v2(
             _state["last_real_tool_index"] = idx
         await queue.put(ContentBlockStart(
             index=idx, block_type="tool_use", tool_id=tool_id, tool_name=name,
+            round_key=_state["round_key"],
         ).to_sse_line())
         if isinstance(tool_input, dict) and tool_input:
             await queue.put(ContentBlockDelta(
@@ -632,6 +636,7 @@ async def translate_to_v2(
                 _state["last_real_tool_index"] = idx
             await queue.put(ContentBlockStart(
                 index=idx, block_type="tool_use", tool_id=tool_id, tool_name=name,
+            round_key=_state["round_key"],
             ).to_sse_line())
             if tool_input:
                 await queue.put(ContentBlockDelta(
@@ -669,6 +674,7 @@ async def translate_to_v2(
                         "status": status,
                         "content": _result_text,
                         "is_error": _is_error,
+                        **({"round_key": _state["round_key"]} if _state["round_key"] else {}),
                     },
                 }))
                 await queue.put(_sse_format("content_block_stop", {
@@ -932,6 +938,19 @@ async def translate_to_v2(
                     # foerst naar den foerste terminale tekst er paa vej.
                     _state["delivery_committed"] = True
 
+                elif event_name == "round_start":
+                    # Runtime-ejet fødsel. Idempotent: en kendt runde (replay, genforbindelse) sender ingenting
+                    # og flytter intet. En ny runde lukker åbne blokke, så ingen blok krydser rundegrænsen.
+                    _rk = str(payload.get("round_key") or "")
+                    if _rk and _rk not in _rounds_begun:
+                        _rounds_begun.add(_rk)
+                        await _emit_message_start_if_needed()
+                        await _flush_pending_text()
+                        await _close_thinking_block_if_open()
+                        await _close_text_block_if_open()
+                        _state["round_key"] = _rk
+                        await queue.put(SystemEvent(kind="round_start", payload=payload).to_sse_line())
+
                 elif event_name == "round_complete":
                     # Runde-graensen er runtime-ejet: den kommer fra
                     # `round_complete()`-wire-funktionen, ikke fra et gaet i
@@ -939,9 +958,11 @@ async def translate_to_v2(
                     # faar sin egen blok i kildeorden.
                     await _flush_pending_text()
                     await _close_text_block_if_open()
+                    # `round_complete` er værktøjernes MEKANISKE afslutning; identiteten er den aktuelle
+                    # runde, ikke en funktion af hvilke kald der var i batchen.
                     await queue.put(SystemEvent(
                         kind="round_complete",
-                        payload=payload,
+                        payload=({**payload, "round_key": _state["round_key"]} if _state["round_key"] else payload),
                     ).to_sse_line())
 
                 elif event_name == "done":

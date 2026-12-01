@@ -361,6 +361,13 @@ function ArbejdsrundeImpl({
   const seneste = vaerktoejer[vaerktoejer.length - 1]
   const diff = summerDiff(vaerktoejer)
   const koerer = Boolean(seneste && streaming && (seneste.status ?? 'running') === 'running')
+  // En tænkeblok uden `seconds` er stadig ÅBEN — modellen tænker endnu. Bjørn
+  // 1/12-2026: «både resultater og tænkeblokke skal være færdige før den
+  // forlader». Rundens visuelle livscyklus skal derfor omfatte tænkningen,
+  // ikke kun de færdige tool results. Uden dette ville `round_complete` rive
+  // linjen ned mens en tænkeblok i samme runde stadig skrev sig færdig.
+  const tankeUndervejs = streaming && elementer.some((e) =>
+    e.slags === 'blok' && e.blok.type === 'thinking' && e.blok.seconds == null)
   // Et afsluttet kald afslutter ikke nødvendigvis Jarvis' arbejdsrunde. Hold
   // den sidste fortælling levende indtil en ny sektion eller svaret begynder.
   //
@@ -408,12 +415,14 @@ function ArbejdsrundeImpl({
     // længere i gang. `koerer` er den strukturelle vagt: en linje må ikke
     // forlade mens dens seneste kald stadig står som `running`, uanset hvad
     // kalderen sender af skjul-signal.
-    if (skjult && !koerer) { setSynteseStartet(true); return }
+    if (skjult && !koerer && !tankeUndervejs) { setSynteseStartet(true); return }
     // Terminale undtagelser, så en linje aldrig bliver hængende: en ny runde har
     // overtaget pladsen, eller turen sluttede uden en syntese (agentic-vejen kan
-    // mangle `round_complete`, og så findes der intet at vente på).
+    // mangle `round_complete`, og så findes der intet at vente på). En ÅBEN
+    // tænkeblok får lov at holde linjen levende indtil den lukkes — men turens
+    // slutning overstyrer også den, så intet står tilbage som aktivt.
     if (!sidste || !streaming) setSynteseStartet(true)
-  }, [codeLifecycle, synteseStartet, skjult, koerer, sidste, streaming])
+  }, [codeLifecycle, synteseStartet, skjult, koerer, tankeUndervejs, sidste, streaming])
   const codeClosing = codeLifecycle ? synteseStartet : !mekaniskAktiv
   const codePresence = useCodeCollapsePresence(!codeClosing, true)
   const frozenSeconds = useRef(turSekunder)

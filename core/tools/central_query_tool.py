@@ -178,6 +178,15 @@ def central_query(args: dict[str, Any]) -> dict[str, Any]:
                 _dead_letter = _bus.dead_letter_stats()
             except Exception:  # en manglende tæller må ikke vælte hele status-svaret
                 pass
+            # 1/12-2026: krydsproces-relæet genafspiller aldrig historik — gør
+            # springet synligt, så «tabte relæet events under runtime-nedetid?»
+            # er et tal (`sprang_over`) og ikke en eftersøgning i journalen.
+            _relae: dict = {}
+            try:
+                from core.eventbus.krydsproces import relae_stats
+                _relae = relae_stats()
+            except Exception:  # en manglende relæ-metrik må ikke vælte hele status-svaret
+                pass
             data = {
                 "status": s.get("status"),
                 "coverage": s.get("coverage"),
@@ -201,6 +210,7 @@ def central_query(args: dict[str, Any]) -> dict[str, Any]:
                 "known_signals": s.get("known_signals") or [],
                 "config_drift": bool(s.get("config_drift")),
                 "eventbus_dead_letter": _dead_letter,
+                "krydsproces_relae": _relae,
                 "clusters": {c["cluster"]: c["status"] for c in (s.get("clusters") or [])},
             }
             return _envelope("ok", action, data, None, "central_realtime", t0)

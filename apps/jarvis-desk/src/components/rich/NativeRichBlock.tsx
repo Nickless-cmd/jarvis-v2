@@ -289,13 +289,17 @@ function parseNodeObj(raw: Json, depth: number): NativeSpec | null {
     return rows.length ? { type, title, columns, rows } : null
   }
   if (type === 'chart') {
-    const labels = (Array.isArray(raw.labels) ? raw.labels : [])
+    // Ét kanonisk skema (1/12-2026): serien hedder `values`, x-aksen hedder
+    // `xLabels`. `points` og `labels` accepteres som aliaser, så flader skrevet
+    // før ensretningen ikke dør — og så prompt, guard og renderer aldrig igen
+    // kan modsige hinanden om det samme felt.
+    const labels = (Array.isArray(raw.xLabels) ? raw.xLabels : Array.isArray(raw.labels) ? raw.labels : [])
       .map((l) => text(l, 40)).slice(0, CHART_MAX_PUNKTER)
     const series = list(raw.series, CHART_MAX_SERIER).map((s) => ({
       name: text(s.name, 60),
       // `tal()` kasserer NaN/Infinity. Uden det ville SVG'en tegne en streg der
       // knækkede usynligt: den springer ugyldige punkter over uden at fejle.
-      values: (Array.isArray(s.values) ? s.values : [])
+      values: (Array.isArray(s.values) ? s.values : Array.isArray(s.points) ? s.points : [])
         .map((v) => tal(v)).filter((v): v is number => v !== null).slice(0, CHART_MAX_PUNKTER),
     })).filter((s) => s.values.length >= 2)
     if (!series.length) return null

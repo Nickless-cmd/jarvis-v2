@@ -430,12 +430,8 @@ def _exec_adjust_mood(args: dict[str, Any]) -> dict[str, Any]:
 
         baseline.update(updates)
 
+        # Kun egne felter — resten arves atomisk af upsert (race-værn 1/12-2026).
         result = upsert_cognitive_personality_vector(
-            confidence_by_domain=str(current.get("confidence_by_domain", "{}")) if current else "{}",
-            communication_style=str(current.get("communication_style", "{}")) if current else "{}",
-            learned_preferences=str(current.get("learned_preferences", "[]")) if current else "[]",
-            recurring_mistakes=str(current.get("recurring_mistakes", "[]")) if current else "[]",
-            strengths_discovered=str(current.get("strengths_discovered", "[]")) if current else "[]",
             current_bearing=bearing,
             emotional_baseline=_json.dumps(baseline, ensure_ascii=False),
         )

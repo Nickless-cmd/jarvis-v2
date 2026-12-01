@@ -55,6 +55,12 @@ const FladeStreamingContext = createContext(false)
 // Stabile referencer: et nyt `components`-objekt eller plugin-array ved hver
 // render ville få react-markdown til at bygge alt om, også uændrede blokke.
 const PLUGINS = [remarkGfm, remarkMath, linkifyRefs]
+
+// Tæller pr. note-nummer, så gentagne referencer til samme fodnote får unikke
+// id'er efter remark-gfm's konvention (`fnref-N`, `fnref-N-2`, `fnref-N-3` …).
+// Nulstilles ved starten af hver dokument-parse (`GlobalAst` og `MarkdownBlok`),
+// så den ikke lækker mellem renders eller tests.
+const fodnoteRefTaeller: Record<string, number> = {}
 // `throwOnError: false` er ikke kosmetik: en ødelagt formel må ALDRIG vælte
 // hele beskeden. KaTeX tegner så fejlen rødt i stedet, og resten af svaret
 // står uændret. `strict: false` gør det samme for halvfærdige udtryk — mens
@@ -229,14 +235,28 @@ const KOMPONENTER = {
   // på. Målt 30/11-2026: uden id'et er `↩` et dødt link — det ser klikbart ud
   // og gør ingenting. Id'et udledes af barnets href, så kun en fodnote-`sup`
   // får det; en almindelig `sup` (x², ordmærker) røres ikke.
-  sup: ({ children, ...props }) => {
+  //
+  // Målt 1/12-2026: to fejl i den første udgave. (1) `node`-proppen fra
+  // remark-rehype lækkede ud som `node="[object Object]"` i hel-parse-vejen,
+  // fordi `{...props}` spredte den — `StreamingWord` destrukturerer den ud,
+  // det skal `sup` også. (2) Når samme note refereres to gange, fik begge
+  // reference-`sup`'er det SAMME id `user-content-fnref-N` — en duplikat.
+  // remark-gfm's egen konvention for gentagne referencer er `fnref-N`,
+  // `fnref-N-2`, `fnref-N-3` … — en tæller pr. note-nummer giver det samme.
+  sup: ({ children, node: _node, ...props }) => {
     const barn = (Array.isArray(children) ? children[0] : children) as
       | { props?: { href?: unknown } }
       | undefined
     const href = barn?.props?.href
     const nr = typeof href === 'string' ? /^#user-content-fn-(\d+)$/.exec(href) : null
+    let id: string | undefined
+    if (nr) {
+      const n = nr[1]!
+      const k = (fodnoteRefTaeller[n] = (fodnoteRefTaeller[n] ?? 0) + 1)
+      id = k === 1 ? `user-content-fnref-${n}` : `user-content-fnref-${n}-${k}`
+    }
     return (
-      <sup {...props} {...(nr ? { id: `user-content-fnref-${nr[1]}` } : {})}>
+      <sup {...props} {...(id ? { id } : {})}>
         {children}
       </sup>
     )
@@ -394,6 +414,9 @@ function GlobalAst({ md, streaming, hale, blokId }: {
     const træ = GLOBAL_PROCESSOR.runSync(GLOBAL_PROCESSOR.parse(enforceStructure(md))) as AstNode
     return delIGrupper(træ.children ?? [])
   }, [md])
+  // Nulstil fodnote-tælleren før hver render, så gentagne referencer får
+  // unikke id'er inden for DETTE dokument — ikke på tværs af renders.
+  for (const k of Object.keys(fodnoteRefTaeller)) delete fodnoteRefTaeller[k]
   const sidste = grupper.length - 1
   return (
     <FladeStreamingContext.Provider value={streaming}>

@@ -99,6 +99,23 @@ Mulige felter:
 - learned_preferences: ["præference"] (tilføj nye, behold gamle)
 - recurring_mistakes: ["fejl i menneskelig form"]
   Tilføj den fejl DENNE tur faktisk viser — også første gang du ser den.
+  ORDFORRÅD ER IKKE BEVIS — gælder ALLE fejlklasser, ikke kun afbrudte svar:
+  En post må kun bygges på hvad en sætning GØR, aldrig på at et ord fra
+  sætningen også står i posten. Kan du ikke pege på den ordrette sætning der
+  bærer fejlen, skriv ingen post.
+  Målt 29/11–01/12-2026, tre poster: to («alle tre agenter er integreret»,
+  «den fejlende sti») var bygget af svarets egne ord og beskrev en svans der
+  ikke fandtes — begge pensioneret med bevis. Den tredje citerede ordret
+  «en diff du afgør», men det er husets godkendelsesmekanik: at afvise at
+  godkende sin egen ændring er at RESPEKTERE grænsen, ikke at overdrage den.
+  Gør aldrig korrekt afvikling af en gate til en fejl.
+  SKABELONFYLD — læs dette før du skriver en post:
+  En post der bare gentager svarets egne ord er ikke en observation. Skriver
+  du «nævnte X» eller citerer en sætning fra svaret uden at beskrive HVAD der
+  gik galt, er det skabelonfyld — en post der fylder listen uden at bære en
+  fejl. En ægte post beskriver en ADFÆRD: hvad blev gjort forkert, og hvad var
+  konsekvensen. Kan du ikke skrive den uden at låne svarets formulering, er
+  der ingen fejl at skrive ned. Skriv ingen post frem for en skabelon.
   AFBRUDTE SVAR — læs dette før du skriver sådan en post:
   Beviset for svaret er delt i et HOVED og en ÆGTE SLUTNING, og der står
   eksplicit i teksten hvor vinduet klipper. Dommen «blev afbrudt midt i en
@@ -121,6 +138,9 @@ Mulige felter:
   selvdom evig — og den driver så arbejde der aldrig var nødvendigt.
 - strengths_discovered: ["styrke i menneskelig form"]
   Tilføj den styrke DENNE tur faktisk viser — også første gang du ser den.
+  Samme skabelonfyld-regel som ovenfor: en styrke der bare citerer svaret
+  uden at beskrive en ADFÆRD, er ikke en observation. Skriv ingen post frem
+  for en skabelon.
 - retire_strengths: ["styrke der er BEVIST forkert"]
   Samme regel som retire_mistakes: ordret, kun ved bevis, ved tvivl lad stå.
 - current_bearing: "kort sætning om nuværende fokus"
@@ -387,6 +407,18 @@ def update_personality_vector_from_run(
     # Merge with existing
     merged = _merge_vector(current or {}, updates)
 
+    # Skabelonfyld-værn (målt 1/12-2026): prompten advarer mod at skrive en
+    # post der bare gentager svarets egne ord, men prompten er ikke et værn —
+    # modellen kan stadig levere skabelonfyld. Her afvises det ved den ENE
+    # skrive-sti, så en post der er et ordret (eller næsten ordret) udklip af
+    # svaret uden egen beskrivelse aldrig når vektoren.
+    merged["recurring_mistakes"] = _afvis_skabelonfyld(
+        merged.get("recurring_mistakes", []), assistant_response
+    )
+    merged["strengths_discovered"] = _afvis_skabelonfyld(
+        merged.get("strengths_discovered", []), assistant_response
+    )
+
     # Write-guard (Jarvis-spec 2026-06-23 #2): LLM-opdateringen skrev systematisk
     # snake_case event-navne ('sensory_archive_analysis', 'forgetting_to_stage_changes_
     # before_commit') ind som strengths/mistakes — ROD-kilden til maskin-id-lækken i
@@ -627,22 +659,61 @@ def _deterministic_update(
         logger.debug("personality_vector: deterministic update skipped — no effective change")
         return current
 
-    confidence_by_domain = json.loads(
-        str(current.get("confidence_by_domain") or "{}") if current else "{}"
-    )
-
+    # Kun eget felt — resten arves atomisk af upsert (race-værn 1/12-2026).
+    # Denne deterministiske fallback ændrer kun emotional_baseline; at gen-skrive
+    # recurring_mistakes fra `current` ville kunne genoplive en pensioneret post.
     return upsert_cognitive_personality_vector(
-        confidence_by_domain=json.dumps(confidence_by_domain, ensure_ascii=False),
-        communication_style=str(current.get("communication_style", "{}")) if current else "{}",
-        learned_preferences=str(current.get("learned_preferences", "[]")) if current else "[]",
-        recurring_mistakes=str(current.get("recurring_mistakes", "[]")) if current else "[]",
-        strengths_discovered=str(current.get("strengths_discovered", "[]")) if current else "[]",
-        current_bearing=str(current.get("current_bearing", "")) if current else "",
         emotional_baseline=json.dumps(baseline, ensure_ascii=False),
     )
 
 
 _EMOTIONAL_AXES = ("confidence", "curiosity", "fatigue", "frustration")
+
+
+def _afvis_skabelonfyld(poster: object, svar: str) -> list:
+    """Afvis poster der er skabelonfyld: et ordret (eller næsten ordret) udklip
+    af svaret uden egen beskrivelse af en adfærd.
+
+    Målt 1/12-2026: dommeren skrev poster som «nævnte X» eller citerede en
+    sætning fra svaret, uden at beskrive HVAD der gik galt. Sådan en post
+    fylder listen uden at bære en fejl — den er bygget af svarets egne ord,
+    ikke af en observation. Prompten advarer mod det, men prompten er ikke et
+    værn; dette filter er.
+
+    Reglen er konservativ: en post afvises KUN når den er et udklip af svaret
+    (en delstreng af svaret, normaliseret for mellemrum og tegnsætning) og
+    ikke tilføjer en egen beskrivelse. En ægte post som «Gættede på
+    kolonnenavne før schemaet var læst» deler ingen ord med svaret og består.
+    """
+    if not isinstance(poster, list):
+        return []
+    if not svar:
+        return list(poster)
+
+    def _norm(s: str) -> str:
+        # Normalisér til sammenlignelige tokens: små bogstaver, ingen tegnsætning,
+        # kollapsede mellemrum. Nok til at fange et ordret udklip uden at ramme
+        # en ægte omskrivning.
+        import re
+        return re.sub(r"\s+", " ", re.sub(r"[^\w\sæøåÆØÅ]", " ", str(s).lower())).strip()
+
+    svar_norm = _norm(svar)
+    out: list = []
+    for x in poster:
+        s = str(x).strip()
+        if not s:
+            continue
+        n = _norm(s)
+        # Posten er skabelonfyld hvis dens normaliserede tekst optræder som en
+        # delstreng af svaret — dvs. den er et udklip, ikke en beskrivelse.
+        if n and n in svar_norm:
+            logger.info(
+                "personality_vector: afviste skabelonfyld-post %r (udklip af svaret)",
+                s,
+            )
+            continue
+        out.append(x)
+    return out
 
 
 def _merge_vector(current: dict, updates: dict) -> dict:

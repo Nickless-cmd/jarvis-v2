@@ -1,0 +1,266 @@
+[
+  {
+    "name": "values + xLabels",
+    "input": {
+      "type": "chart",
+      "title": "T",
+      "series": [
+        {
+          "name": "A",
+          "values": [
+            1,
+            4,
+            2
+          ]
+        }
+      ],
+      "xLabels": [
+        "a",
+        "b",
+        "c"
+      ]
+    },
+    "guard": {
+      "level": "ok",
+      "errors": []
+    },
+    "parser": {
+      "values": [
+        1,
+        4,
+        2
+      ],
+      "labelCount": 3
+    }
+  },
+  {
+    "name": "points + xLabels",
+    "input": {
+      "type": "chart",
+      "title": "T",
+      "series": [
+        {
+          "name": "A",
+          "points": [
+            1,
+            4,
+            2
+          ]
+        }
+      ],
+      "xLabels": [
+        "a",
+        "b",
+        "c"
+      ]
+    },
+    "guard": {
+      "level": "ok",
+      "errors": []
+    },
+    "parser": {
+      "values": [
+        1,
+        4,
+        2
+      ],
+      "labelCount": 3
+    }
+  },
+  {
+    "name": "values + labels (alias)",
+    "input": {
+      "type": "chart",
+      "title": "T",
+      "series": [
+        {
+          "name": "A",
+          "values": [
+            1,
+            4,
+            2
+          ]
+        }
+      ],
+      "labels": [
+        "a",
+        "b",
+        "c"
+      ]
+    },
+    "guard": {
+      "level": "ok",
+      "errors": []
+    },
+    "parser": {
+      "values": [
+        1,
+        4,
+        2
+      ],
+      "labelCount": 3
+    }
+  },
+  {
+    "name": "points + labels (begge aliaser)",
+    "input": {
+      "type": "chart",
+      "title": "T",
+      "series": [
+        {
+          "name": "A",
+          "points": [
+            1,
+            4,
+            2
+          ]
+        }
+      ],
+      "labels": [
+        "a",
+        "b",
+        "c"
+      ]
+    },
+    "guard": {
+      "level": "ok",
+      "errors": []
+    },
+    "parser": {
+      "values": [
+        1,
+        4,
+        2
+      ],
+      "labelCount": 3
+    }
+  },
+  {
+    "name": "et punkt",
+    "input": {
+      "type": "chart",
+      "title": "T",
+      "series": [
+        {
+          "name": "A",
+          "points": [
+            1
+          ]
+        }
+      ]
+    },
+    "guard": {
+      "level": "død",
+      "errors": [
+        "chart serie 0 har under 2 gyldige tal"
+      ]
+    },
+    "parser": null
+  },
+  {
+    "name": "loft 41",
+    "input": {
+      "type": "chart",
+      "title": "T",
+      "series": [
+        {
+          "name": "A",
+          "values": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9,
+            10,
+            11,
+            12,
+            13,
+            14,
+            15,
+            16,
+            17,
+            18,
+            19,
+            20,
+            21,
+            22,
+            23,
+            24,
+            25,
+            26,
+            27,
+            28,
+            29,
+            30,
+            31,
+            32,
+            33,
+            34,
+            35,
+            36,
+            37,
+            38,
+            39,
+            40
+          ]
+        }
+      ]
+    },
+    "guard": {
+      "level": "delvis",
+      "errors": [
+        "chart serie 0 har 41 punkter, kun 40 vises"
+      ]
+    },
+    "parser": {
+      "values": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12,
+        13,
+        14,
+        15,
+        16,
+        17,
+        18,
+        19,
+        20,
+        21,
+        22,
+        23,
+        24,
+        25,
+        26,
+        27,
+        28,
+        29,
+        30,
+        31,
+        32,
+        33,
+        34,
+        35,
+        36,
+        37,
+        38,
+        39
+      ],
+      "labelCount": 0
+    }
+  }
+]

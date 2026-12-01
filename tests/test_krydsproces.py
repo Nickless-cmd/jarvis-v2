@@ -81,3 +81,24 @@ def test_egne_ids_huskes_i_et_begraenset_vindue(bus, monkeypatch):
         bus._noter_egen(i)
     assert not bus.er_egen(1) and not bus.er_egen(2)
     assert all(bus.er_egen(i) for i in (3, 4, 5))
+
+
+def test_relae_stats_rapporterer_springet_ved_opstart(bus):
+    """«Tabte relæet noget ved opstart?» skal være et tal, ikke en eftersøgning.
+
+    Relæet genafspiller aldrig historik — det starter ved nyeste række. `relae_stats()`
+    skal derfor rapportere `sprang_over` = antal rækker der fandtes ved opstart,
+    så et nedetidsvindue bliver synligt i stedet for tavst tabt.
+    """
+    import core.eventbus.krydsproces as kp
+    # Tre fremmede rækker ligger allerede i tabellen.
+    for _ in range(3):
+        _fremmed_raekke("runtime.fremmed")
+    # Simulér opstart: _loop sætter _startet_ved_id = nyeste id og _sprang_over = det.
+    kp._startet_ved_id = kp._nyeste_id(bus)
+    kp._sprang_over = kp._startet_ved_id
+    kp._sidste_id = kp._startet_ved_id
+    stats = kp.relae_stats()
+    assert stats["startet_ved_id"] == stats["sprang_over"] > 0
+    assert stats["sidste_id"] == stats["startet_ved_id"]
+    assert "koerer" in stats

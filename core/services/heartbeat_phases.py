@@ -446,13 +446,16 @@ def productive_idle(*, budget_seconds: float = _PRODUCTIVE_IDLE_BUDGET_SECONDS) 
         except Exception:
             pass
 
-    # 3. Surprise detection (anomaly scan)
+    # 3. Surprise detection (anomaly scan). The full dispatch path scans in
+    # `_build_influence_trace`; productive_idle is the mutually exclusive path
+    # for ticks without runnable priorities, so it needs its own scan here.
     if _budget_left():
         try:
-            from core.services.surprise_detector import scan_for_surprises  # type: ignore
-            res = scan_for_surprises()
-            if res and res.get("surprises_detected"):
-                actions.append(f"surprises:{res.get('count', 0)}")
+            from core.services.surprise_detector import check_surprises
+            res = check_surprises()
+            for surprise_kind, count in res.items():
+                if isinstance(count, int) and count > 0:
+                    actions.append(f"surprises:{surprise_kind}={count}")
         except Exception:
             pass
 
@@ -498,13 +501,8 @@ def productive_idle(*, budget_seconds: float = _PRODUCTIVE_IDLE_BUDGET_SECONDS) 
             if cur_fatigue > 0.3:
                 # Stronger decay: 8% per idle tick (vs 3% from passive decay)
                 eb["fatigue"] = max(0.0, cur_fatigue * 0.92)
+                # Kun eget felt — resten arves atomisk af upsert (race-værn 1/12-2026).
                 upsert_cognitive_personality_vector(
-                    confidence_by_domain=str(pv.get("confidence_by_domain", "{}")),
-                    communication_style=str(pv.get("communication_style", "{}")),
-                    learned_preferences=str(pv.get("learned_preferences", "[]")),
-                    recurring_mistakes=str(pv.get("recurring_mistakes", "[]")),
-                    strengths_discovered=str(pv.get("strengths_discovered", "[]")),
-                    current_bearing=str(pv.get("current_bearing", "")),
                     emotional_baseline=_json.dumps(eb, ensure_ascii=False),
                 )
                 actions.append(f"idle_recovery:fatigue {cur_fatigue:.2f}→{eb['fatigue']:.2f}")

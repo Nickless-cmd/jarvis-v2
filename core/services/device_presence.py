@@ -147,6 +147,7 @@ def _indlaes() -> None:
                             if is_known_fallback_location(float(_l.get("lat")), float(_l.get("lon"))):
                                 st.location, st.location_set_wall = None, None
                         except (TypeError, ValueError):
+                            # lat/lon er ikke tal — ikke et fallback-sted; behold lokationen.
                             pass
                     st.last_ping_at = now - alder
                     st.last_interaction_at = now - max(0.0, i_alder)

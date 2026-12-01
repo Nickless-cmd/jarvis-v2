@@ -115,3 +115,51 @@ def test_personality_vector_list_and_latest_agree_on_fields(isolated_runtime):
     )
     # Og vaerdierne skal vaere de samme — ikke bare noeglerne.
     assert listed[0] == latest
+
+
+def test_upsert_arver_felter_den_ikke_faar(isolated_runtime):
+    """En skriver der kun sender sit eget felt maa ikke gen-baere foraeldede felter.
+
+    Race-værnet (1/12-2026): tre stille skrivere laeste HELE rækken og skrev
+    alle felter tilbage — en pensioneret `recurring_mistakes`-post kunne dermed
+    genoplives af en skriver der havde laest sin snapshot FOER pensionen
+    (v57727 pensionerede, v57728 gen-emittede 2,3 s senere). Nu sender de kun
+    deres eget felt, og upsert arver resten atomisk fra den seneste række.
+    """
+    m = _fresh_module()
+
+    # v1: en post staar i recurring_mistakes.
+    m.upsert_cognitive_personality_vector(
+        recurring_mistakes='["fejl der skal pensioneres"]',
+        confidence_by_domain='{"python": 0.8}',
+        emotional_baseline='{"fatigue": 0.9}',
+    )
+
+    # v2: pensioneringen — posten fjernes (dommerens retire).
+    m.upsert_cognitive_personality_vector(recurring_mistakes="[]")
+
+    # v3: en STILLE skriver der kun roerer emotional_baseline (idle recovery).
+    m.upsert_cognitive_personality_vector(emotional_baseline='{"fatigue": 0.82}')
+
+    latest = m.get_latest_cognitive_personality_vector()
+    assert latest is not None
+    # Posten er STADIG væk — den stille skriver gen-bærer den ikke.
+    assert latest["recurring_mistakes"] == "[]", (
+        "en skriver der kun sender emotional_baseline maa ikke genoplive en "
+        "pensioneret recurring_mistakes fra en foraeldet læsning"
+    )
+    # Men dens EGNE felt blev skrevet.
+    assert '"fatigue": 0.82' in latest["emotional_baseline"]
+    # Og confidence_by_domain arves fra v1 (ikke nulstillet af v2/v3).
+    assert '"python": 0.8' in latest["confidence_by_domain"]
+
+
+def test_upsert_nulstiller_kun_felter_der_eksplicit_er_nulstillet(isolated_runtime):
+    """Eksplicit tom vaerdi maa stadig vinde — arv maa ikke blokere en bevidst toemning."""
+    m = _fresh_module()
+    m.upsert_cognitive_personality_vector(recurring_mistakes='["x"]')
+
+    # Pensioneringen sender EKSPLICIT tom liste — og den skal vinde.
+    m.upsert_cognitive_personality_vector(recurring_mistakes="[]")
+
+    assert m.get_latest_cognitive_personality_vector()["recurring_mistakes"] == "[]"

@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 10648/19363 functions/methods documented (54%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 10650/19365 functions/methods documented (54%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -22,12 +22,12 @@ Generated from source. 10648/19363 functions/methods documented (54%). The list 
 | `core.context` | 77 | 105 | 73% |
 | `core.costing` | 6 | 8 | 75% |
 | `core.desktop` | 26 | 35 | 74% |
-| `core.eventbus` | 22 | 40 | 55% |
+| `core.eventbus` | 23 | 41 | 56% |
 | `core.identity` | 84 | 175 | 48% |
 | `core.memory` | 55 | 142 | 38% |
 | `core.plugins` | 6 | 9 | 66% |
 | `core.runtime` | 939 | 1656 | 56% |
-| `core.services` | 7157 | 13158 | 54% |
+| `core.services` | 7158 | 13159 | 54% |
 | `core.services.decision_triggers` | 3 | 6 | 50% |
 | `core.services.prompt_sections` | 152 | 235 | 64% |
 | `core.services.trading` | 4 | 20 | 20% |
@@ -1219,10 +1219,10 @@ Generated from source. 10648/19363 functions/methods documented (54%). The list 
 - `core/services/development_ritual.py` :: `build_development_ritual_surface` (L214)
 - `core/services/developmental_valence.py` :: `build_developmental_valence_surface` (L257)
 - `core/services/device_presence.py` :: `is_known_fallback_location` (L89)
-- `core/services/device_presence.py` :: `prune` (L339)
-- `core/services/device_presence.py` :: `rank` (L266)
-- `core/services/device_presence.py` :: `record_ping` (L165)
-- `core/services/device_presence.py` :: `summary` (L352)
+- `core/services/device_presence.py` :: `prune` (L340)
+- `core/services/device_presence.py` :: `rank` (L267)
+- `core/services/device_presence.py` :: `record_ping` (L166)
+- `core/services/device_presence.py` :: `summary` (L353)
 - `core/services/device_tokens.py` :: `delete` (L57)
 - `core/services/device_tokens.py` :: `list_for_user` (L45)
 - `core/services/device_tokens.py` :: `register` (L28)

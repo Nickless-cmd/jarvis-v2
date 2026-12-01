@@ -108,3 +108,23 @@ it('does not split parallel completed calls into separate rounds', () => {
   const { container } = render(<RaekkeTranskript blocks={[tool('one', true), tool('two', true)]} streaming />)
   expect(container.querySelectorAll('[data-code-round]')).toHaveLength(1)
 })
+
+it('forlader ikke runden mens en tænkeblok stadig er åben', () => {
+  // En tænkeblok uden `seconds` er ÅBEN — den skriver sig stadig. Bjørn
+  // 1/12-2026: «både resultater og tænkeblokke skal være færdige før den
+  // forlader». `round_complete` på kaldet er kun den MEKANISKE afslutning;
+  // tænkningen i samme runde skal også være færdig, før linjen overdrages.
+  const aabenTanke = (id: string): ContentBlock => ({ type: 'thinking', blokId: id, thinking: id, startet: 1 })
+  const blocks: ContentBlock[] = [tool('a', true), aabenTanke('thought-stadig-aaben')]
+  const { container, rerender } = render(<RaekkeTranskript blocks={blocks} streaming skjulAktivRunde />)
+  const first = container.querySelector('.rv-arbejdsrunde')!
+  // Kaldet er færdigt og syntesen skriver — men tanken er åben, så linjen står
+  // stadig som aktiv. Før rettelsen faldt `synteseStartet` her og rev den ned.
+  expect(first).toHaveAttribute('data-aktiv-runde')
+
+  // Tanken lukkes (får `seconds`) → nu er hele rundens indhold færdigt, og
+  // linjen må overdrage.
+  const lukketTanke: ContentBlock = { type: 'thinking', blokId: 'thought-stadig-aaben', thinking: 'thought-stadig-aaben', startet: 1, seconds: 2 }
+  rerender(<RaekkeTranskript blocks={[tool('a', true), lukketTanke]} streaming skjulAktivRunde />)
+  expect(first).not.toHaveAttribute('data-aktiv-runde')
+})

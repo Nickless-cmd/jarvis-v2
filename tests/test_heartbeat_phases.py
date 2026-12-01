@@ -152,6 +152,48 @@ def test_act_runs_idle_when_no_priorities():
     assert result["kind"] == "productive_idle"
 
 
+def test_productive_idle_runs_surprise_scan_and_records_fired_counts(monkeypatch):
+    """Idle-tikket skal publicere fund og bogføre detectorens result-struct.
+
+    Regressionen fanger den tavse ImportError fra det tidligere, ikke-eksisterende
+    ``scan_for_surprises``-symbol: uden et reelt kald til ``check_surprises`` kommer
+    hverken eventet eller action-markøren.
+    """
+    from datetime import UTC, datetime
+
+    from core.eventbus.bus import event_bus
+    from core.services import surprise_detector
+
+    now = datetime.now(UTC).isoformat()
+    events = [
+        {"kind": "runtime.error", "created_at": now}
+        for _ in range(4)
+    ]
+    published: list[tuple[str, dict]] = []
+
+    monkeypatch.setattr(event_bus, "recent", lambda *, limit: list(events))
+    monkeypatch.setattr(
+        event_bus,
+        "publish",
+        lambda kind, payload: published.append((kind, payload)),
+    )
+    monkeypatch.setattr(
+        surprise_detector,
+        "_load_state",
+        lambda: {"bootstrapped": True, "seen_kinds": ["runtime.error"]},
+    )
+    monkeypatch.setattr(surprise_detector, "load_json", lambda *a, **k: {})
+
+    actions = productive_idle(budget_seconds=30.0)["actions"]
+
+    assert "surprises:error_burst=1" in actions
+    assert any(
+        kind == "surprise.detected"
+        and payload.get("surprise_kind") == "error_burst"
+        for kind, payload in published
+    )
+
+
 def test_productive_idle_ticks_llm_free_baseline_daemons(monkeypatch):
     """2026-07-14 incident-fix: raw-signal daemons + event_trigger θ-meter must tick on
     the IDLE path too, else a long idle / active-chat freezes the inner-life rhythm

@@ -1,0 +1,50 @@
+AUTORITATIV STRØM (skal alle være ok):
+  egen-tekst-efterslaeb  code   noder 1 · I1 ok · I2 ok · I3 ok · I4 ok
+  egen-tekst-efterslaeb  h80    noder 1 · I1 ok · I2 ok · I3 ok · I4 ok
+  egen-tekst-efterslaeb  ingen  noder 1 · I1 ok · I2 ok · I3 ok · I4 ok
+  kun-tanke              code   noder 1 · I1 ok · I2 ok · I3 ok · I4 ok
+  kun-tanke              h80    noder 1 · I1 ok · I2 ok · I3 ok · I4 ok
+  kun-tanke              ingen  noder 1 · I1 ok · I2 ok · I3 ok · I4 ok
+  mekanisk-foer-visuel   code   noder 3 · I1 ok · I2 ok · I3 ok · I4 ok
+  mekanisk-foer-visuel   h80    noder 3 · I1 ok · I2 ok · I3 ok · I4 ok
+  mekanisk-foer-visuel   ingen  noder 3 · I1 ok · I2 ok · I3 ok · I4 ok
+  tanke-efter-tekst      code   noder 3 · I1 ok · I2 ok · I3 ok · I4 ok
+  tanke-efter-tekst      h80    noder 3 · I1 ok · I2 ok · I3 ok · I4 ok
+  tanke-efter-tekst      ingen  noder 3 · I1 ok · I2 ok · I3 ok · I4 ok
+  tanke-foer             code   noder 4 · I1 ok · I2 ok · I3 ok · I4 ok
+  tanke-foer             h80    noder 4 · I1 ok · I2 ok · I3 ok · I4 ok
+  tanke-foer             ingen  noder 4 · I1 ok · I2 ok · I3 ok · I4 ok
+  tanke-foer-svar        code   noder 3 · I1 ok · I2 ok · I3 ok · I4 ok
+  tanke-foer-svar        h80    noder 3 · I1 ok · I2 ok · I3 ok · I4 ok
+  tanke-foer-svar        ingen  noder 3 · I1 ok · I2 ok · I3 ok · I4 ok
+  tanke-mellem           code   noder 4 · I1 ok · I2 ok · I3 ok · I4 ok
+  tanke-mellem           h80    noder 4 · I1 ok · I2 ok · I3 ok · I4 ok
+  tanke-mellem           ingen  noder 4 · I1 ok · I2 ok · I3 ok · I4 ok
+  to-runder              code   noder 4 · I1 ok · I2 ok · I3 ok · I4 ok
+  to-runder              h80    noder 4 · I1 ok · I2 ok · I3 ok · I4 ok
+  to-runder              ingen  noder 4 · I1 ok · I2 ok · I3 ok · I4 ok
+
+NEGATIV KONTROL, gamle målinger uden identitet (mindst én invariant SKAL falde):
+  kun-tanke              code   noder 2 · I1 ok · I2 FALD · I3 ok · I4 ok
+  kun-tanke              h80    noder 2 · I1 ok · I2 FALD · I3 ok · I4 ok
+  kun-tanke              ingen  noder 2 · I1 ok · I2 FALD · I3 ok · I4 ok
+  mekanisk-foer-visuel   code   noder 3 · I1 ok · I2 ok · I3 ok · I4 ok
+  mekanisk-foer-visuel   h80    noder 3 · I1 ok · I2 ok · I3 ok · I4 ok
+  mekanisk-foer-visuel   ingen  noder 3 · I1 ok · I2 ok · I3 ok · I4 ok
+  tanke-efter-tekst      code   noder 3 · I1 ok · I2 ok · I3 ok · I4 ok
+  tanke-efter-tekst      h80    noder 3 · I1 ok · I2 ok · I3 ok · I4 ok
+  tanke-efter-tekst      ingen  noder 3 · I1 ok · I2 ok · I3 ok · I4 ok
+  tanke-foer             code   noder 4 · I1 ok · I2 ok · I3 ok · I4 ok
+  tanke-foer             h80    noder 4 · I1 ok · I2 ok · I3 ok · I4 ok
+  tanke-foer             ingen  noder 4 · I1 ok · I2 ok · I3 ok · I4 ok
+  tanke-foer-svar        code   noder 3 · I1 ok · I2 ok · I3 ok · I4 ok
+  tanke-foer-svar        h80    noder 3 · I1 ok · I2 ok · I3 ok · I4 ok
+  tanke-foer-svar        ingen  noder 3 · I1 ok · I2 ok · I3 ok · I4 ok
+  tanke-mellem           code   noder 3 · I1 ok · I2 FALD · I3 ok · I4 ok
+  tanke-mellem           h80    noder 3 · I1 ok · I2 FALD · I3 ok · I4 ok
+  tanke-mellem           ingen  noder 3 · I1 ok · I2 FALD · I3 ok · I4 ok
+  to-runder              code   noder 2 · I1 ok · I2 FALD · I3 ok · I4 ok
+  to-runder              h80    noder 2 · I1 ok · I2 FALD · I3 ok · I4 ok
+  to-runder              ingen  noder 2 · I1 ok · I2 FALD · I3 ok · I4 ok
+
+alle autoritative kørsler overholder invarianterne · negativ kontrol fandt de gamle fejl

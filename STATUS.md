@@ -1,3 +1,8 @@
+## 2026-12-01 — Integration: Jarvis' working steps + working_step identity + final measurement
+
+- Integrated as one delivery (`e5ede9d4f`+`4abb75ce7` merged). `working_step` carries `round_key` (translator -> reducer ignores a late step from an earlier round -> only the round's own line shows its step; mutation checks green). Past tense at handover: "Tænker" -> "Tænkte" (a settled line stayed present-tense up to 2.6 s in H 80 %).
+- Final Chromium measurement: handover in the same frame as the first paced character in all variants (h80 6668=6668), crossfade 23/23, present->past ok in 24/24, I1-I4 green, 0 double exposure, fold 0 ms, live = persisted. Tests: Desk 507 files/3899 green, tsc clean, eslint 0 errors, relevant Python 194 passed. Earlier data kept. **No activation**; ready for your visual trial.
+
 ## 2026-12-01 — Handover follows the successor's first visible character (fix after Jarvis' measurement)
 
 - Jarvis' harness re-run against HEAD reproduces his six scenarios within 1-2 frames; `runtimeBlokke={blocks}` kept. His scenarios cannot tell reception from visibility; the new `egen-tekst-efterslaeb` showed `efterfoelgerFindes` let the line leave **4.4 s early** in H 80 % (2213 vs 6663). **Fixed** (`fa9a3ffb5`): a round that has been active hands over when its successor is SEEN (first released character) or the presentation is finished (`visuelFaerdig`), not the network stream; a round born finished appears finished. Handover now lands in the same frame as the first paced character in all variants. **Memo bug found and fixed:** `Arbejdsrunde` did not compare `runtime`, so the line updated ~65 ms late.

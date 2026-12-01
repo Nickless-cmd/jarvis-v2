@@ -80,3 +80,27 @@ Jarvis har implementeret den (`e5ede9d4f`, merget); tre af hans tests fejler på
 ## 9. Resterende begrænsninger og afvigelser
 
 Fuld Python-suite er ikke grøn (69 uden relation til branchen, se §6). Tænkning bag fronten er usynlig mens den sker (følger af kravet om at linjen glider ind efter syntesen). Handover er knyttet til efterfølgerens *eksistens*, ikke dens første synlige tegn (§7). Kun ét ægte modelkald er optaget. Ingen aktivering i drift.
+
+## 10. Integration: Jarvis' working steps, rundeidentitet på working_step og afsluttende måling
+
+**Integreret som én leverance:** Jarvis' `e5ede9d4f` + `4abb75ce7` (reducer rullet tilbage, nutid i præsentationen, listen under den aktive linje fjernet) er merget med denne branch; kode auto-merget uden konflikt.
+**working_step bærer rundens identitet** (`fab6d8177`): translatoren stempler `round_key` på hvert `working_step` (kaldets egen runde via `tool_id`, ellers den aktuelle); reduceren ignorerer et forsinket step fra en tidligere runde for den fælles beskrivelse (men opdaterer sit eget kalds status), og præsentationen viser kun et step på sin egen rundelinje (`stepHoererTil`). Uden `round_key` (ældre server) er adfærden uændret. Mutationskontrol: reducer- og præsentationslaget røde-markeres hver.
+**Datid ved overdragelse:** en runde uden synligt kald stod i nutid («Tænker») også som afsluttet linje, og i H 80 % i op til 2,6 s når dens kald endnu ikke var frigivet; nu «Tænker» mens aktiv og «Tænkte» ved overdragelsen (test).
+
+**Afsluttende måling** (`docs/audits/data/2026-12-01-integration-slutmaaling/`, tidligere resultater bevaret):
+
+| krav | resultat |
+|---|---|
+| overdragelse, normalt flow og efterslæb | handover i samme frame som efterfølgerens første pacede tegn: egen-tekst-efterslaeb h80 6668 mod 6668, code 2333 mod 2333, ingen pacing 2209 mod 2209; Jarvis' seks scenarier inden for 1–2 frames af hans arkiv |
+| første synlige mod første pacede tegn | afvikling START (opacity < 0,9) +33 ms efter første synlige tegn, tilstandsskiftet i samme frame som første pacede tegn |
+| begyndelse og afslutning af afviklingen | START/SLUT 2198/2432 (code), 2185/2418 (h80), varighed 233 ms |
+| working-step-crossfade gennem flere runder | Jarvis' 23/23 kontroller grønne på integrationen (to gange, før og efter datid-rettelsen) |
+| nutid → datid | ok i alle 24 kørsler (nutid-label står ikke efter overdragelsen) |
+| stabil DOM-identitet | I1–I4 grønne i alle 24 autoritative kørsler; negativ kontrol falder på de gamle målinger |
+| layoutspring | 12–19 y-spring pr. kørsel inkl. foldet (samme størrelsesorden som de tidligere baselines, 13–19); ikke et nyt spring |
+| dobbelteksponering | 0 frames i alle kørsler |
+| foldets timing | folden begynder samtidig med første synlige svartegn (0 ms) |
+| live mod persisteret | runde pr. blok identisk (server-trace `run5`), strukturen identisk uden det gemte `progress`-spor; `rundeLivePersisteret.test.ts` grøn |
+
+**Tests på den endelige integration:** Desk **507 filer / 3899 tests bestået, 0 fejl** (de tre tidligere fejl er rettet af Jarvis' `4abb75ce7`), `tsc` rent, `eslint` 0 fejl (4 eksisterende advarsler i `StreamContext`); relevante Python-tests 194 bestået/1 xfail. Den fulde Python-suite er uændret siden sidste kørsel (identisk med main, 69 eksisterende fejl, dokumenteret separat).
+**Afvigelser/begrænsninger:** y-spring-tallet er ikke opdelt i fold/ikke-fold; en tænke-runde uden kald viser «Tænkte», ikke en opsummering; kun ét ægte modelkald er optaget. **Ingen aktivering i drift.** H 80 %, ordanimationen og Chat Mode er uændret (Chat Mode læser samme `workingStep`; kun en forsinket step med `round_key` ignoreres, hvilket ikke forekommer uden den nye server).

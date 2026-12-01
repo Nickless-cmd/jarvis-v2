@@ -1,3 +1,18 @@
+## 2026-12-01 — Phase 1 implemented: intervention → attempt link is durable
+
+**Phase 1 of 5. Phases 2–5 are design direction, not mandate.**
+
+- **Gap closed.** The `task → run_id` link existed **only on the failure path** (`visible_autonomous_run.py:599`). On success nothing was persisted. `artifact_ref` = `run:work:<task_id>` is a task id with a run prefix, not a run identity.
+- **New relation, not a field.** `core/runtime/db_curriculum_attempts.py` → `curriculum_run_attempts`, keyed `(task_id, run_id)`. Attempts are **append-only**: a retry adds a row, never rewrites an older one. `UNIQUE` + `INSERT OR IGNORE` makes repeated callbacks idempotent and keeps the original `started_at`.
+- **`artifact_ref` and `origin_ref` untouched.** Verified first: one producer, one test reader, **no UI reader**. `origin_ref` keeps its heartbeat-run meaning; `run_id_aliases` (wrapper→inner) was rejected as a carrier because it would make `konflikter()` report false breaches.
+- **Written at birth.** `started_callback` fires synchronously when the run is created — before the worker thread does anything — so a crash right after cannot leave a running run without a trace.
+- **Three-valued contract.** `record_attempt` returns `created` / `existing` / `failed`. A bool would melt a duplicate and a **missing** connection together and make a lost link silent.
+- **Success semantics preserved.** `succeeded` still means *dispatch succeeded*. It stays true even when the link is missing — `blocked` would be a lie about a running run. The summary instead says `… forbindelsen mangler …`.
+- **Observable before it influences anything.** `/mc/learning-curriculum` returns `interventions[]` with each task's attempts; a task **without** attempts is shown with an empty list, so a missing link is visible.
+- **No backfill.** Historical tasks have no verifiable run identity; assigning one by inference would be an invented identity.
+- **Verification:** 13 new regression tests (7 relation + 6 handler), positive and negative. `38 passed` across `test_task_worker.py` + `test_curriculum_attempts.py`.
+- **Pre-existing, not touched:** `visible_runs_outcomes.py:1110` binds `connect` at module level, so the `outcome-persist-autonomous` thread can reach the production DB during tests. Its own change.
+
 ## 2026-12-01 — Fire præmisser verificeret: modellen er revideret
 
 **Ingen produktionsændringer.** Verifikation af præmisserne bag den fremlagte model. To af dem væltede modellen.

@@ -412,6 +412,7 @@ def _handle_curriculum_focus(task: dict[str, Any]) -> dict[str, str]:
             "blocked_reason": "",
         }
     scope = str(task.get("scope") or "").strip()
+    task_id = str(task.get("task_id") or "").strip()
     prompt_goal = goal
     prompt = (
         "LÆRINGSMÅL (fra self_experiments): "
@@ -420,15 +421,44 @@ def _handle_curriculum_focus(task: dict[str, Any]) -> dict[str, str]:
         "loggen, ret den hvis rettelsen ligger inden for rammen, og skriv hvad "
         "du målte — ikke hvad du forventer."
     )
+    #: Run-identiteterne for de forsøg dette kald faktisk fødte. Fyldes SYNKRONT
+    #: af `started_callback` i det øjeblik runnet oprettes — ikke bagefter, for
+    #: så ville en fejl mellem fødsel og retur efterlade et kørende run uden
+    #: spor. `artifact_ref` kan ikke bære dette: det er ét felt på én række og
+    #: overskrives ved hvert `update_task`.
+    forsoeg: list[str] = []
+    forbindelse_mangler = False
+
+    def _on_started(*, visible_run_id: str = "", session_id: str = "", **_kw: Any) -> None:
+        nonlocal forbindelse_mangler
+        run_id = str(visible_run_id or "").strip()
+        if not run_id:
+            return
+        forsoeg.append(run_id)
+        try:
+            from core.runtime import db_curriculum_attempts
+
+            udfald = db_curriculum_attempts.record_attempt(
+                task_id=task_id,
+                run_id=run_id,
+                domain=scope,
+                session_id=str(session_id or ""),
+            )
+        except Exception:  # noqa: BLE001 — registreringen må ikke vælte runnet
+            udfald = "failed"
+        if udfald == "failed":
+            forbindelse_mangler = True
+
     try:
         from core.services.visible_autonomous_run import start_autonomous_run
 
         started = start_autonomous_run(
             prompt,
             origin="work",
-            task_id=str(task.get("task_id") or ""),
+            task_id=task_id,
             max_tool_calls=24,
             max_seconds=600.0,
+            started_callback=_on_started,
             # Koblingen RUN -> CONFIDENCE: domænet er task.scope. Uden scope
             # kender vi intet domæne, og så registreres intet (ingen opfundet nøgle).
             completion_callback=(
@@ -455,10 +485,39 @@ def _handle_curriculum_focus(task: dict[str, Any]) -> dict[str, str]:
                 "run-guard/gut-gate afviste det autonome run; intet blev sendt afsted"
             ),
         }
+    # `succeeded` betyder DISPATCH lykkedes — runnet blev født. Det er og bliver
+    # sandt, også når forbindelsen mangler; at melde `blocked` ville være en
+    # løgn om et run der faktisk kører. Men en manglende forbindelse må ikke
+    # forsvinde i tavshed: uden run-id findes ingen evidens at evaluere senere.
+    if not forsoeg:
+        return {
+            "status": "succeeded",
+            "summary": (
+                "curriculum-focus: run født, men started_callback gav ingen "
+                f"run-identitet — forbindelsen mangler — {goal[:110]}"
+            ),
+            "artifact_ref": f"run:work:{task_id}",
+            "blocked_reason": "",
+        }
+    if forbindelse_mangler:
+        return {
+            "status": "succeeded",
+            "summary": (
+                f"curriculum-focus: run {forsoeg[-1]} født, men forsøget kunne "
+                f"ikke registreres — forbindelsen mangler — {goal[:100]}"
+            ),
+            "artifact_ref": f"run:work:{task_id}",
+            "blocked_reason": "",
+        }
     return {
         "status": "succeeded",
-        "summary": f"curriculum-focus: sendt til autonom bane — {goal[:150]}",
-        "artifact_ref": f"run:work:{task.get('task_id')}",
+        "summary": (
+            f"curriculum-focus: sendt til autonom bane som {forsoeg[-1]} — {goal[:110]}"
+        ),
+        # artifact_ref er UÆNDRET: `run:work:<task_id>` er en work-lane-pegepind
+        # nøglet på interventionen, ikke en run-identitet. Run-identiteten står i
+        # curriculum_run_attempts. At skrive den her ville give feltet to betydninger.
+        "artifact_ref": f"run:work:{task_id}",
         "blocked_reason": "",
     }
 

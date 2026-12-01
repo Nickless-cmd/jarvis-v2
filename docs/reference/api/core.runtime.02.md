@@ -110,6 +110,16 @@ _Credit assignment — schema migration, choice recording, and outcome querying.
 | function | `_get_median_provider_cost` | `()` | Approximate median cost-per-token across recent cheap-lane calls. | [src](../../../core/runtime/db_credit_assignment.py#L610) |
 | function | `get_credit_trend` | `(*, kind=…, limit=…)` | Show decisions with their outcomes for oversight. | [src](../../../core/runtime/db_credit_assignment.py#L635) |
 
+## `core/runtime/db_curriculum_attempts.py`
+_Curriculum run attempts — the persistent link intervention → execution attempt._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_ensure` | `(conn)` | — | [src](../../../core/runtime/db_curriculum_attempts.py#L76) |
+| function | `record_attempt` | `(task_id, run_id, *, domain=…, session_id=…, started_at=…)` | Append one execution attempt. Returner ``created`` / ``existing`` / ``failed``. | [src](../../../core/runtime/db_curriculum_attempts.py#L101) |
+| function | `list_attempts` | `(*, task_id=…, domain=…, limit=…)` | Returnér forsøg, ældste først. Tom liste = ingen verificerbar run-identitet. | [src](../../../core/runtime/db_curriculum_attempts.py#L162) |
+| function | `attempt_count` | `(task_id)` | Antal registrerede udførelsesforsøg for én intervention. | [src](../../../core/runtime/db_curriculum_attempts.py#L199) |
+
 ## `core/runtime/db_decisions.py`
 _Behavioral decisions store — commitments Jarvis makes to himself._
 
@@ -841,20 +851,4 @@ _Persistence for small self-contained runtime CRUD domains._
 | function | `store_channel_attachment` | `(*, conn, attachment_id, session_id, channel_type, filename, mime_type, size_bytes, local_path, source_url)` | Insert a channel-attachment metadata row on the given connection (no-op if attachment_id already exists). | [src](../../../core/runtime/db_runtime_misc.py#L867) |
 | function | `get_channel_attachment` | `(*, conn, attachment_id)` | Return the channel attachment matching attachment_id as a dict, or None if absent (uses caller's conn). | [src](../../../core/runtime/db_runtime_misc.py#L898) |
 | function | `list_channel_attachments` | `(*, conn, session_id, limit=…)` | Return up to `limit` attachments for `session_id` as dicts, newest first ([] if none; uses caller's conn). | [src](../../../core/runtime/db_runtime_misc.py#L916) |
-
-## `core/runtime/db_runtime_open_loop_threads.py`
-_Persistence primitives for the runtime open-loop thread registry._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| class | `OpenLoopLimitReached` | `` | Raised before a thread/signal pair would exceed the active ceiling. | [src](../../../core/runtime/db_runtime_open_loop_threads.py#L26) |
-| method | `OpenLoopLimitReached.__init__` | `(self, *, active_signals, open_threads)` | — | [src](../../../core/runtime/db_runtime_open_loop_threads.py#L29) |
-| function | `_ensure_runtime_thread_registry_table` | `(conn)` | — | [src](../../../core/runtime/db_runtime_open_loop_threads.py#L39) |
-| function | `_thread_from_row` | `(row)` | — | [src](../../../core/runtime/db_runtime_open_loop_threads.py#L63) |
-| function | `_require_open_thread` | `(conn, thread_id)` | — | [src](../../../core/runtime/db_runtime_open_loop_threads.py#L67) |
-| function | `_declare_runtime_thread_in_conn` | `(conn, *, name, declared_by, opened_at, opened_in_run_id=…, thread_id=…)` | Declare a thread on the caller's transaction. | [src](../../../core/runtime/db_runtime_open_loop_threads.py#L81) |
-| function | `declare_runtime_thread` | `(*, name, declared_by, opened_at, opened_in_run_id=…, thread_id=…)` | Declare a named thread by Jarvis or Bjorn. | [src](../../../core/runtime/db_runtime_open_loop_threads.py#L149) |
-| function | `get_runtime_thread` | `(thread_id)` | — | [src](../../../core/runtime/db_runtime_open_loop_threads.py#L171) |
-| function | `get_open_runtime_thread_by_name` | `(name)` | Look up the exact, case-insensitive assigned name; never fuzzy text. | [src](../../../core/runtime/db_runtime_open_loop_threads.py#L180) |
-| function | `list_runtime_threads` | `(*, status=…, limit=…)` | — | [src](../../../core/runtime/db_runtime_open_loop_threads.py#L192) |
 

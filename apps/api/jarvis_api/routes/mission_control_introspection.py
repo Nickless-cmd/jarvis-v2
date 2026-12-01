@@ -569,12 +569,43 @@ def mc_personal_project() -> dict:
 
 @router.get("/learning-curriculum")
 def mc_learning_curriculum() -> dict:
-    """Return the generated learning curriculum."""
+    """Return the generated learning curriculum, plus the intervention→attempt link.
+
+    ``interventions`` er fase 1 i den epistemiske feedback-sløjfe: hver
+    curriculum-task vises med sine registrerede udførelsesforsøg, så kæden
+    ``intervention → run`` kan følges. En task UDEN forsøg vises også — med tom
+    liste — fordi en manglende forbindelse er en kendsgerning der skal kunne
+    ses, ikke skjules. `attempts` siger kun at runnet blev OPRETTET; om det
+    startede, blev færdigt eller evalueret står i `visible_runs` og
+    `runtime_action_outcomes`, ikke her.
+    """
     from core.services.self_experiments import (
         generate_learning_curriculum,
     )
+    from core.runtime.db_curriculum_attempts import list_attempts
+    from core.services.runtime_tasks import list_tasks
 
-    return generate_learning_curriculum()
+    overflade = generate_learning_curriculum()
+    try:
+        forsog_pr_task: dict[str, list[dict]] = {}
+        for raekke in list_attempts(limit=500):
+            forsog_pr_task.setdefault(str(raekke.get("task_id") or ""), []).append(raekke)
+        interventions = [
+            {
+                "task_id": str(t.get("task_id") or ""),
+                "domain": str(t.get("scope") or ""),
+                "status": str(t.get("status") or ""),
+                "created_at": str(t.get("created_at") or ""),
+                "result_summary": str(t.get("result_summary") or ""),
+                "attempts": forsog_pr_task.get(str(t.get("task_id") or ""), []),
+            }
+            for t in list_tasks(kind="curriculum-focus", limit=25)
+        ]
+        overflade["interventions"] = interventions
+    except Exception as exc:  # noqa: BLE001 — fladen må ikke vælte på en delfejl
+        overflade["interventions"] = []
+        overflade["interventions_error"] = f"{type(exc).__name__}: {exc}"[:200]
+    return overflade
 
 
 @router.get("/cadence-producers")

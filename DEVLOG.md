@@ -1,3 +1,92 @@
+## 2026-12-01 — Phase 1: the intervention → execution-attempt link is now durable
+
+Implementation of phase 1 of the epistemic feedback loop. **The only phase
+implemented** — phases 2–5 remain design direction, not mandate.
+
+### The measured gap
+
+On 1/12-2026 the link was missing: `source_id=task_id or run.run_id` is written
+**only** in the failure branch (`visible_autonomous_run.py:599`). A successful
+curriculum run therefore left no connection anywhere. `artifact_ref` holds
+`run:work:<task_id>` — a task id wearing a run prefix — so it is not a run
+identity to begin with.
+
+### Why a separate relation, and not a field
+
+Three existing fields were checked and each was rejected for a concrete reason:
+
+* `runtime_tasks.artifact_ref` is ONE field on ONE row, rewritten by every
+  `update_task`. It cannot carry "this intervention was executed three times,
+  with these three run ids". Its value is left **unchanged** — re-meaning it
+  would be silent for every reader.
+* `runtime_tasks.origin_ref` is already the heartbeat run id. It keeps that
+  meaning; the curriculum link does not borrow it.
+* `run_id_aliases` means wrapper → inner for the SAME turn. Writing a task id
+  into it would make `konflikter()` report false contract breaches.
+
+Producers and readers of `artifact_ref` were verified before deciding: one
+producer (`task_worker.py:461`), one test reader
+(`tests/test_task_worker.py`), **no UI reader**.
+
+### What was built
+
+`core/runtime/db_curriculum_attempts.py` — `curriculum_run_attempts`, keyed by
+`(task_id, run_id)`:
+
+* `task_id` is the authoritative **intervention** identity (unchanged).
+* `run_id` is the authoritative identity of ONE **execution attempt**.
+* Attempts are **append-only**: a retry adds a row, it never rewrites an older
+  one. History is preserved by construction.
+* `UNIQUE(task_id, run_id)` + `INSERT OR IGNORE` makes a repeated callback
+  idempotent and keeps the original `started_at`.
+
+Written from `started_callback` — the moment `start_autonomous_run` creates the
+run, synchronously, before the worker thread does anything. A crash right after
+birth therefore cannot leave a running run without a trace.
+
+`record_attempt` returns `created` / `existing` / `failed` — three values, not a
+bool, because a duplicate and a **missing** connection are different facts. A
+bool would melt them together and make a lost link silent.
+
+### Observability
+
+`/mc/learning-curriculum` now returns `interventions[]`: every
+`curriculum-focus` task with its recorded attempts. A task **without** attempts
+is shown too, with an empty list — a missing connection is a fact that must be
+visible, not hidden.
+
+### Success semantics preserved
+
+`succeeded` still means **dispatch succeeded** (the run was born). That stays
+true even when the connection is missing; reporting `blocked` would be a lie
+about a run that is actually running. Instead the summary states it explicitly:
+`… forbindelsen mangler …`. Dispatch success is never interpreted as completed or
+evaluated learning.
+
+Historical tasks are **not** backfilled. A task from before this relation has no
+verifiable run identity, and assigning one by inference would be an invented
+identity. `list_attempts` returns an empty list for them.
+
+### Verification
+
+13 regression tests (7 relation, 6 handler), positive and negative:
+
+* created → one row with the actual run id; repeated callback → one row,
+  original timestamp preserved; three attempts → three rows, no overwrite.
+* rejected run → no attempt row; run born without callback → visible in the
+  summary; registration failure → visible, not silent.
+* historical task → empty list, no invented identity; `origin_ref` and
+  `artifact_ref` untouched.
+
+`38 passed` across `test_task_worker.py` + `test_curriculum_attempts.py`.
+
+### Limitation found, not fixed
+
+A pre-existing thread warning surfaced during the run:
+`visible_runs_outcomes.py:1110` binds `connect` at module level, so the
+`outcome-persist-autonomous` thread can reach the production DB from a test.
+Not introduced here and not touched here — it belongs in its own change.
+
 ## 2026-12-01 — Fire præmisser verificeret: den foreslåede model holdt ikke
 
 Verifikation af de fire præmisser bag den fremlagte løsningsmodel. **Ingen

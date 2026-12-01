@@ -55,16 +55,14 @@ for (const fil of process.argv.slice(2)) {
   const F = d.frames.map((f) => ({ t: f.t - t0, it: f.items }))
   const ids = new Set()
   for (const f of F) for (const i of f.it) if (i.k === 'syntese' || i.k === 'svar') ids.add(i.id)
-  let hug = 0,
-    hugNode = ''
+  let hug = 0
   for (const id of ids) {
     let sidst = 0
     for (const f of F) {
       const n = f.it.find((i) => i.id === id)?.len ?? 0
       if (n - sidst > hug && sidst > 0) {
         hug = n - sidst
-        hugNode = id
-      }
+              }
       if (n > 0) sidst = n
     }
   }

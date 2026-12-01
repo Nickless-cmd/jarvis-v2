@@ -13,7 +13,7 @@ const proeve: Plugin = {
   name: 'proeve-usePacedBlocks',
   enforce: 'pre',
   resolveId(kilde, importer) {
-    if (!/\/lib\/usePacedBlocks(\.ts)?$/.test(kilde)) return null
+    if (!/\/lib\/usePacedBlocksH80(\.ts)?$/.test(kilde)) return null
     if (importer && importer.endsWith('usePacedBlocksProeve.ts')) return null
     return erstat
   },

@@ -81,7 +81,7 @@ for (const fil of process.argv.slice(2)) {
     if (!node) {
       // fallback: node født i vindue [rStart, rNext)
       let best = null
-      for (const [rid, n] of rundeNodes) {
+      for (const [, n] of rundeNodes) {
         if (n.foerst >= rStart && n.foerst < rNext) { best = n; break }
       }
       node = best

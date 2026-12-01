@@ -14,6 +14,7 @@ const hit = dirname(fileURLToPath(import.meta.url))
 const dir = process.argv[2]
 const NUTID = /^(Kører|Tænker|Læser|Skriver|Søger|Henter|Analyserer)/, DATID = /^(Kørte|Tænkte|Læste|Skrev|Søgte|Hentede|Analyserede)/
 let fejl = 0
+if (!readdirSync(dir).some((x) => x.endsWith('.json'))) { console.error('INGEN kørsler i ' + dir); process.exit(1) }
 console.log('| kørsel | tid: nutid→datid ved overdragelse | y-spring (hele turen, inkl. foldet) | dobbelteksponering | fold begynder − første synlige svartegn |')
 console.log('|---|---|---|---|---|')
 for (const f of readdirSync(dir).filter((x) => x.endsWith('.json')).sort()) {

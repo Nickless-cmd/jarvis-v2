@@ -18,7 +18,7 @@ import { useRaekkevisning } from '../../lib/visningsPref'
 import { EditedFilesCard } from './EditedFilesCard'
 import { maalteRedigeringer, redigeredeDiffPar, redigeredeFiler } from '../../lib/redigeredeFiler'
 import { visAendring } from '../../lib/aendringsFokus'
-import { usePacedBlocks } from '../../lib/usePacedBlocks'
+import { usePacedBlocksH80 } from '../../lib/usePacedBlocksH80'
 import { useChatPacedBlocks } from '../../lib/useChatPacedBlocks'
 import { usePaceMode } from '../../lib/streamPacing'
 import { ChatFlowPresentation } from './ChatFlowPresentation'
@@ -78,7 +78,7 @@ function CodeAssistantTranscript({ blocks, density, streaming, finalAnswerStarte
     runId: turId ?? runId ?? beskedId ?? null,
     rateRef: rateUd,
   })
-  const codePaced = usePacedBlocks(blocks, streaming && !jaevn, rateUd)
+  const codePaced = usePacedBlocksH80(blocks, streaming && !jaevn, rateUd)
   const paced = jaevn ? chatPaced : codePaced
   const visible = codeVisibleBlocks(blocks, paced)
   const shownAnswerStarted = codeAnswerStarted(visible)

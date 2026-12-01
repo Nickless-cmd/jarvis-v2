@@ -4,7 +4,7 @@ import { MessageRow } from './MessageRow'
 import { RAEKKE_KEY } from '../../lib/visningsPref'
 import { CODE_FOLD_MS } from '../../lib/codeTurnPresentation'
 import type { ContentBlock } from '../../lib/sseProtocol'
-vi.mock('../../lib/usePacedBlocks', () => ({ usePacedBlocks: (blocks: ContentBlock[]) => blocks }))
+vi.mock('../../lib/usePacedBlocksH80', () => ({ usePacedBlocksH80: (blocks: ContentBlock[]) => blocks }))
 vi.mock('../../lib/useChatPacedBlocks', () => ({ useChatPacedBlocks: (blocks: ContentBlock[]) => blocks }))
 afterEach(() => vi.useRealTimers())
 it('retains the live row through the late-round animation before signalling handover', () => {

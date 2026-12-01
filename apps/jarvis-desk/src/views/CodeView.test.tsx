@@ -20,6 +20,8 @@ interface FakeHandlers {
 }
 const handlersRef: { current: FakeHandlers | null } = { current: null }
 
+// Testen gælder dobbeltrendering mellem live- og persisteret række, ikke pacing: Code Modes pacer (H 80 %, rAF) omgås, så teksten står straks.
+vi.mock('../lib/usePacedBlocksH80', () => ({ usePacedBlocksH80: (blocks: unknown[]) => blocks }))
 vi.mock('../lib/streamClient', () => ({
   startStream: (_r: unknown, h: FakeHandlers) => { handlersRef.current = h; return { abort: vi.fn(), getRunId: () => 'r1' } },
   StreamError: class extends Error {},

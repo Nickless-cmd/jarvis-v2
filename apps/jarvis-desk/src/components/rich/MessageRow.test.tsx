@@ -85,7 +85,8 @@ describe('MessageRow', () => {
   })
 
   it('lader live-tekst komme frem i flere trin uden at ændre det færdige svar', () => {
-    vi.useFakeTimers()
+    // Code Mode paces nu med H 80 % (rAF-løkke) — uret og rAF skal derfor også være falske.
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'requestAnimationFrame', 'cancelAnimationFrame', 'performance', 'Date'] })
     try {
       const text = 'Et synligt svar med mange ord. '.repeat(10)
       const row = <MessageRow role="assistant" blocks={[{ type: 'text', text }]} density="compact" streaming />

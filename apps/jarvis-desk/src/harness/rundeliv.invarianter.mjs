@@ -37,6 +37,7 @@ function tjek(fil) {
 const kor = (dir) => readdirSync(dir).filter((f) => f.endsWith('.json')).sort().map((f) => tjek(`${dir}/${f}`)).filter((r) => r.pace !== 'chat')
 const vis = (rs) => rs.forEach((r) => console.log(`  ${r.sc.padEnd(22)} ${String(r.pace).padEnd(6)} noder ${r.antal} · I1 ${r.I1 ? 'ok' : 'FALD'} · I2 ${r.I2 ? 'ok' : 'FALD'} · I3 ${r.I3 ? 'ok' : 'FALD'} · I4 ${r.I4 ? 'ok' : 'FALD'}`))
 const rk = kor(rkDir)
+if (!rk.length) { console.error('INGEN kørsler i ' + rkDir + ': en tom mappe er ikke en bestået måling'); process.exit(1) }
 console.log('AUTORITATIV STRØM (skal alle være ok):'); vis(rk)
 const fejlRk = rk.filter((r) => !(r.I1 && r.I2 && r.I3 && r.I4)).length
 let fejlNeg = 0

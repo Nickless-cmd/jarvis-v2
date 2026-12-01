@@ -4,7 +4,7 @@ import { MessageRow } from './MessageRow'
 import { RAEKKE_KEY } from '../../lib/visningsPref'
 import type { ContentBlock } from '../../lib/sseProtocol'
 let shown: ContentBlock[] = []
-vi.mock('../../lib/usePacedBlocks', () => ({ usePacedBlocks: () => shown }))
+vi.mock('../../lib/usePacedBlocksH80', () => ({ usePacedBlocksH80: () => shown }))
 vi.mock('../../lib/useChatPacedBlocks', () => ({ useChatPacedBlocks: () => shown }))
 const tool: ContentBlock = { type: 'tool_use', id: 'round', name: 'read_file', input: { path: 'a' }, status: 'running' }
 it.each([false, true])('rundelinjen ejes af livscyklussen — pacerens skjul-signal roerer den ikke (after answer=%s)', (afterAnswer) => {

@@ -1,3 +1,7 @@
+## 2026-12-01 — Release-integration: godkendt præsentation som produktionsstandard
+
+H 80 % (motor + hook i produktionskoden, identisk med den godkendte via golden-test) og den organiske crossfade er standard for Code Mode; Chat Mode og øvrige `TitelCrossfade`-brug er uændret (originalen). Prøvesiden/målingerne bevaret som regression og adskilt fra produktionen. Jarvis' leveringer (curriculum m.m.) er merget ind. **Verificeret:** Desk 510 filer/3924 grønne, tsc rent, eslint 0 fejl, produktionsbuild ok, relevante Python 194 bestået, Chromium-invarianter/handover/crossfade/23-kontroller grønne; de 69 eksisterende Python-fejl uændret. Se `docs/audits/2026-12-01-runde-implementering.md` §11.
+
 ## 2026-12-01 — Finjustering af working-step-crossfaden (isoleret oven på kandidaten, ikke aktiveret)
 
 `TitelCrossfade` fik en valgfri `variant="organisk"` (standard `original`, Chat Mode uændret): små skift (ordoverlap ≥ 0,5) opdaterer teksten på samme node uden animation, store skift får en blød 380 ms-crossfade, hurtige opdateringer (< 700 ms) slås sammen uden at genstarte animationen og viser altid det nyeste trin. Målt: 21 skift → **10 animationer** (før 21), titel/ikon/ur-position uændret, 23/23 working-step-kontroller grønne med begge, overdragelsens timing uændret, Desk 3911 grønne. Prøvesiden har en vælger for originalen/den finjusterede. `docs/notes/2026-12-01-crossfade-finjustering.md`.

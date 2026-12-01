@@ -1,10 +1,11 @@
-## 2026-12-01 — Sonnets rundemodel: `runtimeBlokke=paced` blander tilstand og fremkomst (read-only undersøgelse)
+## 2026-12-01 — Overdragelse-måling: `runtimeBlokke=paced` mister IKKE runtime-info; overdragelsen sker ved det synlige tegn
 
-- **Roden er `runtimeBlokke={paced}`** (`MessageRow.tsx:172`). `rundeTilstande(paced, streaming)` beregner `runtimeAktiv` og `efterfoelgerFindes` af pacerens cursor, ikke den komplette modtagne `blocks`. En runde der afsluttes hurtigere end paceren når frem, fødes som `settled` og vises aldrig aktiv.
-- **Reproduceret med hans egen harness** (worktree `99b34006c`, genkørt lokalt): `mekanisk-foer-visuel` + `code`/`h80` føder alle tre runder som `settling`/`settled` med 0 ms aktiv tid, op til **6 sek** efter sandhedens start; reference (`ingen` pacer) viser korrekt `active → settling → settled` med 233–250 ms aktiv tid. `kun-tanke`+`code` mister 52 % af tænketiden uden aktiv linje.
-- **Hans I1–I4 måler identitet/persistens, ikke overdragelsens timing** — derfor grønne samtidig med fejlen. De fire tidspunkter Bjørn bad om (modtaget tegn, synligt tegn, afviklingens frames) er ikke målt som par.
-- **Løsningsmodel (fremlagt, ikke implementeret):** rundens tilstand beregnes af `blocks` (sandhed), afviklingen udløses af syntesens første faktisk synlige tegn (DOM inkl. ordanimation) — ikke `paced` og ikke alene modtagelse.
-- **Til integrationen:** legacy-fallback uden `roundKey` (→ `synteseStartet`), og den gamle `synteseSkrives`-gate med `pacingMangler`/`sidsteBlok=blocks[…]` står stadig i hans `MessageRow.tsx:154-158` (mangler min `23d4ad07a`).
+- **KORRIGERET.** Den tidligere konklusion (runden fødes settled og vises aldrig aktiv, fordi livscyklussen er bundet til paceren) er **falsificeret** af fire-tidspunkts-målingen.
+- **Verificeret:** `usePacedBlocks` bevarer thinking/tool_use/round_complete uændret (kun tekst truncates). `runtimeBlokke={paced}` = komplet strøm med tekst-cursor; `codeVisibleBlocks` afskærer kun den synlige `blocks`-model.
+- **Overdragelsen sker ved det synlige tegn, ikke modtagelse:** afvikling START = synligt tegn ±15 ms (aktiv-foer-syntese: code 2156 vs synligt 2171; h80 2162=2162; efterslaeb-aktiv code 3172=3172). Afviklingen måles på ikon/ur-opacity, ikke hele linjens opacity.
+- **Tilsigtet:** `mekanisk-foer-visuel` (runde afsluttet bag fronten) føder runderne settling/settled — korrekt, ingen foregiven aktivitet.
+- **Måledata + scripts arkiveret:** `docs/audits/data/2026-12-01-overdragelse/` (gzippede dumps, analyse-script, mål-udvidet harness, SHA256SUMS, README).
+- **Åbent designspørgsmål til Sonnet:** `runtimeAktiv`/`codeClosing` er stadig beregnet af `paced` — resultatet er korrekt i dag, men sammenblandingen af aktivitet og tilstedeværelse er reel i koden.
 - Read-only: ingen ændring, intet merge/cherry-pick/rebase på hans branch.
 
 ## 2026-11-30 — Approval guard follows the render chain

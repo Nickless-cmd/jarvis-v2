@@ -1,69 +1,87 @@
-## 2026-12-01 — Sonnets `runtimeBlokke=paced` binder rundens livscyklus til pacerens fremkomst, ikke runtime-sandheden
+## 2026-12-01 — Overdragelse-måling: `runtimeBlokke=paced` mister IKKE runtime-info; overdragelsen sker ved det synlige tegn
 
-**MÅLT MED SONNETS EGEN HARNESS, IKKE ANTAGET.** Undersøgelsen er read-only mod
-`claude/maaleharness-kontinuitet` (worktree `/tmp/sonnet-maaleharness`, HEAD
-`99b34006c`). Ingen ændring, intet merge/cherry-pick/rebase på hans branch. Den
-kørende harness er `rundeliv.kor.mjs` (script-events → `streamReducer` →
-`liveBlokke` → `MessageRow`) med `rundeliv.analyse.mjs` (sandhed fra loggen mod
-DOM pr. rAF-frame), genkørt lokalt for at reproducere — ikke taget fra hans
-committede data alene.
+**KORRIGERET EFTER DEN AFGØRENDE MÅLING.** Den tidligere konklusion her
+(«runtimeBlokke=paced binder livscyklussen til pacerens fremkomst, runden fødes
+settled og vises aldrig aktiv») er **FALSIFICERET** af fire-tidspunkts-målingen
+nedenfor. Den byggede på node-fødsel og synlig-aktiv-tid alene — netop det Bjørn
+sagde var utilstrækkeligt, og GPT's korrektion pegede rigtigt.
 
-**Roden er `runtimeBlokke={paced}`.** `MessageRow.tsx:172` sender `paced`
-(pacerens cursor) som `runtimeBlokke` til `RaekkeTranskript`. Dér beregnes
-`rundeTilstande(runtimeBlokke, streaming)` (`RaekkeTranskript.tsx:784`) og
-`runtimeAktiv = streaming && (!mekaniskFaerdig || taenkerUnderVejs ||
-!efterfoelgerFindes)` (linje 434). `efterfoelgerFindes` og `mekaniskFaerdig`
-er altså funktioner af **paced**, ikke af den komplette modtagne `blocks`. Når
-pacerens efterslæb overstiger en rundes (eller en tænkebloks) varighed, har
-modellen endnu ikke frigivet rundens `tool_use`/`thinking`-blok til `paced` —
-men dens **efterfølger-syntese er allerede frigivet** — så `efterfoelgerFindes`
-bliver sand mens runden endnu ikke er set. Rundens node fødes derfor som
-`settling`/`settled` og vises **aldrig aktiv**.
+**VERIFICERET FUND (målt i Chromium, hans egen harness, read-only mod hans branch):**
 
-**Reproduceret (ms fra tur-start):**
+1. **`runtimeBlokke={paced}` mister IKKE runtime-information.** `usePacedBlocks`
+   mapper over `blocks` og returnerer alle ikke-tekstblokke (thinking, tool_use,
+   round_complete) **uændret** — kun tekstens længde truncates. `paced` er altså
+   den komplette modtagne strøm med tekst-cursor; det er `codeVisibleBlocks` der
+   afskærer den synlige model, og den sendes som `blocks` (visning), ikke som
+   `runtimeBlokke`. Rundemodellen ser thinking/tool_use/round_complete straks.
 
-| script | variant | node-fødsel | aktiv synlig | forløb |
-|---|---|---|---|---|
-| mekanisk-foer-visuel | ingen (reference) | 1336 / 2324 / 3121 | 233 / 250 / 250 ms | active → settling → settled |
-| mekanisk-foer-visuel | code | 1729 / 2779 / 3564 | 0 / 0 / 0 ms | settling → settled (aldrig active) |
-| mekanisk-foer-visuel | h80 | 4379 / 6729 / 9261 | 0 / 0 / 0 ms | settled (aldrig active) |
-| kun-tanke | code | T1: 4383 | 0 ms | settling → settled (tænkte 2404–3918) |
+2. **Overdragelsen sker ved det faktisk synlige tegn, ikke ved modtagelse.**
+   Fem tidspunkter målt pr. runde (modtaget → paced → synligt → afvikling start/slut):
 
-Sandhedens start for de tre kald i `mekanisk-foer-visuel` er 1312 / 2343 / 3144.
-I `h80` fødes rundens node altså op til **6 sek** efter kaldet kørte, altid som
-færdig. `kun-tanke`+`code` mister 1567 af 3016 ms tænketid (52 %) uden aktiv
-linje. Reference-varianten (`ingen` pacer) viser den korrekte livscyklus: aktiv
-mens kaldet kører, settling ved round_complete, settled når syntesen overtager.
+   | scenario | variant | modtaget | synligt | afvikling START | Δ fra synligt |
+   |---|---|---|---|---|---|
+   | aktiv-foer-syntese | code | 2101 | 2171 | 2156 | **-15 ms** |
+   | aktiv-foer-syntese | h80 | — | 2162 | 2162 | **0 ms** |
+   | efterslaeb-aktiv | code | 3111 | 3172 | 3172 | **0 ms** |
 
-**Sonnets fire invarianter (I1–I4) fanger det ikke.** De måler identitet og
-persistens (ét id → én node, nodeantal = rundeantal, fødsels-tilstand,
-ingen-aktiv-efter-efterfølger) — men ingen af dem måler overdragelsens **timing**
-mod syntesens visuelle begyndelse. Derfor er alle fire grønne samtidig med at
-runden forsvinder op til 6 sek for tidligt i `h80`.
+   Afviklingen (ikon/ur-faden, ikke hele linjens opacity) følger syntesens
+   visuelle begyndelse. Det er præcis kontrakten: «samtidig med eller umiddelbart
+   før».
 
-**De fire tidspunkter Bjørn bad om, er ikke målt som par.** `rundeliv.oversigt.mjs`
-rapporterer «første synlig efter sandhedens start» (node-fødsel vs sandheds-start)
-og «aktiv synlig», men ikke «første modtagne tegn» mod «første faktisk synlige
-tegn (ordanimation)» og ikke afviklingens frames (active→settling→settled
-overgangene) som selvstændige målepunkter.
+3. **TILSIGTET ADFÆRD (ikke en fejl):** `mekanisk-foer-visuel` (runde afsluttes
+   bag den visuelle front) føder runderne som `settling`/`settled` — de har aldrig
+   en aktiv fase. Det er korrekt: en runde der allerede er afsluttet når den bliver
+   synlig, skal fremkomme afsluttet, uden foregiven aktivitet.
 
-**Mindst mulige løsningsmodel (fremlagt, ikke implementeret):** adskil de to
-akser, præcis som Bjørn formulerede kravet («runtime-tilstand adskilt fra visuel
-front»). (1) Rundens **tilstand** (aktiv / mekanisk færdig / tænker / efterfølger
-findes) beregnes af `blocks` — den komplette modtagne strøm — så runden forbliver
-kendt som aktiv mens dens kald eller tænkning faktisk kører. (2) Rundens
-**afvikling** (hvornår `data-round-state` går active → settling → settled) udløses
-af syntesens **første faktisk synlige tegn** (DOM, inkl. ordanimationen) — ikke
-alene modtagelsen og ikke alene pacen. `runtimeAktiv` skal altså ikke længere
-læse `paced`; kun fremkomsten koordineres med den visuelle front.
+**AFKRÆFTET ANTAGELSE:** at `efterfoelgerFindes`/`mekaniskFaerdig` er funktioner
+af pacerens cursor og derfor mister runder bag fronten. De er funktioner af
+`paced`, som bevarer alle ikke-tekstblokke. Node-fødselstidspunktet (op til 6 s
+forsinkelse i h80) er **forsinket visuel fremkomst**, ikke tabt runtime-viden —
+og for en runde der afsluttes bag fronten er det tilsigtet at den fremkommer
+afsluttet.
 
-**Legacy-fallback noteret til integrationen:** for runder uden `roundKey` matcher
-`noegleForRunde` ikke `rundeTilstandPrNoegle`, så `runtime` er `undefined` og
-koden falder tilbage til den gamle `synteseStartet`-vej (`RaekkeTranskript.tsx:435`).
-Ny live-streaming bærer `roundKey`, men den gamle sti skal ikke glemmes som «også
-dækket». Den gamle `synteseSkrives`-gate med `pacingMangler` + `sidsteBlok =
-blocks[...]` står stadig i hans `MessageRow.tsx:154-158` (død i code mode, men
-mangler min `23d4ad07a`-rettelse som ligger på main, ikke hans branch).
+**ÅBENT DESIGNSPØRGSMÅL (til Sonnet, ikke en fejl):** `runtimeAktiv`/`codeClosing`
+er stadig beregnet af `runtimeBlokke=paced` — altså er livscyklussen koblet til
+pacerens fremkomst, om end paced bevarer ikke-tekst. Målingen viser at resultatet
+er korrekt i dag, men sammenblandingen af «faktisk aktivitet» og «visuel
+tilstedeværelse» er reel i koden og bør nævnes i integrationen.
+
+**Måledata + scripts arkiveret reproducerbart:** `docs/audits/data/2026-12-01-overdragelse/`
+(gzippede JSON-dumps, `overdragelse.analyse.mjs`, den mål-udvidede `kontinuitet.tsx`
+og `rundeliv.kor.mjs`, SHA256SUMS, README med definitioner og præcision).
+
+## 2026-12-01 — Working-step-kontrakten (verificeret mod koden, read-only)
+
+Bjørn observerede at den aktive rundelinje bygger en voksende liste af working
+steps under sig i stedet for at cykle beskrivelsen. Kontrakten er verificeret
+mod `RaekkeTranskript.tsx` + `TurHoved.tsx` + `toolRound.ts`:
+
+**Allerede dækket af eksisterende mekanismer:**
+- `workingStep` → `levendeStep` → `TitelCrossfade` opdaterer selve linjens beskrivelse (nutid) med crossfade, samme node/identitet/ikon/ur.
+- Ved overdragelse falder beskrivelsen til `etiket || mekanisk`, og `mekanisk = summarizeRound(vaerktoejer)` opsummerer HELE rundens arbejde i datid — ikke bare det sidste kald.
+- Alt underliggende indhold bevares i folden (`Arbejdsdetaljer`).
+
+**To reelle kontraktbrud (præsentationslaget, ikke livscyklussen):**
+
+1. **`levendeStep` er gated af `koerer`** (`RaekkeTranskript.tsx:495`):
+   `const levendeStep = koerer && sidste ? (workingStep ?? '').trim() : ''`.
+   `koerer` er sand kun mens det SENESTE kald står som `running`. Når kaldet er
+   færdigt men modellen fortsat tænker på næste skridt, er `koerer` falsk →
+   `levendeStep = ''` → beskrivelsen falder til datid-opsummering. «Tænker»-faldbacken
+   i `TitelCrossfade tekst={beskrivelse || 'Tænker'}` nås kun når `beskrivelse` er tom
+   — dvs. for runder UDEN værktøj. Thinking mellem kald kan altså ikke opdatere linjen.
+
+2. **Den voksende trin-liste vises under den aktive linje** (`trin = arbejdsTrin(...)`,
+   `synligeTrin`, `trinAaben`). Mens runden er aktiv, monteres `aktiveTrin` (alle
+   afsluttede working steps) under linjen. Det er præcis den «voksende aktivitetslog»
+   Bjørn ikke vil have; trinnene hører i folden, hvor de allerede bevares.
+
+**Mindst mulige løsningsmodel (fremlagt, ikke implementeret):** working steps er et
+separat præsentationsansvar og må ikke introducere en konkurrerende livscyklus.
+(1) Lad `levendeStep` også leve når `taenkerUnderVejs` er sand — så thinking mellem
+kald opdaterer linjen. (2) Vis ikke `aktiveTrin`-listen under den aktive linje i code
+mode (kun i folden); linjen bærer allerede beskrivelsen med crossfade. Runde-identitet,
+`data-round-state` og foldets livscyklus røres ikke.
 
 ## 2026-11-30 — Tempo-ID'et er wrapperen; diagnostikken skal skelne ur-tab fra token-tab
 

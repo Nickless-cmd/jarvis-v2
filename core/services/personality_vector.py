@@ -99,6 +99,16 @@ Mulige felter:
 - learned_preferences: ["præference"] (tilføj nye, behold gamle)
 - recurring_mistakes: ["fejl i menneskelig form"]
   Tilføj den fejl DENNE tur faktisk viser — også første gang du ser den.
+  ORDFORRÅD ER IKKE BEVIS — gælder ALLE fejlklasser, ikke kun afbrudte svar:
+  En post må kun bygges på hvad en sætning GØR, aldrig på at et ord fra
+  sætningen også står i posten. Kan du ikke pege på den ordrette sætning der
+  bærer fejlen, skriv ingen post.
+  Målt 29/11–01/12-2026, tre poster: to («alle tre agenter er integreret»,
+  «den fejlende sti») var bygget af svarets egne ord og beskrev en svans der
+  ikke fandtes — begge pensioneret med bevis. Den tredje citerede ordret
+  «en diff du afgør», men det er husets godkendelsesmekanik: at afvise at
+  godkende sin egen ændring er at RESPEKTERE grænsen, ikke at overdrage den.
+  Gør aldrig korrekt afvikling af en gate til en fejl.
   AFBRUDTE SVAR — læs dette før du skriver sådan en post:
   Beviset for svaret er delt i et HOVED og en ÆGTE SLUTNING, og der står
   eksplicit i teksten hvor vinduet klipper. Dommen «blev afbrudt midt i en

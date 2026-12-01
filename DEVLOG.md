@@ -1,3 +1,7 @@
+## 2026-12-01 — Visuel prøve af acceptkandidaten (isoleret, ingen aktivering)
+
+Tag `accept-kandidat-rundeidentitet` = c17f02ecf (frosset). Gren `claude/visuel-proeve` (oven paa kandidaten) tilfoejer kun en prøveside og scenarier; vite paa 127.0.0.1:5400, ingen backend/produktion. Se `docs/notes/2026-12-01-visuel-proeve.md`.
+
 ## 2026-12-01 — Integration: Jarvis' working steps + working_step-identitet + afsluttende måling
 
 **Integreret som én leverance** (`e5ede9d4f`+`4abb75ce7` merget). **working_step bærer `round_key`** (translator → reducer ignorerer forsinket step fra tidligere runde → kun rundens egen linje viser sit step; mutationskontrol grøn). **Datid ved overdragelse:** «Tænker» → «Tænkte» (fandt en settled linje i nutid op til 2,6 s i H 80 %). **Afsluttende Chromium-måling:** handover i samme frame som første pacede tegn i alle varianter (h80 6668=6668), crossfade 23/23, nutid→datid ok i 24/24, I1–I4 grønne, 0 dobbelteksponering, fold 0 ms, live=gemt. **Tests:** Desk 507 filer/3899 grønne, tsc rent, eslint 0 fejl, relevante Python 194 bestået. Tidligere data bevaret. **Ingen aktivering** — klar til din visuelle afprøvning. Dokument: `docs/audits/2026-12-01-runde-implementering.md` §10.

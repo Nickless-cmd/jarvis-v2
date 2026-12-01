@@ -188,7 +188,19 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
 let seed = 7
 const rnd = () => { seed = (seed * 1664525 + 1013904223) % 4294967296; return seed / 4294967296 }
 const ORD = 'agenten læser filen og retter fejlen i den fælles model, så målingen kan sammenlignes mellem kørslerne uden at pacen ændrer sig undervejs'.split(' ')
-const ordListe = (n: number) => Array.from({ length: n }, (_, i) => ORD[(i * 7 + Math.floor(rnd() * 5)) % ORD.length])
+// Visuel prøve (`?laes=1`): sammenhængende, læsbar dansk i stedet for ordsalat, så læserytmen kan vurderes. Fortsætter hvor forrige tekst slap.
+const LAES = ('Jeg har læst filen og fundet årsagen: værdien bliver sat før modellen er klar. Nu retter jeg kontrakten i den fælles model og kører testen igen. '
+  + 'Testen fejlede på den ældste gren, så jeg ser på hvad funktionen faktisk returnerer. Det ligner en kapløbstilstand mellem to opdateringer, ikke en fejl i selve beregningen. '
+  + 'Jeg samler først de berørte filer og måler bagefter, så vi ikke gætter. Fundet: kaldet sker to gange, og den anden gang overskriver den første. '
+  + 'Rettelsen er lille: jeg flytter kaldet til efter initialiseringen og beholder resten uændret. Nu kører jeg hele suiten, fordi ændringen kan ramme flere moduler end de tre jeg rørte. '
+  + 'Resultatet matcher det forventede, og de to ældre fejl er uafhængige af denne ændring. Jeg tjekker lige om samme mønster findes i nabofilen, før jeg går videre til næste trin. '
+  + 'Der er ingen andre kaldere, så ændringen er lokal. Testen jeg skrev først fejler som forventet, så jeg ved at den faktisk måler fejlen. '
+  + 'Det betyder at rækkefølgen er afgørende, ikke selve værdien. Jeg læser loggen igen for at se om den anden fejl hænger sammen med den første. '
+  + 'Typerne passer, men en enkelt grænse mangler en vagt, som jeg tilføjer nu. Efter rettelsen er forskellen målbar: kaldet sker nu præcis én gang pr. runde.').split(' ')
+let laesPos = 0
+const ordListe = (n: number) => q.get('laes') === '1'
+  ? Array.from({ length: n }, () => LAES[laesPos++ % LAES.length]!)
+  : Array.from({ length: n }, (_, i) => ORD[(i * 7 + Math.floor(rnd() * 5)) % ORD.length])
 const RUN = 'maal-run'
 let idx = 0
 const S = (ev: StreamEvent, mark?: string) => w.__send(ev, mark)
@@ -257,7 +269,7 @@ type Steg =
   | { mark: string }
   | { text: { ord: number; pakOrd: number; pakMs: number } }
   | { thinking: { ms: number; delta: number; pakMs: number; navn?: string } }
-  | { tool: { toolMs: number; navn?: string; uden?: 'round_complete' } }
+  | { tool: { toolMs: number; navn?: string; uden?: 'round_complete'; steps?: string[] } }
   | { final: { ord: number; pakOrd: number; pakMs: number } }
 w.__spil = async (script: Steg[]) => {
   idx = 0; seed = 7
@@ -294,9 +306,13 @@ w.__spil = async (script: Steg[]) => {
       S({ type: 'content_block_start', index: i, content_block: stempel({ type: 'tool_use', id: tid, name: 'bash', input: {} }) } as StreamEvent, `${navn}:tool-start`)
       S({ type: 'content_block_delta', index: i, delta: { type: 'input_json_delta', partial_json: `{"command":"echo ${r}"}` } } as StreamEvent)
       S({ type: 'content_block_stop', index: i } as StreamEvent)
-      sys('working_step', { tool_id: tid, status: 'running', action: 'bash', detail: `Kører bash ${r}`, er_vaerktoej: true })
-      await sleep(st.tool.toolMs)
-      sys('working_step', { tool_id: tid, status: 'done', action: 'bash' }, `${navn}:tool-faerdig`)
+      const rkStep = rk ? { round_key: nøgle() } : {}
+      sys('working_step', { tool_id: tid, status: 'running', action: 'bash', detail: `Kører bash ${r}`, er_vaerktoej: true, ...rkStep })
+      // Valgfrie mellem-steps (visuel prøve): serveren skifter beskrivelse mens kaldet kører, så crossfaden kan ses.
+      const trin = st.tool.steps ?? []
+      for (let k = 0; k < trin.length; k++) { await sleep(st.tool.toolMs / (trin.length + 1)); sys('working_step', { tool_id: tid, status: 'running', action: 'bash', detail: trin[k], er_vaerktoej: true, ...rkStep }) }
+      await sleep(st.tool.toolMs / (trin.length + 1))
+      sys('working_step', { tool_id: tid, status: 'done', action: 'bash', ...rkStep }, `${navn}:tool-faerdig`)
       sys('tool_result', { tool_use_id: tid, status: 'completed', result: 'ok' })
       if (st.tool.uden !== 'round_complete') sys('round_complete', { round_id: tid, tool_use_ids: [tid], ...(rk ? { round_key: nøgle() } : {}) }, `${navn}:round_complete`)
       r++

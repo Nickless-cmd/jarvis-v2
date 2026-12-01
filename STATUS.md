@@ -1,3 +1,7 @@
+## 2026-12-01 — Visuel prøve af acceptkandidaten (isoleret, ingen aktivering)
+
+Tag `accept-kandidat-rundeidentitet` = c17f02ecf (frosset). Gren `claude/visuel-proeve` (oven paa kandidaten) tilfoejer kun en prøveside og scenarier; vite paa 127.0.0.1:5400, ingen backend/produktion. Se `docs/notes/2026-12-01-visuel-proeve.md`.
+
 ## 2026-12-01 — Integration: Jarvis' working steps + working_step identity + final measurement
 
 - Integrated as one delivery (`e5ede9d4f`+`4abb75ce7` merged). `working_step` carries `round_key` (translator -> reducer ignores a late step from an earlier round -> only the round's own line shows its step; mutation checks green). Past tense at handover: "Tænker" -> "Tænkte" (a settled line stayed present-tense up to 2.6 s in H 80 %).

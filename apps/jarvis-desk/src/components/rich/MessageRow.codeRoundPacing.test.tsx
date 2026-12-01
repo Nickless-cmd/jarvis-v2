@@ -70,5 +70,5 @@ it('en TOM tekstblok faar ikke den aktive linje til at fade — syntesen har int
     blocks={blocks} runId="run-tom-syntese" turId="turn-tom-syntese" />)
   const aktive = container.querySelectorAll('.rv-arbejdsrunde[data-aktiv-runde]')
   expect(aktive).toHaveLength(1)
-  expect(aktive[0].getAttribute('data-round-id')).toBe('runde:r2')
+  expect(aktive[0]?.getAttribute('data-round-id')).toBe('runde:r2')
 })

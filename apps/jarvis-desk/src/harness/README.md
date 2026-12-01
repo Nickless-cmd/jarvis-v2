@@ -182,3 +182,10 @@ optager hele den visuelle sekvens (runde → syntese → ny runde → svar → f
 produktionsvejen. De har **ingen assertions** og skal ikke bruges som gate: de producerer en
 baseline, der sammenlignes mellem to commits. Metode, scenarier, resultater og begrænsninger:
 `docs/audits/2026-12-01-code-kontinuitet-baseline.md`.
+
+## Pacer-isolering (1/12-2026) — `pacer-isolation/`
+
+Måler hvert fremvisningsurs rytme, adskiller mekanismerne (gulv, backlog, kilde-estimat, glidning) og undersøger
+ratchetens hukommelse. `soft.sim.mjs` simulerer Soft-pacerens rene ur (kører først et fidelitetstjek af sin egen kopi),
+`reference.maaling.test.tsx` kører Chat og Code-standard gennem de rigtige hooks (springes over uden `PACER_OUT`), og
+`rapport.mjs` samler tabellerne. Resultater og begrænsninger: `docs/audits/2026-12-01-pacer-isolation.md`.

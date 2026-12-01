@@ -473,6 +473,15 @@ class BridgeRegistry:
             )
             self._publish_presence()
 
+    @staticmethod
+    def _norm_version(version: str | None) -> str:
+        """Klienter der ikke selv rapporterer version sender "" eller "0.0.0".
+        Begge betyder "ved det ikke" — ikke "version nul". Uden denne skelnen kan
+        en kompatibilitetskontrol ikke afvise et gammelt klient-build, fordi alle
+        ukendte builds ser identiske ud (målt 1/12-2026: jarvisx-electron sendte 0.0.0)."""
+        v = str(version or "").strip()
+        return "unknown" if v in ("", "0.0.0") else v
+
     def _publish_presence(self) -> None:
         """Publicér dette registrys bro'er til shared_cache, så DEN ANDEN proces (og
         diagnosen) kan se hvilke user_id'er har en levende bro og hvor. Self-safe."""
@@ -484,14 +493,14 @@ class BridgeRegistry:
                     # laesere der kun kender {client, platform, ...} virker uaendret.
                     "client": (foretrukken := self._foretrukken(klienter)).client,
                     "platform": foretrukken.platform,
-                    "version": foretrukken.version,
+                    "version": self._norm_version(foretrukken.version),
                     "capabilities": list(foretrukken.capabilities),
                     # Nyt: alle forbundne klienter, saa diagnosen kan se at BAADE
                     # computer og telefon er der — og hvem der kan hvad.
                     "clients": {
                         k: {
                             "client": c.client, "platform": c.platform,
-                            "version": c.version, "capabilities": list(c.capabilities),
+                            "version": self._norm_version(c.version), "capabilities": list(c.capabilities),
                         }
                         for k, c in klienter.items()
                     },

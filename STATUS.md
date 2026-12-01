@@ -1,3 +1,18 @@
+## 2026-12-01 — Fire præmisser verificeret: modellen er revideret
+
+**Ingen produktionsændringer.** Verifikation af præmisserne bag den fremlagte model. To af dem væltede modellen.
+
+- **Beholder ≠ producent.** `emergent_patterns` produceres kun af `detect_and_score_patterns`, og indholdet kommer fra `_detect_candidates` — **fire hårdkodede detektorer** (`emergence.py:181-263`). Ingen registrerings-API. Fem rækker = fire detektorer + **én testrække** (`pattern:test`, conf 0,72) der aldrig blev ryddet op.
+- **`evaluation_count` er en kørsels-tæller.** INSERT sætter den til 1; hver detektor-kørsel gør +1. Min gate `evaluation_count = 0` kan derfor **aldrig blive sand** — uopfyldelig fra fødslen. `evidence_count` er et øjeblikstal der overskrives, ikke en akkumulerende beholder.
+- **Gaten var samme fejlklasse som dedup-blokeringen.** En curriculum-pattern har ingen detektor, så stale-gennemgangen (der kun ser `upgraded`) rører den aldrig. Status kunne aldrig ændre sig.
+- **`origin_ref` bærer heartbeat-run-id**, ikke domæne — og feltet blev allerede omdøbt én gang (`run_id → origin_ref`, `db_runtime_tasks.py:13`). Ingen UNIQUE, ingen idempotency. Semantikken må ikke overskrives.
+- **Koblingen `task → run_id` findes kun på fejlvejen.** `source_id=task_id or run.run_id` står i `report_background_outcome`-grenen (`visible_autonomous_run.py:599`). Ved succes persisteres intet. `artifact_ref` er `run:work:<task_id>` — bygget af task-id, ikke det faktiske run-id.
+- **Interventionsidentiteten findes allerede:** de otte `slutter-uden-evidens`-rækker er otte særskilte interventioner med hver sin `task_id`, `goal`, `created_at`.
+- **Dommeren dømmer ikke indhold.** 121 `post_run_outcome` 1/12 siger alle «Run … ended completed». De 20 `completed` + 1 `interrupted` er derfor kun *potentielle* eksponeringer; fejlraten kan ikke beregnes.
+- **Populationen er fem dage, ikke tredive:** 42 tasks på 11/11 (3), 16/11 (2), 20/11 (26), 23/11 (3), 1/12 (8) — syv døgn uden en enkelt task (24/11–30/11). 20/11's 26 kan ikke komme fra én fyr (`limit=3`).
+- **Forbrug:** 7 døgn 83 autonome runs / 72,36 mio input / **3,8687 USD**; 30 døgn 621 runs / 161,64 mio input / **9,76 USD**. Curriculum-andelen er kun sikker for 1/12: 8 af 21 runs, 0,583 USD ≈ **50 % af dagens autonome forbrug**. For 20/11 kan den ikke isoleres — attributionen er delvis.
+- **Revideret model (ikke bygget):** (1) `task_id` som interventionsnøgle uændret; (2) `artifact_ref` bærer det faktiske `run_id` via `started_callback`; (3) domæneniveau via en **femte detektor** der genbruger producent + apophenia + stale-gennemgang; (4) interventionsniveau via `runtime_self_review_outcomes` med `canonical_key=curriculum:<task_id>`; (5) ingen gate på `evaluation_count` — i stedet en udfaldspost med et absolut loft, så manglende evaluator ikke sejrer over manglende evidens.
+
 ## 2026-12-01 — Læringssløjfen er åben: mekanismerne findes, integrationen mangler
 
 **Ingen produktionsændringer.** Tværgående undersøgelse af curriculumet som læringssystem.

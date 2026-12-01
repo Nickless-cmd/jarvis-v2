@@ -1,3 +1,135 @@
+## 2026-12-01 — Fire præmisser verificeret: den foreslåede model holdt ikke
+
+Verifikation af de fire præmisser bag den fremlagte løsningsmodel. **Ingen
+produktionsændringer.** To af præmisserne væltede modellen — den er revideret
+nedenfor.
+
+### 1. Beholder kontra producent — beholderen er aktiv, producenten er lukket
+
+`emergent_patterns` produceres **kun** af `detect_and_score_patterns`
+(`emergence.py:324`), kaldt fra `cadence_producers.py:950`. Indholdet kommer
+fra `_detect_candidates` (`emergence.py:181-263`), som er **fire hårdkodede
+detektorer** — `issue_cluster_incident`, `capability_growth_procedures`,
+`direction_drift_decisions`, `unifying_problem_blocking`. Der findes **ingen
+generisk registrerings-API**. At skrive en curriculum-række direkte ville
+genbruge beholderen og omgå producenten.
+
+De fem rækker, målt:
+
+| pattern_key | status | conf | evidens | eval | sidst rørt |
+|---|---|---|---|---|---|
+| `direction_drift_decisions` | upgraded | 0,98 | 130 | 45 | 30/11 |
+| `unifying_problem_blocking` | upgraded | 0,744 | 8 | 25 | 30/11 |
+| `capability_growth_procedures` | downgraded | 0,40 | 27 | 18 | 13/11 |
+| `issue_cluster_incident` | candidate | 0,442 | 4 | 2 | **7/5** |
+| `pattern:test` | candidate | 0,72 | 7 | 3 | 15/5 |
+
+Fem rækker fordi der er fire detektorer plus **én testrække der aldrig blev
+ryddet op** (`pattern:test`, confidence 0,72, står i produktionstabellen som
+en gyldig kandidat). Mekanismen er aktiv for to detektorer, stagneret for én
+(`issue_cluster_incident` frosset siden 7/5 — detektoren kræver ≥3
+incident-events i 21-dages vinduet) og nedgraderet for én.
+
+**`evaluation_count` er ikke en evaluerings-tæller.** INSERT sætter den til
+**1**, og hver detektor-kørsel gør `+1`. Den tæller hvor mange gange rækken
+er blevet rørt — ikke hvor mange gange evidensen er blevet vurderet. Det
+betyder også at min foreslåede gate `evaluation_count = 0` **aldrig kan blive
+sand** for en eksisterende række: betingelsen var uopfyldelig fra fødslen.
+`evidence_count` er ligeledes et **øjeblikstal** der overskrives ved hver
+kørsel (`evidence_count = c_.evidence_count`), ikke en akkumulerende beholder.
+
+### 2. Permanent epistemisk blokering — gaten var samme fejlklasse
+
+Selv med rettet betingelse ville rækken fryse: en curriculum-pattern har
+ingen detektor, så `detect_and_score_patterns` rører den aldrig, og
+stale-gennemgangen ser **kun** på `status='upgraded'` — en `candidate` er
+usynlig for den. Status kunne derfor aldrig ændre sig. Det er strukturelt
+identisk med den evige dedup-blokering vi netop fjernede i `3c7f8b3d4`.
+
+De fire tilstande kan ikke skelnes i dag, fordi der kun findes ét felt
+(`status`) med tre værdier der alle betyder «detektorens dom»: utilstrækkelig
+evidens, manglende observationer, manglende evaluator og dokumenteret
+manglende effekt kollapser til samme værdi.
+
+### 3. Domæne kontra intervention — koblingen findes kun på fejlvejen
+
+`origin_ref` bærer **heartbeat-run-id** (`origin_ref=run_id`,
+`self_experiments.py:866`), og `_omdoeb_run_id_til_origin_ref`
+(`db_runtime_tasks.py:13`) viser at feltet allerede blev omdøbt én gang fra
+`run_id`. Der er **ingen UNIQUE-constraint og ingen idempotency**:
+`create_task` indsætter altid en ny række med nyt `task_id`. At lægge
+`domain:<nøgle>` der ville overskrive en eksisterende, brugt betydning.
+
+Den afgørende måling: `source_id=task_id or run.run_id`
+(`visible_autonomous_run.py:599`) står **kun i fejl-grenen**
+(`report_background_outcome`). Ved succes persisteres koblingen
+`task → run_id` **ingen steder**. `artifact_ref` er `run:work:<task_id>` —
+altså et mønster bygget af task-id, ikke det faktiske run-id.
+
+Interventionsidentiteten findes til gengæld allerede: de otte rækker for
+`slutter-uden-evidens` er otte særskilte interventioner med hver sin
+`task_id`, `goal`, `created_at` og `priority` under samme `scope`.
+
+### 4. Måling og attribution — nævneren findes, tælleren gør ikke
+
+42 `curriculum-focus`-tasks over 30 døgn, alle `succeeded`, alle med
+`artifact_ref run:work:` — men fordelt på kun **fem dage**: 11/11 (3),
+16/11 (2), 20/11 (26), 23/11 (3), 1/12 (8). Syv døgn uden en enkelt task
+(24/11–30/11). 20/11's 26 tasks kan ikke komme fra én kadence-fyr (`limit=3`).
+
+Dommeren findes: 121 `post_run_outcome` 1/12. Men de siger alle den samme
+sætning — «Run autonomous-… ended completed». **Dommeren vurderer ikke
+indholdet.** Derfor er de 20 `completed` + 1 `interrupted` kun *potentielle*
+eksponeringer: nul af dem har en registrering af fejlklassen, og fejlraten
+kan ikke beregnes.
+
+Forbrug, attribueret pr. dag (alle autonome runs, `costs.run_id`):
+
+| dag | runs | input | output | USD |
+|---|---|---|---|---|
+| 11/11 | 20 | 1.356.949 | 49.076 | 0,2059 |
+| 16/11 | 24 | 5.862.108 | 93.593 | 0,3188 |
+| 20/11 | 45 | 9.431.625 | 182.694 | 0,6006 |
+| 23/11 | 15 | 2.027.856 | 40.439 | 0,1304 |
+| 1/12 | 21 | 18.166.369 | 386.691 | 1,1742 |
+| **7 døgn** | 83 | 72.356.346 | 1.211.006 | **3,8687** |
+| **30 døgn** | 621 | 161.639.808 | 2.836.506 | **9,7600** |
+
+Kun 1/12 kan attribueres sikkert til curriculumet (8 af 21 runs, 0,583 USD =
+**~50 % af dagens autonome forbrug**). For 20/11 kan curriculum-andelen ikke
+isoleres, fordi task→run-koblingen mangler ved succes. Attributionen er
+derfor **delvis**, ikke komplet.
+
+### Revideret, minimal model (fremlagt, ikke bygget)
+
+Principperne bevares: arbejde er ikke læring, confidence stiger ikke af
+arbejde, gentagelse kan være legitim, og intet må blokere permanent.
+
+1. **Interventionsidentitet** — `task_id` er allerede nøglen. Ingen ændring.
+2. **Kobling intervention → run ved succes** — `started_callback` giver det
+   faktiske `run_id`; `artifact_ref` skrives som `run:<run_id>` i stedet for
+   `run:work:<task_id>`. Værdiformat, ikke skema. Kræver læser-verifikation.
+3. **Domæneniveau-evidens** — en **femte detektor** i `_detect_candidates`
+   der tæller fejlklassen pr. domæne over eksponeringer. Det genbruger den
+   eksisterende producent, apophenia-guarden og stale-gennemgangen i stedet
+   for at omgå dem. `emergent_patterns.pattern_key` er én pr. domæne, så
+   denne vej bærer **kun domæneniveau**, ikke interventionsniveau.
+4. **Interventionsniveau-evidens** — `runtime_self_review_outcomes` har
+   allerede `outcome_type`, `canonical_key`, `status`, `confidence`,
+   `evidence_summary`, `support_count` og `credit_score`.
+   `canonical_key = curriculum:<task_id>` giver interventionsidentitet uden
+   en ny tabel.
+5. **Gate uden permanent blokering** — ingen gate på `evaluation_count`.
+   Dedupen læser i stedet om der findes en udfaldspost for interventionen,
+   og har et **absolut loft** hvorefter domænet frigives som
+   «ikke-evaluerbart». Manglende evaluator må ikke sejre over manglende
+   evidens.
+
+Det jeg stadig ikke kan svare på: om de otte interventioner havde effekt.
+Det kræver tælleren i punkt 3 og 4, og den findes ikke endnu.
+
+---
+
 ## 2026-12-01 — Læringssløjfen er åben: evidensproducenterne findes, men er ikke forbundet
 
 Tværgående undersøgelse af curriculumet som læringssystem. **Ingen

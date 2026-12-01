@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach } from 'vitest'
 import { cleanup, render } from '@testing-library/react'
 import { MarkdownRenderer } from './MarkdownRenderer'
-import { nulstilFladeLog, saetFladeLogSender, MAKS_PR_SESSION, type FladeSnapshot } from '../../lib/fladeLog'
+import { nulstilFladeLog, saetFladeLogSender, MAKS_PR_SESSION, type FladeObservation } from '../../lib/fladeLog'
 
 // Side-opgave side-155f2dc398: klientlog ved renderbeslutningen.
 //
@@ -15,7 +15,7 @@ const MAST = `Her er fladen:\n\n\`\`\`jarvis-ui ${SPEC}\n\`\`\`\n\nEfter.`
 const UDEN_FENCE = `Her er fladen: \`\`\`jarvis-ui ${SPEC} \`\`\` — midt i linjen.`
 const PROSA = 'Ahh — *fladen*, ikke falden 😄 Jeg skrev `jarvis-ui` som ord.'
 
-let fanget: FladeSnapshot[] = []
+let fanget: FladeObservation[] = []
 
 beforeEach(() => {
   cleanup()

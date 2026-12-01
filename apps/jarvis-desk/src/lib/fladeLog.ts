@@ -30,6 +30,10 @@
 export type FladeUdfald = 'native' | 'native-delvis' | 'settle-afvigelse' | 'parse-null' | 'wrong-lang' | 'no-pre-node'
 
 export interface FladeSnapshot {
+  /** Visible-run-id'et ved renderbeslutningen. */
+  run_id: string
+  /** Besked-id findes først efter renderbeslutningen og er derfor tomt endnu. */
+  besked_id: string
   udfald: FladeUdfald
   /** Teksten FØR `stabilizeStreamingMarkdown`. */
   foer: string
@@ -45,7 +49,21 @@ export interface FladeSnapshot {
   kode: string
 }
 
-type Sender = (snapshot: FladeSnapshot) => void
+export type FladeObservation = Omit<FladeSnapshot, 'run_id' | 'besked_id'>
+
+type Sender = (snapshot: FladeObservation) => void
+
+/** Berig en renderobservation ved sendetid, så en langlivet sender ikke får et stale run-id. */
+export function opretFladeLogSender(
+  hentRunId: () => string | null,
+  send: (snapshot: FladeSnapshot) => void,
+): Sender {
+  return (snapshot) => send({
+    ...snapshot,
+    run_id: hentRunId() ?? '',
+    besked_id: '',
+  })
+}
 
 /** Sættes af `ChatView`, hvor API-base og token er kendt. */
 let sender: Sender | null = null
@@ -60,7 +78,7 @@ export function saetFladeLogSender(fn: Sender | null): void {
 }
 
 /** Én nøgle pr. unik fejlform — ikke pr. render. */
-export function fladeLogNoegle(s: FladeSnapshot): string {
+export function fladeLogNoegle(s: FladeObservation): string {
   // Ikke blok-længden: den vokser ~6 tegn pr. streaming-tick (målt 5/11-2026:
   // 39 ticks = 39 nøgler). Kun et stabilt, kort præfiks.
   return `${s.udfald}|${s.lang}|${s.blok.slice(0, NOEGLE_PRAEFIKS)}`
@@ -68,7 +86,7 @@ export function fladeLogNoegle(s: FladeSnapshot): string {
 
 const NOEGLE_PRAEFIKS = 40
 
-export function logFlade(s: FladeSnapshot): void {
+export function logFlade(s: FladeObservation): void {
   if (!sender) return
   if (sendt.size >= MAKS_PR_SESSION) return
   const noegle = fladeLogNoegle(s)

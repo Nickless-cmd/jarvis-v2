@@ -3,8 +3,20 @@ import { StyleSheet } from 'react-native'
 import { NativeRichBlock, parseNativeRichSpec } from './NativeRichBlock'
 import { WidgetPrompt } from './WidgetFlade'
 import { FladeDeferredTurnContext } from '../lib/fladeDeferredTurn'
+import { nulstilFladeLog, saetFladeLogSender, type FladeObservation } from '../lib/fladeLog'
+
+afterEach(() => nulstilFladeLog())
 
 describe('NativeRichBlock', () => {
+  it('logger den faktiske native renderbeslutning', async () => {
+    const sendt: FladeObservation[] = []
+    saetFladeLogSender((snapshot) => sendt.push(snapshot))
+
+    await render(<NativeRichBlock code='{"type":"callout","tone":"info","title":"T","body":"B"}' />)
+
+    expect(sendt).toEqual([expect.objectContaining({ udfald: 'native', lang: 'jarvis-ui' })])
+  })
+
   it('validerer og begrænser modeldata', () => {
     expect(parseNativeRichSpec('{')).toBeNull()
     expect(parseNativeRichSpec('{"type":"chart"}')).toBeNull()

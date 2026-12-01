@@ -11,6 +11,7 @@ import { lineDiff } from '../lib/diff'
 import { interpolérUdtryk } from '../lib/udtryk'
 import { kompilérFlade, type FladeProgram } from '../lib/fladeProgram'
 import { fladeStatus, settleKontrol, vaelgVisning } from '../lib/fladeVisning'
+import { logFlade, type FladeUdfald as FladeLogUdfald } from '../lib/fladeLog'
 
 type Json = Record<string, unknown>
 export type NativeSpec =
@@ -338,6 +339,18 @@ const trinVaerdier = (f: { min: number; max: number; step: number }): number[] =
   return Array.from({ length: maks }, (_, i) => Number((f.min + i * f.step).toFixed(4)))
 }
 
+function logRenderbeslutning(udfald: FladeLogUdfald, code: string): void {
+  logFlade({
+    udfald,
+    foer: code,
+    efter: code,
+    blok: code,
+    className: 'language-jarvis-ui',
+    lang: 'jarvis-ui',
+    kode: code,
+  })
+}
+
 export function NativeRichBlock({
   code,
   hostMessageIsStreaming = false,
@@ -350,6 +363,10 @@ export function NativeRichBlock({
 }) {
   // DIL lag 4: et nyt program der fejler lader det SIDST VIRKENDE stå.
   const { spec: ny, program } = parseNativeRichProgram(code, hostMessageIsStreaming)
+  logRenderbeslutning(
+    ny ? (hostMessageIsStreaming && program?.trunkeret ? 'native-delvis' : 'native') : 'parse-null',
+    code,
+  )
   const sidst = useRef<NativeSpec | null>(null)
   if (ny) sidst.current = ny
   const visning = vaelgVisning(ny, sidst.current)
@@ -359,7 +376,9 @@ export function NativeRichBlock({
   // S3: efterkontrol af det tolkede resultat når streamen er stoppet (mobil har ingen DOM-tekst).
   useEffect(() => {
     if (!afsluttet || !ny || !program) { setAfvigelser([]); return }
-    setAfvigelser(settleKontrol(program, ny).afvigelser)
+    const fundet = settleKontrol(program, ny).afvigelser
+    setAfvigelser(fundet)
+    if (fundet.length) logRenderbeslutning('settle-afvigelse', code)
   }, [afsluttet, code]) // eslint-disable-line react-hooks/exhaustive-deps
   const styles = useStyles(makeStyles)
   if (!visning.spec) return <>{fallbackNode}</>

@@ -1009,6 +1009,9 @@ def _diagnosticér(data: dict, dybde: int = 1) -> tuple[str, list[str]]:
         # En graf UDEN værktøjskald. `vis_graf` tegner et billede og koster et
         # run; denne type tegner inline fra data modellen allerede har. Det er
         # ikke den samme ting, og derfor er den ikke dubleret arbejde.
+        # Ét kanonisk skema (1/12-2026): serien hedder `values`. `points`
+        # accepteres som alias, så en model der skriver det ene ikke straffes —
+        # samme alias som `maaling-over-tid` nedenfor.
         serier = data.get("series") if isinstance(data.get("series"), list) else []
         if not serier:
             return "død", ["chart mangler series"]
@@ -1017,9 +1020,13 @@ def _diagnosticér(data: dict, dybde: int = 1) -> tuple[str, list[str]]:
             if not isinstance(s, dict):
                 fejl.append(f"chart serie {i} er ikke et objekt")
                 continue
-            vaerdier = s.get("values") if isinstance(s.get("values"), list) else []
+            vaerdier = s.get("values") if isinstance(s.get("values"), list) else (
+                s.get("points") if isinstance(s.get("points"), list) else []
+            )
             # Et punkt der ikke er et endeligt tal ville give en streg der
             # knækker usynligt: SVG tegner intet for NaN uden at fejle.
+            if len(vaerdier) > _CHART_MAX_PUNKTER:
+                fejl.append(f"chart serie {i} har {len(vaerdier)} punkter, kun {_CHART_MAX_PUNKTER} vises")
             if len([v for v in vaerdier if _endeligt_tal(v)]) < 2:
                 fejl.append(f"chart serie {i} har under 2 gyldige tal")
             else:
@@ -1028,9 +1035,6 @@ def _diagnosticér(data: dict, dybde: int = 1) -> tuple[str, list[str]]:
             return "død", fejl or ["chart har ingen brugbare serier"]
         if len(serier) > _CHART_MAX_SERIER:
             fejl.append(f"chart har {len(serier)} serier, kun {_CHART_MAX_SERIER} vises")
-        for i, s in enumerate(serier):
-            if isinstance(s, dict) and isinstance(s.get("values"), list) and len(s["values"]) > _CHART_MAX_PUNKTER:
-                fejl.append(f"chart serie {i} har {len(s['values'])} punkter, kun {_CHART_MAX_PUNKTER} vises")
         return ("delvis" if fejl else "ok"), fejl
 
     if typ == "form":

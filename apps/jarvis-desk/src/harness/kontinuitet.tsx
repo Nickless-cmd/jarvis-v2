@@ -45,7 +45,7 @@ import type { StreamEvent } from '../lib/sseProtocol'
 const q = new URLSearchParams(location.search)
 const PACE = q.get('pace') === 'chat' ? 'chat' : 'code'
 // `?pace=h80` er Code Mode med H 80 %-uret — kun under `vite.proeve.config.ts` (se pacer-isolation/usePacedBlocksProeve.ts).
-const VARIANT = q.get('pace') === 'h80' ? 'h80' : PACE
+const VARIANT = q.get('pace') === 'h80' ? 'h80' : q.get('pace') === 'ingen' ? 'ingen' : PACE
 localStorage.setItem(RAEKKE_KEY, '1')
 localStorage.setItem(PACE_MODE_KEY, PACE)
 
@@ -96,7 +96,7 @@ function snap() {
     const wrap = (el.closest('.rv-sen-runde') ?? el) as Element
     const lab = (el.querySelector('.rv-arbejdsindhold')?.textContent ?? '').replace(/\s+/g, ' ').trim()
     items.push({
-      k: 'runde', id: idOf(el), wid: idOf(wrap), key: (wrap as HTMLElement).dataset?.noegle ?? null,
+      k: 'runde', id: idOf(el), wid: idOf(wrap), rid: el.getAttribute('data-round-id'), key: (wrap as HTMLElement).dataset?.noegle ?? null,
       lab: lab.slice(0, 40), aktiv: el.hasAttribute('data-aktiv-runde'), state: el.getAttribute('data-round-state'), mekFaerdig: el.hasAttribute('data-mechanical-complete'), skjult: el.hasAttribute('data-pacing-skjult'),
       koerer: !!el.querySelector('[data-koerer]'), shimmer: !!el.querySelector('.shimmer'),
       trin: el.querySelectorAll('.rv-trinRaekke').length, iFold: !!el.closest('.rv-gruppe-ydre'),
@@ -107,7 +107,7 @@ function snap() {
     const t = (el.textContent ?? '').replace(/\s+/g, ' ').trim()
     items.push({
       k: el.matches('.rv-mellem') ? 'syntese' : 'svar', id: idOf(el), lab: t.slice(0, 14), len: t.length,
-      iFold: !!el.closest('.rv-gruppe-ydre'), o: opac(el), ...rel(el.getBoundingClientRect(), el),
+      iFold: !!el.closest('.rv-gruppe-ydre'), o: opac(el), tail: el.querySelectorAll('.streaming-word-tail').length, ord: el.querySelectorAll('jarvis-stream-word').length, ...rel(el.getBoundingClientRect(), el),
     })
   })
   const head = document.querySelector('.rv-tur') as HTMLElement | null
@@ -245,6 +245,63 @@ w.__run = async (spec: Spec) => {
   // og en tur med efterslæb blev så klippet midt i fremvisningen.
   const tM = performance.now()
   while (!w.__log.some((l: any) => l.mark === 'onAnswerPaced') && performance.now() - tM < 40000) await sleep(100)
+  await sleep(1500)
+  w.__stop()
+  return 'klar'
+}
+
+// ───────────────────────── Script-driver: eksplicitte hændelsesforløb (rundelivscyklus-måling) ─────────────────────────
+/** Ét trin i et script. `tool` kører hele kaldets livscyklus (start → færdig → tool_result → round_complete, medmindre `uden` er sat). */
+type Steg =
+  | { sleep: number }
+  | { mark: string }
+  | { text: { ord: number; pakOrd: number; pakMs: number } }
+  | { thinking: { ms: number; delta: number; pakMs: number; navn?: string } }
+  | { tool: { toolMs: number; navn?: string; uden?: 'round_complete' } }
+  | { final: { ord: number; pakOrd: number; pakMs: number } }
+w.__spil = async (script: Steg[]) => {
+  idx = 0; seed = 7
+  w.__start()
+  log('mark', { mark: 'tur-start' })
+  S({ type: 'system_event', kind: 'client_turn_start', payload: {} } as StreamEvent)
+  S({ type: 'message_start', message: { id: RUN, model: 'm', provider: 'p', lane: 'visible', session_id: 's', origin: '', usage: { input_tokens: 0, output_tokens: 0 } } } as StreamEvent)
+  sys('run', { status: 'started' })
+  await sleep(600)
+  let r = 0, t = 0, syn = 0
+  for (const st of script) {
+    if ('sleep' in st) await sleep(st.sleep)
+    else if ('mark' in st) log('mark', { mark: st.mark })
+    else if ('text' in st) await tekstBlok(st.text.ord, st.text.pakOrd, st.text.pakMs, { phase: 'commentary', code_answer_protocol: 1 }, `S${syn++}`)
+    else if ('thinking' in st) {
+      const i = idx++, navn = st.thinking.navn ?? `T${t++}`
+      S({ type: 'content_block_start', index: i, content_block: { type: 'thinking', thinking: '' } } as StreamEvent, `${navn}:tanke-start`)
+      const n = Math.max(1, Math.round(st.thinking.ms / st.thinking.pakMs))
+      for (let k = 0; k < n; k++) {
+        S({ type: 'content_block_delta', index: i, delta: { type: 'thinking_delta', thinking: ordListe(st.thinking.delta).join(' ') + ' ' } } as StreamEvent)
+        await sleep(st.thinking.pakMs)
+      }
+      S({ type: 'content_block_stop', index: i } as StreamEvent, `${navn}:tanke-slut`)
+    } else if ('tool' in st) {
+      const navn = st.tool.navn ?? `R${r}`, tid = `${RUN}:capability:${r}`, i = idx++
+      S({ type: 'content_block_start', index: i, content_block: { type: 'tool_use', id: tid, name: 'bash', input: {} } } as StreamEvent, `${navn}:tool-start`)
+      S({ type: 'content_block_delta', index: i, delta: { type: 'input_json_delta', partial_json: `{"command":"echo ${r}"}` } } as StreamEvent)
+      S({ type: 'content_block_stop', index: i } as StreamEvent)
+      sys('working_step', { tool_id: tid, status: 'running', action: 'bash', detail: `Kører bash ${r}`, er_vaerktoej: true })
+      await sleep(st.tool.toolMs)
+      sys('working_step', { tool_id: tid, status: 'done', action: 'bash' }, `${navn}:tool-faerdig`)
+      sys('tool_result', { tool_use_id: tid, status: 'completed', result: 'ok' })
+      if (st.tool.uden !== 'round_complete') sys('round_complete', { round_id: tid, tool_use_ids: [tid] }, `${navn}:round_complete`)
+      r++
+    } else if ('final' in st) {
+      await sleep(0)
+      sys('final_answer_start', {}, 'finale:final_answer_start')
+      await tekstBlok(st.final.ord, st.final.pakOrd, st.final.pakMs, { phase: 'final_answer', code_answer_protocol: 1, code_answer_start: true, delivery: 'terminal' }, 'FINALE')
+    }
+  }
+  S({ type: 'message_delta', delta: { stop_reason: 'end_turn' }, usage: { input_tokens: 10, output_tokens: 400, cache_hit_tokens: 0, cache_miss_tokens: 0 } } as StreamEvent)
+  S({ type: 'message_stop' } as StreamEvent, 'message_stop')
+  const tM = performance.now()
+  while (!w.__log.some((l: any) => l.mark === 'onAnswerPaced') && performance.now() - tM < 60000) await sleep(100)
   await sleep(1500)
   w.__stop()
   return 'klar'

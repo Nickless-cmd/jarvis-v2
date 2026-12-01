@@ -211,3 +211,7 @@ Rapport: `docs/audits/2026-12-01-pacer-kandidater.md`.
 
 `vite.proeve.config.ts` (port 5392) erstatter kun i prøve-serveren `lib/usePacedBlocks` med `pacer-isolation/usePacedBlocksProeve.ts`; `kontinuitet.html?pace=code|h80|chat` kører så hele turen gennem produktionsvejen. `kontinuitet.kor.mjs` har scenariet `traengt` (efterslæb).
 `proeve.analyse.mjs` (rate, skridt, milepæle) og `proeve.motor.mjs` (genafspilning gennem motoren) analyserer; `valgt.mjs --tjek` vogter den frosne H 80 %-konfiguration. Dokumenter: `docs/audits/2026-12-01-pacer-valgt-h80.md`, `...-pacer-kode-proeve.md`.
+
+### Rundens livscyklus mod fremkomst (1/12-2026)
+
+`kontinuitet.tsx: __spil(script)` kører eksplicitte hændelsesforløb (tænkning, kald, tekst); `rundeliv.kor.mjs` har scripts og fire varianter (`pace=ingen|code|h80|chat`, `ingen` = ingen pacing som reference). `rundeliv.analyse.mjs` (sandhed mod DOM-rundenoder), `pacer-isolation/rundeliv.tilbageholdt.mjs` (hvornår når hver blok transkriptet) og `rundeliv.oversigt.mjs` (markdown). Dokument: `docs/audits/2026-12-01-rundeliv-maaling.md`.

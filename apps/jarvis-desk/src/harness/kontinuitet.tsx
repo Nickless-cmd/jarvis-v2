@@ -96,7 +96,7 @@ function snap() {
     const wrap = (el.closest('.rv-sen-runde') ?? el) as Element
     const lab = (el.querySelector('.rv-arbejdsindhold')?.textContent ?? '').replace(/\s+/g, ' ').trim()
     items.push({
-      k: 'runde', id: idOf(el), wid: idOf(wrap), rid: el.getAttribute('data-round-id'), key: (wrap as HTMLElement).dataset?.noegle ?? null,
+      k: 'runde', id: idOf(el), wid: idOf(wrap), rid: el.getAttribute('data-round-id'), akt: el.getAttribute('data-runtime-aktivitet'), esyn: el.getAttribute('data-efterfoelger-synlig'), efind: el.getAttribute('data-efterfoelger-findes'), key: (wrap as HTMLElement).dataset?.noegle ?? null,
       lab: lab.slice(0, 40), aktiv: el.hasAttribute('data-aktiv-runde'), state: el.getAttribute('data-round-state'), mekFaerdig: el.hasAttribute('data-mechanical-complete'), skjult: el.hasAttribute('data-pacing-skjult'),
       koerer: !!el.querySelector('[data-koerer]'), shimmer: !!el.querySelector('.shimmer'),
       trin: el.querySelectorAll('.rv-trinRaekke').length, iFold: !!el.closest('.rv-gruppe-ydre'),

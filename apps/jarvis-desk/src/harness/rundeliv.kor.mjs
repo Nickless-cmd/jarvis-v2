@@ -40,6 +40,9 @@ export const SCRIPTS = {
   'to-runder': [tanke(1000), vaerktoej(600), vaerktoej(600), hurtig(110), vaerktoej(600), tanke(1000), vaerktoej(600), hurtig(90), finale],
   // Runden afsluttes mekanisk mens den foregående syntese stadig rulles ind.
   'mekanisk-foer-visuel': [hurtig(220), vaerktoej(300), hurtig(220), vaerktoej(300), hurtig(160), vaerktoej(300), hurtig(120), finale],
+  // Rundens EGEN tekst ligger bag pacerens front mens kaldet afsluttes og efterfølgeren ankommer: afviklingen skal følge efterfølgerens
+  // første SYNLIGE tegn, ikke dens modtagelse.
+  'egen-tekst-efterslaeb': [tanke(300), hurtig(330), vaerktoej(300), hurtig(110), finale],
   // Tænkning uden værktøj: tænkning → syntese → tænkning → syntese.
   'kun-tanke': [tanke(1500), hurtig(110), tanke(1500), hurtig(110), finale],
 }

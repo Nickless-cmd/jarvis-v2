@@ -127,3 +127,25 @@ export function rundeTilstande(blocks: readonly (ContentBlock | undefined)[], st
   }
   return rækkefølge
 }
+
+/**
+ * Er rundens efterfølger FAKTISK BEGYNDT at blive set? Runtime ved at efterfølgeren findes (`efterfoelgerFindes`) fra modtagelsen;
+ * overdragelsen hører til det visuelle øjeblik: første blok efter runden i det VISTE præfiks, og for tekst først når mindst ét tegn er
+ * frigivet. `synlige` er præfikset af den komplette liste som visningens front har nået (samme indeks).
+ */
+export function efterfoelgerSynlig(
+  komplette: readonly (ContentBlock | undefined)[],
+  synlige: readonly (ContentBlock | undefined)[],
+  runde: RundeTilstand,
+): boolean {
+  const tilknyt = tildelRunder(komplette)
+  const sidste = runde.blokIndeks[runde.blokIndeks.length - 1]!
+  for (let i = sidste + 1; i < synlige.length; i++) {
+    const b = synlige[i]
+    if (!b || b.type === 'tool_use_summary') continue
+    if (tilknyt[i]?.noegle === runde.noegle) continue
+    if (b.type === 'text' && b.text.trim().length === 0) continue
+    return true
+  }
+  return false
+}

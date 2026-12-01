@@ -96,4 +96,37 @@ describe('autoritativ rundeidentitet i præsentationen', () => {
     expect(runder(container).length).toBe(2)
     expect(runder(container).every((n) => !(n.getAttribute('data-round-id') ?? '').includes(':round:'))).toBe(true)
   })
+
+  it('OVERDRAGELSEN følger efterfølgerens første SYNLIGE tegn, ikke dens modtagelse', async () => {
+    // Runden har været aktiv (tænkning). Runtime modtager kald, resultat og efterfølgerens tekst, mens visningen endnu viser rundens egen tekst.
+    const fuld = [tænk(R(0)), tekst(R(0), 'Rundens egen lange tekst'), kald('c0', R(0), { status: 'done', roundComplete: true }), tekst(R(1), 'Efterfølger')]
+    const visning = [tænk(R(0)), tekst(R(0), 'Rundens egen')]
+    const { container, rerender } = render(<RaekkeTranskript blocks={[tænk(R(0))]} runtimeBlokke={[tænk(R(0))]} streaming />)
+    const node = runder(container)[0]!
+    expect(node).toHaveAttribute('data-aktiv-runde')
+    // Runtime er videre (efterfølger modtaget), men intet af den er frigivet: linjen bliver stående.
+    rerender(<RaekkeTranskript blocks={[tænk(R(0), 1), tekst(R(0), 'Rundens egen')]} runtimeBlokke={fuld.map((b, i) => (i === 0 ? tænk(R(0), 1) : b))} streaming />)
+    expect(node).toHaveAttribute('data-round-state', 'active')
+    // Efterfølgerens FØRSTE tegn frigives: nu begynder overdragelsen.
+    const med = [tænk(R(0), 1), tekst(R(0)), kald('c0', R(0), { status: 'done', roundComplete: true }), tekst(R(1), 'E')]
+    rerender(<RaekkeTranskript blocks={med} runtimeBlokke={med} streaming />)
+    expect(node).not.toHaveAttribute('data-aktiv-runde')
+    await waitFor(() => expect(node).toHaveAttribute('data-round-state', 'settled'))
+    expect(visning.length).toBe(2)
+  })
+
+  it('en runde der aldrig har været aktiv på skærmen fødes afsluttet (ingen foregiven aktivitet), selvom efterfølgeren ikke er synlig endnu', () => {
+    const fuld = [kald('c0', R(0), { status: 'done', roundComplete: true }), tekst(R(1), 'Næste')]
+    const { container } = render(<RaekkeTranskript blocks={[fuld[0]!]} runtimeBlokke={fuld} streaming />)
+    expect(runder(container)[0]).not.toHaveAttribute('data-aktiv-runde')
+  })
+
+  it('en ændring KUN i runtime-tilstanden (de viste blokke uændrede) når frem til linjen', () => {
+    const vist = [tænk(R(0))]
+    const { container, rerender } = render(<RaekkeTranskript blocks={vist} runtimeBlokke={vist} streaming />)
+    expect(runder(container)[0]).toHaveAttribute('data-runtime-aktivitet', 'taenker')
+    const fuld = [tænk(R(0), 1), kald('c0', R(0), { status: 'running' })]
+    rerender(<RaekkeTranskript blocks={vist} runtimeBlokke={fuld} streaming />)
+    expect(runder(container)[0]).toHaveAttribute('data-runtime-aktivitet', 'vaerktoej')
+  })
 })

@@ -28,7 +28,7 @@ import type { ContentBlock } from '../../lib/sseProtocol'
 import type { ApiConfig } from '../../lib/api'
 import { codeAnswerStarted } from '../../lib/codeTurnPresentation'
 import { opdel, opdelArbejdsrunder, turFortalt, type ArbejdsElement } from '../../lib/raekkeModel'
-import { rundeTilstande, type RundeTilstand } from '../../lib/rundeModel'
+import { efterfoelgerSynlig, rundeTilstande, type RundeTilstand } from '../../lib/rundeModel'
 import { lookupTool } from '../../lib/toolRegistry'
 import { describeTool, subjectFromInput, summarizeRound, summerDiff } from '../../lib/toolRound'
 import { arbejdsTrin, trinMeta, type TrinStatus } from '../../lib/rundeTrin'
@@ -338,12 +338,16 @@ function TrinGlyf({ status }: { status: TrinStatus }) {
 }
 
 function ArbejdsrundeImpl({
-  elementer, streaming, hale, sidste, config, etiket, beskedId, turSekunder, skjult = false, workingStep, codeLifecycle = false, runtime,
+  elementer, streaming, hale, sidste, config, etiket, beskedId, turSekunder, skjult = false, workingStep, codeLifecycle = false, runtime, efterfoelgerSynlig: efterfoelgerSet = false, visuelFaerdig = false,
 }: {
   workingStep?: string | null
   codeLifecycle?: boolean
   /** Rundens tilstand fra den KOMPLETTE blokmodel (`rundeModel`): kendt uanset hvor langt visningen er nået. */
   runtime?: RundeTilstand
+  /** Er rundens efterfølger begyndt at blive SET (første synlige tegn / blok i det viste præfiks)? Overdragelsen følger dette, ikke modtagelsen. */
+  efterfoelgerSynlig?: boolean
+  /** Visningen er færdig: strømmen er slut OG teksten er vist til sidste tegn (`svarRuller` falsk). Netværksstrømmen kan slutte længe før. */
+  visuelFaerdig?: boolean
   elementer: ArbejdsElement[]
   streaming: boolean
   hale?: boolean
@@ -432,7 +436,14 @@ function ArbejdsrundeImpl({
   // findes i den komplette model — også hvis den ligger bag visningens front. En runde der fødes bag fronten og allerede er
   // afsluttet, fremkommer derfor som afsluttet, uden foregiven aktivitet og uden et latch på pacerens skjul-signal.
   const runtimeAktiv = runtime ? streaming && (!runtime.mekaniskFaerdig || runtime.taenkerUnderVejs || !runtime.efterfoelgerFindes) : false
-  const codeClosing = codeLifecycle ? (runtime ? !runtimeAktiv : synteseStartet) : !mekaniskAktiv
+  // Har runden været aktiv mens den stod på skærmen? En runde der FØDES afsluttet (runtime er allerede videre) fremkommer afsluttet
+  // — ingen foregiven aktivitet. En runde der HAR været aktiv, overdrager først når efterfølgeren faktisk begynder at blive set
+  // (første synlige tegn), også hvis runtime for længst har modtaget den: overdragelsen følger visningen, ikke modtagelsen.
+  const saaAktiv = useRef(runtimeAktiv)
+  if (runtimeAktiv) saaAktiv.current = true
+  const codeClosing = codeLifecycle
+    ? (runtime ? (!runtimeAktiv && (!saaAktiv.current || efterfoelgerSet || visuelFaerdig)) : synteseStartet)
+    : !mekaniskAktiv
   const codePresence = useCodeCollapsePresence(!codeClosing, true)
   const frozenSeconds = useRef(turSekunder)
   if (mekaniskAktiv) frozenSeconds.current = turSekunder
@@ -544,7 +555,8 @@ const aktivRunde = codeLifecycle ? !codeClosing
     <div ref={codeLifecycle ? codePresence.ref : undefined} className="rv-arbejdsrunde"
       {...(codeLifecycle ? { 'data-code-round': '', 'data-round-id': noegleForRunde(elementer, true),
         'data-round-state': codeClosing ? (overdraget ? 'settled' : 'settling') : 'active',
-        'data-mechanical-complete': alleKaldFaerdige ? 'true' : 'false' } : {})}
+        'data-mechanical-complete': alleKaldFaerdige ? 'true' : 'false',
+        ...(runtime ? { 'data-runtime-aktivitet': runtime.aktivitet, 'data-efterfoelger-synlig': efterfoelgerSet ? 'true' : 'false', 'data-efterfoelger-findes': runtime.efterfoelgerFindes ? 'true' : 'false' } : {}) } : {})}
       // Code Mode: synligheden ejes af `data-round-state` (livscyklussen), ikke
       // af pacerens skjul-signal — se `RaekkeTranskript.test.tsx`, «lader
       // rundens livscyklus være uafhængig af pacerens skjul-signal».
@@ -641,7 +653,18 @@ const Arbejdsrunde = memo(ArbejdsrundeImpl, (a, b) =>
   && a.codeLifecycle === b.codeLifecycle
   && a.skjult === b.skjult && a.workingStep === b.workingStep
   && a.config === b.config && a.beskedId === b.beskedId && a.etiket === b.etiket
+  // Runtime-tilstanden og de to overdragelses-signaler SKAL med: uden dem opdateres linjen først når noget andet ændres
+  // (målt: overdragelsen kom ca. 65 ms efter efterfølgerens første tegn i stedet for samtidig).
+  && a.efterfoelgerSynlig === b.efterfoelgerSynlig && a.visuelFaerdig === b.visuelFaerdig
+  && sammeRuntime(a.runtime, b.runtime)
   && sammeArbejdsElementer(a.elementer, b.elementer))
+
+function sammeRuntime(a?: RundeTilstand, b?: RundeTilstand): boolean {
+  if (a === b) return true
+  if (!a || !b) return false
+  return a.noegle === b.noegle && a.aktivitet === b.aktivitet && a.mekaniskFaerdig === b.mekaniskFaerdig
+    && a.taenkerUnderVejs === b.taenkerUnderVejs && a.afbrudt === b.afbrudt && a.efterfoelgerFindes === b.efterfoelgerFindes
+}
 
 /** Shared round-line view inside a turn's work fold. */
 export function Arbejdsforloeb({ blocks, streaming, hale = streaming, config, beskedId, rundeEtiketter = {}, tankeResumeer = {} }: {
@@ -782,6 +805,7 @@ function RaekkeTranskriptImpl({
     : null
   const sektioner = opdelArbejdsrunder(arbejde, true)
   const rundeTilstandPrNoegle = new Map((runtimeBlokke ? rundeTilstande(runtimeBlokke, streaming) : []).map((r) => [`runde:${r.noegle}`, r]))
+  const synligEfterfoelger = (r: RundeTilstand | undefined) => (r && runtimeBlokke ? efterfoelgerSynlig(runtimeBlokke, blocks, r) : false)
   // Kun en runde der faktisk er sidste sektion ejer den levende bundplads.
   // Når dens syntese lander bagefter, bliver runden stående historisk foran
   // syntesen i stedet for at blive løftet ned under den.
@@ -932,6 +956,8 @@ const svarRullerAktiv = svarRuller ?? (streaming && (!terminalVisible || arbejde
                 const aktiv = i === aktivRundeIndex
                 return <Arbejdsrunde key={noegleForRunde(s.elementer, true) ?? i} codeLifecycle
                   runtime={rundeTilstandPrNoegle.get(noegleForRunde(s.elementer, true) ?? '')}
+                  efterfoelgerSynlig={synligEfterfoelger(rundeTilstandPrNoegle.get(noegleForRunde(s.elementer, true) ?? ''))}
+                  visuelFaerdig={!streaming && !(svarRuller ?? false)}
                   elementer={s.elementer} streaming={streaming} hale={hale} sidste={aktiv}
                   config={config} etiket={etiketFor(s.elementer, etiketter)} beskedId={beskedId}
                   turSekunder={turSekunder} skjult={aktiv && skjulAktivRunde}
@@ -1020,6 +1046,8 @@ const samlet = streaming ? false : (svarSamles && !aaben)
               <div className="rv-sen-runde-indhold">
                 <Arbejdsrunde codeLifecycle
                   runtime={rundeTilstandPrNoegle.get(rundeNoegle)}
+                  efterfoelgerSynlig={synligEfterfoelger(rundeTilstandPrNoegle.get(rundeNoegle))}
+                  visuelFaerdig={!streaming && !(svarRuller ?? false)}
                   elementer={s.elementer} streaming={streaming} hale={hale} sidste={aktiv}
                   config={config} etiket={etiketFor(s.elementer, etiketter)} beskedId={beskedId}
                   turSekunder={turSekunder} skjult={aktiv && skjulAktivRunde}

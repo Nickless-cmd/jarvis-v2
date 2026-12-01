@@ -1,0 +1,144 @@
+
+### tanke-foer-code.json
+  blok 0 tænkning ankom   2308 · nåede transkriptet   2308 (+0 ms)
+  blok 1 kald     ankom   2308 · nåede transkriptet   2308 (+0 ms) · tilstand ved frigivelse: round_complete (aldrig set køre)
+  blok 2 tekst    ankom   2308 · nåede transkriptet   2308 (+0 ms)
+  blok 3 tænkning ankom   2607 · nåede transkriptet   2973 (+367 ms)
+  blok 4 kald     ankom   3821 · nåede transkriptet   3821 (+0 ms) · tilstand ved frigivelse: kører
+  blok 5 tekst    ankom   4322 · nåede transkriptet   4322 (+0 ms)
+  blok 6 tænkning ankom   4621 · nåede transkriptet   4923 (+302 ms)
+  blok 7 kald     ankom   5826 · nåede transkriptet   5826 (+0 ms) · tilstand ved frigivelse: kører
+  blok 8 tekst    ankom   6327 · nåede transkriptet   6327 (+0 ms)
+  blok 9 tænkning ankom   6526 · nåede transkriptet   6904 (+378 ms)
+  blok 10 tekst    ankom   8038 · nåede transkriptet   8038 (+0 ms)
+
+### tanke-foer-h80.json
+  blok 0 tænkning ankom   2315 · nåede transkriptet   2315 (+0 ms)
+  blok 1 kald     ankom   2315 · nåede transkriptet   2315 (+0 ms) · tilstand ved frigivelse: round_complete (aldrig set køre)
+  blok 2 tekst    ankom   2315 · nåede transkriptet   2315 (+0 ms)
+  blok 3 tænkning ankom   2614 · nåede transkriptet   5865 (+3250 ms)
+  blok 4 kald     ankom   3814 · nåede transkriptet   5865 (+2050 ms) · tilstand ved frigivelse: round_complete (aldrig set køre)
+  blok 5 tekst    ankom   4314 · nåede transkriptet   5865 (+1550 ms)
+  blok 6 tænkning ankom   4614 · nåede transkriptet   8398 (+3784 ms)
+  blok 7 kald     ankom   5814 · nåede transkriptet   8398 (+2584 ms) · tilstand ved frigivelse: round_complete (aldrig set køre)
+  blok 8 tekst    ankom   6314 · nåede transkriptet   8398 (+2084 ms)
+  blok 9 tænkning ankom   6514 · nåede transkriptet  10549 (+4035 ms)
+  blok 10 tekst    ankom   8031 · nåede transkriptet  10549 (+2518 ms)
+
+### tanke-mellem-code.json
+  blok 0 kald     ankom   2614 · nåede transkriptet   2614 (+0 ms) · tilstand ved frigivelse: round_complete (aldrig set køre)
+  blok 1 tænkning ankom   2614 · nåede transkriptet   2614 (+0 ms)
+  blok 2 tekst    ankom   2614 · nåede transkriptet   2614 (+0 ms)
+  blok 3 kald     ankom   2914 · nåede transkriptet   3314 (+401 ms) · tilstand ved frigivelse: kører
+  blok 4 tænkning ankom   3414 · nåede transkriptet   3414 (+0 ms)
+  blok 5 tekst    ankom   4916 · nåede transkriptet   4916 (+0 ms)
+  blok 6 kald     ankom   5216 · nåede transkriptet   5551 (+335 ms) · tilstand ved frigivelse: kører
+  blok 7 tænkning ankom   5718 · nåede transkriptet   5718 (+0 ms)
+  blok 8 tekst    ankom   7231 · nåede transkriptet   7231 (+0 ms)
+  blok 9 tekst    ankom   7432 · nåede transkriptet   7698 (+266 ms)
+
+### tanke-mellem-h80.json
+  blok 0 kald     ankom   2615 · nåede transkriptet   2615 (+0 ms) · tilstand ved frigivelse: round_complete (aldrig set køre)
+  blok 1 tænkning ankom   2615 · nåede transkriptet   2615 (+0 ms)
+  blok 2 tekst    ankom   2615 · nåede transkriptet   2615 (+0 ms)
+  blok 3 kald     ankom   2912 · nåede transkriptet   6596 (+3684 ms) · tilstand ved frigivelse: round_complete (aldrig set køre)
+  blok 4 tænkning ankom   3412 · nåede transkriptet   6596 (+3184 ms)
+  blok 5 tekst    ankom   4912 · nåede transkriptet   6596 (+1684 ms)
+  blok 6 kald     ankom   5212 · nåede transkriptet   9179 (+3967 ms) · tilstand ved frigivelse: round_complete (aldrig set køre)
+  blok 7 tænkning ankom   5712 · nåede transkriptet   9179 (+3467 ms)
+  blok 8 tekst    ankom   7214 · nåede transkriptet   9179 (+1966 ms)
+  blok 9 tekst    ankom   7429 · nåede transkriptet  11297 (+3868 ms)
+
+### tanke-efter-tekst-code.json
+  blok 0 kald     ankom   1106 · nåede transkriptet   1106 (+0 ms) · tilstand ved frigivelse: round_complete (aldrig set køre)
+  blok 1 tekst    ankom   1106 · nåede transkriptet   1106 (+0 ms)
+  blok 2 tænkning ankom   1407 · nåede transkriptet   1806 (+399 ms)
+  blok 3 kald     ankom   3422 · nåede transkriptet   3422 (+0 ms) · tilstand ved frigivelse: kører
+  blok 4 tekst    ankom   3922 · nåede transkriptet   3922 (+0 ms)
+  blok 5 tænkning ankom   4222 · nåede transkriptet   4512 (+290 ms)
+  blok 6 kald     ankom   6226 · nåede transkriptet   6226 (+0 ms) · tilstand ved frigivelse: kører
+  blok 7 tekst    ankom   6726 · nåede transkriptet   6726 (+0 ms)
+  blok 8 tekst    ankom   6938 · nåede transkriptet   7190 (+251 ms)
+
+### tanke-efter-tekst-h80.json
+  blok 0 kald     ankom   1106 · nåede transkriptet   1106 (+0 ms) · tilstand ved frigivelse: round_complete (aldrig set køre)
+  blok 1 tekst    ankom   1106 · nåede transkriptet   1106 (+0 ms)
+  blok 2 tænkning ankom   1404 · nåede transkriptet   5286 (+3883 ms)
+  blok 3 kald     ankom   3420 · nåede transkriptet   5286 (+1867 ms) · tilstand ved frigivelse: round_complete (aldrig set køre)
+  blok 4 tekst    ankom   3920 · nåede transkriptet   5286 (+1367 ms)
+  blok 5 tænkning ankom   4220 · nåede transkriptet   8186 (+3967 ms)
+  blok 6 kald     ankom   6219 · nåede transkriptet   8186 (+1967 ms) · tilstand ved frigivelse: round_complete (aldrig set køre)
+  blok 7 tekst    ankom   6719 · nåede transkriptet   8186 (+1467 ms)
+  blok 8 tekst    ankom   6920 · nåede transkriptet  10337 (+3418 ms)
+
+### tanke-foer-svar-code.json
+  blok 0 kald     ankom   1112 · nåede transkriptet   1112 (+0 ms) · tilstand ved frigivelse: round_complete (aldrig set køre)
+  blok 1 tekst    ankom   1112 · nåede transkriptet   1112 (+0 ms)
+  blok 2 kald     ankom   1412 · nåede transkriptet   1812 (+400 ms) · tilstand ved frigivelse: kører
+  blok 3 tekst    ankom   1912 · nåede transkriptet   1912 (+0 ms)
+  blok 4 tænkning ankom   2112 · nåede transkriptet   2464 (+352 ms)
+  blok 5 tekst    ankom   4614 · nåede transkriptet   4614 (+0 ms)
+
+### tanke-foer-svar-h80.json
+  blok 0 kald     ankom   1114 · nåede transkriptet   1114 (+0 ms) · tilstand ved frigivelse: round_complete (aldrig set køre)
+  blok 1 tekst    ankom   1114 · nåede transkriptet   1114 (+0 ms)
+  blok 2 kald     ankom   1413 · nåede transkriptet   4180 (+2767 ms) · tilstand ved frigivelse: round_complete (aldrig set køre)
+  blok 3 tekst    ankom   1913 · nåede transkriptet   4180 (+2267 ms)
+  blok 4 tænkning ankom   2113 · nåede transkriptet   6130 (+4017 ms)
+  blok 5 tekst    ankom   4613 · nåede transkriptet   6130 (+1517 ms)
+
+### to-runder-code.json
+  blok 0 tænkning ankom   2818 · nåede transkriptet   2818 (+0 ms)
+  blok 1 kald     ankom   2818 · nåede transkriptet   2818 (+0 ms) · tilstand ved frigivelse: round_complete (aldrig set køre)
+  blok 2 kald     ankom   2818 · nåede transkriptet   2818 (+0 ms) · tilstand ved frigivelse: round_complete (aldrig set køre)
+  blok 3 tekst    ankom   2818 · nåede transkriptet   2818 (+0 ms)
+  blok 4 kald     ankom   3118 · nåede transkriptet   3373 (+256 ms) · tilstand ved frigivelse: kører
+  blok 5 tænkning ankom   3717 · nåede transkriptet   3717 (+0 ms)
+  blok 6 kald     ankom   4718 · nåede transkriptet   4718 (+0 ms) · tilstand ved frigivelse: kører
+  blok 7 tekst    ankom   5318 · nåede transkriptet   5318 (+0 ms)
+  blok 8 tekst    ankom   5522 · nåede transkriptet   5652 (+130 ms)
+
+### to-runder-h80.json
+  blok 0 tænkning ankom   2810 · nåede transkriptet   2810 (+0 ms)
+  blok 1 kald     ankom   2810 · nåede transkriptet   2810 (+0 ms) · tilstand ved frigivelse: round_complete (aldrig set køre)
+  blok 2 kald     ankom   2810 · nåede transkriptet   2810 (+0 ms) · tilstand ved frigivelse: round_complete (aldrig set køre)
+  blok 3 tekst    ankom   2810 · nåede transkriptet   2810 (+0 ms)
+  blok 4 kald     ankom   3109 · nåede transkriptet   6676 (+3567 ms) · tilstand ved frigivelse: round_complete (aldrig set køre)
+  blok 5 tænkning ankom   3709 · nåede transkriptet   6676 (+2967 ms)
+  blok 6 kald     ankom   4709 · nåede transkriptet   6676 (+1967 ms) · tilstand ved frigivelse: round_complete (aldrig set køre)
+  blok 7 tekst    ankom   5309 · nåede transkriptet   6676 (+1367 ms)
+  blok 8 tekst    ankom   5510 · nåede transkriptet   8860 (+3350 ms)
+
+### mekanisk-foer-visuel-code.json
+  blok 0 tekst    ankom    616 · nåede transkriptet    616 (+0 ms)
+  blok 1 kald     ankom   1316 · nåede transkriptet   1712 (+396 ms) · tilstand ved frigivelse: round_complete (aldrig set køre)
+  blok 2 tekst    ankom   1616 · nåede transkriptet   1712 (+96 ms)
+  blok 3 kald     ankom   2316 · nåede transkriptet   2734 (+418 ms) · tilstand ved frigivelse: round_complete (aldrig set køre)
+  blok 4 tekst    ankom   2617 · nåede transkriptet   2734 (+117 ms)
+  blok 5 kald     ankom   3133 · nåede transkriptet   3552 (+419 ms) · tilstand ved frigivelse: round_complete (aldrig set køre)
+  blok 6 tekst    ankom   3433 · nåede transkriptet   3552 (+119 ms)
+  blok 7 tekst    ankom   3733 · nåede transkriptet   4018 (+285 ms)
+
+### mekanisk-foer-visuel-h80.json
+  blok 0 tekst    ankom    612 · nåede transkriptet    612 (+0 ms)
+  blok 1 kald     ankom   1312 · nåede transkriptet   4380 (+3068 ms) · tilstand ved frigivelse: round_complete (aldrig set køre)
+  blok 2 tekst    ankom   1613 · nåede transkriptet   4380 (+2767 ms)
+  blok 3 kald     ankom   2312 · nåede transkriptet   6713 (+4400 ms) · tilstand ved frigivelse: round_complete (aldrig set køre)
+  blok 4 tekst    ankom   2612 · nåede transkriptet   6713 (+4100 ms)
+  blok 5 kald     ankom   3113 · nåede transkriptet   9263 (+6150 ms) · tilstand ved frigivelse: round_complete (aldrig set køre)
+  blok 6 tekst    ankom   3412 · nåede transkriptet   9263 (+5850 ms)
+  blok 7 tekst    ankom   3713 · nåede transkriptet  11964 (+8252 ms)
+
+### kun-tanke-code.json
+  blok 0 tænkning ankom   2119 · nåede transkriptet   2119 (+0 ms)
+  blok 1 tekst    ankom   2119 · nåede transkriptet   2119 (+0 ms)
+  blok 2 tænkning ankom   2419 · nåede transkriptet   2852 (+433 ms)
+  blok 3 tekst    ankom   3919 · nåede transkriptet   3919 (+0 ms)
+  blok 4 tekst    ankom   4238 · nåede transkriptet   4470 (+232 ms)
+
+### kun-tanke-h80.json
+  blok 0 tænkning ankom   2110 · nåede transkriptet   2110 (+0 ms)
+  blok 1 tekst    ankom   2110 · nåede transkriptet   2110 (+0 ms)
+  blok 2 tænkning ankom   2408 · nåede transkriptet   5625 (+3217 ms)
+  blok 3 tekst    ankom   3925 · nåede transkriptet   5625 (+1700 ms)
+  blok 4 tekst    ankom   4225 · nåede transkriptet   8193 (+3968 ms)

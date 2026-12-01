@@ -1,0 +1,636 @@
+
+=== tanke-foer / ingen — 596 frames, fejl 0 ===
+SANDHED (log, ms fra tur-start):
+  R0: start 1802 · færdig 2302 · round_complete 2302
+  R1: start 3805 · færdig 4305 · round_complete 4305
+  R2: start 5810 · færdig 6310 · round_complete 6310
+  T0: tænker 600–1802
+  T1: tænker 2603–3805
+  T2: tænker 4609–5810
+  T3: tænker 6511–8012
+  S0: leveres 2302–2603
+  S1: leveres 4305–4609
+  S2: leveres 6310–6511
+DOM-RUNDENODER (4 mod 3 kald, 4 tankeblokke):
+  node 1: først 618 · aktiv synlig 1650 ms · mek.færdig i DOM 618
+    forløb: active@618 → settling@2317 → settled@2715
+    rid: runde:b0@618 · label «Tænker0s» → «Kørte 0» · trin 0→0
+  node 3: først 2616 · aktiv synlig 1650 ms · mek.færdig i DOM 2616
+    forløb: active@2616 → settling@4316 → settled@4715
+    rid: runde:b3@2616 · label «Tænker2s» → «Kørte 1» · trin 0→0
+  node 5: først 4621 · aktiv synlig 1650 ms · mek.færdig i DOM 4621
+    forløb: active@4621 → settling@6320 → settled@6718
+    rid: runde:b6@4621 · label «Tænker4s» → «Kørte 2» · trin 0→0
+  node 7: først 6523 · aktiv synlig 1467 ms · mek.færdig i DOM 6523
+    forløb: active@6523 → settling@8033
+    rid: runde:b9@6523 · label «Tænker6s» → «Tænker8s» · trin 0→0
+  remounts (samme rid, flere noder): ingen
+TÆNKNING: 5100 ms i alt, heraf 200 ms uden synlig aktiv rundelinje
+STILHED (hverken aktiv linje, ring eller tekstvækst ≤250 ms) før message_stop: 50 ms, længste 50 ms
+
+=== tanke-foer / code — 656 frames, fejl 0 ===
+SANDHED (log, ms fra tur-start):
+  R0: start 1802 · færdig 2303 · round_complete 2303
+  R1: start 3811 · færdig 4311 · round_complete 4311
+  R2: start 5819 · færdig 6319 · round_complete 6319
+  T0: tænker 600–1802
+  T1: tænker 2603–3811
+  T2: tænker 4611–5819
+  T3: tænker 6520–8022
+  S0: leveres 2303–2603
+  S1: leveres 4311–4611
+  S2: leveres 6319–6519
+DOM-RUNDENODER (4 mod 3 kald, 4 tankeblokke):
+  node 1: først 608 · aktiv synlig 1650 ms · mek.færdig i DOM 608
+    forløb: active@608 → settling@2308 → settled@2707
+    rid: runde:b0@608 · label «Tænker0s» → «Kørte 0» · trin 0→0
+  node 3: først 2973 · aktiv synlig 1300 ms · mek.færdig i DOM 2973
+    forløb: active@2973 → settling@4322 → settled@4721
+    rid: runde:b3@2973 · label «Tænker2s» → «Kørte 1» · trin 0→0
+  node 5: først 4923 · aktiv synlig 1350 ms · mek.færdig i DOM 4923
+    forløb: active@4923 → settling@6327 → settled@6725
+    rid: runde:b6@4923 · label «Tænker4s» → «Kørte 2» · trin 0→0
+  node 7: først 6904 · aktiv synlig 1083 ms · mek.færdig i DOM 6904
+    forløb: active@6904 → settling@8038 → settled@8437
+    rid: runde:b9@6904 · label «Tænker6s» → «Tænker» · trin 0→0
+  remounts (samme rid, flere noder): ingen
+TÆNKNING: 5133 ms i alt, heraf 1250 ms uden synlig aktiv rundelinje
+STILHED (hverken aktiv linje, ring eller tekstvækst ≤250 ms) før message_stop: 142 ms, længste 50 ms
+
+=== tanke-foer / h80 — 944 frames, fejl 0 ===
+SANDHED (log, ms fra tur-start):
+  R0: start 1802 · færdig 2302 · round_complete 2302
+  R1: start 3804 · færdig 4304 · round_complete 4304
+  R2: start 5807 · færdig 6307 · round_complete 6307
+  T0: tænker 600–1802
+  T1: tænker 2603–3804
+  T2: tænker 4604–5806
+  T3: tænker 6510–8011
+  S0: leveres 2302–2603
+  S1: leveres 4304–4604
+  S2: leveres 6307–6509
+DOM-RUNDENODER (4 mod 3 kald, 4 tankeblokke):
+  node 1: først 617 · aktiv synlig 1650 ms · mek.færdig i DOM 617
+    forløb: active@617 → settling@2315 → settled@2714
+    rid: runde:b0@617 · label «Tænker0s» → «Kørte 0» · trin 0→0
+  node 3: først 5865 · aktiv synlig 0 ms · mek.færdig i DOM 5865
+    forløb: settling@5865 → settled@5881
+    rid: runde:b3@5865 · label «Kørte 15s» → «Kørte 1» · trin 1→0
+  node 5: først 8398 · aktiv synlig 0 ms · mek.færdig i DOM 8398
+    forløb: settled@8398
+    rid: runde:b6@8398 · label «Kørte 2» → «Kørte 2» · trin 0→0
+  node 7: først 10549 · aktiv synlig 0 ms · mek.færdig i DOM 10549
+    forløb: settled@10549
+    rid: runde:b9@10549 · label «Tænker» → «Tænker» · trin 0→0
+  remounts (samme rid, flere noder): ingen
+TÆNKNING: 5100 ms i alt, heraf 3950 ms uden synlig aktiv rundelinje
+STILHED (hverken aktiv linje, ring eller tekstvækst ≤250 ms) før message_stop: 67 ms, længste 50 ms
+
+=== tanke-foer / chat — 740 frames, fejl 0 ===
+SANDHED (log, ms fra tur-start):
+  R0: start 1802 · færdig 2302 · round_complete 2302
+  R1: start 3804 · færdig 4304 · round_complete 4304
+  R2: start 5813 · færdig 6313 · round_complete 6313
+  T0: tænker 600–1802
+  T1: tænker 2603–3804
+  T2: tænker 4605–5813
+  T3: tænker 6514–8018
+  S0: leveres 2302–2603
+  S1: leveres 4304–4605
+  S2: leveres 6313–6514
+DOM-RUNDENODER (4 mod 3 kald, 4 tankeblokke):
+  node 1: først 610 · aktiv synlig 1650 ms · mek.færdig i DOM 610
+    forløb: active@610 → settling@2308 → settled@2708
+    rid: runde:b0@610 · label «Tænker0s» → «Kørte 0» · trin 0→0
+  node 3: først 4642 · aktiv synlig 0 ms · mek.færdig i DOM 4642
+    forløb: settling@4642 → settled@4658
+    rid: runde:b3@4642 · label «Kørte 14s» → «Kørte 1» · trin 1→0
+  node 5: først 6725 · aktiv synlig 0 ms · mek.færdig i DOM 6725
+    forløb: settling@6725 → settled@6741
+    rid: runde:b6@6725 · label «Kørte 26s» → «Kørte 2» · trin 1→0
+  node 7: først 8426 · aktiv synlig 0 ms · mek.færdig i DOM 8426
+    forløb: settled@8426
+    rid: runde:b9@8426 · label «Tænker» → «Tænker» · trin 0→0
+  remounts (samme rid, flere noder): ingen
+TÆNKNING: 5118 ms i alt, heraf 3968 ms uden synlig aktiv rundelinje
+STILHED (hverken aktiv linje, ring eller tekstvækst ≤250 ms) før message_stop: 84 ms, længste 50 ms
+
+=== tanke-mellem / ingen — 560 frames, fejl 0 ===
+SANDHED (log, ms fra tur-start):
+  R0: start 600 · færdig 1100 · round_complete 1101
+  R1: start 2904 · færdig 3404 · round_complete 3404
+  R2: start 5206 · færdig 5706 · round_complete 5706
+  T0: tænker 1101–2603
+  T1: tænker 3404–4905
+  T2: tænker 5706–7213
+  S0: leveres 2603–2904
+  S1: leveres 4906–5206
+  S2: leveres 7213–7413
+DOM-RUNDENODER (3 mod 3 kald, 3 tankeblokke):
+  node 1: først 610 · aktiv synlig 1967 ms · mek.færdig i DOM 610
+    forløb: active@610 → settling@2621 → settled@3019
+    rid: runde:maal-run:capability:0@610 · label «Kører bash 00s» → «Kørte 0» · trin 1→0
+  node 3: først 2920 · aktiv synlig 1950 ms · mek.færdig i DOM 2920
+    forløb: active@2920 → settling@4919 → settled@5319
+    rid: runde:maal-run:capability:1@2920 · label «Kører bash 12s» → «Kørte 1» · trin 1→0
+  node 5: først 5220 · aktiv synlig 1950 ms · mek.færdig i DOM 5220
+    forløb: active@5220 → settling@7222 → settled@7619
+    rid: runde:maal-run:capability:2@5220 · label «Kører bash 25s» → «Kørte 2» · trin 1→0
+  remounts (samme rid, flere noder): ingen
+TÆNKNING: 4516 ms i alt, heraf 0 ms uden synlig aktiv rundelinje
+STILHED (hverken aktiv linje, ring eller tekstvækst ≤250 ms) før message_stop: 50 ms, længste 50 ms
+
+=== tanke-mellem / code — 662 frames, fejl 0 ===
+SANDHED (log, ms fra tur-start):
+  R0: start 600 · færdig 1100 · round_complete 1100
+  R1: start 2906 · færdig 3406 · round_complete 3406
+  R2: start 5211 · færdig 5711 · round_complete 5711
+  T0: tænker 1100–2603
+  T1: tænker 3406–4911
+  T2: tænker 5711–7214
+  S0: leveres 2603–2906
+  S1: leveres 4911–5211
+  S2: leveres 7214–7414
+DOM-RUNDENODER (3 mod 3 kald, 3 tankeblokke):
+  node 1: først 617 · aktiv synlig 1950 ms · mek.færdig i DOM 617
+    forløb: active@617 → settling@2614 → settled@3014
+    rid: runde:maal-run:capability:0@617 · label «Kører bash 00s» → «Kørte 0» · trin 1→0
+  node 3: først 3314 · aktiv synlig 1550 ms · mek.færdig i DOM 3314
+    forløb: active@3314 → settling@4916 → settled@5317
+    rid: runde:maal-run:capability:1@3314 · label «Kører bash 13s» → «Kørte 1» · trin 1→0
+  node 5: først 5551 · aktiv synlig 1633 ms · mek.færdig i DOM 5551
+    forløb: active@5551 → settling@7231 → settled@7630
+    rid: runde:maal-run:capability:2@5551 · label «Kører bash 25s» → «Kørte 2» · trin 1→0
+  remounts (samme rid, flere noder): ingen
+TÆNKNING: 4516 ms i alt, heraf 0 ms uden synlig aktiv rundelinje
+STILHED (hverken aktiv linje, ring eller tekstvækst ≤250 ms) før message_stop: 103 ms, længste 50 ms
+
+=== tanke-mellem / h80 — 981 frames, fejl 0 ===
+SANDHED (log, ms fra tur-start):
+  R0: start 600 · færdig 1101 · round_complete 1101
+  R1: start 2903 · færdig 3403 · round_complete 3403
+  R2: start 5205 · færdig 5706 · round_complete 5706
+  T0: tænker 1101–2603
+  T1: tænker 3403–4905
+  T2: tænker 5706–7210
+  S0: leveres 2603–2903
+  S1: leveres 4905–5205
+  S2: leveres 7210–7410
+DOM-RUNDENODER (3 mod 3 kald, 3 tankeblokke):
+  node 1: først 615 · aktiv synlig 1950 ms · mek.færdig i DOM 615
+    forløb: active@615 → settling@2615 → settled@3012
+    rid: runde:maal-run:capability:0@615 · label «Kører bash 00s» → «Kørte 0» · trin 1→0
+  node 3: først 6596 · aktiv synlig 0 ms · mek.færdig i DOM 6596
+    forløb: settling@6596 → settled@6613
+    rid: runde:maal-run:capability:1@6596 · label «Kørte 16s» → «Kørte 1» · trin 1→0
+  node 5: først 9179 · aktiv synlig 0 ms · mek.færdig i DOM 9179
+    forløb: settled@9179
+    rid: runde:maal-run:capability:2@9179 · label «Kørte 2» → «Kørte 2» · trin 0→0
+  remounts (samme rid, flere noder): ingen
+TÆNKNING: 4500 ms i alt, heraf 3000 ms uden synlig aktiv rundelinje
+STILHED (hverken aktiv linje, ring eller tekstvækst ≤250 ms) før message_stop: 84 ms, længste 50 ms
+
+=== tanke-mellem / chat — 716 frames, fejl 0 ===
+SANDHED (log, ms fra tur-start):
+  R0: start 600 · færdig 1100 · round_complete 1101
+  R1: start 2903 · færdig 3403 · round_complete 3403
+  R2: start 5208 · færdig 5708 · round_complete 5708
+  T0: tænker 1101–2603
+  T1: tænker 3403–4905
+  T2: tænker 5708–7218
+  S0: leveres 2603–2903
+  S1: leveres 4905–5207
+  S2: leveres 7218–7418
+DOM-RUNDENODER (3 mod 3 kald, 3 tankeblokke):
+  node 1: først 613 · aktiv synlig 1950 ms · mek.færdig i DOM 613
+    forløb: active@613 → settling@2612 → settled@3010
+    rid: runde:maal-run:capability:0@613 · label «Kører bash 00s» → «Kørte 0» · trin 1→0
+  node 3: først 5144 · aktiv synlig 0 ms · mek.færdig i DOM 5144
+    forløb: settling@5144 → settled@5160
+    rid: runde:maal-run:capability:1@5144 · label «Kørte 15s» → «Kørte 1» · trin 1→0
+  node 5: først 7511 · aktiv synlig 0 ms · mek.færdig i DOM 7511
+    forløb: settling@7511 → settled@7527
+    rid: runde:maal-run:capability:2@7511 · label «Kørte 27s» → «Kørte 2» · trin 1→0
+  remounts (samme rid, flere noder): ingen
+TÆNKNING: 4517 ms i alt, heraf 3017 ms uden synlig aktiv rundelinje
+STILHED (hverken aktiv linje, ring eller tekstvækst ≤250 ms) før message_stop: 84 ms, længste 50 ms
+
+=== tanke-efter-tekst / ingen — 530 frames, fejl 0 ===
+SANDHED (log, ms fra tur-start):
+  R0: start 600 · færdig 1101 · round_complete 1101
+  R1: start 3404 · færdig 3904 · round_complete 3904
+  R2: start 6212 · færdig 6712 · round_complete 6712
+  T0: tænker 1401–3404
+  T1: tænker 4204–6212
+  S0: leveres 1101–1401
+  S1: leveres 3904–4204
+  S2: leveres 6712–6912
+DOM-RUNDENODER (3 mod 3 kald, 2 tankeblokke):
+  node 1: først 617 · aktiv synlig 450 ms · mek.færdig i DOM 617
+    forløb: active@617 → settling@1115 → settled@1513
+    rid: runde:maal-run:capability:0@617 · label «Kører bash 00s» → «Kørte 0» · trin 1→0
+  node 3: først 1414 · aktiv synlig 2450 ms · mek.færdig i DOM 1414
+    forløb: active@1414 → settling@3914 → settled@4313
+    rid: runde:b2@1414 · label «Tænker1s» → «Kørte 1» · trin 0→0
+  node 5: først 4216 · aktiv synlig 2450 ms · mek.færdig i DOM 4216
+    forløb: active@4216 → settling@6720 → settled@7113
+    rid: runde:b5@4216 · label «Tænker4s» → «Kørte 2» · trin 0→0
+  remounts (samme rid, flere noder): ingen
+TÆNKNING: 4000 ms i alt, heraf 100 ms uden synlig aktiv rundelinje
+STILHED (hverken aktiv linje, ring eller tekstvækst ≤250 ms) før message_stop: 50 ms, længste 50 ms
+
+=== tanke-efter-tekst / code — 632 frames, fejl 0 ===
+SANDHED (log, ms fra tur-start):
+  R0: start 600 · færdig 1101 · round_complete 1101
+  R1: start 3407 · færdig 3907 · round_complete 3907
+  R2: start 6219 · færdig 6719 · round_complete 6720
+  T0: tænker 1401–3407
+  T1: tænker 4212–6219
+  S0: leveres 1101–1401
+  S1: leveres 3907–4212
+  S2: leveres 6720–6920
+DOM-RUNDENODER (3 mod 3 kald, 2 tankeblokke):
+  node 1: først 611 · aktiv synlig 450 ms · mek.færdig i DOM 611
+    forløb: active@611 → settling@1106 → settled@1506
+    rid: runde:maal-run:capability:0@611 · label «Kører bash 00s» → «Kørte 0» · trin 1→0
+  node 3: først 1806 · aktiv synlig 2067 ms · mek.færdig i DOM 1806
+    forløb: active@1806 → settling@3922 → settled@4322
+    rid: runde:b2@1806 · label «Tænker1s» → «Kørte 1» · trin 0→0
+  node 5: først 4512 · aktiv synlig 2167 ms · mek.færdig i DOM 4512
+    forløb: active@4512 → settling@6726 → settled@7122
+    rid: runde:b5@4512 · label «Tænker4s» → «Kørte 2» · trin 0→0
+  remounts (samme rid, flere noder): ingen
+TÆNKNING: 4016 ms i alt, heraf 783 ms uden synlig aktiv rundelinje
+STILHED (hverken aktiv linje, ring eller tekstvækst ≤250 ms) før message_stop: 117 ms, længste 50 ms
+
+=== tanke-efter-tekst / h80 — 932 frames, fejl 0 ===
+SANDHED (log, ms fra tur-start):
+  R0: start 600 · færdig 1101 · round_complete 1101
+  R1: start 3407 · færdig 3907 · round_complete 3907
+  R2: start 6212 · færdig 6712 · round_complete 6712
+  T0: tænker 1401–3407
+  T1: tænker 4209–6212
+  S0: leveres 1101–1401
+  S1: leveres 3907–4209
+  S2: leveres 6712–6912
+DOM-RUNDENODER (3 mod 3 kald, 2 tankeblokke):
+  node 1: først 610 · aktiv synlig 450 ms · mek.færdig i DOM 610
+    forløb: active@610 → settling@1106 → settled@1504
+    rid: runde:maal-run:capability:0@610 · label «Kører bash 00s» → «Kørte 0» · trin 1→0
+  node 3: først 5286 · aktiv synlig 0 ms · mek.færdig i DOM 5286
+    forløb: settling@5286 → settled@5303
+    rid: runde:b2@5286 · label «Kørte 15s» → «Kørte 1» · trin 1→0
+  node 5: først 8186 · aktiv synlig 0 ms · mek.færdig i DOM 8186
+    forløb: settled@8186
+    rid: runde:b5@8186 · label «Kørte 2» → «Kørte 2» · trin 0→0
+  remounts (samme rid, flere noder): ingen
+TÆNKNING: 4016 ms i alt, heraf 4016 ms uden synlig aktiv rundelinje
+STILHED (hverken aktiv linje, ring eller tekstvækst ≤250 ms) før message_stop: 84 ms, længste 50 ms
+
+=== tanke-efter-tekst / chat — 686 frames, fejl 0 ===
+SANDHED (log, ms fra tur-start):
+  R0: start 600 · færdig 1101 · round_complete 1101
+  R1: start 3408 · færdig 3909 · round_complete 3909
+  R2: start 6213 · færdig 6713 · round_complete 6714
+  T0: tænker 1401–3408
+  T1: tænker 4211–6213
+  S0: leveres 1101–1401
+  S1: leveres 3909–4211
+  S2: leveres 6714–6914
+DOM-RUNDENODER (3 mod 3 kald, 2 tankeblokke):
+  node 1: først 610 · aktiv synlig 450 ms · mek.færdig i DOM 610
+    forløb: active@610 → settling@1106 → settled@1504
+    rid: runde:maal-run:capability:0@610 · label «Kører bash 00s» → «Kørte 0» · trin 1→0
+  node 3: først 3953 · aktiv synlig 0 ms · mek.færdig i DOM 3953
+    forløb: settling@3953 → settled@3969
+    rid: runde:b2@3953 · label «Kørte 13s» → «Kørte 1» · trin 1→0
+  node 5: først 6587 · aktiv synlig 83 ms · mek.færdig i DOM 6587
+    forløb: active@6587 → settling@6720 → settled@7124
+    rid: runde:b5@6587 · label «Kører bash 26s» → «Kørte 2» · trin 1→0
+  remounts (samme rid, flere noder): ingen
+TÆNKNING: 4017 ms i alt, heraf 4017 ms uden synlig aktiv rundelinje
+STILHED (hverken aktiv linje, ring eller tekstvækst ≤250 ms) før message_stop: 84 ms, længste 50 ms
+
+=== tanke-foer-svar / ingen — 391 frames, fejl 0 ===
+SANDHED (log, ms fra tur-start):
+  R0: start 600 · færdig 1101 · round_complete 1101
+  R1: start 1401 · færdig 1901 · round_complete 1901
+  T0: tænker 2102–4605
+  S0: leveres 1101–1401
+  S1: leveres 1901–2102
+DOM-RUNDENODER (3 mod 2 kald, 1 tankeblokke):
+  node 1: først 609 · aktiv synlig 450 ms · mek.færdig i DOM 609
+    forløb: active@609 → settling@1114 → settled@1503
+    rid: runde:maal-run:capability:0@609 · label «Kører bash 00s» → «Kørte 0» · trin 1→0
+  node 3: først 1410 · aktiv synlig 450 ms · mek.færdig i DOM 1410
+    forløb: active@1410 → settling@1908 → settled@2306
+    rid: runde:maal-run:capability:1@1410 · label «Kører bash 11s» → «Kørte 1» · trin 1→0
+  node 5: først 2110 · aktiv synlig 2467 ms · mek.færdig i DOM 2110
+    forløb: active@2110 → settling@4621
+    rid: runde:b4@2110 · label «Tænker2s» → «Tænker4s» · trin 0→0
+  remounts (samme rid, flere noder): ingen
+TÆNKNING: 2517 ms i alt, heraf 50 ms uden synlig aktiv rundelinje
+STILHED (hverken aktiv linje, ring eller tekstvækst ≤250 ms) før message_stop: 50 ms, længste 50 ms
+
+=== tanke-foer-svar / code — 445 frames, fejl 0 ===
+SANDHED (log, ms fra tur-start):
+  R0: start 600 · færdig 1101 · round_complete 1101
+  R1: start 1401 · færdig 1901 · round_complete 1901
+  T0: tænker 2101–4604
+  S0: leveres 1101–1401
+  S1: leveres 1901–2101
+DOM-RUNDENODER (3 mod 2 kald, 1 tankeblokke):
+  node 1: først 614 · aktiv synlig 450 ms · mek.færdig i DOM 614
+    forløb: active@614 → settling@1112 → settled@1512
+    rid: runde:maal-run:capability:0@614 · label «Kører bash 00s» → «Kørte 0» · trin 1→0
+  node 3: først 1812 · aktiv synlig 50 ms · mek.færdig i DOM 1812
+    forløb: active@1812 → settling@1912 → settled@2312
+    rid: runde:maal-run:capability:1@1812 · label «Kører bash 11s» → «Kørte 1» · trin 1→0
+  node 5: først 2464 · aktiv synlig 2100 ms · mek.færdig i DOM 2464
+    forløb: active@2464 → settling@4614 → settled@5012
+    rid: runde:b4@2464 · label «Tænker2s» → «Tænker» · trin 0→0
+  remounts (samme rid, flere noder): ingen
+TÆNKNING: 2498 ms i alt, heraf 398 ms uden synlig aktiv rundelinje
+STILHED (hverken aktiv linje, ring eller tekstvækst ≤250 ms) før message_stop: 117 ms, længste 50 ms
+
+=== tanke-foer-svar / h80 — 674 frames, fejl 0 ===
+SANDHED (log, ms fra tur-start):
+  R0: start 600 · færdig 1100 · round_complete 1100
+  R1: start 1401 · færdig 1901 · round_complete 1901
+  T0: tænker 2101–4604
+  S0: leveres 1101–1401
+  S1: leveres 1901–2101
+DOM-RUNDENODER (3 mod 2 kald, 1 tankeblokke):
+  node 1: først 616 · aktiv synlig 450 ms · mek.færdig i DOM 616
+    forløb: active@616 → settling@1113 → settled@1513
+    rid: runde:maal-run:capability:0@616 · label «Kører bash 00s» → «Kørte 0» · trin 1→0
+  node 3: først 4180 · aktiv synlig 0 ms · mek.færdig i DOM 4180
+    forløb: settling@4180 → settled@4196
+    rid: runde:maal-run:capability:1@4180 · label «Kørte 14s» → «Kørte 1» · trin 1→0
+  node 5: først 6130 · aktiv synlig 0 ms · mek.færdig i DOM 6130
+    forløb: settled@6130
+    rid: runde:b4@6130 · label «Tænker» → «Tænker» · trin 0→0
+  remounts (samme rid, flere noder): ingen
+TÆNKNING: 2500 ms i alt, heraf 2500 ms uden synlig aktiv rundelinje
+STILHED (hverken aktiv linje, ring eller tekstvækst ≤250 ms) før message_stop: 67 ms, længste 50 ms
+
+=== tanke-foer-svar / chat — 541 frames, fejl 0 ===
+SANDHED (log, ms fra tur-start):
+  R0: start 600 · færdig 1101 · round_complete 1101
+  R1: start 1401 · færdig 1901 · round_complete 1901
+  T0: tænker 2101–4604
+  S0: leveres 1101–1401
+  S1: leveres 1901–2101
+DOM-RUNDENODER (3 mod 2 kald, 1 tankeblokke):
+  node 1: først 611 · aktiv synlig 450 ms · mek.færdig i DOM 611
+    forløb: active@611 → settling@1109 → settled@1509
+    rid: runde:maal-run:capability:0@611 · label «Kører bash 00s» → «Kørte 0» · trin 1→0
+  node 3: først 2943 · aktiv synlig 0 ms · mek.færdig i DOM 2943
+    forløb: settling@2943 → settled@2959
+    rid: runde:maal-run:capability:1@2943 · label «Kørte 12s» → «Kørte 1» · trin 1→0
+  node 5: først 4827 · aktiv synlig 0 ms · mek.færdig i DOM 4827
+    forløb: settling@4827 → settled@4842
+    rid: runde:b4@4827 · label «Tænker4s» → «Tænker» · trin 0→0
+  remounts (samme rid, flere noder): ingen
+TÆNKNING: 2500 ms i alt, heraf 2500 ms uden synlig aktiv rundelinje
+STILHED (hverken aktiv linje, ring eller tekstvækst ≤250 ms) før message_stop: 83 ms, længste 50 ms
+
+=== to-runder / ingen — 445 frames, fejl 0 ===
+SANDHED (log, ms fra tur-start):
+  R0: start 1602 · færdig 2202 · round_complete 2202
+  R1: start 2202 · færdig 2802 · round_complete 2802
+  R2: start 3102 · færdig 3702 · round_complete 3702
+  R3: start 4703 · færdig 5304 · round_complete 5304
+  T0: tænker 600–1602
+  T1: tænker 3702–4703
+  S0: leveres 2802–3102
+  S1: leveres 5304–5504
+DOM-RUNDENODER (2 mod 4 kald, 2 tankeblokke):
+  node 1: først 617 · aktiv synlig 2150 ms · mek.færdig i DOM 617
+    forløb: active@617 → settling@2816 → settled@3215
+    rid: runde:b0@617 · label «Tænker0s» → «Kørte 2 kommandoer» · trin 0→0
+  node 3: først 3115 · aktiv synlig 2150 ms · mek.færdig i DOM 3115
+    forløb: active@3115 → settling@5315 → settled@5726
+    rid: runde:maal-run:capability:2@3115 · label «Kører bash 23s» → «Kørte 2 kommandoer» · trin 1→0
+  remounts (samme rid, flere noder): ingen
+TÆNKNING: 2000 ms i alt, heraf 50 ms uden synlig aktiv rundelinje
+STILHED (hverken aktiv linje, ring eller tekstvækst ≤250 ms) før message_stop: 50 ms, længste 50 ms
+
+=== to-runder / code — 529 frames, fejl 0 ===
+SANDHED (log, ms fra tur-start):
+  R0: start 1602 · færdig 2202 · round_complete 2202
+  R1: start 2202 · færdig 2802 · round_complete 2802
+  R2: start 3106 · færdig 3706 · round_complete 3706
+  R3: start 4710 · færdig 5310 · round_complete 5310
+  T0: tænker 600–1602
+  T1: tænker 3706–4710
+  S0: leveres 2802–3106
+  S1: leveres 5310–5511
+DOM-RUNDENODER (2 mod 4 kald, 2 tankeblokke):
+  node 1: først 607 · aktiv synlig 2167 ms · mek.færdig i DOM 607
+    forløb: active@607 → settling@2818 → settled@3218
+    rid: runde:b0@607 · label «Tænker0s» → «Kørte 2 kommandoer» · trin 0→0
+  node 3: først 3373 · aktiv synlig 1900 ms · mek.færdig i DOM 3373
+    forløb: active@3373 → settling@5318 → settled@5721
+    rid: runde:maal-run:capability:2@3373 · label «Kører bash 23s» → «Kørte 2 kommandoer» · trin 1→0
+  remounts (samme rid, flere noder): ingen
+TÆNKNING: 2017 ms i alt, heraf 50 ms uden synlig aktiv rundelinje
+STILHED (hverken aktiv linje, ring eller tekstvækst ≤250 ms) før message_stop: 84 ms, længste 50 ms
+
+=== to-runder / h80 — 853 frames, fejl 0 ===
+SANDHED (log, ms fra tur-start):
+  R0: start 1602 · færdig 2202 · round_complete 2202
+  R1: start 2202 · færdig 2802 · round_complete 2802
+  R2: start 3102 · færdig 3703 · round_complete 3703
+  R3: start 4704 · færdig 5304 · round_complete 5304
+  T0: tænker 600–1602
+  T1: tænker 3703–4704
+  S0: leveres 2802–3102
+  S1: leveres 5304–5504
+DOM-RUNDENODER (2 mod 4 kald, 2 tankeblokke):
+  node 1: først 612 · aktiv synlig 2150 ms · mek.færdig i DOM 612
+    forløb: active@612 → settling@2810 → settled@3209
+    rid: runde:b0@612 · label «Tænker0s» → «Kørte 2 kommandoer» · trin 0→0
+  node 3: først 6676 · aktiv synlig 0 ms · mek.færdig i DOM 6676
+    forløb: settled@6676
+    rid: runde:maal-run:capability:2@6676 · label «Kørte 2 kommandoer» → «Kørte 2 kommandoer» · trin 0→0
+  remounts (samme rid, flere noder): ingen
+TÆNKNING: 2000 ms i alt, heraf 1050 ms uden synlig aktiv rundelinje
+STILHED (hverken aktiv linje, ring eller tekstvækst ≤250 ms) før message_stop: 84 ms, længste 50 ms
+
+=== to-runder / chat — 595 frames, fejl 0 ===
+SANDHED (log, ms fra tur-start):
+  R0: start 1602 · færdig 2202 · round_complete 2202
+  R1: start 2202 · færdig 2802 · round_complete 2802
+  R2: start 3102 · færdig 3702 · round_complete 3702
+  R3: start 4703 · færdig 5304 · round_complete 5304
+  T0: tænker 600–1602
+  T1: tænker 3702–4703
+  S0: leveres 2802–3102
+  S1: leveres 5304–5504
+DOM-RUNDENODER (2 mod 4 kald, 2 tankeblokke):
+  node 1: først 610 · aktiv synlig 2150 ms · mek.færdig i DOM 610
+    forløb: active@610 → settling@2808 → settled@3208
+    rid: runde:b0@610 · label «Tænker0s» → «Kørte 2 kommandoer» · trin 0→0
+  node 3: først 5608 · aktiv synlig 0 ms · mek.færdig i DOM 5608
+    forløb: settling@5608 → settled@5624
+    rid: runde:maal-run:capability:2@5608 · label «Kørte 2 kommandoer5s» → «Kørte 2 kommandoer» · trin 2→0
+  remounts (samme rid, flere noder): ingen
+TÆNKNING: 2000 ms i alt, heraf 1050 ms uden synlig aktiv rundelinje
+STILHED (hverken aktiv linje, ring eller tekstvækst ≤250 ms) før message_stop: 83 ms, længste 50 ms
+
+=== mekanisk-foer-visuel / ingen — 337 frames, fejl 0 ===
+SANDHED (log, ms fra tur-start):
+  R0: start 1301 · færdig 1601 · round_complete 1601
+  R1: start 2302 · færdig 2602 · round_complete 2602
+  R2: start 3103 · færdig 3403 · round_complete 3403
+  S0: leveres 601–1301
+  S1: leveres 1601–2302
+  S2: leveres 2602–3103
+  S3: leveres 3403–3703
+DOM-RUNDENODER (3 mod 3 kald):
+  node 2: først 1319 · aktiv synlig 250 ms · mek.færdig i DOM 1319
+    forløb: active@1319 → settling@1616 → settled@2016
+    rid: runde:maal-run:capability:0@1319 · label «Kører bash 01s» → «Kørte 0» · trin 1→0
+  node 5: først 2316 · aktiv synlig 250 ms · mek.færdig i DOM 2316
+    forløb: active@2316 → settling@2616 → settled@3016
+    rid: runde:maal-run:capability:1@2316 · label «Kører bash 12s» → «Kørte 1» · trin 1→0
+  node 7: først 3116 · aktiv synlig 250 ms · mek.færdig i DOM 3116
+    forløb: active@3116 → settling@3416 → settled@3817
+    rid: runde:maal-run:capability:2@3116 · label «Kører bash 23s» → «Kørte 2» · trin 1→0
+  remounts (samme rid, flere noder): ingen
+STILHED (hverken aktiv linje, ring eller tekstvækst ≤250 ms) før message_stop: 0 ms, længste 0 ms
+
+=== mekanisk-foer-visuel / code — 446 frames, fejl 0 ===
+SANDHED (log, ms fra tur-start):
+  R0: start 1306 · færdig 1606 · round_complete 1606
+  R1: start 2314 · færdig 2615 · round_complete 2615
+  R2: start 3118 · færdig 3418 · round_complete 3418
+  S0: leveres 601–1306
+  S1: leveres 1606–2314
+  S2: leveres 2615–3118
+  S3: leveres 3418–3719
+DOM-RUNDENODER (3 mod 3 kald):
+  node 2: først 1712 · aktiv synlig 0 ms · mek.færdig i DOM 1712
+    forløb: settling@1712 → settled@1717
+    rid: runde:maal-run:capability:0@1712 · label «Kørte 01s» → «Kørte 0» · trin 1→0
+  node 5: først 2734 · aktiv synlig 0 ms · mek.færdig i DOM 2734
+    forløb: settling@2734 → settled@2749
+    rid: runde:maal-run:capability:1@2734 · label «Kørte 12s» → «Kørte 1» · trin 1→0
+  node 7: først 3552 · aktiv synlig 0 ms · mek.færdig i DOM 3552
+    forløb: settling@3552 → settled@3566
+    rid: runde:maal-run:capability:2@3552 · label «Kørte 23s» → «Kørte 2» · trin 1→0
+  remounts (samme rid, flere noder): ingen
+STILHED (hverken aktiv linje, ring eller tekstvækst ≤250 ms) før message_stop: 0 ms, længste 0 ms
+
+=== mekanisk-foer-visuel / h80 — 1034 frames, fejl 0 ===
+SANDHED (log, ms fra tur-start):
+  R0: start 1301 · færdig 1601 · round_complete 1601
+  R1: start 2302 · færdig 2602 · round_complete 2602
+  R2: start 3103 · færdig 3403 · round_complete 3403
+  S0: leveres 600–1301
+  S1: leveres 1601–2302
+  S2: leveres 2602–3103
+  S3: leveres 3403–3703
+DOM-RUNDENODER (3 mod 3 kald):
+  node 2: først 4380 · aktiv synlig 0 ms · mek.færdig i DOM 4380
+    forløb: settled@4380
+    rid: runde:maal-run:capability:0@4380 · label «Kørte 0» → «Kørte 0» · trin 0→0
+  node 5: først 6713 · aktiv synlig 0 ms · mek.færdig i DOM 6713
+    forløb: settled@6713
+    rid: runde:maal-run:capability:1@6713 · label «Kørte 1» → «Kørte 1» · trin 0→0
+  node 7: først 9263 · aktiv synlig 0 ms · mek.færdig i DOM 9263
+    forløb: settled@9263
+    rid: runde:maal-run:capability:2@9263 · label «Kørte 2» → «Kørte 2» · trin 0→0
+  remounts (samme rid, flere noder): ingen
+STILHED (hverken aktiv linje, ring eller tekstvækst ≤250 ms) før message_stop: 0 ms, længste 0 ms
+
+=== mekanisk-foer-visuel / chat — 512 frames, fejl 0 ===
+SANDHED (log, ms fra tur-start):
+  R0: start 1301 · færdig 1601 · round_complete 1601
+  R1: start 2302 · færdig 2610 · round_complete 2610
+  R2: start 3110 · færdig 3410 · round_complete 3410
+  S0: leveres 600–1301
+  S1: leveres 1601–2302
+  S2: leveres 2610–3110
+  S3: leveres 3410–3711
+DOM-RUNDENODER (3 mod 3 kald):
+  node 2: først 2615 · aktiv synlig 0 ms · mek.færdig i DOM 2615
+    forløb: settling@2615 → settled@2629
+    rid: runde:maal-run:capability:0@2615 · label «Kørte 02s» → «Kørte 0» · trin 1→0
+  node 5: først 4063 · aktiv synlig 0 ms · mek.færdig i DOM 4063
+    forløb: settled@4063
+    rid: runde:maal-run:capability:1@4063 · label «Kørte 1» → «Kørte 1» · trin 0→0
+  node 7: først 5030 · aktiv synlig 0 ms · mek.færdig i DOM 5030
+    forløb: settled@5030
+    rid: runde:maal-run:capability:2@5030 · label «Kørte 2» → «Kørte 2» · trin 0→0
+  remounts (samme rid, flere noder): ingen
+STILHED (hverken aktiv linje, ring eller tekstvækst ≤250 ms) før message_stop: 0 ms, længste 0 ms
+
+=== kun-tanke / ingen — 367 frames, fejl 0 ===
+SANDHED (log, ms fra tur-start):
+  T0: tænker 600–2104
+  T1: tænker 2404–3906
+  S0: leveres 2104–2404
+  S1: leveres 3906–4207
+DOM-RUNDENODER (2 mod 0 kald, 2 tankeblokke):
+  node 1: først 608 · aktiv synlig 1466 ms · mek.færdig i DOM 608
+    forløb: active@608 → settling@2119 → settled@2518
+    rid: runde:b0@608 · label «Tænker0s» → «Tænker» · trin 0→0
+  node 3: først 4235 · aktiv synlig 0 ms · mek.færdig i DOM 4235
+    forløb: settling@4235 → settled@4238
+    rid: runde:b2@4235 · label «Tænker4s» → «Tænker» · trin 0→0
+  remounts (samme rid, flere noder): ingen
+TÆNKNING: 3016 ms i alt, heraf 1550 ms uden synlig aktiv rundelinje
+STILHED (hverken aktiv linje, ring eller tekstvækst ≤250 ms) før message_stop: 1284 ms, længste 1233 ms
+
+=== kun-tanke / code — 464 frames, fejl 0 ===
+SANDHED (log, ms fra tur-start):
+  T0: tænker 600–2106
+  T1: tænker 2406–3913
+  S0: leveres 2106–2406
+  S1: leveres 3913–4214
+DOM-RUNDENODER (2 mod 0 kald, 2 tankeblokke):
+  node 1: først 611 · aktiv synlig 1467 ms · mek.færdig i DOM 611
+    forløb: active@611 → settling@2119 → settled@2519
+    rid: runde:b0@611 · label «Tænker0s» → «Tænker» · trin 0→0
+  node 3: først 4470 · aktiv synlig 0 ms · mek.færdig i DOM 4470
+    forløb: settling@4470 → settled@4486
+    rid: runde:b2@4470 · label «Tænker4s» → «Tænker» · trin 0→0
+  remounts (samme rid, flere noder): ingen
+TÆNKNING: 3016 ms i alt, heraf 1550 ms uden synlig aktiv rundelinje
+STILHED (hverken aktiv linje, ring eller tekstvækst ≤250 ms) før message_stop: 900 ms, længste 817 ms
+
+=== kun-tanke / h80 — 788 frames, fejl 0 ===
+SANDHED (log, ms fra tur-start):
+  T0: tænker 600–2103
+  T1: tænker 2404–3911
+  S0: leveres 2103–2404
+  S1: leveres 3911–4211
+DOM-RUNDENODER (2 mod 0 kald, 2 tankeblokke):
+  node 1: først 612 · aktiv synlig 1450 ms · mek.færdig i DOM 612
+    forløb: active@612 → settling@2110 → settled@2508
+    rid: runde:b0@612 · label «Tænker0s» → «Tænker» · trin 0→0
+  node 3: først 8193 · aktiv synlig 0 ms · mek.færdig i DOM 8193
+    forløb: settled@8193
+    rid: runde:b2@8193 · label «Tænker» → «Tænker» · trin 0→0
+  remounts (samme rid, flere noder): ingen
+TÆNKNING: 3014 ms i alt, heraf 1564 ms uden synlig aktiv rundelinje
+STILHED (hverken aktiv linje, ring eller tekstvækst ≤250 ms) før message_stop: 80 ms, længste 47 ms
+
+=== kun-tanke / chat — 524 frames, fejl 0 ===
+SANDHED (log, ms fra tur-start):
+  T0: tænker 600–2103
+  T1: tænker 2404–3906
+  S0: leveres 2103–2404
+  S1: leveres 3906–4210
+DOM-RUNDENODER (2 mod 0 kald, 2 tankeblokke):
+  node 1: først 626 · aktiv synlig 1450 ms · mek.færdig i DOM 626
+    forløb: active@626 → settling@2118 → settled@2518
+    rid: runde:b0@626 · label «Tænker0s» → «Tænker» · trin 0→0
+  node 3: først 5170 · aktiv synlig 0 ms · mek.færdig i DOM 5170
+    forløb: settled@5170
+    rid: runde:b2@5170 · label «Tænker» → «Tænker» · trin 0→0
+  remounts (samme rid, flere noder): ingen
+TÆNKNING: 3017 ms i alt, heraf 1550 ms uden synlig aktiv rundelinje
+STILHED (hverken aktiv linje, ring eller tekstvækst ≤250 ms) før message_stop: 84 ms, længste 50 ms

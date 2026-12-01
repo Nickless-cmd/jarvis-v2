@@ -1,0 +1,8 @@
+{
+  "titel": "Rundelivscyklus-maaling, 1/12-2026",
+  "kode": {"commit": "git:a4284c69fd01f96bd29a1b7dfc8efe8be90afbe5", "note": "maalt via vite.proeve.config.ts (port 5392)"},
+  "scripts": ["tanke-foer", "tanke-mellem", "tanke-efter-tekst", "tanke-foer-svar", "to-runder", "mekanisk-foer-visuel", "kun-tanke"],
+  "varianter": ["ingen (ingen pacing)", "code (main Code-standard)", "h80", "chat"],
+  "filer": "<script>-<variant>.json.gz (log, DOM-frames, pace-frames med kilde/synlig), oversigt.md, rundeliv-analyse.txt, rundeliv-tilbageholdt.txt, identitet-*.mts",
+  "verifikation": "sha256sum -c SHA256SUMS"
+}

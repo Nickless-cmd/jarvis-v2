@@ -63,8 +63,9 @@ function hentRækkefølge(): Id[] {
 // ───────────── Drivere: hver returnerer hvor mange tegn varianten har vist ─────────────
 function useMotor(cfgNavn: string, leveret: number, kørsel: number, rateRef: { current: number }) {
   const [shown, setShown] = useState(0)
-  const st = useRef({ clock: startClock() as Clock, shown: 0, aktiv: false, kum: 0, kørsel })
+  const st = useRef({ clock: startClock() as Clock, shown: 0, aktiv: false, kum: 0, kørsel, død: false, raf: 0 })
   st.current.kum = leveret
+  useEffect(() => () => { st.current.død = true; cancelAnimationFrame(st.current.raf) }, [])
   useEffect(() => {
     const s = st.current
     if (s.aktiv || s.shown >= leveret) return
@@ -72,12 +73,13 @@ function useMotor(cfgNavn: string, leveret: number, kørsel: number, rateRef: { 
     s.clock.lastFrame = performance.now()
     const tik = (now: number) => {
       const cur = st.current
+      if (cur.død) return
       const o = advance(KATALOG[cfgNavn] ?? {}, cur.clock, now, cur.kum, cur.shown)
       cur.clock = o.clock; cur.shown += o.step; rateRef.current = o.clock.rate
       if (o.step > 0) setShown(cur.shown)
-      if (cur.shown < cur.kum) requestAnimationFrame(tik); else cur.aktiv = false
+      if (cur.shown < cur.kum) cur.raf = requestAnimationFrame(tik); else cur.aktiv = false
     }
-    requestAnimationFrame(tik)
+    s.raf = requestAnimationFrame(tik)
   }, [leveret, cfgNavn, rateRef])
   return shown
 }
@@ -194,7 +196,9 @@ function Lab() {
     return () => { timere.forEach(clearTimeout); clearInterval(ur) }
   }, [kørsel, scenarie])
 
-  const afspil = useCallback(() => setKørsel((k) => k + 1), [])
+  // Nulstil leveringstilstanden I SAMME batch som kørslen skifter. Ellers mounter kolonnerne med forrige kørsels fulde
+  // tegntal og ser hele teksten som ét dump (fanget 1/12: kun første kørsel efter indlæsning var ren).
+  const afspil = useCallback(() => { setLeveret(0); setAlleLeveret(false); setLevering([]); setNu(0); setKørsel((k) => k + 1) }, [])
   const stop = useCallback(() => setKørsel(0), [])
   useEffect(() => {
     const tast = (e: KeyboardEvent) => { if (e.code === 'Space' && !(e.target instanceof HTMLSelectElement)) { e.preventDefault(); afspil() } }

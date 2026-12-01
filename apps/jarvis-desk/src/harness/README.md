@@ -201,3 +201,8 @@ Rapport: `docs/audits/2026-12-01-pacer-kandidater.md`.
 
 `pacer-lab.html` sammenligner Chat Mode, Main Code-standard, Soft (original) og SP10+R1+G06 / SP10+R2+G06 med samme tekst, leveringsplan, typografi og den faktiske
 `MarkdownRenderer`; standard er blind. `lab.mjs` bygger scenarier og tekst, `pacer-lab.verify.mjs` verificerer værktøjet i en rigtig browser. Dokument: `docs/audits/2026-12-01-pacer-lab.md`.
+
+### Fart-lab (1/12-2026)
+
+`fart-lab.html` viser **én** tekststrøm i samtalebredde for D (SP10+R2+G06) og E (Soft, original) ved 100/80/65 % hastighed, med regulering uændret eller afdæmpet og valgfri blind hastighed.
+`fart.sim.mjs` måler om reguleringen modarbejder den lavere hastighed; `fart-lab.verify.mjs` verificerer værktøjet. Dokument: `docs/audits/2026-12-01-pacer-fart.md`.

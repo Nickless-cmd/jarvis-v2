@@ -22,6 +22,9 @@ export const KONTROL = {
   source: true, retain: true, catchUp: 'ratchet', glide: true,
   glideTau: null, windowS: K.VINDUE, idleS: K.VINDUE, sourceEma: K.KILDE_EMA, sourceHalf: K.KILDE_HALVERING, catchS: K.CATCH,
   setpoint: null, memory: null, ramp: null,
+  // Hastighedsfaktor (1 = uændret). Skalerer KUN den rate der bliver til tegn; rytme og glidning beregnes som før.
+  // fartRegulering 'afdaempet': bufferen (pending) regulatoren ser skaleres med fart, så den ikke trækker tempoet tilbage mod kilden.
+  fart: 1, fartRegulering: 'uaendret',
 }
 /** Produktionens `glidningstid` i sekunder, til sammenligning med kandidaternes. */
 export const GLID_TAU_PRODUKTION = -1 / (60 * Math.log(1 - K.GLID))
@@ -108,18 +111,19 @@ export function advance(cfgIn, previous, now, target, shown) {
     return { clock, step: 0 }
   }
   const s = Math.max(K.GULV, clock.sourceRate)
+  const pend = cfg.fart !== 1 && cfg.fartRegulering === 'afdaempet' ? pending * cfg.fart : pending
   if (cfg.setpoint) {
     const { L, tauC, tMax, filtTau } = cfg.setpoint
-    let pe = pending
+    let pe = pend
     if (filtTau) {
-      clock.pendFilt = clock.pendFilt == null ? pending : clock.pendFilt + (pending - clock.pendFilt) * (1 - Math.exp(-dt / filtTau))
+      clock.pendFilt = clock.pendFilt == null ? pend : clock.pendFilt + (pend - clock.pendFilt) * (1 - Math.exp(-dt / filtTau))
       pe = clock.pendFilt
     }
-    clock.catchUpRate = Math.max(s + (pe - L * s) / tauC, pending / (tMax ?? cfg.catchS))
+    clock.catchUpRate = Math.max(s + (pe - L * s) / tauC, pend / (tMax ?? cfg.catchS))
   } else if (cfg.memory) {
-    clock.catchUpRate = Math.max(pending / cfg.catchS, s + (clock.catchUpRate - s) * Math.exp(-dt / cfg.memory.tauM))
-  } else if (cfg.catchUp === 'ratchet') clock.catchUpRate = Math.max(clock.catchUpRate, pending / cfg.catchS)
-  else if (cfg.catchUp === 'memoryless') clock.catchUpRate = pending / cfg.catchS
+    clock.catchUpRate = Math.max(pend / cfg.catchS, s + (clock.catchUpRate - s) * Math.exp(-dt / cfg.memory.tauM))
+  } else if (cfg.catchUp === 'ratchet') clock.catchUpRate = Math.max(clock.catchUpRate, pend / cfg.catchS)
+  else if (cfg.catchUp === 'memoryless') clock.catchUpRate = pend / cfg.catchS
   else clock.catchUpRate = 0
   let desired = Math.min(K.LOFT, Math.max(K.GULV, clock.sourceRate, clock.catchUpRate))
   if (cfg.ramp) {
@@ -134,7 +138,7 @@ export function advance(cfgIn, previous, now, target, shown) {
     const blend = cfg.glideTau ? 1 - Math.exp(-dt / cfg.glideTau) : 1 - Math.pow(1 - K.GLID, dt * 60)
     clock.rate *= Math.exp(Math.log(desired / clock.rate) * blend)
   } else clock.rate = desired
-  clock.credit += clock.rate * dt
+  clock.credit += clock.rate * cfg.fart * dt
   const step = Math.min(pending, Math.floor(clock.credit + 1e-9))
   clock.credit -= step
   if (step === pending) { clock.credit = 0; clock.lastFrame = null; clock.idleSince = now }

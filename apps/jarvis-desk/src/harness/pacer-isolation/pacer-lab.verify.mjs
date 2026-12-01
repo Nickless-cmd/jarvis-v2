@@ -64,7 +64,12 @@ await p.click('text=Gentag sekvensen')
 await p.waitForTimeout(700)
 const efterGentag = await tekster()
 tjek('«Gentag» nulstiller kolonnerne (alle langt under den fulde tekst efter 0,7 s)', efterGentag.every((t) => t.length < slut[0].length / 3), efterGentag.map((t) => t.length).join('/'))
-await p.waitForTimeout(19000)
+await p.waitForTimeout(2800)
+// Gentagelsen skal følge SAMME forløb som første kørsel (fanget 1/12: kolonnerne mountede med forrige kørsels fulde tegntal).
+const midtIgen = await tekster()
+const kvoter = midtIgen.map((t, i) => t.length / midt[i].length)
+tjek('«Gentag» følger samme forløb som første kørsel (længde efter 3,5 s inden for ±35 % i hver kolonne)', kvoter.every((k) => k > 0.65 && k < 1.35), kvoter.map((k) => k.toFixed(2)).join(' '))
+await p.waitForTimeout(16200)
 const igen = await tekster()
 tjek('gentagelsen ender med samme tekst som første kørsel', new Set(igen).size === 1 && igen[0] === slut[0])
 

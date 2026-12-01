@@ -186,8 +186,8 @@ _Self-Experiments — A/B testing on Jarvis' own behavior._
 | function | `normaliser_fejl_til_domaene` | `(tekst)` | Map en rå fejlformulering til en stabil kategori-nøgle. | [src](../../../core/services/self_experiments.py#L1034) |
 | function | `_item_domaene` | `(item)` | Domænenøglen for et curriculum-item. Ingen fallback til rå ``focus``: | [src](../../../core/services/self_experiments.py#L1048) |
 | function | `_curriculum_focus_key` | `(value)` | — | [src](../../../core/services/self_experiments.py#L1054) |
-| function | `_task_er_frisk_nok` | `(task, nu)` | True hvis tasken er ny nok til at blokere sit domæne i dedupen. | [src](../../../core/services/self_experiments.py#L1058) |
-| function | `_curriculum_priority` | `(priority)` | — | [src](../../../core/services/self_experiments.py#L1080) |
+| function | `_task_er_frisk_nok` | `(task, nu)` | True hvis tasken skal blokere sit domæne i dedupen. | [src](../../../core/services/self_experiments.py#L1058) |
+| function | `_curriculum_priority` | `(priority)` | — | [src](../../../core/services/self_experiments.py#L1096) |
 
 ## `core/services/self_history_grounding.py`
 _Prompten maa ikke forveksle et rygte med en kendsgerning._

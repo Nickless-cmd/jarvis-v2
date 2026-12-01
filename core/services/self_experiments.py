@@ -1056,15 +1056,31 @@ def _curriculum_focus_key(value: str) -> str:
 
 
 def _task_er_frisk_nok(task: dict[str, object], nu: datetime) -> bool:
-    """True hvis tasken er ny nok til at blokere sit domæne i dedupen.
+    """True hvis tasken skal blokere sit domæne i dedupen.
 
-    Dedupen var EVIG (1/12-2026): `existing_keys` talte ALLE `queued`/`running`
-    curriculum-focus-tasks uanset alder, så en task der sad fast i køen
-    blokerede domænet permanent. Nu tæller kun tasks yngre end
-    `CURRICULUM_DEDUP_WINDOW_SECONDS`. Et ulæseligt `created_at` behandles som
-    for gammel — hellere prøve læringsmålet igen end lade en død kø-række låse
-    det for evigt.
+    Skelner mellem ALDER og LIVSCYKLUSTILSTAND (1/12-2026). Dedupen var før
+    evig: `existing_keys` talte alle `queued`/`running` uanset alder, så en død
+    kø-række låste domænet permanent. Men et rent aldersvindue har den modsatte
+    fejl: en `running`-task med gyldig lease er AKTIVT arbejde og skal blokere
+    uanset `created_at` — ellers duplikerer en ny materialisering en legitim
+    kørsel der blot har taget længere end vinduet. Reglen:
+
+    - `running` med gyldig lease → blokerer altid (aktiv).
+    - alt andet (`queued`, eller `running` uden gyldig lease) → aldersvindue.
     """
+    if task.get("status") == "running":
+        lease = str(task.get("lease_expires_at") or "").strip()
+        if lease:
+            try:
+                lease_ts = datetime.fromisoformat(lease.replace("Z", "+00:00"))
+            except ValueError:
+                lease_ts = None
+            if lease_ts is not None:
+                if lease_ts.tzinfo is None:
+                    lease_ts = lease_ts.replace(tzinfo=UTC)
+                return lease_ts > nu
+        # running uden (gyldig) lease er død — reaperen requeuer den.
+        return False
     created = str(task.get("created_at") or "").strip()
     if not created:
         return False

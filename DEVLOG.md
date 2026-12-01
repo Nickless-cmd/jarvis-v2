@@ -1,3 +1,41 @@
+## 2026-12-01 — Working steps: korrigeret efter måling (reducer rullet tilbage)
+
+**DENNE SEKTION RETTER DEN NEDENFOR STÅENDE.** Den hævdede at et thinking-step
+med `detail` skulle opdatere linjen. Det blev rullet tilbage efter måling.
+
+**Hvad der blev målt:** serverens thinking-details er INTERNE strenge —
+«Thinking via deepseek/…», «Tænker videre · runde N», «Generation complete»,
+«Grounding response from N capability results». `isMeaningfulStatus` accepterer
+dem **alle fire** (målt). Lod reduceren dem igennem, ville de lække ind i code
+modes rundelinje OG i Chat Modes synlige statuslinje (`synthesisLines` →
+`visibleSynthesis` → `calmStatus`).
+
+**Rettelsen:** reducerens thinking-gren er tilbage på den oprindelige adfærd
+(rydder `workingStep`); kun `run_id`-vagten er ny. Nutiden løses i
+præsentationen: når intet kald kører, er beskrivelsen tom og `TitelCrossfade`
+viser «Tænker» — ærlig nutid, ikke «Læser app.ts» om et afsluttet kald.
+
+**Chat Mode er verificeret gennem sin EGEN datakæde**, ikke kun komponenten:
+`chatFlowModel.workingStep.test.ts` (4 tests) viser at intern thinking-tekst
+ikke når `calmStatus`, mens en meningsfuld `working_step` stadig gør.
+
+**De tre fejlende tests, klassificeret:**
+- `streamReducer.test.ts` «internt thinking-livstegn rydder…» — **ægte lækage**,
+  rettet i reduceren (ikke i testen).
+- `RaekkeTranskript.test.tsx` «opdaterer teksten…» og «skifter til
+  rundeopsummering» — **forældede kontrakter**: de forventede datid i netop det
+  vindue Bjørn kræver nutid. Test 3 manglede også overdragelses-signalet
+  (`skjulAktivRunde`), som er den faktiske mekanisme.
+
+**Målt i Chromium over TRE runder:** `maal-workingstep.mjs`, **23/23** —
+nutid gennem thinking og ventetid, datid først ved den konkrete rundes
+overdragelse, efterladte runder uændrede, nye runder med egen beskrivelse,
+alle kald bevaret i folden, stabil DOM-node.
+
+**Fuld Desk-suite:** 3857 bestået, 0 fejlet.
+
+---
+
 ## 2026-12-01 — Working steps som selvstændigt præsentationsansvar (implementeret)
 
 Den aktive rundelinje bærer nu selv den levende arbejdsbeskrivelse. Nye

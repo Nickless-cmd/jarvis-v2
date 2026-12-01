@@ -947,17 +947,26 @@ export function streamReducer(state: StreamState, event: StreamEvent): StreamSta
       // forrige turs beskrivelse. Mangler `run_id` (ældre replay), bevares
       // bagudkompatibiliteten: så er der intet at kontrollere imod.
       if (p.run_id && state.activeRunId && p.run_id !== state.activeRunId) return state
-      // Thinking ER en aktiv beskrivelse når serveren giver én (`detail`, fx
-      // «Thinking via …»). Den skal derfor kunne opdatere linjen mellem to
-      // kald, hvor intet værktøj står som `running` — Bjørn 1/12-2026:
-      // «Thinking mellem værktøjskald skal kunne opdatere den levende
-      // beskrivelse.» Et bart livstegn UDEN indhold rydder stadig en gammel
-      // værktøjsetiket, som før.
+      // ── Thinking rydder stadig beskrivelsen (1/12-2026) ─────────────────
+      //
+      // Fristelsen var at lade `detail` fra et thinking-step opdatere linjen
+      // direkte. Det må vi ikke: serverens thinking-details er INTERNE —
+      // «Thinking via deepseek/…», «Tænker videre · runde N», «Generation
+      // complete», «Grounding response from N capability results» — og
+      // `isMeaningfulStatus` accepterer dem alle (målt: alle fire returnerer
+      // true). De ville derfor lække både ind i code modes rundelinje OG i
+      // Chat Modes synteseskinne, som læser samme `workingStep` gennem
+      // `synthesisLines` → `visibleSynthesis` → `calmStatus`.
+      //
+      // Bjørns krav («Thinking mellem værktøjskald skal kunne opdatere den
+      // levende beskrivelse») opfyldes i PRÆSENTATIONEN: når intet kald
+      // kører, står linjen i nutid som «Tænker» i stedet for at falde til
+      // datid. Dermed er Chat Modes datakilde uændret — den ser præcis det
+      // samme som før, og det er beviset for at dens adfærd ikke skred.
+      if (p.action === 'thinking' && !p.tool_id) return { ...state, workingStep: null }
+      // Surface seneste progress-tekst (også steps uden tool_id).
       const step = p.detail ?? p.action ?? state.workingStep
-      if (!p.tool_id) {
-        if (p.action === 'thinking' && !p.detail) return { ...state, workingStep: null }
-        return { ...state, workingStep: step }
-      }
+      if (!p.tool_id) return { ...state, workingStep: step }
       // b && : sparsomt-hul-guard (samme rod som tool_result ovenfor).
       const idx = state.blocks.findIndex((b) => b && b.type === 'tool_use' && b.id === p.tool_id)
       if (idx < 0) return { ...state, workingStep: step }

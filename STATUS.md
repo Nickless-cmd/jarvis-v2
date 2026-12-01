@@ -1,3 +1,16 @@
+## 2026-12-01 — Working steps: korrigeret efter måling (RETTER sektionen nedenfor)
+
+- **Reducer rullet tilbage.** Thinking-grenen rydder `workingStep` som før; kun `run_id`-vagten er ny. Målt: serverens thinking-details («Thinking via …», «Tænker videre · runde N», «Generation complete», «Grounding response …») accepteres alle af `isMeaningfulStatus` og ville lække ind i både code mode og Chat Modes `calmStatus`.
+- **Nutiden løses i præsentationen:** intet kald kører → tom beskrivelse → `TitelCrossfade` viser «Tænker». Ikke «Læser app.ts» om et afsluttet kald.
+- **Chat Mode bevist gennem sin egen datakæde:** `chatFlowModel.workingStep.test.ts` (4 tests) — intern thinking-tekst når ikke `calmStatus`; meningsfuld `working_step` gør stadig.
+- **Tre fejlende tests klassificeret:** 1 ægte lækage (rettet i reduceren), 2 forældede kontrakter (forventede datid hvor Bjørn kræver nutid; den ene manglede også `skjulAktivRunde`).
+- **Chromium, TRE runder:** `maal-workingstep.mjs` **23/23** — nutid gennem thinking/ventetid, datid først ved den konkrete rundes overdragelse, efterladte runder uændrede, alle kald i folden, stabil DOM-node.
+- **Fuld Desk-suite:** 3857 bestået, 0 fejlet. Typecheck ren.
+- **Åbent (koordineret med Sonnet, ikke implementeret her):** `roundKey` findes ikke i `working_step`-payloaden, så en forsinket step fra runde N kan ramme runde N+1. Serverens identitetsmekanisme er Sonnets — se `docs/notes/2026-12-01-working-step-koordinering.md`.
+- **Ikke rørt:** pacing, H 80 %, ordanimation, fold, rundeidentitet, overdragelsestiming.
+
+---
+
 ## 2026-12-01 — Working steps som selvstændigt præsentationsansvar
 
 - **Implementeret:** den aktive rundelinje bærer selv beskrivelsen; nye `working_step` afløser hinanden i nutid via `TitelCrossfade`.

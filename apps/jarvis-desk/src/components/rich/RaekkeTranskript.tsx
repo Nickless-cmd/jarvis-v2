@@ -493,7 +493,14 @@ const aktivRunde = codeLifecycle ? !codeClosing
   const levendeStep = beskrivelseAktiv && sidste ? (workingStep ?? '').replace(/\s+/g, ' ').trim() : ''
   const beskrivelse = beskrivelseAktiv
     ? (levendeStep && isMeaningfulStatus(levendeStep) ? levendeStep
-      : seneste ? describeTool(seneste.name, seneste.input, true, seneste.partialJson, seneste.result, seneste.status) : '')
+      // Intet kald kører → den aktuelle aktivitet er at tænke. Linjen skal
+      // blive i NUTID, ikke beskrive et afsluttet kald som om det kørte
+      // (`describeTool(…, running=true, …)` ville sige «Læser app.ts» om et
+      // kald der er `done`). Tom beskrivelse falder gennem `TitelCrossfade`
+      // til «Tænker» — se `tekst={beskrivelse || (codeLifecycle ? 'Tænker' : '')}`.
+      // Målt 1/12-2026: dette er den ærlige nutid i vinduet mellem mekanisk
+      // afslutning og syntese, hvor Bjørn kræver at linjen ikke falder til datid.
+      : koerer && seneste ? describeTool(seneste.name, seneste.input, true, seneste.partialJson, seneste.result, seneste.status) : '')
     : etiket || mekanisk
   // ── Arbejdstrinnene (Bjørn 15/11-2026) ──────────────────────────────────
   // Den AKTIVE runde viser processen, den AFSLUTTEDE viser resultatet.

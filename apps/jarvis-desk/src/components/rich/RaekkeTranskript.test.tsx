@@ -370,7 +370,15 @@ describe('RaekkeTranskript', () => {
     rerender(<RaekkeTranskript blocks={[
       { type: 'tool_use', id: 'r1', name: 'read_file', input: { path: 'src/app.ts' }, status: 'done' },
     ]} streaming />)
-    expect(container.querySelector('.rv-arbejdsknap')?.textContent).toContain('Læste app.ts')
+    // ── KONTRAKTEN ER ÆNDRET (Bjørn 1/12-2026) ──────────────────────────
+    // Her stod `toContain('Læste app.ts')`. Det var den gamle kontrakt:
+    // beskrivelsen faldt til datid i samme øjeblik `koerer` blev falsk —
+    // altså mens runden stadig var aktiv og ventede på sin syntese.
+    // Bjørn: «Når runden afventer sin syntese, må beskrivelsen ikke falde
+    // tilbage til datid før den visuelle overdragelse.» Intet kald kører nu,
+    // så den ærlige nutid er «Tænker» — ikke en datid om et afsluttet kald.
+    expect(container.querySelector('.rv-arbejdsknap')?.textContent).not.toContain('Læste')
+    expect(container.querySelector('.rv-arbejdsknap')?.textContent).toContain('Tænker')
     // Værktøjet er færdigt, men Jarvis er stadig i samme runde.
     expect(container.querySelector('.rv-arbejdsknap')).toHaveAttribute('data-koerer')
     rerender(<RaekkeTranskript blocks={[
@@ -398,17 +406,26 @@ describe('RaekkeTranskript', () => {
     ]
     const { container, rerender } = render(<RaekkeTranskript blocks={aktivt} streaming />)
     expect(container.querySelector('.rv-arbejdsknap')?.textContent).toContain('Læser app.ts')
-    // 3/10-2026: svaret er begyndt — serveren siger det eksplicit med
-    // `final_answer_start`, og så folder arbejdet sammen. Fold ud for at se
-    // runden. Før blev «tekst efter sidste kald» brugt som gæt på det samme,
-    // og det gæt slog forkert i hullet mellem to runder.
+    // ── OVERDRAGELSEN ER SIGNALET, IKKE `finalAnswerStarted` (1/12-2026) ──
+    //
+    // Testen hed oprindeligt «svaret er begyndt → arbejdet folder sammen» og
+    // satte kun `finalAnswerStarted`. Det holder ikke længere: i code mode
+    // hænger overdragelsen på pacerens skjul-signal (`skjulAktivRunde`), som
+    // `MessageRow` giver videre fra `usePacingWorkLine`. Uden det signal står
+    // runden korrekt som AKTIV — og så må beskrivelsen ikke være i datid.
     rerender(<RaekkeTranskript blocks={[
       statusKald('read_file', { path: 'app.ts' }, 'done'), tekst('Svar.'),
     ]} streaming finalAnswerStarted rundeEtiketter={{ 'read_file-1': 'Fandt fejlen i filen' }} />)
+    // Stadig aktiv, stadig nutid.
+    expect(container.querySelector('.rv-arbejdsknap')?.textContent).not.toContain('Fandt fejlen i filen')
+    expect(container.querySelector('.rv-arbejdsknap')).toHaveAttribute('data-koerer')
+    // Nu kommer overdragelsen — pacerens signal om at syntesen skriver sig.
+    rerender(<RaekkeTranskript blocks={[
+      statusKald('read_file', { path: 'app.ts' }, 'done'), tekst('Svar.'),
+    ]} streaming finalAnswerStarted skjulAktivRunde rundeEtiketter={{ 'read_file-1': 'Fandt fejlen i filen' }} />)
     fireEvent.click(container.querySelector('.rv-tur')!)
     expect(container.querySelector('.rv-arbejdsknap')?.textContent).toContain('Fandt fejlen i filen')
     expect(container.querySelector('.rv-arbejdsknap')?.textContent).not.toContain('Læser app.ts')
-    expect(container.querySelector('.rv-arbejdsknap')).toHaveAttribute('data-koerer')
   })
 
   it('holder en tidlig syntese i den levende fold og klapper først ved slutsvaret', () => {

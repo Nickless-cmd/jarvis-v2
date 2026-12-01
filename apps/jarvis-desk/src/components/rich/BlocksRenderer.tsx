@@ -149,6 +149,7 @@ export function BlocksRenderer({
   beskedId,
   config,
   samletTanke = false,
+  bevarBlokke = false,
 }: {
   blocks: ContentBlock[]
   density: 'compact' | 'full'
@@ -181,6 +182,8 @@ export function BlocksRenderer({
    * synteser bevidst står frit som `syntese`-sektioner.
    */
   samletTanke?: boolean
+  /** Code Mode: se `MarkdownRenderer.bevarBlokke`. Udeladt = gammel adfærd. */
+  bevarBlokke?: boolean
 }) {
   const visning = useVisningen()
   // denseBlocks FØRST: fjern sparsomme huller (foldede tool_result-indices) FØR
@@ -206,7 +209,7 @@ export function BlocksRenderer({
   return (
     <>
       {rendered.map((b, i) => (
-        <BlockView key={i} block={b} density={density} streaming={streaming} hale={hale} isLast={i === lastIdx} rundeEtiketter={etiketter} tankeResumeer={resumeer} visning={visning} visTankeResumeer={visTankeResumeer} beskedId={beskedId} config={config} />
+        <BlockView key={i} block={b} density={density} streaming={streaming} hale={hale} bevarBlokke={bevarBlokke} isLast={i === lastIdx} rundeEtiketter={etiketter} tankeResumeer={resumeer} visning={visning} visTankeResumeer={visTankeResumeer} beskedId={beskedId} config={config} />
       ))}
     </>
   )
@@ -224,6 +227,7 @@ function BlockView({
   visTankeResumeer,
   beskedId,
   config,
+  bevarBlokke = false,
 }: {
   block: VisibleBlock
   density: 'compact' | 'full'
@@ -238,6 +242,8 @@ function BlockView({
   tankeResumeer?: Record<string, string>
   visning: Visning
   visTankeResumeer: boolean
+  /** Code Mode: se `MarkdownRenderer.bevarBlokke`. */
+  bevarBlokke?: boolean
 }) {
   switch (block.type) {
     // Narrationen vises KUN mens der streames. Når turen er slut, staar den i
@@ -258,7 +264,7 @@ function BlockView({
     case 'approval':
       return <HistoriskGodkendelse data={block} />
     case 'text':
-      return <MarkdownRenderer text={block.text} streaming={streaming} hale={hale} />
+      return <MarkdownRenderer text={block.text} streaming={streaming} hale={hale} bevarBlokke={bevarBlokke} blokId={block.blokId} />
     case 'tool_group':
       {
         // Etiketten daekker HELE runden, saa det foerste kald der har en, er

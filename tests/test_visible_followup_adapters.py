@@ -1425,3 +1425,43 @@ def test_et_navn_ollama_kender_sendes_uaendret(monkeypatch: pytest.MonkeyPatch) 
                                        results=[vf.ToolResult(tool_call_id="x", tool_name="f", content="ok")])],
         ))
     assert captured["body"]["model"] == "qwen3:8b"
+
+
+def test_delivery_only_transport_does_not_activate_cheap_work_continuation(monkeypatch):
+    calls = []
+    def transport(self, **kwargs):
+        calls.append((self.provider_id, kwargs))
+        yield vf.FollowupDone('Grounded delivery.')
+    monkeypatch.setattr(vf.OpenAICompatFollowupAdapter, 'stream_followup', transport)
+    assert 'alibaba' not in vf.supported_followup_providers()
+    ordinary = list(vf.stream_visible_followup(provider='alibaba', model='m', base_messages=[], exchanges=[]))
+    assert isinstance(ordinary[0], vf.FollowupFailed) and not calls
+    delivered = list(vf.stream_visible_followup(provider='alibaba', model='m', base_messages=[],
+        exchanges=[], tool_definitions=None, tool_choice='none', delivery_only=True))
+    assert delivered[-1].text == 'Grounded delivery.'
+    assert calls[0][0] == 'alibaba' and calls[0][1]['tool_definitions'] is None
+    assert calls[0][1]['tool_choice'] == 'none'
+    assert 'alibaba' not in vf.supported_followup_providers()
+    import pytest
+    with pytest.raises(ValueError, match='tool'):
+        list(vf.stream_visible_followup(provider='alibaba', model='m', base_messages=[], exchanges=[],
+            tool_definitions=[{'name':'bash'}], delivery_only=True))
+
+
+@pytest.mark.parametrize('provider', ['ollama', 'alibaba'])
+@pytest.mark.parametrize('tool_choice', [None, 'auto', 'required'])
+def test_delivery_only_requires_explicit_disabled_tools(provider, tool_choice):
+    with pytest.raises(ValueError, match='tools disabled'):
+        list(vf.stream_visible_followup(provider=provider, model='m', base_messages=[],
+            exchanges=[], delivery_only=True, tool_choice=tool_choice))
+
+
+def test_delivery_only_rejects_unknown_transport(monkeypatch):
+    def unexpected(*args, **kwargs):
+        pytest.fail('unknown provider must not construct a compatible transport')
+    monkeypatch.setattr(vf, 'OpenAICompatFollowupAdapter', unexpected)
+    events = list(vf.stream_visible_followup(provider='unknown-delivery-provider', model='m',
+        base_messages=[], exchanges=[], delivery_only=True, tool_choice='none'))
+    assert len(events) == 1
+    assert isinstance(events[0], vf.FollowupFailed)
+    assert events[0].error == 'unsupported-provider:unknown-delivery-provider'

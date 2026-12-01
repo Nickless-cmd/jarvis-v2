@@ -271,3 +271,18 @@ async def publish_first_pass_results(
                 yield _vr._sse("app_action_request", app_event)
         except Exception as exc:
             logger.debug("app action event could not be built: %s", exc)
+
+    # ── RUNDE-GRÆNSEN (målt 30/11-2026) ──────────────────────────────────
+    # Denne funktion er det ENESTE sted der ved hvilke kald der faktisk blev
+    # udført i batchen, og hvornår de alle er afleveret. Uden denne ramme stod
+    # klientens `roundComplete` falsk hele turen (målt: `data-mechanical-complete`
+    # = 'false' i alle 700 frames), så den aktive rundelinje kunne kun afvikles
+    # når næste runde ankom — ikke af sin egen lifecycle.
+    #
+    # `visible_capability_round` har samme funktion, men kaldes kun fra tests;
+    # dette er den kørende vej. `run.run_id` er det id klientens activeRunId
+    # bærer (working_step-frames bruger samme), så vagten accepterer rammen.
+    _kald = [{"id": str(sr.get("call_id") or "")} for sr in results if sr.get("call_id")]
+    if _kald:
+        from core.services.visible_run_wire import round_complete as _round_complete
+        yield _round_complete(str(run.run_id or ""), _kald)

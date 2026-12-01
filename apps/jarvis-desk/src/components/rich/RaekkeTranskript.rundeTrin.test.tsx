@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest'
-import { createEvent, fireEvent, render } from '@testing-library/react'
+import { createEvent, fireEvent, render, waitFor } from '@testing-library/react'
 import { RaekkeTranskript } from './RaekkeTranskript'
 import { RAEKKE_KEY } from '../../lib/visningsPref'
 import type { ContentBlock } from '../../lib/sseProtocol'
@@ -61,7 +61,7 @@ describe('Runde-tidslinjen — aktiv runde viser processen', () => {
     expect(meta(container)).toBeNull()
   })
 
-  it('2. skifter fra arbejdsvisning til resultatvisning når runden forlades', () => {
+  it('2. skifter fra arbejdsvisning til resultatvisning når runden forlades', async () => {
     const blocks = [
       kald('t1', { command: 'git status' }, 'done'),
       kald('t2', { command: 'npx vitest run' }, 'done'),
@@ -84,7 +84,7 @@ describe('Runde-tidslinjen — aktiv runde viser processen', () => {
     fireEvent(ydre, slut)
 
     // Processen er væk, resultatet står tilbage — uden staffage.
-    expect(trin(container)).toHaveLength(0)
+    await waitFor(() => expect(trin(container)).toHaveLength(0))
     expect(meta(container)).toBeNull()
     expect(overskrift(container)).toBeTruthy()
   })

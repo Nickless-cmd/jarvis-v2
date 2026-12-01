@@ -149,7 +149,21 @@ export default tseslint.config(
         fetch: 'readonly', performance: 'readonly',
         document: 'readonly', window: 'readonly', localStorage: 'readonly',
         navigator: 'readonly',
+        // MAALT 30/11-2026: `verify-code-lifecycle.mjs` og
+        // `verify-code-realistic.mjs` maaler computed style og DOM-mutationer
+        // inde i `page.evaluate`-callbacks, saa koden koerer i Chromium — ikke
+        // i Node. Uden de fem faldt ci med 12 `no-undef`-fejl, og
+        // `desk-release` blev en kladde Bjoern ikke kunne hente.
+        getComputedStyle: 'readonly', requestAnimationFrame: 'readonly',
+        cancelAnimationFrame: 'readonly', MutationObserver: 'readonly',
+        Element: 'readonly',
       },
+    },
+    rules: {
+      // Maalevaerktoej, ikke produktionskode: en ubrugt lokal midt i en
+      // maaling er stoej, ikke en fejl der skal blokere en release.
+      'no-unused-vars': 'warn',
+      '@typescript-eslint/no-unused-vars': 'warn',
     },
   },
 )

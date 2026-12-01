@@ -39,8 +39,8 @@ import type { ContentBlock } from './sseProtocol'
 
 /** Et element i arbejdsområdet: enten en række eller et kort mellemsvar. */
 export type ArbejdsElement =
-  | { slags: 'blok'; blok: ContentBlock }
-  | { slags: 'mellemsvar'; tekst: string }
+  | { slags: 'blok'; blok: ContentBlock; noegle?: string }
+  | { slags: 'mellemsvar'; tekst: string; noegle?: string }
   /**
    * Et SPOR af progress-blokke, ikke én række pr. blok. Bjørn 23/9-2026:
    * «burde det ikk bare være en linje der opdater status? og så kan man
@@ -72,7 +72,7 @@ export interface RaekkeOpdeling {
 }
 
 export type ArbejdsSektion =
-  | { slags: 'syntese'; tekst: string }
+  | { slags: 'syntese'; tekst: string; noegle?: string }
   | { slags: 'enkelt'; element: ArbejdsElement }
   | { slags: 'runde'; elementer: ArbejdsElement[] }
 
@@ -97,15 +97,18 @@ export type ArbejdsSektion =
  * (tekst, leverancer), `runde` er en sammenhængende runde værktøjskald.
  */
 export type SvarSektion =
-  | { slags: 'blokke'; blokke: ContentBlock[] }
+  /** `noegle` tæller KUN svar-sektioner. En sen runde der indskydes mellem
+   *  dem flytter derfor ikke svarets nøgle — ellers remountes paragraffen. */
+  | { slags: 'blokke'; blokke: ContentBlock[]; noegle: string }
   | { slags: 'runde'; elementer: ArbejdsElement[] }
 
 /** Behold hver syntese synlig, og saml de følgende detaljer i én foldbar række. */
-export function opdelArbejdsrunder(arbejde: readonly ArbejdsElement[]): ArbejdsSektion[] {
+export function opdelArbejdsrunder(arbejde: readonly ArbejdsElement[], codeLifecycle = false): ArbejdsSektion[] {
   const sektioner: ArbejdsSektion[] = []
   let elementer: ArbejdsElement[] = []
   const afslut = () => {
-    if (elementer.some((e) => e.slags === 'blok' && e.blok.type === 'tool_use')) {
+    if (elementer.some((e) => e.slags === 'blok' && (e.blok.type === 'tool_use'
+      || (codeLifecycle && e.blok.type === 'thinking')))) {
       sektioner.push({ slags: 'runde', elementer })
     } else {
       for (const element of elementer) sektioner.push({ slags: 'enkelt', element })
@@ -115,13 +118,54 @@ export function opdelArbejdsrunder(arbejde: readonly ArbejdsElement[]): ArbejdsS
   for (const e of arbejde) {
     if (e.slags === 'mellemsvar') {
       afslut()
-      sektioner.push({ slags: 'syntese', tekst: e.tekst })
+      sektioner.push({ slags: 'syntese', tekst: e.tekst, ...(codeLifecycle ? { noegle: e.noegle } : {}) })
     } else {
+      if (codeLifecycle && starterNyRunde(elementer, e)) {
+        // Tænkeblokke der kom EFTER forrige rundes sidste kald hører til DEN
+        // runde der nu begynder: de er forberedelse til det arbejde der følger.
+        // De flytter derfor med over i stedet for at blive en hale på den
+        // forrige — indholdet og ejerskabet bevares, kun rundens grænse flyttes.
+        const baerende: ArbejdsElement[] = []
+        while (elementer.length) {
+          const hale = elementer[elementer.length - 1]
+          if (hale?.slags === 'blok' && hale.blok.type === 'thinking') baerende.unshift(elementer.pop()!)
+          else break
+        }
+        afslut()
+        elementer.push(...baerende)
+      }
       elementer.push(e)
     }
   }
   afslut()
   return sektioner
+}
+
+/** Hvad der åbner en ny arbejdsrunde i Code Mode.
+ *
+ * KUN et værktøjskald med en ANDEN `roundId`. En tænkeblok er ikke en grænse
+ * (rettet 30/11-2026).
+ *
+ * Her stod før `if (next.blok.type === 'thinking') return tools.every((t) =>
+ * t.roundComplete)` — altså: enhver tanke efter en afsluttet runde blev sin
+ * egen sektion. Målt i den kørende Desk: to værktøjskald gav TRE rundesektioner,
+ * hvor de to var rene tænkeblokke, og hver ny sektion blev født med
+ * `overdraget = false` — altså en ny AKTIV rundelinje midt i en tur der ikke
+ * havde nogen ny runde. Det er den «genopståen» Bjørn så, og den gav samtidig
+ * to linjer der begge fremstod aktive.
+ *
+ * En tanke efter `round_complete` er forberedelse til syntesen eller til det
+ * næste arbejde. Den hører til den runde der følger — ikke til en ny rundes
+ * visuelle identitet. Kommer der aldrig et nyt kald, bliver den stående i den
+ * runde den kom efter, hvilket er præcis dens faktiske ejerskab.
+ */
+function starterNyRunde(elementer: readonly ArbejdsElement[], next: ArbejdsElement): boolean {
+  if (next.slags !== 'blok') return false
+  const tools = elementer.flatMap((e) => e.slags === 'blok' && e.blok.type === 'tool_use' ? [e.blok] : [])
+  if (!tools.length) return false
+  if (next.blok.type !== 'tool_use') return false
+  const previous = tools[tools.length - 1]!
+  return Boolean(previous.roundId && next.blok.roundId && previous.roundId !== next.blok.roundId)
 }
 
 /** Blokke der tegnes som en række i arbejdsområdet.
@@ -159,7 +203,7 @@ function erLeverance(b: ContentBlock): boolean {
  * Del en assistent-besked op. Rækkefølgen bevares nøjagtigt — en syntese
  * skal stå mellem de to kald den faktisk stod imellem.
  */
-export function opdel(blokke: readonly ContentBlock[], underArbejde = false, _svarLaast = false): RaekkeOpdeling {
+export function opdel(blokke: readonly ContentBlock[], underArbejde = false, _svarLaast = false, codeLifecycle = false): RaekkeOpdeling {
   // Skillelinjen: indekset EFTER det sidste vaerktoejskald. Findes der ingen
   // kald, er hele beskeden svar, og arbejdsomraadet forbliver tomt.
   let sidsteKald = -1
@@ -292,7 +336,7 @@ export function opdel(blokke: readonly ContentBlock[], underArbejde = false, _sv
       // final_answer_start. Indtil da kan næste runde stadig følge efter.
       if (b.type === 'text' && (underArbejde || explicitProtocol) && foersteSvar < 0 && sidsteKald >= 0) {
         const tekst = b.text.trim()
-        if (tekst) arbejde.push({ slags: 'mellemsvar', tekst })
+        if (tekst) arbejde.push({ slags: 'mellemsvar', tekst, ...(codeLifecycle ? { noegle: ('blokId' in b && b.blokId) || `tekst:${i}` } : {}) })
         continue
       }
       // Efter det sidste kald: TEKST er svar. Arbejdsblokke er stadig
@@ -306,7 +350,7 @@ export function opdel(blokke: readonly ContentBlock[], underArbejde = false, _sv
         const sidste = arbejde[arbejde.length - 1]
         if (sidste && sidste.slags === 'spor') sidste.trin.push(b)
         else arbejde.push({ slags: 'spor', trin: [b] })
-      } else if (erArbejdsBlok(b) && !efterFold) arbejde.push({ slags: 'blok', blok: b })
+      } else if (erArbejdsBlok(b) && !efterFold) arbejde.push({ slags: 'blok', blok: b, ...(codeLifecycle ? { noegle: ('blokId' in b && b.blokId) || `blok:${i}` } : {}) })
       else svar.push(b)
       continue
     }
@@ -315,7 +359,7 @@ export function opdel(blokke: readonly ContentBlock[], underArbejde = false, _sv
       // Tomme tekstblokke opstaar under streaming, foer den foerste delta.
       // De maa ikke blive til et tomt mellemsvar med 16px luft om.
       const tekst = b.text.trim()
-      if (tekst) arbejde.push({ slags: 'mellemsvar', tekst })
+      if (tekst) arbejde.push({ slags: 'mellemsvar', tekst, ...(codeLifecycle ? { noegle: ('blokId' in b && b.blokId) || `tekst:${i}` } : {}) })
       continue
     }
 
@@ -331,13 +375,13 @@ export function opdel(blokke: readonly ContentBlock[], underArbejde = false, _sv
     if (erLeverance(b)) { svar.push(b); continue }
     if (b.type === 'tool_use') kald += 1
     if (b.type === 'thinking' && typeof b.seconds === 'number') sekunder += b.seconds
-    arbejde.push({ slags: 'blok', blok: b })
+    arbejde.push({ slags: 'blok', blok: b, ...(codeLifecycle ? { noegle: ('blokId' in b && b.blokId) || `blok:${i}` } : {}) })
   }
 
   return {
     arbejde,
     svar,
-    svarSektioner: sektionerFraSvar(svar),
+    svarSektioner: sektionerFraSvar(svar, codeLifecycle),
     kald,
     sekunder: Math.round(sekunder),
   }
@@ -353,14 +397,22 @@ export function opdel(blokke: readonly ContentBlock[], underArbejde = false, _sv
  * målte 27/11-2026 (ikon, ur og en løs tænke-linje uden for folden mod én
  * samlet linje inde i den).
  */
-function sektionerFraSvar(svar: readonly ContentBlock[]): SvarSektion[] {
+function sektionerFraSvar(svar: readonly ContentBlock[], codeLifecycle = false): SvarSektion[] {
   const sektioner: SvarSektion[] = []
   let blokke: ContentBlock[] = []
   let elementer: ArbejdsElement[] = []
 
+  // Svar-sektionerne tælles for sig. `svarSektioner` vokser når en sen runde
+  // indskydes, så et indeks i den samlede liste flytter sig og React remounter
+  // paragraffen (målt 30/11-2026 i Chromium: både live→gemt og sen-merge tabte
+  // svarparagraffen). Tælleren her ændrer sig ikke ved en indskudt runde.
+  let blokkeNr = 0
   const afslutBlokke = () => {
     if (blokke.length === 0) return
-    sektioner.push({ slags: 'blokke', blokke })
+    const foerste = blokke[0]!
+    const id = 'blokId' in foerste && foerste.blokId ? String(foerste.blokId) : ''
+    sektioner.push({ slags: 'blokke', blokke, noegle: `svar:${id || blokkeNr}` })
+    blokkeNr += 1
     blokke = []
   }
   const afslutRunde = () => {
@@ -384,7 +436,9 @@ function sektionerFraSvar(svar: readonly ContentBlock[]): SvarSektion[] {
       else elementer.push({ slags: 'spor', trin: [b] })
       continue
     }
-    elementer.push({ slags: 'blok', blok: b })
+    const element: ArbejdsElement = { slags: 'blok', blok: b }
+    if (codeLifecycle && starterNyRunde(elementer, element)) afslutRunde()
+    elementer.push(element)
   }
   afslutRunde()
   afslutBlokke()

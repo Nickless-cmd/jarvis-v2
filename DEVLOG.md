@@ -24,6 +24,19 @@ Dermed kan de næste manglende tempo-rækker deles mekanisk i:
 flyttet. Den faktiske årsag kræver den aftalte dags drift og et join af
 slutloglinjerne mod manglende `svar_tempo_maalinger`; først derefter kan en
 årsagskode eller ny urplacering vælges på evidens.
+## 2026-11-30 — The approval guard follows the render chain, and the mutation log was misread
+
+**Every claim below was measured with the real test runner or the recorded Chromium mutation log.**
+
+- **The guard measured file placement, not capability.** `godkendelseskortetTegnesEtSted` required `HistoriskGodkendelse` to sit in the same file as `Composer`. The lifecycle work moved the transcript from `CodeView` into `CodeMessageRows`, and the history moved with it — so `CodeView.tsx` no longer names it, while the surface is intact. The test now walks the **render chain** from every `Composer` view through relative imports and asserts that both `GodkendelsesKort` (the answerable card) and `HistoriskGodkendelse` (the history) are reachable. `CodeView → CodeMessageRows` is followed, not assumed.
+- **Three behavioural assertions replace the placement assertion.** The live card draws **exactly one** answerable card (`.approvalcard:not(.approvalcard-historik)`), `Godkend` calls `approve('ap-1')` and `Afvis` calls `deny('ap-1')`, and no card is drawn when nothing is pending. The historical row is re-rendered from the same server row after an unmount — a reload — and must produce an equal node with status «Godkendt».
+- **The mutation log registered a new node, not a different element.** Isolating every `.rv-mellem` mutation from the recorded realistic turn: each node id has **mount = 1 and unmount = 1**, and no node is ever mounted twice. Correlating ids against the frame text: node 3 carries the full synthesis-A text for 3 frames (2.23–2.24 s) and node 4 starts with «Workt» at 2.27 s, growing to the full sentence. So it is **the same synthesis in a new DOM node** — not a second element sharing the class. The swap is ~30 ms, the text is identical and the box keeps its height (19.25 px), which is why nothing visually disappears. GPT's frame-by-frame finding and the mutation log agree; the earlier «blink» reading was mine, not the data's.
+- **No visual change was made on the back of that reading.** The remount is recorded as behaviour, not fixed blind.
+- **Full regression: 3832 passed, 0 failed, 500 test files.** The two previous `godkendelseskortet` failures are gone because they were replaced by the behavioural tests above — not silenced.
+
+## 2026-11-30 — blokId anchors the Code Mode syntheses, and four branch regressions resolved
+
+**Every claim below was measured with the real test runner, the real AST pipeline or a live Chromium run.**
 
 - **`blokId` was declared but never passed.** `GlobalAst` keyed on `${blokId ?? 'md'}:${i}`, but neither Code Mode call site supplied `blokId`, so every synthesis shared the key prefix `md:`. `BlocksRenderer` now forwards `block.blokId`, and `Syntese` takes a `blokId` prop fed from the existing `raekkeModel.noegle` at all three call sites. No new identity model was introduced.
 - **Group position is stable under structural Markdown transformations, not just append-only growth.** A probe rendered every streaming prefix of two realistic documents (footnotes with repeated references, a fenced code block, a bullet list, a GFM table, an inline bold-label split) and compared consecutive prefixes. Result: **zero** cases where a frozen group moved position. The same probe showed three cases where a frozen group's *content* changed on the same position — the footnote references becoming `<sup>` when the definition arrived. That is the decisive argument against a content-hash key: it would have remounted exactly those paragraphs, while position keeps them mounted and lets React update their contents in place.
@@ -1599,3 +1612,38 @@ er indsnævret, ikke fundet** — næste skridt er at logge begge id'er i
 `mark`/`slut` men **ingen persistering** — ingen tabel findes i `jarvis.db`.
 Faseanalysen af ventetiden frem til første token kræver live-instrumentering
 eller en ny tabel; den kan ikke rekonstrueres af det der ligger nu.
+
+## 2026-11-30 — fodnote-definitioner bevarer blokstrukturen
+
+Målt: fodnote-fallbacken i `delIBlokke` returnerede hele teksten som én blok, så
+hver paragraf efter den første blev remountet når definitionen ankom sent i
+streamen. Nu får kun de blokke der citerer en definition præfikset, rene
+definitionsblokke filtreres væk (så blokantallet er uændret), og kun den
+citerende blok ejer `<section data-footnotes>`.
+
+Afvejning: noterne står efter den citerende blok i stedet for ved dokumentets
+slutning. Korrekt indhold og uændret blokantal er valgt frem for placeringen.
+
+Fire præeksisterende testfejl (pacing/rundelinje/turhoved) er målt på ren HEAD
+og er ikke forårsaget af denne ændring.
+
+## 2026-11-30 — Code Mode: dokument-global AST for Markdown
+
+Fodnoter er dokument-globale: nummerering, id'er, referencer og definitioner
+hører til dokumentet, ikke til præsentationsblokken. Den blok-opdelte vej
+kunne ikke levere begge dele — for global nummerering skulle hver blok have
+hele definitionssættet som præfiks, og så ændrede ALLE blokkes tekst sig når
+en definition ankom sent, hvilket remountede dem.
+
+Målt (probe, `unified` + `remark-gfm`): hel-parse giver `fn-1`, `fn-2`, én
+sektion sidst og begge noter. Blok-parse gav `fn-1` alene og tabte note 2.
+En offset-baseret nøgle holdt IKKE: da paragraf 1 voksede, flyttede paragraf
+2's offset sig og den blev remountet. Position i topniveau-listen er stabil
+gennem vækst og er ikke afledt af indhold.
+
+Løsning: `bevarBlokke` (kun Code Mode) parser dokumentet ÉN gang gennem samme
+kæde som ReactMarkdown selv bygger (`react-markdown/lib/index.js:269-273`),
+skærer resultatet ved topniveau og renderer hver gruppe med `toJsxRuntime` og
+de eksisterende `KOMPONENTER`. `rehypeKatex` kører dokument-globalt;
+`rehypeStreamingTextTail` kører kun på den levende gruppe. Chat Mode, pacing
+og reveal er urørte — performance-vagterne bruger ikke `bevarBlokke`.

@@ -20,8 +20,8 @@ import { resolve } from 'node:path'
 const tekst = (t: string): ContentBlock => ({ type: 'text', text: t })
 const tanke = (t: string, s?: number): ContentBlock =>
   s == null ? { type: 'thinking', thinking: t } : { type: 'thinking', thinking: t, seconds: s }
-const kald = (navn: string, input: Record<string, unknown> = {}, result?: string): ContentBlock => ({
-  type: 'tool_use', id: `${navn}-1`, name: navn, input, ...(result ? { result } : {}),
+const kald = (navn: string, input: Record<string, unknown> = {}, result?: string, id = `${navn}-1`): ContentBlock => ({
+  type: 'tool_use', id, name: navn, input, ...(result ? { result } : {}),
 })
 const statusKald = (navn: string, input: Record<string, unknown>, status: 'running' | 'done'): ContentBlock => ({
   type: 'tool_use', id: `${navn}-1`, name: navn, input, status,
@@ -195,7 +195,7 @@ describe('RaekkeTranskript', () => {
     // den aktive». Den færdige runde er ren tekst — kun den kørende bærer
     // Jarvis-ringen. Vagten er nødvendig fordi ikonet var betinget af
     // `aktivRunde` og derfor nemt kunne snige sig tilbage via en fælles gren.
-    expect(container.querySelector('.rv-arbejdsikon')).toBeNull()
+    await waitFor(() => expect(container.querySelector('.rv-arbejdsikon')).toBeNull())
     expect(container.querySelector('.rv-arbejdsknap .jarvis-ring')).toBeNull()
     expect(container.querySelector('.rv-r .rv-chev svg')).toHaveAttribute('width', '14')
   })
@@ -282,7 +282,7 @@ describe('RaekkeTranskript', () => {
     expect(runder[1]?.querySelector('.rv-arbejdsknap')).toHaveTextContent('Redigerer a.ts')
   })
 
-  it('skjuler den aktive linje visuelt uden at afmontere dens ur', () => {
+  it('lader rundens livscyklus være uafhængig af pacerens skjul-signal', () => {
     const arbejde = [statusKald('read_file', { path: 'a.ts' }, 'running')]
     const { container, rerender } = render(
       <RaekkeTranskript blocks={arbejde} streaming elapsedMs={3100} />,
@@ -294,8 +294,8 @@ describe('RaekkeTranskript', () => {
 
     rerender(<RaekkeTranskript blocks={arbejde} streaming elapsedMs={4200} skjulAktivRunde />)
     expect(container.querySelector('[data-aktiv-runde]')).toBe(runde)
-    expect(runde).toHaveAttribute('data-pacing-skjult')
-    expect(runde).toHaveAttribute('aria-hidden', 'true')
+    expect(runde).not.toHaveAttribute('data-pacing-skjult')
+    expect(runde).not.toHaveAttribute('aria-hidden')
     expect(runde?.querySelector('.rv-rundeur')).toBe(ur)
   })
 
@@ -561,7 +561,7 @@ describe('RaekkeTranskript', () => {
 
     expect(button).toHaveAttribute('aria-expanded', 'true')
     expect(scroller.scrollTop).toBe(0)
-    expect(container.querySelector('.rv-gruppe-ydre')?.previousElementSibling).toBe(button)
+    expect(container.querySelector('.rv-gruppe-ydre')?.previousElementSibling).toBe(button.closest('.rv-code-hoved'))
   })
 
   it('viser arbejdet mens der streames — man skal kunne følge med', () => {
@@ -583,7 +583,7 @@ describe('RaekkeTranskript', () => {
     const hoved = container.querySelector('.rv-tur')!
     expect(hoved).toHaveAttribute('aria-expanded', 'false')
     expect([...container.querySelector('.raekkevisning')!.children].map((e) => e.className))
-      .toEqual(['rv-tur', 'rv-gruppe-ydre', 'rv-svar'])
+      .toEqual(['rv-code-hoved', 'rv-gruppe-ydre', 'rv-svar'])
   })
 
   it('folder ved det bekræftede slutsvar før svarteksten er færdig med at streame', () => {
@@ -758,8 +758,11 @@ describe('RaekkeTranskript', () => {
 
   it('viser grønne og røde diff-tal på den foldbare arbejdsrække', () => {
     const redigering: ContentBlock[] = [
+      // To kald af SAMME værktøj i samme tur: id'et er kaldets identitet, så
+      // de skal være forskellige (serveren giver dem hvert sit). Ellers deler
+      // de React-nøgle og React advarer om `edit_file-1`.
       kald('edit_file', { path: 'a.ts', old_text: 'a', new_text: 'a\nb' }),
-      kald('edit_file', { path: 'b.ts', old_text: 'c', new_text: 'c\nd\ne' }),
+      kald('edit_file', { path: 'b.ts', old_text: 'c', new_text: 'c\nd\ne' }, undefined, 'edit_file-2'),
       tekst('Rettet.'),
     ]
     const { container, rerender } = render(<RaekkeTranskript blocks={redigering} streaming />)

@@ -354,7 +354,7 @@ describe('opdel', () => {
     }
     // Modproeven: en ren tekstbesked giver ÉN blokke-sektion og ingen runder.
     expect(opdel([tekst('Kun tekst.')]).svarSektioner).toEqual([
-      { slags: 'blokke', blokke: [tekst('Kun tekst.')] },
+      { slags: 'blokke', blokke: [tekst('Kun tekst.')], noegle: 'svar:0' },
     ])
   })
 })

@@ -4,10 +4,15 @@ import ReactMarkdown, { type Components } from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import remarkMath from 'remark-math'
 import rehypeKatex from 'rehype-katex'
+import { unified } from 'unified'
+import remarkParse from 'remark-parse'
+import remarkRehype from 'remark-rehype'
+import { toJsxRuntime } from 'hast-util-to-jsx-runtime'
+import { Fragment, jsx, jsxs } from 'react/jsx-runtime'
 import { stabilizeStreamingMarkdown } from '../../lib/streamingMarkdown'
 import { enforceStructure } from '../../lib/enforceStructure'
 import { stripToolEchoes } from '../../lib/stripToolEchoes'
-import { delIBlokke } from '../../lib/markdownBlokke'
+import { blokEjerNoter, delIBlokke } from '../../lib/markdownBlokke'
 import { safeLinkHref } from '../../lib/sanitize'
 import { isCommitHref, linkifyRefs, refKind, refVaerdi, type RefKind } from '../../lib/linkifyRefs'
 import { aabnRef } from '../../lib/refAabn'
@@ -317,14 +322,113 @@ export function harAabentHegn(tekst: string): boolean {
   return ((tekst.match(/```/g) ?? []).length % 2) === 1
 }
 
+/** Fjerner fodnote-sektionen fra én blok. Kun ÉN blok må eje noterne — se
+ *  `delIBlokke`: de øvrige blokke bærer definitionen for at referencerne kan
+ *  slå op i den, men må ikke gentage sektionen. */
+const dropFodnoteSektion = () => (tree: { children?: unknown[] }) => {
+  if (!Array.isArray(tree.children)) return
+  tree.children = tree.children.filter((n) => {
+    const el = n as { tagName?: string; properties?: Record<string, unknown> }
+    return !(el?.tagName === 'section' && el.properties?.dataFootnotes != null)
+  })
+}
+
+/** Én dokument-global parse til Code Mode. Samme kæde som ReactMarkdown selv
+ *  bygger (`react-markdown/lib/index.js:269-273`), så semantikken er identisk.
+ *
+ *  `rehypeStreamingTextTail` er IKKE med her: ordhalen er præsentation og
+ *  køres kun på den levende gruppe. `rehypeKatex` er derimod dokument-global —
+ *  en formel er ikke bundet til en præsentationsblok. */
+const GLOBAL_PROCESSOR = unified()
+  .use(remarkParse)
+  .use(PLUGINS as never)
+  .use(remarkRehype, { allowDangerousHtml: true })
+  .use(REHYPE_PLUGINS as never)
+
+type AstNode = {
+  type: string
+  children?: AstNode[]
+  position?: { start?: { offset?: number } }
+}
+
+/** Topniveau-elementer bliver præsentationsblokke; tekst-noderne mellem dem
+ *  (linjeskift) hænger på den foregående gruppe, så gruppen er selvstændig. */
+function delIGrupper(children: AstNode[]): AstNode[][] {
+  const ud: AstNode[][] = []
+  for (const n of children) {
+    if (n.type === 'element' || ud.length === 0) ud.push([n])
+    else ud[ud.length - 1]!.push(n)
+  }
+  return ud
+}
+
+const JSX_OPTS = { Fragment, jsx, jsxs, components: KOMPONENTER } as never
+
+/** Code Mode: én global AST, skåret i præsentationsblokke.
+ *
+ *  Fodnoternes identitet, nummerering, referencer og definitioner er
+ *  dokument-globale egenskaber; præsentationsblokken er en visningsegenskab.
+ *  Per-blok-parse kan ikke levere begge: for at få global nummerering skulle
+ *  hver blok have hele definitionssættet som præfiks, og så ændrer ALLE
+ *  blokkes tekst sig når en definition ankommer sent — hvilket remounter dem.
+ *  Derfor parses dokumentet ÉN gang, og resultatet skæres ved topniveau.
+ *
+ *  Identiteten er `blokId` (raekkeModel'ens eksisterende blok-identitet) plus
+ *  gruppens POSITION i topniveau-listen.
+ *
+ *  MÅLT 30/11-2026: en offset-baseret nøgle (`position.start.offset`) holder
+ *  IKKE. Da paragraf 1 voksede, flyttede paragraf 2's start-offset sig, og
+ *  paragraf 2 fik dermed en ny nøgle og blev remountet — præcis den fejl
+ *  identiteten skulle forhindre. Positionen er derimod stabil gennem
+ *  tekstvækst, fordi vækst tilføjer eller forlænger det SIDSTE element;
+ *  positioner før det er uændrede. To identiske paragraffer får hver sin
+ *  nøgle fordi positionen er unik. Der oprettes ingen ny lifecycle-model;
+ *  nøglen forankrer i den eksisterende. */
+function GlobalAst({ md, streaming, hale, blokId }: {
+  md: string
+  streaming: boolean
+  hale: boolean
+  blokId?: string
+}) {
+  const grupper = useMemo(() => {
+    const træ = GLOBAL_PROCESSOR.runSync(GLOBAL_PROCESSOR.parse(enforceStructure(md))) as AstNode
+    return delIGrupper(træ.children ?? [])
+  }, [md])
+  const sidste = grupper.length - 1
+  return (
+    <FladeStreamingContext.Provider value={streaming}>
+      <MermaidStreamingContext.Provider value={streaming}>
+        {grupper.map((noder, i) => {
+          // Ordhalen muterer træet, så den levende gruppe får sin egen kopi —
+          // de frosne grupper skal kunne genbruges uændret fra memoen.
+          const levendeGruppe = hale && i === sidste
+          const brug = levendeGruppe
+            ? (JSON.parse(JSON.stringify(noder)) as AstNode[])
+            : noder
+          const træ: AstNode = { type: 'root', children: brug }
+          if (levendeGruppe) rehypeStreamingTextTail({})(træ as never)
+          return (
+            <Fragment key={`${blokId ?? 'md'}:${i}`}>
+              {toJsxRuntime(træ as never, JSX_OPTS)}
+            </Fragment>
+          )
+        })}
+      </MermaidStreamingContext.Provider>
+    </FladeStreamingContext.Provider>
+  )
+}
+
 /** Én blok markdown. Memoiseret på strengen: en færdig blok parses én gang. */
 export const MarkdownBlok = memo(function MarkdownBlok({
   md,
   streaming = false,
   hale = streaming,
+  dropFootnotes = false,
 }: {
   md: string
   streaming?: boolean
+  /** Se `dropFodnoteSektion` — kun den blok der ejer noterne må vise dem. */
+  dropFootnotes?: boolean
   /** Ordhalen kører også efter streamens slutning (`HALE_AFVIKLING_MS`) — uden
    *  at fladernes streaming-kontekst gør det. Standard: følger `streaming`. */
   hale?: boolean
@@ -332,10 +436,10 @@ export const MarkdownBlok = memo(function MarkdownBlok({
   // 29/9-2026: en frossen blok har stabil tekst, så strukturarbejdet skal
   // følge blokkens levetid i stedet for at genkøre på hele streamets historie.
   const struktureret = useMemo(() => enforceStructure(md), [md])
-  const rehypePlugins = useMemo(
-    () => (hale ? [...REHYPE_PLUGINS, [rehypeStreamingTextTail, {}]] : REHYPE_PLUGINS),
-    [hale],
-  )
+  const rehypePlugins = useMemo(() => {
+    const basis = hale ? [...REHYPE_PLUGINS, [rehypeStreamingTextTail, {}]] : [...REHYPE_PLUGINS]
+    return dropFootnotes ? [...basis, dropFodnoteSektion] : basis
+  }, [hale, dropFootnotes])
   // De to udfald `pre`-grenen ALDRIG kan se (25/10-2026, side-155f2dc398):
   //
   //   wrong-lang  — blokken HAR en fence med jarvis-ui, men linjen er ikke
@@ -380,12 +484,24 @@ export const MarkdownBlok = memo(function MarkdownBlok({
  *  ikke de sidste ords animation ved at skifte til færdig-render. */
 export const HALE_AFVIKLING_MS = 500
 
-export function MarkdownRenderer({ text, streaming, hale = streaming }: {
+export function MarkdownRenderer({ text, streaming, hale = streaming, bevarBlokke = false, blokId }: {
   text: string
   streaming: boolean
   /** Ruller teksten stadig? Sand mens paceren indhenter efter `message_stop`.
    *  Standard: følger `streaming`, så en persisteret besked aldrig farves. */
   hale?: boolean
+  /** Code Mode: hold blok-opdelingen stabil efter streamens slutning, så
+   *  svarparagraffen beholder sin komponent- og DOM-identitet.
+   *
+   *  MÅLT 30/11-2026 (isolerede kontroller A/B/C): det er BLOK-STRUKTUREN
+   *  (N nøglede blokke → én unøglet), ikke rehype-plugin-sættet, der
+   *  remounter `<p>`. Med stabil blok-struktur overlever paragraffen også når
+   *  plugin-sættet skifter; med skiftende blok-struktur remountes den.
+   *  Udeladt = den gamle adfærd (ét samlet parse ved slutning), som Chat Mode
+   *  og de øvrige flader beholder. */
+  bevarBlokke?: boolean
+  /** Code Mode: beskedens blok-identitet — se `GlobalAst`. */
+  blokId?: string
 }) {
   // Afvikling: hale true→false i samme instans. Afledt tilstand under
   // render (ikke i en effekt), så der ikke nås en færdig-render imellem, som
@@ -438,15 +554,25 @@ export function MarkdownRenderer({ text, streaming, hale = streaming }: {
   // Under streaming: blokke, så kun den sidste (levende) parses ved hver
   // delta (lib/markdownBlokke). Færdig tekst: ét samlet parse — det er den
   // endelige gengivelse, og blokdelingen skal aldrig kunne ændre den.
-  const blokke = useMemo(() => (levende ? delIBlokke(md) : null), [md, levende])
+  const blokke = useMemo(
+    () => ((levende && !bevarBlokke) ? delIBlokke(md) : null),
+    [md, levende, bevarBlokke],
+  )
+  // Code Mode: dokument-global AST — se `GlobalAst`. Alle hooks er kørt.
+  if (bevarBlokke) return <GlobalAst md={md} streaming={streaming} hale={hale} blokId={blokId} />
   if (!blokke) return <MarkdownBlok md={md} />
   // Kun den SIDSTE blok er levende — de øvrige er frosne og færdige. Det er
   // samme antagelse delIBlokke selv bygger på (kun halen parses igen). Derfor
   // må et diagram i en frossen blok gerne tegnes straks, mens halen venter.
   const sidste = blokke.length - 1
+  // Noterne vises i den blok der citerer dem — kun den må beholde sektionen.
+  const noterEjer = blokke.findIndex((b) => blokEjerNoter(b))
   return (
     <>
-      {blokke.map((b, i) => <MarkdownBlok key={i} md={b} streaming={streaming && i === sidste} hale={levende && i === sidste} />)}
+      {blokke.map((b, i) => (
+        <MarkdownBlok key={i} md={b} streaming={streaming && i === sidste}
+          hale={levende && i === sidste} dropFootnotes={i !== noterEjer} />
+      ))}
     </>
   )
 }

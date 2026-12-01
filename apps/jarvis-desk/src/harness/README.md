@@ -153,3 +153,23 @@ container survives, only work rows fade and collapse, later work waits for the
 text cursor, and saved code-boundary metadata survives legacy phase changes.
 It writes `/tmp/jarvis-fold-fixed.png`; stdout contains geometry measurements.
 This is a component harness, not a captured production SSE replay.
+
+
+## Desktop (Electron) runs and Markdown integrity
+
+The Electron fixture's main process must load the API with the bare specifier
+`require('electron')`. Requiring the resolved `node_modules/electron` path
+returns the launcher **path string**, not the API, so `app` is `undefined` and
+the main process dies before any window exists — which surfaces only as
+`electronApplication.firstWindow: Timeout 30000ms`. That was the measured cause
+of the Desk harness blocking (30/11-2026); the display server was not involved.
+
+`delIBlokke` keeps parsing per block after streaming ends (`bevarBlokke`). Two
+constructs are document-global in remark and had to be handled explicitly:
+reference definitions (`[a]: url`) are prefixed onto every block, because they
+render nothing themselves; documents containing footnote definitions
+(`[^1]: text`) are parsed as a single block, because a footnote definition
+renders a section and would otherwise duplicate per block.
+`src/lib/markdownIntegritet.test.ts` asserts that block-split rendering equals
+whole-document rendering across lists, tables, fences, blockquotes, HTML blocks,
+indented code, thematic breaks, reference definitions and footnotes.

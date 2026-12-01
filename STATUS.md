@@ -1,3 +1,29 @@
+## 2026-11-30 — Approval guard follows the render chain
+
+- **Guard rewritten from file placement to render chain.** It follows relative imports from every `Composer` view and asserts both `GodkendelsesKort` and `HistoriskGodkendelse` are reachable — `CodeView → CodeMessageRows` is walked, not assumed.
+- **Three behavioural assertions:** exactly one answerable card, `approve`/`deny` called with the right id, and the historical row survives unmount + re-render (reload).
+- **Mutation log resolved:** the `.rv-mellem` mount → unmount → mount is the **same synthesis in a new DOM node** (~30 ms, identical text, identical height) — not a second element with the same class. No visual change made on that basis.
+- **Full regression 3832 passed / 0 failed** (500 files).
+- Not pushed, not merged. Soft pacing branch still separate.
+
+## 2026-11-30 — Code Mode: blokId anchored, four branch regressions resolved
+
+- **`blokId` wired at all Code Mode call sites** (`BlocksRenderer` → `block.blokId`; `Syntese` → `raekkeModel.noegle` at three sites). Identity comes from the existing model — no new lifecycle.
+- **Position is the right key, measured:** across every streaming prefix of two realistic documents (footnotes, fence, list, table, bold-label split) **zero** frozen groups moved. Content changed on the same position three times (footnote refs → `<sup>`), which is why a content hash would have been wrong.
+- **Four branch regressions resolved:** two stale expectations (pacing attribute moved to `data-round-state`; head visible from frame 1 per the 27/11 contract), one stale source guard (clock expression), and one wrong fix of mine that was reverted after a sibling test caught it.
+- **Full regression 3828 passed / 2 failed** — both remaining failures are pre-existing in `godkendelseskortetTegnesEtSted`, verified on clean HEAD.
+- **Footnote links unchanged** (still non-clickable in Desk); registered as `side-8c0192b8ba`.
+- Not pushed, not merged.
+
+## 2026-11-30 — Code Mode lifecycle: paragraph continuity measured and fixed
+
+- **Root cause measured, not assumed:** the answer paragraph was remounted by the block split (`blokke → null`), not by the rehype plugin set. Three isolated controls (A/B/C) separated the two variables.
+- **`bevarBlokke` is a Code Mode-only flag** on `MarkdownRenderer`/`BlocksRenderer`/`BlockView`. Chat Mode, Native Mobile and pacing are untouched.
+- **PWA harness: 26/26 checks OK**, including `live to saved retains answer paragraph` and `answer paragraph survives late merge`; 0 renderer errors; all negative controls green.
+- **Duplicate `edit_file-1` key fixed** in the test fixture (production already keys on the call id).
+- **Desk Electron: NOT verified.** `firstWindow` times out even with forced x11-ozone. Remaining blocker for the Desk half of the visual acceptance.
+- Not pushed, not merged. Production standard unchanged.
+
 # Feature status
 
 The repository-wide status source remains
@@ -657,3 +683,17 @@ requirement named.
   to select an implicit user. The omission is now logged.
 - No deployment, push, service restart, or change to the ordinary 350-character
   self-knowledge budget was performed.
+
+### 30/11-2026
+- Fodnote-definitioner: blokantal stabilt gennem streamen; kun citerende blokke præfikses.
+- Typefejl i `RaekkeTranskript.test.tsx:765` rettet (spread på union → id-parameter).
+- `observe_media` svarer `ok` for enkeltbilleder uden observationer eller billede — registreret som separat fejl, blokerer ikke visuel accept.
+
+## Code Mode Markdown (30/11-2026)
+
+- `bevarBlokke` → dokument-global AST. Fodnote-sektion ved dokumentets
+  slutning, global nummerering, unikke `fn-N`-id'er, ingen tabte noter.
+- Identitet = `blokId` + gruppeposition (offset målt ustabil ved vækst).
+- Acceptance: `MarkdownRenderer.codeFodnoter.test.tsx` (6 forløb).
+- Uden for scope: de fire kendte regressioner fra `163478516`
+  (pacing/fold) og to præeksisterende fejl i godkendelses-kortet.

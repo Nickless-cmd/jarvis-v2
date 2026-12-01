@@ -21,6 +21,10 @@
 import { closingFence, openingFence, type FenceMark } from './fenceScanner'
 
 const LISTEPUNKT = /^(?:\s{0,3}(?:[-*+]|\d{1,9}[.)])\s|\s{0,3}\*\*\d{1,3}\s*·\s)/
+/** `[label]: url` — dokument-global, genererer ingen output selv. */
+const REFERENCE_DEFINITION = /^ {0,3}\[[^\]^][^\]]*\]:/
+/** `[^label]: tekst` — genererer en `<section class="footnotes">` ved dokumentets slutning. */
+const FODNOTE_DEFINITION = /^ {0,3}\[\^[^\]]*\]:/
 
 export function delIBlokke(md: string): string[] {
   const linjer = md.split('\n')
@@ -56,5 +60,58 @@ export function delIBlokke(md: string): string[] {
     aktuel.push(l)
   }
   if (aktuel.length > 0) blokke.push(aktuel.join('\n'))
-  return blokke
+  // 30/11-2026 (målt): `[tekst][ref]` blev rå tekst når `[ref]: url` stod i en
+  // anden blok — definitioner er dokument-globale for remark. De genererer
+  // ingen output, så de blokke der citerer dem får dem som præfiks i stedet
+  // for at blokkene slås sammen (som ville remounte paragraffen).
+  //
+  // Fodnote-definitioner genererer derimod en `<section data-footnotes>`, og
+  // den må kun eje ÉN blok — ellers får hver blok sin egen kopi af noterne.
+  // Målt 30/11-2026: den tidligere vej (hele teksten som én blok) remountede
+  // hver paragraf efter den første når definitionen ankom sent i streamen.
+  // Derfor får en blok der citerer en fodnote definitionen som præfiks, mens
+  // rendereren dropper sektionen i alle blokke undtaget den der citerer den.
+  const definitioner = linjer.filter(
+    (l) => REFERENCE_DEFINITION.test(l) || FODNOTE_DEFINITION.test(l),
+  )
+  if (definitioner.length === 0) return blokke
+  // Tom linje efter præfikset: en fodnote-definition er en container og ville
+  // ellers sluge blokkens første linje som fortsat notetekst — så forsvandt
+  // referencen fra brødteksten (målt 30/11-2026).
+  const præfiks = definitioner.join('\n') + '\n\n'
+  // Målt 30/11-2026: et præfiks tilføjer et node FORAN blokkens indhold, og
+  // det remounter blokkens paragraf — også når teksten ellers er uændret.
+  // Derfor får kun de blokke der faktisk citerer en definition præfikset.
+  // Resten beholder deres tekst uændret og dermed deres DOM-identitet, også
+  // når definitionen ankommer sent i streamen.
+  // En blok der KUN består af definitioner genererer intet synligt output, men
+  // den ville tælle som en ny blok og gøre den forrige blok «færdig» midt i
+  // streamen. Den fjernes derfor, så blokantallet er det samme før og efter
+  // definitionen ankommer.
+  const kunDefinitioner = (b: string) =>
+    b.split('\n').every((l) => l.trim() === '' || REFERENCE_DEFINITION.test(l) || FODNOTE_DEFINITION.test(l))
+  const indhold = blokke.filter((b) => !kunDefinitioner(b))
+  if (indhold.length === 0) return blokke
+  const labels = definitioner
+    .map((l) => /^ {0,3}\[([^\]]+)\]/.exec(l)?.[1] ?? '')
+    .filter(Boolean)
+  const citerer = (b: string) => {
+    const uden = b
+      .split('\n')
+      .filter((l) => !REFERENCE_DEFINITION.test(l) && !FODNOTE_DEFINITION.test(l))
+      .join('\n')
+    return labels.some((lab) => uden.includes(`[${lab}]`))
+  }
+  return indhold.map((b) => (citerer(b) ? præfiks + b : b))
+}
+
+/** Sandt hvis blokken citerer en fodnote. Kun én blok må vise noterne, og det
+ *  skal være en blok der både har definitionen (via præfikset) og referencen —
+ *  ellers genererer remark ingen sektion. Målt 30/11-2026. */
+export function blokEjerNoter(blok: string): boolean {
+  const udenDefinitioner = blok
+    .split('\n')
+    .filter((l) => !FODNOTE_DEFINITION.test(l))
+    .join('\n')
+  return /\[\^[^\]]+\]/.test(udenDefinitioner)
 }

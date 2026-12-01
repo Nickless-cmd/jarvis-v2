@@ -161,23 +161,21 @@ def stream_visible_followup(
     For unsupported providers a single :class:`FollowupFailed` is yielded so
     the caller can record a trace event and fall back cleanly.
     """
+    if delivery_only and (tool_definitions or tool_choice != "none"):
+        raise ValueError("delivery-only transport requires tools disabled")
     # Fejl-injektions-hook (Fase 0) — STRENGT prod-no-op når intet er registreret
     # (returnerer None øjeblikkeligt). Test/repro-script registrerer via inject_fault().
     _injected = _maybe_inject_fault(round_index)
     if _injected is not None:
         yield from _injected
         return
-    adapter = _ADAPTERS.get((provider or "").strip().lower())
+    normalized = (provider or "").strip().lower()
+    adapter = _ADAPTERS.get(normalized)
     if adapter is None and delivery_only:
-        # Governed compatible fallback (28/11-2026): en LEVERINGSTUR bærer
-        # ingen værktøjer, så enhver OpenAI-kompatibel udbyder kan levere den
-        # som prosa. Provideren registreres IKKE som understøttet — den kan
-        # udelukkende afslutte et arbejde runtime allerede har lukket, aldrig
-        # genåbne en arbejdslane.
-        adapter = OpenAICompatFollowupAdapter(
-            provider_id=(provider or "").strip().lower())
-        tool_definitions = None
-        tool_choice = "none"
+        from core.services.cheap_provider_catalogue import _OPENAI_COMPATIBLE_PROVIDERS
+        if normalized in _OPENAI_COMPATIBLE_PROVIDERS:
+            # Delivery must not register a new tool-enabled work provider.
+            adapter = OpenAICompatFollowupAdapter(provider_id=normalized)
     if adapter is None:
         yield FollowupFailed(
             round_index=round_index,

@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 10646/19361 functions/methods documented (54%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 10648/19363 functions/methods documented (54%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -27,7 +27,7 @@ Generated from source. 10646/19361 functions/methods documented (54%). The list 
 | `core.memory` | 55 | 142 | 38% |
 | `core.plugins` | 6 | 9 | 66% |
 | `core.runtime` | 939 | 1656 | 56% |
-| `core.services` | 7155 | 13156 | 54% |
+| `core.services` | 7157 | 13158 | 54% |
 | `core.services.decision_triggers` | 3 | 6 | 50% |
 | `core.services.prompt_sections` | 152 | 235 | 64% |
 | `core.services.trading` | 4 | 20 | 20% |
@@ -811,19 +811,19 @@ Generated from source. 10646/19361 functions/methods documented (54%). The list 
 - `core/services/agent_worker_main.py` :: `main` (L86)
 - `core/services/agent_worker_protocol.py` :: `FrameReader.read` (L42)
 - `core/services/agent_worker_protocol.py` :: `send` (L27)
-- `core/services/agent_worktree_git.py` :: `add_worktree` (L107)
-- `core/services/agent_worktree_git.py` :: `changed_files` (L127)
-- `core/services/agent_worktree_git.py` :: `commit_tree` (L222)
-- `core/services/agent_worktree_git.py` :: `commits_since` (L135)
-- `core/services/agent_worktree_git.py` :: `current_head` (L192)
-- `core/services/agent_worktree_git.py` :: `ensure_dir` (L180)
-- `core/services/agent_worktree_git.py` :: `path_is_inside` (L175)
-- `core/services/agent_worktree_git.py` :: `ref_exists` (L196)
+- `core/services/agent_worktree_git.py` :: `add_worktree` (L115)
+- `core/services/agent_worktree_git.py` :: `changed_files` (L135)
+- `core/services/agent_worktree_git.py` :: `commit_tree` (L230)
+- `core/services/agent_worktree_git.py` :: `commits_since` (L143)
+- `core/services/agent_worktree_git.py` :: `current_head` (L200)
+- `core/services/agent_worktree_git.py` :: `ensure_dir` (L188)
+- `core/services/agent_worktree_git.py` :: `path_is_inside` (L183)
+- `core/services/agent_worktree_git.py` :: `ref_exists` (L204)
 - `core/services/agent_worktree_git.py` :: `run_git` (L40)
 - `core/services/agent_worktree_git.py` :: `safe_name` (L60)
 - `core/services/agent_worktree_git.py` :: `safe_ref` (L53)
-- `core/services/agent_worktree_git.py` :: `set_ref` (L234)
-- `core/services/agent_worktree_git.py` :: `stage_all` (L116)
+- `core/services/agent_worktree_git.py` :: `set_ref` (L242)
+- `core/services/agent_worktree_git.py` :: `stage_all` (L124)
 - `core/services/agent_worktree_gitdir.py` :: `sandbox_env` (L120)
 - `core/services/agent_worktree_gitdir.py` :: `work_ref` (L62)
 - `core/services/agent_worktrees.py` :: `allowed_workspace_roots` (L94)
@@ -2382,14 +2382,14 @@ Generated from source. 10646/19361 functions/methods documented (54%). The list 
 - `core/services/visible_runs.py` :: `VisibleRunController.cancel` (L687)
 - `core/services/visible_runs.py` :: `VisibleRunController.clear_stream` (L684)
 - `core/services/visible_runs.py` :: `VisibleRunController.is_cancelled` (L694)
-- `core/services/visible_runs.py` :: `cancel_visible_run` (L7373)
-- `core/services/visible_runs.py` :: `get_active_visible_run` (L7398)
-- `core/services/visible_runs.py` :: `get_last_visible_capability_use` (L7436)
-- `core/services/visible_runs.py` :: `get_last_visible_run_outcome` (L7432)
-- `core/services/visible_runs.py` :: `get_visible_run_controller` (L7369)
-- `core/services/visible_runs.py` :: `register_visible_run` (L7331)
-- `core/services/visible_runs.py` :: `set_last_visible_capability_use` (L7453)
-- `core/services/visible_runs.py` :: `unregister_visible_run` (L7384)
+- `core/services/visible_runs.py` :: `cancel_visible_run` (L7391)
+- `core/services/visible_runs.py` :: `get_active_visible_run` (L7416)
+- `core/services/visible_runs.py` :: `get_last_visible_capability_use` (L7454)
+- `core/services/visible_runs.py` :: `get_last_visible_run_outcome` (L7450)
+- `core/services/visible_runs.py` :: `get_visible_run_controller` (L7387)
+- `core/services/visible_runs.py` :: `register_visible_run` (L7349)
+- `core/services/visible_runs.py` :: `set_last_visible_capability_use` (L7471)
+- `core/services/visible_runs.py` :: `unregister_visible_run` (L7402)
 - `core/services/visible_runs_learning_signals.py` :: `record_visible_run_learning_signals` (L53)
 - `core/services/visible_runs_outcomes.py` :: `set_last_visible_run_outcome` (L774)
 - `core/services/visible_runs_sections/approval_wait.py` :: `unregister_live_approval` (L113)

@@ -65,13 +65,14 @@ async def test_success_error_and_gate_blocked_keep_exact_terminal_order(monkeypa
                 result={"gate_type": "decision_gate", "message": "nej"}),
     ], step_counter=3)
 
-    assert [(name, payload["type"]) for name, payload in events] == [
+    assert [(name, payload.get("type", name)) for name, payload in events] == [
         ("capability", "tool_result"),
         ("working_step", "working_step"),
         ("capability", "tool_result"),
         ("working_step", "working_step"),
         ("capability", "gate_blocked"),
         ("working_step", "working_step"),
+        ("round_complete", "round_complete"),
     ]
     assert out["resolved_result_texts"] == {0: "hi", 1: "boom", 2: "[decision_gate] nej"}
     assert surfaced == [("call-1", "ok"), ("call-2", "error"), ("call-3", "gate_blocked")]
@@ -95,9 +96,9 @@ async def test_autonomous_denial_and_trust_auto_approval_are_terminal(monkeypatc
         run=_run(trust_all=True),
     )
 
-    assert [(n, p["type"]) for n, p in denied_events] == [("capability", "tool_denied")]
+    assert [(n, p.get("type", n)) for n, p in denied_events] == [("capability", "tool_denied"), ("round_complete", "round_complete")]
     assert "cannot approve" in denied_out["resolved_result_texts"][0]
-    assert [(n, p["type"]) for n, p in approved_events] == [("capability", "tool_approved")]
+    assert [(n, p.get("type", n)) for n, p in approved_events] == [("capability", "tool_approved"), ("round_complete", "round_complete")]
     assert approved_out["resolved_result_texts"] == {0: "approved text"}
     assert surfaced == [("call-1", "denied"), ("call-2", "approved")]
 
@@ -122,9 +123,10 @@ async def test_explicit_approval_request_precedes_terminal_result(monkeypatch, a
         result={"status": "approval_needed", "message": "må jeg?", "command": "date"},
     )])
 
-    assert [(n, p["type"]) for n, p in events] == [
+    assert [(n, p.get("type", n)) for n, p in events] == [
         ("approval_request", "approval_request"),
         ("capability", "tool_result" if approved else "tool_denied"),
+        ("round_complete", "round_complete"),
     ]
     expected = "executed" if approved else "[bash]: Tool call denied by user."
     assert out["resolved_result_texts"] == {0: expected}
@@ -137,10 +139,11 @@ async def test_app_action_stays_after_result_and_working_step(monkeypatch):
         lambda *_args, **_kwargs: {"type": "app_action_request", "action": "open"},
     )
     events, _out = await _collect([_result(tool_name="request_app_action")])
-    assert [(n, p["type"]) for n, p in events] == [
+    assert [(n, p.get("type", n)) for n, p in events] == [
         ("capability", "tool_result"),
         ("working_step", "working_step"),
         ("app_action_request", "app_action_request"),
+        ("round_complete", "round_complete"),
     ]
 
 
@@ -182,7 +185,7 @@ async def test_vaekning_med_ejer_tilstede_faar_kortet_i_stedet_for_afvisning(mon
         run=_run(autonomous=True),
     )
 
-    typer = [p["type"] for _n, p in events]
+    typer = [p.get("type", n) for n, p in events]
     assert "tool_denied" not in typer, "en vækning med ejeren til stede må ikke afvises"
     assert "approval_request" in typer, "kørslen bad om et kort — det skal vises"
     assert out["resolved_result_texts"] == {0: "executed"}
@@ -204,5 +207,9 @@ async def test_vaekning_UDEN_ejer_tilstede_afvises_stadig(monkeypatch):
         run=_run(autonomous=True),
     )
 
-    assert [p["type"] for _n, p in events] == ["tool_denied"]
+    typer = [p.get("type", n) for n, p in events]
+    # Afvisningen er stadig terminal, men batchen ER en afsluttet runde: uden
+    # runde-grænsen ville klientens `roundComplete` stå falsk, og den aktive
+    # rundelinje kunne ikke afvikles af sin egen lifecycle (målt 30/11-2026).
+    assert typer == ["tool_denied", "round_complete"]
     assert "cannot approve" in out["resolved_result_texts"][0]

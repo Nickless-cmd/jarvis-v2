@@ -229,6 +229,32 @@ def run(*, now: datetime | None = None) -> dict[str, Any]:
     return result
 
 
+def _opsummering(result: dict[str, Any]) -> str:
+    """Én linje der kan læses i journalen: hvad runden faktisk fjernede.
+
+    Målt 30/11-2026: `run_if_due` loggede INTET når den kørte. «Nul
+    retention-linjer i journalen» blev derfor læst som «retention kører ikke»,
+    selv om `supervise()` kalder den ubetinget hvert 5. sekund og runden bare
+    er throttlet til én i timen. Fravær af log er ikke fravær af kørsel — men
+    uden denne linje kan ingen se forskel.
+    """
+    def _n(sektion: str, *noegler: str) -> int:
+        d = result.get(sektion)
+        if not isinstance(d, dict):
+            return 0
+        return sum(len(d.get(k) or []) for k in noegler)
+
+    claims = result.get("stale_claims")
+    frigivet = int((claims or {}).get("released") or 0) if isinstance(claims, dict) else 0
+    return (
+        f"worktrees={_n('worktrees', 'removed', 'archived')} "
+        f"artefakter={_n('artifacts', 'expired')} "
+        f"hukommelse={_n('memory', 'deleted')} "
+        f"claims={frigivet} "
+        f"fejl={len(result.get('errors') or [])}"
+    )
+
+
 def run_if_due() -> dict[str, Any] | None:
     """Throttlet til højst én runde i timen pr. proces (runden er idempotent, saa to processer er ufarligt).
 
@@ -260,4 +286,5 @@ def run_if_due() -> dict[str, Any] | None:
         # claimed_by_model_step uden nogen vej tilbage, fordi claim-stien er
         # envejs og en tur der doer foer acknowledge aldrig frigiver dem.
         logger.warning("retention: frigivelse af foraeldede claims fejlede", exc_info=True)
+    logger.info("retention: runde udfoert — %s", _opsummering(result))
     return result

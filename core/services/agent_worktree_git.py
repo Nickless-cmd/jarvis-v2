@@ -98,7 +98,15 @@ def read_gitdir(repo: str, path: str) -> str:
     if not first.startswith("gitdir:"):
         raise GitError("worktree'ets .git-fil har uventet form")
     gitdir = os.path.realpath(first.split(":", 1)[1].strip())
-    expected = os.path.realpath(os.path.join(repo, ".git", "worktrees")) + os.sep
+    # HOVEDrepoets faelles administrationsmappe — ikke `repo/.git`. Kaldes der fra en
+    # worktree, er `repo/.git` en FIL, og git laegger altid nye worktrees under det
+    # faelles gitdir. Maalt 30/11-2026: uden dette blev enhver agent-worktree afvist
+    # med «gitdir ligger uden for hovedrepoets worktrees-mappe» naar sessionen selv
+    # koerte i en worktree, og hele agent-delegationen var blokeret.
+    common = run_git(["rev-parse", "--git-common-dir"], cwd=repo).stdout.decode().strip()
+    if not os.path.isabs(common):
+        common = os.path.join(repo, common)
+    expected = os.path.realpath(os.path.join(common, "worktrees")) + os.sep
     if not gitdir.startswith(expected):
         raise GitError("worktree'ets gitdir ligger uden for hovedrepoets worktrees-mappe")
     return gitdir

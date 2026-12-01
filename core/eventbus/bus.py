@@ -365,6 +365,8 @@ class EventBus:
             try:
                 subscriber.get_nowait()
             except queue.Empty:
+                # Køen blev tømt af en anden forbruger mellem Full og get_nowait —
+                # intet at fjerne; sentinellen prøves sat igen lige nedenfor.
                 pass
             try:
                 subscriber.put_nowait(None)

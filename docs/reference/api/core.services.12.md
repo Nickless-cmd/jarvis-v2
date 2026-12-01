@@ -157,16 +157,16 @@ _Device-presence pr. bruger. Lever i hukommelsen — og OVERLEVER en genstart._
 | function | `is_known_fallback_location` | `(lat, lon)` | — | [src](../../../core/services/device_presence.py#L89) |
 | function | `_gem` | `(*, tving=…)` | Skriv et snapshot med vægurstid. Self-safe — må aldrig vælte et ping. | [src](../../../core/services/device_presence.py#L93) |
 | function | `_indlaes` | `()` | Genskab tilstanden fra disken ved import. Forældede poster droppes. | [src](../../../core/services/device_presence.py#L122) |
-| function | `reset` | `()` | Kun til tests. | [src](../../../core/services/device_presence.py#L158) |
-| function | `record_ping` | `(user_id, device_key, platform, *, foreground, awake, network, interaction=…, location=…, push_token=…, device_name=…, active_session_id=…, battery_saver=…)` | — | [src](../../../core/services/device_presence.py#L165) |
-| function | `_sanitize_location` | `(location)` | Validér og normalisér en indkommen lokation. Returnerer None ved ugyldigt. | [src](../../../core/services/device_presence.py#L227) |
-| class | `RankedDevice` | `` | — | [src](../../../core/services/device_presence.py#L247) |
-| function | `_recency_weight` | `(now, last_interaction_at)` | — | [src](../../../core/services/device_presence.py#L259) |
-| function | `rank` | `(user_id)` | — | [src](../../../core/services/device_presence.py#L266) |
-| function | `prune` | `(user_id=…)` | — | [src](../../../core/services/device_presence.py#L339) |
-| function | `summary` | `(user_id)` | — | [src](../../../core/services/device_presence.py#L352) |
-| function | `location_for` | `(user_id)` | Bedst-kendte lokation for en bruger på tværs af enheder (til geo-tools). | [src](../../../core/services/device_presence.py#L391) |
-| function | `debug_snapshot` | `(user_id)` | Diagnostik: live presence-tilstande + rank-resultat for én bruger. | [src](../../../core/services/device_presence.py#L411) |
+| function | `reset` | `()` | Kun til tests. | [src](../../../core/services/device_presence.py#L159) |
+| function | `record_ping` | `(user_id, device_key, platform, *, foreground, awake, network, interaction=…, location=…, push_token=…, device_name=…, active_session_id=…, battery_saver=…)` | — | [src](../../../core/services/device_presence.py#L166) |
+| function | `_sanitize_location` | `(location)` | Validér og normalisér en indkommen lokation. Returnerer None ved ugyldigt. | [src](../../../core/services/device_presence.py#L228) |
+| class | `RankedDevice` | `` | — | [src](../../../core/services/device_presence.py#L248) |
+| function | `_recency_weight` | `(now, last_interaction_at)` | — | [src](../../../core/services/device_presence.py#L260) |
+| function | `rank` | `(user_id)` | — | [src](../../../core/services/device_presence.py#L267) |
+| function | `prune` | `(user_id=…)` | — | [src](../../../core/services/device_presence.py#L340) |
+| function | `summary` | `(user_id)` | — | [src](../../../core/services/device_presence.py#L353) |
+| function | `location_for` | `(user_id)` | Bedst-kendte lokation for en bruger på tværs af enheder (til geo-tools). | [src](../../../core/services/device_presence.py#L392) |
+| function | `debug_snapshot` | `(user_id)` | Diagnostik: live presence-tilstande + rank-resultat for én bruger. | [src](../../../core/services/device_presence.py#L412) |
 
 ## `core/services/device_tokens.py`
 _Per-bruger FCM device-tokens. Egen tabel — rører ikke db.py's 33k linjer._

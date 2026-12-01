@@ -1,7 +1,40 @@
 import '@testing-library/jest-dom/vitest'
-import { beforeEach } from 'vitest'
+import { beforeEach, vi } from 'vitest'
 import { configure } from '@testing-library/dom'
 import { rydFoldHukommelse } from '../lib/foldHukommelse'
+
+/**
+ * jsdom har ingen canvas, og @xterm/xterm kalder
+ * `HTMLCanvasElement.prototype.getContext` allerede ved `new Terminal()`
+ * (Color.ts). TerminalPane kan derfor ikke renderes i testmiljøet — terminalen
+ * mockes her, så view-tests der åbner code-fladen ikke falder på en manglende
+ * canvas-implementering (1/12-2026, CI: «Not implemented:
+ * HTMLCanvasElement.prototype.getContext»).
+ *
+ * Stubben dækker de metoder TerminalPane faktisk kalder: `open`/`loadAddon`,
+ * `write`/`writeln`/`clear`, `onData` (med `dispose`) og `dispose`. Den holder
+ * ikke nogen kontrakt — den skal bare lade komponenten mounte uden at kaste.
+ */
+vi.mock('@xterm/xterm', () => {
+  class TerminalStub {
+    element = document.createElement('div')
+    write(_s: string) {}
+    writeln(_s: string) {}
+    clear() {}
+    open(_h?: HTMLElement) {}
+    loadAddon(_a: unknown) {}
+    onData(_cb: (key: string) => void) {
+      return { dispose: () => {} }
+    }
+    dispose() {}
+  }
+  return { Terminal: TerminalStub }
+})
+vi.mock('@xterm/addon-fit', () => ({
+  FitAddon: class {
+    fit() {}
+  },
+}))
 
 /**
  * Hvor længe `findBy*` og `waitFor` venter før de giver op.

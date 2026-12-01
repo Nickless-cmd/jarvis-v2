@@ -1,3 +1,22 @@
+## 2026-12-01 — Pacer-kandidater: ingen dominerer kontrollen; rettelse af min forsinkelses-metrik
+
+**RETTELSE FØRST:** forsinkelses-metrikken talte også frames uden noget at vise. Det gav falsk 58–308 ms i pass-through-tilfældene
+i pacer-isoleringen (de er 0–183 ms) og 7–8,5 s p95 i multi-syntese-planer. Rettet (ventetid for det ældste endnu ikke viste tegn),
+alt genberegnet, det forrige dokument rettet med en boks, og den fejlbehæftede `soft.json` bevaret som `soft.forkert-lag.json.gz`.
+
+**HVILKEN PACER KØRER?** Den installerede AppImage er **0.6.466** (ændret 1/12 13:12) og indeholder **main's** pacer og livscyklus-rettelsen,
+**ikke** Soft. Den kørende instans blev startet 14:45:58, efter videoerne; de gamle mounts har ingen processer. Pace-indstillingen
+`jarvis-desk:code-pacing` kunne ikke aflæses (komprimeret LevelDB; fejlsøgningsporten svarede ikke).
+
+**MÅLT (168 konfigurationer × 11 planer, kontrol-motor bit-identisk med originalen):** setpoint er den eneste enkeltmekanisme med effekt
+(lag p95 −11…−76 %, stigetid 3,4 s → 0,2–1,0 s) men giver mere ripple og overshoot og bryder den rolige kontrakt (100 tegn > 1,9 s) i
+de hurtigste varianter. Henfaldende hukommelse alene er langsommere end Chat. Opstartsrampen virker kun sammen med setpoint.
+Glidningens tidskonstant filtrerer ikke pakkevariation, den forsinker. **Ingen konfiguration dominerer kontrollen på alle fem mål.**
+Mest afbalancerede inden for kontrakten: SP10+R1+G06 / +R2+G06 (lag p95 −42 %, acc −17 %, cv50 +4 %).
+
+**IKKE VALGT:** en kandidat vælges efter visuel afprøvning i `pacer-lab` (Chat-hooket, kontrol og kandidater side om side).
+Intet implementeret; foldet og rundelinjen er uberørt. Rapport: `docs/audits/2026-12-01-pacer-kandidater.md`.
+
 ## 2026-12-01 — Pacer-isolering: den observerede variation er opstartsrampen, ikke strømmen
 
 **MÅLT MED FIDELITETSTJEK OG RIGTIGE HOOKS, INGEN PRODUKTIONSÆNDRING.** Soft-pacerens ur
@@ -12,7 +31,7 @@ gulv (48) → ankomsttempo over 1,5–2,5 s. Tre uafhængige bidrag (Shapley): b
 glidning (0,00; tidskonstant ≈ 133 ms er kortere end pakkeperioden).
 
 **RATCHETEN:** niveau = impuls/3 s (1200 tegn → 400 tegn/s) og **varig** så længe
-`pakkeafstand − tømmetid < 300 ms`; så vises hver pakke som et hug (cv50 1–2, forsinkelse 58–308 ms).
+`pakkeafstand − tømmetid < 300 ms`; så vises hver pakke som et hug (cv50 1–2, forsinkelse 0–183 ms efter rettelse).
 Er pausen over 300 ms, forsvinder hukommelsen helt — en knivsæg. Uden hukommelse ligger
 forsinkelsen i ligevægt ≈ 3 s. Chat/Code viser også hug efter en impuls, men **ikke** pga. ratchetten.
 

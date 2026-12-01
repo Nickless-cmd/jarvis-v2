@@ -1,3 +1,14 @@
+## 2026-12-01 — Pacer candidates: none dominates the control; correction of my lag metric
+
+- **Correction first:** the lag metric also counted frames with nothing to show, giving a false 58-308 ms in pass-through cases (really 0-183 ms) and 7-8.5 s p95 in
+  multi-synthesis plans. Fixed, everything recomputed, the earlier report corrected, and the faulty `soft.json` kept as `soft.forkert-lag.json.gz`.
+- **Which pacer runs?** The installed AppImage is **0.6.466** (modified 1/12 13:12) and contains **main's** pacer and the lifecycle fix, **not** Soft. The running instance
+  started 14:45:58, after the videos; the older mounts have no processes. The `jarvis-desk:code-pacing` setting could not be read (compressed LevelDB, debug port silent).
+- **Measured (168 configs x 11 plans, control engine bit-identical to the original):** setpoint is the only single mechanism with effect (lag p95 -11..-76 %, rise time 3.4 s → 0.2-1.0 s)
+  but adds ripple and overshoot and breaks the calm contract (100 chars > 1.9 s) in the fastest variants. Decaying memory alone is slower than Chat. The ramp only helps together with setpoint.
+  Glide time constant does not filter packet variation, it delays. **No configuration dominates the control on all five goals.**
+- **Not chosen:** a candidate is picked after visual trial in `pacer-lab` (the real Chat hook, the control and candidates side by side). Nothing implemented; fold and round line untouched.
+
 ## 2026-12-01 — Pacer isolation: the observed variation is the onset ramp, not the stream
 
 - **Measured, no production change.** Soft's `advanceCodePace` (branch @ `5ec32ece8`) is simulated as a pure function; mechanisms
@@ -8,7 +19,7 @@
 - **Three independent contributions (Shapley):** backlog `pending/3 s` (slow, smooth), source estimate (fast, noisy on sparse packets,
   +0.18 CV at 500 ms packets) and glide (0.00; its ~133 ms time constant is shorter than the packet period).
 - **Ratchet:** level = impulse/3 s and **permanent** while `packet gap - drain time < 300 ms`, which turns pacing into burst-per-packet
-  (50 ms-bin CV 1-2, lag 58-308 ms); above 300 ms it vanishes entirely. Without memory the lag settles at ~3 s.
+  (50 ms-bin CV 1-2, lag 0-183 ms after correction); above 300 ms it vanishes entirely. Without memory the lag settles at ~3 s.
 - **Hypotheses, untested:** Chat/Code bursts come from the 0.3 s arrival window over-estimating sparse packets; three principles
   (buffer-depth setpoint, memory decaying toward source tempo, separate onset ramp) might absorb rather than amplify. Nothing implemented.
 - Fold, round line and double exposure deliberately **not** touched: they wait for the new video.

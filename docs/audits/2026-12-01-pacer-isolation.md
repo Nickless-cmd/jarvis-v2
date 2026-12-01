@@ -5,6 +5,12 @@
 Målingen er en baseline, ikke en accepttest. Foldet, rundelinjen og dobbelteksponeringen er
 **ikke** behandlet her: de afventer den nye video.
 
+> **RETTELSE (1/12-2026, senere).** Forsinkelses-metrikken talte også frames hvor intet ventede (pauser mellem pakker,
+> pass-through). Det gav falsk forsinkelse på **58–308 ms** i pass-through-tilfældene; de er i virkeligheden **0–183 ms**.
+> Tallene nedenfor er rettet og genberegnet. Stationære backlog-tilfælde (1–3 s) og alle konklusioner om rytme (CV, cv50, gain,
+> ratchet-varighed) er uændrede; konklusionen om at pacingen er «reelt væk» i pass-through er blot skarpere. Se
+> `2026-12-01-pacer-kandidater.md` §1. Den oprindelige, fejlbehæftede `soft.json` er bevaret som `soft.forkert-lag.json.gz`.
+
 ## 0. Hvilke pacere, og hvad «Soft» betyder her
 
 Der findes tre fremvisningsure; jeg har målt alle tre gennem samme leveringsplaner:
@@ -40,21 +46,21 @@ reference. Hvis du mente noget andet, er det det første der skal rettes.
 
 | levering | pacer | CV ud | gain | forsinkelse middel / p95 (ms) | cv50 |
 |---|---|---|---|---|---|
-| 100 tegn/s, 500 ms-pakker | **Soft** | 0,11 | 0,11 | 1000 / 1267 | 0,11 |
-| | Chat | 0,17 | 0,17 | 1906 / 2483 | 0,25 |
-| | Code-std | **0,99** | **0,99** | 249 / 475 | **2,56** |
-| 200 tegn/s, 500 ms-pakker | **Soft** | 0,14 | 0,14 | 1265 / 1550 | 0,14 |
-| | Chat | 0,18 | 0,18 | 1983 / 2483 | 0,25 |
-| | Code-std | **0,99** | **0,99** | 248 / 475 | **1,78** |
+| 100 tegn/s, 500 ms-pakker | **Soft** | 0,11 | 0,11 | 991 / 1250 | 0,11 |
+| | Chat | 0,17 | 0,17 | 1897 / 2467 | 0,25 |
+| | Code-std | **0,99** | **0,99** | 38 / 198 | **2,56** |
+| 200 tegn/s, 500 ms-pakker | **Soft** | 0,14 | 0,14 | 1261 / 1550 | 0,14 |
+| | Chat | 0,18 | 0,18 | 1977 / 2467 | 0,25 |
+| | Code-std | **0,99** | **0,99** | 73 / 297 | **1,78** |
 | 200 tegn/s, 100 ms-pakker | **Soft** | 0,01 | 0,07 | 404 / 450 | 0,02 |
-| | Chat | 0,17 | 0,86 | 2401 / 2950 | 0,19 |
-| | Code-std | 0,18 | 0,91 | 49 / 95 | 0,91 |
-| uregelmæssig ~200 tegn/s (ind-CV 1,2) | **Soft** | 0,20 | 0,17 | 2246 / 2795 | 0,20 |
-| | Chat | 0,26 | 0,22 | 1789 / 2312 | 0,35 |
-| | Code-std | 0,89 | 0,74 | 270 / 652 | 1,65 |
-| rate-trin 60→300→60 | **Soft** | 0,62 | 0,78 | 1162 / 2767 | 0,68 |
-| | Chat | 0,59 | 0,74 | 1211 / 2733 | 0,67 |
-| | Code-std | 0,81 | 1,02 | 124 / 237 | 1,97 |
+| | Chat | 0,17 | 0,86 | 2397 / 2950 | 0,19 |
+| | Code-std | 0,18 | 0,91 | 16 / 31 | 0,91 |
+| uregelmæssig ~200 tegn/s (ind-CV 1,2) | **Soft** | 0,20 | 0,17 | 2243 / 2789 | 0,20 |
+| | Chat | 0,26 | 0,22 | 1785 / 2309 | 0,35 |
+| | Code-std | 0,89 | 0,74 | 73 / 190 | 1,65 |
+| rate-trin 60→300→60 | **Soft** | 0,62 | 0,78 | 1253 / 2767 | 0,68 |
+| | Chat | 0,59 | 0,74 | 1322 / 2750 | 0,67 |
+| | Code-std | 0,81 | 1,02 | 28 / 61 | 1,97 |
 
 - **Soft og Chat absorberer** pakkerytmen (gain 0,07–0,22); **Soft har lavere forsinkelse end Chat**
   (1,0–1,3 s mod 1,9–2,4 s ved 500 ms-pakker; 0,4 s mod 2,4 s ved 100 ms-pakker).
@@ -96,7 +102,7 @@ Mekanismernes selvstændige bidrag (Shapley over de tre; grundlinje = kun gulv; 
 | | 400 tegn/s, 500 ms | **+0,37** | **−0,21** | −0,02 |
 | | rate-trin | +0,15 | **+0,47** | +0,01 |
 | største hop mellem naboværdier (tegn/s) | 400 tegn/s, 500 ms | +188 | −6 | **−30** |
-| forsinkelse p95 (ms) | jævne planer og uregelmæssig | −360…−13700 | **−11200…−26600** | +8…+81 |
+| forsinkelse p95 (ms) | jævne planer og uregelmæssig | −359…−13734 | **−11150…−26572** | +6…+83 |
 
 - **Grundrytmen (48 tegn/s)** giver ingen variation, men **ubegrænset forsinkelse**: 17–29 s p95 på 20 s levering.
 - **Backlog-reguleringen** (`pending/3 s`) er en *langsom, glat rampe* uden overshoot (tidskonstant ≈ 3 s). Den er
@@ -131,16 +137,16 @@ nulstilles kun når pacer har været tom ≥ 300 ms (`settled`), og ved korte t�
 
 | efterfølgende strøm (impuls 1200) | ratchet efter 40 s | forsinkelse | cv50 |
 |---|---|---|---|
-| 60 tegn/s, 100 / 250 ms-pakker | **400, varig** | 58 / 133 ms | **1,0 / 2,0** |
-| 60 tegn/s, 400 / 600 ms-pakker | nulstillet (48–60) | 462 / 1003 ms | 0,03 / 0,08 |
-| 120 tegn/s, 250 / 400 ms-pakker | **400, varig** | 133 / 208 ms | **1,33 / 1,42** |
-| 120 tegn/s, 600 ms-pakker | nulstillet | 2376 ms | 0,07 |
-| 250 tegn/s, 100–600 ms-pakker | **ca. 400–408, varig** | 58–308 ms | 0,6–0,78 |
-| 400 tegn/s, alle pakkestørrelser | ≈ 423 (≈ ankomsten) | 1163–1705 ms | 0,02–0,11 |
+| 60 tegn/s, 100 / 250 ms-pakker | **400, varig** | 0 / 17 ms | **1,0 / 2,0** |
+| 60 tegn/s, 400 / 600 ms-pakker | nulstillet (48–60) | 445 / 987 ms | 0,03 / 0,08 |
+| 120 tegn/s, 250 / 400 ms-pakker | **400, varig** | 33 / 58 ms | **1,33 / 1,42** |
+| 120 tegn/s, 600 ms-pakker | nulstillet | 2366 ms | 0,07 |
+| 250 tegn/s, 100–600 ms-pakker | **ca. 400–408, varig** | 25–183 ms | 0,6–0,78 |
+| 400 tegn/s, alle pakkestørrelser | ≈ 423 (≈ ankomsten) | 1170–1703 ms | 0,02–0,11 |
 
 - **Mekanismen:** ligger ratchetten (B/3) *over* ankomsttempoet, tømmes hver pakke på få frames. Pausen er så
   `gab − tømmetid`; er den under 300 ms, nulstilles intet. **Fra da af vises hver pakke som et hug** (cv50 1–2, op
-  til 15–20 tegn i én 50 ms-bin), og pacingen er reelt væk: forsinkelsen er 58–308 ms. **Er pausen over 300 ms,
+  til 15–20 tegn i én 50 ms-bin), og pacingen er reelt væk: forsinkelsen er næsten nul (0–183 ms). **Er pausen over 300 ms,
   forsvinder hukommelsen.** Samme impuls kan altså give varig eller ingen effekt alt efter pakkekadencen.
 - **Aldrig tom buffer:** ligger ankomsten på eller over ratchetten (400 tegn/s), er ratchetten *harmløs*: tempoet er
   glat (cv50 0,02–0,11) og forsinkelsen 1,2–1,7 s i stedet for ca. 3,0 s uden hukommelse. Her virker ratchetten som en
@@ -148,11 +154,11 @@ nulstilles kun når pacer har været tom ≥ 300 ms (`settled`), og ved korte t�
 - **Uden hukommelse** (`pending/3` genberegnet hver frame) er forsinkelsen i ligevægt **≈ 3 s** (`PACE_CATCH_UP_SECONDS`)
   uanset tempo: den proportionale regulering har ingen mål for bufferdybde, kun en tidskonstant.
 - **`ingen-bevarelse`** (nulstil ved hver tømning, men behold ratchetten ellers) er glat og lav-forsinkelse for 100–250 ms-
-  pakker (cv50 0,01–0,2, 55–133 ms), men giver 2,5–3 s forsinkelse ved 400–600 ms-pakker.
+  pakker (cv50 0,01–0,2, 46–109 ms), men giver 2,5–2,7 s forsinkelse ved 400–600 ms-pakker.
 - Diagnostikvarianten *henfald 1 s* (kun til at se følsomheden) opfører sig som «uden hukommelse».
 
 ### Sammenligning med Chat som reference (rigtige hooks, samme impuls)
-Chat og Code-standard viser *også* hug efter en impuls (cv50 1–3,3, forsinkelse 47–297 ms ved 60–120 tegn/s), selv
+Chat og Code-standard viser *også* hug efter en impuls (cv50 1–3,3, forsinkelse 0–45 ms ved 60–120 tegn/s), selv
 om de nulstiller straks ved tom buffer (`naesteRate` returnerer `startPace()` ved `pending <= 0`). Det er altså **ikke**
 ratchet-bevarelsen, der forklarer Chat/Code-hugget. **Hypotese, ikke isoleret:** den 0,3 s-ankomstmåling, der
 overvurderer sparsomme pakker (størrelse/0,3 s i stedet for størrelse/pakkeafstand), løfter raten til burst-tempo ved

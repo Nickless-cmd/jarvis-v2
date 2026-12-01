@@ -1,0 +1,59 @@
+{
+  "titel": "Rå resultater fra kandidat-forsøget (setpoint, hukommelse, opstartsrampe, tidskonstanter), 1/12-2026",
+  "vaerktoej": "apps/jarvis-desk/src/harness/pacer-isolation/",
+  "metrik": "Forsinkelse = ventetiden for det ældste endnu ikke viste tegn, kun mens noget venter (rettet metrik).",
+  "verifikation": "Komprimerede filer: gunzip -c <fil> | sha256sum = sha256Raa (efter præfikset). sha256sum -c SHA256SUMS dækker de lagrede filer.",
+  "filer": [
+    {
+      "fil": "kandidater.json.gz",
+      "rolle": "kandidat-simulering",
+      "kode": {
+        "ref": "codex/code-pacing-soft",
+        "commit": "git:5ec32ece82200775e3b399100620a4d01fc81543",
+        "fil": "codePaceClock.ts + paceRate.ts"
+      },
+      "note": "168 konfigurationer × 11 planer (metrikker pr. kørsel), tidskonstant-sweep og «roligt»-kontrakten. Fidelitet: kontrol-motor vs original 118 kørsler / 107.410 frames / 0 afvigelser.",
+      "optaget": "2026-12-01T13:58:25Z",
+      "optagetKilde": "filens mtime (UTC)",
+      "raaStoerrelse": 966985,
+      "sha256Raa": "sha256:8a459a00da11a79f08fa179f80488d8b3bb2be25837eb01d73a16c33bb87ae97",
+      "lagret": "gzip (deterministisk)",
+      "lagretStoerrelse": 76951,
+      "sha256Lagret": "sha256:3effa93f41c52d9e0e53606e21fdff89f021fbe03a5949886768c81a83c23291"
+    },
+    {
+      "fil": "ref2.json.gz",
+      "rolle": "chat-reference-rigtig-hook",
+      "kode": {
+        "ref": "origin/main",
+        "commit": "git:9cc8ff1636375c98fad63004094c85a1de52bf92",
+        "fil": "useChatPacedBlocks.ts + paceRate.ts"
+      },
+      "note": "Chat-hooket (rAF 60 Hz) og Code-standard-hooket på de samme 11 planer; tidsserier. Alle planer nåede hele teksten.",
+      "optaget": "2026-12-01T13:54:23Z",
+      "optagetKilde": "filens mtime (UTC)",
+      "raaStoerrelse": 919485,
+      "sha256Raa": "sha256:5deed89cea27e3a4a671f30dcdfb73f8fd07b0dd4d160d9ff76dc834eb441344",
+      "lagret": "gzip (deterministisk)",
+      "lagretStoerrelse": 154838,
+      "sha256Lagret": "sha256:d2de628c3c7eac09708e88de63d7a95a1b7f11bbdbdf492c661b86ded98c152f"
+    },
+    {
+      "fil": "kandidater-rapport.txt",
+      "rolle": "faerdig-rapport",
+      "kode": {
+        "ref": "codex/code-pacing-soft",
+        "commit": "git:5ec32ece82200775e3b399100620a4d01fc81543",
+        "fil": "codePaceClock.ts + paceRate.ts"
+      },
+      "note": "Fuld tekstrapport (alle tabeller) genereret af kandidater.rapport.mjs. Lagret ukomprimeret: ren tekst.",
+      "optaget": "2026-12-01T13:58:25Z",
+      "optagetKilde": "filens mtime (UTC)",
+      "raaStoerrelse": 21664,
+      "sha256Raa": "sha256:2d3eaa99161470493ac914337644c43c680282967013dba0a22203d60c41eed1",
+      "lagret": "ukomprimeret",
+      "lagretStoerrelse": 21664,
+      "sha256Lagret": "sha256:2d3eaa99161470493ac914337644c43c680282967013dba0a22203d60c41eed1"
+    }
+  ]
+}

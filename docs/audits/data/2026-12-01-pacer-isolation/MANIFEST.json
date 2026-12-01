@@ -11,13 +11,13 @@
         "commit": "git:5ec32ece82200775e3b399100620a4d01fc81543",
         "fil": "apps/jarvis-desk/src/lib/codePaceClock.ts + paceRate.ts"
       },
-      "note": "Ren simulering af advanceCodePace (60 Hz, fase 0): rytme, ablation/Shapley, opstartsrampe, ratchet-hukommelse (320 kørsler), profiler. Fidelitet: kopi vs original 96 kørsler / 59607 frames / 0 afvigelser.",
-      "optaget": "2026-12-01T13:40:58Z",
+      "note": "Ren simulering af advanceCodePace (60 Hz, fase 0): rytme, ablation/Shapley, opstartsrampe, ratchet-hukommelse (320 kørsler), profiler. Fidelitet: kopi vs original 96 kørsler / 59607 frames / 0 afvigelser. RETTET version: forsinkelses-metrikken tæller kun frames hvor noget venter.",
+      "optaget": "2026-12-01T13:53:11Z",
       "optagetKilde": "filens mtime (UTC)",
-      "raaStoerrelse": 158474,
-      "sha256Raa": "sha256:d03ea2b71f3969e6f3eb8dab652af30ee65ae2a142f3730d5e4862800d15b2fc",
-      "gzStoerrelse": 15246,
-      "sha256Gz": "sha256:6aa5c9ffc8dbdc9bb7be68563f1c44b129643d764bfad47b9dffdecb61eec1a3"
+      "raaStoerrelse": 158414,
+      "sha256Raa": "sha256:00af45bc23f066f6659397041927e9c23e0e76520332d88e1266e8668e843111",
+      "gzStoerrelse": 15293,
+      "sha256Gz": "sha256:e091e5404a161d89cab108c993e489030a1e0db3623d03aed934ce2c065fff40"
     },
     {
       "fil": "ref.json.gz",
@@ -34,6 +34,22 @@
       "sha256Raa": "sha256:95ae0047a5c57292d8453ee2ddec1200868fb6cf9ee534697f282e02e8608551",
       "gzStoerrelse": 250587,
       "sha256Gz": "sha256:2d96bdf887a5c09a366f6698182d476f8b283116f3ca734f6c5789f18c072159"
+    },
+    {
+      "fil": "soft.forkert-lag.json.gz",
+      "rolle": "soft-simulering-FEJLBEHÆFTET",
+      "kode": {
+        "ref": "codex/code-pacing-soft",
+        "commit": "git:5ec32ece82200775e3b399100620a4d01fc81543",
+        "fil": "apps/jarvis-desk/src/lib/codePaceClock.ts + paceRate.ts"
+      },
+      "note": "Første version. Forsinkelsen tællede også frames uden noget at vise, så pass-through-tilfælde fik 58–308 ms i stedet for 0–183 ms. Bevaret uændret som dokumentation; brug soft.json.gz.",
+      "optaget": "2026-12-01T13:53:09Z",
+      "optagetKilde": "filens mtime (UTC)",
+      "raaStoerrelse": 158474,
+      "sha256Raa": "sha256:d03ea2b71f3969e6f3eb8dab652af30ee65ae2a142f3730d5e4862800d15b2fc",
+      "gzStoerrelse": 15246,
+      "sha256Gz": "sha256:6aa5c9ffc8dbdc9bb7be68563f1c44b129643d764bfad47b9dffdecb61eec1a3"
     }
   ]
 }

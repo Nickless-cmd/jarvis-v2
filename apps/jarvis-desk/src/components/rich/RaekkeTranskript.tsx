@@ -441,7 +441,9 @@ function ArbejdsrundeImpl({
     : !mekaniskAktiv
   const codePresence = useCodeCollapsePresence(!codeClosing, true)
   const frozenSeconds = useRef(turSekunder)
-  if (mekaniskAktiv) frozenSeconds.current = turSekunder
+  // Uret følger linjen så længe den er AKTIV på skærmen — også mens modellen tænker mellem working steps (kaldene er da mekanisk færdige, men
+  // linjen er stadig aktiv). Det fryser først ved overdragelsen (`codeClosing`). Chat-laget bevarer den oprindelige regel.
+  if (codeLifecycle ? !codeClosing : mekaniskAktiv) frozenSeconds.current = turSekunder
   useLayoutEffect(() => {
     // Kun ÉN vej til `settled`: fadets afslutning — og aldrig tilbage.
     if (codeLifecycle && codeClosing && !codePresence.present) setOverdraget(true)

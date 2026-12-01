@@ -1,3 +1,7 @@
+## 2026-12-01 — Fix: the round clock no longer freezes while thinking
+
+- The clock only advanced while calls ran; it now follows the line while it is active (also during thinking) and freezes at handover. Chat layer unchanged. Test + mutation check.
+
 ## 2026-12-01 — Released: Desk 0.6.471 and PWA
 
 - Main `e5d370e97`, tag `jarvis-desktop-v0.6.471`, release Latest (11 assets), local AppImage replaced atomically, **PWA built on CT105** (`index-Cv8LwZS_.js`, 0.6.471, served by api.srvlab.dk). The release workflow needs green CI for the same SHA: the first CI run failed on the known load-flaky `ChatView` optimistic-message test (not pacing; green locally 3x) and was rerun green. Note: two consecutive separate rounds without a synthesis are two lines by decision; one active representation across rounds would be a separate choice. Building the PWA is a standing part of every release.

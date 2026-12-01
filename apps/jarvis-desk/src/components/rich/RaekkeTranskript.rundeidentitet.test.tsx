@@ -226,3 +226,20 @@ describe('den aktive rundelinje bærer tænkningen mellem working steps (ingen s
   })
 })
 
+
+describe('rundeuret i den aktive linje', () => {
+  const ur = (c: HTMLElement) => c.querySelector('.rv-arbejdsrunde .rv-rundeur')?.textContent ?? ''
+  it('fortsætter mens modellen tænker mellem working steps (kaldet er færdigt, linjen er stadig aktiv) og fryser først ved overdragelsen', async () => {
+    const taenker = [kald('c0', R(0), { status: 'done', roundComplete: true }), tænk(R(1))]
+    const { container, rerender } = render(<RaekkeTranskript blocks={taenker} runtimeBlokke={taenker} streaming elapsedMs={3000} />)
+    const foer = ur(container)
+    expect(foer).toContain('3')
+    rerender(<RaekkeTranskript blocks={taenker} runtimeBlokke={taenker} streaming elapsedMs={9000} />)
+    expect(ur(container)).toContain('9')           // uret fortsatte
+    expect(ur(container)).not.toBe(foer)
+    // overdragelsen (efterfølgerens tekst) fryser uret
+    const syn = [...taenker, tekst(R(1), 'Syntese')]
+    rerender(<RaekkeTranskript blocks={syn} runtimeBlokke={syn} streaming elapsedMs={12000} />)
+    await waitFor(() => expect(runder(container)[0]).toHaveAttribute('data-round-state', 'settled'))
+  })
+})

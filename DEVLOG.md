@@ -1,3 +1,7 @@
+## 2026-12-01 — Fix: rundeuret i den aktive linje fryser ikke ved tænkning
+
+Uret (`frozenSeconds`) blev kun opdateret mens kaldene kørte (`mekaniskAktiv`); i vinduet hvor kaldet er færdigt og modellen tænker (linjen stadig aktiv, «Tænker») stod det stille. Nu følger det linjen så længe den er aktiv (`!codeClosing`) og fryser ved overdragelsen. Chat-laget uændret. Test + mutationskontrol.
+
 ## 2026-12-01 — Frigivet: Desk 0.6.471 (aktiv linje bærer tænkningen) og PWA
 
 Main `e5d370e97`, tag `jarvis-desktop-v0.6.471`: release Latest med 11 aktiver; lokal AppImage erstattet atomisk (sha512 = `latest-linux.yml`); **PWA bygget på CT105** (`npm run build:web`, bundle `index-Cv8LwZS_.js` med 0.6.471, serveret af `https://api.srvlab.dk/`). Release-workflowen kræver grøn CI for samme SHA: første CI-kørsel fejlede på den kendte belastningsflaky test `ChatView.test.tsx` («shows optimistic user msg…», den optimistiske brugerbesked, ikke pacing; grøn lokalt 3×) og blev genkørt grøn; derefter genkørt release. Bemærk (fra Bjørns relay): testen for «working step 1 → tænker → working step 2» uden syntese imellem forventer to linjer, fordi de er to autoritative runder; dét er svar 3 i din beslutning (selvstændige runder = selvstændige linjer), men hvis du vil have én aktiv repræsentation gennem flere runder uden syntese, er det et særskilt valg. PWA-bygget er en fast del af frigivelsen.

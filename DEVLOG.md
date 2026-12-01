@@ -1,3 +1,10 @@
+## 2026-12-01 — H (fastholdt tempo): ét tempo fra første til sidste tegn (svar på D afdæmpet ved 65 %)
+
+**Tilbagemelding:** D afdæmpet ved 65 % starter sløvt, sætter farten op efter ca. 5 s og bremser til sidst. Målt: 30 → 188 → 32 tegn/s; **i midten kører «65 %» faktisk med 100 %**, og de sidste ca. 100 tegn tager 3 s.
+**H (`holdCfg`):** tempo = f × kildens låste tempo (gennemsnit mellem ankomster over 4 s; stiger blødt, falder næsten aldrig), start i tempo, kun en blød forsinkelsesgrænse `pending / 6 s`. **Afsluttende besvarelse ved 65 %: 117–124 tegn/s hele vejen,
+CV 0,02, start/midte 0,96, hale 0,99, ingen pause.** Prisen: forsinkelse 4,1 s p95, og i hakkende levering 7,2 s p95 / 8,3 s maks; korte enkeltpakke-synteser vises hurtigere end før (ca. 115 mod 31 tegn/s).
+Tre fejl i egen implementering fundet og rettet undervejs (nul-estimat, tidligere tekst i estimatet, undervurdering i jitter). `fart-lab` har variant H; standardscenarie er nu «Afsluttende besvarelse, jævn»; verifikation 17/17. Intet valgt, intet i produktionen ændret.
+
 ## 2026-12-01 — Hastighed adskilt fra regulering (D og E ved 100/80/65 %); fejl i prøvepladsen rettet
 
 **D og E:** i den blinde rækkefølge var **D = SP10+R2+G06** og **E = Soft (original)** (A = Code-standard, B = SP10+R1+G06, C = Chat Mode).

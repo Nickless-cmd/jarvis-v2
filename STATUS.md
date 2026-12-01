@@ -1,3 +1,10 @@
+## 2026-12-01 — H (hold tempo): one tempo from first to last character (answer to D damped at 65 %)
+
+- **Feedback:** D damped at 65 % starts sluggish, speeds up after ~5 s and brakes at the end. Measured 30 → 188 → 32 chars/s; **the middle actually runs at 100 %**, and the last ~100 characters take 3 s.
+- **H (`holdCfg`):** tempo = f x the source's locked tempo (average between arrivals over 4 s; rises softly, almost never falls), starts at tempo, only a soft lag ceiling `pending / 6 s`.
+  **Final answer at 65 %: 117-124 chars/s throughout, CV 0.02, start/middle 0.96, tail 0.99, no pause.** Cost: lag 4.1 s p95, and in jittery delivery 7.2 s p95 / 8.3 s max; short single-packet syntheses show faster than before (~115 vs 31 chars/s).
+- Three bugs in my own implementation found and fixed on the way (zero estimate, earlier text in the estimate, underestimation under jitter). `fart-lab` has variant H; default scenario is now the final answer; verification 17/17. Nothing chosen, no production change.
+
 ## 2026-12-01 — Speed separated from regulation (D and E at 100/80/65 %); lab bug fixed
 
 - **D and E:** in the blind order **D = SP10+R2+G06** and **E = Soft (original)** (A = Code-standard, B = SP10+R1+G06, C = Chat Mode).

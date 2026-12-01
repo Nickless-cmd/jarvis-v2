@@ -1,4 +1,4 @@
-# Hastighed adskilt fra regulering: D og E ved 100 / 80 / 65 % (1/12-2026)
+# Hastighed adskilt fra regulering: D, E og H (fastholdt tempo) ved 100 / 80 / 65 % (1/12-2026)
 
 **Status: målt og gjort afprøvelig; intet valgt, intet ændret i produktionen, Chat Mode urørt.** Målet er ikke en hurtig færdig tekst, men en roligere, mere kontinuerlig
 og naturlig fremvisning. Der er ingen kunstige pauser og ingen ekstra catch-up i forsøget; kun motorens egen adfærd, med hastigheden skaleret.
@@ -66,7 +66,7 @@ Forslag til rækkefølge: **E 100 → E 80 → E 65**, så **D 100 → D 80 afd�
 
 ## 5. Verifikation
 
-`fart-lab.verify.mjs` (rigtig Chromium): **14 af 14 bestået**, bl.a. én strøm, bredde 820 px, 65 % er langsommere end 100 % (D: 8,8 → 10,1 s uændret / 12,6 s afdæmpet; E: 8,6 → 11,8 s), samme tekst ved alle hastigheder,
+`fart-lab.verify.mjs` (rigtig Chromium): **17 af 17 bestået** (inkl. H: 65 % er langsommere end 100 %, og vækst pr. sekund i de første 9 s er konstant, spredning 7 %). Oprindeligt 14 af 14, bl.a. én strøm, bredde 820 px, 65 % er langsommere end 100 % (D: 8,8 → 10,1 s uændret / 12,6 s afdæmpet; E: 8,6 → 11,8 s), samme tekst ved alle hastigheder,
 en gentagelse med samme indstilling giver samme visningstid (8826 / 8839 ms), blind hastighed skjuler og afslører, vurdering gemmes. Simulering og live-kørsel stemmer (E ved 65 %: 11,6 s i begge).
 
 ## 6. Begrænsninger og åbne spørgsmål
@@ -76,6 +76,39 @@ en gentagelse med samme indstilling giver samme visningstid (8826 / 8839 ms), bl
 - Forsinkelsen på 4–6 s ved 65 % er en reel pris og en beslutning for dig; ingen kunstig forkortelse er indført.
 - Kildeestimat-hypotesen er stadig åben (uregelmæssig levering ændrer ikke hastighedsforholdet mærkbart her, men estimatet kan stadig dominere regulatorerne).
 - Dev-build af React; Soft er en branch, ikke det der kører hos dig (se `2026-12-01-pacer-kandidater.md` §0).
+
+## 8. Din tilbagemelding på D afdæmpet ved 65 %, og H (fastholdt tempo)
+
+**Tilbagemelding:** D afdæmpet ved 65 % «starter sløvt, sætter hastigheden op efter ca. 5 s, og bremser til sidst i stedet for at holde strømmen». Det vil du have: ét tempo fra første til sidste tegn.
+
+**Spor af D 65 % afdæmpet på den afsluttende besvarelse (tegn/s pr. 500 ms):** 30, 36, 50, 78, 110, 136, 154, 166, 176, 180, 184, 188, 188 … **så falder det** 186, 168, 140, 110, 84, 64, 48, 38, 34, 32 til gulvet (31 tegn/s), og de sidste ca. 100 tegn tager 3 s.
+Det bekræfter alle tre iagttagelser, og det viser noget ekstra: **i midten kører D «65 %» faktisk med ca. 188 tegn/s, altså 100 %**, fordi reguleringen trækker tempoet tilbage mod kilden. Årsager: (1) starten er gulvet (31 tegn/s), og opstartsrampe, glidning og kildeestimat skal alle varme op; (2) i midten tvinger forsinkelsesgrænsen tempoet op til kildens; (3) når leveringen stopper, henfalder kildeestimatet, og tempoet falder mod gulvet, mens der stadig ligger tekst i bufferen.
+
+**H (fastholdt tempo)** er en ny regulator med ét mål (`holdCfg` i `candidates.mjs`; ikke produktion):
+- **Tempo = f × kildens tempo, målt som gennemsnit mellem ankomster over de seneste 4 s** (ikke pakke for pakke, og første pakke tæller som vinduets begyndelse, ikke som tilvækst). Før der er data nok (0,9 s) bruges 180 tegn/s som antagelse.
+- **Tempoet låses:** det stiger blødt (højst 50 % over det låste pr. skridt), falder kun meget langsomt, og værdier under 60 % af det låste ignoreres, så leveringens slutning og et enkelt hug aldrig skifter tempoet. Derfor ingen bremse.
+- **Start i tempo:** første tegn vises med f × antaget tempo, ikke fra gulvet; det eneste skift er den ene justering, når det første rigtige mål foreligger.
+- **Eneste buffer-led: en blød forsinkelsesgrænse** `pending / 6 s`, som først bliver bindende, når køen overstiger 6 s tekst. Ingen catch-up under den.
+
+| mål (65 %) | D afdæmpet | E | **H** |
+|---|---|---|---|
+| tempo, afsluttende besvarelse | 30 → 188 → 32 (pr. 500 ms) | 121 i snit, men langsom start (start/midte 0,43) | **117–124 hele vejen** |
+| cv (afsluttende besvarelse) | 0,54 | 0,25 | **0,02** |
+| start ift. midte | 0,24 | 0,43 | **0,96** |
+| hale ift. resten (1 = jævn) | **0,46** | 1,20 | **0,99** |
+| temposkift p95 (tegn/s pr. 250 ms) | 16 | 12 | **4** |
+| faktisk hastighed ift. 100 % | 70 % | 72 % | **65 %** |
+| forsinkelse p95 | 4,9 s | 4,3 s | 4,1 s |
+| «uregelmæssig levering» forsinkelse p95 / maks | 4,3 / 5,6 s | 4,3 / 4,6 s | **7,2 / 8,3 s** |
+
+- **På jævne, endelige tekster holder H præcis det, du bad om:** 65 % ≈ 122 tegn/s fra første til sidste tegn (CV 0,02), ingen pause (hul 0 ms), ingen aggressiv catch-up, ingen bremse. 80 % ≈ 141, 100 % ≈ 188.
+- **Prisen** er forsinkelse (4,1 s p95 ved 65 %, uændret i størrelse mod D/E) og, i hakkende levering, mere: **7,2 s p95 og 8,3 s maks** i «uregelmæssig levering», fordi tempoet (f × gennemsnittet) ligger under leveringen i 25 s. Den bløde grænse (6 s) dæmper det, men fjerner det ikke.
+- **Gentagne impulser og lange kontinuerlige strømme** går stadig mod kildens hastighed (97 % ved 65 %): forsinkelsesgrænsen tvinger det. Det er bevarelse, ikke en fejl.
+- **Korte enkeltpakke-synteser** vises nu med ca. 115 tegn/s (140 tegn på 1,2 s), ikke med gulvets 31 tegn/s. Det er en ændring, du bør se: det er hurtigere end før for korte tekster og bryder den rolige kontrakt (100 tegn > 1,9 s).
+
+**Fund undervejs i min egen implementering:** (1) en første version låste estimatet til 0, når en kort syntese kun havde én pakke, og tempoet hang på minimum i op til 37 s; (2) estimatet medregnede tekst fra tidligere synteser; (3) en vindue-baseret måling undervurderede hakkende levering (forsinkelse 14–19 s). Alle tre er rettet, og simuleringen er kørt om.
+
+**Afprøvning:** `fart-lab` har nu en tredje variant, **H (fastholdt tempo)**. Prøv **H 100 → 80 → 65** på «Afsluttende besvarelse, jævn» og de længere synteser; se især, om tempoet føles konstant, og om de korte synteser føles for hurtige.
 
 ## 7. Kørsel
 

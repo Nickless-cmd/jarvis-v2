@@ -9,26 +9,26 @@
     {
       "fil": "fart.json.gz",
       "rolle": "hastigheds-simulering",
-      "note": "D (SP10+R2+G06) og E (Soft original) ved 100/80/65 % hastighed, regulering uændret/afdæmpet, 7 planer. Motor: candidates.mjs (fart-flag).",
-      "optaget": "2026-12-01T15:01:07Z",
+      "note": "D, E og H (fastholdt tempo) ved 100/80/65 % hastighed, regulering uændret/afdæmpet, 7 planer. Motor: candidates.mjs (fart-flag).",
+      "optaget": "2026-12-01T15:21:50Z",
       "optagetKilde": "filens mtime (UTC)",
-      "raaStoerrelse": 19750,
-      "sha256Raa": "sha256:e98a9cfac97c3f235c967b81aa5d95deeb910870a07577552bbc959efb0b2ccd",
+      "raaStoerrelse": 27177,
+      "sha256Raa": "sha256:73f54f2205cf1b85b3ecaed525bfa93dc36fd7a97c5895eee40f0e6e4e7c7bbd",
       "lagret": "gzip (deterministisk)",
-      "lagretStoerrelse": 3131,
-      "sha256Lagret": "sha256:45e3e674e7f29c1905b33b568bea1fcd4cdbf970967b8cd894b3aae344e1cd12"
+      "lagretStoerrelse": 4163,
+      "sha256Lagret": "sha256:5d69ebd0fdcc9ac36718ba005ef3188d8ccdff9f160cf799545efff2f6b31744"
     },
     {
       "fil": "fart-rapport.txt",
       "rolle": "faerdig-rapport",
       "note": "Tabeller pr. plan: hastighed, forhold til 100 %, κ (modarbejdelse), temposkift, hul, teksthug, forsinkelse.",
-      "optaget": "2026-12-01T15:01:07Z",
+      "optaget": "2026-12-01T15:21:50Z",
       "optagetKilde": "filens mtime (UTC)",
-      "raaStoerrelse": 11306,
-      "sha256Raa": "sha256:bf84a34196670686c53f84604ecb995c8bb262cad075c26f1f42abcdddfb6461",
+      "raaStoerrelse": 15225,
+      "sha256Raa": "sha256:50073328b04451e956a001132a7281d1bec1fc6dfd31c99169b3e27ba8b39a57",
       "lagret": "ukomprimeret",
-      "lagretStoerrelse": 11306,
-      "sha256Lagret": "sha256:bf84a34196670686c53f84604ecb995c8bb262cad075c26f1f42abcdddfb6461"
+      "lagretStoerrelse": 15225,
+      "sha256Lagret": "sha256:50073328b04451e956a001132a7281d1bec1fc6dfd31c99169b3e27ba8b39a57"
     }
   ]
 }

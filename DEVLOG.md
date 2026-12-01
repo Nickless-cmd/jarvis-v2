@@ -1,3 +1,7 @@
+## 2026-12-01 — Frigivet: Desk 0.6.472 (rundeuret fortsætter ved tænkning) og PWA
+
+Main `d9a3260a3`, tag `jarvis-desktop-v0.6.472`, release Latest (11 aktiver), lokal AppImage erstattet (sha512 = release), PWA bygget på CT105 (`index-jewRw7pJ.js`, 0.6.472, serveret af api.srvlab.dk). Release-workflowen fejlede først i `build-win` på en npm-cache-race på Windows-runneren (`EEXIST`/`ENOENT` i `C:\npm\cache`, infrastruktur, ikke kode) og blev genkørt (kun det fejlede job) grønt. Bjørns skærmbilleder fra PWA'en (to billeder med ~5 s imellem: «Tænker 1m 28s» → «1m 33s») viser at uret nu fortsætter i den aktive linje, og at den aktive linje står under de afsluttede linjer.
+
 ## 2026-12-01 — Fix: rundeuret i den aktive linje fryser ikke ved tænkning
 
 Uret (`frozenSeconds`) blev kun opdateret mens kaldene kørte (`mekaniskAktiv`); i vinduet hvor kaldet er færdigt og modellen tænker (linjen stadig aktiv, «Tænker») stod det stille. Nu følger det linjen så længe den er aktiv (`!codeClosing`) og fryser ved overdragelsen. Chat-laget uændret. Test + mutationskontrol.

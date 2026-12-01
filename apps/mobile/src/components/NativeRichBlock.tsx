@@ -223,7 +223,12 @@ function parseNodeObj(raw: Json, depth: number): NativeSpec | null {
     return rows.length ? { type, title, columns, rows } : null
   }
   if (type === 'chart') {
-    const labels = (Array.isArray(raw.labels) ? raw.labels : [])
+    // Ét kanonisk skema (1/12-2026, d1c068858): serien hedder `values`, x-aksen
+    // hedder `xLabels`. `points` og `labels` accepteres som aliaser — præcis som
+    // i desk (`rich/NativeRichBlock.tsx:296`). Læste denne gren kun `labels`, faldt
+    // x-aksen tilbage til 1..n på telefonen mens den var korrekt i desk: samme
+    // flade, to svar. Rækkefølgen er den samme i begge kopier.
+    const labels = (Array.isArray(raw.xLabels) ? raw.xLabels : Array.isArray(raw.labels) ? raw.labels : [])
       .map((l) => text(l, 40)).slice(0, CHART_MAX_PUNKTER)
     const series = list(raw.series, CHART_MAX_SERIER).map((s) => ({
       name: text(s.name, 60),

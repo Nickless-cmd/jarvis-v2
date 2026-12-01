@@ -1,0 +1,609 @@
+######## kort-code
+
+=== kort / pace=code — 2412 frames, fejl=0 ===
+    commit 58630f81e+ · klient 0.6.466 · 145.0.7632.6 · scroll h=420 hist=1200 · 2026-12-01T15:56:16.485Z
+IDENTITET  runde-noder set: 5 (runder i turen: 5) · syntese-noder: 5 · svar-noder: 1
+
+RUNDE-LIVSCYKLUS (ms fra tur-start; Δ = relativt til round_complete)
+r | først tegnet | nogensinde aktiv (synlig ms) | tool-start | tool-færdig | round_complete | aktiv→false (Δ) | o ved aktiv→false | h før→efter | 1.delta | 1.synligt tegn (Δ delta) | sidste delta | si
+0 | 614 (14 efter tool-start) | ja 8466 | 600 | 1101 | 1101 | 9106 (8005) | 1 | 67.8→67.8 | 9101 | 9145 (44) | 9101 | 10040 (939) | 10089 (49)
+1 | 10040 (575 efter tool-start) | ja 7400 | 9465 | 14465 | 14465 | 17473 (3008) | 1 | 67.8→67.8 | 17466 | 17489 (23) | 17466 | 17622 (156) | 18039 (417)
+2 | 17990 (6 efter tool-start) | ja 3663 | 17984 | 18684 | 18684 | 21689 (3005) | 1 | 67.8→67.8 | 21684 | 21722 (38) | 22184 | 22273 (89) | 22822 (549)
+3 | 22774 (6 efter tool-start) | ja 2666 | 22768 | 23968 | 23969 | 25474 (1505) | 1 | 67.8→67.8 | 25469 | 25489 (20) | 25469 | 25606 (137) | 26122 (516)
+4 | 26073 (12 efter tool-start) | ja 3066 | 26061 | 26661 | 26661 | 29172 (2511) | 1 | 67.8→67.8 | 29162 | 29172 (10) | 29662 | 29772 (110) | ingen
+
+STILHED  (ingen synlig aktiv linje OG ingen tekst-vækst i ≥ 250 ms, mens turen kører)
+  30022→34123 (4101 ms) efter S4:sidste-delta+360ms
+  I alt ≥600 ms-stilhed: 4101 ms af 38601 ms (11 %)
+
+FREMVISNING (DOM-tegn, mens en syntese vises)
+  tegn-hop: 88 · gap mellem hop: median 33 ms, p95 3216 ms, max 7449 ms
+  største hop i ÉN frame: 29 tegn (median 27)
+  tegn/sek i 500 ms-vinduer (kun vinduer med tekst): median 176, p95 224, max 224, CV 0.34
+  PACER: frames 1866 · shown faldt 0× · target faldt 0× · stilstand med backlog: 1417.0000003576279 ms i alt, længste 33.80000001192093 ms
+  PACER rate (tegn/s) når backlog: median 1805.3, p95 2874.5, max 3541.6
+  PACER omkring milepæle (rate før → efter, ±300 ms):
+    R0:round_complete @1101: - → -  (frames 0/0)
+    R1:round_complete @14465: 48.0 → 48.0  (frames 18/18)
+    R2:round_complete @18684: 1306.2 → 1695.5  (frames 18/18)
+    R3:round_complete @23969: 1539.0 → 1539.0  (frames 18/18)
+    R4:round_complete @26661: 2079.5 → 1993.3  (frames 18/18)
+    finale:final_answer_start @34099: 1805.3 → 1805.3  (frames 18/18)
+    message_stop @38601: 1758.5 → 1725.2  (frames 18/18)
+    onAnswerPaced @38641: 1758.5 → 1684.8  (frames 18/18)
+
+LAYOUT  (y-spring > 10 px i ÉN frame på en uændret node; dobbelteksponering = to synlige rækker der overlapper delvist)
+  y-spring: 15
+    @34138 svar "læser målingen" Δy=-11.9 Δh=0  [finale:final_answer_start+39ms]
+    @34155 svar "læser målingen" Δy=-21.1 Δh=0  [finale:final_answer_start+56ms]
+    @34172 svar "læser målingen" Δy=-31.1 Δh=0  [finale:final_answer_start+73ms]
+    @34189 svar "læser målingen" Δy=-38.9 Δh=0  [finale:final_answer_start+90ms]
+    @34205 svar "læser målingen" Δy=-42.4 Δh=0  [finale:final_answer_start+106ms]
+    @34222 svar "læser målingen" Δy=-41.9 Δh=0  [finale:final_answer_start+123ms]
+    @34238 svar "læser målingen" Δy=-38.1 Δh=0  [finale:final_answer_start+139ms]
+    @34255 svar "læser målingen" Δy=-33.9 Δh=0  [finale:final_answer_start+156ms]
+    @34272 svar "læser målingen" Δy=-29.3 Δh=0  [finale:final_answer_start+173ms]
+    @34289 svar "læser målingen" Δy=-25 Δh=0  [finale:final_answer_start+190ms]
+    @34305 svar "læser målingen" Δy=-21.5 Δh=0  [finale:final_answer_start+206ms]
+    @34322 svar "læser målingen" Δy=-18.3 Δh=0  [finale:final_answer_start+223ms]
+    @34338 svar "læser målingen" Δy=-15.4 Δh=0  [finale:final_answer_start+239ms]
+    @34355 svar "læser målingen" Δy=-13 Δh=0  [finale:final_answer_start+256ms]
+  dobbelteksponering: 0 frames i 0 episoder
+
+SCROLL
+  indhold højere end viewport fra 7 ms · max scrollHeight 1711
+  scrollTop-spring > 4 px: 43 · frames hvor bunden ikke holdes (|afstand til bund| > 2 px): 0/2412
+    @614 Δtop=46 bund=0 [R0:tool-start+14ms]
+    @9145 Δtop=30 bund=0 [S0:blok-start+44ms]
+    @9906 Δtop=20 bund=0 [R1:tool-start+441ms]
+    @10040 Δtop=67 bund=0 [R1:tool-start+575ms]
+    @17489 Δtop=31 bund=0 [S1:blok-start+23ms]
+    @17589 Δtop=17 bund=0 [S1:blok-start+123ms]
+    @17990 Δtop=68 bund=0 [R2:tool-start+6ms]
+    @21722 Δtop=30 bund=0 [S2:blok-start+38ms]
+  scrollHeight-spring > 30 px i én frame: 14 @614(46)[R0:tool-start+14ms] @10040(67)[R1:tool-start+575ms] @17489(31)[S1:blok-start+23ms] @17990(68)[R2:tool-start+6ms] @22774(67)[R3:tool-start+6ms] @25
+
+FOLD
+  final_answer_start 34099 · første visible tegn i svar: 34123
+  fold begynder (gruppe o<1 / inert): 34123 · gruppe h<1: 34488 · hoved-aria-expanded ved fa: false
+  fold-forløb: 27 frames · gruppe-h 442.5→0 · o 1→1 · scrollTop 1274→865 · scrollH 1694→1285
+  hoved: første frame 34123 "Arbejder~241 output" · sidste "Arbejdet~400 output"
+######## kort-h80
+
+=== kort / pace=h80 — 2503 frames, fejl=0 ===
+    commit 58630f81e+ · klient 0.6.466 · 145.0.7632.6 · scroll h=420 hist=1200 · 2026-12-01T15:56:59.801Z
+IDENTITET  runde-noder set: 5 (runder i turen: 5) · syntese-noder: 5 · svar-noder: 1
+
+RUNDE-LIVSCYKLUS (ms fra tur-start; Δ = relativt til round_complete)
+r | først tegnet | nogensinde aktiv (synlig ms) | tool-start | tool-færdig | round_complete | aktiv→false (Δ) | o ved aktiv→false | h før→efter | 1.delta | 1.synligt tegn (Δ delta) | sidste delta | si
+0 | 610 (10 efter tool-start) | ja 8483 | 600 | 1101 | 1101 | 9118 (8017) | 1 | 67.8→67.8 | 9101 | 9135 (34) | 9101 | 10101 (1000) | 10151 (50)
+1 | 10101 (636 efter tool-start) | ja 7332 | 9465 | 14466 | 14466 | 17470 (3004) | 1 | 67.8→67.8 | 17466 | 17501 (35) | 17466 | 18284 (818) | 18334 (50)
+2 | 18284 (298 efter tool-start) | ja 3383 | 17986 | 18686 | 18686 | 21701 (3015) | 1 | 67.8→67.8 | 21686 | 21717 (31) | 22186 | 22868 (682) | 22917 (49)
+3 | 22868 (98 efter tool-start) | ja 2583 | 22770 | 23970 | 23970 | 25484 (1514) | 1 | 67.8→67.8 | 25471 | 25500 (29) | 25471 | 26418 (947) | 26467 (49)
+4 | 26418 (355 efter tool-start) | ja 2716 | 26063 | 26663 | 26663 | 29170 (2507) | 1 | 67.8→67.8 | 29163 | 29200 (37) | 29663 | 30683 (1020) | ingen
+
+STILHED  (ingen synlig aktiv linje OG ingen tekst-vækst i ≥ 250 ms, mens turen kører)
+  30933→34134 (3201 ms) efter S4:sidste-delta+1270ms
+  I alt ≥600 ms-stilhed: 3201 ms af 38604 ms (8 %)
+
+FREMVISNING (DOM-tegn, mens en syntese vises)
+  tegn-hop: 683 · gap mellem hop: median 17 ms, p95 17 ms, max 7400 ms
+  største hop i ÉN frame: 4 tegn (median 2)
+  tegn/sek i 500 ms-vinduer (kun vinduer med tekst): median 142, p95 146, max 146, CV 0.40
+  PACER: frames 1956 · shown faldt 0× · target faldt 0× · stilstand med backlog: 117.80000001192093 ms i alt, længste 33.60000002384186 ms
+  PACER rate (tegn/s) når backlog: median 144.0, p95 144.9, max 145.0
+  PACER omkring milepæle (rate før → efter, ±300 ms):
+    R0:round_complete @1101: - → -  (frames 0/0)
+    R1:round_complete @14466: 144.0 → 144.0  (frames 18/18)
+    R2:round_complete @18686: 144.0 → 144.0  (frames 18/18)
+    R3:round_complete @23970: 144.0 → 144.0  (frames 18/18)
+    R4:round_complete @26663: 144.0 → 144.0  (frames 18/18)
+    finale:final_answer_start @34103: 144.0 → 144.0  (frames 18/18)
+    message_stop @38604: 144.6 → 144.7  (frames 18/18)
+    onAnswerPaced @40120: 144.6 → 144.3  (frames 18/18)
+
+LAYOUT  (y-spring > 10 px i ÉN frame på en uændret node; dobbelteksponering = to synlige rækker der overlapper delvist)
+  y-spring: 15
+    @34150 svar "læs" Δy=-11.8 Δh=0  [finale:final_answer_start+47ms]
+    @34167 svar "læser" Δy=-21 Δh=0  [finale:final_answer_start+64ms]
+    @34184 svar "læser må" Δy=-31.1 Δh=0  [finale:final_answer_start+81ms]
+    @34200 svar "læser måli" Δy=-38.9 Δh=0  [finale:final_answer_start+97ms]
+    @34217 svar "læser målinge" Δy=-42.4 Δh=0  [finale:final_answer_start+114ms]
+    @34233 svar "læser målingen" Δy=-41.9 Δh=0  [finale:final_answer_start+130ms]
+    @34250 svar "læser målingen" Δy=-38.3 Δh=0  [finale:final_answer_start+147ms]
+    @34267 svar "læser målingen" Δy=-33.7 Δh=0  [finale:final_answer_start+164ms]
+    @34284 svar "læser målingen" Δy=-29.3 Δh=0  [finale:final_answer_start+181ms]
+    @34300 svar "læser målingen" Δy=-25.2 Δh=0  [finale:final_answer_start+197ms]
+    @34317 svar "læser målingen" Δy=-21.4 Δh=0  [finale:final_answer_start+214ms]
+    @34333 svar "læser målingen" Δy=-18.3 Δh=0  [finale:final_answer_start+230ms]
+    @34350 svar "læser målingen" Δy=-15.5 Δh=0  [finale:final_answer_start+247ms]
+    @34367 svar "læser målingen" Δy=-13 Δh=0  [finale:final_answer_start+264ms]
+  dobbelteksponering: 0 frames i 0 episoder
+
+SCROLL
+  indhold højere end viewport fra 5 ms · max scrollHeight 1711
+  scrollTop-spring > 4 px: 43 · frames hvor bunden ikke holdes (|afstand til bund| > 2 px): 0/2503
+    @610 Δtop=46 bund=0 [R0:tool-start+10ms]
+    @9135 Δtop=30 bund=0 [S0:blok-start+34ms]
+    @9934 Δtop=20 bund=0 [R1:tool-start+469ms]
+    @10101 Δtop=67 bund=0 [R1:tool-start+636ms]
+    @17501 Δtop=30 bund=0 [S1:blok-start+35ms]
+    @18267 Δtop=19 bund=0 [R2:tool-start+281ms]
+    @18284 Δtop=68 bund=0 [R2:tool-start+298ms]
+    @21717 Δtop=30 bund=0 [S2:blok-start+31ms]
+  scrollHeight-spring > 30 px i én frame: 12 @610(46)[R0:tool-start+10ms] @10101(67)[R1:tool-start+636ms] @18284(68)[R2:tool-start+298ms] @22868(67)[R3:tool-start+98ms] @25500(31)[S3:foerste-delta+29m
+
+FOLD
+  final_answer_start 34103 · første visible tegn i svar: 34134
+  fold begynder (gruppe o<1 / inert): 34134 · gruppe h<1: 34500 · hoved-aria-expanded ved fa: false
+  fold-forløb: 27 frames · gruppe-h 442.5→0 · o 1→1 · scrollTop 1274→865 · scrollH 1694→1285
+  hoved: første frame 34134 "Arbejder~241 output" · sidste "Arbejdet~400 output"
+######## kort-chat
+
+=== kort / pace=chat — 2569 frames, fejl=0 ===
+    commit 58630f81e+ · klient 0.6.466 · 145.0.7632.6 · scroll h=420 hist=1200 · 2026-12-01T15:57:44.185Z
+IDENTITET  runde-noder set: 5 (runder i turen: 5) · syntese-noder: 5 · svar-noder: 1
+
+RUNDE-LIVSCYKLUS (ms fra tur-start; Δ = relativt til round_complete)
+r | først tegnet | nogensinde aktiv (synlig ms) | tool-start | tool-færdig | round_complete | aktiv→false (Δ) | o ved aktiv→false | h før→efter | 1.delta | 1.synligt tegn (Δ delta) | sidste delta | si
+0 | 610 (10 efter tool-start) | ja 8466 | 600 | 1101 | 1101 | 9105 (8004) | 1 | 67.8→67.8 | 9101 | 9136 (35) | 9101 | 12036 (2935) | 12086 (50)
+1 | 12036 (2571 efter tool-start) | ja 5400 | 9465 | 14465 | 14465 | 17470 (3005) | 1 | 67.8→67.8 | 17466 | 17486 (20) | 17466 | 19736 (2270) | 19785 (49)
+2 | 19736 (1752 efter tool-start) | ja 1916 | 17984 | 18684 | 18684 | 21689 (3005) | 1 | -→67.8 | 21684 | 21702 (18) | 22184 | 24569 (2385) | 24618 (49)
+3 | 24569 (1798 efter tool-start) | ja 883 | 22771 | 23971 | 23971 | 25485 (1514) | 1 | -→67.8 | 25471 | 25502 (31) | 25471 | 27869 (2398) | 27918 (49)
+4 | 27869 (1806 efter tool-start) | ja 1266 | 26063 | 26663 | 26663 | 29170 (2507) | 1 | -→67.8 | 29164 | 29185 (21) | 29664 | 32301 (2637) | ingen
+
+STILHED  (ingen synlig aktiv linje OG ingen tekst-vækst i ≥ 250 ms, mens turen kører)
+  32551→34135 (1584 ms) efter S4:sidste-delta+2887ms
+  I alt ≥600 ms-stilhed: 1584 ms af 38605 ms (4 %)
+
+FREMVISNING (DOM-tegn, mens en syntese vises)
+  tegn-hop: 1007 · gap mellem hop: median 17 ms, p95 34 ms, max 5450 ms
+  største hop i ÉN frame: 11 tegn (median 1)
+  tegn/sek i 500 ms-vinduer (kun vinduer med tekst): median 50, p95 142, max 156, CV 0.55
+  PACER: frames 2023 · shown faldt 0× · target faldt 0× · stilstand med backlog: 0 ms i alt, længste 0 ms
+  PACER rate (tegn/s) når backlog: median undefined, p95 undefined, max 0.0
+  PACER omkring milepæle (rate før → efter, ±300 ms):
+    R0:round_complete @1101: - → -  (frames 0/0)
+    R1:round_complete @14465: 48.0 → 48.0  (frames 18/18)
+    R2:round_complete @18684: 48.0 → 48.0  (frames 18/18)
+    R3:round_complete @23971: 48.2 → 48.0  (frames 18/18)
+    R4:round_complete @26663: 52.2 → 48.4  (frames 18/18)
+    finale:final_answer_start @34101: 57.8 → 57.8  (frames 18/18)
+    message_stop @38605: 156.8 → 122.6  (frames 18/18)
+    onAnswerPaced @41271: 114.6 → 114.6  (frames 18/18)
+
+LAYOUT  (y-spring > 10 px i ÉN frame på en uændret node; dobbelteksponering = to synlige rækker der overlapper delvist)
+  y-spring: 15
+    @34151 svar "læser" Δy=-11.8 Δh=0  [finale:final_answer_start+50ms]
+    @34168 svar "læser m" Δy=-21.2 Δh=0  [finale:final_answer_start+67ms]
+    @34185 svar "læser må" Δy=-30.9 Δh=0  [finale:final_answer_start+84ms]
+    @34201 svar "læser mål" Δy=-38.9 Δh=0  [finale:final_answer_start+100ms]
+    @34218 svar "læser måli" Δy=-42.6 Δh=0  [finale:final_answer_start+117ms]
+    @34235 svar "læser målin" Δy=-41.9 Δh=0  [finale:final_answer_start+134ms]
+    @34251 svar "læser måling" Δy=-38.1 Δh=0  [finale:final_answer_start+150ms]
+    @34268 svar "læser målinge" Δy=-33.9 Δh=0  [finale:final_answer_start+167ms]
+    @34285 svar "læser målingen" Δy=-29.1 Δh=0  [finale:final_answer_start+184ms]
+    @34301 svar "læser målingen" Δy=-25.1 Δh=0  [finale:final_answer_start+200ms]
+    @34318 svar "læser målingen" Δy=-21.5 Δh=0  [finale:final_answer_start+217ms]
+    @34335 svar "læser målingen" Δy=-18.3 Δh=0  [finale:final_answer_start+234ms]
+    @34351 svar "læser målingen" Δy=-15.5 Δh=0  [finale:final_answer_start+250ms]
+    @34368 svar "læser målingen" Δy=-13 Δh=0  [finale:final_answer_start+267ms]
+  dobbelteksponering: 0 frames i 0 episoder
+
+SCROLL
+  indhold højere end viewport fra 5 ms · max scrollHeight 1711
+  scrollTop-spring > 4 px: 43 · frames hvor bunden ikke holdes (|afstand til bund| > 2 px): 0/2569
+    @610 Δtop=46 bund=0 [R0:tool-start+10ms]
+    @9136 Δtop=30 bund=0 [S0:blok-start+35ms]
+    @11535 Δtop=20 bund=0 [R1:tool-start+2070ms]
+    @12036 Δtop=67 bund=0 [R1:tool-start+2571ms]
+    @17486 Δtop=31 bund=0 [S1:blok-start+20ms]
+    @19685 Δtop=19 bund=0 [R2:tool-faerdig+1001ms]
+    @19736 Δtop=68 bund=0 [R2:tool-faerdig+1052ms]
+    @21702 Δtop=30 bund=0 [S2:blok-start+18ms]
+  scrollHeight-spring > 30 px i én frame: 13 @610(46)[R0:tool-start+10ms] @12036(67)[R1:tool-start+2571ms] @17486(31)[S1:blok-start+20ms] @19736(68)[R2:tool-faerdig+1052ms] @24569(67)[R3:tool-faerdig+
+
+FOLD
+  final_answer_start 34101 · første visible tegn i svar: 34135
+  fold begynder (gruppe o<1 / inert): 34135 · gruppe h<1: 34501 · hoved-aria-expanded ved fa: false
+  fold-forløb: 27 frames · gruppe-h 442.5→0 · o 1→1 · scrollTop 1274→865 · scrollH 1694→1285
+  hoved: første frame 34135 "Arbejder~241 output" · sidste "Arbejdet~400 output"
+######## lang-code
+
+=== lang / pace=code — 3129 frames, fejl=0 ===
+    commit 58630f81e+ · klient 0.6.466 · 145.0.7632.6 · scroll h=420 hist=1200 · 2026-12-01T15:58:37.929Z
+IDENTITET  runde-noder set: 3 (runder i turen: 3) · syntese-noder: 3 · svar-noder: 1
+
+RUNDE-LIVSCYKLUS (ms fra tur-start; Δ = relativt til round_complete)
+r | først tegnet | nogensinde aktiv (synlig ms) | tool-start | tool-færdig | round_complete | aktiv→false (Δ) | o ved aktiv→false | h før→efter | 1.delta | 1.synligt tegn (Δ delta) | sidste delta | si
+0 | 612 (12 efter tool-start) | ja 10966 | 600 | 9601 | 9601 | 11609 (2008) | 1 | 67.8→67.8 | 11601 | 11644 (43) | 15202 | 15309 (107) | 15759 (450)
+1 | 15709 (9 efter tool-start) | ja 9966 | 15700 | 18700 | 18700 | 25708 (7008) | 1 | 67.8→67.8 | 25700 | 25742 (42) | 30201 | 30326 (125) | 30875 (549)
+2 | 30825 (12 efter tool-start) | ja 4966 | 30813 | 31813 | 31813 | 35825 (4012) | 1 | 67.8→67.8 | 35814 | 35842 (28) | 37915 | 37975 (60) | ingen
+
+STILHED  (ingen synlig aktiv linje OG ingen tekst-vækst i ≥ 250 ms, mens turen kører)
+  38241→43559 (5318 ms) efter S2:sidste-delta+326ms
+  I alt ≥600 ms-stilhed: 5318 ms af 50526 ms (11 %)
+
+FREMVISNING (DOM-tegn, mens en syntese vises)
+  tegn-hop: 162 · gap mellem hop: median 34 ms, p95 401 ms, max 10433 ms
+  største hop i ÉN frame: 29 tegn (median 28)
+  tegn/sek i 500 ms-vinduer (kun vinduer med tekst): median 190, p95 274, max 304, CV 0.23
+  PACER: frames 2432 · shown faldt 0× · target faldt 0× · stilstand med backlog: 2539.0000002384186 ms i alt, længste 33.59999996423721 ms
+  PACER rate (tegn/s) når backlog: median 1860.9, p95 2712.2, max 3034.1
+  PACER omkring milepæle (rate før → efter, ±300 ms):
+    R0:round_complete @9601: - → -  (frames 0/0)
+    R1:round_complete @18700: 1371.1 → 1371.1  (frames 18/18)
+    R2:round_complete @31813: 1787.1 → 1787.1  (frames 18/18)
+    finale:final_answer_start @43524: 812.5 → 812.5  (frames 18/18)
+    message_stop @50526: 2051.6 → 1890.0  (frames 18/18)
+    onAnswerPaced @50579: 1949.5 → 1847.4  (frames 19/18)
+
+LAYOUT  (y-spring > 10 px i ÉN frame på en uændret node; dobbelteksponering = to synlige rækker der overlapper delvist)
+  y-spring: 16
+    @43575 svar "agenten måling" Δy=-15.4 Δh=0  [FINALE:blok-start+50ms]
+    @43591 svar "agenten måling" Δy=-27.5 Δh=0  [FINALE:blok-start+66ms]
+    @43608 svar "agenten måling" Δy=-40.9 Δh=0  [FINALE:blok-start+83ms]
+    @43624 svar "agenten måling" Δy=-50.3 Δh=0  [FINALE:blok-start+99ms]
+    @43641 svar "agenten måling" Δy=-56 Δh=0  [FINALE:blok-start+116ms]
+    @43658 svar "agenten måling" Δy=-54.4 Δh=0  [FINALE:blok-start+133ms]
+    @43674 svar "agenten måling" Δy=-50.2 Δh=0  [FINALE:blok-start+149ms]
+    @43691 svar "agenten måling" Δy=-44 Δh=0  [FINALE:blok-start+166ms]
+    @43708 svar "agenten måling" Δy=-38.3 Δh=0  [FINALE:blok-start+183ms]
+    @43724 svar "agenten måling" Δy=-32.9 Δh=0  [FINALE:blok-start+199ms]
+    @43741 svar "agenten måling" Δy=-28 Δh=0  [FINALE:blok-start+216ms]
+    @43758 svar "agenten måling" Δy=-23.9 Δh=0  [FINALE:blok-start+233ms]
+    @43775 svar "agenten måling" Δy=-20.3 Δh=0  [FINALE:blok-start+250ms]
+    @43791 svar "agenten måling" Δy=-17 Δh=0  [FINALE:blok-start+266ms]
+  dobbelteksponering: 0 frames i 0 episoder
+
+SCROLL
+  indhold højere end viewport fra 1 ms · max scrollHeight 1842
+  scrollTop-spring > 4 px: 60 · frames hvor bunden ikke holdes (|afstand til bund| > 2 px): 0/3129
+    @10 Δtop=40 bund=0 [tur-start+10ms]
+    @612 Δtop=46 bund=0 [R0:tool-start+12ms]
+    @11644 Δtop=30 bund=0 [S0:blok-start+43ms]
+    @12076 Δtop=20 bund=0 [S0:blok-start+475ms]
+    @12828 Δtop=19 bund=0 [S0:blok-start+1227ms]
+    @13259 Δtop=19 bund=0 [S0:blok-start+1658ms]
+    @14026 Δtop=19 bund=0 [S0:blok-start+2425ms]
+    @14447 Δtop=20 bund=0 [S0:blok-start+2846ms]
+  scrollHeight-spring > 30 px i én frame: 12 @10(40)[tur-start+10ms] @612(46)[R0:tool-start+12ms] @15709(68)[R1:tool-start+9ms] @30825(68)[R2:tool-start+12ms] @43608(-40)[FINALE:blok-start+83ms] @4362
+
+FOLD
+  final_answer_start 43524 · første visible tegn i svar: 43559
+  fold begynder (gruppe o<1 / inert): 43559 · gruppe h<1: 43924 · hoved-aria-expanded ved fa: false
+  fold-forløb: 27 frames · gruppe-h 573.5→0 · o 1→1 · scrollTop 1405→865 · scrollH 1825→1285
+  hoved: første frame 43559 "Arbejder~599 output" · sidste "Arbejdet~400 output"
+######## lang-h80
+
+=== lang / pace=h80 — 3170 frames, fejl=0 ===
+    commit 58630f81e+ · klient 0.6.466 · 145.0.7632.6 · scroll h=420 hist=1200 · 2026-12-01T15:59:32.361Z
+IDENTITET  runde-noder set: 3 (runder i turen: 3) · syntese-noder: 3 · svar-noder: 1
+
+RUNDE-LIVSCYKLUS (ms fra tur-start; Δ = relativt til round_complete)
+r | først tegnet | nogensinde aktiv (synlig ms) | tool-start | tool-færdig | round_complete | aktiv→false (Δ) | o ved aktiv→false | h før→efter | 1.delta | 1.synligt tegn (Δ delta) | sidste delta | si
+0 | 610 (10 efter tool-start) | ja 10967 | 600 | 9601 | 9601 | 11607 (2006) | 1 | 67.8→67.8 | 11601 | 11640 (39) | 15202 | 16523 (1321) | 16573 (50)
+1 | 16523 (824 efter tool-start) | ja 9150 | 15699 | 18699 | 18699 | 25706 (7007) | 1 | 67.8→67.8 | 25699 | 25739 (40) | 30200 | 32073 (1873) | 32122 (49)
+2 | 32073 (1261 efter tool-start) | ja 3716 | 30812 | 31812 | 31812 | 35822 (4010) | 1 | -→67.8 | 35813 | 35856 (43) | 37914 | 39172 (1258) | ingen
+
+STILHED  (ingen synlig aktiv linje OG ingen tekst-vækst i ≥ 250 ms, mens turen kører)
+  39422→43556 (4134 ms) efter S2:sidste-delta+1508ms
+  I alt ≥600 ms-stilhed: 4134 ms af 50528 ms (8 %)
+
+FREMVISNING (DOM-tegn, mens en syntese vises)
+  tegn-hop: 1341 · gap mellem hop: median 17 ms, p95 17 ms, max 9216 ms
+  største hop i ÉN frame: 5 tegn (median 3)
+  tegn/sek i 500 ms-vinduer (kun vinduer med tekst): median 154, p95 184, max 186, CV 0.23
+  PACER: frames 2474 · shown faldt 0× · target faldt 0× · stilstand med backlog: 100.20000004768372 ms i alt, længste 33.39999997615814 ms
+  PACER rate (tegn/s) når backlog: median 154.1, p95 185.8, max 185.9
+  PACER omkring milepæle (rate før → efter, ±300 ms):
+    R0:round_complete @9601: - → -  (frames 0/0)
+    R1:round_complete @18699: 147.4 → 147.4  (frames 18/18)
+    R2:round_complete @31812: 154.2 → 154.2  (frames 18/18)
+    finale:final_answer_start @43526: 183.2 → 183.2  (frames 18/18)
+    message_stop @50528: 170.0 → 169.3  (frames 18/18)
+    onAnswerPaced @51307: 168.2 → 167.4  (frames 18/18)
+
+LAYOUT  (y-spring > 10 px i ÉN frame på en uændret node; dobbelteksponering = to synlige rækker der overlapper delvist)
+  y-spring: 16
+    @43572 svar "agen" Δy=-15.3 Δh=0  [finale:final_answer_start+46ms]
+    @43588 svar "agenten" Δy=-27.8 Δh=0  [finale:final_answer_start+62ms]
+    @43605 svar "agenten må" Δy=-40.4 Δh=0  [finale:final_answer_start+79ms]
+    @43622 svar "agenten målin" Δy=-50.9 Δh=0  [finale:final_answer_start+96ms]
+    @43638 svar "agenten måling" Δy=-55.7 Δh=0  [finale:final_answer_start+112ms]
+    @43655 svar "agenten måling" Δy=-54.4 Δh=0  [finale:final_answer_start+129ms]
+    @43673 svar "agenten måling" Δy=-50.2 Δh=0  [finale:final_answer_start+147ms]
+    @43689 svar "agenten måling" Δy=-44 Δh=0  [finale:final_answer_start+163ms]
+    @43705 svar "agenten måling" Δy=-38.3 Δh=0  [finale:final_answer_start+179ms]
+    @43722 svar "agenten måling" Δy=-32.9 Δh=0  [finale:final_answer_start+196ms]
+    @43738 svar "agenten måling" Δy=-28 Δh=0  [finale:final_answer_start+212ms]
+    @43755 svar "agenten måling" Δy=-23.9 Δh=0  [finale:final_answer_start+229ms]
+    @43772 svar "agenten måling" Δy=-20.3 Δh=0  [finale:final_answer_start+246ms]
+    @43788 svar "agenten måling" Δy=-17 Δh=0  [finale:final_answer_start+262ms]
+  dobbelteksponering: 0 frames i 0 episoder
+
+SCROLL
+  indhold højere end viewport fra 7 ms · max scrollHeight 1842
+  scrollTop-spring > 4 px: 59 · frames hvor bunden ikke holdes (|afstand til bund| > 2 px): 0/3170
+    @610 Δtop=46 bund=0 [R0:tool-start+10ms]
+    @11640 Δtop=30 bund=0 [S0:blok-start+39ms]
+    @12440 Δtop=20 bund=0 [S0:blok-start+839ms]
+    @13156 Δtop=19 bund=0 [S0:blok-start+1555ms]
+    @13923 Δtop=19 bund=0 [S0:blok-start+2322ms]
+    @14673 Δtop=19 bund=0 [S0:blok-start+3072ms]
+    @15423 Δtop=20 bund=0 [S0:sidste-delta+221ms]
+    @16190 Δtop=19 bund=0 [R1:tool-start+491ms]
+  scrollHeight-spring > 30 px i én frame: 11 @610(46)[R0:tool-start+10ms] @16523(68)[R1:tool-start+824ms] @32073(68)[R2:tool-faerdig+261ms] @43605(-40)[finale:final_answer_start+79ms] @43622(-51)[fina
+
+FOLD
+  final_answer_start 43526 · første visible tegn i svar: 43556
+  fold begynder (gruppe o<1 / inert): 43556 · gruppe h<1: 43922 · hoved-aria-expanded ved fa: false
+  fold-forløb: 27 frames · gruppe-h 573.5→0 · o 1→1 · scrollTop 1405→865 · scrollH 1825→1285
+  hoved: første frame 43556 "Arbejder~599 output" · sidste "Arbejdet~400 output"
+######## lang-chat
+
+=== lang / pace=chat — 3290 frames, fejl=0 ===
+    commit 58630f81e+ · klient 0.6.466 · 145.0.7632.6 · scroll h=420 hist=1200 · 2026-12-01T16:00:28.808Z
+IDENTITET  runde-noder set: 3 (runder i turen: 3) · syntese-noder: 3 · svar-noder: 1
+
+RUNDE-LIVSCYKLUS (ms fra tur-start; Δ = relativt til round_complete)
+r | først tegnet | nogensinde aktiv (synlig ms) | tool-start | tool-færdig | round_complete | aktiv→false (Δ) | o ved aktiv→false | h før→efter | 1.delta | 1.synligt tegn (Δ delta) | sidste delta | si
+0 | 610 (10 efter tool-start) | ja 10966 | 600 | 9600 | 9601 | 11605 (2004) | 1 | 67.8→67.8 | 11601 | 11638 (37) | 15202 | 18188 (2986) | 18237 (49)
+1 | 18188 (2489 efter tool-start) | ja 7483 | 15699 | 18699 | 18699 | 25705 (7006) | 1 | 67.8→67.8 | 25700 | 25720 (20) | 30201 | 32787 (2586) | 32836 (49)
+2 | 32787 (1974 efter tool-start) | ja 3000 | 30813 | 31813 | 31813 | 35820 (4007) | 1 | -→67.8 | 35813 | 35837 (24) | 37915 | 39986 (2071) | ingen
+
+STILHED  (ingen synlig aktiv linje OG ingen tekst-vækst i ≥ 250 ms, mens turen kører)
+  40236→43554 (3318 ms) efter S2:sidste-delta+2321ms
+  I alt ≥600 ms-stilhed: 3318 ms af 50525 ms (7 %)
+
+FREMVISNING (DOM-tegn, mens en syntese vises)
+  tegn-hop: 1603 · gap mellem hop: median 17 ms, p95 18 ms, max 7532 ms
+  største hop i ÉN frame: 10 tegn (median 2)
+  tegn/sek i 500 ms-vinduer (kun vinduer med tekst): median 138, p95 162, max 166, CV 0.28
+  PACER: frames 2594 · shown faldt 0× · target faldt 0× · stilstand med backlog: 0 ms i alt, længste 0 ms
+  PACER rate (tegn/s) når backlog: median undefined, p95 undefined, max 0.0
+  PACER omkring milepæle (rate før → efter, ±300 ms):
+    R0:round_complete @9601: - → -  (frames 0/0)
+    R1:round_complete @18699: 105.1 → 105.1  (frames 18/18)
+    R2:round_complete @31813: 105.7 → 105.2  (frames 18/18)
+    finale:final_answer_start @43524: 105.1 → 105.1  (frames 18/18)
+    message_stop @50525: 187.3 → 132.0  (frames 18/18)
+    onAnswerPaced @53322: 118.0 → 118.0  (frames 18/18)
+
+LAYOUT  (y-spring > 10 px i ÉN frame på en uændret node; dobbelteksponering = to synlige rækker der overlapper delvist)
+  y-spring: 16
+    @43569 svar "agenten måli" Δy=-15.4 Δh=0  [finale:final_answer_start+45ms]
+    @43586 svar "agenten måling" Δy=-27.7 Δh=0  [finale:final_answer_start+62ms]
+    @43603 svar "agenten måling" Δy=-40.4 Δh=0  [finale:final_answer_start+79ms]
+    @43619 svar "agenten måling" Δy=-51.2 Δh=0  [finale:final_answer_start+95ms]
+    @43636 svar "agenten måling" Δy=-55.4 Δh=0  [finale:final_answer_start+112ms]
+    @43653 svar "agenten måling" Δy=-54.7 Δh=0  [finale:final_answer_start+129ms]
+    @43669 svar "agenten måling" Δy=-49.9 Δh=0  [finale:final_answer_start+145ms]
+    @43686 svar "agenten måling" Δy=-44.2 Δh=0  [finale:final_answer_start+162ms]
+    @43703 svar "agenten måling" Δy=-38.3 Δh=0  [finale:final_answer_start+179ms]
+    @43719 svar "agenten måling" Δy=-32.7 Δh=0  [finale:final_answer_start+195ms]
+    @43736 svar "agenten måling" Δy=-28.1 Δh=0  [finale:final_answer_start+212ms]
+    @43753 svar "agenten måling" Δy=-23.8 Δh=0  [finale:final_answer_start+229ms]
+    @43769 svar "agenten måling" Δy=-20.3 Δh=0  [finale:final_answer_start+245ms]
+    @43786 svar "agenten måling" Δy=-17.1 Δh=0  [finale:final_answer_start+262ms]
+  dobbelteksponering: 0 frames i 0 episoder
+
+SCROLL
+  indhold højere end viewport fra 5 ms · max scrollHeight 1842
+  scrollTop-spring > 4 px: 59 · frames hvor bunden ikke holdes (|afstand til bund| > 2 px): 0/3290
+    @610 Δtop=46 bund=0 [R0:tool-start+10ms]
+    @11638 Δtop=30 bund=0 [S0:blok-start+37ms]
+    @12904 Δtop=20 bund=0 [S0:blok-start+1303ms]
+    @13854 Δtop=19 bund=0 [S0:blok-start+2253ms]
+    @14721 Δtop=19 bund=0 [S0:blok-start+3120ms]
+    @15587 Δtop=19 bund=0 [S0:sidste-delta+385ms]
+    @16621 Δtop=20 bund=0 [R1:tool-start+922ms]
+    @17704 Δtop=19 bund=0 [R1:tool-start+2005ms]
+  scrollHeight-spring > 30 px i én frame: 11 @610(46)[R0:tool-start+10ms] @18188(68)[R1:tool-start+2489ms] @32787(68)[R2:tool-faerdig+974ms] @43603(-40)[finale:final_answer_start+79ms] @43619(-51)[fin
+
+FOLD
+  final_answer_start 43524 · første visible tegn i svar: 43554
+  fold begynder (gruppe o<1 / inert): 43554 · gruppe h<1: 43919 · hoved-aria-expanded ved fa: false
+  fold-forløb: 27 frames · gruppe-h 573.5→0 · o 1→1 · scrollTop 1405→865 · scrollH 1825→1285
+  hoved: første frame 43554 "Arbejder~599 output" · sidste "Arbejdet~400 output"
+######## traengt-code
+
+=== traengt / pace=code — 828 frames, fejl=0 ===
+    commit 58630f81e+ · klient 0.6.466 · 145.0.7632.6 · scroll h=420 hist=1200 · 2026-12-01T16:00:43.672Z
+IDENTITET  runde-noder set: 4 (runder i turen: 4) · syntese-noder: 4 · svar-noder: 1
+
+RUNDE-LIVSCYKLUS (ms fra tur-start; Δ = relativt til round_complete)
+r | først tegnet | nogensinde aktiv (synlig ms) | tool-start | tool-færdig | round_complete | aktiv→false (Δ) | o ved aktiv→false | h før→efter | 1.delta | 1.synligt tegn (Δ delta) | sidste delta | si
+0 | 615 (15 efter tool-start) | ja 966 | 600 | 1001 | 1001 | 1612 (611) | 1 | 67.8→67.8 | 1601 | 1645 (44) | 2004 | 2445 (441) | 2828 (383)
+1 | 2783 (5 efter tool-start) | ja 2883 | 2778 | 5278 | 5278 | 5695 (417) | 1 | 67.8→67.8 | 5679 | 5712 (33) | 5980 | 6431 (451) | 6645 (214)
+2 | 6597 (5 efter tool-start) | ja 666 | 6592 | 6992 | 6992 | 7297 (305) | 1 | 67.8→67.8 | 7292 | 7328 (36) | 7593 | 7912 (319) | 8295 (383)
+3 | 8245 (10 efter tool-start) | ja 866 | 8235 | 8835 | 8835 | 9145 (310) | 1 | 67.8→67.8 | 9135 | 9162 (27) | 9336 | 9695 (359) | ingen
+
+STILHED  (ingen synlig aktiv linje OG ingen tekst-vækst i ≥ 250 ms, mens turen kører)
+  I alt ≥600 ms-stilhed: 0 ms af 10975 ms (0 %)
+
+FREMVISNING (DOM-tegn, mens en syntese vises)
+  tegn-hop: 138 · gap mellem hop: median 33 ms, p95 36 ms, max 3267 ms
+  største hop i ÉN frame: 118 tegn (median 28)
+  tegn/sek i 500 ms-vinduer (kun vinduer med tekst): median 698, p95 1268, max 1268, CV 0.53
+  PACER: frames 731 · shown faldt 0× · target faldt 0× · stilstand med backlog: 2188.399999856949 ms i alt, længste 33.30000001192093 ms
+  PACER rate (tegn/s) når backlog: median 2025.1, p95 3552.0, max 3571.3
+  PACER omkring milepæle (rate før → efter, ±300 ms):
+    R0:round_complete @1001: - → -  (frames 0/0)
+    R1:round_complete @5278: 699.2 → 699.2  (frames 18/18)
+    R2:round_complete @6992: 1652.7 → 658.0  (frames 18/18)
+    R3:round_complete @8835: 1024.7 → 1024.7  (frames 18/18)
+    finale:final_answer_start @10474: 1113.6 → 903.8  (frames 18/18)
+    message_stop @10975: 903.8 → 2052.0  (frames 18/18)
+    onAnswerPaced @12265: 501.6 → 293.0  (frames 18/18)
+
+LAYOUT  (y-spring > 10 px i ÉN frame på en uændret node; dobbelteksponering = to synlige rækker der overlapper delvist)
+  y-spring: 18
+    @10512 svar "retter model, " Δy=-20.5 Δh=0  [finale:final_answer_start+38ms]
+    @10528 svar "retter model, " Δy=-37 Δh=0  [finale:final_answer_start+54ms]
+    @10545 svar "retter model, " Δy=-54.1 Δh=0  [finale:final_answer_start+71ms]
+    @10562 svar "retter model, " Δy=-67.4 Δh=0  [finale:final_answer_start+88ms]
+    @10580 svar "retter model, " Δy=-74.2 Δh=0  [finale:final_answer_start+106ms]
+    @10595 svar "retter model, " Δy=-72.8 Δh=0  [finale:final_answer_start+121ms]
+    @10611 svar "retter model, " Δy=-66.4 Δh=0  [finale:final_answer_start+137ms]
+    @10628 svar "retter model, " Δy=-58.6 Δh=19.2  [finale:final_answer_start+154ms]
+    @10645 svar "retter model, " Δy=-51.1 Δh=0  [finale:final_answer_start+171ms]
+    @10662 svar "retter model, " Δy=-43.8 Δh=0  [finale:final_answer_start+188ms]
+    @10680 svar "retter model, " Δy=-37.4 Δh=0  [finale:final_answer_start+206ms]
+    @10695 svar "retter model, " Δy=-31.6 Δh=19.3  [finale:final_answer_start+221ms]
+    @10712 svar "retter model, " Δy=-27 Δh=0  [finale:final_answer_start+238ms]
+    @10729 svar "retter model, " Δy=-22.8 Δh=0  [finale:final_answer_start+255ms]
+  dobbelteksponering: 0 frames i 0 episoder
+
+SCROLL
+  indhold højere end viewport fra 1 ms · max scrollHeight 2027
+  scrollTop-spring > 4 px: 64 · frames hvor bunden ikke holdes (|afstand til bund| > 2 px): 0/828
+    @12 Δtop=40 bund=0 [tur-start+12ms]
+    @615 Δtop=46 bund=0 [R0:tool-start+15ms]
+    @1645 Δtop=30 bund=0 [S0:blok-start+44ms]
+    @1812 Δtop=18 bund=0 [S0:blok-start+211ms]
+    @1845 Δtop=18 bund=0 [S0:blok-start+244ms]
+    @1945 Δtop=19 bund=0 [S0:blok-start+344ms]
+    @2012 Δtop=19 bund=0 [S0:sidste-delta+8ms]
+    @2045 Δtop=20 bund=0 [S0:sidste-delta+41ms]
+  scrollHeight-spring > 30 px i én frame: 15 @12(40)[tur-start+12ms] @615(46)[R0:tool-start+15ms] @2783(68)[R1:tool-start+5ms] @6597(68)[R2:tool-start+5ms] @8245(68)[R3:tool-start+10ms] @10528(-37)[fi
+
+FOLD
+  final_answer_start 10474 · første visible tegn i svar: 10496
+  fold begynder (gruppe o<1 / inert): 10496 · gruppe h<1: 10861 · hoved-aria-expanded ved fa: false
+  fold-forløb: 27 frames · gruppe-h 758.3→0 · o 1→1 · scrollTop 1589→961 · scrollH 2009→1381
+  hoved: første frame 10496 "Arbejder~798 output" · sidste "Arbejdet~400 output"
+######## traengt-h80
+
+=== traengt / pace=h80 — 1272 frames, fejl=0 ===
+    commit 58630f81e+ · klient 0.6.466 · 145.0.7632.6 · scroll h=420 hist=1200 · 2026-12-01T16:01:06.000Z
+IDENTITET  runde-noder set: 4 (runder i turen: 4) · syntese-noder: 4 · svar-noder: 1
+
+RUNDE-LIVSCYKLUS (ms fra tur-start; Δ = relativt til round_complete)
+r | først tegnet | nogensinde aktiv (synlig ms) | tool-start | tool-færdig | round_complete | aktiv→false (Δ) | o ved aktiv→false | h før→efter | 1.delta | 1.synligt tegn (Δ delta) | sidste delta | si
+0 | 610 (10 efter tool-start) | ja 983 | 600 | 1001 | 1001 | 1618 (617) | 1 | 67.8→67.8 | 1601 | 1635 (34) | 2005 | 7535 (5530) | ingen
+1 | 7535 (4757 efter tool-start) | NEJ | 2778 | 5278 | 5278 | 7535 (2257) | 0 | -→38 | 5678 | 7552 (1874) | 5979 | 11102 (5123) | ingen
+2 | 11102 (4511 efter tool-start) | NEJ | 6591 | 6991 | 6991 | 11102 (4111) | 0 | -→38 | 7291 | 11102 (3811) | 7592 | 12718 (5126) | ingen
+3 | 12718 (4484 efter tool-start) | NEJ | 8234 | 8834 | 8834 | 12718 (3884) | 0 | -→38 | 9134 | 12718 (3584) | 9338 | 14570 (5232) | ingen
+
+STILHED  (ingen synlig aktiv linje OG ingen tekst-vækst i ≥ 250 ms, mens turen kører)
+  I alt ≥600 ms-stilhed: 0 ms af 10976 ms (0 %)
+
+FREMVISNING (DOM-tegn, mens en syntese vises)
+  tegn-hop: 800 · gap mellem hop: median 17 ms, p95 17 ms, max 20 ms
+  største hop i ÉN frame: 8 tegn (median 3)
+  tegn/sek i 500 ms-vinduer (kun vinduer med tekst): median 170, p95 288, max 288, CV 0.23
+  PACER: frames 1175 · shown faldt 0× · target faldt 0× · stilstand med backlog: 0 ms i alt, længste 0 ms
+  PACER rate (tegn/s) når backlog: median 246.4, p95 372.5, max 389.6
+  PACER omkring milepæle (rate før → efter, ±300 ms):
+    R0:round_complete @1001: - → -  (frames 0/0)
+    R1:round_complete @5278: 144.0 → 144.0  (frames 18/18)
+    R2:round_complete @6991: 167.8 → 171.9  (frames 18/18)
+    R3:round_complete @8834: 211.1 → 211.3  (frames 18/18)
+    finale:final_answer_start @10476: 236.0 → 241.4  (frames 18/18)
+    message_stop @10976: 239.0 → 236.1  (frames 18/18)
+    onAnswerPaced @19654: 271.7 → 271.7  (frames 18/18)
+
+LAYOUT  (y-spring > 10 px i ÉN frame på en uændret node; dobbelteksponering = to synlige rækker der overlapper delvist)
+  y-spring: 18
+    @14584 svar "rette" Δy=-20.5 Δh=0  [FINALE:sidste-delta+3608ms]
+    @14601 svar "retter mod" Δy=-37 Δh=0  [FINALE:sidste-delta+3625ms]
+    @14618 svar "retter model," Δy=-53.7 Δh=0  [FINALE:sidste-delta+3642ms]
+    @14635 svar "retter model, " Δy=-67.8 Δh=0  [FINALE:sidste-delta+3659ms]
+    @14651 svar "retter model, " Δy=-73.7 Δh=0  [FINALE:sidste-delta+3675ms]
+    @14668 svar "retter model, " Δy=-72.9 Δh=0  [FINALE:sidste-delta+3692ms]
+    @14685 svar "retter model, " Δy=-66.4 Δh=0  [FINALE:sidste-delta+3709ms]
+    @14701 svar "retter model, " Δy=-59 Δh=0  [FINALE:sidste-delta+3725ms]
+    @14718 svar "retter model, " Δy=-51.1 Δh=0  [FINALE:sidste-delta+3742ms]
+    @14735 svar "retter model, " Δy=-43.8 Δh=0  [FINALE:sidste-delta+3759ms]
+    @14751 svar "retter model, " Δy=-37.2 Δh=0  [FINALE:sidste-delta+3775ms]
+    @14768 svar "retter model, " Δy=-31.7 Δh=0  [FINALE:sidste-delta+3792ms]
+    @14784 svar "retter model, " Δy=-27 Δh=0  [FINALE:sidste-delta+3808ms]
+    @14801 svar "retter model, " Δy=-22.8 Δh=0  [FINALE:sidste-delta+3825ms]
+  dobbelteksponering: 0 frames i 0 episoder
+
+SCROLL
+  indhold højere end viewport fra 5 ms · max scrollHeight 2053
+  scrollTop-spring > 4 px: 64 · frames hvor bunden ikke holdes (|afstand til bund| > 2 px): 0/1272
+    @610 Δtop=46 bund=0 [R0:tool-start+10ms]
+    @1635 Δtop=30 bund=0 [S0:blok-start+34ms]
+    @2435 Δtop=20 bund=0 [S0:sidste-delta+430ms]
+    @3168 Δtop=19 bund=0 [R1:tool-start+390ms]
+    @3935 Δtop=19 bund=0 [R1:tool-start+1157ms]
+    @4718 Δtop=19 bund=0 [R1:tool-start+1940ms]
+    @5485 Δtop=20 bund=0 [R1:tool-faerdig+207ms]
+    @6218 Δtop=19 bund=0 [S1:sidste-delta+239ms]
+  scrollHeight-spring > 30 px i én frame: 17 @610(46)[R0:tool-start+10ms] @7535(38)[S2:blok-start+244ms] @7552(32)[S2:blok-start+261ms] @11102(70)[FINALE:sidste-delta+126ms] @12718(69)[FINALE:sidste-d
+
+FOLD
+  final_answer_start 10476 · første visible tegn i svar: 14570
+  fold begynder (gruppe o<1 / inert): 14570 · gruppe h<1: 14935 · hoved-aria-expanded ved fa: false
+  fold-forløb: 27 frames · gruppe-h 739→0 · o 1→1 · scrollTop 1596→891 · scrollH 2016→1311
+  hoved: første frame 14570 "Arbejdet~400 output" · sidste "Arbejdet~400 output"
+######## traengt-chat
+
+=== traengt / pace=chat — 917 frames, fejl=0 ===
+    commit 58630f81e+ · klient 0.6.466 · 145.0.7632.6 · scroll h=420 hist=1200 · 2026-12-01T16:01:22.339Z
+IDENTITET  runde-noder set: 4 (runder i turen: 4) · syntese-noder: 4 · svar-noder: 1
+
+RUNDE-LIVSCYKLUS (ms fra tur-start; Δ = relativt til round_complete)
+r | først tegnet | nogensinde aktiv (synlig ms) | tool-start | tool-færdig | round_complete | aktiv→false (Δ) | o ved aktiv→false | h før→efter | 1.delta | 1.synligt tegn (Δ delta) | sidste delta | si
+0 | 611 (11 efter tool-start) | ja 966 | 600 | 1001 | 1001 | 1605 (604) | 1 | 67.8→67.8 | 1601 | 1637 (36) | 2002 | 4822 (2820) | 4870 (48)
+1 | 4822 (2047 efter tool-start) | ja 832 | 2775 | 5275 | 5275 | 5686 (411) | 1 | 67.8→67.8 | 5675 | 5703 (28) | 5975 | 7803 (1828) | ingen
+2 | 7803 (1214 efter tool-start) | NEJ | 6589 | 6990 | 6990 | 7803 (813) | 0 | -→38 | 7291 | 7803 (512) | 7591 | 9570 (1979) | ingen
+3 | 9570 (1337 efter tool-start) | NEJ | 8233 | 8833 | 8833 | 9570 (737) | 0 | -→38 | 9133 | 9570 (437) | 9334 | 10938 (1604) | ingen
+
+STILHED  (ingen synlig aktiv linje OG ingen tekst-vækst i ≥ 250 ms, mens turen kører)
+  I alt ≥600 ms-stilhed: 0 ms af 10974 ms (0 %)
+
+FREMVISNING (DOM-tegn, mens en syntese vises)
+  tegn-hop: 672 · gap mellem hop: median 17 ms, p95 17 ms, max 881 ms
+  største hop i ÉN frame: 37 tegn (median 5)
+  tegn/sek i 500 ms-vinduer (kun vinduer med tekst): median 308, p95 830, max 830, CV 0.46
+  PACER: frames 821 · shown faldt 0× · target faldt 0× · stilstand med backlog: 0 ms i alt, længste 0 ms
+  PACER rate (tegn/s) når backlog: median undefined, p95 undefined, max 0.0
+  PACER omkring milepæle (rate før → efter, ±300 ms):
+    R0:round_complete @1001: - → -  (frames 0/0)
+    R1:round_complete @5275: 232.1 → 232.1  (frames 18/18)
+    R2:round_complete @6990: 604.5 → 263.8  (frames 18/18)
+    R3:round_complete @8833: 351.3 → 243.2  (frames 18/18)
+    finale:final_answer_start @10473: 363.2 → 252.0  (frames 18/18)
+    message_stop @10974: 237.1 → 350.5  (frames 18/18)
+    onAnswerPaced @13722: 423.5 → 423.5  (frames 18/18)
+
+LAYOUT  (y-spring > 10 px i ÉN frame på en uændret node; dobbelteksponering = to synlige rækker der overlapper delvist)
+  y-spring: 18
+    @10953 svar "retter model, " Δy=-20.5 Δh=0  [finale:final_answer_start+480ms]
+    @10970 svar "retter model, " Δy=-37 Δh=0  [FINALE:sidste-delta+-4ms]
+    @10993 svar "retter model, " Δy=-53.7 Δh=0  [FINALE:sidste-delta+19ms]
+    @11003 svar "retter model, " Δy=-68.2 Δh=0  [FINALE:sidste-delta+29ms]
+    @11019 svar "retter model, " Δy=-73.8 Δh=0  [FINALE:sidste-delta+45ms]
+    @11036 svar "retter model, " Δy=-72.8 Δh=19.2  [FINALE:sidste-delta+62ms]
+    @11053 svar "retter model, " Δy=-66.4 Δh=0  [FINALE:sidste-delta+79ms]
+    @11070 svar "retter model, " Δy=-58.9 Δh=0  [FINALE:sidste-delta+96ms]
+    @11086 svar "retter model, " Δy=-50.8 Δh=0  [FINALE:sidste-delta+112ms]
+    @11103 svar "retter model, " Δy=-43.8 Δh=0  [FINALE:sidste-delta+129ms]
+    @11120 svar "retter model, " Δy=-37.4 Δh=0  [FINALE:sidste-delta+146ms]
+    @11136 svar "retter model, " Δy=-31.8 Δh=0  [FINALE:sidste-delta+162ms]
+    @11153 svar "retter model, " Δy=-26.8 Δh=0  [FINALE:sidste-delta+179ms]
+    @11170 svar "retter model, " Δy=-22.8 Δh=19.3  [FINALE:sidste-delta+196ms]
+  dobbelteksponering: 0 frames i 0 episoder
+
+SCROLL
+  indhold højere end viewport fra 5 ms · max scrollHeight 2027
+  scrollTop-spring > 4 px: 60 · frames hvor bunden ikke holdes (|afstand til bund| > 2 px): 0/917
+    @611 Δtop=46 bund=0 [R0:tool-start+11ms]
+    @1637 Δtop=30 bund=0 [S0:blok-start+36ms]
+    @1987 Δtop=20 bund=0 [S0:sidste-delta+-15ms]
+    @2136 Δtop=19 bund=0 [S0:sidste-delta+134ms]
+    @2420 Δtop=19 bund=0 [S0:sidste-delta+418ms]
+    @2870 Δtop=19 bund=0 [R1:tool-start+95ms]
+    @3353 Δtop=20 bund=0 [R1:tool-start+578ms]
+    @3836 Δtop=19 bund=0 [R1:tool-start+1061ms]
+  scrollHeight-spring > 30 px i én frame: 15 @611(46)[R0:tool-start+11ms] @4822(68)[R1:tool-start+2047ms] @7803(70)[S2:sidste-delta+212ms] @9570(69)[S3:sidste-delta+236ms] @10938(37)[finale:final_answ
+
+FOLD
+  final_answer_start 10473 · første visible tegn i svar: 10938
+  fold begynder (gruppe o<1 / inert): 10938 · gruppe h<1: 11303 · hoved-aria-expanded ved fa: false
+  fold-forløb: 27 frames · gruppe-h 739→0 · o 1→1 · scrollTop 1570→949 · scrollH 1990→1369
+  hoved: første frame 10938 "Arbejder~1.1k output" · sidste "Arbejdet~400 output"

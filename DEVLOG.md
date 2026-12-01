@@ -1,3 +1,25 @@
+## 2026-12-01 — Pacer-isolering: den observerede variation er opstartsrampen, ikke strømmen
+
+**MÅLT MED FIDELITETSTJEK OG RIGTIGE HOOKS, INGEN PRODUKTIONSÆNDRING.** Soft-pacerens ur
+(`advanceCodePace`, branch @ `5ec32ece8`) simuleres som ren funktion; mekanismerne adskilles med
+en kopi med flag, der giver identisk resultat som originalen (96 kørsler, 59.607 frames,
+0 afvigelser). Chat og Code-standard køres gennem de rigtige hooks på main (24 planer, alle i mål).
+
+**SVAR PÅ ÅBENT PROBLEM 1:** i stationær jævn strøm *absorberer* Soft (gain 0,07–0,17) og har
+lavere forsinkelse end Chat (1,0–1,3 s mod 1,9–2,4 s). Variationen ×3,5–4 er **opstartsrampen**
+gulv (48) → ankomsttempo over 1,5–2,5 s. Tre uafhængige bidrag (Shapley): backlog `pending/3 s`
+(langsom, glat), kilde-estimat (hurtig, støjende på tynde pakker, +0,18 CV ved 500 ms-pakker) og
+glidning (0,00; tidskonstant ≈ 133 ms er kortere end pakkeperioden).
+
+**RATCHETEN:** niveau = impuls/3 s (1200 tegn → 400 tegn/s) og **varig** så længe
+`pakkeafstand − tømmetid < 300 ms`; så vises hver pakke som et hug (cv50 1–2, forsinkelse 58–308 ms).
+Er pausen over 300 ms, forsvinder hukommelsen helt — en knivsæg. Uden hukommelse ligger
+forsinkelsen i ligevægt ≈ 3 s. Chat/Code viser også hug efter en impuls, men **ikke** pga. ratchetten.
+
+**HYPOTESER (ikke testet):** Chat/Code-hugget skyldes 0,3 s-ankomstvinduets overvurdering;
+tre principper (bufferdybde-setpoint, hukommelse der henfalder mod kildetempo, adskilt opstartsrampe)
+kunne absorbere frem for at forstærke. Intet implementeret. Rapport: `docs/audits/2026-12-01-pacer-isolation.md`.
+
 ## 2026-12-01 — Fodnote-regression lokaliseret til merge 9cc8ff163 (ikke rettet)
 
 De to fejl i `MarkdownRenderer.codeFodnoter.test.tsx` (nævnt som «ikke undersøgt» i

@@ -1,0 +1,39 @@
+{
+  "titel": "Rå resultater fra pacer-isoleringen, 1/12-2026",
+  "vaerktoej": "apps/jarvis-desk/src/harness/pacer-isolation/",
+  "verifikation": "gunzip -c <fil> | sha256sum skal give sha256Raa efter præfikset; sha256sum -c SHA256SUMS dækker de komprimerede filer. Gzip er deterministisk (mtime 0).",
+  "filer": [
+    {
+      "fil": "soft.json.gz",
+      "rolle": "soft-simulering",
+      "kode": {
+        "ref": "codex/code-pacing-soft",
+        "commit": "git:5ec32ece82200775e3b399100620a4d01fc81543",
+        "fil": "apps/jarvis-desk/src/lib/codePaceClock.ts + paceRate.ts"
+      },
+      "note": "Ren simulering af advanceCodePace (60 Hz, fase 0): rytme, ablation/Shapley, opstartsrampe, ratchet-hukommelse (320 kørsler), profiler. Fidelitet: kopi vs original 96 kørsler / 59607 frames / 0 afvigelser.",
+      "optaget": "2026-12-01T13:40:58Z",
+      "optagetKilde": "filens mtime (UTC)",
+      "raaStoerrelse": 158474,
+      "sha256Raa": "sha256:d03ea2b71f3969e6f3eb8dab652af30ee65ae2a142f3730d5e4862800d15b2fc",
+      "gzStoerrelse": 15246,
+      "sha256Gz": "sha256:6aa5c9ffc8dbdc9bb7be68563f1c44b129643d764bfad47b9dffdecb61eec1a3"
+    },
+    {
+      "fil": "ref.json.gz",
+      "rolle": "reference-rigtige-hooks",
+      "kode": {
+        "ref": "origin/main",
+        "commit": "git:9cc8ff1636375c98fad63004094c85a1de52bf92",
+        "fil": "apps/jarvis-desk/src/lib/useChatPacedBlocks.ts + usePacedBlocks.ts"
+      },
+      "note": "Chat-hook (rAF, 60 Hz) og Code-standard-hook (setInterval 33 ms, falske timere) gennem de samme leveringsplaner. Alle 24 planer nåede hele teksten.",
+      "optaget": "2026-12-01T13:39:48Z",
+      "optagetKilde": "filens mtime (UTC)",
+      "raaStoerrelse": 1586902,
+      "sha256Raa": "sha256:95ae0047a5c57292d8453ee2ddec1200868fb6cf9ee534697f282e02e8608551",
+      "gzStoerrelse": 250587,
+      "sha256Gz": "sha256:2d96bdf887a5c09a366f6698182d476f8b283116f3ca734f6c5789f18c072159"
+    }
+  ]
+}

@@ -1,3 +1,18 @@
+## 2026-12-01 — Pacer isolation: the observed variation is the onset ramp, not the stream
+
+- **Measured, no production change.** Soft's `advanceCodePace` (branch @ `5ec32ece8`) is simulated as a pure function; mechanisms
+  are separated with a flagged copy that matches the original exactly (96 runs, 59,607 frames, 0 diffs). Chat and Code-standard
+  run through the real hooks on main (24 plans, all complete).
+- **Open problem 1 answered:** in a steady stream Soft *absorbs* (gain 0.07-0.17) with lower lag than Chat (1.0-1.3 s vs 1.9-2.4 s).
+  The x3.5-4 variation is the onset ramp floor (48) → arrival tempo over 1.5-2.5 s.
+- **Three independent contributions (Shapley):** backlog `pending/3 s` (slow, smooth), source estimate (fast, noisy on sparse packets,
+  +0.18 CV at 500 ms packets) and glide (0.00; its ~133 ms time constant is shorter than the packet period).
+- **Ratchet:** level = impulse/3 s and **permanent** while `packet gap - drain time < 300 ms`, which turns pacing into burst-per-packet
+  (50 ms-bin CV 1-2, lag 58-308 ms); above 300 ms it vanishes entirely. Without memory the lag settles at ~3 s.
+- **Hypotheses, untested:** Chat/Code bursts come from the 0.3 s arrival window over-estimating sparse packets; three principles
+  (buffer-depth setpoint, memory decaying toward source tempo, separate onset ramp) might absorb rather than amplify. Nothing implemented.
+- Fold, round line and double exposure deliberately **not** touched: they wait for the new video.
+
 ## 2026-12-01 — Footnote regression located to merge 9cc8ff163 (not fixed)
 
 - **Bisected, not guessed:** `MarkdownRenderer.codeFodnoter.test.tsx` is 6/6 at `71c2b5ec6`, `e87ef7c57` and the

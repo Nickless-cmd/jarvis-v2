@@ -1,3 +1,10 @@
+## 2026-12-01 — Curriculum-dedupen er tidsbaseret, ikke evig
+
+- **Dedupen var evig.** `existing_keys` talte ALLE `queued`/`running` curriculum-focus-tasks uanset alder — en fastlåst task (målt: otte tasks siden 30/10, ≈489 timer) låste domænet permanent.
+- **Nu tidsbaseret:** kun tasks yngre end `CURRICULUM_DEDUP_WINDOW_SECONDS` (24 t) blokerer. Ulæseligt `created_at` behandles som for gammel — hellere prøve målet igen end låse det.
+- **`now` injicerbar** i `materialize_learning_curriculum_tasks`, så kadence og tests styrer tiden.
+- **Tests:** 29/29 (`test_self_experiments.py`) + 36/36 (cadence/manage/worker). To nye kontroller: gammel blokerer ikke, frisk blokerer stadig.
+
 ## 2026-12-01 — Working steps: korrigeret efter måling (RETTER sektionen nedenfor)
 
 - **Reducer rullet tilbage.** Thinking-grenen rydder `workingStep` som før; kun `run_id`-vagten er ny. Målt: serverens thinking-details («Thinking via …», «Tænker videre · runde N», «Generation complete», «Grounding response …») accepteres alle af `isMeaningfulStatus` og ville lække ind i både code mode og Chat Modes `calmStatus`.

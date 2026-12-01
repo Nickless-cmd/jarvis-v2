@@ -177,6 +177,84 @@ def test_planen_gaar_videre_til_naeste_kandidat_naar_de_svageste_er_i_koeen(
     assert scopes == {"vision capability analysis", "godkendelses- og kortanalyse"}
 
 
+# ── Dedupen er tidsbaseret, ikke evig (1/12-2026) ──────────────────────────────
+
+
+def test_dedup_blokerer_ikke_domaenet_for_evigt(isolated_runtime):
+    """En curriculum-focus-task der har siddet i køen LÆNGERE end vinduet,
+    blokerer ikke sit domæne længere.
+
+    Målt 19/11-2026: otte `curriculum-focus`-tasks sad fast i `queued` siden
+    30/10 (≈489 timer). `existing_keys` talte dem alle uanset alder, så
+    domænet var permanent låst — dedupen var evig, ikke tidsbaseret.
+    """
+    from datetime import UTC, datetime, timedelta
+
+    import core.services.self_experiments as SE
+    from core.services.self_experiments import materialize_learning_curriculum_tasks
+
+    _nulstil_cache()
+    isolated_runtime.db.upsert_cognitive_personality_vector(
+        confidence_by_domain=json.dumps({"desk render capabilities": 0.32}),
+        recurring_mistakes=json.dumps([]),
+    )
+
+    nu = datetime.now(UTC)
+    gammel = nu - timedelta(seconds=SE.CURRICULUM_DEDUP_WINDOW_SECONDS + 3600)
+    # En død kø-række på domænet — ældre end vinduet.
+    isolated_runtime.db.create_runtime_task(
+        task_id="task-gammel-abc",
+        kind="curriculum-focus",
+        origin="heartbeat:curriculum",
+        status="queued",
+        goal="Bliv bedre til desk render capabilities",
+        scope="desk render capabilities",
+        priority="medium",
+        created_at=gammel.isoformat(),
+        updated_at=gammel.isoformat(),
+    )
+
+    ud = materialize_learning_curriculum_tasks(limit=3, now=nu)
+    # Den gamle task skal IKKE blokere — domænet må materialiseres igen.
+    assert int(ud["created"]) >= 1, (
+        "en task ældre end vinduet blokerede domænet — dedupen er stadig evig"
+    )
+
+
+def test_dedup_blokerer_stadig_et_friskt_domaene(isolated_runtime):
+    """En curriculum-focus-task NYERE end vinduet blokerer stadig sit domæne."""
+    from datetime import UTC, datetime, timedelta
+
+    import core.services.self_experiments as SE
+    from core.services.self_experiments import materialize_learning_curriculum_tasks
+
+    _nulstil_cache()
+    isolated_runtime.db.upsert_cognitive_personality_vector(
+        confidence_by_domain=json.dumps({"desk render capabilities": 0.32}),
+        recurring_mistakes=json.dumps([]),
+    )
+
+    nu = datetime.now(UTC)
+    frisk = nu - timedelta(seconds=60)
+    isolated_runtime.db.create_runtime_task(
+        task_id="task-frisk-abc",
+        kind="curriculum-focus",
+        origin="heartbeat:curriculum",
+        status="queued",
+        goal="Bliv bedre til desk render capabilities",
+        scope="desk render capabilities",
+        priority="medium",
+        created_at=frisk.isoformat(),
+        updated_at=frisk.isoformat(),
+    )
+
+    ud = materialize_learning_curriculum_tasks(limit=3, now=nu)
+    assert int(ud["created"]) == 0, (
+        "en task yngre end vinduet skal blokere domænet, ellers materialiserer "
+        "kadencen dubletter hver time"
+    )
+
+
 # ── En konstant er ikke en svaghed (20/11-2026) ───────────────────────────────
 
 

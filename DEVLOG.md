@@ -1,3 +1,20 @@
+## 2026-12-01 — Curriculum-dedupen er tidsbaseret, ikke evig
+
+`materialize_learning_curriculum_tasks` byggede `existing_keys` af **alle**
+`queued`+`running` curriculum-focus-tasks uanset alder. En task der sad fast i
+køen blokerede sit domæne for evigt — målt 19/11-2026 stod otte tasks fast
+siden 30/10 (≈489 timer) og låste læringsmålet permanent.
+
+Nu tæller kun tasks yngre end `CURRICULUM_DEDUP_WINDOW_SECONDS` (24 timer).
+En task ældre end vinduet — eller med ulæseligt `created_at` — blokerer ikke
+længere. `now` er injicerbar, så kadence og tests styrer tiden i stedet for at
+gætte.
+
+**To regressionskontroller** i `tests/test_self_experiments.py`: en gammel task
+blokerer ikke (domænet materialiseres igen), en frisk task blokerer stadig
+(ingen dublet hver time). `test_self_experiments.py` 29/29, cadence + manage +
+worker 36/36.
+
 ## 2026-12-01 — Working steps: korrigeret efter måling (reducer rullet tilbage)
 
 **DENNE SEKTION RETTER DEN NEDENFOR STÅENDE.** Den hævdede at et thinking-step

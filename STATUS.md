@@ -1,3 +1,9 @@
+## 2026-12-01 — Handover follows the successor's first visible character (fix after Jarvis' measurement)
+
+- Jarvis' harness re-run against HEAD reproduces his six scenarios within 1-2 frames; `runtimeBlokke={blocks}` kept. His scenarios cannot tell reception from visibility; the new `egen-tekst-efterslaeb` showed `efterfoelgerFindes` let the line leave **4.4 s early** in H 80 % (2213 vs 6663). **Fixed** (`fa9a3ffb5`): a round that has been active hands over when its successor is SEEN (first released character) or the presentation is finished (`visuelFaerdig`), not the network stream; a round born finished appears finished. Handover now lands in the same frame as the first paced character in all variants. **Memo bug found and fixed:** `Arbejdsrunde` did not compare `runtime`, so the line updated ~65 ms late.
+- **Deviation:** fade START (opacity < 0.9) is +33 ms after the first visible character (archive -15/0, which was reception-timed); last round in `tanke-mellem` 7608 vs 7448 (the final answer's first visible character comes after reception).
+- **Tests:** Desk 504 files/3886 passed, **3 fail identically on `origin/main` (e5ede9d4f)**; tsc clean; Chromium invariants green (21 runs).
+
 ## 2026-12-01 — Round identity: server trace, full suite, coordination with Jarvis
 
 - **Isolated server trace recorded:** fresh sandbox config, read-only `bwrap`, preflight before the model call, one real DeepSeek call, two recordings (translator with real timing; the real route with persistence). Live and persisted carry the **same `round_key` per block**; Chromium shows one round node for thinking+text+call, no remount. Sandbox keys deleted; live runtime untouched.

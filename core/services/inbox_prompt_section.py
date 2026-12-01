@@ -94,6 +94,10 @@ _OVERSKRIFTER: tuple[tuple[str, str], ...] = (
     # puls. De er ORIENTERING: de gater ikke, og de skal ikke stå under en
     # overskrift der siger at nogen venter på svar.
     ("referater", "REFERATER (til orientering)"),
+    # Husets orientering (1/12-2026): `run_closure` og `background_attention`
+    # står i `IKKE_GATENDE_KILDETYPER`, men faldt før i «VENTER PÅ DIG» fordi
+    # grenen kun så på ejeren. De gater ikke og skal ikke se ud som en opgave.
+    ("orientering", "TIL ORIENTERING (gater ikke)"),
     ("paa_vej", "PÅ VEJ"),
     ("planlagte", "PLANLAGTE (gentager sig)"),
     ("venter_paa_bjorn", "VENTER PÅ BJØRN (gater ikke)"),

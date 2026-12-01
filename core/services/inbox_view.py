@@ -749,6 +749,15 @@ def byg_indbakke(
     # samme løgn om postens art som `decision` blev reddet fra 5/10.
     referater: list[dict[str, Any]] = []
 
+    # ORIENTERING (1/12-2026). Målt: 10 åbne poster stod i «VENTER PÅ DIG» —
+    # 7 `run_closure`, 2 `background_attention` og 1 `vaekning` — og ALLE
+    # havde `kraever_handling=0`. De stod der, fordi else-grenen kun så på
+    # EJEREN: alt der ikke var Bjørns eget gik i den sektion der pr. definition
+    # betyder «noget nogen skal svare på». Kildetyperne står alle i
+    # `IKKE_GATENDE_KILDETYPER`, så gaten kunne aldrig nægte på dem — kun
+    # overskriften løj. Orientering er ikke en opgave.
+    orientering: list[dict[str, Any]] = []
+
     turens_wake = str(k.turens_wakeup_id() or "").strip()
 
     # ── Afgjorte poster, ÉT sted ──────────────────────────────────────────
@@ -844,6 +853,15 @@ def byg_indbakke(
             created_at=str(p.get("created_at") or ""),
             nu_ts=nu,
         )
+        # Rækkens EGET flag er sandheden — samme kolonne gaten læser. `_post`
+        # udleder flaget af ejer + kildetype, hvilket er rigtigt for kilder
+        # uden en række; men for en række gav to udledninger to svar. Målt
+        # 1/12-2026: `vaekning` bar `kraever_handling=0` i basen (skriverens
+        # egen regel: «den må ikke nægte en mutation»), mens visningen
+        # udledte «ja» af ejer=jarvis. Én definition, hentet fra skriveren.
+        post["kraever_handling"] = (
+            bool(p.get("kraever_handling"))
+            and not (bool(p.get("udloebet")) or db_inbox.er_udloebet(p)))
         if post["id"] == turens_wake:
             vakte.append(post)
         # En vækning der stadig er PLANLAGT venter ikke på nogen. Dens række
@@ -891,8 +909,15 @@ def byg_indbakke(
             # streng, modsat betydning. Ejer-mærket fandtes hele tiden på
             # linjen; det var SEKTIONEN der ikke fulgte det.
             venter_paa_bjorn.append(post)
-        else:
+        elif post["kraever_handling"]:
+            # KUN poster der faktisk kan nægte en mutation hører her. Målt
+            # 1/12-2026 stod 10 poster med `kraever_handling=0` under den
+            # overskrift, fordi grenen kun så på EJEREN: `run_closure`,
+            # `background_attention` og `vaekning` er alle husets orientering,
+            # og ingen af dem kan gate.
             venter_paa_dig.append(post)
+        else:
+            orientering.append(post)
 
     # 2. Vækninger. `pending` → PÅ VEJ; `fired` uden kvittering → VENTER PÅ DIG.
     for r in k.vaekninger(bruger_id):
@@ -1032,6 +1057,7 @@ def byg_indbakke(
                          ("beslutninger", beslutninger),
                          ("genstarter", genstarter),
                          ("referater", referater),
+                         ("orientering", orientering),
                          ("venter_paa_bjorn", venter_paa_bjorn)):
         # Dubletter FOERST, saa loftet taeller grupper og ikke raa poster —
         # ellers kunne tre bookinger af samme vaekning spise tre af de otte

@@ -121,6 +121,52 @@ def test_et_referat_kan_ikke_blokere():
     assert "digest" in IKKE_GATENDE_KILDETYPER
 
 
+# ── «VENTER PÅ DIG» = kun det der FAKTISK kan kræve noget (1/12-2026) ───────
+
+def test_en_post_der_IKKE_kan_gate_staar_IKKE_i_venter_paa_dig():
+    """Målt 1/12-2026: 10 åbne poster stod i «VENTER PÅ DIG» — 7
+    `run_closure`, 2 `background_attention` og 1 `vaekning` — og ALLE havde
+    `kraever_handling=0`, fordi kildetypen står i `IKKE_GATENDE_KILDETYPER`.
+    Grenen så kun på EJEREN, så husets orientering blev vist som noget nogen
+    ventede på. Det er samme fejlform som `decision` blev reddet fra 5/10.
+    """
+    v = byg_indbakke(BJORN, nu_ts=TID, kilder=_kilder(poster=[
+        _post(id="rc-1", kildetype="run_closure",
+              verificeret_ejer=db_inbox.EJER_HUSET,
+              kraever_handling=False, beskrivelse="run efterlod 2 filer"),
+        _post(id="ba-1", kildetype="background_attention",
+              verificeret_ejer=db_inbox.EJER_HUSET,
+              kraever_handling=False, beskrivelse="daemon forsinket"),
+    ]))
+    assert v["venter_paa_dig"] == [], "orientering stod som en opgave"
+    assert sorted(p["id"] for p in v["orientering"]) == ["ba-1", "rc-1"]
+
+
+def test_en_post_der_KAN_gate_bliver_staaende_i_venter_paa_dig():
+    """Modprøven: uden den kunne rettelsen være «flyt alt», og så ville
+    visningen se tom ud mens gaten stadig blokerede."""
+    v = byg_indbakke(BJORN, nu_ts=TID, kilder=_kilder(poster=[
+        _post(id="wake-gater", kildetype="wakeup",
+              verificeret_ejer=db_inbox.EJER_JARVIS,
+              kraever_handling=True, beskrivelse="foelg op")]))
+    assert [p["id"] for p in v["venter_paa_dig"]] == ["wake-gater"]
+    assert v["orientering"] == []
+
+
+def test_en_vaekning_raekke_faar_flaget_fra_RAEKKEN_ikke_fra_ejeren():
+    """`vaekning` bærer ALDRIG `kraever_handling` — det er skriverens egen
+    regel («den må ikke nægte en mutation i et kørende run»). Visningen
+    udledte det af ejer=jarvis og sagde «ja», mens gaten læste rækkens «nej»:
+    to svar om samme post. Her måles at visningen læser RÆKKEN.
+    """
+    v = byg_indbakke(BJORN, nu_ts=TID, kilder=_kilder(poster=[
+        _post(id="vaek-side-opgave:x", kildetype="vaekning",
+              verificeret_ejer=db_inbox.EJER_JARVIS,
+              kraever_handling=False, beskrivelse="side-opgave venter")]))
+    assert v["venter_paa_dig"] == [], "en ikke-gatende vaekning stod som opgave"
+    assert [p["id"] for p in v["orientering"]] == ["vaek-side-opgave:x"]
+
+
 # ── Trin 4: dubletter ───────────────────────────────────────────────────────
 
 def test_tre_identiske_vaekninger_vises_som_EN_med_et_tal():

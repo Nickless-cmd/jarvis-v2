@@ -304,7 +304,13 @@ def test_scout_result_lander_durabelt_uden_at_gate(inbox_db):
     assert poster[0]["kraever_handling"] is False
     assert poster[0]["verificeret_ejer"] == inbox_state.EJER_JARVIS
     view = byg_indbakke(BJORN)
-    assert any(p["id"] == poster[0]["id"] for p in view["venter_paa_dig"])
+    # 1/12-2026: `agent_result` står i `IKKE_GATENDE_KILDETYPER`, så posten kan
+    # aldrig nægte en mutation. Den hører derfor i orienteringen — før stod den
+    # under «VENTER PÅ DIG», hvor overskriften påstod at nogen ventede på svar.
+    # Kravet her er det SAMME som før: posten skal lande durabelt og kunne
+    # lukkes. Det er sektionen der flyttede, ikke kontrakten.
+    assert any(p["id"] == poster[0]["id"] for p in view["orientering"])
+    assert view["venter_paa_dig"] == []
     assert inbox_state.done(BJORN, poster[0]["kilde_id"])["status"] == "ok"
 
 

@@ -59,9 +59,23 @@ tjek('E: 65 % tager længere tid end 100 % (efter en kørsel i samme side)', e65
 tjek('E og D viser samme tekst', e100.tekst === r100.tekst)
 if (ud) await p.screenshot({ path: `${ud}/fart-e-65.png` })
 
+// H (fastholdt tempo): ét tempo hele vejen
+const h100 = await koer('H (fastholdt tempo)', '100 %', 'uændret')
+const h65 = await koer('H (fastholdt tempo)', '65 %', 'uændret')
+tjek('H: 65 % tager længere tid end 100 %', h65.ms > h100.ms + 2000, `${h100.ms} → ${h65.ms} ms`)
+tjek('H: samme tekst som D', h65.tekst === r100.tekst)
+// Konstans: vækst pr. sekund i midten af en H 65 %-kørsel skal være næsten ens (ingen sløv start, ingen bremse)
+await p.click('button:has-text("Gentag"), button:has-text("Afspil")')
+const v0 = []
+for (let i = 0; i < 11; i++) { await p.waitForTimeout(1000); v0.push((await tekst()).length) }
+const vaekst = v0.slice(1).map((x, i) => x - v0[i]).slice(0, 9) // sekund 2..10
+const mid = vaekst.slice(0, 8)
+const spredning = (Math.max(...mid) - Math.min(...mid)) / (mid.reduce((a, b) => a + b, 0) / mid.length)
+tjek('H 65 %: tempoet er konstant gennem de første 9 sekunder (spredning ≤ 20 %)', spredning <= 0.2, `vækst pr. s: ${mid.join(' ')} · spredning ${(spredning * 100).toFixed(0)} %`)
+
 // Blind hastighed
 await p.check('text=Blind hastighed')
-tjek('hastighedsvalg er deaktiveret i blind-tilstand', (await p.$$eval('[data-valg] input[type=radio][disabled]', (n) => n.length)) === 3)
+tjek('de tre hastighedsvalg er deaktiveret i blind-tilstand', (await p.$$eval('[data-valg] label:has-text("%") input[type=radio][disabled]', (n) => n.length)) === 3)
 await p.click('button:has-text("Gentag"), button:has-text("Afspil")')
 await p.waitForTimeout(1500)
 tjek('den valgte hastighed er skjult før afsløring', (await p.$$('[data-afsloeret]')).length === 0)

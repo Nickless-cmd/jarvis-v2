@@ -25,6 +25,8 @@ export const KONTROL = {
   // Hastighedsfaktor (1 = uændret). Skalerer KUN den rate der bliver til tegn; rytme og glidning beregnes som før.
   // fartRegulering 'afdaempet': bufferen (pending) regulatoren ser skaleres med fart, så den ikke trækker tempoet tilbage mod kilden.
   fart: 1, fartRegulering: 'uaendret',
+  // Fastholdt tempo (hold): ét tempo fra første til sidste tegn, se holdCfg(). null = fra.
+  hold: null,
 }
 /** Produktionens `glidningstid` i sekunder, til sammenligning med kandidaternes. */
 export const GLID_TAU_PRODUKTION = -1 / (60 * Math.log(1 - K.GLID))
@@ -34,7 +36,7 @@ export function startClock() {
     lastFrame: null, windowStart: null, windowLength: 0, observedLength: 0, windowPackets: 0,
     lastArrivalTime: null, packetRate: 0, arrivalIntervals: 0, previousWindowHadGrowth: false,
     idleSince: null, sourceRate: 0, catchUpRate: 0, rate: K.GULV, credit: 0,
-    rampStart: null, pendFilt: null,
+    rampStart: null, pendFilt: null, sHold: null, t0: 0, base: 0, hist: [],
   }
 }
 
@@ -64,6 +66,8 @@ export function advance(cfgIn, previous, now, target, shown) {
   const dt = clock.lastFrame === null ? 0 : Math.min(0.1, Math.max(0, (now - clock.lastFrame) / 1000))
   clock.lastFrame = now
   if (clock.windowStart === null) {
+    if (cfg.hold) clock.rate = cfg.hold.f * (clock.sHold ?? cfg.hold.sDef) // start i tempo fra første tegn, ikke i gulvet
+    if (cfg.hold) { clock.t0 = now; clock.base = shown; clock.hist = [[now, target]] } // base = tekst fra tidligere synteser (allerede vist)
     clock.windowStart = now
     clock.windowLength = target
     clock.observedLength = target
@@ -78,6 +82,7 @@ export function advance(cfgIn, previous, now, target, shown) {
     clock.arrivalIntervals = gap > 0 && gap <= 1 ? clock.arrivalIntervals + 1 : 0
     clock.packetRate = clock.arrivalIntervals >= 2 ? (target - clock.observedLength) / gap : 0
     clock.lastArrivalTime = now
+    if (cfg.hold) { clock.hist.push([now, target]); while (clock.hist.length > 2 && clock.hist[1][0] < now - 12000) clock.hist.shift() }
   }
   clock.observedLength = target
   const windowSeconds = (now - clock.windowStart) / 1000
@@ -134,6 +139,31 @@ export function advance(cfgIn, previous, now, target, shown) {
       desired = K.GULV + (desired - K.GULV) * x * x * (3 - 2 * x)
     }
   }
+  if (cfg.hold) {
+    const h = cfg.hold
+    // KILDETEMPO = gennemsnitlig ankomst over de seneste `vindue` sekunder (ikke pakke-for-pakke), så en hakkende levering
+    // ikke undervurderes eller overvurderes. Først når der er data nok (minData); før det bruges `sDef`.
+    // Målt MELLEM ankomster (første ankomst i vinduet → seneste ankomst), så pakkernes diskrete spring ikke giver et skævt tal.
+    const hist = clock.hist
+    const grænse = now - h.vindue * 1000
+    let i0 = 0
+    for (let i = 0; i < hist.length; i++) { if (hist[i][0] < grænse) i0 = i; else break }
+    const [t0h, c0h] = hist[i0]
+    const [t1h] = hist.at(-1)
+    const spand = (t1h - t0h) / 1000
+    if (hist.length >= 2 && spand >= h.minData) {
+      const m = Math.min((target - c0h) / spand, h.smax)
+      // Låsning: stiger blødt (og højst 50 % over det låste pr. skridt), falder kun meget langsomt, og værdier under
+      // 60 % af det låste ignoreres — så leveringens afslutning og et enkelt hug aldrig skifter tempoet.
+      if (m <= 0) { /* intet målt endnu */ }
+      else if (clock.sHold === null) clock.sHold = m
+      else if (m > clock.sHold) clock.sHold += (Math.min(m, Math.max(1.5 * clock.sHold, 40)) - clock.sHold) * (1 - Math.exp(-dt / h.tauUp))
+      else if (m > 0.6 * clock.sHold) clock.sHold += (m - clock.sHold) * (1 - Math.exp(-dt / h.tauDown))
+    }
+    // Tempo = f × låst kildetempo. Eneste buffer-led: en blød forsinkelsesgrænse pending / lMax, der først bliver bindende
+    // når køen overstiger lMax sekunders tekst. Ingen catch-up under den.
+    desired = Math.min(K.LOFT, Math.max(h.min, h.f * (clock.sHold ?? h.sDef), pending / h.lMax))
+  }
   if (cfg.glide) {
     const blend = cfg.glideTau ? 1 - Math.exp(-dt / cfg.glideTau) : 1 - Math.pow(1 - K.GLID, dt * 60)
     clock.rate *= Math.exp(Math.log(desired / clock.rate) * blend)
@@ -188,4 +218,9 @@ export const KATALOG = {}
 for (const [ln, lv] of Object.entries(L)) for (const [rn, rv] of Object.entries(RAMPER)) for (const [gn, gv] of Object.entries(GLIDE)) {
   const navn = [ln, rn, gn].filter(Boolean).join('+')
   KATALOG[navn] = { ...(lv ?? {}), ...(rv ? { ramp: rv } : {}), ...(gv ? { glideTau: gv } : {}) }
+}
+
+/** Fastholdt tempo. `f` = hastighedsfaktor; `sDef` = antaget kildetempo før det er målt (tegn/s); `lMax` = blød forsinkelsesgrænse (s). */
+export function holdCfg(f, opt = {}) {
+  return { hold: { f, sDef: 180, vindue: 4, minData: 0.9, tauUp: 2, tauDown: 8, smax: 350, lMax: 6, min: 30, ...opt }, glideTau: opt.glideTau ?? 0.35, catchUp: 'off', retain: false }
 }

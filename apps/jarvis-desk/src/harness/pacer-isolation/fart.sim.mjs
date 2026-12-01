@@ -8,13 +8,17 @@
  * Ingen produktionskode ændres. Motoren er candidates.mjs (bit-identisk med originalen ved fart = 1).
  */
 import { writeFileSync } from 'node:fs'
-import { simulate, KATALOG } from './candidates.mjs'
+import { simulate, KATALOG, holdCfg } from './candidates.mjs'
 import { LAB_SCENARIER } from './lab.mjs'
 import { levering, maal, dynamik, burstAndel, pct, mean, sd, r, _ved } from './metrics.mjs'
 
 const PLANER = ['Korte agentiske synteser (som video 1)', 'Længere synteser (som video 2)', 'Afsluttende besvarelse, jævn (ca. 1400 tegn)',
   'Én kort syntese, så slutsvar', 'Netværksjitter: Poisson', 'Netværksjitter: uregelmæssig levering', 'Gentagne impulser oven på jævn strøm']
-const VARIANTER = { 'D (SP10+R2+G06)': KATALOG['SP10+R2+G06'], 'E (Soft original)': KATALOG.K }
+const VARIANTER = {
+  'D (SP10+R2+G06)': (f, reg) => ({ ...KATALOG['SP10+R2+G06'], fart: f, fartRegulering: reg }),
+  'E (Soft original)': (f, reg) => ({ ...KATALOG.K, fart: f, fartRegulering: reg }),
+  'H (fastholdt tempo)': (f) => holdCfg(f),
+}
 const FARTER = [1, 0.8, 0.65]
 const REG = ['uaendret', 'afdaempet']
 
@@ -43,8 +47,11 @@ function fartMaal(plan, serie) {
   const t80 = serie.find((p) => p.shown >= 0.8 * total)?.t ?? tSidste
   const hale = (0.2 * total * 1000) / Math.max(1, tSidste - t80)
   const forste = (0.8 * total * 1000) / Math.max(1, t80 - tFoerste)
+  const vedHast = (a, b) => ((_ved(serie, b) - _ved(serie, a)) * 1000) / (b - a)
+  const start = tSidste - tFoerste > 7000 ? vedHast(tFoerste + 300, tFoerste + 1500) / vedHast(tFoerste + 3000, tFoerste + 6000) : NaN
   const m = maal(plan, serie)
   return {
+    startRatio: r(start),
     fart: r(mu, 0), fartMed: r(pct(rate, 0.5), 0), cvAktiv: r(sd(rate) / mu), temposkiftP95: r(pct(skift, 0.95), 0),
     spidsFaktor: r(pct(rate, 0.95) / pct(rate, 0.5)), laengsteHulMs: Math.round(hul), maxIBin50: m.maxIBin, hugAndel: burstAndel(serie, plan),
     cv50: m.cv50, lagMiddel: m.lagMiddel, lagP95: m.lagP95, lagMax: m.lagMax, visningsTidMs: Math.round(tSidste - tFoerste),
@@ -55,12 +62,12 @@ function fartMaal(plan, serie) {
 const ud = { meta: { planer: PLANER, farter: FARTER, regulering: REG }, resultat: {} }
 for (const [vn, base] of Object.entries(VARIANTER)) {
   ud.resultat[vn] = {}
-  for (const f of FARTER) for (const reg of (f === 1 ? ['uaendret'] : REG)) {
+  for (const f of FARTER) for (const reg of (f === 1 || vn.startsWith('H') ? ['uaendret'] : REG)) {
     const navn = `${f * 100} % ${f === 1 ? '' : reg}`.trim()
     ud.resultat[vn][navn] = {}
     for (const pn of PLANER) {
       const plan = LAB_SCENARIER.find((s) => s.navn === pn).plan
-      ud.resultat[vn][navn][pn] = fartMaal(plan, simulate(plan, { ...base, fart: f, fartRegulering: reg }, { tailMs: 40000 }).serie)
+      ud.resultat[vn][navn][pn] = fartMaal(plan, simulate(plan, base(f, reg), { tailMs: 40000 }).serie)
     }
   }
 }
@@ -70,14 +77,14 @@ writeFileSync(process.argv[2] ?? 'fart.json', JSON.stringify(ud))
 const f0 = (x, n = 0) => (x === null || x === undefined || !Number.isFinite(x) ? '–' : String(Math.round(x * 10 ** n) / 10 ** n))
 for (const pn of PLANER) {
   console.log('\n## ' + pn)
-  console.log('variant / hastighed'.padEnd(34) + ['tegn/s', 'ift.100%', 'κ', 'cv', 'skiftP95', 'hul ms', 'bin50', 'hug%', 'lagP95', 'lagMax', 'visning s', 'hale×'].map((x) => x.padStart(9)).join(''))
+  console.log('variant / hastighed'.padEnd(34) + ['tegn/s', 'ift.100%', 'κ', 'cv', 'skiftP95', 'hul ms', 'bin50', 'hug%', 'lagP95', 'lagMax', 'visning s', 'hale×', 'start/midte'].map((x) => x.padStart(9)).join(''))
   for (const [vn, rs] of Object.entries(ud.resultat)) {
     const ref = rs['100 %'][pn].fart
     for (const [navn, rr] of Object.entries(rs)) {
       const m = rr[pn]
       const f = parseFloat(navn) / 100
       const ratio = m.fart / ref
-      console.log((vn.slice(0, 1) + ' ' + navn).padEnd(34) + [f0(m.fart), f0(ratio * 100) + '%', f0(ratio / f, 2), f0(m.cvAktiv, 2), f0(m.temposkiftP95), f0(m.laengsteHulMs), f0(m.maxIBin50), f0((m.hugAndel ?? NaN) * 100), f0(m.lagP95), f0(m.lagMax), f0(m.visningsTidMs / 1000, 1), f0(m.haleRatio, 2)].map((x) => String(x).padStart(9)).join(''))
+      console.log((vn.slice(0, 1) + ' ' + navn).padEnd(34) + [f0(m.fart), f0(ratio * 100) + '%', f0(ratio / f, 2), f0(m.cvAktiv, 2), f0(m.temposkiftP95), f0(m.laengsteHulMs), f0(m.maxIBin50), f0((m.hugAndel ?? NaN) * 100), f0(m.lagP95), f0(m.lagMax), f0(m.visningsTidMs / 1000, 1), f0(m.haleRatio, 2), f0(m.startRatio, 2)].map((x) => String(x).padStart(9)).join(''))
     }
   }
 }

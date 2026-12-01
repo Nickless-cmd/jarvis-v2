@@ -1,6 +1,7 @@
 /**
  * FART-LAB — én tekststrøm ad gangen i normal samtalebredde (820 px, som `chat-viewport.css`).
- * D (SP10+R2+G06) og E (Soft, original) som reference, hver ved 100 / 80 / 65 % hastighed.
+ * D (SP10+R2+G06) og E (Soft, original) som reference, plus H (fastholdt tempo): ét tempo fra første til sidste tegn.
+ * Hver ved 100 / 80 / 65 % hastighed.
  *
  * Hastigheden skalerer KUN den rate der bliver til tegn (`fart` i candidates.mjs); rytme og glidning er uændrede.
  * «Regulering» vælger om backlog-reguleringen ser den fulde buffer (uændret) eller en buffer skaleret med farten
@@ -19,19 +20,23 @@ import '../../styles/chat-reading.css'
 import { MarkdownRenderer } from '../../components/rich/MarkdownRenderer'
 import { SettingsProvider } from '../../contexts/SettingsContext'
 import { fadeMsForRate, delayMsForFade } from '../../lib/paceFade'
-import { advance, startClock, KATALOG, type Clock } from './candidates.mjs'
+import { advance, startClock, KATALOG, holdCfg, type Clock } from './candidates.mjs'
 import { LAB_SCENARIER, byggTekst } from './lab.mjs'
 
 document.documentElement.dataset.theme = 'dark'
 
-const VARIANTER = { D: { navn: 'D (SP10+R2+G06)', cfg: 'SP10+R2+G06' }, E: { navn: 'E (Soft, original)', cfg: 'K' } } as const
+const VARIANTER = {
+  D: { navn: 'D (SP10+R2+G06)', cfg: 'SP10+R2+G06', hold: false },
+  E: { navn: 'E (Soft, original)', cfg: 'K', hold: false },
+  H: { navn: 'H (fastholdt tempo)', cfg: 'hold', hold: true },
+} as const
 type V = keyof typeof VARIANTER
 const FARTER = [1, 0.8, 0.65] as const
 type Reg = 'uaendret' | 'afdaempet'
 interface Vurdering { scenarie: string; variant: string; hastighed: number; regulering: string; naturlighed: number }
 type Levering = { t: number; kum: number }
 
-function useMotor(cfgNavn: string, fart: number, reg: Reg, leveret: number, rateRef: { current: number }) {
+function useMotor(cfgNavn: string, fart: number, reg: Reg, hold: boolean, leveret: number, rateRef: { current: number }) {
   const [shown, setShown] = useState(0)
   const st = useRef({ clock: startClock() as Clock, shown: 0, aktiv: false, kum: 0, død: false, raf: 0 })
   st.current.kum = leveret
@@ -41,27 +46,28 @@ function useMotor(cfgNavn: string, fart: number, reg: Reg, leveret: number, rate
     if (s.aktiv || s.shown >= leveret) return
     s.aktiv = true
     s.clock.lastFrame = performance.now()
-    const cfg = { ...(KATALOG[cfgNavn] ?? {}), fart, fartRegulering: reg }
+    // H bærer selv hastigheden (hold.f); D og E skaleres via `fart` på den rate der bliver til tegn.
+    const cfg = hold ? holdCfg(fart) : { ...(KATALOG[cfgNavn] ?? {}), fart, fartRegulering: reg }
     const tik = (now: number) => {
       const cur = st.current
       if (cur.død) return
       const o = advance(cfg, cur.clock, now, cur.kum, cur.shown)
       cur.clock = o.clock; cur.shown += o.step
-      rateRef.current = o.clock.rate * fart // ordfaden følger den FAKTISKE visningshastighed
+      rateRef.current = o.clock.rate * (hold ? 1 : fart) // ordfaden følger den FAKTISKE visningshastighed
       if (o.step > 0) setShown(cur.shown)
       if (cur.shown < cur.kum) cur.raf = requestAnimationFrame(tik); else cur.aktiv = false
     }
     s.raf = requestAnimationFrame(tik)
-  }, [leveret, cfgNavn, fart, reg, rateRef])
+  }, [leveret, cfgNavn, fart, reg, hold, rateRef])
   return shown
 }
 
-function Strøm({ fuld, segmenter, leveret, alleLeveret, cfg, fart, reg, maal, levering, nu }: {
+function Strøm({ fuld, segmenter, leveret, alleLeveret, cfg, hold, fart, reg, maal, levering, nu }: {
   fuld: string; segmenter: ReturnType<typeof byggTekst>['segmenter']; leveret: number; alleLeveret: boolean
-  cfg: string; fart: number; reg: Reg; maal: boolean; levering: Levering[]; nu: number
+  cfg: string; hold: boolean; fart: number; reg: Reg; maal: boolean; levering: Levering[]; nu: number
 }) {
   const rateRef = useRef(0)
-  const vist = useMotor(cfg, fart, reg, leveret, rateRef)
+  const vist = useMotor(cfg, fart, reg, hold, leveret, rateRef)
   const wrapRef = useRef<HTMLDivElement>(null)
   const scrollRef = useRef<HTMLDivElement>(null)
   const klar = alleLeveret && vist >= leveret
@@ -104,7 +110,7 @@ function Strøm({ fuld, segmenter, leveret, alleLeveret, cfg, fart, reg, maal, l
 }
 
 function Lab() {
-  const [scenarieIx, setScenarieIx] = useState(2)
+  const [scenarieIx, setScenarieIx] = useState(7) // «Afsluttende besvarelse, jævn»: starter med det samme (de agentiske scenarier har op til 8 s serverlatens før første tegn)
   const scenarie = LAB_SCENARIER[scenarieIx]!
   const { tekst: fuld, segmenter } = useMemo(() => byggTekst(scenarie), [scenarie])
   const [variant, setVariant] = useState<V>('D')
@@ -150,7 +156,7 @@ function Lab() {
   const gem = (n: number) => {
     setScore(n)
     setListe((l) => [...l.filter((x) => !(x.scenarie === scenarie.navn && x.variant === VARIANTER[variant].navn && x.hastighed === brugt && x.regulering === reg)),
-      { scenarie: scenarie.navn, variant: VARIANTER[variant].navn, hastighed: Math.round(brugt * 100), regulering: reg, naturlighed: n }])
+      { scenarie: scenarie.navn, variant: VARIANTER[variant].navn, hastighed: Math.round(brugt * 100), regulering: VARIANTER[variant].hold ? 'n/a' : reg, naturlighed: n }])
   }
   const knap = { padding: '4px 12px' } as const
   const valg = (label: string, aktiv: boolean, klik: () => void, dis = false) => (
@@ -171,7 +177,7 @@ function Lab() {
           <div data-valg style={{ display: 'flex', flexWrap: 'wrap', gap: 14 }}>
             <span>Variant: {(Object.keys(VARIANTER) as V[]).map((v) => valg(VARIANTER[v].navn, variant === v, () => setVariant(v)))}</span>
             <span>Hastighed: {FARTER.map((f) => valg(`${Math.round(f * 100)} %`, hastighed === f, () => setHastighed(f), blind))}</span>
-            <span>Regulering: {valg('uændret', reg === 'uaendret', () => setReg('uaendret'))}{valg('afdæmpet', reg === 'afdaempet', () => setReg('afdaempet'))}</span>
+            <span>Regulering: {valg('uændret', reg === 'uaendret', () => setReg('uaendret'), variant === 'H')}{valg('afdæmpet', reg === 'afdaempet', () => setReg('afdaempet'), variant === 'H')}</span>
           </div>
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: 14, marginTop: 6, alignItems: 'center' }}>
             <label><input type="checkbox" checked={blind} onChange={(e) => setBlind(e.target.checked)} /> Blind hastighed (tilfældig af de tre, skjult)</label>
@@ -184,7 +190,7 @@ function Lab() {
           </div>
         </div>
         {kørsel > 0 && <Strøm key={`${kørsel}-${variant}-${brugt}-${reg}`} fuld={fuld} segmenter={segmenter} leveret={leveret} alleLeveret={alleLeveret}
-          cfg={VARIANTER[variant].cfg} fart={brugt} reg={reg} maal={maal} levering={levering} nu={nu} />}
+          cfg={VARIANTER[variant].cfg} hold={VARIANTER[variant].hold} fart={brugt} reg={reg} maal={maal} levering={levering} nu={nu} />}
       </div>
     </SettingsProvider>
   )

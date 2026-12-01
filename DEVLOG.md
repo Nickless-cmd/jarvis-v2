@@ -4,6 +4,8 @@
 **Afvigelse:** afvikling START (opacity < 0,9) +33 ms efter første synlige tegn (arkiv −15/0), fordi hans tal skete ved modtagelsen; sidste runde i `tanke-mellem` 7608 mod 7448 (slutsvarets synlige tegn kommer senere end modtagelsen). Data: `docs/audits/data/2026-12-01-overdragelse-sammenligning/`.
 **Test:** Desk 504 filer/3886 tests bestået, **3 fejler identisk på `origin/main` (e5ede9d4f)** (Jarvis' working-step-ændring); tsc rent. Chromium: invarianterne I1–I4 grønne i 21 kørsler. Python: se nedenfor.
 
+**Python-klassificering:** en fuld kørsel på `origin/main` (`e5ede9d4f`) giver præcis samme 69 fejl som branchen (68+1, tom sæt-differens). De 8 der består i isolation er tilstandsafhængige i den fulde kørsel og reproducerbare på main; ejerskabet af de 69 er ikke overtaget.
+
 ## 2026-12-01 — Rundeidentitet: server-trace, fuld suite og koordinering med Jarvis
 
 **Server-trace optaget (isoleret):** frisk sandbox-config (egen `database_url`), `bwrap` med skrivebeskyttet filsystem undtagen sandbox, preflight før modelkaldet (stier i sandbox, skrivning til levende runtime/DB afvist), ét ægte DeepSeek-kald, to optagelser (`start_visible_run`+translator med ægte timing; den rigtige rute med persistens). Live og gemt har **samme `round_key` pr. blok**; Chromium: én rundenode for tænkning+tekst+kald, ingen remount, aktiv 2,65 s. Sandbox-nøgler slettet bagefter; den levende runtime er urørt.

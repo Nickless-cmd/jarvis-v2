@@ -4,6 +4,8 @@
 - **Deviation:** fade START (opacity < 0.9) is +33 ms after the first visible character (archive -15/0, which was reception-timed); last round in `tanke-mellem` 7608 vs 7448 (the final answer's first visible character comes after reception).
 - **Tests:** Desk 504 files/3886 passed, **3 fail identically on `origin/main` (e5ede9d4f)**; tsc clean; Chromium invariants green (21 runs).
 
+- **Python classification:** a full run on `origin/main` (`e5ede9d4f`) gives exactly the same 69 failures as the branch (68+1, empty set difference). The 8 that pass in isolation are state-dependent in the full run and reproducible on main; ownership of the 69 is not taken over.
+
 ## 2026-12-01 — Round identity: server trace, full suite, coordination with Jarvis
 
 - **Isolated server trace recorded:** fresh sandbox config, read-only `bwrap`, preflight before the model call, one real DeepSeek call, two recordings (translator with real timing; the real route with persistence). Live and persisted carry the **same `round_key` per block**; Chromium shows one round node for thinking+text+call, no remount. Sandbox keys deleted; live runtime untouched.

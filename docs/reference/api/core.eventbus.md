@@ -61,10 +61,11 @@ _Krydsproces-relæ: events fra den ANDEN proces når de lokale abonnenter._
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| function | `relae_en_gang` | `(bus, sidste_id, *, limit=…)` | Én poll. Returnerer (ny sidste_id, antal leveret). | [src](../../../core/eventbus/krydsproces.py#L44) |
-| function | `_nyeste_id` | `(bus)` | — | [src](../../../core/eventbus/krydsproces.py#L57) |
-| function | `_loop` | `(bus)` | — | [src](../../../core/eventbus/krydsproces.py#L62) |
-| function | `start_relae` | `(bus=…)` | Idempotent. Startes i den proces hvor lytterne bor (runtime). | [src](../../../core/eventbus/krydsproces.py#L73) |
+| function | `relae_en_gang` | `(bus, sidste_id, *, limit=…)` | Én poll. Returnerer (ny sidste_id, antal leveret). | [src](../../../core/eventbus/krydsproces.py#L54) |
+| function | `_nyeste_id` | `(bus)` | — | [src](../../../core/eventbus/krydsproces.py#L67) |
+| function | `_loop` | `(bus)` | — | [src](../../../core/eventbus/krydsproces.py#L72) |
+| function | `relae_stats` | `()` | «Tabte relæet noget ved opstart?» som et tal, ikke en eftersøgning. | [src](../../../core/eventbus/krydsproces.py#L88) |
+| function | `start_relae` | `(bus=…)` | Idempotent. Startes i den proces hvor lytterne bor (runtime). | [src](../../../core/eventbus/krydsproces.py#L103) |
 
 ## `core/eventbus/publish_scan.py`
 _Find hvert publish-kald med en familie.navn-literal — statisk, uden at koere noget._

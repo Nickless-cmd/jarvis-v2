@@ -609,11 +609,18 @@ def generate_learning_curriculum() -> dict[str, object]:
             import json as _json
             mistakes = _json.loads(str(pv.get("recurring_mistakes") or "[]"))
             for mistake in mistakes[:2]:
+                # MÅLT 1/12-2026: 18 af 20 poster i den levende vektor er over
+                # 180 tegn, og postens pointe ligger SIDST («…blev stående som
+                # svarets afslutning, ikke et fund»). Klippet ved 180 uden
+                # markering gav et læringsmål der SÅ komplet ud — syv autonome
+                # runs i dag startede fra en halv sætning. Målet bærer nu HELE
+                # posten; kun visningen (`focus`) klippes.
+                hel = str(mistake or "").strip()
                 curriculum.append({
-                    "focus": _klip_ord_graense(mistake),
-                    "domain": normaliser_fejl_til_domaene(mistake),
+                    "focus": _klip_ord_graense(hel),
+                    "domain": normaliser_fejl_til_domaene(hel),
                     "type": "mistake_pattern",
-                    "suggestion": f"Undgå: {_klip_ord_graense(mistake)}",
+                    "suggestion": f"Undgå: {hel}",
                     "priority": 0.7,
                 })
     except Exception as exc:
@@ -680,21 +687,27 @@ def _curriculum_summary(
             "afsluttede eksperimenter at bygge paa")
 
 
-def _klip_ord_graense(tekst: object, loft: int = 180) -> str:
+def _klip_ord_graense(tekst: object, loft: int = 180, marker: str = "") -> str:
     """Klip ved ORD-grænse, ikke midt i ordet.
 
     Målt 20/11-2026: `mistake[:60]` klippede læringsmål midt i et ord
     («ud fra proce») — målet mistede netop de ord der bar meningen, og
     task'en kunne ikke arbejdes med konkret. Alle 5 seneste
     curriculum-focus-task'er i runtime_tasks var klippet ved oprettelse.
+
+    `marker` tilføjes KUN når der faktisk klippes (målt 1/12-2026): et klip
+    uden markering ser komplet ud, og den der læser det kan ikke se at
+    pointen ligger i det der mangler. Samme fejlklasse som det klippede
+    preview der blev læst som «den ægte slutning» (5e5f1dc78). Standard er
+    tom, så visnings-kald er byte-identiske med før.
     """
     s = str(tekst or "").strip()
     if len(s) <= loft:
         return s
     afkortet = s[:loft]
-    if " " not in afkortet:
-        return afkortet
-    return afkortet.rsplit(" ", 1)[0]
+    if " " in afkortet:
+        afkortet = afkortet.rsplit(" ", 1)[0]
+    return afkortet + marker
 
 
 def observe_recent_visible_runs_for_self_experiments(
@@ -854,7 +867,11 @@ def materialize_learning_curriculum_tasks(
         priority = _curriculum_priority(float(item.get("priority") or 0.0))
         task = runtime_tasks.create_task(
             kind="curriculum-focus",
-            goal=_klip_ord_graense(suggestion, 240),
+            # 240 klippede IGEN efter leddet ovenfor (posterne er op til 283
+            # tegn), så målet blev halvt to steder i træk. Nu bærer `goal` hele
+            # teksten, og et eventuelt klip ER markeret — et klippet mål der ser
+            # komplet ud er samme fejlklasse som det klippede preview.
+            goal=_klip_ord_graense(suggestion, 600, marker=" … [afkortet]"),
             origin=origin,
             # scope er DOMÆNENØGLEN som koblingen løfter/sænker i
             # confidence_by_domain — aldrig den rå fejlbeskrivelse.

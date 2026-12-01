@@ -138,6 +138,43 @@ def test_curriculum_laeringsmaal_baerer_hele_meningen(monkeypatch):
     )
 
 
+def test_laeringsmaalet_baerer_hele_postens_sidste_ord(monkeypatch):
+    """Målt 1/12-2026: 18 af 20 poster er over 180 tegn, og pointen ligger SIDST.
+
+    Klippet ved 180 uden markering gav et mål der SÅ komplet ud
+    («…— henvisningen blev»), og `create_task` klippede igen ved 240. Syv
+    autonome runs i dag startede fra den halve sætning. Målet skal bære
+    posten til ende — også når pointen står i de sidste ord.
+    """
+    import json
+
+    import core.services.self_experiments as SE
+
+    post = (
+        "Sluttede med at henvise til at det er den eneste måling der kan "
+        "skelne «værnet virker» fra «værnet står i filen», i stedet for at "
+        "have lagt selve målingen frem — henvisningen blev stående som "
+        "svarets afslutning, ikke et fund."
+    )
+    assert len(post) > 180, "testposten skal være lang nok til at blive klippet"
+
+    monkeypatch.setattr(
+        "core.runtime.db.get_latest_cognitive_personality_vector",
+        lambda: {
+            "confidence_by_domain": json.dumps({}),
+            "recurring_mistakes": json.dumps([post]),
+        },
+    )
+    flade = SE.generate_learning_curriculum()
+    mistak = [c for c in flade["curriculum"] if c["type"] == "mistake_pattern"]
+    assert mistak, "læringsmålet mangler i planen"
+
+    suggestion = mistak[0]["suggestion"]
+    assert suggestion.endswith(post[-20:]), (
+        f"målet slutter før posten gør: «{suggestion[-40:]}»"
+    )
+
+
 # ── Læringsplanen var et fast punkt (20/11-2026) ─────────────────────────────
 
 

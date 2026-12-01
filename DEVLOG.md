@@ -1,3 +1,10 @@
+## 2026-12-01 — Måling: rundens livscyklus mod dens visuelle fremkomst, med thinking-blokke (ingen rettelse)
+
+**H 80 % uændret, ingen produktionsfil, ingen acceleration, ingen delays.** `codeVisibleBlocks` skærer det array transkriptet får ved første ufærdige tekst, så kald, tænkning og tekst efter den er *ikke til stede* for rundelinjen; runtime-livscyklussen i reduceren er hel (`tool_use.status`, `roundComplete`), men transkriptet ser den først ved frigivelsen, i bunker og i den tilstand den da har.
+**MÅLT** (7 scripts × ingen/code/h80/chat): med H 80 % ses kun runde 0 aktiv (seks af syv scripts); senere runder fødes `settling`/`settled`, 2,8–6,2 s efter sandhedens start. Tænkning er usynlig mens den sker (3000 af 4500 ms uden aktiv linje). Referencen uden pacing viser den aktive fase (~1,6–2,5 s).
+**IDENTITET:** `roundId` sættes aldrig af reduceren (HEAD og origin/main), så `starterNyRunde` er død: to kald uden tekst imellem er én rundelinje (4 kald → 2 noder). Tekst før første kald er «svar» og flytter til folden når kaldet kommer (−12,2 px i én frame, også uden pacing); en tænkning efter den smelter ind i første runde og er usynlig 1,5 s selv uden pacing.
+**ÅBENT:** fire designspørgsmål (aktiv fase når egen syntese venter; tænkning under rulning; to kald uden tekst; tekst før første kald). Dokument: `docs/audits/2026-12-01-rundeliv-maaling.md`.
+
 ## 2026-12-01 — Valgt: H (fastholdt tempo) ved 80 %; afprøvet i den komplette Code Mode-præsentation
 
 **Valgt af Bjørn efter visuel afprøvning:** fast tempo ved 80 %, med den eksisterende bløde ordanimation. Konfigurationen er frosset (`valgt.mjs`, `docs/audits/2026-12-01-pacer-valgt-h80.md`, golden-spor for ti scenarier; `--tjek` fejler hvis motoren ændres).

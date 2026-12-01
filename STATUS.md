@@ -1,3 +1,10 @@
+## 2026-12-01 — Measurement: round lifecycle vs visual emergence, with thinking blocks (no fix)
+
+- **H 80 % unchanged; no production file, no pacer acceleration, no artificial delays.** `codeVisibleBlocks` cuts the array the transcript receives at the first unfinished text, so tool calls, thinking and text after it are absent for the round line. Runtime lifecycle in the reducer is intact; the transcript sees it at release, in bunches, in whatever state it then has.
+- **Measured** (7 scripts x none/code/h80/chat): with H 80 % only round 0 is seen active (six of seven scripts); later rounds are born settling/settled 2.8-6.2 s after the truth. Thinking is invisible while it happens (3000 of 4500 ms without an active line). The no-pacing reference shows the active phase (~1.6-2.5 s).
+- **Identity:** the reducer never sets `roundId` (HEAD and origin/main), so `starterNyRunde` is dead: two calls without text between share one round line (4 calls -> 2 nodes). Text before the first call is "answer" and moves to the fold when the call arrives (-12.2 px in one frame, also without pacing); thinking after it merges into the first round and is invisible for 1.5 s even without pacing.
+- **Open:** four design questions. Doc: `docs/audits/2026-12-01-rundeliv-maaling.md`.
+
 ## 2026-12-01 — Chosen: H (hold tempo) at 80 %; tried in the complete Code Mode presentation
 
 - **Chosen by Bjørn after visual trial:** constant tempo at 80 %, keeping the existing soft word animation. Configuration frozen (`valgt.mjs`, `docs/audits/2026-12-01-pacer-valgt-h80.md`, golden traces for ten scenarios; `--tjek` fails if the engine changes).

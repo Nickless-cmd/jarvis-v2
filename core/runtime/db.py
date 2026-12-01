@@ -422,6 +422,14 @@ from core.runtime.db_runtime_tasks import (  # noqa: E402,F401
 )
 
 
+# --- Curriculum run attempts (intervention -> execution attempt, fase 1) ---
+from core.runtime.db_curriculum_attempts import (  # noqa: E402,F401
+    record_attempt as record_curriculum_attempt,
+    list_attempts as list_curriculum_attempts,
+    attempt_count as curriculum_attempt_count,
+)
+
+
 # --- Runtime flows (split into db_runtime_flows.py per boy scout rule) ---
 from core.runtime.db_runtime_flows import (  # noqa: E402,F401
     ensure_runtime_flows_tables,

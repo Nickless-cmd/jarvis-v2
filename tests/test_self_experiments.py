@@ -255,6 +255,95 @@ def test_dedup_blokerer_stadig_et_friskt_domaene(isolated_runtime):
     )
 
 
+def test_dedup_blokerer_en_aktiv_running_task_uanset_alder(isolated_runtime):
+    """En `running`-task med GYLDIG lease blokerer uanset `created_at`-alder.
+
+    Skelnen mellem alder og livscyklustilstand (1/12-2026): et rent
+    aldersvindue ville duplikere en legitim kørsel der blot har taget længere
+    end vinduet. En aktiv lease er bevis på at nogen arbejder på domænet NU —
+    den skal blokere, selv om `created_at` er ældre end vinduet.
+    """
+    from datetime import UTC, datetime, timedelta
+
+    import core.services.self_experiments as SE
+    from core.services.self_experiments import materialize_learning_curriculum_tasks
+
+    _nulstil_cache()
+    isolated_runtime.db.upsert_cognitive_personality_vector(
+        confidence_by_domain=json.dumps({"desk render capabilities": 0.32}),
+        recurring_mistakes=json.dumps([]),
+    )
+
+    nu = datetime.now(UTC)
+    gammel = nu - timedelta(seconds=SE.CURRICULUM_DEDUP_WINDOW_SECONDS + 3600)
+    isolated_runtime.db.create_runtime_task(
+        task_id="task-runn-gyldig",
+        kind="curriculum-focus",
+        origin="heartbeat:curriculum",
+        status="queued",
+        goal="Bliv bedre til desk render capabilities",
+        scope="desk render capabilities",
+        priority="medium",
+        created_at=gammel.isoformat(),
+        updated_at=gammel.isoformat(),
+    )
+    # Claim → running med en lease der udløber 15 min efter `nu` (gyldig nu).
+    claimed = isolated_runtime.db.claim_runtime_task(
+        "task-runn-gyldig", owner="worker", updated_at=nu.isoformat()
+    )
+    assert claimed and claimed["status"] == "running"
+
+    ud = materialize_learning_curriculum_tasks(limit=3, now=nu)
+    assert int(ud["created"]) == 0, (
+        "en aktiv running-task med gyldig lease blev duplikeret — dedupen "
+        "blander alder og livscyklustilstand sammen"
+    )
+
+
+def test_dedup_blokerer_ikke_en_running_task_med_udloebet_lease(isolated_runtime):
+    """En `running`-task med UDLØBET lease er død og blokerer ikke sit domæne.
+
+    Reaperen requeuer den, men indtil da står den stadig `running`. En gyldig
+    lease er hele forskellen på aktivt arbejde og en død række — alderen alene
+    kan ikke bære den skelnen i nogen retning.
+    """
+    from datetime import UTC, datetime, timedelta
+
+    import core.services.self_experiments as SE
+    from core.services.self_experiments import materialize_learning_curriculum_tasks
+
+    _nulstil_cache()
+    isolated_runtime.db.upsert_cognitive_personality_vector(
+        confidence_by_domain=json.dumps({"desk render capabilities": 0.32}),
+        recurring_mistakes=json.dumps([]),
+    )
+
+    nu = datetime.now(UTC)
+    gammel = nu - timedelta(seconds=SE.CURRICULUM_DEDUP_WINDOW_SECONDS + 3600)
+    isolated_runtime.db.create_runtime_task(
+        task_id="task-runn-udloebet",
+        kind="curriculum-focus",
+        origin="heartbeat:curriculum",
+        status="queued",
+        goal="Bliv bedre til desk render capabilities",
+        scope="desk render capabilities",
+        priority="medium",
+        created_at=gammel.isoformat(),
+        updated_at=gammel.isoformat(),
+    )
+    # Claim med `updated_at=gammel` → lease udløb for længe siden.
+    claimed = isolated_runtime.db.claim_runtime_task(
+        "task-runn-udloebet", owner="worker", updated_at=gammel.isoformat()
+    )
+    assert claimed and claimed["status"] == "running"
+
+    ud = materialize_learning_curriculum_tasks(limit=3, now=nu)
+    assert int(ud["created"]) >= 1, (
+        "en running-task med udløbet lease blokerede domænet — den er død og "
+        "skal ikke låse læringsmålet"
+    )
+
+
 # ── En konstant er ikke en svaghed (20/11-2026) ───────────────────────────────
 
 

@@ -152,6 +152,48 @@ Tag `accept-kandidat-rundeidentitet` = c17f02ecf (frosset). Gren `claude/visuel-
   `MarkdownRenderer.codeFodnoter.test.tsx`, present on `origin/main` with zero tracked changes. Not investigated.
 - Not pushed, not merged. No production file changed. Details: `docs/audits/2026-12-01-code-kontinuitet-baseline.md`.
 ## 2026-12-01 — Sonnets rundemodel: `runtimeBlokke=paced` blander tilstand og fremkomst (read-only undersøgelse)
+## 2026-12-01 — Phase 1 implemented: intervention → attempt link is durable
+
+**Phase 1 of 5. Phases 2–5 are design direction, not mandate.**
+
+- **Gap closed.** The `task → run_id` link existed **only on the failure path** (`visible_autonomous_run.py:599`). On success nothing was persisted. `artifact_ref` = `run:work:<task_id>` is a task id with a run prefix, not a run identity.
+- **New relation, not a field.** `core/runtime/db_curriculum_attempts.py` → `curriculum_run_attempts`, keyed `(task_id, run_id)`. Attempts are **append-only**: a retry adds a row, never rewrites an older one. `UNIQUE` + `INSERT OR IGNORE` makes repeated callbacks idempotent and keeps the original `started_at`.
+- **`artifact_ref` and `origin_ref` untouched.** Verified first: one producer, one test reader, **no UI reader**. `origin_ref` keeps its heartbeat-run meaning; `run_id_aliases` (wrapper→inner) was rejected as a carrier because it would make `konflikter()` report false breaches.
+- **Written at birth.** `started_callback` fires synchronously when the run is created — before the worker thread does anything — so a crash right after cannot leave a running run without a trace.
+- **Three-valued contract.** `record_attempt` returns `created` / `existing` / `failed`. A bool would melt a duplicate and a **missing** connection together and make a lost link silent.
+- **Success semantics preserved.** `succeeded` still means *dispatch succeeded*. It stays true even when the link is missing — `blocked` would be a lie about a running run. The summary instead says `… forbindelsen mangler …`.
+- **Observable before it influences anything.** `/mc/learning-curriculum` returns `interventions[]` with each task's attempts; a task **without** attempts is shown with an empty list, so a missing link is visible.
+- **No backfill.** Historical tasks have no verifiable run identity; assigning one by inference would be an invented identity.
+- **Verification:** 13 new regression tests (7 relation + 6 handler), positive and negative. `38 passed` across `test_task_worker.py` + `test_curriculum_attempts.py`.
+- **Pre-existing, not touched:** `visible_runs_outcomes.py:1110` binds `connect` at module level, so the `outcome-persist-autonomous` thread can reach the production DB during tests. Its own change.
+
+## 2026-12-01 — Fire præmisser verificeret: modellen er revideret
+
+**Ingen produktionsændringer.** Verifikation af præmisserne bag den fremlagte model. To af dem væltede modellen.
+
+- **Beholder ≠ producent.** `emergent_patterns` produceres kun af `detect_and_score_patterns`, og indholdet kommer fra `_detect_candidates` — **fire hårdkodede detektorer** (`emergence.py:181-263`). Ingen registrerings-API. Fem rækker = fire detektorer + **én testrække** (`pattern:test`, conf 0,72) der aldrig blev ryddet op.
+- **`evaluation_count` er en kørsels-tæller.** INSERT sætter den til 1; hver detektor-kørsel gør +1. Min gate `evaluation_count = 0` kan derfor **aldrig blive sand** — uopfyldelig fra fødslen. `evidence_count` er et øjeblikstal der overskrives, ikke en akkumulerende beholder.
+- **Gaten var samme fejlklasse som dedup-blokeringen.** En curriculum-pattern har ingen detektor, så stale-gennemgangen (der kun ser `upgraded`) rører den aldrig. Status kunne aldrig ændre sig.
+- **`origin_ref` bærer heartbeat-run-id**, ikke domæne — og feltet blev allerede omdøbt én gang (`run_id → origin_ref`, `db_runtime_tasks.py:13`). Ingen UNIQUE, ingen idempotency. Semantikken må ikke overskrives.
+- **Koblingen `task → run_id` findes kun på fejlvejen.** `source_id=task_id or run.run_id` står i `report_background_outcome`-grenen (`visible_autonomous_run.py:599`). Ved succes persisteres intet. `artifact_ref` er `run:work:<task_id>` — bygget af task-id, ikke det faktiske run-id.
+- **Interventionsidentiteten findes allerede:** de otte `slutter-uden-evidens`-rækker er otte særskilte interventioner med hver sin `task_id`, `goal`, `created_at`.
+- **Dommeren dømmer ikke indhold.** 121 `post_run_outcome` 1/12 siger alle «Run … ended completed». De 20 `completed` + 1 `interrupted` er derfor kun *potentielle* eksponeringer; fejlraten kan ikke beregnes.
+- **Populationen er fem dage, ikke tredive:** 42 tasks på 11/11 (3), 16/11 (2), 20/11 (26), 23/11 (3), 1/12 (8) — syv døgn uden en enkelt task (24/11–30/11). 20/11's 26 kan ikke komme fra én fyr (`limit=3`).
+- **Forbrug:** 7 døgn 83 autonome runs / 72,36 mio input / **3,8687 USD**; 30 døgn 621 runs / 161,64 mio input / **9,76 USD**. Curriculum-andelen er kun sikker for 1/12: 8 af 21 runs, 0,583 USD ≈ **50 % af dagens autonome forbrug**. For 20/11 kan den ikke isoleres — attributionen er delvis.
+- **Revideret model (ikke bygget):** (1) `task_id` som interventionsnøgle uændret; (2) `artifact_ref` bærer det faktiske `run_id` via `started_callback`; (3) domæneniveau via en **femte detektor** der genbruger producent + apophenia + stale-gennemgang; (4) interventionsniveau via `runtime_self_review_outcomes` med `canonical_key=curriculum:<task_id>`; (5) ingen gate på `evaluation_count` — i stedet en udfaldspost med et absolut loft, så manglende evaluator ikke sejrer over manglende evidens.
+
+## 2026-12-01 — Læringssløjfen er åben: mekanismerne findes, integrationen mangler
+
+**Ingen produktionsændringer.** Tværgående undersøgelse af curriculumet som læringssystem.
+
+- **Case `slutter-uden-evidens`:** otte tasks 1/12, fem goals identiske ord for ord. Alle `succeeded` — men `succeeded` meldes ved **fødsel** (`start_autonomous_run` returnerer sandt), ikke ved afslutning. Bevidst dispatch-kontrakt, forkert navn.
+- **Rettelse af forrige konklusion:** de otte runs producerede arbejde. 222 `runtime_action_outcomes` på præcis otte run_ids; 20 `completed` + 1 `interrupted` i `visible_runs`. Den tomme `chat_messages`-session var en målefejl.
+- **Forbrug, attribueret:** syv runs = 122 modelkald, 7.576.136 input / 179.194 output tokens, **0,583 USD**. Curriculumet er ~15 % af det autonome forbrug (3,87 USD/7d) og ~1 % af det samlede (57,08 USD/7d). Retningsproblem, ikke omkostningsproblem.
+- **Mekanisme vs. integration:** alle otte efterspurgte mekanismer findes på nær `recurring_mistakes` (tabellen eksisterer ikke). `emergent_patterns` har allerede `evidence_count`, `evaluation_count`, `confounders_json`, `competing_explanations_json` — og er med **5 rækker** den mindst brugte i basen.
+- **Fejlraten kan ikke beregnes:** 21 autonome runs og 120 `post_run_outcome` 1/12 er eksponeringerne, men fejlklassen registreres intet sted som målbar klasse (1 af 8.154 outcomes nævner evidens, 0 af 1.046 vektorer bærer domænet). Uden nævner er et fald korrelation, ikke effekt.
+- **Identiteten findes halvt:** `task → run` via `source_id`, `run → wrapper` via `run_id_aliases` (330). `domæne → intervention` findes **ikke** som vedvarende reference.
+- **Mindst mulig model (fremlagt, ikke bygget):** nul nye tabeller. `origin_ref` bærer `domain:<nøgle>`, `emergent_patterns` bærer evalueringen, og `_task_er_frisk_nok` gater på `status`/`evaluation_count` i stedet for alder alene.
+
 ## 2026-12-01 — Curriculum-dedupen er tidsbaseret, ikke evig
 
 - **Dedupen var evig.** `existing_keys` talte ALLE `queued`/`running` curriculum-focus-tasks uanset alder — en fastlåst task (målt: otte tasks siden 30/10, ≈489 timer) låste domænet permanent.

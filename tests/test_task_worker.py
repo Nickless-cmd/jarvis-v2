@@ -600,3 +600,113 @@ def test_callbacken_sender_run_id_videre_til_bevis_porten(isolated_runtime, monk
     cb = task_worker._make_curriculum_completion_callback("adherence-analyse", "mål x")
     cb(outcome="completed", session_id="s1", visible_run_id="autonomous-abc")
     assert set_metode["run_id"] == "autonomous-abc"
+
+
+def test_curriculum_focus_registrerer_forsoeg_med_faktisk_run_id(
+    isolated_runtime, monkeypatch
+) -> None:
+    """Forbindelsen intervention → run skal være varig, med det FAKTISKE run-id.
+
+    Målt 1/12-2026: ved succes blev koblingen aldrig persisteret. `artifact_ref`
+    er `run:work:<task_id>` — et task-id med run-præfiks, ikke en
+    run-identitet. Fase 1 lukker det hul via `started_callback`.
+    """
+    import core.services.visible_autonomous_run as var
+    from core.runtime import db_curriculum_attempts as attempts
+
+    runtime_tasks, task_worker = _import_modules()
+
+    def _fake_start(message, **kw):
+        cb = kw.get("started_callback")
+        if cb is not None:
+            cb(visible_run_id="autonomous-real", session_id="s-1")
+        return True
+
+    monkeypatch.setattr(var, "start_autonomous_run", _fake_start)
+    t = runtime_tasks.create_task(
+        kind="curriculum-focus",
+        goal="Undgå: sluttede uden evidens",
+        origin="test",
+        scope="slutter-uden-evidens",
+    )
+
+    task_worker.tick_task_worker(budget=1)
+
+    got = runtime_tasks.get_task(t["task_id"])
+    assert got["status"] == "succeeded"
+    raekker = attempts.list_attempts(task_id=t["task_id"])
+    assert len(raekker) == 1
+    assert raekker[0]["run_id"] == "autonomous-real"
+    assert raekker[0]["domain"] == "slutter-uden-evidens"
+    assert "autonomous-real" in got["result_summary"]
+
+
+def test_afvist_run_giver_ingen_forsoegsraekke(isolated_runtime, monkeypatch) -> None:
+    """Et run der aldrig blev født må ikke efterlade et forsøg.
+
+    Ellers ville forbindelsen pege på en kørsel der ikke findes — en opfundet
+    identitet.
+    """
+    import core.services.visible_autonomous_run as var
+    from core.runtime import db_curriculum_attempts as attempts
+
+    runtime_tasks, task_worker = _import_modules()
+    monkeypatch.setattr(var, "start_autonomous_run", lambda *a, **k: False)
+    t = runtime_tasks.create_task(
+        kind="curriculum-focus", goal="x", origin="test", scope="dom"
+    )
+
+    task_worker.tick_task_worker(budget=1)
+
+    got = runtime_tasks.get_task(t["task_id"])
+    assert got["status"] == "blocked"
+    assert attempts.list_attempts(task_id=t["task_id"]) == []
+
+
+def test_run_uden_callback_goer_manglende_forbindelse_synlig(
+    isolated_runtime, monkeypatch
+) -> None:
+    """Dispatch-succes uden run-identitet er stadig succes — men ikke tavs.
+
+    Runnet kører, så `blocked` ville være en løgn. Til gengæld må den manglende
+    forbindelse ikke forsvinde: uden run-id findes intet at evaluere senere.
+    """
+    import core.services.visible_autonomous_run as var
+
+    runtime_tasks, task_worker = _import_modules()
+    monkeypatch.setattr(var, "start_autonomous_run", lambda *a, **k: True)
+    t = runtime_tasks.create_task(
+        kind="curriculum-focus", goal="y", origin="test", scope="dom"
+    )
+
+    task_worker.tick_task_worker(budget=1)
+
+    got = runtime_tasks.get_task(t["task_id"])
+    assert got["status"] == "succeeded"
+    assert "forbindelsen mangler" in got["result_summary"]
+
+
+def test_registreringsfejl_goer_forbindelsen_synlig(isolated_runtime, monkeypatch) -> None:
+    """En teknisk fejl i registreringen må ikke se ud som en etableret forbindelse."""
+    import core.services.visible_autonomous_run as var
+    from core.runtime import db_curriculum_attempts as attempts
+
+    runtime_tasks, task_worker = _import_modules()
+
+    def _fake_start(message, **kw):
+        cb = kw.get("started_callback")
+        if cb is not None:
+            cb(visible_run_id="autonomous-x", session_id="s")
+        return True
+
+    monkeypatch.setattr(var, "start_autonomous_run", _fake_start)
+    monkeypatch.setattr(attempts, "record_attempt", lambda *a, **k: "failed")
+    t = runtime_tasks.create_task(
+        kind="curriculum-focus", goal="z", origin="test", scope="dom"
+    )
+
+    task_worker.tick_task_worker(budget=1)
+
+    got = runtime_tasks.get_task(t["task_id"])
+    assert got["status"] == "succeeded"
+    assert "forbindelsen mangler" in got["result_summary"]

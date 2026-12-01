@@ -81,6 +81,38 @@ def test_kravet_naar_chatten_og_ikke_code_mode() -> None:
     assert "vaelg_flade" not in _code_prompt(message="ret koden")
 
 
+def test_praesentationskravene_staar_foerst_i_niveau_4() -> None:
+    """Fire krav foran fladetyperne — ellers læses niveau 4 som et menukort.
+
+    Målt 1/12-2026: niveau 4 var en API-reference. Den sagde hvilke typer der
+    findes og hvornår fladen «ikke er valgfri», men intet om at formen skal
+    vælges efter brugerens opgave, at en flade ikke må kunne fjernes uden tab,
+    at kompleksitet skal tjene et formål, eller at en flade ikke må se sikrere
+    ud end evidensen bag den. Uden de fire læses resten som en opfordring til
+    at bruge flest mulige typer.
+    """
+    from core.services.chat_response_policy import CHAT_PRESENTATION_PRINCIPLES
+
+    for krav in (
+        "FORSTÅ FØRST, VÆLG SÅ",
+        "KOMPONÉR, DEKORÉR IKKE",
+        "KOMPLEKSITET SKAL TJENE ET FORMÅL",
+        "FLADEN MÅ IKKE LYVE",
+    ):
+        assert krav in CHAT_PRESENTATION_PRINCIPLES, krav
+
+    # Lean-transformen splitter på tomme linjer og bevarer kun blokke hvis
+    # første linje matcher et præfiks — en tom linje internt river blokken
+    # midt over i værktøjsrunder.
+    assert "\n\n" not in CHAT_PRESENTATION_PRINCIPLES
+
+    chat = _chat_prompt(message="hvordan ser det ud")
+    assert CHAT_PRESENTATION_PRINCIPLES in chat
+    # Rækkefølgen er reglen: kravene styrer typelisten, ikke omvendt.
+    assert chat.index("Fire krav styrer") < chat.index("Gyldige typer:")
+    assert CHAT_PRESENTATION_PRINCIPLES not in _code_prompt(message="ret koden")
+
+
 def test_chat_core_har_proportionalitet_uden_psykoanalyse() -> None:
     engagement = " ".join(CHAT_ENGAGEMENT_CORE.lower().split())
     format_core = " ".join(CHAT_FORMAT_CORE.lower().split())

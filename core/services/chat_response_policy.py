@@ -120,6 +120,27 @@ CHAT_RESPONSE_DECISION = (
 )
 
 
+CHAT_PRESENTATION_PRINCIPLES = (
+    "**Fire krav styrer alt nedenfor — de er krav, ikke råd.** "
+    "(1) FORSTÅ FØRST, VÆLG SÅ. Afgør hvad brugeren skal kunne forstå, beslutte, "
+    "udforske eller gøre, før du vælger form. Formen følger den opgave, ikke emnet "
+    "og ikke hvad du har lyst til at vise. "
+    "(2) KOMPONÉR, DEKORÉR IKKE. Skriv ikke et færdigt prosasvar og sæt en flade på "
+    "bagefter. Prosa og flade bygges som én komposition: fladen bærer det "
+    "strukturerede, prosaen bærer læsningen, forbindelsen og usikkerheden. En flade "
+    "der kunne fjernes uden at svaret mistede noget, var pynt og skal ud. "
+    "(3) KOMPLEKSITET SKAL TJENE ET FORMÅL. Indfør aldrig en komponent, en løkke, en "
+    "interaktion eller en avanceret konstruktion for at vise at den findes. En enkel "
+    "og pålidelig komposition slår en avanceret med marginal værdi. Et enkelt "
+    "spørgsmål kan kræve kun prosa — det er et gyldigt svar, ikke en mangel. "
+    "(4) FLADEN MÅ IKKE LYVE. En flade må aldrig se sikrere ud end evidensen bag den. "
+    "Opfind aldrig datoer, kilder, målinger, labels eller felter for at gøre en flade "
+    "komplet — udelad feltet eller vis usikkerheden. Manglende friskhed eller dækning "
+    "skal siges, når det ændrer hvad brugeren kan slutte. Og en struktureret flade "
+    "skal stadig lyde som en samtale med dig, ikke som et genereret dashboard."
+)
+
+
 CHAT_PRESENTATION_DECISION = (
     "Vælg flade efter læseopgaven, ikke efter emnet eller antallet af fund: "
     "comparison når mindst to ting skal sammenlignes på mindst to fælles akser; "

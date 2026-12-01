@@ -44,7 +44,7 @@ export const SCRIPTS = {
   'kun-tanke': [tanke(1500), hurtig(110), tanke(1500), hurtig(110), finale],
 }
 
-const [, , navn, pace, ud] = process.argv
+const [, , navn, pace, ud, rkArg] = process.argv // 5. argument `rk` = autoritativ rundeidentitet (se kontinuitet.tsx)
 if (!SCRIPTS[navn] || !['ingen', 'code', 'h80', 'chat'].includes(pace) || !ud) {
   console.error('brug: rundeliv.kor.mjs <' + Object.keys(SCRIPTS).join('|') + '> <ingen|code|h80|chat> <ud.json>')
   process.exit(2)
@@ -54,10 +54,10 @@ const b = await chromium.launch(process.env.CH ? { executablePath: process.env.C
 const p = await b.newPage({ viewport: { width: 900, height: 800 } })
 const fejl = []
 p.on('pageerror', (e) => fejl.push(String(e).slice(0, 300)))
-await p.goto(`${url}?pace=${pace}&h=${process.env.KONT_H ?? 420}&hist=${process.env.KONT_HIST ?? 1200}`, { waitUntil: 'networkidle' })
+await p.goto(`${url}?pace=${pace}${rkArg === 'rk' ? '&rk=1' : ''}&h=${process.env.KONT_H ?? 420}&hist=${process.env.KONT_HIST ?? 1200}`, { waitUntil: 'networkidle' })
 await p.waitForSelector('#scroll')
 await p.evaluate((s) => window.__spil(s), SCRIPTS[navn])
 const dump = await p.evaluate(() => window.__dump())
-writeFileSync(ud, JSON.stringify({ meta: { script: navn, pace, maalt: new Date().toISOString() }, spec: navn, ...dump, fejl }))
+writeFileSync(ud, JSON.stringify({ meta: { script: navn, pace, rk: rkArg === 'rk', maalt: new Date().toISOString() }, spec: navn, ...dump, fejl }))
 console.log(navn, pace, 'frames', dump.frames.length, 'fejl', fejl.length, fejl.slice(0, 2))
 await b.close()

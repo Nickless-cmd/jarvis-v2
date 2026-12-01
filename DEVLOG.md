@@ -1,3 +1,7 @@
+## 2026-12-01 — Frigivet: Desk 0.6.469 og server (CT105)
+
+Main `630f68cb3` (Jarvis' leveringer bevaret). Desk 0.6.469: CI grøn, release Latest med 11 aktiver, publiceret AppImage udpakket og tjekket (version, H 80 %-konstanter, crossfade-CSS, `round_key`), lokal AppImage erstattet atomisk (sha512 = release). Server: CT105 fast-forwarded til `630f68cb3`, compile ok, begge units genstartet ved 0 aktive runs, round-identity-tests 8 bestået på CT105. Rundeidentiteten er aktiv i drift. De 69 eksisterende Python-fejl uændret og adskilt. Første ægte tur i 0.6.469 er ikke kørt af mig. `docs/audits/2026-12-01-runde-implementering.md` §11.
+
 ## 2026-12-01 — Release-integration: godkendt præsentation som produktionsstandard
 
 H 80 % (motor + hook i produktionskoden, identisk med den godkendte via golden-test) og den organiske crossfade er standard for Code Mode; Chat Mode og øvrige `TitelCrossfade`-brug er uændret (originalen). Prøvesiden/målingerne bevaret som regression og adskilt fra produktionen. Jarvis' leveringer (curriculum m.m.) er merget ind. **Verificeret:** Desk 510 filer/3924 grønne, tsc rent, eslint 0 fejl, produktionsbuild ok, relevante Python 194 bestået, Chromium-invarianter/handover/crossfade/23-kontroller grønne; de 69 eksisterende Python-fejl uændret. Se `docs/audits/2026-12-01-runde-implementering.md` §11.

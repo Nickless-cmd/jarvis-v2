@@ -1,3 +1,7 @@
+## 2026-12-01 — Released: Desk 0.6.469 and server (CT105)
+
+- Main `630f68cb3` (Jarvis' deliveries kept). Desk 0.6.469: CI green, release Latest with 11 assets, published AppImage unpacked and checked (version, H 80 % constants, crossfade CSS, `round_key`), local AppImage replaced atomically (sha512 = release). Server: CT105 fast-forwarded to `630f68cb3`, compile ok, both units restarted at 0 active runs, round-identity tests 8 passed on CT105. Round identity is live. The 69 existing Python failures unchanged and separate. No real turn in 0.6.469 run by me.
+
 ## 2026-12-01 — Release integration: approved presentation as production default
 
 - H 80 % (engine + hook in production code, identical to the approved one via a golden test) and the organic crossfade are the Code Mode defaults; Chat Mode and other `TitelCrossfade` uses unchanged (original). Trial page/measurements kept as regression, separate from production. Jarvis' deliveries merged in. Verified: Desk 510 files/3924 green, tsc clean, eslint 0 errors, production build ok, relevant Python 194 passed, Chromium invariants/handover/crossfade/23 checks green; the 69 existing Python failures unchanged.

@@ -1,3 +1,17 @@
+## 2026-12-01 — Pacer-lab udvidet til fem varianter med blind vurdering (intet valgt)
+
+**Prøvepladsen** viser Chat Mode (rigtig hook), Main Code-standard (rigtig hook), Soft original (bit-identisk motor) og kandidaterne SP10+R1+G06 / SP10+R2+G06
+side om side med **samme tekst, leveringsplan, typografi og den faktiske `MarkdownRenderer`**. Pace-tempoet driver ordfaden via `--pace-fade-ms` som i `MessageRow`.
+Standard er **blind** (A–E i tilfældig rækkefølge, navne og målinger skjult); «Afspil alle», «Gentag», «Ny blind rækkefølge», vurdering pr. variant og «Kopiér vurderinger».
+Ti scenarier: korte/længere agentiske synteser, gentagne impulser, tre slags netværksjitter, afsluttende besvarelse (jævn og i hug), kort syntese + slutsvar.
+
+**VERIFICERET i en rigtig Chromium (18/18):** alle fem ender med præcis samme renderede tekst, forskellige længder midtvejs, Markdown rendret i alle, blind-tilstand skjuler navne og målinger,
+«Gentag» nulstiller og giver samme slutning, ingen sidefejl; skærmbillederne er set.
+
+**BEGRÆNSNINGER:** kandidater og Soft-motor modellerer ikke Chat-hookens flade-spring (derfor ingen kodeblokke i slutsvar); ingen rundelinjer/fold; syntetisk tekst (sætninger genbruges i det længste scenarie);
+Vite dev-build. **Hypotesen om kildeestimatet er stadig åben** og undersøges kun hvis den visuelle vurdering viser et behov. Intet valgt, intet i produktionen ændret.
+Dokument: `docs/audits/2026-12-01-pacer-lab.md`.
+
 ## 2026-12-01 — Pacer-kandidater: ingen dominerer kontrollen; rettelse af min forsinkelses-metrik
 
 **RETTELSE FØRST:** forsinkelses-metrikken talte også frames uden noget at vise. Det gav falsk 58–308 ms i pass-through-tilfældene

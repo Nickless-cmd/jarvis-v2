@@ -1,3 +1,14 @@
+## 2026-12-01 — Pacer lab extended to five variants with blind rating (nothing chosen)
+
+- **The lab** shows Chat Mode (real hook), Main Code-standard (real hook), original Soft (bit-identical engine) and the SP10+R1+G06 / SP10+R2+G06 candidates side by side with the **same text,
+  delivery plan, typography and the actual `MarkdownRenderer`**. Pace drives the word fade through `--pace-fade-ms` as in `MessageRow`.
+- **Blind by default** (A-E in random order, names and measurements hidden); start all, repeat, new blind order, per-variant rating and copy ratings. Ten scenarios incl. short/long agentic syntheses,
+  repeated impulses, three kinds of network jitter and final answers.
+- **Verified in a real Chromium (18/18):** all five end with exactly the same rendered text, different lengths mid-run, Markdown rendered in all, blind mode hides names and measurements, repeat resets
+  and ends the same, no page errors; screenshots inspected.
+- **Limits:** candidates and the Soft engine do not model the Chat hook's flat-surface jumps (so no code fences in answers); no round lines/fold; synthetic text; Vite dev build.
+  **The source-estimator finding stays an open hypothesis**, investigated only if the visual evaluation shows a need. Nothing chosen, no production change.
+
 ## 2026-12-01 — Pacer candidates: none dominates the control; correction of my lag metric
 
 - **Correction first:** the lag metric also counted frames with nothing to show, giving a false 58-308 ms in pass-through cases (really 0-183 ms) and 7-8.5 s p95 in

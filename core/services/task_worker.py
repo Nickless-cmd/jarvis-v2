@@ -367,14 +367,9 @@ def record_curriculum_outcome(
     if not created and after == before:
         return {"recorded": False, "reason": "uændret", "before": before, "after": after}
     domains[name] = after
+    # Kun eget felt — resten arves atomisk af upsert (race-værn 1/12-2026).
     upsert_cognitive_personality_vector(
         confidence_by_domain=json.dumps(domains, ensure_ascii=False),
-        communication_style=str(current.get("communication_style", "{}")),
-        learned_preferences=str(current.get("learned_preferences", "[]")),
-        recurring_mistakes=str(current.get("recurring_mistakes", "[]")),
-        strengths_discovered=str(current.get("strengths_discovered", "[]")),
-        current_bearing=str(current.get("current_bearing", "")),
-        emotional_baseline=str(current.get("emotional_baseline", "{}")),
     )
     return {"recorded": True, "created": created, "before": before, "after": after}
 

@@ -501,13 +501,8 @@ def productive_idle(*, budget_seconds: float = _PRODUCTIVE_IDLE_BUDGET_SECONDS) 
             if cur_fatigue > 0.3:
                 # Stronger decay: 8% per idle tick (vs 3% from passive decay)
                 eb["fatigue"] = max(0.0, cur_fatigue * 0.92)
+                # Kun eget felt — resten arves atomisk af upsert (race-værn 1/12-2026).
                 upsert_cognitive_personality_vector(
-                    confidence_by_domain=str(pv.get("confidence_by_domain", "{}")),
-                    communication_style=str(pv.get("communication_style", "{}")),
-                    learned_preferences=str(pv.get("learned_preferences", "[]")),
-                    recurring_mistakes=str(pv.get("recurring_mistakes", "[]")),
-                    strengths_discovered=str(pv.get("strengths_discovered", "[]")),
-                    current_bearing=str(pv.get("current_bearing", "")),
                     emotional_baseline=_json.dumps(eb, ensure_ascii=False),
                 )
                 actions.append(f"idle_recovery:fatigue {cur_fatigue:.2f}→{eb['fatigue']:.2f}")

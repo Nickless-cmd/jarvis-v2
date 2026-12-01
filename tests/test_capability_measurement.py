@@ -99,20 +99,18 @@ def test_eksisterende_domaene_genbruges_paa_tvaers_af_skrivemaade(
 def test_skrivningen_gaar_gennem_den_faelles_vej(
     skrivninger: list[dict[str, object]],
 ) -> None:
-    """Den bevarer vektorens øvrige felter — den må ikke nulstille personligheden."""
+    """Skriveren sender kun sit eget felt — upsert arver resten (race-værn 1/12-2026).
+
+    Før sendte skriveren ALLE felter for at «bevare personligheden», men det
+    gen-bærer recurring_mistakes fra en forældet læsning og kan genoplive en
+    pensioneret post. Bevarelsen sker nu i upsert, som arver felter den ikke får.
+    """
     svar = cm.set_domain_confidence("ny-evne", 0.71, evidence="målt i test")
     assert svar["recorded"] is True, svar
     assert len(skrivninger) == 1, skrivninger
     kald = skrivninger[0]
-    assert set(kald) >= {
-        "confidence_by_domain",
-        "communication_style",
-        "learned_preferences",
-        "recurring_mistakes",
-        "strengths_discovered",
-        "current_bearing",
-        "emotional_baseline",
-    }, kald
+    # Kun eget felt sendes — resten arves atomisk af upsert.
+    assert set(kald) == {"confidence_by_domain"}, kald
     assert json.loads(str(kald["confidence_by_domain"])) == {"ny-evne": 0.71}
 
 

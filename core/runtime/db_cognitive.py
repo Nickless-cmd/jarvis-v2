@@ -129,15 +129,26 @@ def _ensure_cognitive_personality_vector_table(conn: sqlite3.Connection) -> None
 
 def upsert_cognitive_personality_vector(
     *,
-    confidence_by_domain: str = "{}",
-    communication_style: str = "{}",
-    learned_preferences: str = "[]",
-    recurring_mistakes: str = "[]",
-    strengths_discovered: str = "[]",
-    current_bearing: str = "",
-    emotional_baseline: str = "{}",
+    confidence_by_domain: str | None = None,
+    communication_style: str | None = None,
+    learned_preferences: str | None = None,
+    recurring_mistakes: str | None = None,
+    strengths_discovered: str | None = None,
+    current_bearing: str | None = None,
+    emotional_baseline: str | None = None,
 ) -> dict[str, object]:
     """Insert a new personality-vector version (auto-incremented from the latest).
+
+    Et felt der IKKE sendes (None) arves fra den seneste række — ellers fra sin
+    tomme default. Det er racen-værnet (1/12-2026): tre stille skrivere ændrer
+    kun ét felt hver (confidence_by_domain eller emotional_baseline), men læste
+    før HELE rækken og skrev alle felter tilbage fra den læsning. En pensioneret
+    `recurring_mistakes`-post kunne dermed genoplives af en skriver der havde
+    læst sin snapshot FØR pensionen (målt: v57727 pensionerede, v57728 2,3 s
+    senere gen-emittede posten uden vector_updated-event). Nu sender de stille
+    skrivere kun deres eget felt, og resten arves ATOMMISK inde i samme
+    transaktion som læser den seneste række — så en forældet kopi aldrig kan
+    vinde over en nyere.
 
     Writes a fresh versioned row and invalidates the cognitive-state cache so the
     change surfaces in the next prompt assembly. Returns {vector_id, version,
@@ -151,15 +162,38 @@ def upsert_cognitive_personality_vector(
         ).fetchone()
         new_version = (int(existing["version"]) + 1) if existing else 1
         vector_id = f"pv-{new_version}"
+
+        # Arv-semantikken er eksplicit, ikke en locals()-loop: hvert felt får
+        # enten sin eksplicitte værdi, den seneste rækkes værdi, eller tom.
+        conf = confidence_by_domain
+        if conf is None:
+            conf = str(existing["confidence_by_domain"]) if existing else "{}"
+        comm = communication_style
+        if comm is None:
+            comm = str(existing["communication_style"]) if existing else "{}"
+        lp = learned_preferences
+        if lp is None:
+            lp = str(existing["learned_preferences"]) if existing else "[]"
+        rm = recurring_mistakes
+        if rm is None:
+            rm = str(existing["recurring_mistakes"]) if existing else "[]"
+        sd = strengths_discovered
+        if sd is None:
+            sd = str(existing["strengths_discovered"]) if existing else "[]"
+        cb = current_bearing
+        if cb is None:
+            cb = str(existing["current_bearing"]) if existing else ""
+        eb = emotional_baseline
+        if eb is None:
+            eb = str(existing["emotional_baseline"]) if existing else "{}"
+
         conn.execute(
             """INSERT INTO cognitive_personality_vectors
                (vector_id, version, confidence_by_domain, communication_style,
                 learned_preferences, recurring_mistakes, strengths_discovered,
                 current_bearing, emotional_baseline, updated_at)
                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
-            (vector_id, new_version, confidence_by_domain, communication_style,
-             learned_preferences, recurring_mistakes, strengths_discovered,
-             current_bearing, emotional_baseline, now),
+            (vector_id, new_version, conf, comm, lp, rm, sd, cb, eb, now),
         )
     # Event-bro (#3, 2026-06-30): personality_vector er det centrale signal for
     # Jarvis' indre tilstand. Alle opdaterere (council/emotion_repair/adjust_mood/

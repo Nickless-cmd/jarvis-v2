@@ -637,17 +637,10 @@ def _deterministic_update(
         logger.debug("personality_vector: deterministic update skipped — no effective change")
         return current
 
-    confidence_by_domain = json.loads(
-        str(current.get("confidence_by_domain") or "{}") if current else "{}"
-    )
-
+    # Kun eget felt — resten arves atomisk af upsert (race-værn 1/12-2026).
+    # Denne deterministiske fallback ændrer kun emotional_baseline; at gen-skrive
+    # recurring_mistakes fra `current` ville kunne genoplive en pensioneret post.
     return upsert_cognitive_personality_vector(
-        confidence_by_domain=json.dumps(confidence_by_domain, ensure_ascii=False),
-        communication_style=str(current.get("communication_style", "{}")) if current else "{}",
-        learned_preferences=str(current.get("learned_preferences", "[]")) if current else "[]",
-        recurring_mistakes=str(current.get("recurring_mistakes", "[]")) if current else "[]",
-        strengths_discovered=str(current.get("strengths_discovered", "[]")) if current else "[]",
-        current_bearing=str(current.get("current_bearing", "")) if current else "",
         emotional_baseline=json.dumps(baseline, ensure_ascii=False),
     )
 

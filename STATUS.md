@@ -1,3 +1,10 @@
+## 2026-12-01 — Implementation, commits 1-2 of 4: authoritative round identity and round model (not yet used by the presentation)
+
+- **Commit 1 (`310aa7820`):** runtime mints `<run>:round:<n>` at birth (two `begin_round` calls in `visible_runs.py`), idempotent `round_start`, translator stamps `round_key` on all blocks and `round_complete`, accumulator/projection stamp persisted blocks, client carries `roundKey` through reducer and persisted form without moving ownership on replay. `round_id` semantics unchanged (no consumers found).
+- **Commit 2 (`5d30c3fe9`):** pure `rundeModel.ts` over the complete block list (authoritative vs `udledt:` keys, mechanical completion, thinking as activity, interrupted), reducer records `round_start`/`round_complete` idempotently with times.
+- **Verified:** translator/accumulator/reducer/model tests incl. replay, interruption, missing `round_start`, parallel calls, tool-less round; full Desk suite 503 files green (the two footnote failures were fixed by the main merge), touched Python suites green.
+- **Not done:** commit 3 (presentation + visual front), commit 4 (integration/regression/negative controls), a real server trace, Chromium verification. `tankeUndervejs` guard untouched. Open design question before commit 3: where a round's line sits when text is chronologically inside the round.
+
 ## 2026-12-01 — Authoritative round identity verified against real server data (nothing implemented)
 
 - **origin/main merged in.** H 80 %, word animation and Chat Mode unchanged.

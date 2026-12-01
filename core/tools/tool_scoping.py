@@ -172,6 +172,16 @@ CHAT_MODE_TOOLS_BASE: frozenset[str] = frozenset({
     # at bryde kontrakten om at CHAT_MODE_OWNER_EXTRA kun er fil-læsning.
     "flag_side_task", "activate_side_task", "dismiss_side_task", "list_side_tasks",
     "snooze_side_task", "wake_side_task", "update_side_task",
+    # Beslutninger (1/12-2026). Maalt: `load_more_tools(query="decision")` gav
+    # "not permitted in scope 'chat'" — vaerktoejerne fandtes, men var filtreret
+    # fra. De staar i det STATISKE basis-saet, ikke bag load_more_tools: en
+    # vaerktoejsdefinition der kommer til midt i sessionen aendrer praefikset og
+    # koster et cache-miss mod DeepSeek. Her er de med fra foerste runde.
+    # Ikke handlingsvaerktoejer: de skriver kun til Jarvis' EGEN beslutnings-
+    # tabel, aldrig til brugerens filer/system (ikke i verification_gate's
+    # _MUTATION_TOOLS). Ikke owner-only; samme rolle-gate som tidligere.
+    "decision_create", "decision_update", "decision_list", "decision_get",
+    "decision_review", "decision_revoke",
     # Indbakken (Opgave 5, 3/10-2026). ALLE roller, ikke owner-only:
     # isolationen haandhaeves paa `bruger_id` i db_inbox, saa hver bruger ser
     # og afgoer kun sine EGNE poster. Var de owner-only, kunne et

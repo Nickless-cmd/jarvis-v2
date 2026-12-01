@@ -104,6 +104,7 @@ export type SvarSektion =
 
 /** Behold hver syntese synlig, og saml de følgende detaljer i én foldbar række. */
 export function opdelArbejdsrunder(arbejde: readonly ArbejdsElement[], codeLifecycle = false): ArbejdsSektion[] {
+  if (codeLifecycle && harAutoritativeRunder(arbejde)) return opdelEfterRundeidentitet(arbejde)
   const sektioner: ArbejdsSektion[] = []
   let elementer: ArbejdsElement[] = []
   const afslut = () => {
@@ -203,6 +204,9 @@ function erLeverance(b: ContentBlock): boolean {
  * Del en assistent-besked op. Rækkefølgen bevares nøjagtigt — en syntese
  * skal stå mellem de to kald den faktisk stod imellem.
  */
+const erLeveranceTekst = (b: Extract<ContentBlock, { type: 'text' }>) =>
+  b.delivery === 'terminal' || b.code_answer_start === true || b.phase === 'final_answer'
+
 export function opdel(blokke: readonly ContentBlock[], underArbejde = false, _svarLaast = false, codeLifecycle = false): RaekkeOpdeling {
   // Skillelinjen: indekset EFTER det sidste vaerktoejskald. Findes der ingen
   // kald, er hele beskeden svar, og arbejdsomraadet forbliver tomt.
@@ -331,6 +335,14 @@ export function opdel(blokke: readonly ContentBlock[], underArbejde = false, _sv
     const b = blokke[i]
     if (!b) continue
 
+    // Tekst før første kald er ARBEJDE, når runtime har stemplet den med en runde og ikke har klassificeret den som leverance
+    // (`delivery: terminal`, `code_answer_start`, `phase: final_answer`). Den må ikke skifte ejerskab fordi et kald ankommer
+    // senere: klassificeringen hviler på det serveren selv har sagt, ikke på om et værktøjskald følger.
+    if (b.type === 'text' && b.roundKey && foersteSvar < 0 && sidsteKald < 0 && !erLeveranceTekst(b)) {
+      const tekst = b.text.trim()
+      if (tekst) arbejde.push({ slags: 'mellemsvar', tekst, ...(codeLifecycle ? { noegle: ('blokId' in b && b.blokId) || `tekst:${i}` } : {}) })
+      continue
+    }
     if (i > graense) {
       // En tekst efter et værktøj er først et slutsvar, når serveren sender
       // final_answer_start. Indtil da kan næste runde stadig følge efter.
@@ -671,4 +683,56 @@ export function projektion(blokke: readonly ContentBlock[], underArbejde = false
   }
 
   return { elementer, kald, sekunder: Math.round(sekunder), harArbejde }
+}
+
+const rundeNoegleAf = (e: ArbejdsElement): string | undefined =>
+  e.slags === 'blok' && (e.blok.type === 'thinking' || e.blok.type === 'tool_use') ? e.blok.roundKey : undefined
+
+/** Alle tænke- og kaldblokke bærer runtime's `roundKey`? Så afgør identiteten grupperingen; ellers bruges den
+ *  bagudkompatible udledning (gemte beskeder fra før 1/12-2026, ældre servere). Blandede lister er udledte. */
+function harAutoritativeRunder(arbejde: readonly ArbejdsElement[]): boolean {
+  let nogen = false
+  for (const e of arbejde) {
+    if (e.slags !== 'blok' || (e.blok.type !== 'thinking' && e.blok.type !== 'tool_use')) continue
+    if (!e.blok.roundKey) return false
+    nogen = true
+  }
+  return nogen
+}
+
+/**
+ * Gruppering efter RUNTIME's rundeidentitet, ikke efter tekst og antal kald (1/12-2026).
+ *
+ * Én runde = én linje: tænkning og værktøjskald med samme `roundKey` samles i ét afsnit, uanset hvor teksten ligger imellem.
+ * Linjen står der hvor rundens FØRSTE tænke- eller kaldblok stod, og flyttes aldrig: tekst og kald der kommer bagefter
+ * bliver i deres egen kronologiske orden, og en tænke-linje fortsætter som kaldslinje med samme node. Teksten (syntesen) er
+ * fortsat sit eget afsnit på sin kronologiske plads. Afsnittene er et præfiks-stabilt resultat: tilføjes blokke bagest, ændres
+ * intet der allerede er tildelt.
+ */
+function opdelEfterRundeidentitet(arbejde: readonly ArbejdsElement[]): ArbejdsSektion[] {
+  const sektioner: ArbejdsSektion[] = []
+  const pladser = new Map<string, number>()
+  let senesteRunde: number | null = null
+  for (const e of arbejde) {
+    if (e.slags === 'mellemsvar') {
+      sektioner.push({ slags: 'syntese', tekst: e.tekst, noegle: e.noegle })
+      continue
+    }
+    const key = rundeNoegleAf(e)
+    if (key) {
+      const plads = pladser.get(key)
+      if (plads === undefined) {
+        pladser.set(key, sektioner.length)
+        senesteRunde = sektioner.length
+        sektioner.push({ slags: 'runde', elementer: [e] })
+      } else {
+        ;(sektioner[plads] as { slags: 'runde'; elementer: ArbejdsElement[] }).elementer.push(e)
+      }
+      continue
+    }
+    // Spor, godkendelser m.m.: hører til den seneste runde hvis der er en, ellers står de for sig.
+    if (senesteRunde !== null) (sektioner[senesteRunde] as { slags: 'runde'; elementer: ArbejdsElement[] }).elementer.push(e)
+    else sektioner.push({ slags: 'enkelt', element: e })
+  }
+  return sektioner
 }

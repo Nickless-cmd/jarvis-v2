@@ -34,9 +34,13 @@ export interface RundeTilstand {
   taenkerUnderVejs: boolean
   /** Turen er slut, men et kald kørte stadig eller en tanke stod åben. */
   afbrudt: boolean
+  /** Noget er begyndt EFTER runden (ny runde, tekst eller leverance) i den komplette liste — uanset hvor langt
+   *  visningen er nået. Rundens egen livscyklus er slut når dens efterfølger findes, ikke når den ses. */
+  efterfoelgerFindes: boolean
 }
 
-const erLeverance = (b: ContentBlock) => b.type === 'text' && (b.delivery === 'terminal' || b.code_answer_start === true)
+export const erLeverance = (b: ContentBlock) => b.type === 'text'
+  && (b.delivery === 'terminal' || b.code_answer_start === true || b.phase === 'final_answer')
 const erRundeblok = (b: ContentBlock | undefined): b is ContentBlock =>
   !!b && (b.type === 'thinking' || b.type === 'tool_use' || (b.type === 'text' && !erLeverance(b)))
 const nøgleOf = (b: ContentBlock): string | undefined =>
@@ -83,7 +87,7 @@ export function rundeTilstande(blocks: readonly (ContentBlock | undefined)[], st
     if (!b || !t) return
     let r = kort.get(t.noegle)
     if (!r) {
-      r = { noegle: t.noegle, kilde: t.kilde, blokIndeks: [], vaerktoejer: [], mekaniskFaerdig: true, taenkerUnderVejs: false, afbrudt: false }
+      r = { noegle: t.noegle, kilde: t.kilde, blokIndeks: [], vaerktoejer: [], mekaniskFaerdig: true, taenkerUnderVejs: false, afbrudt: false, efterfoelgerFindes: false }
       kort.set(t.noegle, r); rækkefølge.push(r)
     }
     r.blokIndeks.push(i)
@@ -98,5 +102,16 @@ export function rundeTilstande(blocks: readonly (ContentBlock | undefined)[], st
       else r.afbrudt = true
     }
   })
+  // Efterfølger: en blok (af nogen art, ikke et resultat) efter rundens SIDSTE blok der ikke selv hører til runden.
+  for (const r of rækkefølge) {
+    const sidste = r.blokIndeks[r.blokIndeks.length - 1]!
+    for (let i = sidste + 1; i < blocks.length; i++) {
+      const b = blocks[i]
+      if (!b || b.type === 'tool_use_summary') continue
+      if (tilknyt[i]?.noegle === r.noegle) continue
+      r.efterfoelgerFindes = true
+      break
+    }
+  }
   return rækkefølge
 }

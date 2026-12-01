@@ -73,3 +73,25 @@ describe('udledt identitet (historisk) er deterministisk og adskilt', () => {
     expect(t.map((x) => x?.noegle)).toEqual([R(0), R(0), R(1)])
   })
 })
+
+describe('efterfølger og sekvensen thinking → tekst → thinking → kald i samme runde', () => {
+  it('sekvensen er én runde, og hvert præfiks giver samme nøgle (ingen omorganisering af det der er vist)', () => {
+    const forløb: ContentBlock[] = [tænk(R(0), 1), tekst(R(0)), tænk(R(0), 1), kald('c0', R(0), { roundComplete: true })]
+    for (let n = 1; n <= forløb.length; n++) {
+      const r = rundeTilstande(forløb.slice(0, n), true)
+      expect(r.map((x) => x.noegle)).toEqual([R(0)])
+    }
+    expect(rundeTilstande(forløb, true)[0]!.blokIndeks).toEqual([0, 1, 2, 3])
+  })
+
+  it('efterfølgeren findes når en ny runde, tekst eller leverance er begyndt efter runden', () => {
+    expect(rundeTilstande([kald('c0', R(0), { roundComplete: true })], true)[0]!.efterfoelgerFindes).toBe(false)
+    expect(rundeTilstande([kald('c0', R(0), { roundComplete: true }), tænk(R(1))], true)[0]!.efterfoelgerFindes).toBe(true)
+    expect(rundeTilstande([kald('c0', R(0), { roundComplete: true }), tekst(R(1), { delivery: 'terminal' })], true)[0]!.efterfoelgerFindes).toBe(true)
+  })
+
+  it('final_answer-fasen er leverance, så svaret ikke skifter ejerskab når grænsen ankommer', () => {
+    const t = tildelRunder([tekst(R(0), { phase: 'final_answer' })])
+    expect(t[0]).toBeNull()
+  })
+})

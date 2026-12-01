@@ -169,7 +169,7 @@ function CodeAssistantTranscript({ blocks, density, streaming, finalAnswerStarte
     return () => window.clearTimeout(timer)
   }, [streaming, pacingFaerdig, hasLateWork])
   return raekker
-    ? <RaekkeTranskript blocks={visible} streaming={streaming} finalAnswerStarted={shownAnswerStarted}
+    ? <RaekkeTranskript blocks={visible} runtimeBlokke={paced} streaming={streaming} finalAnswerStarted={shownAnswerStarted}
         svarRuller={svarRuller}
         arbejdeEfterSvar={arbejdeEfterSvar}
         beskedId={beskedId} runId={runId} turId={turId} config={config} rundeEtiketter={rundeEtiketter}

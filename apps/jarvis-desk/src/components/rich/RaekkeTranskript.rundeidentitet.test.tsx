@@ -1,0 +1,99 @@
+import { render, waitFor } from '@testing-library/react'
+import { describe, expect, it } from 'vitest'
+import { RaekkeTranskript } from './RaekkeTranskript'
+import type { ContentBlock } from '../../lib/sseProtocol'
+
+const R = (n: number) => `run:round:${n}`
+const tænk = (key: string, seconds?: number, blokId = `t-${key}-${seconds ?? 'aaben'}`): ContentBlock =>
+  ({ type: 'thinking', thinking: 'x', blokId, roundKey: key, ...(seconds != null ? { seconds } : {}) }) as ContentBlock
+const tekst = (key: string, text = 'Syntese', blokId = `s-${key}`): ContentBlock =>
+  ({ type: 'text', text, phase: 'commentary', code_answer_protocol: 1, blokId, roundKey: key }) as ContentBlock
+const kald = (id: string, key: string, over: Record<string, unknown> = {}): ContentBlock =>
+  ({ type: 'tool_use', id, name: 'bash', input: { command: id }, status: 'running', roundKey: key, ...over }) as ContentBlock
+
+const runder = (c: HTMLElement) => Array.from(c.querySelectorAll('.rv-arbejdsrunde'))
+
+describe('autoritativ rundeidentitet i præsentationen', () => {
+  it('thinking → tekst → thinking → kald → resultat i samme runde: én node, samme nøgle, intet flyttes', async () => {
+    const steps: ContentBlock[][] = [
+      [tænk(R(0), undefined, 'T1')],
+      [tænk(R(0), 1, 'T1'), tekst(R(0))],
+      [tænk(R(0), 1, 'T1'), tekst(R(0)), tænk(R(0), undefined, 'T2')],
+      [tænk(R(0), 1, 'T1'), tekst(R(0)), tænk(R(0), 1, 'T2'), kald('c0', R(0))],
+      [tænk(R(0), 1, 'T1'), tekst(R(0)), tænk(R(0), 1, 'T2'), kald('c0', R(0), { status: 'done', roundComplete: true })],
+    ]
+    const { container, rerender } = render(<RaekkeTranskript blocks={steps[0]!} runtimeBlokke={steps[0]!} streaming />)
+    const node = runder(container)[0]!
+    const key = node.getAttribute('data-round-id')
+    expect(key).toBe(`runde:${R(0)}`)
+    expect(node).toHaveAttribute('data-aktiv-runde')                   // thinking er aktivitet uden et kald
+    const syntese = () => container.querySelector('.rv-mellem')
+    let synteseNode: Element | null = null
+    for (const blocks of steps.slice(1)) {
+      rerender(<RaekkeTranskript blocks={blocks} runtimeBlokke={blocks} streaming />)
+      expect(runder(container)).toHaveLength(1)
+      expect(runder(container)[0]).toBe(node)                          // samme node: ikke genmonteret
+      expect(node.getAttribute('data-round-id')).toBe(key)             // samme nøgle
+      if (syntese()) { synteseNode ??= syntese(); expect(syntese()).toBe(synteseNode) } // tekst står, flyttes ikke
+    }
+    expect(node).toHaveAttribute('data-mechanical-complete', 'true')
+    expect(node).toHaveAttribute('data-aktiv-runde')                   // ingen efterfølger endnu: runtime siger stadig aktiv
+  })
+
+  it('en tænke-linje fortsætter som kaldslinje med samme node', () => {
+    const a = [tænk(R(1))]
+    const { container, rerender } = render(<RaekkeTranskript blocks={a} runtimeBlokke={a} streaming />)
+    const node = runder(container)[0]!
+    const b = [tænk(R(1), 2), kald('c1', R(1))]
+    rerender(<RaekkeTranskript blocks={b} runtimeBlokke={b} streaming />)
+    expect(runder(container)).toEqual([node])
+  })
+
+  it('to selvstændige runder uden tekst imellem er to rundelinjer; flere kald i samme runde er én', () => {
+    const b = [kald('a', R(0)), kald('b', R(0)), kald('c', R(1))]
+    const { container } = render(<RaekkeTranskript blocks={b} runtimeBlokke={b} streaming />)
+    expect(runder(container).map((n) => n.getAttribute('data-round-id'))).toEqual([`runde:${R(0)}`, `runde:${R(1)}`])
+  })
+
+  it('en runde der afsluttes BAG fronten fremkommer afsluttet, uden foregiven aktivitet', async () => {
+    const fuld = [tekst(R(0), 'Første syntese'), kald('c0', R(0), { status: 'done', roundComplete: true }), tænk(R(1), 1), tekst(R(1), 'Anden syntese'),
+      kald('c1', R(1), { status: 'done', roundComplete: true }), tænk(R(2))]
+    // Visningen er nået til første syntese; kaldet c0 står bag fronten, og runtime er for længst videre.
+    const vist = fuld.slice(0, 1)
+    const { container, rerender } = render(<RaekkeTranskript blocks={vist} runtimeBlokke={fuld} streaming />)
+    expect(runder(container)).toHaveLength(0)
+    // Fronten når kaldet: runden fødes, men runtime siger den er afsluttet (efterfølger findes).
+    rerender(<RaekkeTranskript blocks={fuld.slice(0, 2)} runtimeBlokke={fuld} streaming />)
+    const r = runder(container)[0]!
+    expect(r).not.toHaveAttribute('data-aktiv-runde')
+    expect(r).toHaveAttribute('data-mechanical-complete', 'true')
+    await waitFor(() => expect(r).toHaveAttribute('data-round-state', 'settled'))
+  })
+
+  it('runtime-tilstanden ejer aktiviteten, ikke de viste blokke: åben tænkning bag fronten holder runden aktiv', () => {
+    const fuld = [kald('c0', R(0), { status: 'done', roundComplete: true }), tænk(R(0))] // tankeblokken ligger bag fronten
+    // Pacerens skjul-signal er sandt (en tekst skrives): det må ikke lukke en runde hvor runtime stadig tænker.
+    const { container } = render(<RaekkeTranskript blocks={fuld.slice(0, 1)} runtimeBlokke={fuld} streaming skjulAktivRunde />)
+    expect(runder(container)[0]).toHaveAttribute('data-aktiv-runde')
+  })
+
+  it('tekst før første kald er arbejde og skifter ikke ejerskab når kaldet kommer', () => {
+    const a = [tekst(R(0), 'Jeg læser filen.')]
+    const { container, rerender } = render(<RaekkeTranskript blocks={a} runtimeBlokke={a} streaming />)
+    const syntese = container.querySelector('.rv-mellem')
+    expect(syntese).not.toBeNull()                                       // arbejde, ikke svar
+    expect(container.querySelector('.rv-svar-tekst')).toBeNull()
+    const b = [...a, kald('c0', R(0))]
+    rerender(<RaekkeTranskript blocks={b} runtimeBlokke={b} streaming />)
+    expect(container.querySelector('.rv-mellem')).toBe(syntese)          // samme node: intet retrospektivt skifte
+  })
+
+  it('NEGATIV KONTROL: uden runtime-tilstand (udledt/ældre) bruges den gamle opførsel, ikke den nye', () => {
+    // Samme sekvens uden roundKey og uden runtimeBlokke: runden grupperes efter tekst (to linjer), som før.
+    const udenNoegler: ContentBlock[] = [{ type: 'thinking', thinking: 'x', seconds: 1 }, { type: 'text', text: 'S', phase: 'commentary' },
+      { type: 'tool_use', id: 'c0', name: 'bash', input: {}, status: 'done' }]
+    const { container } = render(<RaekkeTranskript blocks={udenNoegler} streaming />)
+    expect(runder(container).length).toBe(2)
+    expect(runder(container).every((n) => !(n.getAttribute('data-round-id') ?? '').includes(':round:'))).toBe(true)
+  })
+})

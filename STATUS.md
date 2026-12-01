@@ -1,3 +1,11 @@
+## 2026-12-01 — Footnote regression located to merge 9cc8ff163 (not fixed)
+
+- **Bisected, not guessed:** `MarkdownRenderer.codeFodnoter.test.tsx` is 6/6 at `71c2b5ec6`, `e87ef7c57` and the
+  merge's codex parent `64936f1dc`; 2 fail first at the merge commit `9cc8ff163`, the only one touching `MarkdownRenderer.tsx`.
+- **Probable cause (from the diff, unconfirmed by a fix):** the `sup` override from `c4c98b35c` derives the id from the child
+  href only (duplicate `fnref` ids for repeated references) and spreads `node` into the DOM.
+- **Registered as its own regression**, separate from the measurement work. Nothing fixed, no test changed or skipped.
+
 ## 2026-12-01 — Continuity measurement harness (baseline, not an acceptance test)
 
 - **New standalone harness** `apps/jarvis-desk/src/harness/kontinuitet.*`: real v2 SSE events →

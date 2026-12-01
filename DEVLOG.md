@@ -1,3 +1,14 @@
+## 2026-12-01 — Fodnote-regression lokaliseret til merge 9cc8ff163 (ikke rettet)
+
+De to fejl i `MarkdownRenderer.codeFodnoter.test.tsx` (nævnt som «ikke undersøgt» i
+kontinuitets-posten) er nu **kørt til bunds i historikken**: testen er 6/6 på `71c2b5ec6`,
+`e87ef7c57` og merge'ens codex-forælder `64936f1dc`, og 2 fejlet først på merge-commit'en
+`9cc8ff163`, som er den eneste der rører `MarkdownRenderer.tsx`. Sandsynlig årsag, læst af
+diff'en men **ikke bekræftet ved en rettelse**: `sup`-overriden fra `c4c98b35c` udleder id'et
+alene af barnets `href` (dubletter ved gentagne referencer) og spreder `node` ud i DOM'en.
+Registreret som selvstændig regression: `docs/audits/2026-12-01-markdown-fodnoter-regression.md`.
+Intet rettet; ingen test ændret eller sprunget over.
+
 ## 2026-12-01 — Kontinuitets-harness: baseline, ikke accepttest
 
 **MÅLT GENNEM PRODUKTIONSVEJEN:** `kontinuitet.tsx` sender rigtige v2-SSE-events i serverens

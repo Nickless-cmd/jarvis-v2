@@ -407,6 +407,20 @@ def sweep_expired() -> dict[str, int]:
         aktuelle = _vr.godkendelser_nu()
         doede = [k for k, v in aktuelle.items()
                  if isinstance(v, dict) and _er_udloebet(v)]
+        # Periodisk fejning maa ikke roere et kort hvis claim er i gang
+        # (approved/dispatching): den afsendelse ejer kortets livscyklus.
+        if doede:
+            try:
+                from core.runtime.db_approval_bridge import APPROVED, DISPATCHING
+                from core.runtime.db_approval_bridge import state as _claim_state
+                aktive = set()
+                for k in doede:
+                    c = _claim_state(k)
+                    if c and c.get("state") in (APPROVED, DISPATCHING):
+                        aktive.add(k)
+                doede = [k for k in doede if k not in aktive]
+            except Exception:
+                logger.debug("claim-tjek foer fejning fejlede", exc_info=True)
         for k in doede:
             _vr.fjern_godkendelse(k)
         if doede:

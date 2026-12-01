@@ -289,6 +289,21 @@ def register_maintenance_producers(register_producer: Callable[[ProducerSpec], N
         priority=37,
     ))
 
+    def _run_approval_sweep(*, trigger: str, last_visible_at: str = "") -> dict[str, object]:
+        """Udloebne godkendelses-kort fejes periodisk, ikke kun ved API-startup.
+        Maalt 1/12-2026: begge processer koerte 6,5+ timer uden fejning, saa doede kort
+        laa i pending_approvals.json. Springer kort med approved/dispatching claim over."""
+        from core.services.approval_runtime import sweep_expired
+        return {"status": "ok", **sweep_expired()}
+
+    register_producer(ProducerSpec(
+        name="approval_sweep",
+        cooldown_minutes=5,
+        visible_grace_minutes=0,
+        run_fn=_run_approval_sweep,
+        priority=37,
+    ))
+
     def _run_config_drift(*, trigger: str, last_visible_at: str = "") -> dict[str, object]:
         """§7 (2026-06-22): config↔runtime-drift-check (port). Fanger 8010/8011-typen — settings
         siger én port, API'en svarer på en anden → observe + incident. Read-only probe."""

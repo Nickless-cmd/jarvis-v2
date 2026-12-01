@@ -10,31 +10,32 @@ _(no top-level classes or functions)_
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| class | `EventBus` | `` | Thread-safe event bus with async SQLite writes. | [src](../../../core/eventbus/bus.py#L43) |
-| method | `EventBus.__init__` | `(self)` | — | [src](../../../core/eventbus/bus.py#L61) |
-| method | `EventBus.publish` | `(self, kind, payload=…, *, caused_by=…, edge_kind=…)` | Publish an event.  Returns immediately — the actual write is async. | [src](../../../core/eventbus/bus.py#L108) |
-| method | `EventBus.pending_count` | `(self)` | Antal events der er accepteret, men endnu ikke afgjort af writer-tråden. | [src](../../../core/eventbus/bus.py#L190) |
-| method | `EventBus.flush` | `(self, timeout=…)` | Block until the writer has RESOLVED every event accepted so far. | [src](../../../core/eventbus/bus.py#L206) |
-| method | `EventBus.stop` | `(self)` | Graceful shutdown: drain the writer thread. | [src](../../../core/eventbus/bus.py#L240) |
-| method | `EventBus.recent` | `(self, limit=…)` | — | [src](../../../core/eventbus/bus.py#L248) |
-| method | `EventBus.recent_by_family` | `(self, family, *, limit=…)` | — | [src](../../../core/eventbus/bus.py#L269) |
-| method | `EventBus.recent_since_id` | `(self, after_id, *, limit=…)` | — | [src](../../../core/eventbus/bus.py#L294) |
-| method | `EventBus.subscribe` | `(self)` | — | [src](../../../core/eventbus/bus.py#L316) |
-| method | `EventBus.unsubscribe` | `(self, subscriber)` | — | [src](../../../core/eventbus/bus.py#L322) |
-| method | `EventBus._writer_loop` | `(self)` | Dedicated thread: pull items from queue, write to SQLite, notify. | [src](../../../core/eventbus/bus.py#L330) |
-| method | `EventBus._dead_letter_path` | `(self)` | Stien til spill-filen. Læses lazy, så DB_PATH kan omdirigeres i tests. | [src](../../../core/eventbus/bus.py#L399) |
-| method | `EventBus.dead_letter_path` | `(self)` | Offentlig sti til dead-letter-filen. | [src](../../../core/eventbus/bus.py#L405) |
-| method | `EventBus._spill_batch` | `(self, batch, exc)` | Skriv en batch der ikke kunne committes til dead-letter-filen. | [src](../../../core/eventbus/bus.py#L415) |
-| method | `EventBus._drain_dead_letter` | `(self)` | Genindlæs spillede events. Returnerer antal skrevet tilbage til DB'en. | [src](../../../core/eventbus/bus.py#L456) |
-| method | `EventBus._maaske_drain` | `(self)` | Forsøg genindlæsning — kun når køen er tom, og højst hvert minut. | [src](../../../core/eventbus/bus.py#L515) |
-| method | `EventBus.dead_letter_stats` | `(self)` | Tællere + filstørrelse — så «taber vi events?» er et tal, ikke en eftersøgning. | [src](../../../core/eventbus/bus.py#L535) |
-| method | `EventBus._write_event` | `(self, item)` | Backward-compat single-event wrapper (tests/callers). | [src](../../../core/eventbus/bus.py#L549) |
-| method | `EventBus._write_events_batch` | `(self, batch)` | Write a FIFO batch of events in ONE transaction (single commit), then | [src](../../../core/eventbus/bus.py#L553) |
-| method | `EventBus._noter_egen` | `(self, event_id)` | — | [src](../../../core/eventbus/bus.py#L607) |
-| method | `EventBus.er_egen` | `(self, event_id)` | Skrev denne proces eventet? (Så har lokale abonnenter allerede fået det.) | [src](../../../core/eventbus/bus.py#L614) |
-| method | `EventBus._notify_subscribers` | `(self, item)` | — | [src](../../../core/eventbus/bus.py#L621) |
-| method | `EventBus._serialize_event` | `(self, *, event_id, event_kind, event_payload, created_at)` | — | [src](../../../core/eventbus/bus.py#L630) |
-| method | `EventBus._deserialize_row` | `(self, *, event_id, kind, payload_json, created_at)` | — | [src](../../../core/eventbus/bus.py#L649) |
+| class | `EventBus` | `` | Thread-safe event bus with async SQLite writes. | [src](../../../core/eventbus/bus.py#L53) |
+| method | `EventBus.__init__` | `(self)` | — | [src](../../../core/eventbus/bus.py#L71) |
+| method | `EventBus.publish` | `(self, kind, payload=…, *, caused_by=…, edge_kind=…)` | Publish an event.  Returns immediately — the actual write is async. | [src](../../../core/eventbus/bus.py#L127) |
+| method | `EventBus.pending_count` | `(self)` | Antal events der er accepteret, men endnu ikke afgjort af writer-tråden. | [src](../../../core/eventbus/bus.py#L222) |
+| method | `EventBus.flush` | `(self, timeout=…)` | Block until the writer has RESOLVED every event accepted so far. | [src](../../../core/eventbus/bus.py#L238) |
+| method | `EventBus.stop` | `(self)` | Graceful shutdown: drain the writer thread. | [src](../../../core/eventbus/bus.py#L272) |
+| method | `EventBus.recent` | `(self, limit=…)` | — | [src](../../../core/eventbus/bus.py#L280) |
+| method | `EventBus.recent_by_family` | `(self, family, *, limit=…)` | — | [src](../../../core/eventbus/bus.py#L301) |
+| method | `EventBus.recent_since_id` | `(self, after_id, *, limit=…)` | — | [src](../../../core/eventbus/bus.py#L326) |
+| method | `EventBus.subscribe` | `(self)` | — | [src](../../../core/eventbus/bus.py#L348) |
+| method | `EventBus.unsubscribe` | `(self, subscriber)` | — | [src](../../../core/eventbus/bus.py#L356) |
+| method | `EventBus._writer_loop` | `(self)` | Dedicated thread: pull items from queue, write to SQLite, notify. | [src](../../../core/eventbus/bus.py#L376) |
+| method | `EventBus._dead_letter_path` | `(self)` | Stien til spill-filen. Læses lazy, så DB_PATH kan omdirigeres i tests. | [src](../../../core/eventbus/bus.py#L445) |
+| method | `EventBus.dead_letter_path` | `(self)` | Offentlig sti til dead-letter-filen. | [src](../../../core/eventbus/bus.py#L451) |
+| method | `EventBus._spill_batch` | `(self, batch, exc)` | Skriv en batch der ikke kunne committes til dead-letter-filen. | [src](../../../core/eventbus/bus.py#L461) |
+| method | `EventBus._drain_dead_letter` | `(self)` | Genindlæs spillede events. Returnerer antal skrevet tilbage til DB'en. | [src](../../../core/eventbus/bus.py#L502) |
+| method | `EventBus._maaske_drain` | `(self)` | Forsøg genindlæsning — kun når køen er tom, og højst hvert minut. | [src](../../../core/eventbus/bus.py#L590) |
+| method | `EventBus.dead_letter_stats` | `(self)` | Tællere + filstørrelse — så «taber vi events?» er et tal, ikke en eftersøgning. | [src](../../../core/eventbus/bus.py#L611) |
+| method | `EventBus._write_event` | `(self, item)` | Backward-compat single-event wrapper (tests/callers). | [src](../../../core/eventbus/bus.py#L640) |
+| method | `EventBus._write_events_batch` | `(self, batch)` | Write a FIFO batch of events in ONE transaction (single commit), then | [src](../../../core/eventbus/bus.py#L644) |
+| method | `EventBus._noter_egen` | `(self, event_id)` | — | [src](../../../core/eventbus/bus.py#L698) |
+| method | `EventBus.er_egen` | `(self, event_id)` | Skrev denne proces eventet? (Så har lokale abonnenter allerede fået det.) | [src](../../../core/eventbus/bus.py#L705) |
+| method | `EventBus._notify_subscribers` | `(self, item)` | — | [src](../../../core/eventbus/bus.py#L712) |
+| method | `EventBus._note_subscriber_overflow` | `(self, subscriber, item)` | — | [src](../../../core/eventbus/bus.py#L724) |
+| method | `EventBus._serialize_event` | `(self, *, event_id, event_kind, event_payload, created_at)` | — | [src](../../../core/eventbus/bus.py#L742) |
+| method | `EventBus._deserialize_row` | `(self, *, event_id, kind, payload_json, created_at)` | — | [src](../../../core/eventbus/bus.py#L761) |
 
 ## `core/eventbus/context.py`
 _EventContext — ContextVar holding the current parent event_id._

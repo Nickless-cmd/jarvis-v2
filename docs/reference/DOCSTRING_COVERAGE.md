@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 10644/19357 functions/methods documented (54%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 10645/19360 functions/methods documented (54%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -8,7 +8,7 @@ Generated from source. 10644/19357 functions/methods documented (54%). The list 
 |---|---|---|---|
 | `apps.api.jarvis_api` | 34 | 38 | 89% |
 | `apps.api.jarvis_api.middleware` | 15 | 26 | 57% |
-| `apps.api.jarvis_api.routes` | 770 | 1095 | 70% |
+| `apps.api.jarvis_api.routes` | 771 | 1096 | 70% |
 | `apps.api.jarvis_api.schemas` | 0 | 0 | 0% |
 | `apps.central_cli.central_cli` | 70 | 172 | 40% |
 | `apps.desktop` | 6 | 7 | 85% |
@@ -22,12 +22,12 @@ Generated from source. 10644/19357 functions/methods documented (54%). The list 
 | `core.context` | 77 | 105 | 73% |
 | `core.costing` | 6 | 8 | 75% |
 | `core.desktop` | 26 | 35 | 74% |
-| `core.eventbus` | 22 | 39 | 56% |
+| `core.eventbus` | 22 | 40 | 55% |
 | `core.identity` | 84 | 175 | 48% |
 | `core.memory` | 55 | 142 | 38% |
 | `core.plugins` | 6 | 9 | 66% |
 | `core.runtime` | 939 | 1656 | 56% |
-| `core.services` | 7154 | 13154 | 54% |
+| `core.services` | 7154 | 13155 | 54% |
 | `core.services.decision_triggers` | 3 | 6 | 50% |
 | `core.services.prompt_sections` | 152 | 235 | 64% |
 | `core.services.trading` | 4 | 20 | 20% |
@@ -44,7 +44,7 @@ Generated from source. 10644/19357 functions/methods documented (54%). The list 
 | `scripts.diagnostics` | 1 | 7 | 14% |
 | `scripts.pipelines` | 64 | 83 | 77% |
 
-## Undocumented public functions (2697)
+## Undocumented public functions (2698)
 
 - `apps/api/jarvis_api/app.py` :: `create_app` (L236)
 - `apps/api/jarvis_api/middleware/anthropic_auth.py` :: `invalidate_cache` (L40)
@@ -128,7 +128,7 @@ Generated from source. 10644/19357 functions/methods documented (54%). The list 
 - `apps/api/jarvis_api/routes/internal_run_stream.py` :: `internal_run_stream` (L24)
 - `apps/api/jarvis_api/routes/jarvisx_sessions.py` :: `preferences_set` (L57)
 - `apps/api/jarvis_api/routes/jarvisx_sessions.py` :: `todos_status` (L141)
-- `apps/api/jarvis_api/routes/live.py` :: `websocket_stream` (L20)
+- `apps/api/jarvis_api/routes/live.py` :: `websocket_stream` (L21)
 - `apps/api/jarvis_api/routes/mission_control_jarvis_state.py` :: `mc_cognitive_frame` (L305)
 - `apps/api/jarvis_api/routes/mission_control_jarvis_state.py` :: `mc_jarvis` (L14)
 - `apps/api/jarvis_api/routes/mission_control_jarvis_state.py` :: `mc_self_knowledge` (L385)
@@ -326,11 +326,11 @@ Generated from source. 10644/19357 functions/methods documented (54%). The list 
 - `core/costing/ledger.py` :: `telemetry_summary` (L168)
 - `core/desktop/x_session.py` :: `XSession.start` (L300)
 - `core/desktop/x_session.py` :: `XSession.stop` (L505)
-- `core/eventbus/bus.py` :: `EventBus.recent` (L248)
-- `core/eventbus/bus.py` :: `EventBus.recent_by_family` (L269)
-- `core/eventbus/bus.py` :: `EventBus.recent_since_id` (L294)
-- `core/eventbus/bus.py` :: `EventBus.subscribe` (L316)
-- `core/eventbus/bus.py` :: `EventBus.unsubscribe` (L322)
+- `core/eventbus/bus.py` :: `EventBus.recent` (L280)
+- `core/eventbus/bus.py` :: `EventBus.recent_by_family` (L301)
+- `core/eventbus/bus.py` :: `EventBus.recent_since_id` (L326)
+- `core/eventbus/bus.py` :: `EventBus.subscribe` (L348)
+- `core/eventbus/bus.py` :: `EventBus.unsubscribe` (L356)
 - `core/eventbus/events.py` :: `Event.create` (L383)
 - `core/eventbus/events.py` :: `Event.family` (L379)
 - `core/eventbus/events.py` :: `Event.from_record` (L389)
@@ -1218,10 +1218,11 @@ Generated from source. 10644/19357 functions/methods documented (54%). The list 
 - `core/services/development_narrative_daemon.py` :: `get_latest_development_narrative` (L100)
 - `core/services/development_ritual.py` :: `build_development_ritual_surface` (L214)
 - `core/services/developmental_valence.py` :: `build_developmental_valence_surface` (L257)
-- `core/services/device_presence.py` :: `prune` (L315)
-- `core/services/device_presence.py` :: `rank` (L242)
-- `core/services/device_presence.py` :: `record_ping` (L144)
-- `core/services/device_presence.py` :: `summary` (L328)
+- `core/services/device_presence.py` :: `is_known_fallback_location` (L89)
+- `core/services/device_presence.py` :: `prune` (L339)
+- `core/services/device_presence.py` :: `rank` (L266)
+- `core/services/device_presence.py` :: `record_ping` (L165)
+- `core/services/device_presence.py` :: `summary` (L352)
 - `core/services/device_tokens.py` :: `delete` (L57)
 - `core/services/device_tokens.py` :: `list_for_user` (L45)
 - `core/services/device_tokens.py` :: `register` (L28)

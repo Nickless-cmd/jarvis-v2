@@ -344,3 +344,109 @@ def test_kraeves_auth_foelger_indstillingen_naar_den_kan_laeses(monkeypatch):
     assert ws_auth.kraeves_auth() is True
     monkeypatch.setattr(ja, "auth_required", lambda: False)
     assert ws_auth.kraeves_auth() is False
+
+
+# ── Én sender, receive-loop, last_seen_id efter send (30/11-2026) ─────────────
+#
+# Maalt: 1.440 "Cannot call send once a close message has been sent" paa 6 timer.
+# To tasks skrev til samme socket, og ingen laeste — close-frame'en blev foerst
+# opdaget naar en send fejlede. last_seen_id blev desuden sat FOER send.
+
+def _events(n):
+    return [{"id": i, "kind": "k", "family": "runtime", "created_at": "t", "payload": {}}
+            for i in range(1, n + 1)]
+
+
+def _owner(monkeypatch):
+    import core.runtime.jarvisx_auth as ja
+    _kraev_auth(monkeypatch, False)
+    monkeypatch.setattr(ja, "verify_token", lambda raw: {"sub": "u1", "role": "owner"})
+
+
+def test_to_samtidige_sendere_skriver_aldrig_samtidigt(klient, monkeypatch):
+    import asyncio
+    from starlette.websockets import WebSocket
+    from apps.api.jarvis_api.routes import live
+    _owner(monkeypatch)
+    monkeypatch.setattr(live, "_PING_INTERVAL_S", 0.001)
+    monkeypatch.setattr(live, "_EVENT_POLL_INTERVAL_S", 0.001)
+    monkeypatch.setattr(live.event_bus, "recent", lambda limit=20: [])
+    sendt = {"i_gang": 0, "max": 0, "n": 0}
+
+    def hent(last_id, limit=100):
+        return [e for e in _events(30) if e["id"] > last_id][:5]
+    monkeypatch.setattr(live.event_bus, "recent_since_id", hent)
+
+    orig = WebSocket.send_json
+
+    async def sporet(self, data, mode="text"):
+        sendt["i_gang"] += 1
+        sendt["max"] = max(sendt["max"], sendt["i_gang"])
+        await asyncio.sleep(0.002)
+        try:
+            return await orig(self, data, mode)
+        finally:
+            sendt["i_gang"] -= 1
+            sendt["n"] += 1
+    monkeypatch.setattr(WebSocket, "send_json", sporet)
+    with klient.websocket_connect("/ws") as ws:
+        for _ in range(35):
+            ws.receive_json()
+    assert sendt["max"] == 1
+
+
+def test_klientens_close_opdages_uden_send_fejl(klient, monkeypatch, caplog):
+    import logging
+    from apps.api.jarvis_api.routes import live
+    _owner(monkeypatch)
+    monkeypatch.setattr(live, "_PING_INTERVAL_S", 0.001)
+    monkeypatch.setattr(live, "_EVENT_POLL_INTERVAL_S", 0.001)
+    _bus_med(monkeypatch, [])
+    with caplog.at_level(logging.INFO, logger="uvicorn.error"):
+        with klient.websocket_connect("/ws") as ws:
+            ws.receive_json()  # mindst en ping
+    tekst = caplog.text
+    assert "websocket disconnected" in tekst
+    assert "websocket error" not in tekst
+    assert "Cannot call send" not in tekst
+
+
+def test_send_efter_remote_close_er_ren_afslutning(klient, monkeypatch, caplog):
+    import logging
+    from starlette.websockets import WebSocket, WebSocketDisconnect
+    from apps.api.jarvis_api.routes import live
+    _owner(monkeypatch)
+    _bus_med(monkeypatch, _events(3))
+
+    async def doed(self, data, mode="text"):
+        raise WebSocketDisconnect(1006)
+    monkeypatch.setattr(WebSocket, "send_json", doed)
+    with caplog.at_level(logging.INFO, logger="uvicorn.error"):
+        with klient.websocket_connect("/ws"):
+            pass
+    assert "websocket error" not in caplog.text
+    assert "websocket disconnected" in caplog.text
+
+
+def test_last_seen_id_foelger_kun_vellykket_send(klient, monkeypatch, caplog):
+    import logging
+    from starlette.websockets import WebSocket, WebSocketDisconnect
+    from apps.api.jarvis_api.routes import live
+    _owner(monkeypatch)
+    _bus_med(monkeypatch, _events(5))
+    orig = WebSocket.send_json
+    antal = {"n": 0}
+
+    async def fejler_ved_3(self, data, mode="text"):
+        antal["n"] += 1
+        if antal["n"] == 3:
+            raise WebSocketDisconnect(1006)
+        return await orig(self, data, mode)
+    monkeypatch.setattr(WebSocket, "send_json", fejler_ved_3)
+    with caplog.at_level(logging.INFO, logger="uvicorn.error"):
+        with klient.websocket_connect("/ws") as ws:
+            ws.receive_json()
+            ws.receive_json()
+    assert "cleanup client=" in caplog.text
+    assert "last_seen_id=2" in caplog.text
+    assert "last_seen_id=3" not in caplog.text

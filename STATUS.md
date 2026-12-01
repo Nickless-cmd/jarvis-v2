@@ -1,3 +1,7 @@
+## 2026-12-01 — Released: Desk 0.6.472 (clock keeps running while thinking) and PWA
+
+- Main `d9a3260a3`, tag `jarvis-desktop-v0.6.472`, release Latest (11 assets), local AppImage replaced, PWA built on CT105 (`index-jewRw7pJ.js`). `build-win` failed first on a Windows-runner npm cache race (infra) and was rerun green (failed job only). Bjørn's PWA screenshots (5 s apart: "Tænker 1m 28s" -> "1m 33s") show the clock now keeps running in the active line.
+
 ## 2026-12-01 — Fix: the round clock no longer freezes while thinking
 
 - The clock only advanced while calls ran; it now follows the line while it is active (also during thinking) and freezes at handover. Chat layer unchanged. Test + mutation check.

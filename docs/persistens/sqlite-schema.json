@@ -18658,6 +18658,136 @@
       },
       "created_at_formats": []
     },
+    "curriculum_run_attempts": {
+      "digest": "d4:c9:7a:fd:f9:fa:f3:26:00:38:88:35:c0:ea:cc:71:1e:b7:9b:a6:95:6e:a1:4a:42:2b:fb:ba:28:55:0e:d7",
+      "schema": {
+        "columns": [
+          {
+            "name": "created_at",
+            "type": "TEXT",
+            "nullable": false,
+            "default": null,
+            "pk": 0,
+            "hidden": 0
+          },
+          {
+            "name": "domain",
+            "type": "TEXT",
+            "nullable": false,
+            "default": "''",
+            "pk": 0,
+            "hidden": 0
+          },
+          {
+            "name": "id",
+            "type": "INTEGER",
+            "nullable": true,
+            "default": null,
+            "pk": 1,
+            "hidden": 0
+          },
+          {
+            "name": "run_id",
+            "type": "TEXT",
+            "nullable": false,
+            "default": null,
+            "pk": 0,
+            "hidden": 0
+          },
+          {
+            "name": "session_id",
+            "type": "TEXT",
+            "nullable": false,
+            "default": "''",
+            "pk": 0,
+            "hidden": 0
+          },
+          {
+            "name": "started_at",
+            "type": "TEXT",
+            "nullable": false,
+            "default": null,
+            "pk": 0,
+            "hidden": 0
+          },
+          {
+            "name": "task_id",
+            "type": "TEXT",
+            "nullable": false,
+            "default": null,
+            "pk": 0,
+            "hidden": 0
+          }
+        ],
+        "indexes": [
+          {
+            "name": "idx_curriculum_attempts_domain",
+            "unique": false,
+            "origin": "c",
+            "partial": false,
+            "parts": [
+              {
+                "column": "domain",
+                "descending": false,
+                "key": true
+              },
+              {
+                "column": null,
+                "descending": false,
+                "key": false
+              }
+            ],
+            "sql": "CREATE INDEX idx_curriculum_attempts_domain ON curriculum_run_attempts(domain)"
+          },
+          {
+            "name": "idx_curriculum_attempts_task",
+            "unique": false,
+            "origin": "c",
+            "partial": false,
+            "parts": [
+              {
+                "column": "task_id",
+                "descending": false,
+                "key": true
+              },
+              {
+                "column": null,
+                "descending": false,
+                "key": false
+              }
+            ],
+            "sql": "CREATE INDEX idx_curriculum_attempts_task ON curriculum_run_attempts(task_id)"
+          },
+          {
+            "name": "sqlite_autoindex_curriculum_run_attempts_1",
+            "unique": true,
+            "origin": "u",
+            "partial": false,
+            "parts": [
+              {
+                "column": "task_id",
+                "descending": false,
+                "key": true
+              },
+              {
+                "column": "run_id",
+                "descending": false,
+                "key": true
+              },
+              {
+                "column": null,
+                "descending": false,
+                "key": false
+              }
+            ],
+            "sql": null
+          }
+        ]
+      },
+      "created_at_formats": [
+        "iso_utc_offset"
+      ]
+    },
     "daemon_output_log": {
       "digest": "57:98:49:0e:f2:d2:11:5e:72:8a:8b:9b:0f:da:cd:87:e9:fe:a8:0b:e4:df:b7:e7:04:2b:8c:23:23:1c:de:24",
       "schema": {

@@ -24,6 +24,13 @@ logger = logging.getLogger(__name__)
 
 _OBSERVED_RUN_WINDOW = 40
 
+#: En curriculum-focus-task blokerer kun sit domæne i dedupen så længe den er
+#: NYERE end dette vindue. Målt 19/11-2026 sad otte tasks fast i `queued` siden
+#: 30/10 (≈489 timer) og blokerede domænet for evigt — dedupen var ikke
+#: tidsbaseret, den var evig. 24 timer giver en task tid til at blive claimet
+#: og afviklet, uden at en død kø-række låser læringsmålet permanent.
+CURRICULUM_DEDUP_WINDOW_SECONDS = 24 * 3600
+
 # Default experiments auto-created on first use
 _DEFAULT_EXPERIMENTS = [
     {
@@ -779,6 +786,7 @@ def materialize_learning_curriculum_tasks(
     origin: str = "heartbeat:curriculum",
     owner: str = "heartbeat-runtime",
     run_id: str = "",
+    now: datetime | None = None,
 ) -> dict[str, object]:
     """Turn top curriculum focuses into bounded runtime tasks."""
     curriculum = generate_learning_curriculum()
@@ -798,6 +806,9 @@ def materialize_learning_curriculum_tasks(
 
     from core.services import runtime_flows, runtime_tasks
 
+    nu = now or datetime.now(UTC)
+    if nu.tzinfo is None:
+        nu = nu.replace(tzinfo=UTC)
     existing_tasks = runtime_tasks.list_tasks(status="queued", limit=40) + runtime_tasks.list_tasks(
         status="running", limit=40
     )
@@ -805,6 +816,7 @@ def materialize_learning_curriculum_tasks(
         _curriculum_focus_key(str(task.get("scope") or task.get("goal") or ""))
         for task in existing_tasks
         if str(task.get("kind") or "") == "curriculum-focus"
+        and _task_er_frisk_nok(task, nu)
     }
 
     created_items: list[dict[str, object]] = []
@@ -1041,6 +1053,28 @@ def _item_domaene(item: dict[str, object]) -> str:
 
 def _curriculum_focus_key(value: str) -> str:
     return " ".join(value.lower().split())[:120]
+
+
+def _task_er_frisk_nok(task: dict[str, object], nu: datetime) -> bool:
+    """True hvis tasken er ny nok til at blokere sit domæne i dedupen.
+
+    Dedupen var EVIG (1/12-2026): `existing_keys` talte ALLE `queued`/`running`
+    curriculum-focus-tasks uanset alder, så en task der sad fast i køen
+    blokerede domænet permanent. Nu tæller kun tasks yngre end
+    `CURRICULUM_DEDUP_WINDOW_SECONDS`. Et ulæseligt `created_at` behandles som
+    for gammel — hellere prøve læringsmålet igen end lade en død kø-række låse
+    det for evigt.
+    """
+    created = str(task.get("created_at") or "").strip()
+    if not created:
+        return False
+    try:
+        t = datetime.fromisoformat(created.replace("Z", "+00:00"))
+    except ValueError:
+        return False
+    if t.tzinfo is None:
+        t = t.replace(tzinfo=UTC)
+    return (nu - t).total_seconds() < CURRICULUM_DEDUP_WINDOW_SECONDS
 
 
 def _curriculum_priority(priority: float) -> str:

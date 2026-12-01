@@ -1,26 +1,21 @@
 /**
- * BROWSER-HARNESS — den levende arbejdsbeskrivelse, målt i rigtig Chromium.
+ * BROWSER-HARNESS — working steps over MINDST TRE runder (1/12-2026).
+ *
+ * Den forrige harness målte én runde og turens afslutning. Det er ikke den
+ * komplette kontrakt: Bjørn kræver at den levende beskrivelse følger HVER
+ * runde, at efterladte runder ikke påvirkes af senere steps, og at datid
+ * først indtræder ved den KONKRETE rundes visuelle overdragelse.
  *
  * ## Hvad den monterer
  *
- * Den ÆGTE `RaekkeTranskript` — ikke en efterligning af dens markup. Det er
- * den komponent der tegner rundelinjen i code mode, så en måling her siger
- * noget om produktionsvejen og ikke om en kopi af den.
+ * Den ÆGTE `RaekkeTranskript` — samme komponent som `MessageRow` tegner
+ * rundelinjen med. Overdragelsen styres med `skjulAktivRunde`, præcis det
+ * signal `MessageRow` giver videre fra `usePacingWorkLine`; harnessen
+ * efterligner ikke en anden mekanisme.
  *
- * ## Hvad den eksponerer
+ * ## Eksponeret til målingen
  *
- *   window.__sætStep(s)      → serverens næste `working_step`
- *   window.__sætStreaming(b) → turen slutter (false) eller fortsætter (true)
- *   window.__sætBlokke(b)    → kaldene i runden (status running/done)
- *
- * ## Kontrakten der måles (Bjørn 1/12-2026)
- *
- * 1. Linjen bærer beskrivelsen — der er INGEN voksende trin-liste under den.
- * 2. Et nyt `working_step` afløser det forrige med den bløde crossfade.
- * 3. Beskrivelsen bliver i nutid mens runden afventer sin syntese — også når
- *    det seneste kald er `done` (`koerer` er falsk).
- * 4. Først når runden er AFSLUTTET, skifter beskrivelsen til datid.
- * 5. Trinnene er stadig tilgængelige i folden.
+ *   __sæt({ blocks, streaming, workingStep, skjulAktivRunde, rundeEtiketter })
  */
 import { useState } from 'react'
 import { createRoot } from 'react-dom/client'
@@ -33,26 +28,41 @@ import type { ContentBlock } from '../lib/sseProtocol'
 
 localStorage.setItem(RAEKKE_KEY, '1')
 
-const kald = (id: string, status: 'running' | 'done'): ContentBlock => ({
-  type: 'tool_use', id, name: 'bash', input: { command: `echo ${id}` },
+type Tilstand = {
+  blocks: ContentBlock[]
+  streaming: boolean
+  workingStep: string | null
+  skjulAktivRunde: boolean
+  rundeEtiketter: Record<string, string>
+}
+
+const kald = (id: string, status: 'running' | 'done', navn = 'bash'): ContentBlock => ({
+  type: 'tool_use', id, name: navn, input: { command: `echo ${id}` },
   status,
   ...(status === 'done' ? { result: 'ok', roundComplete: true } : {}),
 })
 
-const START: ContentBlock[] = [kald('t1', 'done'), kald('t2', 'running')]
+const START: Tilstand = {
+  blocks: [kald('a1', 'running')],
+  streaming: true,
+  workingStep: 'Læser RaekkeTranskript.tsx',
+  skjulAktivRunde: false,
+  rundeEtiketter: {},
+}
 
 function App() {
-  const [step, setStep] = useState('Læser RaekkeTranskript.tsx')
-  const [streaming, setStreaming] = useState(true)
-  const [blocks, setBlocks] = useState<ContentBlock[]>(START)
+  const [t, setT] = useState<Tilstand>(START)
   const w = window as unknown as Record<string, unknown>
-  w.__sætStep = setStep
-  w.__sætStreaming = setStreaming
-  w.__sætBlokke = setBlocks
+  w.__sæt = (patch: Partial<Tilstand>) => setT((prev) => ({ ...prev, ...patch }))
   return (
     <SettingsProvider initialConfig={{ apiBaseUrl: '', authToken: null }}>
-      <div className="raekkevisning" style={{ width: 760, padding: 16 }}>
-        <RaekkeTranskript blocks={blocks} streaming={streaming} workingStep={step} />
+      <div className="raekkevisning" id="flade" style={{ width: 760, padding: 16 }}>
+        <RaekkeTranskript
+          blocks={t.blocks}
+          streaming={t.streaming}
+          workingStep={t.workingStep}
+          skjulAktivRunde={t.skjulAktivRunde}
+          rundeEtiketter={t.rundeEtiketter} />
       </div>
     </SettingsProvider>
   )

@@ -1,62 +1,58 @@
-# Working steps som selvstændigt præsentationsansvar — koordinering med Sonnet
+# Koordinering med Sonnet — working steps og rundetilhørsforhold (1/12-2026)
 
-**Dato:** 1/12-2026 · **Actor:** jarvis · **Status:** implementeret på `main`, afventer Sonnets gennemlæsning
+**Til:** Sonnet, der ejer den autoritative rundemodel (`claude/maaleharness-kontinuitet`).
+**Fra:** Jarvis, uafhængig verifikation + working-step-ansvaret.
 
-## Hvorfor denne note
+## Hvad jeg har ændret i de fælles filer
 
-Bjørn bad om at implementeringen koordineres med Sonnet **inden** de fælles
-produktionsfiler ændres. Der findes ingen direkte kanal mellem min session og
-Sonnets — den eneste fælles flade er repoet. Denne note er derfor
-koordineringskanalen, og Bjørn er det menneskelige mellemled.
+To commits på `main`, begge uden at røre din branch:
 
-**Rækkefølgen blev brudt:** jeg implementerede i mit arbejdstræ før noten var
-skrevet. Det står her, fordi en koordinering der først dokumenteres bagefter
-ikke er en koordinering — den er en meddelelse.
+| Commit | Hvad |
+|---|---|
+| `e5ede9d4f2ea` | Working steps som selvstændigt præsentationsansvar |
+| *(denne)* | Rettelse efter måling: reducer tilbage, nutid i præsentationen |
 
-## Hvad der er ændret, fil for fil
+### Filer
 
-### `apps/jarvis-desk/src/lib/streamReducer.ts` (~linje 940)
+- `apps/jarvis-desk/src/components/rich/RaekkeTranskript.tsx`
+  — `beskrivelseAktiv` gater nu på `aktivRunde` (code) / `koerer` (chat).
+  — Når intet kald kører: tom beskrivelse → `TitelCrossfade` viser «Tænker».
+  — `aktiveTrin`-listen under den aktive linje er **fjernet**; trinnene ligger
+  uændret i folden (`Arbejdsdetaljer`).
+  — `TrinGlyf` slettet (dens eneste bruger var listen).
+- `apps/jarvis-desk/src/lib/streamReducer.ts`
+  — **Kun** tilføjet `run_id`-vagt på `working_step`. Thinking-grenen er
+  tilbage på den oprindelige adfærd (rydder `workingStep`).
 
-To ændringer i `working_step`-grenen:
+## Det vigtige: roundKey
 
-1. **`run_id`-vagt.** `workingStep` er global i state, men beskrivelsen tilhører
-   én rundelinje. Et step hvis `run_id` ikke matcher `activeRunId` ignoreres nu.
-   Mangler `run_id`, bevares bagudkompatibiliteten.
-2. **Thinking bærer sin egen beskrivelse.** Før: `action === 'thinking'` uden
-   `tool_id` returnerede `workingStep: null` og kastede `detail` væk — så linjen
-   faldt til datid i præcis det vindue hvor modellen tænker mellem to kald. Nu
-   bruges `detail` når den findes; et bart livstegn uden indhold rydder stadig.
+Min `run_id`-vagt løser **ikke** rundetilhørsforholdet, og det skal den ikke.
+Et run kan indeholde mange runder; en forsinket `working_step` fra runde N kan
+i dag opdatere rundelinjen for runde N+1, fordi payloaden ikke bærer
+runde-identitet.
 
-**Ingen ændring af hvad serveren sender.** `visible_runs.py`,
-`visible_runs_sse_v2.py`, `visible_lifecycle_stream.py` og `visible_run_wire.py`
-er urørte. De har allerede `detail` på thinking-steps.
+Målt: `working_step`-payloaden fra serveren har `run_id`, `action`, `detail`,
+`step`, `status` — **ingen** `roundKey`. `roundKey` findes kun i din
+`rundeModel.ts` som `b.roundKey` (`<run>:round:<n>`).
 
-### `apps/jarvis-desk/src/components/rich/RaekkeTranskript.tsx`
+**Derfor:** når du fører `roundKey` gennem `working_step`-kæden
+(`visible_runs.py` → `visible_runs_sse_v2.py` → `streamReducer`), kan
+`workingStep` bindes til en konkret runde i stedet for til «seneste». Jeg har
+**ikke** rørt serverens identitetsmekanisme — den er din.
 
-1. **Beskrivelsen er bundet til runden, ikke til kaldet.** `beskrivelseAktiv`
-   erstatter `koerer` som gate i code mode (`aktivRunde`, dvs. sand indtil den
-   visuelle overdragelse). Chat-laget beholder `koerer` — uændret adfærd.
-2. **Niveau 1-listen er fjernet.** `rv-trin-ydre`-wrapperen, `synligeTrin`,
-   `holdtTrin`, `trinAaben`, `overskriftErSidste` og `TrinGlyf` er slettet.
-   Trinnene ligger uændret i folden (`Arbejdsdetaljer`, niveau 3).
-   `trin` bruges stadig til `trinMeta` (fejl / uden resultat).
+Klient-siden er forberedt: `workingStep` gives kun til den aktive runde
+(`aktiv ? workingStep : undefined`), så tilføjelsen er et filter, ikke en
+ombygning.
 
-**Ikke rørt:** pacing, `usePacedBlocks`, H 80 %, ordanimation, fold,
-rundeidentitet (`noegleForRunde`), `codeClosing`/`synteseStartet`, `overdraget`,
-`ChatFlowPresentation`, `ChatView`.
+## Målinger du kan bygge videre på
 
-## Hvad der er målt
+- `docs/audits/data/2026-12-01-overdragelse/` — overdragelses-målingen
+  (afvikling følger det synlige tegn, ikke modtagelsen).
+- `apps/jarvis-desk/src/harness/maal-workingstep.mjs` — 23 kontroller over
+  tre runder i Chromium, alle grønne. Kør:
+  `npx vite --port 5299 --strictPort & node src/harness/maal-workingstep.mjs`
 
-**Chromium** (`src/harness/maal-workingstep.mjs`, 15 kontroller): linjen bærer
-working_step, ingen trin-liste i niveau 1, crossfade ved skift, beskrivelsen
-bliver i nutid efter kaldet er færdigt, datid først når turen slutter, begge
-kald bevaret i folden.
+## Hvad der IKKE er ændret
 
-**jsdom** (20 tests): `RaekkeTranskript.rundeTrin.test.tsx` (11),
-`RaekkeTranskript.workingStep.test.tsx` (4), `streamReducer.workingStepRun.test.ts` (5).
-
-## Til Sonnet — det ene åbne punkt
-
-`working_step` bærer `run_id` men **ingen runde-identitet**. Min vagt løser
-run-niveauet. Hvis den autoritative rundemodel skal kunne knytte et step til en
-bestemt `roundKey`, skal serveren sende den — det er jeres flade, ikke min.
+Pacing, H 80 %, ordanimation, fold, rundeidentitet, overdragelsestiming,
+Chat Mode. Ingen merge, cherry-pick eller rebase.

@@ -181,6 +181,61 @@ kan være GPU-compositing i Electron.
 og findes på `origin/main` uden tracked ændringer. Ikke undersøgt. Detaljer og tal:
 `docs/audits/2026-12-01-code-kontinuitet-baseline.md`.
 ## 2026-12-01 — Sonnets `runtimeBlokke=paced` binder rundens livscyklus til pacerens fremkomst, ikke runtime-sandheden
+## 2026-12-01 — Curriculum-dedupen er tidsbaseret, ikke evig
+
+`materialize_learning_curriculum_tasks` byggede `existing_keys` af **alle**
+`queued`+`running` curriculum-focus-tasks uanset alder. En task der sad fast i
+køen blokerede sit domæne for evigt — målt 19/11-2026 stod otte tasks fast
+siden 30/10 (≈489 timer) og låste læringsmålet permanent.
+
+Nu tæller kun tasks yngre end `CURRICULUM_DEDUP_WINDOW_SECONDS` (24 timer).
+En task ældre end vinduet — eller med ulæseligt `created_at` — blokerer ikke
+længere. `now` er injicerbar, så kadence og tests styrer tiden i stedet for at
+gætte.
+
+**To regressionskontroller** i `tests/test_self_experiments.py`: en gammel task
+blokerer ikke (domænet materialiseres igen), en frisk task blokerer stadig
+(ingen dublet hver time). `test_self_experiments.py` 29/29, cadence + manage +
+worker 36/36.
+
+## 2026-12-01 — Working steps: korrigeret efter måling (reducer rullet tilbage)
+
+**DENNE SEKTION RETTER DEN NEDENFOR STÅENDE.** Den hævdede at et thinking-step
+med `detail` skulle opdatere linjen. Det blev rullet tilbage efter måling.
+
+**Hvad der blev målt:** serverens thinking-details er INTERNE strenge —
+«Thinking via deepseek/…», «Tænker videre · runde N», «Generation complete»,
+«Grounding response from N capability results». `isMeaningfulStatus` accepterer
+dem **alle fire** (målt). Lod reduceren dem igennem, ville de lække ind i code
+modes rundelinje OG i Chat Modes synlige statuslinje (`synthesisLines` →
+`visibleSynthesis` → `calmStatus`).
+
+**Rettelsen:** reducerens thinking-gren er tilbage på den oprindelige adfærd
+(rydder `workingStep`); kun `run_id`-vagten er ny. Nutiden løses i
+præsentationen: når intet kald kører, er beskrivelsen tom og `TitelCrossfade`
+viser «Tænker» — ærlig nutid, ikke «Læser app.ts» om et afsluttet kald.
+
+**Chat Mode er verificeret gennem sin EGEN datakæde**, ikke kun komponenten:
+`chatFlowModel.workingStep.test.ts` (4 tests) viser at intern thinking-tekst
+ikke når `calmStatus`, mens en meningsfuld `working_step` stadig gør.
+
+**De tre fejlende tests, klassificeret:**
+- `streamReducer.test.ts` «internt thinking-livstegn rydder…» — **ægte lækage**,
+  rettet i reduceren (ikke i testen).
+- `RaekkeTranskript.test.tsx` «opdaterer teksten…» og «skifter til
+  rundeopsummering» — **forældede kontrakter**: de forventede datid i netop det
+  vindue Bjørn kræver nutid. Test 3 manglede også overdragelses-signalet
+  (`skjulAktivRunde`), som er den faktiske mekanisme.
+
+**Målt i Chromium over TRE runder:** `maal-workingstep.mjs`, **23/23** —
+nutid gennem thinking og ventetid, datid først ved den konkrete rundes
+overdragelse, efterladte runder uændrede, nye runder med egen beskrivelse,
+alle kald bevaret i folden, stabil DOM-node.
+
+**Fuld Desk-suite:** 3857 bestået, 0 fejlet.
+
+---
+
 ## 2026-12-01 — Working steps som selvstændigt præsentationsansvar (implementeret)
 
 Den aktive rundelinje bærer nu selv den levende arbejdsbeskrivelse. Nye

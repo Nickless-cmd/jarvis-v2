@@ -6,7 +6,14 @@ const LIVE_TOOL_OUTPUT_MAX_CHARS = 65_536
 export type StreamStatus =
   | 'idle' | 'working' | 'interrupted' | 'hung' | 'error' | 'done' | 'reconnecting'
 
+/** Rundens runtime-tid: fødsel (`round_start`) og værktøjernes mekaniske afslutning (`round_complete`). Skrives én gang. */
+export interface RundeTid { index: number; startet: number; mekaniskFaerdig?: number }
+
 export interface StreamState {
+  /** Runder kendt fra `round_start` (autoritativ identitet), nøglet på `roundKey`. Replay overskriver aldrig. */
+  runder?: Record<string, RundeTid>
+  /** Den seneste runde runtime har født. */
+  aktuelRunde?: string | null
   status: StreamStatus
   activeRunId: string | null
   model: string // den model det aktive/seneste run faktisk bruger (footer)
@@ -740,6 +747,18 @@ export function streamReducer(state: StreamState, event: StreamEvent): StreamSta
           provisionalMissingBlockIndex: null,
           usage: { ...state.usage, output: estimateOutputTokens(blocks) } }
       }
+      if (event.kind === 'round_start') {
+        const key = String(event.payload?.round_key ?? '')
+        const rid = String(event.payload?.run_id ?? '')
+        if (!key || (rid && state.activeRunId && rid !== state.activeRunId)) return state
+        // Idempotent: en kendt runde (replay, genforbindelse) ændrer hverken tid eller aktuel runde.
+        if (state.runder?.[key]) return state
+        return {
+          ...state,
+          aktuelRunde: key,
+          runder: { ...state.runder, [key]: { index: Number(event.payload?.round_index ?? 0), startet: Date.now() } },
+        }
+      }
       if (event.kind === 'round_complete') {
         // Runden projiceres paa VAERKTOEJS-IDENTITET: status siger om kaldet
         // lykkedes, ikke om runden er slut. Replay af samme ids er en no-op.
@@ -754,7 +773,11 @@ export function streamReducer(state: StreamState, event: StreamEvent): StreamSta
           aendret = true
           return { ...b, roundComplete: true }
         })
-        return aendret ? { ...state, blocks } : state
+        const rk = String(event.payload?.round_key ?? '')
+        const tid = rk ? state.runder?.[rk] : undefined
+        const medTid = tid && tid.mekaniskFaerdig == null
+          ? { runder: { ...state.runder, [rk]: { ...tid, mekaniskFaerdig: Date.now() } } } : {}
+        return aendret || medTid.runder ? { ...state, ...(aendret ? { blocks } : {}), ...medTid } : state
       }
       if (event.kind === 'final_answer_start') {
         const rid = String(event.payload?.run_id ?? '')

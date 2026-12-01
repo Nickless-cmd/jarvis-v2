@@ -49,3 +49,28 @@ describe('autoritativ rundeidentitet (roundKey)', () => {
     expect(out.some((b) => 'roundKey' in b)).toBe(false)
   })
 })
+
+describe('runde-tid i reduceren', () => {
+  const sys = (kind: string, payload: Record<string, unknown>): StreamEvent => ({ type: 'system_event', kind, payload } as StreamEvent)
+  const run = { type: 'message_start', message: { id: 'run', model: 'm', provider: 'p', lane: 'v', session_id: 's', origin: '', usage: { input_tokens: 0, output_tokens: 0 } } } as StreamEvent
+
+  it('round_start registrerer fødslen idempotent; round_complete sætter kun den mekaniske afslutning, én gang', () => {
+    const s1 = [run, sys('round_start', { run_id: 'run', round_key: R0, round_index: 0 })].reduce(streamReducer, initialStreamState())
+    const startet = s1.runder![R0]!.startet
+    const s2 = [sys('round_start', { run_id: 'run', round_key: R0, round_index: 0 }), sys('round_start', { run_id: 'run', round_key: R1, round_index: 1 }),
+      sys('round_start', { run_id: 'run', round_key: R0, round_index: 0 })].reduce(streamReducer, s1)
+    expect(s2.runder![R0]!.startet).toBe(startet)      // replay overskriver ikke
+    expect(s2.aktuelRunde).toBe(R1)                     // en kendt runde gør ikke den aktuelle om
+    const s3 = [start(0, { type: 'tool_use', id: 'c0', name: 'bash', input: {}, round_key: R0 }),
+      sys('round_complete', { run_id: 'run', round_id: 'c0', round_key: R0, tool_use_ids: ['c0'] })].reduce(streamReducer, s2)
+    expect(s3.runder![R0]!.mekaniskFaerdig).toBeTypeOf('number')
+    expect(s3.runder![R1]!.mekaniskFaerdig).toBeUndefined() // runde 1 er ikke afsluttet af runde 0's round_complete
+    expect(s3.blocks[0]).toMatchObject({ roundComplete: true })
+  })
+
+  it('en runde kan stå uafsluttet (ingen round_complete): den næste fødsel ændrer ikke dens tilstand', () => {
+    const s = [run, sys('round_start', { run_id: 'run', round_key: R0, round_index: 0 }), sys('round_start', { run_id: 'run', round_key: R1, round_index: 1 })]
+      .reduce(streamReducer, initialStreamState())
+    expect(s.runder![R0]!.mekaniskFaerdig).toBeUndefined()
+  })
+})

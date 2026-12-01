@@ -1,0 +1,75 @@
+import { describe, it, expect } from 'vitest'
+import { rundeTilstande, tildelRunder } from './rundeModel'
+import type { ContentBlock } from './sseProtocol'
+
+const k = (key: string | undefined, over: Record<string, unknown> = {}) => (key ? { roundKey: key, ...over } : over)
+const tænk = (key?: string, seconds?: number): ContentBlock => ({ type: 'thinking', thinking: 'x', ...(seconds != null ? { seconds } : {}), ...k(key) } as ContentBlock)
+const tekst = (key?: string, extra: Record<string, unknown> = {}): ContentBlock => ({ type: 'text', text: 'syntese', phase: 'commentary', ...k(key), ...extra } as ContentBlock)
+const kald = (id: string, key?: string, over: Record<string, unknown> = {}): ContentBlock => ({ type: 'tool_use', id, name: 'bash', input: {}, status: 'done', ...k(key), ...over } as ContentBlock)
+const R = (n: number) => `run:round:${n}`
+
+describe('autoritativ identitet', () => {
+  it('thinking, narration og kald knyttes til deres faktiske runde fra ankomsten, uden retrospektiv ændring', () => {
+    const forløb: ContentBlock[] = [tænk(R(0), 1), tekst(R(0)), kald('c0', R(0), { roundComplete: true }), tænk(R(1)), kald('c1', R(1)), kald('c2', R(1)), tænk(R(2))]
+    const slut = tildelRunder(forløb).map((t) => t?.noegle)
+    // Hvert præfiks af forløbet (som det ville se ud mens det ankommer) giver samme tildeling for de blokke der allerede fandtes.
+    for (let n = 1; n <= forløb.length; n++) expect(tildelRunder(forløb.slice(0, n)).map((t) => t?.noegle)).toEqual(slut.slice(0, n))
+    expect(slut).toEqual([R(0), R(0), R(0), R(1), R(1), R(1), R(2)])
+  })
+
+  it('flere kald i samme runde er én runde, selvstændige runder uden syntese imellem er to', () => {
+    const r = rundeTilstande([kald('a', R(0)), kald('b', R(0)), kald('c', R(1))], false)
+    expect(r.map((x) => [x.noegle, x.vaerktoejer])).toEqual([[R(0), ['a', 'b']], [R(1), ['c']]])
+  })
+
+  it('en runde uden værktøjskald har sin egen identitet og er mekanisk færdig', () => {
+    const [r] = rundeTilstande([tænk(R(3), 2), tekst(R(3))], true)
+    expect(r).toMatchObject({ noegle: R(3), kilde: 'autoritativ', vaerktoejer: [], mekaniskFaerdig: true, taenkerUnderVejs: false })
+  })
+
+  it('thinking er aktivitet fra ankomsten: åben tanke er «tænker under vejs» uden at et kald findes', () => {
+    expect(rundeTilstande([tænk(R(1))], true)[0]).toMatchObject({ taenkerUnderVejs: true, vaerktoejer: [] })
+    expect(rundeTilstande([tænk(R(1), 3)], true)[0]).toMatchObject({ taenkerUnderVejs: false })
+  })
+
+  it('round_complete er værktøjernes mekaniske afslutning og siger intet om tænkningen i runden', () => {
+    const [r] = rundeTilstande([kald('c0', R(0), { roundComplete: true }), tænk(R(0))], true)
+    expect(r).toMatchObject({ mekaniskFaerdig: true, taenkerUnderVejs: true })
+  })
+
+  it('den sidste runde kan slutte uden efterfølgende runde; afbrydelse markeres som afbrudt', () => {
+    const afsluttet = rundeTilstande([kald('c0', R(0), { roundComplete: true }), tænk(R(1), 1)], false)
+    expect(afsluttet.map((r) => r.afbrudt)).toEqual([false, false])
+    const afbrudt = rundeTilstande([kald('c0', R(0), { status: 'running' }), tænk(R(1))], false)
+    expect(afbrudt.map((r) => r.afbrudt)).toEqual([true, true])
+  })
+
+  it('tekst er arbejde, medmindre serveren klassificerer den som leverance', () => {
+    const t = tildelRunder([tekst(undefined), tekst(R(0), { delivery: 'terminal' }), tekst(R(0), { code_answer_start: true })])
+    expect(t.map((x) => x?.kilde ?? null)).toEqual(['udledt', null, null])
+  })
+
+  it('mekanisk færdig følger runtime (roundComplete), ikke status', () => {
+    expect(rundeTilstande([kald('c0', R(0), { status: 'done' })], true)[0]!.mekaniskFaerdig).toBe(false)
+    expect(rundeTilstande([kald('c0', R(0), { status: 'done', roundComplete: true })], true)[0]!.mekaniskFaerdig).toBe(true)
+  })
+})
+
+describe('udledt identitet (historisk) er deterministisk og adskilt', () => {
+  it('samme input giver samme nøgler, og nøglerne er tydeligt udledte', () => {
+    const b = [tænk(), tekst(), kald('c0'), tænk(), kald('c1'), kald('c2'), tænk(), tekst()]
+    const a1 = tildelRunder(b), a2 = tildelRunder([...b])
+    expect(a1).toEqual(a2)
+    expect(a1.map((x) => x?.noegle)).toEqual(['udledt:0', 'udledt:0', 'udledt:0', 'udledt:1', 'udledt:1', 'udledt:1', 'udledt:2', 'udledt:2'])
+    expect(a1.every((x) => x?.kilde === 'udledt' && x.noegle.startsWith('udledt:'))).toBe(true)
+  })
+
+  it('kald direkte efter kald er én runde (tvetydigt, derfor udledt)', () => {
+    expect(tildelRunder([kald('a'), kald('b')]).map((x) => x?.noegle)).toEqual(['udledt:0', 'udledt:0'])
+  })
+
+  it('blandet: en blok uden id mellem autoritative arver den forrige og flyttes aldrig', () => {
+    const t = tildelRunder([tænk(R(0)), kald('c0'), tænk(R(1))])
+    expect(t.map((x) => x?.noegle)).toEqual([R(0), R(0), R(1)])
+  })
+})

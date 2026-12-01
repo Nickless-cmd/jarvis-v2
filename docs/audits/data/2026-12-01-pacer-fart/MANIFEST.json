@@ -1,0 +1,34 @@
+{
+  "titel": "Rå resultater fra hastighedsforsøget, 1/12-2026",
+  "kode": {
+    "commit": "git:9cc8ff1636375c98fad63004094c85a1de52bf92",
+    "ref": "origin/main (motor-kopi af Soft @ git:5ec32ece82200775e3b399100620a4d01fc81543)"
+  },
+  "verifikation": "Komprimeret: gunzip -c fart.json.gz | sha256sum = sha256Raa (efter præfikset). sha256sum -c SHA256SUMS dækker de lagrede filer.",
+  "filer": [
+    {
+      "fil": "fart.json.gz",
+      "rolle": "hastigheds-simulering",
+      "note": "D (SP10+R2+G06) og E (Soft original) ved 100/80/65 % hastighed, regulering uændret/afdæmpet, 7 planer. Motor: candidates.mjs (fart-flag).",
+      "optaget": "2026-12-01T15:01:07Z",
+      "optagetKilde": "filens mtime (UTC)",
+      "raaStoerrelse": 19750,
+      "sha256Raa": "sha256:e98a9cfac97c3f235c967b81aa5d95deeb910870a07577552bbc959efb0b2ccd",
+      "lagret": "gzip (deterministisk)",
+      "lagretStoerrelse": 3131,
+      "sha256Lagret": "sha256:45e3e674e7f29c1905b33b568bea1fcd4cdbf970967b8cd894b3aae344e1cd12"
+    },
+    {
+      "fil": "fart-rapport.txt",
+      "rolle": "faerdig-rapport",
+      "note": "Tabeller pr. plan: hastighed, forhold til 100 %, κ (modarbejdelse), temposkift, hul, teksthug, forsinkelse.",
+      "optaget": "2026-12-01T15:01:07Z",
+      "optagetKilde": "filens mtime (UTC)",
+      "raaStoerrelse": 11306,
+      "sha256Raa": "sha256:bf84a34196670686c53f84604ecb995c8bb262cad075c26f1f42abcdddfb6461",
+      "lagret": "ukomprimeret",
+      "lagretStoerrelse": 11306,
+      "sha256Lagret": "sha256:bf84a34196670686c53f84604ecb995c8bb262cad075c26f1f42abcdddfb6461"
+    }
+  ]
+}

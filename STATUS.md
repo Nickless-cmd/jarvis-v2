@@ -1,3 +1,13 @@
+## 2026-12-01 — Speed separated from regulation (D and E at 100/80/65 %); lab bug fixed
+
+- **D and E:** in the blind order **D = SP10+R2+G06** and **E = Soft (original)** (A = Code-standard, B = SP10+R1+G06, C = Chat Mode).
+- **Bug fixed:** on "Repeat" the five-variant lab mounted its columns with the previous run's full character count and saw the whole text as one dump; only the first run after load was clean.
+  Now reset in the same batch; a new check requires a repeat to follow the same course (ratios 1.00-1.01). Verification 19/19 (pacer-lab) and 14/14 (fart-lab). Re-rate repeated runs.
+- **Measured:** `fart` scales only the rate that becomes characters; rhythm and glide unchanged. Backlog regulation does work against lower speed: D unchanged kappa 1.08-1.54, damped (buffer x speed) 0.97-1.07 on finite texts;
+  E 1.03-1.25. Long continuous streams return to the source speed (87-100 %) because of the lag ceiling. The price is lag (p95 up to 4.9 s for D 65 % damped).
+  Lower speed gives fewer tempo shifts and text bursts, no pauses (<= 2 frames) and no aggressive catch-up, but D damped at 65 % slows toward the end (tail 0.46-0.8).
+- **Trial:** `fart-lab` shows one stream at conversation width (820 px). Nothing chosen, no production change.
+
 ## 2026-12-01 — Pacer lab extended to five variants with blind rating (nothing chosen)
 
 - **The lab** shows Chat Mode (real hook), Main Code-standard (real hook), original Soft (bit-identical engine) and the SP10+R1+G06 / SP10+R2+G06 candidates side by side with the **same text,

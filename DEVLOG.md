@@ -1,3 +1,15 @@
+## 2026-12-01 — Hastighed adskilt fra regulering (D og E ved 100/80/65 %); fejl i prøvepladsen rettet
+
+**D og E:** i den blinde rækkefølge var **D = SP10+R2+G06** og **E = Soft (original)** (A = Code-standard, B = SP10+R1+G06, C = Chat Mode).
+
+**FEJL RETTET:** ved «Gentag» mountede 5-variant-labens kolonner med forrige kørsels fulde tegntal og så hele teksten som ét dump; kun første kørsel efter indlæsning var ren.
+Nulstilles nu i samme batch; nyt tjek kræver at en gentagelse følger samme forløb (kvotienter 1,00–1,01). Verifikation 19/19 (pacer-lab) og 14/14 (fart-lab). Vurdér gentagne kørsler igen.
+
+**MÅLT:** `fart` skalerer kun den rate der bliver til tegn; rytme og glidning uændret. Backlog-reguleringen modarbejder lavere hastighed: D uændret κ 1,08–1,54, afdæmpet (buffer × fart) κ 0,97–1,07 på endelige tekster;
+E κ 1,03–1,25. Lange kontinuerlige strømme går tilbage til kildens hastighed (87–100 %) pga. forsinkelsesgrænsen. Prisen er forsinkelse (p95 op til 4,9 s ved D 65 % afdæmpet).
+Lavere hastighed giver færre temposkift og teksthug, ingen pauser (≤ 2 frames) og ingen aggressiv catch-up; men D afdæmpet ved 65 % bremser mod slutningen (hale 0,46–0,8).
+**Afprøvning:** `fart-lab` viser én strøm i samtalebredde (820 px). Intet valgt, intet i produktionen ændret. Dokument: `docs/audits/2026-12-01-pacer-fart.md`.
+
 ## 2026-12-01 — Pacer-lab udvidet til fem varianter med blind vurdering (intet valgt)
 
 **Prøvepladsen** viser Chat Mode (rigtig hook), Main Code-standard (rigtig hook), Soft original (bit-identisk motor) og kandidaterne SP10+R1+G06 / SP10+R2+G06

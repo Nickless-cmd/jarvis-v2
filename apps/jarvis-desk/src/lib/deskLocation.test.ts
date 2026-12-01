@@ -115,6 +115,13 @@ describe('web/PWA uden Electron-bro: opslag via API', () => {
     expect(await getDesktopLocation('browser')).toBeNull()
   })
 
+  it('afviser Electron-fallbacken ved lav accuracy selv når reverse-opslaget lykkes', async () => {
+    stubBrowser({ latitude: 38.883333, longitude: -77.0, accuracy: 25 })
+    apiFetchMock.mockResolvedValue({ label: 'Arlington, Virginia' })
+    expect(await getDesktopLocation('browser')).toBeNull()
+    expect(apiFetchMock).not.toHaveBeenCalled()
+  })
+
   it('kasserer for upræcist fix uden at kalde API', async () => {
     stubBrowser({ latitude: 38.883333, longitude: -77.0, accuracy: 100_000 })
     expect(await getDesktopLocation('browser')).toBeNull()

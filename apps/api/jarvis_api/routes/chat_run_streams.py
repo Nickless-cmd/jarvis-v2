@@ -61,10 +61,14 @@ def chat_active_runs() -> dict:
     authoritative = bool(load_settings().server_authoritative_runs)
     session_ids: list[str] = []
     sessions: list[dict] = []
+    degraded: dict | None = None
     try:
         locations = active_locations(max_idle_s=_JOURNAL_STILSTAND_LOFT_S)
-    except Exception:
+    except Exception as exc:
+        # En tom liste ligner «ingen kørsler». Fejlen bæres med i svaret.
         locations = []
+        degraded = {"degraded": True, "source": "active_locations",
+                    "error_type": type(exc).__name__}
     for location in locations:
         session_id = location.session_id
         if not session_id or session_id in session_ids:
@@ -110,7 +114,7 @@ def chat_active_runs() -> dict:
             except Exception:  # optional research enrichment must not hide the run
                 pass
         sessions.append(item)
-    return {"session_ids": session_ids, "sessions": sessions}
+    return {"session_ids": session_ids, "sessions": sessions, **(degraded or {})}
 
 
 async def subscribe_authorized(

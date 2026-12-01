@@ -35,22 +35,27 @@ def _require_owner() -> None:
     require_central_owner()
 
 
+def _degraded(source: str, exc: Exception) -> dict:
+    """Et tomt {} ligner «ingen forbindelser». Fejlen skal kunne ses."""
+    return {"degraded": True, "source": source, "error_type": type(exc).__name__}
+
+
 def _own_pool() -> dict:
-    """Denne proces' pool-attribution. Self-safe → {}."""
+    """Denne proces' pool-attribution. Self-safe → degraded-markør (aldrig et tomt {})."""
     try:
         from core.runtime.db_core import pool_connection_stats
         return pool_connection_stats()
-    except Exception:  # self-safe: en måling må aldrig kunne vælte routen
-        return {}
+    except Exception as exc:  # self-safe: en måling må aldrig kunne vælte routen
+        return _degraded("db_core.pool_connection_stats", exc)
 
 
 def _runtime_pool() -> dict:
-    """Runtime-processens pool over 8011. Self-safe → {}."""
+    """Runtime-processens pool over 8011. Self-safe → degraded-markør."""
     try:
         from core.services.central_runtime_proxy import proxy_or_local
         return proxy_or_local("db_pool", _own_pool)
-    except Exception:  # self-safe: en måling må aldrig kunne vælte routen
-        return {}
+    except Exception as exc:  # self-safe: en måling må aldrig kunne vælte routen
+        return _degraded("central_runtime_proxy.db_pool", exc)
 
 
 @router.get("/db-pool")

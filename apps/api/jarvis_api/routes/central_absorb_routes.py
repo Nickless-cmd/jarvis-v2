@@ -697,13 +697,19 @@ def get_work(limit: int = 12) -> dict:
     try:
         from core.runtime.db_runtime_flows import list_runtime_flows as list_flows
         from core.runtime.db_runtime_tasks import list_runtime_tasks as list_tasks
-    except Exception:
-        return {"active": False, "arbejde": [], "antal": {}, "note": "lagrene kunne ikke laeses"}
+    except Exception as exc:
+        return {"active": False, "arbejde": [], "antal": {}, "note": "lagrene kunne ikke laeses",
+                "degraded": True, "source": "runtime_flows/runtime_tasks import",
+                "error_type": type(exc).__name__}
+
+    degraderet: list[dict] = []
 
     def _hent(f, status: str) -> list[dict]:
         try:
             return list(f(status=status, limit=max(1, limit)) or [])
-        except Exception:
+        except Exception as exc:
+            degraderet.append({"source": f"{getattr(f, '__name__', 'list')}({status})",
+                               "error_type": type(exc).__name__})
             return []
 
     opgaver: list[dict] = []
@@ -770,4 +776,7 @@ def get_work(limit: int = 12) -> dict:
         "arbejde": arbejde,
         "foraeldreloese_flows": foraeldreloese,
         "antal": antal,
+        **({"degraded": True, "source": "runtime_flows/runtime_tasks",
+            "error_type": degraderet[0]["error_type"], "failures": degraderet}
+           if degraderet else {}),
     }

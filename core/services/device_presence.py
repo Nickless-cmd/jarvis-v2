@@ -75,6 +75,19 @@ class DeviceState:
     # Geolocation (opt-in pr. enhed; None når brugeren ikke deler lokation).
     # {"lat": float, "lon": float, "label": str, "source": str, "precision": str}
     location: dict | None = None
+    # Vægurstid (time.time) for hvornår `location` sidst blev SAT af et ping.
+    # Et ping uden location beholder stedet — uden dette tal kan et gammelt
+    # (eller falsk) sted ikke skelnes fra et frisk. Vises i /presence/debug.
+    location_set_wall: float | None = None
+
+
+# Electrons hardkodede fallback-position (Arlington, VA) når der ikke er
+# GOOGLE_API_KEY — ikke et rigtigt fix. Afvises uanset accuracy/label.
+_FALLBACK_LAT, _FALLBACK_LON = 38.883333, -77.0
+
+
+def is_known_fallback_location(lat: float, lon: float) -> bool:
+    return abs(lat - _FALLBACK_LAT) < 1e-4 and abs(lon - _FALLBACK_LON) < 1e-4
 
 
 def _gem(*, tving: bool = False) -> None:
@@ -127,6 +140,14 @@ def _indlaes() -> None:
                         continue  # for gammel (eller et ur der er gået baglæns)
                     i_alder = vaeg - float(raw.get("last_interaction_wall") or 0.0)
                     st = DeviceState(**{k: v for k, v in raw.items() if k in felter})
+                    # Et falsk fallback-sted persisteret før værnet må ikke genopstå.
+                    _l = st.location
+                    if isinstance(_l, dict):
+                        try:
+                            if is_known_fallback_location(float(_l.get("lat")), float(_l.get("lon"))):
+                                st.location, st.location_set_wall = None, None
+                        except (TypeError, ValueError):
+                            pass
                     st.last_ping_at = now - alder
                     st.last_interaction_at = now - max(0.0, i_alder)
                     _PRESENCE.setdefault(str(uid), {})[str(key)] = st
@@ -195,6 +216,7 @@ def record_ping(
         # eksplicit {} (tom) når brugeren slår lokation FRA → ryd.
         if location is not None:
             st.location = loc or None
+            st.location_set_wall = time.time() if st.location else None
         if interaction:
             st.last_interaction_at = now
     # Uden for låsen (_gem tager den selv). En NY enhed skrives med det samme:
@@ -212,6 +234,8 @@ def _sanitize_location(location: dict | None) -> dict | None:
     except (TypeError, ValueError):
         return None
     if not (-90.0 <= lat <= 90.0 and -180.0 <= lon <= 180.0):
+        return None
+    if is_known_fallback_location(lat, lon):
         return None
     label = str(location.get("label") or "").strip()[:200]
     source = str(location.get("source") or "unknown").strip()[:20]
@@ -403,6 +427,8 @@ def debug_snapshot(user_id: str) -> dict:
                 "ping_age_s": round(now - st.last_ping_at, 1),
                 "interaction_age_s": round(now - st.last_interaction_at, 1),
                 "location": st.location,
+                "location_age_s": (round(time.time() - st.location_set_wall, 1)
+                                   if st.location and st.location_set_wall else None),
             }
             for st in (_PRESENCE.get(uid) or {}).values()
         ]

@@ -96,6 +96,12 @@ function browserPosition(): Promise<GeolocationPosition | null> {
   })
 }
 
+const FALLBACK_LAT = 38.883333
+const FALLBACK_LON = -77.0
+function isElectronFallback(lat: number, lon: number): boolean {
+  return Math.abs(lat - FALLBACK_LAT) < 1e-4 && Math.abs(lon - FALLBACK_LON) < 1e-4
+}
+
 /** Hent lokation efter valgt metode. null = ingen (off / fejl). */
 export async function getDesktopLocation(mode: LocationMode): Promise<DeskLocationPayload | null> {
   if (mode === 'off') return null
@@ -119,6 +125,9 @@ export async function getDesktopLocation(mode: LocationMode): Promise<DeskLocati
   // kalder sig «precise» er værre end ingen lokation — samme fejlklasse som
   // IP-opslaget, der blev kasseret server-side.
   if (typeof accuracy === 'number' && accuracy > 50_000) return null
+  // Fallbacken afvises UANSET accuracy: Electron kan mærke den med lav accuracy,
+  // og reverse-geocoden vil gerne navngive Arlington.
+  if (isElectronFallback(latitude, longitude)) return null
   const label = (await geoBridge().reverse(latitude, longitude, true)) || ''
   if (!label) return null
   return { lat: latitude, lon: longitude, label, source: 'browser', precision: 'precise' }

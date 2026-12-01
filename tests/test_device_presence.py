@@ -347,3 +347,25 @@ def test_snapshot_ignores_unknown_fields(monkeypatch):
     }), encoding="utf-8")
     dp._indlaes()
     assert dp._PRESENCE["bjorn"]["dev-A"].platform == "mobile"
+
+
+def test_washington_fallback_afvises_og_location_age_vises(monkeypatch):
+    box = {"t": 1000.0}
+    monkeypatch.setattr(dp, "_now", lambda: box["t"])
+    dp.reset()
+    dp.record_ping("bjorn", "desk", "desktop", foreground=True, awake=True, network="home",
+                   interaction=True,
+                   location={"lat": 38.883333, "lon": -77.0, "label": "Arlington, Virginia",
+                             "source": "browser", "precision": "precise"})
+    assert dp._PRESENCE["bjorn"]["desk"].location is None
+    dp.record_ping("bjorn", "desk", "desktop", foreground=True, awake=True, network="home",
+                   interaction=True,
+                   location={"lat": 55.06, "lon": 10.61, "label": "Svendborg",
+                             "source": "browser", "precision": "precise"})
+    snap = dp.debug_snapshot("bjorn")
+    assert snap["devices"][0]["location_age_s"] is not None
+    # fallback overskriver et godt sted med "ingen" frem for at blive godtaget
+    dp.record_ping("bjorn", "desk", "desktop", foreground=True, awake=True, network="home",
+                   interaction=True,
+                   location={"lat": 38.883333, "lon": -77.0, "label": "x"})
+    assert dp.debug_snapshot("bjorn")["devices"][0]["location_age_s"] is None

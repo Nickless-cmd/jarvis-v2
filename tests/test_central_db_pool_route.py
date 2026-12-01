@@ -64,14 +64,17 @@ def test_runtime_rolle_udelader_modparten(monkeypatch):
 
 
 def test_self_safe_when_stats_raise(monkeypatch):
-    """En kastende tælling må ikke vælte routen — {} for den nøgle."""
+    """En kastende tælling må ikke vælte routen — men svaret skal bære degraded, ikke ligne et tomt {}."""
     import core.runtime.db_core as db_core
 
     def boom(*a, **k):
         raise RuntimeError("boom")
 
     monkeypatch.setattr(db_core, "pool_connection_stats", boom)
-    assert cdp._own_pool() == {}
+    ud = cdp._own_pool()
+    assert ud["degraded"] is True
+    assert ud["error_type"] == "RuntimeError"
+    assert ud["source"]
 
 
 def test_db_pool_er_registreret_som_runtime_flade():

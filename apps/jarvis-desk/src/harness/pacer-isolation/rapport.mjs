@@ -51,7 +51,8 @@ for (const navn of Object.keys(ref.chat).filter((n) => n.startsWith('impuls'))) 
     const v = _vinduer(null, 10000, 40000, (t) => _ved(serie, t))
     // forsinkelse efter 10 s
     const kum = []; let s = 0; for (const [t, n] of plan) { s += n; kum.push([t, s]) }
-    const lag = serie.filter((p) => p.t >= 10000 && p.t <= 40000 && p.shown > 0).map((p) => p.t - (kum.find(([, k]) => k >= p.shown)?.[0] ?? p.t))
+    const arrVed = (tt) => { let v = 0; for (const [t2, k] of kum) { if (t2 <= tt) v = k; else break } return v }
+    const lag = serie.filter((p) => p.t >= 10000 && p.t <= 40000 && p.shown > 0 && arrVed(p.t) > p.shown).map((p) => p.t - (kum.find(([, k]) => k >= p.shown + 1)?.[0] ?? p.t))
     return { overskud: r(pct(v, 0.5) / Number(cps)), cv50: m.cv50, lagM: r(mean(lag), 0), lagP: r(pct(lag, 0.95), 0), ind: indsvingning(serie, 0, Math.max(Number(cps), 48), 40000) }
   }
   const rows = [['soft', soft.hukommelse.find((x) => x.impuls === 1200 && x.efterCps === Number(cps) && x.pakkegabMs === Number(gab) && x.variant === 'produktion')]]

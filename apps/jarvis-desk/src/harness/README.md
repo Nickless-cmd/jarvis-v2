@@ -189,3 +189,10 @@ Måler hvert fremvisningsurs rytme, adskiller mekanismerne (gulv, backlog, kilde
 ratchetens hukommelse. `soft.sim.mjs` simulerer Soft-pacerens rene ur (kører først et fidelitetstjek af sin egen kopi),
 `reference.maaling.test.tsx` kører Chat og Code-standard gennem de rigtige hooks (springes over uden `PACER_OUT`), og
 `rapport.mjs` samler tabellerne. Resultater og begrænsninger: `docs/audits/2026-12-01-pacer-isolation.md`.
+
+### Kandidat-forsøg og pacer-lab (1/12-2026)
+
+`candidates.mjs` er Soft-urets motor med hypoteserne som flag (kører i Node og browser; med alle flag fra bit-identisk med originalen),
+`kandidater.sim.mjs` kører 168 konfigurationer × 11 planer og tidskonstant-sweep, `kandidater.rapport.mjs` laver tabellerne med Chat som
+responsivitetsbudget, og `pacer-lab.html` viser kontrol, kandidater og den rigtige Chat-hook side om side på samme leveringsplan.
+Rapport: `docs/audits/2026-12-01-pacer-kandidater.md`.

@@ -267,8 +267,9 @@ for (const B of S.IMPULS_STOERRELSER) for (const cps of S.EFTERFOELGENDE_CPS) fo
         const kum = []; let s = 0
         for (const [t, n] of plan) { s += n; kum.push([t, s]) }
         const lag = []
-        for (const p of serie) if (p.t >= 10000 && p.t <= DUR && p.shown > 0) {
-          const ta = kum.find(([, k]) => k >= p.shown)?.[0]
+        const arrVed = (tt) => { let v = 0; for (const [t2, k] of kum) { if (t2 <= tt) v = k; else break } return v }
+        for (const p of serie) if (p.t >= 10000 && p.t <= DUR && p.shown > 0 && arrVed(p.t) > p.shown) {
+          const ta = kum.find(([, k]) => k >= p.shown + 1)?.[0]
           if (ta !== undefined) lag.push(p.t - ta)
         }
         return { middel: r(mean(lag), 0), p95: r(pct(lag, 0.95), 0) }

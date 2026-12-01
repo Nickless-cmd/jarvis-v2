@@ -87,9 +87,15 @@ describe.skipIf(!aktiv)('pacer-reference (rigtige hooks)', () => {
 
   it('kører alle planer gennem begge pacere', async () => {
     const S: any = await import(/* @vite-ignore */ modSti)
-    const planer: Record<string, Plan> = { ...S.RYTME }
-    for (const cps of [60, 120, 400]) for (const gab of [100, 250, 400, 600]) planer[`impuls 1200 → ${cps} cps / ${gab} ms`] = S.impuls(1200, cps, gab, 40000)
-    Object.assign(planer, S.PROFILER)
+    const planer: Record<string, Plan> = {}
+    if (process.env.PACER_SAET === 'kandidat') {
+      // Kandidat-forsøgets planer (schedules.KANDIDAT_PLANER) — Chat som responsivitets-reference.
+      for (const [navn, def] of Object.entries(S.KANDIDAT_PLANER as Record<string, { plan: Plan }>)) planer[navn] = def.plan
+    } else {
+      Object.assign(planer, S.RYTME)
+      for (const cps of [60, 120, 400]) for (const gab of [100, 250, 400, 600]) planer[`impuls 1200 → ${cps} cps / ${gab} ms`] = S.impuls(1200, cps, gab, 40000)
+      Object.assign(planer, S.PROFILER)
+    }
     for (const [navn, plan] of Object.entries(planer)) {
       const lang = navn.startsWith('impuls')
       ;(ud.chat as Record<string, unknown>)[navn] = { plan, serie: koerChat(plan, lang ? 6000 : 15000) }

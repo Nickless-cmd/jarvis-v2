@@ -210,6 +210,8 @@ export interface StreamContextValue {
   arbejdeEfterSvar: boolean
   elapsedMs: number
   workingStep: string | null
+  /** Rundens autoritative nøgle som `workingStep` tilhører (se streamReducer). */
+  workingStepRunde?: string | null
   recoveryNotice?: { reason: string; message: string; continuing: boolean }
   error: Error | null
   /** Struktureret bruger-vendt fejl (unified fejl-system). Render i ErrorBanner. */
@@ -782,6 +784,7 @@ export function StreamProvider({
       usage: state.usage,
       elapsedMs,
       workingStep: state.workingStep,
+      workingStepRunde: state.workingStepRunde,
       recoveryNotice: state.recoveryNotice,
       error,
       streamError,
@@ -803,7 +806,7 @@ export function StreamProvider({
       visGenoptagelsesVarsel,
       rydGenoptagelsesVarsel,
     }),
-    [status, state.model, state.provider, state.lane, state.blocks, state.provisionalText, state.provisionalBlockIndex, state.rundeEtiketter, state.tankeResumeer, state.activeRunId, state.finalAnswerStarted, state.svarLaast, state.arbejdeEfterSvar, workingSessionId, state.usage, elapsedMs, state.workingStep, state.recoveryNotice, error, streamError, canonical.errors, canonical.current, clearError, needsAttention, send, abort, continueFromPartial, pendingApproval, approve, deny, pendingAppAction, clearAppAction, autoContinue, armAutoContinue, consumeAutoContinue, visGenoptagelsesVarsel, rydGenoptagelsesVarsel],
+    [status, state.model, state.provider, state.lane, state.blocks, state.provisionalText, state.provisionalBlockIndex, state.rundeEtiketter, state.tankeResumeer, state.activeRunId, state.finalAnswerStarted, state.svarLaast, state.arbejdeEfterSvar, workingSessionId, state.usage, elapsedMs, state.workingStep, state.workingStepRunde, state.recoveryNotice, error, streamError, canonical.errors, canonical.current, clearError, needsAttention, send, abort, continueFromPartial, pendingApproval, approve, deny, pendingAppAction, clearAppAction, autoContinue, armAutoContinue, consumeAutoContinue, visGenoptagelsesVarsel, rydGenoptagelsesVarsel],
   )
   // Lageret oprettes én gang med den første værdi og opdateres efter hver
   // commit. Konteksten selv ændrer sig aldrig (lib/vaerdiLager).

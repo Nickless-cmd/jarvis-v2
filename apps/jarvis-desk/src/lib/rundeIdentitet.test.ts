@@ -74,3 +74,34 @@ describe('runde-tid i reduceren', () => {
     expect(s.runder![R0]!.mekaniskFaerdig).toBeUndefined()
   })
 })
+
+describe('working_step bundet til rundens identitet', () => {
+  const sys = (kind: string, payload: Record<string, unknown>): StreamEvent => ({ type: 'system_event', kind, payload: { run_id: 'run', ...payload } } as StreamEvent)
+  const run = { type: 'message_start', message: { id: 'run', model: 'm', provider: 'p', lane: 'v', session_id: 's', origin: '', usage: { input_tokens: 0, output_tokens: 0 } } } as StreamEvent
+  const base = [run, sys('round_start', { round_key: R0, round_index: 0 }),
+    start(0, { type: 'tool_use', id: 'c0', name: 'bash', input: {}, round_key: R0 }),
+    sys('round_start', { round_key: R1, round_index: 1 }),
+    start(1, { type: 'tool_use', id: 'c1', name: 'bash', input: {}, round_key: R1 })]
+
+  it('et forsinket step fra en tidligere runde ændrer hverken beskrivelsen eller runden, men opdaterer sit eget kalds status', () => {
+    const s0 = base.reduce(streamReducer, initialStreamState())
+    const s1 = streamReducer(s0, sys('working_step', { tool_id: 'c1', status: 'running', detail: 'Kører runde 1', round_key: R1 }))
+    expect(s1).toMatchObject({ workingStep: 'Kører runde 1', workingStepRunde: R1 })
+    const s2 = streamReducer(s1, sys('working_step', { tool_id: 'c0', status: 'done', detail: 'Færdig i runde 0 (forsinket)', round_key: R0 }))
+    expect(s2.workingStep).toBe('Kører runde 1')           // den aktuelle rundelinjes beskrivelse er uændret
+    expect(s2.workingStepRunde).toBe(R1)
+    expect(s2.blocks.find((b) => b && b.type === 'tool_use' && b.id === 'c0')).toMatchObject({ status: 'done' }) // eget kalds status opdateres
+  })
+
+  it('et forsinket thinking-step fra en tidligere runde rydder ikke den aktuelle beskrivelse', () => {
+    const s1 = streamReducer(base.reduce(streamReducer, initialStreamState()), sys('working_step', { tool_id: 'c1', status: 'running', detail: 'Kører runde 1', round_key: R1 }))
+    const s2 = streamReducer(s1, sys('working_step', { action: 'thinking', round_key: R0 }))
+    expect(s2.workingStep).toBe('Kører runde 1')
+  })
+
+  it('NEGATIV KONTROL: uden round_key (ældre server) er adfærden som før: seneste step vinder', () => {
+    const s1 = streamReducer(base.reduce(streamReducer, initialStreamState()), sys('working_step', { tool_id: 'c1', status: 'running', detail: 'Kører runde 1' }))
+    const s2 = streamReducer(s1, sys('working_step', { tool_id: 'c0', status: 'done', detail: 'senere step' }))
+    expect(s2.workingStep).toBe('senere step')
+  })
+})

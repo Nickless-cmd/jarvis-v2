@@ -16,7 +16,7 @@ export interface LiveCodeRow { id: string; props: RowProps }
 
 /** Project the existing live state without changing its pacing or blocks. */
 export function liveCodeRow(stream: Pick<StreamState, 'activeRunId' | 'blocks' | 'skillFlade' | 'status' | 'finalAnswerStarted'
-  | 'svarLaast' | 'arbejdeEfterSvar' | 'rundeEtiketter' | 'tankeResumeer' | 'turId' | 'workingStep' | 'usage'>
+  | 'svarLaast' | 'arbejdeEfterSvar' | 'rundeEtiketter' | 'tankeResumeer' | 'turId' | 'workingStep' | 'workingStepRunde' | 'usage'>
   & { elapsedMs?: number }, config?: ApiConfig, options: {
   onAnswerPaced?: () => void; filterQuestions?: boolean; elapsedMs?: number
 } = {}): LiveCodeRow | null {
@@ -28,7 +28,7 @@ export function liveCodeRow(stream: Pick<StreamState, 'activeRunId' | 'blocks' |
     streaming: stream.status === 'working', finalAnswerStarted: stream.finalAnswerStarted || stream.svarLaast,
     arbejdeEfterSvar: stream.arbejdeEfterSvar, rundeEtiketter: stream.rundeEtiketter,
     tankeResumeer: stream.tankeResumeer, config, runId: stream.activeRunId, turId: stream.turId,
-    workingStep: stream.workingStep, onAnswerPaced: options.onAnswerPaced,
+    workingStep: stream.workingStep, workingStepRunde: stream.workingStepRunde, onAnswerPaced: options.onAnswerPaced,
     elapsedMs: options.elapsedMs ?? stream.elapsedMs ?? 0, tokens: stream.usage.output,
   } }
 }

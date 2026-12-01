@@ -169,6 +169,14 @@ async def translate_to_v2(
     # den til arbejde, mens terminal done gør den til et bekræftet svar.
     _pending_text: list[str] = []
     _rounds_begun: set[str] = set()
+    #: tool_id -> rundens round_key da kaldet blev født. Et working_step bindes til DEN runde, ikke til «seneste».
+    _tool_runder: dict[str, str] = {}
+
+    def _step_med_runde(payload: dict) -> dict:
+        """Stempl et working_step med rundens autoritative identitet: kaldets egen runde, eller den aktuelle for et step uden kald."""
+        tid = str(payload.get("tool_id") or "")
+        rk = _tool_runder.get(tid) if tid else _state["round_key"]
+        return {**payload, "round_key": rk} if rk else payload
     # Tekst kan komme FØR modellen afslører om runden kalder et værktøj. Den
     # må derfor ikke stemples final ved første token: det var præcis dét der
     # klappede Chat-hovedet sammen i PWA'en, når et tool fulgte bagefter.
@@ -582,6 +590,8 @@ async def translate_to_v2(
         idx = _alloc_index()
         if name not in _afsluttende_vaerktoejer:
             _state["last_real_tool_index"] = idx
+        if _state["round_key"]:
+            _tool_runder.setdefault(tool_id, _state["round_key"])
         await queue.put(ContentBlockStart(
             index=idx, block_type="tool_use", tool_id=tool_id, tool_name=name,
             round_key=_state["round_key"],
@@ -634,6 +644,8 @@ async def translate_to_v2(
             idx = _alloc_index()
             if name not in _afsluttende_vaerktoejer:
                 _state["last_real_tool_index"] = idx
+            if _state["round_key"]:
+                _tool_runder.setdefault(tool_id, _state["round_key"])
             await queue.put(ContentBlockStart(
                 index=idx, block_type="tool_use", tool_id=tool_id, tool_name=name,
             round_key=_state["round_key"],
@@ -884,7 +896,7 @@ async def translate_to_v2(
                     # Round boundary: flush commentary without changing code-answer intent.
                     await _flush_pending_text()
                     await _emit_message_start_if_needed()
-                    await queue.put(SystemEvent(kind="working_step", payload=payload).to_sse_line())
+                    await queue.put(SystemEvent(kind="working_step", payload=_step_med_runde(payload)).to_sse_line())
 
                 elif (
                     event_name == "working_step"
@@ -899,7 +911,7 @@ async def translate_to_v2(
                     await _emit_message_start_if_needed()
                     await _emit_tool_use_start(payload)
                     await queue.put(SystemEvent(
-                        kind="working_step", payload=payload,
+                        kind="working_step", payload=_step_med_runde(payload),
                     ).to_sse_line())
 
                 elif (
@@ -1086,7 +1098,7 @@ async def translate_to_v2(
                     # beskriver navnene, den styrer ikke længere et valg.
                     kind = event_name
                     await queue.put(SystemEvent(
-                        kind=kind, payload=payload,
+                        kind=kind, payload=_step_med_runde(payload) if kind == "working_step" else payload,
                     ).to_sse_line())
         except asyncio.CancelledError:
             # Stream-cluster: lanen blev afbrudt (klient-disconnect / outer cancel).

@@ -40,6 +40,8 @@ export interface StreamState {
   provisionalBlockIndex: number | null
   provisionalMissingBlockIndex: number | null
   workingStep: string | null // nyeste live progress-tekst (fx "Kalder analyze_image")
+  /** Rundens autoritative nøgle som `workingStep` tilhører (fra serverens `round_key` på steppet). Null = ukendt (ældre server). */
+  workingStepRunde?: string | null
   finalAnswerStarted: boolean // serveren har bekræftet slutsvar før første synlige delta
   /**
    * SVAR-LÅSEN (Bjørn 28/10-2026).
@@ -967,7 +969,7 @@ export function streamReducer(state: StreamState, event: StreamEvent): StreamSta
         return { ...state, blocks }
       }
       if (event.kind !== 'working_step') return state // ukendt kind → ignorér gracefully
-      const p = event.payload as { tool_id?: string; status?: string; result?: string; detail?: string; action?: string; run_id?: string }
+      const p = event.payload as { tool_id?: string; status?: string; result?: string; detail?: string; action?: string; run_id?: string; round_key?: string }
       // ── STEPPET HØRER TIL ET RUN (1/12-2026) ────────────────────────────
       //
       // `workingStep` er global i state, men beskrivelsen tilhører ÉN
@@ -992,13 +994,21 @@ export function streamReducer(state: StreamState, event: StreamEvent): StreamSta
       // kører, står linjen i nutid som «Tænker» i stedet for at falde til
       // datid. Dermed er Chat Modes datakilde uændret — den ser præcis det
       // samme som før, og det er beviset for at dens adfærd ikke skred.
-      if (p.action === 'thinking' && !p.tool_id) return { ...state, workingStep: null }
+      // ── Steppet hører til en RUNDE (autoritativ `round_key`) ──────────────
+      //
+      // Et run har mange runder. Et forsinket step fra en tidligere runde må ikke ændre den aktuelle rundelinjes beskrivelse:
+      // det opdaterer kun sit eget kalds status (nedenfor), aldrig den fælles `workingStep`. Uden `round_key` (ældre server)
+      // er der intet at afgøre ud fra, og adfærden er uændret.
+      const forsinket = !!p.round_key && !!state.aktuelRunde && p.round_key !== state.aktuelRunde
+      const runde = p.round_key ?? state.aktuelRunde ?? null
+      if (p.action === 'thinking' && !p.tool_id) return forsinket ? state : { ...state, workingStep: null, workingStepRunde: runde }
       // Surface seneste progress-tekst (også steps uden tool_id).
       const step = p.detail ?? p.action ?? state.workingStep
-      if (!p.tool_id) return { ...state, workingStep: step }
+      const tekst = forsinket ? { workingStep: state.workingStep, workingStepRunde: state.workingStepRunde } : { workingStep: step, workingStepRunde: runde }
+      if (!p.tool_id) return forsinket ? state : { ...state, ...tekst }
       // b && : sparsomt-hul-guard (samme rod som tool_result ovenfor).
       const idx = state.blocks.findIndex((b) => b && b.type === 'tool_use' && b.id === p.tool_id)
-      if (idx < 0) return { ...state, workingStep: step }
+      if (idx < 0) return { ...state, ...tekst }
       const blocks = state.blocks.slice()
       const b = blocks[idx]
       if (b && b.type === 'tool_use') {
@@ -1013,7 +1023,7 @@ export function streamReducer(state: StreamState, event: StreamEvent): StreamSta
           liveOutputTruncated: terminal ? undefined : b.liveOutputTruncated,
         }
       }
-      return { ...state, blocks, workingStep: step }
+      return { ...state, blocks, ...tekst }
     }
 
     case 'message_delta':

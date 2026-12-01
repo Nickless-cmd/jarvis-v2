@@ -130,3 +130,13 @@ describe('autoritativ rundeidentitet i præsentationen', () => {
     expect(runder(container)[0]).toHaveAttribute('data-runtime-aktivitet', 'vaerktoej')
   })
 })
+
+describe('working step vises kun på sin egen rundelinje', () => {
+  it('en anden rundes beskrivelse vises ikke på den aktive linje; rundens egen vises', () => {
+    const b = [kald('c0', R(0), { status: 'running' })]
+    const { container, rerender } = render(<RaekkeTranskript blocks={b} runtimeBlokke={b} streaming workingStep="Læser server.py" workingStepRunde={R(0)} />)
+    expect(runder(container)[0]!.textContent).toContain('Læser server.py')
+    rerender(<RaekkeTranskript blocks={b} runtimeBlokke={b} streaming workingStep="Forsinket fra en anden runde" workingStepRunde={R(5)} />)
+    expect(runder(container)[0]!.textContent).not.toContain('Forsinket fra en anden runde')
+  })
+})

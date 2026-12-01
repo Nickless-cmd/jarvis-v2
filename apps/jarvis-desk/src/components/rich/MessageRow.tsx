@@ -29,8 +29,9 @@ import { CODE_FOLD_MS, codeVisibleBlocks, codeAnswerStarted, codeHasLateWork } f
 import { fadeMsForRate, delayMsForFade } from '../../lib/paceFade'
 
 function CodeAssistantTranscript({ blocks, density, streaming, finalAnswerStarted, arbejdeEfterSvar, beskedId, config,
-  rundeEtiketter, tankeResumeer, raekker, elapsedMs, tokens, varighedSekunder, runId, turId, onPaced, workingStep, rateUd }: {
+  rundeEtiketter, tankeResumeer, raekker, elapsedMs, tokens, varighedSekunder, runId, turId, onPaced, workingStep, workingStepRunde, rateUd }: {
   workingStep?: string | null
+  workingStepRunde?: string | null
   /** Pacerens øjeblikkelige rate skrives her hvert frame — se `paceFade.ts`. */
   rateUd?: { current: number }
   blocks: ContentBlock[]
@@ -175,7 +176,7 @@ function CodeAssistantTranscript({ blocks, density, streaming, finalAnswerStarte
         arbejdeEfterSvar={arbejdeEfterSvar}
         beskedId={beskedId} runId={runId} turId={turId} config={config} rundeEtiketter={rundeEtiketter}
         elapsedMs={elapsedMs} tokens={tokens} varighedSekunder={varighedSekunder}
-        skjulAktivRunde={skjulAktivRunde} workingStep={workingStep} />
+        skjulAktivRunde={skjulAktivRunde} workingStep={workingStep} workingStepRunde={workingStepRunde} />
     : <BlocksRenderer blocks={paced} density={density} streaming={streaming} hale={svarRuller} bevarBlokke
         rundeEtiketter={rundeEtiketter} tankeResumeer={tankeResumeer}
         beskedId={beskedId} config={config} />
@@ -194,6 +195,7 @@ function MessageRowImpl({
   chatMode = 'living',
   status,
   workingStep,
+  workingStepRunde,
   runId,
   turStart,
   turId,
@@ -227,6 +229,7 @@ function MessageRowImpl({
   chatMode?: ActiveChatFlowMode
   status?: StreamStatus
   workingStep?: string | null
+  workingStepRunde?: string | null
   runId?: string | null
   /** Turens starttid (ms epoch) — uret i turhovedet måler turen. */
   turStart?: number | null
@@ -402,7 +405,7 @@ function MessageRowImpl({
               : <CodeAssistantTranscript key={turId ?? runId ?? beskedId} turId={turId} blocks={blocks} density={density} streaming={streaming} onPaced={onAnswerPaced}
                   finalAnswerStarted={finalAnswerStarted} arbejdeEfterSvar={arbejdeEfterSvar} beskedId={beskedId} config={config}
                   rundeEtiketter={rundeEtiketter} tankeResumeer={tankeResumeer} raekker={raekker}
-                  runId={runId} workingStep={workingStep} rateUd={paceRef}
+                  runId={runId} workingStep={workingStep} workingStepRunde={workingStepRunde} rateUd={paceRef}
                   elapsedMs={elapsedMs} tokens={tokens} varighedSekunder={varighedSekunder} />}
             {/* 25/10-2026 (Bjørn): «Åbn visible_runs.py» stod under hvert svar i
                 chat mode. Detektionen er rigtig — artifacts.ts regel 3 bygger

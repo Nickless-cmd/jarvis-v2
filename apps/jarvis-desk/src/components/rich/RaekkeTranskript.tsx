@@ -657,6 +657,13 @@ function etiketFor(elementer: ArbejdsElement[], etiketter: Record<string, string
   return undefined
 }
 
+/** Hører steppet til DENNE rundelinje? Med en autoritativ nøgle på begge sider afgør nøglen; ellers (ældre server/udledt) som før. */
+function stepHoererTil(stepRunde: string | null | undefined, elementer: ArbejdsElement[]): boolean {
+  if (!stepRunde) return true
+  const noegle = noegleForRunde(elementer, true)
+  return !noegle || !noegle.startsWith('runde:') || noegle === `runde:${stepRunde}`
+}
+
 function noegleForRunde(elementer: ArbejdsElement[], codeLifecycle = false): string | undefined {
   const first = elementer[0]
   // Autoritativ identitet: runtime's `roundKey` er rundens nøgle fra fødslen og ændres aldrig — hverken når et kald
@@ -679,13 +686,15 @@ function noegleForRunde(elementer: ArbejdsElement[], codeLifecycle = false): str
 function RaekkeTranskriptImpl({
   blocks, streaming, finalAnswerStarted = false, svarRuller, arbejdeEfterSvar = false, beskedId, runId, turId, config, rundeEtiketter,
   elapsedMs = 0, tokens = 0, varighedSekunder = null,
-  skjulAktivRunde = false, workingStep, runtimeBlokke,
+  skjulAktivRunde = false, workingStep, workingStepRunde, runtimeBlokke,
 }: {
   /** Den KOMPLETTE blokliste (pacet tekst, men uden visuel afskæring): beslutningsgrundlaget for rundernes tilstand.
    *  `blocks` er det der er VIST; strukturen følger det, tilstanden følger denne. */
   runtimeBlokke?: ContentBlock[]
   /** Serverens nyeste `working_step` — levende kilde til den aktive rundelinje. */
   workingStep?: string | null
+  /** Rundens autoritative nøgle som `workingStep` tilhører; en anden rundes beskrivelse vises aldrig. Null/undefined = ukendt (ældre server). */
+  workingStepRunde?: string | null
   blocks: ContentBlock[]
   streaming: boolean
   finalAnswerStarted?: boolean
@@ -915,7 +924,7 @@ const svarRullerAktiv = svarRuller ?? (streaming && (!terminalVisible || arbejde
                   elementer={s.elementer} streaming={streaming} hale={hale} sidste={aktiv}
                   config={config} etiket={etiketFor(s.elementer, etiketter)} beskedId={beskedId}
                   turSekunder={turSekunder} skjult={aktiv && skjulAktivRunde}
-                  workingStep={aktiv ? workingStep : undefined} />
+                  workingStep={aktiv && stepHoererTil(workingStepRunde, s.elementer) ? workingStep : undefined} />
               })}
           </div>
         </div>
@@ -1005,7 +1014,7 @@ const samlet = streaming ? false : (svarSamles && !aaben)
                   elementer={s.elementer} streaming={streaming} hale={hale} sidste={aktiv}
                   config={config} etiket={etiketFor(s.elementer, etiketter)} beskedId={beskedId}
                   turSekunder={turSekunder} skjult={aktiv && skjulAktivRunde}
-                  workingStep={aktiv ? workingStep : undefined} />
+                  workingStep={aktiv && stepHoererTil(workingStepRunde, s.elementer) ? workingStep : undefined} />
               </div>
             </div>
           )

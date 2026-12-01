@@ -144,3 +144,19 @@ def test_uden_runder_er_blokformen_uændret():
     turn = TurnAccumulator()
     turn.add_thinking("t"); turn.note_text(); turn.add_text("svar")
     assert all("round_key" not in b for b in turn.build_blocks("svar"))
+
+
+@pytest.mark.asyncio
+async def test_working_step_baerer_rundens_identitet_og_et_forsinket_step_flytter_sig_ikke():
+    ws = lambda tid, status="running", detail="k": _ev("working_step", type="working_step", action="bash", tool_id=tid, er_vaerktoej=True, status=status, detail=detail)
+    frames = await _frames([
+        _ev("run", status="started"), _rs(0), ws("c0"),
+        _ev("working_step", type="working_step", action="thinking", detail="Tænker"),           # uden kald: den aktuelle runde
+        _ev("round_complete", round_id="c0", tool_use_ids=["c0"]),
+        _rs(1), ws("c1"),
+        ws("c0", status="done", detail="forsinket fra runde 0"),                                 # forsinket step for runde 0, efter runde 1 er født
+        _ev("done", status="completed"),
+    ])
+    steps = [d["payload"] for n, d in frames if n == "system_event" and d["kind"] == "working_step"]
+    r0, r1 = round_key(RUN, 0), round_key(RUN, 1)
+    assert [(p.get("tool_id"), p.get("round_key")) for p in steps] == [("c0", r0), (None, r0), ("c1", r1), ("c0", r0)]

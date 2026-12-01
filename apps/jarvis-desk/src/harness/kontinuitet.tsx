@@ -172,7 +172,7 @@ function Harness() {
               streaming={stream.status === 'working'} finalAnswerStarted={stream.finalAnswerStarted || stream.svarLaast}
               arbejdeEfterSvar={stream.arbejdeEfterSvar} rundeEtiketter={stream.rundeEtiketter} tankeResumeer={stream.tankeResumeer}
               config={{ apiBaseUrl: '', authToken: null } as any}
-              runId={stream.activeRunId} turId={stream.turId} workingStep={stream.workingStep}
+              runId={stream.activeRunId} turId={stream.turId} workingStep={stream.workingStep} workingStepRunde={stream.workingStepRunde}
               onAnswerPaced={() => log('mark', { mark: 'onAnswerPaced' })}
               elapsedMs={elapsed} tokens={stream.usage.output} />
           )}

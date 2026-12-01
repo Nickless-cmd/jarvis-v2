@@ -61,6 +61,6 @@ await p.goto(`${url}?pace=${pace}${rkArg === 'rk' ? '&rk=1' : ''}&h=${process.en
 await p.waitForSelector('#scroll')
 await p.evaluate((s) => window.__spil(s), SCRIPTS[navn])
 const dump = await p.evaluate(() => window.__dump())
-writeFileSync(ud, JSON.stringify({ meta: { script: navn, pace, rk: rkArg === 'rk', maalt: new Date().toISOString() }, spec: navn, ...dump, fejl }))
+writeFileSync(ud, JSON.stringify({ meta: { viewport: { h: Number(process.env.KONT_H ?? 420), hist: Number(process.env.KONT_HIST ?? 1200) }, browser: b.version(), script: navn, pace, rk: rkArg === 'rk', maalt: new Date().toISOString() }, spec: navn, ...dump, fejl }))
 console.log(navn, pace, 'frames', dump.frames.length, 'fejl', fejl.length, fejl.slice(0, 2))
 await b.close()

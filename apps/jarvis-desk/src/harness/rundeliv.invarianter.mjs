@@ -12,7 +12,7 @@
  */
 import { readFileSync, readdirSync } from 'node:fs'
 const [, , rkDir, gammelDir] = process.argv
-const SCRIPT_RUNDER = { 'tanke-foer': 4, 'tanke-mellem': 4, 'tanke-efter-tekst': 3, 'tanke-foer-svar': 3, 'to-runder': 4, 'mekanisk-foer-visuel': 3, 'kun-tanke': 1 }
+const SCRIPT_RUNDER = { 'tanke-foer': 4, 'tanke-mellem': 4, 'tanke-efter-tekst': 3, 'tanke-foer-svar': 3, 'to-runder': 4, 'mekanisk-foer-visuel': 3, 'kun-tanke': 1, 'egen-tekst-efterslaeb': 1 }
 function tjek(fil) {
   const d = JSON.parse(readFileSync(fil)); const t0 = d.t0
   const noder = new Map()

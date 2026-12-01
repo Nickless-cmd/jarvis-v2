@@ -578,7 +578,7 @@ const aktivRunde = codeLifecycle ? !codeClosing
         )}
         <span className={`rv-arbejdsindhold${aktivRunde ? ' shimmer' : ''}`}>
           {(codeLifecycle || aktivRunde)
-            ? <TitelCrossfade tekst={beskrivelse || (codeLifecycle ? 'Tænker' : '')} aktiv={codeLifecycle ? aktivRunde : true} className="rv-arbejdsfortaelling" />
+            ? <TitelCrossfade tekst={beskrivelse || (codeLifecycle ? (aktivRunde ? 'Tænker' : 'Tænkte') : '')} aktiv={codeLifecycle ? aktivRunde : true} className="rv-arbejdsfortaelling" />
             : <span className="rv-arbejdsfortaelling">{beskrivelse}</span>}
           {diff && <DiffStat add={diff.add} del={diff.del} />}
           {(codeLifecycle ? !overdraget : aktivRunde) && typeof (codeLifecycle ? frozenSeconds.current : turSekunder) === 'number'

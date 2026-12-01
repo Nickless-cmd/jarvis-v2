@@ -140,3 +140,17 @@ describe('working step vises kun på sin egen rundelinje', () => {
     expect(runder(container)[0]!.textContent).not.toContain('Forsinket fra en anden runde')
   })
 })
+
+describe('nutid → datid følger den visuelle overdragelse', () => {
+  it('en runde uden synligt kald står i nutid («Tænker») mens den er aktiv og i datid («Tænkte») når overdragelsen er sket', async () => {
+    const aktiv = [tænk(R(0))]
+    const { container, rerender } = render(<RaekkeTranskript blocks={aktiv} runtimeBlokke={aktiv} streaming />)
+    const node = runder(container)[0]!
+    expect(node.textContent).toContain('Tænker')
+    const efter = [tænk(R(0), 2), tekst(R(1), 'Efterfølger')]
+    rerender(<RaekkeTranskript blocks={efter} runtimeBlokke={efter} streaming />)
+    await waitFor(() => expect(node).toHaveAttribute('data-round-state', 'settled'))
+    expect(node.textContent).toContain('Tænkte')
+    expect(node.textContent).not.toMatch(/Tænker(?!\w)/)
+  })
+})

@@ -1,3 +1,89 @@
+## 2026-12-01 — Læringssløjfen er åben: evidensproducenterne findes, men er ikke forbundet
+
+Tværgående undersøgelse af curriculumet som læringssystem. **Ingen
+produktionsændringer** — kun målinger mod den levende base og koden.
+
+### Hvad der blev målt
+
+Case: `slutter-uden-evidens`. Otte `curriculum-focus`-tasks 1/12 (12:39→20:15,
+én pr. kadence-fyr, `CURRICULUM_INTERVAL_SECONDS = 3600`). Fem af goals er
+identiske ord for ord. Alle otte `succeeded` — men `succeeded` meldes når
+`start_autonomous_run` returnerer sandt, altså ved **fødsel**, ikke ved
+afslutning. Det er en bevidst dispatch-kontrakt (taget 20/11 for at undgå
+1/11-fejlen med 5.776 falske `succeeded`), men navnet dækker over «afsendt».
+
+Rettelse til den foregående konklusion: **de otte runs producerede arbejde.**
+`chat_messages` er tom for `auto-work-20261201`, men
+`runtime_action_outcomes` har 222 rækker fordelt på præcis otte run_ids, og
+`visible_runs` viser 20 `completed` + 1 `interrupted` for 1/12. Sessionens
+tomhed var en målefejl, ikke et manglende resultat.
+
+### Forbruget, attribueret
+
+Syv af de otte runs (den ottende var endnu `running` ved målingen): 122
+modelkald, 7.576.136 input-tokens, 179.194 output-tokens, **0,583 USD**.
+Til sammenligning 7 døgn: alle autonome runs 1.045 kald / 72,36 mio input /
+3,87 USD; alle lanes 85.723 kald / 2,03 mia input / 57,08 USD. Curriculumet er
+altså ~15 % af det autonome forbrug og ~1 % af det samlede — ikke et
+omkostningsproblem, men et retningsproblem.
+
+Attributionen er verificerbar fordi `costs.run_id` bærer de autonome
+run-identiteter (2.106 rækker `autonomous-*` over 30 døgn). Generelt har kun
+56.000 af 353.832 cost-rækker et `run_id` (16 %) — curriculumet er i den
+gruppe der *kan* attribueres.
+
+### De otte mekanismer — mekanisme vs. integration
+
+| Mekanisme | Findes | Bærer den en interventionsevaluering? |
+|---|---|---|
+| `behavioral_decisions` + `_reviews` | Ja (142 aktive, adherence 0,80; 5.026 reviews med `verdict`+`evidence`) | Nej — styrer direktiver, ikke læringsmål |
+| `runtime_self_review_outcomes` | Ja (8.154 `post_run_outcome`, 221.927 `credit_assignment`) | **Næsten** — har `canonical_key`, `credit_score`, `evidence_summary`, men kun 1 række nævner evidens |
+| `lessons` | Ja (245 rækker, `evidence_count` op til 1.371) | Nej — intet domæne-felt, kan ikke kobles til `slutter-uden-evidens` |
+| `cognitive_personality_vectors` | Ja (1.046 rækker) | Nej — domænet findes i **0** af dem |
+| `emergent_patterns` | Ja, men **næsten ubrugt** (5 rækker: 2 candidate, 2 upgraded, 1 downgraded) | **Ja, strukturelt** — har `evidence_count`, `evaluation_count`, `competing_explanations_json`, `confounders_json` |
+| `runtime_action_outcomes` | Ja (243.798 rækker) | Nej — måler at der blev arbejdet, ikke om det virkede |
+| `run_id_aliases` | Ja (330 wrapper→inner, `db_run_alias.py`) | Ja som lineage — men kun wrapper→inner, ikke task→domæne |
+| `recurring_mistakes` | **Findes ikke som tabel** | — |
+
+**Konklusionen er integration, ikke mangel.** Den ene mekanisme der allerede har
+den rigtige form — `emergent_patterns` med `evidence_count`, `confounders_json`
+og `evaluation_count` — er den mindst brugte i hele basen.
+
+### Fejlraten kan ikke beregnes
+
+Eksponeringer 1/12: 21 autonome runs (20 `completed`, 1 `interrupted`), 120
+`post_run_outcome`-domme. Fejlklassen `slutter-uden-evidens` registreres
+imidlertid **ingen steder som en målbar klasse**: 1 outcome af 8.154 nævner
+evidens, 0 personality-vektorer bærer domænet, ingen lesson beskriver det.
+Absolut fejlantal kan derfor ikke normaliseres til en rate — og et faldende
+antal ville uden nævneren være korrelation, ikke effekt.
+
+### Identiteten findes halvt
+
+`task → run` kan følges: `start_autonomous_run` bruger `task_id` som
+`source_id`, og `artifact_ref` er `run:work:<task_id>`. `run → wrapper` kan
+følges via `run_id_aliases`. Men **`domæne → intervention` findes ikke som
+vedvarende reference**: `lessons` har intet domæne-felt, og
+`runtime_tasks.scope` bærer domænet kun på selve rækken.
+
+### Den mindst mulige løsningsmodel (fremlagt, ikke bygget)
+
+Nul nye tabeller. Nul nye kolonner. Tre forbindelser:
+
+1. **Reference:** `runtime_tasks.origin_ref` (findes, ubrugt til dette) bærer
+   `domain:<nøgle>`; den er allerede unik pr. kadence-fyr
+   (`heartbeat-cadence:<ISO>`).
+2. **Evaluering:** genbrug `emergent_patterns` — den har `evidence_count`,
+   `confounders_json` og `evaluation_count` indbygget. Én række pr. domæne,
+   `pattern_key = curriculum:<domæne>`.
+3. **Gate:** `_task_er_frisk_nok` læser derudover patternets `status`. Et domæne
+   med `status='candidate'` og `evaluation_count=0` blokerer — ikke på tid, men
+   på **manglende observation**. Det erstatter ikke aldersvinduet; det supplerer.
+
+Det bevarer alle syv principper: arbejde hæver intet (`evidence_count` tælles
+kun ved observeret fejlrate), manglende evidens blokerer ikke evigt (der findes
+en eksplicit `status`), og hver vurdering er observerbar i én tabel.
+
 ## 2026-12-01 — Curriculum-dedupen er tidsbaseret, ikke evig
 
 `materialize_learning_curriculum_tasks` byggede `existing_keys` af **alle**

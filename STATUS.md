@@ -1,3 +1,15 @@
+## 2026-12-01 — Læringssløjfen er åben: mekanismerne findes, integrationen mangler
+
+**Ingen produktionsændringer.** Tværgående undersøgelse af curriculumet som læringssystem.
+
+- **Case `slutter-uden-evidens`:** otte tasks 1/12, fem goals identiske ord for ord. Alle `succeeded` — men `succeeded` meldes ved **fødsel** (`start_autonomous_run` returnerer sandt), ikke ved afslutning. Bevidst dispatch-kontrakt, forkert navn.
+- **Rettelse af forrige konklusion:** de otte runs producerede arbejde. 222 `runtime_action_outcomes` på præcis otte run_ids; 20 `completed` + 1 `interrupted` i `visible_runs`. Den tomme `chat_messages`-session var en målefejl.
+- **Forbrug, attribueret:** syv runs = 122 modelkald, 7.576.136 input / 179.194 output tokens, **0,583 USD**. Curriculumet er ~15 % af det autonome forbrug (3,87 USD/7d) og ~1 % af det samlede (57,08 USD/7d). Retningsproblem, ikke omkostningsproblem.
+- **Mekanisme vs. integration:** alle otte efterspurgte mekanismer findes på nær `recurring_mistakes` (tabellen eksisterer ikke). `emergent_patterns` har allerede `evidence_count`, `evaluation_count`, `confounders_json`, `competing_explanations_json` — og er med **5 rækker** den mindst brugte i basen.
+- **Fejlraten kan ikke beregnes:** 21 autonome runs og 120 `post_run_outcome` 1/12 er eksponeringerne, men fejlklassen registreres intet sted som målbar klasse (1 af 8.154 outcomes nævner evidens, 0 af 1.046 vektorer bærer domænet). Uden nævner er et fald korrelation, ikke effekt.
+- **Identiteten findes halvt:** `task → run` via `source_id`, `run → wrapper` via `run_id_aliases` (330). `domæne → intervention` findes **ikke** som vedvarende reference.
+- **Mindst mulig model (fremlagt, ikke bygget):** nul nye tabeller. `origin_ref` bærer `domain:<nøgle>`, `emergent_patterns` bærer evalueringen, og `_task_er_frisk_nok` gater på `status`/`evaluation_count` i stedet for alder alene.
+
 ## 2026-12-01 — Curriculum-dedupen er tidsbaseret, ikke evig
 
 - **Dedupen var evig.** `existing_keys` talte ALLE `queued`/`running` curriculum-focus-tasks uanset alder — en fastlåst task (målt: otte tasks siden 30/10, ≈489 timer) låste domænet permanent.

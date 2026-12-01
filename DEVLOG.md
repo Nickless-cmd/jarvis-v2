@@ -1,3 +1,70 @@
+## 2026-12-01 — Sonnets `runtimeBlokke=paced` binder rundens livscyklus til pacerens fremkomst, ikke runtime-sandheden
+
+**MÅLT MED SONNETS EGEN HARNESS, IKKE ANTAGET.** Undersøgelsen er read-only mod
+`claude/maaleharness-kontinuitet` (worktree `/tmp/sonnet-maaleharness`, HEAD
+`99b34006c`). Ingen ændring, intet merge/cherry-pick/rebase på hans branch. Den
+kørende harness er `rundeliv.kor.mjs` (script-events → `streamReducer` →
+`liveBlokke` → `MessageRow`) med `rundeliv.analyse.mjs` (sandhed fra loggen mod
+DOM pr. rAF-frame), genkørt lokalt for at reproducere — ikke taget fra hans
+committede data alene.
+
+**Roden er `runtimeBlokke={paced}`.** `MessageRow.tsx:172` sender `paced`
+(pacerens cursor) som `runtimeBlokke` til `RaekkeTranskript`. Dér beregnes
+`rundeTilstande(runtimeBlokke, streaming)` (`RaekkeTranskript.tsx:784`) og
+`runtimeAktiv = streaming && (!mekaniskFaerdig || taenkerUnderVejs ||
+!efterfoelgerFindes)` (linje 434). `efterfoelgerFindes` og `mekaniskFaerdig`
+er altså funktioner af **paced**, ikke af den komplette modtagne `blocks`. Når
+pacerens efterslæb overstiger en rundes (eller en tænkebloks) varighed, har
+modellen endnu ikke frigivet rundens `tool_use`/`thinking`-blok til `paced` —
+men dens **efterfølger-syntese er allerede frigivet** — så `efterfoelgerFindes`
+bliver sand mens runden endnu ikke er set. Rundens node fødes derfor som
+`settling`/`settled` og vises **aldrig aktiv**.
+
+**Reproduceret (ms fra tur-start):**
+
+| script | variant | node-fødsel | aktiv synlig | forløb |
+|---|---|---|---|---|
+| mekanisk-foer-visuel | ingen (reference) | 1336 / 2324 / 3121 | 233 / 250 / 250 ms | active → settling → settled |
+| mekanisk-foer-visuel | code | 1729 / 2779 / 3564 | 0 / 0 / 0 ms | settling → settled (aldrig active) |
+| mekanisk-foer-visuel | h80 | 4379 / 6729 / 9261 | 0 / 0 / 0 ms | settled (aldrig active) |
+| kun-tanke | code | T1: 4383 | 0 ms | settling → settled (tænkte 2404–3918) |
+
+Sandhedens start for de tre kald i `mekanisk-foer-visuel` er 1312 / 2343 / 3144.
+I `h80` fødes rundens node altså op til **6 sek** efter kaldet kørte, altid som
+færdig. `kun-tanke`+`code` mister 1567 af 3016 ms tænketid (52 %) uden aktiv
+linje. Reference-varianten (`ingen` pacer) viser den korrekte livscyklus: aktiv
+mens kaldet kører, settling ved round_complete, settled når syntesen overtager.
+
+**Sonnets fire invarianter (I1–I4) fanger det ikke.** De måler identitet og
+persistens (ét id → én node, nodeantal = rundeantal, fødsels-tilstand,
+ingen-aktiv-efter-efterfølger) — men ingen af dem måler overdragelsens **timing**
+mod syntesens visuelle begyndelse. Derfor er alle fire grønne samtidig med at
+runden forsvinder op til 6 sek for tidligt i `h80`.
+
+**De fire tidspunkter Bjørn bad om, er ikke målt som par.** `rundeliv.oversigt.mjs`
+rapporterer «første synlig efter sandhedens start» (node-fødsel vs sandheds-start)
+og «aktiv synlig», men ikke «første modtagne tegn» mod «første faktisk synlige
+tegn (ordanimation)» og ikke afviklingens frames (active→settling→settled
+overgangene) som selvstændige målepunkter.
+
+**Mindst mulige løsningsmodel (fremlagt, ikke implementeret):** adskil de to
+akser, præcis som Bjørn formulerede kravet («runtime-tilstand adskilt fra visuel
+front»). (1) Rundens **tilstand** (aktiv / mekanisk færdig / tænker / efterfølger
+findes) beregnes af `blocks` — den komplette modtagne strøm — så runden forbliver
+kendt som aktiv mens dens kald eller tænkning faktisk kører. (2) Rundens
+**afvikling** (hvornår `data-round-state` går active → settling → settled) udløses
+af syntesens **første faktisk synlige tegn** (DOM, inkl. ordanimationen) — ikke
+alene modtagelsen og ikke alene pacen. `runtimeAktiv` skal altså ikke længere
+læse `paced`; kun fremkomsten koordineres med den visuelle front.
+
+**Legacy-fallback noteret til integrationen:** for runder uden `roundKey` matcher
+`noegleForRunde` ikke `rundeTilstandPrNoegle`, så `runtime` er `undefined` og
+koden falder tilbage til den gamle `synteseStartet`-vej (`RaekkeTranskript.tsx:435`).
+Ny live-streaming bærer `roundKey`, men den gamle sti skal ikke glemmes som «også
+dækket». Den gamle `synteseSkrives`-gate med `pacingMangler` + `sidsteBlok =
+blocks[...]` står stadig i hans `MessageRow.tsx:154-158` (død i code mode, men
+mangler min `23d4ad07a`-rettelse som ligger på main, ikke hans branch).
+
 ## 2026-11-30 — Tempo-ID'et er wrapperen; diagnostikken skal skelne ur-tab fra token-tab
 
 **MÅLT I KODEN, IKKE GÆTTET:** Den serverautoritative vej kalder

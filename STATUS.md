@@ -1,3 +1,12 @@
+## 2026-12-01 — Sonnets rundemodel: `runtimeBlokke=paced` blander tilstand og fremkomst (read-only undersøgelse)
+
+- **Roden er `runtimeBlokke={paced}`** (`MessageRow.tsx:172`). `rundeTilstande(paced, streaming)` beregner `runtimeAktiv` og `efterfoelgerFindes` af pacerens cursor, ikke den komplette modtagne `blocks`. En runde der afsluttes hurtigere end paceren når frem, fødes som `settled` og vises aldrig aktiv.
+- **Reproduceret med hans egen harness** (worktree `99b34006c`, genkørt lokalt): `mekanisk-foer-visuel` + `code`/`h80` føder alle tre runder som `settling`/`settled` med 0 ms aktiv tid, op til **6 sek** efter sandhedens start; reference (`ingen` pacer) viser korrekt `active → settling → settled` med 233–250 ms aktiv tid. `kun-tanke`+`code` mister 52 % af tænketiden uden aktiv linje.
+- **Hans I1–I4 måler identitet/persistens, ikke overdragelsens timing** — derfor grønne samtidig med fejlen. De fire tidspunkter Bjørn bad om (modtaget tegn, synligt tegn, afviklingens frames) er ikke målt som par.
+- **Løsningsmodel (fremlagt, ikke implementeret):** rundens tilstand beregnes af `blocks` (sandhed), afviklingen udløses af syntesens første faktisk synlige tegn (DOM inkl. ordanimation) — ikke `paced` og ikke alene modtagelse.
+- **Til integrationen:** legacy-fallback uden `roundKey` (→ `synteseStartet`), og den gamle `synteseSkrives`-gate med `pacingMangler`/`sidsteBlok=blocks[…]` står stadig i hans `MessageRow.tsx:154-158` (mangler min `23d4ad07a`).
+- Read-only: ingen ændring, intet merge/cherry-pick/rebase på hans branch.
+
 ## 2026-11-30 — Approval guard follows the render chain
 
 - **Guard rewritten from file placement to render chain.** It follows relative imports from every `Composer` view and asserts both `GodkendelsesKort` and `HistoriskGodkendelse` are reachable — `CodeView → CodeMessageRows` is walked, not assumed.

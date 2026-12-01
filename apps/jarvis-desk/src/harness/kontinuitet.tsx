@@ -44,6 +44,8 @@ import type { StreamEvent } from '../lib/sseProtocol'
 
 const q = new URLSearchParams(location.search)
 const PACE = q.get('pace') === 'chat' ? 'chat' : 'code'
+// `?pace=h80` er Code Mode med H 80 %-uret — kun under `vite.proeve.config.ts` (se pacer-isolation/usePacedBlocksProeve.ts).
+const VARIANT = q.get('pace') === 'h80' ? 'h80' : PACE
 localStorage.setItem(RAEKKE_KEY, '1')
 localStorage.setItem(PACE_MODE_KEY, PACE)
 
@@ -139,7 +141,7 @@ function sampler() {
 }
 w.__start = () => { samplerOn = true; w.__t0 = performance.now(); requestAnimationFrame(sampler) }
 w.__stop = () => { samplerOn = false }
-w.__dump = () => ({ pace: PACE, t0: w.__t0, log: w.__log, paceFrames: w.__pace, frames: w.__frames })
+w.__dump = () => ({ pace: VARIANT, t0: w.__t0, log: w.__log, paceFrames: w.__pace, frames: w.__frames })
 
 // ───────────────────────── Produktions-række ─────────────────────────
 function Harness() {
@@ -239,7 +241,11 @@ w.__run = async (spec: Spec) => {
     { phase: 'final_answer', code_answer_protocol: 1, code_answer_start: true, delivery: 'terminal' }, 'FINALE')
   S({ type: 'message_delta', delta: { stop_reason: 'end_turn' }, usage: { input_tokens: 10, output_tokens: 400, cache_hit_tokens: 0, cache_miss_tokens: 0 } } as StreamEvent)
   S({ type: 'message_stop' } as StreamEvent, 'message_stop')
-  await sleep(4000)
+  // Vent til pacingen har meldt færdig (højst 40 s), derefter 1,5 s til foldet er landet. Før ventede driveren fast 4 s,
+  // og en tur med efterslæb blev så klippet midt i fremvisningen.
+  const tM = performance.now()
+  while (!w.__log.some((l: any) => l.mark === 'onAnswerPaced') && performance.now() - tM < 40000) await sleep(100)
+  await sleep(1500)
   w.__stop()
   return 'klar'
 }

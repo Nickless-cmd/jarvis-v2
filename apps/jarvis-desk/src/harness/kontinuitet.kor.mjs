@@ -45,8 +45,17 @@ export const SCENARIER = {
     finaleLatencyMs: 5000, finaleOrd: 220, pakOrd: 15, pakMs: 500 },
 }
 
-if (!SCENARIER[scenarie] || !['code', 'chat'].includes(pace) || !ud) {
-  console.error('brug: kontinuitet.kor.mjs <' + Object.keys(SCENARIER).join('|') + '> <code|chat> <ud.json>')
+// Efterslæb: synteser leveres hurtigere end de vises, så næste værktøjsrække, runde_complete og svaret
+// ankommer mens teksten stadig rulles ind — rundelinjer og efterladte runder står altså på skærmen under pacingen.
+SCENARIER.traengt = { navn: 'traengt', runder: [
+  { tool: 'bash', toolMs: 400, latencyMs: 600, synOrd: 150, pakOrd: 30, pakMs: 100 },
+  { tool: 'bash', toolMs: 2500, latencyMs: 400, synOrd: 120, pakOrd: 30, pakMs: 100 },
+  { tool: 'bash', toolMs: 400, latencyMs: 300, synOrd: 100, pakOrd: 25, pakMs: 100 },
+  { tool: 'bash', toolMs: 600, latencyMs: 300, synOrd: 90, pakOrd: 30, pakMs: 100 }],
+  finaleLatencyMs: 500, finaleOrd: 220, pakOrd: 40, pakMs: 100 }
+
+if (!SCENARIER[scenarie] || !['code', 'chat', 'h80'].includes(pace) || !ud) {
+  console.error('brug: kontinuitet.kor.mjs <' + Object.keys(SCENARIER).join('|') + '> <code|chat|h80> <ud.json>')
   process.exit(2)
 }
 

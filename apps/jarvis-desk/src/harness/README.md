@@ -206,3 +206,8 @@ Rapport: `docs/audits/2026-12-01-pacer-kandidater.md`.
 
 `fart-lab.html` viser **én** tekststrøm i samtalebredde for D (SP10+R2+G06) og E (Soft, original) ved 100/80/65 % hastighed, med regulering uændret eller afdæmpet og valgfri blind hastighed.
 `fart.sim.mjs` måler om reguleringen modarbejder den lavere hastighed; `fart-lab.verify.mjs` verificerer værktøjet. Dokument: `docs/audits/2026-12-01-pacer-fart.md`.
+
+### Code Mode-prøven (1/12-2026)
+
+`vite.proeve.config.ts` (port 5392) erstatter kun i prøve-serveren `lib/usePacedBlocks` med `pacer-isolation/usePacedBlocksProeve.ts`; `kontinuitet.html?pace=code|h80|chat` kører så hele turen gennem produktionsvejen. `kontinuitet.kor.mjs` har scenariet `traengt` (efterslæb).
+`proeve.analyse.mjs` (rate, skridt, milepæle) og `proeve.motor.mjs` (genafspilning gennem motoren) analyserer; `valgt.mjs --tjek` vogter den frosne H 80 %-konfiguration. Dokumenter: `docs/audits/2026-12-01-pacer-valgt-h80.md`, `...-pacer-kode-proeve.md`.

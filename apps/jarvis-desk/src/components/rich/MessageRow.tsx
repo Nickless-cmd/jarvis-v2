@@ -132,29 +132,30 @@ function CodeAssistantTranscript({ blocks, density, streaming, finalAnswerStarte
   // pacen var slut. Bjørns kontrakt er «fade ind når pacen er slut».
   // Stabiliteten hører i `usePacingWorkLine`, som nu kræver et VEDVARENDE
   // skift før den viser linjen — ikke i denne gate.
-  // ── Er en syntese i arbejde? (målt 28/11-2026) ───────────────────────────
-  //
-  // `pacingFaerdig` betyder «paceren har indhentet alt MODTAGET indtil nu» —
-  // ikke «syntesen er færdig». En syntese ankommer som deltas, så paceren
-  // indhenter i pausen mellem to af dem. En midlertidigt indhentet buffer er
-  // ikke en afsluttet syntese.
+  // ── Er en syntese i arbejde? (målt 28/11-2026, skærpet 01/12-2026) ─────
   //
   // Bjørns kontrakt er LIVSCYKLUSSEN, ikke et ur: linjen viger mens syntesen
-  // skrives og vender tilbage når den er færdigpræsenteret. To strukturelle
-  // læsninger af blokkene:
+  // skrives og vender tilbage når den er færdigpræsenteret.
   //
-  //   · paceren mangler at indhente kilden — teksten skrives lige nu, eller
-  //   · den sidste blok er stadig tekst under streaming — der kan komme flere
-  //     deltas til netop den blok, og runtime må gerne være foran klienten.
+  // Signalet er STRUKTURELT og kræver ingen pacer: den nyeste blok er TEKST
+  // MED INDHOLD under streaming. Det er præcis «denne rundes syntese er
+  // begyndt».
   //
-  // Hverken «ankommer der tekst» alene (det holdt linjen skjult indtil næste
-  // BLOKTYPE, altså for længe) eller «paceren har indhentet» alene (det slap
-  // linjen midt i syntesen) er nok. Det er de to tilsammen — og ingen af dem
-  // er et delay.
+  // TO målefejl rettet 01/12-2026 (målt i Chromium, `maal-samlet.mjs code`,
+  // F2/F2b var røde):
+  //   · `sidsteErTekst` var sand ogsaa for en TOM tekstblok — en signal-blok
+  //     uden indhold fik derfor linjen til at fade FØR syntesen skrev sig.
+  //     Indhold er nu et krav.
+  //   · `pacingMangler` («paceren er bagud») var med som alternativ. Den er
+  //     sand i PAUSEN mellem en færdig runde og næste syntese, naar en
+  //     TIDLIGERE syntese stadig pacer — og fik linjen til at forlade runden
+  //     for tidligt (Bjørn 01/12-2026: «den aktive forlader for hurtigt —
+  //     for lang tid inden syntesen starter»). Den er fjernet: en runde der
+  //     er mekanisk færdig men endnu ikke har faaet sin syntese, holder sin
+  //     aktive linje indtil syntesens første indhold ankommer.
   const sidsteBlok = blocks[blocks.length - 1]
-  const sidsteErTekst = sidsteBlok?.type === 'text'
-  const pacingMangler = alleTekst.length > 0 && vistTekst !== alleTekst
-  const synteseSkrives = alleTekst.length > 0 && (pacingMangler || (streaming && sidsteErTekst))
+  const sidsteErTekst = sidsteBlok?.type === 'text' && sidsteBlok.text.trim().length > 0
+  const synteseSkrives = streaming && sidsteErTekst
   const skjulAktivRunde = usePacingWorkLine(synteseSkrives)
   const hasLateWork = raekker && codeHasLateWork(blocks)
   const onPacedRef = useRef(onPaced)

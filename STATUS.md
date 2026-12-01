@@ -131,6 +131,16 @@
   `MarkdownRenderer.codeFodnoter.test.tsx`, present on `origin/main` with zero tracked changes. Not investigated.
 - Not pushed, not merged. No production file changed. Details: `docs/audits/2026-12-01-code-kontinuitet-baseline.md`.
 ## 2026-12-01 — Sonnets rundemodel: `runtimeBlokke=paced` blander tilstand og fremkomst (read-only undersøgelse)
+## 2026-12-01 — Working steps som selvstændigt præsentationsansvar
+
+- **Implementeret:** den aktive rundelinje bærer selv beskrivelsen; nye `working_step` afløser hinanden i nutid via `TitelCrossfade`.
+- **`streamReducer.ts`:** thinking uden `tool_id` kastede sin `detail` væk og satte `null`. Nu bruges `detail`; bart livstegn rydder stadig. Plus `run_id`-vagt: et step fra et fremmed run rører ikke linjen.
+- **`RaekkeTranskript.tsx`:** `beskrivelseAktiv` (rundens tilstand) erstatter `koerer` som gate i code mode, så beskrivelsen ikke falder til datid før overdragelsen. Niveau 1-listen er slettet; trinnene ligger i folden.
+- **Målt i Chromium:** `src/harness/maal-workingstep.mjs`, **15/15 kontroller bestod** — ingen trin-liste, crossfade ved skift, nutid efter kaldet er færdigt, datid først ved tur-slut, kald bevaret i folden.
+- **Tests:** 20 grønne (`rundeTrin` 11 omskrevet, `workingStep` 4, `streamReducer.workingStepRun` 5 ny).
+- **Ikke rørt:** pacing, H 80 %, ordanimation, fold, rundeidentitet, overdragelsestiming, Chat Mode. Ingen serverfiler ændret.
+- **Koordinering:** `docs/notes/2026-12-01-working-step-koordinering.md` — rækkefølgen blev brudt (implementeret før noten), og det står i noten.
+
 ## 2026-12-01 — Overdragelse-måling: `runtimeBlokke=paced` mister IKKE runtime-info; overdragelsen sker ved det synlige tegn
 
 - **KORRIGERET.** Den tidligere konklusion (runden fødes settled og vises aldrig aktiv, fordi livscyklussen er bundet til paceren) er **falsificeret** af fire-tidspunkts-målingen.

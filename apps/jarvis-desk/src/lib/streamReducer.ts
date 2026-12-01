@@ -967,13 +967,26 @@ export function streamReducer(state: StreamState, event: StreamEvent): StreamSta
         return { ...state, blocks }
       }
       if (event.kind !== 'working_step') return state // ukendt kind → ignorér gracefully
-      const p = event.payload as { tool_id?: string; status?: string; result?: string; detail?: string; action?: string }
-      // Thinking er allerede liveness-indikatorens egen tilstand. Livstegnet
-      // rydder samtidig en gammel værktøjsetiket efter et afsluttet kald.
-      if (p.action === 'thinking' && !p.tool_id) return { ...state, workingStep: null }
-      // Surface seneste progress-tekst (også steps uden tool_id, fx "thinking").
+      const p = event.payload as { tool_id?: string; status?: string; result?: string; detail?: string; action?: string; run_id?: string }
+      // ── STEPPET HØRER TIL ET RUN (1/12-2026) ────────────────────────────
+      //
+      // `workingStep` er global i state, men beskrivelsen tilhører ÉN
+      // rundelinje. En wakeup i samme session har sit eget run-id og skriver i
+      // samme state — uden denne vagt kunne dens statusopdatering ændre den
+      // forrige turs beskrivelse. Mangler `run_id` (ældre replay), bevares
+      // bagudkompatibiliteten: så er der intet at kontrollere imod.
+      if (p.run_id && state.activeRunId && p.run_id !== state.activeRunId) return state
+      // Thinking ER en aktiv beskrivelse når serveren giver én (`detail`, fx
+      // «Thinking via …»). Den skal derfor kunne opdatere linjen mellem to
+      // kald, hvor intet værktøj står som `running` — Bjørn 1/12-2026:
+      // «Thinking mellem værktøjskald skal kunne opdatere den levende
+      // beskrivelse.» Et bart livstegn UDEN indhold rydder stadig en gammel
+      // værktøjsetiket, som før.
       const step = p.detail ?? p.action ?? state.workingStep
-      if (!p.tool_id) return { ...state, workingStep: step }
+      if (!p.tool_id) {
+        if (p.action === 'thinking' && !p.detail) return { ...state, workingStep: null }
+        return { ...state, workingStep: step }
+      }
       // b && : sparsomt-hul-guard (samme rod som tool_result ovenfor).
       const idx = state.blocks.findIndex((b) => b && b.type === 'tool_use' && b.id === p.tool_id)
       if (idx < 0) return { ...state, workingStep: step }

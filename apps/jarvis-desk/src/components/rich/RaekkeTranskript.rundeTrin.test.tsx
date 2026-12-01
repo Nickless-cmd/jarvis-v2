@@ -1,15 +1,20 @@
 import { beforeEach, describe, expect, it } from 'vitest'
-import { createEvent, fireEvent, render, waitFor } from '@testing-library/react'
+import { fireEvent, render } from '@testing-library/react'
 import { RaekkeTranskript } from './RaekkeTranskript'
 import { RAEKKE_KEY } from '../../lib/visningsPref'
 import type { ContentBlock } from '../../lib/sseProtocol'
 
 /**
- * Runde-tidslinjen i code mode — de syv scenarier fra Bjørns krav (15/11-2026).
+ * Rundelinjen i code mode — beskrivelsen, ikke listen.
  *
- * Kontrakten er én sætning: den AKTIVE runde viser processen, den AFSLUTTEDE
- * viser resultatet. Derfor må trin-listen kun findes mens runden kører, og den
- * afsluttede runde skal bære en ærlig meta om hvad der ligger bag den.
+ * Kontrakten er ændret 1/12-2026 (Bjørn): «Den voksende liste af aktiveTrin
+ * fjernes fra den automatiske aktive præsentation. Alle arbejdstrin bevares og
+ * er fortsat tilgængelige ved udfoldning.» Linjen bærer selv den levende
+ * arbejdsbeskrivelse gennem `TitelCrossfade`; trinnene ligger i folden.
+ *
+ * Den anden halvdel af kontrakten: beskrivelsen må ikke falde tilbage til
+ * datid mens runden afventer sin syntese — den skifter først ved den visuelle
+ * overdragelse.
  */
 
 const kald = (
@@ -38,8 +43,8 @@ function aabnTur(c: HTMLElement) {
 
 beforeEach(() => { localStorage.setItem(RAEKKE_KEY, '1') })
 
-describe('Runde-tidslinjen — aktiv runde viser processen', () => {
-  it('1. viser rundens trin løbende, med status pr. trin', () => {
+describe('Rundelinjen — linjen bærer beskrivelsen, ikke en liste', () => {
+  it('1. den aktive linje viser serverens working_step — uden en voksende trin-liste', () => {
     const { container } = render(
       <RaekkeTranskript
         blocks={[
@@ -48,45 +53,41 @@ describe('Runde-tidslinjen — aktiv runde viser processen', () => {
         ]}
         streaming workingStep="Tester rendering i Chromium…" />)
 
-    // Overskriften er HVAD der arbejdes på — serverens egen formulering.
+    // Linjen ER beskrivelsen — serverens egen formulering.
     expect(overskrift(container)).toBe('Tester rendering i Chromium…')
-    // Trinnene er HVORDAN: de faktiske kald, i rækkefølge.
-    const r = trin(container)
-    expect(r).toHaveLength(2)
-    expect(r[0]!.getAttribute('data-status')).toBe('done')
-    expect(r[1]!.getAttribute('data-status')).toBe('active')
-    expect(r[0]!.textContent).toContain('git status')
-    expect(r[1]!.textContent).toContain('npx vitest')
-    // Den afsluttede metatekst hører til de afsluttede runder — ikke her.
+    // Bjørn 1/12-2026: listen under linjen er fjernet fra den automatiske
+    // aktive præsentation. Ingen trin-rækker, ingen trin-container.
+    expect(trin(container)).toHaveLength(0)
+    expect(container.querySelector('.rv-trin')).toBeNull()
     expect(meta(container)).toBeNull()
   })
 
-  it('2. skifter fra arbejdsvisning til resultatvisning når runden forlades', async () => {
-    const blocks = [
-      kald('t1', { command: 'git status' }, 'done'),
-      kald('t2', { command: 'npx vitest run' }, 'done'),
-    ]
-    const { container, rerender } = render(
-      <RaekkeTranskript blocks={blocks} streaming workingStep="Tester rendering i Chromium…" />)
-    expect(trin(container)).toHaveLength(2)
+  it('1b. trinnene bevares og er tilgængelige ved udfoldning', () => {
+    const { container } = render(
+      <RaekkeTranskript
+        blocks={[
+          kald('t1', { command: 'git status' }, 'done'),
+          kald('t2', { command: 'npx vitest run' }, 'running'),
+        ]}
+        streaming workingStep="Tester rendering i Chromium…" />)
 
-    rerender(<RaekkeTranskript blocks={blocks} streaming={false} />)
     aabnTur(container)
+    fireEvent.click(container.querySelector('.rv-arbejdsknap')!)
+    // Historikken (niveau 3) er stadig hele sandheden om hvad der blev kaldt.
+    expect(detaljer(container)!.hasAttribute('hidden')).toBe(false)
+    expect(container.textContent).toContain('git status')
+    expect(container.textContent).toContain('npx vitest')
+  })
 
-    // Processen er ikke længere åben: listen glider lukket (`1fr → 0fr`) og er skjult
-    // for hjælpemidler; den forlader først DOM'en når glidningen er slut
-    // (`transitionend`, ikke en timer) — ellers sprang højden 84 → 38 px i én frame.
-    const ydre = container.querySelector('.rv-trin-ydre') as HTMLElement
-    expect(ydre.getAttribute('data-aaben')).toBe('false')
-    expect(container.querySelector('.rv-trin')?.getAttribute('aria-hidden')).toBe('true')
-    const slut = createEvent.transitionEnd(ydre)
-    Object.defineProperty(slut, 'propertyName', { value: 'grid-template-rows' })
-    fireEvent(ydre, slut)
-
-    // Processen er væk, resultatet står tilbage — uden staffage.
-    await waitFor(() => expect(trin(container)).toHaveLength(0))
-    expect(meta(container)).toBeNull()
-    expect(overskrift(container)).toBeTruthy()
+  it('2. beskrivelsen falder IKKE til datid mens runden afventer sin syntese', () => {
+    // Kaldet er mekanisk færdigt (`koerer` er falsk), men runden er endnu ikke
+    // visuelt overdraget. Bjørn: «Når runden afventer sin syntese, må
+    // beskrivelsen ikke falde tilbage til datid før den visuelle overdragelse.»
+    const { container } = render(
+      <RaekkeTranskript
+        blocks={[kald('t1', { command: 'git status' }, 'done')]}
+        streaming workingStep="Læser resultatet…" />)
+    expect(overskrift(container)).toBe('Læser resultatet…')
   })
 
   it('3. kun den sidste runde er aktiv — de afsluttede bærer ingen staffage', () => {
@@ -102,16 +103,15 @@ describe('Runde-tidslinjen — aktiv runde viser processen', () => {
         ]}
         streaming workingStep="Tester rendering i Chromium…" />)
 
-    // Præcis ÉN trin-liste: den der arbejder lige nu.
-    expect(container.querySelectorAll('.rv-trin')).toHaveLength(1)
-    expect(trin(container)).toHaveLength(2)
+    // Ingen trin-lister overhovedet — hverken på den aktive eller de afsluttede.
+    expect(container.querySelectorAll('.rv-trin')).toHaveLength(0)
     // De to afsluttede runder bærer hverken trin-liste eller meta: de gik
     // som de skulle, og så er der intet at advare om (Bjørn 15/11-2026).
     expect(container.querySelectorAll('.rv-arbejdsmeta')).toHaveLength(0)
   })
 })
 
-describe('Runde-tidslinjen — ærlighed når noget ikke gik som det skulle', () => {
+describe('Rundelinjen — ærlighed når noget ikke gik som det skulle', () => {
   it('4. en fejlet runde fremstår ikke som en succes', () => {
     const { container } = render(
       <RaekkeTranskript
@@ -135,7 +135,7 @@ describe('Runde-tidslinjen — ærlighed når noget ikke gik som det skulle', ()
   })
 })
 
-describe('Runde-tidslinjen — genindlæsning og historik', () => {
+describe('Rundelinjen — genindlæsning og historik', () => {
   it('5. en genåbnet session viser resultatet, ikke en proces der ikke kører', () => {
     const { container } = render(
       <RaekkeTranskript
@@ -151,6 +151,26 @@ describe('Runde-tidslinjen — genindlæsning og historik', () => {
     expect(meta(container)).toBeNull()
   })
 
+  it('6. samme DOM-node og ikon gennem hele runden — identiteten skifter ikke', () => {
+    const { container, rerender } = render(
+      <RaekkeTranskript
+        blocks={[kald('t1', { command: 'git status' }, 'running')]}
+        streaming workingStep="Læser…" />)
+    const knap = container.querySelector('.rv-arbejdsknap')
+    const ikon = container.querySelector('.rv-arbejdsikon')
+    expect(knap).toBeTruthy()
+    expect(ikon).toBeTruthy()
+
+    // Kaldet svarer, og beskrivelsen skifter — men det er SAMME linje.
+    rerender(
+      <RaekkeTranskript
+        blocks={[kald('t1', { command: 'git status' }, 'done')]}
+        streaming workingStep="Skriver…" />)
+    expect(container.querySelector('.rv-arbejdsknap')).toBe(knap)
+    expect(container.querySelector('.rv-arbejdsikon')).toBe(ikon)
+    expect(overskrift(container)).toBe('Skriver…')
+  })
+
   it('7. historikken kan foldes ud efter runden er afsluttet', () => {
     const { container } = render(
       <RaekkeTranskript
@@ -159,7 +179,6 @@ describe('Runde-tidslinjen — genindlæsning og historik', () => {
           kald('t2', { command: 'npx vitest run' }, 'done'),
         ]}
         streaming={false} />)
-
     aabnTur(container)
     expect(detaljer(container)!.hasAttribute('hidden')).toBe(true)
     fireEvent.click(container.querySelector('.rv-arbejdsknap')!)
@@ -168,47 +187,7 @@ describe('Runde-tidslinjen — genindlæsning og historik', () => {
     // Fold-tilstanden er pilens sag, ikke en tekst på linjen.
     expect(meta(container)).toBeNull()
   })
-})
 
-describe('Runde-tidslinjen — streaming uden at indholdet hopper', () => {
-  it('6. hurtigt efterfølgende kald opdaterer listen frem for at genopbygge den', () => {
-    const foerste = [kald('t1', { command: 'git status' }, 'done'), kald('t2', { command: 'ls src' }, 'running')]
-    const { container, rerender } = render(
-      <RaekkeTranskript blocks={foerste} streaming workingStep="Undersøger komponenterne…" />)
-    const foersteRaekke = trin(container)[0]!
-    expect(trin(container)).toHaveLength(2)
-
-    // Kaldet svarer, og et nyt starter — samme runde, ny tilstand.
-    rerender(
-      <RaekkeTranskript
-        blocks={[
-          kald('t1', { command: 'git status' }, 'done'),
-          kald('t2', { command: 'ls src' }, 'done'),
-          kald('t3', { command: 'npx vitest run' }, 'running'),
-        ]}
-        streaming workingStep="Tester rendering i Chromium…" />)
-
-    expect(trin(container)).toHaveLength(3)
-    // SAMME DOM-node: rækken er opdateret, ikke genskabt.
-    expect(trin(container)[0]).toBe(foersteRaekke)
-    expect(trin(container)[1]!.getAttribute('data-status')).toBe('done')
-    expect(trin(container)[2]!.getAttribute('data-status')).toBe('active')
-  })
-
-  it('6b. overskriften bærer det kørende trin når serveren ikke har en egen formulering', () => {
-    const { container } = render(
-      <RaekkeTranskript
-        blocks={[kald('t1', { command: 'git status' }, 'done'), kald('t2', { command: 'npx vitest run' }, 'running')]}
-        streaming />)
-    // Uden `working_step` ER overskriften det kørende kald — så må det ikke
-    // stå to gange: linjen bærer det, listen viser historikken op til det.
-    expect(overskrift(container)).toContain('npx vitest')
-    expect(trin(container)).toHaveLength(1)
-    expect(trin(container)[0]!.textContent).toContain('git status')
-  })
-})
-
-describe('Runde-tidslinjen — persisteret historik (målt 15/11-2026)', () => {
   it('8. et gemt kald med et resultat siger intet — udfaldet er ikke en påstand', () => {
     // Ved reload folder `foldToolResults` det persisterede `tool_result` ind på
     // sit `tool_use` og sætter `status`. Målt i den levende base: 1.211 kald,

@@ -1,3 +1,10 @@
+## 2026-12-01 — Authoritative round identity: commits 3-4 (not activated)
+
+- **Commit 3 (`2fc98679e`):** structure built from runtime `roundKey` (one line, same node/key from birth; text before the first call is work); state read from the complete block model; the visual front only governs appearance. Rounds finished behind the front appear finished, no fake activity. Derived rounds keep the old path; `tankeUndervejs` untouched for them. Four mutations are caught by the new tests.
+- **Commit 4 (`46b7268b4` + this):** `rk` mode in the harness, Chromium invariants I1-I4 (21 runs ok; old measurements without identity fail: negative control), live vs persisted comparison. `to-runder`: 4 calls -> 4 lines (was 2).
+- **Verified:** affected Python suites 193 passed/1 xfail; Desk lib+rich 2367 passed; full Desk suite green before the last harness change; tsc clean.
+- **Not done:** full Python suite (one attempt failed, one hit the /tmp quota and showed uninvestigated F/E; `/tmp/pytest-of-bs` was cleared) and the real server trace (isolation verified: `HOME=<sandbox>` + `bwrap --ro-bind` on the live dir; nothing recorded; the live runtime.json has an absolute `database_url` to the live DB, so the sandbox config must be written fresh). **No activation.**
+
 ## 2026-12-01 — Implementation, commits 1-2 of 4: authoritative round identity and round model (not yet used by the presentation)
 
 - **Commit 1 (`310aa7820`):** runtime mints `<run>:round:<n>` at birth (two `begin_round` calls in `visible_runs.py`), idempotent `round_start`, translator stamps `round_key` on all blocks and `round_complete`, accumulator/projection stamp persisted blocks, client carries `roundKey` through reducer and persisted form without moving ownership on replay. `round_id` semantics unchanged (no consumers found).

@@ -44,12 +44,13 @@ INBOX_TOOL_DEFINITIONS: list[dict[str, Any]] = [
         "function": {
             "name": "inbox",
             "description": (
-                "Din indbakke: alt der venter paa dig, samlet. Ni sektioner "
+                "Din indbakke: alt der venter paa dig, samlet. Ti sektioner "
                 "— hvad der vakte dig denne tur, hvad der VENTER PAA DIG (kun "
                 "den kan blokere mutationer), hvad der er i gang, dine "
                 "sideopgaver, dine egne beslutninger, hvad der er genstartet "
-                "(til orientering), hvad der er paa vej, "
-                "hvad der er planlagt, og hvad der venter paa Bjoern. "
+                "(til orientering), husets orientering (gater ikke), hvad der "
+                "er paa vej, hvad der er planlagt, og hvad der venter paa "
+                "Bjoern. "
                 "Én linje per post med id, status, alder og en henvisning — "
                 "aldrig filindhold, og intet raat payload. Erstatter i "
                 "praksis list_self_wakeups, list_agents og bash_session_list "
@@ -148,6 +149,10 @@ _SEKTIONER: tuple[tuple[str, str], ...] = (
     # Genstarter (25/10-2026) — se `inbox_view.genstarter`. De gater ikke;
     # de er det eneste sted jeg kan se at en genstart faktisk skete.
     ("GENSTARTET", "genstarter"),
+    # Husets orientering (1/12-2026) — `run_closure`, `background_attention`
+    # m.fl. De kan ikke gate, og de stod før under «VENTER PAA DIG» alene
+    # fordi ejeren ikke var Bjørn. Se `inbox_view.orientering`.
+    ("TIL ORIENTERING", "orientering"),
     ("PAA VEJ", "paa_vej"),
     ("PLANLAGTE", "planlagte"),
     ("VENTER PAA BJOERN", "venter_paa_bjorn"),

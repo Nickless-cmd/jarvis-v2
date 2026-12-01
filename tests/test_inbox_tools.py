@@ -225,7 +225,7 @@ def test_inbox_returnerer_TEKST_og_INTET_payload(inbox_db):
 
 #: Tallene skemaet må bruge om sektionerne. Kort med vilje: beskrivelsen er
 #: prosa for en model, ikke en oversættelsestabel.
-_TALORD = {6: "Seks", 7: "Syv", 8: "Otte", 9: "Ni"}
+_TALORD = {6: "Seks", 7: "Syv", 8: "Otte", 9: "Ni", 10: "Ti"}
 
 
 def test_skemaets_beskrivelse_taeller_de_sektioner_der_FINDES():

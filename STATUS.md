@@ -1,3 +1,10 @@
+## 2026-12-01 — Round identity chain, server to presentation (measured, nothing implemented)
+
+- **H 80 % unchanged; no production file, acceleration, delays or Chat Mode change.** Measured with the server's own `translate_to_v2`.
+- **roundId:** the server only knows the round after execution (`round_complete{round_id = first call id, tool_use_ids}`); tool_use/thinking blocks carry no round id on the wire and `call['round_id']` is never set, so persisted blocks have none. The reducer keeps only `tool_use_ids` (-> `roundComplete`) and drops `round_id` and the grouping; `starterNyRunde` is dead. `codeVisibleBlocks` cuts the array the transcript decides from.
+- **Prototype:** "round = 1 + closed rounds before the block" assigned at arrival was stable in 4 scenarios (no block changed round) and separated `[c0],[c1]` where the current model gives one line.
+- **Solution model (not implemented):** reducer-assigned `rundeId` at arrival plus server alias; text classified by server fields, unresolved = work; presentation gets the full block model plus a separate visual front; mechanically finished rounds are born settled; thinking counts as activity from arrival. Not yet measured: persisted derivation, a real server trace.
+
 ## 2026-12-01 — Measurement: round lifecycle vs visual emergence, with thinking blocks (no fix)
 
 - **H 80 % unchanged; no production file, no pacer acceleration, no artificial delays.** `codeVisibleBlocks` cuts the array the transcript receives at the first unfinished text, so tool calls, thinking and text after it are absent for the round line. Runtime lifecycle in the reducer is intact; the transcript sees it at release, in bunches, in whatever state it then has.

@@ -1,3 +1,7 @@
+## 2026-12-01 — Released: Desk 0.6.471 and PWA
+
+- Main `e5d370e97`, tag `jarvis-desktop-v0.6.471`, release Latest (11 assets), local AppImage replaced atomically, **PWA built on CT105** (`index-Cv8LwZS_.js`, 0.6.471, served by api.srvlab.dk). The release workflow needs green CI for the same SHA: the first CI run failed on the known load-flaky `ChatView` optimistic-message test (not pacing; green locally 3x) and was rerun green. Note: two consecutive separate rounds without a synthesis are two lines by decision; one active representation across rounds would be a separate choice. Building the PWA is a standing part of every release.
+
 ## 2026-12-01 — Fix: the active round line carries the thinking (no separate "Tænker" line)
 
 - Production observation in 0.6.469: the active line appeared separately with "Tænker" between the previous round and the synthesis. Cause: the line was anchored at the round's first block (the thinking), before the synthesis. Fixed: the line sits at the round's first call (after the synthesis), thinking before the call is buffered into the round's own section, and the previous line carries "Tænker" until the synthesis starts. Identity/ownership/handover timing unchanged. See `docs/notes/2026-12-01-aktiv-linje-kontinuitet.md`.

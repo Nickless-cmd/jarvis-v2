@@ -316,3 +316,21 @@ w.__spil = async (script: Steg[]) => {
   w.__stop()
   return 'klar'
 }
+
+// ───────────────────────── Afspilning af en OPTAGET server-trace ─────────────────────────
+/** Afspiller optagne SSE-v2-frames (fra `docs/audits/data/2026-12-01-server-trace/`) med deres egen timing (`t` i sekunder). */
+w.__afspil = async (frames: { t: number; ev: StreamEvent }[]) => {
+  w.__start()
+  log('mark', { mark: 'tur-start' })
+  const start = performance.now()
+  for (const f of frames) {
+    const vent = f.t * 1000 - (performance.now() - start)
+    if (vent > 0) await sleep(vent)
+    w.__send(f.ev, f.ev.type === 'system_event' ? `sys:${f.ev.kind}` : undefined)
+  }
+  const tM = performance.now()
+  while (!w.__log.some((l: any) => l.mark === 'onAnswerPaced') && performance.now() - tM < 60000) await sleep(100)
+  await sleep(1500)
+  w.__stop()
+  return 'klar'
+}

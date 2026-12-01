@@ -95,3 +95,15 @@ describe('efterfølger og sekvensen thinking → tekst → thinking → kald i s
     expect(t[0]).toBeNull()
   })
 })
+
+describe('aktivitet er adskilt fra identitet og beskrivelse', () => {
+  const akt = (b: ContentBlock[], streaming = true) => rundeTilstande(b, streaming)[0]!.aktivitet
+  it('tænker → værktøj → venter → færdig for samme runde (samme nøgle hele vejen)', () => {
+    expect(akt([tænk(R(0))])).toBe('taenker')
+    expect(akt([tænk(R(0), 1), kald('c0', R(0), { status: 'running' })])).toBe('vaerktoej')
+    expect(akt([tænk(R(0), 1), kald('c0', R(0), { roundComplete: true })])).toBe('venter')
+    expect(akt([tænk(R(0), 1), kald('c0', R(0), { roundComplete: true }), tænk(R(1))])).toBe('faerdig')
+    expect(akt([kald('c0', R(0), { roundComplete: true })], false)).toBe('faerdig')
+    expect(akt([kald('c0', R(0), { status: 'running' })], false)).toBe('afbrudt')
+  })
+})

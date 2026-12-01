@@ -22,6 +22,10 @@ import type { ContentBlock } from './sseProtocol'
 export type RundeKilde = 'autoritativ' | 'udledt'
 export interface RundeTilknytning { noegle: string; kilde: RundeKilde }
 
+/** Hvad runden GØR lige nu — adskilt fra identitet (`noegle`) og beskrivelse (som præsentationen udleder af kald, `working_step` og etiket).
+ *  Gør det muligt at skifte beskrivelse i nutid under aktiviteten og først ved `faerdig` skifte til datid. */
+export type RundeAktivitet = 'taenker' | 'vaerktoej' | 'venter' | 'faerdig' | 'afbrudt'
+
 export interface RundeTilstand {
   noegle: string
   kilde: RundeKilde
@@ -37,6 +41,8 @@ export interface RundeTilstand {
   /** Noget er begyndt EFTER runden (ny runde, tekst eller leverance) i den komplette liste — uanset hvor langt
    *  visningen er nået. Rundens egen livscyklus er slut når dens efterfølger findes, ikke når den ses. */
   efterfoelgerFindes: boolean
+  /** Afledt af felterne ovenfor, i prioriteret rækkefølge: afbrudt › (turen slut | efterfølger findes) › tænker › værktøj › venter. */
+  aktivitet: RundeAktivitet
 }
 
 export const erLeverance = (b: ContentBlock) => b.type === 'text'
@@ -87,7 +93,7 @@ export function rundeTilstande(blocks: readonly (ContentBlock | undefined)[], st
     if (!b || !t) return
     let r = kort.get(t.noegle)
     if (!r) {
-      r = { noegle: t.noegle, kilde: t.kilde, blokIndeks: [], vaerktoejer: [], mekaniskFaerdig: true, taenkerUnderVejs: false, afbrudt: false, efterfoelgerFindes: false }
+      r = { noegle: t.noegle, kilde: t.kilde, blokIndeks: [], vaerktoejer: [], mekaniskFaerdig: true, taenkerUnderVejs: false, afbrudt: false, efterfoelgerFindes: false, aktivitet: 'venter' }
       kort.set(t.noegle, r); rækkefølge.push(r)
     }
     r.blokIndeks.push(i)
@@ -112,6 +118,12 @@ export function rundeTilstande(blocks: readonly (ContentBlock | undefined)[], st
       r.efterfoelgerFindes = true
       break
     }
+  }
+  for (const r of rækkefølge) {
+    r.aktivitet = r.afbrudt ? 'afbrudt'
+      : (!streaming || r.efterfoelgerFindes) && r.mekaniskFaerdig && !r.taenkerUnderVejs ? 'faerdig'
+        : r.taenkerUnderVejs ? 'taenker'
+          : !r.mekaniskFaerdig ? 'vaerktoej' : 'venter'
   }
   return rækkefølge
 }

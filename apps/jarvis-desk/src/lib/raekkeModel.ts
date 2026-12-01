@@ -103,8 +103,8 @@ export type SvarSektion =
   | { slags: 'runde'; elementer: ArbejdsElement[] }
 
 /** Behold hver syntese synlig, og saml de følgende detaljer i én foldbar række. */
-export function opdelArbejdsrunder(arbejde: readonly ArbejdsElement[], codeLifecycle = false): ArbejdsSektion[] {
-  if (codeLifecycle && harAutoritativeRunder(arbejde)) return opdelEfterRundeidentitet(arbejde)
+export function opdelArbejdsrunder(arbejde: readonly ArbejdsElement[], codeLifecycle = false, faerdig = false): ArbejdsSektion[] {
+  if (codeLifecycle && harAutoritativeRunder(arbejde)) return opdelEfterRundeidentitet(arbejde, faerdig)
   const sektioner: ArbejdsSektion[] = []
   let elementer: ArbejdsElement[] = []
   const afslut = () => {
@@ -709,10 +709,19 @@ function harAutoritativeRunder(arbejde: readonly ArbejdsElement[]): boolean {
  * fortsat sit eget afsnit på sin kronologiske plads. Afsnittene er et præfiks-stabilt resultat: tilføjes blokke bagest, ændres
  * intet der allerede er tildelt.
  */
-function opdelEfterRundeidentitet(arbejde: readonly ArbejdsElement[]): ArbejdsSektion[] {
+function opdelEfterRundeidentitet(arbejde: readonly ArbejdsElement[], faerdig: boolean): ArbejdsSektion[] {
   const sektioner: ArbejdsSektion[] = []
   const pladser = new Map<string, number>()
+  // Tænkning der kommer FØR rundens første kald (og ikke i den allerførste runde) får ingen linje endnu: den er den forrige linjes levende
+  // aktivitet («Tænker»), og rundens egen linje står først hvor dens kald står, efter rundens syntese. Rundens tænkning bliver i rundens eget
+  // afsnit når linjen opstår, så intet element skifter ejer. En runde der aldrig får et kald, får sin linje når visningen er færdig.
+  const ventende = new Map<string, ArbejdsElement[]>()
   let senesteRunde: number | null = null
+  const opretRunde = (key: string, elementer: ArbejdsElement[]) => {
+    pladser.set(key, sektioner.length)
+    senesteRunde = sektioner.length
+    sektioner.push({ slags: 'runde', elementer })
+  }
   for (const e of arbejde) {
     if (e.slags === 'mellemsvar') {
       sektioner.push({ slags: 'syntese', tekst: e.tekst, noegle: e.noegle })
@@ -721,12 +730,15 @@ function opdelEfterRundeidentitet(arbejde: readonly ArbejdsElement[]): ArbejdsSe
     const key = rundeNoegleAf(e)
     if (key) {
       const plads = pladser.get(key)
-      if (plads === undefined) {
-        pladser.set(key, sektioner.length)
-        senesteRunde = sektioner.length
-        sektioner.push({ slags: 'runde', elementer: [e] })
-      } else {
+      if (plads !== undefined) {
         ;(sektioner[plads] as { slags: 'runde'; elementer: ArbejdsElement[] }).elementer.push(e)
+      } else if (e.slags === 'blok' && e.blok.type === 'tool_use') {
+        opretRunde(key, [...(ventende.get(key) ?? []), e])
+        ventende.delete(key)
+      } else if (senesteRunde === null && ventende.size === 0) {
+        opretRunde(key, [e]) // turens allerførste runde: ingen forrige linje at bære aktiviteten
+      } else {
+        ventende.set(key, [...(ventende.get(key) ?? []), e])
       }
       continue
     }
@@ -734,5 +746,6 @@ function opdelEfterRundeidentitet(arbejde: readonly ArbejdsElement[]): ArbejdsSe
     if (senesteRunde !== null) (sektioner[senesteRunde] as { slags: 'runde'; elementer: ArbejdsElement[] }).elementer.push(e)
     else sektioner.push({ slags: 'enkelt', element: e })
   }
+  if (faerdig) for (const [key, elementer] of ventende) opretRunde(key, elementer)
   return sektioner
 }

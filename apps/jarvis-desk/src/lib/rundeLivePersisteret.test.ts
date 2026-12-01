@@ -48,7 +48,7 @@ const persisteret = (medNoegler: boolean): ContentBlock[] => foldToolResults([
   { type: 'thinking', text: 't3', seconds: 1, ...(medNoegler ? { round_key: R(2) } : {}) },
 ])
 
-const struktur = (bl: ContentBlock[]) => opdelArbejdsrunder(opdel(bl, true, false, true).arbejde, true)
+const struktur = (bl: ContentBlock[], faerdig = false) => opdelArbejdsrunder(opdel(bl, true, false, true).arbejde, true, faerdig)
   .map((s) => (s.slags === 'runde' ? `runde[${s.elementer.map((e) => (e.slags === 'blok' ? e.blok.type : e.slags)).join(',')}]` : s.slags))
 
 describe('live og persisteret form har samme identitet, kronologi og ejerskab', () => {
@@ -60,7 +60,10 @@ describe('live og persisteret form har samme identitet, kronologi og ejerskab', 
 
   it('samme præsentationsstruktur (runder, synteser, rækkefølge)', () => {
     expect(struktur(persisteret(true))).toEqual(struktur(live()))
-    expect(struktur(live())).toEqual(['runde[thinking,tool_use]', 'syntese', 'runde[thinking,tool_use,tool_use]', 'runde[thinking]'])
+    // Tænkning uden kald i en senere runde får ingen linje mens turen kører (den forrige linje bærer «Tænker»); den kommer med når visningen er færdig.
+    expect(struktur(live())).toEqual(['runde[thinking,tool_use]', 'syntese', 'runde[thinking,tool_use,tool_use]'])
+    expect(struktur(live(), true)).toEqual(['runde[thinking,tool_use]', 'syntese', 'runde[thinking,tool_use,tool_use]', 'runde[thinking]'])
+    expect(struktur(persisteret(true), true)).toEqual(struktur(live(), true))
   })
 
   it('en gemt besked UDEN nøgler er tydeligt udledt, og må ikke udgive sig for autoritativ', () => {

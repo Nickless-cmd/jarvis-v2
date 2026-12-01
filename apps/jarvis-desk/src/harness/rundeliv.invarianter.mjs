@@ -12,7 +12,7 @@
  */
 import { readFileSync, readdirSync } from 'node:fs'
 const [, , rkDir, gammelDir] = process.argv
-const SCRIPT_RUNDER = { 'tanke-foer': 4, 'tanke-mellem': 4, 'tanke-efter-tekst': 3, 'tanke-foer-svar': 3, 'to-runder': 4, 'mekanisk-foer-visuel': 3, 'kun-tanke': 1, 'egen-tekst-efterslaeb': 1 }
+const SCRIPT_RUNDER = { 'tanke-foer': 3, 'tanke-mellem': 3, 'tanke-efter-tekst': 3, 'tanke-foer-svar': 2, 'to-runder': 4, 'mekanisk-foer-visuel': 3, 'kun-tanke': 1, 'egen-tekst-efterslaeb': 1 }
 function tjek(fil) {
   const d = JSON.parse(readFileSync(fil)); const t0 = d.t0
   const noder = new Map()
@@ -29,7 +29,9 @@ function tjek(fil) {
   const perRid = new Map()
   for (const n of liste) for (const r of n.rid) perRid.set(r, (perRid.get(r) ?? 0) + 1)
   fund.I1 = liste.every((n) => n.rid.size === 1) && [...perRid.values()].every((c) => c === 1)
-  fund.I2 = liste.length === SCRIPT_RUNDER[sc]
+  // Forventet = runder med kald (+ turens første runde). En afsluttende tænkning uden kald får sin linje med først når visningen er færdig; uden pacing
+  // sker det før foldet lukker, så én ekstra node er tilladt.
+  fund.I2 = liste.length === SCRIPT_RUNDER[sc] || liste.length === SCRIPT_RUNDER[sc] + 1
   fund.I3 = liste.every((n) => n.foedt === 'active' || n.mekFoedt)
   fund.I4 = liste.every((n, k) => k === liste.length - 1 || n.aktivSidst <= liste[k + 1].foerst + 100)
   return { sc, pace: d.pace, antal: liste.length, ...fund }

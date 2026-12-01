@@ -767,7 +767,7 @@ function RaekkeTranskriptImpl({
   const billedArbejde = streaming
     ? levendeBilledArbejde(afslutForladteKald(blocks, true).flatMap((b) => b.type === 'tool_use' ? [b] : []))
     : null
-  const sektioner = opdelArbejdsrunder(arbejde, true)
+  const sektioner = opdelArbejdsrunder(arbejde, true, !streaming && !(svarRuller ?? false))
   const rundeTilstandPrNoegle = new Map((runtimeBlokke ? rundeTilstande(runtimeBlokke, streaming) : []).map((r) => [`runde:${r.noegle}`, r]))
   const synligEfterfoelger = (r: RundeTilstand | undefined) => (r && runtimeBlokke ? efterfoelgerSynlig(runtimeBlokke, blocks, r) : false)
   // Kun en runde der faktisk er sidste sektion ejer den levende bundplads.

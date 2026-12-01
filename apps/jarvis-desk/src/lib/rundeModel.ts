@@ -115,6 +115,9 @@ export function rundeTilstande(blocks: readonly (ContentBlock | undefined)[], st
       const b = blocks[i]
       if (!b || b.type === 'tool_use_summary') continue
       if (tilknyt[i]?.noegle === r.noegle) continue
+      // En senere rundes TÆNKNING er ikke en efterfølger: den er stadig rundens egen aktivitet set fra linjen (modellen tænker videre, linjen står
+      // i nutid som «Tænker»). Først en tekst, et kald eller en leverance afløser den.
+      if (b.type === 'thinking') continue
       r.efterfoelgerFindes = true
       break
     }
@@ -144,6 +147,7 @@ export function efterfoelgerSynlig(
     const b = synlige[i]
     if (!b || b.type === 'tool_use_summary') continue
     if (tilknyt[i]?.noegle === runde.noegle) continue
+    if (b.type === 'thinking') continue // se `efterfoelgerFindes`
     if (b.type === 'text' && b.text.trim().length === 0) continue
     return true
   }

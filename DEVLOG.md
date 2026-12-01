@@ -1,3 +1,7 @@
+## 2026-12-01 — Rettelse: den aktive rundelinje bærer tænkningen (ingen separat «Tænker»-linje)
+
+Produktionsobservation i 0.6.469: den aktive linje optrådte separat med «Tænker» mellem forrige runde og syntesen. Årsag: linjen blev forankret ved rundens FØRSTE blok (tænkningen), før syntesen. Rettet: linjen står ved rundens første kald (efter syntesen), tænkning før kaldet følger med i rundens eget afsnit, og den forrige linje bærer «Tænker» (en senere rundes tænkning er ikke en efterfølger) til syntesen begynder. Identitet, ownership og overdragelsestiming uændret. Se `docs/notes/2026-12-01-aktiv-linje-kontinuitet.md` (inkl. en rettelse af min tidligere påstand om 23/23 med begge crossfade-varianter).
+
 ## 2026-12-01 — Frigivet: Desk 0.6.469 og server (CT105)
 
 Main `630f68cb3` (Jarvis' leveringer bevaret). Desk 0.6.469: CI grøn, release Latest med 11 aktiver, publiceret AppImage udpakket og tjekket (version, H 80 %-konstanter, crossfade-CSS, `round_key`), lokal AppImage erstattet atomisk (sha512 = release). Server: CT105 fast-forwarded til `630f68cb3`, compile ok, begge units genstartet ved 0 aktive runs, round-identity-tests 8 bestået på CT105. Rundeidentiteten er aktiv i drift. De 69 eksisterende Python-fejl uændret og adskilt. Første ægte tur i 0.6.469 er ikke kørt af mig. `docs/audits/2026-12-01-runde-implementering.md` §11.

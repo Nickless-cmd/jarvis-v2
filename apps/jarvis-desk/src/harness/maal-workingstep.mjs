@@ -35,7 +35,8 @@ const mål = () => page.evaluate(() => {
       ikon: Boolean(r.querySelector('.rv-arbejdsikon')),
       ur: Boolean(r.querySelector('.rv-rundeur')),
     })),
-    crossfade: Boolean(document.querySelector('.rv-titelCrossfadeTekst[data-crossfade]')),
+    // original: `data-crossfade`; den finjusterede (produktionsstandard): `data-titel-skift` (kun ved et stort skift)
+    crossfade: Boolean(document.querySelector('.rv-titelCrossfadeTekst[data-crossfade], .rv-titelCrossfadeTekst[data-titel-skift]')),
   }
 })
 

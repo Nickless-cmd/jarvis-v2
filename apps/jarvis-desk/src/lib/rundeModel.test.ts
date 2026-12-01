@@ -86,7 +86,10 @@ describe('efterfølger og sekvensen thinking → tekst → thinking → kald i s
 
   it('efterfølgeren findes når en ny runde, tekst eller leverance er begyndt efter runden', () => {
     expect(rundeTilstande([kald('c0', R(0), { roundComplete: true })], true)[0]!.efterfoelgerFindes).toBe(false)
-    expect(rundeTilstande([kald('c0', R(0), { roundComplete: true }), tænk(R(1))], true)[0]!.efterfoelgerFindes).toBe(true)
+    // En senere rundes TÆNKNING er ikke en efterfølger (linjen står i nutid som «Tænker» til en tekst, et kald eller en leverance afløser den)
+    expect(rundeTilstande([kald('c0', R(0), { roundComplete: true }), tænk(R(1))], true)[0]!.efterfoelgerFindes).toBe(false)
+    expect(rundeTilstande([kald('c0', R(0), { roundComplete: true }), tænk(R(1)), kald('c1', R(1))], true)[0]!.efterfoelgerFindes).toBe(true)
+    expect(rundeTilstande([kald('c0', R(0), { roundComplete: true }), tekst(R(1))], true)[0]!.efterfoelgerFindes).toBe(true)
     expect(rundeTilstande([kald('c0', R(0), { roundComplete: true }), tekst(R(1), { delivery: 'terminal' })], true)[0]!.efterfoelgerFindes).toBe(true)
   })
 
@@ -102,7 +105,8 @@ describe('aktivitet er adskilt fra identitet og beskrivelse', () => {
     expect(akt([tænk(R(0))])).toBe('taenker')
     expect(akt([tænk(R(0), 1), kald('c0', R(0), { status: 'running' })])).toBe('vaerktoej')
     expect(akt([tænk(R(0), 1), kald('c0', R(0), { roundComplete: true })])).toBe('venter')
-    expect(akt([tænk(R(0), 1), kald('c0', R(0), { roundComplete: true }), tænk(R(1))])).toBe('faerdig')
+    expect(akt([tænk(R(0), 1), kald('c0', R(0), { roundComplete: true }), tænk(R(1))])).toBe('venter') // næste rundes tænkning afløser ikke linjen
+    expect(akt([tænk(R(0), 1), kald('c0', R(0), { roundComplete: true }), tekst(R(1))])).toBe('faerdig')
     expect(akt([kald('c0', R(0), { roundComplete: true })], false)).toBe('faerdig')
     expect(akt([kald('c0', R(0), { status: 'running' })], false)).toBe('afbrudt')
   })

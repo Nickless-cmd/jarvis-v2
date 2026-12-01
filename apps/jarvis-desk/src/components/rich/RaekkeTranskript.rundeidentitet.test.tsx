@@ -175,3 +175,54 @@ describe('produktionsstandard for working-step-crossfaden (ingen localStorage-ti
     } finally { localStorage.removeItem('jarvis-desk:titel-crossfade') }
   })
 })
+
+describe('den aktive rundelinje bærer tænkningen mellem working steps (ingen separat «Tænker»-linje)', () => {
+  const fuldTekst = (n: number, t: string) => ({ ...tekst(R(n), t) }) as ContentBlock
+  it('næste rundes tænkning får ingen egen linje: den forrige linje står aktiv i nutid («Tænker») til syntesen begynder', async () => {
+    const r0 = [kald('c0', R(0), { status: 'done', roundComplete: true })]
+    const { container, rerender } = render(<RaekkeTranskript blocks={[kald('c0', R(0), { status: 'running' })]} runtimeBlokke={[kald('c0', R(0), { status: 'running' })]} streaming workingStep="Læser kildefilerne" workingStepRunde={R(0)} />)
+    const node = runder(container)[0]!
+    expect(node.textContent).toContain('Læser kildefilerne')
+    // kaldet er færdigt, og modellen tænker videre (runde 1, endnu uden kald og tekst)
+    const tankt = [...r0, tænk(R(1))]
+    rerender(<RaekkeTranskript blocks={tankt} runtimeBlokke={tankt} streaming />)
+    expect(runder(container)).toHaveLength(1)                       // ingen separat tænke-linje
+    expect(runder(container)[0]).toBe(node)
+    expect(node).toHaveAttribute('data-aktiv-runde')                // linjen er stadig aktiv
+    expect(node.textContent).toContain('Tænker')                    // og beskriver tænkningen i nutid
+    // syntesen (runde 1's tekst) begynder at blive vist: nu overdrager linjen
+    const syn = [...tankt, fuldTekst(1, 'Syntese')]
+    rerender(<RaekkeTranskript blocks={syn} runtimeBlokke={syn} streaming />)
+    await waitFor(() => expect(node).toHaveAttribute('data-round-state', 'settled'))
+    expect(runder(container)).toHaveLength(1)
+    // runde 1's kald kommer: dens linje opstår EFTER syntesen med sit working step, den forrige står uændret
+    const kaldR1 = [...syn, kald('c1', R(1), { status: 'running' })]
+    rerender(<RaekkeTranskript blocks={kaldR1} runtimeBlokke={kaldR1} streaming workingStep="Kører testsuiten" workingStepRunde={R(1)} />)
+    const linjer = runder(container)
+    expect(linjer).toHaveLength(2)
+    expect(linjer[0]).toBe(node)
+    const syntese = container.querySelector('.rv-mellem')!
+    expect(node.compareDocumentPosition(syntese) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()      // linje 0 før syntesen
+    expect(syntese.compareDocumentPosition(linjer[1]!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy() // linje 1 efter syntesen
+    expect(linjer[1]!.textContent).toContain('Kører testsuiten')
+    expect(linjer[1]).toHaveAttribute('data-aktiv-runde')
+  })
+
+  it('working step 1 → tænker → working step 2 uden syntese imellem: den første linje bærer «Tænker», den næste linje opstår ved kaldet', () => {
+    const a = [kald('c0', R(0), { status: 'done', roundComplete: true }), tænk(R(1))]
+    const { container, rerender } = render(<RaekkeTranskript blocks={a} runtimeBlokke={a} streaming />)
+    expect(runder(container)).toHaveLength(1)
+    expect(runder(container)[0]!.textContent).toContain('Tænker')
+    const b = [...a, kald('c1', R(1), { status: 'running' })]
+    rerender(<RaekkeTranskript blocks={b} runtimeBlokke={b} streaming workingStep="Kører bash 1" workingStepRunde={R(1)} />)
+    expect(runder(container)).toHaveLength(2)
+    expect(runder(container)[1]!.textContent).toContain('Kører bash 1')
+  })
+
+  it('tænkning i turens allerførste runde har sin egen linje (der er ingen forrige at bære den)', () => {
+    const a = [tænk(R(0))]
+    const { container } = render(<RaekkeTranskript blocks={a} runtimeBlokke={a} streaming />)
+    expect(runder(container)).toHaveLength(1)
+  })
+})
+

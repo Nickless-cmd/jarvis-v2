@@ -1,3 +1,7 @@
+## 2026-12-01 — Fix: the active round line carries the thinking (no separate "Tænker" line)
+
+- Production observation in 0.6.469: the active line appeared separately with "Tænker" between the previous round and the synthesis. Cause: the line was anchored at the round's first block (the thinking), before the synthesis. Fixed: the line sits at the round's first call (after the synthesis), thinking before the call is buffered into the round's own section, and the previous line carries "Tænker" until the synthesis starts. Identity/ownership/handover timing unchanged. See `docs/notes/2026-12-01-aktiv-linje-kontinuitet.md`.
+
 ## 2026-12-01 — Released: Desk 0.6.469 and server (CT105)
 
 - Main `630f68cb3` (Jarvis' deliveries kept). Desk 0.6.469: CI green, release Latest with 11 assets, published AppImage unpacked and checked (version, H 80 % constants, crossfade CSS, `round_key`), local AppImage replaced atomically (sha512 = release). Server: CT105 fast-forwarded to `630f68cb3`, compile ok, both units restarted at 0 active runs, round-identity tests 8 passed on CT105. Round identity is live. The 69 existing Python failures unchanged and separate. No real turn in 0.6.469 run by me.

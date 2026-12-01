@@ -62,7 +62,7 @@ if (arg === '--skriv') {
     motor: {
       fil: 'apps/jarvis-desk/src/harness/pacer-isolation/candidates.mjs',
       funktion: 'advance(holdCfg(0.8), clock, now, target, shown)',
-      commit: git('log -1 --format=%H -- ' + resolve(hit, 'candidates.mjs')),
+      commit: 'git:' + git('log -1 --format=%H -- ' + resolve(hit, 'candidates.mjs')),
     },
     konfiguration: cfg,
     forklaring: {

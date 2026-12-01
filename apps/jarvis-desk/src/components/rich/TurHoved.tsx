@@ -24,13 +24,14 @@
  * `@keyframes rv-skillelinje-ind` og `::after`-reglen også døde, så de er
  * fjernet frem for at stå som en kapacitet ingen flade kalder.
  */
-import { useEffect, useState, type CSSProperties, type ReactNode, type Ref } from 'react'
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode, type Ref } from 'react'
 import { ChevronDown, ChevronRight } from 'lucide-react'
 import { formaterTurTid } from '../../lib/turTid'
 import {
   visuelTransitionTilCss,
   type VisuelTransition,
 } from '../../lib/visuelTransition'
+import { HURTIG_OPDATERING_MS, klassificerTitelSkift, type TitelSkift } from '../../lib/titelSkift'
 import { RullendeTid } from './RullendeTid'
 import '../../styles/turhoved.css'
 
@@ -44,6 +45,12 @@ export interface TitelCrossfadeProps {
   /** Én eksklusiv tids- eller fjedermodel med crossfade som boolsk flag. */
   transition?: VisuelTransition
   className?: string
+  /**
+   * `original` (standard): hvert servertrin remounter titlen med 180 ms-fade — uændret, bruges af Chat Mode og alle andre flader.
+   * `organisk`: små skift sker næsten umærkeligt, store får en blød crossfade, og hurtige opdateringer slås sammen uden at genstarte
+   * animationen. Teksten viser altid det nyeste trin; der opbygges ingen kø. Kun den aktive rundelinje i Code Mode vælger den.
+   */
+  variant?: 'original' | 'organisk'
 }
 
 const TITEL_TRANSITION = {
@@ -79,8 +86,10 @@ export function TitelCrossfade({
   intervalMs = 3500,
   transition = TITEL_TRANSITION,
   className = '',
+  variant = 'original',
 }: TitelCrossfadeProps) {
-  const [vist, setVist] = useState({ tekst, transition: 0 })
+  const [vist, setVist] = useState<{ tekst: string; transition: number; skift: TitelSkift | null }>({ tekst, transition: 0, skift: null })
+  const sidsteStart = useRef(0)
   const transitionCss = visuelTransitionTilCss(transition)
   const transitionStyle = {
     '--titel-transition-varighed': `${transitionCss.durationMs}ms`,
@@ -89,19 +98,32 @@ export function TitelCrossfade({
 
   // Serverens trin er den primære trigger og skal kunne ses i samme render.
   if (vist.tekst !== tekst) {
-    setVist({ tekst, transition: vist.transition + 1 })
+    if (variant === 'organisk') {
+      const nu = typeof performance !== 'undefined' ? performance.now() : Date.now()
+      const skift = klassificerTitelSkift(vist.tekst, tekst)
+      const hurtig = vist.transition > 0 && nu - sidsteStart.current < HURTIG_OPDATERING_MS
+      if (skift === 'lille' || hurtig) {
+        // Samme node, ingen ny animation: teksten opdateres på stedet (en igangværende fade fortsætter uforstyrret).
+        setVist({ ...vist, tekst })
+      } else {
+        sidsteStart.current = nu
+        setVist({ tekst, transition: vist.transition + 1, skift })
+      }
+    } else {
+      setVist({ tekst, transition: vist.transition + 1, skift: null })
+    }
   }
 
   // Loftet er et værn, ikke et ur: det armes ÉN gang pr. ny tekst og fyrer
   // kun hvis der er kommet en anden tekst at skifte til. Uændret tekst giver
   // ingen re-fade og ingen ny timer.
   useEffect(() => {
-    if (!aktiv || intervalMs <= 0) return
+    if (variant === 'organisk' || !aktiv || intervalMs <= 0) return
     const timer = window.setTimeout(() => {
       setVist((nu) => (nu.tekst === tekst ? nu : { ...nu, transition: nu.transition + 1 }))
     }, intervalMs)
     return () => window.clearTimeout(timer)
-  }, [aktiv, intervalMs, tekst])
+  }, [aktiv, intervalMs, tekst, variant])
 
   return (
     <span className={`rv-titelCrossfade${className ? ` ${className}` : ''}`}>
@@ -109,7 +131,9 @@ export function TitelCrossfade({
         key={vist.transition}
         className="rv-titelCrossfadeTekst"
         style={transitionStyle}
-        {...(vist.transition > 0 && transitionCss.crossfade ? { 'data-crossfade': '' } : {})}
+        {...(variant === 'organisk'
+          ? (vist.skift && transitionCss.crossfade ? { 'data-titel-skift': vist.skift } : {})
+          : (vist.transition > 0 && transitionCss.crossfade ? { 'data-crossfade': '' } : {}))}
       >
         {vist.tekst}
       </span>

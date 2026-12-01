@@ -78,8 +78,17 @@
   to { opacity: 1; }
 }
 
+/* Finjusteret variant («organisk»): kun et STORT skifte animerer, blødere og langsommere end originalen; et lille skifte har ingen animation. */
+.rv-titelCrossfadeTekst[data-titel-skift='stor'] {
+  animation: rv-titel-skift-stor 380ms cubic-bezier(.4, 0, .2, 1);
+}
+@keyframes rv-titel-skift-stor {
+  from { opacity: .3; }
+  to { opacity: 1; }
+}
+
 @media (prefers-reduced-motion: reduce) {
-  .rv-titelCrossfadeTekst[data-crossfade] { animation: none; }
+  .rv-titelCrossfadeTekst[data-crossfade], .rv-titelCrossfadeTekst[data-titel-skift] { animation: none; }
 }
 
 .rv-turIndhold {

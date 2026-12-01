@@ -28,6 +28,7 @@ import type { ContentBlock } from '../../lib/sseProtocol'
 import type { ApiConfig } from '../../lib/api'
 import { codeAnswerStarted } from '../../lib/codeTurnPresentation'
 import { opdel, opdelArbejdsrunder, turFortalt, type ArbejdsElement } from '../../lib/raekkeModel'
+import { laesTitelVariant } from '../../lib/titelVariant'
 import { efterfoelgerSynlig, rundeTilstande, type RundeTilstand } from '../../lib/rundeModel'
 import { lookupTool } from '../../lib/toolRegistry'
 import { describeTool, subjectFromInput, summarizeRound, summerDiff } from '../../lib/toolRound'
@@ -578,7 +579,7 @@ const aktivRunde = codeLifecycle ? !codeClosing
         )}
         <span className={`rv-arbejdsindhold${aktivRunde ? ' shimmer' : ''}`}>
           {(codeLifecycle || aktivRunde)
-            ? <TitelCrossfade tekst={beskrivelse || (codeLifecycle ? (aktivRunde ? 'Tænker' : 'Tænkte') : '')} aktiv={codeLifecycle ? aktivRunde : true} className="rv-arbejdsfortaelling" />
+            ? <TitelCrossfade tekst={beskrivelse || (codeLifecycle ? (aktivRunde ? 'Tænker' : 'Tænkte') : '')} aktiv={codeLifecycle ? aktivRunde : true} variant={codeLifecycle ? laesTitelVariant() : 'original'} className="rv-arbejdsfortaelling" />
             : <span className="rv-arbejdsfortaelling">{beskrivelse}</span>}
           {diff && <DiffStat add={diff.add} del={diff.del} />}
           {(codeLifecycle ? !overdraget : aktivRunde) && typeof (codeLifecycle ? frozenSeconds.current : turSekunder) === 'number'

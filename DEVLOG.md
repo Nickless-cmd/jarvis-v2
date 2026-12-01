@@ -1,3 +1,7 @@
+## 2026-12-01 — Finjustering af working-step-crossfaden (isoleret oven på kandidaten, ikke aktiveret)
+
+`TitelCrossfade` fik en valgfri `variant="organisk"` (standard `original`, Chat Mode uændret): små skift (ordoverlap ≥ 0,5) opdaterer teksten på samme node uden animation, store skift får en blød 380 ms-crossfade, hurtige opdateringer (< 700 ms) slås sammen uden at genstarte animationen og viser altid det nyeste trin. Målt: 21 skift → **10 animationer** (før 21), titel/ikon/ur-position uændret, 23/23 working-step-kontroller grønne med begge, overdragelsens timing uændret, Desk 3911 grønne. Prøvesiden har en vælger for originalen/den finjusterede. `docs/notes/2026-12-01-crossfade-finjustering.md`.
+
 ## 2026-12-01 — Visuel prøve af acceptkandidaten (isoleret, ingen aktivering)
 
 Tag `accept-kandidat-rundeidentitet` = c17f02ecf (frosset). Gren `claude/visuel-proeve` (oven paa kandidaten) tilfoejer kun en prøveside og scenarier; vite paa 127.0.0.1:5400, ingen backend/produktion. Se `docs/notes/2026-12-01-visuel-proeve.md`.

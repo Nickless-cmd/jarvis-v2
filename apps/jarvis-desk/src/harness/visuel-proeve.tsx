@@ -3,11 +3,13 @@
  * Samme produktionsvej som harnessen: SSE-events → streamReducer → MessageRow presentation="code" (rundelinjer, synteser, fold, ordanimation).
  * Pacer: H 80 % (kandidaten), Main Code-standard (reference) eller Chat Mode-hook. Hver kørsel genindlæser siden (frisk tilstand).
  */
+import './proeve-indstillinger'
 import './kontinuitet'
 import { SCENARIER } from './scenarier.mjs'
 
 const q = new URLSearchParams(location.search)
 const pace = q.get('pace') ?? 'h80'
+const crossfade = q.get('crossfade') === 'organisk' ? 'organisk' : 'original'
 const scen = q.get('kor') ?? ''
 const mk = (tag: string, props: Record<string, string> = {}, tekst = '') => Object.assign(document.createElement(tag), props, tekst ? { textContent: tekst } : {})
 const bar = mk('div')
@@ -19,13 +21,14 @@ const sel = (id: string, vals: [string, string][], valgt: string) => {
 }
 const sScen = sel('scen', Object.entries(SCENARIER).map(([k, v]) => [k, (v as { titel: string }).titel] as [string, string]), scen || 'lang-agentisk')
 const sPace = sel('pace', [['h80', 'H 80 % (kandidat)'], ['code', 'Main Code-standard (reference)'], ['chat', 'Chat Mode-hook (reference)']], pace)
+const sCross = sel('crossfade', [['original', 'Crossfade: original'], ['organisk', 'Crossfade: finjusteret']], crossfade)
 const knap = mk('button', {}, scen ? '↻ Afspil igen' : '▶ Afspil')
 knap.style.cssText = 'background:#2f6fed;color:#fff;border:0;border-radius:6px;padding:6px 12px;cursor:pointer'
 const info = mk('span', {}, 'Kandidat c17f02ecf · ingen backend · ingen produktion berørt')
 info.style.opacity = '.7'
-bar.append('Scenarie', sScen, 'Pacer', sPace, knap, info)
+bar.append('Scenarie', sScen, 'Pacer', sPace, sCross, knap, info)
 document.getElementById('kontrol')!.append(bar)
-const kor = () => { const u = new URL(location.href); u.search = `?pace=${sPace.value}&rk=1&laes=1&kor=${sScen.value}&h=${Math.max(420, innerHeight - 90)}&hist=0`; location.href = u.toString() }
+const kor = () => { const u = new URL(location.href); u.search = `?pace=${sPace.value}&crossfade=${sCross.value}&rk=1&laes=1&kor=${sScen.value}&h=${Math.max(420, innerHeight - 90)}&hist=0`; location.href = u.toString() }
 knap.onclick = kor
 if (scen && SCENARIER[scen]) {
   const w = window as unknown as { __spil: (s: unknown) => Promise<string> }

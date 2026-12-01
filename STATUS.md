@@ -1,3 +1,7 @@
+## 2026-12-01 — Working-step crossfade fine-tuning (isolated on top of the candidate, not activated)
+
+- `TitelCrossfade` got an optional `variant="organisk"` (default `original`, Chat Mode unchanged): small changes update in place without animation, large ones get a soft 380 ms crossfade, rapid updates (< 700 ms) coalesce without restarting the animation and always show the newest step. Measured: 21 changes -> **10 animations** (was 21), title/icon/clock position unchanged, 23/23 working-step checks green with both, handover timing unchanged, Desk 3911 green.
+
 ## 2026-12-01 — Visuel prøve af acceptkandidaten (isoleret, ingen aktivering)
 
 Tag `accept-kandidat-rundeidentitet` = c17f02ecf (frosset). Gren `claude/visuel-proeve` (oven paa kandidaten) tilfoejer kun en prøveside og scenarier; vite paa 127.0.0.1:5400, ingen backend/produktion. Se `docs/notes/2026-12-01-visuel-proeve.md`.

@@ -69,6 +69,7 @@ class FladeSnapshot(BaseModel):
     udfald: Literal[
         "native", "native-delvis", "settle-afvigelse", "parse-null", "wrong-lang", "no-pre-node"
     ]
+    run_id: str = Field(default="", max_length=200)
     besked_id: str = Field(default="", max_length=200)
     blok: str = Field(default="", max_length=8000)
     foer: str = Field(default="", max_length=2000)

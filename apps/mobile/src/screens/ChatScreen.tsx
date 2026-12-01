@@ -86,6 +86,7 @@ import { useStream } from '../state/StreamContext'
 import { tokens } from '../theme/tokens'
 import { useStyles, useTheme, type Theme } from '../theme/ThemeContext'
 import { LiveSamtale } from '../components/LiveSamtale'
+import { useFladeLogSender } from '../lib/fladeLog'
 
 // Rolle-bevidst model-valg (spejler desktop-composeren):
 // member er LÅST til Standard/Pro (= ollama deepseek flash/pro, mappes
@@ -136,6 +137,7 @@ export function ChatScreen({
   const { config } = useAuth()
   const sessions = useSessions()
   const stream = useStream()
+  useFladeLogSender(config, stream.state.activeRunId)
 
   // ── Varslet om arbejde der aldrig blev faerdigt ────────────────────────
   // Her, i ChatScreen, fordi App holder BEGGE skaerme monteret (skjult, ikke

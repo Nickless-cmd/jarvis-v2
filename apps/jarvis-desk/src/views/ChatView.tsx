@@ -24,7 +24,7 @@ import { useGenopretEfterBrud } from '../lib/genopretEfterBrud'
 import { useSessions } from '../hooks/useSessions'
 import { useStream } from '../hooks/useStream'
 import { useSettings } from '../hooks/useSettings'
-import { saetFladeLogSender } from '../lib/fladeLog'
+import { opretFladeLogSender, saetFladeLogSender } from '../lib/fladeLog'
 import { apiFetch } from '../lib/api'
 import { usePanel } from '../hooks/usePanel'
 import { usePersistedState } from '../hooks/usePersistedState'
@@ -105,6 +105,8 @@ export function ChatView({
   const sessions = useSessions()
   const stream = useStream()
   const { settings, auth } = useSettings()
+  const fladeLogRunId = useRef<string | null>(stream.activeRunId)
+  fladeLogRunId.current = stream.activeRunId
 
   // Klientlog ved renderbeslutningen (25/10-2026, side-155f2dc398).
   // MarkdownRenderer ligger dybt i træet og kender hverken API-base eller
@@ -114,9 +116,9 @@ export function ChatView({
   useEffect(() => {
     if (!settings) { saetFladeLogSender(null); return }
     const cfg = { apiBaseUrl: settings.apiBaseUrl, authToken: settings.authToken }
-    saetFladeLogSender((snapshot) => {
+    saetFladeLogSender(opretFladeLogSender(() => fladeLogRunId.current, (snapshot) => {
       void apiFetch(cfg, '/flade-log', { method: 'POST', body: snapshot }).catch(() => {})
-    })
+    }))
     return () => saetFladeLogSender(null)
   }, [settings])
   const { permission } = usePermission()

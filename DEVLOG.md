@@ -1,3 +1,41 @@
+## 2026-12-01 — Working steps som selvstændigt præsentationsansvar (implementeret)
+
+Den aktive rundelinje bærer nu selv den levende arbejdsbeskrivelse. Nye
+`working_step` afløser hinanden i nutid gennem den eksisterende
+`TitelCrossfade`, og beskrivelsen bliver stående indtil den visuelle
+overdragelse — også efter det seneste kald er `done`.
+
+**To ændringer, begge i præsentationslaget:**
+
+1. **`streamReducer.ts`** — `working_step` med `action: 'thinking'` kastede
+   før sin `detail` væk og satte `workingStep: null`, så linjen faldt til datid
+   i præcis det vindue hvor modellen tænker mellem to kald. Nu bruges `detail`
+   når den findes; et bart livstegn uden indhold rydder stadig. Desuden en
+   `run_id`-vagt: `workingStep` er global i state, men beskrivelsen tilhører én
+   rundelinje — et step fra et fremmed run ignoreres.
+2. **`RaekkeTranskript.tsx`** — `beskrivelseAktiv` erstatter `koerer` som gate i
+   code mode (`aktivRunde`, sand indtil overdragelsen). Niveau 1-listen
+   (`rv-trin-ydre`, `synligeTrin`, `holdtTrin`, `trinAaben`, `TrinGlyf`) er
+   slettet; trinnene ligger uændret i folden.
+
+**MÅLT I CHROMIUM** (`src/harness/maal-workingstep.mjs`, 15 kontroller, alle
+bestod): linjen bærer working_step · ingen trin-liste i niveau 1 · crossfade ved
+skift · beskrivelsen bliver i nutid efter kaldet er færdigt · datid først når
+turen slutter · begge kald bevaret i folden.
+
+**jsdom:** 20 tests grønne på tværs af `RaekkeTranskript.rundeTrin.test.tsx`
+(11, omskrevet til den nye kontrakt), `RaekkeTranskript.workingStep.test.tsx`
+(4) og `streamReducer.workingStepRun.test.ts` (5, nye regressionskontroller).
+
+**Ikke rørt:** pacing, H 80 %, ordanimation, fold, rundeidentitet,
+`codeClosing`/`synteseStartet`, `overdraget`, Chat Mode. Ingen serverfiler
+ændret — `detail` på thinking-steps blev allerede sendt.
+
+**Koordinering:** `docs/notes/2026-12-01-working-step-koordinering.md`.
+Rækkefølgen blev brudt — jeg implementerede før noten var skrevet, og det står
+i noten. Åbent punkt til Sonnet: `working_step` bærer `run_id` men ingen
+runde-identitet.
+
 ## 2026-12-01 — Overdragelse-måling: `runtimeBlokke=paced` mister IKKE runtime-info; overdragelsen sker ved det synlige tegn
 
 **KORRIGERET EFTER DEN AFGØRENDE MÅLING.** Den tidligere konklusion her

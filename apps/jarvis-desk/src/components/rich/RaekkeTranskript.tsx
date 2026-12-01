@@ -22,7 +22,7 @@
  * billeder er nøjagtig som i bobblevisningen.
  */
 import { memo, useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { Sparkles, Sparkle, ChevronDown, Check, X, CircleSlash, Loader2, type LucideIcon } from 'lucide-react'
+import { Sparkles, Sparkle, ChevronDown, type LucideIcon } from 'lucide-react'
 import { FoldPil, TitelCrossfade, TurHoved } from './TurHoved'
 import type { ContentBlock } from '../../lib/sseProtocol'
 import type { ApiConfig } from '../../lib/api'
@@ -30,7 +30,7 @@ import { codeAnswerStarted } from '../../lib/codeTurnPresentation'
 import { opdel, opdelArbejdsrunder, turFortalt, type ArbejdsElement } from '../../lib/raekkeModel'
 import { lookupTool } from '../../lib/toolRegistry'
 import { describeTool, subjectFromInput, summarizeRound, summerDiff } from '../../lib/toolRound'
-import { arbejdsTrin, trinMeta, type TrinStatus } from '../../lib/rundeTrin'
+import { arbejdsTrin, trinMeta } from '../../lib/rundeTrin'
 import { isMeaningfulStatus } from '../../lib/chatFlowModel'
 import { diffFraResultat, diffStat } from '../../lib/diffStat'
 import { postFor, kropFor } from './raekkeKroppe'
@@ -329,12 +329,6 @@ const Arbejdsdetaljer = memo(function Arbejdsdetaljer({ elementer, aaben, stream
  *  «det fik aldrig et svar». Den kørende række beholder rundens egen ring
  *  som aktivitetseffekt — spinneren her er samme `.spin` som resten af huset
  *  bruger, så der ikke kommer en ny animation ind i sproget. */
-function TrinGlyf({ status }: { status: TrinStatus }) {
-  if (status === 'done') return <Check size={12} strokeWidth={2.5} />
-  if (status === 'failed') return <X size={12} strokeWidth={2.5} />
-  if (status === 'afbrudt') return <CircleSlash size={12} strokeWidth={2} />
-  return <Loader2 size={12} strokeWidth={2.5} className="spin" />
-}
 
 function ArbejdsrundeImpl({
   elementer, streaming, hale, sidste, config, etiket, beskedId, turSekunder, skjult = false, workingStep, codeLifecycle = false,
@@ -483,46 +477,38 @@ const aktivRunde = codeLifecycle ? !codeClosing
   // meningsfuld — samme vagt som chat mode, så `operator_bash` ikke blinker
   // frem. `workingStep` er global (nyeste), men kun den aktive runde får den
   // (`sidste`), og kun mens dens seneste kald kører.
-  const levendeStep = koerer && sidste ? (workingStep ?? '').replace(/\s+/g, ' ').trim() : ''
-  const beskrivelse = koerer && seneste
-    ? (levendeStep && isMeaningfulStatus(levendeStep) ? levendeStep : describeTool(seneste.name, seneste.input, true, seneste.partialJson, seneste.result, seneste.status))
+  //
+  // ── Den levende beskrivelse hører til RUNDEN, ikke til det seneste kald ──
+  //
+  // `koerer` er kun sand mens det seneste kald står `running`. Beskrivelsen
+  // faldt derfor til datid (`etiket || mekanisk`) i vinduet mellem mekanisk
+  // afslutning og syntese — præcis det vindue hvor modellen tænker på næste
+  // runde. Bjørn 1/12-2026: «Når runden afventer sin syntese, må beskrivelsen
+  // ikke falde tilbage til datid før den visuelle overdragelse.»
+  //
+  // I code mode er `aktivRunde` sand indtil den visuelle overdragelse
+  // (`!codeClosing`), så den er den rigtige gate. Chat-laget beholder
+  // `koerer`, så dets adfærd er uændret.
+  const beskrivelseAktiv = codeLifecycle ? aktivRunde : koerer && aktivSidste
+  const levendeStep = beskrivelseAktiv && sidste ? (workingStep ?? '').replace(/\s+/g, ' ').trim() : ''
+  const beskrivelse = beskrivelseAktiv
+    ? (levendeStep && isMeaningfulStatus(levendeStep) ? levendeStep
+      : seneste ? describeTool(seneste.name, seneste.input, true, seneste.partialJson, seneste.result, seneste.status) : '')
     : etiket || mekanisk
   // ── Arbejdstrinnene (Bjørn 15/11-2026) ──────────────────────────────────
   // Den AKTIVE runde viser processen, den AFSLUTTEDE viser resultatet.
   // Trinnene udledes af rundens egne `tool_use`-blokke (`lib/rundeTrin.ts`),
   // så et trin kun kan stå der hvis serveren faktisk sendte kaldet.
   const trin = arbejdsTrin(elementer, codeLifecycle ? mekaniskAktiv : aktivRunde)
-  // ── Højden må ikke springe når runden forlades (målt 27/11-2026) ────────
+  // ── LISTEN UNDER DEN AKTIVE LINJE ER FJERNET (1/12-2026) ────────────────
   //
-  // `arbejdsTrin(elementer, aktivRunde)` giver en TOM liste i samme frame som
-  // runden holder op med at være aktiv. Målt i Chromium: linjen faldt 84 px →
-  // 38 px i ÉN frame, og teksten under den rykkede 46 px op.
-  //
-  // Listen bliver derfor MONTERET gennem wrapperens `1fr → 0fr`-glidning og
-  // fjernes først når den glidning er slut (`onTransitionEnd` nedenfor) — ikke
-  // efter en timer. Den er `aria-hidden` uden for den aktive runde: den er
-  // visuel overgang, ikke indhold man kan læse som en kørende proces.
-  const sidsteTrin = trin[trin.length - 1]
-  // Overskriften ER det kørende trin når serveren ikke har sin egen
-  // arbejdsbeskrivelse (`working_step`). Så må den ikke stå to gange: linjen
-  // bærer den — med ring og shimmer — og listen viser historikken op til den.
-  // Kun ved `active`: et FEJLET enkelt-kald må ikke forsvinde ind i
-  // overskriften, for så ville krydset forsvinde sammen med det.
-  const overskriftErSidste = Boolean(
-    sidsteTrin && sidsteTrin.status === 'active' && sidsteTrin.tekst === beskrivelse,
-  )
-  const aktiveTrin = overskriftErSidste ? trin.slice(0, -1) : trin
-  const holdtTrin = useRef<typeof trin>([])
-  const [, tegnForfra] = useState(0)
-  if (aktivRunde) holdtTrin.current = aktiveTrin
-  const synligeTrin = codeLifecycle && overdraget ? [] : aktivRunde ? aktiveTrin : holdtTrin.current
-  // Listen er åben mens runden er aktiv og IKKE er ved at fade: fadet og
-  // listens kollaps bruger samme `--dur-fold`, så højden er væk når fadet er
-  // det — og overdragelsen ændrer ingen højde.
-  // Trinnene bliver stående så længe linjen er aktiv — også efter
-  // `round_complete`, hvor syntesen afventes. Kollapset sker først ved selve
-  // overdragelsen, i samme `--dur-fold` som fadet.
-  const trinAaben = (codeLifecycle ? aktivRunde : aktivRunde && !skjult) && synligeTrin.length > 0
+  // Bjørn: «Den voksende liste af aktiveTrin fjernes fra den automatiske
+  // aktive præsentation. Alle arbejdstrin bevares og er fortsat tilgængelige
+  // ved udfoldning.» Linjen bærer selv den levende beskrivelse gennem
+  // `TitelCrossfade`; en voksende liste under den konkurrerede med den om
+  // opmærksomheden og gentog hvad linjen allerede sagde. Trinnene ligger
+  // uændret i folden (`Arbejdsdetaljer`), som er stedet man læser historikken
+  // — og `trin` bruges stadig til den ærlige meta om fejl og kald uden svar.
   // Afviklingen: linjen er ikke aktiv længere, men den er heller ikke efterladt
   // endnu. Metalinjen og fejlfarven hører til den EFTERLADTE linje og må ikke
   // dukke op midt i fadet og ændre højden mens det løber.
@@ -579,48 +565,9 @@ const aktivRunde = codeLifecycle ? !codeClosing
         </span>
         <span className="rv-turC" aria-hidden="true"><FoldPil aaben={aaben} /><FoldPil aaben={aaben} className="rv-ikon-glimt" /></span>
       </button>
-      {/* Niveau 1: den aktive rundes proces. Ligger UDEN for knappen, så
-          trinnene ikke er klikbare som en del af folden — de er indhold man
-          læser, ikke en affordance. Hver række er nøglet på kaldets id, så en
-          statusændring opdaterer glyffen i stedet for at genopbygge listen
-          (kravet om at indholdet ikke hopper, Bjørn 15/11-2026). */}
-      {/* Niveau 1: den aktive rundes proces. Ligger UDEN for knappen, så
-          trinnene ikke er klikbare som en del af folden — de er indhold man
-          læser, ikke en affordance. Hver række er nøglet på kaldets id, så en
-          statusændring opdaterer glyffen i stedet for at genopbygge listen
-          (kravet om at indholdet ikke hopper, Bjørn 15/11-2026).
-
-          WRAPPEREN ER NY (27/11-2026). Målt i Chromium: da runden holdt op med
-          at være aktiv, faldt den fra 74px til 38px — 36px, som er præcis
-          trinlistens højde — i ÉN frame, mens resten af huset bevæger sig over
-          `--dur-fold`. Naboen (slutbeskeden) rykkede derfor 36px op, og det så
-          ud som om faden tog den med. Nu bliver listen stående i DOM'en og
-          wrapperen animerer `1fr → 0fr`, så højden glider med foldens egen
-          varighed. Samme mønster som `.chat-flow-runde`; `align-self: start`
-          og `min-height: 0` er ikke kosmetik — se chat-flow.css. */}
-      <div className="rv-trin-ydre" data-aaben={trinAaben ? 'true' : 'false'}
-        onTransitionEnd={(e) => {
-          // Kollapset er færdigt → listen må forlade DOM'en uden at nogen kan se det.
-          if (e.target === e.currentTarget && e.propertyName === 'grid-template-rows'
-            && !trinAaben && holdtTrin.current.length > 0 && !aktivRunde) {
-            holdtTrin.current = []
-            tegnForfra((n) => n + 1)
-          }
-        }}>
-        <div className="rv-trin-indre">
-          {synligeTrin.length > 0 && (
-            <ol className="rv-trin" aria-label="Arbejdstrin" aria-hidden={(codeLifecycle ? mekaniskAktiv : aktivRunde) ? undefined : true}>
-              {synligeTrin.map((t) => (
-                <li key={t.id} className="rv-trinRaekke" data-status={t.status}>
-                  <span className="rv-trinGlyf" aria-hidden="true"><TrinGlyf status={t.status} /></span>
-                  <span className="rv-trinTekst">{t.tekst}</span>
-                  {t.note ? <span className="rv-trinNote">{t.note}</span> : null}
-                </li>
-              ))}
-            </ol>
-          )}
-        </div>
-      </div>
+      {/* Niveau 1-listen er fjernet 1/12-2026 — se kommentaren ved `trin`.
+          Linjen bærer selv den levende beskrivelse; trinnene ligger uændret i
+          folden (`Arbejdsdetaljer`), som er stedet man læser historikken. */}
       <Arbejdsdetaljer codeLifecycle={codeLifecycle} elementer={elementer} aaben={aaben} streaming={streaming} hale={hale} config={config} beskedId={beskedId} />
     </div>
   )

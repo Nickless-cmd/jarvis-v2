@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach } from 'vitest'
-import { render } from '@testing-library/react'
+import { render, fireEvent } from '@testing-library/react'
 import { RaekkeTranskript } from './RaekkeTranskript'
 import { RAEKKE_KEY } from '../../lib/visningsPref'
 import type { ContentBlock } from '../../lib/sseProtocol'
@@ -40,10 +40,16 @@ describe('RaekkeTranskript — workingStep som levende kilde', () => {
     expect(linje(container)).toBeTruthy()
   })
 
-  it('rundeetiketten vinder når runden ikke kører', () => {
+  it('rundeetiketten vinder når runden er AFSLUTTET (ikke når den blot venter på syntese)', () => {
+    // Kontrakten gælder den afsluttede runde: er turen slut, bærer linjen
+    // resultatet i datid. Mens runden derimod afventer sin syntese, holder
+    // beskrivelsen sig levende — se `RaekkeTranskript.rundeTrin.test.tsx` § 2.
     const { container } = render(
-      <RaekkeTranskript blocks={afsluttet('wait_agents')} streaming workingStep="Venter på agenter…"
+      <RaekkeTranskript blocks={afsluttet('wait_agents')} streaming={false} workingStep="Venter på agenter…"
         rundeEtiketter={{ 'wait_agents-1': 'Ventede på to agenter' }} />)
+    // Uden streaming er turens fold lukket — åbn den, så runden rendres.
+    const hoved = container.querySelector('.rv-tur')
+    if (hoved?.getAttribute('aria-expanded') === 'false') fireEvent.click(hoved)
     expect(linje(container)).toBe('Ventede på to agenter')
   })
 })

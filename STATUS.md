@@ -1,3 +1,26 @@
+## 2026-12-01 — Continuity measurement harness (baseline, not an acceptance test)
+
+- **New standalone harness** `apps/jarvis-desk/src/harness/kontinuitet.*`: real v2 SSE events →
+  `streamReducer` → production `MessageRow presentation="code"`; events and per-frame DOM on one
+  monotonic clock. No assertions; exit code never depends on the result.
+- **Baseline recorded on `origin/main` @ `9cc8ff163`, client 0.6.466.** Scenarios `kort`/`lang`, smooth
+  text stream and default pacer, 420 px scroll container with 1200 px history.
+- **My first series was on the wrong branch** (47 commits behind main) and "found" a premature round
+  line that main already fixed in `265ca3fad` (tag 0.6.465). Kept only as a reference for the videos.
+- **Main, measured:** round line leaves 5-15 ms after the synthesis' first delta; next line ~50 ms
+  after the previous synthesis is fully shown; silence 4-6 %; 0 double-exposed frames; bottom held
+  through the fold.
+- **Four open problems, none fixed:** pacer speed x2-3 (ratchet against `pending / 3 s` plus a
+  burst jump on packets after silence — shares not isolated); entry animates opacity only, height
+  pops in; fold reads the pacer's visible output and starts on the first visible character; shimmer
+  and ring follow visual ownership while the clock freezes, and nothing shows between the last
+  synthesis and the answer (1.6-3.3 s).
+- **Not measured:** thinking blocks, approval card, live-to-saved swap, network jitter, >5 rounds,
+  GPU compositing in Electron (video ghosting not reproduced).
+- **Full regression 3837 passed / 2 failed.** Both failures are in
+  `MarkdownRenderer.codeFodnoter.test.tsx`, present on `origin/main` with zero tracked changes. Not investigated.
+- Not pushed, not merged. No production file changed. Details: `docs/audits/2026-12-01-code-kontinuitet-baseline.md`.
+
 ## 2026-11-30 — Approval guard follows the render chain
 
 - **Guard rewritten from file placement to render chain.** It follows relative imports from every `Composer` view and asserts both `GodkendelsesKort` and `HistoriskGodkendelse` are reachable — `CodeView → CodeMessageRows` is walked, not assumed.

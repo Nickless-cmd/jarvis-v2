@@ -173,3 +173,12 @@ renders a section and would otherwise duplicate per block.
 `src/lib/markdownIntegritet.test.ts` asserts that block-split rendering equals
 whole-document rendering across lists, tables, fences, blockquotes, HTML blocks,
 indented code, thematic breaks, reference definitions and footnotes.
+
+
+## Kontinuitets-baseline (1/12-2026) — ikke en accepttest
+
+`kontinuitet.tsx` + `kontinuitet.kor.mjs` + `kontinuitet.analyse.mjs` + `kontinuitet.rytme.mjs`
+optager hele den visuelle sekvens (runde → syntese → ny runde → svar → fold) gennem
+produktionsvejen. De har **ingen assertions** og skal ikke bruges som gate: de producerer en
+baseline, der sammenlignes mellem to commits. Metode, scenarier, resultater og begrænsninger:
+`docs/audits/2026-12-01-code-kontinuitet-baseline.md`.

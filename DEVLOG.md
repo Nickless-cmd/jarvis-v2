@@ -1,3 +1,43 @@
+## 2026-12-01 — Kontinuitets-harness: baseline, ikke accepttest
+
+**MÅLT GENNEM PRODUKTIONSVEJEN:** `kontinuitet.tsx` sender rigtige v2-SSE-events i serverens
+rækkefølge (`working_step` → `tool_result` → `round_complete` → syntese-deltas) gennem
+`streamReducer` ind i `MessageRow presentation="code"`, og optager events og DOM pr.
+`requestAnimationFrame` på én monoton akse. Intet felt sættes af harnessen.
+
+**MÅLT PÅ:** `origin/main` @ `9cc8ff163`, klient **0.6.466**, Chromium 145. Scenarier `kort`
+(5 runder, 1,5–8 s serverlatens, korte synteser) og `lang` (3 runder, lange synteser), begge
+med `Jævn tekststrøm` og standard-pacer; scroll-container 420 px med 1200 px historik.
+
+**FEJL I MIN FØRSTE SERIE:** den blev målt på `HEAD` af `codex/code-pacing-soft`, 47 commits
+bag main. Den «fandt» en for tidlig rundelinje (`aktivRunde … && !alleKaldFaerdige`), som main
+allerede havde rettet i `265ca3fad` (tag 0.6.465). Serien er kun bevaret som reference for
+videoerne (3–17 ms efter `round_complete`, 8033 ms stilhed, 3 af 5 runder aldrig aktive).
+Optagelserne nævner «Desk 0.6.464» — **indicium**, ikke verificeret.
+
+**VERIFICERET PÅ MAIN:** linjen forlader 5–15 ms efter syntesens første delta; næste linje
+kommer ca. 50 ms efter forrige syntese er færdigvist; stilhed 4–6 %; 0 dobbelteksponerede
+frames; bunden holdes gennem foldet.
+
+**FIRE ÅBNE PROBLEMER, MED ÅRSAGER OG KODESTEDER (ingen rettet):**
+1. Hastighed ×2–3 ved jævn ankomst: `paceRate.ts:355–367` er en ratchet mod `pending / 3 s`;
+   plus et burst-spring (50 → 159 tegn/s) ved pakker efter stilhed. Andelene er **ikke isoleret**.
+2. Indgangen animerer kun opacity (`raekkevisning.css:1008–1010`); højden popper ind og
+   scrollHeight hopper 31–68 px i én frame.
+3. Foldet *læser* pacerens synlige output (`MessageRow.tsx:82–83`, `RaekkeTranskript.tsx:826`)
+   og starter i samme frame som svarets første tegn. Et forspring via grænse-eventet giver
+   højst serverens gap mellem event og første delta — **ikke målt på en rigtig server**.
+4. Shimmer og ring følger *visuelt* ejerskab (`:462`), ikke værktøjsaktivitet (`:388`); uret
+   fryser. Efter sidste syntese er der 1,6–3,3 s uden noget element.
+
+**IKKE MÅLT:** thinking-blokke, godkendelseskort, levende → gemt besked, netværksjitter,
+mere end 5 runder. Spøgelsesbillederne i videoerne kunne ikke genskabes (0 overlap-frames) og
+kan være GPU-compositing i Electron.
+
+**TESTSUITE:** 3837 bestået / 2 fejlet. De to fejl er i `MarkdownRenderer.codeFodnoter.test.tsx`
+og findes på `origin/main` uden tracked ændringer. Ikke undersøgt. Detaljer og tal:
+`docs/audits/2026-12-01-code-kontinuitet-baseline.md`.
+
 ## 2026-11-30 — Tempo-ID'et er wrapperen; diagnostikken skal skelne ur-tab fra token-tab
 
 **MÅLT I KODEN, IKKE GÆTTET:** Den serverautoritative vej kalder

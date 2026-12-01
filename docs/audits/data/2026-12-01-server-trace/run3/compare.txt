@@ -1,0 +1,5 @@
+round_start (i rækkefølge): 5:round:0, 5:round:1
+LIVE   blokke  : thinking | text(commentary) | tool_use | text(commentary)
+LIVE   runder  : 5:round:0 | 5:round:0 | 5:round:0 | 5:round:1
+LIVE   struktur: runde[thinking,tool_use] | syntese | syntese
+LIVE   tilstand: 5:round:0{mek:true,tænk:false,afbr:false} 5:round:1{mek:true,tænk:false,afbr:false}

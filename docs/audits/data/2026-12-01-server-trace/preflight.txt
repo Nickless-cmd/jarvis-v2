@@ -1,0 +1,8 @@
+  OK   JARVIS_HOME: /media/projects/.claude-trace/home/.jarvis-v2
+  OK   STATE_DIR: /media/projects/.claude-trace/home/.jarvis-v2/state
+  OK   runtime.json: /media/projects/.claude-trace/home/.jarvis-v2/config/runtime.json
+  OK   database_url: /media/projects/.claude-trace/home/.jarvis-v2/state/jarvis.db
+  OK   visible provider/model: deepseek/deepseek-reasoner
+  OK   skrivning til levende runtime afvist: Read-only file system
+  OK   levende DB ikke skrivbar: OperationalError
+ISOLATION VERIFICERET

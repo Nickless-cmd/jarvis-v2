@@ -1,0 +1,63 @@
+[
+ {
+  "id": 1,
+  "role": "user",
+  "content": "Brug bash-værktøjet til at køre kommandoen `echo hej`. Skriv derefter præcis ét ord som svar: færdig.",
+  "content_json": null
+ },
+ {
+  "id": 2,
+  "role": "tool",
+  "content": "[tool_result:tool-result-e5a4b60de6b042789fd061dfd9fadb6e]\n[bash]: hej\nUse read_tool_result with result_id=\"tool-result-e5a4b60de6b042789fd061dfd9fadb6e\" to inspect the full output.",
+  "content_json": null
+ },
+ {
+  "id": 3,
+  "role": "assistant",
+  "content": "færdig",
+  "content_json": [
+   {
+    "type": "tool_use",
+    "id": "call_00_TRACE_A",
+    "name": "bash",
+    "input": {
+     "command": "echo hej",
+     "description": "Kør echo hej"
+    },
+    "round_key": "visible-433e3e24307746748d7fe595d5b19f2b:round:0"
+   },
+   {
+    "round_key": "visible-433e3e24307746748d7fe595d5b19f2b:round:0",
+    "type": "tool_result",
+    "tool_use_id": "call_00_TRACE_A",
+    "status": "done",
+    "content": "hej",
+    "is_error": false
+   },
+   {
+    "type": "thinking",
+    "text": "Kommandoen kørte og gav \"hej\". Svar med præcis ét ord: færdig.",
+    "seconds": 0.3,
+    "round_key": "visible-433e3e24307746748d7fe595d5b19f2b:round:1"
+   },
+   {
+    "type": "progress",
+    "tool_use_id": "call_00_TRACE_A",
+    "parent_tool_use_id": null,
+    "tool": "bash",
+    "hint": "hej",
+    "message": "Bash: hej",
+    "status": "done"
+   },
+   {
+    "type": "text",
+    "text": "\nfærdig",
+    "round_key": "visible-433e3e24307746748d7fe595d5b19f2b:round:1",
+    "code_answer_protocol": 1,
+    "code_answer_start": true,
+    "code_answer_source": "explicit",
+    "phase": "final_answer"
+   }
+  ]
+ }
+]

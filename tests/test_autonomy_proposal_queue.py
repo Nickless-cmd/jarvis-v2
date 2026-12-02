@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import subprocess
 from types import SimpleNamespace
 from unittest.mock import patch
 
@@ -13,6 +14,16 @@ from core.services.autonomy_proposal_queue import (
 
 def _successful_add(*args, **kwargs):
     return SimpleNamespace(returncode=0, stdout="", stderr="")
+
+
+def _git(repo, *args):
+    return subprocess.run(
+        ["git", *args],
+        cwd=repo,
+        capture_output=True,
+        text=True,
+        check=True,
+    )
 
 
 def test_source_edit_commit_carries_proposal_attribution(tmp_path):
@@ -72,6 +83,30 @@ def test_git_commit_proposal_uses_reserved_approval_context(tmp_path):
     assert attribution.run_id == "run-2"
     assert attribution.session_id == "session-2"
     assert attribution.approved_by == "bjorn"
+
+
+def test_git_commit_proposal_without_files_rejects_before_staging(tmp_path):
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    _git(repo, "init", "-q")
+    _git(repo, "config", "user.name", "Test")
+    _git(repo, "config", "user.email", "test@example.com")
+    changed = repo / "changed.py"
+    changed.write_text("value = 'base'\n", encoding="utf-8")
+    _git(repo, "add", "--", "changed.py")
+    _git(repo, "commit", "-qm", "base")
+    changed.write_text("value = 'other session'\n", encoding="utf-8")
+
+    result = _execute_git_commit_proposal({
+        "message": "fix: approved proposal",
+        "project_root": str(repo),
+    })
+
+    assert _git(repo, "diff", "--cached", "--name-only").stdout.strip() == ""
+    assert result["status"] == "error"
+    assert result["error"].startswith(
+        "invalid files: explicit file paths are required"
+    )
 
 
 def test_approval_passes_proposal_context_to_executor():

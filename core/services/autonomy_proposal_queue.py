@@ -36,6 +36,7 @@ from core.runtime.db import (
 )
 from core.services.attributed_git_commit import commit_with_attribution
 from core.services.commit_attribution import CommitAttribution
+from core.services.git_actions import validate_explicit_paths
 
 logger = logging.getLogger(__name__)
 
@@ -600,7 +601,7 @@ def _execute_git_commit_proposal(payload: dict) -> dict:
 
     Payload schema:
         {
-            "files": ["path/to/file", ...],  # relative paths to stage; ["."] for all
+            "files": ["path/to/file", ...],  # required explicit file paths to stage
             "message": "commit message",
             "project_root": "/abs/path/to/repo",
         }
@@ -608,7 +609,6 @@ def _execute_git_commit_proposal(payload: dict) -> dict:
     import subprocess as _sp
     from pathlib import Path as _Path
 
-    files = payload.get("files") or ["."]
     message = str(payload.get("message") or "").strip()
     project_root = str(payload.get("project_root") or "")
 
@@ -617,8 +617,17 @@ def _execute_git_commit_proposal(payload: dict) -> dict:
     if not project_root or not _Path(project_root).is_dir():
         return {"status": "error", "error": f"project_root not found: {project_root}"}
 
+    raw_files = payload.get("files")
+    if isinstance(raw_files, str):
+        raw_files = [raw_files]
+    elif not isinstance(raw_files, (list, tuple)):
+        raw_files = []
+    files, path_error = validate_explicit_paths(raw_files, repo=_Path(project_root))
+    if path_error:
+        return {"status": "error", "error": f"invalid files: {path_error}"}
+
     # Stage files
-    add_cmd = ["git", "add", "--"] + [str(f) for f in files]
+    add_cmd = ["git", "add", "--", *files]
     add_result = _sp.run(add_cmd, capture_output=True, text=True, cwd=project_root)
     if add_result.returncode != 0:
         return {
@@ -639,7 +648,7 @@ def _execute_git_commit_proposal(payload: dict) -> dict:
             origin="autonomous",
             approved_by=str(context.get("approved_by") or "bjorn"),
         ),
-        paths=tuple(str(f) for f in files),
+        paths=files,
         author="Jarvis <jarvis@srvlab.dk>",
     )
     if commit_result.returncode != 0:
@@ -659,7 +668,7 @@ def _execute_git_commit_proposal(payload: dict) -> dict:
         _eb.publish("coding_lane.commit_landed", {
             "sha": commit_hash,
             "message": message[:200],
-            "files": files,
+            "files": list(files),
             "author": "Jarvis <jarvis@srvlab.dk>",
             "project_root": project_root,
         })
@@ -692,7 +701,7 @@ def _execute_git_commit_proposal(payload: dict) -> dict:
         "status": "executed",
         "commit": commit_hash,
         "message": message,
-        "files": files,
+        "files": list(files),
         "output": output,
     }
 

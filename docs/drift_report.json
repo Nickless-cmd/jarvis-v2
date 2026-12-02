@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-02T23:16:57.716061+00:00",
+  "generated_at": "2026-12-02T23:39:34.790402+00:00",
   "hard": [],
   "soft": [
     {
@@ -33,6 +33,10 @@
     {
       "kind": "requirement_missing",
       "module": "aiohttp"
+    },
+    {
+      "kind": "requirement_missing",
+      "module": "anyio"
     },
     {
       "kind": "requirement_missing",
@@ -140,6 +144,10 @@
     },
     {
       "kind": "requirement_missing",
+      "module": "mcp"
+    },
+    {
+      "kind": "requirement_missing",
       "module": "openpyxl"
     },
     {
@@ -201,6 +209,6 @@
   ],
   "counts": {
     "hard": 0,
-    "soft": 49
+    "soft": 51
   }
 }

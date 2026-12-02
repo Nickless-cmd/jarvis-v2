@@ -185,6 +185,9 @@ def _bevis_vindue(tekst: object, *, loft: int = _BEVIS_LOFT) -> str:
 
     Derfor: hoved + eksplicit note + den ÆGTE slutning. Spørgsmålet «blev
     svaret afbrudt?» afgøres af slutningen, ikke af hvor vinduet klipper.
+    Og spørgsmålet «manglede svaret noget?» afgøres IKKE af fravær i
+    vinduet — midtens afsnitsoverskrifter bæres med, så «i stedet
+    for»-konklusioner kan ikke bygge på en usynlig midte.
     """
     from core.services.text_clip import clip_text
 
@@ -193,15 +196,43 @@ def _bevis_vindue(tekst: object, *, loft: int = _BEVIS_LOFT) -> str:
         return t
     hale = max(loft // 4, 60)
     hoved = clip_text(t, limit=max(loft - hale, 1))
-    slut = t[-hale:].strip()
-    udeladt = max(len(t) - len(hoved) - len(slut), 0)
+    slut_raa = t[-hale:]
+    slut = slut_raa.strip()
+    udeladt = max(len(t) - len(hoved) - len(slut_raa), 0)
+    midte = _midte_skelet(t, start=len(hoved), slut=len(t) - len(slut_raa))
     return (
         f"{hoved}\n"
         f"[… {udeladt} tegn udeladt MIDT i svaret. Det er VINDUET der klipper — "
         f"ikke Jarvis der afbryder. Bedøm aldrig afbrydelse ud fra dette; "
-        f"den ægte slutning står nedenfor.]\n"
+        f"den ægte slutning står nedenfor.\n"
+        f"Midtens afsnitsoverskrifter: {midte or '(ingen)'}.\n"
+        f"En «i stedet for X»-konklusion må ikke bygge på en midte du ikke "
+        f"så — skelettet ovenfor viser hvad midten indeholder.]\n"
         f"{slut}"
     )
+
+
+def _midte_skelet(tekst: str, *, start: int, slut: int) -> str:
+    """Overskrifterne i vinduets udeladte midte — dommerens skelet.
+
+    Målt 2/12-2026: dommeren skrev «sluttede med at konkludere at døgnudsvinget
+    er større end effekten, i stedet for at have lagt den endelige
+    rydningsstatus frem» om et 8.605-tegns svar hvor statusen STOD i sit eget
+    afsnit («## Indbakken: 24 åbne → 1») midt i teksten. Vinduet viser hoved +
+    ægte slutning; midten var usynlig, og «i stedet for» blev bygget på fravær
+    i VINDUET, ikke fravær i svaret. Samme fejlklasse som de klippede
+    previews — bare i vinduets egen form. Skelettet gør midten bedømmelig.
+    """
+    import re
+
+    midte = tekst[max(start, 0): max(slut, 0)]
+    dele = [m.group(1).strip() for m in re.finditer(r"(?m)^\s*#{1,3}\s+(.+)$", midte)]
+    if not dele:
+        return ""
+    ud = " | ".join(d[:50] for d in dele[:6])
+    if len(dele) > 6:
+        ud += f" (+{len(dele) - 6} flere)"
+    return ud
 
 
 # 23/11-2026: `visible_runs.py` skriver `text_preview=text[:140]` — et RÅT

@@ -454,6 +454,53 @@ def _verbum_lyver(tekst: str, kald: list[dict[str, Any]]) -> bool:
     return bool(navne) and all(n in _KUN_LAESENDE for n in navne)
 
 
+#: Et hex-agtigt token (SHA, hash, id): mindst seks tegn, både cifre og bogstaver. Almindelige ord og versionsnumre rammes ikke.
+_HEX = re.compile(r"\b(?=[0-9a-f]*\d)(?=[0-9a-f]*[a-f])[0-9a-f]{6,40}\b", re.IGNORECASE)
+
+
+def _opdigtet_hex(tekst: str, billede: str) -> str:
+    """Et hex-token i etiketten der IKKE står i kaldene (en opdigtet SHA). `""` når alt er dækket.
+
+    Målt 2/12-2026 (tur 331191): «PUSH til main, HEAD: 7a3b2c1, fjernede…» over et `git push` hvis SHA var en helt anden. `_opdigtet`
+    ser kun på navne med `.`/`/`/`_`, så et rent hex-token slap forbi.
+    """
+    lav = (billede or "").lower()
+    for m in _HEX.finditer(tekst or ""):
+        if m.group().lower() not in lav:
+            return m.group()
+    return ""
+
+
+def _starter_med_versaler(tekst: str) -> bool:
+    """Første ord er et versalt ord («PUSH»): en kommando eller et mærkat, ikke et datids-verbum."""
+    ord0 = ((tekst or "").strip().split() or [""])[0].strip(".,;:!?«»\"'")
+    return len(ord0) >= 2 and ord0.isalpha() and ord0.isupper()
+
+
+#: Handlinger hvis VERBUM er givet af værktøjet. En etiket der over et commit skriver «Undersøgede hvorfor fejl gentog» (commit-beskeden gengivet
+#: som handling, målt 2/12-2026) siger ikke hvad runden gjorde. Rækkefølge = forrang. Hver familie: (genkendelse, tilladte første ord, reserve).
+_HANDLINGER: Final[tuple[tuple[str, re.Pattern[str], frozenset[str], str], ...]] = (
+    ("push", re.compile(r"\bgit\s+push\b"), frozenset({"pushede", "sendte", "publicerede", "skubbede"}), "Pushede ændringerne"),
+    ("merge", re.compile(r"\bgit\s+merge\b"), frozenset({"flettede", "mergede", "merged"}), "Flettede ændringerne"),
+    ("commit", re.compile(r"\bgit\s+commit\b|\bcommit_attributed\b"), frozenset({"committede", "commitede", "gemte"}), "Committede ændringerne"),
+)
+
+
+def _handling(kald: list[dict[str, Any]]) -> tuple[frozenset[str], str] | None:
+    """Er HVER kald i runden den samme handling (push, merge, commit)? Så er verbet givet; ellers `None` (blandede runder dømmes ikke her)."""
+    fundet: tuple[frozenset[str], str] | None = None
+    for v in kald:
+        navn, raa = _navn_og_input(v)
+        kommando = _input_dict(v).get("command") or ""
+        tekst = f"{navn} {kommando if isinstance(kommando, str) else ''}"
+        traef = [(verber, reserve) for _n, mønster, verber, reserve in _HANDLINGER if mønster.search(tekst)]
+        # Ingen handling, eller en sammensat kommando («git commit && git push»): verbet er ikke givet af værktøjet.
+        if len(traef) != 1 or (fundet is not None and traef[0] != fundet):
+            return None
+        fundet = traef[0]
+    return fundet
+
+
 #: Feltet hvor Jarvis selv kan skrive rundens linje. Det læses fra ETHVERT kald
 #: i runden, så én linje dækker hele forløbet — også når runden har tyve kald.
 #: Navnet er valgt så det ikke kan forveksles med `description`, der beskriver
@@ -534,10 +581,21 @@ def _doem(ud: str, kald: list[dict[str, Any]], billede: str) -> str:
     if _verbum_lyver(ud, kald):
         logger.info("runde-etiket kasseret — skrive-verbum over en runde der kun laeste: %r", ud)
         return ""
-    fundet = _opdigtet(ud, billede)
+    if _starter_med_versaler(ud):
+        logger.info("runde-etiket kasseret — foerste ord er versalt (en kommando, ikke et verbum): %r", ud)
+        return ""
+    fundet = _opdigtet(ud, billede) or _opdigtet_hex(ud, billede)
     if fundet:
         logger.info("runde-etiket kasseret — %r staar ikke i kaldene: %r", fundet, ud)
         return ""
+    handling = _handling(kald)
+    if handling is not None:
+        verber, reserve = handling
+        ord0 = (ud.strip().split() or [""])[0].lower().strip(".,;:!?«»\"'")
+        if ord0 not in verber:
+            # Verbet er givet af værktøjet. Hellere en sand, kedelig linje end en der beskriver commit-beskeden som om det var handlingen.
+            logger.info("runde-etiket erstattet — verbet %r passer ikke til handlingen: %r", ord0, ud)
+            return reserve
     return ud
 
 

@@ -699,3 +699,45 @@ def test_et_SESSION_kald_baerer_linjen(monkeypatch):
     })
     assert trl.etiket([v]) == "Kørte testene i sessionen"
     assert not kaldt, "modellen skulle ikke vaere kaldt naar linjen holdt"
+
+
+# ───────────────────────────────── værn mod opdigtede SHA'er og verber der ikke passer (2/12-2026, tur 331191)
+
+def _bash(kommando: str, res: object = "ok") -> dict:
+    return _v("bash_session_run", {"command": kommando}, res)
+
+
+@pytest.mark.parametrize(
+    "tekst, kald, forventet",
+    [
+        # SHA i etiketten der ikke står i kaldene → kasseret
+        ("Pushede HEAD 7a3b2c1 til main", [_bash("git push origin main", "To github.com b48a2d697..48f7fc99b main -> main")], ""),
+        # Versalt første ord (kommando, ikke verbum) → kasseret
+        ("PUSH til main, HEAD: opdateret", [_bash("git push origin main")], ""),
+        # SHA der STÅR i kaldets output er sand → bevares
+        ("Pushede b48a2d697 til main", [_bash("git push origin main", "To github.com 123..b48a2d697 main -> main")], "Pushede b48a2d697 til main"),
+        # Versionsnumre er ikke hex
+        ("Pushede release 0.6.473", [_bash("git push origin main", "release 0.6.473")], "Pushede release 0.6.473"),
+    ],
+)
+def test_hex_og_versaler_doemmes_mod_kaldene(tekst, kald, forventet):
+    assert trl._doem(tekst, kald, trl.byg_prompt(kald)) == forventet
+
+
+@pytest.mark.parametrize(
+    "tekst, kald, forventet",
+    [
+        # commit-beskeden gengivet som handling → erstattet af familiens eget verbum
+        ("Undersøgede hvorfor fejl gentog", [_v("commit_attributed", {"message": "docs: undersøg hvorfor fejl gentog"})], "Committede ændringerne"),
+        ("Fjernede release-note for Desk", [_bash("git merge origin/main --no-edit", "Merge made")], "Flettede ændringerne"),
+        ("Hentede historikken for main", [_bash("git push origin main")], "Pushede ændringerne"),
+        # rigtigt verbum bevares
+        ("Committede docs-rettelsen", [_v("commit_attributed", {"message": "docs: rettelse"})], "Committede docs-rettelsen"),
+        ("Pushede til main", [_bash("git push origin main")], "Pushede til main"),
+        # sammensat kommando og blandede runder dømmes ikke af handlingsværnet
+        ("Rettede og pushede filen", [_bash("git commit -am x && git push")], "Rettede og pushede filen"),
+        ("Læste historikken for main", [_bash("git log --oneline"), _bash("git push origin main")], "Læste historikken for main"),
+    ],
+)
+def test_verbet_er_givet_af_vaerktoejet(tekst, kald, forventet):
+    assert trl._doem(tekst, kald, trl.byg_prompt(kald)) == forventet

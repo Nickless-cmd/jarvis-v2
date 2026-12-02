@@ -21,6 +21,14 @@ Bjørn valgte at bygge det, efter målingen ovenfor viste at prefixen er stabil 
 
 **Ikke gjort:** Mission Control-visning er ikke bygget endnu — `status()` findes som API, men ingen rute kalder den. Det er næste skridt, ikke en del af dette commit.
 
+## 2026-12-02 — Allokeringsprofil, og GC-tallene i profilen rettet
+
+V8's sampling-heap-profiler under en rigtig tur: 690 MB allokeret på 40 s (17 MB/s), heap flad. 55 % er markdown-parsing (`GlobalAst`: hele blokken parses forfra ved hvert pacet trin), 9 % `sameMessage`/`JSON.stringify` i `mergeServer`; ingen af dem koster mærkbar CPU (hver under 1 % i CPU-profilen). **Rettelse:** «8263/9884 GC'er (220/s)» i `docs/audits/2026-12-02-render-profil.md` var en optællingsfejl — mit filter talte `V8.GC…`-DELFASER (ca. 40 pr. GC). Rigtigt: 127 GC'er på 40 s (ca. 3/s), GC ≈ 1 % af tiden. Forslag 4 udgår. Ingen kodeændring.
+
+## 2026-12-02 — Afklaret: lyttere og genmontering (ingen kodeændring)
+
+Punkt 3 på profillisten var bygget på to fejltolkninger. Lyttere: 1.349 i den rigtige app med historikvinduet (mod 39.366 før), og de er Reacts rod, `storage` pr. komponentinstans og `click` pr. element med `onClick` — delegering ville kræve at fjerne `onClick` fra dusinvis af komponenter for ingen mærkbar gevinst. Genmontering: rundelinjer mountes én ad gangen under en tur, og turens afslutning er én batch (levende række → gemt, vinduet taber de to ældste beskeder); ingen total genmontering, og `rv-code-runde-ind` har ingen fill-mode. De 329 samtidige animationer var et målefejl-øjeblik. Se `docs/audits/2026-12-02-render-profil.md` §8.
+
 ## 2026-12-02 — Frigivet: Desk 0.6.488 (shimmer-ændringen fra 0.6.486 rullet tilbage)
 
 Bjørn: «shimmer i den aktive linje er blevet en stor firkantet blok der kører igennem». Det var 0.6.486 (mit): lysbåndet blev ikke klippet til glyfferne i hans klient. `RaekkeTranskript.tsx`, `raekkevisning.css` og testen er gendannet til 0.6.485-formen (de gamle `.shimmer`/`rv-ikon-glimt`-regler), 6 compositor-tests fjernet med koden. Årsag ikke bekræftet (hypotese: `-webkit-mask-clip: text` er ikke gyldigt i Electron 33's Chromium 130 / i alias-formen). Jeg målte og så kun i harnessens nyere Chromium og kun tal i den rigtige app, ikke udseendet. Næste forsøg kræver et pixelkontrol af SELVE klippet i den rigtige Electron-version og i PWA'en før frigivelse. Desk: komponent-testene grønne. Harness-målingerne i `docs/audits/2026-12-02-render-profil.md` §7 står som målt på harnessen (se §7b).

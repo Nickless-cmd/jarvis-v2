@@ -96,3 +96,11 @@
 .env-row-button.rh-kontekst-knap .env-val { white-space: nowrap; }
 .rh-kontekst-detaljer { display: block; padding: 0; }
 .rh-kontekst-detaljer .ctx-krop { border-top: none; padding: 2px 0 6px 18px; }
+
+/* Ældre beskeder der ikke er monteret (`lib/vindueretHistorik.ts`, 2/12-2026): en stille række øverst; rulles man op mod den, hentes beskederne ind. */
+.transcript > .vis-aeldre { flex: none; display: flex; justify-content: center; padding: 10px 0 14px; }
+.vis-aeldre-knap {
+  background: none; border: 1px solid var(--line); border-radius: var(--radius-pill); color: var(--fg-3);
+  font: inherit; font-size: 12px; padding: 4px 12px; cursor: pointer;
+}
+.vis-aeldre-knap:hover { color: var(--fg-1); border-color: var(--fg-3); }

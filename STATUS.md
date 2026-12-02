@@ -8,6 +8,10 @@
 - **Verification:** `tests/test_visible_prompt_manifest.py` 5/5 green — dedup, order from manifest (not sha sort), unknown turn = `None` not `""`, turn/round separated, empty list writes nothing. Assembly tests 18/18, `test_prompt_contract.py` 45/45. docs-drift `hard=0` after regeneration.
 - **Not done:** the Mission Control view is not built yet — `status()` exists as an API but no route calls it. That is the next step, not part of this commit.
 
+## 2026-12-02 — Released: Desk 0.6.482 (history windowing in Code Mode)
+
+- Only the latest 60 messages mount; older load on scroll/click, scroll position held. Real app (485 msgs): nodes 69.7k -> 9.5k, heap 555 -> 111 MB, no long task. Ctrl+F only finds mounted messages. Chat Mode unchanged.
+
 ## 2026-12-02 — Released: Desk 0.6.481 (Puls mark bars are HTML: no per-frame layout)
 
 - Profile of the real app: SVG-rect transform animation drove 70 of 95 layouts/s; bars are now HTML with will-change while working. Harness: layouts/s 61 -> 0. Not yet re-measured in the real app.

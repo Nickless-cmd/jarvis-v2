@@ -49,6 +49,8 @@ import { registrerSkaerm } from '../lib/skaermRegister'
 import { listJobs } from '../lib/jobsApi'
 import { SystemHealth } from '../components/shell/SystemHealth'
 import { MessageRail } from '../components/chat/MessageRail'
+import { VisAeldre } from '../components/code/VisAeldre'
+import { useVindueretHistorik } from '../lib/vindueretHistorik'
 import { useRailAnkre } from '../lib/useRailAnkre'
 import { skalGenhente } from '../lib/komprimeringsVagt'
 import { useFastgjorte } from '../hooks/useFastgjorte'
@@ -1082,6 +1084,9 @@ export function CodeView({
     levendeTekstForVisning,
   )
 
+  // Kun de seneste beskeder monteres; ældre hentes ind ved rulning (se `lib/vindueretHistorik.ts`).
+  const vindue = useVindueretHistorik(renderedTranscriptMessages, sessionId ?? null, transcriptRef)
+
   const varighedForBesked = useMemo(() => {
     const ud = new Map<string, number>()
     let sidsteBruger: string | null = null
@@ -1365,9 +1370,11 @@ export function CodeView({
         <MessageRail
           containerRef={transcriptRef}
           anchors={railAnchors}
+          sikrRendering={vindue.sikrId}
         />
         <div className={`transcript${scroll.atBottom ? ' is-at-bottom' : ''}`} ref={scroll.containerRef} onScroll={scroll.onScroll}>
-          <CodeMessageRows messages={renderedTranscriptMessages} compactions={compactionById} nyeFra={nyeFra}
+          <VisAeldre skjulte={vindue.skjulte} onVis={vindue.visFlere} containerRef={transcriptRef} />
+          <CodeMessageRows messages={vindue.synlige} compactions={compactionById} nyeFra={nyeFra}
             savedProps={(m) => ({
               presentation: 'code', role: m.role === 'user' ? 'user' : 'assistant',
               blocks: m.content, density: 'compact', streaming: false,

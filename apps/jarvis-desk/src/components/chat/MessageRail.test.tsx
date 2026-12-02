@@ -206,3 +206,39 @@ function HarnessMedSvar({ ids, svar, fejl }: { ids: string[]; svar: string; fejl
     </div>
   )
 }
+
+describe('MessageRail: hop til en besked der ikke er monteret (vinduet over historikken, 2/12-2026)', () => {
+  afterEach(() => vi.restoreAllMocks())
+
+  function MedVindue({ monteret, sikr }: { monteret: string[]; sikr: (id: string) => boolean }) {
+    const ref = useRef<HTMLDivElement>(null)
+    return (
+      <div ref={ref} style={{ position: 'relative' }}>
+        <MessageRail containerRef={ref} anchors={['gammel', 'a', 'b'].map((id) => ({ id, label: `besked ${id}` }))} sikrRendering={sikr} />
+        {monteret.map((id) => <div key={id} data-rail-id={id}>m{id}</div>)}
+      </div>
+    )
+  }
+
+  it('en monteret besked scroller direkte og kalder ikke sikrRendering', () => {
+    const scroll = vi.fn(); Element.prototype.scrollIntoView = scroll
+    const sikr = vi.fn(() => false)
+    render(<MedVindue monteret={['a', 'b']} sikr={sikr} />)
+    fireEvent.click(screen.getAllByRole('button')[1]!)
+    expect(scroll).toHaveBeenCalledTimes(1)
+    expect(sikr).not.toHaveBeenCalled()
+  })
+
+  it('en ikke-monteret besked bliver bedt om at blive monteret, og der scrolles når den står i DOM', async () => {
+    const scroll = vi.fn(); Element.prototype.scrollIntoView = scroll
+    vi.spyOn(globalThis, 'requestAnimationFrame').mockImplementation((cb) => { cb(0); return 0 })
+    const sikr = vi.fn(() => true)
+    const { rerender } = render(<MedVindue monteret={['a', 'b']} sikr={sikr} />)
+    fireEvent.click(screen.getAllByRole('button')[0]!)            // «gammel» findes ikke i DOM
+    expect(sikr).toHaveBeenCalledWith('gammel')
+    expect(scroll).not.toHaveBeenCalled()                        // endnu intet at scrolle til
+    rerender(<MedVindue monteret={['gammel', 'a', 'b']} sikr={sikr} />)
+    fireEvent.click(screen.getAllByRole('button')[0]!)            // nu findes den
+    expect(scroll).toHaveBeenCalledTimes(1)
+  })
+})

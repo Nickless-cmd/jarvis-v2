@@ -50,9 +50,12 @@ export interface RailAnchor {
 export function MessageRail({
   containerRef,
   anchors,
+  sikrRendering,
 }: {
   containerRef: RefObject<HTMLElement | null>
   anchors: RailAnchor[]
+  /** Hop til en ÆLDRE besked der ikke er monteret (vinduet over historikken): monterer den, returnerer om der blev udvidet. */
+  sikrRendering?: (id: string) => boolean
 }) {
   // Start på det FØRSTE anker frem for på ingenting. Så findes markeringen fra
   // første billede, også hvis positions-effekten af en eller anden grund ikke
@@ -118,7 +121,13 @@ export function MessageRail({
   const jump = (id: string) => {
     const c = containerRef.current
     const el = c?.querySelector<HTMLElement>(`[data-rail-id="${CSS.escape(id)}"]`)
-    el?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+    if (el) { el.scrollIntoView({ behavior: 'smooth', block: 'start' }); return }
+    // Ikke monteret (ældre end vinduet): hent den ind, og hop så snart den står i DOM'en.
+    if (sikrRendering?.(id)) {
+      requestAnimationFrame(() => requestAnimationFrame(() => {
+        containerRef.current?.querySelector<HTMLElement>(`[data-rail-id="${CSS.escape(id)}"]`)?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+      }))
+    }
   }
 
   /** Kortet staar VED den raekke musen er paa. Maalt mod railens egen kant, saa

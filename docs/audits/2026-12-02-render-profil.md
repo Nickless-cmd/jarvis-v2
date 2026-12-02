@@ -60,3 +60,9 @@ Målt i Electron-appen på Bjørns profil, samme samtale (485 beskeder), skift t
 Rullepositionen ved udvidelse: 0 px drift (to målinger, én med 1.611 px forskydning). «Rul til toppen» henter alt ind i én omgang (146 af 146); rail-hop til den ældste besked monterer samtalen og lander på den. Når alt er hentet ind, er omkostningen den gamle (32.000 noder i 146-beskeders-samtalen).
 
 **Konsekvenser og forbehold:** browserens indbyggede søgning (Ctrl+F) finder kun monterede beskeder; ældre skal hentes ind først (rul op eller klik). Rail og StickyPrompt arbejder på de monterede beskeder (rail-hop monterer selv). Mobil/PWA (<700 px) har ikke `content-visibility`, så vinduet betyder mest dér. Chat Mode (ChatView) har samme lange-samtale-problem og er ikke taget.
+
+## 6. Chat Mode (0.6.483)
+
+Chat Mode havde allerede et vindue (120 beskeder, en knap, +120, positionsjustering), men det blev aldrig målt: i den rigtige app er **120 chat-beskeder stadig ca. 55.000 DOM-noder** (ca. 420 pr. besked, mod ca. 160 i Code Mode). `ChatView` bruger nu det delte `lib/vindueretHistorik.ts` med grundvindue **40** og trin **30**: automatisk indhentning ved rulning mod toppen, fastholdt top efter udvidelse, positionsjustering, rail-hop til ældre beskeder, nulstilling ved samtaleskift uden blink (den gamle `useEffect`). Den gamle knap og dens CSS er fjernet; `VisAeldre` deles med Code Mode.
+
+Målt i den rigtige app (chat-samtale på 149 beskeder, «Discord DM»): 40 beskeder monteret, **20.416 noder**, 3.402 SVG, heap 58 MB, ingen opgave over 50 ms, første beskeder efter 3,2 s (netværk + montering); 0 px positionsdrift ved udvidelse (to målinger); alt hentet ind = 41.196 noder; rail-hop til den ældste lander på den. Før/efter er ikke målt på samme chat-samtale (før-målingen på 55.000 noder var en 485-beskeders samtale i 120-vinduet), så 3× pr. monteret besked-forholdet er et overslag, ikke en parret måling.

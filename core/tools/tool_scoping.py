@@ -677,7 +677,14 @@ def _owner_has_live_bridge() -> bool:
         if not uid:
             return False
         return bridge_presence.process_for_user(str(uid)) is not None
-    except Exception:
+    except Exception as exc:
+        # Målt 2/12-2026 (Bjørn): `except Exception: return False` gjorde "ingen bro" og
+        # "brudt presence" umulige at skelne — den tavse fejlklasse. Adfærden er uændret
+        # (self-safe → False ved tvivl), men fejlen skrives, så en brudt opslag kan ses.
+        logger.warning(
+            "tool_scoping: bro-presence-opslag fejlede (%s: %s) — behandler som 'ingen bro' i stedet for at lave tavst",
+            type(exc).__name__, exc,
+        )
         return False
 
 

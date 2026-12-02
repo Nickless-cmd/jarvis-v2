@@ -254,7 +254,15 @@ class BridgeConnection:
                 and _owner_has_live_bridge()
             ):
                 mode = "code"
-        except Exception:
+        except Exception as exc:
+            # Målt 2/12-2026: samme tavse klasse som _owner_has_live_bridge (tool_scoping:661) —
+            # en import- eller gate-fejl her ser ud som "intet løft", ikke som en fejl. Og
+            # fallback'en er fail-open (tom scope → broen behandler som legacy/tillader), så den
+            # er dobbelt værd at kunne se. Adfærd uændret — kun observability.
+            logger.warning(
+                "jarvisx_bridge: mode-løft fejlede (%s: %s) — dispatcher i gammel mode i stedet for tavst",
+                type(exc).__name__, exc,
+            )
             mode = ""
         await self.send_raw({
             "type": "tool_invoke",

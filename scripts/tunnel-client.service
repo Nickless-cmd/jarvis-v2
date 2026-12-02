@@ -1,0 +1,89 @@
+[Unit]
+# Secure MCP Tunnel client — the transport for the first external client.
+#
+# WHY THIS UNIT LOOKS LIKE THIS
+# Measured 2/12-2026 (Bjørn, point 3 of the tunnel preparation). The tunnel is
+# the only inbound path into this container that does not require an open port:
+# tunnel-client long-polls api.openai.com:443 outbound and forwards MCP requests
+# to a server it can reach locally. Nothing listens on a public interface, and
+# no firewall rule is opened for it.
+#
+# Three deliberate choices, each answering a requirement:
+#
+# 1. DynamicUser=yes instead of a permanent account. The client needs an
+#    identity, not a home directory. A dynamic user has no shell, no password,
+#    no writable home and no group memberships beyond its own; it exists only
+#    for the lifetime of the unit. A permanent `tunnel` account would be a
+#    standing login surface for a daemon whose whole job is one outbound socket.
+#
+# 2. LoadCredential= instead of an EnvironmentFile. The runtime API key never
+#    appears in this file, in an environment dump, or in the process list.
+#    systemd places it at $CREDENTIALS_DIRECTORY/<name>, readable only by this
+#    unit, and the client is pointed at that path with `file:` — the client's
+#    own documented reference form. The key on disk must be 0600 and owned by
+#    root; this unit never reads it directly.
+#
+# 3. Health on loopback with a URL file. /healthz, /readyz and /metrics are the
+#    observable state, and health.url-file lets an operator or a probe find the
+#    port without guessing. `health --require-control-plane-poll` is what makes
+#    "ready" mean "actually talking to OpenAI", not merely "process alive".
+#
+# NOT ACTIVE YET. Starting this unit requires the tunnel id and a runtime API
+# key with Tunnels Read + Use, neither of which exists in this container. The
+# unit is installed disabled and documented in docs/NEXUS_CLIENT_CONNECTION.md
+# so activation is a deliberate act, not an accident of installation.
+Description=Secure MCP Tunnel client (nexus sandbox transport)
+Documentation=https://developers.openai.com/api/docs/guides/secure-mcp-tunnels
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+DynamicUser=yes
+# The MCP server this client forwards to. Deliberately the sandbox surface and
+# NOT the production API: the first client test must not reach the house.
+Environment=NEXUS_SANDBOX_DIR=/var/lib/tunnel-client/nexus-sandbox
+StateDirectory=tunnel-client
+StateDirectoryMode=0700
+WorkingDirectory=/media/projects/jarvis-v2
+
+# The runtime API key (Tunnels Read + Use). Created by the operator, never by
+# this unit: install -m 0600 /dev/null /etc/tunnel-client/control-plane.key
+LoadCredential=control-plane-api-key:/etc/tunnel-client/control-plane.key
+
+ExecStart=/home/bs/.local/opt/tunnel-client/tunnel-client run \
+    --control-plane.tunnel-id ${CONTROL_PLANE_TUNNEL_ID} \
+    --control-plane.api-key file:%d/control-plane-api-key \
+    --mcp.command "/home/bs/miniconda3/envs/ai/bin/python3 /media/projects/jarvis-v2/apps/nexus_sandbox/server.py" \
+    --health.listen-addr 127.0.0.1:8080 \
+    --health.url-file /run/tunnel-client/health.url \
+    --mcp.oauth-discovery disabled
+
+# Controlled stop: SIGTERM lets the client finish the in-flight request rather
+# than abandoning a half-delivered MCP response.
+KillSignal=SIGTERM
+TimeoutStopSec=20s
+
+Restart=on-failure
+RestartSec=10s
+StartLimitIntervalSec=120s
+StartLimitBurst=5
+
+# Minimal privilege: the client needs to write its state directory and reach
+# the local MCP server. It needs nothing else.
+NoNewPrivileges=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectSystem=strict
+ProtectHome=read-only
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+RestrictNamespaces=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+ReadWritePaths=/var/lib/tunnel-client
+
+[Install]
+WantedBy=multi-user.target

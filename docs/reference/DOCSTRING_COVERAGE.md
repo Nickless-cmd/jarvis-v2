@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 10761/19505 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 10766/19511 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -13,6 +13,7 @@ Generated from source. 10761/19505 functions/methods documented (55%). The list 
 | `apps.central_cli.central_cli` | 70 | 172 | 40% |
 | `apps.desktop` | 6 | 7 | 85% |
 | `apps.jarvis-desk.src.harness` | 0 | 0 | 0% |
+| `apps.nexus_sandbox` | 5 | 6 | 83% |
 | `apps.voice_agent` | 4 | 22 | 18% |
 | `core.auth` | 7 | 52 | 13% |
 | `core.browser` | 14 | 28 | 50% |

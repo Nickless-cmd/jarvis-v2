@@ -1352,3 +1352,42 @@ private ChatGPT endpoints and no reuse of private session tokens.
 
 **Network:** loopback only. No external exposure, and none will be added
 without a separate approval.
+
+## Nexus — first external connection (2/12-2026)
+
+**Live drift test, through the real transport.** Proposal submitted by
+`external:chatgpt` → owner approved the exact version by hash → hand-over
+created `side-35f65b31fb` in the ordinary task queue with
+`autonomy_mode="inspect"`. The external principal's own attempt at the
+hand-over was refused for lacking `collaboration.approve` (negative control).
+
+**Open:** the worker has not claimed the task. Six older `inspect` tasks are
+ahead of it and the dispatcher claims oldest-first, so it stands `pending` with
+no lease. Natural pickup and execution under the inspect envelope — and the
+result read back through `nexus_task_status` — remain unverified in operation.
+The task was not forced, woken or closed by hand.
+
+**Isolated test surface:** `tools/nexus_sandbox_server.py` — two tools
+(`sandbox_get_nonce`, `sandbox_append_note`), own root outside `state/`, own
+`calls.jsonl` audit trail, no imports from `core`. Seven green tests. This is
+what a first client test connects to; it is not a Nexus transport and carries
+no house data.
+
+**Tunnel client:** v0.0.21 installed at `~/.local/opt/tunnel-client/`, sha256
+matched against the official release catalog. `scripts/tunnel-client.service`
+written and **disabled**. Activation needs a tunnel id and a runtime API key
+with *Tunnels Read + Use*; no credential exists here, and the unit is not
+enabled without one.
+
+**Endpoint, measured:** the live MCP endpoint is `/mcp/` **with** the trailing
+slash. `/mcp` answers 405 — a routing artefact of mounting an app built with
+`path="/"` at `/mcp`, not an authorisation failure.
+
+**Network:** loopback only. No inbound port is opened, no public MCP endpoint
+exists, and the tunnel — when it is activated — is outbound-only by
+construction. Nothing will be exposed without a separate approval.
+
+**Still open, unchanged:** execution-time revalidation of a mandate, the
+initiator/delegator/executor lineage axis, revocation during a live session,
+and side-effect ceilings in the general hand-over. None of these are reached by
+this slice.

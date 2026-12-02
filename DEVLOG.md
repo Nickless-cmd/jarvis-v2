@@ -3247,3 +3247,62 @@ distribution. Plan-level access to custom MCP servers in ChatGPT is a separate
 permission from tunnel permissions, and the tunnel must be associated with the
 target ChatGPT workspace, not only a Platform organization. None of this is
 enabled here: no tunnel exists, no key is issued, no network path is opened.
+
+## The first real connection — transport verified, client not yet
+
+**2/12-2026.** Bjørn approved the live drift test, installation of the official
+tunnel client and the isolated test surface. What follows is what was measured,
+kept separate from what is still open.
+
+**The live transport endpoint is `/mcp/`, not `/mcp`.** Measured while wiring
+the drift test: `create_mcp_app()` builds the ASGI app with `path="/"` and the
+API mounts it at `/mcp`, so a POST to `/mcp` answers **405 Method Not Allowed**
+while `/mcp/` answers 200. Both answer 401 without a token, which is why a
+token-less probe cannot tell them apart — the auth layer rejects before routing.
+Anyone connecting a real client should use the trailing slash; the 405 is a
+routing artefact, not an authorisation failure.
+
+**The drift test ran through that live transport, not through the harness.**
+A random nonce was written to `/tmp` with a known sha256, and a proposal asked
+the worker to read the file back. Sequence, all through HTTP against the running
+service: external principal `external:chatgpt` submitted (`nx-14147a68e7ab`),
+the principal read its own version back and received `payload_hash
+da345b51…`, the **negative control** confirmed the same principal was refused
+`nexus_hand_over` with `collaboration.approve` missing from its mandate, the
+owner then approved with that exact hash and the hand-over created
+`side-35f65b31fb` with `autonomy_mode="inspect"`. `nexus_task_status` read the
+task back as `pending` with the approved hash and the three-step history
+(`submitted` → `approved` → `handed_over`) intact.
+
+**The worker has not picked it up, and that is the honest result.** Six older
+`inspect` tasks sit ahead of it in the queue, and the dispatcher claims the
+oldest by `created_at`. The task therefore stands `pending` with no lease and
+no attempts. Forcing it — waking the worker directly or closing the task by
+hand — is exactly what the brief forbids, so it was not done. The remaining
+control, natural pickup and execution under the inspect envelope, is open.
+
+**Sandbox surface built and verified.** `tools/nexus_sandbox_server.py` is a
+two-tool MCP server that imports nothing from `core`: `sandbox_get_nonce`
+(read) and `sandbox_append_note` (write, bounded to 2000 chars, confined to its
+own root). Every call mints a correlation id and appends it to `calls.jsonl`
+in the sandbox root, which is what makes the client test verifiable from our
+side — a client cannot fabricate a line in that file. The default root is
+`~/.jarvis-v2/nexus-sandbox/`, deliberately **not** under `state/`. Seven
+tests, including the source-level assertion that the module references no house
+import and no `subprocess`/`sqlite3`.
+
+**Tunnel client installed, verified, not activated.**
+`tunnel-client v0.0.21+714f2d67…` was downloaded from the official release and
+its sha256 matched the published `SHA256SUMS.txt`
+(`9e91a539e3ae…` for `tunnel-client-v0.0.21-linux-amd64.zip`) before
+installation to `~/.local/opt/tunnel-client/`. `scripts/tunnel-client.service`
+is written but **not enabled**: it uses `DynamicUser=yes` (no standing account),
+`LoadCredential=` for the runtime key (the secret never appears in the unit, the
+environment or the process list), health on loopback with `--health.url-file`,
+and `--require-control-plane-poll` as the readiness criterion. Starting it needs
+a tunnel id and a runtime API key with *Tunnels Read + Use*, neither of which
+exists in this container.
+
+**Two practical blockers met on CT105:** `unzip` is not installed (the archive
+was extracted with `python3 -m zipfile`), and `conda` is not on the non-login
+PATH (the interpreter was called at its absolute path).

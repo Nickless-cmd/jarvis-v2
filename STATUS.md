@@ -1147,3 +1147,14 @@ Genstarten kørte 18:08:45/18:08:46 efter `294b4d1a0`; begge moduler er nu samme
 - **Verification:** 36 tests in the transport suite, 219 across the session and MCP suites.
 - **Pre-existing failure registered, not hidden:** `test_sidst_aktive_samtale_ejer.py::test_post_referat_med_tomt_sessionopslag_skriver_intet` fails on clean HEAD too (`side-ad5475f029`).
 - **A3 still open:** role plus uid is not a mandate; no actor attribution; Claude/Codex paths unidentified. Mixed-revision risk is now `side-a9f749cf4a` — measured that both processes run from the worktree.
+
+### Object scope, second pass (2/12, after `ab41c2a47598`)
+
+- **The MCP gate was stricter than the house.** `maa_laese_session` compared uid to the owner stamp with raw equality; `list_chat_sessions` and `maa_tilgaa_session` both resolve ownership through `arbejdsrum_for`. A member could see and open a session in the web UI but was denied over MCP — same object, two rules. Now reuses `ejerstempel_tilhoerer_bruger`.
+- **The legacy fallback is now discriminated.** `s-legacy` (empty stamp, one known user message) is listed *and* opened by `mikkel`, denied to `bjorn`; `s-ustemplet` (empty stamp, no messages) is owner-only. Same empty stamp, opposite outcome. `s-auto` (stamped, no messages) is separated from a genuinely unstamped autonomous session.
+- **What actually separates the two cases:** no column does. Both are empty stamps; the difference is whether an owner can be *derived* from a user message. That is now the stated contract, not an accident of `get_session_owner()`.
+- **The existence oracle is closed.** One fixed external string for every denial, existing or not; the concrete reason stays in the `mcp_session_denied` audit line. Test compares the whole payload, and covers the resource path too.
+- **Transport failure is no longer success.** `"error" not in (svar or {})` made `None` look like access. `_udfald` now separates `transport` / `protokol` / `afvist` / `tilladt`.
+- **Negative control run:** restoring the old error text makes both oracle tests fail with exactly the two leaking strings.
+- **Verification:** 40 tests in the transport suite, 106 across MCP and session suites.
+- **Process incident:** commit `ec0b71186` was created by a *different session* (`Run-ID manual-20261202T173202Z-18a532e1`) and its `git add -A` swept up all four files of this work under a message about the mandate boundary. Changes intact and pushed, but `git log` does not lead to them. Shared worktree, no reservation — same shape as the mixed-revision risk.

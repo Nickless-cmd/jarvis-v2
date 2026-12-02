@@ -1158,3 +1158,11 @@ Genstarten kørte 18:08:45/18:08:46 efter `294b4d1a0`; begge moduler er nu samme
 - **Negative control run:** restoring the old error text makes both oracle tests fail with exactly the two leaking strings.
 - **Verification:** 40 tests in the transport suite, 106 across MCP and session suites.
 - **Process incident:** commit `ec0b71186` was created by a *different session* (`Run-ID manual-20261202T173202Z-18a532e1`) and its `git add -A` swept up all four files of this work under a message about the mandate boundary. Changes intact and pushed, but `git log` does not lead to them. Shared worktree, no reservation — same shape as the mixed-revision risk.
+
+### Object contract verified in drift (2/12, after `d30a62352`)
+
+- **Revision identity measured, not inferred.** Process start `18:34:47`/`18:34:48`; commit `d30a62352` at `18:33:50`; all three source files and their `.pyc` predate the process start. The mixed-revision condition that caused the earlier regression is therefore excluded — this is the check that must accompany any "live" claim.
+- **Six controls through the real transport:** owner lists 5 sessions; owner opens a session owned by the Discord id `1246415163603816499` (the alias path, which the old raw-equality gate would have denied); member is denied on that same session; member gets an *identical* payload for an existing and an invented id; the unstamped autonomous session `auto-work-20261202` is denied to member; the resource path returns identical 50-character payloads for existing and invented.
+- **The oracle controls are discriminating because the payloads are equal** — the denial does not disclose existence.
+- **Honest limit:** the live controls read the live database and create nothing, so they cannot show a member listing its *own* session there (`mikkel` owns zero). That case is covered by the isolated harness (`s-mikkel`) with a positive control that requires real data. The live measurement proves the deployed code enforces the contract; the harness proves the contract discriminates.
+- **A3 remains open.** Role plus uid is not a mandate; no actor attribution; Claude/Codex connection paths still unidentified.

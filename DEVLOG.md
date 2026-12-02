@@ -2844,3 +2844,26 @@ GPT's review of `ab41c2a47598` found four residual details. Three were real defe
 **Verification.** 40 tests in the transport suite, 106 across the MCP and session suites. The two oracle tests were run against the restored old behaviour first and failed there — they are not green because they measure nothing.
 
 **A process incident, recorded rather than smoothed over.** While this work was in the working tree, commit `ec0b71186` (18:32:02) was created by a **different session** (`Run-ID manual-20261202T173202Z-18a532e1`) under a message about the mandate boundary. Its `git add -A` swept up all four of my files. The changes are intact and pushed — but they sit under a commit message that does not mention MCP authorization, so `git log` will not lead a future reader to them. That is the cost of two sessions committing into one worktree, and it is the same shape as the mixed-revision risk: a shared mutable surface, no reservation.
+
+### 2026-12-02 — Object contract verified in the running process
+
+The object contract is no longer only "implemented, tested, committed, pushed". It was measured against the live process through the real transport, with discriminating data.
+
+**Revision identity, measured rather than inferred.** Process start `18:34:47` (api) and `18:34:48` (runtime); commit `d30a62352` at `18:33:50`; the three source files carry mtimes `18:23:30`–`18:31:57` and their `.pyc` files `18:24:37`–`18:32:03`. Every artefact predates the process start, so the mixed-revision condition that caused the earlier regression cannot be present here. That is the check that must accompany any claim of "live", because the previous incident proved process start alone says nothing about which code was imported.
+
+**Six controls, all through `http://127.0.0.1:8080/mcp/`:**
+
+| control | principal | measured |
+|---|---|---|
+| positive list | owner (`bjorn`) | 5 sessions returned |
+| alias path | owner (`bjorn`) | opens a session owned by the Discord id `1246415163603816499` — `session_id`, `title`, `messages`, no error |
+| negative open | member (`mikkel`) | denied on that same session |
+| existence oracle | member | identical payload for the existing session and an invented id |
+| unstamped autonomous | member | denied (`auto-work-20261202`, empty owner stamp) |
+| resource oracle | member | identical payload, both 50 characters |
+
+The alias control is the one that matters for the fix above: `arbejdsrum_for` resolves a Discord id to the user's workspace, so `1246415163603816499` and `bjorn` are one owner to the house contract. The running gate now agrees — it opens the session. Before the fix it compared raw equality and would have denied.
+
+The oracle controls are discriminating because the payloads are *equal*: the denial does not disclose whether the object exists. That is what the fixed string is for.
+
+**Honest limit.** These controls exercise the live database read-only. They do not create sessions, so they cannot show a member listing a session it owns in production — `mikkel` owns zero sessions there. That case is covered by the isolated harness (`s-mikkel`), where the positive control requires real data. The live measurement establishes that the deployed code enforces the contract; the harness establishes that the contract discriminates. Both are needed and neither replaces the other.

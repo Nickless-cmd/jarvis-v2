@@ -57,3 +57,17 @@ describe('markdownBlokke: blokopdelt parsing er semantisk identisk med hel parsi
     })
   }
 })
+
+/** Målt 2/12-2026: af 15.524 assistentsvar i `chat_messages` har PRÆCIS ÉT en
+ *  fodnote-definition (id=219772) — det er den eneste kørsel hvor filteret kan
+ *  gøre noget overhovedet. Derfor måles her på RENDER, ikke på proxyen
+ *  `blokEjerNoter`, som tæller 2 «ejere» fordi den også matcher `[^1]:` inde i
+ *  inline-kode. Sektionen findes ÉN gang begge veje. Placeringen afviger
+ *  bevidst uafprøvet: hel-render lægger den til sidst, blok-render lige efter
+ *  den citerende blok. */
+test('virkelig kørsel: fodnote-sektionen findes præcis én gang, også blok-opdelt', () => {
+  const md = 'Tekst[^1].\n\n---\n\n`[^1]:` er definitionen.\n\n[^1]: note her\n'
+  const antal = (h: string) => (h.match(/data-footnotes/g) ?? []).length
+  expect(antal(HEL(md))).toBe(1)
+  expect(antal(BLOK(md))).toBe(1)
+})

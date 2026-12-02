@@ -2963,3 +2963,25 @@ The restart ran at **19:37:17 / 19:37:24** on HEAD `0d1598253`; all contract-bea
 **Object denial is two records, not one.** The `tool.mcp_denied` payload carries `stage: "object"` (the object decision); the actor carries `stage: "capability"` (the capability decision). Read together they say *capability granted, object denied*. Read alone, the actor on a `denied` event says `authorized` — a readability hazard worth naming, but it is the contract the test at `test_mcp_real_transport_a1.py:1334` asserts (`payload.stage == "object"`), so it is not changed here.
 
 **Consequence:** the actor persistence is delivered. `events.actor_json` is written by the live writer thread for every call that passes through the MCP transport, and every denial — capability or object — carries the verified principal.
+
+## 2026-12-02 — A3 principal mandate: runtime authority is not transport access
+
+`jarvis_chat` authorised `chat.run` on the **role** in the capability gate and then handed the call to `start_visible_run(approval_mode="trust")`. `trust` becomes `trust_all=True` (`visible_runs.py:1194`), which auto-approves every tool call inside the run. A principal's transport access therefore became runtime authority: a `member` token could start a run that executed owner-level tools with no approval. Two further holes sat in the same function — `_MCP_SESSION_ID` was a module global shared by every principal, and a client-supplied `session_id` went straight into the run with no object check.
+
+**New contract — `core/services/principal_mandate.py`.** A mandate is data: `runtime_authority` (`none`/`ask`/`trust`), `delegation` (`none`/`read-only`/`any`), `max_side_effect` on the existing `SIDE_EFFECT_LEVELS` scale from `core/runtime/db_agent_mandate.py`, and an optional capability narrowing. A role is a **ceiling, not a starting point**: `resolve()` intersects the role default with an explicit mandate, so an entry in the table can narrow an owner but cannot promote a guest. Absent principal, unknown role, or `none` authority → `None`, and `jarvis_chat` raises before a run exists. There is no fallback to `owner` and no fallback to `trust_all`.
+
+**Reuse, not a competing register.** `agent_assignment_mandates` (482 rows live) stays the authority for an agent's own assignment. `may_delegate_to()` compares the agent mandate's `granted_side_effect` against the principal's `max_side_effect` on the same scale, so a principal with a `read` ceiling cannot start an agent that writes, and an assignment without a declared ceiling is refused.
+
+**Three holes closed in `jarvis_chat`:**
+
+- Runtime authority comes from the mandate (`approval_mode=_approval`), not a hardcoded `"trust"`.
+- The default MCP session is per principal (`_MCP_SESSION_IDS[uid]`), stamped with the principal as owner at creation, so two principals cannot share a conversation by leaving `session_id` empty.
+- A client-supplied `session_id` passes `_samtale_adgang()` before use — the house's authoritative ownership contract, not a new one. A denial publishes `tool.mcp_denied` with `stage="mandate"` or `stage="object"`.
+
+**`force_user_id` is identity propagation, not authority propagation.** It binds the run's workspace context to the principal so `operator_*` and workspace-scoped tools do not fall back to the owner mid-run. The authority was decided before the hand-over.
+
+**Negative control.** Reinstating the old behaviour (shared global session, no principal check) fails two of the fourteen new controls: two principals received the same session id (`'chat-0' != 'chat-0'`), and `jarvis_chat` started a visible run instead of raising. 14 new controls, 72 neighbouring tests and 56 transport tests green.
+
+**Measured client paths — there are none.** `jarvis_chat` has **0 calls** in the entire event history. Claude's config (`~/.claude.json`) lists only `plugin:claude-mem:mcp-search`; Codex's (`~/.codex/config.toml`) lists only `node_repl`. Neither connects to this MCP server. The 28 `jarvis_memory_write` and 14 `jarvis_central_command` calls in the event log all carry `actor_json = NULL` and cluster in the 16:42–16:48 window on 2/12 — consistent with my own verification runs, but I cannot prove that, so it stays an open question rather than a conclusion.
+
+**Still open in A3:** revocation must be re-validated *during* execution, not only at hand-over; the initiator/delegator/executor split is modelled in this contract's terms but not yet persisted into Event Lineage; and no external principal exists to test against until Nexus' first slice.

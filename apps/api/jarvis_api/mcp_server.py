@@ -174,20 +174,67 @@ def jarvis_chat(message: str, session_id: str = "") -> str:
     """Send a message to Jarvis through his visible run pipeline.
 
     He reflects, updates state, builds memory. Returns his response.
-    If no session_id, uses or creates a default MCP session.
+    If no session_id, uses or creates a default MCP session for THIS principal.
     """
     event_bus.publish(
         "tool.mcp_invoked", {"tool": "jarvis_chat", "message": message[:200]}
     )
 
-    if not session_id:
-        session_id = _get_or_create_mcp_session()
+    # RUNTIME-MYNDIGHED ER IKKE TRANSPORTADGANG (målt 2/12-2026, GPT's
+    # gennemgang af 4138f67f6b44). Gaten har allerede afgjort at principalen
+    # må KALDE `jarvis_chat`. Det siger intet om med hvilken myndighed det run
+    # værktøjet starter, må udføres. Her stod `approval_mode="trust"` hardcoded,
+    # og `trust` bliver til `trust_all=True` i pipelinen: hvert værktøjskald i
+    # runnet blev auto-godkendt, uanset hvem der startede det.
+    from core.services.principal_mandate import resolve as _resolve_mandat
+    from core.services.principal_mandate import runtime_authority as _runtime_myndighed
+
+    _uid, _rolle = _principal_fra_request()
+    _mandat = _resolve_mandat(_uid, _rolle)
+    if _mandat is None:
+        # Fail-closed. Der findes ingen fallback til owner og ingen til
+        # trust_all: en uidentificeret eller ukendt principal må ikke arve
+        # myndighed ved at være uidentificeret.
+        _publicer_afvisning(
+            "tool", "jarvis_chat", "ingen principal-mandat", stage="mandate"
+        )
+        raise _afvis("ingen principal-mandat for denne principal")
+
+    _approval = _runtime_myndighed(_mandat)
+    if not _approval:
+        _publicer_afvisning(
+            "tool",
+            "jarvis_chat",
+            f"runtime-myndighed «{_mandat.get('runtime_authority')}»",
+            stage="mandate",
+        )
+        raise _afvis("principalens mandat tillader ikke at starte et run")
+
+    if session_id:
+        # OBJEKTKONTROLLEN HØRER HER. Uden den kunne en principal der kender en
+        # anden principals session-id fortsætte den samtale — læse dens
+        # historik, skrive i den og arve dens kontekst. `_samtale_adgang` er
+        # husets autoritative ejerskabskontrakt og genbruges frem for en ny.
+        _tilladt, _grund = _samtale_adgang(session_id)
+        if not _tilladt:
+            logger.warning(
+                "mcp_chat_denied session=%s principal=%s grund=%s",
+                session_id, _uid, _grund,
+            )
+            _publicer_afvisning("tool", "jarvis_chat", _grund, stage="object")
+            raise _afvis(_AFVISNING_UDEN_ADGANG)
+    else:
+        session_id = _get_or_create_mcp_session(str(_uid))
 
     # Delegate to the full visible-run pipeline so tool calls actually execute.
     # Calling execute_visible_model directly would bypass the agentic loop in
     # visible_runs._stream_visible_run — the same gap that broke opencode
-    # before commit 41582a5. Tools auto-approve here because MCP transport
-    # has no approval UI; risky tools still hit the policy gate downstream.
+    # before commit 41582a5.
+    #
+    # `force_user_id` er IDENTITETSPROPAGERING, ikke autorisationspropagering:
+    # den binder runnets workspace-kontekst til principalen, så operator_* og
+    # workspace-scoped værktøjer ikke falder tilbage til ejeren midt i runnet.
+    # Selve myndigheden er allerede afgjort ovenfor gennem `_approval`.
     import asyncio
     import json as _json
 
@@ -199,7 +246,9 @@ def jarvis_chat(message: str, session_id: str = "") -> str:
         agen = start_visible_run(
             message=message,
             session_id=session_id,
-            approval_mode="trust",
+            approval_mode=_approval,
+            force_user_id=str(_uid),
+            origin="mcp",
         ).__aiter__()
         while True:
             try:
@@ -284,7 +333,15 @@ def resource_chat_session(session_id: str) -> str:
 # Helpers
 # ---------------------------------------------------------------------------
 
-_MCP_SESSION_ID: str | None = None
+# Én MCP-samtale pr. PRINCIPAL — ikke én pr. proces.
+#
+# Målt 2/12-2026 (GPT's gennemgang af 4138f67f6b44): `_MCP_SESSION_ID` var en
+# modul-global. To principaler der kaldte `jarvis_chat` uden `session_id` fik
+# dermed SAMME samtale, samme historik og samme kontekst — og den principal der
+# tilfældigvis kaldte først bestemte hvilken. Nøglen er nu den verificerede
+# principal, så en member ikke kan lande i ejerens samtale ved at lade feltet
+# stå tomt.
+_MCP_SESSION_IDS: dict[str, str] = {}
 
 # Én fast ekstern tekst for «du har ikke adgang til denne samtale» — uanset om
 # den findes og tilhører en anden, eller slet ikke findes. Den konkrete grund
@@ -293,20 +350,39 @@ _MCP_SESSION_ID: str | None = None
 _AFVISNING_UDEN_ADGANG = "ikke autoriseret eller ukendt samtale"
 
 
-def _get_or_create_mcp_session() -> str:
-    """Return or create a persistent MCP chat session."""
-    global _MCP_SESSION_ID
-    if _MCP_SESSION_ID:
-        session = get_chat_session(_MCP_SESSION_ID)
-        if session is not None:
-            return _MCP_SESSION_ID
+def _get_or_create_mcp_session(principal_id: str) -> str:
+    """Return or create THIS principal's persistent MCP chat session.
+
+    Samtalen stemples med principalen ved oprettelsen, så `get_session_owner`
+    svarer med samme identitet som `_samtale_adgang` senere kontrollerer.
+    `create_chat_session` læser `current_user_id()` fra workspace-konteksten;
+    uden den binding ville rækken få et tomt ejerstempel og blive «kun owner»
+    i gaten — principalen kunne så ikke åbne sin EGEN samtale.
+    """
+    uid = str(principal_id or "").strip()
+    if not uid:
+        raise ValueError("MCP-samtale kræver en verificeret principal")
+    sid = _MCP_SESSION_IDS.get(uid)
+    if sid and get_chat_session(sid) is not None:
+        return sid
 
     from datetime import UTC, datetime
 
+    from core.identity.session_access import arbejdsrum_for
+    from core.identity.workspace_context import reset_context, set_context
+
     title = f"MCP — {datetime.now(UTC).strftime('%Y-%m-%d %H:%M')}"
-    session = create_chat_session(title=title)
-    _MCP_SESSION_ID = str(session.get("id") or session.get("session_id", ""))
-    return _MCP_SESSION_ID
+    token = set_context(
+        workspace_name=arbejdsrum_for(uid) or "public",
+        user_id=uid,
+        channel="mcp",
+    )
+    try:
+        session = create_chat_session(title=title)
+    finally:
+        reset_context(token)
+    _MCP_SESSION_IDS[uid] = str(session.get("id") or session.get("session_id", ""))
+    return _MCP_SESSION_IDS[uid]
 
 
 # ---------------------------------------------------------------------------

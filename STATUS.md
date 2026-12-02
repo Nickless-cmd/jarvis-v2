@@ -1212,3 +1212,15 @@ Genstarten kørte 18:08:45/18:08:46 efter `294b4d1a0`; begge moduler er nu samme
 - **Concurrency:** owner and member calling simultaneously produced two rows with distinct principals — no context inheritance.
 - **History:** 0 of 1,059,683 pre-existing rows carry an actor; new runtime events without an external principal stay `NULL`. No invented attribution.
 - **Still open in A3:** the transport boundary does not carry the mandate. `jarvis_chat` authorizes `chat.run` by role, then hands off to `start_visible_run(approval_mode="trust")` without passing the principal — trust follows the transport, not the actor. That is the next contract to close.
+
+### Principal mandate — runtime authority separated (2/12-2026)
+
+- **Trust no longer follows the transport.** `jarvis_chat` took `approval_mode="trust"` hardcoded; `trust` becomes `trust_all=True`, auto-approving every tool call in the run. The approval mode now comes from the principal's mandate (`core/services/principal_mandate.py`).
+- **A role is a ceiling.** `resolve()` intersects the role default with an explicit mandate, so a mandate can narrow an owner but cannot promote a guest. No principal, unknown role, or `none` authority → deny before a run exists. No fallback to `owner`, no fallback to `trust_all`.
+- **Delegation is bounded.** `may_delegate_to()` compares an agent assignment's `granted_side_effect` against the principal's `max_side_effect` on the existing `SIDE_EFFECT_LEVELS` scale. An assignment without a declared ceiling is refused.
+- **Default MCP session is per principal.** `_MCP_SESSION_ID` was a module global shared by every principal; it is now `_MCP_SESSION_IDS[uid]`, and a new session is stamped with the principal as owner so `get_session_owner()` and `_samtale_adgang()` agree.
+- **Object check on a supplied `session_id`.** A client-supplied session id passes the house's authoritative ownership contract before it is used.
+- **`force_user_id` carries identity, not authority.** It stops `operator_*` and workspace-scoped tools from falling back to the owner mid-run; authority was decided before hand-over.
+- **Verification:** 14 new discriminating controls, 72 neighbouring tests, 56 transport tests. Negative control: reinstating the old behaviour fails the shared-session and no-principal controls.
+- **Measured: no existing client uses this surface.** `jarvis_chat` has 0 calls in the entire event history; Claude's config lists only `claude-mem:mcp-search`, Codex's only `node_repl`. Nothing is migrated and nothing is regressed.
+- **Still open in A3:** re-validation during execution (not only at hand-over), the initiator/delegator/executor split in Event Lineage, and revocation semantics under a live session.

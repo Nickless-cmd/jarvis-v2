@@ -283,6 +283,19 @@ _A/B: koster det noget at lade mellem-runderne vaere uden raesonnering?_
 | function | `runder_pr_run_pr_dag` | `(arm, *, min_runs=…)` | Dagsserien for én arm. Dage med for faa runs udelades — én run paa en | [src](../../../scripts/maal_raesonnering_ab.py#L104) |
 | function | `main` | `()` | — | [src](../../../scripts/maal_raesonnering_ab.py#L115) |
 
+## `scripts/maal_synteser.py`
+_Mål formen på mellemregningerne — referat eller beslutning._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| class | `Maaling` | `` | — | [src](../../../scripts/maal_synteser.py#L74) |
+| method | `Maaling.som_dict` | `(self)` | — | [src](../../../scripts/maal_synteser.py#L82) |
+| function | `_foerste_saetning` | `(text)` | — | [src](../../../scripts/maal_synteser.py#L95) |
+| function | `klassificer` | `(text)` | `referat`, `beslutning` eller `ukendt` — heuristik på første sætning. | [src](../../../scripts/maal_synteser.py#L103) |
+| function | `_mellemregninger` | `(limit, siden)` | Tekstblokke der ligger FØR et værktøjskald — samme definition som Desk. | [src](../../../scripts/maal_synteser.py#L117) |
+| function | `maal` | `(tekster)` | — | [src](../../../scripts/maal_synteser.py#L148) |
+| function | `main` | `()` | — | [src](../../../scripts/maal_synteser.py#L163) |
+
 ## `scripts/maal_vaerktoejer_pr_runde.py`
 _Vaerktoejer pr. agentisk runde — dagsserie._
 
@@ -436,13 +449,4 @@ _Dry-run/apply the explicit legacy identity bridge required by Routines._
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
 | function | `main` | `()` | — | [src](../../../scripts/migrate_routine_identities.py#L14) |
-
-## `scripts/migrer_filer_per_bruger.py`
-_Flyt de gamle fælles filer ind i ejerens egen mappe._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_hash` | `(p)` | — | [src](../../../scripts/migrer_filer_per_bruger.py#L42) |
-| function | `find_ejer` | `()` | Ejerens workspace-navn. Tom streng når det ikke kan afgøres. | [src](../../../scripts/migrer_filer_per_bruger.py#L50) |
-| function | `migrer` | `(*, udfoer, ejer_ws=…)` | — | [src](../../../scripts/migrer_filer_per_bruger.py#L62) |
 

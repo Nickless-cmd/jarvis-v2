@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 10673/19394 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 10675/19400 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -39,12 +39,12 @@ Generated from source. 10673/19394 functions/methods documented (55%). The list 
 | `core.tools.claude_dispatch` | 10 | 37 | 27% |
 | `core.undo` | 2 | 18 | 11% |
 | `core.util` | 12 | 13 | 92% |
-| `scripts` | 367 | 732 | 50% |
+| `scripts` | 369 | 738 | 50% |
 | `scripts.acceptance` | 3 | 7 | 42% |
 | `scripts.diagnostics` | 1 | 7 | 14% |
 | `scripts.pipelines` | 64 | 83 | 77% |
 
-## Undocumented public functions (2700)
+## Undocumented public functions (2703)
 
 - `apps/api/jarvis_api/app.py` :: `create_app` (L236)
 - `apps/api/jarvis_api/middleware/anthropic_auth.py` :: `invalidate_cache` (L40)
@@ -2620,6 +2620,9 @@ Generated from source. 10673/19394 functions/methods documented (55%). The list 
 - `scripts/maal_indbakke.py` :: `maal` (L113)
 - `scripts/maal_indbakke.py` :: `main` (L214)
 - `scripts/maal_raesonnering_ab.py` :: `main` (L115)
+- `scripts/maal_synteser.py` :: `Maaling.som_dict` (L82)
+- `scripts/maal_synteser.py` :: `maal` (L148)
+- `scripts/maal_synteser.py` :: `main` (L163)
 - `scripts/maal_vaerktoejer_pr_runde.py` :: `main` (L83)
 - `scripts/maal_ventende_i_prompten.py` :: `main` (L252)
 - `scripts/maal_visuelle_svar.py` :: `i_alt` (L72)

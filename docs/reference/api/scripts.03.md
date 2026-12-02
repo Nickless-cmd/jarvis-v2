@@ -2,6 +2,15 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `scripts/migrer_filer_per_bruger.py`
+_Flyt de gamle fælles filer ind i ejerens egen mappe._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_hash` | `(p)` | — | [src](../../../scripts/migrer_filer_per_bruger.py#L42) |
+| function | `find_ejer` | `()` | Ejerens workspace-navn. Tom streng når det ikke kan afgøres. | [src](../../../scripts/migrer_filer_per_bruger.py#L50) |
+| function | `migrer` | `(*, udfoer, ejer_ws=…)` | — | [src](../../../scripts/migrer_filer_per_bruger.py#L62) |
+
 ## `scripts/migrer_shared_runtime_til_state_store.py`
 _Flyt seks moduler fra `shared/runtime/*.json` til `state_store`._
 
@@ -436,19 +445,4 @@ _Tænke-sprog A/B — snapshot og sammenligning (30/9-2026)._
 | function | `_fmt` | `(snap)` | — | [src](../../../scripts/think_language_ab.py#L141) |
 | function | `compare` | `(a, b)` | — | [src](../../../scripts/think_language_ab.py#L161) |
 | function | `main` | `()` | — | [src](../../../scripts/think_language_ab.py#L185) |
-
-## `scripts/tool_latency_report.py`
-_Read-only report for visible tool latency and prompt assembly cache behavior._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_number` | `(value)` | — | [src](../../../scripts/tool_latency_report.py#L25) |
-| function | `_percentile` | `(values, fraction)` | — | [src](../../../scripts/tool_latency_report.py#L31) |
-| function | `_stats` | `(values)` | — | [src](../../../scripts/tool_latency_report.py#L42) |
-| function | `_dominant_wait` | `(payload)` | — | [src](../../../scripts/tool_latency_report.py#L51) |
-| function | `aggregate` | `(events, *, slow_ms=…)` | Aggregate already-decoded event rows without changing runtime state. | [src](../../../scripts/tool_latency_report.py#L64) |
-| function | `load_events` | `(*, days, db_path=…)` | Read only the three report event kinds from a rolling UTC window. | [src](../../../scripts/tool_latency_report.py#L138) |
-| function | `_fmt_stats` | `(stats)` | — | [src](../../../scripts/tool_latency_report.py#L164) |
-| function | `_print_text` | `(report, *, days)` | — | [src](../../../scripts/tool_latency_report.py#L171) |
-| function | `main` | `()` | — | [src](../../../scripts/tool_latency_report.py#L185) |
 

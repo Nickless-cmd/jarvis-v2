@@ -3,7 +3,7 @@ import { Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-na
 import { AlertTriangle, CheckCircle2, CircleAlert, Info, MapPin } from 'lucide-react-native'
 import Svg, { Circle, Line, Polyline, Rect as SvgRect, Text as SvgText } from 'react-native-svg'
 import { useStyles, useTheme, type Theme } from '../theme/ThemeContext'
-import { WidgetPrompt } from './WidgetFlade'
+import { WidgetFlade, WidgetPrompt } from './WidgetFlade'
 import { beskrivUdfald, normalisérUdfald, type FladeUdfald } from '../lib/fladeHandling'
 import { FladeDeferredTurnContext } from '../lib/fladeDeferredTurn'
 import type { DeferredToolUdfald } from '../lib/fladeHandling'
@@ -42,6 +42,11 @@ export type NativeSpec =
   // `box` + katalogudvidelsen (14/11-2026). Samme fem typer som desk — og
   // samme krav: hver type SKAL have en gren i `jarvis_ui_guard.py`, ellers
   // erklaerer guarden den doed og fyrer et modelkald for at «rette» den.
+  // `html` (2/12-2026): et PAKKET dokument fra serveren — samme bytes som
+  // desk faar. Guarden pakker det med CSP, saa klienten skal blot vise det i
+  // en WebView. Uden denne gren forsvandt fladen paa telefonen mens den
+  // virkede i desk, og det er praecis den slags divergens typen skal forhindre.
+  | { type: 'html'; title: string; html: string }
   | { type: 'box'; title: string; children: NativeSpec[]; retning: 'kolonne' | 'raekke' | 'grid' }
   | { type: 'keyvalue'; title: string; items: Array<{ key: string; value: string; detail: string }> }
   | { type: 'progress'; title: string; items: Array<{ label: string; value: number; max: number; detail: string }> }
@@ -380,6 +385,14 @@ function parseNodeObj(raw: Json, depth: number): NativeSpec | null {
       return { label, status, bevis: text(x.bevis, 300) }
     }).filter((x): x is NonNullable<typeof x> => Boolean(x))
     return items.length ? { type, title, items } : null
+  }
+  if (type === 'html') {
+    // Dokumentet er ALLEREDE pakket af serveren (`widget_dokument.pak` med
+    // CSP og doctype). Vi pakker ikke igen her — vi afviser kun det der ikke
+    // kan vises, saa en tom eller absurd stor blok ikke giver en tavs ramme.
+    const dokument = text(raw.html, 400_000)
+    if (!dokument.trim()) return null
+    return { type, title, html: dokument }
   }
   return null
 }
@@ -738,6 +751,13 @@ function FladeNode({ spec }: { spec: NativeSpec }) {
         {`Klemt til rammen: ${justerede.join(' · ')}`}
       </Text>}
     </View>
+  }
+  if (spec.type === 'html') {
+    // (2/12-2026) Et pakket dokument fra serveren. `WidgetFlade` ER den
+    // sandkasse der allerede findes paa telefonen: egen CSP fra serveren,
+    // `originWhitelist={[]}`, ingen baseUrl og intet token i WebView'en.
+    // Vi bygger ikke en anden vej — vi kalder den der er maalt.
+    return <WidgetFlade html={spec.html} titel={spec.title} />
   }
   if (spec.type === 'table') {
     // Sorteringen er LOKAL (14/11-2026): et tryk paa en kolonne aendrer kun

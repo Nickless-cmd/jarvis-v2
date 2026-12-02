@@ -635,12 +635,68 @@ function FladeNode({ spec }: { spec: NativeSpec }) {
       const v = kontrolVaerdier[f.bind]
       kontekst[f.bind] = typeof v === 'number' ? v : f.value
     }
-    const talAf = (s: string, fallback: number): number => {
-      if (!s) return fallback
-      const r = interpolérUdtryk(s, kontekst).tekst
-      const n = Number(String(r).replace(',', '.'))
-      return Number.isFinite(n) ? n : fallback
+    // DYNAMISK POLITIK — ordret den samme som i desk: et udtryk der REGNER,
+    // men lander uden for rammen, klemmes ind i den; et udtryk der IKKE kan
+    // regnes, tegnes ikke og meldes synligt. `data-justeret` findes ikke i
+    // React Native, så klemningen meldes i noten nedenfor i stedet for på
+    // elementet — samme information, forskellig bærer.
+    type Laest = { vaerdi: number; justeret: boolean; fejl: string }
+    const laes = (s: string, lav: number, hoej: number, navn: string, standard: number): Laest => {
+      if (!s) return { vaerdi: standard, justeret: false, fejl: '' }
+      const r = interpolérUdtryk(s, kontekst)
+      // Evaluatoren DEGRADERER selv — fx bliver `10 / (effekt - 100)` til 0 med
+      // advarslen «"/" med nul — brugt som 0». Læste jeg kun `tekst`, ville
+      // formen blive tegnet med en OPFUNDET værdi, og det er netop den tavse
+      // fallback politikken forbyder. En advarsel er derfor en fejl her.
+      if (r.advarsler.length) return { vaerdi: standard, justeret: false, fejl: `${navn}: ${r.advarsler[0]}` }
+      const n = Number(String(r.tekst).replace(',', '.'))
+      if (!Number.isFinite(n)) return { vaerdi: standard, justeret: false, fejl: navn }
+      if (n < lav || n > hoej) return { vaerdi: Math.min(hoej, Math.max(lav, n)), justeret: true, fejl: '' }
+      return { vaerdi: n, justeret: false, fejl: '' }
     }
+    // Regnet FØR det tegnes, så et fejlet element kan udelades uden at
+    // efterlade et hul i rækkefølgen. `i` er den oprindelige indeksværdi og
+    // bruges som `key`, så en nabos node bevarer sin identitet når en anden
+    // elements værdi ændrer sig.
+    const tegnede: ReactNode[] = []
+    const fejlede: string[] = []
+    const justerede: string[] = []
+    spec.elements.forEach((el, i) => {
+      const x = laes(el.x, 0, 100, `x (element ${i + 1})`, 0)
+      const y = laes(el.y, 0, 100, `y (element ${i + 1})`, 0)
+      const w = laes(el.w, 0, 100, `w (element ${i + 1})`, 0)
+      const h = laes(el.h, 0, 100, `h (element ${i + 1})`, 0)
+      const r = laes(el.r, 0, 100, `r (element ${i + 1})`, 0)
+      const hue = laes(el.hue, 0, 360, `hue (element ${i + 1})`, 210)
+      const op = laes(el.opacity, 0, 1, `opacity (element ${i + 1})`, 1)
+      const fejl = [x, y, w, h, r, hue, op].map((t) => t.fejl).filter(Boolean)
+      if (fejl.length) { fejlede.push(...fejl); return }
+      const justeret = [
+        ['x', x], ['y', y], ['w', w], ['h', h], ['r', r], ['hue', hue], ['opacity', op],
+      ].filter(([, t]) => (t as Laest).justeret).map(([navn]) => navn).join(' ')
+      if (justeret) justerede.push(`element ${i + 1}: ${justeret}`)
+      const farve = `hsl(${Math.round(hue.vaerdi)}, 70%, 55%)`
+      const opac = op.vaerdi
+      if (el.kind === 'rect') {
+        tegnede.push(<SvgRect key={i} x={x.vaerdi} y={y.vaerdi} width={w.vaerdi} height={h.vaerdi}
+          rx={1} fill={farve} opacity={opac} />)
+        return
+      }
+      if (el.kind === 'circle') {
+        tegnede.push(<Circle key={i} cx={x.vaerdi} cy={y.vaerdi} r={r.vaerdi}
+          fill={farve} opacity={opac} />)
+        return
+      }
+      if (el.kind === 'line') {
+        tegnede.push(<Line key={i} x1={x.vaerdi} y1={y.vaerdi} x2={x.vaerdi + w.vaerdi}
+          y2={y.vaerdi + h.vaerdi} stroke={farve} strokeWidth={0.8} opacity={opac} />)
+        return
+      }
+      tegnede.push(<SvgText key={i} x={x.vaerdi} y={y.vaerdi} fill={farve}
+        fontSize={Math.max(2.5, Math.min(7, r.vaerdi || 4))} opacity={opac}>
+        {interpolérUdtryk(el.label, kontekst).tekst}
+      </SvgText>)
+    })
     return <View style={styles.controlFelter}>
       {heading}
       {spec.fields.map((f, i) => {
@@ -671,30 +727,16 @@ function FladeNode({ spec }: { spec: NativeSpec }) {
         )
       })}
       <Svg width="100%" height={220} viewBox="0 0 100 100">
-        {spec.elements.map((el, i) => {
-          const x = talAf(el.x, 0)
-          const y = talAf(el.y, 0)
-          const w = Math.max(0, talAf(el.w, 0))
-          const h = Math.max(0, talAf(el.h, 0))
-          const r = Math.max(0, talAf(el.r, 0))
-          const hue = talAf(el.hue, 210)
-          const op = Math.max(0, Math.min(1, talAf(el.opacity, 1)))
-          const farve = `hsl(${Math.round(hue)}, 70%, 55%)`
-          if (el.kind === 'rect') {
-            return <SvgRect key={i} x={x} y={y} width={w} height={h} rx={1} fill={farve} opacity={op} />
-          }
-          if (el.kind === 'circle') {
-            return <Circle key={i} cx={x} cy={y} r={r} fill={farve} opacity={op} />
-          }
-          if (el.kind === 'line') {
-            return <Line key={i} x1={x} y1={y} x2={x + w} y2={y + h} stroke={farve} strokeWidth={0.8} opacity={op} />
-          }
-          return <SvgText key={i} x={x} y={y} fill={farve} opacity={op}
-            fontSize={Math.max(2.5, Math.min(7, r || 4))}>
-            {interpolérUdtryk(el.label, kontekst).tekst}
-          </SvgText>
-        })}
+        {tegnede}
       </Svg>
+      {fejlede.length > 0 && <Text style={styles.muted} accessibilityRole="text">
+        {fejlede.length === 1
+          ? `Et element kan ikke beregnes ved denne værdi: ${fejlede[0]}`
+          : `${fejlede.length} elementer kan ikke beregnes ved denne værdi: ${fejlede.join(', ')}`}
+      </Text>}
+      {justerede.length > 0 && <Text style={styles.muted} accessibilityRole="text">
+        {`Klemt til rammen: ${justerede.join(' · ')}`}
+      </Text>}
     </View>
   }
   if (spec.type === 'table') {

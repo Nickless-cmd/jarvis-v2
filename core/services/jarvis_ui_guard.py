@@ -120,6 +120,55 @@ def _scene_tal(
         return None, f"er {tal_v:g}, uden for {lo:g}–{hi:g}"
     return tal_v, ""
 
+
+def _scene_tilstande(
+    slidere: list[tuple[str, float, float, float]], *, trin: int = 5, loft: int = 64
+) -> list[dict[str, object]]:
+    """De tilstande sliderne kan NÅ — ikke kun den første.
+
+    (2/12-2026) En gyldig starttilstand er ikke bevis for en gyldig reaktiv
+    tilstand: ``{effekt * 2}`` med max=100 giver 80 ved start og 200 i det
+    øjeblik brugeren trækker slideren i bund. Guarden sampler derfor min, max,
+    start og mellemtrin for hver slider og måler hvert element i alle
+    kombinationer.
+
+    Produktet klippes ved ``loft``, men altid som første OG sidste halvdel, så
+    yderpunkterne — hvor rammen typisk sprænges — altid er med.
+    """
+    if not slidere:
+        return [{}]
+    akser: list[list[float]] = []
+    for _bind, lav, hoej, start in slidere:
+        punkter = {lav, hoej, min(hoej, max(lav, start))}
+        for i in range(trin):
+            punkter.add(lav + (hoej - lav) * i / (trin - 1))
+        akser.append(sorted(punkter))
+    ud: list[dict[str, object]] = [{}]
+    for (bind, _lav, _hoej, _start), punkter in zip(slidere, akser):
+        ud = [{**s, bind: p} for s in ud for p in punkter]
+        if len(ud) > loft:
+            halv = loft // 2
+            ud = ud[:halv] + ud[-halv:]
+    return ud
+
+
+def _scene_tilstand_tekst(tilstand: Mapping[str, object]) -> str:
+    return ", ".join(f"{k}={v:g}" for k, v in tilstand.items())
+
+
+def _scene_maal(
+    el: Mapping[str, object], felt: str, tilstande: list[dict[str, object]], *, lo: float, hi: float
+) -> str:
+    """Mål ét felt i HELE det rum sliderne kan nå. Tom streng = brugbar overalt."""
+    for tilstand in tilstande:
+        _v, grund = _scene_tal(el.get(felt), tilstand, lo=lo, hi=hi)
+        if not grund:
+            continue
+        if tilstand is tilstande[0]:
+            return grund
+        return f"{grund} ved {_scene_tilstand_tekst(tilstand)}"
+    return ""
+
 #: Lofterne for de typer der bærer børn. De SKAL stå her og ikke kun i
 #: rendereren: guarden erklærer en flade «ok» hvis den ikke kender loftet, og
 #: så klipper klienten børnene væk uden at nogen ser det. Tallene er de samme
@@ -918,7 +967,7 @@ def _diagnosticér(data: dict, dybde: int = 1) -> tuple[str, list[str]]:
         felter = data.get("fields") if isinstance(data.get("fields"), list) else []
         if len(felter) > _SCENE_MAX_FELTER:
             fejl.append(f"scene har {len(felter)} felter, kun {_SCENE_MAX_FELTER} vises")
-        scope: dict[str, object] = {}
+        slidere: list[tuple[str, float, float, float]] = []
         brugbare_felter = 0
         for i, x in enumerate(felter):
             if not isinstance(x, dict):
@@ -944,12 +993,19 @@ def _diagnosticér(data: dict, dybde: int = 1) -> tuple[str, list[str]]:
             start = x.get("value")
             if not _endeligt_tal(start):
                 start = min_v
-            scope[bind] = min(max_v, max(min_v, start))
+            start_tal = min(max_v, max(min_v, start))
+            slidere.append((bind, float(min_v), float(max_v), float(start_tal)))
             brugbare_felter += 1
         if not brugbare_felter:
             return "død", fejl or [
                 "scene har ingen brugbare slider-felter — uden state er der intet at drive"
             ]
+
+        # (2/12-2026, opfølgning) Guarden måler HELE det rum sliderne kan nå,
+        # ikke kun startværdien. `{effekt * 2}` med max=100 giver 80 ved start
+        # og 200 da brugeren trækker slideren i bund — en gyldig initialtilstand
+        # er ikke bevis for en gyldig reaktiv tilstand.
+        tilstande = _scene_tilstande(slidere)
 
         elementer = data.get("elements") if isinstance(data.get("elements"), list) else []
         if not elementer:
@@ -969,14 +1025,14 @@ def _diagnosticér(data: dict, dybde: int = 1) -> tuple[str, list[str]]:
                 continue
             ok_el = True
             for felt in _SCENE_GEOMETRI[art]:
-                _v, grund = _scene_tal(el.get(felt), scope, lo=0.0, hi=100.0)
+                grund = _scene_maal(el, felt, tilstande, lo=0.0, hi=100.0)
                 if grund:
                     fejl.append(f"scene element {i} ({art}) {felt}: {grund}")
                     ok_el = False
             for felt, lav, hoej in (("hue", 0.0, 360.0), ("opacity", 0.0, 1.0)):
                 if el.get(felt) is None:
                     continue
-                _v, grund = _scene_tal(el.get(felt), scope, lo=lav, hi=hoej)
+                grund = _scene_maal(el, felt, tilstande, lo=lav, hi=hoej)
                 if grund:
                     fejl.append(f"scene element {i} ({art}) {felt}: {grund}")
                     ok_el = False

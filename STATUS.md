@@ -1027,6 +1027,13 @@ requirement named.
 - Typefejl i `RaekkeTranskript.test.tsx:765` rettet (spread på union → id-parameter).
 - `observe_media` svarer `ok` for enkeltbilleder uden observationer eller billede — registreret som separat fejl, blokerer ikke visuel accept.
 
+### 2/12-2026 — scene: kontrakten holdt hele vejen
+- Guarden sampler slidernes HELE interval, ikke kun startværdien; fejlen navngiver tilstanden.
+- Dynamisk politik i begge klienter: klem + synlig markering, eller udeladelse + note. Ingen tavs fallback.
+- Evaluatorens division-med-nul (0 + advarsel) er nu en fejl i `scene`, ikke en opfundet værdi.
+- Bevis: 16 Python-tests, 6 klienttests (`NativeRichScene.test.tsx`), desk `tsc -b` rent.
+- **Åben grænse:** tilstanden er lokal til `FladeNode`; scenen deler state mellem sine egne egenskaber, ikke på tværs af komponenter.
+
 ## Code Mode Markdown (30/11-2026)
 
 - `bevarBlokke` → dokument-global AST. Fodnote-sektion ved dokumentets

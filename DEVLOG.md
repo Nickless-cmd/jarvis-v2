@@ -2499,3 +2499,36 @@ skærer resultatet ved topniveau og renderer hver gruppe med `toJsxRuntime` og
 de eksisterende `KOMPONENTER`. `rehypeKatex` kører dokument-globalt;
 `rehypeStreamingTextTail` kører kun på den levende gruppe. Chat Mode, pacing
 og reveal er urørte — performance-vagterne bruger ikke `bevarBlokke`.
+
+## 2026-12-02 — `scene`: reaktiv gyldighed, ikke kun initial gyldighed
+
+**Målt før rettelsen:** guarden validerede geometri-udtrykkene mod sliderens
+STARTVÆRDI. `{effekt * 2}` med max=100 gav 80 ved start og passerede; ved
+effekt=75 gav den 150, og klienten tegnede ud over rammen. En gyldig
+initialtilstand er ikke bevis for en gyldig reaktiv tilstand.
+
+**Guard.** `_scene_tilstande` sampler hele slidernes rum — min, max, start og
+mellemtrin, produktet klippet ved 64 med første OG sidste halvdel bevaret, så
+yderpunkterne altid er med. Hvert element måles i alle nåelige tilstande, og
+fejlbeskeden navngiver den FØRSTE tilstand hvor kontrakten brister.
+
+**Dynamisk politik, ordret den samme i desk og mobil.** (1) Et udtryk der
+regner, men sprænger rammen, klemmes ind i den og markeres: `data-justeret` på
+elementet i desk, en synlig note i begge klienter. (2) Et udtryk der ikke kan
+regnes, tegnes ikke, og fladen melder hvilket element og hvorfor. Ingen af
+delene er tavs.
+
+**Fundet undervejs — en ægte tavs fallback.** `udtryk.ts:415` gør division med
+nul til **0** og lægger advarslen «"/" med nul — brugt som 0» ved. Klienten
+læste kun `tekst`, så `{10 / (effekt - 100) + 50}` blev tegnet som 50 — en
+opfundet værdi præsenteret som en beregning. En advarsel fra evaluatoren er nu
+en fejl i `scene`-læsningen.
+
+**Bevis.** 16 Python-tests (4 nye for reaktiv gyldighed + projektionsvagten
+mod streaming-gaten), 6 nye klienttests i `NativeRichScene.test.tsx` der måler
+SVG-attributter før og efter en slider-interaktion, inklusive DOM-identitet.
+
+**Begrænsning, målt.** Tilstanden bor i `FladeNode` (`useState`), så scenen
+deler state mellem sine EGNE egenskaber — ikke på tværs af komponenter i et
+præsentationstræ. Udvidelsen er ét scope-lag over `FladeNode` som både
+`control` og `scene` læser, ikke en reaktiv motor pr. fladetype.

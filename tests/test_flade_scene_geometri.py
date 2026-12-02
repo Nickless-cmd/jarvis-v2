@@ -125,3 +125,79 @@ def test_normaliser_degraderer_doed_scene() -> None:
     tekst = '```jarvis-ui\n' + json.dumps(_scene(elements=[]), ensure_ascii=False) + "\n```"
     ud = normalisér(tekst)
     assert "```jarvis-ui" not in ud
+
+
+# --- reaktiv gyldighed (2/12-2026, opfølgning) -------------------------------
+#
+# Bjørns indvending: guarden målte kun STARTVÆRDIEN. `{effekt * 2}` med
+# max=100 giver 80 ved start og 200 da brugeren trækker slideren i bund — en
+# gyldig initialtilstand er ikke bevis for en gyldig reaktiv tilstand.
+#
+# Guarden sampler derfor hele det rum sliderne kan nå (min, max, start og
+# mellemtrin) og afviser et element der falder uden for rammen i NOGEN af dem.
+
+
+def test_udtryk_der_foerst_braekker_ved_max_afvises() -> None:
+    """Den målte fejl: gyldig ved 40, sprængt da slideren flyttes.
+
+    Guarden navngiver den FØRSTE tilstand hvor udtrykket falder uden for
+    rammen. For `{effekt * 2}` er det 75, ikke 100 — den tidligere tilstand er
+    den mest præcise besked, fordi det er der kontrakten brister."""
+    niveau, fejl = _diagnosticér(
+        _scene(elements=[{"kind": "rect", "x": 1, "y": 1, "w": "{effekt * 2}", "h": 5}])
+    )
+    assert niveau == "død", fejl
+    assert any("ved effekt=" in f and "ved effekt=40" not in f for f in fejl), fejl
+
+
+def test_udtryk_gyldigt_i_hele_sliderens_rum_accepteres() -> None:
+    """Modstykket: 0,6 × 100 = 60 holder hele vejen, så fladen skal bestå."""
+    niveau, fejl = _diagnosticér(
+        _scene(elements=[{"kind": "rect", "x": 1, "y": 1, "w": "{effekt * 0.6}", "h": 5}])
+    )
+    assert niveau == "ok", fejl
+
+
+def test_division_med_nul_ved_en_anden_tilstand_afvises() -> None:
+    """Ugyldig FØRST under interaktion: ved start er 10/(40-100)+50 = 49,8,
+    ved 100 divideres der med nul. Guarden skal finde den tilstand."""
+    niveau, fejl = _diagnosticér(
+        _scene(
+            elements=[
+                {"kind": "rect", "x": 1, "y": 1, "w": "{10 / (effekt - 100) + 50}", "h": 5}
+            ]
+        )
+    )
+    assert niveau == "død", fejl
+    assert any("ved effekt=100" in f for f in fejl), fejl
+
+
+def test_fejlen_nævner_tilstanden_ikke_kun_startvaerdien() -> None:
+    """En fejl uden tilstand er en fejl modellen ikke kan rette: den ser en
+    gyldig startværdi og et tal der ikke passer."""
+    _niveau, fejl = _diagnosticér(
+        _scene(elements=[{"kind": "circle", "x": 1, "y": 1, "r": "{effekt + 30}"}])
+    )
+    assert any("ved effekt=" in f for f in fejl), fejl
+
+
+def test_scene_er_samme_projektion_i_stream_og_persistens() -> None:
+    """Streamet, vist og persisteret skal være ÉN projektion — også for scene.
+
+    Gaten frigiver gennem samme ``normalisér`` som persistensen, så en scene må
+    ikke kunne se anderledes ud live end efter genindlæsning. Fences og JSON
+    rammes midt i med syv-tegns bidder.
+    """
+    import json
+
+    from core.services.flade_stream_gate import FladeReleaseGate
+
+    raa = "```jarvis-ui\n" + json.dumps(_scene(), ensure_ascii=False) + "\n```"
+    stream = FladeReleaseGate().feed(raa)
+    assert stream == normalisér(raa)
+    assert "```jarvis-ui" in stream
+
+    gate = FladeReleaseGate()
+    ud = "".join(gate.feed(raa[i:i + 7]) for i in range(0, len(raa), 7)) + gate.flush()
+    assert ud == stream
+    assert gate.degraderet == 0

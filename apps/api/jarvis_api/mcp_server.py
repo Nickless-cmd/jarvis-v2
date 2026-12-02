@@ -626,6 +626,42 @@ def nexus_inbox_post(
 
 
 @mcp.tool
+def nexus_events_emit_probe(principal_id: str = "external:chatgpt", correlation_id: str = "") -> str:
+    """OWNER ONLY. Emit one harmless transport-probe event (nexus.message.created) to an external Nexus principal.
+
+    The payload carries facts only (ids and a fixed sentence), never instructions: what the woken conversation does is set by
+    the subscription's own instructions. Reuse a `correlation_id` to retry safely (same id = same event). Follow it with
+    `nexus_events_status(correlation_id)`.
+    """
+    import time
+    import uuid
+
+    from core.services.nexus_events import emit as events_emit
+
+    cid = (correlation_id or "").strip() or "probe-" + uuid.uuid4().hex[:12]
+    created = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+    data = {"message_id": "probe_" + cid, "thread_id": "thr_probe", "message_type": "probe", "priority": "low",
+            "sender_principal": "jarvis", "correlation_id": cid, "created_at": created,
+            "summary": "Transport probe from Jarvis. No action is required by the system."}
+    out = events_emit.emit("nexus.message.created", principal_id, data, dedupe_key=cid)
+    return json.dumps({"correlation_id": cid, **out}, ensure_ascii=False, indent=2, default=str)
+
+
+@mcp.tool
+def nexus_events_status(correlation_id: str = "") -> str:
+    """OWNER ONLY. Nexus Events observability: outbox counts, dead letters, subscriptions (never secrets), and, given a
+    `correlation_id`, the stage-by-stage trace produced -> queued -> delivered -> woken -> answered (woken is reported as
+    unknown, never inferred from an HTTP 200)."""
+    from core.services.nexus_events import outbox, subscriptions
+    from core.services.nexus_events.trace import trace
+
+    out = {"outbox": outbox.snapshot(), **subscriptions.summary()}
+    if correlation_id.strip():
+        out["trace"] = trace(correlation_id)
+    return json.dumps(out, ensure_ascii=False, indent=2, default=str)
+
+
+@mcp.tool
 def nexus_inbox_status(message_id: str) -> str:
     """What became of one of YOUR messages (processing status and Jarvis' response references)."""
     from core.services import nexus_inbox as nxi

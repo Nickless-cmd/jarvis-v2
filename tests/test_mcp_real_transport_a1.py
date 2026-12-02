@@ -280,6 +280,8 @@ def test_praecis_fire_vaerktoejer_muterer(_isoleret_mcp):
         # En TREDJE klasse (2/12-2026): ChatGPT -> Jarvis' indbakke. Én række som DATA fra en ekstern
         # afsender (ukendt ejer: kan ikke kræve handling, gate eller starte et run) og en fil.
         "nexus_inbox_post",
+        # OWNER-ONLY event producer (3/12-2026): no external mandate can hold `events.emit`.
+        "nexus_events_emit_probe",
     }
     assert muterende == {
         "jarvis_memory_write",

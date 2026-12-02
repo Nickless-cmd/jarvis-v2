@@ -239,6 +239,9 @@ def create_app() -> FastAPI:
     ensure_default_workspace()
 
     mcp_app = create_mcp_app()
+    from apps.api.jarvis_api.nexus_surface import create_nexus_app
+
+    nexus_app = create_nexus_app()
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
@@ -744,7 +747,7 @@ def create_app() -> FastAPI:
             logger.warning("efterladt-proces-vagt kunne ikke startes: %s", _exc)
 
         logger.info("jarvis api startup complete")
-        async with mcp_app.lifespan(app):
+        async with mcp_app.lifespan(app), nexus_app.lifespan(app):
             yield
         # FOERST af alt i nedlukningen: saet flaget, saa alt arbejde der naar en
         # naturlig graense kan stoppe selv i stedet for at blive tvunget.
@@ -1198,6 +1201,8 @@ def create_app() -> FastAPI:
     from core.services.nexus_events.asgi import EventsLayer
 
     app.mount("/mcp", EventsLayer(mcp_app))
+    # The narrow, principal-bound surface the private tunnel is pointed at (external Nexus principals only).
+    app.mount("/nexus", nexus_app)
 
     # Last route: API endpoints keep precedence over the web renderer.
     _ui_dist = ui_build_dir(Path(__file__).resolve().parents[3])

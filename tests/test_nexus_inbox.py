@@ -182,3 +182,74 @@ def test_the_mcp_tools_use_the_verified_principal_and_nothing_the_caller_claims(
     assert json.loads(mcp_server.nexus_inbox_status(message_id=out["message_id"]))["processing_status"] == "pending"
     monkeypatch.setattr(mcp_server, "_nexus_mandat", lambda: None)
     assert json.loads(mcp_server.nexus_inbox_post(message_type="finding", summary="F", idempotency_key="tool-2"))["code"] == "not_authorized"
+
+
+# ------------------------------------------------------------ crash consistency: index, body file, inbox row
+# Measured 3/12-2026: with the index saved last, a crash after the SQLite registration and before the index save made the
+# retry create a SECOND message (two files, two rows in Jarvis' inbox).
+
+class Died(Exception):
+    """Stands for a process that vanished at that exact point (it is not caught by any of the code under test)."""
+
+
+def _inbox_rows():
+    return [r for r in db_inbox.liste_aktiv(bruger_id=OWNER) if r.get("kildetype") == "nexus"]
+
+
+@pytest.mark.parametrize("point", ["after_reservation", "after_body_file", "after_inbox_registration", "before_final_index_save"])
+def test_a_crash_at_any_point_is_finished_by_the_retry_as_exactly_one_message_one_file_and_one_inbox_row(nexus, monkeypatch, point):
+    real = {"write": nexus_inbox._write_body, "register": nexus_inbox._register_in_inbox, "save": nexus_inbox._save}
+    saves = {"n": 0}
+
+    def die(*a, **k):
+        raise Died(point)
+    with monkeypatch.context() as crash:          # only the injected failure is undone afterwards, never the fixture's patches
+        if point == "after_reservation":
+            crash.setattr(nexus_inbox, "_write_body", die)                          # the index holds the reservation; nothing else exists
+        elif point == "after_body_file":
+            def write_then_die(*a, **k):
+                real["write"](*a, **k)
+                raise Died(point)
+            crash.setattr(nexus_inbox, "_write_body", write_then_die)
+        elif point == "after_inbox_registration":
+            def register_then_die(*a, **k):
+                real["register"](*a, **k)
+                raise Died(point)
+            crash.setattr(nexus_inbox, "_register_in_inbox", register_then_die)
+        else:
+            def save_unless_final(data):
+                saves["n"] += 1
+                if saves["n"] == 2:                                                 # the 1st save is the reservation, the 2nd the outcome
+                    raise Died(point)
+                real["save"](data)
+            crash.setattr(nexus_inbox, "_save", save_unless_final)
+        with pytest.raises(Died):
+            post()
+    reserved = state_store.load_json("nexus_messages", {})
+    assert len(reserved) == 1 and next(iter(reserved.values()))["processing_status"] in ("registering", "delivery_failed")
+
+    retry = post()
+    assert retry["status"] == "ok" and retry["processing_status"] == "pending"
+    assert retry["duplicate"] is False            # it was never delivered before the crash, so finishing it is not a duplicate
+    index = state_store.load_json("nexus_messages", {})
+    assert list(index) == [retry["message_id"]] and index[retry["message_id"]]["processing_status"] == "pending"
+    assert sorted(os.listdir(nexus / "nexus" / "inbox")) == [retry["message_id"] + ".md"]
+    assert [r["kilde_id"] for r in _inbox_rows()] == [retry["message_id"]]
+    assert post()["duplicate"] is True and len(_inbox_rows()) == 1                 # and a further retry changes nothing
+
+
+def test_a_reserved_message_cannot_be_hijacked_by_a_retry_with_different_content(nexus, monkeypatch):
+    with monkeypatch.context() as crash:
+        crash.setattr(nexus_inbox, "_write_body", lambda *a, **k: (_ for _ in ()).throw(Died("x")))
+        with pytest.raises(Died):
+            post()
+    assert post(summary="Something else")["code"] == "idempotency_conflict"
+
+
+def test_unfinished_messages_count_toward_the_unprocessed_ceiling(nexus, monkeypatch):
+    monkeypatch.setattr(nexus_inbox, "MAX_PENDING", 1)
+    with monkeypatch.context() as crash:
+        crash.setattr(nexus_inbox, "_write_body", lambda *a, **k: (_ for _ in ()).throw(Died("x")))
+        with pytest.raises(Died):
+            post(idempotency_key="a", summary="a")
+    assert post(idempotency_key="b", summary="b")["code"] == "inbox_full"

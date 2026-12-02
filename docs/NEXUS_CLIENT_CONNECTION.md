@@ -113,3 +113,23 @@ Execution-time revalidation of a mandate mid-run, initiator/delegator/executor
 as separate persisted lineage roles, revocation during a live session,
 side-effect ceilings in the general runtime hand-over, and delegation ceilings
 enforced at assignment creation.
+
+## 8. As built 3/12-2026: connecting ChatGPT through the private tunnel to the narrow Nexus surface
+
+The tunnel no longer has to point at the isolated sandbox. `nexus-tunnel-target house` points it at `http://127.0.0.1:8080/nexus/`, a surface that only external Nexus principals can use
+(see `docs/NEXUS_PERSISTENT_COLLABORATION_STATUS.md` section 12). The house surface `/mcp` is NOT reachable through the tunnel, and the owner's token is refused on `/nexus`.
+
+Issuing the principal token (the token is never printed; it is written to a root-owned file the tunnel unit loads as a credential):
+
+```bash
+sudo bash -c 'cd /media/projects/jarvis-v2 && PYTHONPATH=. /opt/conda/envs/ai/bin/python - <<"PY"
+import os
+from core.runtime.jarvisx_auth import issue_token
+t = issue_token(user_id="external:chatgpt", role="external_peer", ttl_days=14)["token"]
+fd = os.open("/etc/tunnel-client/nexus-principal.header", os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+os.write(fd, ("Bearer " + t).encode()); os.close(fd)
+PY'
+```
+
+Rotate by running the same command again and `nexus-tunnel-target house`. Revoke immediately with `nexus_collaboration.revoke_principal("external:chatgpt")` (next request) and fully with
+`nexus-tunnel-target sandbox`. Token lifetime is 14 days on purpose: a standing credential should expire.

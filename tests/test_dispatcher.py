@@ -15,7 +15,7 @@ def test_an_empty_outbox_costs_no_locked_claim(monkeypatch):
     def forbidden(**kw):
         raise AssertionError("claimed although nothing is due")
     monkeypatch.setattr(outbox, "dispatch_due", forbidden)
-    assert dispatcher.tick(now=T0) == {"delivered": 0, "retry": 0, "dead": 0, "dropped": 0}
+    assert dispatcher.tick(now=T0) == {"delivered": 0, "retry": 0, "dead": 0, "dropped": 0, "superseded": 0}
 
 
 def test_a_due_event_is_delivered_by_a_tick_and_a_leased_or_future_one_is_not(monkeypatch):
@@ -45,7 +45,7 @@ def test_a_failing_tick_does_not_kill_the_loop(monkeypatch, caplog):
         calls.append(1)
         if len(calls) == 1:
             raise RuntimeError("boom")
-        return {"delivered": 0, "retry": 0, "dead": 0, "dropped": 0}
+        return {"delivered": 0, "retry": 0, "dead": 0, "dropped": 0, "superseded": 0}
     monkeypatch.setattr(dispatcher, "tick", flaky)
 
     class StopLoop(Exception):

@@ -32,8 +32,16 @@ PING_WINDOW_SECONDS = 600
 PING_LIMIT = 3
 
 
-def event_id_for(dedupe_key: str) -> str:
-    return "evt_" + (hashlib.sha256(dedupe_key.encode()).hexdigest()[:24] if dedupe_key else uuid.uuid4().hex[:24])
+def event_id_for(dedupe_key: str, principal_id: str = "") -> str:
+    """The event id is PER RECIPIENT: the same logical event addressed to two principals is two events.
+
+    Measured 3/12-2026: the id came from the idempotency key alone, so the second principal receiving one logical event
+    was answered ``duplicate`` and never got it. The key is now scoped by the recipient, so a retry for the SAME recipient
+    is still the same event while another recipient is unaffected. (``webhook-id`` only has to be unique per receiver.)
+    """
+    if not dedupe_key:
+        return "evt_" + uuid.uuid4().hex[:24]
+    return "evt_" + hashlib.sha256(f"{principal_id}\x1f{dedupe_key}".encode()).hexdigest()[:24]
 
 
 def _publish(kind: str, payload: dict[str, Any]) -> bool:
@@ -62,7 +70,7 @@ def emit(name: str, principal_id: str, data: dict[str, Any], *, dedupe_key: str 
         catalog.validate_payload(defn, data)
     except catalog.SchemaError as exc:  # the rejection IS the answer: the caller gets the reason, nothing is queued
         return {"status": "rejected", "reason": "invalid_payload", "detail": str(exc)}
-    event_id = event_id_for(dedupe_key)
+    event_id = event_id_for(dedupe_key, principal_id)
     limit, window = (PING_LIMIT, PING_WINDOW_SECONDS) if name == "nexus.priority.ping" else (RATE_LIMIT, RATE_WINDOW_SECONDS)
     body = json.dumps({"eventId": event_id, "name": name, "timestamp": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(ts)),
                        "data": data, "cursor": None}, ensure_ascii=False, separators=(",", ":"))

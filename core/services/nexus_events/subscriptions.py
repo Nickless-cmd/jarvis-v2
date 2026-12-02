@@ -216,3 +216,25 @@ def active_for(principal_id: str, name: str, *, now: datetime | None = None) -> 
 def matches(subscription: dict[str, Any], data: dict[str, Any]) -> bool:
     """Server-side filtering: every filter argument must equal the corresponding payload field."""
     return all(data.get(k) == v for k, v in (subscription.get("arguments") or {}).items())
+
+
+def summary(now: datetime | None = None) -> dict[str, Any]:
+    """Observability view of the subscriptions. NEVER includes a secret, and shows only the host of a callback (its path is a bearer-like token)."""
+    from urllib.parse import urlsplit
+
+    from core.services import nexus_collaboration as nx
+
+    moment = _iso(now or _now())
+    items, counts = [], {"active": 0, "expired": 0, "principal_revoked": 0}
+    for sub in _load().values():
+        if nx.resolve_external(str(sub.get("principal_id", ""))) is None:
+            state = "principal_revoked"
+        elif str(sub.get("refresh_before", "")) <= moment:
+            state = "expired"
+        else:
+            state = "active"
+        counts[state] += 1
+        items.append({"id": sub["id"], "principal_id": sub["principal_id"], "event": sub["name"], "filter": sub.get("arguments", {}),
+                      "callback_host": urlsplit(str(sub.get("url", ""))).hostname or "", "state": state, "verified_at": sub.get("verified_at"),
+                      "refresh_before": sub.get("refresh_before")})
+    return {"counts": counts, "subscriptions": items}

@@ -16,17 +16,18 @@ _The MCP Events entry layer: an ASGI wrapper placed IN FRONT of the FastMCP app.
 | function | `_patch_initialize` | `(obj)` | Add ``events`` to an ``initialize`` result in place. Returns True when it was one. | [src](../../../core/services/nexus_events/asgi.py#L44) |
 | function | `_patch_sse_event` | `(event)` | Patch the ``data:`` JSON of one SSE event if it is an ``initialize`` result; everything else is untouched. | [src](../../../core/services/nexus_events/asgi.py#L57) |
 | class | `EventsLayer` | `` | — | [src](../../../core/services/nexus_events/asgi.py#L77) |
-| method | `EventsLayer.__init__` | `(self, app, *, post=…, resolver=…)` | — | [src](../../../core/services/nexus_events/asgi.py#L78) |
-| method | `EventsLayer.__getattr__` | `(self, name)` | — | [src](../../../core/services/nexus_events/asgi.py#L82) |
-| method | `EventsLayer._principal` | `(scope)` | — | [src](../../../core/services/nexus_events/asgi.py#L87) |
-| method | `EventsLayer._mandate` | `(uid)` | — | [src](../../../core/services/nexus_events/asgi.py#L93) |
-| method | `EventsLayer._read_body` | `(receive)` | — | [src](../../../core/services/nexus_events/asgi.py#L99) |
-| method | `EventsLayer._replay` | `(body, original)` | Hand the already-read body to the wrapped app once, then defer to the REAL ``receive``. | [src](../../../core/services/nexus_events/asgi.py#L113) |
-| method | `EventsLayer.__call__` | `(self, scope, receive, send)` | — | [src](../../../core/services/nexus_events/asgi.py#L132) |
-| method | `EventsLayer._events` | `(self, scope, message, send)` | — | [src](../../../core/services/nexus_events/asgi.py#L152) |
-| method | `EventsLayer._run` | `(self, uid, role, method, params)` | — | [src](../../../core/services/nexus_events/asgi.py#L165) |
-| method | `EventsLayer._audit` | `(method, decision, extra)` | — | [src](../../../core/services/nexus_events/asgi.py#L185) |
-| method | `EventsLayer._patching` | `(send)` | Wrap ``send`` so an ``initialize`` response (JSON or SSE) carries ``capabilities.events``. | [src](../../../core/services/nexus_events/asgi.py#L195) |
+| method | `EventsLayer.__init__` | `(self, app, *, post=…, resolver=…, discover=…)` | — | [src](../../../core/services/nexus_events/asgi.py#L78) |
+| method | `EventsLayer.__getattr__` | `(self, name)` | — | [src](../../../core/services/nexus_events/asgi.py#L83) |
+| method | `EventsLayer._principal` | `(scope)` | — | [src](../../../core/services/nexus_events/asgi.py#L88) |
+| method | `EventsLayer._mandate` | `(uid)` | — | [src](../../../core/services/nexus_events/asgi.py#L94) |
+| method | `EventsLayer._read_body` | `(receive)` | — | [src](../../../core/services/nexus_events/asgi.py#L100) |
+| method | `EventsLayer._replay` | `(body, original)` | Hand the already-read body to the wrapped app once, then defer to the REAL ``receive``. | [src](../../../core/services/nexus_events/asgi.py#L114) |
+| method | `EventsLayer.__call__` | `(self, scope, receive, send)` | — | [src](../../../core/services/nexus_events/asgi.py#L133) |
+| method | `EventsLayer._events` | `(self, scope, message, send)` | — | [src](../../../core/services/nexus_events/asgi.py#L155) |
+| method | `EventsLayer._run` | `(self, uid, role, method, params)` | — | [src](../../../core/services/nexus_events/asgi.py#L168) |
+| method | `EventsLayer._audit` | `(method, decision, extra)` | — | [src](../../../core/services/nexus_events/asgi.py#L188) |
+| method | `EventsLayer._discover` | `(self, scope, message, send)` | Answer MCP 2026-07-28 ``server/discover``, as little as the contract requires and nothing untrue. | [src](../../../core/services/nexus_events/asgi.py#L197) |
+| method | `EventsLayer._patching` | `(send)` | Wrap ``send`` so an ``initialize`` response (JSON or SSE) carries ``capabilities.events``. | [src](../../../core/services/nexus_events/asgi.py#L227) |
 
 ## `core/services/nexus_events/callback_guard.py`
 _Outbound callback safety for Nexus MCP Events._
@@ -71,9 +72,9 @@ _Emit a Nexus event: validate it, find the live subscriptions, enqueue deliverie
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| function | `event_id_for` | `(dedupe_key)` | — | [src](../../../core/services/nexus_events/emit.py#L35) |
-| function | `_publish` | `(kind, payload)` | — | [src](../../../core/services/nexus_events/emit.py#L39) |
-| function | `emit` | `(name, principal_id, data, *, dedupe_key=…, now=…)` | Queue an event for one principal. Returns what happened; never raises for a delivery-side problem. | [src](../../../core/services/nexus_events/emit.py#L50) |
+| function | `event_id_for` | `(dedupe_key, principal_id=…)` | The event id is PER RECIPIENT: the same logical event addressed to two principals is two events. | [src](../../../core/services/nexus_events/emit.py#L35) |
+| function | `_publish` | `(kind, payload)` | — | [src](../../../core/services/nexus_events/emit.py#L47) |
+| function | `emit` | `(name, principal_id, data, *, dedupe_key=…, now=…)` | Queue an event for one principal. Returns what happened; never raises for a delivery-side problem. | [src](../../../core/services/nexus_events/emit.py#L58) |
 
 ## `core/services/nexus_events/outbox.py`
 _The durable Nexus event outbox: at-least-once webhook delivery with retry, de-duplication and leases._
@@ -87,10 +88,11 @@ _The durable Nexus event outbox: at-least-once webhook delivery with retry, de-d
 | function | `enqueue_event` | `(*, event_id, event_name, principal_id, subscription_ids, body, rate_limit, rate_window, now=…)` | De-duplicate, rate-limit and insert one event for every matching subscription, ATOMICALLY. | [src](../../../core/services/nexus_events/outbox.py#L71) |
 | function | `claim_due` | `(*, owner, now=…, limit=…, lease_seconds=…)` | Take up to ``limit`` due rows under a lease. A row another dispatcher holds a live lease on is skipped. | [src](../../../core/services/nexus_events/outbox.py#L104) |
 | function | `_finish` | `(row, owner, **fields)` | Record an outcome, but only if this dispatcher still holds the row. Returns whether it was applied. | [src](../../../core/services/nexus_events/outbox.py#L124) |
-| function | `_fail` | `(row, owner, ts, status, error)` | — | [src](../../../core/services/nexus_events/outbox.py#L138) |
-| function | `deliver_claimed` | `(row, owner, *, post=…, resolver=…, now=…)` | Attempt one delivery of a row this dispatcher has claimed. Returns delivered | retry | dead | dropped. | [src](../../../core/services/nexus_events/outbox.py#L147) |
-| function | `dispatch_due` | `(*, post=…, resolver=…, now=…, limit=…, owner=…)` | Claim and attempt every due delivery once. Safe to call from any number of processes at once. | [src](../../../core/services/nexus_events/outbox.py#L188) |
-| function | `snapshot` | `()` | Counts for observability (Central / Central-CLI). Never includes bodies or secrets. | [src](../../../core/services/nexus_events/outbox.py#L199) |
+| function | `_outcome` | `(applied, verdict)` | An outcome this dispatcher no longer owns is ``superseded`` and must never be counted as ``verdict``. | [src](../../../core/services/nexus_events/outbox.py#L138) |
+| function | `_fail` | `(row, owner, ts, status, error)` | — | [src](../../../core/services/nexus_events/outbox.py#L148) |
+| function | `deliver_claimed` | `(row, owner, *, post=…, resolver=…, now=…)` | Attempt one delivery of a row this dispatcher has claimed. | [src](../../../core/services/nexus_events/outbox.py#L156) |
+| function | `dispatch_due` | `(*, post=…, resolver=…, now=…, limit=…, owner=…, clock=…)` | Attempt up to ``limit`` due deliveries, claiming ONE row at a time, just before it is delivered. | [src](../../../core/services/nexus_events/outbox.py#L197) |
+| function | `snapshot` | `()` | Counts for observability (Central / Central-CLI). Never includes bodies or secrets. | [src](../../../core/services/nexus_events/outbox.py#L219) |
 
 ## `core/services/nexus_events/rpc.py`
 _The three MCP Events methods as pure functions: ``events/list``, ``events/subscribe``, ``events/unsubscribe``._
@@ -133,4 +135,13 @@ _Durable MCP Events subscriptions: subscribe, refresh, unsubscribe, and the call
 | function | `get` | `(sub_id)` | — | [src](../../../core/services/nexus_events/subscriptions.py#L204) |
 | function | `active_for` | `(principal_id, name, *, now=…)` | The live subscriptions of one principal for one event, expired ones excluded. | [src](../../../core/services/nexus_events/subscriptions.py#L208) |
 | function | `matches` | `(subscription, data)` | Server-side filtering: every filter argument must equal the corresponding payload field. | [src](../../../core/services/nexus_events/subscriptions.py#L216) |
+| function | `summary` | `(now=…)` | Observability view of the subscriptions. NEVER includes a secret, and shows only the host of a callback (its path is a bearer-like token). | [src](../../../core/services/nexus_events/subscriptions.py#L221) |
+
+## `core/services/nexus_events/trace.py`
+_Follow one correlation id across the chain, and say honestly which stages we can and cannot observe._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_correlation` | `(row)` | — | [src](../../../core/services/nexus_events/trace.py#L23) |
+| function | `trace` | `(correlation_id)` | — | [src](../../../core/services/nexus_events/trace.py#L30) |
 

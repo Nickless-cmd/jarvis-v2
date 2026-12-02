@@ -7,22 +7,22 @@ _Nexus inbox: an external principal (ChatGPT) posts a message into Jarvis' exist
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| class | `InboxError` | `` | A refusal with a stable ``code``. Never carries the message body. | [src](../../../core/services/nexus_inbox.py#L58) |
-| method | `InboxError.__init__` | `(self, code, message)` | — | [src](../../../core/services/nexus_inbox.py#L61) |
-| method | `InboxError.as_dict` | `(self)` | — | [src](../../../core/services/nexus_inbox.py#L65) |
-| function | `_root` | `()` | — | [src](../../../core/services/nexus_inbox.py#L69) |
-| function | `_load` | `()` | — | [src](../../../core/services/nexus_inbox.py#L73) |
-| function | `_save` | `(data)` | — | [src](../../../core/services/nexus_inbox.py#L78) |
-| function | `_require` | `(mandate, capability)` | — | [src](../../../core/services/nexus_inbox.py#L82) |
-| function | `_clean` | `(name, value, limit, *, required=…)` | — | [src](../../../core/services/nexus_inbox.py#L88) |
-| function | `_validate` | `(*, message_type, summary, body, priority, thread_id, reply_to, task_id, run_id, assignment_id, evidence_refs, idempotency_key, correlation_id)` | — | [src](../../../core/services/nexus_inbox.py#L102) |
-| function | `_content_hash` | `(fields)` | — | [src](../../../core/services/nexus_inbox.py#L125) |
-| function | `_description` | `(principal, fields)` | — | [src](../../../core/services/nexus_inbox.py#L130) |
-| function | `_register_in_inbox` | `(record, fields)` | — | [src](../../../core/services/nexus_inbox.py#L137) |
-| function | `_write_body` | `(message_id, principal, fields)` | — | [src](../../../core/services/nexus_inbox.py#L149) |
-| function | `_publish` | `(kind, payload)` | — | [src](../../../core/services/nexus_inbox.py#L165) |
-| function | `post_to_jarvis` | `(mandate, *, message_type, summary, body=…, priority=…, thread_id=…, reply_to=…, task_id=…, run_id=…, assignment_id=…, evidence_refs=…, idempotency_key=…, correlation_id=…, now=…)` | Post one message from the authenticated external principal into Jarvis' inbox. | [src](../../../core/services/nexus_inbox.py#L174) |
-| function | `status` | `(mandate, message_id)` | What became of one of the caller's OWN messages. A foreign id answers exactly like an unknown one. | [src](../../../core/services/nexus_inbox.py#L235) |
+| class | `InboxError` | `` | A refusal with a stable ``code``. Never carries the message body. | [src](../../../core/services/nexus_inbox.py#L64) |
+| method | `InboxError.__init__` | `(self, code, message)` | — | [src](../../../core/services/nexus_inbox.py#L67) |
+| method | `InboxError.as_dict` | `(self)` | — | [src](../../../core/services/nexus_inbox.py#L71) |
+| function | `_root` | `()` | — | [src](../../../core/services/nexus_inbox.py#L75) |
+| function | `_load` | `()` | — | [src](../../../core/services/nexus_inbox.py#L79) |
+| function | `_save` | `(data)` | — | [src](../../../core/services/nexus_inbox.py#L84) |
+| function | `_require` | `(mandate, capability)` | — | [src](../../../core/services/nexus_inbox.py#L88) |
+| function | `_clean` | `(name, value, limit, *, required=…)` | — | [src](../../../core/services/nexus_inbox.py#L94) |
+| function | `_validate` | `(*, message_type, summary, body, priority, thread_id, reply_to, task_id, run_id, assignment_id, evidence_refs, idempotency_key, correlation_id)` | — | [src](../../../core/services/nexus_inbox.py#L108) |
+| function | `_content_hash` | `(fields)` | — | [src](../../../core/services/nexus_inbox.py#L131) |
+| function | `_description` | `(principal, fields)` | — | [src](../../../core/services/nexus_inbox.py#L136) |
+| function | `_register_in_inbox` | `(record, fields)` | — | [src](../../../core/services/nexus_inbox.py#L143) |
+| function | `_write_body` | `(message_id, principal, fields)` | Create the private body file (0600 from the first byte). Idempotent: a retry after a crash replaces an old copy. | [src](../../../core/services/nexus_inbox.py#L155) |
+| function | `_publish` | `(kind, payload)` | — | [src](../../../core/services/nexus_inbox.py#L173) |
+| function | `post_to_jarvis` | `(mandate, *, message_type, summary, body=…, priority=…, thread_id=…, reply_to=…, task_id=…, run_id=…, assignment_id=…, evidence_refs=…, idempotency_key=…, correlation_id=…, now=…)` | Post one message from the authenticated external principal into Jarvis' inbox. | [src](../../../core/services/nexus_inbox.py#L182) |
+| function | `status` | `(mandate, message_id)` | What became of one of the caller's OWN messages. A foreign id answers exactly like an unknown one. | [src](../../../core/services/nexus_inbox.py#L262) |
 
 ## `core/services/non_visible_fallback.py`
 _Non-visible (autonomous) LLM fallback chain._

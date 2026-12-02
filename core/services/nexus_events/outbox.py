@@ -135,33 +135,43 @@ def _finish(row: dict[str, Any], owner: str, **fields: Any) -> bool:
     return True
 
 
+def _outcome(applied: bool, verdict: str) -> str:
+    """An outcome this dispatcher no longer owns is ``superseded`` and must never be counted as ``verdict``.
+
+    Measured 3/12-2026: ``deliver_claimed`` returned ``delivered`` even when ``_finish`` had discarded the result
+    because another dispatcher had taken the row over, so a tally built from the return values counted a result the
+    store never accepted.
+    """
+    return verdict if applied else "superseded"
+
+
 def _fail(row: dict[str, Any], owner: str, ts: float, status: int | None, error: str) -> str:
     attempts = int(row["attempts"])  # already counted at claim time
     if attempts >= MAX_ATTEMPTS:
-        _finish(row, owner, state="dead", finished_at=ts, last_status=status, last_error=error)
-        return "dead"
-    _finish(row, owner, next_attempt_at=ts + BACKOFF_SECONDS[attempts - 1], last_status=status, last_error=error)
-    return "retry"
+        return _outcome(_finish(row, owner, state="dead", finished_at=ts, last_status=status, last_error=error), "dead")
+    return _outcome(_finish(row, owner, next_attempt_at=ts + BACKOFF_SECONDS[attempts - 1], last_status=status,
+                            last_error=error), "retry")
 
 
 def deliver_claimed(row: dict[str, Any], owner: str, *, post: Callable[..., tuple[int, bytes]] = callback_guard.post_pinned,
                     resolver: Callable[..., Any] | None = None, now: float | None = None) -> str:
-    """Attempt one delivery of a row this dispatcher has claimed. Returns delivered | retry | dead | dropped."""
+    """Attempt one delivery of a row this dispatcher has claimed.
+
+    Returns delivered | retry | dead | dropped | superseded. ``superseded`` means the outcome was NOT recorded because the
+    lease had been taken over: it is not authoritative and must not be counted as any of the others.
+    """
     ts = time.time() if now is None else now
     sub = subscriptions.get(row["subscription_id"])
     if sub is None or sub.get("status") != "active":
-        _finish(row, owner, state="dead", finished_at=ts, last_error="subscription_gone")
-        return "dropped"
+        return _outcome(_finish(row, owner, state="dead", finished_at=ts, last_error="subscription_gone"), "dropped")
     from core.services import nexus_collaboration as nx  # imported late: nexus_collaboration is large and imports the house
 
     if nx.resolve_external(row["principal_id"]) is None:
         # Revoked or unknown principal: stop and revoke the subscription instead of delivering on stale authority.
         subscriptions.remove(row["subscription_id"])
-        _finish(row, owner, state="dead", finished_at=ts, last_error="principal_revoked")
-        return "dropped"
+        return _outcome(_finish(row, owner, state="dead", finished_at=ts, last_error="principal_revoked"), "dropped")
     if str(sub.get("refresh_before", "")) <= time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(ts)):
-        _finish(row, owner, state="dead", finished_at=ts, last_error="subscription_expired")
-        return "dropped"
+        return _outcome(_finish(row, owner, state="dead", finished_at=ts, last_error="subscription_expired"), "dropped")
     try:
         target = callback_guard.validate_callback(sub["url"], **({"resolver": resolver} if resolver else {}))
     except callback_guard.CallbackRefused as exc:  # recorded on the record and retried, so a changed DNS answer is not lost
@@ -173,26 +183,36 @@ def deliver_claimed(row: dict[str, Any], owner: str, *, post: Callable[..., tupl
     except OSError as exc:  # timeouts, refused connections and TLS failures are all retryable
         return _fail(row, owner, ts, None, f"network:{type(exc).__name__}")
     if 200 <= status < 300:
-        _finish(row, owner, state="delivered", finished_at=ts, last_status=status)
-        return "delivered"
+        return _outcome(_finish(row, owner, state="delivered", finished_at=ts, last_status=status), "delivered")
     if status == 410:
         subscriptions.remove(sub["id"])
-        _finish(row, owner, state="dead", finished_at=ts, last_status=status, last_error="subscriber_gone")
-        return "dead"
+        return _outcome(_finish(row, owner, state="dead", finished_at=ts, last_status=status,
+                                last_error="subscriber_gone"), "dead")
     if status == 413:
-        _finish(row, owner, state="dead", finished_at=ts, last_status=status, last_error="payload_too_large")
-        return "dead"
+        return _outcome(_finish(row, owner, state="dead", finished_at=ts, last_status=status,
+                                last_error="payload_too_large"), "dead")
     return _fail(row, owner, ts, status, f"http_{status}")
 
 
 def dispatch_due(*, post: Callable[..., tuple[int, bytes]] = callback_guard.post_pinned,
                  resolver: Callable[..., Any] | None = None, now: float | None = None, limit: int = 20,
-                 owner: str | None = None) -> dict[str, int]:
-    """Claim and attempt every due delivery once. Safe to call from any number of processes at once."""
+                 owner: str | None = None, clock: Callable[[], float] | None = None) -> dict[str, int]:
+    """Attempt up to ``limit`` due deliveries, claiming ONE row at a time, just before it is delivered.
+
+    Measured 3/12-2026: claiming 20 rows under one 120 s lease and delivering them one after another let a second
+    dispatcher take 8 of them once slow callbacks (10 s each) had used the lease up, before the first dispatcher reached
+    them. A row is now claimed only when this dispatcher is about to deliver it, so its lease starts at the moment the
+    delivery does and a slow callback can only ever delay rows nobody has claimed yet. Safe with any number of
+    dispatchers at once.
+    """
     who = owner or new_owner()
-    tally: dict[str, int] = {"delivered": 0, "retry": 0, "dead": 0, "dropped": 0}
-    for row in claim_due(owner=who, now=now, limit=limit):
-        tally[deliver_claimed(row, who, post=post, resolver=resolver, now=now)] += 1
+    tally: dict[str, int] = {"delivered": 0, "retry": 0, "dead": 0, "dropped": 0, "superseded": 0}
+    for _ in range(limit):
+        ts = clock() if clock else (time.time() if now is None else now)
+        claimed = claim_due(owner=who, now=ts, limit=1)
+        if not claimed:
+            break
+        tally[deliver_claimed(claimed[0], who, post=post, resolver=resolver, now=ts)] += 1
     return tally
 
 
@@ -204,4 +224,11 @@ def snapshot() -> dict[str, Any]:
         by_state[r.get("state", "?")] = by_state.get(r.get("state", "?"), 0) + 1
     oldest = min((float(r["created_at"]) for r in rows if r.get("state") == "pending"), default=None)
     leased = sum(1 for r in rows if r.get("state") == "pending" and float(r.get("lease_until", 0)) > time.time())
-    return {"total": len(rows), "by_state": by_state, "oldest_pending_at": oldest, "leased": leased}
+    by_principal: dict[str, dict[str, int]] = {}
+    for r in rows:
+        per = by_principal.setdefault(str(r.get("principal_id", "")), {})
+        per[r.get("state", "?")] = per.get(r.get("state", "?"), 0) + 1
+    dead = [{"event_id": r["event_id"], "subscription_id": r["subscription_id"], "attempts": r["attempts"], "last_status": r.get("last_status"),
+             "last_error": r.get("last_error", "")} for r in rows if r.get("state") == "dead"][-20:]
+    return {"total": len(rows), "by_state": by_state, "oldest_pending_at": oldest, "leased": leased, "by_principal": by_principal,
+            "dead_letters": dead}

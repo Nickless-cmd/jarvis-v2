@@ -18,7 +18,7 @@ from nexus_events_support import (  # noqa: E402,F401  (isolated_state is an aut
 
 def test_a_delivery_is_signed_verifiable_and_carries_the_event_id_and_subscription_id():
     rx = _queued()
-    assert outbox.dispatch_due(post=rx, resolver=PUBLIC, now=T0) == {"delivered": 1, "retry": 0, "dead": 0, "dropped": 0}
+    assert outbox.dispatch_due(post=rx, resolver=PUBLIC, now=T0) == {"delivered": 1, "retry": 0, "dead": 0, "dropped": 0, "superseded": 0}
     d = rx.deliveries[0]
     assert d["verified"] is True
     body = d["payload"]
@@ -27,7 +27,7 @@ def test_a_delivery_is_signed_verifiable_and_carries_the_event_id_and_subscripti
     assert d["headers"]["webhook-id"] == body["eventId"]
     assert d["headers"]["X-MCP-Subscription-Id"].startswith("sub_")
     assert next(iter(outbox._load().values()))["state"] == "delivered"
-    assert outbox.dispatch_due(post=rx, resolver=PUBLIC, now=T0 + 1) == {"delivered": 0, "retry": 0, "dead": 0, "dropped": 0}
+    assert outbox.dispatch_due(post=rx, resolver=PUBLIC, now=T0 + 1) == {"delivered": 0, "retry": 0, "dead": 0, "dropped": 0, "superseded": 0}
 
 
 def test_a_transient_failure_is_retried_with_backoff_the_same_event_id_identical_bytes_and_a_fresh_signature():
@@ -197,7 +197,8 @@ def test_a_slow_dispatcher_whose_lease_was_taken_over_cannot_overwrite_the_recov
     later = T0 + outbox.LEASE_SECONDS + 1
     assert outbox.dispatch_due(post=rx, resolver=PUBLIC, now=later, owner="fast")["delivered"] == 1
     failing = Receiver(status=500)
-    assert outbox.deliver_claimed(slow, "slow", post=failing, resolver=PUBLIC, now=later + 1) == "retry"
+    # The late result was NOT recorded, so it is reported as superseded and never as the "retry" it computed.
+    assert outbox.deliver_claimed(slow, "slow", post=failing, resolver=PUBLIC, now=later + 1) == "superseded"
     row = next(iter(outbox._load().values()))
     assert (row["state"], row["last_status"], row["claimed_by"]) == ("delivered", 200, "")   # the late "500" was discarded
 
@@ -217,3 +218,59 @@ def test_the_snapshot_counts_live_leases():
     _events(2)
     outbox.claim_due(owner="a", now=time.time(), limit=1)
     assert outbox.snapshot()["leased"] == 1
+
+
+# ----------------------------------------------- measured 3/12-2026 (GPT's static observations, reproduced first)
+
+def test_slow_callbacks_never_let_a_row_expire_before_it_is_delivered_because_rows_are_claimed_one_at_a_time():
+    """20 rows, 10 s per delivery = 200 s, longer than the 120 s lease. Claiming all 20 up front let a second dispatcher
+    take 8 of them before the first reached them. Claimed just-in-time, a row's lease starts when its delivery does."""
+    _events(20)
+    clock = [T0]
+    delivered: list[str] = []
+
+    def post_b(target, headers, body):
+        delivered.append(headers["webhook-id"])
+        clock[0] += 10.0
+        return 200, b""
+
+    def post_a(target, headers, body):
+        delivered.append(headers["webhook-id"])
+        clock[0] += 10.0
+        # While A is busy with THIS row, the other dispatcher looks for work at the current (virtual) time.
+        outbox.dispatch_due(post=post_b, resolver=PUBLIC, clock=lambda: clock[0], limit=1, owner="B")
+        return 200, b""
+    tally = outbox.dispatch_due(post=post_a, resolver=PUBLIC, clock=lambda: clock[0], limit=20, owner="A")
+    assert clock[0] - T0 > outbox.LEASE_SECONDS                          # the run really outlasted one lease (200 s against 120 s)
+    assert len(delivered) == len(set(delivered)), "an event was delivered twice"
+    assert {r["state"] for r in outbox._load().values()} <= {"delivered", "pending"}
+    assert tally["superseded"] == 0 and tally["delivered"] >= 1
+
+
+def test_a_claim_covers_exactly_one_row_so_its_lease_cannot_be_used_up_by_the_rows_before_it():
+    _events(5)
+    seen = []
+
+    def recording_post(target, headers, body):
+        leased = [r for r in outbox._load().values() if r["state"] == "pending" and r["lease_until"] > 0]
+        seen.append(len(leased))
+        return 200, b""
+    outbox.dispatch_due(post=recording_post, resolver=PUBLIC, now=T0, limit=5)
+    assert seen == [1, 1, 1, 1, 1]                                       # never more than the row being delivered right now
+
+
+def test_a_result_that_was_taken_over_is_superseded_and_is_not_counted_as_delivered():
+    rx = Receiver()
+    subscribe(rx, arguments={})
+    emit.emit("nexus.message.created", "external:chatgpt", payload(), dedupe_key="taken", now=T0)
+    clock = [T0]
+
+    def slow_post_that_lets_another_dispatcher_recover_the_row(target, headers, body):
+        clock[0] += outbox.LEASE_SECONDS + 1                              # A takes longer than its lease
+        other = outbox.dispatch_due(post=rx, resolver=PUBLIC, clock=lambda: clock[0], owner="B")
+        assert other["delivered"] == 1                                    # B recovered and delivered it
+        return 200, b""
+    tally = outbox.dispatch_due(post=slow_post_that_lets_another_dispatcher_recover_the_row, resolver=PUBLIC,
+                                clock=lambda: clock[0], owner="A")
+    assert tally == {"delivered": 0, "retry": 0, "dead": 0, "dropped": 0, "superseded": 1}
+    assert next(iter(outbox._load().values()))["state"] == "delivered"   # exactly one authoritative outcome

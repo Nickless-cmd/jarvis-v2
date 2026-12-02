@@ -1,3 +1,10 @@
+## 2026-12-03 — Nexus: measured before fixing, again; and a privilege leak caught by testing every role
+
+GPT's four static observations were each reproduced with numbers first (8 of 20 rows stolen under slow callbacks; a discarded result counted as delivered; the second recipient suppressed; two inbox rows after a crash).
+The owner tools first reused the capability name `events.read`; a test over ALL roles (not just the ones expected to be refused) showed `member` and `partner` already hold that name for the house event stream, so
+the names were changed to `nexus.events.*`. The narrow surface exists so the tunnel never points at the house MCP: the gate alone should not be the only thing between an internet-facing connector and the house.
+The 44 order-dependent test failures are filed as a separate follow-up task rather than fixed here.
+
 ## 2026-12-03 — Nexus: three review findings verified by reproduction before any fix
 
 GPT's static review of `188587ae8` named three risks; each was reproduced first (script kept under `docs/audits/data/2026-12-03-nexus-events/`). Two of my own

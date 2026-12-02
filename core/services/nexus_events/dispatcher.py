@@ -32,7 +32,7 @@ def _anything_due(now: float) -> bool:
 def tick(now: float | None = None) -> dict[str, int]:
     ts = time.time() if now is None else now
     if not _anything_due(ts):
-        return {"delivered": 0, "retry": 0, "dead": 0, "dropped": 0}
+        return {"delivered": 0, "retry": 0, "dead": 0, "dropped": 0, "superseded": 0}
     return outbox.dispatch_due(now=ts)
 
 

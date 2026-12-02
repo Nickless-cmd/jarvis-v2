@@ -170,3 +170,35 @@ ledger and cannot address an external principal; that direction stays a Phase C 
 The Central gateway (`central_discover`, `central_read`, `central_message`) and the Nexus observability surface, per
 `docs/superpowers/plans/2026-12-03-nexus-addendum-central-gateway-and-events.md`. Reuse the 20 `/central` read surfaces; never forward
 `/central/command` or an owner token.
+
+## 11. GPT's second review (`a577d1f66`): four static observations, MEASURED first, then fixed (3/12-2026)
+
+The three earlier fixes were confirmed present. The four new observations were reproduced before any change (`maal_fire` run, numbers below).
+
+| Observation | Measured (before) | Fix | After |
+|---|---|---|---|
+| Slow callbacks vs. the 120 s lease (20 rows claimed at once, delivered one by one) | at 10 s per delivery a second dispatcher could take **8 of the 20 rows** before the first reached them | `dispatch_due` claims ONE row at a time, just before delivering it | a lease starts when its delivery does; no row delivered twice with a run that outlasts the lease |
+| `deliver_claimed` returned `delivered` after `_finish` had discarded the result | the tally counted a result the store never accepted | the outcome is `superseded` and is counted separately | tally shows `superseded`, never `delivered` |
+| Event de-duplication global on `event_id` | the same logical event to two principals: first `queued`, second **`duplicate`** | the event id is scoped by recipient | both are queued; a retry for the same recipient is still `duplicate` |
+| Crash consistency between body file, index and the SQLite inbox | crash after the SQLite registration and before the index save: the retry made **a second message (2 files, 2 inbox rows)** | write-ahead: the message is reserved in the index first (`registering`), then the file, then the inbox row, then `pending`; every step is repeatable | a crash at any of four points is finished by the retry as exactly one message, one file, one inbox row |
+
+A finding made while building the owner tools: reusing the capability name `events.read` would have let a household `member` and `partner` read the Nexus subscription and
+outbox metadata, because those roles already hold that name for the house event stream. The tools use `nexus.events.read` and `nexus.events.emit`, which only the owner role holds
+(a test over every role asserts it).
+
+## 12. The narrow surface, the tunnel switch and the rollback (built; deployed and observed per the notes in section 13)
+
+* **`/nexus`** (`apps/api/jarvis_api/nexus_surface.py`) is a SEPARATE FastMCP instance with only the seven external Nexus tools (`nexus_proposals`, `nexus_proposal_read`,
+  `nexus_proposal_submit`, `nexus_proposal_edit`, `nexus_task_status`, `nexus_inbox_post`, `nexus_inbox_status`). Not `nexus_hand_over`, nothing `jarvis_*`. A guard refuses (403) every
+  principal that is not a registered, active external Nexus principal, **the owner's token included**. The same `CapabilityGate` still judges every call.
+* **Principal binding.** `tunnel-client` injects `Authorization: Bearer <token>` from a root-owned credential file into every forwarded request. The token is revocable
+  (`nexus_collaboration.revoke_principal`, effective on the next request) and expires. The house surface `/mcp` is unchanged and is NOT what the tunnel points at.
+* **Discovery (`server/discover`)**, only on `/nexus`: lists only the protocol versions the SDK speaks (it does not speak 2026-07-28), advertises `events` only to a principal holding `events.subscribe`,
+  `cacheScope: private`. Minimal on purpose: a client that reads it proceeds with the classic `initialize` handshake, which is the fallback it already uses.
+* **Rollback.** `scripts/nexus_tunnel_target.sh` (installed as `/opt/nexus-sandbox/bin/nexus-tunnel-target`): `status`, `house`, `sandbox`. `house` adds one drop-in, runs a PREFLIGHT (the surface must accept the very
+  token first), switches, waits for the unit's health and **rolls back by itself** if it is not healthy. `sandbox` removes the drop-in and restores the original target. The sandbox
+  installation, the original unit and the control-plane key are not modified.
+* **Owner tools** (house MCP, owner role only): `nexus_events_emit_probe` (the first event producer: a harmless `nexus.message.created` probe whose payload carries facts only) and
+  `nexus_events_status` (outbox, dead letters, subscriptions without secrets or callback paths, and a stage-by-stage `trace`).
+* **The trace separates** produced / queued / delivered (the callback answered 2xx) / **woken (reported as unknown, never inferred from a 200)** / answered (a Nexus message with the same
+  correlation id arrived: the only evidence of a wake).

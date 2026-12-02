@@ -114,7 +114,7 @@ def test_concurrent_emissions_of_one_dedupe_key_queue_exactly_one_delivery(monke
         emit.emit("nexus.message.created", "external:chatgpt", payload(), dedupe_key="the-same-event")
     _in_processes(8, worker)
     rows = list(outbox._load().values())
-    assert len(rows) == 1 and rows[0]["event_id"] == emit.event_id_for("the-same-event")
+    assert len(rows) == 1 and rows[0]["event_id"] == emit.event_id_for("the-same-event", "external:chatgpt")
 
 
 def test_a_failed_privately_stored_outbox_surfaces_instead_of_being_swallowed(monkeypatch):
@@ -127,3 +127,26 @@ def test_a_failed_privately_stored_outbox_surfaces_instead_of_being_swallowed(mo
     monkeypatch.setattr(outbox.state_store, "save_json_private", boom)
     with pytest.raises(PrivateStoreError):
         emit.emit("nexus.message.created", "external:chatgpt", payload(), dedupe_key="x", now=T0)
+
+
+def test_one_logical_event_addressed_to_two_principals_reaches_both(monkeypatch):
+    """Measured 3/12-2026: the event id came from the idempotency key alone, so the second recipient was told ``duplicate``."""
+    from core.services import nexus_collaboration as nx
+
+    monkeypatch.setitem(nx.EXTERNAL_PRINCIPALS, "external:second", {**nx.EXTERNAL_PRINCIPALS["external:chatgpt"], "display_name": "Second"})
+    rx_first, rx_second = Receiver(), Receiver()
+    subscribe(rx_first, arguments={})
+    second = nx.resolve_external("external:second")
+    from core.services.nexus_events import subscriptions
+
+    subscriptions.subscribe(second, params(arguments={}), post=rx_second, resolver=PUBLIC)
+    a = emit.emit("nexus.message.created", "external:chatgpt", payload(), dedupe_key="same-logical-event", now=T0)
+    b = emit.emit("nexus.message.created", "external:second", payload(), dedupe_key="same-logical-event", now=T0)
+    assert (a["status"], b["status"]) == ("queued", "queued") and a["event_id"] != b["event_id"]
+    outbox.dispatch_due(post=lambda t, h, body: (rx_first if h["webhook-id"] == a["event_id"] else rx_second)(t, h, body),
+                        resolver=PUBLIC, now=T0, limit=10)
+    assert len(rx_first.deliveries) == 1 and len(rx_second.deliveries) == 1
+    # A retry for the SAME recipient is still the same event.
+    assert emit.emit("nexus.message.created", "external:chatgpt", payload(), dedupe_key="same-logical-event", now=T0 + 1)["status"] == "duplicate"
+    assert emit.event_id_for("k", "p1") != emit.event_id_for("k", "p2") and emit.event_id_for("k", "p1") == emit.event_id_for("k", "p1")
+    assert emit.event_id_for("", "p1") != emit.event_id_for("", "p1")        # no key: every call is its own event

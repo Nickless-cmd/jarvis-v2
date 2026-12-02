@@ -79,6 +79,14 @@ TOOL_CAPABILITIES: Final[dict[str, tuple[str, bool]]] = {
     # caller's own messages; the object boundary lives in the service because a capability cannot name an object.
     "nexus_inbox_post": ("message.propose", True),
     "nexus_inbox_status": ("collaboration.read", False),
+    # ── Nexus Events, OWNER-ONLY (3/12-2026). No external mandate can hold these (the closed `EXTERNAL_CAPABILITIES` does not contain
+    # them) and NO other role does either: only the owner role (`*`) reaches them. The names are `nexus.events.*` on purpose.
+    # The first version reused `events.read`, which `member` and `partner` ALREADY hold for the house event stream, so a household
+    # member could have read the Nexus subscription and outbox metadata; a test over every role caught it.
+    # `nexus_events_emit_probe` is the first event PRODUCER: a harmless transport probe, so the transport can be proven
+    # independently of Jarvis' autonomous systems. `nexus_events_status` follows one correlation id across the chain.
+    "nexus_events_emit_probe": ("nexus.events.emit", True),
+    "nexus_events_status": ("nexus.events.read", False),
 }
 
 # ── resource → kapabilitet ───────────────────────────────────────────────

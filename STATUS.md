@@ -1,3 +1,12 @@
+## 2026-12-03 — Nexus: narrow tunnel surface, owner event producer, and GPT's four observations measured then fixed
+
+**Implemented and tested:** `/nexus` (separate FastMCP instance, 7 external Nexus tools, external principals only, the owner token refused), minimal `server/discover` on that surface only,
+the owner-only `nexus_events_emit_probe`/`nexus_events_status`, the `trace` (produced/queued/delivered/woken/answered, woken is never inferred from a 200), and `scripts/nexus_tunnel_target.sh`
+(preflight, auto-rollback). **Measured then fixed (GPT's second review):** a run that outlasts the lease let another dispatcher take 8 of 20 rows (now claimed one at a time); a taken-over result was counted
+as delivered (now `superseded`); one logical event to two principals was suppressed for the second (event id now per recipient); a crash between the SQLite registration and the index save made a second message (now write-ahead).
+**Found while building:** reusing the capability name `events.read` would have exposed Nexus metadata to household members; renamed to `nexus.events.*`. **Registered as a separate follow-up:** 44 order-dependent test failures
+(identical on clean `origin/main`). **Not yet observed:** the first authentic `events/subscribe` from OpenAI through the tunnel, and the wake of a Work conversation. See `docs/NEXUS_PERSISTENT_COLLABORATION_STATUS.md` sections 11-12.
+
 ## 2026-12-03 — Nexus MCP Events connected; GPT's three review findings reproduced and fixed; ChatGPT -> Jarvis inbox
 
 **Implemented and tested (not deployed, not observed against OpenAI):** the entry layer (`/mcp` is mounted as `EventsLayer`), the dispatcher thread, `rpc`,

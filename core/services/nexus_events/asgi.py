@@ -76,8 +76,9 @@ def _patch_sse_event(event: bytes) -> bytes:
 
 class EventsLayer:
     def __init__(self, app: Callable[..., Any], *, post: Callable[..., tuple[int, bytes]] = callback_guard.post_pinned,
-                 resolver: Callable[..., Any] | None = None) -> None:
-        self.app, self._post, self._resolver = app, post, resolver
+                 resolver: Callable[..., Any] | None = None, discover: dict[str, Any] | None = None) -> None:
+        # ``discover`` ({"name", "version", "versions"}) switches on the minimal ``server/discover`` answer (see ``_discover``).
+        self.app, self._post, self._resolver, self._discover_info = app, post, resolver, discover
 
     def __getattr__(self, name: str) -> Any:  # lifespan and friends belong to the wrapped app
         return getattr(self.app, name)
@@ -142,6 +143,8 @@ class EventsLayer:
         method = message.get("method") if isinstance(message, dict) else None
         if method in rpc.METHODS:
             return await self._events(scope, message, send)
+        if method == "server/discover" and self._discover_info is not None and message.get("id") is not None:
+            return await self._discover(scope, message, send)
         if method == "initialize":
             uid, _ = self._principal(scope)
             if rpc.advertises_events(self._mandate(uid)):
@@ -189,6 +192,35 @@ class EventsLayer:
             event_bus.publish("nexus.events_call", {"method": method, "decision": decision, **extra})
         except Exception:  # the audit event must never break the answer, but its absence is logged, not hidden
             logger.warning("nexus events: could not publish the audit event for %s", method, exc_info=True)
+
+    # --------------------------------------------------------- server/discover
+    async def _discover(self, scope: dict[str, Any], message: dict[str, Any], send: Callable[..., Any]) -> None:
+        """Answer MCP 2026-07-28 ``server/discover``, as little as the contract requires and nothing untrue.
+
+        ``supportedVersions`` lists ONLY the protocol versions the underlying SDK really speaks (not 2026-07-28, whose
+        self-contained requests it cannot serve), so a client that reads the capabilities here proceeds with the classic
+        ``initialize`` handshake, exactly the fallback it already uses. ``events`` is advertised only to a principal that
+        holds ``events.subscribe``; every other caller sees the capabilities without it. Cached privately and briefly,
+        because the answer depends on the caller's mandate.
+        """
+        uid, role = self._principal(scope)
+        mandate = self._mandate(uid)
+        info = self._discover_info or {}
+        capabilities: dict[str, Any] = {"tools": {}}
+        if rpc.advertises_events(mandate):
+            capabilities["events"] = {}
+        result = {"resultType": "complete", "supportedVersions": list(info.get("versions", ())), "capabilities": capabilities,
+                  "_meta": {"io.modelcontextprotocol/serverInfo": {"name": info.get("name", "jarvis-nexus"),
+                                                                  "version": info.get("version", "0")}},
+                  "ttlMs": 60_000, "cacheScope": "private"}
+        from core.eventbus.context import with_actor_context
+
+        actor = {"principal_id": uid, "role": role, "kind": "events", "target": "server/discover",
+                 "state": "authorized" if mandate else ("denied" if uid else "unauthenticated"), "stage": "capability"}
+        with with_actor_context(actor):
+            self._audit("server/discover", "allowed", {"events_advertised": "events" in capabilities})
+        for part in _json_response(200, {"jsonrpc": "2.0", "id": message["id"], "result": result}):
+            await send(part)
 
     # ------------------------------------------------------- initialize patching
     @staticmethod

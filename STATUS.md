@@ -1233,3 +1233,34 @@ Genstarten kørte 18:08:45/18:08:46 efter `294b4d1a0`; begge moduler er nu samme
 - **Concurrency:** member and guest calling simultaneously produced two rows with distinct principals — no context inheritance.
 - **No positive control through the live transport.** Every test naming `jarvis_chat` asserts denial; an owner call would start a real run and spend real tokens. The mandate's allow path is verified by unit tests only, and the tool has 0 calls in the entire event history.
 - **Still open in A3:** re-validation during execution, the initiator/delegator/executor split in Event Lineage, and revocation semantics under a live session.
+
+### Nexus first vertical slice — bounded collaboration (2/12-2026)
+
+- **`jarvis_chat` stays owner-only.** `chat.run` is not granted to member, guest, partner or any external principal. The general runtime hand-over is not a prerequisite for Nexus.
+- **New surface:** `core/services/nexus_collaboration.py` + five MCP tools (`nexus_proposal_submit`, `nexus_proposal_edit`, `nexus_proposals`, `nexus_proposal_read`, `nexus_hand_over`). Reuses the existing capability gate, principal identity, `side_tasks` and eventbus attribution — no competing authorisation architecture.
+- **Version-bound approval is the new mechanism.** The payload is hashed at submit time; the owner approves that hash; the hand-over recomputes it. A payload changed after approval invalidates the approval instead of executing. Measured: no hash-bound approval existed anywhere in the house before this.
+- **Fail-closed with no role fallback.** `resolve_external()` returns `None` for unknown, empty, suspended or revoked principals — unlike `principal_mandate.resolve()`, which falls back to the role default. A mandate naming a forbidden or unknown capability is refused whole, not narrowed.
+- **An external principal cannot approve its own proposal.** `nexus_hand_over` requires `collaboration.approve`, which `external_peer` does not hold. Measured both directions.
+- **A silently dropped event family was found and fixed.** `nexus.*` was rejected with `Unsupported event family` and swallowed in `_publish`'s own except — the proposal was stored but its attribution vanished. Registered in `ALLOWED_EVENT_FAMILIES`.
+- **Verification:** 24 Nexus controls, 80 across Nexus/capability/mandate, 74 in the eventbus/egress neighbours. Negative control: reinstating the old behaviour fails three controls.
+- **Still open in A3 (not claimed as enforced):** re-validation during execution, the initiator/delegator/executor split in Event Lineage, revocation under a live session, side-effect ceilings and agent delegation through the general runtime hand-over.
+- **No network exposure.** Loopback/LAN only; no Caddy route, no external listener.
+
+## Nexus — first collaboration slice (2026-12-02)
+
+**Mechanically enforced now:** individual external identity (fail-closed, no
+role fallback), explicit and revocable mandate, capabilities enforced at the
+gate for external principals, version-bound owner approval (identity + content,
+required hash), crash-safe idempotent hand-over into `side_tasks`, attribution
+through the event bus, and object scope (own proposals only, no existence
+oracle).
+
+**Not implemented, and not claimed:** execution-time revalidation of a mandate,
+initiator/delegator/executor as separate persisted lineage roles, revocation
+during a live session, side-effect ceilings in the general runtime hand-over,
+and delegation ceilings enforced at assignment creation. These remain open
+under A3 and are not prerequisites for this slice, because the slice cannot
+reach those execution paths.
+
+**Network:** loopback only (`127.0.0.1:8080`, mounted at `/mcp`). No external
+exposure.

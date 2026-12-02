@@ -57,6 +57,17 @@ TOOL_CAPABILITIES: Final[dict[str, tuple[str, bool]]] = {
     "jarvis_central_command": ("central.command", True),  # run_command
     "jarvis_central_shadow": ("central.read", False),
     "jarvis_chat_search": ("chat.read", False),
+    # ── Nexus — den afgrænsede samarbejdsflade (2/12-2026) ───────────────
+    # Default-deny gælder også her: hvert værktøj er dødt indtil det står
+    # her. `proposal.submit` er den ENESTE skrivning en ekstern principal kan
+    # foretage, og den skriver kun til forslagslageret — aldrig til runtime,
+    # Central, hukommelse eller opgaver. Overdragelsen til `side_tasks` sker
+    # i `nexus_hand_over`, som kræver `collaboration.approve` (owner-only).
+    "nexus_proposals": ("collaboration.read", False),
+    "nexus_proposal_read": ("collaboration.read", False),
+    "nexus_proposal_submit": ("proposal.submit", True),  # skriver forslagslager
+    "nexus_proposal_edit": ("proposal.edit_own", True),  # skriver eget forslag
+    "nexus_hand_over": ("collaboration.approve", True),  # opretter side task
 }
 
 # ── resource → kapabilitet ───────────────────────────────────────────────
@@ -89,7 +100,19 @@ ROLE_CAPABILITIES: Final[dict[str, frozenset[str]]] = {
     "guest": frozenset({"central.read"}),
     # Den kommende eksterne peer. Domæneafgrænset læsning + forslag, intet
     # operationelt. Udvides kun mod Bjørns skriftlige godkendelse.
-    "external_peer": frozenset({"central.read", "proposal.submit"}),
+    #
+    # 2/12-2026: `collaboration.read` og `proposal.edit_own` tilføjet fordi
+    # Nexus-fladen kræver dem. `collaboration.approve` er BEVIDST udeladt —
+    # den er owner-only, så en ekstern principal kan ikke godkende sit eget
+    # forslag. Det er hele pointen med den versionsbundne godkendelse.
+    "external_peer": frozenset(
+        {
+            "central.read",
+            "collaboration.read",
+            "proposal.submit",
+            "proposal.edit_own",
+        }
+    ),
 }
 
 
@@ -237,6 +260,49 @@ def maa_soege_i_samtaler(rolle: str | None) -> bool:
     return allowed(rolle_n, CHAT_READ_ALL)
 
 
+def _ekstern_afgoerelse(
+    rolle: str, principal_uid: str, kapabilitet: str, maal: str
+) -> tuple[bool, str] | None:
+    """Er principalen ekstern? Så afgør MANDATET, ikke rollen.
+
+    Målt 2/12-2026 (Bjørn, punkt 3 i gennemgangen af den første Nexus-skive):
+    gaten læste udelukkende `ROLE_CAPABILITIES`. Tre konsekvenser, alle reelle:
+
+    1. En token med rolle `external_peer` slap igennem på `proposal.submit`
+       alene fordi ROLLEN har den — uden at nogen havde givet identiteten et
+       mandat. «Rollen external_peer» var dermed tilstrækkelig.
+    2. En ekstern identitet hvis token bar en bredere rolle (fx `owner`) fik
+       HELE rolle-sættet gennem gaten og omgik dermed sit eget snævre mandat.
+    3. To principaler med samme rolle fik samme adgang, uanset mandat.
+
+    Derfor: findes uid i det eksterne register, er mandatets kapabiliteter den
+    ENESTE kilde — uanset hvilken rolle tokenet påstår. En tilbagekaldt eller
+    ukendt ekstern principal får den tomme mængde, aldrig et rolle-fallback.
+
+    Returnerer `None` når principalen ikke er ekstern, så den rollebaserede
+    kontrakt gælder uændret for husets egne identiteter.
+    """
+    from core.services.nexus_collaboration import (
+        eksterne_kapabiliteter,
+        er_ekstern_principal,
+    )
+
+    if not er_ekstern_principal(principal_uid):
+        if rolle == "external_peer":
+            # En rolletildeling uden en register-post er ikke en principal.
+            return False, (
+                f"rolle «external_peer» uden individuelt mandat — "
+                f"«{maal}» kræver en eksplicit, aktiv ekstern identitet"
+            )
+        return None
+    if kapabilitet not in eksterne_kapabiliteter(principal_uid):
+        return False, (
+            f"eksternt mandat for «{principal_uid}» omfatter ikke {kapabilitet} "
+            f"— «{maal}» afvist"
+        )
+    return True, ""
+
+
 def authorize_tool(
     role: str | None, name: str, principal_uid: str | None = None
 ) -> tuple[bool, str]:
@@ -256,6 +322,9 @@ def authorize_tool(
     if not gyldig:
         return False, f"{grund} — «{name}» kræver {kapabilitet}"
     rolle = _normaliser(role)
+    ekstern = _ekstern_afgoerelse(rolle, str(principal_uid or ""), kapabilitet, name)
+    if ekstern is not None:
+        return ekstern
     if not allowed(rolle, kapabilitet):
         art = "mutation" if mutation else "læsning"
         return False, (
@@ -275,6 +344,9 @@ def authorize_resource(
     if not gyldig:
         return False, f"{grund} — «{uri}» kræver {kapabilitet}"
     rolle = _normaliser(role)
+    ekstern = _ekstern_afgoerelse(rolle, str(principal_uid or ""), kapabilitet, uri)
+    if ekstern is not None:
+        return ekstern
     if not allowed(rolle, kapabilitet):
         return False, f"rolle «{rolle}» må ikke læse «{uri}» (kræver {kapabilitet})"
     return True, ""

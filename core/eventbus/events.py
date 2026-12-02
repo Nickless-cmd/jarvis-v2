@@ -140,6 +140,12 @@ ALLOWED_EVENT_FAMILIES = {
     "private_brain",
     "session_distillation",
     "life_projects",  # life_projects.reassessment_due — var latent afvist → daemon crashede (1. jul)
+    # Nexus — den afgrænsede samarbejdsflade for eksterne principaler
+    # (2/12-2026). Uden denne linje blev `nexus.proposal_submitted` afvist med
+    # "Unsupported event family" og faldt i `_publish`s egen except: forslaget
+    # blev gemt, men sporet af HVEM der indsendte det forsvandt i tavshed.
+    # Samme fejlklasse som de fire familier målt 3/10-2026.
+    "nexus",
     # Generative autonomy (2026-04-29 — Jarvis-built foundation + Spor-1)
     "pressure",
     "impulse",

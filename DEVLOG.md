@@ -3001,3 +3001,71 @@ Restart ran **19:57:40** on HEAD `61c6e0a6a`; `mcp_server.py` and `principal_man
 That is not a regression introduced here: the classification dates from `928aee959`, whose message states the gate "lukker member, guest og partner, ikke ejeren". It is also the safer of the two possible states. But it means the mandate's member path is exercised only by unit tests, and the DEVLOG entry above describing "a `member` token could start a run that executed owner-level tools" describes a hole that was **already closed by the capability gate** before the mandate existed. The mandate closes it a second time, at a layer that would matter the moment `chat.run` is granted to a non-owner role.
 
 **No positive control exists for `jarvis_chat` through the live transport.** Every test that names the tool asserts denial (`test_mcp_capabilities.py:177`, `test_mcp_real_transport_a1.py:269`, `test_mcp_server.py:37`). An owner call would start a real visible run and spend real tokens, so it is not run here. The consequence is stated rather than hidden: the mandate's *allow* path is verified by unit tests only, and the tool has **0 calls** in the entire event history, so no client has ever exercised it.
+
+## 2026-12-02 — Nexus first vertical slice: a bounded collaboration surface
+
+**Decision (Bjørn, 2/12-2026): option B.** Do not finish a universal external execution platform as a prerequisite for Nexus, and do not build a competing authorisation architecture. `jarvis_chat` stays owner-only; `chat.run` is not granted to member, guest, partner or any external principal.
+
+**What was built.** `core/services/nexus_collaboration.py` — a narrow collaboration surface that reuses the house's existing contracts rather than replacing them: identity from the verified request principal, capabilities from `mcp_capabilities.py`, tasks from `side_tasks.py`, attribution from the eventbus actor context. Five MCP tools: `nexus_proposal_submit`, `nexus_proposal_edit`, `nexus_proposals`, `nexus_proposal_read`, `nexus_hand_over`.
+
+**The one genuinely new mechanism: version-bound approval.** Measured 2/12-2026: no hash-bound approval exists anywhere in the house. `autonomy_proposals` carries `payload_json` + `status` + `resolved_by`, but nothing binds an approval to the *content* approved — a proposal edited after approval still reads as approved. Here the payload is hashed at submit time (canonical JSON, sorted keys), the hash is what the owner approves, and the hand-over recomputes it. A mismatch invalidates the approval instead of executing the changed content. The control `test_haandover_afviser_aendret_payload_selv_om_status_er_godkendt` mutates the stored payload directly, bypassing the edit path, so a status-only check cannot pass it.
+
+**Fail-closed without a role fallback.** `resolve_external()` deliberately does NOT fall back to a role default the way `principal_mandate.resolve()` does. For an external identity that fallback would be a privilege grant by omission. Unknown id, empty id, `suspended`, `revoked` → `None` → deny. A mandate naming a forbidden capability (`chat.run`, `memory.write`, `central.command`, `central.resolve`, `events.write`, `agent.spawn`, `approval.grant`) or an unknown capability is refused **whole** rather than narrowed — a typo must not look like a grant.
+
+**The external principal cannot approve its own proposal.** `nexus_hand_over` requires `collaboration.approve`, which is not in `ROLE_CAPABILITIES["external_peer"]`. Measured: `authorize_tool("external_peer", "nexus_hand_over", …)` → `False`; `authorize_tool("owner", …)` → `True`.
+
+**A test that was measuring the wrong thing.** Four capability tests failed when the Nexus tools were declared, and they were right to: `test_ingen_ikke_ejer_slaar_en_mutation_igennem` asserts no non-owner passes any mutation. `nexus_proposal_submit` is a mutation that `external_peer` must be able to call. The fix was not to loosen the test but to name the distinction: the control now covers **runtime** mutations and exempts the Nexus proposal tools explicitly, with the reason written next to the exemption. `test_alle_18_vaerktoejer_er_deklarerede` was also an equality check on a total that any legitimate extension would break — it now counts the two groups separately, so a new surface requires a deliberate decision about which group it belongs to.
+
+**An event family that was silently dropped.** The first run of the new controls logged `Unsupported event family: nexus` — the proposal was stored but the trace of *who* submitted it vanished in `_publish`'s own `except`. Same failure class as the four families measured 3/10-2026. `nexus` is now registered in `ALLOWED_EVENT_FAMILIES`.
+
+**Negative control.** Reinstating the old behaviour (no hash check on approval, no hash recomputation on hand-over, edit after approval keeps the approval) fails three controls: `test_godkendelse_kraever_den_version_ejeren_saa`, `test_aendring_efter_godkendelse_invaliderer_godkendelsen`, `test_haandover_afviser_aendret_payload_selv_om_status_er_godkendt`.
+
+**Verification:** 24 Nexus controls, 80 across the Nexus, capability and mandate suites, 74 in the eventbus/egress neighbours. The store is redirected to a tmp path in every test; the one control that creates a real side task dismisses it again so the live register is not polluted.
+
+**Still open in A3, unchanged and not claimed as enforced:** re-validation during execution (a mandate cannot be revoked mid-run), the initiator/delegator/executor split is modelled in the contract's terms but not persisted into Event Lineage, and revocation under a live session is untested because no external principal exists in production yet. Side-effect ceilings and agent delegation remain modelled, not mechanically enforced through the general runtime hand-over.
+
+**No network exposure.** The surface is reachable only from loopback/LAN. No Caddy route, no external listener.
+
+## 2026-12-02 — Nexus: the approval binds to the identity, not just the text
+
+**The hole.** The first slice hashed the proposal content (`title`, `prompt`,
+`rationale`, `kind`) but not `proposal_id`. Two proposals with identical
+wording therefore hashed to the same value, so an `approved_hash` was a
+floating proof: a hash approved for one proposal would satisfy the check for a
+different proposal carrying the same text. `approve_proposal` also accepted an
+empty `expected_hash`, which means "approve whatever is stored right now" —
+exactly the blind approval the version binding was meant to prevent.
+
+**Fixed by making identity part of the hash.** `_indhold()` is now the single
+place that builds the hashed content, and it includes `proposal_id`. Three
+call sites used to rebuild the dict by hand — the shape where one of them
+silently drifts and the hand-over stops matching the submit. An empty
+`expected_hash` is refused with `HASH_REQUIRED`.
+
+**Crash-safe hand-over.** `hand_over` now runs its read-validate-write under a
+file lock (`_laas`, same pattern as `state_store.med_laas`, bound to the store
+path so a redirected store redirects its lock). The task itself is deduplicated
+by `side_tasks.flag` on `finding_key = "nexus:<proposal_id>"`, so a process
+death between task creation and the save cannot produce a second task: the
+retry returns the SAME `side_task_id`. Measured: dropping the store write after
+the task was created and retrying yields one task, not two.
+
+**The gate judged the role, never the mandate.** Measured consequence, three
+ways: (1) a token with role `external_peer` passed `proposal.submit` because
+the ROLE holds it, with no mandate granted to the identity; (2) an external
+identity whose token carried `owner` inherited the whole role set and bypassed
+its own narrow mandate — the bypass Bjørn named; (3) two principals with the
+same role got the same access regardless of mandate. `_ekstern_afgoerelse()` in
+`mcp_capabilities.py` now answers for external identities: if the uid is in the
+external register, the mandate's capabilities are the ONLY source, whatever
+role the token claims. A revoked, suspended or unknown external principal gets
+the empty set — never a role fallback. A role `external_peer` without a
+register entry is refused outright.
+
+**Negative controls.** Reinstating the old behaviour makes six of the seven new
+controls fail: identity-free hashing, optional `expected_hash`, owner-role
+bypass, unregistered `external_peer`, revoked mandate at the gate, and narrowed
+mandate at the gate. The suite can fail, so the green is evidence.
+
+**Network.** Measured: `jarvis-api` listens on `127.0.0.1:8080` only, mounted at
+`/mcp`. No LAN or external exposure exists for this surface, and none was added.

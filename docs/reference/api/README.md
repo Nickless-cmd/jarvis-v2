@@ -1,6 +1,6 @@
 # Codebase API reference
 
-Generated per-package reference for `core/`+`apps/`+`scripts/`. 19470 functions/methods, 55% with docstrings. Undocumented public functions: see [`DOCSTRING_COVERAGE.md`](../DOCSTRING_COVERAGE.md).
+Generated per-package reference for `core/`+`apps/`+`scripts/`. 19495 functions/methods, 55% with docstrings. Undocumented public functions: see [`DOCSTRING_COVERAGE.md`](../DOCSTRING_COVERAGE.md).
 
 **Convention (code ↔ doc):** a module `<pkg>/<mod>.py` is documented on the page for its package (`docs/reference/api/<dotted pkg>[.chunk].md`), section `## \`<pkg>/<mod>.py\``. Each entry links back to the source at `file#Lline`.
 
@@ -51,21 +51,21 @@ Generated per-package reference for `core/`+`apps/`+`scripts/`. 19470 functions/
 - [`core.services.16`](core.services.16.md) — `heartbeat_delivery` … `initiative_accumulator`
 - [`core.services.17`](core.services.17.md) — `initiative_queue` … `live_job_events`
 - [`core.services.18`](core.services.18.md) — `live_job_sources` … `memory_recall_engine`
-- [`core.services.19`](core.services.19.md) — `memory_recall_telemetry` … `non_visible_fallback`
-- [`core.services.20`](core.services.20.md) — `non_visible_lane_execution` … `pattern_counterfactual_daemon`
-- [`core.services.21`](core.services.21.md) — `pdf_connector` … `process_identity`
-- [`core.services.22`](core.services.22.md) — `process_supervisor` … `provider_error_guard`
-- [`core.services.23`](core.services.23.md) — `provider_health_check` … `relation_state_signal_tracking`
-- [`core.services.24`](core.services.24.md) — `relational_warmth` … `rule_definitions`
-- [`core.services.25`](core.services.25.md) — `rule_engine` … `scheduled_tasks`
-- [`core.services.26`](core.services.26.md) — `scoped_recall_policy` … `selvmodel_kobling`
-- [`core.services.27`](core.services.27.md) — `semantic_indexer` … `signal_decay_daemon`
-- [`core.services.28`](core.services.28.md) — `signal_delta_trigger` … `subagent_ecology`
-- [`core.services.29`](core.services.29.md) — `subjective_time` … `tool_dansk_bro`
-- [`core.services.30`](core.services.30.md) — `tool_embeddings` … `user_scope`
-- [`core.services.31`](core.services.31.md) — `user_temperature_engine` … `visible_post_tool_synthesis`
-- [`core.services.32`](core.services.32.md) — `visible_preview_crypto` … `visible_tool_exec`
-- [`core.services.33`](core.services.33.md) — `visible_tool_labels` … `world_model_signal_tracking`
+- [`core.services.19`](core.services.19.md) — `memory_recall_telemetry` … `nexus_collaboration`
+- [`core.services.20`](core.services.20.md) — `non_visible_fallback` … `paste_store`
+- [`core.services.21`](core.services.21.md) — `pattern_counterfactual_daemon` … `procedure_bank_pipeline`
+- [`core.services.22`](core.services.22.md) — `process_identity` … `provider_circuit_breaker`
+- [`core.services.23`](core.services.23.md) — `provider_error_guard` … `relation_map`
+- [`core.services.24`](core.services.24.md) — `relation_state_signal_tracking` … `routine_types`
+- [`core.services.25`](core.services.25.md) — `rule_definitions` … `scheduled_task_runner`
+- [`core.services.26`](core.services.26.md) — `scheduled_tasks` … `selvmodel`
+- [`core.services.27`](core.services.27.md) — `selvmodel_kobling` … `signal_baseline`
+- [`core.services.28`](core.services.28.md) — `signal_decay_daemon` … `subagent_digest`
+- [`core.services.29`](core.services.29.md) — `subagent_ecology` … `tool_contract_shadow`
+- [`core.services.30`](core.services.30.md) — `tool_dansk_bro` … `user_model_daemon`
+- [`core.services.31`](core.services.31.md) — `user_scope` … `visible_outcome_text`
+- [`core.services.32`](core.services.32.md) — `visible_post_tool_synthesis` … `visible_tool_echo`
+- [`core.services.33`](core.services.33.md) — `visible_tool_exec` … `world_model_signal_tracking`
 - [`core.services.decision_triggers`](core.services.decision_triggers.md)
 - [`core.services.prompt_sections.01`](core.services.prompt_sections.01.md) — `__init__` … `visible_capability_truth`
 - [`core.services.prompt_sections.02`](core.services.prompt_sections.02.md) — `workspace_files` … `workspace_files`

@@ -568,6 +568,91 @@ def jarvis_chat_search(query: str, limit: int = 20) -> str:
     return json.dumps(out, ensure_ascii=False, indent=2, default=str)
 
 
+# ---------------------------------------------------------------------------
+# Nexus — den afgrænsede samarbejdsflade for eksterne principaler (2/12-2026)
+# ---------------------------------------------------------------------------
+# Målt 2/12-2026: huset havde en capability-gate, et principal-mandat og
+# aktør-attribution, men ingen flade hvor en ekstern samarbejdspartner kunne
+# DELTAGE. `jarvis_chat` er owner-only og bliver det.
+#
+# Disse fem værktøjer er hele fladen. De kan ikke udføre noget: de læser og
+# skriver forslag. Overdragelsen til husets opgaveinfrastruktur kræver
+# `collaboration.approve`, som kun owner har — så en ekstern principal kan
+# ikke godkende sit eget forslag.
+#
+# Attribution: `CapabilityGate` sætter aktør-scopet FØR værktøjet kaldes, så
+# hvert `nexus.*`-event bærer den verificerede principal. Intet her læser
+# identitet fra argumenter eller headers.
+
+
+def _nexus_mandat():
+    """Det eksterne mandat for DENNE request — eller None (fail-closed)."""
+    from core.services.nexus_collaboration import resolve_external
+
+    _uid, _rolle = _principal_fra_request()
+    return resolve_external(_uid)
+
+
+@mcp.tool
+def nexus_proposal_submit(title: str, prompt: str, rationale: str = "") -> str:
+    """Indsend et read-only opgaveforslag. Har INGEN operationel virkning før ejerens godkendelse."""
+    from core.services import nexus_collaboration as nx
+
+    svar = nx.submit_proposal(
+        _nexus_mandat(), title=title, prompt=prompt, rationale=rationale
+    )
+    return json.dumps(svar, ensure_ascii=False, indent=2, default=str)
+
+
+@mcp.tool
+def nexus_proposal_edit(proposal_id: str, title: str = "", prompt: str = "") -> str:
+    """Redigér eget forslag. En ændring efter godkendelse ophæver godkendelsen."""
+    from core.services import nexus_collaboration as nx
+
+    svar = nx.edit_proposal(
+        _nexus_mandat(), proposal_id, title=title, prompt=prompt
+    )
+    return json.dumps(svar, ensure_ascii=False, indent=2, default=str)
+
+
+@mcp.tool
+def nexus_proposals(limit: int = 20) -> str:
+    """List egne forslag med status og payload-hash."""
+    from core.services import nexus_collaboration as nx
+
+    svar = nx.list_proposals(_nexus_mandat(), limit=limit)
+    return json.dumps(svar, ensure_ascii=False, indent=2, default=str)
+
+
+@mcp.tool
+def nexus_proposal_read(proposal_id: str) -> str:
+    """Læs ét forslag — eget, eller et delt et hvis mandatet tillader det."""
+    from core.services import nexus_collaboration as nx
+
+    svar = nx.read_proposal(_nexus_mandat(), proposal_id)
+    return json.dumps(svar, ensure_ascii=False, indent=2, default=str)
+
+
+@mcp.tool
+def nexus_hand_over(proposal_id: str, expected_hash: str = "") -> str:
+    """OWNER: godkend og overdrag et forslag til husets opgaveinfrastruktur.
+
+    `expected_hash` er den version ejeren så. Stemmer den ikke med den
+    aktuelle payload, afvises godkendelsen — man kan ikke godkende indhold
+    man ikke har læst.
+    """
+    from core.services import nexus_collaboration as nx
+
+    _uid, _rolle = _principal_fra_request()
+    godkendt = nx.approve_proposal(
+        proposal_id, approver=str(_uid or ""), expected_hash=expected_hash
+    )
+    if godkendt.get("status") != "ok":
+        return json.dumps(godkendt, ensure_ascii=False, indent=2, default=str)
+    svar = nx.hand_over(proposal_id, actor=str(_uid or ""))
+    return json.dumps(svar, ensure_ascii=False, indent=2, default=str)
+
+
 def _safe_dict(obj: dict | None) -> dict:
     """Convert a DB record to a JSON-safe dict."""
     if obj is None:

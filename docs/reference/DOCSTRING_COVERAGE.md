@@ -1,12 +1,12 @@
 # Docstring coverage
 
-Generated from source. 10730/19470 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 10752/19495 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
 | Package | Documented | Functions | % |
 |---|---|---|---|
-| `apps.api.jarvis_api` | 39 | 45 | 86% |
+| `apps.api.jarvis_api` | 45 | 51 | 88% |
 | `apps.api.jarvis_api.middleware` | 15 | 26 | 57% |
 | `apps.api.jarvis_api.routes` | 775 | 1100 | 70% |
 | `apps.api.jarvis_api.schemas` | 0 | 0 | 0% |
@@ -27,7 +27,7 @@ Generated from source. 10730/19470 functions/methods documented (55%). The list 
 | `core.memory` | 55 | 142 | 38% |
 | `core.plugins` | 6 | 9 | 66% |
 | `core.runtime` | 942 | 1660 | 56% |
-| `core.services` | 7217 | 13236 | 54% |
+| `core.services` | 7233 | 13255 | 54% |
 | `core.services.decision_triggers` | 3 | 6 | 50% |
 | `core.services.prompt_sections` | 152 | 235 | 64% |
 | `core.services.trading` | 4 | 20 | 20% |
@@ -47,8 +47,8 @@ Generated from source. 10730/19470 functions/methods documented (55%). The list 
 ## Undocumented public functions (2707)
 
 - `apps/api/jarvis_api/app.py` :: `create_app` (L236)
-- `apps/api/jarvis_api/mcp_server.py` :: `CapabilityGate.on_call_tool` (L716)
-- `apps/api/jarvis_api/mcp_server.py` :: `CapabilityGate.on_read_resource` (L736)
+- `apps/api/jarvis_api/mcp_server.py` :: `CapabilityGate.on_call_tool` (L801)
+- `apps/api/jarvis_api/mcp_server.py` :: `CapabilityGate.on_read_resource` (L821)
 - `apps/api/jarvis_api/middleware/anthropic_auth.py` :: `invalidate_cache` (L40)
 - `apps/api/jarvis_api/middleware/api_connection_nerve.py` :: `ApiConnectionNerveMiddleware.dispatch` (L34)
 - `apps/api/jarvis_api/middleware/internal_discord.py` :: `dispatch` (L33)
@@ -333,10 +333,10 @@ Generated from source. 10730/19470 functions/methods documented (55%). The list 
 - `core/eventbus/bus.py` :: `EventBus.recent_since_id` (L339)
 - `core/eventbus/bus.py` :: `EventBus.subscribe` (L361)
 - `core/eventbus/bus.py` :: `EventBus.unsubscribe` (L369)
-- `core/eventbus/events.py` :: `Event.create` (L383)
-- `core/eventbus/events.py` :: `Event.family` (L379)
-- `core/eventbus/events.py` :: `Event.from_record` (L389)
-- `core/eventbus/events.py` :: `Event.validate` (L400)
+- `core/eventbus/events.py` :: `Event.create` (L389)
+- `core/eventbus/events.py` :: `Event.family` (L385)
+- `core/eventbus/events.py` :: `Event.from_record` (L395)
+- `core/eventbus/events.py` :: `Event.validate` (L406)
 - `core/identity/candidate_workflow.py` :: `apply_approved_runtime_contract_candidates` (L343)
 - `core/identity/candidate_workflow.py` :: `apply_runtime_contract_candidate` (L118)
 - `core/identity/candidate_workflow.py` :: `approve_runtime_contract_candidate` (L50)

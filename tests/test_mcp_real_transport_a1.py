@@ -113,8 +113,13 @@ def test_tool_discovery_viser_alle_vaerktoejer(_isoleret_mcp):
         async with Client(ms.mcp) as klient:
             return await klient.list_tools()
 
+    from core.services.mcp_capabilities import TOOL_CAPABILITIES
+
     navne = sorted(t.name for t in _koer(_ind))
-    assert len(navne) == 18, f"forventede 18 værktøjer, fik {len(navne)}: {navne}"
+    # Talt fra den autoritative kontrakt, ikke et fast tal: et nyt værktøj der
+    # er monteret uden at være deklareret (eller omvendt) skal fejle her.
+    forventet = sorted(n for n in TOOL_CAPABILITIES if not n.startswith("_a"))
+    assert navne == forventet, f"monteret != deklareret: {set(navne) ^ set(forventet)}"
 
 
 def test_ingen_vaerktoejssignatur_baerer_identitet(_isoleret_mcp):
@@ -264,12 +269,21 @@ def test_praecis_fire_vaerktoejer_muterer(_isoleret_mcp):
     from core.services.mcp_capabilities import TOOL_CAPABILITIES
 
     muterende = {n for n, (_k, m) in TOOL_CAPABILITIES.items() if m}
+    # TO KLASSER, ikke én (2/12-2026, Nexus-skiven): en forslags-skrivning
+    # rører kun forslagslageret og har ingen operationel virkning. Den må ikke
+    # blandes sammen med de værktøjer der muterer runtime-tilstand — ellers
+    # bliver tællingen et tal uden betydning.
+    forslags_skrivninger = {
+        "nexus_proposal_submit",
+        "nexus_proposal_edit",
+        "nexus_hand_over",
+    }
     assert muterende == {
         "jarvis_memory_write",
         "jarvis_chat",
         "jarvis_central_resolve",
         "jarvis_central_command",
-    }, sorted(muterende)
+    } | forslags_skrivninger, sorted(muterende)
 
 
 def test_resources_har_alle_en_kontrakt(_isoleret_mcp):
@@ -480,8 +494,13 @@ def test_http_member_afvises_paa_skrivende_vaerktoej(_http_stak):
                 return værktøjer, exc
 
     værktøjer, fejl = _koer(_kald)
-    ægte = [t for t in værktøjer if not t.name.startswith("_a")]
-    assert len(ægte) == 18, "member skal kunne se kataloget — adgangen gælder kaldet"
+    from core.services.mcp_capabilities import TOOL_CAPABILITIES
+
+    ægte = [t.name for t in værktøjer if not t.name.startswith("_a")]
+    # Kataloget er synligt; det er KALDET der afvises. Talt fra kontrakten.
+    assert sorted(ægte) == sorted(n for n in TOOL_CAPABILITIES if not n.startswith("_a")), (
+        "member skal kunne se kataloget — adgangen gælder kaldet"
+    )
     assert fejl is not None, "member fik skriveadgang"
     assert "ikke autoriseret" in str(fejl).lower(), str(fejl)[:300]
     assert (ws / "MEMORY.md").read_text(encoding="utf-8") == "harness-hukommelse"

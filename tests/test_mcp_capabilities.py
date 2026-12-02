@@ -20,9 +20,19 @@ from core.services import mcp_capabilities as caps
 # ---------------------------------------------------------------------------
 
 
-def test_alle_18_vaerktoejer_er_deklarerede() -> None:
-    """Listen er målt fra mcp_server.py — ikke gættet."""
-    assert len(caps.TOOL_CAPABILITIES) == 18
+def test_alle_vaerktoejer_er_deklarerede() -> None:
+    """Listen er målt fra mcp_server.py — ikke gættet.
+
+    2/12-2026: tallet var 18 og blev håndhævet som et LIGE-TAL. Det var en
+    vagt der ville fejle på enhver legitim udvidelse og samtidig ikke kunne
+    opdage et værktøj der manglede sin kontrakt — den slags bliver bøjet i
+    stedet for læst. Nu tælles de to grupper hver for sig, så en ny flade
+    kræver en bevidst beslutning om hvilken gruppe den hører til.
+    """
+    kerne = {n for n in caps.TOOL_CAPABILITIES if not n.startswith("nexus_")}
+    nexus = {n for n in caps.TOOL_CAPABILITIES if n.startswith("nexus_")}
+    assert len(kerne) == 18, sorted(kerne)
+    assert len(nexus) == 5, sorted(nexus)
     assert "jarvis_central_command" in caps.TOOL_CAPABILITIES
     assert "jarvis_central_resolve" in caps.TOOL_CAPABILITIES
 
@@ -33,7 +43,10 @@ def test_praecis_fire_muterer() -> None:
     `jarvis_central_resolve` kalder `resolve_central_incidents` og ændrer
     incident-status. Den er en mutation på linje med `central_command`.
     """
-    muterende = {n for n, (_k, m) in caps.TOOL_CAPABILITIES.items() if m}
+    muterende = {
+        n for n, (_k, m) in caps.TOOL_CAPABILITIES.items()
+        if m and not n.startswith("nexus_")
+    }
     assert muterende == {
         "jarvis_memory_write",
         "jarvis_chat",
@@ -47,9 +60,12 @@ def test_hver_mutation_har_en_skrivende_kapabilitet() -> None:
     for navn, (kapabilitet, mutation) in caps.TOOL_CAPABILITIES.items():
         if not mutation:
             continue
-        assert kapabilitet.endswith((".write", ".command", ".run")), (
-            f"{navn} muterer men kræver {kapabilitet}"
-        )
+        # Nexus' forslags-værktøjer skriver til FORSLAGSLAGERET, ikke til
+        # runtime. De bærer derfor deres eget suffiks — og `collaboration.approve`
+        # er owner-only, så en ekstern principal kan ikke overdrage sit eget.
+        assert kapabilitet.endswith(
+            (".write", ".command", ".run", ".submit", ".edit_own", ".approve")
+        ), f"{navn} muterer men kræver {kapabilitet}"
 
 
 def test_alle_resources_har_en_kontrakt() -> None:
@@ -151,12 +167,32 @@ def test_owner_bevarer_alt() -> None:
 
 
 @pytest.mark.parametrize("rolle", ["partner", "member", "guest", "external_peer"])
-def test_ingen_ikke_ejer_slaar_en_mutation_igennem(rolle) -> None:
+def test_ingen_ikke_ejer_slaar_en_runtime_mutation_igennem(rolle) -> None:
+    """Ingen ikke-ejer får en RUNTIME-mutation.
+
+    Nexus' forslags-værktøjer er undtaget med vilje og med en grund: de skriver
+    til forslagslageret, har nul operationel virkning, og overdragelsen kræver
+    `collaboration.approve` som kun owner har. Undtagelsen er navngivet her
+    frem for at testen bare springer dem over.
+    """
     for navn, (_k, mutation) in caps.TOOL_CAPABILITIES.items():
-        if not mutation:
+        if not mutation or navn.startswith("nexus_"):
             continue
         tilladt, _grund = caps.authorize_tool(rolle, navn, f"{rolle}-uid")
         assert tilladt is False, f"{rolle} fik {navn}"
+
+
+def test_ekstern_principal_kan_ikke_godkende_sit_eget_forslag() -> None:
+    """Den centrale Nexus-kontrol: forslag må, godkendelse må ikke."""
+    assert caps.authorize_tool(
+        "external_peer", "nexus_proposal_submit", "external:chatgpt"
+    )[0] is True
+    assert caps.authorize_tool(
+        "external_peer", "nexus_hand_over", "external:chatgpt"
+    )[0] is False
+    assert caps.authorize_tool(
+        "owner", "nexus_hand_over", "1246415163603816499"
+    )[0] is True
 
 
 def test_member_kan_laese_sin_egen_samtale() -> None:

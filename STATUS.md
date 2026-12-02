@@ -7,6 +7,10 @@
 - **The decisive evidence does not exist.** `agent_run_prompts` has 573 rows but only for agent runs; `visible_runs` has no prompt columns. No composed prompt is persisted for a visible chat turn, so whether the gate text was in context at 06:34 cannot be settled from evidence — only inferred from the code path.
 - Documented: the gate is prose (13 maxims, no question, no required output, no checkpoint at the moment of conclusion), advisory band, and no prompt persistence for visible turns. Hypothesis only: that a maxim describes the error class without binding to the measurement in progress.
 
+## 2026-12-02 — Released: Desk 0.6.474 (left-behind line keeps the call's own past-tense title)
+
+- Code Mode no longer lets `tool_use_summary` (cheap model, written afterwards, sometimes wrong) override a finished round's title. Three tests updated; mutation turns them red.
+
 ## 2026-12-02 — Fix: late rounds (after the answer has begun) carry the thinking in the active line
 
 - Bjørn's PWA screenshots showed three left-behind lines with a SEPARATE active "Tænker" line below. Cause: work after the answer has begun (answer lane, `sektionerFraSvar`) was not grouped by round identity; the 0.6.471 fix only covered the fold grouper. The answer lane now uses the same rules. Tests reproduce the screenshot (mutation turns both red).

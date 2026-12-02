@@ -524,7 +524,11 @@ const aktivRunde = codeLifecycle ? !codeClosing
       // Målt 1/12-2026: dette er den ærlige nutid i vinduet mellem mekanisk
       // afslutning og syntese, hvor Bjørn kræver at linjen ikke falder til datid.
       : koerer && seneste ? describeTool(seneste.name, seneste.input, true, seneste.partialJson, seneste.result, seneste.status) : '')
-    : etiket || mekanisk
+    // Code Mode: en forladt linje beholder kaldets EGEN datidstitel. Sammendraget
+    // (`tool_use_summary`) skrives bagefter af en billig model og kan beskrive
+    // noget andet end kaldet — Bjørn 2/12-2026: en commit stod som «Undersøgede
+    // hvorfor fejl gentog». Chat Mode beholder sammendraget uændret.
+    : codeLifecycle ? mekanisk : etiket || mekanisk
   // ── Arbejdstrinnene (Bjørn 15/11-2026) ──────────────────────────────────
   // Den AKTIVE runde viser processen, den AFSLUTTEDE viser resultatet.
   // Trinnene udledes af rundens egne `tool_use`-blokke (`lib/rundeTrin.ts`),

@@ -40,7 +40,7 @@ describe('RaekkeTranskript — workingStep som levende kilde', () => {
     expect(linje(container)).toBeTruthy()
   })
 
-  it('rundeetiketten vinder når runden er AFSLUTTET (ikke når den blot venter på syntese)', () => {
+  it('kaldets egen datidstitel vinder over rundeetiketten når runden er AFSLUTTET', () => {
     // Kontrakten gælder den afsluttede runde: er turen slut, bærer linjen
     // resultatet i datid. Mens runden derimod afventer sin syntese, holder
     // beskrivelsen sig levende — se `RaekkeTranskript.rundeTrin.test.tsx` § 2.
@@ -50,6 +50,6 @@ describe('RaekkeTranskript — workingStep som levende kilde', () => {
     // Uden streaming er turens fold lukket — åbn den, så runden rendres.
     const hoved = container.querySelector('.rv-tur')
     if (hoved?.getAttribute('aria-expanded') === 'false') fireEvent.click(hoved)
-    expect(linje(container)).toBe('Ventede på to agenter')
+    expect(linje(container)).toBe('Ventede på agenter')
   })
 })

@@ -14,6 +14,10 @@ Bjørn pegede på at min foregående besvarelse både erklærede fejlmønstret o
 
 **Ikke ændret:** promptarkitekturen, gaten og DIL-observationen. Bjørn bad om forståelse før flere regler.
 
+## 2026-12-02 — Frigivet: Desk 0.6.474 (forladt linje beholder kaldets egen datidstitel)
+
+Code Mode: en forladt rundelinje viser kaldets egen datidstitel (`mekanisk`) og ikke længere `tool_use_summary`, som en billig model skriver bagefter og som kunne beskrive noget andet (en commit stod som «Undersøgede hvorfor fejl gentog»; et andet sammendrag havde opdigtet en SHA). Tre tests med den gamle kontrakt er opdateret; mutationen (gammel linje tilbage) gør dem røde. Chat Mode bruger ikke RaekkeTranskript og er urørt. Fuld Desk-suite 511 filer / 3932 tests grøn, tsc rent.
+
 ## 2026-12-02 — Fix: sene runder (efter at svaret er begyndt) bærer tænkningen i den aktive linje
 
 Bjørns PWA-skærmbilleder viste tre efterladte linjer med en SEPARAT aktiv «Tænker»-linje under. Årsag: arbejde der kommer EFTER at svaret er begyndt (svar-banen, `sektionerFraSvar`) blev ikke grupperet efter rundeidentitet; min tidligere rettelse (0.6.471) dækkede kun arbejdsfoldens grupperer. Nu bruger svar-banen samme regler (`sektionerFraSvarEfterRundeidentitet`): linjen forankres ved rundens første kald, tænkning før kaldet bufres, den forrige linje bærer «Tænker». Tests reproducerer skærmbilledet (mutation røde-markerer begge).

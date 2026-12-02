@@ -14,7 +14,10 @@ backticks, ``$variabel`` og citationstegn er bare tegn.
 
 from __future__ import annotations
 
+import logging
 from typing import Any
+
+logger = logging.getLogger(__name__)
 
 
 COMMIT_ATTRIBUTED_TOOL_DEFINITIONS = [
@@ -23,13 +26,14 @@ COMMIT_ATTRIBUTED_TOOL_DEFINITIONS = [
         "function": {
             "name": "commit_attributed",
             "description": (
-                "Commit with canonical attribution WITHOUT going through a shell. "
-                "The message is a JSON argument, so backticks, $variables and "
-                "quotes cannot be interpreted by bash. Use this instead of "
-                "bash 'git commit -m ...' whenever the message contains shell "
-                "metacharacters — or as the default way to commit. Six audit "
-                "trailers (Actor, Actor-Type, Run-ID, Session-ID, Origin, "
-                "Approved-By) are appended automatically."
+                "Commit explicit file paths with canonical attribution WITHOUT "
+                "going through a shell. The message is a JSON argument, so "
+                "backticks, $variables and quotes cannot be interpreted by bash. "
+                "Explicit `files` are REQUIRED — implicit `git add -A` is "
+                "forbidden so concurrent sessions sharing a working tree cannot "
+                "sweep each other's uncommitted files. Six audit trailers "
+                "(Actor, Actor-Type, Run-ID, Session-ID, Origin, Approved-By) "
+                "are appended automatically."
             ),
             "parameters": {
                 "type": "object",
@@ -45,8 +49,9 @@ COMMIT_ATTRIBUTED_TOOL_DEFINITIONS = [
                         "type": "array",
                         "items": {"type": "string"},
                         "description": (
-                            "Optional paths to stage and commit. Omit to stage "
-                            "everything (git add -A)."
+                            "Required explicit repo-relative paths to stage and "
+                            "commit. Blanket pathspecs ('.', '*', '-A') and "
+                            "empty lists are rejected."
                         ),
                     },
                     "repo": {
@@ -56,15 +61,28 @@ COMMIT_ATTRIBUTED_TOOL_DEFINITIONS = [
                         ),
                     },
                 },
-                "required": ["message"],
+                "required": ["message", "files"],
             },
         },
     },
 ]
 
 
+def _resolve_session_id(args: dict[str, Any]) -> str:
+    """Resolve the active session id from tool args or ContextVar."""
+    sid = str(args.get("_runtime_session_id") or args.get("_session_id") or "").strip()
+    if sid:
+        return sid
+    try:
+        from core.services.session_context_resolve import aktiv_session_id
+        return aktiv_session_id("")
+    except Exception as exc:
+        logger.debug("commit_attributed: session_id lookup failed: %s", exc)
+        return ""
+
+
 def _exec_commit_attributed(args: dict[str, Any]) -> dict[str, Any]:
-    """Commit med canonical attribution uden at gå gennem en shell."""
+    """Commit eksplicitte stier med canonical attribution uden at gå gennem en shell."""
     message = str(args.get("message") or "").strip()
     if not message:
         return {"status": "error", "error": "message is required"}
@@ -80,19 +98,41 @@ def _exec_commit_attributed(args: dict[str, Any]) -> dict[str, Any]:
         raw_paths = []
     selected = tuple(str(p) for p in raw_paths if str(p))
 
+    session_id = _resolve_session_id(args)
+    session_touched: list[str] = []
+    if session_id:
+        try:
+            from core.tools.simple_tools_enforcement import get_session_touched_paths
+            session_touched = get_session_touched_paths(session_id)
+        except Exception as exc:
+            logger.debug("commit_attributed: could not load session touched paths: %s", exc)
+
     try:
         from core.services.git_actions import commit_paths_as_jarvis
 
-        result = commit_paths_as_jarvis(repo, message, selected)
+        result = commit_paths_as_jarvis(
+            repo,
+            message,
+            selected,
+            session_touched_paths=session_touched or None,
+        )
     except Exception as exc:  # self-safe: værktøjet må svare, ikke vælte turen
         return {"status": "error", "error": f"commit failed: {exc}"}
 
     if result.get("status") == "ok":
+        if session_id:
+            try:
+                from core.tools.simple_tools_enforcement import record_session_commit
+                record_session_commit(
+                    session_id,
+                    result.get("committed_files") or selected,
+                )
+            except Exception as exc:
+                logger.debug("commit_attributed: record_session_commit failed: %s", exc)
         subject = message.splitlines()[0][:80]
         text = f"Committed {result.get('sha')} on {result.get('branch')}: {subject}"
         # Noten bærer det git's exit-kode ikke kunne sige: at der ER committet
-        # alligevel. Uden den læser agenten kun «Committed» og går glip af
-        # advarslen om ikke at køre igen.
+        # alligevel, eller at der var fremmede staged / ikke-session-rørte filer.
         note = str(result.pop("note", "") or "").strip()
         result["text"] = f"{text}\n{note}" if note else text
     return result

@@ -129,23 +129,24 @@ _Rolle-aware git-eksekvering for code mode._
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| function | `_git_container` | `(repo, *a, timeout=…)` | — | [src](../../../core/services/git_actions.py#L24) |
-| function | `_human_attribution` | `()` | — | [src](../../../core/services/git_actions.py#L28) |
-| function | `_commit_container` | `(repo, message)` | — | [src](../../../core/services/git_actions.py#L39) |
-| function | `commit_all_container` | `(repo, message)` | — | [src](../../../core/services/git_actions.py#L47) |
-| function | `_agent_attribution` | `()` | Jarvis' egen attribution: actor=jarvis, origin=interactive. | [src](../../../core/services/git_actions.py#L63) |
-| function | `_uddrag` | `(blob, graense=…)` | Behold HALEN af en fejlbesked: aarsagen staar sidst, ikke foerst. | [src](../../../core/services/git_actions.py#L83) |
-| function | `commit_paths_as_jarvis` | `(repo, message, paths=…)` | Commit uden shell — argv hele vejen, beskeden gennem en temp-fil. | [src](../../../core/services/git_actions.py#L103) |
-| function | `_operator_exec` | `(name, args)` | — | [src](../../../core/services/git_actions.py#L197) |
-| function | `_ws_git` | `(root, uid, gitargs, timeout=…)` | Kør `git -C <root> <gitargs>` på brugerens bro. Returnér (rc, stdout, stderr). | [src](../../../core/services/git_actions.py#L202) |
-| function | `_ws_attributed_commit` | `(root, uid, message, *, timeout=…)` | — | [src](../../../core/services/git_actions.py#L212) |
-| function | `commit_all_workstation` | `(root, uid, message)` | — | [src](../../../core/services/git_actions.py#L242) |
-| function | `commit_all` | `(target, container_repo, uid, message)` | — | [src](../../../core/services/git_actions.py#L260) |
-| function | `parse_owner_repo` | `(remote_url)` | — | [src](../../../core/services/git_actions.py#L272) |
-| function | `_ws_git_raw` | `(root, uid, cmd, timeout=…)` | Kør vilkårlig kommando i `root` på brugerens bro (til gh). | [src](../../../core/services/git_actions.py#L283) |
-| function | `create_pr` | `(target, container_repo, uid, title, body)` | Commit → branch hvis på default → push → PR (API, ellers gh-fallback). | [src](../../../core/services/git_actions.py#L293) |
-| function | `_create_pr_gh` | `(ws, root, uid, base, branch, title, body)` | — | [src](../../../core/services/git_actions.py#L333) |
-| function | `_split_gh` | `(args)` | — | [src](../../../core/services/git_actions.py#L347) |
+| function | `_git_container` | `(repo, *a, timeout=…)` | — | [src](../../../core/services/git_actions.py#L38) |
+| function | `_human_attribution` | `()` | — | [src](../../../core/services/git_actions.py#L42) |
+| function | `_commit_container` | `(repo, message)` | — | [src](../../../core/services/git_actions.py#L53) |
+| function | `commit_all_container` | `(repo, message)` | — | [src](../../../core/services/git_actions.py#L61) |
+| function | `_agent_attribution` | `()` | Jarvis' egen attribution: actor=jarvis, origin=interactive. | [src](../../../core/services/git_actions.py#L77) |
+| function | `_uddrag` | `(blob, graense=…)` | Behold HALEN af en fejlbesked: aarsagen staar sidst, ikke foerst. | [src](../../../core/services/git_actions.py#L97) |
+| function | `_dirty_paths_preview` | `(root, limit=…)` | List up to ``limit`` currently dirty paths in ``root`` for error context. | [src](../../../core/services/git_actions.py#L117) |
+| function | `commit_paths_as_jarvis` | `(repo, message, paths=…, *, session_touched_paths=…)` | Commit uden shell — eksplicitte stier hele vejen, aldrig implicit ``git add -A``. | [src](../../../core/services/git_actions.py#L140) |
+| function | `_operator_exec` | `(name, args)` | — | [src](../../../core/services/git_actions.py#L290) |
+| function | `_ws_git` | `(root, uid, gitargs, timeout=…)` | Kør `git -C <root> <gitargs>` på brugerens bro. Returnér (rc, stdout, stderr). | [src](../../../core/services/git_actions.py#L295) |
+| function | `_ws_attributed_commit` | `(root, uid, message, *, timeout=…)` | — | [src](../../../core/services/git_actions.py#L305) |
+| function | `commit_all_workstation` | `(root, uid, message)` | — | [src](../../../core/services/git_actions.py#L335) |
+| function | `commit_all` | `(target, container_repo, uid, message)` | — | [src](../../../core/services/git_actions.py#L353) |
+| function | `parse_owner_repo` | `(remote_url)` | — | [src](../../../core/services/git_actions.py#L365) |
+| function | `_ws_git_raw` | `(root, uid, cmd, timeout=…)` | Kør vilkårlig kommando i `root` på brugerens bro (til gh). | [src](../../../core/services/git_actions.py#L376) |
+| function | `create_pr` | `(target, container_repo, uid, title, body)` | Commit → branch hvis på default → push → PR (API, ellers gh-fallback). | [src](../../../core/services/git_actions.py#L386) |
+| function | `_create_pr_gh` | `(ws, root, uid, base, branch, title, body)` | — | [src](../../../core/services/git_actions.py#L426) |
+| function | `_split_gh` | `(args)` | — | [src](../../../core/services/git_actions.py#L440) |
 
 ## `core/services/git_workspace_actions.py`
 _Git-handlinger for code-mode's workspace-vaelgere._

@@ -7,16 +7,30 @@ PR-oprettelse: GitHub-OAuth-connector (API) primært, gh CLI som fallback.
 """
 from __future__ import annotations
 
+import logging
 import re
 import shlex
 import subprocess
 from pathlib import Path
+from typing import Sequence
 
 from core.services.attributed_git_commit import (
     AttributedCommitResult,
     commit_with_attribution,
+    foreign_staged_paths,
+    normalize_repo_path,
+    validate_explicit_paths,
 )
 from core.services.commit_attribution import CommitAttribution, new_manual_run_id
+
+logger = logging.getLogger(__name__)
+
+_GENERATED_DOC_PREFIXES = (
+    "docs/reference/api/",
+    "docs/reference/DOCSTRING_COVERAGE.md",
+    "docs/reference/API_REFERENCE.md",
+    "docs/reference/CAPABILITIES.md",
+)
 
 
 # ── Container (server-repo) ────────────────────────────────────────────────
@@ -100,22 +114,49 @@ def _uddrag(blob: str, graense: int = _FEJL_UDDRAG) -> str:
     return f"[{udeladt} tegn udeladt — viser halen] …\n" + tekst[-graense:]
 
 
+def _dirty_paths_preview(root: str, limit: int = 12) -> list[str]:
+    """List up to ``limit`` currently dirty paths in ``root`` for error context."""
+    try:
+        res = _git_container(root, "status", "--porcelain", timeout=15)
+    except (OSError, subprocess.SubprocessError) as exc:
+        logger.debug("_dirty_paths_preview failed: %s", exc)
+        return []
+    if res.returncode != 0:
+        return []
+    out: list[str] = []
+    for line in res.stdout.splitlines():
+        if len(line) < 4:
+            continue
+        path = line[3:].strip()
+        if " -> " in path:
+            path = path.split(" -> ", 1)[1].strip()
+        if path:
+            out.append(path)
+        if len(out) >= limit:
+            break
+    return out
+
+
 def commit_paths_as_jarvis(
     repo: str,
     message: str,
-    paths: tuple[str, ...] = (),
+    paths: Sequence[str] = (),
+    *,
+    session_touched_paths: Sequence[str] | None = None,
 ) -> dict:
-    """Commit uden shell — argv hele vejen, beskeden gennem en temp-fil.
+    """Commit uden shell — eksplicitte stier hele vejen, aldrig implicit ``git add -A``.
 
     Derfor findes denne funktion: ``bash "git commit -m '<besked>'"`` sender
     beskeden gennem en shell FØR git ser den. Backticks bliver
     kommando-substitution og ``$variabel`` bliver ekspanderet, så det der
     lander i repoet er skåret — permanent, fordi `main` ikke kan amenderes.
 
-    Målt 30/10-2026: ordet ``running`` forsvandt ud af en commit-besked,
-    med reglen om præcis dette stående i prompten den tur.
-
-    Her er beskeden et JSON-argument. Der er ingen shell imellem.
+    Målt 2/12-2026 (commit ``ec0b71186``): når ``paths`` var tom faldt denne
+    funktion tilbage til ``git add -A`` i det delte arbejdstræ og tog fire
+    uafsluttede MCP-filer + fire genererede docs fra en anden samtidig session
+    med under en DEVLOG-besked. Derfor kræves nu eksplicitte stier (aldrig
+    tom liste, ``.``, ``*`` eller ``-A``), og der advares når staged/valgte
+    filer ikke matcher sessionens egne ændringer.
     """
     root = str(repo or "").strip()
     if not root:
@@ -123,19 +164,53 @@ def commit_paths_as_jarvis(
     if not str(message or "").strip():
         return {"status": "error", "detail": "message mangler"}
 
-    selected = tuple(str(p) for p in paths if str(p))
-    add_cmd = ["git", "-C", root, "add"]
-    if selected:
-        add_cmd.extend(["--", *selected])
-    else:
-        add_cmd.append("-A")
+    root_path = Path(root)
+    selected, path_error = validate_explicit_paths(paths, repo=root_path)
+    if path_error:
+        dirty = _dirty_paths_preview(root)
+        hint = f" Ændrede filer i arbejdstræet: {', '.join(dirty)}." if dirty else ""
+        return {
+            "status": "error",
+            "detail": f"{path_error}.{hint}",
+            "dirty_files": dirty,
+        }
+
+    warnings: list[str] = []
+    pre_foreign = foreign_staged_paths(root_path, selected)
+    if pre_foreign:
+        preview = ", ".join(pre_foreign[:5])
+        extra = f" (+{len(pre_foreign) - 5} mere)" if len(pre_foreign) > 5 else ""
+        warnings.append(
+            f"ADVARSEL: {len(pre_foreign)} anden/andre staged fil(er) uden for "
+            f"valgte stier blev IKKE committet (kan tilhøre en anden session): "
+            f"{preview}{extra}"
+        )
+
+    unmatched_session_paths: list[str] = []
+    if session_touched_paths:
+        touched_set = {
+            normalize_repo_path(p, repo=root_path)
+            for p in session_touched_paths
+            if str(p or "").strip()
+        }
+        unmatched_session_paths = [
+            p for p in selected
+            if p not in touched_set and not p.startswith(_GENERATED_DOC_PREFIXES)
+        ]
+        if unmatched_session_paths:
+            warnings.append(
+                "ADVARSEL: valgte filer er ikke registreret som ændret i denne "
+                f"session: {', '.join(unmatched_session_paths)}"
+            )
+
+    add_cmd = ["git", "-C", root, "add", "--", *selected]
     add = subprocess.run(add_cmd, capture_output=True, text=True, timeout=60)
     if add.returncode != 0:
         return {"status": "error", "detail": f"git add: {(add.stderr or '').strip()[:200]}"}
 
     head_before = _git_container(root, "rev-parse", "HEAD").stdout.strip()
     result = commit_with_attribution(
-        repo=Path(root),
+        repo=root_path,
         message=message,
         attribution=_agent_attribution(),
         paths=selected,
@@ -144,6 +219,10 @@ def commit_paths_as_jarvis(
         blob = ((result.stdout or "") + (result.stderr or "")).strip()
         if "nothing to commit" in blob or "working tree clean" in blob:
             return {"status": "nochange", "detail": _uddrag(blob, 200)}
+        if "paths are not staged:" in blob:
+            status_sel = _git_container(root, "status", "--porcelain", "--", *selected, timeout=15)
+            if status_sel.returncode == 0 and not status_sel.stdout.strip():
+                return {"status": "nochange", "detail": "nothing to commit for selected paths"}
         # SPØRG REPOET, IKKE EXIT-KODEN — ogsaa her, hvor
         # `commit_with_attribution` allerede har spurgt én gang. Kalderens eget
         # svar gør at et fejl-resultat ALDRIG kan mangle svaret paa «landede
@@ -157,6 +236,7 @@ def commit_paths_as_jarvis(
                 "full_sha": head_after,
                 "branch": _git_container(root, "branch", "--show-current").stdout.strip(),
                 "message": message,
+                "committed_files": list(selected),
                 "note": (
                     f"HEAD flyttede sig til {head_after[:12]} selv om git meldte "
                     f"exit={result.returncode}. Der ER committet — kør IKKE igen."
@@ -177,18 +257,31 @@ def commit_paths_as_jarvis(
         text=True,
         timeout=30,
     ).stdout.strip()
-    svar = {
+    svar: dict = {
         "status": "ok",
         "sha": sha[:12],
         "full_sha": sha,
         "branch": branch,
         "message": message,
+        "committed_files": list(selected),
     }
-    # Naar `commit_with_attribution` selv reddede en commit som git meldte fejl
-    # paa, staar begrundelsen i `result.note`. Uden den ser agenten kun
-    # «Committed» og ved ikke at git protesterede undervejs.
+    if pre_foreign:
+        svar["foreign_staged"] = list(pre_foreign)
+    if unmatched_session_paths:
+        svar["unmatched_session_paths"] = unmatched_session_paths
+    if warnings:
+        svar["warnings"] = warnings
+    # Saml noter fra `commit_with_attribution` og ejerskabs-advarsler uden dubletter.
+    note_lines: list[str] = []
     if result.note:
-        svar["note"] = result.note
+        for line in result.note.splitlines():
+            if line.strip() and line.strip() not in note_lines:
+                note_lines.append(line.strip())
+    for w in warnings:
+        if w not in note_lines:
+            note_lines.append(w)
+    if note_lines:
+        svar["note"] = "\n".join(note_lines)
     return svar
 
 

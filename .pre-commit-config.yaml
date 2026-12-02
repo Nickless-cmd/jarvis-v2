@@ -150,9 +150,13 @@ repos:
         stages: [pre-commit]
 
       # Pre-commit: block kitchen-sink commits (mix of code + scaffolding,
-      # or >20 files across multiple top-level domains). Catches the
-      # 2026-05-25 anti-pattern where Jarvis bundled 8400+ lines of
-      # composio scaffolding into a "spec revision" commit.
+      # or >20 hand-authored files across multiple top-level domains).
+      # Deterministic docs-drift outputs (docs/reference/api/*,
+      # DOCSTRING_COVERAGE.md, API_REFERENCE.md, CAPABILITIES.md,
+      # docs/drift_report.json) are excluded so this gate never deadlocks
+      # against docs-drift-check. Catches the 2026-05-25 anti-pattern where
+      # Jarvis bundled 8400+ lines of composio scaffolding into a "spec
+      # revision" commit.
       - id: enforce-commit-hygiene
         name: Block kitchen-sink commits
         entry: /opt/conda/envs/ai/bin/python scripts/enforce_commit_hygiene.py

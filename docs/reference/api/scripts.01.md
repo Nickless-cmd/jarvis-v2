@@ -414,11 +414,11 @@ _Pre-commit hook: catch kitchen-sink commits._
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| function | `_is_generated_reference` | `(path)` | Generated API pages are build output, not an independent scope domain. | [src](../../../scripts/enforce_commit_hygiene.py#L53) |
-| function | `_staged_files` | `()` | — | [src](../../../scripts/enforce_commit_hygiene.py#L62) |
-| function | `_classify` | `(path)` | — | [src](../../../scripts/enforce_commit_hygiene.py#L72) |
-| function | `_merge_in_progress` | `()` | A merge commit combines commits that already passed this gate one by | [src](../../../scripts/enforce_commit_hygiene.py#L77) |
-| function | `main` | `()` | — | [src](../../../scripts/enforce_commit_hygiene.py#L89) |
+| function | `_is_generated_reference` | `(path)` | Generated docs-drift outputs are build artifacts, not an independent scope domain. | [src](../../../scripts/enforce_commit_hygiene.py#L81) |
+| function | `_staged_files` | `()` | — | [src](../../../scripts/enforce_commit_hygiene.py#L87) |
+| function | `_classify` | `(path)` | — | [src](../../../scripts/enforce_commit_hygiene.py#L97) |
+| function | `_merge_in_progress` | `()` | A merge commit combines commits that already passed this gate one by | [src](../../../scripts/enforce_commit_hygiene.py#L102) |
+| function | `main` | `()` | — | [src](../../../scripts/enforce_commit_hygiene.py#L114) |
 
 ## `scripts/enforce_test_coverage.py`
 _Pre-commit hook: enforces test coverage for core/ code changes._

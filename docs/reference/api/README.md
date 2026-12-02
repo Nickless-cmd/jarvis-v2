@@ -1,6 +1,6 @@
 # Codebase API reference
 
-Generated per-package reference for `core/`+`apps/`+`scripts/`. 19596 functions/methods, 55% with docstrings. Undocumented public functions: see [`DOCSTRING_COVERAGE.md`](../DOCSTRING_COVERAGE.md).
+Generated per-package reference for `core/`+`apps/`+`scripts/`. 19613 functions/methods, 55% with docstrings. Undocumented public functions: see [`DOCSTRING_COVERAGE.md`](../DOCSTRING_COVERAGE.md).
 
 **Convention (code ↔ doc):** a module `<pkg>/<mod>.py` is documented on the page for its package (`docs/reference/api/<dotted pkg>[.chunk].md`), section `## \`<pkg>/<mod>.py\``. Each entry links back to the source at `file#Lline`.
 
@@ -32,8 +32,8 @@ Generated per-package reference for `core/`+`apps/`+`scripts/`. 19596 functions/
 - [`core.plugins`](core.plugins.md)
 - [`core.runtime.01`](core.runtime.01.md) — `__init__` … `db_cognitive_utility`
 - [`core.runtime.02`](core.runtime.02.md) — `db_composer_choice` … `db_runtime_misc`
-- [`core.runtime.03`](core.runtime.03.md) — `db_runtime_open_loop_threads` … `state_store`
-- [`core.runtime.04`](core.runtime.04.md) — `token_renewal` … `ws_auth`
+- [`core.runtime.03`](core.runtime.03.md) — `db_runtime_open_loop_threads` … `settings`
+- [`core.runtime.04`](core.runtime.04.md) — `state_store` … `ws_auth`
 - [`core.services.01`](core.services.01.md) — `__init__` … `agent_observation_compressor`
 - [`core.services.02`](core.services.02.md) — `agent_outcomes_log` … `anthropic_sse_emitter`
 - [`core.services.03`](core.services.03.md) — `anthropic_translator` … `autonomous_stream_run`

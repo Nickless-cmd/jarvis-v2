@@ -203,7 +203,7 @@ def test_et_fejlresultat_baerer_svaret_paa_om_commit_landede():
              "commit_with_attribution",
              return_value=AttributedCommitResult(1, stderr="pre-commit afviste"),
          ):
-        res = git_actions.commit_paths_as_jarvis("/repo", "min besked")
+        res = git_actions.commit_paths_as_jarvis("/repo", "min besked", ("a.txt",))
 
     assert res["status"] == "error"
     assert res["head_moved"] is False
@@ -220,7 +220,7 @@ def test_en_commit_der_lander_trods_git_fejl_rapporteres_som_ok():
              "commit_with_attribution",
              return_value=AttributedCommitResult(1, stderr="hook meldte fejl"),
          ):
-        res = git_actions.commit_paths_as_jarvis("/repo", "min besked")
+        res = git_actions.commit_paths_as_jarvis("/repo", "min besked", ("a.txt",))
 
     assert res["status"] == "ok"
     assert res["sha"] == "bbb222"

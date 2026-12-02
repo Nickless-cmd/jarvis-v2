@@ -2,6 +2,23 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `core/runtime/state_store.py`
+_Tiny JSON-file state store for module-globals that must survive restart._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_path` | `(name)` | — | [src](../../../core/runtime/state_store.py#L29) |
+| function | `_meld_fejl` | `(name, handling, exc)` | Gør en state-fejl SYNLIG: WARNING + anomali-kanal. Self-safe. | [src](../../../core/runtime/state_store.py#L33) |
+| function | `load_json` | `(name, default)` | Read ``state/<name>.json``; return ``default`` if missing/corrupt. | [src](../../../core/runtime/state_store.py#L58) |
+| function | `er_ulaesbar` | `(name)` | True naar filen findes, har indhold, men ikke kan parses som JSON. | [src](../../../core/runtime/state_store.py#L75) |
+| function | `save_json` | `(name, data)` | Atomically persist ``data`` to ``state/<name>.json``. | [src](../../../core/runtime/state_store.py#L105) |
+| function | `save_json_strict` | `(name, data)` | Atomically persist JSON and propagate failures to authoritative callers. | [src](../../../core/runtime/state_store.py#L121) |
+| class | `PrivateStoreError` | `` | A private state file could not be written or is not private. Never carries the content. | [src](../../../core/runtime/state_store.py#L147) |
+| function | `save_json_private` | `(name, data)` | Atomically persist JSON that must never be readable by anyone but the owner. FAILS CLOSED. | [src](../../../core/runtime/state_store.py#L151) |
+| function | `load_json_private` | `(name, default)` | Read a private store, refusing to trust one that is not private: a file readable by group or others is | [src](../../../core/runtime/state_store.py#L188) |
+| function | `med_laas` | `(name)` | Serialisér read-modify-write paa én state-fil paa tvaers af processer. | [src](../../../core/runtime/state_store.py#L206) |
+| function | `aendret_ns` | `(name)` | Filens mtime i nanosekunder, eller 0 naar den ikke findes. | [src](../../../core/runtime/state_store.py#L228) |
+
 ## `core/runtime/token_renewal.py`
 _Fornyelse af bearer-tokens — så en klient ikke låses ude af tiden alene._
 

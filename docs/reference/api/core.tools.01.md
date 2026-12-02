@@ -261,7 +261,8 @@ _Commit-værktøj uden shell — beskeden kan ikke fortolkes._
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| function | `_exec_commit_attributed` | `(args)` | Commit med canonical attribution uden at gå gennem en shell. | [src](../../../core/tools/commit_attributed_tool.py#L66) |
+| function | `_resolve_session_id` | `(args)` | Resolve the active session id from tool args or ContextVar. | [src](../../../core/tools/commit_attributed_tool.py#L71) |
+| function | `_exec_commit_attributed` | `(args)` | Commit eksplicitte stier med canonical attribution uden at gå gennem en shell. | [src](../../../core/tools/commit_attributed_tool.py#L84) |
 
 ## `core/tools/companion_push_tools.py`
 _Tool: send_push_notification — proaktiv push til brugerens companion (mobil/desktop)._

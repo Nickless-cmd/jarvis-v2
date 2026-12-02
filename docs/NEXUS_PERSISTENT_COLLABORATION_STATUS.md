@@ -93,3 +93,32 @@ not forwarding the HTTP route with an owner token.
 2. How ChatGPT authenticates to the house surface through the tunnel: the tunnel client's default profile expects OAuth/DCR metadata,
    the house surface uses per-identity bearer tokens.
 3. Credential rotation, as an operator action at the OpenAI platform.
+
+## 7. MCP Events addition (2/12-2026)
+
+Specification read: <https://developers.openai.com/plugins/build/mcp-events> and the reference server
+<https://github.com/hookdeck/mcp-events-outpost-demo>. Summary of what a server must do: declare `capabilities.events`,
+answer `events/list`, `events/subscribe`, `events/unsubscribe`, persist subscriptions, verify the callback with a signed
+challenge, then POST signed Standard Webhooks to the callback (HTTPS only, no redirects, 10 s, 256 KiB, blocked private/CGNAT
+ranges, dial the validated IP while verifying the hostname). The SDK has no MCP Events support; the demo registers custom handlers.
+
+### 7.1 Is the private tunnel transport able to carry events? (measured, not assumed)
+
+| Question | Result | How |
+|---|---|---|
+| Does the current server advertise `events`? | **No.** `initialize` returns tools/prompts/resources/logging/experimental only. | Local stdio probe of `/opt/nexus-sandbox/server.py` (FastMCP 3.2.2, mcp 1.30.0), protocol `2025-06-18`. |
+| Does it answer `events/list|subscribe|unsubscribe`? | **No.** All three, and `server/discover`, return `-32602 Invalid request parameters` (the SDK's request union rejects unknown methods before any handler). | Same probe. |
+| Does `tunnel-client` know events? | **No trace.** No `events/*`, `webhook`, `subscribe` in its help topics or binary strings. It forwards MCP commands generically and understands MCP `2026-07-28` (stateless, `server/discover`). | `strings` + `help` on `/opt/nexus-sandbox/bin/tunnel-client` v0.0.21. |
+| Will OpenAI's control plane route `events/*` through a private tunnel? | **Unverified.** The specification does not mention private tunnels. Needs one real round trip from ChatGPT Work to a server that advertises `events`. | Not testable from our side. |
+| Where do webhooks travel? | **Not through the tunnel.** Our server POSTs directly to ChatGPT's HTTPS callback; the tunnel is only the MCP request path. | Specification. |
+
+Consequence: event support is entirely the server's job and today the sandbox is not that server (and must not become one: it
+imports nothing from `core` by design). The event surface belongs on the house MCP surface, behind the principal gate.
+
+### 7.2 Built (tested, not yet connected to a transport)
+
+`core/services/nexus_events/`: `signing` (byte-identical to the official `standardwebhooks` 1.4.1 library on a pinned vector),
+`callback_guard`, `catalog` (the six requested types), `subscriptions`, `outbox`, `emit`. A new capability `events.subscribe`
+is added to the closed set and to `external:chatgpt` — a deliberate mandate change for the owner to confirm.
+Tests: 125 across six module files, with 26 mutations each turning at least one red. **Not connected:** no JSON-RPC handling of `events/*`, no
+`capabilities.events` announcement, no dispatcher thread, no producer calling `emit`, no inbox fallback.

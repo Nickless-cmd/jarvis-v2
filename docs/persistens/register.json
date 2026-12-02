@@ -490,6 +490,16 @@
       "ejer": "core/services/visible_svar_dublet_taeller.py",
       "beskrivelse": "Observatør: hvor ofte en besked bærer nær-identisk gentaget tekst.",
       "registreret": "2026-12-02"
+    },
+    "nexus_event_subscriptions": {
+      "ejer": "core/services/nexus_events/subscriptions.py",
+      "beskrivelse": "Nexus MCP Events: durable webhook subscriptions (owner, filter, callback, signing secret, expiry). Holds secrets, so the file is 0600.",
+      "registreret": "2026-12-02"
+    },
+    "nexus_event_outbox": {
+      "ejer": "core/services/nexus_events/outbox.py",
+      "beskrivelse": "Nexus MCP Events: durable delivery outbox, one record per (event, subscription), with retry state and de-duplication key.",
+      "registreret": "2026-12-02"
     }
   }
 }

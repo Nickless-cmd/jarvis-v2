@@ -207,7 +207,7 @@ function erLeverance(b: ContentBlock): boolean {
 const erLeveranceTekst = (b: Extract<ContentBlock, { type: 'text' }>) =>
   b.delivery === 'terminal' || b.code_answer_start === true || b.phase === 'final_answer'
 
-export function opdel(blokke: readonly ContentBlock[], underArbejde = false, _svarLaast = false, codeLifecycle = false): RaekkeOpdeling {
+export function opdel(blokke: readonly ContentBlock[], underArbejde = false, _svarLaast = false, codeLifecycle = false, faerdig = false): RaekkeOpdeling {
   // Skillelinjen: indekset EFTER det sidste vaerktoejskald. Findes der ingen
   // kald, er hele beskeden svar, og arbejdsomraadet forbliver tomt.
   let sidsteKald = -1
@@ -393,7 +393,7 @@ export function opdel(blokke: readonly ContentBlock[], underArbejde = false, _sv
   return {
     arbejde,
     svar,
-    svarSektioner: sektionerFraSvar(svar, codeLifecycle),
+    svarSektioner: sektionerFraSvar(svar, codeLifecycle, faerdig),
     kald,
     sekunder: Math.round(sekunder),
   }
@@ -409,7 +409,8 @@ export function opdel(blokke: readonly ContentBlock[], underArbejde = false, _sv
  * målte 27/11-2026 (ikon, ur og en løs tænke-linje uden for folden mod én
  * samlet linje inde i den).
  */
-function sektionerFraSvar(svar: readonly ContentBlock[], codeLifecycle = false): SvarSektion[] {
+function sektionerFraSvar(svar: readonly ContentBlock[], codeLifecycle = false, faerdig = false): SvarSektion[] {
+  if (codeLifecycle && svarHarAutoritativeRunder(svar)) return sektionerFraSvarEfterRundeidentitet(svar, faerdig)
   const sektioner: SvarSektion[] = []
   let blokke: ContentBlock[] = []
   let elementer: ArbejdsElement[] = []
@@ -454,6 +455,66 @@ function sektionerFraSvar(svar: readonly ContentBlock[], codeLifecycle = false):
   }
   afslutRunde()
   afslutBlokke()
+  return sektioner
+}
+
+const blokRundeKey = (b: ContentBlock): string | undefined => (b.type === 'thinking' || b.type === 'tool_use' ? b.roundKey : undefined)
+
+/** Alle tænke- og kaldblokke i SVAR-banen (arbejde der kommer efter svaret er begyndt) bærer runtime's `roundKey`? */
+function svarHarAutoritativeRunder(svar: readonly ContentBlock[]): boolean {
+  let nogen = false
+  for (const b of svar) {
+    if (b.type !== 'thinking' && b.type !== 'tool_use') continue
+    if (!b.roundKey) return false
+    nogen = true
+  }
+  return nogen
+}
+
+/**
+ * Sene runder (efter at svaret er begyndt) grupperes efter runtime's rundeidentitet, med SAMME regler som arbejdsfoldens `opdelEfterRundeidentitet`:
+ * én runde = én linje, forankret ved rundens første KALD; tænkning før kaldet bufres i rundens eget afsnit (den forrige linje bærer «Tænker»);
+ * den første sene runde uden en forrige linje i banen får sin linje straks; en runde uden kald får sin linje når visningen er færdig.
+ * Uden dette lå hver sen rundes tænkning som en separat «Tænker»-linje under de efterladte linjer.
+ */
+function sektionerFraSvarEfterRundeidentitet(svar: readonly ContentBlock[], faerdig: boolean): SvarSektion[] {
+  const sektioner: SvarSektion[] = []
+  const pladser = new Map<string, number>()
+  const ventende = new Map<string, ArbejdsElement[]>()
+  let blokke: ContentBlock[] = []
+  let blokkeNr = 0
+  let senesteRunde: number | null = null
+  const afslutBlokke = () => {
+    if (blokke.length === 0) return
+    const foerste = blokke[0]!
+    const id = 'blokId' in foerste && foerste.blokId ? String(foerste.blokId) : ''
+    sektioner.push({ slags: 'blokke', blokke, noegle: `svar:${id || blokkeNr}` })
+    blokkeNr += 1
+    blokke = []
+  }
+  const opretRunde = (key: string, elementer: ArbejdsElement[]) => {
+    pladser.set(key, sektioner.length)
+    senesteRunde = sektioner.length
+    sektioner.push({ slags: 'runde', elementer })
+  }
+  const tilfoej = (plads: number, e: ArbejdsElement) => (sektioner[plads] as { slags: 'runde'; elementer: ArbejdsElement[] }).elementer.push(e)
+  for (const b of svar) {
+    if (!erArbejdsBlok(b)) { blokke.push(b); continue }
+    const key = blokRundeKey(b)
+    if (!key) {
+      // Spor, godkendelser m.m.: hører til den seneste runde hvis der er en.
+      if (senesteRunde !== null) { tilfoej(senesteRunde, { slags: 'blok', blok: b }); continue }
+      afslutBlokke(); blokke.push(b); continue
+    }
+    const e: ArbejdsElement = { slags: 'blok', blok: b }
+    const plads = pladser.get(key)
+    if (plads !== undefined) tilfoej(plads, e)
+    else if (b.type === 'tool_use') { afslutBlokke(); opretRunde(key, [...(ventende.get(key) ?? []), e]); ventende.delete(key) }
+    else if (senesteRunde === null && ventende.size === 0) { afslutBlokke(); opretRunde(key, [e]) }
+    else ventende.set(key, [...(ventende.get(key) ?? []), e])
+  }
+  afslutBlokke()
+  if (faerdig) for (const [key, elementer] of ventende) opretRunde(key, elementer)
   return sektioner
 }
 

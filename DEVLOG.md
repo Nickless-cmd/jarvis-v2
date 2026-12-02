@@ -1,3 +1,7 @@
+## 2026-12-02 — Fix: sene runder (efter at svaret er begyndt) bærer tænkningen i den aktive linje
+
+Bjørns PWA-skærmbilleder viste tre efterladte linjer med en SEPARAT aktiv «Tænker»-linje under. Årsag: arbejde der kommer EFTER at svaret er begyndt (svar-banen, `sektionerFraSvar`) blev ikke grupperet efter rundeidentitet; min tidligere rettelse (0.6.471) dækkede kun arbejdsfoldens grupperer. Nu bruger svar-banen samme regler (`sektionerFraSvarEfterRundeidentitet`): linjen forankres ved rundens første kald, tænkning før kaldet bufres, den forrige linje bærer «Tænker». Tests reproducerer skærmbilledet (mutation røde-markerer begge).
+
 ## 2026-12-01 — Frigivet: Desk 0.6.472 (rundeuret fortsætter ved tænkning) og PWA
 
 Main `d9a3260a3`, tag `jarvis-desktop-v0.6.472`, release Latest (11 aktiver), lokal AppImage erstattet (sha512 = release), PWA bygget på CT105 (`index-jewRw7pJ.js`, 0.6.472, serveret af api.srvlab.dk). Release-workflowen fejlede først i `build-win` på en npm-cache-race på Windows-runneren (`EEXIST`/`ENOENT` i `C:\npm\cache`, infrastruktur, ikke kode) og blev genkørt (kun det fejlede job) grønt. Bjørns skærmbilleder fra PWA'en (to billeder med ~5 s imellem: «Tænker 1m 28s» → «1m 33s») viser at uret nu fortsætter i den aktive linje, og at den aktive linje står under de afsluttede linjer.

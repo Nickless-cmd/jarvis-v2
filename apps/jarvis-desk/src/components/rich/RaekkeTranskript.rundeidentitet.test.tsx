@@ -243,3 +243,27 @@ describe('rundeuret i den aktive linje', () => {
     await waitFor(() => expect(runder(container)[0]).toHaveAttribute('data-round-state', 'settled'))
   })
 })
+
+describe('sene runder (efter at svaret er begyndt) bærer tænkningen i den aktive linje', () => {
+  const svarStart = { ...tekst(R(0), 'Mellembesked'), code_answer_start: true, code_answer_protocol: 1 } as ContentBlock
+  const sene = (c: HTMLElement) => Array.from(c.querySelectorAll('.rv-sen-runde .rv-arbejdsrunde'))
+  it('næste rundes tænkning får ingen separat linje under de efterladte linjer; den aktive linje viser «Tænker»', () => {
+    const b = [svarStart, kald('c1', R(1), { status: 'done', roundComplete: true }), kald('c2', R(2), { status: 'done', roundComplete: true }), tænk(R(3))]
+    const { container } = render(<RaekkeTranskript blocks={b} runtimeBlokke={b} streaming finalAnswerStarted />)
+    expect(sene(container)).toHaveLength(2)                                  // kun de to runder med kald; ingen «Tænker»-linje
+    const sidste = sene(container)[1]!
+    expect(sidste).toHaveAttribute('data-aktiv-runde')                       // den seneste linje står stadig aktiv
+    expect(sidste.textContent).toContain('Tænker')                          // og viser tænkningen i nutid
+  })
+  it('når den næste rundes kald kommer, opstår dens linje og den forrige står efterladt', async () => {
+    const a = [svarStart, kald('c1', R(1), { status: 'done', roundComplete: true }), tænk(R(2))]
+    const { container, rerender } = render(<RaekkeTranskript blocks={a} runtimeBlokke={a} streaming finalAnswerStarted />)
+    const foerste = sene(container)[0]!
+    const b = [...a, kald('c2', R(2), { status: 'running' })]
+    rerender(<RaekkeTranskript blocks={b} runtimeBlokke={b} streaming finalAnswerStarted workingStep="Læser side-opgaven" workingStepRunde={R(2)} />)
+    expect(sene(container)).toHaveLength(2)
+    expect(sene(container)[0]).toBe(foerste)
+    await waitFor(() => expect(foerste).toHaveAttribute('data-round-state', 'settled'))
+    expect(sene(container)[1]!.textContent).toContain('Læser side-opgaven')
+  })
+})

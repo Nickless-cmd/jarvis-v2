@@ -736,7 +736,7 @@ function RaekkeTranskriptImpl({
   // `effectiveAnswerStarted` sendes ogsaa som SVAR-LAAS: naar serveren har
   // bekræftet at svaret er begyndt, maa et senere vaerktoejskald ikke flytte
   // skillelinjen og goere slutteksten til arbejde (målt 21/11-2026).
-  const { arbejde: oprindeligtArbejde, svar, svarSektioner, kald } = opdel(transcriptBlocks, streaming && !effectiveAnswerStarted, effectiveAnswerStarted, true)
+  const { arbejde: oprindeligtArbejde, svar, svarSektioner, kald } = opdel(transcriptBlocks, streaming && !effectiveAnswerStarted, effectiveAnswerStarted, true, !streaming && !(svarRuller ?? false))
   const svarSamles = !streaming && !(svarRuller ?? false)
   // ── Skriver en syntese sig lige nu? (målt 27/11-2026) ───────────────────
   //

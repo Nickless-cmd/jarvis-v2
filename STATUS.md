@@ -1,3 +1,7 @@
+## 2026-12-02 — Fix: late rounds (after the answer has begun) carry the thinking in the active line
+
+- Bjørn's PWA screenshots showed three left-behind lines with a SEPARATE active "Tænker" line below. Cause: work after the answer has begun (answer lane, `sektionerFraSvar`) was not grouped by round identity; the 0.6.471 fix only covered the fold grouper. The answer lane now uses the same rules. Tests reproduce the screenshot (mutation turns both red).
+
 ## 2026-12-01 — Released: Desk 0.6.472 (clock keeps running while thinking) and PWA
 
 - Main `d9a3260a3`, tag `jarvis-desktop-v0.6.472`, release Latest (11 assets), local AppImage replaced, PWA built on CT105 (`index-jewRw7pJ.js`). `build-win` failed first on a Windows-runner npm cache race (infra) and was rerun green (failed job only). Bjørn's PWA screenshots (5 s apart: "Tænker 1m 28s" -> "1m 33s") show the clock now keeps running in the active line.

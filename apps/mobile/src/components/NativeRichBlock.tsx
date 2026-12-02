@@ -304,11 +304,17 @@ function parseNodeObj(raw: Json, depth: number): NativeSpec | null {
     const series = list(raw.series, 4).map((x) => {
       const name = text(x.name, 80)
       const kilde = Array.isArray(x.values) ? x.values : (Array.isArray(x.points) ? x.points : [])
-      const values = kilde.filter((v): v is number => typeof v === 'number' && Number.isFinite(v)).slice(0, 60)
-      return values.length ? { name, values } : null
+      const values = kilde
+        .filter((v): v is number => typeof v === 'number' && Number.isFinite(v))
+        .slice(0, CHART_MAX_PUNKTER)
+      // Et enkelt punkt tegner ingen udvikling over tid. Derfor følger
+      // aliaset guardens mindst-to-regel frem for chartets tidligere tomme prik.
+      return values.length >= 2 ? { name, values } : null
     }).filter((x): x is NonNullable<typeof x> => Boolean(x))
     if (!series.length) return null
-    const labels = Array.isArray(raw.xLabels) ? raw.xLabels.map((v) => text(v, 40)).slice(0, 60) : []
+    const labels = Array.isArray(raw.xLabels)
+      ? raw.xLabels.map((v) => text(v, 40)).slice(0, CHART_MAX_PUNKTER)
+      : []
     return { type: 'chart', title: text(raw.title, 200), kind: 'line', labels, series }
   }
   if (type === 'beslutningsvalg') {

@@ -43,6 +43,32 @@ def test_dead_when_per_run_heartbeat_is_stale():
         assert vr.is_visible_run_alive("lang-tur") is False
 
 
+def test_dead_when_matching_slot_and_control_are_46_minutes_stale():
+    """Et gammelt kontrol-dokument maa ikke holde restart-vagten lukket.
+
+    Regression for de to autonome runs maalt 2/12-2026: controller-registry'et
+    var tomt, baade aktiv-slot og per-run-kontrol pegede paa samme run, og begge
+    heartbeats var cirka 46 minutter gamle.
+    """
+    run_id = "autonomous-73c8a903808045c0839771dea2881a96"
+    slot = {
+        "run_id": run_id,
+        "cancelled": False,
+        "last_activity_at": _iso(minutes=46),
+    }
+    kontrol = {
+        "run_id": run_id,
+        "active": True,
+        "cancelled": False,
+        "last_activity_at": _iso(minutes=46),
+    }
+
+    with patch.dict(vr._VISIBLE_RUN_CONTROLLERS, {}, clear=True), \
+         patch.object(vr, "_get_active_visible_run_state", return_value=slot), \
+         patch.object(vr, "_get_visible_run_control", return_value=kontrol):
+        assert vr.is_visible_run_alive(run_id) is False
+
+
 def test_dead_when_run_is_unregistered():
     """`unregister_visible_run` saetter active=False — saa er runnet faerdigt,
     ogsaa selv om heartbeatet lige blev skrevet."""

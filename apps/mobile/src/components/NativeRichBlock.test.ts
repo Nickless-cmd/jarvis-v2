@@ -41,3 +41,15 @@ describe('chart — x-akse-labels', () => {
     expect(spec.labels).toEqual([])
   })
 })
+
+describe('maaling-over-tid — mindst to punkter', () => {
+  it('kasserer fladen når ingen serie har mindst to punkter', () => {
+    const spec = parseNativeRichSpec(flade({
+      type: 'maaling-over-tid',
+      title: 'Temperatur',
+      series: [{ name: 'GPU', values: [61] }],
+    }))
+
+    expect(spec).toBeNull()
+  })
+})

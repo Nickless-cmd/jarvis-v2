@@ -705,6 +705,22 @@ _Refresh-token-rotation (spec §22.6)._
 | function | `rotate_refresh_token` | `(token, *, app_id=…)` | Veksl en refresh-token til et nyt access+refresh-par. Den gamle refresh-token | [src](../../../core/runtime/refresh_tokens.py#L92) |
 | function | `revoke_all` | `(user_id)` | Invalidér ALLE brugerens refresh-tokens (§22.6 + !revoke-override). Returnerer | [src](../../../core/runtime/refresh_tokens.py#L115) |
 
+## `core/runtime/revision_guard.py`
+_Kontrakt-revisionsvagt mod blandede revisioner i sikkerhedslaget._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| class | `MixedRevisionError` | `` | Rejses når sikkerhedslagets filer på disk ikke matcher en samlet revision. | [src](../../../core/runtime/revision_guard.py#L49) |
+| method | `MixedRevisionError.__init__` | `(self, violations)` | — | [src](../../../core/runtime/revision_guard.py#L52) |
+| class | `FileStamp` | `` | Målt tilstand (mtime + sha256) for én kontrakt-bærende fil på disk. | [src](../../../core/runtime/revision_guard.py#L59) |
+| class | `RevisionSnapshot` | `` | Fastfrosset boot-øjebliksbillede af sikkerhedslagets kontrakt-filer. | [src](../../../core/runtime/revision_guard.py#L68) |
+| function | `_sha256_file` | `(path)` | Beregn SHA-256 hex-digest af en fil uden skjulte sideeffekter. | [src](../../../core/runtime/revision_guard.py#L77) |
+| function | `_git_head_sha` | `(repo_root)` | Returnér HEAD-SHA hvis `repo_root` er et git-repo, ellers None. | [src](../../../core/runtime/revision_guard.py#L86) |
+| function | `_git_dirty_paths` | `(repo_root, rel_paths)` | Returnér de stier blandt `rel_paths` der afviger fra git HEAD (inkl. untracked). | [src](../../../core/runtime/revision_guard.py#L103) |
+| function | `snapshot_contract_files` | `(repo_root, files=…, *, process_start_epoch=…)` | Læs mtime og SHA-256 for de angivne kontrakt-filer uden at afvise. | [src](../../../core/runtime/revision_guard.py#L134) |
+| function | `assert_boot_revision_consistent` | `(repo_root, files=…, *, process_start_epoch=…, require_clean_head=…)` | Boot-vagt: nægt start hvis en kontrakt-bærende fil er nyere end processtart. | [src](../../../core/runtime/revision_guard.py#L166) |
+| function | `assert_runtime_unchanged` | `(snapshot)` | Runtime-vagt: afvis hvis en kontrakt-fil er ændret på disk efter boot. | [src](../../../core/runtime/revision_guard.py#L201) |
+
 ## `core/runtime/run_profile.py`
 _Hvilken profil koerer en given koersel under — Fase 9._
 
@@ -783,18 +799,4 @@ _Protect private message payloads at the durable ledger boundary._
 | function | `_som_felt` | `(data, defaults, navn)` | Læs ét felt med typen fra standardværdien. | [src](../../../core/runtime/settings.py#L772) |
 | function | `load_settings` | `()` | — | [src](../../../core/runtime/settings.py#L805) |
 | function | `update_visible_execution_settings` | `(*, visible_model_provider=…, visible_model_name=…, visible_auth_profile=…)` | — | [src](../../../core/runtime/settings.py#L1283) |
-
-## `core/runtime/state_store.py`
-_Tiny JSON-file state store for module-globals that must survive restart._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_path` | `(name)` | — | [src](../../../core/runtime/state_store.py#L29) |
-| function | `_meld_fejl` | `(name, handling, exc)` | Gør en state-fejl SYNLIG: WARNING + anomali-kanal. Self-safe. | [src](../../../core/runtime/state_store.py#L33) |
-| function | `load_json` | `(name, default)` | Read ``state/<name>.json``; return ``default`` if missing/corrupt. | [src](../../../core/runtime/state_store.py#L58) |
-| function | `er_ulaesbar` | `(name)` | True naar filen findes, har indhold, men ikke kan parses som JSON. | [src](../../../core/runtime/state_store.py#L75) |
-| function | `save_json` | `(name, data)` | Atomically persist ``data`` to ``state/<name>.json``. | [src](../../../core/runtime/state_store.py#L105) |
-| function | `save_json_strict` | `(name, data)` | Atomically persist JSON and propagate failures to authoritative callers. | [src](../../../core/runtime/state_store.py#L121) |
-| function | `med_laas` | `(name)` | Serialisér read-modify-write paa én state-fil paa tvaers af processer. | [src](../../../core/runtime/state_store.py#L148) |
-| function | `aendret_ns` | `(name)` | Filens mtime i nanosekunder, eller 0 naar den ikke findes. | [src](../../../core/runtime/state_store.py#L170) |
 

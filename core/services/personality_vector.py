@@ -701,6 +701,32 @@ def _deterministic_update(
 _EMOTIONAL_AXES = ("confidence", "curiosity", "fatigue", "frustration")
 
 
+_HENVISNING_MISTAKE_KEY = (
+    "Sluttede med at henvise til at <X>, i stedet for at <Y> — "
+    "henvisningen blev stående som svarets afslutning, ikke et fund"
+)
+
+
+def _mistake_retirement_key(value: object) -> str:
+    """Returnér en stabil pensionsnøgle for den målte henvisningsskabelon.
+
+    Målt 2/12-2026 stod tre semantisk ens poster samtidigt i v58372. De havde
+    samme fulde ramme, mens dommeren omskrev begge indre led. Kun den præcise,
+    observerede ramme normaliseres; alle andre fejl beholder ordret semantik.
+    """
+    import re
+
+    text = str(value).strip()
+    compact = " ".join(text.split())
+    if re.fullmatch(
+        r"Sluttede med at henvise til at .+, i stedet for at .+ — "
+        r"henvisningen blev stående som svarets afslutning, ikke et fund\.?",
+        compact,
+    ):
+        return _HENVISNING_MISTAKE_KEY
+    return text
+
+
 def _afvis_skabelonfyld(poster: object, svar: str) -> list:
     """Afvis poster der er skabelonfyld: et ordret (eller næsten ordret) udklip
     af svaret uden egen beskrivelse af en adfærd.
@@ -819,11 +845,11 @@ def _merge_vector(current: dict, updates: dict) -> dict:
     # aldrig aflaere, producerer arbejde om fejl den ikke har.
     retire = updates.get("retire_mistakes")
     if isinstance(retire, list) and isinstance(result.get("recurring_mistakes"), list):
-        drop = {str(x).strip() for x in retire if str(x).strip()}
+        drop = {_mistake_retirement_key(x) for x in retire if str(x).strip()}
         if drop:
             result["recurring_mistakes"] = [
                 m for m in result["recurring_mistakes"]
-                if str(m).strip() not in drop
+                if _mistake_retirement_key(m) not in drop
             ]
 
     # Samme kontrakt for `strengths_discovered`: en falsk styrke var lige så
@@ -899,8 +925,10 @@ def retire_self_model_signals(
 def _retire_vector_post(*, field: str, instruction: str, post: str, bevis: str) -> dict:
     """Fælles kerne for `retire_mistake` / `retire_strength` (deterministisk, ingen LLM).
 
-    Ordret match verificeres mod den AKTUELLE liste FØR enhver skrivning;
-    selve skrivningen går gennem `_merge_vector` + `upsert_...` som LLM-stien.
+    Match verificeres mod den AKTUELLE liste FØR enhver skrivning. Fejlposter
+    med den målte henvisningsskabelon matches på normaliseret skabelonnøgle;
+    øvrige fejl og alle styrker matches ordret. Selve skrivningen går gennem
+    `_merge_vector` + `upsert_...` som LLM-stien.
     """
     name = f"retire_{'mistake' if field == 'recurring_mistakes' else 'strength'}"
     if not isinstance(post, str) or not post.strip():
@@ -910,9 +938,18 @@ def _retire_vector_post(*, field: str, instruction: str, post: str, bevis: str) 
 
     current = get_latest_cognitive_personality_vector() or {}
     posts = _safe_json_field(current.get(field), [])
-    if post not in posts:  # ordret: ingen strip, ingen case-fold, ingen delmatch
+    if field == "recurring_mistakes":
+        post_key = _mistake_retirement_key(post)
+        if post_key == _HENVISNING_MISTAKE_KEY:
+            found = any(_mistake_retirement_key(candidate) == post_key for candidate in posts)
+        else:
+            found = post in posts
+    else:
+        found = post in posts
+    if not found:
         raise ValueError(
-            f"{name}: posten findes ikke ordret i {field} — intet er ændret: {post!r}"
+            f"{name}: posten findes ikke ordret eller som kendt skabelon i "
+            f"{field} — intet er ændret: {post!r}"
         )
 
     merged = _merge_vector(current, {instruction: [post]})
@@ -947,10 +984,10 @@ def _retire_vector_post(*, field: str, instruction: str, post: str, bevis: str) 
 
 
 def retire_mistake(post: str, bevis: str) -> dict:
-    """Træk én post i `recurring_mistakes` tilbage — kun ordret match, kun med bevis.
+    """Træk en fejl/skabelonfamilie tilbage — kun med bevis.
 
     Rejser ValueError (intet skrevet) ved tom/manglende `post` eller `bevis`,
-    eller hvis posten ikke findes ordret i den aktuelle liste.
+    eller hvis posten ikke findes ordret eller som den kendte henvisningsskabelon.
     """
     return _retire_vector_post(
         field="recurring_mistakes", instruction="retire_mistakes", post=post, bevis=bevis

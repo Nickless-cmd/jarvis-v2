@@ -103,17 +103,18 @@ _Personality Vector — cumulative personality that grows over time._
 | function | `_safe_update` | `(**kwargs)` | — | [src](../../../core/services/personality_vector.py#L554) |
 | function | `build_personality_vector_surface` | `()` | MC surface for personality vector. | [src](../../../core/services/personality_vector.py#L561) |
 | function | `_deterministic_update` | `(outcome_status, current)` | Fallback: small deterministic adjustments without LLM. | [src](../../../core/services/personality_vector.py#L582) |
-| function | `_afvis_skabelonfyld` | `(poster, svar)` | Afvis poster der er skabelonfyld: et ordret (eller næsten ordret) udklip | [src](../../../core/services/personality_vector.py#L704) |
-| function | `_merge_vector` | `(current, updates)` | Deep merge updates into current vector. | [src](../../../core/services/personality_vector.py#L750) |
-| function | `retire_self_model_signals` | `(signal_ids, *, reason)` | Træk self_model_signals tilbage (status `retired`) — modstykke til `retire_mistakes`. | [src](../../../core/services/personality_vector.py#L856) |
-| function | `_retire_vector_post` | `(*, field, instruction, post, bevis)` | Fælles kerne for `retire_mistake` / `retire_strength` (deterministisk, ingen LLM). | [src](../../../core/services/personality_vector.py#L899) |
-| function | `retire_mistake` | `(post, bevis)` | Træk én post i `recurring_mistakes` tilbage — kun ordret match, kun med bevis. | [src](../../../core/services/personality_vector.py#L949) |
-| function | `retire_strength` | `(post, bevis)` | Som `retire_mistake`, men for `strengths_discovered`. | [src](../../../core/services/personality_vector.py#L960) |
-| function | `_baseline_changed` | `(old, new_baseline)` | Fix 5 helper: return True if emotional_baseline values differ by > 0.001. | [src](../../../core/services/personality_vector.py#L967) |
-| function | `_safe_json_field` | `(value, default)` | — | [src](../../../core/services/personality_vector.py#L981) |
-| function | `_resolve_local_llm_target` | `()` | — | [src](../../../core/services/personality_vector.py#L994) |
-| function | `_call_llm` | `(target, system_prompt, user_prompt)` | Minimal LLM call via provider router target. | [src](../../../core/services/personality_vector.py#L1005) |
-| function | `_parse_json_response` | `(text)` | — | [src](../../../core/services/personality_vector.py#L1088) |
+| function | `_mistake_retirement_key` | `(value)` | Returnér en stabil pensionsnøgle for den målte henvisningsskabelon. | [src](../../../core/services/personality_vector.py#L710) |
+| function | `_afvis_skabelonfyld` | `(poster, svar)` | Afvis poster der er skabelonfyld: et ordret (eller næsten ordret) udklip | [src](../../../core/services/personality_vector.py#L730) |
+| function | `_merge_vector` | `(current, updates)` | Deep merge updates into current vector. | [src](../../../core/services/personality_vector.py#L776) |
+| function | `retire_self_model_signals` | `(signal_ids, *, reason)` | Træk self_model_signals tilbage (status `retired`) — modstykke til `retire_mistakes`. | [src](../../../core/services/personality_vector.py#L882) |
+| function | `_retire_vector_post` | `(*, field, instruction, post, bevis)` | Fælles kerne for `retire_mistake` / `retire_strength` (deterministisk, ingen LLM). | [src](../../../core/services/personality_vector.py#L925) |
+| function | `retire_mistake` | `(post, bevis)` | Træk en fejl/skabelonfamilie tilbage — kun med bevis. | [src](../../../core/services/personality_vector.py#L986) |
+| function | `retire_strength` | `(post, bevis)` | Som `retire_mistake`, men for `strengths_discovered`. | [src](../../../core/services/personality_vector.py#L997) |
+| function | `_baseline_changed` | `(old, new_baseline)` | Fix 5 helper: return True if emotional_baseline values differ by > 0.001. | [src](../../../core/services/personality_vector.py#L1004) |
+| function | `_safe_json_field` | `(value, default)` | — | [src](../../../core/services/personality_vector.py#L1018) |
+| function | `_resolve_local_llm_target` | `()` | — | [src](../../../core/services/personality_vector.py#L1031) |
+| function | `_call_llm` | `(target, system_prompt, user_prompt)` | Minimal LLM call via provider router target. | [src](../../../core/services/personality_vector.py#L1042) |
+| function | `_parse_json_response` | `(text)` | — | [src](../../../core/services/personality_vector.py#L1125) |
 
 ## `core/services/pfsense_syslog.py`
 _core/services/pfsense_syslog.py_

@@ -800,6 +800,45 @@ def test_retire_mistake_ordret_match_fjerner_posten(monkeypatch):
     assert state["writes"] == 1
 
 
+def test_retire_mistake_fjerner_alle_omformuleringer_af_maalt_skabelon(monkeypatch):
+    """En pension maa overleve at dommeren omskriver skabelonens variable led.
+
+    Maalt 2/12-2026 i `cognitive_personality_vectors`: v58364-v58365 havde fire
+    poster med den faste stamme. v58366 fjernede RYDDE OP-varianten og efterlod
+    tre; v58367 var uaendret; i v58368 var RYDDE OP tilbage i omskrevet form
+    («ligger i komponisten» uden «klar») mens INDEKS-NULSTILLING var vaek.
+    v58372 havde fortsat tre poster med samme faste stamme, saa listen bar
+    baade aegte fejl og gentagelser af samme skabelon.
+
+    Disse strenge bevarer de maalte faste led og de konkrete formuleringer fra
+    hændelsen; kun X/Y-leddene varierer.
+    """
+    import core.services.personality_vector as pv
+
+    pensioneret_v58366 = (
+        "Sluttede med at henvise til at forslaget om at RYDDE OP ligger klar i "
+        "komponisten, i stedet for at have lagt den faktiske oprydning frem "
+        "— henvisningen blev stående som svarets afslutning, ikke et fund"
+    )
+    ny_v58368 = (
+        "Sluttede med at henvise til at forslaget om at RYDDE OP ligger i "
+        "komponisten, i stedet for at have lagt den faktiske oprydning frem — "
+        "henvisningen blev stående som svarets afslutning, ikke et fund"
+    )
+    tredje_v58372 = (
+        "Sluttede med at henvise til at statusen ligger i loggen, i stedet for "
+        "at have lagt den faktiske testudskrift frem — henvisningen blev stående "
+        "som svarets afslutning, ikke et fund"
+    )
+    anden_fejl = "Gættede på kolonnenavne før schemaet var læst"
+    state = _fake_db(monkeypatch, [ny_v58368, anden_fejl, tredje_v58372])
+
+    pv.retire_mistake(pensioneret_v58366, "v58366 beviser at skabelonen er falsk")
+
+    assert _liste(state) == [anden_fejl]
+    assert state["writes"] == 1
+
+
 def test_retire_mistake_ukendt_post_afvises_uden_skrivning(monkeypatch):
     import pytest
     import core.services.personality_vector as pv

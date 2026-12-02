@@ -1,3 +1,42 @@
+## 2026-12-02 — Undersøgelse: kan en erfaring følges fra opståen til indflydelse?
+
+Bjørns opgave: skeln mellem leddene i erfaringens livscyklus — udvalgt → transformeret → sendt → påvirket → forbedret — og undersøg om den eksisterende kontekstobservabilitet kan bære den skelnen. Undersøgelses- og arkitekturopgave: ingen implementering, ingen ændring af promptarkitekturen, ingen nye gates.
+
+**De fem led, målt mod kode og runtime:**
+
+| Led | Evidens i dag? | Hvad findes |
+|---|---|---|
+| 1. Udvalgt (composition) | **nej** | intet spor af hvilke sektioner/beslutninger der blev valgt til kørslen |
+| 2. Transformeret | **nej** | intet spor af hvad der blev forkortet, fjernet eller omprioriteret |
+| 3. Sendt (delivery) | **delvist** | `costs.input_tokens` pr. runde — størrelse, ikke indhold |
+| 4. Påvirket (adherence) | **nej** | kræver evaluering; adherence-målingen tæller kun reviewet andel |
+| 5. Forbedret (judgment) | **ingen definition** | findes ikke som målbart begreb i koden |
+
+**Hvad der findes i dag (verificeret mod kode og DB):**
+- `agent_run_prompts` (573 rækker): fuld snapshot for agent-kørsler — `layer_digests_json`, `effective_text`, `provider`, `model`, `tool_schema_sha256`, skrevet **før** første modelkald. Skrives kun af `agent_prompt_layers.py` og `db_agent_attempts.py`; ingen synlig tur rører den.
+- `visible_runs` (20 kolonner): `text_preview` er **output**. Ingen prompt-kolonne.
+- `costs`: pr. runde `input_tokens`, `output_tokens`, `cache_hit/miss`, `reasoning_tokens`, `run_id`, `provider`, `model`.
+- `prompt_overhead.py`: måler kun den stabile prefix, memoiseret 60 s, self-safe → 0.
+- `chat_context_usage.py`: **re-estimerer** transcriptet ved poll (`bivirkninger=False`). Den læser ikke hvad der faktisk blev sendt.
+- `visible_model.py`: **nul** `mark`/`trace`/`prompt_chars`. Der er intet målepunkt mellem komposition og provider-request.
+
+**Det afgørende tal:** den stabile prefix er **60.066 tegn** (~15.016 tokens) for deepseek-v4-flash/bjorn — målt, ikke citeret fra en docstring. En synlig tur har **46–74 modelrunder** (målt top-8 i `costs`, sidste 2 døgn). Fuld persistens pr. runde ville være 3–7 MB pr. tur.
+
+**De fem led må ikke behandles som én egenskab.** At `dec_a861d0faf8bd` findes i `decision_adherence_section()` (3.095 tegn, verificeret) beviser at den er *tilgængelig for kompositionen* — ikke at den blev udvalgt, overlevede transformation, blev sendt i den runde der traf beslutningen, eller påvirkede den.
+
+**Det positive tilfælde er dokumenterbart forskelligt.** Merge-commit-korrektionen skete i en session hvor erkendelsen stod i mit eget tidligere svar — altså i transcriptet. Transcriptet er den eneste del af konteksten hvor delivery kan siges med sikkerhed: det sendes per definition. En erfaring i transcriptet er derfor i et andet evidensniveau end en erfaring i en prompt-sektion, der afhænger af selektion. Det beviser ikke kausalitet — men det gør de to tilfælde forskellige i målbar henseende.
+
+**Forslag (ikke implementeret):** generalisér `agent_run_prompts`-mønstret til synlige ture som et **dedupliceret sektions-lager**: hver sektion gemmes én gang (hash → tekst, redigeret), og per modelrunde gemmes kun et manifest (`run_id`, runde, provider, model, sektions-id + hash + rækkefølge + tegn, valgte beslutnings-id'er). Rekonstruktion er deterministisk fordi indholdet findes i lageret — et hash alene er ikke nok, og det var Bjørns pointe. Anslået 1–3 KB pr. runde mod 100+ KB for fuld persistens.
+
+**Alternativer og deres omkostning:**
+- *Fuld persistens pr. runde:* 3–7 MB pr. tur, massiv redundans (prefixen er identisk i alle 74 runder), følsomt indhold i en bredt læst tabel. Afvist.
+- *Kun digests + token-tal:* ~500 B pr. runde, men kan ikke rekonstruere indhold. Afvist — det er præcis den fejl Bjørn pegede på.
+- *Dedupliceret lager + manifest:* anbefalet. Kræver retention-politik og adgangskontrol som `agent_run_prompts` allerede har (`owner_user_id`).
+
+**Ikke ændret:** promptarkitekturen, `decision_adherence_section()`, DIL-observationen. Ingen nye gates.
+
+**Ikke afgjort:** om lageret skal dække alle runder eller kun de runder hvor et værktøjskald ændrede konteksten. Det kræver en måling af hvor meget konteksten faktisk ændrer sig mellem runder, som jeg ikke har lavet.
+
 ## 2026-12-02 — Undersøgelse: hvorfor en erkendt epistemisk fejl blev gentaget i samme besvarelse
 
 Bjørn pegede på at min foregående besvarelse både erklærede fejlmønstret og gentog det: først «jeg kan påvise at logningen svigter i perioder», sidst «det jeg stadig ikke kan sige: om de 277 svar faktisk indeholdt flader». Undersøgelsen er adskilt fra DIL-eftermålingen og ændrer ikke promptarkitekturen.

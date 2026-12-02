@@ -490,6 +490,11 @@ def generate_learning_curriculum(
     inden for dedup-vinduet. Fejlposter hvis nøgle står i sættet springes
     over, så udvælgelsen falder nedad i listen i stedet for at pege på de
     samme to poster hver kadence (målt 2/12-2026).
+
+    Blandt de udækkede vælges fra BEGGE ender: den nyeste (den aktuelle
+    måling af adfærden) og den ældste (den der har ventet længst). Et fast
+    vindue på de nyeste nåede nul backlog-poster på 24 timer, mens
+    `merged[-20:]` skubbede dem ud af vektoren (målt 2/12-2026).
     """
     curriculum: list[dict[str, object]] = []
     #: Kilder der KASTEDE. Uden den kunne «tom» ikke skelnes fra «braekket».
@@ -644,12 +649,9 @@ def generate_learning_curriculum(
             # `materialize_learning_curriculum_tasks`, som kender de friske
             # task-nøgler; kald uden argument bevarer den gamle adfærd.
             #
-            # Rækkefølgen er KRONOLOGISK (ældst først blandt de udækkede):
-            # `_merge_vector` appender, så listen er ældst→nyest, og en post
-            # der står tidligere har ventet længst på at blive et læringsmål.
-            # Målt 2/12-2026 brød en omvendt rækkefølge
-            # `test_succeeded_goal_bliver_dedupet_mens_naeste_post_i_domaenet_
-            # faar_en_task`, som kræver at den ældre post vælges først.
+            # Listen er KRONOLOGISK: `_merge_vector` appender, så `mistakes`
+            # er ældst→nyest, og en post der står tidligere har ventet længst
+            # på at blive et læringsmål. Begge ender bruges — se nedenfor.
             udækkede = [
                 str(m or "").strip()
                 for m in mistakes
@@ -666,32 +668,45 @@ def generate_learning_curriculum(
             # (indeks 17), den anden `ukendt-fejl` (indeks 19). Begge blev
             # kastet væk, `created` var 0, og posten på position 14
             # (chart-gren) blev aldrig nået — gennem 6 kadence-kald i træk.
-            # Vinduet var altså ikke «de to nyeste», men «de to bagerste der
-            # overhovedet ikke kan bruges».
             #
-            # Rettelsen: kan de to bagerste ikke materialiseres (ukendt-fejl
-            # er en skraldespand, se `materialize`), så flyt vinduet nedad
-            # indtil det rummer noget brugbart. Er ALT ukendt-fejl, bevares
-            # den gamle adfærd — så en tom pulje ikke melder «intet at lave»
-            # når der faktisk er poster, blot uklassificerbare.
-            udvalgte = udækkede[-2:]
-            if udvalgte and all(
-                normaliser_fejl_til_domaene(m) == UKENDT_FEJL_DOMAENE
-                for m in udvalgte
-            ):
-                brugbare = [
-                    m
-                    for m in udækkede
-                    if normaliser_fejl_til_domaene(m) != UKENDT_FEJL_DOMAENE
-                ]
-                if brugbare:
-                    udvalgte = brugbare[-2:]
+            # MÅLT 2/12-2026 kl. 12:00, 24 timer med den regel i drift: 24
+            # curriculum-tasks, præcis én i timen, og HVER gang den nyeste
+            # post. Nul backlog-poster blev nået. Dommeren skriver en ny post
+            # cirka lige så ofte som kadencen kører, så toppen af listen var
+            # altid ny — og `merged[-20:]` skubbede de aldrig prøvede poster
+            # ud. En post kunne altså forsvinde uden nogensinde at have været
+            # et læringsmål.
+            #
+            # Rettelsen er ikke at vende rækkefølgen igen. Det ville genskabe
+            # 67298dd63's fossil-problem: de ældste poster er også dem der har
+            # overlevet flest skrive-runder. Den er at vælge fra BEGGE ender —
+            # én nyeste (den aktuelle måling af adfærden) og én ældste blandt
+            # de udækkede. Så bliver nutiden arbejdet, og bagkatalogen drænes
+            # med én post i timen i stedet for at sulte.
+            #
+            # Ukendt-fejl frasorteres FØR valget, ikke bagefter: `ukendt-fejl`
+            # er en skraldespand (se `materialize`), og når den først blev
+            # valgt, kostede den en af de to pladser — derfor blev der kun
+            # oprettet ÉN task pr. kadence. Er alt ukendt-fejl, bevares puljen,
+            # så en uklassificerbar bunke ikke melder «intet at lave».
+            brugbare = [
+                m
+                for m in udækkede
+                if normaliser_fejl_til_domaene(m) != UKENDT_FEJL_DOMAENE
+            ]
+            pulje = brugbare or udækkede
+            if len(pulje) <= 1:
+                udvalgte = pulje[:1]
+            else:
+                udvalgte = [pulje[0], pulje[-1]]
             if len(mistakes) > len(udvalgte):
                 logger.info(
-                    "curriculum: valgte %d udækkede fejlposter af %d "
-                    "(de ældste er historik, ikke aktuel måling)",
+                    "curriculum: valgte %d fejlposter af %d (%d udækkede, "
+                    "%d brugbare) — nyeste + ældste, så bagkatalogen drænes",
                     len(udvalgte),
                     len(mistakes),
+                    len(udækkede),
+                    len(brugbare),
                 )
             for mistake in udvalgte:
                 # MÅLT 1/12-2026: 18 af 20 poster i den levende vektor er over

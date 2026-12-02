@@ -186,17 +186,16 @@ def test_laeringsmaalet_baerer_hele_postens_sidste_ord(monkeypatch):
     )
 
 
-def test_udvaelgelsen_tager_de_nyeste_fejlposter_ikke_de_aeldste(monkeypatch):
-    """Målt 2/12-2026: `_merge_vector` APPENDER nye poster og beholder `[-20:]`.
+def test_udvaelgelsen_tager_baade_den_nyeste_og_den_aeldste(monkeypatch):
+    """Målt 2/12-2026: et fast vindue på de nyeste sultede bagkatalogen.
 
-    `mistakes[:2]` tog derfor de to ÆLDSTE — systematisk dem der havde
-    overlevet flest skrive-runder, altså de mest sandsynlige fossiler:
-    dommer-poster skrevet mod et bevis-vindue der siden er rettet, og som
-    derfor beskriver en adfærd koden ikke længere har. Fixet `b4f089a70`
-    rettede længden på målet, ikke udvælgelsen, så de samme to gamle poster
-    blev ved med at generere arbejde om fejl der ikke findes.
+    24 timer i drift med `udækkede[-2:]`: 24 curriculum-tasks, præcis én i
+    timen, og HVER gang den nyeste post. Nul backlog-poster blev nået, og
+    `merged[-20:]` skubbede de aldrig prøvede poster ud af vektoren, så de
+    forsvandt uden nogensinde at have været et læringsmål.
 
-    De nyeste poster er den AKTUELLE måling; de ældste er historik.
+    Derfor vælges fra begge ender: den nyeste er den AKTUELLE måling af
+    adfærden, den ældste har ventet længst. Midten må vente til sin tur.
     """
     import json
 
@@ -206,19 +205,20 @@ def test_udvaelgelsen_tager_de_nyeste_fejlposter_ikke_de_aeldste(monkeypatch):
         "Afbrød sit eget svar midt i sætningen — dette er et fossil fra "
         "400-tegns-vinduet som koden ikke længere har"
     )
-    nyere = (
+    midt = (
         "Sluttede med at opliste næste skridt i stedet for at lægge "
         "målingen frem"
     )
     nyest = (
-        "Beskrev hvad der skulle måles i stedet for at måle det i samme tur"
+        "Sluttede med at beskrive hvad der skulle måles, i stedet for at "
+        "måle det i samme tur"
     )
 
     monkeypatch.setattr(
         "core.runtime.db.get_latest_cognitive_personality_vector",
         lambda: {
             "confidence_by_domain": json.dumps({}),
-            "recurring_mistakes": json.dumps([gammel, nyere, nyest]),
+            "recurring_mistakes": json.dumps([gammel, midt, nyest]),
         },
     )
     flade = SE.generate_learning_curriculum()
@@ -227,10 +227,13 @@ def test_udvaelgelsen_tager_de_nyeste_fejlposter_ikke_de_aeldste(monkeypatch):
 
     tekster = " ".join(str(c["suggestion"]) for c in mistak)
     assert nyest[:40] in tekster, "den nyeste post blev ikke valgt"
-    assert nyere[:40] in tekster, "den næstnyeste post blev ikke valgt"
-    assert gammel[:40] not in tekster, (
-        "den ÆLDSTE post blev valgt — det er den der har overlevet længst, "
-        "altså det mest sandsynlige fossil"
+    assert gammel[:40] in tekster, (
+        "den ÆLDSTE post blev ikke valgt — så sulter bagkatalogen, og posten "
+        "skubbes ud af `merged[-20:]` uden nogensinde at være prøvet"
+    )
+    assert midt[:40] not in tekster, (
+        "midten blev valgt foran en af enderne — så er udvælgelsen igen et "
+        "fast vindue"
     )
 
 
@@ -1143,23 +1146,29 @@ def test_fejlpost_uden_for_de_to_nyeste_kan_blive_valgt(isolated_runtime):
         recurring_mistakes=json.dumps([aeldgammel, nyere_1, nyere_2]),
     )
 
-    # Foerste kadence: de to nyeste daekkes.
+    # Foerste kadence: én fra hver ende — nyeste + aeldste.
     foerste = materialize_learning_curriculum_tasks(limit=2)
     assert int(foerste["created"]) == 2
     foerste_goals = {
         str(isolated_runtime.db.get_runtime_task(tid)["goal"])
         for tid in foerste["task_ids"]
     }
-    assert f"Undgå: {nyere_1}" in foerste_goals
-    assert f"Undgå: {nyere_2}" in foerste_goals
+    assert f"Undgå: {aeldgammel}" in foerste_goals, (
+        "den aeldste post naaede ikke frem i foerste kadence — saa sulter "
+        "bagkatalogen og posten skubbes ud af `merged[-20:]`"
+    )
+    assert f"Undgå: {nyere_2}" in foerste_goals, (
+        "den nyeste post blev ikke valgt — saa arbejdes der ikke paa den "
+        "aktuelle maaling"
+    )
 
-    # Anden kadence: de to nyeste er daekket — nu skal den aeldste naas.
+    # Anden kadence: begge ender er daekket — nu skal midten naas.
     anden = materialize_learning_curriculum_tasks(limit=2)
     assert int(anden["created"]) == 1, (
-        "den aeldste post blev aldrig valgt — udvaelgelsen er stadig et fast "
-        "vindue paa de to nyeste"
+        "posten i midten blev aldrig valgt — udvaelgelsen er stadig et fast "
+        "vindue"
     )
     anden_goal = str(
         isolated_runtime.db.get_runtime_task(str(anden["task_ids"][0]))["goal"]
     )
-    assert anden_goal == f"Undgå: {aeldgammel}"
+    assert anden_goal == f"Undgå: {nyere_1}"

@@ -161,13 +161,24 @@ describe('nutid → datid følger den visuelle overdragelse', () => {
 
 describe('produktionsstandard for working-step-crossfaden (ingen localStorage-tilvalg)', () => {
   const titel = (c: HTMLElement) => c.querySelector('.rv-arbejdsrunde .rv-titelCrossfadeTekst') as HTMLElement
-  it('den aktive rundelinje i Code Mode bruger den finjusterede (organiske) crossfade som standard', () => {
+  it('den aktive rundelinje i Code Mode bruger det sidelæns glid som standard', () => {
     localStorage.removeItem('jarvis-desk:titel-crossfade')
     const b = [kald('c0', R(0), { status: 'running' })]
     const { container, rerender } = render(<RaekkeTranskript blocks={b} runtimeBlokke={b} streaming workingStep="Læser kildefilerne" workingStepRunde={R(0)} />)
     rerender(<RaekkeTranskript blocks={b} runtimeBlokke={b} streaming workingStep="Kører testsuiten" workingStepRunde={R(0)} />)
     expect(titel(container)).toHaveAttribute('data-titel-skift', 'stor')
     expect(titel(container)).not.toHaveAttribute('data-crossfade')
+    expect(container.querySelector('.rv-arbejdsrunde .rv-titelGlid')).toHaveAttribute('data-forrige', 'Læser kildefilerne')
+  })
+  it('«organisk» er stadig valgbar og glider da ikke', () => {
+    localStorage.setItem('jarvis-desk:titel-crossfade', 'organisk')
+    try {
+      const b = [kald('c0', R(0), { status: 'running' })]
+      const { container, rerender } = render(<RaekkeTranskript blocks={b} runtimeBlokke={b} streaming workingStep="Læser kildefilerne" workingStepRunde={R(0)} />)
+      rerender(<RaekkeTranskript blocks={b} runtimeBlokke={b} streaming workingStep="Kører testsuiten" workingStepRunde={R(0)} />)
+      expect(container.querySelector('.rv-arbejdsrunde .rv-titelGlid')).toBeNull()
+      expect(titel(container)).toHaveAttribute('data-titel-skift', 'stor')
+    } finally { localStorage.removeItem('jarvis-desk:titel-crossfade') }
   })
   it('kun et eksplicit «original» (test/regression) vælger den oprindelige', () => {
     localStorage.setItem('jarvis-desk:titel-crossfade', 'original')

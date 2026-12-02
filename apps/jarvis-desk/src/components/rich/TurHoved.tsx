@@ -48,10 +48,16 @@ export interface TitelCrossfadeProps {
   /**
    * `original` (standard): hvert servertrin remounter titlen med 180 ms-fade — uændret, bruges af Chat Mode og alle andre flader.
    * `organisk`: små skift sker næsten umærkeligt, store får en blød crossfade, og hurtige opdateringer slås sammen uden at genstarte
-   * animationen. Teksten viser altid det nyeste trin; der opbygges ingen kø. Kun den aktive rundelinje i Code Mode vælger den.
+   * animationen. Teksten viser altid det nyeste trin; der opbygges ingen kø.
+   * `glid`: som `organisk`, men skiftet er et SIDELÆNS glid — den gamle tekst glider mod venstre og fader ud, den nye glider ind fra højre og fader ind (Bjørn 2/12-2026:
+   * «de kommer i blink … <-- step -->»). Den gamle tekst er et pseudo-element (`data-forrige` + `::before`), så DOM og tekstindhold kun rummer det nyeste trin.
+   * Kun den aktive rundelinje i Code Mode vælger den (standard); `organisk` og `original` er stadig valgbare.
    */
-  variant?: 'original' | 'organisk'
+  variant?: 'original' | 'organisk' | 'glid'
 }
+
+/** Skift tættere end dette (ms) på forrige glids start opdateres på stedet. */
+const GLID_HURTIG_MS = 250
 
 const TITEL_TRANSITION = {
   model: 'duration',
@@ -88,7 +94,7 @@ export function TitelCrossfade({
   className = '',
   variant = 'original',
 }: TitelCrossfadeProps) {
-  const [vist, setVist] = useState<{ tekst: string; transition: number; skift: TitelSkift | null }>({ tekst, transition: 0, skift: null })
+  const [vist, setVist] = useState<{ tekst: string; transition: number; skift: TitelSkift | null; forrige?: string }>({ tekst, transition: 0, skift: null })
   const sidsteStart = useRef(0)
   const transitionCss = visuelTransitionTilCss(transition)
   const transitionStyle = {
@@ -98,7 +104,16 @@ export function TitelCrossfade({
 
   // Serverens trin er den primære trigger og skal kunne ses i samme render.
   if (vist.tekst !== tekst) {
-    if (variant === 'organisk') {
+    if (variant === 'glid') {
+      const nu = typeof performance !== 'undefined' ? performance.now() : Date.now()
+      if (vist.transition > 0 && nu - sidsteStart.current < GLID_HURTIG_MS) {
+        // Næsten samtidige skift: teksten opdateres på stedet, så glidet ikke genstarter i hakker. Altid det nyeste trin, ingen kø.
+        setVist({ ...vist, tekst })
+      } else {
+        sidsteStart.current = nu
+        setVist({ tekst, transition: vist.transition + 1, skift: klassificerTitelSkift(vist.tekst, tekst), forrige: vist.tekst })
+      }
+    } else if (variant === 'organisk') {
       const nu = typeof performance !== 'undefined' ? performance.now() : Date.now()
       const skift = klassificerTitelSkift(vist.tekst, tekst)
       const hurtig = vist.transition > 0 && nu - sidsteStart.current < HURTIG_OPDATERING_MS
@@ -124,6 +139,25 @@ export function TitelCrossfade({
     }, intervalMs)
     return () => window.clearTimeout(timer)
   }, [aktiv, intervalMs, tekst, variant])
+
+  if (variant === 'glid') {
+    // Wrapperen nøgles på overgangen, så ::before (den gamle tekst) og den indglidende tekst starter sammen; en ny overgang genstarter begge.
+    return (
+      <span
+        key={vist.transition}
+        className={`rv-titelCrossfade rv-titelGlid${className ? ` ${className}` : ''}`}
+        {...(vist.forrige ? { 'data-forrige': vist.forrige } : {})}
+      >
+        <span
+          className="rv-titelCrossfadeTekst rv-titelGlidInd"
+          style={transitionStyle}
+          {...(vist.skift && vist.forrige ? { 'data-titel-skift': vist.skift } : {})}
+        >
+          {vist.tekst}
+        </span>
+      </span>
+    )
+  }
 
   return (
     <span className={`rv-titelCrossfade${className ? ` ${className}` : ''}`}>

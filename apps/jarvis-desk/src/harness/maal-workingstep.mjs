@@ -11,7 +11,7 @@ import { chromium } from 'playwright'
 
 const BASE = 'http://localhost:5299/src/harness/workingstep.maal.html'
 
-const browser = await chromium.launch()
+const browser = await chromium.launch(process.env.CH ? { executablePath: process.env.CH } : {})
 const page = await browser.newPage({ viewport: { width: 900, height: 900 } })
 const fejl = []
 
@@ -71,7 +71,8 @@ kontrol('6. skiftet gik gennem den bløde crossfade', m.crossfade === true, m)
 await sæt({ blocks: [kald('a1', 'done')], workingStep: null })
 await vent()
 m = await mål()
-kontrol('7. nutid bevares efter kaldet er færdigt (ikke datid)', m.runder[0]?.tekst === 'Tænker', m.runder[0])
+// 2/12-2026: «Tænker» er ude af den aktive linje; det SENESTE step står fast til næste kommer (også mens modellen tænker imellem).
+kontrol('7. det seneste step står fast efter kaldet er færdigt (ikke datid, ikke «Tænker»)', m.runder[0]?.tekst === 'Skriver regressionskontroller', m.runder[0])
 kontrol('8. runden er stadig aktiv mens den venter', m.runder[0]?.aktiv === true, m.runder[0])
 
 // ── OVERDRAGELSE af R1: nu må datid indtræde ─────────────────────────────

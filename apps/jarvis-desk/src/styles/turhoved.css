@@ -87,8 +87,28 @@
   to { opacity: 1; }
 }
 
+/* «glid» (2/12-2026): den gamle tekst (`data-forrige`, ::before) glider mod VENSTRE og fader ud mens den nye glider ind fra HØJRE og fader ind (Bjørn: «<-- step -->»).
+   Wrapperen klipper, så bevægelsen er et sidelæns skift på stedet; en lille ændring glider kortere og mindre. Ingen ekstra DOM-tekst: den gamle tekst er et pseudo-element. */
+.rv-titelGlid { position: relative; display: block; overflow: hidden; }
+.rv-titelGlidInd { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rv-titelGlid[data-forrige] .rv-titelGlidInd { animation: rv-glid-ind 340ms cubic-bezier(.2, .7, .2, 1) 70ms both; }
+.rv-titelGlid[data-forrige]::before {
+  content: attr(data-forrige) / '';
+  position: absolute; left: 0; right: 0; top: 0;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; pointer-events: none;
+  animation: rv-glid-ud 240ms cubic-bezier(.4, 0, .6, 1) both;
+}
+.rv-titelGlid[data-forrige] .rv-titelGlidInd[data-titel-skift='lille'] { animation-name: rv-glid-ind-lille; animation-duration: 220ms; animation-delay: 40ms; }
+.rv-titelGlid:has(.rv-titelGlidInd[data-titel-skift='lille'])::before { animation-name: rv-glid-ud-lille; animation-duration: 160ms; }
+@keyframes rv-glid-ind { from { opacity: 0; transform: translateX(28px); } to { opacity: 1; transform: none; } }
+@keyframes rv-glid-ud { from { opacity: 1; transform: none; } to { opacity: 0; transform: translateX(-28px); } }
+@keyframes rv-glid-ind-lille { from { opacity: 0; transform: translateX(12px); } to { opacity: 1; transform: none; } }
+@keyframes rv-glid-ud-lille { from { opacity: 1; transform: none; } to { opacity: 0; transform: translateX(-12px); } }
+
 @media (prefers-reduced-motion: reduce) {
   .rv-titelCrossfadeTekst[data-crossfade], .rv-titelCrossfadeTekst[data-titel-skift] { animation: none; }
+  .rv-titelGlid[data-forrige] .rv-titelGlidInd { animation: none; }
+  .rv-titelGlid[data-forrige]::before { display: none; }
 }
 
 .rv-turIndhold {

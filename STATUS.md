@@ -8,6 +8,10 @@
 - **Verification:** `tests/test_visible_prompt_manifest.py` 5/5 green — dedup, order from manifest (not sha sort), unknown turn = `None` not `""`, turn/round separated, empty list writes nothing. Assembly tests 18/18, `test_prompt_contract.py` 45/45. docs-drift `hard=0` after regeneration.
 - **Not done:** the Mission Control view is not built yet — `status()` exists as an API but no route calls it. That is the next step, not part of this commit.
 
+## 2026-12-02 — Released: Desk 0.6.479 (working steps glide sideways with fade)
+
+- New `glid` title variant, default for the Code Mode active line: old step slides left and fades out, new slides in from the right (small changes: shorter/smaller). Old text is a pseudo-element (DOM only holds the latest step). Chat Mode unchanged. Suite 3953 green, Chromium 8/8 + 23/23. Not verified on a real production turn.
+
 ## 2026-12-02 — Released: Desk 0.6.478 (active line = working steps only, latest step sticks; placeholder removed)
 
 - Placeholder from 0.6.477 removed (next line is born at its first call = when the synthesis pace is done). Active line title is the latest working step and stays through thinking; «Tænker» only as fallback before any title exists. Suite 3941 green, 24 Chromium runs hold I1-I4. Not verified on a real production turn.

@@ -68,6 +68,11 @@ TOOL_CAPABILITIES: Final[dict[str, tuple[str, bool]]] = {
     "nexus_proposal_submit": ("proposal.submit", True),  # skriver forslagslager
     "nexus_proposal_edit": ("proposal.edit_own", True),  # skriver eget forslag
     "nexus_hand_over": ("collaboration.approve", True),  # opretter side task
+    # Læser status/resultat/evidens for den opgave et EGET forslag blev til.
+    # `collaboration.read` er den samme kapabilitet som de øvrige læse-flader;
+    # objekt-afgrænsningen (kun egne forslag) ligger i servicefunktionen, fordi
+    # kapabiliteten ikke kan svare på HVILKEN opgave der må læses.
+    "nexus_task_status": ("collaboration.read", False),
 }
 
 # ── resource → kapabilitet ───────────────────────────────────────────────
@@ -98,21 +103,15 @@ ROLE_CAPABILITIES: Final[dict[str, frozenset[str]]] = {
     "member": frozenset({"memory.read", "chat.read", "central.read", "events.read"}),
     # guest er gæst: kun central-status, intet personligt.
     "guest": frozenset({"central.read"}),
-    # Den kommende eksterne peer. Domæneafgrænset læsning + forslag, intet
-    # operationelt. Udvides kun mod Bjørns skriftlige godkendelse.
+    # Den eksterne peer. Rollen er en TYPE-MARKØR, ikke en tildeling.
     #
-    # 2/12-2026: `collaboration.read` og `proposal.edit_own` tilføjet fordi
-    # Nexus-fladen kræver dem. `collaboration.approve` er BEVIDST udeladt —
-    # den er owner-only, så en ekstern principal kan ikke godkende sit eget
-    # forslag. Det er hele pointen med den versionsbundne godkendelse.
-    "external_peer": frozenset(
-        {
-            "central.read",
-            "collaboration.read",
-            "proposal.submit",
-            "proposal.edit_own",
-        }
-    ),
+    # Målt 2/12-2026 (Bjørn, punkt 3 i gennemgangen af `e71bbd8ae`): her stod
+    # fire kapabiliteter, så en identitet hvis registerpost blev SLETTET faldt
+    # tilbage til rollen og beholdt adgangen — tilbagekaldelse blev i praksis
+    # en forfremmelse. Rollen tildeler derfor intet: al adgang kommer fra
+    # mandatet i `nexus_collaboration.EXTERNAL_PRINCIPALS`, som gaten læser.
+    # En token med denne rolle uden et aktivt mandat får den tomme mængde.
+    "external_peer": frozenset(),
 }
 
 

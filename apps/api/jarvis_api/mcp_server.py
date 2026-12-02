@@ -621,21 +621,26 @@ def nexus_proposals(limit: int = 20) -> str:
     from core.services import nexus_collaboration as nx
 
     _uid, _rolle = _principal_fra_request()
-    # Ejeren har intet eksternt mandat, men skal kunne se hvad han godkender.
+    # OWNER IS A VERIFIED ROLE, NOT THE ABSENCE OF AN EXTERNAL IDENTITY
+    # (measured 2/12-2026, Bjørn's review of `e71bbd8ae`, point 1): this read
+    # `ejer=not er_ekstern_principal(uid)`, which made every `member` an
+    # administrator of the surface. The gate protected the path at the time,
+    # but the local contract was wrong. `er_verificeret_ejer` requires BOTH the
+    # owner role and a real identity.
     svar = nx.list_proposals(
-        _nexus_mandat(), limit=limit, ejer=not nx.er_ekstern_principal(_uid)
+        _nexus_mandat(), limit=limit, ejer=nx.er_verificeret_ejer(_rolle, _uid)
     )
     return json.dumps(svar, ensure_ascii=False, indent=2, default=str)
 
 
 @mcp.tool
 def nexus_proposal_read(proposal_id: str) -> str:
-    """Læs ét forslag — eget, eller et delt et hvis mandatet tillader det."""
+    """Læs eget forslag. Ejeren ser alle; en ekstern principal kun sine egne."""
     from core.services import nexus_collaboration as nx
 
     _uid, _rolle = _principal_fra_request()
     svar = nx.read_proposal(
-        _nexus_mandat(), proposal_id, ejer=not nx.er_ekstern_principal(_uid)
+        _nexus_mandat(), proposal_id, ejer=nx.er_verificeret_ejer(_rolle, _uid)
     )
     return json.dumps(svar, ensure_ascii=False, indent=2, default=str)
 
@@ -651,12 +656,43 @@ def nexus_hand_over(proposal_id: str, expected_hash: str = "") -> str:
     from core.services import nexus_collaboration as nx
 
     _uid, _rolle = _principal_fra_request()
+    # The service functions take an approver id; without this check a caller
+    # that reached them some other way could name any string as the approver.
+    # The capability gate already requires `collaboration.approve` (owner-only),
+    # so this is the second half of the same contract, not a replacement.
+    if not nx.er_verificeret_ejer(_rolle, _uid):
+        return json.dumps(
+            {
+                "status": "error",
+                "code": "DENIED",
+                "error": "kun en verificeret ejer kan godkende og overdrage",
+            },
+            ensure_ascii=False,
+            indent=2,
+        )
     godkendt = nx.approve_proposal(
         proposal_id, approver=str(_uid or ""), expected_hash=expected_hash
     )
     if godkendt.get("status") != "ok":
         return json.dumps(godkendt, ensure_ascii=False, indent=2, default=str)
     svar = nx.hand_over(proposal_id, actor=str(_uid or ""))
+    return json.dumps(svar, ensure_ascii=False, indent=2, default=str)
+
+
+@mcp.tool
+def nexus_task_status(proposal_id: str) -> str:
+    """Læs status, resultat og evidens for DEN opgave et eget forslag blev til.
+
+    Bounded to the principal's own proposals: an external principal cannot use
+    this to read arbitrary tasks. The task itself lives in the house's own
+    register (`side_tasks`) — this is a read-only projection of it.
+    """
+    from core.services import nexus_collaboration as nx
+
+    _uid, _rolle = _principal_fra_request()
+    svar = nx.task_status(
+        _nexus_mandat(), proposal_id, ejer=nx.er_verificeret_ejer(_rolle, _uid)
+    )
     return json.dumps(svar, ensure_ascii=False, indent=2, default=str)
 
 

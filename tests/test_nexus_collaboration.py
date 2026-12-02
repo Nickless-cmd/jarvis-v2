@@ -438,3 +438,319 @@ def test_indsnaevret_mandat_håndhæves_paa_gaten(monkeypatch) -> None:
 
     assert caps.authorize_tool("external_peer", "nexus_proposals", CHATGPT)[0] is True
     assert caps.authorize_tool("external_peer", "nexus_proposal_submit", CHATGPT)[0] is False
+
+
+# ---------------------------------------------------------------------------
+# Bjørn's review of `e71bbd8ae` — five boundaries, one control each
+# ---------------------------------------------------------------------------
+
+
+def test_ejer_er_en_verificeret_rolle_ikke_fravaer_af_ekstern() -> None:
+    """Point 1: `not external` is not `owner`.
+
+    Measured 2/12-2026: the MCP layer passed `ejer=not er_ekstern_principal(uid)`,
+    so a `member` — who is not external — became an administrator of the
+    collaboration surface. The gate protected the path at the time, but the
+    local contract was wrong and would regress the moment `collaboration.read`
+    widened.
+    """
+    assert nx.er_verificeret_ejer("owner", "1246415163603816499") is True
+    assert nx.er_verificeret_ejer("member", "238975101381378048") is False
+    assert nx.er_verificeret_ejer("partner", "x") is False
+    assert nx.er_verificeret_ejer("external_peer", CHATGPT) is False
+    # A role without an identity is a claim, not a principal.
+    assert nx.er_verificeret_ejer("owner", "") is False
+    assert nx.er_verificeret_ejer("owner", None) is False
+    assert nx.er_verificeret_ejer(None, "1246415163603816499") is False
+
+
+def test_member_kan_ikke_laese_alle_forslag(butik, mandat, monkeypatch) -> None:
+    """Point 1, measured consequence: a member must not get the owner's view."""
+    eget = nx.submit_proposal(mandat, title="A", prompt="B")["proposal"]
+    # A member has no external mandate and is not the owner → DENIED, not "all".
+    svar = nx.list_proposals(None, ejer=False)
+    assert svar["status"] == "error"
+    assert svar["code"] == "DENIED"
+    # And the owner path still works.
+    assert nx.list_proposals(None, ejer=True)["proposals"][0]["proposal_id"] == eget["proposal_id"]
+
+
+def test_to_eksterne_principaler_kan_ikke_laese_hinandens_forslag(butik, monkeypatch) -> None:
+    """Point 2: `collaboration.read` is in EVERY external mandate.
+
+    So the old `read_proposal` let any external principal read any other's
+    proposal by id. Two principals with IDENTICAL capability profiles and
+    DIFFERENT objects is the only control that can see it.
+    """
+    fra = "external:fra"
+    kopi = json.loads(json.dumps(nx.EXTERNAL_PRINCIPALS))
+    kopi[fra] = dict(kopi[CHATGPT])
+    kopi[fra]["display_name"] = "Fra"
+    monkeypatch.setattr(nx, "EXTERNAL_PRINCIPALS", kopi)
+
+    m_fra = nx.resolve_external(fra)
+    m_til = nx.resolve_external(CHATGPT)
+    assert m_fra and m_til
+    # Identical profiles — the discrimination can only come from the object.
+    assert m_fra["capabilities"] == m_til["capabilities"]
+
+    forslag = nx.submit_proposal(m_til, title="Til", prompt="P")["proposal"]
+
+    eget = nx.read_proposal(m_til, forslag["proposal_id"])
+    assert eget["status"] == "ok"
+
+    fremmed = nx.read_proposal(m_fra, forslag["proposal_id"])
+    assert fremmed["status"] == "error"
+    assert fremmed["code"] == "NOT_FOUND", "fremmed forslag blev laest"
+
+    # And the list view stays own-only.
+    navne = [p["proposal_id"] for p in nx.list_proposals(m_fra)["proposals"]]
+    assert forslag["proposal_id"] not in navne
+
+
+def test_slettet_registerpost_giver_ikke_rollen_tilbage(butik, monkeypatch, tmp_path) -> None:
+    """Point 3: deleting the entry must not restore role access.
+
+    `EXTERNAL_PRINCIPALS` is source-controlled, so deletion is the obvious way
+    to "revoke" — and it used to hand the identity back to whatever role its
+    token carried. `er_ekstern_principal` now also consults the runtime
+    revocation list, and the role `external_peer` grants nothing at all.
+    """
+    from core.services import mcp_capabilities as caps
+
+    revsti = tmp_path / "nexus_revocations.json"
+    monkeypatch.setattr(
+        "core.runtime.state_store._path", lambda name: revsti if name == "nexus_revocations" else tmp_path / name
+    )
+
+    nx.revoke_principal(CHATGPT, reason="test")
+    # The identity is STILL external — so the mandate contract applies, and the
+    # mandate no longer resolves to anything.
+    assert nx.er_ekstern_principal(CHATGPT) is True
+    assert nx.resolve_external(CHATGPT) is None
+    assert caps.authorize_tool("external_peer", "nexus_proposal_submit", CHATGPT)[0] is False
+
+    # A broader role in the token does not help: the identity is external.
+    assert caps.authorize_tool("owner", "jarvis_memory_write", CHATGPT)[0] is False
+
+    # Restoring lifts the revocation; the register entry governs again.
+    nx.restore_principal(CHATGPT)
+    assert nx.resolve_external(CHATGPT) is not None
+
+
+def test_rolle_external_peer_tildeler_intet() -> None:
+    """Point 3, the other half: the role is a type marker, not a grant."""
+    from core.services import mcp_capabilities as caps
+
+    assert caps.ROLE_CAPABILITIES["external_peer"] == frozenset()
+    # Even the capability the surface needs is refused on the ROLE alone.
+    tilladt, _grund = caps.authorize_tool("external_peer", "nexus_proposals", "external:ukendt")
+    assert tilladt is False
+
+
+def test_overdragelse_bevarer_hele_mandatet_uden_trunkering(butik, mandat) -> None:
+    """Point 5: the approved mandate must survive into `side_tasks` intact.
+
+    Measured 2/12-2026: `side_tasks.flag` stores `prompt` verbatim and records
+    `prompt_chars`; the 12.000-char limit is a PROJECTION ceiling, not a write
+    truncation. A long prompt is the only control that can tell them apart.
+    """
+    from core.services import side_tasks
+
+    lang = "X" * 14000
+    forslag = nx.submit_proposal(mandat, title="Langt", prompt=lang)["proposal"]
+    nx.approve_proposal(forslag["proposal_id"], approver="bjorn", expected_hash=forslag["payload_hash"])
+    svar = nx.hand_over(forslag["proposal_id"], actor="bjorn")
+    assert svar["status"] == "ok"
+
+    record = side_tasks.verify_side_task(svar["side_task_id"])["record"]
+    assert len(record["prompt"]) == 14000, "mandatet blev trunkeret ved skrivning"
+    assert record["prompt_chars"] == 14000
+    assert record["prompt"] == lang
+
+    # The projection may clip — that is legitimate as long as the original is there.
+    visning = side_tasks.projektion(record)
+    assert visning["afkortet"] is True
+    assert visning["fuld_laengde"] == 14000
+    assert visning["persistens_ufuldstaendig"] is False
+
+
+def test_idempotens_noeglen_baerer_den_godkendte_version(butik, mandat) -> None:
+    """Point 5: the key must preserve the relation to the exact version.
+
+    With `nexus:{id}` a crash between task creation and the status save,
+    followed by an edit, would let a retry return the OLD task while the store
+    claims a new version.
+    """
+    from core.services import side_tasks
+
+    forslag = nx.submit_proposal(mandat, title="A", prompt="B")["proposal"]
+    godkendt_hash = forslag["payload_hash"]
+    nx.approve_proposal(forslag["proposal_id"], approver="bjorn", expected_hash=godkendt_hash)
+    svar = nx.hand_over(forslag["proposal_id"], actor="bjorn")
+    assert svar["status"] == "ok"
+
+    record = side_tasks.verify_side_task(svar["side_task_id"])["record"]
+    noegle = str(record.get("finding_key") or "")
+    assert godkendt_hash[:16] in noegle, f"noeglen baerer ikke versionen: {noegle!r}"
+    assert f"nexus:{forslag['proposal_id']}" in noegle
+
+
+def test_task_status_er_begraenset_til_egne_forslag(butik, mandat, monkeypatch) -> None:
+    """Point 7: the loop closes, but only through the principal's own proposal."""
+    fra = "external:fra"
+    kopi = json.loads(json.dumps(nx.EXTERNAL_PRINCIPALS))
+    kopi[fra] = dict(kopi[CHATGPT])
+    monkeypatch.setattr(nx, "EXTERNAL_PRINCIPALS", kopi)
+
+    m_til = nx.resolve_external(CHATGPT)
+    m_fra = nx.resolve_external(fra)
+    forslag = nx.submit_proposal(m_til, title="Loekke", prompt="Undersoeg X")["proposal"]
+    nx.approve_proposal(forslag["proposal_id"], approver="bjorn", expected_hash=forslag["payload_hash"])
+    nx.hand_over(forslag["proposal_id"], actor="bjorn")
+
+    eget = nx.task_status(m_til, forslag["proposal_id"])
+    assert eget["status"] == "ok"
+    assert eget["side_task_id"]
+    assert eget["task"]["title"] == "Loekke"
+    assert eget["lineage"]["approved_by"] == "bjorn"
+    assert eget["lineage"]["approved_hash"] == forslag["payload_hash"]
+    assert eget["lineage"]["handed_over_by"] == "bjorn"
+
+    fremmed = nx.task_status(m_fra, forslag["proposal_id"])
+    assert fremmed["status"] == "error"
+    assert fremmed["code"] == "NOT_FOUND"
+
+    # Not yet handed over → no task, and it says so instead of inventing one.
+    ny = nx.submit_proposal(m_til, title="Ikke overdraget", prompt="P")["proposal"]
+    uoverdraget = nx.task_status(m_til, ny["proposal_id"])
+    assert uoverdraget["status"] == "ok"
+    assert uoverdraget["side_task_id"] == ""
+    assert uoverdraget["task"] is None
+
+
+# ---------------------------------------------------------------------------
+# Persisted attribution — the REAL bus and writer, not the recorder probe
+# ---------------------------------------------------------------------------
+
+
+def _isoleret_events_db(tmp_path, monkeypatch):
+    """A tmp events table + a fresh EventBus writing to it."""
+    import sqlite3
+
+    db = tmp_path / "nexus_events.db"
+    conn = sqlite3.connect(db)
+    conn.execute(
+        "CREATE TABLE events ("
+        "id INTEGER PRIMARY KEY AUTOINCREMENT, kind TEXT NOT NULL, "
+        "payload_json TEXT NOT NULL, created_at TEXT NOT NULL, actor_json TEXT)"
+    )
+    conn.commit()
+    conn.close()
+
+    from core.runtime import db_core
+
+    monkeypatch.setattr(db_core, "DB_PATH", str(db))
+
+    from core.eventbus import bus as bus_mod
+
+    frisk = bus_mod.EventBus()
+    monkeypatch.setattr(bus_mod, "event_bus", frisk)
+    return db, frisk
+
+
+def _laes_events(db):
+    import sqlite3
+
+    conn = sqlite3.connect(str(db))
+    conn.row_factory = sqlite3.Row
+    try:
+        return [dict(r) for r in conn.execute(
+            "SELECT kind, payload_json, actor_json FROM events ORDER BY id"
+        ).fetchall()]
+    finally:
+        conn.close()
+
+
+def test_persisteret_attribution_gennem_hele_kaeden(butik, mandat, tmp_path, monkeypatch) -> None:
+    """Point 6: submission, approval and hand-over must be readable back.
+
+    The recorder probe proves the actor was set at the event's birth. This
+    control proves the chain reaches SQLite with the RIGHT actor at each step —
+    and that a failure to publish is visible in the proposal's own record
+    instead of vanishing into a log line.
+    """
+    import json as _json
+
+    from core.eventbus.context import with_actor_context
+
+    db, bus = _isoleret_events_db(tmp_path, monkeypatch)
+
+    ekstern_aktor = {
+        "principal_id": CHATGPT, "role": "external_peer", "kind": "tool",
+        "state": "authorized", "stage": "capability",
+    }
+    ejer_aktor = {
+        "principal_id": "1246415163603816499", "role": "owner", "kind": "tool",
+        "state": "authorized", "stage": "capability",
+    }
+
+    with with_actor_context(ekstern_aktor):
+        forslag = nx.submit_proposal(mandat, title="Kaede", prompt="Undersoeg Y")["proposal"]
+    with with_actor_context(ejer_aktor):
+        nx.approve_proposal(
+            forslag["proposal_id"], approver="1246415163603816499",
+            expected_hash=forslag["payload_hash"],
+        )
+        nx.hand_over(forslag["proposal_id"], actor="1246415163603816499")
+
+    bus.flush(timeout=10.0)
+    raekker = _laes_events(db)
+
+    efter_kind = {r["kind"]: r for r in raekker}
+    assert "nexus.proposal_submitted" in efter_kind, [r["kind"] for r in raekker]
+    assert "nexus.proposal_approved" in efter_kind
+    assert "nexus.proposal_handed_over" in efter_kind
+
+    # The ACTOR, read back from SQLite — not from the in-memory context.
+    indsendt = _json.loads(efter_kind["nexus.proposal_submitted"]["actor_json"])
+    assert indsendt["principal_id"] == CHATGPT, indsendt
+    assert indsendt["role"] == "external_peer"
+
+    godkendt = _json.loads(efter_kind["nexus.proposal_approved"]["actor_json"])
+    assert godkendt["principal_id"] == "1246415163603816499", godkendt
+    assert godkendt["role"] == "owner"
+
+    overdraget = _json.loads(efter_kind["nexus.proposal_handed_over"]["actor_json"])
+    assert overdraget["principal_id"] == "1246415163603816499", overdraget
+
+    # And the payload still carries the proposal identity, so the rows are
+    # reconcilable against the proposal store.
+    nyttelast = _json.loads(efter_kind["nexus.proposal_handed_over"]["payload_json"])
+    assert nyttelast["proposal_id"] == forslag["proposal_id"]
+    assert nyttelast["status"] == "handed_over"
+
+
+def test_publish_fejl_er_synlig_i_forslagets_historik(butik, mandat, monkeypatch) -> None:
+    """Point 6, second half: a publish failure must not read as documented.
+
+    Measured 2/12-2026: `_publish` caught the exception and logged a warning.
+    A security-relevant step whose event never left looked fully documented to
+    anyone reading the proposal afterwards.
+    """
+    from core.eventbus import bus as bus_mod
+
+    class _BraekkendeBus:
+        def publish(self, *a, **k):
+            raise RuntimeError("bus nede")
+
+    monkeypatch.setattr(bus_mod, "event_bus", _BraekkendeBus())
+
+    svar = nx.submit_proposal(mandat, title="Fejl", prompt="P")
+    assert svar["status"] == "ok", "en publish-fejl maa ikke blokere forslaget"
+
+    record = nx._load()[svar["proposal"]["proposal_id"]]
+    fejl = [h for h in record.get("history") or [] if h.get("event") == "event_publish_failed"]
+    assert fejl, f"publish-fejlen blev ikke registreret: {record.get('history')}"
+    assert fejl[0]["kind"] == "nexus.proposal_submitted"
+    assert "bus nede" in fejl[0]["error"]

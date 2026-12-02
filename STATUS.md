@@ -1264,3 +1264,38 @@ reach those execution paths.
 
 **Network:** loopback only (`127.0.0.1:8080`, mounted at `/mcp`). No external
 exposure.
+
+## Nexus first vertical slice — state after the five boundary fixes (2/12-2026)
+
+**Implemented and enforced:** verified external identity (register + runtime
+revocation list), explicit active mandate required for every external call, the
+role `external_peer` grants nothing, capability gate judges the MANDATE not the
+role (a token claiming `owner` on an external id is still refused), object
+scope (own proposals only, no existence oracle), version-bound owner approval
+(identity + content, required hash), crash-safe idempotent hand-over keyed on
+the approved version, owner = verified role + identity, attribution persisted
+through the real bus and writer, publish failures recorded in the proposal's
+own history, and `nexus_task_status` reading the approved task's status,
+result and evidence back to the filing principal.
+
+**Measured:** 41 controls in `tests/test_nexus_collaboration.py`, 18 core + 6
+Nexus tools declared in the capability map, `side_tasks.flag` preserves a
+14.000-character mandate without truncation (the 12.000 limit is projection
+only). Negative controls reinstate the old behaviour and fail four of five
+boundary controls.
+
+**Declared but NOT implemented** (target profile, not a claim): `runtime.read`,
+`evidence.read`, `workforce.read`, `decisions.read`, `tasks.read`,
+`outbox.read`, `results.read`, `message.propose`, `review.propose`. Only
+`central.read`, `collaboration.read`, `proposal.submit` and
+`proposal.edit_own` have implementing tools today.
+
+**Still open under A3, unchanged:** execution-time revalidation of a mandate,
+initiator/delegator/executor as separate persisted lineage roles, revocation
+during a live session, side-effect ceilings in the general runtime hand-over,
+delegation ceilings enforced at assignment creation, and `autonomy_mode` as
+declaration rather than execution-time enforcement. None of these are reachable
+from this slice.
+
+**Network:** loopback only (`127.0.0.1:8080`, mounted at `/mcp`). No external
+exposure.

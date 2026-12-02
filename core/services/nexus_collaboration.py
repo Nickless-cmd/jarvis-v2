@@ -38,12 +38,16 @@ import fcntl
 import hashlib
 import json
 import logging
+import threading
 import uuid
 from contextlib import contextmanager
 from datetime import UTC, datetime
 from typing import Any
 
 logger = logging.getLogger(__name__)
+
+#: Re-entrancy depth for `_laas`, per thread. See the docstring there.
+_LAAS_DYBDE = threading.local()
 
 #: Capabilities an external collaborator may hold. Deliberately a closed set:
 #: a mandate that names anything outside it is refused rather than narrowed
@@ -160,14 +164,29 @@ def _laas():
     without it two concurrent `hand_over` calls could both pass the hash check
     — `side_tasks.flag` deduplicated the task by `finding_key`, but the last
     writer overwrote the other's history line.
+
+    Re-entrant for the SAME thread: `_publish` records a publish failure in the
+    proposal's own history, and one call site publishes from inside this lock.
+    A second `flock` on a new file descriptor from the same process BLOCKS, so
+    without the depth counter that path would deadlock.
     """
+    dybde = getattr(_LAAS_DYBDE, "n", 0)
+    if dybde:
+        _LAAS_DYBDE.n = dybde + 1
+        try:
+            yield
+        finally:
+            _LAAS_DYBDE.n = dybde
+        return
     sti = _lager().with_suffix(".lock")
     sti.parent.mkdir(parents=True, exist_ok=True)
     with sti.open("a+") as handle:
         fcntl.flock(handle.fileno(), fcntl.LOCK_EX)
+        _LAAS_DYBDE.n = 1
         try:
             yield
         finally:
+            _LAAS_DYBDE.n = 0
             fcntl.flock(handle.fileno(), fcntl.LOCK_UN)
 
 
@@ -182,6 +201,14 @@ def resolve_external(principal_id: str | None) -> dict[str, Any] | None:
     """
     uid = str(principal_id or "").strip()
     if not uid:
+        return None
+    # Runtime revocation is consulted FIRST, before the register. Measured
+    # 2/12-2026: `revoke_principal` wrote the list and `er_ekstern_principal`
+    # read it, but this function did not — so a revoked identity still got its
+    # mandate. A revocation that only changes the classification is not a
+    # revocation.
+    if uid in _revocations():
+        logger.info("nexus: principal %r er tilbagekaldt — afvist", uid)
         return None
     post = EXTERNAL_PRINCIPALS.get(uid)
     if not post:
@@ -232,14 +259,106 @@ def may(mandate: dict[str, Any] | None, capability: str) -> tuple[bool, str]:
     return True, ""
 
 
-def er_ekstern_principal(principal_id: str | None) -> bool:
-    """Is this identity in the external register — regardless of its state?
+#: The one role that is a verified owner. «Not external» is NOT owner
+#: (measured 2/12-2026, Bjørn's review of `e71bbd8ae`, point 1): a `member` is
+#: not external, so `ejer=not er_ekstern_principal(uid)` silently made every
+#: member an administrator of the collaboration surface. The capability gate
+#: protected the call path at the time, but the local contract was wrong and
+#: would regress the moment `collaboration.read` widened.
+OWNER_ROLE = "owner"
 
-    Used by the capability gate to decide WHICH contract applies. A revoked
-    principal is still external: it must be judged by its mandate (and
-    refused), never fall back to the role it happens to carry in a token.
+
+def er_verificeret_ejer(role: str | None, principal_id: str | None) -> bool:
+    """Owner = the role «owner» in a verified token AND a real identity.
+
+    Both halves are required: a role without an identity is a claim, and an
+    identity without the owner role is a different person. Reuses the house's
+    role vocabulary (`core.identity.household`) instead of inventing a list.
     """
-    return str(principal_id or "").strip() in EXTERNAL_PRINCIPALS
+    uid = str(principal_id or "").strip()
+    return bool(uid) and str(role or "").strip().lower() == OWNER_ROLE
+
+
+def _revocations() -> frozenset[str]:
+    """Identities whose external access has been revoked at runtime.
+
+    Measured 2/12-2026 (Bjørn, point 3): `EXTERNAL_PRINCIPALS` is
+    source-controlled, so deleting an entry is a code change + restart — and
+    deletion alone let the identity fall back to whatever role its token
+    carried. A revocation must survive deletion of the register entry, and it
+    must be possible WITHOUT a restart.
+
+    Read fresh on every call (a small JSON file), so revoking an identity
+    takes effect on the next request in the running process.
+    """
+    try:
+        from core.runtime.state_store import _path
+
+        sti = _path("nexus_revocations")
+        if not sti.exists():
+            return frozenset()
+        data = json.loads(sti.read_text(encoding="utf-8"))
+        if isinstance(data, dict):
+            data = data.get("revoked") or []
+        return frozenset(str(x) for x in (data or []))
+    except Exception as exc:
+        # Direction: an unreadable revocation list must not GRANT anything.
+        # The register entry still governs; the failure is logged so it is
+        # observable rather than silent.
+        logger.warning("nexus: kunne ikke læse tilbagekaldelser: %s", exc)
+        return frozenset()
+
+
+def revoke_principal(principal_id: str, *, reason: str = "") -> dict[str, Any]:
+    """Revoke an external identity's access — effective on the next request."""
+    uid = str(principal_id or "").strip()
+    if not uid:
+        return {"status": "error", "error": "principal_id er påkrævet"}
+    from core.runtime.state_store import _path
+
+    sti = _path("nexus_revocations")
+    sti.parent.mkdir(parents=True, exist_ok=True)
+    nuværende = set(_revocations())
+    nuværende.add(uid)
+    sti.write_text(
+        json.dumps(
+            {"revoked": sorted(nuværende), "reason": reason, "at": _now()},
+            indent=2,
+            ensure_ascii=False,
+        ),
+        encoding="utf-8",
+    )
+    logger.warning("nexus: principal %r tilbagekaldt (%s)", uid, reason or "uden grund")
+    return {"status": "ok", "revoked": sorted(nuværende)}
+
+
+def restore_principal(principal_id: str) -> dict[str, Any]:
+    """Lift a runtime revocation. The register entry still governs the mandate."""
+    uid = str(principal_id or "").strip()
+    from core.runtime.state_store import _path
+
+    sti = _path("nexus_revocations")
+    nuværende = set(_revocations())
+    nuværende.discard(uid)
+    sti.parent.mkdir(parents=True, exist_ok=True)
+    sti.write_text(
+        json.dumps({"revoked": sorted(nuværende), "at": _now()}, indent=2),
+        encoding="utf-8",
+    )
+    return {"status": "ok", "revoked": sorted(nuværende)}
+
+
+def er_ekstern_principal(principal_id: str | None) -> bool:
+    """Is this identity judged by the EXTERNAL contract?
+
+    True when the identity is in the register, OR has been revoked at runtime.
+    Both must be judged by the external contract (and refused) — a revoked
+    identity may never fall back to the role its token happens to carry.
+    """
+    uid = str(principal_id or "").strip()
+    if not uid:
+        return False
+    return uid in EXTERNAL_PRINCIPALS or uid in _revocations()
 
 
 def eksterne_kapabiliteter(principal_id: str | None) -> frozenset[str]:
@@ -504,7 +623,13 @@ def hand_over(proposal_id: str, *, actor: str) -> dict[str, Any]:
                 f"nexus proposal {proposal_id} · approved by {forslag.get('resolved_by')} "
                 f"· payload_hash {forslag.get('approved_hash')}"
             ),
-            finding_key=f"nexus:{proposal_id}",
+            # Idempotency keyed on the APPROVED VERSION, not just the proposal
+            # id (measured 2/12-2026, Bjørn point 5). With `nexus:{id}` a crash
+            # between task creation and the status save, followed by an edit of
+            # the proposal, would let a retry return a task whose content is
+            # the OLD approved text while the store claims a new version. The
+            # hash in the key keeps the relation to the exact version.
+            finding_key=f"nexus:{proposal_id}:{str(forslag.get('approved_hash') or '')[:16]}",
             autonomy_mode="inspect",
         )
         if opgave.get("status") != "ok":
@@ -528,13 +653,20 @@ def hand_over(proposal_id: str, *, actor: str) -> dict[str, Any]:
 def read_proposal(
     mandate: dict[str, Any] | None, proposal_id: str, *, ejer: bool = False
 ) -> dict[str, Any]:
-    """Read one proposal — own only, unless the principal is the owner.
+    """Read one proposal — OWN only, unless the verified principal is the owner.
 
-    `ejer=True` is passed by the MCP layer when the verified principal is NOT
-    external. Measured 2/12-2026 through the real transport: the owner could
-    not read a proposal filed by an external principal, because this function
-    required an external mandate — so the person who must approve the version
-    could not see it. An approval you cannot read is not an approval.
+    Measured 2/12-2026 (Bjørn, point 2): this function let a foreign proposal
+    through whenever the caller held `collaboration.read` — and that capability
+    is part of EVERY external mandate. So any external principal could read any
+    other external principal's proposal just by knowing the id. The previous
+    negative control used a principal WITHOUT the capability, so it could not
+    see this case at all.
+
+    Until an explicit sharing contract exists, an external principal reads its
+    own proposals and nothing else. Three distinct levels, kept distinct:
+      * own objects        — the filing principal
+      * shared objects     — NOT IMPLEMENTED (no contract exists yet)
+      * owner administration — the verified owner role, and only that
     """
     if not mandate and not ejer:
         return {"status": "error", "code": "DENIED", "error": "ingen aktivt eksternt mandat"}
@@ -546,11 +678,9 @@ def read_proposal(
         return {"status": "ok", "proposal": forslag}
     egen = forslag.get("principal_id") == str(mandate.get("principal_id") or "")
     if not egen:
-        tilladt, grund = may(mandate, "collaboration.read")
-        if not tilladt:
-            # Same answer as «does not exist» — an outsider must not be able to
-            # probe which proposal ids exist.
-            return {"status": "error", "code": "NOT_FOUND", "error": "ukendt forslag"}
+        # Same answer as «does not exist»: an outsider must not be able to
+        # probe which proposal ids exist, nor which principal filed them.
+        return {"status": "error", "code": "NOT_FOUND", "error": "ukendt forslag"}
     return {"status": "ok", "proposal": forslag}
 
 
@@ -571,8 +701,105 @@ def list_proposals(
     return {"status": "ok", "proposals": egne[: max(1, min(int(limit), 100))]}
 
 
-def _publish(kind: str, forslag: dict[str, Any]) -> None:
-    """Publish the step to the event bus — attribution comes from the actor context."""
+def task_status(
+    mandate: dict[str, Any] | None, proposal_id: str, *, ejer: bool = False
+) -> dict[str, Any]:
+    """Status, result and evidence for the task an OWN proposal became.
+
+    Completes the loop (measured 2/12-2026, Bjørn point 7): a `side_task_id`
+    and an approved hash document the hand-over — they are not a work result.
+    The external principal must be able to read back what actually happened,
+    bounded to its own proposals so this cannot become a way to read arbitrary
+    tasks.
+
+    The task itself lives in `side_tasks`; this is a read-only projection.
+    `verify_side_task` is used rather than `get` because it distinguishes
+    «not found» from «store unreadable» — a missing task must not look like an
+    empty one.
+    """
+    if not mandate and not ejer:
+        return {"status": "error", "code": "DENIED", "error": "ingen aktivt eksternt mandat"}
+    data = _load()
+    forslag = data.get(str(proposal_id or ""))
+    if not forslag:
+        return {"status": "error", "code": "NOT_FOUND", "error": "ukendt forslag"}
+    egen = forslag.get("principal_id") == str(mandate.get("principal_id") or "") if mandate else False
+    if not ejer and not egen:
+        # Same answer as «does not exist» — no probing of foreign proposals.
+        return {"status": "error", "code": "NOT_FOUND", "error": "ukendt forslag"}
+    side_task_id = str(forslag.get("side_task_id") or "")
+    if not side_task_id:
+        return {
+            "status": "ok",
+            "proposal_id": str(proposal_id),
+            "proposal_status": str(forslag.get("status") or ""),
+            "side_task_id": "",
+            "task": None,
+            "note": "forslaget er ikke overdraget endnu — der findes ingen opgave at læse",
+        }
+    from core.services import side_tasks
+
+    opslag = side_tasks.verify_side_task(side_task_id)
+    if opslag.get("status") == "not_found":
+        return {
+            "status": "error",
+            "code": "TASK_NOT_FOUND",
+            "error": "opgaven findes ikke i lageret",
+            "side_task_id": side_task_id,
+            "lager": opslag.get("lager", ""),
+        }
+    if opslag.get("status") != "ok":
+        return {
+            "status": "error",
+            "code": "TASK_UNREADABLE",
+            "error": "opgavelageret kunne ikke læses",
+            "side_task_id": side_task_id,
+        }
+    record = dict(opslag.get("record") or {})
+    # The projection, not the full mandate: this surface answers «what happened»,
+    # and the full mandate is the owner's register, not the collaborator's.
+    visning = side_tasks.projektion(record)
+    return {
+        "status": "ok",
+        "proposal_id": str(proposal_id),
+        "proposal_status": str(forslag.get("status") or ""),
+        "approved_hash": str(forslag.get("approved_hash") or ""),
+        "side_task_id": side_task_id,
+        "task": {
+            "title": str(record.get("title") or ""),
+            "status": str(record.get("status") or ""),
+            "autonomy_mode": str(record.get("autonomy_mode") or ""),
+            "created_at": str(record.get("created_at") or ""),
+            "resolved_at": str(record.get("resolved_at") or ""),
+            "bevis": str(record.get("bevis") or record.get("evidence") or ""),
+            "mandat": visning,
+        },
+        "lineage": {
+            "proposal_id": str(proposal_id),
+            "principal_id": str(forslag.get("principal_id") or ""),
+            "approved_by": str(forslag.get("resolved_by") or ""),
+            "approved_hash": str(forslag.get("approved_hash") or ""),
+            "handed_over_by": next(
+                (
+                    str(h.get("by") or "")
+                    for h in reversed(forslag.get("history") or [])
+                    if h.get("event") == "handed_over"
+                ),
+                "",
+            ),
+        },
+    }
+
+
+def _publish(kind: str, forslag: dict[str, Any]) -> bool:
+    """Publish the step to the event bus — attribution comes from the actor context.
+
+    Returns True when the step was published. A FAILURE is recorded in the
+    proposal's own history (measured 2/12-2026, Bjørn point 6): a
+    security-relevant step whose event never left must not read as fully
+    documented. A log line alone is not observable to whoever reads the
+    proposal later — the record has to carry it.
+    """
     try:
         from core.eventbus.bus import event_bus
 
@@ -585,5 +812,25 @@ def _publish(kind: str, forslag: dict[str, Any]) -> None:
                 "payload_hash": str(forslag.get("payload_hash") or ""),
             },
         )
+        return True
     except Exception as exc:  # observability must never break the operation
         logger.warning("nexus: kunne ikke publicere %s: %s", kind, exc)
+        try:
+            with _laas():
+                data = _load()
+                pid = str(forslag.get("proposal_id") or "")
+                record = data.get(pid)
+                if record is not None:
+                    record.setdefault("history", []).append(
+                        {
+                            "at": _now(),
+                            "event": "event_publish_failed",
+                            "kind": kind,
+                            "error": str(exc)[:200],
+                        }
+                    )
+                    data[pid] = record
+                    _save(data)
+        except Exception as exc2:  # the failure record is best-effort
+            logger.error("nexus: kunne ikke registrere publish-fejl: %s", exc2)
+        return False

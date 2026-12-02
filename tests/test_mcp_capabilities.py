@@ -32,7 +32,17 @@ def test_alle_vaerktoejer_er_deklarerede() -> None:
     kerne = {n for n in caps.TOOL_CAPABILITIES if not n.startswith("nexus_")}
     nexus = {n for n in caps.TOOL_CAPABILITIES if n.startswith("nexus_")}
     assert len(kerne) == 18, sorted(kerne)
-    assert len(nexus) == 5, sorted(nexus)
+    # Et LIGE-TAL på nexus-fladen er samme fælde som de 18 var: det brækker på
+    # enhver legitim udvidelse og siger intet om HVILKE værktøjer der findes.
+    # Sættet er derfor eksplicit — en ny flade er en bevidst tilføjelse her.
+    assert nexus == {
+        "nexus_proposals",
+        "nexus_proposal_read",
+        "nexus_proposal_submit",
+        "nexus_proposal_edit",
+        "nexus_hand_over",
+        "nexus_task_status",
+    }, sorted(nexus)
     assert "jarvis_central_command" in caps.TOOL_CAPABILITIES
     assert "jarvis_central_resolve" in caps.TOOL_CAPABILITIES
 

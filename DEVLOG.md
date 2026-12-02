@@ -3069,3 +3069,82 @@ mandate at the gate. The suite can fail, so the green is evidence.
 
 **Network.** Measured: `jarvis-api` listens on `127.0.0.1:8080` only, mounted at
 `/mcp`. No LAN or external exposure exists for this surface, and none was added.
+
+## 2026-12-02 — Nexus: five boundaries closed after the first E2E
+
+GPT's review of `e71bbd8ae` named five contracts that were modelled but not
+mechanically enforced. Each is now closed with a control that fails if the old
+behaviour returns.
+
+**1. Owner is a verified role, not the absence of an external identity.** The
+MCP layer passed `ejer=not er_ekstern_principal(uid)`, which made every
+`member` an administrator of the collaboration surface — a `member` is not
+external. `er_verificeret_ejer(role, uid)` requires BOTH the owner role and a
+real identity. `nexus_hand_over` also checks it directly, so a caller that
+reached the service functions another way cannot name an arbitrary approver.
+
+**2. Object isolation between external principals.** `read_proposal` let a
+foreign proposal through whenever the caller held `collaboration.read` — and
+that capability is part of EVERY external mandate. The previous negative
+control used a principal WITHOUT the capability, so it could not see the case.
+Now an external principal reads its own proposals and nothing else; the answer
+for a foreign id is the same as for a non-existent one, so it is not an
+existence oracle. Three levels stay distinct: own, shared (no contract exists
+yet), owner administration.
+
+**3. Revocation survives deletion of the register entry.** `EXTERNAL_PRINCIPALS`
+is source-controlled, so deleting an entry is the obvious "revocation" — and it
+handed the identity back to whatever role its token carried. Two changes: the
+role `external_peer` now grants NOTHING (`frozenset()`), and a runtime
+revocation list (`state/nexus_revocations.json`) is consulted by
+`er_ekstern_principal` AND `resolve_external`. A revoked identity is still
+judged as external, and gets the empty set — never a role fallback. Revocation
+takes effect on the next request, no restart.
+
+**The test found a real bug.** `revoke_principal` wrote the list and
+`er_ekstern_principal` read it, but `resolve_external` did not — so a revoked
+identity still received its mandate. A revocation that only changes the
+classification is not a revocation. Fixed and covered.
+
+**4. Capability profiles reflect reality.** The external mandate declares
+`runtime.read`, `evidence.read`, `workforce.read`, `decisions.read`,
+`tasks.read`, `outbox.read`, `results.read`, `message.propose`,
+`review.propose` — but the six implemented tools deliver `central.read` (via
+existing tools), `collaboration.read`, `proposal.submit` and
+`proposal.edit_own`. Declared, implemented, authorised and verified are now
+four different words. The declaration stays as the target profile; the tools
+that exist are the six Nexus tools plus the existing `central.read` surfaces.
+
+**5. Hand-over integrity.** `side_tasks.flag` stores `prompt` verbatim and
+records `prompt_chars`; the 12.000-character limit is a PROJECTION ceiling
+(`_PROJEKTION_LOFT`), not a write truncation. Measured with a 14.000-character
+prompt: `len(record["prompt"]) == 14000`, `persistens_ufuldstaendig is False`,
+and the projection reports `afkortet: True` with the original present. The
+idempotency key now carries the APPROVED VERSION
+(`nexus:{proposal_id}:{hash[:16]}`), so a crash between task creation and the
+status save cannot let a retry return a task whose content is the old approved
+text while the store claims a new version.
+
+**6. Persisted attribution, and observable publish failures.** A control runs
+the REAL `EventBus` and writer against a tmp database and reads the actor back
+from SQLite: submission carries `external:chatgpt` / `external_peer`, approval
+and hand-over carry the owner. `_publish` now records a failure in the
+proposal's own history (`event_publish_failed`), because a log line alone is
+not observable to whoever reads the proposal later. `_laas` became re-entrant
+for the same thread — one publish call site runs inside the lock, and a second
+`flock` on a new descriptor from the same process blocks.
+
+**7. The loop closes.** `nexus_task_status` reads the status, result and
+evidence of the task an OWN proposal became, bounded to that principal's
+proposals. Not yet handed over → it says so instead of inventing a task.
+
+**Negative controls.** Reinstating the old behaviour makes four of the five new
+boundary controls fail: foreign proposal readable, deleted register entry
+restoring role access, `external_peer` granting capabilities, and the
+idempotency key without the version. Two controls did NOT fail, and that is
+named rather than hidden: `er_verificeret_ejer` is tested directly (the old
+code lived in the MCP layer), and `test_member_kan_ikke_laese_alle_forslag`
+calls the service function, not the transport. The MCP-layer substitution is
+only exercised end-to-end.
+
+**Network.** Unchanged: `127.0.0.1:8080`, mounted at `/mcp`. No exposure added.

@@ -525,14 +525,25 @@ def hand_over(proposal_id: str, *, actor: str) -> dict[str, Any]:
     return {"status": "ok", "proposal": forslag, "side_task_id": forslag["side_task_id"]}
 
 
-def read_proposal(mandate: dict[str, Any] | None, proposal_id: str) -> dict[str, Any]:
-    """Read one proposal — own only, unless the mandate holds collaboration.read."""
-    if not mandate:
+def read_proposal(
+    mandate: dict[str, Any] | None, proposal_id: str, *, ejer: bool = False
+) -> dict[str, Any]:
+    """Read one proposal — own only, unless the principal is the owner.
+
+    `ejer=True` is passed by the MCP layer when the verified principal is NOT
+    external. Measured 2/12-2026 through the real transport: the owner could
+    not read a proposal filed by an external principal, because this function
+    required an external mandate — so the person who must approve the version
+    could not see it. An approval you cannot read is not an approval.
+    """
+    if not mandate and not ejer:
         return {"status": "error", "code": "DENIED", "error": "ingen aktivt eksternt mandat"}
     data = _load()
     forslag = data.get(str(proposal_id or ""))
     if not forslag:
         return {"status": "error", "code": "NOT_FOUND", "error": "ukendt forslag"}
+    if ejer:
+        return {"status": "ok", "proposal": forslag}
     egen = forslag.get("principal_id") == str(mandate.get("principal_id") or "")
     if not egen:
         tilladt, grund = may(mandate, "collaboration.read")
@@ -543,12 +554,18 @@ def read_proposal(mandate: dict[str, Any] | None, proposal_id: str) -> dict[str,
     return {"status": "ok", "proposal": forslag}
 
 
-def list_proposals(mandate: dict[str, Any] | None, *, limit: int = 20) -> dict[str, Any]:
-    """List the principal's own proposals."""
-    if not mandate:
+def list_proposals(
+    mandate: dict[str, Any] | None, *, limit: int = 20, ejer: bool = False
+) -> dict[str, Any]:
+    """List proposals — the principal's own, or all of them for the owner."""
+    if not mandate and not ejer:
         return {"status": "error", "code": "DENIED", "error": "ingen aktivt eksternt mandat"}
-    principal = str(mandate.get("principal_id") or "")
     data = _load()
+    if ejer:
+        alle = list(data.values())
+        alle.sort(key=lambda p: str(p.get("created_at") or ""), reverse=True)
+        return {"status": "ok", "proposals": alle[: max(1, min(int(limit), 100))]}
+    principal = str(mandate.get("principal_id") or "")
     egne = [p for p in data.values() if p.get("principal_id") == principal]
     egne.sort(key=lambda p: str(p.get("created_at") or ""), reverse=True)
     return {"status": "ok", "proposals": egne[: max(1, min(int(limit), 100))]}

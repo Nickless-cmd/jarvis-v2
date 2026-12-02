@@ -617,10 +617,14 @@ def nexus_proposal_edit(proposal_id: str, title: str = "", prompt: str = "") -> 
 
 @mcp.tool
 def nexus_proposals(limit: int = 20) -> str:
-    """List egne forslag med status og payload-hash."""
+    """List egne forslag med status og payload-hash. Ejeren ser alle."""
     from core.services import nexus_collaboration as nx
 
-    svar = nx.list_proposals(_nexus_mandat(), limit=limit)
+    _uid, _rolle = _principal_fra_request()
+    # Ejeren har intet eksternt mandat, men skal kunne se hvad han godkender.
+    svar = nx.list_proposals(
+        _nexus_mandat(), limit=limit, ejer=not nx.er_ekstern_principal(_uid)
+    )
     return json.dumps(svar, ensure_ascii=False, indent=2, default=str)
 
 
@@ -629,7 +633,10 @@ def nexus_proposal_read(proposal_id: str) -> str:
     """Læs ét forslag — eget, eller et delt et hvis mandatet tillader det."""
     from core.services import nexus_collaboration as nx
 
-    svar = nx.read_proposal(_nexus_mandat(), proposal_id)
+    _uid, _rolle = _principal_fra_request()
+    svar = nx.read_proposal(
+        _nexus_mandat(), proposal_id, ejer=not nx.er_ekstern_principal(_uid)
+    )
     return json.dumps(svar, ensure_ascii=False, indent=2, default=str)
 
 

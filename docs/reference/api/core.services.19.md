@@ -638,7 +638,7 @@ _Nexus — the first bounded collaboration interface for an external principal._
 | function | `edit_proposal` | `(mandate, proposal_id, *, title=…, prompt=…)` | Edit an own proposal. An approved proposal is invalidated by an edit. | [src](../../../core/services/nexus_collaboration.py#L362) |
 | function | `approve_proposal` | `(proposal_id, *, approver, expected_hash=…)` | Owner approval of ONE exact version. | [src](../../../core/services/nexus_collaboration.py#L408) |
 | function | `hand_over` | `(proposal_id, *, actor)` | Turn an approved proposal into a real side task — the house's own register. | [src](../../../core/services/nexus_collaboration.py#L457) |
-| function | `read_proposal` | `(mandate, proposal_id)` | Read one proposal — own only, unless the mandate holds collaboration.read. | [src](../../../core/services/nexus_collaboration.py#L528) |
-| function | `list_proposals` | `(mandate, *, limit=…)` | List the principal's own proposals. | [src](../../../core/services/nexus_collaboration.py#L546) |
-| function | `_publish` | `(kind, forslag)` | Publish the step to the event bus — attribution comes from the actor context. | [src](../../../core/services/nexus_collaboration.py#L557) |
+| function | `read_proposal` | `(mandate, proposal_id, *, ejer=…)` | Read one proposal — own only, unless the principal is the owner. | [src](../../../core/services/nexus_collaboration.py#L528) |
+| function | `list_proposals` | `(mandate, *, limit=…, ejer=…)` | List proposals — the principal's own, or all of them for the owner. | [src](../../../core/services/nexus_collaboration.py#L557) |
+| function | `_publish` | `(kind, forslag)` | Publish the step to the event bus — attribution comes from the actor context. | [src](../../../core/services/nexus_collaboration.py#L574) |
 

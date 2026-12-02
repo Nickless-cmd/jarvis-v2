@@ -44,19 +44,19 @@ _Jarvis MCP server — exposes memory, identity, state, and chat via Streamable 
 | function | `_nexus_mandat` | `()` | Det eksterne mandat for DENNE request — eller None (fail-closed). | [src](../../../apps/api/jarvis_api/mcp_server.py#L588) |
 | function | `nexus_proposal_submit` | `(title, prompt, rationale=…)` | Indsend et read-only opgaveforslag. Har INGEN operationel virkning før ejerens godkendelse. | [src](../../../apps/api/jarvis_api/mcp_server.py#L597) |
 | function | `nexus_proposal_edit` | `(proposal_id, title=…, prompt=…)` | Redigér eget forslag. En ændring efter godkendelse ophæver godkendelsen. | [src](../../../apps/api/jarvis_api/mcp_server.py#L608) |
-| function | `nexus_proposals` | `(limit=…)` | List egne forslag med status og payload-hash. | [src](../../../apps/api/jarvis_api/mcp_server.py#L619) |
-| function | `nexus_proposal_read` | `(proposal_id)` | Læs ét forslag — eget, eller et delt et hvis mandatet tillader det. | [src](../../../apps/api/jarvis_api/mcp_server.py#L628) |
-| function | `nexus_hand_over` | `(proposal_id, expected_hash=…)` | OWNER: godkend og overdrag et forslag til husets opgaveinfrastruktur. | [src](../../../apps/api/jarvis_api/mcp_server.py#L637) |
-| function | `_safe_dict` | `(obj)` | Convert a DB record to a JSON-safe dict. | [src](../../../apps/api/jarvis_api/mcp_server.py#L656) |
-| function | `create_mcp_app` | `()` | Create the ASGI app for mounting in FastAPI. | [src](../../../apps/api/jarvis_api/mcp_server.py#L670) |
-| function | `_principal_fra_request` | `()` | (user_id, rolle) fra den verificerede request. Aldrig fra headers. | [src](../../../apps/api/jarvis_api/mcp_server.py#L689) |
-| function | `_samtale_adgang` | `(session_id)` | Må principalen i DENNE request læse denne samtale? (tilladt, grund). | [src](../../../apps/api/jarvis_api/mcp_server.py#L702) |
-| function | `_afvis` | `(grund)` | Byg den fejl klienten ser. Bruger FastMCP's egen type når den findes. | [src](../../../apps/api/jarvis_api/mcp_server.py#L716) |
-| function | `_publicer_afvisning` | `(slags, maal, grund, stage=…)` | Registrér en AFVIST handling i audit — den skal bære aktøren. | [src](../../../apps/api/jarvis_api/mcp_server.py#L726) |
-| class | `CapabilityGate` | `` | Fail-closed autorisation pr. værktøj og resource. | [src](../../../apps/api/jarvis_api/mcp_server.py#L762) |
-| method | `CapabilityGate._aktor` | `(uid, rolle, navn, slags, tilstand)` | Aktøren ved eventets FØDSEL — fastholdt før asynkron persistens. | [src](../../../apps/api/jarvis_api/mcp_server.py#L776) |
-| method | `CapabilityGate.on_call_tool` | `(self, context, call_next)` | — | [src](../../../apps/api/jarvis_api/mcp_server.py#L801) |
-| method | `CapabilityGate.on_read_resource` | `(self, context, call_next)` | — | [src](../../../apps/api/jarvis_api/mcp_server.py#L821) |
+| function | `nexus_proposals` | `(limit=…)` | List egne forslag med status og payload-hash. Ejeren ser alle. | [src](../../../apps/api/jarvis_api/mcp_server.py#L619) |
+| function | `nexus_proposal_read` | `(proposal_id)` | Læs ét forslag — eget, eller et delt et hvis mandatet tillader det. | [src](../../../apps/api/jarvis_api/mcp_server.py#L632) |
+| function | `nexus_hand_over` | `(proposal_id, expected_hash=…)` | OWNER: godkend og overdrag et forslag til husets opgaveinfrastruktur. | [src](../../../apps/api/jarvis_api/mcp_server.py#L644) |
+| function | `_safe_dict` | `(obj)` | Convert a DB record to a JSON-safe dict. | [src](../../../apps/api/jarvis_api/mcp_server.py#L663) |
+| function | `create_mcp_app` | `()` | Create the ASGI app for mounting in FastAPI. | [src](../../../apps/api/jarvis_api/mcp_server.py#L677) |
+| function | `_principal_fra_request` | `()` | (user_id, rolle) fra den verificerede request. Aldrig fra headers. | [src](../../../apps/api/jarvis_api/mcp_server.py#L696) |
+| function | `_samtale_adgang` | `(session_id)` | Må principalen i DENNE request læse denne samtale? (tilladt, grund). | [src](../../../apps/api/jarvis_api/mcp_server.py#L709) |
+| function | `_afvis` | `(grund)` | Byg den fejl klienten ser. Bruger FastMCP's egen type når den findes. | [src](../../../apps/api/jarvis_api/mcp_server.py#L723) |
+| function | `_publicer_afvisning` | `(slags, maal, grund, stage=…)` | Registrér en AFVIST handling i audit — den skal bære aktøren. | [src](../../../apps/api/jarvis_api/mcp_server.py#L733) |
+| class | `CapabilityGate` | `` | Fail-closed autorisation pr. værktøj og resource. | [src](../../../apps/api/jarvis_api/mcp_server.py#L769) |
+| method | `CapabilityGate._aktor` | `(uid, rolle, navn, slags, tilstand)` | Aktøren ved eventets FØDSEL — fastholdt før asynkron persistens. | [src](../../../apps/api/jarvis_api/mcp_server.py#L783) |
+| method | `CapabilityGate.on_call_tool` | `(self, context, call_next)` | — | [src](../../../apps/api/jarvis_api/mcp_server.py#L808) |
+| method | `CapabilityGate.on_read_resource` | `(self, context, call_next)` | — | [src](../../../apps/api/jarvis_api/mcp_server.py#L828) |
 
 ## `apps/api/jarvis_api/sse_v2_events.py`
 _SSE v2 event-dataclasses — Anthropic-style streaming protocol._

@@ -65,10 +65,10 @@ _Hvem BOR i huset — og hvem gør ikke._
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| function | `_norm` | `(role)` | — | [src](../../../core/identity/household.py#L36) |
-| function | `is_household` | `(role)` | Bor denne rolle i huset? (owner eller partner) | [src](../../../core/identity/household.py#L40) |
-| function | `is_member_like` | `(role)` | Har denne rolle medlems-rettigheder? (member eller partner) | [src](../../../core/identity/household.py#L45) |
-| function | `is_valid_role` | `(role)` | — | [src](../../../core/identity/household.py#L50) |
+| function | `_norm` | `(role)` | — | [src](../../../core/identity/household.py#L43) |
+| function | `is_household` | `(role)` | Bor denne rolle i huset? (owner eller partner) | [src](../../../core/identity/household.py#L47) |
+| function | `is_member_like` | `(role)` | Har denne rolle medlems-rettigheder? (member eller partner) | [src](../../../core/identity/household.py#L52) |
+| function | `is_valid_role` | `(role)` | — | [src](../../../core/identity/household.py#L57) |
 
 ## `core/identity/kode_adgang.py`
 _Må den der spørger, bruge code mode? — reglen fra Codex' fjernstyring._

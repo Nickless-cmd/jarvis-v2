@@ -30,7 +30,13 @@ def resolve_chat_flow_principal() -> str:
     """Resolve only token-backed identity; session elevation never changes owner."""
     role = str(current_role() or "").strip().lower()
     user_id = str(current_user_id() or "").strip()
-    if role not in {"owner", "partner", "member", "guest"}:
+    # Den autoritative liste, ikke en lokal kopi. Målt 2/12-2026: her stod
+    # {"owner", "partner", "member", "guest"} — præcis den femte-liste-fejl
+    # `household.py`s docstring advarer mod. En ekstern principal ville få
+    # «verified authenticated identity required» selv om den ER autentificeret.
+    from core.identity.household import VALID_ROLES
+
+    if role not in VALID_ROLES:
         raise ChatFlowIdentityError("verified authenticated identity required")
     if user_id:
         return f"user:{user_id}"

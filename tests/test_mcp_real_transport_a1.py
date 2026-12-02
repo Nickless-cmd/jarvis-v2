@@ -1438,3 +1438,111 @@ def test_http_persistensproben_skelner_samtidige_principaler(_http_stak):
     assert a["aktor"]["principal_id"] == "bjorn", a
     assert b["aktor"]["principal_id"] == "mikkel", b
     assert a["korrelation"] != b["korrelation"], (a["korrelation"], b["korrelation"])
+
+
+# ---------------------------------------------------------------------------
+# Nexus — første end-to-end gennem den ÆGTE transport (2/12-2026)
+# ---------------------------------------------------------------------------
+# Bjørns punkt 6: et sammenhængende forløb med en særskilt ekstern
+# testprincipal, ikke enhedstests af modulet. Hvert trin asserterer en
+# TILSTAND — og trin 4, 5 og 7 er de negative, der gør de positive bevislige.
+#
+# Principalen er `external:chatgpt` med rolle `external_peer`. Rollen alene må
+# ikke være nok (se `test_rolle_external_peer_uden_mandat_afvises`), så det er
+# register-posten der bærer adgangen — ikke tokenet.
+
+
+def _nexus_kald(port: int, token: str, navn: str, args: dict) -> tuple[dict, Exception | None]:
+    """Kald ét Nexus-værktøj og returnér (parset svar, fejl) — skarpt adskilt."""
+    import json as _json
+
+    async def _kald():
+        async with _klient(port, token) as k:
+            try:
+                svar = await k.call_tool(navn, args)
+            except Exception as exc:
+                return {}, exc
+            tekst = svar.content[0].text if getattr(svar, "content", None) else str(svar)
+            return _json.loads(tekst), None
+
+    return _koer(_kald)
+
+
+def test_nexus_end_to_end_gennem_den_aegte_transport(_http_stak):
+    """Hele forløbet: læs → afvises → indsend → afvises → godkend → overdrag."""
+    port, _ws = _http_stak
+    ekstern = _token_for("external_peer", "external:chatgpt")
+    ejer = _token_for("owner", "bjorn")
+
+    # 1. Autentificeret og en TILLADT projektion virker.
+    egne, fejl = _nexus_kald(port, ekstern, "nexus_proposals", {"limit": 5})
+    assert fejl is None, f"principalen kunne ikke autentificeres: {fejl}"
+    assert egne.get("status") == "ok", egne
+
+    # 2. En IKKE-tilladt projektion afvises (hukommelse er ikke i mandatet).
+    _svar, fejl = _nexus_kald(port, ekstern, "jarvis_memory_read", {})
+    assert fejl is not None, "ekstern principal fik læseadgang til hukommelsen"
+    assert "ikke autoriseret" in str(fejl).lower(), str(fejl)[:300]
+
+    # 3. Principalen indsender et forslag — den ENESTE skrivning den må.
+    indsendt, fejl = _nexus_kald(
+        port, ekstern, "nexus_proposal_submit",
+        {"title": "Undersøg E2E", "prompt": "Læs koden og rapportér", "rationale": "test"},
+    )
+    assert fejl is None, fejl
+    assert indsendt.get("status") == "ok", indsendt
+    forslag = indsendt["proposal"]
+    pid = forslag["proposal_id"]
+    phash = forslag["payload_hash"]
+    assert forslag["status"] == "pending"
+    assert forslag["side_task_id"] == "", "indsendelsen oprettede en opgave"
+
+    # 4. Principalen kan IKKE godkende eller overdrage sit eget forslag.
+    _svar, fejl = _nexus_kald(port, ejer if False else ekstern, "nexus_hand_over",
+                              {"proposal_id": pid, "expected_hash": phash})
+    assert fejl is not None, "ekstern principal godkendte sit eget forslag"
+    assert "ikke autoriseret" in str(fejl).lower(), str(fejl)[:300]
+
+    # 5. Ejeren afviser en version han ikke har set (forkert hash).
+    forkert, fejl = _nexus_kald(port, ejer, "nexus_hand_over",
+                                {"proposal_id": pid, "expected_hash": "0" * 64})
+    assert fejl is None, fejl
+    assert forkert.get("code") == "VERSION_MISMATCH", forkert
+    assert _nexus_kald(port, ejer, "nexus_proposal_read", {"proposal_id": pid})[0][
+        "proposal"]["status"] == "pending", "en afvist godkendelse ændrede status"
+
+    # 6. Ejeren godkender den konkrete version → præcis én opgave.
+    overdraget, fejl = _nexus_kald(port, ejer, "nexus_hand_over",
+                                   {"proposal_id": pid, "expected_hash": phash})
+    assert fejl is None, fejl
+    assert overdraget.get("status") == "ok", overdraget
+    opgave_id = overdraget["side_task_id"]
+    assert opgave_id.startswith("side-"), opgave_id
+
+    # 7. Gentaget overdragelse giver ingen dublet.
+    anden, fejl = _nexus_kald(port, ejer, "nexus_hand_over",
+                              {"proposal_id": pid, "expected_hash": phash})
+    assert fejl is None, fejl
+    assert anden.get("status") == "error", "andet overdrag oprettede endnu en opgave"
+
+    # 8. Den eksterne principal kan læse resultatet MED lineage tilbage.
+    laest, fejl = _nexus_kald(port, ekstern, "nexus_proposal_read", {"proposal_id": pid})
+    assert fejl is None, fejl
+    assert laest["proposal"]["status"] == "handed_over"
+    assert laest["proposal"]["side_task_id"] == opgave_id
+    assert laest["proposal"]["resolved_by"], "ejerens identitet blev ikke registreret"
+    assert laest["proposal"]["approved_hash"] == phash
+
+    # 9. Attribution: de PUBLICEREDE events bærer den verificerede principal.
+    #    Læses gennem harness' recorder-probe — ikke fra den isolerede base.
+    #    Målt 2/12-2026: harness-processen erstatter eventbus med en recorder
+    #    MED VILJE, så databasen er tom uanset hvor korrekt attributionen er.
+    #    At lede i basen ville måle isolationen, ikke aktøren.
+    fanget, fejl = _nexus_kald(port, ejer, "_a3_probe_fangede", {})
+    assert fejl is None, fejl
+    alle = fanget.get("events") or []
+    nexus_events = [e for e in alle if str(e.get("kind", "")).startswith("nexus.")]
+    assert nexus_events, f"ingen nexus-events blev publiceret (fik {len(alle)} i alt)"
+    aktorer = [str((e.get("aktor") or {}).get("principal_id") or "") for e in nexus_events]
+    assert "external:chatgpt" in aktorer, f"indsendelsen bar ikke principalen: {aktorer}"
+    assert "bjorn" in aktorer, f"godkendelsen bar ikke ejeren: {aktorer}"

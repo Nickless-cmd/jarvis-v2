@@ -1,6 +1,6 @@
 # Codebase API reference
 
-Generated per-package reference for `core/`+`apps/`+`scripts/`. 19407 functions/methods, 55% with docstrings. Undocumented public functions: see [`DOCSTRING_COVERAGE.md`](../DOCSTRING_COVERAGE.md).
+Generated per-package reference for `core/`+`apps/`+`scripts/`. 19415 functions/methods, 55% with docstrings. Undocumented public functions: see [`DOCSTRING_COVERAGE.md`](../DOCSTRING_COVERAGE.md).
 
 **Convention (code ↔ doc):** a module `<pkg>/<mod>.py` is documented on the page for its package (`docs/reference/api/<dotted pkg>[.chunk].md`), section `## \`<pkg>/<mod>.py\``. Each entry links back to the source at `file#Lline`.
 
@@ -46,26 +46,26 @@ Generated per-package reference for `core/`+`apps/`+`scripts/`. 19407 functions/
 - [`core.services.11`](core.services.11.md) — `curiosity_consolidation` … `desk_pacing_capability`
 - [`core.services.12`](core.services.12.md) — `desk_render_capability` … `dream_motif_daemon`
 - [`core.services.13`](core.services.13.md) — `dream_session_lessons` … `experience_correction_listener`
-- [`core.services.14`](core.services.14.md) — `experience_episodes` … `gate_pattern_learning`
-- [`core.services.15`](core.services.15.md) — `gate_privacy` … `heartbeat_manage_runtime_work`
-- [`core.services.16`](core.services.16.md) — `heartbeat_phases` … `inner_state_surface`
-- [`core.services.17`](core.services.17.md) — `inner_visible_support_signal_tracking` … `living_executive`
-- [`core.services.18`](core.services.18.md) — `living_heartbeat_cycle` … `memory_state_surface`
-- [`core.services.19`](core.services.19.md) — `memory_tattoos` … `notification_bridge`
-- [`core.services.20`](core.services.20.md) — `notification_router` … `perceptual_event_engine`
-- [`core.services.21`](core.services.21.md) — `periodic_jobs_scheduler` … `projection_chat_messages`
-- [`core.services.22`](core.services.22.md) — `projection_drift` … `provider_self_heal`
-- [`core.services.23`](core.services.23.md) — `published_files` … `repeated_requests`
-- [`core.services.24`](core.services.24.md) — `repetition_guard` … `run_finding_accounting`
-- [`core.services.25`](core.services.25.md) — `run_follow` … `secret_redaction`
-- [`core.services.26`](core.services.26.md) — `security_guard` … `sensory_source`
-- [`core.services.27`](core.services.27.md) — `session_binding` … `signal_surface_gc`
-- [`core.services.28`](core.services.28.md) — `signal_surface_router` … `sustained_attention`
-- [`core.services.29`](core.services.29.md) — `svar_tempo` … `tool_intent_approval_runtime`
-- [`core.services.30`](core.services.30.md) — `tool_intent_runtime` … `valence_trajectory`
-- [`core.services.31`](core.services.31.md) — `value_formation` … `visible_run_cost`
-- [`core.services.32`](core.services.32.md) — `visible_run_firstpass` … `vision_preview`
-- [`core.services.33`](core.services.33.md) — `visual_memory` … `world_model_signal_tracking`
+- [`core.services.14`](core.services.14.md) — `experience_episodes` … `gate_override`
+- [`core.services.15`](core.services.15.md) — `gate_pattern_learning` … `heartbeat_loop_runtime`
+- [`core.services.16`](core.services.16.md) — `heartbeat_manage_runtime_work` … `inner_dialectic_engine`
+- [`core.services.17`](core.services.17.md) — `inner_state_surface` … `liveness_registry`
+- [`core.services.18`](core.services.18.md) — `living_executive` … `memory_search`
+- [`core.services.19`](core.services.19.md) — `memory_state_surface` … `notes_connector`
+- [`core.services.20`](core.services.20.md) — `notification_bridge` … `peak_varsel_daemon`
+- [`core.services.21`](core.services.21.md) — `perceptual_event_engine` … `project_context`
+- [`core.services.22`](core.services.22.md) — `projection_chat_messages` … `provider_retry_policy`
+- [`core.services.23`](core.services.23.md) — `provider_self_heal` … `remembered_fact_signal_tracking`
+- [`core.services.24`](core.services.24.md) — `repeated_requests` … `run_event_log`
+- [`core.services.25`](core.services.25.md) — `run_finding_accounting` … `search_quota`
+- [`core.services.26`](core.services.26.md) — `secret_redaction` … `sensory_perception_bridge`
+- [`core.services.27`](core.services.27.md) — `sensory_source` … `signal_pressure_accumulator`
+- [`core.services.28`](core.services.28.md) — `signal_surface_gc` … `surprise_detector`
+- [`core.services.29`](core.services.29.md) — `sustained_attention` … `tool_hunt_nudge`
+- [`core.services.30`](core.services.30.md) — `tool_intent_approval_runtime` … `user_understanding_signal_tracking`
+- [`core.services.31`](core.services.31.md) — `valence_trajectory` … `visible_run_abandonment`
+- [`core.services.32`](core.services.32.md) — `visible_run_cost` … `vision_backend`
+- [`core.services.33`](core.services.33.md) — `vision_preview` … `world_model_signal_tracking`
 - [`core.services.decision_triggers`](core.services.decision_triggers.md)
 - [`core.services.prompt_sections.01`](core.services.prompt_sections.01.md) — `__init__` … `visible_capability_truth`
 - [`core.services.prompt_sections.02`](core.services.prompt_sections.02.md) — `workspace_files` … `workspace_files`

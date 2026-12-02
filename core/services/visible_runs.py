@@ -1588,6 +1588,15 @@ async def _stream_visible_run(
         memory_probe=lambda: _mem_i_kontekst(run.session_id or "")
     )
     markup_buffer = FirstPassOutputFilter(_turn_kilder)
+    # Flade-frigivelsesgate (2/12-2026): streaming-projektionen af den SAMME
+    # kontrakt persistensen bruger (`jarvis_ui_guard.normalisér`). En uafsluttet
+    # `jarvis-ui`-fence holdes tilbage til den er komplet, saa raa JSON aldrig
+    # naar skaermen mens databasen faar den degraderede form. Importeret her og
+    # ikke i modul-toppen: visible_runs importeres af sin egen outcome-modul, og
+    # et top-level import ville lukke cirklen.
+    from core.services.flade_stream_gate import FladeReleaseGate
+
+    _flade_gate = FladeReleaseGate(run_id=str(run.run_id or ""))
     _collected_native_tool_calls: list[dict] = []
     # Tur-niveau blok-akkumulatorer (spec: content_json). _a_tool_calls/_a_parts
     # nulstilles pr. runde → holder kun SIDSTE runde. Disse samler HELE turens
@@ -1772,7 +1781,7 @@ async def _stream_visible_run(
                             run.run_id, _deg_why)
                         _degenerated_reason = _deg_why
                         break
-                    safe_text = markup_buffer.feed(item.delta)
+                    safe_text = _flade_gate.feed(markup_buffer.feed(item.delta))
                     if safe_text:
                         _turn.note_text()
                         _turn.add_text(safe_text)
@@ -1815,7 +1824,8 @@ async def _stream_visible_run(
                     continue
                 if isinstance(item, VisibleModelStreamDone):
                     result = item.result
-                    remaining = markup_buffer.flush()
+                    remaining = _flade_gate.feed(markup_buffer.flush())
+                    remaining += _flade_gate.flush()
                     # 2/11-2026: fundene blev samlet i kontrakten og kastet
                     # vaek her. Nu foelger de med turen videre til tracet.
                     _turn.registrer_citationer(markup_buffer.fundet)

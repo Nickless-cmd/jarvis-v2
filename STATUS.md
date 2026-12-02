@@ -1402,8 +1402,8 @@ this slice.
 | `/opt/nexus-sandbox/venv` | Python 3.14.4 + fastmcp 3.2.2, interpreter `/usr/bin/python3.14` |
 | `/opt/nexus-sandbox/server.py` | root:root 0644, the two-tool sandbox surface |
 | `/opt/nexus-sandbox/bin/nexus-sandbox-run` | root:root 0755, scrubs `CREDENTIALS_DIRECTORY` before exec |
-| `/etc/systemd/system/tunnel-client.service` | installed, `disabled`, `inactive`, verifies clean |
-| `/etc/tunnel-client/control-plane.key` | empty placeholder, `0600 root:root` |
+| `/etc/systemd/system/tunnel-client.service` | installed, **`enabled` and `active`**, verifies clean |
+| `/etc/tunnel-client/control-plane.key` | runtime key inserted, 164 chars, `0600 root:root` |
 | Health | `127.0.0.1:8099`, URL file in `/run/tunnel-client/health.url` |
 | Transport | stdio (`--mcp.command`), no HTTP listener, no OAuth surface |
 
@@ -1411,8 +1411,15 @@ this slice.
 `nexus-sandbox 3.2.2` / protocol `2025-06-18`; both tools answered; the store is
 owned by the dynamic uid `61376`; the audit trail records both calls.
 
-**Not verified:** an actual control-plane poll (no key inserted), and therefore
-nothing about ChatGPT Plus reaching this surface.
+**Verified live (2/12-2026, 22:07 CET):** a successful control-plane poll —
+`health --require-control-plane-poll` answers `result: ok`,
+`commands_poll_last_successful_timestamp_seconds 1.796245411e+09` — and
+`GET /v1/tunnels/<id>` against `api.openai.com` returned `200` with
+`name=Jarvis`. The tunnel is `enabled` and `active`.
+
+**Not verified:** that a ChatGPT Plus conversation can actually discover and
+call the two tools. That requires a client-side custom MCP server pointing at
+the tunnel, which is the operator's next step.
 
 **Deliberate limits:** the sandbox shares the tunnel's identity and network
 namespace. `CREDENTIALS_DIRECTORY` is unset for the child, but that is not an

@@ -3377,3 +3377,44 @@ placeholder, `0600 root:root`. The unit is installed `disabled` and `inactive`.
 The runtime API key was not written to disk by this round: it arrived in chat,
 which is persisted in `jarvis.db` and in tool results, so it must be rotated
 rather than reused.
+
+### The tunnel is live — and the first poll was not a failure
+
+Measured 2/12-2026, 22:03–22:07 CET. `tunnel-client.service` is now
+`enabled` and `active`, running `v0.0.21+714f2d67…` from `/opt/nexus-sandbox/bin`,
+with `--mcp.command` pointed at the sandbox wrapper and nothing else.
+
+**The measurement trap is worth recording.** The first
+`health --require-control-plane-poll` answered `result: fail` with
+`control_plane_poll.error: "no successful control-plane poll observed"`, while
+`/readyz` simultaneously answered `ready`. That reads as a broken connection. It
+was not: the poller logs `waiting for startup catalog before first control-plane
+poll`, and the first cycle takes ~31 seconds (`poll_timeout_ms=30000`,
+`poll_deadline_ms=35000`). Measured again two minutes later:
+`commands_poll_cycles_total 2`, `commands_poll_last_successful_timestamp_seconds
+1.796245411e+09`, and the same hard probe answered `result: ok`,
+`control_plane_poll.ok: true`.
+
+So `/readyz` and the poll gate answer **different questions**: `ready` means the
+process and its MCP child are up; the poll gate means OpenAI has actually been
+reached. Only the second one is evidence that ChatGPT can find this surface.
+Reporting the first as the second is exactly the kind of claim this project
+exists to prevent — and it nearly happened here because the first probe ran
+before the poll had completed once.
+
+**Auth is proven, not assumed.** `GET /v1/tunnels/tunnel_6b1081639e0c81918950637c4d8927cf`
+against `api.openai.com` returned `200`, and tunnel metadata came back as
+`name=Jarvis description=Runtime`. The runtime key is a `sk-proj-` key of 164
+chars, written to `/etc/tunnel-client/control-plane.key` and read back identical,
+`0600 root:root`. It was delivered in chat, so it is persisted in `jarvis.db`;
+it should be rotated once the client test has passed.
+
+**A wrong key was written once, and removed.** The first attempt scanned chat
+history broadly for `sk-` and wrote a 35-character `deepseek_api_key` from a tool
+result into the credential file. Caught on length, file truncated to 0 bytes, and
+the retry validates prefix (`sk-proj-`) and length (≥100) *before* writing. A
+credential path must never be filled from a source whose type was not checked.
+
+**Two tools, exactly.** The tunnel exposes `sandbox_get_nonce` and
+`sandbox_append_note` — measured through the same stdio transport the tunnel
+uses. No production MCP, no Centralen, no memory, no runtime, no shell.

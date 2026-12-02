@@ -1,3 +1,13 @@
+## 2026-12-02 — Measurement: how much does context change between model rounds?
+
+- Follow-up to the investigation below. Bjørn chose to measure the context delta between rounds before dimensioning the section store. Measured on `costs`: **1,134 visible turns with ≥5 rounds since 15/11, 24,586 rounds total.** The measurement is **indirect** — `costs` carries `input_tokens` and cache hit/miss per round but no section identity, because the composed prompt is not persisted. That is exactly the gap the store would close.
+- **Cache-miss per round (round 2+, n=23,452):** min 95 · p25 399 · **median 957** · p75 1,992 · p95 5,543 · max 232,020. Only **1,380 rounds = 5.9%** exceed 5,000 — those are compactions and large tool results, not prefix changes.
+- **Context growth per turn:** median **+15,886 tokens** from first to last round (n=1,134; min −11,114 at compaction, max +156,318).
+- **Three turns round by round:** 10 rounds → delta sum +8,846; 19 → +15,962; 28 → +36,390. Cache hit 93.5–95.8%.
+- **Consequence for dimensioning:** a median miss of 957 tokens is one tool result. The prefix does not change between rounds — the stable prefix (60,066 chars) is identical across rounds, confirmed by the cache hit rate. The store therefore needs **no per-round section version**; one version per turn suffices, and only when a section actually changes. A per-round manifest costs ~250 B × 24,586 ≈ **6 MB total for 1,134 turns**, ~5.3 KB per turn. The 5.9% expensive rounds are where compaction or a large tool result changed the tail — those are the ones the manifest must be able to point at.
+- **Limitation, explicit:** `costs` cannot show *which* sections changed — only that the amount of new text per round is small. Section identity requires the composed prompt, which is not persisted. The measurement dimensions the store; it does not prove the prefix is byte-identical.
+- **Not changed:** prompt architecture, `decision_adherence_section()`, the DIL observation. No new gates, no implementation.
+
 ## 2026-12-02 — Investigation: can an experience be traced from origin to influence?
 
 - Bjørn's task: separate the links in the life cycle of experience — selected → transformed → delivered → influenced → improved judgment — and investigate whether existing context observability can carry that distinction. Investigation and architecture task only: no implementation, no prompt-architecture change, no new gates.

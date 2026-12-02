@@ -1,3 +1,35 @@
+## 2026-12-02 — Måling: hvor meget ændrer konteksten sig mellem modelrunder?
+
+Opfølgning på undersøgelsen nedenfor. Bjørn valgte at måle kontekst-deltaet mellem runder, før sektions-lageret dimensioneres. Målt på `costs`: **1.134 synlige ture med ≥5 runder siden 15/11, 24.586 runder i alt.** Målingen er **indirekte** — `costs` har `input_tokens` og cache hit/miss pr. runde, men ingen sektions-identitet, fordi den sammensatte prompt ikke persisteres. Det er netop den mangel lageret skal lukke.
+
+**Cache-miss pr. runde (runde 2+, n=23.452):**
+
+| Percentil | Miss-tokens |
+|---|---|
+| min | 95 |
+| p25 | 399 |
+| median | **957** |
+| p75 | 1.992 |
+| p95 | 5.543 |
+| max | 232.020 |
+
+Kun **1.380 runder = 5,9 %** har miss > 5.000 — det er kompakteringer og store værktøjssvar, ikke prefix-ændringer.
+
+**Kontekstvækst pr. tur:** median **+15.886 tokens** fra første til sidste runde (n=1.134, min −11.114 ved kompaktering, max +156.318).
+
+**Tre ture runde for runde:** 10 runder → delta-sum +8.846; 19 runder → +15.962; 28 runder → +36.390. Cache-hit 93,5–95,8 %.
+
+**Konsekvens for dimensioneringen:**
+
+- En median miss på 957 tokens er ét værktøjssvar. **Prefixen ændrer sig ikke mellem runder** — den stabile prefix (60.066 tegn) er den samme i alle runder, bekræftet af cache-hit på 93,5–95,8 %.
+- Sektions-lageret behøver derfor **ikke en version pr. runde**. Én version pr. tur rækker, og kun når en sektion faktisk skifter.
+- Per-runde manifest er billigt: ~250 B × 24.586 runder ≈ **6 MB i alt for 1.134 ture**, ~5,3 KB pr. tur.
+- De 5,9 % dyre runder er hvor kompaktering eller et stort værktøjssvar ændrede halen — det er dem manifestet skal kunne pege på.
+
+**Begrænsning, udtrykkeligt:** `costs` kan ikke vise *hvilke* sektioner der ændrede sig — kun at mængden af ny tekst pr. runde er lille. Sektions-identitet kræver den sammensatte prompt, som ikke gemmes. Målingen dimensionerer lageret; den beviser ikke at prefixen er byte-identisk.
+
+**Ikke ændret:** promptarkitekturen, `decision_adherence_section()`, DIL-observationen. Ingen nye gates, ingen implementering.
+
 ## 2026-12-02 — Undersøgelse: kan en erfaring følges fra opståen til indflydelse?
 
 Bjørns opgave: skeln mellem leddene i erfaringens livscyklus — udvalgt → transformeret → sendt → påvirket → forbedret — og undersøg om den eksisterende kontekstobservabilitet kan bære den skelnen. Undersøgelses- og arkitekturopgave: ingen implementering, ingen ændring af promptarkitekturen, ingen nye gates.

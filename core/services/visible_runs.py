@@ -3412,12 +3412,18 @@ async def _stream_visible_run(
                                     # så en tur med flere runder tabte den helt.
                                     _turn.note_text()
                                     _ren = _skrub.foed(_a_item.delta)
-                                    if _ren:
-                                        _turn.add_text(_ren)
+                                    # Flade-frigivelsesgate på followup-vejen
+                                    # (2/12-2026): SAMME run-lokale gate som
+                                    # first-pass. Uden den gik followup-deltaer rå
+                                    # til SSE mens persistensen normaliserede — to
+                                    # projektioner af samme svar.
+                                    _safe = _flade_gate.feed(_ren) if _ren else ""
+                                    if _safe:
+                                        _turn.add_text(_safe)
                                         yield _sse("delta", {
                                             "type": "delta",
                                             "run_id": run.run_id,
-                                            "delta": _ren,
+                                            "delta": _safe,
                                         })
                                 continue
                             if isinstance(_a_item, _vf.FollowupReasoningDelta):
@@ -3478,20 +3484,29 @@ async def _stream_visible_run(
                                 _a_finish_reason = str(_a_item.finish_reason or "")
                                 _a_pending_tool_intent = bool(
                                     getattr(_a_item, "pending_tool_intent", False))
+                                # Flade-gate på followup-vejen (2/12-2026).
+                                # Beslutning: flush ved HVER FollowupDone. Hver
+                                # followup-runde er en selvstændig modelfuldførelse
+                                # med sin egen komplette tekst; en fence der ikke
+                                # lukker inden runden slutter kan ikke blive en
+                                # gyldig flade i denne runde. At holde på tværs af
+                                # runder ville blande tekst fra to svar og lade en
+                                # uafsluttet fence stå og vente på et delta der
+                                # aldrig kommer. Følgen er bevidst: en flade kan
+                                # IKKE bygges over to followup-runder.
                                 _rest = _skrub.skyl()
+                                if _rest:
+                                    _rest = _flade_gate.feed(_rest)
+                                if _a_item.text and not _a_parts:
+                                    _a_parts.append(_a_item.text)
+                                    _all_followup_parts.append(_a_item.text)
+                                    _rest += _flade_gate.feed(_a_item.text)
+                                _rest += _flade_gate.flush()
                                 if _rest:
                                     _turn.add_text(_rest)
                                     yield _sse("delta", {
                                         "type": "delta", "run_id": run.run_id,
                                         "delta": _rest,
-                                    })
-                                if _a_item.text and not _a_parts:
-                                    _a_parts.append(_a_item.text)
-                                    _all_followup_parts.append(_a_item.text)
-                                    yield _sse("delta", {
-                                        "type": "delta",
-                                        "run_id": run.run_id,
-                                        "delta": _a_item.text,
                                     })
                                 # Stash reasoning so the ToolExchange built below
                                 # carries it forward to the next followup round.

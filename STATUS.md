@@ -1,3 +1,7 @@
+## 2026-12-02 — Fixed: active round line lifecycle (not yet released)
+
+The line stays active until the successor's first visible character, no longer born closed because the runtime finished the round, and thinking after a synthesis opens a stretch immediately. Real-app timeline: gaps 6 → 1 (the remaining 6.0 s is model latency before the first token), never-active lines 4 → 0. Not verified: PWA/phone, mid-turn reconnect in the real app, case M (text then long silence, not seen in real streams).
+
 ## 2026-12-02 — Built: deduplicated section store + per-round manifest for visible turns
 
 - Bjørn chose to build it after the measurement above showed the prefix is stable between rounds (median cache-miss 957 tokens). **New module: `core/services/visible_prompt_manifest.py`.**

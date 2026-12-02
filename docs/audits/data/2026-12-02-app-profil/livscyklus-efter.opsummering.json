@@ -1,0 +1,16 @@
+{
+ "turMs": 140218,
+ "noder": 7,
+ "tomrum": [
+  {
+   "fraMs": 700,
+   "varMs": 6025,
+   "ingenLinjer": true,
+   "sidsteRuntime": "system:working_step"
+  }
+ ],
+ "antalKorteTomrum": 0,
+ "samletTomrumMs": 6025,
+ "forTidligt": [],
+ "aldrigAktiv": []
+}

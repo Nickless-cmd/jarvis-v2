@@ -49,10 +49,11 @@ export function analyser(d) {
   const efter = (f, i, x) => (i.y != null && x.y != null ? x.y > i.y : f.items.indexOf(x) > f.items.indexOf(i))
   const synlig = (x) => (x.k === 'syntese' || x.k === 'svar') && (x.len ?? x.tail ?? 0) > 0
   const noder = new Map()
-  frames.forEach((f) => { const t = T(f)
+  // Appens optager gemmer kun billeder ved ÆNDRING: en tilstand gælder derfor til næste optagne billede, ikke kun i det billede den blev set (ellers ser en rolig, aktiv linje ud til at forsvinde for tidligt).
+  frames.forEach((f, k) => { const t = T(f); const til = k + 1 < frames.length ? T(frames[k + 1]) : slut
     for (const i of f.items.filter((x) => x.k === 'runde')) {
       let n = noder.get(i.id); if (!n) { n = { id: i.id, rid: i.rid, foedt: t, aktivFoerst: null, aktivSidst: null }; noder.set(i.id, n) }
-      if (i.aktiv) { n.aktivFoerst ??= t; n.aktivSidst = t }
+      if (i.aktiv) { n.aktivFoerst ??= t; n.aktivSidst = til }
       // efterfølgerens første synlige tegn (en syntese med indhold, længere nede end linjen)
       if (n.succT == null && f.items.some((x) => synlig(x) && efter(f, i, x))) n.succT = t
     } })

@@ -1,3 +1,7 @@
+## 2026-12-02 — Aktiv rundelinje: livscyklus rettet (to årsager)
+
+Rigtig-app-måling før/efter (se `docs/audits/2026-12-02-render-profil.md` §10): huller uden aktiv linje 6 → 1 (29,6 s → 6,0 s; resten er serverlatens før første token), linjer aldrig aktive 4 → 0, for tidligt 1 → 0. Årsager: en linje blev født lukket når runtime havde afsluttet runden før brugeren så efterfølgeren, og tænkning efter en syntese blev bufferet som om den hørte før første kald. Aktiv er nu det brugeren præsenteres for (indtil efterfølgerens første synlige tegn). Min analysator havde en egen fejl (optageren gemmer kun ændringer) som gav en falsk «for tidligt»; rettet og noteret. Ikke verificeret: PWA/telefon, genoptagelse midt i en tur i den rigtige app, M.
+
 ## 2026-12-02 — Bygget: dedupliceret sektions-lager + manifest pr. runde for synlige ture
 
 Bjørn valgte at bygge det, efter målingen ovenfor viste at prefixen er stabil mellem runder (median cache-miss 957 tokens). **Ny modul: `core/services/visible_prompt_manifest.py`.**

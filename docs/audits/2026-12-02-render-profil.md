@@ -115,3 +115,27 @@ Bjørn: «shimmer i den aktive linje er blevet en stor firkantet blok der kører
 **Ydelse (harness, aktiv linje, 60 Hz):** 4,1 ms/s hovedtråd og 0 paints/s mod 18-23 ms/s og 110 paints/s med den gamle shimmer.
 
 **Ikke verificeret:** PWA'en på telefonen (Android-browser og version ukendt) og Safari/iOS; teknikken er konstrueret til ikke at afhænge af noget klip, men er ikke set dér.
+
+## 10. Aktiv rundelinje: livscyklus mod runtime (to årsager rettet)
+
+**Symptom (Bjørn):** linjen vises, forsvinder lidt, kommer igen; kommer nogle gange aldrig; pauser mellem agentiske runder. **Princippet:** runtime ejer sandheden om arbejdet; præsentationen ejer sandheden om hvad brugeren ser; de koordineres, men er ikke samme tidslinje.
+
+**Måling (`tidslinje.mjs` + `livscyklus.analyse.mjs`; opsummeringerne ligger i `data/2026-12-02-app-profil/livscyklus-*.opsummering.json`, de rå optagelser på 3 MB stykket er ikke gemt):** fetch-tee af SSE-strømmen og en DOM-sampler på ÉT ur i den rigtige Electron-app (Bjørns profil, hans app lukket, debug-port 9333), dømt på TOMRUM / FOR TIDLIGT / ALDRIG AKTIV. Harness-matrix A-M i `livscyklus.scripts.mjs` / `livscyklus.kor.mjs`.
+
+| | baseline (0.6.491) | efter |
+|---|---|---|
+| tidsrum midt i turen uden aktiv linje | 6 huller, 29,6 s (3,4-6,1 s hver) | 1 hul, 6,0 s (se nedenfor) |
+| linjer der aldrig var aktive | 4 af 7 | 0 |
+| linjer der forlod aktiv tilstand før efterfølgerens første tegn | 1 (1,5 s) | 0 |
+
+**Årsager:** (1) en linje blev FØDT lukket, hvis runtime allerede havde afsluttet runden, selvom brugeren endnu ikke havde set efterfølgeren (`saaAktiv`/`runtimeAktiv`). Nu: aktiv ⇔ `streaming && !efterfoelgerSet`, dvs. indtil efterfølgerens første synlige tegn. Historik, replay og en linje født med synlig efterfølger er stadig lukket. (2) Tænkning efter en syntese blev buffer-lagt i `ventende` (Situation A, som hører til FØR rundens første kald) også når den kom EFTER en syntese (Situation B) og gav et hul; den opretter nu straks en strækning i begge baner (`opdelEfterRundeidentitet` og `sektionerFraSvarEfterRundeidentitet`). Titlen falder tilbage til `staaendeTitel` og dernæst linjens egen beskrivelse. `visuelFaerdig`-proppen er fjernet. Testen ved rundeidentitet ~122 er erstattet af fem tests for den visuelle front, ikke slettet.
+
+**Rettelse til min egen analysator:** appens optager gemmer kun billeder ved ÆNDRING, så «sidst aktiv» blev sat til den sidste ændring i stedet for til næste billede; det gav en falsk «for tidligt» (2,7 s) i efter-optagelsen og overdrev baselinens (5,3 s → 1,5 s). Rettet så en tilstand gælder til næste optagne billede; harnessen (hvert billede) er upåvirket.
+
+**Restpunkter, ikke rettet:**
+- **Turens start (6,0 s i begge optagelser):** `round_start`/`working_step` kommer efter 0,2 s, men modellen sender ingen blok (hverken tænkning, tekst eller kald) før 6,7 s. Der er ingen indhold at hænge en linje på; det er serverlatens før første token. Ikke undersøgt hvad der ellers vises i headeren i det tidsrum.
+- **M (tekst, så lang tavshed uden blokke):** reproducerbar i harnessen, ikke set i rigtige streams.
+- **Én ægte tur i hver optagelse.** K (genoprettelse midt i en tur) er kun dækket af harnessen og jsdom, ikke gentaget i den rigtige app. Efter en genindlæsning var 55 historiske linjer lukkede; den ene aktive hørte til en stadig kørende anden tur.
+- **PWA og telefon ikke verificeret.**
+
+**Cache-hypotesen:** målt pr. agentisk iteration i `costs` (lane `agentic_round`): ingen systematisk fejl, så ikke årsag til pauserne. Ingen serverændring nødvendig, derfor ingen koordinering med Jarvis om `visible_runs.py`.

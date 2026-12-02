@@ -10,6 +10,7 @@ import logging
 from typing import Any
 
 logger = logging.getLogger(__name__)
+from core.tools.projektion import med_projektion
 
 
 def _herkomst(args: dict[str, Any]) -> dict[str, str]:
@@ -86,7 +87,7 @@ def _exec_spawn_agent_task(args: dict[str, Any]) -> dict[str, Any]:
             if str(msg.get("direction") or "") == "agent->jarvis":
                 last_reply = str(msg.get("content") or "")
                 break
-        return {
+        return med_projektion({
             "status": "ok",
             "agent_id": str(result.get("agent_id") or ""),
             "role": role,
@@ -94,8 +95,7 @@ def _exec_spawn_agent_task(args: dict[str, Any]) -> dict[str, Any]:
             # 1200 tegn var en tredjedel af hvad en god agent leverer (maalt:
             # 3.751 tegn). Man bad om en undersoegelse og fik en trediedel af
             # svaret — det faar dispatch til at foeles vaerdiloest.
-            "reply": last_reply[:12000] if last_reply else None,
-        }
+        }, "reply", last_reply)
     except Exception as exc:
         logger.warning("spawn_agent_task fejlede: %s", exc, exc_info=True)
         return {"status": "error", "error": str(exc)}

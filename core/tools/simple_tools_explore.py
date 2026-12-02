@@ -20,6 +20,7 @@ _EXPLORE_AFVENT_S = 60.0
 
 
 logger = logging.getLogger(__name__)
+from core.tools.projektion import med_projektion
 
 
 def _facade():
@@ -594,7 +595,7 @@ def _exec_explore(args: dict[str, Any]) -> dict[str, Any]:
             # «paastande_kontrolleret: 0» som en detalje og `status: ok` som en
             # blaastempling — og en rapport hvor INTET blev efterproevet ser
             # identisk ud med en der er gennemgaaet. (Jarvis' fund.)
-            return {"status": "ok", "findings": svar[:12000] or None,
+            return med_projektion({"status": "ok",
                     "agent_id": agent_id, "breadth": bredde, "target": target,
                     "paastande_kontrolleret": kontrolleret,
                     "bevis": str(dom.get("bevis") or "intet-bevis"),
@@ -621,13 +622,14 @@ def _exec_explore(args: dict[str, Any]) -> dict[str, Any]:
                         "bro-svarede-ikke"
                         if (_bro_tjek and int(dom.get("uafgjort") or 0) > 0
                             and not kontrolleret)
-                        else ("workstation" if _bro_tjek else "container"))}
+                        else ("workstation" if _bro_tjek else "container"))},
+                "findings", svar)
         sidste_fejl = list(vurdering["fejl"])
     if svar:
-        payload: dict[str, Any] = {"status": "ok", "findings": svar[:12000],
+        payload: dict[str, Any] = med_projektion({"status": "ok",
                                    "agent_id": agent_id, "breadth": bredde,
                                    "target": target,
-                                   "paastande_kontrolleret": kontrolleret}
+                                   "paastande_kontrolleret": kontrolleret}, "findings", svar)
         if sidste_fejl:
             payload["advarsel"] = "paastande kunne ikke bekraeftes i kilden: " + "; ".join(sidste_fejl[:4])
         return payload

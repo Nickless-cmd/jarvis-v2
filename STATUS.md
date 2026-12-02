@@ -1071,3 +1071,15 @@ requirement named.
 - `persistens_ufuldstaendig` skelner tab ved skrivning fra klippet visning.
 - Bevis: 7 nye tests inkl. negativ kontrol; 79 eksisterende side-task-tests grønne.
 - **Åben grænse:** `background_attention.py:222` taber halen ved fødsel; agent-artefaktets `result.json` bærer kun 500 tegn + `has_final_text`.
+
+### Mandate and delivery integrity (2026-12-02)
+
+- Side-task mandates are persisted in full; the 12,000-char limit is now a
+  read-time projection with `afkortet`/`fuld_laengde` and a pointer to the
+  original. `side-9858863386` was restored from `chat_messages` (12,000 →
+  14,535 chars, prefix-verified). Four mandates (`5b29dc01e5`, `7463b3d3de`,
+  `6c04f94cc5`, `d22ed58ad4`) are marked `mandate_complete: false` — their
+  originals are not in `chat_messages`, `content_json`, `session_events` or the
+  `tool_results` archive, and their tails were **not** reconstructed.
+- Tool-layer projections (`explore`, `spawn`, `native`, `background_attention`)
+  now carry an explicit truncation marker via `core/tools/projektion.py`.

@@ -2609,3 +2609,34 @@ artefact `result.json` keeps `summary` at 500 chars plus a `has_final_text`
 boolean, so the delivery itself is not in the artefact. Both are the same shape
 as the worktree deletion: the system knows something was produced but does not
 hold its own copy.
+
+## 2026-12-02 — Projection may cut, never silently
+
+Measured: seven call sites in the tool layer truncated an agent or research
+reply at 12,000 chars without saying so — `simple_tools_explore.py` (2),
+`simple_tools_native.py` (4), `simple_tools_agent_spawn.py` (1). The full text
+lives in `agent_messages`, but the returned projection was shaped like a
+complete answer, so a 12,000-char reply and a 40,000-char reply looked
+identical to the receiver.
+
+`core/tools/projektion.py` now owns the boundary. `projektion()` returns the
+visible text plus `{afkortet, fuld_laengde, vist_laengde, original}`, and the
+marker is part of the returned text on purpose: a reader must not have to look
+up a side field to discover the cut. `med_projektion()` sets both the field and
+the meta in one call, so no call site repeats the pattern.
+
+`background_attention.py` was the destructive one and is fixed differently: it
+built a *new* side-task prompt from already-clipped parts (`summary[:1000]`,
+`next_step[:1200]`) and then cut again at 12,000. The loss happened at birth and
+could not be recovered from any source. The birth cut is gone; persistence
+stores the whole text and `side_tasks.projektion()` clips at read time.
+
+The limit itself is unchanged — 12,000 is still what is shown. What changed is
+that a cut is now visible, and the original is named.
+
+Tests: `tests/test_projektion_ikke_tavs.py` (7), including a negative control
+that asserts a clipped reply cannot look like a complete one. 88 side-task and
+projection tests green; 158 tests across explore/spawn/native/background green.
+
+Still open, same shape: agent artefact `result.json` keeps `summary` at 500
+chars plus a `has_final_text` boolean — the delivery is not in the artefact.

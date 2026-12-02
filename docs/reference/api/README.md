@@ -1,6 +1,6 @@
 # Codebase API reference
 
-Generated per-package reference for `core/`+`apps/`+`scripts/`. 19432 functions/methods, 55% with docstrings. Undocumented public functions: see [`DOCSTRING_COVERAGE.md`](../DOCSTRING_COVERAGE.md).
+Generated per-package reference for `core/`+`apps/`+`scripts/`. 19434 functions/methods, 55% with docstrings. Undocumented public functions: see [`DOCSTRING_COVERAGE.md`](../DOCSTRING_COVERAGE.md).
 
 **Convention (code ↔ doc):** a module `<pkg>/<mod>.py` is documented on the page for its package (`docs/reference/api/<dotted pkg>[.chunk].md`), section `## \`<pkg>/<mod>.py\``. Each entry links back to the source at `file#Lline`.
 
@@ -77,8 +77,8 @@ Generated per-package reference for `core/`+`apps/`+`scripts/`. 19432 functions/
 - [`core.skills.voice`](core.skills.voice.md)
 - [`core.tools.01`](core.tools.01.md) — `__init__` … `forgetting_tools`
 - [`core.tools.02`](core.tools.02.md) — `fuzzy_edit` … `pause_and_ask_tools`
-- [`core.tools.03`](core.tools.03.md) — `personality_retire_tools` … `smart_outline`
-- [`core.tools.04`](core.tools.04.md) — `speak_tool` … `world_model_tools`
+- [`core.tools.03`](core.tools.03.md) — `personality_retire_tools` … `smart_compact_tools`
+- [`core.tools.04`](core.tools.04.md) — `smart_outline` … `world_model_tools`
 - [`core.tools.agent_dispatch_tool`](core.tools.agent_dispatch_tool.md)
 - [`core.tools.claude_dispatch`](core.tools.claude_dispatch.md)
 - [`core.undo`](core.undo.md)

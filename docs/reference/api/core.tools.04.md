@@ -2,6 +2,15 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `core/tools/smart_outline.py`
+_smart_outline — structural file summary, much cheaper than read_file._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_python_outline` | `(source)` | — | [src](../../../core/tools/smart_outline.py#L54) |
+| function | `_regex_outline` | `(source, suffix)` | — | [src](../../../core/tools/smart_outline.py#L110) |
+| function | `_exec_smart_outline` | `(args)` | — | [src](../../../core/tools/smart_outline.py#L127) |
+
 ## `core/tools/speak_tool.py`
 _Speak tool — Jarvis speaks aloud through system speakers._
 

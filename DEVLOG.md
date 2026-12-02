@@ -2727,3 +2727,21 @@ This narrows A2 but does not close A3. Still open: the principal is a role plus
 a user id, not a mandate; Claude and Codex are represented as `owner` rather
 than as individually revocable identities; and `tool.mcp_invoked` still names
 the tool and never the actor.
+
+### 2026-12-02 — Test isolation: the security harness no longer pollutes production
+
+GPT's review of `89fa5d414` found that the A1 HTTP harness stubbed the DB readers but left `HOME`, the event bus and the auth paths untouched. The claim that "nothing touches live state" was therefore not documented — and it was false. `event_bus.publish` writes asynchronously to SQLite through a writer thread with its **own** connection (`core/eventbus/bus.py:127`), so redirecting `DB_PATH` alone would have moved the pollution rather than removed it.
+
+**The fix moves the root, not the writers.** `core/runtime/config.py:4` computes `JARVIS_HOME = Path.home() / ".jarvis-v2"`, and `Path.home()` reads `HOME`. Setting `HOME` in the subprocess **before** `core.runtime.config` is imported moves config, state, logs, cache, sessions, tool_results, auth and workspaces with it — all derived from that one root. `jarvisx_auth._SETTINGS_FILE` is computed at import time from `CONFIG_DIR`, so the ordering is load-bearing.
+
+Because the ordering is load-bearing, it is enforced rather than assumed. `tests/_mcp_http_harness.py` exits with code 2 if `JARVIS_TEST_ISOLATED_HOME` is absent, and verifies after import that `JARVIS_HOME`, `DB_PATH` and the auth settings path all resolve inside the test root (exit codes 3/4/5). A harness that believes it is isolated but is not is worse than none: it produces green tests that contaminate.
+
+The event bus is replaced by a recorder instead of a redirected database — it collects published events in a list, which the probe tool exposes, so tests can *see* the attribution rather than infer it.
+
+**Measured** (`tests/test_mcp_real_transport_a1.py`, 25 passed):
+- `events` in the live database: **1,060,813 before → 1,060,813 after** a run that issued four tool calls through the real HTTP stack.
+- The recorder captured ≥3 events, proving the test is not passing vacuously.
+- Removing `JARVIS_TEST_ISOLATED_HOME` makes the harness refuse to start (exit 2) — a negative control for the guard itself, not just for the code under test.
+- The probe reports `under_testrod: true` and the production state path appears nowhere in its payload.
+
+70 neighbouring tests green (capability gate, object scope, capabilities, routing middleware). `docs-drift: clean (hard=0)`.

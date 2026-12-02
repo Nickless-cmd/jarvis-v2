@@ -378,7 +378,27 @@ def _http_stak(tmp_path, monkeypatch):
     port = _ledig_port()
     ws = tmp_path / "ws"
     ws.mkdir()
-    env = dict(os.environ, JARVISX_AUTH_SECRET=_SECRET, JARVISX_AUTH_REQUIRED="1")
+
+    # ISOLERING AF RODEN (2/12-2026). Harness'en er et SUBPROCESS, så
+    # `tests/conftest.py`s autouse-værn arves ikke — de er bundet til
+    # pytest-processen. Uden dette ville `JARVIS_HOME` pege på den ægte
+    # `~/.jarvis-v2/`, og hvert værktøjskald i en sikkerhedstest ville skrive
+    # til den levende `state/jarvis.db` og `events`-tabellen.
+    #
+    # `HOME` flyttes FØR `core.runtime.config` importeres i barnet, fordi
+    # `JARVIS_HOME = Path.home() / ".jarvis-v2"` (config.py:4). Dermed flytter
+    # config, state, logs, cache, sessions, tool_results, auth og workspaces
+    # med — de er alle afledt af den ene rod.
+    iso = tmp_path / "iso"
+    (iso / "home").mkdir(parents=True)
+    env = dict(
+        os.environ,
+        JARVISX_AUTH_SECRET=_SECRET,
+        JARVISX_AUTH_REQUIRED="1",
+        HOME=str(iso / "home"),
+        JARVIS_WORKSPACES_DIR=str(iso / "workspaces"),
+        JARVIS_TEST_ISOLATED_HOME=str(iso),
+    )
     proc = subprocess.Popen(
         [sys.executable, str(HARNESS), str(ws), str(port)],
         env=env,
@@ -561,3 +581,118 @@ def test_http_samtidige_principaler_arver_intet(_http_stak):
     tekst = (ws / "MEMORY.md").read_text(encoding="utf-8")
     assert "MEDLEM" not in tekst, tekst
     assert "EJER-SKRIV" in tekst, tekst
+
+
+# ── ISOLERING (2/12-2026) ─────────────────────────────────────────────────
+# GPT's indvending mod `89fa5d414` var præcis: harness'en stubb ede DB-læserne,
+# men hverken `HOME`, eventbus eller auth-stierne. En sikkerhedstest der selv
+# skriver i produktionssystemets evidensgrundlag er ikke en sikkerhedstest.
+#
+# Disse tre kontroller måler isoleringen — ikke intentionen om den:
+#   1. Harness'en NÆGTER at starte uden en isoleret rod (fail-closed).
+#   2. Den KØRER faktisk isoleret, målt indefra gennem et værktøjskald.
+#   3. Et værktøjskald forurener IKKE den levende `events`-tabel.
+
+
+def _prod_event_antal() -> int:
+    """Antal rækker i den LEVENDE events-tabel. Læses read-only."""
+    import sqlite3
+    from pathlib import Path as _P
+
+    from core.runtime.config import STATE_DIR as _real_state
+
+    prod = _P(_real_state) / "jarvis.db"
+    if not prod.exists():
+        return -1
+    try:
+        with sqlite3.connect(f"file:{prod}?mode=ro", uri=True) as c:
+            return int(c.execute("SELECT COUNT(*) FROM events").fetchone()[0])
+    except sqlite3.Error:
+        return -1
+
+
+def test_harness_naegter_at_starte_uden_isolation(tmp_path):
+    """NEGATIV KONTROL: uden JARVIS_TEST_ISOLATED_HOME må processen ikke køre.
+
+    Uden denne kontrol kunne nogen fjerne miljøvariablen i fixturen og få en
+    harness der ser grøn ud, men læser og skriver i den levende tilstand.
+    Testen beviser at vægten findes — ikke at nogen husker at sætte den.
+    """
+    import os
+    import subprocess
+    import sys
+
+    ws = tmp_path / "ws"
+    ws.mkdir()
+    env = {k: v for k, v in os.environ.items() if k != "JARVIS_TEST_ISOLATED_HOME"}
+    proc = subprocess.run(
+        [sys.executable, str(HARNESS), str(ws), str(_ledig_port())],
+        env=env,
+        cwd=str(REPO),
+        capture_output=True,
+        text=True,
+        timeout=60,
+    )
+    assert proc.returncode == 2, (
+        f"harness startede uden isolation (exit {proc.returncode}):\n"
+        f"{proc.stdout[-1500:]}\n{proc.stderr[-1500:]}"
+    )
+    assert "HARNESS-ISOLERING MANGLER" in (proc.stderr + proc.stdout)
+
+
+def test_harness_koerer_faktisk_isoleret(_http_stak):
+    """POSITIV KONTROL: målt indefra — JARVIS_HOME og DB_PATH ligger i testroden."""
+    port, _ws = _http_stak
+    ejer = _token_for("owner", "bjorn")
+
+    async def _kald():
+        async with _klient(port, ejer) as k:
+            r = await k.call_tool("_a1_probe_kontekst", {})
+            return r.content[0].text
+
+    import json as _json
+
+    data = _json.loads(_koer(_kald))
+    iso = data.get("isolering") or {}
+    assert iso.get("under_testrod") is True, data
+    assert "/tmp/" in str(iso.get("jarvis_home")) or "pytest" in str(
+        iso.get("jarvis_home")
+    ), iso
+    assert str(iso.get("jarvis_home")) != str(REPO.parent), iso
+    # Den ægte sti må ikke optræde nogen steder i svaret.
+    from core.runtime.config import STATE_DIR as _real_state
+
+    assert str(_real_state) not in _json.dumps(data), data
+
+
+def test_vaerktoejskald_forurener_ikke_produktionsdatabasen(_http_stak):
+    """NEGATIV KONTROL: et kald må ikke efterlade rækker i den LEVENDE events.
+
+    Målt 2/12-2026: `event_bus.publish` skriver asynkront via en writer-tråd
+    med sin EGEN forbindelse. En DB-omdirigering alene flytter derfor kun
+    forureningen — den fjerner den ikke. Recorderen i harness'en skal fange
+    dem i stedet, og produktionstallet skal stå stille.
+    """
+    port, _ws = _http_stak
+    foer = _prod_event_antal()
+    ejer = _token_for("owner", "bjorn")
+
+    async def _kald():
+        async with _klient(port, ejer) as k:
+            for _ in range(3):
+                await k.call_tool("jarvis_identity", {})
+            r = await k.call_tool("_a1_probe_kontekst", {})
+            return r.content[0].text
+
+    import json as _json
+
+    data = _json.loads(_koer(_kald))
+    efter = _prod_event_antal()
+
+    # Recorderen SKAL have fanget kaldene — ellers måler testen ingenting.
+    assert (data.get("isolering") or {}).get("events_fanget", 0) >= 3, data
+    if foer >= 0 and efter >= 0:
+        assert efter == foer, (
+            f"produktionsbasen voksede fra {foer} til {efter} events under et "
+            "isoleret testkald — harness'ens eventbus skriver stadig til live-tilstand"
+        )

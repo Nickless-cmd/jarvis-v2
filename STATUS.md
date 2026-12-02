@@ -1104,3 +1104,11 @@ requirement named.
 - **Wired into:** the four read paths in `mcp_server.py`, through one helper `_samtale_adgang()` — the existing gate was extended, not duplicated.
 - **Evidence:** 23 tests in `tests/test_mcp_object_scope.py` in both directions (owner reads all; member reads own, refused on another's; unstamped refused to member; guest without `chat.read` refused; missing principal and unknown role fail-closed). The search test makes the DB connector throw, so a leak surfaces as an error. 59 neighbouring MCP tests green.
 - **A2 vs A3:** this narrows A2; A3 stays open. The principal is still a role plus a user id, not a mandate; Claude and Codex are represented as `owner`, not as individually revocable identities; actor attribution is still missing.
+
+## 2026-12-02 — MCP security: A2 closed, A3 open
+
+- **A1 (measured, `89fa5d414`)** — real FastMCP server behind the real middleware: a `guest` token executed `jarvis_central_command`, whose docstring says "Owner-only".
+- **A2 (capability gate, `928aee959`)** — `core/services/mcp_capabilities.py` is the authoritative classification, measured on function bodies (AST), not on description words. Four tools mutate, not three: `jarvis_central_resolve` writes incident state. `CapabilityGate` is a FastMCP middleware, so enforcement lives in one place instead of eighteen. Unknown tools are denied even for owner.
+- **A2 (object scope, `e2f521b6e`)** — `chat.read` now means *own* conversations; `chat.read.all` (owner only) means all. Ownership comes from the existing `chat_sessions.owner_user_id`, stamped at creation; `get_session_owner()` already preferred the stamp.
+- **Test isolation (this commit)** — the HTTP harness now runs with `HOME` redirected into the test root before any `core` import, so the entire `JARVIS_HOME` tree moves. The event bus is a recorder, not a live writer. Measured: production `events` unchanged across an isolated run.
+- **A3 remains open** — the principal is still role plus uid, not a mandate. No actor attribution yet (`tool.mcp_invoked` names the tool, never the actor). Trust is still a boolean on the transport rather than a set of capabilities bound to a principal. Claude's and Codex's individual identities are **not** identified: `~/.claude.json` has no `mcpServers` and `mcp_tokens.json` holds only `home-assistant`.

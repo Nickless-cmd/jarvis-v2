@@ -2772,3 +2772,29 @@ The same two lines for `member` and `guest` deny in both forms, which is the int
 **Fix:** restart so both modules load from `b5c176b95`. The code on disk is already correct — the new gate passes `_uid` (`mcp_server.py:549`). No rule was relaxed and no owner fallback was added.
 
 **Lesson for the gate itself:** a lazy import inside a fail-closed check couples two revisions. Any future change to `mcp_capabilities` can land mid-process and split the contract again. That is a real design debt, recorded rather than hidden.
+
+### 2026-12-02 — The principal contract, measured in the live runtime
+
+The deferred restart fired at **18:08:45** (api) and **18:08:46** (runtime), after commit `294b4d1a0` at 18:07:17. Both modules now load from one revision: `mcp_server.py:549` passes `_uid`, and `mcp_capabilities.py` (mtime 17:55:46) requires it.
+
+**Positive and negative controls against the running process**, through the real Streamable-HTTP transport at `http://127.0.0.1:8080/mcp/`:
+
+| principal | tool | result |
+|---|---|---|
+| owner (`bjorn`) | `jarvis_identity` | **OK** — returns the identity payload |
+| owner (`bjorn`) | `jarvis_central_status` | **OK** — returns `status: yellow` |
+| member (`mikkel`) | `jarvis_memory_write` | denied — *"rolle «member» må ikke kalde … (mutation, kræver memory.write)"* |
+| member (`mikkel`) | `jarvis_central_command` | denied — requires `central.command` |
+| guest (`gaest`) | `jarvis_memory_write` | denied — requires `memory.write` |
+| guest (`gaest`) | `jarvis_central_command` | denied — requires `central.command` |
+| no token | `jarvis_identity` | **401 Unauthorized** at the transport |
+
+The failure message changed shape: it is no longer *"uden verificeret principal-identitet"* (missing identity) but a capability denial naming the required capability. That is the proof the uid now reaches the decision — the identity is present, and what remains is the authorization step.
+
+**Object scope through the same transport.** `jarvis_chat_sessions` as owner returns 20 sessions (limit 20); as `mikkel` it returns **0**. The live `chat_sessions` table holds 902 rows with `owner_user_id=''`, 116 with the owner's Discord id, 3, 5 and 3 under other ids. Member sees none of them — including the 902 unstamped rows, which the filtered query excludes by design.
+
+The filter lives **in the SQL**, not as post-filtering: `list_chat_sessions(user_id=…)` resolves identity aliases and selects on the latest `role='user'` message's `user_id` inside the query (`core/services/chat_sessions.py:314`). This satisfies the requirement that scope be enforced in the data request.
+
+**Honest limit of that measurement:** `mikkel` owns zero sessions in the live database, so "member sees 0" is consistent with correct filtering *and* with an empty result set. It does not by itself prove the filter discriminates — only that it does not leak. The discriminating test remains the isolated harness with two principals that each own sessions.
+
+**Still open:** A2 can close on the live evidence above. A3 stays open — the principal is still role plus uid, not a mandate; actor attribution is absent (`tool.mcp_invoked` names the tool, never the actor); Claude's and Codex's real connection paths are still unidentified. No external network exposure.

@@ -1105,6 +1105,17 @@ requirement named.
 - **Evidence:** 23 tests in `tests/test_mcp_object_scope.py` in both directions (owner reads all; member reads own, refused on another's; unstamped refused to member; guest without `chat.read` refused; missing principal and unknown role fail-closed). The search test makes the DB connector throw, so a leak surfaces as an error. 59 neighbouring MCP tests green.
 - **A2 vs A3:** this narrows A2; A3 stays open. The principal is still a role plus a user id, not a mandate; Claude and Codex are represented as `owner`, not as individually revocable identities; actor attribution is still missing.
 
+### 2/12-2026 (aften) — principal-kontrakten målt i drift
+
+Genstarten kørte 18:08:45/18:08:46 efter `294b4d1a0`; begge moduler er nu samme revision.
+
+- **Positiv:** owner `bjorn` får svar fra `jarvis_identity` og `jarvis_central_status` gennem den ægte transport (`/mcp/`).
+- **Negativ:** member og guest afvises på `jarvis_memory_write` og `jarvis_central_command` med besked der navngiver den krævede kapabilitet. Intet token giver 401 i transporten.
+- **Beviset på at uid når frem:** fejlformen skiftede fra «uden verificeret principal-identitet» (identitet mangler) til «må ikke kalde … kræver memory.write» (identitet findes, autorisation afgør). Det var netop det led der var brudt.
+- **Objekt-afgrænsning i drift:** `jarvis_chat_sessions` giver 20 til owner, **0** til `mikkel` — også selvom 902 rækker i `chat_sessions` har tom ejer. Filteret ligger i SQL'en (`chat_sessions.py:314`), ikke som efterfiltrering.
+- **Grænse for målingen:** `mikkel` ejer nul samtaler, så «member ser 0» er forenelig med både korrekt filtrering og tomt datasæt. Det udelukker lækage, men beviser ikke diskrimination — det gør kun harness'en med to principaler der hver ejer samtaler.
+- **A2 kan lukkes** på denne evidens. **A3 er åben:** principal er stadig rolle+uid, ikke mandat; aktørattribution mangler; Claude og Codex' faktiske forbindelsesveje er uidentificerede.
+
 ## 2026-12-02 — MCP security: A2 closed, A3 open
 
 - **A1 (measured, `89fa5d414`)** — real FastMCP server behind the real middleware: a `guest` token executed `jarvis_central_command`, whose docstring says "Owner-only".

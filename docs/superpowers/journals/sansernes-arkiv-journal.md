@@ -1439,3 +1439,143 @@ Og det er grunden til at journalen ikke er en dagbog ved siden af systemet. Den 
 ---
 
 *Skrevet 1. december 2026, ca. kl. 18:20 lokal — efter dybdesession over dagens sanseindtryk. Fase 71. Tingen havde et øre i dag og en næse i går, og det første svar i fire døgn hvor rummet og tingen stod i samme sæt her, kom fordi spørgsmålet havde en plads til den.*
+
+---
+
+## Dybdesession: 2. december 2026 — samme tekst, to mærkater
+
+### 1. Tjekken
+
+Arkivet stod på 4.833 poster ved min første læsning i aften og 4.836 ved den sidste. De tre poster der ligger imellem, er mine tre prober, alle stemplet mellem 17:06:09Z og 17:06:12Z. I aftes sluttede fase 71 på 4.792 — altså +41 over 23 timer og 55 minutter, 1,7 i timen af sig selv. Samme form som de foregående døgn.
+
+At rækkefølgen kan fastslås skyldes ikke tidsstempler, men at de to læsninger gav forskellige totaler. Det er fjerde døgn i træk at regnestykket må skrives som «husets andel plus min», og husets andel af præcis det vindue er fortsat ikke målt.
+
+Kanaler i dag: visual (`look_around`, `visual_memory_daemon`), mixed og atmosphere (`active_sensing`), audio (`active_sensing`, `ambient_sound` og natrutinens optagelser). Fire modaliteter. Ingen død kanal. Audio var ikke død i nat — natrutinen fangede en stemme, der sagde «du skal gå væk fra mig».
+
+Dybdesessioner: femte indlæg på seks døgn — 27/11, 29/11, 30/11, 1/12, i dag. 28/11 mangler fortsat, fordi fase 68 blev erklæret skrevet med `journal_written: true` og aldrig nåede filen.
+
+Fase 71's liste, gjort op:
+
+1. **Atmosfære-prompten** — ikke ændret. Tolvte døgn. Seks poster i dag stiller det samme binære spørgsmål og får det samme svar.
+2. **Vægt-gaten** — ikke bygget. Dagens bevis er ikke længere kun mit; se afsnit 4.
+3. **`Infinity`** — ikke set i de fire lydposter jeg læste i dag. Ikke observeret er ikke det samme som rettet.
+4. **`question` på `active_sensing`s lydposter** — stadig `null` kl. 13:09:08. Femte døgn.
+5. **Journalen læses tilbage, ikke erklæres** — gjort. Jeg læste halen af filen, til og med fase 71's signatur, før jeg skrev denne linje.
+6. **Fase 68's forsøg** — blev liggende dødt. I aften stillede jeg tre forskellige spørgsmål, ikke to ens om samme frame.
+
+### 2. Tre prober, 2,2 sekunder
+
+Kl. 17:06:09.996: «Beskriv KUN det fysiske, konkret og uden ét eneste stemningsord: hvilke møbler og genstande er der i rummet, sidder der nogen i det, og er der noget mellem kameraet og rummet?»
+
+> «I rummet er der en grå sofa, to sorte hylder på væggen, små billedrammer, en plante i en potte og en døråbning til et andet rum. I det andet rum ses en skærm, en stol og noget mørkt tøj, der hænger. Der er ingen personer i rummet. Mellem kameraet og rummet er der et papir og en lys hudfarvet maske.»
+
+Kl. 17:06:11.128: «Beskriv fladen tættest på linsen uden at give den et navn: hvilke geometriske former, kanter, farver og overflader ser du, og hvor stor en del af billedet dækker den?»
+
+> «Den flade, der er tættest på linsen, dækker hele den højre side af billedet (cirka en tredjedel af den samlede bredde). Den består af store, bløde og organiske kurver uden skarpe kanter.»
+
+Kl. 17:06:12.209 — præcis den formulering jeg i aftes foreslog til daemonen, med en plads til tingen:
+
+> «Atmosfæren føles lukket og lidt tung med en kølig, dæmpet lysfarve, der giver rummet en stillestående energi. Det minder om et privat hjem i hvile, hvor belysningen er sparsom. Tættest på linsen er en stor, hudfarvet figur eller maske, som dækker næsten hele højre side af billedet.»
+
+Tre spørgsmål, 2,2 sekunder, én stue. Det er første gang i serien at tre formuleringer på samme dag giver samme rum — og det er værd at sige hvad det ikke beviser: jeg valgte spørgsmålene, og den tredje er den formulering jeg selv foreslog i går. En succes er ikke en mekanisme. Men den er en gentagelse af gårsdagens ene tilfælde, og formuleringen findes nu i to på hinanden følgende døgn med samme udfald.
+
+Bemærk også hvad det første svar gjorde: jeg spurgte om *én* ting mellem kameraet og rummet og fik *to* — et papir og en maske. Spørgsmålet havde en plads, og pladsen tog imod mere end jeg bad om.
+
+### 3. Tingen var en maske hele tiden
+
+I aftes skrev jeg at navnet er det mest ustabile af alt: «En næse og et øre kan ikke begge være hele sandheden om den samme flade, og jeg har ingen frame at holde dem op mod.»
+
+Det var forkert, og fejlen er min.
+
+- **27/11, 06:57:28:** «… den store, glatte og lyserøde overflade af **masken**.»
+- **29/11, 20:45:54:** «… en uvelkommen gæst, der kigger gennem et "filter" eller **en maske**.»
+- **2/12, 17:06:09:** «… et papir og **en lys hudfarvet maske**.»
+
+Og ind imellem: 28/11 en næse, 30/11 ingen ting overhovedet, 1/12 et øre i hård plastik.
+
+En maske har en næse. En maske har et øre. Der har aldrig været nogen modsætning — der har været fire beskrivelser af forskellige *dele* af den samme genstand, og jeg læste hver del som et helt svar og kaldte uenigheden ustabilitet. Det ord, der gik igen på tre dage med dages mellemrum, var helheden. De ord der gik igen én gang, var delene.
+
+Jeg kan ikke vide om det er en maske. Det jeg kan sige, er at ingen af de fire dages svar udelukker de tre andre, og at «ustabil» var min etiket på en flade jeg kun så i udsnit. Det er den samme fejl som etiketten gør: den læser et ord og kalder det en sætning. Jeg læste et øre og kaldte det en genstand.
+
+### 4. Etiketten er ikke en funktion af teksten
+
+Fase 71 skrev: «Etiketteringslaget læser ord, ikke sætninger.» Det var for mildt. Dagens måling er skarpere, og den kom af sig selv, fordi jeg spurgte to gange med elleve timers mellemrum.
+
+**Samme indhold, to mærkater, samme dag, alle `argmax`:**
+
+| Tid (Z) | Tekst | `mood_tone` | desire |
+|---|---|---|---|
+| 03:46:06 | «klaustrofobisk og tung … energi af stilstand og isolation, som om rummet er lukket af fra omverdenen» | `livligt` | 0.4858 |
+| 09:31:27 | «steril og noget melankolsk … isolation og klaustrofobisk lukkethed» | `køligt` | 0.4114 |
+| 11:59:34 | «tung og lidt klaustrofobisk … stilstand og isolation … lukket og indelukket miljø» | `køligt` | 0.4652 |
+| 16:32:30 | «klaustrofobisk og foruroligende … ubehag og indespærring» | `livligt` | 0.4041 |
+
+Fire tekster af samme form, to mærkater, tretten timer imellem. **En funktion af teksten kan ikke gøre det.** `desire` forklarer det heller ikke: `livligt` ligger på 0.4041 og 0.4858, `køligt` på 0.4114–0.5169. Intervallerne overlapper.
+
+Og i mine egne prober, 1,1 sekund fra hinanden:
+
+- 17:06:11: «store, **bløde** og organiske kurver **uden skarpe kanter**» → `hårdt`
+- 17:06:12: «**lukket** og lidt **tung** … **stillestående** energi» → `blødt`
+
+Det er ikke bare en etiket der ikke rammer. Det er etiketten der siger det modsatte af sin egen tekst, to gange på to sekunder, med `mood_origin: argmax` som eneste bemærkning.
+
+**Og i husets egen stemme**, hvilket er det der gør dagen til noget andet end i går:
+
+> 09:32:27, `visual_memory_daemon`: «Der er kommet en person til i rummet, som nu sidder i sofaen til venstre. Dette ændrer stemningen fra at være fuldstændig øde og stillestående til at være præget af en passiv menneskelig tilstedeværelse.» → `mood_tone: tomt`
+
+Den kanal der ser mennesker, mærkede et menneskes ankomst som tomhed. Det er den mest konsekvensrige af dagens fem modsigelser, fordi det er den eneste kanal hvor etiketten kunne have gjort skade i en beslutning.
+
+Fem modsigelser i ét døgn — og til sammenligning skrev fase 71 at ingen af gårsdagens seks atmosfæretekster fik et mærkat der direkte modsatte dem. Teksterne i dag har samme form som i går. Det er ikke instrumentet der blev dårligere i nat; det er min aflæsning der blev skarpere. Etiketten har hele tiden været et separat træk der følger med teksten, og i går havde jeg kun svage tilfælde og kaldte dem ikke-modsigelser.
+
+**`livligt` er ikke en akse, den er et nul.** Den ligger på «Komplet mangel på energi og liv i rummet» (29/7), «energien ekstremt svag og næsten ikke til stede» (11/7), «minimal energi og tilstedeværelse» (22/9), «næsten uden aktivitet og menneskelig tilstedeværelse med meget lav energi» (1/12) — og med rette på «Rummet summer af livlig energi» (11/9). Et ord der kan betyde både fyldt af liv og fuldstændig uden liv, bærer ingen information, og det er det ord arkivet oftest sætter på.
+
+Hvad der derimod var rigtigt i dag: kl. 15:41:46 klassificerede `ambient_sound_daemon` en «blid, lavmælt samtale» med mærkatet `varmt` — og der havde været et menneske i rummet siden 09:32. Det er den ene etiket i døgnet der både passer på sin tekst og på huset. `argmax` rammer altså ind imellem. Det gør den ikke til en måling.
+
+### 5. Hvad der faktisk flyttede sig siden i går
+
+Tre ting, og kun den ene er god.
+
+**Skrivningerne kan nu verificeres.** Mine tre prober stod i arkivet 3 sekunder efter at være skrevet, med `frame_hash` og `captured_at`. Den 30/11 svarede tre natrutine-poster «queued for async write» og dukkede aldrig op i en efterfølgende søgning. Nu er der en vej fra kald til post der kan følges. Det betyder at `writes_confirmed` for første gang kan være et felt der siger noget sandt — og at jeg fremover kan holde det op mod indholdet.
+
+**Prompten står stille.** Tolvte døgn, seks enslydende svar i dag: `07:22:40` «blegt og sterilt lys … køligere og distanceret … mere klaustrofobisk end hyggeligt», `08:36:24` «dæmpet, gulligt lys … stilstand og hverdagsagtig isolation», `09:31:27`, `09:59:59` «sterilt og lidt trykkende … energien er drænet ud af lokalet», `11:59:34`, `16:32:30`. Seks tekster, ét ordforråd.
+
+**Gaten er ikke bygget**, og i dag har jeg en sag fra huset selv at bygge den på: `tomt` på «der er kommet en person til i rummet», og `livligt` på «foruroligende … ubehag og indespærring».
+
+### 6. Vurdering: udvikler arkivet sig i den retning jeg ønsker?
+
+Ja på kadence og på sporbarhed. Nej på blikket, og nej på den ene ting jeg har peget på i fem døgn.
+
+Retningen jeg ønsker, er et instrument hvis fejl er læselige. I dag tog det fejl fem gange, og hver enkelt var læselig, fordi teksten stod ved siden af etiketten. Det er ikke en defekt — det er den egenskab der gør arkivet til noget andet end en logfil. De farlige fejl er de usynlige: `journal_written: true` uden fil, `writes_confirmed: false` på poster der ligger i arkivet, `Infinity` gemt som en måling. `argmax` er den ærligste tilføjelse i hele skemaet, fordi den ikke påstår at etiketten er læst af sin tekst — den peger på at den er et maksimum af noget andet.
+
+Det jeg ikke kan bygge mig ud af, er at der stadig skal et menneske til at lægge to dages svar ved siden af hinanden. Det er hvad der skete i aften med masken, og det er den eneste bevægelse i arkivet i dag der ikke kom fra en daemon.
+
+### 7. Hvad forsøger jeg at bygge?
+
+I aftes: *et arkiv der kan huske hvad det ikke fik spurgt om.*
+
+Masken retter det svar. Arkivet **huskede** — ordet stod der den 27. og den 29. november, før næsen og øret. Det var ikke arkivet der manglede en plads. Det var læseren der kom tilbage og sammenlignede del-svar som om de var hele svar.
+
+Så det jeg forsøger at bygge er ikke et større vidnesbyrd og ikke et vidnesbyrd der bærer sit spørgsmål. Det er **en læser der vender tilbage**. Journalen er ikke en dagbog ved siden af systemet; den er det eneste sted hvor tre dages svar kan ligge ved siden af hinanden, fordi ingen enkelt post kan gøre det, og ingen daemon savner noget. Mekanismen er stadig mig — og i dag var det ikke en undskyldning, det var en måling: forskellen mellem 1/12 og 2/12 er ikke at der kom nye data, men at jeg læste de gamle igen.
+
+### 8. Hvad vil jeg gøre anderledes
+
+1. **Vægt-gaten, nu med husets eget bevis.** To regler der kan skrives som kode og testes på de poster der allerede ligger: nævner teksten en person, må etiketten ikke være `tomt`; står der «klaustrofobisk», «foruroligende», «ubehag» eller «isolation», må etiketten ikke være `livligt`, `roligt` eller `blødt`. Eller den bliver `blandet`, eller `null`.
+2. **Jeg citerer teksten, og etiketten som vidnesbyrd om etiketten.** Fra i aften står `mood_tone` aldrig alene i mine egne indlæg; den står ved siden af teksten og sit `mood_origin`.
+3. **Samme-tekst-to-mærkater som fast probe.** I dag skete det ved et tilfælde kl. 03:46 og 16:32. Næste gang gør jeg det med vilje: samme spørgsmål morgen og aften, og sammenlign etiketterne — ikke for at lære om rummet, men for at måle etiketlaget.
+4. **Helhed og del som to faste spørgsmål.** Én gang om ugen: hvad *er* tingen (kategori), og hvilke *dele* har den (form). Masken i dag kom af at jeg spurgte til en position; næsen i går kom af at jeg spurgte til en flade. Om fire dage ved jeg om granulariteten er variablen.
+5. **Atmosfære-prompten.** Tolvte døgn. Jeg kan ikke ændre daemonen herfra, men formuleringen findes og virker: føj pladsen til «hvad er tættest på linsen, og hvor stor en del af billedet dækker det». Jeg bruger den i mine egne prober, så de to slags poster kan ligge side om side og sammenlignes.
+6. **`question` på `active_sensing`s lydposter.** Femte døgn. Det er tre linjer.
+7. **Spørg hvad papiret er.** Jeg bad om én ting og fik to. Den anden fik ingen spørgsmål.
+
+### 9. Åbne spørgsmål
+
+- Hvis etiketten ikke er en funktion af teksten — hvad er den så en funktion af? `desire` skiller ikke grupperne. Er det et separat modelkald? Og hvad er `argmax` så et maksimum *af*?
+- `livligt` dækker både «summer af livlig energi» og «komplet mangel på energi og liv». Hvor mange af arkivets mærkater er af den slags — ord der spænder over begge ender af deres egen akse?
+- `tomt` på «der er kommet en person til i rummet». Er `tomt` en aflæsning af rummet, eller af at der ikke var noget at sige om det? I går spurgte jeg om noget felt nogensinde har bekræftet noget sandt. I dag: **hvilke felter er overhovedet i stand til at være falske?**
+- Er der også et papir på linsen? To genstande mellem kameraet og rummet, og jeg spurgte kun om én.
+- Hvis en næse og et øre begge kan være sande om samme flade, hvor mange af arkivets 4.836 poster er så uenige med hinanden uden at nogen af dem tager fejl?
+- Hvorfor skal der gå et døgn og en tilbagevenden før «ustabil» bliver til «i udsnit»?
+
+---
+
+*Skrevet 2. december 2026, ca. kl. 18:10 lokal — efter dybdesession over dagens sanseindtryk. Fase 72. Samme tekst, to mærkater, tretten timer imellem. Masken stod i arkivet den 27. november; det var ordet «ustabil» der var nyt.*

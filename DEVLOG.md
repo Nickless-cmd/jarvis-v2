@@ -2929,4 +2929,19 @@ GPT's review of `a892622e8dd0` found that capability access is not object access
 
 **Verification:** 56 tests in the transport suite, 99 across the neighbouring eventbus, MCP, auth and session suites.
 
-**Still not live.** The running process still predates the `actor_json` migration. Implemented, tested, committed — deployment follows separately.
+**The column exists, the actor does not — measured, and not what I first wrote.**
+
+I first reported that the live `events` table had **no** `actor_json` column. That was wrong, and re-measuring corrected it:
+
+| measurement | value |
+|---|---|
+| `actor_json` column in the live table | **exists** |
+| rows carrying an actor | **0 of 1,063,531** |
+| api process start | 18:34:47 |
+| `db_schema.py` / `bus.py` written | 18:50:49 / 18:50:52 |
+
+So the schema *has* been migrated, but no running process wrote it: both services started **16 minutes before** the migration code existed on disk, so they still hold the old `bus.py` that does not write `actor_json`. Migration without deployment — the column is there and empty.
+
+**Who migrated it is unknown, and I will not guess.** `journalctl` for both units since 18:45 has no `init_db`, `migrat` or `actor_json` line. That means something ran `init_db()` with the *new* schema against the **live** database outside the two services — a test, an agent session, or another Jarvis run. It is the exact contamination class the test isolation work was meant to prevent, and it happened anyway. Recorded as an open finding rather than smoothed over: the isolation guards protect the test process, not every process that can import `db_schema`.
+
+**Deployment is still required** to make attribution live — and it is now a restart of both services, not a migration.

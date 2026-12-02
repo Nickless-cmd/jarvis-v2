@@ -1200,4 +1200,5 @@ Genstarten kørte 18:08:45/18:08:46 efter `294b4d1a0`; begge moduler er nu samme
 - **Negative control:** reinstating the old behaviour fails all four new controls; the concurrent one showed two principals receiving the same row.
 - **Verification:** 56 transport tests, 99 neighbouring tests.
 - **Contract, not mechanism:** a ContextVar inherits *causality*, never *authority*. Task inheritance is measured, but it must never be read as implicit privilege transfer — an autonomous follow-up must carry its initiator *and* its own mandate. That belongs to the runtime hand-over contract, which is still open.
-- **NOT LIVE:** the running process predates the `actor_json` migration.
+- **Column migrated, attribution not live:** `actor_json` EXISTS in the live `events` table, but **0 of 1,063,531 rows** carry an actor. Both services started 18:34:47/48; `db_schema.py` and `bus.py` were written 18:50:49/52 — 16 minutes later. The running code cannot write the column it now has.
+- **Unknown migrator (open finding):** no `init_db`/`migrat`/`actor_json` line in either unit's journal since 18:45, so something ran `init_db()` against the **live** database outside the services. Not attributed, not guessed. Same contamination class the test isolation work targets — the guards protect the test process, not every importer of `db_schema`.

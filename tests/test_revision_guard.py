@@ -1,6 +1,7 @@
 """Tests for kontrakt-revisionsvagten mod blandede revisioner i sikkerhedslaget."""
 from __future__ import annotations
 
+import ast
 import os
 from pathlib import Path
 import subprocess
@@ -198,3 +199,93 @@ def test_declared_security_contract_files_exist_in_repo() -> None:
         process_start_epoch=time.time() + 1.0,
     )
     assert len(snap.files) == len(SECURITY_CONTRACT_FILES)
+
+
+def _internal_lazy_import_paths(rel_file: str, scopes: set[str] | None = None) -> set[str]:
+    """Find relative filstier for interne lazy imports (`core.*`/`apps.*`) i givne scopes."""
+    tree = ast.parse((REPO_ROOT / rel_file).read_text(encoding="utf-8"), filename=rel_file)
+    found: set[str] = set()
+
+    def _resolve(mod: str, name: str | None = None) -> str | None:
+        candidates = [f"{mod}.{name}"] if name else []
+        candidates.append(mod)
+        for cand in candidates:
+            if not (cand.startswith("core.") or cand.startswith("apps.")):
+                continue
+            p = REPO_ROOT.joinpath(*cand.split(".")).with_suffix(".py")
+            if p.is_file():
+                return str(p.relative_to(REPO_ROOT))
+        return None
+
+    class Visitor(ast.NodeVisitor):
+        def __init__(self) -> None:
+            self.stack: list[str] = []
+
+        def _in_target_scope(self) -> bool:
+            if not self.stack:
+                return False
+            if scopes is None:
+                return True
+            return any(s in scopes for s in self.stack)
+
+        def visit_FunctionDef(self, node: ast.FunctionDef) -> None:
+            self.stack.append(node.name)
+            self.generic_visit(node)
+            self.stack.pop()
+
+        def visit_AsyncFunctionDef(self, node: ast.AsyncFunctionDef) -> None:
+            self.stack.append(node.name)
+            self.generic_visit(node)
+            self.stack.pop()
+
+        def visit_ClassDef(self, node: ast.ClassDef) -> None:
+            self.stack.append(node.name)
+            self.generic_visit(node)
+            self.stack.pop()
+
+        def visit_ImportFrom(self, node: ast.ImportFrom) -> None:
+            if not self._in_target_scope() or not node.module:
+                return
+            for alias in node.names:
+                resolved = _resolve(node.module, alias.name)
+                if resolved:
+                    found.add(resolved)
+
+        def visit_Import(self, node: ast.Import) -> None:
+            if not self._in_target_scope():
+                return
+            for alias in node.names:
+                resolved = _resolve(alias.name)
+                if resolved:
+                    found.add(resolved)
+
+    Visitor().visit(tree)
+    return found
+
+
+def test_security_lazy_imports_are_covered_by_contract_list() -> None:
+    """Kontrakt-bærende lazy imports i sikkerhedslaget må ikke mangle i SECURITY_CONTRACT_FILES."""
+    contract_set = set(SECURITY_CONTRACT_FILES)
+    audited_targets: list[tuple[str, set[str] | None, set[str]]] = [
+        ("core/services/mcp_capabilities.py", None, set()),
+        ("core/runtime/jarvisx_auth.py", None, set()),
+        ("core/runtime/ws_auth.py", None, set()),
+        ("core/services/principal_mandate.py", None, set()),
+        ("apps/api/jarvis_api/middleware/security_headers.py", None, set()),
+        (
+            "apps/api/jarvis_api/middleware/jarvisx_user_routing.py",
+            {"_log_auth_afvisning", "_er_signeret_filhentning"},
+            set(),
+        ),
+        (
+            "apps/api/jarvis_api/mcp_server.py",
+            {"CapabilityGate", "_samtale_adgang", "_nexus_mandat", "jarvis_chat_search"},
+            {"core/runtime/db.py", "core/services/chat_sessions.py"},
+        ),
+    ]
+    missing: list[str] = []
+    for rel_file, scopes, excluded in audited_targets:
+        for dep in sorted(_internal_lazy_import_paths(rel_file, scopes) - excluded):
+            if dep not in contract_set:
+                missing.append(f"{rel_file} -> {dep}")
+    assert not missing, f"Sikkerhedslagets lazy imports mangler i SECURITY_CONTRACT_FILES: {missing}"

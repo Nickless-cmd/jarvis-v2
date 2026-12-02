@@ -710,16 +710,16 @@ _Kontrakt-revisionsvagt mod blandede revisioner i sikkerhedslaget._
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| class | `MixedRevisionError` | `` | Rejses når sikkerhedslagets filer på disk ikke matcher en samlet revision. | [src](../../../core/runtime/revision_guard.py#L49) |
-| method | `MixedRevisionError.__init__` | `(self, violations)` | — | [src](../../../core/runtime/revision_guard.py#L52) |
-| class | `FileStamp` | `` | Målt tilstand (mtime + sha256) for én kontrakt-bærende fil på disk. | [src](../../../core/runtime/revision_guard.py#L59) |
-| class | `RevisionSnapshot` | `` | Fastfrosset boot-øjebliksbillede af sikkerhedslagets kontrakt-filer. | [src](../../../core/runtime/revision_guard.py#L68) |
-| function | `_sha256_file` | `(path)` | Beregn SHA-256 hex-digest af en fil uden skjulte sideeffekter. | [src](../../../core/runtime/revision_guard.py#L77) |
-| function | `_git_head_sha` | `(repo_root)` | Returnér HEAD-SHA hvis `repo_root` er et git-repo, ellers None. | [src](../../../core/runtime/revision_guard.py#L86) |
-| function | `_git_dirty_paths` | `(repo_root, rel_paths)` | Returnér de stier blandt `rel_paths` der afviger fra git HEAD (inkl. untracked). | [src](../../../core/runtime/revision_guard.py#L103) |
-| function | `snapshot_contract_files` | `(repo_root, files=…, *, process_start_epoch=…)` | Læs mtime og SHA-256 for de angivne kontrakt-filer uden at afvise. | [src](../../../core/runtime/revision_guard.py#L134) |
-| function | `assert_boot_revision_consistent` | `(repo_root, files=…, *, process_start_epoch=…, require_clean_head=…)` | Boot-vagt: nægt start hvis en kontrakt-bærende fil er nyere end processtart. | [src](../../../core/runtime/revision_guard.py#L166) |
-| function | `assert_runtime_unchanged` | `(snapshot)` | Runtime-vagt: afvis hvis en kontrakt-fil er ændret på disk efter boot. | [src](../../../core/runtime/revision_guard.py#L201) |
+| class | `MixedRevisionError` | `` | Rejses når sikkerhedslagets filer på disk ikke matcher en samlet revision. | [src](../../../core/runtime/revision_guard.py#L55) |
+| method | `MixedRevisionError.__init__` | `(self, violations)` | — | [src](../../../core/runtime/revision_guard.py#L58) |
+| class | `FileStamp` | `` | Målt tilstand (mtime + sha256) for én kontrakt-bærende fil på disk. | [src](../../../core/runtime/revision_guard.py#L65) |
+| class | `RevisionSnapshot` | `` | Fastfrosset boot-øjebliksbillede af sikkerhedslagets kontrakt-filer. | [src](../../../core/runtime/revision_guard.py#L74) |
+| function | `_sha256_file` | `(path)` | Beregn SHA-256 hex-digest af en fil uden skjulte sideeffekter. | [src](../../../core/runtime/revision_guard.py#L83) |
+| function | `_git_head_sha` | `(repo_root)` | Returnér HEAD-SHA hvis `repo_root` er et git-repo, ellers None. | [src](../../../core/runtime/revision_guard.py#L92) |
+| function | `_git_dirty_paths` | `(repo_root, rel_paths)` | Returnér de stier blandt `rel_paths` der afviger fra git HEAD (inkl. untracked). | [src](../../../core/runtime/revision_guard.py#L109) |
+| function | `snapshot_contract_files` | `(repo_root, files=…, *, process_start_epoch=…)` | Læs mtime og SHA-256 for de angivne kontrakt-filer uden at afvise. | [src](../../../core/runtime/revision_guard.py#L140) |
+| function | `assert_boot_revision_consistent` | `(repo_root, files=…, *, process_start_epoch=…, require_clean_head=…)` | Boot-vagt: nægt start hvis en kontrakt-bærende fil er nyere end processtart. | [src](../../../core/runtime/revision_guard.py#L172) |
+| function | `assert_runtime_unchanged` | `(snapshot)` | Runtime-vagt: afvis hvis en kontrakt-fil er ændret på disk efter boot. | [src](../../../core/runtime/revision_guard.py#L207) |
 
 ## `core/runtime/run_profile.py`
 _Hvilken profil koerer en given koersel under — Fase 9._

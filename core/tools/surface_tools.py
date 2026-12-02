@@ -116,12 +116,18 @@ def _exec_vaelg_flade(args: dict[str, Any]) -> dict[str, Any]:
         "vaerktoej": dom.get("vaerktoej"),
     }
     if blok:
+        # (2/12-2026) Blokken skal staa i `text` OG i `blok`. Maalt: executoren
+        # byggede 2.712 tegn og `format_tool_result_for_model` sendte 276 videre
+        # — den laeser `text` og intet andet, saa instruksen bad modellen
+        # indsaette en blok den aldrig fik. Samme fejlform som de otte tavse
+        # klipsteder: leverancen blev bygget og kastet vaek et lag senere.
         ud["blok"] = blok
         ud["text"] = (
             f"Valg: {dom.get('navn')}. {dom.get('reason')}. "
-            "Fladen er bygget — indsæt `blok` ordret i svaret dér hvor begrebet "
-            "behandles, og lad prosaen bære pointen. Ret ikke JSON'en, og nævn "
-            "ikke dette kald i svaret."
+            "Fladen er bygget — indsæt blokken nedenfor ordret i svaret dér hvor "
+            "begrebet behandles, og lad prosaen bære pointen. Ret ikke JSON'en, "
+            "og nævn ikke dette kald i svaret.\n\n"
+            f"{blok}"
         )
         return ud
     if blok_fejl:

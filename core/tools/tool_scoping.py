@@ -244,6 +244,22 @@ CHAT_MODE_TOOLS_BASE: frozenset[str] = frozenset({
     # allerede har, laeser intet og skriver intet. Widget'en renderes
     # sandboxet uden netvaerk, og alle tre er rene praesentationslag.
     "vis_graf", "vis_widget", "render_mermaid",
+    # Flade-PORTEN (2/12-2026, Bjoern). `vaelg_flade` fandtes i
+    # `TOOL_DEFINITIONS` (538 poster) og blev smidt ud af `allowed_tool_names`
+    # fordi den ikke stod i nogen liste — maalt: 114 vaerktoejer i chat-scope,
+    # ingen af dem denne. Samme moenster som linjen ovenfor, blot et lag
+    # dybere: `vis_graf` tegner det data kalderen har, men `vaelg_flade` er den
+    # der AFGOER om der skal tegnes. Uden den er hele `decide_surface`-porten
+    # (tolv fladetyper, html inklusive) uopnaaelig — typen var bygget, testet
+    # og beskrevet i prompten, og der var ingen vej til at vaelge den.
+    #
+    # Maalt samtidig: `is_tool_allowed(role="owner")` svarede True for det
+    # SAMME navn. De to er ikke i konflikt — hvidlisten bestemmer hvad jeg SER,
+    # eksekveringsgaten hvad jeg MAAR kalde, og for owner er den en aaben port.
+    # Der var altsaa ingen sikkerhed der filtrerede den fra; den var aldrig
+    # skrevet ind. Den er ren beslutningslogik: den bygger en blok af data
+    # kalderen giver den, og skriver intet selv.
+    "vaelg_flade",
     # Git-laesning + udlevering (27/10-2026, Bjoern). De seks git-vaerktoejer
     # stod i INGEN liste — hverken chat, code eller cowork — saa jeg kunne ikke
     # svare paa «hvad aendrede den commit» i den mode samtalen foregaar i.
@@ -392,6 +408,9 @@ CODE_MODE_TOOLS_BASE: frozenset[str] = frozenset({
     # graf eller et diagram ER svaret naar tal eller struktur er pointen, og
     # behovet er ikke mindre fordi man er i code mode.
     "vis_graf", "vis_widget", "render_mermaid",
+    # Flade-porten (2/12-2026): se begrundelsen i chat-listen ovenfor.
+    # `vaelg_flade` afgoer OM der skal tegnes, hvor de tre ovenfor tegner.
+    "vaelg_flade",
     # Git-laesning + udlevering. `git_status` stod i promptens katalog under
     # «Filer & kode» — og i INGEN scope-liste, hverken her eller i chat. Den
     # har altsaa vaeret doed hele tiden, mens kataloget pegede paa den.

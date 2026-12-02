@@ -106,9 +106,28 @@ def _verificér_isolation() -> None:
 # adgangsgaten bruger — lægger `chat_sessions.owner_user_id` først. En samtale
 # kunne derfor blive LISTET uden at kunne ÅBNES, og en anden ÅBNET uden at
 # blive LISTET. Uden disse to rækker ville testen ikke kunne se forskellen.
+# ALIAS-MAPPING (GPT 2/12-2026): en principal kan optræde under to
+# repræsentationer — Discord-id og workspace-navn. Uden en ÆGTE mapping i
+# users.json falder `arbejdsrum_for` tilbage på stemplet selv, og så er der
+# ingen alias-sti at måle: testen ville være grøn uden at skelne noget.
+# Brugerne her er opdigtede, men de går gennem den produktive opslagsvej
+# (`find_user_by_discord_id` → `users.json` under den isolerede HOME).
+ALIAS_MIKKEL_DISCORD = "900000000000000001"
+ALIAS_FREMMED_DISCORD = "900000000000000002"
+BRUGERE = [
+    {"discord_id": ALIAS_MIKKEL_DISCORD, "name": "Mikkel", "role": "member", "workspace": "mikkel"},
+    {"discord_id": ALIAS_FREMMED_DISCORD, "name": "Fremmed", "role": "member", "workspace": "fremmed"},
+]
+
 SAMTALER: dict[str, tuple[str, list[tuple[str, str, str]]]] = {
     "s-bjorn": ("bjorn", [("user", "bjorn", "bjorns egen besked")]),
     "s-mikkel": ("mikkel", [("user", "mikkel", "mikkels egen besked")]),
+    # TO RETNINGER AF SAMME ALIAS (GPT 2/12-2026). Ejerskabet afgøres af
+    # `arbejdsrum_for`, ikke af rå lighed mellem to strenge. Den gamle
+    # rå-lighedsregel ville afvise BEGGE, fordi "mikkel" != Discord-id'et.
+    #   s-alias-discord: stempel = Discord-id, principal = workspace-navn
+    #   s-mikkel:        stempel = workspace-navn, principal = Discord-id
+    "s-alias-discord": (ALIAS_MIKKEL_DISCORD, [("user", "mikkel", "via discord-stemplet")]),
     # Ejet af bjorn, MEN uden beskeder: beviser at ejer-stemplet alene bærer
     # ejerskabet — ikke den udledte seneste-besked-regel.
     "s-auto": ("bjorn", []),
@@ -123,7 +142,31 @@ SAMTALER: dict[str, tuple[str, list[tuple[str, str, str]]]] = {
     # aflede fra, så den er owner-only. Forskellen fra `s-legacy` er præcis
     # den kontrakt der måles: samme tomme stempel, modsat udfald.
     "s-ustemplet": ("", []),
+    # UKENDT EJER (GPT 2/12-2026's hypotese): stempel = et id der IKKE findes
+    # i users.json. `arbejdsrum_for` falder tilbage til stemplet selv, så et
+    # ANDET ukendt id må ikke kunne åbne den. Uden denne række kunne hypotesen
+    # ikke måles gennem transporten — kun som et direkte funktionskald.
+    "s-ukendt-ejer": (
+        "ukendt-ejer-aaa",
+        [("user", "ukendt-ejer-aaa", "besked fra en ukendt ejer")],
+    ),
 }
+
+
+def _seed_brugere() -> None:
+    """Skriv users.json i den isolerede HOME — så alias-opløsningen er ægte.
+
+    `core/identity/users.py:_users_file()` beregner stien ved kaldstid ud fra
+    CONFIG_DIR, som er afledt af JARVIS_HOME. Derfor rammer denne skrivning
+    testroden og ikke den levende config.
+    """
+    import json as _json
+
+    from core.identity import users as _users
+
+    sti = _users._users_file()
+    sti.parent.mkdir(parents=True, exist_ok=True)
+    sti.write_text(_json.dumps({"users": BRUGERE}, ensure_ascii=False), encoding="utf-8")
 
 
 def _seed_samtaler() -> None:
@@ -131,6 +174,7 @@ def _seed_samtaler() -> None:
     from core.runtime.db import connect
     from core.runtime.db_schema import init_db
 
+    _seed_brugere()
     init_db()
     with connect() as conn:
         for sid, (ejer, beskeder) in SAMTALER.items():

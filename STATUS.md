@@ -1166,3 +1166,15 @@ Genstarten kørte 18:08:45/18:08:46 efter `294b4d1a0`; begge moduler er nu samme
 - **The oracle controls are discriminating because the payloads are equal** — the denial does not disclose existence.
 - **Honest limit:** the live controls read the live database and create nothing, so they cannot show a member listing its *own* session there (`mikkel` owns zero). That case is covered by the isolated harness (`s-mikkel`) with a positive control that requires real data. The live measurement proves the deployed code enforces the contract; the harness proves the contract discriminates.
 - **A3 remains open.** Role plus uid is not a mandate; no actor attribution; Claude/Codex connection paths still unidentified.
+
+### Alias contract measured (2/12, after `bfab3fffb`)
+
+- **The previous alias control proved the wildcard, not the fix.** `maa_laese_session` returns `True` on `CHAT_READ_ALL` *before* the ownership decision, and the control used an **owner** — so it exercised wildcard access. The old raw-equality implementation would have accepted that same call.
+- **Now measured with a member**, which does not hold `chat.read.all` (verified against `ROLE_CAPABILITIES`), so the answer can only come from the ownership rule. The harness seeds a real alias mapping in `users.json` under the isolated HOME, resolved through the production path `find_user_by_discord_id`.
+- **Four controls:** alias in one direction (Discord id → workspace-named stamp), alias in the other (workspace name → Discord-id stamp), a negative control with a principal in another workspace, and the unknown-id collapse hypothesis.
+- **Negative control run:** restoring raw equality makes exactly the two alias tests fail while the negative control still passes — the tests measure the fix.
+- **GPT's collapse hypothesis is refuted by measurement:** an unknown id returns itself from `arbejdsrum_for`, so two unknown ids give two different workspaces. Measured both as a direct call and through the transport.
+- **Payload contract tightened:** `_udfalt` accepted an empty `{}` as success. Success now depends on what the tool promises: `forvent="samtale"` requires matching `session_id` plus a `messages` list; `forvent="liste"` accepts an empty list, because a legitimately empty result is a valid delivery.
+- **Verification:** 44 tests in the transport suite.
+- **Commit ownership incident** registered as `side-c699c1a84c` under the existing workforce task: commit `ec0b71186` was created by another session (`Run-ID manual-20261202T173202Z-18a532e1`) and its `git add -A` swept up four uncommitted MCP security files under a message about the mandate boundary.
+- **Revision integrity, stated precisely:** file mtimes and process start support that *this* regression was fixed. They do not establish a general guarantee that mixed revision cannot occur — that remains `side-a9f749cf4a`.

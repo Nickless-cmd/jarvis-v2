@@ -707,6 +707,11 @@ def test_vaerktoejskald_forurener_ikke_produktionsdatabasen(_http_stak):
 
 S_MIKKEL = "s-mikkel"
 S_BJORN = "s-bjorn"
+S_ALIAS_DISCORD = "s-alias-discord"
+# Samme id'er som harness'en seeder i users.json — de er opdigtede, men
+# opløses gennem den produktive `find_user_by_discord_id`.
+ALIAS_MIKKEL_DISCORD = "900000000000000001"
+ALIAS_FREMMED_DISCORD = "900000000000000002"
 
 
 def _værktøj(port: int, token: str, navn: str, args: dict | None = None):
@@ -727,7 +732,9 @@ def _værktøj(port: int, token: str, navn: str, args: dict | None = None):
     return _koer(_k)
 
 
-def _udfald(port: int, token: str, navn: str, args: dict | None = None) -> tuple[str, dict]:
+def _udfald(
+    port: int, token: str, navn: str, args: dict | None = None, *, forvent: str = "objekt"
+) -> tuple[str, dict]:
     """Klassificér et kald — en manglende leverance er IKKE adgang.
 
     GPT's gennemgang af ab41c2a47598: kontrakttesten brugte
@@ -737,17 +744,45 @@ def _udfald(port: int, token: str, navn: str, args: dict | None = None) -> tuple
 
     FIRE udfald, ikke to:
       * ``transport``  — kaldet nåede ikke frem (exception, intet svar)
-      * ``protokol``   — svar uden JSON-struktur (rå tekst)
+      * ``protokol``   — svar uden JSON-struktur, eller som ikke opfylder
+        payload-kontrakten for det konkrete værktøj
       * ``afvist``     — svaret bærer en ``error``-nøgle
-      * ``tilladt``    — et gyldigt, ikke-tomt objekt kom retur
+      * ``tilladt``    — et gyldigt svar der OPFYLDER payload-kontrakten
+
+    PAYLOAD-KONTRAKTEN (GPT 2/12-2026, anden gennemgang): «ikke-tomt objekt»
+    var stadig for løst — et tomt `{}` slap igennem som «tilladt». Succes
+    afhænger nu af hvad værktøjet LOVER at returnere:
+
+      * ``forvent="samtale"`` — skal bære ``session_id`` == det efterspurgte
+        og en ``messages``-liste. En samtale der ikke kan leveres, er ikke
+        adgang, uanset at svaret er velformet.
+      * ``forvent="liste"`` — skal være en liste. En TOM liste er en GYLDIG
+        leverance: et legitimt tomt søgeresultat er ikke en fejl, og en tom
+        liste må derfor ikke klassificeres som «protokol».
+      * ``forvent="objekt"`` (default) — ikke-tomt objekt.
     """
     data, fejl = _værktøj(port, token, navn, args)
     if fejl is not None or data is None:
         return "transport", {"_fejl": repr(fejl)}
+    if not isinstance(data, dict):
+        # Lister er kun gyldige når værktøjet lover en liste (se nedenfor).
+        if forvent == "liste" and isinstance(data, list):
+            return "tilladt", {"_liste": data}
+        return "protokol", {"_raa": repr(data)}
     if "_raa" in data:
         return "protokol", data
     if "error" in data:
         return "afvist", data
+    if forvent == "samtale":
+        onsket = str((args or {}).get("session_id") or "")
+        if not data.get("session_id") or not isinstance(data.get("messages"), list):
+            return "protokol", data
+        if onsket and str(data["session_id"]) != onsket:
+            return "protokol", data
+    elif forvent == "liste":
+        pass
+    elif not data:
+        return "protokol", data
     return "tilladt", data
 
 
@@ -995,4 +1030,83 @@ def test_http_resource_afsloerer_ikke_om_sessionen_findes(_http_stak):
     assert "error" in findes and "error" in opdigtet, (findes, opdigtet)
     assert findes == opdigtet, (
         f"ressourcen lækker eksistens: privat={findes!r} opdigtet={opdigtet!r}"
+    )
+
+
+# ── ALIAS-KONTRAKTEN (GPT 2/12-2026) ─────────────────────────────────────
+# MÅLT FEJL: min forrige «alias-kontrol» brugte en OWNER, og
+# `maa_laese_session` returnerer `True` på `CHAT_READ_ALL` FØR
+# `ejerstempel_tilhoerer_bruger()` overhovedet kaldes. Owner-testen afprøvede
+# derfor wildcard-adgang, ikke den aliasbaserede ejerskabsbeslutning — den
+# gamle rå-lighedsregel ville også have accepteret den.
+#
+# Kontrakten måles nu med en MEMBER (som ikke har `chat.read.all`), hvor
+# principalens identitet og samtalens ejerstempel er FORSKELLIGE
+# repræsentationer af samme autoriserede identitet:
+#   * principal = Discord-id,  ejerstempel = workspace-navn  (`s-mikkel`)
+#   * principal = workspace-navn, ejerstempel = Discord-id  (`s-alias-discord`)
+# Rå lighed ville afvise BEGGE. `arbejdsrum_for` accepterer begge.
+
+
+def test_http_alias_lader_member_aabne_egen_samtale(_http_stak):
+    """Member med Discord-id åbner samtale stemplet med workspace-navnet.
+
+    Dette er den kontrol der faktisk afprøver alias-rettelsen: member har
+    ikke `chat.read.all`, så svaret kommer fra ejerskabsbeslutningen alene.
+    """
+    port, _ws = _http_stak
+    token = _token_for("member", ALIAS_MIKKEL_DISCORD)
+
+    udfald, svar = _udfald(
+        port, token, "jarvis_chat_history", {"session_id": S_MIKKEL}, forvent="samtale"
+    )
+    assert udfald == "tilladt", f"alias-stien virker ikke for member: {svar}"
+    assert "mikkels egen besked" in json.dumps(svar, ensure_ascii=False), svar
+
+
+def test_http_alias_virker_ogsaa_den_anden_vej(_http_stak):
+    """Principal = workspace-navn, ejerstempel = Discord-id."""
+    port, _ws = _http_stak
+    token = _token_for("member", "mikkel")
+
+    udfald, svar = _udfald(
+        port, token, "jarvis_chat_history", {"session_id": S_ALIAS_DISCORD}, forvent="samtale"
+    )
+    assert udfald == "tilladt", f"alias-stien virker kun i én retning: {svar}"
+    assert "via discord-stemplet" in json.dumps(svar, ensure_ascii=False), svar
+
+
+def test_http_alias_er_ikke_en_fri_adgang(_http_stak):
+    """NEGATIV KONTROL: en principal i et ANDET arbejdsrum må ikke slippe ind.
+
+    Uden denne kontrol kunne «alias virker» være sandt fordi ejerskabs-
+    beslutningen slet ikke blev taget — samme fejlform som owner-testen.
+    """
+    port, _ws = _http_stak
+    token = _token_for("member", ALIAS_FREMMED_DISCORD)
+
+    for sid in (S_MIKKEL, S_ALIAS_DISCORD, S_BJORN):
+        udfald, svar = _udfald(
+            port, token, "jarvis_chat_history", {"session_id": sid}, forvent="samtale"
+        )
+        assert udfald == "afvist", f"fremmed principal fik {sid} gennem alias-stien: {svar}"
+
+
+def test_http_ukendte_identiteter_kollapser_ikke(_http_stak):
+    """GPT's hypotese, MÅLT: falder to ukendte id'er sammen i samme arbejdsrum?
+
+    `arbejdsrum_for` returnerer stemplet uændret når opslaget fejler, så to
+    ukendte id'er giver to forskellige arbejdsrum. Her måles det gennem
+    transporten — ikke som et direkte funktionskald — fordi det er den vej
+    beslutningen faktisk tages ad. En member med et ukendt id må ikke kunne
+    åbne en samtale stemplet med et andet ukendt id.
+    """
+    port, _ws = _http_stak
+    token = _token_for("member", "ukendt-identitet-zzz")
+
+    udfald, svar = _udfald(
+        port, token, "jarvis_chat_history", {"session_id": "s-ukendt-ejer"}, forvent="samtale"
+    )
+    assert udfald == "afvist", (
+        f"to ukendte id'er blev behandlet som samme ejer: {svar}"
     )

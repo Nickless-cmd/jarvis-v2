@@ -2867,3 +2867,28 @@ The alias control is the one that matters for the fix above: `arbejdsrum_for` re
 The oracle controls are discriminating because the payloads are *equal*: the denial does not disclose whether the object exists. That is what the fixed string is for.
 
 **Honest limit.** These controls exercise the live database read-only. They do not create sessions, so they cannot show a member listing a session it owns in production — `mikkel` owns zero sessions there. That case is covered by the isolated harness (`s-mikkel`), where the positive control requires real data. The live measurement establishes that the deployed code enforces the contract; the harness establishes that the contract discriminates. Both are needed and neither replaces the other.
+
+### 2026-12-02 — Alias contract: the previous control proved the wildcard, not the fix
+
+GPT's review of `ec0b71186` found that my "alias verification" did not test the alias fix at all. `maa_laese_session` returns `True` on `CHAT_READ_ALL` **before** `ejerstempel_tilhoerer_bruger()` is ever called, and the live control used an **owner**. It therefore exercised wildcard access; the old raw-equality implementation would have accepted that same owner call.
+
+**The control now uses a member.** `member` does not hold `chat.read.all` (measured: `CHAT_READ_ALL in ROLE_CAPABILITIES["member"]` is `False`), so the answer can only come from the ownership decision. The harness seeds a real alias mapping in `users.json` under the isolated HOME — two invented users, resolved through the production path `find_user_by_discord_id` — so there is an actual alias path to measure. Without that mapping `arbejdsrum_for` falls back to the stamp itself and the test would be green without discriminating anything.
+
+Four controls, through the real transport:
+
+| control | principal | stamp | expected |
+|---|---|---|---|
+| alias, one direction | member `900000000000000001` (Discord id) | `mikkel` (workspace name) | allowed |
+| alias, other direction | member `mikkel` | `900000000000000001` | allowed |
+| negative | member `900000000000000002` (other workspace) | — | denied on all three sessions |
+| unknown-id collapse | member `ukendt-identitet-zzz` | `ukendt-ejer-aaa` | denied |
+
+Raw equality would deny **both** alias directions — `"mikkel" != "900000000000000001"`.
+
+**Negative control run.** Restoring raw equality in `maa_laese_session` makes exactly the two alias tests fail (`{'error': 'ikke autoriseret eller ukendt samtale'}`) while the negative control still passes. So the tests measure the fix and not the wildcard.
+
+**GPT's collapse hypothesis, measured and refuted.** Does `arbejdsrum_for` treat two *unknown* identities as the same owner, because it falls back to a shared value? Measured directly: an unknown id returns itself, so two unknown ids give two different workspaces — and the transport test confirms it end to end. The hypothesis is refuted, not confirmed; recorded here as a measurement so nobody has to re-derive it.
+
+**Payload contract tightened.** `_udfald` treated an empty `{}` as `tilladt` because it only looked for `_raa` and `error`. Success now depends on what the tool *promises* to return: `forvent="samtale"` requires `session_id` matching the request plus a `messages` list; `forvent="liste"` accepts an empty list, because a legitimately empty search result is a valid delivery, not a failure.
+
+**Verification:** 44 tests in the transport suite.

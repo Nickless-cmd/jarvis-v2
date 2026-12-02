@@ -186,9 +186,7 @@
 .raekkevisning .rv-r[data-koerer] .rv-chev .rv-ikon-glimt {
   animation: rv-glimt-hoejre 1.8s linear infinite 300ms;
 }
-.raekkevisning .rv-arbejdsknap[data-koerer] .rv-turC .rv-ikon-glimt {
-  animation: rv-glimt-hoejre 1.8s linear infinite 300ms;
-}
+/* Foldpilens glimt i den aktive linje (`.rv-turC`) kører på compositoren: se `.rv-glimt-vindue` nederst (2/12-2026). */
 .raekkevisning [data-koerer] .shimmer {
   animation: rv-glimt-tekst 1.8s linear infinite 300ms;
 }
@@ -1039,4 +1037,61 @@
 }
 .raekkevisning[data-code-lifecycle] > .rv-code-hoved ~ .rv-gruppe-ydre[data-aaben='true'] ~ .rv-svar:not(:empty) {
   margin-top: 8px;
+}
+
+
+/* ══ SHIMMER OG GLIMT PÅ COMPOSITOREN (2/12-2026, 2. udgave) — kun den aktive rundelinje ══
+   Profil af den rigtige app: `background-position` (shimmer) og `mask-position` (glimt) kan ikke køre på compositoren, så hver frame (144-165 Hz) blev
+   malet, rasteriseret og committet af hovedtråden. Målt i harnessen: de to står for ca. 90 % af en aktiv linjes hovedtrådsomkostning, og begge skal flyttes
+   for at gevinsten kommer (kun den ene giver 20-30 %).
+
+   1. udgave (0.6.486, rullet tilbage i 0.6.488) klippede et lysbånd til glyfferne med `-webkit-mask-clip: text`; hos Bjørn stod båndet som en firkantet blok.
+   Årsagen blev ikke fundet (klippet virker i Electron 33/Chromium 130 og i Chromium 145, også mobilemuleret). Derfor bruger 2. udgave INGEN teknik der afhænger
+   af klip til tekst: titlen står i sin egen farve, og et KOPIERET lystekst-lag (`.shimmer-i`, teksten som `data-t` + `::before`, så `textContent` er uændret)
+   ligger i et 50 % bredt vindue (`.shimmer-v`, statisk gradientmaske, `overflow: hidden`) der flyttes med `transform`, mens kopien inde i det flyttes modsat, så
+   den står stille. Vinduet afslører et glidende bånd AF TEKSTEN: højlyset kan fysisk kun stå på glyffer. Bane som før: 50 % bredt, -100 % → 200 %, 1,8 s,
+   300 ms opstart, hvile. Samme teknik som foldpilens glimt nedenfor. Diff-tal og ur er ikke i kopien, så de beholder deres egne farver. */
+.raekkevisning .shimmer.shimmer-gpu,
+.raekkevisning [data-koerer] .shimmer.shimmer-gpu {
+  background: none; animation: none; will-change: auto;
+  color: var(--fg-3); -webkit-text-fill-color: currentColor;
+}
+.raekkevisning .shimmer.shimmer-gpu .rv-arbejdsfortaelling { color: var(--fg-3); -webkit-text-fill-color: currentColor; }
+.raekkevisning .shimmer.shimmer-gpu .rv-titelCrossfadeTekst {
+  position: relative; background: none; animation: none;
+  color: var(--fg-3); -webkit-text-fill-color: currentColor;
+}
+.raekkevisning .shimmer.shimmer-gpu .rv-titelGlid[data-forrige] .rv-titelGlidInd { animation: rv-glid-ind 340ms cubic-bezier(.2, .7, .2, 1) 70ms both; }
+.raekkevisning .shimmer.shimmer-gpu .rv-titelGlid[data-forrige] .rv-titelGlidInd[data-titel-skift='lille'] { animation: rv-glid-ind-lille 220ms cubic-bezier(.2, .7, .2, 1) 40ms both; }
+.raekkevisning .shimmer-v {
+  position: absolute; left: 0; top: 0; bottom: 0; width: 50%; overflow: hidden; pointer-events: none;
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 50%, transparent); mask-image: linear-gradient(90deg, transparent, #000 50%, transparent);
+  will-change: transform; animation: rv-shimmer-v 1.8s linear infinite 300ms;
+}
+.raekkevisning .shimmer-i {
+  position: absolute; left: 0; top: 0; bottom: 0; width: 200%;
+  font: inherit; line-height: inherit; white-space: nowrap; color: #eafff3; -webkit-text-fill-color: #eafff3;
+  will-change: transform; animation: rv-shimmer-i 1.8s linear infinite 300ms;
+}
+.raekkevisning .shimmer-i::before { content: attr(data-t); }
+@keyframes rv-shimmer-v { 0%, 18% { transform: translateX(-100%); } 68%, 100% { transform: translateX(200%); } }
+@keyframes rv-shimmer-i { 0%, 18% { transform: translateX(50%); } 68%, 100% { transform: translateX(-100%); } }
+
+/* GLIMT i foldpilen (`.rv-turC`): det lyse ikon-lag ligger i et VINDUE (50 % bredt, med en statisk gradientmaske) der flyttes med `transform`, mens ikonet
+   inde i det flyttes modsat, så det står stille — vinduet afslører et glidende bånd af ikonet. Samme bane og timing som `rv-glimt-hoejre` (sweep 68-83 %). */
+.raekkevisning .rv-glimt-vindue {
+  position: absolute; left: 0; top: 0; width: 50%; height: 100%; overflow: hidden; pointer-events: none;
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 50%, transparent); mask-image: linear-gradient(90deg, transparent, #000 50%, transparent);
+}
+.raekkevisning .rv-glimt-vindue > .rv-ikon-glimt {
+  position: absolute; left: 0; top: 0; inset: auto; margin: 0; width: 200%; height: 100%;
+  -webkit-mask-image: none; mask-image: none; opacity: 0;
+}
+.raekkevisning .rv-arbejdsknap[data-koerer] .rv-glimt-vindue { will-change: transform; animation: rv-glimt-vindue 1.8s linear infinite 300ms; }
+.raekkevisning .rv-arbejdsknap[data-koerer] .rv-glimt-vindue > .rv-ikon-glimt { opacity: 1; will-change: transform; animation: rv-glimt-ikon 1.8s linear infinite 300ms; }
+@keyframes rv-glimt-vindue { 0%, 68% { transform: translateX(-100%); } 83%, 100% { transform: translateX(200%); } }
+@keyframes rv-glimt-ikon { 0%, 68% { transform: translateX(50%); } 83%, 100% { transform: translateX(-100%); } }
+@media (prefers-reduced-motion: reduce) {
+  .raekkevisning .shimmer-v { display: none; }
+  .raekkevisning .rv-glimt-vindue { display: none; }
 }

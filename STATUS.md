@@ -8,6 +8,10 @@
 - **Verification:** `tests/test_visible_prompt_manifest.py` 5/5 green — dedup, order from manifest (not sha sort), unknown turn = `None` not `""`, turn/round separated, empty list writes nothing. Assembly tests 18/18, `test_prompt_contract.py` 45/45. docs-drift `hard=0` after regeneration.
 - **Not done:** the Mission Control view is not built yet — `status()` exists as an API but no route calls it. That is the next step, not part of this commit.
 
+## 2026-12-02 — Released: Desk 0.6.491 (shimmer + glint on the compositor, take 2)
+
+- Highlight is a bright text COPY inside a moving window (no clip-to-text). Pixel-checked in harness and in the real Electron (0 lit pixels outside glyphs). Not verified on the phone browser / iOS.
+
 ## 2026-12-02 — Released: Desk 0.6.488 (0.6.486 shimmer/glint compositor change reverted)
 
 - The text-clipped shimmer band rendered as a full rectangle in Bjørn's client (mask-clip: text not honoured). Reverted to the old .shimmer / rv-ikon-glimt. Cause unconfirmed. Lesson: verify visuals in the real Electron version, not only the harness.

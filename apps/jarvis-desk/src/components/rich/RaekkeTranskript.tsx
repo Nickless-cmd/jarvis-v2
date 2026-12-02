@@ -515,6 +515,8 @@ const aktivRunde = codeLifecycle ? !codeClosing
   // (`!codeClosing`), så den er den rigtige gate. Chat-laget beholder
   // `koerer`, så dets adfærd er uændret.
   const beskrivelseAktiv = codeLifecycle ? aktivRunde : koerer && aktivSidste
+  // Shimmeren på compositoren kræver glid-varianten (den ejer tekstbæreren der får lyskopien); de to andre varianter beholder den gamle `.shimmer`.
+  const gpuShimmer = codeLifecycle && aktivRunde && laesTitelVariant() === 'glid'
   const levendeStep = beskrivelseAktiv && sidste ? (workingStep ?? '').replace(/\s+/g, ' ').trim() : ''
   // Titlen i den AKTIVE linje er kun working steps (2/12-2026). «Tænker» var en tilstand der skiftede med hvert step og dominerede den levende følelse
   // (Bjørn: «tænker ud af den aktive rundelinje … den må blive stående på det sidste step til næste step sker, selv om den tænker imellem»). Et nyt step
@@ -582,9 +584,9 @@ const aktivRunde = codeLifecycle ? !codeClosing
             <JarvisRing size={15} spinning={!codeLifecycle || aktivRunde} tone="working" />
           </span>
         )}
-        <span className={`rv-arbejdsindhold${aktivRunde ? ' shimmer' : ''}`}>
+        <span className={`rv-arbejdsindhold${aktivRunde ? (gpuShimmer ? ' shimmer shimmer-gpu' : ' shimmer') : ''}`}>
           {(codeLifecycle || aktivRunde)
-            ? <TitelCrossfade tekst={beskrivelse || (codeLifecycle ? (aktivRunde ? 'Tænker' : 'Tænkte') : '')} aktiv={codeLifecycle ? aktivRunde : true} variant={codeLifecycle ? laesTitelVariant() : 'original'} className="rv-arbejdsfortaelling" />
+            ? <TitelCrossfade tekst={beskrivelse || (codeLifecycle ? (aktivRunde ? 'Tænker' : 'Tænkte') : '')} aktiv={codeLifecycle ? aktivRunde : true} variant={codeLifecycle ? laesTitelVariant() : 'original'} shimmer={gpuShimmer} className="rv-arbejdsfortaelling" />
             : <span className="rv-arbejdsfortaelling">{beskrivelse}</span>}
           {diff && <DiffStat add={diff.add} del={diff.del} />}
           {(codeLifecycle ? !overdraget : aktivRunde) && typeof (codeLifecycle ? frozenSeconds.current : turSekunder) === 'number'
@@ -597,7 +599,7 @@ const aktivRunde = codeLifecycle ? !codeClosing
             ? <span className="rv-arbejdsmeta">{advarsel}</span>
             : null}
         </span>
-        <span className="rv-turC" aria-hidden="true"><FoldPil aaben={aaben} /><FoldPil aaben={aaben} className="rv-ikon-glimt" /></span>
+        <span className="rv-turC" aria-hidden="true"><FoldPil aaben={aaben} /><span className="rv-glimt-vindue"><FoldPil aaben={aaben} className="rv-ikon-glimt" /></span></span>
       </button>
       {/* Niveau 1-listen er fjernet 1/12-2026 — se kommentaren ved `trin`.
           Linjen bærer selv den levende beskrivelse; trinnene ligger uændret i

@@ -986,3 +986,86 @@ describe('raekkevisning.css', () => {
     expect(uscopede).toEqual([])
   })
 })
+
+describe('shimmer og glimt på compositoren i den aktive rundelinje (2/12-2026, 2. udgave)', () => {
+  const css = readFileSync(resolve(__dirname, '../../styles/raekkevisning.css'), 'utf8')
+  const kf = (navn: string) => css.match(new RegExp(`@keyframes ${navn} \\{[^}]*\\{[^}]*\\}[^}]*\\{[^}]*\\}\\s*\\}`))?.[0] ?? ''
+  const aktiv = (variant?: string) => {
+    if (variant) localStorage.setItem('jarvis-desk:titel-crossfade', variant)
+    try {
+      const r = render(<RaekkeTranskript blocks={[statusKald('read_file', { path: 'app.ts' }, 'running')]} streaming workingStep="Læser kildefilerne" />)
+      return r
+    } finally { localStorage.removeItem('jarvis-desk:titel-crossfade') }
+  }
+
+  it('den aktive linje bærer shimmer-gpu ved siden af shimmer, og titlen har en lyskopi i et vindue', () => {
+    const { container } = aktiv()
+    const indhold = container.querySelector('.rv-arbejdsindhold')!
+    expect(indhold.className).toContain('shimmer')
+    expect(indhold.className).toContain('shimmer-gpu')
+    const kopi = container.querySelector('.rv-titelGlidInd > .shimmer-v > .shimmer-i')
+    expect(kopi).not.toBeNull()
+    expect(kopi!.getAttribute('data-t')).toBe('Læser kildefilerne')
+  })
+
+  it('lyskopien ændrer IKKE textContent: titlen læses og testes uændret (kopien er data-t + ::before)', () => {
+    const { container } = aktiv()
+    expect(container.querySelector('.rv-titelGlidInd')!.textContent).toBe('Læser kildefilerne')
+    expect(container.querySelector('.rv-arbejdsfortaelling')!.textContent).toBe('Læser kildefilerne')
+    expect(container.querySelector('.shimmer-v')).toHaveAttribute('aria-hidden', 'true')
+  })
+
+  it('kopien følger titlen når den skifter', () => {
+    const { container, rerender } = aktiv()
+    rerender(<RaekkeTranskript blocks={[statusKald('read_file', { path: 'app.ts' }, 'running')]} streaming workingStep="Kører testsuiten" />)
+    expect(container.querySelector('.shimmer-i')!.getAttribute('data-t')).toBe('Kører testsuiten')
+  })
+
+  it('de to andre titelvarianter (organisk, original) har hverken lyskopi eller shimmer-gpu og beholder den gamle shimmer', () => {
+    for (const v of ['organisk', 'original']) {
+      const { container, unmount } = aktiv(v)
+      expect(container.querySelector('.shimmer-v'), v).toBeNull()
+      expect(container.querySelector('.shimmer-gpu'), v).toBeNull()
+      expect(container.querySelector('.rv-arbejdsindhold')!.className, v).toContain('shimmer')
+      unmount()
+    }
+  })
+
+  it('en afsluttet linje har hverken shimmer, shimmer-gpu eller lyskopi', () => {
+    const { container } = render(<RaekkeTranskript blocks={[statusKald('read_file', { path: 'app.ts' }, 'done'), tekst('Svar.')]} streaming={false} />)
+    fireEvent.click(container.querySelector('.rv-tur')!)
+    expect(container.querySelector('.shimmer-gpu')).toBeNull()
+    expect(container.querySelector('.shimmer-v')).toBeNull()
+  })
+
+  it('INGEN klip-til-tekst-teknik i shimmer-reglerne: ingen mask-clip i kode (kun i kommentaren), ingen ::after-bånd på tekstbæreren', () => {
+    const udenKommentarer = css.replace(/\/\*[\s\S]*?\*\//g, '')
+    expect(udenKommentarer).not.toMatch(/mask-clip/)
+    expect(udenKommentarer).not.toMatch(/\.shimmer-gpu[^{]*::after/)
+  })
+
+  it('vindue og kopi animeres med transform (compositoren) — aldrig med background-position eller mask-position, og kopien flyttes modsat vinduet', () => {
+    for (const navn of ['rv-shimmer-v', 'rv-shimmer-i', 'rv-glimt-vindue', 'rv-glimt-ikon']) {
+      const k = kf(navn)
+      expect(k, navn).toContain('transform: translateX(')
+      expect(k, navn).not.toMatch(/background-position|mask-position/)
+    }
+    // modsat bevægelse: vindue -100 % → 200 %, kopi +50 % → -100 % (kopien er dobbelt så bred som vinduet)
+    expect(kf('rv-shimmer-v')).toMatch(/translateX\(-100%\)[\s\S]*translateX\(200%\)/)
+    expect(kf('rv-shimmer-i')).toMatch(/translateX\(50%\)[\s\S]*translateX\(-100%\)/)
+  })
+
+  it('vinduet er 50 % bredt, med statisk gradientmaske og overflow hidden; banen er 1,8 s med 300 ms opstart', () => {
+    expect(css).toMatch(/\.raekkevisning \.shimmer-v \{[^}]*width: 50%;[^}]*overflow: hidden;[^}]*mask-image: linear-gradient\(90deg, transparent, #000 50%, transparent\)[^}]*animation: rv-shimmer-v 1\.8s linear infinite 300ms/)
+    expect(css).toMatch(/\.raekkevisning \.shimmer-i \{[^}]*width: 200%;[^}]*animation: rv-shimmer-i 1\.8s linear infinite 300ms/)
+  })
+
+  it('reduceret bevægelse skjuler vinduet og glimtvinduet', () => {
+    expect(css).toMatch(/prefers-reduced-motion: reduce\) \{[^]*\.shimmer-v \{ display: none; \}[^]*\.rv-glimt-vindue \{ display: none; \}/)
+  })
+
+  it('foldpilens glimt ligger i et vindue', () => {
+    const { container } = aktiv()
+    expect(container.querySelector('.rv-turC .rv-glimt-vindue > .rv-ikon-glimt')).not.toBeNull()
+  })
+})

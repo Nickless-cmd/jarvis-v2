@@ -70,6 +70,27 @@ const under = []
 for (const ms of [120, 120, 120, 500]) { await page.waitForTimeout(ms); under.push(await pixels()) }
 kontrol('9. titlen er SYNLIG under den aktive linjes shimmer (stabil)', stabil > 100, { pixels: stabil })
 kontrol('10. titlen er synlig mens og efter den glider (shimmer-sweepet kan give korte huller)', under.filter((n) => n > 100).length >= 3 && under[under.length - 1] > 100, { under })
+// ── Lysbåndet må KUN stå på glyffer (en blok betyder at klippet fejler — 0.6.486) ──
+const boks = () => page.evaluate(() => { const r = document.querySelector('.rv-arbejdsrunde[data-aktiv-runde] .rv-titelGlidInd')?.getBoundingClientRect(); return r ? { x: r.x, y: r.y, width: r.width, height: r.height } : null })
+const billede = async () => { const bb = await boks(); return PNG.sync.read(await page.screenshot({ clip: { x: bb.x, y: bb.y - 2, width: bb.width, height: bb.height + 4 } })) }
+await sæt({ workingStep: 'Læser kildefilerne og kører testsuiten' }); await page.waitForTimeout(800)
+await page.addStyleTag({ content: '.shimmer-v { display: none !important; }' }).then(async (h) => {
+  await page.waitForTimeout(150)
+  globalThis.__basis = await billede(); await h.evaluate((e) => e.remove())
+})
+const basis = globalThis.__basis
+const erTekst = (png, x, y) => { for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) { const X = x + dx, Y = y + dy; if (X < 0 || Y < 0 || X >= basis.width || Y >= basis.height) continue; const k = (Y * basis.width + X) * 4; if (basis.data[k] > 60) return true } return false }
+let udenforGlyffer = 0, lyse = 0, billeder = 0, andelMax = 0
+for (let i = 0; i < 40; i++) {
+  await page.waitForTimeout(90)
+  const png = await billede(); if (png.width !== basis.width || png.height !== basis.height) continue
+  billeder++; let n = 0
+  for (let y = 0; y < png.height; y++) for (let x = 0; x < png.width; x++) { const k = (y * png.width + x) * 4; if (png.data[k] > 200 && png.data[k + 1] > 215) { n++; lyse++; if (!erTekst(png, x, y)) udenforGlyffer++ } }
+  andelMax = Math.max(andelMax, n / (png.width * png.height))
+}
+kontrol('11. lysbåndet findes (der er lyse pixels under sweepet)', lyse > 30, { lyse, billeder })
+kontrol('12. ALLE lyse pixels ligger på glyffer (ingen blok): 0 uden for tekstmasken', udenforGlyffer === 0, { udenforGlyffer, lyse, andelMax: +andelMax.toFixed(3) })
+kontrol('13. højst en tekstflades andel er lys (en blok ville give > 0,4)', andelMax < 0.2, { andelMax: +andelMax.toFixed(3) })
 await browser.close()
 console.log(fejl.length ? `\n${fejl.length} FEJL` : '\nalle kontroller bestået')
 process.exit(fejl.length ? 1 : 0)

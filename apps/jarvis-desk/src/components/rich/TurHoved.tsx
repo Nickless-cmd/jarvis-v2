@@ -54,6 +54,8 @@ export interface TitelCrossfadeProps {
    * Kun den aktive rundelinje i Code Mode vælger den (standard); `organisk` og `original` er stadig valgbare.
    */
   variant?: 'original' | 'organisk' | 'glid'
+  /** Kun `glid`: et lysbånd af selve teksten glider hen over titlen på compositoren (`.shimmer-v`/`.shimmer-i` i raekkevisning.css). Kopien er `data-t` + `::before`, så `textContent` er uændret. */
+  shimmer?: boolean
 }
 
 /** Skift tættere end dette (ms) på forrige glids start opdateres på stedet. */
@@ -93,6 +95,7 @@ export function TitelCrossfade({
   transition = TITEL_TRANSITION,
   className = '',
   variant = 'original',
+  shimmer = false,
 }: TitelCrossfadeProps) {
   const [vist, setVist] = useState<{ tekst: string; transition: number; skift: TitelSkift | null; forrige?: string }>({ tekst, transition: 0, skift: null })
   const sidsteStart = useRef(0)
@@ -154,6 +157,7 @@ export function TitelCrossfade({
           {...(vist.skift && vist.forrige ? { 'data-titel-skift': vist.skift } : {})}
         >
           {vist.tekst}
+          {shimmer ? <span className="shimmer-v" aria-hidden="true"><span className="shimmer-i" data-t={vist.tekst} /></span> : null}
         </span>
       </span>
     )

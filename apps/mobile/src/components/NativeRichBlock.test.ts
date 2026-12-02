@@ -42,6 +42,18 @@ describe('chart — x-akse-labels', () => {
   })
 })
 
+describe('chart — serie-aliaset points', () => {
+  it('falder tilbage til aliaset points i serien', () => {
+    const spec = chartSpec({ xLabels: ['man', 'tir'], series: [{ name: 'GPU', points: [61, 64] }] })
+    expect(spec.series[0].values).toEqual([61, 64])
+  })
+
+  it('lader values vinde når begge findes', () => {
+    const spec = chartSpec({ series: [{ name: 'GPU', values: [61, 64], points: [1, 2] }] })
+    expect(spec.series[0].values).toEqual([61, 64])
+  })
+})
+
 describe('maaling-over-tid — mindst to punkter', () => {
   it('kasserer fladen når ingen serie har mindst to punkter', () => {
     const spec = parseNativeRichSpec(flade({

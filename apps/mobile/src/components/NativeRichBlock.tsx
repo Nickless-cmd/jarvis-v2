@@ -248,7 +248,9 @@ function parseNodeObj(raw: Json, depth: number): NativeSpec | null {
       .map((l) => text(l, 40)).slice(0, CHART_MAX_PUNKTER)
     const series = list(raw.series, CHART_MAX_SERIER).map((s) => ({
       name: text(s.name, 60),
-      values: (Array.isArray(s.values) ? s.values : [])
+      // `points` er aliaset for `values` — samme fald som i desk og i guardens
+      // chart-gren (målt 2/12-2026: mobil var den eneste kopi der manglede det).
+      values: (Array.isArray(s.values) ? s.values : Array.isArray(s.points) ? s.points : [])
         .map((v) => tal(v)).filter((v): v is number => v !== null).slice(0, CHART_MAX_PUNKTER),
     })).filter((s) => s.values.length >= 2)
     if (!series.length) return null

@@ -1,6 +1,6 @@
 # Codebase API reference
 
-Generated per-package reference for `core/`+`apps/`+`scripts/`. 19465 functions/methods, 55% with docstrings. Undocumented public functions: see [`DOCSTRING_COVERAGE.md`](../DOCSTRING_COVERAGE.md).
+Generated per-package reference for `core/`+`apps/`+`scripts/`. 19470 functions/methods, 55% with docstrings. Undocumented public functions: see [`DOCSTRING_COVERAGE.md`](../DOCSTRING_COVERAGE.md).
 
 **Convention (code ↔ doc):** a module `<pkg>/<mod>.py` is documented on the page for its package (`docs/reference/api/<dotted pkg>[.chunk].md`), section `## \`<pkg>/<mod>.py\``. Each entry links back to the source at `file#Lline`.
 
@@ -53,19 +53,19 @@ Generated per-package reference for `core/`+`apps/`+`scripts/`. 19465 functions/
 - [`core.services.18`](core.services.18.md) — `live_job_sources` … `memory_recall_engine`
 - [`core.services.19`](core.services.19.md) — `memory_recall_telemetry` … `non_visible_fallback`
 - [`core.services.20`](core.services.20.md) — `non_visible_lane_execution` … `pattern_counterfactual_daemon`
-- [`core.services.21`](core.services.21.md) — `pdf_connector` … `process_supervisor`
-- [`core.services.22`](core.services.22.md) — `process_watcher` … `provider_health_check`
-- [`core.services.23`](core.services.23.md) — `provider_model_epochs` … `relational_warmth`
-- [`core.services.24`](core.services.24.md) — `relationship_texture` … `rule_engine`
-- [`core.services.25`](core.services.25.md) — `run_autonomy_context` … `scoped_recall_policy`
-- [`core.services.26`](core.services.26.md) — `scout_inbox_delivery` … `semantic_indexer`
-- [`core.services.27`](core.services.27.md) — `semantic_memory` … `signal_delta_trigger`
-- [`core.services.28`](core.services.28.md) — `signal_network_visualizer` … `subjective_time`
-- [`core.services.29`](core.services.29.md) — `suggest_standing_guard` … `tool_embeddings`
-- [`core.services.30`](core.services.30.md) — `tool_execution_trace` … `user_temperature_engine`
-- [`core.services.31`](core.services.31.md) — `user_temperature_runtime` … `visible_preview_crypto`
-- [`core.services.32`](core.services.32.md) — `visible_prompt_manifest` … `visible_tool_labels`
-- [`core.services.33`](core.services.33.md) — `visible_turn_accumulator` … `world_model_signal_tracking`
+- [`core.services.21`](core.services.21.md) — `pdf_connector` … `process_identity`
+- [`core.services.22`](core.services.22.md) — `process_supervisor` … `provider_error_guard`
+- [`core.services.23`](core.services.23.md) — `provider_health_check` … `relation_state_signal_tracking`
+- [`core.services.24`](core.services.24.md) — `relational_warmth` … `rule_definitions`
+- [`core.services.25`](core.services.25.md) — `rule_engine` … `scheduled_tasks`
+- [`core.services.26`](core.services.26.md) — `scoped_recall_policy` … `selvmodel_kobling`
+- [`core.services.27`](core.services.27.md) — `semantic_indexer` … `signal_decay_daemon`
+- [`core.services.28`](core.services.28.md) — `signal_delta_trigger` … `subagent_ecology`
+- [`core.services.29`](core.services.29.md) — `subjective_time` … `tool_dansk_bro`
+- [`core.services.30`](core.services.30.md) — `tool_embeddings` … `user_scope`
+- [`core.services.31`](core.services.31.md) — `user_temperature_engine` … `visible_post_tool_synthesis`
+- [`core.services.32`](core.services.32.md) — `visible_preview_crypto` … `visible_tool_exec`
+- [`core.services.33`](core.services.33.md) — `visible_tool_labels` … `world_model_signal_tracking`
 - [`core.services.decision_triggers`](core.services.decision_triggers.md)
 - [`core.services.prompt_sections.01`](core.services.prompt_sections.01.md) — `__init__` … `visible_capability_truth`
 - [`core.services.prompt_sections.02`](core.services.prompt_sections.02.md) — `workspace_files` … `workspace_files`

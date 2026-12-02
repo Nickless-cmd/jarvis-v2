@@ -1,3 +1,12 @@
+## 2026-12-02 — Investigation: why a recognised epistemic error was repeated in the same answer
+
+- Bjørn pointed out that the previous answer both named the failure pattern and repeated it. This investigation is separate from the DIL follow-up measurement and changes no prompt architecture.
+- **The instrument measured the flattened field, not the source.** `chat_messages.content` is a flattened rendering (5,356 chars in the sample); `content_json` is the raw block list (97,009 chars). Fence tags were counted in `content` and a conclusion drawn about raw data. Measured in the raw field for the 277 assistant messages 29/11–1/12: `tool_use` 4,743, `tool_result` 4,743, `progress` 4,743, `text` 2,653, `thinking` 2,437, `tool_use_summary` 2,400, `video` 13, `skill_surface` 4, `file` 1 — **zero surface blocks.** The conclusion held, but by accident.
+- **`skill_surface` is not a surface.** Those 4 blocks are skill matches (`code-review`, `fact-checker`, `markdown-helper`) on a different renderer path than DIL, and are no evidence of surfaces produced without logging.
+- **The mechanism existed, was exactly on point, and did not fire.** `decision_adherence_section()` emits 3,095 chars with 13 decisions, worst-first, capped at 12 lines. `dec_a861d0faf8bd` is in it verbatim: "never measure an absence before confirming the field you filter on exists in the data". It describes the exact error, sits in the advisory band (50 %), and did not prevent it.
+- **The decisive evidence does not exist.** `agent_run_prompts` has 573 rows but only for agent runs; `visible_runs` has no prompt columns. No composed prompt is persisted for a visible chat turn, so whether the gate text was in context at 06:34 cannot be settled from evidence — only inferred from the code path.
+- Documented: the gate is prose (13 maxims, no question, no required output, no checkpoint at the moment of conclusion), advisory band, and no prompt persistence for visible turns. Hypothesis only: that a maxim describes the error class without binding to the measurement in progress.
+
 ## 2026-12-02 — Fix: late rounds (after the answer has begun) carry the thinking in the active line
 
 - Bjørn's PWA screenshots showed three left-behind lines with a SEPARATE active "Tænker" line below. Cause: work after the answer has begun (answer lane, `sektionerFraSvar`) was not grouped by round identity; the 0.6.471 fix only covered the fold grouper. The answer lane now uses the same rules. Tests reproduce the screenshot (mutation turns both red).

@@ -1,3 +1,19 @@
+## 2026-12-02 — Undersøgelse: hvorfor en erkendt epistemisk fejl blev gentaget i samme besvarelse
+
+Bjørn pegede på at min foregående besvarelse både erklærede fejlmønstret og gentog det: først «jeg kan påvise at logningen svigter i perioder», sidst «det jeg stadig ikke kan sige: om de 277 svar faktisk indeholdt flader». Undersøgelsen er adskilt fra DIL-eftermålingen og ændrer ikke promptarkitekturen.
+
+**1. Instrumentet målte det fladede felt, ikke kilden.** `chat_messages.content` er en fladet gengivelse (5.356 tegn i det undersøgte udsnit); `content_json` er den rå blokliste (97.009 tegn). Jeg talte fence-tags i `content` — en afledt repræsentation — og konkluderede om rådata. Målt i det rå felt for de 277 assistent-beskeder 29/11–1/12: `tool_use` 4.743, `tool_result` 4.743, `progress` 4.743, `text` 2.653, `thinking` 2.437, `tool_use_summary` 2.400, `video` 13, `skill_surface` 4, `file` 1. **Nul flade-blokke.** Konklusionen holdt — men ved et tilfælde, ikke fordi instrumentet kunne bære den.
+
+**2. `skill_surface` er ikke en flade.** De 4 blokke er skill-match (`code-review`, `fact-checker`, `markdown-helper`) gennem en anden renderer-vej end DIL. De er ikke bevis for flader produceret uden registrering.
+
+**3. Mekanismen fandtes, ramte plet, og fyrede ikke.** `decision_adherence_section()` skriver 3.095 tegn med 13 beslutninger, værste-først, loft 12 linjer. `dec_a861d0faf8bd` står i den ordret: «Mål aldrig et fravær, før jeg har bekræftet at det felt jeg filtrerer på faktisk findes i data — et nul fra et ikke-eksisterende felt er ikke et nul.» Den beskriver præcis den fejl der blev lavet, står i advisory-bånd (50 %), og forhindrede den ikke.
+
+**4. Det afgørende bevis findes ikke.** `agent_run_prompts` har 573 rækker, men kun for agent-kørsler (`run_id`, `assignment_id`, `agent_id`, `layer_digests_json`, `effective_text`). `visible_runs` har ingen prompt-kolonner. Der findes ingen persisteret sammensat prompt for en synlig chat-tur, så om gatens tekst var i konteksten kl. 06:34 kan ikke afgøres fra evidens — kun udledes af kodestien.
+
+**Dokumenteret vs. hypotese.** Dokumenteret: gaten er prosa (13 maksimer, intet spørgsmål, intet påkrævet output, ingen kontrolpost i det øjeblik konklusionen skrives), den ligger i advisory-bånd, og der findes ingen prompt-persistens for synlige ture. Hypotese, ikke dokumenteret: at en maksime beskriver fejlklassen men ikke binder til den konkrete måling undervejs, så intet tidspunkt findes hvor nogen spørger «hvilket felt målte du, og findes det i data?».
+
+**Ikke ændret:** promptarkitekturen, gaten og DIL-observationen. Bjørn bad om forståelse før flere regler.
+
 ## 2026-12-02 — Fix: sene runder (efter at svaret er begyndt) bærer tænkningen i den aktive linje
 
 Bjørns PWA-skærmbilleder viste tre efterladte linjer med en SEPARAT aktiv «Tænker»-linje under. Årsag: arbejde der kommer EFTER at svaret er begyndt (svar-banen, `sektionerFraSvar`) blev ikke grupperet efter rundeidentitet; min tidligere rettelse (0.6.471) dækkede kun arbejdsfoldens grupperer. Nu bruger svar-banen samme regler (`sektionerFraSvarEfterRundeidentitet`): linjen forankres ved rundens første kald, tænkning før kaldet bufres, den forrige linje bærer «Tænker». Tests reproducerer skærmbilledet (mutation røde-markerer begge).

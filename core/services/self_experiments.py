@@ -660,7 +660,32 @@ def generate_learning_curriculum(
                     in daekkede_noegler
                 )
             ]
+            # MÅLT 2/12-2026: `udækkede[-2:]` tog de to BAGERSTE poster, men
+            # frasorterede dem først BAGEFTER i `materialize` — og de to
+            # bagerste var systematisk ubrugelige: den ene allerede dækket
+            # (indeks 17), den anden `ukendt-fejl` (indeks 19). Begge blev
+            # kastet væk, `created` var 0, og posten på position 14
+            # (chart-gren) blev aldrig nået — gennem 6 kadence-kald i træk.
+            # Vinduet var altså ikke «de to nyeste», men «de to bagerste der
+            # overhovedet ikke kan bruges».
+            #
+            # Rettelsen: kan de to bagerste ikke materialiseres (ukendt-fejl
+            # er en skraldespand, se `materialize`), så flyt vinduet nedad
+            # indtil det rummer noget brugbart. Er ALT ukendt-fejl, bevares
+            # den gamle adfærd — så en tom pulje ikke melder «intet at lave»
+            # når der faktisk er poster, blot uklassificerbare.
             udvalgte = udækkede[-2:]
+            if udvalgte and all(
+                normaliser_fejl_til_domaene(m) == UKENDT_FEJL_DOMAENE
+                for m in udvalgte
+            ):
+                brugbare = [
+                    m
+                    for m in udækkede
+                    if normaliser_fejl_til_domaene(m) != UKENDT_FEJL_DOMAENE
+                ]
+                if brugbare:
+                    udvalgte = brugbare[-2:]
             if len(mistakes) > len(udvalgte):
                 logger.info(
                     "curriculum: valgte %d udækkede fejlposter af %d "

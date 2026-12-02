@@ -315,6 +315,52 @@ def test_succeeded_goal_bliver_dedupet_mens_naeste_post_i_domaenet_faar_en_task(
     assert anden_task["scope"] == "slutter-uden-evidens"
 
 
+def test_vinduet_springer_ukendt_fejl_over_naar_det_er_de_to_bagerste(
+    isolated_runtime,
+):
+    """De to bagerste poster må ikke begge være ubrugelige.
+
+    Målt 2/12-2026: `udækkede[-2:]` tog de to bagerste, og i produktion var
+    de systematisk ubrugelige — den ene allerede dækket, den anden
+    ``ukendt-fejl`` (som ``materialize`` kaster væk). Resultatet var
+    ``created: 0`` gennem seks kadence-kald, mens posten på position 14
+    (chart-gren) aldrig blev nået.
+
+    Testen bruger FIRE poster, så ``[-2:]`` og et nedadgledet vindue giver
+    forskellige svar. Den tidligere test med to poster kunne ikke skelne dem.
+    """
+    from core.services.self_experiments import materialize_learning_curriculum_tasks
+
+    brugbar_1 = (
+        "Sluttede med at opliste hvad der stadig skal verificeres, i stedet "
+        "for at have lagt den faktiske måling frem."
+    )
+    brugbar_2 = (
+        "Sluttede med at konstatere at mobilens chart-gren kun læser "
+        "raw.labels, i stedet for at rette den konkrete datavej."
+    )
+    # De to bagerste er ubrugelige: ukendt-fejl kastes væk i materialize.
+    ukendt_1 = "Konkluderede at `runtimeBlokke={paced}` mistede information."
+    ukendt_2 = "Konkluderede at der slet ikke findes noget mode-tag."
+    isolated_runtime.db.upsert_cognitive_personality_vector(
+        confidence_by_domain=json.dumps({}),
+        recurring_mistakes=json.dumps(
+            [brugbar_1, brugbar_2, ukendt_1, ukendt_2]
+        ),
+    )
+
+    ud = materialize_learning_curriculum_tasks(limit=2)
+    assert int(ud["created"]) >= 1, (
+        "vinduet pegede på to ukendt-fejl-poster og kastede begge væk — "
+        "det skal glide nedad til noget der kan materialiseres"
+    )
+    goals = {
+        str(isolated_runtime.db.get_runtime_task(tid)["goal"])
+        for tid in ud["task_ids"]
+    }
+    assert f"Undgå: {brugbar_2}" in goals
+
+
 # ── Dedupen er tidsbaseret, ikke evig (1/12-2026) ──────────────────────────────
 
 

@@ -1224,3 +1224,12 @@ Genstarten kørte 18:08:45/18:08:46 efter `294b4d1a0`; begge moduler er nu samme
 - **Verification:** 14 new discriminating controls, 72 neighbouring tests, 56 transport tests. Negative control: reinstating the old behaviour fails the shared-session and no-principal controls.
 - **Measured: no existing client uses this surface.** `jarvis_chat` has 0 calls in the entire event history; Claude's config lists only `claude-mem:mcp-search`, Codex's only `node_repl`. Nothing is migrated and nothing is regressed.
 - **Still open in A3:** re-validation during execution (not only at hand-over), the initiator/delegator/executor split in Event Lineage, and revocation semantics under a live session.
+
+### Deployment verification of the principal mandate (2/12-2026)
+
+- **Live in the running process.** Both services restarted 19:57:40 on HEAD `61c6e0a6a`; `mcp_server.py` and `principal_mandate.py` were written 19:54:46, so the running process holds the new contract. Measured through the real transport with tokens minted in memory — nothing written to the auth store.
+- **Guest `jarvis_chat`:** denied, `ToolError: rolle «guest» må ikke kalde «jarvis_chat»`; persisted `tool.mcp_denied` with `principal=999999999999999999 role=guest state=denied stage=capability`.
+- **Member `jarvis_chat`:** denied at the **capability gate**, not the mandate — `chat.run` is not in `ROLE_CAPABILITIES["member"]`. The mandate's `ask` authority for Mikkel is correct but unreachable through this tool today. Not a regression: the classification dates from `928aee959`, which states the gate closes member, guest and partner.
+- **Concurrency:** member and guest calling simultaneously produced two rows with distinct principals — no context inheritance.
+- **No positive control through the live transport.** Every test naming `jarvis_chat` asserts denial; an owner call would start a real run and spend real tokens. The mandate's allow path is verified by unit tests only, and the tool has 0 calls in the entire event history.
+- **Still open in A3:** re-validation during execution, the initiator/delegator/executor split in Event Lineage, and revocation semantics under a live session.

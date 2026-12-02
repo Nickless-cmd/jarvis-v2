@@ -378,9 +378,9 @@ _Execute Git commits with canonical attribution and no staging side effects._
 | function | `_besked_afveg` | `(root, *, sendt, timeout)` | Staar der i repoet det vi bad om? Tom streng = ingen afvigelse fundet. | [src](../../../core/services/attributed_git_commit.py#L58) |
 | function | `normalize_repo_path` | `(path, *, repo=…)` | Normalize a user/tool path into a clean repo-relative POSIX path. | [src](../../../core/services/attributed_git_commit.py#L105) |
 | function | `validate_explicit_paths` | `(paths, *, repo=…)` | Validate explicit file paths for shared-worktree commit safety. | [src](../../../core/services/attributed_git_commit.py#L124) |
-| function | `foreign_staged_paths` | `(repo, selected, *, timeout=…)` | Return paths currently staged in the index outside ``selected``. | [src](../../../core/services/attributed_git_commit.py#L163) |
-| function | `_verify_staged_paths` | `(repo, paths, *, timeout)` | — | [src](../../../core/services/attributed_git_commit.py#L186) |
-| function | `commit_with_attribution` | `(*, repo, message, attribution, paths=…, author=…, timeout=…, amend=…)` | Commit already-staged content with canonical audit trailers. | [src](../../../core/services/attributed_git_commit.py#L209) |
+| function | `foreign_staged_paths` | `(repo, selected, *, timeout=…)` | Return paths currently staged in the index outside ``selected``. | [src](../../../core/services/attributed_git_commit.py#L176) |
+| function | `_verify_staged_paths` | `(repo, paths, *, timeout)` | — | [src](../../../core/services/attributed_git_commit.py#L199) |
+| function | `commit_with_attribution` | `(*, repo, message, attribution, paths=…, author=…, timeout=…, amend=…)` | Commit already-staged content with canonical audit trailers. | [src](../../../core/services/attributed_git_commit.py#L222) |
 
 ## `core/services/auth_profile_scan.py`
 _Shared scanner for multi-profile provider auth slots._

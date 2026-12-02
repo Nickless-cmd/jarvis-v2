@@ -128,26 +128,39 @@ def validate_explicit_paths(
 ) -> tuple[tuple[str, ...], str]:
     """Validate explicit file paths for shared-worktree commit safety.
 
-    Rejects empty selections and blanket pathspecs (``.``, ``*``, ``-A``,
-    ``--all``) that would sweep another concurrent session's uncommitted work
-    into this commit (measured 2026-12-02 in commit ``ec0b71186``).
+    Rejects empty selections, directories, git pathspec magic (``:(...)``),
+    and blanket pathspecs (``.``, ``*``, ``-A``, ``--all``) that would sweep
+    another concurrent session's uncommitted work into this commit (measured
+    2026-12-02 in commit ``ec0b71186``).
     """
     normalized: list[str] = []
     seen: set[str] = set()
+    repo_root = Path(repo).resolve() if repo is not None else None
     for raw in paths:
         token = str(raw or "").strip()
         if not token:
             continue
-        if token in _BLANKET_PATHSPECS or token.startswith("-"):
+        if token in _BLANKET_PATHSPECS or token.startswith("-") or token.startswith(":("):
             return (), (
                 f"blanket or flag pathspec {token!r} is forbidden — pass explicit "
                 "file paths so another session's files cannot be swept into this commit"
             )
         norm = normalize_repo_path(token, repo=repo)
-        if not norm or norm in _BLANKET_PATHSPECS or any(ch in norm for ch in ("*", "?", "[")):
+        if (
+            not norm
+            or norm in _BLANKET_PATHSPECS
+            or norm.startswith(":(")
+            or any(ch in norm for ch in ("*", "?", "["))
+        ):
             return (), (
                 f"blanket or wildcard pathspec {token!r} is forbidden — pass explicit "
                 "file paths so another session's files cannot be swept into this commit"
+            )
+        if repo_root is not None and (repo_root / norm).is_dir():
+            return (), (
+                f"directory pathspec {token!r} is forbidden — pass explicit "
+                "file paths so another session's files in that directory cannot be "
+                "staged or committed"
             )
         if norm not in seen:
             seen.add(norm)

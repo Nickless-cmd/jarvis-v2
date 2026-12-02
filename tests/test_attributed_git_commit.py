@@ -401,3 +401,25 @@ def test_agent_commit_with_explicit_path_leaves_foreign_staged_file_out_and_warn
     assert _git(git_repo, "diff", "--cached", "--name-only").stdout.split() == ["two.py"]
     assert "ADVARSEL" in result.note
     assert "two.py" in result.note
+
+
+def test_validate_explicit_paths_rejects_directories_and_pathspec_magic(git_repo: Path) -> None:
+    """Mappestier og git pathspec-magic må afvises før staging i et delt arbejdstræ."""
+    from core.services.attributed_git_commit import validate_explicit_paths
+
+    sub = git_repo / "pkg"
+    sub.mkdir()
+    (sub / "a.py").write_text("a = 1\n")
+
+    selected, err = validate_explicit_paths(("pkg",), repo=git_repo)
+    assert selected == ()
+    assert "directory pathspec" in err
+
+    selected_magic, err_magic = validate_explicit_paths((":(top)one.py",), repo=git_repo)
+    assert selected_magic == ()
+    assert "forbidden" in err_magic
+
+    ok_selected, ok_err = validate_explicit_paths(("pkg/a.py",), repo=git_repo)
+    assert ok_err == ""
+    assert ok_selected == ("pkg/a.py",)
+

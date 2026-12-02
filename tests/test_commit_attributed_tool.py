@@ -231,3 +231,33 @@ def test_advarsel_naar_valgte_filer_ikke_matcher_sessionens_egne_aendringer(tmp_
     assert res.get("unmatched_session_paths") == ["mcp_capabilities.py"]
     assert any("mcp_capabilities.py" in w for w in res.get("warnings", []))
     assert "ADVARSEL" in res.get("text", "")
+
+
+def test_mappe_pathspec_og_git_magic_afvises_foer_git_add_saa_andens_fil_ikke_stages(tmp_path):
+    """En mappesti som `sub` eller git pathspec-magic (`:(top)...`) må afvises
+    FØR `git add`, ellers stager `git add -- sub` en anden sessions ucommitterede
+    filer i mappen som sideeffekt i det delte indeks."""
+    r = _init_committed_repo(tmp_path)
+    sub = r / "sub"
+    sub.mkdir()
+    (sub / "mine.py").write_text("base\n", encoding="utf-8")
+    (sub / "other_session.py").write_text("base\n", encoding="utf-8")
+    _git(r, "add", "sub/mine.py", "sub/other_session.py")
+    _git(r, "commit", "-qm", "add sub files")
+    head_before = _git(r, "rev-parse", "HEAD").stdout.strip()
+
+    # Session A redigerer sub/mine.py; Session B redigerer sub/other_session.py.
+    (sub / "mine.py").write_text("session A\n", encoding="utf-8")
+    (sub / "other_session.py").write_text("session B unfinished\n", encoding="utf-8")
+
+    # Mappe-pathspec må afvises FØR staging — indekset skal forblive helt tomt.
+    for bad_spec in (["sub"], ["sub/"], [":(top)sub/mine.py"]):
+        res = _exec_commit_attributed(
+            {"message": "fix: only mine", "files": bad_spec, "repo": str(r)}
+        )
+        assert res["status"] == "error", f"{bad_spec!r} skulle afvises: {res}"
+        assert _git(r, "rev-parse", "HEAD").stdout.strip() == head_before
+        assert _git(r, "diff", "--cached", "--name-only").stdout.strip() == "", (
+            f"{bad_spec!r} forurenede indekset med staged filer!"
+        )
+

@@ -10,6 +10,17 @@ from __future__ import annotations
 import json
 
 
+def _curriculum_goal_for_domain(domain: str) -> str:
+    """Returnér kandidatens konkrete goal til dedup-fixtures."""
+    from core.services.self_experiments import generate_learning_curriculum
+
+    candidates = generate_learning_curriculum().get("candidates") or []
+    item = next(
+        candidate for candidate in candidates if candidate.get("domain") == domain
+    )
+    return str(item.get("suggestion") or item.get("focus") or "")
+
+
 def test_laeringsplanen_bliver_til_en_opgave_med_ophav(isolated_runtime):
     isolated_runtime.db.upsert_cognitive_personality_vector(
         confidence_by_domain=json.dumps({"repo_reasoning": 0.2, "planning": 0.35}),
@@ -262,6 +273,48 @@ def test_planen_gaar_videre_til_naeste_kandidat_naar_de_svageste_er_i_koeen(
     assert scopes == {"vision capability analysis", "godkendelses- og kortanalyse"}
 
 
+def test_succeeded_goal_bliver_dedupet_mens_naeste_post_i_domaenet_faar_en_task(
+    isolated_runtime,
+):
+    """En afsluttet task frigiver ikke straks samme goal ved næste kadence.
+
+    Målt 2/12-2026: task 7446 og 7450 var byte-identiske, fordi dedupen kun
+    læste ``queued``/``running``. Begge nyeste fejlposter havde samtidig
+    domænet ``slutter-uden-evidens``, så domænenøglen lod den første sulte den
+    nyere chart-post. Et afsluttet goal skal blokere sig selv i 24 timer, men
+    ikke en anden konkret fejlpost i samme domæne.
+    """
+    from core.services import runtime_tasks
+    from core.services.self_experiments import materialize_learning_curriculum_tasks
+
+    foerste_post = (
+        "Sluttede med at henvise til at CI-fejlene hentes nu, i stedet for at "
+        "have lagt den faktiske fejludskrift frem."
+    )
+    chart_post = (
+        "Sluttede med at konstatere at mobilens chart-gren kun læser "
+        "raw.labels, i stedet for at rette den konkrete datavej."
+    )
+    isolated_runtime.db.upsert_cognitive_personality_vector(
+        confidence_by_domain=json.dumps({}),
+        recurring_mistakes=json.dumps([foerste_post, chart_post]),
+    )
+
+    foerste = materialize_learning_curriculum_tasks(limit=1)
+    assert int(foerste["created"]) == 1
+    foerste_task = isolated_runtime.db.get_runtime_task(str(foerste["task_ids"][0]))
+    assert foerste_task["goal"] == f"Undgå: {foerste_post}"
+
+    runtime_tasks.update_task(str(foerste_task["task_id"]), status="succeeded")
+    anden = materialize_learning_curriculum_tasks(limit=1)
+
+    assert int(anden["created"]) == 1
+    anden_task = isolated_runtime.db.get_runtime_task(str(anden["task_ids"][0]))
+    assert anden_task["goal"] == f"Undgå: {chart_post}"
+    assert anden_task["goal"] != foerste_task["goal"]
+    assert anden_task["scope"] == "slutter-uden-evidens"
+
+
 # ── Dedupen er tidsbaseret, ikke evig (1/12-2026) ──────────────────────────────
 
 
@@ -286,13 +339,13 @@ def test_dedup_blokerer_ikke_domaenet_for_evigt(isolated_runtime):
 
     nu = datetime.now(UTC)
     gammel = nu - timedelta(seconds=SE.CURRICULUM_DEDUP_WINDOW_SECONDS + 3600)
-    # En død kø-række på domænet — ældre end vinduet.
+    # En død kø-række med præcis samme goal — ældre end vinduet.
     isolated_runtime.db.create_runtime_task(
         task_id="task-gammel-abc",
         kind="curriculum-focus",
         origin="heartbeat:curriculum",
         status="queued",
-        goal="Bliv bedre til desk render capabilities",
+        goal=_curriculum_goal_for_domain("desk render capabilities"),
         scope="desk render capabilities",
         priority="medium",
         created_at=gammel.isoformat(),
@@ -306,8 +359,8 @@ def test_dedup_blokerer_ikke_domaenet_for_evigt(isolated_runtime):
     )
 
 
-def test_dedup_blokerer_stadig_et_friskt_domaene(isolated_runtime):
-    """En curriculum-focus-task NYERE end vinduet blokerer stadig sit domæne."""
+def test_dedup_blokerer_stadig_et_friskt_goal(isolated_runtime):
+    """En curriculum-focus-task NYERE end vinduet blokerer stadig samme goal."""
     from datetime import UTC, datetime, timedelta
 
     import core.services.self_experiments as SE
@@ -326,7 +379,7 @@ def test_dedup_blokerer_stadig_et_friskt_domaene(isolated_runtime):
         kind="curriculum-focus",
         origin="heartbeat:curriculum",
         status="queued",
-        goal="Bliv bedre til desk render capabilities",
+        goal=_curriculum_goal_for_domain("desk render capabilities"),
         scope="desk render capabilities",
         priority="medium",
         created_at=frisk.isoformat(),
@@ -335,7 +388,7 @@ def test_dedup_blokerer_stadig_et_friskt_domaene(isolated_runtime):
 
     ud = materialize_learning_curriculum_tasks(limit=3, now=nu)
     assert int(ud["created"]) == 0, (
-        "en task yngre end vinduet skal blokere domænet, ellers materialiserer "
+        "en task yngre end vinduet skal blokere goalet, ellers materialiserer "
         "kadencen dubletter hver time"
     )
 
@@ -366,7 +419,7 @@ def test_dedup_blokerer_en_aktiv_running_task_uanset_alder(isolated_runtime):
         kind="curriculum-focus",
         origin="heartbeat:curriculum",
         status="queued",
-        goal="Bliv bedre til desk render capabilities",
+        goal=_curriculum_goal_for_domain("desk render capabilities"),
         scope="desk render capabilities",
         priority="medium",
         created_at=gammel.isoformat(),
@@ -410,7 +463,7 @@ def test_dedup_blokerer_ikke_en_running_task_med_udloebet_lease(isolated_runtime
         kind="curriculum-focus",
         origin="heartbeat:curriculum",
         status="queued",
-        goal="Bliv bedre til desk render capabilities",
+        goal=_curriculum_goal_for_domain("desk render capabilities"),
         scope="desk render capabilities",
         priority="medium",
         created_at=gammel.isoformat(),
@@ -637,8 +690,11 @@ def test_materialiseret_scope_er_kategori_ikke_raa_saetning(isolated_runtime):
     from core.services.self_experiments import materialize_learning_curriculum_tasks
 
     ud = materialize_learning_curriculum_tasks(limit=3)
-    scopes = [str(isolated_runtime.db.get_runtime_task(t)["scope"]) for t in ud["task_ids"]]
-    assert scopes == ["afbryder-midt-i-saetning"]  # to sætninger → ét domæne, dedupet
+    scopes = [
+        str(isolated_runtime.db.get_runtime_task(t)["scope"])
+        for t in ud["task_ids"]
+    ]
+    assert scopes == ["afbryder-midt-i-saetning", "afbryder-midt-i-saetning"]
 
 
 # ── Curriculum paa fast kadence, uafhaengigt af action-vaelgeren (20/11-2026) ──

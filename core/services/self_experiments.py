@@ -7,6 +7,7 @@ Jarvis consciously runs experiments on himself:
 
 from __future__ import annotations
 
+import hashlib
 import json
 import logging
 import re
@@ -842,14 +843,17 @@ def materialize_learning_curriculum_tasks(
     nu = now or datetime.now(UTC)
     if nu.tzinfo is None:
         nu = nu.replace(tzinfo=UTC)
-    existing_tasks = runtime_tasks.list_tasks(status="queued", limit=40) + runtime_tasks.list_tasks(
-        status="running", limit=40
-    )
+    # En gennemført task er stadig materialiseret arbejde. Da scannet kun tog
+    # queued/running, frigav `succeeded` straks nøglen, og næste times kadence
+    # oprettede samme goal igen. Hent alle livscyklustilstande for denne kind;
+    # friskhedsfilteret nedenfor afgrænser historikken til 24 timer. 5.000 er
+    # langt over vinduets normale maksimum (3/time = 72), men holder DB-API'ens
+    # eksplicitte sikkerhedsloft.
+    existing_tasks = runtime_tasks.list_tasks(kind="curriculum-focus", limit=5_000)
     existing_keys = {
-        _curriculum_focus_key(str(task.get("scope") or task.get("goal") or ""))
+        _curriculum_focus_key(str(task.get("goal") or ""))
         for task in existing_tasks
-        if str(task.get("kind") or "") == "curriculum-focus"
-        and _task_er_frisk_nok(task, nu)
+        if _task_er_frisk_nok(task, nu)
     }
 
     created_items: list[dict[str, object]] = []
@@ -865,25 +869,29 @@ def materialize_learning_curriculum_tasks(
     # Maalt 20/11-2026: 175 domaener under 0,5, og 5 curriculum-focus-tasker
     # stod fast i `queued` — planen var et fast punkt.
     # Nu frasorteres FOERST; limit klipper i det der faktisk er tilbage.
-    ready: list[dict[str, object]] = []
+    ready: list[tuple[dict[str, object], str]] = []
     for item in items:
-        focus_key = _curriculum_focus_key(_item_domaene(item))
+        task_goal = _klip_ord_graense(
+            str(item.get("suggestion") or item.get("focus") or "").strip(),
+            600,
+            marker=" … [afkortet]",
+        )
+        focus_key = _curriculum_focus_key(task_goal)
         # «ukendt-fejl» er en ikke-maalbar skraldespand (flere forskellige fejl
         # under samme nøgle) — en task paa den lofter/saenker ingenting
         # meningsfuldt i confidence_by_domain og optog de to oeverste pladser.
         if (
             not focus_key
-            or focus_key == UKENDT_FEJL_DOMAENE
+            or _item_domaene(item) == UKENDT_FEJL_DOMAENE
             or focus_key in existing_keys
         ):
             skipped += 1
             continue
         existing_keys.add(focus_key)
-        ready.append(item)
+        ready.append((item, task_goal))
 
-    for item in ready[: max(limit, 1)]:
+    for item, task_goal in ready[: max(limit, 1)]:
         focus = str(item.get("focus") or "").strip()
-        suggestion = str(item.get("suggestion") or focus).strip()
         priority = _curriculum_priority(float(item.get("priority") or 0.0))
         task = runtime_tasks.create_task(
             kind="curriculum-focus",
@@ -891,7 +899,7 @@ def materialize_learning_curriculum_tasks(
             # tegn), så målet blev halvt to steder i træk. Nu bærer `goal` hele
             # teksten, og et eventuelt klip ER markeret — et klippet mål der ser
             # komplet ud er samme fejlklasse som det klippede preview.
-            goal=_klip_ord_graense(suggestion, 600, marker=" … [afkortet]"),
+            goal=task_goal,
             origin=origin,
             # scope er DOMÆNENØGLEN som koblingen løfter/sænker i
             # confidence_by_domain — aldrig den rå fejlbeskrivelse.
@@ -1089,7 +1097,10 @@ def _item_domaene(item: dict[str, object]) -> str:
 
 
 def _curriculum_focus_key(value: str) -> str:
-    return " ".join(value.lower().split())[:120]
+    normalized = " ".join(value.lower().split())
+    if not normalized:
+        return ""
+    return hashlib.sha256(normalized.encode("utf-8")).hexdigest()
 
 
 def _task_er_frisk_nok(task: dict[str, object], nu: datetime) -> bool:

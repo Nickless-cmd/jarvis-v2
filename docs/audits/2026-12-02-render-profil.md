@@ -39,3 +39,24 @@ Metode og rå-scripts: `docs/audits/data/2026-12-02-app-profil/` (`profil.mjs` f
 2. Flyt shimmer og ikon-glimt til compositoren (`transform`/`opacity` på et overlay i stedet for `background-position`/`mask-position`): fjerner de fleste af 78 paints/s.
 3. Fjern fill fra de færdige indgangsanimationer (`rv-code-runde-ind`) og delegér hændelser på `msg-action-btn`/`ref-link` (39k lyttere).
 4. Find allokeringen pr. frame bag de 220 GC'er/s (mistanke: pacing-hooken og rundemodellen genskaber objekter hver frame); mål med allokeringsprofilen før noget ændres.
+
+## 5. Virtualisering af historikken (0.6.482, målt i den rigtige app)
+
+`lib/vindueretHistorik.ts` + `components/code/VisAeldre.tsx` (Code Mode): kun de seneste 60 beskeder monteres; ældre hentes ind 40 ad gangen når man ruller mod toppen (IntersectionObserver, 800 px luft) eller klikker «Vis ældre beskeder (N)». Vinduet er forankret i halen, men toppen fastholdes når man har udvidet; skift af samtale nulstiller; rullepositionen holdes ved at justere `scrollTop` med forskellen i `scrollHeight`. Rail-hop til en ældre besked monterer den først (`sikrRendering`). `content-visibility` er beholdt som fald. Chat Mode er ikke ændret.
+
+Målt i Electron-appen på Bjørns profil, samme samtale (485 beskeder), skift til samtalen:
+
+| | før | efter |
+|---|---|---|
+| beskeder monteret | 483 | 60 (425 skjulte) |
+| DOM-noder | 69.733 | 9.485 |
+| SVG-elementer | 9.333 | 1.222 |
+| JS-lyttere | 39.366 | 2.448 |
+| JS-heap | 555 MB | 111 MB |
+| længste hovedtråds-opgave | 993 ms | ingen over 50 ms |
+| script ved indlæsning | 2,8 s | 0,16 s |
+| første beskeder synlige | ca. 3 s (genindlæsning) | 576 ms (skift) |
+
+Rullepositionen ved udvidelse: 0 px drift (to målinger, én med 1.611 px forskydning). «Rul til toppen» henter alt ind i én omgang (146 af 146); rail-hop til den ældste besked monterer samtalen og lander på den. Når alt er hentet ind, er omkostningen den gamle (32.000 noder i 146-beskeders-samtalen).
+
+**Konsekvenser og forbehold:** browserens indbyggede søgning (Ctrl+F) finder kun monterede beskeder; ældre skal hentes ind først (rul op eller klik). Rail og StickyPrompt arbejder på de monterede beskeder (rail-hop monterer selv). Mobil/PWA (<700 px) har ikke `content-visibility`, så vinduet betyder mest dér. Chat Mode (ChatView) har samme lange-samtale-problem og er ikke taget.

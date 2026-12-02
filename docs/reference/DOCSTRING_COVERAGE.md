@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 10785/19557 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 10795/19567 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -28,7 +28,7 @@ Generated from source. 10785/19557 functions/methods documented (55%). The list 
 | `core.memory` | 55 | 142 | 38% |
 | `core.plugins` | 6 | 9 | 66% |
 | `core.runtime` | 942 | 1660 | 56% |
-| `core.services` | 7241 | 13264 | 54% |
+| `core.services` | 7245 | 13268 | 54% |
 | `core.services.decision_triggers` | 3 | 6 | 50% |
 | `core.services.nexus_events` | 19 | 46 | 41% |
 | `core.services.prompt_sections` | 152 | 235 | 64% |
@@ -36,7 +36,7 @@ Generated from source. 10785/19557 functions/methods documented (55%). The list 
 | `core.services.visible_runs_sections` | 29 | 45 | 64% |
 | `core.skills` | 0 | 0 | 0% |
 | `core.skills.voice` | 39 | 49 | 79% |
-| `core.tools` | 663 | 1262 | 52% |
+| `core.tools` | 669 | 1268 | 52% |
 | `core.tools.agent_dispatch_tool` | 0 | 1 | 0% |
 | `core.tools.claude_dispatch` | 10 | 37 | 27% |
 | `core.undo` | 2 | 18 | 11% |
@@ -1335,10 +1335,10 @@ Generated from source. 10785/19557 functions/methods documented (55%). The list 
 - `core/services/ghost_networks.py` :: `build_ghost_networks_surface` (L184)
 - `core/services/ghost_networks.py` :: `format_ghost_for_prompt` (L175)
 - `core/services/ghost_networks.py` :: `reset_ghost_networks` (L180)
-- `core/services/git_actions.py` :: `commit_all` (L260)
-- `core/services/git_actions.py` :: `commit_all_container` (L47)
-- `core/services/git_actions.py` :: `commit_all_workstation` (L242)
-- `core/services/git_actions.py` :: `parse_owner_repo` (L272)
+- `core/services/git_actions.py` :: `commit_all` (L353)
+- `core/services/git_actions.py` :: `commit_all_container` (L61)
+- `core/services/git_actions.py` :: `commit_all_workstation` (L335)
+- `core/services/git_actions.py` :: `parse_owner_repo` (L365)
 - `core/services/gmail_connector.py` :: `list_inbox` (L296)
 - `core/services/gmail_connector.py` :: `search` (L290)
 - `core/services/goal_signal_tracking.py` :: `build_runtime_goal_signal_surface` (L101)

@@ -347,3 +347,79 @@ def test_merge_rejects_an_incomplete_path_selection(git_repo: Path) -> None:
     assert result.returncode == 2
     assert 'complete staged index' in result.stderr
     assert _git(git_repo, 'rev-parse', '-q', '--verify', 'MERGE_HEAD').returncode == 0
+
+
+def test_agent_commit_without_explicit_paths_is_rejected(git_repo: Path) -> None:
+    """Samtidig session (Codex/Claude/agy) der kalder wrapperen uden --path må
+    ikke kunne sluge en anden sessions allerede staged fil."""
+    (git_repo / "one.py").write_text("session A\n")
+    (git_repo / "two.py").write_text("session B\n")
+    _git(git_repo, "add", "one.py", "two.py")
+    head_before = _git(git_repo, "rev-parse", "HEAD").stdout.strip()
+
+    script = Path(__file__).resolve().parents[1] / "scripts" / "commit_with_attribution.py"
+    result = subprocess.run(
+        [
+            sys.executable,
+            str(script),
+            "--repo", str(git_repo),
+            "--message", "fix: missing path",
+            "--actor", "codex",
+            "--run-id", "task-no-path",
+            "--session-id", "none",
+            "--origin", "interactive",
+            "--approved-by", "bjorn",
+        ],
+        capture_output=True,
+        text=True,
+    )
+
+    assert result.returncode == 2
+    assert "explicit --path is required" in result.stderr
+    assert _git(git_repo, "rev-parse", "HEAD").stdout.strip() == head_before
+
+
+def test_agent_commit_with_explicit_path_leaves_foreign_staged_file_out_and_warns(
+    git_repo: Path,
+) -> None:
+    """Når en anden session allerede har staged `two.py`, committer `--path one.py`
+    kun `one.py`, efterlader `two.py` staged, og udsender en ADVARSEL."""
+    (git_repo / "one.py").write_text("session A\n")
+    (git_repo / "two.py").write_text("session B\n")
+    _git(git_repo, "add", "one.py", "two.py")
+
+    result = commit_with_attribution(
+        repo=git_repo,
+        message="fix: only one",
+        attribution=_attribution(),
+        paths=("one.py",),
+    )
+
+    assert result.returncode == 0, result.stderr
+    committed = _git(git_repo, "show", "--name-only", "--format=", "HEAD").stdout.split()
+    assert committed == ["one.py"]
+    assert _git(git_repo, "diff", "--cached", "--name-only").stdout.split() == ["two.py"]
+    assert "ADVARSEL" in result.note
+    assert "two.py" in result.note
+
+
+def test_validate_explicit_paths_rejects_directories_and_pathspec_magic(git_repo: Path) -> None:
+    """Mappestier og git pathspec-magic må afvises før staging i et delt arbejdstræ."""
+    from core.services.attributed_git_commit import validate_explicit_paths
+
+    sub = git_repo / "pkg"
+    sub.mkdir()
+    (sub / "a.py").write_text("a = 1\n")
+
+    selected, err = validate_explicit_paths(("pkg",), repo=git_repo)
+    assert selected == ()
+    assert "directory pathspec" in err
+
+    selected_magic, err_magic = validate_explicit_paths((":(top)one.py",), repo=git_repo)
+    assert selected_magic == ()
+    assert "forbidden" in err_magic
+
+    ok_selected, ok_err = validate_explicit_paths(("pkg/a.py",), repo=git_repo)
+    assert ok_err == ""
+    assert ok_selected == ("pkg/a.py",)
+

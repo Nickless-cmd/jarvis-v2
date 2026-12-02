@@ -237,7 +237,8 @@ _TOOL_SURFACES: dict[str, tuple[str, str]] = {
     ),
     "interactive": (
         "vis_widget",
-        "brugeren skal kunne trykke, sortere eller regne på indholdet",
+        "brugeren skal kunne sortere, filtrere eller regne på DATA — ikke flytte en "
+        "kontrol der driver en tegnet figur (det er scene)",
     ),
 }
 

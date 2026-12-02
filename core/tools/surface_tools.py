@@ -186,9 +186,12 @@ SURFACE_TOOL_DEFINITIONS: list[dict[str, Any]] = [
                             "shared axes. sequence = ordered steps. scan_numbers = independent key "
                             "figures. choose = actionable options. locate = a concrete place. "
                             "warn = exactly one risk. numbers = figures whose SHAPE is the point "
-                            "(a trend, a before/after). flow = structure or process. interactive = "
-                            "the reader must click, sort or calculate. adjust = the reader must "
-                            "move a control and watch geometry change."
+                            "(a trend, a before/after). flow = structure or process. adjust = a FIGURE "
+                            "whose shape, size or colour is driven by a control the reader moves "
+                            "(a slider that grows a bar, shifts a hue) — rendered locally, no "
+                            "server round-trip, use this whenever the answer IS the geometry. "
+                            "interactive = a DATA widget the reader manipulates — sort a table, "
+                            "filter rows, calculate on inputs — never for a drawn figure."
                         ),
                     },
                     "antal": {

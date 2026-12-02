@@ -43,3 +43,108 @@ def test_runtime_invocation_boundary_resets_content_role_without_moving_partial_
     assert [(b.get('text'), b.get('phase')) for b in blocks if b['type'] == 'text'] == [
         ('Answer A.', 'final_answer'), ('Next synthesis.', 'commentary'), ('Answer B.', 'final_answer')]
     assert blocks[2]['id'] == 'b'
+
+
+_SVAR_A = (
+    "Tre ting er leveret, og den vigtigste af dem var ikke den du bad om — det var den du "
+    "ikke bad om. Mobilen har html-typen nu, og parser og renderer kendte den ikke, saa en "
+    "flade der virkede i Desk forsvandt paa telefonen. Grenen kalder WidgetFlade — den "
+    "sandkasse der allerede findes der, med serverens CSP og originWhitelist. Jeg byggede "
+    "ikke en anden vej; jeg kaldte den der var maalt. Prompten instruerer den nu."
+)
+_SVAR_B = _SVAR_A.replace(
+    "Prompten instruerer den nu.",
+    "Prompten instruerer den nu, og baggrunden er et krav jeg laeser hver tur.",
+)
+
+
+def test_dublet_observer_taeller_men_bevarer_begge_svar(monkeypatch, tmp_path):
+    """Vagten maaler, den sletter intet: begge blokke skal staa tilbage."""
+    import json as _json
+    from core.services import visible_svar_dublet_taeller as taeller
+
+    log = tmp_path / "svar_dublet.jsonl"
+    monkeypatch.setattr(taeller, "_LOG_PATH", log)
+    monkeypatch.setattr(taeller, "_dag_cache", None)
+    monkeypatch.setattr(taeller, "_sidste_signatur", None)
+
+    from core.services.visible_content_phases import WorkContentProjection
+
+    c = WorkContentProjection()
+    c.round_key = "visible-abc123:round:1"
+    c.add_text("[[jarvis:answer]]" + _SVAR_A)
+    c.start_round()
+    c.round_key = "visible-abc123:round:3"
+    c.add_text("[[jarvis:answer]]" + _SVAR_B)
+
+    blocks = c.snapshot()
+    tekster = [b["text"] for b in blocks if b.get("type") == "text"]
+    assert tekster == [_SVAR_A, _SVAR_B], "observatoeren maa ikke fjerne en blok"
+
+    linjer = [l for l in log.read_text(encoding="utf-8").splitlines() if l.strip()]
+    assert len(linjer) == 1
+    post = _json.loads(linjer[0])
+    assert post["antal"] == 2
+    assert post["run_id"] == "visible-abc123"
+
+
+def test_dublet_observer_skriver_ikke_ved_et_enkelt_svar(monkeypatch, tmp_path):
+    from core.services import visible_svar_dublet_taeller as taeller
+
+    log = tmp_path / "svar_dublet.jsonl"
+    monkeypatch.setattr(taeller, "_LOG_PATH", log)
+    monkeypatch.setattr(taeller, "_dag_cache", None)
+    monkeypatch.setattr(taeller, "_sidste_signatur", None)
+
+    from core.services.visible_content_phases import WorkContentProjection
+
+    c = WorkContentProjection()
+    c.round_key = "visible-ensvar:round:1"
+    c.add_text("[[jarvis:answer]]" + _SVAR_A)
+    c.snapshot()
+
+    assert not log.exists() or not log.read_text(encoding="utf-8").strip()
+
+
+def test_dublet_observer_ignorerer_korte_gentagelser(monkeypatch, tmp_path):
+    """«Nu koerer jeg testene» to gange er tale, ikke et gentaget svar."""
+    from core.services import visible_svar_dublet_taeller as taeller
+
+    log = tmp_path / "svar_dublet.jsonl"
+    monkeypatch.setattr(taeller, "_LOG_PATH", log)
+    monkeypatch.setattr(taeller, "_dag_cache", None)
+    monkeypatch.setattr(taeller, "_sidste_signatur", None)
+
+    from core.services.visible_content_phases import WorkContentProjection
+
+    c = WorkContentProjection()
+    for runde in (1, 3):
+        c.round_key = f"visible-kort:round:{runde}"
+        c.add_text("Nu koerer jeg testene.")
+        c.start_round()
+    c.snapshot()
+
+    assert not log.exists() or not log.read_text(encoding="utf-8").strip()
+
+
+def test_dublet_observer_giver_en_linje_pr_besked(monkeypatch, tmp_path):
+    """En tredje gentagelse er samme haendelse — ikke en ny."""
+    from core.services import visible_svar_dublet_taeller as taeller
+
+    log = tmp_path / "svar_dublet.jsonl"
+    monkeypatch.setattr(taeller, "_LOG_PATH", log)
+    monkeypatch.setattr(taeller, "_dag_cache", None)
+    monkeypatch.setattr(taeller, "_sidste_signatur", None)
+
+    from core.services.visible_content_phases import WorkContentProjection
+
+    c = WorkContentProjection()
+    for runde in (1, 3, 5):
+        c.round_key = f"visible-tre:round:{runde}"
+        c.add_text("[[jarvis:answer]]" + _SVAR_A)
+        c.start_round()
+
+    blocks = c.snapshot()
+    assert sum(1 for b in blocks if b.get("type") == "text") == 3
+    linjer = [l for l in log.read_text(encoding="utf-8").splitlines() if l.strip()]
+    assert len(linjer) == 1, "en besked giver en linje, uanset hvor mange gange den gentages"

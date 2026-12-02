@@ -114,6 +114,19 @@ class WorkContentProjection:
                 self.text_index = len(self.blocks)
                 self.blocks.append(self._stamp({'type':'text', 'text':text, 'phase':phase}))
 
+    def _notér_dublet(self) -> None:
+        """Mål om beskeden nu bærer gentaget tekst. Rører intet.
+
+        Kun importen er beskyttet: `noter` er selv fail-open internt, så den
+        kan ikke kaste videre. Beskyttelsen findes fordi en observatør aldrig
+        må kunne ødelægge det svar den måler på.
+        """
+        try:
+            from core.services.visible_svar_dublet_taeller import noter
+        except Exception:  # observatøren må ikke kunne blokere persisteringen
+            return
+        noter(round_key=self.round_key, blokke=self.blocks)
+
     def add_text(self, text: str) -> None:
         self.thinking_index = None
         self._append(self.parser.feed(self.echo.feed(text)))
@@ -171,4 +184,7 @@ class WorkContentProjection:
     def snapshot(self) -> list[dict]:
         self._append(self.parser.feed(self.echo.flush()))
         self._append(self.parser.flush())
+        # Persisteringspunktet er det ene sted alle veje mødes — også
+        # `project_work_blocks`, som `_append` ikke ser. Vagten måler kun.
+        self._notér_dublet()
         return [dict(block) for block in self.blocks]

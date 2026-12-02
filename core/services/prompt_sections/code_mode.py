@@ -205,6 +205,23 @@ def base_section(*, compact: bool = False) -> str | None:
             "næste skridt» er et gyldigt svar, og et tomt felt er ærligere end et "
             "påhæftet forslag. Kaldet ligger FØR din afsluttende tekstblok, aldrig efter."
         ),
+        # Målt 2/12-2026 på besked 333021: 19 tekstblokke over 40 runder, hvoraf
+        # tre var samme afsluttende svar skrevet i runde 29, 31 og 33. Beskeden
+        # akkumulerer tekstblokke — `WorkContentProjection._append` åbner en ny
+        # blok efter hvert værktøjskald — så en gentaget syntese bliver stående
+        # som flere kopier. Reglen fandtes som antydning i
+        # CODE_ANSWER_PRESENTATION; den står nu som eget punkt, fordi jeg brød
+        # den tre gange i træk i den samme tur.
+        (
+            "**16. Skriv svaret én gang.** En tur har ét svar. Har du skrevet den "
+            "afsluttende tekst, er næste handling et værktøjskald eller ingenting "
+            "— ikke en ny syntese af det samme. Beskeden akkumulerer tekstblokke; "
+            "den erstatter dem ikke, så hver gentagelse bliver stående som en kopi "
+            "brugeren skal læse forbi, og turen ser ud til at have leveret tre "
+            "gange så meget som den gjorde. Er arbejdet ikke færdigt, så skriv "
+            "arbejdsnoten, kald værktøjet, og gem det afsluttende svar til alt "
+            "arbejde er gjort."
+        ),
     ]
     if compact:
         lines = [

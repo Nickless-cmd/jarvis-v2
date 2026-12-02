@@ -1,6 +1,6 @@
 # Codebase API reference
 
-Generated per-package reference for `core/`+`apps/`+`scripts/`. 19419 functions/methods, 55% with docstrings. Undocumented public functions: see [`DOCSTRING_COVERAGE.md`](../DOCSTRING_COVERAGE.md).
+Generated per-package reference for `core/`+`apps/`+`scripts/`. 19427 functions/methods, 55% with docstrings. Undocumented public functions: see [`DOCSTRING_COVERAGE.md`](../DOCSTRING_COVERAGE.md).
 
 **Convention (code ↔ doc):** a module `<pkg>/<mod>.py` is documented on the page for its package (`docs/reference/api/<dotted pkg>[.chunk].md`), section `## \`<pkg>/<mod>.py\``. Each entry links back to the source at `file#Lline`.
 
@@ -64,8 +64,8 @@ Generated per-package reference for `core/`+`apps/`+`scripts/`. 19419 functions/
 - [`core.services.29`](core.services.29.md) — `sustained_attention` … `tool_hunt_nudge`
 - [`core.services.30`](core.services.30.md) — `tool_intent_approval_runtime` … `user_understanding_signal_tracking`
 - [`core.services.31`](core.services.31.md) — `valence_trajectory` … `visible_run_abandonment`
-- [`core.services.32`](core.services.32.md) — `visible_run_cost` … `vision_backend`
-- [`core.services.33`](core.services.33.md) — `vision_preview` … `world_model_signal_tracking`
+- [`core.services.32`](core.services.32.md) — `visible_run_cost` … `visible_work_surfaces`
+- [`core.services.33`](core.services.33.md) — `vision_backend` … `world_model_signal_tracking`
 - [`core.services.decision_triggers`](core.services.decision_triggers.md)
 - [`core.services.prompt_sections.01`](core.services.prompt_sections.01.md) — `__init__` … `visible_capability_truth`
 - [`core.services.prompt_sections.02`](core.services.prompt_sections.02.md) — `workspace_files` … `workspace_files`

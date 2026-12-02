@@ -21,6 +21,10 @@ Bjørn valgte at bygge det, efter målingen ovenfor viste at prefixen er stabil 
 
 **Ikke gjort:** Mission Control-visning er ikke bygget endnu — `status()` findes som API, men ingen rute kalder den. Det er næste skridt, ikke en del af dette commit.
 
+## 2026-12-02 — Frigivet: Desk 0.6.486 (shimmer og glimt i den aktive linje kører på compositoren)
+
+Profilens næste post: `background-position` (shimmer) og `mask-position` (glimt) gentegner hver frame på hovedtråden. Harness (aktiv linje): 18-23 ms/s hovedtråd og 110 paints/s → 2,9 ms/s og 0; begge skulle flyttes (hver for sig 20-30 %). Titlen står nu i `--fg-3` med et lysbånd (`::after`, `transform`) klippet til glyfferne med `-webkit-mask-clip: text`; foldpilens glimt er et vindue + modsat flyttet ikon. Masken sidder på tekstbæreren, aldrig på `.rv-arbejdsindhold` (en forælder-maske gjorde titlen usynlig under glidet; pixelkontrol 9-10 fanger det). Klassen `shimmer-gpu` ligger ved siden af `shimmer` på den aktive linje; alle andre `.shimmer`-steder er uændrede. 6 nye tests (klasser, vindue, transform-baner, maske-placering, bane, reduceret bevægelse); tre mutationer gør 1, 2 og 1 test røde; Desk 514 filer / 3988 tests grøn. Rigtig app under en tur: hovedtråd 16 % (65 % før Puls-rettelsen), paint 0,26 s mod 3,9 s, idle 84 % — med forbehold for ulige aktivitet (§7).
+
 ## 2026-12-02 — Frigivet: Desk 0.6.483 (Chat Mode bruger det delte historikvindue)
 
 Chat Mode havde et 120-beskeders vindue med en knap, men 120 chat-beskeder er stadig ca. 55.000 DOM-noder (ca. 420 pr. besked). `ChatView` bruger nu `lib/vindueretHistorik.ts` (basis 40, trin 30) og `VisAeldre` som Code Mode: automatisk indhentning ved rulning, fastholdt top, positionsjustering, rail-hop til ældre beskeder, nulstilling ved samtaleskift; den gamle knap, `visAeldreRef` og CSS er fjernet. Målt i den rigtige app (149 chat-beskeder): 40 monteret, 20.416 noder, ingen opgave over 50 ms, 0 px drift ved udvidelse, rail-hop lander på den ældste; alt hentet = 41.196 noder. ChatView-testen opdateret (40 → 70 ved klik, tællerne 360 → 330). Ctrl+F finder kun monterede beskeder. Desk 514 filer / 3982 tests grøn, tsc rent.

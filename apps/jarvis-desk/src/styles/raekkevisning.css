@@ -186,9 +186,7 @@
 .raekkevisning .rv-r[data-koerer] .rv-chev .rv-ikon-glimt {
   animation: rv-glimt-hoejre 1.8s linear infinite 300ms;
 }
-.raekkevisning .rv-arbejdsknap[data-koerer] .rv-turC .rv-ikon-glimt {
-  animation: rv-glimt-hoejre 1.8s linear infinite 300ms;
-}
+/* Foldpilens glimt i den aktive linje (`.rv-turC`) kører på compositoren: se `.rv-glimt-vindue` nederst (2/12-2026). */
 .raekkevisning [data-koerer] .shimmer {
   animation: rv-glimt-tekst 1.8s linear infinite 300ms;
 }
@@ -1039,4 +1037,60 @@
 }
 .raekkevisning[data-code-lifecycle] > .rv-code-hoved ~ .rv-gruppe-ydre[data-aaben='true'] ~ .rv-svar:not(:empty) {
   margin-top: 8px;
+}
+
+
+/* ══ SHIMMER OG GLIMT PÅ COMPOSITOREN (2/12-2026) — kun den aktive rundelinje ══
+   Profil af den rigtige app: `background-position` (shimmer) og `mask-position` (glimt) kan ikke køre på compositoren, så hver frame (144-165 Hz) blev
+   malet, rasteriseret og committet af hovedtråden. Målt i harnessen: de to står for ca. 90 % af en aktiv linjes hovedtrådsomkostning, og begge skal flyttes
+   for at gevinsten kommer (kun den ene giver 20-30 %).
+
+   TEKST: i stedet for at male gradienten ind i teksten (`background-clip: text` + transparent fyld) står titlen i sin egen farve, og et lysbånd (`::after`)
+   glider hen over den med `transform`. `-webkit-mask-clip: text` KLIPPER båndet til glyfferne, så der ikke tegnes en flade hen over rækken. Samme bane som før
+   (båndet er 50 % af bredden og kører fra -100 % til 200 %), samme 1,8 s, 300 ms opstart og samme hvile.
+   Masken sidder på TEKSTBÆREREN (`.rv-titelCrossfadeTekst`), ikke på `.rv-arbejdsindhold`: en forælder-maske udelader tekst i børn med egen animation/stakkontekst
+   (glid-laget) og gjorde titlen usynlig — samme fejlklasse som `background-clip: text`. Diff-tal og ur er ikke i masken, så de beholder deres egne farver. */
+.raekkevisning .shimmer.shimmer-gpu,
+.raekkevisning [data-koerer] .shimmer.shimmer-gpu {
+  background: none; animation: none; will-change: auto;
+  color: var(--fg-3); -webkit-text-fill-color: currentColor;
+}
+.raekkevisning .shimmer.shimmer-gpu .rv-arbejdsfortaelling { color: var(--fg-3); -webkit-text-fill-color: currentColor; }
+.raekkevisning .shimmer.shimmer-gpu .rv-titelCrossfadeTekst {
+  position: relative; background: none; animation: none;
+  color: var(--fg-3); -webkit-text-fill-color: currentColor;
+  -webkit-mask-image: linear-gradient(#000, #000); mask-image: linear-gradient(#000, #000);
+  -webkit-mask-clip: text;
+}
+.raekkevisning .shimmer.shimmer-gpu .rv-titelGlid[data-forrige] .rv-titelGlidInd { animation: rv-glid-ind 340ms cubic-bezier(.2, .7, .2, 1) 70ms both; }
+.raekkevisning .shimmer.shimmer-gpu .rv-titelGlid[data-forrige] .rv-titelGlidInd[data-titel-skift='lille'] { animation: rv-glid-ind-lille 220ms cubic-bezier(.2, .7, .2, 1) 40ms both; }
+.raekkevisning .shimmer.shimmer-gpu .rv-titelCrossfadeTekst::after {
+  content: ''; position: absolute; top: 0; bottom: 0; left: 0; width: 50%; pointer-events: none;
+  background: linear-gradient(105deg, transparent 30%, #eafff3 50%, transparent 70%);
+  will-change: transform;
+  animation: rv-shimmer-gpu 1.8s linear infinite 300ms;
+}
+@keyframes rv-shimmer-gpu {
+  0%, 18% { transform: translateX(-100%); }
+  68%, 100% { transform: translateX(200%); }
+}
+
+/* GLIMT i foldpilen (`.rv-turC`): det lyse ikon-lag ligger i et VINDUE (50 % bredt, med en statisk gradientmaske) der flyttes med `transform`, mens ikonet
+   inde i det flyttes modsat, så det står stille — vinduet afslører et glidende bånd af ikonet. Samme bane og timing som `rv-glimt-hoejre` (sweep 68-83 %). */
+.raekkevisning .rv-glimt-vindue {
+  position: absolute; left: 0; top: 0; width: 50%; height: 100%; overflow: hidden; pointer-events: none;
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 50%, transparent); mask-image: linear-gradient(90deg, transparent, #000 50%, transparent);
+}
+.raekkevisning .rv-glimt-vindue > .rv-ikon-glimt {
+  position: absolute; left: 0; top: 0; inset: auto; margin: 0; width: 200%; height: 100%;
+  -webkit-mask-image: none; mask-image: none; opacity: 0;
+}
+.raekkevisning .rv-arbejdsknap[data-koerer] .rv-glimt-vindue { will-change: transform; animation: rv-glimt-vindue 1.8s linear infinite 300ms; }
+.raekkevisning .rv-arbejdsknap[data-koerer] .rv-glimt-vindue > .rv-ikon-glimt { opacity: 1; will-change: transform; animation: rv-glimt-ikon 1.8s linear infinite 300ms; }
+@keyframes rv-glimt-vindue { 0%, 68% { transform: translateX(-100%); } 83%, 100% { transform: translateX(200%); } }
+@keyframes rv-glimt-ikon { 0%, 68% { transform: translateX(50%); } 83%, 100% { transform: translateX(-100%); } }
+@media (prefers-reduced-motion: reduce) {
+  .raekkevisning .shimmer.shimmer-gpu .rv-titelCrossfadeTekst::after { display: none; }
+  .raekkevisning .shimmer.shimmer-gpu .rv-titelCrossfadeTekst { -webkit-mask-image: none; mask-image: none; }
+  .raekkevisning .rv-glimt-vindue { display: none; }
 }

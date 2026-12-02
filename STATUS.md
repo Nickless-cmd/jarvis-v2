@@ -8,6 +8,10 @@
 - **Verification:** `tests/test_visible_prompt_manifest.py` 5/5 green — dedup, order from manifest (not sha sort), unknown turn = `None` not `""`, turn/round separated, empty list writes nothing. Assembly tests 18/18, `test_prompt_contract.py` 45/45. docs-drift `hard=0` after regeneration.
 - **Not done:** the Mission Control view is not built yet — `status()` exists as an API but no route calls it. That is the next step, not part of this commit.
 
+## 2026-12-02 — Released: Desk 0.6.486 (shimmer + glint on the compositor in the active line)
+
+- Active line: text shimmer = transform band clipped by mask-clip:text; fold-arrow glint = moving window. Harness 18-23 -> 2.9 ms/s, 110 -> 0 paints/s. Real app during a turn: main thread 16 %, paint 0.26 s (was 3.9 s); caveat: unequal activity. Other .shimmer uses unchanged.
+
 ## 2026-12-02 — Released: Desk 0.6.483 (Chat Mode uses the shared history window)
 
 - Chat messages are ~420 DOM nodes each, so the old 120-window was still ~55k nodes; now 40 + auto-load, same hook as Code Mode. Real app: 20.4k nodes for 40 messages, no long task, 0 px drift.

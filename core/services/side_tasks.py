@@ -400,7 +400,13 @@ def flag(*, title: str, prompt: str, tldr: str = "", session_id: str | None = No
         record = {
             "side_task_id": f"side-{uuid4().hex[:10]}",
             "title": title[:200],
-            "prompt": prompt[:12000],
+            # (2/12-2026) HELE mandatet gemmes. Projektionen klipper ved
+            # LÆSNING (`projektion`), aldrig ved skrivning. Målt 2/12: fem
+            # poster stod præcis 12.000 tegn lange, og halen — sikkerhedskrav
+            # og acceptkriterier — var væk uden varsel. En kontekstgrænse må
+            # ikke blive den eneste tilbageværende kopi af virkeligheden.
+            "prompt": prompt,
+            "prompt_chars": len(prompt),
             "tldr": tldr[:600] if tldr else "",
             "status": "pending",
             # ``session_id`` bevares for gamle læsere. De eksplicitte felter
@@ -850,6 +856,50 @@ def lager_sti() -> str:
     return str(_path(_STATE_KEY))
 
 
+# ── Persistens vs projektion (2/12-2026) ──────────────────────────────
+#
+# Fire adskilte lag, og de må ikke blandes sammen:
+#
+#   persistens    — hele mandatet, uklippet. Det bor her.
+#   projektion    — budgetstyret visning MED eksplicit markør (`projektion`).
+#   aktivering    — `get()` giver altid hele mandatet.
+#   præsentation  — titel + tldr; det er hvad indbakken viser.
+#
+# Loftet nedenfor gælder derfor KUN hvad der vises, aldrig hvad der gemmes.
+_PROJEKTION_LOFT: Final[int] = 12000
+
+
+def projektion(record: dict[str, Any], *, maks: int | None = None) -> dict[str, Any]:
+    """Budgetstyret visning af et mandat — aldrig en destruktion.
+
+    Svarer både «er denne visning klippet?» og «findes originalen?». Det er
+    hele forskellen på en projektion og et tab: en klippet visning hvis
+    original stadig ligger i lageret er legitim; en klippet visning uden
+    original er datatab, og den skal siges højt i stedet for at se ud som
+    et komplet mandat.
+
+    `persistens_ufuldstaendig` er sand når lagerets egen tekst er kortere
+    end `prompt_chars` — altså når tabet er sket ved skrivning (poster fra
+    før 2/12-2026). Sådan en hale kan ikke genskabes ved at læse; den skal
+    findes i kilden eller markeres som manglende.
+    """
+    tekst = str(record.get("prompt") or "")
+    fuld = int(record.get("prompt_chars") or len(tekst))
+    tabt = fuld > len(tekst)
+    loft = _PROJEKTION_LOFT if maks is None else max(1, int(maks))
+    svar: dict[str, Any] = {
+        "fuld_laengde": fuld,
+        "persistens_ufuldstaendig": tabt,
+        "mandat_fuldstaendigt": bool(record.get("mandate_complete", not tabt)),
+        "original": "" if tabt else f"{lager_sti()}#{record.get('side_task_id', '')}",
+    }
+    if len(tekst) <= loft:
+        svar.update({"tekst": tekst, "afkortet": False})
+        return svar
+    svar.update({"tekst": tekst[:loft], "afkortet": True})
+    return svar
+
+
 def verify_side_task(side_task_id: str) -> dict[str, Any]:
     """Slå en side-opgave op i det lager den faktisk bor i, og sig HVOR.
 
@@ -961,7 +1011,10 @@ def opdater(side_task_id: str, **aendringer: Any) -> dict[str, Any]:
             prompt = str(aendringer["prompt"] or "").strip()
             if not prompt:
                 return {"status": "error", "error": "prompt kan ikke være tom"}
-            found["prompt"] = prompt[:12000]
+            # Samme regel som `flag`: en redigering må ikke være den vej
+            # hvor et langt mandat alligevel bliver klippet.
+            found["prompt"] = prompt
+            found["prompt_chars"] = len(prompt)
         if "tldr" in aendringer:
             found["tldr"] = str(aendringer["tldr"] or "")[:600]
         for _felt, _grense in (("path", 300), ("behavior", 300), ("evidence", 1000)):

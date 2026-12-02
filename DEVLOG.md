@@ -2560,3 +2560,52 @@ SVG-attributter før og efter en slider-interaktion, inklusive DOM-identitet.
 deler state mellem sine EGNE egenskaber — ikke på tværs af komponenter i et
 præsentationstræ. Udvidelsen er ét scope-lag over `FladeNode` som både
 `control` og `scene` læser, ikke en reaktiv motor pr. fladetype.
+
+## Mandate integrity — the context limit must not become the only copy (2/12-2026)
+
+**Measured, not assumed.** Five side-task records sat at exactly 12,000
+characters. The cause was two silent cuts — `side_tasks.py:403` in `flag()` and
+`:964` in `opdater()` — both `prompt[:12000]`, neither logged nor flagged. The
+lost tail contained security requirements and acceptance criteria, i.e. exactly
+what a later reader needs and what the active prompt does not.
+
+**The first conclusion was wrong, and measuring corrected it.** A first pass
+reported the full text for `side-9858863386` as "identical in the first 12,000".
+It was not: the stored record said `(lækket prompt, 8.262 linjer…)` while the
+candidate message said `(lækket, …)`, diverging at character 16. Two versions of
+the same text. The record was a later, edited variant — so a naive restore would
+have written the wrong original. The correct source was a second tool call in the
+same message (`[49]/input/prompt`, 14,535 chars), verified as a true prefix of
+the stored 12,000. Only then was it restored.
+
+**One mandate recovered, four declared incomplete.** `side-9858863386` was
+restored to its full 14,535 characters with source lineage
+(`chat_messages.id=214676`, path, session, and the prefix proof). For
+`5b29dc01e5`, `7463b3d3de`, `6c04f94cc5` and `d22ed58ad4` the original was not
+found in `chat_messages` (all roles), `content_json`, `session_events` or the
+108 MB `tool_results` archive. They are marked `mandate_complete: false` with the
+measured reason. Their tails were **not** reconstructed from inference.
+
+**Four layers, separated.** Persistence stores the whole mandate, uncut.
+Projection (`side_tasks.projektion`) is a budget-limited *view* that carries
+`afkortet`, `fuld_laengde` and a pointer to the original. Activation (`get()`)
+always returns the whole mandate. Presentation stays title + tldr in the inbox.
+The 12,000 limit now applies only to what is shown, never to what is stored.
+
+**A second distinction the code needed.** `persistens_ufuldstaendig` is true when
+the stored text is shorter than `prompt_chars` — a loss that happened at write
+time. Such a record has no original to point at, and `projektion` says so instead
+of returning a plausible-looking complete mandate.
+
+**Proof.** 7 new tests in `test_side_task_mandate_integrity.py`, including a
+negative control that deliberately truncates a record and requires the loss to be
+detected (otherwise the other tests only assert that something works). 79
+existing side-task tests still green.
+
+**Related, and not fixed here.** `background_attention.py:222` builds a *new*
+task prompt from already-truncated parts (`summary[:1000]`, `next_step[:1200]`)
+and then cuts at 12,000 — the loss happens at birth, not afterwards. Agent
+artefact `result.json` keeps `summary` at 500 chars plus a `has_final_text`
+boolean, so the delivery itself is not in the artefact. Both are the same shape
+as the worktree deletion: the system knows something was produced but does not
+hold its own copy.

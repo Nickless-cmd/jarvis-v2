@@ -2714,6 +2714,21 @@ async def _stream_visible_run(
                     _rf = _begin_round(run.run_id, _turn, _agentic_round + 1)
                     if _rf:
                         yield _rf
+                    # Rundemanifest (2/12-2026): runden findes, med hvilken
+                    # provider/model. Den faktiske størrelse pr. runde står
+                    # allerede i `costs` (input_tokens) — joinet på run_id, så
+                    # her registreres kun EKSISTENSEN af runden.
+                    try:
+                        from core.services.visible_prompt_manifest import gem_runde as _gem_runde
+                        _gem_runde(
+                            run_id=run.run_id,
+                            round_num=_agentic_round + 1,
+                            provider=str(run.provider or ""),
+                            model=str(run.model or ""),
+                            prompt_chars=0, section_count=0,
+                        )
+                    except Exception:  # observabilitet maa aldrig vaelte en tur
+                        pass
                     # Measure inter-round gap: tid fra forrige round-end til
                     # at this round actually starts LLM work. Bjørn
                     # observed May 7 that the gap sometimes feels very

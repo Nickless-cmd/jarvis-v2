@@ -1,3 +1,26 @@
+## 2026-12-02 — Bygget: dedupliceret sektions-lager + manifest pr. runde for synlige ture
+
+Bjørn valgte at bygge det, efter målingen ovenfor viste at prefixen er stabil mellem runder (median cache-miss 957 tokens). **Ny modul: `core/services/visible_prompt_manifest.py`.**
+
+**Hvad den gør.** Tre tabeller i `jarvis.db`:
+
+- `visible_prompt_sections` — indhold-adresseret lager (`sha` PK → redigeret tekst). Samme sektionstekst gemmes ÉN gang, uanset hvor mange ture den indgår i.
+- `visible_prompt_turns` — én sektionsversion pr. TUR: rækkefølgen (manifest med sha/label/chars), provider, model, tegn.
+- `visible_prompt_rounds` — manifest pr. RUNDE: run_id, runde, provider, model. Størrelsen pr. runde står allerede i `costs` (input_tokens), joinet på run_id.
+
+**Hvorfor pr. tur og ikke pr. runde:** målt er prefixen byte-stabil mellem runder, så 46–74 versioner pr. tur ville være ren redundans. Rekonstruktion er deterministisk fordi indholdet findes i lageret — et hash alene kan ikke genskabe noget, men hash → tekst kan. Anslået ~5,3 KB pr. tur mod 3–7 MB for fuld persistens.
+
+**Wiret ind to steder:**
+
+- `prompt_contract.py` (efter `rapporter_assembly`): gemmer sektionerne + turen. `run_id` læses fra `run_autonomy_context.current_run_id()` — den sættes af `set_run_identity(run.run_id, …)` i `visible_runs.py:1379`.
+- `visible_runs.py` (efter `_begin_round` i agentic-løkken): registrerer runden.
+
+**Sikkerhed:** teksten redigeres for hemmeligheder FØR den gemmes; fejler redaktionen, gemmes intet (aldrig rå tekst som fallback). Alle skrivninger er self-safe — observabilitet må ikke vælte en prompt-build.
+
+**Verifikation:** `tests/test_visible_prompt_manifest.py` 5/5 grønne — deduplicering, rækkefølge fra manifestet (ikke sha-sortering), ukendt tur = `None` ikke `""`, tur/runde adskilt, tom liste skriver intet. Assembly-tests 18/18, `test_prompt_contract.py` 45/45. docs-drift `hard=0` efter regenerering.
+
+**Ikke gjort:** Mission Control-visning er ikke bygget endnu — `status()` findes som API, men ingen rute kalder den. Det er næste skridt, ikke en del af dette commit.
+
 ## 2026-12-02 — Måling: hvor meget ændrer konteksten sig mellem modelrunder?
 
 Opfølgning på undersøgelsen nedenfor. Bjørn valgte at måle kontekst-deltaet mellem runder, før sektions-lageret dimensioneres. Målt på `costs`: **1.134 synlige ture med ≥5 runder siden 15/11, 24.586 runder i alt.** Målingen er **indirekte** — `costs` har `input_tokens` og cache hit/miss pr. runde, men ingen sektions-identitet, fordi den sammensatte prompt ikke persisteres. Det er netop den mangel lageret skal lukke.

@@ -3584,6 +3584,26 @@ def _build_visible_chat_prompt_assembly_impl(
     except Exception:  # telemetri maa aldrig vaelte en prompt-build
         pass
 
+    # Prompt-manifest (2/12-2026): én sektionsversion pr. TUR, dedupliceret på
+    # indhold. Svarer på «var beslutning X i min kontekst?» fra evidens frem for
+    # kodesti — det spørgsmål `agent_run_prompts` besvarer for agent-kørsler.
+    # Målt før byggeriet: prefixen skifter ikke mellem runder (median cache-miss
+    # 957 tokens), så én version pr. tur rækker; rækkefølgen bæres af manifestet.
+    try:
+        from core.services.prompt_assembly_telemetri import label_of as _label_of
+        from core.services.visible_prompt_manifest import gem_sektioner, gem_tur
+        from core.services.run_autonomy_context import current_run_id as _crid
+        _manifest = gem_sektioner([(_label_of(p), p) for p in parts if p])
+        if _manifest:
+            gem_tur(
+                run_id=str(_crid() or ""),
+                session_id=session_id or "",
+                provider=provider, model=model,
+                manifest=_manifest, total_chars=_total_chars,
+            )
+    except Exception:  # observabilitet maa aldrig vaelte en prompt-build
+        pass
+
     # TEMP-DIAG: gated system-prompt dump (touch /tmp/jarvis-prompt-dump), rotates
     # latest→prev so two consecutive assemblies can be diffed to find what MUTATES
     # in the deepseek-cached prefix (cache 98%→73%). Fires for ALL visible paths.

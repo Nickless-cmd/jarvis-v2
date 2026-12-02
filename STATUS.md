@@ -1,3 +1,13 @@
+## 2026-12-02 — Built: deduplicated section store + per-round manifest for visible turns
+
+- Bjørn chose to build it after the measurement above showed the prefix is stable between rounds (median cache-miss 957 tokens). **New module: `core/services/visible_prompt_manifest.py`.**
+- **Three tables in `jarvis.db`:** `visible_prompt_sections` (content-addressed store, `sha` PK → redacted text, deduplicated across turns) · `visible_prompt_turns` (one section version per TURN: order + hashes + provider/model/chars) · `visible_prompt_rounds` (per-ROUND manifest: run_id, round, provider, model; size per round already lives in `costs.input_tokens` joined on run_id).
+- **Why per turn, not per round:** measured prefix is byte-stable between rounds, so 46–74 versions per turn would be pure redundancy. Reconstruction is deterministic because content lives in the store — a hash alone cannot reconstruct, but hash → text can. Estimated ~5.3 KB per turn vs 3–7 MB for full persistence.
+- **Wired in two places:** `prompt_contract.py` after `rapporter_assembly` (sections + turn; `run_id` from `run_autonomy_context.current_run_id()`, set by `set_run_identity` at `visible_runs.py:1379`) and `visible_runs.py` after `_begin_round` in the agentic loop (round registration).
+- **Safety:** text is redacted for secrets BEFORE storage; if redaction fails nothing is stored (never raw text as fallback). All writes are self-safe — observability must not break a prompt build.
+- **Verification:** `tests/test_visible_prompt_manifest.py` 5/5 green — dedup, order from manifest (not sha sort), unknown turn = `None` not `""`, turn/round separated, empty list writes nothing. Assembly tests 18/18, `test_prompt_contract.py` 45/45. docs-drift `hard=0` after regeneration.
+- **Not done:** the Mission Control view is not built yet — `status()` exists as an API but no route calls it. That is the next step, not part of this commit.
+
 ## 2026-12-02 — Measurement: how much does context change between model rounds?
 
 - Follow-up to the investigation below. Bjørn chose to measure the context delta between rounds before dimensioning the section store. Measured on `costs`: **1,134 visible turns with ≥5 rounds since 15/11, 24,586 rounds total.** The measurement is **indirect** — `costs` carries `input_tokens` and cache hit/miss per round but no section identity, because the composed prompt is not persisted. That is exactly the gap the store would close.

@@ -11,11 +11,120 @@ Fuldt selvstændig (kun lazy imports); re-importeret i ``simple_tools`` så
 
 from __future__ import annotations
 
-from typing import Any  # noqa: F401
+import logging
+from pathlib import Path
+from typing import Any, Sequence  # noqa: F401
 
+logger = logging.getLogger(__name__)
 
 _REPO_STATE_KEY_PREFIX = "commit_enforcement:"
 _REPO_STATE_TTL_SECONDS = 24 * 60 * 60
+_MAX_TOUCHED_PATHS = 100
+
+
+def _normalize_touched_path(raw: str) -> str:
+    """Normalize a mutated path to repo-relative POSIX form when inside PROJECT_ROOT."""
+    text = str(raw or "").strip().replace("\\", "/")
+    if not text:
+        return ""
+    candidate = Path(text)
+    if candidate.is_absolute():
+        try:
+            from core.runtime.config import PROJECT_ROOT
+            text = candidate.resolve().relative_to(Path(PROJECT_ROOT).resolve()).as_posix()
+        except Exception as exc:
+            logger.debug("could not relativize touched path %s: %s", raw, exc)
+    while text.startswith("./") and len(text) > 2:
+        text = text[2:]
+    return text
+
+
+def _extract_mutated_paths(tool_name: str, args: dict) -> list[str]:
+    """Extract file paths mutated by a file-writing tool call."""
+    if not isinstance(args, dict):
+        return []
+    out: list[str] = []
+    if tool_name in ("write_file", "edit_file", "operator_write_file", "operator_edit_file"):
+        for key in ("path", "file_path"):
+            val = args.get(key)
+            if isinstance(val, str) and val.strip():
+                norm = _normalize_touched_path(val)
+                if norm:
+                    out.append(norm)
+                break
+    elif tool_name == "operator_multi_edit":
+        raw_edits = args.get("edits")
+        if isinstance(raw_edits, list):
+            for item in raw_edits:
+                if isinstance(item, dict):
+                    val = item.get("path") or item.get("file_path")
+                    if isinstance(val, str) and val.strip():
+                        norm = _normalize_touched_path(val)
+                        if norm and norm not in out:
+                            out.append(norm)
+    return out
+
+
+def _repo_state_record_touched_paths(session_id: str, paths: Sequence[str]) -> None:
+    """Record repo paths mutated by this session for commit-ownership checks."""
+    cleaned = [_normalize_touched_path(p) for p in paths if str(p or "").strip()]
+    cleaned = [p for p in cleaned if p]
+    if not session_id or not cleaned:
+        return
+    try:
+        from core.services import shared_cache as _sc
+        cur = _sc.get(_repo_state_session_key(session_id))
+        if not isinstance(cur, dict):
+            cur = {"edits": 0}
+        existing = list(cur.get("touched_paths") or [])
+        for p in cleaned:
+            if p in existing:
+                existing.remove(p)
+            existing.append(p)
+        if len(existing) > _MAX_TOUCHED_PATHS:
+            existing = existing[-_MAX_TOUCHED_PATHS:]
+        cur["touched_paths"] = existing
+        _sc.set(_repo_state_session_key(session_id), cur, ttl_seconds=_REPO_STATE_TTL_SECONDS)
+    except Exception as exc:
+        logger.debug("_repo_state_record_touched_paths failed: %s", exc)
+
+
+def get_session_touched_paths(session_id: str) -> list[str]:
+    """Return normalized file paths mutated in this session since last commit."""
+    if not session_id:
+        return []
+    try:
+        from core.services import shared_cache as _sc
+        cur = _sc.get(_repo_state_session_key(session_id))
+        if isinstance(cur, dict):
+            return [str(p) for p in (cur.get("touched_paths") or []) if str(p).strip()]
+    except Exception as exc:
+        logger.debug("get_session_touched_paths failed: %s", exc)
+    return []
+
+
+def record_session_commit(session_id: str, committed_paths: Sequence[str] = ()) -> None:
+    """Remove committed paths from the session's touched-path list and update counter."""
+    if not session_id:
+        return
+    try:
+        from core.services import shared_cache as _sc
+        cur = _sc.get(_repo_state_session_key(session_id))
+        if not isinstance(cur, dict):
+            cur = {"edits": 0}
+        committed_set = {_normalize_touched_path(p) for p in committed_paths if str(p or "").strip()}
+        if committed_set:
+            remaining = [
+                str(p) for p in (cur.get("touched_paths") or [])
+                if _normalize_touched_path(str(p)) not in committed_set
+            ]
+        else:
+            remaining = []
+        cur["touched_paths"] = remaining
+        cur["edits"] = len(remaining)
+        _sc.set(_repo_state_session_key(session_id), cur, ttl_seconds=_REPO_STATE_TTL_SECONDS)
+    except Exception as exc:
+        logger.debug("record_session_commit failed: %s", exc)
 
 
 def _repo_state_session_key(session_id: str) -> str:
@@ -50,9 +159,13 @@ def _repo_state_bump_counter(session_id: str, delta: int = 1) -> int:
 def _repo_state_reset_counter(session_id: str) -> None:
     try:
         from core.services import shared_cache as _sc
-        _sc.set(_repo_state_session_key(session_id), {"edits": 0}, ttl_seconds=_REPO_STATE_TTL_SECONDS)
-    except Exception:
-        pass
+        _sc.set(
+            _repo_state_session_key(session_id),
+            {"edits": 0, "touched_paths": []},
+            ttl_seconds=_REPO_STATE_TTL_SECONDS,
+        )
+    except Exception as exc:
+        logger.debug("_repo_state_reset_counter failed: %s", exc)
 
 
 def _detect_git_commit_in_bash(command: str, stdout: str) -> bool:
@@ -147,15 +260,21 @@ def _enforce_wrapper(tool_name: str, fn):
     MUTATION_TOOLS = {
         "bash", "write_file", "edit_file",
         "operator_bash", "operator_write_file", "operator_edit_file",
+        "operator_multi_edit",
     }
     bumped = tool_name in MUTATION_TOOLS
     def _wrapped(args: dict) -> dict:
         out = fn(args)
         try:
             sid = _commit_enforcement_session_id(args)
+            if bumped and isinstance(out, dict) and (not out.get("status") or out.get("status") == "ok"):
+                mutated = _extract_mutated_paths(tool_name, args)
+                if mutated:
+                    _repo_state_record_touched_paths(sid, mutated)
             bash_cmd = str(args.get("command") or "") if tool_name in ("bash", "operator_bash") else ""
             return _attach_repo_state(out, session_id=sid, bumped=bumped, bash_command=bash_cmd)
-        except Exception:
+        except Exception as exc:
+            logger.debug("_enforce_wrapper failed for %s: %s", tool_name, exc)
             return out
     return _wrapped
 

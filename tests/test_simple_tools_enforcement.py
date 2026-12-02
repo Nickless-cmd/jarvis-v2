@@ -48,3 +48,38 @@ def test_attributed_commit_nochange_does_not_reset_counter():
 
     reset.assert_not_called()
     assert attached["_repo_state"]["edits_since_commit"] == 4
+
+
+def test_enforce_wrapper_records_session_touched_paths_and_clears_on_commit():
+    from core.tools.simple_tools_enforcement import (
+        _enforce_wrapper,
+        get_session_touched_paths,
+        record_session_commit,
+    )
+
+    store: dict = {}
+
+    class _FakeCache:
+        @staticmethod
+        def get(key):
+            return store.get(key)
+
+        @staticmethod
+        def set(key, value, ttl_seconds=0):
+            store[key] = value
+
+    import core.services.shared_cache as _sc
+
+    wrapped_edit = _enforce_wrapper("edit_file", lambda args: {"status": "ok"})
+    with patch.object(_sc, "get", side_effect=_FakeCache.get), patch.object(
+        _sc, "set", side_effect=_FakeCache.set
+    ), patch(
+        "apps.api.jarvis_api.routes.chat._git_status_sync",
+        return_value={"dirty": 1},
+    ):
+        wrapped_edit({"path": "DEVLOG.md", "_runtime_session_id": "sess-track"})
+        wrapped_edit({"path": "./core/a.py", "_runtime_session_id": "sess-track"})
+        assert get_session_touched_paths("sess-track") == ["DEVLOG.md", "core/a.py"]
+
+        record_session_commit("sess-track", ["DEVLOG.md"])
+        assert get_session_touched_paths("sess-track") == ["core/a.py"]

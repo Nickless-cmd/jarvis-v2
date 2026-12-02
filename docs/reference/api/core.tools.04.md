@@ -70,7 +70,7 @@ _`vaelg_flade` — fladebeslutningen, og fladens syntaks._
 |---|---|---|---|---|
 | function | `_as_int` | `(value)` | Negative og ikke-numeriske tal betyder «ved det ikke», ikke en fejl. | [src](../../../core/tools/surface_tools.py#L34) |
 | function | `_byg_flade_blok` | `(flade, indhold)` | Byg den færdige `jarvis-ui`-blok af fladens type og modellens data. | [src](../../../core/tools/surface_tools.py#L42) |
-| function | `_exec_vaelg_flade` | `(args)` | Afgør fladen, og byg den når data følger med. Kaster aldrig. | [src](../../../core/tools/surface_tools.py#L77) |
+| function | `_exec_vaelg_flade` | `(args)` | Afgør fladen, og byg den når data følger med. Kaster aldrig. | [src](../../../core/tools/surface_tools.py#L83) |
 
 ## `core/tools/think_language_tools.py`
 _Værktøj: skift tænke-sprog uden genstart (killswitch, 30/9-2026)._

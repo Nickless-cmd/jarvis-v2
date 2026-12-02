@@ -59,6 +59,12 @@ def _byg_flade_blok(flade: str, indhold: Any) -> tuple[str | None, str]:
         return None, f"indholdet kan ikke serialiseres til JSON: {str(exc)[:80]}"
 
     blok = f"```jarvis-ui\n{raa}\n```"
+    # (2/12-2026) Blokken returneres PAKKET for html-typen, så jeg ser præcis
+    # hvad klienten får, og så en blok der slipper uden om normaliseringen
+    # stadig bærer sit dokument og sin CSP. Det var ikke her hullet sad: fejlen
+    # var at normaliseringen ØDELAGDE sit eget output når den kørte to gange
+    # (`pak()` afviser `<!doctype>`), så 2.769 tegn blev til 86. Rettelsen er
+    # `_er_pakket_dokument` i guarden — den gør normaliseringen idempotent.
     try:
         from core.services.jarvis_ui_guard import normalisér
 

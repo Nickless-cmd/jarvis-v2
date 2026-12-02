@@ -1,0 +1,41 @@
+# Renderingsprofil af den rigtige Desk-app, før og efter Puls-rettelsen (2/12-2026)
+
+**Status: målt, én rettelse frigivet (0.6.481). Resten er målte omkostninger og forslag, ikke ændret kode.**
+Metode og rå-scripts: `docs/audits/data/2026-12-02-app-profil/` (`profil.mjs` før, `profil2.mjs` efter, `ab.mjs`, `anim.mjs`, `analyser.mjs`). Appen er startet fra worktree med en ikke-minificeret production-build (`vite build --minify false --sourcemap`) og fjernfejlfinding på 127.0.0.1:9333, på Bjørns egen profil. Skærmene kører 144 og 165 Hz (frame-budget ca. 6-7 ms). Rå optagelser er ikke gemt.
+
+## 1. Før og efter (hovedtråd, under en tur)
+
+| | før (0.6.480) | efter (0.6.481) |
+|---|---|---|
+| hovedtråd optaget | 65 % (op til 99 %) | 44 % i hele vinduet; 19 % i «som den er»-vinduet med puls kørende |
+| layouts/s | 154-166 (7169 på 46,5 s) | 7 (328 på 45,4 s); 5 i det kontrollerede vindue |
+| layouttid | 9,9 s (21 %) | 0,42 s (0,9 %) |
+| Paint / PrePaint / Layerize | 2,4 / 2,2 / 1,3 s | 3,9 / 0,8 / 0,3 s |
+| script (FunctionCall) | 4,9 s | 5,1 s |
+| GC | 1,5 s, 8263 hændelser | 1,9 s, 9884 hændelser (220/s) |
+| profilens `(program)` / `(idle)` | 53 % / 35 % | 32 % / 56 % |
+
+**Forbehold:** de to vinduer er ikke identiske i aktivitet (første var strømmende hele vejen, andet havde stille faser, `aktiv` var falsk i flere A/B-vinduer). Den robuste sammenligning er den kontrollerede: «som den er» (puls kørende, intet andet ændret) gav **95-170 layouts/s og 76-97 % hovedtråd før** og **5 layouts/s og 19 % efter**. Layoutarbejdet pr. frame er væk; resten af forskellen i hovedtråd kan delvis skyldes mindre aktivitet.
+
+## 2. Hvad der er tilbage (målt, ikke rettet)
+
+- **Indlæsning:** hele samtalen mountes på én gang: 992 DOM-noder ved 1,1 s, **69.206 ved 3,2 s**; én opgave på **993 ms** blokerer hovedtråden (derudover 126 og 60 ms); script 2,8 s og GC 1,1 s på 11,7 s; JS-heap ca. 555 MB lige efter indlæsning (321 MB under turen). Indlæsningen vokser med samtalens længde.
+- **DOM-størrelse:** 69.733 elementer (214.075 `Nodes` inkl. frakoblede), 483 beskeder, 330 rundelinjer, **9.333 SVG-elementer**, 431 billeder, 75 tabeller, 38 kodeblokke, **39.366 JS-lyttere** (31.353 under turen). 1.837 `msg-action-btn`, 1.109 `ref-link`, 1.105 hver af `rv-r`/`rv-hoved`/`rv-ikon`/`rv-sum`/`rv-chev`.
+- **Det der holder layout billigt:** `content-visibility` på alle 483 beskeder (layouttræet er kun ca. 2.300-2.800 objekter af 69.733 noder). Uden den ville hvert layout koste mange gange mere.
+- **Paint:** 78 paints/s, 3,9 s af 45 s: shimmer (`background-position`) og ikon-glimt (`mask-position`) gentegner hver frame; det kan ikke ligge på compositoren som skrevet.
+- **GC-tryk:** ca. 220 mindre GC'er i sekundet under en tur (allokering pr. frame).
+- **Færdige animationer der bliver stående:** 329 `rv-code-runde-ind`-animationer (opacity, fill) ligger i animationslisten på alle gamle rundelinjer.
+- **Sidebar:** 57 `scrollbar-color`-transitions (120 ms) på sidebarens rækker ved hver opdatering; små, men de udløser stilberegning.
+
+## 3. Konsekvenser
+
+1. Frame-budgettet på 144-165 Hz er 6-7 ms. Før rettelsen brugte appen ca. 6,5 ms pr. frame på pipelinen alene; det forklarer timing-jagten i det visuelle lag (rAF-hakker, forsinkede overdragelser). Efter rettelsen er pipelinen ikke længere den dominerende post under en tur.
+2. Resten af tidsbudgettet er nu script (11 %), GC (4 %) og paint (9 %), plus det store DOM, som gør hver mutation og hver GC dyrere.
+3. Indlæsning og hukommelse skalerer med samtalelængden, ikke med det der er synligt. Det er den største resterende post og den der giver «tung at loade».
+
+## 4. Forslag (rækkefølge efter forventet gevinst pr. indsats; intet er gjort)
+
+1. Virtualiser transcripten (monter kun beskeder nær viewport; behold `content-visibility` som fald): angriber indlæsning, DOM, heap, lyttere og GC samtidigt.
+2. Flyt shimmer og ikon-glimt til compositoren (`transform`/`opacity` på et overlay i stedet for `background-position`/`mask-position`): fjerner de fleste af 78 paints/s.
+3. Fjern fill fra de færdige indgangsanimationer (`rv-code-runde-ind`) og delegér hændelser på `msg-action-btn`/`ref-link` (39k lyttere).
+4. Find allokeringen pr. frame bag de 220 GC'er/s (mistanke: pacing-hooken og rundemodellen genskaber objekter hver frame); mål med allokeringsprofilen før noget ændres.

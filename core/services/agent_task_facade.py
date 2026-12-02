@@ -261,6 +261,21 @@ def derive(*, owner_user_id: str, origin_session_id: str, parent_run_id: str,
     idem = "task-" + hashlib.sha256(json.dumps(canonical, sort_keys=True).encode()).hexdigest()[:32]
     mandate_id = "mnd-" + hashlib.sha256(idem.encode()).hexdigest()[:16]
     scoped_prompt = prompt
+    # (2/12-2026) Mandatet baeres fra LAGERET, ikke fra kalderen. `prompt` indgaar
+    # i `canonical` ovenfor, saa idempotens-noeglen er allerede beregnet — dette
+    # beriger kun det der SENDES til agenten og flytter derfor ingen hash. En
+    # gentagen dispatch paa samme post rammer samme raekke som foer.
+    _sid = str(side_task_id or "").strip()
+    if _sid:
+        try:
+            from core.services.side_tasks import fuldt_mandat
+            _m = fuldt_mandat(_sid, sendt=prompt)
+            scoped_prompt = str(_m.get("prompt") or prompt)
+            if _m.get("note"):
+                scoped_prompt += "\n\n" + str(_m["note"])
+        except Exception:
+            # En fejlet laesning maa ikke fjerne kalderens instruks.
+            logger.warning("fuldt mandat kunne ikke hentes for %s", _sid, exc_info=True)
     if workspace:
         visible_root = "/work" if writes else workspace
         scoped_prompt += (f"\n\nRuntime boundary: your workspace root is {visible_root}. "

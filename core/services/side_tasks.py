@@ -841,6 +841,78 @@ def get(side_task_id: str) -> dict[str, Any] | None:
     return next((r for r in _load_all() if r.get("side_task_id") == side_task_id), None)
 
 
+def fuldt_mandat(side_task_id: str, *, sendt: str = "") -> dict[str, Any]:
+    """Det fulde mandat til en agent — og en ærlig melding om hvad der blev gjort.
+
+    ## Hvorfor (2/12-2026)
+
+    `agent_task_facade.derive` sendte `goal` videre som den tekst kalderen gav
+    den. `side_task_id` blev kun brugt til idempotens og til `kobl_agent` EFTER
+    dispatch — den bar intet indhold. Målt konsekvens: sendte kalderen en
+    `projektion()` af mandatet, fik agenten en klippet tekst og havde ingen vej
+    til at opdage det. Intet gik tabt i lageret; rækkevidden var bare ikke
+    mekanisk.
+
+    ## De fire udfald, og hvorfor de er forskellige
+
+    - `projektion_af_mandatet` — den sendte tekst ER et præfiks af mandatet, så
+      den er en klippet projektion af netop denne post. Agenten får hele teksten.
+    - `uændret` — den sendte tekst er allerede hele mandatet, eller længere.
+      Intet at genforene.
+    - `anden_tekst_peger` — den sendte tekst er en ANDEN tekst (fx et
+      team-medlems egen opgave). Den må ikke overskrives: kalderens instruks
+      vinder, og agenten får i stedet en pegning med mandatets længde.
+    - `intet_mandat` — posten findes ikke eller har ingen tekst. Den sendte
+      tekst går uændret igennem; en fejlet læsning er ikke en grund til at
+      fjerne en instruks.
+
+    `note` er den linje der skal tilføjes til agentens goal. Den er tom når
+    der ikke er noget at sige.
+    """
+    sid = str(side_task_id or "").strip()
+    if not sid:
+        return {"prompt": sendt, "grund": "intet_mandat", "note": "", "fuld_laengde": 0}
+    try:
+        post = get(sid)
+    except Exception:
+        logger.warning("side-opgave %s kunne ikke laeses til mandatopslag", sid, exc_info=True)
+        return {"prompt": sendt, "grund": "intet_mandat", "note": "", "fuld_laengde": 0}
+    if post is None:
+        return {"prompt": sendt, "grund": "intet_mandat", "note": "", "fuld_laengde": 0}
+    fuld = str(post.get("prompt") or "")
+    if not fuld:
+        return {"prompt": sendt, "grund": "intet_mandat", "note": "", "fuld_laengde": 0}
+
+    ufuldstaendig = post.get("mandate_complete") is False
+    hale = (
+        f"\n\n[Runtime: dette er det FULDE mandat fra sideopgave {sid} "
+        f"({len(fuld)} tegn)."
+        + (" Mandatet er markeret UFLDSTAENDIGT — halen findes ikke; gæt den ikke."
+           if ufuldstaendig else "")
+        + "]"
+    )
+
+    if not sendt:
+        return {"prompt": fuld + hale, "grund": "projektion_af_mandatet",
+                "note": "", "fuld_laengde": len(fuld)}
+    if len(fuld) <= len(sendt):
+        return {"prompt": sendt, "grund": "uaendret", "note": "", "fuld_laengde": len(fuld)}
+    if fuld.startswith(sendt):
+        return {"prompt": fuld + hale, "grund": "projektion_af_mandatet",
+                "note": "", "fuld_laengde": len(fuld)}
+    # Kalderen har sendt en anden tekst. Den vinder — men agenten skal vide at
+    # der findes et større mandat bag posten.
+    note = (
+        f"[Runtime: sideopgave {sid} baerer et fuldt mandat paa {len(fuld)} tegn. "
+        "Opgaven ovenfor er kalderens instruks; mandatet er den bredere ramme."
+        + (" Mandatet er markeret UFLDSTAENDIGT — halen findes ikke; gæt den ikke."
+           if ufuldstaendig else "")
+        + "]"
+    )
+    return {"prompt": sendt, "grund": "anden_tekst_peger", "note": note,
+            "fuld_laengde": len(fuld)}
+
+
 def lager_sti() -> str:
     """Den FYSISKE fil hvor side-opgaverne bor — aldrig en gættet tabel.
 

@@ -1063,3 +1063,57 @@ def test_dommerens_faktiske_fejlform_fra_levende_db_klassificeres():
         assert n(t) != UKENDT_FEJL_DOMAENE
     # Ikke bredere end dataene: almindelig tekst er stadig ukendt.
     assert n("Sluttede med at skrive en fil.") == UKENDT_FEJL_DOMAENE
+
+
+def test_fejlpost_uden_for_de_to_nyeste_kan_blive_valgt(isolated_runtime):
+    """En post der staar laengere nede i vektoren skal kunne naaes.
+
+    Maalt 2/12-2026: `udvalgte = mistakes[-2:]` var et FAST vindue. De to
+    nyeste poster blev valgt hver kadence, uanset at de allerede var
+    materialiseret — dedupen frasorterede dem bagefter, og post 3 og nedefter
+    blev aldrig naaet. Chart-gren-posten stod paa indeks [16] af 20 med 0
+    curriculum-tasks, og `merged[-20:]` skubbede den til sidst ud.
+
+    Vaernet er ikke at funktionen findes, men at en post UDEN FOR de to
+    nyeste faktisk bliver et goal naar de nyeste er daekket.
+    """
+    from core.services.self_experiments import materialize_learning_curriculum_tasks
+
+    aeldgammel = (
+        "Sluttede med at konstatere at mobilens chart-gren kun laeser "
+        "raw.labels, i stedet for at rette den konkrete datavej."
+    )
+    nyere_1 = (
+        "Sluttede med at henvise til at CI-fejlene hentes nu, i stedet for at "
+        "have lagt den faktiske fejludskrift frem."
+    )
+    nyere_2 = (
+        "Sluttede med at henvise til at planen ligger klar, i stedet for at "
+        "have lagt den faktiske verifikation frem."
+    )
+    # Listen er aeldst -> nyest, praecis som `_merge_vector` appender.
+    isolated_runtime.db.upsert_cognitive_personality_vector(
+        confidence_by_domain=json.dumps({}),
+        recurring_mistakes=json.dumps([aeldgammel, nyere_1, nyere_2]),
+    )
+
+    # Foerste kadence: de to nyeste daekkes.
+    foerste = materialize_learning_curriculum_tasks(limit=2)
+    assert int(foerste["created"]) == 2
+    foerste_goals = {
+        str(isolated_runtime.db.get_runtime_task(tid)["goal"])
+        for tid in foerste["task_ids"]
+    }
+    assert f"Undgå: {nyere_1}" in foerste_goals
+    assert f"Undgå: {nyere_2}" in foerste_goals
+
+    # Anden kadence: de to nyeste er daekket — nu skal den aeldste naas.
+    anden = materialize_learning_curriculum_tasks(limit=2)
+    assert int(anden["created"]) == 1, (
+        "den aeldste post blev aldrig valgt — udvaelgelsen er stadig et fast "
+        "vindue paa de to nyeste"
+    )
+    anden_goal = str(
+        isolated_runtime.db.get_runtime_task(str(anden["task_ids"][0]))["goal"]
+    )
+    assert anden_goal == f"Undgå: {aeldgammel}"

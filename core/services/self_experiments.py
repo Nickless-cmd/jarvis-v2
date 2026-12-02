@@ -478,11 +478,18 @@ def _eksperiment_forslag(best: str, result: dict) -> str:
     )
 
 
-def generate_learning_curriculum() -> dict[str, object]:
+def generate_learning_curriculum(
+    *, daekkede_noegler: set[str] | None = None
+) -> dict[str, object]:
     """3.8 Curriculum learning — analyze weaknesses, generate learning plan.
 
     Reads self-model weaknesses (low confidence domains) and concluded
     experiments to derive a focused learning direction.
+
+    ``daekkede_noegler`` er de goal-nøgler der allerede er materialiseret
+    inden for dedup-vinduet. Fejlposter hvis nøgle står i sættet springes
+    over, så udvælgelsen falder nedad i listen i stedet for at pege på de
+    samme to poster hver kadence (målt 2/12-2026).
     """
     curriculum: list[dict[str, object]] = []
     #: Kilder der KASTEDE. Uden den kunne «tom» ikke skelnes fra «braekket».
@@ -621,10 +628,42 @@ def generate_learning_curriculum() -> dict[str, object]:
             # findes. De nyeste poster er den AKTUELLE måling af adfærden; de
             # ældste er historik. Udvælgelsen logges, så et fossil kan SES i
             # stedet for at være usynligt.
-            udvalgte = mistakes[-2:]
+            #
+            # MÅLT 2/12-2026: `mistakes[-2:]` var et FAST vindue. De to nyeste
+            # poster blev valgt hver gang, uanset om de allerede var
+            # materialiseret — og dedupen frasorterede dem bagefter, så
+            # resultatet var «Curriculum is current» mens post 3 og nedefter
+            # aldrig blev nået. Målt: chart-gren-posten stod på indeks [16] af
+            # 20 med 0 curriculum-tasks. Vinduet glider samtidig: `merged[-20:]`
+            # skubber de ældste ud, så en post der aldrig blev valgt forsvinder
+            # uden nogensinde at have været et læringsmål.
+            #
+            # Nu vælges de to nyeste poster DER IKKE allerede er dækket. Er
+            # [-1]/[-2] dækket, falder valget nedad i listen indtil to
+            # udækkede er fundet. `daekkede_noegler` kommer fra
+            # `materialize_learning_curriculum_tasks`, som kender de friske
+            # task-nøgler; kald uden argument bevarer den gamle adfærd.
+            #
+            # Rækkefølgen er KRONOLOGISK (ældst først blandt de udækkede):
+            # `_merge_vector` appender, så listen er ældst→nyest, og en post
+            # der står tidligere har ventet længst på at blive et læringsmål.
+            # Målt 2/12-2026 brød en omvendt rækkefølge
+            # `test_succeeded_goal_bliver_dedupet_mens_naeste_post_i_domaenet_
+            # faar_en_task`, som kræver at den ældre post vælges først.
+            udækkede = [
+                str(m or "").strip()
+                for m in mistakes
+                if str(m or "").strip()
+                and not (
+                    daekkede_noegler
+                    and _curriculum_focus_key(f"Undgå: {str(m or '').strip()}")
+                    in daekkede_noegler
+                )
+            ]
+            udvalgte = udækkede[-2:]
             if len(mistakes) > len(udvalgte):
                 logger.info(
-                    "curriculum: valgte de %d nyeste af %d fejlposter "
+                    "curriculum: valgte %d udækkede fejlposter af %d "
                     "(de ældste er historik, ikke aktuel måling)",
                     len(udvalgte),
                     len(mistakes),
@@ -823,7 +862,30 @@ def materialize_learning_curriculum_tasks(
     now: datetime | None = None,
 ) -> dict[str, object]:
     """Turn top curriculum focuses into bounded runtime tasks."""
-    curriculum = generate_learning_curriculum()
+    from core.services import runtime_flows, runtime_tasks
+
+    nu = now or datetime.now(UTC)
+    if nu.tzinfo is None:
+        nu = nu.replace(tzinfo=UTC)
+    # En gennemført task er stadig materialiseret arbejde. Da scannet kun tog
+    # queued/running, frigav `succeeded` straks nøglen, og næste times kadence
+    # oprettede samme goal igen. Hent alle livscyklustilstande for denne kind;
+    # friskhedsfilteret nedenfor afgrænser historikken til 24 timer. 5.000 er
+    # langt over vinduets normale maksimum (3/time = 72), men holder DB-API'ens
+    # eksplicitte sikkerhedsloft.
+    existing_tasks = runtime_tasks.list_tasks(kind="curriculum-focus", limit=5_000)
+    existing_keys = {
+        _curriculum_focus_key(str(task.get("goal") or ""))
+        for task in existing_tasks
+        if _task_er_frisk_nok(task, nu)
+    }
+
+    # Nøglerne sendes ind i generatoren, så udvælgelsen af fejlposter kan
+    # springe de allerede dækkede over og falde nedad i listen. Uden dette
+    # valgte generatoren de samme to nyeste poster hver gang, dedupen
+    # frasorterede dem bagefter, og post 3 og nedefter blev aldrig nået
+    # (målt 2/12-2026: chart-gren-posten på indeks [16] med 0 tasks).
+    curriculum = generate_learning_curriculum(daekkede_noegler=existing_keys)
     # `candidates` er den fulde pulje; `curriculum` er visningens 6.
     items = list(
         curriculum.get("candidates") or curriculum.get("curriculum") or []

@@ -2,6 +2,17 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `core/services/central_oracle.py`
+_The Oracle — forudseende sans på en prim-cadence._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_parse_ts` | `(ts)` | — | [src](../../../core/services/central_oracle.py#L31) |
+| function | `_slope_and_last` | `(samples)` | Mindste-kvadraters hældning (værdi pr. sekund) over samples med numerisk value. | [src](../../../core/services/central_oracle.py#L38) |
+| function | `_project` | `(spec)` | Projicér én watched-serie → tid til tærskel-krydsning (eller None hvis den bevæger sig væk). | [src](../../../core/services/central_oracle.py#L58) |
+| function | `foresee` | `()` | Læs alle watched-serier → forudsigelser (metadata-only). READ-ONLY. Self-safe. | [src](../../../core/services/central_oracle.py#L87) |
+| function | `record_oracle` | `()` | Prim-cadence: observér forudsigelser til nerve system/oracle (metadata-only). Self-safe. | [src](../../../core/services/central_oracle.py#L107) |
+
 ## `core/services/central_output_conservation.py`
 _Output-conservation-invariant (Bjørn 4. jul — "spøgelset")._
 
@@ -585,12 +596,4 @@ _core/services/central_tone.py — Centralens sproglige TONE-PROFIL (rådets #5)
 | function | `_derive_register` | `(dominant_affect, *, under_pressure)` | Afled sprogligt register fra dominant affekt + system-pres. Deterministisk. | [src](../../../core/services/central_tone.py#L96) |
 | function | `build_tone_profile` | `()` | Producér Centralens sproglige tone-profil fra system-tilstand. Self-safe. | [src](../../../core/services/central_tone.py#L114) |
 | function | `build_tone_surface` | `()` | Mission Control / read-only surface for tone-profilen. Self-safe. | [src](../../../core/services/central_tone.py#L187) |
-
-## `core/services/central_tool_infra_surface.py`
-_Samlet flade for værktøjs-infrastrukturen — de 12 lag der ellers er usynlige._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `producer_names` | `()` | Navnene i kald-rækkefølge — til test og introspektion. | [src](../../../core/services/central_tool_infra_surface.py#L41) |
-| function | `build_tool_infra_surface` | `()` | Kald alle 12 producenter og returnér deres egne signaler. Kaster ALDRIG. | [src](../../../core/services/central_tool_infra_surface.py#L46) |
 

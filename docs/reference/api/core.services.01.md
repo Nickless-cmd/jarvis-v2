@@ -443,31 +443,42 @@ _Fastlaast bro-dispatch til EN bestemt klient (agent-contract-v1 E, spec 8)._
 | function | `dispatch_pinned` | `(*, user_id, client_id, tool, args, timeout_s, extra=…, allow_cross_process=…)` | Send ``tool`` til netop ``client_id``. Aldrig failover til en anden klient. Rejser ikke. | [src](../../../core/services/agent_bridge_dispatch.py#L55) |
 | function | `_forward` | `(*, user_id, client_id, tool, args, timeout_s, extra)` | Til den proces presence siger holder KLIENTEN. Ingen presence -> klienten er ikke forbundet. | [src](../../../core/services/agent_bridge_dispatch.py#L97) |
 
-## `core/services/agent_cli_backend.py`
-_Claude Code og Codex CLI som eksekveringsbackends for ``Task``._
+## `core/services/agent_cli_agy.py`
+_Antigravity CLI (``agy``) som tredje CLI-rute for ``Task`` — kommando og output._
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| class | `CliBackendError` | `` | — | [src](../../../core/services/agent_cli_backend.py#L43) |
-| method | `CliBackendError.__init__` | `(self, message, *, error_code=…, error_phase=…, provider_status=…)` | — | [src](../../../core/services/agent_cli_backend.py#L44) |
-| function | `_cli_failure` | `(provider, returncode, stdout, stderr)` | — | [src](../../../core/services/agent_cli_backend.py#L59) |
-| function | `parse_preference` | `(value)` | Returner en CLI-rute for de dokumenterede aliases, ellers ``None``. | [src](../../../core/services/agent_cli_backend.py#L72) |
-| function | `is_cli_provider` | `(provider)` | — | [src](../../../core/services/agent_cli_backend.py#L85) |
-| function | `resolve_executable` | `(provider)` | — | [src](../../../core/services/agent_cli_backend.py#L89) |
-| function | `_claude_spawn_env` | `(provider)` | Miljoeet CLI-processen startes med. Claude skal have SIT EGET token med. | [src](../../../core/services/agent_cli_backend.py#L100) |
-| function | `admission_reason` | `(provider)` | Tom streng betyder at CLI-ruten kan optages i Task-rutekæden. | [src](../../../core/services/agent_cli_backend.py#L129) |
-| function | `_assignment` | `(agent_id)` | — | [src](../../../core/services/agent_cli_backend.py#L147) |
-| function | `_working_root` | `(agent, assignment)` | — | [src](../../../core/services/agent_cli_backend.py#L156) |
-| function | `_prompt` | `(prompt, *, writes)` | — | [src](../../../core/services/agent_cli_backend.py#L174) |
-| function | `_cli_tools_for_policy` | `(policy)` | Oversæt en ``tool_policy`` til claude-CLI'ens ``--tools``-liste. | [src](../../../core/services/agent_cli_backend.py#L191) |
-| function | `_command` | `(provider, executable, model, root, prompt, *, policy, output_path)` | — | [src](../../../core/services/agent_cli_backend.py#L273) |
-| function | `_cancelled` | `(agent_id)` | — | [src](../../../core/services/agent_cli_backend.py#L334) |
-| function | `_stop` | `(proc)` | — | [src](../../../core/services/agent_cli_backend.py#L341) |
-| function | `_claude_text` | `(stdout)` | Læs CLI'ens stdout — både `stream-json` (én JSON pr. linje) og `json`. | [src](../../../core/services/agent_cli_backend.py#L352) |
-| function | `_codex_tool_calls` | `(stdout)` | Tæl afsluttede værktøjs-items fra ``codex exec --json``. | [src](../../../core/services/agent_cli_backend.py#L381) |
-| function | `_claude_parse` | `(stdout)` | Normalisér CLI-output til tekst, tokens og værktøjskald. | [src](../../../core/services/agent_cli_backend.py#L410) |
-| function | `_bogfoer_cli_vaerktoejskald` | `(agent, run_id, tool_uses, tool_results)` | Skriv CLI-agentens værktøjskald til ``agent_tool_calls``. Returnerer antallet. | [src](../../../core/services/agent_cli_backend.py#L484) |
-| function | `run_task_cli` | `(*, agent, prompt, run_id, timeout_s=…)` | Koer den valgte CLI én gang og returner agent-runtimens resultatform. | [src](../../../core/services/agent_cli_backend.py#L535) |
+| class | `AgyOutputError` | `` | Outputtet var ikke en gyldig ``agy`` stream-json, eller kørslen mislykkedes. | [src](../../../core/services/agent_cli_agy.py#L56) |
+| function | `bwrap_executable` | `()` | — | [src](../../../core/services/agent_cli_agy.py#L60) |
+| function | `_writable_state_dirs` | `()` | De mapper ``agy`` selv skriver i — uden dem kan den ikke starte. | [src](../../../core/services/agent_cli_agy.py#L64) |
+| function | `agy_command` | `(executable, model, root, prompt, *, writes, bwrap=…)` | Kommandolinjen for én ``agy``-session i ``root``. | [src](../../../core/services/agent_cli_agy.py#L78) |
+| function | `parse_stream` | `(stdout, *, conversation_hint=…)` | ``agy``-stream -> ``{text, input_tokens, output_tokens, tool_uses, tool_results}``. | [src](../../../core/services/agent_cli_agy.py#L105) |
+
+## `core/services/agent_cli_backend.py`
+_Claude Code, Codex CLI og Antigravity CLI (``agy``) som eksekveringsbackends for ``Task``._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| class | `CliBackendError` | `` | — | [src](../../../core/services/agent_cli_backend.py#L51) |
+| method | `CliBackendError.__init__` | `(self, message, *, error_code=…, error_phase=…, provider_status=…)` | — | [src](../../../core/services/agent_cli_backend.py#L52) |
+| function | `_cli_failure` | `(provider, returncode, stdout, stderr)` | — | [src](../../../core/services/agent_cli_backend.py#L67) |
+| function | `parse_preference` | `(value)` | Returner en CLI-rute for de dokumenterede aliases, ellers ``None``. | [src](../../../core/services/agent_cli_backend.py#L80) |
+| function | `is_cli_provider` | `(provider)` | — | [src](../../../core/services/agent_cli_backend.py#L93) |
+| function | `resolve_executable` | `(provider)` | — | [src](../../../core/services/agent_cli_backend.py#L97) |
+| function | `_claude_spawn_env` | `(provider)` | Miljoeet CLI-processen startes med. Claude skal have SIT EGET token med. | [src](../../../core/services/agent_cli_backend.py#L108) |
+| function | `admission_reason` | `(provider)` | Tom streng betyder at CLI-ruten kan optages i Task-rutekæden. | [src](../../../core/services/agent_cli_backend.py#L137) |
+| function | `_assignment` | `(agent_id)` | — | [src](../../../core/services/agent_cli_backend.py#L154) |
+| function | `_working_root` | `(agent, assignment)` | — | [src](../../../core/services/agent_cli_backend.py#L163) |
+| function | `_prompt` | `(prompt, *, writes)` | — | [src](../../../core/services/agent_cli_backend.py#L181) |
+| function | `_cli_tools_for_policy` | `(policy)` | Oversæt en ``tool_policy`` til claude-CLI'ens ``--tools``-liste. | [src](../../../core/services/agent_cli_backend.py#L198) |
+| function | `_command` | `(provider, executable, model, root, prompt, *, policy, output_path)` | — | [src](../../../core/services/agent_cli_backend.py#L280) |
+| function | `_cancelled` | `(agent_id)` | — | [src](../../../core/services/agent_cli_backend.py#L350) |
+| function | `_stop` | `(proc)` | — | [src](../../../core/services/agent_cli_backend.py#L357) |
+| function | `_claude_text` | `(stdout)` | Læs CLI'ens stdout — både `stream-json` (én JSON pr. linje) og `json`. | [src](../../../core/services/agent_cli_backend.py#L368) |
+| function | `_codex_tool_calls` | `(stdout)` | Tæl afsluttede værktøjs-items fra ``codex exec --json``. | [src](../../../core/services/agent_cli_backend.py#L397) |
+| function | `_claude_parse` | `(stdout)` | Normalisér CLI-output til tekst, tokens og værktøjskald. | [src](../../../core/services/agent_cli_backend.py#L426) |
+| function | `_bogfoer_cli_vaerktoejskald` | `(agent, run_id, tool_uses, tool_results)` | Skriv CLI-agentens værktøjskald til ``agent_tool_calls``. Returnerer antallet. | [src](../../../core/services/agent_cli_backend.py#L500) |
+| function | `run_task_cli` | `(*, agent, prompt, run_id, timeout_s=…)` | Koer den valgte CLI én gang og returner agent-runtimens resultatform. | [src](../../../core/services/agent_cli_backend.py#L551) |
 
 ## `core/services/agent_contract_bridge.py`
 _Binder spawn_agent_task til agent-contract-v1 (leverance A2)._
@@ -754,18 +765,4 @@ _Agent observation compressor — Mastra-style intra-session compression._
 | function | `_exec_compress_agent_run` | `(args)` | — | [src](../../../core/services/agent_observation_compressor.py#L230) |
 | function | `_exec_list_agent_observations` | `(args)` | — | [src](../../../core/services/agent_observation_compressor.py#L240) |
 | function | `_exec_get_agent_observation` | `(args)` | — | [src](../../../core/services/agent_observation_compressor.py#L255) |
-
-## `core/services/agent_outcomes_log.py`
-_Agent Outcomes Log — persists solo-agent task completions to AGENT_OUTCOMES.md._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_log_file` | `()` | — | [src](../../../core/services/agent_outcomes_log.py#L16) |
-| function | `append_agent_outcome` | `(*, agent_id, name, goal, outcome, execution_mode=…)` | Append a completed agent outcome to AGENT_OUTCOMES.md. | [src](../../../core/services/agent_outcomes_log.py#L23) |
-| function | `get_recent_agent_outcomes` | `(limit=…)` | Return the most recent agent outcomes (newest-first). | [src](../../../core/services/agent_outcomes_log.py#L47) |
-| function | `build_agent_outcomes_prompt_lines` | `(limit=…)` | Return compact prompt lines for recent agent outcomes. | [src](../../../core/services/agent_outcomes_log.py#L57) |
-| function | `build_agent_outcomes_surface` | `(limit=…)` | Build structured surface dict for runtime_self_model and MC. | [src](../../../core/services/agent_outcomes_log.py#L70) |
-| function | `_parse_entries` | `(content)` | — | [src](../../../core/services/agent_outcomes_log.py#L83) |
-| function | `_parse_single_entry` | `(block)` | — | [src](../../../core/services/agent_outcomes_log.py#L96) |
-| function | `_extract_section` | `(block, heading)` | — | [src](../../../core/services/agent_outcomes_log.py#L129) |
 

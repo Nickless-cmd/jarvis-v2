@@ -25,7 +25,7 @@ from typing import Any
 
 logger = logging.getLogger(__name__)
 
-OWNER_ONLY_PROVIDERS: frozenset[str] = frozenset({"deepseek", "claude-cli", "codex-cli"})
+OWNER_ONLY_PROVIDERS: frozenset[str] = frozenset({"deepseek", "claude-cli", "codex-cli", "agy-cli"})
 DEFAULT_OWNER_FALLBACK = ("deepseek", "deepseek-v4-flash")
 TOOL_CAPABILITY_FLOOR = 0.6          # samme gulv som agent_runtime_spawn bruger for vaerktoejsroller
 DEFAULT_EST_TOKENS = 20_000
@@ -201,7 +201,7 @@ def _deepseek_budget_reason() -> str:
 
 def _estimate_cost(provider: str, model: str, budget_tokens: int) -> dict[str, Any]:
     tokens = int(budget_tokens or 0) or DEFAULT_EST_TOKENS
-    if provider in {"claude-cli", "codex-cli"}:
+    if provider in {"claude-cli", "codex-cli", "agy-cli"}:
         return {"estimated_cost_usd": None, "cost_basis": "abonnements_cli_kvote", "tokens": tokens}
     if provider == "deepseek":
         from core.services.cheap_provider_runtime_adapters import _estimate_deepseek_cost
@@ -395,12 +395,11 @@ def decide_route(*, owner_user_id: str, requested_model: str = "", hard: bool = 
     # er den ugentlige kvote foerst synlig i det oejeblik den har stoppet
     # arbejdet — og saa er det for sent at vaelge en anden rute.
     _quota: dict[str, Any] = {}
-    if head["provider"] in {"claude-cli", "codex-cli"}:
+    if head["provider"] in {"claude-cli", "codex-cli", "agy-cli"}:
+        from core.services.agent_cli_backend import _QUOTA_BACKEND
         from core.services.dispatch_quota import quota_advisory
 
-        _quota = quota_advisory(
-            "claude" if head["provider"] == "claude-cli" else "codex"
-        )
+        _quota = quota_advisory(_QUOTA_BACKEND[head["provider"]])
     return {"contract": "agent-route-v1", "route_source": head["route_source"],
             "provider": head["provider"], "model": head["model"], "candidates": chain,
             "rejected": _capped(rejected), "rejected_total": len(rejected), "owner_user_id": owner, "hard": bool(hard),

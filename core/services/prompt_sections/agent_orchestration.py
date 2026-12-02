@@ -40,7 +40,7 @@ _TEXT = (
     "vurderes ud fra aarsag og deloutput, ikke automatisk erstattet. Brug IKKE vaerktoejet til "
     "en kort handling du kan afslutte direkte."
     " Er opgaven STOR - flere filer, en laengere undersoegelse, et review - saa send den gennem "
-    "`Task` til en CLI-rute (`claude-cli` eller `codex-cli`) i stedet for at goere den i din egen "
+    "`Task` til en CLI-rute (`claude-cli`, `codex-cli` eller `agy-cli` (Antigravity)) i stedet for at goere den i din egen "
     "tur: de korer i deres eget miljoe med deres eget fulde vaerktoejssaet og kan arbejde i mange "
     "runder uden at spise din kontekst. Det er en vurdering, ikke en regel - kan du afslutte den "
     "med faa kald, saa goer det selv. Saet ALTID model eksplicit paa en CLI-rute: vaerdien "

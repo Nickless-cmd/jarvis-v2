@@ -93,6 +93,9 @@ ACTOR_REGISTRY: dict[str, ActorRule] = {
     # og skriver commits som denne aktør. Uden den måtte agenten enten springe
     # hooken over eller skrive en anden agents navn — begge er værre.
     "claude": ActorRule("agent", frozenset({"interactive", "delegated"})),
+    # 2/12-2026: agy-cli (Antigravity) er den tredje faste delegationsrute og
+    # skriver commits som denne aktør, af samme grund som `claude` ovenfor.
+    "agy": ActorRule("agent", frozenset({"interactive", "delegated"})),
 }
 
 

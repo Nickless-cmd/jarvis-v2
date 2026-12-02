@@ -2,6 +2,14 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `core/services/central_tool_infra_surface.py`
+_Samlet flade for værktøjs-infrastrukturen — de 12 lag der ellers er usynlige._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `producer_names` | `()` | Navnene i kald-rækkefølge — til test og introspektion. | [src](../../../core/services/central_tool_infra_surface.py#L41) |
+| function | `build_tool_infra_surface` | `()` | Kald alle 12 producenter og returnér deres egne signaler. Kaster ALDRIG. | [src](../../../core/services/central_tool_infra_surface.py#L46) |
+
 ## `core/services/central_trace.py`
 _Trace-sink for Centralen (§3.2/§7). En trådsikker, volumen-tolerant ring-buffer_
 
@@ -643,12 +651,4 @@ _Udbydere hvis ejer-nøgle bor i `runtime.json` — ikke i auth-profil-arkivet._
 | function | `_execute_openai_codex_chat` | `(*, model, auth_profile, base_url, message)` | Execute a chat call via OpenAI's Codex Responses API. | [src](../../../core/services/cheap_provider_runtime_streaming.py#L435) |
 | function | `_convert_tools_to_responses_format` | `(tools)` | Convert Chat-Completions tool defs to Responses API format. | [src](../../../core/services/cheap_provider_runtime_streaming.py#L588) |
 | function | `_iter_openai_codex_chat_events` | `(*, model, auth_profile, base_url, message, tools=…, input_items=…)` | Stream raw SSE events from the OpenAI Codex Responses API. | [src](../../../core/services/cheap_provider_runtime_streaming.py#L620) |
-
-## `core/services/child_authority.py`
-_Et barn maa ikke laane foraeldrens autoritet — Fase 5._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `uden_foraeldrens_vaerktoejsscope` | `()` | Koer barnet uden foraeldrens INTERAKTIVE vaerktoejsscope. | [src](../../../core/services/child_authority.py#L41) |
-| function | `uden_foraeldrens_godkendelse` | `()` | Koer barnets arbejde UDEN foraeldrens ejer-godkendelse. | [src](../../../core/services/child_authority.py#L79) |
 

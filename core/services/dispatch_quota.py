@@ -497,6 +497,21 @@ def codex_quota() -> QuotaReading:
     return _cached("codex", _load_codex_quota)
 
 
+def agy_quota() -> QuotaReading:
+    """Antigravity CLI'ens kvote, læst fra ``agy usage`` (se ``dispatch_quota_agy``)."""
+    from core.services.dispatch_quota_agy import load_agy_quota
+
+    return _cached("agy", load_agy_quota)
+
+
+def _reading_for(backend: str) -> QuotaReading:
+    if backend == "claude":
+        return claude_quota()
+    if backend == "agy":
+        return agy_quota()
+    return codex_quota()
+
+
 # ── Preflight ──────────────────────────────────────────────────────────────
 
 def _windows(reading: QuotaReading) -> list[tuple[str, float, str]]:
@@ -514,6 +529,13 @@ def _windows(reading: QuotaReading) -> list[tuple[str, float, str]]:
              str(reading.get("five_hour_resets_at") or "")),
             ("den ugentlige kvote", float(reading.get("seven_day_pct") or 0.0),
              str(reading.get("seven_day_resets_at") or "")),
+        ]
+    if reading.backend == "agy":
+        return [
+            ("Antigravitys 5-timers-vindue (Gemini)", float(reading.get("gemini_five_hour_pct") or 0.0),
+             str(reading.get("gemini_five_hour_resets_at") or "")),
+            ("Antigravitys ugentlige vindue (Gemini)", float(reading.get("gemini_weekly_pct") or 0.0),
+             str(reading.get("gemini_weekly_resets_at") or "")),
         ]
     return [
         ("Codex' 5-timers-vindue", float(reading.get("primary_pct") or 0.0),
@@ -552,7 +574,7 @@ def quota_preflight(backend: str) -> dict[str, Any]:
     «ok» og dræbte dispatchen sekunder efter worktreet var oprettet — samme
     spild som blokeringen findes for at undgå.
     """
-    reading = claude_quota() if backend == "claude" else codex_quota()
+    reading = _reading_for(backend)
     if not reading.ok:
         if reading.hard_block:
             # Maalt doed (fx udloebet token). Det er viden, ikke uvidenhed —
@@ -635,7 +657,7 @@ def quota_advisory(backend: str) -> dict[str, Any]:
     øjeblik den allerede har stoppet arbejdet — altså for sent til at
     vælge en anden rute.
     """
-    reading = claude_quota() if backend == "claude" else codex_quota()
+    reading = _reading_for(backend)
     if not reading.ok:
         return {
             "measured": False,

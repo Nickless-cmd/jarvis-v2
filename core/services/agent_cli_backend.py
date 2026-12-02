@@ -1,4 +1,4 @@
-"""Claude Code og Codex CLI som eksekveringsbackends for ``Task``.
+"""Claude Code, Codex CLI og Antigravity CLI (``agy``) som eksekveringsbackends for ``Task``.
 
 CLI'erne er ikke endnu et model-API. De er komplette kodeagenter, saa en
 ``Task`` der vaelger dem koerer én afgraenset CLI-session i assignmentets
@@ -29,15 +29,23 @@ from core.runtime.config import PROJECT_ROOT
 logger = logging.getLogger(__name__)
 
 
-CLI_PROVIDERS = frozenset({"claude-cli", "codex-cli"})
-DEFAULT_MODELS = {"claude-cli": "default", "codex-cli": "default"}
+CLI_PROVIDERS = frozenset({"claude-cli", "codex-cli", "agy-cli"})
+DEFAULT_MODELS = {"claude-cli": "default", "codex-cli": "default", "agy-cli": "default"}
 ALIASES = {
     "claude": ("claude-cli", "default"),
     "claude-code": ("claude-cli", "default"),
     "claude-cli": ("claude-cli", "default"),
     "codex": ("codex-cli", "default"),
     "codex-cli": ("codex-cli", "default"),
+    "agy": ("agy-cli", "default"),
+    "agy-cli": ("agy-cli", "default"),
+    "antigravity": ("agy-cli", "default"),
+    "antigravity-cli": ("agy-cli", "default"),
 }
+
+#: Provider -> navnet på den eksekverbare og på kvote-backenden i ``dispatch_quota``.
+_EXECUTABLE = {"claude-cli": "claude", "codex-cli": "codex", "agy-cli": "agy"}
+_QUOTA_BACKEND = {"claude-cli": "claude", "codex-cli": "codex", "agy-cli": "agy"}
 
 
 class CliBackendError(RuntimeError):
@@ -87,7 +95,7 @@ def is_cli_provider(provider: str) -> bool:
 
 
 def resolve_executable(provider: str) -> str | None:
-    name = "claude" if provider == "claude-cli" else "codex" if provider == "codex-cli" else ""
+    name = _EXECUTABLE.get(provider, "")
     if not name:
         return None
     found = shutil.which(name)
@@ -137,8 +145,7 @@ def admission_reason(provider: str) -> str:
         return "cli_ikke_installeret"
     from core.services.dispatch_quota import quota_preflight
 
-    backend = "claude" if provider == "claude-cli" else "codex"
-    preflight = quota_preflight(backend)
+    preflight = quota_preflight(_QUOTA_BACKEND[provider])
     if not preflight["allow"]:
         return f"quota:{preflight['reason']}"
     return ""
@@ -274,6 +281,15 @@ def _command(provider: str, executable: str, model: str, root: str, prompt: str,
              *, policy: str, output_path: str) -> list[str]:
     writes = str(policy or "") == "worktree-write"
     selected = str(model or "").strip()
+    if provider == "agy-cli":
+        from core.services.agent_cli_agy import AgyOutputError, agy_command, bwrap_executable
+
+        try:
+            return agy_command(executable, selected, root, prompt, writes=writes,
+                               bwrap=bwrap_executable())
+        except AgyOutputError as exc:
+            raise CliBackendError(str(exc), error_code="CLI_SANDBOX_UNAVAILABLE",
+                                  error_phase="preflight", provider_status="rejected") from exc
     if provider == "codex-cli":
         cmd = [executable, "exec", "--ephemeral", "--color", "never", "-C", root,
                "--sandbox", "workspace-write" if writes else "read-only",
@@ -600,6 +616,20 @@ def run_task_cli(*, agent: dict[str, Any], prompt: str, run_id: str,
             _bogfoer_cli_vaerktoejskald(
                 agent, run_id, parsed["tool_uses"], parsed["tool_results"]
             )
+            cli_tool_calls = len(parsed["tool_uses"])
+        elif provider == "agy-cli":
+            from core.services.agent_cli_agy import AgyOutputError, parse_stream
+
+            try:
+                parsed = parse_stream(stdout, conversation_hint=run_id)
+            except AgyOutputError as exc:
+                # CLI'ens egen forklaring (fx en afvist tilladelse) står paa stderr, ikke i strømmen.
+                detail = (stderr or "").strip()[-300:]
+                raise CliBackendError(f"agy-cli: {exc}" + (f" — {detail}" if detail else "")) from exc
+            text = parsed["text"]
+            input_tokens = parsed["input_tokens"]
+            output_tokens = parsed["output_tokens"]
+            _bogfoer_cli_vaerktoejskald(agent, run_id, parsed["tool_uses"], parsed["tool_results"])
             cli_tool_calls = len(parsed["tool_uses"])
         else:
             text = Path(output_path).read_text(encoding="utf-8").strip()

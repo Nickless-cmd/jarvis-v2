@@ -1,0 +1,155 @@
+"""Antigravity CLI (``agy``) som tredje CLI-rute for ``Task`` — kommando og output.
+
+``agent_cli_backend`` ejer livscyklussen (preflight, worktree, proces, bogføring);
+her ligger kun det der er specifikt for ``agy``: hvordan den startes, og hvordan
+dens ``stream-json`` læses. Formen er målt 2/12-2026 mod ``agy`` 1.5.22 på CT105.
+
+## Strømmen
+
+Én JSON pr. linje. ``init`` først, derefter ``step_update`` pr. trin og til sidst
+``result``. Et værktøjskald er et ``step_update`` med ``step_type == "tool"``; det
+sendes både som ``ACTIVE`` og ``DONE``, så kun ``DONE`` tælles (samme grund som
+Codex' ``item.started``/``item.completed``). ``result.response`` er leverancen og
+``result.usage`` tokens.
+
+## Skriveværnet — den vigtige forskel til de to andre ruter
+
+Claude har ``--permission-mode plan`` (en instruks) og Codex ``--sandbox read-only``
+(kernen). ``agy`` har ingen af delene der holder. MÅLT 2/12-2026:
+
+* ``--mode plan`` skriver ikke i arbejdsmappen, men i stedet for at svare laver
+  agenten en «implementeringsplan» i sin egen ``~/.gemini``-mappe, og svaret
+  peger på filen. Det er ikke en leverance.
+* Standardtilstanden skriver frit — også med ``--sandbox``, som ikke blokerede
+  noget her.
+* ``permissions.deny`` rammer kun shell (``command(*)``); filværktøjerne hedder
+  ``write_file``/``edit_file`` i trinene, ikke som i ``init``-listen, og blev ikke
+  stoppet.
+
+Derfor håndhæves «læsende» med **bubblewrap** omkring processen: hele filsystemet
+er read-only, kun ``agy``'s egen tilstandsmappe er skrivbar. Det er kernehåndhævet
+(målt: en fil blev ikke oprettet, en anden uændret, og shell-skrivningen fejlede) og
+altså STÆRKERE end Claudes plan mode. Mangler ``bwrap``, afvises en læsende opgave
+frem for at køre uden værn.
+
+En skrivende opgave kører i sit eget worktree (som de andre ruter) med
+``--mode accept-edits`` og en sessionsregel der tillader shell: uden den afviser
+headless-tilstanden hver kommando («a tool required the "command" permission that
+headless mode cannot prompt for»), og en agent der ikke kan køre det den skrev,
+kan ikke verificere sit eget arbejde.
+
+## Tomt svar er en fejl
+
+Målt: en afvist kommando giver ``status: SUCCESS`` og ``response: ""``. Det er en
+tom leverance der ligner succes, og den behandles som fejl.
+"""
+from __future__ import annotations
+
+import json
+import shutil
+from pathlib import Path
+from typing import Any
+
+_ALLOW_SHELL = {"permissions": {"allow": ["command(*)"]}}
+
+
+class AgyOutputError(RuntimeError):
+    """Outputtet var ikke en gyldig ``agy`` stream-json, eller kørslen mislykkedes."""
+
+
+def bwrap_executable() -> str | None:
+    return shutil.which("bwrap")
+
+
+def _writable_state_dirs() -> list[str]:
+    """De mapper ``agy`` selv skriver i — uden dem kan den ikke starte.
+
+    ``~/.gemini`` rummer samtaler og dens «brain»; ``~/.cache`` staging og
+    opdaterings-tilstand. Begge oprettes hvis de mangler, fordi ``bwrap --bind``
+    nægter at binde en sti der ikke findes.
+    """
+    home = Path.home()
+    dirs = [home / ".gemini", home / ".cache"]
+    for d in dirs:
+        d.mkdir(parents=True, exist_ok=True)
+    return [str(d) for d in dirs]
+
+
+def agy_command(executable: str, model: str, root: str, prompt: str, *,
+                writes: bool, bwrap: str | None = None) -> list[str]:
+    """Kommandolinjen for én ``agy``-session i ``root``.
+
+    ``writes=False`` kræver ``bwrap``; kaldet fejler højt uden, så en læsende
+    opgave aldrig kører ubeskyttet.
+    """
+    cmd = [executable, "-p", prompt, "--output-format", "stream-json",
+           "--mode", "accept-edits",
+           "--settings", json.dumps(_ALLOW_SHELL)]
+    selected = str(model or "").strip()
+    if selected and selected != "default":
+        cmd += ["--model", selected]
+    if writes:
+        return cmd
+    if not bwrap:
+        raise AgyOutputError("læsende agy-opgave kræver bwrap (kernehåndhævet read-only)")
+    wrapped = [bwrap, "--ro-bind", "/", "/", "--dev", "/dev", "--proc", "/proc",
+               "--tmpfs", "/tmp"]
+    for d in _writable_state_dirs():
+        wrapped += ["--bind", d, d]
+    # Arbejdsmappen (og en eksekverbar under /tmp) bindes read-only EFTER tmpfs, som ellers skjuler dem.
+    for path in dict.fromkeys([root, *([executable] if executable.startswith("/tmp/") else [])]):
+        wrapped += ["--ro-bind", path, path]
+    return [*wrapped, "--chdir", root, *cmd]
+
+
+def parse_stream(stdout: str, *, conversation_hint: str = "") -> dict[str, Any]:
+    """``agy``-stream -> ``{text, input_tokens, output_tokens, tool_uses, tool_results}``.
+
+    Kaster ``AgyOutputError`` hvis der ingen ``result``-hændelse er, hvis status
+    ikke er ``SUCCESS``, eller hvis leverancen er tom.
+    """
+    result: dict[str, Any] | None = None
+    tool_uses: list[dict[str, Any]] = []
+    tool_results: list[dict[str, Any]] = []
+    seen: set[str] = set()
+    saw_event = False
+    for line in stdout.splitlines():
+        try:
+            event = json.loads(line)
+        except (TypeError, ValueError):  # CLI'ens egne advarsler på stdout er ikke JSON — ikke en hændelse
+            continue
+        if not isinstance(event, dict) or not isinstance(event.get("event"), str):
+            continue
+        saw_event = True
+        if event["event"] == "result" and isinstance(event.get("result"), dict):
+            result = event["result"]
+            continue
+        step = event.get("step_update")
+        if event["event"] != "step_update" or not isinstance(step, dict):
+            continue
+        if step.get("step_type") != "tool" or step.get("state") != "DONE":
+            continue
+        info = step.get("tool_info") if isinstance(step.get("tool_info"), dict) else {}
+        call_id = f"{step.get('conversation_id') or conversation_hint}:{step.get('step_index')}"
+        if call_id in seen:
+            continue
+        seen.add(call_id)
+        tool_uses.append({"id": call_id, "name": str(step.get("tool_name") or info.get("name") or ""),
+                          "input": info.get("parameters") or {}})
+        tool_results.append({"tool_use_id": call_id, "preview": str(info.get("output") or "")[:400],
+                             "is_error": False})
+    if not saw_event:
+        raise AgyOutputError("agy gav ikke stream-json")
+    if result is None:
+        raise AgyOutputError("agy-strømmen sluttede uden result")
+    status = str(result.get("status") or "")
+    text = str(result.get("response") or "").strip()
+    if status != "SUCCESS":
+        raise AgyOutputError(f"agy rapporterede status {status or 'ukendt'}: {text[:200] or 'uden tekst'}")
+    if not text:
+        raise AgyOutputError("agy returnerede ingen leverance (status SUCCESS, tomt svar)")
+    usage = result.get("usage") if isinstance(result.get("usage"), dict) else {}
+    return {"text": text,
+            "input_tokens": int(usage.get("input_tokens") or 0),
+            "output_tokens": int(usage.get("output_tokens") or 0),
+            "tool_uses": tool_uses, "tool_results": tool_results}

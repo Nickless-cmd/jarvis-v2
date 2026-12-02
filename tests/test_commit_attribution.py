@@ -30,7 +30,7 @@ def _attribution(**overrides: str) -> CommitAttribution:
 
 
 def test_initial_actor_registry_is_exact() -> None:
-    assert set(ACTOR_REGISTRY) == {"bjorn", "jarvis", "codex", "opus", "claude"}
+    assert set(ACTOR_REGISTRY) == {"bjorn", "jarvis", "codex", "opus", "claude", "agy"}
     assert ACTOR_REGISTRY["bjorn"].actor_type == "human"
     assert all(
         ACTOR_REGISTRY[name].actor_type == "agent"

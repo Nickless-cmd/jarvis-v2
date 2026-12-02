@@ -2745,3 +2745,30 @@ The event bus is replaced by a recorder instead of a redirected database — it 
 - The probe reports `under_testrod: true` and the production state path appears nowhere in its payload.
 
 70 neighbouring tests green (capability gate, object scope, capabilities, routing middleware). `docs-drift: clean (hard=0)`.
+
+### 2026-12-02 — The live regression was a mixed revision, not a lost request context
+
+The first live acceptance test of the principal contract rejected **every** caller, including owner: `rolle «owner» uden verificeret principal-identitet`. The obvious reading — that `app.mount("/mcp", …)` drops request state — does not survive scrutiny: the middleware sets `jarvis_user_id` and `jarvis_role` in the same block from the same verified claims, so if the state were lost, the role would be missing too. It was not. The role arrived; the uid did not.
+
+**The cause is an import-ordering artefact.** `mcp_server.py` imports `create_mcp_app` at app boot (`app.py:167`), but `core.services.mcp_capabilities` is imported **lazily inside** `CapabilityGate.on_call_tool`. Measured on the running process:
+
+- process start **17:50:28**; `mcp_server.py` written **17:55:46**, `mcp_capabilities.py` written **17:55:46**.
+- So the in-memory `mcp_server` is the `e2f521b6e` version, which calls `authorize_tool(rolle, navn)` — **without** uid.
+- The first gate call after 17:55:46 imported the *new* `mcp_capabilities`, which requires uid before evaluating any capability.
+
+Old caller plus new callee. Reproduced in isolation with no server involved:
+
+```
+authorize_tool("owner", "jarvis_identity")        -> False  «rolle «owner» uden verificeret principal-identitet …»
+authorize_tool("owner", "jarvis_identity", "bjorn") -> True
+```
+
+The same two lines for `member` and `guest` deny in both forms, which is the intended contract. So the fail-closed rule is correct; what broke was that two halves of one contract were loaded from two different revisions in the same process.
+
+**Token contract is intact.** `issue_token(*, user_id, role, …)` raises `ValueError` on an empty `user_id`, and every issued token carries `sub` plus `role` (`['exp','iat','iss','role','sub']`). The hypothesis "the token has a role but no `sub`" is therefore refuted for tokens minted through the normal path. Service tokens (`system_api_token`, `internal_dispatch_token`) were **not** measured — `read_runtime_key` is not importable from `core.runtime.config`, and I did not guess at an alternative path.
+
+**Who actually calls `/mcp`.** `journalctl -u jarvis-api` for the last six hours shows only loopback clients from my own probes (17:58:01–17:58:07). `tool.mcp_invoked` holds 56 events in 24 hours and none of them carry an actor. There is no evidence in the log that Claude or Codex call `/mcp` over HTTP at all — so "Claude and Codex are broken" was an inference from the owner probe, not a measurement. Their real connection path remains unidentified.
+
+**Fix:** restart so both modules load from `b5c176b95`. The code on disk is already correct — the new gate passes `_uid` (`mcp_server.py:549`). No rule was relaxed and no owner fallback was added.
+
+**Lesson for the gate itself:** a lazy import inside a fail-closed check couples two revisions. Any future change to `mcp_capabilities` can land mid-process and split the contract again. That is a real design debt, recorded rather than hidden.

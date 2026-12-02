@@ -1112,3 +1112,15 @@ requirement named.
 - **A2 (object scope, `e2f521b6e`)** — `chat.read` now means *own* conversations; `chat.read.all` (owner only) means all. Ownership comes from the existing `chat_sessions.owner_user_id`, stamped at creation; `get_session_owner()` already preferred the stamp.
 - **Test isolation (this commit)** — the HTTP harness now runs with `HOME` redirected into the test root before any `core` import, so the entire `JARVIS_HOME` tree moves. The event bus is a recorder, not a live writer. Measured: production `events` unchanged across an isolated run.
 - **A3 remains open** — the principal is still role plus uid, not a mandate. No actor attribution yet (`tool.mcp_invoked` names the tool, never the actor). Trust is still a boolean on the transport rather than a set of capabilities bound to a principal. Claude's and Codex's individual identities are **not** identified: `~/.claude.json` has no `mcpServers` and `mcp_tokens.json` holds only `home-assistant`.
+
+## 2026-12-02 — Live regression root cause: mixed revision in one process
+
+- **Symptom:** every MCP call denied, including owner — `rolle «owner» uden verificeret principal-identitet`.
+- **Not the cause:** lost request context across `app.mount()`. The middleware sets `jarvis_user_id` and `jarvis_role` in the same block from the same claims; the role arrived, so the state was intact.
+- **Actual cause:** `mcp_server.py` is imported at boot (17:50:28); `core.services.mcp_capabilities` is imported **lazily inside** the gate. Both files were rewritten 17:55:46. The process therefore ran the old `mcp_server` (calls `authorize_tool` without uid) against the new `mcp_capabilities` (requires uid). Old caller, new callee.
+- **Reproduced without a server:** `authorize_tool("owner", tool)` → False with the exact production message; `authorize_tool("owner", tool, "bjorn")` → True.
+- **Refuted hypotheses:** missing `sub` in the token (`issue_token` raises on empty `user_id`; all tokens carry `sub` + `role`); state overwritten by a later middleware.
+- **Not measured:** service tokens (`system_api_token`, `internal_dispatch_token`) — `read_runtime_key` is not importable from `core.runtime.config`.
+- **Blast radius:** six hours of `jarvis-api` logs show only loopback probes; 56 `tool.mcp_invoked` events in 24h, none with an actor. No evidence Claude or Codex reach `/mcp` over HTTP. "They are broken" was an inference, not a measurement.
+- **Fix:** restart so both modules load from `b5c176b95`. Code on disk is already correct (`mcp_server.py:549` passes `_uid`). No rule relaxed.
+- **Design debt:** a lazy import inside a fail-closed check lets two revisions of one contract coexist. Recorded as an open risk.

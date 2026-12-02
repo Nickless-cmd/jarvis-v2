@@ -1,4 +1,5 @@
 import { createContext, useContext, useEffect, useRef, useState } from 'react'
+import { useWidgetPalet } from '../../lib/widgetPalet'
 import { fetchBlobWithAuth, type ApiConfig } from '../../lib/api'
 import { beskrivUdfald, normalisérUdfald, type FladeUdfald } from '../../lib/fladeHandling'
 
@@ -150,6 +151,9 @@ export function WidgetBlock({ block, config }: {
       .catch((e) => { if (levende) setFejl(String(e?.message || e)) })
     return () => { levende = false }
   }, [id, config])
+
+  // Paletten ind i dokumentet efter load og ved accent-/temaskift.
+  useWidgetPalet(iframe, `${html == null ? 0 : 1}:${nonce}`)
 
   // Højden kommer FRA widget'en: en iframe har ingen indholds-højde udefra, og
   // en fast højde ville give en rude med rullepanel midt i tråden. Vi tjekker

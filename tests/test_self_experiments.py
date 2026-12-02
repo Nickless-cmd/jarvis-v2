@@ -186,16 +186,17 @@ def test_laeringsmaalet_baerer_hele_postens_sidste_ord(monkeypatch):
     )
 
 
-def test_udvaelgelsen_tager_baade_den_nyeste_og_den_aeldste(monkeypatch):
-    """Målt 2/12-2026: et fast vindue på de nyeste sultede bagkatalogen.
+def test_udvaelgelsen_tager_den_aeldste_den_nyeste_og_midten(monkeypatch):
+    """Målt 2/12-2026: kun enderne sultede midten af bagkatalogen.
 
     24 timer i drift med `udækkede[-2:]`: 24 curriculum-tasks, præcis én i
     timen, og HVER gang den nyeste post. Nul backlog-poster blev nået, og
     `merged[-20:]` skubbede de aldrig prøvede poster ud af vektoren, så de
     forsvandt uden nogensinde at have været et læringsmål.
 
-    Derfor vælges fra begge ender: den nyeste er den AKTUELLE måling af
-    adfærden, den ældste har ventet længst. Midten må vente til sin tur.
+    Begge ender skal bevares: den nyeste er den AKTUELLE måling af adfærden,
+    og den ældste har ventet længst. Den eksisterende tredje plads bruges på
+    midten, så poster mellem enderne ikke sulter strukturelt.
     """
     import json
 
@@ -223,7 +224,7 @@ def test_udvaelgelsen_tager_baade_den_nyeste_og_den_aeldste(monkeypatch):
     )
     flade = SE.generate_learning_curriculum()
     mistak = [c for c in flade["curriculum"] if c["type"] == "mistake_pattern"]
-    assert len(mistak) == 2, f"forventede 2 valgte poster, fik {len(mistak)}"
+    assert len(mistak) == 3, f"forventede 3 valgte poster, fik {len(mistak)}"
 
     tekster = " ".join(str(c["suggestion"]) for c in mistak)
     assert nyest[:40] in tekster, "den nyeste post blev ikke valgt"
@@ -231,9 +232,8 @@ def test_udvaelgelsen_tager_baade_den_nyeste_og_den_aeldste(monkeypatch):
         "den ÆLDSTE post blev ikke valgt — så sulter bagkatalogen, og posten "
         "skubbes ud af `merged[-20:]` uden nogensinde at være prøvet"
     )
-    assert midt[:40] not in tekster, (
-        "midten blev valgt foran en af enderne — så er udvælgelsen igen et "
-        "fast vindue"
+    assert midt[:40] in tekster, (
+        "den eksisterende tredje plads valgte ikke midten"
     )
 
 
@@ -1114,8 +1114,8 @@ def test_dommerens_faktiske_fejlform_fra_levende_db_klassificeres():
     assert n("Sluttede med at skrive en fil.") == UKENDT_FEJL_DOMAENE
 
 
-def test_fejlpost_uden_for_de_to_nyeste_kan_blive_valgt(isolated_runtime):
-    """En post der staar laengere nede i vektoren skal kunne naaes.
+def test_midterpladsen_roterer_over_flere_kadencekald(isolated_runtime):
+    """24-timers dedup skal flytte midterpladsen uden ekstra tilstand.
 
     Maalt 2/12-2026: `udvalgte = mistakes[-2:]` var et FAST vindue. De to
     nyeste poster blev valgt hver kadence, uanset at de allerede var
@@ -1123,52 +1123,54 @@ def test_fejlpost_uden_for_de_to_nyeste_kan_blive_valgt(isolated_runtime):
     blev aldrig naaet. Chart-gren-posten stod paa indeks [16] af 20 med 0
     curriculum-tasks, og `merged[-20:]` skubbede den til sidst ud.
 
-    Vaernet er ikke at funktionen findes, men at en post UDEN FOR de to
-    nyeste faktisk bliver et goal naar de nyeste er daekket.
+    Syv poster gør den tredje plads observerbar over tre kald. Første kald
+    skal vælge indeks 0/6/3. Dedup fjerner netop de goals fra næste pulje, så
+    andet kald vælger 1/5/4 og tredje kald den sidste post på indeks 2.
     """
     from core.services.self_experiments import materialize_learning_curriculum_tasks
 
-    aeldgammel = (
-        "Sluttede med at konstatere at mobilens chart-gren kun laeser "
-        "raw.labels, i stedet for at rette den konkrete datavej."
-    )
-    nyere_1 = (
-        "Sluttede med at henvise til at CI-fejlene hentes nu, i stedet for at "
-        "have lagt den faktiske fejludskrift frem."
-    )
-    nyere_2 = (
-        "Sluttede med at henvise til at planen ligger klar, i stedet for at "
-        "have lagt den faktiske verifikation frem."
-    )
+    poster = [
+        "Sluttede med at henvise til måling nul, i stedet for at lægge "
+        "beviset frem.",
+        "Sluttede med at henvise til måling et, i stedet for at lægge "
+        "beviset frem.",
+        "Sluttede med at henvise til måling to, i stedet for at lægge "
+        "beviset frem.",
+        "Sluttede med at henvise til måling tre, i stedet for at lægge "
+        "beviset frem.",
+        "Sluttede med at henvise til måling fire, i stedet for at lægge "
+        "beviset frem.",
+        "Sluttede med at henvise til måling fem, i stedet for at lægge "
+        "beviset frem.",
+        "Sluttede med at henvise til måling seks, i stedet for at lægge "
+        "beviset frem.",
+    ]
     # Listen er aeldst -> nyest, praecis som `_merge_vector` appender.
     isolated_runtime.db.upsert_cognitive_personality_vector(
         confidence_by_domain=json.dumps({}),
-        recurring_mistakes=json.dumps([aeldgammel, nyere_1, nyere_2]),
+        recurring_mistakes=json.dumps(poster),
     )
 
-    # Foerste kadence: én fra hver ende — nyeste + aeldste.
-    foerste = materialize_learning_curriculum_tasks(limit=2)
-    assert int(foerste["created"]) == 2
+    foerste = materialize_learning_curriculum_tasks(limit=3)
+    assert int(foerste["created"]) == 3
     foerste_goals = {
         str(isolated_runtime.db.get_runtime_task(tid)["goal"])
         for tid in foerste["task_ids"]
     }
-    assert f"Undgå: {aeldgammel}" in foerste_goals, (
-        "den aeldste post naaede ikke frem i foerste kadence — saa sulter "
-        "bagkatalogen og posten skubbes ud af `merged[-20:]`"
-    )
-    assert f"Undgå: {nyere_2}" in foerste_goals, (
-        "den nyeste post blev ikke valgt — saa arbejdes der ikke paa den "
-        "aktuelle maaling"
-    )
+    assert foerste_goals == {f"Undgå: {poster[i]}" for i in (0, 6, 3)}
 
-    # Anden kadence: begge ender er daekket — nu skal midten naas.
-    anden = materialize_learning_curriculum_tasks(limit=2)
-    assert int(anden["created"]) == 1, (
-        "posten i midten blev aldrig valgt — udvaelgelsen er stadig et fast "
-        "vindue"
-    )
-    anden_goal = str(
-        isolated_runtime.db.get_runtime_task(str(anden["task_ids"][0]))["goal"]
-    )
-    assert anden_goal == f"Undgå: {nyere_1}"
+    anden = materialize_learning_curriculum_tasks(limit=3)
+    assert int(anden["created"]) == 3
+    anden_goals = {
+        str(isolated_runtime.db.get_runtime_task(tid)["goal"])
+        for tid in anden["task_ids"]
+    }
+    assert anden_goals == {f"Undgå: {poster[i]}" for i in (1, 5, 4)}
+
+    tredje = materialize_learning_curriculum_tasks(limit=3)
+    assert int(tredje["created"]) == 1
+    tredje_goals = {
+        str(isolated_runtime.db.get_runtime_task(tid)["goal"])
+        for tid in tredje["task_ids"]
+    }
+    assert tredje_goals == {f"Undgå: {poster[2]}"}

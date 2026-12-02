@@ -9,6 +9,7 @@ import { logFlade } from '../../lib/fladeLog'
 import { WidgetPrompt } from './WidgetBlock'
 import { DiffView } from './DiffView'
 import { beskrivUdfald, normalisérUdfald, type FladeUdfald } from '../../lib/fladeHandling'
+import { useWidgetPalet } from '../../lib/widgetPalet'
 import { FladeDeferredTurnContext } from '../../lib/fladeDeferredTurn'
 import type { DeferredToolUdfald } from '../../lib/fladeHandling'
 
@@ -507,6 +508,8 @@ function HtmlFlade({ spec }: { spec: { title: string; html: string } }) {
     hentWidgetNonce().then((n) => { if (levende) setNonce(n) }).catch(() => {})
     return () => { levende = false }
   }, [])
+  // Paletten ind i dokumentet: efter load og når accent/tema skifter.
+  useWidgetPalet(iframe, nonce)
   useEffect(() => {
     function paaBesked(e: MessageEvent) {
       // Kun VORES egen iframe må sætte højden. Et andet vindue må ikke kunne

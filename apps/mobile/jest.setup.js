@@ -200,7 +200,17 @@ jest.mock('lucide-react-native', () => {
 jest.mock('react-native-webview', () => {
   const React = require('react')
   return {
-    WebView: (props) => React.createElement('WebViewMock', props),
+    // forwardRef: `postMessage` er en jest.fn pr. testID i `global.__webViewPost`,
+    // saa en test kan paastaa paa ARGUMENTET der blev sendt ind i dokumentet.
+    WebView: React.forwardRef((props, ref) => {
+      React.useImperativeHandle(ref, () => ({
+        postMessage: (s) => {
+          global.__webViewPost = global.__webViewPost || {}
+          ;(global.__webViewPost[props.testID] = global.__webViewPost[props.testID] || []).push(s)
+        },
+      }))
+      return React.createElement('WebViewMock', props)
+    }),
   }
 })
 

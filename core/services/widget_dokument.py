@@ -84,7 +84,61 @@ _BODY_LUFT = "color:#8a8a8a; padding:12px;"
 
 #: Body-reglen for en `html`-flade inde i en besked: ingen luft, arvet farve.
 #: Fragmentet ejer sin egen indpakning, og hoejde-scriptet laegger derfor 0 til.
-_BODY_UDEN_LUFT = "color:inherit; padding:0;"
+_BODY_UDEN_LUFT = "color:var(--fg); padding:0;"
+
+#: Dokumentets palet. `color:inherit` i en sandkasset iframe arver fra
+#: dokumentets EGET `<html>`, aldrig fra klienten — saa dokumentet ejer
+#: variablerne (med disse fallbacks) og klienten sender de valgte vaerdier ind
+#: via postMessage efter load. Fallbacks = Desks standardpalette (moerkt tema,
+#: gron accent) fra `apps/jarvis-desk/src/styles/tokens.css`; en test sammenligner
+#: dem med filen, saa server og klient ikke kan drive fra hinanden.
+PALET_FALLBACK: dict[str, str] = {
+    "--accent": "#6ee7a8",
+    "--accent-text": "#6ee7a8",
+    "--on-accent": "#111111",
+    "--fg": "#f0efec",
+    "--fg-2": "#c3c2b7",
+    "--bg": "#111111",
+    "--bg-2": "#1a1a19",
+    "--line": "#292929",
+    "--radius": "8px",
+}
+
+#: Nogler klienten maa sende. `--radius` er et mal, ikke en farve, og sendes ikke.
+PALET_NOEGLER: tuple[str, ...] = tuple(k for k in PALET_FALLBACK if k != "--radius")
+
+
+def _palet_css() -> str:
+    return " ".join(f"{k}:{v};" for k, v in PALET_FALLBACK.items())
+
+
+#: Lytteren. Hard validering: kun kendte noegler, kun farvestrenge — en
+#: kompromitteret side maa ikke kunne skrive vilkaarlig CSS via beskeden.
+_PALET_JS_TMPL = """
+(function () {
+  var NOEGLER = %s;
+  var HEX = /^#[0-9a-fA-F]{3,8}$/;
+  var FUNK = /^(rgb|rgba|hsl|hsla)\\([0-9a-zA-Z.,%%\\s\\/+-]*\\)$/;
+  function ok(v) { return typeof v === 'string' && v.length <= 64 && (HEX.test(v) || FUNK.test(v)); }
+  function paa(e) {
+    var d = e && e.data;
+    // Mobilens WebView.postMessage leverer en STRENG; Desks iframe et objekt.
+    if (typeof d === 'string') { try { d = JSON.parse(d); } catch (x) { return; } }
+    if (!d || typeof d !== 'object' || d.type !== 'jarvis-palet') return;
+    var v = d.vaerdier;
+    if (!v || typeof v !== 'object') return;
+    for (var i = 0; i < NOEGLER.length; i++) {
+      var k = NOEGLER[i];
+      if (Object.prototype.hasOwnProperty.call(v, k) && ok(v[k])) {
+        document.documentElement.style.setProperty(k, v[k]);
+      }
+    }
+  }
+  window.addEventListener('message', paa);
+  // Aeldre Android-WebView leverer beskeden paa document, ikke window.
+  document.addEventListener('message', paa);
+})();
+"""
 
 
 def pak(html: str, *, titel: str = "", luft: bool = True) -> str:
@@ -120,6 +174,7 @@ def pak(html: str, *, titel: str = "", luft: bool = True) -> str:
     _SEND_PROMPT_JS = _SEND_PROMPT_JS_TMPL % _json.dumps(
         maerke(titel), ensure_ascii=False
     ).replace("</", "<\\/")
+    _PALET_JS = _PALET_JS_TMPL % _json.dumps(list(PALET_NOEGLER)).replace("</", "<\\/")
     return (
         "<!doctype html>\n<html><head><meta charset=\"utf-8\">\n"
         '<meta name="viewport" content="width=device-width, initial-scale=1, '
@@ -127,7 +182,7 @@ def pak(html: str, *, titel: str = "", luft: bool = True) -> str:
         f'<meta http-equiv="Content-Security-Policy" content="{CSP}">\n'
         f"<title>{t}</title>\n"
         "<style>\n"
-        "  :root { color-scheme: light dark; }\n"
+        f"  :root {{ color-scheme: light dark; {_palet_css()} }}\n"
         "  html,body { margin:0; padding:0; background:transparent; }\n"
         # 7/10-2026 (Bjoern): «widget i desk boer foelge stoerrelsen paa
         # widget'et — det ender i en frame med scroll». Aarsagen var her:
@@ -155,6 +210,7 @@ def pak(html: str, *, titel: str = "", luft: bool = True) -> str:
         "  a { pointer-events:none; text-decoration:none; color:inherit; }\n"
         "</style>\n"
         f"<script>{_SEND_PROMPT_JS}</script>\n"
+        f"<script>{_PALET_JS}</script>\n"
         "</head><body>\n"
         f"{raa}\n"
         "</body></html>\n"

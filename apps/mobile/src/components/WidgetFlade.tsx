@@ -1,9 +1,11 @@
-import { createContext, useContext, useEffect, useRef, useState } from 'react'
+import { createContext, useContext, useEffect, useRef, useState, type ComponentRef } from 'react'
 import type { FladeUdfald } from '../lib/fladeHandling'
 import { Modal, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native'
 import { WebView } from 'react-native-webview'
 import { Maximize2, X } from 'lucide-react-native'
 import { tokens } from '../theme/tokens'
+import { useTheme } from '../theme/ThemeContext'
+import { byggWidgetPalet } from '../lib/widgetPalet'
 
 /**
  * En widget paa telefonen: model-skrevet HTML i en WebView der ikke kan naa
@@ -160,6 +162,19 @@ export function WidgetFlade({ html, titel }: { html: string; titel?: string }) {
     return () => clearTimeout(t)
   }, [html])
 
+  // Paletten ind i dokumentet: efter load og hver gang tema/accent skifter.
+  const theme = useTheme()
+  // Typen udledes af WebView selv — en håndskrevet `{postMessage}`-form matcher
+  // ikke komponentens ref-kontrakt og fejler ved `ref=`-tilknytningen.
+  const inlineRef = useRef<ComponentRef<typeof WebView> | null>(null)
+  const fuldRef = useRef<ComponentRef<typeof WebView> | null>(null)
+  const palet = byggWidgetPalet(theme.color)
+  const sendPalet = () => {
+    inlineRef.current?.postMessage(palet)
+    fuldRef.current?.postMessage(palet)
+  }
+  useEffect(() => { sendPalet() }, [palet, fuld])
+
   const vindue = useWindowDimensions()
   const bredde = Math.max(240, Math.round(vindue.width) - 2 * SIDE_LUFT)
   // Teksten er FAERDIG-MAERKET naar den naar hertil.
@@ -204,6 +219,7 @@ export function WidgetFlade({ html, titel }: { html: string; titel?: string }) {
 
   const flade = (testID: string, iFuldSkaerm: boolean) => (
     <WebView
+      ref={iFuldSkaerm ? fuldRef : inlineRef}
       testID={testID}
       accessibilityLabel={iFuldSkaerm ? `${titel || 'Widget'} i fuld skærm` : (titel || 'widget')}
       source={{ html: medMobilViewport(html) }}
@@ -217,13 +233,14 @@ export function WidgetFlade({ html, titel }: { html: string; titel?: string }) {
       onLoadStart={(e) =>
         setTilstand((n) => (n === 'indlaeser' ? `starter: ${String(e?.nativeEvent?.url ?? '?')}` : n))
       }
-      onLoadEnd={() =>
+      onLoadEnd={() => {
+        sendPalet()
         setTilstand((n) =>
           n === 'indlaeser' || n.startsWith('starter')
             ? 'loadet — men dokumentet svarede ikke'
             : n,
         )
-      }
+      }}
       onError={(e) => setTilstand(`fejl: ${String(e?.nativeEvent?.description || 'ukendt')}`)}
       onHttpError={(e) => setTilstand(`http ${e?.nativeEvent?.statusCode ?? '?'}`)}
       onRenderProcessGone={() => setTilstand('webview-processen doede')}
@@ -246,7 +263,6 @@ export function WidgetFlade({ html, titel }: { html: string; titel?: string }) {
       setBuiltInZoomControls
       setDisplayZoomControls={false}
       style={iFuldSkaerm ? styles.fullWeb : styles.web}
-      backgroundColor="transparent"
     />
   )
 

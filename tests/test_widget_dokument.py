@@ -260,3 +260,94 @@ def test_guarden_pakker_html_uden_luft():
     ud = normalisér(tekst)
     assert "padding:0" in ud
     assert "padding:12px" not in ud
+
+
+# ── Palet (2/12-2026): dokumentet ejer variablerne, klienten sender dem ind ──
+
+import json as _j
+import re as _re
+import shutil as _sh
+import subprocess as _sp
+from pathlib import Path as _P
+
+from core.services.widget_dokument import PALET_FALLBACK, PALET_NOEGLER
+
+_TOKENS = _P(__file__).resolve().parent.parent / "apps/jarvis-desk/src/styles/tokens.css"
+
+
+def _root_blok() -> str:
+    css = _TOKENS.read_text(encoding="utf-8")
+    return css[css.index(":root {"): css.index("}", css.index(":root {"))]
+
+
+def _tok(blok: str, navn: str) -> str:
+    m = _re.search(rf"^\s*{_re.escape(navn)}\s*:\s*([^;]+);", blok, _re.M)
+    assert m, f"{navn} mangler i tokens.css"
+    return m.group(1).strip()
+
+
+def test_palet_fallback_staar_i_root_og_matcher_tokens_css():
+    d = pak("<p>x</p>", luft=False)
+    rod = d[d.index(":root"): d.index("}", d.index(":root"))]
+    blok = _root_blok()
+    forventet = {
+        "--accent": _tok(blok, "--accent"),
+        "--accent-text": _tok(blok, "--accent-text"),
+        "--on-accent": _tok(blok, "--on-accent"),
+        "--fg": _tok(blok, "--fg-1"),
+        "--fg-2": _tok(blok, "--fg-2"),
+        "--bg": _tok(blok, "--bg-0"),
+        "--bg-2": _tok(blok, "--bg-2"),
+        "--line": _tok(blok, "--line"),
+        "--radius": _tok(blok, "--radius-md"),
+    }
+    for navn, vaerdi in forventet.items():
+        assert f"{navn}:{vaerdi};" in rod, f"{navn}:{vaerdi} mangler i dokumentets :root"
+        assert PALET_FALLBACK[navn] == vaerdi
+
+
+def _node_palet(beskeder: list) -> dict:
+    """Koerer dokumentets EGET lytter-script mod en falsk window/document."""
+    d = pak("<p>x</p>", luft=False)
+    scripts = _re.findall(r"<script>(.*?)</script>", d, _re.S)
+    palet = next(s for s in scripts if "jarvis-palet" in s)
+    harness = (
+        "var sat={};var lyt=[];"
+        "var window={addEventListener:function(t,f){lyt.push(f)}};"
+        "var document={addEventListener:function(){},documentElement:{style:{setProperty:function(k,v){sat[k]=v}}}};"
+        + palet
+        + f"var B={_j.dumps(beskeder)};B.forEach(function(b){{lyt.forEach(function(f){{f({{data:b}})}})}});"
+        "console.log(JSON.stringify(sat));"
+    )
+    ud = _sp.run(["node", "-e", harness], capture_output=True, text=True, timeout=20)
+    assert ud.returncode == 0, ud.stderr
+    return _j.loads(ud.stdout)
+
+
+@pytest.mark.skipif(_sh.which("node") is None, reason="node mangler")
+def test_palet_besked_saetter_kun_kendte_noegler_med_farveværdi():
+    ok = _node_palet([{"type": "jarvis-palet", "vaerdier": {"--accent": "#a07feb", "--line": "rgba(1, 2, 3, 0.5)"}}])
+    assert ok == {"--accent": "#a07feb", "--line": "rgba(1, 2, 3, 0.5)"}
+
+
+@pytest.mark.skipif(_sh.which("node") is None, reason="node mangler")
+@pytest.mark.parametrize("besked", [
+    {"type": "jarvis-palet", "vaerdier": {"--evil": "#fff"}},                       # ukendt nøgle
+    {"type": "jarvis-palet", "vaerdier": {"--radius": "#fff"}},                     # ikke i klient-listen
+    {"type": "jarvis-palet", "vaerdier": {"--accent": "red"}},                      # ikke en farve
+    {"type": "jarvis-palet", "vaerdier": {"--accent": "url(http://x)"}},
+    {"type": "jarvis-palet", "vaerdier": {"--accent": "#fff; background:url(x)"}},  # CSS-indsprøjtning
+    {"type": "jarvis-palet", "vaerdier": {"--accent": "rgb(0,0,0); } body{x:y"}},
+    {"type": "jarvis-palet", "vaerdier": {"--accent": 5}},
+    {"type": "andet", "vaerdier": {"--accent": "#fff"}},                            # forkert type
+    "#fff",
+])
+def test_palet_besked_med_ukendt_noegle_eller_ikke_farve_aendrer_intet(besked):
+    assert _node_palet([besked]) == {}
+
+
+@pytest.mark.skipif(_sh.which("node") is None, reason="node mangler")
+def test_palet_besked_som_json_streng_virker_til_mobilen():
+    ok = _node_palet([_j.dumps({"type": "jarvis-palet", "vaerdier": {"--accent": "#a07feb"}})])
+    assert ok == {"--accent": "#a07feb"}
+    assert _node_palet(["{ikke json"]) == {}

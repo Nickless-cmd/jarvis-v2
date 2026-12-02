@@ -681,8 +681,9 @@ def generate_learning_curriculum(
             # 67298dd63's fossil-problem: de ældste poster er også dem der har
             # overlevet flest skrive-runder. Den er at vælge fra BEGGE ender —
             # én nyeste (den aktuelle måling af adfærden) og én ældste blandt
-            # de udækkede. Så bliver nutiden arbejdet, og bagkatalogen drænes
-            # med én post i timen i stedet for at sulte.
+            # de udækkede. Den tredje materialiseringsplads tager midten af de
+            # resterende poster, så heller ikke midterfeltet sulter. Så bliver
+            # nutiden arbejdet, mens hele bagkatalogen drænes.
             #
             # Ukendt-fejl frasorteres FØR valget, ikke bagefter: `ukendt-fejl`
             # er en skraldespand (se `materialize`), og når den først blev
@@ -699,10 +700,13 @@ def generate_learning_curriculum(
                 udvalgte = pulje[:1]
             else:
                 udvalgte = [pulje[0], pulje[-1]]
+                if len(pulje) > 2:
+                    midter = pulje[1:-1]
+                    udvalgte.append(midter[len(midter) // 2])
             if len(mistakes) > len(udvalgte):
                 logger.info(
                     "curriculum: valgte %d fejlposter af %d (%d udækkede, "
-                    "%d brugbare) — nyeste + ældste, så bagkatalogen drænes",
+                    "%d brugbare) — ældste + nyeste + midte",
                     len(udvalgte),
                     len(mistakes),
                     len(udækkede),

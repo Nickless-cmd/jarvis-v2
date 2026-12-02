@@ -3,7 +3,8 @@
  *
  * Invarianter (må gælde for en autoritativ strøm):
  *   I1  hver runde-id har præcis ÉN DOM-node (ingen remount) og hver node bærer ét id hele livet
- *   I2  antallet af rundenoder = antallet af runder med blokke (selvstændige runder uden syntese imellem er hver sin linje)
+ *   I2  antallet af rundenoder = antallet af STRÆKNINGER med blokke (2/12-2026: runder uden tekst imellem er ÉN linje; en syntese lukker strækningen).
+ *       `to-runder` har to strækninger (før og efter første syntese) selvom den har fire runder
  *   I3  en node der fødes uden at være aktiv, er mekanisk færdig (ingen foregiven aktivitet for runder afsluttet bag fronten)
  *   I4  ingen node er aktiv efter at dens efterfølger er begyndt (fødslen af næste runde-node) — aktiv linje overlever ikke sin efterfølger
  *
@@ -12,7 +13,7 @@
  */
 import { readFileSync, readdirSync } from 'node:fs'
 const [, , rkDir, gammelDir] = process.argv
-const SCRIPT_RUNDER = { 'tanke-foer': 3, 'tanke-mellem': 3, 'tanke-efter-tekst': 3, 'tanke-foer-svar': 2, 'to-runder': 4, 'mekanisk-foer-visuel': 3, 'kun-tanke': 1, 'egen-tekst-efterslaeb': 1 }
+const SCRIPT_RUNDER = { 'tanke-foer': 3, 'tanke-mellem': 3, 'tanke-efter-tekst': 3, 'tanke-foer-svar': 2, 'to-runder': 2, 'mekanisk-foer-visuel': 3, 'kun-tanke': 1, 'egen-tekst-efterslaeb': 1 }
 function tjek(fil) {
   const d = JSON.parse(readFileSync(fil)); const t0 = d.t0
   const noder = new Map()

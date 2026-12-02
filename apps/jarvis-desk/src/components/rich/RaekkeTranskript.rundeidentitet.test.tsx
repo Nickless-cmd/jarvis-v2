@@ -49,9 +49,13 @@ describe('autoritativ rundeidentitet i præsentationen', () => {
     expect(runder(container)).toEqual([node])
   })
 
-  it('to selvstændige runder uden tekst imellem er to rundelinjer; flere kald i samme runde er én', () => {
+  it('runder uden tekst imellem er ÉN linje (en strækning); tekst imellem deler linjen', () => {
     const b = [kald('a', R(0)), kald('b', R(0)), kald('c', R(1))]
-    const { container } = render(<RaekkeTranskript blocks={b} runtimeBlokke={b} streaming />)
+    const { container, rerender } = render(<RaekkeTranskript blocks={b} runtimeBlokke={b} streaming />)
+    expect(runder(container).map((n) => n.getAttribute('data-round-id'))).toEqual([`runde:${R(0)}`])
+    // identiteten er stadig pr. runde: tekst (en syntese) imellem giver to linjer
+    const med = [kald('a', R(0)), tekst(R(1), 'Syntese'), kald('c', R(1))]
+    rerender(<RaekkeTranskript blocks={med} runtimeBlokke={med} streaming />)
     expect(runder(container).map((n) => n.getAttribute('data-round-id'))).toEqual([`runde:${R(0)}`, `runde:${R(1)}`])
   })
 
@@ -208,15 +212,18 @@ describe('den aktive rundelinje bærer tænkningen mellem working steps (ingen s
     expect(linjer[1]).toHaveAttribute('data-aktiv-runde')
   })
 
-  it('working step 1 → tænker → working step 2 uden syntese imellem: den første linje bærer «Tænker», den næste linje opstår ved kaldet', () => {
+  it('working step 1 → tænker → working step 2 uden syntese imellem: ÉN linje, titlen følger det kald der kører', () => {
     const a = [kald('c0', R(0), { status: 'done', roundComplete: true }), tænk(R(1))]
     const { container, rerender } = render(<RaekkeTranskript blocks={a} runtimeBlokke={a} streaming />)
     expect(runder(container)).toHaveLength(1)
     expect(runder(container)[0]!.textContent).toContain('Tænker')
+    const node = runder(container)[0]!
     const b = [...a, kald('c1', R(1), { status: 'running' })]
     rerender(<RaekkeTranskript blocks={b} runtimeBlokke={b} streaming workingStep="Kører bash 1" workingStepRunde={R(1)} />)
-    expect(runder(container)).toHaveLength(2)
-    expect(runder(container)[1]!.textContent).toContain('Kører bash 1')
+    expect(runder(container)).toHaveLength(1)
+    expect(runder(container)[0]).toBe(node)
+    expect(node).toHaveAttribute('data-aktiv-runde')
+    expect(node.textContent).toContain('Kører bash 1')
   })
 
   it('tænkning i turens allerførste runde har sin egen linje (der er ingen forrige at bære den)', () => {
@@ -247,23 +254,62 @@ describe('rundeuret i den aktive linje', () => {
 describe('sene runder (efter at svaret er begyndt) bærer tænkningen i den aktive linje', () => {
   const svarStart = { ...tekst(R(0), 'Mellembesked'), code_answer_start: true, code_answer_protocol: 1 } as ContentBlock
   const sene = (c: HTMLElement) => Array.from(c.querySelectorAll('.rv-sen-runde .rv-arbejdsrunde'))
-  it('næste rundes tænkning får ingen separat linje under de efterladte linjer; den aktive linje viser «Tænker»', () => {
+  it('runder uden tekst imellem er én linje også efter svaret er begyndt; den viser «Tænker» mens næste runde tænker', () => {
     const b = [svarStart, kald('c1', R(1), { status: 'done', roundComplete: true }), kald('c2', R(2), { status: 'done', roundComplete: true }), tænk(R(3))]
     const { container } = render(<RaekkeTranskript blocks={b} runtimeBlokke={b} streaming finalAnswerStarted />)
-    expect(sene(container)).toHaveLength(2)                                  // kun de to runder med kald; ingen «Tænker»-linje
-    const sidste = sene(container)[1]!
-    expect(sidste).toHaveAttribute('data-aktiv-runde')                       // den seneste linje står stadig aktiv
-    expect(sidste.textContent).toContain('Tænker')                          // og viser tænkningen i nutid
+    expect(sene(container)).toHaveLength(1)                                  // R1 og R2 er én strækning; ingen «Tænker»-linje
+    const sidste = sene(container)[0]!
+    expect(sidste).toHaveAttribute('data-aktiv-runde')
+    expect(sidste.textContent).toContain('Tænker')
   })
-  it('når den næste rundes kald kommer, opstår dens linje og den forrige står efterladt', async () => {
+  it('når den næste rundes kald kommer, står den samme linje videre med det nye kalds titel', () => {
     const a = [svarStart, kald('c1', R(1), { status: 'done', roundComplete: true }), tænk(R(2))]
     const { container, rerender } = render(<RaekkeTranskript blocks={a} runtimeBlokke={a} streaming finalAnswerStarted />)
     const foerste = sene(container)[0]!
     const b = [...a, kald('c2', R(2), { status: 'running' })]
     rerender(<RaekkeTranskript blocks={b} runtimeBlokke={b} streaming finalAnswerStarted workingStep="Læser side-opgaven" workingStepRunde={R(2)} />)
-    expect(sene(container)).toHaveLength(2)
+    expect(sene(container)).toHaveLength(1)
     expect(sene(container)[0]).toBe(foerste)
-    await waitFor(() => expect(foerste).toHaveAttribute('data-round-state', 'settled'))
-    expect(sene(container)[1]!.textContent).toContain('Læser side-opgaven')
+    expect(foerste).toHaveAttribute('data-aktiv-runde')
+    expect(foerste.textContent).toContain('Læser side-opgaven')
+  })
+  it('tekst imellem lukker strækningen: den forrige linje står efterladt og en ny begynder', async () => {
+    const a = [svarStart, kald('c1', R(1), { status: 'done', roundComplete: true }), tekst(R(2), 'Syntese'), kald('c2', R(2), { status: 'running' })]
+    const { container } = render(<RaekkeTranskript blocks={a} runtimeBlokke={a} streaming finalAnswerStarted workingStep="Kører bash 2" workingStepRunde={R(2)} />)
+    expect(sene(container)).toHaveLength(2)
+    expect(sene(container)[1]).toHaveAttribute('data-aktiv-runde')
+    expect(sene(container)[1]!.textContent).toContain('Kører bash 2')
+  })
+})
+
+describe('strækning: runder uden tekst imellem er én linje (2/12-2026, tur 331191)', () => {
+  const fær = (id: string, n: number) => kald(id, R(n), { status: 'done', roundComplete: true })
+  it('tre tekstløse runder er én aktiv linje; teksten lukker den, og næste runde får en ny linje', async () => {
+    const stræk = [tekst(R(0), 'Stien var forkert'), fær('ls', 0), tænk(R(1), 1), fær('commit', 1), tænk(R(2), 1), fær('log', 2), tænk(R(3))]
+    const { container, rerender } = render(<RaekkeTranskript blocks={stræk} runtimeBlokke={stræk} streaming />)
+    const linjer = () => Array.from(container.querySelectorAll('.rv-arbejdsrunde'))
+    expect(linjer()).toHaveLength(1)
+    const node = linjer()[0]!
+    expect(node).toHaveAttribute('data-aktiv-runde')
+    expect(node.textContent).toContain('Tænker')
+    // runde 2's kald er i gang: samme node, titlen følger kaldet
+    const midt = [tekst(R(0), 'Stien var forkert'), fær('ls', 0), tænk(R(1), 1), fær('commit', 1), tænk(R(2), 1), kald('log', R(2), { status: 'running' })]
+    rerender(<RaekkeTranskript blocks={midt} runtimeBlokke={midt} streaming workingStep="Kører git log" workingStepRunde={R(2)} />)
+    expect(linjer()).toHaveLength(1)
+    expect(linjer()[0]).toBe(node)
+    expect(node.textContent).toContain('Kører git log')
+    // runde 3's tekst begynder: linjen overdrager, og runde 3's tænkning ligger ikke i den
+    const syn = [...stræk, tekst(R(3), 'Commiten ligger lokalt')]
+    rerender(<RaekkeTranskript blocks={syn} runtimeBlokke={syn} streaming />)
+    await waitFor(() => expect(node).toHaveAttribute('data-round-state', 'settled'))
+    expect(linjer()).toHaveLength(1)
+    // runde 3's kald: en NY linje efter teksten, den forrige står efterladt med kaldenes egen datid
+    const push = [...syn, kald('push', R(3), { status: 'running' })]
+    rerender(<RaekkeTranskript blocks={push} runtimeBlokke={push} streaming workingStep="Kører git push" workingStepRunde={R(3)} />)
+    expect(linjer()).toHaveLength(2)
+    expect(linjer()[0]).toBe(node)
+    expect(node).not.toHaveAttribute('data-aktiv-runde')
+    expect(linjer()[1]).toHaveAttribute('data-aktiv-runde')
+    expect(linjer()[1]!.textContent).toContain('Kører git push')
   })
 })

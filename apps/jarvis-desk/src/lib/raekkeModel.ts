@@ -492,7 +492,14 @@ function sektionerFraSvarEfterRundeidentitet(svar: readonly ContentBlock[], faer
     blokkeNr += 1
     blokke = []
   }
+  // Strækning som i `opdelEfterRundeidentitet`: ingen tekst siden den seneste runde-sektion → samme linje.
+  const iStraekning = () => blokke.length === 0 && sektioner.length > 0 && sektioner[sektioner.length - 1]!.slags === 'runde'
   const opretRunde = (key: string, elementer: ArbejdsElement[]) => {
+    if (iStraekning()) {
+      pladser.set(key, sektioner.length - 1)
+      ;(sektioner[sektioner.length - 1] as { slags: 'runde'; elementer: ArbejdsElement[] }).elementer.push(...elementer)
+      return
+    }
     pladser.set(key, sektioner.length)
     senesteRunde = sektioner.length
     sektioner.push({ slags: 'runde', elementer })
@@ -778,7 +785,15 @@ function opdelEfterRundeidentitet(arbejde: readonly ArbejdsElement[], faerdig: b
   // afsnit når linjen opstår, så intet element skifter ejer. En runde der aldrig får et kald, får sin linje når visningen er færdig.
   const ventende = new Map<string, ArbejdsElement[]>()
   let senesteRunde: number | null = null
+  // En STRÆKNING er arbejde mellem to synteser (2/12-2026): runder uden tekst imellem er ÉN linje. Identiteten er stadig pr. runde (`roundKey`);
+  // kun visningens enhed er strækningen. Ligger den seneste sektion en runde, når den næste rundes første KALD kommer, hører runden til samme sektion. Tænkning før kaldet bufres som før (strækningens linje bærer «Tænker»), så en runde hvis tekst lukker strækningen ikke står i to sektioner.
+  const iStraekning = () => sektioner.length > 0 && sektioner[sektioner.length - 1]!.slags === 'runde'
   const opretRunde = (key: string, elementer: ArbejdsElement[]) => {
+    if (iStraekning()) {
+      pladser.set(key, sektioner.length - 1)
+      ;(sektioner[sektioner.length - 1] as { slags: 'runde'; elementer: ArbejdsElement[] }).elementer.push(...elementer)
+      return
+    }
     pladser.set(key, sektioner.length)
     senesteRunde = sektioner.length
     sektioner.push({ slags: 'runde', elementer })

@@ -153,3 +153,30 @@ export function efterfoelgerSynlig(
   }
   return false
 }
+
+/**
+ * Én visningslinje kan rumme flere runder (en strækning arbejde mellem to synteser, 2/12-2026). Tilstanden for linjen samles af rundernes egne:
+ * mekanisk færdig når ALLE er det, tænker/afbrudt når NOGEN er det, og efterfølgeren er den SIDSTE rundes (en senere runde med kald ville selv være en
+ * del af strækningen). `noegle` er den sidste rundes, fordi `efterfoelgerSynlig` bruger den til at skelne rundens egne blokke fra efterfølgerens.
+ */
+export function samlRunder(runder: readonly RundeTilstand[], streaming: boolean): RundeTilstand | undefined {
+  if (runder.length === 0) return undefined
+  if (runder.length === 1) return runder[0]
+  const sidste = runder[runder.length - 1]!
+  const ud: RundeTilstand = {
+    noegle: sidste.noegle,
+    kilde: sidste.kilde,
+    blokIndeks: runder.flatMap((r) => r.blokIndeks).sort((a, b) => a - b),
+    vaerktoejer: runder.flatMap((r) => r.vaerktoejer),
+    mekaniskFaerdig: runder.every((r) => r.mekaniskFaerdig),
+    taenkerUnderVejs: runder.some((r) => r.taenkerUnderVejs),
+    afbrudt: runder.some((r) => r.afbrudt),
+    efterfoelgerFindes: sidste.efterfoelgerFindes,
+    aktivitet: 'venter',
+  }
+  ud.aktivitet = ud.afbrudt ? 'afbrudt'
+    : (!streaming || ud.efterfoelgerFindes) && ud.mekaniskFaerdig && !ud.taenkerUnderVejs ? 'faerdig'
+      : ud.taenkerUnderVejs ? 'taenker'
+        : !ud.mekaniskFaerdig ? 'vaerktoej' : 'venter'
+  return ud
+}

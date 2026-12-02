@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { rundeTilstande, tildelRunder } from './rundeModel'
+import { rundeTilstande, samlRunder, tildelRunder } from './rundeModel'
 import type { ContentBlock } from './sseProtocol'
 
 const k = (key: string | undefined, over: Record<string, unknown> = {}) => (key ? { roundKey: key, ...over } : over)
@@ -117,5 +117,29 @@ describe('tilstanden afhænger af hvilke blokke der findes, ikke af hvor meget t
     const fuld: ContentBlock[] = [tænk(R(0), 1), { ...tekst(R(0)), text: 'Jeg læser filen og finder fejlen' } as ContentBlock, kald('c0', R(0), { roundComplete: true }), tænk(R(1)), { ...tekst(R(1)), text: 'Næste syntese' } as ContentBlock]
     const afkortet = (n: number) => fuld.map((b) => (b.type === 'text' ? { ...b, text: b.text.slice(0, n) } : b))
     for (const n of [0, 3, 12, 99]) expect(rundeTilstande(afkortet(n), true)).toEqual(rundeTilstande(fuld, true))
+  })
+})
+
+describe('samlRunder: en linje der rummer en strækning af runder', () => {
+  const tilst = (blocks: ContentBlock[], streaming: boolean, keys: string[]) => samlRunder(rundeTilstande(blocks, streaming).filter((r) => keys.includes(r.noegle)), streaming)
+  it('tom liste giver intet, én runde giver rundens egen tilstand', () => {
+    expect(samlRunder([], true)).toBeUndefined()
+    const [r] = rundeTilstande([kald('a', R(0))], false)
+    expect(samlRunder([r!], false)).toBe(r)
+  })
+  it('mekanisk færdig kun når ALLE er det; efterfølgeren er den SIDSTE rundes', () => {
+    const b = [kald('a', R(0), { roundComplete: true }), kald('b', R(1), { status: 'running' })]
+    expect(tilst(b, true, [R(0), R(1)])).toMatchObject({ noegle: R(1), mekaniskFaerdig: false, efterfoelgerFindes: false, aktivitet: 'vaerktoej', vaerktoejer: ['a', 'b'] })
+  })
+  it('alle kald færdige og tekst efter sidste runde: færdig; uden tekst: venter (linjen står aktiv i nutid)', () => {
+    const fær = [kald('a', R(0), { roundComplete: true }), kald('b', R(1), { roundComplete: true })]
+    expect(tilst(fær, true, [R(0), R(1)])).toMatchObject({ mekaniskFaerdig: true, efterfoelgerFindes: false, aktivitet: 'venter' })
+    const medTekst = [...fær, tekst(R(2))]
+    expect(tilst(medTekst, true, [R(0), R(1)])).toMatchObject({ mekaniskFaerdig: true, efterfoelgerFindes: true, aktivitet: 'faerdig' })
+  })
+  it('en åben tanke i NOGEN af runderne gør linjen til «tænker»; en afbrudt tur gør den afbrudt', () => {
+    const b = [kald('a', R(0), { roundComplete: true }), tænk(R(1)), kald('b', R(1), { roundComplete: true })]
+    expect(tilst(b, true, [R(0), R(1)])).toMatchObject({ taenkerUnderVejs: true, aktivitet: 'taenker' })
+    expect(tilst(b, false, [R(0), R(1)])).toMatchObject({ afbrudt: true, aktivitet: 'afbrudt' })
   })
 })

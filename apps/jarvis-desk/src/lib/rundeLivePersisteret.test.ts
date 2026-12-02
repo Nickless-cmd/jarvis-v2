@@ -62,7 +62,8 @@ describe('live og persisteret form har samme identitet, kronologi og ejerskab', 
     expect(struktur(persisteret(true))).toEqual(struktur(live()))
     // Tænkning uden kald i en senere runde får ingen linje mens turen kører (den forrige linje bærer «Tænker»); den kommer med når visningen er færdig.
     expect(struktur(live())).toEqual(['runde[thinking,tool_use]', 'syntese', 'runde[thinking,tool_use,tool_use]'])
-    expect(struktur(live(), true)).toEqual(['runde[thinking,tool_use]', 'syntese', 'runde[thinking,tool_use,tool_use]', 'runde[thinking]'])
+    // Strækning (2/12-2026): runden uden kald og uden tekst imellem hører til samme linje som den forrige.
+    expect(struktur(live(), true)).toEqual(['runde[thinking,tool_use]', 'syntese', 'runde[thinking,tool_use,tool_use,thinking]'])
     expect(struktur(persisteret(true), true)).toEqual(struktur(live(), true))
   })
 

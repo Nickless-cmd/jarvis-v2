@@ -29,7 +29,7 @@ import type { ApiConfig } from '../../lib/api'
 import { codeAnswerStarted } from '../../lib/codeTurnPresentation'
 import { opdel, opdelArbejdsrunder, turFortalt, type ArbejdsElement } from '../../lib/raekkeModel'
 import { laesTitelVariant } from '../../lib/titelVariant'
-import { efterfoelgerSynlig, rundeTilstande, type RundeTilstand } from '../../lib/rundeModel'
+import { efterfoelgerSynlig, rundeTilstande, samlRunder, type RundeTilstand } from '../../lib/rundeModel'
 import { lookupTool } from '../../lib/toolRegistry'
 import { describeTool, subjectFromInput, summarizeRound, summerDiff } from '../../lib/toolRound'
 import { arbejdsTrin, trinMeta } from '../../lib/rundeTrin'
@@ -664,9 +664,20 @@ function etiketFor(elementer: ArbejdsElement[], etiketter: Record<string, string
   return undefined
 }
 
-/** Hører steppet til DENNE rundelinje? Med en autoritativ nøgle på begge sider afgør nøglen; ellers (ældre server/udledt) som før. */
+/** Rundenøglerne en linje rummer, i rækkefølge (en strækning kan rumme flere runder). Tom hvis ingen autoritativ identitet. */
+function rundeNoegler(elementer: ArbejdsElement[]): string[] {
+  const ud: string[] = []
+  for (const e of elementer) {
+    if (e.slags === 'blok' && (e.blok.type === 'thinking' || e.blok.type === 'tool_use') && e.blok.roundKey && !ud.includes(e.blok.roundKey)) ud.push(e.blok.roundKey)
+  }
+  return ud
+}
+
+/** Hører steppet til DENNE rundelinje? Med autoritative nøgler afgør de (linjen kan rumme flere runder); ellers (ældre server/udledt) som før. */
 function stepHoererTil(stepRunde: string | null | undefined, elementer: ArbejdsElement[]): boolean {
   if (!stepRunde) return true
+  const noegler = rundeNoegler(elementer)
+  if (noegler.length > 0) return noegler.includes(stepRunde)
   const noegle = noegleForRunde(elementer, true)
   return !noegle || !noegle.startsWith('runde:') || noegle === `runde:${stepRunde}`
 }
@@ -775,6 +786,12 @@ function RaekkeTranskriptImpl({
     : null
   const sektioner = opdelArbejdsrunder(arbejde, true, !streaming && !(svarRuller ?? false))
   const rundeTilstandPrNoegle = new Map((runtimeBlokke ? rundeTilstande(runtimeBlokke, streaming) : []).map((r) => [`runde:${r.noegle}`, r]))
+  // En linje kan rumme flere runder (en strækning mellem to synteser): tilstanden samles af rundernes egne. Uden autoritative nøgler som før (opslag på linjens nøgle).
+  const tilstandForLinje = (elementer: ArbejdsElement[]): RundeTilstand | undefined => {
+    const noegler = rundeNoegler(elementer)
+    if (noegler.length === 0) return rundeTilstandPrNoegle.get(noegleForRunde(elementer, true) ?? '')
+    return samlRunder(noegler.flatMap((k) => { const r = rundeTilstandPrNoegle.get(`runde:${k}`); return r ? [r] : [] }), streaming)
+  }
   const synligEfterfoelger = (r: RundeTilstand | undefined) => (r && runtimeBlokke ? efterfoelgerSynlig(runtimeBlokke, blocks, r) : false)
   // Kun en runde der faktisk er sidste sektion ejer den levende bundplads.
   // Når dens syntese lander bagefter, bliver runden stående historisk foran
@@ -925,8 +942,8 @@ const svarRullerAktiv = svarRuller ?? (streaming && (!terminalVisible || arbejde
                 if (s.slags === 'enkelt') return <Element key={i} e={s.element} streaming={streaming} hale={hale} config={config} beskedId={beskedId} />
                 const aktiv = i === aktivRundeIndex
                 return <Arbejdsrunde key={noegleForRunde(s.elementer, true) ?? i} codeLifecycle
-                  runtime={rundeTilstandPrNoegle.get(noegleForRunde(s.elementer, true) ?? '')}
-                  efterfoelgerSynlig={synligEfterfoelger(rundeTilstandPrNoegle.get(noegleForRunde(s.elementer, true) ?? ''))}
+                  runtime={tilstandForLinje(s.elementer)}
+                  efterfoelgerSynlig={synligEfterfoelger(tilstandForLinje(s.elementer))}
                   visuelFaerdig={!streaming && !(svarRuller ?? false)}
                   elementer={s.elementer} streaming={streaming} hale={hale} sidste={aktiv}
                   config={config} etiket={etiketFor(s.elementer, etiketter)} beskedId={beskedId}
@@ -1015,8 +1032,8 @@ const samlet = streaming ? false : (svarSamles && !aaben)
               aria-hidden={samlet} {...(samlet ? { inert: true } : {})}>
               <div className="rv-sen-runde-indhold">
                 <Arbejdsrunde codeLifecycle
-                  runtime={rundeTilstandPrNoegle.get(rundeNoegle)}
-                  efterfoelgerSynlig={synligEfterfoelger(rundeTilstandPrNoegle.get(rundeNoegle))}
+                  runtime={tilstandForLinje(s.elementer)}
+                  efterfoelgerSynlig={synligEfterfoelger(tilstandForLinje(s.elementer))}
                   visuelFaerdig={!streaming && !(svarRuller ?? false)}
                   elementer={s.elementer} streaming={streaming} hale={hale} sidste={aktiv}
                   config={config} etiket={etiketFor(s.elementer, etiketter)} beskedId={beskedId}

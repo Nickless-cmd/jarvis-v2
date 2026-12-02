@@ -21,6 +21,12 @@ Bjørn valgte at bygge det, efter målingen ovenfor viste at prefixen er stabil 
 
 **Ikke gjort:** Mission Control-visning er ikke bygget endnu — `status()` findes som API, men ingen rute kalder den. Det er næste skridt, ikke en del af dette commit.
 
+## 2026-12-02 — Frigivet: Desk 0.6.475 (strækning: runder uden tekst imellem er én linje)
+
+Bjørn 2/12-2026 (tur 331191: tre tekstløse runder blev til tre linjer): en linje er en STRÆKNING arbejde mellem to synteser. Identiteten er uændret pr. runde (`roundKey`); kun visningens enhed er ændret, i `opdelEfterRundeidentitet` og `sektionerFraSvarEfterRundeidentitet` (`lib/raekkeModel.ts`): når en runde får sit første kald og den seneste sektion er en runde (ingen tekst imellem), hører runden til samme sektion. Tænkning før kaldet bufres som før, så en runde hvis tekst lukker strækningen aldrig står i to sektioner. `samlRunder` (`lib/rundeModel.ts`) samler rundernes tilstand til linjens: mekanisk færdig når alle er det, tænker/afbrudt når nogen er det, efterfølgeren er den sidste rundes. `stepHoererTil` og tilstandsopslaget går på alle rundenøgler i linjen. Overdragelsen følger stadig første synlige tegn af efterfølgerens tekst. Erstatter beslutning 3 (selvstændige runder uden syntese = hver sin linje); beslutning 2 (runtime-identitet) står. Titlen følger det kald der kører (nutid), den forladte linje bærer kaldenes egen datid (0.6.474).
+
+Verifikation: 6 tests ændret/nye (fold og svar-spor, uret, working step-binding, tur 331191-forløbet, `samlRunder`); mutationerne «ingen samling», «step kun mod første runde» og «tilstand kun fra første runde» gør 6, 3 og 4 tests røde. Fuld Desk-suite 511 filer / 3938 tests grøn, tsc rent. Chromium-målinger (24 kørsler, `docs/audits/data/2026-12-02-straekning-rk`): I1-I4 holder, nutid→datid ok, dobbelteksponering 0; kun `to-runder` ændrer antal noder (4 → 2). Ingen rigtig produktionstur er målt af mig.
+
 ## 2026-12-02 — Måling: hvor meget ændrer konteksten sig mellem modelrunder?
 
 Opfølgning på undersøgelsen nedenfor. Bjørn valgte at måle kontekst-deltaet mellem runder, før sektions-lageret dimensioneres. Målt på `costs`: **1.134 synlige ture med ≥5 runder siden 15/11, 24.586 runder i alt.** Målingen er **indirekte** — `costs` har `input_tokens` og cache hit/miss pr. runde, men ingen sektions-identitet, fordi den sammensatte prompt ikke persisteres. Det er netop den mangel lageret skal lukke.

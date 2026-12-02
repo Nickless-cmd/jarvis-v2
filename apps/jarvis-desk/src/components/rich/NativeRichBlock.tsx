@@ -4,6 +4,7 @@ import { openExternalUrl } from '../../lib/host'
 import { interpolérUdtryk } from '../../lib/udtryk'
 import { kompilérFlade, type FladeProgram } from '../../lib/fladeProgram'
 import { fladeStatus, settleKontrol, vaelgVisning } from '../../lib/fladeVisning'
+import { HOEJDE_SCRIPT, hentWidgetNonce, medNonce } from './WidgetBlock'
 import { logFlade } from '../../lib/fladeLog'
 import { WidgetPrompt } from './WidgetBlock'
 import { DiffView } from './DiffView'
@@ -44,6 +45,13 @@ type NativeSpec =
       x: string; y: string; w: string; h: string; r: string
       hue: string; opacity: string; label: string
     }> }
+  // `html` (2/12-2026, Bjørn): «Giv DIL en html-type som widget kan». Den
+  // lukker det hul `scene` efterlod: scene tegner i et koordinatsystem med
+  // fire primitiver og kan ikke bære typografi, layout eller CSS. Her er
+  // `html` det FÆRDIGE dokument — pakket på serveren med CSP af
+  // `widget_dokument.pak`, så desk og mobil får samme bytes. Klienten sætter
+  // det blot i en sandkasse; den pakker ikke selv.
+  | { type: 'html'; title: string; html: string }
   // `box` (14/11-2026): bærer børn og rendrer dem rekursivt, så en sammensat
   // flade kan bygges uden modelkald. Kun rene bind-navne — ingen evaluator.
   | { type: 'box'; title: string; children: NativeSpec[]; retning: 'kolonne' | 'raekke' | 'grid' }
@@ -466,7 +474,67 @@ function parseNodeObj(raw: Json, depth: number): NativeSpec | null {
     }).filter((x): x is NonNullable<typeof x> => Boolean(x))
     return items.length ? { type, title, items } : null
   }
+  if (type === 'html') {
+    // Dokumentet er allerede pakket af serveren (CSP + wrapper). Vi kræver
+    // kun at der ER et dokument — en tom streng ville give en tom iframe,
+    // hvilket er samme tavse fallback som en tom beholder.
+    const doc = typeof raw.html === 'string' ? raw.html : ''
+    if (!doc.trim()) return null
+    return { type: 'html', title: text(raw.title, 200), html: doc }
+  }
   return null
+}
+
+/** `html`-fladen: et server-pakket dokument i en sandkasse.
+ *
+ *  Tre ting den IKKE gør, og hvorfor:
+ *  - Den pakker ikke selv. Dokumentet kommer færdigt fra serveren, så desk og
+ *    mobil får samme bytes og samme CSP. En CSP glemt i én klient ville være
+ *    et hul kun på den flade.
+ *  - Den bruger ikke `dangerouslySetInnerHTML`. Dokumentet går i `srcdoc` på
+ *    en iframe med `sandbox="allow-scripts"` — uden `allow-same-origin`, som
+ *    sammen med `allow-scripts` ville ophæve sandkassen.
+ *  - Den har ingen fast højde. En iframe har ingen indholds-højde udefra, så
+ *    dokumentet melder sin egen via `HOEJDE_SCRIPT` — samme script som
+ *    widget-vejen, så der ikke findes to kopier der kan drive fra hinanden.
+ */
+function HtmlFlade({ spec }: { spec: { title: string; html: string } }) {
+  const iframe = useRef<HTMLIFrameElement | null>(null)
+  const [hoejde, setHoejde] = useState(160)
+  const [nonce, setNonce] = useState('')
+  useEffect(() => {
+    let levende = true
+    hentWidgetNonce().then((n) => { if (levende) setNonce(n) }).catch(() => {})
+    return () => { levende = false }
+  }, [])
+  useEffect(() => {
+    function paaBesked(e: MessageEvent) {
+      // Kun VORES egen iframe må sætte højden. Et andet vindue må ikke kunne
+      // ændre layoutet i tråden.
+      if (!iframe.current || e.source !== iframe.current.contentWindow) return
+      const d = e.data
+      if (!d || typeof d !== 'object' || d.type !== 'jarvis-widget-hoejde') return
+      const h = Number(d.hoejde)
+      // Under 48 px er ikke en lille flade — det er endnu ingen måling.
+      if (!Number.isFinite(h) || h < 48) return
+      setHoejde(Math.min(Math.round(h), 100_000))
+    }
+    window.addEventListener('message', paaBesked)
+    return () => window.removeEventListener('message', paaBesked)
+  }, [])
+  return <section className="native-rich native-html" aria-label={spec.title || 'Flade'}>
+    <Heading title={spec.title} />
+    <iframe
+      ref={iframe}
+      className="native-html-ramme"
+      title={spec.title || 'flade'}
+      sandbox="allow-scripts"
+      referrerPolicy="no-referrer"
+      loading="lazy"
+      srcDoc={medNonce(spec.html + HOEJDE_SCRIPT, nonce)}
+      style={{ width: '100%', height: hoejde, border: 0, display: 'block' }}
+    />
+  </section>
 }
 
 function Heading({ title }: { title: string }) { return title ? <h4 className="native-rich-title">{title}</h4> : null }
@@ -694,6 +762,17 @@ function FladeNode({ spec }: { spec: NativeSpec }) {
         ) : <p key={`t-${i}`}>{interpolér(f.text)}</p>)}
       </div>
     </section>
+  }
+  if (spec.type === 'html') {
+    // (2/12-2026) Dokumentet er pakket af SERVEREN med CSP — vi pakker ikke
+    // her. Sandkassen er den samme som widget-vejens: `allow-scripts` UDEN
+    // `allow-same-origin`, så iframen har en uigennemsigtig origin og ikke
+    // kan nå desks DOM, token eller storage. De to må aldrig stå sammen.
+    //
+    // Højden kommer fra dokumentet selv via `HOEJDE_SCRIPT` — samme script
+    // som widget-vejen bruger, så der ikke findes to kopier der kan drive
+    // fra hinanden.
+    return <HtmlFlade spec={spec} />
   }
   if (spec.type === 'scene') {
     // (2/12-2026) FRI GEOMETRI — INGEN GATE. Historikken er værd at kende:

@@ -1404,6 +1404,34 @@ def _diagnosticér(data: dict, dybde: int = 1) -> tuple[str, list[str]]:
             return "død", ["location mangler address og gyldige koordinater"]
         return "ok", fejl
 
+    if typ == "html":
+        # (2/12-2026, Bjørn) «Giv DIL en html-type som widget kan». Indtil nu
+        # kunne DIL kun tegne i et koordinatsystem med fire primitiver — den
+        # kunne ikke bære typografi, layout eller CSS, og derfor så en DIL-flade
+        # fattig ud ved siden af en widget. Typen her lukker det hul.
+        #
+        # Sikkerheden er IKKE ny: `widget_dokument.pak` lægger CSP'en
+        # (`default-src 'none'`) og pakker fragmentet, præcis som widget-vejen
+        # gør. Forskellen er HVOR dokumentet bliver til: her, på serveren, så
+        # desk og mobil får samme bytes og ikke kan drive fra hinanden.
+        #
+        # Vi pakker IKKE her — vi VALIDERER at pakningen kan lykkes. Selve
+        # pakningen sker i `_normalisér_indre`, så blokken i chatten bærer det
+        # færdige dokument og klienten kun skal sætte det i en sandkasse.
+        raa = data.get("html")
+        if not isinstance(raa, str) or not raa.strip():
+            return "død", ["html mangler html-fragmentet"]
+        try:
+            from core.services.widget_dokument import WidgetFejl, pak
+            pak(raa, titel=_tekst(data.get("title")))
+        except WidgetFejl as fejl:
+            # En pakke-fejl er en død blok: der er intet at vise. Beskeden
+            # sendes videre, så jeg kan rette den i stedet for at gætte.
+            return "død", [f"html kan ikke pakkes: {fejl}"]
+        except Exception as fejl:  # import eller ukendt — behandl som død, men sig hvorfor
+            return "død", [f"html kunne ikke valideres: {fejl}"]
+        return "ok", fejl
+
     return "død", [f"ukendt flade-type: {typ or '(mangler)'}"]
 
 
@@ -1516,6 +1544,25 @@ def _normalisér_indre(
                     )
             except Exception:  # diagnosen er telemetri: kan den ikke køre, må den ikke røre teksten
                 pass
+        # (2/12-2026) `html`-typen pakkes HER, ikke i klienten: dokumentet og
+        # dets CSP skal være identisk i desk og mobil, og en CSP glemt i én
+        # klient ville være et hul kun på den flade. Blokken i chatten bærer
+        # derfor det færdige dokument, og klienten sætter det blot i en
+        # sandkasse. Fejler pakningen, er blokken allerede erklæret død af
+        # `_diagnosticér` ovenfor, så vi når sjældent her — men hvis vi gør,
+        # degraderes den frem for at sende et uindpakket fragment videre.
+        try:
+            _d = json.loads(indhold)
+            if isinstance(_d, dict) and _d.get("type") == "html":
+                from core.services.widget_dokument import pak
+                _d["html"] = pak(
+                    _d.get("html") if isinstance(_d.get("html"), str) else "",
+                    titel=_tekst(_d.get("title")),
+                )
+                indhold = json.dumps(_d, ensure_ascii=False)
+                aendringer.append("html pakket med CSP")
+        except Exception:
+            logger.debug("jarvis_ui_guard: kunne ikke pakke html-blok", exc_info=True)
         # Tjek om formen var skæv (JSON på markørens linje).
         raa = match.group(1)
         if raa and not raa.startswith("\n"):

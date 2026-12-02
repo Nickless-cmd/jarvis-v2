@@ -240,7 +240,7 @@ export function WidgetBlock({ block, config }: {
 /** Måler sit eget indhold og siger højden til forælderen. Ligger HER og ikke i
  *  serverens dokument, fordi det er en klient-detalje: mobilen måler på sin
  *  egen måde, og serverens dokument skal være ens for begge. */
-const HOEJDE_SCRIPT = `
+export const HOEJDE_SCRIPT = `
 <script>
 (function () {
   var sidste = -1;

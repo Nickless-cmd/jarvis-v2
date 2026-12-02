@@ -453,3 +453,43 @@ def test_stille_reparationer_rapporteres_til_korrektionsrunden() -> None:
     assert any("json repareret" in f for f in fejl_i_flader(reparerbar_json))
     assert any("længder repareret" in f for f in fejl_i_flader(skaev_laengde))
     assert any("delvist tab" in f for f in fejl_i_flader(delvist_tab))
+
+
+# --- html-typen (2/12-2026, Bjørn: «Giv DIL en html-type som widget kan») ---
+
+def test_html_pakkes_med_csp_paa_serveren():
+    """Dokumentet skal være pakket FØR klienten ser det.
+
+    En CSP glemt i én klient ville være et hul kun på den flade, så pakningen
+    ligger på serveren og begge klienter får samme bytes.
+    """
+    from core.services.jarvis_ui_guard import normalisér
+
+    blok = {"type": "html", "title": "Test", "html": "<div>hej</div>"}
+    tekst = "```jarvis-ui\n" + json.dumps(blok) + "\n```"
+    ud = normalisér(tekst, run_id="test-html-pak")
+
+    assert "default-src 'none'" in ud, "CSP mangler i det pakkede dokument"
+    assert "<!doctype html>" in ud.lower(), "dokumentet er ikke pakket"
+    assert "hej" in ud, "fragmentet forsvandt under pakningen"
+
+
+def test_html_uden_indhold_er_doed():
+    """En tom html-blok er en tom iframe — samme tavse fallback som en tom beholder."""
+    from core.services.jarvis_ui_guard import _diagnosticér
+
+    niveau, fejl = _diagnosticér({"type": "html", "html": "   "})
+    assert niveau == "død"
+    assert any("mangler" in f for f in fejl)
+
+
+def test_html_med_helt_dokument_afvises():
+    """Et helt dokument ville bære sin EGEN head og dermed sin egen (manglende) CSP."""
+    from core.services.jarvis_ui_guard import _diagnosticér
+
+    niveau, fejl = _diagnosticér({
+        "type": "html",
+        "html": "<!doctype html><html><body>x</body></html>",
+    })
+    assert niveau == "død"
+    assert any("pakkes" in f for f in fejl)

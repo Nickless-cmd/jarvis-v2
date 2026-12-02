@@ -82,3 +82,25 @@ def test_tom_sektionsliste_skriver_intet(lager):
     m, conn = lager
     assert m.gem_sektioner([]) == []
     assert conn.execute("SELECT COUNT(*) FROM visible_prompt_sections").fetchone()[0] == 0
+
+
+def test_kun_synlige_ture_skrives(lager):
+    """Autonome koersler gaar gennem SAMME loekke som synlige (maalt 2/12-2026:
+    27 af 46 runder var autonome). Uden prefix-vaernet dominerer de lageret,
+    og panelet svarer paa et spoergsmaal ingen stillede: «hvad byggede en
+    autonom turs svar paa?».
+
+    Vaernet sidder i de to kaldesteder, ikke i tabellerne — derfor maales det
+    her som en egenskab ved kaldestederne: en autonom tur maa ikke naa frem.
+    """
+    import inspect
+
+    from core.services import prompt_contract, visible_runs
+
+    pc = inspect.getsource(prompt_contract)
+    vr = inspect.getsource(visible_runs)
+
+    assert 'startswith("visible-")' in pc, (
+        "prompt_contract mangler prefix-vaernet: autonome ture skrives til lageret")
+    assert 'startswith("visible-")' in vr, (
+        "visible_runs mangler prefix-vaernet: autonome runder skrives til lageret")

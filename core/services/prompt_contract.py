@@ -3593,14 +3593,21 @@ def _build_visible_chat_prompt_assembly_impl(
         from core.services.prompt_assembly_telemetri import label_of as _label_of
         from core.services.visible_prompt_manifest import gem_sektioner, gem_tur
         from core.services.run_autonomy_context import current_run_id as _crid
-        _manifest = gem_sektioner([(_label_of(p), p) for p in parts if p])
-        if _manifest:
-            gem_tur(
-                run_id=str(_crid() or ""),
-                session_id=session_id or "",
-                provider=provider, model=model,
-                manifest=_manifest, total_chars=_total_chars,
-            )
+        # Kun synlige ture (2/12-2026). Lageret svarer paa «hvad byggede HANS svar
+        # paa?», og en autonom tur har ingen bruger der kan stille spoergsmaalet.
+        # Maalt foer filteret: 4 autonome mod 3 synlige ture, 55 % af tegnene —
+        # de ville dominere baade panelet og rekonstruktionen. Filteret sidder her
+        # og ikke i tabellerne, saa historikken bevares og valget kan fortrydes.
+        _rid = str(_crid() or "")
+        if _rid.startswith("visible-"):
+            _manifest = gem_sektioner([(_label_of(p), p) for p in parts if p])
+            if _manifest:
+                gem_tur(
+                    run_id=_rid,
+                    session_id=session_id or "",
+                    provider=provider, model=model,
+                    manifest=_manifest, total_chars=_total_chars,
+                )
     except Exception:  # observabilitet maa aldrig vaelte en prompt-build
         pass
 

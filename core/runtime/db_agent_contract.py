@@ -1286,6 +1286,34 @@ def settle_agent_status(*, agent_id: str, registry_status: str) -> dict[str, Any
         wt_summary = snapshot_for_assignment(assignment_id=a["assignment_id"])
     except Exception:
         logger.warning("worktree-aflevering fejlede for %s", a["assignment_id"], exc_info=True)
+    # 2/12-2026: en skrivefoer agent der IKKE skrev maa ikke lukke som `completed`.
+    #
+    # Den fjerde vej til falsk completed var den eneste der gik gennem ALLE ruter:
+    # `must_write` findes kun i pool-loopet (agent_loop_core.py:961), mens CLI-ruten
+    # stemmer `completed` naar teksten ikke er tom (agent_cli_backend.py:641). Denne
+    # funktion er den faelles som — den kaldes for enhver terminal registry-status.
+    #
+    # Maalingen fandtes allerede: `snapshot_for_assignment` lige ovenfor skriver
+    # `files`, `commits` og `diff_bytes` for assignmentets worktree. Den blev brugt
+    # til artefakter og aldrig konsulteret foer dommen.
+    #
+    # Betingelsen er bevidst smal, fordi et FALSKT `AGENT_NO_WRITE` kasserer aegte
+    # arbejde (maalt 12/11-2026: en agent med 1933 bytes diff blev stemplet
+    # `AGENT_NO_WRITE` og lavet om i haanden). Derfor kraeves ALLE fire:
+    #   1. status ville blive `completed`          - andre udfald doemmes ikke her
+    #   2. assignmentet HAVDE et worktree          - ellers var der intet at skrive i
+    #   3. diff-maalingen fejlede ikke             - en fejlet maaling er ikke et nul
+    #   4. nul filer, nul commits, nul diff-bytes  - det maalte faktum
+    if (target == "completed" and wt_summary is not None
+            and not wt_summary.get("errors")
+            and not wt_summary.get("files") and not wt_summary.get("commits")
+            and not wt_summary.get("diff_bytes")):
+        logger.warning(
+            "settle_agent_status: %s meldte completed men skrev intet "
+            "(worktree %s, 0 filer, 0 commits, 0 diff-bytes) — stemplet AGENT_NO_WRITE",
+            a["assignment_id"], wt_summary.get("worktree_id", "?"))
+        target = "failed"
+        _error_code, _error_phase = "AGENT_NO_WRITE", "delivery"
     art = write_terminal_artifacts(
         agent_id=agent_id, assignment_id=a["assignment_id"], owner_user_id=owner, status=target,
         reply=full, summary=full[:500], error_code=_error_code,

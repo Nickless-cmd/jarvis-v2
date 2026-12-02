@@ -80,17 +80,94 @@ class FladeSnapshot(BaseModel):
     build: str = Field(default="", max_length=100)
 
 
-def _antal_i_dag() -> int:
-    """Antal linjer skrevet i dag. Læses kun når filen findes."""
+#: Dagens tælling holdes i hukommelsen. Målt 2/12-2026: filen var 10,7 MB /
+#: 7334 linjer, og den gamle tælling læste HELE filen for hver request — inde i
+#: en async-handler, hvor den blokerer event-loopet. Ved hver renderbeslutning.
+#: Tællingen nulstilles når datoen skifter; den er kun et loft, ikke en facit.
+_dag_cache: tuple[str, int] | None = None
+
+#: Filen er append-only og vokser med ~1,4 KB pr. linje. Uden et loft ville den
+#: før eller siden være større end den disk den ligger på. Roteres ved første
+#: skrivning i en ny dag, så dagens linjer aldrig deles over to filer.
+_MAKS_FIL_BYTES = 8 * 1024 * 1024
+
+
+def _tael_i_dag_fra_halen(dato: str, loft: int) -> int:
+    """Tæl dagens linjer bagfra — filen er kronologisk, så de ligger i halen.
+
+    Stopper ved første linje fra en tidligere dag. Læser derfor kun det sidste
+    stykke af filen, uanset hvor stor den er blevet.
+    """
+    if not _LOG_PATH.exists():
+        return 0
+    dato_b = dato.encode()
+    blok = 64 * 1024
+    antal = 0
     try:
-        if not _LOG_PATH.exists():
-            return 0
-        i_dag = datetime.now(UTC).date().isoformat()
-        with _LOG_PATH.open("r", encoding="utf-8", errors="replace") as fh:
-            return sum(1 for linje in fh if i_dag in linje[:40])
+        with _LOG_PATH.open("rb") as fh:
+            fh.seek(0, 2)
+            pos = fh.tell()
+            rest = b""
+            while pos > 0 and antal < loft:
+                laes = min(blok, pos)
+                pos -= laes
+                fh.seek(pos)
+                dele = (fh.read(laes) + rest).split(b"\n")
+                rest = dele.pop(0) if pos > 0 else b""
+                for linje in reversed(dele):
+                    if not linje.strip():
+                        continue
+                    if dato_b in linje[:40]:
+                        antal += 1
+                        if antal >= loft:
+                            break
+                    else:
+                        return antal
     except Exception:
         # fail-open: et loft der ikke kan måles må ikke blokere en log-linje
-        return 0
+        return antal
+    return antal
+
+
+def _antal_i_dag() -> int:
+    """Antal linjer skrevet i dag — talt én gang pr. dag, ikke pr. request."""
+    global _dag_cache
+    i_dag = datetime.now(UTC).date().isoformat()
+    if _dag_cache is not None and _dag_cache[0] == i_dag:
+        return _dag_cache[1]
+    antal = _tael_i_dag_fra_halen(i_dag, _MAKS_PR_DAG)
+    _dag_cache = (i_dag, antal)
+    return antal
+
+
+def _noter_skrivning() -> None:
+    """Hold dagens tælling ajour uden at læse filen igen."""
+    global _dag_cache
+    i_dag = datetime.now(UTC).date().isoformat()
+    if _dag_cache is not None and _dag_cache[0] == i_dag:
+        _dag_cache = (i_dag, _dag_cache[1] + 1)
+
+
+def _rotér_hvis_stor() -> None:
+    """Rotér en fyldt fil væk — men kun hvis dens sidste linje er fra i går.
+
+    Uden den kontrol ville en rotation midt på dagen flytte dagens linjer og
+    gøre dagens tælling forkert. Filen er kronologisk, så den sidste linje
+    afgør hvilken dag filen hører til.
+    """
+    try:
+        if not _LOG_PATH.exists() or _LOG_PATH.stat().st_size <= _MAKS_FIL_BYTES:
+            return
+        i_dag = datetime.now(UTC).date().isoformat()
+        with _LOG_PATH.open("rb") as fh:
+            fh.seek(max(0, _LOG_PATH.stat().st_size - 4096))
+            hale = fh.read()
+        sidste = hale.rstrip().split(b"\n")[-1]
+        if i_dag.encode() in sidste[:40]:
+            return
+        _LOG_PATH.replace(_LOG_PATH.with_suffix(".jsonl.1"))
+    except Exception:
+        logger.debug("flade-log: kunne ikke rotere", exc_info=True)
 
 
 @router.post("/flade-log")
@@ -104,6 +181,8 @@ async def flade_log(snapshot: FladeSnapshot) -> JSONResponse:
         return JSONResponse({"status": "accepted", "skrevet": False,
                              "grund": "dagligt loft nået"}, status_code=202)
 
+    _rotér_hvis_stor()
+
     post: dict[str, Any] = {
         "tid": datetime.now(UTC).isoformat(),
         **snapshot.model_dump(),
@@ -112,6 +191,7 @@ async def flade_log(snapshot: FladeSnapshot) -> JSONResponse:
         _LOG_PATH.parent.mkdir(parents=True, exist_ok=True)
         with _LOG_PATH.open("a", encoding="utf-8") as fh:
             fh.write(json.dumps(post, ensure_ascii=False) + "\n")
+        _noter_skrivning()
     except Exception:
         # fail-open: en manglende log-linje må aldrig koste klienten noget
         logger.debug("flade-log: kunne ikke skrive", exc_info=True)

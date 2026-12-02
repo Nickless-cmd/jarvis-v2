@@ -376,9 +376,10 @@ describe('RaekkeTranskript', () => {
     // altså mens runden stadig var aktiv og ventede på sin syntese.
     // Bjørn: «Når runden afventer sin syntese, må beskrivelsen ikke falde
     // tilbage til datid før den visuelle overdragelse.» Intet kald kører nu,
-    // så den ærlige nutid er «Tænker» — ikke en datid om et afsluttet kald.
+    // så linjen er stadig aktiv — og 2/12-2026 står den på det SENESTE step («Læser app.ts…»), ikke «Tænker» og ikke en datid om et afsluttet kald.
     expect(container.querySelector('.rv-arbejdsknap')?.textContent).not.toContain('Læste')
-    expect(container.querySelector('.rv-arbejdsknap')?.textContent).toContain('Tænker')
+    expect(container.querySelector('.rv-arbejdsknap')?.textContent).not.toContain('Tænker')
+    expect(container.querySelector('.rv-arbejdsknap')?.textContent).toContain('Læser app.ts')
     // Værktøjet er færdigt, men Jarvis er stadig i samme runde.
     expect(container.querySelector('.rv-arbejdsknap')).toHaveAttribute('data-koerer')
     rerender(<RaekkeTranskript blocks={[

@@ -8,6 +8,10 @@
 - **Verification:** `tests/test_visible_prompt_manifest.py` 5/5 green — dedup, order from manifest (not sha sort), unknown turn = `None` not `""`, turn/round separated, empty list writes nothing. Assembly tests 18/18, `test_prompt_contract.py` 45/45. docs-drift `hard=0` after regeneration.
 - **Not done:** the Mission Control view is not built yet — `status()` exists as an API but no route calls it. That is the next step, not part of this commit.
 
+## 2026-12-02 — Released: Desk 0.6.478 (active line = working steps only, latest step sticks; placeholder removed)
+
+- Placeholder from 0.6.477 removed (next line is born at its first call = when the synthesis pace is done). Active line title is the latest working step and stays through thinking; «Tænker» only as fallback before any title exists. Suite 3941 green, 24 Chromium runs hold I1-I4. Not verified on a real production turn.
+
 ## 2026-12-02 — Released: Desk 0.6.477 (placeholder active line after every intermediate synthesis, model label back) + server guards
 
 - Placeholder line after a mid-turn synthesis (same key through to the first call); left-behind line shows the model's label again (latest round of the stretch); tool_round_label guards: invented hex, all-caps first word, verb given by git commit/push/merge. Suite 3943 green, 24 Chromium runs hold I1-I4. Not verified on a real production turn.

@@ -27,7 +27,7 @@ import { FoldPil, TitelCrossfade, TurHoved } from './TurHoved'
 import type { ContentBlock } from '../../lib/sseProtocol'
 import type { ApiConfig } from '../../lib/api'
 import { codeAnswerStarted } from '../../lib/codeTurnPresentation'
-import { opdel, opdelArbejdsrunder, turFortalt, type ArbejdsElement, type ArbejdsSektion } from '../../lib/raekkeModel'
+import { opdel, opdelArbejdsrunder, turFortalt, type ArbejdsElement } from '../../lib/raekkeModel'
 import { laesTitelVariant } from '../../lib/titelVariant'
 import { efterfoelgerSynlig, rundeTilstande, samlRunder, type RundeTilstand } from '../../lib/rundeModel'
 import { lookupTool } from '../../lib/toolRegistry'
@@ -441,6 +441,8 @@ function ArbejdsrundeImpl({
     : !mekaniskAktiv
   const codePresence = useCodeCollapsePresence(!codeClosing, true)
   const frozenSeconds = useRef(turSekunder)
+  // Den aktive linjes titel er det SENESTE working step (eller kaldets nutid) og står fast til næste kommer — også mens modellen tænker imellem (Bjørn 2/12-2026).
+  const staaendeTitel = useRef('')
   // Uret følger linjen så længe den er AKTIV på skærmen — også mens modellen tænker mellem working steps (kaldene er da mekanisk færdige, men
   // linjen er stadig aktiv). Det fryser først ved overdragelsen (`codeClosing`). Chat-laget bevarer den oprindelige regel.
   if (codeLifecycle ? !codeClosing : mekaniskAktiv) frozenSeconds.current = turSekunder
@@ -514,16 +516,14 @@ const aktivRunde = codeLifecycle ? !codeClosing
   // `koerer`, så dets adfærd er uændret.
   const beskrivelseAktiv = codeLifecycle ? aktivRunde : koerer && aktivSidste
   const levendeStep = beskrivelseAktiv && sidste ? (workingStep ?? '').replace(/\s+/g, ' ').trim() : ''
+  // Titlen i den AKTIVE linje er kun working steps (2/12-2026). «Tænker» var en tilstand der skiftede med hvert step og dominerede den levende følelse
+  // (Bjørn: «tænker ud af den aktive rundelinje … den må blive stående på det sidste step til næste step sker, selv om den tænker imellem»). Et nyt step
+  // (eller et nyt kald i nutid) afløser den; ellers står det seneste. Først når linjen aldrig har haft en titel (turens første tænkning) falder den til «Tænker» (se `TitelCrossfade`).
+  const kandidat = levendeStep && isMeaningfulStatus(levendeStep) ? levendeStep
+    : koerer && seneste ? describeTool(seneste.name, seneste.input, true, seneste.partialJson, seneste.result, seneste.status) : ''
+  if (beskrivelseAktiv && kandidat) staaendeTitel.current = kandidat
   const beskrivelse = beskrivelseAktiv
-    ? (levendeStep && isMeaningfulStatus(levendeStep) ? levendeStep
-      // Intet kald kører → den aktuelle aktivitet er at tænke. Linjen skal
-      // blive i NUTID, ikke beskrive et afsluttet kald som om det kørte
-      // (`describeTool(…, running=true, …)` ville sige «Læser app.ts» om et
-      // kald der er `done`). Tom beskrivelse falder gennem `TitelCrossfade`
-      // til «Tænker» — se `tekst={beskrivelse || (codeLifecycle ? 'Tænker' : '')}`.
-      // Målt 1/12-2026: dette er den ærlige nutid i vinduet mellem mekanisk
-      // afslutning og syntese, hvor Bjørn kræver at linjen ikke falder til datid.
-      : koerer && seneste ? describeTool(seneste.name, seneste.input, true, seneste.partialJson, seneste.result, seneste.status) : '')
+    ? (kandidat || staaendeTitel.current)
     // En forladt linje bærer modellens etiket for strækningen (Jarvis' egen linje eller den lokale qwen, dømt af serverens værn), og først når den ikke
     // er landet endnu, den mekaniske. 2/12-2026: 0.6.474 lod den mekaniske overtage helt; Bjørn: «beskrivelsen for den efterladte runde skal ikke være
     // mekanisk». `etiketFor` tager den SENESTE rundes etiket i strækningen, og den foregående hvis den endnu ikke er landet.
@@ -681,18 +681,6 @@ function stepHoererTil(stepRunde: string | null | undefined, elementer: ArbejdsE
   return !noegle || !noegle.startsWith('runde:') || noegle === `runde:${stepRunde}`
 }
 
-/** Pladsholderlinjen efter en mellemsyntese: modellen arbejder videre, intet kald kører og ingen efterfølger findes (se `opdelEfterRundeidentitet`). */
-const AFVENTER_TILSTAND: RundeTilstand = {
-  noegle: 'afventer', kilde: 'autoritativ', blokIndeks: [], vaerktoejer: [], mekaniskFaerdig: true, taenkerUnderVejs: false, afbrudt: false,
-  efterfoelgerFindes: false, aktivitet: 'venter',
-}
-
-/** Pladsholderen (næste linje, før dens første blok) viser kun et step der hører til en runde der ENDNU ikke har en linje: et step fra en tidligere runde er forældet. */
-function stepTilKommendeRunde(stepRunde: string | null | undefined, sektioner: readonly ArbejdsSektion[]): boolean {
-  if (!stepRunde) return false
-  return !sektioner.some((s) => s.slags === 'runde' && rundeNoegler(s.elementer).includes(stepRunde))
-}
-
 function noegleForRunde(elementer: ArbejdsElement[], codeLifecycle = false): string | undefined {
   const first = elementer[0]
   // Autoritativ identitet: runtime's `roundKey` er rundens nøgle fra fødslen og ændres aldrig — hverken når et kald
@@ -795,12 +783,12 @@ function RaekkeTranskriptImpl({
   const billedArbejde = streaming
     ? levendeBilledArbejde(afslutForladteKald(blocks, true).flatMap((b) => b.type === 'tool_use' ? [b] : []))
     : null
-  const sektioner = opdelArbejdsrunder(arbejde, true, !streaming && !(svarRuller ?? false), streaming && !effectiveAnswerStarted)
+  const sektioner = opdelArbejdsrunder(arbejde, true, !streaming && !(svarRuller ?? false))
   const rundeTilstandPrNoegle = new Map((runtimeBlokke ? rundeTilstande(runtimeBlokke, streaming) : []).map((r) => [`runde:${r.noegle}`, r]))
   // En linje kan rumme flere runder (en strækning mellem to synteser): tilstanden samles af rundernes egne. Uden autoritative nøgler som før (opslag på linjens nøgle).
-  const tilstandForLinje = (elementer: ArbejdsElement[], afventer = false): RundeTilstand | undefined => {
+  const tilstandForLinje = (elementer: ArbejdsElement[]): RundeTilstand | undefined => {
     const noegler = rundeNoegler(elementer)
-    if (noegler.length === 0) return afventer ? AFVENTER_TILSTAND : rundeTilstandPrNoegle.get(noegleForRunde(elementer, true) ?? '')
+    if (noegler.length === 0) return rundeTilstandPrNoegle.get(noegleForRunde(elementer, true) ?? '')
     return samlRunder(noegler.flatMap((k) => { const r = rundeTilstandPrNoegle.get(`runde:${k}`); return r ? [r] : [] }), streaming)
   }
   const synligEfterfoelger = (r: RundeTilstand | undefined) => (r && runtimeBlokke ? efterfoelgerSynlig(runtimeBlokke, blocks, r) : false)
@@ -952,14 +940,14 @@ const svarRullerAktiv = svarRuller ?? (streaming && (!terminalVisible || arbejde
                 if (s.slags === 'syntese') return <Syntese key={s.noegle ?? `syntese:${i}`} tekst={s.tekst} streaming={streaming} hale={hale} blokId={s.noegle} />
                 if (s.slags === 'enkelt') return <Element key={i} e={s.element} streaming={streaming} hale={hale} config={config} beskedId={beskedId} />
                 const aktiv = i === aktivRundeIndex
-                return <Arbejdsrunde key={s.anker ? `straek:${s.anker}` : (noegleForRunde(s.elementer, true) ?? i)} codeLifecycle
-                  runtime={tilstandForLinje(s.elementer, s.afventer)}
-                  efterfoelgerSynlig={synligEfterfoelger(tilstandForLinje(s.elementer, s.afventer))}
+                return <Arbejdsrunde key={noegleForRunde(s.elementer, true) ?? i} codeLifecycle
+                  runtime={tilstandForLinje(s.elementer)}
+                  efterfoelgerSynlig={synligEfterfoelger(tilstandForLinje(s.elementer))}
                   visuelFaerdig={!streaming && !(svarRuller ?? false)}
                   elementer={s.elementer} streaming={streaming} hale={hale} sidste={aktiv}
                   config={config} etiket={etiketFor(s.elementer, etiketter)} beskedId={beskedId}
                   turSekunder={turSekunder} skjult={aktiv && skjulAktivRunde}
-                  workingStep={aktiv && (s.afventer ? stepTilKommendeRunde(workingStepRunde, sektioner) : stepHoererTil(workingStepRunde, s.elementer)) ? workingStep : undefined} />
+                  workingStep={aktiv && stepHoererTil(workingStepRunde, s.elementer) ? workingStep : undefined} />
               })}
           </div>
         </div>

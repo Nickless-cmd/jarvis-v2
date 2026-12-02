@@ -148,7 +148,8 @@ CHAT_PRESENTATION_DECISION = (
     "stats når tre til otte selvstændige mærkede nøgletal skal aflæses; choices "
     "når to til seks reelle, handlingsbare muligheder kræver brugerens valg; "
     "location når et konkret sted er centralt for handlingen; callout når præcis "
-    "én risiko, afgørelse eller advarsel ikke må overses. En gruppe fortjener "
+    "én risiko, afgørelse eller advarsel ikke må overses; scene når brugeren skal "
+    "kunne JUSTERE en værdi og se en figur flytte sig — geometri, ikke pynt. En gruppe fortjener "
     "kun en flade når elementerne deler struktur og brugeren skal sammenligne, "
     "ordne, vælge eller aflæse dem — ikke blot fordi der er mange. Når de "
     "kriterier er opfyldt, er fladen ikke valgfri: tanke → flade. Beslutningen "
@@ -174,6 +175,7 @@ SURFACE_READING_TASKS: dict[str, str] = {
     "choices": "choose",
     "location": "locate",
     "callout": "warn",
+    "scene": "adjust",
 }
 
 CHAT_CLOSURES = frozenset({"conversation", "answer", "delivery", "awaiting_user"})
@@ -186,7 +188,7 @@ def surface_for_reading_task(
     shared_dimensions: int = 0,
     already_rendered: bool = False,
 ) -> str | None:
-    """Compile a semantic reading task to one of the six native surfaces.
+    """Compile a semantic reading task to one of the seven native surfaces.
 
     This is intentionally deterministic.  The model identifies the reader's
     task; the runtime owns thresholds and component vocabulary.
@@ -206,6 +208,8 @@ def surface_for_reading_task(
         return "location"
     if task == "warn" and item_count == 1:
         return "callout"
+    if task == "adjust" and item_count >= 1:
+        return "scene"
     return None
 
 
@@ -216,6 +220,7 @@ _SURFACE_NAMES_DA: dict[str, str] = {
     "choices": "valgmuligheder",
     "location": "sted",
     "callout": "advarsel",
+    "scene": "scene",
 }
 
 # Tegne-værktøjerne er en ANDEN familie end de native flader: de lægger noget i
@@ -318,6 +323,8 @@ def _why_surface(surface: str, item_count: int, shared_dimensions: int) -> str:
         return "et konkret sted er centralt for handlingen"
     if surface == "callout":
         return "præcis én risiko eller afgørelse må ikke overses"
+    if surface == "scene":
+        return "brugeren skal justere noget og se geometrien flytte sig"
     return "kriterierne er opfyldt"
 
 

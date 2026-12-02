@@ -141,7 +141,11 @@ _INDHOLD_BESKRIVELSE = (
     "timeline {title, items: [{time, title, detail, status: done|current|next}]}; "
     "comparison {title, columns: [string], rows: [{label, values: [string]}]}; "
     "choices {title, options: [{label, prompt}]}; "
-    "location {title, address, latitude?, longitude?}. "
+    "location {title, address, latitude?, longitude?}; "
+    "scene {title, fields: [{kind: \"slider\", bind, label, min, max, step, value}], "
+    "elements: [{kind: rect|circle|line|text, x, y, w?, h?, r?, hue?, opacity?, text?}]} "
+    "— coordinates 0-100, hue 0-360, opacity 0-1; any numeric field may be a "
+    "\"{udtryk}\" over a bind name. "
     "Only real values — omit a field rather than inventing one."
 )
 
@@ -175,6 +179,7 @@ SURFACE_TOOL_DEFINITIONS: list[dict[str, Any]] = [
                             "numbers",
                             "flow",
                             "interactive",
+                            "adjust",
                         ],
                         "description": (
                             "none = a plain answer needs no surface. compare = several things on "
@@ -182,7 +187,8 @@ SURFACE_TOOL_DEFINITIONS: list[dict[str, Any]] = [
                             "figures. choose = actionable options. locate = a concrete place. "
                             "warn = exactly one risk. numbers = figures whose SHAPE is the point "
                             "(a trend, a before/after). flow = structure or process. interactive = "
-                            "the reader must click, sort or calculate."
+                            "the reader must click, sort or calculate. adjust = the reader must "
+                            "move a control and watch geometry change."
                         ),
                     },
                     "antal": {

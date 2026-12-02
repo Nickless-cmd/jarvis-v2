@@ -2571,7 +2571,7 @@ Generated from source. 10766/19511 functions/methods documented (55%). The list 
 - `scripts/dispatcher_adoption.py` :: `main` (L83)
 - `scripts/e2e_indbakke.py` :: `Led.bestod` (L64)
 - `scripts/e2e_indbakke.py` :: `main` (L408)
-- `scripts/enforce_commit_hygiene.py` :: `main` (L89)
+- `scripts/enforce_commit_hygiene.py` :: `main` (L114)
 - `scripts/eval_memory_selection.py` :: `koer` (L170)
 - `scripts/eval_memory_selection.py` :: `main` (L266)
 - `scripts/eval_research_lane.py` :: `evaluate_cases` (L16)

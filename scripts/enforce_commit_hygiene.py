@@ -10,15 +10,23 @@ touched in that commit.
 This hook blocks commits that exhibit the "kitchen-sink" anti-pattern:
 many files changed AND spanning multiple unrelated top-level domains.
 
-Rule of thumb:
+Rule of thumb (counted over hand-authored source files, excluding derived docs):
   - ≤ 5 files: always OK (small focused commit)
   - 6-20 files: OK if all under ≤ 2 top-level paths
-  - > 20 files: OK if all under 1 top-level path, OR explicit --no-verify
+  - > 20 files: OK if all under 1 top-level path
   - Mix of code (core/, apps/, scripts/) + scaffolding (.agents/, .codex/)
     in same commit: always blocked
+  - Deterministic docs-drift outputs (docs/reference/api/*,
+    DOCSTRING_COVERAGE.md, API_REFERENCE.md, CAPABILITIES.md,
+    docs/drift_report.json) are excluded from both file-count and domain-count:
+    they are derived build artifacts required in the same commit by
+    `docs-drift-check`, not independent cross-domain edits. Excluding them
+    (rather than raising the 20-file ceiling) preserves the gate's purpose —
+    blocking commits that mix unrelated domains — even when a single new module
+    shifts 30+ paginated API reference pages. Hand-written docs under docs/
+    still count normally.
 
-Override: --no-verify (skips ALL hooks, use sparingly). Or commit in
-multiple passes — one domain at a time.
+Split unrelated work into focused commits — one domain at a time.
 """
 from __future__ import annotations
 
@@ -50,13 +58,30 @@ _SOFT_THRESHOLD = 6
 _MAX_UNRELATED_DOMAINS_AT_SOFT = 2
 
 
+# Deterministic outputs of the docs-drift subsystem (scripts/docs_drift_check.py):
+#   - api_docs_gen      -> docs/reference/api/*.md, docs/reference/DOCSTRING_COVERAGE.md
+#   - api_reference_gen -> docs/reference/API_REFERENCE.md
+#   - capabilities_gen  -> docs/reference/CAPABILITIES.md
+#   - docs_drift_check  -> docs/drift_report.json
+# Keeping the 20-file threshold intact while excluding these derived artifacts
+# avoids deadlocking against docs-drift-check without loosening the gate for
+# real multi-domain edits. Parity with the generators is pinned by
+# tests/test_enforce_commit_hygiene.py.
+_GENERATED_DOC_FILES = frozenset({
+    "docs/reference/DOCSTRING_COVERAGE.md",
+    "docs/reference/API_REFERENCE.md",
+    "docs/reference/CAPABILITIES.md",
+    "docs/drift_report.json",
+})
+_GENERATED_DOC_PREFIXES = (
+    "docs/reference/api/",
+)
+
+
 def _is_generated_reference(path: Path) -> bool:
-    """Generated API pages are build output, not an independent scope domain."""
+    """Generated docs-drift outputs are build artifacts, not an independent scope domain."""
     value = path.as_posix()
-    return (
-        value == "docs/reference/DOCSTRING_COVERAGE.md"
-        or value.startswith("docs/reference/api/")
-    )
+    return value in _GENERATED_DOC_FILES or value.startswith(_GENERATED_DOC_PREFIXES)
 
 
 def _staged_files() -> list[Path]:
@@ -94,11 +119,12 @@ def main() -> int:
         print("commit-hygiene: merge commit — size gate skipped (both sides already gated).")
         return 0
 
-    # API docs must be committed together with the source that generated them
-    # (docs-drift-check enforces that). Excluding only those deterministic
+    # Generated docs must be committed together with the source that generated
+    # them (docs-drift-check enforces that). Excluding only those deterministic
     # outputs avoids a deadlock where one hook demands the files and this hook
     # rejects the otherwise focused source change because of them.
     scoped_files = [f for f in files if not _is_generated_reference(f)]
+    excluded_generated = len(files) - len(scoped_files)
     domains = Counter(_classify(f) for f in scoped_files)
     distinct = set(domains.keys())
     total = len(scoped_files)
@@ -116,6 +142,8 @@ def main() -> int:
         )
         for d, n in sorted(domains.items(), key=lambda kv: -kv[1]):
             print(f"  {d:15s} {n:4d}")
+        if excluded_generated:
+            print(f"  (excluded {excluded_generated} generated docs-drift file(s))")
         print("\nOverride with `git commit --no-verify` if intentional.")
         return 1
 
@@ -129,6 +157,8 @@ def main() -> int:
         )
         for d, n in sorted(domains.items(), key=lambda kv: -kv[1]):
             print(f"  {d:15s} {n:4d}")
+        if excluded_generated:
+            print(f"  (excluded {excluded_generated} generated docs-drift file(s))")
         print(
             f"\nThreshold: ≤{_KITCHEN_SINK_THRESHOLD} files for multi-domain "
             f"commits.\nOverride with `git commit --no-verify` if intentional."
@@ -145,6 +175,8 @@ def main() -> int:
         )
         for d, n in sorted(domains.items(), key=lambda kv: -kv[1]):
             print(f"  {d:15s} {n:4d}")
+        if excluded_generated:
+            print(f"  (excluded {excluded_generated} generated docs-drift file(s))")
         # warning only — exit 0
 
     return 0

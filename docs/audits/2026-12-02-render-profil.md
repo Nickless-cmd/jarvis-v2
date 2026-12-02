@@ -12,7 +12,7 @@ Metode og rå-scripts: `docs/audits/data/2026-12-02-app-profil/` (`profil.mjs` f
 | layouttid | 9,9 s (21 %) | 0,42 s (0,9 %) |
 | Paint / PrePaint / Layerize | 2,4 / 2,2 / 1,3 s | 3,9 / 0,8 / 0,3 s |
 | script (FunctionCall) | 4,9 s | 5,1 s |
-| GC | 1,5 s, 8263 hændelser | 1,9 s, 9884 hændelser (220/s) |
+| GC | ~~1,5 s, 8263 hændelser~~ (se §9: tæller var forkert) | ~~1,9 s, 9884 hændelser (220/s)~~ (se §9) |
 | profilens `(program)` / `(idle)` | 53 % / 35 % | 32 % / 56 % |
 
 **Forbehold:** de to vinduer er ikke identiske i aktivitet (første var strømmende hele vejen, andet havde stille faser, `aktiv` var falsk i flere A/B-vinduer). Den robuste sammenligning er den kontrollerede: «som den er» (puls kørende, intet andet ændret) gav **95-170 layouts/s og 76-97 % hovedtråd før** og **5 layouts/s og 19 % efter**. Layoutarbejdet pr. frame er væk; resten af forskellen i hovedtråd kan delvis skyldes mindre aktivitet.
@@ -23,14 +23,14 @@ Metode og rå-scripts: `docs/audits/data/2026-12-02-app-profil/` (`profil.mjs` f
 - **DOM-størrelse:** 69.733 elementer (214.075 `Nodes` inkl. frakoblede), 483 beskeder, 330 rundelinjer, **9.333 SVG-elementer**, 431 billeder, 75 tabeller, 38 kodeblokke, **39.366 JS-lyttere** (31.353 under turen). 1.837 `msg-action-btn`, 1.109 `ref-link`, 1.105 hver af `rv-r`/`rv-hoved`/`rv-ikon`/`rv-sum`/`rv-chev`.
 - **Det der holder layout billigt:** `content-visibility` på alle 483 beskeder (layouttræet er kun ca. 2.300-2.800 objekter af 69.733 noder). Uden den ville hvert layout koste mange gange mere.
 - **Paint:** 78 paints/s, 3,9 s af 45 s: shimmer (`background-position`) og ikon-glimt (`mask-position`) gentegner hver frame; det kan ikke ligge på compositoren som skrevet.
-- **GC-tryk:** ca. 220 mindre GC'er i sekundet under en tur (allokering pr. frame).
+- ~~**GC-tryk:** ca. 220 mindre GC'er i sekundet~~ — **forkert** (se §9): tallet talte V8's GC-DELFASER (ca. 40 trace-hændelser pr. GC), ikke GC'er. Rigtigt tal: 127 GC'er på 40 s (ca. 3/s).
 - **Færdige animationer der bliver stående:** 329 `rv-code-runde-ind`-animationer (opacity, fill) ligger i animationslisten på alle gamle rundelinjer.
 - **Sidebar:** 57 `scrollbar-color`-transitions (120 ms) på sidebarens rækker ved hver opdatering; små, men de udløser stilberegning.
 
 ## 3. Konsekvenser
 
 1. Frame-budgettet på 144-165 Hz er 6-7 ms. Før rettelsen brugte appen ca. 6,5 ms pr. frame på pipelinen alene; det forklarer timing-jagten i det visuelle lag (rAF-hakker, forsinkede overdragelser). Efter rettelsen er pipelinen ikke længere den dominerende post under en tur.
-2. Resten af tidsbudgettet er nu script (11 %), GC (4 %) og paint (9 %), plus det store DOM, som gør hver mutation og hver GC dyrere.
+2. Resten af tidsbudgettet er nu script (11 %) og paint (9 %), plus det store DOM. GC-andelen på 4 % var en optællingsfejl; den rigtige er ca. 1 % (§9).
 3. Indlæsning og hukommelse skalerer med samtalelængden, ikke med det der er synligt. Det er den største resterende post og den der giver «tung at loade».
 
 ## 4. Forslag (rækkefølge efter forventet gevinst pr. indsats; intet er gjort)
@@ -38,7 +38,7 @@ Metode og rå-scripts: `docs/audits/data/2026-12-02-app-profil/` (`profil.mjs` f
 1. Virtualiser transcripten (monter kun beskeder nær viewport; behold `content-visibility` som fald): angriber indlæsning, DOM, heap, lyttere og GC samtidigt.
 2. Flyt shimmer og ikon-glimt til compositoren (`transform`/`opacity` på et overlay i stedet for `background-position`/`mask-position`): fjerner de fleste af 78 paints/s.
 3. Fjern fill fra de færdige indgangsanimationer (`rv-code-runde-ind`) og delegér hændelser på `msg-action-btn`/`ref-link` (39k lyttere).
-4. Find allokeringen pr. frame bag de 220 GC'er/s (mistanke: pacing-hooken og rundemodellen genskaber objekter hver frame); mål med allokeringsprofilen før noget ændres.
+4. ~~Find allokeringen bag de 220 GC'er/s~~ — udgår: GC-antallet var en optællingsfejl, og allokeringsprofilen (§9) viser ingen enkelt post der koster mærkbar CPU.
 
 ## 5. Virtualisering af historikken (0.6.482, målt i den rigtige app)
 
@@ -88,3 +88,18 @@ Bjørn: «shimmer i den aktive linje er blevet en stor firkantet blok der kører
 **Lyttere** (`lyttere.mjs`, `getEventListeners` over alle elementer i den rigtige app, 61 beskeder monteret, 12.337 noder): **1.349 lyttere** (1.024 elementer), mod 39.366 før historikvinduet. De 39.000 var DOM-størrelse (§5), ikke noget delegering kan fikse. Fast overhead ca. 260 (Reacts rodcontainer 139, `window` 120 heraf 88 `storage` fra én lytter pr. komponentinstans i `lib/visningsPref.ts`). De øvrige ca. 950 er `click` pr. element: 232 `msg-action-btn`, 229 `rv-r`, 96 `img.link-github`, 78 `rv-arbejdsknap`, 48+42 `ref-link` — React sætter selv en `onclick` på hvert element med en `onClick`-prop. Delegering ville kræve at fjerne `onClick` fra dusinvis af komponenter for en ubetydelig gevinst; **ikke gjort**.
 
 **Genmontering** (`genmontering.mjs`, MutationObserver på rundelinjer og beskeder under en rigtig tur, 62 s): rundelinjer mountes ÉN ad gangen under turen (+1 pr. runde, højst 1 kørende `rv-code-runde-ind`-animation, aldrig ≥ 20 samtidige). Ved turens afslutning sker ÉN batch (+5 runder, +1 besked, −29 runder, −2 beskeder): den levende række erstattes af den gemte, og det haleforankrede vindue (§5) lader de to ældste beskeder falde ud af DOM'en. Der er **ingen total genmontering af transcripten**. De «329 kørende animationer» i den tidligere måling (§2-3) var et målefejl-øjeblik ved indlæsning, og `rv-code-runde-ind` har ingen fill-mode, så der er heller ikke «stående færdige animationer»; begge punkter i forslag 3 er derfor ugyldige og fjernet fra listen.
+
+## 9. Allokeringsprofil under en tur (V8 sampling-heap-profiler) og rettelse af GC-tallene
+
+**Rettelse først:** «8263 / 9884 GC'er (220/s)» i §1-§4 var en optællingsfejl. Mit filter tog alle trace-hændelser der hed `V8.GC…`, og hver GC udsender ca. 40 sådanne DELFASER (`V8.GC_SCAVENGER_*`, `V8.GC_MC_*`). Den rigtige optælling i denne måling: **117 `MinorGC` + 10 `MajorGC` = 127 GC'er på 40 s (ca. 3/s)**, samlet GC-tid højst 0,43 s af 40 s (≈ 1 %, og det tal summerer også indlejrede hændelser). GC er ikke en flaskehals. «Mistanke» i §4.4 om pacing-hooken var altså ugrundet.
+
+**Målingen** (`alloc.mjs`, 40 s under en rigtig tur, `HeapProfiler.startSampling` med `includeObjectsCollectedByMajor/MinorGC`, kilder via sourcemap): **690 MB allokeret = 17 MB/s**; heap flad (45 → 45 MB), altså kortlivet affald der samles af scavengeren.
+
+| post (inklusiv, appens egen kode) | andel af allokeret | |
+|---|---|---|
+| `GlobalAst` (`MarkdownRenderer.tsx:407`): re-parse af hele blokteksten ved hver ændring (micromark, gfm-autolink, unist, hast-til-JSX) | 55 % (377 MB) | er memoiseret på `md`, men `md` ændrer sig ved hvert pacet trin, så hele blokken parses forfra: O(n) pr. opdatering |
+| `SessionContext` `mergeServer` → `sameMessage` (`JSON.stringify(a.content)` for hver besked ved hvert server-refresh) | 9 % (59 MB) | stringificerer hele historikken pr. refresh |
+| `CodeView` / `CodeAssistantTranscript` / `RaekkeTranskriptImpl` (React-render) | 4-8 % hver | |
+| `tildelRunder` (rundemodellen), `godkendelseIFolden`, `mergeEnvironmentEvidence` | 1,7 %, 1,6 %, 2 % | |
+
+**Vurdering:** ingen af dem koster mærkbar CPU. I den tidligere CPU-profil (46,5 s) var `GlobalAst` 0,9 % af tiden, `maalteRedigeringer` 0,7 %, `formatRelativeTime` 0,5 %; JS i alt ca. 10 %, mest React. Allokering er altså ikke årsagen til timing-problemerne, og der er ingen kodeændring at tage her. To mulige småting, hvis man vil have dem alligevel: (1) parse kun den voksende sidste markdown-gruppe frem for hele blokken ved streaming; (2) i `sameMessage` sammenlign billige felter og indholdets længde/versionsstempel før `JSON.stringify`. Begge er ubevisede gevinster; mål før.

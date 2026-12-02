@@ -44,7 +44,7 @@ export function fladeStatus(i: StatusInput): string | null {
 
 const erObjekt = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v)
 
-/** Antal elementer (objekter med `type`) i en tolket flade. */
+/** Antal elementer (objekter med `type` — eller `kind` for scene-elementer) i en tolket flade. */
 export function taelElementer(spec: unknown): number {
   if (Array.isArray(spec)) return spec.reduce<number>((n, x) => n + taelElementer(x), 0)
   if (!erObjekt(spec)) return 0

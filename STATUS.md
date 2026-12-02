@@ -1,3 +1,7 @@
+## 2026-12-02 — Nexus persistent collaboration: spec preserved, Phase A survey (not built)
+
+Bjørn's specification (26 sections, phases A–F) is stored verbatim in `docs/superpowers/plans/2026-12-02-nexus-persistent-external-collaboration.md`; side task `side-5fdee63d5b` is truncated at 12,000 characters. **Implemented/observed:** the sandbox transport (`tunnel-client.service`, hardened, stdio sandbox) has served ChatGPT calls since 22:02 CET, and the audit trail `calls.jsonl` matches the client journal (a fresh read followed by a correlated write was observed once). **Not built:** every read surface, inbox, test execution, workspace, patch proposals, review contract — most capabilities are *declared* in `EXTERNAL_CAPABILITIES` but have no tool. **Open:** the HTTP 409 could not be reproduced from server logs; the runtime API key exists in `/etc/tunnel-client/control-plane.key` and `runtime.json` (identical) and was shared in conversation, so rotation is required before permanent use. Gap map: `docs/NEXUS_PERSISTENT_COLLABORATION_STATUS.md`.
+
 ## 2026-12-02 — Released: Desk 0.6.493 (active round line lifecycle fixed)
 
 The line stays active until the successor's first visible character, no longer born closed because the runtime finished the round, and thinking after a synthesis opens a stretch immediately. Real-app timeline: gaps 6 → 1 (the remaining 6.0 s is model latency before the first token), never-active lines 4 → 0. Not verified: PWA/phone, mid-turn reconnect in the real app, case M (text then long silence, not seen in real streams).

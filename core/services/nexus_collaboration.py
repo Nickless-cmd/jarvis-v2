@@ -67,6 +67,9 @@ EXTERNAL_CAPABILITIES: frozenset[str] = frozenset(
         "proposal.edit_own",
         "message.propose",
         "review.propose",
+        # 2/12-2026: receive signed MCP Events webhooks (`events/subscribe`). Separate from `collaboration.read`
+        # on purpose: knowing a thing exists is not the same as being woken by it, and a wake is an effect.
+        "events.subscribe",
     }
 )
 
@@ -111,6 +114,7 @@ EXTERNAL_PRINCIPALS: dict[str, dict[str, Any]] = {
             "proposal.edit_own",
             "message.propose",
             "review.propose",
+            "events.subscribe",
         ),
         "max_side_effect": "none",
         "runtime_authority": "none",

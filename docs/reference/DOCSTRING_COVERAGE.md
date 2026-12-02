@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 10766/19511 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 10785/19557 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -30,6 +30,7 @@ Generated from source. 10766/19511 functions/methods documented (55%). The list 
 | `core.runtime` | 942 | 1660 | 56% |
 | `core.services` | 7241 | 13264 | 54% |
 | `core.services.decision_triggers` | 3 | 6 | 50% |
+| `core.services.nexus_events` | 19 | 46 | 41% |
 | `core.services.prompt_sections` | 152 | 235 | 64% |
 | `core.services.trading` | 4 | 20 | 20% |
 | `core.services.visible_runs_sections` | 29 | 45 | 64% |
@@ -45,7 +46,7 @@ Generated from source. 10766/19511 functions/methods documented (55%). The list 
 | `scripts.diagnostics` | 1 | 7 | 14% |
 | `scripts.pipelines` | 64 | 83 | 77% |
 
-## Undocumented public functions (2707)
+## Undocumented public functions (2718)
 
 - `apps/api/jarvis_api/app.py` :: `create_app` (L236)
 - `apps/api/jarvis_api/mcp_server.py` :: `CapabilityGate.on_call_tool` (L844)
@@ -1542,6 +1543,17 @@ Generated from source. 10766/19511 functions/methods documented (55%). The list 
 - `core/services/nerve_registry.py` :: `NerveManifest.to_dict` (L139)
 - `core/services/nerve_registry.py` :: `is_registered` (L313)
 - `core/services/nerve_registry.py` :: `loader` (L704)
+- `core/services/nexus_events/catalog.py` :: `EventDef.as_listing` (L36)
+- `core/services/nexus_events/catalog.py` :: `canonical` (L108)
+- `core/services/nexus_events/catalog.py` :: `definition` (L112)
+- `core/services/nexus_events/catalog.py` :: `validate_arguments` (L122)
+- `core/services/nexus_events/catalog.py` :: `validate_payload` (L128)
+- `core/services/nexus_events/emit.py` :: `event_id_for` (L36)
+- `core/services/nexus_events/outbox.py` :: `due` (L71)
+- `core/services/nexus_events/outbox.py` :: `record_key` (L48)
+- `core/services/nexus_events/subscriptions.py` :: `RpcError.as_error` (L56)
+- `core/services/nexus_events/subscriptions.py` :: `get` (L209)
+- `core/services/nexus_events/subscriptions.py` :: `subscription_id` (L68)
 - `core/services/non_visible_lane_execution.py` :: `cheap_lane_execution_truth` (L36)
 - `core/services/non_visible_lane_execution.py` :: `coding_lane_execution_truth` (L419)
 - `core/services/non_visible_lane_execution.py` :: `execute_coding_lane` (L450)

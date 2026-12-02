@@ -1,3 +1,7 @@
+## 2026-12-02 — Nexus: Phase A survey, and a duplicate tunnel client avoided
+
+Surveyed the existing Nexus before building: the tunnel already runs as a hardened systemd unit forwarding to the standalone sandbox, not to the house MCP surface. A second `tunnel-client` profile pointing at the house surface was created during the survey (same tunnel id, same health port 8099 as the live unit) and removed without ever being started: it would have collided with the unit and, worse, offered the full house surface on the sandbox tunnel. Finding to keep: the runtime key lives in three places and must be rotated at the OpenAI platform, then replaced in `/etc/tunnel-client/control-plane.key` and `runtime.json`. See `docs/NEXUS_PERSISTENT_COLLABORATION_STATUS.md`.
+
 ## 2026-12-02 — Frigivet: Desk 0.6.493 (aktiv rundelinje: livscyklus rettet, to årsager)
 
 Rigtig-app-måling før/efter (se `docs/audits/2026-12-02-render-profil.md` §10): huller uden aktiv linje 6 → 1 (29,6 s → 6,0 s; resten er serverlatens før første token), linjer aldrig aktive 4 → 0, for tidligt 1 → 0. Årsager: en linje blev født lukket når runtime havde afsluttet runden før brugeren så efterfølgeren, og tænkning efter en syntese blev bufferet som om den hørte før første kald. Aktiv er nu det brugeren præsenteres for (indtil efterfølgerens første synlige tegn). Min analysator havde en egen fejl (optageren gemmer kun ændringer) som gav en falsk «for tidligt»; rettet og noteret. Ikke verificeret: PWA/telefon, genoptagelse midt i en tur i den rigtige app, M.

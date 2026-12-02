@@ -74,7 +74,9 @@ export interface RaekkeOpdeling {
 export type ArbejdsSektion =
   | { slags: 'syntese'; tekst: string; noegle?: string }
   | { slags: 'enkelt'; element: ArbejdsElement }
-  | { slags: 'runde'; elementer: ArbejdsElement[] }
+  /** `anker` = nøglen på syntesen linjen står efter (React-nøgle, stabil fra pladsholder til rigtig linje). `afventer` = pladsholder: strækningens linje findes
+   *  fra syntesen, før dens første blok er kommet (Code Mode, mens turen kører). */
+  | { slags: 'runde'; elementer: ArbejdsElement[]; anker?: string; afventer?: boolean }
 
 /**
  * En sektion af SVARET — efter foldet.
@@ -103,8 +105,8 @@ export type SvarSektion =
   | { slags: 'runde'; elementer: ArbejdsElement[] }
 
 /** Behold hver syntese synlig, og saml de følgende detaljer i én foldbar række. */
-export function opdelArbejdsrunder(arbejde: readonly ArbejdsElement[], codeLifecycle = false, faerdig = false): ArbejdsSektion[] {
-  if (codeLifecycle && harAutoritativeRunder(arbejde)) return opdelEfterRundeidentitet(arbejde, faerdig)
+export function opdelArbejdsrunder(arbejde: readonly ArbejdsElement[], codeLifecycle = false, faerdig = false, afventerEfterfoelger = false): ArbejdsSektion[] {
+  if (codeLifecycle && harAutoritativeRunder(arbejde)) return opdelEfterRundeidentitet(arbejde, faerdig, afventerEfterfoelger)
   const sektioner: ArbejdsSektion[] = []
   let elementer: ArbejdsElement[] = []
   const afslut = () => {
@@ -777,7 +779,7 @@ function harAutoritativeRunder(arbejde: readonly ArbejdsElement[]): boolean {
  * fortsat sit eget afsnit på sin kronologiske plads. Afsnittene er et præfiks-stabilt resultat: tilføjes blokke bagest, ændres
  * intet der allerede er tildelt.
  */
-function opdelEfterRundeidentitet(arbejde: readonly ArbejdsElement[], faerdig: boolean): ArbejdsSektion[] {
+function opdelEfterRundeidentitet(arbejde: readonly ArbejdsElement[], faerdig: boolean, afventerEfterfoelger: boolean): ArbejdsSektion[] {
   const sektioner: ArbejdsSektion[] = []
   const pladser = new Map<string, number>()
   // Tænkning der kommer FØR rundens første kald (og ikke i den allerførste runde) får ingen linje endnu: den er den forrige linjes levende
@@ -796,7 +798,8 @@ function opdelEfterRundeidentitet(arbejde: readonly ArbejdsElement[], faerdig: b
     }
     pladser.set(key, sektioner.length)
     senesteRunde = sektioner.length
-    sektioner.push({ slags: 'runde', elementer })
+    const foer = sektioner[sektioner.length - 1]
+    sektioner.push({ slags: 'runde', elementer, ...(foer?.slags === 'syntese' && foer.noegle ? { anker: foer.noegle } : {}) })
   }
   for (const e of arbejde) {
     if (e.slags === 'mellemsvar') {
@@ -823,5 +826,15 @@ function opdelEfterRundeidentitet(arbejde: readonly ArbejdsElement[], faerdig: b
     else sektioner.push({ slags: 'enkelt', element: e })
   }
   if (faerdig) for (const [key, elementer] of ventende) opretRunde(key, elementer)
+  // PLADSHOLDER (2/12-2026): efter en mellemsyntese, mens turen kører og svaret ikke er begyndt, findes strækningens næste linje allerede — modellen arbejder
+  // videre, og det er umuligt at vide om den starter med at tænke eller kalde. Linjen står som «Tænker» til første kald overtager den (samme React-nøgle, ingen remount).
+  // Ikke når en allerede placeret runde mangler sit kald (turens første runde: tænkningen stod først, og dens kald kommer ind i DEN linje) — så ville pladsholderen blive stående.
+  // Kronologisk: det SIDSTE ikke-tænkende element er syntesen (tænkning efter den er den kommende linjes egen aktivitet, ikke en grund til at fjerne pladsholderen).
+  const sidsteIkkeTanke = [...arbejde].reverse().find((e) => !(e.slags === 'blok' && e.blok.type === 'thinking'))
+  const sidste = sidsteIkkeTanke?.slags === 'mellemsvar' ? sektioner[sektioner.length - 1] : undefined
+  const senesteHarKald = senesteRunde === null || (sektioner[senesteRunde] as { slags: 'runde'; elementer: ArbejdsElement[] }).elementer.some((e) => e.slags === 'blok' && e.blok.type === 'tool_use')
+  if (afventerEfterfoelger && !faerdig && sidste?.slags === 'syntese' && sidste.noegle && senesteHarKald) {
+    sektioner.push({ slags: 'runde', elementer: [], afventer: true, anker: sidste.noegle })
+  }
   return sektioner
 }

@@ -2,7 +2,7 @@
  * REGRESSIONSKONTROL for rundeidentiteten i Chromium-målingerne (`rundeliv.kor.mjs ... rk`).
  *
  * Invarianter (må gælde for en autoritativ strøm):
- *   I1  hver runde-id har præcis ÉN DOM-node (ingen remount) og hver node bærer ét id hele livet
+ *   I1  hver runde-id har præcis ÉN DOM-node (ingen remount) og hver node bærer ét id hele livet (en pladsholder uden id, der bliver til rundens linje, er samme node)
  *   I2  antallet af rundenoder = antallet af STRÆKNINGER med blokke (2/12-2026: runder uden tekst imellem er ÉN linje; en syntese lukker strækningen).
  *       `to-runder` har to strækninger (før og efter første syntese) selvom den har fire runder
  *   I3  en node der fødes uden at være aktiv, er mekanisk færdig (ingen foregiven aktivitet for runder afsluttet bag fronten)
@@ -21,7 +21,7 @@ function tjek(fil) {
     if (i.k !== 'runde') continue
     let n = noder.get(i.id)
     if (!n) { n = { id: i.id, rid: new Set(), foerst: f.t - t0, foedt: i.state, mekFoedt: i.mekFaerdig, aktivSidst: -1 }; noder.set(i.id, n) }
-    n.rid.add(i.rid)
+    if (i.rid) n.rid.add(i.rid) // pladsholderen (2/12-2026) har intet id, før første kald gør den til rundens linje
     if (i.state === 'active') n.aktivSidst = f.t - t0
   }
   const liste = [...noder.values()].sort((a, b) => a.foerst - b.foerst)
@@ -29,7 +29,7 @@ function tjek(fil) {
   const fund = {}
   const perRid = new Map()
   for (const n of liste) for (const r of n.rid) perRid.set(r, (perRid.get(r) ?? 0) + 1)
-  fund.I1 = liste.every((n) => n.rid.size === 1) && [...perRid.values()].every((c) => c === 1)
+  fund.I1 = liste.every((n) => n.rid.size <= 1) && [...perRid.values()].every((c) => c === 1)
   // Forventet = runder med kald (+ turens første runde). En afsluttende tænkning uden kald får sin linje med først når visningen er færdig; uden pacing
   // sker det før foldet lukker, så én ekstra node er tilladt.
   fund.I2 = liste.length === SCRIPT_RUNDER[sc] || liste.length === SCRIPT_RUNDER[sc] + 1

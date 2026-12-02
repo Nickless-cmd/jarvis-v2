@@ -198,13 +198,18 @@ describe('den aktive rundelinje bærer tænkningen mellem working steps (ingen s
     const syn = [...tankt, fuldTekst(1, 'Syntese')]
     rerender(<RaekkeTranskript blocks={syn} runtimeBlokke={syn} streaming />)
     await waitFor(() => expect(node).toHaveAttribute('data-round-state', 'settled'))
-    expect(runder(container)).toHaveLength(1)
-    // runde 1's kald kommer: dens linje opstår EFTER syntesen med sit working step, den forrige står uændret
+    // efter syntesen står strækningens næste linje allerede som pladsholder («Tænker»): modellen arbejder videre
+    expect(runder(container)).toHaveLength(2)
+    const plads = runder(container)[1]!
+    expect(plads).toHaveAttribute('data-aktiv-runde')
+    expect(plads.textContent).toContain('Tænker')
+    // runde 1's kald kommer: pladsholderen bliver dens linje (samme node) med sit working step, den forrige står uændret
     const kaldR1 = [...syn, kald('c1', R(1), { status: 'running' })]
     rerender(<RaekkeTranskript blocks={kaldR1} runtimeBlokke={kaldR1} streaming workingStep="Kører testsuiten" workingStepRunde={R(1)} />)
     const linjer = runder(container)
     expect(linjer).toHaveLength(2)
     expect(linjer[0]).toBe(node)
+    expect(linjer[1]).toBe(plads)                                  // pladsholderen blev linjen: ingen remount
     const syntese = container.querySelector('.rv-mellem')!
     expect(node.compareDocumentPosition(syntese) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()      // linje 0 før syntesen
     expect(syntese.compareDocumentPosition(linjer[1]!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy() // linje 1 efter syntesen
@@ -302,14 +307,66 @@ describe('strækning: runder uden tekst imellem er én linje (2/12-2026, tur 331
     const syn = [...stræk, tekst(R(3), 'Commiten ligger lokalt')]
     rerender(<RaekkeTranskript blocks={syn} runtimeBlokke={syn} streaming />)
     await waitFor(() => expect(node).toHaveAttribute('data-round-state', 'settled'))
-    expect(linjer()).toHaveLength(1)
-    // runde 3's kald: en NY linje efter teksten, den forrige står efterladt med kaldenes egen datid
+    // pladsholderen efter teksten: «Tænker», aktiv — uanset om runden starter med tænkning eller kald
+    expect(linjer()).toHaveLength(2)
+    const plads = linjer()[1]!
+    expect(plads).toHaveAttribute('data-aktiv-runde')
+    expect(plads.textContent).toContain('Tænker')
+    // runde 3's kald: pladsholderen bliver linjen (samme node), den forrige står efterladt
     const push = [...syn, kald('push', R(3), { status: 'running' })]
     rerender(<RaekkeTranskript blocks={push} runtimeBlokke={push} streaming workingStep="Kører git push" workingStepRunde={R(3)} />)
     expect(linjer()).toHaveLength(2)
+    expect(linjer()[1]).toBe(plads)
     expect(linjer()[0]).toBe(node)
     expect(node).not.toHaveAttribute('data-aktiv-runde')
     expect(linjer()[1]).toHaveAttribute('data-aktiv-runde')
     expect(linjer()[1]!.textContent).toContain('Kører git push')
+  })
+})
+
+describe('pladsholderlinjen efter en mellemsyntese (2/12-2026)', () => {
+  const fær = (id: string, n: number) => kald(id, R(n), { status: 'done', roundComplete: true })
+  const linjer = (c: HTMLElement) => Array.from(c.querySelectorAll('.rv-arbejdsrunde'))
+  it('findes ikke før en syntese, ikke når turen er slut og ikke når svaret er begyndt', () => {
+    const foer = [fær('a', 0)]
+    expect(linjer(render(<RaekkeTranskript blocks={foer} runtimeBlokke={foer} streaming />).container)).toHaveLength(1)
+    const medTekst = [fær('a', 0), tekst(R(1), 'Syntese')]
+    expect(linjer(render(<RaekkeTranskript blocks={medTekst} runtimeBlokke={medTekst} streaming={false} />).container).filter((n) => n.hasAttribute('data-aktiv-runde'))).toHaveLength(0)
+    const svar = [fær('a', 0), { ...tekst(R(1), 'Slutsvar'), code_answer_start: true, code_answer_protocol: 1 } as ContentBlock]
+    expect(linjer(render(<RaekkeTranskript blocks={svar} runtimeBlokke={svar} streaming finalAnswerStarted />).container).filter((n) => n.hasAttribute('data-aktiv-runde'))).toHaveLength(0)
+  })
+  it('turens første runde (tænkning, tekst, kald) får ingen pladsholder: kaldet hører til den linje der allerede står', () => {
+    const a = [tænk(R(0), 1), tekst(R(0), 'Jeg læser først')]
+    const { container, rerender } = render(<RaekkeTranskript blocks={a} runtimeBlokke={a} streaming />)
+    expect(linjer(container)).toHaveLength(1)
+    const b = [...a, kald('c0', R(0), { status: 'running' })]
+    rerender(<RaekkeTranskript blocks={b} runtimeBlokke={b} streaming />)
+    expect(linjer(container)).toHaveLength(1)
+  })
+  it('turen slutter efter syntesen: pladsholderen forsvinder uden at efterlade en aktiv linje', () => {
+    const a = [fær('a', 0), tekst(R(1), 'Syntese')]
+    const { container, rerender } = render(<RaekkeTranskript blocks={a} runtimeBlokke={a} streaming />)
+    expect(linjer(container).filter((n) => n.hasAttribute('data-aktiv-runde'))).toHaveLength(1)
+    rerender(<RaekkeTranskript blocks={a} runtimeBlokke={a} streaming={false} />)
+    expect(linjer(container).filter((n) => n.hasAttribute('data-aktiv-runde'))).toHaveLength(0)
+  })
+  it('titlen for en forladt strækning er modellens etiket for den SENESTE runde, ellers den foregående, ellers den mekaniske', () => {
+    const b = [fær('a', 0), fær('b', 1), tekst(R(2), 'Syntese'), fær('c', 2)]
+    const titel = (etiketter: Record<string, string>) => {
+      const { container } = render(<RaekkeTranskript blocks={b} runtimeBlokke={b} streaming rundeEtiketter={etiketter} />)
+      return container.querySelector('.rv-arbejdsrunde')?.textContent ?? ''
+    }
+    expect(titel({ a: 'Fandt fejlen', b: 'Rettede fejlen' })).toContain('Rettede fejlen')
+    expect(titel({ a: 'Fandt fejlen' })).toContain('Fandt fejlen')
+    expect(titel({})).not.toContain('Fandt')
+  })
+  it('pladsholderen viser IKKE en tidligere rundes step, men gerne et step for den kommende runde', () => {
+    const a = [fær('a', 0), tekst(R(1), 'Syntese')]
+    const { container, rerender } = render(<RaekkeTranskript blocks={a} runtimeBlokke={a} streaming workingStep="Kører bash 0" workingStepRunde={R(0)} />)
+    const plads = linjer(container).filter((n) => n.hasAttribute('data-aktiv-runde'))[0]!
+    expect(plads.textContent).toContain('Tænker')
+    expect(plads.textContent).not.toContain('Kører bash 0')
+    rerender(<RaekkeTranskript blocks={a} runtimeBlokke={a} streaming workingStep="Kører bash 1" workingStepRunde={R(1)} />)
+    expect(plads.textContent).toContain('Kører bash 1')
   })
 })

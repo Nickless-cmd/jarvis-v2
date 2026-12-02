@@ -8,6 +8,10 @@
 - **Verification:** `tests/test_visible_prompt_manifest.py` 5/5 green — dedup, order from manifest (not sha sort), unknown turn = `None` not `""`, turn/round separated, empty list writes nothing. Assembly tests 18/18, `test_prompt_contract.py` 45/45. docs-drift `hard=0` after regeneration.
 - **Not done:** the Mission Control view is not built yet — `status()` exists as an API but no route calls it. That is the next step, not part of this commit.
 
+## 2026-12-02 — Released: Desk 0.6.477 (placeholder active line after every intermediate synthesis, model label back) + server guards
+
+- Placeholder line after a mid-turn synthesis (same key through to the first call); left-behind line shows the model's label again (latest round of the stretch); tool_round_label guards: invented hex, all-caps first word, verb given by git commit/push/merge. Suite 3943 green, 24 Chromium runs hold I1-I4. Not verified on a real production turn.
+
 ## 2026-12-02 — Released: Desk 0.6.475 (stretch: rounds without text between are one line)
 
 - A line is a stretch of work between two syntheses; round identity unchanged. `raekkeModel.ts` merges, `samlRunder` combines state. Replaces decision 3. Suite 3938 green, 24 Chromium runs hold I1-I4 (`to-runder` 4 -> 2 nodes). Not verified on a real production turn.

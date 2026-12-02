@@ -400,7 +400,7 @@ describe('RaekkeTranskript', () => {
     expect(runder[1]?.querySelector('.rv-arbejdsknap')).toHaveAttribute('data-koerer')
   })
 
-  it('skifter fra løbende handling til kaldets egen datidstitel (ikke modelens opsummering)', () => {
+  it('skifter fra løbende handling til modelens rundeopsummering', () => {
     const aktivt: ContentBlock[] = [
       statusKald('read_file', { path: 'app.ts' }, 'running'), tekst('Svar.'),
     ]
@@ -424,10 +424,7 @@ describe('RaekkeTranskript', () => {
       statusKald('read_file', { path: 'app.ts' }, 'done'), tekst('Svar.'),
     ]} streaming finalAnswerStarted skjulAktivRunde rundeEtiketter={{ 'read_file-1': 'Fandt fejlen i filen' }} />)
     fireEvent.click(container.querySelector('.rv-tur')!)
-    // 2/12-2026: den forladte linje beholder kaldets egen datid; sammendraget
-    // (billig model, skrevet bagefter) overtager ikke titlen i Code Mode.
-    expect(container.querySelector('.rv-arbejdsknap')?.textContent).toContain('Læste app.ts')
-    expect(container.querySelector('.rv-arbejdsknap')?.textContent).not.toContain('Fandt fejlen i filen')
+    expect(container.querySelector('.rv-arbejdsknap')?.textContent).toContain('Fandt fejlen i filen')
     expect(container.querySelector('.rv-arbejdsknap')?.textContent).not.toContain('Læser app.ts')
   })
 
@@ -479,15 +476,14 @@ describe('RaekkeTranskript', () => {
     expect(container.querySelector('.rv-arbejdsknap')).not.toHaveAttribute('data-koerer')
   })
 
-  it('viser kaldets egen datidstitel efter genindlæsning, ikke det gemte sammendrag', () => {
+  it('viser gemt rundeopsummering efter genindlæsning', () => {
     const medGemt: ContentBlock[] = [
       statusKald('read_file', { path: 'app.ts' }, 'done'), tekst('Svar.'),
       { type: 'tool_use_summary', summary: 'Gennemgik filen', preceding_tool_use_ids: ['read_file-1'] },
     ]
     const { container } = render(<RaekkeTranskript blocks={medGemt} streaming={false} />)
     fireEvent.click(container.querySelector('.rv-tur')!)
-    expect(container.querySelector('.rv-arbejdsknap')?.textContent).toContain('Læste app.ts')
-    expect(container.querySelector('.rv-arbejdsknap')?.textContent).not.toContain('Gennemgik filen')
+    expect(container.querySelector('.rv-arbejdsknap')?.textContent).toContain('Gennemgik filen')
   })
 
   it('viser kommandoens egen beskrivelse — uden et «Færdig»-præfiks', () => {

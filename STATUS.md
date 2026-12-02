@@ -8,6 +8,10 @@
 - **Verification:** `tests/test_visible_prompt_manifest.py` 5/5 green — dedup, order from manifest (not sha sort), unknown turn = `None` not `""`, turn/round separated, empty list writes nothing. Assembly tests 18/18, `test_prompt_contract.py` 45/45. docs-drift `hard=0` after regeneration.
 - **Not done:** the Mission Control view is not built yet — `status()` exists as an API but no route calls it. That is the next step, not part of this commit.
 
+## 2026-12-02 — Released: Desk 0.6.480 (working-step title was invisible under the shimmer) + render-cost measurement
+
+- Root cause: `.shimmer` `background-clip: text` excludes text in animated children; glid layer now paints its own shimmer. Pixel checks added (0 px before the fix). Render cost: one active line 15-19 ms/s main thread, ~110 paints/s (shimmer 3-6 ms/s, ~85 paints/s); live client idle ~7 % CPU, 0 % GPU. Streaming cost not measured.
+
 ## 2026-12-02 — Released: Desk 0.6.479 (working steps glide sideways with fade)
 
 - New `glid` title variant, default for the Code Mode active line: old step slides left and fades out, new slides in from the right (small changes: shorter/smaller). Old text is a pseudo-element (DOM only holds the latest step). Chat Mode unchanged. Suite 3953 green, Chromium 8/8 + 23/23. Not verified on a real production turn.

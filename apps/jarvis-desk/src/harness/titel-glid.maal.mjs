@@ -7,6 +7,7 @@
  *   node src/harness/titel-glid.maal.mjs
  */
 import { chromium } from 'playwright'
+import { PNG } from 'pngjs'
 
 const BASE = 'http://localhost:5299/src/harness/workingstep.maal.html'
 const browser = await chromium.launch(process.env.CH ? { executablePath: process.env.CH } : {})
@@ -53,6 +54,22 @@ const mellem = med.filter((x) => x.indO > 0.2 && x.indO < 0.8)
 kontrol('7. overgangen er glidende (flere billeder undervejs, ikke et blink)', mellem.length >= 4, { billeder: mellem.length, alle: med.length })
 const varighed = (med[med.length - 1]?.t ?? 0) - (med[0]?.t ?? 0)
 kontrol('8. glidet bliver ved med at være målt i ca. 340 ms', varighed >= 300, varighed)
+/** Antal pixels i titlen der afviger tydeligt fra baggrunden — 0 betyder usynlig tekst (shimmerens `background-clip: text` udelader børn med egen animation). */
+const pixels = async () => {
+  const png = PNG.sync.read(await (await page.$('.rv-arbejdsfortaelling')).screenshot())
+  const bg = [png.data[0], png.data[1], png.data[2]]
+  let n = 0
+  for (let i = 0; i < png.data.length; i += 4) if (Math.abs(png.data[i] - bg[0]) + Math.abs(png.data[i + 1] - bg[1]) + Math.abs(png.data[i + 2] - bg[2]) > 120) n++
+  return n
+}
+await sæt({ workingStep: 'Læser kildefilerne' })
+await page.waitForTimeout(800)
+const stabil = await pixels()
+await sæt({ workingStep: 'Kører testsuiten' })
+const under = []
+for (const ms of [120, 120, 120, 500]) { await page.waitForTimeout(ms); under.push(await pixels()) }
+kontrol('9. titlen er SYNLIG under den aktive linjes shimmer (stabil)', stabil > 100, { pixels: stabil })
+kontrol('10. titlen er synlig mens og efter den glider (shimmer-sweepet kan give korte huller)', under.filter((n) => n > 100).length >= 3 && under[under.length - 1] > 100, { under })
 await browser.close()
 console.log(fejl.length ? `\n${fejl.length} FEJL` : '\nalle kontroller bestået')
 process.exit(fejl.length ? 1 : 0)

@@ -20,6 +20,7 @@
 import { useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import '../styles/tokens.css'
+import '../styles/app.css'
 import '../styles/raekkevisning.css'
 import { RaekkeTranskript } from '../components/rich/RaekkeTranskript'
 import { SettingsProvider } from '../contexts/SettingsContext'

@@ -92,22 +92,38 @@
 .rv-titelGlid { position: relative; display: block; overflow: hidden; }
 .rv-titelGlidInd { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rv-titelGlid[data-forrige] .rv-titelGlidInd { animation: rv-glid-ind 340ms cubic-bezier(.2, .7, .2, 1) 70ms both; }
+.rv-titelGlid[data-forrige] .rv-titelGlidInd[data-titel-skift='lille'] { animation: rv-glid-ind-lille 220ms cubic-bezier(.2, .7, .2, 1) 40ms both; }
 .rv-titelGlid[data-forrige]::before {
   content: attr(data-forrige) / '';
   position: absolute; left: 0; right: 0; top: 0;
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap; pointer-events: none;
+  color: var(--fg-3); -webkit-text-fill-color: var(--fg-3);
   animation: rv-glid-ud 240ms cubic-bezier(.4, 0, .6, 1) both;
 }
-.rv-titelGlid[data-forrige] .rv-titelGlidInd[data-titel-skift='lille'] { animation-name: rv-glid-ind-lille; animation-duration: 220ms; animation-delay: 40ms; }
-.rv-titelGlid:has(.rv-titelGlidInd[data-titel-skift='lille'])::before { animation-name: rv-glid-ud-lille; animation-duration: 160ms; }
+.rv-titelGlid:has(.rv-titelGlidInd[data-titel-skift='lille'])::before { animation: rv-glid-ud-lille 160ms cubic-bezier(.4, 0, .6, 1) both; }
 @keyframes rv-glid-ind { from { opacity: 0; transform: translateX(28px); } to { opacity: 1; transform: none; } }
 @keyframes rv-glid-ud { from { opacity: 1; transform: none; } to { opacity: 0; transform: translateX(-28px); } }
 @keyframes rv-glid-ind-lille { from { opacity: 0; transform: translateX(12px); } to { opacity: 1; transform: none; } }
 @keyframes rv-glid-ud-lille { from { opacity: 1; transform: none; } to { opacity: 0; transform: translateX(-12px); } }
 
+/* SHIMMER (målt 2/12-2026 efter Bjørns «teksten i den aktive er forsvundet»): den aktive linjes shimmer (`.shimmer`, `background-clip: text` + transparent tekstfyld på
+   `.rv-arbejdsindhold`) udelader tekst i børn der har egen animation/stakkontekst — titlen blev USYNLIG. Glid-laget maler derfor sin EGEN shimmer (samme gradient og
+   sweep som `.shimmer`), så teksten klippes af sit eget element og ikke af forælderen. Uden `.shimmer` (efterladte linjer) er teksten almindelig. */
+.shimmer .rv-titelGlidInd {
+  background-color: var(--fg-3);
+  background-image: linear-gradient(105deg, var(--fg-3) 30%, #eafff3 50%, var(--fg-3) 70%);
+  background-size: 50% 100%; background-repeat: no-repeat;
+  -webkit-background-clip: text; background-clip: text;
+  -webkit-text-fill-color: transparent; color: transparent;
+  animation: rv-glimt-tekst 1.8s linear infinite 300ms;
+}
+.shimmer .rv-titelGlid[data-forrige] .rv-titelGlidInd { animation: rv-glid-ind 340ms cubic-bezier(.2, .7, .2, 1) 70ms both, rv-glimt-tekst 1.8s linear infinite 300ms; }
+.shimmer .rv-titelGlid[data-forrige] .rv-titelGlidInd[data-titel-skift='lille'] { animation: rv-glid-ind-lille 220ms cubic-bezier(.2, .7, .2, 1) 40ms both, rv-glimt-tekst 1.8s linear infinite 300ms; }
+
 @media (prefers-reduced-motion: reduce) {
   .rv-titelCrossfadeTekst[data-crossfade], .rv-titelCrossfadeTekst[data-titel-skift] { animation: none; }
-  .rv-titelGlid[data-forrige] .rv-titelGlidInd { animation: none; }
+  .rv-titelGlid[data-forrige] .rv-titelGlidInd, .shimmer .rv-titelGlid[data-forrige] .rv-titelGlidInd, .shimmer .rv-titelGlidInd { animation: none; }
+  .shimmer .rv-titelGlidInd { background: none; color: var(--fg-3); -webkit-text-fill-color: currentColor; }
   .rv-titelGlid[data-forrige]::before { display: none; }
 }
 

@@ -221,7 +221,16 @@ _SURFACE_NAMES_DA: dict[str, str] = {
     "location": "sted",
     "callout": "advarsel",
     "scene": "scene",
+    "html": "html-flade",
 }
+
+# `html` er ikke en læseopgave som «sammenlign» eller «følg en sekvens»: den er
+# en fri kompositionsflade, hvor formen selv er pointen. Derfor har den sin egen
+# indgang i stedet for en tærskel i `surface_for_reading_task` — og den kræver
+# at der FAKTISK følger et fragment med. Uden fragment er svaret prosa, ikke en
+# tom ramme. (2/12-2026: typen blev bygget med guard, CSP og begge klienter,
+# men stod i ingen af portens tabeller — så den kunne beskrives men ikke vælges.)
+_HTML_SURFACE = "html"
 
 # Tegne-værktøjerne er en ANDEN familie end de native flader: de lægger noget i
 # tråden i stedet for at være en blok i teksten. Porten dækker begge, fordi
@@ -276,6 +285,28 @@ def decide_surface(
             "navn": tool,
             "reason": why,
             "next": f"kald {tool} med data — og lad prosaen bære konklusionen",
+        }
+    if task == _HTML_SURFACE:
+        # Fragmentet er fladens indhold, ikke dens pynt: uden det er der intet
+        # at vise, og en tom ramme er værre end prosa. `item_count` bærer her
+        # om der fulgte et fragment med (se `_exec_vaelg_flade`).
+        if item_count < 1:
+            return _prose_choice(
+                "html-fladen kræver et fragment; der fulgte intet med",
+                "skriv prosa, eller kald igen med `indhold.html` udfyldt",
+            )
+        return {
+            "flade": _HTML_SURFACE,
+            "vaerktoej": None,
+            "navn": _SURFACE_NAMES_DA[_HTML_SURFACE],
+            "reason": (
+                "formen er pointen og de andre typer kan ikke bære den — CSS, "
+                "typografi og layout i fri komposition"
+            ),
+            "next": (
+                "brug en jarvis-ui-blok af typen «html» SIDST i beskeden, og lad "
+                "prosaen bære pointen selv"
+            ),
         }
 
     surface = surface_for_reading_task(

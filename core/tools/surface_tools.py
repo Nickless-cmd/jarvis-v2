@@ -78,10 +78,20 @@ def _exec_vaelg_flade(args: dict[str, Any]) -> dict[str, Any]:
     """Afgør fladen, og byg den når data følger med. Kaster aldrig."""
     from core.services.chat_response_policy import decide_surface
 
+    opgave = str(args.get("opgave") or "")
+    indhold = args.get("indhold")
+    antal = _as_int(args.get("antal"))
+    if opgave.strip().lower() == "html":
+        # Porten spørger «følger der et fragment med?» — og svaret står i
+        # `indhold`, ikke i `antal`. Uden denne linje ville html-grenen altid
+        # svare prosa, uanset hvor godt fragmentet var.
+        fragment = indhold.get("html") if isinstance(indhold, dict) else None
+        antal = 1 if isinstance(fragment, str) and fragment.strip() else 0
+
     try:
         dom = decide_surface(
-            str(args.get("opgave") or ""),
-            item_count=_as_int(args.get("antal")),
+            opgave,
+            item_count=antal,
             shared_dimensions=_as_int(args.get("delte_akser")),
             already_rendered=bool(args.get("allerede_vist") or False),
         )
@@ -146,6 +156,10 @@ _INDHOLD_BESKRIVELSE = (
     "elements: [{kind: rect|circle|line|text, x, y, w?, h?, r?, hue?, opacity?, text?}]} "
     "— coordinates 0-100, hue 0-360, opacity 0-1; any numeric field may be a "
     "\"{udtryk}\" over a bind name. "
+    "html {title, html} — `html` is the FRAGMENT only: no doctype, no <html>, "
+    "no <head>. The server wraps it with CSP and a doctype. No background on "
+    "your own wrapper (the surface melts into the message), no network — only "
+    "data: URIs — and the numbers must be written in, not fetched. "
     "Only real values — omit a field rather than inventing one."
 )
 
@@ -180,6 +194,7 @@ SURFACE_TOOL_DEFINITIONS: list[dict[str, Any]] = [
                             "flow",
                             "interactive",
                             "adjust",
+                            "html",
                         ],
                         "description": (
                             "none = a plain answer needs no surface. compare = several things on "

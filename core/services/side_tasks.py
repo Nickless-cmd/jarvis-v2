@@ -1634,6 +1634,33 @@ def _arbejds_run_aktiv(session_id: str) -> bool:
         return True  # usikkerhed må ikke flytte en aktiv opgave tilbage
 
 
+#: Assignmentets terminale statusser. Samme sæt som
+#: `db_agent_contract.ASSIGNMENT_TERMINAL`; gentaget her fordi importen ville
+#: trække DB-laget ind i en modul-load der også bruges af tests uden DB.
+_ASSIGNMENT_TERMINAL: Final[frozenset[str]] = frozenset(
+    {"completed", "failed", "cancelled", "timed_out", "declined"})
+
+
+def _assignment_status(assignment_id: str, owner_user_id: str) -> str | None:
+    """Slå assignmentets status op. `None` = ved ikke (læsningen fejlede).
+
+    «Ved ikke» må ikke betyde «dødt»: fejeren flytter kun på et bevis, og en
+    flytning er uigenkaldelig. Ejeren følger med, så opslaget ikke kan ramme
+    en anden brugers assignment.
+    """
+    try:
+        from core.runtime import db_agent_contract as _dac
+        row = _dac.get_assignment(assignment_id=assignment_id,
+                                  owner_user_id=owner_user_id)
+        if row is None:
+            return None
+        return str(row.get("status") or "").strip() or None
+    except Exception:
+        logger.warning("side-opgaver: kunne ikke laese assignment %s",
+                       assignment_id, exc_info=True)
+        return None
+
+
 def fej_faerdige(*, stilstand_minutter: float | None = None) -> dict[str, Any]:
     """Flyt forladte `activated` opgaver tilbage til `pending`.
 
@@ -1660,8 +1687,12 @@ def fej_faerdige(*, stilstand_minutter: float | None = None) -> dict[str, Any]:
     """
     graense = float(stilstand_minutter if stilstand_minutter is not None
                     else STILSTAND_MINUTTER)
+    # `agent_doed` initialiseres sammen med de andre tællere: de negative grene
+    # i paused-blokken flytter med vilje INTET, og uden nøglen her ville en
+    # læser ikke kunne skelne «rørte ingenting» fra «grenen findes ikke».
     svar: dict[str, Any] = {"lukket": 0, "venter": 0, "uden_link": 0, "ids": [],
-                            "vaagnet": 0, "booket": 0, "vaagnede_ids": []}
+                            "vaagnet": 0, "booket": 0, "vaagnede_ids": [],
+                            "agent_doed": 0}
     try:
         # `list_open()` ligger INDE i try med vilje: fejeren kaldes fra
         # opstarten OG fra hver runs efterbehandling, og en fejer der kaster
@@ -1703,6 +1734,57 @@ def fej_faerdige(*, stilstand_minutter: float | None = None) -> dict[str, Any]:
             svar["tilbage_til_venter"] = int(svar.get("tilbage_til_venter") or 0) + 1
             logger.info("side-opgave %s tilbage til ventende — %s stille i %d min",
                         tid, sid, int(stille))
+
+        # ── Paused med et dødt agent-bånd (2/12-2026) ─────────────────────
+        #
+        # `frigiv_for_assignment` sætter MED VILJE opgaven til `paused` når
+        # assignmentet bliver terminalt: agentens egen påstand om succes er
+        # ikke bevis, så opgaven må ikke lukkes. Men `paused` står hverken i
+        # ACTIVE_STATUSES (så grenen ovenfor springer den over) eller i
+        # TERMINAL_STATUSES (så intet lukker den). Målt 2/12-2026: en paused
+        # opgave med et dødt assignment ramte INGEN fejer og stod i praksis
+        # fast for evigt — den måtte ryddes manuelt tre gange på én dag.
+        #
+        # Grenen lukker den IKKE. Den flytter den tilbage til `pending`, så
+        # den igen står som en åben opgave der venter på en afgørelse med
+        # bevis. Kontrakten «reconcile without ever inferring completion»
+        # bevares: et dødt bånd er bevis for at agenten er væk, ikke for at
+        # arbejdet er gjort.
+        for r in aabne:
+            if str(r.get("status") or "") != "paused":
+                continue
+            aid = str(r.get("assignment_id") or "").strip()
+            if not aid:
+                # En pause uden et agent-bånd er en menneskelig afgørelse.
+                # Den må fejeren ikke røre.
+                continue
+            tid = str(r.get("side_task_id") or "")
+            status = _assignment_status(aid, str(r.get("owner_user_id") or ""))
+            if status is None:
+                # Ved ikke → lad den stå. En flytning på et gæt er uigenkaldelig.
+                svar["venter"] += 1
+                continue
+            if status not in _ASSIGNMENT_TERMINAL:
+                svar["venter"] += 1
+                continue
+            with med_laas(_STATE_KEY):
+                items = _load_all()
+                found = next((x for x in items if x.get("side_task_id") == tid), None)
+                if found is None or str(found.get("status") or "") != "paused":
+                    continue
+                if str(found.get("assignment_id") or "").strip() != aid:
+                    continue  # et nyt bånd er koblet på imens
+                apply_transition(
+                    found, "pending",
+                    reason=f"agent-assignment {aid} er {status} — review mangler",
+                    actor="runtime:stale-sweep")
+                found["stale_at"] = datetime.now(UTC).isoformat()
+                found["stale_reason"] = f"agent-assignment {aid} sluttede som {status}"
+                _save_all(items)
+            svar["ids"].append(tid)
+            svar["agent_doed"] = int(svar.get("agent_doed") or 0) + 1
+            logger.info("side-opgave %s tilbage til ventende — assignment %s er %s",
+                        tid, aid, status)
 
         # ── Timeren (16/10-2026) ──────────────────────────────────────────
         #

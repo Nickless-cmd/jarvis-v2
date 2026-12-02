@@ -290,7 +290,8 @@ def test_en_opgave_lukkes_IKKE_mens_samtalen_er_i_gang(lager, stilstand):
     stilstand["min"] = 3.0
     ud = side_tasks.fej_faerdige()
     assert ud == {"lukket": 0, "venter": 1, "uden_link": 0, "ids": [],
-                  "vaagnet": 0, "booket": 0, "vaagnede_ids": []}
+                  "vaagnet": 0, "booket": 0, "vaagnede_ids": [],
+                  "agent_doed": 0}
     assert len(side_tasks.list_open()) == 1
 
 
@@ -316,7 +317,8 @@ def test_en_PENDING_opgave_lukkes_aldrig_automatisk(lager, stilstand):
     stilstand["min"] = 999.0
     ud = side_tasks.fej_faerdige()
     assert ud == {"lukket": 0, "venter": 0, "uden_link": 0, "ids": [],
-                  "vaagnet": 0, "booket": 0, "vaagnede_ids": []}, (
+                  "vaagnet": 0, "booket": 0, "vaagnede_ids": [],
+                  "agent_doed": 0}, (
         "en pending opgave maa hverken lukkes eller taelles som ventende")
     assert len(side_tasks.list_open()) == 1
 
@@ -330,7 +332,8 @@ def test_en_opgave_UDEN_link_kan_ikke_lukkes_men_TAELLES(lager, stilstand):
     stilstand["min"] = 999.0
     ud = side_tasks.fej_faerdige()
     assert ud == {"lukket": 0, "venter": 0, "uden_link": 1, "ids": [],
-                  "vaagnet": 0, "booket": 0, "vaagnede_ids": []}
+                  "vaagnet": 0, "booket": 0, "vaagnede_ids": [],
+                  "agent_doed": 0}
     assert len(side_tasks.list_open()) == 1
 
 
@@ -341,7 +344,7 @@ def test_et_ULAESELIGT_tidsstempel_lukker_ikke(lager, monkeypatch):
     monkeypatch.setattr(side_tasks, "_sidst_aktiv", lambda _s: "ikke-en-dato")
     assert side_tasks.fej_faerdige() == {"lukket": 0, "venter": 1, "uden_link": 0,
                                          "ids": [], "vaagnet": 0, "booket": 0,
-                                         "vaagnede_ids": []}
+                                         "vaagnede_ids": [], "agent_doed": 0}
     monkeypatch.setattr(side_tasks, "_sidst_aktiv", lambda _s: None)
     assert side_tasks.fej_faerdige()["lukket"] == 0
 

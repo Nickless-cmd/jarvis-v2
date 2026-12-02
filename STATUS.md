@@ -1391,3 +1391,31 @@ construction. Nothing will be exposed without a separate approval.
 initiator/delegator/executor lineage axis, revocation during a live session,
 and side-effect ceilings in the general hand-over. None of these are reached by
 this slice.
+
+## Nexus tunnel — installation state (2026-12-02)
+
+**Installed, verified, not activated.**
+
+| Item | State |
+|---|---|
+| `/opt/nexus-sandbox/bin/tunnel-client` | root:root 0755, sha256 `4919b37d…` = published release |
+| `/opt/nexus-sandbox/venv` | Python 3.14.4 + fastmcp 3.2.2, interpreter `/usr/bin/python3.14` |
+| `/opt/nexus-sandbox/server.py` | root:root 0644, the two-tool sandbox surface |
+| `/opt/nexus-sandbox/bin/nexus-sandbox-run` | root:root 0755, scrubs `CREDENTIALS_DIRECTORY` before exec |
+| `/etc/systemd/system/tunnel-client.service` | installed, `disabled`, `inactive`, verifies clean |
+| `/etc/tunnel-client/control-plane.key` | empty placeholder, `0600 root:root` |
+| Health | `127.0.0.1:8099`, URL file in `/run/tunnel-client/health.url` |
+| Transport | stdio (`--mcp.command`), no HTTP listener, no OAuth surface |
+
+**Verified under the actual service identity:** `initialize` answered
+`nexus-sandbox 3.2.2` / protocol `2025-06-18`; both tools answered; the store is
+owned by the dynamic uid `61376`; the audit trail records both calls.
+
+**Not verified:** an actual control-plane poll (no key inserted), and therefore
+nothing about ChatGPT Plus reaching this surface.
+
+**Deliberate limits:** the sandbox shares the tunnel's identity and network
+namespace. `CREDENTIALS_DIRECTORY` is unset for the child, but that is not an
+OS boundary — a real one needs a separate unit and a socket. Production MCP is
+not reachable from this unit; `--mcp.command` starts the sandbox and nothing
+else.

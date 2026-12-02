@@ -1,0 +1,45 @@
+#!/bin/sh
+# The sandbox launcher — the one place the stdio child's environment is decided.
+#
+# WHY THIS FILE EXISTS
+# Measured 2/12-2026 (Bjørn, tunnel installation): the sandbox runs as a stdio
+# child of tunnel-client. A child inherits its parent's identity, its network
+# namespace AND its environment. `LoadCredential=` is not a boundary between
+# those two processes — systemd places the runtime API key at
+# `$CREDENTIALS_DIRECTORY/control-plane-api-key`, and that variable is in the
+# child's environment too. The sandbox has no business knowing the path.
+#
+# So the child's environment is scrubbed here, and the process is dropped to
+# no-new-privileges with an empty capability bounding set before it starts.
+#
+# WHAT THIS IS AND IS NOT
+# This is defence in depth, not an OS boundary. Both processes still run as the
+# same dynamic user and still share the network namespace; a future revision
+# that needs a real boundary must give the sandbox its own unit and reach it
+# over a socket instead of stdio. That is deliberately out of scope for the
+# first connection test, and it is written down rather than implied.
+#
+# The sandbox itself imports nothing from `core` and touches one directory, so
+# what it could do with a credential it cannot even find is a narrow question.
+set -eu
+
+# systemd's own handshake variables and the credential directory. The sandbox
+# is not a systemd service, so none of them are meaningful to it.
+unset CREDENTIALS_DIRECTORY
+unset LISTEN_FDS LISTEN_PID LISTEN_FDNAMES
+unset INVOCATION_ID JOURNAL_STREAM NOTIFY_SOCKET
+
+# NEXUS_SANDBOX_DIR is set by the unit and IS meaningful — it is the one
+# directory the surface may touch. It is deliberately not unset here.
+
+# `--no-new-privs` only. Measured 2/12-2026: `setpriv --bounding-set=-all`
+# fails in this container with "apply bounding set: Operation not permitted",
+# which killed the sandbox at every start (exit 127) — a hardening measure that
+# made the surface unreachable rather than safer. The unit already sets
+# `CapabilityBoundingSet=` (empty) and `NoNewPrivileges=yes`, so the kernel
+# applies both before this script runs; repeating them here would be belt on
+# braces that cannot be fastened.
+exec /usr/bin/setpriv \
+    --no-new-privs \
+    -- \
+    /opt/nexus-sandbox/venv/bin/python /opt/nexus-sandbox/server.py

@@ -3306,3 +3306,74 @@ exists in this container.
 **Two practical blockers met on CT105:** `unzip` is not installed (the archive
 was extracted with `python3 -m zipfile`), and `conda` is not on the non-login
 PATH (the interpreter was called at its absolute path).
+
+## 2026-12-02 — The tunnel installation is one root-owned tree, and the sandbox was proved under the real service identity
+
+Measured after Bjørn's approval to create `/opt/nexus-sandbox/`. The point of
+this round was not to install a client; it was to establish that the client and
+the surface it reaches can run under the hardening the unit declares.
+
+**The blocker was the install path, not the tunnel.** The previous unit pointed
+at `/home/bs/.local/opt/tunnel-client/tunnel-client` and
+`/home/bs/miniconda3/envs/ai/bin/python3` while declaring
+`ProtectHome=read-only` and `DynamicUser=yes`. `/home/bs` is `0750 bs:bs`, so a
+dynamic user cannot traverse it, and `ProtectHome=read-only` empties `/home`
+for the unit regardless. There was no escape through `/opt/conda` either: it is
+a symlink back into `/home/bs/miniconda3`. The unit could never have started —
+it would have failed on finding its own binary, not on credentials.
+
+So the authoritative installation now lives in `/opt/nexus-sandbox`, owned by
+root: `bin/tunnel-client` (0755, sha256 `4919b37d…`, matching the published
+release), `server.py` (0644), `bin/nexus-sandbox-run` (0755) and a venv whose
+interpreter resolves to `/usr/bin/python3.14`. `ProtectSystem=strict` makes
+that tree read-only for the service, so the daemon cannot modify what it runs.
+
+**Three measurement traps, all real:**
+
+1. `sudo` in this container cannot read `/home/bs` at all — `sudo cat` and
+   `sudo install` both answer `Permission denied`. The binary was copied to
+   `/tmp` as `bs` first and installed from there.
+2. `apt-get install python3-venv` fails with `rename failed, Permission denied`
+   in `/var/cache/apt/archives`; the venv was built with `--without-pip` and
+   bootstrapped from `get-pip.py` instead. No apt change was made.
+3. `setpriv --bounding-set=-all` answers `apply bounding set: Operation not
+   permitted` in this container and killed the sandbox at every start (exit
+   127). The wrapper now uses `--no-new-privs` only; the unit already sets
+   `CapabilityBoundingSet=` empty, so the kernel applies the ceiling before the
+   script runs.
+
+**`StartLimitIntervalSec` was in `[Service]`.** `systemd-analyze verify` on
+systemd 259 reported `Unknown key 'StartLimitIntervalSec' in section [Service],
+ignoring` — so the restart ceiling did not exist and a crash-looping client
+would have restarted forever. Both directives moved to `[Unit]`; the unit now
+verifies clean.
+
+**The sandbox was proved under the actual identity, not as `bs`.** A transient
+unit with the same hardening (`DynamicUser`, `ProtectHome=read-only`,
+`ProtectSystem=strict`, `PrivateTmp`, empty `CapabilityBoundingSet`,
+`StateDirectory`/`RuntimeDirectory`) ran `nexus-sandbox-run` over stdio. It
+answered `initialize` with `serverInfo: nexus-sandbox 3.2.2`, protocol
+`2025-06-18`, then answered both tool calls: `sandbox_get_nonce` returned nonce
+`22a6196a…`, `sandbox_append_note` wrote line 2 of its store. The store is owned
+by uid `61376` — the dynamic user — and the audit trail shows both calls with
+their correlation ids.
+
+**LoadCredential is not a boundary between the two processes.** The sandbox is
+a stdio child and inherits the parent's identity, network namespace and
+environment, including `$CREDENTIALS_DIRECTORY`. `nexus-sandbox-run` therefore
+unsets `CREDENTIALS_DIRECTORY`, `LISTEN_FDS`/`LISTEN_PID`/`LISTEN_FDNAMES` and
+the systemd notification variables before exec'ing the surface. That is defence
+in depth, not an OS boundary, and it is written down as such: a real boundary
+requires giving the sandbox its own unit and reaching it over a socket, which
+is deliberately out of scope for the first connection test.
+
+**Health on 8099, not 8080.** The previous unit used `127.0.0.1:8080`, which is
+the production API. `RuntimeDirectory=tunnel-client` was also missing, so the
+health URL file would have been written into the unit's private `/tmp` and been
+invisible to an operator probing from outside.
+
+**Still not active.** `/etc/tunnel-client/control-plane.key` exists as an empty
+placeholder, `0600 root:root`. The unit is installed `disabled` and `inactive`.
+The runtime API key was not written to disk by this round: it arrived in chat,
+which is persisted in `jarvis.db` and in tool results, so it must be rotated
+rather than reused.

@@ -213,3 +213,50 @@ def test_titlen_kan_ikke_bryde_ud_af_SCRIPTET():
     # Og maerket i chatten baerer ikke HTML-skrald videre.
     from core.services.widget_dokument import maerke
     assert "<" not in maerke("a</script>") and ">" not in maerke("a</script>")
+
+
+# --- luft-flaget (2/12-2026, Bjørn: «det er for stort og ender i en frame med scroll») ---
+
+def test_pak_uden_luft_har_hverken_padding_eller_graa_farve():
+    """`html`-fladen skal smelte ind i beskeden, ikke staa som en widget.
+
+    Maalt i Chromium 2/12-2026: med luft meldte dokumentet 186 px hvor
+    indholdet fyldte 162 — rammen blev praecis 24 px for hoej. Uden luft er
+    maal og indhold samme tal.
+    """
+    from core.services.widget_dokument import pak
+
+    doc = pak("<p>hej</p>", titel="F", luft=False)
+    assert "padding:0" in doc
+    assert "color:inherit" in doc
+    assert "padding:12px" not in doc
+    assert "color:#8a8a8a" not in doc
+
+
+def test_pak_med_luft_er_uaendret_for_widgets():
+    """Widget-vejen maa ikke aendre sig: den ER en selvstaendig flade."""
+    from core.services.widget_dokument import pak
+
+    doc = pak("<p>hej</p>", titel="W")
+    assert "padding:12px" in doc
+    assert "color:#8a8a8a" in doc
+
+
+def test_begge_pakninger_baerer_csp_og_doctype():
+    """Luften er det ENESTE der skiller dem — sikkerheden er identisk."""
+    from core.services.widget_dokument import pak
+
+    for luft in (True, False):
+        doc = pak("<p>hej</p>", titel="T", luft=luft)
+        assert doc.startswith("<!doctype html>")
+        assert "default-src 'none'" in doc
+
+
+def test_guarden_pakker_html_uden_luft():
+    """Guardens `html`-type skal bruge den luftfri pakning, ikke widget'ens."""
+    from core.services.jarvis_ui_guard import normalisér
+
+    tekst = '```jarvis-ui\n{"type": "html", "title": "F", "html": "<p>hej</p>"}\n```'
+    ud = normalisér(tekst)
+    assert "padding:0" in ud
+    assert "padding:12px" not in ud

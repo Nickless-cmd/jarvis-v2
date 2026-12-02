@@ -1423,7 +1423,7 @@ def _diagnosticér(data: dict, dybde: int = 1) -> tuple[str, list[str]]:
             return "død", ["html mangler html-fragmentet"]
         try:
             from core.services.widget_dokument import WidgetFejl, pak
-            pak(raa, titel=_tekst(data.get("title")))
+            pak(raa, titel=_tekst(data.get("title")), luft=False)
         except WidgetFejl as fejl:
             # En pakke-fejl er en død blok: der er intet at vise. Beskeden
             # sendes videre, så jeg kan rette den i stedet for at gætte.
@@ -1558,6 +1558,7 @@ def _normalisér_indre(
                 _d["html"] = pak(
                     _d.get("html") if isinstance(_d.get("html"), str) else "",
                     titel=_tekst(_d.get("title")),
+                    luft=False,
                 )
                 indhold = json.dumps(_d, ensure_ascii=False)
                 aendringer.append("html pakket med CSP")

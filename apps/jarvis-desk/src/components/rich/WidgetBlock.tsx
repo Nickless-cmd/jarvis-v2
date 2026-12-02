@@ -240,7 +240,8 @@ export function WidgetBlock({ block, config }: {
 /** Måler sit eget indhold og siger højden til forælderen. Ligger HER og ikke i
  *  serverens dokument, fordi det er en klient-detalje: mobilen måler på sin
  *  egen måde, og serverens dokument skal være ens for begge. */
-export const HOEJDE_SCRIPT = `
+export function hoejdeScript(luft: number): string {
+  return `
 <script>
 (function () {
   var sidste = -1;
@@ -258,7 +259,7 @@ export const HOEJDE_SCRIPT = `
       );
       if (h <= 0 || h === sidste) return;
       sidste = h;
-      parent.postMessage({ type: 'jarvis-widget-hoejde', hoejde: h + 24 }, '*');
+      parent.postMessage({ type: 'jarvis-widget-hoejde', hoejde: h + ${luft} }, '*');
     } catch (e) {}
   }
   function sigSnart() {
@@ -290,3 +291,7 @@ export const HOEJDE_SCRIPT = `
 })();
 </script>
 `
+}
+
+/** Widget-vejen: dokumentet har 12 px luft, så målet skal medregne 24. */
+export const HOEJDE_SCRIPT = hoejdeScript(24)

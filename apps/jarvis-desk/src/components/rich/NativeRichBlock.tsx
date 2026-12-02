@@ -4,7 +4,7 @@ import { openExternalUrl } from '../../lib/host'
 import { interpolérUdtryk } from '../../lib/udtryk'
 import { kompilérFlade, type FladeProgram } from '../../lib/fladeProgram'
 import { fladeStatus, settleKontrol, vaelgVisning } from '../../lib/fladeVisning'
-import { HOEJDE_SCRIPT, hentWidgetNonce, medNonce } from './WidgetBlock'
+import { hentWidgetNonce, hoejdeScript, medNonce } from './WidgetBlock'
 import { logFlade } from '../../lib/fladeLog'
 import { WidgetPrompt } from './WidgetBlock'
 import { DiffView } from './DiffView'
@@ -531,7 +531,7 @@ function HtmlFlade({ spec }: { spec: { title: string; html: string } }) {
       sandbox="allow-scripts"
       referrerPolicy="no-referrer"
       loading="lazy"
-      srcDoc={medNonce(spec.html + HOEJDE_SCRIPT, nonce)}
+      srcDoc={medNonce(spec.html + hoejdeScript(0), nonce)}
       style={{ width: '100%', height: hoejde, border: 0, display: 'block' }}
     />
   </section>

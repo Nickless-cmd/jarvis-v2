@@ -79,8 +79,25 @@ class WidgetFejl(ValueError):
     """En HTML vi ikke vil pakke. Beskeden gaar tilbage til Jarvis."""
 
 
-def pak(html: str, *, titel: str = "") -> str:
-    """Model-HTML → et komplet dokument med CSP, klar til en sandkasse."""
+#: Body-reglen for en selvstaendig widget: luft og en graa grundfarve.
+_BODY_LUFT = "color:#8a8a8a; padding:12px;"
+
+#: Body-reglen for en `html`-flade inde i en besked: ingen luft, arvet farve.
+#: Fragmentet ejer sin egen indpakning, og hoejde-scriptet laegger derfor 0 til.
+_BODY_UDEN_LUFT = "color:inherit; padding:0;"
+
+
+def pak(html: str, *, titel: str = "", luft: bool = True) -> str:
+    """Model-HTML → et komplet dokument med CSP, klar til en sandkasse.
+
+    ``luft`` (2/12-2026): en widget faar 12 px luft og en graa tekstfarve,
+    fordi den er en selvstaendig flade nogen har hentet. En ``html``-flade inde
+    i en besked er det MODSATTE — den skal smelte ind i teksten og eje sin egen
+    indpakning. Maalt i Chromium: med luft meldte dokumentet 186 px hvor
+    indholdet fyldte 162, saa rammen blev praecis 24 px for hoej. En
+    ``margin:-12px`` i fragmentet kunne ikke baere rettelsen — den flyttede kun
+    den visuelle kant, ikke maalet. Uden luft er maal og indhold samme tal.
+    """
     raa = (html or "").strip()
     if not raa:
         raise WidgetFejl("html er tom — der er ingenting at vise")
@@ -134,7 +151,7 @@ def pak(html: str, *, titel: str = "") -> str:
         # sit indhold ikke skal klippe sig selv — men den baerer IKKE rettelsen.
         "  html,body { overflow:visible; }\n"
         "  body { font:14px/1.5 system-ui,-apple-system,'Segoe UI',sans-serif;\n"
-        "         color:#8a8a8a; padding:12px; }\n"
+        f"         {_BODY_LUFT if luft else _BODY_UDEN_LUFT} }}\n"
         "  a { pointer-events:none; text-decoration:none; color:inherit; }\n"
         "</style>\n"
         f"<script>{_SEND_PROMPT_JS}</script>\n"

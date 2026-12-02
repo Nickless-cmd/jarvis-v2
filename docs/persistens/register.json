@@ -91,6 +91,26 @@
       "beskrivelse": "Boredom to Curiosity Bridge — transforms boredom into curiosity.",
       "registreret": "2026-09-25"
     },
+    "build_log.jsonl": {
+      "ejer": "scripts/phase7_build_probes.py",
+      "beskrivelse": "Fase 7 — bygger proberne af arkivet.",
+      "registreret": "2026-12-02"
+    },
+    "cache_rate.jsonl": {
+      "ejer": "scripts/cache_rate_monitor.py",
+      "beskrivelse": "Cache hit rate monitor.",
+      "registreret": "2026-12-02"
+    },
+    "cache_warmer.jsonl": {
+      "ejer": "scripts/primary_cache_warmer.py",
+      "beskrivelse": "Primary lane cache warmer.",
+      "registreret": "2026-12-02"
+    },
+    "calibration_items.jsonl": {
+      "ejer": "scripts/phase7_judge.py",
+      "beskrivelse": "Fase 7 — blind bedømmelse af svarene.",
+      "registreret": "2026-12-02"
+    },
     "candidate_review_digest": {
       "ejer": "core/services/candidate_review_digest.py",
       "beskrivelse": "Ugentlig digest over kandidat-review-køen — så køen ikke hober op i tavshed.",
@@ -181,10 +201,20 @@
       "beskrivelse": "File Watch Daemon — proprioception: \"I feel when my own files change\".",
       "registreret": "2026-09-25"
     },
+    "flade_log.jsonl": {
+      "ejer": "apps/api/jarvis_api/routes/flade_log.py",
+      "beskrivelse": "Klientlog ved renderbeslutningen — fire målepunkter, ingen guard.",
+      "registreret": "2026-12-02"
+    },
     "flade_paamindelse": {
       "ejer": "core/services/visible_runs.py (skriver) + core/services/prompt_contract.py (laeser)",
       "beskrivelse": "Én linje naar forrige svar bar en sammenligningstabel uden en jarvis-ui-flade. Skrives ved svar-finaliseringen og læses i den per-turn-dynamiske prompt-hale. Tom streng = intet at minde om. Feedback, ikke censur: den retter intet svar.",
       "dato": "2026-11-05"
+    },
+    "flade_server_log.jsonl": {
+      "ejer": "core/services/flade_server_taeller.py",
+      "beskrivelse": "Server-side tæller for degraderede ``jarvis-ui``-flader.",
+      "registreret": "2026-12-02"
     },
     "forgetting_curve": {
       "ejer": "core/services/forgetting_curve.py",
@@ -220,6 +250,11 @@
       "ejer": "core/services/initiative_accumulator.py",
       "beskrivelse": "Initiative Accumulator — proactive wants that accumulate between ticks.",
       "registreret": "2026-09-25"
+    },
+    "judgments.jsonl": {
+      "ejer": "scripts/phase7_judge.py",
+      "beskrivelse": "Fase 7 — blind bedømmelse af svarene.",
+      "registreret": "2026-12-02"
     },
     "klient_versioner": {
       "ejer": "core/services/klient_versioner.py",
@@ -271,6 +306,11 @@
       "beskrivelse": "Plan mode — propose, wait for approval, then execute.",
       "registreret": "2026-09-20"
     },
+    "probes.jsonl": {
+      "ejer": "scripts/phase7_build_probes.py",
+      "beskrivelse": "Fase 7 — bygger proberne af arkivet.",
+      "registreret": "2026-12-02"
+    },
     "prompt_experiments": {
       "ejer": "core/services/experiment_runner.py",
       "beskrivelse": "Experiment runner — controlled A/B trials of prompt variants.",
@@ -280,6 +320,11 @@
       "ejer": "core/services/prompt_variant_tracker.py",
       "beskrivelse": "Prompt variant tracker — log per-variant performance for self-improvement.",
       "registreret": "2026-09-20"
+    },
+    "prompts.jsonl": {
+      "ejer": "scripts/phase7_collect.py",
+      "beskrivelse": "Fase 7 — indsamler svarene.",
+      "registreret": "2026-12-02"
     },
     "provider_health": {
       "ejer": "core/services/provider_health_check.py",
@@ -295,6 +340,21 @@
       "ejer": "core/services/self_model_predictive.py",
       "beskrivelse": "Predictive self-model — frequencies, not aspirations.",
       "registreret": "2026-09-20"
+    },
+    "relevans_gate.jsonl": {
+      "ejer": "core/services/behavioral_decisions.py",
+      "beskrivelse": "Behavioral decisions — closing the reflection→behavior loop.",
+      "registreret": "2026-12-02"
+    },
+    "relevans_gate_fejl.jsonl": {
+      "ejer": "core/services/behavioral_decisions.py",
+      "beskrivelse": "Behavioral decisions — closing the reflection→behavior loop.",
+      "registreret": "2026-12-02"
+    },
+    "responses.jsonl": {
+      "ejer": "scripts/phase5_collect.py",
+      "beskrivelse": "Fase 5 «Bor der nogen?» — indsamler.",
+      "registreret": "2026-12-02"
     },
     "run_finding_decisions": {
       "ejer": "core/services/run_finding_accounting.py",
@@ -401,6 +461,16 @@
       "beskrivelse": "Agent self-evaluation — track quality, adherence, goal progress (READ-ONLY).",
       "registreret": "2026-09-20"
     },
+    "tools_churn.jsonl": {
+      "ejer": "core/services/cache_telemetry.py",
+      "beskrivelse": "Per-request cache-telemetri for den synlige DeepSeek-lane (2026-06-30).",
+      "registreret": "2026-12-02"
+    },
+    "turns.jsonl": {
+      "ejer": "scripts/measure_turn_latency.py",
+      "beskrivelse": "Mål Jarvis' svartid — fra send til svar.",
+      "registreret": "2026-12-02"
+    },
     "user_hensyn": {
       "ejer": "core/services/user_hensyn.py",
       "beskrivelse": "Bruger-hensyn — handlingsrelevante hensyn med VARIG og SITUATIONEL levetid.",
@@ -410,6 +480,16 @@
       "ejer": "core/services/user_hensyn.py",
       "beskrivelse": "Bruger-hensyn — handlingsrelevante hensyn med VARIG og SITUATIONEL levetid.",
       "registreret": "2026-10-25"
+    },
+    "vaerktoej_batch.jsonl": {
+      "ejer": "scripts/batch_maaling_monitor.py",
+      "beskrivelse": "Monitor paa vaerktoejer pr. agentisk runde. Tier medmindre tallet rykker.",
+      "registreret": "2026-12-02"
+    },
+    "visible_svar_dublet_log.jsonl": {
+      "ejer": "core/services/visible_svar_dublet_taeller.py",
+      "beskrivelse": "Observatør: hvor ofte en besked bærer nær-identisk gentaget tekst.",
+      "registreret": "2026-12-02"
     }
   }
 }

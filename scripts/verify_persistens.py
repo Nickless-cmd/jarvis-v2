@@ -40,17 +40,78 @@ OMRAADER = ("core", "apps/api", "scripts")
 SKRIVERE = ("save_json", "save_json_strict")
 LAESERE = ("load_json",)
 
+#: Append-only JSONL skrives ikke gennem `save_json` — de åbnes med
+#: `.open("a")`. Uden dette var de usynlige for registret (målt 2/12-2026:
+#: `flade_log.jsonl` og `visible_svar_dublet_log.jsonl` manglede begge,
+#: mens testen meldte grønt fordi detektoren intet kunne se).
+JSONL_ENDELSE = ".jsonl"
+
 
 def _strengkonstanter(traeet: ast.Module) -> dict[str, str]:
     """Modul-globale strenge, så `save_json(_NAVN, …)` kan slås op."""
     ud = {}
     for n in traeet.body:
-        if (isinstance(n, ast.Assign) and len(n.targets) == 1
-                and isinstance(n.targets[0], ast.Name)
-                and isinstance(n.value, ast.Constant)
-                and isinstance(n.value.value, str)):
-            ud[n.targets[0].id] = n.value.value
+        if not isinstance(n, (ast.Assign, ast.AnnAssign)):
+            continue
+        if isinstance(n, ast.Assign):
+            if len(n.targets) != 1 or not isinstance(n.targets[0], ast.Name):
+                continue
+            navn = n.targets[0].id
+        else:
+            if not isinstance(n.target, ast.Name):
+                continue
+            navn = n.target.id
+        if isinstance(n.value, ast.Constant) and isinstance(n.value.value, str):
+            ud[navn] = n.value.value
+        # `_LOG_PATH = STATE_DIR / "x.jsonl"` er den form modulerne faktisk
+        # bruger — uden denne gren er de usynlige (målt 2/12-2026).
+        elif (isinstance(n.value, ast.BinOp)
+                and isinstance(n.value.op, ast.Div)
+                and isinstance(n.value.right, ast.Constant)
+                and isinstance(n.value.right.value, str)):
+            ud[navn] = n.value.right.value
     return ud
+
+
+def _jsonl_stier(traeet: ast.Module, konst: dict[str, str]) -> set[str]:
+    """Filnavne på JSONL-filer der ÅBNES til skrivning i modulet.
+
+    To former dækkes, fordi det er dem træet faktisk bruger:
+    `_LOG_PATH.open("a", …)` (en modulkonstant) og
+    `(log_dir / "navn.jsonl").open("a", …)` (et udtryk).
+    """
+    fundet: set[str] = set()
+    for n in ast.walk(traeet):
+        if not isinstance(n, ast.Call):
+            continue
+        aabner = getattr(n.func, "attr", "")
+        if aabner != "open":
+            continue
+        tilstand = ""
+        if len(n.args) >= 1 and isinstance(n.args[0], ast.Constant):
+            tilstand = str(n.args[0].value or "")
+        for kw in n.keywords:
+            if kw.arg == "mode" and isinstance(kw.value, ast.Constant):
+                tilstand = str(kw.value.value or "")
+        if "a" not in tilstand and "w" not in tilstand:
+            continue
+        navn = _filnavn_fra(n.func.value, konst)
+        if navn.endswith(JSONL_ENDELSE):
+            fundet.add(navn)
+    return fundet
+
+
+def _filnavn_fra(udtryk: ast.AST, konst: dict[str, str]) -> str:
+    """Træk det sidste filnavn ud af `_LOG_PATH` eller `dir / "x.jsonl"`."""
+    if isinstance(udtryk, ast.Name):
+        return konst.get(udtryk.id, "")
+    if isinstance(udtryk, ast.BinOp) and isinstance(udtryk.op, ast.Div):
+        hoejre = udtryk.right
+        if isinstance(hoejre, ast.Constant) and isinstance(hoejre.value, str):
+            return hoejre.value
+        if isinstance(hoejre, ast.Name):
+            return konst.get(hoejre.id, "")
+    return ""
 
 
 def noegler_i_traeet() -> dict[str, set[str]]:
@@ -79,6 +140,8 @@ def noegler_i_traeet() -> dict[str, set[str]]:
                     noegle = konst.get(a.id, "")
                 if noegle:
                     fundet[noegle].add(str(p.relative_to(ROD)))
+            for navn in _jsonl_stier(traeet, konst):
+                fundet[navn].add(str(p.relative_to(ROD)))
     return dict(fundet)
 
 

@@ -127,12 +127,14 @@ _Vagt: et nyt varigt format skal skrives ind i registret med en dato._
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| function | `_strengkonstanter` | `(traeet)` | Modul-globale strenge, så `save_json(_NAVN, …)` kan slås op. | [src](../../../scripts/verify_persistens.py#L44) |
-| function | `noegler_i_traeet` | `()` | nøgle -> filer der skriver eller læser den. | [src](../../../scripts/verify_persistens.py#L56) |
-| function | `_modulbeskrivelse` | `(rel_sti)` | Første linje af ejerens modul-docstring, eller en UDFYLD-plads. | [src](../../../scripts/verify_persistens.py#L90) |
-| function | `_register` | `()` | — | [src](../../../scripts/verify_persistens.py#L102) |
-| function | `afvigelser` | `()` | (uregistrerede nøgler, registrerede nøgler ingen rører længere). | [src](../../../scripts/verify_persistens.py#L109) |
-| function | `main` | `(argv=…)` | — | [src](../../../scripts/verify_persistens.py#L118) |
+| function | `_strengkonstanter` | `(traeet)` | Modul-globale strenge, så `save_json(_NAVN, …)` kan slås op. | [src](../../../scripts/verify_persistens.py#L50) |
+| function | `_jsonl_stier` | `(traeet, konst)` | Filnavne på JSONL-filer der ÅBNES til skrivning i modulet. | [src](../../../scripts/verify_persistens.py#L76) |
+| function | `_filnavn_fra` | `(udtryk, konst)` | Træk det sidste filnavn ud af `_LOG_PATH` eller `dir / "x.jsonl"`. | [src](../../../scripts/verify_persistens.py#L104) |
+| function | `noegler_i_traeet` | `()` | nøgle -> filer der skriver eller læser den. | [src](../../../scripts/verify_persistens.py#L117) |
+| function | `_modulbeskrivelse` | `(rel_sti)` | Første linje af ejerens modul-docstring, eller en UDFYLD-plads. | [src](../../../scripts/verify_persistens.py#L153) |
+| function | `_register` | `()` | — | [src](../../../scripts/verify_persistens.py#L165) |
+| function | `afvigelser` | `()` | (uregistrerede nøgler, registrerede nøgler ingen rører længere). | [src](../../../scripts/verify_persistens.py#L172) |
+| function | `main` | `(argv=…)` | — | [src](../../../scripts/verify_persistens.py#L181) |
 
 ## `scripts/verify_silent_except.py`
 _Vagt: en slugt undtagelse skal navngives, og dens `try` skal være kort._

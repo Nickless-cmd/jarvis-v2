@@ -31,6 +31,19 @@ type NativeSpec =
       | { kind: 'slider'; bind: string; label: string; min: number; max: number; step: number; value: number }
       | { kind: 'text'; text: string }
     > }
+  // `scene` (2/12-2026): FRI GEOMETRI — den første flade hvor ÉN lokal
+  // tilstand driver fire ting samtidigt: tekst, beregning, farve og placering.
+  // `control` kunne interpolere et tal ind i en sætning; her flytter tallet
+  // selve formen. Geometrien er udtryksstrenge der først regnes i render, så
+  // `{vaegt * 0.6}` ændrer bredden mens håndtaget trækkes — uden et modelkald.
+  // Koordinaterne er normaliserede 0–100 på begge akser (`viewBox`).
+  | { type: 'scene'; title: string; fields: Array<
+      { kind: 'slider'; bind: string; label: string; min: number; max: number; step: number; value: number }
+    >; elements: Array<{
+      kind: 'rect' | 'circle' | 'line' | 'text'
+      x: string; y: string; w: string; h: string; r: string
+      hue: string; opacity: string; label: string
+    }> }
   // `box` (14/11-2026): bærer børn og rendrer dem rekursivt, så en sammensat
   // flade kan bygges uden modelkald. Kun rene bind-navne — ingen evaluator.
   | { type: 'box'; title: string; children: NativeSpec[]; retning: 'kolonne' | 'raekke' | 'grid' }
@@ -273,6 +286,44 @@ function parseNodeObj(raw: Json, depth: number): NativeSpec | null {
     // Mindst ÉN slider: uden et `bind` er der ingen lokal state, og fladen ville
     // være ren tekst forklædt som en kontrol. Det er hele pointen med typen.
     return fields.some((f) => f.kind === 'slider') ? { type, title, fields } : null
+  }
+  if (type === 'scene') {
+    // (2/12-2026) Fri geometri. Værdierne gemmes som UDTRYKSTRENGE og regnes
+    // først i render — ellers ville `{vaegt * 0.6}` være fastfrosset til den
+    // værdi fladen kom med, og slideren ville ikke flytte noget.
+    const fields = list(raw.fields, 8).map((x) => {
+      const bind = text(x.bind, 40)
+      const label = text(x.label, 120)
+      if (!bind || !label) return null
+      const min = tal(x.min)
+      const max = tal(x.max)
+      if (min === null || max === null || max <= min) return null
+      const step = tal(x.step)
+      const raaVaerdi = tal(x.value) ?? min
+      return {
+        kind: 'slider' as const, bind, label, min, max,
+        step: step !== null && step > 0 ? step : 1,
+        value: Math.min(max, Math.max(min, raaVaerdi)),
+      }
+    }).filter((x): x is NonNullable<typeof x> => Boolean(x))
+    // Et tal og en udtryksstreng behandles ens: begge bliver til tekst der
+    // senere går gennem `interpolérUdtryk`. En rå `50` er så et udtryk uden
+    // krøllede parenteser, og evaluatoren lader den stå urørt.
+    const udtryk = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? String(v) : text(v, 200))
+    const elements = list(raw.elements, 40).map((x) => {
+      const art = text(x.kind, 10)
+      if (art !== 'rect' && art !== 'circle' && art !== 'line' && art !== 'text') return null
+      return {
+        kind: art as 'rect' | 'circle' | 'line' | 'text',
+        x: udtryk(x.x), y: udtryk(x.y), w: udtryk(x.w), h: udtryk(x.h), r: udtryk(x.r),
+        hue: udtryk(x.hue), opacity: udtryk(x.opacity), label: text(x.label, 200),
+      }
+    }).filter((x): x is NonNullable<typeof x> => Boolean(x))
+    // Samme gate som `control`: uden en slider er der ingen state at drive
+    // formen med, og uden elementer er der intet at tegne.
+    return fields.some((f) => f.kind === 'slider') && elements.length
+      ? { type, title, fields, elements }
+      : null
   }
   if (type === 'table') {
     // Kolonnerne klippes FØRST, og rækkerne klippes til samme længde. Ellers
@@ -642,6 +693,75 @@ function FladeNode({ spec }: { spec: NativeSpec }) {
           </label>
         ) : <p key={`t-${i}`}>{interpolér(f.text)}</p>)}
       </div>
+    </section>
+  }
+  if (spec.type === 'scene') {
+    // (2/12-2026) FRI GEOMETRI. Samme gate som `control`: en scene er
+    // interaktiv, så code mode må ikke se den.
+    if (!kontrolTilladt) return null
+    // Konteksten er ÉN state for alle fire projektioner — tekst, beregning,
+    // farve og placering læser de samme nøgler. Det er pointen: der er ikke
+    // et state-lag for formen og et andet for teksten.
+    const kontekst: Record<string, unknown> = { ...kontrolVaerdier }
+    for (const f of spec.fields) {
+      const v = kontrolVaerdier[f.bind]
+      kontekst[f.bind] = typeof v === 'number' ? v : f.value
+    }
+    // Hver værdi er et udtryk. `Number('')` er 0, så en tom streng må give
+    // fallback — ellers ville et manglende felt trække formen til origo.
+    const talAf = (s: string, fallback: number): number => {
+      if (!s) return fallback
+      const r = interpolérUdtryk(s, kontekst).tekst
+      const n = Number(String(r).replace(',', '.'))
+      return Number.isFinite(n) ? n : fallback
+    }
+    return <section className="native-rich native-scene" aria-label={spec.title || 'Scene'}>
+      <Heading title={spec.title} />
+      <div className="native-control-felter">
+        {spec.fields.map((f, i) => {
+          const v = kontrolVaerdier[f.bind]
+          const aktuelVaerdi = typeof v === 'number' ? v : f.value
+          return (
+            <label className="native-control-slider" key={`${f.bind}-${i}`}>
+              <span className="native-control-label">{f.label}</span>
+              <input type="range" min={f.min} max={f.max} step={f.step}
+                value={aktuelVaerdi}
+                onChange={(e) => {
+                  const n = Number(e.currentTarget.value)
+                  if (Number.isFinite(n)) setKontrolVaerdi((forrige) => ({ ...forrige, [f.bind]: n }))
+                }} />
+              <output className="native-control-vaerdi">{aktuelVaerdi}</output>
+            </label>
+          )
+        })}
+      </div>
+      <svg className="native-scene-flade" viewBox="0 0 100 100" role="img"
+        aria-label={spec.title || 'Fri geometri'} preserveAspectRatio="xMidYMid meet">
+        {spec.elements.map((el, i) => {
+          const x = talAf(el.x, 0)
+          const y = talAf(el.y, 0)
+          const w = Math.max(0, talAf(el.w, 0))
+          const h = Math.max(0, talAf(el.h, 0))
+          const r = Math.max(0, talAf(el.r, 0))
+          const hue = talAf(el.hue, 210)
+          const op = Math.max(0, Math.min(1, talAf(el.opacity, 1)))
+          const farve = `hsl(${Math.round(hue)}, 70%, 55%)`
+          if (el.kind === 'rect') {
+            return <rect key={i} x={x} y={y} width={w} height={h} rx={1} fill={farve} opacity={op} />
+          }
+          if (el.kind === 'circle') {
+            return <circle key={i} cx={x} cy={y} r={r} fill={farve} opacity={op} />
+          }
+          if (el.kind === 'line') {
+            return <line key={i} x1={x} y1={y} x2={x + w} y2={y + h}
+              stroke={farve} strokeWidth={0.8} opacity={op} strokeLinecap="round" />
+          }
+          return <text key={i} x={x} y={y} fill={farve} opacity={op}
+            fontSize={Math.max(2.5, Math.min(7, r || 4))}>
+            {interpolérUdtryk(el.label, kontekst).tekst}
+          </text>
+        })}
+      </svg>
     </section>
   }
   if (spec.type === 'keyvalue') return <section className="native-rich" aria-label={spec.title || 'Fakta'}>

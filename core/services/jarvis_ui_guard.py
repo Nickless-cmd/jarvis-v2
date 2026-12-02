@@ -75,6 +75,51 @@ _DEGRADERET = "*(en flade kunne ikke vises — dataene passede ikke sammen)*"
 #: så markøren siger nu hvad den er.
 _MANGLER = "— (mangler)"
 
+# --- `scene`: fri geometri (2/12-2026) -----------------------------------------
+#
+# Rammerne er de samme tal som rendererne bruger, så guarden måler det samme som
+# klienten tegner. Koordinaterne er normaliserede: hele fladen er 0–100 på begge
+# akser, og SVG'ens `viewBox` skalerer den til den plads der er.
+_SCENE_MAX_FELTER = 8
+_SCENE_MAX_ELEMENTER = 40
+_SCENE_KINDS = frozenset({"rect", "circle", "line", "text"})
+_SCENE_GEOMETRI: dict[str, tuple[str, ...]] = {
+    "rect": ("x", "y", "w", "h"),
+    "circle": ("x", "y", "r"),
+    "line": ("x", "y", "w", "h"),
+    "text": ("x", "y"),
+}
+
+
+def _scene_tal(
+    raa: object, scope: Mapping[str, object], *, lo: float, hi: float
+) -> tuple[float | None, str]:
+    """Læs én scene-værdi: et tal eller en ``{udtryk}``-streng.
+
+    Strengen evalueres med slidernes startværdi gennem ``_eval_udtryk`` — samme
+    evaluator som ``{#if}`` bruger. Returnerer ``(værdi, grund)``; ``grund`` er
+    tom når værdien er brugbar.
+
+    Kaster aldrig: en evaluatorfejl bliver til en grund, så én dårlig streng
+    degraderer fladen i stedet for at vælte hele valideringen.
+    """
+    if isinstance(raa, str):
+        m = re.fullmatch(r"\s*\{([^{}]+)\}\s*", raa)
+        if not m:
+            return None, "streng uden {udtryk}"
+        try:
+            raa = _eval_udtryk(m.group(1), scope)
+        except _KontrolFejl as exc:  # evaluatorens egen fejl bliver en grund, ikke en kast
+            return None, f"udtrykket kan ikke regnes ({exc})"
+        except (ZeroDivisionError, TypeError, ValueError) as exc:  # fx /0 eller tekst minus tal
+            return None, f"udtrykket fejlede ({exc})"
+    if not _endeligt_tal(raa):
+        return None, "er ikke et tal"
+    tal_v = float(raa)  # type: ignore[arg-type]
+    if tal_v < lo or tal_v > hi:
+        return None, f"er {tal_v:g}, uden for {lo:g}–{hi:g}"
+    return tal_v, ""
+
 #: Lofterne for de typer der bærer børn. De SKAL stå her og ikke kun i
 #: rendereren: guarden erklærer en flade «ok» hvis den ikke kender loftet, og
 #: så klipper klienten børnene væk uden at nogen ser det. Tallene er de samme
@@ -855,6 +900,93 @@ def _diagnosticér(data: dict, dybde: int = 1) -> tuple[str, list[str]]:
             return "død", fejl + ["control har ingen slider — uden bind er der ingen lokal state"]
         if len(alle) > 8:
             fejl.append(f"control har {len(alle)} felter, kun 8 vises")
+        return ("delvis" if fejl else "ok"), fejl
+
+    if typ == "scene":
+        # (2/12-2026) FRI GEOMETRI — den første flade hvor ÉN lokal tilstand
+        # driver fire projektioner samtidigt: tekst, beregning, visuel egenskab
+        # og placering. `control` kunne interpolere i tekst; her flyttes selve
+        # formen. Det er den kapabilitet der ikke fandtes: målt 2/12-2026 havde
+        # denne fil nul x/y/width/height-felter, og den eneste geometri i
+        # rendereren lå hårdkodet inde i `chart`, beregnet fra datasættet.
+        #
+        # Serveren EVALUERER hvert udtryk med slidernes startværdi gennem
+        # `_eval_udtryk` — samme evaluator som `{#if}`. Det er ikke kosmetisk:
+        # en streng der ikke kan regnes ville ellers passere her og fejle tavst
+        # i klienten. Det er præcis «grøn vagt, død flade»-fejlen som
+        # `control`-kommentaren ovenfor blev skrevet for at fange.
+        felter = data.get("fields") if isinstance(data.get("fields"), list) else []
+        if len(felter) > _SCENE_MAX_FELTER:
+            fejl.append(f"scene har {len(felter)} felter, kun {_SCENE_MAX_FELTER} vises")
+        scope: dict[str, object] = {}
+        brugbare_felter = 0
+        for i, x in enumerate(felter):
+            if not isinstance(x, dict):
+                fejl.append(f"scene felt {i} er ikke et objekt")
+                continue
+            if _tekst(x.get("kind")) != "slider":
+                # Kun en slider bærer tal-state. Et tekstfelt her ville se ud
+                # som en kontrol uden at kunne flytte noget.
+                fejl.append(f"scene felt {i} er ikke en slider")
+                continue
+            bind = _tekst(x.get("bind"))
+            label = _tekst(x.get("label"))
+            min_v, max_v = x.get("min"), x.get("max")
+            if not bind:
+                fejl.append(f"scene felt {i} mangler bind")
+                continue
+            if not label:
+                fejl.append(f"scene felt {i} mangler label")
+                continue
+            if not (_endeligt_tal(min_v) and _endeligt_tal(max_v)) or max_v <= min_v:
+                fejl.append(f"scene felt {i} har ulovligt interval")
+                continue
+            start = x.get("value")
+            if not _endeligt_tal(start):
+                start = min_v
+            scope[bind] = min(max_v, max(min_v, start))
+            brugbare_felter += 1
+        if not brugbare_felter:
+            return "død", fejl or [
+                "scene har ingen brugbare slider-felter — uden state er der intet at drive"
+            ]
+
+        elementer = data.get("elements") if isinstance(data.get("elements"), list) else []
+        if not elementer:
+            return "død", fejl + ["scene har ingen elements"]
+        if len(elementer) > _SCENE_MAX_ELEMENTER:
+            fejl.append(
+                f"scene har {len(elementer)} elementer, kun {_SCENE_MAX_ELEMENTER} vises"
+            )
+        brugbare_elementer = 0
+        for i, el in enumerate(elementer[:_SCENE_MAX_ELEMENTER]):
+            if not isinstance(el, dict):
+                fejl.append(f"scene element {i} er ikke et objekt")
+                continue
+            art = _tekst(el.get("kind"))
+            if art not in _SCENE_KINDS:
+                fejl.append(f"scene element {i} har ukendt kind: {art or '(tom)'}")
+                continue
+            ok_el = True
+            for felt in _SCENE_GEOMETRI[art]:
+                _v, grund = _scene_tal(el.get(felt), scope, lo=0.0, hi=100.0)
+                if grund:
+                    fejl.append(f"scene element {i} ({art}) {felt}: {grund}")
+                    ok_el = False
+            for felt, lav, hoej in (("hue", 0.0, 360.0), ("opacity", 0.0, 1.0)):
+                if el.get(felt) is None:
+                    continue
+                _v, grund = _scene_tal(el.get(felt), scope, lo=lav, hi=hoej)
+                if grund:
+                    fejl.append(f"scene element {i} ({art}) {felt}: {grund}")
+                    ok_el = False
+            if art == "text" and not _tekst(el.get("label")):
+                fejl.append(f"scene element {i} (text) mangler label")
+                ok_el = False
+            if ok_el:
+                brugbare_elementer += 1
+        if not brugbare_elementer:
+            return "død", fejl or ["scene har ingen brugbare elementer"]
         return ("delvis" if fejl else "ok"), fejl
 
     if typ == "box":

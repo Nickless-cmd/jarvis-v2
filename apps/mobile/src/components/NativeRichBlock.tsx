@@ -1,7 +1,7 @@
 import { createContext, useContext, useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
 import { AlertTriangle, CheckCircle2, CircleAlert, Info, MapPin } from 'lucide-react-native'
-import Svg, { Line, Polyline, Rect as SvgRect } from 'react-native-svg'
+import Svg, { Circle, Line, Polyline, Rect as SvgRect, Text as SvgText } from 'react-native-svg'
 import { useStyles, useTheme, type Theme } from '../theme/ThemeContext'
 import { WidgetPrompt } from './WidgetFlade'
 import { beskrivUdfald, normalisérUdfald, type FladeUdfald } from '../lib/fladeHandling'
@@ -28,6 +28,17 @@ export type NativeSpec =
       | { kind: 'slider'; bind: string; label: string; min: number; max: number; step: number; value: number }
       | { kind: 'text'; text: string }
     > }
+  // `scene` (2/12-2026): FRI GEOMETRI — samme kontrakt som desk. Én
+  // slider-state driver tekst, beregning, farve og placering samtidigt. De to
+  // kopier må ikke drive fra hinanden: ellers ser den samme flade forskellig
+  // ud alt efter hvilken app den åbnes i.
+  | { type: 'scene'; title: string; fields: Array<
+      { kind: 'slider'; bind: string; label: string; min: number; max: number; step: number; value: number }
+    >; elements: Array<{
+      kind: 'rect' | 'circle' | 'line' | 'text'
+      x: string; y: string; w: string; h: string; r: string
+      hue: string; opacity: string; label: string
+    }> }
   // `box` + katalogudvidelsen (14/11-2026). Samme fem typer som desk — og
   // samme krav: hver type SKAL have en gren i `jarvis_ui_guard.py`, ellers
   // erklaerer guarden den doed og fyrer et modelkald for at «rette» den.
@@ -272,6 +283,38 @@ function parseNodeObj(raw: Json, depth: number): NativeSpec | null {
       return null
     }).filter((x): x is NonNullable<typeof x> => Boolean(x))
     return fields.some((f) => f.kind !== 'text') ? { type, title, fields } : null
+  }
+  if (type === 'scene') {
+    // (2/12-2026) Fri geometri — samme kontrakt som desk. Værdierne gemmes som
+    // udtryksstrenge og regnes først i render, så slideren flytter formen.
+    const fields = list(raw.fields, 8).map((x) => {
+      const bind = text(x.bind, 40)
+      const label = text(x.label, 120)
+      if (!bind || !label) return null
+      const min = tal(x.min)
+      const max = tal(x.max)
+      if (min === null || max === null || max <= min) return null
+      const step = tal(x.step)
+      const raaVaerdi = tal(x.value) ?? min
+      return {
+        kind: 'slider' as const, bind, label, min, max,
+        step: step !== null && step > 0 ? step : 1,
+        value: Math.min(max, Math.max(min, raaVaerdi)),
+      }
+    }).filter((x): x is NonNullable<typeof x> => Boolean(x))
+    const udtryk = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? String(v) : text(v, 200))
+    const elements = list(raw.elements, 40).map((x) => {
+      const art = text(x.kind, 10)
+      if (art !== 'rect' && art !== 'circle' && art !== 'line' && art !== 'text') return null
+      return {
+        kind: art as 'rect' | 'circle' | 'line' | 'text',
+        x: udtryk(x.x), y: udtryk(x.y), w: udtryk(x.w), h: udtryk(x.h), r: udtryk(x.r),
+        hue: udtryk(x.hue), opacity: udtryk(x.opacity), label: text(x.label, 200),
+      }
+    }).filter((x): x is NonNullable<typeof x> => Boolean(x))
+    return fields.some((f) => f.kind === 'slider') && elements.length
+      ? { type, title, fields, elements }
+      : null
   }
   if (type === 'tree') {
     const items = list(raw.items, 60).map((x) => {
@@ -582,6 +625,76 @@ function FladeNode({ spec }: { spec: NativeSpec }) {
           <Text style={styles.strong}>{aktuel(f.bind, f.value)}</Text>
         </View>
       ) : <Text key={`t-${i}`} style={styles.body}>{interpolér(f.text)}</Text>)}
+    </View>
+  }
+  if (spec.type === 'scene') {
+    // (2/12-2026) FRI GEOMETRI — samme kontrakt som desk. Én state, fire
+    // projektioner: tekst, beregning, farve og placering læser de samme nøgler.
+    const kontekst: Record<string, unknown> = { ...kontrolVaerdier }
+    for (const f of spec.fields) {
+      const v = kontrolVaerdier[f.bind]
+      kontekst[f.bind] = typeof v === 'number' ? v : f.value
+    }
+    const talAf = (s: string, fallback: number): number => {
+      if (!s) return fallback
+      const r = interpolérUdtryk(s, kontekst).tekst
+      const n = Number(String(r).replace(',', '.'))
+      return Number.isFinite(n) ? n : fallback
+    }
+    return <View style={styles.controlFelter}>
+      {heading}
+      {spec.fields.map((f, i) => {
+        const v = kontrolVaerdier[f.bind]
+        const aktuelVaerdi = typeof v === 'number' ? v : f.value
+        return (
+          <View key={`${f.bind}-${i}`} style={styles.controlFelt}>
+            <Text style={styles.muted}>{f.label}</Text>
+            <View style={styles.controlSkinne}>
+              {trinVaerdier(f).map((vaerdi) => {
+                const valgt = aktuelVaerdi === vaerdi
+                return (
+                  <Pressable
+                    key={`${f.bind}-${vaerdi}`}
+                    accessibilityRole="adjustable"
+                    accessibilityLabel={`${f.label}: ${vaerdi}`}
+                    accessibilityState={{ selected: valgt }}
+                    onPress={() => setKontrolVaerdi((forrige) => ({ ...forrige, [f.bind]: vaerdi }))}
+                    style={[styles.controlTrin, valgt && styles.controlTrinValgt]}
+                  >
+                    <Text style={[styles.controlTrinTekst, valgt && styles.controlTrinTekstValgt]}>{vaerdi}</Text>
+                  </Pressable>
+                )
+              })}
+            </View>
+            <Text style={styles.strong}>{aktuelVaerdi}</Text>
+          </View>
+        )
+      })}
+      <Svg width="100%" height={220} viewBox="0 0 100 100">
+        {spec.elements.map((el, i) => {
+          const x = talAf(el.x, 0)
+          const y = talAf(el.y, 0)
+          const w = Math.max(0, talAf(el.w, 0))
+          const h = Math.max(0, talAf(el.h, 0))
+          const r = Math.max(0, talAf(el.r, 0))
+          const hue = talAf(el.hue, 210)
+          const op = Math.max(0, Math.min(1, talAf(el.opacity, 1)))
+          const farve = `hsl(${Math.round(hue)}, 70%, 55%)`
+          if (el.kind === 'rect') {
+            return <SvgRect key={i} x={x} y={y} width={w} height={h} rx={1} fill={farve} opacity={op} />
+          }
+          if (el.kind === 'circle') {
+            return <Circle key={i} cx={x} cy={y} r={r} fill={farve} opacity={op} />
+          }
+          if (el.kind === 'line') {
+            return <Line key={i} x1={x} y1={y} x2={x + w} y2={y + h} stroke={farve} strokeWidth={0.8} opacity={op} />
+          }
+          return <SvgText key={i} x={x} y={y} fill={farve} opacity={op}
+            fontSize={Math.max(2.5, Math.min(7, r || 4))}>
+            {interpolérUdtryk(el.label, kontekst).tekst}
+          </SvgText>
+        })}
+      </Svg>
     </View>
   }
   if (spec.type === 'table') {

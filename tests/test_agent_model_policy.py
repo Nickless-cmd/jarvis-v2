@@ -148,6 +148,35 @@ def test_cli_is_owner_only_and_quota_refusal_falls_back(pol, monkeypatch):
     assert exhausted["rejected"][0]["reason"].startswith("quota:")
 
 
+@pytest.mark.parametrize("cli", ["claude-cli", "codex-cli", "agy-cli"])
+def test_every_cli_provider_can_be_chosen_explicitly_with_a_filled_pool(pol, monkeypatch, cli):
+    """Målt 2/12-2026: `agy-cli` stod i OWNER_ONLY-grenen, som afviser med
+    «agentpuljen_har_en_egnet_kandidat» så snart puljen har en kandidat — og puljen
+    har ALTID en. To Tasks sendt med model="agy-cli" kørte derfor på copilot-premium
+    og nscale og meldte completed; den skrivende skrev intet. Ruten skal kunne tages
+    for ALLE tre CLI-providers, ikke kun de to der tilfældigvis stod i grenen.
+    """
+    pol.cands(PREMIUM)
+    monkeypatch.setattr("core.services.agent_cli_backend.admission_reason", lambda provider: "")
+    route = pol.route(BJORN, requested_model=cli, hard=True)
+    assert (route["route_source"], route["provider"]) == ("explicit", cli)
+    # `_cli_model_for` giver claude-cli rollens model og de to andre "default"
+    # (fraværet af et valg). Kravet her er RUTEN, ikke modelnavnet.
+    assert route["model"], "ruten blev taget uden en model"
+    assert all(r["provider"] != cli for r in route["rejected"]), route["rejected"]
+    assert route["cost_basis"] == "abonnements_cli_kvote"
+
+
+def test_agy_cli_is_still_owner_only_after_the_branch_move(pol, monkeypatch):
+    """Grenflytningen må ikke åbne ruten for andre end ejeren: ejer-tjekket bor i
+    `provider_denied_reason`, som læser OWNER_ONLY_PROVIDERS — ikke i grenen selv."""
+    pol.cands(PREMIUM)
+    monkeypatch.setattr("core.services.agent_cli_backend.admission_reason", lambda provider: "")
+    other = pol.route(ANDEN, requested_model="agy-cli")
+    assert other["route_source"] == "agent_pool"
+    assert other["rejected"][0]["reason"] == "agy-cli_er_kun_for_platformens_ejer"
+
+
 @pytest.mark.parametrize("owner", [BJORN, ANDEN])
 def test_explicit_deepseek_neither_skips_the_pool_nor_unlocks_anything(pol, owner):
     pol.cands(PREMIUM, FREE)

@@ -175,6 +175,54 @@ def test_laeringsmaalet_baerer_hele_postens_sidste_ord(monkeypatch):
     )
 
 
+def test_udvaelgelsen_tager_de_nyeste_fejlposter_ikke_de_aeldste(monkeypatch):
+    """Målt 2/12-2026: `_merge_vector` APPENDER nye poster og beholder `[-20:]`.
+
+    `mistakes[:2]` tog derfor de to ÆLDSTE — systematisk dem der havde
+    overlevet flest skrive-runder, altså de mest sandsynlige fossiler:
+    dommer-poster skrevet mod et bevis-vindue der siden er rettet, og som
+    derfor beskriver en adfærd koden ikke længere har. Fixet `b4f089a70`
+    rettede længden på målet, ikke udvælgelsen, så de samme to gamle poster
+    blev ved med at generere arbejde om fejl der ikke findes.
+
+    De nyeste poster er den AKTUELLE måling; de ældste er historik.
+    """
+    import json
+
+    import core.services.self_experiments as SE
+
+    gammel = (
+        "Afbrød sit eget svar midt i sætningen — dette er et fossil fra "
+        "400-tegns-vinduet som koden ikke længere har"
+    )
+    nyere = (
+        "Sluttede med at opliste næste skridt i stedet for at lægge "
+        "målingen frem"
+    )
+    nyest = (
+        "Beskrev hvad der skulle måles i stedet for at måle det i samme tur"
+    )
+
+    monkeypatch.setattr(
+        "core.runtime.db.get_latest_cognitive_personality_vector",
+        lambda: {
+            "confidence_by_domain": json.dumps({}),
+            "recurring_mistakes": json.dumps([gammel, nyere, nyest]),
+        },
+    )
+    flade = SE.generate_learning_curriculum()
+    mistak = [c for c in flade["curriculum"] if c["type"] == "mistake_pattern"]
+    assert len(mistak) == 2, f"forventede 2 valgte poster, fik {len(mistak)}"
+
+    tekster = " ".join(str(c["suggestion"]) for c in mistak)
+    assert nyest[:40] in tekster, "den nyeste post blev ikke valgt"
+    assert nyere[:40] in tekster, "den næstnyeste post blev ikke valgt"
+    assert gammel[:40] not in tekster, (
+        "den ÆLDSTE post blev valgt — det er den der har overlevet længst, "
+        "altså det mest sandsynlige fossil"
+    )
+
+
 # ── Læringsplanen var et fast punkt (20/11-2026) ─────────────────────────────
 
 

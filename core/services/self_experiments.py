@@ -608,7 +608,27 @@ def generate_learning_curriculum() -> dict[str, object]:
         if pv:
             import json as _json
             mistakes = _json.loads(str(pv.get("recurring_mistakes") or "[]"))
-            for mistake in mistakes[:2]:
+            # MÅLT 2/12-2026: `_merge_vector` APPENDER nye poster og beholder
+            # `merged[-20:]` — altså de NYESTE tyve. `mistakes[:2]` tog derfor
+            # de to ÆLDSTE, dvs. systematisk dem der havde overlevet flest
+            # skrive-runder. Det er per konstruktion de mest sandsynlige
+            # fossiler: dommer-poster skrevet mod et bevis-vindue der siden er
+            # rettet (fx 400-tegns-vinduet, se `_bevis_vindue`), og som derfor
+            # beskriver en adfærd koden ikke længere har. Fixet `b4f089a70`
+            # rettede længden på målet, ikke udvælgelsen — så de samme to
+            # gamle poster blev ved med at generere arbejde om fejl der ikke
+            # findes. De nyeste poster er den AKTUELLE måling af adfærden; de
+            # ældste er historik. Udvælgelsen logges, så et fossil kan SES i
+            # stedet for at være usynligt.
+            udvalgte = mistakes[-2:]
+            if len(mistakes) > len(udvalgte):
+                logger.info(
+                    "curriculum: valgte de %d nyeste af %d fejlposter "
+                    "(de ældste er historik, ikke aktuel måling)",
+                    len(udvalgte),
+                    len(mistakes),
+                )
+            for mistake in udvalgte:
                 # MÅLT 1/12-2026: 18 af 20 poster i den levende vektor er over
                 # 180 tegn, og postens pointe ligger SIDST («…blev stående som
                 # svarets afslutning, ikke et fund»). Klippet ved 180 uden

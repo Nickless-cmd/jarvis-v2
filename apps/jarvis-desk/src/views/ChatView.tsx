@@ -66,6 +66,8 @@ import { ErrorBanner } from '../components/feedback/ErrorBanner'
 import { ErrorCard } from '../components/feedback/ErrorCard'
 import { GreetingHero } from '../components/chat/GreetingHero'
 import { MessageRail } from '../components/chat/MessageRail'
+import { VisAeldre } from '../components/code/VisAeldre'
+import { useVindueretHistorik } from '../lib/vindueretHistorik'
 import { WidgetPrompt } from '../components/rich/WidgetBlock'
 import { useRailAnkre } from '../lib/useRailAnkre'
 import { skalGenhente } from '../lib/komprimeringsVagt'
@@ -82,6 +84,10 @@ import { ChatFlowOnboarding } from '../components/rich/ChatFlowOnboarding'
 import { ChatFlowSuggestion } from '../components/rich/ChatFlowSuggestion'
 import { HistoriskGodkendelse } from '../components/rich/HistoriskGodkendelse'
 import { fletGodkendelser, forsteGodkendelse } from '../lib/godkendelseIFolden'
+
+/** Chat-beskeder er tunge (ca. 420 DOM-noder pr. besked målt 2/12-2026): færre monteres end i Code Mode. */
+const CHAT_VINDUE_BASIS = 40
+const CHAT_VINDUE_TRIN = 30
 
 
 /** Genstarter af follow-strømmen UDEN fremgang før vi giver op (14/11-2026).
@@ -740,33 +746,12 @@ export function ChatView({
     levendeTekst,
   )
 
-  // MAALT 11/11-2026: den stoerste session har 13.165 beskeder (13 mio. tegn),
-  // og ALLE blev tegnet som DOM. Hver blok er markdown, kode og vaerktoejskort,
-  // saa traeet voksede lineart med samtalen — og komponisten, der sidder i
-  // samme trae, blev sloev at skrive i, fordi hvert tastetryk gaar gennem det.
-  // Vinduet tegner de nyeste; resten hentes med én knap. Alle beskeder bliver
-  // liggende i `sessions.messages`, saa kontekst, soegning og skinnen er urandret.
-  const [vindue, setVindue] = useState(120)
-  // Et sessionskift skal starte forfra — ellers arver en kort samtale den
-  // forrige samtales udvidede vindue.
-  useEffect(() => { setVindue(120) }, [sessionId])
-  const visteTranscriptMessages = useMemo(
-    () => (renderedTranscriptMessages.length > vindue
-      ? renderedTranscriptMessages.slice(-vindue)
-      : renderedTranscriptMessages),
-    [renderedTranscriptMessages, vindue],
-  )
-  // Naar aeldre beskeder kommer IND ovenover, maa det man laeser ikke flytte
-  // sig. Hoejden foer/efter er det eneste paalidelige maal: den maales i
-  // klikket og kompenseres i layout-fasen, altsaa foer browseren maler.
-  const visAeldreRef = useRef<{ hoejde: number; top: number } | null>(null)
-  useLayoutEffect(() => {
-    const maalt = visAeldreRef.current
-    const el = transcriptRef.current
-    if (!maalt || !el) return
-    visAeldreRef.current = null
-    el.scrollTop = el.scrollHeight - maalt.hoejde + maalt.top
-  }, [visteTranscriptMessages, scroll.containerRef])
+  // MAALT 11/11-2026: den stoerste session har 13.165 beskeder (13 mio. tegn), og ALLE blev tegnet som DOM; vinduet (120, en knap) var første svar.
+  // MAALT 2/12-2026 i den rigtige app: 120 chat-beskeder er stadig ca. 55.000 DOM-noder (ca. 420 pr. besked, mod ca. 160 i Code Mode), så vinduet er nu det
+  // delte `lib/vindueretHistorik.ts` med mindre grundvindue: kun de seneste CHAT_VINDUE_BASIS beskeder monteres, ældre hentes ind ved rulning mod toppen
+  // eller klik, rullepositionen holdes, og rail-hop til en ældre besked monterer den først. Alle beskeder ligger stadig i `sessions.messages`.
+  const vindue = useVindueretHistorik(renderedTranscriptMessages, sessionId ?? null, transcriptRef, { basis: CHAT_VINDUE_BASIS, trin: CHAT_VINDUE_TRIN })
+  const visteTranscriptMessages = vindue.synlige
 
   // Persisterede ture bærer ingen varighed i sig — men assistentrækken
   // skrives ved turens SLUTNING og brugertrækken ved dens START, så spændet
@@ -1242,6 +1227,7 @@ export function ChatView({
       <MessageRail
         containerRef={transcriptRef}
         anchors={railAnchors}
+        sikrRendering={vindue.sikrId}
       />
       {/* is-at-bottom slukker bund-fade'en naar man ER i bunden (Bjørn 17/9):
           der er intet nedenfor at tone ud, og masken aad ellers den sidste
@@ -1255,23 +1241,7 @@ export function ChatView({
             <button type="button" onClick={sessions.genindlaes}>Prøv igen</button>
           </div>
         )}
-        {renderedTranscriptMessages.length > visteTranscriptMessages.length && (
-          <div className="transcript-aeldre">
-            <button
-              type="button"
-              onClick={() => {
-                const el = transcriptRef.current
-                if (el) visAeldreRef.current = { hoejde: el.scrollHeight, top: el.scrollTop }
-                setVindue((n) => n + 120)
-              }}
-            >
-              Vis ældre beskeder
-            </button>
-            <span className="transcript-aeldre-antal">
-              {visteTranscriptMessages.length} af {renderedTranscriptMessages.length}
-            </span>
-          </div>
-        )}
+        <VisAeldre skjulte={vindue.skjulte} onVis={vindue.visFlere} containerRef={transcriptRef} />
         {visteTranscriptMessages.map((m) => m.role === 'compact_marker' ? (
           <div key={m.id} data-rail-id={m.id} className="msg-block">
             <CompactionNotice stats={compactionById.get(m.id)} />

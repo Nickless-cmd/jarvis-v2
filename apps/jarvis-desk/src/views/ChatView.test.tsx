@@ -1019,10 +1019,16 @@ describe('ChatView — transkriptets vindue', () => {
       expect(container.querySelectorAll('.msg-block').length).toBeGreaterThan(0)
     })
     const antal = container.querySelectorAll('.msg-block').length
-    expect(antal).toBeLessThanOrEqual(120)
-    // De nyeste er dem der vises — ikke de foerste 120 i historikken.
+    // 2/12-2026: grundvinduet er 40 chat-beskeder (ca. 420 DOM-noder pr. besked målt i den rigtige app); ældre hentes ind 30 ad gangen.
+    expect(antal).toBe(40)
+    // De nyeste er dem der vises — ikke de foerste i historikken.
     expect(container.textContent).toContain('besked nummer 399')
     expect(container.textContent).not.toContain('besked nummer 0')
+    const knap = screen.getByRole('button', { name: /Vis ældre beskeder \(360\)/ })
+    fireEvent.click(knap)
+    await waitFor(() => expect(container.querySelectorAll('.msg-block').length).toBe(70))
+    expect(screen.getByRole('button', { name: /Vis ældre beskeder \(330\)/ })).toBeTruthy()
+    expect(container.textContent).toContain('besked nummer 399')   // de nyeste er stadig der
   })
 
   it('en kort samtale skjules ikke bag et vindue', async () => {

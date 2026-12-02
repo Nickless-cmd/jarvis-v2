@@ -8,6 +8,10 @@
 - **Verification:** `tests/test_visible_prompt_manifest.py` 5/5 green — dedup, order from manifest (not sha sort), unknown turn = `None` not `""`, turn/round separated, empty list writes nothing. Assembly tests 18/18, `test_prompt_contract.py` 45/45. docs-drift `hard=0` after regeneration.
 - **Not done:** the Mission Control view is not built yet — `status()` exists as an API but no route calls it. That is the next step, not part of this commit.
 
+## 2026-12-02 — Released: Desk 0.6.483 (Chat Mode uses the shared history window)
+
+- Chat messages are ~420 DOM nodes each, so the old 120-window was still ~55k nodes; now 40 + auto-load, same hook as Code Mode. Real app: 20.4k nodes for 40 messages, no long task, 0 px drift.
+
 ## 2026-12-02 — Released: Desk 0.6.482 (history windowing in Code Mode)
 
 - Only the latest 60 messages mount; older load on scroll/click, scroll position held. Real app (485 msgs): nodes 69.7k -> 9.5k, heap 555 -> 111 MB, no long task. Ctrl+F only finds mounted messages. Chat Mode unchanged.

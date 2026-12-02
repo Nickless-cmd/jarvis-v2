@@ -21,6 +21,10 @@ Bjørn valgte at bygge det, efter målingen ovenfor viste at prefixen er stabil 
 
 **Ikke gjort:** Mission Control-visning er ikke bygget endnu — `status()` findes som API, men ingen rute kalder den. Det er næste skridt, ikke en del af dette commit.
 
+## 2026-12-02 — Frigivet: Desk 0.6.483 (Chat Mode bruger det delte historikvindue)
+
+Chat Mode havde et 120-beskeders vindue med en knap, men 120 chat-beskeder er stadig ca. 55.000 DOM-noder (ca. 420 pr. besked). `ChatView` bruger nu `lib/vindueretHistorik.ts` (basis 40, trin 30) og `VisAeldre` som Code Mode: automatisk indhentning ved rulning, fastholdt top, positionsjustering, rail-hop til ældre beskeder, nulstilling ved samtaleskift; den gamle knap, `visAeldreRef` og CSS er fjernet. Målt i den rigtige app (149 chat-beskeder): 40 monteret, 20.416 noder, ingen opgave over 50 ms, 0 px drift ved udvidelse, rail-hop lander på den ældste; alt hentet = 41.196 noder. ChatView-testen opdateret (40 → 70 ved klik, tællerne 360 → 330). Ctrl+F finder kun monterede beskeder. Desk 514 filer / 3982 tests grøn, tsc rent.
+
 ## 2026-12-02 — Frigivet: Desk 0.6.482 (virtualisering af samtalens historik i Code Mode)
 
 Profilen (`docs/audits/2026-12-02-render-profil.md`) viste at indlæsning og hukommelse skalerer med samtalens længde (483 beskeder = 69.733 DOM-noder, 555 MB, 993 ms-opgave). Nu monteres kun de seneste 60 beskeder (`lib/vindueretHistorik.ts`, `VisAeldre`); ældre hentes ind 40 ad gangen ved rulning mod toppen eller klik, vinduet er forankret i halen og fastholder toppen efter udvidelse, rullepositionen holdes (`scrollTop` justeres med `scrollHeight`-forskellen), rail-hop monterer ældre beskeder først. Målt i den rigtige app (485 beskeder): noder 69.733 → 9.485, heap 555 → 111 MB, lyttere 39.366 → 2.448, ingen opgave over 50 ms (før 993 ms), 0 px positionsdrift ved udvidelse. Ctrl+F finder kun monterede beskeder; Chat Mode er uændret. 18 nye tests (+2 rail); mutationerne «ingen kompensation» og «ingen fastholdt top» gør 1 og 5 tests røde; Desk 514 filer / 3982 tests grøn.

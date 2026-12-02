@@ -421,6 +421,27 @@ def main() -> None:
     TOOL_CAPABILITIES["_a3_probe_fangede"] = ("chat.read", False)
 
     @ms.mcp.tool
+    def _nexus_probe_luk_opgave(side_task_id: str, bevis: str) -> str:
+        """Nexus-probe: luk en side task med et bevis — i DENNE proces.
+
+        Målt 2/12-2026: opgaven oprettes i harness-subprocessen (isoleret
+        `HOME`), så testprocessen kan ikke lukke den — den peger på den
+        levende `~/.jarvis-v2` og får «unknown side_task_id». Proben kalder
+        den SAMME `side_tasks.resolve` som workeren bruger, så det der måles
+        er husets kontrakt og ikke en genvej skrevet til lejligheden.
+        """
+        import json as _json
+
+        from core.services import side_tasks
+
+        svar = side_tasks.resolve(
+            side_task_id, decision="completed", bevis=bevis, lukket_af="jarvis"
+        )
+        return _json.dumps(svar, ensure_ascii=False, default=str)
+
+    TOOL_CAPABILITIES["_nexus_probe_luk_opgave"] = ("chat.read", False)
+
+    @ms.mcp.tool
     def _a2_probe_ejerskab() -> str:
         """A2-probe: ejerskabs-opløsningen pr. samtale — og om den SKELNER."""
         import json as _json

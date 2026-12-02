@@ -1325,3 +1325,30 @@ delegation ceilings enforced at assignment creation.
 
 **Network:** loopback only (`127.0.0.1:8080`, mounted at `/mcp`). No external
 exposure.
+
+## Nexus — local loop complete (2/12-2026)
+
+**Verified in deployment:** both services restarted 21:15:58 CET, after the
+last source write at 21:09:29; the loaded module was read back and carries the
+fail-closed revocation and the read-only inspect envelope.
+
+**Verified end to end through the live transport:** proposal → owner approval
+→ task creation → execution → result read back through `nexus_task_status`,
+with the delivered evidence, the closer's identity, `autonomy_mode="inspect"`
+and the approved hash intact, and no internal storage path in the view.
+
+**Transport options, as documented rather than assumed:**
+
+| Path | Status |
+|---|---|
+| MCP over HTTP (`127.0.0.1:8080/mcp`) | Implemented, verified, loopback only |
+| Secure MCP Tunnel (OpenAI) | Documented outbound-only path; NOT configured, no tunnel, no key |
+| Browser Adapter | Not implemented; no code exists in the repo |
+
+All three would share the same collaboration service, identity contract,
+mandates, object boundaries and version-bound approvals — there is one
+proposal store and there will not be a second. No browser automation of
+private ChatGPT endpoints and no reuse of private session tokens.
+
+**Network:** loopback only. No external exposure, and none will be added
+without a separate approval.

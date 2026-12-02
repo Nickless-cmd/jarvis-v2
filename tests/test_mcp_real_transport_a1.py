@@ -1546,3 +1546,79 @@ def test_nexus_end_to_end_gennem_den_aegte_transport(_http_stak):
     aktorer = [str((e.get("aktor") or {}).get("principal_id") or "") for e in nexus_events]
     assert "external:chatgpt" in aktorer, f"indsendelsen bar ikke principalen: {aktorer}"
     assert "bjorn" in aktorer, f"godkendelsen bar ikke ejeren: {aktorer}"
+
+
+def test_nexus_kredsloebet_lukkes_med_et_faktisk_resultat(_http_stak):
+    """Point 7, sidste halvdel: execution og tilbagelevering — ikke kun overdragelsen.
+
+    Målt 2/12-2026 (Bjørn): `side_task_id` + en godkendt hash er dokumentation
+    for en overdragelse, ikke et udført arbejde. Denne kontrol går hele vejen
+    gennem den ÆGTE transport og læser resultatet tilbage gennem Nexus.
+
+    Udførelsen selv køres af husets eksisterende side-task-worker; her måles
+    den kontrakt den efterlader: opgaven er `inspect`, den lukkes med et bevis,
+    og principalen kan læse BÅDE resultatet og sin egen afgrænsning — men ikke
+    en fremmed opgave.
+    """
+    port, _ws = _http_stak
+    ekstern = _token_for("external_peer", "external:chatgpt")
+    ejer = _token_for("owner", "bjorn")
+
+    indsendt, fejl = _nexus_kald(
+        port, ekstern, "nexus_proposal_submit",
+        {"title": "Laes kode", "prompt": "Laes X og rapportér Y", "rationale": "kredsloeb"},
+    )
+    assert fejl is None, fejl
+    forslag = indsendt["proposal"]
+    pid, phash = forslag["proposal_id"], forslag["payload_hash"]
+
+    # Før overdragelsen findes der ingen opgave — og det siges eksplicit.
+    foer, fejl = _nexus_kald(port, ekstern, "nexus_task_status", {"proposal_id": pid})
+    assert fejl is None, fejl
+    assert foer.get("status") == "ok" and foer.get("task") is None, foer
+    assert "ikke overdraget" in str(foer.get("note") or ""), foer
+
+    overdraget, fejl = _nexus_kald(
+        port, ejer, "nexus_hand_over", {"proposal_id": pid, "expected_hash": phash}
+    )
+    assert fejl is None, fejl
+    opgave_id = overdraget["side_task_id"]
+
+    # Udførelsen: husets egen opgave-lukning med et bevis — kørt i den
+    # proces der EJER lageret. Målt 2/12-2026: testprocessen peger på den
+    # levende `~/.jarvis-v2`, mens harness-subprocessen har isoleret `HOME`,
+    # så et direkte `side_tasks.resolve` herfra svarer «unknown side_task_id».
+    # Proben kalder den SAMME funktion som workeren bruger.
+    lukket, fejl = _nexus_kald(
+        port, ejer, "_nexus_probe_luk_opgave",
+        {"side_task_id": opgave_id, "bevis": "laeste X i kilden og fandt Y paa linje 42"},
+    )
+    assert fejl is None, fejl
+    assert lukket.get("status") == "ok", lukket
+
+    # Tilbageleveringen gennem Nexus — den eksterne principal læser sit eget.
+    st, fejl = _nexus_kald(port, ekstern, "nexus_task_status", {"proposal_id": pid})
+    assert fejl is None, fejl
+    assert st.get("status") == "ok", st
+    assert st["task"]["status"] == "completed", st["task"]
+    assert st["task"]["bevis"] == "laeste X i kilden og fandt Y paa linje 42", st["task"]
+    assert st["task"]["lukket_af"] == "jarvis", st["task"]
+    assert st["task"]["autonomy_mode"] == "inspect", (
+        "opgaven blev ikke afgraenset til read-only execution"
+    )
+    assert st["approved_hash"] == phash, "tilbageleveringen mistede versionsbindingen"
+
+    # Ingen intern lagersti i principalens visning.
+    import json as _json
+
+    raa = _json.dumps(st, ensure_ascii=False)
+    assert "side_tasks.json" not in raa, f"lagersti laekket: {raa[:400]}"
+    assert "original" not in st["task"]["mandat"], "projektionen bar den interne sti"
+
+    # Objektgrænsen er målt i `tests/test_nexus_collaboration.py`
+    # (`test_task_status_er_begraenset_til_egne_forslag`), hvor to principaler
+    # kan deles om ÉT lager. Her kan den ikke måles: registeret lever i
+    # harness-subprocessen, og en mutation i testprocessen rammer en anden
+    # instans — den fremmede principal blev derfor afvist på sit manglende
+    # mandat FØR objektgrænsen blev prøvet. Det er den korrekte adfærd, men
+    # det er ikke det denne kontrol måler.

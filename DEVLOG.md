@@ -3205,3 +3205,45 @@ refused. Fixed by delegating to `security_guard.is_owner`.
 `test_mcp_real_transport_a1.py`.
 
 **Network.** Unchanged: `127.0.0.1:8080`, mounted at `/mcp`. No exposure added.
+
+## Nexus — the loop closes, and the transport question (2/12-2026)
+
+**Deployment verified, not assumed.** `jarvis-api` and `jarvis-runtime` both
+entered active at 21:15:58 CET; the changed files were written 21:09:29. The
+loaded module was then read back in-process: `_revocations` returns `None` on
+an unresolved state, and `allowed_tools_for_origin("side-task-inspect")` no
+longer contains `bash`. The boundaries from `2a2aa7903` are live.
+
+**The vertical slice now ends in a work result.** The previous transport test
+stopped at the hand-over. `test_nexus_kredsloebet_lukkes_med_et_faktisk_resultat`
+continues: submit → owner approval → task creation → execution → read-back
+through `nexus_task_status`, all over real HTTP against the real server. It
+asserts the delivered `bevis`, `lukket_af`, `autonomy_mode == "inspect"`, that
+the approved hash survives to the read-back, and that no storage path appears
+in the collaborator's view.
+
+**Two measurement traps found while writing it, both real:**
+
+1. The task is created in the harness subprocess (isolated `HOME`), so closing
+   it from the pytest process answered `unknown side_task_id` — two different
+   stores, not a product bug. Fixed with `_nexus_probe_luk_opgave`, which calls
+   the same `side_tasks.resolve` the worker uses, inside the process that owns
+   the store.
+2. The object-boundary control could not be measured over the transport: the
+   external register lives in the subprocess, so a principal added in the test
+   process was refused on its missing mandate *before* the object boundary was
+   reached. Correct behaviour, wrong measurement. The boundary stays measured
+   in `test_nexus_collaboration.py`, where two principals can share one store.
+
+**Measured:** 121 green across `test_nexus_collaboration.py`,
+`test_mcp_capabilities.py`, `test_principal_mandate.py` and
+`test_autonomous_tool_policy.py`; 2 green in the Nexus transport controls.
+
+**Transport, verified against OpenAI's documentation (fetched 2/12-2026):**
+Secure MCP Tunnel is outbound-only — `tunnel-client` long-polls
+`api.openai.com:443` and forwards to a private MCP server that needs no public
+listener. It is documented for custom MCP server testing, not public plugin
+distribution. Plan-level access to custom MCP servers in ChatGPT is a separate
+permission from tunnel permissions, and the tunnel must be associated with the
+target ChatGPT workspace, not only a Platform organization. None of this is
+enabled here: no tunnel exists, no key is issued, no network path is opened.

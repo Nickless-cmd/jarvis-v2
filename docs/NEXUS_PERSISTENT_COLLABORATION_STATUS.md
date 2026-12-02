@@ -115,10 +115,58 @@ ranges, dial the validated IP while verifying the hostname). The SDK has no MCP 
 Consequence: event support is entirely the server's job and today the sandbox is not that server (and must not become one: it
 imports nothing from `core` by design). The event surface belongs on the house MCP surface, behind the principal gate.
 
-### 7.2 Built (tested, not yet connected to a transport)
+### 7.2 Built and connected (tested; NOT yet deployed or observed against OpenAI)
 
 `core/services/nexus_events/`: `signing` (byte-identical to the official `standardwebhooks` 1.4.1 library on a pinned vector),
-`callback_guard`, `catalog` (the six requested types), `subscriptions`, `outbox`, `emit`. A new capability `events.subscribe`
-is added to the closed set and to `external:chatgpt` — a deliberate mandate change for the owner to confirm.
-Tests: 125 across six module files, with 26 mutations each turning at least one red. **Not connected:** no JSON-RPC handling of `events/*`, no
-`capabilities.events` announcement, no dispatcher thread, no producer calling `emit`, no inbox fallback.
+`callback_guard`, `catalog` (the six requested types), `subscriptions`, `outbox`, `emit`, `rpc`, `asgi`, `dispatcher`.
+Connected: `/mcp` is mounted as `EventsLayer(mcp_app)` (verified on the real app); the dispatcher thread starts inside the
+`runtime_services_enabled` block. A new capability `events.subscribe` is in the closed set and on `external:chatgpt`
+(approved by the owner 3/12-2026).
+
+**The entry layer** answers `events/list|subscribe|unsubscribe` itself (the SDK rejects them with `-32602` before any handler),
+judging only from the principal the auth layer set on `scope["state"]`; advertises `capabilities.events` in `initialize` only to a
+principal holding `events.subscribe`; and forwards everything else untouched. It was tested in front of a REAL FastMCP app, which found a
+defect in its first version: answering `http.disconnect` right after the body made Starlette cut every SSE response short, for principals the layer
+does not even touch. Fixed (the real `receive` is deferred to) and locked by a byte-identity test. `server/discover` (MCP `2026-07-28`) is deliberately
+not implemented: the SDK does not know it and the client falls back to `initialize`, as it does against the sandbox today.
+
+### 7.3 Not yet done for the first vertical slice
+
+* Deployment, and pointing the private tunnel at the house surface. **The tunnel still forwards to the isolated sandbox.**
+* The first authentic `events/subscribe` from OpenAI through the private transport (the milestone; cannot be started from our side).
+* A Jarvis-side producer that calls `emit` (an owner-only MCP tool or a Jarvis tool; the latter changes his prompt surface and needs a decision).
+* The correlated reply through Nexus, and the state machine produced / queued / delivered / accepted / woken / processed / answered (today we
+  can prove queued and delivered-to-a-callback; "woken" and "answered" need the real client).
+
+## 8. GPT's review of `188587ae8`: verified against code and runtime, then fixed
+
+All three were **reproduced** before any change (reproduction script kept at `docs/audits/data/2026-12-03-nexus-events/repro_nx.py`).
+
+| Finding | Reproduction (before) | Fix | After |
+|---|---|---|---|
+| 1. Secrets not private from creation | The temp file is created `0644` just before `os.replace`; `~/.jarvis-v2` and `state/` are `0775` on CT105, so other users could read it in that window. A `chmod` failure was only a warning. | `state_store.save_json_private`: temp created `0600` with `O_EXCL|O_NOFOLLOW`, `fsync`, replace, **fails closed** (`PrivateStoreError`), temp removed in `finally`; `load_json_private` tightens or refuses a loose file. No backups are made; leftovers are the `.lock` (no content). | temp `0600`; a planted symlink at the temp name is not written through |
+| 2. Rate limit race | 8 processes x 10 events, limit 30: **37 queued** | `outbox.enqueue_event` does de-duplication, rate limit and insert in ONE cross-process critical section | exactly 30 |
+| 3. Dispatcher concurrency | 4 concurrent dispatchers: **148 deliveries of 37 events (111 duplicates)** | Rows are claimed under a lease (`claim_due`); a finisher whose lease was taken over is discarded; the attempt is counted at claim time so a crash loop ends `dead`. Safe with several dispatchers; the single start is tidiness. | 30 deliveries of 30 events, 0 duplicates |
+
+Semantics kept: **at-least-once**, stable `eventId` and identical body across retries and across recovery after a dispatcher crash, fresh
+timestamp and signature each attempt. We do not claim exactly-once: a crash between the subscriber accepting a delivery and us recording it redelivers.
+Tests: real multi-process tests (the race window is widened so a missing lock always shows; two earlier mutants that removed the lock initially
+survived, which is why), crash-mid-delivery, lease expiry, stale finisher, attempts exhaustion. Observation to keep: `~/.jarvis-v2` and `state/` being `0775`
+on CT105 is a house-wide condition; this work does not change it.
+
+## 9. ChatGPT -> Jarvis' inbox (3/12-2026, owner request: "make sure GPT can send to his inbox")
+
+`core/services/nexus_inbox.py` + MCP tools `nexus_inbox_post` and `nexus_inbox_status` (capabilities `message.propose` / `collaboration.read`, declared).
+The post goes through the EXISTING `inbox_state.registrer_kilde`: owner `ukendt`, never `kraever_handling`, never able to start a run, kind `nexus`
+deliberately NOT in `IKKE_GATENDE_KILDETYPER` (that set is re-opened by its source; an external sender must not re-open what Jarvis dismissed).
+The row carries only a labelled, bounded summary; the full text is a `0600` file referenced by `output_sti`. Priority is a label and is capped at
+`normal` for inbox importance. Idempotent per principal+key (same key, different content is refused), rate limited, capped when unprocessed,
+and a registration failure is kept as `delivery_failed` and completed by the retry. 30 tests against a real sqlite inbox, 12 mutations.
+**Deviation from "reuse the existing inbox" for the dedicated Nexus inbox (Jarvis -> ChatGPT):** the existing inbox is a user-keyed provenance
+ledger and cannot address an external principal; that direction stays a Phase C item.
+
+## 10. Recorded, not built
+
+The Central gateway (`central_discover`, `central_read`, `central_message`) and the Nexus observability surface, per
+`docs/superpowers/plans/2026-12-03-nexus-addendum-central-gateway-and-events.md`. Reuse the 20 `/central` read surfaces; never forward
+`/central/command` or an owner token.

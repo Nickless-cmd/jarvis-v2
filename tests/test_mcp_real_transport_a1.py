@@ -118,7 +118,7 @@ def test_tool_discovery_viser_alle_vaerktoejer(_isoleret_mcp):
     navne = sorted(t.name for t in _koer(_ind))
     # Talt fra den autoritative kontrakt, ikke et fast tal: et nyt værktøj der
     # er monteret uden at være deklareret (eller omvendt) skal fejle her.
-    forventet = sorted(n for n in TOOL_CAPABILITIES if not n.startswith("_a"))
+    forventet = sorted(n for n in TOOL_CAPABILITIES if not n.startswith("_"))
     assert navne == forventet, f"monteret != deklareret: {set(navne) ^ set(forventet)}"
 
 
@@ -277,6 +277,9 @@ def test_praecis_fire_vaerktoejer_muterer(_isoleret_mcp):
         "nexus_proposal_submit",
         "nexus_proposal_edit",
         "nexus_hand_over",
+        # En TREDJE klasse (2/12-2026): ChatGPT -> Jarvis' indbakke. Én række som DATA fra en ekstern
+        # afsender (ukendt ejer: kan ikke kræve handling, gate eller starte et run) og en fil.
+        "nexus_inbox_post",
     }
     assert muterende == {
         "jarvis_memory_write",
@@ -496,9 +499,9 @@ def test_http_member_afvises_paa_skrivende_vaerktoej(_http_stak):
     værktøjer, fejl = _koer(_kald)
     from core.services.mcp_capabilities import TOOL_CAPABILITIES
 
-    ægte = [t.name for t in værktøjer if not t.name.startswith("_a")]
+    ægte = [t.name for t in værktøjer if not t.name.startswith("_")]
     # Kataloget er synligt; det er KALDET der afvises. Talt fra kontrakten.
-    assert sorted(ægte) == sorted(n for n in TOOL_CAPABILITIES if not n.startswith("_a")), (
+    assert sorted(ægte) == sorted(n for n in TOOL_CAPABILITIES if not n.startswith("_")), (
         "member skal kunne se kataloget — adgangen gælder kaldet"
     )
     assert fejl is not None, "member fik skriveadgang"

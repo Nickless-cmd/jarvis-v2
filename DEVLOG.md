@@ -1,3 +1,12 @@
+## 2026-12-03 — Nexus: three review findings verified by reproduction before any fix
+
+GPT's static review of `188587ae8` named three risks; each was reproduced first (script kept under `docs/audits/data/2026-12-03-nexus-events/`). Two of my own
+mutation checks initially passed with the cross-process lock REMOVED, which showed the concurrency tests were not measuring the race; the critical window is now widened in
+the tests so a missing lock always shows. Testing the entry layer in front of a real FastMCP app found a defect the fake-transport tests could not: a premature
+`http.disconnect` made Starlette cut every SSE response short. Also found and fixed on the way: two tests on `origin/main` that were red for reasons unrelated to this work
+(`external_peer` missing from an exact role set; a probe tool name filter). 44 other failures (`test_agent_parking`, `test_agent_approvals_route`, `test_agent_contract_view`) appear only
+when run after the `create_app` tests, identically on a clean `origin/main`: an ordering interaction that pre-dates this work and is not fixed here.
+
 ## 2026-12-02 — Nexus: Phase A survey, and a duplicate tunnel client avoided
 
 Surveyed the existing Nexus before building: the tunnel already runs as a hardened systemd unit forwarding to the standalone sandbox, not to the house MCP surface. A second `tunnel-client` profile pointing at the house surface was created during the survey (same tunnel id, same health port 8099 as the live unit) and removed without ever being started: it would have collided with the unit and, worse, offered the full house surface on the sandbox tunnel. Finding to keep: the runtime key lives in three places and must be rotated at the OpenAI platform, then replaced in `/etc/tunnel-client/control-plane.key` and `runtime.json`. See `docs/NEXUS_PERSISTENT_COLLABORATION_STATUS.md`.

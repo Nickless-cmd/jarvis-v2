@@ -42,6 +42,8 @@ def test_alle_vaerktoejer_er_deklarerede() -> None:
         "nexus_proposal_edit",
         "nexus_hand_over",
         "nexus_task_status",
+        "nexus_inbox_post",
+        "nexus_inbox_status",
     }, sorted(nexus)
     assert "jarvis_central_command" in caps.TOOL_CAPABILITIES
     assert "jarvis_central_resolve" in caps.TOOL_CAPABILITIES
@@ -73,8 +75,10 @@ def test_hver_mutation_har_en_skrivende_kapabilitet() -> None:
         # Nexus' forslags-værktøjer skriver til FORSLAGSLAGERET, ikke til
         # runtime. De bærer derfor deres eget suffiks — og `collaboration.approve`
         # er owner-only, så en ekstern principal kan ikke overdrage sit eget.
+        # `message.propose` (2/12-2026) er indbakke-skrivningen: ÉN række i Jarvis' indbakke, som
+        # data fra en ekstern afsender — den kan ikke kræve handling, gate eller starte et run.
         assert kapabilitet.endswith(
-            (".write", ".command", ".run", ".submit", ".edit_own", ".approve")
+            (".write", ".command", ".run", ".submit", ".edit_own", ".approve", ".propose")
         ), f"{navn} muterer men kræver {kapabilitet}"
 
 

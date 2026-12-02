@@ -37,8 +37,8 @@ from pathlib import Path
 ROD = Path(__file__).resolve().parents[1]
 REGISTER = ROD / "docs/persistens/register.json"
 OMRAADER = ("core", "apps/api", "scripts")
-SKRIVERE = ("save_json", "save_json_strict")
-LAESERE = ("load_json",)
+SKRIVERE = ("save_json", "save_json_strict", "save_json_private")
+LAESERE = ("load_json", "load_json_private")
 
 #: Append-only JSONL skrives ikke gennem `save_json` — de åbnes med
 #: `.open("a")`. Uden dette var de usynlige for registret (målt 2/12-2026:

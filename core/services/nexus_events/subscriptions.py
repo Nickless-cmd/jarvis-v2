@@ -22,7 +22,6 @@ import hashlib
 import hmac
 import json
 import logging
-import os
 import secrets
 from datetime import UTC, datetime, timedelta
 from typing import Any, Callable
@@ -71,16 +70,12 @@ def subscription_id(principal_id: str, url: str, name: str, arguments: dict[str,
 
 
 def _load() -> dict[str, dict[str, Any]]:
-    data = state_store.load_json(STORE, {})
+    data = state_store.load_json_private(STORE, {})
     return data if isinstance(data, dict) else {}
 
 
 def _save(data: dict[str, dict[str, Any]]) -> None:
-    state_store.save_json_strict(STORE, data)
-    try:
-        os.chmod(state_store._path(STORE), 0o600)  # holds signing secrets
-    except OSError:  # the chmod is hardening; the durable write above has already succeeded
-        logger.warning("nexus events: could not restrict the subscription store to its owner")
+    state_store.save_json_private(STORE, data)  # holds signing secrets: created 0600, fails closed
 
 
 def _authorize(mandate: dict[str, Any] | None, defn: catalog.EventDef) -> None:

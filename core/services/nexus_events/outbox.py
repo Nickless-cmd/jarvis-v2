@@ -1,22 +1,37 @@
-"""The durable Nexus event outbox: at-least-once webhook delivery with retry and de-duplication.
+"""The durable Nexus event outbox: at-least-once webhook delivery with retry, de-duplication and leases.
 
-One record per (event, subscription), keyed ``<eventId>:<subscriptionId>``. The key is the de-duplication:
-enqueueing the same event for the same subscription twice is a no-op, and the ``eventId`` is unchanged across
-every retry (it is the ``webhook-id`` the receiver de-duplicates on). The BODY is serialised once at enqueue
-time, so every attempt signs identical bytes with a fresh timestamp.
+ATOMIC CONTRACT (the reason this file is shaped as it is)
+Every state change happens inside ONE cross-process critical section (``state_store.med_laas`` over this
+store). In particular, ``enqueue_event`` performs the de-duplication check, the rate-limit check and the insert
+under the SAME lock. Measured 3/12-2026 against the earlier shape (check first, enqueue later): 8 processes
+emitting 80 events against a limit of 30 queued 37, and 4 concurrent dispatchers made 148 deliveries of 37
+events. Both were reproduced before this was changed.
 
-Response handling follows the specification: 2xx delivered; 410 and 413 are permanent (no retry, and 410
-also removes the subscription); everything else, including redirects and network errors, is retried with
-exponential backoff and a bounded number of attempts before the record is marked ``dead`` and kept for
-inspection. Before EVERY attempt the principal's mandate and the callback address are re-validated, so a
-revoked principal or a callback that now resolves to an internal address stops delivery rather than being
-trusted from subscription time.
+DELIVERY CLAIMS
+A dispatcher does not read a due row and then act on it. ``claim_due`` takes rows under the lock and stamps each
+with ``lease_until`` and ``claimed_by``; a row with a live lease is invisible to every other dispatcher. The
+lease is the crash recovery: a dispatcher that dies mid-delivery leaves a row whose lease simply expires, and the
+next claim redelivers it with the SAME ``eventId`` and the SAME body (a fresh timestamp and signature). A
+finisher whose lease was taken over is ignored, so a slow dispatcher can never overwrite the outcome of the one
+that recovered its row. The attempt is counted at CLAIM time, so a delivery that keeps crashing the dispatcher
+reaches ``dead`` instead of looping for ever.
+
+WHAT THIS DOES AND DOES NOT PROMISE
+At-least-once, never exactly-once: a crash between the subscriber accepting a delivery and us recording it
+causes a redelivery with the same ``eventId``, which is what the receiver de-duplicates on. Concurrent
+dispatchers do not deliver the same row twice while a lease is live.
+
+RESPONSES (specification): 2xx delivered; 410 and 413 permanent (410 also removes the subscription); everything
+else, redirects and network errors included, is retried with exponential backoff and bounded attempts, then
+``dead`` and kept for inspection. Before EVERY attempt the principal's mandate and the callback address are
+re-validated.
 """
 from __future__ import annotations
 
 import logging
 import os
 import time
+import uuid
 from typing import Any, Callable
 
 from core.runtime import state_store
@@ -28,119 +43,156 @@ STORE = "nexus_event_outbox"
 #: Seconds to wait after attempt N (1-based) fails. Six attempts, then ``dead``.
 BACKOFF_SECONDS = (10, 30, 120, 600, 3600, 21600)
 MAX_ATTEMPTS = len(BACKOFF_SECONDS)
+#: A claim lasts longer than the longest possible delivery (10 s timeout) with generous margin.
+LEASE_SECONDS = 120
 RETAIN_FINISHED_SECONDS = 3 * 24 * 3600
 MAX_BODY_BYTES = 256 * 1024 - 1024  # the specification's 256 KiB, with room for headers
 
 
 def _load() -> dict[str, dict[str, Any]]:
-    data = state_store.load_json(STORE, {})
+    data = state_store.load_json_private(STORE, {})
     return data if isinstance(data, dict) else {}
 
 
 def _save(data: dict[str, dict[str, Any]]) -> None:
-    state_store.save_json_strict(STORE, data)
-    try:
-        os.chmod(state_store._path(STORE), 0o600)
-    except OSError:  # hardening only; the durable write has already succeeded
-        logger.warning("nexus events: could not restrict the outbox to its owner")
+    state_store.save_json_private(STORE, data)  # bodies are event data for one principal: private, and fail closed
 
 
 def record_key(event_id: str, sub_id: str) -> str:
     return f"{event_id}:{sub_id}"
 
 
-def enqueue(*, event_id: str, subscription_id: str, principal_id: str, body: str, now: float | None = None) -> bool:
-    """Add a delivery. Returns False when it was already there (de-duplicated) or too large."""
+def new_owner() -> str:
+    """A claim identity unique to this dispatcher call: process and a random part."""
+    return f"{os.getpid()}:{uuid.uuid4().hex[:8]}"
+
+
+# ----------------------------------------------------------------------------------------------- enqueue
+def enqueue_event(*, event_id: str, event_name: str, principal_id: str, subscription_ids: list[str], body: str,
+                  rate_limit: int, rate_window: int, now: float | None = None) -> dict[str, Any]:
+    """De-duplicate, rate-limit and insert one event for every matching subscription, ATOMICALLY.
+
+    Returns ``{"status": queued | duplicate | suppressed | too_large | no_subscription, "queued": n}``.
+    """
     if len(body.encode()) > MAX_BODY_BYTES:
-        return False
+        return {"status": "too_large", "queued": 0}
     ts = time.time() if now is None else now
-    key = record_key(event_id, subscription_id)
     with state_store.med_laas(STORE):
         data = _load()
-        if key in data:
-            return False
+        if any(r.get("event_id") == event_id for r in data.values()):
+            return {"status": "duplicate", "queued": 0}
+        if not subscription_ids:
+            return {"status": "no_subscription", "queued": 0}
+        recent = {r["event_id"] for r in data.values()
+                  if r.get("principal_id") == principal_id and r.get("event_name") == event_name
+                  and ts - float(r.get("created_at", 0)) <= rate_window}
+        if len(recent) >= rate_limit:
+            return {"status": "suppressed", "queued": 0}
         data = {k: v for k, v in data.items()
                 if not (v.get("state") in ("delivered", "dead") and ts - float(v.get("finished_at", ts)) > RETAIN_FINISHED_SECONDS)}
-        data[key] = {"key": key, "event_id": event_id, "subscription_id": subscription_id, "principal_id": principal_id,
-                     "body": body, "state": "pending", "attempts": 0, "next_attempt_at": ts, "created_at": ts,
-                     "last_status": None, "last_error": ""}
+        for sub_id in subscription_ids:
+            key = record_key(event_id, sub_id)
+            data[key] = {"key": key, "event_id": event_id, "event_name": event_name, "subscription_id": sub_id,
+                         "principal_id": principal_id, "body": body, "state": "pending", "attempts": 0,
+                         "next_attempt_at": ts, "created_at": ts, "lease_until": 0.0, "claimed_by": "",
+                         "last_status": None, "last_error": ""}
+        _save(data)
+    return {"status": "queued", "queued": len(subscription_ids)}
+
+
+# ------------------------------------------------------------------------------------------------ claims
+def claim_due(*, owner: str, now: float | None = None, limit: int = 20, lease_seconds: int = LEASE_SECONDS) -> list[dict[str, Any]]:
+    """Take up to ``limit`` due rows under a lease. A row another dispatcher holds a live lease on is skipped."""
+    ts = time.time() if now is None else now
+    claimed: list[dict[str, Any]] = []
+    with state_store.med_laas(STORE):
+        data = _load()
+        rows = sorted((r for r in data.values() if r.get("state") == "pending"
+                       and float(r.get("next_attempt_at", 0)) <= ts and float(r.get("lease_until", 0)) <= ts),
+                      key=lambda r: float(r.get("next_attempt_at", 0)))
+        for row in rows[:limit]:
+            if int(row["attempts"]) >= MAX_ATTEMPTS:  # kept crashing its dispatchers: stop, do not loop for ever
+                row.update(state="dead", finished_at=ts, lease_until=0.0, claimed_by="", last_error="attempts_exhausted")
+                continue
+            row.update(attempts=int(row["attempts"]) + 1, lease_until=ts + lease_seconds, claimed_by=owner)
+            claimed.append(dict(row))
+        if rows:
+            _save(data)
+    return claimed
+
+
+def _finish(row: dict[str, Any], owner: str, **fields: Any) -> bool:
+    """Record an outcome, but only if this dispatcher still holds the row. Returns whether it was applied."""
+    with state_store.med_laas(STORE):
+        data = _load()
+        current = data.get(row["key"])
+        if current is None or current.get("claimed_by") != owner:
+            logger.warning("nexus outbox: %s was taken over; this dispatcher's outcome is discarded", row["key"])
+            return False
+        current.update(fields)
+        current.update(lease_until=0.0, claimed_by="")
         _save(data)
     return True
 
 
-def due(now: float | None = None, limit: int = 20) -> list[dict[str, Any]]:
-    ts = time.time() if now is None else now
-    rows = [r for r in _load().values() if r.get("state") == "pending" and float(r.get("next_attempt_at", 0)) <= ts]
-    return sorted(rows, key=lambda r: float(r.get("next_attempt_at", 0)))[:limit]
-
-
-def _finish(key: str, **fields: Any) -> None:
-    with state_store.med_laas(STORE):
-        data = _load()
-        if key in data:
-            data[key].update(fields)
-            _save(data)
-
-
-def _record_failure(row: dict[str, Any], ts: float, status: int | None, error: str) -> str:
-    attempts = int(row["attempts"]) + 1
+def _fail(row: dict[str, Any], owner: str, ts: float, status: int | None, error: str) -> str:
+    attempts = int(row["attempts"])  # already counted at claim time
     if attempts >= MAX_ATTEMPTS:
-        _finish(row["key"], attempts=attempts, state="dead", finished_at=ts, last_status=status, last_error=error)
+        _finish(row, owner, state="dead", finished_at=ts, last_status=status, last_error=error)
         return "dead"
-    _finish(row["key"], attempts=attempts, next_attempt_at=ts + BACKOFF_SECONDS[attempts - 1],
-            last_status=status, last_error=error)
+    _finish(row, owner, next_attempt_at=ts + BACKOFF_SECONDS[attempts - 1], last_status=status, last_error=error)
     return "retry"
 
 
-def deliver_one(row: dict[str, Any], *, post: Callable[..., tuple[int, bytes]] = callback_guard.post_pinned,
-                resolver: Callable[..., Any] | None = None, now: float | None = None) -> str:
-    """Attempt one delivery. Returns delivered | retry | dead | dropped."""
+def deliver_claimed(row: dict[str, Any], owner: str, *, post: Callable[..., tuple[int, bytes]] = callback_guard.post_pinned,
+                    resolver: Callable[..., Any] | None = None, now: float | None = None) -> str:
+    """Attempt one delivery of a row this dispatcher has claimed. Returns delivered | retry | dead | dropped."""
     ts = time.time() if now is None else now
     sub = subscriptions.get(row["subscription_id"])
     if sub is None or sub.get("status") != "active":
-        _finish(row["key"], state="dead", finished_at=ts, last_error="subscription_gone")
+        _finish(row, owner, state="dead", finished_at=ts, last_error="subscription_gone")
         return "dropped"
     from core.services import nexus_collaboration as nx  # imported late: nexus_collaboration is large and imports the house
 
     if nx.resolve_external(row["principal_id"]) is None:
         # Revoked or unknown principal: stop and revoke the subscription instead of delivering on stale authority.
         subscriptions.remove(row["subscription_id"])
-        _finish(row["key"], state="dead", finished_at=ts, last_error="principal_revoked")
+        _finish(row, owner, state="dead", finished_at=ts, last_error="principal_revoked")
         return "dropped"
     if str(sub.get("refresh_before", "")) <= time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(ts)):
-        _finish(row["key"], state="dead", finished_at=ts, last_error="subscription_expired")
+        _finish(row, owner, state="dead", finished_at=ts, last_error="subscription_expired")
         return "dropped"
     try:
         target = callback_guard.validate_callback(sub["url"], **({"resolver": resolver} if resolver else {}))
     except callback_guard.CallbackRefused as exc:  # recorded on the record and retried, so a changed DNS answer is not lost
-        return _record_failure(row, ts, None, f"callback_refused:{exc.reason}")
+        return _fail(row, owner, ts, None, f"callback_refused:{exc.reason}")
     body = row["body"].encode()
     headers = signing.headers_for(sub["secret"], row["event_id"], body, subscription_id=sub["id"], now=ts)
     try:
         status, _ = post(target, headers, body)
     except OSError as exc:  # timeouts, refused connections and TLS failures are all retryable
-        return _record_failure(row, ts, None, f"network:{type(exc).__name__}")
+        return _fail(row, owner, ts, None, f"network:{type(exc).__name__}")
     if 200 <= status < 300:
-        _finish(row["key"], state="delivered", finished_at=ts, attempts=int(row["attempts"]) + 1, last_status=status)
+        _finish(row, owner, state="delivered", finished_at=ts, last_status=status)
         return "delivered"
     if status == 410:
         subscriptions.remove(sub["id"])
-        _finish(row["key"], state="dead", finished_at=ts, attempts=int(row["attempts"]) + 1, last_status=status,
-                last_error="subscriber_gone")
+        _finish(row, owner, state="dead", finished_at=ts, last_status=status, last_error="subscriber_gone")
         return "dead"
     if status == 413:
-        _finish(row["key"], state="dead", finished_at=ts, attempts=int(row["attempts"]) + 1, last_status=status,
-                last_error="payload_too_large")
+        _finish(row, owner, state="dead", finished_at=ts, last_status=status, last_error="payload_too_large")
         return "dead"
-    return _record_failure(row, ts, status, f"http_{status}")
+    return _fail(row, owner, ts, status, f"http_{status}")
 
 
 def dispatch_due(*, post: Callable[..., tuple[int, bytes]] = callback_guard.post_pinned,
-                 resolver: Callable[..., Any] | None = None, now: float | None = None, limit: int = 20) -> dict[str, int]:
-    """Attempt every due delivery once. Safe to call from any process; each record is attempted under its own state."""
+                 resolver: Callable[..., Any] | None = None, now: float | None = None, limit: int = 20,
+                 owner: str | None = None) -> dict[str, int]:
+    """Claim and attempt every due delivery once. Safe to call from any number of processes at once."""
+    who = owner or new_owner()
     tally: dict[str, int] = {"delivered": 0, "retry": 0, "dead": 0, "dropped": 0}
-    for row in due(now, limit):
-        tally[deliver_one(row, post=post, resolver=resolver, now=now)] += 1
+    for row in claim_due(owner=who, now=now, limit=limit):
+        tally[deliver_claimed(row, who, post=post, resolver=resolver, now=now)] += 1
     return tally
 
 
@@ -151,4 +203,5 @@ def snapshot() -> dict[str, Any]:
     for r in rows:
         by_state[r.get("state", "?")] = by_state.get(r.get("state", "?"), 0) + 1
     oldest = min((float(r["created_at"]) for r in rows if r.get("state") == "pending"), default=None)
-    return {"total": len(rows), "by_state": by_state, "oldest_pending_at": oldest}
+    leased = sum(1 for r in rows if r.get("state") == "pending" and float(r.get("lease_until", 0)) > time.time())
+    return {"total": len(rows), "by_state": by_state, "oldest_pending_at": oldest, "leased": leased}

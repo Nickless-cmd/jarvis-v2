@@ -133,7 +133,9 @@ def test_der_findes_ingen_peer_rolle():
     from core.identity.household import VALID_ROLES
 
     assert "peer" not in VALID_ROLES
-    assert VALID_ROLES == {"owner", "partner", "member", "guest"}
+    # `external_peer` is the Nexus role (2/12-2026): it grants ZERO capabilities by itself, every call is judged from the
+    # principal's mandate. It is not a "peer" in the sense the assertion above rules out (a trusted, house-internal one).
+    assert VALID_ROLES == {"owner", "partner", "member", "guest", "external_peer"}
 
 
 def test_require_owner_findes_men_bruges_ikke_paa_mcp():

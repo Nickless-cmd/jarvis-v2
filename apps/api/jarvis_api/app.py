@@ -407,6 +407,13 @@ def create_app() -> FastAPI:
                 logger.info("approval outbox dispatcher started")
             except Exception as _exc:
                 logger.warning("approval outbox dispatcher start failed: %s", _exc)
+            try:
+                from core.services.nexus_events.dispatcher import start_dispatcher
+
+                start_dispatcher()
+                logger.info("nexus events dispatcher started")
+            except Exception as _exc:
+                logger.warning("nexus events dispatcher start failed: %s", _exc)
             # Vækninger fyres af en dedikeret tråd (12/11-2026), ikke kun af 60 s-jobbet
             # via jobkøen: målt 3-59 s for sent (median 32 s). Jobbet er sikkerhedsnet.
             try:
@@ -1186,7 +1193,11 @@ def create_app() -> FastAPI:
     app.include_router(internal_errors_router)  # Fase 0: canonical error reporter (loopback)
     app.include_router(internal_run_stream_router)
     app.include_router(routines_router)
-    app.mount("/mcp", mcp_app)
+    # MCP Events (2/12-2026): the entry layer answers events/* and advertises `events` to a principal that holds the
+    # mandate, and forwards everything else untouched. `mcp_app` itself (its lifespan) is still the wrapped app.
+    from core.services.nexus_events.asgi import EventsLayer
+
+    app.mount("/mcp", EventsLayer(mcp_app))
 
     # Last route: API endpoints keep precedence over the web renderer.
     _ui_dist = ui_build_dir(Path(__file__).resolve().parents[3])

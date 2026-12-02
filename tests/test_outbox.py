@@ -1,15 +1,16 @@
 """Nexus MCP Events: durable delivery with retry, de-duplication and revocation."""
 from __future__ import annotations
 
-import sys
-from pathlib import Path
-
 import json
+import os
+import sys
+import time
+from pathlib import Path
 
 import pytest
 
 from core.services import nexus_collaboration as nx
-from core.services.nexus_events import outbox, subscriptions
+from core.services.nexus_events import emit, outbox, subscriptions
 sys.path.insert(0, str(Path(__file__).resolve().parent))  # tests/ is not a package: share the fixtures by path
 from nexus_events_support import (  # noqa: E402,F401  (isolated_state is an autouse fixture)
     INTERNAL, OTHER_SECRET, PUBLIC, SECRET, T0, URL, Receiver, _queued, isolated_state, mandate, params, payload, subscribe)
@@ -113,3 +114,106 @@ def test_snapshot_counts_states_without_exposing_bodies_or_secrets():
     snap = outbox.snapshot()
     assert snap["total"] == 1 and snap["by_state"] == {"delivered": 1} and snap["oldest_pending_at"] is None
     assert SECRET not in json.dumps(snap) and "cor_1" not in json.dumps(snap)
+
+
+# --------------------------------------------------------------------- leases, crashes and concurrent dispatchers
+# Measured 3/12-2026 on the earlier shape (read a due row, deliver, write): 4 concurrent dispatchers made 148
+# deliveries of 37 events. At-least-once is the contract; avoidable duplicates are a defect.
+
+def _events(n):
+    subscribe(arguments={})
+    for i in range(n):
+        emit.emit("nexus.message.created", "external:chatgpt", payload(message_id=f"m{i}"), dedupe_key=f"e{i}", now=T0)
+
+
+def test_concurrent_dispatchers_in_separate_processes_deliver_each_event_exactly_once(tmp_path, monkeypatch):
+    import multiprocessing
+
+    _events(20)
+    real_load = outbox._load
+
+    def slow_load():  # widen the claim window so a missing lock always shows (mutation-checked)
+        data = real_load()
+        time.sleep(0.01)
+        return data
+    monkeypatch.setattr(outbox, "_load", slow_load)
+    log = tmp_path / "delivered.log"
+
+    def counting_post(target, headers, body):
+        time.sleep(0.02)  # a real delivery takes time: this is the window the old shape lost in
+        with open(log, "a") as handle:
+            handle.write(headers["webhook-id"] + "\n")
+        return 200, b""
+
+    def dispatcher(i):
+        outbox.dispatch_due(post=counting_post, resolver=PUBLIC, limit=100)
+    ctx = multiprocessing.get_context("fork")
+    procs = [ctx.Process(target=dispatcher, args=(i,)) for i in range(4)]
+    [p.start() for p in procs]
+    [p.join(timeout=60) for p in procs]
+    ids = log.read_text().split()
+    assert len(ids) == 20 and len(set(ids)) == 20, f"{len(ids)} deliveries of {len(set(ids))} events"
+    assert {r["state"] for r in outbox._load().values()} == {"delivered"}
+
+
+def test_a_live_lease_hides_the_row_from_every_other_dispatcher_and_an_expired_one_does_not():
+    _events(1)
+    first = outbox.claim_due(owner="a", now=T0)
+    assert len(first) == 1 and first[0]["attempts"] == 1
+    assert outbox.claim_due(owner="b", now=T0 + 1) == []                              # still leased
+    assert outbox.claim_due(owner="b", now=T0 + outbox.LEASE_SECONDS - 1) == []
+    again = outbox.claim_due(owner="b", now=T0 + outbox.LEASE_SECONDS + 1)           # lease over: recoverable
+    assert len(again) == 1 and again[0]["attempts"] == 2 and again[0]["event_id"] == first[0]["event_id"]
+
+
+def test_a_dispatcher_that_dies_mid_delivery_leaves_a_row_another_recovers_with_the_same_event_identity():
+    import multiprocessing
+
+    rx = Receiver()
+    subscribe(rx, arguments={})
+    emit.emit("nexus.message.created", "external:chatgpt", payload(), dedupe_key="crash", now=T0)
+    before = next(iter(outbox._load().values()))
+
+    def dies_after_claiming(i):
+        outbox.claim_due(owner="doomed", now=T0)
+        os._exit(0)  # the process vanishes between the claim and any outcome being recorded
+    ctx = multiprocessing.get_context("fork")
+    child = ctx.Process(target=dies_after_claiming, args=(0,))
+    child.start()
+    child.join(timeout=30)
+
+    assert outbox.dispatch_due(post=rx, resolver=PUBLIC, now=T0 + 5)["delivered"] == 0   # the dead one's lease still holds
+    assert outbox.dispatch_due(post=rx, resolver=PUBLIC, now=T0 + outbox.LEASE_SECONDS + 1)["delivered"] == 1
+    after = next(iter(outbox._load().values()))
+    assert (after["event_id"], after["body"], after["state"], after["attempts"]) == (before["event_id"], before["body"], "delivered", 2)
+    assert rx.deliveries[-1]["headers"]["webhook-id"] == before["event_id"] and rx.deliveries[-1]["verified"] is True
+
+
+def test_a_slow_dispatcher_whose_lease_was_taken_over_cannot_overwrite_the_recovered_outcome():
+    rx = Receiver()
+    subscribe(rx, arguments={})
+    emit.emit("nexus.message.created", "external:chatgpt", payload(), dedupe_key="slow", now=T0)
+    slow = outbox.claim_due(owner="slow", now=T0)[0]
+    later = T0 + outbox.LEASE_SECONDS + 1
+    assert outbox.dispatch_due(post=rx, resolver=PUBLIC, now=later, owner="fast")["delivered"] == 1
+    failing = Receiver(status=500)
+    assert outbox.deliver_claimed(slow, "slow", post=failing, resolver=PUBLIC, now=later + 1) == "retry"
+    row = next(iter(outbox._load().values()))
+    assert (row["state"], row["last_status"], row["claimed_by"]) == ("delivered", 200, "")   # the late "500" was discarded
+
+
+def test_a_row_that_keeps_killing_its_dispatchers_ends_dead_instead_of_looping_for_ever():
+    _events(1)
+    clock = T0
+    for _ in range(outbox.MAX_ATTEMPTS):
+        assert len(outbox.claim_due(owner="doomed", now=clock)) == 1
+        clock += outbox.LEASE_SECONDS + 1
+    assert outbox.claim_due(owner="doomed", now=clock) == []
+    row = next(iter(outbox._load().values()))
+    assert (row["state"], row["last_error"], row["attempts"]) == ("dead", "attempts_exhausted", outbox.MAX_ATTEMPTS)
+
+
+def test_the_snapshot_counts_live_leases():
+    _events(2)
+    outbox.claim_due(owner="a", now=time.time(), limit=1)
+    assert outbox.snapshot()["leased"] == 1

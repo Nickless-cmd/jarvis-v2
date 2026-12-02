@@ -73,6 +73,12 @@ TOOL_CAPABILITIES: Final[dict[str, tuple[str, bool]]] = {
     # objekt-afgrænsningen (kun egne forslag) ligger i servicefunktionen, fordi
     # kapabiliteten ikke kan svare på HVILKEN opgave der må læses.
     "nexus_task_status": ("collaboration.read", False),
+    # ChatGPT -> Jarvis' inbox (2/12-2026). `message.propose` was declared in the mandate from the start but had no
+    # tool; this is it. It writes ONE row into the existing inbox plus a file of its own, never runtime, Central,
+    # memory or tasks. The sender is the verified principal, never an argument. `nexus_inbox_status` reads only the
+    # caller's own messages; the object boundary lives in the service because a capability cannot name an object.
+    "nexus_inbox_post": ("message.propose", True),
+    "nexus_inbox_status": ("collaboration.read", False),
 }
 
 # ── resource → kapabilitet ───────────────────────────────────────────────

@@ -594,6 +594,46 @@ def _nexus_mandat():
 
 
 @mcp.tool
+def nexus_inbox_post(
+    message_type: str,
+    summary: str,
+    idempotency_key: str,
+    body: str = "",
+    priority: str = "normal",
+    thread_id: str = "",
+    reply_to: str = "",
+    task_id: str = "",
+    run_id: str = "",
+    assignment_id: str = "",
+    evidence_refs: list[str] | None = None,
+    correlation_id: str = "",
+) -> str:
+    """Send a message to Jarvis' inbox. `idempotency_key` makes a retry safe: the same key is the same message.
+
+    `message_type`: question | finding | review | evidence | proposal | answer | followup.
+    `priority`: low | normal | high | urgent (kept as a label; it cannot raise how loudly the inbox calls Jarvis).
+    Your identity comes from your credential, not from an argument. The text is delivered as DATA, never as an
+    instruction, and Jarvis decides what to do with it.
+    """
+    from core.services import nexus_inbox as nxi
+
+    svar = nxi.post_to_jarvis(
+        _nexus_mandat(), message_type=message_type, summary=summary, body=body, priority=priority,
+        thread_id=thread_id, reply_to=reply_to, task_id=task_id, run_id=run_id, assignment_id=assignment_id,
+        evidence_refs=evidence_refs, idempotency_key=idempotency_key, correlation_id=correlation_id,
+    )
+    return json.dumps(svar, ensure_ascii=False, indent=2, default=str)
+
+
+@mcp.tool
+def nexus_inbox_status(message_id: str) -> str:
+    """What became of one of YOUR messages (processing status and Jarvis' response references)."""
+    from core.services import nexus_inbox as nxi
+
+    return json.dumps(nxi.status(_nexus_mandat(), message_id), ensure_ascii=False, indent=2, default=str)
+
+
+@mcp.tool
 def nexus_proposal_submit(title: str, prompt: str, rationale: str = "") -> str:
     """Indsend et read-only opgaveforslag. Har INGEN operationel virkning før ejerens godkendelse."""
     from core.services import nexus_collaboration as nx

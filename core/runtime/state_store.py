@@ -140,8 +140,66 @@ def save_json_strict(name: str, data: Any) -> None:
     finally:
         try:
             tmp.unlink(missing_ok=True)
-        except OSError:
+        except OSError:  # a temp file that cannot be removed was created 0600, so leaving it exposes nothing
             pass
+
+
+class PrivateStoreError(RuntimeError):
+    """A private state file could not be written or is not private. Never carries the content."""
+
+
+def save_json_private(name: str, data: Any) -> None:
+    """Atomically persist JSON that must never be readable by anyone but the owner. FAILS CLOSED.
+
+    ``save_json_strict`` creates its temporary file with the process umask (0644 here) and the caller chmods
+    afterwards, which leaves a window in which a secret is world-readable (measured 3/12-2026: the temp file is
+    0644 just before ``os.replace``, and ``~/.jarvis-v2/state`` is 0775 on CT105). Here the temporary file is
+    CREATED with mode 0600 by ``os.open(O_EXCL)`` in the destination directory, so there is no moment at which
+    it is wider; ``os.replace`` carries that mode to the final name. Any failure removes the temporary file and
+    raises: a secret that could not be stored privately is not stored at all.
+
+    No backup or ``.bak`` copy is made. The only other files are the temporary (removed in ``finally``) and the
+    ``.lock`` written by :func:`med_laas`, which holds no content.
+    """
+    p = _path(name)
+    p.parent.mkdir(parents=True, exist_ok=True)
+    tmp = p.with_suffix(p.suffix + f".{os.getpid()}.{threading.get_ident()}.priv")
+    payload = json.dumps(data, ensure_ascii=False, default=str).encode("utf-8")
+    fd = -1
+    try:
+        fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0), 0o600)
+        with os.fdopen(fd, "wb") as handle:
+            fd = -1
+            handle.write(payload)
+            handle.flush()
+            os.fsync(handle.fileno())
+        os.replace(tmp, p)
+    except OSError as exc:
+        raise PrivateStoreError(f"could not store {name} privately: {type(exc).__name__}") from exc
+    finally:
+        if fd != -1:
+            os.close(fd)
+        try:
+            tmp.unlink(missing_ok=True)
+        except OSError:  # nothing more can be done about a temp file that cannot be removed; it was created 0600
+            pass
+
+
+def load_json_private(name: str, default: Any) -> Any:
+    """Read a private store, refusing to trust one that is not private: a file readable by group or others is
+    tightened to 0600, and if that is not possible the read fails rather than returning a possibly exposed secret."""
+    p = _path(name)
+    try:
+        mode = p.stat().st_mode & 0o777
+    except FileNotFoundError:  # no such store yet: the caller's default IS the answer, not an error
+        return default
+    if mode & 0o077:
+        try:
+            os.chmod(p, 0o600)
+        except OSError as exc:
+            raise PrivateStoreError(f"{name} is readable by others and could not be restricted") from exc
+        logger.warning("state_store: %s was mode %o and has been restricted to 0600", name, mode)
+    return load_json(name, default)
 
 
 @contextmanager

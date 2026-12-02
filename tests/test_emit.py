@@ -5,6 +5,8 @@ import sys
 from pathlib import Path
 
 
+import time
+
 import pytest
 
 from core.services.nexus_events import emit, outbox
@@ -64,3 +66,64 @@ def test_a_flood_is_suppressed_and_a_priority_ping_is_limited_far_more_tightly()
 
 # ------------------------------------------------------------------------------ delivery
 
+
+
+# ---------------------------------------------------------------- concurrency across REAL processes
+# Measured 3/12-2026 on the earlier shape (check first, enqueue later): 8 processes x 10 events against a limit of
+# 30 queued 37. These tests keep that reproduction alive.
+
+def _widen_the_race(monkeypatch):
+    """Make the read-modify-write window long enough that a missing lock ALWAYS shows. Without this the window is a
+    few microseconds and the tests passed even with the lock removed (mutation-checked 3/12-2026)."""
+    real = outbox._load
+
+    def slow():
+        data = real()
+        time.sleep(0.01)
+        return data
+    monkeypatch.setattr(outbox, "_load", slow)
+
+
+def _in_processes(count, target):
+    import multiprocessing
+
+    ctx = multiprocessing.get_context("fork")  # the children inherit the patched state directory and the subscription
+    procs = [ctx.Process(target=target, args=(i,)) for i in range(count)]
+    [p.start() for p in procs]
+    [p.join(timeout=60) for p in procs]
+    assert all(p.exitcode == 0 for p in procs), [p.exitcode for p in procs]
+
+
+def test_concurrent_emissions_in_separate_processes_never_exceed_the_rate_limit(monkeypatch):
+    subscribe(arguments={})
+    _widen_the_race(monkeypatch)
+
+    def worker(i):
+        for j in range(10):
+            emit.emit("nexus.message.created", "external:chatgpt", payload(message_id=f"m{i}-{j}"), dedupe_key=f"k{i}-{j}")
+    _in_processes(8, worker)
+    queued = {r["event_id"] for r in outbox._load().values()}
+    assert len(queued) == emit.RATE_LIMIT, f"{len(queued)} events queued against a limit of {emit.RATE_LIMIT}"
+
+
+def test_concurrent_emissions_of_one_dedupe_key_queue_exactly_one_delivery(monkeypatch):
+    subscribe(arguments={})
+    _widen_the_race(monkeypatch)
+
+    def worker(i):
+        emit.emit("nexus.message.created", "external:chatgpt", payload(), dedupe_key="the-same-event")
+    _in_processes(8, worker)
+    rows = list(outbox._load().values())
+    assert len(rows) == 1 and rows[0]["event_id"] == emit.event_id_for("the-same-event")
+
+
+def test_a_failed_privately_stored_outbox_surfaces_instead_of_being_swallowed(monkeypatch):
+    from core.runtime.state_store import PrivateStoreError
+
+    subscribe(arguments={})
+
+    def boom(*a, **k):
+        raise PrivateStoreError("disk full")
+    monkeypatch.setattr(outbox.state_store, "save_json_private", boom)
+    with pytest.raises(PrivateStoreError):
+        emit.emit("nexus.message.created", "external:chatgpt", payload(), dedupe_key="x", now=T0)

@@ -1,3 +1,13 @@
+## 2026-12-03 — Nexus MCP Events connected; GPT's three review findings reproduced and fixed; ChatGPT -> Jarvis inbox
+
+**Implemented and tested (not deployed, not observed against OpenAI):** the entry layer (`/mcp` is mounted as `EventsLayer`), the dispatcher thread, `rpc`,
+and `nexus_inbox` + tools `nexus_inbox_post`/`nexus_inbox_status`. `events.subscribe` is on `external:chatgpt` (owner-approved). **Statically verified:** the
+house surface now mounts through the layer (checked on `create_app()`). **Reproduced then fixed (GPT's review of `188587ae8`):** secrets were created 0644 before
+the replace (state dirs are 0775 on CT105); 8 processes queued 37 events against a limit of 30; 4 dispatchers made 148 deliveries of 37 events. After: temp 0600 and
+fail-closed; exactly 30; 30 deliveries, 0 duplicates. At-least-once is kept; exactly-once is NOT claimed. A defect found by testing the layer in front of a real FastMCP app
+(it cut every SSE response short) was fixed. **Not done:** first authentic `events/subscribe` from OpenAI (the tunnel still forwards to the sandbox), a Jarvis-side producer,
+the Central gateway and the Nexus observability surface (recorded in the addendum). Details: `docs/NEXUS_PERSISTENT_COLLABORATION_STATUS.md` §7-§10.
+
 ## 2026-12-02 — Nexus persistent collaboration: spec preserved, Phase A survey (not built)
 
 Bjørn's specification (26 sections, phases A–F) is stored verbatim in `docs/superpowers/plans/2026-12-02-nexus-persistent-external-collaboration.md`; side task `side-5fdee63d5b` is truncated at 12,000 characters. **Implemented/observed:** the sandbox transport (`tunnel-client.service`, hardened, stdio sandbox) has served ChatGPT calls since 22:02 CET, and the audit trail `calls.jsonl` matches the client journal (a fresh read followed by a correlated write was observed once). **Not built:** every read surface, inbox, test execution, workspace, patch proposals, review contract — most capabilities are *declared* in `EXTERNAL_CAPABILITIES` but have no tool. **Open:** the HTTP 409 could not be reproduced from server logs; the runtime API key exists in `/etc/tunnel-client/control-plane.key` and `runtime.json` (identical) and was shared in conversation, so rotation is required before permanent use. Gap map: `docs/NEXUS_PERSISTENT_COLLABORATION_STATUS.md`.

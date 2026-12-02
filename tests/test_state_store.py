@@ -135,3 +135,88 @@ def test_manglende_fil_logges_IKKE(tmp_path, monkeypatch, caplog):
 
     assert svar == {"fallback": True}
     assert not [r for r in caplog.records if r.levelname == "WARNING"]
+
+
+# ------------------------------------------------------------------------------ private, fail-closed stores
+# Measured 3/12-2026: save_json_strict creates its temp file 0644 and the caller chmods afterwards, and
+# ~/.jarvis-v2/state is 0775 on CT105, so a secret was readable in that window.
+
+def _private_dir(tmp_path, monkeypatch):
+    import core.runtime.state_store as ss
+
+    monkeypatch.setattr(ss, "_STATE_DIR", tmp_path)
+    return ss
+
+
+def test_the_temporary_file_is_created_0600_so_no_umask_can_widen_it_even_for_a_moment(tmp_path, monkeypatch):
+    import os
+    import stat
+
+    ss = _private_dir(tmp_path, monkeypatch)
+    seen = []
+    real = os.replace
+
+    def spy(src, dst):
+        seen.append(stat.S_IMODE(os.stat(src).st_mode))
+        return real(src, dst)
+    monkeypatch.setattr(os, "replace", spy)
+    old = os.umask(0)  # the most permissive umask there is
+    try:
+        ss.save_json_private("secret_store", {"k": "v"})
+    finally:
+        os.umask(old)
+    assert seen == [0o600]
+    assert stat.S_IMODE(os.stat(tmp_path / "secret_store.json").st_mode) == 0o600
+    assert not [p for p in tmp_path.iterdir() if p.name.endswith(".priv")]
+
+
+@pytest.mark.parametrize("breaker", ["replace", "fsync"])
+def test_a_failed_private_write_raises_removes_its_temp_file_and_leaves_the_old_content_intact(tmp_path, monkeypatch, breaker):
+    import os
+
+    ss = _private_dir(tmp_path, monkeypatch)
+    ss.save_json_private("secret_store", {"v": 1})
+
+    def boom(*a, **k):
+        raise OSError("disk says no")
+    monkeypatch.setattr(os, breaker, boom)
+    with pytest.raises(ss.PrivateStoreError):
+        ss.save_json_private("secret_store", {"v": "the-new-secret"})
+    monkeypatch.undo()
+    monkeypatch.setattr(ss, "_STATE_DIR", tmp_path)
+    assert ss.load_json("secret_store", None) == {"v": 1}
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["secret_store.json"]
+    assert "the-new-secret" not in (tmp_path / "secret_store.json").read_text()
+
+
+def test_a_planted_symlink_at_the_temp_name_is_never_written_through(tmp_path, monkeypatch):
+    import os
+    import threading
+
+    ss = _private_dir(tmp_path, monkeypatch)
+    victim = tmp_path / "victim.txt"
+    victim.write_text("untouched")
+    planted = tmp_path / f"secret_store.json.{os.getpid()}.{threading.get_ident()}.priv"
+    planted.symlink_to(victim)
+    with pytest.raises(ss.PrivateStoreError):
+        ss.save_json_private("secret_store", {"v": "secret"})
+    assert victim.read_text() == "untouched"
+
+
+def test_loading_a_private_store_tightens_a_loose_file_and_refuses_one_it_cannot_restrict(tmp_path, monkeypatch):
+    import os
+    import stat
+
+    ss = _private_dir(tmp_path, monkeypatch)
+    loose = tmp_path / "secret_store.json"
+    loose.write_text('{"v": 1}')
+    os.chmod(loose, 0o644)
+    assert ss.load_json_private("secret_store", None) == {"v": 1}
+    assert stat.S_IMODE(os.stat(loose).st_mode) == 0o600
+    os.chmod(loose, 0o644)
+    monkeypatch.setattr(os, "chmod", lambda *a, **k: (_ for _ in ()).throw(PermissionError("no")))
+    with pytest.raises(ss.PrivateStoreError):
+        ss.load_json_private("secret_store", None)
+    monkeypatch.undo()
+    monkeypatch.setattr(ss, "_STATE_DIR", tmp_path)
+    assert ss.load_json_private("missing_store", "fallback") == "fallback"

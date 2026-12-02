@@ -147,6 +147,33 @@ def allowed(role: str | None, capability: str) -> bool:
     return "*" in kap or capability in kap
 
 
+# ── fælles kontrakt: rolle er ikke en principal ──────────────────────────
+def principal_er_verificeret(
+    rolle: str | None, principal_uid: str | None
+) -> tuple[bool, str]:
+    """Er der en VERIFICERET principal? Kaldes før nogen kapabilitet evalueres.
+
+    Målt 2/12-2026 (GPT's gennemgang af `e2f521b6e`): `maa_laese_session`
+    returnerede `True` på `CHAT_READ_ALL` FØR uid blev tjekket, og
+    `authorize_tool` modtog slet ikke uid. En `owner`-rolle uden identitet slap
+    dermed gennem den fælles kontrakt.
+
+    En rolle er et krav, ikke en person. Uden en identitet kan gaten ikke afgøre
+    hvem der handlede — og så er hverken objekt-afgrænsning eller
+    aktørattribution mulig. Derfor afvises den FØR wildcard og kapabiliteter
+    evalueres: ellers arver en tom identitet alle de rettigheder rollen bærer.
+    """
+    rolle_n = _normaliser(rolle)
+    if not rolle_n:
+        return False, "ingen principal — kaldet bærer ingen verificeret rolle"
+    if not str(principal_uid or "").strip():
+        return False, (
+            f"rolle «{rolle_n}» uden verificeret principal-identitet — "
+            "en rolle alene er ikke en principal"
+        )
+    return True, ""
+
+
 # ── objekt-afgrænsning: kapabilitet ≠ dataadgang ─────────────────────────
 # Målt 2/12-2026: `chat.read` gav ALLE samtaler. `jarvis_chat_history` og
 # `resource_chat_session` hentede en vilkårlig session uden at se på hvem der
@@ -168,11 +195,14 @@ def maa_laese_session(
     rolle: str | None, principal_uid: str | None, ejer_uid: str | None
 ) -> tuple[bool, str]:
     """Må principalen læse DENNE samtale? Returnerer (tilladt, grund)."""
+    gyldig, grund = principal_er_verificeret(rolle, principal_uid)
+    if not gyldig:
+        return False, f"{grund} — samtaleadgang kræver en identitet"
     rolle_n = _normaliser(rolle)
-    if not rolle_n:
-        return False, "ingen principal — samtaleadgang kræver en identitet"
     if not allowed(rolle_n, "chat.read"):
         return False, f"rolle «{rolle_n}» må ikke læse samtaler"
+    # uid-tjekket står nu FØR wildcard: en owner uden identitet er ikke en
+    # principal, og må derfor ikke arve CHAT_READ_ALL gennem sin rolle alene.
     if allowed(rolle_n, CHAT_READ_ALL):
         return True, ""
     ejer = str(ejer_uid or "").strip()
@@ -196,16 +226,25 @@ def maa_soege_i_samtaler(rolle: str | None) -> bool:
     return allowed(rolle_n, CHAT_READ_ALL)
 
 
-def authorize_tool(role: str | None, name: str) -> tuple[bool, str]:
-    """Afgør om et værktøjskald må fortsætte. Returnerer (tilladt, grund)."""
+def authorize_tool(
+    role: str | None, name: str, principal_uid: str | None = None
+) -> tuple[bool, str]:
+    """Afgør om et værktøjskald må fortsætte. Returnerer (tilladt, grund).
+
+    `principal_uid` er ikke valgfrit i praksis: uden den er der ingen principal,
+    og så afvises kaldet før kapabiliteten evalueres (se
+    `principal_er_verificeret`). Parameteren har en default alene for at
+    kalde-steder kan migreres ét ad gangen.
+    """
     krav = required_for_tool(name)
     if krav is None:
         # Default-deny: ny funktionalitet er død indtil den er deklareret.
         return False, f"ukendt værktøj «{name}» — ingen deklareret autorisationskontrakt"
     kapabilitet, mutation = krav
+    gyldig, grund = principal_er_verificeret(role, principal_uid)
+    if not gyldig:
+        return False, f"{grund} — «{name}» kræver {kapabilitet}"
     rolle = _normaliser(role)
-    if not rolle:
-        return False, f"ingen principal — «{name}» kræver {kapabilitet}"
     if not allowed(rolle, kapabilitet):
         art = "mutation" if mutation else "læsning"
         return False, (
@@ -214,14 +253,17 @@ def authorize_tool(role: str | None, name: str) -> tuple[bool, str]:
     return True, ""
 
 
-def authorize_resource(role: str | None, uri: str) -> tuple[bool, str]:
+def authorize_resource(
+    role: str | None, uri: str, principal_uid: str | None = None
+) -> tuple[bool, str]:
     """Afgør om en resource-læsning må fortsætte. Returnerer (tilladt, grund)."""
     kapabilitet = required_for_resource(uri)
     if kapabilitet is None:
         return False, f"ukendt resource «{uri}» — ingen deklareret autorisationskontrakt"
+    gyldig, grund = principal_er_verificeret(role, principal_uid)
+    if not gyldig:
+        return False, f"{grund} — «{uri}» kræver {kapabilitet}"
     rolle = _normaliser(role)
-    if not rolle:
-        return False, f"ingen principal — «{uri}» kræver {kapabilitet}"
     if not allowed(rolle, kapabilitet):
         return False, f"rolle «{rolle}» må ikke læse «{uri}» (kræver {kapabilitet})"
     return True, ""

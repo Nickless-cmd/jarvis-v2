@@ -68,20 +68,20 @@ def test_resource_template_matcher_parametre() -> None:
 
 
 def test_ukendt_vaerktoej_afvises_selv_for_owner() -> None:
-    tilladt, grund = caps.authorize_tool("owner", "et_vaerktoej_der_ikke_findes")
+    tilladt, grund = caps.authorize_tool("owner", "et_vaerktoej_der_ikke_findes", "bjorn")
     assert tilladt is False
     assert "ukendt" in grund
 
 
 def test_ukendt_resource_afvises() -> None:
-    tilladt, grund = caps.authorize_resource("owner", "jarvis://noget-nyt")
+    tilladt, grund = caps.authorize_resource("owner", "jarvis://noget-nyt", "bjorn")
     assert tilladt is False
     assert "ukendt" in grund
 
 
 def test_tomt_vaerktoejsnavn_afvises() -> None:
     for navn in ("", None):
-        tilladt, _ = caps.authorize_tool("owner", navn)
+        tilladt, _ = caps.authorize_tool("owner", navn, "bjorn")
         assert tilladt is False
 
 
@@ -100,8 +100,37 @@ def test_manglende_principal_afvises(rolle) -> None:
 @pytest.mark.parametrize("rolle", ["hacker", "extern", "admin", "root"])
 def test_ukendt_rolle_afvises(rolle) -> None:
     """En rolle der ikke står i registret er ikke en principal."""
-    tilladt, _ = caps.authorize_tool(rolle, "jarvis_central_status")
+    tilladt, _ = caps.authorize_tool(rolle, "jarvis_central_status", "nogen")
     assert tilladt is False
+
+
+@pytest.mark.parametrize("rolle", ["owner", "partner", "member", "guest"])
+@pytest.mark.parametrize("uid", [None, "", "   "])
+def test_privilegeret_rolle_uden_identitet_afvises(rolle, uid) -> None:
+    """NEGATIV KONTROL: en rolle alene er ikke en principal — heller ikke owner.
+
+    Målt 2/12/2026 (GPT's gennemgang af `e2f521b6e`): `authorize_tool` modtog
+    slet ikke uid, og `maa_laese_session` returnerede True på CHAT_READ_ALL før
+    identiteten blev tjekket. En owner-rolle uden uid arvede dermed hele
+    wildcard-sættet. Uden denne test ville den tilstand være usynlig, fordi
+    ingen legitim HTTP-vej frembringer den — kontrakten accepterede den bare.
+    """
+    tilladt, grund = caps.authorize_tool(rolle, "jarvis_central_status", uid)
+    assert tilladt is False, f"{rolle} med uid={uid!r} slap igennem"
+    assert "principal" in grund, grund
+
+
+def test_owner_uden_identitet_kan_ikke_laese_alle_samtaler() -> None:
+    """Samme hul i objekt-laget: wildcard må ikke overtrumfe manglende identitet."""
+    tilladt, grund = caps.maa_laese_session("owner", None, "bjorn")
+    assert tilladt is False, grund
+    assert "principal" in grund, grund
+
+
+def test_verificeret_owner_bevarer_adgang_til_alt() -> None:
+    """Den positive modvægt: med identitet er owner-vejen uændret."""
+    tilladt, grund = caps.maa_laese_session("owner", "bjorn", "mikkel")
+    assert tilladt is True, grund
 
 
 def test_rolle_er_case_og_whitespace_tolerant() -> None:
@@ -117,7 +146,7 @@ def test_rolle_er_case_og_whitespace_tolerant() -> None:
 def test_owner_bevarer_alt() -> None:
     """Claude og Codex' mandat: owner-vejen er uændret af gaten."""
     for navn in caps.TOOL_CAPABILITIES:
-        tilladt, grund = caps.authorize_tool("owner", navn)
+        tilladt, grund = caps.authorize_tool("owner", navn, "bjorn")
         assert tilladt is True, f"owner blev afvist på {navn}: {grund}"
 
 
@@ -126,27 +155,27 @@ def test_ingen_ikke_ejer_slaar_en_mutation_igennem(rolle) -> None:
     for navn, (_k, mutation) in caps.TOOL_CAPABILITIES.items():
         if not mutation:
             continue
-        tilladt, _grund = caps.authorize_tool(rolle, navn)
+        tilladt, _grund = caps.authorize_tool(rolle, navn, f"{rolle}-uid")
         assert tilladt is False, f"{rolle} fik {navn}"
 
 
 def test_member_kan_laese_sin_egen_samtale() -> None:
     """Den positive kontrol: gaten lukker mutationer, ikke al arbejdslyst."""
-    tilladt, grund = caps.authorize_tool("member", "jarvis_chat_history")
+    tilladt, grund = caps.authorize_tool("member", "jarvis_chat_history", "mikkel")
     assert tilladt is True, grund
 
 
 def test_guest_kan_se_central_status_men_intet_personligt() -> None:
-    assert caps.authorize_tool("guest", "jarvis_central_status")[0] is True
-    assert caps.authorize_tool("guest", "jarvis_memory_read")[0] is False
-    assert caps.authorize_tool("guest", "jarvis_identity")[0] is False
+    assert caps.authorize_tool("guest", "jarvis_central_status", "gaest")[0] is True
+    assert caps.authorize_tool("guest", "jarvis_memory_read", "gaest")[0] is False
+    assert caps.authorize_tool("guest", "jarvis_identity", "gaest")[0] is False
 
 
 def test_external_peer_kan_hverken_skrive_eller_koere_chat() -> None:
     """ChatGPT-profilen: domænelæsning + forslag. Intet operationelt."""
     for navn in ("jarvis_memory_write", "jarvis_central_command",
                  "jarvis_central_resolve", "jarvis_chat"):
-        assert caps.authorize_tool("external_peer", navn)[0] is False, navn
+        assert caps.authorize_tool("external_peer", navn, "chatgpt")[0] is False, navn
 
 
 def test_external_peer_arver_ikke_owner() -> None:

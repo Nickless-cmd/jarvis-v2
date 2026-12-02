@@ -293,7 +293,7 @@ def test_ukendt_vaerktoej_afvises_selv_for_owner():
     """Default-deny: ny funktionalitet er død indtil den er deklareret."""
     from core.services.mcp_capabilities import authorize_tool
 
-    tilladt, grund = authorize_tool("owner", "et_vaerktoej_der_ikke_findes")
+    tilladt, grund = authorize_tool("owner", "et_vaerktoej_der_ikke_findes", "bjorn")
     assert tilladt is False
     assert "ukendt" in grund
 
@@ -303,7 +303,7 @@ def test_ukendt_rolle_afvises():
     from core.services.mcp_capabilities import authorize_tool
 
     for rolle in (None, "", "hacker", "extern"):
-        tilladt, _grund = authorize_tool(rolle, "jarvis_central_status")
+        tilladt, _grund = authorize_tool(rolle, "jarvis_central_status", f"{rolle}-uid")
         assert tilladt is False, f"rolle {rolle!r} slap igennem"
 
 
@@ -312,7 +312,7 @@ def test_owner_bevarer_alle_kapabiliteter():
     from core.services.mcp_capabilities import TOOL_CAPABILITIES, authorize_tool
 
     for navn in TOOL_CAPABILITIES:
-        tilladt, grund = authorize_tool("owner", navn)
+        tilladt, grund = authorize_tool("owner", navn, "bjorn")
         assert tilladt is True, f"owner blev afvist på {navn}: {grund}"
 
 
@@ -323,7 +323,7 @@ def test_guest_og_member_afvises_paa_mutationer():
         for navn, (_k, mutation) in TOOL_CAPABILITIES.items():
             if not mutation:
                 continue
-            tilladt, _grund = authorize_tool(rolle, navn)
+            tilladt, _grund = authorize_tool(rolle, navn, f"{rolle}-uid")
             assert tilladt is False, f"{rolle} fik {navn}"
 
 

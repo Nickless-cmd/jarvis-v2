@@ -546,7 +546,7 @@ class CapabilityGate(Middleware):
 
         navn = getattr(context.message, "name", "") or ""
         _uid, rolle = _principal_fra_request()
-        tilladt, grund = authorize_tool(rolle, navn)
+        tilladt, grund = authorize_tool(rolle, navn, _uid)
         if not tilladt:
             logger.warning(
                 "mcp_capability_denied tool=%s role=%s grund=%s", navn, rolle, grund
@@ -559,7 +559,7 @@ class CapabilityGate(Middleware):
 
         uri = str(getattr(context.message, "uri", "") or "")
         _uid, rolle = _principal_fra_request()
-        tilladt, grund = authorize_resource(rolle, uri)
+        tilladt, grund = authorize_resource(rolle, uri, _uid)
         if not tilladt:
             logger.warning(
                 "mcp_capability_denied resource=%s role=%s grund=%s", uri, rolle, grund

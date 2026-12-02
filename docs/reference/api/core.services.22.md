@@ -2,6 +2,25 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `core/services/project_context.py`
+_Durable chat projects that bind sessions to files and text material._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| class | `ProjectNotFound` | `` | — | [src](../../../core/services/project_context.py#L12) |
+| function | `_now` | `()` | — | [src](../../../core/services/project_context.py#L16) |
+| function | `_ensure_tables` | `(conn)` | — | [src](../../../core/services/project_context.py#L20) |
+| function | `_require_project` | `(conn, project_id)` | — | [src](../../../core/services/project_context.py#L64) |
+| function | `create_project` | `(*, session_id, name, owner_user_id=…)` | — | [src](../../../core/services/project_context.py#L71) |
+| function | `bind_session` | `(project_id, session_id)` | — | [src](../../../core/services/project_context.py#L102) |
+| function | `_add_material` | `(project_id, *, kind, title, path=…, content=…)` | — | [src](../../../core/services/project_context.py#L122) |
+| function | `add_file_material` | `(project_id, *, path, title=…)` | — | [src](../../../core/services/project_context.py#L148) |
+| function | `add_text_material` | `(project_id, *, content, title=…)` | — | [src](../../../core/services/project_context.py#L162) |
+| function | `get_project` | `(project_id)` | — | [src](../../../core/services/project_context.py#L173) |
+| function | `get_project_for_session` | `(session_id)` | — | [src](../../../core/services/project_context.py#L192) |
+| function | `unbind_session` | `(session_id)` | Fjern samtalens projekt-binding. Materialet på projektet røres ikke. | [src](../../../core/services/project_context.py#L204) |
+| function | `list_projects` | `(*, owner_user_id=…, limit=…)` | Projekter nyeste først, hver med sit materiale. | [src](../../../core/services/project_context.py#L216) |
+
 ## `core/services/projection_chat_messages.py`
 _Kompatibilitets-projektoren — ledger-hændelser → `chat_messages`-rækker._
 
@@ -617,13 +636,4 @@ _Registret over udbydere og modeller — nu med en skrivevej._
 | function | `tilfoej` | `(*, provider, model, lane=…, auth_mode=…, auth_profile=…, base_url=…, api_key=…)` | Tilfoej (eller gen-aktivér) en udbyder + model i registret. | [src](../../../core/services/provider_registry_admin.py#L398) |
 | function | `saet_lane` | `(*, provider, model, lane)` | Flyt en model til en anden lane (cheap, local, coding, visible …). | [src](../../../core/services/provider_registry_admin.py#L434) |
 | function | `saet_routing_bias` | `(*, provider, model, bias)` | Set a bounded, explicit soft routing factor on one Cheap Lane model. | [src](../../../core/services/provider_registry_admin.py#L457) |
-
-## `core/services/provider_retry_policy.py`
-_Provider retry policy — exponential backoff for transient failures._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_is_transient` | `(exc)` | — | [src](../../../core/services/provider_retry_policy.py#L46) |
-| function | `retry_with_backoff` | `(fn, *, max_retries=…, base_delay=…, max_delay=…, only_transient=…, label=…)` | Run fn() with exponential backoff. Re-raises last exception on failure. | [src](../../../core/services/provider_retry_policy.py#L53) |
-| function | `_exec_test_retry` | `(args)` | Manual test handle — verify retry behaviour. Not for production use. | [src](../../../core/services/provider_retry_policy.py#L97) |
 

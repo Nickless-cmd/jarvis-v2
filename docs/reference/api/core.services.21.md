@@ -2,6 +2,18 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `core/services/peak_varsel_daemon.py`
+_core/services/peak_varsel_daemon.py_
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_vindue_slut` | `(aabning)` | Vinduets sluttid, læst fra ``MYLDRE_VINDUER`` — ikke et gæt på 4 timer. | [src](../../../core/services/peak_varsel_daemon.py#L67) |
+| function | `_allerede_varslet` | `(aabning)` | Har vi allerede sendt varsel for netop dette vindue? | [src](../../../core/services/peak_varsel_daemon.py#L75) |
+| function | `_marker_varslet` | `(aabning)` | — | [src](../../../core/services/peak_varsel_daemon.py#L81) |
+| function | `_varsel_tekst` | `(aabning)` | (titel, body) til både feed-rækken og pushet. | [src](../../../core/services/peak_varsel_daemon.py#L85) |
+| function | `tick_peak_varsel_daemon` | `(now=…)` | Ét tick. Sender højst ét varsel pr. vindue. Aldrig i weekenden. | [src](../../../core/services/peak_varsel_daemon.py#L98) |
+| function | `_send_varsel` | `(titel, body)` | Send gennem den kanoniske router — feed-række + mobil push i ét kald. | [src](../../../core/services/peak_varsel_daemon.py#L138) |
+
 ## `core/services/perceptual_event_engine.py`
 _Perceptual event engine — eventful perception for Jarvis._
 
@@ -708,23 +720,4 @@ _core/services/producer_novelty.py_
 | function | `record_output` | `(producer, text)` | Registrér en producers LLM-output + mål nyhed = 1 - (max-lighed vs dens seneste N). | [src](../../../core/services/producer_novelty.py#L84) |
 | function | `snapshot` | `()` | Read-only overblik: pr. producer antal kald + gennemsnitlig nyhed. Lav avg = repetitiv | [src](../../../core/services/producer_novelty.py#L115) |
 | function | `_reset_for_tests` | `()` | — | [src](../../../core/services/producer_novelty.py#L127) |
-
-## `core/services/project_context.py`
-_Durable chat projects that bind sessions to files and text material._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| class | `ProjectNotFound` | `` | — | [src](../../../core/services/project_context.py#L12) |
-| function | `_now` | `()` | — | [src](../../../core/services/project_context.py#L16) |
-| function | `_ensure_tables` | `(conn)` | — | [src](../../../core/services/project_context.py#L20) |
-| function | `_require_project` | `(conn, project_id)` | — | [src](../../../core/services/project_context.py#L64) |
-| function | `create_project` | `(*, session_id, name, owner_user_id=…)` | — | [src](../../../core/services/project_context.py#L71) |
-| function | `bind_session` | `(project_id, session_id)` | — | [src](../../../core/services/project_context.py#L102) |
-| function | `_add_material` | `(project_id, *, kind, title, path=…, content=…)` | — | [src](../../../core/services/project_context.py#L122) |
-| function | `add_file_material` | `(project_id, *, path, title=…)` | — | [src](../../../core/services/project_context.py#L148) |
-| function | `add_text_material` | `(project_id, *, content, title=…)` | — | [src](../../../core/services/project_context.py#L162) |
-| function | `get_project` | `(project_id)` | — | [src](../../../core/services/project_context.py#L173) |
-| function | `get_project_for_session` | `(session_id)` | — | [src](../../../core/services/project_context.py#L192) |
-| function | `unbind_session` | `(session_id)` | Fjern samtalens projekt-binding. Materialet på projektet røres ikke. | [src](../../../core/services/project_context.py#L204) |
-| function | `list_projects` | `(*, owner_user_id=…, limit=…)` | Projekter nyeste først, hver med sit materiale. | [src](../../../core/services/project_context.py#L216) |
 

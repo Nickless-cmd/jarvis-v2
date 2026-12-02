@@ -2644,3 +2644,52 @@ projection tests green; 158 tests across explore/spawn/native/background green.
 
 Still open, same shape: agent artefact `result.json` keeps `summary` at 500
 chars plus a `has_final_text` boolean — the delivery is not in the artefact.
+
+## MCP capability gate — authority moved from transport to principal (2026-12-02)
+
+A1 measured the hole: a `guest` bearer token executed `jarvis_central_command`,
+the tool whose docstring says "Owner-only". The routing middleware rejected only
+calls *without* a valid token; it read `role` from the claims and used it for
+nothing. No per-tool authorisation existed anywhere in the call path, and no
+tool received an identity argument — hiding a tool from `tools/list` therefore
+protected nothing, since a direct call still reached the function.
+
+A3's first measurement changed the design: `get_http_request()` *is* reachable
+from inside a tool, but `request.state` carried only `jarvis_user_id`. The gate
+could see *who* called but not *what they may do*. The fix is one line in the
+middleware — publish the verified `role` into request scope — not a new context
+mechanism. Request state is already request-scoped, so it cannot be inherited by
+another session.
+
+`core/services/mcp_capabilities.py` is now the authoritative registry: 18 tools
+and 3 resources, each mapped to a capability and a measured `mutation` flag. The
+classification came from reading function bodies (AST), not from words in their
+descriptions — the previous test classified by description and missed
+`jarvis_central_resolve`, which writes incident state through
+`resolve_central_incidents`. Four tools mutate, not three.
+
+`CapabilityGate` is a FastMCP middleware, so enforcement lives in one place
+instead of eighteen. Anything not in the registry is denied, including for
+owner: new functionality is unreachable until its authorisation contract is
+declared. Unknown or missing principal is fail-closed. Owner keeps `*`, which
+preserves the Claude and Codex mandates unchanged; the gate closes member,
+guest and partner, not the owner.
+
+Measured after the change: 30 tests in the MCP suites (18 in-memory + 12 over
+real HTTP), plus 49 in the neighbouring auth/routing/MCP-server suites. The nine
+A1 tests that documented the hole were inverted into denial assertions, and two
+positive controls now prove authorised work still runs — owner writes memory and
+executes `central_command`, member and guest do not. A concurrent test runs
+member and owner writes in parallel to check that request context does not leak
+between simultaneous connections.
+
+Test isolation, measured rather than asserted: `JARVIS_HOME` is hardcoded in
+`core/runtime/config.py:4` and cannot be moved by an environment flag, so the
+HTTP harness cannot isolate the live event database. The fixture also leaked
+`JARVISX_AUTH_REQUIRED=1` into the rest of the pytest session, because it set
+`os.environ` *before* `monkeypatch.setenv`, which then recorded the already
+polluted value as the original. Both are now documented; the env leak is fixed.
+
+Still open, and kept visible by a test rather than hidden in a green suite:
+event-bus attribution. `tool.mcp_invoked` names the tool and never the actor, so
+an audit cannot answer who caused an MCP mutation. That is the remaining A3 gap.

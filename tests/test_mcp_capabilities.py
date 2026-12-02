@@ -1,0 +1,173 @@
+"""Enhedstests for kapabilitetsregistret — kontrakten, ikke transporten.
+
+Transport-dækningen ligger i `tests/test_mcp_real_transport_a1.py`, som kalder
+den ægte server over ægte HTTP. Denne fil prøver selve afgørelsen: er
+klassifikationen komplet, er default-deny faktisk default, og kan en ekstern
+identitet arve noget den ikke har fået?
+
+Adskillelsen er med vilje. En grøn transport-test beviser at ÉN vej virker;
+den siger intet om hvorvidt en NY vej er lukket.
+"""
+from __future__ import annotations
+
+import pytest
+
+from core.services import mcp_capabilities as caps
+
+
+# ---------------------------------------------------------------------------
+# Komplethed: intet værktøj må være uden kontrakt
+# ---------------------------------------------------------------------------
+
+
+def test_alle_18_vaerktoejer_er_deklarerede() -> None:
+    """Listen er målt fra mcp_server.py — ikke gættet."""
+    assert len(caps.TOOL_CAPABILITIES) == 18
+    assert "jarvis_central_command" in caps.TOOL_CAPABILITIES
+    assert "jarvis_central_resolve" in caps.TOOL_CAPABILITIES
+
+
+def test_praecis_fire_muterer() -> None:
+    """A2-fundet: den gamle test sagde tre og missede central_resolve.
+
+    `jarvis_central_resolve` kalder `resolve_central_incidents` og ændrer
+    incident-status. Den er en mutation på linje med `central_command`.
+    """
+    muterende = {n for n, (_k, m) in caps.TOOL_CAPABILITIES.items() if m}
+    assert muterende == {
+        "jarvis_memory_write",
+        "jarvis_chat",
+        "jarvis_central_resolve",
+        "jarvis_central_command",
+    }
+
+
+def test_hver_mutation_har_en_skrivende_kapabilitet() -> None:
+    """En mutation må ikke kunne falde tilbage på en læse-kapabilitet."""
+    for navn, (kapabilitet, mutation) in caps.TOOL_CAPABILITIES.items():
+        if not mutation:
+            continue
+        assert kapabilitet.endswith((".write", ".command", ".run")), (
+            f"{navn} muterer men kræver {kapabilitet}"
+        )
+
+
+def test_alle_resources_har_en_kontrakt() -> None:
+    for uri in ("jarvis://memory", "jarvis://identity", "jarvis://chat/{session_id}"):
+        assert caps.required_for_resource(uri) is not None
+
+
+def test_resource_template_matcher_parametre() -> None:
+    """`jarvis://chat/<id>` skal ramme templaten, ikke falde til default-deny."""
+    assert caps.required_for_resource("jarvis://chat/abc123") == "chat.read"
+
+
+# ---------------------------------------------------------------------------
+# Default-deny
+# ---------------------------------------------------------------------------
+
+
+def test_ukendt_vaerktoej_afvises_selv_for_owner() -> None:
+    tilladt, grund = caps.authorize_tool("owner", "et_vaerktoej_der_ikke_findes")
+    assert tilladt is False
+    assert "ukendt" in grund
+
+
+def test_ukendt_resource_afvises() -> None:
+    tilladt, grund = caps.authorize_resource("owner", "jarvis://noget-nyt")
+    assert tilladt is False
+    assert "ukendt" in grund
+
+
+def test_tomt_vaerktoejsnavn_afvises() -> None:
+    for navn in ("", None):
+        tilladt, _ = caps.authorize_tool("owner", navn)
+        assert tilladt is False
+
+
+# ---------------------------------------------------------------------------
+# Fail-closed ved manglende principal
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("rolle", [None, "", "   "])
+def test_manglende_principal_afvises(rolle) -> None:
+    tilladt, grund = caps.authorize_tool(rolle, "jarvis_central_status")
+    assert tilladt is False
+    assert "principal" in grund
+
+
+@pytest.mark.parametrize("rolle", ["hacker", "extern", "admin", "root"])
+def test_ukendt_rolle_afvises(rolle) -> None:
+    """En rolle der ikke står i registret er ikke en principal."""
+    tilladt, _ = caps.authorize_tool(rolle, "jarvis_central_status")
+    assert tilladt is False
+
+
+def test_rolle_er_case_og_whitespace_tolerant() -> None:
+    assert caps.allowed("OWNER", "central.command") is True
+    assert caps.allowed("  member  ", "memory.read") is True
+
+
+# ---------------------------------------------------------------------------
+# Rollematrix — både afvisning OG legitimt arbejde
+# ---------------------------------------------------------------------------
+
+
+def test_owner_bevarer_alt() -> None:
+    """Claude og Codex' mandat: owner-vejen er uændret af gaten."""
+    for navn in caps.TOOL_CAPABILITIES:
+        tilladt, grund = caps.authorize_tool("owner", navn)
+        assert tilladt is True, f"owner blev afvist på {navn}: {grund}"
+
+
+@pytest.mark.parametrize("rolle", ["partner", "member", "guest", "external_peer"])
+def test_ingen_ikke_ejer_slaar_en_mutation_igennem(rolle) -> None:
+    for navn, (_k, mutation) in caps.TOOL_CAPABILITIES.items():
+        if not mutation:
+            continue
+        tilladt, _grund = caps.authorize_tool(rolle, navn)
+        assert tilladt is False, f"{rolle} fik {navn}"
+
+
+def test_member_kan_laese_sin_egen_samtale() -> None:
+    """Den positive kontrol: gaten lukker mutationer, ikke al arbejdslyst."""
+    tilladt, grund = caps.authorize_tool("member", "jarvis_chat_history")
+    assert tilladt is True, grund
+
+
+def test_guest_kan_se_central_status_men_intet_personligt() -> None:
+    assert caps.authorize_tool("guest", "jarvis_central_status")[0] is True
+    assert caps.authorize_tool("guest", "jarvis_memory_read")[0] is False
+    assert caps.authorize_tool("guest", "jarvis_identity")[0] is False
+
+
+def test_external_peer_kan_hverken_skrive_eller_koere_chat() -> None:
+    """ChatGPT-profilen: domænelæsning + forslag. Intet operationelt."""
+    for navn in ("jarvis_memory_write", "jarvis_central_command",
+                 "jarvis_central_resolve", "jarvis_chat"):
+        assert caps.authorize_tool("external_peer", navn)[0] is False, navn
+
+
+def test_external_peer_arver_ikke_owner() -> None:
+    """Den centrale negative kontrol for hele Nexus-arkitekturen."""
+    assert caps.allowed("external_peer", "central.command") is False
+    assert caps.allowed("external_peer", "memory.write") is False
+    assert caps.allowed("external_peer", "chat.run") is False
+
+
+# ---------------------------------------------------------------------------
+# Roller uden indhold
+# ---------------------------------------------------------------------------
+
+
+def test_kun_owner_har_stjerne() -> None:
+    """`*` er en bagdør hvis den findes mere end ét sted."""
+    med_stjerne = {r for r, k in caps.ROLE_CAPABILITIES.items() if "*" in k}
+    assert med_stjerne == {"owner"}
+
+
+def test_partner_er_laesende_som_member() -> None:
+    """Partner deler sanserummet — det er ikke en privilegie-trappe."""
+    assert caps.ROLE_CAPABILITIES["partner"] == caps.READ_ONLY
+    assert caps.allowed("partner", "memory.write") is False

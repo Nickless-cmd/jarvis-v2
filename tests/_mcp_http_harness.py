@@ -93,6 +93,13 @@ def main() -> None:
             ensure_ascii=False,
         )
 
+    # Probe-værktøjet findes KUN i harness-processen, men gaten kræver en
+    # deklareret kontrakt — ellers afviser default-deny målingen selv. Det er
+    # præcis kontrakten der virker: kontrakten erklæres her, i testkoden.
+    from core.services.mcp_capabilities import TOOL_CAPABILITIES
+
+    TOOL_CAPABILITIES["_a1_probe_kontekst"] = ("debug.probe", False)
+
     # --- den ægte app + den ægte middleware ------------------------------
     from starlette.middleware.base import BaseHTTPMiddleware
 

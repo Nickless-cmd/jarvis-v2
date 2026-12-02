@@ -1,0 +1,178 @@
+"""Autoritativ kapabilitetsklassifikation for MCP-fladen (A2/A3).
+
+HVORFOR DENNE FIL FINDES
+------------------------
+Målt 2/12-2026 (`tests/test_mcp_real_transport_a1.py`, commit 89fa5d414): et
+`guest`-token udførte `jarvis_central_command` — det værktøj hvis docstring
+siger «Owner-only». Middleware'en afviste kun kald UDEN et gyldigt token; den
+læste `role` fra tokenet og brugte den til intet. Der fandtes ingen
+per-værktøjs-autorisation noget sted i kaldestien.
+
+Klassifikationen her er målt på værktøjernes FAKTISKE adfærd (AST-gennemgang af
+`apps/api/jarvis_api/mcp_server.py`), ikke på ord i deres beskrivelser. Den
+gamle test `test_vaerktoejerne_er_18_og_kun_tre_skriver` klassificerede efter
+beskrivelses-ord og missede `jarvis_central_resolve`, som skriver til
+incident-tabellen via `resolve_central_incidents`.
+
+KONTRAKTEN
+----------
+1. Et værktøj eller en resource der IKKE står i registret er **afvist**. Ny
+   funktionalitet er utilgængelig indtil dens autorisationskontrakt er
+   deklareret her. Ingen implicit adgang.
+2. `mutation=True` betyder at kaldet ændrer tilstand (fil, DB, run). Roller
+   uden `*` får dem aldrig.
+3. Ukendt eller manglende principal er fail-closed.
+4. `owner` har `*` — det bevarer Claude- og Codex-mandaterne uændret, fordi de
+   arbejder gennem owner-autoriseret infrastruktur. Gaten lukker member/guest,
+   ikke ejeren.
+
+REDIGER HER, IKKE I MIDDLEWARE'EN
+---------------------------------
+Gaten læser kun denne fil. Skal et nyt værktøj have adgang, deklareres det her
+med en eksplicit kapabilitet — ellers er det dødt ved ankomst.
+"""
+from __future__ import annotations
+
+from typing import Final
+
+# ── værktøj → (kapabilitet, mutation) ────────────────────────────────────
+# Rækkefølgen følger mcp_server.py. `mutation=True` er målt ved at læse
+# funktionskroppen: hvilke kald der faktisk skriver.
+TOOL_CAPABILITIES: Final[dict[str, tuple[str, bool]]] = {
+    "jarvis_memory_read": ("memory.read", False),
+    "jarvis_memory_write": ("memory.write", True),  # write_text
+    "jarvis_chat_sessions": ("chat.read", False),
+    "jarvis_chat_history": ("chat.read", False),
+    "jarvis_identity": ("identity.read", False),
+    "jarvis_cognitive_state": ("state.read", False),
+    "jarvis_retained_memories": ("memory.read", False),
+    "jarvis_events": ("events.read", False),
+    "jarvis_chat": ("chat.run", True),  # starter visible run + session
+    "jarvis_central_status": ("central.read", False),
+    "jarvis_central_diagnostics": ("central.read", False),
+    "jarvis_central_timeseries": ("central.read", False),
+    "jarvis_central_nerve": ("central.read", False),
+    "jarvis_central_resolve": ("central.write", True),  # resolve_central_incidents
+    "jarvis_memory_search": ("memory.read", False),
+    "jarvis_central_command": ("central.command", True),  # run_command
+    "jarvis_central_shadow": ("central.read", False),
+    "jarvis_chat_search": ("chat.read", False),
+}
+
+# ── resource → kapabilitet ───────────────────────────────────────────────
+RESOURCE_CAPABILITIES: Final[dict[str, str]] = {
+    "jarvis://memory": "memory.read",
+    "jarvis://identity": "identity.read",
+    "jarvis://chat/{session_id}": "chat.read",
+}
+
+# ── rolle → autoriserede kapabiliteter ───────────────────────────────────
+# `*` = alt, inklusive mutationer. Kun owner.
+READ_ONLY: Final[frozenset[str]] = frozenset(
+    {
+        "memory.read",
+        "chat.read",
+        "identity.read",
+        "state.read",
+        "events.read",
+        "central.read",
+    }
+)
+
+ROLE_CAPABILITIES: Final[dict[str, frozenset[str]]] = {
+    "owner": frozenset({"*"}),
+    # partner deler Jarvis' sanserum, men er ikke ejer: læser, skriver ikke.
+    "partner": READ_ONLY,
+    # member er husstanden: læser egen samtale og central-status.
+    "member": frozenset({"memory.read", "chat.read", "central.read", "events.read"}),
+    # guest er gæst: kun central-status, intet personligt.
+    "guest": frozenset({"central.read"}),
+    # Den kommende eksterne peer. Domæneafgrænset læsning + forslag, intet
+    # operationelt. Udvides kun mod Bjørns skriftlige godkendelse.
+    "external_peer": frozenset({"central.read", "proposal.submit"}),
+}
+
+
+class CapabilityDenied(Exception):
+    """Rejst når principalen ikke har kapabiliteten. Fail-closed."""
+
+
+def _normaliser(role: str | None) -> str | None:
+    """Én normalisering for HELE filen.
+
+    Målt 2/12-2026: en rolle der kun var mellemrum slap gennem `if not role`
+    (en ikke-tom streng er truthy) og blev derefter afvist som *ukendt* rolle —
+    med en besked der påstod at der var en principal. Normaliseringen skal ske
+    ét sted, ellers siger afvisningen noget andet end årsagen.
+    """
+    if role is None:
+        return None
+    tekst = str(role).strip().lower()
+    return tekst or None
+
+
+def capabilities_for_role(role: str | None) -> frozenset[str]:
+    """Kapabiliteter for en rolle. Ukendt eller tom rolle giver INGEN."""
+    normaliseret = _normaliser(role)
+    if not normaliseret:
+        return frozenset()
+    return ROLE_CAPABILITIES.get(normaliseret, frozenset())
+
+
+def required_for_tool(name: str) -> tuple[str, bool] | None:
+    """(kapabilitet, mutation) for et værktøj — eller None hvis ukendt."""
+    return TOOL_CAPABILITIES.get(str(name or ""))
+
+
+def required_for_resource(uri: str) -> str | None:
+    """Kapabilitet for en resource-URI, med template-match for parametre."""
+    uri = str(uri or "")
+    if uri in RESOURCE_CAPABILITIES:
+        return RESOURCE_CAPABILITIES[uri]
+    # `jarvis://chat/<id>` rammer templaten `jarvis://chat/{session_id}`.
+    for skabelon, kap in RESOURCE_CAPABILITIES.items():
+        if "{" not in skabelon:
+            continue
+        prefix = skabelon.split("{", 1)[0]
+        if prefix and uri.startswith(prefix):
+            return kap
+    return None
+
+
+def allowed(role: str | None, capability: str) -> bool:
+    """Har rollen kapabiliteten? Ukendt rolle → False."""
+    kap = capabilities_for_role(role)
+    if not kap:
+        return False
+    return "*" in kap or capability in kap
+
+
+def authorize_tool(role: str | None, name: str) -> tuple[bool, str]:
+    """Afgør om et værktøjskald må fortsætte. Returnerer (tilladt, grund)."""
+    krav = required_for_tool(name)
+    if krav is None:
+        # Default-deny: ny funktionalitet er død indtil den er deklareret.
+        return False, f"ukendt værktøj «{name}» — ingen deklareret autorisationskontrakt"
+    kapabilitet, mutation = krav
+    rolle = _normaliser(role)
+    if not rolle:
+        return False, f"ingen principal — «{name}» kræver {kapabilitet}"
+    if not allowed(rolle, kapabilitet):
+        art = "mutation" if mutation else "læsning"
+        return False, (
+            f"rolle «{rolle}» må ikke kalde «{name}» ({art}, kræver {kapabilitet})"
+        )
+    return True, ""
+
+
+def authorize_resource(role: str | None, uri: str) -> tuple[bool, str]:
+    """Afgør om en resource-læsning må fortsætte. Returnerer (tilladt, grund)."""
+    kapabilitet = required_for_resource(uri)
+    if kapabilitet is None:
+        return False, f"ukendt resource «{uri}» — ingen deklareret autorisationskontrakt"
+    rolle = _normaliser(role)
+    if not rolle:
+        return False, f"ingen principal — «{uri}» kræver {kapabilitet}"
+    if not allowed(rolle, kapabilitet):
+        return False, f"rolle «{rolle}» må ikke læse «{uri}» (kræver {kapabilitet})"
+    return True, ""

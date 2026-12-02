@@ -174,7 +174,7 @@ def jarvis_chat(message: str, session_id: str = "") -> str:
         while True:
             try:
                 frame = loop.run_until_complete(agen.__anext__())
-            except StopAsyncIteration:
+            except StopAsyncIteration:  # stroemmen er slut — det er ikke en fejl
                 break
             event_type = ""
             data_json = ""
@@ -308,7 +308,7 @@ def jarvis_central_diagnostics() -> str:
         from core.services import central_learning as cl
         out["root_causes"] = cl.root_causes()
         out["degrading"] = cl.degrading()
-    except Exception:
+    except Exception:  # laerings-laget er valgfrit; diagnosen skal stadig leveres
         pass
     event_bus.publish("tool.mcp_completed", {"tool": "jarvis_central_diagnostics"})
     return json.dumps(out, ensure_ascii=False, indent=2, default=str)
@@ -452,3 +452,73 @@ def _safe_dict(obj: dict | None) -> dict:
 def create_mcp_app():
     """Create the ASGI app for mounting in FastAPI."""
     return mcp.http_app(path="/")
+
+
+# ---------------------------------------------------------------------------
+# A2/A3 — capability-gate på værktøjs- og resource-fladen
+# ---------------------------------------------------------------------------
+# Målt 2/12-2026: middleware'en afviste kun kald UDEN gyldigt token. Et
+# `guest`-token udførte `jarvis_central_command` — «Owner-only» stod i
+# docstringen og blev håndhævet nul steder. At skjule et værktøj i klientens
+# liste er ikke sikkerhed: et direkte kald rammer funktionen.
+#
+# Gaten sidder ét sted (FastMCP-middleware) i stedet for atten, læser
+# principalen fra request-scope-state som auth-laget selv satte, og afviser
+# ALT der ikke har en deklareret kontrakt i `core.services.mcp_capabilities`.
+from fastmcp.server.middleware import Middleware  # noqa: E402
+
+
+def _principal_fra_request() -> tuple[str | None, str | None]:
+    """(user_id, rolle) fra den verificerede request. Aldrig fra headers."""
+    try:
+        from fastmcp.server.dependencies import get_http_request
+
+        req = get_http_request()
+    except Exception:  # ingen HTTP-kontekst = ingen principal; gaten afviser (fail-closed)
+        return None, None
+    uid = getattr(req.state, "jarvis_user_id", None)
+    rolle = getattr(req.state, "jarvis_role", None)
+    return (str(uid) if uid else None, str(rolle) if rolle else None)
+
+
+def _afvis(grund: str) -> Exception:
+    """Byg den fejl klienten ser. Bruger FastMCP's egen type når den findes."""
+    try:
+        from fastmcp.exceptions import ToolError
+
+        return ToolError(f"ikke autoriseret: {grund}")
+    except Exception:  # aeldre fastmcp uden ToolError — PermissionError baerer samme afvisning
+        return PermissionError(f"ikke autoriseret: {grund}")
+
+
+class CapabilityGate(Middleware):
+    """Fail-closed autorisation pr. værktøj og resource."""
+
+    async def on_call_tool(self, context, call_next):
+        from core.services.mcp_capabilities import authorize_tool
+
+        navn = getattr(context.message, "name", "") or ""
+        _uid, rolle = _principal_fra_request()
+        tilladt, grund = authorize_tool(rolle, navn)
+        if not tilladt:
+            logger.warning(
+                "mcp_capability_denied tool=%s role=%s grund=%s", navn, rolle, grund
+            )
+            raise _afvis(grund)
+        return await call_next(context)
+
+    async def on_read_resource(self, context, call_next):
+        from core.services.mcp_capabilities import authorize_resource
+
+        uri = str(getattr(context.message, "uri", "") or "")
+        _uid, rolle = _principal_fra_request()
+        tilladt, grund = authorize_resource(rolle, uri)
+        if not tilladt:
+            logger.warning(
+                "mcp_capability_denied resource=%s role=%s grund=%s", uri, rolle, grund
+            )
+            raise _afvis(grund)
+        return await call_next(context)
+
+
+mcp.add_middleware(CapabilityGate())

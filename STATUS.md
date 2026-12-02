@@ -1087,3 +1087,12 @@ requirement named.
   `tool_results` archive, and their tails were **not** reconstructed.
 - Tool-layer projections (`explore`, `spawn`, `native`, `background_attention`)
   now carry an explicit truncation marker via `core/tools/projektion.py`.
+
+### 2/12-2026 — A2/A3: capability-gate på MCP-fladen
+- **Målt hul:** `guest`-token udførte `jarvis_central_command` («Owner-only» stod i docstringen, blev håndhævet nul steder). Middleware læste `role` og brugte den til intet; intet værktøj modtog en identitet.
+- **A3-fund:** `get_http_request()` kan nås inde fra et værktøj, men `request.state` bar kun `jarvis_user_id` — gaten kunne se HVEM, ikke HVAD. Rollen publiceres nu i request-scope fra de verificerede claims.
+- **Register:** `core/services/mcp_capabilities.py` — 18 værktøjer + 3 resources, kapabilitet og `mutation` målt på funktionskroppe (AST), ikke beskrivelses-ord. **Fire** muterer, ikke tre: `jarvis_central_resolve` skriver incident-status.
+- **Gate:** FastMCP-middleware ét sted i stedet for atten. Default-deny — ukendt værktøj er dødt, også for owner. Ukendt/manglende principal = fail-closed. Owner beholder `*`, så Claude- og Codex-mandaterne er uændrede.
+- **Bevis:** 30 tests i MCP-suiterne (18 in-memory + 12 over ægte HTTP) + 49 i auth/routing/mcp_server. De ni A1-tests der dokumenterede hullet er vendt til afvisningskrav; to positive kontroller viser at owner stadig skriver og kører `central_command`. Samtidighedstest: member og owner skriver parallelt, member afvises, kontekst lækker ikke.
+- **Isolation målt, ikke påstået:** `JARVIS_HOME` er hardcodet (`core/runtime/config.py:4`) og kan ikke flyttes med miljøflag — HTTP-harness'en kan derfor IKKE isolere den levende event-database. Fixturen lækkede desuden `JARVISX_AUTH_REQUIRED=1` til resten af pytest-sessionen (`os.environ` sat FØR `monkeypatch.setenv`, som så gemte den forurenede værdi som «original»). Lækagen er rettet.
+- **Åben A3-rest:** eventbus-attribution. `tool.mcp_invoked` navngiver værktøjet, aldrig aktøren — en audit kan ikke svare på hvem der forårsagede en MCP-mutation. Holdt synlig med en test frem for skjult i en grøn suite.

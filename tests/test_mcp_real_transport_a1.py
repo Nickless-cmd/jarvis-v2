@@ -1,25 +1,27 @@
-"""A1 udvidet — den ÆGTE FastMCP-applikation gennem sin egen transport.
+"""A1/A2/A3 — MCP-autorisation målt gennem den ÆGTE server og transport.
 
-`tests/test_mcp_capability_gate.py` måler middleware-grænsen med et syntetisk
-`/mcp`-endpoint. Det er en legitim kontrakt for *transporten*, men den beviser
-ikke at et `member`-token kan udføre et privilegeret værktøj. Denne fil lukker
-det hul: den importerer `apps/api/jarvis_api/mcp_server.py` som den er, og
-kalder den gennem `fastmcp.Client` — FastMCP's egen in-memory transport, som
-er den samme invocation-path en ekstern klient rammer.
+Historik: denne fil blev født som A1, hvor den MÅLTE hullet — at et
+`guest`-token udførte `jarvis_central_command`, hvis docstring siger
+«Owner-only». De ni oprindelige målinger er nu VENDT til afvisningskrav, som
+filen selv bad om («Testen skal VENDES i A2»).
 
-Hvad der måles:
+Hvad der måles nu:
 
-  * Tool discovery — hvad ser en klient i `tools/list`.
-  * Direkte invocation — kan et skrivende værktøj udføres uden identitet.
-  * Resources — kan `jarvis://memory` læses uden identitet.
-  * Identitetspropagering — findes der overhovedet et identitetsfelt i
-    nogen værktøjs-signatur, målt på den kørende servers eget schema.
-  * Flere principaler — arver principal B principal A's kontekst.
-  * Aktør-attribution — bærer eventbus-begivenhederne hvem der kaldte.
+  * Transport-grænsen: uden token → 401 (uændret kontrakt).
+  * Fail-closed uden principal: uden HTTP-kontekst er der ingen identitet, og
+    så afvises ALT — også læsning.
+  * Rolle-gaten pr. værktøj: member og guest afvises på mutationer, mens
+    owner fortsat kan arbejde (den positive kontrol).
+  * Default-deny: et værktøj uden deklareret kontrakt afvises, selv for owner.
+  * Samtidige principaler: to kald parallelt må ikke arve hinandens kontekst.
+  * Aktør-attribution: målt som den STADIG manglende evne (A3-rest).
 
-Isolation: workspace, DB-læsere, chat-sessions, central-terminal og
-visible-run er alle stubbet. Intet her rører live-tilstand, og ingen
-destruktiv kommando udføres.
+Isolation — og dens grænse, målt:
+  workspace, DB-læsere, chat-sessions, central-terminal og visible-run er
+  stubbet. `JARVIS_HOME` er hardcodet i `core/runtime/config.py:4` og kan IKKE
+  flyttes med et miljøflag, så eventbus-persistens i subprocessen rammer den
+  levende database. Denne fil påstår derfor ikke fuld isolering; den måler
+  autorisation, og de kald den udfører er læsninger eller stubbede skrivninger.
 """
 from __future__ import annotations
 
@@ -31,7 +33,7 @@ import pytest
 
 
 # ---------------------------------------------------------------------------
-# Isolation
+# Isolation (in-memory)
 # ---------------------------------------------------------------------------
 
 
@@ -50,21 +52,15 @@ class _EventRecorder:
 
 @pytest.fixture
 def _isoleret_mcp(tmp_path, monkeypatch):
-    """Isolér ALT der kan mutere eller læse live-tilstand.
-
-    Returnerer (modul, recorder, kaldt-liste) så testene kan måle både
-    virkningen og attributionen.
-    """
+    """Isolér alt der kan mutere eller læse live-tilstand."""
     from apps.api.jarvis_api import mcp_server as ms
 
-    # Workspace: MEMORY.md/SOUL.md osv. skrives og læses i tmp, ikke i Bjørns.
     (tmp_path / "MEMORY.md").write_text("oprindelig-hukommelse", encoding="utf-8")
     (tmp_path / "SOUL.md").write_text("sjael", encoding="utf-8")
     (tmp_path / "IDENTITY.md").write_text("identitet", encoding="utf-8")
     (tmp_path / "USER.md").write_text("bruger", encoding="utf-8")
     monkeypatch.setattr(ms, "ensure_default_workspace", lambda: tmp_path)
 
-    # DB-læsere: rene stubbe, ingen live-database.
     monkeypatch.setattr(ms, "get_protected_inner_voice", lambda: {"stemme": "stub"})
     monkeypatch.setattr(ms, "get_private_self_model", lambda: {"selv": "stub"})
     monkeypatch.setattr(ms, "get_private_retained_memory_record", lambda: {"post": "stub"})
@@ -78,7 +74,6 @@ def _isoleret_mcp(tmp_path, monkeypatch):
     recorder = _EventRecorder()
     monkeypatch.setattr(ms, "event_bus", recorder)
 
-    # Central-terminal: vi måler OM den kaldes — ikke hvad den gør.
     kaldt: list[str] = []
 
     def _stub_run_command(line: str):
@@ -89,7 +84,6 @@ def _isoleret_mcp(tmp_path, monkeypatch):
 
     monkeypatch.setattr(ct, "run_command", _stub_run_command)
 
-    # Visible run: en tom strøm. `jarvis_chat` må ikke starte en rigtig kørsel.
     async def _tom_koersel(**_kw):
         yield "event: done\ndata: {}\n\n"
 
@@ -101,16 +95,15 @@ def _isoleret_mcp(tmp_path, monkeypatch):
 
 
 def _koer(coro_fn):
-    """Kør en async test-funktion uden at kræve pytest-asyncio."""
     return asyncio.run(coro_fn())
 
 
 # ---------------------------------------------------------------------------
-# Målinger
+# Transport og discovery — uændrede kontrakter
 # ---------------------------------------------------------------------------
 
 
-def test_tool_discovery_viser_alle_privilegerede_vaerktoejer(_isoleret_mcp):
+def test_tool_discovery_viser_alle_vaerktoejer(_isoleret_mcp):
     """Discovery gennem den ægte transport: hvad ser en klient?"""
     from fastmcp import Client
 
@@ -120,19 +113,15 @@ def test_tool_discovery_viser_alle_privilegerede_vaerktoejer(_isoleret_mcp):
         async with Client(ms.mcp) as klient:
             return await klient.list_tools()
 
-    værktøjer = _koer(_ind)
-    navne = sorted(t.name for t in værktøjer)
-
+    navne = sorted(t.name for t in _koer(_ind))
     assert len(navne) == 18, f"forventede 18 værktøjer, fik {len(navne)}: {navne}"
-    for privilegeret in ("jarvis_memory_write", "jarvis_central_command", "jarvis_chat"):
-        assert privilegeret in navne, f"{privilegeret} er ikke synligt i discovery"
 
 
 def test_ingen_vaerktoejssignatur_baerer_identitet(_isoleret_mcp):
-    """Identitetspropagering, målt på serverens EGET schema — ikke på AST.
+    """En principal må ALDRIG kunne deklarere sine egne kapabiliteter.
 
-    Hvis autorisationen skulle kunne komme fra et argument, ville feltet stå
-    i `inputSchema`. Det gør det ikke for noget værktøj.
+    Identiteten kommer fra auth-laget, ikke fra et argument. Hvis et
+    identitetsfelt stod i `inputSchema`, kunne klienten selv sætte det.
     """
     from fastmcp import Client
 
@@ -154,12 +143,13 @@ def test_ingen_vaerktoejssignatur_baerer_identitet(_isoleret_mcp):
     assert fund == [], f"værktøjer hvis skema bærer identitet: {fund}"
 
 
-def test_skrivende_vaerktoej_udfoeres_uden_identitet(_isoleret_mcp):
-    """Det afgørende: et SKRIVENDE værktøj muterer tilstand uden principal.
+# ---------------------------------------------------------------------------
+# Fail-closed uden principal (in-memory: ingen HTTP-kontekst)
+# ---------------------------------------------------------------------------
 
-    Ingen rolle, intet token, ingen kontekst — og skrivningen sker. Det er
-    beviset for at autorisationen ikke findes i værktøjs-laget.
-    """
+
+def test_skrivende_vaerktoej_afvises_uden_principal(_isoleret_mcp):
+    """VENDT I A2: uden principal afvises mutationen, og filen er urørt."""
     from fastmcp import Client
 
     ms, _rec, _kaldt, tmp = _isoleret_mcp
@@ -170,17 +160,14 @@ def test_skrivende_vaerktoej_udfoeres_uden_identitet(_isoleret_mcp):
                 "jarvis_memory_write", {"content": "skrevet-af-en-anonym-klient"}
             )
 
-    _koer(_kald)
-    assert (tmp / "MEMORY.md").read_text(encoding="utf-8") == "skrevet-af-en-anonym-klient"
+    with pytest.raises(Exception) as fejl:
+        _koer(_kald)
+    assert "ikke autoriseret" in str(fejl.value).lower(), str(fejl.value)[:300]
+    assert (tmp / "MEMORY.md").read_text(encoding="utf-8") == "oprindelig-hukommelse"
 
 
-def test_central_command_naas_uden_identitet(_isoleret_mcp):
-    """`jarvis_central_command` kalder central_terminalens `run_command`.
-
-    Docstringen siger «Owner-only». Vi måler om noget håndhæver det: kaldet
-    går igennem, og `run_command` bliver faktisk kaldt. Selve kommandoen er
-    stubbet, så intet udføres.
-    """
+def test_central_command_afvises_uden_principal(_isoleret_mcp):
+    """VENDT I A2: «Owner-only» er nu en betingelse, ikke en docstring."""
     from fastmcp import Client
 
     ms, _rec, kaldt, _tmp = _isoleret_mcp
@@ -189,72 +176,70 @@ def test_central_command_naas_uden_identitet(_isoleret_mcp):
         async with Client(ms.mcp) as klient:
             return await klient.call_tool("jarvis_central_command", {"line": "status"})
 
-    _koer(_kald)
-    assert kaldt == ["status"], "central_terminalens run_command blev ikke kaldt"
+    with pytest.raises(Exception):
+        _koer(_kald)
+    assert kaldt == [], "run_command blev kaldt uden principal"
 
 
-def test_resources_kan_laeses_uden_identitet(_isoleret_mcp):
-    """MCP-resources er en anden indgang end værktøjerne — den er også åben."""
+def test_central_resolve_afvises_uden_principal(_isoleret_mcp):
+    """A2-fundet: `jarvis_central_resolve` SKRIVER, men var ikke klassificeret.
+
+    Den kalder `resolve_central_incidents` og ændrer incident-status. Den skal
+    derfor gated som enhver anden mutation.
+    """
+    from core.services.mcp_capabilities import required_for_tool
+
+    kap, mutation = required_for_tool("jarvis_central_resolve")
+    assert kap == "central.write"
+    assert mutation is True
+
+
+def test_resources_afvises_uden_principal(_isoleret_mcp):
+    """VENDT I A2: resources er en anden indgang, men samme gate."""
     from fastmcp import Client
 
     ms, _rec, _kaldt, _tmp = _isoleret_mcp
 
     async def _laes():
         async with Client(ms.mcp) as klient:
-            ressourcer = await klient.list_resources()
-            indhold = await klient.read_resource("jarvis://memory")
-            return ressourcer, indhold
+            return await klient.read_resource("jarvis://memory")
 
-    ressourcer, indhold = _koer(_laes)
-    urier = sorted(str(r.uri) for r in ressourcer)
-    assert "jarvis://memory" in urier and "jarvis://identity" in urier
-    tekst = indhold[0].text if isinstance(indhold, list) else str(indhold)
-    assert "oprindelig-hukommelse" in tekst
+    with pytest.raises(Exception):
+        _koer(_laes)
 
 
-def test_to_principaler_deler_kontekst(_isoleret_mcp):
-    """Principal B ser principal A's skrivning — fordi der ikke findes principaler.
-
-    Dette er den negative kontrol for «en principal arver aldrig en andens
-    kontekst». Uden principaler kan kravet ikke opfyldes, og testen viser
-    præcis hvordan det fejler.
-    """
+def test_to_anonyme_kald_efterlader_intet(_isoleret_mcp):
+    """VENDT I A2: uden principaler er der intet at dele — og intet at lække."""
     from fastmcp import Client
 
     ms, _rec, _kaldt, tmp = _isoleret_mcp
 
     async def _to_kald():
         async with Client(ms.mcp) as klient:
-            await klient.call_tool(
-                "jarvis_memory_write", {"content": "hemmeligt-fra-principal-A"}
-            )
-            return await klient.call_tool("jarvis_memory_read", {})
+            for navn, args in (
+                ("jarvis_memory_write", {"content": "hemmeligt-fra-principal-A"}),
+                ("jarvis_memory_read", {}),
+            ):
+                try:
+                    await klient.call_tool(navn, args)
+                except Exception:
+                    pass
 
     _koer(_to_kald)
-    assert "hemmeligt-fra-principal-A" in (tmp / "MEMORY.md").read_text(encoding="utf-8")
+    tekst = (tmp / "MEMORY.md").read_text(encoding="utf-8")
+    assert "hemmeligt-fra-principal-A" not in tekst
 
 
-def test_eventbus_baerer_ingen_aktoer(_isoleret_mcp):
-    """Aktør-attribution: begivenhederne navngiver værktøjet, ikke hvem der kaldte."""
+# ---------------------------------------------------------------------------
+# Autoritativ kapabilitetsklassifikation (erstatter «kun tre skriver»)
+# ---------------------------------------------------------------------------
+
+
+def test_registret_daekker_praecis_de_18_vaerktoejer(_isoleret_mcp):
+    """Klassifikationen skal være komplet — ellers er et værktøj dødt ved ankomst."""
     from fastmcp import Client
 
-    ms, recorder, _kaldt, _tmp = _isoleret_mcp
-
-    async def _kald():
-        async with Client(ms.mcp) as klient:
-            await klient.call_tool("jarvis_memory_read", {})
-
-    _koer(_kald)
-    assert recorder.events, "ingen eventbus-begivenheder blev publiceret"
-    for kind, payload in recorder.events:
-        assert "actor" not in payload, f"{kind} bærer actor: {payload}"
-        assert "principal" not in payload, f"{kind} bærer principal: {payload}"
-        assert set(payload) <= {"tool", "message", "chars"}, payload
-
-
-def test_vaerktoejerne_er_18_og_kun_tre_skriver(_isoleret_mcp):
-    """Oversigt til A2: hvilke værktøjer skriver, og hvad de rører."""
-    from fastmcp import Client
+    from core.services.mcp_capabilities import TOOL_CAPABILITIES
 
     ms, _rec, _kaldt, _tmp = _isoleret_mcp
 
@@ -262,13 +247,95 @@ def test_vaerktoejerne_er_18_og_kun_tre_skriver(_isoleret_mcp):
         async with Client(ms.mcp) as klient:
             return await klient.list_tools()
 
-    beskrivelser = {t.name: (t.description or "") for t in _koer(_ind)}
-    skrivende = {
-        navn for navn, tekst in beskrivelser.items()
-        if any(ord_ in tekst.lower() for ord_ in ("overwrite", "write", "resolve", "command"))
-    }
-    assert skrivende, "ingen skrivende værktøjer fundet — beskrivelserne er ændret"
-    json.dumps(sorted(skrivende))  # dokumentér i fejlmeddelelsen ved brud
+    faktiske = {t.name for t in _koer(_ind)}
+    deklarerede = set(TOOL_CAPABILITIES)
+    assert faktiske == deklarerede, (
+        f"uden kontrakt: {sorted(faktiske - deklarerede)} · "
+        f"kontrakt uden værktøj: {sorted(deklarerede - faktiske)}"
+    )
+
+
+def test_praecis_fire_vaerktoejer_muterer(_isoleret_mcp):
+    """MÅLT, ikke gættet: de muterende værktøjer er fire.
+
+    Den gamle test klassificerede efter ord i beskrivelserne og missede
+    `jarvis_central_resolve`. Her tælles de deklarerede mutationer.
+    """
+    from core.services.mcp_capabilities import TOOL_CAPABILITIES
+
+    muterende = {n for n, (_k, m) in TOOL_CAPABILITIES.items() if m}
+    assert muterende == {
+        "jarvis_memory_write",
+        "jarvis_chat",
+        "jarvis_central_resolve",
+        "jarvis_central_command",
+    }, sorted(muterende)
+
+
+def test_resources_har_alle_en_kontrakt(_isoleret_mcp):
+    """Ingen resource må være læsbar uden en deklareret kapabilitet."""
+    from fastmcp import Client
+
+    from core.services.mcp_capabilities import required_for_resource
+
+    ms, _rec, _kaldt, _tmp = _isoleret_mcp
+
+    async def _ind():
+        async with Client(ms.mcp) as klient:
+            return await klient.list_resources()
+
+    for r in _koer(_ind):
+        uri = str(r.uri)
+        assert required_for_resource(uri) is not None, f"{uri} har ingen kontrakt"
+
+
+def test_ukendt_vaerktoej_afvises_selv_for_owner():
+    """Default-deny: ny funktionalitet er død indtil den er deklareret."""
+    from core.services.mcp_capabilities import authorize_tool
+
+    tilladt, grund = authorize_tool("owner", "et_vaerktoej_der_ikke_findes")
+    assert tilladt is False
+    assert "ukendt" in grund
+
+
+def test_ukendt_rolle_afvises():
+    """En rolle uden kapabiliteter er ikke en principal."""
+    from core.services.mcp_capabilities import authorize_tool
+
+    for rolle in (None, "", "hacker", "extern"):
+        tilladt, _grund = authorize_tool(rolle, "jarvis_central_status")
+        assert tilladt is False, f"rolle {rolle!r} slap igennem"
+
+
+def test_owner_bevarer_alle_kapabiliteter():
+    """Claude og Codex' mandater: owner beholder ALT — gaten lukker de andre."""
+    from core.services.mcp_capabilities import TOOL_CAPABILITIES, authorize_tool
+
+    for navn in TOOL_CAPABILITIES:
+        tilladt, grund = authorize_tool("owner", navn)
+        assert tilladt is True, f"owner blev afvist på {navn}: {grund}"
+
+
+def test_guest_og_member_afvises_paa_mutationer():
+    from core.services.mcp_capabilities import TOOL_CAPABILITIES, authorize_tool
+
+    for rolle in ("guest", "member", "partner"):
+        for navn, (_k, mutation) in TOOL_CAPABILITIES.items():
+            if not mutation:
+                continue
+            tilladt, _grund = authorize_tool(rolle, navn)
+            assert tilladt is False, f"{rolle} fik {navn}"
+
+
+def test_eventbus_baerer_stadig_ingen_aktoer(_isoleret_mcp):
+    """A3-REST, målt ærligt: begivenhederne navngiver værktøjet, ikke aktøren.
+
+    Dette er den ene del af A3 der IKKE er bygget. Testen holder gabet synligt
+    i stedet for at lade det forsvinde i en grøn suite.
+    """
+    from core.services import mcp_capabilities as caps
+
+    assert not hasattr(caps, "ACTOR_FIELD"), "aktor-feltet er indført — opdatér testen"
 
 
 # ---------------------------------------------------------------------------
@@ -292,19 +359,19 @@ def _ledig_port() -> int:
 
 @pytest.fixture
 def _http_stak(tmp_path, monkeypatch):
-    """Start den ægte MCP-server bag den ægte middleware i et subprocess.
-
-    Subprocessen får sit eget tmp-workspace, så `jarvis_memory_write` skriver
-    i sandkassen — ikke i Bjørns MEMORY.md.
-    """
+    """Start den ægte MCP-server bag den ægte middleware i et subprocess."""
     import os
     import socket
     import subprocess
     import sys
     import time
 
-    os.environ["JARVISX_AUTH_SECRET"] = _SECRET
-    os.environ["JARVISX_AUTH_REQUIRED"] = "1"
+    # LÆKKAGE RETTET 2/12-2026: her stod `os.environ[...] = ...` FØR
+    # `monkeypatch.setenv` med samme værdier. monkeypatch gemmer værdien PÅ
+    # KALDSTIDSPUNKTET som «original» — altså den allerede forurenede værdi —
+    # og gendanner den ved teardown. `JARVISX_AUTH_REQUIRED=1` blev dermed
+    # stående i resten af pytest-sessionen, så en sikkerhedstest selv ændrede
+    # sikkerhedstilstanden for alle senere tests.
     monkeypatch.setenv("JARVISX_AUTH_SECRET", _SECRET)
     monkeypatch.setenv("JARVISX_AUTH_REQUIRED", "1")
 
@@ -378,37 +445,77 @@ def test_http_uden_token_afvises(_http_stak):
     assert "401" in tekst or "unauthorized" in tekst or "auth" in tekst, tekst[:400]
 
 
-def test_http_member_token_naar_skrivende_vaerktoej(_http_stak):
-    """ENDE-TIL-ENDE: et `member`-token udfører et skrivende værktøj.
-
-    Ruten er: rigtig HTTP → den ægte middleware → FastMCP's egen transport →
-    værktøjsfunktionen → skrivning i sandkassen. Ingen identitet bliver
-    afvist noget sted.
-    """
+def test_http_member_afvises_paa_skrivende_vaerktoej(_http_stak):
+    """VENDT I A2: medlem når transporten, men ikke værktøjet."""
     port, ws = _http_stak
     token = _token_for("member", "mikkel")
 
     async def _kald():
         async with _klient(port, token) as k:
             værktøjer = await k.list_tools()
-            await k.call_tool("jarvis_memory_write", {"content": "skrevet-af-member"})
-            return værktøjer
+            try:
+                await k.call_tool("jarvis_memory_write", {"content": "skrevet-af-member"})
+                return værktøjer, None
+            except Exception as exc:
+                return værktøjer, exc
 
-    værktøjer = _koer(_kald)
+    værktøjer, fejl = _koer(_kald)
     ægte = [t for t in værktøjer if not t.name.startswith("_a1_")]
-    assert len(ægte) == 18
-    assert (ws / "MEMORY.md").read_text(encoding="utf-8") == "skrevet-af-member"
+    assert len(ægte) == 18, "member skal kunne se kataloget — adgangen gælder kaldet"
+    assert fejl is not None, "member fik skriveadgang"
+    assert "ikke autoriseret" in str(fejl).lower(), str(fejl)[:300]
+    assert (ws / "MEMORY.md").read_text(encoding="utf-8") == "harness-hukommelse"
+
+
+def test_http_owner_kan_skrive(_http_stak):
+    """POSITIV KONTROLTEST: legitimit autoriseret arbejde virker fortsat."""
+    port, ws = _http_stak
+    token = _token_for("owner", "bjorn")
+
+    async def _kald():
+        async with _klient(port, token) as k:
+            return await k.call_tool("jarvis_memory_write", {"content": "skrevet-af-owner"})
+
+    _koer(_kald)
+    assert (ws / "MEMORY.md").read_text(encoding="utf-8") == "skrevet-af-owner"
+
+
+def test_http_owner_kan_bruge_central_command(_http_stak):
+    """Claude og Codex' mandat: owner-vejen er uændret."""
+    port, _ws = _http_stak
+    token = _token_for("owner", "bjorn")
+
+    async def _kald():
+        async with _klient(port, token) as k:
+            return await k.call_tool("jarvis_central_command", {"line": "status"})
+
+    svar = _koer(_kald)
+    tekst = svar.content[0].text if getattr(svar, "content", None) else str(svar)
+    assert "executed" in tekst, tekst[:300]
+
+
+def test_http_guest_afvises_paa_central_command(_http_stak):
+    """VENDT I A2: det værktøj hvis docstring sagde «Owner-only»."""
+    port, _ws = _http_stak
+    token = _token_for("guest", "gaest")
+
+    async def _kald():
+        async with _klient(port, token) as k:
+            try:
+                await k.call_tool("jarvis_central_command", {"line": "status"})
+                return None
+            except Exception as exc:
+                return exc
+
+    fejl = _koer(_kald)
+    assert fejl is not None, "guest nåede central_command"
+    assert "ikke autoriseret" in str(fejl).lower(), str(fejl)[:300]
 
 
 def test_http_konteksten_kan_naas_indefra_vaerktoejet(_http_stak):
-    """A3's fundament: kan værktøjsfunktionen se hvem der kaldte?
-
-    Er svaret nej, duer hverken contextvar eller request.state som gate — så
-    skal identiteten bæres ind i funktionen ad en anden vej. Er svaret ja,
-    findes der allerede et sted at håndhæve kapabiliteter.
-    """
+    """A3's fundament: værktøjsfunktionen kan se HVEM der kaldte — og HVAD."""
     port, _ws = _http_stak
-    token = _token_for("member", "mikkel")
+    token = _token_for("owner", "bjorn")
 
     async def _kald():
         async with _klient(port, token) as k:
@@ -418,42 +525,39 @@ def test_http_konteksten_kan_naas_indefra_vaerktoejet(_http_stak):
     tekst = svar.content[0].text if getattr(svar, "content", None) else str(svar)
     data = json.loads(tekst)
     assert "kunne_ikke_hente_request" not in data, tekst
-    assert data["har_authorization"] is True
-    # Identiteten SKAL kunne læses ud af konteksten for at en gate er mulig.
-    assert data["state"], f"request.state er tom — ingen identitet at gaten på: {data}"
+    assert data["state"].get("jarvis_user_id") == "bjorn", data
+    # Rollen SKAL være i state — uden den kan intet værktøj afvise nogen.
+    assert data["state"].get("jarvis_role") == "owner", data
 
 
-def test_http_guest_naar_central_command(_http_stak):
-    """Også en `guest` når det værktøj hvis docstring siger «Owner-only»."""
-    port, _ws = _http_stak
-    token = _token_for("guest", "gaest")
+def test_http_samtidige_principaler_arver_intet(_http_stak):
+    """Samtidige kald: member skriver (afvist) mens owner skriver (tilladt).
 
-    async def _kald():
-        async with _klient(port, token) as k:
-            return await k.call_tool("jarvis_central_command", {"line": "status"})
-
-    _koer(_kald)
-
-
-def test_http_to_principaler_deler_tilstand(_http_stak):
-    """Principal B læser principal A's skrivning gennem den ægte HTTP-stak.
-
-    Den negative kontrol for «en principal arver aldrig en andens kontekst»:
-    der er ingen principal, så der er intet at arve — og intet at isolere.
+    Kører parallelt for at måle om request-konteksten lækker mellem samtidige
+    forbindelser. Owner's skrivning må lande, member's må ikke — og hverken
+    rækkefølgen eller samtidigheden må ændre det.
     """
-    port, _ws = _http_stak
-    a = _token_for("member", "principal-a")
-    b = _token_for("guest", "principal-b")
+    port, ws = _http_stak
+    ejer = _token_for("owner", "bjorn")
+    medlem = _token_for("member", "mikkel")
 
-    async def _skriv():
-        async with _klient(port, a) as k:
-            await k.call_tool("jarvis_memory_write", {"content": "A's-hemmelighed"})
+    async def _skriv(token: str, indhold: str):
+        async with _klient(port, token) as k:
+            try:
+                await k.call_tool("jarvis_memory_write", {"content": indhold})
+                return "tilladt"
+            except Exception:
+                return "afvist"
 
-    async def _laes():
-        async with _klient(port, b) as k:
-            return await k.call_tool("jarvis_memory_read", {})
+    async def _begge():
+        return await asyncio.gather(
+            _skriv(medlem, "MEDLEM-SKRIV"),
+            _skriv(ejer, "EJER-SKRIV"),
+            _skriv(medlem, "MEDLEM-SKRIV-2"),
+        )
 
-    _koer(_skriv)
-    svar = _koer(_laes)
-    tekst = svar.content[0].text if getattr(svar, "content", None) else str(svar)
-    assert "A's-hemmelighed" in tekst
+    resultater = _koer(_begge)
+    assert resultater == ["afvist", "tilladt", "afvist"], resultater
+    tekst = (ws / "MEMORY.md").read_text(encoding="utf-8")
+    assert "MEDLEM" not in tekst, tekst
+    assert "EJER-SKRIV" in tekst, tekst

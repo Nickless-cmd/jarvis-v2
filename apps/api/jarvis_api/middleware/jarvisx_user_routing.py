@@ -194,7 +194,7 @@ def _er_lokal_afsender(request: "Request") -> bool:
         return False
     try:
         ip = ipaddress.ip_address(vaert)
-    except ValueError:
+    except ValueError:  # ugyldig IP er ikke en fejl — den er svaret
         return False
     return bool(ip.is_loopback or ip.is_private)
 
@@ -361,7 +361,20 @@ async def jarvisx_user_routing_middleware(
     # HVEM der forbandt uden at gen-verificere tokenet. Metadata-only, self-safe. (6. jul)
     try:
         request.state.jarvis_user_id = user_id
-    except Exception:
+    except Exception:  # state findes ikke uden for en request; metadata er valgfri
+        pass
+
+    # Rollen blev læst fra tokenet og derefter SMIDT VÆK (målt 2/12-2026):
+    # `request.state` bar kun `jarvis_user_id`, så MCP-gaten kunne se HVEM der
+    # kaldte, men ikke HVAD de måtte. Uden rollen her kan intet værktøj afvise
+    # en gæst. Sættes fra de verificerede claims — aldrig fra en header.
+    try:
+        request.state.jarvis_role = (
+            str((token_claims or {}).get("role") or "").strip().lower()
+            if token_claims
+            else ""
+        )
+    except Exception:  # kan rollen ikke sættes, afviser gaten kaldet (fail-closed)
         pass
 
     if not user_id and not project_root:
@@ -497,10 +510,10 @@ async def jarvisx_user_routing_middleware(
         if ws_token is not None:
             try:
                 reset_context(ws_token)
-            except Exception:
+            except Exception:  # oprydning må ikke maskere den oprindelige fejl
                 pass
         if proj_token is not None:
             try:
                 reset_project_root(proj_token)
-            except Exception:
+            except Exception:  # oprydning må ikke maskere den oprindelige fejl
                 pass

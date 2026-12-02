@@ -14,7 +14,6 @@ export function analyser(d) {
   const t0 = d.t0
   const T = (f) => f.t - t0
   const frames = d.frames
-  const log = d.log.map((l) => ({ ...l, t: l.t - (l.rel ? 0 : t0) }))
   // runtime-hændelser med tid (log.t er performance.now() i harnessen)
   const rt = d.log.map((l) => ({ t: (l.t ?? 0) - t0, kind: l.kind, mark: l.mark })).filter((x) => x.kind || x.mark)
   const slut = rt.find((x) => x.mark === 'message_stop')?.t ?? T(frames.at(-1))

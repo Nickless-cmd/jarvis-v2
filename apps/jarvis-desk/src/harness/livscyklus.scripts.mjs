@@ -6,7 +6,6 @@
 const tanke = (ms, navn) => ({ thinking: { ms, delta: 12, pakMs: 100, ...(navn ? { navn } : {}) } })
 const vaerktoej = (toolMs = 500, extra = {}) => ({ tool: { toolMs, ...extra } })
 const hurtig = (ord) => ({ text: { ord, pakOrd: 30, pakMs: 100 } })          // serveren langt foran paceren (~300 ord/s)
-const langsom = (ord) => ({ text: { ord, pakOrd: 3, pakMs: 150 } })          // ~20 ord/s: omtrent som paceren
 const finale = { final: { ord: 120, pakOrd: 40, pakMs: 100 } }
 const runde = (taenkMs = 5000, ord = 40, toolMs = 500) => ({ runde: { taenkMs, ord, pakOrd: 6, pakMs: 100, toolMs } })
 export const SCENARIER = {

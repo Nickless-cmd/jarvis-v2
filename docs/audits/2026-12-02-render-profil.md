@@ -103,3 +103,15 @@ Bjørn: «shimmer i den aktive linje er blevet en stor firkantet blok der kører
 | `tildelRunder` (rundemodellen), `godkendelseIFolden`, `mergeEnvironmentEvidence` | 1,7 %, 1,6 %, 2 % | |
 
 **Vurdering:** ingen af dem koster mærkbar CPU. I den tidligere CPU-profil (46,5 s) var `GlobalAst` 0,9 % af tiden, `maalteRedigeringer` 0,7 %, `formatRelativeTime` 0,5 %; JS i alt ca. 10 %, mest React. Allokering er altså ikke årsagen til timing-problemerne, og der er ingen kodeændring at tage her. To mulige småting, hvis man vil have dem alligevel: (1) parse kun den voksende sidste markdown-gruppe frem for hele blokken ved streaming; (2) i `sameMessage` sammenlign billige felter og indholdets længde/versionsstempel før `JSON.stringify`. Begge er ubevisede gevinster; mål før.
+
+### 7c. Andet forsøg (0.6.491): lyskopi i et glidende vindue — uden klip til tekst
+
+**Hvorfor blokken ikke kunne gengives:** `-webkit-mask-clip: text` klipper korrekt i den rigtige Electron 33 / Chromium 130 på Bjørns maskine (statisk, animeret og med `will-change`; `klip-test2.mjs`) og i Chromium 145 (også mobilemuleret). Årsagen til blokken hos Bjørn er derfor stadig ukendt (muligvis en anden browser end Electron). I stedet for at gætte er teknikken skiftet til en der ikke KAN give en blok.
+
+**Teknikken:** titlen står i `--fg-3`; en KOPI af teksten i lys farve (`.shimmer-i`: `data-t` + `::before`, så `textContent` og skærmlæsere er uændrede) ligger i et 50 % bredt vindue (`.shimmer-v`: `overflow: hidden`, statisk gradientmaske) der flyttes med `transform`, mens kopien inde i det flyttes modsat og dermed står stille. Højlyset er en del af selve teksten og kan fysisk kun stå på glyffer. Teknikken bruger kun `overflow`, `transform` og en gradient-`mask-image` (som foldpilens glimt gør). Kun glid-varianten (standard i Code Mode) får den; `organisk`/`original` beholder den gamle `.shimmer`.
+
+**Pixelkontrol af SELVE klippet** (`titel-glid.maal.mjs` kontrol 11-13): basisbillede uden kopien giver tekstmasken; i 40 billeder under sweepet skal ALLE lyse pixels ligge inden for masken (±2 px). Harness: 0 uden for masken. Mutationen «vinduet får hvid baggrund» giver 4.051 pixels uden for masken og kontrol 12 fejler. **Rigtig Electron på Bjørns maskine** (`aktiv-linje2.mjs`, en levende aktiv linje): vindue 79,97 px = 50 % af 159,95 px, kopien 200 %, `textContent` = titlen, 25 billeder, 131 lyse pixels, **0 uden for glyfferne**; billede set.
+
+**Ydelse (harness, aktiv linje, 60 Hz):** 4,1 ms/s hovedtråd og 0 paints/s mod 18-23 ms/s og 110 paints/s med den gamle shimmer.
+
+**Ikke verificeret:** PWA'en på telefonen (Android-browser og version ukendt) og Safari/iOS; teknikken er konstrueret til ikke at afhænge af noget klip, men er ikke set dér.

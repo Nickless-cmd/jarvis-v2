@@ -582,7 +582,7 @@ const aktivRunde = codeLifecycle ? !codeClosing
             <JarvisRing size={15} spinning={!codeLifecycle || aktivRunde} tone="working" />
           </span>
         )}
-        <span className={`rv-arbejdsindhold${aktivRunde ? ' shimmer shimmer-gpu' : ''}`}>
+        <span className={`rv-arbejdsindhold${aktivRunde ? ' shimmer' : ''}`}>
           {(codeLifecycle || aktivRunde)
             ? <TitelCrossfade tekst={beskrivelse || (codeLifecycle ? (aktivRunde ? 'Tænker' : 'Tænkte') : '')} aktiv={codeLifecycle ? aktivRunde : true} variant={codeLifecycle ? laesTitelVariant() : 'original'} className="rv-arbejdsfortaelling" />
             : <span className="rv-arbejdsfortaelling">{beskrivelse}</span>}
@@ -597,7 +597,7 @@ const aktivRunde = codeLifecycle ? !codeClosing
             ? <span className="rv-arbejdsmeta">{advarsel}</span>
             : null}
         </span>
-        <span className="rv-turC" aria-hidden="true"><FoldPil aaben={aaben} /><span className="rv-glimt-vindue"><FoldPil aaben={aaben} className="rv-ikon-glimt" /></span></span>
+        <span className="rv-turC" aria-hidden="true"><FoldPil aaben={aaben} /><FoldPil aaben={aaben} className="rv-ikon-glimt" /></span>
       </button>
       {/* Niveau 1-listen er fjernet 1/12-2026 — se kommentaren ved `trin`.
           Linjen bærer selv den levende beskrivelse; trinnene ligger uændret i

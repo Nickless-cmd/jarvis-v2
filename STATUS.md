@@ -8,6 +8,10 @@
 - **Verification:** `tests/test_visible_prompt_manifest.py` 5/5 green — dedup, order from manifest (not sha sort), unknown turn = `None` not `""`, turn/round separated, empty list writes nothing. Assembly tests 18/18, `test_prompt_contract.py` 45/45. docs-drift `hard=0` after regeneration.
 - **Not done:** the Mission Control view is not built yet — `status()` exists as an API but no route calls it. That is the next step, not part of this commit.
 
+## 2026-12-02 — Released: Desk 0.6.488 (0.6.486 shimmer/glint compositor change reverted)
+
+- The text-clipped shimmer band rendered as a full rectangle in Bjørn's client (mask-clip: text not honoured). Reverted to the old .shimmer / rv-ikon-glimt. Cause unconfirmed. Lesson: verify visuals in the real Electron version, not only the harness.
+
 ## 2026-12-02 — Released: Desk 0.6.486 (shimmer + glint on the compositor in the active line)
 
 - Active line: text shimmer = transform band clipped by mask-clip:text; fold-arrow glint = moving window. Harness 18-23 -> 2.9 ms/s, 110 -> 0 paints/s. Real app during a turn: main thread 16 %, paint 0.26 s (was 3.9 s); caveat: unequal activity. Other .shimmer uses unchanged.

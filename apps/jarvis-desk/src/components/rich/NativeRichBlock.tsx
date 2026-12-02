@@ -696,13 +696,15 @@ function FladeNode({ spec }: { spec: NativeSpec }) {
     </section>
   }
   if (spec.type === 'scene') {
-    // (2/12-2026) FRI GEOMETRI. Gaten her gjaldt SLIDEREN, ikke visningen:
-    // uden den ville et håndtag dukke op i maskinrummet. Men en scene uden
-    // håndtag er stadig en gyldig visning — den viser tilstanden ved feltets
-    // startværdi. Gaten flyttede derfor ned på slideren. Målt 2/12-2026:
-    // med gaten på hele grenen fik code mode en TOM beholder, og
-    // efterkontrollen kaldte den «fladen blev tegnet uden synlig tekst» —
-    // en diagnostik der pegede på det forkerte problem.
+    // (2/12-2026) FRI GEOMETRI — INGEN GATE. Historikken er værd at kende:
+    // først sad gaten på hele grenen, og code mode fik en TOM beholder (og
+    // efterkontrollen kaldte den «fladen blev tegnet uden synlig tekst»).
+    // Så flyttede den ned på slideren, og fladen blev et STILLBILLEDE ved
+    // feltets startværdi. Bjørn 2/12-2026: «vis slideren i code mode også —
+    // du skal kunne tegne som du gjorde i chat mode». Gaten er derfor væk
+    // helt: en scene er en visning med et håndtag, og den er den samme i
+    // begge visninger. De to andre interaktive typer (`control`, `form`)
+    // har stadig deres gate — den beslutning er ikke taget her.
     // Konteksten er ÉN state for alle fire projektioner — tekst, beregning,
     // farve og placering læser de samme nøgler. Det er pointen: der er ikke
     // et state-lag for formen og et andet for teksten.
@@ -787,7 +789,7 @@ function FladeNode({ spec }: { spec: NativeSpec }) {
       <Heading title={spec.title} />
       {/* Kun håndtaget er interaktivt; geometrien er en visning og tegnes
           også i code mode. */}
-      {kontrolTilladt && <div className="native-control-felter">
+      <div className="native-control-felter">
         {spec.fields.map((f, i) => {
           const v = kontrolVaerdier[f.bind]
           const aktuelVaerdi = typeof v === 'number' ? v : f.value
@@ -804,7 +806,7 @@ function FladeNode({ spec }: { spec: NativeSpec }) {
             </label>
           )
         })}
-      </div>}
+      </div>
       <svg className="native-scene-flade" viewBox="0 0 100 100" role="img"
         aria-label={spec.title || 'Fri geometri'} preserveAspectRatio="xMidYMid meet">
         {tegnede}

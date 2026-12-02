@@ -113,12 +113,21 @@ describe('scene reagerer på interaktion', () => {
     expect(container.textContent).toContain('r (element 2)')
   })
 
-  it('kode mode ser scenen, men ikke håndtaget — gaten gælder slideren', () => {
-    // Målt 2/12-2026: med gaten på hele grenen fik code mode en TOM beholder,
-    // og efterkontrollen kaldte den «fladen blev tegnet uden synlig tekst».
-    // Gaten skulle aldrig have dækket visningen — kun det interaktive.
+  it('kode mode ser scenen MED håndtaget — samme flade som i chat', () => {
+    // Bjørn 2/12-2026: «vis slideren i code mode også — du skal kunne tegne
+    // som du gjorde i chat mode». Gaten er væk fra scene-grenen helt.
+    // Testen måler også at håndtaget VIRKER her: et synligt men dødt håndtag
+    // ville være den samme tavse fallback som en tom beholder.
     const { container } = render(<NativeRichBlock code={JSON.stringify(SPEC)} />)
     expect(container.querySelector('svg.native-scene-flade')).not.toBeNull()
-    expect(container.querySelector('input[type="range"]')).toBeNull()
+    const slider = container.querySelector('input[type="range"]') as HTMLInputElement
+    expect(slider).not.toBeNull()
+    expect(slider.value).toBe('40')
+    const foer = Number(container.querySelector('svg rect')!.getAttribute('width'))
+    fireEvent.change(slider, { target: { value: '100' } })
+    const efter = Number(container.querySelector('svg rect')!.getAttribute('width'))
+    expect(efter).toBeCloseTo(80, 5)
+    expect(efter).toBeGreaterThan(foer)
+    expect(container.querySelector('svg text')!.textContent).toBe('Effekt: 100 W — 360 kJ/t')
   })
 })

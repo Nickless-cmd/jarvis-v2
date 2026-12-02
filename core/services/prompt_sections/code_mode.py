@@ -213,21 +213,24 @@ def base_section(*, compact: bool = False) -> str | None:
         # CODE_ANSWER_PRESENTATION; den står nu som eget punkt, fordi jeg brød
         # den tre gange i træk i den samme tur.
         (
-            "**16. Skriv svaret én gang.** En tur har ét svar. Har du skrevet den "
-            "afsluttende tekst, er næste handling et værktøjskald eller ingenting "
-            "— ikke en ny syntese af det samme. Beskeden akkumulerer tekstblokke; "
-            "den erstatter dem ikke, så hver gentagelse bliver stående som en kopi "
-            "brugeren skal læse forbi, og turen ser ud til at have leveret tre "
-            "gange så meget som den gjorde. Er arbejdet ikke færdigt, så skriv "
-            "arbejdsnoten, kald værktøjet, og gem det afsluttende svar til alt "
-            "arbejde er gjort."
+            "**16. Svaret skrives én gang — efter foldet.** En tur har ét svar. "
+            "Det skrives EFTER at arbejdet er lukket: først markøren "
+            "`[[jarvis:answer]]` på sin egen linje, så svaret, og derefter intet "
+            "— hverken et værktøjskald eller en ny syntese. Alt du skriver mens "
+            "arbejdet står på, er arbejdsnoter der hører inde i foldet; de er "
+            "ikke svaret, og de skal ikke opsummeres igen bagefter. Beskeden "
+            "akkumulerer tekstblokke — den erstatter dem ikke — så hver "
+            "gentagelse bliver stående som en kopi brugeren skal læse forbi, og "
+            "turen ser ud til at have leveret tre gange så meget som den gjorde. "
+            "Er arbejdet ikke færdigt, så skriv arbejdsnoten, kald værktøjet, og "
+            "gem det afsluttende svar til alt arbejde er gjort."
         ),
     ]
     if compact:
         lines = [
             lines[0], lines[1], lines[2], lines[3], lines[4], lines[5], lines[6],
             lines[7], lines[10], lines[11], lines[12], lines[13], lines[14],
-            lines[15], lines[16],
+            lines[15], lines[16], lines[17],
         ]
     # Presentation must survive both compact selection and attention trimming.
     lines.insert(2, CODE_ANSWER_PRESENTATION)

@@ -59,6 +59,12 @@ def _byg_flade_blok(flade: str, indhold: Any) -> tuple[str | None, str]:
         return None, f"indholdet kan ikke serialiseres til JSON: {str(exc)[:80]}"
 
     blok = f"```jarvis-ui\n{raa}\n```"
+    # (2/12-2026) Blokken returneres PAKKET for html-typen, så jeg ser præcis
+    # hvad klienten får, og så en blok der slipper uden om normaliseringen
+    # stadig bærer sit dokument og sin CSP. Det var ikke her hullet sad: fejlen
+    # var at normaliseringen ØDELAGDE sit eget output når den kørte to gange
+    # (`pak()` afviser `<!doctype>`), så 2.769 tegn blev til 86. Rettelsen er
+    # `_er_pakket_dokument` i guarden — den gør normaliseringen idempotent.
     try:
         from core.services.jarvis_ui_guard import normalisér
 
@@ -78,10 +84,20 @@ def _exec_vaelg_flade(args: dict[str, Any]) -> dict[str, Any]:
     """Afgør fladen, og byg den når data følger med. Kaster aldrig."""
     from core.services.chat_response_policy import decide_surface
 
+    opgave = str(args.get("opgave") or "")
+    indhold = args.get("indhold")
+    antal = _as_int(args.get("antal"))
+    if opgave.strip().lower() == "html":
+        # Porten spørger «følger der et fragment med?» — og svaret står i
+        # `indhold`, ikke i `antal`. Uden denne linje ville html-grenen altid
+        # svare prosa, uanset hvor godt fragmentet var.
+        fragment = indhold.get("html") if isinstance(indhold, dict) else None
+        antal = 1 if isinstance(fragment, str) and fragment.strip() else 0
+
     try:
         dom = decide_surface(
-            str(args.get("opgave") or ""),
-            item_count=_as_int(args.get("antal")),
+            opgave,
+            item_count=antal,
             shared_dimensions=_as_int(args.get("delte_akser")),
             already_rendered=bool(args.get("allerede_vist") or False),
         )
@@ -106,12 +122,18 @@ def _exec_vaelg_flade(args: dict[str, Any]) -> dict[str, Any]:
         "vaerktoej": dom.get("vaerktoej"),
     }
     if blok:
+        # (2/12-2026) Blokken skal staa i `text` OG i `blok`. Maalt: executoren
+        # byggede 2.712 tegn og `format_tool_result_for_model` sendte 276 videre
+        # — den laeser `text` og intet andet, saa instruksen bad modellen
+        # indsaette en blok den aldrig fik. Samme fejlform som de otte tavse
+        # klipsteder: leverancen blev bygget og kastet vaek et lag senere.
         ud["blok"] = blok
         ud["text"] = (
             f"Valg: {dom.get('navn')}. {dom.get('reason')}. "
-            "Fladen er bygget — indsæt `blok` ordret i svaret dér hvor begrebet "
-            "behandles, og lad prosaen bære pointen. Ret ikke JSON'en, og nævn "
-            "ikke dette kald i svaret."
+            "Fladen er bygget — indsæt blokken nedenfor ordret i svaret dér hvor "
+            "begrebet behandles, og lad prosaen bære pointen. Ret ikke JSON'en, "
+            "og nævn ikke dette kald i svaret.\n\n"
+            f"{blok}"
         )
         return ud
     if blok_fejl:
@@ -141,7 +163,15 @@ _INDHOLD_BESKRIVELSE = (
     "timeline {title, items: [{time, title, detail, status: done|current|next}]}; "
     "comparison {title, columns: [string], rows: [{label, values: [string]}]}; "
     "choices {title, options: [{label, prompt}]}; "
-    "location {title, address, latitude?, longitude?}. "
+    "location {title, address, latitude?, longitude?}; "
+    "scene {title, fields: [{kind: \"slider\", bind, label, min, max, step, value}], "
+    "elements: [{kind: rect|circle|line|text, x, y, w?, h?, r?, hue?, opacity?, text?}]} "
+    "— coordinates 0-100, hue 0-360, opacity 0-1; any numeric field may be a "
+    "\"{udtryk}\" over a bind name. "
+    "html {title, html} — `html` is the FRAGMENT only: no doctype, no <html>, "
+    "no <head>. The server wraps it with CSP and a doctype. No background on "
+    "your own wrapper (the surface melts into the message), no network — only "
+    "data: URIs — and the numbers must be written in, not fetched. "
     "Only real values — omit a field rather than inventing one."
 )
 
@@ -175,14 +205,20 @@ SURFACE_TOOL_DEFINITIONS: list[dict[str, Any]] = [
                             "numbers",
                             "flow",
                             "interactive",
+                            "adjust",
+                            "html",
                         ],
                         "description": (
                             "none = a plain answer needs no surface. compare = several things on "
                             "shared axes. sequence = ordered steps. scan_numbers = independent key "
                             "figures. choose = actionable options. locate = a concrete place. "
                             "warn = exactly one risk. numbers = figures whose SHAPE is the point "
-                            "(a trend, a before/after). flow = structure or process. interactive = "
-                            "the reader must click, sort or calculate."
+                            "(a trend, a before/after). flow = structure or process. adjust = a FIGURE "
+                            "whose shape, size or colour is driven by a control the reader moves "
+                            "(a slider that grows a bar, shifts a hue) — rendered locally, no "
+                            "server round-trip, use this whenever the answer IS the geometry. "
+                            "interactive = a DATA widget the reader manipulates — sort a table, "
+                            "filter rows, calculate on inputs — never for a drawn figure."
                         ),
                     },
                     "antal": {

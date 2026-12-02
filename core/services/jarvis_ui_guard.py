@@ -789,6 +789,25 @@ def _endeligt_tal(vaerdi: object) -> bool:
     return vaerdi == vaerdi and abs(vaerdi) != float("inf")
 
 
+def _er_pakket_dokument(html: str) -> bool:
+    """Er dette allerede et komplet dokument fra ``widget_dokument.pak``?
+
+    (2/12-2026) Normaliseringen pakker ``html``-fragmenter på vejen ud. Kører
+    den to gange på samme tekst — fx når porten har bygget blokken og svaret
+    derefter normaliseres — ser anden kørsel sit eget output, og ``pak()``
+    afviser ``<!doctype>``. Målt konsekvens: 2.769 tegn blev til 86, altså en
+    tom ``_DEGRADERET`` hvor der var en færdig flade.
+
+    Reglen er derfor: et dokument der bærer doctype eller et ``<html>``-element
+    er pakket, gyldigt og skal stå urørt. Det gør normaliseringen idempotent
+    uden at svække valideringen af et ægte fragment.
+    """
+    if not isinstance(html, str):
+        return False
+    hoved = html.lstrip()[:400].lower()
+    return hoved.startswith("<!doctype") or "<html" in hoved[:200]
+
+
 def _diagnosticér(data: dict, dybde: int = 1) -> tuple[str, list[str]]:
     """Afgør om rendereren viser blokken. Returnerer (niveau, fejl).
 
@@ -1421,6 +1440,14 @@ def _diagnosticér(data: dict, dybde: int = 1) -> tuple[str, list[str]]:
         raa = data.get("html")
         if not isinstance(raa, str) or not raa.strip():
             return "død", ["html mangler html-fragmentet"]
+        # (2/12-2026) Idempotens: et dokument der ALLEREDE er pakket er gyldigt
+        # som det er. Uden denne gren ødelagde normaliseringen sit eget output —
+        # første kørsel pakkede fragmentet, anden kørsel kaldte `pak()` på det
+        # pakkede dokument, som afviser `<!doctype>`, og blokken blev erklæret
+        # død. Målt: 2.769 tegn → 86 (`_DEGRADERET`). Normalisering skal kunne
+        # køre to gange; ellers forsvinder en flade på vejen ud.
+        if _er_pakket_dokument(raa):
+            return "ok", fejl
         try:
             from core.services.widget_dokument import WidgetFejl, pak
             pak(raa, titel=_tekst(data.get("title")), luft=False)
@@ -1554,14 +1581,20 @@ def _normalisér_indre(
         try:
             _d = json.loads(indhold)
             if isinstance(_d, dict) and _d.get("type") == "html":
-                from core.services.widget_dokument import pak
-                _d["html"] = pak(
-                    _d.get("html") if isinstance(_d.get("html"), str) else "",
-                    titel=_tekst(_d.get("title")),
-                    luft=False,
-                )
-                indhold = json.dumps(_d, ensure_ascii=False)
-                aendringer.append("html pakket med CSP")
+                _raa_html = _d.get("html") if isinstance(_d.get("html"), str) else ""
+                # (2/12-2026) Pak kun et FRAGMENT. Er dokumentet allerede
+                # pakket — fordi normaliseringen har kørt før — skal det stå
+                # urørt; ellers pakker vi vores eget output og `pak()` afviser
+                # det. Se `_er_pakket_dokument`.
+                if not _er_pakket_dokument(_raa_html):
+                    from core.services.widget_dokument import pak
+                    _d["html"] = pak(
+                        _raa_html,
+                        titel=_tekst(_d.get("title")),
+                        luft=False,
+                    )
+                    indhold = json.dumps(_d, ensure_ascii=False)
+                    aendringer.append("html pakket med CSP")
         except Exception:
             logger.debug("jarvis_ui_guard: kunne ikke pakke html-blok", exc_info=True)
         # Tjek om formen var skæv (JSON på markørens linje).

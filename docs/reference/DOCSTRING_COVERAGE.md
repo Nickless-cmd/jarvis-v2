@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 10697/19430 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 10703/19436 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -27,14 +27,14 @@ Generated from source. 10697/19430 functions/methods documented (55%). The list 
 | `core.memory` | 55 | 142 | 38% |
 | `core.plugins` | 6 | 9 | 66% |
 | `core.runtime` | 942 | 1660 | 56% |
-| `core.services` | 7193 | 13207 | 54% |
+| `core.services` | 7197 | 13211 | 54% |
 | `core.services.decision_triggers` | 3 | 6 | 50% |
 | `core.services.prompt_sections` | 152 | 235 | 64% |
 | `core.services.trading` | 4 | 20 | 20% |
 | `core.services.visible_runs_sections` | 29 | 45 | 64% |
 | `core.skills` | 0 | 0 | 0% |
 | `core.skills.voice` | 39 | 49 | 79% |
-| `core.tools` | 661 | 1260 | 52% |
+| `core.tools` | 663 | 1262 | 52% |
 | `core.tools.agent_dispatch_tool` | 0 | 1 | 0% |
 | `core.tools.claude_dispatch` | 10 | 37 | 27% |
 | `core.undo` | 2 | 18 | 11% |
@@ -796,7 +796,7 @@ Generated from source. 10697/19430 functions/methods documented (55%). The list 
 - `core/services/agent_skill_distiller.py` :: `distill_all_known_roles` (L133)
 - `core/services/agent_skill_library.py` :: `list_skill_mutations` (L217)
 - `core/services/agent_task_facade.py` :: `derive` (L180)
-- `core/services/agent_task_facade.py` :: `execute` (L405)
+- `core/services/agent_task_facade.py` :: `execute` (L420)
 - `core/services/agent_todos.py` :: `add_todo` (L196)
 - `core/services/agent_todos.py` :: `clear_session_todos` (L379)
 - `core/services/agent_todos.py` :: `list_todos` (L68)
@@ -2138,9 +2138,9 @@ Generated from source. 10697/19430 functions/methods documented (55%). The list 
 - `core/services/short_ttl_cache.py` :: `ShortTTLCache.get_or_compute` (L32)
 - `core/services/short_ttl_cache.py` :: `ShortTTLCache.invalidate` (L56)
 - `core/services/shutdown_window_daemon.py` :: `build_shutdown_window_surface` (L168)
-- `core/services/side_tasks.py` :: `get` (L834)
-- `core/services/side_tasks.py` :: `list_pending` (L554)
-- `core/services/side_tasks.py` :: `mark_autonomy_exhausted_reported` (L822)
+- `core/services/side_tasks.py` :: `get` (L840)
+- `core/services/side_tasks.py` :: `list_pending` (L560)
+- `core/services/side_tasks.py` :: `mark_autonomy_exhausted_reported` (L828)
 - `core/services/signal_decay_daemon.py` :: `build_signal_decay_surface` (L98)
 - `core/services/signal_decay_daemon.py` :: `get_signal_decay_stats` (L91)
 - `core/services/signal_noise_guard.py` :: `build_bounded_hypothesis_text` (L185)
@@ -2506,11 +2506,11 @@ Generated from source. 10697/19430 functions/methods documented (55%). The list 
 - `core/tools/tool_definition_v2.py` :: `all_definitions` (L226)
 - `core/tools/tool_schema_contract.py` :: `Brud.haard` (L72)
 - `core/tools/tool_schema_contract.py` :: `haarde` (L177)
-- `core/tools/tool_scoping.py` :: `reset_local_exec` (L638)
-- `core/tools/tool_scoping.py` :: `reset_tool_scope` (L616)
-- `core/tools/tool_scoping.py` :: `set_local_exec` (L634)
-- `core/tools/tool_scoping.py` :: `set_tool_scope` (L612)
-- `core/tools/tool_scoping.py` :: `tool_scope` (L643)
+- `core/tools/tool_scoping.py` :: `reset_local_exec` (L657)
+- `core/tools/tool_scoping.py` :: `reset_tool_scope` (L635)
+- `core/tools/tool_scoping.py` :: `set_local_exec` (L653)
+- `core/tools/tool_scoping.py` :: `set_tool_scope` (L631)
+- `core/tools/tool_scoping.py` :: `tool_scope` (L662)
 - `core/tools/wake_word_tool.py` :: `wake_word_status` (L217)
 - `core/tools/workspace_capabilities.py` :: `classify_workspace_execution_mode` (L1870)
 - `core/tools/workspace_capabilities.py` :: `get_capability_invocation_truth` (L555)

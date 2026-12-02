@@ -1066,3 +1066,24 @@ requirement named.
 - Acceptance: `MarkdownRenderer.codeFodnoter.test.tsx` (6 forløb).
 - Uden for scope: de fire kendte regressioner fra `163478516`
   (pacing/fold) og to præeksisterende fejl i godkendelses-kortet.
+
+### 2/12-2026 — mandatintegritet: grænsen må ikke være den eneste kopi
+- `flag()` og `opdater()` klippede prompten ved 12.000 tegn uden varsel; fem poster ramt.
+- `side-9858863386` gendannet til 14.535 tegn fra `chat_messages.id=214676` med præfiks-bevis og lineage.
+- Fire poster markeret `mandate_complete: false` — originalen findes ikke i nogen søgt kilde; halen er IKKE gættet.
+- Fire lag adskilt: persistens (uklippet), projektion (budget + markør + original-pegning), aktivering (`get()`), præsentation (titel/tldr).
+- `persistens_ufuldstaendig` skelner tab ved skrivning fra klippet visning.
+- Bevis: 7 nye tests inkl. negativ kontrol; 79 eksisterende side-task-tests grønne.
+- **Åben grænse:** `background_attention.py:222` taber halen ved fødsel; agent-artefaktets `result.json` bærer kun 500 tegn + `has_final_text`.
+
+### Mandate and delivery integrity (2026-12-02)
+
+- Side-task mandates are persisted in full; the 12,000-char limit is now a
+  read-time projection with `afkortet`/`fuld_laengde` and a pointer to the
+  original. `side-9858863386` was restored from `chat_messages` (12,000 →
+  14,535 chars, prefix-verified). Four mandates (`5b29dc01e5`, `7463b3d3de`,
+  `6c04f94cc5`, `d22ed58ad4`) are marked `mandate_complete: false` — their
+  originals are not in `chat_messages`, `content_json`, `session_events` or the
+  `tool_results` archive, and their tails were **not** reconstructed.
+- Tool-layer projections (`explore`, `spawn`, `native`, `background_attention`)
+  now carry an explicit truncation marker via `core/tools/projektion.py`.

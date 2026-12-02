@@ -400,7 +400,13 @@ def flag(*, title: str, prompt: str, tldr: str = "", session_id: str | None = No
         record = {
             "side_task_id": f"side-{uuid4().hex[:10]}",
             "title": title[:200],
-            "prompt": prompt[:12000],
+            # (2/12-2026) HELE mandatet gemmes. Projektionen klipper ved
+            # LÆSNING (`projektion`), aldrig ved skrivning. Målt 2/12: fem
+            # poster stod præcis 12.000 tegn lange, og halen — sikkerhedskrav
+            # og acceptkriterier — var væk uden varsel. En kontekstgrænse må
+            # ikke blive den eneste tilbageværende kopi af virkeligheden.
+            "prompt": prompt,
+            "prompt_chars": len(prompt),
             "tldr": tldr[:600] if tldr else "",
             "status": "pending",
             # ``session_id`` bevares for gamle læsere. De eksplicitte felter
@@ -835,6 +841,78 @@ def get(side_task_id: str) -> dict[str, Any] | None:
     return next((r for r in _load_all() if r.get("side_task_id") == side_task_id), None)
 
 
+def fuldt_mandat(side_task_id: str, *, sendt: str = "") -> dict[str, Any]:
+    """Det fulde mandat til en agent — og en ærlig melding om hvad der blev gjort.
+
+    ## Hvorfor (2/12-2026)
+
+    `agent_task_facade.derive` sendte `goal` videre som den tekst kalderen gav
+    den. `side_task_id` blev kun brugt til idempotens og til `kobl_agent` EFTER
+    dispatch — den bar intet indhold. Målt konsekvens: sendte kalderen en
+    `projektion()` af mandatet, fik agenten en klippet tekst og havde ingen vej
+    til at opdage det. Intet gik tabt i lageret; rækkevidden var bare ikke
+    mekanisk.
+
+    ## De fire udfald, og hvorfor de er forskellige
+
+    - `projektion_af_mandatet` — den sendte tekst ER et præfiks af mandatet, så
+      den er en klippet projektion af netop denne post. Agenten får hele teksten.
+    - `uændret` — den sendte tekst er allerede hele mandatet, eller længere.
+      Intet at genforene.
+    - `anden_tekst_peger` — den sendte tekst er en ANDEN tekst (fx et
+      team-medlems egen opgave). Den må ikke overskrives: kalderens instruks
+      vinder, og agenten får i stedet en pegning med mandatets længde.
+    - `intet_mandat` — posten findes ikke eller har ingen tekst. Den sendte
+      tekst går uændret igennem; en fejlet læsning er ikke en grund til at
+      fjerne en instruks.
+
+    `note` er den linje der skal tilføjes til agentens goal. Den er tom når
+    der ikke er noget at sige.
+    """
+    sid = str(side_task_id or "").strip()
+    if not sid:
+        return {"prompt": sendt, "grund": "intet_mandat", "note": "", "fuld_laengde": 0}
+    try:
+        post = get(sid)
+    except Exception:
+        logger.warning("side-opgave %s kunne ikke laeses til mandatopslag", sid, exc_info=True)
+        return {"prompt": sendt, "grund": "intet_mandat", "note": "", "fuld_laengde": 0}
+    if post is None:
+        return {"prompt": sendt, "grund": "intet_mandat", "note": "", "fuld_laengde": 0}
+    fuld = str(post.get("prompt") or "")
+    if not fuld:
+        return {"prompt": sendt, "grund": "intet_mandat", "note": "", "fuld_laengde": 0}
+
+    ufuldstaendig = post.get("mandate_complete") is False
+    hale = (
+        f"\n\n[Runtime: dette er det FULDE mandat fra sideopgave {sid} "
+        f"({len(fuld)} tegn)."
+        + (" Mandatet er markeret UFLDSTAENDIGT — halen findes ikke; gæt den ikke."
+           if ufuldstaendig else "")
+        + "]"
+    )
+
+    if not sendt:
+        return {"prompt": fuld + hale, "grund": "projektion_af_mandatet",
+                "note": "", "fuld_laengde": len(fuld)}
+    if len(fuld) <= len(sendt):
+        return {"prompt": sendt, "grund": "uaendret", "note": "", "fuld_laengde": len(fuld)}
+    if fuld.startswith(sendt):
+        return {"prompt": fuld + hale, "grund": "projektion_af_mandatet",
+                "note": "", "fuld_laengde": len(fuld)}
+    # Kalderen har sendt en anden tekst. Den vinder — men agenten skal vide at
+    # der findes et større mandat bag posten.
+    note = (
+        f"[Runtime: sideopgave {sid} baerer et fuldt mandat paa {len(fuld)} tegn. "
+        "Opgaven ovenfor er kalderens instruks; mandatet er den bredere ramme."
+        + (" Mandatet er markeret UFLDSTAENDIGT — halen findes ikke; gæt den ikke."
+           if ufuldstaendig else "")
+        + "]"
+    )
+    return {"prompt": sendt, "grund": "anden_tekst_peger", "note": note,
+            "fuld_laengde": len(fuld)}
+
+
 def lager_sti() -> str:
     """Den FYSISKE fil hvor side-opgaverne bor — aldrig en gættet tabel.
 
@@ -848,6 +926,50 @@ def lager_sti() -> str:
     bestemmer placeringen — ikke en kopi af den.
     """
     return str(_path(_STATE_KEY))
+
+
+# ── Persistens vs projektion (2/12-2026) ──────────────────────────────
+#
+# Fire adskilte lag, og de må ikke blandes sammen:
+#
+#   persistens    — hele mandatet, uklippet. Det bor her.
+#   projektion    — budgetstyret visning MED eksplicit markør (`projektion`).
+#   aktivering    — `get()` giver altid hele mandatet.
+#   præsentation  — titel + tldr; det er hvad indbakken viser.
+#
+# Loftet nedenfor gælder derfor KUN hvad der vises, aldrig hvad der gemmes.
+_PROJEKTION_LOFT: Final[int] = 12000
+
+
+def projektion(record: dict[str, Any], *, maks: int | None = None) -> dict[str, Any]:
+    """Budgetstyret visning af et mandat — aldrig en destruktion.
+
+    Svarer både «er denne visning klippet?» og «findes originalen?». Det er
+    hele forskellen på en projektion og et tab: en klippet visning hvis
+    original stadig ligger i lageret er legitim; en klippet visning uden
+    original er datatab, og den skal siges højt i stedet for at se ud som
+    et komplet mandat.
+
+    `persistens_ufuldstaendig` er sand når lagerets egen tekst er kortere
+    end `prompt_chars` — altså når tabet er sket ved skrivning (poster fra
+    før 2/12-2026). Sådan en hale kan ikke genskabes ved at læse; den skal
+    findes i kilden eller markeres som manglende.
+    """
+    tekst = str(record.get("prompt") or "")
+    fuld = int(record.get("prompt_chars") or len(tekst))
+    tabt = fuld > len(tekst)
+    loft = _PROJEKTION_LOFT if maks is None else max(1, int(maks))
+    svar: dict[str, Any] = {
+        "fuld_laengde": fuld,
+        "persistens_ufuldstaendig": tabt,
+        "mandat_fuldstaendigt": bool(record.get("mandate_complete", not tabt)),
+        "original": "" if tabt else f"{lager_sti()}#{record.get('side_task_id', '')}",
+    }
+    if len(tekst) <= loft:
+        svar.update({"tekst": tekst, "afkortet": False})
+        return svar
+    svar.update({"tekst": tekst[:loft], "afkortet": True})
+    return svar
 
 
 def verify_side_task(side_task_id: str) -> dict[str, Any]:
@@ -961,7 +1083,10 @@ def opdater(side_task_id: str, **aendringer: Any) -> dict[str, Any]:
             prompt = str(aendringer["prompt"] or "").strip()
             if not prompt:
                 return {"status": "error", "error": "prompt kan ikke være tom"}
-            found["prompt"] = prompt[:12000]
+            # Samme regel som `flag`: en redigering må ikke være den vej
+            # hvor et langt mandat alligevel bliver klippet.
+            found["prompt"] = prompt
+            found["prompt_chars"] = len(prompt)
         if "tldr" in aendringer:
             found["tldr"] = str(aendringer["tldr"] or "")[:600]
         for _felt, _grense in (("path", 300), ("behavior", 300), ("evidence", 1000)):
@@ -1634,6 +1759,33 @@ def _arbejds_run_aktiv(session_id: str) -> bool:
         return True  # usikkerhed må ikke flytte en aktiv opgave tilbage
 
 
+#: Assignmentets terminale statusser. Samme sæt som
+#: `db_agent_contract.ASSIGNMENT_TERMINAL`; gentaget her fordi importen ville
+#: trække DB-laget ind i en modul-load der også bruges af tests uden DB.
+_ASSIGNMENT_TERMINAL: Final[frozenset[str]] = frozenset(
+    {"completed", "failed", "cancelled", "timed_out", "declined"})
+
+
+def _assignment_status(assignment_id: str, owner_user_id: str) -> str | None:
+    """Slå assignmentets status op. `None` = ved ikke (læsningen fejlede).
+
+    «Ved ikke» må ikke betyde «dødt»: fejeren flytter kun på et bevis, og en
+    flytning er uigenkaldelig. Ejeren følger med, så opslaget ikke kan ramme
+    en anden brugers assignment.
+    """
+    try:
+        from core.runtime import db_agent_contract as _dac
+        row = _dac.get_assignment(assignment_id=assignment_id,
+                                  owner_user_id=owner_user_id)
+        if row is None:
+            return None
+        return str(row.get("status") or "").strip() or None
+    except Exception:
+        logger.warning("side-opgaver: kunne ikke laese assignment %s",
+                       assignment_id, exc_info=True)
+        return None
+
+
 def fej_faerdige(*, stilstand_minutter: float | None = None) -> dict[str, Any]:
     """Flyt forladte `activated` opgaver tilbage til `pending`.
 
@@ -1660,8 +1812,12 @@ def fej_faerdige(*, stilstand_minutter: float | None = None) -> dict[str, Any]:
     """
     graense = float(stilstand_minutter if stilstand_minutter is not None
                     else STILSTAND_MINUTTER)
+    # `agent_doed` initialiseres sammen med de andre tællere: de negative grene
+    # i paused-blokken flytter med vilje INTET, og uden nøglen her ville en
+    # læser ikke kunne skelne «rørte ingenting» fra «grenen findes ikke».
     svar: dict[str, Any] = {"lukket": 0, "venter": 0, "uden_link": 0, "ids": [],
-                            "vaagnet": 0, "booket": 0, "vaagnede_ids": []}
+                            "vaagnet": 0, "booket": 0, "vaagnede_ids": [],
+                            "agent_doed": 0}
     try:
         # `list_open()` ligger INDE i try med vilje: fejeren kaldes fra
         # opstarten OG fra hver runs efterbehandling, og en fejer der kaster
@@ -1703,6 +1859,57 @@ def fej_faerdige(*, stilstand_minutter: float | None = None) -> dict[str, Any]:
             svar["tilbage_til_venter"] = int(svar.get("tilbage_til_venter") or 0) + 1
             logger.info("side-opgave %s tilbage til ventende — %s stille i %d min",
                         tid, sid, int(stille))
+
+        # ── Paused med et dødt agent-bånd (2/12-2026) ─────────────────────
+        #
+        # `frigiv_for_assignment` sætter MED VILJE opgaven til `paused` når
+        # assignmentet bliver terminalt: agentens egen påstand om succes er
+        # ikke bevis, så opgaven må ikke lukkes. Men `paused` står hverken i
+        # ACTIVE_STATUSES (så grenen ovenfor springer den over) eller i
+        # TERMINAL_STATUSES (så intet lukker den). Målt 2/12-2026: en paused
+        # opgave med et dødt assignment ramte INGEN fejer og stod i praksis
+        # fast for evigt — den måtte ryddes manuelt tre gange på én dag.
+        #
+        # Grenen lukker den IKKE. Den flytter den tilbage til `pending`, så
+        # den igen står som en åben opgave der venter på en afgørelse med
+        # bevis. Kontrakten «reconcile without ever inferring completion»
+        # bevares: et dødt bånd er bevis for at agenten er væk, ikke for at
+        # arbejdet er gjort.
+        for r in aabne:
+            if str(r.get("status") or "") != "paused":
+                continue
+            aid = str(r.get("assignment_id") or "").strip()
+            if not aid:
+                # En pause uden et agent-bånd er en menneskelig afgørelse.
+                # Den må fejeren ikke røre.
+                continue
+            tid = str(r.get("side_task_id") or "")
+            status = _assignment_status(aid, str(r.get("owner_user_id") or ""))
+            if status is None:
+                # Ved ikke → lad den stå. En flytning på et gæt er uigenkaldelig.
+                svar["venter"] += 1
+                continue
+            if status not in _ASSIGNMENT_TERMINAL:
+                svar["venter"] += 1
+                continue
+            with med_laas(_STATE_KEY):
+                items = _load_all()
+                found = next((x for x in items if x.get("side_task_id") == tid), None)
+                if found is None or str(found.get("status") or "") != "paused":
+                    continue
+                if str(found.get("assignment_id") or "").strip() != aid:
+                    continue  # et nyt bånd er koblet på imens
+                apply_transition(
+                    found, "pending",
+                    reason=f"agent-assignment {aid} er {status} — review mangler",
+                    actor="runtime:stale-sweep")
+                found["stale_at"] = datetime.now(UTC).isoformat()
+                found["stale_reason"] = f"agent-assignment {aid} sluttede som {status}"
+                _save_all(items)
+            svar["ids"].append(tid)
+            svar["agent_doed"] = int(svar.get("agent_doed") or 0) + 1
+            logger.info("side-opgave %s tilbage til ventende — assignment %s er %s",
+                        tid, aid, status)
 
         # ── Timeren (16/10-2026) ──────────────────────────────────────────
         #

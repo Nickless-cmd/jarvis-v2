@@ -33,6 +33,7 @@ from core.tools.heartbeat_status_tool import _exec_heartbeat_status  # noqa: F40
 from core.tools.simple_tools_web import _read_api_key  # noqa: F401
 
 logger = logging.getLogger(__name__)
+from core.tools.projektion import med_projektion
 
 WORKSPACE_DIR = _shared_dir()
 
@@ -1997,9 +1998,9 @@ def _exec_explore(args: dict[str, Any]) -> dict[str, Any]:
         dom = tjek_paastande(svar)
         kontrolleret = int(dom.get("kontrolleret") or 0)
         if dom.get("holder"):
-            return {"status": "ok", "findings": svar[:12000] or None,
+            return med_projektion({"status": "ok",
                     "agent_id": agent_id, "breadth": bredde,
-                    "paastande_kontrolleret": kontrolleret}
+                    "paastande_kontrolleret": kontrolleret}, "findings", svar)
         sidste_fejl = [str(x) for x in (dom.get("fejl") or [])]
 
     if svar:
@@ -2007,10 +2008,10 @@ def _exec_explore(args: dict[str, Any]) -> dict[str, Any]:
         # men sig det hoejt. Et svar med en advarsel er mere vaerd end
         # ingenting, og at skjule advarslen ville vaere samme fejl som at tro
         # paa svaret.
-        return {"status": "ok", "findings": svar[:12000], "agent_id": agent_id,
+        return med_projektion({"status": "ok", "agent_id": agent_id,
                 "breadth": bredde, "paastande_kontrolleret": kontrolleret,
                 "advarsel": "paastande kunne ikke bekraeftes i kilden: "
-                            + "; ".join(sidste_fejl[:4])}
+                            + "; ".join(sidste_fejl[:4])}, "findings", svar)
     return {"status": "error", "breadth": bredde, "agent_id": agent_id,
             "error": "undersoegelsen kom ikke igennem: "
                      + ("; ".join(sidste_fejl[:3]) or "intet svar")}
@@ -2051,15 +2052,14 @@ def _exec_send_message_to_agent(args: dict[str, Any]) -> dict[str, Any]:
             if str(msg.get("direction") or "") == "agent->jarvis":
                 last_reply = str(msg.get("content") or "")
                 break
-        return {
+        return med_projektion({
             "status": "ok",
             "agent_id": agent_id,
             "agent_status": str(result.get("status") or ""),
             # 1200 tegn var en tredjedel af hvad en god agent leverer (maalt:
             # 3.751 tegn). Man bad om en undersoegelse og fik en trediedel af
             # svaret — det faar dispatch til at foeles vaerdiloest.
-            "reply": last_reply[:12000] if last_reply else None,
-        }
+        }, "reply", last_reply)
     except Exception as exc:
         return {"status": "error", "error": str(exc)}
 
@@ -2110,15 +2110,14 @@ def _exec_relay_to_agent(args: dict[str, Any]) -> dict[str, Any]:
             if str(msg.get("direction") or "") == "agent->jarvis":
                 last_reply = str(msg.get("content") or "")
                 break
-        return {
+        return med_projektion({
             "status": "ok",
             "to_agent_id": to_agent_id,
             "agent_status": str(result.get("status") or ""),
             # 1200 tegn var en tredjedel af hvad en god agent leverer (maalt:
             # 3.751 tegn). Man bad om en undersoegelse og fik en trediedel af
             # svaret — det faar dispatch til at foeles vaerdiloest.
-            "reply": last_reply[:12000] if last_reply else None,
-        }
+        }, "reply", last_reply)
     except Exception as exc:
         return {"status": "error", "error": str(exc)}
 

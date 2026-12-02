@@ -72,7 +72,12 @@ def test_indhold_giver_den_faerdige_blok():
     assert blok.startswith("```jarvis-ui\n")
     assert blok.rstrip().endswith("```")
     assert '"type": "comparison"' in blok
-    assert "indsæt `blok` ordret" in out["text"]
+    # (2/12-2026) Blokken skal staa i `text`, ikke kun i `blok`. Maalt: executoren
+    # byggede 2.712 tegn, men `format_tool_result_for_model` laeser `text` og
+    # intet andet — modellen fik en instruks om at indsaette en blok den aldrig
+    # modtog. Testen her værner at den faktisk bliver rakt videre.
+    assert blok in out["text"]
+    assert "indsæt blokken nedenfor ordret" in out["text"]
 
 
 def test_modellen_kan_ikke_overskrive_fladetypen():

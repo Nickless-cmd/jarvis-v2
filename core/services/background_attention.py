@@ -215,11 +215,16 @@ def report_background_outcome(
     if create_side_task:
         task_result = _write_side_task(
             title=f"Følg op: {summary_n[:140]}",
+            # (2/12-2026) Loftet laa HER og klippede en prompt der allerede var
+            # bygget af klippede dele (summary[:1000], next_step[:1200]) — tabet
+            # skete ved FOEDSELEN, ikke bagefter, og kunne ikke gendannes fra
+            # nogen kilde. Persistens gemmer nu hele teksten; projektionen
+            # klipper ved laesning (side_tasks.projektion).
             prompt=(
                 f"{next_step_n}\n\nKilde: {source_kind_n}/{source_id_n}. "
                 f"Status: {status_n}. Alvor: {severity_n}. Fund: {summary_n}"
                 + (f" Evidens: {evidence_ref}" if evidence_ref else "")
-            )[:12000],
+            ),
             tldr=summary_n[:600],
             session_id=str(session_id or "") or None,
             finding_key=dedupe_key,

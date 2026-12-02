@@ -148,7 +148,8 @@ CHAT_PRESENTATION_DECISION = (
     "stats når tre til otte selvstændige mærkede nøgletal skal aflæses; choices "
     "når to til seks reelle, handlingsbare muligheder kræver brugerens valg; "
     "location når et konkret sted er centralt for handlingen; callout når præcis "
-    "én risiko, afgørelse eller advarsel ikke må overses. En gruppe fortjener "
+    "én risiko, afgørelse eller advarsel ikke må overses; scene når brugeren skal "
+    "kunne JUSTERE en værdi og se en figur flytte sig — geometri, ikke pynt. En gruppe fortjener "
     "kun en flade når elementerne deler struktur og brugeren skal sammenligne, "
     "ordne, vælge eller aflæse dem — ikke blot fordi der er mange. Når de "
     "kriterier er opfyldt, er fladen ikke valgfri: tanke → flade. Beslutningen "
@@ -174,6 +175,7 @@ SURFACE_READING_TASKS: dict[str, str] = {
     "choices": "choose",
     "location": "locate",
     "callout": "warn",
+    "scene": "adjust",
 }
 
 CHAT_CLOSURES = frozenset({"conversation", "answer", "delivery", "awaiting_user"})
@@ -186,7 +188,7 @@ def surface_for_reading_task(
     shared_dimensions: int = 0,
     already_rendered: bool = False,
 ) -> str | None:
-    """Compile a semantic reading task to one of the six native surfaces.
+    """Compile a semantic reading task to one of the seven native surfaces.
 
     This is intentionally deterministic.  The model identifies the reader's
     task; the runtime owns thresholds and component vocabulary.
@@ -206,6 +208,8 @@ def surface_for_reading_task(
         return "location"
     if task == "warn" and item_count == 1:
         return "callout"
+    if task == "adjust" and item_count >= 1:
+        return "scene"
     return None
 
 
@@ -216,7 +220,17 @@ _SURFACE_NAMES_DA: dict[str, str] = {
     "choices": "valgmuligheder",
     "location": "sted",
     "callout": "advarsel",
+    "scene": "scene",
+    "html": "html-flade",
 }
+
+# `html` er ikke en læseopgave som «sammenlign» eller «følg en sekvens»: den er
+# en fri kompositionsflade, hvor formen selv er pointen. Derfor har den sin egen
+# indgang i stedet for en tærskel i `surface_for_reading_task` — og den kræver
+# at der FAKTISK følger et fragment med. Uden fragment er svaret prosa, ikke en
+# tom ramme. (2/12-2026: typen blev bygget med guard, CSP og begge klienter,
+# men stod i ingen af portens tabeller — så den kunne beskrives men ikke vælges.)
+_HTML_SURFACE = "html"
 
 # Tegne-værktøjerne er en ANDEN familie end de native flader: de lægger noget i
 # tråden i stedet for at være en blok i teksten. Porten dækker begge, fordi
@@ -232,7 +246,8 @@ _TOOL_SURFACES: dict[str, tuple[str, str]] = {
     ),
     "interactive": (
         "vis_widget",
-        "brugeren skal kunne trykke, sortere eller regne på indholdet",
+        "brugeren skal kunne sortere, filtrere eller regne på DATA — ikke flytte en "
+        "kontrol der driver en tegnet figur (det er scene)",
     ),
 }
 
@@ -270,6 +285,28 @@ def decide_surface(
             "navn": tool,
             "reason": why,
             "next": f"kald {tool} med data — og lad prosaen bære konklusionen",
+        }
+    if task == _HTML_SURFACE:
+        # Fragmentet er fladens indhold, ikke dens pynt: uden det er der intet
+        # at vise, og en tom ramme er værre end prosa. `item_count` bærer her
+        # om der fulgte et fragment med (se `_exec_vaelg_flade`).
+        if item_count < 1:
+            return _prose_choice(
+                "html-fladen kræver et fragment; der fulgte intet med",
+                "skriv prosa, eller kald igen med `indhold.html` udfyldt",
+            )
+        return {
+            "flade": _HTML_SURFACE,
+            "vaerktoej": None,
+            "navn": _SURFACE_NAMES_DA[_HTML_SURFACE],
+            "reason": (
+                "formen er pointen og de andre typer kan ikke bære den — CSS, "
+                "typografi og layout i fri komposition"
+            ),
+            "next": (
+                "brug en jarvis-ui-blok af typen «html» SIDST i beskeden, og lad "
+                "prosaen bære pointen selv"
+            ),
         }
 
     surface = surface_for_reading_task(
@@ -318,6 +355,8 @@ def _why_surface(surface: str, item_count: int, shared_dimensions: int) -> str:
         return "et konkret sted er centralt for handlingen"
     if surface == "callout":
         return "præcis én risiko eller afgørelse må ikke overses"
+    if surface == "scene":
+        return "brugeren skal justere noget og se geometrien flytte sig"
     return "kriterierne er opfyldt"
 
 

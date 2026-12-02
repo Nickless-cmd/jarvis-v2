@@ -109,9 +109,19 @@ def _verificér_isolation() -> None:
 SAMTALER: dict[str, tuple[str, list[tuple[str, str, str]]]] = {
     "s-bjorn": ("bjorn", [("user", "bjorn", "bjorns egen besked")]),
     "s-mikkel": ("mikkel", [("user", "mikkel", "mikkels egen besked")]),
+    # Ejet af bjorn, MEN uden beskeder: beviser at ejer-stemplet alene bærer
+    # ejerskabet — ikke den udledte seneste-besked-regel.
     "s-auto": ("bjorn", []),
+    # LEGACY-FALDBACK (GPT 2/12-2026): tomt ejerstempel, men en kendt
+    # brugerbesked. Ejeren skal AFledes fra beskeden — så `mikkel` både kan
+    # liste og åbne den, mens `bjorn` afvises. Uden denne række testede
+    # `s-ustemplet` kun «ingen data», ikke faldback-reglen.
+    "s-legacy": ("", [("user", "mikkel", "mikkels gamle besked")]),
     "s-stemplet-mikkel-senest-bjorn": ("mikkel", [("user", "bjorn", "bjorn skrev sidst")]),
     "s-stemplet-bjorn-senest-mikkel": ("bjorn", [("user", "mikkel", "mikkel skrev sidst")]),
+    # ÆGTE ustemplet: intet stempel OG ingen brugerbeskeder. Der er intet at
+    # aflede fra, så den er owner-only. Forskellen fra `s-legacy` er præcis
+    # den kontrakt der måles: samme tomme stempel, modsat udfald.
     "s-ustemplet": ("", []),
 }
 

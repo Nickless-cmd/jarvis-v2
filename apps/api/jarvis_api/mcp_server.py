@@ -79,11 +79,18 @@ def jarvis_chat_history(session_id: str, limit: int = 50) -> str:
     event_bus.publish("tool.mcp_invoked", {"tool": "jarvis_chat_history"})
     _tilladt, _grund = _samtale_adgang(session_id)
     if not _tilladt:
+        # AUDIT FÅR DEN KONKRETE GRUND — KLIENTEN FÅR EN FAST TEKST (2/12-2026).
+        # GPT's gennemgang af ab41c2a47598: her stod `{"error": "ikke
+        # autoriseret: {_grund}"}`, og grunden er forskellig for «findes, men
+        # tilhører en anden» og «findes ikke» (sidstnævnte giver «samtalen har
+        # ingen ejer»). En principal uden adgang kunne dermed skelne et
+        # eksisterende privat objekt fra et opdigtet id — værktøjet var et
+        # eksistens-orakel. Den eksterne tekst må ikke bære den forskel.
         logger.warning(
             "mcp_session_denied tool=jarvis_chat_history sid=%s grund=%s",
             session_id, _grund,
         )
-        return json.dumps({"error": f"ikke autoriseret: {_grund}"}, ensure_ascii=False)
+        return json.dumps({"error": _AFVISNING_UDEN_ADGANG}, ensure_ascii=False)
     session = get_chat_session(session_id)
     if session is None:
         return json.dumps({"error": f"Session {session_id} not found"})
@@ -251,11 +258,13 @@ def resource_chat_session(session_id: str) -> str:
     """A specific Jarvis chat session with all messages."""
     _tilladt, _grund = _samtale_adgang(session_id)
     if not _tilladt:
+        # Samme faste tekst som `jarvis_chat_history`: ressourcen er en anden
+        # indgang til SAMME objekt og må ikke lække mere end værktøjet.
         logger.warning(
             "mcp_session_denied resource=jarvis://chat sid=%s grund=%s",
             session_id, _grund,
         )
-        return json.dumps({"error": f"ikke autoriseret: {_grund}"}, ensure_ascii=False)
+        return json.dumps({"error": _AFVISNING_UDEN_ADGANG}, ensure_ascii=False)
     session = get_chat_session(session_id)
     if session is None:
         return json.dumps({"error": f"Session {session_id} not found"})
@@ -267,6 +276,12 @@ def resource_chat_session(session_id: str) -> str:
 # ---------------------------------------------------------------------------
 
 _MCP_SESSION_ID: str | None = None
+
+# Én fast ekstern tekst for «du har ikke adgang til denne samtale» — uanset om
+# den findes og tilhører en anden, eller slet ikke findes. Den konkrete grund
+# går til audit-loggen (`mcp_session_denied`), aldrig til klienten: ellers kan
+# en principal uden adgang bruge værktøjet som eksistens-orakel (2/12-2026).
+_AFVISNING_UDEN_ADGANG = "ikke autoriseret eller ukendt samtale"
 
 
 def _get_or_create_mcp_session() -> str:

@@ -2606,13 +2606,16 @@ negative control that deliberately truncates a record and requires the loss to b
 detected (otherwise the other tests only assert that something works). 79
 existing side-task tests still green.
 
-**Related, and not fixed here.** `background_attention.py:222` builds a *new*
-task prompt from already-truncated parts (`summary[:1000]`, `next_step[:1200]`)
-and then cuts at 12,000 — the loss happens at birth, not afterwards. Agent
-artefact `result.json` keeps `summary` at 500 chars plus a `has_final_text`
-boolean, so the delivery itself is not in the artefact. Both are the same shape
-as the worktree deletion: the system knows something was produced but does not
-hold its own copy.
+**Related, status split (2/12) — one resolved, one open.**
+`background_attention.py:222` built a *new* task prompt from already-truncated
+parts (`summary[:1000]`, `next_step[:1200]`) and then cut at 12,000 — the loss
+happened at birth, not afterwards. That one is FIXED since `dc7f588c9` (16:24):
+the birth cut is gone, the whole text is stored, and `side_tasks.projektion()`
+clips at read time (see the section below). Still open: agent artefact
+`result.json` keeps `summary` at 500 chars plus a `has_final_text` boolean —
+the delivery itself is not in the artefact. Same shape as the worktree
+deletion: the system knows something was produced but does not hold its own
+copy.
 
 ## 2026-12-02 — Projection may cut, never silently
 

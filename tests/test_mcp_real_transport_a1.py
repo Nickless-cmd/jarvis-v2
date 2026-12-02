@@ -727,6 +727,30 @@ def _værktøj(port: int, token: str, navn: str, args: dict | None = None):
     return _koer(_k)
 
 
+def _udfald(port: int, token: str, navn: str, args: dict | None = None) -> tuple[str, dict]:
+    """Klassificér et kald — en manglende leverance er IKKE adgang.
+
+    GPT's gennemgang af ab41c2a47598: kontrakttesten brugte
+    `"error" not in (svar or {})`, og ved en transportfejl er `svar` = `None`,
+    så `None or {}` → `{}` → udtrykket blev **True**. En transportfejl blev
+    dermed klassificeret som vellykket objektadgang.
+
+    FIRE udfald, ikke to:
+      * ``transport``  — kaldet nåede ikke frem (exception, intet svar)
+      * ``protokol``   — svar uden JSON-struktur (rå tekst)
+      * ``afvist``     — svaret bærer en ``error``-nøgle
+      * ``tilladt``    — et gyldigt, ikke-tomt objekt kom retur
+    """
+    data, fejl = _værktøj(port, token, navn, args)
+    if fejl is not None or data is None:
+        return "transport", {"_fejl": repr(fejl)}
+    if "_raa" in data:
+        return "protokol", data
+    if "error" in data:
+        return "afvist", data
+    return "tilladt", data
+
+
 def test_http_ejerskabet_skelner_to_principaler(_http_stak):
     """Forudsætningen for alle målingerne nedenfor: de to brugere ER forskellige.
 
@@ -792,6 +816,60 @@ def test_http_member_kan_ikke_aabne_ustemplet(_http_stak):
     assert "error" in data, data
 
 
+def test_http_legacy_faldback_giver_legitim_ejer_adgang(_http_stak):
+    """LEGACY-FALDBACK (GPT 2/12-2026): tomt ejerstempel, men en kendt
+    brugerbesked. Ejeren skal AFledes fra beskeden — ikke afvises.
+
+    Uden denne kontrol testede `s-ustemplet` kun «ingen data»: den har både
+    tomt stempel OG ingen beskeder, så den kan ikke skelne «faldback virker»
+    fra «alt afvises». Her er udfaldet det modsatte for samme tomme stempel.
+    """
+    port, _ws = _http_stak
+    token = _token_for("member", "mikkel")
+
+    data, fejl = _værktøj(port, token, "jarvis_chat_sessions", {"limit": 50})
+    assert fejl is None, fejl
+    listet = {s["id"] for s in data}
+
+    udfald, svar = _udfald(port, token, "jarvis_chat_history", {"session_id": "s-legacy"})
+    assert udfald == "tilladt", f"legacy-samtalen blev afvist for sin ejer: {svar}"
+    assert "mikkels gamle besked" in json.dumps(svar, ensure_ascii=False), svar
+    assert "s-legacy" in listet, f"legacy-samtalen kan åbnes men ikke listes: {listet}"
+
+
+def test_http_ustemplet_og_legacy_er_forskellige_kontrakter(_http_stak):
+    """Samme tomme ejerstempel, modsat udfald — og owner ser begge.
+
+    Kontrakten: et tomt stempel betyder ikke «fælles». Har samtalen en
+    brugerbesked, afledes ejeren fra den (legacy-faldback). Har den ingen,
+    findes der intet at aflede fra, og så er den Jarvis' egen — owner-only.
+    """
+    port, _ws = _http_stak
+    mikkel = _token_for("member", "mikkel")
+    ejer = _token_for("owner", "bjorn")
+
+    legacy_m, _ = _udfald(port, mikkel, "jarvis_chat_history", {"session_id": "s-legacy"})
+    ustemplet_m, _ = _udfald(port, mikkel, "jarvis_chat_history", {"session_id": "s-ustemplet"})
+    legacy_o, _ = _udfald(port, ejer, "jarvis_chat_history", {"session_id": "s-legacy"})
+    ustemplet_o, _ = _udfald(port, ejer, "jarvis_chat_history", {"session_id": "s-ustemplet"})
+
+    assert legacy_m == "tilladt", "legacy med kendt besked skal have en ejer"
+    assert ustemplet_m == "afvist", "uden besked er der intet at aflede fra"
+    assert legacy_o == "tilladt", "owner må læse alt"
+    assert ustemplet_o == "tilladt", "owner må læse ustemplede (Jarvis' egne) runs"
+
+
+def test_http_auto_ejet_uden_beskeder_er_ikke_ustemplet(_http_stak):
+    """`s-auto` er stemplet med bjorn og har ingen beskeder — det er en
+    owner-ejet samtale, ikke en ustemplet autonom. Den må derfor ikke forveksles
+    med `s-ustemplet`: samme fravær af beskeder, forskelligt ejerskab."""
+    port, _ws = _http_stak
+    udfald, svar = _udfald(
+        port, _token_for("member", "mikkel"), "jarvis_chat_history", {"session_id": "s-auto"}
+    )
+    assert udfald == "afvist", f"member fik adgang til en bjorn-ejet samtale: {svar}"
+
+
 def test_http_liste_og_aabning_foelger_samme_kontrakt(_http_stak):
     """KERNEN: en principal må ikke LISTE en samtale den ikke må ÅBNE — og må
     ikke miste adgang til en samtale den godt må åbne.
@@ -813,11 +891,16 @@ def test_http_liste_og_aabning_foelger_samme_kontrakt(_http_stak):
         S_MIKKEL,
         "s-auto",
         "s-ustemplet",
+        "s-legacy",
         "s-stemplet-mikkel-senest-bjorn",
         "s-stemplet-bjorn-senest-mikkel",
     ):
-        svar, _f = _værktøj(port, token, "jarvis_chat_history", {"session_id": sid})
-        kan_aabne = "error" not in (svar or {})
+        # `_udfald` skelner transport-/protokolfejl fra en ægte afvisning. Den
+        # gamle form (`"error" not in (svar or {})`) gjorde en manglende
+        # leverance til «kan åbnes».
+        udfald, svar = _udfald(port, token, "jarvis_chat_history", {"session_id": sid})
+        assert udfald in ("tilladt", "afvist"), f"{sid}: {udfald} — {svar}"
+        kan_aabne = udfald == "tilladt"
         if kan_aabne != (sid in listet):
             afvigelser.append(
                 (
@@ -875,6 +958,12 @@ def test_http_afvisning_afsloerer_ikke_om_sessionen_findes(_http_stak):
     """En afvist privat samtale og et opdigtet id må ikke kunne skelnes.
 
     Ellers er værktøjet et orakel for hvilke samtaler der findes.
+
+    MÅLT FEJL (GPT 2/12-2026): testen sammenlignede kun `error`-strengens
+    PRÆFIKS (`split(":")[0]`). To tekster som «ikke autoriseret: samtalen
+    tilhører en anden principal» og «ikke autoriseret: samtalen har ingen
+    ejer» har samme præfiks, men afslører hver sin tilstand — så testen kunne
+    bestå mens værktøjet lækkede. Nu sammenlignes HELE det observerbare svar.
     """
     port, _ws = _http_stak
     token = _token_for("member", "mikkel")
@@ -883,7 +972,27 @@ def test_http_afvisning_afsloerer_ikke_om_sessionen_findes(_http_stak):
         port, token, "jarvis_chat_history", {"session_id": "s-findes-ikke-9f3a"}
     )
     assert "error" in findes and "error" in opdigtet, (findes, opdigtet)
-    assert findes["error"].split(":")[0] == opdigtet["error"].split(":")[0], (
-        findes,
-        opdigtet,
+    # Hele svaret, byte for byte — ikke kun præfikset.
+    assert findes == opdigtet, (
+        "afvisningen afslører om samtalen findes: "
+        f"privat={findes!r} opdigtet={opdigtet!r}"
+    )
+
+
+def test_http_resource_afsloerer_ikke_om_sessionen_findes(_http_stak):
+    """Ressourcen er en anden indgang til samme objekt — samme oracle-krav."""
+    port, _ws = _http_stak
+    token = _token_for("member", "mikkel")
+
+    async def _laes(uri: str) -> str:
+        async with _klient(port, token) as k:
+            svar = await k.read_resource(uri)
+        dele = svar if isinstance(svar, (list, tuple)) else [svar]
+        return "".join(str(getattr(d, "text", "") or "") for d in dele)
+
+    findes = json.loads(_koer(lambda: _laes(f"jarvis://chat/{S_BJORN}")))
+    opdigtet = json.loads(_koer(lambda: _laes("jarvis://chat/s-findes-ikke-9f3a")))
+    assert "error" in findes and "error" in opdigtet, (findes, opdigtet)
+    assert findes == opdigtet, (
+        f"ressourcen lækker eksistens: privat={findes!r} opdigtet={opdigtet!r}"
     )

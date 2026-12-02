@@ -23,32 +23,32 @@ _Jarvis MCP server — exposes memory, identity, state, and chat via Streamable 
 | function | `jarvis_memory_write` | `(content)` | Overwrite Jarvis' cross-session memory (MEMORY.md). | [src](../../../apps/api/jarvis_api/mcp_server.py#L47) |
 | function | `jarvis_chat_sessions` | `(limit=…)` | List Jarvis' chat sessions with metadata. | [src](../../../apps/api/jarvis_api/mcp_server.py#L58) |
 | function | `jarvis_chat_history` | `(session_id, limit=…)` | Get messages from a specific Jarvis chat session. | [src](../../../apps/api/jarvis_api/mcp_server.py#L77) |
-| function | `jarvis_identity` | `()` | Read Jarvis' identity files (SOUL.md, IDENTITY.md, USER.md). | [src](../../../apps/api/jarvis_api/mcp_server.py#L103) |
-| function | `jarvis_cognitive_state` | `()` | Get Jarvis' current cognitive state: inner voice, self-model, retained memory. | [src](../../../apps/api/jarvis_api/mcp_server.py#L119) |
-| function | `jarvis_retained_memories` | `(limit=…)` | Get Jarvis' cross-session retained memory records. | [src](../../../apps/api/jarvis_api/mcp_server.py#L135) |
-| function | `jarvis_events` | `(limit=…, kind=…)` | Get recent Jarvis eventbus events, optionally filtered by kind prefix. | [src](../../../apps/api/jarvis_api/mcp_server.py#L144) |
-| function | `jarvis_chat` | `(message, session_id=…)` | Send a message to Jarvis through his visible run pipeline. | [src](../../../apps/api/jarvis_api/mcp_server.py#L160) |
-| function | `resource_memory` | `()` | Jarvis' cross-session memory. | [src](../../../apps/api/jarvis_api/mcp_server.py#L227) |
-| function | `resource_identity` | `()` | Jarvis' combined identity files. | [src](../../../apps/api/jarvis_api/mcp_server.py#L235) |
-| function | `resource_chat_session` | `(session_id)` | A specific Jarvis chat session with all messages. | [src](../../../apps/api/jarvis_api/mcp_server.py#L250) |
-| function | `_get_or_create_mcp_session` | `()` | Return or create a persistent MCP chat session. | [src](../../../apps/api/jarvis_api/mcp_server.py#L272) |
-| function | `jarvis_central_status` | `()` | Central-helbred: status (green/yellow/red), uløste flag/incidents, degrading-clusters, | [src](../../../apps/api/jarvis_api/mcp_server.py#L295) |
-| function | `jarvis_central_diagnostics` | `()` | Fuld central-diagnostik: uløste incidents (fuld besked), anomalier, root-causes, | [src](../../../apps/api/jarvis_api/mcp_server.py#L321) |
-| function | `jarvis_central_timeseries` | `()` | Per-nerve tidsserie MERGET på tværs af processer (runtime+api). Lukker cross-proces- | [src](../../../apps/api/jarvis_api/mcp_server.py#L342) |
-| function | `jarvis_central_nerve` | `(nerve)` | Seneste observationer/beslutninger for én central-nerve (fx central_meta, lifecycle, | [src](../../../apps/api/jarvis_api/mcp_server.py#L358) |
-| function | `jarvis_central_resolve` | `()` | Luk (resolve) alle uløste central-flag/incidents. Rydder tavlen efter review. | [src](../../../apps/api/jarvis_api/mcp_server.py#L377) |
-| function | `jarvis_memory_search` | `(query, limit=…)` | Søg Jarvis' sansninger/hukommelse (sensory memory) semantisk. Sparer at grave manuelt. | [src](../../../apps/api/jarvis_api/mcp_server.py#L396) |
-| function | `jarvis_central_command` | `(line)` | FULD central-terminal (write): status/incidents/trace/nerve/toggle/resolve/scan/providers. | [src](../../../apps/api/jarvis_api/mcp_server.py#L410) |
-| function | `jarvis_central_shadow` | `()` | M1 skygge-lag: hvad Centralen VILLE gøre (reaktioner fra lærings-forslag) + prædiktioner | [src](../../../apps/api/jarvis_api/mcp_server.py#L425) |
-| function | `jarvis_chat_search` | `(query, limit=…)` | Søg Jarvis' chat-historik (samtaler med Bjørn) på tekst. Sparer manuel DB-gravning. | [src](../../../apps/api/jarvis_api/mcp_server.py#L441) |
-| function | `_safe_dict` | `(obj)` | Convert a DB record to a JSON-safe dict. | [src](../../../apps/api/jarvis_api/mcp_server.py#L471) |
-| function | `create_mcp_app` | `()` | Create the ASGI app for mounting in FastAPI. | [src](../../../apps/api/jarvis_api/mcp_server.py#L485) |
-| function | `_principal_fra_request` | `()` | (user_id, rolle) fra den verificerede request. Aldrig fra headers. | [src](../../../apps/api/jarvis_api/mcp_server.py#L504) |
-| function | `_samtale_adgang` | `(session_id)` | Må principalen i DENNE request læse denne samtale? (tilladt, grund). | [src](../../../apps/api/jarvis_api/mcp_server.py#L517) |
-| function | `_afvis` | `(grund)` | Byg den fejl klienten ser. Bruger FastMCP's egen type når den findes. | [src](../../../apps/api/jarvis_api/mcp_server.py#L531) |
-| class | `CapabilityGate` | `` | Fail-closed autorisation pr. værktøj og resource. | [src](../../../apps/api/jarvis_api/mcp_server.py#L541) |
-| method | `CapabilityGate.on_call_tool` | `(self, context, call_next)` | — | [src](../../../apps/api/jarvis_api/mcp_server.py#L544) |
-| method | `CapabilityGate.on_read_resource` | `(self, context, call_next)` | — | [src](../../../apps/api/jarvis_api/mcp_server.py#L557) |
+| function | `jarvis_identity` | `()` | Read Jarvis' identity files (SOUL.md, IDENTITY.md, USER.md). | [src](../../../apps/api/jarvis_api/mcp_server.py#L110) |
+| function | `jarvis_cognitive_state` | `()` | Get Jarvis' current cognitive state: inner voice, self-model, retained memory. | [src](../../../apps/api/jarvis_api/mcp_server.py#L126) |
+| function | `jarvis_retained_memories` | `(limit=…)` | Get Jarvis' cross-session retained memory records. | [src](../../../apps/api/jarvis_api/mcp_server.py#L142) |
+| function | `jarvis_events` | `(limit=…, kind=…)` | Get recent Jarvis eventbus events, optionally filtered by kind prefix. | [src](../../../apps/api/jarvis_api/mcp_server.py#L151) |
+| function | `jarvis_chat` | `(message, session_id=…)` | Send a message to Jarvis through his visible run pipeline. | [src](../../../apps/api/jarvis_api/mcp_server.py#L167) |
+| function | `resource_memory` | `()` | Jarvis' cross-session memory. | [src](../../../apps/api/jarvis_api/mcp_server.py#L234) |
+| function | `resource_identity` | `()` | Jarvis' combined identity files. | [src](../../../apps/api/jarvis_api/mcp_server.py#L242) |
+| function | `resource_chat_session` | `(session_id)` | A specific Jarvis chat session with all messages. | [src](../../../apps/api/jarvis_api/mcp_server.py#L257) |
+| function | `_get_or_create_mcp_session` | `()` | Return or create a persistent MCP chat session. | [src](../../../apps/api/jarvis_api/mcp_server.py#L287) |
+| function | `jarvis_central_status` | `()` | Central-helbred: status (green/yellow/red), uløste flag/incidents, degrading-clusters, | [src](../../../apps/api/jarvis_api/mcp_server.py#L310) |
+| function | `jarvis_central_diagnostics` | `()` | Fuld central-diagnostik: uløste incidents (fuld besked), anomalier, root-causes, | [src](../../../apps/api/jarvis_api/mcp_server.py#L336) |
+| function | `jarvis_central_timeseries` | `()` | Per-nerve tidsserie MERGET på tværs af processer (runtime+api). Lukker cross-proces- | [src](../../../apps/api/jarvis_api/mcp_server.py#L357) |
+| function | `jarvis_central_nerve` | `(nerve)` | Seneste observationer/beslutninger for én central-nerve (fx central_meta, lifecycle, | [src](../../../apps/api/jarvis_api/mcp_server.py#L373) |
+| function | `jarvis_central_resolve` | `()` | Luk (resolve) alle uløste central-flag/incidents. Rydder tavlen efter review. | [src](../../../apps/api/jarvis_api/mcp_server.py#L392) |
+| function | `jarvis_memory_search` | `(query, limit=…)` | Søg Jarvis' sansninger/hukommelse (sensory memory) semantisk. Sparer at grave manuelt. | [src](../../../apps/api/jarvis_api/mcp_server.py#L411) |
+| function | `jarvis_central_command` | `(line)` | FULD central-terminal (write): status/incidents/trace/nerve/toggle/resolve/scan/providers. | [src](../../../apps/api/jarvis_api/mcp_server.py#L425) |
+| function | `jarvis_central_shadow` | `()` | M1 skygge-lag: hvad Centralen VILLE gøre (reaktioner fra lærings-forslag) + prædiktioner | [src](../../../apps/api/jarvis_api/mcp_server.py#L440) |
+| function | `jarvis_chat_search` | `(query, limit=…)` | Søg Jarvis' chat-historik (samtaler med Bjørn) på tekst. Sparer manuel DB-gravning. | [src](../../../apps/api/jarvis_api/mcp_server.py#L456) |
+| function | `_safe_dict` | `(obj)` | Convert a DB record to a JSON-safe dict. | [src](../../../apps/api/jarvis_api/mcp_server.py#L486) |
+| function | `create_mcp_app` | `()` | Create the ASGI app for mounting in FastAPI. | [src](../../../apps/api/jarvis_api/mcp_server.py#L500) |
+| function | `_principal_fra_request` | `()` | (user_id, rolle) fra den verificerede request. Aldrig fra headers. | [src](../../../apps/api/jarvis_api/mcp_server.py#L519) |
+| function | `_samtale_adgang` | `(session_id)` | Må principalen i DENNE request læse denne samtale? (tilladt, grund). | [src](../../../apps/api/jarvis_api/mcp_server.py#L532) |
+| function | `_afvis` | `(grund)` | Byg den fejl klienten ser. Bruger FastMCP's egen type når den findes. | [src](../../../apps/api/jarvis_api/mcp_server.py#L546) |
+| class | `CapabilityGate` | `` | Fail-closed autorisation pr. værktøj og resource. | [src](../../../apps/api/jarvis_api/mcp_server.py#L556) |
+| method | `CapabilityGate.on_call_tool` | `(self, context, call_next)` | — | [src](../../../apps/api/jarvis_api/mcp_server.py#L559) |
+| method | `CapabilityGate.on_read_resource` | `(self, context, call_next)` | — | [src](../../../apps/api/jarvis_api/mcp_server.py#L572) |
 
 ## `apps/api/jarvis_api/sse_v2_events.py`
 _SSE v2 event-dataclasses — Anthropic-style streaming protocol._

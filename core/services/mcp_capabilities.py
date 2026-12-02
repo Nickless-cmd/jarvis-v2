@@ -208,7 +208,18 @@ def maa_laese_session(
     ejer = str(ejer_uid or "").strip()
     if not ejer:
         return False, "samtalen har ingen ejer — kun owner må læse den"
-    if not principal_uid or str(principal_uid).strip() != ejer:
+    # EJERSKABSKONTRAKTEN ER HUSETS, IKKE GATENS EGEN (målt 2/12-2026, GPT's
+    # gennemgang af ab41c2a47598). Her stod rå lighed: `principal_uid != ejer`.
+    # Det gjorde MCP-gaten STRENGERE end både `list_chat_sessions` og
+    # `maa_tilgaa_session`, som begge afgør ejerskab via `arbejdsrum_for` — så
+    # et Discord-id og workspace-navnet «bjorn» er SAMME ejer for dem.
+    # Konsekvensen var at en legitim member kunne se sin samtale i listen (og
+    # åbne den i web-UI'et), men blev afvist af MCP. Samme objekt, to regler.
+    # `ejerstempel_tilhoerer_bruger` er den autoritative kontrakt; den
+    # genbruges frem for at opfinde en tredje.
+    from core.identity.session_access import ejerstempel_tilhoerer_bruger
+
+    if not principal_uid or not ejerstempel_tilhoerer_bruger(ejer, str(principal_uid)):
         return False, "samtalen tilhører en anden principal"
     return True, ""
 

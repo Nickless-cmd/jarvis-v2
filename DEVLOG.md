@@ -2914,3 +2914,19 @@ A3's first load-bearing part. Measured before this change: `events` had four col
 **Verification:** 62 tests across `test_mcp_real_transport_a1.py` and `test_eventbus_actor.py`.
 
 **Not deployed.** The live `events` table still has **no** `actor_json` column, measured directly: the migration runs in `init_db()` at process start, and the process has not restarted since this change. Attribution is implemented, tested and committed — it is not live. No restart was performed, and no claim of live behaviour is made.
+
+### 2026-12-02 — Authorization decisions get a stage
+
+GPT's review of `a892622e8dd0` found that capability access is not object access, and that the attribution could not tell them apart.
+
+**The defect.** `CapabilityGate` set `state: authorized` as soon as the capability check passed. But the object decision happens *inside* the tool: a `member` is authorized to call `jarvis_chat_history` and is then denied by the session ownership contract. Both outcomes produced the same `state`, so a reader could see *that* someone was denied but not *which* decision denied them. Capability authorization looked like a completed action.
+
+**Fix — a `stage` field, not a new system.** The actor now carries `stage: "capability"` explicitly, and an object-level denial publishes its own `tool.mcp_denied` event with `stage: "object"`. The two decisions are separate events with the same verified principal, so the chain reads: capability granted (`stage: capability`, `state: authorized`) → object denied (`stage: object`). No payload contract was changed for the 798 existing `publish()` calls; the extra field lives on the denial payload only, which had no prior readers.
+
+**The persistence probe could read the past.** `_a3_probe_persistens` read "newest row of this kind", so a repeated or concurrent call could return an *earlier* probe's row before the current writer had persisted — and then the test would have proven something about the past. The payload now carries a `korrelation` id and the read matches only its own event (`json_extract` on `payload_json`).
+
+**Negative control run.** Reinstating the old behaviour (no `stage` field, no correlation filter) fails all four new controls. The concurrent control is the sharpest: two simultaneous calls from different principals received the *same* row and one inherited the other's actor.
+
+**Verification:** 56 tests in the transport suite, 99 across the neighbouring eventbus, MCP, auth and session suites.
+
+**Still not live.** The running process still predates the `actor_json` migration. Implemented, tested, committed — deployment follows separately.

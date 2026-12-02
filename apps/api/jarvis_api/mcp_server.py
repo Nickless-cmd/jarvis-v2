@@ -90,6 +90,12 @@ def jarvis_chat_history(session_id: str, limit: int = 50) -> str:
             "mcp_session_denied tool=jarvis_chat_history sid=%s grund=%s",
             session_id, _grund,
         )
+        # `stage="object"`: capability-gaten gav adgang til at KALDE værktøjet.
+        # Det er OBJEKTETS ejerskabskontrakt der afviser. De to beslutninger må
+        # ikke smelte sammen i audit (GPT's punkt 1, 2/12-2026).
+        _publicer_afvisning(
+            "tool", "jarvis_chat_history", _grund, stage="object"
+        )
         return json.dumps({"error": _AFVISNING_UDEN_ADGANG}, ensure_ascii=False)
     session = get_chat_session(session_id)
     if session is None:
@@ -263,6 +269,9 @@ def resource_chat_session(session_id: str) -> str:
         logger.warning(
             "mcp_session_denied resource=jarvis://chat sid=%s grund=%s",
             session_id, _grund,
+        )
+        _publicer_afvisning(
+            "resource", f"jarvis://chat/{session_id}", _grund, stage="object"
         )
         return json.dumps({"error": _AFVISNING_UDEN_ADGANG}, ensure_ascii=False)
     session = get_chat_session(session_id)
@@ -553,7 +562,9 @@ def _afvis(grund: str) -> Exception:
         return PermissionError(f"ikke autoriseret: {grund}")
 
 
-def _publicer_afvisning(slags: str, maal: str, grund: str) -> None:
+def _publicer_afvisning(
+    slags: str, maal: str, grund: str, stage: str = "capability"
+) -> None:
     """Registrér en AFVIST handling i audit — den skal bære aktøren.
 
     Målt 2/12-2026 (GPT's gennemgang af `f98703e2`, punkt 4): gaten kastede
@@ -561,6 +572,16 @@ def _publicer_afvisning(slags: str, maal: str, grund: str) -> None:
     `logger.warning` med rollen — ingen aktør, ingen persistens, og dermed
     intet at efterprøve bagefter. En verificeret principal der FORSØGER en
     uautoriseret handling er netop det man skal kunne identificere.
+
+    `stage` NAVNGIVER HVILKEN BESLUTNING DER AFVISTE (A3, 2/12-2026, GPT's
+    punkt 1). Uden den flød to forskellige sikkerhedsbeslutninger sammen: en
+    member er `authorized` til at KALDE `jarvis_chat_history`, og bliver
+    derefter afvist af OBJEKTETS ejerskabskontrakt. Aktøren i scopet bærer
+    korrekt `state: authorized, stage: capability` — capability-godkendelsen
+    VAR gyldig — og objekt-afvisningen er en SEPARAT beslutning, der
+    publiceres som sit eget event med `stage: "object"`. En læser kan dermed
+    se at kaldedgang blev givet og objektadgang nægtet, i stedet for at
+    gætte ud fra ét sammenblandet `state`-felt.
 
     Kaldet sker inde i aktør-scopet, så `publish()` læser den verificerede
     identitet. `grund` er et kapabilitetsnavn — aldrig et token eller en
@@ -571,7 +592,7 @@ def _publicer_afvisning(slags: str, maal: str, grund: str) -> None:
 
         event_bus.publish(
             "tool.mcp_denied",
-            {"target": maal, "kind": slags, "grund": grund},
+            {"target": maal, "kind": slags, "grund": grund, "stage": stage},
         )
     except Exception:  # en audit-fejl må ikke ændre afvisningen
         logger.warning("mcp_denied_event_fejlede target=%s", maal, exc_info=True)
@@ -596,10 +617,16 @@ class CapabilityGate(Middleware):
     ) -> dict[str, str]:
         """Aktøren ved eventets FØDSEL — fastholdt før asynkron persistens.
 
-        `tilstand` skelner de fem situationer GPT bad om at kunne se forskel
-        på: `authorized` (verificeret og tilladt), `denied` (verificeret, men
+        `tilstand` skelner situationerne GPT bad om at kunne se forskel på:
+        `authorized` (verificeret og tilladt), `denied` (verificeret, men
         afvist), `unauthenticated` (ingen principal i requesten). Ugyldig
         autentifikation når aldrig hertil — middlewareen svarer 401 først.
+
+        `stage: "capability"` er med vilje eksplicit: denne aktør repræsenterer
+        CAPABILITY-beslutningen, ikke en fuldt gennemført handling. Objekt-,
+        mandat- og approval-beslutninger ligger senere i kæden og får deres
+        eget `stage`, så `authorized` her aldrig læses som «handlingen blev
+        udført». Det var GPT's punkt 1: capability-adgang er ikke objektadgang.
         """
         return {
             "principal_id": str(uid or ""),
@@ -607,6 +634,7 @@ class CapabilityGate(Middleware):
             "kind": slags,
             "target": navn,
             "state": tilstand,
+            "stage": "capability",
         }
 
     async def on_call_tool(self, context, call_next):

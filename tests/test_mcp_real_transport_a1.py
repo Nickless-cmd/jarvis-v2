@@ -1297,3 +1297,125 @@ def test_http_aktoren_ryddes_op_mellem_kald(_http_stak):
     assert anden["aktor"]["principal_id"] == "mikkel", (
         f"det andet kald arvede den første aktør: {anden}"
     )
+
+
+# ── A3: BESLUTNINGENS STADIE (2/12-2026) ────────────────────────────────
+# GPT's punkt 1: capability-adgang er ikke objektadgang. En member er
+# `authorized` til at KALDE `jarvis_chat_history` og bliver derefter afvist
+# af objektets ejerskabskontrakt. Uden et `stage`-felt flød de to
+# sikkerhedsbeslutninger sammen, og et `state: authorized` kunne læses som
+# «handlingen blev gennemført».
+
+
+def test_http_objekt_afvisning_baerer_eget_stadie(_http_stak):
+    """Objekt-afvisning skal kunne skelnes fra capability-afvisning.
+
+    Målt før denne ændring: `_publicer_afvisning` skrev samme payload for
+    begge, så en læser kunne se at `mikkel` blev afvist — men ikke om det var
+    fordi han ikke måtte KALDE værktøjet, eller fordi han ikke måtte SE
+    objektet. Det er to forskellige beslutninger med forskellige konsekvenser.
+    """
+    port, _ws = _http_stak
+    token = _token_for("member", "mikkel")
+
+    # `chat.read` er givet for member — gaten slipper kaldet igennem.
+    # `s-bjorn` ejes af bjorn, så OBJEKT-kontrakten afviser.
+    data, fejl = _værktøj(
+        port, token, "jarvis_chat_history", {"session_id": "s-bjorn"}
+    )
+    assert fejl is None, fejl
+    assert "error" in data, f"member fik Bjørns samtale: {data}"
+
+    afvist = _fanget(port, token, "tool.mcp_denied")
+    objekt = [
+        e
+        for e in afvist
+        if e["payload"].get("target") == "jarvis_chat_history"
+        and e["payload"].get("stage") == "object"
+    ]
+    assert objekt, (
+        "objekt-afvisningen bar ikke sit eget stadie — capability og objekt "
+        f"kan ikke skelnes: {[e['payload'] for e in afvist]}"
+    )
+
+    aktor = objekt[-1]["aktor"]
+    assert aktor is not None, "objekt-afvisningen bar ingen aktør"
+    assert aktor["principal_id"] == "mikkel", aktor
+    # Capability-beslutningen VAR authorized — det er netop pointen: aktøren
+    # bærer capability-stadiet, og objekt-afvisningen er et selvstændigt event.
+    assert aktor["stage"] == "capability", aktor
+    assert aktor["state"] == "authorized", aktor
+
+
+def test_http_capability_afvisning_baerer_capability_stadie(_http_stak):
+    """Den negative modvægt: når GATEN afviser, er stadiet capability."""
+    port, _ws = _http_stak
+    token = _token_for("member", "mikkel")
+
+    _værktøj(port, token, "jarvis_memory_write", {"content": "x"})
+    afvist = _fanget(port, token, "tool.mcp_denied")
+    relevante = [
+        e
+        for e in afvist
+        if e["payload"].get("target") == "jarvis_memory_write"
+    ]
+    assert relevante, f"intet afvisnings-event: {[e['payload'] for e in afvist]}"
+    assert relevante[-1]["payload"].get("stage") == "capability", relevante[-1]["payload"]
+    assert relevante[-1]["aktor"]["state"] == "denied", relevante[-1]["aktor"]
+
+
+# ── A3: PROBENS EGEN IDENTITET (2/12-2026) ──────────────────────────────
+# GPT's punkt 2: proben læste «nyeste række af denne kind». Ved gentagne
+# eller samtidige kald kunne den returnere en TIDLIGERE probes række, inden
+# den aktuelle writer havde persisteret — og så beviste testen noget om fortiden.
+
+
+def test_http_persistensproben_laeser_kun_sit_eget_event(_http_stak):
+    """Gentagne kald skal give hver sin række — ikke den samme igen.
+
+    Uden korrelations-id'et ville det andet kald kunne returnere det førstes
+    række og stadig se grønt ud. Testen kræver at id'erne er FORSKELLIGE og at
+    hvert svar bærer sit eget korrelations-id.
+    """
+    port, _ws = _http_stak
+    token = _token_for("member", "mikkel")
+
+    foerste, fejl1 = _værktøj(port, token, "_a3_probe_persistens")
+    assert fejl1 is None, fejl1
+    andet, fejl2 = _værktøj(port, token, "_a3_probe_persistens")
+    assert fejl2 is None, fejl2
+
+    assert foerste.get("id") is not None, f"første event blev ikke persisteret: {foerste}"
+    assert andet.get("id") is not None, f"andet event blev ikke persisteret: {andet}"
+    assert foerste["korrelation"] != andet["korrelation"], (
+        f"de to kald delte korrelations-id: {foerste['korrelation']}"
+    )
+    assert andet["id"] > foerste["id"], (
+        f"det andet kald læste det førstes række: {foerste['id']} → {andet['id']}"
+    )
+
+
+def test_http_persistensproben_skelner_samtidige_principaler(_http_stak):
+    """Samtidige kald fra to principaler må ikke blande deres rækker."""
+    port, _ws = _http_stak
+    ejer = _token_for("owner", "bjorn")
+    medlem = _token_for("member", "mikkel")
+
+    async def _begge() -> tuple[dict, dict]:
+        async def _kald(token: str):
+            async with _klient(port, token) as k:
+                svar = await k.call_tool("_a3_probe_persistens", {})
+                tekst = (
+                    svar.content[0].text
+                    if getattr(svar, "content", None)
+                    else str(svar)
+                )
+                return json.loads(tekst)
+
+        return await asyncio.gather(_kald(ejer), _kald(medlem))
+
+    a, b = _koer(_begge)
+    assert a["id"] != b["id"], f"to samtidige kald fik samme række: {a} / {b}"
+    assert a["aktor"]["principal_id"] == "bjorn", a
+    assert b["aktor"]["principal_id"] == "mikkel", b
+    assert a["korrelation"] != b["korrelation"], (a["korrelation"], b["korrelation"])

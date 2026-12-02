@@ -1191,3 +1191,13 @@ Genstarten kørte 18:08:45/18:08:46 efter `294b4d1a0`; begge moduler er nu samme
 - **Verification:** 62 tests across the transport and eventbus-actor suites.
 - **NOT LIVE:** the running process predates the migration — the live `events` table has no `actor_json` column (measured). Implemented, tested, committed; not deployed.
 - **Still open in A3:** individual mandate, trust policy and runtime hand-over. Initiator vs executing actor (external principal → Jarvis → agent assignment) is not yet represented; `agent_assignments` carries ownership and origin metadata but its semantics have not been verified as a principal contract.
+
+### Authorization stage (2/12-2026)
+
+- **Capability and object decisions are now separate.** The actor carries `stage: "capability"`; an object-level denial publishes `tool.mcp_denied` with `stage: "object"`. A capability-authorized call no longer looks like a completed action.
+- **`state` keeps its meaning:** `authorized` / `denied` / `unauthenticated` describe the capability decision only.
+- **The persistence probe identifies its own event** through a `korrelation` id, verified with repeated and concurrent calls from two principals.
+- **Negative control:** reinstating the old behaviour fails all four new controls; the concurrent one showed two principals receiving the same row.
+- **Verification:** 56 transport tests, 99 neighbouring tests.
+- **Contract, not mechanism:** a ContextVar inherits *causality*, never *authority*. Task inheritance is measured, but it must never be read as implicit privilege transfer — an autonomous follow-up must carry its initiator *and* its own mandate. That belongs to the runtime hand-over contract, which is still open.
+- **NOT LIVE:** the running process predates the `actor_json` migration.

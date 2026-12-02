@@ -344,31 +344,41 @@ def main() -> None:
     TOOL_CAPABILITIES["_a3_probe_aktor"] = ("chat.read", False)
 
     @ms.mcp.tool
-    def _a3_probe_persistens() -> str:
+    def _a3_probe_persistens(korrelation: str = "") -> str:
         """A3: kør den ÆGTE eventbus+writer mod den isolerede base og læs tilbage.
 
         Recorderen beviser at ContextVar'en var sat ved `publish()`. Den beviser
         IKKE at aktøren blev persisteret — den vej går gennem writer-tråden, som
         har sin EGEN forbindelse. Denne probe tager den ægte vej hele vejen:
         publish → writer-tråd → SQLite `actor_json` → læsning.
+
+        KORRELATIONS-ID (GPT's punkt 2, 2/12-2026): den første udgave læste
+        «nyeste række af denne kind». Ved gentagne eller samtidige kald kunne
+        den returnere en TIDLIGERE probes række, inden den aktuelle writer
+        havde persisteret — og så ville testen bevise noget om fortiden.
+        Payloaden bærer nu et unikt id, og læsningen matcher KUN eget event.
         """
         import json as _json
         import time
+        import uuid
 
         from core.runtime.db import connect
 
         kind = "tool.a3_persistens_probe"
-        seq = _AEGTE_PUBLISH(kind, {"probe": True})
+        korr = korrelation or uuid.uuid4().hex
+        seq = _AEGTE_PUBLISH(kind, {"probe": True, "korrelation": korr})
 
-        # Writer-tråden er asynkron: vent til rækken faktisk findes, så
-        # kontrollen ikke bliver grøn på en tom læsning.
+        # Writer-tråden er asynkron: vent til RÆKKEN MED VORES ID findes, så
+        # kontrollen hverken bliver grøn på en tom læsning eller på en
+        # tidligere probes række.
         fundet = None
         for _ in range(150):
             with connect() as conn:
                 r = conn.execute(
                     "SELECT id, actor_json FROM events WHERE kind = ? "
+                    "AND json_extract(payload_json, '$.korrelation') = ? "
                     "ORDER BY id DESC LIMIT 1",
-                    (kind,),
+                    (kind, korr),
                 ).fetchone()
             if r is not None:
                 fundet = r
@@ -376,12 +386,15 @@ def main() -> None:
             time.sleep(0.02)
 
         if fundet is None:
-            return _json.dumps({"seq": seq, "id": None, "aktor": None, "raa": None})
+            return _json.dumps(
+                {"seq": seq, "korrelation": korr, "id": None, "aktor": None, "raa": None}
+            )
 
         raa = fundet[1]
         return _json.dumps(
             {
                 "seq": seq,
+                "korrelation": korr,
                 "id": int(fundet[0]),
                 "aktor": _json.loads(raa) if raa else None,
                 "raa": raa,

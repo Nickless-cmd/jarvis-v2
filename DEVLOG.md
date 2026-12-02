@@ -2945,3 +2945,21 @@ So the schema *has* been migrated, but no running process wrote it: both service
 **Who migrated it is unknown, and I will not guess.** `journalctl` for both units since 18:45 has no `init_db`, `migrat` or `actor_json` line. That means something ran `init_db()` with the *new* schema against the **live** database outside the two services — a test, an agent session, or another Jarvis run. It is the exact contamination class the test isolation work was meant to prevent, and it happened anyway. Recorded as an open finding rather than smoothed over: the isolation guards protect the test process, not every process that can import `db_schema`.
 
 **Deployment is still required** to make attribution live — and it is now a restart of both services, not a migration.
+
+## 2026-12-02 — A3 actor attribution: deployment verification (live transport)
+
+The restart ran at **19:37:17 / 19:37:24** on HEAD `0d1598253`; all contract-bearing files (`bus.py`, `context.py`, `db_schema.py`, `mcp_server.py`, `mcp_capabilities.py`) are older than the process start, so the running code is the new code. Verified through the **live** MCP transport on `127.0.0.1:8080/mcp/` with real HS256 tokens minted in memory against the server's own secret — no write to the auth store, no destructive call.
+
+| measurement | persisted result |
+|---|---|
+| owner `jarvis_chat_sessions` | `principal=1246415163603816499 role=owner state=authorized stage=capability` |
+| member `jarvis_chat_sessions` (own list) | `principal=238975101381378048 role=member state=authorized stage=capability` |
+| member `jarvis_memory_write` | `tool.mcp_denied` — `principal=member state=denied stage=capability`; client got `ToolError: ikke autoriseret: … (mutation, kræver memory.write)` |
+| member `jarvis_chat_history(5172)` (owner's session) | `tool.mcp_denied` with `payload.stage=object`; actor keeps `state=authorized stage=capability` (the capability decision *was* authorized) |
+| concurrent owner + member | two rows, each carrying its own principal — no context leak |
+| historical rows (`id <= cutoff`) | **0 of 1,059,683** carry an actor — old rows stay `NULL` |
+| new runtime events without an external principal | `actor_json = NULL` |
+
+**Object denial is two records, not one.** The `tool.mcp_denied` payload carries `stage: "object"` (the object decision); the actor carries `stage: "capability"` (the capability decision). Read together they say *capability granted, object denied*. Read alone, the actor on a `denied` event says `authorized` — a readability hazard worth naming, but it is the contract the test at `test_mcp_real_transport_a1.py:1334` asserts (`payload.stage == "object"`), so it is not changed here.
+
+**Consequence:** the actor persistence is delivered. `events.actor_json` is written by the live writer thread for every call that passes through the MCP transport, and every denial — capability or object — carries the verified principal.

@@ -1202,3 +1202,13 @@ Genstarten kørte 18:08:45/18:08:46 efter `294b4d1a0`; begge moduler er nu samme
 - **Contract, not mechanism:** a ContextVar inherits *causality*, never *authority*. Task inheritance is measured, but it must never be read as implicit privilege transfer — an autonomous follow-up must carry its initiator *and* its own mandate. That belongs to the runtime hand-over contract, which is still open.
 - **Column migrated, attribution not live:** `actor_json` EXISTS in the live `events` table, but **0 of 1,063,531 rows** carry an actor. Both services started 18:34:47/48; `db_schema.py` and `bus.py` were written 18:50:49/52 — 16 minutes later. The running code cannot write the column it now has.
 - **Unknown migrator (open finding):** no `init_db`/`migrat`/`actor_json` line in either unit's journal since 18:45, so something ran `init_db()` against the **live** database outside the services. Not attributed, not guessed. Same contamination class the test isolation work targets — the guards protect the test process, not every importer of `db_schema`.
+
+### Actor attribution — deployed and verified (2/12-2026, 19:37)
+
+- **Live in the running process.** Both services restarted 19:37:17/24 on HEAD `0d1598253`; every contract-bearing file predates the process start. Verified through the real transport, not a harness.
+- **Positive attribution:** owner and member calls persist their own verified principal (`state=authorized stage=capability`).
+- **Capability denial:** member `jarvis_memory_write` → `tool.mcp_denied`, `state=denied`, correct principal.
+- **Object denial:** member reading another principal's session → `tool.mcp_denied` with `payload.stage=object`; the actor keeps `stage=capability` because the capability decision was valid. Two decisions, two fields — asserted by the existing contract test.
+- **Concurrency:** owner and member calling simultaneously produced two rows with distinct principals — no context inheritance.
+- **History:** 0 of 1,059,683 pre-existing rows carry an actor; new runtime events without an external principal stay `NULL`. No invented attribution.
+- **Still open in A3:** the transport boundary does not carry the mandate. `jarvis_chat` authorizes `chat.run` by role, then hands off to `start_visible_run(approval_mode="trust")` without passing the principal — trust follows the transport, not the actor. That is the next contract to close.

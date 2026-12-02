@@ -58,7 +58,17 @@ def jarvis_memory_write(content: str) -> str:
 def jarvis_chat_sessions(limit: int = 20) -> str:
     """List Jarvis' chat sessions with metadata."""
     event_bus.publish("tool.mcp_invoked", {"tool": "jarvis_chat_sessions"})
-    sessions = list_chat_sessions()[:limit]
+    # Kapabilitet til at KALDE værktøjet er ikke adgang til alle objekter:
+    # uden `chat.read.all` listes kun principalens egne samtaler.
+    from core.services.mcp_capabilities import CHAT_READ_ALL, allowed as _kap
+
+    _uid, _rolle = _principal_fra_request()
+    if _kap(_rolle, CHAT_READ_ALL):
+        sessions = list_chat_sessions()[:limit]
+    elif _uid:
+        sessions = list_chat_sessions(user_id=_uid)[:limit]
+    else:
+        sessions = []
     event_bus.publish("tool.mcp_completed", {"tool": "jarvis_chat_sessions"})
     return json.dumps(sessions, ensure_ascii=False, indent=2)
 
@@ -67,6 +77,13 @@ def jarvis_chat_sessions(limit: int = 20) -> str:
 def jarvis_chat_history(session_id: str, limit: int = 50) -> str:
     """Get messages from a specific Jarvis chat session."""
     event_bus.publish("tool.mcp_invoked", {"tool": "jarvis_chat_history"})
+    _tilladt, _grund = _samtale_adgang(session_id)
+    if not _tilladt:
+        logger.warning(
+            "mcp_session_denied tool=jarvis_chat_history sid=%s grund=%s",
+            session_id, _grund,
+        )
+        return json.dumps({"error": f"ikke autoriseret: {_grund}"}, ensure_ascii=False)
     session = get_chat_session(session_id)
     if session is None:
         return json.dumps({"error": f"Session {session_id} not found"})
@@ -232,6 +249,13 @@ def resource_identity() -> str:
 @mcp.resource("jarvis://chat/{session_id}")
 def resource_chat_session(session_id: str) -> str:
     """A specific Jarvis chat session with all messages."""
+    _tilladt, _grund = _samtale_adgang(session_id)
+    if not _tilladt:
+        logger.warning(
+            "mcp_session_denied resource=jarvis://chat sid=%s grund=%s",
+            session_id, _grund,
+        )
+        return json.dumps({"error": f"ikke autoriseret: {_grund}"}, ensure_ascii=False)
     session = get_chat_session(session_id)
     if session is None:
         return json.dumps({"error": f"Session {session_id} not found"})
@@ -417,6 +441,15 @@ def jarvis_central_shadow() -> str:
 def jarvis_chat_search(query: str, limit: int = 20) -> str:
     """Søg Jarvis' chat-historik (samtaler med Bjørn) på tekst. Sparer manuel DB-gravning."""
     event_bus.publish("tool.mcp_invoked", {"tool": "jarvis_chat_search"})
+    from core.services.mcp_capabilities import maa_soege_i_samtaler
+
+    _uid, _rolle = _principal_fra_request()
+    if not maa_soege_i_samtaler(_rolle):
+        logger.warning("mcp_session_denied tool=jarvis_chat_search role=%s", _rolle)
+        return json.dumps(
+            {"error": "ikke autoriseret: søgning rammer alle samtaler og kræver chat.read.all"},
+            ensure_ascii=False,
+        )
     try:
         from core.runtime.db import connect
         like = f"%{query}%"
@@ -479,6 +512,20 @@ def _principal_fra_request() -> tuple[str | None, str | None]:
     uid = getattr(req.state, "jarvis_user_id", None)
     rolle = getattr(req.state, "jarvis_role", None)
     return (str(uid) if uid else None, str(rolle) if rolle else None)
+
+
+def _samtale_adgang(session_id: str) -> tuple[bool, str]:
+    """Må principalen i DENNE request læse denne samtale? (tilladt, grund).
+
+    Gaten svarer på «må du kalde værktøjet»; dette svarer på «må du se
+    objektet». Målt 2/12-2026: begge svar var implicit ja for enhver gyldig
+    token, så et member-token kunne læse alle samtaler i huset.
+    """
+    from core.services.chat_sessions import get_session_owner
+    from core.services.mcp_capabilities import maa_laese_session
+
+    _uid, _rolle = _principal_fra_request()
+    return maa_laese_session(_rolle, _uid, get_session_owner(session_id))
 
 
 def _afvis(grund: str) -> Exception:

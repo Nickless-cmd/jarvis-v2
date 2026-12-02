@@ -147,6 +147,55 @@ def allowed(role: str | None, capability: str) -> bool:
     return "*" in kap or capability in kap
 
 
+# ── objekt-afgrænsning: kapabilitet ≠ dataadgang ─────────────────────────
+# Målt 2/12-2026: `chat.read` gav ALLE samtaler. `jarvis_chat_history` og
+# `resource_chat_session` hentede en vilkårlig session uden at se på hvem der
+# kaldte, og `jarvis_chat_sessions` listede dem alle. `jarvis_chat_search`
+# søgte i hele `chat_messages` uden filter.
+#
+# Det er to forskellige spørgsmål, og gaten svarer kun på det første:
+#   1. Må principalen kalde værktøjet?      → authorize_tool
+#   2. Må principalen se DETTE objekt?      → her
+#
+# Kontrakten: `chat.read` betyder EGNE samtaler. `chat.read.all` betyder alle,
+# og den følger kun med `*` (owner). En session uden ejer (autonom/system,
+# `owner_user_id = ''`) er IKKE fælles — dens indhold er Jarvis' egne runs, så
+# kun owner må læse den.
+CHAT_READ_ALL: Final[str] = "chat.read.all"
+
+
+def maa_laese_session(
+    rolle: str | None, principal_uid: str | None, ejer_uid: str | None
+) -> tuple[bool, str]:
+    """Må principalen læse DENNE samtale? Returnerer (tilladt, grund)."""
+    rolle_n = _normaliser(rolle)
+    if not rolle_n:
+        return False, "ingen principal — samtaleadgang kræver en identitet"
+    if not allowed(rolle_n, "chat.read"):
+        return False, f"rolle «{rolle_n}» må ikke læse samtaler"
+    if allowed(rolle_n, CHAT_READ_ALL):
+        return True, ""
+    ejer = str(ejer_uid or "").strip()
+    if not ejer:
+        return False, "samtalen har ingen ejer — kun owner må læse den"
+    if not principal_uid or str(principal_uid).strip() != ejer:
+        return False, "samtalen tilhører en anden principal"
+    return True, ""
+
+
+def maa_soege_i_samtaler(rolle: str | None) -> bool:
+    """Må principalen søge på tværs af samtaler?
+
+    Søgning rammer tekst i ALLE sessioner og kan derfor ikke afgrænses pr.
+    objekt bagefter. Den kræver derfor den brede kapabilitet — en principal
+    der kun må læse sine egne samtaler må ikke søge i de andres.
+    """
+    rolle_n = _normaliser(rolle)
+    if not rolle_n:
+        return False
+    return allowed(rolle_n, CHAT_READ_ALL)
+
+
 def authorize_tool(role: str | None, name: str) -> tuple[bool, str]:
     """Afgør om et værktøjskald må fortsætte. Returnerer (tilladt, grund)."""
     krav = required_for_tool(name)

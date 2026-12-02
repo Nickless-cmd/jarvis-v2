@@ -2693,3 +2693,37 @@ polluted value as the original. Both are now documented; the env leak is fixed.
 Still open, and kept visible by a test rather than hidden in a green suite:
 event-bus attribution. `tool.mcp_invoked` names the tool and never the actor, so
 an audit cannot answer who caused an MCP mutation. That is the remaining A3 gap.
+
+### Object scope: a capability to call a tool is not access to its objects
+
+The gate answered one question — may this principal call this tool — and left
+the second one implicit: may this principal read *this* object. Measured before
+the change: `jarvis_chat_history(session_id)` fetched any session,
+`resource_chat_session` did the same, `jarvis_chat_sessions()` listed them all,
+and `jarvis_chat_search()` queried the whole `chat_messages` table. `chat.read`
+therefore behaved as `chat.read.all` for every valid token.
+
+The data to scope on already existed: `chat_sessions.owner_user_id` is stamped
+at creation and populated on real sessions (Bjørn's id on his, empty string on
+autonomous runs). `get_session_owner()` already preferred the stamp and used
+message rows only as a legacy fallback, so no new storage was needed.
+
+The contract, implemented in `mcp_capabilities.py` and wired into the four read
+paths: `chat.read` means the principal's **own** sessions; `chat.read.all` means
+all of them and ships only with `*` (owner). A session with no owner is **not**
+shared — it is Jarvis' own run, so it stays owner-only. Search cannot be scoped
+after the fact because it matches text across every session, so it requires the
+broad capability rather than the narrow one.
+
+Evidence: 23 tests in `tests/test_mcp_object_scope.py`, both directions. Owner
+reads any session; member reads their own and is refused on another principal's;
+an unstamped session is refused to member; a guest without `chat.read` is
+refused even on a session they would own; missing principal and unknown role
+are fail-closed. The search test replaces the DB connector with a thrower, so a
+leak would surface as an error rather than as a passing assertion. 59 tests in
+the neighbouring MCP suites stay green.
+
+This narrows A2 but does not close A3. Still open: the principal is a role plus
+a user id, not a mandate; Claude and Codex are represented as `owner` rather
+than as individually revocable identities; and `tool.mcp_invoked` still names
+the tool and never the actor.

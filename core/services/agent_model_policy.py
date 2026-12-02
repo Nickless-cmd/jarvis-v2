@@ -312,6 +312,8 @@ def decide_route(*, owner_user_id: str, requested_model: str = "", hard: bool = 
         if not any(c["provider"] == p and c["model"] == m for c in chain):
             chain.append({"route_source": source, "provider": p, "model": m})
 
+    from core.services.agent_cli_backend import is_cli_provider
+
     wants_deepseek_model = ""
     requested = str(requested_model or "").strip()
     if requested:
@@ -320,7 +322,7 @@ def decide_route(*, owner_user_id: str, requested_model: str = "", hard: bool = 
             reject("explicit", requested, "", "ukendt_model")
             if hard:
                 raise ModelUnavailable(f"modelkravet {requested!r} kan ikke opfyldes", rejected)
-        elif rp in {"claude-cli", "codex-cli", "agy-cli"}:
+        elif is_cli_provider(rp):
             if (why := provider_denied_reason(owner, rp)):
                 reject("explicit", rp, rm, why)
             else:

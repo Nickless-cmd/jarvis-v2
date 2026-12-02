@@ -403,3 +403,45 @@ def test_en_beviseligt_svag_rute_lukkes_stadig():
                              needs_tools=True)
     assert why == "kapabilitet:under_vaerktoejsgulvet", (
         f"en beviseligt svag model slap igennem: {why!r}")
+
+
+def _cli_providers():
+    from core.services.agent_cli_backend import CLI_PROVIDERS
+
+    return sorted(CLI_PROVIDERS)
+
+
+@pytest.mark.parametrize("cli", _cli_providers())
+def test_every_cli_route_goes_through_the_cli_branch_not_the_owner_only_fallback(pol, monkeypatch, cli):
+    """2/12-2026: agy-cli blev føjet til ``CLI_PROVIDERS`` men ikke til den hårdkodede mængde i
+    ``decide_route``. Ruten faldt ud af CLI-grenen og blev afvist med ``agentpuljen_har_en_egnet_kandidat``,
+    så ingen Task kunne nå den mens puljen var rask. Ingen test gik gennem ``decide_route`` med den;
+    Jarvis' egen verifikation fandt det. Testen kører derfor ALLE CLI-ruter, så en fjerde også fanges."""
+    pol.cands(PREMIUM)
+    monkeypatch.setattr("core.services.agent_cli_backend.admission_reason", lambda provider: "")
+
+    # Ejeren vælger ruten, og den står FOR puljen — også når puljen har en egnet kandidat.
+    # claude-cli faar rollens model (researcher -> sonnet); de andre har intet modelnavn at udlede.
+    forventet_model = "sonnet" if cli == "claude-cli" else "default"
+    route = pol.route(BJORN, requested_model=cli)
+    assert (route["route_source"], route["provider"], route["model"]) == ("explicit", cli, forventet_model)
+    assert [c["route_source"] for c in route["candidates"]] == [
+        "explicit", "agent_pool", "owner_deepseek_fallback"]
+    assert route["cost_basis"] == "abonnements_cli_kvote"
+    assert route["rejected"] == []
+
+    # En anden bruger afvises som ejer-kun og faar puljen.
+    other = pol.route(ANDEN, requested_model=cli)
+    assert other["route_source"] == "agent_pool"
+    assert other["rejected"][0]["reason"] == f"{cli}_er_kun_for_platformens_ejer"
+
+    # Et kvoteafslag falder tilbage til puljen i stedet for at blive en fejl.
+    monkeypatch.setattr("core.services.agent_cli_backend.admission_reason",
+                        lambda provider: "quota:5-timerskvoten er brugt")
+    exhausted = pol.route(BJORN, requested_model=cli)
+    assert exhausted["route_source"] == "agent_pool"
+    assert exhausted["rejected"][0]["reason"] == "quota:5-timerskvoten er brugt"
+
+    # hard=True: afslaget er en fejl, ikke et tavst fald.
+    with pytest.raises(pol.P_.ModelUnavailable):
+        pol.route(BJORN, requested_model=cli, hard=True)

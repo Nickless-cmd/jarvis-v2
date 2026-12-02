@@ -1,4 +1,4 @@
-import { render, waitFor } from '@testing-library/react'
+import { fireEvent, render, waitFor } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
 import { RaekkeTranskript } from './RaekkeTranskript'
 import type { ContentBlock } from '../../lib/sseProtocol'
@@ -59,18 +59,23 @@ describe('autoritativ rundeidentitet i præsentationen', () => {
     expect(runder(container).map((n) => n.getAttribute('data-round-id'))).toEqual([`runde:${R(0)}`, `runde:${R(1)}`])
   })
 
-  it('en runde der afsluttes BAG fronten fremkommer afsluttet, uden foregiven aktivitet', async () => {
+  it('en runde der afsluttes BAG fronten: er den strækning der præsenteres → AKTIV (med runtime mekanisk færdig) indtil efterfølgerens første tegn er synligt', async () => {
     const fuld = [tekst(R(0), 'Første syntese'), kald('c0', R(0), { status: 'done', roundComplete: true }), tænk(R(1), 1), tekst(R(1), 'Anden syntese'),
       kald('c1', R(1), { status: 'done', roundComplete: true }), tænk(R(2))]
     // Visningen er nået til første syntese; kaldet c0 står bag fronten, og runtime er for længst videre.
     const vist = fuld.slice(0, 1)
     const { container, rerender } = render(<RaekkeTranskript blocks={vist} runtimeBlokke={fuld} streaming />)
     expect(runder(container)).toHaveLength(0)
-    // Fronten når kaldet: runden fødes, men runtime siger den er afsluttet (efterfølger findes).
+    // Fronten når kaldet: runden fødes. Runtime siger den er afsluttet (efterfølger MODTAGET), men efterfølgeren er ikke SYNLIG: linjen er det brugeren præsenteres for.
+    // (Før 2/12-2026 stod her `not.toHaveAttribute('data-aktiv-runde')`: «ingen foregiven aktivitet for runder afsluttet bag fronten». Den kontrakt tog modtagelse for
+    // synlighed og gav runder der aldrig blev aktive; historik og replay holdes afsluttede af `streaming` og `efterfoelgerSynlig`, se «aktiv = …» nedenfor.)
     rerender(<RaekkeTranskript blocks={fuld.slice(0, 2)} runtimeBlokke={fuld} streaming />)
     const r = runder(container)[0]!
-    expect(r).not.toHaveAttribute('data-aktiv-runde')
+    expect(r).toHaveAttribute('data-aktiv-runde')
     expect(r).toHaveAttribute('data-mechanical-complete', 'true')
+    // Efterfølgerens første synlige tegn (næste syntese) → visuel overdragelse.
+    rerender(<RaekkeTranskript blocks={fuld.slice(0, 4)} runtimeBlokke={fuld} streaming />)
+    expect(r).not.toHaveAttribute('data-aktiv-runde')
     await waitFor(() => expect(r).toHaveAttribute('data-round-state', 'settled'))
   })
 
@@ -119,10 +124,49 @@ describe('autoritativ rundeidentitet i præsentationen', () => {
     expect(visning.length).toBe(2)
   })
 
-  it('en runde der aldrig har været aktiv på skærmen fødes afsluttet (ingen foregiven aktivitet), selvom efterfølgeren ikke er synlig endnu', () => {
-    const fuld = [kald('c0', R(0), { status: 'done', roundComplete: true }), tekst(R(1), 'Næste')]
-    const { container } = render(<RaekkeTranskript blocks={[fuld[0]!]} runtimeBlokke={fuld} streaming />)
-    expect(runder(container)[0]).not.toHaveAttribute('data-aktiv-runde')
+  // ── Aktiv = den arbejdsstrækning brugeren AKTUELT præsenteres for (2/12-2026, målt i den rigtige app) ──────────────────────────────────────────────
+  // Baseline (tur med 7 runder, 69 s): runde 1-4 fødtes afsluttede og var ALDRIG aktive, fordi runtime var en runde foran den visuelle front da linjen blev
+  // født; 29,6 s af turen havde ingen aktiv linje. Reglen «født afsluttet hvis runtime allerede er videre» tog modtagelse for synlighed. Aktivitet følger nu
+  // den VISUELLE front: en linje er aktiv mens turen kører og dens efterfølgers første synlige tegn ikke er set. Historik (turen kører ikke), replay (efterfølgeren
+  // er synlig) og en linje født med synlig efterfølger er stadig afsluttede.
+  describe('aktiv = den strækning brugeren præsenteres for, ikke hvad runtime allerede er nået til', () => {
+    const fuld = [kald('c0', R(0), { status: 'done', roundComplete: true }), tekst(R(1), 'Næste syntese')]
+
+    it('RUNTIME FORAN FRONTEN: efterfølgeren findes i runtime men er ikke synlig → linjen fødes AKTIV og overdrager først ved efterfølgerens første synlige tegn', async () => {
+      const { container, rerender } = render(<RaekkeTranskript blocks={[fuld[0]!]} runtimeBlokke={fuld} streaming />)
+      const node = runder(container)[0]!
+      expect(node).toHaveAttribute('data-aktiv-runde')
+      expect(node).toHaveAttribute('data-runtime-aktivitet', 'faerdig')       // runtime siger færdig; visningen siger aktiv
+      rerender(<RaekkeTranskript blocks={fuld} runtimeBlokke={fuld} streaming />)     // efterfølgerens første tegn bliver synligt
+      expect(node).not.toHaveAttribute('data-aktiv-runde')
+      await waitFor(() => expect(node).toHaveAttribute('data-round-state', 'settled'))
+    })
+
+    it('HISTORISK INDLÆSNING: turen kører ikke → ingen falsk aktiv linje', () => {
+      const { container } = render(<RaekkeTranskript blocks={[fuld[0]!]} runtimeBlokke={fuld} streaming={false} />)
+      fireEvent.click(container.querySelector('.rv-tur')!)
+      expect(container.querySelector('[data-aktiv-runde]')).toBeNull()
+    })
+
+    it('EFTERFØLGER SYNLIG VED FØDSLEN: en lovlig, øjeblikkelig overdragelse — ingen foregiven aktivitet', () => {
+      const { container } = render(<RaekkeTranskript blocks={fuld} runtimeBlokke={fuld} streaming />)
+      expect(runder(container)[0]).not.toHaveAttribute('data-aktiv-runde')
+    })
+
+    it('REPLAY/RECONNECT: alle blokke er synlige på én gang → kun den sidste strækning er aktiv', () => {
+      const alt = [kald('c0', R(0), { status: 'done', roundComplete: true }), tekst(R(1), 'Mellem'), kald('c1', R(1), { status: 'running' })]
+      const { container } = render(<RaekkeTranskript blocks={alt} runtimeBlokke={alt} streaming />)
+      const linjer = runder(container)
+      expect(linjer).toHaveLength(2)
+      expect(linjer[0]).not.toHaveAttribute('data-aktiv-runde')
+      expect(linjer[1]).toHaveAttribute('data-aktiv-runde')
+    })
+
+    it('den sene linje fortæller hvad den præsenterer: kaldets egen beskrivelse, ikke «Tænker»', () => {
+      const { container } = render(<RaekkeTranskript blocks={[fuld[0]!]} runtimeBlokke={fuld} streaming />)
+      expect(runder(container)[0]!.textContent).not.toContain('Tænker')
+      expect(runder(container)[0]!.textContent).toMatch(/bash|Kører|kommando/i)
+    })
   })
 
   it('en ændring KUN i runtime-tilstanden (de viste blokke uændrede) når frem til linjen', () => {
@@ -265,13 +309,14 @@ describe('rundeuret i den aktive linje', () => {
 describe('sene runder (efter at svaret er begyndt) bærer tænkningen i den aktive linje', () => {
   const svarStart = { ...tekst(R(0), 'Mellembesked'), code_answer_start: true, code_answer_protocol: 1 } as ContentBlock
   const sene = (c: HTMLElement) => Array.from(c.querySelectorAll('.rv-sen-runde .rv-arbejdsrunde'))
-  it('runder uden tekst imellem er én linje også efter svaret er begyndt; den viser «Tænker» mens næste runde tænker', () => {
+  it('runder uden tekst imellem er én linje også efter svaret er begyndt; uden et step fortæller den kaldets egen beskrivelse (ikke «Tænker») mens næste runde tænker', () => {
     const b = [svarStart, kald('c1', R(1), { status: 'done', roundComplete: true }), kald('c2', R(2), { status: 'done', roundComplete: true }), tænk(R(3))]
     const { container } = render(<RaekkeTranskript blocks={b} runtimeBlokke={b} streaming finalAnswerStarted />)
     expect(sene(container)).toHaveLength(1)                                  // R1 og R2 er én strækning; ingen «Tænker»-linje
     const sidste = sene(container)[0]!
     expect(sidste).toHaveAttribute('data-aktiv-runde')
-    expect(sidste.textContent).toContain('Tænker')
+    expect(sidste.textContent).toContain('Kører')
+    expect(sidste.textContent).not.toContain('Tænker')
   })
   it('når den næste rundes kald kommer, står den samme linje videre med det nye kalds titel', () => {
     const a = [svarStart, kald('c1', R(1), { status: 'done', roundComplete: true }), tænk(R(2))]

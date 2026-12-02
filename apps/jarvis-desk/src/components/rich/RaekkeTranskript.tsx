@@ -333,7 +333,7 @@ const Arbejdsdetaljer = memo(function Arbejdsdetaljer({ elementer, aaben, stream
  *  bruger, så der ikke kommer en ny animation ind i sproget. */
 
 function ArbejdsrundeImpl({
-  elementer, streaming, hale, sidste, config, etiket, beskedId, turSekunder, skjult = false, workingStep, codeLifecycle = false, runtime, efterfoelgerSynlig: efterfoelgerSet = false, visuelFaerdig = false,
+  elementer, streaming, hale, sidste, config, etiket, beskedId, turSekunder, skjult = false, workingStep, codeLifecycle = false, runtime, efterfoelgerSynlig: efterfoelgerSet = false,
 }: {
   workingStep?: string | null
   codeLifecycle?: boolean
@@ -342,7 +342,6 @@ function ArbejdsrundeImpl({
   /** Er rundens efterfølger begyndt at blive SET (første synlige tegn / blok i det viste præfiks)? Overdragelsen følger dette, ikke modtagelsen. */
   efterfoelgerSynlig?: boolean
   /** Visningen er færdig: strømmen er slut OG teksten er vist til sidste tegn (`svarRuller` falsk). Netværksstrømmen kan slutte længe før. */
-  visuelFaerdig?: boolean
   elementer: ArbejdsElement[]
   streaming: boolean
   hale?: boolean
@@ -426,18 +425,18 @@ function ArbejdsrundeImpl({
     // slutning overstyrer også den, så intet står tilbage som aktivt.
     if (!sidste || !streaming) setSynteseStartet(true)
   }, [codeLifecycle, synteseStartet, skjult, koerer, tankeUndervejs, sidste, streaming])
-  // MED runtime-tilstand ejes livscyklussen af runtime, ikke af visningen: runden er aktiv mens værktøjer kører, mens der
-  // tænkes, og mens dens efterfølger endnu ikke findes (modellen arbejder videre). Den er afsluttet når en efterfølger
-  // findes i den komplette model — også hvis den ligger bag visningens front. En runde der fødes bag fronten og allerede er
-  // afsluttet, fremkommer derfor som afsluttet, uden foregiven aktivitet og uden et latch på pacerens skjul-signal.
-  const runtimeAktiv = runtime ? streaming && (!runtime.mekaniskFaerdig || runtime.taenkerUnderVejs || !runtime.efterfoelgerFindes) : false
-  // Har runden været aktiv mens den stod på skærmen? En runde der FØDES afsluttet (runtime er allerede videre) fremkommer afsluttet
-  // — ingen foregiven aktivitet. En runde der HAR været aktiv, overdrager først når efterfølgeren faktisk begynder at blive set
-  // (første synlige tegn), også hvis runtime for længst har modtaget den: overdragelsen følger visningen, ikke modtagelsen.
-  const saaAktiv = useRef(runtimeAktiv)
-  if (runtimeAktiv) saaAktiv.current = true
+  // MED runtime-tilstand (`runtime` findes) følger AKTIVITETEN DEN VISUELLE FRONT, ikke runtime (2/12-2026, målt i den rigtige app).
+  //
+  // En linje er den arbejdsstrækning brugeren AKTUELT præsenteres for: den er aktiv mens turen kører og indtil efterfølgerens første SYNLIGE tegn er set
+  // (`efterfoelgerSet`, beregnet af `efterfoelgerSynlig` mod den viste liste). Runtime-tilstanden — kald færdige, tænkning, efterfølger MODTAGET — afgør ikke om
+  // linjen er aktiv: runtime er normalt en eller flere runder foran den pacede visning. Før stod her `runtimeAktiv` og en `saaAktiv`-ref («en runde der fødes
+  // afsluttet fremkommer afsluttet»): en linje født mens runtime allerede var videre blev aldrig aktiv. Baseline med 7 runder: runde 1-4 aldrig aktive, 29,6 s uden
+  // aktiv linje. Det tog MODTAGELSE for SYNLIGHED.
+  //
+  // Det der stadig holder linjer afsluttede: turen kører ikke (historik), efterfølgerens tegn er synligt (replay, reconnect, en lovlig øjeblikkelig overdragelse).
+  const aktivVisuelt = runtime ? streaming && !efterfoelgerSet : false
   const codeClosing = codeLifecycle
-    ? (runtime ? (!runtimeAktiv && (!saaAktiv.current || efterfoelgerSet || visuelFaerdig)) : synteseStartet)
+    ? (runtime ? !aktivVisuelt : synteseStartet)
     : !mekaniskAktiv
   const codePresence = useCodeCollapsePresence(!codeClosing, true)
   const frozenSeconds = useRef(turSekunder)
@@ -524,8 +523,11 @@ const aktivRunde = codeLifecycle ? !codeClosing
   const kandidat = levendeStep && isMeaningfulStatus(levendeStep) ? levendeStep
     : koerer && seneste ? describeTool(seneste.name, seneste.input, true, seneste.partialJson, seneste.result, seneste.status) : ''
   if (beskrivelseAktiv && kandidat) staaendeTitel.current = kandidat
+  // En linje der præsenteres aktivt mens runtime allerede er videre (kaldet er færdigt, intet step er kommet) og aldrig har haft en titel, fortæller stadig hvad den
+  // præsenterer: kaldets egen beskrivelse i nutid — ikke «Tænker». Et tidligere step står fast og vinder over denne reserve.
+  const egenBeskrivelse = codeLifecycle && seneste ? describeTool(seneste.name, seneste.input, true, seneste.partialJson, seneste.result, seneste.status) : ''
   const beskrivelse = beskrivelseAktiv
-    ? (kandidat || staaendeTitel.current)
+    ? (kandidat || staaendeTitel.current || egenBeskrivelse)
     // En forladt linje bærer modellens etiket for strækningen (Jarvis' egen linje eller den lokale qwen, dømt af serverens værn), og først når den ikke
     // er landet endnu, den mekaniske. 2/12-2026: 0.6.474 lod den mekaniske overtage helt; Bjørn: «beskrivelsen for den efterladte runde skal ikke være
     // mekanisk». `etiketFor` tager den SENESTE rundes etiket i strækningen, og den foregående hvis den endnu ikke er landet.
@@ -617,7 +619,7 @@ const Arbejdsrunde = memo(ArbejdsrundeImpl, (a, b) =>
   && a.config === b.config && a.beskedId === b.beskedId && a.etiket === b.etiket
   // Runtime-tilstanden og de to overdragelses-signaler SKAL med: uden dem opdateres linjen først når noget andet ændres
   // (målt: overdragelsen kom ca. 65 ms efter efterfølgerens første tegn i stedet for samtidig).
-  && a.efterfoelgerSynlig === b.efterfoelgerSynlig && a.visuelFaerdig === b.visuelFaerdig
+  && a.efterfoelgerSynlig === b.efterfoelgerSynlig
   && sammeRuntime(a.runtime, b.runtime)
   && sammeArbejdsElementer(a.elementer, b.elementer))
 
@@ -945,7 +947,6 @@ const svarRullerAktiv = svarRuller ?? (streaming && (!terminalVisible || arbejde
                 return <Arbejdsrunde key={noegleForRunde(s.elementer, true) ?? i} codeLifecycle
                   runtime={tilstandForLinje(s.elementer)}
                   efterfoelgerSynlig={synligEfterfoelger(tilstandForLinje(s.elementer))}
-                  visuelFaerdig={!streaming && !(svarRuller ?? false)}
                   elementer={s.elementer} streaming={streaming} hale={hale} sidste={aktiv}
                   config={config} etiket={etiketFor(s.elementer, etiketter)} beskedId={beskedId}
                   turSekunder={turSekunder} skjult={aktiv && skjulAktivRunde}
@@ -1035,7 +1036,6 @@ const samlet = streaming ? false : (svarSamles && !aaben)
                 <Arbejdsrunde codeLifecycle
                   runtime={tilstandForLinje(s.elementer)}
                   efterfoelgerSynlig={synligEfterfoelger(tilstandForLinje(s.elementer))}
-                  visuelFaerdig={!streaming && !(svarRuller ?? false)}
                   elementer={s.elementer} streaming={streaming} hale={hale} sidste={aktiv}
                   config={config} etiket={etiketFor(s.elementer, etiketter)} beskedId={beskedId}
                   turSekunder={turSekunder} skjult={aktiv && skjulAktivRunde}

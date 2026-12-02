@@ -271,6 +271,9 @@ type Steg =
   | { thinking: { ms: number; delta: number; pakMs: number; navn?: string } }
   | { tool: { toolMs: number; navn?: string; uden?: 'round_complete'; steps?: string[] } }
   | { final: { ord: number; pakOrd: number; pakMs: number } }
+  /** En RIGTIG runde, som den ser ud i produktions-strømmen (målt 2/12-2026): tekstblokken ÅBNES først (tom), så tænkes der `taenkMs`, så kommer syntesens
+   *  deltas ind i den allerede åbne tekstblok, så starter værktøjskaldet. Runden fødes af forrige `tool`/`runde` (round_start). */
+  | { runde: { taenkMs: number; ord: number; pakOrd: number; pakMs: number; toolMs: number } }
 w.__spil = async (script: Steg[]) => {
   idx = 0; seed = 7
   // `?rk=1`: autoritativ rundeidentitet som serveren nu sender den — `round_start` ved fødslen og `round_key` på hver blok.
@@ -301,6 +304,33 @@ w.__spil = async (script: Steg[]) => {
         await sleep(st.thinking.pakMs)
       }
       S({ type: 'content_block_stop', index: i } as StreamEvent, `${navn}:tanke-slut`)
+    } else if ('runde' in st) {
+      const R = st.runde, navn = `R${r}`
+      const ti = idx++
+      S({ type: 'content_block_start', index: ti, content_block: stempel({ type: 'text', text: '', phase: 'commentary', code_answer_protocol: 1 }) } as StreamEvent, `${navn}:syntese-aabnet`)
+      const tj = idx++
+      S({ type: 'content_block_start', index: tj, content_block: stempel({ type: 'thinking', thinking: '' }) } as StreamEvent, `${navn}:tanke-start`)
+      const nT = Math.max(1, Math.round(R.taenkMs / 100))
+      for (let k = 0; k < nT; k++) { S({ type: 'content_block_delta', index: tj, delta: { type: 'thinking_delta', thinking: ordListe(12).join(' ') + ' ' } } as StreamEvent); await sleep(100) }
+      S({ type: 'content_block_stop', index: tj } as StreamEvent, `${navn}:tanke-slut`)
+      const ord = ordListe(R.ord)
+      for (let p = 0; p < ord.length; p += R.pakOrd) {
+        const chunk = ord.slice(p, p + R.pakOrd).join(' ') + (p + R.pakOrd < ord.length ? ' ' : '.')
+        S({ type: 'content_block_delta', index: ti, delta: { type: 'text_delta', text: chunk } } as StreamEvent, p === 0 ? `${navn}:foerste-delta` : undefined)
+        if (p + R.pakOrd < ord.length) await sleep(R.pakMs)
+      }
+      S({ type: 'content_block_stop', index: ti } as StreamEvent, `${navn}:sidste-delta`)
+      const tid = `${RUN}:capability:${r}`, i = idx++
+      S({ type: 'content_block_start', index: i, content_block: stempel({ type: 'tool_use', id: tid, name: 'bash', input: {} }) } as StreamEvent, `${navn}:tool-start`)
+      S({ type: 'content_block_delta', index: i, delta: { type: 'input_json_delta', partial_json: `{"command":"echo ${r}"}` } } as StreamEvent)
+      S({ type: 'content_block_stop', index: i } as StreamEvent)
+      const rkStep = rk ? { round_key: nøgle() } : {}
+      sys('working_step', { tool_id: tid, status: 'running', action: 'bash', detail: `Kører bash ${r}`, er_vaerktoej: true, ...rkStep })
+      await sleep(R.toolMs)
+      sys('working_step', { tool_id: tid, status: 'done', action: 'bash', ...rkStep }, `${navn}:tool-faerdig`)
+      sys('tool_result', { tool_use_id: tid, status: 'completed', result: 'ok' })
+      sys('round_complete', { round_id: tid, tool_use_ids: [tid], ...(rk ? { round_key: nøgle() } : {}) }, `${navn}:round_complete`)
+      r++; rundeNr++; fødsel()
     } else if ('tool' in st) {
       const navn = st.tool.navn ?? `R${r}`, tid = `${RUN}:capability:${r}`, i = idx++
       S({ type: 'content_block_start', index: i, content_block: stempel({ type: 'tool_use', id: tid, name: 'bash', input: {} }) } as StreamEvent, `${navn}:tool-start`)

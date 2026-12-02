@@ -518,6 +518,8 @@ function sektionerFraSvarEfterRundeidentitet(svar: readonly ContentBlock[], faer
     if (plads !== undefined) tilfoej(plads, e)
     else if (b.type === 'tool_use') { afslutBlokke(); opretRunde(key, [...(ventende.get(key) ?? []), e]); ventende.delete(key) }
     else if (senesteRunde === null && ventende.size === 0) { afslutBlokke(); opretRunde(key, [e]) }
+    // Situation B i svar-banen: tænkning lige efter tekst (en senere runde efter at svaret er begyndt) fødder linjen straks, som i arbejdsfolden.
+    else if (b.type === 'thinking' && (blokke.length > 0 || sektioner[sektioner.length - 1]?.slags === 'blokke')) { afslutBlokke(); opretRunde(key, [...(ventende.get(key) ?? []), e]); ventende.delete(key) }
     else ventende.set(key, [...(ventende.get(key) ?? []), e])
   }
   afslutBlokke()
@@ -813,6 +815,11 @@ function opdelEfterRundeidentitet(arbejde: readonly ArbejdsElement[], faerdig: b
         ventende.delete(key)
       } else if (senesteRunde === null && ventende.size === 0) {
         opretRunde(key, [e]) // turens allerførste runde: ingen forrige linje at bære aktiviteten
+      } else if (e.slags === 'blok' && e.blok.type === 'thinking' && sektioner[sektioner.length - 1]?.slags === 'syntese') {
+        // SITUATION B (2/12-2026): tænkning lige efter en syntese. Den forrige strækning er overdraget af teksten og kan ikke bære aktiviteten, så den nye strækning
+        // fødes af tænkningen — ellers er der ingen aktiv linje til kaldet kommer (målt: 4-6 s i harnessen, ca. 5 s pr. runde i den rigtige app).
+        opretRunde(key, [...(ventende.get(key) ?? []), e])
+        ventende.delete(key)
       } else {
         ventende.set(key, [...(ventende.get(key) ?? []), e])
       }

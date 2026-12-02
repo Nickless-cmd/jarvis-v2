@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { rundeTilstande, samlRunder, tildelRunder } from './rundeModel'
+import { efterfoelgerSynlig, rundeTilstande, samlRunder, tildelRunder } from './rundeModel'
 import type { ContentBlock } from './sseProtocol'
 
 const k = (key: string | undefined, over: Record<string, unknown> = {}) => (key ? { roundKey: key, ...over } : over)
@@ -141,5 +141,26 @@ describe('samlRunder: en linje der rummer en strækning af runder', () => {
     const b = [kald('a', R(0), { roundComplete: true }), tænk(R(1)), kald('b', R(1), { roundComplete: true })]
     expect(tilst(b, true, [R(0), R(1)])).toMatchObject({ taenkerUnderVejs: true, aktivitet: 'taenker' })
     expect(tilst(b, false, [R(0), R(1)])).toMatchObject({ afbrudt: true, aktivitet: 'afbrudt' })
+  })
+})
+
+describe('efterfoelgerSynlig mod produktionsvejen: den viste liste er et PRÆFIKS af den komplette (2/12-2026)', () => {
+  // MessageRow: `visible = codeVisibleBlocks(blocks, paced)`. `paced` er indeks-parallel med `blocks`, og `codeVisibleBlocks` skærer lige efter den første
+  // delvist viste tekst — så `synlige[i]` og `komplette[i]` er den SAMME blok (evt. med kortere tekst). Det er den antagelse `efterfoelgerSynlig` bygger på.
+  const komplette = [kald('c0', R(0), { roundComplete: true }), { ...tekst(R(1)), text: 'Næste syntese' } as ContentBlock, kald('c1', R(1), { roundComplete: true })]
+  const [r0] = rundeTilstande(komplette, true)
+  it('efterfølgerens tekst med 0 tegn er IKKE synlig; med ét tegn er den det', () => {
+    const tom = [komplette[0]!, { ...komplette[1]!, text: '' } as ContentBlock]
+    const eet = [komplette[0]!, { ...komplette[1]!, text: 'N' } as ContentBlock]
+    expect(efterfoelgerSynlig(komplette, tom, r0!)).toBe(false)
+    expect(efterfoelgerSynlig(komplette, eet, r0!)).toBe(true)
+  })
+  it('en kort visning (kun rundens eget kald) har ingen synlig efterfølger, og en tom visning heller ikke', () => {
+    expect(efterfoelgerSynlig(komplette, komplette.slice(0, 1), r0!)).toBe(false)
+    expect(efterfoelgerSynlig(komplette, [], r0!)).toBe(false)
+  })
+  it('efter et kald følger i virkelige beskeder kun tænkning, tekst eller billede (300 persisterede assistentbeskeder, 2/12-2026): tænkning er aldrig en efterfølger', () => {
+    const medTanke = [komplette[0]!, tænk(R(1), 2) as ContentBlock]
+    expect(efterfoelgerSynlig([...komplette, tænk(R(1), 2) as ContentBlock], medTanke, r0!)).toBe(false)
   })
 })

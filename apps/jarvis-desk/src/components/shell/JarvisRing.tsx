@@ -5,7 +5,11 @@ import { faseForsinkelse } from '../../lib/fasePin'
 /** Maerkets omloeb — skal svare til `jarvis-puls` i JarvisPulse.css. */
 const OMLOEB_MS = 1600
 
-/** Shared Puls mark. Keep the existing API for header, chat and code callers. */
+/** Shared Puls mark. Keep the existing API for header, chat and code callers.
+ *
+ *  De tre bjælker er HTML-elementer, ikke SVG-`<rect>` (2/12-2026): en transform-animation på SVG-børn ligger ikke på compositoren, så hvert mærke gav stil, layout og
+ *  paint på hovedtråden HVER frame (144-165 Hz). Målt i den rigtige app: 9 rects = 70 af 95 layouts/s og 20 procentpoint hovedtråd. Geometrien er den samme
+ *  (viewBox 100 → procent af en size×size-boks), så mærket ser ens ud. */
 export function JarvisRing({ size = 15, spinning = false, tone = 'idle' }: {
   size?: number
   spinning?: boolean
@@ -21,11 +25,9 @@ export function JarvisRing({ size = 15, spinning = false, tone = 'idle' }: {
   return (
     <span className={`jarvis-ring jarvis-pulse${spinning ? ' is-working' : ''}${tone === 'error' ? ' is-error' : ''}`}
       style={{ '--fase': fase.current } as CSSProperties} aria-hidden="true">
-      <svg viewBox="0 0 100 100" width={size} height={size} fill="currentColor">
-        <rect x="15" y="32" width="19" height="36" rx="9.5" />
-        <rect x="41" y="19.5" width="19" height="61" rx="9.5" />
-        <rect x="67" y="30.5" width="19" height="39" rx="9.5" />
-      </svg>
+      <span className="jarvis-bars" style={{ width: size, height: size }}>
+        <i /><i /><i />
+      </span>
     </span>
   )
 }

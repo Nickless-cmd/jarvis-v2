@@ -35,3 +35,29 @@ describe('header-mærkets farve', () => {
     expect(css).toMatch(/\.jarvis-pulse\.is-error \{ color: var\(--error-fg/)
   })
 })
+
+describe('mærkets bjælker er HTML, ikke SVG (2/12-2026: SVG-transform gav layout hver frame)', () => {
+  it('JarvisRing rendrer tre HTML-bjælker og intet SVG', async () => {
+    const { render } = await import('@testing-library/react')
+    const { JarvisRing } = await import('./JarvisRing')
+    const { container } = render(<JarvisRing size={16} spinning />)
+    expect(container.querySelectorAll('.jarvis-bars > i')).toHaveLength(3)
+    expect(container.querySelector('svg')).toBeNull()
+    expect(container.querySelector('rect')).toBeNull()
+    expect((container.querySelector('.jarvis-bars') as HTMLElement).style.width).toBe('16px')
+    expect(container.querySelector('.jarvis-pulse')?.className).toContain('is-working')
+  })
+
+  it('animationen sidder på HTML-bjælkerne og aldrig på rect; will-change kun mens mærket arbejder', () => {
+    expect(css).toMatch(/\.jarvis-pulse\.is-working \.jarvis-bars i \{[^}]*will-change: transform;[^}]*animation: jarvis-puls/)
+    expect(css).not.toMatch(/\.jarvis-pulse[^{]*rect[^{]*\{[^}]*animation/)
+    expect(css).not.toMatch(/\.jarvis-pulse \.jarvis-bars i \{[^}]*will-change/)   // ikke på et stillestående mærke
+    expect(css).toMatch(/prefers-reduced-motion: reduce\) \{ \.jarvis-pulse\.is-working \.jarvis-bars i \{ animation: none/)
+  })
+
+  it('geometrien er viewBox-enhederne som procenter (samme mærke som før)', () => {
+    expect(css).toMatch(/i:nth-child\(1\) \{ left: 15%; width: 19%; top: 32%;\s+height: 36%; \}/)
+    expect(css).toMatch(/i:nth-child\(2\) \{ left: 41%; width: 19%; top: 19\.5%; height: 61%; \}/)
+    expect(css).toMatch(/i:nth-child(\(3\)) \{ left: 67%; width: 19%; top: 30\.5%; height: 39%; \}/)
+  })
+})

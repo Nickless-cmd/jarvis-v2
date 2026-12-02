@@ -5,8 +5,13 @@
    paletten. Fallback'en er den gamle teal, så et tema uden `--accent` ser ud
    som før. `.is-error` nedenfor beholder sin egen semantiske farve. */
 .jarvis-pulse { display: inline-flex; align-items: center; line-height: 0; flex: none; color: var(--accent, #49c9b8); }
-.jarvis-pulse svg { display: block; }
-.jarvis-pulse rect { transform-box: view-box; transform-origin: 50px 50px; }
+/* Bjælkerne er HTML (ikke SVG-rect): en transform-animation på SVG-børn kører ikke på compositoren og gav layout hver frame (målt 2/12-2026). Procenterne er
+   de gamle viewBox-enheder (100 × 100). `will-change: transform` kun mens mærket arbejder, så et stillestående mærke ikke binder et lag. */
+.jarvis-pulse .jarvis-bars { position: relative; display: block; }
+.jarvis-pulse .jarvis-bars i { position: absolute; display: block; background: currentColor; border-radius: var(--radius-pill); transform-origin: 50% 50%; }
+.jarvis-pulse .jarvis-bars i:nth-child(1) { left: 15%; width: 19%; top: 32%;   height: 36%; }
+.jarvis-pulse .jarvis-bars i:nth-child(2) { left: 41%; width: 19%; top: 19.5%; height: 61%; }
+.jarvis-pulse .jarvis-bars i:nth-child(3) { left: 67%; width: 19%; top: 30.5%; height: 39%; }
 /* 1,6s, ikke 4s (Bjørn 20/9-2026: «bevæger sig meget langsomt»). Forskydningen
    mellem de tre bjælker er skaleret med, så bølgen gennem mærket ser ens ud —
    den var 13,5 % og 27 % af omløbet, og er det stadig. */
@@ -14,12 +19,13 @@
    sit tidspunkt pulser i fase (spec punkt 8, 30/9-2026). Den laegges OVEN I
    bjaelkernes indbyrdes forskydning — de to ting er ikke det samme: den ene
    er boelgen gennem maerket, den anden er hvor i omloebet maerket staar. */
-.jarvis-pulse.is-working rect {
+.jarvis-pulse.is-working .jarvis-bars i {
+  will-change: transform;
   animation: jarvis-puls 1.6s ease-in-out infinite;
   animation-delay: var(--fase, 0ms);
 }
-.jarvis-pulse.is-working rect:nth-child(2) { animation-delay: calc(var(--fase, 0ms) - 0.22s); }
-.jarvis-pulse.is-working rect:nth-child(3) { animation-delay: calc(var(--fase, 0ms) - 0.43s); }
+.jarvis-pulse.is-working .jarvis-bars i:nth-child(2) { animation-delay: calc(var(--fase, 0ms) - 0.22s); }
+.jarvis-pulse.is-working .jarvis-bars i:nth-child(3) { animation-delay: calc(var(--fase, 0ms) - 0.43s); }
 .jarvis-pulse.is-error { color: var(--error-fg, #e2777a); }
 @keyframes jarvis-puls { 0%, 100% { transform: scaleY(.72); } 50% { transform: scaleY(1.28); } }
-@media (prefers-reduced-motion: reduce) { .jarvis-pulse.is-working rect { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .jarvis-pulse.is-working .jarvis-bars i { animation: none; will-change: auto; } }

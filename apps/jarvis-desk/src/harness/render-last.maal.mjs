@@ -13,8 +13,8 @@ const BETINGELSER = [
   ['uden nogen animationer', '*, *::before, *::after { animation: none !important; transition: none !important; }', false],
   ['som bygget + et working-step-skift hvert 900 ms', '', true],
 ]
-console.log('| betingelse | hovedtråd (ms/s) | paint (ms/s) | layout+stil (ms/s) | raster (ms/s) | script (ms/s) | paint-hændelser/s |')
-console.log('|---|---|---|---|---|---|---|')
+console.log('| betingelse | hovedtråd (ms/s) | paint (ms/s) | layout+stil (ms/s) | raster (ms/s) | script (ms/s) | paint-hændelser/s | layouts/s |')
+console.log('|---|---|---|---|---|---|---|---|')
 for (const [navn, css, skift] of BETINGELSER) {
   const ctx = await browser.newContext({ viewport: { width: 412, height: 800 }, deviceScaleFactor: 2.6, isMobile: true })
   const page = await ctx.newPage()
@@ -43,7 +43,7 @@ for (const [navn, css, skift] of BETINGELSER) {
   const sum = (re) => haendelser.filter((e) => e.ph === 'X' && re.test(e.name)).reduce((a, e) => a + (e.dur ?? 0), 0) / 1000
   const antal = (re) => haendelser.filter((e) => e.ph === 'X' && re.test(e.name)).length
   const f = (x) => (x / SEK).toFixed(1)
-  console.log(`| ${navn} | ${f((m1.TaskDuration - m0.TaskDuration) * 1000)} | ${f(sum(/^Paint$|^PrePaint$|^Layerize$|^UpdateLayer$/))} | ${f(sum(/^Layout$|^UpdateLayoutTree$|^RecalculateStyles$/))} | ${f(sum(/RasterTask|^Rasterize|^GPUTask$|ImageDecode/))} | ${f(sum(/^FunctionCall$|^EvaluateScript$|^RunTask$/ ) * 0)} | ${(antal(/^Paint$/) / SEK).toFixed(0)} |`)
+  console.log(`| ${navn} | ${f((m1.TaskDuration - m0.TaskDuration) * 1000)} | ${f(sum(/^Paint$|^PrePaint$|^Layerize$|^UpdateLayer$/))} | ${f(sum(/^Layout$|^UpdateLayoutTree$|^RecalculateStyles$/))} | ${f(sum(/RasterTask|^Rasterize|^GPUTask$|ImageDecode/))} | ${f(sum(/^FunctionCall$|^EvaluateScript$|^RunTask$/ ) * 0)} | ${(antal(/^Paint$/) / SEK).toFixed(0)} | ${((m1.LayoutCount - m0.LayoutCount) / SEK).toFixed(0)} |`)
   await ctx.close()
 }
 await browser.close()

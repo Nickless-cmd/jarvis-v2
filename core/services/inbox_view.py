@@ -803,10 +803,25 @@ def byg_indbakke(
             if not status or not sid:
                 continue
             from core.services.side_tasks import sove_tekst
+            # (2/12-2026) En opgave der blev sat på pause fordi en AGENT
+            # sluttede, må ikke se ud som en hvilken som helst pauset opgave.
+            # `frigiv_for_assignment` frigiver den med vilje uden at lukke den
+            # — agentens egen påstand om succes er ikke bevis — men indtil nu
+            # stod der kun «pauset», og reviewet faldt ud af opmærksomheden.
+            # Målt 2/12: fem opgaver var reelt løst men stod åbne, og tre
+            # agenter blev dræbt uden at nogen samlede deres diffs op.
+            # Markøren gør den tavse gæld synlig på linjen, uden at opfinde
+            # en ny mekanisme eller en ny status.
+            agent_review = ""
+            if (str(t.get("status") or "") in ("paused", "failed")
+                    and str(t.get("lukket_af") or "") == "runtime"
+                    and str(t.get("assignment_id") or "")):
+                agent_review = "agent sluttede — review mangler"
             p = _post(
                 post_id=sid, status=status, kildetype="side_task",
                 beskrivelse=str(t.get("title") or ""),
                 ejer=db_inbox.EJER_JARVIS, nu_ts=nu,
+                udfald=agent_review,
                 alder_dage=_alder_dage(str(t.get("created_at") or ""), nu),
                 # Timeren (16/10-2026): en sovende opgave er stadig ÅBEN — den
                 # skal ses, men den må ikke læses som noget der skal tages nu.

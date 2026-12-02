@@ -113,8 +113,12 @@ describe('scene reagerer på interaktion', () => {
     expect(container.textContent).toContain('r (element 2)')
   })
 
-  it('kode mode ser ingen scene — gaten er den samme som for control', () => {
+  it('kode mode ser scenen, men ikke håndtaget — gaten gælder slideren', () => {
+    // Målt 2/12-2026: med gaten på hele grenen fik code mode en TOM beholder,
+    // og efterkontrollen kaldte den «fladen blev tegnet uden synlig tekst».
+    // Gaten skulle aldrig have dækket visningen — kun det interaktive.
     const { container } = render(<NativeRichBlock code={JSON.stringify(SPEC)} />)
-    expect(container.querySelector('svg.native-scene-flade')).toBeNull()
+    expect(container.querySelector('svg.native-scene-flade')).not.toBeNull()
+    expect(container.querySelector('input[type="range"]')).toBeNull()
   })
 })

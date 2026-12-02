@@ -696,9 +696,13 @@ function FladeNode({ spec }: { spec: NativeSpec }) {
     </section>
   }
   if (spec.type === 'scene') {
-    // (2/12-2026) FRI GEOMETRI. Samme gate som `control`: en scene er
-    // interaktiv, så code mode må ikke se den.
-    if (!kontrolTilladt) return null
+    // (2/12-2026) FRI GEOMETRI. Gaten her gjaldt SLIDEREN, ikke visningen:
+    // uden den ville et håndtag dukke op i maskinrummet. Men en scene uden
+    // håndtag er stadig en gyldig visning — den viser tilstanden ved feltets
+    // startværdi. Gaten flyttede derfor ned på slideren. Målt 2/12-2026:
+    // med gaten på hele grenen fik code mode en TOM beholder, og
+    // efterkontrollen kaldte den «fladen blev tegnet uden synlig tekst» —
+    // en diagnostik der pegede på det forkerte problem.
     // Konteksten er ÉN state for alle fire projektioner — tekst, beregning,
     // farve og placering læser de samme nøgler. Det er pointen: der er ikke
     // et state-lag for formen og et andet for teksten.
@@ -781,7 +785,9 @@ function FladeNode({ spec }: { spec: NativeSpec }) {
     })
     return <section className="native-rich native-scene" aria-label={spec.title || 'Scene'}>
       <Heading title={spec.title} />
-      <div className="native-control-felter">
+      {/* Kun håndtaget er interaktivt; geometrien er en visning og tegnes
+          også i code mode. */}
+      {kontrolTilladt && <div className="native-control-felter">
         {spec.fields.map((f, i) => {
           const v = kontrolVaerdier[f.bind]
           const aktuelVaerdi = typeof v === 'number' ? v : f.value
@@ -798,7 +804,7 @@ function FladeNode({ spec }: { spec: NativeSpec }) {
             </label>
           )
         })}
-      </div>
+      </div>}
       <svg className="native-scene-flade" viewBox="0 0 100 100" role="img"
         aria-label={spec.title || 'Fri geometri'} preserveAspectRatio="xMidYMid meet">
         {tegnede}

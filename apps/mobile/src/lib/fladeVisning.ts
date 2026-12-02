@@ -44,11 +44,15 @@ export function fladeStatus(i: StatusInput): string | null {
 
 const erObjekt = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v)
 
-/** Antal elementer (objekter med `type`) i en tolket flade. */
+/** Antal elementer (objekter med `type` — eller `kind` for scene-elementer) i en tolket flade. */
 export function taelElementer(spec: unknown): number {
   if (Array.isArray(spec)) return spec.reduce<number>((n, x) => n + taelElementer(x), 0)
   if (!erObjekt(spec)) return 0
   let n = typeof spec.type === 'string' && spec.type !== '' ? 1 : 0
+  // Scene-elementer bærer `kind`, ikke `type`. Uden dette taltes de som nul, og
+  // efterkontrollen sammenlignede 1 mod 1 uanset hvor mange elementer fladen
+  // havde — den kunne altså ikke se en manglende tegning. (målt 2/12-2026)
+  if (n === 0 && typeof spec.kind === 'string' && spec.kind !== '') n = 1
   for (const v of Object.values(spec)) n += taelElementer(v)
   return n
 }

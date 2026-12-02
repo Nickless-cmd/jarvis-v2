@@ -1,0 +1,212 @@
+"""Server-side tæller for degraderede ``jarvis-ui``-flader.
+
+## Hvorfor den findes (målt 2/12-2026)
+
+Klientloggen (`apps/api/jarvis_api/routes/flade_log.py`) var det ENESTE sted en
+brudt flade blev registreret: browseren skrev `parse-null` når
+`parseNativeRichSpec` gav null. Da flade-værnet blev lagt på den fælles udgang
+(`visible_runs_outcomes._persist_session_assistant_message`), degraderes en
+uparsebar blok SERVER-SIDE, før den når klienten.
+
+Konsekvensen er ikke teoretisk: klienten ser aldrig en fejlende fence, så
+`parse-null` falder mod nul uden at færre blokke fejler — instrumentet bliver
+blindt præcis dér hvor værnet virker. Tælleren her er den anden side af samme
+måling: hvad serveren selv så og fjernede.
+
+## Hvorfor ikke en incident
+
+`jarvis_ui_guard._registrér` skriver allerede en incident, men med `dedup=True`,
+så gentagelser kollapser til ÉN åben række med `(gentaget ×N)` i beskeden — en
+streng, ikke en tælling pr. dag eller pr. run. Tælleren her er append-only og
+kan aggregeres med `taelling()`.
+
+## Format
+
+JSONL i `state/flade_server_log.jsonl` — samme form som klientloggen
+(`flade_log.jsonl`). Loftet er pr. dag, ikke pr. request, og rotation sker kun
+når filens sidste linje er fra en tidligere dag, så dagens tælling aldrig deles
+over to filer.
+
+Den står IKKE i `docs/persistens/register.json`. Målt 2/12-2026: den vagt
+scanner AST for `save_json`/`load_json`-kald, og en append-only JSONL skrives
+med `open()`. En post der blev lagt ind, blev afvist som «VÆK: står i registret,
+men ingen rører den» — vagten kan ikke se formatet. Klientloggen er af samme
+grund ikke registreret. Det er en ægte begrænsning i registret, ikke en
+undladelse her.
+"""
+from __future__ import annotations
+
+import json
+import logging
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import Any
+
+from core.runtime.config import STATE_DIR
+
+logger = logging.getLogger(__name__)
+
+_LOG_PATH: Path = STATE_DIR / "flade_server_log.jsonl"
+
+#: Samme loft som klientloggen. En observabilitets-fil der vokser uden grænse
+#: bliver selv et problem, og 2000 linjer pr. dag er rigeligt til at se en andel.
+_MAKS_PR_DAG = 2000
+
+#: Roteres væk når filen er større end dette OG dens sidste linje er fra i går.
+_MAKS_FIL_BYTES = 8 * 1024 * 1024
+
+#: Dagens tælling holdes i hukommelsen, så loftet ikke kræver et fil-læs pr. kald.
+_dag_cache: tuple[str, int] | None = None
+
+
+def _i_dag() -> str:
+    return datetime.now(UTC).date().isoformat()
+
+
+def _tael_i_dag() -> int:
+    """Tæl dagens linjer bagfra — filen er kronologisk, så de ligger i halen."""
+    global _dag_cache
+    d = _i_dag()
+    if _dag_cache is not None and _dag_cache[0] == d:
+        return _dag_cache[1]
+    antal = 0
+    try:
+        if _LOG_PATH.exists():
+            d_b = d.encode()
+            with _LOG_PATH.open("rb") as fh:
+                fh.seek(0, 2)
+                pos = fh.tell()
+                rest = b""
+                faerdig = False
+                while pos > 0 and not faerdig and antal < _MAKS_PR_DAG:
+                    laes = min(64 * 1024, pos)
+                    pos -= laes
+                    fh.seek(pos)
+                    dele = (fh.read(laes) + rest).split(b"\n")
+                    rest = dele.pop(0) if pos > 0 else b""
+                    for linje in reversed(dele):
+                        if not linje.strip():
+                            continue
+                        if d_b in linje[:40]:
+                            antal += 1
+                        else:
+                            faerdig = True
+                            break
+    except Exception:
+        # fail-open: et loft der ikke kan måles må ikke blokere en log-linje
+        return antal
+    _dag_cache = (d, antal)
+    return antal
+
+
+def _rotér_hvis_stor() -> None:
+    """Rotér en fyldt fil væk — kun hvis dens sidste linje er fra i går."""
+    global _dag_cache
+    try:
+        if not _LOG_PATH.exists() or _LOG_PATH.stat().st_size <= _MAKS_FIL_BYTES:
+            return
+        d_b = _i_dag().encode()
+        with _LOG_PATH.open("rb") as fh:
+            fh.seek(max(0, _LOG_PATH.stat().st_size - 4096))
+            sidste = fh.read().rstrip().split(b"\n")[-1]
+        if d_b in sidste[:40]:
+            return
+        _LOG_PATH.replace(_LOG_PATH.with_suffix(".jsonl.1"))
+        _dag_cache = None
+    except Exception:
+        logger.debug("flade-tæller: kunne ikke rotere", exc_info=True)
+
+
+def noter(udfald: str, *, fejl: str = "", run_id: str = "", blok: str = "") -> None:
+    """Skriv én hændelse. Fail-open: en tæller der fejler må ikke røre svaret."""
+    global _dag_cache
+    try:
+        if _tael_i_dag() >= _MAKS_PR_DAG:
+            return
+        _rotér_hvis_stor()
+        post: dict[str, Any] = {
+            "tid": datetime.now(UTC).isoformat(),
+            "udfald": str(udfald or "")[:40],
+            "fejl": str(fejl or "")[:300],
+            "run_id": str(run_id or "")[:200],
+            "blok": str(blok or "")[:400],
+        }
+        _LOG_PATH.parent.mkdir(parents=True, exist_ok=True)
+        with _LOG_PATH.open("a", encoding="utf-8") as fh:
+            fh.write(json.dumps(post, ensure_ascii=False) + "\n")
+        d = _i_dag()
+        if _dag_cache is not None and _dag_cache[0] == d:
+            _dag_cache = (d, _dag_cache[1] + 1)
+    except Exception:
+        logger.debug("flade-tæller: kunne ikke skrive", exc_info=True)
+
+
+def noter_fra_guard(
+    *, foer: str, efter: str, aendringer: list[str], run_id: str = "",
+) -> None:
+    """Omsæt guardens ændringsliste til tællerlinjer.
+
+    Kaldet sker inde i `jarvis_ui_guard._normalisér_indre`, altså på det punkt
+    hvor guarden ved præcis hvad den fjernede eller reparerede. Antallet af
+    degraderinger måles som forskellen i markøren `_DEGRADERET` mellem før og
+    efter — en blok der allerede var degraderet på en tidligere gren tælles
+    derfor ikke to gange.
+    """
+    try:
+        from core.services.jarvis_ui_guard import _DEGRADERET
+        degraderet = efter.count(_DEGRADERET) - foer.count(_DEGRADERET)
+    except Exception:
+        degraderet = 0
+
+    if degraderet > 0:
+        relevante = [
+            a for a in aendringer
+            if not a.startswith("form normaliseret")
+            and not a.startswith("delvist tab")
+            and not a.startswith("json repareret")
+        ]
+        noter(
+            "degraderet",
+            fejl="; ".join(relevante)[:300] or f"{degraderet} blok(ke) fjernet",
+            run_id=run_id,
+        )
+    for a in aendringer:
+        if a.startswith("json repareret"):
+            noter("repareret", fejl=a[:300], run_id=run_id)
+
+
+def taelling(dage: int = 7) -> dict[str, Any]:
+    """Aggregér de seneste ``dage`` dage: pr. dag og pr. udfald, plus top-fejl."""
+    pr_dag: dict[str, dict[str, int]] = {}
+    fejl: dict[str, int] = {}
+    i_alt = 0
+    if not _LOG_PATH.exists():
+        return {"dage": dage, "i_alt": 0, "pr_dag": {}, "fejl": {}}
+    try:
+        with _LOG_PATH.open("r", encoding="utf-8", errors="replace") as fh:
+            for linje in fh:
+                linje = linje.strip()
+                if not linje:
+                    continue
+                try:
+                    post = json.loads(linje)
+                except Exception:  # én korrupt linje må ikke dræbe hele optællingen
+                    continue
+                i_alt += 1
+                dag = str(post.get("tid", ""))[:10] or "ukendt"
+                udfald = str(post.get("udfald", "ukendt"))
+                pr_dag.setdefault(dag, {})
+                pr_dag[dag][udfald] = pr_dag[dag].get(udfald, 0) + 1
+                f = str(post.get("fejl", ""))[:80]
+                if f:
+                    fejl[f] = fejl.get(f, 0) + 1
+    except Exception:
+        logger.debug("flade-tæller: kunne ikke læse", exc_info=True)
+
+    valgte = sorted(pr_dag)[-max(1, int(dage or 7)):]
+    return {
+        "dage": dage,
+        "i_alt": i_alt,
+        "pr_dag": {d: pr_dag[d] for d in valgte},
+        "fejl": dict(sorted(fejl.items(), key=lambda kv: -kv[1])[:20]),
+    }

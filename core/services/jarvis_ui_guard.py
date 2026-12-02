@@ -1340,6 +1340,14 @@ def _normalisér_indre(
     # ingen kan se, kan ingen rette. Nu logges hvert fund.
     if aendringer:
         _registrér(aendringer, run_id=run_id)
+    # 2/12-2026: klientloggen kan ikke længere se en brudt blok — flade-værnet på
+    # den fælles udgang degraderer den, før browseren ser den. Tællingen sker
+    # her, hvor guarden selv ved hvad den fjernede eller reparerede.
+    try:
+        from core.services.flade_server_taeller import noter_fra_guard
+        noter_fra_guard(foer=text, efter=ny, aendringer=aendringer, run_id=run_id)
+    except Exception:
+        logger.debug("jarvis_ui_guard: kunne ikke tælle flade-hændelse", exc_info=True)
     return ny
 
 

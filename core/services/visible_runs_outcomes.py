@@ -286,6 +286,24 @@ def _persist_session_assistant_message(
     from core.services.code_answer_boundary import strip_answer_markers
 
     normalized = strip_answer_markers(str(text or "")).strip()
+    # ── FLADE-VÆRN PÅ DEN FÆLLES UDGANG (2/12-2026) ────────────────────────
+    # Målt i drift: en brudt `jarvis-ui`-blok (manglede `]` i et `values`-
+    # array) blev skrevet direkte af modellen og stod RÅ i
+    # chat_messages.content_json — `jarvis_ui_guard.normalisér` kørte ikke,
+    # fordi den kun findes på fire udvalgte grene i visible_runs.py (5589,
+    # 6313, 6942, 7198). Den vej chat mode faktisk tog, ramte ingen af dem.
+    # Her er choke-punktet: ALT der bliver til en assistent-besked passerer
+    # denne funktion. Normaliseringen degraderer en uparsebar blok til en
+    # ærlig tekst frem for at lade rå JSON stå som om den var en flade.
+    # Fail-open: fejler den, gemmes teksten uændret. Idempotent — er blokken
+    # allerede degraderet på en tidligere gren, findes fence-markøren ikke.
+    if "```jarvis-ui" in normalized:
+        try:
+            from core.services.jarvis_ui_guard import normalisér as _normalisér_flader
+            normalized = _normalisér_flader(
+                normalized, run_id=str(getattr(run, "run_id", "") or ""))
+        except Exception:
+            logger.debug("flade-værn: normalisering fejlede ved persist", exc_info=True)
     if not normalized:
         return
     if (getattr(run, "autonomous", False)

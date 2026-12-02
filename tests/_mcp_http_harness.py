@@ -95,6 +95,51 @@ def _verificér_isolation() -> None:
         raise SystemExit(5)
 
 
+# ── Samtaler til objekt-afgrænsningen ────────────────────────────────────
+# Rækkerne er valgt for at SKELNE, ikke for at fylde: to principaler med hver
+# deres samtale, et autonomt run uden brugerbeskeder, en ustemplet
+# legacy-samtale — og to blandede sager hvor det STEMPLEDE ejerskab og den
+# SENESTE brugerbesked peger på hver sin bruger.
+#
+# De to blandede er hele pointen (målt 2/12-2026): `list_chat_sessions`
+# filtrerede på den seneste brugerbesked, mens `get_session_owner` — som
+# adgangsgaten bruger — lægger `chat_sessions.owner_user_id` først. En samtale
+# kunne derfor blive LISTET uden at kunne ÅBNES, og en anden ÅBNET uden at
+# blive LISTET. Uden disse to rækker ville testen ikke kunne se forskellen.
+SAMTALER: dict[str, tuple[str, list[tuple[str, str, str]]]] = {
+    "s-bjorn": ("bjorn", [("user", "bjorn", "bjorns egen besked")]),
+    "s-mikkel": ("mikkel", [("user", "mikkel", "mikkels egen besked")]),
+    "s-auto": ("bjorn", []),
+    "s-stemplet-mikkel-senest-bjorn": ("mikkel", [("user", "bjorn", "bjorn skrev sidst")]),
+    "s-stemplet-bjorn-senest-mikkel": ("bjorn", [("user", "mikkel", "mikkel skrev sidst")]),
+    "s-ustemplet": ("", []),
+}
+
+
+def _seed_samtaler() -> None:
+    """Byg det ÆGTE skema i den isolerede base og læg kendte ejere i den."""
+    from core.runtime.db import connect
+    from core.runtime.db_schema import init_db
+
+    init_db()
+    with connect() as conn:
+        for sid, (ejer, beskeder) in SAMTALER.items():
+            conn.execute(
+                "INSERT INTO chat_sessions "
+                "(session_id, title, created_at, updated_at, owner_user_id) "
+                "VALUES (?, ?, ?, ?, ?)",
+                (sid, f"titel {sid}", "2026-12-02T10:00:00Z", "2026-12-02T10:00:00Z", ejer),
+            )
+            for nr, (rolle, uid, indhold) in enumerate(beskeder):
+                conn.execute(
+                    "INSERT INTO chat_messages "
+                    "(message_id, session_id, role, content, user_id, created_at) "
+                    "VALUES (?, ?, ?, ?, ?, ?)",
+                    (f"{sid}-m{nr}", sid, rolle, indhold, uid, f"2026-12-02T10:0{nr}:00Z"),
+                )
+        conn.commit()
+
+
 def main() -> None:
     _verificér_isolation()
 
@@ -114,9 +159,13 @@ def main() -> None:
     ms.get_private_self_model = lambda: {"selv": "stub"}
     ms.get_private_retained_memory_record = lambda: {"post": "stub"}
     ms.recent_private_retained_memory_records = lambda limit=10: [{"post": "stub"}]
-    ms.list_chat_sessions = lambda: [{"id": "s1", "title": "stub"}]
-    ms.get_chat_session = lambda sid: {"id": sid, "messages": []}
-    ms.create_chat_session = lambda title="": {"id": "mcp-stub"}
+    # --- isolation: chat-tabellerne er ÆGTE, i den isolerede base --------
+    # Her stod tidligere tre stubbe. De gjorde objekt-afgrænsningen umålbar:
+    # `list_chat_sessions` returnerede ÉN fast række til enhver principal, så
+    # «member ser kun sine egne» var sandt uden at noget blev filtreret, og en
+    # grøn test beviste intet. Skemaet bygges derfor i testbasen og seedes med
+    # kendte ejere — så kører den ægte SQL gennem den ægte transport.
+    _seed_samtaler()
 
     # --- isolation: eventbus (recorder i stedet for SQLite-writer) -------
     # `publish` skriver asynkront til den kørende DB. Uden denne stub ville
@@ -200,6 +249,32 @@ def main() -> None:
     from core.services.mcp_capabilities import TOOL_CAPABILITIES
 
     TOOL_CAPABILITIES["_a1_probe_kontekst"] = ("debug.probe", False)
+
+    @ms.mcp.tool
+    def _a2_probe_ejerskab() -> str:
+        """A2-probe: ejerskabs-opløsningen pr. samtale — og om den SKELNER."""
+        import json as _json
+
+        from core.identity.session_access import ejerstempel_tilhoerer_bruger
+        from core.services.chat_sessions import get_session_owner, list_chat_sessions
+
+        return _json.dumps(
+            {
+                # Hvis de to brugere deler arbejdsrum, ville enhver
+                # filtreringstest være grøn uden at skelne noget.
+                "skelner_brugere": not ejerstempel_tilhoerer_bruger("mikkel", "bjorn"),
+                "ejere": {sid: get_session_owner(sid) for sid in SAMTALER},
+                "listet_bjorn": sorted(
+                    s["id"] for s in list_chat_sessions(user_id="bjorn")
+                ),
+                "listet_mikkel": sorted(
+                    s["id"] for s in list_chat_sessions(user_id="mikkel")
+                ),
+            },
+            ensure_ascii=False,
+        )
+
+    TOOL_CAPABILITIES["_a2_probe_ejerskab"] = ("debug.probe", False)
 
     # --- den ægte app + den ægte middleware ------------------------------
     from starlette.middleware.base import BaseHTTPMiddleware

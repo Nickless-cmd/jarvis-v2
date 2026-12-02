@@ -480,7 +480,7 @@ def test_http_member_afvises_paa_skrivende_vaerktoej(_http_stak):
                 return værktøjer, exc
 
     værktøjer, fejl = _koer(_kald)
-    ægte = [t for t in værktøjer if not t.name.startswith("_a1_")]
+    ægte = [t for t in værktøjer if not t.name.startswith("_a")]
     assert len(ægte) == 18, "member skal kunne se kataloget — adgangen gælder kaldet"
     assert fejl is not None, "member fik skriveadgang"
     assert "ikke autoriseret" in str(fejl).lower(), str(fejl)[:300]
@@ -696,3 +696,194 @@ def test_vaerktoejskald_forurener_ikke_produktionsdatabasen(_http_stak):
             f"produktionsbasen voksede fra {foer} til {efter} events under et "
             "isoleret testkald — harness'ens eventbus skriver stadig til live-tilstand"
         )
+
+
+# ── OBJEKT-AFGRÆNSNING GENNEM TRANSPORTEN (2/12-2026) ─────────────────────
+# Målt før denne ændring: harness'en stubb ede `list_chat_sessions`, så ALLE
+# principaler fik ÉN fast række. Filtreringen blev aldrig prøvet gennem
+# transporten, og «member ser kun sine egne» var sandt uden at noget blev
+# filtreret. Her kører den ægte SQL mod en seedet isoleret base, gennem ægte
+# HTTP og den ægte middleware — med en positiv kontrol der kræver data.
+
+S_MIKKEL = "s-mikkel"
+S_BJORN = "s-bjorn"
+
+
+def _værktøj(port: int, token: str, navn: str, args: dict | None = None):
+    """Kald et værktøj over transporten og returnér (data, fejl)."""
+
+    async def _k():
+        async with _klient(port, token) as k:
+            try:
+                svar = await k.call_tool(navn, args or {})
+            except Exception as exc:
+                return None, exc
+            tekst = svar.content[0].text if getattr(svar, "content", None) else str(svar)
+            try:
+                return json.loads(tekst), None
+            except Exception:
+                return {"_raa": tekst}, None
+
+    return _koer(_k)
+
+
+def test_http_ejerskabet_skelner_to_principaler(_http_stak):
+    """Forudsætningen for alle målingerne nedenfor: de to brugere ER forskellige.
+
+    Delte de arbejdsrum, ville enhver filtreringstest være grøn uden at
+    skelne noget — og så målte resten af filen ingenting.
+    """
+    port, _ws = _http_stak
+    data, fejl = _værktøj(port, _token_for("owner", "bjorn"), "_a2_probe_ejerskab")
+    assert fejl is None, fejl
+    assert data["skelner_brugere"] is True, data
+    assert data["ejere"]["s-bjorn"] == "bjorn", data["ejere"]
+    assert data["ejere"]["s-mikkel"] == "mikkel", data["ejere"]
+
+
+def test_http_member_ser_sin_egen_samtale(_http_stak):
+    """POSITIV KONTROL: en tom liste må ikke kunne bestå som «korrekt filtrering»."""
+    port, _ws = _http_stak
+    data, fejl = _værktøj(
+        port, _token_for("member", "mikkel"), "jarvis_chat_sessions", {"limit": 50}
+    )
+    assert fejl is None, fejl
+    ids = [s["id"] for s in data]
+    assert S_MIKKEL in ids, f"member mistede sin egen samtale: {ids}"
+
+
+def test_http_member_ser_ikke_andres_samtaler(_http_stak):
+    port, _ws = _http_stak
+    data, fejl = _værktøj(
+        port, _token_for("member", "mikkel"), "jarvis_chat_sessions", {"limit": 50}
+    )
+    assert fejl is None, fejl
+    ids = {s["id"] for s in data}
+    assert S_BJORN not in ids, ids
+    assert "s-auto" not in ids, "autonome runs er Jarvis' egne, ikke fælles"
+    assert "s-ustemplet" not in ids, ids
+
+
+def test_http_member_kan_aabne_sin_egen(_http_stak):
+    port, _ws = _http_stak
+    data, fejl = _værktøj(
+        port, _token_for("member", "mikkel"), "jarvis_chat_history", {"session_id": S_MIKKEL}
+    )
+    assert fejl is None, fejl
+    assert "error" not in data, data
+    assert data["messages"], "egen samtale gav ingen beskeder"
+
+
+def test_http_member_kan_ikke_aabne_bjorns(_http_stak):
+    port, _ws = _http_stak
+    data, fejl = _værktøj(
+        port, _token_for("member", "mikkel"), "jarvis_chat_history", {"session_id": S_BJORN}
+    )
+    assert fejl is None, fejl
+    assert "error" in data, f"member fik Bjørns samtale: {data}"
+    assert "bjorns egen besked" not in json.dumps(data, ensure_ascii=False)
+
+
+def test_http_member_kan_ikke_aabne_ustemplet(_http_stak):
+    port, _ws = _http_stak
+    data, _fejl = _værktøj(
+        port, _token_for("member", "mikkel"), "jarvis_chat_history", {"session_id": "s-ustemplet"}
+    )
+    assert "error" in data, data
+
+
+def test_http_liste_og_aabning_foelger_samme_kontrakt(_http_stak):
+    """KERNEN: en principal må ikke LISTE en samtale den ikke må ÅBNE — og må
+    ikke miste adgang til en samtale den godt må åbne.
+
+    De to blandede sager rammer hver sin retning. Før rettelsen gav de:
+      * `s-stemplet-mikkel-senest-bjorn` → listet for bjorn, afvist for bjorn
+      * `s-stemplet-bjorn-senest-mikkel` → ikke listet for bjorn, åbnet for bjorn
+    """
+    port, _ws = _http_stak
+    token = _token_for("member", "mikkel")
+
+    data, fejl = _værktøj(port, token, "jarvis_chat_sessions", {"limit": 50})
+    assert fejl is None, fejl
+    listet = {s["id"] for s in data}
+
+    afvigelser = []
+    for sid in (
+        S_BJORN,
+        S_MIKKEL,
+        "s-auto",
+        "s-ustemplet",
+        "s-stemplet-mikkel-senest-bjorn",
+        "s-stemplet-bjorn-senest-mikkel",
+    ):
+        svar, _f = _værktøj(port, token, "jarvis_chat_history", {"session_id": sid})
+        kan_aabne = "error" not in (svar or {})
+        if kan_aabne != (sid in listet):
+            afvigelser.append(
+                (
+                    sid,
+                    "listet" if sid in listet else "ikke listet",
+                    "kan åbnes" if kan_aabne else "afvises",
+                )
+            )
+    assert afvigelser == [], f"liste og adgang er uenige om samme objekt: {afvigelser}"
+
+
+def test_http_resource_foelger_samme_graense(_http_stak):
+    """Resources er en anden indgang til samme objekt — og samme grænse.
+
+    `resource_chat_session` KASTER ikke ved afvisning; den returnerer fejl-JSON
+    (`{"error": "ikke autoriseret: …"}`). En test der kun fanger exceptions
+    måler derfor intet her — den skal læse indholdet.
+    """
+    port, _ws = _http_stak
+    token = _token_for("member", "mikkel")
+
+    async def _laes(uri: str) -> str:
+        async with _klient(port, token) as k:
+            svar = await k.read_resource(uri)
+        dele = svar if isinstance(svar, (list, tuple)) else [svar]
+        return "".join(str(getattr(d, "text", "") or "") for d in dele)
+
+    egen = json.loads(_koer(lambda: _laes(f"jarvis://chat/{S_MIKKEL}")))
+    andres = json.loads(_koer(lambda: _laes(f"jarvis://chat/{S_BJORN}")))
+    assert "error" not in egen, f"member blev afvist på sin egen samtale: {egen}"
+    assert "error" in andres, f"resource gav member adgang til Bjørns samtale: {andres}"
+
+
+def test_http_soegning_kraever_bred_adgang(_http_stak):
+    port, _ws = _http_stak
+    data, fejl = _værktøj(
+        port, _token_for("member", "mikkel"), "jarvis_chat_search", {"query": "besked"}
+    )
+    assert fejl is None, fejl
+    assert "error" in data and "autoriseret" in data["error"], data
+
+
+def test_http_owner_ser_alle_samtaler(_http_stak):
+    """Owner bevarer sin eksplicit autoriserede adgang — uændret mandat."""
+    port, _ws = _http_stak
+    data, fejl = _værktøj(
+        port, _token_for("owner", "bjorn"), "jarvis_chat_sessions", {"limit": 50}
+    )
+    assert fejl is None, fejl
+    ids = {s["id"] for s in data}
+    assert {S_BJORN, S_MIKKEL, "s-auto", "s-ustemplet"} <= ids, ids
+
+
+def test_http_afvisning_afsloerer_ikke_om_sessionen_findes(_http_stak):
+    """En afvist privat samtale og et opdigtet id må ikke kunne skelnes.
+
+    Ellers er værktøjet et orakel for hvilke samtaler der findes.
+    """
+    port, _ws = _http_stak
+    token = _token_for("member", "mikkel")
+    findes, _f1 = _værktøj(port, token, "jarvis_chat_history", {"session_id": S_BJORN})
+    opdigtet, _f2 = _værktøj(
+        port, token, "jarvis_chat_history", {"session_id": "s-findes-ikke-9f3a"}
+    )
+    assert "error" in findes and "error" in opdigtet, (findes, opdigtet)
+    assert findes["error"].split(":")[0] == opdigtet["error"].split(":")[0], (
+        findes,
+        opdigtet,
+    )

@@ -1135,3 +1135,15 @@ Genstarten kørte 18:08:45/18:08:46 efter `294b4d1a0`; begge moduler er nu samme
 - **Blast radius:** six hours of `jarvis-api` logs show only loopback probes; 56 `tool.mcp_invoked` events in 24h, none with an actor. No evidence Claude or Codex reach `/mcp` over HTTP. "They are broken" was an inference, not a measurement.
 - **Fix:** restart so both modules load from `b5c176b95`. Code on disk is already correct (`mcp_server.py:549` passes `_uid`). No rule relaxed.
 - **Design debt:** a lazy import inside a fail-closed check lets two revisions of one contract coexist. Recorded as an open risk.
+
+## 2026-12-02 — Object scope proven discriminating; ownership contract aligned
+
+- **The gap GPT found is closed.** The harness no longer stubs `list_chat_sessions`. It builds the real schema with `init_db()` inside the isolated DB and seeds six sessions — two of them deliberately mixed, where the stamped owner and the latest user message name different users.
+- **Both divergence directions were measured before the fix:** one session was *listed but not openable*, another *openable but not listed* for `mikkel`. The list filtered on the derived stamp; the gate read the stamped `owner_user_id`.
+- **One contract now:** `list_chat_sessions` resolves ownership as `COALESCE(stamp, derived)` — the same order as `get_session_owner()`. No new mechanism, no parallel authorization path.
+- **Positive controls are real.** `mikkel` sees and opens `s-mikkel`; the earlier "member sees 0" was consistent with an empty result set and could not prove filtering.
+- **Resource denial is a payload, not an exception.** `resource_chat_session` returns `{"error": …}`; the first version of that check only caught exceptions and therefore measured nothing. It now reads the payload.
+- **Not an oracle:** a denied private session and an invented session id give the same error shape.
+- **Verification:** 36 tests in the transport suite, 219 across the session and MCP suites.
+- **Pre-existing failure registered, not hidden:** `test_sidst_aktive_samtale_ejer.py::test_post_referat_med_tomt_sessionopslag_skriver_intet` fails on clean HEAD too (`side-ad5475f029`).
+- **A3 still open:** role plus uid is not a mandate; no actor attribution; Claude/Codex paths unidentified. Mixed-revision risk is now `side-a9f749cf4a` — measured that both processes run from the worktree.

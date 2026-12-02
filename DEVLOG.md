@@ -2798,3 +2798,28 @@ The filter lives **in the SQL**, not as post-filtering: `list_chat_sessions(user
 **Honest limit of that measurement:** `mikkel` owns zero sessions in the live database, so "member sees 0" is consistent with correct filtering *and* with an empty result set. It does not by itself prove the filter discriminates — only that it does not leak. The discriminating test remains the isolated harness with two principals that each own sessions.
 
 **Still open:** A2 can close on the live evidence above. A3 stays open — the principal is still role plus uid, not a mandate; actor attribution is absent (`tool.mcp_invoked` names the tool, never the actor); Claude's and Codex's real connection paths are still unidentified. No external network exposure.
+
+## 2026-12-02 — Object scope: the discriminating test, and an ownership contract that disagreed with itself
+
+GPT's objection to `a9dd10eee` was correct: the live measurement could not distinguish correct filtering from an empty result set, and the harness stubbed `list_chat_sessions` so every principal received the same single row. A green test proved nothing about filtering.
+
+**Harness rebuilt around the real tables.** `init_db()` now builds the real schema inside the isolated DB, and six sessions are seeded: two principals with their own conversation, one autonomous run with no user message, one unstamped legacy row — and two *mixed* rows where the stamped owner and the latest user message name different users.
+
+**Divergence measured in both directions** (through real HTTP, before the fix):
+
+| session | `mikkel` could list it | `mikkel` could open it |
+|---|---|---|
+| `s-stemplet-mikkel-senest-bjorn` | no | **yes** |
+| `s-stemplet-bjorn-senest-mikkel` | **yes** | no |
+
+The cause is not the transport: `list_chat_sessions` post-filtered on the **derived** stamp (the latest `role='user'` message), while `get_session_owner()` — which the access gate uses — reads `chat_sessions.owner_user_id` **first**. Two access paths, two ownership rules, same object.
+
+**Fix — one authoritative resolution.** The list query now selects `COALESCE(NULLIF(s.owner_user_id,''), <derived>, '')`, the same order as `get_session_owner()`. No new mechanism was introduced: the ownership column that already existed became the single source, and the derived value stayed as the fallback for history written before the column existed.
+
+**The resource path was measured separately, and the first version of that check was wrong.** `resource_chat_session` does not raise on denial — it returns `{"error": …}`. A test that only catches exceptions measures nothing there; it now reads the payload and asserts the denial is in it.
+
+**Not an oracle.** A denied private session and an invented session id produce the same error shape, so the tool cannot be used to discover which sessions exist.
+
+**Verification.** 36 tests in the transport suite; 219 across the session and MCP suites. One failure (`test_sidst_aktive_samtale_ejer.py::test_post_referat_med_tomt_sessionopslag_skriver_intet`) reproduces with `chat_sessions.py` stashed back to clean HEAD — pre-existing, not introduced here, and recorded as `side-ad5475f029`.
+
+**Still open:** A3. The principal is role plus uid, not a mandate; there is no actor attribution; Claude's and Codex's connection paths remain unidentified. The mixed-revision risk is now a bounded side task (`side-a9f749cf4a`) instead of a paragraph: measured that both processes run with `WorkingDirectory=/media/projects/jarvis-v2`, so a lazy import of a contract-bearing module can combine two revisions in one process.

@@ -364,16 +364,27 @@ def list_chat_sessions(
                         FROM chat_messages m2
                         WHERE m2.session_id = s.session_id
                     ), 0) AS message_count,
-                    COALESCE((
-                        SELECT owner.user_id
-                        FROM chat_messages owner
-                        WHERE owner.session_id = s.session_id
-                          AND owner.role = 'user'
-                          AND owner.user_id IS NOT NULL
-                          AND owner.user_id <> ''
-                        ORDER BY owner.rowid DESC
-                        LIMIT 1
-                    ), '') AS owner_user_id,
+                    -- Den autoritative ejer: STEMPLET først, udledt som
+                    -- faldback — samme rækkefølge som `get_session_owner()`,
+                    -- som adgangsgaten bruger (målt 2/12-2026). Her stod KUN
+                    -- den udledte værdi (seneste brugerbesked), så listen og
+                    -- gaten kunne være uenige om samme samtale: en blandet
+                    -- samtale blev listet uden at kunne åbnes — eller åbnet
+                    -- uden at blive listet. Begge retninger er målt.
+                    COALESCE(
+                        NULLIF(COALESCE(s.owner_user_id, ''), ''),
+                        (
+                            SELECT owner.user_id
+                            FROM chat_messages owner
+                            WHERE owner.session_id = s.session_id
+                              AND owner.role = 'user'
+                              AND owner.user_id IS NOT NULL
+                              AND owner.user_id <> ''
+                            ORDER BY owner.rowid DESC
+                            LIMIT 1
+                        ),
+                        ''
+                    ) AS owner_user_id,
                     s.workspace_kind,
                     -- Projektet. Kolonnen har ligget her hele tiden; den blev
                     -- bare aldrig sendt med, saa sidepanelet kunne ikke gruppere

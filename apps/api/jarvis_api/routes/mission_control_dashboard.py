@@ -8,6 +8,7 @@ vokser (Boy Scout-reglen, CLAUDE.md). Kun læsning; genbruger eksisterende servi
   GET /mc/scheduled-tasks   planlagte/tilbagevendende opgaver (scheduled_tasks)
   GET /mc/runs/{run_id}      enkelt-run-detalje: run-række + dens hændelser (trin)
   GET /mc/costs/daily        pris/tokens pr. dag (ledger.daily_cost_summary)
+  GET /mc/prompt-manifest    prompt-lageret: sektioner, ture og runder (2/12-2026)
 """
 from __future__ import annotations
 
@@ -42,6 +43,25 @@ def mc_costs_daily(days: int = 30) -> dict:
     if days and days > 0:
         rows = rows[: int(days)]
     return {"days": rows, "meta": {"returned": len(rows)}}
+
+
+@router.get("/prompt-manifest")
+def mc_prompt_manifest(limit: int = 10, run_id: str = "") -> dict:
+    """Prompt-lageret: hvad blev sendt til modellen, og hvad blev det sendt fra.
+
+    Projektion af `visible_prompt_manifest` (2/12-2026). Uden denne rute skrev
+    lageret til tre tabeller som ingen flade kunne læse — observabilitet der kun
+    findes i koden er en skjult mekanisme (Bjørn 2/12-2026).
+
+    `sektioner` er DEDUPLIKERET indhold, `ture` er én version pr. tur og
+    `runder` er ét manifest pr. modelrunde. De tre tal må ikke lægges sammen:
+    gør man det, kan man ikke se om dedupliceringen virker.
+    """
+    try:
+        from core.services.visible_prompt_manifest import status
+        return status(run_id=(run_id or None), limit=max(int(limit), 1))
+    except Exception as exc:  # pragma: no cover - defensivt
+        return {"ok": False, "error": str(exc)}
 
 
 def _event_to_step(row: Any) -> dict:

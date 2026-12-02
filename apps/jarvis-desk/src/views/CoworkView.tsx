@@ -8,6 +8,7 @@ import { CoworkZones } from '../components/cowork/CoworkZones'
 import { CategoryPage, CategorySection } from '../components/cowork/CategoryPage'
 import { JarvisMind } from '../components/cowork/JarvisMind'
 import { MatrixKarakterer } from '../components/cowork/MatrixKarakterer'
+import { PromptManifest } from '../components/cowork/missioncontrol/PromptManifest'
 import { CentralBadge } from '../components/shell/CentralBadge'
 import { MarketplacePane } from '../components/cowork/MarketplacePane'
 import { CheapLanePanel } from '../components/cowork/cheaplane/CheapLanePanel'
@@ -169,6 +170,9 @@ export function CoworkView({
           <CategorySection id="jarvisMind" title="Jarvis Mind"><JarvisMind config={config} /></CategorySection>
           <CategorySection id="matrixKarakterer" title="Matrix-karakterer" description="Hvem der kører, hvor tit — og hvad de senest faktisk gjorde.">
             <MatrixKarakterer config={config} />
+          </CategorySection>
+          <CategorySection id="promptManifest" title="Prompt-lager" description="Hvad der blev sendt til modellen, og hvad det blev sendt fra — dedupliceret pr. sektion, med ét manifest pr. modelrunde.">
+            <PromptManifest config={config} />
           </CategorySection>
         </CategoryPage>
       ) : null

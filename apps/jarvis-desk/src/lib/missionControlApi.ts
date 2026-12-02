@@ -165,6 +165,32 @@ export async function getMcEvents(config: ApiConfig, limit = 50, family?: string
   return r.items ?? []
 }
 
+/** Prompt-lageret (`visible_prompt_manifest`) — hvad der blev sendt, og hvad det
+ *  blev sendt fra. Ruten er `/mc`, ikke `/central`: lageret er en projektion af
+ *  en lokal tabel som `/central` ikke har nogen kilde til. */
+export interface McPromptTur {
+  run_id: string
+  model?: string
+  total_chars?: number
+  created_at?: string
+}
+
+export interface McPromptManifest {
+  ok?: boolean
+  error?: string
+  sektioner?: { antal?: number; tegn?: number }
+  ture?: number
+  runder?: number
+  seneste?: McPromptTur[]
+}
+
+export async function getMcPromptManifest(
+  config: ApiConfig,
+  limit = 10,
+): Promise<McPromptManifest> {
+  return apiFetch<McPromptManifest>(config, `/mc/prompt-manifest?limit=${limit}`)
+}
+
 export interface McOverview {
   ok?: boolean
   events?: number

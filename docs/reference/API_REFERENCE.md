@@ -1,6 +1,6 @@
 # API_REFERENCE
 
-> Generated 2026-11-29 from app.routes (live) — 722 routes. Regenerate: `python scripts/api_reference_gen.py`. DO NOT hand-edit.
+> Generated 2026-12-02 from app.routes (live) — 723 routes. Regenerate: `python scripts/api_reference_gen.py`. DO NOT hand-edit.
 
 | Method | Path | Response model | Source |
 |---|---|---|---|
@@ -592,6 +592,7 @@
 | GET | `/mc/procedure-bank-pipeline` | dict | mission_control_introspection |
 | GET | `/mc/procedures` | dict | mission_control_introspection |
 | GET | `/mc/prompt-evolution` | dict | mission_control_jarvis_state |
+| GET | `/mc/prompt-manifest` | dict | mission_control_dashboard |
 | GET | `/mc/provider-models` | dict | mission_control_runtime_config |
 | GET | `/mc/provider-registry` | dict | provider_registry |
 | POST | `/mc/provider-registry/add` | dict | provider_registry |

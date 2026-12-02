@@ -1,4 +1,4 @@
-"""`vaelg_flade` — fladebeslutningen, truffet før formuleringen.
+"""`vaelg_flade` — fladebeslutningen, og fladens syntaks.
 
 Reglen om at vælge flade efter læseopgaven stod i system-prompten og blev ikke
 brugt: `vis_graf` var kaldt tre gange i hele runtime'ens levetid, mod 51.215
@@ -10,13 +10,21 @@ Det er DeepSeek-harnessens lærdom målt 24/10-2026: otte af ni kort-typer blev
 fremkaldt gennem vores eget endpoint uden ét ord om formatering i deres
 system-prompt, fordi værktøjerne erklærede deres egen visning.
 
-Værktøjet tegner intet. Modellen leverer læseopgaven; runtime ejer tærsklerne
-(`surface_for_reading_task`) og vokabularet. Svaret bærer sin egen begrundelse,
-så modellen kan rette sin vurdering frem for at gætte hvorfor den fik nej.
+Målt 2/12-2026 fulgte modellen beslutningen i 131 af 140 kald (93,6 %), men
+den skulle selv skrive `jarvis-ui`-blokken bagefter — et separat skridt langt
+fra beslutningen, og det er der de sidste kald faldt fra. Derfor kan værktøjet
+nu BYGGE blokken: modellen sender fladens felter i `indhold`, runtime ejer
+`type`, JSON-formen og fence-markøren. En syntaktisk fejl i en flade kan
+dermed ikke opstå — kun et indhold der ikke opfylder skemaet, og det svarer
+guarden på med det samme.
+
+Uden `indhold` er adfærden uændret: beslutningen returneres som instruktion,
+og modellen skriver blokken selv.
 """
 
 from __future__ import annotations
 
+import json
 import logging
 from typing import Any
 
@@ -31,8 +39,43 @@ def _as_int(value: Any) -> int:
         return 0
 
 
+def _byg_flade_blok(flade: str, indhold: Any) -> tuple[str | None, str]:
+    """Byg den færdige `jarvis-ui`-blok af fladens type og modellens data.
+
+    Returnerer ``(blok, fejl)``. Blokken er ``None`` når indholdet ikke kan
+    bære fladen — så får modellen grunden og kan rette felterne frem for at
+    skrive en flade der ville forsvinde i UI'en uden forklaring.
+
+    ``type`` sættes af runtime og kan ikke overskrives: ellers kunne modellen
+    erklære én flade og sende en anden.
+    """
+    if not isinstance(indhold, dict):
+        return None, "indhold skal være et JSON-objekt med fladens felter"
+    data = {n: v for n, v in indhold.items() if n != "type"}
+    data["type"] = flade
+    try:
+        raa = json.dumps(data, ensure_ascii=False)
+    except (TypeError, ValueError) as exc:  # userialiserbar payload er et svar, ikke en fejl at skjule
+        return None, f"indholdet kan ikke serialiseres til JSON: {str(exc)[:80]}"
+
+    blok = f"```jarvis-ui\n{raa}\n```"
+    try:
+        from core.services.jarvis_ui_guard import normalisér
+
+        renset = normalisér(blok)
+    except Exception:  # guarden er fail-open; kan den ikke kaldes, står blokken som bygget
+        logger.debug("vaelg_flade: kunne ikke validere blokken", exc_info=True)
+        return blok, ""
+    if not renset.startswith("```jarvis-ui"):
+        return None, (
+            "felterne opfylder ikke fladens skema, så den ville blive vist som rå "
+            "kode. Ret felterne efter typen og kald igen"
+        )
+    return renset, ""
+
+
 def _exec_vaelg_flade(args: dict[str, Any]) -> dict[str, Any]:
-    """Afgør fladen. Kaster aldrig — en fejl her må ikke vælte turen."""
+    """Afgør fladen, og byg den når data følger med. Kaster aldrig."""
     from core.services.chat_response_policy import decide_surface
 
     try:
@@ -50,19 +93,57 @@ def _exec_vaelg_flade(args: dict[str, Any]) -> dict[str, Any]:
         }
 
     valg = dom.get("flade") or dom.get("vaerktoej") or "prosa"
-    return {
+    indhold = args.get("indhold")
+    blok: str | None = None
+    blok_fejl = ""
+    if dom.get("flade") and indhold is not None:
+        blok, blok_fejl = _byg_flade_blok(str(dom["flade"]), indhold)
+
+    ud: dict[str, Any] = {
         "status": "ok",
         "valg": valg,
         "flade": dom.get("flade"),
         "vaerktoej": dom.get("vaerktoej"),
-        # Teksten er til HAM, ikke til brugeren: den siger hvad valget blev og
-        # hvorfor, så han ikke skal gætte — og ikke nævner kaldet i svaret.
-        "text": (
-            f"Valg: {dom.get('navn')}. {dom.get('reason')}. "
-            f"Næste skridt: {dom.get('next')}. "
-            "Nævn ikke dette kald i svaret."
-        ),
     }
+    if blok:
+        ud["blok"] = blok
+        ud["text"] = (
+            f"Valg: {dom.get('navn')}. {dom.get('reason')}. "
+            "Fladen er bygget — indsæt `blok` ordret i svaret dér hvor begrebet "
+            "behandles, og lad prosaen bære pointen. Ret ikke JSON'en, og nævn "
+            "ikke dette kald i svaret."
+        )
+        return ud
+    if blok_fejl:
+        ud["blok_fejl"] = blok_fejl
+        ud["text"] = (
+            f"Valg: {dom.get('navn')}. {dom.get('reason')}. "
+            f"Fladen kunne ikke bygges: {blok_fejl}. "
+            "Nævn ikke dette kald i svaret."
+        )
+        return ud
+
+    # Teksten er til HAM, ikke til brugeren: den siger hvad valget blev og
+    # hvorfor, så han ikke skal gætte — og ikke nævner kaldet i svaret.
+    ud["text"] = (
+        f"Valg: {dom.get('navn')}. {dom.get('reason')}. "
+        f"Næste skridt: {dom.get('next')}. "
+        "Nævn ikke dette kald i svaret."
+    )
+    return ud
+
+
+_INDHOLD_BESKRIVELSE = (
+    "The surface's own fields. Supply them and the runtime builds the finished "
+    "block for you — you never write JSON or fences yourself. Per type: "
+    "callout {tone: info|success|warning|danger, title, body}; "
+    "stats {title, items: [{label, value, detail}]}; "
+    "timeline {title, items: [{time, title, detail, status: done|current|next}]}; "
+    "comparison {title, columns: [string], rows: [{label, values: [string]}]}; "
+    "choices {title, options: [{label, prompt}]}; "
+    "location {title, address, latitude?, longitude?}. "
+    "Only real values — omit a field rather than inventing one."
+)
 
 
 SURFACE_TOOL_DEFINITIONS: list[dict[str, Any]] = [
@@ -75,7 +156,8 @@ SURFACE_TOOL_DEFINITIONS: list[dict[str, Any]] = [
                 "Call this when the answer could contain a comparison, an ordered sequence, "
                 "a set of numbers, a choice between options, or a structure. It returns prose, "
                 "one native jarvis-ui surface, or one drawing tool — with the reason. "
-                "It draws nothing itself. Do not mention the call in the reply."
+                "Pass the surface's fields in `indhold` and the finished block comes back in "
+                "`blok`, ready to insert verbatim. Do not mention the call in the reply."
             ),
             "parameters": {
                 "type": "object",
@@ -114,6 +196,10 @@ SURFACE_TOOL_DEFINITIONS: list[dict[str, Any]] = [
                     "allerede_vist": {
                         "type": "boolean",
                         "description": "True when the content is already shown on a surface.",
+                    },
+                    "indhold": {
+                        "type": "object",
+                        "description": _INDHOLD_BESKRIVELSE,
                     },
                 },
                 "required": ["opgave"],

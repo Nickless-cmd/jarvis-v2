@@ -55,12 +55,13 @@ _Stripe integration tools — balance, transactions, and Issuing virtual cards._
 | function | `_exec_stripe_create_issuing_card` | `(args)` | — | [src](../../../core/tools/stripe_tools.py#L181) |
 
 ## `core/tools/surface_tools.py`
-_`vaelg_flade` — fladebeslutningen, truffet før formuleringen._
+_`vaelg_flade` — fladebeslutningen, og fladens syntaks._
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| function | `_as_int` | `(value)` | Negative og ikke-numeriske tal betyder «ved det ikke», ikke en fejl. | [src](../../../core/tools/surface_tools.py#L26) |
-| function | `_exec_vaelg_flade` | `(args)` | Afgør fladen. Kaster aldrig — en fejl her må ikke vælte turen. | [src](../../../core/tools/surface_tools.py#L34) |
+| function | `_as_int` | `(value)` | Negative og ikke-numeriske tal betyder «ved det ikke», ikke en fejl. | [src](../../../core/tools/surface_tools.py#L34) |
+| function | `_byg_flade_blok` | `(flade, indhold)` | Byg den færdige `jarvis-ui`-blok af fladens type og modellens data. | [src](../../../core/tools/surface_tools.py#L42) |
+| function | `_exec_vaelg_flade` | `(args)` | Afgør fladen, og byg den når data følger med. Kaster aldrig. | [src](../../../core/tools/surface_tools.py#L77) |
 
 ## `core/tools/think_language_tools.py`
 _Værktøj: skift tænke-sprog uden genstart (killswitch, 30/9-2026)._

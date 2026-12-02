@@ -168,6 +168,18 @@ class EventBus:
         payload_json = json.dumps(event.payload, ensure_ascii=False)
         created_at = event.ts.isoformat()
 
+        # AKTØR (A3, 2/12-2026): læses fra ContextVar, som KUN den verificerede
+        # transport-grænse (`CapabilityGate`) fylder. Er den ikke sat — fx for
+        # et heartbeat-event — er den None, og rækken bærer ingen aktør. Det er
+        # med vilje: en tom værdi betyder «ikke registreret», ikke «anonym».
+        try:
+            from core.eventbus.context import get_actor
+
+            _aktor = get_actor()
+        except Exception:
+            _aktor = None
+        actor_json = json.dumps(_aktor, ensure_ascii=False) if _aktor else None
+
         # Serialise all data the writer needs so we don't hold references.
         item: dict[str, Any] = {
             "kind": event.kind,
@@ -176,6 +188,7 @@ class EventBus:
             "created_at": created_at,
             "caused_by": caused_by,
             "edge_kind": edge_kind,
+            "actor_json": actor_json,
         }
 
         with self._seq_lock:
@@ -654,10 +667,15 @@ class EventBus:
             for item in batch:
                 cursor = conn.execute(
                     """
-                    INSERT INTO events (kind, payload_json, created_at)
-                    VALUES (?, ?, ?)
+                    INSERT INTO events (kind, payload_json, created_at, actor_json)
+                    VALUES (?, ?, ?, ?)
                     """,
-                    (item["kind"], item["payload_json"], item["created_at"]),
+                    (
+                        item["kind"],
+                        item["payload_json"],
+                        item["created_at"],
+                        item.get("actor_json"),
+                    ),
                 )
                 event_id = int(cursor.lastrowid)
                 self._noter_egen(event_id)

@@ -1110,3 +1110,190 @@ def test_http_ukendte_identiteter_kollapser_ikke(_http_stak):
     assert udfald == "afvist", (
         f"to ukendte id'er blev behandlet som samme ejer: {svar}"
     )
+
+
+# ── AKTØR-ATTRIBUTION (A3, 2/12-2026) ────────────────────────────────────
+# MÅLT FØR: `events` havde ingen aktør-kolonne, og `tool.mcp_invoked` bar kun
+# `{"tool": navn}`. 56 events i døgnet navngav værktøjet men aldrig principalen
+# — så det var umuligt at afgøre om et kald kom fra Claude, Codex, en member
+# eller Jarvis selv, og dermed også umuligt at identificere deres faktiske
+# forbindelsesveje.
+#
+# Kontrakten: aktøren sættes ét sted — den VERIFICEREDE transport-grænse
+# (`CapabilityGate`) — og læses af `publish()` gennem en ContextVar. Den må
+# ALDRIG komme fra klientens argumenter eller headers.
+
+
+def test_http_aktoren_er_den_verificerede_principal(_http_stak):
+    """Owner's kald bærer owner-identiteten — ikke et klientdeklareret navn."""
+    port, _ws = _http_stak
+    data, fejl = _værktøj(port, _token_for("owner", "bjorn"), "_a3_probe_aktor")
+    assert fejl is None, fejl
+    aktor = data.get("aktor")
+    assert aktor is not None, f"aktoren nåede ikke frem til eventbus: {data}"
+    assert aktor["principal_id"] == "bjorn", aktor
+    assert aktor["role"] == "owner", aktor
+    assert aktor["kind"] == "tool", aktor
+
+
+def test_http_aktoren_skelner_to_principaler(_http_stak):
+    """To principaler må ikke bære hinandens identitet gennem samme gate.
+
+    Uden denne kontrol kunne «aktoren er sat» være sandt, mens den i praksis
+    var den samme for alle — og så attribuerede den intet.
+    """
+    port, _ws = _http_stak
+    ejer, _f1 = _værktøj(port, _token_for("owner", "bjorn"), "_a3_probe_aktor")
+    medlem, _f2 = _værktøj(port, _token_for("member", "mikkel"), "_a3_probe_aktor")
+
+    assert ejer["aktor"]["principal_id"] == "bjorn", ejer
+    assert medlem["aktor"]["principal_id"] == "mikkel", medlem
+    assert ejer["aktor"] != medlem["aktor"], "to principaler bar samme aktør"
+
+
+def test_http_aktoren_kan_ikke_saettes_af_klienten(_http_stak):
+    """En klient må ikke kunne deklarere sin egen aktør gennem argumenter.
+
+    `_a3_probe_aktor` tager ingen parametre, så et forsøg på at sende en
+    `actor`/`principal_id` må enten afvises af skemaet eller ignoreres — men
+    aldrig ændre den målte aktør.
+    """
+    port, _ws = _http_stak
+    token = _token_for("member", "mikkel")
+
+    for falsk in (
+        {"actor": "bjorn"},
+        {"principal_id": "bjorn"},
+        {"role": "owner"},
+    ):
+        data, fejl = _værktøj(port, token, "_a3_probe_aktor", falsk)
+        if fejl is not None or data is None:
+            continue  # skemaet afviste argumentet — også korrekt
+        aktor = (data or {}).get("aktor") or {}
+        assert aktor.get("principal_id") == "mikkel", (
+            f"klienten kunne sætte aktøren med {falsk}: {data}"
+        )
+        assert aktor.get("role") == "member", (
+            f"klienten kunne hæve sin rolle med {falsk}: {data}"
+        )
+
+
+# ── A3: AFVISTE KALD OG ÆGTE PERSISTENS (2/12-2026) ──────────────────────
+# GPT's gennemgang af `f98703e2`, punkt 3 og 4. To huller:
+#
+# 1. Afviste kald blev kastet FØR aktør-scopet, så de efterlod kun en
+#    `logger.warning` med rollen. En verificeret principal der FORSØGER en
+#    uautoriseret handling var dermed usynlig i audit — kun afvisningen var
+#    synlig, ikke hvem der blev afvist.
+# 2. Recorderen demonstrerede at ContextVar'en var sat, ikke at aktøren blev
+#    PERSISTERET. Den vej går gennem writer-tråden, som har sin egen
+#    forbindelse.
+
+
+def _fanget(port: int, token: str, kind: str) -> list[dict]:
+    """De events recorder-stubben fangede med denne kind.
+
+    Recorderen lever i HARNESS-PROCESSEN — testprocessen kan ikke læse den
+    direkte. Listen hentes derfor gennem proben `_a3_probe_fangede`, så
+    kontrollen ser hvad `publish()` faktisk modtog.
+    """
+    data, fejl = _værktøj(port, token, "_a3_probe_fangede")
+    assert fejl is None, fejl
+    return [e for e in (data.get("events") or []) if e.get("kind") == kind]
+
+
+def test_http_afvist_kald_baerer_aktoren(_http_stak):
+    """En AFVIST handling skal kunne attribueres — ikke kun registreres.
+
+    Uden denne kontrol kunne systemet sige «nogen blev afvist» men aldrig
+    «mikkel blev afvist», og så var afvisningen ikke efterprøvelig.
+    """
+    port, _ws = _http_stak
+    token = _token_for("member", "mikkel")
+
+    data, fejl = _værktøj(port, token, "jarvis_memory_write", {"content": "x"})
+    assert fejl is not None or (data or {}).get("error"), (
+        f"member slap gennem en mutation: {data}"
+    )
+
+    afvist = _fanget(port, token, "tool.mcp_denied")
+    assert afvist, "afvisningen efterlod intet audit-event"
+
+    # Den KONKRETE afvisning for dette værktøj.
+    relevante = [e for e in afvist if e["payload"].get("target") == "jarvis_memory_write"]
+    assert relevante, f"intet afvisnings-event for værktøjet: {afvist}"
+
+    aktor = relevante[-1]["aktor"]
+    assert aktor is not None, "afvisnings-eventet bar ingen aktør"
+    assert aktor["principal_id"] == "mikkel", aktor
+    assert aktor["role"] == "member", aktor
+    assert aktor["state"] == "denied", aktor
+
+
+def test_http_tilladt_kald_baerer_state_authorized(_http_stak):
+    """Den positive modvægt: samme felt skelner tilladt fra afvist."""
+    port, _ws = _http_stak
+    data, fejl = _værktøj(port, _token_for("owner", "bjorn"), "_a3_probe_aktor")
+    assert fejl is None, fejl
+    assert data["aktor"]["state"] == "authorized", data
+
+
+def test_http_aktoren_persisteres_i_den_isolerede_base(_http_stak):
+    """End-to-end: publish → writer-tråd → SQLite `actor_json` → læsning.
+
+    Det er den kæde GPT bad om. Proben kalder den ÆGTE eventbus (gemt før
+    recorder-stubben blev lagt over den), så rækken skrives af den ægte writer
+    mod den isolerede base — ikke af en stub.
+    """
+    port, _ws = _http_stak
+    data, fejl = _værktøj(port, _token_for("member", "mikkel"), "_a3_probe_persistens")
+    assert fejl is None, fejl
+    assert data.get("id") is not None, f"eventet blev aldrig persisteret: {data}"
+
+    aktor = data.get("aktor")
+    assert aktor is not None, f"aktoren blev tabt mellem publish og writer: {data}"
+    assert aktor["principal_id"] == "mikkel", aktor
+    assert aktor["state"] == "authorized", aktor
+
+
+def test_http_eksisterende_payloads_er_uaendrede(_http_stak):
+    """Attributionen må ikke ændre betydningen af de 798 eksisterende kald.
+
+    `tool.mcp_invoked` bar `{"tool": navn}` før aktøren blev indført. Bærer den
+    nu et ekstra felt, er kontrakten ændret for alle læsere af payloaden.
+    """
+    port, _ws = _http_stak
+    _værktøj(port, _token_for("owner", "bjorn"), "jarvis_identity")
+
+    kald = _fanget(port, _token_for("owner", "bjorn"), "tool.mcp_invoked")
+    assert kald, "intet tool.mcp_invoked-event blev fanget"
+    relevante = [e for e in kald if e["payload"].get("tool") == "jarvis_identity"]
+    assert relevante, f"intet event for værktøjet: {[e['payload'] for e in kald]}"
+    assert relevante[-1]["payload"] == {"tool": "jarvis_identity"}, (
+        f"payloaden blev ændret: {relevante[-1]['payload']}"
+    )
+
+
+def test_http_aktoren_ryddes_op_mellem_kald(_http_stak):
+    """Et kald må ikke farve det næste i samme session.
+
+    Uden reset ville aktøren fra et owner-kald blive hængende og attribuere
+    det efterfølgende member-kald til owner — den farligste form for fejl,
+    fordi den ser korrekt ud.
+    """
+    port, _ws = _http_stak
+
+    async def _to_kald_i_samme_session() -> tuple[dict, dict]:
+        async with _klient(port, _token_for("owner", "bjorn")) as k:
+            svar1 = await k.call_tool("_a3_probe_aktor", {})
+            tekst1 = svar1.content[0].text if getattr(svar1, "content", None) else str(svar1)
+        async with _klient(port, _token_for("member", "mikkel")) as k:
+            svar2 = await k.call_tool("_a3_probe_aktor", {})
+            tekst2 = svar2.content[0].text if getattr(svar2, "content", None) else str(svar2)
+        return json.loads(tekst1), json.loads(tekst2)
+
+    foerste, anden = _koer(_to_kald_i_samme_session)
+    assert foerste["aktor"]["principal_id"] == "bjorn", foerste
+    assert anden["aktor"]["principal_id"] == "mikkel", (
+        f"det andet kald arvede den første aktør: {anden}"
+    )

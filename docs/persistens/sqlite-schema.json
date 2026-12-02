@@ -19996,9 +19996,17 @@
       "created_at_formats": []
     },
     "events": {
-      "digest": "7a:81:29:68:0c:f7:33:04:16:2f:88:d8:1a:93:5d:ef:5b:c4:52:82:fd:b3:70:b4:a8:98:46:0d:33:28:e2:9c",
+      "digest": "81:99:7b:02:ad:b1:e9:8b:18:45:75:96:8e:f2:23:f7:5e:9d:94:99:fb:26:f5:08:30:e4:23:c8:5b:eb:1f:a7",
       "schema": {
         "columns": [
+          {
+            "name": "actor_json",
+            "type": "TEXT",
+            "nullable": true,
+            "default": null,
+            "pk": 0,
+            "hidden": 0
+          },
           {
             "name": "created_at",
             "type": "TEXT",
@@ -50999,7 +51007,7 @@
         ]
       },
       "created_at_formats": [
-        "unobserved"
+        "iso_utc_offset"
       ]
     },
     "visible_prompt_sections": {
@@ -51070,7 +51078,7 @@
         ]
       },
       "created_at_formats": [
-        "unobserved"
+        "iso_utc_offset"
       ]
     },
     "visible_prompt_turns": {
@@ -51165,7 +51173,7 @@
         ]
       },
       "created_at_formats": [
-        "unobserved"
+        "iso_utc_offset"
       ]
     },
     "visible_runs": {

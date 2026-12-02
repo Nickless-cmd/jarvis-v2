@@ -2892,3 +2892,25 @@ Raw equality would deny **both** alias directions — `"mikkel" != "900000000000
 **Payload contract tightened.** `_udfald` treated an empty `{}` as `tilladt` because it only looked for `_raa` and `error`. Success now depends on what the tool *promises* to return: `forvent="samtale"` requires `session_id` matching the request plus a `messages` list; `forvent="liste"` accepts an empty list, because a legitimately empty search result is a valid delivery, not a failure.
 
 **Verification:** 44 tests in the transport suite.
+
+### 2026-12-02 — Actor attribution: from verified principal to persisted event
+
+A3's first load-bearing part. Measured before this change: `events` had four columns (`id`, `kind`, `payload_json`, `created_at`) and **no actor**. 56 `tool.mcp_invoked` events in a day named the tool but never the principal — so it was impossible to tell whether a call came from Claude, Codex, a member or Jarvis himself, and therefore also impossible to identify their actual connection paths.
+
+**Design, decided by measurement.** There are 798 `publish()` call sites and several tests assert *exact* payloads (`test_tool_output_backpressure`, `test_permission_classifier`). Putting the actor inside the payload would change every one of them. The actor is therefore set in exactly one place — the verified transport boundary — as a `ContextVar`, read by `publish()` at event birth, and persisted to its own `actor_json` column. Existing payloads are unchanged, and a test now asserts that.
+
+**The actor is set before the decision, not after.** GPT's review of `f98703e2` (point 4) found that the gate raised the denial *before* the actor scope was opened, so a denied call left only a `logger.warning` with the role — no actor, no persistence, nothing to verify afterwards. A verified principal *attempting* an unauthorised action is exactly what audit must identify. The scope now opens first, and a denial publishes `tool.mcp_denied` with the actor and `state: "denied"`.
+
+`state` distinguishes the cases: `authorized` (verified and allowed), `denied` (verified but refused), `unauthenticated` (no principal in the request). Invalid authentication never reaches here — the middleware answers 401 first.
+
+**Execution boundaries measured, not assumed** (`tests/test_eventbus_actor.py`): the value survives a worker thread (`contextvars.copy_context()`, which is what anyio does at thread start), is isolated between concurrent tasks, is inherited by tasks created inside the scope, is shadowed — not deleted — by a nested scope, and is reset even when the call raises.
+
+**Persistence measured end to end.** The HTTP harness replaces the event bus with a recorder, which proves the ContextVar was set at `publish()` — not that the actor was *written*. `EventBus()` takes no path: the writer thread opens its own connection through `connect()`. The recorder therefore captures the actor at birth, and a separate probe runs the *real* bus and writer against the isolated database, then reads `actor_json` back.
+
+**Migration against a legacy database.** A base with the old four-column schema migrates without assigning an invented actor to historical rows: the column is added, old rows stay `NULL`, and a repeated migration is a no-op.
+
+**Negative control run.** Replacing the actor binding with `with_actor_context(None)` makes five tests fail — the actor probe, the two-principal discriminator, the denial attribution, the persistence probe and the reset control. The tests measure the mechanism, not themselves.
+
+**Verification:** 62 tests across `test_mcp_real_transport_a1.py` and `test_eventbus_actor.py`.
+
+**Not deployed.** The live `events` table still has **no** `actor_json` column, measured directly: the migration runs in `init_db()` at process start, and the process has not restarted since this change. Attribution is implemented, tested and committed — it is not live. No restart was performed, and no claim of live behaviour is made.

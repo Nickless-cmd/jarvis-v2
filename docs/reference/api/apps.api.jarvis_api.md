@@ -46,9 +46,11 @@ _Jarvis MCP server — exposes memory, identity, state, and chat via Streamable 
 | function | `_principal_fra_request` | `()` | (user_id, rolle) fra den verificerede request. Aldrig fra headers. | [src](../../../apps/api/jarvis_api/mcp_server.py#L519) |
 | function | `_samtale_adgang` | `(session_id)` | Må principalen i DENNE request læse denne samtale? (tilladt, grund). | [src](../../../apps/api/jarvis_api/mcp_server.py#L532) |
 | function | `_afvis` | `(grund)` | Byg den fejl klienten ser. Bruger FastMCP's egen type når den findes. | [src](../../../apps/api/jarvis_api/mcp_server.py#L546) |
-| class | `CapabilityGate` | `` | Fail-closed autorisation pr. værktøj og resource. | [src](../../../apps/api/jarvis_api/mcp_server.py#L556) |
-| method | `CapabilityGate.on_call_tool` | `(self, context, call_next)` | — | [src](../../../apps/api/jarvis_api/mcp_server.py#L559) |
-| method | `CapabilityGate.on_read_resource` | `(self, context, call_next)` | — | [src](../../../apps/api/jarvis_api/mcp_server.py#L572) |
+| function | `_publicer_afvisning` | `(slags, maal, grund)` | Registrér en AFVIST handling i audit — den skal bære aktøren. | [src](../../../apps/api/jarvis_api/mcp_server.py#L556) |
+| class | `CapabilityGate` | `` | Fail-closed autorisation pr. værktøj og resource. | [src](../../../apps/api/jarvis_api/mcp_server.py#L580) |
+| method | `CapabilityGate._aktor` | `(uid, rolle, navn, slags, tilstand)` | Aktøren ved eventets FØDSEL — fastholdt før asynkron persistens. | [src](../../../apps/api/jarvis_api/mcp_server.py#L594) |
+| method | `CapabilityGate.on_call_tool` | `(self, context, call_next)` | — | [src](../../../apps/api/jarvis_api/mcp_server.py#L612) |
+| method | `CapabilityGate.on_read_resource` | `(self, context, call_next)` | — | [src](../../../apps/api/jarvis_api/mcp_server.py#L632) |
 
 ## `apps/api/jarvis_api/sse_v2_events.py`
 _SSE v2 event-dataclasses — Anthropic-style streaming protocol._

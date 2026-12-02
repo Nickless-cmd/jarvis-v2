@@ -229,8 +229,25 @@ def main() -> None:
     # attributionen, hvilket er hele pointen med A3's aktør-felt.
     from core.eventbus.bus import event_bus as _bus
 
+    # Den ÆGTE publish gemmes før stubben lægges over den. A3's persistens-
+    # kontrol skal kunne køre den ægte writer mod den isolerede base — ellers
+    # demonstrerer recorderens indhold kun at ContextVar'en var sat, ikke at
+    # aktøren blev PERSISTERET.
+    _AEGTE_PUBLISH = _bus.publish
+
     def _record_publish(kind, payload=None, **_kw):
-        EVENTS.append({"kind": str(kind), "payload": dict(payload or {})})
+        # Aktøren læses HER — på fødselstidspunktet, i samme scope som kaldet.
+        # Læses den senere (fx i writer-tråden), er den væk, og så attribuerer
+        # kontrollen ingenting.
+        from core.eventbus.context import get_actor
+
+        EVENTS.append(
+            {
+                "kind": str(kind),
+                "payload": dict(payload or {}),
+                "aktor": get_actor(),
+            }
+        )
         return len(EVENTS)
 
     _bus.publish = _record_publish
@@ -303,6 +320,92 @@ def main() -> None:
     from core.services.mcp_capabilities import TOOL_CAPABILITIES
 
     TOOL_CAPABILITIES["_a1_probe_kontekst"] = ("debug.probe", False)
+
+    @ms.mcp.tool
+    def _a3_probe_aktor() -> str:
+        """A3-probe: hvilken AKTØR bærer dette kald?
+
+        Måler den ContextVar som `CapabilityGate` fylder fra det verificerede
+        token. Er den None her, når identiteten ikke frem til eventbus, og så
+        kan intet event attribueres til en principal.
+        """
+        import json as _json
+
+        from core.eventbus.context import get_actor
+
+        return _json.dumps({"aktor": get_actor()}, ensure_ascii=False)
+
+    # `chat.read` — ikke `debug.probe`: probe-værktøjet skal kunne kaldes af
+    # BÅDE owner og member, ellers kan aktør-attributionen ikke måles for en
+    # member (gaten ville afvise kaldet, og `aktor` ville være None fordi
+    # værktøjet aldrig kørte). Målt 2/12-2026: med `debug.probe` fejlede
+    # `test_http_aktoren_skelner_to_principaler` med `NoneType not
+    # subscriptable` — testen målte en afvisning, ikke en aktør.
+    TOOL_CAPABILITIES["_a3_probe_aktor"] = ("chat.read", False)
+
+    @ms.mcp.tool
+    def _a3_probe_persistens() -> str:
+        """A3: kør den ÆGTE eventbus+writer mod den isolerede base og læs tilbage.
+
+        Recorderen beviser at ContextVar'en var sat ved `publish()`. Den beviser
+        IKKE at aktøren blev persisteret — den vej går gennem writer-tråden, som
+        har sin EGEN forbindelse. Denne probe tager den ægte vej hele vejen:
+        publish → writer-tråd → SQLite `actor_json` → læsning.
+        """
+        import json as _json
+        import time
+
+        from core.runtime.db import connect
+
+        kind = "tool.a3_persistens_probe"
+        seq = _AEGTE_PUBLISH(kind, {"probe": True})
+
+        # Writer-tråden er asynkron: vent til rækken faktisk findes, så
+        # kontrollen ikke bliver grøn på en tom læsning.
+        fundet = None
+        for _ in range(150):
+            with connect() as conn:
+                r = conn.execute(
+                    "SELECT id, actor_json FROM events WHERE kind = ? "
+                    "ORDER BY id DESC LIMIT 1",
+                    (kind,),
+                ).fetchone()
+            if r is not None:
+                fundet = r
+                break
+            time.sleep(0.02)
+
+        if fundet is None:
+            return _json.dumps({"seq": seq, "id": None, "aktor": None, "raa": None})
+
+        raa = fundet[1]
+        return _json.dumps(
+            {
+                "seq": seq,
+                "id": int(fundet[0]),
+                "aktor": _json.loads(raa) if raa else None,
+                "raa": raa,
+            }
+        )
+
+    # `chat.read`: proben skal kunne kaldes af både owner og member — ellers
+    # kan persistensen ikke måles for en ikke-owner.
+    TOOL_CAPABILITIES["_a3_probe_persistens"] = ("chat.read", False)
+
+    @ms.mcp.tool
+    def _a3_probe_fangede() -> str:
+        """A3: de events recorder-stubben fangede — MED aktøren.
+
+        Recorderen lever i DENNE proces (harness-subprocessen), ikke i
+        testprocessen. Uden denne probe kan testen ikke se hvad `publish()`
+        faktisk modtog, og så ville den lede i sin egen hukommelse efter data
+        der aldrig var der.
+        """
+        import json as _json
+
+        return _json.dumps({"events": EVENTS}, ensure_ascii=False, default=str)
+
+    TOOL_CAPABILITIES["_a3_probe_fangede"] = ("chat.read", False)
 
     @ms.mcp.tool
     def _a2_probe_ejerskab() -> str:

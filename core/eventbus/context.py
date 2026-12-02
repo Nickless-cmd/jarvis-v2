@@ -46,3 +46,40 @@ def with_event_context(event_id: int | None):
         yield
     finally:
         _current_event_context.reset(token)
+
+
+# ── Aktør-attribution (A3, 2/12-2026) ────────────────────────────────────
+# HVORFOR EN CONTEXTVAR OG IKKE ET PAYLOAD-FELT VED HVERT KALD
+# ------------------------------------------------------------
+# Der findes 798 `publish()`-kald og flere tests der asserterer EKSAKTE
+# payloads (`test_tool_output_backpressure`, `test_permission_classifier`,
+# m.fl.). At lægge aktøren ind som et obligatorisk felt ville ændre alle
+# payloads og brække dem. Aktøren sættes derfor ét sted — den VERIFICEREDE
+# transport-grænse — og læses af `publish()` gennem denne ContextVar.
+#
+# KONTRAKTEN: værdien må ALDRIG komme fra klienten. Den sættes udelukkende af
+# `CapabilityGate` ud fra `request.state`, som middlewareen har fyldt fra et
+# verificeret token. En klient kan ikke deklarere sin egen aktør — hverken
+# gennem værktøjsargumenter eller headers.
+#
+# Contextvars er thread-local + asyncio-safe, så to samtidige principaler i
+# hver sin koroutine ikke ser hinandens aktør.
+_current_actor: contextvars.ContextVar[dict[str, str] | None] = contextvars.ContextVar(
+    "current_actor",
+    default=None,
+)
+
+
+def get_actor() -> dict[str, str] | None:
+    """Den verificerede aktør for det aktuelle dispatch-scope, eller None."""
+    return _current_actor.get()
+
+
+@contextlib.contextmanager
+def with_actor_context(actor: dict[str, str] | None):
+    """Sæt aktøren for dette scope. Kun transport-grænsen må kalde denne."""
+    token = _current_actor.set(actor)
+    try:
+        yield
+    finally:
+        _current_actor.reset(token)

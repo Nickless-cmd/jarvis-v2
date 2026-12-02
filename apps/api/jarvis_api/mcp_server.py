@@ -553,34 +553,101 @@ def _afvis(grund: str) -> Exception:
         return PermissionError(f"ikke autoriseret: {grund}")
 
 
+def _publicer_afvisning(slags: str, maal: str, grund: str) -> None:
+    """Registrér en AFVIST handling i audit — den skal bære aktøren.
+
+    Målt 2/12-2026 (GPT's gennemgang af `f98703e2`, punkt 4): gaten kastede
+    afvisningen FØR aktør-scopet blev sat, så et afvist kald efterlod kun en
+    `logger.warning` med rollen — ingen aktør, ingen persistens, og dermed
+    intet at efterprøve bagefter. En verificeret principal der FORSØGER en
+    uautoriseret handling er netop det man skal kunne identificere.
+
+    Kaldet sker inde i aktør-scopet, så `publish()` læser den verificerede
+    identitet. `grund` er et kapabilitetsnavn — aldrig et token eller en
+    credential.
+    """
+    try:
+        from core.eventbus.bus import event_bus
+
+        event_bus.publish(
+            "tool.mcp_denied",
+            {"target": maal, "kind": slags, "grund": grund},
+        )
+    except Exception:  # en audit-fejl må ikke ændre afvisningen
+        logger.warning("mcp_denied_event_fejlede target=%s", maal, exc_info=True)
+
+
 class CapabilityGate(Middleware):
-    """Fail-closed autorisation pr. værktøj og resource."""
+    """Fail-closed autorisation pr. værktøj og resource.
+
+    Bærer også AKTØREN (A3, 2/12-2026): den verificerede principal sættes som
+    ContextVar, så ethvert `event_bus.publish()` i kaldet bærer hvem der
+    udførte det. Kilden er `request.state` — fyldt af middlewareen fra et
+    verificeret token — og aldrig klientens egne argumenter eller headers.
+
+    Scopet åbnes FØR autorisationsbeslutningen, ikke efter. En afvist
+    handling skal også kunne attribueres; ellers ved man kun at NOGEN blev
+    afvist, ikke hvem.
+    """
+
+    @staticmethod
+    def _aktor(
+        uid: str | None, rolle: str | None, navn: str, slags: str, tilstand: str
+    ) -> dict[str, str]:
+        """Aktøren ved eventets FØDSEL — fastholdt før asynkron persistens.
+
+        `tilstand` skelner de fem situationer GPT bad om at kunne se forskel
+        på: `authorized` (verificeret og tilladt), `denied` (verificeret, men
+        afvist), `unauthenticated` (ingen principal i requesten). Ugyldig
+        autentifikation når aldrig hertil — middlewareen svarer 401 først.
+        """
+        return {
+            "principal_id": str(uid or ""),
+            "role": str(rolle or ""),
+            "kind": slags,
+            "target": navn,
+            "state": tilstand,
+        }
 
     async def on_call_tool(self, context, call_next):
+        from core.eventbus.context import with_actor_context
         from core.services.mcp_capabilities import authorize_tool
 
         navn = getattr(context.message, "name", "") or ""
         _uid, rolle = _principal_fra_request()
         tilladt, grund = authorize_tool(rolle, navn, _uid)
-        if not tilladt:
-            logger.warning(
-                "mcp_capability_denied tool=%s role=%s grund=%s", navn, rolle, grund
-            )
-            raise _afvis(grund)
-        return await call_next(context)
+        tilstand = "authorized" if tilladt else ("denied" if _uid else "unauthenticated")
+        with with_actor_context(self._aktor(_uid, rolle, navn, "tool", tilstand)):
+            if not tilladt:
+                logger.warning(
+                    "mcp_capability_denied tool=%s role=%s grund=%s",
+                    navn,
+                    rolle,
+                    grund,
+                )
+                _publicer_afvisning("tool", navn, grund)
+                raise _afvis(grund)
+            return await call_next(context)
 
     async def on_read_resource(self, context, call_next):
+        from core.eventbus.context import with_actor_context
         from core.services.mcp_capabilities import authorize_resource
 
         uri = str(getattr(context.message, "uri", "") or "")
         _uid, rolle = _principal_fra_request()
         tilladt, grund = authorize_resource(rolle, uri, _uid)
-        if not tilladt:
-            logger.warning(
-                "mcp_capability_denied resource=%s role=%s grund=%s", uri, rolle, grund
-            )
-            raise _afvis(grund)
-        return await call_next(context)
+        tilstand = "authorized" if tilladt else ("denied" if _uid else "unauthenticated")
+        with with_actor_context(self._aktor(_uid, rolle, uri, "resource", tilstand)):
+            if not tilladt:
+                logger.warning(
+                    "mcp_capability_denied resource=%s role=%s grund=%s",
+                    uri,
+                    rolle,
+                    grund,
+                )
+                _publicer_afvisning("resource", uri, grund)
+                raise _afvis(grund)
+            return await call_next(context)
 
 
 mcp.add_middleware(CapabilityGate())

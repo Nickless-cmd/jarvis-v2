@@ -507,6 +507,23 @@ def init_db() -> None:
             "CREATE INDEX IF NOT EXISTS idx_events_created_at "
             "ON events (created_at)"
         )
+        # AKTØR-ATTRIBUTION (A3, 2/12-2026): hvem udførte handlingen?
+        #
+        # Målt før denne kolonne: `events` havde fire kolonner (id, kind,
+        # payload_json, created_at) og INGEN aktør. 56 `tool.mcp_invoked`-events
+        # i døgnet navngav værktøjet men aldrig principalen, så det var umuligt
+        # at afgøre om et kald kom fra Claude, Codex, en member eller Jarvis
+        # selv — og dermed også umuligt at identificere deres faktiske
+        # forbindelsesveje.
+        #
+        # Kolonnen er NULL-bar med vilje: ældre rækker har ingen aktør, og en
+        # tom værdi betyder «ikke registreret», ikke «anonym». Den sættes
+        # udelukkende af `publish()` ud fra den ContextVar som
+        # `CapabilityGate` fylder fra et VERIFICERET token — aldrig fra
+        # klientens argumenter eller headers.
+        _event_cols = {r[1] for r in conn.execute("PRAGMA table_info(events)")}
+        if "actor_json" not in _event_cols:
+            conn.execute("ALTER TABLE events ADD COLUMN actor_json TEXT")
         # (kind, id) — 12/10-2026. De seks 5-sekunders-pollere (theory_of_mind,
         # spatial_entity_ledger, session_inbox, verification_gate_telemetry,
         # metacognition_signal_tracker) kører alle samme form:

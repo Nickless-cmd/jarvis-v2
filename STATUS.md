@@ -1178,3 +1178,16 @@ Genstarten kørte 18:08:45/18:08:46 efter `294b4d1a0`; begge moduler er nu samme
 - **Verification:** 44 tests in the transport suite.
 - **Commit ownership incident** registered as `side-c699c1a84c` under the existing workforce task: commit `ec0b71186` was created by another session (`Run-ID manual-20261202T173202Z-18a532e1`) and its `git add -A` swept up four uncommitted MCP security files under a message about the mandate boundary.
 - **Revision integrity, stated precisely:** file mtimes and process start support that *this* regression was fixed. They do not establish a general guarantee that mixed revision cannot occur — that remains `side-a9f749cf4a`.
+
+### A3 — actor attribution (2/12-2026)
+
+- **Implemented:** `events.actor_json` (nullable), written by `publish()` from a `ContextVar` that only `CapabilityGate` fills from the verified request state. Existing payloads unchanged — asserted by test.
+- **Denied calls are now attributable:** the actor scope opens *before* the authorisation decision, and a denial publishes `tool.mcp_denied` carrying the principal and `state: "denied"`. Before this, a refused call left only a log line with the role.
+- **Five states distinguished:** `authorized`, `denied`, `unauthenticated` — plus 401 for invalid authentication, which never reaches the gate.
+- **Execution boundaries measured:** worker thread, concurrent tasks, task inheritance, nested scope shadowing, and reset after exceptions.
+- **Persistence measured end to end:** the real `EventBus` and its writer thread against the isolated database, with the actor read back from `actor_json`.
+- **Migration verified** against a legacy four-column schema: column added, historical rows stay `NULL`, repeated migration is a no-op.
+- **Negative control:** replacing the binding with `None` fails five tests.
+- **Verification:** 62 tests across the transport and eventbus-actor suites.
+- **NOT LIVE:** the running process predates the migration — the live `events` table has no `actor_json` column (measured). Implemented, tested, committed; not deployed.
+- **Still open in A3:** individual mandate, trust policy and runtime hand-over. Initiator vs executing actor (external principal → Jarvis → agent assignment) is not yet represented; `agent_assignments` carries ownership and origin metadata but its semantics have not been verified as a principal contract.

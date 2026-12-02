@@ -207,7 +207,15 @@ def resolve_external(principal_id: str | None) -> dict[str, Any] | None:
     # read it, but this function did not — so a revoked identity still got its
     # mandate. A revocation that only changes the classification is not a
     # revocation.
-    if uid in _revocations():
+    tilbagekaldte = _revocations()
+    if tilbagekaldte is None:
+        # Unresolved revocation state: refuse, do not guess. An unreadable list
+        # is not «nothing revoked» (measured 2/12-2026, Bjørn point 1).
+        logger.error(
+            "nexus: uafklaret tilbagekaldelsestilstand — principal %r afvist", uid
+        )
+        return None
+    if uid in tilbagekaldte:
         logger.info("nexus: principal %r er tilbagekaldt — afvist", uid)
         return None
     post = EXTERNAL_PRINCIPALS.get(uid)
@@ -279,34 +287,92 @@ def er_verificeret_ejer(role: str | None, principal_id: str | None) -> bool:
     return bool(uid) and str(role or "").strip().lower() == OWNER_ROLE
 
 
-def _revocations() -> frozenset[str]:
-    """Identities whose external access has been revoked at runtime.
+def _revocation_sti():
+    from core.runtime.state_store import _path
 
-    Measured 2/12-2026 (Bjørn, point 3): `EXTERNAL_PRINCIPALS` is
-    source-controlled, so deleting an entry is a code change + restart — and
-    deletion alone let the identity fall back to whatever role its token
-    carried. A revocation must survive deletion of the register entry, and it
-    must be possible WITHOUT a restart.
+    return _path("nexus_revocations")
 
-    Read fresh on every call (a small JSON file), so revoking an identity
-    takes effect on the next request in the running process.
+
+def _revocations() -> frozenset[str] | None:
+    """Identities revoked at runtime — or ``None`` when the state is UNKNOWN.
+
+    Measured 2/12-2026 (Bjørn, point 1): this returned an EMPTY set on a read
+    error, so an unreadable revocation list silently re-granted every revoked
+    identity. The distinction that matters is not «file present» vs «absent»
+    but «legitimately never created» vs «exists but cannot be trusted»:
+
+      * absent          → ``frozenset()`` — nothing has been revoked yet
+      * present + valid → the set
+      * present but unreadable, malformed, or the wrong shape
+                        → ``None``, and every caller MUST refuse all external
+                          access. An unresolved revocation state is not a
+                          permission to proceed.
+
+    Read fresh on every call (a small JSON file), so a revocation takes effect
+    on the next request in the running process — no restart.
     """
     try:
-        from core.runtime.state_store import _path
-
-        sti = _path("nexus_revocations")
-        if not sti.exists():
-            return frozenset()
-        data = json.loads(sti.read_text(encoding="utf-8"))
-        if isinstance(data, dict):
-            data = data.get("revoked") or []
-        return frozenset(str(x) for x in (data or []))
+        sti = _revocation_sti()
     except Exception as exc:
-        # Direction: an unreadable revocation list must not GRANT anything.
-        # The register entry still governs; the failure is logged so it is
-        # observable rather than silent.
-        logger.warning("nexus: kunne ikke læse tilbagekaldelser: %s", exc)
+        logger.error("nexus: tilbagekaldelsesstien kunne ikke opløses: %s", exc)
+        return None
+    if not sti.exists():
         return frozenset()
+    try:
+        data = json.loads(sti.read_text(encoding="utf-8"))
+    except Exception as exc:
+        logger.error(
+            "nexus: tilbagekaldelseslisten er ulæselig — al ekstern adgang afvist: %s", exc
+        )
+        return None
+    if isinstance(data, dict):
+        data = data.get("revoked")
+    if not isinstance(data, list):
+        logger.error(
+            "nexus: tilbagekaldelseslisten har ugyldig form — al ekstern adgang afvist"
+        )
+        return None
+    try:
+        return frozenset(str(x).strip() for x in data if str(x).strip())
+    except Exception as exc:
+        logger.error("nexus: tilbagekaldelseslisten kunne ikke fortolkes: %s", exc)
+        return None
+
+
+@contextmanager
+def _revocation_laas():
+    """Serialise read-modify-write on the revocation list.
+
+    Measured 2/12-2026 (Bjørn, point 1): revoke and restore wrote the whole
+    file with no lock, so two concurrent changes could each read the same
+    «before» and the last writer would drop the other's revocation. Same
+    pattern as `_laas`, bound to the revocation file.
+    """
+    sti = _revocation_sti().with_suffix(".lock")
+    sti.parent.mkdir(parents=True, exist_ok=True)
+    with sti.open("a+") as handle:
+        fcntl.flock(handle.fileno(), fcntl.LOCK_EX)
+        try:
+            yield
+        finally:
+            fcntl.flock(handle.fileno(), fcntl.LOCK_UN)
+
+
+def _skriv_tilbagekaldelser(revoked: list[str], *, reason: str = "") -> None:
+    """Atomic write: a crash mid-write must not leave a half-written list.
+
+    A truncated JSON file reads as «unresolved» (``None``) and would refuse all
+    external access — safe, but a self-inflicted outage. `replace` makes the
+    swap atomic.
+    """
+    sti = _revocation_sti()
+    sti.parent.mkdir(parents=True, exist_ok=True)
+    indhold: dict[str, Any] = {"revoked": sorted(revoked), "at": _now()}
+    if reason:
+        indhold["reason"] = reason
+    tmp = sti.with_name(sti.name + ".tmp")
+    tmp.write_text(json.dumps(indhold, indent=2, ensure_ascii=False), encoding="utf-8")
+    tmp.replace(sti)
 
 
 def revoke_principal(principal_id: str, *, reason: str = "") -> dict[str, Any]:
@@ -314,38 +380,38 @@ def revoke_principal(principal_id: str, *, reason: str = "") -> dict[str, Any]:
     uid = str(principal_id or "").strip()
     if not uid:
         return {"status": "error", "error": "principal_id er påkrævet"}
-    from core.runtime.state_store import _path
-
-    sti = _path("nexus_revocations")
-    sti.parent.mkdir(parents=True, exist_ok=True)
-    nuværende = set(_revocations())
-    nuværende.add(uid)
-    sti.write_text(
-        json.dumps(
-            {"revoked": sorted(nuværende), "reason": reason, "at": _now()},
-            indent=2,
-            ensure_ascii=False,
-        ),
-        encoding="utf-8",
-    )
+    with _revocation_laas():
+        nuværende = _revocations()
+        if nuværende is None:
+            # Writing over an unreadable list would DROP the revocations we
+            # cannot see. Refuse rather than lose one.
+            return {
+                "status": "error",
+                "code": "REVOCATION_STATE_UNRESOLVED",
+                "error": "tilbagekaldelseslisten er ulæselig — kan ikke tilføje uden at tabe poster",
+            }
+        ny = set(nuværende)
+        ny.add(uid)
+        _skriv_tilbagekaldelser(sorted(ny), reason=reason)
     logger.warning("nexus: principal %r tilbagekaldt (%s)", uid, reason or "uden grund")
-    return {"status": "ok", "revoked": sorted(nuværende)}
+    return {"status": "ok", "revoked": sorted(ny)}
 
 
 def restore_principal(principal_id: str) -> dict[str, Any]:
     """Lift a runtime revocation. The register entry still governs the mandate."""
     uid = str(principal_id or "").strip()
-    from core.runtime.state_store import _path
-
-    sti = _path("nexus_revocations")
-    nuværende = set(_revocations())
-    nuværende.discard(uid)
-    sti.parent.mkdir(parents=True, exist_ok=True)
-    sti.write_text(
-        json.dumps({"revoked": sorted(nuværende), "at": _now()}, indent=2),
-        encoding="utf-8",
-    )
-    return {"status": "ok", "revoked": sorted(nuværende)}
+    with _revocation_laas():
+        nuværende = _revocations()
+        if nuværende is None:
+            return {
+                "status": "error",
+                "code": "REVOCATION_STATE_UNRESOLVED",
+                "error": "tilbagekaldelseslisten er ulæselig — kan ikke gendanne",
+            }
+        ny = set(nuværende)
+        ny.discard(uid)
+        _skriv_tilbagekaldelser(sorted(ny))
+    return {"status": "ok", "revoked": sorted(ny)}
 
 
 def er_ekstern_principal(principal_id: str | None) -> bool:
@@ -358,7 +424,34 @@ def er_ekstern_principal(principal_id: str | None) -> bool:
     uid = str(principal_id or "").strip()
     if not uid:
         return False
-    return uid in EXTERNAL_PRINCIPALS or uid in _revocations()
+    tilbagekaldte = _revocations()
+    if tilbagekaldte is None:
+        # Unresolved state: judge by the EXTERNAL contract (and refuse), never
+        # fall back to a role. Unknown must mean «external», not «not external».
+        #
+        # But «everyone» would include the owner and lock him out of his own
+        # MCP surface on a corrupt file. The owner is provable WITHOUT the
+        # revocation list — he is the house's registered owner — so the
+        # fail-closed direction applies to everyone we cannot prove is him.
+        return not _er_beviselig_ejer(uid)
+    return uid in EXTERNAL_PRINCIPALS or uid in tilbagekaldte
+
+
+def _er_beviselig_ejer(uid: str) -> bool:
+    """Is this uid the house's owner — provable without the revocation list?
+
+    Used only in the unresolved-revocation branch, where «external» must be the
+    default. Delegates to `security_guard.is_owner`, the house's own owner
+    contract (it compares the registered owner's `discord_id`), rather than
+    re-deriving identity fields here — a local copy drifts from the real one.
+    """
+    try:
+        from core.services.security_guard import is_owner
+
+        return bool(is_owner(uid))
+    except Exception as exc:  # unprovable owner must not become a grant
+        logger.warning("nexus: kunne ikke afgøre ejer-identitet: %s", exc)
+        return False
 
 
 def eksterne_kapabiliteter(principal_id: str | None) -> frozenset[str]:
@@ -756,9 +849,14 @@ def task_status(
             "side_task_id": side_task_id,
         }
     record = dict(opslag.get("record") or {})
-    # The projection, not the full mandate: this surface answers «what happened»,
-    # and the full mandate is the owner's register, not the collaborator's.
-    visning = side_tasks.projektion(record)
+    # The projection answers «what happened», not «where it lives».
+    # `side_tasks.projektion` carries `original` = the internal storage path;
+    # an external principal must not see the house's filesystem layout
+    # (measured 2/12-2026, Bjørn point 3). It is removed here rather than in
+    # `side_tasks`, where the path is a legitimate reconciliation aid for the
+    # owner and for Jarvis itself.
+    visning = dict(side_tasks.projektion(record))
+    visning.pop("original", None)
     return {
         "status": "ok",
         "proposal_id": str(proposal_id),
@@ -771,7 +869,15 @@ def task_status(
             "autonomy_mode": str(record.get("autonomy_mode") or ""),
             "created_at": str(record.get("created_at") or ""),
             "resolved_at": str(record.get("resolved_at") or ""),
+            # The WORK RESULT, not the mandate. `bevis` is what the closer had
+            # to supply to close the task at all — `dismiss_side_task`
+            # refuses `completed` without it. `evidence` is the original
+            # filing evidence and is a weaker claim, so it is only a fallback
+            # when nothing was closed.
             "bevis": str(record.get("bevis") or record.get("evidence") or ""),
+            "lukket_af": str(record.get("lukket_af") or ""),
+            "autonomy_attempts": int(record.get("autonomy_attempts") or 0),
+            "state_reason": str(record.get("state_reason") or "")[:400],
             "mandat": visning,
         },
         "lineage": {

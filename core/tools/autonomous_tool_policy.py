@@ -233,7 +233,12 @@ ORIGIN_TOOLS: dict[str, frozenset[str]] = {
     # `inspect` can gather local evidence and close its own bookkeeping; only
     # an explicitly selected `local_write` task receives local file mutation.
     "side-task-inspect": frozenset({
-        "bash", "activate_side_task", "dismiss_side_task", "madopskrift",
+        # Read-only envelope (2/12-2026, Bjørn point 2). `bash` USED to be here,
+        # so an `inspect` task could mutate anything through the shell while
+        # `write_file`/`edit_file` were correctly refused — a read-only contract
+        # with a shell in it is not a contract. Shell access lives in
+        # `local_write` below, where mutation is the declared intent.
+        "activate_side_task", "dismiss_side_task", "madopskrift",
     }),
     "side-task-local_write": frozenset({
         "bash", "write_file", "edit_file", "activate_side_task",

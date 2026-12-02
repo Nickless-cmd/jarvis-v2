@@ -1299,3 +1299,29 @@ from this slice.
 
 **Network:** loopback only (`127.0.0.1:8080`, mounted at `/mcp`). No external
 exposure.
+
+## Nexus — second boundary pass (2/12-2026)
+
+**Implemented and enforced:** revocation is fail-closed (an unreadable,
+malformed or wrong-shaped revocation list is an UNRESOLVED state that refuses
+all external access; only the provable owner is exempt, so a corrupt file
+cannot lock him out of his own surface); revoke/restore are serialised with
+flock and written atomically, and revoke refuses to overwrite a list it cannot
+read; `autonomy_mode="inspect"` is mechanically read-only (no `bash` in the
+envelope, `write_file`/`edit_file` refused, delegation re-checked on the
+resolved name at execution); `nexus_task_status` returns the delivered result
+(`bevis`, `lukket_af`, `resolved_at`, `autonomy_attempts`, `state_reason`) and
+no longer exposes the internal storage path.
+
+**Measured:** 107 controls green in the three affected suites, 57 in the
+real-transport suite. Negative controls reinstate the old behaviour and fail
+three of the new boundary controls.
+
+**Still open under A3, unchanged:** execution-time revalidation of a mandate
+mid-run, initiator/delegator/executor as separate persisted lineage roles,
+revocation during a live session (it takes effect on the NEXT request, not
+mid-request), side-effect ceilings in the general runtime hand-over, and
+delegation ceilings enforced at assignment creation.
+
+**Network:** loopback only (`127.0.0.1:8080`, mounted at `/mcp`). No external
+exposure.

@@ -3148,3 +3148,60 @@ calls the service function, not the transport. The MCP-layer substitution is
 only exercised end-to-end.
 
 **Network.** Unchanged: `127.0.0.1:8080`, mounted at `/mcp`. No exposure added.
+
+## Nexus — fail-closed revocation, a real read-only envelope, and a delivered result (2/12-2026)
+
+Second review of the slice (`34105fa8e`). Five boundaries were named; all five
+were real in the source, and one of them was a hole the previous round created.
+
+**1. Revocation is fail-closed.** `_revocations()` returned an empty set on a
+read error, so corrupting `nexus_revocations.json` silently reinstated every
+identity that had ever been revoked. The distinction that matters is not
+«file present» vs «absent» but «legitimately never created» vs «exists but
+cannot be trusted»: absent → `frozenset()`; present and valid → the set;
+present but unreadable, malformed, or the wrong shape → `None`, and every
+caller refuses. `resolve_external` and `er_ekstern_principal` both handle
+`None` explicitly. One consequence had to be bounded: treating «everyone» as
+external would lock the owner out of his own MCP surface on a corrupt file, so
+the unresolved branch asks `security_guard.is_owner` — the house's own owner
+contract — and only identities that cannot be proven to be him are refused.
+`revoke_principal` and `restore_principal` now read-modify-write under
+`_revocation_laas()` (flock) and swap atomically via `Path.replace`, and
+`revoke` REFUSES to write over an unreadable list rather than drop the
+revocations it cannot see.
+
+**2. `autonomy_mode="inspect"` is mechanically read-only.** It was not.
+`ORIGIN_TOOLS["side-task-inspect"]` contained `bash`, so an inspect task could
+mutate anything through the shell while `write_file`/`edit_file` were correctly
+refused — a read-only contract with a shell in it is not a contract. Shell
+access moved to `side-task-local_write`, where mutation is the declared intent.
+The control drives the real policy: with `set_autonomous(True)` and
+`set_user_present(False)` inside `run_identity_scope(..., "side-task-inspect")`,
+`is_allowed("read_file")` is True, `write_file`/`edit_file`/`bash` are False,
+and delegation cannot bypass it — `call_loaded_tool` is permitted, but the
+RESOLVED name is re-checked at the execution boundary, so
+`is_tool_allowed(name="write_file")` is False.
+
+**3. Delivery is the work result, not the mandate.** `nexus_task_status`
+returned the mandate text and the original filing evidence. It now returns
+`bevis` (what the closer had to supply for `completed` to be accepted at all),
+`lukket_af`, `resolved_at`, `autonomy_attempts` and `state_reason`. The
+projection also leaked the internal storage path: `side_tasks.projektion`
+carries `original` = `state/side_tasks.json#<id>`, and the not-found branch
+carried `lager`. Both are removed from the collaborator's view — the path is a
+legitimate reconciliation aid for the owner and for Jarvis, not for an external
+principal.
+
+**Negative controls.** Reinstating the old behaviour fails three of the new
+controls: the unreadable list re-granting access, `revoke` writing over it, and
+`bash` back in the inspect envelope. The owner-not-locked-out control is the
+one that caught a bug in this round's own production code: `_er_beviselig_ejer`
+first read `user_id`, which `User` does not have (`discord_id` is the
+identifier), so the owner would never have been provable and would have been
+refused. Fixed by delegating to `security_guard.is_owner`.
+
+**Measured:** 107 controls green across `test_nexus_collaboration.py`,
+`test_autonomous_tool_policy.py` and `test_mcp_capabilities.py`; 57 green in
+`test_mcp_real_transport_a1.py`.
+
+**Network.** Unchanged: `127.0.0.1:8080`, mounted at `/mcp`. No exposure added.

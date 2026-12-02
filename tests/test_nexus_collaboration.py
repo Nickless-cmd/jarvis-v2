@@ -754,3 +754,166 @@ def test_publish_fejl_er_synlig_i_forslagets_historik(butik, mandat, monkeypatch
     assert fejl, f"publish-fejlen blev ikke registreret: {record.get('history')}"
     assert fejl[0]["kind"] == "nexus.proposal_submitted"
     assert "bus nede" in fejl[0]["error"]
+
+
+# ---------------------------------------------------------------------------
+# Revocation is fail-closed — an unreadable list is NOT «nothing revoked»
+# ---------------------------------------------------------------------------
+
+
+@pytest.fixture()
+def revsti(tmp_path, monkeypatch):
+    """Redirect the revocation file (and everything else) to tmp."""
+    sti = tmp_path / "nexus_revocations.json"
+    monkeypatch.setattr(
+        "core.runtime.state_store._path",
+        lambda name: sti if name == "nexus_revocations" else tmp_path / f"{name}.json",
+    )
+    return sti
+
+
+def test_manglende_liste_er_legitimt_tom(butik, revsti) -> None:
+    """Absent is a real state: nothing has been revoked yet."""
+    assert not revsti.exists()
+    assert nx._revocations() == frozenset()
+    assert nx.resolve_external(CHATGPT) is not None
+
+
+def test_ulaeselig_liste_afviser_ekstern_adgang(butik, revsti) -> None:
+    """Point 1: an unreadable list must not re-grant a revoked identity.
+
+    The old `except` returned an empty set, so corrupting the file silently
+    reinstated everyone who had ever been revoked.
+    """
+    revsti.write_text("{ dette er ikke json", encoding="utf-8")
+    assert nx._revocations() is None, "en ulaeselig liste maa ikke laeses som tom"
+    assert nx.resolve_external(CHATGPT) is None
+    assert nx.er_ekstern_principal(CHATGPT) is True
+
+
+def test_ugyldig_form_afvises_ogsaa(butik, revsti) -> None:
+    """Valid JSON of the wrong shape is still an unresolved state."""
+    revsti.write_text('{"revoked": "ikke en liste"}', encoding="utf-8")
+    assert nx._revocations() is None
+    assert nx.resolve_external(CHATGPT) is None
+
+
+def test_uafklaret_liste_laaser_ikke_ejeren_ude(butik, revsti) -> None:
+    """Fail-closed hits externals — the provable owner keeps his own surface."""
+    from core.identity.users import get_owner
+
+    revsti.write_text("ikke json", encoding="utf-8")
+    ejer = get_owner()
+    assert ejer is not None
+    assert nx.er_ekstern_principal(ejer.discord_id) is False
+
+
+def test_revoke_naegter_at_skrive_over_ulaeselig_liste(butik, revsti) -> None:
+    """Writing over an unreadable list would DROP the revocations we cannot see."""
+    revsti.write_text("ikke json", encoding="utf-8")
+    svar = nx.revoke_principal(CHATGPT, reason="test")
+    assert svar["status"] == "error"
+    assert svar["code"] == "REVOCATION_STATE_UNRESOLVED"
+    assert revsti.read_text(encoding="utf-8") == "ikke json"
+
+
+def test_to_tilbagekaldelser_taber_ingen(butik, revsti) -> None:
+    """Concurrent-safe read-modify-write: both ids survive."""
+    nx.revoke_principal("external:en", reason="a")
+    nx.revoke_principal("external:to", reason="b")
+    assert nx._revocations() == frozenset({"external:en", "external:to"})
+    nx.restore_principal("external:en")
+    assert nx._revocations() == frozenset({"external:to"})
+
+
+# ---------------------------------------------------------------------------
+# autonomy_mode="inspect" is MECHANICALLY read-only
+# ---------------------------------------------------------------------------
+
+
+def test_side_task_inspect_er_mekanisk_read_only() -> None:
+    """Point 2: the envelope must not contain a way around itself.
+
+    Measured 2/12-2026: `side-task-inspect` held `bash`, so an inspect task
+    could mutate anything through the shell while `write_file`/`edit_file`
+    were correctly refused. A read-only contract with a shell in it is not a
+    contract.
+    """
+    from core.services import run_autonomy_context as rac
+    from core.tools.autonomous_tool_policy import allowed_tools_for_origin, is_allowed
+    from core.tools.tool_scoping import is_tool_allowed
+
+    sæt = allowed_tools_for_origin("side-task-inspect")
+    assert "bash" not in sæt, "shell i inspect-konvolutten = ikke read-only"
+    assert "write_file" not in sæt
+    assert "edit_file" not in sæt
+    assert "read_file" in sæt, "en read-only opgave skal kunne laese"
+
+    # The difference to `local_write` is real — otherwise this test proves nothing.
+    assert "bash" in allowed_tools_for_origin("side-task-local_write")
+
+    tok = rac.set_autonomous(True)
+    up = rac.set_user_present(False)
+    try:
+        with rac.run_identity_scope("run-test", "side-task-inspect"):
+            # An allowed read passes.
+            assert is_allowed("read_file") is True
+            # A mutation is refused at the policy gate.
+            assert is_allowed("write_file") is False
+            assert is_allowed("edit_file") is False
+            assert is_allowed("bash") is False
+            # Delegation cannot bypass: `call_loaded_tool` is permitted, but
+            # the RESOLVED name is re-checked at the execution boundary.
+            assert is_allowed("call_loaded_tool") is True
+            assert is_tool_allowed(role="", scope="", name="write_file") is False
+            assert is_tool_allowed(role="", scope="", name="read_file") is True
+    finally:
+        rac.reset_user_present(up)
+        rac.reset_autonomous(tok)
+
+
+# ---------------------------------------------------------------------------
+# Delivery: the actual work result, without internal storage paths
+# ---------------------------------------------------------------------------
+
+
+@pytest.fixture()
+def opgave_lager(tmp_path, monkeypatch):
+    """Redirect BOTH the proposal store and the side-task store to tmp."""
+    prop = tmp_path / "nexus_proposals.json"
+    monkeypatch.setattr(nx, "_lager", lambda: prop)
+    monkeypatch.setattr(
+        "core.runtime.state_store._path",
+        lambda name: tmp_path / f"{name}.json",
+    )
+    return prop
+
+
+def test_task_status_viser_resultat_og_ikke_lagersti(opgave_lager, mandat) -> None:
+    """Point 3: a delivered result — not the mandate, and not a filesystem path."""
+    from core.services import side_tasks
+
+    forslag = nx.submit_proposal(mandat, title="Laes", prompt="Laes X")["proposal"]
+    nx.approve_proposal(
+        forslag["proposal_id"], approver="bjorn", expected_hash=forslag["payload_hash"]
+    )
+    ov = nx.hand_over(forslag["proposal_id"], actor="bjorn")
+    assert ov["status"] == "ok"
+    side_tasks.resolve(
+        ov["side_task_id"],
+        decision="completed",
+        bevis="laeste X og fandt Y",
+        lukket_af="jarvis",
+    )
+
+    st = nx.task_status(mandat, forslag["proposal_id"])
+    assert st["status"] == "ok"
+    assert st["task"]["bevis"] == "laeste X og fandt Y"
+    assert st["task"]["status"] == "completed"
+    assert st["task"]["lukket_af"], "hvem lukkede opgaven skal kunne laeses"
+
+    # No internal storage path anywhere in the collaborator's view.
+    raa = json.dumps(st, ensure_ascii=False)
+    assert "side_tasks.json" not in raa, f"lagersti laekket: {raa}"
+    assert "original" not in st["task"]["mandat"]
+

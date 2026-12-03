@@ -2677,7 +2677,7 @@ Generated from source. 10831/19634 functions/methods documented (55%). The list 
 - `scripts/mint_jarvisx_token.py` :: `main` (L52)
 - `scripts/model_catalogue_sweep.py` :: `main` (L36)
 - `scripts/navngiv_kode_sessioner.py` :: `main` (L27)
-- `scripts/nexus_probe_series.py` :: `main` (L29)
+- `scripts/nexus_probe_series.py` :: `main` (L28)
 - `scripts/normalize_sensory_sources.py` :: `main` (L59)
 - `scripts/nudge_well_cleanup.py` :: `clean_broend` (L64)
 - `scripts/nudge_well_cleanup.py` :: `clean_outbound` (L24)

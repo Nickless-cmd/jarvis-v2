@@ -60,7 +60,7 @@ _Run a sequential series of Nexus event probes against the LIVE system and write
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| function | `main` | `()` | — | [src](../../../scripts/nexus_probe_series.py#L29) |
+| function | `main` | `()` | — | [src](../../../scripts/nexus_probe_series.py#L28) |
 
 ## `scripts/normalize_sensory_sources.py`
 _Normalisér kilde-navnene i Sansernes Arkiv — én gang, med tør-kørsel først._

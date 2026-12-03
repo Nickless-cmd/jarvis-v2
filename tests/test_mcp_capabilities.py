@@ -29,7 +29,8 @@ def test_alle_vaerktoejer_er_deklarerede() -> None:
     stedet for læst. Nu tælles de to grupper hver for sig, så en ny flade
     kræver en bevidst beslutning om hvilken gruppe den hører til.
     """
-    kerne = {n for n in caps.TOOL_CAPABILITIES if not n.startswith("nexus_")}
+    gateway = {"central_discover", "central_read", "central_message"}
+    kerne = {n for n in caps.TOOL_CAPABILITIES if not n.startswith("nexus_") and n not in gateway}
     nexus = {n for n in caps.TOOL_CAPABILITIES if n.startswith("nexus_")}
     assert len(kerne) == 18, sorted(kerne)
     # Et LIGE-TAL på nexus-fladen er samme fælde som de 18 var: det brækker på
@@ -48,12 +49,33 @@ def test_alle_vaerktoejer_er_deklarerede() -> None:
         "nexus_events_status",
         "nexus_events_redeliver",
         "nexus_events_control",
+        "nexus_observability",
     }, sorted(nexus)
     assert "jarvis_central_command" in caps.TOOL_CAPABILITIES
     assert "jarvis_central_resolve" in caps.TOOL_CAPABILITIES
+    assert {name: caps.TOOL_CAPABILITIES[name] for name in gateway} == {
+        "central_discover": ("nexus.central.read", False),
+        "central_read": ("nexus.central.read", False),
+        "central_message": ("nexus.central.message", True),
+    }
 
 
-def test_praecis_fire_muterer() -> None:
+def test_nexus_central_capability_names_do_not_collide_with_any_household_role() -> None:
+    """Owner reaches them only through its wildcard; no named household grant may collide."""
+    from core.identity.household import VALID_ROLES
+
+    for role in VALID_ROLES:
+        held = caps.capabilities_for_role(role)
+        if role == "owner":
+            assert held == {"*"}
+            continue
+        assert "nexus.central.read" not in held
+        assert "nexus.central.message" not in held
+        for tool in ("central_discover", "central_read", "central_message"):
+            assert caps.authorize_tool(role, tool, f"house:{role}")[0] is False
+
+
+def test_praecis_fire_kernevaerktoejer_muterer_og_gateway_message_er_separat() -> None:
     """A2-fundet: den gamle test sagde tre og missede central_resolve.
 
     `jarvis_central_resolve` kalder `resolve_central_incidents` og ændrer
@@ -61,7 +83,7 @@ def test_praecis_fire_muterer() -> None:
     """
     muterende = {
         n for n, (_k, m) in caps.TOOL_CAPABILITIES.items()
-        if m and not n.startswith("nexus_")
+        if m and not n.startswith("nexus_") and n != "central_message"
     }
     assert muterende == {
         "jarvis_memory_write",
@@ -69,6 +91,7 @@ def test_praecis_fire_muterer() -> None:
         "jarvis_central_resolve",
         "jarvis_central_command",
     }
+    assert caps.TOOL_CAPABILITIES["central_message"] == ("nexus.central.message", True)
 
 
 def test_hver_mutation_har_en_skrivende_kapabilitet() -> None:
@@ -82,7 +105,7 @@ def test_hver_mutation_har_en_skrivende_kapabilitet() -> None:
         # `message.propose` (2/12-2026) er indbakke-skrivningen: ÉN række i Jarvis' indbakke, som
         # data fra en ekstern afsender — den kan ikke kræve handling, gate eller starte et run.
         assert kapabilitet.endswith(
-            (".write", ".command", ".run", ".submit", ".edit_own", ".approve", ".propose", ".emit")
+            (".write", ".command", ".run", ".submit", ".edit_own", ".approve", ".propose", ".emit", ".message")
         ), f"{navn} muterer men kræver {kapabilitet}"
 
 

@@ -1,12 +1,12 @@
 # Docstring coverage
 
-Generated from source. 10846/19655 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 10856/19702 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
 | Package | Documented | Functions | % |
 |---|---|---|---|
-| `apps.api.jarvis_api` | 54 | 64 | 84% |
+| `apps.api.jarvis_api` | 58 | 68 | 85% |
 | `apps.api.jarvis_api.middleware` | 15 | 26 | 57% |
 | `apps.api.jarvis_api.routes` | 775 | 1100 | 70% |
 | `apps.api.jarvis_api.schemas` | 0 | 0 | 0% |
@@ -28,7 +28,7 @@ Generated from source. 10846/19655 functions/methods documented (55%). The list 
 | `core.memory` | 55 | 142 | 38% |
 | `core.plugins` | 6 | 9 | 66% |
 | `core.runtime` | 950 | 1669 | 56% |
-| `core.services` | 7253 | 13288 | 54% |
+| `core.services` | 7259 | 13331 | 54% |
 | `core.services.decision_triggers` | 3 | 6 | 50% |
 | `core.services.nexus_events` | 43 | 88 | 48% |
 | `core.services.prompt_sections` | 152 | 235 | 64% |
@@ -46,11 +46,11 @@ Generated from source. 10846/19655 functions/methods documented (55%). The list 
 | `scripts.diagnostics` | 1 | 7 | 14% |
 | `scripts.pipelines` | 64 | 83 | 77% |
 
-## Undocumented public functions (2725)
+## Undocumented public functions (2729)
 
 - `apps/api/jarvis_api/app.py` :: `create_app` (L236)
-- `apps/api/jarvis_api/mcp_server.py` :: `CapabilityGate.on_call_tool` (L948)
-- `apps/api/jarvis_api/mcp_server.py` :: `CapabilityGate.on_read_resource` (L968)
+- `apps/api/jarvis_api/mcp_server.py` :: `CapabilityGate.on_call_tool` (L1019)
+- `apps/api/jarvis_api/mcp_server.py` :: `CapabilityGate.on_read_resource` (L1039)
 - `apps/api/jarvis_api/middleware/anthropic_auth.py` :: `invalidate_cache` (L40)
 - `apps/api/jarvis_api/middleware/api_connection_nerve.py` :: `ApiConnectionNerveMiddleware.dispatch` (L34)
 - `apps/api/jarvis_api/middleware/internal_discord.py` :: `dispatch` (L33)
@@ -1543,6 +1543,9 @@ Generated from source. 10846/19655 functions/methods documented (55%). The list 
 - `core/services/nerve_registry.py` :: `NerveManifest.to_dict` (L139)
 - `core/services/nerve_registry.py` :: `is_registered` (L313)
 - `core/services/nerve_registry.py` :: `loader` (L704)
+- `core/services/nexus_central_gateway.py` :: `discover` (L184)
+- `core/services/nexus_central_gateway.py` :: `message` (L217)
+- `core/services/nexus_central_gateway.py` :: `read` (L193)
 - `core/services/nexus_events/catalog.py` :: `EventDef.as_listing` (L36)
 - `core/services/nexus_events/catalog.py` :: `canonical` (L108)
 - `core/services/nexus_events/catalog.py` :: `definition` (L112)
@@ -1559,6 +1562,7 @@ Generated from source. 10846/19655 functions/methods documented (55%). The list 
 - `core/services/nexus_events/subscriptions.py` :: `subscription_id` (L69)
 - `core/services/nexus_events/trace.py` :: `trace` (L30)
 - `core/services/nexus_inbox.py` :: `InboxError.as_dict` (L71)
+- `core/services/nexus_observability.py` :: `SourceResult.ok` (L62)
 - `core/services/non_visible_lane_execution.py` :: `cheap_lane_execution_truth` (L36)
 - `core/services/non_visible_lane_execution.py` :: `coding_lane_execution_truth` (L419)
 - `core/services/non_visible_lane_execution.py` :: `execute_coding_lane` (L450)

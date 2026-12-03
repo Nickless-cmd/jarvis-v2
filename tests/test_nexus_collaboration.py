@@ -46,7 +46,8 @@ def test_aktivt_mandat_giver_praecis_den_deklarerede_adgang(mandat) -> None:
     assert mandat["delegation"] == "none"
     assert mandat["max_side_effect"] == "none"
     assert "proposal.submit" in mandat["capabilities"]
-    assert "central.read" in mandat["capabilities"]
+    assert "central.read" not in mandat["capabilities"]
+    assert "nexus.central.read" in mandat["capabilities"]
 
 
 def test_ukendt_principal_afvises() -> None:
@@ -98,6 +99,15 @@ def test_ekstern_principal_kan_ikke_anvende_privilegerede_vaerktoejer(mandat) ->
         "jarvis_central_command",
         "jarvis_central_resolve",
     ):
+        tilladt, _grund = caps.authorize_tool("external_peer", navn, CHATGPT)
+        assert tilladt is False, navn
+
+
+def test_ekstern_principal_kan_ikke_omgaa_gatewayen_via_de_gamle_central_read_tools(mandat) -> None:
+    from core.services import mcp_capabilities as caps
+
+    for navn in ("jarvis_central_status", "jarvis_central_diagnostics",
+                 "jarvis_central_timeseries", "jarvis_central_nerve", "jarvis_central_shadow"):
         tilladt, _grund = caps.authorize_tool("external_peer", navn, CHATGPT)
         assert tilladt is False, navn
 
@@ -546,6 +556,14 @@ def test_rolle_external_peer_tildeler_intet() -> None:
     # Even the capability the surface needs is refused on the ROLE alone.
     tilladt, _grund = caps.authorize_tool("external_peer", "nexus_proposals", "external:ukendt")
     assert tilladt is False
+
+
+def test_central_gateway_capabilities_are_explicitly_held_by_the_active_nexus_principal() -> None:
+    mandat = nx.resolve_external(CHATGPT)
+    assert mandat is not None
+    assert {"nexus.central.read", "nexus.central.message"} <= set(mandat["capabilities"])
+    assert "nexus.central.read" in nx.EXTERNAL_CAPABILITIES
+    assert "nexus.central.message" in nx.EXTERNAL_CAPABILITIES
 
 
 def test_overdragelse_bevarer_hele_mandatet_uden_trunkering(butik, mandat) -> None:

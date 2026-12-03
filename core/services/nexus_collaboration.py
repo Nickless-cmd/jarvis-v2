@@ -54,7 +54,6 @@ _LAAS_DYBDE = threading.local()
 #: silently, so a typo cannot look like a grant.
 EXTERNAL_CAPABILITIES: frozenset[str] = frozenset(
     {
-        "central.read",
         "runtime.read",
         "evidence.read",
         "workforce.read",
@@ -67,6 +66,8 @@ EXTERNAL_CAPABILITIES: frozenset[str] = frozenset(
         "proposal.edit_own",
         "message.propose",
         "review.propose",
+        "nexus.central.read",
+        "nexus.central.message",
         # 2/12-2026: receive signed MCP Events webhooks (`events/subscribe`). Separate from `collaboration.read`
         # on purpose: knowing a thing exists is not the same as being woken by it, and a wake is an effect.
         "events.subscribe",
@@ -81,6 +82,7 @@ FORBIDDEN_FOR_EXTERNAL: frozenset[str] = frozenset(
         "chat.run",
         "memory.write",
         "central.command",
+        "central.read",
         "central.resolve",
         "events.write",
         "agent.spawn",
@@ -101,7 +103,6 @@ EXTERNAL_PRINCIPALS: dict[str, dict[str, Any]] = {
         "display_name": "ChatGPT",
         "state": "active",
         "capabilities": (
-            "central.read",
             "runtime.read",
             "evidence.read",
             "workforce.read",
@@ -114,6 +115,8 @@ EXTERNAL_PRINCIPALS: dict[str, dict[str, Any]] = {
             "proposal.edit_own",
             "message.propose",
             "review.propose",
+            "nexus.central.read",
+            "nexus.central.message",
             "events.subscribe",
         ),
         "max_side_effect": "none",

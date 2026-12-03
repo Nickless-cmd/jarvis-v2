@@ -165,11 +165,23 @@ and a registration failure is kept as `delivery_failed` and completed by the ret
 **Deviation from "reuse the existing inbox" for the dedicated Nexus inbox (Jarvis -> ChatGPT):** the existing inbox is a user-keyed provenance
 ledger and cannot address an external principal; that direction stays a Phase C item.
 
-## 10. Recorded, not built
+## 10. Central gateway built (3/12-2026; deployment not measured here)
 
-The Central gateway (`central_discover`, `central_read`, `central_message`) and the Nexus observability surface, per
-`docs/superpowers/plans/2026-12-03-nexus-addendum-central-gateway-and-events.md`. Reuse the 20 `/central` read surfaces; never forward
-`/central/command` or an owner token.
+`central_discover`, `central_read` and `central_message` are additive tools on the narrow `/nexus` FastMCP surface. The gateway has a
+closed catalog of 31 named areas backed by the existing Central/Mission-Control projection builders; it performs no HTTP forwarding,
+accepts no caller-selected module/function/URL/arguments, and never exposes `/central/command` or an owner token. Unknown areas fail
+closed and publish `nexus.central_denied`. Projection output is recursively reduced before return: credentials, secrets, bearer/API
+tokens, callback/network locations, filesystem paths and user-identifying/private-content fields are removed.
+
+The capability names are `nexus.central.read` and `nexus.central.message`. The old broad `central.read` grant was removed from external
+mandates and is explicitly forbidden there, so an external token cannot bypass the gateway through the house MCP Central tools.
+Household-role tests cover every role; only owner's wildcard and an active Nexus principal mandate can reach the new tools.
+
+`central_message` delegates to the existing `nexus_inbox.post_to_jarvis` path. It therefore keeps verified principal, provenance,
+lineage, idempotency, rate limits and private body storage, remains `kildetype=nexus`, never carries `kraever_handling`, and cannot
+dispatch/start a run. Focused Nexus/MCP verification at implementation time: 169 passed. A live all-projection smoke was not valid in
+the isolated worktree because existing projection builders attempted maintenance/audit writes to the read-only runtime state; real
+deployment projection execution remains to be measured.
 
 ## 11. GPT's second review (`a577d1f66`): four static observations, MEASURED first, then fixed (3/12-2026)
 

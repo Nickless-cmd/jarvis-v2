@@ -80,6 +80,38 @@ def test_the_surface_holds_exactly_the_external_nexus_tools_and_neither_the_owne
     assert "nexus_hand_over" not in listed and not [n for n in listed if n.startswith("jarvis_")]
 
 
+def test_central_gateway_tools_are_on_the_narrow_surface_and_use_one_area_per_read(monkeypatch):
+    from core.services import nexus_central_gateway as gateway
+
+    monkeypatch.setattr(gateway, "AREAS", {
+        "health": gateway.Area("Health", lambda: {"status": "green"}),
+        "cost": gateway.Area("Cost", lambda: {"usd": 1.25}),
+    })
+    (init, discovered, read, unknown), = run([_session_step([
+        ("tools/call", {"name": "central_discover", "arguments": {}}),
+        ("tools/call", {"name": "central_read", "arguments": {"area": "health"}}),
+        ("tools/call", {"name": "central_read", "arguments": {"area": "command"}}),
+    ])])
+    assert _message(init)["result"]
+    assert json.loads(_tool_text(discovered)) == {"status": "ok", "areas": [
+        {"name": "cost", "description": "Cost"}, {"name": "health", "description": "Health"}]}
+    assert json.loads(_tool_text(read)) == {
+        "status": "ok", "area": "health", "projection": {"status": "green"}}
+    assert json.loads(_tool_text(unknown))["code"] == "UNKNOWN_AREA"
+
+
+def test_central_discover_shows_nothing_when_the_verified_principals_mandate_is_narrowed(monkeypatch):
+    real = nx.resolve_external
+    monkeypatch.setattr(nx, "resolve_external", lambda uid: (
+        {**real(uid), "capabilities": ("collaboration.read",)} if real(uid) else None))
+    (_init, denied), = run([_session_step([
+        ("tools/call", {"name": "central_discover", "arguments": {}}),
+    ])])
+    answer = _message(denied)
+    assert "result" not in answer or answer["result"].get("isError") is True
+    assert "ikke autoriseret" in json.dumps(answer, ensure_ascii=False).lower()
+
+
 def test_every_tool_on_the_surface_has_a_declared_contract_and_none_needs_an_owner_only_capability():
     for name in nexus_surface.NEXUS_TOOLS:
         capability, _mutates = caps.TOOL_CAPABILITIES[name]                  # a tool without a contract would be dead behind the gate
@@ -131,7 +163,10 @@ def test_the_capability_gate_still_judges_every_tool_call_on_the_narrow_surface(
 
 # ------------------------------------------------------------------------------------ who may reach it
 
-@pytest.mark.parametrize("uid, role", [("", ""), ("bjorn", "owner"), ("member-1", "member"), ("external:unregistered", "external_peer")])
+@pytest.mark.parametrize("uid, role", [
+    ("", ""), ("bjorn", "owner"), ("partner-1", "partner"), ("member-1", "member"),
+    ("guest-1", "guest"), ("external:unregistered", "external_peer"),
+])
 def test_every_principal_that_is_not_a_registered_external_nexus_principal_is_refused_including_the_owner(uid, role):
     seen = []
     original = bus.event_bus.publish

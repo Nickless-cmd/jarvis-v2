@@ -1,0 +1,144 @@
+"""Security and data-contract tests for the Nexus -> Central gateway."""
+from __future__ import annotations
+
+from core.eventbus import bus
+from core.services import nexus_central_gateway as gateway
+
+
+def mandate(*caps: str) -> dict:
+    return {"principal_id": "external:test", "capabilities": caps}
+
+
+def test_discover_lists_only_areas_for_a_principal_with_the_nexus_central_read_mandate(monkeypatch):
+    monkeypatch.setattr(gateway, "AREAS", {
+        "health": gateway.Area("Current health", lambda: {"ok": True}),
+        "cost": gateway.Area("Cost telemetry", lambda: {"usd": 1}),
+    })
+    denied = gateway.discover(mandate("central.read"))
+    assert denied == {"status": "error", "code": "DENIED", "error": "missing capability nexus.central.read"}
+
+    found = gateway.discover(mandate(gateway.READ_CAPABILITY))
+    assert found == {"status": "ok", "areas": [
+        {"name": "cost", "description": "Cost telemetry"},
+        {"name": "health", "description": "Current health"},
+    ]}
+
+
+def test_production_catalog_covers_the_requested_central_domains():
+    names = {item["name"] for item in gateway.discover(mandate(gateway.READ_CAPABILITY))["areas"]}
+    assert {
+        "realtime", "diagnostics", "timeseries", "providers", "cost", "connections",
+        "agents", "agent-work", "runs", "council", "cheap-lane", "cheap-lane-history",
+        "mind", "memory", "tool-infrastructure", "infrastructure", "relations", "self-dream",
+        "inner", "daemons", "central-cognition",
+    } <= names
+
+
+def test_read_accepts_one_exact_catalog_area_and_unknown_area_fails_closed_with_an_audit_line(monkeypatch):
+    called = []
+    monkeypatch.setattr(gateway, "AREAS", {"health": gateway.Area("Health", lambda: called.append(True) or {"ok": True})})
+    seen = []
+    monkeypatch.setattr(bus.event_bus, "publish", lambda kind, payload, *a, **k: seen.append((kind, payload)))
+
+    assert gateway.read(mandate(gateway.READ_CAPABILITY), "health") == {
+        "status": "ok", "area": "health", "projection": {"ok": True}}
+    assert called == [True]
+
+    refused = gateway.read(mandate(gateway.READ_CAPABILITY), "../command?token=secret")
+    assert refused == {"status": "error", "code": "UNKNOWN_AREA", "error": "unknown Central area"}
+    assert called == [True]
+    assert seen[-1] == ("nexus.central_denied", {"code": "UNKNOWN_AREA", "area": "commandtokensecret"})
+
+
+def test_read_removes_nested_secrets_callback_locations_paths_and_private_user_content(monkeypatch):
+    raw = {
+        "ok": True,
+        "tokens_in": 1234,
+        "api_token": "sk-live-do-not-leak",
+        "nested": {
+            "callback_url": "https://callback.invalid/private",
+            "output_sti": "/home/bjorn/private.txt",
+            "user_id": "household-member",
+            "message": "private conversation text",
+            "safe": [1, {"credential": "abc", "state": "green"}],
+        },
+        "suspicious_value": "Bearer abcdef",
+        "contact_hint": "person@example.com",
+        "network_hint": "192.0.2.44",
+    }
+    monkeypatch.setattr(gateway, "AREAS", {"health": gateway.Area("Health", lambda: raw)})
+
+    result = gateway.read(mandate(gateway.READ_CAPABILITY), "health")
+    assert result == {"status": "ok", "area": "health", "projection": {
+        "ok": True,
+        "tokens_in": 1234,
+        "nested": {"safe": [1, {"state": "green"}]},
+        "suspicious_value": "[redacted]",
+        "contact_hint": "[redacted]",
+        "network_hint": "[redacted]",
+    }}
+    rendered = repr(result)
+    for forbidden in ("sk-live", "callback.invalid", "/home/bjorn", "household-member", "private conversation",
+                      "person@example.com", "192.0.2.44"):
+        assert forbidden not in rendered
+
+
+def test_projection_failure_is_fail_closed_audited_and_does_not_expose_exception_text(monkeypatch):
+    def broken():
+        raise RuntimeError("credential at /home/bjorn/.secret")
+
+    monkeypatch.setattr(gateway, "AREAS", {"health": gateway.Area("Health", broken)})
+    seen = []
+    monkeypatch.setattr(bus.event_bus, "publish", lambda kind, payload, *a, **k: seen.append((kind, payload)))
+    result = gateway.read(mandate(gateway.READ_CAPABILITY), "health")
+    assert result == {"status": "error", "code": "PROJECTION_FAILED", "error": "Central projection unavailable"}
+    assert seen[-1] == ("nexus.central_denied", {"code": "PROJECTION_FAILED", "area": "health"})
+    assert "/home/" not in repr(result) and "credential" not in repr(result)
+
+
+def test_message_requires_the_new_capability_and_delegates_to_the_existing_external_contribution_path(monkeypatch):
+    calls = []
+
+    def fake_post(effective, **fields):
+        calls.append((effective, fields))
+        return {"status": "ok", "message_id": "nxm_1", "processing_status": "pending"}
+
+    monkeypatch.setattr(gateway.nexus_inbox, "post_to_jarvis", fake_post)
+    fields = dict(contribution_kind="observation", summary="Latency rose", body="Measured at 2s",
+                  idempotency_key="obs-1", thread_id="thr-1", reply_to="nxm_0",
+                  task_id="task-1", run_id="run-1", assignment_id="asg-1",
+                  evidence_refs=["metric:latency"], correlation_id="cor-1")
+    assert gateway.message(mandate("message.propose"), **fields)["code"] == "DENIED"
+
+    result = gateway.message(mandate(gateway.MESSAGE_CAPABILITY), **fields)
+    assert result == {"status": "ok", "message_id": "nxm_1", "processing_status": "pending",
+                      "contribution_kind": "observation"}
+    effective, posted = calls[0]
+    assert effective["principal_id"] == "external:test"
+    assert "message.propose" in effective["capabilities"]
+    assert posted == {
+        "message_type": "evidence", "summary": "Latency rose", "body": "Measured at 2s", "priority": "normal",
+        "thread_id": "thr-1", "reply_to": "nxm_0", "task_id": "task-1", "run_id": "run-1",
+        "assignment_id": "asg-1", "evidence_refs": ["metric:latency", "nexus-central-kind:observation"],
+        "idempotency_key": "obs-1", "correlation_id": "cor-1",
+    }
+
+
+def test_message_refuses_kinds_that_could_be_commands_or_approvals(monkeypatch):
+    called = []
+    monkeypatch.setattr(gateway.nexus_inbox, "post_to_jarvis", lambda *a, **k: called.append(True))
+    for kind in ("command", "directive", "approval", "", "unknown"):
+        result = gateway.message(mandate(gateway.MESSAGE_CAPABILITY), contribution_kind=kind,
+                                 summary="x", idempotency_key="k")
+        assert result["code"] == "INVALID_KIND"
+    assert called == []
+
+
+def test_message_rejects_malformed_or_full_evidence_lists_before_delegation(monkeypatch):
+    called = []
+    monkeypatch.setattr(gateway.nexus_inbox, "post_to_jarvis", lambda *a, **k: called.append(True))
+    for refs in ("not-a-list", ["ref"] * 20):
+        result = gateway.message(mandate(gateway.MESSAGE_CAPABILITY), contribution_kind="finding",
+                                 summary="x", idempotency_key="k", evidence_refs=refs)
+        assert result["code"] == "INVALID_FIELD"
+    assert called == []

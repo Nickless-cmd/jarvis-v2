@@ -79,6 +79,11 @@ TOOL_CAPABILITIES: Final[dict[str, tuple[str, bool]]] = {
     # caller's own messages; the object boundary lives in the service because a capability cannot name an object.
     "nexus_inbox_post": ("message.propose", True),
     "nexus_inbox_status": ("collaboration.read", False),
+    # Nexus -> Central gateway. Namespaced capabilities are deliberate: the old
+    # `central.read` is held by household roles and must never authorize this surface.
+    "central_discover": ("nexus.central.read", False),
+    "central_read": ("nexus.central.read", False),
+    "central_message": ("nexus.central.message", True),
     # ── Nexus Events, OWNER-ONLY (3/12-2026). No external mandate can hold these (the closed `EXTERNAL_CAPABILITIES` does not contain
     # them) and NO other role does either: only the owner role (`*`) reaches them. The names are `nexus.events.*` on purpose.
     # The first version reused `events.read`, which `member` and `partner` ALREADY hold for the house event stream, so a household
@@ -90,6 +95,9 @@ TOOL_CAPABILITIES: Final[dict[str, tuple[str, bool]]] = {
     # Redelivery and the delivery pause are producer-side controls of the same family: the emit capability, write.
     "nexus_events_redeliver": ("nexus.events.emit", True),
     "nexus_events_control": ("nexus.events.emit", True),
+    # Full Nexus observability projection (3/12-2026 addendum): read-only, OWNER-ONLY. Own capability name so no other
+    # role (`member`/`partner`/`guest`/`external_peer`) can inherit it.
+    "nexus_observability": ("nexus.observability.read", False),
 }
 
 # ── resource → kapabilitet ───────────────────────────────────────────────

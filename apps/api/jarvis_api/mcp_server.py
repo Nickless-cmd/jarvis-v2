@@ -594,6 +594,63 @@ def _nexus_mandat():
 
 
 @mcp.tool
+def central_discover() -> str:
+    """List the named Central read areas allowed by your active Nexus mandate.
+
+    The list is an explicit server-side catalog. It contains no commands, owner
+    mutations, arbitrary URLs, callback locations, credentials, or user-private areas.
+    """
+    from core.services import nexus_central_gateway as gateway
+
+    return json.dumps(gateway.discover(_nexus_mandat()), ensure_ascii=False, indent=2)
+
+
+@mcp.tool
+def central_read(area: str) -> str:
+    """Read exactly one area returned by `central_discover`.
+
+    The exact area name is selected from a closed catalog; it is not a URL, route,
+    file path, module name, or command. Sensitive fields are removed server-side.
+    """
+    from core.services import nexus_central_gateway as gateway
+
+    return json.dumps(gateway.read(_nexus_mandat(), area), ensure_ascii=False, indent=2, default=str)
+
+
+@mcp.tool
+def central_message(
+    contribution_kind: str,
+    summary: str,
+    idempotency_key: str,
+    body: str = "",
+    priority: str = "normal",
+    thread_id: str = "",
+    reply_to: str = "",
+    task_id: str = "",
+    run_id: str = "",
+    assignment_id: str = "",
+    evidence_refs: list[str] | None = None,
+    correlation_id: str = "",
+) -> str:
+    """Deliver a message, observation, finding or proposal as external DATA.
+
+    This is never a command, directive or approval. The verified Nexus principal
+    supplies attribution; lineage fields relate the contribution to prior work.
+    It uses Jarvis' existing inbox and cannot demand action or start a run.
+    """
+    from core.services import nexus_central_gateway as gateway
+
+    result = gateway.message(
+        _nexus_mandat(), contribution_kind=contribution_kind, summary=summary,
+        idempotency_key=idempotency_key, body=body, priority=priority,
+        thread_id=thread_id, reply_to=reply_to, task_id=task_id, run_id=run_id,
+        assignment_id=assignment_id, evidence_refs=evidence_refs,
+        correlation_id=correlation_id,
+    )
+    return json.dumps(result, ensure_ascii=False, indent=2, default=str)
+
+
+@mcp.tool
 def nexus_inbox_post(
     message_type: str,
     summary: str,
@@ -686,6 +743,20 @@ def nexus_events_status(correlation_id: str = "", event_id: str = "") -> str:
         out["trace"] = trace(correlation_id)
     if event_id.strip():
         out["event_rows"] = outbox.rows_for_event(event_id.strip())  # the full per-attempt log, for the idempotency and recovery reports
+    return json.dumps(out, ensure_ascii=False, indent=2, default=str)
+
+
+@mcp.tool
+def nexus_observability(correlation_id: str = "", principal_id: str = "", limit: int = 20) -> str:
+    """OWNER ONLY (read-only). Full Nexus observability projection from existing stores: participants and connection
+    status; active/expired/revoked subscriptions and lifecycle journal; event production, delivery, retry, suppression
+    and dead letters; wake latency and correlated answers across the 7 explicit stages
+    (produced -> queued -> delivered -> accepted -> woken -> processed -> answered — HTTP 200 never sets woken=true);
+    mandate denials and delivery errors; per-participant activity and resource usage. Never exposes secrets, tokens or
+    callback paths."""
+    from core.services import nexus_observability as nx_obs
+
+    out = nx_obs.snapshot(correlation_id=correlation_id, principal_id=principal_id, limit=limit)
     return json.dumps(out, ensure_ascii=False, indent=2, default=str)
 
 

@@ -184,6 +184,30 @@ def test_the_mcp_tools_use_the_verified_principal_and_nothing_the_caller_claims(
     assert json.loads(mcp_server.nexus_inbox_post(message_type="finding", summary="F", idempotency_key="tool-2"))["code"] == "not_authorized"
 
 
+def test_central_message_lands_as_an_external_contribution_with_principal_provenance_and_lineage_and_cannot_start_a_run(nexus):
+    from core.services import nexus_central_gateway as gateway
+
+    out = gateway.message(
+        mandate(), contribution_kind="finding", summary="Lease finding", body="Measured evidence",
+        idempotency_key="central-finding-1", thread_id="thread-1", reply_to="prior-1",
+        task_id="task-1", run_id="run-1", assignment_id="asg-1",
+        evidence_refs=["measurement:lease"], correlation_id="cor-1",
+    )
+    assert out["status"] == "ok" and out["contribution_kind"] == "finding"
+    stored = state_store.load_json("nexus_messages", {})[out["message_id"]]
+    assert stored["sender_principal"] == "external:chatgpt"
+    assert stored["recipient_principal"] == "jarvis"
+    assert (stored["thread_id"], stored["reply_to"], stored["task_id"], stored["run_id"],
+            stored["assignment_id"], stored["correlation_id"]) == (
+                "thread-1", "prior-1", "task-1", "run-1", "asg-1", "cor-1")
+    assert stored["evidence_refs"] == ["measurement:lease", "nexus-central-kind:finding"]
+    inbox_row = row(out["message_id"])
+    assert inbox_row["kildetype"] == "nexus"
+    assert inbox_row["verificeret_ejer"] == "ukendt"
+    assert not inbox_row["kraever_handling"]
+    assert not inbox_state.kan_dispatch(inbox_row["kildetype"])
+
+
 # ------------------------------------------------------------ crash consistency: index, body file, inbox row
 # Measured 3/12-2026: with the index saved last, a crash after the SQLite registration and before the index save made the
 # retry create a SECOND message (two files, two rows in Jarvis' inbox).

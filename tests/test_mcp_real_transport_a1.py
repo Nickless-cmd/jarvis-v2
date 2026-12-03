@@ -280,6 +280,11 @@ def test_praecis_fire_vaerktoejer_muterer(_isoleret_mcp):
         # En TREDJE klasse (2/12-2026): ChatGPT -> Jarvis' indbakke. Én række som DATA fra en ekstern
         # afsender (ukendt ejer: kan ikke kræve handling, gate eller starte et run) og en fil.
         "nexus_inbox_post",
+        # Nexus -> Central gateway (3/12-2026). `central_message` skriver UDELUKKENDE gennem
+        # `nexus_inbox.post_to_jarvis` — samme klasse som `nexus_inbox_post`: én række DATA fra en
+        # ekstern afsender, ingen operationel virkning. Den kan ikke røre beslutninger, mål, identitet
+        # eller direktiver (verificeret: gatewayen har ingen anden skrivevej).
+        "central_message",
         # OWNER-ONLY event producer (3/12-2026): no external mandate can hold `events.emit`.
         "nexus_events_emit_probe",
         "nexus_events_redeliver",

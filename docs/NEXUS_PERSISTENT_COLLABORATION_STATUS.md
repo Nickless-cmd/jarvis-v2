@@ -226,3 +226,19 @@ The audit trail (`nexus.events_call`) shows **`events/list` called by OpenAI's c
 off) and asked for the list. This is the first proof that the transport carries `events/*` from OpenAI. In the same attempt the client no longer called the stale sandbox tool (no gate refusal), so its tool list was refreshed.
 **Still no `events/subscribe`**: no subscription exists. Whether Work will subscribe, and with what callback, is decided by the conversation, not by us. The surface now logs one line per request (method, id, principal, and for `tools/call`
 the tool name only; never arguments), because the HTTP access log could not show what a client did between requests.
+
+## 15. The first real subscription and the first delivered probe (3/12-2026, observed; CET)
+
+| time | what | stage |
+|---|---|---|
+| 07:02:35-37 | OpenAI (Dot / Work) `initialize` + **`events/subscribe`** for `nexus.message.created` through the private tunnel; our handshake to `connectors.api.openai.com` completed; subscription stored, valid 24 h | subscribed, **callback verified** |
+| 07:03:53 | owner tool `nexus_events_emit_probe` (correlation `probe-foerste-vaekning-20261203-070353`), through `/mcp` with a short-lived owner token | produced, queued |
+| 07:03:54 | dispatcher (runtime process) delivered the signed webhook; the callback answered **HTTP 200** (0.79 s after production) | delivered / **accepted** |
+| 07:04:16 | OpenAI sent **`events/unsubscribe`** (22 s after the accepted delivery); the subscription is gone | **not explained** |
+| — | no `tools/call`, no `nexus_inbox_post`, no correlated reply | **answered: no** |
+
+**Proven:** the transport carries `events/list` and `events/subscribe` from OpenAI; the signed handshake against OpenAI's callback works from CT105; a signed webhook is accepted (200) by OpenAI.
+**Not proven:** that a Work conversation woke (the trace reports `woken: unknown` on purpose) and that a correlated reply came back.
+**Open reading, NOT a conclusion:** an unsubscribe 22 s after an accepted delivery is consistent with an event-triggered task that fires once and cleans up, and equally consistent with the platform dropping a subscription for another reason.
+Hypotheses to test, none tested: (a) a one-shot trigger, so a persistent subscription needs to be requested as one; (b) the woken run had no way to call the write tool `nexus_inbox_post` (an approval step an unattended run cannot give); (c) the run happened but replied somewhere else.
+Surface log lines per request (method, principal, tool name) made this timeline readable; without them the HTTP access log shows only statuses.

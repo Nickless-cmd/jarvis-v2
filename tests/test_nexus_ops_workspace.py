@@ -41,7 +41,9 @@ EXPECTED_IDS = {
     "workspace.patch_proposal",
     "workspace.snapshot",
 }
-IMPLEMENTED_IDS = EXPECTED_IDS - {"workspace.snapshot"}
+# 3/12-2026: `workspace.snapshot` moved from `declared` to `tested` when the redacted
+# `git archive` export replaced the raw-object worktree path, so all nine are built.
+IMPLEMENTED_IDS = EXPECTED_IDS
 
 
 def _mandate(principal_id: str, *caps: str, state: str = "active") -> dict[str, Any]:
@@ -747,7 +749,7 @@ def test_special_files_fifo_and_nested_env_segments_are_rejected(isolated_root: 
     assert exc.value.code == "DENIED"
 
 
-def test_gateway_execute_maps_refusals_and_declared_snapshot(isolated_root: Path) -> None:
+def test_gateway_execute_maps_refusals_and_the_snapshot_capability(isolated_root: Path) -> None:
     from core.services import nexus_operations
 
     m = _full_mandate()
@@ -759,8 +761,18 @@ def test_gateway_execute_maps_refusals_and_declared_snapshot(isolated_root: Path
     assert refused["status"] == "error"
     assert refused["code"] == "DENIED"
 
-    not_impl = nexus_operations._execute(
+    # `_full_mandate()` deliberately does not carry `nexus.workspace.snapshot`: the
+    # capability is granted per principal, not implied by read/write/run.
+    denied = nexus_operations._execute(
         ops.OPERATIONS["workspace.snapshot"], m, {"workspace_id": "gw-check", "base_revision": "HEAD"}
     )
+    assert denied["status"] == "error"
+    assert denied["code"] == "DENIED"
+
+    # A genuinely declared operation still maps to NOT_IMPLEMENTED, so the mapping
+    # stays honest for whatever has no handler behind it.
+    declared = [op for op in nexus_operations.OPERATIONS.values() if op.status == "declared"]
+    assert declared, "registry must keep at least one declared operation for this check"
+    not_impl = nexus_operations._execute(declared[0], m, {})
     assert not_impl["status"] == "error"
     assert not_impl["code"] == "NOT_IMPLEMENTED"

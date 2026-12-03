@@ -73,6 +73,7 @@ import signal
 import stat
 import subprocess
 import sys
+import tarfile
 import time
 import uuid
 from datetime import UTC, datetime
@@ -1030,6 +1031,212 @@ def workspace_patch_proposal(mandate: dict[str, Any] | None, params: dict[str, A
 
 
 # ── Closed operation registry slice ───────────────────────────────────────
+# ── Repository snapshot (§14, owner-authorised redacted export) ────────────
+# A snapshot is a different object class than a working file: it is a whole
+# repository tree pinned to ONE commit, so it does not count against the
+# principal's working-file quota. It carries its own, tighter caps instead.
+SNAPSHOT_DIRNAME = "snapshots"
+MAX_SNAPSHOT_FILES = 2_000
+MAX_SNAPSHOT_BYTES = 32 * 1024 * 1024
+SNAPSHOT_GIT_TIMEOUT_S = 120
+_SNAPSHOT_REFUSED_SUFFIXES = (
+    ".pem", ".key", ".p12", ".pfx", ".jks", ".keystore", ".enc", ".age", ".gpg",
+    ".kdbx", ".sqlite", ".db", ".pcap", ".ovpn", ".ppk",
+)
+_SNAPSHOT_REFUSED_BASENAMES = frozenset({
+    ".netrc", ".pgpass", ".htpasswd", "id_rsa", "id_ed25519", "id_ecdsa", "id_dsa",
+})
+_SNAPSHOT_BINARY_PROBE = 8192
+
+
+def _is_snapshot_refused_path(rel_posix: str) -> bool:
+    """Credential-bearing filenames never enter a snapshot, whatever their content."""
+    lowered = rel_posix.lower()
+    base = lowered.rsplit("/", 1)[-1]
+    if base.startswith(".env") or base in _SNAPSHOT_REFUSED_BASENAMES:
+        return True
+    return lowered.endswith(_SNAPSHOT_REFUSED_SUFFIXES)
+
+
+def _snapshot_member_path(name: str) -> PurePosixPath:
+    """Validate one ``git archive`` member name; refuse anything that could escape the root."""
+    if not name or "\x00" in name or "\\" in name:
+        raise OperationRefused("invalid snapshot member name", code="DENIED")
+    cleaned = name.strip()
+    if cleaned.startswith("/"):
+        raise OperationRefused("absolute paths are forbidden in snapshots", code="DENIED")
+    parts = [seg for seg in cleaned.split("/") if seg not in ("", ".")]
+    if not parts:
+        raise OperationRefused("empty snapshot member name", code="DENIED")
+    for seg in parts:
+        if seg == "..":
+            raise OperationRefused("path traversal ('..') is forbidden in snapshots", code="DENIED")
+        if seg.lower() == ".git":
+            raise OperationRefused("'.git' paths are forbidden in snapshots", code="DENIED")
+    if len(parts) > MAX_LIST_DEPTH + 6:
+        raise OperationRefused("snapshot path too deep", code="LIMIT_EXCEEDED")
+    return PurePosixPath(*parts)
+
+
+def _resolve_repository_commit(revision: str) -> str:
+    """Resolve ``revision`` to a full commit SHA in the authoritative repo (read-only).
+
+    ``--end-of-options`` keeps a caller-supplied revision from being read as a
+    git flag, and the ``^{commit}`` peel refuses tags, blobs and trees so only a
+    commit can ever be exported.
+    """
+    repo = REPOSITORY_ROOT
+    if not (repo / ".git").exists():
+        raise OperationRefused("authoritative repository not available", code="UNAVAILABLE")
+    try:
+        proc = subprocess.run(
+            ["git", "-C", str(repo), "rev-parse", "--verify", "--end-of-options", f"{revision}^{{commit}}"],
+            capture_output=True, timeout=SNAPSHOT_GIT_TIMEOUT_S, check=False,
+        )
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        raise OperationRefused("could not resolve base_revision", code="UNAVAILABLE") from exc
+    sha = proc.stdout.decode("utf-8", "replace").strip()
+    if proc.returncode != 0 or not re.fullmatch(r"[0-9a-f]{40}", sha):
+        raise OperationRefused("base_revision does not resolve to a commit", code="INVALID_PARAMS")
+    return sha
+
+
+def _export_snapshot(ws_root: Path, *, commit: str) -> dict[str, Any]:
+    """Stream ``git archive`` for ``commit`` into the workspace, filtered and redacted."""
+    snap_rel = PurePosixPath(SNAPSHOT_DIRNAME) / commit[:12]
+    snap_root = ws_root / SNAPSHOT_DIRNAME / commit[:12]
+    _ensure_parent_dirs(ws_root, snap_root / "MANIFEST.json")
+    if snap_root.is_symlink() or (snap_root.exists() and not snap_root.is_dir()):
+        raise OperationRefused("snapshot path is not a plain directory", code="DENIED")
+
+    proc = subprocess.Popen(
+        ["git", "-C", str(REPOSITORY_ROOT), "archive", "--format=tar", commit],
+        stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+    )
+    files: list[dict[str, Any]] = []
+    skipped: list[dict[str, str]] = []
+    redactions = 0
+    total_bytes = 0
+    tree_lines: list[str] = []
+    truncated = False
+    try:
+        with tarfile.open(fileobj=proc.stdout, mode="r|") as tar:
+            for member in tar:
+                if len(files) >= MAX_SNAPSHOT_FILES:
+                    truncated = True
+                    skipped.append({"path": "*", "reason": f"file cap {MAX_SNAPSHOT_FILES} reached"})
+                    break
+                if not member.isfile():
+                    continue
+                try:
+                    rel = _snapshot_member_path(member.name)
+                except OperationRefused:
+                    skipped.append({"path": member.name[:240], "reason": "unsafe path"})
+                    continue
+                rel_posix = rel.as_posix()
+                if _is_snapshot_refused_path(rel_posix):
+                    skipped.append({"path": rel_posix, "reason": "credential-style filename"})
+                    continue
+                if member.size > MAX_FILE_BYTES:
+                    skipped.append({"path": rel_posix, "reason": f"larger than {MAX_FILE_BYTES} bytes"})
+                    continue
+                handle = tar.extractfile(member)
+                if handle is None:
+                    skipped.append({"path": rel_posix, "reason": "unreadable member"})
+                    continue
+                raw = handle.read(MAX_FILE_BYTES + 1)
+                if len(raw) > MAX_FILE_BYTES:
+                    skipped.append({"path": rel_posix, "reason": f"larger than {MAX_FILE_BYTES} bytes"})
+                    continue
+                if b"\x00" in raw[:_SNAPSHOT_BINARY_PROBE]:
+                    skipped.append({"path": rel_posix, "reason": "binary content"})
+                    continue
+                text = raw.decode("utf-8", "replace")
+                # ``_redact_secrets`` joins ``splitlines()``, which drops the final
+                # terminator. A snapshot is meant to reproduce the commit, so the
+                # trailing newline is carried over instead of silently lost.
+                tail = text[len(text.rstrip("\n")):]
+                body_text = text[:len(text) - len(tail)]
+                redacted_body = _redact_secrets(body_text, max_chars=MAX_FILE_BYTES)
+                was_redacted = redacted_body != body_text
+                redacted = redacted_body + tail
+                if was_redacted:
+                    redactions += 1
+                data = redacted.encode("utf-8")
+                total_bytes += len(data)
+                if total_bytes > MAX_SNAPSHOT_BYTES:
+                    raise OperationRefused(
+                        f"snapshot exceeds {MAX_SNAPSHOT_BYTES} bytes", code="LIMIT_EXCEEDED")
+                target = snap_root / rel
+                _ensure_parent_dirs(ws_root, target)
+                _write_file_secure(ws_root, target, data, overwrite=True, enforce_quota=False)
+                digest = hashlib.sha256(data).hexdigest()
+                files.append({"path": rel_posix, "sha256": digest, "bytes": len(data),
+                              "redacted": was_redacted})
+                tree_lines.append(f"{digest}  {rel_posix}")
+    finally:
+        if proc.stdout is not None:
+            proc.stdout.close()
+        err = b""
+        if proc.stderr is not None:
+            err = proc.stderr.read() or b""
+            proc.stderr.close()
+        proc.wait(timeout=SNAPSHOT_GIT_TIMEOUT_S)
+
+    if proc.returncode != 0:
+        detail = err.decode("utf-8", "replace").strip()[:300]
+        raise OperationRefused(f"git archive failed ({proc.returncode}): {detail}".strip(), code="UNAVAILABLE")
+
+    tree_sha = hashlib.sha256("\n".join(sorted(tree_lines)).encode("utf-8")).hexdigest()
+    manifest: dict[str, Any] = {
+        "snapshot_id": f"snap-{commit[:12]}",
+        "base_commit": commit,
+        "created_at": _now_iso(),
+        "path": snap_rel.as_posix(),
+        "files": files,
+        "skipped": skipped,
+        "counts": {"included": len(files), "skipped": len(skipped), "redacted": redactions},
+        "total_bytes": total_bytes,
+        "tree_sha256": tree_sha,
+        "truncated": truncated,
+        "raw_git_objects": False,
+    }
+    body = json.dumps(manifest, indent=2, sort_keys=True, ensure_ascii=False).encode("utf-8")
+    _write_file_secure(ws_root, snap_root / "MANIFEST.json", body, overwrite=True, enforce_quota=False)
+    return manifest
+
+
+def workspace_snapshot(mandate: dict[str, Any] | None, params: dict[str, Any]) -> dict[str, Any]:
+    """Attach a redacted, version-bound repository snapshot to the caller's own workspace.
+
+    The export is produced by ``git archive`` for ONE resolved commit, so it
+    carries that commit's file tree and never the repository's ``.git`` objects,
+    refs or history. Every file is filtered (credential-style names and binaries
+    are skipped, with the reason recorded) and redacted with the same rules that
+    guard workspace reads. The manifest binds the result to the full commit SHA
+    and a tree hash, so a reproduction can be verified rather than assumed.
+    """
+    principal = _require(mandate, CAP_SNAPSHOT)
+    p = _ensure_params(params)
+    workspace_id = _parse_workspace_id(p, required=True)
+    ws_root = _workspace_dir(principal, workspace_id, must_exist=True)
+    revision = _parse_revision(p, required=True)
+    commit = _resolve_repository_commit(revision)
+    manifest = _export_snapshot(ws_root, commit=commit)
+    return {
+        "workspace_id": workspace_id,
+        "snapshot_id": manifest["snapshot_id"],
+        "base_revision": revision,
+        "base_commit": commit,
+        "path": manifest["path"],
+        "counts": manifest["counts"],
+        "total_bytes": manifest["total_bytes"],
+        "tree_sha256": manifest["tree_sha256"],
+        "truncated": manifest["truncated"],
+        "raw_git_objects": False,
+    }
+
+
 def _schema(props: dict[str, Any], *, required: list[str] | None = None) -> dict[str, Any]:
     out: dict[str, Any] = {"type": "object", "properties": props, "additionalProperties": False}
     if required:
@@ -1141,14 +1348,17 @@ def _build_operations() -> dict[str, Operation]:
             }, required=["workspace_id", "title", "summary", "base_revision", "diff"]),
             limits={"max_file_bytes": MAX_FILE_BYTES}, status="tested", load=workspace_patch_proposal),
         _op("workspace.snapshot",
-            "Attach an owner-authorised, redacted read-only repository snapshot to a workspace (declared; awaiting external snapshot mandate)",
-            CAP_SNAPSHOT, mutation=True, approval="owner",
-            boundary="declared only: requires a separate external snapshot mandate and redacted export without raw .git/objects history or shared agent_worktree quotas",
-            service="nexus_ops_workspace (declared; external snapshot mandate not yet authorised)",
-            evidence="snapshot manifest + base commit hash + redaction report",
-            input_schema=_schema({"workspace_id": _ws_id, "base_revision": {"type": "string"}},
+            "Attach a redacted, version-bound repository snapshot (git archive of one commit) to your workspace",
+            CAP_SNAPSHOT, mutation=True,
+            boundary="read-only export of ONE resolved commit via git archive; never .git objects, refs or history; credential-style filenames and binaries skipped with recorded reason; redacted with the workspace secret rules; written inside the calling principal's own workspace only",
+            service="nexus_ops_workspace.workspace_snapshot",
+            evidence="snapshot manifest + full base commit SHA + tree_sha256 + per-file sha256 + redaction and skip report",
+            input_schema=_schema({"workspace_id": _ws_id,
+                                  "base_revision": {"type": "string", "maxLength": 120}},
                                  required=["workspace_id", "base_revision"]),
-            limits={"max_workspace_bytes": MAX_WORKSPACE_BYTES}, status="declared", load=None),
+            limits={"max_files": MAX_SNAPSHOT_FILES, "max_bytes": MAX_SNAPSHOT_BYTES,
+                    "max_file_bytes": MAX_FILE_BYTES},
+            status="tested", load=workspace_snapshot),
     ]
     return {op.id: op for op in ops}
 

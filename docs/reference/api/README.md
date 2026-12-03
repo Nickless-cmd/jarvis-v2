@@ -1,6 +1,6 @@
 # Codebase API reference
 
-Generated per-package reference for `core/`+`apps/`+`scripts/`. 19861 functions/methods, 55% with docstrings. Undocumented public functions: see [`DOCSTRING_COVERAGE.md`](../DOCSTRING_COVERAGE.md).
+Generated per-package reference for `core/`+`apps/`+`scripts/`. 19879 functions/methods, 55% with docstrings. Undocumented public functions: see [`DOCSTRING_COVERAGE.md`](../DOCSTRING_COVERAGE.md).
 
 **Convention (code ↔ doc):** a module `<pkg>/<mod>.py` is documented on the page for its package (`docs/reference/api/<dotted pkg>[.chunk].md`), section `## \`<pkg>/<mod>.py\``. Each entry links back to the source at `file#Lline`.
 
@@ -53,20 +53,21 @@ Generated per-package reference for `core/`+`apps/`+`scripts/`. 19861 functions/
 - [`core.services.17`](core.services.17.md) — `initiative_queue` … `live_job_events`
 - [`core.services.18`](core.services.18.md) — `live_job_sources` … `memory_recall_engine`
 - [`core.services.19`](core.services.19.md) — `memory_recall_telemetry` … `nexus_central_gateway`
-- [`core.services.20`](core.services.20.md) — `nexus_collaboration` … `outbound_nudges`
-- [`core.services.21`](core.services.21.md) — `outcome_learning` … `private_inner_interplay_signal_tracking`
-- [`core.services.22`](core.services.22.md) — `private_inner_note_signal_tracking` … `prompt_section_impact`
-- [`core.services.23`](core.services.23.md) — `prompt_section_reevaluation` … `recurrence_loop_daemon`
-- [`core.services.24`](core.services.24.md) — `recurring_tasks` … `routine_classification`
-- [`core.services.25`](core.services.25.md) — `routine_crypto` … `runtime_self_model`
-- [`core.services.26`](core.services.26.md) — `runtime_self_model_affect` … `self_repair_engine`
-- [`core.services.27`](core.services.27.md) — `self_review_cadence_signal_tracking` … `shadow_experiment_registry`
-- [`core.services.28`](core.services.28.md) — `shadow_ledger_writer` … `spatial_entity_ledger`
-- [`core.services.29`](core.services.29.md) — `spild` … `theory_of_mind_engine`
-- [`core.services.30`](core.services.30.md) — `think_language` … `turn_trace`
-- [`core.services.31`](core.services.31.md) — `ui_panel_store` … `visible_followup_results`
-- [`core.services.32`](core.services.32.md) — `visible_inner_life` … `visible_runs_outcomes`
-- [`core.services.33`](core.services.33.md) — `visible_runs_sse_v2` … `world_model_signal_tracking`
+- [`core.services.20`](core.services.20.md) — `nexus_collaboration` … `operator_channel`
+- [`core.services.21`](core.services.21.md) — `orb_phase` … `priors_feedback`
+- [`core.services.22`](core.services.22.md) — `private_initiative_tension_signal_tracking` … `prompt_overhead`
+- [`core.services.23`](core.services.23.md) — `prompt_relevance_backend` … `recall_ownership_migration`
+- [`core.services.24`](core.services.24.md) — `recall_scheduler` … `round_budget_notice`
+- [`core.services.25`](core.services.25.md) — `routine_authorization` … `runtime_resource_signal`
+- [`core.services.26`](core.services.26.md) — `runtime_self_knowledge` … `self_narrative_continuity_signal_tracking`
+- [`core.services.27`](core.services.27.md) — `self_narrative_self_model_review_bridge` … `settlement_shadow`
+- [`core.services.28`](core.services.28.md) — `shadow_counters` … `source_confidence_gate`
+- [`core.services.29`](core.services.29.md) — `spaced_repetition` … `theater_audit`
+- [`core.services.30`](core.services.30.md) — `theory_of_mind` … `turn_changelog`
+- [`core.services.31`](core.services.31.md) — `turn_tail_timing` … `visible_followup_events`
+- [`core.services.32`](core.services.32.md) — `visible_followup_lean` … `visible_runs_learning_signals`
+- [`core.services.33`](core.services.33.md) — `visible_runs_memory` … `world_facts`
+- [`core.services.34`](core.services.34.md) — `world_model_auto_extraction` … `world_model_signal_tracking`
 - [`core.services.decision_triggers`](core.services.decision_triggers.md)
 - [`core.services.nexus_events`](core.services.nexus_events.md)
 - [`core.services.prompt_sections.01`](core.services.prompt_sections.01.md) — `__init__` … `visible_capability_truth`

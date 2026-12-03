@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 10944/19861 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 10954/19879 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -28,7 +28,7 @@ Generated from source. 10944/19861 functions/methods documented (55%). The list 
 | `core.memory` | 55 | 142 | 38% |
 | `core.plugins` | 6 | 9 | 66% |
 | `core.runtime` | 950 | 1669 | 56% |
-| `core.services` | 7342 | 13485 | 54% |
+| `core.services` | 7352 | 13503 | 54% |
 | `core.services.decision_triggers` | 3 | 6 | 50% |
 | `core.services.nexus_events` | 43 | 88 | 48% |
 | `core.services.prompt_sections` | 152 | 235 | 64% |
@@ -46,7 +46,7 @@ Generated from source. 10944/19861 functions/methods documented (55%). The list 
 | `scripts.diagnostics` | 1 | 7 | 14% |
 | `scripts.pipelines` | 64 | 83 | 77% |
 
-## Undocumented public functions (2730)
+## Undocumented public functions (2733)
 
 - `apps/api/jarvis_api/app.py` :: `create_app` (L236)
 - `apps/api/jarvis_api/mcp_server.py` :: `CapabilityGate.on_call_tool` (L1124)
@@ -1564,6 +1564,9 @@ Generated from source. 10944/19861 functions/methods documented (55%). The list 
 - `core/services/nexus_inbox.py` :: `InboxError.as_dict` (L71)
 - `core/services/nexus_observability.py` :: `SourceResult.ok` (L62)
 - `core/services/nexus_ops_tests.py` :: `build_operations` (L446)
+- `core/services/nexus_review_store.py` :: `create_review` (L61)
+- `core/services/nexus_review_store.py` :: `get_review` (L95)
+- `core/services/nexus_review_store.py` :: `list_reviews` (L80)
 - `core/services/non_visible_lane_execution.py` :: `cheap_lane_execution_truth` (L36)
 - `core/services/non_visible_lane_execution.py` :: `coding_lane_execution_truth` (L419)
 - `core/services/non_visible_lane_execution.py` :: `execute_coding_lane` (L450)

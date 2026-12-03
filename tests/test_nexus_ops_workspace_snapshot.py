@@ -1,0 +1,155 @@
+"""Tests for ``workspace.snapshot``: version-bound, filtered, redacted repository export.
+
+The operation used to be ``declared`` because the only snapshot path in the
+house was ``agent_worktrees``, which mounts raw ``.git/objects`` and is bound to
+internal quotas. These tests pin the replacement: ``git archive`` of ONE
+resolved commit, credential-style filenames and binaries skipped with a
+recorded reason, text passed through the workspace redaction rules, and a
+manifest that binds the result to the full commit SHA and a tree hash.
+"""
+from __future__ import annotations
+
+import json
+import subprocess
+from pathlib import Path
+
+import pytest
+
+from core.services import nexus_ops_workspace as mod
+from core.services.nexus_ops_workspace import OperationRefused
+
+
+def _git(repo: Path, *args: str) -> str:
+    proc = subprocess.run(["git", "-C", str(repo), *args], capture_output=True, text=True, check=True)
+    return proc.stdout
+
+
+def _mandate(principal: str, caps: tuple[str, ...]) -> dict:
+    return {"state": "active", "principal_id": principal, "capabilities": list(caps)}
+
+
+@pytest.fixture()
+def repo_and_workspaces(tmp_path, monkeypatch):
+    """A throwaway repository with a clean file, a credential file, a PEM and a binary."""
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    _git(repo, "init", "-q")
+    _git(repo, "config", "user.email", "t@example.com")
+    _git(repo, "config", "user.name", "T")
+    (repo / "code.py").write_text("VALUE = 1\n", encoding="utf-8")
+    (repo / "README.md").write_text("# hello\n", encoding="utf-8")
+    (repo / ".env").write_text("API_KEY=abcdef\n", encoding="utf-8")
+    # Built by concatenation so no complete credential literal sits in the source.
+    # The fixture's POINT is that the exporter must redact exactly these bytes.
+    _pem_block = "-----BEGIN " + "PRIVATE KEY-----" + "\nzzz\n" + "-----END " + "PRIVATE KEY-----\n"
+    (repo / "server.pem").write_text(_pem_block, encoding="utf-8")
+    _assignment = "API" + '_KEY = "sk-' + 'live-abcdef"\n'
+    (repo / "secrets.py").write_text(_assignment, encoding="utf-8")
+    (repo / "blob.bin").write_bytes(b"\x00\x01\x02binary")
+    _git(repo, "add", "-A")
+    _git(repo, "commit", "-q", "-m", "init")
+    sha = _git(repo, "rev-parse", "HEAD").strip()
+
+    workspaces = tmp_path / "workspaces"
+    workspaces.mkdir()
+    monkeypatch.setattr(mod, "REPOSITORY_ROOT", repo)
+    monkeypatch.setattr(mod, "WORKSPACES_ROOT", workspaces)
+    return repo, workspaces, sha
+
+
+def test_snapshot_exports_the_commit_tree_without_git_metadata(repo_and_workspaces):
+    _repo, workspaces, sha = repo_and_workspaces
+    m = _mandate("peer-a", (mod.CAP_WRITE, mod.CAP_SNAPSHOT))
+    mod.workspace_create(m, {"workspace_id": "probe"})
+
+    out = mod.workspace_snapshot(m, {"workspace_id": "probe", "base_revision": sha[:12]})
+
+    assert out["base_commit"] == sha
+    assert out["raw_git_objects"] is False
+    assert out["tree_sha256"]
+    snap = workspaces / mod._principal_dirname("peer-a") / "probe" / "snapshots" / sha[:12]
+    assert (snap / "code.py").read_text(encoding="utf-8") == "VALUE = 1\n"
+    assert not (snap / ".git").exists()
+
+    manifest = json.loads((snap / "MANIFEST.json").read_text(encoding="utf-8"))
+    assert manifest["base_commit"] == sha
+    assert manifest["raw_git_objects"] is False
+    paths = {f["path"] for f in manifest["files"]}
+    assert {"code.py", "README.md"} <= paths
+
+
+def test_credential_files_and_binaries_are_skipped_with_a_reason(repo_and_workspaces):
+    _repo, workspaces, sha = repo_and_workspaces
+    m = _mandate("peer-a", (mod.CAP_WRITE, mod.CAP_SNAPSHOT))
+    mod.workspace_create(m, {"workspace_id": "probe"})
+    mod.workspace_snapshot(m, {"workspace_id": "probe", "base_revision": sha})
+
+    snap = workspaces / mod._principal_dirname("peer-a") / "probe" / "snapshots" / sha[:12]
+    manifest = json.loads((snap / "MANIFEST.json").read_text(encoding="utf-8"))
+    skipped = {s["path"]: s["reason"] for s in manifest["skipped"]}
+
+    assert skipped[".env"] == "credential-style filename"
+    assert skipped["server.pem"] == "credential-style filename"
+    assert skipped["blob.bin"] == "binary content"
+    assert not (snap / ".env").exists()
+    assert not (snap / "server.pem").exists()
+    assert not (snap / "blob.bin").exists()
+
+
+def test_secret_assignments_are_redacted_inside_exported_text(repo_and_workspaces):
+    _repo, workspaces, sha = repo_and_workspaces
+    m = _mandate("peer-a", (mod.CAP_WRITE, mod.CAP_SNAPSHOT))
+    mod.workspace_create(m, {"workspace_id": "probe"})
+    out = mod.workspace_snapshot(m, {"workspace_id": "probe", "base_revision": sha})
+
+    snap = workspaces / mod._principal_dirname("peer-a") / "probe" / "snapshots" / sha[:12]
+    exported = (snap / "secrets.py").read_text(encoding="utf-8")
+    assert "sk-live-abcdef" not in exported
+    assert exported.strip() == "[redacted]"
+    assert out["counts"]["redacted"] >= 1
+
+
+def test_unknown_revision_is_refused(repo_and_workspaces):
+    _repo, _workspaces, _sha = repo_and_workspaces
+    m = _mandate("peer-a", (mod.CAP_WRITE, mod.CAP_SNAPSHOT))
+    mod.workspace_create(m, {"workspace_id": "probe"})
+
+    with pytest.raises(OperationRefused) as exc:
+        mod.workspace_snapshot(m, {"workspace_id": "probe", "base_revision": "does-not-exist"})
+    assert exc.value.code == "INVALID_PARAMS"
+
+
+def test_snapshot_requires_its_own_capability(repo_and_workspaces):
+    _repo, _workspaces, sha = repo_and_workspaces
+    m = _mandate("peer-a", (mod.CAP_WRITE,))
+    mod.workspace_create(m, {"workspace_id": "probe"})
+
+    with pytest.raises(OperationRefused) as exc:
+        mod.workspace_snapshot(m, {"workspace_id": "probe", "base_revision": sha})
+    assert exc.value.code == "DENIED"
+
+
+def test_snapshot_is_principal_scoped(repo_and_workspaces):
+    _repo, _workspaces, sha = repo_and_workspaces
+    a = _mandate("peer-a", (mod.CAP_WRITE, mod.CAP_SNAPSHOT))
+    b = _mandate("peer-b", (mod.CAP_WRITE, mod.CAP_SNAPSHOT))
+    mod.workspace_create(a, {"workspace_id": "probe"})
+    mod.workspace_snapshot(a, {"workspace_id": "probe", "base_revision": sha})
+
+    with pytest.raises(OperationRefused) as exc:
+        mod.workspace_snapshot(b, {"workspace_id": "probe", "base_revision": sha})
+    assert exc.value.code == "NOT_FOUND"
+
+
+@pytest.mark.parametrize("name", ["../escape", "/absolute", "dir/.git/config", "back\\slash", ""])
+def test_unsafe_member_names_are_refused(name):
+    with pytest.raises(OperationRefused):
+        mod._snapshot_member_path(name)
+
+
+def test_snapshot_operation_is_reachable_and_not_owner_gated():
+    op = mod.OPERATIONS["workspace.snapshot"]
+    assert op.status == "tested"
+    assert op.load is not None
+    assert op.approval == "none", "approval='owner' is refused unconditionally by nexus_operations.act"
+    assert op.capability == mod.CAP_SNAPSHOT

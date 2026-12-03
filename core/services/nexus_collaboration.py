@@ -121,6 +121,12 @@ EXTERNAL_CAPABILITIES: frozenset[str] = frozenset(
         "nexus.workspace.read",
         "nexus.workspace.write",
         "nexus.workspace.run",
+        # 3/12-2026 (owner approval, §14): a REDACTED, version-bound repository export. `git archive`
+        # of ONE resolved commit only — never `.git` objects, refs or history — with credential-style
+        # filenames and binaries skipped (reason recorded) and every text file passed through the
+        # workspace redaction rules. The manifest binds the result to the full commit SHA and a tree
+        # hash, so a reproduction can be verified rather than assumed.
+        "nexus.workspace.snapshot",
         # DELIBERATELY ABSENT: `nexus.observability.read` and `nexus.events.*`. Those are owner-only
         # projections; `tests/test_nexus_observability.py` and `tests/test_trace.py` assert they never
         # enter this set, and the assertions stay green.
@@ -199,6 +205,9 @@ EXTERNAL_PRINCIPALS: dict[str, dict[str, Any]] = {
             "nexus.workspace.read",
             "nexus.workspace.write",
             "nexus.workspace.run",
+            # §14, owner-approved 3/12-2026: a redacted, version-bound repository export —
+            # `git archive` of ONE resolved commit, never `.git` objects, refs or history.
+            "nexus.workspace.snapshot",
         ),
         "max_side_effect": "none",
         "runtime_authority": "none",

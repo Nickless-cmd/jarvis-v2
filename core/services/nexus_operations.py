@@ -192,20 +192,11 @@ def _declared_operations() -> dict[str, Operation]:
         # the path allowlist, credential refusal and redaction. Declaring them
         # here as well would be a second source of truth for the same ids.
         # ── evidence / review ─────────────────────────────────────────────
-        # `evidence.list`, `evidence.submit` and `proposal.submit` live in
-        # `nexus_ops_evidence_review` (see `_evidence_review_operations`).
-        _declared("review.list", "review", "Pending and previous reviews for you",
-                  "nexus.review.read", boundary="reviews addressed to this principal",
-                  service="review contract", evidence="review rows"),
-        _declared("review.read", "review", "One review request with mandate and criteria",
-                  "nexus.review.read", boundary="reviews addressed to this principal",
-                  service="review contract", evidence="review record",
-                  params={"review_id": {"type": "string"}}),
-        _declared("review.submit", "review", "Submit a structured, version-bound review",
-                  "nexus.review.submit", mutation=True, approval="none",
-                  boundary="writes a review artifact; never changes the reviewed work",
-                  service="review contract", evidence="version-bound review artifact",
-                  params={"review_id": {"type": "string"}, "verdict": {"type": "string"}}),
+        # `evidence.list`, `evidence.submit`, `proposal.submit` live in
+        # `nexus_ops_evidence_review` (see `_evidence_review_operations`), and
+        # `review.list`, `review.read`, `review.submit` live in `nexus_ops_review`
+        # (see `_review_operations`) on top of `nexus_review_store`. Declaring any
+        # of them here as well would be a second source of truth for the same ids.
         # ── collaboration context ─────────────────────────────────────────
         # `context.read` and `changes.since` live in `nexus_ops_context`
         # (see `_context_operations`).
@@ -306,12 +297,27 @@ def _evidence_review_operations() -> dict[str, Operation]:
     return dict(nexus_ops_evidence_review.OPERATIONS)
 
 
+def _review_operations() -> dict[str, Operation]:
+    """The external review operations, built by their own module.
+
+    Same reason as the other domain modules: it owns the review store's
+    principal filter and the rule that a review is a version-bound request for a
+    verdict — it never changes the work it reviews. Measured 3/12-2026: no
+    authoritative review source existed, so the store was built rather than a
+    projection invented.
+    """
+    from core.services import nexus_ops_review
+
+    return dict(nexus_ops_review.OPERATIONS)
+
+
 def _build() -> dict[str, Operation]:
     registry: dict[str, Operation] = {}
     for source in (_central_operations(), _implemented_operations(), _repo_operations(),
                    _inbox_operations(), _artifact_operations(), _test_operations(),
                    _workspace_operations(), _context_operations(),
-                   _evidence_review_operations(), _declared_operations()):
+                   _evidence_review_operations(), _review_operations(),
+                   _declared_operations()):
         for key, op in source.items():
             if key in registry:
                 raise RuntimeError(f"duplicate Nexus operation id: {key}")

@@ -48,9 +48,10 @@ def _message(response):
     return json.loads(text)
 
 
-def run(steps, uid="external:chatgpt", role="external_peer", discover=False):
+def run(steps, uid="external:chatgpt", role="external_peer", discover=None):
     """``steps``: callables ``(client) -> awaitable`` run in order against one live surface. Returns their results."""
-    app = nexus_surface.create_nexus_app(discover=discover)
+    # ``discover=None`` calls the factory EXACTLY as the app does (no argument), so the module default is what is tested.
+    app = nexus_surface.create_nexus_app() if discover is None else nexus_surface.create_nexus_app(discover=discover)
     stack = _with_principal(app, uid, role)
 
     async def go():

@@ -1,3 +1,10 @@
+## 2026-12-03 (later) — OpenAI rejected our `server/discover`; discovery is OFF on `/nexus` until the inconsistency is known
+
+The tunnel forwarded exactly one command from OpenAI (`rpc_request_id=openai-mcp-discover`); `/nexus` answered 200 and OpenAI called the answer "inconsistent" (`UNAVAILABLE / invalid_mcp_response`), then never reached `initialize`
+or `tools/list` (ChatGPT kept its stale sandbox tool list). Against the sandbox the SDK's own refusal made the client fall back to `initialize` and work. So the minimal discovery added 3/12 made things worse. It is now off by default
+(`create_nexus_app(discover=False)`), the request the client sends is logged, and the implementation stays tested for a deliberate retry. Hypotheses NOT yet tested: serverInfo version `1` versus the `3.2.2` in the tunnel client's own
+`initialize`; discover capabilities `{tools, events}` versus the richer `initialize` capabilities; `supportedVersions` not containing the requested `2026-07-28`.
+
 ## 2026-12-03 — Nexus: narrow tunnel surface, owner event producer, and GPT's four observations measured then fixed
 
 **Implemented and tested:** `/nexus` (separate FastMCP instance, 7 external Nexus tools, external principals only, the owner token refused), minimal `server/discover` on that surface only,

@@ -23,11 +23,12 @@ _The MCP Events entry layer: an ASGI wrapper placed IN FRONT of the FastMCP app.
 | method | `EventsLayer._read_body` | `(receive)` | — | [src](../../../core/services/nexus_events/asgi.py#L100) |
 | method | `EventsLayer._replay` | `(body, original)` | Hand the already-read body to the wrapped app once, then defer to the REAL ``receive``. | [src](../../../core/services/nexus_events/asgi.py#L114) |
 | method | `EventsLayer.__call__` | `(self, scope, receive, send)` | — | [src](../../../core/services/nexus_events/asgi.py#L133) |
-| method | `EventsLayer._events` | `(self, scope, message, send)` | — | [src](../../../core/services/nexus_events/asgi.py#L155) |
-| method | `EventsLayer._run` | `(self, uid, role, method, params)` | — | [src](../../../core/services/nexus_events/asgi.py#L168) |
-| method | `EventsLayer._audit` | `(method, decision, extra)` | — | [src](../../../core/services/nexus_events/asgi.py#L188) |
-| method | `EventsLayer._discover` | `(self, scope, message, send)` | Answer MCP 2026-07-28 ``server/discover``, as little as the contract requires and nothing untrue. | [src](../../../core/services/nexus_events/asgi.py#L197) |
-| method | `EventsLayer._patching` | `(send)` | Wrap ``send`` so an ``initialize`` response (JSON or SSE) carries ``capabilities.events``. | [src](../../../core/services/nexus_events/asgi.py#L227) |
+| method | `EventsLayer._events` | `(self, scope, message, send)` | — | [src](../../../core/services/nexus_events/asgi.py#L157) |
+| method | `EventsLayer._run` | `(self, uid, role, method, params)` | — | [src](../../../core/services/nexus_events/asgi.py#L170) |
+| method | `EventsLayer._audit` | `(method, decision, extra)` | — | [src](../../../core/services/nexus_events/asgi.py#L190) |
+| method | `EventsLayer._log_discover` | `(message)` | Record what the client asked, so a refused discovery can be diagnosed from evidence and not guessed at. | [src](../../../core/services/nexus_events/asgi.py#L199) |
+| method | `EventsLayer._discover` | `(self, scope, message, send)` | Answer MCP 2026-07-28 ``server/discover``, as little as the contract requires and nothing untrue. | [src](../../../core/services/nexus_events/asgi.py#L211) |
+| method | `EventsLayer._patching` | `(send)` | Wrap ``send`` so an ``initialize`` response (JSON or SSE) carries ``capabilities.events``. | [src](../../../core/services/nexus_events/asgi.py#L241) |
 
 ## `core/services/nexus_events/callback_guard.py`
 _Outbound callback safety for Nexus MCP Events._

@@ -88,10 +88,16 @@ def build_nexus_mcp() -> FastMCP:
     return nexus
 
 
-def create_nexus_app() -> Any:
-    """The ASGI app to mount: guard -> events layer (with discovery) -> the Nexus-only FastMCP app. ``.lifespan`` is the inner app's."""
+def create_nexus_app(*, discover: bool = False) -> Any:
+    """The ASGI app to mount: guard -> events layer -> the Nexus-only FastMCP app. ``.lifespan`` is the inner app's.
+
+    ``discover`` is OFF by default, on evidence. Measured 3/12-2026: with our own ``server/discover`` answer enabled, OpenAI's
+    client rejected it as "inconsistent" (``invalid_mcp_response``) and never reached ``initialize``; with the SDK's own refusal
+    (what the isolated sandbox always did) the client falls back to ``initialize`` and works. The implementation stays,
+    tested, for a deliberate retry once the exact inconsistency is known; it must not be enabled on a guess.
+    """
     from mcp.shared.version import SUPPORTED_PROTOCOL_VERSIONS
 
     inner = build_nexus_mcp().http_app(path="/")
-    layer = EventsLayer(inner, discover={"name": "jarvis-nexus", "version": "1", "versions": tuple(SUPPORTED_PROTOCOL_VERSIONS)})
-    return ExternalPrincipalOnly(layer)
+    info = {"name": "jarvis-nexus", "version": "1", "versions": tuple(SUPPORTED_PROTOCOL_VERSIONS)} if discover else None
+    return ExternalPrincipalOnly(EventsLayer(inner, discover=info))

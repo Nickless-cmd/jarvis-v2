@@ -1,3 +1,8 @@
+## 2026-12-03 (later) — The first real OpenAI contact refuted an addition I had made on the owner's instruction
+
+"Implement the least necessary discovery if OpenAI's transport requires it" was answered with a discovery that the transport did not require and that its client rejected. What would have shown that: the sandbox path had already worked with
+the SDK's refusal. Lesson recorded: a capability added "in case" is a change to a path that was proven, and needs its own evidence before it is switched on.
+
 ## 2026-12-03 — Nexus: measured before fixing, again; and a privilege leak caught by testing every role
 
 GPT's four static observations were each reproduced with numbers first (8 of 20 rows stolen under slow callbacks; a discarded result counted as delivered; the second recipient suppressed; two inbox rows after a crash).

@@ -141,6 +141,8 @@ class EventsLayer:
         except ValueError:  # not JSON: not ours to judge, the wrapped app answers with its own parse error
             message = None
         method = message.get("method") if isinstance(message, dict) else None
+        if method == "server/discover":
+            self._log_discover(message)
         if method in rpc.METHODS:
             return await self._events(scope, message, send)
         if method == "server/discover" and self._discover_info is not None and message.get("id") is not None:
@@ -192,6 +194,18 @@ class EventsLayer:
             event_bus.publish("nexus.events_call", {"method": method, "decision": decision, **extra})
         except Exception:  # the audit event must never break the answer, but its absence is logged, not hidden
             logger.warning("nexus events: could not publish the audit event for %s", method, exc_info=True)
+
+    @staticmethod
+    def _log_discover(message: dict[str, Any]) -> None:
+        """Record what the client asked, so a refused discovery can be diagnosed from evidence and not guessed at.
+
+        Measured 3/12-2026: OpenAI sent ``server/discover`` (id ``openai-mcp-discover``) through the tunnel and called our answer
+        "inconsistent". The request's ``_meta`` (requested protocol version, client info, client capabilities) is metadata, not
+        content or a secret, so it is logged, bounded.
+        """
+        params = message.get("params") if isinstance(message.get("params"), dict) else {}
+        meta = params.get("_meta") if isinstance(params.get("_meta"), dict) else {}
+        logger.info("nexus events: server/discover id=%r meta=%s", message.get("id"), json.dumps(meta, ensure_ascii=False, default=str)[:600])
 
     # --------------------------------------------------------- server/discover
     async def _discover(self, scope: dict[str, Any], message: dict[str, Any], send: Callable[..., Any]) -> None:

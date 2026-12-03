@@ -48,9 +48,9 @@ def _message(response):
     return json.loads(text)
 
 
-def run(steps, uid="external:chatgpt", role="external_peer"):
+def run(steps, uid="external:chatgpt", role="external_peer", discover=False):
     """``steps``: callables ``(client) -> awaitable`` run in order against one live surface. Returns their results."""
-    app = nexus_surface.create_nexus_app()
+    app = nexus_surface.create_nexus_app(discover=discover)
     stack = _with_principal(app, uid, role)
 
     async def go():
@@ -145,22 +145,22 @@ def test_every_principal_that_is_not_a_registered_external_nexus_principal_is_re
 
 
 def test_a_revoked_external_principal_is_refused_at_the_next_request():
-    first, = run([post("server/discover", {})])
+    first, = run([post("server/discover", {})], discover=True)
     assert first.status_code == 200
     nx.revoke_principal("external:chatgpt", reason="test")
-    after, = run([post("server/discover", {})])
+    after, = run([post("server/discover", {})], discover=True)
     assert after.status_code == 403
 
 
 def test_the_owner_token_is_never_accepted_here_even_for_a_discovery_call():
-    refused, = run([post("server/discover", {})], uid="bjorn", role="owner")
+    refused, = run([post("server/discover", {})], uid="bjorn", role="owner", discover=True)
     assert refused.status_code == 403
 
 
 # ------------------------------------------------------------------------------- honest discovery
 
 def test_server_discover_lists_only_protocol_versions_the_sdk_really_speaks_and_advertises_events_to_a_mandated_principal():
-    response, = run([post("server/discover", {"_meta": {"io.modelcontextprotocol/protocolVersion": "2026-07-28"}}, "discover-1")])
+    response, = run([post("server/discover", {"_meta": {"io.modelcontextprotocol/protocolVersion": "2026-07-28"}}, "discover-1")], discover=True)
     body = response.json()
     result = body["result"]
     assert body["id"] == "discover-1" and result["resultType"] == "complete"
@@ -173,7 +173,7 @@ def test_server_discover_lists_only_protocol_versions_the_sdk_really_speaks_and_
 def test_discovery_does_not_advertise_events_to_a_principal_without_the_events_capability(monkeypatch):
     real = nx.resolve_external
     monkeypatch.setattr(nx, "resolve_external", lambda uid: ({**real(uid), "capabilities": ("collaboration.read",)} if real(uid) else None))
-    response, = run([post("server/discover", {})])
+    response, = run([post("server/discover", {})], discover=True)
     assert response.json()["result"]["capabilities"] == {"tools": {}}
 
 
@@ -182,7 +182,7 @@ def test_discovery_is_audited_with_the_verified_principal_as_actor():
     original = bus.event_bus.publish
     bus.event_bus.publish = lambda kind, payload, *a, **k: seen.append((kind, payload, get_actor()))
     try:
-        run([post("server/discover", {})])
+        run([post("server/discover", {})], discover=True)
     finally:
         bus.event_bus.publish = original
     calls = [(p, a) for k, p, a in seen if k == "nexus.events_call"]
@@ -214,3 +214,19 @@ def test_events_methods_are_answered_on_the_surface_and_the_callback_guard_still
         "delivery": {"mode": "webhook", "url": "http://hooks.example.com/cb", "secret": "whsec_" + "QUJD" * 8}})])  # pragma: allowlist secret
     assert len(listed.json()["result"]["events"]) == 6
     assert subscribed.json()["error"]["data"]["reason"] == "https_required"
+
+
+def test_discovery_is_off_by_default_because_openais_client_rejected_our_answer_as_inconsistent(caplog):
+    """MEASURED 3/12-2026: with our own discover answer, OpenAI called it "inconsistent" and never reached initialize; with the SDK's
+    own refusal the client falls back to initialize and works. The default surface therefore leaves discovery to the SDK, and the request
+    the client sent is logged so a deliberate retry is based on what it actually asked."""
+    import logging
+
+    with caplog.at_level(logging.INFO, logger="core.services.nexus_events.asgi"):
+        answer, = run([post("server/discover", {"_meta": {"io.modelcontextprotocol/protocolVersion": "2026-07-28",
+                                                         "io.modelcontextprotocol/clientInfo": {"name": "openai-mcp", "version": "1"}}}, "openai-mcp-discover")])
+    body = _message(answer)
+    assert "result" not in body and body["error"]["code"] in (-32600, -32602)       # the SDK's own refusal, which the client handles
+    assert "server/discover id='openai-mcp-discover'" in caplog.text and "2026-07-28" in caplog.text and "openai-mcp" in caplog.text
+    init, = run([post("initialize", INIT)])                                         # and the classic path still announces the event capability
+    assert _message(init)["result"]["capabilities"]["events"] == {}

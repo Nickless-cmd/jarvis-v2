@@ -74,7 +74,7 @@ _The narrow Nexus surface: the ONLY thing the private tunnel is pointed at._
 | method | `ExternalPrincipalOnly.__call__` | `(self, scope, receive, send)` | — | [src](../../../apps/api/jarvis_api/nexus_surface.py#L50) |
 | method | `ExternalPrincipalOnly._audit` | `(uid, role)` | — | [src](../../../apps/api/jarvis_api/nexus_surface.py#L67) |
 | function | `build_nexus_mcp` | `()` | A FastMCP instance holding only the Nexus tools an external principal may call. | [src](../../../apps/api/jarvis_api/nexus_surface.py#L80) |
-| function | `create_nexus_app` | `()` | The ASGI app to mount: guard -> events layer (with discovery) -> the Nexus-only FastMCP app. ``.lifespan`` is the inner app's. | [src](../../../apps/api/jarvis_api/nexus_surface.py#L91) |
+| function | `create_nexus_app` | `(*, discover=…)` | The ASGI app to mount: guard -> events layer -> the Nexus-only FastMCP app. ``.lifespan`` is the inner app's. | [src](../../../apps/api/jarvis_api/nexus_surface.py#L91) |
 
 ## `apps/api/jarvis_api/sse_v2_events.py`
 _SSE v2 event-dataclasses — Anthropic-style streaming protocol._

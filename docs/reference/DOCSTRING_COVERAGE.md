@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 10842/19650 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 10842/19651 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -41,12 +41,12 @@ Generated from source. 10842/19650 functions/methods documented (55%). The list 
 | `core.tools.claude_dispatch` | 10 | 37 | 27% |
 | `core.undo` | 2 | 18 | 11% |
 | `core.util` | 12 | 13 | 92% |
-| `scripts` | 374 | 744 | 50% |
+| `scripts` | 374 | 745 | 50% |
 | `scripts.acceptance` | 3 | 7 | 42% |
 | `scripts.diagnostics` | 1 | 7 | 14% |
 | `scripts.pipelines` | 64 | 83 | 77% |
 
-## Undocumented public functions (2724)
+## Undocumented public functions (2725)
 
 - `apps/api/jarvis_api/app.py` :: `create_app` (L236)
 - `apps/api/jarvis_api/mcp_server.py` :: `CapabilityGate.on_call_tool` (L948)
@@ -2682,6 +2682,7 @@ Generated from source. 10842/19650 functions/methods documented (55%). The list 
 - `scripts/model_catalogue_sweep.py` :: `main` (L36)
 - `scripts/navngiv_kode_sessioner.py` :: `main` (L27)
 - `scripts/nexus_probe_series.py` :: `main` (L28)
+- `scripts/nexus_redelivery_test.py` :: `main` (L29)
 - `scripts/normalize_sensory_sources.py` :: `main` (L59)
 - `scripts/nudge_well_cleanup.py` :: `clean_broend` (L64)
 - `scripts/nudge_well_cleanup.py` :: `clean_outbound` (L24)

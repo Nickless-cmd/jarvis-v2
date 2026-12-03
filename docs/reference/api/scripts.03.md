@@ -62,6 +62,13 @@ _Run a sequential series of Nexus event probes against the LIVE system and write
 |---|---|---|---|---|
 | function | `main` | `()` | — | [src](../../../scripts/nexus_probe_series.py#L28) |
 
+## `scripts/nexus_redelivery_test.py`
+_Test 3 against the LIVE system: redeliver one already accepted event and write an unedited layered report._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `main` | `()` | — | [src](../../../scripts/nexus_redelivery_test.py#L29) |
+
 ## `scripts/normalize_sensory_sources.py`
 _Normalisér kilde-navnene i Sansernes Arkiv — én gang, med tør-kørsel først._
 
@@ -432,13 +439,4 @@ _Smoke-test the jarvis-runtime startup path WITHOUT serving traffic._
 | function | `_run_lifespan` | `()` | Import app + drive lifespan context to completion. | [src](../../../scripts/smoke_test_startup.py#L51) |
 | function | `_start_vagthund` | `(started)` | Bagstopper i en TRAAD for det haeng `asyncio.wait_for` ikke kan se. | [src](../../../scripts/smoke_test_startup.py#L465) |
 | function | `main` | `()` | — | [src](../../../scripts/smoke_test_startup.py#L498) |
-
-## `scripts/tag_untagged_skills.py`
-_Batch-tag untagged skills for C2 — Skills meta-tags._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `infer_tags` | `(name, description, use_when)` | Infer domain/context tags from skill metadata. | [src](../../../scripts/tag_untagged_skills.py#L81) |
-| function | `update_skill_md` | `(path)` | Add tags to SKILL.md frontmatter. Returns True if changed. | [src](../../../scripts/tag_untagged_skills.py#L101) |
-| function | `main` | `()` | — | [src](../../../scripts/tag_untagged_skills.py#L155) |
 

@@ -483,3 +483,205 @@ def test_codex_uden_json_events_udelader_total_tool_calls(monkeypatch, tmp_path)
     )
 
     assert "total_tool_calls" not in ud
+
+
+def _extract_codex_config_overrides(cmd: list[str]) -> dict[str, object]:
+    """Parse alle ``-c key=value`` flag fra en codex-kommando som TOML."""
+    import tomllib
+
+    overrides: dict[str, object] = {}
+    i = 0
+    while i < len(cmd):
+        if cmd[i] == "-c" and i + 1 < len(cmd):
+            key, sep, raw_val = cmd[i + 1].partition("=")
+            assert sep == "=", f"ugyldigt -c argument: {cmd[i + 1]!r}"
+            overrides[key] = tomllib.loads(f"v = {raw_val}")["v"]
+            i += 2
+        else:
+            i += 1
+    return overrides
+
+
+def _make_repo_with_worktree(tmp_path):
+    """Opret et minimalt git-repo + worktree + privat gitdir som i runtime."""
+    import os
+    import subprocess
+    from core.services import agent_worktree_git as g, agent_worktree_gitdir as agd
+
+    repo = tmp_path / "repo"
+    wt = tmp_path / "wt-asg1"
+    repo.mkdir()
+    git_env = {
+        **os.environ,
+        "GIT_AUTHOR_NAME": "Test",
+        "GIT_AUTHOR_EMAIL": "test@example.com",
+        "GIT_COMMITTER_NAME": "Test",
+        "GIT_COMMITTER_EMAIL": "test@example.com",
+        "GIT_CONFIG_GLOBAL": "/dev/null",
+        "GIT_CONFIG_NOSYSTEM": "1",
+    }
+    subprocess.run(["git", "init", "-b", "main"], cwd=repo, env=git_env, check=True, capture_output=True)
+    (repo / "hello.txt").write_text("base\n", encoding="utf-8")
+    subprocess.run(["git", "add", "hello.txt"], cwd=repo, env=git_env, check=True)
+    subprocess.run(["git", "commit", "-m", "init"], cwd=repo, env=git_env, check=True, capture_output=True)
+    base = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=repo, env=git_env, text=True).strip()
+    g.add_worktree(str(repo), str(wt), "agent/asg1", base)
+    gd = agd.create(str(repo), str(wt), "agent/asg1", base)
+    return repo, wt, gd, base
+
+
+def test_codex_worktree_command_sends_writable_gitdir_and_shell_env_overrides(tmp_path):
+    """Målt 3/12-2026: ``codex exec`` skal både åbne den private gitdir og injicere
+    ``GIT_*`` via ``shell_environment_policy.set.*``, ellers stripper ``inherit = "core"``
+    variablerne og agenten rammer hovedrepoets read-only ``.git`` med ``commits=0``.
+    """
+    import os
+    import subprocess
+    from core.services import agent_cli_backend as b, agent_worktree_gitdir as agd
+    from core.services.attributed_git_commit import commit_with_attribution
+    from core.services.commit_attribution import CommitAttribution
+
+    repo, wt, gd, base = _make_repo_with_worktree(tmp_path)
+    out = str(tmp_path / "out.txt")
+
+    cmd = b._command(
+        "codex-cli", "/bin/codex", "default", str(wt), "commit ændring",
+        policy="worktree-write", output_path=out,
+    )
+    overrides = _extract_codex_config_overrides(cmd)
+    expected_git_env = b._codex_git_env("codex-cli", str(wt), writes=True)
+    assert expected_git_env["GIT_DIR"] == gd
+    assert overrides["sandbox_workspace_write.writable_roots"] == [gd]
+    assert str(repo / ".git") not in overrides["sandbox_workspace_write.writable_roots"]
+    for key, val in expected_git_env.items():
+        assert overrides[f"shell_environment_policy.set.{key}"] == val
+
+    # Read-only rute må hverken åbne gitdir eller injicere skrivende git-env.
+    ro_cmd = b._command(
+        "codex-cli", "/bin/codex", "default", str(wt), "læs kun",
+        policy="read-only-runtime", output_path=out,
+    )
+    ro_overrides = _extract_codex_config_overrides(ro_cmd)
+    assert ro_cmd[ro_cmd.index("--sandbox") + 1] == "read-only"
+    assert "sandbox_workspace_write.writable_roots" not in ro_overrides
+    assert not any(k.startswith("shell_environment_policy.set.GIT_") for k in ro_overrides)
+    assert b._codex_git_env("codex-cli", str(wt), writes=False) == {}
+
+    # Simulér en shell under `inherit = "core"`: kun core-variabler + de `-c` overrides `_command` sendte.
+    core_env = {k: os.environ[k] for k in ("PATH", "HOME", "USER", "SHELL", "TERM", "LANG") if k in os.environ}
+    for key in expected_git_env:
+        core_env[key] = str(overrides[f"shell_environment_policy.set.{key}"])
+
+    (wt / "hello.txt").write_text("base\nchanged\n", encoding="utf-8")
+    subprocess.run(["git", "add", "--", "hello.txt"], cwd=str(wt), env=core_env, check=True, capture_output=True)
+
+    # Kør commit_with_attribution med det strippet-plus-set miljø (via env-patch på subprocess.run).
+    orig_env = os.environ.copy()
+    try:
+        for k, v in core_env.items():
+            os.environ[k] = v
+        res = commit_with_attribution(
+            repo=wt,
+            message="test: worktree commit fra codex",
+            attribution=CommitAttribution(
+                actor="codex",
+                actor_type="agent",
+                run_id="run-codex-test",
+                session_id="none",
+                origin="interactive",
+                approved_by="bjorn",
+            ),
+            paths=("hello.txt",),
+        )
+    finally:
+        for k in list(os.environ):
+            if k not in orig_env:
+                del os.environ[k]
+        os.environ.update(orig_env)
+
+    assert res.returncode == 0, f"commit fejlede: {res.stderr}"
+    assert res.sha and res.sha != base
+
+    tip = agd.import_agent_work(str(repo), str(wt), "agent/asg1", "asg1")
+    assert tip == res.sha
+    assert agd.commits_since(str(repo), base, "asg1") == [res.sha]
+    # Hovedrepoets grene er urørte (importen landede i refs/agent-work/asg1).
+    main_head = subprocess.check_output(["git", "rev-parse", "refs/heads/main"], cwd=repo, text=True).strip()
+    branch_head = subprocess.check_output(["git", "rev-parse", "refs/heads/agent/asg1"], cwd=repo, text=True).strip()
+    assert main_head == base and branch_head == base
+
+
+def test_codex_sandbox_allows_worktree_commit_under_core_inherit_and_blocks_main_repo(tmp_path):
+    """Beviser mod den ægte ``codex``-binær (offline via ``codex sandbox``, nul API-kald) at:
+    1) med ``shell_environment_policy.inherit = "core"`` og KUN parent-env fejler ``git add``
+       med ``Read-only file system`` på hovedrepoets worktree-metadata (0 commits),
+    2) med de ``-c``-flag som ``_command`` producerer lykkes ``git add`` + ``git commit`` i
+       worktree'ets private gitdir, ``commits_since`` tæller committen, og hovedrepoets
+       ``.git`` forbliver read-only.
+    """
+    import os
+    import subprocess
+    import pytest
+    from core.services import agent_cli_backend as b, agent_worktree_gitdir as agd
+
+    codex_bin = b.resolve_executable("codex-cli")
+    if not codex_bin:
+        pytest.skip("codex-cli er ikke installeret i testmiljøet")
+
+    repo, wt, gd, base = _make_repo_with_worktree(tmp_path)
+    cmd = b._command(
+        "codex-cli", codex_bin, "default", str(wt), "opgave",
+        policy="worktree-write", output_path=str(tmp_path / "out.txt"),
+    )
+    overrides = _extract_codex_config_overrides(cmd)
+    writable_roots = overrides["sandbox_workspace_write.writable_roots"]
+    assert writable_roots == [gd]
+
+    # Samme skriveflade som workspace-write + writable_roots: alt RO, kun worktree + writable_roots RW.
+    rw_entries = ", ".join(f"{json.dumps(p)} = \"write\"" for p in [str(wt), *writable_roots])
+    fs_profile = f'permissions.wt.filesystem={{ "/" = "read", {rw_entries} }}'
+
+    # 1. Regression: kun parent-env GIT_* under inherit="core" -> codex stripper dem, git rammer RO .git.
+    parent_env = {**os.environ, **b._codex_git_env("codex-cli", str(wt), writes=True)}
+    (wt / "hello.txt").write_text("base\nline2\n", encoding="utf-8")
+    blocked = subprocess.run(
+        [codex_bin, "sandbox", "-C", str(wt),
+         "-c", 'shell_environment_policy.inherit="core"',
+         "-c", fs_profile, "-P", "wt",
+         "--", "sh", "-c", "git add hello.txt"],
+        cwd=str(wt), env=parent_env, capture_output=True, text=True, timeout=30,
+    )
+    assert blocked.returncode != 0
+    assert "Read-only file system" in blocked.stderr
+    assert agd.commits_since(str(repo), base, "asg1") == []
+
+    # 2. Rettelsen: videresend præcis de `-c shell_environment_policy.set.*` flag `_command` byggede.
+    set_flags: list[str] = []
+    i = 0
+    while i < len(cmd):
+        if cmd[i] == "-c" and i + 1 < len(cmd) and cmd[i + 1].startswith("shell_environment_policy.set."):
+            set_flags += ["-c", cmd[i + 1]]
+            i += 2
+        else:
+            i += 1
+    assert set_flags, "_command udsendte ingen shell_environment_policy.set.*-overrides"
+
+    ok = subprocess.run(
+        [codex_bin, "sandbox", "-C", str(wt),
+         "-c", 'shell_environment_policy.inherit="core"',
+         "-c", fs_profile, *set_flags, "-P", "wt",
+         "--", "sh", "-c",
+         f"git add hello.txt && git commit -m 'codex sandbox commit' && git rev-parse HEAD && "
+         f"(! touch {repo}/.git/should_not_exist 2>/dev/null) && "
+         f"(! touch {repo}/should_not_exist 2>/dev/null)"],
+        cwd=str(wt), env=parent_env, capture_output=True, text=True, timeout=30,
+    )
+    assert ok.returncode == 0, f"codex sandbox commit fejlede: stdout={ok.stdout!r} stderr={ok.stderr!r}"
+    sha = ok.stdout.strip().splitlines()[-1]
+    assert len(sha) == 40 and sha != base
+    assert not (repo / ".git" / "should_not_exist").exists()
+    assert not (repo / "should_not_exist").exists()
+
+    tip = agd.import_agent_work(str(repo), str(wt), "agent/asg1", "asg1")
+    assert tip == sha
+    assert agd.commits_since(str(repo), base, "asg1") == [sha]

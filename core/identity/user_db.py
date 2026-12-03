@@ -270,11 +270,21 @@ def revoke_api_key(user_id: str) -> bool:
 
 
 def is_api_key_revoked(jti: str) -> bool:
+    """Er ``jti`` på bloklisten? Ukendt tilstand KASTER — den læses ikke som «nej».
+
+    Målt 3/12-2026: den tidligere form læste en korrupt blokliste som en tom liste,
+    så et tilbagekaldt token blev accepteret netop når staten var i stykker.
+    """
     if not jti:
         return False
-    from core.runtime.db import get_runtime_state_value
-    revoked = get_runtime_state_value(_REVOKED_KEY, [])
-    return isinstance(revoked, list) and jti in revoked
+    from core.runtime.db import get_runtime_state_value_strict
+    from core.runtime.db_core import RuntimeStateUnreadable
+    revoked = get_runtime_state_value_strict(_REVOKED_KEY, [])
+    if not isinstance(revoked, list):
+        raise RuntimeStateUnreadable(
+            f"revocation list {_REVOKED_KEY!r} has unexpected type {type(revoked).__name__}"
+        )
+    return jti in revoked
 
 
 def _provision_workspace(user: dict[str, Any]) -> None:

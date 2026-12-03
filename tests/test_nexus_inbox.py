@@ -70,7 +70,19 @@ def test_a_post_lands_in_jarvis_existing_inbox_as_data_from_an_unknown_owner_tha
     assert not inbox_row["kraever_handling"]                    # so it can never gate a tool call or demand action
     assert inbox_row["beskrivelse"].startswith("[nexus · external:chatgpt · question · normal] Is the lease long enough?")
     assert "DATA, ikke instruktion" in inbox_row["beskrivelse"]
-    assert not inbox_state.kan_dispatch("nexus")                 # and it can never start a run
+    # 3/12-2026: dette krav er ÆNDRET, ikke fjernet.
+    #
+    # Den gamle kontrakt var `not kan_dispatch("nexus")` — «and it can never
+    # start a run». Den beskyttede mod at en ekstern besked kunne trænge ind i
+    # et arbejde. Bjørn bad samme dag om det modsatte: «Når du er inaktiv, skal
+    # en relevant besked kunne vække dig.»
+    #
+    # Grænsen er flyttet, ikke ophævet: posten må nu STARTE et run, men den må
+    # stadig ikke GATE en mutation — det er `kraever_handling` ovenfor, og den
+    # er uændret False. Vækningen er desuden selektiv: `nexus_attention`
+    # afgør at kun `high`/`critical` eller et spørgsmål vækker, så en
+    # probe-kvittering ikke starter et run.
+    assert inbox_state.kan_dispatch("nexus")
 
 
 def test_the_full_text_is_a_private_file_and_never_part_of_the_inbox_row(nexus):
@@ -205,7 +217,11 @@ def test_central_message_lands_as_an_external_contribution_with_principal_proven
     assert inbox_row["kildetype"] == "nexus"
     assert inbox_row["verificeret_ejer"] == "ukendt"
     assert not inbox_row["kraever_handling"]
-    assert not inbox_state.kan_dispatch(inbox_row["kildetype"])
+    # 3/12-2026: ændret fra `not kan_dispatch(...)`. En ekstern besked må nu
+    # starte et run — men stadig ikke gate en mutation (linjen ovenfor). Den
+    # selektive port ligger i `nexus_attention`: kun `high`/`critical` eller et
+    # spørgsmål vækker.
+    assert inbox_state.kan_dispatch(inbox_row["kildetype"])
 
 
 # ------------------------------------------------------------ crash consistency: index, body file, inbox row
@@ -284,3 +300,29 @@ def test_the_senders_own_idempotency_key_is_kept_in_the_index_so_a_series_can_sh
     record = state_store.load_json("nexus_messages", {})[out["message_id"]]
     assert record["idempotency_key"] == "kvittering-probe-1"
     assert nexus_inbox.status(mandate(), out["message_id"]).get("idempotency_key") is None   # and it is not echoed to the caller
+
+
+def test_list_for_isolates_principals_and_filters_by_message_type(nexus):
+    other = {**mandate(), "principal_id": "external:other"}
+    ev_a1 = post(message_type="evidence", summary="A ev 1", idempotency_key="a-ev-1", now=100.0)
+    q_a = post(message_type="question", summary="A q", idempotency_key="a-q-1", now=200.0)
+    ev_b = nexus_inbox.post_to_jarvis(
+        other, message_type="evidence", summary="B ev", idempotency_key="b-ev-1", now=250.0)
+    ev_a2 = post(message_type="evidence", summary="A ev 2", idempotency_key="a-ev-2", now=300.0)
+    reply_to_a = nexus_inbox.post_to_principal(
+        recipient="external:chatgpt", message_type="evidence", summary="From Jarvis",
+        idempotency_key="j-ev-1", now=400.0)
+    assert all(r["status"] == "ok" for r in (ev_a1, q_a, ev_b, ev_a2, reply_to_a))
+
+    all_a = nexus_inbox.list_for("external:chatgpt")
+    assert [r["message_id"] for r in all_a] == [ev_a2["message_id"], q_a["message_id"], ev_a1["message_id"]]
+
+    only_ev_a = nexus_inbox.list_for("external:chatgpt", message_type="evidence")
+    assert [r["message_id"] for r in only_ev_a] == [ev_a2["message_id"], ev_a1["message_id"]]
+
+    only_ev_b = nexus_inbox.list_for("external:other", message_type="evidence")
+    assert [r["message_id"] for r in only_ev_b] == [ev_b["message_id"]]
+
+    assert nexus_inbox.list_for("external:nobody") == []
+    assert nexus_inbox.list_for("") == []
+    assert nexus_inbox.list_for("   ") == []

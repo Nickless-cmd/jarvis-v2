@@ -198,10 +198,13 @@ def test_one_running_job_per_principal(sandbox) -> None:
         wait(job)
 
 
-def test_child_environment_carries_no_inherited_credentials(sandbox, monkeypatch, tmp_path) -> None:
+def test_child_environment_carries_no_inherited_credentials(sandbox, monkeypatch) -> None:
     monkeypatch.setenv("OPENAI_API_KEY", "sk-should-not-leak")
-    env = ops._env(tmp_path)
-    assert "OPENAI_API_KEY" not in env and env["HOME"] == str(tmp_path)
+    (sandbox / "tests" / "test_env.py").write_text(
+        "import os\n\ndef test_a():\n    assert 'OPENAI_API_KEY' not in os.environ\n"
+        "    assert os.environ['HOME'] == '/job'\n")
+    job = call("test.run", {"target": "tests/test_env.py", "timeout_s": 60})["job_id"]
+    assert wait(job)["state"] == "passed"
 
 
 def test_output_is_redacted(sandbox) -> None:
@@ -211,3 +214,108 @@ def test_output_is_redacted(sandbox) -> None:
     wait(job)
     output = call("test.output", {"job_id": job})
     assert "leaky-secret-value" not in output["stdout"]
+
+
+# ── sandbox probes: the job must run inside bwrap, not as the service user ────────────────────
+def _run_probe(sandbox, tmp_path, body: str) -> dict:
+    (sandbox / "tests" / "test_probe.py").write_text(body)
+    job = call("test.run", {"target": "tests/test_probe.py", "timeout_s": 120})["job_id"]
+    status = wait(job, timeout=120)
+    out = call("test.output", {"job_id": job})
+    return {"status": status, "out": out["stdout"] + out["stderr"]}
+
+
+def test_sandbox_repo_is_readable_but_immutable(sandbox, tmp_path) -> None:
+    r = _run_probe(sandbox, tmp_path, """
+import pathlib
+import pytest
+
+def test_repo_readable_not_writable():
+    repo = pathlib.Path('/repo')
+    assert (repo / 'secret.py').read_text() == 'x = 1\\n'
+    with pytest.raises(OSError):
+        (repo / 'evil.txt').write_text('x')
+    with pytest.raises(OSError):
+        (repo / 'secret.py').write_text('tampered')
+    with pytest.raises(OSError):
+        (repo / 'tests' / 'test_ok.py').unlink()
+    assert (repo / 'secret.py').read_text() == 'x = 1\\n'
+""")
+    assert r["status"]["state"] == "passed", r["out"]
+    # and from the host's side: nothing changed
+    assert (sandbox / "secret.py").read_text() == "x = 1\n"
+    assert not (sandbox / "evil.txt").exists()
+
+
+def test_sandbox_write_into_repo_is_rejected_negative(sandbox, tmp_path) -> None:
+    """Negative: a test that DOES write into the repo must FAIL (EROFS), and leave no file behind."""
+    r = _run_probe(sandbox, tmp_path, """
+def test_writes_repo():
+    open('/repo/tests/planted.py', 'w').write('x = 1')
+""")
+    assert r["status"]["state"] == "failed", r["out"]
+    assert "Read-only file system" in r["out"] or "OSError" in r["out"], r["out"]
+    assert not (sandbox / "tests" / "planted.py").exists()
+
+
+def test_sandbox_credentials_are_invisible(sandbox, tmp_path, monkeypatch) -> None:
+    home = tmp_path / "fakehome"
+    (home / ".ssh").mkdir(parents=True)
+    (home / ".ssh" / "id_ed25519").write_text("PRIVATE")
+    (home / ".jarvis-v2").mkdir()
+    (home / ".jarvis-v2" / "runtime.json").write_text("{}")
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.setenv("OPENAI_API_KEY", "sk-leak")
+    r = _run_probe(sandbox, tmp_path, f"""
+import os
+
+def test_no_credentials():
+    assert os.listdir('/home') == []
+    for p in ({str(home / '.ssh' / 'id_ed25519')!r}, {str(home / '.jarvis-v2')!r}, '/root/.ssh'):
+        assert not os.path.exists(p), p
+    assert not os.path.exists(os.path.expanduser('~/.ssh'))
+    assert not os.path.exists(os.path.expanduser('~/.jarvis-v2'))
+    assert 'OPENAI_API_KEY' not in os.environ
+""")
+    assert r["status"]["state"] == "passed", r["out"]
+
+
+def test_sandbox_network_is_closed(sandbox, tmp_path) -> None:
+    r = _run_probe(sandbox, tmp_path, """
+import socket
+import pytest
+
+def test_no_network():
+    ifaces = [l.split(':')[0].strip() for l in open('/proc/net/dev').read().splitlines()[2:]]
+    assert ifaces in ([], ['lo']), ifaces
+    s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    s.settimeout(3)
+    with pytest.raises(OSError):
+        s.connect(('1.1.1.1', 53))
+    with pytest.raises(OSError):
+        socket.create_connection(('127.0.0.1', 22), timeout=3)
+""")
+    assert r["status"]["state"] == "passed", r["out"]
+
+
+def test_sandbox_keeps_resource_limits(sandbox, tmp_path) -> None:
+    r = _run_probe(sandbox, tmp_path, f"""
+import resource
+
+def test_limits():
+    assert resource.getrlimit(resource.RLIMIT_AS)[1] == {ops.MEMORY_LIMIT_BYTES}
+    assert resource.getrlimit(resource.RLIMIT_FSIZE)[1] == {ops.FILE_LIMIT_BYTES}
+""")
+    assert r["status"]["state"] == "passed", r["out"]
+
+
+def test_sandbox_unavailable_refuses_and_starts_nothing(sandbox, monkeypatch) -> None:
+    from core.services import agent_sandbox as sb
+
+    def boom(*a, **k):
+        raise sb.SandboxUnavailable("bwrap er ikke installeret")
+    monkeypatch.setattr(sb, "spawn_in_sandbox", boom)
+    with pytest.raises(ops.OperationRefused) as info:
+        call("test.run", {"target": "tests/test_ok.py"})
+    assert info.value.code == "SANDBOX_UNAVAILABLE"
+    assert call("test.history")["jobs"] == []

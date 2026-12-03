@@ -411,3 +411,50 @@ def test_successful_update_delivers_committed(world, env, tmp_path):
     r = git(b, env, "branch", "-f", "main", integ, check=False)
     assert r.returncode == 0, r.stderr
     assert log.read_text().split() == ["prepared", "committed"]
+
+
+# ---------------------------------------------------------------------------
+# Residual hole (measured 3/12-2026): the agent branch is deleted BEFORE the
+# merge, by a path that does not pass this hook (hooks off, ref file removed,
+# another clone).  The form detector then finds no agent ref.  The durable
+# anchor is the commit registration written at commit time.
+# ---------------------------------------------------------------------------
+
+def _register_agent_commit(b, env, oid):
+    code = (
+        "import sys;from core.services.integration_authorization import "
+        "record_agent_commit as r;"
+        "r(repo=sys.argv[1],commit_oid=sys.argv[2],branch='agent/asg-test')"
+    )
+    subprocess.run(
+        [sys.executable, "-c", code, str(b), oid],
+        cwd=REPO_ROOT, env={**env, "PYTHONPATH": str(REPO_ROOT)}, check=True,
+    )
+
+
+def _delete_branch_bypassing_hook(b, env, name):
+    git(b, env, "-c", "core.hooksPath=/dev/null", "branch", "-D", name)
+    gone = git(b, env, "rev-parse", "--verify", "-q", f"refs/heads/{name}", check=False)
+    assert gone.returncode != 0, "setup: branch should be gone"
+
+
+def test_merge_after_agent_branch_deleted_is_rejected(world, env):
+    b, base, *_ = world
+    tip = _agent_branch(b, env, base)
+    _register_agent_commit(b, env, tip)           # (1) agent branch + commit-time record
+    _delete_branch_bypassing_hook(b, env, "agent/asg-test")   # (2) gone before merge
+    merged = _merge_agent_branch(b, env, base, tip, "merge: almindeligt emne")  # (3)
+    r = git(b, env, "update-ref", "refs/heads/main", merged, check=False)
+    assert r.returncode != 0, "hook allowed a merge of deleted-branch agent work"  # (4)
+    assert "no approval record" in r.stderr, r.stderr
+    assert main_oid(b, env) == base
+
+
+def test_fast_forward_after_agent_branch_deleted_is_rejected(world, env):
+    b, base, *_ = world
+    tip = _agent_branch(b, env, base)
+    _register_agent_commit(b, env, tip)
+    _delete_branch_bypassing_hook(b, env, "agent/asg-test")
+    r = git(b, env, "update-ref", "refs/heads/main", tip, check=False)
+    assert r.returncode != 0
+    assert main_oid(b, env) == base

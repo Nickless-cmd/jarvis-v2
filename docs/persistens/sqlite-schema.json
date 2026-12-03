@@ -1724,6 +1724,92 @@
         "iso_utc_z"
       ]
     },
+    "agent_commit_registrations": {
+      "digest": "ae:cb:71:43:4d:27:32:8d:f5:d3:51:b6:ad:a3:cf:7f:4f:23:28:c5:0b:c1:3d:9c:9e:00:3e:d8:9a:1c:96:6c",
+      "schema": {
+        "columns": [
+          {
+            "name": "assignment_id",
+            "type": "TEXT",
+            "nullable": false,
+            "default": "''",
+            "pk": 0,
+            "hidden": 0
+          },
+          {
+            "name": "branch",
+            "type": "TEXT",
+            "nullable": false,
+            "default": "''",
+            "pk": 0,
+            "hidden": 0
+          },
+          {
+            "name": "commit_oid",
+            "type": "TEXT",
+            "nullable": false,
+            "default": null,
+            "pk": 2,
+            "hidden": 0
+          },
+          {
+            "name": "created_at",
+            "type": "TEXT",
+            "nullable": false,
+            "default": null,
+            "pk": 0,
+            "hidden": 0
+          },
+          {
+            "name": "repo_path",
+            "type": "TEXT",
+            "nullable": false,
+            "default": null,
+            "pk": 1,
+            "hidden": 0
+          }
+        ],
+        "indexes": [
+          {
+            "name": "sqlite_autoindex_agent_commit_registrations_1",
+            "unique": true,
+            "origin": "pk",
+            "partial": false,
+            "parts": [
+              {
+                "column": "repo_path",
+                "descending": false,
+                "key": true
+              },
+              {
+                "column": "commit_oid",
+                "descending": false,
+                "key": true
+              },
+              {
+                "column": "branch",
+                "descending": false,
+                "key": false
+              },
+              {
+                "column": "assignment_id",
+                "descending": false,
+                "key": false
+              },
+              {
+                "column": "created_at",
+                "descending": false,
+                "key": false
+              }
+            ],
+            "sql": null
+          }
+        ]
+      },
+      "created_at_formats": [
+        "unobserved"
+      ]
+    },
     "agent_councils": {
       "digest": "01:0b:79:ca:6d:a6:0c:c9:80:d0:af:1f:e0:d4:82:83:f4:1e:20:c6:0f:a3:b5:76:cc:f1:8c:03:ab:e2:5d:95",
       "schema": {
@@ -20669,6 +20755,337 @@
       },
       "created_at_formats": []
     },
+    "external_pool_delegations": {
+      "digest": "ac:01:4e:ce:2e:01:04:a8:c7:f3:38:4d:bb:85:04:ac:cf:8f:b3:a3:b4:bb:83:d3:83:33:90:a5:b7:fa:d7:2b",
+      "schema": {
+        "columns": [
+          {
+            "name": "agent_id",
+            "type": "TEXT",
+            "nullable": false,
+            "default": null,
+            "pk": 0,
+            "hidden": 0
+          },
+          {
+            "name": "assignment_id",
+            "type": "TEXT",
+            "nullable": false,
+            "default": null,
+            "pk": 0,
+            "hidden": 0
+          },
+          {
+            "name": "budget_tokens",
+            "type": "INTEGER",
+            "nullable": false,
+            "default": null,
+            "pk": 0,
+            "hidden": 0
+          },
+          {
+            "name": "cancel_requested_at",
+            "type": "TEXT",
+            "nullable": false,
+            "default": "''",
+            "pk": 0,
+            "hidden": 0
+          },
+          {
+            "name": "cost_usd",
+            "type": "REAL",
+            "nullable": false,
+            "default": "0",
+            "pk": 0,
+            "hidden": 0
+          },
+          {
+            "name": "created_at",
+            "type": "TEXT",
+            "nullable": false,
+            "default": null,
+            "pk": 0,
+            "hidden": 0
+          },
+          {
+            "name": "delegation_id",
+            "type": "TEXT",
+            "nullable": true,
+            "default": null,
+            "pk": 1,
+            "hidden": 0
+          },
+          {
+            "name": "granted_side_effect",
+            "type": "TEXT",
+            "nullable": false,
+            "default": null,
+            "pk": 0,
+            "hidden": 0
+          },
+          {
+            "name": "idempotency_key",
+            "type": "TEXT",
+            "nullable": false,
+            "default": "''",
+            "pk": 0,
+            "hidden": 0
+          },
+          {
+            "name": "mandate_id",
+            "type": "TEXT",
+            "nullable": false,
+            "default": null,
+            "pk": 0,
+            "hidden": 0
+          },
+          {
+            "name": "principal_ceiling",
+            "type": "TEXT",
+            "nullable": false,
+            "default": null,
+            "pk": 0,
+            "hidden": 0
+          },
+          {
+            "name": "principal_id",
+            "type": "TEXT",
+            "nullable": false,
+            "default": null,
+            "pk": 0,
+            "hidden": 0
+          },
+          {
+            "name": "result_status",
+            "type": "TEXT",
+            "nullable": false,
+            "default": "''",
+            "pk": 0,
+            "hidden": 0
+          },
+          {
+            "name": "result_text",
+            "type": "TEXT",
+            "nullable": false,
+            "default": "''",
+            "pk": 0,
+            "hidden": 0
+          },
+          {
+            "name": "role",
+            "type": "TEXT",
+            "nullable": false,
+            "default": null,
+            "pk": 0,
+            "hidden": 0
+          },
+          {
+            "name": "run_id",
+            "type": "TEXT",
+            "nullable": false,
+            "default": "''",
+            "pk": 0,
+            "hidden": 0
+          },
+          {
+            "name": "settled",
+            "type": "INTEGER",
+            "nullable": false,
+            "default": "0",
+            "pk": 0,
+            "hidden": 0
+          },
+          {
+            "name": "status",
+            "type": "TEXT",
+            "nullable": false,
+            "default": null,
+            "pk": 0,
+            "hidden": 0
+          },
+          {
+            "name": "tokens_used",
+            "type": "INTEGER",
+            "nullable": false,
+            "default": "0",
+            "pk": 0,
+            "hidden": 0
+          },
+          {
+            "name": "updated_at",
+            "type": "TEXT",
+            "nullable": false,
+            "default": null,
+            "pk": 0,
+            "hidden": 0
+          }
+        ],
+        "indexes": [
+          {
+            "name": "idx_ext_pool_idem",
+            "unique": true,
+            "origin": "c",
+            "partial": true,
+            "parts": [
+              {
+                "column": "principal_id",
+                "descending": false,
+                "key": true
+              },
+              {
+                "column": "idempotency_key",
+                "descending": false,
+                "key": true
+              },
+              {
+                "column": null,
+                "descending": false,
+                "key": false
+              }
+            ],
+            "sql": "CREATE UNIQUE INDEX idx_ext_pool_idem ON external_pool_delegations(principal_id, idempotency_key) WHERE idempotency_key != ''"
+          },
+          {
+            "name": "idx_ext_pool_principal",
+            "unique": false,
+            "origin": "c",
+            "partial": false,
+            "parts": [
+              {
+                "column": "principal_id",
+                "descending": false,
+                "key": true
+              },
+              {
+                "column": "created_at",
+                "descending": false,
+                "key": true
+              },
+              {
+                "column": null,
+                "descending": false,
+                "key": false
+              }
+            ],
+            "sql": "CREATE INDEX idx_ext_pool_principal ON external_pool_delegations(principal_id, created_at)"
+          },
+          {
+            "name": "sqlite_autoindex_external_pool_delegations_1",
+            "unique": true,
+            "origin": "pk",
+            "partial": false,
+            "parts": [
+              {
+                "column": "delegation_id",
+                "descending": false,
+                "key": true
+              },
+              {
+                "column": null,
+                "descending": false,
+                "key": false
+              }
+            ],
+            "sql": null
+          }
+        ]
+      },
+      "created_at_formats": [
+        "unobserved"
+      ]
+    },
+    "external_pool_lineage": {
+      "digest": "72:2f:4a:8f:73:33:f6:2f:3d:4d:26:c7:e7:3d:01:90:55:8b:75:bd:f3:53:9f:92:c0:74:ce:e2:53:03:f0:86",
+      "schema": {
+        "columns": [
+          {
+            "name": "created_at",
+            "type": "TEXT",
+            "nullable": false,
+            "default": null,
+            "pk": 0,
+            "hidden": 0
+          },
+          {
+            "name": "data_json",
+            "type": "TEXT",
+            "nullable": false,
+            "default": "'{}'",
+            "pk": 0,
+            "hidden": 0
+          },
+          {
+            "name": "delegation_id",
+            "type": "TEXT",
+            "nullable": false,
+            "default": null,
+            "pk": 0,
+            "hidden": 0
+          },
+          {
+            "name": "principal_id",
+            "type": "TEXT",
+            "nullable": false,
+            "default": null,
+            "pk": 0,
+            "hidden": 0
+          },
+          {
+            "name": "ref",
+            "type": "TEXT",
+            "nullable": false,
+            "default": "''",
+            "pk": 0,
+            "hidden": 0
+          },
+          {
+            "name": "seq",
+            "type": "INTEGER",
+            "nullable": true,
+            "default": null,
+            "pk": 1,
+            "hidden": 0
+          },
+          {
+            "name": "stage",
+            "type": "TEXT",
+            "nullable": false,
+            "default": null,
+            "pk": 0,
+            "hidden": 0
+          }
+        ],
+        "indexes": [
+          {
+            "name": "idx_ext_pool_lineage",
+            "unique": false,
+            "origin": "c",
+            "partial": false,
+            "parts": [
+              {
+                "column": "delegation_id",
+                "descending": false,
+                "key": true
+              },
+              {
+                "column": "seq",
+                "descending": false,
+                "key": true
+              },
+              {
+                "column": null,
+                "descending": false,
+                "key": false
+              }
+            ],
+            "sql": "CREATE INDEX idx_ext_pool_lineage ON external_pool_lineage(delegation_id, seq)"
+          }
+        ]
+      },
+      "created_at_formats": [
+        "unobserved"
+      ]
+    },
     "gate_verdict_counts": {
       "digest": "1a:1d:5e:12:9e:0b:ce:f1:53:cf:0d:d6:85:d9:ad:00:f4:e1:f8:26:e8:15:dd:6d:2c:ac:b7:34:11:da:14:88",
       "schema": {
@@ -25048,6 +25465,157 @@
         ]
       },
       "created_at_formats": []
+    },
+    "nexus_task_comments": {
+      "digest": "7c:b1:1a:5f:d5:dc:ae:4e:f3:5b:f4:0c:c7:21:49:a2:a5:f9:1e:7d:77:40:43:8f:e3:f3:47:9b:df:c9:be:60",
+      "schema": {
+        "columns": [
+          {
+            "name": "body",
+            "type": "TEXT",
+            "nullable": false,
+            "default": null,
+            "pk": 0,
+            "hidden": 0
+          },
+          {
+            "name": "comment_id",
+            "type": "TEXT",
+            "nullable": true,
+            "default": null,
+            "pk": 1,
+            "hidden": 0
+          },
+          {
+            "name": "created_at",
+            "type": "TEXT",
+            "nullable": false,
+            "default": null,
+            "pk": 0,
+            "hidden": 0
+          },
+          {
+            "name": "evidence_refs",
+            "type": "TEXT",
+            "nullable": false,
+            "default": "'[]'",
+            "pk": 0,
+            "hidden": 0
+          },
+          {
+            "name": "idempotency_key",
+            "type": "TEXT",
+            "nullable": false,
+            "default": "''",
+            "pk": 0,
+            "hidden": 0
+          },
+          {
+            "name": "kind",
+            "type": "TEXT",
+            "nullable": false,
+            "default": "'comment'",
+            "pk": 0,
+            "hidden": 0
+          },
+          {
+            "name": "principal_id",
+            "type": "TEXT",
+            "nullable": false,
+            "default": null,
+            "pk": 0,
+            "hidden": 0
+          },
+          {
+            "name": "reply_to",
+            "type": "TEXT",
+            "nullable": false,
+            "default": "''",
+            "pk": 0,
+            "hidden": 0
+          },
+          {
+            "name": "side_task_id",
+            "type": "TEXT",
+            "nullable": false,
+            "default": null,
+            "pk": 0,
+            "hidden": 0
+          }
+        ],
+        "indexes": [
+          {
+            "name": "idx_nexus_task_comments_idem",
+            "unique": true,
+            "origin": "c",
+            "partial": true,
+            "parts": [
+              {
+                "column": "principal_id",
+                "descending": false,
+                "key": true
+              },
+              {
+                "column": "idempotency_key",
+                "descending": false,
+                "key": true
+              },
+              {
+                "column": null,
+                "descending": false,
+                "key": false
+              }
+            ],
+            "sql": "CREATE UNIQUE INDEX idx_nexus_task_comments_idem ON nexus_task_comments(principal_id, idempotency_key) WHERE idempotency_key != ''"
+          },
+          {
+            "name": "idx_nexus_task_comments_task",
+            "unique": false,
+            "origin": "c",
+            "partial": false,
+            "parts": [
+              {
+                "column": "side_task_id",
+                "descending": false,
+                "key": true
+              },
+              {
+                "column": "created_at",
+                "descending": false,
+                "key": true
+              },
+              {
+                "column": null,
+                "descending": false,
+                "key": false
+              }
+            ],
+            "sql": "CREATE INDEX idx_nexus_task_comments_task ON nexus_task_comments(side_task_id, created_at)"
+          },
+          {
+            "name": "sqlite_autoindex_nexus_task_comments_1",
+            "unique": true,
+            "origin": "pk",
+            "partial": false,
+            "parts": [
+              {
+                "column": "comment_id",
+                "descending": false,
+                "key": true
+              },
+              {
+                "column": null,
+                "descending": false,
+                "key": false
+              }
+            ],
+            "sql": null
+          }
+        ]
+      },
+      "created_at_formats": [
+        "iso_utc_z"
+      ]
     },
     "notification_preferences": {
       "digest": "d7:f2:ec:54:53:e4:64:1b:ac:f7:9b:9e:8b:2a:0b:78:e0:c8:d6:fc:48:45:67:ab:c6:2b:07:68:6d:5b:3c:17",

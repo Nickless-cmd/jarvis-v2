@@ -7,6 +7,9 @@ from pathlib import Path
 
 from fastapi import FastAPI
 from apps.api.jarvis_api.ui_static import DeskUiFiles, ui_build_dir
+from apps.api.jarvis_api.mcp_slash_rewrite import McpSlashRewrite
+
+
 
 from core.services.heartbeat_runtime import (
     start_heartbeat_scheduler,
@@ -1200,6 +1203,7 @@ def create_app() -> FastAPI:
     # mandate, and forwards everything else untouched. `mcp_app` itself (its lifespan) is still the wrapped app.
     from core.services.nexus_events.asgi import EventsLayer
 
+    app.add_middleware(McpSlashRewrite)
     app.mount("/mcp", EventsLayer(mcp_app))
     # The narrow, principal-bound surface the private tunnel is pointed at (external Nexus principals only).
     app.mount("/nexus", nexus_app)

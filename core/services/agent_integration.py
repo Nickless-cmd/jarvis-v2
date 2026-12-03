@@ -38,6 +38,28 @@ TOOL_NAME = "integrate_worktree"
 PREVIEW_FILES = 30
 TARGET_REF = "refs/heads/main"
 
+# Genererede reference-dokumenter er build-artefakter: deres indhold er en funktion af kilden
+# (scripts/api_docs_gen.py, api_reference_gen.py, capabilities_gen.py, docs_drift_check.py), ikke
+# af agentens arbejde. Agentens kopi er genereret fra basen og er derfor foraeldet i det oejeblik
+# target-reffen er flyttet — og saa konflikterer fletningen i dem, hver gang, ogsaa naar koden er
+# ren. Maalt 3/12-2026: to godkendte integrationer blev brsendt paa praecis disse fire filer mens
+# deres tests var groenne. Paritet med scripts/enforce_commit_hygiene.py er pinnet af
+# tests/test_agent_integration_generated_docs.py.
+GENERATED_DOC_FILES = frozenset({
+    "docs/reference/DOCSTRING_COVERAGE.md",
+    "docs/reference/API_REFERENCE.md",
+    "docs/reference/CAPABILITIES.md",
+    "docs/drift_report.json",
+})
+GENERATED_DOC_PREFIXES = ("docs/reference/api/",)
+
+
+def _is_generated_doc(path: str) -> bool:
+    """Er stien en deterministisk genereret artefakt der ikke hoerer i en agent-diff?"""
+    value = str(path or "").replace("\\", "/").lstrip("/")
+    return value in GENERATED_DOC_FILES or value.startswith(GENERATED_DOC_PREFIXES)
+
+
 
 def _retained_worktree(owner_user_id: str, assignment_id: str) -> dict[str, Any]:
     wt = wtm.get_for_assignment(owner_user_id=owner_user_id, assignment_id=assignment_id)
@@ -225,9 +247,13 @@ def _merge(wt: dict[str, Any], approval: dict[str, Any], args: dict[str, Any]) -
     # ``execute_approved``, saa her laeses grenens faktiske HEAD; arbejdet skrives fortsat som ÉT
     # commit ovenpaa basen, saa attributionen bliver i rangen.
     frem = g.commits_since(wt["gitdir"], wt["path"], wt["base_commit"])
-    agent_commit = g.commit_worktree_tree(
+    generated = sorted(f["path"] for f in
+                       g.changed_files(wt["gitdir"], wt["path"], wt["base_commit"])
+                       if _is_generated_doc(f["path"]))
+    agent_commit = g.commit_worktree_tree_excluding(
         wt["gitdir"], wt["path"], wt["base_commit"],
-        _attributed_message(f"Agent {wt['agent_id']}: {assignment}", approval))
+        _attributed_message(f"Agent {wt['agent_id']}: {assignment}", approval),
+        exclude_paths=generated)
     g.set_ref(repo, f"refs/heads/{wt['branch']}", agent_commit, frem[0] if frem else wt["base_commit"])
     target = args["target_commit"]
     ref = f"refs/heads/integrate/{g.safe_name(assignment, 'assignment_id')}"

@@ -131,7 +131,20 @@ def _is_agent_branch_merge(commit: str) -> bool:
     parents = _git(["rev-list", "--parents", "-n", "1", commit]).stdout.split()[1:]
     if len(parents) < 2:
         return False
-    return any(_agent_branches_containing(parent) for parent in parents[1:])
+    if any(_agent_branches_containing(parent) for parent in parents[1:]):
+        return True
+    # Durable anchor: the branch may have been deleted before the merge.  Agent
+    # commits are registered at commit time; look at what the side parents bring in.
+    brought = _git(["rev-list", *parents[1:], f"^{parents[0]}"])
+    if brought.returncode != 0:
+        raise RuntimeError(brought.stderr.strip() or "git rev-list failed")
+    return _any_registered_agent_commit(brought.stdout.split())
+
+
+def _any_registered_agent_commit(oids: list[str]) -> bool:
+    from core.services.integration_authorization import any_agent_commit_registered
+
+    return any_agent_commit_registered(repo=_repo_path(), commit_oids=oids)
 
 
 def _commit_is_validly_attributed(commit: str) -> bool:
@@ -260,7 +273,9 @@ def _authorize_protected_update(
                     return False
                 if used is not None:
                     used.append((commit, ref))
-            elif not has_integration and _agent_branches_containing(commit):
+            elif not has_integration and (
+                _agent_branches_containing(commit) or _any_registered_agent_commit([commit])
+            ):
                 # Fast-forward of an agent branch straight onto the protected
                 # ref: no integration commit carries the approval, so there is
                 # nothing to authorize against.  Measured 3/12-2026 - the

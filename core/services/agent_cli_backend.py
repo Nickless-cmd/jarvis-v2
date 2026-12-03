@@ -134,7 +134,7 @@ def _claude_spawn_env(provider: str) -> dict[str, str]:
     return env
 
 
-def _codex_git_env(provider: str, root: str) -> dict[str, str]:
+def _codex_git_env(provider: str, root: str, *, writes: bool = True) -> dict[str, str]:
     """Git-variabler for codex-ruten, saa dens git bruger agentens PRIVATE gitdir.
 
     Worktree'ets ``.git``-fil peger paa hovedrepoets ``.git/worktrees/<asg>``, og codex'
@@ -143,8 +143,13 @@ def _codex_git_env(provider: str, root: str) -> dict[str, str]:
     13 filer skrevet, 0 commits). Med dem rammer git den private gitdir, som runtimes
     ``writable_roots`` giver skriveadgang til — samme kontrakt som bwrap-ruten bruger via
     ``agent_worktree_gitdir.sandbox_env()``, blot med vaertens stier i stedet for sandboxens.
+
+    Bemærk: ``Popen(env=...)`` alene er ikke nok, fordi ``~/.codex/config.toml`` kan have
+    ``shell_environment_policy.inherit = "core"`` (som stripper alle ``GIT_*`` fra
+    parent-miljøet). ``_command`` spejler derfor også variablerne via
+    ``-c shell_environment_policy.set.<KEY>=<VAL>``.
     """
-    if provider != "codex-cli":
+    if provider != "codex-cli" or not writes:
         return {}
     from core.services import agent_worktree_gitdir as _agd
 
@@ -318,17 +323,21 @@ def _command(provider: str, executable: str, model: str, root: str, prompt: str,
                "--sandbox", "workspace-write" if writes else "read-only",
                "--json", "--output-last-message", output_path]
         if writes:
-            # Målt 3/12-2026 (asg-5bed92df09634fb2): codex' `workspace-write` gør `.git` read-only
-            # med vilje, og den private gitdir ligger UDEN for worktree'et — så en codex-executor
-            # kunne skrive 13 filer men ikke committe, mens agy-ruten (bwrap med mountet gitdir)
-            # committet fint. `writable_roots` er codex' egen vej til at udvide skrivefladen; nøglen
-            # er verificeret i binæren (`strings … | grep sandbox_workspace_write.writable_roots`).
-            # Uden den står `commits` altid på 0 for codex, og arbejdet overlever kun som diff.patch.
-            from core.services import agent_worktree_gitdir as _agd
-
-            _gd = _agd.gitdir_path(root)
-            if os.path.isdir(_gd):
-                cmd += ["-c", f'sandbox_workspace_write.writable_roots=["{_gd}"]']
+            git_env = _codex_git_env(provider, root, writes=True)
+            if git_env:
+                # Målt 3/12-2026: to mekanismer blokerede codex-commits i worktrees:
+                # 1) codex' `workspace-write` gør `.git` read-only og den private gitdir ligger
+                #    uden for worktree'et -> `sandbox_workspace_write.writable_roots` åbner kun
+                #    den private gitdir, mens hovedrepoet og hovedrepoets `.git` forbliver RO.
+                # 2) `~/.codex/config.toml` har `shell_environment_policy.inherit = "core"`, som
+                #    stripper `GIT_*` fra parent-miljøet før shell-kald (målt 3/12-2026 mod
+                #    codex-cli 0.166.0: med `Popen(env=...)` alene forsvandt `GIT_DIR`, og git
+                #    fejlede på hovedrepoets read-only `worktrees/<asg>/index.lock`).
+                #    `-c shell_environment_policy.set.<KEY>=...` injicerer variablerne EFTER
+                #    inherit-filtreringen, uanset brugerens lokale config.toml.
+                cmd += ["-c", f"sandbox_workspace_write.writable_roots={json.dumps([git_env['GIT_DIR']])}"]
+                for key, val in git_env.items():
+                    cmd += ["-c", f"shell_environment_policy.set.{key}={json.dumps(val)}"]
         if selected and selected != "default":
             cmd += ["--model", selected]
         return [*cmd, prompt]
@@ -622,7 +631,7 @@ def run_task_cli(*, agent: dict[str, Any], prompt: str, run_id: str,
         cmd, cwd=root, stdin=subprocess.DEVNULL,
         stdout=subprocess.PIPE, stderr=subprocess.PIPE,
         text=True, start_new_session=True,
-        env={**_claude_spawn_env(provider), **_codex_git_env(provider, root)},
+        env={**_claude_spawn_env(provider), **_codex_git_env(provider, root, writes=writes)},
     )
     stdout = stderr = ""
     try:

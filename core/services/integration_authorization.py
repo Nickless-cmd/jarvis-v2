@@ -98,7 +98,71 @@ def _migrate_legacy_approval_id_primary_key(conn: sqlite3.Connection) -> None:
     conn.execute(f"DROP TABLE {legacy}")
 
 
+_AGENT_COMMITS = "agent_commit_registrations"
+
+
+def _ensure_agent_commit_table(conn: sqlite3.Connection) -> None:
+    conn.execute(
+        f"CREATE TABLE IF NOT EXISTS {_AGENT_COMMITS} ("
+        "repo_path TEXT NOT NULL, commit_oid TEXT NOT NULL, "
+        "branch TEXT NOT NULL DEFAULT '', assignment_id TEXT NOT NULL DEFAULT '', "
+        "created_at TEXT NOT NULL, PRIMARY KEY (repo_path, commit_oid)) WITHOUT ROWID"
+    )
+
+
+def record_agent_commit(
+    *, repo: str, commit_oid: str, branch: str = "", assignment_id: str = ""
+) -> None:
+    """Register an agent-authored commit at commit time (durable, survives branch deletion).
+
+    The gate recognises agent work by this record when ``refs/heads/agent/*``
+    is gone; the committer cannot choose to omit it by editing the message.
+    """
+    from core.runtime.db_agent_contract import _conn, _now_iso
+
+    conn = _conn()
+    conn.execute(
+        f"INSERT OR IGNORE INTO {_AGENT_COMMITS} "
+        "(repo_path, commit_oid, branch, assignment_id, created_at) VALUES (?,?,?,?,?)",
+        (os.path.realpath(repo), commit_oid, branch, assignment_id, _now_iso()),
+    )
+    conn.commit()
+
+
+def any_agent_commit_registered(*, repo: str, commit_oids: list[str]) -> bool:
+    """True if ANY oid is a registered agent commit. One query per 500 oids.
+
+    Hook-hot path: opens sqlite directly (no ensure-all-tables DDL) and raises on
+    any error, so the gate fails closed.  A missing table means nothing was ever
+    registered -> False.
+    """
+    if not commit_oids:
+        return False
+    from core.runtime import db_core
+
+    conn = sqlite3.connect(f"file:{db_core.DB_PATH}?mode=ro", uri=True, timeout=5)
+    try:
+        if not conn.execute(
+            "SELECT 1 FROM sqlite_master WHERE type='table' AND name=?", (_AGENT_COMMITS,)
+        ).fetchone():
+            return False
+        path = os.path.realpath(repo)
+        for i in range(0, len(commit_oids), 500):
+            chunk = commit_oids[i : i + 500]
+            marks = ",".join("?" * len(chunk))
+            if conn.execute(
+                f"SELECT 1 FROM {_AGENT_COMMITS} WHERE repo_path=? "
+                f"AND commit_oid IN ({marks}) LIMIT 1",
+                (path, *chunk),
+            ).fetchone():
+                return True
+        return False
+    finally:
+        conn.close()
+
+
 def ensure_integration_authorization_tables(conn: sqlite3.Connection) -> None:
+    _ensure_agent_commit_table(conn)
     exists = conn.execute(
         "SELECT 1 FROM sqlite_master WHERE type='table' AND name=?", (_TABLE,)
     ).fetchone()

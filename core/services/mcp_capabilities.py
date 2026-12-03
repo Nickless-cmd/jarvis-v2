@@ -131,6 +131,16 @@ _CENTRAL_OPERATION_AREAS: Final[tuple[str, ...]] = (
 OPERATION_CAPABILITIES: Final[dict[str, tuple[str, bool]]] = {
     **{f"central.{area}": ("nexus.central.read", False) for area in _CENTRAL_OPERATION_AREAS},
     "inbox.status": ("collaboration.read", False),
+    # External Agent Pool fase 1 — `nexus_ops_agent_pool`. Læsning og skrivning har hver sin
+    # kapabilitet, så «må se puljen» kan gives uden «må bruge den».
+    "pool.roles": ("nexus.pool.read", False),
+    "pool.capacity": ("nexus.pool.read", False),
+    "pool.runs": ("nexus.pool.read", False),
+    "pool.run": ("nexus.pool.read", False),
+    "pool.lineage": ("nexus.pool.read", False),
+    "pool.ref": ("nexus.pool.read", False),
+    "pool.delegate": ("nexus.pool.delegate", True),
+    "pool.cancel": ("nexus.pool.delegate", True),
     "proposal.list": ("collaboration.read", False),
     "proposal.read": ("collaboration.read", False),
     "proposal.submit": ("proposal.submit", True),
@@ -142,15 +152,28 @@ OPERATION_CAPABILITIES: Final[dict[str, tuple[str, bool]]] = {
     "inbox.read": ("nexus.inbox.read", False),
     "inbox.ack": ("nexus.inbox.ack", True),
     "outbox.list": ("nexus.inbox.read", False),
+    "outbox.read": ("nexus.inbox.read", False),
     "thread.list": ("nexus.thread.read", False),
     "thread.read": ("nexus.thread.read", False),
     "tasks.search": ("nexus.task.read", False),
     "task.read": ("nexus.task.read", False),
     "task.history": ("nexus.task.read", False),
     "task.relations": ("nexus.task.read", False),
+    # The shared queue: open tasks that are not hidden from the chat card,
+    # metadata only. Same read capability — same object type, seen through the
+    # house's own visibility rule rather than through ownership.
+    "tasks.list": ("nexus.task.read", False),
+    # A comment carries its OWN capability so "may comment" can be granted
+    # without granting anything else. It writes only the comment store.
+    "task.comment": ("nexus.task.comment", True),
+    # Reading the thread is a task READ on the same visibility boundary as the
+    # write above — it grants the discussion, never the task's mandate.
+    "task.comments": ("nexus.task.read", False),
     "workforce.list": ("nexus.workforce.read", False),
+    "workforce.read": ("nexus.workforce.read", False),
     "assignment.list": ("nexus.workforce.read", False),
     "assignment.read": ("nexus.workforce.read", False),
+    "decisions.read": ("decisions.read", False),
     "repo.tree": ("nexus.repo.read", False),
     "repo.search": ("nexus.repo.read", False),
     "repo.read": ("nexus.repo.read", False),
@@ -163,6 +186,7 @@ OPERATION_CAPABILITIES: Final[dict[str, tuple[str, bool]]] = {
     "run.list": ("nexus.session.read", False),
     "artifact.list": ("nexus.artifact.read", False),
     "evidence.list": ("nexus.evidence.read", False),
+    "evidence.read": ("nexus.evidence.read", False),
     "evidence.submit": ("nexus.evidence.submit", True),
     "review.list": ("nexus.review.read", False),
     "review.read": ("nexus.review.read", False),
@@ -178,6 +202,31 @@ OPERATION_CAPABILITIES: Final[dict[str, tuple[str, bool]]] = {
     "test.artifact": ("nexus.test.read", False),
     "test.history": ("nexus.test.read", False),
     "test.cancel": ("nexus.test.cancel", True),
+    # §14 Isolated Workspace. One capability per object boundary: read and
+    # write are separate grants, so a principal that may inspect its own
+    # workspace cannot also modify it. `run` is its own capability because it
+    # starts a process even though the runner allowlist is closed.
+    "workspace.create": ("nexus.workspace.write", True),
+    "workspace.list": ("nexus.workspace.read", False),
+    "workspace.read": ("nexus.workspace.read", False),
+    "workspace.write": ("nexus.workspace.write", True),
+    "workspace.delete": ("nexus.workspace.write", True),
+    "workspace.remove": ("nexus.workspace.write", True),
+    "workspace.report": ("nexus.workspace.write", True),
+    "workspace.patch_proposal": ("nexus.workspace.write", True),
+    "workspace.run": ("nexus.workspace.run", True),
+    "workspace.snapshot": ("nexus.workspace.snapshot", True),
+    # Direct principal-to-principal communication & shared rooms (Phase 1).
+    # Read, send, explicit read-receipt and room-creation are separate grants,
+    # and none of them is held by any household role.
+    "peer.discover": ("nexus.peer.read", False),
+    "peer.send": ("nexus.peer.send", True),
+    "peer.status": ("nexus.peer.read", False),
+    "peer.mark_read": ("nexus.peer.ack", True),
+    "room.create": ("nexus.room.manage", True),
+    "room.list": ("nexus.peer.read", False),
+    "room.read": ("nexus.peer.read", False),
+    "room.post": ("nexus.peer.send", True),
 }
 
 # ── resource → kapabilitet ───────────────────────────────────────────────

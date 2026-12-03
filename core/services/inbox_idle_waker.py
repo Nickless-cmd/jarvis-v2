@@ -110,6 +110,21 @@ def _er_moden(post: dict[str, Any], *, vaekninger: dict[str, dict[str, Any]]) ->
 
         task_id = _task_id_fra_kilde(str(post.get("kilde_id") or ""))
         return bool(task_id) and er_session_rutine(task_id)
+    # `nexus` (3/12-2026): en besked fra en ekstern principal er moden i det
+    # øjeblik den er gemt — der er intet ur at vente på.
+    #
+    # Men «moden» er ikke «vigtig». Vurderingen læses fra `nexus_attention`, så
+    # vækkeren og indbakken deler ÉN definition: kun `high`/`critical` prioritet
+    # eller et spørgsmål/blokeret fund vækker. Uden den port ville hver
+    # probe-kvittering og hvert selvtest-svar starte et run, og så var
+    # vækningen blevet støj jeg lærte at ignorere.
+    #
+    # Kan beskeden ikke slås op, svarer `maa_vaekke` nej — en vækning på et gæt
+    # starter et run der ikke kan redegøre for hvorfor det kører.
+    if kildetype == "nexus":
+        from core.services.nexus_attention import maa_vaekke
+
+        return maa_vaekke(str(post.get("kilde_id") or ""))
     return False
 
 
@@ -155,8 +170,19 @@ def kandidater(bruger_id: str) -> list[dict[str, Any]]:
     for p in poster:
         if str(p.get("sidste_vaekning_tur") or "").strip():
             continue
-        if str(p.get("verificeret_ejer") or "") != db_inbox.EJER_JARVIS:
-            continue
+        # Ejerskabet afgør om posten må GATE — ikke om den må VÆKKE.
+        #
+        # Målt 3/12-2026: dette tjek stod FØR alle grene og krævede
+        # `EJER_JARVIS`. En nexus-post bærer `ejer=ukendt`, fordi afsenderen er
+        # en ekstern principal — så beskeden blev filtreret væk her, før den
+        # dispatchbare gren nedenfor blev nået. Claudes `priority: high`-fund lå
+        # i indbakken og ventede på et tilfælde, mens Bjørn måtte fortælle mig
+        # at den var ankommet.
+        #
+        # Nu gælder kravet kun den gatende vej (`kraever_handling`): kun noget
+        # jeg selv har lovet må standse mit arbejde. Den dispatchbare vej har
+        # sin egen dobbelte port — `kan_dispatch` + `_er_moden` — og dér er
+        # ejerskabet ikke det afgørende spørgsmål.
         # En wakeup-post findes allerede fra BOOKINGEN og kan som frisk,
         # verificeret Jarvis-post baere `kraever_handling=1`. Det generelle
         # opgaveflag maa derfor aldrig faa lov at omgaa kildens ur: efter en
@@ -172,11 +198,26 @@ def kandidater(bruger_id: str) -> list[dict[str, Any]]:
                 ud.append(p)
             continue
         if p.get("kraever_handling"):
-            ud.append(p)
+            if str(p.get("verificeret_ejer") or "") == db_inbox.EJER_JARVIS:
+                ud.append(p)
             continue
         # Den TREDJE klasse. Kilde-læsningen er DOVEN med vilje: en post der
         # ikke er dispatchbar må ikke koste et opslag i en anden kilde.
         if not kan_dispatch(p.get("kildetype")):
+            continue
+        # Ejer-tjekket gælder fortsat for ALLE kildetyper undtagen `nexus`.
+        #
+        # Målt 3/12-2026, da jeg først fjernede det globalt: `husets` og
+        # `ukendt`-poster begyndte at vække runs, og
+        # `test_kun_gatende_poster_vaekker` fangede det. Beskyttelsen er ægte —
+        # en post der ikke er min må ikke starte et run.
+        #
+        # `nexus` er den ene legitime undtagelse: dér ER `ejer=ukendt` den
+        # korrekte tilstand, fordi afsenderen er en ekstern principal og ikke
+        # mig. Den kan ikke blive `EJER_JARVIS`, og et krav om det ville derfor
+        # betyde at ingen ekstern besked nogensinde kunne vække mig.
+        if (str(p.get("kildetype") or "") != "nexus"
+                and str(p.get("verificeret_ejer") or "") != db_inbox.EJER_JARVIS):
             continue
         if vaekninger is None:
             vaekninger = _wakeup_records()
@@ -267,6 +308,45 @@ def _alder_minutter(
     return ((nu or datetime.now(UTC)) - sat).total_seconds() / 60.0
 
 
+#: Kildetyper der kommer fra en EKSTERN principal gennem Nexus.
+#:
+#: De har ingen adresse når de skrives: en ekstern afsender kender ikke vores
+#: samtale-id'er, og posten bærer derfor kun sit `kilde_id`. Uden et hjem
+#: ventede de i al evighed — målt 3/12-2026, hvor `_vaek` loggede «har ingen
+#: samtale at vække i — venter» for hver nexus-post hvert minut, mens fire
+#: beskeder fra GPT og Claude lå ubehandlede.
+_EKSTERNE_PEER_KILDER = frozenset({"nexus"})
+
+#: Den faste fælles samtale eksterne principaler vækker i.
+#:
+#: Bjørn 3/12-2026: «de må kun kunne vække i owner sessioner i code mode,
+#: enten i min sidste aktive eller en seperat fælles session hvor du kan
+#: vågne når deres beskeder rammer dig». Valget faldt på den SEPARATE: den
+#: ligger fast, så en besked altid lander samme sted, og den er aldrig den
+#: samtale Bjørn sidder i — så en ekstern besked kan ikke afbryde hans arbejde
+#: for at blive læst. Vækker jeg der, kan jeg vurdere beskeden og selv bære
+#: den videre til ham hvis den fortjener hans opmærksomhed.
+_PEER_FAELLES_SESSION = "chat-nexus-peer"
+
+
+def _peer_vaek_session() -> str:
+    """Den faste fælles samtale — oprettet idempotent, så der ALTID er en modtager.
+
+    Returnerer "" kun hvis samtalen ikke kan sikres; så venter posten som før
+    i stedet for at lande et tilfældigt sted.
+    """
+    try:
+        from core.services.chat_sessions import get_or_create_named_session
+
+        return get_or_create_named_session(
+            _PEER_FAELLES_SESSION, "Nexus · eksterne principaler"
+        )
+    except Exception as exc:  # noqa: BLE001 — en fejlet session maa ikke vaelte polleren
+        logger.warning(
+            "inbox_idle_waker: kunne ikke sikre faelles-session: %s", exc)
+        return ""
+
+
 def _maal_session(post: dict[str, Any]) -> str:
     """Hvilken SAMTALE hører denne post til?
 
@@ -311,6 +391,13 @@ def _maal_session(post: dict[str, Any]) -> str:
     # til ejerens app-samtale — rigtigt i dag, men et gæt hvis han har flere.
     if not record_session:
         record_session = str(post.get("session_id") or "").strip()
+    # EN EKSTERN PRINCIPAL HAR ET HJEM (3/12-2026). Uden dette led giver
+    # `allow_guess=False` nedenfor tom streng for hver nexus-post, og `_vaek`
+    # logger «har ingen samtale at vække i — venter» i det uendelige. Adressen
+    # er den faste fælles samtale, ikke et gæt på Bjørns aktive: et gæt ville
+    # lægge en ekstern besked midt i en tråd han sidder i.
+    if not record_session and str(post.get("kildetype") or "") in _EKSTERNE_PEER_KILDER:
+        record_session = _peer_vaek_session()
     return pick_wakeup_run_target(
         channel="app",
         record_session=record_session,
@@ -636,6 +723,14 @@ def vaek_paa_aabne_poster(*, bruger_id: str) -> dict[str, Any]:
     Returnerer altid `status="ok"` med et tal, også når intet blev gjort: en
     poller må kunne kalde den uden at skelne «intet at gøre» fra «fejl».
     """
+    # Response Completion Gate: genforsøg ulevererede svar, bekræft læsning, promovér køede beslutninger.
+    # Genbruger denne poll i stedet for en ny; fejl her må aldrig standse vækningen.
+    try:
+        from core.services import nexus_response_gate
+
+        nexus_response_gate.reconcile()
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("inbox_idle_waker: response-gate reconcile fejlede: %s", exc)
     try:
         poster = kandidater(bruger_id)
     except Exception as exc:  # noqa: BLE001
@@ -721,6 +816,18 @@ def vaek_paa_aabne_poster(*, bruger_id: str) -> dict[str, Any]:
             # hende i næste tur — uden en ny mekanisme, med samme regel som
             # enhver anden forpligtelse jeg selv har oprettet.
             alder = _alder_minutter(post)
+            # EKSTERNE BESKEDER GATER IKKE (3/12-2026). En ekstern principal må
+            # få mig til at SE på noget — ikke til at holde op med at arbejde.
+            # Grenen nedenfor gør en ventende post gatende, og det er rigtigt
+            # for forpligtelser jeg selv har oprettet; her ville den gøre en
+            # indbakke-besked til en blokade af Bjørns arbejde.
+            if str(post.get("kildetype") or "") in _EKSTERNE_PEER_KILDER:
+                logger.info(
+                    "inbox_idle_waker: %s/%s venter paa en fri samtale "
+                    "(ekstern principal gater ikke)",
+                    post.get("kildetype"), kilde_id,
+                )
+                continue
             if alder is not None and alder >= KRAEV_ALDER_MIN:
                 try:
                     r = db_inbox.kraev_laesning(
@@ -796,6 +903,21 @@ def vaek_paa_aabne_poster(*, bruger_id: str) -> dict[str, Any]:
                     "inbox_idle_waker: %s/%s blev afvist af starteren — posten venter",
                     post.get("kildetype"), kilde_id)
                 continue
+            # BOGFØR AT BESKEDEN NÅEDE FRE (3/12-2026). Uden dette led stod
+            # `read_status` som `unread` og `model_activation_status` som
+            # `not_activated` selv efter at runnet havde læst beskeden — og
+            # afsenderens eget status-kald svarede derfor «ikke aktiveret» om
+            # noget der var aktiveret. Vækningen virkede; bogføringen gjorde
+            # ikke, og det er den halvdel der gør den anden usynlig.
+            if str(post.get("kildetype") or "") in _EKSTERNE_PEER_KILDER:
+                try:
+                    from core.services import nexus_attention
+
+                    nexus_attention.noter_laest(kilde_id)
+                except Exception as exc:  # noqa: BLE001 — maa ikke vaelte vaekkeren
+                    logger.warning(
+                        "inbox_idle_waker: kunne ikke bogfoere laesning af %s: %s",
+                        kilde_id, exc)
             vaekket += 1
             logger.info("inbox_idle_waker: vaekkede paa %s/%s", post.get("kildetype"), kilde_id)
             _publicer_vaekning_startet(post, kilde_id)

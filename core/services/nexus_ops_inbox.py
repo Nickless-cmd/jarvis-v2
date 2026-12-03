@@ -36,7 +36,7 @@ from core.runtime import state_store
 from core.services import nexus_collaboration as nx
 from core.services import nexus_inbox, side_tasks
 from core.services.nexus_events import outbox as nexus_outbox
-from core.services.nexus_operations import Operation
+from core.services.nexus_operation_contract import Operation
 
 logger = logging.getLogger(__name__)
 
@@ -118,23 +118,41 @@ def _is_own_message(record: dict[str, Any], principal: str) -> bool:
     """True only if the calling principal is sender or recipient of this message."""
     if not isinstance(record, dict) or not principal:
         return False
+    recipients = record.get("recipient_principals")
+    in_recipients = isinstance(recipients, list) and principal in recipients
     return (
         str(record.get("sender_principal") or "") == principal
         or str(record.get("recipient_principal") or "") == principal
+        or in_recipients
     )
 
 
 def _message_summary_row(record: dict[str, Any]) -> dict[str, Any]:
     """Safe metadata projection of a nexus_messages row — never exposes paths or idempotency keys."""
+    delivery_status = nexus_inbox._default_delivery_status(record)
+    read_status = str(record.get("read_status") or "unread")
+    model_activation_status = str(record.get("model_activation_status") or "not_activated")
+    if record.get("notification_event_ids"):
+        from core.services.nexus_peer_messaging import _reconcile_status
+
+        axes = _reconcile_status(record)
+        delivery_status = axes["delivery_status"]
+        read_status = axes["read_status"]
+        model_activation_status = axes["model_activation_status"]
     return {
         "message_id": str(record.get("message_id") or ""),
         "thread_id": str(record.get("thread_id") or ""),
+        "room_id": str(record.get("room_id") or ""),
         "sender_principal": str(record.get("sender_principal") or ""),
         "recipient_principal": str(record.get("recipient_principal") or ""),
+        "recipient_principals": list(record.get("recipient_principals") or []),
         "message_type": str(record.get("message_type") or ""),
         "priority": str(record.get("priority") or ""),
         "summary": str(record.get("summary") or ""),
         "processing_status": str(record.get("processing_status") or ""),
+        "delivery_status": delivery_status,
+        "read_status": read_status,
+        "model_activation_status": model_activation_status,
         "created_at": record.get("created_at"),
         "reply_to": str(record.get("reply_to") or ""),
         "task_id": str(record.get("task_id") or ""),
@@ -699,6 +717,29 @@ def task_history(mandate: dict[str, Any] | None, params: dict[str, Any]) -> dict
         for h in ((proposal.get("history") or []) if proposal else [])
         if isinstance(h, dict)
     ]
+    # External comments live in their own table and are read here so the task's
+    # history is complete in one place. They are EXTERNAL DATA: they are never
+    # instructions, never approvals, and nothing in this read path can start a
+    # run or change the task.
+    try:
+        from core.services import nexus_task_comment_store as _comments
+
+        comments = [
+            {
+                "comment_id": c.get("comment_id", ""),
+                "principal_id": c.get("principal_id", ""),
+                "kind": c.get("kind", ""),
+                "body": c.get("body", ""),
+                "evidence_refs": c.get("evidence_refs", []),
+                "reply_to": c.get("reply_to", ""),
+                "created_at": c.get("created_at", ""),
+            }
+            for c in _comments.list_comments(side_task_id)
+        ]
+    except Exception as exc:  # noqa: BLE001 — an unreadable comment store must not hide the history
+        logger.warning("task.history: kunne ikke laese kommentarer for %s: %s", side_task_id, exc)
+        comments = []
+
     return {
         "status": "ok",
         "side_task_id": side_task_id,
@@ -707,6 +748,7 @@ def task_history(mandate: dict[str, Any] | None, params: dict[str, Any]) -> dict
         "transitions": transitions,
         "edits": edits,
         "proposal_history": proposal_history,
+        "comments": comments,
         "evidence": {
             "filing_evidence": str(record.get("evidence") or ""),
             "closure_bevis": str(record.get("bevis") or ""),
@@ -968,33 +1010,15 @@ OPERATIONS: dict[str, Operation] = {
         status="tested",
         load=task_history,
     ),
-    # Intentionally kept ``declared`` (load=None): ``side_tasks`` tracks run,
-    # session and agent/assignment fields (parent_run_id, source_run_id,
-    # arbejds_run_id, assignment_id, agent_id) and ``nexus_collaboration``
-    # tracks proposal_id, but NO parent-task, child-task or task-dependency
-    # schema/store exists in ``side_tasks.py``. Implementing only run/assignment
-    # links under a contract promising "Parent, child, dependency, run and
-    # assignment links" would fabricate empty parent/child/dependency results.
-    "task.relations": Operation(
-        id="task.relations",
-        version="1",
-        domain="task",
-        summary="Parent, child, dependency, run and assignment links",
-        capability="nexus.task.read",
-        mutation=False,
-        approval="none",
-        object_boundary="tasks authorised for this principal",
-        service="side_tasks.relations",
-        evidence="relation rows",
-        input_schema={
-            "type": "object",
-            "required": ["side_task_id"],
-            "properties": {"side_task_id": {"type": "string"}},
-            "additionalProperties": False,
-        },
-        output_schema={},
-        limits={},
-        status="declared",
-        load=None,
-    ),
 }
+
+# `task.relations` is built by its own module (real ``parent_id`` in side_tasks),
+# not declared here: a handler without a persisted parent field would fabricate
+# empty relations. Lifted at import so the registry stays one table.
+def _lift_task_relations() -> None:
+    from core.services import nexus_ops_task_relations
+
+    OPERATIONS.update(nexus_ops_task_relations.OPERATIONS)
+
+
+_lift_task_relations()

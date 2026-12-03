@@ -167,6 +167,21 @@ KAN_DISPATCHES_KILDETYPER: Final[frozenset[str]] = frozenset({
     # egen forventning (som `wakeup`), ikke en husets begivenhed — og det
     # baerer derfor heller ikke `kraever_handling`.
     "ci_svar",
+    # `nexus` (3/12-2026): en indgående besked fra en autoriseret ekstern
+    # principal. Den må VÆKKE — men aldrig GATE.
+    #
+    # Målt samme dag: `nexus_inbox._register_in_inbox` skrev allerede hver
+    # besked til `db_inbox`, men kildetypen stod her ikke, så vækkeren sprang
+    # den over. Claudes `priority: high`-fund lå i indbakken og ventede på et
+    # tilfælde, mens Bjørn måtte fortælle mig at den var ankommet.
+    #
+    # Posten bærer ALDRIG `kraever_handling` (ejeren er den eksterne principal,
+    # ikke Jarvis), så den kan hverken nægte en mutation eller arve
+    # `inbox_gate`s blokering. Vækningen er selektiv og afgøres ét sted:
+    # `nexus_attention.er_opmaerksomhedskraevende` — kun `high`/`critical`
+    # prioritet eller et spørgsmål/blokeret fund. En probe-kvittering vækker
+    # ikke, og det er hele forskellen mellem et signal og støj.
+    "nexus",
 })
 
 

@@ -182,9 +182,7 @@ def _declared_operations() -> dict[str, Operation]:
         # owns its own contracts and object boundaries, and duplicating them
         # here would give the registry two answers for the same operation id.
         # ── workforce ─────────────────────────────────────────────────────
-        _declared("workforce.list", "workforce", "Agent register, roles and capacity",
-                  "nexus.workforce.read", boundary="no prompts, no credentials",
-                  service="agent pool registry", evidence="agent rows"),
+        # `workforce.list` lives in `nexus_ops_context` (see `_context_operations`).
         # `assignment.list` / `assignment.read` live in `nexus_ops_artifacts`
         # (see `_artifact_operations`): that module owns the artifact store and
         # the rule that a prompt or output body is never handed out.
@@ -194,39 +192,16 @@ def _declared_operations() -> dict[str, Operation]:
         # the path allowlist, credential refusal and redaction. Declaring them
         # here as well would be a second source of truth for the same ids.
         # ── evidence / review ─────────────────────────────────────────────
-        _declared("evidence.list", "evidence", "Existing evidence for a claim or correlation id",
-                  "nexus.evidence.read", boundary="evidence you may see",
-                  service="evidence store", evidence="evidence rows",
-                  params={"correlation_id": {"type": "string"}}),
-        _declared("evidence.submit", "evidence", "Submit new evidence as external data",
-                  "nexus.evidence.submit", mutation=True, boundary="writes to the inbox store only",
-                  service="nexus_inbox.post_to_jarvis", evidence="stored row + lineage",
-                  params={"summary": {"type": "string"}, "idempotency_key": {"type": "string"}}),
-        _declared("review.list", "review", "Pending and previous reviews for you",
-                  "nexus.review.read", boundary="reviews addressed to this principal",
-                  service="review contract", evidence="review rows"),
-        _declared("review.read", "review", "One review request with mandate and criteria",
-                  "nexus.review.read", boundary="reviews addressed to this principal",
-                  service="review contract", evidence="review record",
-                  params={"review_id": {"type": "string"}}),
-        _declared("review.submit", "review", "Submit a structured, version-bound review",
-                  "nexus.review.submit", mutation=True, approval="none",
-                  boundary="writes a review artifact; never changes the reviewed work",
-                  service="review contract", evidence="version-bound review artifact",
-                  params={"review_id": {"type": "string"}, "verdict": {"type": "string"}}),
+        # `evidence.list`, `evidence.submit`, `proposal.submit` live in
+        # `nexus_ops_evidence_review` (see `_evidence_review_operations`), and
+        # `review.list`, `review.read`, `review.submit` live in `nexus_ops_review`
+        # (see `_review_operations`) on top of `nexus_review_store`. Declaring any
+        # of them here as well would be a second source of truth for the same ids.
         # ── collaboration context ─────────────────────────────────────────
-        _declared("context.read", "context", "Rebuild the collaboration context",
-                  "nexus.context.read", boundary="only your own history",
-                  service="collaboration continuity", evidence="context digest"),
-        _declared("changes.since", "context", "What changed since your last contact",
-                  "nexus.context.read", boundary="only your own history",
-                  service="collaboration continuity", evidence="change digest with ids",
-                  params={"since": {"type": "string"}}),
+        # `context.read` and `changes.since` live in `nexus_ops_context`
+        # (see `_context_operations`).
         # ── owner-only mutations (never reachable from the external surface) ──
-        _declared("proposal.submit", "proposal", "Submit a version-bound proposal",
-                  "proposal.submit", mutation=True, approval="owner",
-                  boundary="writes the proposal store; hand-over needs owner approval",
-                  service="nexus_collaboration", evidence="proposal record"),
+        # `proposal.submit` lives in `nexus_ops_evidence_review`.
     ]
     return {op.id: op for op in ops}
 
@@ -284,10 +259,112 @@ def _test_operations() -> dict[str, Operation]:
     return dict(nexus_ops_tests.OPERATIONS)
 
 
+def _read_operations() -> dict[str, Operation]:
+    """The detail read operations (evidence, workforce, decisions, outbox).
+
+    Same reason as the other domain modules: it owns the safe projections,
+    principal scoping and fail-closed unknown-id rules for these reads, and
+    this registry only lifts its table in.
+    """
+    from core.services import nexus_ops_reads
+
+    return dict(nexus_ops_reads.OPERATIONS)
+def _workspace_operations() -> dict[str, Operation]:
+    """The §14 isolated-workspace operations, built by their own module.
+
+    Same reason as the other domain modules: it owns the path isolation, the
+    principal-derived root, the closed runner allowlist and the rule that a
+    write is confined to the principal's own directory. The registry only
+    lifts its table in.
+    """
+    from core.services import nexus_ops_workspace
+
+    return dict(nexus_ops_workspace.OPERATIONS)
+
+
+def _context_operations() -> dict[str, Operation]:
+    """The collaboration-context and workforce reads, built by their own module.
+
+    Same reason as the other domain modules: it owns the principal filter on
+    proposals and messages, the timestamp parsing for `changes.since`, and the
+    closed column list for `workforce.list` that keeps prompts and credentials
+    out of the answer.
+    """
+    from core.services import nexus_ops_context
+
+    return dict(nexus_ops_context.OPERATIONS)
+
+
+def _evidence_review_operations() -> dict[str, Operation]:
+    """The evidence, review and proposal operations, built by their own module.
+
+    Same reason as the other domain modules: it owns the rule that evidence is
+    external data written to the inbox store, and that a review is version-bound
+    and never changes the work it reviews.
+    """
+    from core.services import nexus_ops_evidence_review
+
+    return dict(nexus_ops_evidence_review.OPERATIONS)
+
+
+def _review_operations() -> dict[str, Operation]:
+    """The external review operations, built by their own module.
+
+    Same reason as the other domain modules: it owns the review store's
+    principal filter and the rule that a review is a version-bound request for a
+    verdict — it never changes the work it reviews. Measured 3/12-2026: no
+    authoritative review source existed, so the store was built rather than a
+    projection invented.
+    """
+    from core.services import nexus_ops_review
+
+    return dict(nexus_ops_review.OPERATIONS)
+
+
+def _task_shared_operations() -> dict[str, Operation]:
+    """The shared-queue read and the task comment, built by their own module.
+
+    Same reason as the other domain modules: it owns the visibility rule for the
+    shared queue (open and not hidden from the chat card) and the rule that a
+    comment is external data in its own table — it never writes the task record,
+    so it cannot change a status, a mandate or an assignment, and cannot start a
+    run.
+    """
+    from core.services import nexus_ops_task_shared
+
+    return dict(nexus_ops_task_shared.OPERATIONS)
+
+
+def _peer_operations() -> dict[str, Operation]:
+    """Direct principal-to-principal messaging and shared rooms (Phase 1).
+
+    Reuses the existing ``nexus_messages`` inbox store for all messages and
+    threads; this module owns communication-mandate enforcement, explicit room
+    membership, three-field status separation and reply-loop protection.
+    """
+    from core.services import nexus_ops_peer
+
+    return dict(nexus_ops_peer.OPERATIONS)
+def _agent_pool_operations() -> dict[str, Operation]:
+    """External Agent Pool fase 1, built by its own module.
+
+    It owns the mandate ceiling, own-run-only lifecycle and the lineage; the
+    registry only lifts its table in. Every call lands on `dispatch_agent` —
+    the house's one agent engine — so this is a door, not a second engine.
+    """
+    from core.services import nexus_ops_agent_pool
+
+    return dict(nexus_ops_agent_pool.OPERATIONS)
+
+
 def _build() -> dict[str, Operation]:
     registry: dict[str, Operation] = {}
     for source in (_central_operations(), _implemented_operations(), _repo_operations(),
                    _inbox_operations(), _artifact_operations(), _test_operations(),
+                   _read_operations(), _workspace_operations(),
+                   _context_operations(), _evidence_review_operations(),
+                   _review_operations(), _task_shared_operations(),
+                   _peer_operations(), _agent_pool_operations(),
                    _declared_operations()):
         for key, op in source.items():
             if key in registry:
@@ -475,6 +552,7 @@ def self_view(mandate: dict[str, Any] | None) -> dict[str, Any]:
         "state": mandate.get("state", ""),
         "expires_at": mandate.get("expires_at", ""),
         "capabilities": sorted(capabilities),
+        "allowed_recipients": sorted(str(r) for r in (mandate.get("allowed_recipients") or ())),
         "operations_reachable": len(reachable),
         "operations_implemented": len(built),
         "domains": domains(capabilities).get("domains", []),

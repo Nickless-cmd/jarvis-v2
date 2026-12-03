@@ -68,6 +68,13 @@ KNOWN_MAPPINGS: dict[str, str] = {
     # hvis test FILEN faktisk fandtes, blot ikke paa den sti navnekonventionen
     # pegede paa.
     "core/tools/claude_dispatch/stream.py": "tests/tools/claude_dispatch/test_stream.py",
+    # Nexus principal-til-principal (3/12-2026): de to moduler er en
+    # operationstabel og et rum-register der testes ende-til-ende gennem
+    # gatewayen i test_nexus_peer_messaging.py — testen maaler FUNKTIONEN
+    # (GPT <-> Claude gennem Nexus), ikke modulet. Maalt: filen importerer
+    # begge moduler og asserterer OPERATIONS hhv. create_room/read_room/post_to_room.
+    "core/services/nexus_ops_peer.py": "tests/test_nexus_peer_messaging.py",
+    "core/services/nexus_peer_rooms.py": "tests/test_nexus_peer_messaging.py",
     "core/services/dream_hypothesis_generator.py": "tests/runtime/test_db_schema_multiuser.py",
     # Group 4: permission scope filters — tests live in tests/multi_user/
     # Mapping added 2026-05-28.

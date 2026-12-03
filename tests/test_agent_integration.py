@@ -460,3 +460,81 @@ def test_a_consumed_approval_without_terminal_is_detected_and_reconciled(ig):
     term = _terminal(ig, r["approval_id"])
     assert [t["event"] for t in term] == ["failed"] and "INTERRUPTED" in term[0]["detail"]
     assert ig.appr_.get(approval_id=r["approval_id"])["status"] == "consumed"        # autorisationen uroert
+
+
+# --- genererede docs hoerer ikke i agent-diffen (maalt 3/12-2026) ---------------------------------------
+
+_COVERAGE = "docs/reference/DOCSTRING_COVERAGE.md"
+
+
+def _seed_generated(repo, content="11031/20020\n"):
+    """Laeg en genereret reference-fil i basen, saa baade main og agenten kan aendre den."""
+    _write(os.path.join(repo, _COVERAGE), content)
+    sh("git", "add", "-A", cwd=repo)
+    sh("git", "commit", "-qm", "genereret reference", cwd=repo)
+
+
+def _write(path, text):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "w") as fh:
+        fh.write(text)
+
+
+def test_generated_docs_on_both_sides_no_longer_conflict(ig):
+    """Kernen i fejlen: begge sider aendrede DOCSTRING_COVERAGE.md, og hver integration doede i den."""
+    _seed_generated(ig.repo_)
+    acc, wt = ig.finished()                                        # worktree fra basen MED filen
+    _write(os.path.join(wt["path"], _COVERAGE), "11032/20021\n")   # agenten regenererede den
+    _write(os.path.join(ig.repo_, _COVERAGE), "11040/20030\n")     # main regenererede den senere
+    sh("git", "commit", "-qam", "main regenererede docs", cwd=ig.repo_)
+    out = ig.human(ig.ask(acc))
+    assert out["integration"]["status"] == "integrated", out["integration"]
+    branch = out["integration"]["integrate_branch"]
+    # main's generering vinder: den er nyest, og agentens kopi var fra basen
+    assert sh("git", "show", f"{branch}:{_COVERAGE}", cwd=ig.repo_) == "11040/20030\n"
+    # og agentens RIGTIGE arbejde er med
+    assert sh("git", "show", f"{branch}:a.txt", cwd=ig.repo_) == "linje 1\nAGENTENS linje 2\nlinje 3\n"
+    assert sh("git", "show", f"{branch}:ny.py", cwd=ig.repo_) == "print('ny')\n"
+
+
+def test_a_generated_file_the_agent_created_never_enters_the_commit(ig):
+    """En genereret fil agenten selv oprettede hoerer ikke i agent-committen — den er ikke i basen."""
+    acc, wt = ig.finished()
+    _write(os.path.join(wt["path"], "docs/reference/api/ny.md"), "# ny\n")
+    out = ig.human(ig.ask(acc))
+    assert out["integration"]["status"] == "integrated", out["integration"]
+    branch = out["integration"]["integrate_branch"]
+    tracked = sh("git", "ls-tree", "-r", "--name-only", branch, cwd=ig.repo_).split()
+    assert "docs/reference/api/ny.md" not in tracked
+    assert sh("git", "show", f"{branch}:ny.py", cwd=ig.repo_) == "print('ny')\n"
+
+
+def test_a_handwritten_doc_is_still_the_agents_to_change(ig):
+    """Kun de deterministiske outputs udelades. Haandskrevne docs skal stadig kunne aendres."""
+    acc, wt = ig.finished()
+    _write(os.path.join(wt["path"], "docs/reference/HANDBOG.md"), "# haandskrevet\n")
+    out = ig.human(ig.ask(acc))
+    assert out["integration"]["status"] == "integrated", out["integration"]
+    branch = out["integration"]["integrate_branch"]
+    assert sh("git", "show", f"{branch}:docs/reference/HANDBOG.md", cwd=ig.repo_) == "# haandskrevet\n"
+
+
+def test_the_generated_list_has_parity_with_the_commit_hygiene_gate():
+    """Listen maa ikke drive fra den gate der allerede undtager de samme artefakter."""
+    import importlib.util
+    import pathlib
+
+    import core.services.agent_integration as I
+
+    src = pathlib.Path(__file__).resolve().parents[1] / "scripts" / "enforce_commit_hygiene.py"
+    spec = importlib.util.spec_from_file_location("_hygiene_parity", src)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    assert set(I.GENERATED_DOC_FILES) == set(mod._GENERATED_DOC_FILES)
+    assert tuple(I.GENERATED_DOC_PREFIXES) == tuple(mod._GENERATED_DOC_PREFIXES)
+    for path in mod._GENERATED_DOC_FILES:
+        assert I._is_generated_doc(path)
+    assert I._is_generated_doc("docs/reference/api/foo.md")
+    assert not I._is_generated_doc("docs/reference/HANDBOG.md")
+    assert not I._is_generated_doc("core/services/agent_integration.py")
+

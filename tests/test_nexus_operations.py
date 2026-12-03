@@ -96,17 +96,46 @@ def test_ejer_godkendelse_afvises_altid_gennem_gatewayen():
     assert out["status"] == "error" and out["code"] == "OWNER_APPROVAL_REQUIRED"
 
 
-def test_deklareret_men_ikke_bygget_svarer_not_implemented():
+def test_deklareret_men_ikke_bygget_svarer_not_implemented(monkeypatch):
     """`declared` with no handler must say so — never a fabricated success.
 
-    `repo.read` and then `artifact.list` were the examples until 3/12-2026,
-    when both got handlers. `task.relations` is still declared on purpose:
-    `side_tasks.py` has no parent/child graph, so there is no authoritative
-    service to call. It must stay unreachable, not pretend.
+    No shipped operation is `declared` any more: `repo.read`, `artifact.list`
+    and (3/12-2026) `task.relations` all got handlers. The contract still needs
+    a guard, so this test PLANTS a declared operation and proves the dispatcher
+    refuses it. Testing it against a shipped id would have gone green for the
+    wrong reason the moment that id was implemented.
     """
+    from core.services.nexus_operation_contract import Operation
+
+    ghost = Operation(
+        id="task.relations", version="1", domain="task",
+        summary="synthetic declared operation", capability="nexus.task.read",
+        mutation=False, approval="none", object_boundary="test only",
+        service="side_tasks.relations", evidence="none",
+        input_schema={"type": "object", "properties": {},
+                      "additionalProperties": False},
+        limits={}, status="declared", load=None,
+    )
+    kopi = dict(ops.OPERATIONS)
+    kopi["task.relations"] = ghost
+    monkeypatch.setattr(ops, "OPERATIONS", kopi)
+
     mandate, role, uid = _owner()
     out = ops.read(mandate, role, uid, "task.relations")
     assert out["status"] == "error" and out["code"] == "NOT_IMPLEMENTED"
+
+
+def test_task_relations_er_bygget_og_har_en_handler():
+    """3/12-2026: `task.relations` is backed by a persisted `parent_id`.
+
+    It must never slide back to `declared` while `side_tasks` carries the
+    relation: that would be a capability the register advertises and the
+    dispatcher refuses.
+    """
+    op = ops.OPERATIONS["task.relations"]
+    assert op.status in ("implemented", "tested", "observed")
+    assert callable(op.load), "task.relations must have a callable handler"
+    assert "." in op.service
 
 
 # ── negative cross-calls: capability ≠ operation access (§3) ─────────────

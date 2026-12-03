@@ -321,7 +321,7 @@ def accept_assignment(
         if busy is not None:
             raise ContractError("CAPACITY", "agenten har allerede et aktivt assignment")
         from core.runtime.db_agent_capacity import assert_queue_capacity
-        assert_queue_capacity(conn, parent_agent_id=parent_agent_id)
+        assert_queue_capacity(conn, parent_agent_id=parent_agent_id, owner_user_id=owner)
         now = _now_iso()
         from core.runtime.db_agent_deadlines import initial_queue_deadline
         queue_deadline = initial_queue_deadline()

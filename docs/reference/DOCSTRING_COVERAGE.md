@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 10834/19637 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 10835/19638 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -41,7 +41,7 @@ Generated from source. 10834/19637 functions/methods documented (55%). The list 
 | `core.tools.claude_dispatch` | 10 | 37 | 27% |
 | `core.undo` | 2 | 18 | 11% |
 | `core.util` | 12 | 13 | 92% |
-| `scripts` | 373 | 743 | 50% |
+| `scripts` | 374 | 744 | 50% |
 | `scripts.acceptance` | 3 | 7 | 42% |
 | `scripts.diagnostics` | 1 | 7 | 14% |
 | `scripts.pipelines` | 64 | 83 | 77% |
@@ -2548,7 +2548,7 @@ Generated from source. 10834/19637 functions/methods documented (55%). The list 
 - `scripts/bench_ollama_concurrency.py` :: `main` (L93)
 - `scripts/block_literal_credentials.py` :: `check` (L125)
 - `scripts/block_unattributed_rebase.py` :: `main` (L9)
-- `scripts/block_unattributed_ref_rewrite.py` :: `main` (L283)
+- `scripts/block_unattributed_ref_rewrite.py` :: `main` (L310)
 - `scripts/brain_salience_reset.py` :: `main` (L65)
 - `scripts/cache_break_report.py` :: `main` (L88)
 - `scripts/cache_rate_monitor.py` :: `append_log` (L120)

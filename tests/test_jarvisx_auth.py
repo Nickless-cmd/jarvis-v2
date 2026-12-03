@@ -360,3 +360,55 @@ def test_fjernet_enhed_afviser_stadig(isolated_runtime, monkeypatch) -> None:
     with pytest.raises(AuthError) as exc:
         verify_token(minted["token"])
     assert "device removed" in str(exc.value)
+
+
+# ── eksterne tokens SKAL have jti (3/12-2026) ───────────────────────────────
+# Målt: `external:claude`s gamle token havde claims uden `jti` og 180 dages
+# levetid. Uden `jti` springer verify_token blokliste-tjekket over, så tokenet
+# kunne ikke slås ihjel enkeltvis — kun ved at rotere hemmeligheden og smide
+# alle ud. Et eksternt token uden `jti` er derfor ikke «gyldigt med en mangel»;
+# det er et token vi ikke kan tilbagekalde, og ukendt må ikke betyde gyldig.
+
+
+def _jwt_uden_jti(sub: str, role: str = "external_peer", ttl_days: int = 30) -> str:
+    """Byg et token ad samme vej som issue_token gjorde FØR jti-rettelsen."""
+    import jwt as _jwt
+
+    from core.runtime.jarvisx_auth import _ALGO, _ISSUER, _read_secret
+
+    now = int(__import__("time").time())
+    payload = {
+        "sub": sub,
+        "role": role,
+        "iss": _ISSUER,
+        "iat": now,
+        "exp": now + ttl_days * 86400,
+    }
+    return _jwt.encode(payload, _read_secret(), algorithm=_ALGO)
+
+
+def test_eksternt_token_uden_jti_afvises(isolated_runtime) -> None:
+    from core.runtime.jarvisx_auth import AuthError, verify_token
+
+    with pytest.raises(AuthError) as exc:
+        verify_token(_jwt_uden_jti("external:claude"))
+    assert "jti" in str(exc.value)
+
+
+def test_eksternt_token_MED_jti_virker(isolated_runtime) -> None:
+    """Modprøven: reglen må ikke afvise det token der netop er udstedt."""
+    from core.runtime.jarvisx_auth import issue_token, verify_token
+
+    minted = issue_token(user_id="external:claude", role="external_peer", ttl_days=30)
+    claims = verify_token(minted["token"])
+    assert claims["sub"] == "external:claude"
+    assert claims["jti"] == minted["jti"]
+
+
+def test_husets_eget_token_uden_jti_rammes_ikke(isolated_runtime) -> None:
+    """Afgrænsningen: kun `external:`-principaler. Bjørns egne tokens har `sub`
+    uden det præfiks, og en gammel enhed uden `jti` må ikke låses ude af en
+    regel der findes for at beskytte noget andet."""
+    from core.runtime.jarvisx_auth import verify_token
+
+    assert verify_token(_jwt_uden_jti("u-bjorn", role="owner"))["sub"] == "u-bjorn"

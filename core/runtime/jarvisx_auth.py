@@ -266,6 +266,15 @@ def verify_token(token: str) -> dict[str, Any]:
     # bloklisten afvises live. JWT'en er ellers selvbærende; dette gør del_user/
     # revoke_api_key effektiv uden at rotere hele auth-secret'en.
     jti = str(claims.get("jti") or "")
+    # Et token uden `jti` kan ikke slås ihjel enkeltvis — det er ikke en
+    # teoretisk risiko for en ekstern principal: de har lang levetid, står uden
+    # for huset, og den eneste udvej ville være at rotere hemmeligheden og
+    # smide alle ud. Derfor afvises eksterne tokens uden `jti`: ukendt er ikke
+    # det samme som gyldig. Bjørns egne tokens har `sub` uden `external:` og
+    # rammes ikke. (3/12-2026: det gamle Claude-token havde 180 dages levetid
+    # og kunne ikke tilbagekaldes; det nye bærer en `jti`.)
+    if not jti and str(claims.get("sub") or "").startswith("external:"):
+        raise AuthError("external token has no jti; reissue required")
     if jti:
         from core.identity.user_db import is_api_key_revoked
         try:

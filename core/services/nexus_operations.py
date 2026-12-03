@@ -182,9 +182,7 @@ def _declared_operations() -> dict[str, Operation]:
         # owns its own contracts and object boundaries, and duplicating them
         # here would give the registry two answers for the same operation id.
         # ── workforce ─────────────────────────────────────────────────────
-        _declared("workforce.list", "workforce", "Agent register, roles and capacity",
-                  "nexus.workforce.read", boundary="no prompts, no credentials",
-                  service="agent pool registry", evidence="agent rows"),
+        # `workforce.list` lives in `nexus_ops_context` (see `_context_operations`).
         # `assignment.list` / `assignment.read` live in `nexus_ops_artifacts`
         # (see `_artifact_operations`): that module owns the artifact store and
         # the rule that a prompt or output body is never handed out.
@@ -194,14 +192,8 @@ def _declared_operations() -> dict[str, Operation]:
         # the path allowlist, credential refusal and redaction. Declaring them
         # here as well would be a second source of truth for the same ids.
         # ── evidence / review ─────────────────────────────────────────────
-        _declared("evidence.list", "evidence", "Existing evidence for a claim or correlation id",
-                  "nexus.evidence.read", boundary="evidence you may see",
-                  service="evidence store", evidence="evidence rows",
-                  params={"correlation_id": {"type": "string"}}),
-        _declared("evidence.submit", "evidence", "Submit new evidence as external data",
-                  "nexus.evidence.submit", mutation=True, boundary="writes to the inbox store only",
-                  service="nexus_inbox.post_to_jarvis", evidence="stored row + lineage",
-                  params={"summary": {"type": "string"}, "idempotency_key": {"type": "string"}}),
+        # `evidence.list`, `evidence.submit` and `proposal.submit` live in
+        # `nexus_ops_evidence_review` (see `_evidence_review_operations`).
         _declared("review.list", "review", "Pending and previous reviews for you",
                   "nexus.review.read", boundary="reviews addressed to this principal",
                   service="review contract", evidence="review rows"),
@@ -215,18 +207,10 @@ def _declared_operations() -> dict[str, Operation]:
                   service="review contract", evidence="version-bound review artifact",
                   params={"review_id": {"type": "string"}, "verdict": {"type": "string"}}),
         # ── collaboration context ─────────────────────────────────────────
-        _declared("context.read", "context", "Rebuild the collaboration context",
-                  "nexus.context.read", boundary="only your own history",
-                  service="collaboration continuity", evidence="context digest"),
-        _declared("changes.since", "context", "What changed since your last contact",
-                  "nexus.context.read", boundary="only your own history",
-                  service="collaboration continuity", evidence="change digest with ids",
-                  params={"since": {"type": "string"}}),
+        # `context.read` and `changes.since` live in `nexus_ops_context`
+        # (see `_context_operations`).
         # ── owner-only mutations (never reachable from the external surface) ──
-        _declared("proposal.submit", "proposal", "Submit a version-bound proposal",
-                  "proposal.submit", mutation=True, approval="owner",
-                  boundary="writes the proposal store; hand-over needs owner approval",
-                  service="nexus_collaboration", evidence="proposal record"),
+        # `proposal.submit` lives in `nexus_ops_evidence_review`.
     ]
     return {op.id: op for op in ops}
 
@@ -297,11 +281,37 @@ def _workspace_operations() -> dict[str, Operation]:
     return dict(nexus_ops_workspace.OPERATIONS)
 
 
+def _context_operations() -> dict[str, Operation]:
+    """The collaboration-context and workforce reads, built by their own module.
+
+    Same reason as the other domain modules: it owns the principal filter on
+    proposals and messages, the timestamp parsing for `changes.since`, and the
+    closed column list for `workforce.list` that keeps prompts and credentials
+    out of the answer.
+    """
+    from core.services import nexus_ops_context
+
+    return dict(nexus_ops_context.OPERATIONS)
+
+
+def _evidence_review_operations() -> dict[str, Operation]:
+    """The evidence, review and proposal operations, built by their own module.
+
+    Same reason as the other domain modules: it owns the rule that evidence is
+    external data written to the inbox store, and that a review is version-bound
+    and never changes the work it reviews.
+    """
+    from core.services import nexus_ops_evidence_review
+
+    return dict(nexus_ops_evidence_review.OPERATIONS)
+
+
 def _build() -> dict[str, Operation]:
     registry: dict[str, Operation] = {}
     for source in (_central_operations(), _implemented_operations(), _repo_operations(),
                    _inbox_operations(), _artifact_operations(), _test_operations(),
-                   _workspace_operations(), _declared_operations()):
+                   _workspace_operations(), _context_operations(),
+                   _evidence_review_operations(), _declared_operations()):
         for key, op in source.items():
             if key in registry:
                 raise RuntimeError(f"duplicate Nexus operation id: {key}")

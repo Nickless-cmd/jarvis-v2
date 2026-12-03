@@ -187,3 +187,50 @@ def test_en_GYLDIG_men_forkert_formet_json_er_ogsaa_ulaeselig(tmp_path, monkeypa
 
     assert len(s) >= 32
     assert fil.read_text(encoding="utf-8") == "[1, 2, 3]"
+
+
+# ── jti paa ALLE tokens (3/12-2026) ─────────────────────────────────────────
+# Maalt: `external:claude` havde claims uden `jti`, og `verify_token` sprang
+# blokliste-tjekket HELT over naar claimet manglede. Et token med 180 dages
+# levetid kunne derfor ikke tilbagekaldes enkeltvis — kun ved at rotere
+# hemmeligheden, som smider alle ud. En blokliste uden jti er en doer uden laas.
+
+
+def test_ethvert_token_faar_en_jti(isolated_runtime) -> None:
+    """Ogsaa tokens der ikke er API-noegler — fx eksterne principaler."""
+    from core.runtime.jarvisx_auth import issue_token, verify_token
+
+    minted = issue_token(user_id="external:claude", role="external_peer", ttl_days=180)
+    claims = verify_token(minted["token"])
+    assert claims.get("jti"), "token uden jti kan ikke tilbagekaldes"
+    assert claims["jti"] == minted["jti"]
+
+
+def test_extra_claims_jti_respekteres(isolated_runtime) -> None:
+    """Fornyelsen saetter sin egen jti for at kunne bogfoere den — den maa ikke
+    overskrives af en tilfaeldig standard-vaerdi."""
+    from core.runtime.jarvisx_auth import issue_token, verify_token
+
+    minted = issue_token(user_id="u1", role="member", extra_claims={"jti": "valgt-jti"})
+    assert verify_token(minted["token"])["jti"] == "valgt-jti"
+
+
+def test_ekstern_principal_kan_tilbagekaldes(isolated_runtime) -> None:
+    """Afbryderen skal ogsaa virke for en principal der ikke er en bruger.
+
+    Maalt 3/12-2026: `revoke_user_tokens("external:claude")` svarede 0, fordi
+    principalen aldrig havde faaet et jti-indeks. Nu bogfoerer `issue_token`
+    sin egen jti, saa listen findes og afbryderen rammer.
+    """
+    import pytest
+
+    from core.runtime import token_renewal as tr
+    from core.runtime.jarvisx_auth import AuthError, issue_token, verify_token
+
+    minted = issue_token(user_id="external:claude", role="external_peer", ttl_days=180)
+    assert verify_token(minted["token"])["sub"] == "external:claude"
+
+    assert tr.revoke_user_tokens("external:claude") >= 1
+
+    with pytest.raises(AuthError):
+        verify_token(minted["token"])

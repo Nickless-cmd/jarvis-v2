@@ -196,11 +196,36 @@ def issue_token(
             if k not in payload:
                 payload[k] = v
 
+    # Hvert token får en jti — også dem der ikke er API-nøgler.
+    #
+    # Målt 3/12-2026: `verify_token` sprang blokliste-tjekket HELT over når
+    # claimet manglede, så et token udstedt her (fx `external:claude`, 180 dage)
+    # kunne ikke tilbagekaldes enkeltvis. En blokliste uden jti er en dør uden
+    # lås. `extra_claims` kan stadig sætte sin egen jti (fornyelsen gør det, så
+    # den kan bogføre den i brugerens indeks) — den respekteres.
+    if not payload.get("jti"):
+        payload["jti"] = _secrets.token_hex(16)
+
+    # Bogfør jti'en i brugerens indeks, så `revoke_user_tokens` kan ramme den.
+    # Uden bogføring er jti'en kun et claim på et token ingen liste kender —
+    # afbryderen ville svare 0 for netop den principal der skal kunne stoppes.
+    # Fejler bogføringen, udstedes tokenet alligevel: et token uden afbryder er
+    # bedre end ingen adgang, og fejlen logges.
+    try:
+        from core.runtime.token_renewal import _husk_jti
+        _husk_jti(user_id, str(payload["jti"]))
+    except Exception:
+        logging.getLogger(__name__).warning(
+            "kunne ikke bogfoere jti for %s — tokenet kan ikke tilbagekaldes enkeltvis",
+            user_id, exc_info=True,
+        )
+
     token = jwt.encode(payload, _read_secret(), algorithm=_ALGO)
     return {
         "token": token,
         "user_id": user_id,
         "role": role,
+        "jti": str(payload["jti"]),
         "issued_at": now.isoformat().replace("+00:00", "Z"),
         "expires_at": exp.isoformat().replace("+00:00", "Z"),
         "ttl_days": ttl_days,

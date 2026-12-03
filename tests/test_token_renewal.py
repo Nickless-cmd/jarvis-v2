@@ -159,10 +159,13 @@ def test_fornyet_token_faar_en_jti_saa_det_kan_slukkes(monkeypatch):
 
 def test_revoke_slukker_brugerens_fornyede_tokens(monkeypatch, _isoleret_state):
     monkeypatch.setattr(tr, "_gemt_bruger", lambda uid: None)
+    # 3/12-2026: `issue_token` bogfører nu SELV sin jti, så det oprindelige
+    # token står også i indekset. Afbryderen rammer derfor begge — det er
+    # styrken, ikke en fejl: før kunne kun det fornyede token slukkes.
     res = tr.renew(_token(user_id="u-mikkel"))
     jti = verify_token(res["token"])["jti"]
 
-    assert tr.revoke_user_tokens("u-mikkel") == 1
+    assert tr.revoke_user_tokens("u-mikkel") == 2
 
     from core.identity.user_db import _REVOKED_KEY
     assert jti in json.loads(json.dumps(_isoleret_state[_REVOKED_KEY]))

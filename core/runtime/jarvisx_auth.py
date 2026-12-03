@@ -282,18 +282,23 @@ def verify_token(token: str) -> dict[str, Any]:
             raise AuthError("token revoked")
     # En telefon fjernet i desk (19/9-2026, Codex' «Revoke access»): dens tokens
     # dør med det samme — også dem fornyelsen har udstedt siden, for claim'et
-    # `enhed` bæres videre. Ukendt enhed/utilgængeligt register → fail-open som
-    # bloklisten; kun en EKSPLICIT fjernet post afviser.
+    # `enhed` bæres videre. Et register der ikke kan læses kan ikke udelukke at
+    # netop denne enhed er fjernet, så ukendt tilstand afviser — samme regel som
+    # bloklisten ovenfor (3/12-2026). `telefon_status` svarer `None` for en enhed
+    # der ikke er en telefon; det er en KENDT tilstand og afviser ikke.
     enhed = str(claims.get("enhed") or "")
     if enhed:
+        from core.runtime.db_devices import telefon_status
         try:
-            from core.runtime.db_devices import telefon_status
-            if telefon_status(enhed) == "fjernet":
-                raise AuthError("device removed")
-        except AuthError:
-            raise
-        except Exception:
-            pass
+            enheds_status = telefon_status(enhed)
+        except Exception as exc:
+            logger.warning(
+                "verify_token: enhedsregister utilgængeligt (%s) — afviser token med enhed %s",
+                exc, enhed[:12],
+            )
+            raise AuthError("device state unavailable") from exc
+        if enheds_status == "fjernet":
+            raise AuthError("device removed")
     role = str(claims.get("role") or "member").lower()
     from core.identity.household import is_valid_role
     if not is_valid_role(role):

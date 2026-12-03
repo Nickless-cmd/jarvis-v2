@@ -300,3 +300,63 @@ def test_ekstern_principal_kan_tilbagekaldes(isolated_runtime) -> None:
 
     with pytest.raises(AuthError):
         verify_token(minted["token"])
+
+
+# ── enheds-grenen fejler lukket (3/12-2026) ─────────────────────────────────
+# Maalt: `verify_token` havde `except Exception: pass` omkring `telefon_status`.
+# Et register der ikke kunne laeses betoed «vi ved ikke om denne telefon er
+# fjernet» — og det blev laest som «den er her». Samme form som bloklisten, og
+# samme svar: ukendt tilstand afviser.
+
+
+def test_enhedsregister_utilgaengeligt_afviser_token(isolated_runtime, monkeypatch) -> None:
+    """Kan vi ikke afgoere om enheden er fjernet, maa tokenet ikke slippe ind."""
+    import pytest
+
+    from core.runtime import db_devices
+    from core.runtime.jarvisx_auth import AuthError, issue_token, verify_token
+
+    minted = issue_token(
+        user_id="u-telefon", role="member", extra_claims={"enhed": "tlf-1"},
+    )
+
+    def braender(_eid):
+        raise RuntimeError("register utilgaengeligt")
+
+    monkeypatch.setattr(db_devices, "telefon_status", braender)
+
+    with pytest.raises(AuthError) as exc:
+        verify_token(minted["token"])
+    assert "device" in str(exc.value)
+
+
+def test_ukendt_enhed_er_en_KENDT_tilstand_og_afviser_ikke(isolated_runtime, monkeypatch) -> None:
+    """Modproeven: `telefon_status` svarer `None` for en enhed der ikke er en
+    telefon. Det er ikke «ukendt tilstand» — det er et svar. Uden denne kunne
+    fail-closed laase enhver principal med et `enhed`-claim ude."""
+    from core.runtime import db_devices
+    from core.runtime.jarvisx_auth import issue_token, verify_token
+
+    minted = issue_token(
+        user_id="u-ekstern", role="member", extra_claims={"enhed": "ikke-en-telefon"},
+    )
+    monkeypatch.setattr(db_devices, "telefon_status", lambda _eid: None)
+
+    assert verify_token(minted["token"])["sub"] == "u-ekstern"
+
+
+def test_fjernet_enhed_afviser_stadig(isolated_runtime, monkeypatch) -> None:
+    """Den oprindelige egenskab maa ikke gaa tabt i rettelsen."""
+    import pytest
+
+    from core.runtime import db_devices
+    from core.runtime.jarvisx_auth import AuthError, issue_token, verify_token
+
+    minted = issue_token(
+        user_id="u-fjernet", role="member", extra_claims={"enhed": "tlf-2"},
+    )
+    monkeypatch.setattr(db_devices, "telefon_status", lambda _eid: "fjernet")
+
+    with pytest.raises(AuthError) as exc:
+        verify_token(minted["token"])
+    assert "device removed" in str(exc.value)

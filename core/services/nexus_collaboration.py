@@ -130,6 +130,13 @@ EXTERNAL_CAPABILITIES: frozenset[str] = frozenset(
         # workspace redaction rules. The manifest binds the result to the full commit SHA and a tree
         # hash, so a reproduction can be verified rather than assumed.
         "nexus.workspace.snapshot",
+        # Direct principal-to-principal communication (Phase 1): discovery of allowed recipients,
+        # direct messaging, explicit read receipts, and shared discussion rooms with explicit
+        # membership. Still zero runtime authority and zero production mutations.
+        "nexus.peer.read",
+        "nexus.peer.send",
+        "nexus.peer.ack",
+        "nexus.room.manage",
         # External Agent Pool fase 1: opdag roller/kapacitet og se EGNE kørsler (read), og
         # delegere/annullere (delegate). Ingen af dem giver runtime-myndighed: loftet står i
         # `agent_pool` nedenfor og håndhæves i `external_agent_pool`.
@@ -217,12 +224,20 @@ EXTERNAL_PRINCIPALS: dict[str, dict[str, Any]] = {
             # §14, owner-approved 3/12-2026: a redacted, version-bound repository export —
             # `git archive` of ONE resolved commit, never `.git` objects, refs or history.
             "nexus.workspace.snapshot",
+            # Direct principal-to-principal communication (Phase 1): bounded to `allowed_recipients`.
+            "nexus.peer.read",
+            "nexus.peer.send",
+            "nexus.peer.ack",
+            "nexus.room.manage",
         # External Agent Pool fase 1: opdag roller/kapacitet og se EGNE kørsler (read), og
         # delegere/annullere (delegate). Ingen af dem giver runtime-myndighed: loftet står i
         # `agent_pool` nedenfor og håndhæves i `external_agent_pool`.
         "nexus.pool.read",
         "nexus.pool.delegate",
         ),
+        # Individual communication mandate: the exact principals this principal may address.
+        # Wildcards are forbidden and rejected fail-closed in `resolve_external`.
+        "allowed_recipients": ("jarvis", "external:claude"),
         "max_side_effect": "none",
         "runtime_authority": "none",
         "delegation": "none",
@@ -236,11 +251,13 @@ EXTERNAL_PRINCIPALS: dict[str, dict[str, Any]] = {
 # 3/12-2026 (owner request): the second external peer. It gets the FIRST peer's
 # capability tuple BY REFERENCE, not a copy — a copy is the shape where the two
 # drift and one silently gains or loses a capability the other has. Only the
-# identity differs; the mandate (no side effect, no runtime authority, no
-# delegation) is inherited unchanged.
+# identity and its individual communication mandate (`allowed_recipients`)
+# differ; the mandate (no side effect, no runtime authority, no delegation) is
+# inherited unchanged.
 EXTERNAL_PRINCIPALS["external:claude"] = {
     **EXTERNAL_PRINCIPALS["external:chatgpt"],
     "display_name": "Claude",
+    "allowed_recipients": ("jarvis", "external:chatgpt"),
 }
 
 
@@ -368,6 +385,14 @@ def resolve_external(principal_id: str | None) -> dict[str, Any] | None:
             uid, sorted(ukendte),
         )
         return None
+    raw_recipients = post.get("allowed_recipients") or ()
+    allowed_recipients = frozenset(str(r).strip() for r in raw_recipients if str(r).strip())
+    if "*" in allowed_recipients:
+        logger.error(
+            "nexus: principal %r deklarerer wildcard i allowed_recipients — afvist",
+            uid,
+        )
+        return None
     return {
         "principal_id": uid,
         "kind": str(post.get("kind") or "external_peer"),
@@ -375,6 +400,7 @@ def resolve_external(principal_id: str | None) -> dict[str, Any] | None:
         "display_name": str(post.get("display_name") or uid),
         "state": state,
         "capabilities": caps,
+        "allowed_recipients": allowed_recipients,
         "max_side_effect": str(post.get("max_side_effect") or "none"),
         "runtime_authority": str(post.get("runtime_authority") or "none"),
         "delegation": str(post.get("delegation") or "none"),
@@ -384,6 +410,54 @@ def resolve_external(principal_id: str | None) -> dict[str, Any] | None:
             "max_side_effect": str((post.get("agent_pool") or {}).get("max_side_effect") or "none"),
         },
     }
+
+
+def may_address(mandate: dict[str, Any] | None, recipient_principal: str) -> tuple[bool, str, str]:
+    """May this principal address ``recipient_principal`` under its communication mandate?
+
+    Returns ``(allowed, code, reason)``. Fail-closed on every branch:
+    - no active mandate or missing identity -> ``DENIED``
+    - empty or self-targeting recipient -> ``invalid_recipient``
+    - wildcard ``*`` in external ``allowed_recipients`` -> ``recipient_not_allowed``
+    - recipient not listed in caller's individual ``allowed_recipients`` -> ``recipient_not_allowed``
+    - target external principal unknown, inactive or revoked -> ``recipient_inactive``
+    """
+    if not isinstance(mandate, dict):
+        return False, "DENIED", "ingen aktivt mandat"
+    if "state" in mandate and str(mandate.get("state") or "").strip().lower() != "active":
+        return False, "DENIED", "mandatet er ikke aktivt"
+    sender = str(mandate.get("principal_id") or "").strip()
+    if not sender:
+        return False, "DENIED", "mandatet har intet principal_id"
+    target = str(recipient_principal or "").strip()
+    if not target:
+        return False, "invalid_recipient", "recipient_principal er påkrævet"
+    if target == sender:
+        return False, "invalid_recipient", "en principal kan ikke adressere sig selv"
+
+    caps = frozenset(str(c) for c in (mandate.get("capabilities") or ()))
+    is_owner = "*" in caps and not er_ekstern_principal(sender)
+    if not is_owner:
+        allowed_targets = frozenset(
+            str(r).strip() for r in (mandate.get("allowed_recipients") or ()) if str(r).strip()
+        )
+        if "*" in allowed_targets:
+            return False, "recipient_not_allowed", "wildcard i kommunikationsmandat er forbudt"
+        if target not in allowed_targets:
+            return False, "recipient_not_allowed", f"mandatet tillader ikke adressering af «{target}»"
+    elif "allowed_recipients" in mandate and mandate.get("allowed_recipients") is not None:
+        allowed_targets = frozenset(
+            str(r).strip() for r in (mandate.get("allowed_recipients") or ()) if str(r).strip()
+        )
+        if target not in allowed_targets:
+            return False, "recipient_not_allowed", f"mandatet tillader ikke adressering af «{target}»"
+
+    if target == "jarvis":
+        return True, "", ""
+    resolved = resolve_external(target)
+    if resolved is None:
+        return False, "recipient_inactive", f"modtager «{target}» er ikke aktiv eller er tilbagekaldt"
+    return True, "", ""
 
 
 def may(mandate: dict[str, Any] | None, capability: str) -> tuple[bool, str]:

@@ -211,6 +211,17 @@ OPERATION_CAPABILITIES: Final[dict[str, tuple[str, bool]]] = {
     "workspace.patch_proposal": ("nexus.workspace.write", True),
     "workspace.run": ("nexus.workspace.run", True),
     "workspace.snapshot": ("nexus.workspace.snapshot", True),
+    # Direct principal-to-principal communication & shared rooms (Phase 1).
+    # Read, send, explicit read-receipt and room-creation are separate grants,
+    # and none of them is held by any household role.
+    "peer.discover": ("nexus.peer.read", False),
+    "peer.send": ("nexus.peer.send", True),
+    "peer.status": ("nexus.peer.read", False),
+    "peer.mark_read": ("nexus.peer.ack", True),
+    "room.create": ("nexus.room.manage", True),
+    "room.list": ("nexus.peer.read", False),
+    "room.read": ("nexus.peer.read", False),
+    "room.post": ("nexus.peer.send", True),
 }
 
 # ── resource → kapabilitet ───────────────────────────────────────────────

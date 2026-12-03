@@ -1,6 +1,6 @@
 # Codebase API reference
 
-Generated per-package reference for `core/`+`apps/`+`scripts/`. 19897 functions/methods, 55% with docstrings. Undocumented public functions: see [`DOCSTRING_COVERAGE.md`](../DOCSTRING_COVERAGE.md).
+Generated per-package reference for `core/`+`apps/`+`scripts/`. 19905 functions/methods, 55% with docstrings. Undocumented public functions: see [`DOCSTRING_COVERAGE.md`](../DOCSTRING_COVERAGE.md).
 
 **Convention (code ↔ doc):** a module `<pkg>/<mod>.py` is documented on the page for its package (`docs/reference/api/<dotted pkg>[.chunk].md`), section `## \`<pkg>/<mod>.py\``. Each entry links back to the source at `file#Lline`.
 
@@ -53,21 +53,21 @@ Generated per-package reference for `core/`+`apps/`+`scripts/`. 19897 functions/
 - [`core.services.17`](core.services.17.md) — `initiative_queue` … `live_job_events`
 - [`core.services.18`](core.services.18.md) — `live_job_sources` … `memory_recall_engine`
 - [`core.services.19`](core.services.19.md) — `memory_recall_telemetry` … `nexus_central_gateway`
-- [`core.services.20`](core.services.20.md) — `nexus_collaboration` … `open_loop_signal_tracking`
-- [`core.services.21`](core.services.21.md) — `operator_allowlist` … `pressure_threshold_gate`
-- [`core.services.22`](core.services.22.md) — `principal_mandate` … `prompt_mutation_loop`
-- [`core.services.23`](core.services.23.md) — `prompt_observer` … `recall`
-- [`core.services.24`](core.services.24.md) — `recall_observability` … `role_model_resolver`
-- [`core.services.25`](core.services.25.md) — `role_registry` … `runtime_learning_signals`
-- [`core.services.26`](core.services.26.md) — `runtime_operational_memory` … `self_monitor`
-- [`core.services.27`](core.services.27.md) — `self_mutation_lineage` … `session_view`
-- [`core.services.28`](core.services.28.md) — `session_wakeup` … `somatic_daemon`
-- [`core.services.29`](core.services.29.md) — `somatic_runtime_body` … `text_clip`
-- [`core.services.30`](core.services.30.md) — `text_resonance` … `truth_gate_v2`
-- [`core.services.31`](core.services.31.md) — `turens_vaerktoejer` … `visible_followup`
-- [`core.services.32`](core.services.32.md) — `visible_followup_adapters` … `visible_runs_cognitive`
-- [`core.services.33`](core.services.33.md) — `visible_runs_error_messaging` … `workspace_crypto`
-- [`core.services.34`](core.services.34.md) — `workspace_trust` … `world_model_signal_tracking`
+- [`core.services.20`](core.services.20.md) — `nexus_collaboration` … `open_loop_closure_proposal_tracking`
+- [`core.services.21`](core.services.21.md) — `open_loop_signal_tracking` … `prepared_request`
+- [`core.services.22`](core.services.22.md) — `pressure_threshold_gate` … `prompt_mode_layout`
+- [`core.services.23`](core.services.23.md) — `prompt_mutation_loop` … `reboot_awareness_daemon`
+- [`core.services.24`](core.services.24.md) — `recall` … `rhythm_engine`
+- [`core.services.25`](core.services.25.md) — `role_model_resolver` … `runtime_hooks`
+- [`core.services.26`](core.services.26.md) — `runtime_learning_signals` … `self_model_signal_tracking`
+- [`core.services.27`](core.services.27.md) — `self_monitor` … `session_topic_tracker`
+- [`core.services.28`](core.services.28.md) — `session_view` … `social_labilizer`
+- [`core.services.29`](core.services.29.md) — `somatic_daemon` … `terminal_sanitize`
+- [`core.services.30`](core.services.30.md) — `text_clip` … `totp_verifier`
+- [`core.services.31`](core.services.31.md) — `truth_gate_v2` … `visible_first_pass_text`
+- [`core.services.32`](core.services.32.md) — `visible_followup` … `visible_runs_capabilities`
+- [`core.services.33`](core.services.33.md) — `visible_runs_cognitive` … `work_coordination`
+- [`core.services.34`](core.services.34.md) — `workspace_crypto` … `world_model_signal_tracking`
 - [`core.services.decision_triggers`](core.services.decision_triggers.md)
 - [`core.services.nexus_events`](core.services.nexus_events.md)
 - [`core.services.prompt_sections.01`](core.services.prompt_sections.01.md) — `__init__` … `visible_capability_truth`

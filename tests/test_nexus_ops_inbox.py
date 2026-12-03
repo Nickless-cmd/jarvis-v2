@@ -44,7 +44,10 @@ EXPECTED_IDS = {
     "task.history",
     "task.relations",
 }
-IMPLEMENTED_IDS = EXPECTED_IDS - {"task.relations"}
+# 3/12-2026: `task.relations` got a handler backed by a persisted
+# `parent_id` in side_tasks, so no shipped operation is `declared` any more.
+# The else-branch below still guards the contract for any future one.
+IMPLEMENTED_IDS = EXPECTED_IDS
 
 
 @pytest.fixture
@@ -145,8 +148,8 @@ def test_exports_exact_ten_operations_with_all_required_fields():
             assert callable(op.load), f"{op_id} must have a callable load handler"
             assert "." in op.service, f"{op_id} service must name module.function"
         else:
-            # task.relations is honestly left declared while side_tasks lacks
-            # parent/child/dependency graph storage.
+            # A declared operation must NOT carry a handler: an unreachable
+            # contract is honest, a handler-less success is not.
             assert op.status == "declared"
             assert op.load is None
 

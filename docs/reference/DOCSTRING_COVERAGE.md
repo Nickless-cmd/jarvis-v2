@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 10967/19897 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 10971/19905 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -28,7 +28,7 @@ Generated from source. 10967/19897 functions/methods documented (55%). The list 
 | `core.memory` | 55 | 142 | 38% |
 | `core.plugins` | 6 | 9 | 66% |
 | `core.runtime` | 950 | 1669 | 56% |
-| `core.services` | 7363 | 13519 | 54% |
+| `core.services` | 7367 | 13527 | 54% |
 | `core.services.decision_triggers` | 3 | 6 | 50% |
 | `core.services.nexus_events` | 43 | 88 | 48% |
 | `core.services.prompt_sections` | 152 | 235 | 64% |
@@ -2168,9 +2168,9 @@ Generated from source. 10967/19897 functions/methods documented (55%). The list 
 - `core/services/short_ttl_cache.py` :: `ShortTTLCache.get_or_compute` (L32)
 - `core/services/short_ttl_cache.py` :: `ShortTTLCache.invalidate` (L56)
 - `core/services/shutdown_window_daemon.py` :: `build_shutdown_window_surface` (L168)
-- `core/services/side_tasks.py` :: `get` (L851)
-- `core/services/side_tasks.py` :: `list_pending` (L571)
-- `core/services/side_tasks.py` :: `mark_autonomy_exhausted_reported` (L839)
+- `core/services/side_tasks.py` :: `get` (L856)
+- `core/services/side_tasks.py` :: `list_pending` (L576)
+- `core/services/side_tasks.py` :: `mark_autonomy_exhausted_reported` (L844)
 - `core/services/signal_decay_daemon.py` :: `build_signal_decay_surface` (L98)
 - `core/services/signal_decay_daemon.py` :: `get_signal_decay_stats` (L91)
 - `core/services/signal_noise_guard.py` :: `build_bounded_hypothesis_text` (L185)

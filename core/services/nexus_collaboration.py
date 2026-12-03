@@ -219,6 +219,16 @@ EXTERNAL_PRINCIPALS: dict[str, dict[str, Any]] = {
     },
 }
 
+# 3/12-2026 (owner request): the second external peer. It gets the FIRST peer's
+# capability tuple BY REFERENCE, not a copy — a copy is the shape where the two
+# drift and one silently gains or loses a capability the other has. Only the
+# identity differs; the mandate (no side effect, no runtime authority, no
+# delegation) is inherited unchanged.
+EXTERNAL_PRINCIPALS["external:claude"] = {
+    **EXTERNAL_PRINCIPALS["external:chatgpt"],
+    "display_name": "Claude",
+}
+
 
 def _now() -> str:
     return datetime.now(UTC).isoformat()

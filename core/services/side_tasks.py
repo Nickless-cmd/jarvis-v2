@@ -342,7 +342,7 @@ def flag(*, title: str, prompt: str, tldr: str = "", session_id: str | None = No
          not_before: str = "", autonomy_mode: str = "none",
          max_minutes: int = 20, max_tool_calls: int = 12,
          owner_user_id: str = "", origin_session_id: str | None = None,
-         parent_run_id: str = "") -> dict[str, Any]:
+         parent_run_id: str = "", parent_id: str = "") -> dict[str, Any]:
     """Rejs et flag. `not_before` (16/10-2026) gør det til en TIDSINDSTILLET
     opgave: den står åben og synlig, men må ikke tages op før tidspunktet."""
     title = (title or "").strip()
@@ -389,8 +389,11 @@ def flag(*, title: str, prompt: str, tldr: str = "", session_id: str | None = No
         if ts > datetime.now(UTC):
             nb = ts.astimezone(UTC).isoformat()
     key = str(finding_key or "").strip()[:240]
+    parent = str(parent_id or "").strip()
     with med_laas(_STATE_KEY):
         items = _load_all()
+        if parent and not any(r.get("side_task_id") == parent for r in items):
+            return {"status": "error", "error": f"unknown parent_id {parent}"}
         # (3/12-2026) De åbne titler følger med svaret. Målt 2/12 blev «tre
         # side-opgaver» navngivet hvor to af dem var samme projekt
         # («External Peer Interface» kl. 16:10 og «Nexus» kl. 22:05), fordi
@@ -433,6 +436,8 @@ def flag(*, title: str, prompt: str, tldr: str = "", session_id: str | None = No
             "max_minutes": minutes,
             "max_tool_calls": tool_calls,
         }
+        if parent:
+            record["parent_id"] = parent
         if key:
             record["finding_key"] = key
         if source_run_id:
@@ -922,6 +927,58 @@ def fuldt_mandat(side_task_id: str, *, sendt: str = "") -> dict[str, Any]:
     )
     return {"prompt": sendt, "grund": "anden_tekst_peger", "note": note,
             "fuld_laengde": len(fuld)}
+
+
+def saet_parent(side_task_id: str, parent_id: str = "") -> dict[str, Any]:
+    """Sæt (eller fjern, med tom streng) en sideopgaves forælder.
+
+    ``parent_id`` er den ENESTE persisterede relation; børn udledes af den
+    (`relations`). Afviser ukendt id, selv-forælder og cyklusser.
+    """
+    parent = str(parent_id or "").strip()
+    with med_laas(_STATE_KEY):
+        items = _load_all()
+        by_id = {r.get("side_task_id"): r for r in items}
+        found = by_id.get(side_task_id)
+        if found is None:
+            return {"status": "error", "error": f"unknown side_task_id {side_task_id}"}
+        if parent:
+            if parent not in by_id:
+                return {"status": "error", "error": f"unknown parent_id {parent}"}
+            node, seen = parent, set()
+            while node and node not in seen:
+                if node == side_task_id:
+                    return {"status": "error", "error": "parent_id would create a cycle"}
+                seen.add(node)
+                node = str((by_id.get(node) or {}).get("parent_id") or "")
+            found["parent_id"] = parent
+        else:
+            found.pop("parent_id", None)
+        _save_all(items)
+    return {"status": "ok", "side_task_id": side_task_id, "parent_id": parent}
+
+
+def relations(side_task_id: str) -> dict[str, Any]:
+    """Forælder og børn for én sideopgave. Børn udledes af andres ``parent_id``.
+
+    Poster uden ``parent_id`` (alle gamle) har ingen forælder — ikke en fejl.
+    """
+    items = _load_all()
+    me = next((r for r in items if r.get("side_task_id") == side_task_id), None)
+    if me is None:
+        return {"status": "error", "error": f"unknown side_task_id {side_task_id}"}
+
+    def _ref(r: dict[str, Any]) -> dict[str, Any]:
+        return {"side_task_id": str(r.get("side_task_id") or ""),
+                "title": str(r.get("title") or ""),
+                "status": str(r.get("status") or ""),
+                "owner_user_id": str(r.get("owner_user_id") or "")}
+
+    pid = str(me.get("parent_id") or "")
+    parent = next((r for r in items if r.get("side_task_id") == pid), None) if pid else None
+    children = [_ref(r) for r in items if str(r.get("parent_id") or "") == side_task_id]
+    return {"status": "ok", "side_task_id": side_task_id, "parent_id": pid,
+            "parent": _ref(parent) if parent else None, "children": children}
 
 
 def lager_sti() -> str:

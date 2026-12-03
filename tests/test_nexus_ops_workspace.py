@@ -770,9 +770,22 @@ def test_gateway_execute_maps_refusals_and_the_snapshot_capability(isolated_root
     assert denied["code"] == "DENIED"
 
     # A genuinely declared operation still maps to NOT_IMPLEMENTED, so the mapping
-    # stays honest for whatever has no handler behind it.
-    declared = [op for op in nexus_operations.OPERATIONS.values() if op.status == "declared"]
-    assert declared, "registry must keep at least one declared operation for this check"
-    not_impl = nexus_operations._execute(declared[0], m, {})
+    # stays honest for whatever has no handler behind it. 3/12-2026: no shipped
+    # operation is `declared` any more (`task.relations` got a handler), so the
+    # check PLANTS one. Requiring a real declared id made this test break the day
+    # the last one was implemented — it would then assert a property of the
+    # registry, not of the mapping it is meant to prove.
+    from core.services.nexus_operation_contract import Operation
+
+    ghost = Operation(
+        id="task.relations", version="1", domain="task",
+        summary="synthetic declared operation", capability="nexus.task.read",
+        mutation=False, approval="none", object_boundary="test only",
+        service="side_tasks.relations", evidence="none",
+        input_schema={"type": "object", "properties": {},
+                      "additionalProperties": False},
+        limits={}, status="declared", load=None,
+    )
+    not_impl = nexus_operations._execute(ghost, m, {})
     assert not_impl["status"] == "error"
     assert not_impl["code"] == "NOT_IMPLEMENTED"

@@ -992,33 +992,15 @@ OPERATIONS: dict[str, Operation] = {
         status="tested",
         load=task_history,
     ),
-    # Intentionally kept ``declared`` (load=None): ``side_tasks`` tracks run,
-    # session and agent/assignment fields (parent_run_id, source_run_id,
-    # arbejds_run_id, assignment_id, agent_id) and ``nexus_collaboration``
-    # tracks proposal_id, but NO parent-task, child-task or task-dependency
-    # schema/store exists in ``side_tasks.py``. Implementing only run/assignment
-    # links under a contract promising "Parent, child, dependency, run and
-    # assignment links" would fabricate empty parent/child/dependency results.
-    "task.relations": Operation(
-        id="task.relations",
-        version="1",
-        domain="task",
-        summary="Parent, child, dependency, run and assignment links",
-        capability="nexus.task.read",
-        mutation=False,
-        approval="none",
-        object_boundary="tasks authorised for this principal",
-        service="side_tasks.relations",
-        evidence="relation rows",
-        input_schema={
-            "type": "object",
-            "required": ["side_task_id"],
-            "properties": {"side_task_id": {"type": "string"}},
-            "additionalProperties": False,
-        },
-        output_schema={},
-        limits={},
-        status="declared",
-        load=None,
-    ),
 }
+
+# `task.relations` is built by its own module (real ``parent_id`` in side_tasks),
+# not declared here: a handler without a persisted parent field would fabricate
+# empty relations. Lifted at import so the registry stays one table.
+def _lift_task_relations() -> None:
+    from core.services import nexus_ops_task_relations
+
+    OPERATIONS.update(nexus_ops_task_relations.OPERATIONS)
+
+
+_lift_task_relations()

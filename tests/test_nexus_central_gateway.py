@@ -177,3 +177,32 @@ def test_runtime_action_outcome_cannot_ship_tool_output_to_an_external_peer(monk
     # Handlingen selv må stadig kunne ses — ellers er projektionen ubrugelig.
     assert result["projection"]["items"][0]["action_id"] == "tool:bash"
     assert result["projection"]["items"][0]["result"]["status"] == "ok"
+
+
+def test_result_output_cannot_ship_tool_output_but_output_tokens_may(monkeypatch):
+    """3/12-2026 (external:claude, målt mod det LEVENDE svar): `result.output` bar
+    værktøjsindhold på op til 2.000 tegn pr. post og slap gennem filteret, fordi
+    `_PRIVATE_KEY_PARTS` kendte `output_sti` og `stdout` men ikke selve `output`.
+
+    Grænsen er præcis: `output` er indhold og skal væk, `output_tokens` er en
+    tælling og skal blive — derfor eksakt-match og ikke delstreng. En test der
+    kun så den ene side ville acceptere et filter der også fjernede telemetrien.
+    """
+    raw = {
+        "items": [{
+            "action_id": "tool:bash",
+            "result": {
+                "status": "ok",
+                "output": "cat ~/.ssh/id_rsa -> PRIVATE KEY",
+                "output_tokens": 1234,
+            },
+        }],
+    }
+    monkeypatch.setattr(gateway, "AREAS", {"health": gateway.Area("Health", lambda: raw)})
+
+    result = gateway.read(mandate(gateway.READ_CAPABILITY), "health")
+    rendered = repr(result)
+    assert "id_rsa" not in rendered, "værktøjsoutput lækkede gennem `output`"
+    assert "PRIVATE KEY" not in rendered, "værktøjsoutput lækkede gennem `output`"
+    # Telemetrien skal overleve — ellers har filteret kostet mere end det beskyttede.
+    assert result["projection"]["items"][0]["result"]["output_tokens"] == 1234

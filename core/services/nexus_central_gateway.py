@@ -129,7 +129,15 @@ _PRIVATE_KEY_PARTS = (
     # det hele her, `arguments_preview` er kommandoen selv.
     "text", "summary", "arguments_preview", "result_text", "raw",
 )
-_PRIVATE_KEY_EXACT = {"secret", "token", "access_token", "refresh_token", "api_token"}
+_PRIVATE_KEY_EXACT = {
+    "secret", "token", "access_token", "refresh_token", "api_token",
+    # 3/12-2026 (external:claude, målt mod live-svaret): `result.output` bar
+    # værktøjsindhold på op til 2.000 tegn pr. post og slap igennem — listen
+    # kendte `output_sti` og `stdout`, men ikke selve `output`. Eksakt-match og
+    # ikke delstreng, fordi `output_tokens` er en tælling uden indhold; et
+    # delstreng-match ville gøre telemetrien ubrugelig for en ekstern peer.
+    "output", "outputs",
+}
 _SECRET_VALUE = re.compile(
     r"(?i)(?:bearer\s+\S+|\b(?:sk|whsec|xox[baprs]|gh[opsu])[-_]\S+|-----BEGIN [A-Z ]+PRIVATE KEY-----|"
     r"https?://\S+|[\w.+-]+@[\w.-]+\.[a-z]{2,}|\b(?:\d{1,3}\.){3}\d{1,3}\b|"

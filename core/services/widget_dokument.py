@@ -45,6 +45,17 @@ CSP = (
     "style-src 'unsafe-inline'; "
     "script-src 'unsafe-inline'; "
     "img-src data:; "
+    # Video og lyd (3/12-2026, Bjoern): «dil+HTML skal have integreret billede
+    # og video tools i dine tegninger». Maalt: `img-src data:` var der, saa et
+    # genereret billede kunne baeres — men `media-src` var slet ikke naevnt, og
+    # uden den falder `<video>`/`<audio>` tilbage paa `default-src 'none'` og
+    # bliver blokeret. En tegning kunne altsaa vise et stillbillede men ikke en
+    # optagelse, selv om begge vaerktoejer fandtes.
+    #
+    # Det er ikke en udvidelse af hvad fladen kan hente: `data:` er indholdet
+    # selv, indlejret i dokumentet. Der er stadig nul netvaerk — intet kan
+    # hentes ind, og intet kan sendes ud.
+    "media-src data:; "
     "font-src data:; "
     "form-action 'none'; "
     "base-uri 'none'"

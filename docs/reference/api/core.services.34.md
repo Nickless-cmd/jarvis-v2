@@ -126,10 +126,10 @@ _Pak model-skrevet HTML i et dokument der ikke kan naa noget._
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| function | `maerke` | `(titel=…)` | — | [src](../../../core/services/widget_dokument.py#L70) |
-| class | `WidgetFejl` | `` | En HTML vi ikke vil pakke. Beskeden gaar tilbage til Jarvis. | [src](../../../core/services/widget_dokument.py#L78) |
-| function | `_palet_css` | `()` | — | [src](../../../core/services/widget_dokument.py#L111) |
-| function | `pak` | `(html, *, titel=…, luft=…)` | Model-HTML → et komplet dokument med CSP, klar til en sandkasse. | [src](../../../core/services/widget_dokument.py#L144) |
+| function | `maerke` | `(titel=…)` | — | [src](../../../core/services/widget_dokument.py#L81) |
+| class | `WidgetFejl` | `` | En HTML vi ikke vil pakke. Beskeden gaar tilbage til Jarvis. | [src](../../../core/services/widget_dokument.py#L89) |
+| function | `_palet_css` | `()` | — | [src](../../../core/services/widget_dokument.py#L122) |
+| function | `pak` | `(html, *, titel=…, luft=…)` | Model-HTML → et komplet dokument med CSP, klar til en sandkasse. | [src](../../../core/services/widget_dokument.py#L155) |
 
 ## `core/services/witness_signal_tracking.py`
 

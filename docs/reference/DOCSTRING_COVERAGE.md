@@ -2474,7 +2474,7 @@ Generated from source. 11079/20102 functions/methods documented (55%). The list 
 - `core/services/weighted_slot_health.py` :: `quota_snapshot` (L69)
 - `core/services/weighted_slot_health.py` :: `rolling_average` (L211)
 - `core/services/weighted_slot_health.py` :: `smoke_quality_score` (L222)
-- `core/services/widget_dokument.py` :: `maerke` (L70)
+- `core/services/widget_dokument.py` :: `maerke` (L81)
 - `core/services/witness_signal_tracking.py` :: `build_runtime_witness_signal_surface` (L120)
 - `core/services/witness_signal_tracking.py` :: `refresh_runtime_witness_signal_statuses` (L51)
 - `core/services/witness_signal_tracking.py` :: `track_runtime_witness_signals_for_visible_turn` (L29)

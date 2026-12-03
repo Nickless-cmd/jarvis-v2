@@ -178,6 +178,19 @@ OPERATION_CAPABILITIES: Final[dict[str, tuple[str, bool]]] = {
     "test.artifact": ("nexus.test.read", False),
     "test.history": ("nexus.test.read", False),
     "test.cancel": ("nexus.test.cancel", True),
+    # §14 Isolated External Workspace. All file mutations stay strictly inside
+    # the calling principal's own workspace root; `workspace.run` and
+    # `workspace.snapshot` are declared until OS-sandboxed execution and a
+    # separate external worktree mandate exist.
+    "workspace.init": ("nexus.workspace.write", True),
+    "workspace.info": ("nexus.workspace.read", False),
+    "workspace.list": ("nexus.workspace.read", False),
+    "workspace.read": ("nexus.workspace.read", False),
+    "workspace.write": ("nexus.workspace.write", True),
+    "workspace.delete": ("nexus.workspace.write", True),
+    "workspace.diff": ("nexus.workspace.read", False),
+    "workspace.run": ("nexus.workspace.run", True),
+    "workspace.snapshot": ("nexus.workspace.write", True),
 }
 
 # ── resource → kapabilitet ───────────────────────────────────────────────

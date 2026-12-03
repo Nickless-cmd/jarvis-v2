@@ -118,20 +118,21 @@ _The authoritative Nexus operation registry._
 | function | `_inbox_operations` | `()` | The inbox/thread/task operations, built by their own module. | [src](../../../core/services/nexus_operations.py#L251) |
 | function | `_artifact_operations` | `()` | The agent-pool and artifact reads, built by their own module. | [src](../../../core/services/nexus_operations.py#L263) |
 | function | `_test_operations` | `()` | The §13 test-execution operations, built by their own module. | [src](../../../core/services/nexus_operations.py#L275) |
-| function | `_build` | `()` | — | [src](../../../core/services/nexus_operations.py#L287) |
-| function | `_audit` | `(code, operation_id=…)` | — | [src](../../../core/services/nexus_operations.py#L303) |
-| function | `_denied` | `(code, error, *, operation_id=…)` | — | [src](../../../core/services/nexus_operations.py#L313) |
-| function | `_capabilities_for` | `(mandate)` | — | [src](../../../core/services/nexus_operations.py#L318) |
-| function | `_holds` | `(capabilities, capability)` | Does the principal hold this capability? | [src](../../../core/services/nexus_operations.py#L324) |
-| function | `_visible` | `(operation_id, capabilities)` | An operation is visible only if the principal holds its capability. | [src](../../../core/services/nexus_operations.py#L336) |
-| function | `domains` | `(capabilities)` | Domain overview — counts of what THIS principal can actually reach. | [src](../../../core/services/nexus_operations.py#L345) |
-| function | `search` | `(query, capabilities)` | Free-text match on id, summary and domain — filtered by capability. | [src](../../../core/services/nexus_operations.py#L360) |
-| function | `describe` | `(operation_id, capabilities)` | The full contract for one operation the principal may reach. | [src](../../../core/services/nexus_operations.py#L375) |
-| function | `catalogue` | `(capabilities)` | Every operation this principal may reach, contract included. | [src](../../../core/services/nexus_operations.py#L384) |
-| function | `_execute` | `(op, mandate, params)` | — | [src](../../../core/services/nexus_operations.py#L393) |
-| function | `read` | `(mandate, role, principal_uid, operation_id, params=…)` | Authorised read through the closed operation table. | [src](../../../core/services/nexus_operations.py#L418) |
-| function | `act` | `(mandate, role, principal_uid, operation_id, params=…)` | Authorised mutation through the closed operation table. | [src](../../../core/services/nexus_operations.py#L439) |
-| function | `self_view` | `(mandate)` | Principal, mandate, capabilities and what the gateway can reach for them. | [src](../../../core/services/nexus_operations.py#L463) |
+| function | `_workspace_operations` | `()` | The §14 isolated external workspace operations, built by their own module. | [src](../../../core/services/nexus_operations.py#L287) |
+| function | `_build` | `()` | — | [src](../../../core/services/nexus_operations.py#L299) |
+| function | `_audit` | `(code, operation_id=…)` | — | [src](../../../core/services/nexus_operations.py#L315) |
+| function | `_denied` | `(code, error, *, operation_id=…)` | — | [src](../../../core/services/nexus_operations.py#L325) |
+| function | `_capabilities_for` | `(mandate)` | — | [src](../../../core/services/nexus_operations.py#L330) |
+| function | `_holds` | `(capabilities, capability)` | Does the principal hold this capability? | [src](../../../core/services/nexus_operations.py#L336) |
+| function | `_visible` | `(operation_id, capabilities)` | An operation is visible only if the principal holds its capability. | [src](../../../core/services/nexus_operations.py#L348) |
+| function | `domains` | `(capabilities)` | Domain overview — counts of what THIS principal can actually reach. | [src](../../../core/services/nexus_operations.py#L357) |
+| function | `search` | `(query, capabilities)` | Free-text match on id, summary and domain — filtered by capability. | [src](../../../core/services/nexus_operations.py#L372) |
+| function | `describe` | `(operation_id, capabilities)` | The full contract for one operation the principal may reach. | [src](../../../core/services/nexus_operations.py#L387) |
+| function | `catalogue` | `(capabilities)` | Every operation this principal may reach, contract included. | [src](../../../core/services/nexus_operations.py#L396) |
+| function | `_execute` | `(op, mandate, params)` | — | [src](../../../core/services/nexus_operations.py#L405) |
+| function | `read` | `(mandate, role, principal_uid, operation_id, params=…)` | Authorised read through the closed operation table. | [src](../../../core/services/nexus_operations.py#L430) |
+| function | `act` | `(mandate, role, principal_uid, operation_id, params=…)` | Authorised mutation through the closed operation table. | [src](../../../core/services/nexus_operations.py#L451) |
+| function | `self_view` | `(mandate)` | Principal, mandate, capabilities and what the gateway can reach for them. | [src](../../../core/services/nexus_operations.py#L475) |
 
 ## `core/services/nexus_ops_artifacts.py`
 _Agent-pool and artifact reads for Nexus — §7 and §12 of the contract._
@@ -230,6 +231,37 @@ _Nexus §13 Test Execution — asynchronous, allowlisted pytest jobs._
 | function | `_op` | `(operation_id, summary, capability, mutation, *, boundary, service, evidence, params, load)` | — | [src](../../../core/services/nexus_ops_tests.py#L395) |
 | function | `_build_operations` | `()` | — | [src](../../../core/services/nexus_ops_tests.py#L409) |
 | function | `build_operations` | `()` | — | [src](../../../core/services/nexus_ops_tests.py#L446) |
+
+## `core/services/nexus_ops_workspace.py`
+_Nexus §14 Isolated External Workspace — per-principal file area and patch diffs._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_principal` | `(mandate, capability)` | Verified principal and defence-in-depth capability check. | [src](../../../core/services/nexus_ops_workspace.py#L102) |
+| function | `_parse_int` | `(value, name, *, default, minimum, maximum)` | — | [src](../../../core/services/nexus_ops_workspace.py#L121) |
+| function | `_workspace_dir` | `(principal)` | Return the principal's workspace directory, guaranteed inside WORKSPACES_ROOT. | [src](../../../core/services/nexus_ops_workspace.py#L131) |
+| function | `_read_meta` | `(ws_dir, principal)` | — | [src](../../../core/services/nexus_ops_workspace.py#L144) |
+| function | `_write_meta` | `(ws_dir, meta)` | — | [src](../../../core/services/nexus_ops_workspace.py#L157) |
+| function | `_require_workspace` | `(principal)` | Return (ws_dir, files_root, meta) or fail closed with NOT_FOUND. | [src](../../../core/services/nexus_ops_workspace.py#L173) |
+| function | `_parse_relative_parts` | `(raw, *, allow_empty=…)` | Validate and split a caller-supplied workspace-relative POSIX path. | [src](../../../core/services/nexus_ops_workspace.py#L190) |
+| function | `_authorised_workspace_path` | `(files_root, raw, *, allow_empty=…)` | Resolve a caller path strictly inside ``files_root``, refusing any symlink. | [src](../../../core/services/nexus_ops_workspace.py#L221) |
+| function | `_authorised_repo_file` | `(raw)` | Resolve a read-only allowlisted file inside ``REPOSITORY_ROOT``. | [src](../../../core/services/nexus_ops_workspace.py#L242) |
+| function | `_read_bytes_nofollow` | `(path)` | Read a regular file without following a final symlink. | [src](../../../core/services/nexus_ops_workspace.py#L265) |
+| function | `_git` | `(*args)` | — | [src](../../../core/services/nexus_ops_workspace.py#L282) |
+| function | `_revision` | `()` | — | [src](../../../core/services/nexus_ops_workspace.py#L294) |
+| function | `_inventory` | `(files_root, base=…)` | Return sorted (workspace-relative posix path, path, size) for real files inside files_root. | [src](../../../core/services/nexus_ops_workspace.py#L303) |
+| function | `_mkdir_safe` | `(files_root, parent)` | Create parent directories strictly inside ``files_root``, checking every component. | [src](../../../core/services/nexus_ops_workspace.py#L337) |
+| function | `_prune_empty_parents` | `(files_root, start_dir)` | — | [src](../../../core/services/nexus_ops_workspace.py#L353) |
+| function | `_workspace_init` | `(mandate, params)` | — | [src](../../../core/services/nexus_ops_workspace.py#L368) |
+| function | `_workspace_info` | `(mandate, params)` | — | [src](../../../core/services/nexus_ops_workspace.py#L411) |
+| function | `_workspace_list` | `(mandate, params)` | — | [src](../../../core/services/nexus_ops_workspace.py#L432) |
+| function | `_workspace_read` | `(mandate, params)` | — | [src](../../../core/services/nexus_ops_workspace.py#L461) |
+| function | `_workspace_write` | `(mandate, params)` | — | [src](../../../core/services/nexus_ops_workspace.py#L500) |
+| function | `_workspace_delete` | `(mandate, params)` | — | [src](../../../core/services/nexus_ops_workspace.py#L560) |
+| function | `_workspace_diff` | `(mandate, params)` | — | [src](../../../core/services/nexus_ops_workspace.py#L575) |
+| function | `_op` | `(operation_id, summary, capability, mutation, *, boundary, service, evidence, params, load, status=…)` | — | [src](../../../core/services/nexus_ops_workspace.py#L616) |
+| function | `_build_operations` | `()` | — | [src](../../../core/services/nexus_ops_workspace.py#L654) |
+| function | `build_operations` | `()` | — | [src](../../../core/services/nexus_ops_workspace.py#L780) |
 
 ## `core/services/non_visible_fallback.py`
 _Non-visible (autonomous) LLM fallback chain._
@@ -733,20 +765,4 @@ _Trim af fulde værktøjsresultater i `runtime_action_outcomes.result_json` — 
 | function | `_trim_value` | `(value)` | — | [src](../../../core/services/outcome_payload_trim.py#L53) |
 | function | `_trimmed_json` | `(raw)` | Den afkortede JSON, eller None når rækken skal blive som den er. | [src](../../../core/services/outcome_payload_trim.py#L65) |
 | function | `trim_old_outcome_payloads` | `(*, full_days=…, max_rows=…, batch=…)` | Afkort ``result_json`` i rækker ældre end ``full_days`` (standard 7). Returnerer | [src](../../../core/services/outcome_payload_trim.py#L81) |
-
-## `core/services/outcome_projector.py`
-_`OutcomeProjector` — ét terminalt udfald pr. run, uden at opfinde sandhed._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| class | `SurfaceEvent` | `` | En besked til brugeren med sin EGEN herkomst. | [src](../../../core/services/outcome_projector.py#L60) |
-| class | `RunOutcome` | `` | — | [src](../../../core/services/outcome_projector.py#L75) |
-| class | `DoubleTerminal` | `` | Et run fik to terminale udfald. Så kan ingen rapportere på det. | [src](../../../core/services/outcome_projector.py#L85) |
-| function | `project` | `(settlements, *, terminal_event_id=…, recovered=…, stop_reason=…)` | Ét udfald ud af de afregnede forsøg. Ren funktion. | [src](../../../core/services/outcome_projector.py#L89) |
-| function | `_fejltekst` | `(s, stop_reason)` | Sig hvad der skete. Ingen undskyldninger, ingen opdigtet forklaring. | [src](../../../core/services/outcome_projector.py#L155) |
-| class | `OutcomeLedger` | `` | Nøjagtig ét terminalt udfald pr. run, nøglet på den terminale hændelse. | [src](../../../core/services/outcome_projector.py#L168) |
-| method | `OutcomeLedger.__init__` | `(self)` | — | [src](../../../core/services/outcome_projector.py#L176) |
-| method | `OutcomeLedger.record` | `(self, run_id, outcome)` | — | [src](../../../core/services/outcome_projector.py#L179) |
-| method | `OutcomeLedger.outcome` | `(self, run_id)` | — | [src](../../../core/services/outcome_projector.py#L195) |
-| method | `OutcomeLedger.is_terminal` | `(self, run_id)` | — | [src](../../../core/services/outcome_projector.py#L198) |
 

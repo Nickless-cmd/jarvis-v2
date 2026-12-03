@@ -15,6 +15,7 @@ import re
 import shutil
 import subprocess
 from pathlib import Path
+from typing import Iterable
 
 logger = logging.getLogger(__name__)
 
@@ -209,6 +210,41 @@ def commit_worktree_tree(gitdir: str, path: str, base_commit: str, message: str)
     """Skriv agentens samlede arbejdstilstand som ÉT commit ovenpaa basen (server-side, med det gemte gitdir)."""
     stage_all(gitdir, path)
     env = {**_wt_env(gitdir, path), **_IDENT}
+    tree = run_git(["write-tree"], cwd=path, env=env).stdout.decode().strip()
+    return run_git(["commit-tree", tree, "-p", base_commit, "-m", message], cwd=path,
+                   env=env).stdout.decode().strip()
+
+
+def commit_worktree_tree_excluding(gitdir: str, path: str, base_commit: str, message: str,
+                                   exclude_paths: Iterable[str] = ()) -> str:
+    """Som ``commit_worktree_tree``, men de angivne stier skrives med BASENS blob.
+
+    Genererede artefakter (``docs/reference/**``, ``docs/drift_report.json``) er en funktion af
+    kilden, ikke af agentens arbejde: agentens kopi er genereret fra basen og er derfor foraeldet
+    i det oejeblik target-reffen er flyttet. Skrives den med i agent-committen, konflikterer
+    fletningen i dem hver gang — maalt 3/12-2026, hvor to godkendte integrationer blev brsendt
+    paa praecis de filer mens koden var ren. Ved at holde dem paa basens indhold bliver deres
+    eneste aendrede side target, og fletningen tager target's (nyeste) generering.
+
+    Stier der ikke findes i basen fjernes fra traeet: en genereret fil agenten selv har oprettet
+    hoerer ikke i committen. Roerer ikke working tree — kun index.
+    """
+    stage_all(gitdir, path)
+    env = {**_wt_env(gitdir, path), **_IDENT}
+    for raw in exclude_paths:
+        rel = str(raw or "").strip().replace("\\", "/").lstrip("/")
+        if not rel or ".." in rel.split("/") or rel.startswith(".git"):
+            continue
+        listed = run_git(["ls-tree", base_commit, "--", rel], cwd=path, env=env, check=False)
+        entries = [ln for ln in listed.stdout.decode("utf-8", "replace").splitlines() if ln.strip()]
+        if listed.returncode == 0 and entries:
+            meta, _, entry_path = entries[0].partition("\t")
+            fields = meta.split()
+            if len(fields) == 3 and fields[1] == "blob" and entry_path == rel:
+                run_git(["update-index", "--add", "--cacheinfo", fields[0], fields[2], rel],
+                        cwd=path, env=env)
+                continue
+        run_git(["update-index", "--force-remove", "--", rel], cwd=path, env=env, check=False)
     tree = run_git(["write-tree"], cwd=path, env=env).stdout.decode().strip()
     return run_git(["commit-tree", tree, "-p", base_commit, "-m", message], cwd=path,
                    env=env).stdout.decode().strip()

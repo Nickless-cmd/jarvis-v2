@@ -321,6 +321,23 @@ CHAT_MODE_TOOLS_BASE: frozenset[str] = frozenset({
     # arbejdet foregaar — samme moenster som `read_attachment` ovenfor, hvor et
     # skaermbillede var noget han kunne modtage og ikke se paa.
     "openrouter_image", "openrouter_image_edit",
+    # De RESTERENDE medier (3/12-2026, Bjoern). Maalt: `pollinations_image`,
+    # `pollinations_video`, `pollinations_video_edit`, `hf_text_to_video` og
+    # `slides_create` havde NUL forekomster i denne fil — samme doede moenster
+    # som `read_attachment` (6/9), `vis_graf` (27/10) og `vaelg_flade` (2/12),
+    # blot den brede ende: kun det BETALTE billedvaerktoej naaede frem, mens
+    # gratis billede, al video og slides var usynlige. Konsekvensen var konkret:
+    # ingen video i chat mode, og ikke engang et gratis billede.
+    #
+    # De hoerer i kernen og ikke i owner-listen: de skriver en fil til hans eget
+    # workspace og koster intet ud over den ene API-noegle til video. Tunge
+    # koersler gaar gennem det saedvanlige godkendelses-kort.
+    "pollinations_image", "pollinations_video", "pollinations_video_edit",
+    "hf_text_to_video",
+    # Slides er en PRAESENTATIONSFLADE, ikke et shell-vaerktoej: den bygger et
+    # dokument af det data samtalen allerede har. Den hoerer praecis der hvor
+    # svaret bliver laest.
+    "slides_create",
     # Hukommelse — read (2026-09-04: `recall` = ét tool over alle kilder)
     "recall", "search_memory", "memory_graph_query", "resurface_old_memory",
     "search_jarvis_brain", "read_brain_entry",
@@ -486,6 +503,11 @@ CODE_MODE_TOOLS_BASE: frozenset[str] = frozenset({
     # Billeder. Ogsaa i kode-mode: et diagram, en mockup eller en illustration
     # til en README hoerer til i arbejdet, ikke i en anden fane.
     "openrouter_image", "openrouter_image_edit",
+    # Video og gratis billede (3/12-2026). Samme grund som ovenfor: en
+    # demo-optagelse eller et diagram til dokumentationen er arbejde. At de
+    # kun fandtes i det ubegraensede saet betoed at de reelt ikke fandtes.
+    "pollinations_image", "pollinations_video", "pollinations_video_edit",
+    "hf_text_to_video",
     # ── Kode-intelligens og beregning (maalt 22/11-2026) ──────────────────
     #
     # `find_usages` og `find_symbol` findes via Serena LSP i

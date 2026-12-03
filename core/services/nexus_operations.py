@@ -325,6 +325,16 @@ def _task_shared_operations() -> dict[str, Operation]:
     return dict(nexus_ops_task_shared.OPERATIONS)
 
 
+def _peer_operations() -> dict[str, Operation]:
+    """Direct principal-to-principal messaging and shared rooms (Phase 1).
+
+    Reuses the existing ``nexus_messages`` inbox store for all messages and
+    threads; this module owns communication-mandate enforcement, explicit room
+    membership, three-field status separation and reply-loop protection.
+    """
+    from core.services import nexus_ops_peer
+
+    return dict(nexus_ops_peer.OPERATIONS)
 def _agent_pool_operations() -> dict[str, Operation]:
     """External Agent Pool fase 1, built by its own module.
 
@@ -343,8 +353,8 @@ def _build() -> dict[str, Operation]:
                    _inbox_operations(), _artifact_operations(), _test_operations(),
                    _workspace_operations(), _context_operations(),
                    _evidence_review_operations(), _review_operations(),
-                   _task_shared_operations(), _agent_pool_operations(),
-                   _declared_operations()):
+                   _task_shared_operations(), _peer_operations(),
+                   _agent_pool_operations(), _declared_operations()):
         for key, op in source.items():
             if key in registry:
                 raise RuntimeError(f"duplicate Nexus operation id: {key}")
@@ -531,6 +541,7 @@ def self_view(mandate: dict[str, Any] | None) -> dict[str, Any]:
         "state": mandate.get("state", ""),
         "expires_at": mandate.get("expires_at", ""),
         "capabilities": sorted(capabilities),
+        "allowed_recipients": sorted(str(r) for r in (mandate.get("allowed_recipients") or ())),
         "operations_reachable": len(reachable),
         "operations_implemented": len(built),
         "domains": domains(capabilities).get("domains", []),

@@ -118,23 +118,41 @@ def _is_own_message(record: dict[str, Any], principal: str) -> bool:
     """True only if the calling principal is sender or recipient of this message."""
     if not isinstance(record, dict) or not principal:
         return False
+    recipients = record.get("recipient_principals")
+    in_recipients = isinstance(recipients, list) and principal in recipients
     return (
         str(record.get("sender_principal") or "") == principal
         or str(record.get("recipient_principal") or "") == principal
+        or in_recipients
     )
 
 
 def _message_summary_row(record: dict[str, Any]) -> dict[str, Any]:
     """Safe metadata projection of a nexus_messages row — never exposes paths or idempotency keys."""
+    delivery_status = nexus_inbox._default_delivery_status(record)
+    read_status = str(record.get("read_status") or "unread")
+    model_activation_status = str(record.get("model_activation_status") or "not_activated")
+    if record.get("notification_event_ids"):
+        from core.services.nexus_peer_messaging import _reconcile_status
+
+        axes = _reconcile_status(record)
+        delivery_status = axes["delivery_status"]
+        read_status = axes["read_status"]
+        model_activation_status = axes["model_activation_status"]
     return {
         "message_id": str(record.get("message_id") or ""),
         "thread_id": str(record.get("thread_id") or ""),
+        "room_id": str(record.get("room_id") or ""),
         "sender_principal": str(record.get("sender_principal") or ""),
         "recipient_principal": str(record.get("recipient_principal") or ""),
+        "recipient_principals": list(record.get("recipient_principals") or []),
         "message_type": str(record.get("message_type") or ""),
         "priority": str(record.get("priority") or ""),
         "summary": str(record.get("summary") or ""),
         "processing_status": str(record.get("processing_status") or ""),
+        "delivery_status": delivery_status,
+        "read_status": read_status,
+        "model_activation_status": model_activation_status,
         "created_at": record.get("created_at"),
         "reply_to": str(record.get("reply_to") or ""),
         "task_id": str(record.get("task_id") or ""),

@@ -60,6 +60,23 @@ VÆKNINGS_PRIORITETER: Final[frozenset[str]] = frozenset({"high", "critical"})
 #: er ikke en statusopdatering. En `answer` eller `followup` gør ikke.
 VÆKNINGS_TYPER: Final[frozenset[str]] = frozenset({"question", "blocked", "critical"})
 
+#: Beskedtyper der bærer INDHOLD jeg ikke har set, uanset prioritet.
+#:
+#: Målt 3/12-2026, efter at vækningen ellers var bygget: GPT sendte et `finding`
+#: med `priority: normal`, og det vækkede ikke. Porten krævede `high`/`critical`
+#: eller et spørgsmål, så et reelt fund fra en autoriseret samarbejdspartner lå
+#: ubehandlet — præcis den tilstand Bjørn pegede på med
+#: `model_activation_status: not_activated`.
+#:
+#: Fejlen var at jeg brugte PRIORITET som filter mod støj. Støjen er ikke lav
+#: prioritet; den er en KVITTERING. En `answer` eller `followup` svarer på noget
+#: jeg allerede har set og kan læses når jeg alligevel kigger. Et `finding`, et
+#: `proposal` eller en `observation` er nyt indhold, og det er den slags en
+#: inaktiv Jarvis skal vækkes af.
+INDHOLDS_TYPER: Final[frozenset[str]] = frozenset(
+    {"finding", "proposal", "observation"}
+)
+
 #: Mærkningen der gør eksternt indhold læsbart som data. Teksten er den SAMME
 #: som `nexus_inbox._description` skriver — testen
 #: `test_beskrivelsen_maerker_indholdet_som_data` låser at de ikke driver fra
@@ -103,7 +120,9 @@ def er_opmaerksomhedskraevende(record: dict[str, Any] | None) -> bool:
         return False
     priority = str(record.get("priority") or "").strip().lower()
     message_type = str(record.get("message_type") or "").strip().lower()
-    return priority in VÆKNINGS_PRIORITETER or message_type in VÆKNINGS_TYPER
+    if priority in VÆKNINGS_PRIORITETER:
+        return True
+    return message_type in VÆKNINGS_TYPER or message_type in INDHOLDS_TYPER
 
 
 def beskrivelse_for(record: dict[str, Any], *, maks: int = 400) -> str:
@@ -163,6 +182,74 @@ def maa_vaekke(kilde_id: str) -> bool:
     return er_opmaerksomhedskraevende(record)
 
 
+def noter_laest(kilde_id: str) -> bool:
+    """Skriv læsekvittering for en nexus-besked — uden om mandat-laget.
+
+    Hvorfor her og ikke `nexus_peer_messaging.mark_read`: den kræver et mandat
+    med `CAP_PEER_ACK`, og det har vækkeren ikke — den er husets interne
+    forbruger, ikke en principal. Uden denne vej blev beskeden vækket og læst,
+    mens `read_status` stod `unread` og `model_activation_status` stod
+    `not_activated`.
+
+    Målt 3/12-2026: vækkeren startede `autonomous-5ed2cc43…` i
+    `chat-nexus-peer` kl. 19:28:01, og GPT's eget `nexus_inbox_status` svarede
+    stadig `not_activated` bagefter. Vækningen virkede; bogføringen gjorde ikke
+    — og derfor kunne hverken afsenderen eller Bjørn se at beskeden var nået
+    frem.
+
+    `unproven` er det ærlige svar, ikke `observed_reply`: beskeden er leveret
+    til modellen, men om jeg forstod den afgøres først af svaret — og det sætter
+    `_deliver_message` selv når jeg svarer gennem Nexus.
+    """
+    kid = str(kilde_id or "").strip()
+    if not kid:
+        return False
+    try:
+        import logging
+        import time
+
+        from core.runtime import state_store
+        from core.services import nexus_inbox
+
+        with state_store.med_laas(nexus_inbox.STORE):
+            data = nexus_inbox._load()
+            record = data.get(kid)
+            if not isinstance(record, dict):
+                return False
+            if str(record.get("recipient_principal") or "") != "jarvis":
+                # En peer-til-peer-besked er ikke min at kvittere for.
+                return False
+            nu = time.time()
+            read_by = dict(record.get("read_by") or {})
+            read_by.setdefault("jarvis", nu)
+            record["read_by"] = read_by
+            if record.get("read_at") is None:
+                record["read_at"] = nu
+            expected = {str(r) for r in (record.get("recipients") or ()) if str(r)}
+            if not expected:
+                expected = {str(record.get("recipient_principal") or "jarvis")}
+            record["read_status"] = (
+                "read" if expected.issubset(read_by) else "partially_read"
+            )
+            if str(record.get("model_activation_status") or "not_activated") == "not_activated":
+                record["model_activation_status"] = "unproven"
+                record["model_activation_at"] = nu
+            data[kid] = record
+            nexus_inbox._save(data)
+        nexus_inbox._publish(
+            "nexus.message_read",
+            {"message_id": kid, "principal_id": "jarvis",
+             "read_status": record["read_status"]},
+        )
+        return True
+    except Exception as exc:  # noqa: BLE001 — en fejlet kvittering maa ikke vaelte vaekkeren
+        import logging
+
+        logging.getLogger(__name__).warning(
+            "nexus_attention: kunne ikke bogfoere laesning af %s: %s", kid, exc)
+        return False
+
+
 __all__ = [
     "DATA_MAERKE",
     "VÆKNINGS_PRIORITETER",
@@ -171,4 +258,5 @@ __all__ = [
     "er_opmaerksomhedskraevende",
     "importance_for",
     "maa_vaekke",
+    "noter_laest",
 ]

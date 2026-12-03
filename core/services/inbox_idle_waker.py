@@ -308,6 +308,45 @@ def _alder_minutter(
     return ((nu or datetime.now(UTC)) - sat).total_seconds() / 60.0
 
 
+#: Kildetyper der kommer fra en EKSTERN principal gennem Nexus.
+#:
+#: De har ingen adresse når de skrives: en ekstern afsender kender ikke vores
+#: samtale-id'er, og posten bærer derfor kun sit `kilde_id`. Uden et hjem
+#: ventede de i al evighed — målt 3/12-2026, hvor `_vaek` loggede «har ingen
+#: samtale at vække i — venter» for hver nexus-post hvert minut, mens fire
+#: beskeder fra GPT og Claude lå ubehandlede.
+_EKSTERNE_PEER_KILDER = frozenset({"nexus"})
+
+#: Den faste fælles samtale eksterne principaler vækker i.
+#:
+#: Bjørn 3/12-2026: «de må kun kunne vække i owner sessioner i code mode,
+#: enten i min sidste aktive eller en seperat fælles session hvor du kan
+#: vågne når deres beskeder rammer dig». Valget faldt på den SEPARATE: den
+#: ligger fast, så en besked altid lander samme sted, og den er aldrig den
+#: samtale Bjørn sidder i — så en ekstern besked kan ikke afbryde hans arbejde
+#: for at blive læst. Vækker jeg der, kan jeg vurdere beskeden og selv bære
+#: den videre til ham hvis den fortjener hans opmærksomhed.
+_PEER_FAELLES_SESSION = "chat-nexus-peer"
+
+
+def _peer_vaek_session() -> str:
+    """Den faste fælles samtale — oprettet idempotent, så der ALTID er en modtager.
+
+    Returnerer "" kun hvis samtalen ikke kan sikres; så venter posten som før
+    i stedet for at lande et tilfældigt sted.
+    """
+    try:
+        from core.services.chat_sessions import get_or_create_named_session
+
+        return get_or_create_named_session(
+            _PEER_FAELLES_SESSION, "Nexus · eksterne principaler"
+        )
+    except Exception as exc:  # noqa: BLE001 — en fejlet session maa ikke vaelte polleren
+        logger.warning(
+            "inbox_idle_waker: kunne ikke sikre faelles-session: %s", exc)
+        return ""
+
+
 def _maal_session(post: dict[str, Any]) -> str:
     """Hvilken SAMTALE hører denne post til?
 
@@ -352,6 +391,13 @@ def _maal_session(post: dict[str, Any]) -> str:
     # til ejerens app-samtale — rigtigt i dag, men et gæt hvis han har flere.
     if not record_session:
         record_session = str(post.get("session_id") or "").strip()
+    # EN EKSTERN PRINCIPAL HAR ET HJEM (3/12-2026). Uden dette led giver
+    # `allow_guess=False` nedenfor tom streng for hver nexus-post, og `_vaek`
+    # logger «har ingen samtale at vække i — venter» i det uendelige. Adressen
+    # er den faste fælles samtale, ikke et gæt på Bjørns aktive: et gæt ville
+    # lægge en ekstern besked midt i en tråd han sidder i.
+    if not record_session and str(post.get("kildetype") or "") in _EKSTERNE_PEER_KILDER:
+        record_session = _peer_vaek_session()
     return pick_wakeup_run_target(
         channel="app",
         record_session=record_session,
@@ -762,6 +808,18 @@ def vaek_paa_aabne_poster(*, bruger_id: str) -> dict[str, Any]:
             # hende i næste tur — uden en ny mekanisme, med samme regel som
             # enhver anden forpligtelse jeg selv har oprettet.
             alder = _alder_minutter(post)
+            # EKSTERNE BESKEDER GATER IKKE (3/12-2026). En ekstern principal må
+            # få mig til at SE på noget — ikke til at holde op med at arbejde.
+            # Grenen nedenfor gør en ventende post gatende, og det er rigtigt
+            # for forpligtelser jeg selv har oprettet; her ville den gøre en
+            # indbakke-besked til en blokade af Bjørns arbejde.
+            if str(post.get("kildetype") or "") in _EKSTERNE_PEER_KILDER:
+                logger.info(
+                    "inbox_idle_waker: %s/%s venter paa en fri samtale "
+                    "(ekstern principal gater ikke)",
+                    post.get("kildetype"), kilde_id,
+                )
+                continue
             if alder is not None and alder >= KRAEV_ALDER_MIN:
                 try:
                     r = db_inbox.kraev_laesning(
@@ -837,6 +895,21 @@ def vaek_paa_aabne_poster(*, bruger_id: str) -> dict[str, Any]:
                     "inbox_idle_waker: %s/%s blev afvist af starteren — posten venter",
                     post.get("kildetype"), kilde_id)
                 continue
+            # BOGFØR AT BESKEDEN NÅEDE FRE (3/12-2026). Uden dette led stod
+            # `read_status` som `unread` og `model_activation_status` som
+            # `not_activated` selv efter at runnet havde læst beskeden — og
+            # afsenderens eget status-kald svarede derfor «ikke aktiveret» om
+            # noget der var aktiveret. Vækningen virkede; bogføringen gjorde
+            # ikke, og det er den halvdel der gør den anden usynlig.
+            if str(post.get("kildetype") or "") in _EKSTERNE_PEER_KILDER:
+                try:
+                    from core.services import nexus_attention
+
+                    nexus_attention.noter_laest(kilde_id)
+                except Exception as exc:  # noqa: BLE001 — maa ikke vaelte vaekkeren
+                    logger.warning(
+                        "inbox_idle_waker: kunne ikke bogfoere laesning af %s: %s",
+                        kilde_id, exc)
             vaekket += 1
             logger.info("inbox_idle_waker: vaekkede paa %s/%s", post.get("kildetype"), kilde_id)
             _publicer_vaekning_startet(post, kilde_id)

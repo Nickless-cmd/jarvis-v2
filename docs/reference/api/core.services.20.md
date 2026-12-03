@@ -7,10 +7,11 @@ _Broen mellem en indgående Nexus-besked og Jarvis' opmærksomhed._
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| function | `importance_for` | `(priority)` | Indbakkens `importance` for en Nexus-prioritet — den gamle kontrakt. | [src](../../../core/services/nexus_attention.py#L71) |
-| function | `er_opmaerksomhedskraevende` | `(record)` | Fortjener denne besked at vække et run når intet kører? | [src](../../../core/services/nexus_attention.py#L90) |
-| function | `beskrivelse_for` | `(record, *, maks=…)` | Én linje der bærer afsender, type, prioritet og samtalerelation. | [src](../../../core/services/nexus_attention.py#L109) |
-| function | `maa_vaekke` | `(kilde_id)` | Skal en nexus-inbox-post med dette `kilde_id` kunne vække? | [src](../../../core/services/nexus_attention.py#L143) |
+| function | `importance_for` | `(priority)` | Indbakkens `importance` for en Nexus-prioritet — den gamle kontrakt. | [src](../../../core/services/nexus_attention.py#L88) |
+| function | `er_opmaerksomhedskraevende` | `(record)` | Fortjener denne besked at vække et run når intet kører? | [src](../../../core/services/nexus_attention.py#L107) |
+| function | `beskrivelse_for` | `(record, *, maks=…)` | Én linje der bærer afsender, type, prioritet og samtalerelation. | [src](../../../core/services/nexus_attention.py#L128) |
+| function | `maa_vaekke` | `(kilde_id)` | Skal en nexus-inbox-post med dette `kilde_id` kunne vække? | [src](../../../core/services/nexus_attention.py#L162) |
+| function | `noter_laest` | `(kilde_id)` | Skriv læsekvittering for en nexus-besked — uden om mandat-laget. | [src](../../../core/services/nexus_attention.py#L185) |
 
 ## `core/services/nexus_central_gateway.py`
 _Small, fail-closed Nexus gateway to existing Central projections._
@@ -20,15 +21,15 @@ _Small, fail-closed Nexus gateway to existing Central projections._
 | class | `Area` | `` | — | [src](../../../core/services/nexus_central_gateway.py#L27) |
 | function | `_call` | `(module, function, *, kwargs=…, wrap=…)` | — | [src](../../../core/services/nexus_central_gateway.py#L32) |
 | function | `_mcp_json` | `(function)` | — | [src](../../../core/services/nexus_central_gateway.py#L38) |
-| class | `UnsafeProjection` | `` | — | [src](../../../core/services/nexus_central_gateway.py#L149) |
-| function | `_safe_key` | `(key)` | — | [src](../../../core/services/nexus_central_gateway.py#L153) |
-| function | `_reduce` | `(value, *, depth=…)` | — | [src](../../../core/services/nexus_central_gateway.py#L162) |
-| function | `_audit_denial` | `(code, area=…)` | — | [src](../../../core/services/nexus_central_gateway.py#L184) |
-| function | `_denied` | `(code, error, *, area=…)` | — | [src](../../../core/services/nexus_central_gateway.py#L194) |
-| function | `_require` | `(mandate, capability)` | — | [src](../../../core/services/nexus_central_gateway.py#L199) |
-| function | `discover` | `(mandate)` | — | [src](../../../core/services/nexus_central_gateway.py#L206) |
-| function | `read` | `(mandate, area)` | — | [src](../../../core/services/nexus_central_gateway.py#L215) |
-| function | `message` | `(mandate, *, contribution_kind, summary, idempotency_key, body=…, priority=…, thread_id=…, reply_to=…, task_id=…, run_id=…, assignment_id=…, evidence_refs=…, correlation_id=…)` | — | [src](../../../core/services/nexus_central_gateway.py#L239) |
+| class | `UnsafeProjection` | `` | — | [src](../../../core/services/nexus_central_gateway.py#L163) |
+| function | `_safe_key` | `(key)` | — | [src](../../../core/services/nexus_central_gateway.py#L167) |
+| function | `_reduce` | `(value, *, depth=…)` | — | [src](../../../core/services/nexus_central_gateway.py#L176) |
+| function | `_audit_denial` | `(code, area=…)` | — | [src](../../../core/services/nexus_central_gateway.py#L200) |
+| function | `_denied` | `(code, error, *, area=…)` | — | [src](../../../core/services/nexus_central_gateway.py#L210) |
+| function | `_require` | `(mandate, capability)` | — | [src](../../../core/services/nexus_central_gateway.py#L215) |
+| function | `discover` | `(mandate)` | — | [src](../../../core/services/nexus_central_gateway.py#L222) |
+| function | `read` | `(mandate, area)` | — | [src](../../../core/services/nexus_central_gateway.py#L231) |
+| function | `message` | `(mandate, *, contribution_kind, summary, idempotency_key, body=…, priority=…, thread_id=…, reply_to=…, task_id=…, run_id=…, assignment_id=…, evidence_refs=…, correlation_id=…)` | — | [src](../../../core/services/nexus_central_gateway.py#L255) |
 
 ## `core/services/nexus_collaboration.py`
 _Nexus — the first bounded collaboration interface for an external principal._

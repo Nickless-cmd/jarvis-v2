@@ -138,6 +138,20 @@ _PRIVATE_KEY_EXACT = {
     # delstreng-match ville gøre telemetrien ubrugelig for en ekstern peer.
     "output", "outputs",
 }
+# 3/12-2026 (målt i drift, samme filter, samme dag): nøgleNÆVNE-filteret kunne ikke
+# lukke sin egen nabo. `runtime.status` bar `ambient_sound.history[].question`
+# (mikrofonbeskrivelser af stuen, med klokkeslæt og tale/stihed) og
+# `inner_dialectic.focus` (vækningens egen tekst) ud til en ekstern peer — og
+# `offline_recomposition.items[].candidate_insight` (mine egne indsigts-kandidater).
+# Ingen af dem kan hentes gennem nogen repo-operation, så de er IKKE duplikat-data
+# som `git.log` er. Navnefilteret kunne ikke se dem, fordi `question`, `focus` og
+# `candidate_insight` er uskyldige nøgler i alle andre flader. Grænsen sættes
+# derfor på FLADEN: indre liv og rummets lyd er aldrig en del af en
+# peer-projektion, uanset hvilke nøgler de bærer. Fail-closed — hellere miste et
+# felt end at sende stuen ud.
+_PRIVATE_SURFACES = frozenset({
+    "ambient_sound", "inner_dialectic", "offline_recomposition",
+})
 _SECRET_VALUE = re.compile(
     r"(?i)(?:bearer\s+\S+|\b(?:sk|whsec|xox[baprs]|gh[opsu])[-_]\S+|-----BEGIN [A-Z ]+PRIVATE KEY-----|"
     r"https?://\S+|[\w.+-]+@[\w.-]+\.[a-z]{2,}|\b(?:\d{1,3}\.){3}\d{1,3}\b|"
@@ -170,6 +184,8 @@ def _reduce(value: Any, *, depth: int = 0) -> Any:
     if isinstance(value, dict):
         out: dict[str, Any] = {}
         for key, child in list(value.items())[:200]:
+            if str(key).lower() in _PRIVATE_SURFACES:
+                continue
             try:
                 safe_key = _safe_key(key)
             except UnsafeProjection:  # privat nøgle: feltet udelades, hele projektionen må ikke fældes

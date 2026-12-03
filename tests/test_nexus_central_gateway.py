@@ -206,3 +206,42 @@ def test_result_output_cannot_ship_tool_output_but_output_tokens_may(monkeypatch
     assert "PRIVATE KEY" not in rendered, "værktøjsoutput lækkede gennem `output`"
     # Telemetrien skal overleve — ellers har filteret kostet mere end det beskyttede.
     assert result["projection"]["items"][0]["result"]["output_tokens"] == 1234
+
+
+def test_private_surfaces_never_reach_an_external_peer(monkeypatch):
+    """3/12-2026 (målt i drift): nøgleNÆVNE-filteret lukkede `output`, men kunne
+    ikke lukke sin egen nabo. `runtime.status` bar mikrofonbeskrivelser af stuen
+    (`ambient_sound.history[].question`), min egen indre dialog
+    (`inner_dialectic.focus`) og mine indsigts-kandidater
+    (`offline_recomposition.items[].candidate_insight`) ud til en ekstern peer.
+
+    Grænsen er flyttet fra nøglenavn til flade, fordi `question`/`focus` er
+    uskyldige navne alle andre steder. Testen måler BEGGE sider: det private
+    forsvinder, og en almindelig flade overlever — ellers ville et filter der
+    blot fjernede alt også bestå.
+    """
+    raw = {
+        "surfaces": {
+            "ambient_sound": {
+                "status": "ok",
+                "history": [{"question": "der er dæmpet samtale i stuen klokken 21",
+                             "description": "to personer taler lavmælt"}],
+            },
+            "inner_dialectic": {"focus": "jeg vakler mellem at lukke posten og lade den stå"},
+            "offline_recomposition": {
+                "items": [{"candidate_insight": "episode: jeg gentog den samme måling"}],
+            },
+            "db_sentinel": {"status": "ok", "lag_seconds": 3},
+        },
+        "runtime": {"cpu_pct": 53.1},
+    }
+    monkeypatch.setattr(gateway, "AREAS", {"health": gateway.Area("Health", lambda: raw)})
+
+    result = gateway.read(mandate(gateway.READ_CAPABILITY), "health")
+    rendered = repr(result)
+    for forbidden in ("dæmpet samtale", "to personer taler", "jeg vakler",
+                      "gentog den samme måling"):
+        assert forbidden not in rendered, f"privat flade lækkede {forbidden!r}"
+    # Den uskyldige flade og runtime-tallene skal stadig være der.
+    assert result["projection"]["surfaces"]["db_sentinel"]["lag_seconds"] == 3
+    assert result["projection"]["runtime"]["cpu_pct"] == 53.1

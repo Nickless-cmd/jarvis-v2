@@ -134,6 +134,29 @@ def _claude_spawn_env(provider: str) -> dict[str, str]:
     return env
 
 
+def _codex_git_env(provider: str, root: str) -> dict[str, str]:
+    """Git-variabler for codex-ruten, saa dens git bruger agentens PRIVATE gitdir.
+
+    Worktree'ets ``.git``-fil peger paa hovedrepoets ``.git/worktrees/<asg>``, og codex'
+    ``workspace-write`` goer ``.git`` read-only. Uden disse variabler ser codex derfor et
+    skrivebeskyttet index og kan ikke committe (maalt 3/12-2026, asg-5bed92df09634fb2:
+    13 filer skrevet, 0 commits). Med dem rammer git den private gitdir, som runtimes
+    ``writable_roots`` giver skriveadgang til — samme kontrakt som bwrap-ruten bruger via
+    ``agent_worktree_gitdir.sandbox_env()``, blot med vaertens stier i stedet for sandboxens.
+    """
+    if provider != "codex-cli":
+        return {}
+    from core.services import agent_worktree_gitdir as _agd
+
+    gd = _agd.gitdir_path(root)
+    if not os.path.isdir(gd):
+        return {}
+    return {"GIT_DIR": gd, "GIT_WORK_TREE": root, "GIT_INDEX_FILE": os.path.join(gd, "idx", "index"),
+            "GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_GLOBAL": "/dev/null",
+            "GIT_TERMINAL_PROMPT": "0", "GIT_CONFIG_COUNT": "1",
+            "GIT_CONFIG_KEY_0": "safe.directory", "GIT_CONFIG_VALUE_0": "*"}
+
+
 def admission_reason(provider: str) -> str:
     """Tom streng betyder at CLI-ruten kan optages i Task-rutekæden.
 
@@ -294,6 +317,18 @@ def _command(provider: str, executable: str, model: str, root: str, prompt: str,
         cmd = [executable, "exec", "--ephemeral", "--color", "never", "-C", root,
                "--sandbox", "workspace-write" if writes else "read-only",
                "--json", "--output-last-message", output_path]
+        if writes:
+            # Målt 3/12-2026 (asg-5bed92df09634fb2): codex' `workspace-write` gør `.git` read-only
+            # med vilje, og den private gitdir ligger UDEN for worktree'et — så en codex-executor
+            # kunne skrive 13 filer men ikke committe, mens agy-ruten (bwrap med mountet gitdir)
+            # committet fint. `writable_roots` er codex' egen vej til at udvide skrivefladen; nøglen
+            # er verificeret i binæren (`strings … | grep sandbox_workspace_write.writable_roots`).
+            # Uden den står `commits` altid på 0 for codex, og arbejdet overlever kun som diff.patch.
+            from core.services import agent_worktree_gitdir as _agd
+
+            _gd = _agd.gitdir_path(root)
+            if os.path.isdir(_gd):
+                cmd += ["-c", f'sandbox_workspace_write.writable_roots=["{_gd}"]']
         if selected and selected != "default":
             cmd += ["--model", selected]
         return [*cmd, prompt]
@@ -586,7 +621,8 @@ def run_task_cli(*, agent: dict[str, Any], prompt: str, run_id: str,
     proc = subprocess.Popen(
         cmd, cwd=root, stdin=subprocess.DEVNULL,
         stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-        text=True, start_new_session=True, env=_claude_spawn_env(provider),
+        text=True, start_new_session=True,
+        env={**_claude_spawn_env(provider), **_codex_git_env(provider, root)},
     )
     stdout = stderr = ""
     try:

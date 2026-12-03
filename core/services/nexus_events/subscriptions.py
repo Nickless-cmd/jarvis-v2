@@ -32,6 +32,8 @@ from core.services.nexus_events import callback_guard, catalog, signing
 logger = logging.getLogger(__name__)
 
 STORE = "nexus_event_subscriptions"
+LIFECYCLE_STORE = "nexus_event_lifecycle"
+MAX_LIFECYCLE = 500
 SUBSCRIBE_CAPABILITY = "events.subscribe"
 DEFAULT_TTL_MS = 24 * 3600 * 1000
 MIN_TTL_MS = 60 * 1000
@@ -116,6 +118,43 @@ def _challenge(target: callback_guard.Target, secret: str, sub_id: str,
         raise RpcError(CALLBACK_ENDPOINT_ERROR, "callback endpoint error", {"reason": "challenge_failed"})
 
 
+def _journal(sub_id: str, kind: str, *, principal: str = "", refresh_before: str | None = None, detail: str = "",
+             at: datetime | None = None) -> None:
+    """Append one lifecycle entry (created, refreshed, unsubscribed, removed, expired). Never holds a secret or a callback path.
+
+    ``refreshed`` records whether the subscription id stayed the same (it always does: the id is deterministic), so the
+    observation "did it renew, and did the id change" is answered from the journal and not reconstructed from memory.
+    """
+    entry = {"at": _iso(at or _now()), "subscription_id": sub_id, "kind": kind, "principal_id": principal,
+             "refresh_before": refresh_before, "detail": detail[:200]}
+    with state_store.med_laas(LIFECYCLE_STORE):
+        data = state_store.load_json(LIFECYCLE_STORE, {})
+        entries = (list(data.get("entries", [])) if isinstance(data, dict) else []) + [entry]
+        state_store.save_json_strict(LIFECYCLE_STORE, {"entries": entries[-MAX_LIFECYCLE:]})
+
+
+def lifecycle(sub_id: str | None = None, *, limit: int = 100) -> list[dict[str, Any]]:
+    data = state_store.load_json(LIFECYCLE_STORE, {})
+    entries = list(data.get("entries", [])) if isinstance(data, dict) else []
+    if sub_id:
+        entries = [e for e in entries if e.get("subscription_id") == sub_id]
+    return entries[-limit:]
+
+
+def record_expiries(*, now: datetime | None = None) -> int:
+    """Journal each subscription that has passed ``refresh_before`` without a refresh, once. The record itself is kept."""
+    moment = _iso(now or _now())
+    noted = {e["subscription_id"] + "|" + str(e.get("refresh_before")) for e in lifecycle(limit=MAX_LIFECYCLE) if e.get("kind") == "expired"}
+    count = 0
+    for sub in _load().values():
+        key = f"{sub['id']}|{sub.get('refresh_before')}"
+        if str(sub.get("refresh_before", "")) <= moment and key not in noted:
+            _journal(sub["id"], "expired", principal=str(sub.get("principal_id", "")), refresh_before=sub.get("refresh_before"),
+                     detail="refresh_before passed without a refresh", at=now)
+            count += 1
+    return count
+
+
 def subscribe(mandate: dict[str, Any] | None, params: dict[str, Any], *,
               post: Callable[..., tuple[int, bytes]] = callback_guard.post_pinned,
               resolver: Callable[..., Any] | None = None) -> dict[str, Any]:
@@ -169,6 +208,8 @@ def subscribe(mandate: dict[str, Any] | None, params: dict[str, Any], *,
             "cursor": previous.get("cursor"), "status": "active",
         }
         _save(data)
+    _journal(sub_id, "refreshed" if previous else "created", principal=principal, refresh_before=_iso(refresh_before),
+             detail="handshake repeated" if (previous and not already_verified) else "")
     return {"id": sub_id, "refreshBefore": _iso(refresh_before), "cursor": None, "truncated": False}
 
 
@@ -190,6 +231,7 @@ def unsubscribe(mandate: dict[str, Any] | None, params: dict[str, Any]) -> dict[
         data = _load()
         if data.pop(sub_id, None) is not None:
             _save(data)
+            _journal(sub_id, "unsubscribed", principal=str(mandate["principal_id"]))
     return {}
 
 
@@ -199,6 +241,7 @@ def remove(sub_id: str) -> None:
         data = _load()
         if data.pop(sub_id, None) is not None:
             _save(data)
+            _journal(sub_id, "removed", detail="subscriber answered 410 or the record was dropped by the owner")
 
 
 def get(sub_id: str) -> dict[str, Any] | None:
@@ -237,4 +280,4 @@ def summary(now: datetime | None = None) -> dict[str, Any]:
         items.append({"id": sub["id"], "principal_id": sub["principal_id"], "event": sub["name"], "filter": sub.get("arguments", {}),
                       "callback_host": urlsplit(str(sub.get("url", ""))).hostname or "", "state": state, "verified_at": sub.get("verified_at"),
                       "refresh_before": sub.get("refresh_before")})
-    return {"counts": counts, "subscriptions": items}
+    return {"counts": counts, "subscriptions": items, "lifecycle": lifecycle(limit=20)}

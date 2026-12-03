@@ -59,6 +59,16 @@ _The Nexus event catalogue: what a subscriber can ask to be woken for, and what 
 | function | `validate_arguments` | `(defn, arguments)` | — | [src](../../../core/services/nexus_events/catalog.py#L122) |
 | function | `validate_payload` | `(defn, data)` | — | [src](../../../core/services/nexus_events/catalog.py#L128) |
 
+## `core/services/nexus_events/control.py`
+_The owner's pause switch for Nexus event DELIVERY: reversible, durable, and visible._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_load` | `()` | — | [src](../../../core/services/nexus_events/control.py#L18) |
+| function | `is_paused` | `()` | — | [src](../../../core/services/nexus_events/control.py#L23) |
+| function | `state` | `()` | — | [src](../../../core/services/nexus_events/control.py#L27) |
+| function | `set_paused` | `(paused, reason=…, *, now=…)` | — | [src](../../../core/services/nexus_events/control.py#L32) |
+
 ## `core/services/nexus_events/dispatcher.py`
 _The Nexus events dispatcher thread: turns queued events into signed webhook deliveries._
 
@@ -66,8 +76,8 @@ _The Nexus events dispatcher thread: turns queued events into signed webhook del
 |---|---|---|---|---|
 | function | `_anything_due` | `(now)` | A lock-free, possibly stale look. A false positive costs one locked claim; a false negative waits one poll. | [src](../../../core/services/nexus_events/dispatcher.py#L26) |
 | function | `tick` | `(now=…)` | — | [src](../../../core/services/nexus_events/dispatcher.py#L32) |
-| function | `_worker` | `()` | — | [src](../../../core/services/nexus_events/dispatcher.py#L39) |
-| function | `start_dispatcher` | `()` | Start the thread once per process. Returns False when it was already running. | [src](../../../core/services/nexus_events/dispatcher.py#L50) |
+| function | `_worker` | `()` | — | [src](../../../core/services/nexus_events/dispatcher.py#L44) |
+| function | `start_dispatcher` | `()` | Start the thread once per process. Returns False when it was already running. | [src](../../../core/services/nexus_events/dispatcher.py#L55) |
 
 ## `core/services/nexus_events/emit.py`
 _Emit a Nexus event: validate it, find the live subscriptions, enqueue deliveries, leave a lineage trace._
@@ -90,11 +100,14 @@ _The durable Nexus event outbox: at-least-once webhook delivery with retry, de-d
 | function | `enqueue_event` | `(*, event_id, event_name, principal_id, subscription_ids, body, rate_limit, rate_window, now=…)` | De-duplicate, rate-limit and insert one event for every matching subscription, ATOMICALLY. | [src](../../../core/services/nexus_events/outbox.py#L71) |
 | function | `claim_due` | `(*, owner, now=…, limit=…, lease_seconds=…)` | Take up to ``limit`` due rows under a lease. A row another dispatcher holds a live lease on is skipped. | [src](../../../core/services/nexus_events/outbox.py#L104) |
 | function | `_finish` | `(row, owner, **fields)` | Record an outcome, but only if this dispatcher still holds the row. Returns whether it was applied. | [src](../../../core/services/nexus_events/outbox.py#L124) |
-| function | `_outcome` | `(applied, verdict)` | An outcome this dispatcher no longer owns is ``superseded`` and must never be counted as ``verdict``. | [src](../../../core/services/nexus_events/outbox.py#L138) |
-| function | `_fail` | `(row, owner, ts, status, error)` | — | [src](../../../core/services/nexus_events/outbox.py#L148) |
-| function | `deliver_claimed` | `(row, owner, *, post=…, resolver=…, now=…)` | Attempt one delivery of a row this dispatcher has claimed. | [src](../../../core/services/nexus_events/outbox.py#L156) |
-| function | `dispatch_due` | `(*, post=…, resolver=…, now=…, limit=…, owner=…, clock=…)` | Attempt up to ``limit`` due deliveries, claiming ONE row at a time, just before it is delivered. | [src](../../../core/services/nexus_events/outbox.py#L197) |
-| function | `snapshot` | `()` | Counts for observability (Central / Central-CLI). Never includes bodies or secrets. | [src](../../../core/services/nexus_events/outbox.py#L219) |
+| function | `_append_log` | `(row, fields, *, at=…, note=…)` | One entry per recorded outcome, so every attempt, delay, error and redelivery stays visible in the row itself. | [src](../../../core/services/nexus_events/outbox.py#L142) |
+| function | `request_redelivery` | `(event_id, *, now=…)` | Deliver an ALREADY ACCEPTED event again: same ``event_id``, same body, a fresh timestamp and signature. | [src](../../../core/services/nexus_events/outbox.py#L152) |
+| function | `rows_for_event` | `(event_id)` | Every row of one event with its full attempt log. Never the body's secrets: the outbox holds payloads, not signing keys. | [src](../../../core/services/nexus_events/outbox.py#L178) |
+| function | `_outcome` | `(applied, verdict)` | An outcome this dispatcher no longer owns is ``superseded`` and must never be counted as ``verdict``. | [src](../../../core/services/nexus_events/outbox.py#L183) |
+| function | `_fail` | `(row, owner, ts, status, error)` | — | [src](../../../core/services/nexus_events/outbox.py#L193) |
+| function | `deliver_claimed` | `(row, owner, *, post=…, resolver=…, now=…)` | Attempt one delivery of a row this dispatcher has claimed. | [src](../../../core/services/nexus_events/outbox.py#L201) |
+| function | `dispatch_due` | `(*, post=…, resolver=…, now=…, limit=…, owner=…, clock=…)` | Attempt up to ``limit`` due deliveries, claiming ONE row at a time, just before it is delivered. | [src](../../../core/services/nexus_events/outbox.py#L242) |
+| function | `snapshot` | `()` | Counts for observability (Central / Central-CLI). Never includes bodies or secrets. | [src](../../../core/services/nexus_events/outbox.py#L264) |
 
 ## `core/services/nexus_events/probe_series.py`
 _A sequential series of event probes through ONE standing subscription, measured and reported without hiding failures._
@@ -131,24 +144,27 @@ _Durable MCP Events subscriptions: subscribe, refresh, unsubscribe, and the call
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| class | `RpcError` | `` | A JSON-RPC error to return to the caller. ``data`` never contains a secret. | [src](../../../core/services/nexus_events/subscriptions.py#L48) |
-| method | `RpcError.__init__` | `(self, code, message, data=…)` | — | [src](../../../core/services/nexus_events/subscriptions.py#L51) |
-| method | `RpcError.as_error` | `(self)` | — | [src](../../../core/services/nexus_events/subscriptions.py#L55) |
-| function | `_now` | `()` | — | [src](../../../core/services/nexus_events/subscriptions.py#L59) |
-| function | `_iso` | `(moment)` | — | [src](../../../core/services/nexus_events/subscriptions.py#L63) |
-| function | `subscription_id` | `(principal_id, url, name, arguments)` | — | [src](../../../core/services/nexus_events/subscriptions.py#L67) |
-| function | `_load` | `()` | — | [src](../../../core/services/nexus_events/subscriptions.py#L72) |
-| function | `_save` | `(data)` | — | [src](../../../core/services/nexus_events/subscriptions.py#L77) |
-| function | `_authorize` | `(mandate, defn)` | — | [src](../../../core/services/nexus_events/subscriptions.py#L81) |
-| function | `_ttl` | `(value)` | — | [src](../../../core/services/nexus_events/subscriptions.py#L89) |
-| function | `_challenge` | `(target, secret, sub_id, post)` | — | [src](../../../core/services/nexus_events/subscriptions.py#L97) |
-| function | `subscribe` | `(mandate, params, *, post=…, resolver=…)` | ``events/subscribe``. Returns ``{id, refreshBefore, cursor, truncated}``. | [src](../../../core/services/nexus_events/subscriptions.py#L119) |
-| function | `unsubscribe` | `(mandate, params)` | ``events/unsubscribe``. Idempotent; the id embeds the principal, so only the caller's own record can match. | [src](../../../core/services/nexus_events/subscriptions.py#L175) |
-| function | `remove` | `(sub_id)` | Drop a record outright (used by delivery when the subscriber answered 410). | [src](../../../core/services/nexus_events/subscriptions.py#L196) |
-| function | `get` | `(sub_id)` | — | [src](../../../core/services/nexus_events/subscriptions.py#L204) |
-| function | `active_for` | `(principal_id, name, *, now=…)` | The live subscriptions of one principal for one event, expired ones excluded. | [src](../../../core/services/nexus_events/subscriptions.py#L208) |
-| function | `matches` | `(subscription, data)` | Server-side filtering: every filter argument must equal the corresponding payload field. | [src](../../../core/services/nexus_events/subscriptions.py#L216) |
-| function | `summary` | `(now=…)` | Observability view of the subscriptions. NEVER includes a secret, and shows only the host of a callback (its path is a bearer-like token). | [src](../../../core/services/nexus_events/subscriptions.py#L221) |
+| class | `RpcError` | `` | A JSON-RPC error to return to the caller. ``data`` never contains a secret. | [src](../../../core/services/nexus_events/subscriptions.py#L50) |
+| method | `RpcError.__init__` | `(self, code, message, data=…)` | — | [src](../../../core/services/nexus_events/subscriptions.py#L53) |
+| method | `RpcError.as_error` | `(self)` | — | [src](../../../core/services/nexus_events/subscriptions.py#L57) |
+| function | `_now` | `()` | — | [src](../../../core/services/nexus_events/subscriptions.py#L61) |
+| function | `_iso` | `(moment)` | — | [src](../../../core/services/nexus_events/subscriptions.py#L65) |
+| function | `subscription_id` | `(principal_id, url, name, arguments)` | — | [src](../../../core/services/nexus_events/subscriptions.py#L69) |
+| function | `_load` | `()` | — | [src](../../../core/services/nexus_events/subscriptions.py#L74) |
+| function | `_save` | `(data)` | — | [src](../../../core/services/nexus_events/subscriptions.py#L79) |
+| function | `_authorize` | `(mandate, defn)` | — | [src](../../../core/services/nexus_events/subscriptions.py#L83) |
+| function | `_ttl` | `(value)` | — | [src](../../../core/services/nexus_events/subscriptions.py#L91) |
+| function | `_challenge` | `(target, secret, sub_id, post)` | — | [src](../../../core/services/nexus_events/subscriptions.py#L99) |
+| function | `_journal` | `(sub_id, kind, *, principal=…, refresh_before=…, detail=…, at=…)` | Append one lifecycle entry (created, refreshed, unsubscribed, removed, expired). Never holds a secret or a callback path. | [src](../../../core/services/nexus_events/subscriptions.py#L121) |
+| function | `lifecycle` | `(sub_id=…, *, limit=…)` | — | [src](../../../core/services/nexus_events/subscriptions.py#L136) |
+| function | `record_expiries` | `(*, now=…)` | Journal each subscription that has passed ``refresh_before`` without a refresh, once. The record itself is kept. | [src](../../../core/services/nexus_events/subscriptions.py#L144) |
+| function | `subscribe` | `(mandate, params, *, post=…, resolver=…)` | ``events/subscribe``. Returns ``{id, refreshBefore, cursor, truncated}``. | [src](../../../core/services/nexus_events/subscriptions.py#L158) |
+| function | `unsubscribe` | `(mandate, params)` | ``events/unsubscribe``. Idempotent; the id embeds the principal, so only the caller's own record can match. | [src](../../../core/services/nexus_events/subscriptions.py#L216) |
+| function | `remove` | `(sub_id)` | Drop a record outright (used by delivery when the subscriber answered 410). | [src](../../../core/services/nexus_events/subscriptions.py#L238) |
+| function | `get` | `(sub_id)` | — | [src](../../../core/services/nexus_events/subscriptions.py#L247) |
+| function | `active_for` | `(principal_id, name, *, now=…)` | The live subscriptions of one principal for one event, expired ones excluded. | [src](../../../core/services/nexus_events/subscriptions.py#L251) |
+| function | `matches` | `(subscription, data)` | Server-side filtering: every filter argument must equal the corresponding payload field. | [src](../../../core/services/nexus_events/subscriptions.py#L259) |
+| function | `summary` | `(now=…)` | Observability view of the subscriptions. NEVER includes a secret, and shows only the host of a callback (its path is a bearer-like token). | [src](../../../core/services/nexus_events/subscriptions.py#L264) |
 
 ## `core/services/nexus_events/trace.py`
 _Follow one correlation id across the chain, and say honestly which stages we can and cannot observe._

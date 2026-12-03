@@ -648,7 +648,33 @@ def nexus_events_emit_probe(principal_id: str = "external:chatgpt", correlation_
 
 
 @mcp.tool
-def nexus_events_status(correlation_id: str = "") -> str:
+def nexus_events_redeliver(event_id: str) -> str:
+    """OWNER ONLY. Deliver an already ACCEPTED event again with the SAME event id and body (a fresh signature timestamp).
+
+    This is how redelivery idempotency is tested: the subscriber must treat the same `event_id` as the same event. The earlier
+    attempts stay in the row's log. Only a delivered event can be redelivered."""
+    from core.services.nexus_events import outbox
+
+    return json.dumps(outbox.request_redelivery(event_id.strip()), ensure_ascii=False, indent=2, default=str)
+
+
+@mcp.tool
+def nexus_events_control(action: str = "status", reason: str = "") -> str:
+    """OWNER ONLY. Pause or resume Nexus event DELIVERY (`action`: pause | resume | status).
+
+    While paused, events are still accepted and queued durably; nothing is sent and nothing is dropped. Resuming delivers what
+    waited with the same ids. This is a reversible transport interruption, not a revocation of any principal or credential."""
+    from core.services.nexus_events import control
+
+    action = action.strip().lower()
+    if action not in {"pause", "resume", "status"}:
+        return json.dumps({"status": "error", "error": "action must be pause, resume or status"})
+    out = control.state() if action == "status" else control.set_paused(action == "pause", reason)
+    return json.dumps(out, ensure_ascii=False, indent=2, default=str)
+
+
+@mcp.tool
+def nexus_events_status(correlation_id: str = "", event_id: str = "") -> str:
     """OWNER ONLY. Nexus Events observability: outbox counts, dead letters, subscriptions (never secrets), and, given a
     `correlation_id`, the stage-by-stage trace produced -> queued -> delivered -> woken -> answered (woken is reported as
     unknown, never inferred from an HTTP 200)."""
@@ -658,6 +684,8 @@ def nexus_events_status(correlation_id: str = "") -> str:
     out = {"outbox": outbox.snapshot(), **subscriptions.summary()}
     if correlation_id.strip():
         out["trace"] = trace(correlation_id)
+    if event_id.strip():
+        out["event_rows"] = outbox.rows_for_event(event_id.strip())  # the full per-attempt log, for the idempotency and recovery reports
     return json.dumps(out, ensure_ascii=False, indent=2, default=str)
 
 

@@ -87,6 +87,9 @@ TOOL_CAPABILITIES: Final[dict[str, tuple[str, bool]]] = {
     # independently of Jarvis' autonomous systems. `nexus_events_status` follows one correlation id across the chain.
     "nexus_events_emit_probe": ("nexus.events.emit", True),
     "nexus_events_status": ("nexus.events.read", False),
+    # Redelivery and the delivery pause are producer-side controls of the same family: the emit capability, write.
+    "nexus_events_redeliver": ("nexus.events.emit", True),
+    "nexus_events_control": ("nexus.events.emit", True),
 }
 
 # ── resource → kapabilitet ───────────────────────────────────────────────

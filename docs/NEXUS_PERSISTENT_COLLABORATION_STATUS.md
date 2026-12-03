@@ -275,3 +275,17 @@ sequential, and the same subscription id was live at the start and at the end (i
 * **Persistence over time**: the subscription survived three probes inside two minutes. Its 24 h expiry (`refreshBefore`) and whether OpenAI refreshes it before then have not been observed.
 * **Idempotency of redelivery** (the same `eventId` delivered twice) and **recovery after a controlled drop** were not part of this run.
 * **Independent initiative from the Central** was not tested: every probe was produced by an owner tool. This is automatic response under a standing mandate.
+
+## 17. Groundwork for Tests 3-5: redelivery, a reversible delivery pause, the lifecycle journal (implemented and tested; not yet observed in operation)
+
+Approved by the owner: Test 3 (idempotency on redelivery), Test 4 (recovery after a controlled, reversible interruption), Test 5 (does the subscription renew itself before its 24 h expiry, WITHOUT creating a replacement).
+What had to exist before those could be run honestly, all additive:
+
+* **Per-attempt log in every outbox row** (`log`, bounded to 40): state, attempt number, HTTP status, error, time, redelivery count. No delay or error exists only in a log file.
+* **`outbox.request_redelivery(event_id)`**: flips a *delivered* row back to pending with the SAME event id and body (fresh signature timestamp), counts `redeliveries`, keeps the earlier log. Owner tool `nexus_events_redeliver`.
+* **`control.py` delivery pause** (owner tool `nexus_events_control`: pause / resume / status). While paused events are still accepted and queued; the dispatcher sends nothing; resume delivers what waited, unchanged. Durable (`nexus_events_control`), visible as `delivery_paused` in the outbox snapshot. It is a transport interruption, not a revocation of a principal or a credential.
+* **Lifecycle journal** (`nexus_event_lifecycle`, append-only, bounded, no secrets, no callback path): created / refreshed / unsubscribed / removed / expired, with the id and `refresh_before` each time. The dispatcher tick notes an expiry once. "Did it renew, did the id change" is therefore answered from the journal. Test 5 uses ONLY this passive record: no subscription is created or replaced by us.
+* `nexus_events_status(event_id=...)` returns the full per-attempt rows of one event.
+
+**Tested:** `tests/test_redelivery_control_lifecycle.py` (7 tests) and the 386-test Nexus/MCP set; six mutations (ignore the pause, redelivery that does not re-queue, redelivery counter, expiry journaled every tick, refresh logged as create, no attempt log) each turned a test red.
+**Layers the Test 3 report must keep apart:** (1) transport idempotency: OpenAI's HTTP answer to the same `eventId`; (2) client processing: whether Dot was activated again (the owner observes this; we cannot); (3) Nexus idempotency: repeated `nexus_inbox_post` calls and the number of persisted receipts before and after.

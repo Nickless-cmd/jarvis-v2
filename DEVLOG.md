@@ -1,3 +1,7 @@
+## 2026-12-03 (afternoon) — Nexus: groundwork for the redelivery, recovery and subscription-lifetime tests
+
+Before Tests 3-5 can be run honestly the system needs to be able to show what happened: a per-attempt log in every outbox row, a controlled redelivery of an already accepted event (same event id and body), a reversible delivery pause (events stay queued, nothing dropped), and an append-only subscription lifecycle journal so renewal is observed passively and never by creating a replacement subscription. Seven new tests and six mutations. Nothing observed in operation yet; section 17 of the Nexus status document says so.
+
 ## 2026-12-03 (later) — The first real OpenAI contact refuted an addition I had made on the owner's instruction
 
 "Implement the least necessary discovery if OpenAI's transport requires it" was answered with a discovery that the transport did not require and that its client rejected. What would have shown that: the sandbox path had already worked with

@@ -501,6 +501,16 @@
       "beskrivelse": "Nexus MCP Events: durable delivery outbox, one record per (event, subscription), with retry state and de-duplication key.",
       "registreret": "2026-12-02"
     },
+    "nexus_event_lifecycle": {
+      "ejer": "core/services/nexus_events/subscriptions.py",
+      "beskrivelse": "Nexus MCP Events: append-only journal of subscription lifecycle (created, refreshed, unsubscribed, removed, expired). No secrets, no callback paths.",
+      "registreret": "2026-12-03"
+    },
+    "nexus_events_control": {
+      "ejer": "core/services/nexus_events/control.py",
+      "beskrivelse": "Nexus MCP Events: owner pause switch for event delivery (paused flag, reason, history). Events stay queued while paused.",
+      "registreret": "2026-12-03"
+    },
     "nexus_messages": {
       "ejer": "core/services/nexus_inbox.py",
       "beskrivelse": "Nexus inbox: index of messages an external principal posted to Jarvis' inbox (provenance, idempotency, processing status). Private (0600); the full text lives in ~/.jarvis-v2/nexus/inbox/<id>.md.",

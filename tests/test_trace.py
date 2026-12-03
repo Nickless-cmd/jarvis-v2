@@ -132,12 +132,12 @@ def test_the_outbox_snapshot_breaks_down_by_principal_and_lists_dead_letters():
 
 
 def test_the_owner_tools_are_reachable_by_the_owner_alone_no_matter_which_other_role_or_principal_asks():
-    for name in ("nexus_events_emit_probe", "nexus_events_status"):
+    for name in ("nexus_events_emit_probe", "nexus_events_status", "nexus_events_redeliver", "nexus_events_control"):
         assert caps.authorize_tool("owner", name, "bjorn")[0] is True
         for role in ("member", "partner", "guest", "external_peer", "unknown-role", None):
             assert caps.authorize_tool(role, name, "someone")[0] is False, f"{role!r} may call {name}"
         assert caps.authorize_tool("external_peer", name, "external:chatgpt")[0] is False
-    for capability in {caps.TOOL_CAPABILITIES[n][0] for n in ("nexus_events_emit_probe", "nexus_events_status")}:
+    for capability in {caps.TOOL_CAPABILITIES[n][0] for n in ("nexus_events_emit_probe", "nexus_events_status", "nexus_events_redeliver", "nexus_events_control")}:
         holders = [role for role, held in caps.ROLE_CAPABILITIES.items() if capability in held or "*" in held]
         assert holders == ["owner"], f"{capability} is held by {holders}"          # a name another role already holds is a leak
         assert capability not in nx.EXTERNAL_CAPABILITIES

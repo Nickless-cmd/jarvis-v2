@@ -131,8 +131,53 @@ def _finish(row: dict[str, Any], owner: str, **fields: Any) -> bool:
             return False
         current.update(fields)
         current.update(lease_until=0.0, claimed_by="")
+        _append_log(current, fields)
         _save(data)
     return True
+
+
+MAX_LOG = 40
+
+
+def _append_log(row: dict[str, Any], fields: dict[str, Any], *, at: float | None = None, note: str = "") -> None:
+    """One entry per recorded outcome, so every attempt, delay, error and redelivery stays visible in the row itself."""
+    entry = {"at": at if at is not None else fields.get("finished_at") or fields.get("next_attempt_at") or time.time(), "state": row.get("state"),
+             "attempt": row.get("attempts"), "http_status": fields.get("last_status"), "error": fields.get("last_error", ""),
+             "redelivery": row.get("redeliveries", 0)}
+    if note:
+        entry["note"] = note
+    row["log"] = (list(row.get("log", [])) + [entry])[-MAX_LOG:]
+
+
+def request_redelivery(event_id: str, *, now: float | None = None) -> dict[str, Any]:
+    """Deliver an ALREADY ACCEPTED event again: same ``event_id``, same body, a fresh timestamp and signature.
+
+    The row's history is kept (a ``redelivery_requested`` entry, the earlier attempts stay in ``log``), ``redeliveries`` counts
+    it, and nothing about the original delivery is rewritten. Only a ``delivered`` row can be redelivered; the subscription
+    must still be live when the dispatcher picks it up (the normal checks apply to a redelivery as to any delivery).
+    """
+    ts = time.time() if now is None else now
+    with state_store.med_laas(STORE):
+        data = _load()
+        rows = [r for r in data.values() if r.get("event_id") == event_id]
+        if not rows:
+            return {"status": "unknown_event", "event_id": event_id}
+        moved = 0
+        for row in rows:
+            if row.get("state") != "delivered":
+                continue
+            row.update(state="pending", next_attempt_at=ts, attempts=0, lease_until=0.0, claimed_by="", redeliveries=int(row.get("redeliveries", 0)) + 1,
+                       last_status=None, last_error="")
+            _append_log(row, {}, at=ts, note="redelivery_requested")
+            moved += 1
+        if moved:
+            _save(data)
+    return {"status": "queued" if moved else "not_delivered", "event_id": event_id, "rows": moved}
+
+
+def rows_for_event(event_id: str) -> list[dict[str, Any]]:
+    """Every row of one event with its full attempt log. Never the body's secrets: the outbox holds payloads, not signing keys."""
+    return [dict(r) for r in _load().values() if r.get("event_id") == event_id]
 
 
 def _outcome(applied: bool, verdict: str) -> str:
@@ -230,5 +275,7 @@ def snapshot() -> dict[str, Any]:
         per[r.get("state", "?")] = per.get(r.get("state", "?"), 0) + 1
     dead = [{"event_id": r["event_id"], "subscription_id": r["subscription_id"], "attempts": r["attempts"], "last_status": r.get("last_status"),
              "last_error": r.get("last_error", "")} for r in rows if r.get("state") == "dead"][-20:]
+    from core.services.nexus_events import control
+
     return {"total": len(rows), "by_state": by_state, "oldest_pending_at": oldest, "leased": leased, "by_principal": by_principal,
-            "dead_letters": dead}
+            "dead_letters": dead, "delivery_paused": control.is_paused()}

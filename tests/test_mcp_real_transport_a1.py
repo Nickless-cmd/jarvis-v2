@@ -282,6 +282,8 @@ def test_praecis_fire_vaerktoejer_muterer(_isoleret_mcp):
         "nexus_inbox_post",
         # OWNER-ONLY event producer (3/12-2026): no external mandate can hold `events.emit`.
         "nexus_events_emit_probe",
+        "nexus_events_redeliver",
+        "nexus_events_control",
     }
     assert muterende == {
         "jarvis_memory_write",

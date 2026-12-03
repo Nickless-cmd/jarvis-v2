@@ -442,8 +442,12 @@ def _extract_open_loop_candidates() -> list[dict[str, object]]:
                     domain_key=domain_key,
                     signal_type=signal_type,
                     status="open",
-                    title=f"Open loop: {title_suffix}",
-                    summary=f"A bounded loop around {title_suffix.lower()} is still unresolved and carrying live pressure.",
+                    title=_loop_title(
+                        label="Open loop",
+                        subject=title_suffix,
+                        domain_key=domain_key,
+                    ),
+                    summary=f"A bounded loop around {_as_mid_sentence(title_suffix)} is still unresolved and carrying live pressure.",
                     rationale="Existing development, critic, goal, reflection, or recurrence truth still shows unresolved bounded pressure in the same domain.",
                     status_reason="The bounded thread is still visibly unresolved.",
                     source_items=[
@@ -483,9 +487,13 @@ def _extract_open_loop_candidates() -> list[dict[str, object]]:
                     domain_key=domain_key,
                     signal_type="open-loop",
                     status="open",
-                    title=f"Open loop: {title_suffix}",
+                    title=_loop_title(
+                        label="Open loop",
+                        subject=title_suffix,
+                        domain_key=domain_key,
+                    ),
                     summary=(
-                        f"A bounded loop around {title_suffix.lower()} is still carrying live pressure through active focus, "
+                        f"A bounded loop around {_as_mid_sentence(title_suffix)} is still carrying live pressure through active focus, "
                         "active goal carry, initiative tension, and regulation support."
                     ),
                     rationale=(
@@ -518,8 +526,12 @@ def _extract_open_loop_candidates() -> list[dict[str, object]]:
                     domain_key=domain_key,
                     signal_type="softening-loop",
                     status="softening",
-                    title=f"Softening loop: {title_suffix}",
-                    summary=f"A bounded loop around {title_suffix.lower()} is still present, but the pressure is easing.",
+                    title=_loop_title(
+                        label="Softening loop",
+                        subject=title_suffix,
+                        domain_key=domain_key,
+                    ),
+                    summary=f"A bounded loop around {_as_mid_sentence(title_suffix)} is still present, but the pressure is easing.",
                     rationale="The thread remains live through existing focus and integration/recurrence truth, but acute critic or blocked-goal pressure is no longer present.",
                     status_reason="The loop is still present, but it is softening rather than pressing.",
                     source_items=[
@@ -544,8 +556,12 @@ def _extract_open_loop_candidates() -> list[dict[str, object]]:
                     domain_key=domain_key,
                     signal_type="softening-loop",
                     status="closed",
-                    title=f"Closed loop: {title_suffix}",
-                    summary=f"A bounded loop around {title_suffix.lower()} now appears closed by visible runtime evidence.",
+                    title=_loop_title(
+                        label="Closed loop",
+                        subject=title_suffix,
+                        domain_key=domain_key,
+                    ),
+                    summary=f"A bounded loop around {_as_mid_sentence(title_suffix)} now appears closed by visible runtime evidence.",
                     rationale="The same domain now reads as settled or completed across existing layers without matching active critic or blocked-goal pressure.",
                     status_reason="The bounded loop appears closed by calmer reflection and cleared pressure, not by autonomous task execution.",
                     source_items=[
@@ -661,8 +677,10 @@ def _materialize_from_creation_readiness(
         domain_key=domain_key,
         signal_type="open-loop",
         status="open",
-        title=f"Open loop: {focus_title}",
-        summary=f"A bounded loop around {focus_title.lower()} emerged from aligned initiative tension and autonomy pressure.",
+        title=_loop_title(
+            label="Open loop", subject=focus_title, domain_key=domain_key
+        ),
+        summary=f"A bounded loop around {_as_mid_sentence(focus_title)} emerged from aligned initiative tension and autonomy pressure.",
         rationale="Bounded open loop may materialize only when at least three aligned signals (initiative-tension, autonomy-pressure, proactive-loop, question-gate) point in the same direction, without becoming planner authority or task execution.",
         status_reason="The bounded thread emerged from strong aligned runtime signals, not from autonomous task creation.",
         source_items=source_items,
@@ -714,8 +732,12 @@ def _extract_closure_maturation_candidates(
                         domain_key=loop_domain_key,
                         signal_type="softening-loop",
                         status="softening",
-                        title=f"Softening loop: {loop_title}",
-                        summary=f"A bounded loop around {loop_title.lower()} appears to be easing - acute pressure has reduced.",
+                        title=_loop_title(
+                            label="Softening loop",
+                            subject=loop_title,
+                            domain_key=loop_domain_key,
+                        ),
+                        summary=f"A bounded loop around {_as_mid_sentence(loop_title)} appears to be easing - acute pressure has reduced.",
                         rationale="Bounded loop softening may occur when acute critic/blocked-goal pressure clears while integration or recurrence signals remain.",
                         status_reason="The loop is softening based on reduced acute pressure in the runtime evidence.",
                         source_items=[
@@ -734,8 +756,12 @@ def _extract_closure_maturation_candidates(
                         domain_key=loop_domain_key,
                         signal_type="softening-loop",
                         status="closed",
-                        title=f"Closed loop: {loop_title}",
-                        summary=f"A bounded loop around {loop_title.lower()} now appears closed by calmer runtime evidence.",
+                        title=_loop_title(
+                            label="Closed loop",
+                            subject=loop_title,
+                            domain_key=loop_domain_key,
+                        ),
+                        summary=f"A bounded loop around {_as_mid_sentence(loop_title)} now appears closed by calmer runtime evidence.",
                         rationale="Bounded loop closure may occur when settled reflection and resolved pressure clearly indicate completion without active opposition.",
                         status_reason="The loop appears closed based on settled evidence and resolved pressure, not autonomous execution.",
                         source_items=[
@@ -1156,6 +1182,75 @@ def _domain_title(domain_key: str) -> str:
     return text[:1].upper() + text[1:] if text else "Open loop"
 
 
+MAX_LOOP_SUBJECT_CHARS = 88
+
+_LOOP_LABELS = ("Open loop", "Softening loop", "Closed loop")
+
+
+def _strip_loop_label(text: str) -> str:
+    """Fjern loop-etiketter der allerede står i emnet.
+
+    Maalt 3/12-2026: en erklaeret traad arvede sin titel fra en open-loop-raekke
+    og fik sit eget praefiks lagt oven paa — «Open loop: Open loop: Har maalt …».
+    Indpakkeren laeste ikke sit eget indhold; den kopierede det.
+    """
+    out = " ".join(str(text or "").split()).strip()
+    stripped = True
+    while stripped:
+        stripped = False
+        for label in _LOOP_LABELS:
+            prefix = f"{label}:"
+            if out.lower().startswith(prefix.lower()):
+                out = out[len(prefix):].strip()
+                stripped = True
+    return out
+
+
+def _bounded_loop_subject(text: str, limit: int = MAX_LOOP_SUBJECT_CHARS) -> str:
+    """Klip emnet til en hel saetningsdel — aldrig midt i et ord.
+
+    Kilden er ofte en baerings-titel der allerede er klippet med «…». Trunkeringen
+    er ikke indhold, og en halv bisætning laeses som en fejl i dataene.
+    """
+    out = _strip_loop_label(text)
+    for mark in ("…", "..."):
+        out = out.replace(mark, " ")
+    out = " ".join(out.split()).strip(" -–—:;,.")
+    if not out:
+        return ""
+    if len(out) <= limit:
+        return out
+    head = out[:limit]
+    for sep in (" — ", " – ", "; ", ": ", ". "):
+        idx = head.rfind(sep)
+        if idx >= limit // 2:
+            return head[:idx].strip(" -–—:;,.")
+    idx = head.rfind(" ")
+    if idx >= limit // 2:
+        return head[:idx].strip(" -–—:;,.")
+    return head.strip(" -–—:;,.")
+
+
+def _loop_title(*, label: str, subject: str, domain_key: str = "") -> str:
+    """Titlen formuleres her — den arves ikke fra det lag der skabte trykket.
+
+    Maalt 3/12-2026: 106 af 107 aabne loops var `derived-runtime-open-loop`, og
+    deres titel var en ordret kopi af fokus-signalets egen saetning. Fladen blev
+    107 referencer pakket som traade, uden ét formuleret spoergsmaal. Emnet skal
+    vaere det domaene trykket staar i — ikke den saetning der tilfaeldigt bar det.
+    """
+    body = _bounded_loop_subject(subject) or _domain_title(domain_key)
+    return f"{label}: {body}"
+
+
+def _as_mid_sentence(text: str) -> str:
+    """Saenk kun foerste bogstav — `str.lower()` paa hele emnet oedelagde egennavne."""
+    body = _bounded_loop_subject(text)
+    if not body:
+        return "the thread"
+    return body[:1].lower() + body[1:]
+
+
 def _merge_fragments(*values: str) -> str:
     parts: list[str] = []
     for value in values:
@@ -1266,7 +1361,7 @@ def _write_thread_loop(
         signal_type=signal_type,
         canonical_key=_thread_loop_key(signal_type, thread_id),
         status=status,
-        title=f"Open loop: {name}",
+        title=_loop_title(label="Open loop", subject=name),
         summary=summary or f"Thread «{name}» is open and awaiting an answer.",
         rationale="Declared thread: identity is the registry thread_id, set on purpose.",
         source_kind="declared-thread",

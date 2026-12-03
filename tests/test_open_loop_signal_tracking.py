@@ -991,3 +991,89 @@ def test_per_turn_loop_keeps_run_id_as_source_run_id_not_as_identity(
     assert rows[0]["thread_id"]
     assert rows[0]["run_id"] == "visible-second"
     assert rows[0]["source_run_id"] == "visible-first"
+
+
+# ---------------------------------------------------------------------------
+# Titel-formulering — maalt 3/12-2026 mod de levende data
+# ---------------------------------------------------------------------------
+
+
+def test_loop_title_strips_a_label_that_is_already_in_the_subject() -> None:
+    """Traaden arvede sin titel fra en open-loop-raekke og fik praefikset ovenpaa.
+
+    Maalt i `runtime_open_loop_signals`: én titel lød «Open loop: Open loop: Har
+    maalt processtart …». Indpakkeren laeste ikke sit eget indhold.
+    """
+    from core.services.open_loop_signal_tracking import _loop_title
+
+    title = _loop_title(
+        label="Open loop", subject="Open loop: Har målt processtart og kadence"
+    )
+    assert title == "Open loop: Har målt processtart og kadence"
+    assert title.count("Open loop:") == 1
+
+
+def test_loop_title_strips_repeated_labels_from_every_kind() -> None:
+    from core.services.open_loop_signal_tracking import _loop_title
+
+    assert (
+        _loop_title(
+            label="Closed loop",
+            subject="Open loop: Softening loop: Resthullet er delvist lukket",
+        )
+        == "Closed loop: Resthullet er delvist lukket"
+    )
+
+
+def test_loop_title_removes_truncation_mark_and_cuts_at_a_clause() -> None:
+    """Kilden er en baerings-titel der allerede er klippet med «…»."""
+    from core.services.open_loop_signal_tracking import _loop_title
+
+    title = _loop_title(
+        label="Open loop",
+        subject=(
+            "Resthullet er delvist lukket — referencen i commit-trailere og "
+            "DB-record gør sletning sværere at skjule, men ikke umulig for en …"
+        ),
+    )
+    assert "…" not in title
+    assert not title.rstrip().endswith("—")
+    assert len(title) <= len("Open loop: ") + 88
+
+
+def test_loop_title_cuts_a_long_subject_at_a_word_boundary() -> None:
+    from core.services.open_loop_signal_tracking import _loop_title
+
+    title = _loop_title(
+        label="Open loop",
+        subject="ord " * 60,
+    )
+    assert len(title) <= len("Open loop: ") + 88
+    assert not title.endswith(" ")
+    assert "  " not in title
+
+
+def test_loop_title_falls_back_to_the_domain_when_the_subject_is_empty() -> None:
+    """Et tomt emne maa ikke give en titel der kun er et praefiks."""
+    from core.services.open_loop_signal_tracking import _loop_title
+
+    assert _loop_title(label="Open loop", subject="   ", domain_key="visible-run-abc") == (
+        "Open loop: Visible run abc"
+    )
+    assert _loop_title(label="Open loop", subject="Open loop:") == "Open loop: Open loop"
+
+
+def test_mid_sentence_lowercases_only_the_first_letter() -> None:
+    """`str.lower()` paa hele emnet oedelagde egennavne i summary-feltet."""
+    from core.services.open_loop_signal_tracking import _as_mid_sentence
+
+    assert _as_mid_sentence("Resthullet er delvist lukket") == "resthullet er delvist lukket"
+    assert _as_mid_sentence("DB-record og GPT-analyse") == "dB-record og GPT-analyse"
+
+
+def test_loop_title_is_a_statement_not_a_question() -> None:
+    """Titlen skal vaere et emne — ikke et spoergsmaal og ikke et handlingspaabud."""
+    from core.services.open_loop_signal_tracking import _loop_title
+
+    title = _loop_title(label="Open loop", subject="Skal hente Sonnets branch")
+    assert not title.endswith("?")

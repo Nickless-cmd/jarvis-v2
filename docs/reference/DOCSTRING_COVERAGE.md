@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 10975/19910 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 10989/19951 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -27,8 +27,8 @@ Generated from source. 10975/19910 functions/methods documented (55%). The list 
 | `core.identity` | 85 | 175 | 48% |
 | `core.memory` | 55 | 142 | 38% |
 | `core.plugins` | 6 | 9 | 66% |
-| `core.runtime` | 951 | 1670 | 56% |
-| `core.services` | 7369 | 13529 | 54% |
+| `core.runtime` | 953 | 1685 | 56% |
+| `core.services` | 7381 | 13555 | 54% |
 | `core.services.decision_triggers` | 3 | 6 | 50% |
 | `core.services.nexus_events` | 43 | 88 | 48% |
 | `core.services.prompt_sections` | 152 | 235 | 64% |
@@ -46,7 +46,7 @@ Generated from source. 10975/19910 functions/methods documented (55%). The list 
 | `scripts.diagnostics` | 1 | 7 | 14% |
 | `scripts.pipelines` | 64 | 83 | 77% |
 
-## Undocumented public functions (2732)
+## Undocumented public functions (2748)
 
 - `apps/api/jarvis_api/app.py` :: `create_app` (L239)
 - `apps/api/jarvis_api/mcp_server.py` :: `CapabilityGate.on_call_tool` (L1124)
@@ -420,7 +420,8 @@ Generated from source. 10975/19910 functions/methods documented (55%). The list 
 - `core/runtime/db_agent_bridge.py` :: `mark_unknown` (L137)
 - `core/runtime/db_agent_bridge.py` :: `unknown_for_assignment` (L163)
 - `core/runtime/db_agent_bridge.py` :: `unresolved_for_client` (L156)
-- `core/runtime/db_agent_capacity.py` :: `ensure_capacity_columns` (L22)
+- `core/runtime/db_agent_capacity.py` :: `ensure_capacity_columns` (L36)
+- `core/runtime/db_agent_capacity.py` :: `is_external_owner` (L32)
 - `core/runtime/db_agent_contract.py` :: `open_assignment_for_agent` (L1409)
 - `core/runtime/db_agent_council.py` :: `create` (L96)
 - `core/runtime/db_agent_council.py` :: `ensure_council_tables` (L55)
@@ -523,6 +524,16 @@ Generated from source. 10975/19910 functions/methods documented (55%). The list 
 - `core/runtime/db_experiential_memory.py` :: `insert_cognitive_experiential_memory` (L46)
 - `core/runtime/db_experiential_memory.py` :: `list_cognitive_experiential_memories` (L75)
 - `core/runtime/db_experiential_memory.py` :: `reinforce_experiential_memory` (L66)
+- `core/runtime/db_external_pool.py` :: `active_count` (L184)
+- `core/runtime/db_external_pool.py` :: `add_lineage` (L194)
+- `core/runtime/db_external_pool.py` :: `ensure_tables` (L33)
+- `core/runtime/db_external_pool.py` :: `find_by_key` (L138)
+- `core/runtime/db_external_pool.py` :: `get` (L121)
+- `core/runtime/db_external_pool.py` :: `insert_delegation` (L104)
+- `core/runtime/db_external_pool.py` :: `lineage` (L207)
+- `core/runtime/db_external_pool.py` :: `list_for_principal` (L146)
+- `core/runtime/db_external_pool.py` :: `new_delegation_id` (L100)
+- `core/runtime/db_external_pool.py` :: `update` (L154)
 - `core/runtime/db_fts.py` :: `fts5_available` (L74)
 - `core/runtime/db_goals.py` :: `count_goals` (L311)
 - `core/runtime/db_goals.py` :: `create_goal` (L75)
@@ -766,7 +777,7 @@ Generated from source. 10975/19910 functions/methods documented (55%). The list 
 - `core/services/agent_contract_projection.py` :: `close` (L621)
 - `core/services/agent_contract_projection.py` :: `followup` (L596)
 - `core/services/agent_contract_projection.py` :: `mark_read` (L512)
-- `core/services/agent_contract_service.py` :: `list_approvals` (L965)
+- `core/services/agent_contract_service.py` :: `list_approvals` (L991)
 - `core/services/agent_loop_core.py` :: `LoopIO.after_round` (L790)
 - `core/services/agent_loop_core.py` :: `LoopIO.after_tool` (L788)
 - `core/services/agent_loop_core.py` :: `LoopIO.model` (L783)
@@ -1305,6 +1316,11 @@ Generated from source. 10975/19910 functions/methods documented (55%). The list 
 - `core/services/experiential_runtime_context.py` :: `build_experiential_runtime_prompt_section` (L124)
 - `core/services/experiential_runtime_context.py` :: `resolve_prior_experiential_snapshot` (L40)
 - `core/services/experiment_runner.py` :: `list_experiments` (L177)
+- `core/services/external_agent_pool.py` :: `delegate` (L282)
+- `core/services/external_agent_pool.py` :: `get_lineage` (L470)
+- `core/services/external_agent_pool.py` :: `get_run` (L459)
+- `core/services/external_agent_pool.py` :: `list_runs` (L449)
+- `core/services/external_agent_pool.py` :: `principal_ceiling` (L104)
 - `core/services/fabricated_tool_result_gate.py` :: `FabricationVerdict.ok` (L67)
 - `core/services/fabricated_tool_result_gate.py` :: `FabricationVerdict.severity` (L71)
 - `core/services/fcm_gateway.py` :: `is_configured` (L34)

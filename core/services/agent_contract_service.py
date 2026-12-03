@@ -86,6 +86,26 @@ def _guard(owner: str, session: str, *, control: bool = False) -> dict[str, Any]
     return None
 
 
+#: Foraeldre-id som External Agent Pool bruger. Det er det ENESTE sted en
+#: ekstern principals arbejde maa blive til en agent; en agent kan ikke vaelge det.
+EXTERNAL_POOL_PARENT = "external-pool"
+
+
+def _recursive_external_refusal(owner: str, parent_agent_id: str) -> dict[str, Any] | None:
+    """En ekstern principals agent maa ikke selv delegere (ingen rekursion, fase 1).
+
+    Modelvendte adaptere udleder ``parent_agent_id`` fra runtimens egen kontekst
+    (``jarvis`` eller den koerende agent), aldrig ``external-pool``. En
+    ekstern-ejet dispatch hvis forael ikke er puljen er derfor en agent der
+    forsoeger at delegere videre — og afvises her, ved selve kontrakten.
+    """
+    from core.runtime.db_agent_capacity import is_external_owner
+    if is_external_owner(owner) and parent_agent_id != EXTERNAL_POOL_PARENT:
+        return _err("RECURSIVE_DELEGATION",
+                    "en ekstern principals agent kan ikke delegere videre", "admission")
+    return None
+
+
 def _owned_agent(agent_id: str, owner: str) -> dict[str, Any] | None:
     """Agenten, men KUN hvis den tilhoerer ejeren. En andens agent er `None`."""
     row = c._conn().execute(
@@ -261,6 +281,8 @@ def dispatch_agent(
     den er accepteret) og kan kun skrive dér, gennem en sandbox (C5). Faar worktree'et ikke plads, er
     intet oprettet."""
     if (bad := _guard(owner_user_id, origin_session_id)):
+        return bad
+    if (bad := _recursive_external_refusal(owner_user_id, parent_agent_id)):
         return bad
     goal = (goal or "").strip()
     if not goal:
@@ -449,6 +471,10 @@ def followup_agent(
 ) -> dict[str, Any]:
     """Ny opgave til SAMME agent-id: nyt assignment, nyt run. Ikke til en lukket agent."""
     if (bad := _guard(owner_user_id, origin_session_id)):
+        return bad
+    # Fase 1: ingen opfoelgning paa en ekstern principals agent gennem kontrakten —
+    # pool-servicen er den eneste vej, og den bruger ikke followup.
+    if (bad := _recursive_external_refusal(owner_user_id, "")):
         return bad
     goal = (goal or "").strip()
     if not goal:

@@ -156,14 +156,15 @@ _Atomic admission limits for contract agent assignments._
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| function | `ensure_capacity_columns` | `(conn)` | — | [src](../../../core/runtime/db_agent_capacity.py#L22) |
-| function | `assert_queue_capacity` | `(conn, *, parent_agent_id)` | Refuse an additional queued assignment when a durable queue is full. | [src](../../../core/runtime/db_agent_capacity.py#L34) |
-| function | `queue_status` | `(conn, *, parent_agent_id=…)` | Expose the same DB counters used by admission to Desk and operators. | [src](../../../core/runtime/db_agent_capacity.py#L57) |
-| function | `mark_ready` | `(*, assignment_id)` | Publish a fully provisioned assignment to the worker scheduler. | [src](../../../core/runtime/db_agent_capacity.py#L70) |
-| function | `claim_worker_slot` | `(*, assignment_id)` | Atomically claim one ready assignment under all three active caps. | [src](../../../core/runtime/db_agent_capacity.py#L82) |
-| function | `ready_queue` | `(*, limit=…)` | Return ready IDs in FIFO order; callers still have to win the claim. | [src](../../../core/runtime/db_agent_capacity.py#L125) |
-| function | `discard_unbound_agent` | `(*, agent_id)` | Undo a spawn whose atomic assignment admission lost a capacity race. | [src](../../../core/runtime/db_agent_capacity.py#L136) |
-| function | `release_unstarted_claim` | `(*, assignment_id)` | Return a failed startup to the queue only before any run or lease began. | [src](../../../core/runtime/db_agent_capacity.py#L155) |
+| function | `is_external_owner` | `(owner_user_id)` | — | [src](../../../core/runtime/db_agent_capacity.py#L32) |
+| function | `ensure_capacity_columns` | `(conn)` | — | [src](../../../core/runtime/db_agent_capacity.py#L36) |
+| function | `assert_queue_capacity` | `(conn, *, parent_agent_id, owner_user_id=…)` | Refuse an additional queued assignment when a durable queue is full. | [src](../../../core/runtime/db_agent_capacity.py#L48) |
+| function | `queue_status` | `(conn, *, parent_agent_id=…)` | Expose the same DB counters used by admission to Desk and operators. | [src](../../../core/runtime/db_agent_capacity.py#L78) |
+| function | `mark_ready` | `(*, assignment_id)` | Publish a fully provisioned assignment to the worker scheduler. | [src](../../../core/runtime/db_agent_capacity.py#L91) |
+| function | `claim_worker_slot` | `(*, assignment_id)` | Atomically claim one ready assignment under all three active caps. | [src](../../../core/runtime/db_agent_capacity.py#L103) |
+| function | `ready_queue` | `(*, limit=…)` | Return ready IDs in FIFO order; callers still have to win the claim. | [src](../../../core/runtime/db_agent_capacity.py#L156) |
+| function | `discard_unbound_agent` | `(*, agent_id)` | Undo a spawn whose atomic assignment admission lost a capacity race. | [src](../../../core/runtime/db_agent_capacity.py#L170) |
+| function | `release_unstarted_claim` | `(*, assignment_id)` | Return a failed startup to the queue only before any run or lease began. | [src](../../../core/runtime/db_agent_capacity.py#L189) |
 
 ## `core/runtime/db_agent_contract.py`
 _Leverance A af agent-contract-v1: assignment, run-binding og terminal outbox._

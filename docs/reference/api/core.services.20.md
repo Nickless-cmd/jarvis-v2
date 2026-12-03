@@ -84,26 +84,26 @@ _Nexus inbox: an external principal (ChatGPT) posts a message into Jarvis' exist
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| class | `InboxError` | `` | A refusal with a stable ``code``. Never carries the message body. | [src](../../../core/services/nexus_inbox.py#L82) |
-| method | `InboxError.__init__` | `(self, code, message)` | — | [src](../../../core/services/nexus_inbox.py#L85) |
-| method | `InboxError.as_dict` | `(self)` | — | [src](../../../core/services/nexus_inbox.py#L89) |
-| function | `_root` | `()` | Body-filerne. ``JARVIS_NEXUS_DIR`` flytter hele nexus-roden — samme grund | [src](../../../core/services/nexus_inbox.py#L93) |
-| function | `_load` | `()` | — | [src](../../../core/services/nexus_inbox.py#L102) |
-| function | `_save` | `(data)` | — | [src](../../../core/services/nexus_inbox.py#L107) |
-| function | `is_principal_id` | `(uid)` | True only for a Nexus principal form: ``jarvis`` or ``external:<name>``. | [src](../../../core/services/nexus_inbox.py#L111) |
-| function | `_require` | `(mandate, capability)` | — | [src](../../../core/services/nexus_inbox.py#L135) |
-| function | `_clean` | `(name, value, limit, *, required=…)` | — | [src](../../../core/services/nexus_inbox.py#L147) |
-| function | `_validate` | `(*, message_type, summary, body, priority, thread_id, reply_to, task_id, run_id, assignment_id, evidence_refs, idempotency_key, correlation_id)` | — | [src](../../../core/services/nexus_inbox.py#L161) |
-| function | `_content_hash` | `(fields)` | — | [src](../../../core/services/nexus_inbox.py#L184) |
-| function | `_description` | `(principal, fields)` | — | [src](../../../core/services/nexus_inbox.py#L189) |
-| function | `_register_in_inbox` | `(record, fields)` | — | [src](../../../core/services/nexus_inbox.py#L196) |
-| function | `_write_body` | `(message_id, principal, fields, *, recipient=…, room_id=…)` | Create the private body file (0600 from the first byte). Idempotent: a retry after a crash replaces an old copy. | [src](../../../core/services/nexus_inbox.py#L217) |
-| function | `_publish` | `(kind, payload)` | — | [src](../../../core/services/nexus_inbox.py#L244) |
-| function | `post_to_jarvis` | `(mandate, *, message_type, summary, body=…, priority=…, thread_id=…, reply_to=…, task_id=…, run_id=…, assignment_id=…, evidence_refs=…, idempotency_key=…, correlation_id=…, now=…)` | Post one message from the authenticated external principal into Jarvis' inbox. | [src](../../../core/services/nexus_inbox.py#L253) |
-| function | `_default_delivery_status` | `(record)` | — | [src](../../../core/services/nexus_inbox.py#L365) |
-| function | `post_to_principal` | `(*, recipient, message_type, summary, body=…, priority=…, thread_id=…, reply_to=…, task_id=…, run_id=…, assignment_id=…, evidence_refs=…, idempotency_key=…, correlation_id=…, now=…)` | Post one message FROM Jarvis INTO an external principal's inbox. | [src](../../../core/services/nexus_inbox.py#L373) |
-| function | `status` | `(mandate, message_id)` | What became of one of the caller's OWN messages. A foreign id answers exactly like an unknown one. | [src](../../../core/services/nexus_inbox.py#L468) |
-| function | `list_for` | `(principal, *, message_type=…)` | Return inbox index rows sent by ``principal``, optionally filtered by ``message_type``. | [src](../../../core/services/nexus_inbox.py#L486) |
+| class | `InboxError` | `` | A refusal with a stable ``code``. Never carries the message body. | [src](../../../core/services/nexus_inbox.py#L83) |
+| method | `InboxError.__init__` | `(self, code, message)` | — | [src](../../../core/services/nexus_inbox.py#L86) |
+| method | `InboxError.as_dict` | `(self)` | — | [src](../../../core/services/nexus_inbox.py#L90) |
+| function | `_root` | `()` | Body-filerne. ``JARVIS_NEXUS_DIR`` flytter hele nexus-roden — samme grund | [src](../../../core/services/nexus_inbox.py#L94) |
+| function | `_load` | `()` | — | [src](../../../core/services/nexus_inbox.py#L103) |
+| function | `_save` | `(data)` | — | [src](../../../core/services/nexus_inbox.py#L108) |
+| function | `is_principal_id` | `(uid)` | True only for a Nexus principal form: ``jarvis`` or ``external:<name>``. | [src](../../../core/services/nexus_inbox.py#L112) |
+| function | `_require` | `(mandate, capability)` | — | [src](../../../core/services/nexus_inbox.py#L136) |
+| function | `_clean` | `(name, value, limit, *, required=…)` | — | [src](../../../core/services/nexus_inbox.py#L148) |
+| function | `_validate` | `(*, message_type, summary, body, priority, thread_id, reply_to, task_id, run_id, assignment_id, evidence_refs, idempotency_key, correlation_id)` | — | [src](../../../core/services/nexus_inbox.py#L162) |
+| function | `_content_hash` | `(fields)` | — | [src](../../../core/services/nexus_inbox.py#L185) |
+| function | `_description` | `(principal, fields)` | — | [src](../../../core/services/nexus_inbox.py#L190) |
+| function | `_register_in_inbox` | `(record, fields)` | — | [src](../../../core/services/nexus_inbox.py#L197) |
+| function | `_write_body` | `(message_id, principal, fields, *, recipient=…, room_id=…)` | Create the private body file (0600 from the first byte). Idempotent: a retry after a crash replaces an old copy. | [src](../../../core/services/nexus_inbox.py#L218) |
+| function | `_publish` | `(kind, payload)` | — | [src](../../../core/services/nexus_inbox.py#L245) |
+| function | `post_to_jarvis` | `(mandate, *, message_type, summary, body=…, priority=…, thread_id=…, reply_to=…, task_id=…, run_id=…, assignment_id=…, evidence_refs=…, idempotency_key=…, correlation_id=…, now=…)` | Post one message from the authenticated external principal into Jarvis' inbox. | [src](../../../core/services/nexus_inbox.py#L254) |
+| function | `_default_delivery_status` | `(record)` | — | [src](../../../core/services/nexus_inbox.py#L369) |
+| function | `post_to_principal` | `(*, recipient, message_type, summary, body=…, priority=…, thread_id=…, reply_to=…, task_id=…, run_id=…, assignment_id=…, evidence_refs=…, idempotency_key=…, correlation_id=…, now=…)` | Post one message FROM Jarvis INTO an external principal's inbox. | [src](../../../core/services/nexus_inbox.py#L377) |
+| function | `status` | `(mandate, message_id)` | What became of one of the caller's OWN messages. A foreign id answers exactly like an unknown one. | [src](../../../core/services/nexus_inbox.py#L472) |
+| function | `list_for` | `(principal, *, message_type=…)` | Return inbox index rows sent by ``principal``, optionally filtered by ``message_type``. | [src](../../../core/services/nexus_inbox.py#L490) |
 
 ## `core/services/nexus_observability.py`
 _Read-only Nexus observability projection across existing durable stores._
@@ -453,20 +453,20 @@ _Direct principal-to-principal messaging and shared discussion rooms for Nexus (
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| function | `_require_mandate` | `(mandate, capability)` | Fail-closed mandate and capability check. | [src](../../../core/services/nexus_peer_messaging.py#L64) |
-| function | `_iso_utc` | `(ts)` | — | [src](../../../core/services/nexus_peer_messaging.py#L85) |
-| function | `_recipients_of` | `(record)` | — | [src](../../../core/services/nexus_peer_messaging.py#L89) |
-| function | `_is_participant` | `(record, principal)` | — | [src](../../../core/services/nexus_peer_messaging.py#L99) |
-| function | `_is_recipient` | `(record, principal)` | — | [src](../../../core/services/nexus_peer_messaging.py#L116) |
-| function | `_reconcile_status` | `(record, outbox_rows=…)` | Compute honest three-field status without ever conflating delivery with read or model activation. | [src](../../../core/services/nexus_peer_messaging.py#L124) |
-| function | `_peer_info` | `(principal_id)` | — | [src](../../../core/services/nexus_peer_messaging.py#L169) |
-| function | `discover_peers` | `(mandate)` | List the active principals this caller's individual mandate allows it to address. | [src](../../../core/services/nexus_peer_messaging.py#L190) |
-| function | `_check_reply_loop` | `(data, sender, thread_id, parent, *, auto_reply, now)` | Enforce reply-loop protection. Returns ``(reply_depth, auto_reply_hops, error_dict)``. | [src](../../../core/services/nexus_peer_messaging.py#L223) |
-| function | `_emit_notifications` | `(record, recipients, *, auto_reply, now)` | Emit ``nexus.message.created`` for non-Jarvis recipients unless suppressed by loop guard. | [src](../../../core/services/nexus_peer_messaging.py#L362) |
-| function | `_deliver_message` | `(mandate, *, recipient_label, recipients, room_id, default_thread_id, message_type, summary, body, priority, thread_id, reply_to, task_id, run_id, assignment_id, evidence_refs, idempotency_key, correlation_id, auto_reply, now)` | — | [src](../../../core/services/nexus_peer_messaging.py#L408) |
-| function | `send_message` | `(mandate, *, recipient_principal, message_type, summary, body=…, priority=…, thread_id=…, reply_to=…, task_id=…, run_id=…, assignment_id=…, evidence_refs=…, idempotency_key=…, correlation_id=…, auto_reply=…, now=…)` | Send a direct message from the verified calling principal to another allowed principal. | [src](../../../core/services/nexus_peer_messaging.py#L710) |
-| function | `message_status` | `(mandate, message_id)` | Return separate delivery, read, and model-activation status for a message the caller participates in. | [src](../../../core/services/nexus_peer_messaging.py#L766) |
-| function | `mark_read` | `(mandate, message_id, *, now=…)` | Record an explicit read receipt by a recipient. Never changes delivery or model activation status. | [src](../../../core/services/nexus_peer_messaging.py#L804) |
+| function | `_require_mandate` | `(mandate, capability)` | Fail-closed mandate and capability check. | [src](../../../core/services/nexus_peer_messaging.py#L65) |
+| function | `_iso_utc` | `(ts)` | — | [src](../../../core/services/nexus_peer_messaging.py#L86) |
+| function | `_recipients_of` | `(record)` | — | [src](../../../core/services/nexus_peer_messaging.py#L90) |
+| function | `_is_participant` | `(record, principal)` | — | [src](../../../core/services/nexus_peer_messaging.py#L100) |
+| function | `_is_recipient` | `(record, principal)` | — | [src](../../../core/services/nexus_peer_messaging.py#L117) |
+| function | `_reconcile_status` | `(record, outbox_rows=…)` | Compute honest three-field status without ever conflating delivery with read or model activation. | [src](../../../core/services/nexus_peer_messaging.py#L125) |
+| function | `_peer_info` | `(principal_id)` | — | [src](../../../core/services/nexus_peer_messaging.py#L170) |
+| function | `discover_peers` | `(mandate)` | List the active principals this caller's individual mandate allows it to address. | [src](../../../core/services/nexus_peer_messaging.py#L191) |
+| function | `_check_reply_loop` | `(data, sender, thread_id, parent, *, auto_reply, now)` | Enforce reply-loop protection. Returns ``(reply_depth, auto_reply_hops, error_dict)``. | [src](../../../core/services/nexus_peer_messaging.py#L224) |
+| function | `_emit_notifications` | `(record, recipients, *, auto_reply, now)` | Emit ``nexus.message.created`` for non-Jarvis recipients unless suppressed by loop guard. | [src](../../../core/services/nexus_peer_messaging.py#L363) |
+| function | `_deliver_message` | `(mandate, *, recipient_label, recipients, room_id, default_thread_id, message_type, summary, body, priority, thread_id, reply_to, task_id, run_id, assignment_id, evidence_refs, idempotency_key, correlation_id, auto_reply, now)` | — | [src](../../../core/services/nexus_peer_messaging.py#L409) |
+| function | `send_message` | `(mandate, *, recipient_principal, message_type, summary, body=…, priority=…, thread_id=…, reply_to=…, task_id=…, run_id=…, assignment_id=…, evidence_refs=…, idempotency_key=…, correlation_id=…, auto_reply=…, now=…)` | Send a direct message from the verified calling principal to another allowed principal. | [src](../../../core/services/nexus_peer_messaging.py#L712) |
+| function | `message_status` | `(mandate, message_id)` | Return separate delivery, read, and model-activation status for a message the caller participates in. | [src](../../../core/services/nexus_peer_messaging.py#L768) |
+| function | `mark_read` | `(mandate, message_id, *, now=…)` | Record an explicit read receipt by a recipient. Never changes delivery or model activation status. | [src](../../../core/services/nexus_peer_messaging.py#L806) |
 
 ## `core/services/nexus_peer_rooms.py`
 _Shared discussion rooms with explicit membership for Nexus (Phase 1)._
@@ -525,6 +525,18 @@ _Authoritative review store for Nexus (table `nexus_reviews` in jarvis.db)._
 | function | `get_review` | `(principal_id, review_id)` | — | [src](../../../core/services/nexus_review_store.py#L95) |
 | function | `claim_review` | `(principal_id, review_id)` | requested -> claimed. Unknown/foreign -> ReviewStoreError('not found'). | [src](../../../core/services/nexus_review_store.py#L106) |
 | function | `decide_review` | `(principal_id, review_id, decision, rationale)` | requested|claimed -> decided (a requested review is claimed implicitly). | [src](../../../core/services/nexus_review_store.py#L122) |
+
+## `core/services/nexus_sender_proof.py`
+_Afsender-bevis: en signatur der binder en besked til den principal der skrev den._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_master_key` | `()` | Husets master-secret. Samme vej som recall-ownership bruger. | [src](../../../core/services/nexus_sender_proof.py#L53) |
+| function | `_signing_key` | `(principal_id)` | Én nøgle pr. principal, afledt — aldrig delt mellem principaler. | [src](../../../core/services/nexus_sender_proof.py#L63) |
+| function | `key_id` | `(principal_id)` | Et offentligt, ikke-hemmeligt id for nøglen, så en post kan siges at | [src](../../../core/services/nexus_sender_proof.py#L69) |
+| function | `_canonical` | `(record)` | — | [src](../../../core/services/nexus_sender_proof.py#L75) |
+| function | `sign_record` | `(record)` | Tilføj `sender_signature` og `sender_key_id` til en post. Muterer og returnerer den. | [src](../../../core/services/nexus_sender_proof.py#L80) |
+| function | `verify_record` | `(record)` | Genberegn signaturen og sig hvad posten faktisk er. | [src](../../../core/services/nexus_sender_proof.py#L98) |
 
 ## `core/services/nexus_task_comment_store.py`
 _Persistent comment store for Nexus side tasks (table `nexus_task_comments`)._
@@ -771,14 +783,4 @@ _Nudge-broend — daemons drop nudges, Jarvis inspects and decides._
 | function | `mark_sent` | `(nudge_id, *, trin=…)` | Mark a nudge as sent. | [src](../../../core/services/nudge_broend.py#L383) |
 | function | `mark_dismissed` | `(nudge_id, reason=…)` | Mark a single nudge as dismissed. | [src](../../../core/services/nudge_broend.py#L402) |
 | function | `dismiss_all` | `(reason=…)` | Dismiss all pending nudges. Returns count. | [src](../../../core/services/nudge_broend.py#L416) |
-
-## `core/services/oauth_expiry_watch.py`
-_Vagt for OAuth-refresh-tokens der udloeber — den advarsel der aldrig fandtes._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_probe_refresh_token` | `(provider, refresh_token)` | Afproev et refresh-token uden at gemme providerens svar. | [src](../../../core/services/oauth_expiry_watch.py#L42) |
-| function | `_levetid_resterende` | `(tok, *, now=…)` | Sekunder tilbage af refresh-tokenet, eller None hvis provideren ikke oplyser det. | [src](../../../core/services/oauth_expiry_watch.py#L99) |
-| function | `check_oauth_expiry` | `(*, now=…, live_probe=…)` | Rapportér sunde, snart udloebne og tilbagekaldte OAuth-forbindelser. | [src](../../../core/services/oauth_expiry_watch.py#L129) |
-| function | `varsle_om_udloeb` | `(*, now=…)` | Kør checken og send advarslen til den durable indbakke. | [src](../../../core/services/oauth_expiry_watch.py#L267) |
 

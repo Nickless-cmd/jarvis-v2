@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 11064/20078 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 11069/20084 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -28,7 +28,7 @@ Generated from source. 11064/20078 functions/methods documented (55%). The list 
 | `core.memory` | 55 | 142 | 38% |
 | `core.plugins` | 6 | 9 | 66% |
 | `core.runtime` | 953 | 1685 | 56% |
-| `core.services` | 7455 | 13680 | 54% |
+| `core.services` | 7460 | 13686 | 54% |
 | `core.services.decision_triggers` | 3 | 6 | 50% |
 | `core.services.nexus_events` | 43 | 88 | 48% |
 | `core.services.prompt_sections` | 152 | 235 | 64% |
@@ -1578,7 +1578,7 @@ Generated from source. 11064/20078 functions/methods documented (55%). The list 
 - `core/services/nexus_events/subscriptions.py` :: `lifecycle` (L136)
 - `core/services/nexus_events/subscriptions.py` :: `subscription_id` (L69)
 - `core/services/nexus_events/trace.py` :: `trace` (L30)
-- `core/services/nexus_inbox.py` :: `InboxError.as_dict` (L89)
+- `core/services/nexus_inbox.py` :: `InboxError.as_dict` (L90)
 - `core/services/nexus_observability.py` :: `SourceResult.ok` (L62)
 - `core/services/nexus_ops_reads.py` :: `build_operations` (L567)
 - `core/services/nexus_ops_tests.py` :: `build_operations` (L454)

@@ -39,6 +39,7 @@ from pathlib import Path
 from typing import Any
 
 from core.runtime import state_store
+from core.services import nexus_sender_proof
 
 logger = logging.getLogger(__name__)
 
@@ -315,6 +316,9 @@ def post_to_jarvis(mandate: dict[str, Any] | None, *, message_type: str, summary
                       # (the index holds only a hash otherwise). An identifier the sender chose, not a secret; the index is 0600.
                       "idempotency_key": fields["idempotency_key"],
                       "body_path": str(_root() / f"{message_id}.md"), "body_bytes": 0}
+            # Afsender-bevis: signaturen daekker principal, id, tid og
+            # indholds-hash — de felter der ikke aendrer sig efter skrivning.
+            nexus_sender_proof.sign_record(record)
             duplicate = False
             data[message_id] = record
             _save(data)

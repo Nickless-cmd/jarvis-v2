@@ -41,6 +41,7 @@ from datetime import UTC, datetime
 from typing import Any
 
 from core.runtime import state_store
+from core.services import nexus_sender_proof
 from core.services import nexus_collaboration as nx
 from core.services import nexus_inbox
 from core.services.nexus_events import emit as nexus_emit
@@ -580,6 +581,7 @@ def _deliver_message(
                 "body_path": str(nexus_inbox._root() / f"{message_id}.md"),
                 "body_bytes": 0,
             }
+            nexus_sender_proof.sign_record(record)
             duplicate = False
             data[message_id] = record
             nexus_inbox._save(data)

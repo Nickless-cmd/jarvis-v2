@@ -431,6 +431,10 @@ def post_to_principal(*, recipient: str, message_type: str, summary: str, body: 
                   "processing_status": "pending", "response_refs": [], "idem": key,
                   "content_hash": content, "idempotency_key": fields["idempotency_key"],
                   "body_path": str(_root() / f"{message_id}.md"), "body_bytes": 0}
+        # Afsender-bevis på SVAR-vejen, ikke kun på indbakke-vejen. Uden dette
+        # blev hvert svar herfra lagret `unverified`, så en modtager ikke kunne
+        # skelne et ægte svar fra Jarvis fra en indskudt post.
+        nexus_sender_proof.sign_record(record)
         data[message_id] = record
         _save(data)
     try:

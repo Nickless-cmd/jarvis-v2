@@ -1,6 +1,12 @@
 {
-  "generated_at": "2026-12-03T19:45:21.582856+00:00",
-  "hard": [],
+  "generated_at": "2026-12-03T19:49:47.079529+00:00",
+  "hard": [
+    {
+      "generator": "api_reference_gen",
+      "kind": "stale",
+      "path": "docs/reference/API_REFERENCE.md"
+    }
+  ],
   "soft": [
     {
       "kind": "requirement_missing",
@@ -208,7 +214,7 @@
     }
   ],
   "counts": {
-    "hard": 0,
+    "hard": 1,
     "soft": 51
   }
 }

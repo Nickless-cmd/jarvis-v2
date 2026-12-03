@@ -76,11 +76,19 @@ def test_a_reply_must_name_a_comment_in_the_same_task(db):
                           reply_to=root["comment_id"])
 
 
-def test_a_reply_cannot_point_at_another_principals_comment(db):
+def test_a_reply_may_cross_principals_but_not_tasks(db):
+    """The thread is a shared discussion: Jarvis must be able to answer a peer.
+
+    Until 3/12-2026 a reply had to come from the same principal, which made the
+    channel one-way — an external collaborator could write, and Jarvis could not
+    answer in-thread. Only the boundary that still matters is kept: the parent
+    must live in the SAME task.
+    """
     root = store.add_comment(side_task_id="side-a", principal_id="p1", body="rod")
-    with pytest.raises(store.CommentStoreError):
-        store.add_comment(side_task_id="side-a", principal_id="p2", body="svar",
-                          reply_to=root["comment_id"])
+    reply = store.add_comment(side_task_id="side-a", principal_id="p2", body="svar",
+                              reply_to=root["comment_id"])
+    assert reply["reply_to"] == root["comment_id"]
+    assert reply["principal_id"] == "p2"
 
 
 def test_unknown_kind_is_refused(db):

@@ -155,6 +155,9 @@ OPERATION_CAPABILITIES: Final[dict[str, tuple[str, bool]]] = {
     # A comment carries its OWN capability so "may comment" can be granted
     # without granting anything else. It writes only the comment store.
     "task.comment": ("nexus.task.comment", True),
+    # Reading the thread is a task READ on the same visibility boundary as the
+    # write above — it grants the discussion, never the task's mandate.
+    "task.comments": ("nexus.task.read", False),
     "workforce.list": ("nexus.workforce.read", False),
     "assignment.list": ("nexus.workforce.read", False),
     "assignment.read": ("nexus.workforce.read", False),

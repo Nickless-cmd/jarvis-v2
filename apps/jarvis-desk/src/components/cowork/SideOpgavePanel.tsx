@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { setSideTaskStatus, type SideTask } from '../../lib/sideTasksApi'
 import { useSideTasks } from '../../lib/sideTasksStream'
 import { SideOpgaveDialog } from '../SideOpgaveDialog'
+import { SideOpgaveKommentarer } from './SideOpgaveKommentarer'
 import type { ApiConfig } from '../../lib/api'
 
 /**
@@ -125,6 +126,10 @@ export function SideOpgavePanel({ config }: { config?: ApiConfig }) {
             {t.dismiss_reason ? <p className="sop-bevis">Grund: {t.dismiss_reason}</p> : null}
             {t.state_reason ? <p className="sop-bevis">Status: {t.state_reason}</p> : null}
             {t.current_step ? <p className="sop-bevis">Seneste trin: {t.current_step}</p> : null}
+            {/* Tråden er den SAMME som Nexus skriver i (3/12-2026). Den er
+                sammenklappet, fordi panelet viser alle opgaver: ti åbne tråde
+                hentet ved mount ville være ti kald for data der sjældent ses. */}
+            <SideOpgaveKommentarer config={config} sideTaskId={t.side_task_id} />
             {t.status !== 'completed' && t.status !== 'dismissed' ? (
               lukker?.id === t.side_task_id ? (
                 <div className="sop-lukform">

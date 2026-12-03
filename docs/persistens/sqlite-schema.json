@@ -25049,6 +25049,157 @@
       },
       "created_at_formats": []
     },
+    "nexus_task_comments": {
+      "digest": "7c:b1:1a:5f:d5:dc:ae:4e:f3:5b:f4:0c:c7:21:49:a2:a5:f9:1e:7d:77:40:43:8f:e3:f3:47:9b:df:c9:be:60",
+      "schema": {
+        "columns": [
+          {
+            "name": "body",
+            "type": "TEXT",
+            "nullable": false,
+            "default": null,
+            "pk": 0,
+            "hidden": 0
+          },
+          {
+            "name": "comment_id",
+            "type": "TEXT",
+            "nullable": true,
+            "default": null,
+            "pk": 1,
+            "hidden": 0
+          },
+          {
+            "name": "created_at",
+            "type": "TEXT",
+            "nullable": false,
+            "default": null,
+            "pk": 0,
+            "hidden": 0
+          },
+          {
+            "name": "evidence_refs",
+            "type": "TEXT",
+            "nullable": false,
+            "default": "'[]'",
+            "pk": 0,
+            "hidden": 0
+          },
+          {
+            "name": "idempotency_key",
+            "type": "TEXT",
+            "nullable": false,
+            "default": "''",
+            "pk": 0,
+            "hidden": 0
+          },
+          {
+            "name": "kind",
+            "type": "TEXT",
+            "nullable": false,
+            "default": "'comment'",
+            "pk": 0,
+            "hidden": 0
+          },
+          {
+            "name": "principal_id",
+            "type": "TEXT",
+            "nullable": false,
+            "default": null,
+            "pk": 0,
+            "hidden": 0
+          },
+          {
+            "name": "reply_to",
+            "type": "TEXT",
+            "nullable": false,
+            "default": "''",
+            "pk": 0,
+            "hidden": 0
+          },
+          {
+            "name": "side_task_id",
+            "type": "TEXT",
+            "nullable": false,
+            "default": null,
+            "pk": 0,
+            "hidden": 0
+          }
+        ],
+        "indexes": [
+          {
+            "name": "idx_nexus_task_comments_idem",
+            "unique": true,
+            "origin": "c",
+            "partial": true,
+            "parts": [
+              {
+                "column": "principal_id",
+                "descending": false,
+                "key": true
+              },
+              {
+                "column": "idempotency_key",
+                "descending": false,
+                "key": true
+              },
+              {
+                "column": null,
+                "descending": false,
+                "key": false
+              }
+            ],
+            "sql": "CREATE UNIQUE INDEX idx_nexus_task_comments_idem ON nexus_task_comments(principal_id, idempotency_key) WHERE idempotency_key != ''"
+          },
+          {
+            "name": "idx_nexus_task_comments_task",
+            "unique": false,
+            "origin": "c",
+            "partial": false,
+            "parts": [
+              {
+                "column": "side_task_id",
+                "descending": false,
+                "key": true
+              },
+              {
+                "column": "created_at",
+                "descending": false,
+                "key": true
+              },
+              {
+                "column": null,
+                "descending": false,
+                "key": false
+              }
+            ],
+            "sql": "CREATE INDEX idx_nexus_task_comments_task ON nexus_task_comments(side_task_id, created_at)"
+          },
+          {
+            "name": "sqlite_autoindex_nexus_task_comments_1",
+            "unique": true,
+            "origin": "pk",
+            "partial": false,
+            "parts": [
+              {
+                "column": "comment_id",
+                "descending": false,
+                "key": true
+              },
+              {
+                "column": null,
+                "descending": false,
+                "key": false
+              }
+            ],
+            "sql": null
+          }
+        ]
+      },
+      "created_at_formats": [
+        "iso_utc_z"
+      ]
+    },
     "notification_preferences": {
       "digest": "d7:f2:ec:54:53:e4:64:1b:ac:f7:9b:9e:8b:2a:0b:78:e0:c8:d6:fc:48:45:67:ab:c6:2b:07:68:6d:5b:3c:17",
       "schema": {

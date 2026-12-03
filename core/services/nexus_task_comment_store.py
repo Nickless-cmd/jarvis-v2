@@ -155,12 +155,15 @@ def add_comment(*, side_task_id: str, principal_id: str, body: str,
                 return row
 
         if parent:
-            # A reply must point inside the same task and be visible to the same
-            # principal — otherwise its existence would leak across a boundary.
+            # A reply must point INSIDE THE SAME TASK. It may cross principals:
+            # since 3/12-2026 the thread is a shared discussion, so Jarvis can
+            # answer a collaborator and the collaborator can answer back. Anyone
+            # who may read the task may already read the parent comment, so
+            # naming it leaks nothing — the task boundary is the real one.
             found = conn.execute(
                 "SELECT 1 FROM nexus_task_comments WHERE comment_id = ? "
-                "AND side_task_id = ? AND principal_id = ?",
-                (parent, side_task_id, principal_id)).fetchone()
+                "AND side_task_id = ?",
+                (parent, side_task_id)).fetchone()
             if found is None:
                 raise CommentStoreError("reply_to must name a comment in this task")
 

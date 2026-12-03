@@ -123,6 +123,72 @@ async def cowork_side_tasks(scope: str = "open") -> dict:
     return {"side_tasks": items, "count": len(items), "scope": "open"}
 
 
+@router.get("/side-tasks/{side_task_id}/kommentarer")
+async def cowork_side_task_kommentarer(side_task_id: str, limit: int = 100) -> dict:
+    """Kommentartråden på én sideopgave — den fælles faglige diskussion.
+
+    ## Hvorfor den er her (3/12-2026)
+
+    Tråden blev skrevet af eksterne samarbejdspartnere gennem Nexus, men der
+    fandtes ingen flade hvor Bjørn kunne se den. Lageret er det SAMME som
+    Nexus-handlerne skriver til, så dette er ikke en kopi: én tråd, én
+    historik, uanset hvem der skrev.
+
+    ## Hvad den ikke giver
+
+    Kun diskussionen. Opgavens prompt, mandat og interne evidens ligger i
+    `side_tasks` og vises af de ruter der allerede har den grænse — en
+    kommentar kan aldrig bære dem med, fordi der ikke findes en kodesti fra
+    kommentar-lageret til opgave-recorden.
+    """
+    is_owner, _uid = _role_owner()
+    if not is_owner:
+        raise HTTPException(status_code=403, detail="Kun ejeren kan se sideopgaverne")
+    from core.services import nexus_task_comment_store as kommentarer
+    fra = max(1, min(int(limit or 100), 500))
+    rows = await asyncio.to_thread(kommentarer.list_comments, side_task_id, limit=fra)
+    total = await asyncio.to_thread(kommentarer.count_comments, side_task_id)
+    return {"side_task_id": side_task_id, "kommentarer": rows,
+            "count": len(rows), "total": total}
+
+
+@router.post("/side-tasks/{side_task_id}/kommentarer")
+async def cowork_side_task_kommentar(side_task_id: str, payload: dict = Body(default={})) -> dict:
+    """Svar i tråden — som Bjørn, eller som Jarvis med `som="jarvis"`.
+
+    Kommentaren går gennem det samme lager som de eksterne handler, så svaret
+    lander i den tråd modparten læser. Den rører ikke opgaven: lageret er en
+    separat tabel, og der findes ingen kodesti herfra til `side_tasks`. En
+    kommentar kan derfor ikke ændre status, mandat eller tildeling, og starter
+    ingen kørsel.
+    """
+    is_owner, uid = _role_owner()
+    if not is_owner:
+        raise HTTPException(status_code=403, detail="Kun ejeren kan kommentere sideopgaver")
+    body = str(payload.get("body") or "").strip()
+    if not body:
+        raise HTTPException(status_code=400, detail="body er påkrævet")
+    # Identiteten er verificeret her, ikke taget fra payloaden — kun de to
+    # kendte afsendere kan skrives som, og en ukendt værdi falder tilbage til
+    # den indloggede ejer i stedet for at opfinde en principal.
+    som = str(payload.get("som") or "").strip()
+    principal = "jarvis" if som == "jarvis" else str(uid or "owner")
+    from core.services import nexus_task_comment_store as kommentarer
+    try:
+        row = await asyncio.to_thread(
+            kommentarer.add_comment,
+            side_task_id=side_task_id,
+            principal_id=principal,
+            body=body,
+            kind=str(payload.get("kind") or "comment"),
+            evidence_refs=payload.get("evidence_refs"),
+            reply_to=(str(payload.get("reply_to") or "").strip() or None),
+        )
+    except kommentarer.CommentStoreError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return {"status": "ok", "kommentar": row}
+
+
 @router.get("/side-tasks/stream")
 async def cowork_side_tasks_stream() -> StreamingResponse:
     """SSE: ét signal når sideopgave-listen ændrer sig — i stedet for tre pollere.

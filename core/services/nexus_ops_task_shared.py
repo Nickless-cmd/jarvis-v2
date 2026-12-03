@@ -222,6 +222,80 @@ def submit_comment(mandate: dict[str, Any] | None, params: dict[str, Any]) -> di
     }
 
 
+def _comment_projection(row: dict[str, Any]) -> dict[str, Any]:
+    """One comment as the shared discussion shows it — never a task field."""
+    return {
+        "comment_id": str(row.get("comment_id") or ""),
+        "side_task_id": str(row.get("side_task_id") or ""),
+        "principal_id": str(row.get("principal_id") or ""),
+        "kind": str(row.get("kind") or ""),
+        "body": str(row.get("body") or ""),
+        "evidence_refs": list(row.get("evidence_refs") or []),
+        "reply_to": str(row.get("reply_to") or ""),
+        "created_at": str(row.get("created_at") or ""),
+    }
+
+
+def read_comments(mandate: dict[str, Any] | None, params: dict[str, Any]) -> dict[str, Any]:
+    """Read the comment thread on a task the caller may SEE.
+
+    WHY THIS EXISTS (3/12-2026)
+    ``task.comment`` gated on VISIBILITY (``_require_visible_task``), but the
+    only reader was ``task.history``, which gates on OWNERSHIP. Measured live:
+    an external principal wrote a comment to a shared task and then had no way
+    back to it — nor to any reply. That is a delivery channel, not a
+    conversation. This handler closes the loop by using the SAME boundary as
+    the write: you may read the discussion on exactly the tasks you may
+    comment on.
+
+    WHAT IT DOES NOT GRANT
+    The answer is the discussion and nothing else. The task's prompt, mandate,
+    evidence and internal history stay behind ``task.history`` and its
+    ownership rule, so reading a thread never widens what a principal can see
+    about the work itself.
+    """
+    principal, err = _require(mandate, CAP_READ)
+    if err:
+        return err
+    p, err = _ensure_params(params)
+    if err:
+        return err
+    side_task_id, err = _parse_id(p, "side_task_id")
+    if err:
+        return err
+
+    raw_limit = p.get("limit", DEFAULT_COMMENT_LIMIT)
+    if isinstance(raw_limit, bool) or not isinstance(raw_limit, int):
+        return {"status": "error", "code": "INVALID_PARAMS", "error": "limit must be an integer"}
+    if raw_limit < 1 or raw_limit > MAX_COMMENT_LIMIT:
+        return {"status": "error", "code": "INVALID_PARAMS",
+                "error": f"limit must be between 1 and {MAX_COMMENT_LIMIT}"}
+
+    record, err = _require_visible_task(principal, side_task_id)
+    if err:
+        return err
+    assert record is not None
+
+    try:
+        rows = comment_store.list_comments(side_task_id, limit=raw_limit)
+        total = comment_store.count_comments(side_task_id)
+    except Exception as exc:  # noqa: BLE001 — an unreadable thread must not read as an empty one
+        logger.warning("nexus task.comments: store read failed for %s: %s", side_task_id, exc)
+        return {"status": "error", "code": "COMMENTS_UNREADABLE",
+                "error": "comment store could not be read"}
+
+    return {
+        "status": "ok",
+        "side_task_id": side_task_id,
+        "comments": [_comment_projection(r) for r in rows],
+        "count": len(rows),
+        "total": total,
+        "boundary": "shared discussion only: the task's prompt, mandate, internal "
+                    "evidence and history remain behind task.history and its "
+                    "ownership rule",
+    }
+
+
 def _schema(props: dict[str, Any], required: list[str] | None = None) -> dict[str, Any]:
     out: dict[str, Any] = {"type": "object", "properties": props,
                            "additionalProperties": False}
@@ -280,5 +354,25 @@ OPERATIONS: dict[str, Operation] = {
                 "max_evidence_refs": comment_store.MAX_EVIDENCE_REFS},
         status="tested",
         load=submit_comment,
+    ),
+    "task.comments": Operation(
+        id="task.comments",
+        version="1",
+        domain="task",
+        summary="Read the shared comment thread on a visible side task",
+        capability=CAP_READ,
+        mutation=False,
+        approval="none",
+        object_boundary="comment rows addressed to one visible side task; the task's "
+                        "prompt, mandate, evidence and internal history are never included",
+        service="nexus_ops_task_shared.read_comments",
+        evidence="live nexus_task_comments read, filtered by the same visibility rule as task.comment",
+        input_schema=_schema({
+            "side_task_id": _TASK_ID_PROP,
+            "limit": {"type": "integer", "minimum": 1, "maximum": MAX_COMMENT_LIMIT},
+        }, required=["side_task_id"]),
+        limits={"max_rows": MAX_COMMENT_LIMIT},
+        status="tested",
+        load=read_comments,
     ),
 }

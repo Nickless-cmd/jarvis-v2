@@ -123,6 +123,40 @@
 .sop-knapper { display: flex; gap: 8px; margin-top: 8px; }
 .sop-fejl { color: var(--ch-amber, #d08); margin: 0 0 8px; }
 
+/* ── Kommentartråden (3/12-2026) ──────────────────────────────────────────
+   Tråden er den fælles faglige diskussion og holdes visuelt adskilt fra
+   rækkens øvrige felter: stiplet top og en smal venstremarkering, så det ses
+   at dette er ytringer fra navngivne afsendere — ikke felter i posten. */
+.sop-traad { margin-top: 8px; border-top: 1px dashed var(--border); padding-top: 6px; }
+.sop-traad-knap {
+  font-size: 12px; padding: 2px 8px; border-radius: var(--radius-pill);
+  border: 1px solid var(--border); background: transparent; color: var(--muted);
+  cursor: pointer;
+}
+.sop-traad-knap:hover { color: var(--fg); border-color: var(--accent); }
+.sop-traad-indhold { margin-top: 6px; padding-left: 8px; border-left: 2px solid var(--border); }
+.sop-traad-liste { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.sop-traad-post { font-size: 13px; }
+.sop-traad-hoved { display: flex; align-items: baseline; gap: 6px; margin: 0; font-size: 12px; color: var(--muted); }
+.sop-traad-kind {
+  font-size: 10px; letter-spacing: 0.04em; text-transform: uppercase;
+  border: 1px solid var(--border); border-radius: var(--radius-pill); padding: 0 5px;
+}
+.sop-traad-tid { margin-left: auto; }
+.sop-traad-krop { margin: 2px 0 0; overflow-wrap: anywhere; white-space: pre-wrap; }
+.sop-traad-evidens { margin: 3px 0 0; font-size: 11px; color: var(--muted); overflow-wrap: anywhere; }
+.sop-traad-svar-til { margin: 2px 0 0; font-size: 11px; color: var(--muted); }
+.sop-traad-svar {
+  margin-top: 3px; font-size: 11px; padding: 0 6px; background: transparent;
+  border: 1px solid var(--border); border-radius: var(--radius-pill);
+  color: var(--muted); cursor: pointer;
+}
+.sop-traad-felt {
+  width: 100%; margin-top: 8px; resize: vertical; font: inherit; font-size: 13px;
+  padding: 6px; border-radius: var(--radius-md);
+  border: 1px solid var(--border); background: var(--bg); color: var(--fg);
+}
+
 /* ── Sideopgave-panelet i højre-stakken (8/10-2026) ────────────────────────
    Samme skal og samme række-form som baggrundsjob, så de to ruder i stakken
    læses ens. Rækkerne genbruger `.sop-*` ovenfor; herunder kun det panelet

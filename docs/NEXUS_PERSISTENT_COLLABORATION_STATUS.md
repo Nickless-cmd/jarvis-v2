@@ -202,3 +202,20 @@ outbox metadata, because those roles already hold that name for the house event 
   `nexus_events_status` (outbox, dead letters, subscriptions without secrets or callback paths, and a stage-by-stage `trace`).
 * **The trace separates** produced / queued / delivered (the callback answered 2xx) / **woken (reported as unknown, never inferred from a 200)** / answered (a Nexus message with the same
   correlation id arrived: the only evidence of a wake).
+
+## 13. First authentic OpenAI contact through the private tunnel (3/12-2026, observed)
+
+**Observed in the server log, with discovery OFF on `/nexus`.** Per attempt, in this order: `server/discover` -> HTTP 400 (the SDK's own refusal, "Missing session ID") -> `initialize` 200 ->
+`notifications/initialized` 202 -> `tools/call sandbox_get_nonce` -> refused by the capability gate (`ukendt værktøj … ingen deklareret autorisationskontrakt`, audited, fail-closed) -> 200 with the error result.
+So the client **does fall back to `initialize` over HTTP**, and the surface's gate behaves as designed. It never called `tools/list`: it used its cached tool list (the isolated sandbox's two tools), which is why
+the Work conversation still shows only `sandbox_get_nonce` and `sandbox_append_note`. The cached list must be refreshed in the ChatGPT client; nothing on our side can do that.
+
+**What OpenAI's client sent in `server/discover`** (logged `_meta`, 3/12 06:09:48):
+`protocolVersion: 2026-07-28`; `clientInfo: {name: "openai-mcp (Codex)", version: "1.0.0"}`; `clientCapabilities: {experimental: {"openai/visibility": {enabled: true}}, elicitation: {form: {}, url: {}},
+extensions: {"io.modelcontextprotocol/ui": {mimeTypes: ["text/html;profile=mcp-app"]}, "openai/elicitation": {userVerification: {}}}}`. **It declares no `events` client capability.** Whether that matters for
+`events/subscribe` is unknown; it is recorded because it is the first hard fact about the client, and a reason not to assume the events feature rides on the same handshake.
+
+**The earlier refusal.** With our own `server/discover` answer enabled, the same client called it "inconsistent" and stopped. Untested hypotheses: serverInfo version `1` versus `3.2.2` in the tunnel client's own `initialize`;
+capabilities `{tools, events}` versus the richer `initialize` capabilities; `supportedVersions` without the requested `2026-07-28`.
+
+**Still unproven:** that a Work conversation can create a subscription through `events/subscribe`, that the callback handshake completes, and that a webhook wakes the conversation.

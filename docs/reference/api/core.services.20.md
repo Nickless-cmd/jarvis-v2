@@ -114,22 +114,34 @@ _The authoritative Nexus operation registry._
 | function | `_implemented_operations` | `()` | Operations whose authoritative service already exists today. | [src](../../../core/services/nexus_operations.py#L82) |
 | function | `_declared` | `(operation_id, domain, summary, capability, *, mutation=…, approval=…, boundary, service, evidence, params=…)` | A registered-but-not-yet-built operation. The functional scope stays visible. | [src](../../../core/services/nexus_operations.py#L157) |
 | function | `_declared_operations` | `()` | The rest of the agreed functional scope, declared with contracts. | [src](../../../core/services/nexus_operations.py#L171) |
-| function | `_repo_operations` | `()` | The repository/git/runtime operations, built by their own module. | [src](../../../core/services/nexus_operations.py#L238) |
-| function | `_inbox_operations` | `()` | The inbox/thread/task operations, built by their own module. | [src](../../../core/services/nexus_operations.py#L255) |
-| function | `_build` | `()` | — | [src](../../../core/services/nexus_operations.py#L267) |
-| function | `_audit` | `(code, operation_id=…)` | — | [src](../../../core/services/nexus_operations.py#L282) |
-| function | `_denied` | `(code, error, *, operation_id=…)` | — | [src](../../../core/services/nexus_operations.py#L292) |
-| function | `_capabilities_for` | `(mandate)` | — | [src](../../../core/services/nexus_operations.py#L297) |
-| function | `_holds` | `(capabilities, capability)` | Does the principal hold this capability? | [src](../../../core/services/nexus_operations.py#L303) |
-| function | `_visible` | `(operation_id, capabilities)` | An operation is visible only if the principal holds its capability. | [src](../../../core/services/nexus_operations.py#L315) |
-| function | `domains` | `(capabilities)` | Domain overview — counts of what THIS principal can actually reach. | [src](../../../core/services/nexus_operations.py#L324) |
-| function | `search` | `(query, capabilities)` | Free-text match on id, summary and domain — filtered by capability. | [src](../../../core/services/nexus_operations.py#L339) |
-| function | `describe` | `(operation_id, capabilities)` | The full contract for one operation the principal may reach. | [src](../../../core/services/nexus_operations.py#L354) |
-| function | `catalogue` | `(capabilities)` | Every operation this principal may reach, contract included. | [src](../../../core/services/nexus_operations.py#L363) |
-| function | `_execute` | `(op, mandate, params)` | — | [src](../../../core/services/nexus_operations.py#L372) |
-| function | `read` | `(mandate, role, principal_uid, operation_id, params=…)` | Authorised read through the closed operation table. | [src](../../../core/services/nexus_operations.py#L397) |
-| function | `act` | `(mandate, role, principal_uid, operation_id, params=…)` | Authorised mutation through the closed operation table. | [src](../../../core/services/nexus_operations.py#L418) |
-| function | `self_view` | `(mandate)` | Principal, mandate, capabilities and what the gateway can reach for them. | [src](../../../core/services/nexus_operations.py#L442) |
+| function | `_repo_operations` | `()` | The repository/git/runtime operations, built by their own module. | [src](../../../core/services/nexus_operations.py#L234) |
+| function | `_inbox_operations` | `()` | The inbox/thread/task operations, built by their own module. | [src](../../../core/services/nexus_operations.py#L251) |
+| function | `_artifact_operations` | `()` | The agent-pool and artifact reads, built by their own module. | [src](../../../core/services/nexus_operations.py#L263) |
+| function | `_build` | `()` | — | [src](../../../core/services/nexus_operations.py#L275) |
+| function | `_audit` | `(code, operation_id=…)` | — | [src](../../../core/services/nexus_operations.py#L290) |
+| function | `_denied` | `(code, error, *, operation_id=…)` | — | [src](../../../core/services/nexus_operations.py#L300) |
+| function | `_capabilities_for` | `(mandate)` | — | [src](../../../core/services/nexus_operations.py#L305) |
+| function | `_holds` | `(capabilities, capability)` | Does the principal hold this capability? | [src](../../../core/services/nexus_operations.py#L311) |
+| function | `_visible` | `(operation_id, capabilities)` | An operation is visible only if the principal holds its capability. | [src](../../../core/services/nexus_operations.py#L323) |
+| function | `domains` | `(capabilities)` | Domain overview — counts of what THIS principal can actually reach. | [src](../../../core/services/nexus_operations.py#L332) |
+| function | `search` | `(query, capabilities)` | Free-text match on id, summary and domain — filtered by capability. | [src](../../../core/services/nexus_operations.py#L347) |
+| function | `describe` | `(operation_id, capabilities)` | The full contract for one operation the principal may reach. | [src](../../../core/services/nexus_operations.py#L362) |
+| function | `catalogue` | `(capabilities)` | Every operation this principal may reach, contract included. | [src](../../../core/services/nexus_operations.py#L371) |
+| function | `_execute` | `(op, mandate, params)` | — | [src](../../../core/services/nexus_operations.py#L380) |
+| function | `read` | `(mandate, role, principal_uid, operation_id, params=…)` | Authorised read through the closed operation table. | [src](../../../core/services/nexus_operations.py#L405) |
+| function | `act` | `(mandate, role, principal_uid, operation_id, params=…)` | Authorised mutation through the closed operation table. | [src](../../../core/services/nexus_operations.py#L426) |
+| function | `self_view` | `(mandate)` | Principal, mandate, capabilities and what the gateway can reach for them. | [src](../../../core/services/nexus_operations.py#L450) |
+
+## `core/services/nexus_ops_artifacts.py`
+_Agent-pool and artifact reads for Nexus — §7 and §12 of the contract._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_run_dirs` | `()` | Every (agent_id, run_id, path) under the artifact root, newest first. | [src](../../../core/services/nexus_ops_artifacts.py#L54) |
+| function | `_read_result` | `(run_dir)` | The safe subset of `result.json`, or a stated reason there is none. | [src](../../../core/services/nexus_ops_artifacts.py#L73) |
+| function | `_assignment_list` | `(mandate, params)` | Assignments across the pool, newest first, with their terminal state. | [src](../../../core/services/nexus_ops_artifacts.py#L90) |
+| function | `_assignment_read` | `(mandate, params)` | One run's metadata plus the names of the artifacts it left behind. | [src](../../../core/services/nexus_ops_artifacts.py#L101) |
+| function | `_artifact_list` | `(mandate, params)` | Artifact inventory, optionally narrowed to one run. | [src](../../../core/services/nexus_ops_artifacts.py#L127) |
 
 ## `core/services/nexus_ops_inbox.py`
 _Nexus gateway operations for inbox, outbox, threads and side tasks._
@@ -181,8 +193,8 @@ _Credential-aware Nexus operations for repository, Git and runtime reads._
 | function | `_git_diff` | `(mandate, params)` | — | [src](../../../core/services/nexus_ops_repo.py#L246) |
 | function | `_area_loader` | `(area_name)` | — | [src](../../../core/services/nexus_ops_repo.py#L260) |
 | function | `_contracts` | `()` | The §6 contracts, owned here. | [src](../../../core/services/nexus_ops_repo.py#L280) |
-| function | `_build_operations` | `()` | — | [src](../../../core/services/nexus_ops_repo.py#L346) |
-| function | `build_operations` | `()` | Build the table on demand. | [src](../../../core/services/nexus_ops_repo.py#L371) |
+| function | `_build_operations` | `()` | — | [src](../../../core/services/nexus_ops_repo.py#L345) |
+| function | `build_operations` | `()` | Build the table on demand. | [src](../../../core/services/nexus_ops_repo.py#L370) |
 
 ## `core/services/non_visible_fallback.py`
 _Non-visible (autonomous) LLM fallback chain._
@@ -718,12 +730,4 @@ _Outreach composer — Spor-1 of generative autonomy._
 | function | `_send_message` | `(text, *, channel)` | Send the composed message via the USER's reach_out-kanalvalg (notification_router). | [src](../../../core/services/outreach_composer.py#L261) |
 | function | `_decay_longing_after_outreach` | `(reduction=…)` | When Jarvis has reached out, the longing pressure should drop. | [src](../../../core/services/outreach_composer.py#L300) |
 | function | `compose_and_send_outreach` | `(*, direction, topic, strength)` | Spor-1 entry point. Compose a coherent message and send it. | [src](../../../core/services/outreach_composer.py#L317) |
-
-## `core/services/override_command.py`
-_Owner-override-kommando — delt handler for gateways (Discord/Telegram)._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `handle_override_command` | `(text, *, session_id, owner_seed, level=…, now=…)` | Håndtér `!override <kode>` / `!revoke-override` — Auth-cluster GENNEM Centralen (observe). | [src](../../../core/services/override_command.py#L27) |
-| function | `_handle_override_command_impl` | `(text, *, session_id, owner_seed, level=…, now=…)` | Håndtér `!override <kode>` / `!revoke-override`. | [src](../../../core/services/override_command.py#L55) |
 

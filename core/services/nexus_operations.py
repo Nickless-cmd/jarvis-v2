@@ -185,13 +185,9 @@ def _declared_operations() -> dict[str, Operation]:
         _declared("workforce.list", "workforce", "Agent register, roles and capacity",
                   "nexus.workforce.read", boundary="no prompts, no credentials",
                   service="agent pool registry", evidence="agent rows"),
-        _declared("assignment.list", "workforce", "Active and historical assignments",
-                  "nexus.workforce.read", boundary="no tool payloads, no secrets",
-                  service="agent artifacts", evidence="assignment rows"),
-        _declared("assignment.read", "workforce", "One assignment: mandate, iterations, result",
-                  "nexus.workforce.read", boundary="no raw tool output",
-                  service="agent artifacts", evidence="result.json + diff summary",
-                  params={"assignment_id": {"type": "string"}}),
+        # `assignment.list` / `assignment.read` live in `nexus_ops_artifacts`
+        # (see `_artifact_operations`): that module owns the artifact store and
+        # the rule that a prompt or output body is never handed out.
         # ── repository / git / runtime / session ──────────────────────────
         # These live in `nexus_ops_repo` (see `_repo_operations`): §6 gives them
         # stricter boundaries than the rest of the registry, and that module owns
@@ -264,10 +260,22 @@ def _inbox_operations() -> dict[str, Operation]:
     return dict(nexus_ops_inbox.OPERATIONS)
 
 
+def _artifact_operations() -> dict[str, Operation]:
+    """The agent-pool and artifact reads, built by their own module.
+
+    Same reason as the other domain modules: it owns the artifact store, the
+    readable/not-readable split and the §12 rule that a missing artifact is
+    reported with a reason instead of returned as an empty object.
+    """
+    from core.services import nexus_ops_artifacts
+
+    return dict(nexus_ops_artifacts.OPERATIONS)
+
+
 def _build() -> dict[str, Operation]:
     registry: dict[str, Operation] = {}
     for source in (_central_operations(), _implemented_operations(), _repo_operations(),
-                   _inbox_operations(), _declared_operations()):
+                   _inbox_operations(), _artifact_operations(), _declared_operations()):
         for key, op in source.items():
             if key in registry:
                 raise RuntimeError(f"duplicate Nexus operation id: {key}")

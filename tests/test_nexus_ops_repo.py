@@ -21,7 +21,6 @@ EXPECTED_IDS = {
     "runtime.providers",
     "session.list",
     "run.list",
-    "artifact.list",
 }
 
 
@@ -166,7 +165,12 @@ def test_runtime_operations_delegate_to_existing_areas(monkeypatch) -> None:
     assert seen == list(expected_areas.values())
 
 
-def test_artifact_list_stays_declared_without_an_existing_area() -> None:
-    operation = ops.OPERATIONS["artifact.list"]
-    assert operation.status == "declared"
-    assert operation.load is None
+def test_artifact_list_is_no_longer_a_declared_contract() -> None:
+    """`artifact.list` moved to `nexus_ops_artifacts` on 3/12-2026.
+
+    It was declared here because the Central gateway has no assignment-scoped
+    artifact projection. The durable agent-artifact store IS that source, so the
+    operation now has a handler — in another module. What this file must prove
+    is that it no longer publishes a handler-less duplicate.
+    """
+    assert "artifact.list" not in ops.OPERATIONS

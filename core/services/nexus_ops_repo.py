@@ -335,17 +335,16 @@ def _contracts() -> dict[str, Operation]:
         _declared("run.list", "session", "Visible and autonomous runs",
                   "nexus.session.read", boundary="metadata only",
                   service="nexus_central_gateway.AREAS[runs]", evidence="run rows"),
-        _declared("artifact.list", "artifact", "Artifacts and measurements for one assignment",
-                  "nexus.artifact.read", boundary="allowlisted artifact roots",
-                  service="agent artifacts", evidence="artifact metadata with lineage",
-                  params={"assignment_id": {"type": "string"}}),
+        # `artifact.list` lives in `nexus_ops_artifacts`: that module owns the
+        # artifact store, the readable/not-readable split and the §12 rule that
+        # a missing artifact is reported rather than returned empty.
     ]
     return {op.id: op for op in ops}
 
 
 def _build_operations() -> dict[str, Operation]:
     declared = _contracts()
-    requested = (*_LOADERS, "artifact.list")
+    requested = tuple(_LOADERS)
     operations: dict[str, Operation] = {}
     for operation_id in requested:
         base = declared[operation_id]

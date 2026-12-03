@@ -99,13 +99,13 @@ def test_ejer_godkendelse_afvises_altid_gennem_gatewayen():
 def test_deklareret_men_ikke_bygget_svarer_not_implemented():
     """`declared` with no handler must say so — never a fabricated success.
 
-    `repo.read` was the example until 3/12-2026, when the repository domain got
-    its handler. `artifact.list` is still declared on purpose: the Central
-    gateway has no assignment-scoped artifact projection, so there is no
-    authoritative service to call. It must stay unreachable, not pretend.
+    `repo.read` and then `artifact.list` were the examples until 3/12-2026,
+    when both got handlers. `task.relations` is still declared on purpose:
+    `side_tasks.py` has no parent/child graph, so there is no authoritative
+    service to call. It must stay unreachable, not pretend.
     """
     mandate, role, uid = _owner()
-    out = ops.read(mandate, role, uid, "artifact.list")
+    out = ops.read(mandate, role, uid, "task.relations")
     assert out["status"] == "error" and out["code"] == "NOT_IMPLEMENTED"
 
 

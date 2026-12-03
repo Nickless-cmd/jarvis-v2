@@ -91,7 +91,12 @@ class InboxError(Exception):
 
 
 def _root() -> Path:
-    return Path.home() / ".jarvis-v2" / "nexus" / "inbox"
+    """Body-filerne. ``JARVIS_NEXUS_DIR`` flytter hele nexus-roden — samme grund
+    som ``state_store``'s override: en probe maa ikke skrive i den levende flade.
+    """
+    base = os.getenv("JARVIS_NEXUS_DIR")
+    root = Path(base) if base else (Path.home() / ".jarvis-v2" / "nexus")
+    return root / "inbox"
 
 
 def _load() -> dict[str, Any]:

@@ -23,7 +23,12 @@ from typing import Any
 
 logger = logging.getLogger(__name__)
 
-_STATE_DIR = Path.home() / ".jarvis-v2" / "state"
+# JARVIS_STATE_DIR flytter HELE state-lageret. Den findes fordi en probe der
+# skriver til den levende state ikke er en test: 3/12-2026 skrev mine
+# inline-prober falske principal-poster i produktionslageret, fordi denne sti
+# var hardcodet. Usat i drift (maalt 3/12-2026) — kun sat bevidst af en
+# isoleret koersel.
+_STATE_DIR = Path(os.getenv("JARVIS_STATE_DIR") or (Path.home() / ".jarvis-v2" / "state"))
 
 
 def _path(name: str) -> Path:

@@ -370,6 +370,7 @@ _Server-side tæller for degraderede ``jarvis-ui``-flader._
 | function | `noter` | `(udfald, *, fejl=…, run_id=…, blok=…)` | Skriv én hændelse. Fail-open: en tæller der fejler må ikke røre svaret. | [src](../../../core/services/flade_server_taeller.py#L120) |
 | function | `noter_fra_guard` | `(*, foer, efter, aendringer, run_id=…)` | Omsæt guardens ændringsliste til tællerlinjer. | [src](../../../core/services/flade_server_taeller.py#L144) |
 | function | `taelling` | `(dage=…)` | Aggregér de seneste ``dage`` dage: pr. dag og pr. udfald, plus top-fejl. | [src](../../../core/services/flade_server_taeller.py#L178) |
+| function | `daekning` | `(dage=…)` | Andelen af Jarvis' svar der bærer en ``jarvis-ui``-flade. | [src](../../../core/services/flade_server_taeller.py#L215) |
 
 ## `core/services/flade_stream_gate.py`
 _Flade-frigivelsesgate — én autoritativ præsentationskontrakt på udgangen._

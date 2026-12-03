@@ -210,3 +210,76 @@ def taelling(dage: int = 7) -> dict[str, Any]:
         "pr_dag": {d: pr_dag[d] for d in valgte},
         "fejl": dict(sorted(fejl.items(), key=lambda kv: -kv[1])[:20]),
     }
+
+
+def daekning(dage: int = 7) -> dict[str, Any]:
+    """Andelen af Jarvis' svar der bærer en ``jarvis-ui``-flade.
+
+    ## To tal der blev forvekslet (målt 3/12-2026)
+
+    ``taelling()`` ovenfor og klientloggen måler **render-succes**: blandt de
+    gange en flade BLEV forsøgt renderet, hvor ofte gav det en native flade.
+    Målt 2/12: 77,1 %. Det tal stod i MEMORY som «flade-andelen» — men det er
+    ikke dækning. Denne funktion måler **dækning**: hvor stor en andel af alle
+    assistent-svar der overhovedet bærer en flade. Målt 3/12 over 15 dage:
+    202 af 1.836 læsbare svar (11,0 %), med 30,6 % den 2/12 som det højeste.
+
+    Forskellen er ikke akademisk: «77 %» læses som «77 % af hans svar har en
+    flade», hvilket er ~7x for højt. Nævneren er render-forsøg, ikke svar.
+
+    ## Hvorfor ``content_json`` og ikke ``content``
+
+    Målt 3/12: 91 af 115 flader (79 %) findes KUN i ``content_json``. En
+    måling på ``content`` alene gav 2,6 % hvor den sande dækning var 10,4 % —
+    en underdrivelse med faktor 4. ``content_json`` er den autoritative kolonne.
+
+    ## Krypterede rækker
+
+    Medlems-workspaces er krypterede (113 af 1.949 rækker målt 3/12). Deres
+    tekst kan ikke læses, så de ville tælle som «uden flade» og trække tallet
+    ned. De udelades fra nævneren — 11,0 % mod 10,4 % uden filter.
+
+    Self-safe: returnerer ``{"fejl": …}`` ved DB-fejl, rejser aldrig.
+    """
+    dage = max(1, int(dage or 7))
+    try:
+        from core.runtime.db_core import connect
+
+        with connect() as conn:
+            rows = conn.execute(
+                "SELECT substr(created_at,1,10) AS dag, "
+                "       coalesce(content_json,'') AS cj, "
+                "       coalesce(content,'') AS c "
+                "FROM chat_messages "
+                "WHERE role='assistant' AND coalesce(encrypted,0)=0 "
+                "  AND created_at >= date('now', ?)",
+                (f"-{dage} days",),
+            ).fetchall()
+    except Exception as exc:  # noqa: BLE001 — en måling må ikke kunne vælte en kalder
+        logger.debug("flade-tæller: kunne ikke måle dækning", exc_info=True)
+        return {
+            "dage": dage, "svar": 0, "med_flade": 0, "andel": 0.0,
+            "pr_dag": {}, "fejl": str(exc)[:200],
+        }
+
+    pr_dag: dict[str, dict[str, Any]] = {}
+    svar = 0
+    med = 0
+    for r in rows:
+        dag = str(r["dag"] or "ukendt")
+        har = ("jarvis-ui" in str(r["cj"])) or ("```jarvis-ui" in str(r["c"]))
+        p = pr_dag.setdefault(dag, {"svar": 0, "med_flade": 0})
+        p["svar"] += 1
+        svar += 1
+        if har:
+            p["med_flade"] += 1
+            med += 1
+    for p in pr_dag.values():
+        p["andel"] = round(100.0 * p["med_flade"] / p["svar"], 1) if p["svar"] else 0.0
+    return {
+        "dage": dage,
+        "svar": svar,
+        "med_flade": med,
+        "andel": round(100.0 * med / svar, 1) if svar else 0.0,
+        "pr_dag": {d: pr_dag[d] for d in sorted(pr_dag)},
+    }

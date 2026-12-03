@@ -89,3 +89,83 @@ def test_taelling_uden_fil_er_tom(tmp_path, monkeypatch):
     t = taeller.taelling()
     assert t["i_alt"] == 0
     assert t["pr_dag"] == {}
+
+
+# ---------------------------------------------------------------------------
+# Dækning — det andet tal (3/12-2026)
+#
+# `taelling()` måler render-succes blandt render-FORSØG (77,1 % målt 2/12).
+# Dækning er noget andet: andelen af alle svar der overhovedet bærer en flade.
+# De to blev forvekslet i MEMORY, hvor 77 % stod som «flade-andelen».
+# ---------------------------------------------------------------------------
+
+
+def _falsk_db(tmp_path, monkeypatch, raekker):
+    """Byg en ægte sqlite-fil med samme kolonner som chat_messages."""
+    import sqlite3
+    from datetime import datetime, timezone
+
+    from core.runtime import db_core
+
+    db = tmp_path / "chat.db"
+    con = sqlite3.connect(db)
+    con.execute(
+        "CREATE TABLE chat_messages (id INTEGER PRIMARY KEY, role TEXT, "
+        "content TEXT, content_json TEXT, created_at TEXT, encrypted INTEGER)"
+    )
+    nu = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    con.executemany(
+        "INSERT INTO chat_messages (role,content,content_json,created_at,encrypted) "
+        "VALUES (?,?,?,?,?)",
+        [(r[0], r[1], r[2], nu, r[3]) for r in raekker],
+    )
+    con.commit()
+    con.close()
+
+    def _forb():
+        c = sqlite3.connect(db)
+        c.row_factory = sqlite3.Row
+        return c
+
+    monkeypatch.setattr(db_core, "connect", _forb)
+
+
+def test_daekning_taeller_begge_kolonner(tmp_path, monkeypatch):
+    """Målt 3/12: 91 af 115 flader lå KUN i `content_json`.
+
+    En måling på `content` alene gav 2,6 % hvor den sande dækning var 10,4 %.
+    Testen fejler hvis nogen senere fjerner json-grenen.
+    """
+    _falsk_db(tmp_path, monkeypatch, [
+        ("assistant", "kun prosa", '{"blocks":[{"type":"jarvis-ui"}]}', 0),
+        ("assistant", "```jarvis-ui\n{}\n```", None, 0),
+        ("assistant", "ingen flade", None, 0),
+    ])
+    d = taeller.daekning(dage=7)
+    assert d["svar"] == 3
+    assert d["med_flade"] == 2, "en flade der kun står i content_json blev ikke talt"
+    assert d["andel"] == pytest.approx(66.7, abs=0.1)
+
+
+def test_daekning_udelader_krypterede_og_brugere(tmp_path, monkeypatch):
+    """113 af 1.949 rækker er krypterede — de kan ikke læses og må ikke trække ned."""
+    _falsk_db(tmp_path, monkeypatch, [
+        ("assistant", "```jarvis-ui\n{}\n```", None, 0),
+        ("assistant", "krypteret", None, 1),
+        ("user", "```jarvis-ui\n{}\n```", None, 0),
+    ])
+    d = taeller.daekning(dage=7)
+    assert d["svar"] == 1, "krypterede eller bruger-rækker kom med i nævneren"
+    assert d["andel"] == 100.0
+
+
+def test_daekning_ved_db_fejl_rejser_ikke(monkeypatch):
+    from core.runtime import db_core
+
+    def _braek():
+        raise RuntimeError("db nede")
+
+    monkeypatch.setattr(db_core, "connect", _braek)
+    d = taeller.daekning(dage=7)
+    assert d["svar"] == 0
+    assert "db nede" in d["fejl"]

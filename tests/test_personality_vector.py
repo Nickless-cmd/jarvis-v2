@@ -109,6 +109,50 @@ def test_en_bevist_forkert_post_kan_traekkes_tilbage():
     assert "retire_mistakes" not in merged
 
 
+def test_pension_der_ikke_matcher_siges_hoejt(caplog):
+    """En pension der ikke rammer skal SIGE det, ikke bare gøre ingenting.
+
+    Målt 3/12-2026 havde begge retire-grene i `_merge_vector` nul logkald.
+    En omformuleret pensionsanmodning fjernede intet og sagde intet — set
+    fra den skrivende side så den ud som en gennemført pension. Match er
+    ordret, så mismatchet er forventeligt; det er tavsheden der er fejlen.
+    """
+    import logging
+
+    from core.services.personality_vector import _merge_vector
+
+    aegte = "Gættede på kolonnenavne i runtime_tasks før schemaet var læst"
+    current = {"recurring_mistakes": [aegte], "strengths_discovered": [aegte]}
+
+    with caplog.at_level(logging.WARNING):
+        uaendret = _merge_vector(current, {"retire_mistakes": ["gættede på kolonner"]})
+    assert uaendret["recurring_mistakes"] == [aegte]
+    assert any("retire_mistakes matchede ingen post" in r.getMessage() for r in caplog.records), (
+        "mismatch skal logges — ellers er tavsheden tilbage"
+    )
+
+    caplog.clear()
+    with caplog.at_level(logging.WARNING):
+        ramt = _merge_vector(current, {"retire_mistakes": [aegte]})
+    assert ramt["recurring_mistakes"] == []
+    assert not any("matchede ingen post" in r.getMessage() for r in caplog.records), (
+        "en pension der rammer skal ikke støje"
+    )
+
+    # Samme kontrakt for styrker.
+    caplog.clear()
+    with caplog.at_level(logging.WARNING):
+        styrke = _merge_vector(current, {"retire_strengths": ["findes ikke"]})
+    assert styrke["strengths_discovered"] == [aegte]
+    assert any("retire_strengths matchede ingen styrke" in r.getMessage() for r in caplog.records)
+
+    # En ikke-liste er en fejl i kaldet, ikke en tom instruks.
+    caplog.clear()
+    with caplog.at_level(logging.WARNING):
+        _merge_vector(current, {"retire_mistakes": aegte})
+    assert any("er ikke en liste" in r.getMessage() for r in caplog.records)
+
+
 # ── Tre felter var uopnåelige fra tomme (målt 25/9-2026) ───────────────────
 #
 # Over ALLE 1007 versioner af vektoren på CT105:

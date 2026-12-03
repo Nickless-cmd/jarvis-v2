@@ -844,13 +844,32 @@ def _merge_vector(current: dict, updates: dict) -> dict:
     # hjerteslaget gjorde til en opgave. En selvmodel der kun kan laere og
     # aldrig aflaere, producerer arbejde om fejl den ikke har.
     retire = updates.get("retire_mistakes")
+    if retire is not None and not isinstance(retire, list):
+        logger.warning(
+            "personality_vector: retire_mistakes er ikke en liste (%s) — ignoreret",
+            type(retire).__name__,
+        )
     if isinstance(retire, list) and isinstance(result.get("recurring_mistakes"), list):
         drop = {_mistake_retirement_key(x) for x in retire if str(x).strip()}
         if drop:
+            foer = len(result["recurring_mistakes"])
             result["recurring_mistakes"] = [
                 m for m in result["recurring_mistakes"]
                 if _mistake_retirement_key(m) not in drop
             ]
+            if foer == len(result["recurring_mistakes"]):
+                # Målt 3/12-2026: grenen havde nul logkald. En omformuleret
+                # pensionsanmodning fjernede intet og sagde intet — den så
+                # altså ud som en gennemført pension for den der skrev den.
+                # Match er ordret (kun den ene målte skabelonramme
+                # normaliseres), så et mismatch er forventeligt og skal
+                # kunne SES i loggen, ikke gættes bagefter.
+                logger.warning(
+                    "personality_vector: retire_mistakes matchede ingen post — "
+                    "%d anmodning(er) mod %d poster, intet fjernet",
+                    len(drop),
+                    foer,
+                )
 
     # Samme kontrakt for `strengths_discovered`: en falsk styrke var lige så
     # evig som en falsk fejl (målt 20/11-2026: «Afbrød sit eget svar midt i
@@ -858,13 +877,29 @@ def _merge_vector(current: dict, updates: dict) -> dict:
     # den holdt op med at blive båret med). Egen instruks-nøgle, så en pension
     # af en styrke aldrig kan røre `recurring_mistakes` og omvendt.
     retire_strengths = updates.get("retire_strengths")
+    if retire_strengths is not None and not isinstance(retire_strengths, list):
+        logger.warning(
+            "personality_vector: retire_strengths er ikke en liste (%s) — ignoreret",
+            type(retire_strengths).__name__,
+        )
     if isinstance(retire_strengths, list) and isinstance(result.get("strengths_discovered"), list):
         drop_s = {str(x).strip() for x in retire_strengths if str(x).strip()}
         if drop_s:
+            foer_s = len(result["strengths_discovered"])
             result["strengths_discovered"] = [
                 m for m in result["strengths_discovered"]
                 if str(m).strip() not in drop_s
             ]
+            if foer_s == len(result["strengths_discovered"]):
+                # Samme tavshed som `retire_mistakes` havde (målt 3/12-2026):
+                # en styrke-pension der ikke ramte ordret fjernede intet uden
+                # at sige det.
+                logger.warning(
+                    "personality_vector: retire_strengths matchede ingen styrke — "
+                    "%d anmodning(er) mod %d poster, intet fjernet",
+                    len(drop_s),
+                    foer_s,
+                )
 
     # Simple string fields
     result["current_bearing"] = str(

@@ -67,24 +67,24 @@ def test_list_filters_on_status(db):
 def test_lifecycle_requested_claimed_decided(db):
     review = _create()
     assert store.claim_review("alice", review["review_id"])["status"] == "claimed"
-    decided = store.decide_review("alice", review["review_id"], "approve", "looks right")
+    decided = store.decide_review("alice", review["review_id"], "accepted", "looks right")
     assert decided["status"] == "decided"
-    assert decided["decision"] == "approve"
+    assert decided["decision"] == "accepted"
     assert decided["rationale"] == "looks right"
     assert decided["decided_at"]
 
 
 def test_a_decided_review_cannot_be_decided_twice(db):
     review = _create()
-    store.decide_review("alice", review["review_id"], "reject", "no")
+    store.decide_review("alice", review["review_id"], "rejected", "no")
     with pytest.raises(store.ReviewStoreError):
-        store.decide_review("alice", review["review_id"], "approve", "yes")
-    assert store.get_review("alice", review["review_id"])["decision"] == "reject"
+        store.decide_review("alice", review["review_id"], "accepted", "yes")
+    assert store.get_review("alice", review["review_id"])["decision"] == "rejected"
 
 
 def test_a_decided_review_cannot_be_claimed(db):
     review = _create()
-    store.decide_review("alice", review["review_id"], "approve", "ok")
+    store.decide_review("alice", review["review_id"], "accepted", "ok")
     with pytest.raises(store.ReviewStoreError):
         store.claim_review("alice", review["review_id"])
 
@@ -94,7 +94,7 @@ def test_claiming_and_deciding_a_foreign_review_is_refused(db):
     with pytest.raises(store.ReviewStoreError):
         store.claim_review("alice", review["review_id"])
     with pytest.raises(store.ReviewStoreError):
-        store.decide_review("alice", review["review_id"], "approve", "x")
+        store.decide_review("alice", review["review_id"], "accepted", "x")
     assert store.get_review("bob", review["review_id"])["status"] == "requested"
 
 
@@ -109,7 +109,7 @@ def test_invalid_input_is_refused(db, over):
         _create(**over)
 
 
-@pytest.mark.parametrize("decision", ["maybe", "", "APPROVE"])
+@pytest.mark.parametrize("decision", ["maybe", "", "APPROVE", "approve", "reject"])
 def test_only_known_decisions_are_accepted(db, decision):
     review = _create()
     with pytest.raises(store.ReviewStoreError):
@@ -119,7 +119,29 @@ def test_only_known_decisions_are_accepted(db, decision):
 def test_a_decision_needs_a_rationale(db):
     review = _create()
     with pytest.raises(store.ReviewStoreError):
-        store.decide_review("alice", review["review_id"], "approve", "   ")
+        store.decide_review("alice", review["review_id"], "accepted", "   ")
     with pytest.raises(store.ReviewStoreError):
-        store.decide_review("alice", review["review_id"], "approve", "x" * (store.MAX_RATIONALE + 1))
+        store.decide_review("alice", review["review_id"], "accepted", "x" * (store.MAX_RATIONALE + 1))
     assert store.get_review("alice", review["review_id"])["status"] == "requested"
+
+
+@pytest.mark.parametrize("decision", list(store.DECISIONS))
+def test_all_five_section19_outcomes_are_accepted(db, decision):
+    review = store.create_review(principal_id="alice", requested_by="jarvis",
+                                 target_kind="commit", target_ref="abc")
+    assert store.decide_review("alice", review["review_id"], decision, "why")["decision"] == decision
+
+
+def test_domain_is_exactly_section19():
+    assert set(store.DECISIONS) == {"accepted", "changes_requested", "rejected",
+                                    "insufficient_evidence", "blocked"}
+
+
+@pytest.mark.parametrize("decision", ["insufficient_evidence", "blocked"])
+def test_undecided_outcomes_are_never_positive(db, decision):
+    assert decision not in store.POSITIVE_DECISIONS
+    assert store.POSITIVE_DECISIONS == {"accepted"}
+    review = store.create_review(principal_id="alice", requested_by="jarvis",
+                                 target_kind="commit", target_ref="abc")
+    row = store.decide_review("alice", review["review_id"], decision, "cannot decide")
+    assert row["status"] == "decided" and row["decision"] not in store.POSITIVE_DECISIONS

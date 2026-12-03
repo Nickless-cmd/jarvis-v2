@@ -524,15 +524,15 @@ _Authoritative review store for Nexus (table `nexus_reviews` in jarvis.db)._
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| class | `ReviewStoreError` | `` | Invalid input or illegal lifecycle transition. | [src](../../../core/services/nexus_review_store.py#L30) |
-| function | `_now` | `()` | — | [src](../../../core/services/nexus_review_store.py#L34) |
-| function | `_ensure` | `(conn)` | — | [src](../../../core/services/nexus_review_store.py#L38) |
-| function | `_row` | `(row)` | — | [src](../../../core/services/nexus_review_store.py#L57) |
-| function | `create_review` | `(*, principal_id, requested_by, target_kind, target_ref, base_commit=…)` | — | [src](../../../core/services/nexus_review_store.py#L61) |
-| function | `list_reviews` | `(principal_id, status=…, limit=…)` | — | [src](../../../core/services/nexus_review_store.py#L80) |
-| function | `get_review` | `(principal_id, review_id)` | — | [src](../../../core/services/nexus_review_store.py#L95) |
-| function | `claim_review` | `(principal_id, review_id)` | requested -> claimed. Unknown/foreign -> ReviewStoreError('not found'). | [src](../../../core/services/nexus_review_store.py#L106) |
-| function | `decide_review` | `(principal_id, review_id, decision, rationale)` | requested|claimed -> decided (a requested review is claimed implicitly). | [src](../../../core/services/nexus_review_store.py#L122) |
+| class | `ReviewStoreError` | `` | Invalid input or illegal lifecycle transition. | [src](../../../core/services/nexus_review_store.py#L35) |
+| function | `_now` | `()` | — | [src](../../../core/services/nexus_review_store.py#L39) |
+| function | `_ensure` | `(conn)` | — | [src](../../../core/services/nexus_review_store.py#L43) |
+| function | `_row` | `(row)` | — | [src](../../../core/services/nexus_review_store.py#L62) |
+| function | `create_review` | `(*, principal_id, requested_by, target_kind, target_ref, base_commit=…)` | — | [src](../../../core/services/nexus_review_store.py#L66) |
+| function | `list_reviews` | `(principal_id, status=…, limit=…)` | — | [src](../../../core/services/nexus_review_store.py#L85) |
+| function | `get_review` | `(principal_id, review_id)` | — | [src](../../../core/services/nexus_review_store.py#L100) |
+| function | `claim_review` | `(principal_id, review_id)` | requested -> claimed. Unknown/foreign -> ReviewStoreError('not found'). | [src](../../../core/services/nexus_review_store.py#L111) |
+| function | `decide_review` | `(principal_id, review_id, decision, rationale)` | requested|claimed -> decided (a requested review is claimed implicitly). | [src](../../../core/services/nexus_review_store.py#L127) |
 
 ## `core/services/nexus_sender_proof.py`
 _Afsender-bevis: en signatur der binder en besked til den principal der skrev den._

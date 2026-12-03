@@ -19,7 +19,12 @@ from typing import Any
 from core.runtime import db_core
 
 STATUSES = ("requested", "claimed", "decided")
-DECISIONS = ("approve", "changes_requested", "reject")
+# Spec §19 outcome domain. Only "accepted" is positive; "insufficient_evidence"
+# and "blocked" mean the reviewer could not decide and must never read as
+# approval. The legacy "approve"/"reject" values are deliberately NOT aliased:
+# measured zero readers/writers outside tests, and "approve" != "accepted".
+DECISIONS = ("accepted", "changes_requested", "rejected", "insufficient_evidence", "blocked")
+POSITIVE_DECISIONS = frozenset({"accepted"})
 TARGET_KINDS = ("artifact", "commit")
 MAX_RATIONALE = 8000
 

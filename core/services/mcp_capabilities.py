@@ -98,6 +98,77 @@ TOOL_CAPABILITIES: Final[dict[str, tuple[str, bool]]] = {
     # Full Nexus observability projection (3/12-2026 addendum): read-only, OWNER-ONLY. Own capability name so no other
     # role (`member`/`partner`/`guest`/`external_peer`) can inherit it.
     "nexus_observability": ("nexus.observability.read", False),
+    # ── Nexus gateway tools (3/12-2026 consolidated contract §1) ─────────
+    # `nexus_read` is NOT a key to every read surface: it carries its own
+    # capability to reach the gateway at all, and each operation behind it
+    # carries its own in OPERATION_CAPABILITIES below. Two gates, both required.
+    "nexus_discover": ("nexus.discover", False),
+    "nexus_self": ("nexus.self", False),
+    "nexus_read": ("nexus.read", False),
+    "nexus_act": ("nexus.mutate", True),
+}
+
+# ── operation → (kapabilitet, mutation) ──────────────────────────────────
+# The SECOND layer. A principal holding `nexus.read` still reaches only the
+# operations whose capability it also holds. This table is the single
+# authorisation source for the operation registry; the registry itself
+# (`nexus_operations.OPERATIONS`) carries the contract (schema, service,
+# handler). `tests/test_nexus_operations.py` binds the two sets exactly: an
+# operation without an entry here, or an entry without an operation, fails.
+#
+# Measured 3/12-2026: the first `events.read` reuse let a household member read
+# Nexus subscription metadata. Every name below is namespaced `nexus.*` or is a
+# pre-existing Nexus capability, and none of them is held by a house role.
+_CENTRAL_OPERATION_AREAS: Final[tuple[str, ...]] = (
+    "realtime", "diagnostics", "timeseries", "providers", "cost", "agents",
+    "agent-work", "runs", "council", "cheap-lane", "cheap-lane-history", "mind",
+    "tool-infrastructure", "memory", "infrastructure", "inner", "relations",
+    "self-dream", "daemons", "central-cognition", "profiles", "healers",
+    "autonomy", "connections", "docs-drift", "proactivity", "agent-smith",
+    "moltbook", "excess", "decentralization", "keys",
+)
+
+OPERATION_CAPABILITIES: Final[dict[str, tuple[str, bool]]] = {
+    **{f"central.{area}": ("nexus.central.read", False) for area in _CENTRAL_OPERATION_AREAS},
+    "inbox.status": ("collaboration.read", False),
+    "proposal.list": ("collaboration.read", False),
+    "proposal.read": ("collaboration.read", False),
+    "proposal.submit": ("proposal.submit", True),
+    "observability.trace": ("nexus.observability.read", False),
+    # Declared-but-not-built operations. They are registered here so the gate
+    # answers DENIED (not "unknown") the moment a handler lands, and so the
+    # capability split is reviewable before any code exists.
+    "inbox.list": ("nexus.inbox.read", False),
+    "inbox.read": ("nexus.inbox.read", False),
+    "inbox.ack": ("nexus.inbox.ack", True),
+    "outbox.list": ("nexus.inbox.read", False),
+    "thread.list": ("nexus.thread.read", False),
+    "thread.read": ("nexus.thread.read", False),
+    "tasks.search": ("nexus.task.read", False),
+    "task.read": ("nexus.task.read", False),
+    "task.history": ("nexus.task.read", False),
+    "task.relations": ("nexus.task.read", False),
+    "workforce.list": ("nexus.workforce.read", False),
+    "assignment.list": ("nexus.workforce.read", False),
+    "assignment.read": ("nexus.workforce.read", False),
+    "repo.tree": ("nexus.repo.read", False),
+    "repo.search": ("nexus.repo.read", False),
+    "repo.read": ("nexus.repo.read", False),
+    "git.log": ("nexus.repo.read", False),
+    "git.diff": ("nexus.repo.read", False),
+    "runtime.status": ("nexus.runtime.read", False),
+    "runtime.cost": ("nexus.runtime.read", False),
+    "runtime.providers": ("nexus.runtime.read", False),
+    "session.list": ("nexus.session.read", False),
+    "run.list": ("nexus.session.read", False),
+    "artifact.list": ("nexus.artifact.read", False),
+    "evidence.list": ("nexus.evidence.read", False),
+    "evidence.submit": ("nexus.evidence.submit", True),
+    "review.list": ("nexus.review.read", False),
+    "review.read": ("nexus.review.read", False),
+    "review.submit": ("nexus.review.submit", True),
+    "context.read": ("nexus.context.read", False),
+    "changes.since": ("nexus.context.read", False),
 }
 
 # ── resource → kapabilitet ───────────────────────────────────────────────
@@ -169,6 +240,17 @@ def capabilities_for_role(role: str | None) -> frozenset[str]:
 def required_for_tool(name: str) -> tuple[str, bool] | None:
     """(kapabilitet, mutation) for et værktøj — eller None hvis ukendt."""
     return TOOL_CAPABILITIES.get(str(name or ""))
+
+
+def required_for_operation(operation_id: str) -> tuple[str, bool] | None:
+    """(kapabilitet, mutation) for en gateway-operation — eller None hvis ukendt.
+
+    The second layer behind `nexus_read`/`nexus_act`. Unknown is fail-closed,
+    exactly like `required_for_tool`: an operation that is not declared here is
+    dead on arrival, so the closed registry in `nexus_operations` cannot be
+    widened by adding a handler alone.
+    """
+    return OPERATION_CAPABILITIES.get(str(operation_id or "").strip())
 
 
 def required_for_resource(uri: str) -> str | None:
@@ -327,6 +409,33 @@ def _ekstern_afgoerelse(
     return True, ""
 
 
+def _afgoer(
+    role: str | None, principal_uid: str | None, krav: tuple[str, bool],
+    maal: str, *, kind: str,
+) -> tuple[bool, str]:
+    """Den fælles afgørelse for et værktøj OG en gateway-operation.
+
+    Målt 3/12-2026: `authorize_tool` og `authorize_operation` ville være to
+    kopier af samme logik. En gate med to kopier er en gate med to sandheder
+    om hvem der må hvad — og den fejl er allerede betalt én gang (2/12, hvor
+    rollen og mandatet svarede hver sit). Derfor ÉN kerne, to indgange.
+    """
+    kapabilitet, mutation = krav
+    gyldig, grund = principal_er_verificeret(role, principal_uid)
+    if not gyldig:
+        return False, f"{grund} — «{maal}» kræver {kapabilitet}"
+    rolle = _normaliser(role)
+    ekstern = _ekstern_afgoerelse(rolle, str(principal_uid or ""), kapabilitet, maal)
+    if ekstern is not None:
+        return ekstern
+    if not allowed(rolle, kapabilitet):
+        art = "mutation" if mutation else "læsning"
+        return False, (
+            f"rolle «{rolle}» må ikke {kind} «{maal}» ({art}, kræver {kapabilitet})"
+        )
+    return True, ""
+
+
 def authorize_tool(
     role: str | None, name: str, principal_uid: str | None = None
 ) -> tuple[bool, str]:
@@ -341,20 +450,23 @@ def authorize_tool(
     if krav is None:
         # Default-deny: ny funktionalitet er død indtil den er deklareret.
         return False, f"ukendt værktøj «{name}» — ingen deklareret autorisationskontrakt"
-    kapabilitet, mutation = krav
-    gyldig, grund = principal_er_verificeret(role, principal_uid)
-    if not gyldig:
-        return False, f"{grund} — «{name}» kræver {kapabilitet}"
-    rolle = _normaliser(role)
-    ekstern = _ekstern_afgoerelse(rolle, str(principal_uid or ""), kapabilitet, name)
-    if ekstern is not None:
-        return ekstern
-    if not allowed(rolle, kapabilitet):
-        art = "mutation" if mutation else "læsning"
-        return False, (
-            f"rolle «{rolle}» må ikke kalde «{name}» ({art}, kræver {kapabilitet})"
-        )
-    return True, ""
+    return _afgoer(role, principal_uid, krav, name, kind="kalde")
+
+
+def authorize_operation(
+    role: str | None, operation_id: str, principal_uid: str | None = None
+) -> tuple[bool, str]:
+    """Afgør om en gateway-operation må udføres. Returnerer (tilladt, grund).
+
+    Dette er det ANDET lag. `CapabilityGate` har allerede godkendt selve
+    værktøjet (`nexus.read`); her afgøres det om principalen også må nå DENNE
+    operation. Adgang til `nexus_read` er derfor ikke adgang til alle
+    læseflader — og ukendte operationer er døde ved ankomst.
+    """
+    krav = required_for_operation(operation_id)
+    if krav is None:
+        return False, f"ukendt operation «{operation_id}» — ingen deklareret autorisationskontrakt"
+    return _afgoer(role, principal_uid, krav, operation_id, kind="nå")
 
 
 def authorize_resource(

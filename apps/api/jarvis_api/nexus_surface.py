@@ -36,7 +36,8 @@ logger = logging.getLogger(__name__)
 
 NEXUS_TOOLS = ("nexus_proposals", "nexus_proposal_read", "nexus_proposal_submit", "nexus_proposal_edit",
                "nexus_task_status", "nexus_inbox_post", "nexus_inbox_status",
-               "central_discover", "central_read", "central_message")
+               "central_discover", "central_read", "central_message",
+               "nexus_discover", "nexus_self", "nexus_read", "nexus_act")
 
 
 class ExternalPrincipalOnly:

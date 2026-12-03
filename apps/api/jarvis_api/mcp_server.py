@@ -650,6 +650,111 @@ def central_message(
     return json.dumps(result, ensure_ascii=False, indent=2, default=str)
 
 
+# ---------------------------------------------------------------------------
+# Nexus operation gateway (3/12-2026 consolidated contract §1-§4)
+# ---------------------------------------------------------------------------
+# WHY FOUR TOOLS AND NOT SEVENTY
+# The contract's §2/§3: one authoritative registry, one closed table, and the
+# authorisation decided on the CONCRETE operation — never on the tool name.
+# These four tools are doors, not capabilities. `nexus_read` does not grant a
+# single read surface; `nexus_operations.read()` asks the gate about the
+# operation's own capability, and an unknown operation is dead on arrival.
+#
+# WHAT KEEPS THIS FROM BECOMING GENERIC DISPATCH
+# `nexus_operations.OPERATIONS` is written in source and looked up by exact key.
+# The caller supplies an operation ID and a params object — never a module,
+# function, URL, path or SQL fragment. An ID that is not in the table returns
+# UNKNOWN_OPERATION. The params object is passed to a handler that already
+# existed and was already authorised; it is not used to select one.
+
+
+def _nexus_aktor() -> tuple[str | None, str | None]:
+    """(principal, rolle) for DENNE request — fra det verificerede token."""
+    return _principal_fra_request()
+
+
+@mcp.tool
+def nexus_discover(query: str = "", domain: str = "", operation: str = "") -> str:
+    """Discover what YOUR mandate can actually reach — selectively, never as authorisation.
+
+    No arguments: a domain overview with counts of reachable and implemented operations.
+    `query`: free-text match on operation id, summary and domain.
+    `domain`: every operation in one domain, contract included.
+    `operation`: the full version-bound contract (input/output schema, object boundary,
+    side-effect class, approval requirement, authoritative service, evidence contract, status).
+
+    Discovery shows what you hold. It grants nothing: an operation you do not hold the
+    capability for is invisible here and refused if called.
+    """
+    from core.services import nexus_operations as ops
+
+    mandate = _nexus_mandat()
+    if not mandate:
+        return json.dumps({"status": "error", "code": "NO_MANDATE",
+                           "error": "no active Nexus mandate for this principal"},
+                          ensure_ascii=False, indent=2)
+    caps = frozenset(str(c) for c in (mandate.get("capabilities") or ()))
+    if operation:
+        out = ops.describe(operation, caps)
+    elif domain:
+        found = [op.public() for op in sorted(ops.OPERATIONS.values(), key=lambda o: o.id)
+                 if op.domain == str(domain).strip().lower() and op.capability in caps]
+        out = {"status": "ok", "domain": domain, "operations": found}
+    elif query:
+        out = ops.search(query, caps)
+    else:
+        out = ops.domains(caps)
+    return json.dumps(out, ensure_ascii=False, indent=2, default=str)
+
+
+@mcp.tool
+def nexus_self() -> str:
+    """Your verified principal, active mandate, capabilities, and what the gateway can reach for you.
+
+    Reads the credential-derived mandate. It cannot be influenced by an argument, and it
+    reports what is IMPLEMENTED separately from what is DECLARED — a contract without a
+    handler is visible but not usable.
+    """
+    from core.services import nexus_operations as ops
+
+    return json.dumps(ops.self_view(_nexus_mandat()), ensure_ascii=False, indent=2, default=str)
+
+
+@mcp.tool
+def nexus_read(operation: str, params: dict[str, Any] | None = None) -> str:
+    """Read through the closed operation registry. `nexus_discover` lists what you may call.
+
+    `operation` is an exact id from discovery (e.g. `central.cost`, `inbox.status`).
+    It is NOT a URL, route, path, module or command. `params` is a plain object whose
+    shape is declared by that operation's `input_schema`.
+
+    Two gates apply and both must pass: your mandate must allow this gateway, and it must
+    allow this operation. Unknown operations, unbuilt ones (`status: declared`) and ones
+    outside your capability are refused fail-closed.
+    """
+    from core.services import nexus_operations as ops
+
+    uid, rolle = _nexus_aktor()
+    return json.dumps(ops.read(_nexus_mandat(), rolle, uid, operation, params),
+                      ensure_ascii=False, indent=2, default=str)
+
+
+@mcp.tool
+def nexus_act(operation: str, params: dict[str, Any] | None = None) -> str:
+    """Perform an authorised mutation through the closed operation registry.
+
+    Only operations declared as mutating are reachable here; a read operation answers
+    WRONG_GATE. An operation requiring the owner's approval is refused unconditionally —
+    an external principal can never approve its own work, and this gateway is not a path
+    to the owner's approval.
+    """
+    from core.services import nexus_operations as ops
+
+    uid, rolle = _nexus_aktor()
+    return json.dumps(ops.act(_nexus_mandat(), rolle, uid, operation, params),
+                      ensure_ascii=False, indent=2, default=str)
+
+
 @mcp.tool
 def nexus_inbox_post(
     message_type: str,

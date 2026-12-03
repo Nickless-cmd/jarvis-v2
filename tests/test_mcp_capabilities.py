@@ -50,6 +50,10 @@ def test_alle_vaerktoejer_er_deklarerede() -> None:
         "nexus_events_redeliver",
         "nexus_events_control",
         "nexus_observability",
+        "nexus_discover",
+        "nexus_self",
+        "nexus_read",
+        "nexus_act",
     }, sorted(nexus)
     assert "jarvis_central_command" in caps.TOOL_CAPABILITIES
     assert "jarvis_central_resolve" in caps.TOOL_CAPABILITIES
@@ -105,7 +109,8 @@ def test_hver_mutation_har_en_skrivende_kapabilitet() -> None:
         # `message.propose` (2/12-2026) er indbakke-skrivningen: ÉN række i Jarvis' indbakke, som
         # data fra en ekstern afsender — den kan ikke kræve handling, gate eller starte et run.
         assert kapabilitet.endswith(
-            (".write", ".command", ".run", ".submit", ".edit_own", ".approve", ".propose", ".emit", ".message")
+            (".write", ".command", ".run", ".submit", ".edit_own", ".approve", ".propose", ".emit",
+             ".message", ".mutate")
         ), f"{navn} muterer men kræver {kapabilitet}"
 
 

@@ -289,6 +289,13 @@ def test_praecis_fire_vaerktoejer_muterer(_isoleret_mcp):
         "nexus_events_emit_probe",
         "nexus_events_redeliver",
         "nexus_events_control",
+        # EN FJERDE KLASSE (3/12-2026): gateway-mutationen. `nexus_act` muterer ikke selv —
+        # dens mutationskraft er OPERATIONENS, afgjort af `OPERATION_CAPABILITIES` (operationens
+        # egen capability, ikke værktøjets). I dag er ingen muterende operation implementeret
+        # (`load is None` → NOT_IMPLEMENTED), og en operation med `approval="owner"` afvises
+        # uanset hvad. Klassen er derfor «kan mutere gennem en lukket tabel», ikke «muterer
+        # runtime-tilstand i dag».
+        "nexus_act",
     }
     assert muterende == {
         "jarvis_memory_write",

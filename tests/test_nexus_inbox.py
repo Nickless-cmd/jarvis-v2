@@ -300,3 +300,29 @@ def test_the_senders_own_idempotency_key_is_kept_in_the_index_so_a_series_can_sh
     record = state_store.load_json("nexus_messages", {})[out["message_id"]]
     assert record["idempotency_key"] == "kvittering-probe-1"
     assert nexus_inbox.status(mandate(), out["message_id"]).get("idempotency_key") is None   # and it is not echoed to the caller
+
+
+def test_list_for_isolates_principals_and_filters_by_message_type(nexus):
+    other = {**mandate(), "principal_id": "external:other"}
+    ev_a1 = post(message_type="evidence", summary="A ev 1", idempotency_key="a-ev-1", now=100.0)
+    q_a = post(message_type="question", summary="A q", idempotency_key="a-q-1", now=200.0)
+    ev_b = nexus_inbox.post_to_jarvis(
+        other, message_type="evidence", summary="B ev", idempotency_key="b-ev-1", now=250.0)
+    ev_a2 = post(message_type="evidence", summary="A ev 2", idempotency_key="a-ev-2", now=300.0)
+    reply_to_a = nexus_inbox.post_to_principal(
+        recipient="external:chatgpt", message_type="evidence", summary="From Jarvis",
+        idempotency_key="j-ev-1", now=400.0)
+    assert all(r["status"] == "ok" for r in (ev_a1, q_a, ev_b, ev_a2, reply_to_a))
+
+    all_a = nexus_inbox.list_for("external:chatgpt")
+    assert [r["message_id"] for r in all_a] == [ev_a2["message_id"], q_a["message_id"], ev_a1["message_id"]]
+
+    only_ev_a = nexus_inbox.list_for("external:chatgpt", message_type="evidence")
+    assert [r["message_id"] for r in only_ev_a] == [ev_a2["message_id"], ev_a1["message_id"]]
+
+    only_ev_b = nexus_inbox.list_for("external:other", message_type="evidence")
+    assert [r["message_id"] for r in only_ev_b] == [ev_b["message_id"]]
+
+    assert nexus_inbox.list_for("external:nobody") == []
+    assert nexus_inbox.list_for("") == []
+    assert nexus_inbox.list_for("   ") == []

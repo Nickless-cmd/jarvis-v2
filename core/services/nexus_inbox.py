@@ -438,3 +438,23 @@ def status(mandate: dict[str, Any] | None, message_id: str) -> dict[str, Any]:
             "model_activation_status": str(record.get("model_activation_status") or "not_activated"),
             "response_refs": record.get("response_refs", []),
             "created_at": record["created_at"], "correlation_id": record["correlation_id"]}
+
+
+def list_for(principal: str, *, message_type: str = "") -> list[dict[str, Any]]:
+    """Return inbox index rows sent by ``principal``, optionally filtered by ``message_type``.
+
+    Principal-isolated: only rows whose ``sender_principal`` matches ``principal`` are
+    returned, ordered newest first by ``created_at``. An empty principal returns ``[]``.
+    """
+    who = str(principal or "").strip()
+    if not who:
+        return []
+    kind = str(message_type or "").strip()
+    rows = [
+        dict(record) for record in _load().values()
+        if isinstance(record, dict)
+        and record.get("sender_principal") == who
+        and (not kind or record.get("message_type") == kind)
+    ]
+    rows.sort(key=lambda r: float(r.get("created_at") or 0), reverse=True)
+    return rows

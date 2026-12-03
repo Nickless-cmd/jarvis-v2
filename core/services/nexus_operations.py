@@ -269,6 +269,8 @@ def _read_operations() -> dict[str, Operation]:
     from core.services import nexus_ops_reads
 
     return dict(nexus_ops_reads.OPERATIONS)
+
+
 def _workspace_operations() -> dict[str, Operation]:
     """The §14 isolated-workspace operations, built by their own module.
 

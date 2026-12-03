@@ -1,14 +1,14 @@
 # Docstring coverage
 
-Generated from source. 10915/19807 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 11054/20067 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
 | Package | Documented | Functions | % |
 |---|---|---|---|
-| `apps.api.jarvis_api` | 63 | 73 | 86% |
+| `apps.api.jarvis_api` | 63 | 75 | 84% |
 | `apps.api.jarvis_api.middleware` | 15 | 26 | 57% |
-| `apps.api.jarvis_api.routes` | 775 | 1100 | 70% |
+| `apps.api.jarvis_api.routes` | 777 | 1102 | 70% |
 | `apps.api.jarvis_api.schemas` | 0 | 0 | 0% |
 | `apps.central_cli.central_cli` | 70 | 172 | 40% |
 | `apps.desktop` | 6 | 7 | 85% |
@@ -24,11 +24,11 @@ Generated from source. 10915/19807 functions/methods documented (55%). The list 
 | `core.costing` | 6 | 8 | 75% |
 | `core.desktop` | 26 | 35 | 74% |
 | `core.eventbus` | 25 | 43 | 58% |
-| `core.identity` | 84 | 175 | 48% |
+| `core.identity` | 85 | 175 | 48% |
 | `core.memory` | 55 | 142 | 38% |
 | `core.plugins` | 6 | 9 | 66% |
-| `core.runtime` | 950 | 1669 | 56% |
-| `core.services` | 7313 | 13431 | 54% |
+| `core.runtime` | 953 | 1685 | 56% |
+| `core.services` | 7445 | 13669 | 54% |
 | `core.services.decision_triggers` | 3 | 6 | 50% |
 | `core.services.nexus_events` | 43 | 88 | 48% |
 | `core.services.prompt_sections` | 152 | 235 | 64% |
@@ -36,25 +36,25 @@ Generated from source. 10915/19807 functions/methods documented (55%). The list 
 | `core.services.visible_runs_sections` | 29 | 45 | 64% |
 | `core.skills` | 0 | 0 | 0% |
 | `core.skills.voice` | 39 | 49 | 79% |
-| `core.tools` | 669 | 1268 | 52% |
+| `core.tools` | 670 | 1269 | 52% |
 | `core.tools.agent_dispatch_tool` | 0 | 1 | 0% |
 | `core.tools.claude_dispatch` | 10 | 37 | 27% |
 | `core.undo` | 2 | 18 | 11% |
 | `core.util` | 12 | 13 | 92% |
-| `scripts` | 374 | 745 | 50% |
+| `scripts` | 374 | 746 | 50% |
 | `scripts.acceptance` | 3 | 7 | 42% |
 | `scripts.diagnostics` | 1 | 7 | 14% |
 | `scripts.pipelines` | 64 | 83 | 77% |
 
-## Undocumented public functions (2730)
+## Undocumented public functions (2751)
 
-- `apps/api/jarvis_api/app.py` :: `create_app` (L236)
+- `apps/api/jarvis_api/app.py` :: `create_app` (L239)
 - `apps/api/jarvis_api/mcp_server.py` :: `CapabilityGate.on_call_tool` (L1124)
 - `apps/api/jarvis_api/mcp_server.py` :: `CapabilityGate.on_read_resource` (L1144)
 - `apps/api/jarvis_api/middleware/anthropic_auth.py` :: `invalidate_cache` (L40)
 - `apps/api/jarvis_api/middleware/api_connection_nerve.py` :: `ApiConnectionNerveMiddleware.dispatch` (L34)
 - `apps/api/jarvis_api/middleware/internal_discord.py` :: `dispatch` (L33)
-- `apps/api/jarvis_api/middleware/jarvisx_user_routing.py` :: `jarvisx_user_routing_middleware` (L289)
+- `apps/api/jarvis_api/middleware/jarvisx_user_routing.py` :: `jarvisx_user_routing_middleware` (L309)
 - `apps/api/jarvis_api/middleware/security_headers.py` :: `HttpsRedirectMiddleware.dispatch` (L72)
 - `apps/api/jarvis_api/middleware/security_headers.py` :: `SecurityHeadersMiddleware.dispatch` (L85)
 - `apps/api/jarvis_api/middleware/security_headers.py` :: `SimpleRateLimitMiddleware.dispatch` (L202)
@@ -358,7 +358,6 @@ Generated from source. 10915/19807 functions/methods documented (55%). The list 
 - `core/identity/user_db.py` :: `create_user` (L84)
 - `core/identity/user_db.py` :: `find_user_by_email` (L108)
 - `core/identity/user_db.py` :: `get_user` (L103)
-- `core/identity/user_db.py` :: `is_api_key_revoked` (L272)
 - `core/identity/user_db.py` :: `list_users` (L213)
 - `core/identity/user_db.py` :: `mute_user` (L180)
 - `core/identity/user_db.py` :: `set_consent` (L201)
@@ -421,7 +420,8 @@ Generated from source. 10915/19807 functions/methods documented (55%). The list 
 - `core/runtime/db_agent_bridge.py` :: `mark_unknown` (L137)
 - `core/runtime/db_agent_bridge.py` :: `unknown_for_assignment` (L163)
 - `core/runtime/db_agent_bridge.py` :: `unresolved_for_client` (L156)
-- `core/runtime/db_agent_capacity.py` :: `ensure_capacity_columns` (L22)
+- `core/runtime/db_agent_capacity.py` :: `ensure_capacity_columns` (L36)
+- `core/runtime/db_agent_capacity.py` :: `is_external_owner` (L32)
 - `core/runtime/db_agent_contract.py` :: `open_assignment_for_agent` (L1409)
 - `core/runtime/db_agent_council.py` :: `create` (L96)
 - `core/runtime/db_agent_council.py` :: `ensure_council_tables` (L55)
@@ -524,6 +524,16 @@ Generated from source. 10915/19807 functions/methods documented (55%). The list 
 - `core/runtime/db_experiential_memory.py` :: `insert_cognitive_experiential_memory` (L46)
 - `core/runtime/db_experiential_memory.py` :: `list_cognitive_experiential_memories` (L75)
 - `core/runtime/db_experiential_memory.py` :: `reinforce_experiential_memory` (L66)
+- `core/runtime/db_external_pool.py` :: `active_count` (L184)
+- `core/runtime/db_external_pool.py` :: `add_lineage` (L194)
+- `core/runtime/db_external_pool.py` :: `ensure_tables` (L33)
+- `core/runtime/db_external_pool.py` :: `find_by_key` (L138)
+- `core/runtime/db_external_pool.py` :: `get` (L121)
+- `core/runtime/db_external_pool.py` :: `insert_delegation` (L104)
+- `core/runtime/db_external_pool.py` :: `lineage` (L207)
+- `core/runtime/db_external_pool.py` :: `list_for_principal` (L146)
+- `core/runtime/db_external_pool.py` :: `new_delegation_id` (L100)
+- `core/runtime/db_external_pool.py` :: `update` (L154)
 - `core/runtime/db_fts.py` :: `fts5_available` (L74)
 - `core/runtime/db_goals.py` :: `count_goals` (L311)
 - `core/runtime/db_goals.py` :: `create_goal` (L75)
@@ -760,14 +770,14 @@ Generated from source. 10915/19807 functions/methods documented (55%). The list 
 - `core/services/agent_bridge.py` :: `human_resolve` (L390)
 - `core/services/agent_bridge.py` :: `idempotency_class` (L64)
 - `core/services/agent_bridge.py` :: `run_is_halted` (L351)
-- `core/services/agent_cli_agy.py` :: `bwrap_executable` (L60)
+- `core/services/agent_cli_agy.py` :: `bwrap_executable` (L71)
 - `core/services/agent_cli_backend.py` :: `is_cli_provider` (L93)
 - `core/services/agent_cli_backend.py` :: `resolve_executable` (L97)
 - `core/services/agent_contract_bridge.py` :: `resolve_owner_and_session` (L18)
 - `core/services/agent_contract_projection.py` :: `close` (L621)
 - `core/services/agent_contract_projection.py` :: `followup` (L596)
 - `core/services/agent_contract_projection.py` :: `mark_read` (L512)
-- `core/services/agent_contract_service.py` :: `list_approvals` (L965)
+- `core/services/agent_contract_service.py` :: `list_approvals` (L991)
 - `core/services/agent_loop_core.py` :: `LoopIO.after_round` (L790)
 - `core/services/agent_loop_core.py` :: `LoopIO.after_tool` (L788)
 - `core/services/agent_loop_core.py` :: `LoopIO.model` (L783)
@@ -816,19 +826,19 @@ Generated from source. 10915/19807 functions/methods documented (55%). The list 
 - `core/services/agent_worker_main.py` :: `main` (L86)
 - `core/services/agent_worker_protocol.py` :: `FrameReader.read` (L42)
 - `core/services/agent_worker_protocol.py` :: `send` (L27)
-- `core/services/agent_worktree_git.py` :: `add_worktree` (L115)
-- `core/services/agent_worktree_git.py` :: `changed_files` (L135)
-- `core/services/agent_worktree_git.py` :: `commit_tree` (L230)
-- `core/services/agent_worktree_git.py` :: `commits_since` (L143)
-- `core/services/agent_worktree_git.py` :: `current_head` (L200)
-- `core/services/agent_worktree_git.py` :: `ensure_dir` (L188)
-- `core/services/agent_worktree_git.py` :: `path_is_inside` (L183)
-- `core/services/agent_worktree_git.py` :: `ref_exists` (L204)
-- `core/services/agent_worktree_git.py` :: `run_git` (L40)
-- `core/services/agent_worktree_git.py` :: `safe_name` (L60)
-- `core/services/agent_worktree_git.py` :: `safe_ref` (L53)
-- `core/services/agent_worktree_git.py` :: `set_ref` (L242)
-- `core/services/agent_worktree_git.py` :: `stage_all` (L124)
+- `core/services/agent_worktree_git.py` :: `add_worktree` (L116)
+- `core/services/agent_worktree_git.py` :: `changed_files` (L136)
+- `core/services/agent_worktree_git.py` :: `commit_tree` (L266)
+- `core/services/agent_worktree_git.py` :: `commits_since` (L144)
+- `core/services/agent_worktree_git.py` :: `current_head` (L201)
+- `core/services/agent_worktree_git.py` :: `ensure_dir` (L189)
+- `core/services/agent_worktree_git.py` :: `path_is_inside` (L184)
+- `core/services/agent_worktree_git.py` :: `ref_exists` (L205)
+- `core/services/agent_worktree_git.py` :: `run_git` (L41)
+- `core/services/agent_worktree_git.py` :: `safe_name` (L61)
+- `core/services/agent_worktree_git.py` :: `safe_ref` (L54)
+- `core/services/agent_worktree_git.py` :: `set_ref` (L278)
+- `core/services/agent_worktree_git.py` :: `stage_all` (L125)
 - `core/services/agent_worktree_gitdir.py` :: `sandbox_env` (L120)
 - `core/services/agent_worktree_gitdir.py` :: `work_ref` (L62)
 - `core/services/agent_worktrees.py` :: `allowed_workspace_roots` (L94)
@@ -1306,6 +1316,11 @@ Generated from source. 10915/19807 functions/methods documented (55%). The list 
 - `core/services/experiential_runtime_context.py` :: `build_experiential_runtime_prompt_section` (L124)
 - `core/services/experiential_runtime_context.py` :: `resolve_prior_experiential_snapshot` (L40)
 - `core/services/experiment_runner.py` :: `list_experiments` (L177)
+- `core/services/external_agent_pool.py` :: `delegate` (L343)
+- `core/services/external_agent_pool.py` :: `get_lineage` (L531)
+- `core/services/external_agent_pool.py` :: `get_run` (L520)
+- `core/services/external_agent_pool.py` :: `list_runs` (L510)
+- `core/services/external_agent_pool.py` :: `principal_ceiling` (L114)
 - `core/services/fabricated_tool_result_gate.py` :: `FabricationVerdict.ok` (L67)
 - `core/services/fabricated_tool_result_gate.py` :: `FabricationVerdict.severity` (L71)
 - `core/services/fcm_gateway.py` :: `is_configured` (L34)
@@ -1401,8 +1416,8 @@ Generated from source. 10915/19807 functions/methods documented (55%). The list 
 - `core/services/inner_voice_notifier.py` :: `stop_inner_voice_notifier` (L59)
 - `core/services/inner_voice_shadow.py` :: `AppraisalRecord.to_dict` (L127)
 - `core/services/inner_voice_shadow.py` :: `shadow_helpful_signal` (L449)
-- `core/services/integration_authorization.py` :: `ensure_integration_authorization_tables` (L101)
-- `core/services/integration_authorization.py` :: `is_authorized` (L249)
+- `core/services/integration_authorization.py` :: `ensure_integration_authorization_tables` (L164)
+- `core/services/integration_authorization.py` :: `is_authorized` (L313)
 - `core/services/internal_opposition_signal_tracking.py` :: `build_runtime_internal_opposition_signal_surface` (L73)
 - `core/services/internal_opposition_signal_tracking.py` :: `refresh_runtime_internal_opposition_signal_statuses` (L69)
 - `core/services/internal_opposition_signal_tracking.py` :: `track_runtime_internal_opposition_signals_for_visible_turn` (L61)
@@ -1543,9 +1558,9 @@ Generated from source. 10915/19807 functions/methods documented (55%). The list 
 - `core/services/nerve_registry.py` :: `NerveManifest.to_dict` (L139)
 - `core/services/nerve_registry.py` :: `is_registered` (L313)
 - `core/services/nerve_registry.py` :: `loader` (L704)
-- `core/services/nexus_central_gateway.py` :: `discover` (L184)
-- `core/services/nexus_central_gateway.py` :: `message` (L217)
-- `core/services/nexus_central_gateway.py` :: `read` (L193)
+- `core/services/nexus_central_gateway.py` :: `discover` (L233)
+- `core/services/nexus_central_gateway.py` :: `message` (L266)
+- `core/services/nexus_central_gateway.py` :: `read` (L242)
 - `core/services/nexus_events/catalog.py` :: `EventDef.as_listing` (L36)
 - `core/services/nexus_events/catalog.py` :: `canonical` (L108)
 - `core/services/nexus_events/catalog.py` :: `definition` (L112)
@@ -1561,9 +1576,14 @@ Generated from source. 10915/19807 functions/methods documented (55%). The list 
 - `core/services/nexus_events/subscriptions.py` :: `lifecycle` (L136)
 - `core/services/nexus_events/subscriptions.py` :: `subscription_id` (L69)
 - `core/services/nexus_events/trace.py` :: `trace` (L30)
-- `core/services/nexus_inbox.py` :: `InboxError.as_dict` (L71)
+- `core/services/nexus_inbox.py` :: `InboxError.as_dict` (L89)
 - `core/services/nexus_observability.py` :: `SourceResult.ok` (L62)
-- `core/services/nexus_ops_tests.py` :: `build_operations` (L446)
+- `core/services/nexus_ops_reads.py` :: `build_operations` (L567)
+- `core/services/nexus_ops_tests.py` :: `build_operations` (L454)
+- `core/services/nexus_response_gate.py` :: `mission_control_surface` (L518)
+- `core/services/nexus_review_store.py` :: `create_review` (L61)
+- `core/services/nexus_review_store.py` :: `get_review` (L95)
+- `core/services/nexus_review_store.py` :: `list_reviews` (L80)
 - `core/services/non_visible_lane_execution.py` :: `cheap_lane_execution_truth` (L36)
 - `core/services/non_visible_lane_execution.py` :: `coding_lane_execution_truth` (L419)
 - `core/services/non_visible_lane_execution.py` :: `execute_coding_lane` (L450)
@@ -1825,6 +1845,7 @@ Generated from source. 10915/19807 functions/methods documented (55%). The list 
 - `core/services/repeated_requests.py` :: `counts` (L315)
 - `core/services/repeated_requests.py` :: `ensure_table` (L93)
 - `core/services/repeated_requests.py` :: `mark_asked` (L224)
+- `core/services/repo_change_coordination.py` :: `files_changed_between` (L247)
 - `core/services/research_contract.py` :: `canonicalize_url` (L103)
 - `core/services/research_contract.py` :: `normalize_source` (L120)
 - `core/services/research_evidence_collector.py` :: `collecting_for` (L14)
@@ -2165,9 +2186,9 @@ Generated from source. 10915/19807 functions/methods documented (55%). The list 
 - `core/services/short_ttl_cache.py` :: `ShortTTLCache.get_or_compute` (L32)
 - `core/services/short_ttl_cache.py` :: `ShortTTLCache.invalidate` (L56)
 - `core/services/shutdown_window_daemon.py` :: `build_shutdown_window_surface` (L168)
-- `core/services/side_tasks.py` :: `get` (L851)
-- `core/services/side_tasks.py` :: `list_pending` (L571)
-- `core/services/side_tasks.py` :: `mark_autonomy_exhausted_reported` (L839)
+- `core/services/side_tasks.py` :: `get` (L856)
+- `core/services/side_tasks.py` :: `list_pending` (L576)
+- `core/services/side_tasks.py` :: `mark_autonomy_exhausted_reported` (L844)
 - `core/services/signal_decay_daemon.py` :: `build_signal_decay_surface` (L98)
 - `core/services/signal_decay_daemon.py` :: `get_signal_decay_stats` (L91)
 - `core/services/signal_noise_guard.py` :: `build_bounded_hypothesis_text` (L185)
@@ -2557,7 +2578,7 @@ Generated from source. 10915/19807 functions/methods documented (55%). The list 
 - `scripts/bench_ollama_concurrency.py` :: `main` (L93)
 - `scripts/block_literal_credentials.py` :: `check` (L125)
 - `scripts/block_unattributed_rebase.py` :: `main` (L9)
-- `scripts/block_unattributed_ref_rewrite.py` :: `main` (L310)
+- `scripts/block_unattributed_ref_rewrite.py` :: `main` (L325)
 - `scripts/brain_salience_reset.py` :: `main` (L65)
 - `scripts/cache_break_report.py` :: `main` (L88)
 - `scripts/cache_rate_monitor.py` :: `append_log` (L120)

@@ -1,6 +1,6 @@
 # Codebase API reference
 
-Generated per-package reference for `core/`+`apps/`+`scripts/`. 19807 functions/methods, 55% with docstrings. Undocumented public functions: see [`DOCSTRING_COVERAGE.md`](../DOCSTRING_COVERAGE.md).
+Generated per-package reference for `core/`+`apps/`+`scripts/`. 20067 functions/methods, 55% with docstrings. Undocumented public functions: see [`DOCSTRING_COVERAGE.md`](../DOCSTRING_COVERAGE.md).
 
 **Convention (code ↔ doc):** a module `<pkg>/<mod>.py` is documented on the page for its package (`docs/reference/api/<dotted pkg>[.chunk].md`), section `## \`<pkg>/<mod>.py\``. Each entry links back to the source at `file#Lline`.
 
@@ -31,9 +31,9 @@ Generated per-package reference for `core/`+`apps/`+`scripts/`. 19807 functions/
 - [`core.memory`](core.memory.md)
 - [`core.plugins`](core.plugins.md)
 - [`core.runtime.01`](core.runtime.01.md) — `__init__` … `db_cognitive_utility`
-- [`core.runtime.02`](core.runtime.02.md) — `db_composer_choice` … `db_runtime_misc`
-- [`core.runtime.03`](core.runtime.03.md) — `db_runtime_open_loop_threads` … `settings`
-- [`core.runtime.04`](core.runtime.04.md) — `state_store` … `ws_auth`
+- [`core.runtime.02`](core.runtime.02.md) — `db_composer_choice` … `db_runtime_initiatives`
+- [`core.runtime.03`](core.runtime.03.md) — `db_runtime_misc` … `session_ledger_crypto`
+- [`core.runtime.04`](core.runtime.04.md) — `settings` … `ws_auth`
 - [`core.services.01`](core.services.01.md) — `__init__` … `agent_observation_compressor`
 - [`core.services.02`](core.services.02.md) — `agent_outcomes_log` … `anthropic_sse_emitter`
 - [`core.services.03`](core.services.03.md) — `anthropic_translator` … `autonomous_stream_run`
@@ -47,26 +47,27 @@ Generated per-package reference for `core/`+`apps/`+`scripts/`. 19807 functions/
 - [`core.services.11`](core.services.11.md) — `curiosity_budget` … `desire_daemon`
 - [`core.services.12`](core.services.12.md) — `desk_pacing_capability` … `dream_influence_runtime`
 - [`core.services.13`](core.services.13.md) — `dream_insight_daemon` … `existential_drift`
-- [`core.services.14`](core.services.14.md) — `existential_wonder_daemon` … `gate_memory`
-- [`core.services.15`](core.services.15.md) — `gate_mutation` … `heartbeat_daemon_ticks`
-- [`core.services.16`](core.services.16.md) — `heartbeat_delivery` … `initiative_accumulator`
-- [`core.services.17`](core.services.17.md) — `initiative_queue` … `live_job_events`
-- [`core.services.18`](core.services.18.md) — `live_job_sources` … `memory_recall_engine`
-- [`core.services.19`](core.services.19.md) — `memory_recall_telemetry` … `nexus_central_gateway`
-- [`core.services.20`](core.services.20.md) — `nexus_collaboration` … `outcome_projector`
-- [`core.services.21`](core.services.21.md) — `outreach_composer` … `private_temporal_curiosity_state_tracking`
-- [`core.services.22`](core.services.22.md) — `private_temporal_promotion_signal_tracking` … `prompt_support_signals`
-- [`core.services.23`](core.services.23.md) — `prompt_variant_tracker` … `reflection_cycle_daemon`
-- [`core.services.24`](core.services.24.md) — `reflection_signal_tracking` … `routine_diagnostics`
-- [`core.services.25`](core.services.25.md) — `routine_dispatch` … `runtime_self_model_builder`
-- [`core.services.26`](core.services.26.md) — `runtime_self_model_identity` … `self_review_record_tracking`
-- [`core.services.27`](core.services.27.md) — `self_review_run_tracking` … `share_guard_store`
-- [`core.services.28`](core.services.28.md) — `shared_cache` … `standing_orders_registry`
-- [`core.services.29`](core.services.29.md) — `state_file_retention` … `thought_leak_guard`
-- [`core.services.30`](core.services.30.md) — `thought_stream_daemon` … `unconscious_temperature_field`
-- [`core.services.31`](core.services.31.md) — `unfinished_intent` … `visible_member_prompt`
-- [`core.services.32`](core.services.32.md) — `visible_memory_grounding` … `visible_self_state_summary`
-- [`core.services.33`](core.services.33.md) — `visible_sse_observations` … `world_model_signal_tracking`
+- [`core.services.14`](core.services.14.md) — `existential_wonder_daemon` … `gate_loop`
+- [`core.services.15`](core.services.15.md) — `gate_memory` … `heartbeat_curriculum_cadence`
+- [`core.services.16`](core.services.16.md) — `heartbeat_daemon_ticks` … `inheritance_seed`
+- [`core.services.17`](core.services.17.md) — `initiative_accumulator` … `lifecycle_hooks`
+- [`core.services.18`](core.services.18.md) — `live_job_events` … `memory_pruning_daemon`
+- [`core.services.19`](core.services.19.md) — `memory_recall_engine` … `network_health`
+- [`core.services.20`](core.services.20.md) — `nexus_attention` … `oauth_flow`
+- [`core.services.21`](core.services.21.md) — `oauth_store` … `plan_mode`
+- [`core.services.22`](core.services.22.md) — `plan_proposals` … `prompt_cache_probe`
+- [`core.services.23`](core.services.23.md) — `prompt_contract` … `raw_provider_capture`
+- [`core.services.24`](core.services.24.md) — `read_before_write_guard` … `research_prompt_context`
+- [`core.services.25`](core.services.25.md) — `research_quality` … `runtime_action_outcome_tracking`
+- [`core.services.26`](core.services.26.md) — `runtime_action_registry` … `self_critique_runtime`
+- [`core.services.27`](core.services.27.md) — `self_deception_guard` … `session_milestones`
+- [`core.services.28`](core.services.28.md) — `session_model_pin` … `skill_autosurface`
+- [`core.services.29`](core.services.29.md) — `skill_contract_registry` … `telemetry_gate`
+- [`core.services.30`](core.services.30.md) — `temperament_tendency_signal_tracking` … `tool_result_binding_store`
+- [`core.services.31`](core.services.31.md) — `tool_result_store` … `visible_capability_round`
+- [`core.services.32`](core.services.32.md) — `visible_chat_pragmatics` … `visible_run_recovery_dispatcher`
+- [`core.services.33`](core.services.33.md) — `visible_run_segment_exit` … `wakeup_staleness`
+- [`core.services.34`](core.services.34.md) — `wakeup_ticker` … `world_model_signal_tracking`
 - [`core.services.decision_triggers`](core.services.decision_triggers.md)
 - [`core.services.nexus_events`](core.services.nexus_events.md)
 - [`core.services.prompt_sections.01`](core.services.prompt_sections.01.md) — `__init__` … `visible_capability_truth`

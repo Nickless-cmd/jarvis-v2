@@ -113,15 +113,16 @@ _Block local branch rewrites that can preserve stale actor attribution._
 | function | `_agent_branches_containing` | `(commit)` | Agent branches whose history contains ``commit`` (empty if none). | [src](../../../scripts/block_unattributed_ref_rewrite.py#L82) |
 | function | `_agent_branch_deletion_carries_unintegrated_work` | `(ref)` | Would deleting this agent branch discard work that never reached main? | [src](../../../scripts/block_unattributed_ref_rewrite.py#L93) |
 | function | `_is_agent_branch_merge` | `(commit)` | Is this a merge whose non-first parent is agent-branch work? | [src](../../../scripts/block_unattributed_ref_rewrite.py#L120) |
-| function | `_commit_is_validly_attributed` | `(commit)` | — | [src](../../../scripts/block_unattributed_ref_rewrite.py#L137) |
-| function | `_repo_path` | `()` | Main repository path (the key integration approvals are stored under). | [src](../../../scripts/block_unattributed_ref_rewrite.py#L143) |
-| function | `_integration_is_authorized` | `(commit, old, new, ref)` | Exact-OID approval record, bound to ref and to the approved base. | [src](../../../scripts/block_unattributed_ref_rewrite.py#L154) |
-| function | `_is_on_live_origin_main` | `(commit)` | Is ``commit`` an ancestor of the CURRENT origin/main (live ls-remote)? | [src](../../../scripts/block_unattributed_ref_rewrite.py#L195) |
-| function | `_consume_integrations` | `(commits)` | Single use, ATOMIC: consume every authorizing record or none. | [src](../../../scripts/block_unattributed_ref_rewrite.py#L208) |
-| function | `_authorize_protected_update` | `(old, new, ref, used=…)` | Gate updates of protected refs; unprotected refs always pass. | [src](../../../scripts/block_unattributed_ref_rewrite.py#L230) |
-| function | `_creation_descends_from_origin` | `(new)` | Creating a protected ref must fast-forward the live origin tip (fail closed). | [src](../../../scripts/block_unattributed_ref_rewrite.py#L291) |
-| function | `_is_ancestor` | `(old, new)` | — | [src](../../../scripts/block_unattributed_ref_rewrite.py#L300) |
-| function | `main` | `(argv=…, *, input_text=…)` | — | [src](../../../scripts/block_unattributed_ref_rewrite.py#L310) |
+| function | `_any_registered_agent_commit` | `(oids)` | — | [src](../../../scripts/block_unattributed_ref_rewrite.py#L144) |
+| function | `_commit_is_validly_attributed` | `(commit)` | — | [src](../../../scripts/block_unattributed_ref_rewrite.py#L150) |
+| function | `_repo_path` | `()` | Main repository path (the key integration approvals are stored under). | [src](../../../scripts/block_unattributed_ref_rewrite.py#L156) |
+| function | `_integration_is_authorized` | `(commit, old, new, ref)` | Exact-OID approval record, bound to ref and to the approved base. | [src](../../../scripts/block_unattributed_ref_rewrite.py#L167) |
+| function | `_is_on_live_origin_main` | `(commit)` | Is ``commit`` an ancestor of the CURRENT origin/main (live ls-remote)? | [src](../../../scripts/block_unattributed_ref_rewrite.py#L208) |
+| function | `_consume_integrations` | `(commits)` | Single use, ATOMIC: consume every authorizing record or none. | [src](../../../scripts/block_unattributed_ref_rewrite.py#L221) |
+| function | `_authorize_protected_update` | `(old, new, ref, used=…)` | Gate updates of protected refs; unprotected refs always pass. | [src](../../../scripts/block_unattributed_ref_rewrite.py#L243) |
+| function | `_creation_descends_from_origin` | `(new)` | Creating a protected ref must fast-forward the live origin tip (fail closed). | [src](../../../scripts/block_unattributed_ref_rewrite.py#L306) |
+| function | `_is_ancestor` | `(old, new)` | — | [src](../../../scripts/block_unattributed_ref_rewrite.py#L315) |
+| function | `main` | `(argv=…, *, input_text=…)` | — | [src](../../../scripts/block_unattributed_ref_rewrite.py#L325) |
 
 ## `scripts/brain_salience_reset.py`
 _One-off: cap runaway salience_bumps in Jarvis' brain (memory repair 2026-09-04, R1)._
@@ -428,9 +429,9 @@ _Pre-commit hook: enforces test coverage for core/ code changes._
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| function | `_is_covered` | `(path)` | Check if a file path falls under a directory we enforce tests for. | [src](../../../scripts/enforce_test_coverage.py#L187) |
-| function | `_expected_test_path` | `(staged_path, repo_root=…)` | Given a staged file path like 'core/services/foo.py', | [src](../../../scripts/enforce_test_coverage.py#L192) |
-| function | `main` | `(argv=…)` | Entry point.  Accept optional --repo-root to override REPO_ROOT. | [src](../../../scripts/enforce_test_coverage.py#L218) |
+| function | `_is_covered` | `(path)` | Check if a file path falls under a directory we enforce tests for. | [src](../../../scripts/enforce_test_coverage.py#L194) |
+| function | `_expected_test_path` | `(staged_path, repo_root=…)` | Given a staged file path like 'core/services/foo.py', | [src](../../../scripts/enforce_test_coverage.py#L199) |
+| function | `main` | `(argv=…)` | Entry point.  Accept optional --repo-root to override REPO_ROOT. | [src](../../../scripts/enforce_test_coverage.py#L225) |
 
 ## `scripts/eval_memory_selection.py`
 _Eval-harness for MEMORY.md-udvaelgelsen — maal FOER du retter._

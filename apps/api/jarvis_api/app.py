@@ -1200,7 +1200,30 @@ def create_app() -> FastAPI:
     # mandate, and forwards everything else untouched. `mcp_app` itself (its lifespan) is still the wrapped app.
     from core.services.nexus_events.asgi import EventsLayer
 
-    app.mount("/mcp", EventsLayer(mcp_app))
+    class _McpSlashNormaliser:
+        """`POST /mcp` must behave exactly like `POST /mcp/`.
+
+        WHY THIS EXISTS (3/12-2026, measured)
+        claude.ai's connector posts to the configured URL with the trailing
+        slash stripped. A Starlette ``Mount`` hands the inner app the empty
+        remainder ``""`` for that request, and FastMCP answers only on ``/``,
+        so the call came back ``405 Method Not Allowed`` before any JSON-RPC
+        was parsed. Starlette does not redirect a POST for a mount, so the
+        rewrite belongs here: one path, and nothing else is touched.
+        """
+
+        def __init__(self, inner):
+            self.inner = inner
+
+        async def __call__(self, scope, receive, send):
+            # The mount hands the inner app the FULL path (measured 3/12-2026:
+            # `/mcp` stays `/mcp`), so the comparison is against this mount's
+            # own root_path — not an empty remainder.
+            if scope["type"] == "http" and scope.get("path") == scope.get("root_path"):
+                scope = dict(scope, path=str(scope["root_path"]) + "/")
+            await self.inner(scope, receive, send)
+
+    app.mount("/mcp", _McpSlashNormaliser(EventsLayer(mcp_app)))
     # The narrow, principal-bound surface the private tunnel is pointed at (external Nexus principals only).
     app.mount("/nexus", nexus_app)
 

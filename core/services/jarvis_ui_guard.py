@@ -798,14 +798,15 @@ def _er_pakket_dokument(html: str) -> bool:
     afviser ``<!doctype>``. Målt konsekvens: 2.769 tegn blev til 86, altså en
     tom ``_DEGRADERET`` hvor der var en færdig flade.
 
-    Reglen er derfor: et dokument der bærer doctype eller et ``<html>``-element
-    er pakket, gyldigt og skal stå urørt. Det gør normaliseringen idempotent
-    uden at svække valideringen af et ægte fragment.
+    Reglen (strammet 3/12-2026): kun et dokument der begynder med serverens EGET
+    hoved inkl. CSP er pakket og står urørt. Før gjaldt «starter med doctype
+    eller har <html>» — og det kan en model selv skrive, så et dokument uden CSP
+    slap forbi pakningen med netværk åbent (målt). Et fremmed dokument går nu
+    til ``pak()``, der afviser det, og blokken erklæres død.
     """
-    if not isinstance(html, str):
-        return False
-    hoved = html.lstrip()[:400].lower()
-    return hoved.startswith("<!doctype") or "<html" in hoved[:200]
+    from core.services.widget_dokument import er_vores_pakning
+
+    return er_vores_pakning(html)
 
 
 def _diagnosticér(data: dict, dybde: int = 1) -> tuple[str, list[str]]:

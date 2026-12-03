@@ -508,6 +508,9 @@ CODE_MODE_TOOLS_BASE: frozenset[str] = frozenset({
     # kun fandtes i det ubegraensede saet betoed at de reelt ikke fandtes.
     "pollinations_image", "pollinations_video", "pollinations_video_edit",
     "hf_text_to_video",
+    # Slides (3/12-2026, målt): stod i chat-kernen men IKKE her — et oplæg om
+    # en arkitektur er arbejdsprodukt i code mode lige så meget som et billede.
+    "slides_create",
     # ── Kode-intelligens og beregning (maalt 22/11-2026) ──────────────────
     #
     # `find_usages` og `find_symbol` findes via Serena LSP i

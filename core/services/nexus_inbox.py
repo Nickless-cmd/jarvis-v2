@@ -103,10 +103,40 @@ def _save(data: dict[str, Any]) -> None:
     state_store.save_json_private(STORE, data)  # created 0600 and fails closed: no moment of wider access
 
 
+def is_principal_id(uid: Any) -> bool:
+    """True only for a Nexus principal form: ``jarvis`` or ``external:<name>``.
+
+    Measured 3/12-2026 (external:claude): a stored message carried sender
+    ``1246415163603816499`` — a Discord user id, not a principal. The store
+    cannot verify WHO is calling; it can refuse an id that is not a Nexus
+    identity at all. A channel or user id is never a principal.
+
+    Measured 3/12-2026 (external:chatgpt, principal-form probe): the first
+    version stripped the value before testing it but returned it raw. So
+    ``" external:chatgpt "`` and ``"jarvis\\n"`` passed the check and were
+    STORED with their whitespace, and ``"external:chatgpt extra"`` passed as
+    a principal of its own. A newline in a stored identity field is a
+    formatting injection into every surface that renders senders one per
+    line, and two spellings of one principal break the equality checks that
+    isolate principals from each other. Internal whitespace is now a
+    refusal; surrounding whitespace is normalised away by the caller.
+    """
+    text = str(uid or "").strip()
+    if not text or any(ch.isspace() for ch in text):
+        return False
+    return text == "jarvis" or (text.startswith("external:") and len(text) > len("external:"))
+
+
 def _require(mandate: dict[str, Any] | None, capability: str) -> str:
     if not mandate or capability not in set(mandate.get("capabilities") or ()):
         raise InboxError("not_authorized", f"missing capability {capability}")
-    return str(mandate["principal_id"])
+    # Returner den NORMALISEREDE form. Peer-vejen stripper allerede; da de to
+    # veje skrev samme felt med hver sin normalisering, kunne én principal
+    # stå med to forskellige strenge i lageret.
+    principal = str(mandate.get("principal_id") or "").strip()
+    if not is_principal_id(principal):
+        raise InboxError("not_authorized", f"{principal!r} is not a Nexus principal id")
+    return principal
 
 
 def _clean(name: str, value: Any, limit: int, *, required: bool = False) -> str:

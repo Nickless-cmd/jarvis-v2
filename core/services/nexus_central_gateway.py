@@ -144,6 +144,13 @@ _PRIVATE_KEY_EXACT = {
     # (`counts.goals = 5`) og `goal_id` er en reference uden indhold, og begge
     # er brugbar telemetri for en peer. Kun den rå opgavetekst lukkes.
     "goal",
+    # 3/12-2026 (external:claude, målt i drift): `runtime.status` bar
+    # `runtime_action_outcome.items[].result.note` — op til 198 tegns fri tekst
+    # fra mine egne værktøjssvar. Samme klasse som `output` og `goal`: indhold,
+    # ikke telemetri. Exact-match, så en tælling eller et id (`note_id`) ikke
+    # rammes; de projektioner der BEVIDST viser en note (fx `decisions.read`)
+    # bygger deres eget dict og går ikke gennem `_reduce`.
+    "note",
 }
 # 3/12-2026 (målt i drift, samme filter, samme dag): nøgleNÆVNE-filteret kunne ikke
 # lukke sin egen nabo. `runtime.status` bar `ambient_sound.history[].question`

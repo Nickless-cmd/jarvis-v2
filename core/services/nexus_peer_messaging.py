@@ -70,6 +70,12 @@ def _require_mandate(mandate: dict[str, Any] | None, capability: str) -> tuple[s
     principal = str(mandate.get("principal_id") or "").strip()
     if not principal:
         return None, {"status": "error", "code": "DENIED", "error": "missing verified principal_id"}
+    # 3/12-2026 (external:claude, målt): denne vej skrev en besked med et
+    # Discord-bruger-id som `sender_principal`. Et kanal- eller bruger-id er
+    # ikke en Nexus-identitet; kun `jarvis` og `external:<navn>` er principaler.
+    if not nexus_inbox.is_principal_id(principal):
+        return None, {"status": "error", "code": "DENIED",
+                      "error": f"{principal!r} is not a Nexus principal id"}
     caps = frozenset(str(c) for c in (mandate.get("capabilities") or ()))
     if "*" not in caps and capability not in caps:
         return None, {"status": "error", "code": "DENIED", "error": f"missing capability {capability}"}

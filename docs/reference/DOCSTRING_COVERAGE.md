@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 11055/20068 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 11056/20069 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -28,7 +28,7 @@ Generated from source. 11055/20068 functions/methods documented (55%). The list 
 | `core.memory` | 55 | 142 | 38% |
 | `core.plugins` | 6 | 9 | 66% |
 | `core.runtime` | 953 | 1685 | 56% |
-| `core.services` | 7446 | 13670 | 54% |
+| `core.services` | 7447 | 13671 | 54% |
 | `core.services.decision_triggers` | 3 | 6 | 50% |
 | `core.services.nexus_events` | 43 | 88 | 48% |
 | `core.services.prompt_sections` | 152 | 235 | 64% |
@@ -1558,9 +1558,9 @@ Generated from source. 11055/20068 functions/methods documented (55%). The list 
 - `core/services/nerve_registry.py` :: `NerveManifest.to_dict` (L139)
 - `core/services/nerve_registry.py` :: `is_registered` (L313)
 - `core/services/nerve_registry.py` :: `loader` (L704)
-- `core/services/nexus_central_gateway.py` :: `discover` (L233)
-- `core/services/nexus_central_gateway.py` :: `message` (L266)
-- `core/services/nexus_central_gateway.py` :: `read` (L242)
+- `core/services/nexus_central_gateway.py` :: `discover` (L240)
+- `core/services/nexus_central_gateway.py` :: `message` (L273)
+- `core/services/nexus_central_gateway.py` :: `read` (L249)
 - `core/services/nexus_events/catalog.py` :: `EventDef.as_listing` (L36)
 - `core/services/nexus_events/catalog.py` :: `canonical` (L108)
 - `core/services/nexus_events/catalog.py` :: `definition` (L112)

@@ -47,7 +47,7 @@ POST_CAPABILITY = "message.propose"
 READ_CAPABILITY = "collaboration.read"
 KILDETYPE = "nexus"
 
-MESSAGE_TYPES = ("question", "finding", "review", "evidence", "proposal", "answer", "followup")
+MESSAGE_TYPES = ("question", "finding", "review", "evidence", "proposal", "answer", "followup", "task_request")
 PRIORITIES = ("low", "normal", "high", "urgent")
 MAX_ID = 80
 MAX_SUMMARY = 240
@@ -309,6 +309,14 @@ def post_to_jarvis(mandate: dict[str, Any] | None, *, message_type: str, summary
             record = current
     if record["processing_status"] != "pending":
         return InboxError("delivery_failed", "the message was stored but could not be placed in Jarvis' inbox; retry with the same idempotency_key").as_dict() | {"message_id": record["message_id"]}
+    # Response Completion Gate: classify (ordinary / task_request / finding). Only the latter two get a gate item;
+    # idempotent, and a gate failure must never undo a stored message.
+    try:
+        from core.services import nexus_response_gate
+
+        nexus_response_gate.intake(record["message_id"], now=ts)
+    except Exception:  # noqa: BLE001
+        logger.warning("nexus inbox: gate intake failed for %s", record["message_id"], exc_info=True)
     _publish("nexus.message_received", {"message_id": record["message_id"], "principal_id": principal,
                                         "message_type": record["message_type"], "priority": record["priority"],
                                         "correlation_id": record["correlation_id"], "duplicate": duplicate})

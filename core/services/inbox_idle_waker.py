@@ -723,6 +723,14 @@ def vaek_paa_aabne_poster(*, bruger_id: str) -> dict[str, Any]:
     Returnerer altid `status="ok"` med et tal, også når intet blev gjort: en
     poller må kunne kalde den uden at skelne «intet at gøre» fra «fejl».
     """
+    # Response Completion Gate: genforsøg ulevererede svar, bekræft læsning, promovér køede beslutninger.
+    # Genbruger denne poll i stedet for en ny; fejl her må aldrig standse vækningen.
+    try:
+        from core.services import nexus_response_gate
+
+        nexus_response_gate.reconcile()
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("inbox_idle_waker: response-gate reconcile fejlede: %s", exc)
     try:
         poster = kandidater(bruger_id)
     except Exception as exc:  # noqa: BLE001

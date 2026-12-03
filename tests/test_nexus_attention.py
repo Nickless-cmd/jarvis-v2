@@ -57,12 +57,13 @@ def test_normal_probe_kvittering_vaekker_ikke() -> None:
         _besked(message_type="answer", priority="low")) is False
 
 
-def test_spoergsmaal_vaekker_ogsaa_ved_normal_prioritet() -> None:
-    """Et spørgsmål kræver et svar for at komme videre — det er ikke en status."""
+def test_spoergsmaal_vaekker_ikke_i_sig_selv_ved_normal_prioritet() -> None:
+    """Response Completion Gate (3/12-2026): et almindeligt spørgsmål behandles ved næste naturlige tur.
+    Kun opgaveanmodninger/fund (og eksplicit høj prioritet) vækker."""
     assert nexus_attention.er_opmaerksomhedskraevende(
-        _besked(message_type="question", priority="normal")) is True
+        _besked(message_type="question", priority="normal")) is False
     assert nexus_attention.er_opmaerksomhedskraevende(
-        _besked(message_type="blocked", priority="normal")) is True
+        _besked(message_type="question", priority="high")) is True
 
 
 def test_peer_til_peer_besked_vaekker_mig_ikke() -> None:

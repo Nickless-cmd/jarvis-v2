@@ -58,7 +58,9 @@ VÆKNINGS_PRIORITETER: Final[frozenset[str]] = frozenset({"high", "critical"})
 #:
 #: Et spørgsmål eller et blokeret fund kræver et svar for at komme videre — det
 #: er ikke en statusopdatering. En `answer` eller `followup` gør ikke.
-VÆKNINGS_TYPER: Final[frozenset[str]] = frozenset({"question", "blocked", "critical"})
+VÆKNINGS_TYPER: Final[frozenset[str]] = frozenset({"blocked", "critical"})
+# Response Completion Gate (3/12-2026): et almindeligt `question` er IKKE længere en vækning i sig selv — det
+# behandles ved næste naturlige tur. Kun gate-klasserne (opgaveanmodning, fund) og eksplicit høj prioritet vækker.
 
 #: Beskedtyper der bærer INDHOLD jeg ikke har set, uanset prioritet.
 #:
@@ -74,7 +76,7 @@ VÆKNINGS_TYPER: Final[frozenset[str]] = frozenset({"question", "blocked", "crit
 #: `proposal` eller en `observation` er nyt indhold, og det er den slags en
 #: inaktiv Jarvis skal vækkes af.
 INDHOLDS_TYPER: Final[frozenset[str]] = frozenset(
-    {"finding", "proposal", "observation"}
+    {"finding", "proposal", "observation", "task_request"}
 )
 
 #: Mærkningen der gør eksternt indhold læsbart som data. Teksten er den SAMME

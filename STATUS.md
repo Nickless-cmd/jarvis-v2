@@ -1,3 +1,7 @@
+## 2026-12-03 — Nexus Response Completion Gate: built, tested, NOT yet observed in operation
+
+Implemented in `core/services/nexus_response_gate.py` (see DEVLOG). Tested: succes, failed, paused, blocked, cancelled, rejected, delegation, restart (module reload), unavailable recipient, valid/stale owner session, several owner sessions and ties, no owner session, guest/shared sessions, autonomous activity not moving latest activity, duplicates, reply loops. Not observed: a live run with a real external sender; the owner-notice appearance in the real inbox; prompt injection of queued items into the owner session.
+
 ## 2026-12-03 — Nexus MCP Events: three sequential probes through one standing subscription, all answered without help
 
 **Observed (12:30-12:32 CET):** 3 of 3 probes answered with exactly one correlated receipt each (emitted -> receipt 16.3 s, 50.5 s, 14.9 s), one delivery attempt each (HTTP 200), sequential, same subscription id at start and end, every inbox row owner-unknown with no

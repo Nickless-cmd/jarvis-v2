@@ -284,11 +284,24 @@ def _test_operations() -> dict[str, Operation]:
     return dict(nexus_ops_tests.OPERATIONS)
 
 
+def _workspace_operations() -> dict[str, Operation]:
+    """The §14 isolated-workspace operations, built by their own module.
+
+    Same reason as the other domain modules: it owns the path isolation, the
+    principal-derived root, the closed runner allowlist and the rule that a
+    write is confined to the principal's own directory. The registry only
+    lifts its table in.
+    """
+    from core.services import nexus_ops_workspace
+
+    return dict(nexus_ops_workspace.OPERATIONS)
+
+
 def _build() -> dict[str, Operation]:
     registry: dict[str, Operation] = {}
     for source in (_central_operations(), _implemented_operations(), _repo_operations(),
                    _inbox_operations(), _artifact_operations(), _test_operations(),
-                   _declared_operations()):
+                   _workspace_operations(), _declared_operations()):
         for key, op in source.items():
             if key in registry:
                 raise RuntimeError(f"duplicate Nexus operation id: {key}")

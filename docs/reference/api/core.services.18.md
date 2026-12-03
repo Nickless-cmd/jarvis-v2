@@ -315,21 +315,21 @@ _Autoritativ kapabilitetsklassifikation for MCP-fladen (A2/A3)._
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| class | `CapabilityDenied` | `` | Rejst når principalen ikke har kapabiliteten. Fail-closed. | [src](../../../core/services/mcp_capabilities.py#L223) |
-| function | `_normaliser` | `(role)` | Én normalisering for HELE filen. | [src](../../../core/services/mcp_capabilities.py#L227) |
-| function | `capabilities_for_role` | `(role)` | Kapabiliteter for en rolle. Ukendt eller tom rolle giver INGEN. | [src](../../../core/services/mcp_capabilities.py#L241) |
-| function | `required_for_tool` | `(name)` | (kapabilitet, mutation) for et værktøj — eller None hvis ukendt. | [src](../../../core/services/mcp_capabilities.py#L249) |
-| function | `required_for_operation` | `(operation_id)` | (kapabilitet, mutation) for en gateway-operation — eller None hvis ukendt. | [src](../../../core/services/mcp_capabilities.py#L254) |
-| function | `required_for_resource` | `(uri)` | Kapabilitet for en resource-URI, med template-match for parametre. | [src](../../../core/services/mcp_capabilities.py#L265) |
-| function | `allowed` | `(role, capability)` | Har rollen kapabiliteten? Ukendt rolle → False. | [src](../../../core/services/mcp_capabilities.py#L280) |
-| function | `principal_er_verificeret` | `(rolle, principal_uid)` | Er der en VERIFICERET principal? Kaldes før nogen kapabilitet evalueres. | [src](../../../core/services/mcp_capabilities.py#L289) |
-| function | `maa_laese_session` | `(rolle, principal_uid, ejer_uid)` | Må principalen læse DENNE samtale? Returnerer (tilladt, grund). | [src](../../../core/services/mcp_capabilities.py#L332) |
-| function | `maa_soege_i_samtaler` | `(rolle)` | Må principalen søge på tværs af samtaler? | [src](../../../core/services/mcp_capabilities.py#L365) |
-| function | `_ekstern_afgoerelse` | `(rolle, principal_uid, kapabilitet, maal)` | Er principalen ekstern? Så afgør MANDATET, ikke rollen. | [src](../../../core/services/mcp_capabilities.py#L378) |
-| function | `_afgoer` | `(role, principal_uid, krav, maal, *, kind)` | Den fælles afgørelse for et værktøj OG en gateway-operation. | [src](../../../core/services/mcp_capabilities.py#L421) |
-| function | `authorize_tool` | `(role, name, principal_uid=…)` | Afgør om et værktøjskald må fortsætte. Returnerer (tilladt, grund). | [src](../../../core/services/mcp_capabilities.py#L448) |
-| function | `authorize_operation` | `(role, operation_id, principal_uid=…)` | Afgør om en gateway-operation må udføres. Returnerer (tilladt, grund). | [src](../../../core/services/mcp_capabilities.py#L465) |
-| function | `authorize_resource` | `(role, uri, principal_uid=…)` | Afgør om en resource-læsning må fortsætte. Returnerer (tilladt, grund). | [src](../../../core/services/mcp_capabilities.py#L481) |
+| class | `CapabilityDenied` | `` | Rejst når principalen ikke har kapabiliteten. Fail-closed. | [src](../../../core/services/mcp_capabilities.py#L236) |
+| function | `_normaliser` | `(role)` | Én normalisering for HELE filen. | [src](../../../core/services/mcp_capabilities.py#L240) |
+| function | `capabilities_for_role` | `(role)` | Kapabiliteter for en rolle. Ukendt eller tom rolle giver INGEN. | [src](../../../core/services/mcp_capabilities.py#L254) |
+| function | `required_for_tool` | `(name)` | (kapabilitet, mutation) for et værktøj — eller None hvis ukendt. | [src](../../../core/services/mcp_capabilities.py#L262) |
+| function | `required_for_operation` | `(operation_id)` | (kapabilitet, mutation) for en gateway-operation — eller None hvis ukendt. | [src](../../../core/services/mcp_capabilities.py#L267) |
+| function | `required_for_resource` | `(uri)` | Kapabilitet for en resource-URI, med template-match for parametre. | [src](../../../core/services/mcp_capabilities.py#L278) |
+| function | `allowed` | `(role, capability)` | Har rollen kapabiliteten? Ukendt rolle → False. | [src](../../../core/services/mcp_capabilities.py#L293) |
+| function | `principal_er_verificeret` | `(rolle, principal_uid)` | Er der en VERIFICERET principal? Kaldes før nogen kapabilitet evalueres. | [src](../../../core/services/mcp_capabilities.py#L302) |
+| function | `maa_laese_session` | `(rolle, principal_uid, ejer_uid)` | Må principalen læse DENNE samtale? Returnerer (tilladt, grund). | [src](../../../core/services/mcp_capabilities.py#L345) |
+| function | `maa_soege_i_samtaler` | `(rolle)` | Må principalen søge på tværs af samtaler? | [src](../../../core/services/mcp_capabilities.py#L378) |
+| function | `_ekstern_afgoerelse` | `(rolle, principal_uid, kapabilitet, maal)` | Er principalen ekstern? Så afgør MANDATET, ikke rollen. | [src](../../../core/services/mcp_capabilities.py#L391) |
+| function | `_afgoer` | `(role, principal_uid, krav, maal, *, kind)` | Den fælles afgørelse for et værktøj OG en gateway-operation. | [src](../../../core/services/mcp_capabilities.py#L434) |
+| function | `authorize_tool` | `(role, name, principal_uid=…)` | Afgør om et værktøjskald må fortsætte. Returnerer (tilladt, grund). | [src](../../../core/services/mcp_capabilities.py#L461) |
+| function | `authorize_operation` | `(role, operation_id, principal_uid=…)` | Afgør om en gateway-operation må udføres. Returnerer (tilladt, grund). | [src](../../../core/services/mcp_capabilities.py#L478) |
+| function | `authorize_resource` | `(role, uri, principal_uid=…)` | Afgør om en resource-læsning må fortsætte. Returnerer (tilladt, grund). | [src](../../../core/services/mcp_capabilities.py#L494) |
 
 ## `core/services/mcp_catalog.py`
 _Kurateret katalog over vedligeholdte MCP-reference-servere._

@@ -178,6 +178,19 @@ OPERATION_CAPABILITIES: Final[dict[str, tuple[str, bool]]] = {
     "test.artifact": ("nexus.test.read", False),
     "test.history": ("nexus.test.read", False),
     "test.cancel": ("nexus.test.cancel", True),
+    # §14 Isolated Workspace. One capability per object boundary: read and
+    # write are separate grants, so a principal that may inspect its own
+    # workspace cannot also modify it. `run` is its own capability because it
+    # starts a process even though the runner allowlist is closed.
+    "workspace.create": ("nexus.workspace.write", True),
+    "workspace.list": ("nexus.workspace.read", False),
+    "workspace.read": ("nexus.workspace.read", False),
+    "workspace.write": ("nexus.workspace.write", True),
+    "workspace.delete": ("nexus.workspace.write", True),
+    "workspace.report": ("nexus.workspace.write", True),
+    "workspace.patch_proposal": ("nexus.workspace.write", True),
+    "workspace.run": ("nexus.workspace.run", True),
+    "workspace.snapshot": ("nexus.workspace.snapshot", True),
 }
 
 # ── resource → kapabilitet ───────────────────────────────────────────────

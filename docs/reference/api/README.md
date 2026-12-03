@@ -1,6 +1,6 @@
 # Codebase API reference
 
-Generated per-package reference for `core/`+`apps/`+`scripts/`. 19807 functions/methods, 55% with docstrings. Undocumented public functions: see [`DOCSTRING_COVERAGE.md`](../DOCSTRING_COVERAGE.md).
+Generated per-package reference for `core/`+`apps/`+`scripts/`. 19843 functions/methods, 55% with docstrings. Undocumented public functions: see [`DOCSTRING_COVERAGE.md`](../DOCSTRING_COVERAGE.md).
 
 **Convention (code ↔ doc):** a module `<pkg>/<mod>.py` is documented on the page for its package (`docs/reference/api/<dotted pkg>[.chunk].md`), section `## \`<pkg>/<mod>.py\``. Each entry links back to the source at `file#Lline`.
 
@@ -53,20 +53,20 @@ Generated per-package reference for `core/`+`apps/`+`scripts/`. 19807 functions/
 - [`core.services.17`](core.services.17.md) — `initiative_queue` … `live_job_events`
 - [`core.services.18`](core.services.18.md) — `live_job_sources` … `memory_recall_engine`
 - [`core.services.19`](core.services.19.md) — `memory_recall_telemetry` … `nexus_central_gateway`
-- [`core.services.20`](core.services.20.md) — `nexus_collaboration` … `outcome_projector`
-- [`core.services.21`](core.services.21.md) — `outreach_composer` … `private_temporal_curiosity_state_tracking`
-- [`core.services.22`](core.services.22.md) — `private_temporal_promotion_signal_tracking` … `prompt_support_signals`
-- [`core.services.23`](core.services.23.md) — `prompt_variant_tracker` … `reflection_cycle_daemon`
-- [`core.services.24`](core.services.24.md) — `reflection_signal_tracking` … `routine_diagnostics`
-- [`core.services.25`](core.services.25.md) — `routine_dispatch` … `runtime_self_model_builder`
-- [`core.services.26`](core.services.26.md) — `runtime_self_model_identity` … `self_review_record_tracking`
-- [`core.services.27`](core.services.27.md) — `self_review_run_tracking` … `share_guard_store`
-- [`core.services.28`](core.services.28.md) — `shared_cache` … `standing_orders_registry`
-- [`core.services.29`](core.services.29.md) — `state_file_retention` … `thought_leak_guard`
-- [`core.services.30`](core.services.30.md) — `thought_stream_daemon` … `unconscious_temperature_field`
-- [`core.services.31`](core.services.31.md) — `unfinished_intent` … `visible_member_prompt`
-- [`core.services.32`](core.services.32.md) — `visible_memory_grounding` … `visible_self_state_summary`
-- [`core.services.33`](core.services.33.md) — `visible_sse_observations` … `world_model_signal_tracking`
+- [`core.services.20`](core.services.20.md) — `nexus_collaboration` … `outcome_payload_trim`
+- [`core.services.21`](core.services.21.md) — `outcome_projector` … `private_state_snapshot_tracking`
+- [`core.services.22`](core.services.22.md) — `private_temporal_curiosity_state_tracking` … `prompt_section_stale_cache`
+- [`core.services.23`](core.services.23.md) — `prompt_support_signals` … `recursion_guard`
+- [`core.services.24`](core.services.24.md) — `reflection_cycle_daemon` … `routine_delivery`
+- [`core.services.25`](core.services.25.md) — `routine_diagnostics` … `runtime_self_model_boundary`
+- [`core.services.26`](core.services.26.md) — `runtime_self_model_builder` … `self_review_outcome_tracking`
+- [`core.services.27`](core.services.27.md) — `self_review_record_tracking` … `shadow_scan_daemon`
+- [`core.services.28`](core.services.28.md) — `share_guard_store` … `staged_edits`
+- [`core.services.29`](core.services.29.md) — `standing_orders_registry` … `thought_action_proposal_daemon`
+- [`core.services.30`](core.services.30.md) — `thought_leak_guard` … `unconscious_modulation`
+- [`core.services.31`](core.services.31.md) — `unconscious_temperature_field` … `visible_lifecycle_stream`
+- [`core.services.32`](core.services.32.md) — `visible_member_prompt` … `visible_runs_watchdog`
+- [`core.services.33`](core.services.33.md) — `visible_self_state_summary` … `world_model_signal_tracking`
 - [`core.services.decision_triggers`](core.services.decision_triggers.md)
 - [`core.services.nexus_events`](core.services.nexus_events.md)
 - [`core.services.prompt_sections.01`](core.services.prompt_sections.01.md) — `__init__` … `visible_capability_truth`

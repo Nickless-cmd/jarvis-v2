@@ -22,8 +22,11 @@ Jarvis-API'et (det lytter kun på loopback).
 from __future__ import annotations
 
 import time
+from functools import lru_cache
 
 from fastapi import APIRouter
+
+from core.context.compact_ground_truth import get_current_git_sha
 
 router = APIRouter()
 
@@ -42,6 +45,15 @@ def _format_uptime(seconds: float) -> str:
         return f"{h}h {m}m" if m else f"{h}h"
     d, h = divmod(h, 24)
     return f"{d}d {h}h" if h else f"{d}d"
+
+
+@lru_cache(maxsize=1)
+def _running_commit() -> str:
+    """Commit-SHA læst én gang (første kald). Kun til den rige /status."""
+    try:
+        return get_current_git_sha() or ""
+    except Exception:  # /status maa ikke fejle paa git — tom SHA er et gyldigt svar
+        return ""
 
 
 def _daemon_count() -> int:
@@ -72,6 +84,7 @@ def status() -> dict:
         "uptime": _format_uptime(uptime_seconds),
         "daemons": _daemon_count(),
         "model": _visible_model_label(),
+        "commit": _running_commit(),
     }
 
 

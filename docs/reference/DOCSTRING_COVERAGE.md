@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 11074/20097 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 11076/20099 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -8,7 +8,7 @@ Generated from source. 11074/20097 functions/methods documented (55%). The list 
 |---|---|---|---|
 | `apps.api.jarvis_api` | 63 | 75 | 84% |
 | `apps.api.jarvis_api.middleware` | 15 | 26 | 57% |
-| `apps.api.jarvis_api.routes` | 777 | 1102 | 70% |
+| `apps.api.jarvis_api.routes` | 779 | 1104 | 70% |
 | `apps.api.jarvis_api.schemas` | 0 | 0 | 0% |
 | `apps.central_cli.central_cli` | 70 | 172 | 40% |
 | `apps.desktop` | 6 | 7 | 85% |
@@ -123,7 +123,7 @@ Generated from source. 11074/20097 functions/methods documented (55%). The list 
 - `apps/api/jarvis_api/routes/github.py` :: `github_ci` (L46)
 - `apps/api/jarvis_api/routes/github.py` :: `github_create_pr` (L54)
 - `apps/api/jarvis_api/routes/github.py` :: `github_prs` (L39)
-- `apps/api/jarvis_api/routes/health.py` :: `health` (L10)
+- `apps/api/jarvis_api/routes/health.py` :: `health` (L22)
 - `apps/api/jarvis_api/routes/interlanguage_blind.py` :: `confusion` (L240)
 - `apps/api/jarvis_api/routes/interlanguage_blind.py` :: `finish_session` (L232)
 - `apps/api/jarvis_api/routes/interlanguage_blind.py` :: `progress` (L222)

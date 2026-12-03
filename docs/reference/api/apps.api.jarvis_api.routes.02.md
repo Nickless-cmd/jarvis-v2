@@ -325,7 +325,8 @@ _Direct Desk adapter for existing GitHub PR/CI tool handlers._
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| function | `health` | `()` | — | [src](../../../apps/api/jarvis_api/routes/health.py#L10) |
+| function | `_running_commit` | `()` | Commit-SHA læst én gang (første kald) — undgår subprocess per poll. | [src](../../../apps/api/jarvis_api/routes/health.py#L13) |
+| function | `health` | `()` | — | [src](../../../apps/api/jarvis_api/routes/health.py#L22) |
 
 ## `apps/api/jarvis_api/routes/interlanguage_blind.py`
 _Interlanguage validation — Bjørn blind dommer UI route._

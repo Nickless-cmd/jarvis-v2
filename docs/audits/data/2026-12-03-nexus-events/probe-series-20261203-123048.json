@@ -1,0 +1,182 @@
+{
+  "kind": "nexus-probe-series",
+  "started_at": 1796297448.6291904,
+  "timeout_s": 3900.0,
+  "correlation_ids": [
+    "probe-serie-20261203-123048-1",
+    "probe-serie-20261203-123048-2",
+    "probe-serie-20261203-123048-3"
+  ],
+  "probes": [
+    {
+      "correlation_id": "probe-serie-20261203-123048-1",
+      "event_id": "evt_b406de5be0d26d5be13bdb4d",
+      "subscription_id": "sub_8874ad7a6b19c007a4b796dc4ca18c22",
+      "delivery": {
+        "state": "delivered",
+        "attempts": 1,
+        "http_status": 200,
+        "last_error": ""
+      },
+      "emitted_at": 1796297453.8131373,
+      "accepted_at": 1796297455.7263372,
+      "received_at": 1796297470.145628,
+      "receipts": [
+        {
+          "message_id": "nxm_30b33b478a2e4170a146",
+          "received_at": 1796297470.145628,
+          "reply_to": "probe_probe-serie-20261203-123048-1",
+          "idempotency_key": "kvittering-probe-serie-20261203-123048-1",
+          "thread_id": "thr_30b33b478a2e4170a146",
+          "message_type": "answer",
+          "sender": "external:chatgpt",
+          "processing_status": "pending"
+        }
+      ],
+      "receipt_count": 1,
+      "inbox_row": {
+        "kildetype": "nexus",
+        "verificeret_ejer": "ukendt",
+        "kraever_handling": false,
+        "importance": "normal",
+        "status": "aaben",
+        "can_start_a_run": false
+      },
+      "latency_s": {
+        "emitted_to_accepted": 1.913,
+        "accepted_to_received": 14.419,
+        "emitted_to_received": 16.332
+      },
+      "emit_result": {
+        "correlation_id": "probe-serie-20261203-123048-1",
+        "status": "queued",
+        "event_id": "evt_b406de5be0d26d5be13bdb4d",
+        "matched": 1,
+        "queued": 1,
+        "traced": true
+      },
+      "outcome": "answered",
+      "began_at": 1796297453.629525,
+      "resolved_at": 1796297478.8364592,
+      "duplicate_receipts": false
+    },
+    {
+      "correlation_id": "probe-serie-20261203-123048-2",
+      "event_id": "evt_dcb8589dc27aab1aa2b2a8a9",
+      "subscription_id": "sub_8874ad7a6b19c007a4b796dc4ca18c22",
+      "delivery": {
+        "state": "delivered",
+        "attempts": 1,
+        "http_status": 200,
+        "last_error": ""
+      },
+      "emitted_at": 1796297478.8578377,
+      "accepted_at": 1796297481.3931732,
+      "received_at": 1796297529.3147876,
+      "receipts": [
+        {
+          "message_id": "nxm_9e46493307d142bcacb8",
+          "received_at": 1796297529.3147876,
+          "reply_to": "probe_probe-serie-20261203-123048-2",
+          "idempotency_key": "kvittering-probe-serie-20261203-123048-2",
+          "thread_id": "thr_9e46493307d142bcacb8",
+          "message_type": "answer",
+          "sender": "external:chatgpt",
+          "processing_status": "pending"
+        }
+      ],
+      "receipt_count": 1,
+      "inbox_row": {
+        "kildetype": "nexus",
+        "verificeret_ejer": "ukendt",
+        "kraever_handling": false,
+        "importance": "normal",
+        "status": "aaben",
+        "can_start_a_run": false
+      },
+      "latency_s": {
+        "emitted_to_accepted": 2.535,
+        "accepted_to_received": 47.922,
+        "emitted_to_received": 50.457
+      },
+      "emit_result": {
+        "correlation_id": "probe-serie-20261203-123048-2",
+        "status": "queued",
+        "event_id": "evt_dcb8589dc27aab1aa2b2a8a9",
+        "matched": 1,
+        "queued": 1,
+        "traced": true
+      },
+      "outcome": "answered",
+      "began_at": 1796297478.8364954,
+      "resolved_at": 1796297538.8796554,
+      "duplicate_receipts": false
+    },
+    {
+      "correlation_id": "probe-serie-20261203-123048-3",
+      "event_id": "evt_084e32488f2a7f45a6b4c7ae",
+      "subscription_id": "sub_8874ad7a6b19c007a4b796dc4ca18c22",
+      "delivery": {
+        "state": "delivered",
+        "attempts": 1,
+        "http_status": 200,
+        "last_error": ""
+      },
+      "emitted_at": 1796297539.1338162,
+      "accepted_at": 1796297542.132413,
+      "received_at": 1796297554.002471,
+      "receipts": [
+        {
+          "message_id": "nxm_73893ce23d00444b81dc",
+          "received_at": 1796297554.002471,
+          "reply_to": "probe_probe-serie-20261203-123048-3",
+          "idempotency_key": "kvittering-probe-serie-20261203-123048-3",
+          "thread_id": "thr_73893ce23d00444b81dc",
+          "message_type": "answer",
+          "sender": "external:chatgpt",
+          "processing_status": "pending"
+        }
+      ],
+      "receipt_count": 1,
+      "inbox_row": {
+        "kildetype": "nexus",
+        "verificeret_ejer": "ukendt",
+        "kraever_handling": false,
+        "importance": "normal",
+        "status": "aaben",
+        "can_start_a_run": false
+      },
+      "latency_s": {
+        "emitted_to_accepted": 2.999,
+        "accepted_to_received": 11.87,
+        "emitted_to_received": 14.869
+      },
+      "emit_result": {
+        "correlation_id": "probe-serie-20261203-123048-3",
+        "status": "queued",
+        "event_id": "evt_084e32488f2a7f45a6b4c7ae",
+        "matched": 1,
+        "queued": 1,
+        "traced": true
+      },
+      "outcome": "answered",
+      "began_at": 1796297538.8797061,
+      "resolved_at": 1796297559.162203,
+      "duplicate_receipts": false
+    }
+  ],
+  "gate": {
+    "result": "open",
+    "subscriptions_at_start": [
+      "sub_8874ad7a6b19c007a4b796dc4ca18c22"
+    ],
+    "opened_at": 1796297453.6294827
+  },
+  "subscriptions_at_end": [
+    "sub_8874ad7a6b19c007a4b796dc4ca18c22"
+  ],
+  "subscription_survived": true,
+  "sequential": true,
+  "answered": 3,
+  "finished_at": 1796297559.1623209
+}

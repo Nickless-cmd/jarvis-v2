@@ -79,6 +79,34 @@ def _is_integration_commit(commit: str, ref: str | None = None) -> bool:
     )
 
 
+def _agent_branches_containing(commit: str) -> tuple[str, ...]:
+    """Agent branches whose history contains ``commit`` (empty if none)."""
+    result = _git(
+        ["for-each-ref", "--contains", commit, "--format=%(refname)",
+         "refs/heads/agent/"]
+    )
+    if result.returncode != 0:
+        raise RuntimeError(result.stderr.strip() or "git for-each-ref failed")
+    return tuple(result.stdout.split())
+
+
+def _is_agent_branch_merge(commit: str) -> bool:
+    """Is this a merge whose non-first parent is agent-branch work?
+
+    Measured 3/12-2026: the gate recognised an integration only by its message
+    (subject ``Integrate agent work`` or the ``policy:integration-approved``
+    trailer).  A merge of ``agent/<asg>`` committed with an ordinary subject
+    therefore passed as plain attributed work, and main took agent code with
+    no approval record behind it.  The form of the commit - a second parent
+    reachable from an agent branch - is not something the committer chooses,
+    so it is the anchor the message could not be.
+    """
+    parents = _git(["rev-list", "--parents", "-n", "1", commit]).stdout.split()[1:]
+    if len(parents) < 2:
+        return False
+    return any(_agent_branches_containing(parent) for parent in parents[1:])
+
+
 def _commit_is_validly_attributed(commit: str) -> bool:
     from core.services.commit_attribution import validate_commit_message
 
@@ -185,8 +213,17 @@ def _authorize_protected_update(
     if ref not in PROTECTED_REFS:
         return True
     try:
-        for commit in _commits_entering(old, new):
-            if _is_integration_commit(commit, ref):
+        commits = _commits_entering(old, new)
+        # An integration is recognised by its FORM as well as its message: a
+        # merge whose second parent is agent-branch work, or (below) agent
+        # work entering with no integration commit in front of it.
+        integration = {
+            commit: _is_integration_commit(commit, ref) or _is_agent_branch_merge(commit)
+            for commit in commits
+        }
+        has_integration = any(integration.values())
+        for commit in commits:
+            if integration[commit]:
                 if not _integration_is_authorized(commit, old, new, ref):
                     print(
                         f"integration authorization: no approval record for {commit} "
@@ -196,6 +233,18 @@ def _authorize_protected_update(
                     return False
                 if used is not None:
                     used.append((commit, ref))
+            elif not has_integration and _agent_branches_containing(commit):
+                # Fast-forward of an agent branch straight onto the protected
+                # ref: no integration commit carries the approval, so there is
+                # nothing to authorize against.  Measured 3/12-2026 - the
+                # message-based test let exactly this shape through.
+                print(
+                    f"integration authorization: {commit} enters {ref} from an "
+                    "agent branch with no integration commit in front of it; "
+                    "request integration through the approval flow",
+                    file=sys.stderr,
+                )
+                return False
             elif not (
                 _commit_is_validly_attributed(commit)
                 or _is_on_live_origin_main(commit)

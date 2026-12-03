@@ -43,10 +43,10 @@ _Install or verify the required commit-attribution Git hooks._
 |---|---|---|---|---|
 | function | `_hook_path` | `(repo, hook)` | — | [src](../../../scripts/install_git_hooks.py#L23) |
 | function | `check_installation` | `(repo)` | Return one error for every missing or inactive required hook. | [src](../../../scripts/install_git_hooks.py#L36) |
-| function | `_local_hooks_path_values` | `(repo)` | — | [src](../../../scripts/install_git_hooks.py#L78) |
-| function | `_is_default_hooks_path` | `(repo, configured)` | — | [src](../../../scripts/install_git_hooks.py#L93) |
-| function | `install` | `(repo)` | — | [src](../../../scripts/install_git_hooks.py#L115) |
-| function | `main` | `(argv=…)` | — | [src](../../../scripts/install_git_hooks.py#L179) |
+| function | `_local_hooks_path_values` | `(repo)` | — | [src](../../../scripts/install_git_hooks.py#L96) |
+| function | `_is_default_hooks_path` | `(repo, configured)` | — | [src](../../../scripts/install_git_hooks.py#L111) |
+| function | `install` | `(repo)` | — | [src](../../../scripts/install_git_hooks.py#L133) |
+| function | `main` | `(argv=…)` | — | [src](../../../scripts/install_git_hooks.py#L197) |
 
 ## `scripts/install_system_deps.py`
 _Install or verify the HOST packages Jarvis' own tools require._

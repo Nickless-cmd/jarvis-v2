@@ -321,6 +321,60 @@ def test_abort_after_prepared_keeps_consumption_final(world, env, tmp_path):
     assert main_oid(b, env) == base
 
 
+# ---------------------------------------------------------------------------
+# Agent-branch work must not reach the protected ref without a record,
+# whatever the commit message says (measured 3/12-2026).
+# ---------------------------------------------------------------------------
+
+def _agent_branch(b, env, base, name="agent/asg-test"):
+    """One attributed commit on ``refs/heads/agent/<asg>``, branched off base."""
+    esc = {**env, "JARVIS_ATTRIBUTED_REWRITE": "1"}
+    git(b, esc, "checkout", "-B", "agentwork", base)
+    git(b, esc, "commit", "--allow-empty", "-m", "agent change" + ATTRIBUTION)
+    tip = git(b, esc, "rev-parse", "HEAD").stdout.strip()
+    git(b, esc, "branch", "-f", name, tip)
+    return tip
+
+
+def _merge_agent_branch(b, env, base, tip, subject):
+    """A real merge commit with an ORDINARY subject and valid attribution."""
+    esc = {**env, "JARVIS_ATTRIBUTED_REWRITE": "1"}
+    git(b, esc, "checkout", "-B", "mergeholder", base)
+    git(b, esc, "merge", "--no-ff", "-m", subject + ATTRIBUTION, tip)
+    return git(b, esc, "rev-parse", "HEAD").stdout.strip()
+
+
+def test_merge_of_agent_branch_without_record_is_rejected(world, env):
+    """The measured hole: an ordinary subject hid an agent-branch merge."""
+    b, base, *_ = world
+    tip = _agent_branch(b, env, base)
+    merged = _merge_agent_branch(b, env, base, tip, "merge: commit-ejerskab i delt arbejdstrae")
+    r = git(b, env, "update-ref", "refs/heads/main", merged, check=False)
+    assert r.returncode != 0, "hook allowed an agent-branch merge with no record"
+    assert "no approval record" in r.stderr, r.stderr
+    assert main_oid(b, env) == base
+
+
+def test_fast_forward_onto_agent_branch_without_record_is_rejected(world, env):
+    b, base, *_ = world
+    tip = _agent_branch(b, env, base)
+    r = git(b, env, "update-ref", "refs/heads/main", tip, check=False)
+    assert r.returncode != 0, "hook allowed a raw fast-forward of an agent branch"
+    assert "agent branch" in r.stderr, r.stderr
+    assert main_oid(b, env) == base
+
+
+def test_merge_of_agent_branch_with_record_is_allowed(world, env):
+    """The legitimate path must keep working: same shape, record present."""
+    b, base, *_ = world
+    tip = _agent_branch(b, env, base)
+    merged = _merge_agent_branch(b, env, base, tip, "merge: agent-arbejde")
+    _record(b, env, merged, base)
+    r = git(b, env, "update-ref", "refs/heads/main", merged, check=False)
+    assert r.returncode == 0, r.stderr
+    assert main_oid(b, env) == merged
+
+
 def test_successful_update_delivers_committed(world, env, tmp_path):
     b, base, _bad, _good, integ = world
     log = _install_logging_wrapper(b, tmp_path, tmp_path / "never")

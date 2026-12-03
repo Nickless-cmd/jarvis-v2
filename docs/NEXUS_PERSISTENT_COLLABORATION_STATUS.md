@@ -245,3 +245,13 @@ about the same probe (`probe-foerste-vaekning-20261203-070353`, event `evt_b263e
 (about 12 s from production to a running conversation).
 **Evidence class:** the wake is confirmed by the OWNER observing his conversation, not by our own system; `trace` still (correctly) reports `woken: unknown`, because nothing on our side can observe it.
 **Still NOT proven:** the return path Dot -> Nexus (the reply went to the chat, not through `nexus_inbox_post`), so no correlated message reached Jarvis' inbox and `answered` is still false; and whether a subscription survives several probes (this one was paused after one on purpose).
+
+## 16. Test 1 and 2 (autonomous response under a standing mandate, and persistence): the series runner
+
+`core/services/nexus_events/probe_series.py` + `scripts/nexus_probe_series.py`. Three probes with separate correlation ids go through ONE subscription, strictly one at a time: the next is emitted only when the previous was answered
+or has reached its documented timeout (300 s by default). The runner never talks to the conversation, resets, retries or hides anything, and never touches the subscription; it starts only when a live subscription exists AND the owner has opened the gate file
+(`~/.jarvis-v2/nexus/probe-series.go`, "the conversation confirmed the subscription"). It records per probe: event id, subscription id, emit time, accepted-webhook time and HTTP status, delivery attempts, each receipt (message id, received time,
+`reply_to`, the idempotency key the sender really used, thread), the receipt count (a second receipt is flagged as a duplicate), the inbox row's authority (owner, demands-action, importance) and whether its kind can start a run, and the latencies.
+
+**What this acceptance does and does not show.** It shows *automatic response under a standing mandate*: a subscription the owner's Work conversation holds, a probe produced by an owner tool, and a receipt sent under the conversation's standing instruction.
+It does NOT show *independent initiative from the Central* (Jarvis deciding by himself to send a message); that is tested separately. The probe producer here is still an owner tool.

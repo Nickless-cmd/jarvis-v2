@@ -253,3 +253,10 @@ def test_unfinished_messages_count_toward_the_unprocessed_ceiling(nexus, monkeyp
         with pytest.raises(Died):
             post(idempotency_key="a", summary="a")
     assert post(idempotency_key="b", summary="b")["code"] == "inbox_full"
+
+
+def test_the_senders_own_idempotency_key_is_kept_in_the_index_so_a_series_can_show_what_was_really_used(nexus):
+    out = post(idempotency_key="kvittering-probe-1")
+    record = state_store.load_json("nexus_messages", {})[out["message_id"]]
+    assert record["idempotency_key"] == "kvittering-probe-1"
+    assert nexus_inbox.status(mandate(), out["message_id"]).get("idempotency_key") is None   # and it is not echoed to the caller

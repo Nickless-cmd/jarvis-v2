@@ -1,6 +1,6 @@
 # Codebase API reference
 
-Generated per-package reference for `core/`+`apps/`+`scripts/`. 19628 functions/methods, 55% with docstrings. Undocumented public functions: see [`DOCSTRING_COVERAGE.md`](../DOCSTRING_COVERAGE.md).
+Generated per-package reference for `core/`+`apps/`+`scripts/`. 19634 functions/methods, 55% with docstrings. Undocumented public functions: see [`DOCSTRING_COVERAGE.md`](../DOCSTRING_COVERAGE.md).
 
 **Convention (code ↔ doc):** a module `<pkg>/<mod>.py` is documented on the page for its package (`docs/reference/api/<dotted pkg>[.chunk].md`), section `## \`<pkg>/<mod>.py\``. Each entry links back to the source at `file#Lline`.
 
@@ -87,8 +87,8 @@ Generated per-package reference for `core/`+`apps/`+`scripts/`. 19628 functions/
 - [`core.util`](core.util.md)
 - [`scripts.01`](scripts.01.md) — `__init__` … `god_file_map`
 - [`scripts.02`](scripts.02.md) — `hollow_verify` … `migrate_routine_identities`
-- [`scripts.03`](scripts.03.md) — `migrer_filer_per_bruger` … `think_language_ab`
-- [`scripts.04`](scripts.04.md) — `tool_latency_report` … `verify_vagt_graenser`
+- [`scripts.03`](scripts.03.md) — `migrer_filer_per_bruger` … `tag_untagged_skills`
+- [`scripts.04`](scripts.04.md) — `think_language_ab` … `verify_vagt_graenser`
 - [`scripts.acceptance`](scripts.acceptance.md)
 - [`scripts.diagnostics`](scripts.diagnostics.md)
 - [`scripts.pipelines`](scripts.pipelines.md)

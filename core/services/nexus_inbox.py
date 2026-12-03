@@ -224,6 +224,9 @@ def post_to_jarvis(mandate: dict[str, Any] | None, *, message_type: str, summary
                       "assignment_id": fields["assignment_id"], "evidence_refs": fields["evidence_refs"],
                       "reply_to": fields["reply_to"], "correlation_id": fields["correlation_id"], "created_at": ts,
                       "processing_status": "registering", "response_refs": [], "idem": key, "content_hash": content,
+                      # The principal's OWN idempotency key, kept so a delivery series can show which key the sender really used
+                      # (the index holds only a hash otherwise). An identifier the sender chose, not a secret; the index is 0600.
+                      "idempotency_key": fields["idempotency_key"],
                       "body_path": str(_root() / f"{message_id}.md"), "body_bytes": 0}
             duplicate = False
             data[message_id] = record

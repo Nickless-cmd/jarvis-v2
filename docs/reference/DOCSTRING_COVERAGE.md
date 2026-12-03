@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 10828/19628 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 10831/19634 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -30,7 +30,7 @@ Generated from source. 10828/19628 functions/methods documented (55%). The list 
 | `core.runtime` | 950 | 1669 | 56% |
 | `core.services` | 7248 | 13283 | 54% |
 | `core.services.decision_triggers` | 3 | 6 | 50% |
-| `core.services.nexus_events` | 35 | 73 | 47% |
+| `core.services.nexus_events` | 38 | 78 | 48% |
 | `core.services.prompt_sections` | 152 | 235 | 64% |
 | `core.services.trading` | 4 | 20 | 20% |
 | `core.services.visible_runs_sections` | 29 | 45 | 64% |
@@ -41,12 +41,12 @@ Generated from source. 10828/19628 functions/methods documented (55%). The list 
 | `core.tools.claude_dispatch` | 10 | 37 | 27% |
 | `core.undo` | 2 | 18 | 11% |
 | `core.util` | 12 | 13 | 92% |
-| `scripts` | 371 | 740 | 50% |
+| `scripts` | 371 | 741 | 50% |
 | `scripts.acceptance` | 3 | 7 | 42% |
 | `scripts.diagnostics` | 1 | 7 | 14% |
 | `scripts.pipelines` | 64 | 83 | 77% |
 
-## Undocumented public functions (2719)
+## Undocumented public functions (2720)
 
 - `apps/api/jarvis_api/app.py` :: `create_app` (L236)
 - `apps/api/jarvis_api/mcp_server.py` :: `CapabilityGate.on_call_tool` (L920)
@@ -2677,6 +2677,7 @@ Generated from source. 10828/19628 functions/methods documented (55%). The list 
 - `scripts/mint_jarvisx_token.py` :: `main` (L52)
 - `scripts/model_catalogue_sweep.py` :: `main` (L36)
 - `scripts/navngiv_kode_sessioner.py` :: `main` (L27)
+- `scripts/nexus_probe_series.py` :: `main` (L29)
 - `scripts/normalize_sensory_sources.py` :: `main` (L59)
 - `scripts/nudge_well_cleanup.py` :: `clean_broend` (L64)
 - `scripts/nudge_well_cleanup.py` :: `clean_outbound` (L24)

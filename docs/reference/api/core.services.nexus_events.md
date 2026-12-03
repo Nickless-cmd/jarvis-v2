@@ -96,6 +96,17 @@ _The durable Nexus event outbox: at-least-once webhook delivery with retry, de-d
 | function | `dispatch_due` | `(*, post=…, resolver=…, now=…, limit=…, owner=…, clock=…)` | Attempt up to ``limit`` due deliveries, claiming ONE row at a time, just before it is delivered. | [src](../../../core/services/nexus_events/outbox.py#L197) |
 | function | `snapshot` | `()` | Counts for observability (Central / Central-CLI). Never includes bodies or secrets. | [src](../../../core/services/nexus_events/outbox.py#L219) |
 
+## `core/services/nexus_events/probe_series.py`
+_A sequential series of event probes through ONE standing subscription, measured and reported without hiding failures._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `plan` | `(count, *, prefix=…, stamp=…)` | Unique correlation ids, fixed before anything is sent. | [src](../../../core/services/nexus_events/probe_series.py#L27) |
+| function | `observe` | `(correlation_id, *, outbox_rows, messages, inbox_lookup, can_dispatch)` | Everything known about ONE correlation id right now, from the durable stores only. | [src](../../../core/services/nexus_events/probe_series.py#L33) |
+| function | `_correlation` | `(row, json_module)` | — | [src](../../../core/services/nexus_events/probe_series.py#L66) |
+| function | `run_series` | `(*, correlation_ids, emit_probe, observe_probe, active_subscriptions, go, timeout_s=…, poll_s=…, wait_for_go_s=…, sleep=…, clock=…, log=…)` | Run the series. Never raises for a probe-side failure: every outcome is a row in the report. | [src](../../../core/services/nexus_events/probe_series.py#L73) |
+| function | `_safe` | `(fn, cid)` | — | [src](../../../core/services/nexus_events/probe_series.py#L122) |
+
 ## `core/services/nexus_events/rpc.py`
 _The three MCP Events methods as pure functions: ``events/list``, ``events/subscribe``, ``events/unsubscribe``._
 

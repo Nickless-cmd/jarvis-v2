@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 11024/20011 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 11026/20013 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -28,7 +28,7 @@ Generated from source. 11024/20011 functions/methods documented (55%). The list 
 | `core.memory` | 55 | 142 | 38% |
 | `core.plugins` | 6 | 9 | 66% |
 | `core.runtime` | 953 | 1685 | 56% |
-| `core.services` | 7416 | 13615 | 54% |
+| `core.services` | 7418 | 13617 | 54% |
 | `core.services.decision_triggers` | 3 | 6 | 50% |
 | `core.services.nexus_events` | 43 | 88 | 48% |
 | `core.services.prompt_sections` | 152 | 235 | 64% |
@@ -1316,11 +1316,11 @@ Generated from source. 11024/20011 functions/methods documented (55%). The list 
 - `core/services/experiential_runtime_context.py` :: `build_experiential_runtime_prompt_section` (L124)
 - `core/services/experiential_runtime_context.py` :: `resolve_prior_experiential_snapshot` (L40)
 - `core/services/experiment_runner.py` :: `list_experiments` (L177)
-- `core/services/external_agent_pool.py` :: `delegate` (L282)
-- `core/services/external_agent_pool.py` :: `get_lineage` (L470)
-- `core/services/external_agent_pool.py` :: `get_run` (L459)
-- `core/services/external_agent_pool.py` :: `list_runs` (L449)
-- `core/services/external_agent_pool.py` :: `principal_ceiling` (L104)
+- `core/services/external_agent_pool.py` :: `delegate` (L343)
+- `core/services/external_agent_pool.py` :: `get_lineage` (L531)
+- `core/services/external_agent_pool.py` :: `get_run` (L520)
+- `core/services/external_agent_pool.py` :: `list_runs` (L510)
+- `core/services/external_agent_pool.py` :: `principal_ceiling` (L114)
 - `core/services/fabricated_tool_result_gate.py` :: `FabricationVerdict.ok` (L67)
 - `core/services/fabricated_tool_result_gate.py` :: `FabricationVerdict.severity` (L71)
 - `core/services/fcm_gateway.py` :: `is_configured` (L34)

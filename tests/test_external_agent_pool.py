@@ -281,6 +281,32 @@ def test_husets_budget_pauser_eksterne_delegationer(engine, monkeypatch, state):
     assert pool.capacity(_m())["state"] == "unavailable"
 
 
+def test_puljens_budget_maales_paa_egen_koersel_ikke_paa_husets_alarmtaerskel(monkeypatch):
+    """3/12-2026 (external:claude fandt den, jeg maalte den i drift): huset stod
+    bogfoert til $7,34 mod en ALARM-taerskel paa $1,00 — heraf $5,92 skyggepris paa
+    lokal ollama — mens puljen havde koert NUL koersler og blev afvist som
+    «exhausted». Graensen er nu puljens eget forbrug mod puljens eget loft."""
+    monkeypatch.setattr(pool, "_pool_cap_usd", lambda: 0.50)
+    monkeypatch.setattr(pool, "_pool_spend_today", lambda: 0.0)
+    st = pool.house_budget_state()
+    assert st["state"] == "ok" and st["spent_usd"] == 0.0 and st["scope"] == "pool"
+    monkeypatch.setattr(pool, "_pool_spend_today", lambda: 0.42)
+    assert pool.house_budget_state()["state"] == "tight"
+    monkeypatch.setattr(pool, "_pool_spend_today", lambda: 0.50)
+    assert pool.house_budget_state()["state"] == "exhausted"
+
+
+def test_puljens_budget_fejler_lukket_naar_den_ikke_kan_maales(monkeypatch):
+    """En maaling der ikke kan laves er et afslag, ikke et ja."""
+    def _nede():
+        raise RuntimeError("agent_runs kunne ikke laeses")
+
+    monkeypatch.setattr(pool, "_pool_cap_usd", lambda: 0.50)
+    monkeypatch.setattr(pool, "_pool_spend_today", _nede)
+    st = pool.house_budget_state()
+    assert st["state"] == "unknown" and st["spent_usd"] is None
+
+
 def test_principal_loft_paa_samtidige_og_doegnbudget(engine):
     for _ in range(pool.MAX_ACTIVE_PER_PRINCIPAL):
         pool.delegate(_m(), {"role": "critic", "goal": "x"})

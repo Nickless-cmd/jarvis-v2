@@ -12,7 +12,10 @@ Dette modul tilfoejer kun det en EKSTERN principal ikke har i forvejen:
      principal den er bundet til (``db_external_pool.get_for_principal``),
   3. LINEAGE: principal → agent → mandat → model → vaerktoejskald → resultat →
      evidens → ressourceforbrug, append-only i ``external_pool_lineage``,
-  4. RESSOURCEMYNDIGHED: admission tjekker husets budget FOER noget oprettes;
+  4. RESSOURCEMYNDIGHED: admission tjekker PULJENS eget dagsforbrug mod puljens
+     eget loft FOER noget oprettes (``house_budget_state``). Husets
+     ``cost_daily_budget_usd`` er en alarmerings-taerskel for hele huset —
+     inkl. Bjørns egne betalte ture — og gater derfor ikke her;
      selve slot-prioriteten ligger i ``db_agent_capacity.claim_worker_slot``.
 
 FASE 1-GRAENSER (haandhaevet, ikke lovet)
@@ -65,8 +68,15 @@ MAX_ACTIVE_PER_PRINCIPAL = 2
 DAILY_TOKENS_PER_PRINCIPAL = 200_000
 MAX_GOAL_LEN = 4000
 MAX_RESULT_LEN = 4000
-#: Andel af husets dagsbudget hvorefter nye eksterne delegationer pauseres.
+#: Andel af PULJENS eget dagsloft hvorefter nye eksterne delegationer pauseres.
 BUDGET_PAUSE_RATIO = 0.8
+
+#: Puljens eget dagsloft i USD. Bevidst lavt: en ekstern laese-opgave skal ikke
+#: kunne traekke penge ud af huset. ``cost_daily_budget_usd`` er husets
+#: ALARM-taerskel for HELE huset (inkl. Bjørns egne betalte ture) og gater ikke
+#: her — maalt 3/12-2026 blev puljen afvist som «exhausted» med nul egne
+#: koersler, fordi huset havde brugt $7,34 mod en taerskel paa $1,00.
+DEFAULT_POOL_DAILY_BUDGET_USD = 0.50
 
 CAP_READ = "nexus.pool.read"
 CAP_DELEGATE = "nexus.pool.delegate"
@@ -138,22 +148,73 @@ def enforce_mandate_ceiling(principal_mandate: dict[str, Any],
 
 
 # ── ressourcemyndighed ────────────────────────────────────────────────────
+def _pool_cap_usd() -> float:
+    """Puljens eget dagsloft i USD. Kastes en fejl her, fejler kalderen lukket."""
+    from core.runtime.config import SETTINGS_FILE
+
+    data = json.loads(SETTINGS_FILE.read_text(encoding="utf-8"))
+    extra = data.get("extra") or {}
+    return float(extra.get("agent_pool_daily_budget_usd", DEFAULT_POOL_DAILY_BUDGET_USD) or 0)
+
+
+def _pool_spend_today() -> float:
+    """Puljens EGEN bogfoerte cost_usd i dag — maalt i ``agent_runs``, ikke i husets ledger.
+
+    Det er den eneste maaling der svarer paa spoergsmaalet «har PULJEN brugt for
+    meget?». Husets ledger indeholder ogsaa Bjørns egne betalte ture og lokal
+    ollama bogfoert til cloud-pris (se ``house_budget_state``).
+    """
+    from core.runtime.db_agent_capacity import EXTERNAL_OWNER_PREFIX
+    from core.runtime.db_core import connect
+
+    with connect() as conn:
+        row = conn.execute(
+            "SELECT COALESCE(SUM(cost_usd), 0) AS total FROM agent_runs "
+            "WHERE owner_user_id LIKE ? AND DATE(created_at) = DATE('now')",
+            (EXTERNAL_OWNER_PREFIX + "%",),
+        ).fetchone()
+    return float((row["total"] if row is not None else 0.0) or 0.0)
+
+
 def house_budget_state() -> dict[str, Any]:
-    """Husets dagsbudget. Fail-closed: kan det ikke laeses, er tilstanden ``unknown``."""
+    """Puljens ressourcemyndighed: eget dagsforbrug mod eget loft.
+
+    Navnet er historisk. Maalt 3/12-2026 (external:claude fandt det, jeg maalte
+    det i drift): funktionen brugte ``cost_daily_budget_usd`` — som
+    ``cost_optimization_daemon`` selv beskriver som en ALARM-tærskel for hele
+    huset — som haard stopklods. Den dag stod huset bogfoert til $7,34 mod
+    $1,00 (heraf $5,92 skyggepris paa lokal ollama, som ikke koster penge),
+    mens puljen havde koert NUL koersler. En funktion der ikke har brugt en
+    oere blev altsaa afvist fordi nogen ANDRE havde brugt penge.
+
+    Graensen gaar nu hvor den hoerer: puljens eget forbrug mod puljens eget
+    loft (``agent_pool_daily_budget_usd``, default 0,50). Husets tal rapporteres
+    som kontekst i ``house_spent_usd`` — det oplyser, det gater ikke.
+
+    Fail-closed: kan loftet eller forbruget ikke laeses, er tilstanden
+    ``unknown``, og saa er der ingen delegation.
+    """
+    try:
+        cap = float(_pool_cap_usd() or 0)
+        spent = float(_pool_spend_today() or 0.0)
+    except Exception:
+        logger.warning("external pool: puljens budget kunne ikke læses", exc_info=True)
+        return {"state": "unknown", "spent_usd": None, "cap_usd": None,
+                "scope": "pool", "house_spent_usd": None}
+    house_spent: float | None
     try:
         from core.costing.ledger import today_cost
-        from core.services.cost_optimization_daemon import _load_budgets
 
-        cap = float((_load_budgets() or {}).get("cost_daily_budget_usd", 0) or 0)
-        spent = float(today_cost() or 0.0)
+        house_spent = round(float(today_cost() or 0.0), 4)
     except Exception:
-        logger.warning("external pool: husets budget kunne ikke læses", exc_info=True)
-        return {"state": "unknown", "spent_usd": None, "cap_usd": None}
+        house_spent = None       # kun kontekst — en manglende kontekst gater ikke
     if cap <= 0:
-        return {"state": "unknown", "spent_usd": round(spent, 4), "cap_usd": cap}
+        return {"state": "unknown", "spent_usd": round(spent, 4), "cap_usd": cap,
+                "scope": "pool", "house_spent_usd": house_spent}
     ratio = spent / cap
     state = "ok" if ratio < BUDGET_PAUSE_RATIO else ("tight" if ratio < 1 else "exhausted")
-    return {"state": state, "spent_usd": round(spent, 4), "cap_usd": cap, "ratio": round(ratio, 3)}
+    return {"state": state, "spent_usd": round(spent, 4), "cap_usd": cap,
+            "ratio": round(ratio, 3), "scope": "pool", "house_spent_usd": house_spent}
 
 
 def _slots() -> dict[str, int]:

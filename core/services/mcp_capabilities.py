@@ -207,6 +207,7 @@ OPERATION_CAPABILITIES: Final[dict[str, tuple[str, bool]]] = {
     "workspace.read": ("nexus.workspace.read", False),
     "workspace.write": ("nexus.workspace.write", True),
     "workspace.delete": ("nexus.workspace.write", True),
+    "workspace.remove": ("nexus.workspace.write", True),
     "workspace.report": ("nexus.workspace.write", True),
     "workspace.patch_proposal": ("nexus.workspace.write", True),
     "workspace.run": ("nexus.workspace.run", True),

@@ -793,6 +793,70 @@ def workspace_delete(mandate: dict[str, Any] | None, params: dict[str, Any]) -> 
     return {"workspace_id": workspace_id, "path": rel.as_posix(), "deleted": True}
 
 
+def workspace_remove(mandate: dict[str, Any] | None, params: dict[str, Any]) -> dict[str, Any]:
+    """Remove a directory tree inside the principal's OWN workspace, with a receipt.
+
+    Without ``path`` the whole workspace is removed (frees a slot under
+    ``MAX_WORKSPACES_PER_PRINCIPAL``); with ``path`` only that subdirectory
+    (e.g. ``snapshots`` or ``snapshots/<commit>``). ``confirm`` must equal the
+    workspace_id exactly. The tree is pre-scanned with ``os.lstat`` and the whole
+    call is refused, before anything is deleted, if it contains a symlink or a
+    special file. Deletion uses unlink/rmdir only, never following links.
+    """
+    principal = _require(mandate, CAP_WRITE)
+    p = _ensure_params(params)
+    workspace_id = _parse_workspace_id(p, required=True)
+    confirm = p.get("confirm")
+    if not isinstance(confirm, str) or not confirm or confirm != workspace_id:
+        raise OperationRefused("confirm must equal workspace_id exactly; nothing was removed", code="INVALID_PARAMS")
+    ws_root = _workspace_dir(principal, workspace_id, must_exist=True)
+    p_root_real = _principal_root(principal, create=False).resolve()
+    if p.get("path") is None:
+        target, rel = ws_root, PurePosixPath(".")
+    else:
+        target, rel = _resolve_workspace_path(
+            ws_root, p.get("path"), must_exist=True, allow_root=False, allow_dir=True, refuse_metadata=True
+        )
+    try:
+        target.relative_to(p_root_real)
+    except ValueError as exc:
+        raise OperationRefused("remove target resolves outside principal root", code="DENIED") from exc
+    st = os.lstat(target)
+    if stat.S_ISLNK(st.st_mode) or not stat.S_ISDIR(st.st_mode):
+        raise OperationRefused("only directories may be removed; use workspace.delete for files", code="DENIED")
+
+    # Pre-scan: refuse the whole call before deleting anything if the tree holds links/special files.
+    files = 0
+    total_bytes = 0
+    dirs_seen = 1
+    for current, dirnames, filenames in os.walk(target, followlinks=False):
+        for name in dirnames:
+            dst = os.lstat(os.path.join(current, name))
+            if not stat.S_ISDIR(dst.st_mode):
+                raise OperationRefused("tree contains a symlink; nothing was removed", code="DENIED")
+            dirs_seen += 1
+        for name in filenames:
+            fst = os.lstat(os.path.join(current, name))
+            if not stat.S_ISREG(fst.st_mode):
+                raise OperationRefused("tree contains a symlink or special file; nothing was removed", code="DENIED")
+            files += 1
+            total_bytes += fst.st_size
+
+    for current, dirnames, filenames in os.walk(target, topdown=False, followlinks=False):
+        for name in filenames:
+            os.unlink(os.path.join(current, name))
+        os.rmdir(current)
+    return {
+        "workspace_id": workspace_id,
+        "path": rel.as_posix(),
+        "removed": not target.exists(),
+        "workspace_removed": rel.as_posix() == ".",
+        "files_removed": files,
+        "bytes_removed": total_bytes,
+        "dirs_removed": dirs_seen,
+    }
+
+
 def workspace_run(mandate: dict[str, Any] | None, params: dict[str, Any]) -> dict[str, Any]:
     """Run authorised test code in an isolated bubblewrap sandbox (fail-closed).
 
@@ -1374,6 +1438,13 @@ def _build_operations() -> dict[str, Operation]:
             service="nexus_ops_workspace.workspace_delete", evidence="deleted relative path confirmation",
             input_schema=_schema({"workspace_id": _ws_id, "path": _path_prop}, required=["workspace_id", "path"]),
             limits={"max_path_len": MAX_PATH_LEN}, status="tested", load=workspace_delete),
+        _op("workspace.remove", "Remove a directory tree (e.g. snapshots/) or a whole workspace of your own, with a receipt",
+            CAP_WRITE, mutation=True,
+            boundary="directory trees inside calling principal's own workspace root only; realpath-verified, symlinks and special files refuse the whole call; requires confirm == workspace_id",
+            service="nexus_ops_workspace.workspace_remove", evidence="files_removed + bytes_removed + dirs_removed receipt",
+            input_schema=_schema({"workspace_id": _ws_id, "confirm": _ws_id, "path": _path_prop},
+                                 required=["workspace_id", "confirm"]),
+            limits={"max_path_len": MAX_PATH_LEN}, status="tested", load=workspace_remove),
         _op("workspace.run", "Run authorised test code (pytest or isolated python) inside a bubblewrap sandbox",
             CAP_RUN, mutation=True,
             boundary="bwrap --unshare-all sandbox mounting only caller's workspace as /work; no network, no ~/.jarvis-v2, no repo; fail-closed",

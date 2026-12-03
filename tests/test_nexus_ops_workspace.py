@@ -36,6 +36,7 @@ EXPECTED_IDS = {
     "workspace.read",
     "workspace.write",
     "workspace.delete",
+    "workspace.remove",
     "workspace.run",
     "workspace.report",
     "workspace.patch_proposal",
@@ -789,3 +790,75 @@ def test_gateway_execute_maps_refusals_and_the_snapshot_capability(isolated_root
     not_impl = nexus_operations._execute(ghost, m, {})
     assert not_impl["status"] == "error"
     assert not_impl["code"] == "NOT_IMPLEMENTED"
+
+
+# ── workspace.remove ─────────────────────────────────────────────────────
+def _remove(mandate: dict[str, Any], params: dict[str, Any]) -> dict[str, Any]:
+    return ops.OPERATIONS["workspace.remove"].load(mandate, params)
+
+
+def test_remove_own_workspace_and_subdir_with_correct_receipt(isolated_root: Path) -> None:
+    m = _full_mandate()
+    _setup_workspace(m, "rm-1")
+    ops.OPERATIONS["workspace.write"].load(m, {"workspace_id": "rm-1", "path": "a/x.txt", "content": "hello"})
+    ops.OPERATIONS["workspace.write"].load(m, {"workspace_id": "rm-1", "path": "snapshots/c1/y.txt", "content": "abc"})
+    ws = next(isolated_root.iterdir()) / "rm-1"
+
+    sub = _remove(m, {"workspace_id": "rm-1", "confirm": "rm-1", "path": "snapshots"})
+    assert sub["files_removed"] == 1 and sub["bytes_removed"] == 3 and sub["dirs_removed"] == 2
+    assert not (ws / "snapshots").exists() and (ws / "a" / "x.txt").exists()
+
+    whole = _remove(m, {"workspace_id": "rm-1", "confirm": "rm-1"})
+    assert whole["workspace_removed"] is True and whole["removed"] is True
+    assert whole["files_removed"] == 2  # x.txt + .workspace.json
+    assert not ws.exists()
+
+
+def test_remove_foreign_workspace_is_refused(isolated_root: Path) -> None:
+    alice, bob = _full_mandate("external:alice"), _full_mandate("external:bob")
+    _setup_workspace(alice, "shared")
+    ops.OPERATIONS["workspace.write"].load(alice, {"workspace_id": "shared", "path": "k.txt", "content": "keep"})
+    with pytest.raises(ops.OperationRefused):
+        _remove(bob, {"workspace_id": "shared", "confirm": "shared"})
+    assert any(isolated_root.rglob("k.txt"))
+
+
+def test_remove_refuses_symlink_out_of_root(isolated_root: Path, tmp_path: Path) -> None:
+    m = _full_mandate()
+    _setup_workspace(m, "rm-2")
+    ws = next(isolated_root.iterdir()) / "rm-2"
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    (outside / "precious.txt").write_text("x")
+    (ws / "link").symlink_to(outside)
+    # as path component, as the path itself, and nested inside the tree
+    for params in ({"path": "link"}, {"path": "link/sub"}, {}):
+        with pytest.raises(ops.OperationRefused):
+            _remove(m, {"workspace_id": "rm-2", "confirm": "rm-2", **params})
+    assert (outside / "precious.txt").exists() and (ws / "link").is_symlink()
+
+
+def test_remove_requires_exact_confirm(isolated_root: Path) -> None:
+    m = _full_mandate()
+    _setup_workspace(m, "rm-3")
+    ws = next(isolated_root.iterdir()) / "rm-3"
+    for bad in ({}, {"confirm": ""}, {"confirm": "other"}, {"confirm": True}, {"confirm": " rm-3"}):
+        with pytest.raises(ops.OperationRefused):
+            _remove(m, {"workspace_id": "rm-3", **bad})
+    assert ws.is_dir()
+
+
+def test_remove_rejects_dotdot_and_absolute_paths(isolated_root: Path) -> None:
+    m = _full_mandate()
+    _setup_workspace(m, "rm-4")
+    _setup_workspace(m, "rm-5")
+    for path in ("../rm-5", "a/../../rm-5", "/etc", ".."):
+        with pytest.raises(ops.OperationRefused):
+            _remove(m, {"workspace_id": "rm-4", "confirm": "rm-4", "path": path})
+    assert (next(isolated_root.iterdir()) / "rm-5").is_dir()
+
+
+def test_remove_requires_write_capability(isolated_root: Path) -> None:
+    _setup_workspace(_full_mandate(), "rm-6")
+    with pytest.raises(ops.OperationRefused):
+        _remove(_mandate("external:chatgpt", ops.CAP_READ), {"workspace_id": "rm-6", "confirm": "rm-6"})

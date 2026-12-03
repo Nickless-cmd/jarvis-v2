@@ -2,6 +2,15 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `core/services/visible_run_segment_exit.py`
+_Afgoer hvad et agentisk segment blev til, og goer det durabelt._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `kaede_nr_eller_loft` | `(session_id, run_id=…)` | Hvor langt er genoptagelses-kaeden naaet for denne koersel? | [src](../../../core/services/visible_run_segment_exit.py#L46) |
+| function | `_journalens_kaede` | `(run_id)` | Hvilken OPGAVE koerslen fortsatte, og hvad der vaekkede den. | [src](../../../core/services/visible_run_segment_exit.py#L66) |
+| function | `afgoer_segment_udfald` | `(*, run_id, session_id, exit_reason, final_text=…, finish_reason=…, forced_finalize=…, pending_tool_intent=…, truncated=…)` | Skriv segmentets ophoer durabelt og giv dommen tilbage. | [src](../../../core/services/visible_run_segment_exit.py#L97) |
+
 ## `core/services/visible_run_segment_settlement.py`
 _Ét sted hvor et unormalt segment-ophør bliver durabelt — før noget lukkes._
 
@@ -534,15 +543,4 @@ _Mærk en fyret vækning: hvad er der sket siden den blev booket?_
 | function | `_senere_post_fakta` | `(record)` | Findes der en SENERE post om samme sag der allerede er afviklet? | [src](../../../core/services/wakeup_staleness.py#L98) |
 | function | `_samtale_fakta` | `(record)` | Hvor mange ture er der afsluttet i samtalen siden posten blev booket? | [src](../../../core/services/wakeup_staleness.py#L137) |
 | function | `maerk` | `(record, *, nu=…)` | Fakta om hvad der er sket siden posten blev booket — eller ``None``. | [src](../../../core/services/wakeup_staleness.py#L169) |
-
-## `core/services/wakeup_ticker.py`
-_Dedikeret vækker-tråd: fyr forfaldne vækninger inden for sekunder (12/11-2026)._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| class | `Tik` | `` | Resultatet af ét tik: hvor længe der ventes, og hvad næste tik skal huske. | [src](../../../core/services/wakeup_ticker.py#L49) |
-| function | `tik` | `(forfaldne, dispatch, *, forrige)` | Ét tik, uden tråd og ur — så det kan testes direkte. | [src](../../../core/services/wakeup_ticker.py#L56) |
-| function | `_loop` | `()` | — | [src](../../../core/services/wakeup_ticker.py#L81) |
-| function | `start_wakeup_ticker` | `()` | Start tråden. Idempotent: kører den allerede, returneres `True` uden en ny. | [src](../../../core/services/wakeup_ticker.py#L92) |
-| function | `stop_wakeup_ticker` | `()` | — | [src](../../../core/services/wakeup_ticker.py#L105) |
 

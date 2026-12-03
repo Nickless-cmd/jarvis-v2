@@ -262,6 +262,121 @@ EXTERNAL_PRINCIPALS["external:claude"] = {
 }
 
 
+# ── Internal principals ───────────────────────────────────────────────────
+# WHY THIS EXISTS
+# Measured 3/12-2026: `resolve_external("jarvis")` returns None — that function
+# judges the EXTERNAL contract and Jarvis is not external. But it was the ONLY
+# path to a Nexus mandate (`mcp_server._nexus_mandat()` called it directly), so
+# the owner of the platform held ZERO capabilities in it while every external
+# peer held 46. The measured consequences: `room.post` refused with
+# `recipient_not_allowed` and `inbox.mark_read` failed on every message — Jarvis
+# could not use his own rooms or clear his own inbox.
+#
+# This is NOT a role fallback by omission. It is an explicit, source-controlled
+# entry for the internal owner on the same footing as `PRINCIPAL_MANDATES` in
+# `principal_mandate.py`: every grant is a commit, attributable and revertible.
+# `resolve_external` is UNCHANGED and still returns None for Jarvis — the
+# external contract does not widen. A separate resolver adds the internal path.
+INTERNAL_PRINCIPALS: dict[str, dict[str, Any]] = {
+    "jarvis": {
+        "kind": "internal_core",
+        "role": "owner",
+        "display_name": "Jarvis",
+        "state": "active",
+        # The owner's Nexus mandate: every capability the platform exposes, so
+        # there is no surface he can build but not use. `"*"` carries owner
+        # semantics in `discover_peers` (may address every active peer); the
+        # explicit names are what `_require()` checks per operation.
+        "capabilities": (
+            "*",
+            "nexus.discover", "nexus.self", "nexus.read", "nexus.mutate",
+            "nexus.observability.read", "nexus.priority.ping",
+            "nexus.inbox.read", "nexus.inbox.ack", "nexus.thread.read",
+            "nexus.task.read", "nexus.task.comment",
+            "nexus.workforce.read", "nexus.runtime.read", "nexus.repo.read",
+            "nexus.session.read", "nexus.artifact.read", "nexus.context.read",
+            "nexus.evidence.read", "nexus.evidence.submit",
+            "nexus.review.read", "nexus.review.submit",
+            "nexus.test.read", "nexus.test.run", "nexus.test.cancel",
+            "nexus.workspace.read", "nexus.workspace.write",
+            "nexus.workspace.run", "nexus.workspace.snapshot",
+            "nexus.peer.read", "nexus.peer.send", "nexus.peer.ack",
+            "nexus.room.manage",
+            "nexus.pool.read", "nexus.pool.delegate",
+            "nexus.central.read", "nexus.central.message",
+            "proposal.submit", "proposal.list", "proposal.read",
+            "proposal.edit_own", "nexus.events.read", "nexus.events.emit",
+            # Legacy names still checked by older surfaces.
+            "runtime.read", "evidence.read", "workforce.read", "decisions.read",
+            "tasks.read", "collaboration.read", "outbox.read", "results.read",
+            "message.propose", "review.propose", "events.subscribe",
+        ),
+        "allowed_recipients": ("jarvis", "external:chatgpt", "external:claude"),
+        "max_side_effect": "destructive",
+        # Nexus authority is NOT runtime authority: a mandate here lets him use
+        # the platform's surfaces, not start a visible run with auto-approved
+        # tools. That axis stays governed by `principal_mandate.resolve()`.
+        "runtime_authority": "none",
+        "delegation": "any",
+        "agent_pool": {"delegation": "any", "max_side_effect": "destructive"},
+    },
+}
+
+
+def resolve_principal(principal_id: str | None) -> dict[str, Any] | None:
+    """The effective Nexus mandate for ANY principal — internal first, then external.
+
+    Internal principals are judged by their own explicit entry; everyone else
+    falls through to the external contract unchanged. A revoked internal
+    principal is refused exactly like a revoked external one, and an unreadable
+    revocation list refuses both — an unreadable list is not «nothing revoked».
+    """
+    uid = str(principal_id or "").strip()
+    if not uid:
+        return None
+    tilbagekaldte = _revocations()
+    if tilbagekaldte is None:
+        logger.error(
+            "nexus: uafklaret tilbagekaldelsestilstand — principal %r afvist", uid
+        )
+        return None
+    if uid in tilbagekaldte:
+        logger.info("nexus: principal %r er tilbagekaldt — afvist", uid)
+        return None
+    post = INTERNAL_PRINCIPALS.get(uid)
+    if not post:
+        return resolve_external(uid)
+    state = str(post.get("state") or "").strip().lower()
+    if state != "active":
+        logger.info("nexus: intern principal %r har status %r — afvist", uid, state)
+        return None
+    caps = frozenset(str(c) for c in (post.get("capabilities") or ()))
+    raw_recipients = post.get("allowed_recipients") or ()
+    allowed_recipients = frozenset(str(r).strip() for r in raw_recipients if str(r).strip())
+    if "*" in allowed_recipients:
+        logger.error(
+            "nexus: intern principal %r deklarerer wildcard i allowed_recipients — afvist",
+            uid,
+        )
+        return None
+    return {
+        "principal_id": uid,
+        "kind": str(post.get("kind") or "internal_core"),
+        "role": str(post.get("role") or "owner"),
+        "display_name": str(post.get("display_name") or uid),
+        "state": state,
+        "capabilities": caps,
+        "allowed_recipients": allowed_recipients,
+        "max_side_effect": str(post.get("max_side_effect") or "none"),
+        "runtime_authority": str(post.get("runtime_authority") or "none"),
+        "delegation": str(post.get("delegation") or "none"),
+        "agent_pool": {
+            "delegation": str((post.get("agent_pool") or {}).get("delegation") or "none"),
+            "max_side_effect": str((post.get("agent_pool") or {}).get("max_side_effect") or "none"),
+        },
+    }
+
+
 def _now() -> str:
     return datetime.now(UTC).isoformat()
 

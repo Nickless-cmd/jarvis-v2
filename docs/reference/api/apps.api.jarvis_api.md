@@ -41,38 +41,38 @@ _Jarvis MCP server — exposes memory, identity, state, and chat via Streamable 
 | function | `jarvis_central_command` | `(line)` | FULD central-terminal (write): status/incidents/trace/nerve/toggle/resolve/scan/providers. | [src](../../../apps/api/jarvis_api/mcp_server.py#L510) |
 | function | `jarvis_central_shadow` | `()` | M1 skygge-lag: hvad Centralen VILLE gøre (reaktioner fra lærings-forslag) + prædiktioner | [src](../../../apps/api/jarvis_api/mcp_server.py#L525) |
 | function | `jarvis_chat_search` | `(query, limit=…)` | Søg Jarvis' chat-historik (samtaler med Bjørn) på tekst. Sparer manuel DB-gravning. | [src](../../../apps/api/jarvis_api/mcp_server.py#L541) |
-| function | `_nexus_mandat` | `()` | Det eksterne mandat for DENNE request — eller None (fail-closed). | [src](../../../apps/api/jarvis_api/mcp_server.py#L588) |
-| function | `central_discover` | `()` | List the named Central read areas allowed by your active Nexus mandate. | [src](../../../apps/api/jarvis_api/mcp_server.py#L597) |
-| function | `central_read` | `(area)` | Read exactly one area returned by `central_discover`. | [src](../../../apps/api/jarvis_api/mcp_server.py#L609) |
-| function | `central_message` | `(contribution_kind, summary, idempotency_key, body=…, priority=…, thread_id=…, reply_to=…, task_id=…, run_id=…, assignment_id=…, evidence_refs=…, correlation_id=…)` | Deliver a message, observation, finding or proposal as external DATA. | [src](../../../apps/api/jarvis_api/mcp_server.py#L621) |
-| function | `_nexus_aktor` | `()` | (principal, rolle) for DENNE request — fra det verificerede token. | [src](../../../apps/api/jarvis_api/mcp_server.py#L671) |
-| function | `nexus_discover` | `(query=…, domain=…, operation=…)` | Discover what YOUR mandate can actually reach — selectively, never as authorisation. | [src](../../../apps/api/jarvis_api/mcp_server.py#L677) |
-| function | `nexus_self` | `()` | Your verified principal, active mandate, capabilities, and what the gateway can reach for you. | [src](../../../apps/api/jarvis_api/mcp_server.py#L711) |
-| function | `nexus_read` | `(operation, params=…)` | Read through the closed operation registry. `nexus_discover` lists what you may call. | [src](../../../apps/api/jarvis_api/mcp_server.py#L724) |
-| function | `nexus_act` | `(operation, params=…)` | Perform an authorised mutation through the closed operation registry. | [src](../../../apps/api/jarvis_api/mcp_server.py#L743) |
-| function | `nexus_inbox_post` | `(message_type, summary, idempotency_key, body=…, priority=…, thread_id=…, reply_to=…, task_id=…, run_id=…, assignment_id=…, evidence_refs=…, correlation_id=…)` | Send a message to Jarvis' inbox. `idempotency_key` makes a retry safe: the same key is the same message. | [src](../../../apps/api/jarvis_api/mcp_server.py#L759) |
-| function | `nexus_events_emit_probe` | `(principal_id=…, correlation_id=…)` | OWNER ONLY. Emit one harmless transport-probe event (nexus.message.created) to an external Nexus principal. | [src](../../../apps/api/jarvis_api/mcp_server.py#L791) |
-| function | `nexus_events_redeliver` | `(event_id)` | OWNER ONLY. Deliver an already ACCEPTED event again with the SAME event id and body (a fresh signature timestamp). | [src](../../../apps/api/jarvis_api/mcp_server.py#L813) |
-| function | `nexus_events_control` | `(action=…, reason=…)` | OWNER ONLY. Pause or resume Nexus event DELIVERY (`action`: pause | resume | status). | [src](../../../apps/api/jarvis_api/mcp_server.py#L824) |
-| function | `nexus_events_status` | `(correlation_id=…, event_id=…)` | OWNER ONLY. Nexus Events observability: outbox counts, dead letters, subscriptions (never secrets), and, given a | [src](../../../apps/api/jarvis_api/mcp_server.py#L839) |
-| function | `nexus_observability` | `(correlation_id=…, principal_id=…, limit=…)` | OWNER ONLY (read-only). Full Nexus observability projection from existing stores: participants and connection | [src](../../../apps/api/jarvis_api/mcp_server.py#L855) |
-| function | `nexus_inbox_status` | `(message_id)` | What became of one of YOUR messages (processing status and Jarvis' response references). | [src](../../../apps/api/jarvis_api/mcp_server.py#L869) |
-| function | `nexus_proposal_submit` | `(title, prompt, rationale=…)` | Indsend et read-only opgaveforslag. Har INGEN operationel virkning før ejerens godkendelse. | [src](../../../apps/api/jarvis_api/mcp_server.py#L877) |
-| function | `nexus_proposal_edit` | `(proposal_id, title=…, prompt=…)` | Redigér eget forslag. En ændring efter godkendelse ophæver godkendelsen. | [src](../../../apps/api/jarvis_api/mcp_server.py#L888) |
-| function | `nexus_proposals` | `(limit=…)` | List egne forslag med status og payload-hash. Ejeren ser alle. | [src](../../../apps/api/jarvis_api/mcp_server.py#L899) |
-| function | `nexus_proposal_read` | `(proposal_id)` | Læs eget forslag. Ejeren ser alle; en ekstern principal kun sine egne. | [src](../../../apps/api/jarvis_api/mcp_server.py#L917) |
-| function | `nexus_hand_over` | `(proposal_id, expected_hash=…)` | OWNER: godkend og overdrag et forslag til husets opgaveinfrastruktur. | [src](../../../apps/api/jarvis_api/mcp_server.py#L929) |
-| function | `nexus_task_status` | `(proposal_id)` | Læs status, resultat og evidens for DEN opgave et eget forslag blev til. | [src](../../../apps/api/jarvis_api/mcp_server.py#L963) |
-| function | `_safe_dict` | `(obj)` | Convert a DB record to a JSON-safe dict. | [src](../../../apps/api/jarvis_api/mcp_server.py#L979) |
-| function | `create_mcp_app` | `()` | Create the ASGI app for mounting in FastAPI. | [src](../../../apps/api/jarvis_api/mcp_server.py#L993) |
-| function | `_principal_fra_request` | `()` | (user_id, rolle) fra den verificerede request. Aldrig fra headers. | [src](../../../apps/api/jarvis_api/mcp_server.py#L1012) |
-| function | `_samtale_adgang` | `(session_id)` | Må principalen i DENNE request læse denne samtale? (tilladt, grund). | [src](../../../apps/api/jarvis_api/mcp_server.py#L1025) |
-| function | `_afvis` | `(grund)` | Byg den fejl klienten ser. Bruger FastMCP's egen type når den findes. | [src](../../../apps/api/jarvis_api/mcp_server.py#L1039) |
-| function | `_publicer_afvisning` | `(slags, maal, grund, stage=…)` | Registrér en AFVIST handling i audit — den skal bære aktøren. | [src](../../../apps/api/jarvis_api/mcp_server.py#L1049) |
-| class | `CapabilityGate` | `` | Fail-closed autorisation pr. værktøj og resource. | [src](../../../apps/api/jarvis_api/mcp_server.py#L1085) |
-| method | `CapabilityGate._aktor` | `(uid, rolle, navn, slags, tilstand)` | Aktøren ved eventets FØDSEL — fastholdt før asynkron persistens. | [src](../../../apps/api/jarvis_api/mcp_server.py#L1099) |
-| method | `CapabilityGate.on_call_tool` | `(self, context, call_next)` | — | [src](../../../apps/api/jarvis_api/mcp_server.py#L1124) |
-| method | `CapabilityGate.on_read_resource` | `(self, context, call_next)` | — | [src](../../../apps/api/jarvis_api/mcp_server.py#L1144) |
+| function | `_nexus_mandat` | `()` | Nexus-mandatet for DENNE request — eller None (fail-closed). | [src](../../../apps/api/jarvis_api/mcp_server.py#L588) |
+| function | `central_discover` | `()` | List the named Central read areas allowed by your active Nexus mandate. | [src](../../../apps/api/jarvis_api/mcp_server.py#L603) |
+| function | `central_read` | `(area)` | Read exactly one area returned by `central_discover`. | [src](../../../apps/api/jarvis_api/mcp_server.py#L615) |
+| function | `central_message` | `(contribution_kind, summary, idempotency_key, body=…, priority=…, thread_id=…, reply_to=…, task_id=…, run_id=…, assignment_id=…, evidence_refs=…, correlation_id=…)` | Deliver a message, observation, finding or proposal as external DATA. | [src](../../../apps/api/jarvis_api/mcp_server.py#L627) |
+| function | `_nexus_aktor` | `()` | (principal, rolle) for DENNE request — fra det verificerede token. | [src](../../../apps/api/jarvis_api/mcp_server.py#L677) |
+| function | `nexus_discover` | `(query=…, domain=…, operation=…)` | Discover what YOUR mandate can actually reach — selectively, never as authorisation. | [src](../../../apps/api/jarvis_api/mcp_server.py#L683) |
+| function | `nexus_self` | `()` | Your verified principal, active mandate, capabilities, and what the gateway can reach for you. | [src](../../../apps/api/jarvis_api/mcp_server.py#L717) |
+| function | `nexus_read` | `(operation, params=…)` | Read through the closed operation registry. `nexus_discover` lists what you may call. | [src](../../../apps/api/jarvis_api/mcp_server.py#L730) |
+| function | `nexus_act` | `(operation, params=…)` | Perform an authorised mutation through the closed operation registry. | [src](../../../apps/api/jarvis_api/mcp_server.py#L749) |
+| function | `nexus_inbox_post` | `(message_type, summary, idempotency_key, body=…, priority=…, thread_id=…, reply_to=…, task_id=…, run_id=…, assignment_id=…, evidence_refs=…, correlation_id=…)` | Send a message to Jarvis' inbox. `idempotency_key` makes a retry safe: the same key is the same message. | [src](../../../apps/api/jarvis_api/mcp_server.py#L765) |
+| function | `nexus_events_emit_probe` | `(principal_id=…, correlation_id=…)` | OWNER ONLY. Emit one harmless transport-probe event (nexus.message.created) to an external Nexus principal. | [src](../../../apps/api/jarvis_api/mcp_server.py#L797) |
+| function | `nexus_events_redeliver` | `(event_id)` | OWNER ONLY. Deliver an already ACCEPTED event again with the SAME event id and body (a fresh signature timestamp). | [src](../../../apps/api/jarvis_api/mcp_server.py#L819) |
+| function | `nexus_events_control` | `(action=…, reason=…)` | OWNER ONLY. Pause or resume Nexus event DELIVERY (`action`: pause | resume | status). | [src](../../../apps/api/jarvis_api/mcp_server.py#L830) |
+| function | `nexus_events_status` | `(correlation_id=…, event_id=…)` | OWNER ONLY. Nexus Events observability: outbox counts, dead letters, subscriptions (never secrets), and, given a | [src](../../../apps/api/jarvis_api/mcp_server.py#L845) |
+| function | `nexus_observability` | `(correlation_id=…, principal_id=…, limit=…)` | OWNER ONLY (read-only). Full Nexus observability projection from existing stores: participants and connection | [src](../../../apps/api/jarvis_api/mcp_server.py#L861) |
+| function | `nexus_inbox_status` | `(message_id)` | What became of one of YOUR messages (processing status and Jarvis' response references). | [src](../../../apps/api/jarvis_api/mcp_server.py#L875) |
+| function | `nexus_proposal_submit` | `(title, prompt, rationale=…)` | Indsend et read-only opgaveforslag. Har INGEN operationel virkning før ejerens godkendelse. | [src](../../../apps/api/jarvis_api/mcp_server.py#L883) |
+| function | `nexus_proposal_edit` | `(proposal_id, title=…, prompt=…)` | Redigér eget forslag. En ændring efter godkendelse ophæver godkendelsen. | [src](../../../apps/api/jarvis_api/mcp_server.py#L894) |
+| function | `nexus_proposals` | `(limit=…)` | List egne forslag med status og payload-hash. Ejeren ser alle. | [src](../../../apps/api/jarvis_api/mcp_server.py#L905) |
+| function | `nexus_proposal_read` | `(proposal_id)` | Læs eget forslag. Ejeren ser alle; en ekstern principal kun sine egne. | [src](../../../apps/api/jarvis_api/mcp_server.py#L923) |
+| function | `nexus_hand_over` | `(proposal_id, expected_hash=…)` | OWNER: godkend og overdrag et forslag til husets opgaveinfrastruktur. | [src](../../../apps/api/jarvis_api/mcp_server.py#L935) |
+| function | `nexus_task_status` | `(proposal_id)` | Læs status, resultat og evidens for DEN opgave et eget forslag blev til. | [src](../../../apps/api/jarvis_api/mcp_server.py#L969) |
+| function | `_safe_dict` | `(obj)` | Convert a DB record to a JSON-safe dict. | [src](../../../apps/api/jarvis_api/mcp_server.py#L985) |
+| function | `create_mcp_app` | `()` | Create the ASGI app for mounting in FastAPI. | [src](../../../apps/api/jarvis_api/mcp_server.py#L999) |
+| function | `_principal_fra_request` | `()` | (user_id, rolle) fra den verificerede request. Aldrig fra headers. | [src](../../../apps/api/jarvis_api/mcp_server.py#L1018) |
+| function | `_samtale_adgang` | `(session_id)` | Må principalen i DENNE request læse denne samtale? (tilladt, grund). | [src](../../../apps/api/jarvis_api/mcp_server.py#L1031) |
+| function | `_afvis` | `(grund)` | Byg den fejl klienten ser. Bruger FastMCP's egen type når den findes. | [src](../../../apps/api/jarvis_api/mcp_server.py#L1045) |
+| function | `_publicer_afvisning` | `(slags, maal, grund, stage=…)` | Registrér en AFVIST handling i audit — den skal bære aktøren. | [src](../../../apps/api/jarvis_api/mcp_server.py#L1055) |
+| class | `CapabilityGate` | `` | Fail-closed autorisation pr. værktøj og resource. | [src](../../../apps/api/jarvis_api/mcp_server.py#L1091) |
+| method | `CapabilityGate._aktor` | `(uid, rolle, navn, slags, tilstand)` | Aktøren ved eventets FØDSEL — fastholdt før asynkron persistens. | [src](../../../apps/api/jarvis_api/mcp_server.py#L1105) |
+| method | `CapabilityGate.on_call_tool` | `(self, context, call_next)` | — | [src](../../../apps/api/jarvis_api/mcp_server.py#L1130) |
+| method | `CapabilityGate.on_read_resource` | `(self, context, call_next)` | — | [src](../../../apps/api/jarvis_api/mcp_server.py#L1150) |
 
 ## `apps/api/jarvis_api/mcp_slash_rewrite.py`
 _Rewrite the bare `/mcp` path to `/mcp/` before routing._

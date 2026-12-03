@@ -1,6 +1,6 @@
 # Codebase API reference
 
-Generated per-package reference for `core/`+`apps/`+`scripts/`. 20024 functions/methods, 55% with docstrings. Undocumented public functions: see [`DOCSTRING_COVERAGE.md`](../DOCSTRING_COVERAGE.md).
+Generated per-package reference for `core/`+`apps/`+`scripts/`. 20046 functions/methods, 55% with docstrings. Undocumented public functions: see [`DOCSTRING_COVERAGE.md`](../DOCSTRING_COVERAGE.md).
 
 **Convention (code ↔ doc):** a module `<pkg>/<mod>.py` is documented on the page for its package (`docs/reference/api/<dotted pkg>[.chunk].md`), section `## \`<pkg>/<mod>.py\``. Each entry links back to the source at `file#Lline`.
 
@@ -53,21 +53,21 @@ Generated per-package reference for `core/`+`apps/`+`scripts/`. 20024 functions/
 - [`core.services.17`](core.services.17.md) — `initiative_accumulator` … `lifecycle_hooks`
 - [`core.services.18`](core.services.18.md) — `live_job_events` … `memory_pruning_daemon`
 - [`core.services.19`](core.services.19.md) — `memory_recall_engine` … `network_health`
-- [`core.services.20`](core.services.20.md) — `nexus_attention` … `offline_recomposition_engine`
-- [`core.services.21`](core.services.21.md) — `ollama_balance` … `plugin_ruleset`
-- [`core.services.22`](core.services.22.md) — `plugin_ruleset_store` … `prompt_dump`
-- [`core.services.23`](core.services.23.md) — `prompt_dynamic_tail_layout` … `reasoning_classifier`
-- [`core.services.24`](core.services.24.md) — `reasoning_detectors` … `research_router`
-- [`core.services.25`](core.services.25.md) — `research_store` … `runtime_awareness_signal_tracking`
-- [`core.services.26`](core.services.26.md) — `runtime_browser_body` … `self_dream_state_surface`
-- [`core.services.27`](core.services.27.md) — `self_experiments` … `session_permission`
-- [`core.services.28`](core.services.28.md) — `session_persistence_flag` … `skill_engine`
-- [`core.services.29`](core.services.29.md) — `skill_gate_guard` … `temporal_body`
-- [`core.services.30`](core.services.30.md) — `temporal_context` … `tool_round_label`
-- [`core.services.31`](core.services.31.md) — `tool_router` … `visible_chat_quality`
-- [`core.services.32`](core.services.32.md) — `visible_content_phases` … `visible_run_segment_settlement`
-- [`core.services.33`](core.services.33.md) — `visible_run_steers` … `wall_guard`
-- [`core.services.34`](core.services.34.md) — `web_push_gateway` … `world_model_signal_tracking`
+- [`core.services.20`](core.services.20.md) — `nexus_attention` … `oauth_store`
+- [`core.services.21`](core.services.21.md) — `offline_recomposition_engine` … `plan_proposals`
+- [`core.services.22`](core.services.22.md) — `plugin_ruleset` … `prompt_contract`
+- [`core.services.23`](core.services.23.md) — `prompt_dump` … `read_before_write_guard`
+- [`core.services.24`](core.services.24.md) — `reasoning_classifier` … `research_quality`
+- [`core.services.25`](core.services.25.md) — `research_router` … `runtime_action_registry`
+- [`core.services.26`](core.services.26.md) — `runtime_awareness_signal_tracking` … `self_deception_guard`
+- [`core.services.27`](core.services.27.md) — `self_dream_state_surface` … `session_model_pin`
+- [`core.services.28`](core.services.28.md) — `session_permission` … `skill_contract_registry`
+- [`core.services.29`](core.services.29.md) — `skill_engine` … `temperament_tendency_signal_tracking`
+- [`core.services.30`](core.services.30.md) — `temporal_body` … `tool_result_store`
+- [`core.services.31`](core.services.31.md) — `tool_round_label` … `visible_chat_pragmatics`
+- [`core.services.32`](core.services.32.md) — `visible_chat_quality` … `visible_run_segment_exit`
+- [`core.services.33`](core.services.33.md) — `visible_run_segment_settlement` … `wakeup_ticker`
+- [`core.services.34`](core.services.34.md) — `wall_guard` … `world_model_signal_tracking`
 - [`core.services.decision_triggers`](core.services.decision_triggers.md)
 - [`core.services.nexus_events`](core.services.nexus_events.md)
 - [`core.services.prompt_sections.01`](core.services.prompt_sections.01.md) — `__init__` … `visible_capability_truth`

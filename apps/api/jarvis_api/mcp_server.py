@@ -586,11 +586,17 @@ def jarvis_chat_search(query: str, limit: int = 20) -> str:
 
 
 def _nexus_mandat():
-    """Det eksterne mandat for DENNE request — eller None (fail-closed)."""
-    from core.services.nexus_collaboration import resolve_external
+    """Nexus-mandatet for DENNE request — eller None (fail-closed).
+
+    Internal principals (the owner) resolve from their own explicit entry;
+    everyone else falls through to the external contract unchanged. Before
+    3/12-2026 this called `resolve_external` directly, which returns None for
+    the internal owner — so the platform's owner had zero Nexus capabilities.
+    """
+    from core.services.nexus_collaboration import resolve_principal
 
     _uid, _rolle = _principal_fra_request()
-    return resolve_external(_uid)
+    return resolve_principal(_uid)
 
 
 @mcp.tool

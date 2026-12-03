@@ -50,7 +50,18 @@ import shutil
 from pathlib import Path
 from typing import Any
 
-_ALLOW_SHELL = {"permissions": {"allow": ["command(*)"]}}
+# Headless-tilstanden kan ikke spørge om tilladelser, så hvert værktøj agenten
+# bruger skal stå her — ellers afvises det automatisk og svaret bliver tomt.
+# Målt 3/12-2026: `command(*)` alene dækkede ikke filværktøjerne, og en
+# kode-opgave endte som «status SUCCESS, response ""» fordi `read_file` blev
+# auto-afvist. Med `read_file(*)`, `write_file(*)` og `edit_file(*)` leverede
+# samme prompt både læsning og skrivning.
+_ALLOW_SHELL = {"permissions": {"allow": [
+    "command(*)",
+    "read_file(*)",
+    "write_file(*)",
+    "edit_file(*)",
+]}}
 
 
 class AgyOutputError(RuntimeError):

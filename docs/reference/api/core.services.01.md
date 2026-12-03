@@ -448,11 +448,11 @@ _Antigravity CLI (``agy``) som tredje CLI-rute for ``Task`` — kommando og outp
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| class | `AgyOutputError` | `` | Outputtet var ikke en gyldig ``agy`` stream-json, eller kørslen mislykkedes. | [src](../../../core/services/agent_cli_agy.py#L56) |
-| function | `bwrap_executable` | `()` | — | [src](../../../core/services/agent_cli_agy.py#L60) |
-| function | `_writable_state_dirs` | `()` | De mapper ``agy`` selv skriver i — uden dem kan den ikke starte. | [src](../../../core/services/agent_cli_agy.py#L64) |
-| function | `agy_command` | `(executable, model, root, prompt, *, writes, bwrap=…)` | Kommandolinjen for én ``agy``-session i ``root``. | [src](../../../core/services/agent_cli_agy.py#L78) |
-| function | `parse_stream` | `(stdout, *, conversation_hint=…)` | ``agy``-stream -> ``{text, input_tokens, output_tokens, tool_uses, tool_results}``. | [src](../../../core/services/agent_cli_agy.py#L105) |
+| class | `AgyOutputError` | `` | Outputtet var ikke en gyldig ``agy`` stream-json, eller kørslen mislykkedes. | [src](../../../core/services/agent_cli_agy.py#L67) |
+| function | `bwrap_executable` | `()` | — | [src](../../../core/services/agent_cli_agy.py#L71) |
+| function | `_writable_state_dirs` | `()` | De mapper ``agy`` selv skriver i — uden dem kan den ikke starte. | [src](../../../core/services/agent_cli_agy.py#L75) |
+| function | `agy_command` | `(executable, model, root, prompt, *, writes, bwrap=…)` | Kommandolinjen for én ``agy``-session i ``root``. | [src](../../../core/services/agent_cli_agy.py#L89) |
+| function | `parse_stream` | `(stdout, *, conversation_hint=…)` | ``agy``-stream -> ``{text, input_tokens, output_tokens, tool_uses, tool_results}``. | [src](../../../core/services/agent_cli_agy.py#L116) |
 
 ## `core/services/agent_cli_backend.py`
 _Claude Code, Codex CLI og Antigravity CLI (``agy``) som eksekveringsbackends for ``Task``._

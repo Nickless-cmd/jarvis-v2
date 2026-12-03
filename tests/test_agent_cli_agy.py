@@ -88,7 +88,12 @@ def test_writing_command_runs_in_accept_edits_with_a_shell_rule_and_no_wrapper(t
     assert cmd[:3] == ["/bin/agy", "-p", "gør det"]
     assert cmd[cmd.index("--output-format") + 1] == "stream-json"
     assert cmd[cmd.index("--mode") + 1] == "accept-edits"
-    assert json.loads(cmd[cmd.index("--settings") + 1]) == {"permissions": {"allow": ["command(*)"]}}
+    assert json.loads(cmd[cmd.index("--settings") + 1]) == {"permissions": {"allow": [
+        "command(*)",
+        "read_file(*)",
+        "write_file(*)",
+        "edit_file(*)",
+    ]}}
     assert "--model" not in cmd and "bwrap" not in cmd[0]
 
 

@@ -760,7 +760,7 @@ Generated from source. 10935/19843 functions/methods documented (55%). The list 
 - `core/services/agent_bridge.py` :: `human_resolve` (L390)
 - `core/services/agent_bridge.py` :: `idempotency_class` (L64)
 - `core/services/agent_bridge.py` :: `run_is_halted` (L351)
-- `core/services/agent_cli_agy.py` :: `bwrap_executable` (L60)
+- `core/services/agent_cli_agy.py` :: `bwrap_executable` (L71)
 - `core/services/agent_cli_backend.py` :: `is_cli_provider` (L93)
 - `core/services/agent_cli_backend.py` :: `resolve_executable` (L97)
 - `core/services/agent_contract_bridge.py` :: `resolve_owner_and_session` (L18)

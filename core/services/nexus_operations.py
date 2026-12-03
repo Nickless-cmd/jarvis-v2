@@ -259,6 +259,18 @@ def _test_operations() -> dict[str, Operation]:
     return dict(nexus_ops_tests.OPERATIONS)
 
 
+def _read_operations() -> dict[str, Operation]:
+    """The detail read operations (evidence, workforce, decisions, outbox).
+
+    Same reason as the other domain modules: it owns the safe projections,
+    principal scoping and fail-closed unknown-id rules for these reads, and
+    this registry only lifts its table in.
+    """
+    from core.services import nexus_ops_reads
+
+    return dict(nexus_ops_reads.OPERATIONS)
+
+
 def _workspace_operations() -> dict[str, Operation]:
     """The §14 isolated-workspace operations, built by their own module.
 
@@ -351,10 +363,11 @@ def _build() -> dict[str, Operation]:
     registry: dict[str, Operation] = {}
     for source in (_central_operations(), _implemented_operations(), _repo_operations(),
                    _inbox_operations(), _artifact_operations(), _test_operations(),
-                   _workspace_operations(), _context_operations(),
-                   _evidence_review_operations(), _review_operations(),
-                   _task_shared_operations(), _peer_operations(),
-                   _agent_pool_operations(), _declared_operations()):
+                   _read_operations(), _workspace_operations(),
+                   _context_operations(), _evidence_review_operations(),
+                   _review_operations(), _task_shared_operations(),
+                   _peer_operations(), _agent_pool_operations(),
+                   _declared_operations()):
         for key, op in source.items():
             if key in registry:
                 raise RuntimeError(f"duplicate Nexus operation id: {key}")

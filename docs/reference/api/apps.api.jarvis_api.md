@@ -92,9 +92,10 @@ _The narrow Nexus surface: the ONLY thing the private tunnel is pointed at._
 | method | `ExternalPrincipalOnly.__init__` | `(self, app)` | — | [src](../../../apps/api/jarvis_api/nexus_surface.py#L46) |
 | method | `ExternalPrincipalOnly.__getattr__` | `(self, name)` | — | [src](../../../apps/api/jarvis_api/nexus_surface.py#L49) |
 | method | `ExternalPrincipalOnly.__call__` | `(self, scope, receive, send)` | — | [src](../../../apps/api/jarvis_api/nexus_surface.py#L52) |
-| method | `ExternalPrincipalOnly._audit` | `(uid, role)` | — | [src](../../../apps/api/jarvis_api/nexus_surface.py#L69) |
-| function | `build_nexus_mcp` | `()` | A FastMCP instance holding only the Nexus tools an external principal may call. | [src](../../../apps/api/jarvis_api/nexus_surface.py#L82) |
-| function | `create_nexus_app` | `(*, discover=…)` | The ASGI app to mount: guard -> events layer -> the Nexus-only FastMCP app. ``.lifespan`` is the inner app's. | [src](../../../apps/api/jarvis_api/nexus_surface.py#L93) |
+| method | `ExternalPrincipalOnly._is_internal_jit` | `(scope, uid)` | Does this request carry a server-minted, short-lived JIT token for *uid*? | [src](../../../apps/api/jarvis_api/nexus_surface.py#L77) |
+| method | `ExternalPrincipalOnly._audit` | `(uid, role)` | — | [src](../../../apps/api/jarvis_api/nexus_surface.py#L102) |
+| function | `build_nexus_mcp` | `()` | A FastMCP instance holding only the Nexus tools an external principal may call. | [src](../../../apps/api/jarvis_api/nexus_surface.py#L115) |
+| function | `create_nexus_app` | `(*, discover=…)` | The ASGI app to mount: guard -> events layer -> the Nexus-only FastMCP app. ``.lifespan`` is the inner app's. | [src](../../../apps/api/jarvis_api/nexus_surface.py#L126) |
 
 ## `apps/api/jarvis_api/sse_v2_events.py`
 _SSE v2 event-dataclasses — Anthropic-style streaming protocol._

@@ -59,11 +59,44 @@ class ExternalPrincipalOnly:
 
         if uid and nx.er_ekstern_principal(uid) and nx.resolve_external(uid) is not None:
             return await self.app(scope, receive, send)
+        # Intern JIT-vej (3/12-2026): Jarvis' EGEN chat- og code-mode skal kunne
+        # bruge de samme Nexus-vaerktoejer serverside, ogsaa naar Bjoerns maskine
+        # er slukket. Det er et token med en anden FORM — kortlivet, mintet her,
+        # baerende `nexus_jit: true` — ikke ejerens langlivede token, som stadig
+        # afvises. `sub` skal matche den uid auth-laget resolvet, saa et JIT-token
+        # ikke kan laane en anden principals identitet.
+        if uid and self._is_internal_jit(scope, uid) and nx.resolve_principal(uid) is not None:
+            return await self.app(scope, receive, send)
         self._audit(uid, role)
         body = json.dumps({"error": "forbidden", "detail": "this surface is for external Nexus principals only"}).encode()
         await send({"type": "http.response.start", "status": 403,
                     "headers": [(b"content-type", b"application/json"), (b"content-length", str(len(body)).encode())]})
         await send({"type": "http.response.body", "body": body})
+
+    @staticmethod
+    def _is_internal_jit(scope: dict[str, Any], uid: str) -> bool:
+        """Does this request carry a server-minted, short-lived JIT token for *uid*?
+
+        Verified from the bearer itself, so the branch does not depend on the
+        order of the outer middleware. ``sub`` must equal the uid the auth layer
+        resolved — a token minted for one principal cannot stand in for another.
+        """
+        for k, v in (scope.get("headers") or []):
+            if k.lower() != b"authorization":
+                continue
+            try:
+                from core.runtime.jarvisx_auth import verify_token
+
+                claims = verify_token(v.decode("latin-1"))
+            except Exception:  # unreadable/expired/invalid token = no JIT path; the refusal stands
+                return False
+            from core.services.nexus_jit import is_jit_claims
+
+            return (
+                is_jit_claims(claims)
+                and str(claims.get("sub") or "").strip() == uid
+            )
+        return False
 
     @staticmethod
     def _audit(uid: str, role: str) -> None:

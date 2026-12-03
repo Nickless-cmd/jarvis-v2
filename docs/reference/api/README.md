@@ -1,6 +1,6 @@
 # Codebase API reference
 
-Generated per-package reference for `core/`+`apps/`+`scripts/`. 20099 functions/methods, 55% with docstrings. Undocumented public functions: see [`DOCSTRING_COVERAGE.md`](../DOCSTRING_COVERAGE.md).
+Generated per-package reference for `core/`+`apps/`+`scripts/`. 20102 functions/methods, 55% with docstrings. Undocumented public functions: see [`DOCSTRING_COVERAGE.md`](../DOCSTRING_COVERAGE.md).
 
 **Convention (code ↔ doc):** a module `<pkg>/<mod>.py` is documented on the page for its package (`docs/reference/api/<dotted pkg>[.chunk].md`), section `## \`<pkg>/<mod>.py\``. Each entry links back to the source at `file#Lline`.
 
@@ -53,21 +53,21 @@ Generated per-package reference for `core/`+`apps/`+`scripts/`. 20099 functions/
 - [`core.services.17`](core.services.17.md) — `inheritance_seed` … `life_projects`
 - [`core.services.18`](core.services.18.md) — `lifecycle_hooks` … `memory_md_update_proposal_tracking`
 - [`core.services.19`](core.services.19.md) — `memory_pruning_daemon` … `nerve_registry`
-- [`core.services.20`](core.services.20.md) — `network_health` … `nudge_broend`
-- [`core.services.21`](core.services.21.md) — `oauth_expiry_watch` … `pfsense_syslog`
-- [`core.services.22`](core.services.22.md) — `phone_wake` … `prompt_assembly_telemetri`
-- [`core.services.23`](core.services.23.md) — `prompt_assembly_turn_cache` … `r2_5_haandhaevelse`
-- [`core.services.24`](core.services.24.md) — `raesonnering_eksperiment` … `research_ledger`
-- [`core.services.25`](core.services.25.md) — `research_orchestrator` … `run_trailing`
-- [`core.services.26`](core.services.26.md) — `runtime_action_executor` … `self_authored_prompt_proposal_tracking`
-- [`core.services.27`](core.services.27.md) — `self_compassion` … `session_header`
-- [`core.services.28`](core.services.28.md) — `session_inbox` … `silence_patterns`
-- [`core.services.29`](core.services.29.md) — `silent_chain_break` … `task_worker`
-- [`core.services.30`](core.services.30.md) — `taste_profile` … `tool_outcome_memory`
-- [`core.services.31`](core.services.31.md) — `tool_pattern_miner` … `veto_gate`
-- [`core.services.32`](core.services.32.md) — `visible_agentic_toolbox` … `visible_run_outcome_state`
-- [`core.services.33`](core.services.33.md) — `visible_run_presentation_invariants` … `voice_daemon`
-- [`core.services.34`](core.services.34.md) — `wake_gateway` … `world_model_signal_tracking`
+- [`core.services.20`](core.services.20.md) — `network_health` … `ntfy_gateway`
+- [`core.services.21`](core.services.21.md) — `nudge_broend` … `personality_vector`
+- [`core.services.22`](core.services.22.md) — `pfsense_syslog` … `prompt_assembly_runtime`
+- [`core.services.23`](core.services.23.md) — `prompt_assembly_telemetri` … `r2_5_blocking_gate`
+- [`core.services.24`](core.services.24.md) — `r2_5_haandhaevelse` … `research_evidence_collector`
+- [`core.services.25`](core.services.25.md) — `research_ledger` … `run_stream_proxy`
+- [`core.services.26`](core.services.26.md) — `run_trailing` … `selective_forgetting_candidate_tracking`
+- [`core.services.27`](core.services.27.md) — `self_authored_prompt_proposal_tracking` … `session_distillation`
+- [`core.services.28`](core.services.28.md) — `session_header` … `silence_listener`
+- [`core.services.29`](core.services.29.md) — `silence_patterns` … `task_tool_mapping`
+- [`core.services.30`](core.services.30.md) — `task_worker` … `tool_observer`
+- [`core.services.31`](core.services.31.md) — `tool_outcome_memory` … `versioneret_json_svar`
+- [`core.services.32`](core.services.32.md) — `veto_gate` … `visible_run_journal`
+- [`core.services.33`](core.services.33.md) — `visible_run_outcome_state` … `voice_curator`
+- [`core.services.34`](core.services.34.md) — `voice_daemon` … `world_model_signal_tracking`
 - [`core.services.decision_triggers`](core.services.decision_triggers.md)
 - [`core.services.nexus_events`](core.services.nexus_events.md)
 - [`core.services.prompt_sections.01`](core.services.prompt_sections.01.md) — `__init__` … `visible_capability_truth`

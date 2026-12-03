@@ -33,6 +33,7 @@ def add_mcp_server(
     args: list[str] | None = None,
     env: dict[str, str] | None = None,
     transport: str = "",
+    extra: dict[str, object] | None = None,
 ) -> dict[str, object]:
     """Tilføj en server — HTTP (`url`) eller stdio (`command` + `args`).
 
@@ -65,6 +66,13 @@ def add_mcp_server(
             entry["args"] = rene_args
         if env:
             entry["env"] = {str(k): str(v) for k, v in env.items()}
+    # Ekstra noegler (fx `auth`-blokken) — samme sted som `_server_config` allerede
+    # laeser dem fra. `id`/`name` kan ikke overskrives ad denne vej.
+    for k, v in (extra or {}).items():
+        noegle = str(k)
+        if noegle in {"id", "name", "url", "command", "args", "env", "transport"}:
+            continue
+        entry[noegle] = v
     servers.append(entry)
     save_json(_STATE_KEY, servers)
     return {"status": "ok", "server": entry}

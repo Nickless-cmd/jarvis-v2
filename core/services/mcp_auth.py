@@ -155,7 +155,24 @@ def resolve_headers(name: str, config: dict[str, Any]) -> dict[str, str]:
     auth = config.get("auth") or {}
     atype = str(auth.get("type") or "").lower()
     token = ""
-    if atype == "bearer" and auth.get("token"):
+    if atype == "jit":
+        # Server-mintet, kortlivet token til loopback ind i Jarvis' egen
+        # Nexus-flade. Mintes her fordi kun serveren kan — og fordi et token
+        # der ligger i en config-fil ville vaere praecis den langlivede
+        # hemmelighed fladen afviser. Se core/services/nexus_jit.py.
+        from core.services import nexus_jit
+
+        try:
+            token = nexus_jit.mint(
+                str(auth.get("principal") or "jarvis"),
+                ttl_seconds=int(auth.get("ttl_seconds") or nexus_jit.DEFAULT_TTL_S),
+            )
+        except Exception:
+            logger.warning(
+                "mcp_auth: JIT-token kunne ikke mintes for %s", name, exc_info=True
+            )
+            token = ""
+    elif atype == "bearer" and auth.get("token"):
         token = _expand_env(auth["token"])
     elif atype in ("oauth", "bearer", ""):
         if needs_refresh(name):

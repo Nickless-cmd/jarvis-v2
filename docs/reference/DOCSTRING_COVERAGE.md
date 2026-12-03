@@ -1,12 +1,12 @@
 # Docstring coverage
 
-Generated from source. 11076/20099 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 11079/20102 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
 | Package | Documented | Functions | % |
 |---|---|---|---|
-| `apps.api.jarvis_api` | 63 | 75 | 84% |
+| `apps.api.jarvis_api` | 64 | 76 | 84% |
 | `apps.api.jarvis_api.middleware` | 15 | 26 | 57% |
 | `apps.api.jarvis_api.routes` | 779 | 1104 | 70% |
 | `apps.api.jarvis_api.schemas` | 0 | 0 | 0% |
@@ -28,7 +28,7 @@ Generated from source. 11076/20099 functions/methods documented (55%). The list 
 | `core.memory` | 55 | 142 | 38% |
 | `core.plugins` | 6 | 9 | 66% |
 | `core.runtime` | 953 | 1685 | 56% |
-| `core.services` | 7465 | 13696 | 54% |
+| `core.services` | 7467 | 13698 | 54% |
 | `core.services.decision_triggers` | 3 | 6 | 50% |
 | `core.services.nexus_events` | 43 | 88 | 48% |
 | `core.services.prompt_sections` | 152 | 235 | 64% |
@@ -1491,7 +1491,7 @@ Generated from source. 11076/20099 functions/methods documented (55%). The list 
 - `core/services/mcp_manager.py` :: `disconnect_all` (L58)
 - `core/services/mcp_manager.py` :: `list_tools` (L88)
 - `core/services/mcp_registry.py` :: `list_mcp_servers` (L24)
-- `core/services/mcp_registry.py` :: `remove_mcp_server` (L73)
+- `core/services/mcp_registry.py` :: `remove_mcp_server` (L81)
 - `core/services/mcp_trust.py` :: `is_allowlisted` (L48)
 - `core/services/mcp_trust.py` :: `list_trust` (L80)
 - `core/services/meaning_significance_signal_tracking.py` :: `build_runtime_meaning_significance_signal_surface` (L69)

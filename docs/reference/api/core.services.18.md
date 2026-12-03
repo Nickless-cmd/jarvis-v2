@@ -432,8 +432,8 @@ _MCP-server-registry (§4.6) — brugerens konfigurerede MCP-endpoints._
 |---|---|---|---|---|
 | function | `_load` | `()` | — | [src](../../../core/services/mcp_registry.py#L17) |
 | function | `list_mcp_servers` | `()` | — | [src](../../../core/services/mcp_registry.py#L24) |
-| function | `add_mcp_server` | `(name, url=…, *, command=…, args=…, env=…, transport=…)` | Tilføj en server — HTTP (`url`) eller stdio (`command` + `args`). | [src](../../../core/services/mcp_registry.py#L28) |
-| function | `remove_mcp_server` | `(server_id)` | — | [src](../../../core/services/mcp_registry.py#L73) |
+| function | `add_mcp_server` | `(name, url=…, *, command=…, args=…, env=…, transport=…, extra=…)` | Tilføj en server — HTTP (`url`) eller stdio (`command` + `args`). | [src](../../../core/services/mcp_registry.py#L28) |
+| function | `remove_mcp_server` | `(server_id)` | — | [src](../../../core/services/mcp_registry.py#L81) |
 
 ## `core/services/mcp_trust.py`
 _MCP-tillid: allowliste + TOFU-pinning._

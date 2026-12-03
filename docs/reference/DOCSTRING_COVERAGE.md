@@ -1,12 +1,12 @@
 # Docstring coverage
 
-Generated from source. 10971/19905 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 10971/19907 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
 | Package | Documented | Functions | % |
 |---|---|---|---|
-| `apps.api.jarvis_api` | 63 | 73 | 86% |
+| `apps.api.jarvis_api` | 63 | 75 | 84% |
 | `apps.api.jarvis_api.middleware` | 15 | 26 | 57% |
 | `apps.api.jarvis_api.routes` | 777 | 1102 | 70% |
 | `apps.api.jarvis_api.schemas` | 0 | 0 | 0% |
@@ -48,7 +48,7 @@ Generated from source. 10971/19905 functions/methods documented (55%). The list 
 
 ## Undocumented public functions (2733)
 
-- `apps/api/jarvis_api/app.py` :: `create_app` (L236)
+- `apps/api/jarvis_api/app.py` :: `create_app` (L239)
 - `apps/api/jarvis_api/mcp_server.py` :: `CapabilityGate.on_call_tool` (L1124)
 - `apps/api/jarvis_api/mcp_server.py` :: `CapabilityGate.on_read_resource` (L1144)
 - `apps/api/jarvis_api/middleware/anthropic_auth.py` :: `invalidate_cache` (L40)

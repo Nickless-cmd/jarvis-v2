@@ -10,9 +10,9 @@ _(no top-level classes or functions)_
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| function | `_runtime_services_enabled` | `()` | — | [src](../../../apps/api/jarvis_api/app.py#L176) |
-| function | `wire_root_logging` | `()` | Giv modul-loggere et sted at lande. Uden dette er de ALLE stumme. | [src](../../../apps/api/jarvis_api/app.py#L181) |
-| function | `create_app` | `()` | — | [src](../../../apps/api/jarvis_api/app.py#L236) |
+| function | `_runtime_services_enabled` | `()` | — | [src](../../../apps/api/jarvis_api/app.py#L179) |
+| function | `wire_root_logging` | `()` | Giv modul-loggere et sted at lande. Uden dette er de ALLE stumme. | [src](../../../apps/api/jarvis_api/app.py#L184) |
+| function | `create_app` | `()` | — | [src](../../../apps/api/jarvis_api/app.py#L239) |
 
 ## `apps/api/jarvis_api/mcp_server.py`
 _Jarvis MCP server — exposes memory, identity, state, and chat via Streamable HTTP._
@@ -73,6 +73,15 @@ _Jarvis MCP server — exposes memory, identity, state, and chat via Streamable 
 | method | `CapabilityGate._aktor` | `(uid, rolle, navn, slags, tilstand)` | Aktøren ved eventets FØDSEL — fastholdt før asynkron persistens. | [src](../../../apps/api/jarvis_api/mcp_server.py#L1099) |
 | method | `CapabilityGate.on_call_tool` | `(self, context, call_next)` | — | [src](../../../apps/api/jarvis_api/mcp_server.py#L1124) |
 | method | `CapabilityGate.on_read_resource` | `(self, context, call_next)` | — | [src](../../../apps/api/jarvis_api/mcp_server.py#L1144) |
+
+## `apps/api/jarvis_api/mcp_slash_rewrite.py`
+_Rewrite the bare `/mcp` path to `/mcp/` before routing._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| class | `McpSlashRewrite` | `` | ASGI middleware: ``/mcp`` becomes ``/mcp/``; nothing else is touched. | [src](../../../apps/api/jarvis_api/mcp_slash_rewrite.py#L23) |
+| method | `McpSlashRewrite.__init__` | `(self, app)` | — | [src](../../../apps/api/jarvis_api/mcp_slash_rewrite.py#L26) |
+| method | `McpSlashRewrite.__call__` | `(self, scope, receive, send)` | — | [src](../../../apps/api/jarvis_api/mcp_slash_rewrite.py#L29) |
 
 ## `apps/api/jarvis_api/nexus_surface.py`
 _The narrow Nexus surface: the ONLY thing the private tunnel is pointed at._

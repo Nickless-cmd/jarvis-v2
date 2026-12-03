@@ -237,8 +237,11 @@ the tool name only; never arguments), because the HTTP access log could not show
 | 07:04:16 | OpenAI sent **`events/unsubscribe`** (22 s after the accepted delivery); the subscription is gone | **not explained** |
 | — | no `tools/call`, no `nexus_inbox_post`, no correlated reply | **answered: no** |
 
-**Proven:** the transport carries `events/list` and `events/subscribe` from OpenAI; the signed handshake against OpenAI's callback works from CT105; a signed webhook is accepted (200) by OpenAI.
-**Not proven:** that a Work conversation woke (the trace reports `woken: unknown` on purpose) and that a correlated reply came back.
-**Open reading, NOT a conclusion:** an unsubscribe 22 s after an accepted delivery is consistent with an event-triggered task that fires once and cleans up, and equally consistent with the platform dropping a subscription for another reason.
-Hypotheses to test, none tested: (a) a one-shot trigger, so a persistent subscription needs to be requested as one; (b) the woken run had no way to call the write tool `nexus_inbox_post` (an approval step an unattended run cannot give); (c) the run happened but replied somewhere else.
-Surface log lines per request (method, principal, tool name) made this timeline readable; without them the HTTP access log shows only statuses.
+**RESOLVED by the owner's report (3/12-2026, same day).** Dot (the Work conversation) **was woken and answered in the chat**: it received `nexus.message.created` at 07:03:55 CET, the run started at 07:04:05, and it replied
+about the same probe (`probe-foerste-vaekning-20261203-070353`, event `evt_b263e92a1b3855b76d60cff5`). The owner himself **paused the test at 07:04:14** (it had been set up for one probe), and that is what produced the `events/unsubscribe` at
+07:04:16. So the unsubscribe is explained by the owner's own cleanup, not by the platform dropping the subscription, and hypotheses (a)-(c) above are moot.
+
+**Proven now:** Jarvis -> Nexus event -> durable outbox -> signed webhook -> OpenAI (accepted, 200) -> an existing Work conversation woken, without polling. Timings: produced 07:03:53, accepted 07:03:54, received 07:03:55, run started 07:04:05
+(about 12 s from production to a running conversation).
+**Evidence class:** the wake is confirmed by the OWNER observing his conversation, not by our own system; `trace` still (correctly) reports `woken: unknown`, because nothing on our side can observe it.
+**Still NOT proven:** the return path Dot -> Nexus (the reply went to the chat, not through `nexus_inbox_post`), so no correlated message reached Jarvis' inbox and `answered` is still false; and whether a subscription survives several probes (this one was paused after one on purpose).

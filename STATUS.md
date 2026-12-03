@@ -1,3 +1,9 @@
+## 2026-12-03 — Nexus MCP Events: the first wake of a real Work conversation (Jarvis -> Dot), observed and confirmed
+
+**Observed on CT105:** OpenAI sent `events/subscribe` through the private tunnel; the signed callback handshake against `connectors.api.openai.com` completed; the owner tool produced a probe; the dispatcher delivered a signed webhook that OpenAI accepted (HTTP 200,
+0.79 s). **Confirmed by the owner (not by our system):** the Work conversation received it at 07:03:55 and its run started at 07:04:05, without polling. The `events/unsubscribe` at 07:04:16 was the owner pausing his test, not a platform drop.
+**Not yet proven:** the return path (Dot -> `nexus_inbox_post` -> Jarvis' inbox with the same correlation id) and a subscription surviving several probes. Details: `docs/NEXUS_PERSISTENT_COLLABORATION_STATUS.md` §13-§15.
+
 ## 2026-12-03 (later) — OpenAI rejected our `server/discover`; discovery is OFF on `/nexus` until the inconsistency is known
 
 The tunnel forwarded exactly one command from OpenAI (`rpc_request_id=openai-mcp-discover`); `/nexus` answered 200 and OpenAI called the answer "inconsistent" (`UNAVAILABLE / invalid_mcp_response`), then never reached `initialize`

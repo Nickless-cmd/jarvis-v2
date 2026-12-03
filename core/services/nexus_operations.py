@@ -42,54 +42,11 @@ from typing import Any, Callable
 
 from core.services import mcp_capabilities as gate
 
+from core.services.nexus_operation_contract import Operation, _EMPTY_INPUT
+
 logger = logging.getLogger(__name__)
 
 STATUS_LEVELS = ("declared", "implemented", "tested", "observed")
-
-
-@dataclass(frozen=True)
-class Operation:
-    """One explicitly allowlisted operation behind the Nexus gateway."""
-
-    id: str
-    version: str
-    domain: str
-    summary: str
-    capability: str
-    mutation: bool
-    approval: str  # "none" | "owner"
-    object_boundary: str
-    service: str
-    evidence: str
-    input_schema: dict[str, Any] = field(default_factory=dict)
-    output_schema: dict[str, Any] = field(default_factory=dict)
-    limits: dict[str, Any] = field(default_factory=dict)
-    status: str = "declared"
-    # ``(mandate, params) -> Any``. None means declared-but-not-built; the
-    # gateway answers NOT_IMPLEMENTED rather than pretending.
-    load: Callable[[dict[str, Any] | None, dict[str, Any]], Any] | None = None
-
-    def public(self) -> dict[str, Any]:
-        """The contract as an external principal may see it — never the handler."""
-        return {
-            "id": self.id,
-            "version": self.version,
-            "domain": self.domain,
-            "summary": self.summary,
-            "capability": self.capability,
-            "mutation": self.mutation,
-            "approval": self.approval,
-            "object_boundary": self.object_boundary,
-            "service": self.service,
-            "evidence": self.evidence,
-            "input_schema": self.input_schema,
-            "output_schema": self.output_schema,
-            "limits": self.limits,
-            "status": self.status,
-        }
-
-
-_EMPTY_INPUT: dict[str, Any] = {"type": "object", "properties": {}, "additionalProperties": False}
 
 
 def _central_operations() -> dict[str, Operation]:
@@ -220,45 +177,11 @@ def _declared_operations() -> dict[str, Operation]:
     twenty-first MCP tool.
     """
     ops = [
-        # ── inbox / threads (GPT list A, §5 of the tool catalog) ──────────
-        _declared("inbox.list", "inbox", "Your pending and previous messages",
-                  "nexus.inbox.read", boundary="own messages only",
-                  service="nexus_inbox.list_messages", evidence="message rows, no bodies",
-                  params={"limit": {"type": "integer"}}),
-        _declared("inbox.read", "inbox", "One of your messages with its body",
-                  "nexus.inbox.read", boundary="own messages only",
-                  service="nexus_inbox.read_message", evidence="message record",
-                  params={"message_id": {"type": "string"}}),
-        _declared("inbox.ack", "inbox", "Record that you have handled your own message",
-                  "nexus.inbox.ack", mutation=True, boundary="own messages only",
-                  service="nexus_inbox.acknowledge", evidence="ack row + event",
-                  params={"message_id": {"type": "string"}}),
-        _declared("outbox.list", "inbox", "Your sent messages and their delivery state",
-                  "nexus.inbox.read", boundary="own outbox only",
-                  service="nexus_inbox.list_outbox", evidence="outbox rows with per-attempt log"),
-        _declared("thread.list", "thread", "Active and historical collaboration threads",
-                  "nexus.thread.read", boundary="threads you participate in",
-                  service="nexus_inbox.list_threads", evidence="thread index"),
-        _declared("thread.read", "thread", "One complete collaboration thread",
-                  "nexus.thread.read", boundary="threads you participate in",
-                  service="nexus_inbox.read_thread", evidence="ordered messages",
-                  params={"thread_id": {"type": "string"}}),
-        # ── tasks / workforce ─────────────────────────────────────────────
-        _declared("tasks.search", "task", "Search authorised side tasks",
-                  "nexus.task.read", boundary="tasks authorised for this principal",
-                  service="side_tasks.search", evidence="task rows"),
-        _declared("task.read", "task", "One task with its full mandate",
-                  "nexus.task.read", boundary="tasks authorised for this principal",
-                  service="side_tasks.read", evidence="task record",
-                  params={"side_task_id": {"type": "string"}}),
-        _declared("task.history", "task", "Status changes and evidence for one task",
-                  "nexus.task.read", boundary="tasks authorised for this principal",
-                  service="side_tasks.history", evidence="lifecycle journal",
-                  params={"side_task_id": {"type": "string"}}),
-        _declared("task.relations", "task", "Parent, child, dependency, run and assignment links",
-                  "nexus.task.read", boundary="tasks authorised for this principal",
-                  service="side_tasks.relations", evidence="relation rows",
-                  params={"side_task_id": {"type": "string"}}),
+        # ── inbox / threads / tasks ───────────────────────────────────────
+        # These live in `nexus_ops_inbox` (see `_inbox_operations`): the module
+        # owns its own contracts and object boundaries, and duplicating them
+        # here would give the registry two answers for the same operation id.
+        # ── workforce ─────────────────────────────────────────────────────
         _declared("workforce.list", "workforce", "Agent register, roles and capacity",
                   "nexus.workforce.read", boundary="no prompts, no credentials",
                   service="agent pool registry", evidence="agent rows"),
@@ -269,48 +192,11 @@ def _declared_operations() -> dict[str, Operation]:
                   "nexus.workforce.read", boundary="no raw tool output",
                   service="agent artifacts", evidence="result.json + diff summary",
                   params={"assignment_id": {"type": "string"}}),
-        # ── repository / git (§6: stricter, credential-aware) ─────────────
-        _declared("repo.tree", "repo", "Directory structure of an authorised repository",
-                  "nexus.repo.read", boundary="allowlisted roots; never .env or key material",
-                  service="repository inspector", evidence="path listing",
-                  params={"path": {"type": "string"}, "depth": {"type": "integer"}}),
-        _declared("repo.search", "repo", "Text, regex and symbol search in an authorised repository",
-                  "nexus.repo.read", boundary="results redacted for secrets, including in history",
-                  service="repository inspector", evidence="match list with redaction",
-                  params={"query": {"type": "string"}, "glob": {"type": "string"}}),
-        _declared("repo.read", "repo", "Read a file or line range from an authorised repository",
-                  "nexus.repo.read", boundary="allowlisted paths; credential files refused",
-                  service="repository inspector", evidence="content hash + range",
-                  params={"path": {"type": "string"}, "start": {"type": "integer"},
-                          "end": {"type": "integer"}}),
-        _declared("git.log", "repo", "Local git history of an authorised repository",
-                  "nexus.repo.read", boundary="messages and ids; no diff bodies by default",
-                  service="git", evidence="commit list",
-                  params={"limit": {"type": "integer"}}),
-        _declared("git.diff", "repo", "Staged, unstaged or revision diff",
-                  "nexus.repo.read", boundary="redacted for secrets, including removed lines",
-                  service="git", evidence="diff with redaction map",
-                  params={"target": {"type": "string"}, "staged": {"type": "boolean"}}),
-        # ── runtime / economy ─────────────────────────────────────────────
-        _declared("runtime.status", "runtime", "Service, deployment and run lifecycle state",
-                  "nexus.runtime.read", boundary="no logs with credentials, no shell",
-                  service="runtime inspector", evidence="status snapshot"),
-        _declared("runtime.cost", "runtime", "Token, cost and cache telemetry by lane",
-                  "nexus.runtime.read", boundary="aggregates only, no prompt text",
-                  service="cost surface", evidence="measured rows with cutoff"),
-        _declared("runtime.providers", "runtime", "Provider health, quotas and circuit breakers",
-                  "nexus.runtime.read", boundary="no keys, no balances tied to an account",
-                  service="provider health", evidence="health snapshot"),
-        _declared("session.list", "session", "Authorised work-related sessions",
-                  "nexus.session.read", boundary="own or explicitly shared sessions",
-                  service="session inspector", evidence="session metadata"),
-        _declared("run.list", "session", "Visible and autonomous runs",
-                  "nexus.session.read", boundary="metadata only",
-                  service="run inspector", evidence="run rows"),
-        _declared("artifact.list", "artifact", "Artifacts and measurements for one assignment",
-                  "nexus.artifact.read", boundary="allowlisted artifact roots",
-                  service="agent artifacts", evidence="artifact metadata with lineage",
-                  params={"assignment_id": {"type": "string"}}),
+        # ── repository / git / runtime / session ──────────────────────────
+        # These live in `nexus_ops_repo` (see `_repo_operations`): §6 gives them
+        # stricter boundaries than the rest of the registry, and that module owns
+        # the path allowlist, credential refusal and redaction. Declaring them
+        # here as well would be a second source of truth for the same ids.
         # ── evidence / review ─────────────────────────────────────────────
         _declared("evidence.list", "evidence", "Existing evidence for a claim or correlation id",
                   "nexus.evidence.read", boundary="evidence you may see",
@@ -349,9 +235,39 @@ def _declared_operations() -> dict[str, Operation]:
     return {op.id: op for op in ops}
 
 
+def _repo_operations() -> dict[str, Operation]:
+    """The repository/git/runtime operations, built by their own module.
+
+    Kept in a separate module because §6 gives them stricter boundaries than the
+    rest of the registry: path allowlist, credential refusal, redaction of
+    secrets in history and diffs. The module owns that logic; this function only
+    lifts its operations into the one authoritative table.
+    """
+    # A plain import is safe because the cycle is broken BELOW both modules:
+    # `Operation` lives in `nexus_operation_contract`, so `nexus_ops_repo` no
+    # longer imports this module at load time. Dynamic import is reserved for
+    # dispatch, and §3 forbids it here.
+    from core.services import nexus_ops_repo
+
+    return dict(nexus_ops_repo.build_operations())
+
+
+def _inbox_operations() -> dict[str, Operation]:
+    """The inbox/thread/task operations, built by their own module.
+
+    Same reason as `_repo_operations`: the module owns the object boundaries —
+    own messages only, own outbox only, tasks authorised for this principal —
+    and the registry only lifts its table in.
+    """
+    from core.services import nexus_ops_inbox
+
+    return dict(nexus_ops_inbox.OPERATIONS)
+
+
 def _build() -> dict[str, Operation]:
     registry: dict[str, Operation] = {}
-    for source in (_central_operations(), _implemented_operations(), _declared_operations()):
+    for source in (_central_operations(), _implemented_operations(), _repo_operations(),
+                   _inbox_operations(), _declared_operations()):
         for key, op in source.items():
             if key in registry:
                 raise RuntimeError(f"duplicate Nexus operation id: {key}")
@@ -462,6 +378,12 @@ def _execute(op: Operation, mandate: dict[str, Any] | None,
     try:
         value = op.load(mandate, params)
     except Exception as exc:
+        # A refusal is the caller's problem, not the service's: a missing or
+        # invalid parameter must answer DENIED, never OPERATION_FAILED. The
+        # handler names its own code so the two cannot be confused.
+        code = str(getattr(exc, "code", "") or "")
+        if code:
+            return _denied(code, str(exc)[:200], operation_id=op.id)
         logger.warning("nexus operations: handler failed id=%s type=%s", op.id, type(exc).__name__)
         return _denied("OPERATION_FAILED", "the authoritative service failed", operation_id=op.id)
     try:

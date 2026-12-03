@@ -1,6 +1,6 @@
 # Codebase API reference
 
-Generated per-package reference for `core/`+`apps/`+`scripts/`. 19730 functions/methods, 55% with docstrings. Undocumented public functions: see [`DOCSTRING_COVERAGE.md`](../DOCSTRING_COVERAGE.md).
+Generated per-package reference for `core/`+`apps/`+`scripts/`. 19772 functions/methods, 55% with docstrings. Undocumented public functions: see [`DOCSTRING_COVERAGE.md`](../DOCSTRING_COVERAGE.md).
 
 **Convention (code ↔ doc):** a module `<pkg>/<mod>.py` is documented on the page for its package (`docs/reference/api/<dotted pkg>[.chunk].md`), section `## \`<pkg>/<mod>.py\``. Each entry links back to the source at `file#Lline`.
 
@@ -53,20 +53,20 @@ Generated per-package reference for `core/`+`apps/`+`scripts/`. 19730 functions/
 - [`core.services.17`](core.services.17.md) — `initiative_queue` … `live_job_events`
 - [`core.services.18`](core.services.18.md) — `live_job_sources` … `memory_recall_engine`
 - [`core.services.19`](core.services.19.md) — `memory_recall_telemetry` … `nexus_central_gateway`
-- [`core.services.20`](core.services.20.md) — `nexus_collaboration` … `paradox_tracker`
-- [`core.services.21`](core.services.21.md) — `paradoxes_capture` … `proactive_outbound_substrate`
-- [`core.services.22`](core.services.22.md) — `proactive_question_gate_tracking` … `prosa_korrektion`
-- [`core.services.23`](core.services.23.md) — `prosa_struktur_guard` … `regulation_homeostasis_signal_tracking`
-- [`core.services.24`](core.services.24.md) — `relation_continuity_signal_tracking` … `routine_run_recorder`
-- [`core.services.25`](core.services.25.md) — `routine_scheduler` … `runtime_tasks`
-- [`core.services.26`](core.services.26.md) — `rupture_repair` … `self_surprise_expectation`
-- [`core.services.27`](core.services.27.md) — `self_system_code_awareness` … `short_ttl_cache`
-- [`core.services.28`](core.services.28.md) — `shutdown_window_daemon` … `stream_sentinel`
-- [`core.services.29`](core.services.29.md) — `stream_settlement` … `tool_calling_evidence`
-- [`core.services.30`](core.services.30.md) — `tool_catalog` … `user_contradiction_tracker`
-- [`core.services.31`](core.services.31.md) — `user_emotional_resonance` … `visible_model_ollama`
-- [`core.services.32`](core.services.32.md) — `visible_model_prompt` … `visible_synthesis_stream`
-- [`core.services.33`](core.services.33.md) — `visible_terminal_policy` … `world_model_signal_tracking`
+- [`core.services.20`](core.services.20.md) — `nexus_collaboration` … `override_command`
+- [`core.services.21`](core.services.21.md) — `override_store` … `proactive_candidates`
+- [`core.services.22`](core.services.22.md) — `proactive_context_governor` … `prompt_workflow_contract`
+- [`core.services.23`](core.services.23.md) — `proposal_classifier` … `reflection_to_plan`
+- [`core.services.24`](core.services.24.md) — `reflective_critic_tracking` … `routine_identity`
+- [`core.services.25`](core.services.25.md) — `routine_identity_migration` … `runtime_self_model_state`
+- [`core.services.26`](core.services.26.md) — `runtime_self_model_surfaces` … `self_review_signal_tracking`
+- [`core.services.27`](core.services.27.md) — `self_review_unified` … `shared_language`
+- [`core.services.28`](core.services.28.md) — `shared_language_extended` … `state_flag_store`
+- [`core.services.29`](core.services.29.md) — `stream_degeneration` … `thought_thread`
+- [`core.services.30`](core.services.30.md) — `tick_cache` … `untrusted_fencing`
+- [`core.services.31`](core.services.31.md) — `upload_sandbox` … `visible_model`
+- [`core.services.32`](core.services.32.md) — `visible_model_adapters` … `visible_stream_gate`
+- [`core.services.33`](core.services.33.md) — `visible_stream_gate_wrapper` … `world_model_signal_tracking`
 - [`core.services.decision_triggers`](core.services.decision_triggers.md)
 - [`core.services.nexus_events`](core.services.nexus_events.md)
 - [`core.services.prompt_sections.01`](core.services.prompt_sections.01.md) — `__init__` … `visible_capability_truth`

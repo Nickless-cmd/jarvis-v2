@@ -36,7 +36,7 @@ from core.runtime import state_store
 from core.services import nexus_collaboration as nx
 from core.services import nexus_inbox, side_tasks
 from core.services.nexus_events import outbox as nexus_outbox
-from core.services.nexus_operations import Operation
+from core.services.nexus_operation_contract import Operation
 
 logger = logging.getLogger(__name__)
 
@@ -699,6 +699,29 @@ def task_history(mandate: dict[str, Any] | None, params: dict[str, Any]) -> dict
         for h in ((proposal.get("history") or []) if proposal else [])
         if isinstance(h, dict)
     ]
+    # External comments live in their own table and are read here so the task's
+    # history is complete in one place. They are EXTERNAL DATA: they are never
+    # instructions, never approvals, and nothing in this read path can start a
+    # run or change the task.
+    try:
+        from core.services import nexus_task_comment_store as _comments
+
+        comments = [
+            {
+                "comment_id": c.get("comment_id", ""),
+                "principal_id": c.get("principal_id", ""),
+                "kind": c.get("kind", ""),
+                "body": c.get("body", ""),
+                "evidence_refs": c.get("evidence_refs", []),
+                "reply_to": c.get("reply_to", ""),
+                "created_at": c.get("created_at", ""),
+            }
+            for c in _comments.list_comments(side_task_id)
+        ]
+    except Exception as exc:  # noqa: BLE001 — an unreadable comment store must not hide the history
+        logger.warning("task.history: kunne ikke laese kommentarer for %s: %s", side_task_id, exc)
+        comments = []
+
     return {
         "status": "ok",
         "side_task_id": side_task_id,
@@ -707,6 +730,7 @@ def task_history(mandate: dict[str, Any] | None, params: dict[str, Any]) -> dict
         "transitions": transitions,
         "edits": edits,
         "proposal_history": proposal_history,
+        "comments": comments,
         "evidence": {
             "filing_evidence": str(record.get("evidence") or ""),
             "closure_bevis": str(record.get("bevis") or ""),

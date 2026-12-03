@@ -148,6 +148,13 @@ OPERATION_CAPABILITIES: Final[dict[str, tuple[str, bool]]] = {
     "task.read": ("nexus.task.read", False),
     "task.history": ("nexus.task.read", False),
     "task.relations": ("nexus.task.read", False),
+    # The shared queue: open tasks that are not hidden from the chat card,
+    # metadata only. Same read capability — same object type, seen through the
+    # house's own visibility rule rather than through ownership.
+    "tasks.list": ("nexus.task.read", False),
+    # A comment carries its OWN capability so "may comment" can be granted
+    # without granting anything else. It writes only the comment store.
+    "task.comment": ("nexus.task.comment", True),
     "workforce.list": ("nexus.workforce.read", False),
     "assignment.list": ("nexus.workforce.read", False),
     "assignment.read": ("nexus.workforce.read", False),

@@ -89,6 +89,9 @@ EXTERNAL_CAPABILITIES: frozenset[str] = frozenset(
         "nexus.inbox.read",
         "nexus.thread.read",
         "nexus.task.read",
+        # §19 shared queue + comments: a comment is external data on an existing
+        # task, never an instruction and never an approval.
+        "nexus.task.comment",
         "nexus.workforce.read",
         "nexus.runtime.read",
         "nexus.repo.read",
@@ -187,6 +190,7 @@ EXTERNAL_PRINCIPALS: dict[str, dict[str, Any]] = {
             "nexus.inbox.read",
             "nexus.thread.read",
             "nexus.task.read",
+            "nexus.task.comment",
             "nexus.workforce.read",
             "nexus.runtime.read",
             "nexus.repo.read",

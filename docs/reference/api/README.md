@@ -1,6 +1,6 @@
 # Codebase API reference
 
-Generated per-package reference for `core/`+`apps/`+`scripts/`. 19879 functions/methods, 55% with docstrings. Undocumented public functions: see [`DOCSTRING_COVERAGE.md`](../DOCSTRING_COVERAGE.md).
+Generated per-package reference for `core/`+`apps/`+`scripts/`. 19893 functions/methods, 55% with docstrings. Undocumented public functions: see [`DOCSTRING_COVERAGE.md`](../DOCSTRING_COVERAGE.md).
 
 **Convention (code ↔ doc):** a module `<pkg>/<mod>.py` is documented on the page for its package (`docs/reference/api/<dotted pkg>[.chunk].md`), section `## \`<pkg>/<mod>.py\``. Each entry links back to the source at `file#Lline`.
 
@@ -53,21 +53,21 @@ Generated per-package reference for `core/`+`apps/`+`scripts/`. 19879 functions/
 - [`core.services.17`](core.services.17.md) — `initiative_queue` … `live_job_events`
 - [`core.services.18`](core.services.18.md) — `live_job_sources` … `memory_recall_engine`
 - [`core.services.19`](core.services.19.md) — `memory_recall_telemetry` … `nexus_central_gateway`
-- [`core.services.20`](core.services.20.md) — `nexus_collaboration` … `operator_channel`
-- [`core.services.21`](core.services.21.md) — `orb_phase` … `priors_feedback`
-- [`core.services.22`](core.services.22.md) — `private_initiative_tension_signal_tracking` … `prompt_overhead`
-- [`core.services.23`](core.services.23.md) — `prompt_relevance_backend` … `recall_ownership_migration`
-- [`core.services.24`](core.services.24.md) — `recall_scheduler` … `round_budget_notice`
-- [`core.services.25`](core.services.25.md) — `routine_authorization` … `runtime_resource_signal`
-- [`core.services.26`](core.services.26.md) — `runtime_self_knowledge` … `self_narrative_continuity_signal_tracking`
-- [`core.services.27`](core.services.27.md) — `self_narrative_self_model_review_bridge` … `settlement_shadow`
-- [`core.services.28`](core.services.28.md) — `shadow_counters` … `source_confidence_gate`
-- [`core.services.29`](core.services.29.md) — `spaced_repetition` … `theater_audit`
-- [`core.services.30`](core.services.30.md) — `theory_of_mind` … `turn_changelog`
-- [`core.services.31`](core.services.31.md) — `turn_tail_timing` … `visible_followup_events`
-- [`core.services.32`](core.services.32.md) — `visible_followup_lean` … `visible_runs_learning_signals`
-- [`core.services.33`](core.services.33.md) — `visible_runs_memory` … `world_facts`
-- [`core.services.34`](core.services.34.md) — `world_model_auto_extraction` … `world_model_signal_tracking`
+- [`core.services.20`](core.services.20.md) — `nexus_collaboration` … `open_loop_signal_tracking`
+- [`core.services.21`](core.services.21.md) — `operator_allowlist` … `pressure_threshold_gate`
+- [`core.services.22`](core.services.22.md) — `principal_mandate` … `prompt_mutation_loop`
+- [`core.services.23`](core.services.23.md) — `prompt_observer` … `recall`
+- [`core.services.24`](core.services.24.md) — `recall_observability` … `role_model_resolver`
+- [`core.services.25`](core.services.25.md) — `role_registry` … `runtime_learning_signals`
+- [`core.services.26`](core.services.26.md) — `runtime_operational_memory` … `self_monitor`
+- [`core.services.27`](core.services.27.md) — `self_mutation_lineage` … `session_view`
+- [`core.services.28`](core.services.28.md) — `session_wakeup` … `somatic_daemon`
+- [`core.services.29`](core.services.29.md) — `somatic_runtime_body` … `text_clip`
+- [`core.services.30`](core.services.30.md) — `text_resonance` … `truth_gate_v2`
+- [`core.services.31`](core.services.31.md) — `turens_vaerktoejer` … `visible_followup`
+- [`core.services.32`](core.services.32.md) — `visible_followup_adapters` … `visible_runs_cognitive`
+- [`core.services.33`](core.services.33.md) — `visible_runs_error_messaging` … `workspace_crypto`
+- [`core.services.34`](core.services.34.md) — `workspace_trust` … `world_model_signal_tracking`
 - [`core.services.decision_triggers`](core.services.decision_triggers.md)
 - [`core.services.nexus_events`](core.services.nexus_events.md)
 - [`core.services.prompt_sections.01`](core.services.prompt_sections.01.md) — `__init__` … `visible_capability_truth`

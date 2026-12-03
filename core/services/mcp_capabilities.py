@@ -90,6 +90,9 @@ TOOL_CAPABILITIES: Final[dict[str, tuple[str, bool]]] = {
     # Redelivery and the delivery pause are producer-side controls of the same family: the emit capability, write.
     "nexus_events_redeliver": ("nexus.events.emit", True),
     "nexus_events_control": ("nexus.events.emit", True),
+    # Full Nexus observability projection (3/12-2026 addendum): read-only, OWNER-ONLY. Own capability name so no other
+    # role (`member`/`partner`/`guest`/`external_peer`) can inherit it.
+    "nexus_observability": ("nexus.observability.read", False),
 }
 
 # ── resource → kapabilitet ───────────────────────────────────────────────

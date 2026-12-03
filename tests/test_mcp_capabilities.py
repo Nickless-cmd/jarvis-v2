@@ -48,6 +48,7 @@ def test_alle_vaerktoejer_er_deklarerede() -> None:
         "nexus_events_status",
         "nexus_events_redeliver",
         "nexus_events_control",
+        "nexus_observability",
     }, sorted(nexus)
     assert "jarvis_central_command" in caps.TOOL_CAPABILITIES
     assert "jarvis_central_resolve" in caps.TOOL_CAPABILITIES

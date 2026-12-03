@@ -690,6 +690,20 @@ def nexus_events_status(correlation_id: str = "", event_id: str = "") -> str:
 
 
 @mcp.tool
+def nexus_observability(correlation_id: str = "", principal_id: str = "", limit: int = 20) -> str:
+    """OWNER ONLY (read-only). Full Nexus observability projection from existing stores: participants and connection
+    status; active/expired/revoked subscriptions and lifecycle journal; event production, delivery, retry, suppression
+    and dead letters; wake latency and correlated answers across the 7 explicit stages
+    (produced -> queued -> delivered -> accepted -> woken -> processed -> answered — HTTP 200 never sets woken=true);
+    mandate denials and delivery errors; per-participant activity and resource usage. Never exposes secrets, tokens or
+    callback paths."""
+    from core.services import nexus_observability as nx_obs
+
+    out = nx_obs.snapshot(correlation_id=correlation_id, principal_id=principal_id, limit=limit)
+    return json.dumps(out, ensure_ascii=False, indent=2, default=str)
+
+
+@mcp.tool
 def nexus_inbox_status(message_id: str) -> str:
     """What became of one of YOUR messages (processing status and Jarvis' response references)."""
     from core.services import nexus_inbox as nxi

@@ -301,3 +301,31 @@ What had to exist before those could be run honestly, all additive:
 
 **Tested:** `tests/test_redelivery_control_lifecycle.py` (7 tests) and the 386-test Nexus/MCP set; six mutations (ignore the pause, redelivery that does not re-queue, redelivery counter, expiry journaled every tick, refresh logged as create, no attempt log) each turned a test red.
 **Layers the Test 3 report must keep apart:** (1) transport idempotency: OpenAI's HTTP answer to the same `eventId`; (2) client processing: whether Dot was activated again (the owner observes this; we cannot); (3) Nexus idempotency: repeated `nexus_inbox_post` calls and the number of persisted receipts before and after.
+
+## 18. The operation registry and the gateway tools (3/12-2026; built, tested, NOT yet observed in operation)
+
+The consolidated contract's §2-§4, built in commit `ee51f3a87`.
+
+* **One authoritative registry** (`core/services/nexus_operations.py`): 67 operations in a closed table written in
+  source, looked up by exact id, fail-closed on anything unknown. **35 have a handler; 32 are declared with a full
+  contract and no handler** and answer `NOT_IMPLEMENTED` — the whole functional scope from the mapping is visible from
+  day one without a single new MCP tool being invented for it.
+* **Authorisation stays in one file.** `mcp_capabilities.OPERATION_CAPABILITIES` is the only source of *who may what*;
+  the registry carries the *contract* (schema, object boundary, side-effect class, approval requirement, limits,
+  authoritative service, evidence contract, status). `tests/test_nexus_operations.py` binds the two sets **exactly** in
+  both directions: an operation without a gate entry fails, and so does a gate entry without an operation. That is the
+  only mechanism that stops one of them from silently becoming the weaker gate.
+* **Four new surfaces:** `nexus_discover`, `nexus_self`, `nexus_read`, `nexus_act` — fourteen MCP tools in total.
+  **Two gates, both required:** the tool's own capability (`nexus.read` / `nexus.mutate`) AND the operation's own
+  capability. Holding `nexus_read` is therefore not holding any read surface. `nexus_act` refuses an operation with
+  `approval="owner"` unconditionally.
+* **One decision core.** `authorize_tool` and `authorize_operation` now share `_afgoer`. Two copies would be two
+  truths about who may do what — the same failure shape already paid for on 2/12.
+* **Measured:** 20 registry tests, 92 gateway tests, 102 Nexus-suite tests, 58 transport tests — all green. A test
+  caught a real defect before commit: the registry read raw capability membership while the gate understands `*` as a
+  wildcard, so an owner mandate would have seen **zero** operations in discovery while the gate allowed all of them.
+
+**What this section does NOT claim.** No operation is *observed in operation*. The 35 implemented ones are `tested`;
+the 32 declared ones are `declared` and unreachable. Nothing here has run against a deployed, writable runtime state.
+Agent work filling in the declared domains (inbox/thread/task, repository/git, runtime/economy) is in progress and
+each module lands through its own review, not by assuming it works.

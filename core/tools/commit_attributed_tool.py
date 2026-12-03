@@ -81,6 +81,27 @@ def _resolve_session_id(args: dict[str, Any]) -> str:
         return ""
 
 
+def _register_agent_commit(repo: str, result: dict[str, Any]) -> None:
+    """Anchor agent-branch commits durably so the ref gate survives branch deletion."""
+    branch = str(result.get("branch") or "")
+    if not branch.startswith("agent/"):
+        return
+    try:
+        import subprocess
+
+        oid = subprocess.run(
+            ["git", "-C", repo, "rev-parse", "HEAD"], capture_output=True, text=True, timeout=10
+        ).stdout.strip()
+        if oid:
+            from core.services.integration_authorization import record_agent_commit
+
+            record_agent_commit(repo=repo, commit_oid=oid, branch=branch)
+    except Exception as exc:  # commit exists; registration failure is surfaced
+        logger.warning("commit_attributed: agent commit registration failed: %s", exc)
+        result["note"] = (str(result.get("note") or "") +
+                          " WARNING: agent-commit not registered with ref gate").strip()
+
+
 def _exec_commit_attributed(args: dict[str, Any]) -> dict[str, Any]:
     """Commit eksplicitte stier med canonical attribution uden at gå gennem en shell."""
     message = str(args.get("message") or "").strip()
@@ -129,6 +150,7 @@ def _exec_commit_attributed(args: dict[str, Any]) -> dict[str, Any]:
                 )
             except Exception as exc:
                 logger.debug("commit_attributed: record_session_commit failed: %s", exc)
+        _register_agent_commit(repo, result)
         subject = message.splitlines()[0][:80]
         text = f"Committed {result.get('sha')} on {result.get('branch')}: {subject}"
         # Noten bærer det git's exit-kode ikke kunne sige: at der ER committet

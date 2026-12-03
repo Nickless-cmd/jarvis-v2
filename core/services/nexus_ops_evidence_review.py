@@ -71,10 +71,8 @@ def _evidence_list(mandate: dict[str, Any] | None, params: dict[str, Any]) -> An
     principal = _require(mandate, CAP_EVIDENCE_READ)
     correlation = str(params.get("correlation_id") or "").strip()
     rows = [
-        record for record in nexus_inbox._load().values()
-        if record.get("sender_principal") == principal
-        and record.get("message_type") == "evidence"
-        and (not correlation or record.get("correlation_id") == correlation)
+        record for record in nexus_inbox.list_for(principal, message_type="evidence")
+        if not correlation or record.get("correlation_id") == correlation
     ]
     rows.sort(key=lambda r: float(r.get("created_at") or 0), reverse=True)
     if not rows:

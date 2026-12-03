@@ -250,6 +250,59 @@ def noter_laest(kilde_id: str) -> bool:
         return False
 
 
+def noter_behandlet(kilde_id: str, *, bevis: str = "") -> bool:
+    """Sæt den TERMINALE behandlings-tilstand for en nexus-besked.
+
+    Hvorfor den findes (3/12-2026): `processing_status` blev sat ved
+    registreringen og forlod aldrig `pending`. Målt: 19 af 19 poster stod
+    `pending` — også dem der var læst, besvaret og havde `response_refs`.
+    Feltet kunne derfor ikke skelne «ligger i kø» fra «behandlet», og
+    `er_opmaerksomhedskraevende` (der læser det for at afgøre om der er noget
+    at vække til) kunne aldrig se forskel.
+
+    Forskellen på denne og `noter_laest` er hele pointen:
+    `noter_laest` siger «beskeden nåede ind i min kontekst» (`unproven`).
+    Denne siger «jeg er færdig med den». Kun den sidste må lukke posten —
+    ellers ville en vækning der fejlede midtvejs se behandlet ud.
+
+    Kaldes fra to steder, og de er de eneste der beviser behandling:
+    et svar i tråden (`response_refs`) og en eksplicit markering med bevis.
+    """
+    kid = str(kilde_id or "").strip()
+    if not kid:
+        return False
+    try:
+        import logging
+        import time
+
+        from core.runtime import state_store
+        from core.services import nexus_inbox
+
+        nu = time.strftime("%Y-%m-%dT%H:%M:%S+00:00", time.gmtime())
+        with state_store.med_laas(nexus_inbox.STORE):
+            data = nexus_inbox._load()
+            record = data.get(kid)
+            if not isinstance(record, dict):
+                return False
+            record["processing_status"] = "processed"
+            record["processed_at"] = nu
+            if bevis:
+                record["processed_evidence"] = str(bevis)[:200]
+            data[kid] = record
+            nexus_inbox._save(data)
+        nexus_inbox._publish(
+            "nexus.message_processed",
+            {"message_id": kid, "principal_id": "jarvis", "evidence": str(bevis or "")[:200]},
+        )
+        return True
+    except Exception as exc:  # noqa: BLE001 — en fejlet bogfoering maa ikke vaelte kalderen
+        import logging
+
+        logging.getLogger(__name__).warning(
+            "nexus_attention: kunne ikke bogfoere behandling af %s: %s", kid, exc)
+        return False
+
+
 __all__ = [
     "DATA_MAERKE",
     "VÆKNINGS_PRIORITETER",
@@ -258,5 +311,6 @@ __all__ = [
     "er_opmaerksomhedskraevende",
     "importance_for",
     "maa_vaekke",
+    "noter_behandlet",
     "noter_laest",
 ]

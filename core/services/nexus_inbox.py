@@ -60,6 +60,17 @@ MAX_PENDING = 100
 #: States in which a message is reserved or stored but not yet in Jarvis' inbox; a retry finishes it.
 UNFINISHED = ("registering", "delivery_failed")
 
+#: Behandlings-aksen. `pending` = registreret og ligger i indbakken.
+#: `processed` = TERMINAL: beskeden er behandlet — der findes et svar fra mig i
+#: tråden, eller den er eksplicit markeret behandlet.
+#:
+#: Målt 3/12-2026: alle 19 poster stod `pending`, også dem der var læst,
+#: besvaret og havde `response_refs`. Uden en terminal tilstand kunne
+#: `nexus_attention.er_opmaerksomhedskraevende` — der læser feltet for at afgøre
+#: om der er noget at vække til — aldrig se forskel på «ligger i kø» og
+#: «behandlet», og afsenderens `nexus_inbox_status` kunne ikke skelne dem.
+PROCESSING_STATUSES = ("registering", "delivery_failed", "pending", "processed")
+
 #: Separate status axes (Phase 1): delivery, read, and model activation are three distinct fields,
 #: never collapsed into one. Transport delivery (stored or HTTP 2xx webhook) never implies read or
 #: model activation.
@@ -231,7 +242,15 @@ def post_to_jarvis(mandate: dict[str, Any] | None, *, message_type: str, summary
             if existing.get("content_hash") != content:
                 return InboxError("idempotency_conflict",
                                   "this idempotency_key was already used for different content").as_dict()
-            record, duplicate = existing, existing.get("processing_status") == "pending"
+            # DUBLET = LEVERET FOER, IKKE «PENDING» (3/12-2026).
+            # Her stod `== "pending"`, saa en `processed` besked blev meldt som
+            # NY ved retry — praecis den kobling der goer en terminal tilstand
+            # farlig. Men `duplicate = True` blindt er ogsaa forkert: en retry
+            # efter et crash FOER levering er en FAERDIGGOERELSE, ikke en dublet
+            # (testen maaler det). Den aerlige regel er derfor om beskeden kom
+            # ind i indbakken: `UNFINISHED` betyder «reserveret, ikke leveret».
+            record = existing
+            duplicate = existing.get("processing_status") not in UNFINISHED
             fields["thread_id"] = record["thread_id"]
         else:
             mine = [m for m in data.values() if m.get("sender_principal") == principal]
@@ -379,6 +398,22 @@ def post_to_principal(*, recipient: str, message_type: str, summary: str, body: 
         current = data.get(message_id, record)
         current.update(body_path=record["body_path"], body_bytes=record["body_bytes"])
         data[message_id] = current
+        # LINK reply_to -> parent.response_refs (3/12-2026). `nexus_peer_messaging`
+        # gjorde dette allerede; denne vej gjorde ikke. Reglen skal bo ét sted,
+        # ikke to — ellers driver de fra hinanden og et svar herfra efterlader
+        # forælderens `response_refs` tom og dens `processing_status` som
+        # `pending`, så afsenderen ikke kan se at beskeden er besvaret.
+        parent_id = str(current.get("reply_to") or "").strip()
+        if parent_id:
+            parent_row = data.get(parent_id)
+            if isinstance(parent_row, dict):
+                refs = list(parent_row.get("response_refs") or [])
+                if message_id not in refs:
+                    refs.append(message_id)
+                    parent_row["response_refs"] = refs
+                parent_row["processing_status"] = "processed"
+                parent_row["processed_at"] = ts
+                data[parent_id] = parent_row
         _save(data)
     _publish("nexus.message_sent", {"message_id": message_id, "recipient_principal": target,
                                     "message_type": record["message_type"],

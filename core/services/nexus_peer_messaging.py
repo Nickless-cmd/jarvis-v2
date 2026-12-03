@@ -471,7 +471,11 @@ def _deliver_message(
                     "error": "this idempotency_key was already used for different content",
                 }
             record = existing
-            duplicate = existing.get("processing_status") == "pending"
+            # Samme regel som `nexus_inbox.post_to_jarvis` (3/12-2026):
+            # dublet = LEVERET foer, ikke «pending». En `processed` besked er
+            # stadig en dublet ved retry; en `registering`/`delivery_failed` er
+            # en faerdiggoerelse.
+            duplicate = existing.get("processing_status") not in nexus_inbox.UNFINISHED
             fields["thread_id"] = str(record.get("thread_id") or "")
         else:
             mine = [m for m in data.values() if isinstance(m, dict) and m.get("sender_principal") == principal]
@@ -643,6 +647,12 @@ def _deliver_message(
                         parent_row["model_activation_status"] = "observed_reply"
                         parent_row["model_activation_at"] = ts
                         parent_row["model_activation_evidence"] = current["message_id"]
+                    # TERMINAL behandlings-tilstand (3/12-2026). Samme regel som
+                    # `nexus_inbox.post_to_principal`: et svar i traaden ER
+                    # beviset paa at beskeden blev behandlet. Uden den blev
+                    # `processing_status` staaende paa `pending` for evigt.
+                    parent_row["processing_status"] = "processed"
+                    parent_row["processed_at"] = ts
                     data[str(current["reply_to"])] = parent_row
 
             nexus_inbox._save(data)

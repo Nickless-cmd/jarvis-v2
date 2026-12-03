@@ -30,16 +30,14 @@ NOT A SHELL
   ``[python, -m, pytest, ..., target]``; no shell, no caller-supplied flags, no
   importlib/getattr on input. A target cannot start with ``-``.
 
-ISOLATION — WHAT IS AND IS NOT ENFORCED (honest)
-  Enforced: scrubbed environment (no inherited credentials), HOME redirected to
-  the job dir, RLIMIT_CPU/AS/FSIZE/NOFILE/NPROC, wall-clock timeout, own process
-  group (cancel kills the group), output caps, 1 running job per principal,
-  jobs owned by the creating principal.
-  NOT enforced: network isolation and filesystem isolation. Test code runs as the
-  service user with read/write access to whatever that user has. That needs a
-  sandbox (unshare/bwrap/container) which this module cannot create without
-  privileges. Allowlisting only repo test files limits WHAT runs, not what that
-  code can do. Treat ``nexus.test.run`` as owner-grade until a sandbox exists.
+ISOLATION — SANDBOXED (bwrap via ``agent_sandbox.spawn_in_sandbox``)
+  Enforced: the job runs in a fresh namespace set — repository mounted READ-ONLY at /repo, only the
+  job's own directory writable (/job), ``/home`` is an empty tmpfs so ``~/.jarvis-v2`` and ``~/.ssh``
+  do not exist, no network (``--unshare-all``), all capabilities dropped, cleared environment,
+  RLIMIT AS/FSIZE/CPU (prlimit) and a cgroup pids ceiling, wall-clock timeout, own process group
+  (cancel kills the group), output caps, 1 running job per principal, jobs owned by the creating
+  principal. If the sandbox cannot be established the job does NOT run (SANDBOX_UNAVAILABLE).
+  Tests that need the network or files outside the repo will fail inside it — by design.
   Revision/worktree selection: only the current checkout is runnable; its HEAD
   and a hash of uncommitted changes are recorded. Other revisions/worktrees are
   refused (REVISION_UNSUPPORTED) — not built.
@@ -50,6 +48,7 @@ import hashlib
 import json
 import os
 import re
+import shutil
 import signal
 import subprocess
 import sys
@@ -86,7 +85,6 @@ NPROC_LIMIT = 256
 _NODE = re.compile(r"[A-Za-z0-9_\[\]\-.,:/ ]{1,160}\Z")
 _JOB_ID = re.compile(r"tj_[0-9a-f]{16}\Z")
 ARTIFACTS = ("junit.xml", "stdout.txt", "stderr.txt")
-_ENV_KEEP = ("PATH", "LANG", "LC_ALL", "TZ")
 
 _lock = threading.Lock()
 _procs: dict[str, subprocess.Popen] = {}
@@ -208,26 +206,35 @@ def _revision() -> dict[str, Any]:
 
 
 # ── runner ───────────────────────────────────────────────────────────────
-def _limits() -> None:  # runs in the child between fork and exec
-    import resource
-    for name, value in (("RLIMIT_CPU", CPU_LIMIT_S), ("RLIMIT_AS", MEMORY_LIMIT_BYTES),
-                        ("RLIMIT_FSIZE", FILE_LIMIT_BYTES), ("RLIMIT_NOFILE", NOFILE_LIMIT),
-                        ("RLIMIT_NPROC", NPROC_LIMIT)):
-        limit = getattr(resource, name)
-        resource.setrlimit(limit, (value, value))
-
-
-def _argv(target: str, node: str, junit: Path) -> list[str]:
+def _argv(target: str, node: str, junit: Path | str) -> list[str]:
     spec = f"{target}::{node}" if node else target
     return [sys.executable, "-m", "pytest", "-o", "addopts=", "-q", "-p", "no:cacheprovider",
             f"--junitxml={junit}", "--", spec]
 
 
-def _env(job_dir: Path) -> dict[str, str]:
-    env = {k: os.environ[k] for k in _ENV_KEEP if k in os.environ}
-    env.update({"HOME": str(job_dir), "PYTHONDONTWRITEBYTECODE": "1",
-                "PYTHONPATH": str(REPOSITORY_ROOT.resolve())})
-    return env
+#: Stier INDE i sandboxen. Repoet er skrivebeskyttet; jobmappen er det eneste skrivbare udover /tmp (tmpfs).
+SANDBOX_REPO = "/repo"
+SANDBOX_JOB = "/job"
+
+
+def _spawn(argv: list[str], job_dir: Path, out, err) -> subprocess.Popen:
+    """Start jobbet i bwrap-sandboxen (genbrug af ``agent_sandbox``, samme moenster som ``workspace.run``).
+
+    Profil: repoet RO paa /repo, KUN denne jobmappe RW paa /job, ingen ~/.jarvis-v2 / ~/.ssh / andre
+    credentials (``/home`` er tmpfs), intet netvaerk (``--unshare-all``), ressourcegraenser AS/FSIZE/CPU
+    via prlimit og pids via cgroup-scope. Kan sandboxen ikke etableres, koerer jobbet IKKE."""
+    from core.services import agent_sandbox as sb
+    try:
+        return sb.spawn_in_sandbox(
+            argv, stdout=out, stderr=err, worker_files={},
+            mounts=[("ro", str(REPOSITORY_ROOT.resolve()), SANDBOX_REPO),
+                    ("rw", str(job_dir), SANDBOX_JOB)],
+            chdir=SANDBOX_REPO,
+            extra_env={"HOME": SANDBOX_JOB, "PYTHONPATH": SANDBOX_REPO, "PYTHONDONTWRITEBYTECODE": "1"},
+            address_space=MEMORY_LIMIT_BYTES, cpu_seconds=CPU_LIMIT_S, file_size=FILE_LIMIT_BYTES,
+            pids_limit=NPROC_LIMIT)
+    except sb.SandboxUnavailable as exc:
+        raise OperationRefused(f"sandbox unavailable: {exc}", code="SANDBOX_UNAVAILABLE") from exc
 
 
 def _watch(job_id: str, proc: subprocess.Popen, timeout_s: int) -> None:
@@ -294,12 +301,13 @@ def _test_run(mandate: dict[str, Any] | None, params: dict[str, Any]) -> dict[st
                 "state": "running", "exit_code": None, "started_at": time.time(),
                 "finished_at": None, "timeout_s": timeout_s, "timed_out": False,
                 "cancelled": False, **_revision()}
-        argv = _argv(target, node, job_dir / "junit.xml")
+        argv = _argv(target, node, f"{SANDBOX_JOB}/junit.xml")
         with (job_dir / "stdout.txt").open("wb") as out, (job_dir / "stderr.txt").open("wb") as err:
-            proc = subprocess.Popen(  # noqa: S603 — fixed argv list, no shell
-                argv, cwd=REPOSITORY_ROOT.resolve(), env=_env(job_dir), stdin=subprocess.DEVNULL,
-                stdout=out, stderr=err, start_new_session=True, preexec_fn=_limits,
-                shell=False)
+            try:
+                proc = _spawn(argv, job_dir, out, err)
+            except BaseException:
+                shutil.rmtree(job_dir, ignore_errors=True)  # no job was started: leave no phantom record
+                raise
         meta["pid"] = proc.pid
         _write_meta(job_id, meta)
         _procs[job_id] = proc

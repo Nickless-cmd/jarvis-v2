@@ -34,7 +34,7 @@ import logging
 from typing import Any
 
 from core.services import nexus_collaboration, nexus_inbox
-from core.services.nexus_operation_contract import _EMPTY_INPUT, Operation
+from core.services.nexus_operation_contract import Operation
 
 logger = logging.getLogger(__name__)
 
@@ -141,7 +141,20 @@ def _build_operations() -> dict[str, Operation]:
             capability=CAP_PROPOSAL_SUBMIT, mutation=True, approval="owner",
             object_boundary="writes the proposal store; hand-over needs owner approval",
             service="nexus_ops_evidence_review._proposal_submit", evidence="proposal record",
-            input_schema=dict(_EMPTY_INPUT),
+            # 3/12-2026 (målt af external:claude gennem nexus_discover, bekræftet her):
+            # kontrakten erklærede et TOMT skema — `{"properties": {}, "additionalProperties":
+            # false}` — mens handleren læste fire felter. Den der byggede kaldet efter
+            # kontrakten fik altså afvist et kald som handleren kunne have båret, og den
+            # eneste vej der virkede var værktøjet `nexus_proposal_submit`, som discovery
+            # ikke pegede på. Skemaet beskriver nu præcis de felter `_proposal_submit`
+            # sender videre, og testen `test_proposal_submit_schema_declares_the_fields_
+            # the_handler_reads` binder de to sider sammen, så de ikke kan drive fra
+            # hinanden igen. `approval="owner"` er UÆNDRET: at udvide skemaet gør kaldet
+            # beskriveligt, ikke tilladt — overdragelsen kræver stadig ejerens ja.
+            input_schema={"type": "object", "properties": {
+                "title": {"type": "string"}, "prompt": {"type": "string"},
+                "rationale": {"type": "string"}, "kind": {"type": "string"}},
+                "required": ["title", "prompt"], "additionalProperties": False},
             status="implemented", load=_proposal_submit),
     ]
     return {op.id: op for op in ops}

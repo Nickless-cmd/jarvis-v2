@@ -105,6 +105,36 @@ def test_proposal_submit_and_ownership(stores):
     assert nexus_collaboration.list_proposals(b)["proposals"] == []
 
 
+def test_proposal_submit_schema_declares_the_fields_the_handler_reads(monkeypatch):
+    """3/12-2026 (målt af external:claude gennem nexus_discover, bekræftet i kilden).
+
+    Kontrakten erklærede et TOMT skema — `{"properties": {}, "additionalProperties":
+    false}` — mens handleren læste fire felter. En principal der byggede kaldet efter
+    kontrakten fik altså afvist et kald som handleren kunne have båret, og den eneste
+    vej der virkede var værktøjet `nexus_proposal_submit`, som discovery ikke pegede
+    på. Vagten binder de to sider sammen i BEGGE retninger: hvert erklæret felt skal
+    nå handleren, og handleren må ikke læse felter kontrakten ikke nævner.
+    """
+    schema = OPERATIONS["proposal.submit"].input_schema
+    assert schema.get("additionalProperties") is False
+    assert set(schema.get("required") or ()) == {"title", "prompt"}
+    declared = set(schema.get("properties") or {})
+    assert declared == {"title", "prompt", "rationale", "kind"}
+
+    seen: dict = {}
+
+    def fake_submit(mandate, **kwargs):
+        seen.update(kwargs)
+        return {"status": "ok", "proposal": {"proposal_id": "p1"}}
+
+    monkeypatch.setattr(nexus_collaboration, "submit_proposal", fake_submit)
+    out = OPERATIONS["proposal.submit"].load(
+        _mandate("external:a", ALL),
+        {"title": "t", "prompt": "p", "rationale": "r", "kind": "read_only_task"})
+    assert out["status"] == "ok"
+    assert set(seen) == declared
+
+
 def test_evidence_submit_delegates_to_inbox(stores, monkeypatch):
     seen = {}
 

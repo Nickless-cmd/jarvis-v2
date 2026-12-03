@@ -391,11 +391,21 @@ def flag(*, title: str, prompt: str, tldr: str = "", session_id: str | None = No
     key = str(finding_key or "").strip()[:240]
     with med_laas(_STATE_KEY):
         items = _load_all()
+        # (3/12-2026) De åbne titler følger med svaret. Målt 2/12 blev «tre
+        # side-opgaver» navngivet hvor to af dem var samme projekt
+        # («External Peer Interface» kl. 16:10 og «Nexus» kl. 22:05), fordi
+        # antallet blev arvet fra det forrige svar i stedet for læst af
+        # listen. Oprettelsen er det ENESTE tidspunkt hvor det nye mandat og
+        # de gamle titler er i samme kontekst — derfor er det her dubletten
+        # kan ses, og derfor skal listen stå i svaret her.
+        aabne_foer = [str(r.get("title") or "")[:100]
+                      for r in items if str(r.get("status") or "") in _AABNE]
         if key:
             existing = next((r for r in items if r.get("finding_key") == key), None)
             if existing:
                 return {"status": "ok", "side_task_id": existing["side_task_id"],
                         "title": existing.get("title", ""), "deduplicated": True,
+                        "aabne_foer": aabne_foer, "aabne_antal": len(aabne_foer),
                         "lager": lager_sti()}
         record = {
             "side_task_id": f"side-{uuid4().hex[:10]}",
@@ -450,6 +460,7 @@ def flag(*, title: str, prompt: str, tldr: str = "", session_id: str | None = No
                     f["vaekning_id"] = vid
                     _save_all(items)
     return {"status": "ok", "side_task_id": record["side_task_id"], "title": title,
+            "aabne_foer": aabne_foer, "aabne_antal": len(aabne_foer),
             "lager": lager_sti()}
 
 
@@ -1392,7 +1403,7 @@ def side_tasks_prompt_section(session_id: str | None = None) -> str | None:
     # læsning. Uden det sidste blev en flagget opgave læst som en opgave at
     # gå i gang med — i enhver samtale den stod i.
     afsnit = (
-        "Flaggede side-tasks (deferred) — en HUSKELISTE, ikke opgaver du er "
+        f"Flaggede side-tasks (deferred) — {len(aabne)} AABNE. En HUSKELISTE, ikke opgaver du er "
         "sat til. Ingen af dem er bedt om i denne samtale, og du må IKKE "
         "begynde paa en af dem her. Er en af dem arbejdet i netop denne "
         "samtale, staar det udtrykkeligt nedenfor.\n"

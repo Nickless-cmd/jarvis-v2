@@ -25,6 +25,51 @@ def test_flag_persists_authoritative_lineage(monkeypatch):
     assert state[0]["autonomy_mode"] == "inspect"
 
 
+def test_ny_post_svarer_med_hvilke_titler_der_allerede_er_aabne(monkeypatch):
+    """3/12-2026: to poster om samme projekt blev navngivet som to opgaver.
+
+    Målt 2/12: «External Peer Interface» (16:10) og «Nexus» (22:05) er samme
+    flade — men titlerne deler ikke ét eneste meningsbærende ord. Dubletten
+    kan derfor kun ses hvis de allerede åbne titler står i svaret på netop
+    det kald der opretter den nye post; det er det eneste tidspunkt hvor det
+    nye mandat og de gamle titler er i samme kontekst.
+    """
+    state = []
+    monkeypatch.setattr(side_tasks, "load_json", lambda _key, _default: list(state))
+    monkeypatch.setattr(
+        side_tasks, "save_json",
+        lambda _key, items: state.__setitem__(slice(None), items),
+    )
+
+    side_tasks.flag(
+        title="Collaborative intelligence — External Peer Interface",
+        prompt="Peer-flade",
+    )
+    anden = side_tasks.flag(
+        title="Nexus — Persistent External AI Collaboration", prompt="Nexus",
+    )
+
+    assert anden["aabne_antal"] == 1
+    assert anden["aabne_foer"] == ["Collaborative intelligence — External Peer Interface"]
+
+
+def test_lukket_post_tælles_ikke_som_aaben(monkeypatch):
+    """Listen i svaret skal være de ÅBNE — en lukket post er ikke en dublet."""
+    state = []
+    monkeypatch.setattr(side_tasks, "load_json", lambda _key, _default: list(state))
+    monkeypatch.setattr(
+        side_tasks, "save_json",
+        lambda _key, items: state.__setitem__(slice(None), items),
+    )
+
+    gammel = side_tasks.flag(title="Lukket", prompt="…")["side_task_id"]
+    side_tasks.resolve(gammel, decision="dismissed", reason="test")
+    ny = side_tasks.flag(title="Aaben", prompt="…")
+
+    assert ny["aabne_antal"] == 0
+    assert ny["aabne_foer"] == []
+
+
 def test_prompt_loftet_tillader_ankere(monkeypatch):
     """15/10-2026: loftet var 2000 tegn, og en sideopgave med ankere blev
     klippet i STILHED — accept-kriterierne faldt i gulvet.

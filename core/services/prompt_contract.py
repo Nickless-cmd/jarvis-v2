@@ -1932,6 +1932,18 @@ def _build_visible_chat_prompt_assembly_impl(
     except Exception as _e:
         _sec_err("forgetting nudge", _e)
     try:
+        # Aktivt mandat fra Bjørn (3/12-2026): han skulle gentage «du har fuld
+        # mandat» hver tur, fordi myndigheden boede i en tur-instruks. Nu bor
+        # den i lageret og læses ind her indtil den udløber. Prioritet 0 fordi
+        # det er myndighed, ikke berigelse — den må ikke budgeteres væk.
+        # Sektionen har INGEN nedtælling (kun fast udløbstidspunkt), så den er
+        # byte-identisk indtil mandatet skifter tilstand; ellers ville den
+        # invalidere præfikset hver tur.
+        from core.services.session_mandate import section as _mandate_section
+        _awareness_add(0, "mandat (Bjørn)", _mandate_section(session_id))
+    except Exception as _e:
+        _sec_err("mandat (Bjørn)", _e)
+    try:
         # Wire forward-chaining symbolic rule_engine into prompt (2026-05-08).
         # Engine + 36 rules existed since 8860301 but weren't reaching the LLM.
         # Top-5 fired conclusions injected as awareness-line — first

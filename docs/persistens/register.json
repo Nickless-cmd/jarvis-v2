@@ -530,6 +530,11 @@
       "ejer": "core/services/repo_change_coordination.py",
       "beskrivelse": "Skriveret til hovedrepoets arbejdstraee: hvem der muterer det lige nu (aktor, pid, hensigt, udloeb). Deles af jarvis-sessioner og runtime-agenter; eksterne CLI'er som Codex kender den ikke og DETEKTERES i stedet via tree_fingerprint. Private (0600).",
       "dato": "2026-12-03"
+    },
+    "session_mandates": {
+      "ejer": "core/services/session_mandate.py",
+      "beskrivelse": "Mandater fra Bjørn der holder gennem flere ture — tidsbestemt (expires_at) eller bundet til en session. Læses ind i prompten hver tur.",
+      "registreret": "2026-12-03"
     }
   }
 }

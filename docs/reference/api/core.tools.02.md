@@ -291,6 +291,15 @@ _Mail tools for Jarvis — jarvis@srvlab.dk_
 | function | `_exec_send_mail` | `(args)` | Send an email from jarvis@srvlab.dk. | [src](../../../core/tools/mail_tools.py#L27) |
 | function | `_exec_read_mail` | `(args)` | Read recent emails from jarvis@srvlab.dk inbox. | [src](../../../core/tools/mail_tools.py#L70) |
 
+## `core/tools/mandate_tools.py`
+_Mandat-værktøjer — så et mandat holder gennem flere ture._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_exec_mandate_grant` | `(args)` | — | [src](../../../core/tools/mandate_tools.py#L18) |
+| function | `_exec_mandate_list` | `(args)` | — | [src](../../../core/tools/mandate_tools.py#L35) |
+| function | `_exec_mandate_revoke` | `(args)` | — | [src](../../../core/tools/mandate_tools.py#L44) |
+
 ## `core/tools/math_tools.py`
 _Precise math and unit conversion tools using sympy._
 
@@ -564,11 +573,4 @@ _Ejer-godkendelse — «Bjørn har set PRÆCIS denne kommando og sagt ja»._
 |---|---|---|---|---|
 | function | `ejer_godkendt_kald` | `()` | Marker at DETTE kald bærer en menneskelig godkendelse. | [src](../../../core/tools/owner_approval.py#L51) |
 | function | `er_ejer_godkendt` | `()` | Har et menneske godkendt præcis dette kald? | [src](../../../core/tools/owner_approval.py#L66) |
-
-## `core/tools/pause_and_ask_tools.py`
-_pause_and_ask — structured clarification prompts mid-run._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_exec_pause_and_ask` | `(args)` | — | [src](../../../core/tools/pause_and_ask_tools.py#L28) |
 

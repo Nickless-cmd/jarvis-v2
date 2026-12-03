@@ -1,6 +1,6 @@
 # Codebase API reference
 
-Generated per-package reference for `core/`+`apps/`+`scripts/`. 20084 functions/methods, 55% with docstrings. Undocumented public functions: see [`DOCSTRING_COVERAGE.md`](../DOCSTRING_COVERAGE.md).
+Generated per-package reference for `core/`+`apps/`+`scripts/`. 20097 functions/methods, 55% with docstrings. Undocumented public functions: see [`DOCSTRING_COVERAGE.md`](../DOCSTRING_COVERAGE.md).
 
 **Convention (code ↔ doc):** a module `<pkg>/<mod>.py` is documented on the page for its package (`docs/reference/api/<dotted pkg>[.chunk].md`), section `## \`<pkg>/<mod>.py\``. Each entry links back to the source at `file#Lline`.
 
@@ -61,13 +61,13 @@ Generated per-package reference for `core/`+`apps/`+`scripts/`. 20084 functions/
 - [`core.services.25`](core.services.25.md) — `research_orchestrator` … `run_trailing`
 - [`core.services.26`](core.services.26.md) — `runtime_action_executor` … `self_authored_prompt_proposal_tracking`
 - [`core.services.27`](core.services.27.md) — `self_compassion` … `session_header`
-- [`core.services.28`](core.services.28.md) — `session_inbox` … `silent_chain_break`
-- [`core.services.29`](core.services.29.md) — `simple_tool_executor` … `taste_profile`
-- [`core.services.30`](core.services.30.md) — `telegram_gateway` … `tool_pattern_miner`
-- [`core.services.31`](core.services.31.md) — `tool_result_aging` … `visible_agentic_toolbox`
-- [`core.services.32`](core.services.32.md) — `visible_autonomous_run` … `visible_run_presentation_invariants`
-- [`core.services.33`](core.services.33.md) — `visible_run_recovery_coordinator` … `wake_gateway`
-- [`core.services.34`](core.services.34.md) — `wakeup_dispatcher` … `world_model_signal_tracking`
+- [`core.services.28`](core.services.28.md) — `session_inbox` … `silence_patterns`
+- [`core.services.29`](core.services.29.md) — `silent_chain_break` … `task_worker`
+- [`core.services.30`](core.services.30.md) — `taste_profile` … `tool_outcome_memory`
+- [`core.services.31`](core.services.31.md) — `tool_pattern_miner` … `veto_gate`
+- [`core.services.32`](core.services.32.md) — `visible_agentic_toolbox` … `visible_run_outcome_state`
+- [`core.services.33`](core.services.33.md) — `visible_run_presentation_invariants` … `voice_daemon`
+- [`core.services.34`](core.services.34.md) — `wake_gateway` … `world_model_signal_tracking`
 - [`core.services.decision_triggers`](core.services.decision_triggers.md)
 - [`core.services.nexus_events`](core.services.nexus_events.md)
 - [`core.services.prompt_sections.01`](core.services.prompt_sections.01.md) — `__init__` … `visible_capability_truth`
@@ -79,9 +79,10 @@ Generated per-package reference for `core/`+`apps/`+`scripts/`. 20084 functions/
 - [`core.skills`](core.skills.md)
 - [`core.skills.voice`](core.skills.voice.md)
 - [`core.tools.01`](core.tools.01.md) — `__init__` … `forgetting_tools`
-- [`core.tools.02`](core.tools.02.md) — `fuzzy_edit` … `pause_and_ask_tools`
-- [`core.tools.03`](core.tools.03.md) — `personality_retire_tools` … `smart_compact_tools`
-- [`core.tools.04`](core.tools.04.md) — `smart_outline` … `world_model_tools`
+- [`core.tools.02`](core.tools.02.md) — `fuzzy_edit` … `owner_approval`
+- [`core.tools.03`](core.tools.03.md) — `pause_and_ask_tools` … `skill_gate_tool`
+- [`core.tools.04`](core.tools.04.md) — `smart_compact_tools` … `worktree_tools`
+- [`core.tools.05`](core.tools.05.md) — `world_model_tools` … `world_model_tools`
 - [`core.tools.agent_dispatch_tool`](core.tools.agent_dispatch_tool.md)
 - [`core.tools.claude_dispatch`](core.tools.claude_dispatch.md)
 - [`core.undo`](core.undo.md)

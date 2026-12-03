@@ -559,6 +559,10 @@ from core.tools.decisions_tools import (
     DECISION_TOOL_DEFINITIONS,
     DECISION_TOOL_HANDLERS,
 )
+from core.tools.mandate_tools import (
+    MANDATE_TOOL_DEFINITIONS,
+    MANDATE_TOOL_HANDLERS,
+)
 from core.tools.personality_retire_tools import (
     PERSONALITY_RETIRE_TOOL_DEFINITIONS,
     PERSONALITY_RETIRE_TOOL_HANDLERS,
@@ -2361,6 +2365,7 @@ _TOOL_HANDLERS: dict[str, Any] = {
     **GOAL_TOOL_HANDLERS,
     # Behavioral decisions
     **DECISION_TOOL_HANDLERS,
+    **MANDATE_TOOL_HANDLERS,
     # Pensionering af personligheds-poster (deterministisk, ordret match + bevis)
     **PERSONALITY_RETIRE_TOOL_HANDLERS,
     # CI-abonnement: bliv vækket når en bestemt kørsel er afgjort

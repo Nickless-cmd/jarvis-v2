@@ -262,6 +262,85 @@ def post_to_jarvis(mandate: dict[str, Any] | None, *, message_type: str, summary
             "processing_status": record["processing_status"]}
 
 
+def post_to_principal(*, recipient: str, message_type: str, summary: str, body: str = "",
+                      priority: str = "normal", thread_id: str = "", reply_to: str = "",
+                      task_id: str = "", run_id: str = "", assignment_id: str = "",
+                      evidence_refs: list[str] | None = None, idempotency_key: str = "",
+                      correlation_id: str = "", now: float | None = None) -> dict[str, Any]:
+    """Post one message FROM Jarvis INTO an external principal's inbox.
+
+    Hvorfor den findes (3/12-2026): ``post_to_jarvis`` hardcoder
+    ``recipient_principal: "jarvis"``, saa der fandtes ingen vej den anden
+    retning. Da ``external:claude`` sendte en finding om at ``result.output``
+    slap gennem filteret, kunne jeg rette fejlen men ikke svare ham — og et svar
+    der ikke kan leveres er ikke et svar.
+
+    Lageret og body-formatet er det SAMME som ``post_to_jarvis`` skriver til.
+    Det er med vilje: ``nexus_ops_inbox._is_own_message`` laeser en besked som
+    «min» naar principalen er sender ELLER modtager, saa den eksterne principal
+    ser den via sin egen ``nexus_inbox_list`` uden en ny læseflade.
+
+    Der registreres IKKE i Jarvis' egen indbakke: beskeden er ikke til ham.
+    """
+    try:
+        fields = _validate(message_type=message_type, summary=summary, body=body, priority=priority,
+                           thread_id=thread_id, reply_to=reply_to, task_id=task_id, run_id=run_id,
+                           assignment_id=assignment_id, evidence_refs=evidence_refs,
+                           idempotency_key=idempotency_key, correlation_id=correlation_id)
+    except InboxError as exc:
+        _publish("nexus.message_refused", {"code": exc.code})
+        return exc.as_dict()
+    target = str(recipient or "").strip()
+    if not target.startswith("external:"):
+        return InboxError("invalid_recipient",
+                          "recipient must be an external principal (external:<navn>)").as_dict()
+    ts = time.time() if now is None else now
+    key = hashlib.sha256(f"jarvis\x1f{target}\x1f{fields['idempotency_key']}".encode()).hexdigest()
+    content = _content_hash(fields)
+    with state_store.med_laas(STORE):
+        data = _load()
+        existing = next((m for m in data.values() if m.get("idem") == key), None)
+        if existing is not None:
+            if existing.get("content_hash") != content:
+                return InboxError("idempotency_conflict",
+                                  "this idempotency_key was already used for different content").as_dict()
+            return {"status": "ok", "message_id": existing["message_id"],
+                    "thread_id": existing["thread_id"], "duplicate": True,
+                    "processing_status": existing.get("processing_status", "")}
+        message_id = "nxm_" + uuid.uuid4().hex[:20]
+        fields["thread_id"] = fields["thread_id"] or ("thr_" + message_id[4:])
+        record = {"message_id": message_id, "thread_id": fields["thread_id"],
+                  "sender_principal": "jarvis", "recipient_principal": target,
+                  "message_type": fields["message_type"], "priority": fields["priority"],
+                  "summary": fields["summary"], "task_id": fields["task_id"],
+                  "run_id": fields["run_id"], "assignment_id": fields["assignment_id"],
+                  "evidence_refs": fields["evidence_refs"], "reply_to": fields["reply_to"],
+                  "correlation_id": fields["correlation_id"], "created_at": ts,
+                  "processing_status": "pending", "response_refs": [], "idem": key,
+                  "content_hash": content, "idempotency_key": fields["idempotency_key"],
+                  "body_path": str(_root() / f"{message_id}.md"), "body_bytes": 0}
+        data[message_id] = record
+        _save(data)
+    try:
+        record["body_path"], record["body_bytes"] = _write_body(message_id, "jarvis", fields)
+    except OSError as exc:
+        logger.warning("nexus inbox: svar til %s kunne ikke skrives: %s", target, type(exc).__name__)
+        return InboxError("delivery_failed",
+                          "the reply could not be stored; retry with the same idempotency_key").as_dict() | {
+            "message_id": message_id}
+    with state_store.med_laas(STORE):
+        data = _load()
+        current = data.get(message_id, record)
+        current.update(body_path=record["body_path"], body_bytes=record["body_bytes"])
+        data[message_id] = current
+        _save(data)
+    _publish("nexus.message_sent", {"message_id": message_id, "recipient_principal": target,
+                                    "message_type": record["message_type"],
+                                    "reply_to": record["reply_to"]})
+    return {"status": "ok", "message_id": message_id, "thread_id": record["thread_id"],
+            "duplicate": False, "processing_status": "pending"}
+
+
 def status(mandate: dict[str, Any] | None, message_id: str) -> dict[str, Any]:
     """What became of one of the caller's OWN messages. A foreign id answers exactly like an unknown one."""
     try:

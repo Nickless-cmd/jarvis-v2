@@ -515,6 +515,11 @@
       "ejer": "core/services/nexus_inbox.py",
       "beskrivelse": "Nexus inbox: index of messages an external principal posted to Jarvis' inbox (provenance, idempotency, processing status). Private (0600); the full text lives in ~/.jarvis-v2/nexus/inbox/<id>.md.",
       "registreret": "2026-12-03"
+    },
+    "repo_change_lease": {
+      "ejer": "core/services/repo_change_coordination.py",
+      "beskrivelse": "Skriveret til hovedrepoets arbejdstraee: hvem der muterer det lige nu (aktor, pid, hensigt, udloeb). Deles af jarvis-sessioner og runtime-agenter; eksterne CLI'er som Codex kender den ikke og DETEKTERES i stedet via tree_fingerprint. Private (0600).",
+      "dato": "2026-12-03"
     }
   }
 }

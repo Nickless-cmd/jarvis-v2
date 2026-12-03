@@ -1,6 +1,6 @@
 # Codebase API reference
 
-Generated per-package reference for `core/`+`apps/`+`scripts/`. 19951 functions/methods, 55% with docstrings. Undocumented public functions: see [`DOCSTRING_COVERAGE.md`](../DOCSTRING_COVERAGE.md).
+Generated per-package reference for `core/`+`apps/`+`scripts/`. 19971 functions/methods, 55% with docstrings. Undocumented public functions: see [`DOCSTRING_COVERAGE.md`](../DOCSTRING_COVERAGE.md).
 
 **Convention (code ↔ doc):** a module `<pkg>/<mod>.py` is documented on the page for its package (`docs/reference/api/<dotted pkg>[.chunk].md`), section `## \`<pkg>/<mod>.py\``. Each entry links back to the source at `file#Lline`.
 
@@ -57,17 +57,17 @@ Generated per-package reference for `core/`+`apps/`+`scripts/`. 19951 functions/
 - [`core.services.21`](core.services.21.md) — `ollama_visible_prompt` … `post_tool_answer_guard`
 - [`core.services.22`](core.services.22.md) — `precision_bias` … `prompt_heartbeat_self_knowledge`
 - [`core.services.23`](core.services.23.md) — `prompt_memory_recall` … `reasoning_prefilter`
-- [`core.services.24`](core.services.24.md) — `reasoning_store` … `retry_admissibility`
-- [`core.services.25`](core.services.25.md) — `retry_runtime` … `runtime_guard`
-- [`core.services.26`](core.services.26.md) — `runtime_hook_runtime` … `self_model_history`
-- [`core.services.27`](core.services.27.md) — `self_model_predictive` … `session_tool_pin`
-- [`core.services.28`](core.services.28.md) — `session_tool_scope` … `smith_confrontation`
-- [`core.services.29`](core.services.29.md) — `smith_noise_veto` … `temporal_rhythm`
-- [`core.services.30`](core.services.30.md) — `temporal_self_continuity` … `tool_usage_store`
-- [`core.services.31`](core.services.31.md) — `tool_world_change` … `visible_first_pass_pump`
-- [`core.services.32`](core.services.32.md) — `visible_first_pass_results` … `visible_runs`
-- [`core.services.33`](core.services.33.md) — `visible_runs_approvals` … `widget_dokument`
-- [`core.services.34`](core.services.34.md) — `witness_signal_tracking` … `world_model_signal_tracking`
+- [`core.services.24`](core.services.24.md) — `reasoning_store` … `retention_coverage`
+- [`core.services.25`](core.services.25.md) — `retry_admissibility` … `runtime_flows`
+- [`core.services.26`](core.services.26.md) — `runtime_guard` … `self_model_distiller`
+- [`core.services.27`](core.services.27.md) — `self_model_history` … `session_titling`
+- [`core.services.28`](core.services.28.md) — `session_tool_pin` … `skill_security_scanner`
+- [`core.services.29`](core.services.29.md) — `smith_confrontation` … `temporal_recurrence_signal_tracking`
+- [`core.services.30`](core.services.30.md) — `temporal_rhythm` … `tool_tagger`
+- [`core.services.31`](core.services.31.md) — `tool_usage_store` … `visible_first_pass_output`
+- [`core.services.32`](core.services.32.md) — `visible_first_pass_pump` … `visible_run_wire`
+- [`core.services.33`](core.services.33.md) — `visible_runs` … `weighted_slot_health`
+- [`core.services.34`](core.services.34.md) — `widget_dokument` … `world_model_signal_tracking`
 - [`core.services.decision_triggers`](core.services.decision_triggers.md)
 - [`core.services.nexus_events`](core.services.nexus_events.md)
 - [`core.services.prompt_sections.01`](core.services.prompt_sections.01.md) — `__init__` … `visible_capability_truth`

@@ -488,6 +488,8 @@ def status(mandate: dict[str, Any] | None, message_id: str) -> dict[str, Any]:
             "read_status": str(record.get("read_status") or "unread"),
             "model_activation_status": str(record.get("model_activation_status") or "not_activated"),
             "response_refs": record.get("response_refs", []),
+            # Signaturen skrives ved hver post — uden dette kald blev den aldrig efterprøvet i drift.
+            "sender_proof": nexus_sender_proof.verify_record(record),
             "created_at": record["created_at"], "correlation_id": record["correlation_id"]}
 
 

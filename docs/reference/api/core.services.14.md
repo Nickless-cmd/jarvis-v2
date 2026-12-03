@@ -181,6 +181,37 @@ _Tjek explore-agentens påstande mod virkeligheden._
 | function | `_bogfoer_traef` | `(ud, fejl, *, sti, nr, kerne, afstand)` | Et træf tæller som belæg; ligger det for langt væk, er det en fejl. | [src](../../../core/services/explore_claim_check.py#L330) |
 | function | `tjek_paastande` | `(svar, *, rod=…, findes_fn=…, linje_fn=…)` | Slå svarets efterprøvelige påstande op. Kaster aldrig. | [src](../../../core/services/explore_claim_check.py#L341) |
 
+## `core/services/external_agent_pool.py`
+_External Agent Pool — fase 1: ekstern delegering med mandat-loft og lineage._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| class | `PoolError` | `` | En afvisning. ``code`` bliver til gatewayens fejlkode. | [src](../../../core/services/external_agent_pool.py#L75) |
+| method | `PoolError.__init__` | `(self, code, message)` | — | [src](../../../core/services/external_agent_pool.py#L78) |
+| function | `_principal` | `(mandate, capability)` | Den verificerede principal — eller en afvisning. Aldrig fra et argument. | [src](../../../core/services/external_agent_pool.py#L84) |
+| function | `principal_ceiling` | `(mandate)` | — | [src](../../../core/services/external_agent_pool.py#L104) |
+| function | `enforce_mandate_ceiling` | `(principal_mandate, agent_mandate)` | Agentens mandat maa ALDRIG overstige principalens autoritet. Raiser ``PoolError``. | [src](../../../core/services/external_agent_pool.py#L110) |
+| function | `house_budget_state` | `()` | Husets dagsbudget. Fail-closed: kan det ikke laeses, er tilstanden ``unknown``. | [src](../../../core/services/external_agent_pool.py#L141) |
+| function | `_slots` | `()` | — | [src](../../../core/services/external_agent_pool.py#L159) |
+| function | `_principal_active` | `(pid)` | — | [src](../../../core/services/external_agent_pool.py#L181) |
+| function | `_day_ago` | `()` | — | [src](../../../core/services/external_agent_pool.py#L189) |
+| function | `capacity` | `(mandate, params=…)` | Ledig/optaget og budget-tilstand — det en principal har brug for at se. | [src](../../../core/services/external_agent_pool.py#L193) |
+| function | `roles` | `(mandate, params=…)` | Agentroller, om DU kan delegere til dem, og om der er plads nu. | [src](../../../core/services/external_agent_pool.py#L220) |
+| function | `_session` | `(pid)` | — | [src](../../../core/services/external_agent_pool.py#L248) |
+| function | `_agent_mandate` | `(pid, delegation_id, side_effect, budget, expected, role)` | — | [src](../../../core/services/external_agent_pool.py#L252) |
+| function | `_dispatch` | `(**kw)` | Sømmen til motoren. Én funktion, så den kan udskiftes i test uden en worker. | [src](../../../core/services/external_agent_pool.py#L268) |
+| function | `_interrupt` | `(**kw)` | — | [src](../../../core/services/external_agent_pool.py#L275) |
+| function | `delegate` | `(mandate, params)` | — | [src](../../../core/services/external_agent_pool.py#L282) |
+| function | `_own` | `(pid, delegation_id)` | Principalens EGEN delegation. En andens og en ukendt giver SAMME svar. | [src](../../../core/services/external_agent_pool.py#L364) |
+| function | `_view` | `(d)` | — | [src](../../../core/services/external_agent_pool.py#L375) |
+| function | `refresh` | `(d)` | Saml motorens tilstand ind i delegationen; ved terminal: fastfroes resultat + lineage. | [src](../../../core/services/external_agent_pool.py#L386) |
+| function | `_settle_lineage` | `(d, run, outcome, f)` | — | [src](../../../core/services/external_agent_pool.py#L424) |
+| function | `list_runs` | `(mandate, params)` | — | [src](../../../core/services/external_agent_pool.py#L449) |
+| function | `get_run` | `(mandate, params, *, with_result=…)` | — | [src](../../../core/services/external_agent_pool.py#L459) |
+| function | `get_lineage` | `(mandate, params)` | — | [src](../../../core/services/external_agent_pool.py#L470) |
+| function | `resolve_ref` | `(mandate, params)` | Slå en ``pool-run:<id>``-reference op — den man har skrevet i en kommentar, review eller besked. | [src](../../../core/services/external_agent_pool.py#L477) |
+| function | `cancel` | `(mandate, params)` | Annullér EGEN kørsel. En andens afvises — som om den ikke fandtes. | [src](../../../core/services/external_agent_pool.py#L485) |
+
 ## `core/services/fabricated_tool_result_gate.py`
 _Fabrikerede tool-resultater — den ene løgn der ikke kan bortforklares._
 
@@ -589,12 +620,4 @@ _Loop-cluster gate — agentisk loop-kontrol, GRADERET._
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
 | function | `loop_gate` | `(ctx)` | ctx: {round, max_rounds, consecutive_empty, max_empty, consecutive_tool_only, | [src](../../../core/services/gate_loop.py#L25) |
-
-## `core/services/gate_memory.py`
-_Memory-cluster gate — promotion til identitets-filer, GRADERET._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_candidate_text` | `(candidate)` | — | [src](../../../core/services/gate_memory.py#L25) |
-| function | `memory_promotion_gate` | `(ctx)` | ctx: {candidate, kind: 'user_md'|'memory_md'}. Returnér ét GRADERET Verdict. | [src](../../../core/services/gate_memory.py#L32) |
 

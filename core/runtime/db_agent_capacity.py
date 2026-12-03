@@ -18,6 +18,20 @@ MAX_ACTIVE_GLOBAL = 12
 MAX_ACTIVE_PER_OWNER = 8
 MAX_ACTIVE_PER_PARENT = 6
 
+# External Agent Pool (fase 1). Centralen bevarer ressourcemyndigheden: en
+# ekstern principal er ALTID underordnet husets egne koersler. Reglerne ligger
+# her, i selve claim'et, fordi det er det eneste sted en koersel faar en slot —
+# en regel i pool-servicen ville kunne omgaas af alt der ikke gaar gennem den.
+EXTERNAL_OWNER_PREFIX = "external:"
+#: Slots der aldrig kan tages af eksterne: huset kan altid starte op til dem.
+HOUSE_RESERVED_SLOTS = 4
+MAX_ACTIVE_EXTERNAL = 3
+MAX_QUEUED_EXTERNAL = 4
+
+
+def is_external_owner(owner_user_id: str) -> bool:
+    return str(owner_user_id or "").startswith(EXTERNAL_OWNER_PREFIX)
+
 
 def ensure_capacity_columns(conn: sqlite3.Connection) -> None:
     columns = {row[1] for row in conn.execute("PRAGMA table_info(agent_assignments)")}
@@ -31,7 +45,8 @@ def ensure_capacity_columns(conn: sqlite3.Connection) -> None:
                  "ON agent_assignments(status, ready_at, created_at)")
 
 
-def assert_queue_capacity(conn: sqlite3.Connection, *, parent_agent_id: str) -> None:
+def assert_queue_capacity(conn: sqlite3.Connection, *, parent_agent_id: str,
+                          owner_user_id: str = "") -> None:
     """Refuse an additional queued assignment when a durable queue is full.
 
     The caller must hold a write transaction.  ``queued`` is counted alone:
@@ -52,6 +67,12 @@ def assert_queue_capacity(conn: sqlite3.Connection, *, parent_agent_id: str) -> 
     ).fetchone()[0]
     if parent_count >= MAX_QUEUED_PER_PARENT:
         raise ContractError("CAPACITY", f"parent queue limit {MAX_QUEUED_PER_PARENT}")
+    if owner_user_id and is_external_owner(owner_user_id):
+        ext_queued = conn.execute(
+            "SELECT COUNT(*) FROM agent_assignments WHERE status='queued' "
+            "AND owner_user_id LIKE ?", (EXTERNAL_OWNER_PREFIX + "%",)).fetchone()[0]
+        if ext_queued >= MAX_QUEUED_EXTERNAL:
+            raise ContractError("CAPACITY", f"external queue limit {MAX_QUEUED_EXTERNAL}")
 
 
 def queue_status(conn: sqlite3.Connection, *, parent_agent_id: str = "") -> dict[str, int]:
@@ -111,6 +132,16 @@ def claim_worker_slot(*, assignment_id: str) -> bool:
                 or parent_active >= MAX_ACTIVE_PER_PARENT):
             conn.rollback()
             return False
+        if is_external_owner(row["owner_user_id"]):
+            # Ekstern kapacitet er underordnet: et loft for alle eksterne
+            # sammen, og et gulv af slots der kun huset kan tage.
+            ext_active = conn.execute(
+                "SELECT COUNT(*) FROM agent_assignments WHERE status='active' "
+                "AND owner_user_id LIKE ?", (EXTERNAL_OWNER_PREFIX + "%",)).fetchone()[0]
+            if (ext_active >= MAX_ACTIVE_EXTERNAL
+                    or active >= MAX_ACTIVE_GLOBAL - HOUSE_RESERVED_SLOTS):
+                conn.rollback()
+                return False
         cur = conn.execute(
             "UPDATE agent_assignments SET status='active', updated_at=? "
             "WHERE assignment_id=? AND status='queued' AND ready_at!=''",
@@ -128,7 +159,10 @@ def ready_queue(*, limit: int = MAX_QUEUED_GLOBAL) -> list[tuple[str, str]]:
 
     rows = _conn().execute(
         "SELECT assignment_id, agent_id FROM agent_assignments "
-        "WHERE status='queued' AND ready_at!='' ORDER BY created_at, assignment_id LIMIT ?",
+        "WHERE status='queued' AND ready_at!='' "
+        # Huset foerst: en ekstern delegation staar aldrig foran en husopgave.
+        "ORDER BY (CASE WHEN owner_user_id LIKE 'external:%' THEN 1 ELSE 0 END), "
+        "created_at, assignment_id LIMIT ?",
         (max(0, min(int(limit), MAX_QUEUED_GLOBAL)),)).fetchall()
     return [(row["assignment_id"], row["agent_id"]) for row in rows]
 

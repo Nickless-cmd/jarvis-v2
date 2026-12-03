@@ -2,6 +2,50 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `core/runtime/db_runtime_misc.py`
+_Persistence for small self-contained runtime CRUD domains._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `get_relevant_experiential_memories` | `(*, context, limit=…)` | Find experiential memories relevant to the given context. | [src](../../../core/runtime/db_runtime_misc.py#L44) |
+| function | `list_session_distillation_records` | `(*, limit=…, session_id=…)` | Return session-distillation records as dicts, newest first. | [src](../../../core/runtime/db_runtime_misc.py#L137) |
+| function | `_ensure_cached_affective_state_table` | `(conn)` | — | [src](../../../core/runtime/db_runtime_misc.py#L167) |
+| function | `save_cached_affective_state` | `(rendered_text, signals_json)` | Insert a cached affective-state row (rendered text + signals JSON, timestamped now). | [src](../../../core/runtime/db_runtime_misc.py#L180) |
+| function | `get_cached_affective_state` | `(max_age_seconds=…)` | Return the most recent cached affective-state text, or None if none is newer than max_age_seconds. | [src](../../../core/runtime/db_runtime_misc.py#L192) |
+| function | `_ensure_experiment_settings_table` | `(conn)` | — | [src](../../../core/runtime/db_runtime_misc.py#L213) |
+| function | `get_experiment_enabled` | `(experiment_id)` | Return True if experiment is enabled. Defaults to True if no row exists. | [src](../../../core/runtime/db_runtime_misc.py#L223) |
+| function | `set_experiment_enabled` | `(experiment_id, enabled)` | Enable or disable an experiment. Creates row if absent. | [src](../../../core/runtime/db_runtime_misc.py#L236) |
+| function | `_ensure_recurrence_iterations_table` | `(conn)` | — | [src](../../../core/runtime/db_runtime_misc.py#L252) |
+| function | `insert_recurrence_iteration` | `(*, iteration_id, content, keywords, stability_score, iteration_number)` | Upsert one recurrence-loop iteration (content truncated to 500 chars) keyed by iteration_id. | [src](../../../core/runtime/db_runtime_misc.py#L265) |
+| function | `get_latest_recurrence_iteration` | `()` | Return the most recent recurrence iteration as a dict, or None if the table is empty. | [src](../../../core/runtime/db_runtime_misc.py#L285) |
+| function | `list_recurrence_iterations` | `(limit=…)` | Return up to `limit` recurrence iterations as dicts, newest first ([] if none). | [src](../../../core/runtime/db_runtime_misc.py#L305) |
+| function | `_ensure_broadcast_events_table` | `(conn)` | — | [src](../../../core/runtime/db_runtime_misc.py#L331) |
+| function | `insert_broadcast_event` | `(*, event_id, topic_cluster, sources, source_count, payload_summary)` | Upsert one global-workspace broadcast event (payload_summary truncated to 300 chars) keyed by event_id. | [src](../../../core/runtime/db_runtime_misc.py#L344) |
+| function | `list_broadcast_events` | `(limit=…)` | Return up to `limit` broadcast events as dicts, newest first ([] if none). | [src](../../../core/runtime/db_runtime_misc.py#L364) |
+| function | `_ensure_meta_cognition_table` | `(conn)` | — | [src](../../../core/runtime/db_runtime_misc.py#L390) |
+| function | `insert_meta_cognition_record` | `(*, record_id, meta_observation, meta_meta_observation, meta_depth, input_state_summary)` | Upsert one meta-cognition record (observation/meta-observation/input summary truncated) keyed by record_id. | [src](../../../core/runtime/db_runtime_misc.py#L403) |
+| function | `list_meta_cognition_records` | `(limit=…)` | Return up to `limit` meta-cognition records as dicts, newest first ([] if none). | [src](../../../core/runtime/db_runtime_misc.py#L423) |
+| function | `_ensure_attention_blink_table` | `(conn)` | — | [src](../../../core/runtime/db_runtime_misc.py#L449) |
+| function | `insert_attention_blink_result` | `(*, test_id, t1_baseline, t1_response, t2_response, blink_ratio, interpretation)` | Upsert one attention-blink test result (T1/T2 responses, blink ratio, interpretation) keyed by test_id. | [src](../../../core/runtime/db_runtime_misc.py#L463) |
+| function | `list_attention_blink_results` | `(limit=…)` | Return up to `limit` attention-blink results as dicts, newest first ([] if none). | [src](../../../core/runtime/db_runtime_misc.py#L484) |
+| function | `_ensure_session_summaries_table` | `(conn)` | — | [src](../../../core/runtime/db_runtime_misc.py#L512) |
+| function | `session_summary_insert` | `(*, session_id, run_id=…, summary, key_topics=…, decisions_made=…)` | Insert one session summary row (summary/topics/decisions truncated, timestamped now). | [src](../../../core/runtime/db_runtime_misc.py#L534) |
+| function | `session_summary_recent` | `(limit=…)` | Return the most recent session summaries FOR THIS USER. | [src](../../../core/runtime/db_runtime_misc.py#L555) |
+| function | `session_summary_for_session` | `(session_id)` | Return the latest summary for a specific session. | [src](../../../core/runtime/db_runtime_misc.py#L605) |
+| function | `session_summary_cleanup` | `(max_age_days=…)` | Delete session summaries older than max_age_days. | [src](../../../core/runtime/db_runtime_misc.py#L626) |
+| function | `_ensure_signal_archive_table` | `(conn)` | — | [src](../../../core/runtime/db_runtime_misc.py#L641) |
+| function | `signal_decay_archive_and_delete` | `(*, stale_hours=…, batch_limit=…)` | Archive and delete signals marked stale for longer than stale_hours. | [src](../../../core/runtime/db_runtime_misc.py#L675) |
+| function | `signal_archive_cleanup` | `(max_age_days=…)` | Delete archived signals older than max_age_days. | [src](../../../core/runtime/db_runtime_misc.py#L747) |
+| function | `signal_archive_recent` | `(limit=…)` | Return recent archived signals for debugging. | [src](../../../core/runtime/db_runtime_misc.py#L757) |
+| function | `_ensure_aesthetic_motif_log_table` | `(conn)` | — | [src](../../../core/runtime/db_runtime_misc.py#L776) |
+| function | `aesthetic_motif_log_insert` | `(*, source, motif, confidence)` | Insert one aesthetic-motif observation (source, motif, confidence) timestamped now. | [src](../../../core/runtime/db_runtime_misc.py#L793) |
+| function | `aesthetic_motif_log_unique_motifs` | `()` | Return the distinct motif strings from the aesthetic-motif log, sorted alphabetically ([] if none). | [src](../../../core/runtime/db_runtime_misc.py#L812) |
+| function | `aesthetic_motif_log_summary` | `()` | Return per-motif aggregates (motif, count, avg_confidence) ordered by count desc ([] if none). | [src](../../../core/runtime/db_runtime_misc.py#L822) |
+| function | `_ensure_channel_attachments_table` | `(conn)` | — | [src](../../../core/runtime/db_runtime_misc.py#L844) |
+| function | `store_channel_attachment` | `(*, conn, attachment_id, session_id, channel_type, filename, mime_type, size_bytes, local_path, source_url)` | Insert a channel-attachment metadata row on the given connection (no-op if attachment_id already exists). | [src](../../../core/runtime/db_runtime_misc.py#L867) |
+| function | `get_channel_attachment` | `(*, conn, attachment_id)` | Return the channel attachment matching attachment_id as a dict, or None if absent (uses caller's conn). | [src](../../../core/runtime/db_runtime_misc.py#L898) |
+| function | `list_channel_attachments` | `(*, conn, session_id, limit=…)` | Return up to `limit` attachments for `session_id` as dicts, newest first ([] if none; uses caller's conn). | [src](../../../core/runtime/db_runtime_misc.py#L916) |
+
 ## `core/runtime/db_runtime_open_loop_threads.py`
 _Persistence primitives for the runtime open-loop thread registry._
 
@@ -788,15 +832,4 @@ _Protect private message payloads at the durable ledger boundary._
 |---|---|---|---|---|
 | function | `protect_event` | `(session_id, event, *, conn=…)` | — | [src](../../../core/runtime/session_ledger_crypto.py#L12) |
 | function | `reveal_event` | `(session_id, event, *, conn=…)` | — | [src](../../../core/runtime/session_ledger_crypto.py#L34) |
-
-## `core/runtime/settings.py`
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| class | `RuntimeSettings` | `` | — | [src](../../../core/runtime/settings.py#L11) |
-| method | `RuntimeSettings.to_dict` | `(self)` | — | [src](../../../core/runtime/settings.py#L749) |
-| function | `_som_bool` | `(v)` | Streng bool. bool("false") er True — og et flag i runtime.json skrevet | [src](../../../core/runtime/settings.py#L761) |
-| function | `_som_felt` | `(data, defaults, navn)` | Læs ét felt med typen fra standardværdien. | [src](../../../core/runtime/settings.py#L772) |
-| function | `load_settings` | `()` | — | [src](../../../core/runtime/settings.py#L805) |
-| function | `update_visible_execution_settings` | `(*, visible_model_provider=…, visible_model_name=…, visible_auth_profile=…)` | — | [src](../../../core/runtime/settings.py#L1283) |
 

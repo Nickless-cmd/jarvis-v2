@@ -131,6 +131,16 @@ _CENTRAL_OPERATION_AREAS: Final[tuple[str, ...]] = (
 OPERATION_CAPABILITIES: Final[dict[str, tuple[str, bool]]] = {
     **{f"central.{area}": ("nexus.central.read", False) for area in _CENTRAL_OPERATION_AREAS},
     "inbox.status": ("collaboration.read", False),
+    # External Agent Pool fase 1 — `nexus_ops_agent_pool`. Læsning og skrivning har hver sin
+    # kapabilitet, så «må se puljen» kan gives uden «må bruge den».
+    "pool.roles": ("nexus.pool.read", False),
+    "pool.capacity": ("nexus.pool.read", False),
+    "pool.runs": ("nexus.pool.read", False),
+    "pool.run": ("nexus.pool.read", False),
+    "pool.lineage": ("nexus.pool.read", False),
+    "pool.ref": ("nexus.pool.read", False),
+    "pool.delegate": ("nexus.pool.delegate", True),
+    "pool.cancel": ("nexus.pool.delegate", True),
     "proposal.list": ("collaboration.read", False),
     "proposal.read": ("collaboration.read", False),
     "proposal.submit": ("proposal.submit", True),

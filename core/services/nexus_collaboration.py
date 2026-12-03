@@ -130,6 +130,11 @@ EXTERNAL_CAPABILITIES: frozenset[str] = frozenset(
         # workspace redaction rules. The manifest binds the result to the full commit SHA and a tree
         # hash, so a reproduction can be verified rather than assumed.
         "nexus.workspace.snapshot",
+        # External Agent Pool fase 1: opdag roller/kapacitet og se EGNE kørsler (read), og
+        # delegere/annullere (delegate). Ingen af dem giver runtime-myndighed: loftet står i
+        # `agent_pool` nedenfor og håndhæves i `external_agent_pool`.
+        "nexus.pool.read",
+        "nexus.pool.delegate",
         # DELIBERATELY ABSENT: `nexus.observability.read` and `nexus.events.*`. Those are owner-only
         # projections; `tests/test_nexus_observability.py` and `tests/test_trace.py` assert they never
         # enter this set, and the assertions stay green.
@@ -212,10 +217,19 @@ EXTERNAL_PRINCIPALS: dict[str, dict[str, Any]] = {
             # §14, owner-approved 3/12-2026: a redacted, version-bound repository export —
             # `git archive` of ONE resolved commit, never `.git` objects, refs or history.
             "nexus.workspace.snapshot",
+        # External Agent Pool fase 1: opdag roller/kapacitet og se EGNE kørsler (read), og
+        # delegere/annullere (delegate). Ingen af dem giver runtime-myndighed: loftet står i
+        # `agent_pool` nedenfor og håndhæves i `external_agent_pool`.
+        "nexus.pool.read",
+        "nexus.pool.delegate",
         ),
         "max_side_effect": "none",
         "runtime_authority": "none",
         "delegation": "none",
+        # External Agent Pool fase 1: det LOFT en delegeret agents mandat skal passe under.
+        # Bevidst et eget felt: `delegation`/`max_side_effect` ovenfor beskriver runtime-
+        # myndighed (ingen), og de ændres ikke. Skala = `db_agent_mandate.SIDE_EFFECT_LEVELS`.
+        "agent_pool": {"delegation": "read-only", "max_side_effect": "read"},
     },
 }
 
@@ -364,6 +378,11 @@ def resolve_external(principal_id: str | None) -> dict[str, Any] | None:
         "max_side_effect": str(post.get("max_side_effect") or "none"),
         "runtime_authority": str(post.get("runtime_authority") or "none"),
         "delegation": str(post.get("delegation") or "none"),
+        # Fail-closed: uden en eksplicit post er loftet «ingen delegering».
+        "agent_pool": {
+            "delegation": str((post.get("agent_pool") or {}).get("delegation") or "none"),
+            "max_side_effect": str((post.get("agent_pool") or {}).get("max_side_effect") or "none"),
+        },
     }
 
 

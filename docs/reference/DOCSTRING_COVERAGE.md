@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 11079/20102 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 11080/20103 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -28,7 +28,7 @@ Generated from source. 11079/20102 functions/methods documented (55%). The list 
 | `core.memory` | 55 | 142 | 38% |
 | `core.plugins` | 6 | 9 | 66% |
 | `core.runtime` | 953 | 1685 | 56% |
-| `core.services` | 7467 | 13698 | 54% |
+| `core.services` | 7468 | 13699 | 54% |
 | `core.services.decision_triggers` | 3 | 6 | 50% |
 | `core.services.nexus_events` | 43 | 88 | 48% |
 | `core.services.prompt_sections` | 152 | 235 | 64% |
@@ -2556,11 +2556,11 @@ Generated from source. 11079/20102 functions/methods documented (55%). The list 
 - `core/tools/tool_definition_v2.py` :: `all_definitions` (L226)
 - `core/tools/tool_schema_contract.py` :: `Brud.haard` (L72)
 - `core/tools/tool_schema_contract.py` :: `haarde` (L177)
-- `core/tools/tool_scoping.py` :: `reset_local_exec` (L679)
-- `core/tools/tool_scoping.py` :: `reset_tool_scope` (L657)
-- `core/tools/tool_scoping.py` :: `set_local_exec` (L675)
-- `core/tools/tool_scoping.py` :: `set_tool_scope` (L653)
-- `core/tools/tool_scoping.py` :: `tool_scope` (L684)
+- `core/tools/tool_scoping.py` :: `reset_local_exec` (L682)
+- `core/tools/tool_scoping.py` :: `reset_tool_scope` (L660)
+- `core/tools/tool_scoping.py` :: `set_local_exec` (L678)
+- `core/tools/tool_scoping.py` :: `set_tool_scope` (L656)
+- `core/tools/tool_scoping.py` :: `tool_scope` (L687)
 - `core/tools/wake_word_tool.py` :: `wake_word_status` (L217)
 - `core/tools/workspace_capabilities.py` :: `classify_workspace_execution_mode` (L1870)
 - `core/tools/workspace_capabilities.py` :: `get_capability_invocation_truth` (L555)

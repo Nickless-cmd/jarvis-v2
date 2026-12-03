@@ -99,6 +99,11 @@ Mulige felter:
 - learned_preferences: ["præference"] (tilføj nye, behold gamle)
 - recurring_mistakes: ["fejl i menneskelig form"]
   Tilføj den fejl DENNE tur faktisk viser — også første gang du ser den.
+  DIVERSITET: Skriv en post der adskiller sig STRUKTURELT fra dem der allerede
+  står i vektoren — ikke bare med andre ord. Åbner flere poster allerede med
+  «Sluttede med at …» eller «Konkluderede at …, i stedet for at …», så
+  beskriv fejlen som den faktisk var (hvad blev gjort, hvad skete) i en anden
+  form. En omformuleret gentagelse af en eksisterende ramme afvises mekanisk.
   ORDFORRÅD ER IKKE BEVIS — gælder ALLE fejlklasser, ikke kun afbrudte svar:
   En post må kun bygges på hvad en sætning GØR, aldrig på at et ord fra
   sætningen også står i posten. Kan du ikke pege på den ordrette sætning der
@@ -727,6 +732,31 @@ def _mistake_retirement_key(value: object) -> str:
     return text
 
 
+# Højst så mange poster pr. frame i recurring_mistakes. Målt 3/12-2026 på den
+# levende vektor (v59059, 11 poster): 4 «Sluttede med at», 4 «Konkluderede at»,
+# 3 singletons. Frames med 1 post er sundt; N=2 tillader en ægte gentagelse
+# men kan ikke blive en monokultur på 8 af 11.
+_MAX_MISTAKES_PER_FRAME = 2
+
+
+def _mistake_frame_key(value: object) -> str:
+    """Generaliseret frame: postens åbning, uden det indre indhold.
+
+    Samme princip som `_mistake_retirement_key` (normalisér væk det dommeren
+    omskriver), men generelt: posten klippes ved første komma / «i stedet for»
+    / « — », og rammen er åbningen op til og med første « at » (ellers de
+    første tre ord), lowercased.
+    """
+    import re
+
+    compact = " ".join(str(value).split()).lower()
+    head = re.split(r",|\bi stedet for\b| — ", compact, maxsplit=1)[0].strip()
+    m = re.match(r"^(.{1,40}? at)\b", head)
+    if m:
+        return m.group(1)
+    return " ".join(head.split()[:3])
+
+
 def _afvis_skabelonfyld(poster: object, svar: str) -> list:
     """Afvis poster der er skabelonfyld: et ordret (eller næsten ordret) udklip
     af svaret uden egen beskrivelse af en adfærd.
@@ -830,8 +860,24 @@ def _merge_vector(current: dict, updates: dict) -> dict:
         if isinstance(update_val, list):
             merged = list(current_val)
             for item in update_val:
-                if item not in merged:
-                    merged.append(item)
+                if item in merged:
+                    continue
+                if key == "recurring_mistakes" and isinstance(item, str):
+                    frame = _mistake_frame_key(item)
+                    same = sum(
+                        1
+                        for m in merged
+                        if isinstance(m, str) and _mistake_frame_key(m) == frame
+                    )
+                    if frame and same >= _MAX_MISTAKES_PER_FRAME:
+                        logger.info(
+                            "personality_vector: recurring_mistakes-post afvist, "
+                            "frame %r har allerede %d poster",
+                            frame,
+                            same,
+                        )
+                        continue
+                merged.append(item)
             result[key] = merged[-20:]  # cap at 20
         else:
             result[key] = current_val

@@ -919,3 +919,40 @@ def test_retire_strength_roerer_kun_strengths(monkeypatch):
     pv.retire_strength("s1", "bevis")
     assert _liste(state, "strengths_discovered") == ["s2"]
     assert _liste(state) == ["m1"]
+
+
+def test_recurring_mistakes_frame_diversity_limit():
+    """Begge sider: ny frame slipper ind, samme frame afvises (også omformuleret)."""
+    from core.services.personality_vector import _MAX_MISTAKES_PER_FRAME, _merge_vector
+
+    assert _MAX_MISTAKES_PER_FRAME == 2
+    a = "Sluttede med at navngive tre opgaver, i stedet for at måle listen — talt fra et svar."
+    b = "Sluttede med at navngive at værnet degraderer, i stedet for at lægge andelen frem."
+    current = {"recurring_mistakes": [a, b]}
+
+    # SAMME frame, helt anden ordlyd -> afvist
+    omformuleret = "Sluttede med at love en rettelse, uden at have kørt testen."
+    assert _merge_vector(current, {"recurring_mistakes": [omformuleret]})["recurring_mistakes"] == [a, b]
+
+    # NY frame -> slipper ind
+    ny = "Gentog den samme indledning tre gange i samme svar."
+    assert _merge_vector(current, {"recurring_mistakes": [ny]})["recurring_mistakes"] == [a, b, ny]
+
+    # Ordret dublet afvises stadig
+    assert _merge_vector(current, {"recurring_mistakes": [a]})["recurring_mistakes"] == [a, b]
+
+    # Under grænsen (1 post i framen) slipper en post med samme frame ind
+    assert _merge_vector({"recurring_mistakes": [a]}, {"recurring_mistakes": [omformuleret]})[
+        "recurring_mistakes"
+    ] == [a, omformuleret]
+
+    # Grænsen gælder også inden for samme batch
+    batch = ["Konkluderede at X, i stedet for at Y.", "Konkluderede at Z uden bevis.", "Konkluderede at W."]
+    assert _merge_vector({}, {"recurring_mistakes": batch})["recurring_mistakes"] == batch[:2]
+
+
+def test_update_prompt_asks_for_structural_difference():
+    import inspect
+    from core.services import personality_vector as pv
+
+    assert "STRUKTURELT" in inspect.getsource(pv._build_update_prompt)

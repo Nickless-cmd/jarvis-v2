@@ -1724,6 +1724,92 @@
         "iso_utc_z"
       ]
     },
+    "agent_commit_registrations": {
+      "digest": "ae:cb:71:43:4d:27:32:8d:f5:d3:51:b6:ad:a3:cf:7f:4f:23:28:c5:0b:c1:3d:9c:9e:00:3e:d8:9a:1c:96:6c",
+      "schema": {
+        "columns": [
+          {
+            "name": "assignment_id",
+            "type": "TEXT",
+            "nullable": false,
+            "default": "''",
+            "pk": 0,
+            "hidden": 0
+          },
+          {
+            "name": "branch",
+            "type": "TEXT",
+            "nullable": false,
+            "default": "''",
+            "pk": 0,
+            "hidden": 0
+          },
+          {
+            "name": "commit_oid",
+            "type": "TEXT",
+            "nullable": false,
+            "default": null,
+            "pk": 2,
+            "hidden": 0
+          },
+          {
+            "name": "created_at",
+            "type": "TEXT",
+            "nullable": false,
+            "default": null,
+            "pk": 0,
+            "hidden": 0
+          },
+          {
+            "name": "repo_path",
+            "type": "TEXT",
+            "nullable": false,
+            "default": null,
+            "pk": 1,
+            "hidden": 0
+          }
+        ],
+        "indexes": [
+          {
+            "name": "sqlite_autoindex_agent_commit_registrations_1",
+            "unique": true,
+            "origin": "pk",
+            "partial": false,
+            "parts": [
+              {
+                "column": "repo_path",
+                "descending": false,
+                "key": true
+              },
+              {
+                "column": "commit_oid",
+                "descending": false,
+                "key": true
+              },
+              {
+                "column": "branch",
+                "descending": false,
+                "key": false
+              },
+              {
+                "column": "assignment_id",
+                "descending": false,
+                "key": false
+              },
+              {
+                "column": "created_at",
+                "descending": false,
+                "key": false
+              }
+            ],
+            "sql": null
+          }
+        ]
+      },
+      "created_at_formats": [
+        "unobserved"
+      ]
+    },
     "agent_councils": {
       "digest": "01:0b:79:ca:6d:a6:0c:c9:80:d0:af:1f:e0:d4:82:83:f4:1e:20:c6:0f:a3:b5:76:cc:f1:8c:03:ab:e2:5d:95",
       "schema": {

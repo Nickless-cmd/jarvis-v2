@@ -7,33 +7,33 @@ _Nexus — the first bounded collaboration interface for an external principal._
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| function | `_now` | `()` | — | [src](../../../core/services/nexus_collaboration.py#L185) |
-| function | `payload_hash` | `(payload)` | Stable hash of a proposal payload — the thing an approval binds to. | [src](../../../core/services/nexus_collaboration.py#L189) |
-| function | `_indhold` | `(forslag)` | The canonical content an approval binds to. | [src](../../../core/services/nexus_collaboration.py#L199) |
-| function | `_laas` | `()` | Serialise read-modify-write on the proposal store. | [src](../../../core/services/nexus_collaboration.py#L222) |
-| function | `resolve_external` | `(principal_id)` | The effective mandate for an external principal — or ``None``. | [src](../../../core/services/nexus_collaboration.py#L256) |
-| function | `may` | `(mandate, capability)` | Does this external mandate hold that capability? | [src](../../../core/services/nexus_collaboration.py#L322) |
-| function | `er_verificeret_ejer` | `(role, principal_id)` | Owner = the role «owner» in a verified token AND a real identity. | [src](../../../core/services/nexus_collaboration.py#L342) |
-| function | `_revocation_sti` | `()` | — | [src](../../../core/services/nexus_collaboration.py#L353) |
-| function | `_revocations` | `()` | Identities revoked at runtime — or ``None`` when the state is UNKNOWN. | [src](../../../core/services/nexus_collaboration.py#L359) |
-| function | `_revocation_laas` | `()` | Serialise read-modify-write on the revocation list. | [src](../../../core/services/nexus_collaboration.py#L406) |
-| function | `_skriv_tilbagekaldelser` | `(revoked, *, reason=…)` | Atomic write: a crash mid-write must not leave a half-written list. | [src](../../../core/services/nexus_collaboration.py#L424) |
-| function | `revoke_principal` | `(principal_id, *, reason=…)` | Revoke an external identity's access — effective on the next request. | [src](../../../core/services/nexus_collaboration.py#L441) |
-| function | `restore_principal` | `(principal_id)` | Lift a runtime revocation. The register entry still governs the mandate. | [src](../../../core/services/nexus_collaboration.py#L463) |
-| function | `er_ekstern_principal` | `(principal_id)` | Is this identity judged by the EXTERNAL contract? | [src](../../../core/services/nexus_collaboration.py#L480) |
-| function | `_er_beviselig_ejer` | `(uid)` | Is this uid the house's owner — provable without the revocation list? | [src](../../../core/services/nexus_collaboration.py#L503) |
-| function | `eksterne_kapabiliteter` | `(principal_id)` | The capabilities an external identity holds RIGHT NOW — possibly none. | [src](../../../core/services/nexus_collaboration.py#L520) |
-| function | `_lager` | `()` | The proposal store — a JSON file under the runtime home. | [src](../../../core/services/nexus_collaboration.py#L548) |
-| function | `_load` | `()` | — | [src](../../../core/services/nexus_collaboration.py#L560) |
-| function | `_save` | `(data)` | — | [src](../../../core/services/nexus_collaboration.py#L574) |
-| function | `submit_proposal` | `(mandate, *, title, prompt, rationale=…, kind=…)` | An external principal files a proposal. It has NO operational effect. | [src](../../../core/services/nexus_collaboration.py#L583) |
-| function | `edit_proposal` | `(mandate, proposal_id, *, title=…, prompt=…)` | Edit an own proposal. An approved proposal is invalidated by an edit. | [src](../../../core/services/nexus_collaboration.py#L637) |
-| function | `approve_proposal` | `(proposal_id, *, approver, expected_hash=…)` | Owner approval of ONE exact version. | [src](../../../core/services/nexus_collaboration.py#L683) |
-| function | `hand_over` | `(proposal_id, *, actor)` | Turn an approved proposal into a real side task — the house's own register. | [src](../../../core/services/nexus_collaboration.py#L732) |
-| function | `read_proposal` | `(mandate, proposal_id, *, ejer=…)` | Read one proposal — OWN only, unless the verified principal is the owner. | [src](../../../core/services/nexus_collaboration.py#L809) |
-| function | `list_proposals` | `(mandate, *, limit=…, ejer=…)` | List proposals — the principal's own, or all of them for the owner. | [src](../../../core/services/nexus_collaboration.py#L843) |
-| function | `task_status` | `(mandate, proposal_id, *, ejer=…)` | Status, result and evidence for the task an OWN proposal became. | [src](../../../core/services/nexus_collaboration.py#L860) |
-| function | `_publish` | `(kind, forslag)` | Publish the step to the event bus — attribution comes from the actor context. | [src](../../../core/services/nexus_collaboration.py#L963) |
+| function | `_now` | `()` | — | [src](../../../core/services/nexus_collaboration.py#L192) |
+| function | `payload_hash` | `(payload)` | Stable hash of a proposal payload — the thing an approval binds to. | [src](../../../core/services/nexus_collaboration.py#L196) |
+| function | `_indhold` | `(forslag)` | The canonical content an approval binds to. | [src](../../../core/services/nexus_collaboration.py#L206) |
+| function | `_laas` | `()` | Serialise read-modify-write on the proposal store. | [src](../../../core/services/nexus_collaboration.py#L229) |
+| function | `resolve_external` | `(principal_id)` | The effective mandate for an external principal — or ``None``. | [src](../../../core/services/nexus_collaboration.py#L263) |
+| function | `may` | `(mandate, capability)` | Does this external mandate hold that capability? | [src](../../../core/services/nexus_collaboration.py#L329) |
+| function | `er_verificeret_ejer` | `(role, principal_id)` | Owner = the role «owner» in a verified token AND a real identity. | [src](../../../core/services/nexus_collaboration.py#L349) |
+| function | `_revocation_sti` | `()` | — | [src](../../../core/services/nexus_collaboration.py#L360) |
+| function | `_revocations` | `()` | Identities revoked at runtime — or ``None`` when the state is UNKNOWN. | [src](../../../core/services/nexus_collaboration.py#L366) |
+| function | `_revocation_laas` | `()` | Serialise read-modify-write on the revocation list. | [src](../../../core/services/nexus_collaboration.py#L413) |
+| function | `_skriv_tilbagekaldelser` | `(revoked, *, reason=…)` | Atomic write: a crash mid-write must not leave a half-written list. | [src](../../../core/services/nexus_collaboration.py#L431) |
+| function | `revoke_principal` | `(principal_id, *, reason=…)` | Revoke an external identity's access — effective on the next request. | [src](../../../core/services/nexus_collaboration.py#L448) |
+| function | `restore_principal` | `(principal_id)` | Lift a runtime revocation. The register entry still governs the mandate. | [src](../../../core/services/nexus_collaboration.py#L470) |
+| function | `er_ekstern_principal` | `(principal_id)` | Is this identity judged by the EXTERNAL contract? | [src](../../../core/services/nexus_collaboration.py#L487) |
+| function | `_er_beviselig_ejer` | `(uid)` | Is this uid the house's owner — provable without the revocation list? | [src](../../../core/services/nexus_collaboration.py#L510) |
+| function | `eksterne_kapabiliteter` | `(principal_id)` | The capabilities an external identity holds RIGHT NOW — possibly none. | [src](../../../core/services/nexus_collaboration.py#L527) |
+| function | `_lager` | `()` | The proposal store — a JSON file under the runtime home. | [src](../../../core/services/nexus_collaboration.py#L555) |
+| function | `_load` | `()` | — | [src](../../../core/services/nexus_collaboration.py#L567) |
+| function | `_save` | `(data)` | — | [src](../../../core/services/nexus_collaboration.py#L581) |
+| function | `submit_proposal` | `(mandate, *, title, prompt, rationale=…, kind=…)` | An external principal files a proposal. It has NO operational effect. | [src](../../../core/services/nexus_collaboration.py#L590) |
+| function | `edit_proposal` | `(mandate, proposal_id, *, title=…, prompt=…)` | Edit an own proposal. An approved proposal is invalidated by an edit. | [src](../../../core/services/nexus_collaboration.py#L644) |
+| function | `approve_proposal` | `(proposal_id, *, approver, expected_hash=…)` | Owner approval of ONE exact version. | [src](../../../core/services/nexus_collaboration.py#L690) |
+| function | `hand_over` | `(proposal_id, *, actor)` | Turn an approved proposal into a real side task — the house's own register. | [src](../../../core/services/nexus_collaboration.py#L739) |
+| function | `read_proposal` | `(mandate, proposal_id, *, ejer=…)` | Read one proposal — OWN only, unless the verified principal is the owner. | [src](../../../core/services/nexus_collaboration.py#L816) |
+| function | `list_proposals` | `(mandate, *, limit=…, ejer=…)` | List proposals — the principal's own, or all of them for the owner. | [src](../../../core/services/nexus_collaboration.py#L850) |
+| function | `task_status` | `(mandate, proposal_id, *, ejer=…)` | Status, result and evidence for the task an OWN proposal became. | [src](../../../core/services/nexus_collaboration.py#L867) |
+| function | `_publish` | `(kind, forslag)` | Publish the step to the event bus — attribution comes from the actor context. | [src](../../../core/services/nexus_collaboration.py#L970) |
 
 ## `core/services/nexus_inbox.py`
 _Nexus inbox: an external principal (ChatGPT) posts a message into Jarvis' existing inbox._
@@ -117,20 +117,21 @@ _The authoritative Nexus operation registry._
 | function | `_repo_operations` | `()` | The repository/git/runtime operations, built by their own module. | [src](../../../core/services/nexus_operations.py#L234) |
 | function | `_inbox_operations` | `()` | The inbox/thread/task operations, built by their own module. | [src](../../../core/services/nexus_operations.py#L251) |
 | function | `_artifact_operations` | `()` | The agent-pool and artifact reads, built by their own module. | [src](../../../core/services/nexus_operations.py#L263) |
-| function | `_build` | `()` | — | [src](../../../core/services/nexus_operations.py#L275) |
-| function | `_audit` | `(code, operation_id=…)` | — | [src](../../../core/services/nexus_operations.py#L290) |
-| function | `_denied` | `(code, error, *, operation_id=…)` | — | [src](../../../core/services/nexus_operations.py#L300) |
-| function | `_capabilities_for` | `(mandate)` | — | [src](../../../core/services/nexus_operations.py#L305) |
-| function | `_holds` | `(capabilities, capability)` | Does the principal hold this capability? | [src](../../../core/services/nexus_operations.py#L311) |
-| function | `_visible` | `(operation_id, capabilities)` | An operation is visible only if the principal holds its capability. | [src](../../../core/services/nexus_operations.py#L323) |
-| function | `domains` | `(capabilities)` | Domain overview — counts of what THIS principal can actually reach. | [src](../../../core/services/nexus_operations.py#L332) |
-| function | `search` | `(query, capabilities)` | Free-text match on id, summary and domain — filtered by capability. | [src](../../../core/services/nexus_operations.py#L347) |
-| function | `describe` | `(operation_id, capabilities)` | The full contract for one operation the principal may reach. | [src](../../../core/services/nexus_operations.py#L362) |
-| function | `catalogue` | `(capabilities)` | Every operation this principal may reach, contract included. | [src](../../../core/services/nexus_operations.py#L371) |
-| function | `_execute` | `(op, mandate, params)` | — | [src](../../../core/services/nexus_operations.py#L380) |
-| function | `read` | `(mandate, role, principal_uid, operation_id, params=…)` | Authorised read through the closed operation table. | [src](../../../core/services/nexus_operations.py#L405) |
-| function | `act` | `(mandate, role, principal_uid, operation_id, params=…)` | Authorised mutation through the closed operation table. | [src](../../../core/services/nexus_operations.py#L426) |
-| function | `self_view` | `(mandate)` | Principal, mandate, capabilities and what the gateway can reach for them. | [src](../../../core/services/nexus_operations.py#L450) |
+| function | `_test_operations` | `()` | The §13 test-execution operations, built by their own module. | [src](../../../core/services/nexus_operations.py#L275) |
+| function | `_build` | `()` | — | [src](../../../core/services/nexus_operations.py#L287) |
+| function | `_audit` | `(code, operation_id=…)` | — | [src](../../../core/services/nexus_operations.py#L303) |
+| function | `_denied` | `(code, error, *, operation_id=…)` | — | [src](../../../core/services/nexus_operations.py#L313) |
+| function | `_capabilities_for` | `(mandate)` | — | [src](../../../core/services/nexus_operations.py#L318) |
+| function | `_holds` | `(capabilities, capability)` | Does the principal hold this capability? | [src](../../../core/services/nexus_operations.py#L324) |
+| function | `_visible` | `(operation_id, capabilities)` | An operation is visible only if the principal holds its capability. | [src](../../../core/services/nexus_operations.py#L336) |
+| function | `domains` | `(capabilities)` | Domain overview — counts of what THIS principal can actually reach. | [src](../../../core/services/nexus_operations.py#L345) |
+| function | `search` | `(query, capabilities)` | Free-text match on id, summary and domain — filtered by capability. | [src](../../../core/services/nexus_operations.py#L360) |
+| function | `describe` | `(operation_id, capabilities)` | The full contract for one operation the principal may reach. | [src](../../../core/services/nexus_operations.py#L375) |
+| function | `catalogue` | `(capabilities)` | Every operation this principal may reach, contract included. | [src](../../../core/services/nexus_operations.py#L384) |
+| function | `_execute` | `(op, mandate, params)` | — | [src](../../../core/services/nexus_operations.py#L393) |
+| function | `read` | `(mandate, role, principal_uid, operation_id, params=…)` | Authorised read through the closed operation table. | [src](../../../core/services/nexus_operations.py#L418) |
+| function | `act` | `(mandate, role, principal_uid, operation_id, params=…)` | Authorised mutation through the closed operation table. | [src](../../../core/services/nexus_operations.py#L439) |
+| function | `self_view` | `(mandate)` | Principal, mandate, capabilities and what the gateway can reach for them. | [src](../../../core/services/nexus_operations.py#L463) |
 
 ## `core/services/nexus_ops_artifacts.py`
 _Agent-pool and artifact reads for Nexus — §7 and §12 of the contract._
@@ -195,6 +196,40 @@ _Credential-aware Nexus operations for repository, Git and runtime reads._
 | function | `_contracts` | `()` | The §6 contracts, owned here. | [src](../../../core/services/nexus_ops_repo.py#L280) |
 | function | `_build_operations` | `()` | — | [src](../../../core/services/nexus_ops_repo.py#L345) |
 | function | `build_operations` | `()` | Build the table on demand. | [src](../../../core/services/nexus_ops_repo.py#L370) |
+
+## `core/services/nexus_ops_tests.py`
+_Nexus §13 Test Execution — asynchronous, allowlisted pytest jobs._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_principal` | `(mandate, capability)` | Verified principal, and defence in depth on the capability. | [src](../../../core/services/nexus_ops_tests.py#L96) |
+| function | `_authorised_target` | `(raw)` | Return (repo-relative file, optional ::node selector) or refuse. | [src](../../../core/services/nexus_ops_tests.py#L112) |
+| function | `_job_dir` | `(job_id)` | — | [src](../../../core/services/nexus_ops_tests.py#L137) |
+| function | `_read_meta` | `(job_id)` | — | [src](../../../core/services/nexus_ops_tests.py#L143) |
+| function | `_write_meta` | `(job_id, meta)` | — | [src](../../../core/services/nexus_ops_tests.py#L151) |
+| function | `_own_job` | `(mandate, capability, params)` | — | [src](../../../core/services/nexus_ops_tests.py#L158) |
+| function | `_pid_alive` | `(pid)` | — | [src](../../../core/services/nexus_ops_tests.py#L168) |
+| function | `_refresh` | `(job_id, meta)` | A 'running' job whose process is gone and never recorded an exit is 'lost'. | [src](../../../core/services/nexus_ops_tests.py#L178) |
+| function | `_public` | `(meta)` | — | [src](../../../core/services/nexus_ops_tests.py#L188) |
+| function | `_git` | `(*args)` | — | [src](../../../core/services/nexus_ops_tests.py#L195) |
+| function | `_revision` | `()` | — | [src](../../../core/services/nexus_ops_tests.py#L201) |
+| function | `_limits` | `()` | — | [src](../../../core/services/nexus_ops_tests.py#L211) |
+| function | `_argv` | `(target, node, junit)` | — | [src](../../../core/services/nexus_ops_tests.py#L220) |
+| function | `_env` | `(job_dir)` | — | [src](../../../core/services/nexus_ops_tests.py#L226) |
+| function | `_watch` | `(job_id, proc, timeout_s)` | — | [src](../../../core/services/nexus_ops_tests.py#L233) |
+| function | `_kill_group` | `(proc)` | — | [src](../../../core/services/nexus_ops_tests.py#L251) |
+| function | `_test_list` | `(mandate, params)` | — | [src](../../../core/services/nexus_ops_tests.py#L261) |
+| function | `_test_run` | `(mandate, params)` | — | [src](../../../core/services/nexus_ops_tests.py#L274) |
+| function | `_safe_principal` | `(job_id)` | — | [src](../../../core/services/nexus_ops_tests.py#L310) |
+| function | `_test_status` | `(mandate, params)` | — | [src](../../../core/services/nexus_ops_tests.py#L317) |
+| function | `_tail` | `(path)` | — | [src](../../../core/services/nexus_ops_tests.py#L322) |
+| function | `_test_output` | `(mandate, params)` | — | [src](../../../core/services/nexus_ops_tests.py#L332) |
+| function | `_test_artifact` | `(mandate, params)` | — | [src](../../../core/services/nexus_ops_tests.py#L340) |
+| function | `_test_history` | `(mandate, params)` | — | [src](../../../core/services/nexus_ops_tests.py#L353) |
+| function | `_test_cancel` | `(mandate, params)` | — | [src](../../../core/services/nexus_ops_tests.py#L373) |
+| function | `_op` | `(operation_id, summary, capability, mutation, *, boundary, service, evidence, params, load)` | — | [src](../../../core/services/nexus_ops_tests.py#L395) |
+| function | `_build_operations` | `()` | — | [src](../../../core/services/nexus_ops_tests.py#L409) |
+| function | `build_operations` | `()` | — | [src](../../../core/services/nexus_ops_tests.py#L446) |
 
 ## `core/services/non_visible_fallback.py`
 _Non-visible (autonomous) LLM fallback chain._
@@ -714,20 +749,4 @@ _`OutcomeProjector` — ét terminalt udfald pr. run, uden at opfinde sandhed._
 | method | `OutcomeLedger.record` | `(self, run_id, outcome)` | — | [src](../../../core/services/outcome_projector.py#L179) |
 | method | `OutcomeLedger.outcome` | `(self, run_id)` | — | [src](../../../core/services/outcome_projector.py#L195) |
 | method | `OutcomeLedger.is_terminal` | `(self, run_id)` | — | [src](../../../core/services/outcome_projector.py#L198) |
-
-## `core/services/outreach_composer.py`
-_Outreach composer — Spor-1 of generative autonomy._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_runtime_db_path` | `()` | — | [src](../../../core/services/outreach_composer.py#L47) |
-| function | `_hours_since` | `(iso_ts)` | — | [src](../../../core/services/outreach_composer.py#L51) |
-| function | `_last_outreach_timestamp` | `()` | Most recent impulse.outreach.sent event timestamp. | [src](../../../core/services/outreach_composer.py#L63) |
-| function | `_last_user_message_context` | `()` | Gather (preview, hours_since, channel_hint) from latest user turn. | [src](../../../core/services/outreach_composer.py#L87) |
-| function | `_gather_signal_context` | `()` | Top-3 pressures + bearing + affect, for the outreach prompt. | [src](../../../core/services/outreach_composer.py#L124) |
-| function | `_build_outreach_prompt` | `(*, direction, topic, strength, user_ctx, signal_ctx)` | Build the prompt that asks Jarvis-the-LLM to write the message. | [src](../../../core/services/outreach_composer.py#L173) |
-| function | `_call_visible_model` | `(prompt, *, timeout=…)` | Call the visible-lane model (Ollama / GLM cloud) for the message text. | [src](../../../core/services/outreach_composer.py#L210) |
-| function | `_send_message` | `(text, *, channel)` | Send the composed message via the USER's reach_out-kanalvalg (notification_router). | [src](../../../core/services/outreach_composer.py#L261) |
-| function | `_decay_longing_after_outreach` | `(reduction=…)` | When Jarvis has reached out, the longing pressure should drop. | [src](../../../core/services/outreach_composer.py#L300) |
-| function | `compose_and_send_outreach` | `(*, direction, topic, strength)` | Spor-1 entry point. Compose a coherent message and send it. | [src](../../../core/services/outreach_composer.py#L317) |
 

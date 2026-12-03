@@ -97,6 +97,12 @@ EXTERNAL_CAPABILITIES: frozenset[str] = frozenset(
         "nexus.context.read",
         "nexus.evidence.read",
         "nexus.review.read",
+        # §13 Test Execution, READ half only. `test.run` and `test.cancel` are
+        # deliberately absent: they start and kill process groups on this host,
+        # and this mandate's `max_side_effect` is measured as `none`. An external
+        # principal may read its own jobs; it may not start one until the owner
+        # decides otherwise.
+        "nexus.test.read",
         # The bounded WRITE operations the contract names. Each writes only to its own store — the
         # caller's own inbox row, the evidence store, the review store — never runtime, Central,
         # memory or tasks. `inbox.ack` only acknowledges the caller's own messages.
@@ -171,6 +177,7 @@ EXTERNAL_PRINCIPALS: dict[str, dict[str, Any]] = {
             "nexus.context.read",
             "nexus.evidence.read",
             "nexus.review.read",
+            "nexus.test.read",
             "nexus.inbox.ack",
             "nexus.evidence.submit",
             "nexus.review.submit",

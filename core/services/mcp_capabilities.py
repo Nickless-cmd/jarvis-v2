@@ -169,6 +169,15 @@ OPERATION_CAPABILITIES: Final[dict[str, tuple[str, bool]]] = {
     "review.submit": ("nexus.review.submit", True),
     "context.read": ("nexus.context.read", False),
     "changes.since": ("nexus.context.read", False),
+    # §13 Test Execution. `test.run` and `test.cancel` start and kill process
+    # groups on this host — mutations by measurement, not by label.
+    "test.list": ("nexus.test.read", False),
+    "test.run": ("nexus.test.run", True),
+    "test.status": ("nexus.test.read", False),
+    "test.output": ("nexus.test.read", False),
+    "test.artifact": ("nexus.test.read", False),
+    "test.history": ("nexus.test.read", False),
+    "test.cancel": ("nexus.test.cancel", True),
 }
 
 # ── resource → kapabilitet ───────────────────────────────────────────────

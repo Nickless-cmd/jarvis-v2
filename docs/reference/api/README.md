@@ -1,6 +1,6 @@
 # Codebase API reference
 
-Generated per-package reference for `core/`+`apps/`+`scripts/`. 19778 functions/methods, 55% with docstrings. Undocumented public functions: see [`DOCSTRING_COVERAGE.md`](../DOCSTRING_COVERAGE.md).
+Generated per-package reference for `core/`+`apps/`+`scripts/`. 19807 functions/methods, 55% with docstrings. Undocumented public functions: see [`DOCSTRING_COVERAGE.md`](../DOCSTRING_COVERAGE.md).
 
 **Convention (code ↔ doc):** a module `<pkg>/<mod>.py` is documented on the page for its package (`docs/reference/api/<dotted pkg>[.chunk].md`), section `## \`<pkg>/<mod>.py\``. Each entry links back to the source at `file#Lline`.
 
@@ -53,20 +53,20 @@ Generated per-package reference for `core/`+`apps/`+`scripts/`. 19778 functions/
 - [`core.services.17`](core.services.17.md) — `initiative_queue` … `live_job_events`
 - [`core.services.18`](core.services.18.md) — `live_job_sources` … `memory_recall_engine`
 - [`core.services.19`](core.services.19.md) — `memory_recall_telemetry` … `nexus_central_gateway`
-- [`core.services.20`](core.services.20.md) — `nexus_collaboration` … `outreach_composer`
-- [`core.services.21`](core.services.21.md) — `override_command` … `private_temporal_promotion_signal_tracking`
-- [`core.services.22`](core.services.22.md) — `proactive_candidates` … `prompt_variant_tracker`
-- [`core.services.23`](core.services.23.md) — `prompt_workflow_contract` … `reflection_signal_tracking`
-- [`core.services.24`](core.services.24.md) — `reflection_to_plan` … `routine_dispatch`
-- [`core.services.25`](core.services.25.md) — `routine_identity` … `runtime_self_model_identity`
-- [`core.services.26`](core.services.26.md) — `runtime_self_model_state` … `self_review_run_tracking`
-- [`core.services.27`](core.services.27.md) — `self_review_signal_tracking` … `shared_cache`
-- [`core.services.28`](core.services.28.md) — `shared_language` … `state_file_retention`
-- [`core.services.29`](core.services.29.md) — `state_flag_store` … `thought_stream_daemon`
-- [`core.services.30`](core.services.30.md) — `thought_thread` … `unfinished_intent`
-- [`core.services.31`](core.services.31.md) — `untrusted_fencing` … `visible_memory_grounding`
-- [`core.services.32`](core.services.32.md) — `visible_model` … `visible_sse_observations`
-- [`core.services.33`](core.services.33.md) — `visible_stream_gate` … `world_model_signal_tracking`
+- [`core.services.20`](core.services.20.md) — `nexus_collaboration` … `outcome_projector`
+- [`core.services.21`](core.services.21.md) — `outreach_composer` … `private_temporal_curiosity_state_tracking`
+- [`core.services.22`](core.services.22.md) — `private_temporal_promotion_signal_tracking` … `prompt_support_signals`
+- [`core.services.23`](core.services.23.md) — `prompt_variant_tracker` … `reflection_cycle_daemon`
+- [`core.services.24`](core.services.24.md) — `reflection_signal_tracking` … `routine_diagnostics`
+- [`core.services.25`](core.services.25.md) — `routine_dispatch` … `runtime_self_model_builder`
+- [`core.services.26`](core.services.26.md) — `runtime_self_model_identity` … `self_review_record_tracking`
+- [`core.services.27`](core.services.27.md) — `self_review_run_tracking` … `share_guard_store`
+- [`core.services.28`](core.services.28.md) — `shared_cache` … `standing_orders_registry`
+- [`core.services.29`](core.services.29.md) — `state_file_retention` … `thought_leak_guard`
+- [`core.services.30`](core.services.30.md) — `thought_stream_daemon` … `unconscious_temperature_field`
+- [`core.services.31`](core.services.31.md) — `unfinished_intent` … `visible_member_prompt`
+- [`core.services.32`](core.services.32.md) — `visible_memory_grounding` … `visible_self_state_summary`
+- [`core.services.33`](core.services.33.md) — `visible_sse_observations` … `world_model_signal_tracking`
 - [`core.services.decision_triggers`](core.services.decision_triggers.md)
 - [`core.services.nexus_events`](core.services.nexus_events.md)
 - [`core.services.prompt_sections.01`](core.services.prompt_sections.01.md) — `__init__` … `visible_capability_truth`

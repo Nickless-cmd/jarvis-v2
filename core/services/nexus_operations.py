@@ -272,10 +272,23 @@ def _artifact_operations() -> dict[str, Operation]:
     return dict(nexus_ops_artifacts.OPERATIONS)
 
 
+def _test_operations() -> dict[str, Operation]:
+    """The §13 test-execution operations, built by their own module.
+
+    Same reason as the other domain modules: it owns the test-path allowlist,
+    the argv-only command construction and the rule that a test run is not a
+    hidden general shell capability.
+    """
+    from core.services import nexus_ops_tests
+
+    return dict(nexus_ops_tests.OPERATIONS)
+
+
 def _build() -> dict[str, Operation]:
     registry: dict[str, Operation] = {}
     for source in (_central_operations(), _implemented_operations(), _repo_operations(),
-                   _inbox_operations(), _artifact_operations(), _declared_operations()):
+                   _inbox_operations(), _artifact_operations(), _test_operations(),
+                   _declared_operations()):
         for key, op in source.items():
             if key in registry:
                 raise RuntimeError(f"duplicate Nexus operation id: {key}")

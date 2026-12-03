@@ -431,14 +431,24 @@ def _resolve_workspace_path(
     return resolved, PurePosixPath(*rel.parts) if rel.parts else PurePosixPath(".")
 
 
-def _workspace_stats(ws_root: Path) -> tuple[int, int]:
-    """Return ``(file_count, total_bytes)`` inside ``ws_root`` without following symlinks."""
+def _workspace_stats(ws_root: Path, *, include_snapshots: bool = False) -> tuple[int, int]:
+    """Return ``(file_count, total_bytes)`` inside ``ws_root`` without following symlinks.
+
+    ``snapshots/`` is excluded by default. A snapshot is a read-only reference to a
+    commit, not the principal's own files, and it has its own limits
+    (``MAX_SNAPSHOT_FILES``/``MAX_SNAPSHOT_BYTES``). Counting it here made the two
+    quotas disagree: a legal snapshot could push the workspace over
+    ``MAX_WORKSPACE_BYTES`` and block every later ``workspace.write``.
+    """
     files = 0
     total_bytes = 0
-    for current, _dirs, filenames in os.walk(ws_root, followlinks=False):
+    ws_real = ws_root.resolve()
+    for current, dirs, filenames in os.walk(ws_root, followlinks=False):
         current_path = Path(current)
+        if not include_snapshots and current_path.resolve() == ws_real:
+            dirs[:] = [d for d in dirs if d != SNAPSHOT_DIRNAME]
         for name in filenames:
-            if name == METADATA_FILENAME and current_path.resolve() == ws_root.resolve():
+            if name == METADATA_FILENAME and current_path.resolve() == ws_real:
                 continue
             child = current_path / name
             try:

@@ -249,3 +249,34 @@ def test_a_second_snapshot_replaces_the_first_without_leaving_debris(repo_and_wo
     names = sorted(p.name for p in snapshots.iterdir())
     assert names == [sha[:12]], f"ingen .partial- eller .old- rester maa staa tilbage, fik {names}"
 
+
+
+def test_a_snapshot_does_not_eat_the_principals_own_quota(repo_and_workspaces, monkeypatch):
+    """Et snapshot er en reference, ikke principalens egne filer.
+
+    Målt 3/12-2026 (external:claude): ``_workspace_stats`` talte ``snapshots/`` med,
+    så et lovligt snapshot kunne skubbe workspacet over ``MAX_WORKSPACE_BYTES`` og
+    blokere enhver senere ``workspace.write`` — to kvoter der ikke kendte hinanden.
+    """
+    _repo, workspaces, sha = repo_and_workspaces
+    m = _mandate("peer-a", (mod.CAP_WRITE, mod.CAP_SNAPSHOT))
+    mod.workspace_create(m, {"workspace_id": "probe"})
+
+    # Snapshot maa fylde mere end hele workspace-kvoten — det har sin egen graense.
+    monkeypatch.setattr(mod, "MAX_WORKSPACE_BYTES", 64)
+    out = mod.workspace_snapshot(m, {"workspace_id": "probe", "base_revision": sha})
+    assert out["counts"]["included"] >= 1
+
+    ws = workspaces / mod._principal_dirname("peer-a") / "probe"
+    snap_bytes = sum(p.stat().st_size for p in (ws / "snapshots").rglob("*") if p.is_file())
+    assert snap_bytes > 64, "snapshot skal fylde mere end kvoten for at testen beviser noget"
+
+    # Principalens EGEN skrivning skal stadig vaere mulig.
+    written = mod.workspace_write(m, {"workspace_id": "probe", "path": "reports/note.md", "content": "hej\n"})
+    assert written["bytes"] == 4
+
+    # Og kvote-tællingen skal ikke se snapshottet.
+    files, total = mod._workspace_stats(ws)
+    assert total < snap_bytes, f"snapshots maa ikke taelles med i kvoten, fik {total} bytes"
+    files_all, total_all = mod._workspace_stats(ws, include_snapshots=True)
+    assert total_all >= snap_bytes

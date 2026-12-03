@@ -199,6 +199,20 @@ _Dagbøger som rigtige brain-poster._
 | function | `_uddrag` | `(content)` | Dagbogens indhold uden de to meta-linjer foran; det er dét der fortæller dagen. | [src](../../../core/services/daily_journal_entry.py#L131) |
 | function | `find_journals` | `(spec, *, ceiling)` | Dagbøgerne for en dato eller et interval. Arkiverede tælles med; `ceiling` er | [src](../../../core/services/daily_journal_entry.py#L139) |
 
+## `core/services/dark_edge_reachability.py`
+_Transitiv nåelighed til cartographer-dark-edge-kriteriet._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_module_name` | `(path, repo_root)` | — | [src](../../../core/services/dark_edge_reachability.py#L41) |
+| function | `parse_imports` | `(tree, module, known, *, is_package=…)` | Alle kendte moduler et AST importerer (også lazy imports inde i funktioner og | [src](../../../core/services/dark_edge_reachability.py#L48) |
+| function | `has_route_decorator` | `(tree)` | — | [src](../../../core/services/dark_edge_reachability.py#L81) |
+| function | `ops_service_modules` | `(tree, known)` | Moduler nævnt i `service="modul.funktion"` (ops-registry). | [src](../../../core/services/dark_edge_reachability.py#L96) |
+| function | `daemon_registry_modules` | `(tree, known)` | — | [src](../../../core/services/dark_edge_reachability.py#L109) |
+| function | `classify_reachability` | `(graph, roots, *, event_publishers=…, event_readers=…)` | Ren funktion: mængden af moduler nåelige fra `roots` via `graph` (modul→importerede). | [src](../../../core/services/dark_edge_reachability.py#L123) |
+| function | `classify_dark_candidates` | `(candidates, reached, *, pkg=…)` | Del kandidater (ingen lokal surface + indflydelse) i de tre klasser. | [src](../../../core/services/dark_edge_reachability.py#L156) |
+| function | `build_repo_reachability` | `(repo_root)` | IO-skal: parse repoet, find rødder, returnér {'reached': set, 'roots': set}. | [src](../../../core/services/dark_edge_reachability.py#L171) |
+
 ## `core/services/data_erasure.py`
 _GDPR Art. 17 (ret til at blive glemt) — orkestrering._
 
@@ -537,23 +551,4 @@ _Delta-sporet: hvor i kæden bliver streamen klumpet? (3/10-2026)_
 | function | `afslut` | `(noegle, *, run_id=…)` | Skriv opsummeringen og ryd den. No-op når slukket. | [src](../../../core/services/delta_trace.py#L129) |
 | function | `noter_laesning` | `(noegle, *, blokeret_s, behandlet_s)` | Registrér ÉN læsning fra udbyderens stream — og hvor tiden gik. | [src](../../../core/services/delta_trace.py#L180) |
 | function | `afslut_laesning` | `(noegle, *, run_id=…)` | Skriv læse-opsummeringen og ryd den. No-op når slukket. | [src](../../../core/services/delta_trace.py#L232) |
-
-## `core/services/desire_daemon.py`
-_Desire daemon — emergent appetites based on Jarvis' actual experiences._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_persist_appetites` | `()` | — | [src](../../../core/services/desire_daemon.py#L61) |
-| function | `tick_desire_daemon` | `(signals, skip_event_gate=…)` | Update appetites based on current signals. | [src](../../../core/services/desire_daemon.py#L69) |
-| function | `get_active_appetites` | `()` | Return active appetites sorted by intensity descending. | [src](../../../core/services/desire_daemon.py#L136) |
-| function | `build_desire_surface` | `()` | — | [src](../../../core/services/desire_daemon.py#L141) |
-| function | `_apply_decay` | `(now)` | — | [src](../../../core/services/desire_daemon.py#L155) |
-| function | `_prune_expired` | `()` | — | [src](../../../core/services/desire_daemon.py#L165) |
-| function | `_find_appetite_by_type` | `(appetite_type)` | — | [src](../../../core/services/desire_daemon.py#L171) |
-| function | `_appetite_intensity` | `(appetite_type)` | Current intensity of an appetite type (0.0 when absent). Non-LLM. | [src](../../../core/services/desire_daemon.py#L178) |
-| function | `_text_signal` | `(value)` | Deterministic 0..1 proxy of a short text state so the event-gate can | [src](../../../core/services/desire_daemon.py#L184) |
-| function | `_spawn_appetite` | `(label, appetite_type, now)` | — | [src](../../../core/services/desire_daemon.py#L192) |
-| function | `raw_signal_mode_enabled` | `()` | Kill-switch for rå-signal-mode. Default OFF — flip via runtime-state. | [src](../../../core/services/desire_daemon.py#L228) |
-| function | `_build_raw_appetite_label` | `(spawning_type)` | Byg label udelukkende fra rå intensiteter — ingen LLM. | [src](../../../core/services/desire_daemon.py#L242) |
-| function | `_generate_appetite_label` | `(signal_text, appetite_type)` | — | [src](../../../core/services/desire_daemon.py#L260) |
 

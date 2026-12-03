@@ -2,6 +2,22 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `core/services/heartbeat_curriculum_cadence.py`
+_Fast kadence for curriculum-materialisering — uden om action-vaelgeren._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_sidste_materialisering` | `(conn)` | Nyeste curriculum-task uanset origin, eller None hvis der ingen er. | [src](../../../core/services/heartbeat_curriculum_cadence.py#L42) |
+| function | `_aktiv_db_sti` | `()` | — | [src](../../../core/services/heartbeat_curriculum_cadence.py#L60) |
+| function | `_samme_base` | `(a, b)` | — | [src](../../../core/services/heartbeat_curriculum_cadence.py#L66) |
+| function | `tick_curriculum_cadence` | `(*, now=…, db_path=…)` | Materialisér hvis der er gået mere end `CURRICULUM_INTERVAL_SECONDS`. | [src](../../../core/services/heartbeat_curriculum_cadence.py#L70) |
+| function | `_desk_stempel_sti` | `()` | — | [src](../../../core/services/heartbeat_curriculum_cadence.py#L130) |
+| function | `_laes_desk_stempel` | `()` | — | [src](../../../core/services/heartbeat_curriculum_cadence.py#L135) |
+| function | `_skriv_desk_stempel` | `(nu)` | — | [src](../../../core/services/heartbeat_curriculum_cadence.py#L147) |
+| function | `_maal_desk` | `()` | — | [src](../../../core/services/heartbeat_curriculum_cadence.py#L155) |
+| function | `_spawn` | `(fn)` | Baggrundstraad: maalingen tager ~9 s og maa ikke blokere hjerteslaget. | [src](../../../core/services/heartbeat_curriculum_cadence.py#L208) |
+| function | `tick_desk_measurement_cadence` | `(*, now=…)` | Kør `desk_render_capability.record()` hvis der er gået | [src](../../../core/services/heartbeat_curriculum_cadence.py#L213) |
+
 ## `core/services/heartbeat_daemon_ticks.py`
 _Jarvis' indre daemoner — ét tik, uanset om han har travlt._
 
@@ -661,18 +677,4 @@ _Infra Weather Daemon — "The atmosphere of my system"._
 | function | `build_infra_weather_surface` | `()` | — | [src](../../../core/services/infra_weather_daemon.py#L380) |
 | function | `_surface_summary` | `(r)` | — | [src](../../../core/services/infra_weather_daemon.py#L396) |
 | function | `build_infra_weather_prompt_section` | `()` | Silent when clear. Speaks when pressure or critical. | [src](../../../core/services/infra_weather_daemon.py#L405) |
-
-## `core/services/inheritance_seed.py`
-_Inheritance seed — writes near-thoughts before version transition or shutdown._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `write_inheritance_seed` | `()` | Collect near-thoughts from active daemons and write to workspace. | [src](../../../core/services/inheritance_seed.py#L23) |
-| function | `read_inheritance_seed` | `()` | Read inheritance seed from workspace. Returns empty string if not found. | [src](../../../core/services/inheritance_seed.py#L67) |
-| function | `_collect_sections` | `()` | — | [src](../../../core/services/inheritance_seed.py#L84) |
-| function | `_collect_pending_proposals` | `()` | — | [src](../../../core/services/inheritance_seed.py#L94) |
-| function | `_collect_open_curiosity` | `()` | — | [src](../../../core/services/inheritance_seed.py#L104) |
-| function | `_collect_creative_drift` | `()` | — | [src](../../../core/services/inheritance_seed.py#L114) |
-| function | `_collect_unresolved_tensions` | `()` | — | [src](../../../core/services/inheritance_seed.py#L124) |
-| function | `_collect_thought_stream` | `()` | — | [src](../../../core/services/inheritance_seed.py#L135) |
 

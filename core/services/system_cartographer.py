@@ -61,7 +61,8 @@ def build_system_cartographer_surface(*, auto_enqueue: bool = False) -> dict[str
         causal=causal,
     )
     theater = _theater_audit_surface()
-    dark_edges_all = _rank_dark_edges(_dark_edges(services), causal=causal, daemons=daemons)
+    dark_classes: dict[str, Any] = {}
+    dark_edges_all = _rank_dark_edges(_dark_edges(services, classes=dark_classes), causal=causal, daemons=daemons)
     dark_edges = dark_edges_all[:_MAX_DARK_EDGES_SHOWN]
     recommended_observability_task = (
         _observability_task_from_dark_edge(dark_edges_all[0]) if dark_edges_all else None
@@ -93,6 +94,7 @@ def build_system_cartographer_surface(*, auto_enqueue: bool = False) -> dict[str
             "event_families": len(event_families),
             "edges": len(edges),
             "dark_edges": len(dark_edges_all),
+            "dark_classes": {k: len(v) for k, v in dark_classes.items()},
             "dark_edges_shown": len(dark_edges),
             "tools": tool_count,
             "observed_events": causal.get("event_count", 0),
@@ -111,6 +113,7 @@ def build_system_cartographer_surface(*, auto_enqueue: bool = False) -> dict[str
         },
         "edges": edges,
         "darkEdges": dark_edges,
+        "darkClasses": dark_classes,
         "causalRuntime": causal,
         "recommendedObservabilityTask": recommended_observability_task,
         "autoTask": auto_task,
@@ -163,6 +166,7 @@ def _observe_to_central(surface: dict[str, Any]) -> None:
             "services": summary.get("services"),
             "daemons": summary.get("daemons"),
             "dark_edges": summary.get("dark_edges"),
+            "dark_classes": summary.get("dark_classes"),
             "low_coverage": summary.get("low_coverage_services"),
             "theater_high_risk": summary.get("theater_high_risk"),
             "tools": summary.get("tools"),
@@ -197,7 +201,8 @@ def _observe_gaps_to_central(surface: dict[str, Any]) -> None:
 
         c = central()
         c.observe({"cluster": "system", "nerve": "cartographer_dark_edges",
-                   "count": dark_n, "top3": top3})
+                   "count": dark_n, "top3": top3,
+                   "classes": summary.get("dark_classes")})
         c.observe({"cluster": "system", "nerve": "cartographer_theater_high_risk",
                    "count": theater_hr})
         c.observe({"cluster": "system", "nerve": "cartographer_coverage",
@@ -436,18 +441,42 @@ def _causal_runtime_evidence(limit: int = 40) -> dict[str, Any]:
     }
 
 
-def _dark_edges(services: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    dark: list[dict[str, Any]] = []
-    for service in services:
-        uses = service.get("uses") or {}
-        if (uses.get("db") or uses.get("state_store") or service.get("publishes_count")) and not service.get("surface_count"):
-            dark.append({
-                "service": service["id"],
-                "path": service["path"],
-                "reason": "runtime/state/event influence with no local *_surface marker",
-                "kind": service["kind"],
-            })
-    return dark
+def _dark_candidates(services: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Gammelt kriterium (navnekonvention): indflydelse + ingen lokal `*_surface`."""
+    return [
+        s for s in services
+        if ((s.get("uses") or {}).get("db") or (s.get("uses") or {}).get("state_store")
+            or s.get("publishes_count")) and not s.get("surface_count")
+    ]
+
+
+def _dark_edges(
+    services: list[dict[str, Any]],
+    reached: set[str] | None = None,
+    classes: dict[str, Any] | None = None,
+) -> list[dict[str, Any]]:
+    """Mørk = INGEN rod når modulet via import (transitiv nåelighed), ikke 'hedder ikke
+    *_surface'. `reached` = nåelige dotted moduler (injiceres i tests; ellers beregnes
+    fra repoet). `classes` (valgfri out-dict) fyldes med de tre klasser."""
+    from core.services import dark_edge_reachability as dr
+
+    if reached is None:
+        reached = dr.build_repo_reachability(_REPO_ROOT)["reached"]
+    cands = _dark_candidates(services)
+    split = dr.classify_dark_candidates([c["id"] for c in cands], reached)
+    if classes is not None:
+        classes.update(split)
+    dark_ids = set(split[dr.CLASS_UNREACHABLE])
+    return [
+        {
+            "service": s["id"],
+            "path": s["path"],
+            "reason": "unreachable: no root (ops-registry/MCP/API route/daemon/event) reaches it via import",
+            "kind": s["kind"],
+            "class": dr.CLASS_UNREACHABLE,
+        }
+        for s in cands if s["id"] in dark_ids
+    ]
 
 
 def _rank_dark_edges(

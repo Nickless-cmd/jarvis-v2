@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 11056/20069 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 11063/20078 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -28,7 +28,7 @@ Generated from source. 11056/20069 functions/methods documented (55%). The list 
 | `core.memory` | 55 | 142 | 38% |
 | `core.plugins` | 6 | 9 | 66% |
 | `core.runtime` | 953 | 1685 | 56% |
-| `core.services` | 7447 | 13671 | 54% |
+| `core.services` | 7454 | 13680 | 54% |
 | `core.services.decision_triggers` | 3 | 6 | 50% |
 | `core.services.nexus_events` | 43 | 88 | 48% |
 | `core.services.prompt_sections` | 152 | 235 | 64% |
@@ -46,7 +46,7 @@ Generated from source. 11056/20069 functions/methods documented (55%). The list 
 | `scripts.diagnostics` | 1 | 7 | 14% |
 | `scripts.pipelines` | 64 | 83 | 77% |
 
-## Undocumented public functions (2751)
+## Undocumented public functions (2753)
 
 - `apps/api/jarvis_api/app.py` :: `create_app` (L239)
 - `apps/api/jarvis_api/mcp_server.py` :: `CapabilityGate.on_call_tool` (L1130)
@@ -1201,6 +1201,8 @@ Generated from source. 11056/20069 functions/methods documented (55%). The list 
 - `core/services/daemon_manager.py` :: `get_daemon_names` (L806)
 - `core/services/daemon_manager.py` :: `set_daemon_enabled` (L853)
 - `core/services/daily_journal.py` :: `stop_daily_journal_daemon` (L311)
+- `core/services/dark_edge_reachability.py` :: `daemon_registry_modules` (L109)
+- `core/services/dark_edge_reachability.py` :: `has_route_decorator` (L81)
 - `core/services/day_shape_memory.py` :: `build_day_shape_surface` (L261)
 - `core/services/decision_enforcement.py` :: `subscribe` (L551)
 - `core/services/decision_ghosts.py` :: `build_decision_ghosts_surface` (L193)
@@ -2259,8 +2261,8 @@ Generated from source. 11056/20069 functions/methods documented (55%). The list 
 - `core/services/sustained_attention.py` :: `set_status` (L124)
 - `core/services/sustained_attention.py` :: `tick` (L187)
 - `core/services/system_cartographer.py` :: `build_system_cartographer_surface` (L47)
-- `core/services/system_cartographer.py` :: `start_system_cartographer_daemon` (L134)
-- `core/services/system_cartographer.py` :: `stop_system_cartographer_daemon` (L144)
+- `core/services/system_cartographer.py` :: `start_system_cartographer_daemon` (L137)
+- `core/services/system_cartographer.py` :: `stop_system_cartographer_daemon` (L147)
 - `core/services/tanke_resume.py` :: `byg_prompt` (L50)
 - `core/services/taste_profile.py` :: `build_taste_profile_surface` (L155)
 - `core/services/taste_profile.py` :: `update_taste_async` (L125)

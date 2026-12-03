@@ -1,6 +1,6 @@
 # Codebase API reference
 
-Generated per-package reference for `core/`+`apps/`+`scripts/`. 20069 functions/methods, 55% with docstrings. Undocumented public functions: see [`DOCSTRING_COVERAGE.md`](../DOCSTRING_COVERAGE.md).
+Generated per-package reference for `core/`+`apps/`+`scripts/`. 20078 functions/methods, 55% with docstrings. Undocumented public functions: see [`DOCSTRING_COVERAGE.md`](../DOCSTRING_COVERAGE.md).
 
 **Convention (code ↔ doc):** a module `<pkg>/<mod>.py` is documented on the page for its package (`docs/reference/api/<dotted pkg>[.chunk].md`), section `## \`<pkg>/<mod>.py\``. Each entry links back to the source at `file#Lline`.
 
@@ -44,30 +44,30 @@ Generated per-package reference for `core/`+`apps/`+`scripts/`. 20069 functions/
 - [`core.services.08`](core.services.08.md) — `central_tool_infra_surface` … `cheap_provider_runtime_streaming`
 - [`core.services.09`](core.services.09.md) — `child_authority` … `conflict_prompt_service`
 - [`core.services.10`](core.services.10.md) — `conflict_resolution` … `cross_user_share_guard`
-- [`core.services.11`](core.services.11.md) — `curiosity_budget` … `desire_daemon`
-- [`core.services.12`](core.services.12.md) — `desk_pacing_capability` … `dream_influence_runtime`
-- [`core.services.13`](core.services.13.md) — `dream_insight_daemon` … `existential_drift`
-- [`core.services.14`](core.services.14.md) — `existential_wonder_daemon` … `gate_loop`
-- [`core.services.15`](core.services.15.md) — `gate_memory` … `heartbeat_curriculum_cadence`
-- [`core.services.16`](core.services.16.md) — `heartbeat_daemon_ticks` … `inheritance_seed`
-- [`core.services.17`](core.services.17.md) — `initiative_accumulator` … `lifecycle_hooks`
-- [`core.services.18`](core.services.18.md) — `live_job_events` … `memory_pruning_daemon`
-- [`core.services.19`](core.services.19.md) — `memory_recall_engine` … `network_health`
-- [`core.services.20`](core.services.20.md) — `nexus_attention` … `oauth_flow`
-- [`core.services.21`](core.services.21.md) — `oauth_store` … `plan_mode`
-- [`core.services.22`](core.services.22.md) — `plan_proposals` … `prompt_cache_probe`
-- [`core.services.23`](core.services.23.md) — `prompt_contract` … `raw_provider_capture`
-- [`core.services.24`](core.services.24.md) — `read_before_write_guard` … `research_prompt_context`
-- [`core.services.25`](core.services.25.md) — `research_quality` … `runtime_action_outcome_tracking`
-- [`core.services.26`](core.services.26.md) — `runtime_action_registry` … `self_critique_runtime`
-- [`core.services.27`](core.services.27.md) — `self_deception_guard` … `session_milestones`
-- [`core.services.28`](core.services.28.md) — `session_model_pin` … `skill_autosurface`
-- [`core.services.29`](core.services.29.md) — `skill_contract_registry` … `telemetry_gate`
-- [`core.services.30`](core.services.30.md) — `temperament_tendency_signal_tracking` … `tool_result_binding_store`
-- [`core.services.31`](core.services.31.md) — `tool_result_store` … `visible_capability_round`
-- [`core.services.32`](core.services.32.md) — `visible_chat_pragmatics` … `visible_run_recovery_dispatcher`
-- [`core.services.33`](core.services.33.md) — `visible_run_segment_exit` … `wakeup_staleness`
-- [`core.services.34`](core.services.34.md) — `wakeup_ticker` … `world_model_signal_tracking`
+- [`core.services.11`](core.services.11.md) — `curiosity_budget` … `delta_trace`
+- [`core.services.12`](core.services.12.md) — `desire_daemon` … `dream_influence_proposal_tracking`
+- [`core.services.13`](core.services.13.md) — `dream_influence_runtime` … `executive_contradiction_signal_tracking`
+- [`core.services.14`](core.services.14.md) — `existential_drift` … `gate_kernel`
+- [`core.services.15`](core.services.15.md) — `gate_loop` … `heartbeat_boredom_action`
+- [`core.services.16`](core.services.16.md) — `heartbeat_curriculum_cadence` … `infra_weather_daemon`
+- [`core.services.17`](core.services.17.md) — `inheritance_seed` … `life_projects`
+- [`core.services.18`](core.services.18.md) — `lifecycle_hooks` … `memory_md_update_proposal_tracking`
+- [`core.services.19`](core.services.19.md) — `memory_pruning_daemon` … `nerve_registry`
+- [`core.services.20`](core.services.20.md) — `network_health` … `oauth_expiry_watch`
+- [`core.services.21`](core.services.21.md) — `oauth_flow` … `phone_wake`
+- [`core.services.22`](core.services.22.md) — `plan_mode` … `prompt_assembly_turn_cache`
+- [`core.services.23`](core.services.23.md) — `prompt_cache_probe` … `raesonnering_eksperiment`
+- [`core.services.24`](core.services.24.md) — `raw_provider_capture` … `research_orchestrator`
+- [`core.services.25`](core.services.25.md) — `research_prompt_context` … `runtime_action_executor`
+- [`core.services.26`](core.services.26.md) — `runtime_action_outcome_tracking` … `self_compassion`
+- [`core.services.27`](core.services.27.md) — `self_critique_runtime` … `session_inbox`
+- [`core.services.28`](core.services.28.md) — `session_milestones` … `simple_tool_executor`
+- [`core.services.29`](core.services.29.md) — `skill_autosurface` … `telegram_gateway`
+- [`core.services.30`](core.services.30.md) — `telemetry_gate` … `tool_result_aging`
+- [`core.services.31`](core.services.31.md) — `tool_result_binding_store` … `visible_autonomous_run`
+- [`core.services.32`](core.services.32.md) — `visible_capability_round` … `visible_run_recovery_coordinator`
+- [`core.services.33`](core.services.33.md) — `visible_run_recovery_dispatcher` … `wakeup_dispatcher`
+- [`core.services.34`](core.services.34.md) — `wakeup_staleness` … `world_model_signal_tracking`
 - [`core.services.decision_triggers`](core.services.decision_triggers.md)
 - [`core.services.nexus_events`](core.services.nexus_events.md)
 - [`core.services.prompt_sections.01`](core.services.prompt_sections.01.md) — `__init__` … `visible_capability_truth`

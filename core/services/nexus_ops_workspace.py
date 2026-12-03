@@ -69,6 +69,7 @@ import json
 import logging
 import os
 import re
+import shutil
 import signal
 import stat
 import subprocess
@@ -1101,13 +1102,10 @@ def _resolve_repository_commit(revision: str) -> str:
     return sha
 
 
-def _export_snapshot(ws_root: Path, *, commit: str) -> dict[str, Any]:
-    """Stream ``git archive`` for ``commit`` into the workspace, filtered and redacted."""
+def _export_snapshot_into(ws_root: Path, staging_root: Path, *, commit: str) -> dict[str, Any]:
+    """Stream ``git archive`` for ``commit`` into ``staging_root``, filtered and redacted."""
     snap_rel = PurePosixPath(SNAPSHOT_DIRNAME) / commit[:12]
-    snap_root = ws_root / SNAPSHOT_DIRNAME / commit[:12]
-    _ensure_parent_dirs(ws_root, snap_root / "MANIFEST.json")
-    if snap_root.is_symlink() or (snap_root.exists() and not snap_root.is_dir()):
-        raise OperationRefused("snapshot path is not a plain directory", code="DENIED")
+    _ensure_parent_dirs(ws_root, staging_root / "MANIFEST.json")
 
     proc = subprocess.Popen(
         ["git", "-C", str(REPOSITORY_ROOT), "archive", "--format=tar", commit],
@@ -1167,7 +1165,7 @@ def _export_snapshot(ws_root: Path, *, commit: str) -> dict[str, Any]:
                 if total_bytes > MAX_SNAPSHOT_BYTES:
                     raise OperationRefused(
                         f"snapshot exceeds {MAX_SNAPSHOT_BYTES} bytes", code="LIMIT_EXCEEDED")
-                target = snap_root / rel
+                target = staging_root / rel
                 _ensure_parent_dirs(ws_root, target)
                 _write_file_secure(ws_root, target, data, overwrite=True, enforce_quota=False)
                 digest = hashlib.sha256(data).hexdigest()
@@ -1183,7 +1181,7 @@ def _export_snapshot(ws_root: Path, *, commit: str) -> dict[str, Any]:
             proc.stderr.close()
         proc.wait(timeout=SNAPSHOT_GIT_TIMEOUT_S)
 
-    if proc.returncode != 0:
+    if proc.returncode != 0 and not truncated:
         detail = err.decode("utf-8", "replace").strip()[:300]
         raise OperationRefused(f"git archive failed ({proc.returncode}): {detail}".strip(), code="UNAVAILABLE")
 
@@ -1202,7 +1200,43 @@ def _export_snapshot(ws_root: Path, *, commit: str) -> dict[str, Any]:
         "raw_git_objects": False,
     }
     body = json.dumps(manifest, indent=2, sort_keys=True, ensure_ascii=False).encode("utf-8")
-    _write_file_secure(ws_root, snap_root / "MANIFEST.json", body, overwrite=True, enforce_quota=False)
+    _write_file_secure(ws_root, staging_root / "MANIFEST.json", body, overwrite=True, enforce_quota=False)
+    return manifest
+
+
+def _publish_snapshot(staging_root: Path, snap_root: Path) -> None:
+    """Move a fully written snapshot into place; restore the previous one if the move fails."""
+    previous: Path | None = None
+    if snap_root.is_symlink() or snap_root.exists():
+        previous = snap_root.with_name(f".old-{snap_root.name}-{uuid.uuid4().hex[:12]}")
+        os.replace(snap_root, previous)
+    try:
+        os.replace(staging_root, snap_root)
+    except OSError:
+        if previous is not None:
+            os.replace(previous, snap_root)
+        raise
+    if previous is not None:
+        shutil.rmtree(previous, ignore_errors=True)
+
+
+def _export_snapshot(ws_root: Path, *, commit: str) -> dict[str, Any]:
+    """Export ``commit`` into a staging directory and publish it atomically.
+
+    A snapshot becomes visible only once ``MANIFEST.json`` is written, so an
+    interrupted export — file cap, byte cap, git failure or a dead stream —
+    leaves nothing behind that counts against the principal's quota.
+    """
+    snap_root = ws_root / SNAPSHOT_DIRNAME / commit[:12]
+    if snap_root.is_symlink() or (snap_root.exists() and not snap_root.is_dir()):
+        raise OperationRefused("snapshot path is not a plain directory", code="DENIED")
+    staging_root = ws_root / SNAPSHOT_DIRNAME / f".partial-{commit[:12]}-{uuid.uuid4().hex[:12]}"
+    try:
+        manifest = _export_snapshot_into(ws_root, staging_root, commit=commit)
+        _publish_snapshot(staging_root, snap_root)
+    except BaseException:
+        shutil.rmtree(staging_root, ignore_errors=True)
+        raise
     return manifest
 
 

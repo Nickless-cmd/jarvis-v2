@@ -153,3 +153,99 @@ def test_snapshot_operation_is_reachable_and_not_owner_gated():
     assert op.load is not None
     assert op.approval == "none", "approval='owner' is refused unconditionally by nexus_operations.act"
     assert op.capability == mod.CAP_SNAPSHOT
+
+
+def test_a_failed_export_leaves_no_partial_snapshot(repo_and_workspaces, monkeypatch):
+    """Byte-loftet rammes midt i strømmen: intet halvfærdigt træ bliver stående.
+
+    Measured 3/12-2026 (external:claude, fund p5): the export wrote straight
+    into its final directory, so a failure halfway left hundreds of files that
+    then counted against the principal's 250-file quota. Nothing was rolled back
+    because no rollback existed.
+    """
+    _repo, workspaces, sha = repo_and_workspaces
+    m = _mandate("peer-a", (mod.CAP_WRITE, mod.CAP_SNAPSHOT))
+    mod.workspace_create(m, {"workspace_id": "probe"})
+    # 10 bytes lader den foerste fil (README.md, 8 bytes) passere og rammer
+    # foerst paa den naeste — ellers ville fejlen indtraeffe FOER noget blev
+    # skrevet, og testen ville vaere groen selv uden rollback.
+    monkeypatch.setattr(mod, "MAX_SNAPSHOT_BYTES", 10)
+
+    with pytest.raises(OperationRefused) as exc:
+        mod.workspace_snapshot(m, {"workspace_id": "probe", "base_revision": sha})
+    assert exc.value.code == "LIMIT_EXCEEDED"
+
+    ws = workspaces / mod._principal_dirname("peer-a") / "probe"
+    snapshots = ws / "snapshots"
+    assert not (snapshots / sha[:12]).exists(), "et fejlet snapshot maa ikke blive synligt"
+    assert list(snapshots.iterdir()) == [], "staging-mappen skal vaere ryddet vaek"
+
+
+def test_a_failed_export_does_not_consume_the_workspace_quota(repo_and_workspaces, monkeypatch):
+    """Efter et fejlet snapshot skal principalen stadig kunne skrive normalt."""
+    _repo, workspaces, sha = repo_and_workspaces
+    m = _mandate("peer-a", (mod.CAP_WRITE, mod.CAP_SNAPSHOT))
+    mod.workspace_create(m, {"workspace_id": "probe"})
+    # Samme 10-byte-loft som partial-testen: den foerste fil skal naa at blive
+    # skrevet, ellers rammer fejlen foer der er noget at rulle tilbage.
+    monkeypatch.setattr(mod, "MAX_SNAPSHOT_BYTES", 10)
+
+    with pytest.raises(OperationRefused):
+        mod.workspace_snapshot(m, {"workspace_id": "probe", "base_revision": sha})
+
+    # Kvoten maa ikke vaere spist af rester fra det fejlede snapshot.
+    ws = workspaces / mod._principal_dirname("peer-a") / "probe"
+    file_count, total_bytes = mod._workspace_stats(ws)
+    assert file_count == 0
+    assert total_bytes == 0
+
+    out = mod.workspace_write(m, {"workspace_id": "probe", "path": "efter.md", "content": "ok\n"})
+    assert out["bytes"] == 3
+
+
+def test_file_cap_produces_a_truncated_snapshot_instead_of_a_git_error(
+    repo_and_workspaces, monkeypatch,
+):
+    """Filloftet lukker pipen, saa git faar SIGPIPE — det er ikke en git-fejl.
+
+    Measured 3/12-2026: ``git archive`` returned -13 (SIGPIPE) once the member
+    loop broke at the cap, and the export reported "git archive failed" for a
+    limit it had applied itself. The repository is padded past the 64 KiB pipe
+    buffer here, because a small tree finishes writing before the cap is hit and
+    then never produces the signal at all.
+    """
+    repo, workspaces, sha = repo_and_workspaces
+    for i in range(300):
+        (repo / f"pad_{i:03d}.txt").write_text(("x" * 2000) + "\n", encoding="utf-8")
+    _git(repo, "add", "-A")
+    _git(repo, "commit", "-q", "-m", "pad")
+    sha = _git(repo, "rev-parse", "HEAD").strip()
+
+    m = _mandate("peer-a", (mod.CAP_WRITE, mod.CAP_SNAPSHOT))
+    mod.workspace_create(m, {"workspace_id": "probe"})
+    monkeypatch.setattr(mod, "MAX_SNAPSHOT_FILES", 1)
+
+    out = mod.workspace_snapshot(m, {"workspace_id": "probe", "base_revision": sha})
+
+    assert out["truncated"] is True
+    snap = workspaces / mod._principal_dirname("peer-a") / "probe" / "snapshots" / sha[:12]
+    manifest = json.loads((snap / "MANIFEST.json").read_text(encoding="utf-8"))
+    assert manifest["truncated"] is True
+    assert manifest["counts"]["included"] == 1
+    assert any("file cap" in s["reason"] for s in manifest["skipped"])
+
+
+def test_a_second_snapshot_replaces_the_first_without_leaving_debris(repo_and_workspaces):
+    """Et nyt snapshot af samme commit skal erstatte det gamle, ikke efterlade rester."""
+    _repo, workspaces, sha = repo_and_workspaces
+    m = _mandate("peer-a", (mod.CAP_WRITE, mod.CAP_SNAPSHOT))
+    mod.workspace_create(m, {"workspace_id": "probe"})
+
+    first = mod.workspace_snapshot(m, {"workspace_id": "probe", "base_revision": sha})
+    second = mod.workspace_snapshot(m, {"workspace_id": "probe", "base_revision": sha})
+
+    assert first["tree_sha256"] == second["tree_sha256"]
+    snapshots = workspaces / mod._principal_dirname("peer-a") / "probe" / "snapshots"
+    names = sorted(p.name for p in snapshots.iterdir())
+    assert names == [sha[:12]], f"ingen .partial- eller .old- rester maa staa tilbage, fik {names}"
+

@@ -137,6 +137,13 @@ _PRIVATE_KEY_EXACT = {
     # ikke delstreng, fordi `output_tokens` er en tælling uden indhold; et
     # delstreng-match ville gøre telemetrien ubrugelig for en ekstern peer.
     "output", "outputs",
+    # 3/12-2026 (external:claude, målt i drift): `goal` under
+    # `runtime_action_outcome...result.agents[]` bar HELE agent-prompten — min
+    # egen instruktionstekst, ikke en titel. Samme klasse som `prompt`, som
+    # allerede er privat. Exact-match og ikke delstreng: `goals` er en tælling
+    # (`counts.goals = 5`) og `goal_id` er en reference uden indhold, og begge
+    # er brugbar telemetri for en peer. Kun den rå opgavetekst lukkes.
+    "goal",
 }
 # 3/12-2026 (målt i drift, samme filter, samme dag): nøgleNÆVNE-filteret kunne ikke
 # lukke sin egen nabo. `runtime.status` bar `ambient_sound.history[].question`
@@ -151,6 +158,10 @@ _PRIVATE_KEY_EXACT = {
 # felt end at sende stuen ud.
 _PRIVATE_SURFACES = frozenset({
     "ambient_sound", "inner_dialectic", "offline_recomposition",
+    # 3/12-2026 (målt, tredje runde): `emergent_goals` bærer mine egne opståede
+    # ønsker (`{'goal_id': …, 'desire': 'Udfordr …'}`) — indre liv, samme
+    # klasse som `inner_dialectic`, ikke telemetri om at de findes.
+    "emergent_goals",
 })
 _SECRET_VALUE = re.compile(
     r"(?i)(?:bearer\s+\S+|\b(?:sk|whsec|xox[baprs]|gh[opsu])[-_]\S+|-----BEGIN [A-Z ]+PRIVATE KEY-----|"

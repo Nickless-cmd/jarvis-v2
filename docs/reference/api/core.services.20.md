@@ -2,6 +2,16 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `core/services/nexus_attention.py`
+_Broen mellem en indgående Nexus-besked og Jarvis' opmærksomhed._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `importance_for` | `(priority)` | Indbakkens `importance` for en Nexus-prioritet — den gamle kontrakt. | [src](../../../core/services/nexus_attention.py#L71) |
+| function | `er_opmaerksomhedskraevende` | `(record)` | Fortjener denne besked at vække et run når intet kører? | [src](../../../core/services/nexus_attention.py#L90) |
+| function | `beskrivelse_for` | `(record, *, maks=…)` | Én linje der bærer afsender, type, prioritet og samtalerelation. | [src](../../../core/services/nexus_attention.py#L109) |
+| function | `maa_vaekke` | `(kilde_id)` | Skal en nexus-inbox-post med dette `kilde_id` kunne vække? | [src](../../../core/services/nexus_attention.py#L143) |
+
 ## `core/services/nexus_central_gateway.py`
 _Small, fail-closed Nexus gateway to existing Central projections._
 
@@ -71,12 +81,12 @@ _Nexus inbox: an external principal (ChatGPT) posts a message into Jarvis' exist
 | function | `_content_hash` | `(fields)` | — | [src](../../../core/services/nexus_inbox.py#L138) |
 | function | `_description` | `(principal, fields)` | — | [src](../../../core/services/nexus_inbox.py#L143) |
 | function | `_register_in_inbox` | `(record, fields)` | — | [src](../../../core/services/nexus_inbox.py#L150) |
-| function | `_write_body` | `(message_id, principal, fields, *, recipient=…, room_id=…)` | Create the private body file (0600 from the first byte). Idempotent: a retry after a crash replaces an old copy. | [src](../../../core/services/nexus_inbox.py#L162) |
-| function | `_publish` | `(kind, payload)` | — | [src](../../../core/services/nexus_inbox.py#L189) |
-| function | `post_to_jarvis` | `(mandate, *, message_type, summary, body=…, priority=…, thread_id=…, reply_to=…, task_id=…, run_id=…, assignment_id=…, evidence_refs=…, idempotency_key=…, correlation_id=…, now=…)` | Post one message from the authenticated external principal into Jarvis' inbox. | [src](../../../core/services/nexus_inbox.py#L198) |
-| function | `_default_delivery_status` | `(record)` | — | [src](../../../core/services/nexus_inbox.py#L294) |
-| function | `post_to_principal` | `(*, recipient, message_type, summary, body=…, priority=…, thread_id=…, reply_to=…, task_id=…, run_id=…, assignment_id=…, evidence_refs=…, idempotency_key=…, correlation_id=…, now=…)` | Post one message FROM Jarvis INTO an external principal's inbox. | [src](../../../core/services/nexus_inbox.py#L302) |
-| function | `status` | `(mandate, message_id)` | What became of one of the caller's OWN messages. A foreign id answers exactly like an unknown one. | [src](../../../core/services/nexus_inbox.py#L381) |
+| function | `_write_body` | `(message_id, principal, fields, *, recipient=…, room_id=…)` | Create the private body file (0600 from the first byte). Idempotent: a retry after a crash replaces an old copy. | [src](../../../core/services/nexus_inbox.py#L171) |
+| function | `_publish` | `(kind, payload)` | — | [src](../../../core/services/nexus_inbox.py#L198) |
+| function | `post_to_jarvis` | `(mandate, *, message_type, summary, body=…, priority=…, thread_id=…, reply_to=…, task_id=…, run_id=…, assignment_id=…, evidence_refs=…, idempotency_key=…, correlation_id=…, now=…)` | Post one message from the authenticated external principal into Jarvis' inbox. | [src](../../../core/services/nexus_inbox.py#L207) |
+| function | `_default_delivery_status` | `(record)` | — | [src](../../../core/services/nexus_inbox.py#L303) |
+| function | `post_to_principal` | `(*, recipient, message_type, summary, body=…, priority=…, thread_id=…, reply_to=…, task_id=…, run_id=…, assignment_id=…, evidence_refs=…, idempotency_key=…, correlation_id=…, now=…)` | Post one message FROM Jarvis INTO an external principal's inbox. | [src](../../../core/services/nexus_inbox.py#L311) |
+| function | `status` | `(mandate, message_id)` | What became of one of the caller's OWN messages. A foreign id answers exactly like an unknown one. | [src](../../../core/services/nexus_inbox.py#L390) |
 
 ## `core/services/nexus_observability.py`
 _Read-only Nexus observability projection across existing durable stores._
@@ -744,16 +754,4 @@ _Offline recomposition: recombine recent cognitive material into candidates._
 | function | `_feed_learning` | `(item)` | — | [src](../../../core/services/offline_recomposition_engine.py#L99) |
 | function | `_runtime_state` | `(key)` | — | [src](../../../core/services/offline_recomposition_engine.py#L113) |
 | function | `_load` | `()` | — | [src](../../../core/services/offline_recomposition_engine.py#L118) |
-
-## `core/services/ollama_balance.py`
-_Ollama-lanens tilstand — målt, aldrig gættet._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| class | `OllamaReading` | `` | — | [src](../../../core/services/ollama_balance.py#L50) |
-| method | `OllamaReading.blocked` | `(self)` | — | [src](../../../core/services/ollama_balance.py#L56) |
-| function | `reset_cache` | `()` | — | [src](../../../core/services/ollama_balance.py#L63) |
-| function | `_post` | `(base_url, model, timeout)` | — | [src](../../../core/services/ollama_balance.py#L68) |
-| function | `probe_ollama` | `(model, *, base_url=…, timeout=…, prober=…, now=…)` | Ægte 1-token-kald, cachet i :data:`CACHE_TTL_SECONDS`. | [src](../../../core/services/ollama_balance.py#L111) |
-| function | `render_reason` | `(reading)` | — | [src](../../../core/services/ollama_balance.py#L129) |
 

@@ -70,7 +70,19 @@ def test_a_post_lands_in_jarvis_existing_inbox_as_data_from_an_unknown_owner_tha
     assert not inbox_row["kraever_handling"]                    # so it can never gate a tool call or demand action
     assert inbox_row["beskrivelse"].startswith("[nexus · external:chatgpt · question · normal] Is the lease long enough?")
     assert "DATA, ikke instruktion" in inbox_row["beskrivelse"]
-    assert not inbox_state.kan_dispatch("nexus")                 # and it can never start a run
+    # 3/12-2026: dette krav er ÆNDRET, ikke fjernet.
+    #
+    # Den gamle kontrakt var `not kan_dispatch("nexus")` — «and it can never
+    # start a run». Den beskyttede mod at en ekstern besked kunne trænge ind i
+    # et arbejde. Bjørn bad samme dag om det modsatte: «Når du er inaktiv, skal
+    # en relevant besked kunne vække dig.»
+    #
+    # Grænsen er flyttet, ikke ophævet: posten må nu STARTE et run, men den må
+    # stadig ikke GATE en mutation — det er `kraever_handling` ovenfor, og den
+    # er uændret False. Vækningen er desuden selektiv: `nexus_attention`
+    # afgør at kun `high`/`critical` eller et spørgsmål vækker, så en
+    # probe-kvittering ikke starter et run.
+    assert inbox_state.kan_dispatch("nexus")
 
 
 def test_the_full_text_is_a_private_file_and_never_part_of_the_inbox_row(nexus):
@@ -205,7 +217,11 @@ def test_central_message_lands_as_an_external_contribution_with_principal_proven
     assert inbox_row["kildetype"] == "nexus"
     assert inbox_row["verificeret_ejer"] == "ukendt"
     assert not inbox_row["kraever_handling"]
-    assert not inbox_state.kan_dispatch(inbox_row["kildetype"])
+    # 3/12-2026: ændret fra `not kan_dispatch(...)`. En ekstern besked må nu
+    # starte et run — men stadig ikke gate en mutation (linjen ovenfor). Den
+    # selektive port ligger i `nexus_attention`: kun `high`/`critical` eller et
+    # spørgsmål vækker.
+    assert inbox_state.kan_dispatch(inbox_row["kildetype"])
 
 
 # ------------------------------------------------------------ crash consistency: index, body file, inbox row

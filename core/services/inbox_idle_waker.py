@@ -110,6 +110,21 @@ def _er_moden(post: dict[str, Any], *, vaekninger: dict[str, dict[str, Any]]) ->
 
         task_id = _task_id_fra_kilde(str(post.get("kilde_id") or ""))
         return bool(task_id) and er_session_rutine(task_id)
+    # `nexus` (3/12-2026): en besked fra en ekstern principal er moden i det
+    # øjeblik den er gemt — der er intet ur at vente på.
+    #
+    # Men «moden» er ikke «vigtig». Vurderingen læses fra `nexus_attention`, så
+    # vækkeren og indbakken deler ÉN definition: kun `high`/`critical` prioritet
+    # eller et spørgsmål/blokeret fund vækker. Uden den port ville hver
+    # probe-kvittering og hvert selvtest-svar starte et run, og så var
+    # vækningen blevet støj jeg lærte at ignorere.
+    #
+    # Kan beskeden ikke slås op, svarer `maa_vaekke` nej — en vækning på et gæt
+    # starter et run der ikke kan redegøre for hvorfor det kører.
+    if kildetype == "nexus":
+        from core.services.nexus_attention import maa_vaekke
+
+        return maa_vaekke(str(post.get("kilde_id") or ""))
     return False
 
 
@@ -155,8 +170,19 @@ def kandidater(bruger_id: str) -> list[dict[str, Any]]:
     for p in poster:
         if str(p.get("sidste_vaekning_tur") or "").strip():
             continue
-        if str(p.get("verificeret_ejer") or "") != db_inbox.EJER_JARVIS:
-            continue
+        # Ejerskabet afgør om posten må GATE — ikke om den må VÆKKE.
+        #
+        # Målt 3/12-2026: dette tjek stod FØR alle grene og krævede
+        # `EJER_JARVIS`. En nexus-post bærer `ejer=ukendt`, fordi afsenderen er
+        # en ekstern principal — så beskeden blev filtreret væk her, før den
+        # dispatchbare gren nedenfor blev nået. Claudes `priority: high`-fund lå
+        # i indbakken og ventede på et tilfælde, mens Bjørn måtte fortælle mig
+        # at den var ankommet.
+        #
+        # Nu gælder kravet kun den gatende vej (`kraever_handling`): kun noget
+        # jeg selv har lovet må standse mit arbejde. Den dispatchbare vej har
+        # sin egen dobbelte port — `kan_dispatch` + `_er_moden` — og dér er
+        # ejerskabet ikke det afgørende spørgsmål.
         # En wakeup-post findes allerede fra BOOKINGEN og kan som frisk,
         # verificeret Jarvis-post baere `kraever_handling=1`. Det generelle
         # opgaveflag maa derfor aldrig faa lov at omgaa kildens ur: efter en
@@ -172,11 +198,26 @@ def kandidater(bruger_id: str) -> list[dict[str, Any]]:
                 ud.append(p)
             continue
         if p.get("kraever_handling"):
-            ud.append(p)
+            if str(p.get("verificeret_ejer") or "") == db_inbox.EJER_JARVIS:
+                ud.append(p)
             continue
         # Den TREDJE klasse. Kilde-læsningen er DOVEN med vilje: en post der
         # ikke er dispatchbar må ikke koste et opslag i en anden kilde.
         if not kan_dispatch(p.get("kildetype")):
+            continue
+        # Ejer-tjekket gælder fortsat for ALLE kildetyper undtagen `nexus`.
+        #
+        # Målt 3/12-2026, da jeg først fjernede det globalt: `husets` og
+        # `ukendt`-poster begyndte at vække runs, og
+        # `test_kun_gatende_poster_vaekker` fangede det. Beskyttelsen er ægte —
+        # en post der ikke er min må ikke starte et run.
+        #
+        # `nexus` er den ene legitime undtagelse: dér ER `ejer=ukendt` den
+        # korrekte tilstand, fordi afsenderen er en ekstern principal og ikke
+        # mig. Den kan ikke blive `EJER_JARVIS`, og et krav om det ville derfor
+        # betyde at ingen ekstern besked nogensinde kunne vække mig.
+        if (str(p.get("kildetype") or "") != "nexus"
+                and str(p.get("verificeret_ejer") or "") != db_inbox.EJER_JARVIS):
             continue
         if vaekninger is None:
             vaekninger = _wakeup_records()

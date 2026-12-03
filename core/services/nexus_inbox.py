@@ -148,15 +148,24 @@ def _description(principal: str, fields: dict[str, Any]) -> str:
 
 
 def _register_in_inbox(record: dict[str, Any], fields: dict[str, Any]) -> dict[str, Any]:
-    from core.services import inbox_state
+    from core.services import inbox_state, nexus_attention
 
     user = inbox_state.normaliser_indbakke_bruger(inbox_state._ejer_id())
     if not user:
         return {"status": "error", "error": "owner inbox could not be resolved"}
+    # Prioritet og beskrivelse læses gennem `nexus_attention`, ikke her.
+    #
+    # Målt 3/12-2026: denne linje skrev `importance="low" if priority=="low"
+    # else "normal"`, så et `priority: high`-fund fra `external:claude` landede
+    # som `normal` — Centralens vurdering var smidt væk ved fødslen, og vækkeren
+    # kunne ikke se forskel på et kritisk fund og en probe-kvittering.
+    #
+    # Beskrivelsen bærer nu afsender, type, prioritet og tråd i den rækkefølge
+    # Bjørn bad om, så posten kan vurderes uden at åbne body-filen.
     return inbox_state.registrer_kilde(
         bruger_id=user, kildetype=KILDETYPE, kilde_id=record["message_id"],
-        beskrivelse=_description(record["sender_principal"], fields), output_sti=record["body_path"],
-        output_bytes=record["body_bytes"], importance="low" if fields["priority"] == "low" else "normal")
+        beskrivelse=nexus_attention.beskrivelse_for(record), output_sti=record["body_path"],
+        output_bytes=record["body_bytes"], importance=nexus_attention.importance_for(fields["priority"]))
 
 
 def _write_body(

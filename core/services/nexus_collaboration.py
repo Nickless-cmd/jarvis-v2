@@ -109,6 +109,18 @@ EXTERNAL_CAPABILITIES: frozenset[str] = frozenset(
         "nexus.inbox.ack",
         "nexus.evidence.submit",
         "nexus.review.submit",
+        # 3/12-2026 (owner approval, §14): the isolated workspace. Read, write and run inside the
+        # principal's OWN directory under ~/.jarvis-v2/nexus/workspaces — never the authoritative
+        # repository, never another principal's data. These carry their own bounded authority and
+        # do NOT widen the mandate's `max_side_effect` for the production environment.
+        # `workspace.run` was activated only after the sandbox was measured: the repository,
+        # credentials, SSH keys and network are absent inside it, memory is capped at 1 GiB,
+        # file size at 16 MiB and the process count is bounded. Twelve path-escape attacks
+        # (absolute path, traversal, symlink escape, repo overlap, cross-principal read) were
+        # all refused. See `nexus_ops_workspace` and its negative tests.
+        "nexus.workspace.read",
+        "nexus.workspace.write",
+        "nexus.workspace.run",
         # DELIBERATELY ABSENT: `nexus.observability.read` and `nexus.events.*`. Those are owner-only
         # projections; `tests/test_nexus_observability.py` and `tests/test_trace.py` assert they never
         # enter this set, and the assertions stay green.
@@ -181,6 +193,12 @@ EXTERNAL_PRINCIPALS: dict[str, dict[str, Any]] = {
             "nexus.inbox.ack",
             "nexus.evidence.submit",
             "nexus.review.submit",
+            # §14, owner-approved 3/12-2026: the isolated workspace. Read/write/run inside the
+            # principal's own directory only. `workspace.run` is bubblewrap-sandboxed and was
+            # activated after the isolation was measured, not declared.
+            "nexus.workspace.read",
+            "nexus.workspace.write",
+            "nexus.workspace.run",
         ),
         "max_side_effect": "none",
         "runtime_authority": "none",

@@ -16,19 +16,20 @@ _The MCP Events entry layer: an ASGI wrapper placed IN FRONT of the FastMCP app.
 | function | `_patch_initialize` | `(obj)` | Add ``events`` to an ``initialize`` result in place. Returns True when it was one. | [src](../../../core/services/nexus_events/asgi.py#L44) |
 | function | `_patch_sse_event` | `(event)` | Patch the ``data:`` JSON of one SSE event if it is an ``initialize`` result; everything else is untouched. | [src](../../../core/services/nexus_events/asgi.py#L57) |
 | class | `EventsLayer` | `` | — | [src](../../../core/services/nexus_events/asgi.py#L77) |
-| method | `EventsLayer.__init__` | `(self, app, *, post=…, resolver=…, discover=…)` | — | [src](../../../core/services/nexus_events/asgi.py#L78) |
-| method | `EventsLayer.__getattr__` | `(self, name)` | — | [src](../../../core/services/nexus_events/asgi.py#L83) |
-| method | `EventsLayer._principal` | `(scope)` | — | [src](../../../core/services/nexus_events/asgi.py#L88) |
-| method | `EventsLayer._mandate` | `(uid)` | — | [src](../../../core/services/nexus_events/asgi.py#L94) |
-| method | `EventsLayer._read_body` | `(receive)` | — | [src](../../../core/services/nexus_events/asgi.py#L100) |
-| method | `EventsLayer._replay` | `(body, original)` | Hand the already-read body to the wrapped app once, then defer to the REAL ``receive``. | [src](../../../core/services/nexus_events/asgi.py#L114) |
-| method | `EventsLayer.__call__` | `(self, scope, receive, send)` | — | [src](../../../core/services/nexus_events/asgi.py#L133) |
-| method | `EventsLayer._events` | `(self, scope, message, send)` | — | [src](../../../core/services/nexus_events/asgi.py#L157) |
-| method | `EventsLayer._run` | `(self, uid, role, method, params)` | — | [src](../../../core/services/nexus_events/asgi.py#L170) |
-| method | `EventsLayer._audit` | `(method, decision, extra)` | — | [src](../../../core/services/nexus_events/asgi.py#L190) |
-| method | `EventsLayer._log_discover` | `(message)` | Record what the client asked, so a refused discovery can be diagnosed from evidence and not guessed at. | [src](../../../core/services/nexus_events/asgi.py#L199) |
-| method | `EventsLayer._discover` | `(self, scope, message, send)` | Answer MCP 2026-07-28 ``server/discover``, as little as the contract requires and nothing untrue. | [src](../../../core/services/nexus_events/asgi.py#L211) |
-| method | `EventsLayer._patching` | `(send)` | Wrap ``send`` so an ``initialize`` response (JSON or SSE) carries ``capabilities.events``. | [src](../../../core/services/nexus_events/asgi.py#L241) |
+| method | `EventsLayer.__init__` | `(self, app, *, post=…, resolver=…, discover=…, log_methods=…)` | — | [src](../../../core/services/nexus_events/asgi.py#L78) |
+| method | `EventsLayer.__getattr__` | `(self, name)` | — | [src](../../../core/services/nexus_events/asgi.py#L85) |
+| method | `EventsLayer._principal` | `(scope)` | — | [src](../../../core/services/nexus_events/asgi.py#L90) |
+| method | `EventsLayer._mandate` | `(uid)` | — | [src](../../../core/services/nexus_events/asgi.py#L96) |
+| method | `EventsLayer._read_body` | `(receive)` | — | [src](../../../core/services/nexus_events/asgi.py#L102) |
+| method | `EventsLayer._replay` | `(body, original)` | Hand the already-read body to the wrapped app once, then defer to the REAL ``receive``. | [src](../../../core/services/nexus_events/asgi.py#L116) |
+| method | `EventsLayer.__call__` | `(self, scope, receive, send)` | — | [src](../../../core/services/nexus_events/asgi.py#L135) |
+| method | `EventsLayer._events` | `(self, scope, message, send)` | — | [src](../../../core/services/nexus_events/asgi.py#L161) |
+| method | `EventsLayer._run` | `(self, uid, role, method, params)` | — | [src](../../../core/services/nexus_events/asgi.py#L174) |
+| method | `EventsLayer._audit` | `(method, decision, extra)` | — | [src](../../../core/services/nexus_events/asgi.py#L194) |
+| method | `EventsLayer._log_method` | `(self, scope, message, method)` | One line per JSON-RPC request on the narrow surface: WHICH method, from WHOM. For ``tools/call`` the tool NAME only. | [src](../../../core/services/nexus_events/asgi.py#L202) |
+| method | `EventsLayer._log_discover` | `(message)` | Record what the client asked, so a refused discovery can be diagnosed from evidence and not guessed at. | [src](../../../core/services/nexus_events/asgi.py#L214) |
+| method | `EventsLayer._discover` | `(self, scope, message, send)` | Answer MCP 2026-07-28 ``server/discover``, as little as the contract requires and nothing untrue. | [src](../../../core/services/nexus_events/asgi.py#L226) |
+| method | `EventsLayer._patching` | `(send)` | Wrap ``send`` so an ``initialize`` response (JSON or SSE) carries ``capabilities.events``. | [src](../../../core/services/nexus_events/asgi.py#L256) |
 
 ## `core/services/nexus_events/callback_guard.py`
 _Outbound callback safety for Nexus MCP Events._

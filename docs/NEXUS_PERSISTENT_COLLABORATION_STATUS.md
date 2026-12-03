@@ -219,3 +219,10 @@ extensions: {"io.modelcontextprotocol/ui": {mimeTypes: ["text/html;profile=mcp-a
 capabilities `{tools, events}` versus the richer `initialize` capabilities; `supportedVersions` without the requested `2026-07-28`.
 
 **Still unproven:** that a Work conversation can create a subscription through `events/subscribe`, that the callback handshake completes, and that a webhook wakes the conversation.
+
+## 14. After the owner refreshed the connector (3/12-2026, observed 06:54 CET)
+
+The audit trail (`nexus.events_call`) shows **`events/list` called by OpenAI's client and ALLOWED** (05:54:04Z): the client has seen the event capability through the private tunnel (announced in the classic `initialize`, discovery being
+off) and asked for the list. This is the first proof that the transport carries `events/*` from OpenAI. In the same attempt the client no longer called the stale sandbox tool (no gate refusal), so its tool list was refreshed.
+**Still no `events/subscribe`**: no subscription exists. Whether Work will subscribe, and with what callback, is decided by the conversation, not by us. The surface now logs one line per request (method, id, principal, and for `tools/call`
+the tool name only; never arguments), because the HTTP access log could not show what a client did between requests.

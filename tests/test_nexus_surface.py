@@ -231,3 +231,19 @@ def test_discovery_is_off_by_default_because_openais_client_rejected_our_answer_
     assert "server/discover id='openai-mcp-discover'" in caplog.text and "2026-07-28" in caplog.text and "openai-mcp" in caplog.text
     init, = run([post("initialize", INIT)])                                         # and the classic path still announces the event capability
     assert _message(init)["result"]["capabilities"]["events"] == {}
+
+
+def test_every_request_on_the_surface_is_logged_by_method_and_principal_and_never_with_its_content(caplog):
+    """The access log only shows HTTP statuses, which made it impossible to see what a client did. Method, id and principal are logged;
+    for tools/call the tool NAME; never arguments or results."""
+    import logging
+
+    with caplog.at_level(logging.INFO, logger="core.services.nexus_events.asgi"):
+        run([_session_step([("tools/list", {}), ("events/list", {}),
+                            ("tools/call", {"name": "nexus_inbox_status", "arguments": {"message_id": "SECRET-ARGUMENT-VALUE"}})])])
+    lines = [r.getMessage() for r in caplog.records if r.getMessage().startswith("nexus surface:")]
+    methods = [line.split("method=")[1].split(" ")[0] for line in lines]
+    assert methods == ["initialize", "notifications/initialized", "tools/list", "events/list", "tools/call"]
+    assert all("principal=external:chatgpt" in line for line in lines)
+    assert "tool=nexus_inbox_status" in lines[-1]
+    assert "SECRET-ARGUMENT-VALUE" not in caplog.text

@@ -100,4 +100,4 @@ def create_nexus_app(*, discover: bool = False) -> Any:
 
     inner = build_nexus_mcp().http_app(path="/")
     info = {"name": "jarvis-nexus", "version": "1", "versions": tuple(SUPPORTED_PROTOCOL_VERSIONS)} if discover else None
-    return ExternalPrincipalOnly(EventsLayer(inner, discover=info))
+    return ExternalPrincipalOnly(EventsLayer(inner, discover=info, log_methods=True))

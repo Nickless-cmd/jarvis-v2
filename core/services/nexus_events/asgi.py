@@ -76,9 +76,11 @@ def _patch_sse_event(event: bytes) -> bytes:
 
 class EventsLayer:
     def __init__(self, app: Callable[..., Any], *, post: Callable[..., tuple[int, bytes]] = callback_guard.post_pinned,
-                 resolver: Callable[..., Any] | None = None, discover: dict[str, Any] | None = None) -> None:
+                 resolver: Callable[..., Any] | None = None, discover: dict[str, Any] | None = None,
+                 log_methods: bool = False) -> None:
         # ``discover`` ({"name", "version", "versions"}) switches on the minimal ``server/discover`` answer (see ``_discover``).
         self.app, self._post, self._resolver, self._discover_info = app, post, resolver, discover
+        self._log_methods = log_methods
 
     def __getattr__(self, name: str) -> Any:  # lifespan and friends belong to the wrapped app
         return getattr(self.app, name)
@@ -141,6 +143,8 @@ class EventsLayer:
         except ValueError:  # not JSON: not ours to judge, the wrapped app answers with its own parse error
             message = None
         method = message.get("method") if isinstance(message, dict) else None
+        if self._log_methods and isinstance(method, str):
+            self._log_method(scope, message, method)
         if method == "server/discover":
             self._log_discover(message)
         if method in rpc.METHODS:
@@ -194,6 +198,17 @@ class EventsLayer:
             event_bus.publish("nexus.events_call", {"method": method, "decision": decision, **extra})
         except Exception:  # the audit event must never break the answer, but its absence is logged, not hidden
             logger.warning("nexus events: could not publish the audit event for %s", method, exc_info=True)
+
+    def _log_method(self, scope: dict[str, Any], message: dict[str, Any], method: str) -> None:
+        """One line per JSON-RPC request on the narrow surface: WHICH method, from WHOM. For ``tools/call`` the tool NAME only.
+
+        Measured 3/12-2026: the access log shows only HTTP statuses, so it was impossible to tell what a client did between
+        ``initialize`` and the next request. Arguments and results are never logged (they are the principal's content).
+        """
+        uid, _role = self._principal(scope)
+        params = message.get("params") if isinstance(message.get("params"), dict) else {}
+        tool = params.get("name") if method == "tools/call" and isinstance(params.get("name"), str) else None
+        logger.info("nexus surface: method=%s id=%r principal=%s%s", method, message.get("id"), uid or "-", f" tool={tool}" if tool else "")
 
     @staticmethod
     def _log_discover(message: dict[str, Any]) -> None:

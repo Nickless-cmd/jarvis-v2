@@ -115,9 +115,12 @@ def test_slides_create_staar_i_chat_listen():
     )
 
 
-def test_slides_er_bevidst_ikke_i_code():
-    """Slides er en præsentationsflade, ikke et shell-værktøj. Dukker den op i
-    code-listen, skal det være en beslutning — ikke et uheld."""
-    assert "slides_create" not in CODE_MODE_TOOLS_BASE, (
-        "slides_create er havnet i code-listen; det var ikke til hensigten"
+def test_slides_er_bevidst_i_code_ogsaa():
+    """Slides er en præsentationsflade — og et oplæg er et arbejdsprodukt i code
+    mode lige så meget som et billede. Besluttet 3/12-2026: den hører i BEGGE
+    lister. Vagtens opgave er at gøre fravalget til en beslutning: fjernes den
+    fra code-listen igen, skal det være med vilje, ikke som et uheld."""
+    assert "slides_create" in CODE_MODE_TOOLS_BASE, (
+        "slides_create er forsvundet fra code-listen — så kan der ikke bygges et "
+        "oplæg i code mode, hvor arbejdsproduktet faktisk laves"
     )

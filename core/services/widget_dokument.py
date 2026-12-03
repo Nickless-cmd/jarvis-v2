@@ -152,6 +152,23 @@ _PALET_JS_TMPL = """
 """
 
 
+#: Det doku­ment-hoved `pak` altid skriver FOER model-indhold: doctype, charset,
+#: viewport og CSP'en som foerste `<meta>` i `<head>`. Guarden genkender «vores»
+#: pakning paa dette praefiks — ikke paa at noget starter med `<!doctype`, for
+#: det kan en model skrive selv (og dermed springe CSP'en over).
+DOKUMENT_PRAEFIKS = (
+    '<!doctype html>\n<html><head><meta charset="utf-8">\n'
+    '<meta name="viewport" content="width=device-width, initial-scale=1, '
+    'maximum-scale=5, user-scalable=yes">\n'
+    f'<meta http-equiv="Content-Security-Policy" content="{CSP}">\n'
+)
+
+
+def er_vores_pakning(dokument: str) -> bool:
+    """Sandt kun for et dokument der begynder med serverens eget hoved + CSP."""
+    return isinstance(dokument, str) and dokument.startswith(DOKUMENT_PRAEFIKS)
+
+
 def pak(html: str, *, titel: str = "", luft: bool = True) -> str:
     """Model-HTML → et komplet dokument med CSP, klar til en sandkasse.
 
@@ -187,10 +204,7 @@ def pak(html: str, *, titel: str = "", luft: bool = True) -> str:
     ).replace("</", "<\\/")
     _PALET_JS = _PALET_JS_TMPL % _json.dumps(list(PALET_NOEGLER)).replace("</", "<\\/")
     return (
-        "<!doctype html>\n<html><head><meta charset=\"utf-8\">\n"
-        '<meta name="viewport" content="width=device-width, initial-scale=1, '
-        'maximum-scale=5, user-scalable=yes">\n'
-        f'<meta http-equiv="Content-Security-Policy" content="{CSP}">\n'
+        f"{DOKUMENT_PRAEFIKS}"
         f"<title>{t}</title>\n"
         "<style>\n"
         f"  :root {{ color-scheme: light dark; {_palet_css()} }}\n"

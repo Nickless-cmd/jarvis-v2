@@ -69,9 +69,12 @@ def _byg_flade_blok(flade: str, indhold: Any) -> tuple[str | None, str]:
         from core.services.jarvis_ui_guard import normalisér
 
         renset = normalisér(blok)
-    except Exception:  # guarden er fail-open; kan den ikke kaldes, står blokken som bygget
+    except Exception:
         logger.debug("vaelg_flade: kunne ikke validere blokken", exc_info=True)
-        return blok, ""
+        if flade == "html":
+            # html bærer kørbar kode: uden guardens pakning (CSP) må den ikke ud.
+            return None, "fladen kunne ikke valideres og pakkes; prøv igen"
+        return blok, ""  # øvrige typer er ren data: præsentationsfallback er acceptabel
     if not renset.startswith("```jarvis-ui"):
         return None, (
             "felterne opfylder ikke fladens skema, så den ville blive vist som rå "

@@ -1030,4 +1030,10 @@ def snapshot(
     }
     if cid:
         out["trace"] = _build_correlation_trace(cid, sources, now=ts)
+    try:  # Response Completion Gate: the Mission Control view of every external task request
+        from core.services import nexus_response_gate
+
+        out["response_gate"] = nexus_response_gate.mission_control_surface()
+    except Exception as exc:  # noqa: BLE001 — a missing view is reported, never hidden
+        out["response_gate"] = {"status": "unavailable", "error": type(exc).__name__}
     return out

@@ -255,3 +255,23 @@ or has reached its documented timeout (300 s by default). The runner never talks
 
 **What this acceptance does and does not show.** It shows *automatic response under a standing mandate*: a subscription the owner's Work conversation holds, a probe produced by an owner tool, and a receipt sent under the conversation's standing instruction.
 It does NOT show *independent initiative from the Central* (Jarvis deciding by himself to send a message); that is tested separately. The probe producer here is still an owner tool.
+
+### 16.1 Result (3/12-2026, 12:30-12:32 CET; raw reports and log in `docs/audits/data/2026-12-03-nexus-events/`)
+
+Three probes through ONE standing subscription (`sub_8874ad7a6b19...`, verified 09:25 CET, valid 24 h), strictly one at a time, **no help to the conversation between emission and receipt**.
+
+| probe | event | delivery | emitted -> accepted | accepted -> receipt | emitted -> receipt | receipts | idempotency key used | inbox row |
+|---|---|---|---|---|---|---|---|---|
+| ...-1 | `evt_b406de5b...` | 1 attempt, 200 | 1.9 s | 14.4 s | **16.3 s** | 1 | `kvittering-<correlation id>` | owner unknown, no demand, cannot start a run |
+| ...-2 | `evt_dcb8589d...` | 1 attempt, 200 | 2.5 s | 47.9 s | **50.5 s** | 1 | `kvittering-<correlation id>` | same |
+| ...-3 | `evt_084e3248...` | 1 attempt, 200 | 3.0 s | 11.9 s | **14.9 s** | 1 | `kvittering-<correlation id>` | same |
+
+**Observed:** 3 of 3 answered, each with exactly one receipt (no duplicate), `reply_to` = the probe's message id, the idempotency key exactly as instructed, sender `external:chatgpt`, type `answer`. The runner was strictly
+sequential, and the same subscription id was live at the start and at the end (it survived). Every inbox row is `nexus` / owner `ukendt` / `kraever_handling: False` / importance `normal` / kind cannot start a run.
+**Report kept in full, including the failed first run:** the first runner (started 07:40) waited for the gate and timed out at the end of its wait with no probe sent (`probe-series-20261203-074033.json`, gate: timeout). It is not deleted.
+
+**What was NOT observed and must not be inferred:**
+* **Dot's stated limit of two runs per hour did not show up**: three runs happened within about two minutes. Either the limit is not what was stated or it counts something else; the per-probe timeout (3900 s, chosen to cover a possible wait for a free run) turned out unnecessary. This says nothing about sustained traffic.
+* **Persistence over time**: the subscription survived three probes inside two minutes. Its 24 h expiry (`refreshBefore`) and whether OpenAI refreshes it before then have not been observed.
+* **Idempotency of redelivery** (the same `eventId` delivered twice) and **recovery after a controlled drop** were not part of this run.
+* **Independent initiative from the Central** was not tested: every probe was produced by an owner tool. This is automatic response under a standing mandate.

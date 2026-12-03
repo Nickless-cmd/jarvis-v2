@@ -1,3 +1,9 @@
+## 2026-12-03 — Nexus MCP Events: three sequential probes through one standing subscription, all answered without help
+
+**Observed (12:30-12:32 CET):** 3 of 3 probes answered with exactly one correlated receipt each (emitted -> receipt 16.3 s, 50.5 s, 14.9 s), one delivery attempt each (HTTP 200), sequential, same subscription id at start and end, every inbox row owner-unknown with no
+demand and unable to start a run. Raw reports in `docs/audits/data/2026-12-03-nexus-events/`. **Not observed:** the stated limit of two Dot runs per hour (three ran in two minutes), 24 h subscription refresh, redelivery idempotency, recovery after a controlled drop, and independent initiative from the Central.
+This is automatic response under a standing mandate, not initiative. See `docs/NEXUS_PERSISTENT_COLLABORATION_STATUS.md` section 16.
+
 ## 2026-12-03 — Nexus MCP Events: the first wake of a real Work conversation (Jarvis -> Dot), observed and confirmed
 
 **Observed on CT105:** OpenAI sent `events/subscribe` through the private tunnel; the signed callback handshake against `connectors.api.openai.com` completed; the owner tool produced a probe; the dispatcher delivered a signed webhook that OpenAI accepted (HTTP 200,

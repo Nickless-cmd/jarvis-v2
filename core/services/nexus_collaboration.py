@@ -71,6 +71,41 @@ EXTERNAL_CAPABILITIES: frozenset[str] = frozenset(
         # 2/12-2026: receive signed MCP Events webhooks (`events/subscribe`). Separate from `collaboration.read`
         # on purpose: knowing a thing exists is not the same as being woken by it, and a wake is an effect.
         "events.subscribe",
+        # 3/12-2026 (owner approval): the gateway itself, plus the domains the 02-document specifies.
+        # `nexus.discover` is §20 — an external peer must be able to inspect its OWN authorised toolbox
+        # instead of being told about it. `nexus.self` lets it read its own mandate rather than guess.
+        # `nexus.read`/`nexus.mutate` are the two DOOR capabilities for `nexus_read`/`nexus_act`.
+        # Neither is a wildcard: the door is only the first of two gates, and every operation behind it
+        # carries its own capability in OPERATION_CAPABILITIES. Holding `nexus.mutate` does not grant an
+        # operation whose own capability is absent.
+        "nexus.discover",
+        "nexus.self",
+        "nexus.read",
+        "nexus.mutate",
+        # Per-domain READ capabilities, one per domain of the agreed functional scope:
+        # §4 sideopgaver (task), §5/§6 inbox, §7 agent pool (workforce), §9 runtime,
+        # §10 repository, §11 session/run, §12 artifacts, §16 collaboration context,
+        # §19 external review — plus evidence and threads.
+        "nexus.inbox.read",
+        "nexus.thread.read",
+        "nexus.task.read",
+        "nexus.workforce.read",
+        "nexus.runtime.read",
+        "nexus.repo.read",
+        "nexus.session.read",
+        "nexus.artifact.read",
+        "nexus.context.read",
+        "nexus.evidence.read",
+        "nexus.review.read",
+        # The bounded WRITE operations the contract names. Each writes only to its own store — the
+        # caller's own inbox row, the evidence store, the review store — never runtime, Central,
+        # memory or tasks. `inbox.ack` only acknowledges the caller's own messages.
+        "nexus.inbox.ack",
+        "nexus.evidence.submit",
+        "nexus.review.submit",
+        # DELIBERATELY ABSENT: `nexus.observability.read` and `nexus.events.*`. Those are owner-only
+        # projections; `tests/test_nexus_observability.py` and `tests/test_trace.py` assert they never
+        # enter this set, and the assertions stay green.
     }
 )
 
@@ -118,6 +153,27 @@ EXTERNAL_PRINCIPALS: dict[str, dict[str, Any]] = {
             "nexus.central.read",
             "nexus.central.message",
             "events.subscribe",
+            # 3/12-2026, owner-approved expansion to the consolidated contract's functional scope:
+            # two doors plus per-domain capabilities. `max_side_effect` stays "none" because nothing
+            # here grants runtime authority — every write lands in its own store, not in runtime.
+            "nexus.discover",
+            "nexus.self",
+            "nexus.read",
+            "nexus.mutate",
+            "nexus.inbox.read",
+            "nexus.thread.read",
+            "nexus.task.read",
+            "nexus.workforce.read",
+            "nexus.runtime.read",
+            "nexus.repo.read",
+            "nexus.session.read",
+            "nexus.artifact.read",
+            "nexus.context.read",
+            "nexus.evidence.read",
+            "nexus.review.read",
+            "nexus.inbox.ack",
+            "nexus.evidence.submit",
+            "nexus.review.submit",
         ),
         "max_side_effect": "none",
         "runtime_authority": "none",

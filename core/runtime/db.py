@@ -27,6 +27,8 @@ from core.runtime.db_core import (
     _merge_text_fragments,
     set_runtime_state_value,
     get_runtime_state_value,
+    get_runtime_state_value_strict,
+    RuntimeStateUnreadable,
     _now_iso,
     _SIGNAL_TABLES_WITH_STATUS,
     _ENSURED_TABLES,

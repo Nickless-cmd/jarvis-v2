@@ -73,6 +73,72 @@ def test_revoked_api_key_jti_is_rejected(isolated_runtime) -> None:
         verify_token(minted["token"])
 
 
+# ── bloklisten fejler LUKKET (3/12-2026) ────────────────────────────────────
+# Maalt: `verify_token` havde `except Exception: pass`, OG `is_api_key_revoked`
+# laeste en korrupt blokliste som en tom liste. To lag der hver for sig gjorde
+# «jeg ved det ikke» til «den er gyldig». Ukendt maa ikke betyde gyldig.
+
+
+def test_en_korrupt_blokliste_laeses_ikke_som_tom(isolated_runtime) -> None:
+    """Det inderste lag: en vaerdi der ikke kan parses maa KASTE, ikke give False."""
+    import pytest
+
+    from core.identity.user_db import is_api_key_revoked
+    from core.runtime.db import connect
+    from core.runtime.db_core import RuntimeStateUnreadable, _RS_CACHE, _RS_LOCK
+
+    with connect() as conn:
+        conn.execute(
+            "INSERT OR REPLACE INTO runtime_state_kv (key, value_json, updated_at) "
+            "VALUES (?, ?, ?)",
+            ("revoked_api_tokens", "{ikke json", 0),
+        )
+    with _RS_LOCK:
+        _RS_CACHE.pop("revoked_api_tokens", None)
+
+    with pytest.raises(RuntimeStateUnreadable):
+        is_api_key_revoked("en-jti")
+
+
+def test_verify_token_afviser_naar_bloklisten_er_utilgaengelig(isolated_runtime, monkeypatch) -> None:
+    """Det yderste lag: en blokliste der kaster maa afvise tokenet, ikke slippe det."""
+    import pytest
+
+    from core.runtime import db as db_mod
+    from core.runtime.db_core import RuntimeStateUnreadable
+    from core.runtime.jarvisx_auth import AuthError, issue_token, verify_token
+
+    minted = issue_token(user_id="external:claude", role="external_peer", ttl_days=180)
+    assert verify_token(minted["token"])["sub"] == "external:claude"
+
+    def braender(key, default=None):
+        raise RuntimeStateUnreadable("bloklisten kan ikke laeses")
+
+    monkeypatch.setattr(db_mod, "get_runtime_state_value_strict", braender)
+
+    with pytest.raises(AuthError):
+        verify_token(minted["token"])
+
+
+def test_fornyelse_afvises_naar_bloklisten_er_utilgaengelig(isolated_runtime, monkeypatch) -> None:
+    """Fornyelse udsteder et NYT token — ukendt tilstand maa ikke forlaenge livet."""
+    from core.runtime import db as db_mod
+    from core.runtime import token_renewal as tr
+    from core.runtime.db_core import RuntimeStateUnreadable
+    from core.runtime.jarvisx_auth import issue_token
+
+    minted = issue_token(user_id="external:claude", role="external_peer", ttl_days=180)
+
+    def braender(key, default=None):
+        raise RuntimeStateUnreadable("bloklisten kan ikke laeses")
+
+    monkeypatch.setattr(db_mod, "get_runtime_state_value_strict", braender)
+
+    svar = tr.renew(minted["token"])
+    assert svar["ok"] is False
+    assert svar["reason"] == "revocation state unavailable"
+
+
 def test_token_without_jti_unaffected(isolated_runtime) -> None:
     """Almindelige tokens uden jti påvirkes ikke af revocation-tjekket."""
     from core.runtime.jarvisx_auth import issue_token, verify_token

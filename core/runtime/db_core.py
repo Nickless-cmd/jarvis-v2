@@ -675,6 +675,47 @@ def get_runtime_state_value(key: str, default: object = None) -> object:
     return _val
 
 
+class RuntimeStateUnreadable(RuntimeError):
+    """Nøglen findes i ``runtime_state_kv``, men dens værdi kan ikke læses sikkert."""
+
+
+def get_runtime_state_value_strict(key: str, default: object = None) -> object:
+    """Som :func:`get_runtime_state_value`, men en korrupt værdi KASTER.
+
+    ``get_runtime_state_value`` returnerer ``default`` i to forskellige tilstande:
+    nøglen findes ikke, OG nøglen findes men dens JSON er ødelagt. For en blokliste
+    er de ikke ens — «ingen nøgle» betyder «intet er tilbagekaldt», mens «ødelagt
+    værdi» betyder «vi ved det ikke», og det må ikke læses som en tom liste.
+
+    Cache-hit på ``_RS_MISS`` springes over med vilje: den kan stamme fra den
+    ikke-strenge læsning, som netop gemte «kunne ikke parses» som et miss.
+    """
+    normalized_key = str(key or "").strip()
+    if not normalized_key:
+        return default
+    _now = _time_rs.monotonic()
+    with _RS_LOCK:
+        _hit = _RS_CACHE.get(normalized_key)
+        if _hit is not None and _hit[1] > _now and _hit[0] is not _RS_MISS:
+            return _hit[0]
+    with connect() as conn:
+        row = conn.execute(
+            "SELECT value_json FROM runtime_state_kv WHERE key = ?",
+            (normalized_key,),
+        ).fetchone()
+    if row is None:
+        _rs_cache_put(normalized_key, _RS_MISS)
+        return default
+    try:
+        _val = _json.loads(str(row["value_json"]))
+    except Exception as exc:
+        raise RuntimeStateUnreadable(
+            f"runtime state key {normalized_key!r} exists but is unreadable"
+        ) from exc
+    _rs_cache_put(normalized_key, _val)
+    return _val
+
+
 # Strings that a human/CLI/migration might store for a boolean flag but that
 # bool() would misread. bool("off") is True (non-empty str) — that trap left
 # agent_tools_enabled reading ON while stored as the string "off" (2026-07-14).

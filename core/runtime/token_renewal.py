@@ -211,12 +211,18 @@ def renew(raw_token: str, *, now: datetime | None = None) -> dict[str, Any]:
 
     jti = str(claims.get("jti") or "")
     if jti:
+        from core.identity.user_db import is_api_key_revoked
         try:
-            from core.identity.user_db import is_api_key_revoked
-            if is_api_key_revoked(jti):
-                return {"ok": False, "reason": "token revoked"}
+            afvist = is_api_key_revoked(jti)
         except Exception:
-            logger.warning("token_renewal: bloklisten utilgaengelig", exc_info=True)
+            # Fornyelse udsteder et NYT token. Kan vi ikke afgøre om det gamle er
+            # tilbagekaldt, må vi ikke forlænge dets liv — det ville gøre et
+            # tilbagekald virkningsløst præcis når bloklisten er i stykker.
+            logger.warning("token_renewal: bloklisten utilgaengelig — afviser fornyelse",
+                           exc_info=True)
+            return {"ok": False, "reason": "revocation state unavailable"}
+        if afvist:
+            return {"ok": False, "reason": "token revoked"}
 
     exp = int(claims.get("exp") or 0)
     iat = int(claims.get("iat") or 0)

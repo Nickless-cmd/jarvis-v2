@@ -280,3 +280,52 @@ def test_a_snapshot_does_not_eat_the_principals_own_quota(repo_and_workspaces, m
     assert total < snap_bytes, f"snapshots maa ikke taelles med i kvoten, fik {total} bytes"
     files_all, total_all = mod._workspace_stats(ws, include_snapshots=True)
     assert total_all >= snap_bytes
+
+
+def test_snapshot_count_is_bounded_because_it_no_longer_counts_in_the_quota(
+        repo_and_workspaces, monkeypatch):
+    """Naar snapshots ikke taeller i kvoten, skal ANTALLET vaere begraenset.
+
+    Maalt 3/12-2026: `_workspace_stats` blev aendret til at springe `snapshots/`
+    over. Uden et separat loft var diskforbruget derefter ubegraenset — hver ny
+    commit ville efterlade sin egen mappe. En gentagen eksport af SAMME commit
+    overskriver sin egen mappe og skal derfor stadig vaere tilladt ved loftet.
+    """
+    import pytest
+
+    repo, workspaces, sha = repo_and_workspaces
+    m = _mandate("peer-a", (mod.CAP_WRITE, mod.CAP_SNAPSHOT))
+    mod.workspace_create(m, {"workspace_id": "probe"})
+    monkeypatch.setattr(mod, "MAX_SNAPSHOTS_PER_WORKSPACE", 1)
+
+    mod.workspace_snapshot(m, {"workspace_id": "probe", "base_revision": sha})
+    # Samme commit igen: overskriver sin egen mappe — ikke et nyt snapshot.
+    mod.workspace_snapshot(m, {"workspace_id": "probe", "base_revision": sha})
+
+    (repo / "extra.py").write_text("X = 2\n", encoding="utf-8")
+    _git(repo, "add", "-A")
+    _git(repo, "commit", "-q", "-m", "second")
+    sha2 = _git(repo, "rev-parse", "HEAD").strip()
+
+    with pytest.raises(mod.OperationRefused) as exc:
+        mod.workspace_snapshot(m, {"workspace_id": "probe", "base_revision": sha2})
+    assert exc.value.code == "LIMIT_EXCEEDED"
+
+    snapshots = workspaces / mod._principal_dirname("peer-a") / "probe" / "snapshots"
+    names = sorted(p.name for p in snapshots.iterdir())
+    assert names == [sha[:12]], f"et afvist snapshot maa ikke efterlade rester, fik {names}"
+
+
+def test_the_caps_admit_the_whole_tracked_tree():
+    """Graenserne skal rumme den maalte trae, ikke skaere det over.
+
+    Maalt 3/12-2026 mod den sporede trae: 8.319 filer, 105,9 MiB, 13,0 KiB i snit.
+    Ved 2.000 filer / 32 MiB bandt FIL-loftet foerst (~25,5 MiB), saa byte-loftet
+    var slet ikke den graense der gjorde snapshottet ufuldstaendigt.
+    """
+    assert mod.MAX_SNAPSHOT_FILES >= 8_319, (
+        "fil-loftet skal rumme den sporede trae (8.319 filer)"
+    )
+    assert mod.MAX_SNAPSHOT_BYTES >= mod.MAX_SNAPSHOT_FILES * 13 * 1024, (
+        "byte-loftet skal rumme fil-loftet ved den maalte gennemsnitsfil (13,0 KiB)"
+    )

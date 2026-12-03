@@ -200,14 +200,14 @@ _Højniveau-bruger-adapter (spec 2026-06-15) ovenpå users-tabellen._
 | function | `_effective_tier` | `(user)` | Eksplicit tier vinder. Uden eksplicit tier kvalificerer kun owner-rollen | [src](../../../core/identity/user_db.py#L226) |
 | function | `create_api_key` | `(user_id, *, ttl_days=…)` | Mint en langlivet API-nøgle (JWT m. jti) hvis brugerens tier kvalificerer. | [src](../../../core/identity/user_db.py#L236) |
 | function | `revoke_api_key` | `(user_id)` | Revokér brugerens API-nøgle: bloklist dens jti + ryd den lagrede nøgle. | [src](../../../core/identity/user_db.py#L254) |
-| function | `is_api_key_revoked` | `(jti)` | — | [src](../../../core/identity/user_db.py#L272) |
-| function | `_provision_workspace` | `(user)` | Opret + (§16) krypter brugerens workspace ved oprettelse: mappe + baseline- | [src](../../../core/identity/user_db.py#L280) |
-| function | `register_user` | `(*, email, name, password, base_url, role=…)` | Selvregistrering (officiel vej): opret bruger (email_verified=0) + | [src](../../../core/identity/user_db.py#L295) |
-| function | `verify_email_token` | `(token)` | Forbrug et verifikations-token → markér brugeren email_verified. | [src](../../../core/identity/user_db.py#L310) |
-| function | `add_user` | `(*, email, name, password, role=…, workspace=…, tier=…)` | Owner/Jarvis' manuelle oprettelse: opretter en FÆRDIG-verificeret bruger | [src](../../../core/identity/user_db.py#L319) |
-| function | `_audit` | `(*, user_id, action, actor)` | Append ÉN post til revisionsloggen — atomisk i SQL. | [src](../../../core/identity/user_db.py#L339) |
-| function | `read_audit_log` | `()` | Læs revisionsloggen direkte fra DB — uden om read-cachen. | [src](../../../core/identity/user_db.py#L400) |
-| function | `delete_user` | `(user_id, *, mode=…, actor=…)` | mode='soft' → deleted_at-timestamp (fortryd-venlig, grace-period). | [src](../../../core/identity/user_db.py#L425) |
+| function | `is_api_key_revoked` | `(jti)` | Er ``jti`` på bloklisten? Ukendt tilstand KASTER — den læses ikke som «nej». | [src](../../../core/identity/user_db.py#L272) |
+| function | `_provision_workspace` | `(user)` | Opret + (§16) krypter brugerens workspace ved oprettelse: mappe + baseline- | [src](../../../core/identity/user_db.py#L290) |
+| function | `register_user` | `(*, email, name, password, base_url, role=…)` | Selvregistrering (officiel vej): opret bruger (email_verified=0) + | [src](../../../core/identity/user_db.py#L305) |
+| function | `verify_email_token` | `(token)` | Forbrug et verifikations-token → markér brugeren email_verified. | [src](../../../core/identity/user_db.py#L320) |
+| function | `add_user` | `(*, email, name, password, role=…, workspace=…, tier=…)` | Owner/Jarvis' manuelle oprettelse: opretter en FÆRDIG-verificeret bruger | [src](../../../core/identity/user_db.py#L329) |
+| function | `_audit` | `(*, user_id, action, actor)` | Append ÉN post til revisionsloggen — atomisk i SQL. | [src](../../../core/identity/user_db.py#L349) |
+| function | `read_audit_log` | `()` | Læs revisionsloggen direkte fra DB — uden om read-cachen. | [src](../../../core/identity/user_db.py#L410) |
+| function | `delete_user` | `(user_id, *, mode=…, actor=…)` | mode='soft' → deleted_at-timestamp (fortryd-venlig, grace-period). | [src](../../../core/identity/user_db.py#L435) |
 
 ## `core/identity/users.py`
 _User Registry — per-user workspace mapping for multi-user Jarvis._

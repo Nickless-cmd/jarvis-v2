@@ -267,14 +267,19 @@ def verify_token(token: str) -> dict[str, Any]:
     # revoke_api_key effektiv uden at rotere hele auth-secret'en.
     jti = str(claims.get("jti") or "")
     if jti:
+        from core.identity.user_db import is_api_key_revoked
         try:
-            from core.identity.user_db import is_api_key_revoked
-            if is_api_key_revoked(jti):
-                raise AuthError("token revoked")
-        except AuthError:
-            raise
-        except Exception:
-            pass  # bloklist utilgængelig → fail-open (verificeret token bevares)
+            afvist = is_api_key_revoked(jti)
+        except Exception as exc:
+            # Ukendt tilstand må ikke betyde «gyldig». En blokliste der ikke kan
+            # læses kan ikke udelukke at netop dette token er tilbagekaldt.
+            logger.warning(
+                "verify_token: blokliste utilgængelig (%s) — afviser token med jti %s",
+                exc, jti[:12],
+            )
+            raise AuthError("revocation state unavailable") from exc
+        if afvist:
+            raise AuthError("token revoked")
     # En telefon fjernet i desk (19/9-2026, Codex' «Revoke access»): dens tokens
     # dør med det samme — også dem fornyelsen har udstedt siden, for claim'et
     # `enhed` bæres videre. Ukendt enhed/utilgængeligt register → fail-open som

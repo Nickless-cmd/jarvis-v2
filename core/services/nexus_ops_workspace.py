@@ -1047,8 +1047,15 @@ def workspace_patch_proposal(mandate: dict[str, Any] | None, params: dict[str, A
 # repository tree pinned to ONE commit, so it does not count against the
 # principal's working-file quota. It carries its own, tighter caps instead.
 SNAPSHOT_DIRNAME = "snapshots"
-MAX_SNAPSHOT_FILES = 2_000
-MAX_SNAPSHOT_BYTES = 32 * 1024 * 1024
+# Målt 3/12-2026 mod den sporede træ (git ls-tree -r -l HEAD): 8.319 filer,
+# 105,9 MiB, 13,0 KiB i gennemsnit. De gamle 2.000 filer skar 76 % af træet væk,
+# og byte-loftet på 32 MiB bandt aldrig først (2.000 × 13,0 KiB ≈ 25,5 MiB) — så
+# det var fil-loftet, ikke byte-loftet, der gjorde snapshottet ubrugeligt til
+# gennemgang. Begge rummer nu hele træet med luft. Antallet af snapshots pr.
+# workspace er begrænset, fordi snapshots ikke tæller i principalens kvote.
+MAX_SNAPSHOT_FILES = 9_000
+MAX_SNAPSHOT_BYTES = 128 * 1024 * 1024
+MAX_SNAPSHOTS_PER_WORKSPACE = 4
 SNAPSHOT_GIT_TIMEOUT_S = 120
 _SNAPSHOT_REFUSED_SUFFIXES = (
     ".pem", ".key", ".p12", ".pfx", ".jks", ".keystore", ".enc", ".age", ".gpg",
@@ -1240,6 +1247,20 @@ def _export_snapshot(ws_root: Path, *, commit: str) -> dict[str, Any]:
     snap_root = ws_root / SNAPSHOT_DIRNAME / commit[:12]
     if snap_root.is_symlink() or (snap_root.exists() and not snap_root.is_dir()):
         raise OperationRefused("snapshot path is not a plain directory", code="DENIED")
+    # Snapshots tæller ikke i principalens kvote (se _workspace_stats), så antallet
+    # skal være begrænset her — ellers er diskforbruget ubegrænset. En gentagen
+    # eksport af SAMME commit overskriver sin egen mappe og tæller ikke som ny.
+    snap_dir = ws_root / SNAPSHOT_DIRNAME
+    if not snap_root.exists() and snap_dir.is_dir():
+        eksisterende = [
+            p for p in snap_dir.iterdir()
+            if p.is_dir() and not p.is_symlink() and not p.name.startswith(".partial-")
+        ]
+        if len(eksisterende) >= MAX_SNAPSHOTS_PER_WORKSPACE:
+            raise OperationRefused(
+                f"snapshot limit ({MAX_SNAPSHOTS_PER_WORKSPACE}) reached for this workspace",
+                code="LIMIT_EXCEEDED",
+            )
     staging_root = ws_root / SNAPSHOT_DIRNAME / f".partial-{commit[:12]}-{uuid.uuid4().hex[:12]}"
     try:
         manifest = _export_snapshot_into(ws_root, staging_root, commit=commit)
@@ -1401,7 +1422,8 @@ def _build_operations() -> dict[str, Operation]:
                                   "base_revision": {"type": "string", "maxLength": 120}},
                                  required=["workspace_id", "base_revision"]),
             limits={"max_files": MAX_SNAPSHOT_FILES, "max_bytes": MAX_SNAPSHOT_BYTES,
-                    "max_file_bytes": MAX_FILE_BYTES},
+                    "max_file_bytes": MAX_FILE_BYTES,
+                    "max_snapshots_per_workspace": MAX_SNAPSHOTS_PER_WORKSPACE},
             status="tested", load=workspace_snapshot),
     ]
     return {op.id: op for op in ops}

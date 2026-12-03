@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 10973/19909 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 10975/19910 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -24,10 +24,10 @@ Generated from source. 10973/19909 functions/methods documented (55%). The list 
 | `core.costing` | 6 | 8 | 75% |
 | `core.desktop` | 26 | 35 | 74% |
 | `core.eventbus` | 25 | 43 | 58% |
-| `core.identity` | 84 | 175 | 48% |
+| `core.identity` | 85 | 175 | 48% |
 | `core.memory` | 55 | 142 | 38% |
 | `core.plugins` | 6 | 9 | 66% |
-| `core.runtime` | 950 | 1669 | 56% |
+| `core.runtime` | 951 | 1670 | 56% |
 | `core.services` | 7369 | 13529 | 54% |
 | `core.services.decision_triggers` | 3 | 6 | 50% |
 | `core.services.nexus_events` | 43 | 88 | 48% |
@@ -46,7 +46,7 @@ Generated from source. 10973/19909 functions/methods documented (55%). The list 
 | `scripts.diagnostics` | 1 | 7 | 14% |
 | `scripts.pipelines` | 64 | 83 | 77% |
 
-## Undocumented public functions (2733)
+## Undocumented public functions (2732)
 
 - `apps/api/jarvis_api/app.py` :: `create_app` (L239)
 - `apps/api/jarvis_api/mcp_server.py` :: `CapabilityGate.on_call_tool` (L1124)
@@ -358,7 +358,6 @@ Generated from source. 10973/19909 functions/methods documented (55%). The list 
 - `core/identity/user_db.py` :: `create_user` (L84)
 - `core/identity/user_db.py` :: `find_user_by_email` (L108)
 - `core/identity/user_db.py` :: `get_user` (L103)
-- `core/identity/user_db.py` :: `is_api_key_revoked` (L272)
 - `core/identity/user_db.py` :: `list_users` (L213)
 - `core/identity/user_db.py` :: `mute_user` (L180)
 - `core/identity/user_db.py` :: `set_consent` (L201)

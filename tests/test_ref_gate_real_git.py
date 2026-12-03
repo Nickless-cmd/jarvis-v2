@@ -127,6 +127,35 @@ def test_main_deletion_is_rejected(world, env):
     assert main_oid(b, env) == base
 
 
+def test_agent_branch_with_unintegrated_work_cannot_be_deleted(world, env):
+    """The branch is the anchor: it may not vanish while it holds work main lacks.
+
+    Measured 3/12-2026: deleting ``refs/heads/agent/<asg>`` before the merge
+    made the form-based reachability test come back empty, so the merge then
+    passed as ordinary attributed work.  The commit here carries full
+    attribution - attribution is not authorization.
+    """
+    b, base, _bad, good, _ = world
+    git(b, env, "branch", "agent/asg-keep", good)
+    r = git(b, env, "branch", "-D", "agent/asg-keep", check=False)
+    assert r.returncode != 0, "hook allowed an agent branch to vanish with unintegrated work"
+    assert "not on refs/heads/main" in r.stderr
+    kept = git(b, env, "rev-parse", "--verify", "-q", "refs/heads/agent/asg-keep",
+               check=False)
+    assert kept.returncode == 0, "the branch was deleted anyway"
+
+
+def test_agent_branch_whose_work_is_on_main_can_be_deleted(world, env):
+    """Retention must keep working: a tip already contained in main is disposable."""
+    b, base, *_ = world
+    git(b, env, "branch", "agent/asg-done", base)
+    r = git(b, env, "branch", "-D", "agent/asg-done", check=False)
+    assert r.returncode == 0, r.stderr
+    gone = git(b, env, "rev-parse", "--verify", "-q", "refs/heads/agent/asg-done",
+               check=False)
+    assert gone.returncode != 0, "the branch was not deleted"
+
+
 def test_hook_sees_zero_old_oid_for_unchecked_out_ref(world, env):
     """Document the measured premise: git sends old=0 here, so the gate must
     decide from ``new`` alone (guards against the premise silently changing)."""

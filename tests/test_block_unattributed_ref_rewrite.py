@@ -160,6 +160,31 @@ def test_agent_branch_merge_is_treated_as_integration(capsys):
     assert "no approval record" in capsys.readouterr().err
 
 
+def test_deleting_an_agent_branch_with_unintegrated_work_is_refused(capsys):
+    """The branch is the anchor - it cannot be removed while it holds work main lacks."""
+    with patch(
+        "scripts.block_unattributed_ref_rewrite._agent_branch_deletion_carries_unintegrated_work",
+        return_value=True,
+    ):
+        code = main(
+            ["prepared"], input_text=f"{'a' * 40} {'0' * 40} refs/heads/agent/asg-x\n"
+        )
+    assert code == 1
+    assert "not on refs/heads/main" in capsys.readouterr().err
+
+
+def test_deleting_an_integrated_agent_branch_is_allowed():
+    """Retention keeps working: a branch whose tip is already in main is disposable."""
+    with patch(
+        "scripts.block_unattributed_ref_rewrite._agent_branch_deletion_carries_unintegrated_work",
+        return_value=False,
+    ):
+        code = main(
+            ["prepared"], input_text=f"{'a' * 40} {'0' * 40} refs/heads/agent/asg-x\n"
+        )
+    assert code == 0
+
+
 def test_second_parent_may_sit_on_an_older_base_than_the_ref(monkeypatch):
     """Agentens egen commit er bygget paa worktree-basen, ikke paa target.
 

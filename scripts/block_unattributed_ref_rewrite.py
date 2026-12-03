@@ -90,6 +90,33 @@ def _agent_branches_containing(commit: str) -> tuple[str, ...]:
     return tuple(result.stdout.split())
 
 
+def _agent_branch_deletion_carries_unintegrated_work(ref: str) -> bool:
+    """Would deleting this agent branch discard work that never reached main?
+
+    Measured 3/12-2026: an integration was recognised by the FORM of the merge -
+    a second parent reachable from ``refs/heads/agent/*``.  Deleting the branch
+    first made that reachability test come back empty, and the merge then passed
+    as ordinary attributed work.  The branch is the anchor the message could not
+    be, so it may not disappear while it still holds work that is not on the
+    protected ref.  After a real integration the branch tip IS an ancestor of
+    main, so ordinary retention keeps working.
+
+    The tip is resolved from the ref itself, not from the ``old`` OID: git sends
+    old=0 for a branch that is not checked out (measured, see
+    tests/test_ref_gate_real_git.py), and treating that as "nothing to lose"
+    would reopen exactly this hole.
+    """
+    branch_tip = _git(["rev-parse", "--verify", "-q", ref])
+    if branch_tip.returncode != 0 or not branch_tip.stdout.strip():
+        return False
+    main_tip = _git(["rev-parse", "--verify", "-q", "refs/heads/main"])
+    if main_tip.returncode != 0 or not main_tip.stdout.strip():
+        # No protected ref to compare against: the work cannot be proven to be
+        # in, and an unprovable deletion is refused rather than assumed safe.
+        return True
+    return not _is_ancestor(branch_tip.stdout.strip(), main_tip.stdout.strip())
+
+
 def _is_agent_branch_merge(commit: str) -> bool:
     """Is this a merge whose non-first parent is agent-branch work?
 
@@ -310,6 +337,16 @@ def main(
             print(f"commit attribution: deleting {ref} blocked", file=sys.stderr)
             return 1
         if new == ZERO_OID:
+            if ref.startswith("refs/heads/agent/") and (
+                _agent_branch_deletion_carries_unintegrated_work(ref)
+            ):
+                print(
+                    f"commit attribution: deleting {ref} is blocked while it still "
+                    "carries commits that are not on refs/heads/main; integrate the "
+                    "work through the approval flow first",
+                    file=sys.stderr,
+                )
+                return 1
             continue
         if old == ZERO_OID and ref in PROTECTED_REFS:
             # git reports old=0 when the ref is not checked out in the invoking

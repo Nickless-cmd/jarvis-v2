@@ -83,6 +83,26 @@ CLIENT_HEADER = "x-jarvisx-client"
 PROJECT_HEADER = "x-jarvisx-project"
 AUTH_HEADER = "authorization"
 
+# ── X-Auth-Token på MCP-fladen (3/12-2026) ───────────────────────────
+# claude.ai's hosted connector kan IKKE sende ``Authorization``. Dens eneste
+# felt er en «custom header», og header-NAVNET skal forhåndsgodkendes af
+# Anthropic — derfor ``x-auth-token``, som står på deres liste, frem for et
+# selvvalgt navn. Værdien er det RÅ token uden ``Bearer``.
+#
+# Tre grænser, og alle tre er nødvendige:
+#   * Kun disse stier. Åbnes headeren overalt, er den en anden indgang til
+#     hele API'et uden om Bearer-vejen — samme hul som plaintext-identiteten
+#     i v1 af denne middleware.
+#   * Kun denne principal. Tokenet valideres med PRÆCIS samme
+#     ``verify_token`` som Bearer, så signatur, udløb og blokliste gælder
+#     uændret; men et gyldigt token for en anden bruger må ikke kunne bruge
+#     denne vej.
+#   * Aldrig logget. Værdien må ikke havne i en loglinje — se
+#     ``_log_auth_afvisning``, der kun bærer grund, klient og path.
+X_AUTH_TOKEN_HEADER = "x-auth-token"
+_X_AUTH_TOKEN_PATHS = ("/mcp", "/mcp/")
+_X_AUTH_TOKEN_PRINCIPAL = "external:claude"  # noqa: literal-credential — principal-id, ikke en hemmelighed
+
 # Endpoints that must remain unauthenticated even when auth is required —
 # otherwise the client can't bootstrap or recover from a stale token.
 # Token issuance itself IS protected (owner-only), via _require_owner()
@@ -313,10 +333,45 @@ async def jarvisx_user_routing_middleware(
             token_error = str(exc)
             token_claims = None
 
+    # ── Step 1b: X-Auth-Token, kun /mcp og kun external:claude ────
+    # Rækkefølgen betyder noget: Bearer prøves FØRST, så et rigtigt
+    # Authorization-token vinder altid over denne vej. Herunder er kun et
+    # supplement til den ene klient der ikke kan sætte Authorization.
+    if not token_claims and not raw_auth and request.url.path in _X_AUTH_TOKEN_PATHS:
+        _raat = (request.headers.get(X_AUTH_TOKEN_HEADER) or "").strip()
+        if _raat:
+            try:
+                from core.runtime.jarvisx_auth import verify_token
+                _claims = verify_token(_raat)
+            except Exception:
+                # Undtagelsens tekst kan bære fragmenter af inputtet. Den
+                # erstattes af en fast streng, så en fejlslagen header aldrig
+                # kan skrive dele af tokenet ind i en loglinje eller et svar.
+                _claims = None
+                token_error = "invalid x-auth-token"  # noqa: literal-credential — fejlstreng, ikke en hemmelighed
+            if _claims is not None:
+                if str(_claims.get("sub") or "").strip() == _X_AUTH_TOKEN_PRINCIPAL:
+                    token_claims = _claims
+                    raw_auth = _raat
+                else:
+                    token_error = "x-auth-token principal not permitted"  # noqa: literal-credential — fejlstreng
+
     # ── Step 2: enforce auth_required() globally ──────────────────
     # If we require auth and the request didn't bring a valid token,
     # block it before any context binding happens.
     _sti = request.url.path
+
+    # ── OAuth-discovery: 404, ikke 401 (3/12-2026) ────────────────
+    # claude.ai's connector spørger FØRST ``/.well-known/oauth-protected-
+    # resource``. Svarede vi 401 (målt i drift 3/12-2026 kl. 16:47-16:52),
+    # tolker den det som «serveren findes ikke / kan ikke nås» og melder
+    # «Couldn't reach Srvlab MCP» — mens serveren svarede fint. Vi har ingen
+    # OAuth-server og skal ikke have en; 404 er det ærlige svar og får
+    # connectoren til at falde tilbage til den header-baserede vej.
+    # Står FØR auth-gaten med vilje: et 401 her er netop fejlen.
+    if _sti.startswith("/.well-known/oauth"):
+        return JSONResponse(status_code=404, content={"detail": "not found"})
+
     if (not token_claims and not _is_public_path(_sti)
             and not _er_signeret_filhentning(request)
             and not (_er_ui_skal(_sti) and (

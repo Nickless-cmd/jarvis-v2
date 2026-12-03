@@ -381,7 +381,18 @@ async def jarvisx_user_routing_middleware(
             from core.runtime.jarvisx_auth import auth_required
             require = auth_required()
         except Exception:
-            require = False
+            # 3/12-2026 (external:claude, målt): her stod `require = False`, og det
+            # vendte `auth_required()`s eget værn på hovedet. Den funktion fejler
+            # bevidst LUKKET ved ulæselig config (returnerer True og logger) — men
+            # en import-fejl eller enhver anden exception ramte denne gren og slog
+            # kravet FRA. To lag, hvor det ene åbner hvad det andet lukker, er
+            # værre end ét lag: det ser ud som om der er en vagt. Fail-closed:
+            # kan vi ikke afgøre om auth er påkrævet, må vi antage at den er.
+            logger.error(
+                "auth-gate: auth_required() kunne ikke afgoeres — antager PAAKRAEVET",
+                exc_info=True,
+            )
+            require = True
         if require:
             grund = token_error or "missing or invalid bearer token"
             # Grunden stod KUN i svaret til klienten (8/9-2026). Serveren

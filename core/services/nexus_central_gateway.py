@@ -114,6 +114,20 @@ _PRIVATE_KEY_PARTS = (
     "api_key", "access_key", "private_key", "callback", "webhook", "endpoint",
     "url", "uri", "path", "output_sti", "user", "discord", "email", "phone",
     "message", "body", "prompt", "content", "transcript", "conversation",
+    # 3/12-2026 (external:claude, målt): `runtime.status` svarede 74.484 tegn til
+    # en ekstern peer med rå værktøjsoutput i `stdout` — kontrakten lover «no logs
+    # with credentials, no shell». Filteret så på NØGLENAVNE, og `stdout` stod
+    # ikke på listen; `output_sti` gjorde. Et filter der ser komplet ud og har et
+    # hul ved siden af er værre end intet filter, fordi det lover noget det ikke
+    # holder. `command`/`cmd` er med af samme grund: en kommandotekst ER shell.
+    "stdout", "stderr", "command", "cmd", "shell", "argv", "exit_code",
+    # 3/12-2026 (målt, anden runde): `stdout` var ikke nok. `runtime_action_outcome`
+    # bærer værktøjsoutput i `result.text` og kommandoteksten i `payload.arguments_preview`
+    # — begge slap igennem, fordi filteret kun kendte `output_sti` og `prompt`. Et
+    # nøgleNÆVNE-filter kan ikke gætte sig til hvilke felter en surface finder på; det
+    # skal dække de former output faktisk antager. `text`/`summary` er de to der bar
+    # det hele her, `arguments_preview` er kommandoen selv.
+    "text", "summary", "arguments_preview", "result_text", "raw",
 )
 _PRIVATE_KEY_EXACT = {"secret", "token", "access_token", "refresh_token", "api_token"}
 _SECRET_VALUE = re.compile(

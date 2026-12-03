@@ -310,3 +310,37 @@ async def test_oauth_discovery_svarer_404_ikke_401(monkeypatch):
         sti="/.well-known/oauth-protected-resource"))
     assert not naaet["frem"]
     assert svar.status_code == 404
+
+
+def test_auth_gate_fejler_lukket_naar_auth_required_kaster(monkeypatch):
+    """3/12-2026 (external:claude, målt): middlewaren havde `except Exception:
+    require = False`, så en import-fejl eller enhver anden exception slog
+    auth-kravet FRA — mens `auth_required()` selv fejler bevidst LUKKET ved
+    ulæselig config. To lag hvor det ene åbner hvad det andet lukker er værre
+    end ét lag, fordi det ser ud som om der er en vagt.
+
+    Testen beviser at et kald uden token afvises, når auth_required() kaster.
+    """
+    import asyncio
+
+    import core.runtime.jarvisx_auth as auth_mod
+
+    def braender():
+        raise RuntimeError("import-sti brudt")
+
+    monkeypatch.setattr(auth_mod, "auth_required", braender)
+
+    req = Mock()
+    req.method = "GET"
+    req.url.path = "/central/status"
+    req.headers = {}
+    req.state = SimpleNamespace()
+    req.client = SimpleNamespace(host="203.0.113.9")
+    req.cookies = {}
+
+    async def _next(r):
+        return None
+
+    resp = asyncio.run(M.jarvisx_user_routing_middleware(req, _next))
+    assert resp is not None, "kaldet slap igennem uden token — gaten fejlede ÅBENT"
+    assert resp.status_code == 401

@@ -142,3 +142,38 @@ def test_message_rejects_malformed_or_full_evidence_lists_before_delegation(monk
                                  summary="x", idempotency_key="k", evidence_refs=refs)
         assert result["code"] == "INVALID_FIELD"
     assert called == []
+
+
+def test_runtime_action_outcome_cannot_ship_tool_output_to_an_external_peer(monkeypatch):
+    """3/12-2026 (external:claude, målt i drift): `runtime.status` svarede 74.484
+    tegn til en ekstern peer med rå værktøjsoutput i `result.text` og
+    kommandoteksten i `payload.arguments_preview`. Kontrakten lover «no logs with
+    credentials, no shell». Filteret så på nøglenavne og kendte `output_sti` men
+    ikke `text` — så det så komplet ud og havde et hul ved siden af.
+
+    Denne test holder på FORMEN, ikke på et enkelt feltnavn: enhver surface der
+    lægger værktøjsoutput i et af de felter skal få det fjernet.
+    """
+    raw = {
+        "active": True,
+        "items": [{
+            "action_id": "tool:bash",
+            "payload": {"arguments_preview": "cat ~/.ssh/id_rsa", "tool_name": "bash"},
+            "result": {
+                "status": "ok",
+                "text": "=== syntaks ===\nOK\nCheifOne\n",
+                "stdout": "hemmeligt output",
+                "stderr": "fejltekst",
+                "command": "cat /etc/passwd",
+            },
+        }],
+    }
+    monkeypatch.setattr(gateway, "AREAS", {"health": gateway.Area("Health", lambda: raw)})
+
+    result = gateway.read(mandate(gateway.READ_CAPABILITY), "health")
+    rendered = repr(result)
+    for forbidden in ("id_rsa", "CheifOne", "hemmeligt output", "fejltekst", "/etc/passwd"):
+        assert forbidden not in rendered, f"lækkede {forbidden!r} til en ekstern peer"
+    # Handlingen selv må stadig kunne ses — ellers er projektionen ubrugelig.
+    assert result["projection"]["items"][0]["action_id"] == "tool:bash"
+    assert result["projection"]["items"][0]["result"]["status"] == "ok"

@@ -443,10 +443,18 @@ def _build_correlation_trace(correlation_id: str, sources: dict[str, SourceResul
         accepted = _stage(False, "measured", None, "outbox",
                           "The callback endpoint has not accepted the webhook with HTTP 2xx.", http_status=None)
 
-    finished_msgs = [m for m in messages if m.get("processing_status") == "pending"]
+    # `processing_status == "pending"` betyder at REGISTRERINGEN er færdig og beskeden
+    # ligger i indbakken — ikke at den er BEHANDLET. Der findes ingen terminal
+    # behandlings-tilstand i indbakken; behandling måles udelukkende i
+    # `model_activation_status` (not_activated | unproven | observed_reply).
+    # Navnet `stored_msgs` afløser `finished_msgs` (3/12-2026), fordi det gamle navn
+    # fik en lagret besked til at se behandlet ud — netop den forveksling
+    # external:chatgpt pegede på: levering, opmærksomhed og faglig behandling skal
+    # kunne skelnes, og et variabelnavn må ikke slå to af dem sammen.
+    stored_msgs = [m for m in messages if m.get("processing_status") == "pending"]
     unfinished_msgs = [m for m in messages if m.get("processing_status") in nexus_inbox.UNFINISHED]
-    answer_msgs = [m for m in finished_msgs if m.get("message_type") == "answer"]
-    non_answer_msgs = [m for m in finished_msgs if m.get("message_type") != "answer"]
+    answer_msgs = [m for m in stored_msgs if m.get("message_type") == "answer"]
+    non_answer_msgs = [m for m in stored_msgs if m.get("message_type") != "answer"]
 
     # 5. woken — NEVER inferred from HTTP 200
     if not inbox_src.ok:
@@ -470,9 +478,9 @@ def _build_correlation_trace(correlation_id: str, sources: dict[str, SourceResul
         processed = _stage(UNKNOWN, "unproven", None, f"nexus_inbox:{inbox_src.status}",
                            "Nexus inbox source is unavailable; processing cannot be determined.",
                            client_processing=UNKNOWN, jarvis_inbox_status=UNKNOWN)
-    elif finished_msgs:
-        first_fin = min((t for t in (_safe_float(m.get("created_at")) for m in finished_msgs) if t is not None), default=None)
-        san_fin = [_sanitize_inbox_msg(m, items_src) for m in finished_msgs]
+    elif stored_msgs:
+        first_fin = min((t for t in (_safe_float(m.get("created_at")) for m in stored_msgs) if t is not None), default=None)
+        san_fin = [_sanitize_inbox_msg(m, items_src) for m in stored_msgs]
         j_statuses = sorted({s["jarvis_inbox_status"] for s in san_fin})
         processed = _stage(True, "inferred", first_fin, "nexus_inbox+inbox_items" if items_src.ok else "nexus_inbox",
                            "Peer processing is inferred from a completed correlated message registered in Nexus inbox; direct peer processing is unobservable.",

@@ -4,6 +4,9 @@
 > `2026-12-02-nexus-persistent-external-collaboration.md`; den afsporer ikke MCP Events-arbejdet.
 > **Status:** gateway og observabilitet er registreret og ikke bygget. De tre review-fund er verificeret og rettet (se
 > `docs/NEXUS_PERSISTENT_COLLABORATION_STATUS.md` §8).
+> **Konsolideret 3/12-2026:** implementeringsabstraktionen — 14 MCP-værktøjer, surface-registry, fail-closed discovery og
+> den sporbare mapping — står i `2026-12-03-nexus-consolidated-contract.md`. Dette dokument bevarer det funktionelle scope;
+> det dokument bærer formen.
 
 ## Retning
 Punkt 1 (MCP-lagets `events/*`) og punkt 2 (dispatcher) er godkendt, inklusive den snævre kapabilitet `events.subscribe` til

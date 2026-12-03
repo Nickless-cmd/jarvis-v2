@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 11080/20103 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 11085/20111 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -8,7 +8,7 @@ Generated from source. 11080/20103 functions/methods documented (55%). The list 
 |---|---|---|---|
 | `apps.api.jarvis_api` | 64 | 76 | 84% |
 | `apps.api.jarvis_api.middleware` | 15 | 26 | 57% |
-| `apps.api.jarvis_api.routes` | 779 | 1104 | 70% |
+| `apps.api.jarvis_api.routes` | 780 | 1105 | 70% |
 | `apps.api.jarvis_api.schemas` | 0 | 0 | 0% |
 | `apps.central_cli.central_cli` | 70 | 172 | 40% |
 | `apps.desktop` | 6 | 7 | 85% |
@@ -28,7 +28,7 @@ Generated from source. 11080/20103 functions/methods documented (55%). The list 
 | `core.memory` | 55 | 142 | 38% |
 | `core.plugins` | 6 | 9 | 66% |
 | `core.runtime` | 953 | 1685 | 56% |
-| `core.services` | 7468 | 13699 | 54% |
+| `core.services` | 7472 | 13706 | 54% |
 | `core.services.decision_triggers` | 3 | 6 | 50% |
 | `core.services.nexus_events` | 43 | 88 | 48% |
 | `core.services.prompt_sections` | 152 | 235 | 64% |

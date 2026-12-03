@@ -88,3 +88,57 @@ def test_lifecycle_claim(db):
         store.claim_review("alice", r["review_id"])
     with pytest.raises(store.ReviewStoreError):
         store.claim_review("bob", r["review_id"])
+
+
+def _delivery_fixture(monkeypatch, tmp_path):
+    """Real producer path: write_terminal_artifacts against a real agent_runs row."""
+    from core.runtime import db_agent_artifacts as art
+    from core.runtime import db_agent_contract as contract
+    monkeypatch.setenv("HOME", str(tmp_path))
+    conn = contract._conn()
+    now = "2026-01-01T00:00:00Z"
+    conn.execute("INSERT INTO agent_assignments (assignment_id, agent_id, owner_user_id, "
+                 "origin_session_id, goal, status, created_at, updated_at) "
+                 "VALUES ('asg-1','agent-1','owner','s','g','completed',?,?)", (now, now))
+    cols = [r["name"] for r in conn.execute("PRAGMA table_info(agent_runs)").fetchall()]
+    vals = {"run_id": "run-1", "assignment_id": "asg-1", "agent_id": "agent-1",
+            "attempt_no": 1, "created_at": now, "updated_at": now}
+    use = [c for c in cols if c in vals]
+    conn.execute(f"INSERT INTO agent_runs ({','.join(use)}) VALUES ({','.join('?'*len(use))})",
+                 [vals[c] for c in use])
+    conn.commit()
+    res = art.write_terminal_artifacts(agent_id="agent-1", assignment_id="asg-1",
+                                       owner_user_id="owner", status="completed",
+                                       reply="done", summary="s")
+    assert res["artifact_error"] == ""
+    return art, res["artifact_ref"]
+
+
+def _read(pid, rid):
+    return OPERATIONS["review.read"].load(_m(pid, READ), {"review_id": rid})
+
+
+def test_review_read_shows_real_delivery(db, monkeypatch, tmp_path):
+    art, ref = _delivery_fixture(monkeypatch, tmp_path)
+    r = store.create_review(principal_id="alice", requested_by="jarvis",
+                            target_kind="artifact", target_ref=ref)
+    d = _read("alice", r["review_id"])["delivery"]
+    assert d["found"] is True and d["assignment_id"] == "asg-1" and d["run_id"] == "run-1"
+    assert d["artifact_integrity"] == "ok"
+    assert d["result"]["found"] and d["result"]["status"] == "completed"
+    assert d["assignment"] == {"found": True, "status": "completed", "terminal_at": ""}
+    assert "worktree" not in d["result"]
+    # corrupting the file is surfaced, not hidden
+    from pathlib import Path
+    Path(art.get_artifact_record(run_id="run-1", name="result.json")["path"]).write_text("{}")
+    assert _read("alice", r["review_id"])["delivery"]["artifact_integrity"] == "corrupt"
+
+
+def test_review_read_missing_delivery_is_found_false(db, monkeypatch, tmp_path):
+    _delivery_fixture(monkeypatch, tmp_path)
+    for kind, ref in (("artifact", "run-nope/result.json"), ("artifact", "garbage"),
+                      ("commit", "abc123")):
+        r = store.create_review(principal_id="alice", requested_by="jarvis",
+                                target_kind=kind, target_ref=ref)
+        d = _read("alice", r["review_id"])["delivery"]
+        assert d["found"] is False and d["reason"]

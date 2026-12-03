@@ -601,3 +601,28 @@ async def cowork_app_dispatch_ack(dispatch_id: str) -> dict:
     from core.services.app_dispatch_store import ack
     ok = await asyncio.to_thread(ack, dispatch_id)
     return {"status": "ok" if ok else "unknown", "dispatch_id": dispatch_id}
+
+
+# ── Nexus-observability (læseflade for ekstern AI-aktivitet) ───────────────
+# `nexus_observability.snapshot()` fandtes kun som MCP-værktøj og operation.
+# Desk-fladen ExternalWorkforcePanel kalder `/cowork/nexus/observability`; uden
+# denne rute fik den 404 og viste tomt, selv om projektionen var bygget.
+
+@router.get("/nexus/observability")
+async def cowork_nexus_observability(
+    correlation_id: str = "", principal_id: str = "", limit: int = 20,
+) -> dict:
+    """Read-only Nexus-projektion for den indloggede owner.
+
+    Owner-only: fladen viser eksterne parters trafik og mandat-afvisninger, så
+    en member må ikke se den. `snapshot()` læser flere SQLite-filer og JSON —
+    derfor to_thread (API'et kører med én worker; et blokerende kald fryser alt).
+    """
+    is_owner, _uid = _role_owner()
+    if not is_owner:
+        raise HTTPException(status_code=403, detail="Kun owner")
+    from core.services import nexus_observability
+    return await asyncio.to_thread(
+        nexus_observability.snapshot,
+        correlation_id=correlation_id, principal_id=principal_id, limit=limit,
+    )

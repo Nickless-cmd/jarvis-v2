@@ -113,6 +113,21 @@ def _parse_optional_str(
     return val, None
 
 
+def _format_cursor(key: tuple[float, str]) -> str:
+    return f"{key[0]!r}|{key[1]}"
+
+
+def _parse_cursor(raw: str) -> tuple[float, str] | None:
+    """Cursor = ``<created_at>|<message_id>``. ``0|`` starts from the beginning. Opaque to callers."""
+    ts, sep, mid = raw.partition("|")
+    if not sep or (mid and not _SAFE_FILENAME_ID_RE.match(mid)):
+        return None
+    try:
+        return float(ts), mid
+    except ValueError:  # ugyldig cursor er et kalders-problem: None -> INVALID_PARAMS, ikke en krasch
+        return None
+
+
 # ── inbox / thread helpers ───────────────────────────────────────────────
 def _is_own_message(record: dict[str, Any], principal: str) -> bool:
     """True only if the calling principal is sender or recipient of this message."""
@@ -268,19 +283,43 @@ def list_messages(mandate: dict[str, Any] | None, params: dict[str, Any]) -> dic
     if err:
         return err
 
+    unacked = p.get("unacknowledged", False)
+    if not isinstance(unacked, bool):
+        return {"status": "error", "code": "INVALID_PARAMS", "error": "unacknowledged must be a boolean"}
+    after_raw, err = _parse_optional_str(p, "after", max_len=MAX_ID_LEN + 32)
+    if err:
+        return err
+    after = _parse_cursor(after_raw) if after_raw else None
+    if after_raw and after is None:
+        return {"status": "error", "code": "INVALID_PARAMS", "error": "after must be a cursor from a previous list"}
+
+    def _key(r: dict[str, Any]) -> tuple[float, str]:
+        return (float(r.get("created_at") or 0.0), str(r.get("message_id") or ""))
+
     data = nexus_inbox._load()
     mine = [
         rec for rec in data.values()
         if _is_own_message(rec, principal)
         and (not status_filter or str(rec.get("processing_status") or "") == status_filter)
         and (not thread_filter or str(rec.get("thread_id") or "") == thread_filter)
+        and (not unacked or not bool(rec.get("acknowledged", False)))
+        and (after is None or _key(rec) > after)
     ]
-    mine.sort(key=lambda r: (float(r.get("created_at") or 0.0), str(r.get("message_id") or "")), reverse=True)
-    return {
+    if after is not None:
+        # Resume mode: oldest first, so a page never skips what lies between two pages.
+        mine.sort(key=_key)
+    else:
+        mine.sort(key=_key, reverse=True)
+    page = mine[:limit]
+    out: dict[str, Any] = {
         "status": "ok",
-        "messages": [_message_summary_row(r) for r in mine[:limit]],
+        "messages": [_message_summary_row(r) for r in page],
         "total": len(mine),
     }
+    if after is not None:
+        out["next_cursor"] = _format_cursor(_key(page[-1])) if page else after_raw
+        out["has_more"] = len(mine) > len(page)
+    return out
 
 
 def read_message(mandate: dict[str, Any] | None, params: dict[str, Any]) -> dict[str, Any]:
@@ -778,12 +817,15 @@ OPERATIONS: dict[str, Operation] = {
                 "limit": {"type": "integer", "minimum": 1, "maximum": MAX_LIMIT},
                 "status": {"type": "string"},
                 "thread_id": {"type": "string"},
+                "unacknowledged": {"type": "boolean"},
+                "after": {"type": "string", "description": "resume cursor; '0|' = from the start; use next_cursor"},
             },
             "additionalProperties": False,
         },
         output_schema={
             "type": "object",
-            "properties": {"status": {"type": "string"}, "messages": {"type": "array"}, "total": {"type": "integer"}},
+            "properties": {"status": {"type": "string"}, "messages": {"type": "array"}, "total": {"type": "integer"},
+                           "next_cursor": {"type": "string"}, "has_more": {"type": "boolean"}},
         },
         limits={"max_rows": MAX_LIMIT},
         status="tested",

@@ -210,6 +210,7 @@ _Cowork-dashboard routes. Tynde — al opsamling sker i core.services.cowork_fee
 | function | `cowork_ui_panel_ack` | `(request_id)` | Kvittér et UI-panel-kald som håndteret via ui_panel_store.ack_panel i to_thread. | [src](../../../apps/api/jarvis_api/routes/cowork.py#L576) |
 | function | `cowork_app_dispatch_pending` | `()` | Ventende runtime→app-instruktioner via app_dispatch_store.list_pending i | [src](../../../apps/api/jarvis_api/routes/cowork.py#L589) |
 | function | `cowork_app_dispatch_ack` | `(dispatch_id)` | Kvittér en app-dispatch som udført via app_dispatch_store.ack i to_thread. | [src](../../../apps/api/jarvis_api/routes/cowork.py#L598) |
+| function | `cowork_nexus_observability` | `(correlation_id=…, principal_id=…, limit=…)` | Read-only Nexus-projektion for den indloggede owner. | [src](../../../apps/api/jarvis_api/routes/cowork.py#L612) |
 
 ## `apps/api/jarvis_api/routes/desk_operations.py`
 _Small Desk-facing operational routers grouped for app registration._

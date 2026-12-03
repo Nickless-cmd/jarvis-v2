@@ -37,6 +37,7 @@ import { DataPrivacyPanel } from '../components/DataPrivacyPanel'
 import { KeyboardHelpPanel } from '../components/KeyboardHelpPanel'
 import { AboutPanel } from '../components/AboutPanel'
 import { SideOpgavePanel } from '../components/cowork/SideOpgavePanel'
+import { ExternalWorkforcePanel } from '../components/cowork/ExternalWorkforcePanel'
 import { NotifikationerPanel } from '../components/cowork/NotifikationerPanel'
 
 /** Arbejde pages reuse the existing feature components and their backend truth.
@@ -146,6 +147,12 @@ export function CoworkView({
             <CategorySection id="sideopgaver" title="Sideopgaver"
               description="Alt Jarvis har flagget — også det du har trykket væk.">
               <SideOpgavePanel config={config} />
+            </CategorySection>
+          )}
+          {isOwner && (
+            <CategorySection id="externalWorkforce" title="External AI Workforce"
+              description="Read-only visning af Nexus-projektionen: principaler, leveringsstadier og lineage.">
+              <ExternalWorkforcePanel config={config} />
             </CategorySection>
           )}
         </CategoryPage>

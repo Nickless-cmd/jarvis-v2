@@ -22,7 +22,52 @@ from core.services.nexus_operation_contract import Operation
 CAP_REVIEW_READ = "nexus.review.read"
 CAP_REVIEW_SUBMIT = "nexus.review.submit"
 
-__all__ = ["OPERATIONS", "OperationRefused"]
+__all__ = ["OPERATIONS", "OperationRefused", "resolve_delivery"]
+
+
+def resolve_delivery(row: dict[str, Any]) -> dict[str, Any]:
+    """The concrete delivery a review points at, with its actual outcome.
+
+    No new field: an artifact review's `target_ref` is the producer's own
+    `artifact_ref` (`<run_id>/<name>`, returned by `write_terminal_artifacts`).
+    It is resolved through the `agent_artifacts` row (path + sha256) and the
+    `agent_assignments` row, so the reviewer sees what the run really ended as.
+    Anything unresolvable is `found: false` with a reason, never an empty object.
+    """
+    import hashlib
+    from pathlib import Path
+
+    from core.runtime.db_agent_contract import _conn
+    from core.services.nexus_ops_artifacts import _read_result
+
+    if row.get("target_kind") != "artifact":
+        return {"found": False, "reason": "review targets a commit, not an assignment delivery"}
+    ref = str(row.get("target_ref") or "")
+    run_id, _, name = ref.partition("/")
+    if not run_id or not name:
+        return {"found": False, "reason": f"target_ref {ref!r} is not '<run_id>/<artifact>'"}
+    conn = _conn()
+    rec = conn.execute("SELECT * FROM agent_artifacts WHERE run_id=? AND name=?",
+                       (run_id, name)).fetchone()
+    if rec is None:
+        return {"found": False, "ref": ref, "reason": "no such artifact registered for this run"}
+    out: dict[str, Any] = {"found": True, "ref": ref, "assignment_id": rec["assignment_id"],
+                           "agent_id": rec["agent_id"], "run_id": run_id, "artifact": name,
+                           "artifact_path": rec["path"], "artifact_status": rec["status"]}
+    path = Path(rec["path"])
+    try:
+        file_ok = hashlib.sha256(path.read_bytes()).hexdigest() == rec["sha256"]
+        out["artifact_integrity"] = "ok" if file_ok else "corrupt"
+    except OSError:
+        out["artifact_integrity"] = "missing"
+    out["result"] = _read_result(path.parent)
+    a = conn.execute("SELECT status, terminal_at FROM agent_assignments WHERE assignment_id=?",
+                     (rec["assignment_id"],)).fetchone()
+    if a is None:
+        out["assignment"] = {"found": False, "reason": "assignment row is gone"}
+    else:
+        out["assignment"] = {"found": True, "status": a["status"], "terminal_at": a["terminal_at"]}
+    return out
 
 
 def _review_list(mandate: dict[str, Any] | None, params: dict[str, Any]) -> Any:
@@ -47,7 +92,7 @@ def _review_read(mandate: dict[str, Any] | None, params: dict[str, Any]) -> Any:
     if row is None:
         return {"status": "ok", "found": False,
                 "reason": "no such review addressed to this principal"}
-    return {"status": "ok", "found": True, "review": row}
+    return {"status": "ok", "found": True, "review": row, "delivery": resolve_delivery(row)}
 
 
 def _review_submit(mandate: dict[str, Any] | None, params: dict[str, Any]) -> Any:

@@ -274,6 +274,38 @@ def _read_inbox_items(db_path: Path, *, limit: int = _INBOX_FETCH_LIMIT) -> Sour
     return SourceResult("ok", by_id, "")
 
 
+def _read_reviews(db_path: Path, *, limit: int = 500) -> SourceResult:
+    """Rows of ``nexus_review_store`` (table nexus_reviews), strictly read-only.
+
+    The store's own ``list_reviews`` runs CREATE TABLE IF NOT EXISTS (a write), so the
+    table is read here through a ``mode=ro`` connection instead. Rationale text is NOT read.
+    """
+    if not db_path.exists():
+        return SourceResult("missing", None, "db_not_found")
+    try:
+        conn = _open_ro_sqlite(db_path)
+    except sqlite3.Error as exc:  # DB open error surfaces explicitly as unreadable -> unknown
+        return SourceResult("unreadable", None, f"sqlite_open:{type(exc).__name__}")
+    try:
+        try:
+            cols = {r["name"] for r in conn.execute("PRAGMA table_info(nexus_reviews)").fetchall()}
+        except sqlite3.Error as exc:  # schema inspection error surfaces explicitly as unreadable -> unknown
+            return SourceResult("unreadable", None, f"sqlite_query:{type(exc).__name__}")
+        if not cols:
+            return SourceResult("missing", None, "nexus_reviews_table_missing")
+        try:
+            rows = conn.execute(
+                "SELECT review_id, principal_id, requested_by, target_kind, target_ref, base_commit, status, "
+                "decision, created_at, decided_at FROM nexus_reviews ORDER BY created_at DESC, review_id LIMIT ?",
+                (max(int(limit), 1),),
+            ).fetchall()
+        except sqlite3.Error as exc:  # query error surfaces explicitly as unreadable -> unknown
+            return SourceResult("unreadable", None, f"sqlite_query:{type(exc).__name__}")
+    finally:
+        conn.close()
+    return SourceResult("ok", [{k: str(row[k] or "") for k in row.keys()} for row in rows], "")
+
+
 def _load_all_sources(*, db_path: Path | None = None) -> dict[str, SourceResult]:
     resolved_db = db_path if db_path is not None else db_core.DB_PATH
     return {
@@ -288,6 +320,7 @@ def _load_all_sources(*, db_path: Path | None = None) -> dict[str, SourceResult]
         "proposals": _read_json_file(nx._lager(), expected_type=dict),
         "eventbus": _read_eventbus(resolved_db),
         "inbox_items": _read_inbox_items(resolved_db),
+        "reviews": _read_reviews(resolved_db),
     }
 
 
@@ -976,11 +1009,94 @@ def _build_participants_and_activity(
     return participants, per_participant
 
 
+# --------------------------------------------------------------------------- reviews & quota
+
+
+def _review_bucket(rows: list[dict[str, Any]]) -> dict[str, Any]:
+    from core.services import nexus_review_store as rs
+
+    by_status = {st: sum(1 for r in rows if r["status"] == st) for st in rs.STATUSES}
+    by_decision = {d: sum(1 for r in rows if r["status"] == "decided" and r["decision"] == d) for d in rs.DECISIONS}
+    decided = by_status["decided"]
+    # "decided" with a decision outside the §19 domain is surfaced, never folded into a known outcome
+    other = decided - sum(by_decision.values())
+    return {
+        "total": len(rows), "by_status": by_status, "by_decision": by_decision,
+        "decided_outside_domain": other,
+        "open": by_status["requested"] + by_status["claimed"],
+        "accepted": by_decision["accepted"],
+        # insufficient_evidence/blocked mean "reviewer could not decide" — never counted as approval
+        "not_decided_by_reviewer": by_decision["insufficient_evidence"] + by_decision["blocked"],
+    }
+
+
+def _build_reviews_view(sources: dict[str, SourceResult], *, principal_filter: str, limit: int) -> dict[str, Any]:
+    src = sources["reviews"]
+    if not src.ok:
+        return {"source_status": src.status, "reason": src.detail or "reviews_source_unavailable",
+                "totals": UNKNOWN, "by_principal": UNKNOWN, "recent": UNKNOWN}
+    rows = [r for r in src.data if not principal_filter or r["principal_id"] == principal_filter]
+    pids = sorted({r["principal_id"] for r in rows})
+    return {
+        "source_status": "ok", "source": "nexus_review_store (table nexus_reviews)",
+        "totals": _review_bucket(rows),
+        "by_principal": {p: _review_bucket([r for r in rows if r["principal_id"] == p]) for p in pids},
+        "recent": [{k: r[k] for k in ("review_id", "principal_id", "requested_by", "target_kind", "target_ref",
+                                      "status", "decision", "created_at", "decided_at")} for r in rows[:limit]],
+    }
+
+
+def _build_quota_view(*, include: bool) -> dict[str, Any]:
+    """Plan quota per external AI backend, reusing ``dispatch_quota.quota_advisory``.
+
+    Opt-in because quota_advisory may do network/CLI I/O (Claude usage API, ``agy usage``, Codex
+    rollout files). A backend that cannot be measured is ``status: missing`` with the reason — never 0 %.
+    """
+    if not include:
+        return {"status": "not_requested", "reason": "snapshot(include_quota=False): quota reads may do network/CLI I/O",
+                "backends": UNKNOWN}
+    from core.services import dispatch_quota
+
+    backends: dict[str, Any] = {}
+    for name in ("claude", "codex", "agy"):
+        try:
+            adv = dispatch_quota.quota_advisory(name)
+        except Exception as exc:  # noqa: BLE001 — a failing probe is reported as missing, never as 0 %
+            backends[name] = {"status": "missing", "reason": f"probe_error:{type(exc).__name__}", "windows": UNKNOWN}
+            continue
+        if adv.get("measured"):
+            backends[name] = {"status": "ok", "source": "dispatch_quota.quota_advisory", "windows": adv.get("windows"),
+                              "observed_at": adv.get("observed_at"), "stale_hours": adv.get("stale_hours")}
+        else:
+            backends[name] = {"status": "missing", "reason": _sanitize_text(adv.get("reason") or "unmeasured"),
+                              "windows": UNKNOWN, "stale_hours": adv.get("stale_hours")}
+    # Ollama: own usage meter (api key required); None means unavailable, not zero
+    try:
+        from core.services import ollama_usage
+
+        ref = ollama_usage.kvote_reference()
+    except Exception as exc:  # noqa: BLE001
+        ref, err = None, type(exc).__name__
+    else:
+        err = ""
+    if ref is None:
+        backends["ollama"] = {"status": "missing", "reason": f"probe_error:{err}" if err else "usage_endpoint_unavailable_or_no_key",
+                              "usage": UNKNOWN}
+    else:
+        backends["ollama"] = {"status": "ok", "source": "ollama_usage.kvote_reference",
+                              "usage": {k: ref.get(k) for k in ("range", "fra", "til", "kald", "usage_usd", "input_tokens",
+                                                                "cached_input_tokens", "output_tokens")},
+                              "plan_percent": UNKNOWN,
+                              "plan_percent_reason": "Ollama usage endpoint exposes usage, not a plan-limit percentage."}
+    return {"status": "ok", "backends": backends}
+
+
 # --------------------------------------------------------------------------- public snapshot
 
 
 def snapshot(
-    *, correlation_id: str = "", principal_id: str = "", limit: int = 20, now: float | None = None, db_path: Path | None = None
+    *, correlation_id: str = "", principal_id: str = "", limit: int = 20, now: float | None = None, db_path: Path | None = None,
+    include_quota: bool = False,
 ) -> dict[str, Any]:
     """Build the complete read-only Nexus observability projection from existing stores."""
     ts = time.time() if now is None else float(now)
@@ -996,6 +1112,10 @@ def snapshot(
     events_view, errors_view = _build_events_and_errors(sources, now=ts, principal_filter=pfilter, limit=bounded)
     denials_view = _build_mandate_denials(sources, known_principals, principal_filter=pfilter, limit=bounded)
     correlations_view = _build_correlations_summary(sources, now=ts, principal_filter=pfilter, limit=bounded)
+    reviews_view = _build_reviews_view(sources, principal_filter=pfilter, limit=bounded)
+    for pid, entry in per_participant.items():
+        by_p = reviews_view["by_principal"] if isinstance(reviews_view["by_principal"], dict) else None
+        entry["reviews"] = UNKNOWN if by_p is None else by_p.get(pid, _review_bucket([]))
     unavailable = sorted(n for n, s in sources.items() if s.status in ("missing", "unreadable"))
 
     out: dict[str, Any] = {
@@ -1005,6 +1125,7 @@ def snapshot(
         "participants": participants, "subscriptions": subs_view, "events": events_view,
         "correlations": correlations_view, "mandate_denials": denials_view, "delivery_errors": errors_view,
         "per_participant": per_participant,
+        "reviews": reviews_view, "quota": _build_quota_view(include=include_quota),
         "epistemic_summary": {
             "stage_order": list(STAGE_ORDER),
             "measured_from_existing_stores": [
@@ -1024,6 +1145,8 @@ def snapshot(
                 "direct peer wake latency (accepted_to_answered is an upper bound only)",
                 "live transport presence (HTTP/webhook has no persistent socket)",
                 "external peer compute/token cost",
+                "quota windows for a backend whose probe fails (status: missing, never 0 %)",
+                "review rationale text is intentionally not projected",
                 *([f"unavailable_sources:{','.join(unavailable)}"] if unavailable else []),
             ],
         },

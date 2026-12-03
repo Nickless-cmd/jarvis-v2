@@ -516,3 +516,46 @@ def test_corrupt_side_task_store_reports_unreadable_not_empty(isolated_stores):
     assert ops_inbox.OPERATIONS["tasks.search"].load(m_alpha, {})["code"] == "TASK_UNREADABLE"
     assert ops_inbox.OPERATIONS["task.read"].load(m_alpha, {"side_task_id": "side-123"})["code"] == "TASK_UNREADABLE"
     assert ops_inbox.OPERATIONS["task.history"].load(m_alpha, {"side_task_id": "side-123"})["code"] == "TASK_UNREADABLE"
+
+
+# ── resumption after interruption: cursor + unacknowledged filter ────────
+def test_inbox_list_resumes_from_cursor_without_gaps_or_foreign_rows(isolated_stores):
+    ids = [_post_msg("external:alpha", summary=f"A{i}", idempotency_key=f"r-{i}", now=100.0 + i)["message_id"]
+           for i in range(5)]
+    _post_msg("external:beta", summary="B", idempotency_key="rb", now=102.5)
+    m = _mandate("external:alpha", "nexus.inbox.read", "nexus.inbox.ack")
+    from core.services import nexus_ops_inbox as ops
+
+    seen: list[str] = []
+    cursor = "0|"
+    for _ in range(5):
+        out = ops.list_messages(m, {"after": cursor, "limit": 2})
+        assert out["status"] == "ok", out
+        seen += [r["message_id"] for r in out["messages"]]
+        cursor = out["next_cursor"]
+        if not out["has_more"]:
+            break
+    assert seen == ids  # oldest first, complete, no beta row
+
+    # Interrupted after 2 messages: resuming from the stored cursor yields exactly the rest.
+    first = ops.list_messages(m, {"after": "0|", "limit": 2})
+    rest = ops.list_messages(m, {"after": first["next_cursor"], "limit": 10})
+    assert [r["message_id"] for r in rest["messages"]] == ids[2:]
+    assert rest["has_more"] is False
+    # Nothing new: cursor is stable.
+    again = ops.list_messages(m, {"after": rest["next_cursor"]})
+    assert again["messages"] == [] and again["next_cursor"] == rest["next_cursor"]
+
+
+def test_inbox_list_unacknowledged_filter_and_bad_cursor(isolated_stores):
+    from core.services import nexus_ops_inbox as ops
+
+    a = _post_msg("external:alpha", summary="one", idempotency_key="u-1", now=10.0)["message_id"]
+    b = _post_msg("external:alpha", summary="two", idempotency_key="u-2", now=11.0)["message_id"]
+    m = _mandate("external:alpha", "nexus.inbox.read", "nexus.inbox.ack")
+    assert ops.acknowledge(m, {"message_id": a})["status"] == "ok"
+    out = ops.list_messages(m, {"unacknowledged": True})
+    assert [r["message_id"] for r in out["messages"]] == [b]
+    assert "next_cursor" not in out  # default mode unchanged
+    for bad in ({"after": "garbage"}, {"after": "x|y"}, {"unacknowledged": "yes"}):
+        assert ops.list_messages(m, bad)["code"] == "INVALID_PARAMS"

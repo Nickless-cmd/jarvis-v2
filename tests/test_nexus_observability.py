@@ -558,3 +558,100 @@ def test_capability_gate_blocks_non_owners_and_allows_owner_on_nexus_observabili
     ):
         allowed, _res, ran = asyncio.run(_run(uid, role))
         assert allowed is False and ran is False, f"{uid!r}/{role!r} passed CapabilityGate"
+
+
+# --------------------------------------------------------------------------- 8. reviews + quota (activity/quota/review tracker)
+
+
+def _seed_reviews():
+    from core.services import nexus_review_store as rs
+
+    a = rs.create_review(principal_id="external:chatgpt", requested_by="jarvis", target_kind="commit", target_ref="abc123")
+    rs.claim_review("external:chatgpt", a["review_id"])
+    rs.decide_review("external:chatgpt", a["review_id"], "accepted", "ok")
+    b = rs.create_review(principal_id="external:chatgpt", requested_by="jarvis", target_kind="artifact", target_ref="art-1")
+    rs.claim_review("external:chatgpt", b["review_id"])
+    rs.decide_review("external:chatgpt", b["review_id"], "insufficient_evidence", "SECRET-RATIONALE")
+    rs.create_review(principal_id="external:chatgpt", requested_by="jarvis", target_kind="commit", target_ref="def456")
+    rs.create_review(principal_id="external:other", requested_by="jarvis", target_kind="commit", target_ref="zzz")
+    return a, b
+
+
+def test_reviews_are_projected_from_real_review_store_and_insufficient_evidence_is_not_approval(env):
+    _seed_reviews()
+    snap = nx_obs.snapshot()
+    rv = snap["reviews"]
+    assert rv["source_status"] == "ok"
+    t = rv["by_principal"]["external:chatgpt"]
+    assert t["total"] == 3 and t["open"] == 1 and t["accepted"] == 1
+    assert t["by_status"] == {"requested": 1, "claimed": 0, "decided": 2}
+    assert t["by_decision"]["insufficient_evidence"] == 1 and t["not_decided_by_reviewer"] == 1
+    assert rv["totals"]["total"] == 4
+    assert rv["by_principal"]["external:other"]["open"] == 1
+    assert "SECRET-RATIONALE" not in json.dumps(snap)  # rationale is never projected
+    assert snap["per_participant"]["external:chatgpt"]["reviews"]["accepted"] == 1
+
+
+def test_reviews_missing_table_is_missing_with_reason_not_zero_and_creates_no_table(env):
+    snap = nx_obs.snapshot()  # env DB has no nexus_reviews table
+    assert snap["reviews"]["source_status"] == "missing"
+    assert snap["reviews"]["totals"] == "unknown" and snap["reviews"]["reason"] == "nexus_reviews_table_missing"
+    conn = sqlite3.connect(env.db)
+    try:
+        names = {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+    finally:
+        conn.close()
+    assert "nexus_reviews" not in names  # read-only: projection must not create the store's table
+
+
+def test_reviews_missing_db_is_missing(tmp_path, monkeypatch):
+    snap = nx_obs.snapshot(db_path=tmp_path / "nope.db")
+    assert snap["reviews"]["source_status"] == "missing"
+
+
+def test_quota_not_requested_by_default_and_no_probe_is_called(env, monkeypatch):
+    from core.services import dispatch_quota
+
+    def boom(*a, **k):
+        raise AssertionError("quota probe must not run without include_quota")
+
+    monkeypatch.setattr(dispatch_quota, "quota_advisory", boom)
+    q = nx_obs.snapshot()["quota"]
+    assert q["status"] == "not_requested" and q["backends"] == "unknown"
+
+
+def test_quota_reuses_dispatch_quota_and_marks_unmeasurable_backends_missing(env, monkeypatch):
+    from core.services import dispatch_quota as dq
+    from core.services import ollama_usage
+
+    monkeypatch.setattr(dq, "claude_quota", lambda: dq.QuotaReading(
+        ok=True, backend="claude", observed_at="2026-12-04T00:00:00Z",
+        values={"five_hour_pct": 42.0, "five_hour_resets_at": "r1", "seven_day_pct": 77.0, "seven_day_resets_at": "r2"}))
+    monkeypatch.setattr(dq, "codex_quota", lambda: dq.QuotaReading(ok=False, backend="codex", error="ingen rollout-fil"))
+
+    def agy_fail():
+        raise RuntimeError("agy not installed")
+
+    monkeypatch.setattr(dq, "agy_quota", agy_fail)
+    monkeypatch.setattr(ollama_usage, "kvote_reference", lambda **k: None)
+
+    q = nx_obs.snapshot(include_quota=True)["quota"]
+    assert q["status"] == "ok"
+    claude = q["backends"]["claude"]
+    assert claude["status"] == "ok"
+    assert [(w["pct"], w["resets_at"]) for w in claude["windows"]] == [(42.0, "r1"), (77.0, "r2")]
+    assert q["backends"]["codex"] == {"status": "missing", "reason": "ingen rollout-fil", "windows": "unknown", "stale_hours": -1.0}
+    assert q["backends"]["agy"]["status"] == "missing" and q["backends"]["agy"]["reason"] == "probe_error:RuntimeError"
+    assert q["backends"]["ollama"]["status"] == "missing" and q["backends"]["ollama"]["usage"] == "unknown"
+
+
+def test_quota_ollama_usage_has_no_invented_plan_percent(env, monkeypatch):
+    from core.services import dispatch_quota as dq
+    from core.services import ollama_usage
+
+    for n in ("claude_quota", "codex_quota", "agy_quota"):
+        monkeypatch.setattr(dq, n, lambda: dq.QuotaReading(ok=False, backend="x", error="e"))
+    monkeypatch.setattr(ollama_usage, "kvote_reference", lambda **k: {"range": "30d", "kald": 5, "usage_usd": 1.5,
+                                                                       "input_tokens": 10, "output_tokens": 2, "buckets": []})
+    ol = nx_obs.snapshot(include_quota=True)["quota"]["backends"]["ollama"]
+    assert ol["status"] == "ok" and ol["usage"]["kald"] == 5 and ol["plan_percent"] == "unknown"

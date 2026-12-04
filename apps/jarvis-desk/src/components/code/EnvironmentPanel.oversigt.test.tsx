@@ -6,7 +6,7 @@ import { EnvironmentPanel } from './EnvironmentPanel'
 /**
  * Miljø er en OVERSIGTSKOLONNE (1:1 efter referencebillede 01, 02, 03, 09–12).
  *
- * Fem faste sektioner: Environment, Context (udfoldelig), Connectors (udfoldelig),
+ * Fem faste sektioner: Environment, Context (udfoldelig), Subagenter (udfoldelig),
  * Outputs (udfoldelig) og Background tasks (kompakt status).
  * Panelet ejer IKKE de øvrige paneler (Terminal, Ændringer, Browser, Filer, Baggrund).
  */
@@ -19,15 +19,6 @@ vi.mock('../../lib/api', () => ({
   }),
   apiFetch: vi.fn().mockResolvedValue({ wakeups: { pending: [], fired: [], consumed: [] } }),
   pingServer: vi.fn().mockResolvedValue(12),
-}))
-
-vi.mock('../../lib/connectorsApi', () => ({
-  getConnectors: vi.fn().mockResolvedValue([
-    { id: 'gmail', name: 'Gmail', kind: 'oauth', connected: true, enabled: true, status: 'available', desc: 'Mail' },
-    { id: 'slack', name: 'Slack', kind: 'oauth', connected: false, enabled: false, status: 'available', desc: 'Chat' },
-  ]),
-  setEnabled: vi.fn().mockResolvedValue(undefined),
-  startConnect: vi.fn().mockResolvedValue('https://example.com/oauth'),
 }))
 
 vi.mock('../../lib/coworkApi', () => ({
@@ -128,14 +119,18 @@ describe('EnvironmentPanel — 1:1 oversigt', () => {
     expect(onCompact).toHaveBeenCalledTimes(1)
   })
 
-  it('viser kompakt connector-status og folder listen ud ved klik', async () => {
+  it('viser kørende subagenter med status-ikon når listen foldes ud', async () => {
     vis()
-    expect(await screen.findByText('1 to reconnect')).toBeInTheDocument()
+    // Foldet: kun de agenter der kræver opmærksomhed — den kørende og den
+    // fejlede. De to færdige tælles ikke med, for de er ikke nyt for nogen.
+    expect(await screen.findByText('2 aktive')).toBeInTheDocument()
 
-    await userEvent.click(screen.getByRole('button', { name: /Connectors/i }))
-    expect(await screen.findByText('Gmail')).toBeInTheDocument()
-    expect(screen.getByText('Slack')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Connect' })).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: /Subagenter/i }))
+    // Den fejlede agent findes KUN her — baggrundslisten viser kun de kørende,
+    // så teksten beviser at det er subagent-listen der åbnede.
+    expect(await screen.findByText('review')).toBeInTheDocument()
+    // Samme status-ikon-form som Tasks-rækken bruger.
+    expect(document.querySelectorAll('.miljoe-task-status').length).toBeGreaterThan(0)
   })
 
   it('viser læsbare filnavne i Outputs uden at lange interne stier dominerer', async () => {

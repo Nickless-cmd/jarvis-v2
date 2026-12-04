@@ -7,7 +7,6 @@ import {
 import { BranchVaelger } from './BranchVaelger'
 import { WorkspaceVaelger } from './WorkspaceVaelger'
 import { apiFetch, getGitStatus, type GitStatus, type ApiConfig } from '../../lib/api'
-import { getConnectors, setEnabled, startConnect, type Connector } from '../../lib/connectorsApi'
 import { getKontekst, getReviewAendringer, type KontekstResume, type ReviewFil } from '../../lib/coworkApi'
 import { getKontraktOverblik, kontraktStop, type ContractAgentRow } from '../../lib/agentContractApi'
 import { listJobs, stopJob, varighed, type BackgroundJob } from '../../lib/jobsApi'
@@ -32,7 +31,6 @@ type SchedulingState = {
 }
 
 const SYNLIGE_OUTPUTS = 5
-const SYNLIGE_CONNECTORS = 3
 const SYNLIGE_KILDER = 4
 
 const I_GANG: string[] = [
@@ -111,7 +109,7 @@ function sessionFraRutine(rutine: Routine): string {
  * Fem faste sektioner i hierarkisk rækkefølge:
  *   1. Environment      — arbejdsmiljø, repo, sti, aktiv git-gren, reel forbindelsesstatus
  *   2. Context          — kompakt % + lille pille; udfoldelig fordeling + komprimering
- *   3. Connectors       — kompakt status sammenfoldet; udfoldelig liste med handlinger
+ *   3. Subagenter       — kompakt status sammenfoldet; udfoldelig liste af kørende agenter
  *   4. Outputs          — genererede/ændrede filer med ikoner og læsbare filnavne
  *   5. Background tasks — kompakt status over aktive rutiner/jobs + færdige/fejlede
  *
@@ -135,37 +133,58 @@ function alderKort(iso: string): string {
   return t < 24 ? `${t}t` : `${Math.floor(t / 24)}d`
 }
 
-/** Status-ikon i Tasks-raekken (Bjoern 4/12-2026): «tasks istedet for badge hvor
- *  der staar aaben saa et icon der skifter efter state aaben -> igang/pauset ->
- *  fardig med farver. hvid som nu naar der ingen ting sker».
+/** De seks ikon-tilstande. Sideopgaver OG subagenter mapper ind i de samme,
+ *  saa en raekke laeses ens uanset hvilken liste den staar i (Bjoern 4/12-2026:
+ *  «state ikon lige som tasks sectionen»).
  *
  *  Farven BAERER tilstanden, saa en raekke kan laeses uden at laese et ord:
  *  hvid = intet sker, accent = igang, rav = pauset, roed = blokeret/fejlet,
  *  groen = faerdig. Det laesbare ord bliver som `title`/`aria-label`, saa
  *  farven ikke er den eneste baerer af informationen. */
-function TaskStatusIkon({ status }: { status: SideTask['status'] }) {
+type StatusTilstand = 'aaben' | 'igang' | 'pauset' | 'fejl' | 'faerdig' | 'afvist'
+
+function StatusIkon({ tilstand, tekst }: { tilstand: StatusTilstand; tekst: string }) {
   const ikon = (() => {
-    switch (status) {
-      case 'queued':
-      case 'activated':
-      case 'running': return <LoaderCircle size={12} className="is-igang" />
-      case 'paused': return <CirclePause size={12} className="is-pauset" />
-      case 'blocked':
-      case 'failed': return <CircleAlert size={12} className="is-fejl" />
-      case 'completed': return <CircleCheck size={12} className="is-faerdig" />
-      case 'dismissed': return <CircleX size={12} className="is-afvist" />
+    switch (tilstand) {
+      case 'igang': return <LoaderCircle size={12} className="is-igang" />
+      case 'pauset': return <CirclePause size={12} className="is-pauset" />
+      case 'fejl': return <CircleAlert size={12} className="is-fejl" />
+      case 'faerdig': return <CircleCheck size={12} className="is-faerdig" />
+      case 'afvist': return <CircleX size={12} className="is-afvist" />
       default: return <Circle size={12} className="is-aaben" />
     }
   })()
   return (
-    <span
-      className="miljoe-task-status"
-      title={taskStatusTekst(status)}
-      aria-label={taskStatusTekst(status)}
-    >
+    <span className="miljoe-task-status" title={tekst} aria-label={tekst}>
       {ikon}
     </span>
   )
+}
+
+const TASK_TILSTAND: Record<SideTask['status'], StatusTilstand> = {
+  pending: 'aaben', queued: 'igang', activated: 'igang', running: 'igang',
+  paused: 'pauset', blocked: 'fejl', failed: 'fejl',
+  completed: 'faerdig', dismissed: 'afvist',
+}
+
+function TaskStatusIkon({ status }: { status: SideTask['status'] }) {
+  return <StatusIkon tilstand={TASK_TILSTAND[status] ?? 'aaben'} tekst={taskStatusTekst(status)} />
+}
+
+/** En subagents `bucket` er allerede normaliseret af kontrakten, saa den mappes
+ *  direkte ind i de samme ikoner som Tasks bruger. */
+function AgentStatusIkon({ status }: { status: string }) {
+  const tilstand: StatusTilstand =
+    I_GANG.includes(status) ? 'igang'
+      : status === 'done' ? 'faerdig'
+        : status === 'failed' || status === 'timed_out' ? 'fejl'
+          : 'aaben'
+  const tekst =
+    tilstand === 'igang' ? 'koerer'
+      : tilstand === 'faerdig' ? 'faerdig'
+        : tilstand === 'fejl' ? 'fejlet'
+          : status || 'aaben'
+  return <StatusIkon tilstand={tilstand} tekst={tekst} />
 }
 
 /** 3-punkt-menu i enden af en Tasks-raekke (Bjoern 4/12-2026): «i enden af tasks
@@ -276,7 +295,6 @@ export function EnvironmentPanel({
   onClose?: () => void
 }) {
   const [git, setGit] = useState<GitStatus | null>(null)
-  const [connectors, setConnectors] = useState<Connector[]>([])
   const [filer, setFiler] = useState<ReviewFil[]>([])
   const [wakeups, setWakeups] = useState<Wakeup[]>([])
   const [rutiner, setRutiner] = useState<Routine[]>([])
@@ -296,15 +314,18 @@ export function EnvironmentPanel({
   // Sektionernes foldetilstand (matcher billede-01 som standard:
   // Context sammenfoldet, Connectors sammenfoldet, Outputs udfoldet).
   const [contextOpen, setContextOpen] = useState(false)
-  const [connectorsOpen, setConnectorsOpen] = useState(false)
+  /** Subagenter er sammenfoldet som standard — de fylder kun naar nogen
+   *  faktisk arbejder, og den foldede linje viser antallet. */
+  const [subAgenterOpen, setSubAgenterOpen] = useState(false)
   /** Tasks er UDFOLDET som standard: en foldet sektion skjuler netop det
    *  vi flyttede dem ud af chatten for at gøre synligt (4/12-2026). */
   const [tasksOpen, setTasksOpen] = useState(true)
-  const [showAllConnectors, setShowAllConnectors] = useState(false)
+  /** Hvilken baggrundsrække der har et stop i gang — knappen lukkes mens
+   *  kaldet kører, så et dobbeltklik ikke sender to stop. */
+  const [busyId, setBusyId] = useState('')
   const [outputsOpen, setOutputsOpen] = useState(true)
   const [ctxSubOpen, setCtxSubOpen] = useState<Record<string, boolean>>({})
   const [wsPopoverOpen, setWsPopoverOpen] = useState(false)
-  const [busyId, setBusyId] = useState('')
   const wsPopRef = useRef<HTMLDivElement>(null)
 
   // Reel forbindelsesstatus (bruger Jarvis' eksisterende pingServer via useConnection).
@@ -339,17 +360,6 @@ export function EnvironmentPanel({
     return () => { cancelled = true }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [kind, root, refreshKey, working, config?.apiBaseUrl, config?.authToken])
-
-  useEffect(() => {
-    if (!config) return
-    let cancelled = false
-    Promise.resolve()
-      .then(() => getConnectors(config))
-      .then((list) => { if (!cancelled) setConnectors(list) })
-      .catch(() => { if (!cancelled) setConnectors([]) })
-    return () => { cancelled = true }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [config?.apiBaseUrl, config?.authToken, refreshKey])
 
   useEffect(() => {
     if (!config) return
@@ -428,21 +438,6 @@ export function EnvironmentPanel({
   const msgPct = denom > 0 ? Math.min(100, (Math.max(0, kontekstTokens) / denom) * 100) : 0
   const overheadPct = denom > 0 ? Math.min(100 - msgPct, (Math.max(0, overheadTokens) / denom) * 100) : 0
 
-  // Connectors: sortér så forbundne kommer først, derefter tilgængelige OAuth.
-  const sortedConnectors = useMemo(() => {
-    return [...connectors].sort((a, b) => {
-      if (a.connected !== b.connected) return a.connected ? -1 : 1
-      return a.name.localeCompare(b.name)
-    })
-  }, [connectors])
-  const skalGenopret = useMemo(
-    () => connectors.filter((c) => !c.connected && c.status !== 'coming_soon').length,
-    [connectors],
-  )
-  const synligeConnectors = showAllConnectors
-    ? sortedConnectors
-    : sortedConnectors.slice(0, SYNLIGE_CONNECTORS)
-
   // Baggrundsstatus — samme optælling som JobsPanel.
   const kontraktIds = useMemo(() => new Set(agenter.map((a) => a.agent_id)), [agenter])
   const dedupJobs = useMemo(
@@ -452,6 +447,16 @@ export function EnvironmentPanel({
   const koerendeJobs = dedupJobs.filter((j) => j.status === 'running' || j.status === 'paused')
   const faerdigeJobs = dedupJobs.filter((j) => j.status !== 'running' && j.status !== 'paused')
   const aktiveAgenter = agenter.filter((r) => I_GANG.includes(r.bucket))
+  // Kørende subagenter — samme kilde som baggrundslisten, så de to aldrig kan
+  // vise hver sin sandhed om hvem der arbejder. Fejlede hænger med: en agent
+  // der ikke løste sin opgave skal kunne ses (samme dom som `agentSynlighed`).
+  const subAgenter = useMemo(
+    () => [
+      ...aktiveAgenter,
+      ...agenter.filter((a) => a.bucket === 'failed' || a.bucket === 'timed_out'),
+    ],
+    [aktiveAgenter, agenter],
+  )
   const faerdigeAgenter = agenter.filter((r) => r.bucket === 'done').length
   const fejledeAgenter = agenter.filter((r) => r.bucket === 'failed' || r.bucket === 'timed_out').length
   const fejledeJobs = faerdigeJobs.filter((j) => (typeof j.exit_code === 'number' && j.exit_code !== 0) || Boolean(j.error)).length
@@ -510,22 +515,6 @@ export function EnvironmentPanel({
   const repoDisplay = git?.repo && git.repo !== 'repo' ? git.repo : 'jarvis-v2'
   const pathDisplay = kind === 'workstation' ? root : (root === 'repo' ? '/media/projects' : root)
   const visteFiler = filer.slice(0, SYNLIGE_OUTPUTS)
-
-  const handleConnect = async (c: Connector) => {
-    if (!config) return
-    setBusyId(c.id)
-    try {
-      if (!c.connected) {
-        const url = await startConnect(config, c.id)
-        if (url) window.open(url, '_blank', 'noopener')
-      } else {
-        await setEnabled(config, c.id, !c.enabled)
-        const fresh = await getConnectors(config)
-        setConnectors(fresh)
-      }
-    } catch { /* fejl ignoreres stille i kompakt visning */ }
-    finally { setBusyId('') }
-  }
 
   return (
     <aside className="miljoe" aria-label="Miljø">
@@ -800,74 +789,44 @@ export function EnvironmentPanel({
 
       <div className="miljoe-skel" />
 
-      {/* ── 3. Connectors ── */}
+      {/* ── 3. Subagenter — kørende agenter med samme række-form som Tasks ──
+          Bjoern 4/12-2026: «connector i environment panelet skal beholde form og
+          funktion men laves om til subagenter og når den folde ud viser den så
+          kørende agenter osse med state ikon lige som tasks sectionen under».
+          Formen er derfor Tasks-rækkens egne klasser: samme status-ikon, samme
+          titel-felt, samme højre-meta. Kun indholdet er et andet. */}
       <section className="miljoe-sec">
         <button
           type="button"
           className="miljoe-sec-toggle"
-          aria-expanded={connectorsOpen}
-          onClick={() => setConnectorsOpen((o) => !o)}
+          aria-expanded={subAgenterOpen}
+          onClick={() => setSubAgenterOpen((o) => !o)}
         >
-          <span className="miljoe-navn">Connectors</span>
-          {!connectorsOpen && <ChevronRight size={13} className="miljoe-pil" aria-hidden="true" />}
-          {!connectorsOpen && (
+          <span className="miljoe-navn">Subagenter</span>
+          {!subAgenterOpen && <ChevronRight size={13} className="miljoe-pil" aria-hidden="true" />}
+          {!subAgenterOpen && (
             <span className="miljoe-vaerdi">
-              {connectors.length === 0
-                ? '—'
-                : skalGenopret > 0
-                  ? `${skalGenopret} to reconnect`
-                  : `${connectors.length} connected`}
+              {subAgenter.length === 0 ? '—' : `${subAgenter.length} aktiv${subAgenter.length === 1 ? '' : 'e'}`}
             </span>
           )}
         </button>
 
-        {connectorsOpen && (
-          <div className="miljoe-conn-body">
-            {sortedConnectors.length === 0 ? (
-              <div className="miljoe-muted miljoe-tom">Ingen connectors</div>
+        {subAgenterOpen && (
+          <div className="miljoe-task-body">
+            {subAgenter.length === 0 ? (
+              <div className="miljoe-muted miljoe-tom">Ingen kørende agenter</div>
             ) : (
-              <>
-                <ul className="miljoe-conn-list">
-                  {synligeConnectors.map((c) => (
-                    <li key={c.id} className="miljoe-conn-row">
-                      <span className={`miljoe-conn-badge${c.connected ? ' is-on' : ''}`} aria-hidden="true">
-                        {(c.name[0] || '?').toUpperCase()}
-                      </span>
-                      <span className="miljoe-conn-name" title={c.desc}>{c.name}</span>
-                      {!c.connected && c.status !== 'coming_soon' && c.kind === 'oauth' && (
-                        <button
-                          type="button"
-                          className="miljoe-conn-action"
-                          disabled={busyId === c.id}
-                          onClick={() => void handleConnect(c)}
-                        >
-                          Connect
-                        </button>
-                      )}
-                      {c.connected && (
-                        <button
-                          type="button"
-                          className="miljoe-conn-state"
-                          disabled={busyId === c.id}
-                          title={c.enabled ? 'Aktiv — klik for at slå fra' : 'Slået fra — klik for at aktivere'}
-                          onClick={() => void handleConnect(c)}
-                        >
-                          {c.enabled ? '' : 'Off'}
-                        </button>
-                      )}
-                    </li>
-                  ))}
-                </ul>
-                {sortedConnectors.length > SYNLIGE_CONNECTORS && (
-                  <button
-                    type="button"
-                    className="miljoe-show-more"
-                    onClick={() => setShowAllConnectors((v) => !v)}
-                  >
-                    {showAllConnectors ? 'Show less' : 'Show more'}
-                  </button>
-                )}
-              </>
+              <ul className="miljoe-task-list">
+                {subAgenter.map((a) => (
+                  <li key={a.agent_id} className="miljoe-task-row">
+                    <AgentStatusIkon status={a.bucket} />
+                    <span className="miljoe-task-title" title={a.goal || a.role}>
+                      {a.goal || a.role || a.agent_id}
+                    </span>
+                    <span className="miljoe-task-alder">{a.role}</span>
+                  </li>
+                ))}
+              </ul>
             )}
           </div>
         )}

@@ -4,7 +4,7 @@ import { render, screen, waitFor } from '@testing-library/react'
 /**
  * 1:1 reference-disciplin i Miljøpanelet (4/12-2026):
  * Miljøpanelet indeholder KUN de fem sektioner fra referencebillederne
- * (Environment, Context, Connectors, Outputs, Background tasks) og tilføjer
+ * (Environment, Context, Subagenter, Outputs, Background tasks) og tilføjer
  * ikke ekstra handlingsknapper som «Opret side-opgave» i bunden. Sideopgaver
  * håndteres i deres eget panel via menuen.
  */

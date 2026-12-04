@@ -108,8 +108,11 @@ _CORE_TOOL_GROUPS: list[tuple[str, list[str]]] = [
     # mode-liste eller her — saa de laa i «+ N flere vaerktoejer» og kunne kun
     # findes ved at soege efter et navn man ikke vidste fandtes. Et vaerktoej
     # der kraever at man kender det i forvejen, er ikke tilgaengeligt.
-    ("Syn & billeder", ["read_attachment", "openrouter_image",
-                        "openrouter_image_edit"]),
+    ("Syn & billeder", ["read_attachment", "nano_banana_image",
+                        "nano_banana_image_edit", "openrouter_image",
+                        "openrouter_image_edit", "veo_video_generate",
+                        "veo_video_status", "veo_video_cancel",
+                        "video_budget_status"]),
     # Eksterne vaerktoejer via MCP — ét vaerktoej, mange servere bagved.
     ("MCP (eksterne værktøjer)", ["mcp"]),
     ("Hukommelse", [

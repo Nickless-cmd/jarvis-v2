@@ -40,6 +40,7 @@ from . import mission_control_agents as _agents
 from . import mission_control_runtime_config as _runtime_config
 from . import mission_control_introspection as _introspection
 from . import mission_control_skills_hardening_lab as _skills_hardening_lab
+from . import mission_control_media as _media
 
 # Route-payload-cachen bor i mission_control_common (delt af alle undermoduler og
 # aldrig reloadet). Den lå tidligere i DENNE fil, som isolated_runtime-fixturen
@@ -61,6 +62,7 @@ _ROUTE_SUBMODULES = (
     _runtime_config,
     _introspection,
     _skills_hardening_lab,
+    _media,
 )
 
 for _submodule in _ROUTE_SUBMODULES:

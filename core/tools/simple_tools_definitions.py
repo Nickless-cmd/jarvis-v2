@@ -15,13 +15,18 @@ from typing import Any
 
 from core.tools.kommando_beskrivelse import BESKRIVELSE_PARAM, RUNDE_ETIKET_PARAM
 from core.tools.browser_tools import (BROWSER_TOOL_DEFINITIONS)
-from core.tools.comfyui_tools import (COMFYUI_TOOL_DEFINITIONS)
-from core.tools.pollinations_tools import (POLLINATIONS_TOOL_DEFINITIONS)
+from core.tools.media_tool_registry import (
+    COMFYUI_TOOL_DEFINITIONS,
+    MEDIA_TOOL_DEFINITIONS,
+    MERMAID_TOOL_DEFINITIONS,
+    NANO_BANANA_TOOL_DEFINITIONS,
+    OPENROUTER_IMAGE_TOOL_DEFINITIONS,
+    POLLINATIONS_TOOL_DEFINITIONS,
+    VEO_VIDEO_TOOL_DEFINITIONS,
+)
 from core.tools.graf_tools import (GRAF_TOOL_DEFINITIONS)
 from core.tools.surface_tools import (SURFACE_TOOL_DEFINITIONS)
 from core.tools.widget_tools import (WIDGET_TOOL_DEFINITIONS)
-from core.tools.openrouter_image_tools import (OPENROUTER_IMAGE_TOOL_DEFINITIONS)
-from core.tools.mermaid_tool import (MERMAID_TOOL_DEFINITIONS)
 from core.tools.hf_inference_tools import (HF_INFERENCE_TOOL_DEFINITIONS)
 from core.tools.mic_listen_tool import (MIC_LISTEN_TOOL_DEFINITIONS)
 from core.tools.screen_tool import (SCREEN_TOOL_DEFINITIONS)
@@ -3619,12 +3624,9 @@ TOOL_DEFINITIONS: list[dict[str, Any]] = [
     _SESSION_SEARCH_TOOL_DEF,
     # --- Browser tools (Playwright) ---
     *BROWSER_TOOL_DEFINITIONS,
-    *COMFYUI_TOOL_DEFINITIONS,
-    *POLLINATIONS_TOOL_DEFINITIONS,
+    *MEDIA_TOOL_DEFINITIONS,
     *GRAF_TOOL_DEFINITIONS,
     *WIDGET_TOOL_DEFINITIONS,
-    *OPENROUTER_IMAGE_TOOL_DEFINITIONS,
-    *MERMAID_TOOL_DEFINITIONS,
     *SURFACE_TOOL_DEFINITIONS,
     *HF_INFERENCE_TOOL_DEFINITIONS,
     *MIC_LISTEN_TOOL_DEFINITIONS,

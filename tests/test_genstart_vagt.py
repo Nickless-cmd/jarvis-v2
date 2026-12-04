@@ -1,0 +1,159 @@
+"""I code mode genstarter Jarvis kun sig selv udskudt (Bjørn 4/12-2026).
+
+Kommandoerne i den første tabel er dem han faktisk kørte fra synlige runs på
+CT105 3/12–4/12 (events `tool.completed`), forkortet men med samme form.
+"""
+from __future__ import annotations
+
+import pytest
+
+import core.tools.tool_call_observation as observation
+import core.services.tool_lifecycle_hooks as lifecycle
+from core.tools import genstart_vagt as vagt
+from core.tools.owner_approval import ejer_godkendt_kald
+from core.tools.tool_execution_gateway import execute_force_tool_call, execute_tool_call
+from core.tools.tool_scoping import reset_tool_scope, set_tool_scope
+
+
+@pytest.fixture
+def scope():
+    tokens = []
+
+    def saet(navn: str) -> None:
+        tokens.append(set_tool_scope(navn))
+
+    yield saet
+    for t in reversed(tokens):
+        reset_tool_scope(t)
+
+
+@pytest.mark.parametrize("cmd", [
+    "sudo systemctl restart jarvis-runtime",
+    "cd /media/projects/jarvis-v2 && sudo systemctl restart jarvis-runtime.service && sleep 4",
+    "sudo systemd-run --on-active=90 --unit=jarvis-deploy-autonomy systemctl restart jarvis-api",
+    "sudo setsid bash -c 'sleep 100; systemctl restart jarvis-api.service' >/dev/null 2>&1 &",
+    "echo x\nsudo systemctl restart jarvis-runtime\nsleep 100",
+    "systemctl stop jarvis-api",
+    "sudo -n systemctl try-restart jarvis-runtime",
+    "systemctl kill jarvis-api",
+    "service jarvis-api restart",
+    "pkill -f uvicorn",
+    "killall jarvis-runtime",
+    "kill $(systemctl show -p MainPID --value jarvis-api)",
+])
+def test_genstarter_genkendes(cmd):
+    assert vagt.er_jarvis_genstart(cmd) is True
+
+
+@pytest.mark.parametrize("cmd", [
+    "systemctl show jarvis-runtime.service -p MainPID -p ExecMainStartTimestamp --no-pager",
+    "systemctl show jarvis-runtime -p MainPID -p NRestarts",
+    "systemctl is-active jarvis-api",
+    "systemctl status jarvis-api --no-pager | grep -i stop",
+    "systemctl show jarvis-api; echo restart",
+    "systemctl daemon-reload; echo stop jarvis-api",
+    "systemctl daemon-reload && kill %1 && echo jarvis-api",
+    "journalctl -u jarvis-runtime --since -10min | grep restart",
+    "pgrep -af deferred_restart.py",
+    "systemctl restart nginx",
+    "echo restart jarvis-api",
+    "",
+])
+def test_andet_genkendes_ikke(cmd):
+    assert vagt.er_jarvis_genstart(cmd) is False
+
+
+def _blokeret(grund: str, forslag: dict) -> dict:
+    return {"status": "gate_blocked", "gate": "genstart_kun_udskudt",
+            "error": f"{grund}. {vagt.RAAD}", "remedy": vagt.RAAD,
+            "brug_i_stedet": forslag}
+
+
+_SHELL = "genstart af jarvis-api/jarvis-runtime via shell er lukket i code mode"
+_SELF = "restart_self uden defer_until_idle er lukket i code mode"
+_UDSKUDT = {"tool": "restart_self", "arguments": {"defer_until_idle": True}}
+
+
+@pytest.mark.parametrize("navn, args, forventet", [
+    ("bash", {"command": "sudo systemctl restart jarvis-api"}, _blokeret(_SHELL, _UDSKUDT)),
+    ("bash_session_run", {"session_id": "s", "command": "systemctl restart jarvis-runtime"},
+     _blokeret(_SHELL, _UDSKUDT)),
+    ("restart_self", {}, _blokeret(_SELF, _UDSKUDT)),
+    ("restart_self", {"force": True}, _blokeret(_SELF, _UDSKUDT)),
+    ("restart_self", {"services": ["jarvis-api"], "defer_until_idle": False},
+     _blokeret(_SELF, {"tool": "restart_self",
+                       "arguments": {"defer_until_idle": True, "services": ["jarvis-api"]}})),
+    ("restart_self", {"defer_until_idle": True}, None),
+    ("restart_self", {"defer_until_idle": True, "force": True}, None),
+    ("bash", {"command": "systemctl show jarvis-api"}, None),
+    # Operator-shellen kører på Bjørns maskine, ikke i containeren.
+    ("operator_bash", {"command": "sudo systemctl restart jarvis-api"}, None),
+    ("read_file", {"path": "/x"}, None),
+])
+def test_afvisning_i_code_mode(scope, navn, args, forventet):
+    scope("code")
+    assert vagt.afvisning(navn, args) == forventet
+
+
+@pytest.mark.parametrize("scope_navn", ["chat", "", "autonomous"])
+def test_kun_code_mode(scope, scope_navn):
+    scope(scope_navn)
+    assert (vagt.afvisning("restart_self", {}),
+            vagt.afvisning("bash", {"command": "systemctl restart jarvis-api"})) == (None, None)
+
+
+def test_bjoerns_godkendte_kort_gaar_igennem(scope):
+    scope("code")
+    with ejer_godkendt_kald():
+        assert (vagt.afvisning("restart_self", {}),
+                vagt.afvisning("bash", {"command": "systemctl restart jarvis-api"})) == (None, None)
+
+
+# ── Gatewayen: vagten står FØR værktøjet kører ─────────────────────────────
+
+
+@pytest.fixture
+def gateway(monkeypatch):
+    kald = {"udfoert": [], "observeret": []}
+    monkeypatch.setattr(observation, "observe_tool_call",
+                        lambda n, a, r: kald["observeret"].append((n, r.get("status"))))
+    monkeypatch.setattr(lifecycle, "execute_with_hooks", lambda n, a, ex: ex())
+    return kald
+
+
+@pytest.mark.parametrize("gw", [execute_tool_call, execute_force_tool_call])
+def test_gateway_koerer_ikke_et_blokeret_kald(scope, gateway, gw):
+    scope("code")
+
+    def udfoer():
+        gateway["udfoert"].append("restart_self")
+        return {"status": "ok"}
+
+    svar = gw("restart_self", {}, execute=udfoer, internal=False)
+    assert (svar["status"], svar["gate"], gateway["udfoert"]) == (
+        "gate_blocked", "genstart_kun_udskudt", [])
+
+
+@pytest.mark.parametrize("gw", [execute_tool_call, execute_force_tool_call])
+def test_gateway_koerer_det_udskudte_kald(scope, gateway, gw):
+    scope("code")
+    svar = gw("restart_self", {"defer_until_idle": True},
+              execute=lambda: {"status": "ok", "deferred": True}, internal=False)
+    assert svar == {"status": "ok", "deferred": True}
+
+
+def test_systemets_interne_kald_roeres_ikke(scope, gateway):
+    scope("code")
+    svar = execute_tool_call("restart_self", {}, execute=lambda: {"status": "ok"},
+                             internal=True)
+    assert svar == {"status": "ok"}
+
+
+def test_ende_til_ende_gennem_rigtig_bash(scope):
+    """Uden vagten svarer bash `approval_needed` (mutationsklassen) — aldrig
+    `gate_blocked`. Kommandoen er harmløs også hvis den skulle køre."""
+    import core.tools.simple_tools as st
+    scope("code")
+    svar = st.execute_tool("bash", {
+        "command": "systemctl --user restart jarvis-api-test-findes-ikke"})
+    assert (svar["status"], svar.get("gate")) == ("gate_blocked", "genstart_kun_udskudt"), svar

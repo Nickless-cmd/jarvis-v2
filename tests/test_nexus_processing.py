@@ -135,3 +135,114 @@ def test_en_retry_efter_crash_er_en_faerdiggoerelse_ikke_en_dublet() -> None:
     # Leveret = alt der ikke er UNFINISHED
     for status in ("pending", "processed"):
         assert status not in unfinished
+
+
+# ── den døde lukke-vej (4/12-2026) ─────────────────────────────────────────
+#
+# `noter_behandlet` fandtes, virkede og havde nul produktionskald. Målt: 13 af
+# 22 poster til `jarvis` stod `pending`, tolv af dem `answer`-kvitteringer der
+# ikke åbnede noget. `classify_inbound` kaldte dem «ordinary: handled at the
+# next natural turn» — en formodning, ikke en mekanisme.
+
+
+def _post(**felter):
+    """En post med de felter lukke-vejen læser. Resten er ikke relevant."""
+    grund = {
+        "processing_status": "pending",
+        "recipient_principal": "jarvis",
+        "sender_principal": "external:chatgpt",
+        "message_type": "answer",
+        "summary": "kvittering",
+    }
+    grund.update(felter)
+    return grund
+
+
+def test_forpligtelsesfri_kvittering_lukkes_med_bevis(store) -> None:
+    """En `answer` er svaret på noget jeg spurgte om — den har intet udestående."""
+    import json
+
+    store.write_text(json.dumps({"nxm_svar": _post(message_id="nxm_svar")}))
+
+    res = nexus_attention.afslut_forpligtelsesfrie()
+
+    assert res["status"] == "ok"
+    assert res["lukket"] == 1
+    row = json.loads(store.read_text())["nxm_svar"]
+    assert row["processing_status"] == "processed"
+    assert row["processed_at"]
+    assert "forpligtelsesfri" in row["processed_evidence"]
+
+
+@pytest.mark.parametrize("typ", ["question", "followup", "finding", "proposal", "task_request"])
+def test_forpligtelsesfulde_typer_lukkes_ikke(store, typ) -> None:
+    """De åbner noget. At lukke dem ville være at svare uden at svare."""
+    import json
+
+    store.write_text(json.dumps({"nxm_x": _post(message_id="nxm_x", message_type=typ)}))
+
+    res = nexus_attention.afslut_forpligtelsesfrie()
+
+    assert res["lukket"] == 0
+    assert json.loads(store.read_text())["nxm_x"]["processing_status"] == "pending"
+
+
+def test_lukke_vejen_roerer_ikke_andres_poster(store) -> None:
+    """En peer-til-peer-besked er ikke min at lukke."""
+    import json
+
+    store.write_text(json.dumps({
+        "nxm_min": _post(message_id="nxm_min"),
+        "nxm_anden": _post(message_id="nxm_anden", recipient_principal="external:claude"),
+    }))
+
+    res = nexus_attention.afslut_forpligtelsesfrie()
+
+    assert res["lukket"] == 1
+    data = json.loads(store.read_text())
+    assert data["nxm_min"]["processing_status"] == "processed"
+    assert data["nxm_anden"]["processing_status"] == "pending"
+
+
+def test_lukke_vejen_er_idempotent(store) -> None:
+    """Anden kørsel må ikke lukke noget igen — posten er allerede terminal."""
+    import json
+
+    store.write_text(json.dumps({"nxm_svar": _post(message_id="nxm_svar")}))
+
+    assert nexus_attention.afslut_forpligtelsesfrie()["lukket"] == 1
+    assert nexus_attention.afslut_forpligtelsesfrie()["lukket"] == 0
+
+
+def test_torr_koersel_skriver_intet_men_ser_de_samme(store) -> None:
+    """Tør-kørslen skal forudsige den rigtige kørsel, ikke måle noget andet."""
+    import json
+
+    store.write_text(json.dumps({
+        "nxm_svar": _post(message_id="nxm_svar"),
+        "nxm_spoergsmaal": _post(message_id="nxm_spoergsmaal", message_type="question"),
+    }))
+    foer = store.read_text()
+
+    res = nexus_attention.afslut_forpligtelsesfrie(torr_koersel=True)
+
+    assert res["torr_koersel"] is True
+    assert res["lukket"] == 0
+    assert [kid for kid, _ in res["kandidater"]] == ["nxm_svar"]
+    assert store.read_text() == foer, "tør-kørsel må ikke skrive"
+
+
+def test_lukke_vejen_har_et_kaldested_i_vaekkerens_poll() -> None:
+    """En lukke-vej uden kaldested er præcis den døde vej den erstatter.
+
+    Vagten er kodeinspektion, ikke en kørsel: den beviser at kaldedelen står i
+    `vaek_paa_aabne_poster`, hvor gaten allerede kører. Uden den ville en
+    fremtidig refaktor kunne fjerne kaldet og genskabe hullet uden at nogen
+    test blev rød.
+    """
+    import inspect
+
+    from core.services import inbox_idle_waker
+
+    kilde = inspect.getsource(inbox_idle_waker.vaek_paa_aabne_poster)
+    assert "afslut_forpligtelsesfrie" in kilde

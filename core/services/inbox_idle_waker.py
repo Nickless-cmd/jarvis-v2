@@ -731,6 +731,17 @@ def vaek_paa_aabne_poster(*, bruger_id: str) -> dict[str, Any]:
         nexus_response_gate.reconcile()
     except Exception as exc:  # noqa: BLE001
         logger.warning("inbox_idle_waker: response-gate reconcile fejlede: %s", exc)
+    # DEN DØDE LUKKE-VEJ (4/12-2026). `nexus_attention.noter_behandlet` fandtes
+    # og virkede, men havde nul produktionskald — så poster der ikke blev
+    # besvaret forlod aldrig `pending`, og `processed_evidence` var `None` på
+    # alle 32 poster der havde `processed_at`. Lukningen får sit kaldested her,
+    # i samme poll som gaten, så den ikke afhænger af at nogen husker den.
+    try:
+        from core.services import nexus_attention
+
+        nexus_attention.afslut_forpligtelsesfrie()
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("inbox_idle_waker: kunne ikke afslutte forpligtelsesfrie poster: %s", exc)
     try:
         poster = kandidater(bruger_id)
     except Exception as exc:  # noqa: BLE001

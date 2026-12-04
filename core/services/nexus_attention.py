@@ -79,6 +79,26 @@ INDHOLDS_TYPER: Final[frozenset[str]] = frozenset(
     {"finding", "proposal", "observation", "task_request"}
 )
 
+#: Beskedtyper der per definition IKKE åbner en forpligtelse.
+#:
+#: Den tredje klasse, og den der manglede (målt 4/12-2026). `INDHOLDS_TYPER`
+#: er «nyt indhold, må vække»; `VÆKNINGS_TYPER` er «kræver svar». Denne er
+#: «der er intet udestående i den» — og uden den kunne posten hverken vække
+#: eller lukke, så den lå i `pending` for evigt.
+#:
+#: Målt: 13 af 22 poster til `jarvis` stod `pending`; tolv af dem var
+#: `answer`-kvitteringer. `classify_inbound` kaldte dem «ordinary: handled at
+#: the next natural turn» — en formodning, ikke en mekanisme. Der findes intet
+#: der sikrer at det træk kommer.
+#:
+#: Grænsen er typen, ikke prioriteten. En `answer` ER svaret på noget jeg
+#: spurgte om; der er ingen anmodning i den. `followup` er bevidst IKKE med:
+#: den kan betyde «du svarede ikke», og det er en forpligtelse der skal
+#: besvares, ikke lukkes.
+FORPLIGTELSESFRIE_TYPER: Final[frozenset[str]] = frozenset(
+    {"answer", "ack", "comment", "kvittering"}
+)
+
 #: Mærkningen der gør eksternt indhold læsbart som data. Teksten er den SAMME
 #: som `nexus_inbox._description` skriver — testen
 #: `test_beskrivelsen_maerker_indholdet_som_data` låser at de ikke driver fra
@@ -274,28 +294,18 @@ def noter_behandlet(kilde_id: str, *, bevis: str = "") -> bool:
     if not kid:
         return False
     try:
-        import logging
-        import time
-
         from core.runtime import state_store
         from core.services import nexus_inbox
 
-        nu = time.strftime("%Y-%m-%dT%H:%M:%S+00:00", time.gmtime())
         with state_store.med_laas(nexus_inbox.STORE):
             data = nexus_inbox._load()
             record = data.get(kid)
             if not isinstance(record, dict):
                 return False
-            record["processing_status"] = "processed"
-            record["processed_at"] = nu
-            if bevis:
-                record["processed_evidence"] = str(bevis)[:200]
+            _saet_behandlet(record, bevis)
             data[kid] = record
             nexus_inbox._save(data)
-        nexus_inbox._publish(
-            "nexus.message_processed",
-            {"message_id": kid, "principal_id": "jarvis", "evidence": str(bevis or "")[:200]},
-        )
+        _publicer_behandlet(kid, bevis)
         return True
     except Exception as exc:  # noqa: BLE001 — en fejlet bogfoering maa ikke vaelte kalderen
         import logging
@@ -305,10 +315,119 @@ def noter_behandlet(kilde_id: str, *, bevis: str = "") -> bool:
         return False
 
 
+def _saet_behandlet(record: dict[str, Any], bevis: str) -> None:
+    """Sæt de tre felter der udgør den terminale tilstand. Mutér, gem ikke."""
+    import time
+
+    record["processing_status"] = "processed"
+    record["processed_at"] = time.strftime("%Y-%m-%dT%H:%M:%S+00:00", time.gmtime())
+    if bevis:
+        record["processed_evidence"] = str(bevis)[:200]
+
+
+def _publicer_behandlet(kid: str, bevis: str) -> None:
+    """Udgiv kvitteringen. En fejlet udgivelse må ikke vælte bogføringen."""
+    try:
+        from core.services import nexus_inbox
+
+        nexus_inbox._publish(
+            "nexus.message_processed",
+            {"message_id": kid, "principal_id": "jarvis", "evidence": str(bevis or "")[:200]},
+        )
+    except Exception as exc:  # noqa: BLE001 — posten ER lukket; kun signalet fejlede
+        import logging
+
+        logging.getLogger(__name__).warning(
+            "nexus_attention: kunne ikke udgive behandlet-signal for %s: %s", kid, exc)
+
+
+def _forpligtelsesfrie_kandidater(data: dict[str, Any]) -> list[tuple[str, str]]:
+    """De poster der er min, venter, og hvis type ikke åbner noget.
+
+    Ren funktion over et allerede indlæst lager, så tør-kørsel og rigtig
+    kørsel ser PRÆCIS de samme kandidater — ellers ville `torr_koersel` måle
+    noget andet end den kørsel den skulle forudsige.
+    """
+    kandidater: list[tuple[str, str]] = []
+    for kid, record in data.items():
+        if not isinstance(record, dict):
+            continue
+        if str(record.get("recipient_principal") or "") != "jarvis":
+            continue
+        if str(record.get("processing_status") or "") != "pending":
+            continue
+        typ = str(record.get("message_type") or "").strip().lower()
+        if typ in FORPLIGTELSESFRIE_TYPER:
+            kandidater.append((str(kid), typ))
+    return kandidater
+
+
+def afslut_forpligtelsesfrie(*, torr_koersel: bool = False) -> dict[str, Any]:
+    """Luk de nexus-poster der per definition ikke kræver handling.
+
+    Den døde lukke-vej (målt 4/12-2026). `noter_behandlet` fandtes, virkede og
+    havde **nul produktionskald** — kun tests. Poster blev alligevel
+    `processed`, men ad en anden vej: svar-kæden satte feltet direkte. Så
+    `processed_evidence` var `None` på alle 32 poster der havde `processed_at`,
+    og de poster der ikke blev besvaret forlod aldrig `pending`.
+
+    Betingelsen er postens TYPE, ikke en timeout. En `answer` er svaret på
+    noget jeg spurgte om; der er intet udestående i den, og der findes ingen
+    «næste naturlige træk»-mekanisme der kan garantere at den bliver læst.
+    At vente på et træk der måske aldrig kommer er ikke en tilstandsmaskine.
+
+    Kaldes fra `inbox_idle_waker.vaek_paa_aabne_poster` i samme poll som
+    `nexus_response_gate.reconcile()` — det er der kæden allerede kører, så
+    lukningen får et kaldested uden at nogen skal huske den.
+
+    Grænsen: typen er afsenderens erklæring. En `answer` der reelt indeholder
+    en anmodning bliver lukket uden svar. Det er prisen for at kunne lukke;
+    alternativet er at hver kvittering hænger evigt, hvilket var den målte
+    tilstand. `followup`, `question`, `finding`, `proposal` og
+    `task_request` lukkes ALDRIG her — de åbner noget, og de har deres egen
+    vej gennem gaten.
+    """
+    try:
+        from core.services import nexus_inbox
+
+        if torr_koersel:
+            kandidater = _forpligtelsesfrie_kandidater(nexus_inbox._load())
+            return {
+                "status": "ok",
+                "lukket": 0,
+                "kandidater": kandidater,
+                "torr_koersel": True,
+            }
+
+        from core.runtime import state_store
+
+        lukkede: list[tuple[str, str]] = []
+        with state_store.med_laas(nexus_inbox.STORE):
+            data = nexus_inbox._load()
+            for kid, typ in _forpligtelsesfrie_kandidater(data):
+                _saet_behandlet(data[kid], f"forpligtelsesfri type={typ} — ingen anmodning")
+                lukkede.append((kid, typ))
+            if lukkede:
+                nexus_inbox._save(data)
+
+        for kid, typ in lukkede:
+            _publicer_behandlet(kid, f"forpligtelsesfri type={typ} — ingen anmodning")
+        return {"status": "ok", "lukket": len(lukkede),
+                "poster": [kid for kid, _ in lukkede]}
+    except Exception as exc:  # noqa: BLE001 — en fejlet oprydning maa ikke vaelte polleren
+        import logging
+
+        logging.getLogger(__name__).warning(
+            "nexus_attention: kunne ikke afslutte forpligtelsesfrie poster: %s", exc)
+        return {"status": "error", "lukket": 0, "fejl": str(exc)[:200]}
+
+
 __all__ = [
     "DATA_MAERKE",
+    "FORPLIGTELSESFRIE_TYPER",
     "VÆKNINGS_PRIORITETER",
     "VÆKNINGS_TYPER",
+    "afslut_forpligtelsesfrie",
     "beskrivelse_for",
     "er_opmaerksomhedskraevende",
     "importance_for",

@@ -7032,6 +7032,16 @@ def _finalize_second_pass_visible_text(text: str, *, fallback: str) -> str:
             return fallback
     except Exception:
         pass
+    # FLADE-REPAIR (side-41673c3b7e): tilfoejer en flade ved siden af entydige
+    # tabeller/talmure. Omskriver intet; fail-open; kun chat-scope.
+    try:
+        from core.services.flade_repair import reparer_flade as _reparer_flade
+        if cleaned:
+            _repareret = _reparer_flade(cleaned)
+            if _repareret:
+                cleaned = _repareret
+    except Exception as _repair_exc:  # fail-open: repair må aldrig koste et svar
+        logger.debug("flade_repair: %s", _repair_exc)
     # TABEL UDEN FLADE (5/11-2026): feedback, ikke en formfejl. Maalt i
     # chat_messages over 14 dage: 578 af 591 tabel-svar var ren prosa, mens
     # `vaelg_flade` blev kaldt 111 gange i alt — vaerktoejet virker, det bliver

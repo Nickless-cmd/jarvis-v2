@@ -1,3 +1,7 @@
+## 2026-12-04 — Nexus Shared Workspace & Share Links (side-018223b90f): built, tested in unit + in-process HTTP transport, NOT yet observed live
+
+Implemented in `core/services/nexus_shared_{security,store,links}.py`, `core/services/nexus_ops_shared_workspace.py`, and `apps/api/jarvis_api/routes/nexus_shared_files.py` (see `DEVLOG.md` and `docs/NEXUS_SHARED_WORKSPACE.md`). Reuses existing Nexus operation registry (20 closed `shared.*` ops), capability gate (6 separate `nexus.shared.*` capabilities; NOT auto-granted to `EXTERNAL_PRINCIPALS`), live room membership, and Bearer JWT middleware. CAS + versioned manifest (no Git repo exposed). Acceptance & Nexus regression suites green (`tests/test_nexus_shared_workspace.py` + existing Nexus/security suites). **Not yet verified live:** remote ChatGPT/Claude.ai hosted connector file exchange, public internet Caddy exposure for `/nexus-files/public/{token}`, production service restart, or a dedicated Desk/React UI panel.
+
 ## 2026-12-04 — control/form fail-closed and media dedupe: built, tested on fixtures, NOT yet observed live
 
 `surface_tools` now refuses `control`/`form`/`scene` (as html) when the guard errors. `published_files.note` dedupes the same `attachment_id` per tool call. Client-side media identity (stream/reduce/remount/reload) and a live Nexus inbound message are UNPROVEN here.

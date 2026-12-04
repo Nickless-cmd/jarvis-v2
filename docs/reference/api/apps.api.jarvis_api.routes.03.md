@@ -385,6 +385,40 @@ _Mobil auto-updater: manifest + APK-download. Auth-scopet til en bruger._
 | function | `mobile_latest` | `()` | — | [src](../../../apps/api/jarvis_api/routes/mobile_update.py#L29) |
 | function | `mobile_download` | `()` | — | [src](../../../apps/api/jarvis_api/routes/mobile_update.py#L45) |
 
+## `apps/api/jarvis_api/routes/nexus_shared_files.py`
+_Authorized HTTP binary file service + private/public share link endpoints for Nexus Shared Workspaces._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_client_ip` | `(request)` | — | [src](../../../apps/api/jarvis_api/routes/nexus_shared_files.py#L38) |
+| function | `_resolve_http_mandate` | `(request)` | Resolve verified caller mandate from middleware-populated request.state. | [src](../../../apps/api/jarvis_api/routes/nexus_shared_files.py#L47) |
+| function | `_http_error` | `(exc)` | — | [src](../../../apps/api/jarvis_api/routes/nexus_shared_files.py#L88) |
+| class | `CreateWorkspaceBody` | `` | — | [src](../../../apps/api/jarvis_api/routes/nexus_shared_files.py#L116) |
+| class | `InitUploadBody` | `` | — | [src](../../../apps/api/jarvis_api/routes/nexus_shared_files.py#L124) |
+| class | `RestoreBody` | `` | — | [src](../../../apps/api/jarvis_api/routes/nexus_shared_files.py#L133) |
+| class | `PrivateLinkBody` | `` | — | [src](../../../apps/api/jarvis_api/routes/nexus_shared_files.py#L139) |
+| class | `PublicLinkBody` | `` | — | [src](../../../apps/api/jarvis_api/routes/nexus_shared_files.py#L149) |
+| class | `PublicPolicyBody` | `` | — | [src](../../../apps/api/jarvis_api/routes/nexus_shared_files.py#L157) |
+| function | `http_list_workspaces` | `(request)` | — | [src](../../../apps/api/jarvis_api/routes/nexus_shared_files.py#L168) |
+| function | `http_create_workspace` | `(request, body)` | — | [src](../../../apps/api/jarvis_api/routes/nexus_shared_files.py#L177) |
+| function | `http_list_files` | `(request, workspace_id, prefix=…, include_deleted=…, limit=…)` | — | [src](../../../apps/api/jarvis_api/routes/nexus_shared_files.py#L194) |
+| function | `http_upload_file_binary` | `(request, workspace_id, path=…, expected_revision=…, message=…, mime_type=…)` | Direct binary HTTP upload (avoids base64 inflation in model context). | [src](../../../apps/api/jarvis_api/routes/nexus_shared_files.py#L216) |
+| function | `http_init_chunked_upload` | `(request, workspace_id, body)` | — | [src](../../../apps/api/jarvis_api/routes/nexus_shared_files.py#L249) |
+| function | `http_append_chunk_binary` | `(request, workspace_id, upload_id, offset=…)` | — | [src](../../../apps/api/jarvis_api/routes/nexus_shared_files.py#L272) |
+| function | `http_commit_chunked_upload` | `(request, workspace_id, upload_id)` | — | [src](../../../apps/api/jarvis_api/routes/nexus_shared_files.py#L294) |
+| function | `http_download_file_binary` | `(request, workspace_id, file_id, revision=…)` | Authenticated binary HTTP download with strict XSS/attachment headers. | [src](../../../apps/api/jarvis_api/routes/nexus_shared_files.py#L308) |
+| function | `http_file_history` | `(request, workspace_id, file_id)` | — | [src](../../../apps/api/jarvis_api/routes/nexus_shared_files.py#L340) |
+| function | `http_file_restore` | `(request, workspace_id, file_id, body)` | — | [src](../../../apps/api/jarvis_api/routes/nexus_shared_files.py#L349) |
+| function | `http_create_private_link` | `(request, workspace_id, body)` | — | [src](../../../apps/api/jarvis_api/routes/nexus_shared_files.py#L372) |
+| function | `http_create_public_link` | `(request, workspace_id, body)` | — | [src](../../../apps/api/jarvis_api/routes/nexus_shared_files.py#L396) |
+| function | `http_list_links` | `(request, workspace_id, include_revoked=…)` | — | [src](../../../apps/api/jarvis_api/routes/nexus_shared_files.py#L418) |
+| function | `http_revoke_link` | `(request, link_id)` | — | [src](../../../apps/api/jarvis_api/routes/nexus_shared_files.py#L433) |
+| function | `http_download_private_link` | `(request, link_id)` | Closed/private share link download (authenticated + live ongoing recipient/room check). | [src](../../../apps/api/jarvis_api/routes/nexus_shared_files.py#L442) |
+| function | `http_download_public_link` | `(request, token)` | Unauthenticated read-only single-file public share link download. | [src](../../../apps/api/jarvis_api/routes/nexus_shared_files.py#L453) |
+| function | `http_get_public_policy` | `(request)` | — | [src](../../../apps/api/jarvis_api/routes/nexus_shared_files.py#L471) |
+| function | `http_set_public_policy` | `(request, body)` | — | [src](../../../apps/api/jarvis_api/routes/nexus_shared_files.py#L480) |
+| function | `http_revoke_public_policy` | `(request, principal_id)` | — | [src](../../../apps/api/jarvis_api/routes/nexus_shared_files.py#L498) |
+
 ## `apps/api/jarvis_api/routes/notifikationer.py`
 _Notifikations-feeden. Scoper til den auth'ede bruger._
 
@@ -684,21 +718,4 @@ _POST /voice/samtale — åbn en ægte stemme-samtale med Jarvis (LiveKit/WebRTC
 | function | `livekit_billet` | `(api_key, api_secret, *, identitet, rum, navn=…, admin=…, ttl=…)` | LiveKit-adgangsbillet (JWT HS256, LiveKits eget format). | [src](../../../apps/api/jarvis_api/routes/voice_live.py#L56) |
 | function | `_send_agent` | `(api_key, api_secret, rum, metadata)` | Bed LiveKit sende voice-agenten ind i rummet med sin hemmelige metadata. | [src](../../../apps/api/jarvis_api/routes/voice_live.py#L70) |
 | function | `aabn_samtale` | `(body, request)` | — | [src](../../../apps/api/jarvis_api/routes/voice_live.py#L86) |
-
-## `apps/api/jarvis_api/routes/workbench.py`
-_Ruter til de værktøjer der blev bygget 6/9 men aldrig kunne nås fra en app._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_kraev_owner` | `(hvad)` | — | [src](../../../apps/api/jarvis_api/routes/workbench.py#L26) |
-| function | `_session_id` | `(payload=…, *, kraev=…)` | — | [src](../../../apps/api/jarvis_api/routes/workbench.py#L32) |
-| function | `operator_channel_status` | `(session_id=…)` | Er kanalen åben, og hvor længe endnu? Læse-kun, ingen owner-gate. | [src](../../../apps/api/jarvis_api/routes/workbench.py#L52) |
-| function | `operator_channel_open` | `(payload=…)` | Owner-only: åbn kanalen. Herefter kører bash på Bjørns maskine. | [src](../../../apps/api/jarvis_api/routes/workbench.py#L60) |
-| function | `operator_channel_close` | `(payload=…)` | — | [src](../../../apps/api/jarvis_api/routes/workbench.py#L69) |
-| function | `checkpoints_list` | `(session_id=…)` | Hvad kan fortrydes? Nyeste først. | [src](../../../apps/api/jarvis_api/routes/workbench.py#L79) |
-| function | `checkpoints_rollback` | `(payload=…)` | Owner-only: rul den seneste redigeringsrunde tilbage som helhed. | [src](../../../apps/api/jarvis_api/routes/workbench.py#L96) |
-| function | `undo_message_edits` | `(message_id, payload=…)` | Owner-only: restore only this message's recorded file writes. | [src](../../../apps/api/jarvis_api/routes/workbench.py#L108) |
-| function | `switches_status` | `()` | Tilstand for de to kontakter der styrer runtime-adfærd fra UI'et. | [src](../../../apps/api/jarvis_api/routes/workbench.py#L121) |
-| function | `switch_set` | `(navn, payload=…)` | Owner-only: tænd/sluk `bash_sandbox` eller `env_block`. Body: {enabled: bool}. | [src](../../../apps/api/jarvis_api/routes/workbench.py#L135) |
-| function | `context_summary` | `(session_id=…)` | Hvad gik der ind i sidste tur? Filer, kilder, størrelse. | [src](../../../apps/api/jarvis_api/routes/workbench.py#L160) |
 

@@ -1,6 +1,6 @@
 # API_REFERENCE
 
-> Generated 2026-12-04 from app.routes (live) — 730 routes. Regenerate: `python scripts/api_reference_gen.py`. DO NOT hand-edit.
+> Generated 2026-12-04 from app.routes (live) — 749 routes. Regenerate: `python scripts/api_reference_gen.py`. DO NOT hand-edit.
 
 | Method | Path | Response model | Source |
 |---|---|---|---|
@@ -686,6 +686,25 @@
 | GET | `/mobile/download` |  | mobile_update |
 | GET | `/mobile/latest` | dict | mobile_update |
 | POST | `/mobile/memory` | dict | mobile_memory |
+| POST | `/nexus-files/links/{link_id}/revoke` | dict | nexus_shared_files |
+| GET | `/nexus-files/private/{link_id}` |  | nexus_shared_files |
+| GET | `/nexus-files/public-policy` | dict | nexus_shared_files |
+| PUT | `/nexus-files/public-policy` | dict | nexus_shared_files |
+| DELETE | `/nexus-files/public-policy/{principal_id}` | dict | nexus_shared_files |
+| GET | `/nexus-files/public/{token}` |  | nexus_shared_files |
+| GET | `/nexus-files/workspaces` | dict | nexus_shared_files |
+| POST | `/nexus-files/workspaces` | dict | nexus_shared_files |
+| GET | `/nexus-files/workspaces/{workspace_id}/files` | dict | nexus_shared_files |
+| PUT | `/nexus-files/workspaces/{workspace_id}/files` | dict | nexus_shared_files |
+| GET | `/nexus-files/workspaces/{workspace_id}/files/{file_id}/download` |  | nexus_shared_files |
+| GET | `/nexus-files/workspaces/{workspace_id}/files/{file_id}/history` | dict | nexus_shared_files |
+| POST | `/nexus-files/workspaces/{workspace_id}/files/{file_id}/restore` | dict | nexus_shared_files |
+| GET | `/nexus-files/workspaces/{workspace_id}/links` | dict | nexus_shared_files |
+| POST | `/nexus-files/workspaces/{workspace_id}/links/private` | dict | nexus_shared_files |
+| POST | `/nexus-files/workspaces/{workspace_id}/links/public` | dict | nexus_shared_files |
+| POST | `/nexus-files/workspaces/{workspace_id}/uploads` | dict | nexus_shared_files |
+| PUT | `/nexus-files/workspaces/{workspace_id}/uploads/{upload_id}/chunks` | dict | nexus_shared_files |
+| POST | `/nexus-files/workspaces/{workspace_id}/uploads/{upload_id}/commit` | dict | nexus_shared_files |
 | POST | `/notifications/ack` | dict | presence |
 | GET | `/notifications/pending` | dict | presence |
 | GET | `/notifications/preferences` | dict | presence |

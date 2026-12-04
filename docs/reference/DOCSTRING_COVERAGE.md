@@ -1,14 +1,14 @@
 # Docstring coverage
 
-Generated from source. 11179/20278 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 11241/20422 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
 | Package | Documented | Functions | % |
 |---|---|---|---|
 | `apps.api.jarvis_api` | 64 | 76 | 84% |
-| `apps.api.jarvis_api.middleware` | 15 | 26 | 57% |
-| `apps.api.jarvis_api.routes` | 784 | 1109 | 70% |
+| `apps.api.jarvis_api.middleware` | 16 | 27 | 59% |
+| `apps.api.jarvis_api.routes` | 789 | 1131 | 69% |
 | `apps.api.jarvis_api.schemas` | 0 | 0 | 0% |
 | `apps.central_cli.central_cli` | 70 | 172 | 40% |
 | `apps.desktop` | 6 | 7 | 85% |
@@ -28,7 +28,7 @@ Generated from source. 11179/20278 functions/methods documented (55%). The list 
 | `core.memory` | 55 | 142 | 38% |
 | `core.plugins` | 6 | 9 | 66% |
 | `core.runtime` | 954 | 1686 | 56% |
-| `core.services` | 7516 | 13792 | 54% |
+| `core.services` | 7572 | 13913 | 54% |
 | `core.services.decision_triggers` | 3 | 6 | 50% |
 | `core.services.nexus_events` | 43 | 88 | 48% |
 | `core.services.prompt_sections` | 152 | 235 | 64% |
@@ -46,7 +46,7 @@ Generated from source. 11179/20278 functions/methods documented (55%). The list 
 | `scripts.diagnostics` | 1 | 7 | 14% |
 | `scripts.pipelines` | 64 | 83 | 77% |
 
-## Undocumented public functions (2770)
+## Undocumented public functions (2799)
 
 - `apps/api/jarvis_api/app.py` :: `create_app` (L239)
 - `apps/api/jarvis_api/mcp_server.py` :: `CapabilityGate.on_call_tool` (L1130)
@@ -54,7 +54,7 @@ Generated from source. 11179/20278 functions/methods documented (55%). The list 
 - `apps/api/jarvis_api/middleware/anthropic_auth.py` :: `invalidate_cache` (L40)
 - `apps/api/jarvis_api/middleware/api_connection_nerve.py` :: `ApiConnectionNerveMiddleware.dispatch` (L34)
 - `apps/api/jarvis_api/middleware/internal_discord.py` :: `dispatch` (L33)
-- `apps/api/jarvis_api/middleware/jarvisx_user_routing.py` :: `jarvisx_user_routing_middleware` (L309)
+- `apps/api/jarvis_api/middleware/jarvisx_user_routing.py` :: `jarvisx_user_routing_middleware` (L333)
 - `apps/api/jarvis_api/middleware/security_headers.py` :: `HttpsRedirectMiddleware.dispatch` (L72)
 - `apps/api/jarvis_api/middleware/security_headers.py` :: `SecurityHeadersMiddleware.dispatch` (L85)
 - `apps/api/jarvis_api/middleware/security_headers.py` :: `SimpleRateLimitMiddleware.dispatch` (L202)
@@ -141,6 +141,21 @@ Generated from source. 11179/20278 functions/methods documented (55%). The list 
 - `apps/api/jarvis_api/routes/mission_control_skills_hardening_lab.py` :: `mc_skills` (L14)
 - `apps/api/jarvis_api/routes/mobile_update.py` :: `mobile_download` (L45)
 - `apps/api/jarvis_api/routes/mobile_update.py` :: `mobile_latest` (L29)
+- `apps/api/jarvis_api/routes/nexus_shared_files.py` :: `http_append_chunk_binary` (L272)
+- `apps/api/jarvis_api/routes/nexus_shared_files.py` :: `http_commit_chunked_upload` (L294)
+- `apps/api/jarvis_api/routes/nexus_shared_files.py` :: `http_create_private_link` (L372)
+- `apps/api/jarvis_api/routes/nexus_shared_files.py` :: `http_create_public_link` (L396)
+- `apps/api/jarvis_api/routes/nexus_shared_files.py` :: `http_create_workspace` (L177)
+- `apps/api/jarvis_api/routes/nexus_shared_files.py` :: `http_file_history` (L340)
+- `apps/api/jarvis_api/routes/nexus_shared_files.py` :: `http_file_restore` (L349)
+- `apps/api/jarvis_api/routes/nexus_shared_files.py` :: `http_get_public_policy` (L471)
+- `apps/api/jarvis_api/routes/nexus_shared_files.py` :: `http_init_chunked_upload` (L249)
+- `apps/api/jarvis_api/routes/nexus_shared_files.py` :: `http_list_files` (L194)
+- `apps/api/jarvis_api/routes/nexus_shared_files.py` :: `http_list_links` (L418)
+- `apps/api/jarvis_api/routes/nexus_shared_files.py` :: `http_list_workspaces` (L168)
+- `apps/api/jarvis_api/routes/nexus_shared_files.py` :: `http_revoke_link` (L433)
+- `apps/api/jarvis_api/routes/nexus_shared_files.py` :: `http_revoke_public_policy` (L498)
+- `apps/api/jarvis_api/routes/nexus_shared_files.py` :: `http_set_public_policy` (L480)
 - `apps/api/jarvis_api/routes/notifikationer.py` :: `afgoer` (L125)
 - `apps/api/jarvis_api/routes/notifikationer.py` :: `set_` (L189)
 - `apps/api/jarvis_api/routes/notifikations_valg.py` :: `hent` (L24)
@@ -1597,6 +1612,20 @@ Generated from source. 11179/20278 functions/methods documented (55%). The list 
 - `core/services/nexus_review_store.py` :: `create_review` (L66)
 - `core/services/nexus_review_store.py` :: `get_review` (L100)
 - `core/services/nexus_review_store.py` :: `list_reviews` (L85)
+- `core/services/nexus_shared_security.py` :: `constant_time_equal` (L167)
+- `core/services/nexus_shared_security.py` :: `is_active_web_content` (L367)
+- `core/services/nexus_shared_security.py` :: `is_credential_filename` (L210)
+- `core/services/nexus_shared_security.py` :: `is_unsafe_executable` (L356)
+- `core/services/nexus_shared_security.py` :: `now_iso` (L141)
+- `core/services/nexus_shared_security.py` :: `sha256_bytes` (L145)
+- `core/services/nexus_shared_security.py` :: `sha256_file` (L149)
+- `core/services/nexus_shared_security.py` :: `validate_file_id` (L183)
+- `core/services/nexus_shared_security.py` :: `validate_link_id` (L192)
+- `core/services/nexus_shared_security.py` :: `validate_upload_id` (L201)
+- `core/services/nexus_shared_security.py` :: `validate_workspace_id` (L171)
+- `core/services/nexus_shared_store.py` :: `audit_log_path` (L121)
+- `core/services/nexus_shared_store.py` :: `format_file_ref` (L423)
+- `core/services/nexus_shared_store.py` :: `parse_file_ref` (L427)
 - `core/services/non_visible_lane_execution.py` :: `cheap_lane_execution_truth` (L36)
 - `core/services/non_visible_lane_execution.py` :: `coding_lane_execution_truth` (L419)
 - `core/services/non_visible_lane_execution.py` :: `execute_coding_lane` (L450)

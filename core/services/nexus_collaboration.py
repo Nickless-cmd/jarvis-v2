@@ -143,6 +143,17 @@ EXTERNAL_CAPABILITIES: frozenset[str] = frozenset(
         # `agent_pool` nedenfor og håndhæves i `external_agent_pool`.
         "nexus.pool.read",
         "nexus.pool.delegate",
+        # Nexus Shared Workspace (side-018223b90f): six separate capabilities so file access
+        # NEVER implies write, restore, private-share, public-share, or revoke rights.
+        # Declared in EXTERNAL_CAPABILITIES (closed set of valid external grants), NOT
+        # automatically added to EXTERNAL_PRINCIPALS — owner explicitly grants per principal
+        # and sets standing public-share mandates separately.
+        "nexus.shared.read",
+        "nexus.shared.write",
+        "nexus.shared.restore",
+        "nexus.shared.share_private",
+        "nexus.shared.share_public",
+        "nexus.shared.revoke",
         # DELIBERATELY ABSENT: `nexus.observability.read` and `nexus.events.*`. Those are owner-only
         # projections; `tests/test_nexus_observability.py` and `tests/test_trace.py` assert they never
         # enter this set, and the assertions stay green.
@@ -303,6 +314,8 @@ INTERNAL_PRINCIPALS: dict[str, dict[str, Any]] = {
             "nexus.peer.read", "nexus.peer.send", "nexus.peer.ack",
             "nexus.room.manage",
             "nexus.pool.read", "nexus.pool.delegate",
+            "nexus.shared.read", "nexus.shared.write", "nexus.shared.restore",
+            "nexus.shared.share_private", "nexus.shared.share_public", "nexus.shared.revoke",
             "nexus.central.read", "nexus.central.message",
             "proposal.submit", "proposal.list", "proposal.read",
             "proposal.edit_own", "nexus.events.read", "nexus.events.emit",

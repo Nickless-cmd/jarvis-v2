@@ -227,6 +227,29 @@ OPERATION_CAPABILITIES: Final[dict[str, tuple[str, bool]]] = {
     "room.list": ("nexus.peer.read", False),
     "room.read": ("nexus.peer.read", False),
     "room.post": ("nexus.peer.send", True),
+    # Nexus Shared Workspace & Share Links (side-018223b90f).
+    # Six separate capabilities: read, write, restore, share_private, share_public, revoke.
+    # None are held by household roles (member/partner/guest).
+    "shared.workspace.create": ("nexus.shared.write", True),
+    "shared.workspace.list": ("nexus.shared.read", False),
+    "shared.workspace.members": ("nexus.shared.write", True),
+    "shared.file.list": ("nexus.shared.read", False),
+    "shared.file.read": ("nexus.shared.read", False),
+    "shared.file.write": ("nexus.shared.write", True),
+    "shared.file.move": ("nexus.shared.write", True),
+    "shared.file.delete": ("nexus.shared.write", True),
+    "shared.file.history": ("nexus.shared.read", False),
+    "shared.file.version": ("nexus.shared.read", False),
+    "shared.file.restore": ("nexus.shared.restore", True),
+    "shared.file.ref": ("nexus.shared.read", False),
+    "shared.file.stage_input": ("nexus.shared.read", True),
+    "shared.upload.init": ("nexus.shared.write", True),
+    "shared.upload.chunk": ("nexus.shared.write", True),
+    "shared.upload.commit": ("nexus.shared.write", True),
+    "shared.link.create_private": ("nexus.shared.share_private", True),
+    "shared.link.create_public": ("nexus.shared.share_public", True),
+    "shared.link.list": ("nexus.shared.read", False),
+    "shared.link.revoke": ("nexus.shared.revoke", True),
 }
 
 # ── resource → kapabilitet ───────────────────────────────────────────────

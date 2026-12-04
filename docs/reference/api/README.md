@@ -1,6 +1,6 @@
 # Codebase API reference
 
-Generated per-package reference for `core/`+`apps/`+`scripts/`. 20278 functions/methods, 55% with docstrings. Undocumented public functions: see [`DOCSTRING_COVERAGE.md`](../DOCSTRING_COVERAGE.md).
+Generated per-package reference for `core/`+`apps/`+`scripts/`. 20422 functions/methods, 55% with docstrings. Undocumented public functions: see [`DOCSTRING_COVERAGE.md`](../DOCSTRING_COVERAGE.md).
 
 **Convention (code ↔ doc):** a module `<pkg>/<mod>.py` is documented on the page for its package (`docs/reference/api/<dotted pkg>[.chunk].md`), section `## \`<pkg>/<mod>.py\``. Each entry links back to the source at `file#Lline`.
 
@@ -10,7 +10,8 @@ Generated per-package reference for `core/`+`apps/`+`scripts/`. 20278 functions/
 - [`apps.api.jarvis_api.middleware`](apps.api.jarvis_api.middleware.md)
 - [`apps.api.jarvis_api.routes.01`](apps.api.jarvis_api.routes.01.md) — `__init__` … `chat_documents`
 - [`apps.api.jarvis_api.routes.02`](apps.api.jarvis_api.routes.02.md) — `chat_flow_preferences` … `mission_control`
-- [`apps.api.jarvis_api.routes.03`](apps.api.jarvis_api.routes.03.md) — `mission_control_agents` … `workbench`
+- [`apps.api.jarvis_api.routes.03`](apps.api.jarvis_api.routes.03.md) — `mission_control_agents` … `voice_live`
+- [`apps.api.jarvis_api.routes.04`](apps.api.jarvis_api.routes.04.md) — `workbench` … `workbench`
 - [`apps.api.jarvis_api.routes.routines`](apps.api.jarvis_api.routes.routines.md) — `routines` … `routines`
 - [`apps.api.jarvis_api.schemas`](apps.api.jarvis_api.schemas.md)
 - [`apps.central_cli.central_cli`](apps.central_cli.central_cli.md)
@@ -53,21 +54,21 @@ Generated per-package reference for `core/`+`apps/`+`scripts/`. 20278 functions/
 - [`core.services.17`](core.services.17.md) — `indre_puls` … `ledger_recovery`
 - [`core.services.18`](core.services.18.md) — `ledger_write_path` … `memory_emotional_context`
 - [`core.services.19`](core.services.19.md) — `memory_graph` … `my_projects`
-- [`core.services.20`](core.services.20.md) — `narrative_identity` … `notification_router`
-- [`core.services.21`](core.services.21.md) — `notifikationer` … `periodic_jobs_scheduler`
-- [`core.services.22`](core.services.22.md) — `permission_axes` … `projection_chat_messages`
-- [`core.services.23`](core.services.23.md) — `projection_drift` … `provider_self_heal`
-- [`core.services.24`](core.services.24.md) — `published_files` … `repeated_requests`
-- [`core.services.25`](core.services.25.md) — `repetition_guard` … `run_event_log`
-- [`core.services.26`](core.services.26.md) — `run_finding_accounting` … `search_quota`
-- [`core.services.27`](core.services.27.md) — `secret_redaction` … `sensory_perception_bridge`
-- [`core.services.28`](core.services.28.md) — `sensory_source` … `signal_network_visualizer`
-- [`core.services.29`](core.services.29.md) — `signal_noise_guard` … `suggest_standing_guard`
-- [`core.services.30`](core.services.30.md) — `surprise_daemon` … `tool_execution_trace`
-- [`core.services.31`](core.services.31.md) — `tool_failure_surface` … `user_temperature_runtime`
-- [`core.services.32`](core.services.32.md) — `user_theory_of_mind` … `visible_preview_crypto`
-- [`core.services.33`](core.services.33.md) — `visible_prompt_manifest` … `visible_tool_labels`
-- [`core.services.34`](core.services.34.md) — `visible_turn_accumulator` … `world_model_signal_tracking`
+- [`core.services.20`](core.services.20.md) — `narrative_identity` … `non_visible_fallback`
+- [`core.services.21`](core.services.21.md) — `non_visible_lane_execution` … `pattern_counterfactual_daemon`
+- [`core.services.22`](core.services.22.md) — `pdf_connector` … `process_identity`
+- [`core.services.23`](core.services.23.md) — `process_supervisor` … `provider_error_guard`
+- [`core.services.24`](core.services.24.md) — `provider_health_check` … `relation_state_signal_tracking`
+- [`core.services.25`](core.services.25.md) — `relational_warmth` … `routine_types`
+- [`core.services.26`](core.services.26.md) — `rule_definitions` … `scheduled_task_runner`
+- [`core.services.27`](core.services.27.md) — `scheduled_tasks` … `selvmodel`
+- [`core.services.28`](core.services.28.md) — `selvmodel_kobling` … `side_task_tools`
+- [`core.services.29`](core.services.29.md) — `side_tasks` … `streaming_capability`
+- [`core.services.30`](core.services.30.md) — `structured_content_flag` … `tool_chip_payload`
+- [`core.services.31`](core.services.31.md) — `tool_concurrency` … `user_hensyn`
+- [`core.services.32`](core.services.32.md) — `user_md_update_proposal_tracking` … `visible_model_prompt`
+- [`core.services.33`](core.services.33.md) — `visible_model_sse` … `visible_terminal_policy`
+- [`core.services.34`](core.services.34.md) — `visible_text_scrub` … `world_model_signal_tracking`
 - [`core.services.decision_triggers`](core.services.decision_triggers.md)
 - [`core.services.nexus_events`](core.services.nexus_events.md)
 - [`core.services.prompt_sections.01`](core.services.prompt_sections.01.md) — `__init__` … `visible_capability_truth`

@@ -1068,6 +1068,8 @@ def create_app() -> FastAPI:
     from apps.api.jarvis_api.routes.auth_enheder import router as auth_enheder_router
     app.include_router(auth_enheder_router)
     app.include_router(files_router)
+    from apps.api.jarvis_api.routes.nexus_shared_files import router as nexus_shared_files_router
+    app.include_router(nexus_shared_files_router)
     app.include_router(visning_router)
     # Klientlog ved renderbeslutningen (25/10-2026, side-155f2dc398). Bærer et
     # øjebliksbillede af hvad browseren så da en jarvis-ui-blok IKKE blev en

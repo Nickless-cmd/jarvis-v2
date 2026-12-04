@@ -72,8 +72,13 @@ def _log_auth_afvisning(grund: str, request: "Request", raw_auth: str = "") -> N
             if alder is not None:
                 kan = "kan fornys" if alder <= GRACE_DAYS else "FOR GAMMELT — kraever nyt token"
                 hale = f" udloebet-for={alder}d ({kan})"
+        safe_path = (
+            "/nexus-files/public/<redacted>"
+            if str(request.url.path or "").startswith("/nexus-files/public/")
+            else request.url.path
+        )
         logger.warning("auth-afvist: %s — klient=%s path=%s%s",
-                       grund[:120], klient, request.url.path, hale)
+                       grund[:120], klient, safe_path, hale)
     except Exception:
         pass
 
@@ -248,6 +253,25 @@ def _is_public_path(path: str) -> bool:
     return False
 
 
+def _er_nexus_public_share_link(request: Request) -> bool:
+    """Allow ONLY GET/HEAD on exact single-segment ``/nexus-files/public/<token>``.
+
+    Token validation, expiry, revocation, rate limiting, and token-free audit
+    logging happen in ``nexus_shared_links.resolve_public_link`` via the route
+    handler. Directory listing (``/nexus-files/public/``) and nested paths
+    (``/nexus-files/public/a/b``) are rejected here before reaching the route.
+    """
+    if request.method not in ("GET", "HEAD"):
+        return False
+    sti = request.url.path
+    if not sti.startswith("/nexus-files/public/"):
+        return False
+    rest = sti[len("/nexus-files/public/"):]
+    if not rest or "/" in rest or ".." in rest or len(rest) > 128:
+        return False
+    return all(ch.isalnum() or ch in "-_" for ch in rest)
+
+
 def _er_signeret_filhentning(request: Request) -> bool:
     """Er dette en GET af én fil med en gyldig, levende signatur?
 
@@ -374,6 +398,7 @@ async def jarvisx_user_routing_middleware(
 
     if (not token_claims and not _is_public_path(_sti)
             and not _er_signeret_filhentning(request)
+            and not _er_nexus_public_share_link(request)
             and not (_er_ui_skal(_sti) and (
                 _er_lokal_afsender(request) or _er_offentlig_ui_skal(request)
             ))):

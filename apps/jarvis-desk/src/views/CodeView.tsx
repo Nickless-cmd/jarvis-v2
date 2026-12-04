@@ -1108,6 +1108,13 @@ export function CodeView({
     !sessionId ||
     (visibleMessages.length === 0 && stream.status === 'idle' && stream.blocks.length === 0 && !bgActive)
 
+  // 4/12-2026 (Bjoern): «Code - /sti/project boer kune vaere sessions navnet».
+  // Titlen bar foer workspace-stien, som om stien var samtalens navn. Stien
+  // staar stadig i miljoe-panelet og i workspace-vaelgeren paa den tomme flade —
+  // den hoerer ikke i titlen. Samme udledning som ChatView bruger.
+  const aktivSession = sessions.sessions.find((s) => s.id === sessionId)
+  const headerTitel = aktivSession?.title || 'Kode-session'
+
   const headerRight = (
     <div className="chatview-head-right">
       {DESK_CHROME.headerGit && config && ready && <GitChip config={config} kind={kind} root={effRoot} refreshKey={gitRefresh} />}
@@ -1180,7 +1187,7 @@ export function CodeView({
     <div className="chatview-head">
       <div className="chatview-head-left">
         <PresenceDot status={bgActive && stream.status !== 'working' ? 'working' : stream.status} />{' '}
-        <span className="chat-title">Code · {ready ? effRoot : 'vælg workspace'}</span>
+        <span className="chat-title">{headerTitel}</span>
       </div>
       {headerRight}
     </div>
@@ -1198,7 +1205,7 @@ export function CodeView({
             starter en session — ikke en tilstand man aflaeser hele tiden — og
             den staar stadig stort midt paa den tomme skaerm hvor valget hoerer
             hjemme. Stien staar i miljoe-panelet. */}
-        <span className="chat-title">Code · {ready ? effRoot : 'vælg workspace'}</span>
+        <span className="chat-title">{headerTitel}</span>
       </div>
       {headerRight}
     </div>

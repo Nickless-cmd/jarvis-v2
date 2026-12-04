@@ -260,6 +260,21 @@ def _merge(wt: dict[str, Any], approval: dict[str, Any], args: dict[str, Any]) -
     if g.ref_exists(repo, ref):
         return {"status": "failed", "error_code": "BRANCH_EXISTS", "summary": f"{ref} findes allerede"}
     tree, conflicts = g.merge_tree(repo, target, agent_commit)
+    agent_parent = wt["base_commit"]
+    if tree is None and target != wt["base_commit"]:
+        # Target er flyttet og base-baseret fletning konflikterer: typisk har main omskrevet de samme linjer
+        # som agentens arbejdstilstand allerede indeholder (maalt 3/12-2026, nexus_operations.py). Byg
+        # agent-committen ovenpaa target med KUN agentens egne aendringer, saa kun en side er aendret.
+        retry = g.commit_worktree_changes_onto(
+            wt["gitdir"], wt["path"], wt["base_commit"], target,
+            _attributed_message(f"Agent {wt['agent_id']}: {assignment}", approval), exclude_paths=generated)
+        retry_tree, retry_conflicts = (g.merge_tree(repo, target, retry) if retry else (None, conflicts))
+        if retry_tree is not None:
+            tree = retry_tree
+            g.set_ref(repo, f"refs/heads/{wt['branch']}", retry, agent_commit)
+            agent_commit, agent_parent, conflicts = retry, target, []
+        else:
+            conflicts = retry_conflicts
     if tree is None:
         return {"status": "conflict", "error_code": "MERGE_CONFLICT", "conflicts": conflicts,
                 "summary": f"konflikt i {len(conflicts)} fil(er) ift. repoets nuvaerende HEAD: {', '.join(conflicts[:10])}"}
@@ -272,7 +287,7 @@ def _merge(wt: dict[str, Any], approval: dict[str, Any], args: dict[str, Any]) -
     # «no approval record for <agent-commit>» (maalt 29/11-2026). Hver post bindes
     # til sin egen commits FOERSTE foraelder, fordi det er hvad gaten sammenligner
     # med — agent-committen skrives ovenpaa worktree'ets base, ikke ovenpaa target.
-    for commit, base in ((merged, target), (agent_commit, wt["base_commit"])):
+    for commit, base in ((merged, target), (agent_commit, agent_parent)):
         record_authorization(
             approval_id=approval["approval_id"],
             assignment_id=assignment,

@@ -651,7 +651,7 @@ _Integration af en kodeagents arbejde - foerste forbruger af approval-flowet (ag
 | function | `reconcile_integrated` | `()` | Stempl ``decided/integrated`` paa retained worktrees hvis arbejde FAKTISK er i target-ref. | [src](../../../core/services/agent_integration.py#L192) |
 | function | `_attributed_message` | `(message, approval)` | Saet de seks attribution-trailere paa en commit-besked fra integrations-flowet. | [src](../../../core/services/agent_integration.py#L215) |
 | function | `_merge` | `(wt, approval, args)` | — | [src](../../../core/services/agent_integration.py#L240) |
-| function | `run_pending` | `()` | Supervisor-tik: godkendte, ubrugte integrationer (f.eks. besluttet lige foer en genstart) udfoeres. | [src](../../../core/services/agent_integration.py#L292) |
+| function | `run_pending` | `()` | Supervisor-tik: godkendte, ubrugte integrationer (f.eks. besluttet lige foer en genstart) udfoeres. | [src](../../../core/services/agent_integration.py#L307) |
 
 ## `core/services/agent_integration_policy.py`
 _Standing policy: Jarvis approves NORMAL integration of his own agents' work (side-4818f75209)._

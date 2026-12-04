@@ -250,6 +250,65 @@ def commit_worktree_tree_excluding(gitdir: str, path: str, base_commit: str, mes
                    env=env).stdout.decode().strip()
 
 
+def _agent_has_main_lines(path: str, env: dict[str, str], base_blob: str, main_blob: str, agent_blob: str) -> bool:
+    def lines(blob: str) -> list[str]:
+        return run_git(["cat-file", "blob", blob], cwd=path, env=env).stdout.decode("utf-8", "replace").splitlines()
+    if not base_blob.strip("0"):                         # ny fil paa begge sider: kraev identiske linjer
+        return set(lines(main_blob)) <= set(lines(agent_blob))
+    added = set(lines(main_blob)) - set(lines(base_blob))
+    return added <= set(lines(agent_blob))
+
+
+def commit_worktree_changes_onto(gitdir: str, path: str, base_commit: str, onto_commit: str, message: str,
+                                 exclude_paths: Iterable[str] = ()) -> str | None:
+    """Agentens aendringer ift. ``base_commit`` lagt som ÉT commit ovenpaa ``onto_commit``.
+
+    Bruges naar ``onto_commit`` (target) er flyttet fra basen og en fletning af base-baserede commits
+    konflikterer fordi main har omskrevet de samme linjer: her er kun EN side aendret. Kun stier agenten
+    selv har aendret (base -> arbejdstilstand) overskrives; alt andet beholder ``onto_commit``'s indhold,
+    saa main's senere aendringer i filer agenten ikke rorte ikke rulles tilbage. ``exclude_paths`` roeres
+    ikke (de beholder ``onto_commit``'s blob). Bruger et midlertidigt index; roerer ikke working tree.
+
+    Sikkerhedsvagt: for en sti BEGGE sider har aendret kraeves det at agentens fil allerede indeholder
+    alle de linjer main tilfoejede (agenten har arbejdet ovenpaa main). Ellers ville agentens forældede
+    kopi stille rulle main's arbejde tilbage — saa returneres ``None`` og den rigtige konflikt staar.
+    """
+    import tempfile
+    stage_all(gitdir, path)
+    wt_env = {**_wt_env(gitdir, path), **_IDENT}
+    agent_tree = run_git(["write-tree"], cwd=path, env=wt_env).stdout.decode().strip()
+    skip = {str(x or "").strip().replace("\\", "/").lstrip("/") for x in exclude_paths}
+    raw = run_git(["diff-tree", "-r", "--no-renames", "-z", "--raw", base_commit, agent_tree], cwd=path,
+                  env=wt_env).stdout.decode("utf-8", "replace").split("\0")
+    with tempfile.TemporaryDirectory() as tmp:
+        env = {**wt_env, "GIT_INDEX_FILE": os.path.join(tmp, "index")}
+        run_git(["read-tree", onto_commit], cwd=path, env=env)
+        entries = []
+        i = 0
+        while i + 1 < len(raw):
+            meta, rel = raw[i], raw[i + 1]
+            i += 2
+            fields = meta.lstrip(":").split()
+            if len(fields) < 5 or not rel or rel in skip or ".." in rel.split("/") or rel.startswith(".git"):
+                continue
+            entries.append((fields, rel))
+        for fields, rel in entries:
+            theirs = run_git(["rev-parse", "--verify", "-q", f"{onto_commit}:{rel}"], cwd=path, env=env,
+                             check=False).stdout.decode().strip()
+            if theirs and theirs != fields[2] and theirs != fields[3]:        # main aendrede ogsaa filen
+                if fields[4].startswith("D") or not _agent_has_main_lines(path, env, fields[2], theirs, fields[3]):
+                    return None
+        for fields, rel in entries:
+            if fields[4].startswith("D"):
+                run_git(["update-index", "--force-remove", "--", rel], cwd=path, env=env)
+            else:
+                run_git(["update-index", "--add", "--cacheinfo", f"{fields[1]},{fields[3]},{rel}"],
+                        cwd=path, env=env)
+        tree = run_git(["write-tree"], cwd=path, env=env).stdout.decode().strip()
+    return run_git(["commit-tree", tree, "-p", onto_commit, "-m", message], cwd=path,
+                   env=wt_env).stdout.decode().strip()
+
+
 def merge_tree(repo: str, ours: str, theirs: str) -> tuple[str | None, list[str]]:
     """``git merge-tree --write-tree``: (tree-oid, []) ved ren fletning, (None, konfliktfiler) ved konflikt.
     Roerer hverken index eller working tree."""

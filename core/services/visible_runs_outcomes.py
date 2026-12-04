@@ -296,8 +296,10 @@ def _persist_session_assistant_message(
     # denne funktion. Normaliseringen degraderer en uparsebar blok til en
     # ærlig tekst frem for at lade rå JSON stå som om den var en flade.
     # Fail-open: fejler den, gemmes teksten uændret. Idempotent — er blokken
-    # allerede degraderet på en tidligere gren, findes fence-markøren ikke.
-    if "```jarvis-ui" in normalized:
+    # allerede degraderet på en tidligere gren, findes markøren ikke længere.
+    # Tjekker ``"jarvis-ui"`` (ikke kun ``"```jarvis-ui"``) så bare blokke
+    # uden fence også rammes af samme validering.
+    if "jarvis-ui" in normalized:
         try:
             from core.services.jarvis_ui_guard import normalisér as _normalisér_flader
             normalized = _normalisér_flader(

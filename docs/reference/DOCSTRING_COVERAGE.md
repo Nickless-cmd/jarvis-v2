@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 11253/20441 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 11262/20451 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -28,7 +28,7 @@ Generated from source. 11253/20441 functions/methods documented (55%). The list 
 | `core.memory` | 55 | 142 | 38% |
 | `core.plugins` | 6 | 9 | 66% |
 | `core.runtime` | 954 | 1686 | 56% |
-| `core.services` | 7575 | 13917 | 54% |
+| `core.services` | 7584 | 13927 | 54% |
 | `core.services.decision_triggers` | 3 | 6 | 50% |
 | `core.services.nexus_events` | 43 | 88 | 48% |
 | `core.services.prompt_sections` | 156 | 241 | 64% |
@@ -844,7 +844,7 @@ Generated from source. 11253/20441 functions/methods documented (55%). The list 
 - `core/services/agent_worker_protocol.py` :: `send` (L27)
 - `core/services/agent_worktree_git.py` :: `add_worktree` (L116)
 - `core/services/agent_worktree_git.py` :: `changed_files` (L136)
-- `core/services/agent_worktree_git.py` :: `commit_tree` (L266)
+- `core/services/agent_worktree_git.py` :: `commit_tree` (L325)
 - `core/services/agent_worktree_git.py` :: `commits_since` (L144)
 - `core/services/agent_worktree_git.py` :: `current_head` (L201)
 - `core/services/agent_worktree_git.py` :: `ensure_dir` (L189)
@@ -853,7 +853,7 @@ Generated from source. 11253/20441 functions/methods documented (55%). The list 
 - `core/services/agent_worktree_git.py` :: `run_git` (L41)
 - `core/services/agent_worktree_git.py` :: `safe_name` (L61)
 - `core/services/agent_worktree_git.py` :: `safe_ref` (L54)
-- `core/services/agent_worktree_git.py` :: `set_ref` (L278)
+- `core/services/agent_worktree_git.py` :: `set_ref` (L337)
 - `core/services/agent_worktree_git.py` :: `stage_all` (L125)
 - `core/services/agent_worktree_gitdir.py` :: `sandbox_env` (L120)
 - `core/services/agent_worktree_gitdir.py` :: `work_ref` (L62)
@@ -2490,7 +2490,7 @@ Generated from source. 11253/20441 functions/methods documented (55%). The list 
 - `core/services/visible_runs.py` :: `set_last_visible_capability_use` (L7547)
 - `core/services/visible_runs.py` :: `unregister_visible_run` (L7478)
 - `core/services/visible_runs_learning_signals.py` :: `record_visible_run_learning_signals` (L53)
-- `core/services/visible_runs_outcomes.py` :: `set_last_visible_run_outcome` (L800)
+- `core/services/visible_runs_outcomes.py` :: `set_last_visible_run_outcome` (L802)
 - `core/services/visible_runs_sections/approval_wait.py` :: `unregister_live_approval` (L113)
 - `core/services/visible_stream_gate.py` :: `enter_visible_stream` (L38)
 - `core/services/visible_stream_gate.py` :: `exit_visible_stream` (L44)

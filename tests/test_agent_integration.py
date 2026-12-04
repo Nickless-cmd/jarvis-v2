@@ -538,3 +538,30 @@ def test_the_generated_list_has_parity_with_the_commit_hygiene_gate():
     assert not I._is_generated_doc("docs/reference/HANDBOG.md")
     assert not I._is_generated_doc("core/services/agent_integration.py")
 
+
+
+def test_a_rewritten_file_on_main_integrates_when_the_agent_worked_on_top_of_main(ig):
+    """Main omskrev samme omraade siden basen; agentens arbejdstilstand er main + agentens tilfoejelse.
+
+    Base-baseret fletning ser to sider aendre de samme linjer -> konflikt (maalt 3/12-2026). Skal nu
+    integreres, uden at miste main's omskrivning eller agentens tilfoejelse.
+    """
+    base = "".join(f"def _declared_{i}():\n    return {i}\n\n" for i in range(9))
+    _write(os.path.join(ig.repo_, "ops.py"), base)
+    sh("git", "add", "-A", cwd=ig.repo_)
+    sh("git", "commit", "-qm", "ops base", cwd=ig.repo_)
+    acc, wt = ig.finished(edit=False)                               # worktree fra basen
+    main_version = "def domain_a():\n    return 'a'\n\ndef domain_b():\n    return 'b'\n"
+    _write(os.path.join(ig.repo_, "ops.py"), main_version)         # main omskrev hele omraadet
+    sh("git", "commit", "-qam", "main omskrev ops", cwd=ig.repo_)
+    new_head = sh("git", "rev-parse", "HEAD", cwd=ig.repo_).strip()
+    # agentens slutresultat = main's version + agentens egen tilfoejelse
+    _write(os.path.join(wt["path"], "ops.py"), main_version + "\ndef read_ops():\n    return 'r'\n")
+    out = ig.human(ig.ask(acc))
+    assert out["integration"]["status"] == "integrated", out["integration"]
+    branch = out["integration"]["integrate_branch"]
+    assert sh("git", "show", f"{branch}:ops.py", cwd=ig.repo_) == main_version + "\ndef read_ops():\n    return 'r'\n"
+    assert sh("git", "log", "-1", "--format=%P", branch, cwd=ig.repo_).split()[0] == new_head
+    # gate-posten for agent-committen er bundet til dens faktiske foerste foraelder (target)
+    agent_commit = sh("git", "rev-parse", wt["branch"], cwd=ig.repo_).strip()
+    assert sh("git", "log", "-1", "--format=%P", agent_commit, cwd=ig.repo_).strip() == new_head

@@ -45,6 +45,14 @@ _FENCE_BLOK = re.compile(r"```jarvis-ui[ \t]*(.*?)```", re.S)
 #: Mønstret er grådigt frem til den sidste ``}`` på linjen, fordi JSON'en kan
 #: indeholde ``}`` i sine egne objekter.
 _BAR_BLOK = re.compile(r"(?<!`)jarvis-ui[ \t]*(\{.*\})[ \t]*$", re.M)
+#: Linjestarts-markører for en bar ``jarvis-ui``-blok uden ```-hegn (enkeltlinje
+#: eller flerlinje). Linjestart forhindrer falske positiver i almindelig prosa
+#: der nævner ``jarvis-ui {...}`` midt i en sætning.
+_BAR_START_SAMME_LINJE = re.compile(r"^[ \t]*jarvis-ui[ \t]*(\{.*)$")
+_BAR_START_KUN_NAVN = re.compile(r"^[ \t]*jarvis-ui[ \t]*$")
+_JSON_FORTSAET_LIT = re.compile(
+    r"^(?:-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?|true|false|null)[ \t]*[,\]\}]?[ \t]*$"
+)
 _REF = re.compile(
     r"^\{ref:(?P<tool>[A-Za-z0-9_-]+)\.(?P<sti>[^{}]+)\}$"
 )
@@ -1581,6 +1589,49 @@ def _validér(tekst: str) -> tuple[bool, str]:
     return True, ""
 
 
+def _opdater_json_dybde(linje: str, dybde: int, i_streng: bool) -> tuple[int, bool]:
+    """Tæl ueskaperede ``{`` og ``}`` uden for JSON-strenge på én linje."""
+    escape = False
+    for ch in linje:
+        if i_streng:
+            if escape:
+                escape = False
+            elif ch == "\\":
+                escape = True
+            elif ch == '"':
+                i_streng = False
+            continue
+        if ch == '"':
+            i_streng = True
+        elif ch == "{":
+            dybde += 1
+        elif ch == "}":
+            dybde -= 1
+    return dybde, i_streng
+
+
+def _ligner_json_fortsaettelse(linje: str) -> bool:
+    """True hvis linjen kan være næste linje i en flerlinje-JSON-blok."""
+    s = linje.lstrip()
+    if not s or s.startswith(("```", "~~~")):
+        return False
+    if s[0] in '"{}[],:':
+        return True
+    return bool(_JSON_FORTSAET_LIT.match(s))
+
+
+def _find_bar_blok_slut(linjer: list[str], start_idx: int, foerste_json: str) -> int:
+    """Returnér eksklusivt slutindeks for en bar ``jarvis-ui``-blok."""
+    dybde, i_streng = _opdater_json_dybde(foerste_json, 0, False)
+    j = start_idx + 1
+    while dybde > 0 and j < len(linjer):
+        if not _ligner_json_fortsaettelse(linjer[j]):
+            break
+        dybde, i_streng = _opdater_json_dybde(linjer[j], dybde, i_streng)
+        j += 1
+    return j
+
+
 def normalisér(
     text: str,
     *,
@@ -1590,10 +1641,10 @@ def normalisér(
     """Normalisér alle ``jarvis-ui``-blokke i teksten. Returnerer ny tekst.
 
     Kun formen ændres når JSON'en er gyldig (eller kan repareres). Kan den
-    ikke repareres, får blokken lov at stå som almindelig kode — en flade der
-    ikke kan parses må ikke se ud som en flade.
+    ikke repareres, degraderes blokken — både fencede ```` ```jarvis-ui ````
+    og bare ``jarvis-ui {…}``-blokke uden hegn.
     """
-    if not text or "```jarvis-ui" not in text:
+    if not text or "jarvis-ui" not in text:
         return text
     if not run_id:
         try:
@@ -1617,10 +1668,10 @@ def _normalisér_indre(
 ) -> str:
     aendringer: list[str] = []
 
-    def _erstat(match: re.Match[str]) -> str:
-        indhold = match.group(1).strip()
+    def _valider_og_normaliser(raa_indhold: str, *, fra_bar: bool) -> str:
+        indhold = raa_indhold.strip()
         if not indhold:
-            return match.group(0)
+            return raa_indhold
         indhold, bind_fejl = _bind_indhold(
             indhold, tool_results=tool_results, run_id=run_id,
         )
@@ -1653,7 +1704,7 @@ def _normalisér_indre(
                 # som flade — ikke blive en JSON-mur.
                 aendringer.append(f"død blok fjernet: {fejl2}")
                 return _DEGRADERET
-        elif "\n" in match.group(1).strip() or match.group(1).strip() != match.group(1):
+        elif not fra_bar and ("\n" in raa_indhold.strip() or raa_indhold.strip() != raa_indhold):
             aendringer.append("form normaliseret")
         # 25/10-2026: en blok kan være gyldig nok til at rendres, men stadig
         # tabe elementer (en stats-item uden `value` filtreres væk af
@@ -1696,13 +1747,80 @@ def _normalisér_indre(
                     aendringer.append("html pakket med CSP")
         except Exception:
             logger.debug("jarvis_ui_guard: kunne ikke pakke html-blok", exc_info=True)
-        # Tjek om formen var skæv (JSON på markørens linje).
-        raa = match.group(1)
-        if raa and not raa.startswith("\n"):
+        if fra_bar:
+            aendringer.append("form normaliseret (bar blok uden hegn)")
+        elif raa_indhold and not raa_indhold.startswith("\n"):
+            # Tjek om formen var skæv (JSON på markørens linje).
             aendringer.append("form normaliseret (json på markørens linje)")
         return _normaliser_form(indhold)
 
+    def _erstat(match: re.Match[str]) -> str:
+        if not match.group(1).strip():
+            return match.group(0)
+        return _valider_og_normaliser(match.group(1), fra_bar=False)
+
+    def _normalisér_bare(tekst_efter_fence: str) -> str:
+        if "jarvis-ui" not in tekst_efter_fence:
+            return tekst_efter_fence
+        linjer = tekst_efter_fence.split("\n")
+        ud: list[str] = []
+        i = 0
+        inde_i_hegn = False
+        hegn_tegn = ""
+        while i < len(linjer):
+            linje = linjer[i]
+            strippet = linje.lstrip()
+            if not inde_i_hegn:
+                if strippet.startswith("```") and "`" not in strippet.lstrip("`"):
+                    inde_i_hegn = True
+                    hegn_tegn = "```"
+                    ud.append(linje)
+                    i += 1
+                    continue
+                if strippet.startswith("~~~") and "~" not in strippet.lstrip("~"):
+                    inde_i_hegn = True
+                    hegn_tegn = "~~~"
+                    ud.append(linje)
+                    i += 1
+                    continue
+            else:
+                ud.append(linje)
+                if (
+                    strippet.startswith(hegn_tegn)
+                    and strippet.strip(hegn_tegn[0]).strip() == ""
+                ):
+                    inde_i_hegn = False
+                    hegn_tegn = ""
+                i += 1
+                continue
+
+            m = _BAR_START_SAMME_LINJE.match(linje)
+            if m:
+                foerste_json = m.group(1)
+                slut = _find_bar_blok_slut(linjer, i, foerste_json)
+                raa_indhold = "\n".join([foerste_json, *linjer[i + 1 : slut]])
+                ud.append(_valider_og_normaliser(raa_indhold, fra_bar=True))
+                i = slut
+                continue
+
+            if (
+                _BAR_START_KUN_NAVN.match(linje)
+                and i + 1 < len(linjer)
+                and linjer[i + 1].lstrip().startswith("{")
+            ):
+                foerste_json = linjer[i + 1].lstrip()
+                slut = _find_bar_blok_slut(linjer, i + 1, foerste_json)
+                raa_indhold = "\n".join([foerste_json, *linjer[i + 2 : slut]])
+                ud.append(_valider_og_normaliser(raa_indhold, fra_bar=True))
+                i = slut
+                continue
+
+            ud.append(linje)
+            i += 1
+        return "\n".join(ud)
+
     ny = _FENCE_BLOK.sub(_erstat, text)
+    ny = _normalisér_bare(ny)
     # 25/10-2026 (målt): registreringen krævede at teksten ÆNDREDE sig. Et
     # delvist tab ændrer ikke teksten, så det blev aldrig logget — og et tab
     # ingen kan se, kan ingen rette. Nu logges hvert fund.

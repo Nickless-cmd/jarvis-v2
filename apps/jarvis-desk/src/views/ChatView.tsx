@@ -77,6 +77,7 @@ import { WidgetPrompt } from '../components/rich/WidgetBlock'
 import { useRailAnkre } from '../lib/useRailAnkre'
 import { skalGenhente } from '../lib/komprimeringsVagt'
 import { useFastgjorte } from '../hooks/useFastgjorte'
+import { useBeskedStemmer } from '../hooks/useBeskedStemmer'
 import { GodkendelsesKort } from '../components/feedback/GodkendelsesKort'
 import { PauseAskKort } from '../components/feedback/PauseAskKort'
 import { CompactionNotice } from '../components/transcript/CompactionNotice'
@@ -903,6 +904,8 @@ export function ChatView({
     () => (settings ? { apiBaseUrl: settings.apiBaseUrl, authToken: settings.authToken } : undefined),
     [settings?.apiBaseUrl, settings?.authToken], // eslint-disable-line react-hooks/exhaustive-deps
   )
+  const stemmer = useBeskedStemmer(raekkeConfig, sessionId)
+  const stemStabil = useSenesteFn(stemmer.stem)
 
   const composer = (
     <>
@@ -1385,6 +1388,8 @@ export function ChatView({
             config={raekkeConfig}
             pinned={fastgjorte.pins.includes(m.id)}
             onTogglePin={sessionId ? pinFor(m.id) : undefined}
+            vote={m.role === 'assistant' ? (stemmer.votes[m.id] ?? null) : undefined}
+            onVote={m.role === 'assistant' && sessionId && m.clientStatus !== 'server_missing_keep_stream' ? stemStabil : undefined}
             onRewind={m.role === 'user' && sessionId && !m.id.startsWith('u-') && stream.status !== 'working' ? rewindFor(m.id) : undefined}
           />
           </div>

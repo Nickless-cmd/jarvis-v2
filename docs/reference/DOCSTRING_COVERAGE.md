@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 11251/20439 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 11253/20441 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -8,7 +8,7 @@ Generated from source. 11251/20439 functions/methods documented (55%). The list 
 |---|---|---|---|
 | `apps.api.jarvis_api` | 64 | 76 | 84% |
 | `apps.api.jarvis_api.middleware` | 16 | 27 | 59% |
-| `apps.api.jarvis_api.routes` | 790 | 1132 | 69% |
+| `apps.api.jarvis_api.routes` | 791 | 1133 | 69% |
 | `apps.api.jarvis_api.schemas` | 0 | 0 | 0% |
 | `apps.central_cli.central_cli` | 70 | 172 | 40% |
 | `apps.desktop` | 6 | 7 | 85% |
@@ -28,7 +28,7 @@ Generated from source. 11251/20439 functions/methods documented (55%). The list 
 | `core.memory` | 55 | 142 | 38% |
 | `core.plugins` | 6 | 9 | 66% |
 | `core.runtime` | 954 | 1686 | 56% |
-| `core.services` | 7574 | 13916 | 54% |
+| `core.services` | 7575 | 13917 | 54% |
 | `core.services.decision_triggers` | 3 | 6 | 50% |
 | `core.services.nexus_events` | 43 | 88 | 48% |
 | `core.services.prompt_sections` | 156 | 241 | 64% |
@@ -1547,7 +1547,7 @@ Generated from source. 11251/20439 functions/methods documented (55%). The list 
 - `core/services/memory_write_policy.py` :: `list_pending_reviews` (L176)
 - `core/services/memory_write_policy.py` :: `reject_review` (L194)
 - `core/services/mermaid_render.py` :: `find_mermaid` (L86)
-- `core/services/message_feedback.py` :: `markér_gennemgået` (L122)
+- `core/services/message_feedback.py` :: `markér_gennemgået` (L156)
 - `core/services/meta_learning_hypotheses.py` :: `list_active_hypotheses` (L217)
 - `core/services/meta_learning_retrospective.py` :: `fetch_memo_by_id` (L256)
 - `core/services/meta_learning_retrospective.py` :: `list_recent_memos` (L272)

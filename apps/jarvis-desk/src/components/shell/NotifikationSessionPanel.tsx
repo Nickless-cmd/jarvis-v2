@@ -6,6 +6,8 @@ import type { StreamEvent } from '../../lib/sseProtocol'
 import { initialStreamState, liveBlokke, streamReducer } from '../../lib/streamReducer'
 import { useRammeReducer } from '../../lib/useRammeReducer'
 import { MessageRow } from '../rich/MessageRow'
+import { useBeskedStemmer } from '../../hooks/useBeskedStemmer'
+import { useSenesteFn } from '../../lib/stabileHandlinger'
 import { Composer, type ComposerSendOpts } from './Composer'
 import { PermissionProvider } from '../../contexts/PermissionContext'
 import '../../styles/notification-feed.css'
@@ -28,6 +30,8 @@ export function NotifikationSessionPanel({ config, sessionId, isOwner, onClose, 
   const [live, dispatch] = useRammeReducer(streamReducer, initialStreamState)
   const control = useRef<StreamControl | null>(null)
   const bottom = useRef<HTMLDivElement | null>(null)
+  const stemmer = useBeskedStemmer(config, sessionId)
+  const stemStabil = useSenesteFn(stemmer.stem)
 
   const refresh = useCallback(async () => {
     try {
@@ -127,7 +131,9 @@ export function NotifikationSessionPanel({ config, sessionId, isOwner, onClose, 
         {messages.filter((msg) => msg.role === 'user' || msg.role === 'assistant').slice(-30).map((msg) => (
           <MessageRow key={msg.id} role={msg.role as 'user' | 'assistant'} blocks={msg.content}
             density="compact" streaming={false} createdAt={msg.created_at} config={config}
-            beskedId={msg.id} sessionId={sessionId} />
+            beskedId={msg.id} sessionId={sessionId}
+            vote={msg.role === 'assistant' ? (stemmer.votes[msg.id] ?? null) : undefined}
+            onVote={msg.role === 'assistant' && sessionId ? stemStabil : undefined} />
         ))}
         {pendingText && <MessageRow role="user" blocks={[{ type: 'text', text: pendingText }]} density="compact" streaming />}
         {sending && live.blocks.length > 0 && <MessageRow role="assistant" blocks={liveBlokke(live)} density="compact" streaming

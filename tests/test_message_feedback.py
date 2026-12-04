@@ -129,3 +129,33 @@ def test_ruten_er_KOBLET_PAA_servicen():
     kilde = inspect.getsource(chat.chat_message_feedback)
     assert "sæt_stemme(" in kilde
     assert "current_user_id()" in kilde   # stemmen hoerer til EN bruger
+
+
+def test_stemmer_for_session_laeser_kun_brugerens_stemmer_i_sessionen(isolated_runtime):
+    mf.sæt_stemme(message_id="m1", session_id="s1", user_id="u1", vote="up")
+    mf.sæt_stemme(message_id="m2", session_id="s1", user_id="u1", vote="down")
+    mf.sæt_stemme(message_id="m1", session_id="s1", user_id="u2", vote="down")
+    mf.sæt_stemme(message_id="m3", session_id="s2", user_id="u1", vote="up")
+
+    assert mf.stemmer_for_session(session_id="s1", user_id="u1") == {"m1": "up", "m2": "down"}
+    assert mf.stemmer_for_session(session_id="s1", user_id="u2") == {"m1": "down"}
+
+    mf.sæt_stemme(message_id="m2", session_id="s1", user_id="u1", vote="")
+    assert mf.stemmer_for_session(session_id="s1", user_id="u1") == {"m1": "up"}
+
+
+def test_session_feedback_ruten_returnerer_stemmer_for_aktuel_bruger(isolated_runtime, monkeypatch):
+    from apps.api.jarvis_api.routes import chat
+    import core.identity.workspace_context as wc
+
+    monkeypatch.setattr(chat, "_kraev_adgang", lambda sid: None)
+    monkeypatch.setattr(wc, "current_user_id", lambda: "bjorn")
+
+    ud = chat.chat_message_feedback("m1", chat.MessageFeedbackRequest(vote="up", session_id="s1"))
+    assert ud == {"status": "ok", "vote": "up"}
+    assert chat.chat_session_feedback("s1") == {"votes": {"m1": "up"}}
+
+    # Fortryd sletter rækken og reload ser tomt map.
+    ud2 = chat.chat_message_feedback("m1", chat.MessageFeedbackRequest(vote="", session_id="s1"))
+    assert ud2 == {"status": "ok", "vote": ""}
+    assert chat.chat_session_feedback("s1") == {"votes": {}}

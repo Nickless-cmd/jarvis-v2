@@ -27,6 +27,7 @@ import type { ActiveChatFlowMode } from '../../lib/chatFlowApi'
 import { usePacingWorkLine } from '../../lib/usePacingWorkLine'
 import { CODE_FOLD_MS, codeVisibleBlocks, codeAnswerStarted, codeHasLateWork } from '../../lib/codeTurnPresentation'
 import { fadeMsForRate, delayMsForFade } from '../../lib/paceFade'
+import type { MessageVote } from '../../lib/feedbackApi'
 
 function CodeAssistantTranscript({ blocks, density, streaming, finalAnswerStarted, arbejdeEfterSvar, beskedId, config,
   rundeEtiketter, tankeResumeer, raekker, elapsedMs, tokens, varighedSekunder, runId, turId, onPaced, workingStep, workingStepRunde, rateUd }: {
@@ -222,6 +223,8 @@ function MessageRowImpl({
   beskedId,
   sessionId,
   canUndo,
+  vote,
+  onVote,
 }: {
   role: 'user' | 'assistant'
   blocks: ContentBlock[]
@@ -281,6 +284,10 @@ function MessageRowImpl({
   /** Filfortrydelse er kun til ejeren og kun for gemte beskeder. */
   sessionId?: string | null
   canUndo?: boolean
+  /** Kun assistent-svar: brugerens gemte stemme fra serveren. */
+  vote?: MessageVote | null
+  /** Kun assistent-svar: stabil callback til at stemme op/ned på `beskedId`. */
+  onVote?: (messageId: string, vote: MessageVote) => Promise<boolean> | boolean | void
 }) {
   // denseBlocks ÉN gang ved indgangen: state.blocks/content kan være SPARSOMT
   // (foldede tool_result-content-blok-indices → undefined-huller). ALLE nedstrøms-
@@ -447,6 +454,8 @@ function MessageRowImpl({
           createdAt={createdAt}
           pinned={pinned}
           onTogglePin={onTogglePin}
+          vote={vote}
+          onVote={onVote && beskedId ? (ny) => onVote(beskedId, ny) : undefined}
         />
       )}
     </div>

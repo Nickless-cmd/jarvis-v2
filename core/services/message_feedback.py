@@ -99,6 +99,40 @@ def sæt_stemme(
     return {"status": "ok", "vote": v}
 
 
+def stemmer_for_session(*, session_id: str, user_id: str = "") -> dict[str, str]:
+    """Brugerens stemmer i én samtale: ``{message_id: 'up' | 'down'}``.
+
+    Bruges når en klient (gen)indlæser en samtale, så op/ned-knapperne viser
+    serverens sandhed frem for tomt lokalt state.
+    """
+    from core.runtime.db import connect
+    sid = str(session_id or "").strip()
+    if not sid:
+        return {}
+    uid = str(user_id or "")
+    with connect() as conn:
+        _sikr_tabel(conn)
+        rows = conn.execute(
+            """
+            SELECT message_id, vote
+            FROM message_feedback
+            WHERE user_id = ?
+              AND (
+                  session_id = ?
+                  OR (session_id = '' AND message_id IN (
+                      SELECT message_id FROM chat_messages WHERE session_id = ?
+                  ))
+              )
+            """,
+            (uid, sid, sid),
+        ).fetchall()
+    return {
+        str(r["message_id"]): str(r["vote"])
+        for r in rows
+        if str(r["vote"]) in ("up", "down")
+    }
+
+
 def ugennemgåede(limit: int = _MAKS_I_ET_REVIEW) -> list[dict[str, Any]]:
     """Stemmer der endnu ikke er set på, ældste først."""
     from core.runtime.db import connect

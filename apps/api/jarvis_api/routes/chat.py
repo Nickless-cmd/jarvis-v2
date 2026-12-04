@@ -495,6 +495,19 @@ def chat_message_feedback(message_id: str, req: MessageFeedbackRequest) -> dict:
     return ud
 
 
+@router.get("/sessions/{session_id}/feedback")
+def chat_session_feedback(session_id: str) -> dict:
+    """Brugerens eksisterende stemmer i en samtale, så reload viser serverens tilstand."""
+    _kraev_adgang(session_id)
+    from core.identity.workspace_context import current_user_id
+    from core.services.message_feedback import stemmer_for_session
+    votes = stemmer_for_session(
+        session_id=session_id,
+        user_id=current_user_id() or "",
+    )
+    return {"votes": votes}
+
+
 @router.get("/approvals/pending")
 def chat_pending_approval_any() -> dict:
     """Venter der et godkendelses-kort for MIG — uanset hvilken samtale?

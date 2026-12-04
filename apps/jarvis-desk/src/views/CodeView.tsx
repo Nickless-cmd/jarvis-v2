@@ -56,6 +56,7 @@ import { useVindueretHistorik } from '../lib/vindueretHistorik'
 import { useRailAnkre } from '../lib/useRailAnkre'
 import { skalGenhente } from '../lib/komprimeringsVagt'
 import { useFastgjorte } from '../hooks/useFastgjorte'
+import { useBeskedStemmer } from '../hooks/useBeskedStemmer'
 import { GreetingHero } from '../components/chat/GreetingHero'
 import { onHighlight } from '../lib/fileTreeHighlight'
 import { useRefPanelLytting } from '../lib/refAabn'
@@ -1094,6 +1095,8 @@ export function CodeView({
   // Keep the existing new-message marker and saved-rail pin anchors.
   const nyeFra = useNyeBeskeder(sessionId ?? null, visibleMessages.map((m) => m.id), scroll.atBottom)
   const fastgjorte = useFastgjorte(sessionId)
+  const stemmer = useBeskedStemmer(config, sessionId)
+  const stemStabil = useSenesteFn(stemmer.stem)
   const railAnchors = useRailAnkre(
     settings ? { apiBaseUrl: settings.apiBaseUrl, authToken: settings.authToken } : null,
     sessionId, sessions.messages, stream.status === 'idle', fastgjorte.pins,
@@ -1476,6 +1479,9 @@ export function CodeView({
               runId: m.run_id, beskedId: m.id, sessionId, canUndo: isOwner, config,
               onResend: m.role === 'user' ? resendStabil : undefined,
               pinned: fastgjorte.pins.includes(m.id), onTogglePin: sessionId ? pinFor(m.id) : undefined,
+              vote: m.role === 'assistant' ? (stemmer.votes[m.id] ?? null) : undefined,
+              onVote: m.role === 'assistant' && sessionId && m.clientStatus !== 'server_missing_keep_stream'
+                ? stemStabil : undefined,
               onRewind: m.role === 'user' && sessionId && !m.id.startsWith('u-') && stream.status !== 'working'
                 ? rewindFor(m.id) : undefined,
             })}

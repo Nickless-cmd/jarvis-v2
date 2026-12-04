@@ -13,6 +13,8 @@ import { ArtifactsPanel } from '../components/panel/ArtifactsPanel'
 import { PlansPanel } from '../components/panel/PlansPanel'
 import { PrPanel } from '../components/panel/PrPanel'
 import { ChangesPanel } from '../components/shell/ChangesPanel'
+import { SideSkinne } from '../components/shell/SideSkinne'
+import { EnvironmentPanel } from '../components/code/EnvironmentPanel'
 import { paaAendringsFokus } from '../lib/aendringsFokus'
 import { useRefPanelLytting } from '../lib/refAabn'
 import { registrerSkaerm } from '../lib/skaermRegister'
@@ -1072,21 +1074,58 @@ export function ChatView({
   const visBrowser = browserOpen && (!fuldRude || fuldRude === 'browser')
   const visDesktop = desktopOpen && (!fuldRude || fuldRude === 'desktop')
   const visSideOpgave = sideOpgaveOpen && (!fuldRude || fuldRude === 'sideopgaver')
+  const sideSkinneBlokke = useMemo(
+    () => sessions.messages.flatMap((message) => message.content),
+    [sessions.messages],
+  )
   const jobsRude = skinneAaben ? (
     <div className={`code-right-stack${fuldRude ? ' er-fuld' : ''}`}>
       {/* Traekgrebet (Bjoern 26/9-2026). Ikke med i fuld rude: dér fylder
           ruden hele bredden (`.er-fuld` saetter width: auto), og et greb
           ville traekke i noget der ikke kan blive bredere. */}
       {!fuldRude && <SkinneGreb />}
-      {visChanges && cfgSkinne && (
-        <ChangesPanel
+      {cfgSkinne && (visChanges || visJobs) && (
+        <SideSkinne
           config={cfgSkinne}
-          refreshKey={stream.status === 'working' ? 0 : 1}
-          onCount={setAendredeFiler}
-          fokusFil={fokusFil}
-          fuld={fuldRude === 'changes'}
-          onFuld={(f) => setFuldRude(f ? 'changes' : '')}
-          onClose={() => { setChangesOpen(false); setFuldRude((v) => v === 'changes' ? '' : v) }}
+          sessionId={sessionId}
+          artifactBlocks={sideSkinneBlokke}
+          reviewRefreshKey={stream.status === 'working' ? 0 : 1}
+          only={fuldRude === 'changes' ? 'aendringer' : fuldRude === 'jobs' ? 'baggrund' : undefined}
+          miljoe={
+            <EnvironmentPanel
+              config={cfgSkinne}
+              kind="container"
+              root="repo"
+              working={stream.status === 'working'}
+              sessionId={sessionId}
+              hasHistory={visibleMessages.length > 0}
+              isOwner={auth?.role === 'owner'}
+              onOpenAgent={(agent) => panel.openTarget({ type: 'agent', agent, canMessage: true })}
+            />
+          }
+          aendringer={visChanges ? (
+            <ChangesPanel
+              config={cfgSkinne}
+              refreshKey={stream.status === 'working' ? 0 : 1}
+              onCount={setAendredeFiler}
+              fokusFil={fokusFil}
+              fuld={fuldRude === 'changes'}
+              onFuld={(f) => setFuldRude(f ? 'changes' : '')}
+              onClose={() => { setChangesOpen(false); setFuldRude((v) => v === 'changes' ? '' : v) }}
+            />
+          ) : undefined}
+          baggrund={visJobs ? (
+            <JobsPanel
+              config={cfgSkinne}
+              isOwner={auth?.role === 'owner'}
+              onCount={setKoerendeJobs}
+              onOpenAgent={(agent) => panel.openTarget({ type: 'agent', agent, canMessage: true })}
+              fuld={fuldRude === 'jobs'}
+              onFuld={(f) => setFuldRude(f ? 'jobs' : '')}
+              onClose={() => { setJobsOpen(false); setFuldRude((v) => v === 'jobs' ? '' : v) }}
+              sessionId={sessionId}
+            />
+          ) : undefined}
         />
       )}
       {visBrowser && (
@@ -1105,18 +1144,6 @@ export function ChatView({
           fuld={fuldRude === 'desktop'}
           onFuld={(f) => setFuldRude(f ? 'desktop' : '')}
           onClose={() => { setDesktopOpen(false); setFuldRude((v) => v === 'desktop' ? '' : v) }}
-        />
-      )}
-      {visJobs && cfgSkinne && (
-        <JobsPanel
-          config={cfgSkinne}
-          isOwner={auth?.role === 'owner'}
-          onCount={setKoerendeJobs}
-          onOpenAgent={(agent) => panel.openTarget({ type: 'agent', agent, canMessage: true })}
-          fuld={fuldRude === 'jobs'}
-          onFuld={(f) => setFuldRude(f ? 'jobs' : '')}
-          onClose={() => { setJobsOpen(false); setFuldRude((v) => v === 'jobs' ? '' : v) }}
-          sessionId={sessionId}
         />
       )}
       {visSideOpgave && cfgSkinne && (

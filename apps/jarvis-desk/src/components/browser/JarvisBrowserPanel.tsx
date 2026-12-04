@@ -4,8 +4,12 @@ import {
   openBrowserStream, tilSideKoord, museKnap,
   type BrowserStream, type StreamInput,
 } from '../../lib/browserStream'
-import { Globe, X, RotateCw, ArrowLeft, ArrowRight, Plus, Maximize2, Minimize2 } from 'lucide-react'
+import {
+  Globe, X, RotateCw, ArrowLeft, ArrowRight, Plus, Maximize2, Minimize2,
+  AppWindow, Play, Copy, Check, MoreHorizontal, ExternalLink,
+} from 'lucide-react'
 import { ListeTilstand } from '../feedback/ListeTilstand'
+import { laesLaunchServers, type LaunchServer } from '../../lib/launchServers'
 
 interface Fane {
   id: number
@@ -83,8 +87,13 @@ export function JarvisBrowserPanel({ aaben, fuld = false, onFuld, onClose, confi
   const [fejl, setFejl] = useState('')
   const [henter, setHenter] = useState(true)
   const [adresse, setAdresse] = useState('')
+  const [launchServers, setLaunchServers] = useState<LaunchServer[]>([])
+  const [kopieret, setKopieret] = useState(false)
+  const [menuAaben, setMenuAaben] = useState(false)
   const holder = useRef<HTMLDivElement | null>(null)
   const adressefelt = useRef<HTMLInputElement | null>(null)
+  const menuRef = useRef<HTMLDivElement | null>(null)
+  const kopierTimer = useRef<number | null>(null)
 
   // ── PWA-fallback: uden Electron-broen tegnes siden fra en WS-frame-stream ──
   // Med broen er alt nedenfor inaktivt (webTilstand er false) og `bro()` er
@@ -224,10 +233,57 @@ export function JarvisBrowserPanel({ aaben, fuld = false, onFuld, onClose, confi
   // feltet. Pollet henter hvert 2. sekund, og uden dette værn ville det
   // overskrive halvfærdig tastning to gange i minuttet.
   const aktivUrl = aktiv?.url ?? ''
+  const harAktivUrl = Boolean(aktiv && aktivUrl && aktivUrl !== 'about:blank')
+
   useEffect(() => {
     if (document.activeElement === adressefelt.current) return
     setAdresse(aktivUrl === 'about:blank' ? '' : aktivUrl)
   }, [aktivUrl, aktiv?.id])
+
+  // Læs dev-server-listen fra .claude/launch.json (via Electron-broen) når panelet
+  // er åbent uden faner, så ændringer i filen slår igennem uden genstart.
+  useEffect(() => {
+    if (!aaben || !bro() || faner.length > 0) return
+    let aktivEffekt = true
+    void laesLaunchServers()
+      .then((list) => { if (aktivEffekt) setLaunchServers(list) })
+      .catch(() => { if (aktivEffekt) setLaunchServers([]) })
+    return () => { aktivEffekt = false }
+  }, [aaben, bro, faner.length])
+
+  useEffect(() => {
+    if (!menuAaben) return
+    const paaKlik = (e: MouseEvent) => {
+      if (menuRef.current && !menuRef.current.contains(e.target as Node)) setMenuAaben(false)
+    }
+    const paaTast = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setMenuAaben(false)
+    }
+    document.addEventListener('mousedown', paaKlik)
+    document.addEventListener('keydown', paaTast)
+    return () => {
+      document.removeEventListener('mousedown', paaKlik)
+      document.removeEventListener('keydown', paaTast)
+    }
+  }, [menuAaben])
+
+  useEffect(() => () => {
+    if (kopierTimer.current !== null) window.clearTimeout(kopierTimer.current)
+  }, [])
+
+  const kopierUrl = useCallback(() => {
+    if (!harAktivUrl) return
+    void navigator.clipboard?.writeText(aktivUrl).catch(() => { /* clipboard utilgængelig */ })
+    setKopieret(true)
+    if (kopierTimer.current !== null) window.clearTimeout(kopierTimer.current)
+    kopierTimer.current = window.setTimeout(() => { setKopieret(false) }, 1400)
+  }, [harAktivUrl, aktivUrl])
+
+  const aabnEkstern = useCallback(() => {
+    if (!harAktivUrl) return
+    window.open(aktivUrl, '_blank')
+    setMenuAaben(false)
+  }, [harAktivUrl, aktivUrl])
 
   const gaaTil = useCallback(() => {
     const b = bro()
@@ -334,21 +390,70 @@ export function JarvisBrowserPanel({ aaben, fuld = false, onFuld, onClose, confi
                 onClick={() => handling(() => b.genindlaes(), 'genindlæse')}>
           {aktiv?.henter ? <X size={14} /> : <RotateCw size={14} />}
         </button>
-        <input
-          ref={adressefelt}
-          className="jbrowser-adresse"
-          type="text"
-          value={adresse}
-          aria-label="Adresse"
-          placeholder="Skriv en adresse eller en søgning"
-          spellCheck={false}
-          onChange={(e) => setAdresse(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter') { e.preventDefault(); gaaTil() }
-            if (e.key === 'Escape') { setAdresse(aktivUrl === 'about:blank' ? '' : aktivUrl); adressefelt.current?.blur() }
-          }}
-          onFocus={(e) => e.target.select()}
-        />
+        <div className="jbrowser-adresse-boks">
+          <input
+            ref={adressefelt}
+            className="jbrowser-adresse"
+            type="text"
+            value={adresse}
+            aria-label="Adresse"
+            placeholder="Skriv en URL"
+            spellCheck={false}
+            onChange={(e) => setAdresse(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') { e.preventDefault(); gaaTil() }
+              if (e.key === 'Escape') { setAdresse(aktivUrl === 'about:blank' ? '' : aktivUrl); adressefelt.current?.blur() }
+            }}
+            onFocus={(e) => e.target.select()}
+          />
+          <button
+            type="button"
+            className="jbrowser-kopier"
+            aria-label="Kopiér URL"
+            title="Kopiér URL"
+            disabled={!harAktivUrl}
+            onClick={kopierUrl}
+          >
+            {kopieret ? <Check size={13} /> : <Copy size={13} />}
+          </button>
+        </div>
+        <div className="jbrowser-menu-boks" ref={menuRef}>
+          <button
+            type="button"
+            className="jbrowser-menu-knap"
+            aria-label="Flere handlinger"
+            title="Flere handlinger"
+            aria-haspopup="menu"
+            aria-expanded={menuAaben}
+            onClick={() => setMenuAaben((v) => !v)}
+          >
+            <MoreHorizontal size={14} />
+          </button>
+          {menuAaben && (
+            <div className="jbrowser-menu" role="menu">
+              <button
+                type="button"
+                role="menuitem"
+                className="jbrowser-menu-punkt"
+                disabled={!harAktivUrl}
+                onClick={aabnEkstern}
+              >
+                <ExternalLink size={13} />
+                <span>Åbn i ekstern browser</span>
+              </button>
+              <button
+                type="button"
+                role="menuitem"
+                className="jbrowser-menu-punkt"
+                disabled={!harAktivUrl}
+                onClick={() => { kopierUrl(); setMenuAaben(false) }}
+              >
+                <Copy size={13} />
+                <span>Kopiér URL</span>
+              </button>
+            </div>
+          )}
+        </div>
       </div>
 
       {fejl && <p className="jbrowser-fejl" role="alert">{fejl}</p>}
@@ -393,7 +498,37 @@ export function JarvisBrowserPanel({ aaben, fuld = false, onFuld, onClose, confi
           />
         )}
         {faner.length === 0 && !henter && !fejl && (
-          <p className="jbrowser-intet">Ingen faner endnu. Skriv en adresse ovenfor.</p>
+          launchServers.length > 0 ? (
+            <div className="jbrowser-launch" data-testid="jbrowser-launch">
+              <ul className="jbrowser-launch-liste" aria-label="Dev-servere">
+                {launchServers.map((s) => (
+                  <li key={`${s.navn}:${s.port}`} className="jbrowser-launch-raekke">
+                    <AppWindow size={14} className="jbrowser-launch-ikon" aria-hidden="true" />
+                    <span className="jbrowser-launch-navn">
+                      {s.navn} <span className="jbrowser-launch-port">:{s.port}</span>
+                    </span>
+                    <button
+                      type="button"
+                      className="jbrowser-launch-play"
+                      aria-label={`Åbn ${s.navn} på port ${s.port}`}
+                      title={`Åbn http://localhost:${s.port}`}
+                      onClick={() => handling(() => b.aabn(`http://localhost:${s.port}`), `åbne ${s.navn}`)}
+                    >
+                      <Play size={11} />
+                    </button>
+                  </li>
+                ))}
+              </ul>
+              <p className="jbrowser-launch-tekst">
+                Kør en server for at forhåndsvise din app, eller skriv en URL.
+              </p>
+              <p className="jbrowser-launch-tekst">
+                Rediger listen i .claude/launch.json.
+              </p>
+            </div>
+          ) : (
+            <p className="jbrowser-intet">Ingen faner endnu. Skriv en adresse ovenfor.</p>
+          )
         )}
       </div>
     </aside>

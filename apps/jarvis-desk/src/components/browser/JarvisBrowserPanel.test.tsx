@@ -21,12 +21,18 @@ const faner = vi.fn(async () => [
   { id: 2, url: 'https://eksempel.dk/b', titel: '', aktiv: false, kanTilbage: false, kanFrem: false, henter: false },
 ])
 
-function broPaa() {
+const launchLaes = vi.fn(async () => [
+  { navn: 'ui', kommando: 'npm run dev', port: 5173, cwd: 'apps/jarvis-desk' },
+  { navn: 'desk', kommando: 'npm run dev:desk', port: 5174, cwd: 'apps/jarvis-desk' },
+])
+
+function broPaa(medLaunch = true) {
   ;(window as unknown as { jarvisDesk?: unknown }).jarvisDesk = {
     browser: {
       saetRect, saetSynlig, faner, vaelg: vi.fn(), luk: vi.fn(),
       aabn, naviger, tilbage, frem, genindlaes,
     },
+    ...(medLaunch ? { launch: { laes: launchLaes } } : {}),
   }
 }
 
@@ -169,5 +175,81 @@ describe('JarvisBrowserPanel', () => {
     render(<JarvisBrowserPanel aaben onClose={onClose} />)
     fireEvent.click(screen.getByLabelText('Luk'))
     expect(onClose).toHaveBeenCalled()
+  })
+
+  it('viser dev-server-liste fra launch-broen i tom-tilstand og åbner via play-knap', async () => {
+    faner.mockResolvedValueOnce([])
+    broPaa()
+    render(<JarvisBrowserPanel aaben />)
+    expect(await screen.findByText('ui')).toBeTruthy()
+    expect(screen.getByText(':5173')).toBeTruthy()
+    expect(screen.getByText('desk')).toBeTruthy()
+    expect(screen.getByText(':5174')).toBeTruthy()
+    expect(screen.getByText(/Kør en server for at forhåndsvise din app/i)).toBeTruthy()
+    expect(screen.getByText(/Rediger listen i \.claude\/launch\.json\./i)).toBeTruthy()
+    fireEvent.click(screen.getByLabelText('Åbn desk på port 5174'))
+    await waitFor(() => expect(aabn).toHaveBeenCalledWith('http://localhost:5174'))
+  })
+
+  it('falder tilbage til «Ingen faner endnu» når launch-broen giver tom liste', async () => {
+    faner.mockResolvedValueOnce([])
+    launchLaes.mockResolvedValueOnce([])
+    broPaa()
+    render(<JarvisBrowserPanel aaben />)
+    expect(await screen.findByText('Ingen faner endnu. Skriv en adresse ovenfor.')).toBeTruthy()
+  })
+
+  it('har placeholder «Skriv en URL» i adressefeltet', async () => {
+    broPaa()
+    render(<JarvisBrowserPanel aaben />)
+    const felt = await screen.findByLabelText('Adresse')
+    expect(felt.getAttribute('placeholder')).toBe('Skriv en URL')
+  })
+
+  it('kopierer aktiv URL via inline-knappen i adresselinjen og deaktiverer uden aktiv fane', async () => {
+    const writeText = vi.fn(async () => undefined)
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true })
+
+    faner.mockResolvedValueOnce([])
+    broPaa()
+    const { unmount } = render(<JarvisBrowserPanel aaben />)
+    const kopierTom = await screen.findByLabelText('Kopiér URL')
+    expect(kopierTom).toBeDisabled()
+    unmount()
+
+    broPaa()
+    render(<JarvisBrowserPanel aaben />)
+    await waitFor(() => expect(screen.getByLabelText('Kopiér URL')).toBeEnabled())
+    fireEvent.click(screen.getByLabelText('Kopiér URL'))
+    expect(writeText).toHaveBeenCalledWith('https://eksempel.dk/a')
+  })
+
+  it('viser «⋯»-menu med «Åbn i ekstern browser» og «Kopiér URL», deaktiveret uden aktiv fane', async () => {
+    const writeText = vi.fn(async () => undefined)
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true })
+    const openSpy = vi.spyOn(window, 'open').mockImplementation(() => null)
+
+    faner.mockResolvedValueOnce([])
+    broPaa()
+    const { unmount } = render(<JarvisBrowserPanel aaben />)
+    fireEvent.click(await screen.findByLabelText('Flere handlinger'))
+    expect(screen.getByRole('menuitem', { name: 'Åbn i ekstern browser' })).toBeDisabled()
+    expect(screen.getByRole('menuitem', { name: 'Kopiér URL' })).toBeDisabled()
+    fireEvent.keyDown(document, { key: 'Escape' })
+    expect(screen.queryByRole('menu')).toBeNull()
+    unmount()
+
+    broPaa()
+    render(<JarvisBrowserPanel aaben />)
+    await waitFor(() => expect(screen.getByLabelText('Kopiér URL')).toBeEnabled())
+    fireEvent.click(screen.getByLabelText('Flere handlinger'))
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Åbn i ekstern browser' }))
+    expect(openSpy).toHaveBeenCalledWith('https://eksempel.dk/a', '_blank')
+    expect(screen.queryByRole('menu')).toBeNull()
+
+    fireEvent.click(screen.getByLabelText('Flere handlinger'))
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Kopiér URL' }))
+    expect(writeText).toHaveBeenCalledWith('https://eksempel.dk/a')
+    openSpy.mockRestore()
   })
 })

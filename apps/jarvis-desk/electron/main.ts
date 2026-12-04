@@ -525,6 +525,44 @@ ipcMain.handle('browser:tilbage', () => { jb.tilbage(); return true })
 ipcMain.handle('browser:frem', () => { jb.frem(); return true })
 ipcMain.handle('browser:genindlaes', () => { jb.genindlaes(); return true })
 
+// ── Dev-server-liste fra <repo-rod>/.claude/launch.json ─────────────────
+// Rendereren har ingen disk-adgang, og `.claude/` er gitignored uden for `public/`.
+// Repo-roden ligger 3 niveauer over `dist-electron/` (`apps/jarvis-desk/dist-electron`),
+// udledt fra `__dirname` på samme måde som `assets` og `dist/index.html` ovenfor.
+interface LaunchServer {
+  navn: string
+  kommando: string
+  port: number
+  cwd?: string
+}
+
+const launchConfigPath = path.join(__dirname, '..', '..', '..', '.claude', 'launch.json')
+
+function readLaunchServers(): LaunchServer[] {
+  try {
+    const raw = fs.readFileSync(launchConfigPath, 'utf-8')
+    const parsed = JSON.parse(raw) as { servers?: unknown }
+    if (!parsed || !Array.isArray(parsed.servers)) return []
+    const out: LaunchServer[] = []
+    for (const entry of parsed.servers) {
+      if (!entry || typeof entry !== 'object') continue
+      const r = entry as Record<string, unknown>
+      if (typeof r.navn !== 'string' || typeof r.port !== 'number' || !Number.isFinite(r.port)) continue
+      out.push({
+        navn: r.navn,
+        kommando: typeof r.kommando === 'string' ? r.kommando : '',
+        port: r.port,
+        ...(typeof r.cwd === 'string' ? { cwd: r.cwd } : {}),
+      })
+    }
+    return out
+  } catch {
+    return []
+  }
+}
+
+ipcMain.handle('launch:laes', () => readLaunchServers())
+
 /** Widget-dokumentets nonce. Laeses af rendereren én gang pr. widget-mount —
  *  se `WidgetBlock` — saa dens inline-scripts kan baere samme nonce som CSP'en.
  *  Uden dette kørte INTET inline-script i en widget i den pakkede app. */

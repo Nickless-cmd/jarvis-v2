@@ -41,6 +41,10 @@ export interface JarvisDeskBridge {
     frem: () => Promise<boolean>
     genindlaes: () => Promise<boolean>
   }
+  /** Dev-server-liste læst fra `<repo-rod>/.claude/launch.json` i main-processen. */
+  launch: {
+    laes: () => Promise<{ navn: string; kommando: string; port: number; cwd?: string }[]>
+  }
   /** Åbn et eksternt link i system-browseren (main filtrerer til http/https/mailto). */
   openExternal: (url: string) => Promise<void>
   /** Læs en lokal billedfil som data-URL. Main læser filen — renderer'en har
@@ -181,6 +185,9 @@ const bridge: JarvisDeskBridge = {
     tilbage: () => ipcRenderer.invoke('browser:tilbage'),
     frem: () => ipcRenderer.invoke('browser:frem'),
     genindlaes: () => ipcRenderer.invoke('browser:genindlaes'),
+  },
+  launch: {
+    laes: () => ipcRenderer.invoke('launch:laes'),
   },
   openExternal: (url) => ipcRenderer.invoke('shell:openExternal', url),
   billede: {

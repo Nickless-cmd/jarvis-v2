@@ -4121,6 +4121,66 @@ button.sidebar-group svg { flex: none; opacity: .7; }
      stedet for headeren: samme fejl, flyttet et skridt. */
   pointer-events: auto;
 }
+
+/* SideSkinne samler de små højre-paneler i én rullende kolonne. De enkelte
+   sektioner må ikke arve stakkens gamle 50/50-fordeling; kun selve skinnen er
+   et direkte barn af `.code-right-stack`. Browserpanelets regler er urørte. */
+.side-skinne {
+  display: flex; flex-direction: column; min-height: 0;
+  overflow-y: auto; overflow-x: hidden;
+  background: var(--overlay-bg); border: 1px solid var(--overlay-line);
+  border-radius: var(--radius-lg); color: var(--fg-2);
+  scrollbar-width: thin;
+}
+.side-skinne-sektion { flex: 0 0 auto; border-bottom: 1px solid var(--overlay-line); }
+.side-skinne-sektion:last-child { border-bottom: 0; }
+.side-skinne-header {
+  position: sticky; top: 0; z-index: 1;
+  width: 100%; min-height: 36px; display: flex; align-items: center; gap: 7px;
+  padding: 8px 10px; border: 0; background: var(--overlay-bg); color: var(--fg-2);
+  font: inherit; font-size: 12px; text-align: left; cursor: pointer;
+}
+.side-skinne-header:hover { background: color-mix(in srgb, var(--overlay-bg) 85%, var(--fg-2)); }
+.side-skinne-header:focus-visible { outline: 1px solid var(--accent); outline-offset: -2px; }
+.side-skinne-titel { flex: 1; font-weight: 600; }
+.side-skinne-badge {
+  min-width: 20px; padding: 1px 6px; border-radius: 999px;
+  background: var(--bg-3); color: var(--fg-3); font-size: 11px; text-align: center;
+}
+.side-skinne-indhold { padding: 0 8px 10px; }
+.side-skinne-indhold > .env-panel,
+.side-skinne-indhold > .jobs-panel,
+.side-skinne-indhold > .changes-panel {
+  position: static; inset: auto; width: 100%; min-height: auto;
+  overflow: visible; border: 0; border-radius: 0; background: transparent;
+  padding: 4px; box-shadow: none;
+}
+.side-skinne-outputgrupper, .side-skinne-underliste { display: grid; gap: 8px; }
+.side-skinne-underliste { margin-top: 12px; }
+.side-skinne-outputgrupper h4, .side-skinne-underliste h4 {
+  margin: 4px 2px; color: var(--fg-3); font-size: 11px; font-weight: 600;
+}
+.side-skinne-liste { list-style: none; display: grid; gap: 4px; margin: 0; padding: 0; }
+.side-skinne-liste li {
+  min-width: 0; display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  padding: 6px 7px; border-radius: var(--radius-sm); background: var(--bg-3);
+}
+.side-skinne-liste li > span { min-width: 0; display: grid; gap: 2px; }
+.side-skinne-liste strong { overflow: hidden; text-overflow: ellipsis; font-size: 12px; font-weight: 500; }
+.side-skinne-liste small { color: var(--fg-3); font-size: 10px; }
+.side-skinne-tom, .side-skinne-fejl { padding: 8px; color: var(--fg-3); font-size: 11px; }
+.side-skinne-fejl { color: var(--error-fg); }
+.side-skinne-toggle {
+  flex: 0 0 auto; width: 30px; height: 17px; padding: 2px; border: 0;
+  border-radius: 999px; background: var(--line); cursor: pointer;
+}
+.side-skinne-toggle span {
+  display: block; width: 13px; height: 13px; border-radius: 50%;
+  background: var(--fg-3); transition: transform var(--dur-snap);
+}
+.side-skinne-toggle[aria-checked='true'] { background: var(--accent); }
+.side-skinne-toggle[aria-checked='true'] span { transform: translateX(13px); background: white; }
+.side-skinne-toggle:disabled { opacity: .45; cursor: default; }
 /* Traekgrebet paa skinnens venstre kant (Bjoern 26/9-2026: «jeg mangler
    træk/slip altsaa at kunne udvide dem til siden.. lige som man kan med
    venstre panel»).
@@ -5552,18 +5612,22 @@ body.egen-ramme .main:has(.chatview-head) { padding-top: 0; }
 }
 .jbrowser-fane {
   display: inline-flex; align-items: center; gap: 2px; flex: 0 0 auto;
-  max-width: 210px; border: 1px solid var(--line); border-radius: var(--radius-md);
-  background: var(--bg-1);
+  max-width: 210px; border: 1px solid transparent; border-radius: var(--radius-md);
+  background: color-mix(in srgb, var(--bg-1) 60%, transparent);
+  opacity: .72;
 }
+.jbrowser-fane:hover { opacity: .92; border-color: var(--line); }
 .jbrowser-fane.aktiv {
-  border-color: color-mix(in srgb, var(--accent) 60%, var(--line));
-  background: color-mix(in srgb, var(--accent) 8%, var(--bg-1));
+  opacity: 1;
+  border-color: color-mix(in srgb, var(--accent) 45%, var(--line));
+  background: color-mix(in srgb, var(--accent) 12%, var(--bg-1));
 }
 .jbrowser-fane-titel {
   display: inline-flex; align-items: center; gap: 6px; min-width: 0;
-  background: none; border: none; color: var(--fg-2); cursor: pointer;
+  background: none; border: none; color: var(--fg-3); cursor: pointer;
   padding: 5px 4px 5px 9px; font-size: 12px;
 }
+.jbrowser-fane.aktiv .jbrowser-fane-titel { color: var(--fg-1); }
 .jbrowser-fane-titel span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .jbrowser-fane-luk, .jbrowser-ny, .jbrowser-genindlaes {
   background: none; border: none; color: var(--fg-3); cursor: pointer;
@@ -5573,34 +5637,104 @@ body.egen-ramme .main:has(.chatview-head) { padding-top: 0; }
 .jbrowser-fane-luk:hover, .jbrowser-genindlaes:hover { color: var(--fg-1); background: color-mix(in srgb, var(--fg-1) 8%, transparent); }
 .jbrowser-ny { border: 1px dashed var(--line); padding: 5px 6px; }
 
-/* Navigations-raekken: pile, genindlaes og adresselinjen. Den ligger UNDER
-   fanerne, som i enhver anden browser — faner hoerer til vinduet, adressen
-   hoerer til den fane man staar i. */
+/* Navigations-raekken: pile, genindlaes, rundt adressefelt og handling-menu. */
 .jbrowser-nav {
-  display: flex; align-items: center; gap: 3px; flex: 0 0 auto;
+  display: flex; align-items: center; gap: 4px; flex: 0 0 auto;
   padding: 6px 8px; border-bottom: 1px solid var(--line);
 }
-.jbrowser-nav button {
+.jbrowser-nav > button,
+.jbrowser-menu-knap {
   background: none; border: none; color: var(--fg-3); cursor: pointer;
-  display: inline-flex; align-items: center; padding: 5px; border-radius: var(--radius-sm);
+  display: inline-flex; align-items: center; justify-content: center;
+  padding: 5px; border-radius: var(--radius-sm);
 }
-.jbrowser-nav button:hover:not(:disabled) { color: var(--fg-1); background: color-mix(in srgb, var(--fg-1) 8%, transparent); }
+.jbrowser-nav > button:hover:not(:disabled),
+.jbrowser-menu-knap:hover:not(:disabled) {
+  color: var(--fg-1); background: color-mix(in srgb, var(--fg-1) 8%, transparent);
+}
 /* En pil der ikke foerer nogen steder skal SE doed ud — ellers tror man at
    klikket blev tabt. */
 .jbrowser-nav button:disabled { opacity: .3; cursor: default; }
-.jbrowser-adresse {
+.jbrowser-adresse-boks {
   flex: 1; min-width: 0; margin-left: 4px;
-  background: var(--bg-1); border: 1px solid var(--line); border-radius: var(--radius-md);
-  color: var(--fg-1); font-size: 12px; padding: 6px 10px;
+  display: flex; align-items: center; gap: 4px;
+  background: var(--bg-1); border: 1px solid var(--line); border-radius: var(--radius-pill);
+  padding: 0 4px 0 12px;
 }
-.jbrowser-adresse::placeholder { color: var(--fg-3); opacity: .7; }
-.jbrowser-adresse:focus { outline: none; border-color: var(--accent); }
+.jbrowser-adresse-boks:focus-within { border-color: var(--accent); }
+.jbrowser-adresse {
+  flex: 1; min-width: 0;
+  background: transparent; border: none;
+  color: var(--fg-1); font-size: 12px; padding: 6px 0;
+}
+.jbrowser-adresse::placeholder { color: var(--fg-3); opacity: .75; }
+.jbrowser-adresse:focus { outline: none; }
+.jbrowser-kopier {
+  background: none; border: none; color: var(--fg-3); cursor: pointer;
+  display: inline-flex; align-items: center; justify-content: center;
+  padding: 5px; border-radius: var(--radius-cirkel); flex: 0 0 auto;
+}
+.jbrowser-kopier:hover:not(:disabled) { color: var(--fg-1); background: color-mix(in srgb, var(--fg-1) 8%, transparent); }
+.jbrowser-menu-boks { position: relative; flex: 0 0 auto; }
+.jbrowser-menu {
+  position: absolute; top: calc(100% + 4px); right: 0; z-index: 20;
+  min-width: 190px; padding: 4px;
+  display: flex; flex-direction: column; gap: 2px;
+  background: var(--overlay-bg); border: 1px solid var(--overlay-line);
+  border-radius: var(--radius-md);
+}
+.jbrowser-menu-punkt {
+  display: flex; align-items: center; gap: 8px; width: 100%;
+  background: none; border: none; color: var(--fg-2); cursor: pointer;
+  padding: 6px 9px; font-size: 12px; text-align: left; border-radius: var(--radius-sm);
+}
+.jbrowser-menu-punkt:hover:not(:disabled) {
+  color: var(--fg-1); background: color-mix(in srgb, var(--fg-1) 8%, transparent);
+}
 .jbrowser-fejl {
   margin: 0; padding: 7px 10px; font-size: 12px; line-height: 1.4;
   background: color-mix(in srgb, var(--error-fg, #ff6b6b) 10%, transparent);
   color: var(--error-fg, #ff8e8e);
 }
 .jbrowser-intet { margin: 0; padding: 18px 14px; color: var(--fg-3); font-size: 12.5px; }
+.jbrowser-launch {
+  height: 100%; display: flex; flex-direction: column;
+  align-items: center; justify-content: center; gap: 10px;
+  padding: 24px 16px; text-align: center;
+}
+.jbrowser-launch-liste {
+  list-style: none; margin: 0 0 4px; padding: 6px;
+  width: 100%; max-width: 280px;
+  display: flex; flex-direction: column; gap: 4px;
+  background: var(--bg-1); border: 1px solid var(--line); border-radius: var(--radius-lg);
+}
+.jbrowser-launch-raekke {
+  display: flex; align-items: center; gap: 8px;
+  padding: 7px 8px 7px 10px; border-radius: var(--radius-md);
+  color: var(--fg-1); font-size: 12.5px;
+}
+.jbrowser-launch-raekke:hover { background: color-mix(in srgb, var(--fg-1) 5%, transparent); }
+.jbrowser-launch-ikon { color: var(--fg-3); flex: 0 0 auto; }
+.jbrowser-launch-navn {
+  flex: 1; min-width: 0; text-align: left;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.jbrowser-launch-port { color: var(--fg-3); font-family: var(--font-mono); font-size: 11.5px; }
+.jbrowser-launch-play {
+  width: 24px; height: 24px; flex: 0 0 auto;
+  display: inline-flex; align-items: center; justify-content: center;
+  border-radius: var(--radius-cirkel);
+  border: 1px solid var(--line); background: var(--overlay-bg);
+  color: var(--fg-2); cursor: pointer; padding: 0;
+}
+.jbrowser-launch-play:hover {
+  color: var(--fg-1);
+  border-color: color-mix(in srgb, var(--accent) 60%, var(--line));
+  background: color-mix(in srgb, var(--accent) 14%, var(--bg-1));
+}
+.jbrowser-launch-tekst {
+  margin: 0; max-width: 290px; font-size: 12px; line-height: 1.45; color: var(--fg-3);
+}
 /* Ingen baggrund: her ligger webvisningen. En farve her ville blinke frem
    i det øjeblik panelet ændrer størrelse, før main når at flytte visningen. */
 .jbrowser-hul { flex: 1; min-height: 0; }

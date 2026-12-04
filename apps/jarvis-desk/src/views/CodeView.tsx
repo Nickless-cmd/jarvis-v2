@@ -35,6 +35,7 @@ import { JobsPanel } from '../components/shell/JobsPanel'
 import { SideOpgaveListe } from '../components/shell/SideOpgaveListe'
 import { SideOpgaveDialog } from '../components/SideOpgaveDialog'
 import { ChangesPanel } from '../components/shell/ChangesPanel'
+import { SideSkinne } from '../components/shell/SideSkinne'
 import { JarvisBrowserPanel } from '../components/browser/JarvisBrowserPanel'
 import { DesktopPanel } from '../components/desktop/DesktopPanel'
 import { hasHostCapability } from '../lib/host'
@@ -1221,6 +1222,10 @@ export function CodeView({
   // der ingen stak at stakke under.
   const miljoeVises = envOpen && !filesOpen && !panel.open && !isEmpty && !fuldRude
   const stackAaben = miljoeVises || skinneAaben
+  const sideSkinneBlokke = useMemo(
+    () => sessions.messages.flatMap((message) => message.content),
+    [sessions.messages],
+  )
   // Skinnen lå før INDE i den aktive samtales JSX. Det betød at de tre
   // knapper i headeren var levende at se på og fuldstændig døde at trykke på,
   // så længe samtalen var tom — chat-fladen har altid tegnet sin skinne begge
@@ -1229,51 +1234,69 @@ export function CodeView({
       <div className={`code-right-stack${fuldRude ? ' er-fuld' : ''}`}>
         {/* Traekgrebet — se ChatView for hvorfor det ikke er med i fuld rude. */}
         {!fuldRude && <SkinneGreb />}
-        {miljoeVises && (
-          <EnvironmentPanel
+        {(miljoeVises || changesOpen || jobsOpen) && (!fuldRude || fuldRude === 'changes' || fuldRude === 'jobs') && (
+          <SideSkinne
             config={config}
-            kind={kind}
-            root={effRoot}
-            onVaelgMappe={canUseLocalWorkspace ? pickFolder : undefined}
-            onVaelgWorkspace={canUseLocalWorkspace ? (v) => { setKind('workstation'); setWsPath(v.root) } : undefined}
-            refreshKey={gitRefresh}
-            working={stream.status === 'working' || bgWorking}
-            kontekstTokens={gauge.tokens}
-            totalTokens={envTotalTokens}
-            evidence={environmentEvidence}
-            onOpenAgent={(agent) => panel.openTarget({ type: 'agent', agent, canMessage: isOwner })}
-            onOpenSource={(source) => {
-              const tool = source.toolUseId
-                ? environmentEvidence.tools.find((item) => item.id === source.toolUseId)
-                : undefined
-              panel.openTarget({ type: 'source', source, tool })
-            }}
-            onOpenTool={(tool) => panel.openTarget({ type: 'tool', tool })}
             sessionId={sessionId}
-            hasHistory={visibleMessages.length > 0}
-            isOwner={isOwner}
-            onChanged={() => setGitRefresh((n) => n + 1)}
-            gitMissing={gitMissing}
-            installingTool={installingTool}
-            onInstallTool={onInstallTool}
-            komprimerVed={gauge.denominator}
-            onOpretSideOpgave={() => setNySideOpgave('')}
-          />
-        )}
-        {changesOpen && (!fuldRude || fuldRude === 'changes') && (
-          <ChangesPanel
-            config={config}
-            onCount={setAendredeFiler}
-            fokusFil={fokusFil}
-            fuld={fuldRude === 'changes'}
-            onFuld={(f) => setFuldRude(f ? 'changes' : '')}
-            {...(kind === 'workstation' && wsPath
-              // Arbejder han i SIT eget workspace, er det dét trae diff'en
-              // skal laese. Serverens repo ville staa tomt uden at det var
-              // sandt.
-              ? { kilde: 'maskine' as const, rod: wsPath }
-              : {})}
-            onClose={() => { setChangesOpen(false); setFuldRude((v) => v === 'changes' ? '' : v) }}
+            artifactBlocks={sideSkinneBlokke}
+            reviewKilde={kind === 'workstation' && wsPath ? 'maskine' : 'server'}
+            reviewRod={kind === 'workstation' ? wsPath : ''}
+            reviewRefreshKey={gitRefresh}
+            only={fuldRude === 'changes' ? 'aendringer' : fuldRude === 'jobs' ? 'baggrund' : undefined}
+            miljoe={miljoeVises ? (
+              <EnvironmentPanel
+                config={config}
+                kind={kind}
+                root={effRoot}
+                onVaelgMappe={canUseLocalWorkspace ? pickFolder : undefined}
+                onVaelgWorkspace={canUseLocalWorkspace ? (v) => { setKind('workstation'); setWsPath(v.root) } : undefined}
+                refreshKey={gitRefresh}
+                working={stream.status === 'working' || bgWorking}
+                kontekstTokens={gauge.tokens}
+                totalTokens={envTotalTokens}
+                evidence={environmentEvidence}
+                onOpenAgent={(agent) => panel.openTarget({ type: 'agent', agent, canMessage: isOwner })}
+                onOpenSource={(source) => {
+                  const tool = source.toolUseId
+                    ? environmentEvidence.tools.find((item) => item.id === source.toolUseId)
+                    : undefined
+                  panel.openTarget({ type: 'source', source, tool })
+                }}
+                onOpenTool={(tool) => panel.openTarget({ type: 'tool', tool })}
+                sessionId={sessionId}
+                hasHistory={visibleMessages.length > 0}
+                isOwner={isOwner}
+                onChanged={() => setGitRefresh((n) => n + 1)}
+                gitMissing={gitMissing}
+                installingTool={installingTool}
+                onInstallTool={onInstallTool}
+                komprimerVed={gauge.denominator}
+                onOpretSideOpgave={() => setNySideOpgave('')}
+              />
+            ) : undefined}
+            aendringer={changesOpen && (!fuldRude || fuldRude === 'changes') ? (
+              <ChangesPanel
+                config={config}
+                onCount={setAendredeFiler}
+                fokusFil={fokusFil}
+                fuld={fuldRude === 'changes'}
+                onFuld={(f) => setFuldRude(f ? 'changes' : '')}
+                {...(kind === 'workstation' && wsPath ? { kilde: 'maskine' as const, rod: wsPath } : {})}
+                onClose={() => { setChangesOpen(false); setFuldRude((v) => v === 'changes' ? '' : v) }}
+              />
+            ) : undefined}
+            baggrund={jobsOpen && (!fuldRude || fuldRude === 'jobs') ? (
+              <JobsPanel
+                config={config}
+                isOwner={isOwner}
+                onCount={setKoerendeJobs}
+                onOpenAgent={(agent) => panel.openTarget({ type: 'agent', agent, canMessage: true })}
+                fuld={fuldRude === 'jobs'}
+                onFuld={(f) => setFuldRude(f ? 'jobs' : '')}
+                onClose={() => { setJobsOpen(false); setFuldRude((v) => v === 'jobs' ? '' : v) }}
+                sessionId={sessionId}
+              />
+            ) : undefined}
           />
         )}
         {browserOpen && (!fuldRude || fuldRude === 'browser') && (
@@ -1292,18 +1315,6 @@ export function CodeView({
             fuld={fuldRude === 'desktop'}
             onFuld={(f) => setFuldRude(f ? 'desktop' : '')}
             onClose={() => { setDesktopOpen(false); setFuldRude((v) => v === 'desktop' ? '' : v) }}
-          />
-        )}
-        {jobsOpen && (!fuldRude || fuldRude === 'jobs') && (
-          <JobsPanel
-            config={config}
-            isOwner={isOwner}
-            onCount={setKoerendeJobs}
-            onOpenAgent={(agent) => panel.openTarget({ type: 'agent', agent, canMessage: true })}
-            fuld={fuldRude === 'jobs'}
-            onFuld={(f) => setFuldRude(f ? 'jobs' : '')}
-            onClose={() => { setJobsOpen(false); setFuldRude((v) => v === 'jobs' ? '' : v) }}
-            sessionId={sessionId}
           />
         )}
         {sideOpgaveOpen && (!fuldRude || fuldRude === 'sideopgaver') && (

@@ -5627,7 +5627,6 @@ async def _stream_visible_run(
                         _mekanisk_reparation as _hegn_mekanisk,
                     )
                     _flade_normaliseret = _hegn_mekanisk(_flade_normaliseret)
-                    pass  # MUTATION A
                     if _flade_normaliseret != followup_text:
                         followup_text = _flade_normaliseret
                         yield _sse("scan_correction", {
@@ -6373,7 +6372,6 @@ async def _stream_visible_run(
                         })
                 except Exception:  # fail-open: formatering maa aldrig koste et svar
                     pass
-                pass  # MUTATION B
                 if visible_output_text != _flade_foer:
                     yield _sse("scan_correction", {
                         "type": "scan_correction",

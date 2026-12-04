@@ -55,6 +55,16 @@ vi.mock('../lib/api', () => ({
   fetchPendingNotifications: vi.fn().mockResolvedValue([]),
   ackNotification: vi.fn().mockResolvedValue(undefined),
   steerRun: vi.fn().mockResolvedValue(undefined),
+  // Miljøfeltet blev monteret i chat-fladen 4/12-2026 og kalder git-status i
+  // sin effekt. Uden den i mocken kastede effekten, og det remountede panelet
+  // — hvilket aabnede jobstroemmen to gange for meget (maalt: 4 kald hvor
+  // testen forventer 2). Samme faelde som `warmSession` ovenfor: en mock der
+  // ikke foelger med api.ts.
+  getGitStatus: vi.fn().mockResolvedValue({
+    branch: 'main', dirty: 0, added: 0, removed: 0, is_git: true, link: 'ok',
+  }),
+  commitAllChanges: vi.fn().mockResolvedValue(undefined),
+  createPullRequest: vi.fn().mockResolvedValue(undefined),
 }))
 
 // Sideopgaverne (spec desk-sideopgaver): tom liste som standard, saa de

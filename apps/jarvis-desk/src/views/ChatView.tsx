@@ -15,6 +15,7 @@ import { PrPanel } from '../components/panel/PrPanel'
 import { ChangesPanel } from '../components/shell/ChangesPanel'
 import { SideSkinne } from '../components/shell/SideSkinne'
 import { EnvironmentPanel } from '../components/code/EnvironmentPanel'
+import { SideOpgaveDialog } from '../components/SideOpgaveDialog'
 import { paaAendringsFokus } from '../lib/aendringsFokus'
 import { useRefPanelLytting } from '../lib/refAabn'
 import { registrerSkaerm } from '../lib/skaermRegister'
@@ -974,6 +975,10 @@ export function ChatView({
   // — og det er ikke der man leder efter sine egne opgaver. Nu en rude i samme
   // stak som baggrundsjob, åbnet fra headerens 3-prik-menu.
   const [sideOpgaveOpen, setSideOpgaveOpen] = usePersistedState('jarvis-desk:panel:sideopgaver', false)
+  // Opret-dialogen. CodeView har haft den siden 15/10; chat-fladen fik først
+  // miljøfeltet 4/12, og uden denne var «Opret side-opgave» den ene knap der
+  // ikke kunne trykkes paa i chat. `null` = lukket, `''` = aaben uden forvalgt tekst.
+  const [nySideOpgave, setNySideOpgave] = useState<string | null>(null)
   const [, setKoerendeJobs] = useState(0)
   // Aendringer: diff'en mens turen koerer. Samme skinne som jobs — de to kan
   // staa hver for sig i fuld hoejde eller ovenpaa hinanden.
@@ -1101,6 +1106,7 @@ export function ChatView({
               hasHistory={visibleMessages.length > 0}
               isOwner={auth?.role === 'owner'}
               onOpenAgent={(agent) => panel.openTarget({ type: 'agent', agent, canMessage: true })}
+              onOpretSideOpgave={() => setNySideOpgave('')}
             />
           }
           aendringer={visChanges ? (
@@ -1420,6 +1426,17 @@ export function ChatView({
         {composer}
       </div>
     </div>
+    {nySideOpgave !== null && (
+      <SideOpgaveDialog
+        config={cfgSkinne}
+        startTekst={nySideOpgave}
+        onClose={() => setNySideOpgave(null)}
+        onOprettet={() => {
+          // Vis den nye opgave med det samme — samme adfaerd som i CodeView.
+          setSideOpgaveOpen(true)
+        }}
+      />
+    )}
     </VisningContext.Provider>
   )
 }

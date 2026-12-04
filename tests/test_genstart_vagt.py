@@ -40,6 +40,20 @@ def scope():
     "pkill -f uvicorn",
     "killall jarvis-runtime",
     "kill $(systemctl show -p MainPID --value jarvis-api)",
+    # Jarvis' review 4/12 (nxm_d93e517e): samme hensigt som `pkill -f uvicorn`.
+    "kill -9 $(pgrep -f uvicorn)",
+    "kill $(pgrep -f 'jarvis_api')",
+    "sudo kill -TERM `pgrep -f jarvis-runtime`",
+    # Hele maskinen dræber turen lige så sikkert.
+    "reboot",
+    "sudo reboot",
+    "sudo -n reboot",
+    "cd /x && reboot",
+    "shutdown -r now",
+    "sudo shutdown now",
+    "shutdown -h +1",
+    "systemctl reboot",
+    "sudo systemctl --no-wall poweroff",
 ])
 def test_genstarter_genkendes(cmd):
     assert vagt.er_jarvis_genstart(cmd) is True
@@ -56,6 +70,14 @@ def test_genstarter_genkendes(cmd):
     "journalctl -u jarvis-runtime --since -10min | grep restart",
     "pgrep -af deferred_restart.py",
     "systemctl restart nginx",
+    "kill %1",
+    "kill $(pgrep -f pytest)",
+    "pgrep -af uvicorn",
+    "last reboot | head",
+    "grep -i shutdown /var/log/syslog | tail",
+    "systemctl status systemd-halt.service",
+    "shutdown -c",
+    "cat /etc/systemd/system/jarvis-api.service",
     "echo restart jarvis-api",
     "",
 ])

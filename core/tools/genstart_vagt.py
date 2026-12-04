@@ -18,6 +18,11 @@ interne kald og et kald Bjørn har godkendt på kortet (ejer-godkendelsen) går
 igennem uændret. `bash_session` er ellers gate-fri med vilje; kun genstart af
 Jarvis' egne tjenester lukkes her, efter Bjørns udtrykkelige ordre.
 
+Jarvis' review 4/12 (nxm_d93e517e) fandt at `kill $(pgrep -f uvicorn)` slap
+igennem, mens `pkill -f uvicorn` blev fanget: samme hensigt, to veje. `kill`
+matcher nu samme procesnavne som pkill. `reboot`/`shutdown`/`systemctl reboot`
+er med, fordi de skærer turen over lige så sikkert som en tjeneste-genstart.
+
 Vagten værner mod uheld, ikke mod en model der vil udenom: en kommando kan
 skrives så intet mønster genkender den. Den fanger de former han faktisk har
 brugt, og svaret siger præcis hvilket kald der skal bruges i stedet.
@@ -36,12 +41,20 @@ _VERBUM = (r"(?:restart|stop|kill|try-restart|reload-or-restart|"
 # jarvis-api; echo restart` ikke tæller. Inde i `bash -c '…'` og
 # `systemd-run … systemctl restart …` står verbum og tjeneste i samme segment.
 _SEG = r"[^;&|\n]*"
+# Procesnavne for pkill/killall/kill $(pgrep …). jarvis_api er modulnavnet
+# uvicorn starter (apps.api.jarvis_api.app).
+_PROCES = r"(?:uvicorn|jarvis[-_](?:api|runtime))\b"
 _MOENSTRE = (
     re.compile(rf"\bsystemctl\b{_SEG}\b{_VERBUM}\b{_SEG}\b{_TJENESTE}"),
     re.compile(rf"\bservice\s+{_TJENESTE}\s+{_VERBUM}\b"),
-    re.compile(rf"\b(?:pkill|killall)\b{_SEG}\b(?:uvicorn|jarvis[-_](?:api|runtime))\b"),
-    # `kill $(systemctl show -p MainPID --value jarvis-api)`
-    re.compile(rf"\bkill\b{_SEG}\b{_TJENESTE}"),
+    re.compile(rf"\b(?:pkill|killall)\b{_SEG}\b{_PROCES}"),
+    # `kill $(systemctl show -p MainPID --value jarvis-api)` og
+    # `kill -9 $(pgrep -f uvicorn)`: samme hensigt som pkill, så samme navne.
+    re.compile(rf"\bkill\b{_SEG}(?:\b{_TJENESTE}|\b{_PROCES})"),
+    # Hele maskinen: dræber turen lige så sikkert som en tjeneste-genstart.
+    re.compile(r"(?:^|[;&|\n(`]|\bsudo\s+(?:-\S+\s+)*)\s*(?:reboot|poweroff|halt)\b"),
+    re.compile(rf"\bshutdown\b{_SEG}(?:-[rhP]\b|now\b|\+\d)"),
+    re.compile(r"\bsystemctl\s+(?:-\S+\s+)*(?:reboot|poweroff|halt|kexec)\b"),
 )
 
 RAAD = ("Brug restart_self med defer_until_idle=true. Den venter til INGEN "

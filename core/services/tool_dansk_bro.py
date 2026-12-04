@@ -70,6 +70,12 @@ DANSKE_UDTRYK: dict[str, str] = {
     "gmail_list": "vis mine mails, indbakken, nyeste mails, hvad har jeg fået",
     # ── Billeder og vision ───────────────────────────────────────────────
     "hf_vision_analyze": "analyser billedet, hvad er på billedet, se på billedet, beskriv billedet",
+    "nano_banana_image": "nano banana, lav et billede med nano banana, generer billede via agy, tegn billede",
+    "nano_banana_image_edit": "rediger billede med nano banana, ændr billedet via agy",
+    "veo_video_generate": "veo, lav en video med veo, generer video med veo, billede til video",
+    "veo_video_status": "status på veo video, hent veo video, genoptag videojob",
+    "veo_video_cancel": "annuller veo video, stop veo videojob",
+    "video_budget_status": "videobudget, hvor meget videobudget er der tilbage, veo saldo",
     "openrouter_image": "lav et billede, generer et billede, tegn et billede, lav en illustration",
     "pollinations_image": "lav et billede, generer et billede, tegn noget",
     "browser_screenshot": "skærmbillede af siden, tag et billede af siden",

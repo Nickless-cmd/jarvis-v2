@@ -433,7 +433,10 @@ body.desk-resizing-row { cursor: row-resize !important; user-select: none !impor
 }
 
 .miljoe-row-primary {
-  color: var(--fg-1);
+  /* 4/12-2026 (Bjoern): «tekst farve i environment panel letter graa saa icon
+     og tekst ikk har samme hvid lige som tasks sectionen». Ikonet er --fg-1;
+     teksten gaar en tone ned, praecis som .miljoe-task-title. */
+  color: var(--fg-2);
   font-size: 13.5px;
   line-height: 1.3;
   white-space: nowrap;

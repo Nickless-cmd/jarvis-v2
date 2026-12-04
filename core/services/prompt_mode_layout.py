@@ -73,12 +73,49 @@ def scope_stable_blocks_v3_enabled(*, scope: str | None = None) -> bool:
         return False
 
 
+# Chat Mode B+ (audit §6.2 D-klasse): værkstedsregler der er gyldige i Code men
+# uden betydning i en samtale. Kun Chat-projektionen skjuler dem; kildefilen og
+# Code-stien er uændrede. Genstart-reglen er bevidst IKKE med (genstart_vagt).
+_CHAT_WORKSHOP_RULE_PREFIXES = (
+    "**Desk + PWA er én kilde",
+    "**Målefælder",
+    "**Kilde-vagter:**",
+    "**Logfiler:**",
+    "**SQLite:**",
+    "**Fejlretning:**",
+    "**UI og frontend:**",
+    "**To kopier:**",
+    "**Delt flade:**",
+    "**Søg før du skriver:**",
+    "**Deploy:**",
+    "**En række uden ÉN omkostnings-post",
+    "**577 grønne tests",
+    "**«Bare en visning»",
+    "**`bash_session` og `operator_bash_session`",
+    "**Mine proces-starter",
+    "**`conda activate ai`**",
+)
+
+
+def _drop_workshop_rules_for_chat(text: str) -> str | None:
+    def _workshop(line: str) -> bool:
+        normalized = line.lstrip()
+        if normalized.startswith("- "):
+            normalized = normalized[2:].lstrip()
+        return normalized.startswith(_CHAT_WORKSHOP_RULE_PREFIXES)
+
+    kept = [line for line in text.splitlines() if not _workshop(line)]
+    return "\n".join(kept).strip() or None
+
+
 def filter_visible_rules(text: str | None, *, scope: str) -> str | None:
     """Keep universal rules in code mode and conversational rules in chat.
 
     This is routing, not deletion: the source file remains unchanged and the
     kill switch restores the exact legacy block.
     """
+    if text and mode_layout_v2_enabled() and scope == "chat":
+        return _drop_workshop_rules_for_chat(text)
     if not text or not mode_layout_v2_enabled() or scope != "code":
         return text
     chat_only_prefixes = (

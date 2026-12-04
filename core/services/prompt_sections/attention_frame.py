@@ -33,6 +33,17 @@ def invalidate_cognitive_frame_cache() -> None:
 
 
 def _cognitive_frame_section() -> str | None:
+    """Rammen til prompten. Chat B+: uden «Question gate»-linjen når ingen godkendelse venter.
+
+    Selve (cachede) bygningen er uændret i ``_cognitive_frame_section_cached``;
+    filteret er en no-op for alle scopes undtagen chat.
+    """
+    from core.services.chat_question_policy import filter_cognitive_frame
+
+    return filter_cognitive_frame(_cognitive_frame_section_cached())
+
+
+def _cognitive_frame_section_cached() -> str | None:
     """Build a compact cognitive frame section for prompt inclusion.
 
     Cached for _FRAME_CACHE_TTL (180s). build_cognitive_frame() runs 30+

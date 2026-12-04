@@ -43,6 +43,17 @@ def execute_tool_call(
     if internal:
         return execute()
 
+    # Chat Mode B+: direkte executor-kald i Chat-scope naar heller ikke shell/
+    # mutation/dispatch. No-op uden for scope "chat".
+    from core.tools.chat_scope_gate import chat_scope_afvisning
+
+    chat_afvist = chat_scope_afvisning(name, arguments)
+    if chat_afvist is not None:
+        from core.tools.tool_call_observation import observe_tool_call
+
+        observe_tool_call(name, arguments, chat_afvist)
+        return chat_afvist
+
     blokeret = _genstart_afvisning(name, arguments)
     if blokeret is not None:
         from core.tools.tool_call_observation import observe_tool_call

@@ -499,7 +499,7 @@ def test_vaerktojsraekkefoelgen_naar_den_koerende_prompt() -> None:
         "Værktøjsrækkefølgen — findes værktøjet, brug det",
         "det dedikerede værktøj",
         "web_search eller web_fetch når intet dedikeret findes",
-        "bash eller egen parsing kun når ingen af de to første dækker",
+        "egen parsing af det du har hentet kun når ingen af de to første dækker",
         "er en fejl og ikke en genvej",
         "sig det højt og hvorfor intet værktøj dækkede behovet",
     ):

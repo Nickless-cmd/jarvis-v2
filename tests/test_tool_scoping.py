@@ -33,9 +33,16 @@ class TestChatScope:
 
     def test_owner_can_account_for_side_tasks_in_chat_and_code(self):
         names = ["flag_side_task", "activate_side_task", "dismiss_side_task", "list_side_tasks"]
-        for scope in ("chat", "code"):
-            assert set(names) <= allowed_tool_names(role="owner", scope=scope, all_names=names)
-            assert not allowed_tool_names(role="member", scope=scope, all_names=names)
+        # Code: hele opgavebogen inkl. eksekvering (uændret).
+        code = allowed_tool_names(role="owner", scope="code", all_names=names)
+        assert set(names) <= code
+        assert not allowed_tool_names(role="member", scope="code", all_names=names)
+        # Chat Mode B+: bogføring (flag/dismiss/list) bliver, side-opgave-EKSEKVERING
+        # (`activate_side_task`) er væk.
+        chat = allowed_tool_names(role="owner", scope="chat", all_names=names)
+        assert {"flag_side_task", "dismiss_side_task", "list_side_tasks"} <= chat
+        assert "activate_side_task" not in chat
+        assert not allowed_tool_names(role="member", scope="chat", all_names=names)
 
     def test_owner_can_take_a_position_in_code_mode(self):
         """`suggest_next_task` og `pause_and_ask` skal kunne kaldes i CODE mode.
@@ -273,12 +280,22 @@ class TestOwnerMobileBridgeGate:
         allow = allowed_tool_names(role="owner", scope="chat", all_names=ALL)
         assert "operator_bash" not in allow
 
-    def test_owner_chat_with_bridge_gets_operator(self, monkeypatch):
+    def test_owner_chat_with_bridge_no_longer_gets_operator(self, monkeypatch):
+        """Chat Mode B+ (4/12-2026): en parret bro giver IKKE længere shell i Chat.
+
+        Ejerens egen kontrolkanal og Code Mode er uafhængige af denne gren
+        (se test_owner_code_with_bridge_keeps_operator nedenfor)."""
         import core.tools.tool_scoping as ts
         monkeypatch.setattr(ts, "_owner_has_live_bridge", lambda: True)
         allow = allowed_tool_names(role="owner", scope="chat", all_names=ALL)
-        assert "operator_bash" in allow           # broen er paret → tilladt i chat
+        assert not [n for n in allow if n.startswith("operator_")]
         assert "web_search" in allow              # normale chat-tools uændret
+
+    def test_owner_code_with_bridge_keeps_operator(self, monkeypatch):
+        import core.tools.tool_scoping as ts
+        monkeypatch.setattr(ts, "_owner_has_live_bridge", lambda: True)
+        allow = allowed_tool_names(role="owner", scope="code", all_names=ALL)
+        assert "operator_bash" in allow
 
     def test_member_chat_with_bridge_still_no_operator(self, monkeypatch):
         import core.tools.tool_scoping as ts
@@ -351,8 +368,9 @@ class TestNyeVaerktoejerErSynlige:
                  "dispatch_to_claude_code", "task"}
         for scope in ("code", "chat"):
             navne = self._navne(scope)
-            assert "Task" in navne
             assert not (gamle & navne)
+            # Chat Mode B+: Task (arbejdsdispatch) kun i Code.
+            assert ("Task" in navne) is (scope == "code")
 
     def test_de_nye_operator_vaerktoejer_er_i_code_mode(self):
         navne = self._navne("code")

@@ -119,7 +119,7 @@ def test_proposal_submit_schema_declares_the_fields_the_handler_reads(monkeypatc
     assert schema.get("additionalProperties") is False
     assert set(schema.get("required") or ()) == {"title", "prompt"}
     declared = set(schema.get("properties") or {})
-    assert declared == {"title", "prompt", "rationale", "kind"}
+    assert declared == {"title", "prompt", "rationale", "kind", "room_id"}
 
     seen: dict = {}
 
@@ -130,7 +130,7 @@ def test_proposal_submit_schema_declares_the_fields_the_handler_reads(monkeypatc
     monkeypatch.setattr(nexus_collaboration, "submit_proposal", fake_submit)
     out = OPERATIONS["proposal.submit"].load(
         _mandate("external:a", ALL),
-        {"title": "t", "prompt": "p", "rationale": "r", "kind": "read_only_task"})
+        {"title": "t", "prompt": "p", "rationale": "r", "kind": "read_only_task", "room_id": ""})
     assert out["status"] == "ok"
     assert set(seen) == declared
 

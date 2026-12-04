@@ -1,6 +1,6 @@
 # Codebase API reference
 
-Generated per-package reference for `core/`+`apps/`+`scripts/`. 20255 functions/methods, 55% with docstrings. Undocumented public functions: see [`DOCSTRING_COVERAGE.md`](../DOCSTRING_COVERAGE.md).
+Generated per-package reference for `core/`+`apps/`+`scripts/`. 20262 functions/methods, 55% with docstrings. Undocumented public functions: see [`DOCSTRING_COVERAGE.md`](../DOCSTRING_COVERAGE.md).
 
 **Convention (code ↔ doc):** a module `<pkg>/<mod>.py` is documented on the page for its package (`docs/reference/api/<dotted pkg>[.chunk].md`), section `## \`<pkg>/<mod>.py\``. Each entry links back to the source at `file#Lline`.
 
@@ -61,13 +61,13 @@ Generated per-package reference for `core/`+`apps/`+`scripts/`. 20255 functions/
 - [`core.services.25`](core.services.25.md) — `repo_change_coordination` … `run_finding_accounting`
 - [`core.services.26`](core.services.26.md) — `run_follow` … `secret_redaction`
 - [`core.services.27`](core.services.27.md) — `security_guard` … `sensory_source`
-- [`core.services.28`](core.services.28.md) — `session_binding` … `signal_pressure_accumulator`
-- [`core.services.29`](core.services.29.md) — `signal_surface_gc` … `surprise_detector`
-- [`core.services.30`](core.services.30.md) — `sustained_attention` … `tool_hunt_nudge`
-- [`core.services.31`](core.services.31.md) — `tool_intent_approval_runtime` … `user_understanding_signal_tracking`
-- [`core.services.32`](core.services.32.md) — `valence_trajectory` … `visible_round_identity`
-- [`core.services.33`](core.services.33.md) — `visible_run_abandonment` … `visible_turn_blocks`
-- [`core.services.34`](core.services.34.md) — `visible_work_surfaces` … `world_model_signal_tracking`
+- [`core.services.28`](core.services.28.md) — `session_binding` … `signal_noise_guard`
+- [`core.services.29`](core.services.29.md) — `signal_pressure_accumulator` … `surprise_daemon`
+- [`core.services.30`](core.services.30.md) — `surprise_detector` … `tool_failure_surface`
+- [`core.services.31`](core.services.31.md) — `tool_hunt_nudge` … `user_theory_of_mind`
+- [`core.services.32`](core.services.32.md) — `user_understanding_signal_tracking` … `visible_prompt_manifest`
+- [`core.services.33`](core.services.33.md) — `visible_round_identity` … `visible_turn_accumulator`
+- [`core.services.34`](core.services.34.md) — `visible_turn_blocks` … `world_model_signal_tracking`
 - [`core.services.decision_triggers`](core.services.decision_triggers.md)
 - [`core.services.nexus_events`](core.services.nexus_events.md)
 - [`core.services.prompt_sections.01`](core.services.prompt_sections.01.md) — `__init__` … `visible_capability_truth`

@@ -125,8 +125,10 @@ def classify_inbound(record: dict[str, Any] | None) -> dict[str, Any]:
 
 
 def _is_our_reply(message_id: str) -> bool:
+    from core.services import nexus_inbox
+
     m = _message(message_id)
-    return bool(m and m.get("sender_principal") == "jarvis")
+    return bool(m and m.get("sender_principal") in ("jarvis", nexus_inbox.SYSTEM_PRINCIPAL))
 
 
 def intake(message_id: str, *, now: float | None = None) -> dict[str, Any]:
@@ -445,6 +447,150 @@ def report_outcome(message_id: str, outcome: str, *, summary: str = "", evidence
 
 # ── reconciliation (called by the existing waker poll) ──────────────────────────────────────────────────
 
+PROPOSAL_TERMINAL_OUTCOMES = frozenset({"completed", "dismissed", "cancelled", "expired"})
+
+
+def _last_transition_reason(task: dict[str, Any], target_status: str) -> str:
+    for entry in reversed(task.get("transition_history") or []):
+        if isinstance(entry, dict) and str(entry.get("to") or "") == target_status:
+            return str(entry.get("reason") or "").strip()[:300]
+    return ""
+
+
+def _last_failure_reason(task: dict[str, Any]) -> str:
+    return _last_transition_reason(task, "failed")
+
+
+def _last_blocked_reason(task: dict[str, Any]) -> str:
+    return _last_transition_reason(task, "blocked")
+
+
+def _compose_accept_notice(proposal: dict[str, Any]) -> tuple[str, str]:
+    pid = str(proposal.get("proposal_id") or "")
+    sid = str(proposal.get("side_task_id") or "")
+    title = str(proposal.get("title") or "")[:140]
+    summary = f"Accepteret og overdraget: {pid} -> {sid} ({title})"
+    body = "\n".join([
+        f"proposal_id: {pid}",
+        f"side_task_id: {sid}",
+        "status: handed_over",
+        f"approved_by: {proposal.get('resolved_by') or ''}",
+        f"approved_hash: {proposal.get('approved_hash') or ''}",
+        f"title: {proposal.get('title') or ''}",
+    ])
+    return summary, body
+
+
+def _compose_outcome_notice(proposal: dict[str, Any], task: dict[str, Any]) -> tuple[str, str]:
+    pid = str(proposal.get("proposal_id") or "")
+    sid = str(proposal.get("side_task_id") or "")
+    status = str(task.get("status") or "")
+    summary = f"Afsluttet ({status}): {sid} ({pid})"
+    lines = [
+        f"proposal_id: {pid}",
+        f"side_task_id: {sid}",
+        f"status: {status}",
+        f"resolved_at: {task.get('resolved_at') or ''}",
+        f"lukket_af: {task.get('lukket_af') or ''}",
+        f"closure_bevis: {task.get('bevis') or ''}",
+        f"state_reason: {task.get('state_reason') or ''}",
+        f"dismiss_reason: {task.get('dismiss_reason') or ''}",
+    ]
+    prior_fail = _last_failure_reason(task)
+    if prior_fail:
+        lines.append(f"last_failure_reason: {prior_fail}")
+    prior_block = _last_blocked_reason(task)
+    if prior_block:
+        lines.append(f"last_blocked_reason: {prior_block}")
+    return summary, "\n".join(lines)
+
+
+def dispatch_proposal_notifications(
+    *,
+    proposal_id: str = "",
+    side_task_id: str = "",
+    now: float | None = None,
+    sender: Callable[..., dict[str, Any]] | None = None,
+) -> dict[str, int]:
+    """Deliver pending accept and terminal-outcome system notices for handed-over Nexus proposals.
+
+    Crash-safe: reads truth from ``nexus_proposals`` and ``side_tasks``; deterministic
+    ``idempotency_key`` and content prevent duplicates across restarts and concurrent polls.
+    """
+    from core.services import nexus_collaboration as nx
+    from core.services import nexus_peer_messaging as peer
+    from core.services import side_tasks
+
+    ts = _ts(now)
+    send_fn = sender or peer.post_system_message
+    stats = {"accept_sent": 0, "outcome_sent": 0, "failed": 0}
+    tasks_by_id = {str(t.get("side_task_id") or ""): t for t in side_tasks._load_all()}
+
+    for pid, prop in list(nx._load().items()):
+        if not isinstance(prop, dict) or prop.get("status") != "handed_over":
+            continue
+        if proposal_id and pid != proposal_id:
+            continue
+        sid = str(prop.get("side_task_id") or "")
+        if side_task_id and sid != side_task_id:
+            continue
+        nst = prop.get("notification_state")
+        if not isinstance(nst, dict):
+            continue  # historical proposal from before notification_state existed
+        principal = str(prop.get("principal_id") or "")
+        if not principal.startswith("external:"):
+            continue
+        room_id = str(prop.get("room_id") or "")
+        thread_id = f"thr_prop_{pid}"
+
+        def _send_stage(stage: str, idem: str, summary: str, body: str, event_name: str) -> None:
+            try:
+                res = send_fn(
+                    recipient_principal=principal, room_id=room_id, thread_id=thread_id,
+                    task_id=sid, correlation_id=pid, summary=summary, body=body,
+                    idempotency_key=idem, now=ts,
+                )
+            except Exception as exc:  # noqa: BLE001
+                res = {"status": "error", "error": f"{type(exc).__name__}: {exc}"}
+            with nx._laas():
+                all_p = nx._load()
+                cur = all_p.get(pid)
+                if not isinstance(cur, dict) or not isinstance(cur.get("notification_state"), dict):
+                    return
+                st = cur["notification_state"]
+                if st.get(stage) == "sent":
+                    return
+                st[f"{stage}_attempts"] = int(st.get(f"{stage}_attempts") or 0) + 1
+                if res.get("status") == "ok":
+                    mid = str(res.get("message_id") or "")
+                    st[stage] = "sent"
+                    st[f"{stage}_message_id"] = mid
+                    st["last_error"] = ""
+                    cur.setdefault("history", []).append({
+                        "at": nx._now(), "event": event_name, "by": "system:central", "message_id": mid,
+                    })
+                    stats[f"{stage}_sent"] += 1
+                else:
+                    st[stage] = "failed"
+                    st["last_error"] = str(res.get("error") or res.get("code") or "unknown")[:200]
+                    stats["failed"] += 1
+                all_p[pid] = cur
+                nx._save(all_p)
+
+        if nst.get("accept") in ("pending", "failed") and int(nst.get("accept_attempts") or 0) < MAX_REPLY_ATTEMPTS:
+            s, b = _compose_accept_notice(prop)
+            _send_stage("accept", f"sys:prop:{pid}:accepted", s, b, "accept_notified")
+
+        task = tasks_by_id.get(sid)
+        if (isinstance(task, dict)
+                and str(task.get("status") or "") in PROPOSAL_TERMINAL_OUTCOMES
+                and nst.get("outcome") in ("pending", "failed")
+                and int(nst.get("outcome_attempts") or 0) < MAX_REPLY_ATTEMPTS):
+            s, b = _compose_outcome_notice(prop, task)
+            _send_stage("outcome", f"sys:task:{sid}:outcome", s, b, "outcome_notified")
+    return stats
+
+
 def reconcile(*, now: float | None = None, sender: Callable | None = None, notifier: Callable | None = None,
               activity: Callable[[], list[dict[str, Any]]] | None = None) -> dict[str, Any]:
     """Retry unsent replies and owner notices, confirm reads, promote queued items. Never re-runs work."""
@@ -483,6 +629,8 @@ def reconcile(*, now: float | None = None, sender: Callable | None = None, notif
                            note="decision still has to be made IN that session")
                     stats["promoted"] += 1
         _save(data)
+    prop_stats = dispatch_proposal_notifications(now=ts)
+    stats.update(prop_stats)
     return {"status": "ok", **stats}
 
 

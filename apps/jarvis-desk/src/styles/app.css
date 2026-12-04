@@ -111,10 +111,13 @@
   display: none;
 }
 .window.desk-sidebar-foldet .sidebar-top {
+  /* Hoejden arves fra reglen ovenfor — den skal ogsaa gaelde i skinnen, ellers
+     hopper panelets top naar man folder. Kun retningen og luften skifter. */
   flex-direction: column;
   align-items: center;
+  justify-content: center;
   gap: 4px;
-  padding: 10px 4px 4px;
+  padding: 0 4px;
 }
 .window.desk-sidebar-foldet .sidebar-top .mode-dd,
 .window.desk-sidebar-foldet .sidebar-top .mode-bladrer,
@@ -249,7 +252,15 @@
    viser den aktive og frigoer plads til soeg og aktivitet. */
 .sidebar-top {
   display: flex; align-items: center; gap: 6px;
-  padding: 10px 10px 4px;
+  /* Samme hoejde som `.chatview-head` (4/12-2026, Bjoern: «panel header og
+     header burde vaere lige hoejt oppe»). Foer stod der `padding: 10px 10px 4px`,
+     saa panelets foerste raekke laa 10 px nede mens headeren lagde sit indhold
+     paa 8 px — to toplinjer der ikke fulgtes ad. Hoejden er laast som
+     headerens, og luften kommer fra centreringen, ikke fra en padding der
+     laegger sig ovenpaa. */
+  height: var(--chatview-head-hoejde, 36px);
+  box-sizing: border-box;
+  padding: 0 10px;
 }
 /* Kort og uden kant (Bjoern 8/9-2026). Feltet fyldte hele bredden og bar en
    ramme — men det er ikke et input man udfylder, det er en etiket der kan

@@ -246,6 +246,20 @@ EXTERNAL_PRINCIPALS: dict[str, dict[str, Any]] = {
         # `agent_pool` nedenfor og håndhæves i `external_agent_pool`.
         "nexus.pool.read",
         "nexus.pool.delegate",
+        # Nexus Shared Workspace: owner-granted 4/12-2026 (Bjørn: «alle funktioner i shared
+        # workspace» — fuld adgang for GPT, Claude og Jarvis). All six capabilities, so a
+        # collaborator can read, write, restore a revision, mint private and public links
+        # and revoke them. The boundary that remains is NOT the capability set but the
+        # manifest: membership is explicit per workspace, wildcards are rejected
+        # fail-closed, and `_require_workspace_access` answers NOT_FOUND to non-members so
+        # the surface cannot be probed. `max_side_effect` stays "none" — none of this
+        # grants runtime authority, every write lands in the shared store.
+        "nexus.shared.read",
+        "nexus.shared.write",
+        "nexus.shared.restore",
+        "nexus.shared.share_private",
+        "nexus.shared.share_public",
+        "nexus.shared.revoke",
         ),
         # Individual communication mandate: the exact principals this principal may address.
         # Wildcards are forbidden and rejected fail-closed in `resolve_external`.

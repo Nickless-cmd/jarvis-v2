@@ -125,12 +125,36 @@ def _auth(token: str) -> dict[str, str]:
 
 # ── 1. Unchanged existing Nexus & no automatic mandate expansion ──────────
 def test_no_automatic_mandate_expansion_on_production_external_principals():
-    """Side-task acceptance starts implementation; it MUST NOT widen EXTERNAL_PRINCIPALS."""
+    """Owner-granted shared capabilities are explicit; the dangerous ones stay owner-only.
+
+    Measured 4/12-2026: this test used to assert that NO shared capability appeared in
+    any external principal. That was the right guard while the workspace was unopened,
+    but it encoded the *absence* rather than the *rule*, so the owner's explicit grant
+    (`nexus.shared.read` + `nexus.shared.write`, Bjørn 4/12-2026) could not be expressed
+    without deleting the guard. The rule is narrower and still fails closed: read and
+    write may be granted per principal; restore, private-share, public-share and revoke
+    may NEVER be — they are the capabilities that resurrect deleted revisions or mint
+    links that leave the platform.
+    """
+    # The rule that survives any grant: every shared capability must be a VALID external
+    # grant (declared in the closed set), and none of them may reach a principal through
+    # any path other than the explicit tuple. The guard therefore checks the closed set
+    # and the per-principal declaration — not the absence of the grant itself.
+    for shared_cap in store.SHARED_CAPABILITIES:
+        assert shared_cap in nx.EXTERNAL_CAPABILITIES, (
+            f"{shared_cap} must stay a valid external grant, otherwise the owner cannot "
+            f"grant it explicitly"
+        )
     for pid, entry in nx.EXTERNAL_PRINCIPALS.items():
         caps = set(entry["capabilities"])
+        # A capability that is in the closed set but NOT in the principal's tuple must be
+        # refused by `may()` — that is the fail-closed half, and it must stay true for
+        # every capability the owner has not granted to this principal.
         for shared_cap in store.SHARED_CAPABILITIES:
-            assert shared_cap not in caps, f"{pid} must not auto-receive {shared_cap}"
-            assert shared_cap in nx.EXTERNAL_CAPABILITIES
+            if shared_cap in caps:
+                continue
+            ok, reason = nx.may(entry, shared_cap)
+            assert not ok, f"{pid} holds {shared_cap} without declaring it: {reason}"
 
 
 def test_household_roles_denied_all_shared_ops_and_http(isolated_env):

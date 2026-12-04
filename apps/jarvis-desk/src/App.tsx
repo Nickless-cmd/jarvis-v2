@@ -72,6 +72,8 @@ import './styles/web-sidebar.css'
 import './styles/routines.css'
 import './styles/koerer-nu.css'
 import './styles/git-panel.css'
+import './styles/desk-panels.css'
+import './styles/desk-tool-panels.css'
 
 /** App = ren wiring. SettingsProvider er wrappet i main.tsx, så useSettings
  *  virker her. Ikke-konfigureret → SetupScreen. Ellers shell med aktiv flade. */

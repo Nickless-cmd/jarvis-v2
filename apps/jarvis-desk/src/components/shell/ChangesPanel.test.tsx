@@ -47,7 +47,7 @@ describe('ChangesPanel', () => {
   it('viser filerne med +/- og grenen', async () => {
     render(<ChangesPanel config={cfg} onClose={() => {}} />)
     expect(await screen.findByText('main')).toBeInTheDocument()
-    expect(screen.getByText('src/a.ts')).toBeInTheDocument()
+    expect(screen.getByText('a.ts')).toBeInTheDocument()
     expect(screen.getByText(/2 filer/)).toBeInTheDocument()
   })
 
@@ -72,7 +72,7 @@ describe('ChangesPanel', () => {
     expect(await screen.findByText(/Sidste commit/)).toBeInTheDocument()
     expect(screen.getByText('abc1234')).toBeInTheDocument()
     expect(screen.getByText('fix(x): noget vigtigt')).toBeInTheDocument()
-    expect(screen.getByText('src/a.ts')).toBeInTheDocument()
+    expect(screen.getByText('a.ts')).toBeInTheDocument()
   })
 
   it('en FEJL er ikke «ingen ændringer»', async () => {
@@ -91,7 +91,7 @@ describe('ChangesPanel', () => {
 
   it('folder KUN den valgte fils hunks ud', async () => {
     render(<ChangesPanel config={cfg} onClose={() => {}} />)
-    fireEvent.click(await screen.findByText('src/a.ts'))
+    fireEvent.click(await screen.findByText('a.ts'))
     expect(await screen.findByText(/const ny = 2/)).toBeInTheDocument()
     // b's hunk hører til en anden fil og må ikke komme med.
     expect(screen.queryByText(/tilføjet i b/)).not.toBeInTheDocument()
@@ -105,7 +105,7 @@ describe('ChangesPanel', () => {
     })
     render(<ChangesPanel config={cfg} onClose={() => {}} />)
     expect(await screen.findByText('klippet')).toBeInTheDocument()
-    fireEvent.click(screen.getByText('src/c.ts'))
+    fireEvent.click(screen.getByText('c.ts'))
     expect(await screen.findByText(/nåede ikke med/)).toBeInTheDocument()
   })
 

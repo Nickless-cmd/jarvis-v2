@@ -4,7 +4,7 @@ import { useRammeReducer } from '../lib/useRammeReducer'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useChatScroll } from '../lib/useChatScroll'
 import { onCanvasSend, canvasBesked } from '../lib/canvasBus'
-import { PanelRight, FileEdit, AudioWaveform, Bot, Globe, ListTodo, Monitor } from 'lucide-react'
+import { PanelRight, FileEdit, AudioWaveform, Bot, Globe, ListTodo, Monitor, Terminal, Folder, LayoutList, Diff, SquareStack } from 'lucide-react'
 import { DesktopPanel } from '../components/desktop/DesktopPanel'
 import { JobsPanel } from '../components/shell/JobsPanel'
 import { SideOpgaveListe } from '../components/shell/SideOpgaveListe'
@@ -14,6 +14,9 @@ import { PlansPanel } from '../components/panel/PlansPanel'
 import { PrPanel } from '../components/panel/PrPanel'
 import { ChangesPanel } from '../components/shell/ChangesPanel'
 import { EnvironmentPanel } from '../components/code/EnvironmentPanel'
+import { DeskDock, type DockToolPanel } from '../components/panel/DeskDock'
+import { TerminalPanel } from '../components/panel/TerminalPanel'
+import { FilesPanel } from '../components/panel/FilesPanel'
 import { SideOpgaveDialog } from '../components/SideOpgaveDialog'
 import { paaAendringsFokus } from '../lib/aendringsFokus'
 import { useRefPanelLytting } from '../lib/refAabn'
@@ -60,7 +63,6 @@ import { CentralBadge } from '../components/shell/CentralBadge'
 import { PeakBadge } from '../components/shell/PeakBadge'
 import { AndenEnhedMaerke } from '../components/shell/AndenEnhedMaerke'
 import { SystemHealth } from '../components/shell/SystemHealth'
-import { SkinneGreb } from '../components/shell/SkinneGreb'
 import { InterruptedBanner } from '../components/feedback/InterruptedBanner'
 import { GenoptagelsesVarsel } from '../components/feedback/GenoptagelsesVarsel'
 import { HangPrompt } from '../components/feedback/HangPrompt'
@@ -197,18 +199,21 @@ export function ChatView({
   // (tur-grænser) + langsom interval.
   const [contextTokens, setContextTokens] = useState(0)
   const [overheadTokens, setOverheadTokens] = useState(0)
+  const [modelWindow, setModelWindow] = useState(0)
+  const [lastCompactAt, setLastCompactAt] = useState('')
   const [compacting, setCompacting] = useState(false)
   const [compactions, setCompactions] = useState<CompactionStats[]>([])
   const komprRef = useRef<{ sid: string | null; v: string | null }>({ sid: null, v: null })
   useEffect(() => {
-    if (!settings || !sessionId) { setContextTokens(0); setCompacting(false); setCompactions([]); return }
+    if (!settings || !sessionId) { setContextTokens(0); setOverheadTokens(0); setModelWindow(0); setLastCompactAt(''); setCompacting(false); setCompactions([]); return }
     let alive = true
     const cfg = { apiBaseUrl: settings.apiBaseUrl, authToken: settings.authToken }
     const poll = () => getContextUsage(cfg, sessionId)
       .then((r) => {
         if (!alive) return
         setContextTokens(r.tokens || 0); setCompactAt(r.effective || r.compact_at || 0)
-        setOverheadTokens(r.overhead_tokens || 0); setCompacting(!!r.compacting)
+        setOverheadTokens(r.overhead_tokens || 0); setModelWindow(r.model_window || 0)
+        setLastCompactAt(r.last_compact_at || ''); setCompacting(!!r.compacting)
         setCompactions(r.compactions ?? [])
           // En ny komprimerings-markoer er landet: hent beskederne, saa den
           // staar paa skaermen uden manuel opdatering (Bjoern 18/9-2026).
@@ -967,6 +972,8 @@ export function ChatView({
   // aabnes selvstaendigt, og det er praecis den afhaengighed der goer det
   // til en container i stedet for en oversigt.
   const [envOpen, setEnvOpen] = usePersistedState('jarvis-desk:panel:env', false)
+  const [terminalOpen, setTerminalOpen] = usePersistedState('jarvis-desk:panel:terminal', false)
+  const [filesOpen, setFilesOpen] = usePersistedState('jarvis-desk:panel:files', false)
   const [browserOpen, setBrowserOpen] = usePersistedState('jarvis-desk:panel:browser', false)
   const [desktopOpen, setDesktopOpen] = usePersistedState('jarvis-desk:panel:desktop', false)
   // 3/10-2026: artifact, plan og pr — de tre sidste paneler. De blev afvist
@@ -989,7 +996,8 @@ export function ChatView({
   const [changesOpen, setChangesOpen] = usePersistedState('jarvis-desk:panel:changes', false)
   const [, setAendredeFiler] = useState(0)
   const [fokusFil, setFokusFil] = useState('')
-  const [fuldRude, setFuldRude] = useState<'' | 'changes' | 'jobs' | 'browser' | 'desktop' | 'sideopgaver'>('')
+  const [fuldRude, setFuldRude] = useState<'' | 'env' | 'terminal' | 'files' | 'changes' | 'jobs' | 'browser' | 'desktop' | 'sideopgaver'>('')
+  const workspaceBodyRef = useRef<HTMLDivElement>(null)
 
   // Klik paa en fil i «Redigerede N filer» aabner ruden PAA den fil.
   useEffect(() => paaAendringsFokus((sti) => {
@@ -1056,56 +1064,72 @@ export function ChatView({
 
   const activeSession = sessions.sessions.find((s) => s.id === sessionId)
   const chatTitle = activeSession?.title || (isEmpty ? 'Ny samtale' : 'Samtale')
-  // browserOpen SKAL være med: uden den åbnede skinnen kun hvis ændringer
-  // eller baggrundsjob i forvejen stod åbne, og kloden var en død knap når man
-  // trykkede på den alene. Den fejl fandtes fra dag ét (Bjørn 21/9-2026).
-  const skinneAaben = !!settings && (envOpen || jobsOpen || changesOpen || browserOpen || desktopOpen || artifactsOpen || plansOpen || prOpen || sideOpgaveOpen)
-  // Samme vaern som i CodeView (17/11-2026). Uden useMemo fik hvert panel et
-  // NYT config-objekt ved hver render af ChatView — og fordi baade JobsPanel og
-  // SideOpgaveListe har `config` i deres useEffect-afhaengigheder, rev det
-  // panelet ned og aabnede en frisk SSE-stroem hver gang. Maalt i journalen:
-  // syv /api/jobs/stream-kald i ét opstartsvindue, fem af dem uden session_id
-  // fordi samtalen endnu ikke var indlaest. Det var ikke en ustabil stroem —
-  // det var en komponent der blev genopbygget.
+  const skinneAaben = !!settings && (envOpen || terminalOpen || filesOpen || jobsOpen || changesOpen || browserOpen || desktopOpen || artifactsOpen || plansOpen || prOpen || sideOpgaveOpen)
   const cfgSkinne = useMemo(
     () => (settings ? { apiBaseUrl: settings.apiBaseUrl, authToken: settings.authToken } : undefined),
     [settings?.apiBaseUrl, settings?.authToken], // eslint-disable-line react-hooks/exhaustive-deps
   )
-  // Aendringer oeverst, jobs nederst — samme raekkefoelge som i CC.
-  // Er én rude i fuld visning, staar KUN den — det er hele pointen med ⤢.
-  // Jarvis' browser bor i samme højre-stak som ændringer og baggrundsjob
-  // (Bjørn 21/9-2026: «eget panel som baggrundsjobs»). Den er en RIGTIG
-  // webvisning som Electron lægger oven på vinduet — se JarvisBrowserPanel.
-  // Er ÉN rude i fuld visning, staar kun den. Browseren er nu med i den
-  // regel paa lige fod — foer kunne den hverken udvides eller vige.
-  const visChanges = changesOpen && (!fuldRude || fuldRude === 'changes')
-  const visJobs = jobsOpen && (!fuldRude || fuldRude === 'jobs')
-  const visBrowser = browserOpen && (!fuldRude || fuldRude === 'browser')
-  const visDesktop = desktopOpen && (!fuldRude || fuldRude === 'desktop')
-  const visSideOpgave = sideOpgaveOpen && (!fuldRude || fuldRude === 'sideopgaver')
-  const jobsRude = skinneAaben ? (
-    <div className={`code-right-stack${fuldRude ? ' er-fuld' : ''}`}>
-      {/* Traekgrebet (Bjoern 26/9-2026). Ikke med i fuld rude: dér fylder
-          ruden hele bredden (`.er-fuld` saetter width: auto), og et greb
-          ville traekke i noget der ikke kan blive bredere. */}
-      {!fuldRude && <SkinneGreb />}
-      {/* Fire SELVSTAENDIGE paneler (Bjørn 4/12-2026). Miljø er en kompakt
-          oversigt og ejer ikke de andre: ændringer, baggrund og browseren
-          har deres egen tilstand, deres egne knapper og deres egen lukning.
-          De maa ikke foldes ind i miljøet som sektioner. */}
-      {cfgSkinne && envOpen && !fuldRude && (
-        <EnvironmentPanel
+
+  const envNode = cfgSkinne && envOpen ? (
+    <EnvironmentPanel
+      config={cfgSkinne}
+      kind="container"
+      root="repo"
+      working={stream.status === 'working'}
+      sessionId={sessionId}
+      hasHistory={visibleMessages.length > 0}
+      refreshKey={stream.status === 'working' ? 0 : 1}
+      kontekstTokens={contextTokens}
+      overheadTokens={overheadTokens}
+      komprimerVed={compactAt}
+      modelWindow={modelWindow}
+      compacting={compacting}
+      lastCompactAt={lastCompactAt}
+      onManualCompact={() => void triggerManualCompact('')}
+      onOpenBackground={() => setJobsOpen(true)}
+      onOpretSideOpgave={() => setNySideOpgave('')}
+      fuld={fuldRude === 'env'}
+      onFuld={(f) => setFuldRude(f ? 'env' : '')}
+      onClose={() => { setEnvOpen(false); setFuldRude((v) => v === 'env' ? '' : v) }}
+    />
+  ) : null
+
+  const toolPanels: DockToolPanel[] = []
+  if (terminalOpen && cfgSkinne) {
+    toolPanels.push({
+      id: 'terminal',
+      node: (
+        <TerminalPanel
           config={cfgSkinne}
           kind="container"
           root="repo"
-          working={stream.status === 'working'}
-          sessionId={sessionId}
-          hasHistory={visibleMessages.length > 0}
-          refreshKey={stream.status === 'working' ? 0 : 1}
-          onOpretSideOpgave={() => setNySideOpgave('')}
+          fuld={fuldRude === 'terminal'}
+          onFuld={(f) => setFuldRude(f ? 'terminal' : '')}
+          onClose={() => { setTerminalOpen(false); setFuldRude((v) => v === 'terminal' ? '' : v) }}
         />
-      )}
-      {visChanges && cfgSkinne && (
+      ),
+    })
+  }
+  if (filesOpen && cfgSkinne) {
+    toolPanels.push({
+      id: 'files',
+      node: (
+        <FilesPanel
+          config={cfgSkinne}
+          kind="container"
+          root="repo"
+          fuld={fuldRude === 'files'}
+          onFuld={(f) => setFuldRude(f ? 'files' : '')}
+          onOpenTerminal={() => setTerminalOpen(true)}
+          onClose={() => { setFilesOpen(false); setFuldRude((v) => v === 'files' ? '' : v) }}
+        />
+      ),
+    })
+  }
+  if (changesOpen && cfgSkinne) {
+    toolPanels.push({
+      id: 'changes',
+      node: (
         <ChangesPanel
           config={cfgSkinne}
           refreshKey={stream.status === 'working' ? 0 : 1}
@@ -1113,10 +1137,30 @@ export function ChatView({
           fokusFil={fokusFil}
           fuld={fuldRude === 'changes'}
           onFuld={(f) => setFuldRude(f ? 'changes' : '')}
+          onOpenFile={(path) => panel.open_({ kind: 'file', title: path.split('/').pop() || path, filePath: path })}
           onClose={() => { setChangesOpen(false); setFuldRude((v) => v === 'changes' ? '' : v) }}
         />
-      )}
-      {visJobs && cfgSkinne && (
+      ),
+    })
+  }
+  if (browserOpen) {
+    toolPanels.push({
+      id: 'browser',
+      node: (
+        <JarvisBrowserPanel
+          config={cfgSkinne}
+          aaben={browserOpen && (!fuldRude || fuldRude === 'browser')}
+          fuld={fuldRude === 'browser'}
+          onFuld={(f) => setFuldRude(f ? 'browser' : '')}
+          onClose={() => { setBrowserOpen(false); setFuldRude((v) => v === 'browser' ? '' : v) }}
+        />
+      ),
+    })
+  }
+  if (jobsOpen && cfgSkinne) {
+    toolPanels.push({
+      id: 'jobs',
+      node: (
         <JobsPanel
           config={cfgSkinne}
           isOwner={auth?.role === 'owner'}
@@ -1127,37 +1171,62 @@ export function ChatView({
           onClose={() => { setJobsOpen(false); setFuldRude((v) => v === 'jobs' ? '' : v) }}
           sessionId={sessionId}
         />
-      )}
-      {visBrowser && (
-        <JarvisBrowserPanel
-          config={cfgSkinne}
-          aaben={visBrowser}
-          fuld={fuldRude === 'browser'}
-          onFuld={(f) => setFuldRude(f ? 'browser' : '')}
-          onClose={() => { setBrowserOpen(false); setFuldRude((v) => v === 'browser' ? '' : v) }}
-        />
-      )}
-      {visDesktop && (
+      ),
+    })
+  }
+  if (desktopOpen) {
+    toolPanels.push({
+      id: 'desktop',
+      node: (
         <DesktopPanel
           config={cfgSkinne}
-          aaben={visDesktop}
+          aaben={desktopOpen && (!fuldRude || fuldRude === 'desktop')}
           fuld={fuldRude === 'desktop'}
           onFuld={(f) => setFuldRude(f ? 'desktop' : '')}
           onClose={() => { setDesktopOpen(false); setFuldRude((v) => v === 'desktop' ? '' : v) }}
         />
-      )}
-      {visSideOpgave && cfgSkinne && (
+      ),
+    })
+  }
+  if (sideOpgaveOpen && cfgSkinne) {
+    toolPanels.push({
+      id: 'sideopgaver',
+      node: (
         <SideOpgaveListe
           config={cfgSkinne}
           fuld={fuldRude === 'sideopgaver'}
           onFuld={(f) => setFuldRude(f ? 'sideopgaver' : '')}
           onClose={() => { setSideOpgaveOpen(false); setFuldRude((v) => v === 'sideopgaver' ? '' : v) }}
         />
-      )}
-      {artifactsOpen && <ArtifactsPanel onOpenCode={() => {}} onClose={() => setArtifactsOpen(false)} />}
-      {plansOpen && cfgSkinne && <PlansPanel config={cfgSkinne} onClose={() => setPlansOpen(false)} />}
-      {prOpen && cfgSkinne && <PrPanel config={cfgSkinne} onClose={() => setPrOpen(false)} />}
-    </div>
+      ),
+    })
+  }
+  if (artifactsOpen) {
+    toolPanels.push({
+      id: 'artifacts',
+      node: <ArtifactsPanel onOpenCode={() => {}} onClose={() => setArtifactsOpen(false)} />,
+    })
+  }
+  if (plansOpen && cfgSkinne) {
+    toolPanels.push({
+      id: 'plans',
+      node: <PlansPanel config={cfgSkinne} onClose={() => setPlansOpen(false)} />,
+    })
+  }
+  if (prOpen && cfgSkinne) {
+    toolPanels.push({
+      id: 'pr',
+      node: <PrPanel config={cfgSkinne} onClose={() => setPrOpen(false)} />,
+    })
+  }
+
+  const jobsRude = skinneAaben ? (
+    <DeskDock
+      envPanel={envNode}
+      toolPanels={toolPanels}
+      fuldRude={fuldRude}
+      containerRef={workspaceBodyRef}
+    />
   ) : null
 
   // Beregnes FØR `header`, som læser den. Lå den nedenfor, ville `header`s
@@ -1214,9 +1283,13 @@ export function ChatView({
           valg={[
             ...(voice.supported ? [{ id: 'stemme', navn: 'Samtale med Jarvis (stemme)', ikon: <AudioWaveform size={14} />, onClick: voice.enter }] : []),
             ...(figurVist !== null ? [{ id: 'figur', navn: 'Jarvis-figuren på skrivebordet', ikon: <Bot size={14} />, aktiv: figurVist, onClick: () => saetFigur(!figurVist) }] : []),
+            { id: 'miljoe', navn: 'Miljø', ikon: <LayoutList size={14} />, aktiv: envOpen, onClick: () => setEnvOpen((o) => !o) },
+            { id: 'terminal', navn: 'Terminal', ikon: <Terminal size={14} />, aktiv: terminalOpen, onClick: () => setTerminalOpen((o) => !o) },
+            { id: 'aendringer', navn: 'Ændringer', ikon: <Diff size={14} />, aktiv: changesOpen, onClick: () => setChangesOpen((o) => !o) },
+            { id: 'filer', navn: 'Filer', ikon: <Folder size={14} />, aktiv: filesOpen, onClick: () => setFilesOpen((o) => !o) },
+            { id: 'baggrund', navn: 'Baggrundsjob', ikon: <SquareStack size={14} />, aktiv: jobsOpen, onClick: () => setJobsOpen((o) => !o) },
             { id: 'sideopgaver', navn: 'Side-opgaver', ikon: <ListTodo size={14} />, aktiv: sideOpgaveOpen, onClick: () => setSideOpgaveOpen((o) => !o) },
             { id: 'canvas', navn: 'Canvas (redigérbart dokument)', ikon: <FileEdit size={14} />, onClick: () => panel.openTarget({ type: 'canvas', canvas: { titel: 'Canvas', tekst: '' } }) },
-            { id: 'miljoe', navn: 'Miljø', ikon: <Globe size={14} />, aktiv: envOpen, onClick: () => setEnvOpen((o) => !o) },
             { id: 'panel', navn: 'Panel', ikon: <PanelRight size={14} />, aktiv: panel.open, onClick: panel.toggle },
           ]}
         />
@@ -1224,21 +1297,25 @@ export function ChatView({
     </div>
   )
 
-  // ── Tom/ny samtale: header øverst, composer centreret midt på skærmen ──
+  // ── Tom/ny samtale: header øverst, composer centreret i den faktiske resterende bredde ──
   if (isEmpty) {
     return (
       <div className={`chatview empty${skinneAaben ? ' har-skinne' : ''}`}>
         {header}
-        {jobsRude}
-        <div className="chat-empty">
-          <GreetingHero
-            mode="chat"
-            config={settings ? { apiBaseUrl: settings.apiBaseUrl, authToken: settings.authToken } : undefined}
-            userName={userName}
-            onSuggest={(text) => resend(text)}
-          >
-            {composer}
-          </GreetingHero>
+        <div className="desk-workspace-body" ref={workspaceBodyRef}>
+          <div className={`desk-conversation-col${fuldRude ? ' er-skjult-for-fuld' : ''}`}>
+            <div className="chat-empty">
+              <GreetingHero
+                mode="chat"
+                config={settings ? { apiBaseUrl: settings.apiBaseUrl, authToken: settings.authToken } : undefined}
+                userName={userName}
+                onSuggest={(text) => resend(text)}
+              >
+                {composer}
+              </GreetingHero>
+            </div>
+          </div>
+          {jobsRude}
         </div>
       </div>
     )
@@ -1249,7 +1326,8 @@ export function ChatView({
     <VisningContext.Provider value={visning}>
     <div className={`chatview${skinneAaben ? ' har-skinne' : ''}`}>
       {header}
-      {jobsRude}
+      <div className="desk-workspace-body" ref={workspaceBodyRef}>
+        <div className={`desk-conversation-col${fuldRude ? ' er-skjult-for-fuld' : ''}`}>
       <div className="transcript-wrap">
       <WidgetPrompt.Provider value={widgetPrompt}>
       <MessageRail
@@ -1419,6 +1497,9 @@ export function ChatView({
           onRediger={koe.rediger} onFjern={koe.fjern} onFlyt={koe.flyt} onSendNu={(id) => { void koe.sendNu(id) }}
         />
         {composer}
+      </div>
+        </div>
+        {jobsRude}
       </div>
     </div>
     {nySideOpgave !== null && (

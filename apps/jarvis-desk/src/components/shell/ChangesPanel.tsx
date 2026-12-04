@@ -1,48 +1,89 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
-import { X, ChevronRight, ChevronDown, FileDiff, Maximize2, Minimize2 } from 'lucide-react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import {
+  X, ChevronRight, ChevronDown, FileText, Maximize2, Minimize2,
+  Search, List, MoreHorizontal, Circle, CheckCircle2, ArrowUpRight, RotateCw,
+} from 'lucide-react'
 import { getReviewAendringer, type ReviewAendringer, type ReviewFil } from '../../lib/coworkApi'
 import type { ApiConfig } from '../../lib/api'
 
+/** Kun filnavnet — panelet viser basename som i referencen (billede-06); fuld sti ligger i title. */
+function basename(sti: string): string {
+  const i = sti.lastIndexOf('/')
+  return i === -1 ? sti : sti.slice(i + 1)
+}
+
+interface DiffRow {
+  kind: 'add' | 'del' | 'ctx' | 'hunk'
+  oldNum: number | null
+  newNum: number | null
+  text: string
+}
+
+/** Parser unified diff for én fil til nummererede rækker (1:1 med referencebillede 06). */
+function parseFileDiff(raw: string): DiffRow[] {
+  if (!raw) return []
+  const lines = raw.split('\n')
+  const rows: DiffRow[] = []
+  let oldLine = 0
+  let newLine = 0
+  let inHunk = false
+
+  for (const line of lines) {
+    if (
+      line.startsWith('diff --git ') ||
+      line.startsWith('index ') ||
+      line.startsWith('--- ') ||
+      line.startsWith('+++ ') ||
+      line.startsWith('new file mode') ||
+      line.startsWith('deleted file mode') ||
+      line.startsWith('\\ No newline')
+    ) {
+      continue
+    }
+    if (line.startsWith('@@')) {
+      const m = line.match(/@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@/)
+      if (m) {
+        oldLine = Number(m[1])
+        newLine = Number(m[2])
+      }
+      if (inHunk) {
+        rows.push({ kind: 'hunk', oldNum: null, newNum: null, text: line })
+      }
+      inHunk = true
+      continue
+    }
+    if (!inHunk) continue
+    if (line.startsWith('+')) {
+      rows.push({ kind: 'add', oldNum: null, newNum: newLine++, text: line.slice(1) })
+    } else if (line.startsWith('-')) {
+      rows.push({ kind: 'del', oldNum: oldLine++, newNum: null, text: line.slice(1) })
+    } else if (line.startsWith(' ') || line === '') {
+      rows.push({ kind: 'ctx', oldNum: oldLine++, newNum: newLine++, text: line.startsWith(' ') ? line.slice(1) : '' })
+    }
+  }
+  return rows
+}
+
 /**
- * Ændringer i arbejdstræet — diff'en, mens turen kører.
+ * Selvstændigt Ændringer-panel (1:1 efter referencebillede 06, 09, 10 og 11).
  *
- * Bjørn 16/9-2026: «jeg mangler et changes icon der åbner dette panel … det
- * bruger jeg også rigtigt meget, der kan jeg følge med i ændringer under
- * runnet … og den er så tom enten efter run eller hvis træet ikk er rent».
- *
- * TOM ER IKKE ÉN TILSTAND, MEN TRE, og de betyder helt forskellige ting:
- *
- *   «Ingen ændringer»      træet er rent — alt er committet
- *   «Kan ikke læse træet»  git svarede ikke; vi VED ikke om der er ændringer
- *   «Henter…»              vi har ikke spurgt færdig endnu
- *
- * Et panel der viser «ingen ændringer» i alle tre tilfælde ville lyve i to af
- * dem. Det er samme fejl som jobs-ruden havde med den døde bro.
- *
- * BEGGE OPRINDELIGE BEGRÆNSNINGER ER LUKKET 16/9-2026:
- *  - utrackede filer tæller med (`ny: true`), så en helt ny fil ikke er
- *    usynlig — `git diff HEAD` ser kun sporede filer
- *  - `kilde='maskine'` læser hans EGET træ over broen
- *
- * Headeren siger stadig hvilket træ der tales om. «Ingen ændringer» i
- * serverens repo er ikke det samme som «Jarvis har ikke lavet noget».
+ * Struktur:
+ *  - Header (44px): `main → <branch> ▾` til venstre; `🔍`, `≡`, `⋯`, `⤢`, `×` til højre
+ *  - Scrollbar fil- og diff-visning med sticky filoverskrifter (`∨ [ikon] fil +N ○ ↗ ⋯`),
+ *    to linjenummer-kolonner, 3px venstre ændringsmarkering og dæmpede grøn/rød diff-farver.
  */
 export function ChangesPanel({
   config,
   onClose,
-  /** Er der kørt test i denne tur? Klienten ved det; serveren kan ikke se det. */
   testKoert = false,
-  /** Stiger når en tur slutter — så diff'en hentes igen uden at vente på pollen. */
   refreshKey = 0,
   onCount,
-  /** Hvilket træ. 'maskine' kræver `rod` — stien til arbejdstræet hos ham. */
   kilde = 'server',
   rod = '',
-  /** Fil der skal foldes ud, sat UDEFRA: klik på en fil i «Redigerede N filer»
-   *  under Jarvis' besked åbner ruden med netop den fil åben. */
   fokusFil = '',
   fuld = false,
   onFuld,
+  onOpenFile,
 }: {
   config?: ApiConfig
   onClose: () => void
@@ -54,11 +95,18 @@ export function ChangesPanel({
   fokusFil?: string
   fuld?: boolean
   onFuld?: (fuld: boolean) => void
+  onOpenFile?: (path: string) => void
 }) {
   const [data, setData] = useState<ReviewAendringer | null>(null)
   const [fejl, setFejl] = useState('')
   const [aabne, setAabne] = useState<Set<string>>(new Set())
+  const [viewed, setViewed] = useState<Set<string>>(new Set())
+  const [searchOpen, setSearchOpen] = useState(false)
+  const [searchQuery, setSearchQuery] = useState('')
+  const [menuOpen, setMenuOpen] = useState(false)
   const undervejs = useRef(false)
+  const initExpanded = useRef(false)
+  const menuRef = useRef<HTMLDivElement>(null)
 
   const hent = useCallback(() => {
     if (!config || undervejs.current) return
@@ -71,25 +119,64 @@ export function ChangesPanel({
 
   useEffect(() => {
     hent()
-    // 4 sekunder: hurtigt nok til at følge med UNDER en tur, langsomt nok til
-    // at `git diff HEAD` på et stort repo ikke bliver en belastning i sig selv.
     const id = setInterval(() => { if (!document.hidden) hent() }, 4000)
     return () => clearInterval(id)
   }, [hent, refreshKey])
 
-  // Én fil udefra folder sig ud — uden at lukke det man selv havde aabnet.
   useEffect(() => {
-    if (fokusFil) setAabne((f) => new Set(f).add(fokusFil))
+    if (!menuOpen) return
+    const onDown = (e: MouseEvent) => {
+      if (menuRef.current && !menuRef.current.contains(e.target as Node)) setMenuOpen(false)
+    }
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setMenuOpen(false) }
+    document.addEventListener('mousedown', onDown)
+    document.addEventListener('keydown', onKey)
+    return () => {
+      document.removeEventListener('mousedown', onDown)
+      document.removeEventListener('keydown', onKey)
+    }
+  }, [menuOpen])
+
+  const filer = useMemo(() => data?.files ?? [], [data?.files])
+  const seneste = data?.seneste_commit
+
+  // Åbn første filer automatisk når panelet åbnes med ændringer (som billede-06),
+  // medmindre fokusFil allerede styrer valget.
+  useEffect(() => {
+    if (fokusFil) {
+      setAabne((f) => new Set(f).add(fokusFil))
+      initExpanded.current = true
+    }
   }, [fokusFil])
 
-  const filer = data?.files ?? []
-  // Sat KUN når arbejdstræet er rent (Bjørn 4/10-2026): hvad blev der LIGE
-  // committet. Uden den blev panelet tomt i commit-øjeblikket.
-  const seneste = data?.seneste_commit
+  useEffect(() => {
+    if (!initExpanded.current && filer.length === 1 && data?.diff) {
+      initExpanded.current = true
+      setAabne(new Set([filer[0]!.path]))
+    }
+  }, [filer, data?.diff])
+
   useEffect(() => { onCount?.(filer.length) }, [filer.length, onCount])
+
+  const filtreredeFiler = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase()
+    if (!q) return filer
+    return filer.filter((f) => f.path.toLowerCase().includes(q))
+  }, [filer, searchQuery])
 
   const skift = (sti: string) => setAabne((f) => {
     const n = new Set(f)
+    if (n.has(sti)) n.delete(sti); else n.add(sti)
+    return n
+  })
+
+  const toggleAll = () => {
+    if (aabne.size > 0) setAabne(new Set())
+    else setAabne(new Set(filer.map((f) => f.path)))
+  }
+
+  const toggleViewed = (sti: string) => setViewed((v) => {
+    const n = new Set(v)
     if (n.has(sti)) n.delete(sti); else n.add(sti)
     return n
   })
@@ -104,47 +191,104 @@ export function ChangesPanel({
     return tekst.slice(start, naeste < 0 ? undefined : naeste)
   }
 
-  const linjeKlasse = (l: string) =>
-    l.startsWith('+++') || l.startsWith('---') ? 'diff-fil'
-      : l.startsWith('@@') ? 'diff-hunk'
-        : l.startsWith('+') ? 'diff-tilf'
-          : l.startsWith('-') ? 'diff-fjern' : ''
+  const branchName = data?.branch || '—'
+  const baseRef = branchName && branchName !== 'main' && branchName !== '—' ? 'main' : branchName
+  const targetRef = branchName && branchName !== 'main' && branchName !== '—'
+    ? branchName
+    : (kilde === 'maskine' ? 'din maskine' : 'arbejdstræ')
 
   return (
     <aside className="changes-panel" aria-label="Ændringer">
-      <div className="changes-head">
-        <span className="changes-gren">{data?.branch || '—'}</span>
-        <span className="changes-pil" aria-hidden="true">→</span>
-        {/* HVILKET træ. Uden det kan «ingen ændringer» forveksles med «alt hvad
-            Jarvis har lavet» — de to træer er ikke det samme. */}
-        <span className="changes-maal">{kilde === 'maskine' ? 'din maskine' : 'arbejdstræ'}</span>
-        {onFuld && (
-          <button type="button" className="jobs-close" onClick={() => onFuld(!fuld)}
-                  aria-label={fuld ? 'Formindsk' : 'Fuld visning'}
-                  title={fuld ? 'Formindsk' : 'Fuld visning'}>
-            {fuld ? <Minimize2 size={13} /> : <Maximize2 size={13} />}
+      <div className="desk-panel-head changes-head">
+        <div className="changes-branch-ref" title={`${baseRef} → ${targetRef}`}>
+          <span className="changes-gren">{baseRef}</span>
+          <span className="changes-pil" aria-hidden="true">→</span>
+          <span className="changes-maal">{targetRef}</span>
+          <ChevronDown size={13} className="changes-caret" aria-hidden="true" />
+        </div>
+
+        <div className="desk-panel-actions">
+          <button
+            type="button"
+            className={`desk-head-btn${searchOpen ? ' is-active' : ''}`}
+            aria-label="Søg i ændringer"
+            title="Søg i ændringer"
+            onClick={() => setSearchOpen((o) => !o)}
+          >
+            <Search size={14} />
           </button>
-        )}
-        <button type="button" className="jobs-close" onClick={onClose} aria-label="Luk">
-          <X size={14} />
-        </button>
+          <button
+            type="button"
+            className="desk-head-btn"
+            aria-label={aabne.size > 0 ? 'Fold alle filer sammen' : 'Fold alle filer ud'}
+            title={aabne.size > 0 ? 'Fold alle sammen' : 'Fold alle ud'}
+            onClick={toggleAll}
+          >
+            <List size={15} />
+          </button>
+          <div className="desk-menu-wrap" ref={menuRef}>
+            <button
+              type="button"
+              className="desk-head-btn"
+              aria-label="Flere ændringshandlinger"
+              title="Flere handlinger"
+              aria-haspopup="menu"
+              aria-expanded={menuOpen}
+              onClick={() => setMenuOpen((o) => !o)}
+            >
+              <MoreHorizontal size={15} />
+            </button>
+            {menuOpen && (
+              <div className="desk-panel-menu" role="menu">
+                <button type="button" role="menuitem" className="desk-panel-menu-item" onClick={() => { hent(); setMenuOpen(false) }}>
+                  <RotateCw size={13} />
+                  <span>Opdatér diff</span>
+                </button>
+              </div>
+            )}
+          </div>
+          {onFuld && (
+            <button type="button" className="desk-head-btn jobs-close" onClick={() => onFuld(!fuld)}
+                    aria-label={fuld ? 'Formindsk' : 'Fuld visning'}
+                    title={fuld ? 'Formindsk' : 'Fuld visning'}>
+              {fuld ? <Minimize2 size={14} /> : <Maximize2 size={14} />}
+            </button>
+          )}
+          <button type="button" className="desk-head-btn jobs-close" onClick={onClose} aria-label="Luk">
+            <X size={15} />
+          </button>
+        </div>
       </div>
 
+      {searchOpen && (
+        <div className="changes-search-bar">
+          <Search size={13} className="files-search-icon" aria-hidden="true" />
+          <input
+            type="text"
+            className="files-search-input"
+            value={searchQuery}
+            placeholder="Filtrér ændrede filer…"
+            aria-label="Filtrér ændrede filer"
+            autoFocus
+            onChange={(e) => setSearchQuery(e.target.value)}
+          />
+          {searchQuery && (
+            <button type="button" className="files-search-clear" aria-label="Ryd filter" onClick={() => setSearchQuery('')}>
+              <X size={12} />
+            </button>
+          )}
+        </div>
+      )}
+
+      <div className="changes-scroll-body">
       {data?.fejl ? (
-        /* Serveren NAAEDE ud, men kunne ikke laese hans trae — typisk fordi
-           broen er nede. Vi ved altsaa ikke om der er aendringer. */
         <div className="changes-tom is-fejl">{data.fejl}</div>
       ) : fejl ? (
-        /* IKKE «ingen ændringer». Vi kunne ikke læse træet, og de to udsagn
-           er stik modsatte. */
         <div className="changes-tom is-fejl">{fejl}</div>
       ) : !data ? (
         <div className="changes-tom">Henter…</div>
       ) : filer.length === 0 ? (
         seneste && (seneste.files?.length ?? 0) > 0 ? (
-          /* Træet er rent — men det er ikke det samme som «der skete ingenting».
-             Vis hvad der LIGE blev committet (Bjørn 4/10-2026: panelet blev tomt
-             i commit-øjeblikket, så man mistede det man lige havde lavet). */
           <div className="changes-rent">
             <div className="changes-rent-linje">Ingen ændringer i arbejdstræet</div>
             <div className="changes-seneste-hoved">
@@ -160,8 +304,8 @@ export function ChangesPanel({
               {seneste.files.map((f) => (
                 <li key={f.path} className="changes-fil">
                   <div className="changes-fil-rk is-statisk">
-                    <FileDiff size={12} />
-                    <span className="changes-sti" title={f.path}>{f.path}</span>
+                    <FileText size={13} className="changes-fil-ikon" />
+                    <span className="changes-sti" title={f.path}>{basename(f.path)}</span>
                     {f.binary ? (
                       <span className="changes-binaer">binær</span>
                     ) : (
@@ -180,52 +324,82 @@ export function ChangesPanel({
         )
       ) : (
         <>
-          <div className="changes-opsummering">
-            {filer.length} {filer.length === 1 ? 'fil' : 'filer'}
+          <div className="changes-opsummering changes-opsummering-compact">
+            <span>{filer.length} {filer.length === 1 ? 'fil' : 'filer'}</span>
             <span className="git-add">+{data.added}</span>
             <span className="git-del">−{data.removed}</span>
             {data.diff_truncated && (
-              /* Diff'en er klippet af serveren. Uden dette ville de sidste
-                 filer se ud som om de ingen ændringer havde. */
               <span className="changes-klippet" title="Diff'en er for stor og er klippet">klippet</span>
             )}
           </div>
           <ul className="changes-liste">
-            {filer.map((f: ReviewFil) => {
+            {filtreredeFiler.map((f: ReviewFil) => {
               const aaben = aabne.has(f.path)
+              const isViewed = viewed.has(f.path)
               const hunks = aaben ? hunksFor(f.path) : ''
+              const rows = aaben && hunks ? parseFileDiff(hunks) : []
               return (
-                <li key={f.path} className="changes-fil">
-                  <button type="button" className="changes-fil-rk" onClick={() => skift(f.path)}
-                          aria-expanded={aaben}>
-                    {aaben ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
-                    <FileDiff size={12} />
-                    <span className="changes-sti" title={f.path}>{f.path}</span>
-                    {f.ny && <span className="changes-ny">ny</span>}
-                    {f.binary ? (
-                      <span className="changes-binaer">binær</span>
-                    ) : f.ny && f.added === 0 ? (
-                      /* Over broen henter vi ikke filens indhold, saa
-                         linjeantallet er UKENDT. «+0» ville vaere et gaet. */
-                      <span className="changes-binaer">—</span>
-                    ) : (
-                      <>
-                        <span className="git-add">+{f.added}</span>
-                        <span className="git-del">−{f.removed}</span>
-                      </>
-                    )}
-                  </button>
+                <li key={f.path} className={`changes-fil${isViewed ? ' is-viewed' : ''}`}>
+                  <div className="changes-fil-hdr">
+                    <button
+                      type="button"
+                      className="changes-fil-rk"
+                      onClick={() => skift(f.path)}
+                      aria-expanded={aaben}
+                    >
+                      {aaben ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
+                      <FileText size={13} className="changes-fil-ikon" />
+                      <span className="changes-sti" title={f.path}>{basename(f.path)}</span>
+                      {f.ny && <span className="changes-ny">ny</span>}
+                      {f.binary ? (
+                        <span className="changes-binaer">binær</span>
+                      ) : f.ny && f.added === 0 ? (
+                        <span className="changes-binaer">—</span>
+                      ) : (
+                        <span className="changes-stats">
+                          {f.added > 0 && <span className="git-add">+{f.added}</span>}
+                          {f.removed > 0 && <span className="git-del">−{f.removed}</span>}
+                          {f.added === 0 && f.removed === 0 && <span className="git-add">+0</span>}
+                        </span>
+                      )}
+                    </button>
+                    <div className="changes-fil-tools">
+                      <button
+                        type="button"
+                        className="changes-fil-toolbtn"
+                        aria-label={isViewed ? `Markér ${f.path} som ikke gennemgået` : `Markér ${f.path} som gennemgået`}
+                        title={isViewed ? 'Gennemgået' : 'Markér som gennemgået'}
+                        onClick={() => toggleViewed(f.path)}
+                      >
+                        {isViewed ? <CheckCircle2 size={13} className="is-checked" /> : <Circle size={13} />}
+                      </button>
+                      {onOpenFile && (
+                        <button
+                          type="button"
+                          className="changes-fil-toolbtn"
+                          aria-label={`Åbn ${f.path}`}
+                          title="Åbn fil"
+                          onClick={() => onOpenFile(f.path)}
+                        >
+                          <ArrowUpRight size={13} />
+                        </button>
+                      )}
+                    </div>
+                  </div>
                   {aaben && (
-                    hunks ? (
-                      <pre className="changes-diff">
-                        {hunks.split('\n').map((l, i) => (
-                          <span key={i} className={linjeKlasse(l)}>{l}{'\n'}</span>
+                    rows.length > 0 ? (
+                      <div className="changes-diff-table" role="region" aria-label={`Diff for ${f.path}`}>
+                        {rows.map((row, idx) => (
+                          <div key={idx} className={`diff-row diff-row-${row.kind}`}>
+                            <span className="diff-ln diff-ln-old">{row.oldNum ?? ''}</span>
+                            <span className="diff-ln diff-ln-new">{row.newNum ?? ''}</span>
+                            <span className="diff-code">{row.text || ' '}</span>
+                          </div>
                         ))}
-                      </pre>
+                      </div>
+                    ) : hunks ? (
+                      <pre className="changes-diff">{hunks}</pre>
                     ) : (
-                      /* Filen står i listen, men dens hunks er ikke i teksten —
-                         typisk fordi diff'en blev klippet. At vise en tom
-                         kasse ville ligne «ingen ændringer i denne fil». */
                       <div className="changes-tom is-lille">
                         {data.diff_truncated ? 'Diff\'en er klippet — denne fil nåede ikke med.'
                           : 'Ingen tekst-diff for denne fil.'}
@@ -238,6 +412,7 @@ export function ChangesPanel({
           </ul>
         </>
       )}
+      </div>
     </aside>
   )
 }

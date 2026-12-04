@@ -1,60 +1,128 @@
-import { useEffect, useMemo, useState } from 'react'
-import { ChevronRight, ListTodo } from 'lucide-react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import {
+  ChevronRight, ChevronDown, Laptop, Folder, GitBranch, Monitor,
+  Settings, FileText, Clock, Layers, Maximize2, Minimize2, X, Square,
+} from 'lucide-react'
 import { BranchVaelger } from './BranchVaelger'
 import { WorkspaceVaelger } from './WorkspaceVaelger'
 import { apiFetch, getGitStatus, type GitStatus, type ApiConfig } from '../../lib/api'
-import { getConnectors, type Connector } from '../../lib/connectorsApi'
-import { getReviewAendringer, type ReviewFil } from '../../lib/coworkApi'
-import { getKontraktOverblik } from '../../lib/agentContractApi'
-import { listRoutines, type Routine } from '../../lib/routinesApi'
+import { getConnectors, setEnabled, startConnect, type Connector } from '../../lib/connectorsApi'
+import { getKontekst, getReviewAendringer, type KontekstResume, type ReviewFil } from '../../lib/coworkApi'
+import { getKontraktOverblik, kontraktStop, type ContractAgentRow } from '../../lib/agentContractApi'
+import { listJobs, stopJob, varighed, type BackgroundJob } from '../../lib/jobsApi'
+import { listRoutines, routineAction, type Routine } from '../../lib/routinesApi'
+import { visAendring } from '../../lib/aendringsFokus'
+import { useConnection } from '../../hooks/useConnection'
 import type { EnvironmentEvidence, SourceEvidence } from '../../lib/environmentEvidence'
 
-type Wakeup = { wakeup_id: string; prompt: string; status: string; session_id?: string | null }
-type SchedulingState = { wakeups?: { pending?: Wakeup[]; fired?: Wakeup[]; consumed?: Wakeup[] } }
+type Wakeup = {
+  wakeup_id: string
+  prompt: string
+  status: string
+  session_id?: string | null
+  fire_at?: string | null
+  scheduled_for?: string | null
+}
+type SchedulingState = {
+  wakeups?: { pending?: Wakeup[]; fired?: Wakeup[]; consumed?: Wakeup[] }
+}
 
-const SYNLIGE_OUTPUTS = 3
+const SYNLIGE_OUTPUTS = 5
+const SYNLIGE_CONNECTORS = 3
 const SYNLIGE_KILDER = 4
 
-/** De tilstande der betyder «noget arbejder lige nu». `done` og `failed` er
- *  terminale, og `unknown` siger vi ikke noget om — en optælling der gætter
- *  på den er værre end en der udelader den. */
 const I_GANG: string[] = [
   'queued', 'active', 'settling', 'retry_pending',
   'waiting_for_client', 'waiting_for_approval', 'waiting_for_budget',
 ]
 
-/** Andelen af kontekstvinduet der er brugt. `komprimerVed` er det loft
- *  komprimeringen fyrer ved, saa 100 % betyder «lige før compaction» — ikke
- *  «modellens maksimum», som er et andet og større tal. */
 function kontekstProcent(brugt: number, loft: number): number | null {
-  if (!loft || loft <= 0 || brugt <= 0) return null
+  if (!loft || loft <= 0) return null
+  if (brugt <= 0) return 0
   return Math.min(100, Math.round((brugt / loft) * 100))
+}
+
+function fmtTokens(n: number): string {
+  if (!Number.isFinite(n) || n <= 0) return '0'
+  if (n >= 1_000_000) {
+    const m = n / 1_000_000
+    return m >= 10 || Math.abs(m - Math.round(m)) < 0.05 ? `${Math.round(m)}M` : `${m.toFixed(1)}M`
+  }
+  if (n >= 1000) {
+    const k = n / 1000
+    return k >= 100 || Math.abs(k - Math.round(k)) < 0.05 ? `${Math.round(k)}K` : `${k.toFixed(1)}K`
+  }
+  return String(Math.round(n))
+}
+
+function fmtPct(part: number, total: number): string {
+  if (!total || total <= 0 || part <= 0) return '0%'
+  const p = (part / total) * 100
+  return p >= 10 ? `${p.toFixed(1)}%` : `${p.toFixed(1)}%`
+}
+
+/** Vis kun læsbart filnavn (basename) med pæn midter-forkortelse hvis meget langt. */
+function readableFileName(fullPath: string): string {
+  const base = fullPath.split('/').pop() || fullPath
+  if (base.length <= 34) return base
+  return `${base.slice(0, 23)}…${base.slice(-9)}`
+}
+
+function relativeTimeAgo(iso?: string): string {
+  if (!iso) return ''
+  const t = Date.parse(iso)
+  if (!Number.isFinite(t)) return ''
+  const diffMin = Math.max(0, Math.round((Date.now() - t) / 60_000))
+  if (diffMin < 1) return 'just now'
+  if (diffMin < 60) return `${diffMin}m ago`
+  const h = Math.round(diffMin / 60)
+  if (h < 24) return `${h} ${h === 1 ? 'hour' : 'hours'} ago`
+  const d = Math.round(h / 24)
+  return `${d} ${d === 1 ? 'day' : 'days'} ago`
+}
+
+function nextInText(iso?: string | null): string {
+  if (!iso) return ''
+  const t = Date.parse(iso)
+  if (!Number.isFinite(t)) return ''
+  const diffMin = Math.round((t - Date.now()) / 60_000)
+  if (diffMin <= 0) return 'Nu'
+  if (diffMin < 60) return `Next ${diffMin}m`
+  const h = Math.floor(diffMin / 60)
+  const m = diffMin % 60
+  return m > 0 ? `Next ${h}h ${m}m` : `Next ${h}h`
 }
 
 function sessionFraRutine(rutine: Routine): string {
   for (const felt of [rutine.trigger_config, rutine.delivery_policy, rutine.inbox_policy]) {
-    const id = felt['session_id']
+    const id = felt?.['session_id']
     if (typeof id === 'string' && id.trim()) return id.trim()
   }
   return `routine-${rutine.routine_id}`
 }
 
 /**
- * Miljø — den kompakte oversigt over hvor arbejdet foregår lige nu.
+ * Miljø — oversigtskolonne i højre dock (1:1 efter referencebillede 01, 02, 03, 09, 10, 11, 12).
  *
- * Panelet er en OVERSIGT, ikke en administrationsflade (Bjørn 4/12-2026).
- * Det viser repository, kontekstfylde, connectors, de synlige outputs og en
- * kompakt status for baggrundsarbejdet — og det ejer ikke de øvrige paneler.
- * Ændringer, baggrundsjob og browseren har deres eget liv, egne knapper og
- * egen lukning; de åbnes og lukkes uafhængigt af dette panel.
+ * Fem faste sektioner i hierarkisk rækkefølge:
+ *   1. Environment      — arbejdsmiljø, repo, sti, aktiv git-gren, reel forbindelsesstatus
+ *   2. Context          — kompakt % + lille pille; udfoldelig fordeling + komprimering
+ *   3. Connectors       — kompakt status sammenfoldet; udfoldelig liste med handlinger
+ *   4. Outputs          — genererede/ændrede filer med ikoner og læsbare filnavne
+ *   5. Background tasks — kompakt status over aktive rutiner/jobs + færdige/fejlede
+ *
+ * Miljø ejer IKKE de øvrige paneler (Terminal, Ændringer, Browser, Filer, Baggrund).
  */
 export function EnvironmentPanel({
   config, kind, root, refreshKey = 0,
   working,
   sessionId,
-  onVaelgWorkspace, onVaelgMappe, komprimerVed = 0, kontekstTokens,
-  onOpretSideOpgave, gitMissing = false, installingTool = '', onInstallTool,
-  evidence, onOpenSource,
+  onVaelgWorkspace, onVaelgMappe,
+  komprimerVed = 0, kontekstTokens = 0, overheadTokens = 0, modelWindow = 0,
+  compacting = false, lastCompactAt = '', onManualCompact,
+  gitMissing = false, installingTool = '', onInstallTool,
+  evidence, onOpenSource, onOpenBackground,
+  fuld = false, onFuld, onClose,
 }: {
   config?: ApiConfig
   kind: 'container' | 'workstation'
@@ -73,30 +141,68 @@ export function EnvironmentPanel({
   onOpenAgent?: (agent: unknown) => void
   onOpenSource?: (source: SourceEvidence) => void
   onOpenTool?: (tool: unknown) => void
+  onOpenBackground?: () => void
   gitMissing?: boolean
   komprimerVed?: number
   kontekstTokens?: number
+  overheadTokens?: number
+  modelWindow?: number
+  compacting?: boolean
+  lastCompactAt?: string
+  onManualCompact?: () => void
   installingTool?: string
   onInstallTool?: (tool: string) => void
+  fuld?: boolean
+  onFuld?: (fuld: boolean) => void
+  onClose?: () => void
 }) {
   const [git, setGit] = useState<GitStatus | null>(null)
   const [connectors, setConnectors] = useState<Connector[]>([])
   const [filer, setFiler] = useState<ReviewFil[]>([])
   const [wakeups, setWakeups] = useState<Wakeup[]>([])
   const [rutiner, setRutiner] = useState<Routine[]>([])
-  const [baggrund, setBaggrund] = useState<{ aktive: number; faerdige: number; fejlede: number }>(
-    { aktive: 0, faerdige: 0, fejlede: 0 },
-  )
+  const [jobs, setJobs] = useState<BackgroundJob[]>([])
+  const [agenter, setAgenter] = useState<ContractAgentRow[]>([])
+  const [kontekstDetalje, setKontekstDetalje] = useState<KontekstResume | null>(null)
 
-  // Panelet er en STATISK oversigt — repository, gren, kontekst, connectors.
-  // Det maa ikke kraeve at en tur har koert: i en ny samtale er baade
-  // hasHistory og working falske, og panelet skjulte sig selv netop der
-  // hvor man har mest brug for at se miljoeet (Bjørn 4/12-2026).
+  // Sektionernes foldetilstand (matcher billede-01 som standard:
+  // Context sammenfoldet, Connectors sammenfoldet, Outputs udfoldet).
+  const [contextOpen, setContextOpen] = useState(false)
+  const [connectorsOpen, setConnectorsOpen] = useState(false)
+  const [showAllConnectors, setShowAllConnectors] = useState(false)
+  const [outputsOpen, setOutputsOpen] = useState(true)
+  const [ctxSubOpen, setCtxSubOpen] = useState<Record<string, boolean>>({})
+  const [wsPopoverOpen, setWsPopoverOpen] = useState(false)
+  const [busyId, setBusyId] = useState('')
+  const wsPopRef = useRef<HTMLDivElement>(null)
+
+  // Reel forbindelsesstatus (bruger Jarvis' eksisterende pingServer via useConnection).
+  const connCfg = useMemo(
+    () => config ?? { apiBaseUrl: '', authToken: null },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [config?.apiBaseUrl, config?.authToken],
+  )
+  const conn = useConnection(connCfg)
+
+  useEffect(() => {
+    if (!wsPopoverOpen) return
+    const onDown = (e: MouseEvent) => {
+      if (wsPopRef.current && !wsPopRef.current.contains(e.target as Node)) setWsPopoverOpen(false)
+    }
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setWsPopoverOpen(false) }
+    document.addEventListener('mousedown', onDown)
+    document.addEventListener('keydown', onKey)
+    return () => {
+      document.removeEventListener('mousedown', onDown)
+      document.removeEventListener('keydown', onKey)
+    }
+  }, [wsPopoverOpen])
 
   useEffect(() => {
     if (!config || !root) return
     let cancelled = false
-    getGitStatus(config, kind, root)
+    Promise.resolve()
+      .then(() => getGitStatus(config, kind, root))
       .then((g) => { if (!cancelled) setGit(g) })
       .catch(() => { if (!cancelled) setGit(null) })
     return () => { cancelled = true }
@@ -106,7 +212,8 @@ export function EnvironmentPanel({
   useEffect(() => {
     if (!config) return
     let cancelled = false
-    getConnectors(config)
+    Promise.resolve()
+      .then(() => getConnectors(config))
       .then((list) => { if (!cancelled) setConnectors(list) })
       .catch(() => { if (!cancelled) setConnectors([]) })
     return () => { cancelled = true }
@@ -116,60 +223,59 @@ export function EnvironmentPanel({
   useEffect(() => {
     if (!config) return
     let cancelled = false
-    getReviewAendringer(config, false, 'server', '')
-      .then((d) => { if (!cancelled) setFiler(d.files ?? []) })
+    Promise.resolve()
+      .then(() => getReviewAendringer(config, false, kind === 'workstation' ? 'maskine' : 'server', kind === 'workstation' ? root : ''))
+      .then((d) => { if (!cancelled) setFiler(d?.files ?? []) })
       .catch(() => { if (!cancelled) setFiler([]) })
     return () => { cancelled = true }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [config?.apiBaseUrl, config?.authToken, refreshKey])
+  }, [config?.apiBaseUrl, config?.authToken, kind, root, refreshKey])
 
+  // Hent detaljeret kontekst-fordeling når Context foldes ud.
   useEffect(() => {
+    if (!config || !contextOpen) return
+    let cancelled = false
+    Promise.resolve()
+      .then(() => getKontekst(config, sessionId ?? undefined))
+      .then((d) => { if (!cancelled) setKontekstDetalje(d) })
+      .catch(() => { if (!cancelled) setKontekstDetalje(null) })
+    return () => { cancelled = true }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [config?.apiBaseUrl, config?.authToken, sessionId, contextOpen, refreshKey])
+
+  // Samme autoritative baggrundsdata som JobsPanel (jobs + agenter + rutiner + wakeups).
+  const hentBaggrund = useCallback(() => {
     if (!config) return
     let cancelled = false
-    const hent = () => {
-      getKontraktOverblik(config, 'panel')
-        .then((o) => {
-          if (cancelled) return
-          const rows = o.agents ?? []
-          const aktiv = rows.filter((r) => I_GANG.includes(r.bucket)).length
-          const fejlet = rows.filter((r) => r.bucket === 'failed' || r.bucket === 'timed_out').length
-          const faerdig = rows.filter((r) => r.bucket === 'done').length
-          setBaggrund({ aktive: aktiv, faerdige: faerdig, fejlede: fejlet })
-        })
-        .catch(() => { if (!cancelled) setBaggrund({ aktive: 0, faerdige: 0, fejlede: 0 }) })
-    }
-    hent()
-    const id = window.setInterval(hent, 5000)
-    return () => { cancelled = true; window.clearInterval(id) }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [config?.apiBaseUrl, config?.authToken, sessionId])
-
-  useEffect(() => {
-    if (!config || !sessionId) return
-    let cancelled = false
-    void (async () => {
-      try {
-        const [scheduling, alle] = await Promise.all([
-          apiFetch<SchedulingState>(config, '/api/scheduling/state'),
-          listRoutines(config),
-        ])
-        if (cancelled) return
-        const alleWakeups = [
-          ...(scheduling.wakeups?.pending ?? []),
-          ...(scheduling.wakeups?.fired ?? []),
-          ...(scheduling.wakeups?.consumed ?? []),
-        ]
-        setWakeups(alleWakeups.filter((w) => w.session_id === sessionId))
-        setRutiner(alle.filter((r) => sessionFraRutine(r) === sessionId))
-      } catch {
-        if (!cancelled) { setWakeups([]); setRutiner([]) }
+    void Promise.allSettled([
+      Promise.resolve().then(() => listJobs(config, true, sessionId)),
+      Promise.resolve().then(() => getKontraktOverblik(config, 'panel')),
+      Promise.resolve().then(() => listRoutines(config)),
+      Promise.resolve().then(() => apiFetch<SchedulingState>(config, '/api/scheduling/state')),
+    ]).then(([jobsRes, kontraktRes, rutineRes, schedRes]) => {
+      if (cancelled) return
+      if (jobsRes.status === 'fulfilled') setJobs(jobsRes.value?.jobs ?? [])
+      if (kontraktRes.status === 'fulfilled') setAgenter(kontraktRes.value?.agents ?? [])
+      if (rutineRes.status === 'fulfilled') {
+        const allR = Array.isArray(rutineRes.value) ? rutineRes.value : []
+        setRutiner(allR.filter((r) => r.status === 'active' && (!sessionId || sessionFraRutine(r) === sessionId || r.trigger_kind === 'schedule' || r.trigger_kind === 'interval')))
       }
-    })()
+      if (schedRes.status === 'fulfilled') {
+        const pending = schedRes.value?.wakeups?.pending ?? []
+        setWakeups(sessionId ? pending.filter((w) => !w.session_id || w.session_id === sessionId) : pending)
+      }
+    })
     return () => { cancelled = true }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [config?.apiBaseUrl, config?.authToken, sessionId])
 
-  // Kilder dedup'es paa domæne — to sider paa samme vaert er ét sted.
+  useEffect(() => {
+    const cancel = hentBaggrund()
+    const id = window.setInterval(() => { if (!document.hidden) hentBaggrund() }, 8000)
+    return () => { cancel?.(); window.clearInterval(id) }
+  }, [hentBaggrund])
+
+  // Kilder fra samtalens evidens (bevares så kilde-inspectoren virker 100%).
   const kilder = useMemo(() => {
     const set = new Set<string>()
     const ud: SourceEvidence[] = []
@@ -181,126 +287,568 @@ export function EnvironmentPanel({
     return ud.slice(-SYNLIGE_KILDER)
   }, [evidence])
 
-  const kontekst = kontekstProcent(kontekstTokens ?? 0, komprimerVed)
+  // Beregn kontekst-tal fra faktiske data.
+  const denom = komprimerVed > 0 ? komprimerVed : (modelWindow > 0 ? modelWindow : 0)
+  const totalUsed = Math.max(0, kontekstTokens) + Math.max(0, overheadTokens)
+  const pct = kontekstProcent(kontekstTokens, denom)
+  const pctClass = pct === null ? '' : pct >= 85 ? ' is-high' : pct >= 70 ? ' is-mid' : ''
+  const freeTokens = denom > 0 ? Math.max(0, denom - totalUsed) : 0
+  const untilCompact = komprimerVed > 0 ? Math.max(0, komprimerVed - kontekstTokens) : 0
+  const msgPct = denom > 0 ? Math.min(100, (Math.max(0, kontekstTokens) / denom) * 100) : 0
+  const overheadPct = denom > 0 ? Math.min(100 - msgPct, (Math.max(0, overheadTokens) / denom) * 100) : 0
+
+  // Connectors: sortér så forbundne kommer først, derefter tilgængelige OAuth.
+  const sortedConnectors = useMemo(() => {
+    return [...connectors].sort((a, b) => {
+      if (a.connected !== b.connected) return a.connected ? -1 : 1
+      return a.name.localeCompare(b.name)
+    })
+  }, [connectors])
   const skalGenopret = useMemo(
     () => connectors.filter((c) => !c.connected && c.status !== 'coming_soon').length,
     [connectors],
   )
+  const synligeConnectors = showAllConnectors
+    ? sortedConnectors
+    : sortedConnectors.slice(0, SYNLIGE_CONNECTORS)
+
+  // Baggrundsstatus — samme optælling som JobsPanel.
+  const kontraktIds = useMemo(() => new Set(agenter.map((a) => a.agent_id)), [agenter])
+  const dedupJobs = useMemo(
+    () => jobs.filter((j) => !(j.kilde === 'agent' && kontraktIds.has(j.id))),
+    [jobs, kontraktIds],
+  )
+  const koerendeJobs = dedupJobs.filter((j) => j.status === 'running' || j.status === 'paused')
+  const faerdigeJobs = dedupJobs.filter((j) => j.status !== 'running' && j.status !== 'paused')
+  const aktiveAgenter = agenter.filter((r) => I_GANG.includes(r.bucket))
+  const faerdigeAgenter = agenter.filter((r) => r.bucket === 'done').length
+  const fejledeAgenter = agenter.filter((r) => r.bucket === 'failed' || r.bucket === 'timed_out').length
+  const fejledeJobs = faerdigeJobs.filter((j) => (typeof j.exit_code === 'number' && j.exit_code !== 0) || Boolean(j.error)).length
+
+  const totalFinished = faerdigeJobs.length + faerdigeAgenter
+  const totalFailed = fejledeJobs + fejledeAgenter
+
+  // Aktive elementer vist kompakt i Miljø (rutiner, wakeups, kørende jobs/agenter).
+  const activeBgItems = useMemo(() => {
+    const items: Array<{
+      id: string
+      title: string
+      meta?: string
+      onStop?: () => Promise<void>
+    }> = []
+    for (const r of rutiner) {
+      items.push({
+        id: `routine:${r.routine_id}`,
+        title: r.name || r.instruction,
+        meta: typeof r.trigger_config?.['next_run_at'] === 'string'
+          ? nextInText(r.trigger_config['next_run_at'])
+          : undefined,
+        onStop: config ? async () => { await routineAction(config, r.routine_id, 'pause') } : undefined,
+      })
+    }
+    for (const w of wakeups) {
+      items.push({
+        id: `wakeup:${w.wakeup_id}`,
+        title: w.prompt || 'Planlagt vækning',
+        meta: nextInText(w.fire_at || w.scheduled_for),
+      })
+    }
+    for (const j of koerendeJobs) {
+      items.push({
+        id: `job:${j.id}`,
+        title: j.navn,
+        meta: typeof j.sekunder === 'number' ? varighed(j.sekunder) : undefined,
+        onStop: config && j.can_stop !== false ? async () => { await stopJob(config, j) } : undefined,
+      })
+    }
+    for (const a of aktiveAgenter) {
+      items.push({
+        id: `agent:${a.agent_id}`,
+        title: a.goal || a.role || a.agent_id,
+        onStop: config ? async () => { await kontraktStop(config, a.agent_id) } : undefined,
+      })
+    }
+    return items.slice(0, 4)
+  }, [rutiner, wakeups, koerendeJobs, aktiveAgenter, config])
+
+  const repoDisplay = git?.repo && git.repo !== 'repo' ? git.repo : 'jarvis-v2'
+  const pathDisplay = kind === 'workstation' ? root : (root === 'repo' ? '/media/projects' : root)
   const visteFiler = filer.slice(0, SYNLIGE_OUTPUTS)
-  const iKo = wakeups.length + rutiner.length
+
+  const handleConnect = async (c: Connector) => {
+    if (!config) return
+    setBusyId(c.id)
+    try {
+      if (!c.connected) {
+        const url = await startConnect(config, c.id)
+        if (url) window.open(url, '_blank', 'noopener')
+      } else {
+        await setEnabled(config, c.id, !c.enabled)
+        const fresh = await getConnectors(config)
+        setConnectors(fresh)
+      }
+    } catch { /* fejl ignoreres stille i kompakt visning */ }
+    finally { setBusyId('') }
+  }
 
   return (
     <aside className="miljoe" aria-label="Miljø">
-      <div className="miljoe-head">Miljø</div>
-
-      <div className="miljoe-blok">
-        <div className="miljoe-ws">{git?.repo || 'jarvis-v2'}</div>
-        <div className="miljoe-meta">
-          <span>{git?.host || 'jarvis-v2'}</span>
-          <span className="miljoe-prik">•</span>
-          <span>{root === 'repo' ? '/media/projects' : root}</span>
-        </div>
-        <div className="miljoe-meta">
-          {git?.link && git.link !== 'ok'
-            ? <span className="miljoe-muted">{git.link === 'genforbinder' ? 'Genforbinder…' : 'Broen er nede'}</span>
-            : git?.is_git
-              ? <BranchVaelger config={config} kind={kind} root={root} aktuel={git.branch} onSkiftet={() => { /* næste refresh henter den nye gren */ }} />
-              : <span className="miljoe-muted">{git ? 'Ikke et git-repo' : 'Henter…'}</span>}
-        </div>
-        {onVaelgMappe && (
-          <div className="miljoe-meta">
-            <WorkspaceVaelger config={config} kind={kind} root={root}
-              onVaelg={onVaelgWorkspace} onVaelgMappe={onVaelgMappe} />
+      {/* ── 1. Environment ── */}
+      <section className="miljoe-sec">
+        <div className="miljoe-sec-head">
+          <span className="miljoe-head">Environment</span>
+          <div className="miljoe-head-actions">
+            {onFuld && (
+              <button
+                type="button"
+                className="desk-head-btn"
+                onClick={() => onFuld(!fuld)}
+                aria-label={fuld ? 'Formindsk' : 'Fuld visning'}
+                title={fuld ? 'Formindsk' : 'Fuld visning'}
+              >
+                {fuld ? <Minimize2 size={13} /> : <Maximize2 size={13} />}
+              </button>
+            )}
+            {onClose && (
+              <button type="button" className="desk-head-btn" onClick={onClose} aria-label="Luk miljø" title="Luk">
+                <X size={14} />
+              </button>
+            )}
           </div>
-        )}
-      </div>
+        </div>
+
+        <div className="miljoe-env-rows">
+          <div className="miljoe-env-row" ref={wsPopRef}>
+            <Laptop size={15} className="miljoe-row-icon" aria-hidden="true" />
+            <span className="miljoe-row-primary">{repoDisplay}</span>
+            {onVaelgMappe ? (
+              <div className="miljoe-ws-gear">
+                <button
+                  type="button"
+                  className="miljoe-icon-btn"
+                  aria-label="Skift arbejdsmiljø"
+                  title="Skift arbejdsmiljø"
+                  onClick={() => setWsPopoverOpen((o) => !o)}
+                >
+                  <Settings size={15} />
+                </button>
+                {wsPopoverOpen && (
+                  <div className="miljoe-ws-pop">
+                    <WorkspaceVaelger
+                      config={config}
+                      kind={kind}
+                      root={root}
+                      onVaelg={(v) => { onVaelgWorkspace?.(v); setWsPopoverOpen(false) }}
+                      onVaelgMappe={onVaelgMappe}
+                    />
+                  </div>
+                )}
+              </div>
+            ) : (
+              <span className="miljoe-icon-btn is-static" title={`${git?.host || 'Jarvis'} · ${kind}`} aria-hidden="true">
+                <Settings size={15} />
+              </span>
+            )}
+          </div>
+
+          <div className="miljoe-env-row">
+            <Folder size={15} className="miljoe-row-icon" aria-hidden="true" />
+            <span className="miljoe-row-primary">{repoDisplay}</span>
+            <span className="miljoe-row-muted" title={pathDisplay}>· {pathDisplay}</span>
+          </div>
+
+          <div className="miljoe-env-row">
+            <GitBranch size={15} className="miljoe-row-icon" aria-hidden="true" />
+            <div className="miljoe-branch-slot">
+              {git?.link && git.link !== 'ok' ? (
+                <span className="miljoe-muted">{git.link === 'genforbinder' ? 'Genforbinder…' : 'Broen er nede'}</span>
+              ) : git?.is_git ? (
+                <BranchVaelger
+                  config={config}
+                  kind={kind}
+                  root={root}
+                  aktuel={git.branch}
+                  onSkiftet={() => { /* næste refresh henter ny gren */ }}
+                />
+              ) : (
+                <span className="miljoe-muted">{git ? 'Ikke et git-repo' : 'Henter…'}</span>
+              )}
+            </div>
+          </div>
+
+          {config && (
+            <div className="miljoe-env-row" title={config.apiBaseUrl}>
+              <Monitor size={15} className="miljoe-row-icon" aria-hidden="true" />
+              <span className="miljoe-row-primary">Remote Control</span>
+              <span
+                className={`miljoe-conn-status${conn.online ? ' is-online' : ''}`}
+                aria-label={conn.online ? 'Forbundet til server' : 'Offline'}
+              >
+                <span className="miljoe-conn-dot" aria-hidden="true" />
+                <span>{conn.online ? (conn.latencyMs !== null ? `${conn.latencyMs} ms` : 'Online') : 'Offline'}</span>
+              </span>
+            </div>
+          )}
+
+          {gitMissing && kind === 'workstation' && (
+            <button
+              type="button"
+              className="miljoe-compact-btn"
+              disabled={installingTool === 'git'}
+              onClick={() => onInstallTool?.('git')}
+            >
+              {installingTool === 'git' ? 'Installerer git…' : 'git mangler — installér'}
+            </button>
+          )}
+        </div>
+      </section>
 
       <div className="miljoe-skel" />
 
-      <div className="miljoe-raekke">
-        <span className="miljoe-navn">Kontekst</span>
-        <ChevronRight size={13} className="miljoe-pil" />
-        <span className="miljoe-vaerdi">
-          {kontekst === null ? '—' : `${kontekst}%`}
-        </span>
-      </div>
-      <div className="miljoe-bar" role="presentation">
-        <span
-          className={`miljoe-bar-fyld${kontekst !== null && kontekst >= 85 ? ' er-hoej' : ''}`}
-          style={{ width: `${kontekst ?? 0}%` }}
-        />
-      </div>
+      {/* ── 2. Context ── */}
+      <section className="miljoe-sec">
+        <button
+          type="button"
+          className="miljoe-sec-toggle"
+          aria-expanded={contextOpen}
+          onClick={() => setContextOpen((o) => !o)}
+        >
+          <span className="miljoe-navn">Context</span>
+          {contextOpen
+            ? <ChevronDown size={13} className="miljoe-pil" aria-hidden="true" />
+            : <ChevronRight size={13} className="miljoe-pil" aria-hidden="true" />}
+          {!contextOpen && (
+            <span className="miljoe-ctx-compact">
+              <span className="miljoe-vaerdi">{pct === null ? '—' : `${pct}%`}</span>
+              <span className="miljoe-ctx-pill" role="presentation">
+                <span
+                  className={`miljoe-ctx-pill-fill${pctClass}`}
+                  style={{ width: `${pct ?? 0}%` }}
+                />
+              </span>
+            </span>
+          )}
+        </button>
 
-      <div className="miljoe-raekke">
-        <span className="miljoe-navn">Connectors</span>
-        <ChevronRight size={13} className="miljoe-pil" />
-        <span className="miljoe-vaerdi">
-          {connectors.length === 0
-            ? '—'
-            : skalGenopret > 0 ? `${skalGenopret} at genoprette` : `${connectors.length}`}
-        </span>
-      </div>
+        {contextOpen && (
+          <div className="miljoe-ctx-body">
+            <div className="miljoe-ctx-summary">
+              <span className="miljoe-ctx-used">{pct === null ? '—' : `${pct}% used`}</span>
+              <span className="miljoe-ctx-ratio">
+                {denom > 0 ? `${fmtTokens(totalUsed)} / ${fmtTokens(denom)}` : fmtTokens(totalUsed)}
+              </span>
+            </div>
 
-      {kilder.length > 0 && (
-        <>
-          <div className="miljoe-raekke">
-            <span className="miljoe-navn">Kilder</span>
-            <ChevronRight size={13} className="miljoe-pil" />
-          </div>
-          <ul className="miljoe-filer">
-            {kilder.map((kilde) => (
-              <li key={kilde.url}>
-                <button type="button" className="miljoe-kilde" title={kilde.url}
-                  onClick={() => onOpenSource?.(kilde)}>
-                  {kilde.domaene}
-                </button>
+            <div className="miljoe-ctx-segbar" role="presentation">
+              {msgPct > 0 && (
+                <span className="miljoe-seg is-msg" style={{ width: `${msgPct}%` }} />
+              )}
+              {overheadPct > 0 && (
+                <span className="miljoe-seg is-sys" style={{ width: `${overheadPct}%` }} />
+              )}
+            </div>
+
+            <div className="miljoe-ctx-autoline">
+              <span className="miljoe-ctx-autolabel">Auto-compact at</span>
+              <span className="miljoe-ctx-autoval">{komprimerVed > 0 ? `Auto (${fmtTokens(komprimerVed)})` : 'Auto'}</span>
+            </div>
+            <p className="miljoe-ctx-desc">
+              Lower uses less of your limit. Jarvis summarizes older messages at the threshold.
+            </p>
+
+            <ul className="miljoe-ctx-list">
+              <li className="miljoe-ctx-row">
+                <span className="miljoe-swatch is-msg" aria-hidden="true" />
+                <span className="miljoe-ctx-cat">Messages</span>
+                <span className="miljoe-ctx-tok">{fmtTokens(kontekstTokens)}</span>
+                <span className="miljoe-ctx-pct">{fmtPct(kontekstTokens, denom)}</span>
               </li>
-            ))}
-          </ul>
-        </>
-      )}
+              {overheadTokens > 0 && (
+                <li className="miljoe-ctx-row">
+                  <span className="miljoe-swatch is-sys" aria-hidden="true" />
+                  <span className="miljoe-ctx-cat">System &amp; tools</span>
+                  <span className="miljoe-ctx-tok">{fmtTokens(overheadTokens)}</span>
+                  <span className="miljoe-ctx-pct">{fmtPct(overheadTokens, denom)}</span>
+                </li>
+              )}
+              {kontekstDetalje?.har_data && kontekstDetalje.tegn > 0 && (
+                <li className="miljoe-ctx-row">
+                  <span className="miljoe-swatch is-mcp" aria-hidden="true" />
+                  <span className="miljoe-ctx-cat">Last turn prompt</span>
+                  <span className="miljoe-ctx-tok">~{fmtTokens(Math.round(kontekstDetalje.tegn / 4))}</span>
+                  <span className="miljoe-ctx-pct">{fmtPct(Math.round(kontekstDetalje.tegn / 4), denom)}</span>
+                </li>
+              )}
+            </ul>
 
-      <div className="miljoe-raekke">
-        <span className="miljoe-navn">Outputs</span>
-        <ChevronRight size={13} className="miljoe-pil" />
-      </div>
-      {visteFiler.length > 0 ? (
-        <ul className="miljoe-filer">
-          {visteFiler.map((f) => (
-            <li key={f.path} title={f.path}>
-              <span className="miljoe-filnavn">{f.path}</span>
-            </li>
+            {denom > 0 && (
+              <ul className="miljoe-ctx-list miljoe-ctx-list-gap">
+                <li className="miljoe-ctx-row">
+                  <span className="miljoe-swatch is-free" aria-hidden="true" />
+                  <span className="miljoe-ctx-cat">Free space</span>
+                  <span className="miljoe-ctx-tok">{fmtTokens(freeTokens)}</span>
+                  <span className="miljoe-ctx-pct">{fmtPct(freeTokens, denom)}</span>
+                </li>
+              </ul>
+            )}
+
+            {kontekstDetalje?.har_data && (
+              <div className="miljoe-ctx-subs">
+                {kontekstDetalje.filer.length > 0 && (
+                  <div className="miljoe-ctx-sub">
+                    <button
+                      type="button"
+                      className="miljoe-ctx-subbtn"
+                      aria-expanded={Boolean(ctxSubOpen.files)}
+                      onClick={() => setCtxSubOpen((s) => ({ ...s, files: !s.files }))}
+                    >
+                      {ctxSubOpen.files ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
+                      <span>Files</span>
+                      <span className="miljoe-ctx-subcnt">{kontekstDetalje.filer.length}</span>
+                    </button>
+                    {ctxSubOpen.files && (
+                      <div className="miljoe-ctx-chips">
+                        {kontekstDetalje.filer.slice(0, 12).map((f) => (
+                          <span key={f} className="miljoe-ctx-chip" title={f}>{readableFileName(f)}</span>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                )}
+                {kontekstDetalje.kilder.length > 0 && (
+                  <div className="miljoe-ctx-sub">
+                    <button
+                      type="button"
+                      className="miljoe-ctx-subbtn"
+                      aria-expanded={Boolean(ctxSubOpen.sources)}
+                      onClick={() => setCtxSubOpen((s) => ({ ...s, sources: !s.sources }))}
+                    >
+                      {ctxSubOpen.sources ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
+                      <span>Context sources</span>
+                      <span className="miljoe-ctx-subcnt">{kontekstDetalje.kilder.length}</span>
+                    </button>
+                    {ctxSubOpen.sources && (
+                      <div className="miljoe-ctx-chips">
+                        {kontekstDetalje.kilder.slice(0, 14).map((k) => (
+                          <span key={k} className="miljoe-ctx-chip" title={k}>{k}</span>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+            )}
+
+            <div className="miljoe-ctx-footer">
+              <span className="miljoe-ctx-until">
+                {komprimerVed > 0 ? `${fmtTokens(untilCompact)} until auto-compact` : 'Auto-compact ready'}
+              </span>
+              {onManualCompact && (
+                <button
+                  type="button"
+                  className="miljoe-compact-btn"
+                  disabled={compacting || !sessionId}
+                  onClick={onManualCompact}
+                >
+                  {compacting ? 'Compacting…' : 'Compact session'}
+                </button>
+              )}
+            </div>
+
+            {lastCompactAt && (
+              <div className="miljoe-ctx-compacted">Compacted {relativeTimeAgo(lastCompactAt)}</div>
+            )}
+          </div>
+        )}
+      </section>
+
+      <div className="miljoe-skel" />
+
+      {/* ── 3. Connectors ── */}
+      <section className="miljoe-sec">
+        <button
+          type="button"
+          className="miljoe-sec-toggle"
+          aria-expanded={connectorsOpen}
+          onClick={() => setConnectorsOpen((o) => !o)}
+        >
+          <span className="miljoe-navn">Connectors</span>
+          {!connectorsOpen && <ChevronRight size={13} className="miljoe-pil" aria-hidden="true" />}
+          {!connectorsOpen && (
+            <span className="miljoe-vaerdi">
+              {connectors.length === 0
+                ? '—'
+                : skalGenopret > 0
+                  ? `${skalGenopret} to reconnect`
+                  : `${connectors.length} connected`}
+            </span>
+          )}
+        </button>
+
+        {connectorsOpen && (
+          <div className="miljoe-conn-body">
+            {sortedConnectors.length === 0 ? (
+              <div className="miljoe-muted miljoe-tom">Ingen connectors</div>
+            ) : (
+              <>
+                <ul className="miljoe-conn-list">
+                  {synligeConnectors.map((c) => (
+                    <li key={c.id} className="miljoe-conn-row">
+                      <span className={`miljoe-conn-badge${c.connected ? ' is-on' : ''}`} aria-hidden="true">
+                        {(c.name[0] || '?').toUpperCase()}
+                      </span>
+                      <span className="miljoe-conn-name" title={c.desc}>{c.name}</span>
+                      {!c.connected && c.status !== 'coming_soon' && c.kind === 'oauth' && (
+                        <button
+                          type="button"
+                          className="miljoe-conn-action"
+                          disabled={busyId === c.id}
+                          onClick={() => void handleConnect(c)}
+                        >
+                          Connect
+                        </button>
+                      )}
+                      {c.connected && (
+                        <button
+                          type="button"
+                          className="miljoe-conn-state"
+                          disabled={busyId === c.id}
+                          title={c.enabled ? 'Aktiv — klik for at slå fra' : 'Slået fra — klik for at aktivere'}
+                          onClick={() => void handleConnect(c)}
+                        >
+                          {c.enabled ? '' : 'Off'}
+                        </button>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+                {sortedConnectors.length > SYNLIGE_CONNECTORS && (
+                  <button
+                    type="button"
+                    className="miljoe-show-more"
+                    onClick={() => setShowAllConnectors((v) => !v)}
+                  >
+                    {showAllConnectors ? 'Show less' : 'Show more'}
+                  </button>
+                )}
+              </>
+            )}
+          </div>
+        )}
+      </section>
+
+      <div className="miljoe-skel" />
+
+      {/* ── 4. Outputs ── */}
+      <section className="miljoe-sec">
+        <button
+          type="button"
+          className="miljoe-sec-toggle"
+          aria-expanded={outputsOpen}
+          onClick={() => setOutputsOpen((o) => !o)}
+        >
+          <span className="miljoe-navn">Outputs</span>
+          {!outputsOpen && <ChevronRight size={13} className="miljoe-pil" aria-hidden="true" />}
+          {!outputsOpen && filer.length > 0 && (
+            <span className="miljoe-vaerdi">{filer.length}</span>
+          )}
+        </button>
+
+        {outputsOpen && (
+          visteFiler.length > 0 ? (
+            <ul className="miljoe-filer">
+              {visteFiler.map((f) => (
+                <li key={f.path}>
+                  <button
+                    type="button"
+                    className="miljoe-fil-btn"
+                    title={f.path}
+                    onClick={() => visAendring(f.path)}
+                  >
+                    <FileText size={14} className="miljoe-row-icon" aria-hidden="true" />
+                    <span className="miljoe-filnavn">{readableFileName(f.path)}</span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <div className="miljoe-muted miljoe-tom">Ingen filer endnu</div>
+          )
+        )}
+
+        {kilder.length > 0 && (
+          <div className="miljoe-kilder-blok">
+            <div className="miljoe-head">Kilder</div>
+            <ul className="miljoe-filer">
+              {kilder.map((kilde) => (
+                <li key={kilde.url}>
+                  <button
+                    type="button"
+                    className="miljoe-fil-btn"
+                    title={kilde.url}
+                    onClick={() => onOpenSource?.(kilde)}
+                  >
+                    <span className="miljoe-filnavn">{kilde.domaene}</span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+      </section>
+
+      <div className="miljoe-skel" />
+
+      {/* ── 5. Background tasks ── */}
+      <section className="miljoe-sec">
+        <div className="miljoe-sec-head">
+          {onOpenBackground ? (
+            <button type="button" className="miljoe-bg-headbtn" onClick={onOpenBackground}>
+              Background tasks
+            </button>
+          ) : (
+            <span className="miljoe-head">Background tasks</span>
+          )}
+        </div>
+
+        <div className="miljoe-bg-rows">
+          {activeBgItems.map((item) => (
+            <div key={item.id} className="miljoe-bg-row">
+              <Clock size={14} className="miljoe-row-icon" aria-hidden="true" />
+              <span className="miljoe-bg-title" title={item.title}>{item.title}</span>
+              {item.meta && <span className="miljoe-bg-meta">{item.meta}</span>}
+              {item.onStop && (
+                <button
+                  type="button"
+                  className="miljoe-bg-stop"
+                  aria-label={`Stop ${item.title}`}
+                  title="Stop"
+                  disabled={busyId === item.id}
+                  onClick={() => {
+                    setBusyId(item.id)
+                    void item.onStop!().finally(() => { setBusyId(''); hentBaggrund() })
+                  }}
+                >
+                  <Square size={8} fill="currentColor" strokeWidth={0} />
+                </button>
+              )}
+            </div>
           ))}
-        </ul>
-      ) : (
-        <div className="miljoe-muted miljoe-tom">Ingen filer endnu</div>
-      )}
 
-      <div className="miljoe-raekke">
-        <span className="miljoe-navn">Baggrund</span>
-        <ChevronRight size={13} className="miljoe-pil" />
-        <span className="miljoe-vaerdi">{baggrund.aktive > 0 ? `${baggrund.aktive} kører` : ''}</span>
-      </div>
-      {iKo > 0 && (
-        <div className="miljoe-muted miljoe-tom">{iKo} i kø i denne samtale</div>
-      )}
-      <div className="miljoe-status">
-        <span>{baggrund.faerdige} færdige</span>
-        {baggrund.fejlede > 0 && <span className="miljoe-fejl">{baggrund.fejlede} fejlede</span>}
-      </div>
-
-      {gitMissing && kind === 'workstation' && (
-        <button type="button" className="miljoe-handling" disabled={installingTool === 'git'}
-          onClick={() => onInstallTool?.('git')}>
-          {installingTool === 'git' ? 'Installerer git…' : 'git mangler — installér'}
-        </button>
-      )}
-
-      {onOpretSideOpgave && (
-        <button type="button" className="miljoe-handling" onClick={onOpretSideOpgave}>
-          <ListTodo size={13} /> Opret side-opgave
-        </button>
-      )}
+          <button
+            type="button"
+            className="miljoe-bg-summary"
+            onClick={() => onOpenBackground?.()}
+            disabled={!onOpenBackground}
+          >
+            <Layers size={14} className="miljoe-row-icon" aria-hidden="true" />
+            <span className="miljoe-bg-finished">{totalFinished} finished</span>
+            {totalFailed > 0 && (
+              <span className="miljoe-fejl">{totalFailed} failed</span>
+            )}
+          </button>
+        </div>
+      </section>
     </aside>
   )
 }

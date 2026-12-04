@@ -462,12 +462,17 @@ describe('vinduets egen titelbjælke', () => {
     // kommentar der nævner klassen — den fælde stod her selv, for kommentaren
     // ovenfor nævner .chatview-head netop for at forklare hvorfor den IKKE er
     // med i reglen.
+    // 4/12-2026: Pladsen til panelerne laves nu via ægte flex-layout i
+    // `.desk-workspace-body` (`.desk-conversation-col` + `.desk-dock`), ikke via
+    // lokale `padding-right`-offsets. Headeren står over `.desk-workspace-body`
+    // og rykker sig aldrig.
+    const deskPanels = læs('desk-panels.css').replace(/\/\*[\s\S]*?\*\//g, '')
+    expect(deskPanels).toMatch(/\.desk-workspace-body\s*\{[^}]*display:\s*flex/)
+    expect(deskPanels).toMatch(/\.desk-conversation-col\s*\{[^}]*flex:\s*1 1 0/)
+    expect(deskPanels).toMatch(/\.code-right-stack\.desk-dock\s*\{[^}]*position:\s*relative/)
     const udenKommentar = app.replace(/\/\*[\s\S]*?\*\//g, '')
-    const regel = udenKommentar.match(/([^{}]*har-skinne[^{}]*)\{[^}]*padding-right:\s*calc\(var\(--skinne-bredde\)[^}]*\}/)?.[0] ?? ''
-    for (const flade of ['.transcript', '.composer-area']) {
-      expect(regel, `${flade} gør ikke plads`).toContain(flade)
-    }
-    expect(regel, 'headeren skal IKKE gøre plads — så rykker ikonerne sig').not.toContain('.chatview-head')
+    expect(udenKommentar, 'gamle padding-right-offsets på .har-skinne skal være væk').not.toMatch(/\.har-skinne[^}]*padding-right:\s*calc\(var\(--skinne-bredde\)/)
+    expect(deskPanels, 'headeren skal IKKE gøre plads — så rykker ikonerne sig').not.toMatch(/\.har-skinne[^}]*\.chatview-head/)
   })
 
   it('headeren ER titellinjen — pladsen til knapperne regnes ÉT sted', () => {
@@ -613,13 +618,12 @@ describe('skinne-reglen rammer klasser der findes', () => {
     return ud.join('\n')
   })()
 
-  it('hver klasse i .har-skinne-reglen bruges af en komponent', () => {
-    const regel = app.match(/((?:\.har-skinne [^,{]+,\s*)*\.har-skinne [^,{]+)\{[^}]*--skinne-bredde/)?.[1] ?? ''
-    expect(regel, 'reglen blev ikke fundet').toBeTruthy()
-    const klasser = [...regel.matchAll(/\.har-skinne \.([a-z0-9-]+)/g)].map((m) => m[1]!)
-    expect(klasser.length).toBeGreaterThan(1)
-    const døde = klasser.filter((k) => !kilder.includes(`"${k}"`) && !kilder.includes(`${k} `) && !kilder.includes(`${k}\``))
-    expect(døde, 'klasser ingen komponent bruger').toEqual([])
+  it('hver klasse i det integrerede dock-layout bruges af en komponent', () => {
+    const deskPanels = læs('desk-panels.css')
+    for (const k of ['desk-workspace-body', 'desk-conversation-col', 'desk-dock', 'desk-env-col', 'desk-tools-col']) {
+      expect(deskPanels, `${k} mangler i desk-panels.css`).toContain(`.${k}`)
+      expect(kilder.includes(k), `${k} bruges ikke af nogen komponent`).toBe(true)
+    }
   })
 })
 

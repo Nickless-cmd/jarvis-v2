@@ -59,10 +59,10 @@ describe('hvid i sidebar-fod og miljø-felt', () => {
     expect(r).toMatch(/var\(--fg-1/)
   })
 
-  it('sætter env-top på netop den øverste liste — og kun der', () => {
-    // Klassen skal RENDERES, ikke bare defineres: en regel mod en klasse ingen
-    // skriver, ser ud til at virke. Den skal sidde på listen med «Ændringer».
-    expect(panel).toMatch(/<ul className="env-rows env-top">\s*<li className="env-row env-changes">/)
+  it('giver miljø-feltets primære rækker samme hvide (--fg-1)', () => {
+    const deskPanels = laes('desk-panels.css')
+    expect(regel(deskPanels, '\\.miljoe-row-primary')).toMatch(/var\(--fg-1\)/)
+    expect(panel).toContain('miljoe-row-primary')
     // RunHealth (Maskine/GPU/Disk/Kontekst) må ikke bære den — den beholder
     // sin dæmpede farve.
     expect(runHealth).not.toMatch(/env-top/)

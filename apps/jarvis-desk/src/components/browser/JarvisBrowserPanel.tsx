@@ -6,7 +6,7 @@ import {
 } from '../../lib/browserStream'
 import {
   Globe, X, RotateCw, ArrowLeft, ArrowRight, Plus, Maximize2, Minimize2,
-  AppWindow, Play, Copy, Check, MoreHorizontal, ExternalLink,
+  AppWindow, Play, Copy, Check, MoreHorizontal, ExternalLink, MousePointer2,
 } from 'lucide-react'
 import { laesLaunchServers, type LaunchServer } from '../../lib/launchServers'
 
@@ -365,25 +365,31 @@ export function JarvisBrowserPanel({ aaben, fuld = false, onFuld, onClose, confi
   return (
     <aside className="jbrowser" aria-label="Jarvis' browser">
       <div className="jbrowser-faner" role="tablist" aria-label="Jarvis faner">
-        {faner.map((f) => (
-          <div key={f.id} className={`jbrowser-fane${f.aktiv ? ' aktiv' : ''}`} role="tab"
-               aria-selected={f.aktiv}>
-            <button type="button" className="jbrowser-fane-titel"
-                    title={f.url}
-                    onClick={() => handling(() => b.vaelg(f.id), 'skifte fane')}>
-              <Globe size={12} />
-              <span>{faneNavn(f)}</span>
-            </button>
-            <button type="button" className="jbrowser-fane-luk" aria-label={`Luk ${faneNavn(f)}`}
-                    onClick={() => handling(() => b.luk(f.id), 'lukke fanen')}>
-              <X size={11} />
-            </button>
+        {faner.length === 0 ? (
+          <div className="jbrowser-fane aktiv is-empty-tab" role="tab" aria-selected>
+            <span className="jbrowser-fane-titel"><span>New tab</span></span>
           </div>
-        ))}
+        ) : (
+          faner.map((f) => (
+            <div key={f.id} className={`jbrowser-fane${f.aktiv ? ' aktiv' : ''}`} role="tab"
+                 aria-selected={f.aktiv}>
+              <button type="button" className="jbrowser-fane-titel"
+                      title={f.url}
+                      onClick={() => handling(() => b.vaelg(f.id), 'skifte fane')}>
+                <Globe size={12} />
+                <span>{faneNavn(f)}</span>
+              </button>
+              <button type="button" className="jbrowser-fane-luk" aria-label={`Luk ${faneNavn(f)}`}
+                      onClick={() => handling(() => b.luk(f.id), 'lukke fanen')}>
+                <X size={11} />
+              </button>
+            </div>
+          ))
+        )}
         {!fejl && (
           <button type="button" className="jbrowser-ny" aria-label="Ny fane" title="Ny fane"
                   onClick={() => handling(() => b.aabn('about:blank'), 'åbne en fane')}>
-            <Plus size={13} />
+            <Plus size={14} />
           </button>
         )}
         <span className="jbrowser-fane-fyld" />
@@ -435,12 +441,24 @@ export function JarvisBrowserPanel({ aaben, fuld = false, onFuld, onClose, confi
             {kopieret ? <Check size={13} /> : <Copy size={13} />}
           </button>
         </div>
+        <button
+          type="button"
+          className="jbrowser-go"
+          aria-label="Gå til adresse"
+          title="Gå til adresse"
+          disabled={!adresse.trim()}
+          onClick={gaaTil}
+        >
+          <MousePointer2 size={14} />
+        </button>
       </div>
 
       {fejl && <p className="jbrowser-fejl" role="alert">{fejl}</p>}
 
       {/* Hullet. Selve siden tegnes af Electron oven paa dette rektangel —
-          derfor maa der ikke ligge noget her naar en fane er aabne. */}
+          derfor maa der ikke ligge noget her naar en fane er aabne.
+          I web-tilstand skjules canvas når der ingen faner er, så den mørke
+          startflade altid er synlig (aldrig hvid flade eller skubbet ud). */}
       <div className="jbrowser-hul" ref={holder} data-testid="jbrowser-hul">
         {webTilstand && (
           <canvas
@@ -448,7 +466,12 @@ export function JarvisBrowserPanel({ aaben, fuld = false, onFuld, onClose, confi
             data-testid="jbrowser-canvas"
             tabIndex={0}
             aria-label="Jarvis' browser"
-            style={{ width: '100%', height: '100%', display: 'block', outline: 'none' }}
+            style={{
+              width: '100%',
+              height: '100%',
+              display: faner.length > 0 ? 'block' : 'none',
+              outline: 'none',
+            }}
             onContextMenu={(e) => e.preventDefault()}
             onMouseMove={(e) => {
               const nu = performance.now()
@@ -479,27 +502,32 @@ export function JarvisBrowserPanel({ aaben, fuld = false, onFuld, onClose, confi
           />
         )}
         {faner.length === 0 && !henter && !fejl && (
-          launchServers.length > 0 ? (
-            <div className="jbrowser-launch" data-testid="jbrowser-launch">
-              <ul className="jbrowser-launch-liste" aria-label="Dev-servere">
-                {launchServers.map((s) => (
-                  <li key={`${s.navn}:${s.port}`} className="jbrowser-launch-raekke">
-                    <AppWindow size={14} className="jbrowser-launch-ikon" aria-hidden="true" />
-                    <span className="jbrowser-launch-navn">
-                      {s.navn} <span className="jbrowser-launch-port">:{s.port}</span>
-                    </span>
-                    <button
-                      type="button"
-                      className="jbrowser-launch-play"
-                      aria-label={`Åbn ${s.navn} på port ${s.port}`}
-                      title={`Åbn http://localhost:${s.port}`}
-                      onClick={() => handling(() => b.aabn(`http://localhost:${s.port}`), `åbne ${s.navn}`)}
-                    >
-                      <Play size={11} />
-                    </button>
-                  </li>
-                ))}
-              </ul>
+          <div className="jbrowser-launch" data-testid="jbrowser-launch">
+            <div className="jbrowser-launch-center">
+              {launchServers.length > 0 ? (
+                <ul className="jbrowser-launch-liste" aria-label="Dev-servere">
+                  {launchServers.map((s) => (
+                    <li key={`${s.navn}:${s.port}`} className="jbrowser-launch-raekke">
+                      <AppWindow size={14} className="jbrowser-launch-ikon" aria-hidden="true" />
+                      <span className="jbrowser-launch-navn">{s.navn}</span>
+                      <span className="jbrowser-launch-port">:{s.port}</span>
+                      <button
+                        type="button"
+                        className="jbrowser-launch-play"
+                        aria-label={`Åbn ${s.navn} på port ${s.port}`}
+                        title={`Åbn http://localhost:${s.port}`}
+                        onClick={() => handling(() => b.aabn(`http://localhost:${s.port}`), `åbne ${s.navn}`)}
+                      >
+                        <Play size={11} />
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="jbrowser-intet">Ingen faner endnu. Skriv en adresse ovenfor.</p>
+              )}
+            </div>
+            <div className="jbrowser-launch-footer">
               <p className="jbrowser-launch-tekst">
                 Kør en server for at forhåndsvise din app, eller skriv en URL.
               </p>
@@ -507,9 +535,7 @@ export function JarvisBrowserPanel({ aaben, fuld = false, onFuld, onClose, confi
                 Rediger listen i .claude/launch.json.
               </p>
             </div>
-          ) : (
-            <p className="jbrowser-intet">Ingen faner endnu. Skriv en adresse ovenfor.</p>
-          )
+          </div>
         )}
       </div>
     </aside>

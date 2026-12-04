@@ -1,0 +1,986 @@
+/* ==========================================================================
+ * Desk 1:1 Panel Architecture & Integrated Dynamic Layout
+ * Reproducerer referencebillede 01–12 uden overlays eller padding-offsets.
+ * ========================================================================== */
+
+/* ── 1. Integreret arbejdsflade (samtale + dock som ægte flex-søskende) ── */
+.desk-workspace-body {
+  display: flex;
+  flex-direction: row;
+  flex: 1 1 0;
+  min-height: 0;
+  min-width: 0;
+  width: 100%;
+  overflow: hidden;
+  position: relative;
+}
+
+.desk-conversation-col {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 0;
+  min-width: 280px;
+  min-height: 0;
+  position: relative;
+  overflow: hidden;
+}
+
+/* Skjul samtalen ved maksimeret panel UDEN at afmontere den (bevarer scroll + streaming). */
+.desk-conversation-col.er-skjult-for-fuld {
+  flex: 0 0 0;
+  min-width: 0;
+  width: 0;
+  overflow: hidden;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.desk-conversation-col .chat-empty {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  width: 100%;
+  min-width: 0;
+  min-height: 0;
+  padding: 20px 16px;
+  box-sizing: border-box;
+  overflow-y: auto;
+}
+
+.desk-conversation-col .greeting-hero {
+  width: 100%;
+  max-width: 780px;
+  min-width: 0;
+  box-sizing: border-box;
+}
+
+.desk-conversation-col .composer-shell,
+.desk-conversation-col .composer {
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+}
+
+.desk-conversation-col .composer-bar {
+  flex-wrap: wrap;
+  row-gap: 6px;
+}
+
+.desk-conversation-col .composer-left,
+.desk-conversation-col .composer-right {
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+.desk-conversation-col .trust-banner {
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+/* Header-underkant: ren 1px skillelinje som i samtlige 12 referencebilleder. */
+.chatview-head {
+  border-bottom: 1px solid var(--line);
+}
+
+/* Aktive header-panelknapper: diskret afrundet grå pille som i billede 01–12. */
+.panel-toggle.active {
+  background: var(--bg-3);
+  color: var(--fg-1);
+}
+
+/* ── 2. Integreret højre dock (Miljø-kolonne + Tools-kolonne) ── */
+.code-right-stack.desk-dock {
+  position: relative;
+  top: auto;
+  right: auto;
+  bottom: auto;
+  left: auto;
+  z-index: 10;
+  width: auto;
+  flex: 0 0 auto;
+  display: flex;
+  flex-direction: row;
+  min-height: 0;
+  min-width: 0;
+  overflow: hidden;
+  border-left: 1px solid var(--line);
+  background: var(--page-bg);
+  pointer-events: auto;
+}
+
+.code-right-stack.desk-dock.er-fuld {
+  flex: 1 1 0;
+  width: auto;
+  left: auto;
+  border-left: 0;
+}
+
+.code-right-stack.desk-dock > * {
+  flex: 0 0 auto;
+  overflow: hidden;
+  pointer-events: auto;
+}
+
+.desk-slot-hidden {
+  display: none !important;
+}
+
+.desk-env-col {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  flex: 0 0 auto;
+  min-height: 0;
+  min-width: 0;
+  background: var(--page-bg);
+  overflow: hidden;
+}
+
+.desk-env-col.is-fuld {
+  flex: 1 1 0;
+  width: auto;
+}
+
+.desk-tools-col {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  flex: 0 0 auto;
+  min-height: 0;
+  min-width: 0;
+  background: var(--page-bg);
+  overflow: hidden;
+}
+
+.desk-tools-col.has-env-sibling {
+  border-left: 1px solid var(--line);
+}
+
+.desk-tools-col.is-fuld {
+  flex: 1 1 0;
+  width: auto;
+  border-left: 0;
+}
+
+.desk-tool-slot-group {
+  display: flex;
+  flex-direction: column;
+  flex-basis: 0;
+  flex-shrink: 1;
+  min-height: 0;
+  min-width: 0;
+}
+
+.desk-tool-slot-wrap {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 0;
+  min-height: 0;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.desk-tool-slot {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 0;
+  min-height: 0;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.desk-tool-slot > * {
+  flex: 1 1 0;
+  min-height: 0;
+  min-width: 0;
+}
+
+/* Horisontale kolonne-trækgreb (venstre kant af Miljø- og Tools-kolonnerne) */
+.desk-col-handle {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 6px;
+  z-index: 15;
+  cursor: col-resize;
+  background: transparent;
+}
+.desk-col-handle::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  background: transparent;
+  transition: background var(--dur-snap);
+}
+.desk-col-handle:hover::after,
+.desk-col-handle.er-aktiv::after,
+.desk-col-handle:focus-visible::after {
+  background: var(--accent);
+}
+.desk-col-handle:focus-visible {
+  outline: none;
+}
+
+/* Vertikal højde-splitter mellem stablede paneler i Tools-kolonnen */
+.desk-vsplit {
+  position: relative;
+  flex: 0 0 7px;
+  height: 7px;
+  margin: -3px 0;
+  background: transparent;
+  cursor: row-resize;
+  z-index: 20;
+}
+.desk-vsplit::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 3px;
+  height: 1px;
+  background: var(--line);
+  transition: background var(--dur-snap), height var(--dur-snap);
+}
+.desk-vsplit:hover::after,
+.desk-vsplit.er-aktiv::after,
+.desk-vsplit:focus-visible::after {
+  height: 2px;
+  background: var(--accent);
+}
+.desk-vsplit:focus-visible {
+  outline: none;
+}
+
+body.desk-resizing-col { cursor: col-resize !important; user-select: none !important; }
+body.desk-resizing-row { cursor: row-resize !important; user-select: none !important; }
+
+/* ── 3. Fælles panel-chrome (44px header, knapper, dropdown-menu) ── */
+.desk-panel-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  height: 44px;
+  min-height: 44px;
+  padding: 0 12px 0 14px;
+  border-bottom: 1px solid var(--line);
+  background: var(--page-bg);
+  flex: 0 0 auto;
+}
+
+.desk-panel-title {
+  font-size: 13.5px;
+  font-weight: 500;
+  color: var(--fg-1);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.desk-panel-actions {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  flex: 0 0 auto;
+}
+
+.desk-head-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--fg-3);
+  cursor: pointer;
+  transition: background var(--dur-snap), color var(--dur-snap);
+}
+.desk-head-btn:hover:not(:disabled) {
+  background: var(--bg-3);
+  color: var(--fg-1);
+}
+.desk-head-btn.is-active {
+  background: var(--bg-3);
+  color: var(--fg-1);
+}
+.desk-head-btn:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.desk-menu-wrap {
+  position: relative;
+  display: inline-flex;
+}
+.desk-panel-menu {
+  position: absolute;
+  top: calc(100% + 4px);
+  right: 0;
+  z-index: 40;
+  min-width: 170px;
+  padding: 4px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  background: var(--overlay-bg);
+  border: 1px solid var(--overlay-line);
+  border-radius: var(--radius-md);
+  box-shadow: var(--overlay-shadow);
+}
+.desk-panel-menu-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 6px 9px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--fg-2);
+  font: inherit;
+  font-size: 12.5px;
+  text-align: left;
+  cursor: pointer;
+}
+.desk-panel-menu-item:hover:not(:disabled) {
+  background: var(--bg-3);
+  color: var(--fg-1);
+}
+
+/* ── 4. Miljø-panelet (.miljoe) — 1:1 efter billede 01, 02, 03, 09, 10, 11, 12 ── */
+.desk-env-col .miljoe {
+  flex: 1 1 0;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding: 0;
+  background: var(--page-bg);
+  border: 0;
+  border-radius: 0;
+  color: var(--fg-2);
+  font-size: 13px;
+  scrollbar-width: thin;
+}
+
+.miljoe-sec {
+  padding: 14px 16px;
+}
+
+.miljoe-skel {
+  height: 1px;
+  margin: 0 16px;
+  background: var(--line);
+  flex: 0 0 auto;
+}
+
+.miljoe-sec-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 20px;
+  margin-bottom: 10px;
+}
+
+.miljoe .miljoe-head {
+  font-size: 12px;
+  font-weight: 400;
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--fg-3);
+  opacity: 1;
+  margin: 0;
+}
+
+.miljoe-head-actions {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  opacity: 0;
+  transition: opacity var(--dur-snap);
+}
+.miljoe-sec:hover .miljoe-head-actions,
+.miljoe-sec:focus-within .miljoe-head-actions {
+  opacity: 1;
+}
+
+.miljoe-env-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.miljoe-env-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 22px;
+  min-width: 0;
+}
+
+.miljoe-row-icon {
+  flex: 0 0 auto;
+  color: var(--fg-3);
+}
+
+.miljoe-row-primary {
+  color: var(--fg-1);
+  font-size: 13.5px;
+  line-height: 1.3;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.miljoe-row-muted {
+  color: var(--fg-3);
+  font-size: 13px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.miljoe-ws-gear {
+  position: relative;
+  margin-left: auto;
+  flex: 0 0 auto;
+}
+
+.miljoe-icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  margin-left: auto;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--fg-2);
+  cursor: pointer;
+}
+.miljoe-icon-btn:hover {
+  background: var(--bg-3);
+  color: var(--fg-1);
+}
+.miljoe-icon-btn.is-static {
+  cursor: default;
+  color: var(--fg-3);
+}
+.miljoe-icon-btn.is-static:hover {
+  background: transparent;
+  color: var(--fg-3);
+}
+
+.miljoe-ws-pop {
+  position: absolute;
+  top: calc(100% + 4px);
+  right: 0;
+  z-index: 30;
+  padding: 8px;
+  background: var(--overlay-bg);
+  border: 1px solid var(--overlay-line);
+  border-radius: var(--radius-md);
+  box-shadow: var(--overlay-shadow);
+}
+
+.miljoe-branch-slot {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.miljoe-branch-slot .env-dd-btn {
+  padding: 0;
+  gap: 4px;
+  color: var(--fg-1);
+  font-size: 13.5px;
+}
+.miljoe-branch-slot .env-dd-btn > svg {
+  display: none;
+}
+.miljoe-branch-slot .env-dd-caret {
+  opacity: 0.45;
+  font-size: 11px;
+}
+
+/* Reel Remote Control / server-forbindelsesindikator (ingen opfundet toggle) */
+.miljoe-conn-status {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+  color: var(--fg-3);
+  font-variant-numeric: tabular-nums;
+  flex: 0 0 auto;
+}
+.miljoe-conn-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: var(--radius-cirkel);
+  background: var(--fg-3);
+}
+.miljoe-conn-status.is-online {
+  color: var(--fg-2);
+}
+.miljoe-conn-status.is-online .miljoe-conn-dot {
+  background: #3b82f6;
+}
+
+/* Sektion-toggle (Context / Connectors / Outputs) */
+.miljoe-sec-toggle {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--fg-2);
+  font: inherit;
+  cursor: pointer;
+  text-align: left;
+}
+.miljoe-sec-toggle:hover .miljoe-navn {
+  color: var(--fg-1);
+}
+.miljoe .miljoe-navn {
+  font-size: 12.5px;
+  color: var(--fg-2);
+}
+.miljoe .miljoe-pil {
+  color: var(--fg-3);
+  opacity: 0.7;
+  flex: 0 0 auto;
+}
+.miljoe .miljoe-vaerdi {
+  margin-left: auto;
+  font-size: 12.5px;
+  color: var(--fg-3);
+  opacity: 1;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Kompakt kontekst-indikator (billede-01 & 11): "91%" + lille pille */
+.miljoe-ctx-compact {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.miljoe-ctx-pill {
+  display: inline-flex;
+  align-items: center;
+  width: 26px;
+  height: 9px;
+  padding: 2px;
+  border-radius: var(--radius-pill);
+  background: var(--bg-3);
+  box-sizing: border-box;
+  overflow: hidden;
+}
+.miljoe-ctx-pill-fill {
+  display: block;
+  height: 100%;
+  border-radius: var(--radius-pill);
+  background: #3b82f6;
+  min-width: 2px;
+}
+.miljoe-ctx-pill-fill.is-mid { background: #eab308; }
+.miljoe-ctx-pill-fill.is-high { background: #e0556b; }
+
+/* Udvidet kontekst-visning (billede-02, 03, 09, 10) */
+.miljoe-ctx-body {
+  margin-top: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.miljoe-ctx-summary {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+}
+.miljoe-ctx-used {
+  font-size: 13.5px;
+  color: var(--fg-1);
+  font-variant-numeric: tabular-nums;
+}
+.miljoe-ctx-ratio {
+  font-size: 12.5px;
+  color: var(--fg-3);
+  font-variant-numeric: tabular-nums;
+}
+
+.miljoe-ctx-segbar {
+  display: flex;
+  align-items: stretch;
+  gap: 2px;
+  height: 4px;
+  width: 100%;
+  border-radius: var(--radius-pill);
+  background: var(--bg-3);
+  overflow: hidden;
+}
+.miljoe-seg {
+  display: block;
+  height: 100%;
+  min-width: 2px;
+}
+.miljoe-seg.is-msg { background: #3b82f6; }
+.miljoe-seg.is-sys { background: #ea580c; }
+.miljoe-seg.is-mcp { background: #10b981; }
+
+.miljoe-ctx-autoline {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 4px;
+  font-size: 12.5px;
+}
+.miljoe-ctx-autolabel { color: var(--fg-1); }
+.miljoe-ctx-autoval { color: var(--fg-2); font-variant-numeric: tabular-nums; }
+
+.miljoe-ctx-desc {
+  margin: 0 0 4px;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--fg-3);
+}
+
+.miljoe-ctx-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+.miljoe-ctx-list-gap {
+  margin-top: 6px;
+}
+.miljoe-ctx-row {
+  display: grid;
+  grid-template-columns: 10px minmax(0, 1fr) auto 44px;
+  align-items: center;
+  gap: 8px;
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+}
+.miljoe-swatch {
+  width: 9px;
+  height: 9px;
+  border-radius: var(--radius-xs);
+}
+.miljoe-swatch.is-msg { background: #3b82f6; }
+.miljoe-swatch.is-sys { background: #ea580c; }
+.miljoe-swatch.is-mcp { background: #10b981; }
+.miljoe-swatch.is-free { background: var(--bg-3); }
+
+.miljoe-ctx-cat {
+  color: var(--fg-3);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.miljoe-ctx-tok {
+  color: var(--fg-3);
+  text-align: right;
+}
+.miljoe-ctx-pct {
+  color: var(--fg-1);
+  text-align: right;
+}
+
+.miljoe-ctx-subs {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: 6px;
+}
+.miljoe-ctx-subbtn {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  padding: 3px 0;
+  border: 0;
+  background: transparent;
+  color: var(--fg-3);
+  font: inherit;
+  font-size: 12.5px;
+  cursor: pointer;
+}
+.miljoe-ctx-subbtn:hover { color: var(--fg-1); }
+.miljoe-ctx-subcnt {
+  margin-left: auto;
+  font-variant-numeric: tabular-nums;
+}
+.miljoe-ctx-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 4px 0 6px 18px;
+}
+.miljoe-ctx-chip {
+  font-size: 11px;
+  padding: 2px 6px;
+  border-radius: var(--radius-xs);
+  background: var(--bg-3);
+  color: var(--fg-2);
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.miljoe-ctx-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 6px;
+}
+.miljoe-ctx-until {
+  font-size: 12px;
+  color: var(--fg-3);
+  font-variant-numeric: tabular-nums;
+}
+.miljoe-compact-btn {
+  padding: 5px 11px;
+  border: 1px solid var(--overlay-line);
+  border-radius: var(--radius-sm);
+  background: var(--bg-3);
+  color: var(--fg-1);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.miljoe-compact-btn:hover:not(:disabled) {
+  background: var(--bg-4);
+}
+.miljoe-compact-btn:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.miljoe-ctx-compacted {
+  font-size: 12px;
+  color: var(--fg-3);
+}
+
+/* Udvidet Connectors-liste (billede-02, 03, 09, 10) */
+.miljoe-conn-body {
+  margin-top: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.miljoe-conn-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+.miljoe-conn-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 22px;
+}
+.miljoe-conn-badge {
+  width: 18px;
+  height: 18px;
+  border-radius: var(--radius-xs);
+  background: var(--bg-3);
+  color: var(--fg-3);
+  font-size: 11px;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+}
+.miljoe-conn-badge.is-on {
+  background: color-mix(in srgb, #3b82f6 25%, var(--bg-3));
+  color: var(--fg-1);
+}
+.miljoe-conn-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  color: var(--fg-1);
+  font-size: 13px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.miljoe-conn-action {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--warn-fg);
+  font: inherit;
+  font-size: 12.5px;
+  cursor: pointer;
+  flex: 0 0 auto;
+}
+.miljoe-conn-action:hover:not(:disabled) {
+  text-decoration: underline;
+}
+.miljoe-conn-state {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--fg-3);
+  font: inherit;
+  font-size: 11.5px;
+  cursor: pointer;
+}
+.miljoe-show-more {
+  align-self: flex-start;
+  padding: 2px 0;
+  border: 0;
+  background: transparent;
+  color: var(--fg-3);
+  font: inherit;
+  font-size: 12.5px;
+  cursor: pointer;
+}
+.miljoe-show-more:hover {
+  color: var(--fg-1);
+}
+
+/* Outputs (billede-01, 03, 11, 12) */
+.miljoe .miljoe-filer {
+  list-style: none;
+  margin: 10px 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.miljoe .miljoe-filer li {
+  opacity: 1;
+}
+.miljoe-fil-btn {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  padding: 1px 0;
+  border: 0;
+  background: transparent;
+  color: var(--fg-1);
+  font: inherit;
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+  min-width: 0;
+}
+.miljoe-fil-btn:hover {
+  color: var(--fg-0);
+}
+.miljoe-filnavn {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+.miljoe-kilder-blok {
+  margin-top: 12px;
+}
+
+/* Background tasks kompakt sektion i Miljø (billede-01, 03, 11, 12) */
+.miljoe-bg-headbtn {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--fg-3);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+.miljoe-bg-headbtn:hover {
+  color: var(--fg-1);
+}
+.miljoe-bg-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.miljoe-bg-row {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+}
+.miljoe-bg-title {
+  flex: 1 1 auto;
+  min-width: 0;
+  color: var(--fg-1);
+  font-size: 13px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.miljoe-bg-meta {
+  flex: 0 0 auto;
+  font-size: 12px;
+  color: var(--fg-3);
+  font-variant-numeric: tabular-nums;
+}
+.miljoe-bg-stop {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-xs);
+  background: transparent;
+  color: var(--fg-1);
+  cursor: pointer;
+}
+.miljoe-bg-stop:hover:not(:disabled) {
+  background: var(--bg-3);
+}
+.miljoe-bg-summary {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--fg-1);
+  font: inherit;
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+}
+.miljoe-bg-summary:disabled {
+  cursor: default;
+}
+.miljoe-bg-finished {
+  color: var(--fg-1);
+}
+.miljoe-bg-summary .miljoe-fejl {
+  margin-left: auto;
+  font-size: 12.5px;
+  color: var(--error-fg);
+}

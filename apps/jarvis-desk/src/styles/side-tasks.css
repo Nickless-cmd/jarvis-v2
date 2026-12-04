@@ -163,7 +163,42 @@
    Samme skal og samme række-form som baggrundsjob, så de to ruder i stakken
    læses ens. Rækkerne genbruger `.sop-*` ovenfor; herunder kun det panelet
    har brug for. */
-.jobs-panel .sop-post { background: var(--bg-3); border-color: var(--line); }
+.jobs-panel .sop-post {
+  background: var(--bg-3); border-color: var(--line);
+  padding: 7px 9px; border-radius: var(--radius-sm);
+}
+/* 4/12-2026 (Bjørn): «felterne i sideopgave panelet matcher slet ikk».
+ * Målt mod `.miljoe-task-*` i miljøoversigten: to lister der viser den samme
+ * slags arbejde talte to designsprog — VERSAL-badge med ramme mod en udfyldt
+ * pille, og en fed titel i fuld størrelse mod 12.5px `--fg-2`.
+ * Pillen er `--bg-4` her, ikke `--bg-3` som i miljøet: miljøets række er
+ * gennemsigtig, denne række ER `--bg-3`, så samme værdi ville gøre den usynlig.
+ * Scopet til `.jobs-panel` — `SideOpgavePanel` (cowork) deler `.sop-*` og
+ * beholder kortformen, hvor tldr'en er hele indholdet. */
+.jobs-panel .sop-top { align-items: center; gap: 6px; }
+.jobs-panel .sop-status {
+  font-size: 10.5px; line-height: 1.5; letter-spacing: 0; text-transform: none;
+  padding: 0 6px; border: 0; border-radius: 999px;
+  background: var(--bg-4); color: var(--fg-3);
+}
+.jobs-panel .sop-running .sop-status,
+.jobs-panel .sop-activated .sop-status {
+  background: color-mix(in srgb, var(--accent) 18%, var(--bg-3));
+  color: var(--accent-text);
+}
+.jobs-panel .sop-blocked .sop-status,
+.jobs-panel .sop-failed .sop-status {
+  background: color-mix(in srgb, #ff6b6b 20%, var(--bg-3)); color: #ff9b9b;
+}
+.jobs-panel .sop-titel {
+  font-size: 12.5px; font-weight: 500; color: var(--fg-2); line-height: 1.35;
+}
+.jobs-panel .sop-tldr {
+  margin: 2px 0 0; font-size: 11.5px; color: var(--fg-3);
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.jobs-panel .sol-alder { opacity: 1; }
 .sol-skjult {
   display: inline-flex; align-items: center; gap: 3px;
   font-size: 11px; color: var(--fg-3); opacity: .9;

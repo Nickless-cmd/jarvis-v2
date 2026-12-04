@@ -1156,6 +1156,18 @@ export function CodeView({
         <SquareStack size={15} />
         {koerendeJobs > 0 && <span className="panel-toggle-taeller">{koerendeJobs}</span>}
       </button>
+      {/* 4/12-2026 (Bjørn): «header menu mangler et felt hvor du kan fremkalde
+          panelet». Indgangen laa kun inde i «⋯»-menuen (HeaderMere) og var
+          derfor ikke synlig som vej til fladen. Staar nu ved siden af
+          Baggrundsjob: arbejde der venter ved siden af arbejde der kører. */}
+      <button
+        type="button"
+        className={`panel-toggle ${sideOpgaveOpen ? 'active' : ''}`}
+        aria-label="Vis/skjul sideopgaver" title="Sideopgaver"
+        onClick={() => setSideOpgaveOpen((o) => !o)}
+      >
+        <ListTodo size={15} />
+      </button>
       <button
         type="button"
         className={`panel-toggle ${desktopOpen ? 'active' : ''}`}
@@ -1169,7 +1181,6 @@ export function CodeView({
         onVisning={(v) => void skiftVisning(v)}
         valg={[
           ...(figurVist !== null ? [{ id: 'figur', navn: 'Jarvis-figuren på skrivebordet', ikon: <Bot size={14} />, aktiv: figurVist, onClick: () => saetFigur(!figurVist) }] : []),
-          { id: 'sideopgaver', navn: 'Side-opgaver', ikon: <ListTodo size={14} />, aktiv: sideOpgaveOpen, onClick: () => setSideOpgaveOpen((o) => !o) },
           { id: 'agenter', navn: 'Agenter', ikon: <Bot size={14} />, aktiv: agentsOpen, onClick: () => setAgentsOpen((o) => !o) },
           { id: 'usages', navn: 'Usages', ikon: <Search size={14} />, aktiv: usagesOpen, onClick: () => setUsagesOpen((o) => !o) },
           { id: 'preview', navn: 'Preview', ikon: <PanelRight size={14} />, aktiv: panel.open, onClick: panel.toggle },

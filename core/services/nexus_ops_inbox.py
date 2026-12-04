@@ -177,6 +177,8 @@ def _message_summary_row(record: dict[str, Any]) -> dict[str, Any]:
         "evidence_refs": list(record.get("evidence_refs") or []),
         "response_refs": list(record.get("response_refs") or []),
         "body_bytes": int(record.get("body_bytes") or 0),
+        "automatic": bool(record.get("automatic", False)),
+        "auto_reply": bool(record.get("auto_reply", False)),
         "acknowledged": bool(record.get("acknowledged", False)),
         "acknowledged_at": record.get("acknowledged_at"),
     }
@@ -752,6 +754,7 @@ def task_history(mandate: dict[str, Any] | None, params: dict[str, Any]) -> dict
             "at": str(h.get("at") or ""),
             "event": str(h.get("event") or ""),
             "by": str(h.get("by") or ""),
+            **({"message_id": str(h["message_id"])} if h.get("message_id") else {}),
         }
         for h in ((proposal.get("history") or []) if proposal else [])
         if isinstance(h, dict)

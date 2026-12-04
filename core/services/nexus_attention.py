@@ -134,6 +134,9 @@ def er_opmaerksomhedskraevende(record: dict[str, Any] | None) -> bool:
     """
     if not isinstance(record, dict):
         return False
+    if str(record.get("sender_principal") or "") == "system:central" or bool(record.get("automatic")):
+        # Automatiske systemmeldinger fra Centralen må aldrig vække en ny tur (K5).
+        return False
     if str(record.get("recipient_principal") or "") != "jarvis":
         # En peer-til-peer-besked er ikke min. Den skal jeg ikke vækkes af.
         return False

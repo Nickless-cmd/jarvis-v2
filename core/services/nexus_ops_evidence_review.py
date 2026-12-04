@@ -105,7 +105,8 @@ def _proposal_submit(mandate: dict[str, Any] | None, params: dict[str, Any]) -> 
     _require(mandate, CAP_PROPOSAL_SUBMIT)
     return nexus_collaboration.submit_proposal(
         mandate, title=params.get("title"), prompt=params.get("prompt"),
-        rationale=params.get("rationale") or "", kind=params.get("kind") or "read_only_task")
+        rationale=params.get("rationale") or "", kind=params.get("kind") or "read_only_task",
+        room_id=params.get("room_id") or "")
 
 
 def _build_operations() -> dict[str, Operation]:
@@ -151,7 +152,8 @@ def _build_operations() -> dict[str, Operation]:
             # beskriveligt, ikke tilladt — overdragelsen kræver stadig ejerens ja.
             input_schema={"type": "object", "properties": {
                 "title": {"type": "string"}, "prompt": {"type": "string"},
-                "rationale": {"type": "string"}, "kind": {"type": "string"}},
+                "rationale": {"type": "string"}, "kind": {"type": "string"},
+                "room_id": {"type": "string"}},
                 "required": ["title", "prompt"], "additionalProperties": False},
             status="implemented", load=_proposal_submit),
     ]

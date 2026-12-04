@@ -186,6 +186,8 @@ def registrer_ventende(bruger_id: str, *, alle: bool) -> list[dict[str, Any]]:
         rec = lager.get(kid)
         if not isinstance(rec, dict):
             continue  # unknown message: cannot be accounted for
+        if str(rec.get("sender_principal") or "") == "system:central" or bool(rec.get("automatic")):
+            continue
         if str(rec.get("recipient_principal") or "") != "jarvis":
             continue
         if str(rec.get("processing_status") or "") != "pending":

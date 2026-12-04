@@ -880,12 +880,12 @@ def nexus_inbox_status(message_id: str) -> str:
 
 
 @mcp.tool
-def nexus_proposal_submit(title: str, prompt: str, rationale: str = "") -> str:
+def nexus_proposal_submit(title: str, prompt: str, rationale: str = "", room_id: str = "") -> str:
     """Indsend et read-only opgaveforslag. Har INGEN operationel virkning før ejerens godkendelse."""
     from core.services import nexus_collaboration as nx
 
     svar = nx.submit_proposal(
-        _nexus_mandat(), title=title, prompt=prompt, rationale=rationale
+        _nexus_mandat(), title=title, prompt=prompt, rationale=rationale, room_id=room_id
     )
     return json.dumps(svar, ensure_ascii=False, indent=2, default=str)
 

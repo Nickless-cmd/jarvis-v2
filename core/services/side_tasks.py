@@ -1417,6 +1417,12 @@ def resolve(side_task_id: str, *, decision: str,
             side_task_id, decision,
             bevis=str(bevis or "").strip(), reason=str(reason or "").strip(),
         )
+        try:
+            from core.services import nexus_response_gate
+
+            nexus_response_gate.dispatch_proposal_notifications(side_task_id=side_task_id)
+        except Exception:  # noqa: BLE001 — reconcile retries from durable side_tasks + nexus_proposals
+            logger.warning("side_tasks: nexus outcome-melding udskudt til reconcile for %s", side_task_id, exc_info=True)
     return result
 
 
@@ -1626,283 +1632,17 @@ def side_tasks_prompt_section(session_id: str | None = None) -> str | None:
     return afsnit
 
 
-def _exec_flag_side_task(args: dict[str, Any]) -> dict[str, Any]:
-    from core.services.session_context_resolve import aktiv_session_id, aktivt_run_id
-    session_id = str(args.get("session_id") or aktiv_session_id("") or "")
-    # Fælles felter til begge grene (budget + not_before): finding-grenen tabte
-    # dem tavst (4/11 budget, 27/11-2026 not_before).
-    budget = {"autonomy_mode": str(args.get("autonomy_mode") or "none"),
-              "max_minutes": args.get("max_minutes") or 20,
-              "max_tool_calls": args.get("max_tool_calls") or 12,
-              "not_before": str(args.get("not_before") or "")}
-    if args.get("finding_kind"):
-        from core.services.run_finding_accounting import record_finding
-        return record_finding(
-            kind=str(args.get("finding_kind") or ""),
-            disposition=str(args.get("disposition") or "side_task"),
-            path=str(args.get("path") or ""),
-            behavior=str(args.get("behavior") or ""),
-            evidence=str(args.get("evidence") or ""),
-            title=str(args.get("title") or ""),
-            next_step=str(args.get("prompt") or ""),
-            reason=str(args.get("reason") or ""),
-            run_id=str(aktivt_run_id("") or ""), session_id=session_id,
-            finding_key=str(args.get("finding_key") or ""),
-            existing_side_task_id=str(args.get("existing_side_task_id") or ""),
-            **budget,
-        )
-    return flag(
-        title=str(args.get("title") or ""),
-        prompt=str(args.get("prompt") or ""),
-        tldr=str(args.get("tldr") or ""),
-        session_id=session_id,
-        finding_key=str(args.get("finding_key") or ""),
-        evidence=str(args.get("evidence") or ""),
-        **budget,
-    )
-
-
-def _exec_list_side_tasks(_args: dict[str, Any]) -> dict[str, Any]:
-    items = list_open()
-    return {"status": "ok", "side_tasks": items, "count": len(items)}
-
-
-def _exec_dismiss_side_task(args: dict[str, Any]) -> dict[str, Any]:
-    # `decision` er valgfri, så gamle kald uden den stadig betyder «drop den».
-    # Med decision=completed kan Jarvis afslutte en opgave han har LAVET, uden
-    # et nyt værktøj i det store register (simple_tools.py er over grænsen).
-    decision = str(args.get("decision") or "dismissed").strip().lower()
-    if decision not in _TERMINALE:
-        return {"status": "error", "error": "decision must be 'completed' or 'dismissed'"}
-    return resolve(str(args.get("side_task_id") or ""), decision=decision,
-                   bevis=str(args.get("bevis") or ""),
-                   reason=str(args.get("reason") or ""))
-
-
-def _exec_activate_side_task(args: dict[str, Any]) -> dict[str, Any]:
-    from core.services.session_context_resolve import aktiv_session_id, aktivt_run_id
-    decision = str(args.get("status") or "running").strip().lower()
-    if decision not in {"queued", "activated", "running", "paused", "blocked", "failed"}:
-        return {"status": "error", "error": "unknown open side-task status"}
-    return resolve(str(args.get("side_task_id") or ""), decision=decision,
-                   arbejds_session=(str(args.get("session_id") or aktiv_session_id("") or "") or None)
-                   if decision in ACTIVE_STATUSES else None,
-                   arbejds_run_id=(str(args.get("run_id") or aktivt_run_id("") or "") or None)
-                   if decision in ACTIVE_STATUSES else None,
-                   reason=str(args.get("reason") or ""),
-                   lukket_af="jarvis")
-
-
-def _exec_update_side_task(args: dict[str, Any]) -> dict[str, Any]:
-    """Ret en åben sideopgave på plads — id og finding_key bevares.
-
-    Ingen mode-gate her: tilgængeligheden i chat og code afgøres kun af
-    scope-listerne i tool_scoping (samme som flag/dismiss). Redigering er ikke
-    farligere end oprettelse, og at tvinge dismiss+ny tabte historik.
-    """
-    felter = {k: v for k, v in args.items() if k in _REDIGERBARE_FELTER
-              or k in ("max_minutes", "max_tool_calls")}
-    if not felter:
-        return {"status": "error", "error": "ingen felter at rette"}
-    return opdater(str(args.get("side_task_id") or ""), **felter)
-
-
-def _exec_snooze_side_task(args: dict[str, Any]) -> dict[str, Any]:
-    """Udskyd en sideopgave til et tidspunkt (16/10-2026).
-
-    Adskilt fra `activate_side_task` med vilje: en udskydelse er ikke en status.
-    Opgaven er stadig `pending`/`queued` — den har bare en tid før den må tages
-    op, og den tid er et FELT, ikke en tilstand.
-    """
-    return snooze(
-        str(args.get("side_task_id") or ""),
-        until=str(args.get("until") or ""),
-        reason=str(args.get("reason") or ""),
-    )
-
-
-def _exec_wake_side_task(args: dict[str, Any]) -> dict[str, Any]:
-    """Væk en sovende opgave før tid — modstykket til `snooze`."""
-    return vaagn(
-        str(args.get("side_task_id") or ""),
-        reason=str(args.get("reason") or ""),
-    )
-
-
-SIDE_TASK_TOOL_DEFINITIONS: list[dict[str, Any]] = [
-    {
-        "type": "function",
-        "function": {
-            "name": "flag_side_task",
-            "description": (
-                "Capture a tangential thing-to-do without derailing the current "
-                "task. Use this when you notice something during your main work "
-                "that should be addressed later. For an unresolved test gap, "
-                "set finding_kind='coverage_gap', disposition, path, behavior, "
-                "evidence, and a concrete next step in prompt. Record fixed or "
-                "declined findings with the same fields and a reason. A new "
-                "relevant failing test must be fixed in current work, never "
-                "deferred through a side task."
-            ),
-            "parameters": {
-                "type": "object",
-                "properties": {
-                    "title": {"type": "string", "description": "Short imperative phrase, e.g. 'Fix stale README badge'."},
-                    "prompt": {"type": "string", "description": "Self-contained instructions; the picker won't have your context."},
-                    "tldr": {"type": "string", "description": "Plain-English 1-2 sentence summary for the user."},
-                    "session_id": {"type": "string"},
-                    "finding_kind": {"type": "string", "enum": ["coverage_gap", "new_test_failure", "preexisting_test_failure", "other"]},
-                    "disposition": {"type": "string", "enum": ["side_task", "fixed_now", "existing_side_task", "declined", "blocked"]},
-                    "path": {"type": "string"},
-                    "behavior": {"type": "string"},
-                    "evidence": {"type": "string"},
-                    "reason": {"type": "string"},
-                    "finding_key": {"type": "string"},
-                    "existing_side_task_id": {"type": "string"},
-                    "not_before": {"type": "string",
-                                   "description": "Optional ISO 8601 timestamp: the task sleeps until then and a self-wakeup is booked for that moment."},
-                    "autonomy_mode": {
-                        "type": "string", "enum": ["none", "inspect", "local_write"],
-                        "description": (
-                            "Explicit autonomous eligibility. Default none keeps this a reminder. "
-                            "inspect may gather evidence; local_write may use already-approved local write tools."
-                        ),
-                    },
-                    "max_minutes": {"type": "integer", "minimum": 5, "maximum": 60},
-                    "max_tool_calls": {"type": "integer", "minimum": 3, "maximum": 40},
-                },
-                "required": ["title", "prompt"],
-            },
-        },
-    },
-    {
-        "type": "function",
-        "function": {
-            "name": "list_side_tasks",
-            "description": "List open side-tasks — pending, queued and active — across all sessions.",
-            "parameters": {"type": "object", "properties": {}, "required": []},
-        },
-    },
-    {
-        "type": "function",
-        "function": {
-            "name": "update_side_task",
-            "description": (
-                "Edit an OPEN side-task in place (fix a title, sharpen the prompt, change "
-                "budget/autonomy/not_before) instead of dismiss + flag again — id, "
-                "finding_key and history are kept, and the edit is traced in "
-                "`redigeringer`. Pass only the fields to change. Refused for closed "
-                "(completed/dismissed) tasks and for tasks a run is working on right "
-                "now. Same edit twice is a no-op. Status is NOT editable here."
-            ),
-            "parameters": {
-                "type": "object",
-                "properties": {
-                    "side_task_id": {"type": "string"},
-                    "title": {"type": "string"}, "prompt": {"type": "string"},
-                    "tldr": {"type": "string"}, "path": {"type": "string"},
-                    "behavior": {"type": "string"}, "evidence": {"type": "string"},
-                    "not_before": {"type": "string",
-                                   "description": "ISO timestamp; empty string clears it."},
-                    "autonomy_mode": {"type": "string"},
-                    "max_minutes": {"type": "integer"},
-                    "max_tool_calls": {"type": "integer"},
-                },
-                "required": ["side_task_id"],
-            },
-        },
-    },
-    {
-        "type": "function",
-        "function": {
-            "name": "dismiss_side_task",
-            "description": (
-                "Close a flagged side-task. decision='completed' when it has been done "
-                "and you can say WHAT was done; decision='dismissed' (default) when the "
-                "user said no or it's no longer relevant. Both are REFUSED without their "
-                "reason: completed needs `bevis`, dismissed needs `reason`. A closure that "
-                "carries no justification is what let a MEMORY section keep claiming "
-                "'still open' about work that was already finished. Closed tasks "
-                "disappear from the prompt and from Desk and cannot be reopened."
-            ),
-            "parameters": {
-                "type": "object",
-                "properties": {
-                    "side_task_id": {"type": "string"},
-                    "decision": {"type": "string", "enum": ["completed", "dismissed"],
-                                 "description": "completed = done; dismissed = dropped (default)."},
-                    "bevis": {"type": "string",
-                              "description": "REQUIRED for decision='completed': what was actually done, concretely — commit, file, or measured result."},
-                    "reason": {"type": "string",
-                               "description": "REQUIRED for decision='dismissed': why the task will not be solved."},
-                },
-                "required": ["side_task_id"],
-            },
-        },
-    },
-    {
-        "type": "function",
-        "function": {
-            "name": "activate_side_task",
-            "description": (
-                "Update an open side-task lifecycle. Use running immediately when work "
-                "actually begins; paused, blocked and failed REQUIRE a concrete reason. "
-                "queued releases active ownership. Include session_id and run_id for active work."
-            ),
-            "parameters": {
-                "type": "object",
-                "properties": {"side_task_id": {"type": "string"},
-                               "status": {"type": "string", "enum": ["queued", "activated", "running", "paused", "blocked", "failed"]},
-                               "session_id": {"type": "string"}, "run_id": {"type": "string"},
-                               "reason": {"type": "string", "description": "Required for paused, blocked and failed."}},
-                "required": ["side_task_id"],
-            },
-        },
-    },
-    {
-        "type": "function",
-        "function": {
-            "name": "snooze_side_task",
-            "description": (
-                "Postpone a flagged side-task until a future time: it stays OPEN "
-                "and visible, is marked as sleeping, and a self-wakeup is booked "
-                "for `until` so you are actually reminded. Use for 'not before "
-                "Tuesday', 'after the deploy'. An `activated` task cannot be "
-                "snoozed — queue it first. `until` must be an ISO timestamp in the "
-                "FUTURE. Snoozing is NOT a dismissal: use dismiss_side_task when "
-                "the task will not be solved at all."
-            ),
-            "parameters": {
-                "type": "object",
-                "properties": {
-                    "side_task_id": {"type": "string"},
-                    "until": {"type": "string",
-                              "description": "ISO 8601 timestamp in the future, e.g. 2026-10-20T09:00:00+02:00."},
-                    "reason": {"type": "string",
-                               "description": "Optional: why it is postponed."},
-                },
-                "required": ["side_task_id", "until"],
-            },
-        },
-    },
-    {
-        "type": "function",
-        "function": {
-            "name": "wake_side_task",
-            "description": (
-                "Wake a sleeping side-task BEFORE its time — clears `not_before` "
-                "and cancels the booked wakeup. Use when the reason for the "
-                "postponement no longer holds."
-            ),
-            "parameters": {
-                "type": "object",
-                "properties": {"side_task_id": {"type": "string"},
-                               "reason": {"type": "string"}},
-                "required": ["side_task_id"],
-            },
-        },
-    },
-]
+# Re-exported tool definitions and thin tool executors (extracted under the Boy Scout Rule).
+from core.services.side_task_tools import (  # noqa: E402,F401
+    SIDE_TASK_TOOL_DEFINITIONS,
+    _exec_activate_side_task,
+    _exec_dismiss_side_task,
+    _exec_flag_side_task,
+    _exec_list_side_tasks,
+    _exec_snooze_side_task,
+    _exec_update_side_task,
+    _exec_wake_side_task,
+)
 
 
 

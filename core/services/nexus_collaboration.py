@@ -404,13 +404,17 @@ def _indhold(forslag: dict[str, Any]) -> dict[str, Any]:
     rebuild the dict by hand, which is the shape where one of them silently
     drifts and the hand-over stops matching the submit.
     """
-    return {
+    out = {
         "proposal_id": str(forslag.get("proposal_id") or ""),
         "title": str(forslag.get("title") or ""),
         "prompt": str(forslag.get("prompt") or ""),
         "rationale": str(forslag.get("rationale") or ""),
         "kind": str(forslag.get("kind") or "read_only_task"),
     }
+    room_id = str(forslag.get("room_id") or "").strip()
+    if room_id:
+        out["room_id"] = room_id
+    return out
 
 
 @contextmanager
@@ -845,6 +849,7 @@ def submit_proposal(
     rationale: str = "",
     kind: str = "read_only_task",
     priority: str = "normal",
+    room_id: str = "",
 ) -> dict[str, Any]:
     """An external principal files a proposal. It has NO operational effect.
 
@@ -875,6 +880,15 @@ def submit_proposal(
         return {"status": "error", "code": "INVALID",
                 "error": f"priority skal være en af {INTAKE_PRIORITIES}"}
     principal = str(mandate.get("principal_id") or "")
+    clean_room = str(room_id or "").strip()
+    if clean_room:
+        from core.services import nexus_peer_rooms
+
+        room = nexus_peer_rooms._load_rooms().get(clean_room)
+        if (not isinstance(room, dict)
+                or str(room.get("state") or "active") != "active"
+                or principal not in (room.get("members") or ())):
+            return {"status": "error", "code": "not_found", "error": "no such room"}
     proposal_id = f"nx-{uuid.uuid4().hex[:12]}"
     forslag = {
         "proposal_id": proposal_id,
@@ -883,6 +897,7 @@ def submit_proposal(
         "title": title,
         "prompt": prompt,
         "rationale": str(rationale or ""),
+        "room_id": clean_room,
         "status": "pending",
         "created_at": _now(),
         "resolved_at": "",
@@ -1142,6 +1157,16 @@ def hand_over(proposal_id: str, *, actor: str) -> dict[str, Any]:
                 "side_task_id": str(opgave.get("side_task_id") or ""),
             }
         )
+        if principal.startswith("external:"):
+            forslag["notification_state"] = {
+                "accept": "pending",
+                "accept_message_id": "",
+                "accept_attempts": 0,
+                "outcome": "pending",
+                "outcome_message_id": "",
+                "outcome_attempts": 0,
+                "last_error": "",
+            }
         forslag.setdefault("history", []).append(
             {"at": _now(), "event": "handed_over", "by": str(actor or ""),
              "side_task_id": forslag["side_task_id"]}
@@ -1149,6 +1174,14 @@ def hand_over(proposal_id: str, *, actor: str) -> dict[str, Any]:
         data[str(proposal_id)] = forslag
         _save(data)
     _publish("nexus.proposal_handed_over", forslag)
+    if str(forslag.get("principal_id") or "").startswith("external:"):
+        try:
+            from core.services import nexus_response_gate
+
+            nexus_response_gate.dispatch_proposal_notifications(proposal_id=str(proposal_id))
+        except Exception:  # noqa: BLE001 — persisted notification_state guarantees reconcile retry
+            logger.warning("nexus: accept-melding udskudt til reconcile for %s", proposal_id, exc_info=True)
+    forslag = _load().get(str(proposal_id), forslag)
     return {"status": "ok", "proposal": forslag, "side_task_id": forslag["side_task_id"]}
 
 

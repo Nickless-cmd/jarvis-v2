@@ -60,6 +60,9 @@ MAX_PING_PONG_TURNS = 6
 MAX_REPLY_CHAIN_DEPTH = 12
 LOOP_WINDOW_SECONDS = 300
 
+#: Unforgeable module-private sentinel: only ``post_system_message`` may author ``system:central`` rows.
+_SYSTEM_ORIGIN_TOKEN = object()
+
 
 # ── authorisation & store helpers ────────────────────────────────────────
 def _require_mandate(mandate: dict[str, Any] | None, capability: str) -> tuple[str | None, dict[str, Any] | None]:
@@ -427,12 +430,21 @@ def _deliver_message(
     correlation_id: str,
     auto_reply: bool,
     now: float | None,
+    automatic: bool = False,
+    suppress_notifications: bool = False,
+    _origin_token: object | None = None,
 ) -> dict[str, Any]:
-    principal, err = _require_mandate(mandate, CAP_PEER_SEND)
-    if err:
-        nexus_inbox._publish("nexus.message_refused", {"code": err["code"]})
-        return err
-    assert principal is not None
+    is_system = _origin_token is _SYSTEM_ORIGIN_TOKEN
+    if is_system:
+        principal = nexus_inbox.SYSTEM_PRINCIPAL
+        auto_reply = False
+        automatic = True
+    else:
+        principal, err = _require_mandate(mandate, CAP_PEER_SEND)
+        if err:
+            nexus_inbox._publish("nexus.message_refused", {"code": err["code"]})
+            return err
+        assert principal is not None
 
     if not isinstance(auto_reply, bool):
         return {"status": "error", "code": "invalid_field", "error": "auto_reply must be a boolean"}
@@ -451,6 +463,7 @@ def _deliver_message(
             evidence_refs=evidence_refs,
             idempotency_key=idempotency_key,
             correlation_id=correlation_id,
+            allow_system_type=is_system,
         )
     except nexus_inbox.InboxError as exc:
         nexus_inbox._publish("nexus.message_refused", {"code": exc.code, "principal_id": principal})
@@ -463,6 +476,7 @@ def _deliver_message(
         "recipient_principal": recipient_label,
         "room_id": room_id,
         "auto_reply": auto_reply,
+        "automatic": automatic,
     }
     content = nexus_inbox._content_hash(content_fields)
 
@@ -485,21 +499,22 @@ def _deliver_message(
             duplicate = existing.get("processing_status") not in nexus_inbox.UNFINISHED
             fields["thread_id"] = str(record.get("thread_id") or "")
         else:
-            mine = [m for m in data.values() if isinstance(m, dict) and m.get("sender_principal") == principal]
-            if sum(1 for m in mine if ts - float(m.get("created_at") or 0.0) <= nexus_inbox.RATE_WINDOW_SECONDS) >= nexus_inbox.RATE_LIMIT:
-                nexus_inbox._publish("nexus.message_refused", {"code": "rate_limited", "principal_id": principal})
-                return {
-                    "status": "error",
-                    "code": "rate_limited",
-                    "error": f"at most {nexus_inbox.RATE_LIMIT} messages per {nexus_inbox.RATE_WINDOW_SECONDS // 60} minutes",
-                }
-            if sum(1 for m in mine if m.get("processing_status") in ("pending", *nexus_inbox.UNFINISHED)) >= nexus_inbox.MAX_PENDING:
-                nexus_inbox._publish("nexus.message_refused", {"code": "inbox_full", "principal_id": principal})
-                return {
-                    "status": "error",
-                    "code": "inbox_full",
-                    "error": "too many unprocessed messages",
-                }
+            if not is_system:
+                mine = [m for m in data.values() if isinstance(m, dict) and m.get("sender_principal") == principal]
+                if sum(1 for m in mine if ts - float(m.get("created_at") or 0.0) <= nexus_inbox.RATE_WINDOW_SECONDS) >= nexus_inbox.RATE_LIMIT:
+                    nexus_inbox._publish("nexus.message_refused", {"code": "rate_limited", "principal_id": principal})
+                    return {
+                        "status": "error",
+                        "code": "rate_limited",
+                        "error": f"at most {nexus_inbox.RATE_LIMIT} messages per {nexus_inbox.RATE_WINDOW_SECONDS // 60} minutes",
+                    }
+                if sum(1 for m in mine if m.get("processing_status") in ("pending", *nexus_inbox.UNFINISHED)) >= nexus_inbox.MAX_PENDING:
+                    nexus_inbox._publish("nexus.message_refused", {"code": "inbox_full", "principal_id": principal})
+                    return {
+                        "status": "error",
+                        "code": "inbox_full",
+                        "error": "too many unprocessed messages",
+                    }
 
             parent: dict[str, Any] | None = None
             if fields["reply_to"]:
@@ -571,6 +586,7 @@ def _deliver_message(
                 "model_activation_evidence": "",
                 "notification_event_ids": [],
                 "notification_suppressed_reason": "",
+                "automatic": automatic,
                 "auto_reply": auto_reply,
                 "auto_reply_hops": auto_reply_hops,
                 "reply_depth": reply_depth,
@@ -588,7 +604,7 @@ def _deliver_message(
 
     # Phase 2 (outside lock): write 0600 body file, optional Jarvis inbox registration, webhook emit.
     queued_count = 0
-    if record.get("processing_status") != "pending":
+    if record.get("processing_status") in nexus_inbox.UNFINISHED:
         try:
             body_path, body_bytes = nexus_inbox._write_body(
                 record["message_id"],
@@ -596,6 +612,7 @@ def _deliver_message(
                 fields,
                 recipient=recipient_label,
                 room_id=room_id,
+                automatic=automatic,
             )
         except OSError as exc:
             logger.warning("nexus peer: message %s body could not be written: %s", record["message_id"], type(exc).__name__)
@@ -607,7 +624,7 @@ def _deliver_message(
             }
 
         ok = True
-        if "jarvis" in recipients:
+        if "jarvis" in recipients and not is_system:
             reg = nexus_inbox._register_in_inbox(
                 {**record, "body_path": body_path, "body_bytes": body_bytes},
                 fields,
@@ -616,7 +633,9 @@ def _deliver_message(
 
         event_ids: list[str] = []
         suppressed_reason = ""
-        if ok:
+        if ok and suppress_notifications:
+            suppressed_reason = "system_notification_no_wake"
+        elif ok:
             event_ids, queued_count, suppressed_reason = _emit_notifications(
                 record,
                 recipients,
@@ -666,7 +685,7 @@ def _deliver_message(
             nexus_inbox._save(data)
             record = current
 
-    if record.get("processing_status") != "pending":
+    if record.get("processing_status") in nexus_inbox.UNFINISHED:
         return {
             "status": "error",
             "code": "delivery_failed",
@@ -699,6 +718,8 @@ def _deliver_message(
         "room_id": room_id,
         "reply_to": str(record.get("reply_to") or ""),
         "duplicate": duplicate,
+        "automatic": bool(record.get("automatic", False)),
+        "auto_reply": bool(record.get("auto_reply", False)),
         "processing_status": str(record.get("processing_status") or "pending"),
         "delivery_status": status_axes["delivery_status"],
         "read_status": status_axes["read_status"],
@@ -706,6 +727,69 @@ def _deliver_message(
         "notification_queued": len(record.get("notification_event_ids") or ()),
         "notification_suppressed_reason": str(record.get("notification_suppressed_reason") or ""),
     }
+
+
+def post_system_message(
+    *,
+    recipient_principal: str,
+    summary: str,
+    body: str,
+    idempotency_key: str,
+    room_id: str = "",
+    thread_id: str = "",
+    task_id: str = "",
+    correlation_id: str = "",
+    evidence_refs: list[str] | None = None,
+    now: float | None = None,
+) -> dict[str, Any]:
+    """Internal-only system notification authored by Centralen (``system:central``).
+
+    Never exposed via MCP/gateway and accepts no caller-supplied sender. Targets an active room
+    only when ``room_id`` is explicitly set AND ``recipient_principal`` is a member; otherwise
+    fails closed to ``recipient_principal``'s direct inbox. Suppresses wake webhooks (K5).
+    """
+    target = str(recipient_principal or "").strip()
+    if nx.resolve_external(target) is None:
+        return {"status": "error", "code": "recipient_inactive", "error": f"recipient {target!r} is not active"}
+
+    rid = str(room_id or "").strip()
+    if rid:
+        room = _load_rooms().get(rid)
+        members = list(room.get("members") or []) if isinstance(room, dict) else []
+        if isinstance(room, dict) and str(room.get("state") or "active") == "active" and target in members:
+            recipient_label, recipients, chosen_room = f"room:{rid}", members, rid
+        else:
+            recipient_label, recipients, chosen_room = target, [target], ""
+    else:
+        recipient_label, recipients, chosen_room = target, [target], ""
+
+    clean_summary = str(summary or "").replace("\x00", "").strip()
+    tagged_summary = clean_summary if clean_summary.startswith("[SYSTEM · AUTO]") else f"[SYSTEM · AUTO] {clean_summary}"
+    clean_body = str(body or "").replace("\x00", "")[:nexus_inbox.MAX_BODY]
+    return _deliver_message(
+        None,
+        recipient_label=recipient_label,
+        recipients=recipients,
+        room_id=chosen_room,
+        default_thread_id=thread_id or (f"thr_{chosen_room}" if chosen_room else ""),
+        message_type="system_notice",
+        summary=tagged_summary[:nexus_inbox.MAX_SUMMARY],
+        body=clean_body,
+        priority="normal",
+        thread_id=thread_id,
+        reply_to="",
+        task_id=task_id,
+        run_id="",
+        assignment_id="",
+        evidence_refs=evidence_refs,
+        idempotency_key=idempotency_key,
+        correlation_id=correlation_id,
+        auto_reply=False,
+        now=now,
+        automatic=True,
+        suppress_notifications=True,
+        _origin_token=_SYSTEM_ORIGIN_TOKEN,
+    )
 
 
 # ── Requirement 2: Direct principal-to-principal messaging ───────────────
@@ -802,6 +886,8 @@ def message_status(mandate: dict[str, Any] | None, message_id: str) -> dict[str,
         "sender_proof": nexus_sender_proof.verify_record(record),
         "created_at": record.get("created_at"),
         "correlation_id": str(record.get("correlation_id") or ""),
+        "automatic": bool(record.get("automatic", False)),
+        "auto_reply": bool(record.get("auto_reply", False)),
     }
 
 

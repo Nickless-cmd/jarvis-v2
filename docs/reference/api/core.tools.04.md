@@ -2,6 +2,24 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `core/tools/skill_chain_tool.py`
+_skill_chain tool — Lag #4 sequential skill composition._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_validate_plan_existence` | `(plan)` | Return list of missing skill names (empty list if all exist). | [src](../../../core/tools/skill_chain_tool.py#L32) |
+| function | `_build_combined_instructions` | `(plan)` | Header-format combination — instructions verbatim, step-headers added. | [src](../../../core/tools/skill_chain_tool.py#L37) |
+| function | `_build_note` | `(plan, instructions)` | Build the user-visible note. Warns when over soft cap. | [src](../../../core/tools/skill_chain_tool.py#L57) |
+| function | `_publish_chain_event` | `(*, plan, instructions_length, rationale_provided, status)` | Publish to eventbus. Metadata only — NO rationale text. | [src](../../../core/tools/skill_chain_tool.py#L73) |
+| function | `_exec_skill_chain` | `(args)` | Validate plan, build combined instructions, return. | [src](../../../core/tools/skill_chain_tool.py#L96) |
+
+## `core/tools/skill_dansk_tillaeg.py`
+_Danske udtryksmaader for skills der kun beskriver sig selv paa engelsk._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `dansk_udtryk` | `(skill_navn)` | Den danske udtryks-linje for et skill, eller "" hvis der ingen er. | [src](../../../core/tools/skill_dansk_tillaeg.py#L113) |
+
 ## `core/tools/skill_engine_tools.py`
 _Skill Engine tools — Jarvis skill system._
 
@@ -122,8 +140,8 @@ _`vaelg_flade` — fladebeslutningen, og fladens syntaks._
 | function | `_udled_antal_fra_indhold` | `(opgave, indhold)` | Udled `antal` fra `indhold` når kalderen sendte data men udelod `antal`. | [src](../../../core/tools/surface_tools.py#L188) |
 | function | `_afgoer_udvidet` | `(opgave, *, antal, allerede_vist)` | Afgør én af de 10 udvidede opgaver. Returnerer None for opgaver ejet af `decide_surface`. | [src](../../../core/tools/surface_tools.py#L228) |
 | function | `_fejlgrund` | `(raa)` | Guardens fejldetalje som tekst til modellen — tom når den ikke kan gives. | [src](../../../core/tools/surface_tools.py#L266) |
-| function | `_byg_flade_blok` | `(flade, indhold)` | Byg den færdige `jarvis-ui`-blok af fladens type og modellens data. | [src](../../../core/tools/surface_tools.py#L276) |
-| function | `_exec_vaelg_flade` | `(args)` | Afgør fladen, og byg den når data følger med. Kaster aldrig. | [src](../../../core/tools/surface_tools.py#L324) |
+| function | `_byg_flade_blok` | `(flade, indhold)` | Byg den færdige `jarvis-ui`-blok af fladens type og modellens data. | [src](../../../core/tools/surface_tools.py#L280) |
+| function | `_exec_vaelg_flade` | `(args)` | Afgør fladen, og byg den når data følger med. Kaster aldrig. | [src](../../../core/tools/surface_tools.py#L330) |
 
 ## `core/tools/think_language_tools.py`
 _Værktøj: skift tænke-sprog uden genstart (killswitch, 30/9-2026)._
@@ -464,30 +482,4 @@ _Workspace-memory-fletning + støjfilter._
 |---|---|---|---|---|
 | function | `_is_durable_memory_line` | `(line)` | True if a line looks like a durable fact, not session noise. | [src](../../../core/tools/workspace_capabilities_memory.py#L70) |
 | function | `_merge_workspace_memory_content` | `(*, existing_content, incoming_content)` | — | [src](../../../core/tools/workspace_capabilities_memory.py#L104) |
-
-## `core/tools/workspace_capabilities_results.py`
-_Rene result-formende helpers for workspace-capabilities._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_finalize_capability_result` | `(result)` | — | [src](../../../core/tools/workspace_capabilities_results.py#L18) |
-| function | `_capability_status_family` | `(status)` | — | [src](../../../core/tools/workspace_capabilities_results.py#L36) |
-| function | `_default_capability_detail` | `(*, status, execution_mode)` | — | [src](../../../core/tools/workspace_capabilities_results.py#L52) |
-| function | `_requires_capability_approval` | `(summary)` | — | [src](../../../core/tools/workspace_capabilities_results.py#L68) |
-| function | `_approval_result` | `(summary, *, approved, granted)` | — | [src](../../../core/tools/workspace_capabilities_results.py#L72) |
-| function | `_preview_text` | `(text, limit=…)` | — | [src](../../../core/tools/workspace_capabilities_results.py#L85) |
-| function | `_result_preview` | `(result)` | — | [src](../../../core/tools/workspace_capabilities_results.py#L92) |
-| function | `_content_fingerprint` | `(text)` | — | [src](../../../core/tools/workspace_capabilities_results.py#L106) |
-
-## `core/tools/workspace_capabilities_verdict.py`
-_Approval-verdicts + proposal/execution-content for mutating/sudo exec._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_approved_mutating_exec_verdict` | `(classification)` | — | [src](../../../core/tools/workspace_capabilities_verdict.py#L31) |
-| function | `_approved_sudo_exec_verdict` | `(classification, *, workspace_dir)` | — | [src](../../../core/tools/workspace_capabilities_verdict.py#L76) |
-| function | `_mutating_exec_proposal_content` | `(*, command_text, command_source, classification)` | — | [src](../../../core/tools/workspace_capabilities_verdict.py#L164) |
-| function | `_mutating_exec_execution_content` | `(*, command_text, command_source, classification, exit_code, output_text)` | — | [src](../../../core/tools/workspace_capabilities_verdict.py#L215) |
-| function | `_sudo_exec_execution_content` | `(*, command_text, command_source, classification, exit_code, output_text)` | — | [src](../../../core/tools/workspace_capabilities_verdict.py#L249) |
-| function | `_resolve_target_path_for_sudo_exec` | `(workspace_dir, target)` | — | [src](../../../core/tools/workspace_capabilities_verdict.py#L284) |
 

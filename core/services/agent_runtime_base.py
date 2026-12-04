@@ -248,6 +248,10 @@ def _execute_agent_tool_call(tool_call: dict, *, agent_id: str) -> str:
         arguments = dict(raw_args)
     else:
         arguments = {}
+    # Subagentens model skriver argumenterne selv; `_runtime_*` stemples kun af
+    # runtime nedenfor. Se runtime_argumenter.
+    from core.tools.runtime_argumenter import uden_runtime_noegler
+    arguments = uden_runtime_noegler(arguments)
     if not name:
         return json.dumps({"status": "error", "error": "missing tool name"})
     from core.runtime.db_agent_lease import scope_is_current

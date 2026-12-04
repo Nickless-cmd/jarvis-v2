@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode, type PointerEvent as ReactPointerEvent, type TouchEvent as ReactTouchEvent } from 'react'
 import {
   X, ShieldAlert, CircleAlert, CircleCheck, Bell, Package, RefreshCw,
-  MessageCircle, Flag, ShieldX, Radar, Key, AtSign,
+  MessageCircle, Flag, ShieldX, Radar, Key, AtSign, ChevronRight,
 } from 'lucide-react'
 import { openEventSocket, type ApiConfig } from '../../lib/api'
 import {
@@ -347,47 +347,68 @@ export function NotifikationsFeed({ config, onLuk, onAabnSession, aktivSession, 
   }
 
   /** Én post. Forskellen mellem «venter» og «svar» er om der er noget at
-   *  trykke på — ikke hvilken liste den står i. */
+   *  trykke på — ikke hvilken liste den står i.
+   *
+   *  4/12-2026: formen følger den godkendte reference. Rækken er FLAD —
+   *  ingen kortkant, ingen venstre-stribe, ingen egen baggrund. Det var
+   *  rammen om hver post der gjorde tolv poster til tolv kasser; nu er
+   *  skillelinjen det eneste der adskiller dem, og informationen bærer
+   *  hierarkiet i stedet for rammen.
+   */
   const notifRaekke = (p: Notifikation) => {
     const Ikon = IKON[p.slags] ?? Bell
-    const releasePhase = p.slags === 'release' ? p.data?.phase : undefined
-    const releaseReady = p.slags === 'release' && (!releasePhase || releasePhase === 'ready')
+    const ulæst = notificationAttention([p.id]).unread
+    const release = p.slags === 'release'
+    const fase = release ? p.data?.phase : undefined
+    // «Klar» betyder FÆRDIG. En afsluttet build må ikke vise en 100 %-bar:
+    // en bar der står stille på 100 % ser ud som arbejde der aldrig bliver
+    // færdigt. Baren hører KUN til det der faktisk bygger nu.
+    const bygger = release && fase !== 'ready' && fase !== 'failed'
+    const klar = release && (!fase || fase === 'ready')
+    const pct = Math.max(0, Math.min(100, p.data?.progress ?? 0))
+    const linje = p.tekst && p.tekst !== p.titel ? p.tekst : undefined
     return (
-      <SwipeCard key={p.id} className={`notif-item tone-${p.slags}${p.slags === 'run_done' ? ' er-svar' : ''}${notificationAttention([p.id]).unread ? '' : ' er-laest'}`}
+      <SwipeCard key={p.id}
+        className={`notif-item tone-${p.slags}${p.slags === 'run_done' ? ' er-svar' : ''}${ulæst ? '' : ' er-laest'}`}
         onRead={() => markNotificationsRead([p.id])} onDelete={p.foraeldet ? undefined : () => void afslut(p)}>
         {!p.foraeldet && <button type="button" className="notif-dismiss" aria-label="Fjern notifikation"
                 disabled={travl === p.id} onClick={() => void afslut(p)}><X size={13} /></button>}
-        <div
-          className={`notif-post${p.foraeldet ? ' er-foraeldet' : ''}`}
-          data-testid={`notif-${p.id}`}
-          title={p.tekst || p.titel}
-          role="button"
-          tabIndex={0}
-          onClick={() => aabn(p)}
-          onKeyDown={(e) => { if (e.key === 'Enter') aabn(p) }}
-        >
-          <span className="notif-ikon-ramme"><Ikon size={15} className="notif-ikon" aria-hidden="true" /></span>
-          <span className="notif-titel">{p.titel}</span>
-          <span className="notif-tid">{siden(p.oprettet)}</span>
+        <div className={`notif-post${p.foraeldet ? ' er-foraeldet' : ''}`}
+             data-testid={`notif-${p.id}`} title={p.tekst || p.titel}
+             role="button" tabIndex={0}
+             onClick={() => aabn(p)} onKeyDown={(e) => { if (e.key === 'Enter') aabn(p) }}>
+          {ulæst && <span className="notif-ulast" aria-hidden="true" />}
+          <span className="notif-ikon-ramme"><Ikon size={16} className="notif-ikon" aria-hidden="true" /></span>
+          <span className="notif-indhold">
+            <span className="notif-titel">{p.titel}</span>
+            {linje && <span className="notif-tekst">{linje}</span>}
+          </span>
+          <span className="notif-hoejre">
+            <span className="notif-tid">{bygger ? `${pct} %` : siden(p.oprettet)}</span>
+            {klar && updatesBridge()?.installNow && (
+              <button type="button" className="notif-install" disabled={installerer === p.id}
+                      onClick={(e) => { e.stopPropagation(); void installerRelease(p) }}>
+                {installerer === p.id ? 'Henter…' : 'Installér nu'}
+              </button>
+            )}
+          </span>
         </div>
-        {p.tekst && p.tekst !== p.titel && <p className="notif-tekst">{p.tekst}</p>}
-        {p.slags === 'release' && p.data && <div className="notif-release-status">
-          <div className="notif-release-progress" role="progressbar"
-               aria-label="Build-fremdrift" aria-valuemin={0} aria-valuemax={100}
-               aria-valuenow={Math.max(0, Math.min(100, p.data.progress ?? 0))}>
-            <span style={{ width: `${Math.max(0, Math.min(100, p.data.progress ?? 0))}%` }} />
+        {bygger && (
+          <div className="notif-fremdrift">
+            <div className="notif-release-progress" role="progressbar" aria-label="Build-fremdrift"
+                 aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct}>
+              <span style={{ width: `${pct}%` }} />
+            </div>
+            {p.data?.label && <span className="notif-fase">{p.data.label}</span>}
           </div>
-          <span>{p.data.label}</span>
-          {releasePhase === 'failed' && p.data.workflow_url && <a
-            href={p.data.workflow_url} target="_blank" rel="noreferrer"
-            onClick={(e) => e.stopPropagation()}>Se build</a>}
-        </div>}
-        {releaseReady && updatesBridge()?.installNow && <button type="button"
-          className="notif-install" disabled={installerer === p.id}
-          onClick={() => void installerRelease(p)}>{installerer === p.id ? 'Henter…' : 'Installér nu'}</button>}
-        {p.foraeldet && (
-          <p className="notif-foraeldet">Kunne ikke opdateres — det viste er sidste nyt.</p>
         )}
+        {fase === 'failed' && p.data?.workflow_url && (
+          <div className="notif-fremdrift">
+            <a href={p.data.workflow_url} target="_blank" rel="noreferrer"
+               onClick={(e) => e.stopPropagation()}>Se build</a>
+          </div>
+        )}
+        {p.foraeldet && <p className="notif-foraeldet">Kunne ikke opdateres — det viste er sidste nyt.</p>}
         {p.kan_afgoere && (
           <div className="notif-handlinger">
             <button type="button" disabled={travl === p.id}
@@ -400,31 +421,41 @@ export function NotifikationsFeed({ config, onLuk, onAabnSession, aktivSession, 
     )
   }
 
-  // ÉN liste, nyeste øverst (Bjørn 25/10-2026).
-  //
-  // Før var feedet delt i tre faner: «Venter på dig», «Svar» og «Tidligere».
-  // Opdelingen havde en grund — målt 26/9-2026 druknede 100 åbne `run_done` de
-  // 24 poster der faktisk ventede. Men prisen var at man skulle vælge fane før
-  // man kunne se hvad der var sket, og at «nyeste» betød noget forskelligt i
-  // hver fane. Nu er tiden den eneste akse: én liste, nyeste øverst, og
-  // handlingsknapperne følger posten i stedet for at følge fanen.
-  //
-  // Historikken er flyttet ud til sin egen flade (`NotifikationerPanel`), så
-  // dette er kun det nye — ikke arkivet.
+  // ── Sektioner (4/12-2026) ───────────────────────────────────────────────
+  // Referencen deler ruden i «Opdateringer» og derefter historikken
+  // kronologisk. Sektionen ændrer ikke rækkefølgen — tiden er fortsat den
+  // eneste akse INDE i hver gruppe; den ændrer hvor man læser hen.
   const alle = poster ?? []
   const kortListe = agentKort ?? []
   const tidFor = (iso: string) => new Date(iso).getTime() || 0
-  const elementer: { noegle: string; tid: number; node: ReactNode }[] = [
-    ...alle.map((p) => ({ noegle: `n:${p.id}`, tid: tidFor(p.oprettet), node: notifRaekke(p) })),
+
+  const releasePoster = alle
+    .filter((p) => p.slags === 'release')
+    .sort((a, b) => tidFor(b.oprettet) - tidFor(a.oprettet))
+
+  const oevrige: { noegle: string; tid: number; node: ReactNode }[] = [
+    ...alle.filter((p) => p.slags !== 'release')
+      .map((p) => ({ noegle: `n:${p.id}`, tid: tidFor(p.oprettet), node: notifRaekke(p) })),
     ...kortListe.map((k) => ({
       noegle: `a:${k.ref_kind}:${k.ref_id}`,
       tid: tidFor(k.updated_at || k.created_at),
       node: agentKortRaekke(k),
     })),
-  ]
-  elementer.sort((a, b) => b.tid - a.tid)
-  const synlige = elementer.slice(0, FEED_MAKS)
-  const skjulte = Math.max(0, elementer.length - synlige.length)
+  ].sort((a, b) => b.tid - a.tid)
+
+  const midnat = new Date()
+  midnat.setHours(0, 0, 0, 0)
+  const graense = midnat.getTime()
+
+  // Loftet gaelder HELE ruden, ikke pr. sektion: tolv raekker er hvad der kan
+  // laeses uden at rulle, og opdateringerne staar oeverst og taeller med.
+  const plads = Math.max(0, FEED_MAKS - releasePoster.length)
+  const synligOevrige = oevrige.slice(0, plads)
+  const skjulte = Math.max(0, oevrige.length - synligOevrige.length)
+  const synligIDag = synligOevrige.filter((e) => e.tid >= graense)
+  const synligTidligere = synligOevrige.filter((e) => e.tid < graense)
+  const intetAtVise = releasePoster.length === 0 && oevrige.length === 0
+
   const rydBare = alle.filter((p) => RYD_BARE.has(p.slags) && !p.foraeldet &&
     !notificationAttention([p.id]).unread)
 
@@ -460,52 +491,75 @@ export function NotifikationsFeed({ config, onLuk, onAabnSession, aktivSession, 
         <div className="notif-heading">
           <span>Notifikationer</span>
         </div>
+        {/* «Ryd læste» er en funktion, ikke en titel: den staar som stille
+            tekst, ikke som en knap med ramme. Rammen gjorde headeren tung,
+            og referencen har kun to ikoner til hoejre. */}
         {rydBare.length > 0 && <button type="button" className="notif-clear-read"
           disabled={rydder} onClick={() => void rydPoster(rydBare)}>
           {rydder ? 'Rydder…' : `Ryd læste (${rydBare.length})`}
         </button>}
         <button type="button" className="jobs-close notif-refresh" onClick={() => hent(true)}
                 disabled={opdaterer} aria-label="Opdater notifikationer">
-          <RefreshCw size={14} className={opdaterer ? 'spinning' : ''} />
+          <RefreshCw size={15} className={opdaterer ? 'spinning' : ''} />
         </button>
         <button type="button" className="jobs-close" onClick={onLuk} aria-label="Luk">
-          <X size={14} />
+          <X size={15} />
         </button>
       </div>
 
-      <SettingsActionError message={handlingFejl} />
-      {agentFejl && (
-        <div className="settings-feedback error" role="alert" data-testid="ac-feed-fejl">
-          <p>Agentkortene kunne ikke hentes — listen er ukendt, ikke tom.</p>
-          <button type="button" onClick={() => hentAgenter()}>Prøv igen</button>
-        </div>
-      )}
+      <div className="notif-krop">
+        <SettingsActionError message={handlingFejl} />
+        {agentFejl && (
+          <div className="settings-feedback error" role="alert" data-testid="ac-feed-fejl">
+            <p>Agentkortene kunne ikke hentes — listen er ukendt, ikke tom.</p>
+            <button type="button" onClick={() => hentAgenter()}>Prøv igen</button>
+          </div>
+        )}
 
-      {fejl ? (
-        <div className="settings-feedback error" role="alert">
-          <p>Notifikationerne kunne ikke hentes.</p>
-          <button type="button" onClick={() => hent()}>Prøv igen</button>
-        </div>
-      ) : poster === null ? (
-        <SettingsState status="loading" label="notifikationerne" onRetry={() => {}} />
-      ) : synlige.length === 0 ? (
-        <p className="notif-tom">{agentFejl
-          ? 'Kan ikke bekræfte at intet venter — agentkortene kunne ikke hentes.'
-          : 'Ingen notifikationer — alt er klaret.'}</p>
-      ) : (
-        <ul className="notif-liste">
-          {synlige.map((e) => e.node)}
-        </ul>
-      )}
+        {fejl ? (
+          <div className="settings-feedback error" role="alert">
+            <p>Notifikationerne kunne ikke hentes.</p>
+            <button type="button" onClick={() => hent()}>Prøv igen</button>
+          </div>
+        ) : poster === null ? (
+          <SettingsState status="loading" label="notifikationerne" onRetry={() => {}} />
+        ) : intetAtVise ? (
+          <p className="notif-tom">{agentFejl
+            ? 'Kan ikke bekræfte at intet venter — agentkortene kunne ikke hentes.'
+            : 'Ingen notifikationer — alt er klaret.'}</p>
+        ) : (
+          <>
+            {releasePoster.length > 0 && (
+              <section className="notif-sek">
+                <h3 className="notif-sek-head">Opdateringer</h3>
+                <ul className="notif-liste">{releasePoster.map((p) => notifRaekke(p))}</ul>
+              </section>
+            )}
+            {synligIDag.length > 0 && (
+              <section className="notif-sek">
+                <h3 className="notif-sek-head">I dag</h3>
+                <ul className="notif-liste">{synligIDag.map((e) => e.node)}</ul>
+              </section>
+            )}
+            {synligTidligere.length > 0 && (
+              <section className="notif-sek">
+                <h3 className="notif-sek-head">Tidligere</h3>
+                <ul className="notif-liste">{synligTidligere.map((e) => e.node)}</ul>
+              </section>
+            )}
+          </>
+        )}
+      </div>
 
       {/* Fodenden baerer resten. Uden den ville et feed paa tolv se ud som om
           det VAR alt, og historikken ville vaere usynlig fra netop det sted
           hvor man opdager at man mangler den. */}
       {onSeAlle && (
         <button type="button" className="notif-alle" onClick={onSeAlle}>
-          {skjulte > 0
+          <span>{skjulte > 0
             ? `Se alle notifikationer (${skjulte} ældre)`
-            : 'Se alle notifikationer'}
+            : 'Se alle notifikationer'}</span>
+          <ChevronRight size={14} aria-hidden="true" />
         </button>
       )}
     </div>

@@ -130,3 +130,210 @@
   cursor: pointer;
 }
 .notif-alle:hover { background: var(--bg-3); color: var(--fg-1); border-color: var(--fg-3); }
+
+/* ═══ 1:1-reproduktion af den godkendte reference (4/12-2026) ═══════════════
+   Ruden er delt i «Opdateringer» og en kronologisk historik, rækkerne er
+   FLADE, og hierarkiet bæres af typografi og luft — ikke af rammer.
+
+   Selektorerne er skrevet med højere specificitet end de gamle regler i
+   app.css (`.notif-feed .notif-liste .notif-item` frem for `.notif-item`),
+   så de vinder uanset hvilken rækkefølge de to filer bliver bundlet i.
+   Det er ikke kosmetisk: uden det ville et skift i importrækkefølgen give
+   den gamle kasse-form tilbage uden at nogen test fangede det. */
+
+.notif-feed {
+  display: flex;
+  flex-direction: column;
+  /* Header og fodende skal blive stående naar listen ruller — derfor
+     scroller kun kroppen, ikke ruden. */
+  overflow: hidden;
+  padding: 0;
+  border-radius: var(--radius-lg);
+  background: var(--bg-2);
+  border: 1px solid var(--line);
+  box-shadow: 0 16px 38px rgba(0, 0, 0, .42);
+}
+
+.notif-feed .notif-head {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 14px 16px 10px;
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--fg-1);
+}
+
+.notif-feed .notif-heading { margin-right: auto; }
+
+/* «Ryd læste» er en funktion, ikke en titel: stille tekst, ingen ramme. */
+.notif-feed .notif-clear-read {
+  border: 0;
+  background: none;
+  padding: 0 6px;
+  margin-right: 2px;
+  font-size: 11px;
+  color: var(--fg-3);
+  cursor: pointer;
+}
+.notif-feed .notif-clear-read:hover:not(:disabled) { color: var(--fg-1); background: none; }
+
+.notif-krop {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 0 16px 4px;
+  scrollbar-width: thin;
+  scrollbar-color: var(--scrollbar-thumb) transparent;
+}
+.notif-krop::-webkit-scrollbar { width: 6px; }
+.notif-krop::-webkit-scrollbar-thumb { background: var(--scrollbar-thumb); border-radius: var(--radius-pill); }
+
+/* Sektionsoverskrift — 11px, dæmpet, uden versaler: samme rolle som
+   «Environment» i miljøpanelet, ikke som et badge. */
+.notif-feed .notif-sek-head {
+  margin: 10px 0 2px;
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--fg-3);
+  letter-spacing: 0;
+}
+.notif-feed .notif-sek:first-child .notif-sek-head { margin-top: 4px; }
+
+.notif-feed .notif-liste { gap: 0; }
+
+/* Rækken: flad, uden kant, uden egen baggrund. Skillelinjen er det eneste
+   der adskiller to poster. */
+.notif-feed .notif-liste .notif-item {
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  animation: none;
+}
+.notif-feed .notif-liste .notif-item + .notif-item { border-top: 1px solid var(--line); }
+.notif-feed .notif-liste .notif-item:hover { background: none; }
+
+.notif-feed .notif-swipe-content {
+  padding: 9px 0;
+  background: none;
+}
+.notif-feed .notif-swipe:hover .notif-swipe-content { background: color-mix(in srgb, var(--fg-1) 4%, transparent); }
+.notif-feed .notif-swipe .notif-post { padding-right: 0; }
+
+.notif-feed .notif-post { gap: 11px; align-items: center; }
+
+/* Ikonholderen: diskret flade, moderat afrunding — ikke en farvet cirkel. */
+.notif-feed .notif-ikon-ramme {
+  width: 32px;
+  height: 32px;
+  border-radius: var(--radius-md);
+  color: var(--fg-1);
+  background: var(--bg-3);
+}
+/* Undtagelsen er de toner der BAERER en betydning: en godkendelse der venter
+   og en fejl må ikke se ud som en almindelig hændelse. */
+.notif-feed .notif-item.tone-approval .notif-ikon-ramme,
+.notif-feed .notif-item.tone-question .notif-ikon-ramme { color: var(--warn-fg); }
+.notif-feed .notif-item.tone-run_failed .notif-ikon-ramme,
+.notif-feed .notif-item.tone-membrane_breach .notif-ikon-ramme,
+.notif-feed .notif-item.tone-infra_security .notif-ikon-ramme { color: var(--error-fg); }
+
+.notif-feed .notif-indhold {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.notif-feed .notif-titel {
+  color: var(--fg-1);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.3;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.notif-feed .notif-swipe.er-laest .notif-titel { color: var(--fg-2); font-weight: 500; }
+
+/* Sekundærlinjen ligger nu UNDER titlen i samme kolonne — ikke med et
+   34px-indsnit, der passede til den gamle ramme. */
+.notif-feed .notif-tekst {
+  margin: 0;
+  color: var(--fg-3);
+  font-size: 11.5px;
+  line-height: 1.35;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.notif-feed .notif-hoejre {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 5px;
+}
+.notif-feed .notif-tid { font-size: 11px; color: var(--fg-3); font-variant-numeric: tabular-nums; }
+
+/* Ulæst: en lille accentfarvet prik — ikke en farvet kant. */
+.notif-feed .notif-ulast {
+  flex: none;
+  width: 6px;
+  height: 6px;
+  margin-right: -5px;
+  border-radius: var(--radius-cirkel);
+  background: var(--accent);
+}
+
+.notif-feed .notif-install {
+  margin: 0;
+  padding: 3px 9px;
+  border: 1px solid color-mix(in srgb, var(--accent) 45%, var(--line));
+  border-radius: var(--radius-sm);
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+  color: var(--accent-text);
+  font-size: 11px;
+  cursor: pointer;
+}
+.notif-feed .notif-install:hover:not(:disabled) { background: color-mix(in srgb, var(--accent) 24%, transparent); }
+.notif-feed .notif-install:disabled { opacity: .55; cursor: default; }
+
+/* Fremdrift hører KUN til det der bygger nu. Baren ligger under rækken og
+   flugter med teksten, ikke med ikonet. */
+.notif-feed .notif-fremdrift { padding: 0 0 9px 43px; display: flex; flex-direction: column; gap: 4px; }
+.notif-feed .notif-fremdrift .notif-release-progress { height: 4px; border-radius: var(--radius-pill); background: var(--bg-4); }
+.notif-feed .notif-fremdrift .notif-release-progress > span { background: var(--accent); }
+.notif-feed .notif-fase { font-size: 11px; color: var(--fg-3); }
+.notif-feed .notif-fremdrift a { font-size: 11px; color: var(--accent-text); }
+
+/* Handlingsknapper og fejltekst følger rækkens indholdskolonne. */
+.notif-feed .notif-handlinger { margin: 7px 0 0 43px; }
+.notif-feed .notif-foraeldet { margin: 5px 0 0 43px; }
+.notif-feed .notif-ikon-ramme .notif-ikon { flex: none; }
+
+/* Fodenden: én enkel række med chevron til højre — ikke en knap med ramme. */
+.notif-feed .notif-alle {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  margin: 0;
+  padding: 11px 16px;
+  border: 0;
+  border-top: 1px solid var(--line);
+  border-radius: 0;
+  background: none;
+  color: var(--fg-2);
+  font-size: 12.5px;
+  cursor: pointer;
+}
+.notif-feed .notif-alle:hover { background: color-mix(in srgb, var(--fg-1) 4%, transparent); color: var(--fg-1); }

@@ -178,7 +178,7 @@
 .jobs-panel .sop-top { align-items: center; gap: 6px; }
 .jobs-panel .sop-status {
   font-size: 10.5px; line-height: 1.5; letter-spacing: 0; text-transform: none;
-  padding: 0 6px; border: 0; border-radius: 999px;
+  padding: 0 6px; border: 0; border-radius: var(--radius-pill);
   background: var(--bg-4); color: var(--fg-3);
 }
 .jobs-panel .sop-running .sop-status,

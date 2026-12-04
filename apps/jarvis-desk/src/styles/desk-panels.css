@@ -538,6 +538,16 @@ body.desk-resizing-row { cursor: row-resize !important; user-select: none !impor
   background: #3b82f6;
 }
 
+/* Raekke-ikonerne i miljoe-oversigten er hvide som headerens (Bjoern
+   4/12-2026: «iconerne i environment panelet skal osse vaere hvide som i
+   header»). Pilene i sektions-toggle beholder deres daempede farve — de er
+   affordance, ikke indhold, og en hvid pil ville traekke blikket vaek fra
+   den raekke den sidder paa. */
+.miljoe .miljoe-row-icon,
+.miljoe .miljoe-icon-btn {
+  color: var(--fg-1);
+}
+
 /* Sektion-toggle (Context / Connectors / Outputs) */
 .miljoe-sec-toggle {
   display: flex;
@@ -861,7 +871,7 @@ body.desk-resizing-row { cursor: row-resize !important; user-select: none !impor
   font-size: 10.5px;
   line-height: 1.5;
   padding: 0 6px;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: var(--bg-3);
   color: var(--fg-3);
   white-space: nowrap;

@@ -647,6 +647,17 @@ function ProjektOverskrift({ navn, sti, rod, sessioner, aaben, onToggle }: {
   return (
     <div className="sidebar-label sidebar-projekt">
       <span className="sidebar-projekt-navn">{navn}</span>
+      {/* Fold-pilen staar LIGE EFTER projektnavnet (Bjoern 4/12-2026: «efter
+          projekt navnet skal fold pilen vaere lige efter projektnavnet og ikk
+          ude til hoejre»). Foer laa den sidst i raekken, hvor «⋮»-menuens
+          `margin-left: auto` skubbede den helt ud til hoejre kant — den hoerte
+          ikke til navnet mere, men til raekkens hoejre ende. */}
+      <button type="button" className="sidebar-projekt-fold" aria-expanded={aaben}
+              aria-label={aaben ? `Fold ${navn} sammen` : `Fold ${navn} ud`}
+              title={aaben ? 'Fold sammen' : 'Fold ud'}
+              onClick={onToggle}>
+        <ChevronRight size={13} />
+      </button>
       {sti && (
         <>
           <span className="sidebar-projekt-prik" aria-hidden="true">·</span>
@@ -679,12 +690,6 @@ function ProjektOverskrift({ navn, sti, rod, sessioner, aaben, onToggle }: {
           projekt»). Den er en rigtig knap med aria-expanded, ikke et ikon:
           det er den eneste vej til at folde, så den skal kunne rammes med
           tastatur og læses af skærmlæser. */}
-      <button type="button" className="sidebar-projekt-fold" aria-expanded={aaben}
-              aria-label={aaben ? `Fold ${navn} sammen` : `Fold ${navn} ud`}
-              title={aaben ? 'Fold sammen' : 'Fold ud'}
-              onClick={onToggle}>
-        <ChevronRight size={13} />
-      </button>
     </div>
   )
 }

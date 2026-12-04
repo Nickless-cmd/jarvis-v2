@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 11090/20116 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 11148/20229 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -8,7 +8,7 @@ Generated from source. 11090/20116 functions/methods documented (55%). The list 
 |---|---|---|---|
 | `apps.api.jarvis_api` | 64 | 76 | 84% |
 | `apps.api.jarvis_api.middleware` | 15 | 26 | 57% |
-| `apps.api.jarvis_api.routes` | 780 | 1105 | 70% |
+| `apps.api.jarvis_api.routes` | 784 | 1109 | 70% |
 | `apps.api.jarvis_api.schemas` | 0 | 0 | 0% |
 | `apps.central_cli.central_cli` | 70 | 172 | 40% |
 | `apps.desktop` | 6 | 7 | 85% |
@@ -21,14 +21,14 @@ Generated from source. 11090/20116 functions/methods documented (55%). The list 
 | `core.cli` | 0 | 72 | 0% |
 | `core.coding_lane` | 9 | 10 | 90% |
 | `core.context` | 77 | 105 | 73% |
-| `core.costing` | 6 | 8 | 75% |
+| `core.costing` | 15 | 26 | 57% |
 | `core.desktop` | 26 | 35 | 74% |
 | `core.eventbus` | 25 | 43 | 58% |
 | `core.identity` | 85 | 175 | 48% |
 | `core.memory` | 55 | 142 | 38% |
 | `core.plugins` | 6 | 9 | 66% |
-| `core.runtime` | 953 | 1685 | 56% |
-| `core.services` | 7473 | 13707 | 54% |
+| `core.runtime` | 954 | 1686 | 56% |
+| `core.services` | 7498 | 13762 | 54% |
 | `core.services.decision_triggers` | 3 | 6 | 50% |
 | `core.services.nexus_events` | 43 | 88 | 48% |
 | `core.services.prompt_sections` | 152 | 235 | 64% |
@@ -36,7 +36,7 @@ Generated from source. 11090/20116 functions/methods documented (55%). The list 
 | `core.services.visible_runs_sections` | 29 | 45 | 64% |
 | `core.skills` | 0 | 0 | 0% |
 | `core.skills.voice` | 39 | 49 | 79% |
-| `core.tools` | 674 | 1276 | 52% |
+| `core.tools` | 693 | 1311 | 52% |
 | `core.tools.agent_dispatch_tool` | 0 | 1 | 0% |
 | `core.tools.claude_dispatch` | 10 | 37 | 27% |
 | `core.undo` | 2 | 18 | 11% |
@@ -46,7 +46,7 @@ Generated from source. 11090/20116 functions/methods documented (55%). The list 
 | `scripts.diagnostics` | 1 | 7 | 14% |
 | `scripts.pipelines` | 64 | 83 | 77% |
 
-## Undocumented public functions (2753)
+## Undocumented public functions (2770)
 
 - `apps/api/jarvis_api/app.py` :: `create_app` (L239)
 - `apps/api/jarvis_api/mcp_server.py` :: `CapabilityGate.on_call_tool` (L1130)
@@ -402,12 +402,12 @@ Generated from source. 11090/20116 functions/methods documented (55%). The list 
 - `core/plugins/base_plugin.py` :: `get_status` (L110)
 - `core/runtime/bootstrap.py` :: `ensure_runtime_dirs` (L32)
 - `core/runtime/bootstrap.py` :: `ensure_settings_file` (L38)
-- `core/runtime/db_agent_approvals.py` :: `audit_trail` (L481)
+- `core/runtime/db_agent_approvals.py` :: `audit_trail` (L563)
 - `core/runtime/db_agent_approvals.py` :: `ensure_approval_tables` (L46)
-- `core/runtime/db_agent_approvals.py` :: `get` (L152)
-- `core/runtime/db_agent_approvals.py` :: `get_for_owner` (L156)
-- `core/runtime/db_agent_approvals.py` :: `parked_checkpoint` (L513)
-- `core/runtime/db_agent_approvals.py` :: `unannounced_pending` (L452)
+- `core/runtime/db_agent_approvals.py` :: `get` (L166)
+- `core/runtime/db_agent_approvals.py` :: `get_for_owner` (L170)
+- `core/runtime/db_agent_approvals.py` :: `parked_checkpoint` (L595)
+- `core/runtime/db_agent_approvals.py` :: `unannounced_pending` (L534)
 - `core/runtime/db_agent_artifacts.py` :: `artifact_ref` (L139)
 - `core/runtime/db_agent_artifacts.py` :: `ensure_artifact_tables` (L47)
 - `core/runtime/db_agent_artifacts.py` :: `get_artifact_record` (L134)
@@ -778,6 +778,7 @@ Generated from source. 11090/20116 functions/methods documented (55%). The list 
 - `core/services/agent_contract_projection.py` :: `followup` (L596)
 - `core/services/agent_contract_projection.py` :: `mark_read` (L512)
 - `core/services/agent_contract_service.py` :: `list_approvals` (L991)
+- `core/services/agent_integration_policy.py` :: `capability` (L55)
 - `core/services/agent_loop_core.py` :: `LoopIO.after_round` (L790)
 - `core/services/agent_loop_core.py` :: `LoopIO.after_tool` (L788)
 - `core/services/agent_loop_core.py` :: `LoopIO.model` (L783)
@@ -1333,6 +1334,7 @@ Generated from source. 11090/20116 functions/methods documented (55%). The list 
 - `core/services/finitude_runtime.py` :: `note_context_compaction` (L155)
 - `core/services/finitude_runtime.py` :: `record_visible_model_transition` (L82)
 - `core/services/finitude_runtime.py` :: `run_finitude_ritual` (L213)
+- `core/services/flade_adoption.py` :: `noter_widget` (L158)
 - `core/services/flade_deferred_turn.py` :: `DeferredTurnAddress.public` (L24)
 - `core/services/flow_state_detection.py` :: `build_flow_state_surface` (L37)
 - `core/services/flow_state_detection.py` :: `get_flow_state` (L33)
@@ -1368,6 +1370,11 @@ Generated from source. 11090/20116 functions/methods documented (55%). The list 
 - `core/services/google_connector.py` :: `sheets_read` (L481)
 - `core/services/google_connector.py` :: `slides_read` (L509)
 - `core/services/google_login.py` :: `is_login_state` (L70)
+- `core/services/governance_policy.py` :: `emergency_stop` (L60)
+- `core/services/governance_policy.py` :: `get` (L31)
+- `core/services/governance_policy.py` :: `intake_allowed` (L47)
+- `core/services/governance_policy.py` :: `policy_integration_enabled` (L56)
+- `core/services/governance_policy.py` :: `resume` (L68)
 - `core/services/gratitude_tracker.py` :: `build_gratitude_surface` (L59)
 - `core/services/gratitude_tracker.py` :: `detect_gratitude_from_interaction` (L44)
 - `core/services/gratitude_tracker.py` :: `track_gratitude` (L20)
@@ -1497,6 +1504,10 @@ Generated from source. 11090/20116 functions/methods documented (55%). The list 
 - `core/services/meaning_significance_signal_tracking.py` :: `build_runtime_meaning_significance_signal_surface` (L69)
 - `core/services/meaning_significance_signal_tracking.py` :: `refresh_runtime_meaning_significance_signal_statuses` (L65)
 - `core/services/meaning_significance_signal_tracking.py` :: `track_runtime_meaning_significance_signals_for_visible_turn` (L39)
+- `core/services/media_artifact.py` :: `generated_dir` (L53)
+- `core/services/media_artifact.py` :: `safe_filename` (L58)
+- `core/services/media_artifact.py` :: `visibility_warning` (L380)
+- `core/services/media_artifact.py` :: `write_sidecar` (L239)
 - `core/services/media_observation.py` :: `build_media_observation_surface` (L590)
 - `core/services/memory_breathing.py` :: `build_memory_breathing_surface` (L114)
 - `core/services/memory_decay_daemon.py` :: `build_memory_decay_surface` (L146)
@@ -2188,9 +2199,10 @@ Generated from source. 11090/20116 functions/methods documented (55%). The list 
 - `core/services/short_ttl_cache.py` :: `ShortTTLCache.get_or_compute` (L32)
 - `core/services/short_ttl_cache.py` :: `ShortTTLCache.invalidate` (L56)
 - `core/services/shutdown_window_daemon.py` :: `build_shutdown_window_surface` (L168)
-- `core/services/side_tasks.py` :: `get` (L856)
-- `core/services/side_tasks.py` :: `list_pending` (L576)
-- `core/services/side_tasks.py` :: `mark_autonomy_exhausted_reported` (L844)
+- `core/services/side_tasks.py` :: `content_hash` (L340)
+- `core/services/side_tasks.py` :: `get` (L995)
+- `core/services/side_tasks.py` :: `list_pending` (L713)
+- `core/services/side_tasks.py` :: `mark_autonomy_exhausted_reported` (L983)
 - `core/services/signal_decay_daemon.py` :: `build_signal_decay_surface` (L98)
 - `core/services/signal_decay_daemon.py` :: `get_signal_decay_stats` (L91)
 - `core/services/signal_noise_guard.py` :: `build_bounded_hypothesis_text` (L185)
@@ -2391,6 +2403,11 @@ Generated from source. 11090/20116 functions/methods documented (55%). The list 
 - `core/services/user_understanding_signal_tracking.py` :: `track_runtime_user_understanding_signals_for_visible_turn` (L33)
 - `core/services/value_formation.py` :: `build_formed_values_surface` (L60)
 - `core/services/value_formation.py` :: `track_value_from_experience` (L12)
+- `core/services/veo_job_store.py` :: `create_job` (L121)
+- `core/services/veo_job_store.py` :: `get_job` (L196)
+- `core/services/veo_job_store.py` :: `get_job_by_idempotency_key` (L205)
+- `core/services/veo_job_store.py` :: `list_jobs` (L286)
+- `core/services/veo_job_store.py` :: `update_job` (L215)
 - `core/services/visible_content_phases.py` :: `ContentPhaseStream.feed` (L25)
 - `core/services/visible_content_phases.py` :: `ContentPhaseStream.flush` (L64)
 - `core/services/visible_content_phases.py` :: `WorkContentProjection.add_text` (L130)
@@ -2434,16 +2451,16 @@ Generated from source. 11090/20116 functions/methods documented (55%). The list 
 - `core/services/visible_runs.py` :: `VisibleRunController.cancel` (L687)
 - `core/services/visible_runs.py` :: `VisibleRunController.clear_stream` (L684)
 - `core/services/visible_runs.py` :: `VisibleRunController.is_cancelled` (L694)
-- `core/services/visible_runs.py` :: `cancel_visible_run` (L7445)
-- `core/services/visible_runs.py` :: `get_active_visible_run` (L7470)
-- `core/services/visible_runs.py` :: `get_last_visible_capability_use` (L7508)
-- `core/services/visible_runs.py` :: `get_last_visible_run_outcome` (L7504)
-- `core/services/visible_runs.py` :: `get_visible_run_controller` (L7441)
-- `core/services/visible_runs.py` :: `register_visible_run` (L7403)
-- `core/services/visible_runs.py` :: `set_last_visible_capability_use` (L7525)
-- `core/services/visible_runs.py` :: `unregister_visible_run` (L7456)
+- `core/services/visible_runs.py` :: `cancel_visible_run` (L7443)
+- `core/services/visible_runs.py` :: `get_active_visible_run` (L7468)
+- `core/services/visible_runs.py` :: `get_last_visible_capability_use` (L7506)
+- `core/services/visible_runs.py` :: `get_last_visible_run_outcome` (L7502)
+- `core/services/visible_runs.py` :: `get_visible_run_controller` (L7439)
+- `core/services/visible_runs.py` :: `register_visible_run` (L7401)
+- `core/services/visible_runs.py` :: `set_last_visible_capability_use` (L7523)
+- `core/services/visible_runs.py` :: `unregister_visible_run` (L7454)
 - `core/services/visible_runs_learning_signals.py` :: `record_visible_run_learning_signals` (L53)
-- `core/services/visible_runs_outcomes.py` :: `set_last_visible_run_outcome` (L792)
+- `core/services/visible_runs_outcomes.py` :: `set_last_visible_run_outcome` (L800)
 - `core/services/visible_runs_sections/approval_wait.py` :: `unregister_live_approval` (L113)
 - `core/services/visible_stream_gate.py` :: `enter_visible_stream` (L38)
 - `core/services/visible_stream_gate.py` :: `exit_visible_stream` (L44)
@@ -2556,11 +2573,11 @@ Generated from source. 11090/20116 functions/methods documented (55%). The list 
 - `core/tools/tool_definition_v2.py` :: `all_definitions` (L226)
 - `core/tools/tool_schema_contract.py` :: `Brud.haard` (L72)
 - `core/tools/tool_schema_contract.py` :: `haarde` (L177)
-- `core/tools/tool_scoping.py` :: `reset_local_exec` (L682)
-- `core/tools/tool_scoping.py` :: `reset_tool_scope` (L660)
-- `core/tools/tool_scoping.py` :: `set_local_exec` (L678)
-- `core/tools/tool_scoping.py` :: `set_tool_scope` (L656)
-- `core/tools/tool_scoping.py` :: `tool_scope` (L687)
+- `core/tools/tool_scoping.py` :: `reset_local_exec` (L690)
+- `core/tools/tool_scoping.py` :: `reset_tool_scope` (L668)
+- `core/tools/tool_scoping.py` :: `set_local_exec` (L686)
+- `core/tools/tool_scoping.py` :: `set_tool_scope` (L664)
+- `core/tools/tool_scoping.py` :: `tool_scope` (L695)
 - `core/tools/wake_word_tool.py` :: `wake_word_status` (L217)
 - `core/tools/workspace_capabilities.py` :: `classify_workspace_execution_mode` (L1870)
 - `core/tools/workspace_capabilities.py` :: `get_capability_invocation_truth` (L555)

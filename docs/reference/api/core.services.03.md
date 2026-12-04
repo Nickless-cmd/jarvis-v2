@@ -2,6 +2,25 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `core/services/anthropic_sse_emitter.py`
+_Anthropic Messages API SSE state machine._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| class | `AnthropicSSEEmitter` | `` | Stateful emitter for one streamed message. | [src](../../../core/services/anthropic_sse_emitter.py#L13) |
+| method | `AnthropicSSEEmitter.__init__` | `(self, *, message_id, model)` | — | [src](../../../core/services/anthropic_sse_emitter.py#L25) |
+| method | `AnthropicSSEEmitter._format` | `(event, data)` | — | [src](../../../core/services/anthropic_sse_emitter.py#L35) |
+| method | `AnthropicSSEEmitter.begin_message` | `(self)` | — | [src](../../../core/services/anthropic_sse_emitter.py#L38) |
+| method | `AnthropicSSEEmitter._close_open_block` | `(self)` | — | [src](../../../core/services/anthropic_sse_emitter.py#L56) |
+| method | `AnthropicSSEEmitter._open_text_block` | `(self)` | — | [src](../../../core/services/anthropic_sse_emitter.py#L67) |
+| method | `AnthropicSSEEmitter.text_delta` | `(self, text)` | — | [src](../../../core/services/anthropic_sse_emitter.py#L78) |
+| method | `AnthropicSSEEmitter.tool_use_start` | `(self, tool_call_id, name)` | — | [src](../../../core/services/anthropic_sse_emitter.py#L90) |
+| method | `AnthropicSSEEmitter.tool_use_input_delta` | `(self, partial_json)` | — | [src](../../../core/services/anthropic_sse_emitter.py#L107) |
+| method | `AnthropicSSEEmitter.tool_result_block` | `(self, *, tool_use_id, status, content, is_error=…)` | Emit et første-klasses tool_result som content-blok (kanonisk wire-form). | [src](../../../core/services/anthropic_sse_emitter.py#L116) |
+| method | `AnthropicSSEEmitter.end_message` | `(self, *, stop_reason, output_tokens=…)` | — | [src](../../../core/services/anthropic_sse_emitter.py#L137) |
+| method | `AnthropicSSEEmitter.ping` | `(self)` | — | [src](../../../core/services/anthropic_sse_emitter.py#L149) |
+| method | `AnthropicSSEEmitter.error` | `(self, message)` | Emit a graceful error: close any open block, emit error stop. | [src](../../../core/services/anthropic_sse_emitter.py#L152) |
+
 ## `core/services/anthropic_translator.py`
 _Translate between Anthropic Messages API format and Ollama /api/chat format._
 
@@ -602,13 +621,4 @@ _Lease and dispatch one explicitly autonomous side task while Jarvis is idle._
 | function | `_directive` | `(task)` | — | [src](../../../core/services/autonomous_side_task_dispatcher.py#L209) |
 | function | `_report_exhausted` | `()` | — | [src](../../../core/services/autonomous_side_task_dispatcher.py#L229) |
 | function | `dispatch_one` | `()` | Start at most one task.  Every uncertain precondition means no start. | [src](../../../core/services/autonomous_side_task_dispatcher.py#L250) |
-
-## `core/services/autonomous_stream_run.py`
-_PENSIONERET — den autonome startvej er `visible_autonomous_run.start_autonomous_run`._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_trust_for_session` | `(session_id)` | Samtalens tilladelses-niveau — fail-closed til `ask`. | [src](../../../core/services/autonomous_stream_run.py#L27) |
-| function | `_trust_for_autonomous` | `(session_id)` | Arv for et AUTONOMT run — en silo låner ejerens niveau (9/11-2026). | [src](../../../core/services/autonomous_stream_run.py#L43) |
-| function | `start_autonomous_stream_run` | `(message, *, session_id, origin=…, task_id=…, permission_session=…)` | Start autonomous work and relay its v2 frames through ``run_event_log``. | [src](../../../core/services/autonomous_stream_run.py#L60) |
 

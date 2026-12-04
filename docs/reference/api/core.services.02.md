@@ -2,6 +2,20 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `core/services/agent_observation_compressor.py`
+_Agent observation compressor — Mastra-style intra-session compression._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_now_iso` | `()` | — | [src](../../../core/services/agent_observation_compressor.py#L63) |
+| function | `compress_agent_run` | `(*, agent_id, role, goal, raw_output, proposer=…, user_id=…)` | Run cheap-lane LLM summarisation, store as agent_observation. | [src](../../../core/services/agent_observation_compressor.py#L67) |
+| function | `list_agent_observations` | `(*, role=…, agent_id=…, days_back=…, limit=…)` | — | [src](../../../core/services/agent_observation_compressor.py#L137) |
+| function | `get_agent_observation` | `(obs_id)` | — | [src](../../../core/services/agent_observation_compressor.py#L179) |
+| function | `mark_stale_observations` | `(*, days=…)` | Mark records older than N days as stale (for decay tracking). | [src](../../../core/services/agent_observation_compressor.py#L198) |
+| function | `_exec_compress_agent_run` | `(args)` | — | [src](../../../core/services/agent_observation_compressor.py#L230) |
+| function | `_exec_list_agent_observations` | `(args)` | — | [src](../../../core/services/agent_observation_compressor.py#L240) |
+| function | `_exec_get_agent_observation` | `(args)` | — | [src](../../../core/services/agent_observation_compressor.py#L255) |
+
 ## `core/services/agent_outcomes_log.py`
 _Agent Outcomes Log — persists solo-agent task completions to AGENT_OUTCOMES.md._
 
@@ -654,23 +668,4 @@ _Build Jarvis identity prefix from a workspace directory._
 | function | `_signature` | `(workspace_dir)` | — | [src](../../../core/services/anthropic_identity.py#L20) |
 | function | `build_identity_prefix` | `(workspace_dir)` | Return concatenated identity files for this workspace, or empty string. | [src](../../../core/services/anthropic_identity.py#L32) |
 | function | `invalidate_cache` | `()` | — | [src](../../../core/services/anthropic_identity.py#L62) |
-
-## `core/services/anthropic_sse_emitter.py`
-_Anthropic Messages API SSE state machine._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| class | `AnthropicSSEEmitter` | `` | Stateful emitter for one streamed message. | [src](../../../core/services/anthropic_sse_emitter.py#L13) |
-| method | `AnthropicSSEEmitter.__init__` | `(self, *, message_id, model)` | — | [src](../../../core/services/anthropic_sse_emitter.py#L25) |
-| method | `AnthropicSSEEmitter._format` | `(event, data)` | — | [src](../../../core/services/anthropic_sse_emitter.py#L35) |
-| method | `AnthropicSSEEmitter.begin_message` | `(self)` | — | [src](../../../core/services/anthropic_sse_emitter.py#L38) |
-| method | `AnthropicSSEEmitter._close_open_block` | `(self)` | — | [src](../../../core/services/anthropic_sse_emitter.py#L56) |
-| method | `AnthropicSSEEmitter._open_text_block` | `(self)` | — | [src](../../../core/services/anthropic_sse_emitter.py#L67) |
-| method | `AnthropicSSEEmitter.text_delta` | `(self, text)` | — | [src](../../../core/services/anthropic_sse_emitter.py#L78) |
-| method | `AnthropicSSEEmitter.tool_use_start` | `(self, tool_call_id, name)` | — | [src](../../../core/services/anthropic_sse_emitter.py#L90) |
-| method | `AnthropicSSEEmitter.tool_use_input_delta` | `(self, partial_json)` | — | [src](../../../core/services/anthropic_sse_emitter.py#L107) |
-| method | `AnthropicSSEEmitter.tool_result_block` | `(self, *, tool_use_id, status, content, is_error=…)` | Emit et første-klasses tool_result som content-blok (kanonisk wire-form). | [src](../../../core/services/anthropic_sse_emitter.py#L116) |
-| method | `AnthropicSSEEmitter.end_message` | `(self, *, stop_reason, output_tokens=…)` | — | [src](../../../core/services/anthropic_sse_emitter.py#L137) |
-| method | `AnthropicSSEEmitter.ping` | `(self)` | — | [src](../../../core/services/anthropic_sse_emitter.py#L149) |
-| method | `AnthropicSSEEmitter.error` | `(self, message)` | Emit a graceful error: close any open block, emit error stop. | [src](../../../core/services/anthropic_sse_emitter.py#L152) |
 

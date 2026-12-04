@@ -285,6 +285,17 @@ _Living Mind surface routes — daemon state endpoints for the Living Mind MC ta
 | function | `mc_layer_tensions` | `()` | Return active inter-layer tensions — signals pulling in opposite directions. | [src](../../../apps/api/jarvis_api/routes/mission_control_living_mind.py#L226) |
 | function | `mc_dream_motifs` | `()` | Return dream motif clustering state and last run info. | [src](../../../apps/api/jarvis_api/routes/mission_control_living_mind.py#L233) |
 
+## `apps/api/jarvis_api/routes/mission_control_media.py`
+_Mission Control routes: media-tool-laget, model-discovery, Veo-jobs og videobudget._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| class | `VideoBudgetPolicyUpdate` | `` | — | [src](../../../apps/api/jarvis_api/routes/mission_control_media.py#L25) |
+| function | `mc_media_overview` | `(include_live_discovery=…, limit=…)` | Samlet Mission Control-visning af billed-/videoværktøjer, adgangsveje, jobs og videobudget. | [src](../../../apps/api/jarvis_api/routes/mission_control_media.py#L32) |
+| function | `mc_video_budget` | `(limit=…)` | Detaljeret videobudget-ledger til Mission Control. | [src](../../../apps/api/jarvis_api/routes/mission_control_media.py#L88) |
+| function | `mc_video_budget_update_policy` | `(body)` | Opdatér ejerens videobudget-politik (aldrig auto top-up). | [src](../../../apps/api/jarvis_api/routes/mission_control_media.py#L94) |
+| function | `mc_veo_jobs` | `(limit=…, status=…)` | List persisterede Veo-videojobs med status, fejl, reservation og artifact-lineage. | [src](../../../apps/api/jarvis_api/routes/mission_control_media.py#L107) |
+
 ## `apps/api/jarvis_api/routes/mission_control_runs_ops.py`
 _Mission Control routes: runs, overview, events, costs, approvals, memory-pipeline, autonomy, initiatives, operations_
 

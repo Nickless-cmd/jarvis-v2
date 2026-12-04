@@ -1,6 +1,6 @@
 # Codebase API reference
 
-Generated per-package reference for `core/`+`apps/`+`scripts/`. 20116 functions/methods, 55% with docstrings. Undocumented public functions: see [`DOCSTRING_COVERAGE.md`](../DOCSTRING_COVERAGE.md).
+Generated per-package reference for `core/`+`apps/`+`scripts/`. 20229 functions/methods, 55% with docstrings. Undocumented public functions: see [`DOCSTRING_COVERAGE.md`](../DOCSTRING_COVERAGE.md).
 
 **Convention (code ↔ doc):** a module `<pkg>/<mod>.py` is documented on the page for its package (`docs/reference/api/<dotted pkg>[.chunk].md`), section `## \`<pkg>/<mod>.py\``. Each entry links back to the source at `file#Lline`.
 
@@ -34,40 +34,40 @@ Generated per-package reference for `core/`+`apps/`+`scripts/`. 20116 functions/
 - [`core.runtime.02`](core.runtime.02.md) — `db_composer_choice` … `db_runtime_initiatives`
 - [`core.runtime.03`](core.runtime.03.md) — `db_runtime_misc` … `session_ledger_crypto`
 - [`core.runtime.04`](core.runtime.04.md) — `settings` … `ws_auth`
-- [`core.services.01`](core.services.01.md) — `__init__` … `agent_observation_compressor`
-- [`core.services.02`](core.services.02.md) — `agent_outcomes_log` … `anthropic_sse_emitter`
-- [`core.services.03`](core.services.03.md) — `anthropic_translator` … `autonomous_stream_run`
-- [`core.services.04`](core.services.04.md) — `autonomous_supervisor` … `candidate_review_digest`
-- [`core.services.05`](core.services.05.md) — `candidate_tracking` … `central_error_envelope`
-- [`core.services.06`](core.services.06.md) — `central_excess` … `central_oneiric_sampler`
-- [`core.services.07`](core.services.07.md) — `central_oracle` … `central_tone`
-- [`core.services.08`](core.services.08.md) — `central_tool_infra_surface` … `cheap_provider_runtime_streaming`
-- [`core.services.09`](core.services.09.md) — `child_authority` … `conflict_prompt_service`
-- [`core.services.10`](core.services.10.md) — `conflict_resolution` … `cross_user_share_guard`
-- [`core.services.11`](core.services.11.md) — `curiosity_budget` … `delta_trace`
-- [`core.services.12`](core.services.12.md) — `desire_daemon` … `dream_influence_proposal_tracking`
-- [`core.services.13`](core.services.13.md) — `dream_influence_runtime` … `executive_contradiction_signal_tracking`
-- [`core.services.14`](core.services.14.md) — `existential_drift` … `gate_kernel`
-- [`core.services.15`](core.services.15.md) — `gate_loop` … `heartbeat_boredom_action`
-- [`core.services.16`](core.services.16.md) — `heartbeat_curriculum_cadence` … `infra_weather_daemon`
-- [`core.services.17`](core.services.17.md) — `inheritance_seed` … `life_projects`
-- [`core.services.18`](core.services.18.md) — `lifecycle_hooks` … `memory_md_update_proposal_tracking`
-- [`core.services.19`](core.services.19.md) — `memory_pruning_daemon` … `nerve_registry`
-- [`core.services.20`](core.services.20.md) — `network_health` … `ntfy_gateway`
-- [`core.services.21`](core.services.21.md) — `nudge_broend` … `personality_vector`
-- [`core.services.22`](core.services.22.md) — `pfsense_syslog` … `prompt_assembly_runtime`
-- [`core.services.23`](core.services.23.md) — `prompt_assembly_telemetri` … `r2_5_blocking_gate`
-- [`core.services.24`](core.services.24.md) — `r2_5_haandhaevelse` … `research_evidence_collector`
-- [`core.services.25`](core.services.25.md) — `research_ledger` … `run_stream_proxy`
-- [`core.services.26`](core.services.26.md) — `run_trailing` … `selective_forgetting_candidate_tracking`
-- [`core.services.27`](core.services.27.md) — `self_authored_prompt_proposal_tracking` … `session_distillation`
-- [`core.services.28`](core.services.28.md) — `session_header` … `silence_listener`
-- [`core.services.29`](core.services.29.md) — `silence_patterns` … `task_tool_mapping`
-- [`core.services.30`](core.services.30.md) — `task_worker` … `tool_observer`
-- [`core.services.31`](core.services.31.md) — `tool_outcome_memory` … `versioneret_json_svar`
-- [`core.services.32`](core.services.32.md) — `veto_gate` … `visible_run_journal`
-- [`core.services.33`](core.services.33.md) — `visible_run_outcome_state` … `voice_curator`
-- [`core.services.34`](core.services.34.md) — `voice_daemon` … `world_model_signal_tracking`
+- [`core.services.01`](core.services.01.md) — `__init__` … `agent_model_router`
+- [`core.services.02`](core.services.02.md) — `agent_observation_compressor` … `anthropic_identity`
+- [`core.services.03`](core.services.03.md) — `anthropic_sse_emitter` … `autonomous_side_task_dispatcher`
+- [`core.services.04`](core.services.04.md) — `autonomous_stream_run` … `candidate_hygiene`
+- [`core.services.05`](core.services.05.md) — `candidate_review_digest` … `central_echo_breaker`
+- [`core.services.06`](core.services.06.md) — `central_error_envelope` … `central_oneiric_loop`
+- [`core.services.07`](core.services.07.md) — `central_oneiric_sampler` … `central_todo`
+- [`core.services.08`](core.services.08.md) — `central_tone` … `cheap_provider_runtime_selection`
+- [`core.services.09`](core.services.09.md) — `cheap_provider_runtime_streaming` … `conflict_daemon`
+- [`core.services.10`](core.services.10.md) — `conflict_prompt_service` … `cross_signal_analysis`
+- [`core.services.11`](core.services.11.md) — `cross_user_share_guard` … `delete_policy`
+- [`core.services.12`](core.services.12.md) — `delta_trace` … `dream_hypothesis_signal_tracking`
+- [`core.services.13`](core.services.13.md) — `dream_influence_proposal_tracking` … `events_retention`
+- [`core.services.14`](core.services.14.md) — `executive_contradiction_signal_tracking` … `gate_eval`
+- [`core.services.15`](core.services.15.md) — `gate_execution` … `handover_tools`
+- [`core.services.16`](core.services.16.md) — `hardware_body` … `indre_puls`
+- [`core.services.17`](core.services.17.md) — `infra_sense` … `ledger_write_path`
+- [`core.services.18`](core.services.18.md) — `lessons` … `memory_graph`
+- [`core.services.19`](core.services.19.md) — `memory_hierarchy` … `narrative_identity`
+- [`core.services.20`](core.services.20.md) — `narrative_summary_daemon` … `notifikationer_hydrering`
+- [`core.services.21`](core.services.21.md) — `notifikations_emittere` … `permission_classifier`
+- [`core.services.22`](core.services.22.md) — `permission_engine` … `projection_guard`
+- [`core.services.23`](core.services.23.md) — `projection_runtime` … `push_dispatcher`
+- [`core.services.24`](core.services.24.md) — `pushback` … `repo_change_coordination`
+- [`core.services.25`](core.services.25.md) — `repo_index` … `run_follow`
+- [`core.services.26`](core.services.26.md) — `run_guard` … `security_guard`
+- [`core.services.27`](core.services.27.md) — `seed_system` … `session_binding`
+- [`core.services.28`](core.services.28.md) — `session_boot_reconciler` … `signal_surface_gc`
+- [`core.services.29`](core.services.29.md) — `signal_surface_router` … `sustained_attention`
+- [`core.services.30`](core.services.30.md) — `svar_tempo` … `tool_intent_approval_runtime`
+- [`core.services.31`](core.services.31.md) — `tool_intent_runtime` … `valence_trajectory`
+- [`core.services.32`](core.services.32.md) — `value_formation` … `visible_run_abandonment`
+- [`core.services.33`](core.services.33.md) — `visible_run_cost` … `visible_work_surfaces`
+- [`core.services.34`](core.services.34.md) — `vision_backend` … `world_model_signal_tracking`
 - [`core.services.decision_triggers`](core.services.decision_triggers.md)
 - [`core.services.nexus_events`](core.services.nexus_events.md)
 - [`core.services.prompt_sections.01`](core.services.prompt_sections.01.md) — `__init__` … `visible_capability_truth`
@@ -79,10 +79,10 @@ Generated per-package reference for `core/`+`apps/`+`scripts/`. 20116 functions/
 - [`core.skills`](core.skills.md)
 - [`core.skills.voice`](core.skills.voice.md)
 - [`core.tools.01`](core.tools.01.md) — `__init__` … `forgetting_tools`
-- [`core.tools.02`](core.tools.02.md) — `fuzzy_edit` … `owner_approval`
-- [`core.tools.03`](core.tools.03.md) — `pause_and_ask_tools` … `skill_gate_tool`
-- [`core.tools.04`](core.tools.04.md) — `smart_compact_tools` … `worktree_tools`
-- [`core.tools.05`](core.tools.05.md) — `world_model_tools` … `world_model_tools`
+- [`core.tools.02`](core.tools.02.md) — `fuzzy_edit` … `operator_bash_session`
+- [`core.tools.03`](core.tools.03.md) — `operator_tools` … `skill_dansk_tillaeg`
+- [`core.tools.04`](core.tools.04.md) — `skill_engine_tools` … `workspace_capabilities_verdict`
+- [`core.tools.05`](core.tools.05.md) — `workspace_capabilities_wsio` … `world_model_tools`
 - [`core.tools.agent_dispatch_tool`](core.tools.agent_dispatch_tool.md)
 - [`core.tools.claude_dispatch`](core.tools.claude_dispatch.md)
 - [`core.undo`](core.undo.md)

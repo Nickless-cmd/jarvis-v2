@@ -1,6 +1,6 @@
 # CAPABILITIES
 
-> Generated 2026-12-03 — 551 tools (8 mutating). Regenerate: `python scripts/capabilities_gen.py`. DO NOT hand-edit.
+> Generated 2026-12-04 — 557 tools (8 mutating). Regenerate: `python scripts/capabilities_gen.py`. DO NOT hand-edit.
 
 | Tool | Kind | Mutating |
 |---|---|---|
@@ -260,6 +260,8 @@
 | `my_project_declare` | native | no |
 | `my_project_journal_write` | native | no |
 | `my_project_status` | native | no |
+| `nano_banana_image` | native | no |
+| `nano_banana_image_edit` | native | no |
 | `nearby_search` | native | no |
 | `note_add` | native | no |
 | `note_delete` | native | no |
@@ -461,10 +463,14 @@
 | `update_side_task` | native | no |
 | `vaelg_flade` | native | no |
 | `variant_performance` | native | no |
+| `veo_video_cancel` | native | no |
+| `veo_video_generate` | native | no |
+| `veo_video_status` | native | no |
 | `verification_status` | native | no |
 | `verify_endpoint_responds` | native | no |
 | `verify_file_contains` | native | no |
 | `verify_service_active` | native | no |
+| `video_budget_status` | native | no |
 | `vis_graf` | native | no |
 | `vis_widget` | native | no |
 | `voice_journal` | native | no |

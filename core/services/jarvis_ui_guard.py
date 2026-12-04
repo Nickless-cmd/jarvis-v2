@@ -220,6 +220,10 @@ _TABLE_MAX_KOLONNER = 12
 _TABLE_MAX_RAEKKER = 100
 _CHART_MAX_SERIER = 4
 _CHART_MAX_PUNKTER = 40
+#: Hvor mange felter `control` og `form` viser. Tallene er de samme som
+#: `list(raw.fields, 8)` / `list(raw.fields, 10)` i desk og mobil.
+_CONTROL_MAX_FELTER = 8
+_FORM_MAX_FELTER = 10
 _TREE_MAX_DYBDE = 8
 
 
@@ -969,6 +973,12 @@ def _diagnosticér(data: dict, dybde: int = 1) -> tuple[str, list[str]]:
         # Funktionen forsvinder, fladen ser rigtig ud, og intet i loggen siger
         # det. Det er præcis den slags tavse tab denne fil findes for at fange.
         alle = data.get("fields") if isinstance(data.get("fields"), list) else []
+        # MÅLT 4/12-2026: guarden talte ALLE felter da den afgjorde om der var
+        # state, men rendereren klipper til 8 FØRST (`list(raw.fields, 8)`) og
+        # kræver slideren blandt de overlevende. En slider som felt 9 gav
+        # derfor «delvis» her og `null` i klienten — grøn vagt, død flade.
+        # Guarden skal måle det samme som rendereren: kun de synlige felter.
+        synlige = alle[:_CONTROL_MAX_FELTER]
         brugbare = 0
         # MÅLT 14/11-2026: guarden talte tekstfelter som «brugbare», men BEGGE
         # renderere kræver mindst én slider (`fields.some(f => f.kind ===
@@ -977,7 +987,7 @@ def _diagnosticér(data: dict, dybde: int = 1) -> tuple[str, list[str]]:
         # som `null` i klienten: grøn vagt, død flade. Guarden skal måle det
         # samme som rendereren, ellers vogter den ingenting.
         har_slider = False
-        for i, x in enumerate(alle):
+        for i, x in enumerate(synlige):
             if not isinstance(x, dict):
                 fejl.append(f"control felt {i} er ikke et objekt")
                 continue
@@ -1004,9 +1014,27 @@ def _diagnosticér(data: dict, dybde: int = 1) -> tuple[str, list[str]]:
         if not brugbare:
             return "død", fejl or ["control har ingen brugbare felter"]
         if not har_slider:
+            # Er der en slider, men uden for det rendereren viser? Så er fladen
+            # død i klienten uanset hvad guarden ellers synes, og beskeden skal
+            # pege på loftet frem for at lyve om at der slet ingen slider er.
+            udenfor = any(
+                isinstance(x, dict)
+                and _tekst(x.get("kind")) != "text"
+                and _tekst(x.get("bind"))
+                and _tekst(x.get("label"))
+                and _endeligt_tal(x.get("min"))
+                and _endeligt_tal(x.get("max"))
+                and x["max"] > x["min"]
+                for x in alle[_CONTROL_MAX_FELTER:]
+            )
+            if udenfor:
+                return "død", fejl + [
+                    f"control har {len(alle)} felter; slideren ligger uden for de "
+                    f"{_CONTROL_MAX_FELTER} der vises — fladen ville være tom"
+                ]
             return "død", fejl + ["control har ingen slider — uden bind er der ingen lokal state"]
-        if len(alle) > 8:
-            fejl.append(f"control har {len(alle)} felter, kun 8 vises")
+        if len(alle) > _CONTROL_MAX_FELTER:
+            fejl.append(f"control har {len(alle)} felter, kun {_CONTROL_MAX_FELTER} vises")
         return ("delvis" if fejl else "ok"), fejl
 
     if typ == "scene":
@@ -1304,8 +1332,13 @@ def _diagnosticér(data: dict, dybde: int = 1) -> tuple[str, list[str]]:
         felter = data.get("fields") if isinstance(data.get("fields"), list) else []
         if not felter:
             return "død", ["form mangler fields"]
+        # MÅLT 4/12-2026: samme fejlform som `control`. Rendereren klipper til
+        # 10 felter FØRST (`list(raw.fields, 10)`) og kræver det bundne felt
+        # blandt de overlevende; guarden talte alle og sagde «delvis» for en
+        # formular der blev `null` i klienten.
+        synlige = felter[:_FORM_MAX_FELTER]
         bundne = 0
-        for i, f in enumerate(felter):
+        for i, f in enumerate(synlige):
             if not isinstance(f, dict):
                 fejl.append(f"form felt {i} er ikke et objekt")
                 continue
@@ -1337,9 +1370,22 @@ def _diagnosticér(data: dict, dybde: int = 1) -> tuple[str, list[str]]:
                 continue
             bundne += 1
         if not bundne:
+            # Samme præcisering som `control`: et bundet felt uden for loftet
+            # giver en tom formular i klienten, og beskeden skal sige det.
+            udenfor = any(
+                isinstance(f, dict)
+                and _tekst(f.get("kind")) not in ("text", "")
+                and _tekst(f.get("bind"))
+                for f in felter[_FORM_MAX_FELTER:]
+            )
+            if udenfor:
+                return "død", fejl + [
+                    f"form har {len(felter)} felter; det bundne felt ligger uden for de "
+                    f"{_FORM_MAX_FELTER} der vises — fladen ville være tom"
+                ]
             return "død", fejl or ["form har ingen brugbare felter"]
-        if len(felter) > 10:
-            fejl.append(f"form har {len(felter)} felter, kun 10 vises")
+        if len(felter) > _FORM_MAX_FELTER:
+            fejl.append(f"form har {len(felter)} felter, kun {_FORM_MAX_FELTER} vises")
         return ("delvis" if fejl else "ok"), fejl
 
     if typ == "tree":

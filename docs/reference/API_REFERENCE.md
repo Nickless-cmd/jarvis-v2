@@ -1,6 +1,6 @@
 # API_REFERENCE
 
-> Generated 2026-12-03 from app.routes (live) — 726 routes. Regenerate: `python scripts/api_reference_gen.py`. DO NOT hand-edit.
+> Generated 2026-12-04 from app.routes (live) — 730 routes. Regenerate: `python scripts/api_reference_gen.py`. DO NOT hand-edit.
 
 | Method | Path | Response model | Source |
 |---|---|---|---|
@@ -572,6 +572,10 @@
 | GET | `/mc/main-agent-selection` | dict | mission_control_runtime_config |
 | PUT | `/mc/main-agent-selection` | dict | mission_control_runtime_config |
 | GET | `/mc/matrix-karakterer` | dict | mission_control_introspection |
+| GET | `/mc/media/overview` | dict | mission_control_media |
+| GET | `/mc/media/veo/jobs` | dict | mission_control_media |
+| GET | `/mc/media/video-budget` | dict | mission_control_media |
+| POST | `/mc/media/video-budget/policy` | dict | mission_control_media |
 | GET | `/mc/memory` | dict | mission_control_skills_hardening_lab |
 | GET | `/mc/memory-decay` | dict | mission_control_living_mind |
 | POST | `/mc/memory-decay/hold-fast/{record_id}` | dict | mission_control_living_mind |

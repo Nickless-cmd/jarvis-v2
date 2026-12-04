@@ -653,6 +653,18 @@ _Integration af en kodeagents arbejde - foerste forbruger af approval-flowet (ag
 | function | `_merge` | `(wt, approval, args)` | — | [src](../../../core/services/agent_integration.py#L240) |
 | function | `run_pending` | `()` | Supervisor-tik: godkendte, ubrugte integrationer (f.eks. besluttet lige foer en genstart) udfoeres. | [src](../../../core/services/agent_integration.py#L292) |
 
+## `core/services/agent_integration_policy.py`
+_Standing policy: Jarvis approves NORMAL integration of his own agents' work (side-4818f75209)._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `capability` | `(repo)` | — | [src](../../../core/services/agent_integration_policy.py#L55) |
+| function | `_refuse` | `(code, why, **extra)` | — | [src](../../../core/services/agent_integration_policy.py#L59) |
+| function | `record_review` | `(*, owner_user_id, builder_assignment_id, reviewer_assignment_id, verdict, notes=…)` | Record a reviewer's verdict bound to the builder's CURRENT diff hash (computed here, not claimed). | [src](../../../core/services/agent_integration_policy.py#L63) |
+| function | `_review_ok` | `(builder_assignment_id, diff_hash)` | Latest verdict for THIS diff must be explicitly positive. A later non-positive one overrides. | [src](../../../core/services/agent_integration_policy.py#L98) |
+| function | `_run_tests` | `(argv, cwd)` | — | [src](../../../core/services/agent_integration_policy.py#L110) |
+| function | `decide_integration` | `(*, approval_id, mandate_id, test_argv, session_id=…)` | Jarvis' standing-policy decision on one integration approval; executes it when approved. | [src](../../../core/services/agent_integration_policy.py#L121) |
+
 ## `core/services/agent_loop_core.py`
 _Agentens model-/vaerktoejsloekke som ren logik (agent-contract-v1 C6, spec 12.1)._
 
@@ -754,18 +766,4 @@ _Modelkald for en agent: genvalidering ved kaldet og failover i kandidatkaeden (
 | function | `_switch` | `(agent_id, latest, cand, why, run_id=…)` | Failover som NYT synligt runforsoeg (G, spec 7.1): det svigtede forsoeg faar sin egen fejlpost, et nyt | [src](../../../core/services/agent_model_router.py#L69) |
 | function | `call_agent_model` | `(*, agent, tools_executed=…, facade=…, run_id=…, **execute_kwargs)` | Kald agentens model. ``execute_kwargs`` er argumenterne til ``execute_with_role_or_fallback``. | [src](../../../core/services/agent_model_router.py#L96) |
 | function | `_facade` | `()` | — | [src](../../../core/services/agent_model_router.py#L150) |
-
-## `core/services/agent_observation_compressor.py`
-_Agent observation compressor — Mastra-style intra-session compression._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_now_iso` | `()` | — | [src](../../../core/services/agent_observation_compressor.py#L63) |
-| function | `compress_agent_run` | `(*, agent_id, role, goal, raw_output, proposer=…, user_id=…)` | Run cheap-lane LLM summarisation, store as agent_observation. | [src](../../../core/services/agent_observation_compressor.py#L67) |
-| function | `list_agent_observations` | `(*, role=…, agent_id=…, days_back=…, limit=…)` | — | [src](../../../core/services/agent_observation_compressor.py#L137) |
-| function | `get_agent_observation` | `(obs_id)` | — | [src](../../../core/services/agent_observation_compressor.py#L179) |
-| function | `mark_stale_observations` | `(*, days=…)` | Mark records older than N days as stale (for decay tracking). | [src](../../../core/services/agent_observation_compressor.py#L198) |
-| function | `_exec_compress_agent_run` | `(args)` | — | [src](../../../core/services/agent_observation_compressor.py#L230) |
-| function | `_exec_list_agent_observations` | `(args)` | — | [src](../../../core/services/agent_observation_compressor.py#L240) |
-| function | `_exec_get_agent_observation` | `(args)` | — | [src](../../../core/services/agent_observation_compressor.py#L255) |
 

@@ -493,3 +493,45 @@ def test_html_med_helt_dokument_afvises():
     })
     assert niveau == "død"
     assert any("pakkes" in f for f in fejl)
+
+
+def test_control_slider_uden_for_loftet_er_doed() -> None:
+    """En slider der ligger uden for de 8 viste felter er en DØD flade.
+
+    MÅLT 4/12-2026: guarden talte alle felter da den afgjorde om der var lokal
+    state, men rendereren klipper til 8 FØRST (`list(raw.fields, 8)`) og kræver
+    slideren blandt de overlevende. En slider som felt 9 gav derfor «delvis»
+    her og `null` i klienten — grøn vagt, død flade. Testen fejler på den
+    gamle kode.
+    """
+    from core.services.jarvis_ui_guard import _diagnosticér
+
+    otte_tekst = [{"kind": "text", "text": f"linje {i}"} for i in range(8)]
+    slider = {"kind": "slider", "bind": "x", "label": "X", "min": 0, "max": 10}
+
+    niveau, fejl = _diagnosticér({"type": "control", "fields": otte_tekst + [slider]})
+    assert niveau == "død"
+    assert any("uden for" in f for f in fejl)
+
+    # Inden for loftet (felt 8, nul-indekseret 7) skal den stadig leve.
+    niveau, _ = _diagnosticér({"type": "control", "fields": otte_tekst[:7] + [slider]})
+    assert niveau == "ok"
+
+
+def test_form_bundet_felt_uden_for_loftet_er_doed() -> None:
+    """Samme fejlform i `form`: rendereren klipper til 10 felter først.
+
+    En formular hvor det eneste bundne felt ligger som felt 11 blev «delvis»
+    her og `null` i klienten. Testen fejler på den gamle kode.
+    """
+    from core.services.jarvis_ui_guard import _diagnosticér
+
+    ti_tekst = [{"kind": "text", "text": f"linje {i}"} for i in range(10)]
+    slider = {"kind": "slider", "bind": "x", "label": "X", "min": 0, "max": 10}
+
+    niveau, fejl = _diagnosticér({"type": "form", "fields": ti_tekst + [slider]})
+    assert niveau == "død"
+    assert any("uden for" in f for f in fejl)
+
+    niveau, _ = _diagnosticér({"type": "form", "fields": ti_tekst[:9] + [slider]})
+    assert niveau == "ok"

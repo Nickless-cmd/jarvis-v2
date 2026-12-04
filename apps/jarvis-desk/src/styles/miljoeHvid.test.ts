@@ -59,9 +59,12 @@ describe('hvid i sidebar-fod og miljø-felt', () => {
     expect(r).toMatch(/var\(--fg-1/)
   })
 
-  it('giver miljø-feltets primære rækker samme hvide (--fg-1)', () => {
+  it('giver miljø-feltets primære rækker en tone UNDER ikonets hvide (--fg-2)', () => {
+    // Bjørn 4/12-2026: «tekst farve i environment panel letter graa saa icon og
+    // tekst ikk har samme hvid lige som tasks sectionen». Ikonet er --fg-1;
+    // rækketeksten går en tone ned, præcis som .miljoe-task-title.
     const deskPanels = laes('desk-panels.css')
-    expect(regel(deskPanels, '\\.miljoe-row-primary')).toMatch(/var\(--fg-1\)/)
+    expect(regel(deskPanels, '\\.miljoe-row-primary')).toMatch(/var\(--fg-2\)/)
     expect(panel).toContain('miljoe-row-primary')
     // RunHealth (Maskine/GPU/Disk/Kontekst) må ikke bære den — den beholder
     // sin dæmpede farve.

@@ -211,6 +211,11 @@ describe('kortet er flyttet ud af samtalevisningerne', () => {
     expect(kilde).toContain('useSideTasks')
     expect(kilde).toContain('>Tasks<')
     // Raekkerne skal kunne STARTE opgaven — handlingerne flyttede med visningen.
-    expect(kilde).toContain('sideHandlinger.loesHer')
+    // 4/12-2026 (Bjørn): play-knappen blev en 3-punkt-menu med de samme valg som
+    // de gamle opgaver, saa rækken tilbyder nu alle fire veje — ikke kun «løs her».
+    expect(kilde).toContain('TaskHandlingsMenu')
+    expect(kilde).toContain('handlinger.loesHer')
+    expect(kilde).toContain('handlinger.startLokalt')
+    expect(kilde).toContain('handlinger.worktree')
   })
 })

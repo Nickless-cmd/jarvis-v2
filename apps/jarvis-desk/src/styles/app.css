@@ -310,6 +310,11 @@
 .visning-forklaring { color: var(--fg-3); font-size: 12px; }
 .visning-standard { border-top: 1px solid var(--line); border-radius: 0 0 var(--radius-sm) var(--radius-sm); margin-top: 4px; padding-top: 8px; color: var(--fg-3); }
 .sidebar-top-actions { display: flex; align-items: center; gap: 2px; margin-left: auto; }
+/* Fold-knappen sidder som FOERSTE led i gruppen og skal ikke klistre sig til
+   mode-bladreren ved siden af — den er en anden slags handling (den flytter
+   panelet, ikke indholdet). 4/12-2026 (Bjørn): da den ydre toggle blev fjernet,
+   stod de to tilbage uden luft imellem. */
+.sidebar-fold-knap { margin-right: 4px; }
 /* Bladre-pilene hoerer sammen som ét greb og skal laeses som ét — derfor
    ingen mellemrum mellem dem, og en tynd skillelinje ud mod de handlinger
    der staar ved siden af (soeg, aktivitet). Uden den ser fire ikoner i

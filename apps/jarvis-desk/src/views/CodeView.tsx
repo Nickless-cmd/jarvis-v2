@@ -998,6 +998,10 @@ export function CodeView({
 
   const composer = (
     <Composer
+      // 4/12-2026 (Bjørn): «sluk lige for contekts ringen i composer. den er
+      // daekket af den i environtment panelet». Ringen findes allerede i
+      // miljø-feltet, saa den samme maaling stod to steder i samme flade.
+      visKontekstRing={false}
       streaming={runLever || bgActive || followState.status === 'working'}
       onSend={handleSend}
       onVoice={voice.enter}

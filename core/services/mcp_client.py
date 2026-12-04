@@ -109,6 +109,7 @@ class MCPClient:
         # skriv+læs, og et brudt-flag der tvinger en frisk forbindelse.
         self._io_lock = threading.Lock()
         self._broken = False
+        self._session_id: str | None = None  # Mcp-Session-Id fra initialize (streamable HTTP)
 
     # ── forbindelse ────────────────────────────────────────────────────────
 
@@ -159,6 +160,7 @@ class MCPClient:
         if not self.url:
             self.connect_error = "http-transport kræver 'url'"
             return False
+        self._session_id = None  # ny forbindelse = nyt håndtryk, aldrig en gammel session
         try:
             if not self._initialize():
                 return False
@@ -183,6 +185,7 @@ class MCPClient:
             self.process = None
         self._connected = False
         self._broken = False
+        self._session_id = None
 
     @property
     def connected(self) -> bool:
@@ -260,6 +263,12 @@ class MCPClient:
         # annoncere at den kan læse BEGGE — ellers afviser serveren før den
         # overhovedet svarer, og det ser ud som om serveren er nede.
         headers.setdefault("Accept", "application/json, text/event-stream")
+        # MÅLT 4/12-2026: en stateful streamable-HTTP-server (FastMCP, Nexus-fladen)
+        # svarer `initialize` med `Mcp-Session-Id` og afviser alt efterfølgende med
+        # `400 Missing session ID`, hvis klienten ikke bærer den videre. Det gav
+        # `tools/list` = [] mod `jarvis-nexus` mens `initialize` så ud til at virke.
+        if self._session_id:
+            headers["Mcp-Session-Id"] = self._session_id
         return headers
 
     def _send_http(self, req: dict) -> dict[str, Any]:
@@ -280,6 +289,9 @@ class MCPClient:
                     # ikke skelnes fra en server der afviser vores token.
                     logger.debug("mcp %s: token-refresh fejlede (%s)", self.name, exc)
             svar.raise_for_status()
+            sid = svar.headers.get("mcp-session-id")
+            if sid:
+                self._session_id = sid
             return parse_mcp_http_body(svar.text, svar.headers.get("content-type", ""))
         except Exception as exc:
             return {"error": str(exc)}

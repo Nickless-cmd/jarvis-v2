@@ -132,3 +132,84 @@ def test_mcp_auth_mints_a_jit_token_for_a_jit_auth_block(isolated_state):
 def test_mcp_auth_gives_no_bearer_when_no_internal_principal_can_mint(isolated_state):
     headers = mcp_auth.resolve_headers("x", {"auth": {"type": "jit", "principal": "external:chatgpt"}})
     assert "Authorization" not in headers
+
+
+# ------------------------------------------- the real client sequence over HTTP
+
+def _client_sequence(uid, role, bearer, *, mcp_session_header=False):
+    """Præcis `MCPClient`s kald: initialize, notification, tools/list som SEPARATE
+    POSTs uden at bære et `Mcp-Session-Id` videre (`core/services/mcp_client.py`).
+
+    Målt 4/12-2026: det er DEN sekvens, in-process-testen ikke kører, og den giver
+    `tools/list` -> tom liste mod en stateful FastMCP-flade.
+    """
+    app = nexus_surface.create_nexus_app()
+    stack = _with_principal(app, uid, role, bearer)
+
+    async def go():
+        async with app.lifespan(app):
+            async with httpx.AsyncClient(transport=httpx.ASGITransport(app=stack), base_url="http://t") as c:
+                init = await c.post("/", content=BODY, headers=HEADERS)
+                headers = dict(HEADERS)
+                if mcp_session_header and init.headers.get("mcp-session-id"):
+                    headers["mcp-session-id"] = init.headers["mcp-session-id"]
+                await c.post("/", content=json.dumps({"jsonrpc": "2.0", "method": "notifications/initialized"}), headers=headers)
+                return init, await c.post("/", content=json.dumps({"jsonrpc": "2.0", "id": 2, "method": "tools/list"}), headers=headers)
+
+    return asyncio.run(go())
+
+
+def test_a_sessionless_client_is_refused_by_the_stateful_surface(isolated_state):
+    """Pinner ÅRSAGEN til `værktøjer: 0`: uden `Mcp-Session-Id` er `tools/list` en 400."""
+    _init, listing = _client_sequence("jarvis", "owner", nexus_jit.mint("jarvis"))
+    assert listing.status_code == 400 and "session" in listing.text.lower()
+
+
+def test_jarvis_jit_lists_all_14_nexus_tools_over_http_with_the_session_carried(isolated_state):
+    """JIT-token + HTTP + session bæret videre -> alle 14 værktøjer for `jarvis`."""
+    _init, listing = _client_sequence("jarvis", "owner", nexus_jit.mint("jarvis"), mcp_session_header=True)
+    assert listing.status_code == 200, listing.text
+    body = _message(listing)
+    assert "error" not in body, body
+    assert sorted(t["name"] for t in body["result"]["tools"]) == sorted(nexus_surface.NEXUS_TOOLS)
+
+
+def test_the_real_mcpclient_lists_14_tools_from_a_live_http_server_with_a_jit_token(isolated_state, monkeypatch):
+    """Ægte socket + ægte `MCPClient` + JIT-auth fra registerets `auth`-blok — ikke ASGITransport.
+
+    Det er chat modes faktiske vej. Principalen sættes af en wrapper (auth-laget
+    er ikke under test), men bearer'en er ægte og guarden verificerer den selv.
+    """
+    import socket
+    import threading
+    import time
+
+    import uvicorn
+
+    from core.services import mcp_trust
+    from core.services.mcp_client import MCPClient
+
+    app = nexus_surface.create_nexus_app()
+    stack = _with_principal(app, "jarvis", "owner")
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        port = s.getsockname()[1]
+    server = uvicorn.Server(uvicorn.Config(stack, host="127.0.0.1", port=port, log_level="warning", lifespan="on"))
+    thread = threading.Thread(target=server.run, daemon=True)
+    thread.start()
+    try:
+        for _ in range(100):
+            if server.started:
+                break
+            time.sleep(0.05)
+        assert server.started, "uvicorn startede ikke"
+        monkeypatch.setattr(mcp_trust, "is_allowlisted", lambda name: True)
+        monkeypatch.setattr(mcp_trust, "check_pin_http", lambda name, url: (True, ""))
+        client = MCPClient("jarvis-nexus", {"url": f"http://127.0.0.1:{port}/", "transport": "http",
+                                             "auth": {"type": "jit", "principal": "jarvis", "ttl_seconds": 120}})
+        assert client.connect(), client.connect_error
+        assert sorted(t["name"] for t in client.tools) == sorted(nexus_surface.NEXUS_TOOLS)
+        client.disconnect()
+    finally:
+        server.should_exit = True
+        thread.join(timeout=5)

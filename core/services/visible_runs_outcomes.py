@@ -304,6 +304,14 @@ def _persist_session_assistant_message(
                 normalized, run_id=str(getattr(run, "run_id", "") or ""))
         except Exception:
             logger.debug("flade-værn: normalisering fejlede ved persist", exc_info=True)
+    # B-skiven (4/12-2026): adoption/ekspressivitet — hvert svar tælles, med og
+    # uden flade, så nævneren er alle svar. Fail-open.
+    if normalized:
+        try:
+            from core.services.flade_adoption import noter_svar as _noter_svar
+            _noter_svar(normalized, run_id=str(getattr(run, "run_id", "") or ""))
+        except Exception:  # noqa: BLE001 — en måling må aldrig koste svaret
+            logger.debug("flade-adoption: kunne ikke tælle svar", exc_info=True)
     if not normalized:
         return
     if (getattr(run, "autonomous", False)

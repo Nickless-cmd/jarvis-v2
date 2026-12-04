@@ -201,6 +201,11 @@
       "beskrivelse": "File Watch Daemon — proprioception: \"I feel when my own files change\".",
       "registreret": "2026-09-25"
     },
+    "flade_adoption_log.jsonl": {
+      "ejer": "core/services/flade_adoption.py",
+      "beskrivelse": "Adoption vs ekspressivitet: hvert assistentsvar med/uden flade, og hvilke bladtyper/felter der reelt blev valgt. Naevneren er ALLE svar, ikke kun de vellykkede. Append-only JSONL med dagligt loft og rotation.",
+      "registreret": "2026-12-04"
+    },
     "flade_log.jsonl": {
       "ejer": "apps/api/jarvis_api/routes/flade_log.py",
       "beskrivelse": "Klientlog ved renderbeslutningen — fire målepunkter, ingen guard.",

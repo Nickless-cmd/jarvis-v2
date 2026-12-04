@@ -252,7 +252,7 @@ _Chat-fladers direkte, adresserede tool-turns._
 | function | `_register_approval` | `(adresse, tool_name, arguments, raw)` | Byg kortet gennem samme approval-runtime som synlige model-runs. | [src](../../../apps/api/jarvis_api/routes/flade_deferred_turn.py#L99) |
 | function | `_execute_chat_tool` | `(tool_name, arguments)` | Bind chat-scope omkring BÅDE katalogopslag og udførelse. | [src](../../../apps/api/jarvis_api/routes/flade_deferred_turn.py#L133) |
 | function | `flade_deferred_tool_turn` | `(body)` | — | [src](../../../apps/api/jarvis_api/routes/flade_deferred_turn.py#L153) |
-| function | `flade_deferred_tool_status` | `(body)` | — | [src](../../../apps/api/jarvis_api/routes/flade_deferred_turn.py#L173) |
+| function | `flade_deferred_tool_status` | `(body)` | — | [src](../../../apps/api/jarvis_api/routes/flade_deferred_turn.py#L177) |
 
 ## `apps/api/jarvis_api/routes/flade_log.py`
 _Klientlog ved renderbeslutningen — fire målepunkter, ingen guard._

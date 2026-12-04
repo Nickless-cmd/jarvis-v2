@@ -310,6 +310,13 @@ _restart_self tool — fire-and-forget service restart that survives process dea
 | function | `_lever_til_samtalen` | `(besked, *, session_id, user_id, services)` | Verifikationen til den SAMTALE genstarten blev sendt fra. | [src](../../../core/tools/restart_self_tools.py#L441) |
 | function | `send_pending_restart_confirmation` | `()` | On startup, check for a pending restart confirmation file and send it. | [src](../../../core/tools/restart_self_tools.py#L498) |
 
+## `core/tools/runtime_argumenter.py`
+_`_runtime_`-navnerummet i værktøjsargumenter tilhører runtime, ikke afsenderen._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `uden_runtime_noegler` | `(argumenter)` | Ny dict uden nøgler i `_runtime_`-navnerummet; inputtet røres ikke. | [src](../../../core/tools/runtime_argumenter.py#L18) |
+
 ## `core/tools/scheduled_task_tools.py`
 _Tool-handlere for lokale planlagte opgaver og deres eksterne spejl._
 
@@ -700,11 +707,4 @@ _skill_chain tool — Lag #4 sequential skill composition._
 | function | `_build_note` | `(plan, instructions)` | Build the user-visible note. Warns when over soft cap. | [src](../../../core/tools/skill_chain_tool.py#L57) |
 | function | `_publish_chain_event` | `(*, plan, instructions_length, rationale_provided, status)` | Publish to eventbus. Metadata only — NO rationale text. | [src](../../../core/tools/skill_chain_tool.py#L73) |
 | function | `_exec_skill_chain` | `(args)` | Validate plan, build combined instructions, return. | [src](../../../core/tools/skill_chain_tool.py#L96) |
-
-## `core/tools/skill_dansk_tillaeg.py`
-_Danske udtryksmaader for skills der kun beskriver sig selv paa engelsk._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `dansk_udtryk` | `(skill_navn)` | Den danske udtryks-linje for et skill, eller "" hvis der ingen er. | [src](../../../core/tools/skill_dansk_tillaeg.py#L113) |
 

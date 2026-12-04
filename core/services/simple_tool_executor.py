@@ -51,6 +51,10 @@ def _prepare_call(tc, *, force, run_id, session_id, user_message, controller, ro
     from core.tools.kaldt_vaerktoej import KALD_NAVN as _KALD_NAVN, pak_ud as _pak_ud
     _var_dispatch = name == _KALD_NAVN
     name, arguments = _pak_ud(name, arguments)
+    # `_runtime_`-navnerummet tilhører runtime, ikke modellen: skæres væk FØR
+    # stemplingen nedenfor, som kun TILFØJER nøgler. Se runtime_argumenter.
+    from core.tools.runtime_argumenter import uden_runtime_noegler
+    arguments = uden_runtime_noegler(arguments)
     if _var_dispatch:
         # Udpakningen sker FOER telemetrien, saa `tool.invoked` baerer det
         # AEGTE navn — hvilket er meningen, men goer dispatcheren usynlig for

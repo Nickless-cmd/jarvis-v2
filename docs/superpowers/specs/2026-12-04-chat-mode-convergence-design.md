@@ -377,6 +377,17 @@ Quality gates before activation:
 - no prefix-cache regression beyond the adjacent design's agreed tolerance;
 - zero blind replays after uncertain side effects.
 
+### 8.6 Owner-observed tempo and coherence
+
+The blind review above scores artifacts. It cannot answer whether the turn *felt* like work or like waiting. That is a separate, cheap signal and it is the one the owner actually holds:
+
+- after a candidate episode, ask one question only: did the turn feel proportional, or did it feel like waiting?
+- record the answer against the episode's measured `working_rounds` and `calls_per_round`, never against a target;
+- treat a "felt like waiting" report as a pointer to a specific round, not as a verdict on the whole design — open the episode and find the round where the batch was thin;
+- never convert this into a score that gates activation on its own. It is a hypothesis generator for the quantitative metrics, not a metric.
+
+The reason this belongs here: the measured one-call-round pattern was found by reading the owner's complaints, not by a metric. A design that only measures what it already knows to measure will keep rediscovering the same gap late.
+
 Do **not** optimize the median toward 3–5. The range is a behavioral normal for ordinary tool work, not the objective function.
 
 ## 9. Minimal Future Change Set, Evaluation, and Rollback

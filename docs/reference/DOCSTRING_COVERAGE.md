@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 11156/20239 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 11167/20255 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -28,7 +28,7 @@ Generated from source. 11156/20239 functions/methods documented (55%). The list 
 | `core.memory` | 55 | 142 | 38% |
 | `core.plugins` | 6 | 9 | 66% |
 | `core.runtime` | 954 | 1686 | 56% |
-| `core.services` | 7502 | 13766 | 54% |
+| `core.services` | 7513 | 13782 | 54% |
 | `core.services.decision_triggers` | 3 | 6 | 50% |
 | `core.services.nexus_events` | 43 | 88 | 48% |
 | `core.services.prompt_sections` | 152 | 235 | 64% |
@@ -2098,8 +2098,8 @@ Generated from source. 11156/20239 functions/methods documented (55%). The list 
 - `core/services/scheduled_job_windows.py` :: `build_scheduled_job_windows_surface` (L204)
 - `core/services/scheduled_job_windows.py` :: `list_windows` (L194)
 - `core/services/scheduled_job_windows.py` :: `set_window_active` (L103)
-- `core/services/scheduled_tasks.py` :: `start_scheduled_tasks_service` (L557)
-- `core/services/scheduled_tasks.py` :: `stop_scheduled_tasks_service` (L566)
+- `core/services/scheduled_tasks.py` :: `start_scheduled_tasks_service` (L566)
+- `core/services/scheduled_tasks.py` :: `stop_scheduled_tasks_service` (L575)
 - `core/services/scoped_recall_policy.py` :: `recall_enabled` (L17)
 - `core/services/scoped_recall_policy.py` :: `recall_migration_enabled` (L21)
 - `core/services/scoped_recall_policy.py` :: `require_private_scope` (L33)

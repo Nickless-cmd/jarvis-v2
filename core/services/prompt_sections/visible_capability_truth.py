@@ -57,10 +57,9 @@ def _visible_capability_truth_instruction(*, compact: bool) -> str | None:
         "- A tool error, policy block or approval request is not success. Report the real state and do not invent a result.",
     ]
     if scope == "chat":
-        common.extend([
-            "- CHAT MODE can read, search, browse and use memory through its exposed tools. It has no shell, file-write, edit or agent-dispatch capability.",
-            "- Answer and investigate directly. If execution or repository mutation is required, say briefly that it belongs in code mode.",
-        ])
+        from core.services.prompt_sections.chat_capability import chat_capability_lines_en
+
+        common.extend(chat_capability_lines_en())
     elif scope == "code":
         common.extend([
             "- CODE MODE can inspect and mutate the active workspace with its exposed file and shell tools; use them directly when the task calls for action.",
@@ -86,7 +85,7 @@ def _visible_capability_id_summary() -> str | None:
         ])
     scope = _scope()
     if scope == "chat":
-        first = "CHAT MODE tools: use only the native read, search, web and memory capabilities exposed in this request; no shell or file mutation."
+        first = "CHAT MODE tools: exactly the native read-only research and conversation tools exposed in this request (no shell, file mutation or dispatch)."
     elif scope == "code":
         first = "CODE MODE tools: use the native file, search, shell and web capabilities exposed in this request."
     else:

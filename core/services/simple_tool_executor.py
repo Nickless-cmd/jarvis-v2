@@ -79,6 +79,21 @@ def _prepare_call(tc, *, force, run_id, session_id, user_message, controller, ro
             "result_text": f"[plan_mode] {reason}",
             "status": "gate_blocked",
         })
+    # Chat Mode B+: modellens Chat-scope har ingen shell/mutation/dispatch, heller
+    # ikke via load_more_tools/call_loaded_tool (navnet er pakket ud ovenfor).
+    # No-op for alle andre scopes.
+    from core.tools.chat_scope_gate import chat_scope_afvisning as _chat_scope_afvisning
+
+    _chat_afvist = _chat_scope_afvisning(name, arguments)
+    if _chat_afvist is not None:
+        reason = str(_chat_afvist.get("detail") or "")
+        return ("result", {
+            "tool_name": name, "arguments": arguments,
+            "result": {"status": "gate_blocked", "gate_type": "chat_scope",
+                       "error": _chat_afvist["error"], "message": reason},
+            "result_text": f"[chat_scope] {reason}",
+            "status": "gate_blocked",
+        })
     # The model may name an old/pinned tool or wrap it in call_loaded_tool.
     # Check the resolved name before cache lookup, gate evaluation or execute.
     from core.tools.autonomous_tool_policy import is_allowed as _autonomous_allowed

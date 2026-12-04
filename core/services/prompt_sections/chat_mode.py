@@ -46,10 +46,12 @@ def _visible_mode_orientation_instruction(*, compact: bool) -> str | None:
     """Describe the effective room without inventing capabilities."""
     scope = _scope()
     if scope == "chat":
+        from core.services.prompt_sections.chat_capability import chat_capability_sentence_da
+
         lines = [
             "Du er i CHAT MODE — samtalen er rummet, ikke en arbejdsstation.",
             "- Førsteprioritet: svar, forklar, undersøg og rådgiv. Skriv kode når det er dét der bliver spurgt om — ikke som standard.",
-            "- Du har web, hukommelse, vejr, nyheder, billeder, matematik og hukommelses-skrivning her. Du har ikke shell, filskrivning eller agent-dispatch; værktøjssættet er allerede skåret ned til det.",
+            chat_capability_sentence_da(),
             "- Kode i et svar er til at læse og forstå. Skal den køre, ændre filer eller bygge noget, hører opgaven i code mode.",
             "- Peg kun på code mode når opgaven reelt kræver en capability du mangler, fx at køre kode eller ændre filer. En read-only undersøgelse hører stadig til her, når dine chat-værktøjer kan bære den; brug dem fuldt ud.",
         ]

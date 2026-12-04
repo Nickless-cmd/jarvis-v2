@@ -170,7 +170,10 @@ CHAT_MODE_TOOLS_BASE: frozenset[str] = frozenset({
     "set_chat_flow_preference",
     # Owner-only via OWNER_ONLY_TOOLS; kan bruges i både chat og code uden
     # at bryde kontrakten om at CHAT_MODE_OWNER_EXTRA kun er fil-læsning.
-    "flag_side_task", "activate_side_task", "dismiss_side_task", "list_side_tasks",
+    # Chat Mode B+ (4/12-2026): `activate_side_task` er side-opgave-EKSEKVERING
+    # (starter arbejde) og er væk her. Flag/liste/udsæt/opdatér er Jarvis' egen
+    # opgavebog og bliver.
+    "flag_side_task", "dismiss_side_task", "list_side_tasks",
     "snooze_side_task", "wake_side_task", "update_side_task",
     # Beslutninger (1/12-2026). Maalt: `load_more_tools(query="decision")` gav
     # "not permitted in scope 'chat'" — vaerktoejerne fandtes, men var filtreret
@@ -192,19 +195,15 @@ CHAT_MODE_TOOLS_BASE: frozenset[str] = frozenset({
     # kunne han ikke se hvad der blokerer. `inbox_done`/`inbox_drop` er de
     # eneste to veje en blokerende post frigives.
     "inbox", "inbox_done", "inbox_drop",
-    # Agent-contract-v1: samme Task-vej i chat og code. Runtime udleder selv
-    # read-only researcher vs. worktree-executor fra subagent_type.
-    "Task", "wait_agents", "list_agents", "send_message_to_agent",
-    "followup_agent", "interrupt_agent", "close_agent", "review_agent_work",
-    "integrate_agent_work",
-    # Kanalen til hans egen maskine. Gaten sidder i modulet (owner-only), ikke
-    # her — men uden for scope kunne han slet ikke aabne den.
-    "operator_channel",
-    # MCP: hele oekosystemet af eksterne vaerktoejer. Uden den i scope er
-    # registeret en adressebog uden telefon.
+    # Chat Mode B+ (4/12-2026): Task/agenter, integrate/review_agent_work og
+    # `operator_channel` (shell paa Bjoerns maskine) er IKKE i Chat-kataloget.
+    # Arbejdsdispatch og shell hoerer til code mode; Bjoerns egen noedudgang
+    # (bash_session/operator-UI) er en autentificeret kontrolkanal uden om
+    # modellens Chat-scope og er uroert. Se CHAT_MODE_FORBIDDEN_TOOLS.
+    # MCP: eksterne vaerktoejer. I Chat er den begrænset paa eksekveringsvejen
+    # (core/tools/chat_scope_gate.py): status/liste + kald mod Nexus; ingen
+    # allow/revoke og ingen kald mod vilkaarlige servere.
     "mcp",
-    # Fortryd en hel redigeringsrunde.
-    "checkpoint",
     # ── Kontinuitetens to haandtag (4/10-2026) ────────────────────────────
     #
     # Maalt samme dag: begge laa i `_TOOL_HANDLERS` og i INGEN af listerne
@@ -223,7 +222,8 @@ CHAT_MODE_TOOLS_BASE: frozenset[str] = frozenset({
     # den dyreste handling Jarvis kan tage alene — hele vaerktoejskassen,
     # ingen bruger til at godkende undervejs — og en overdragelse skrives i
     # hans navn. Member/guest faar dem strippet af rollegaten.
-    "start_session", "write_handover",
+    # Chat Mode B+: `start_session` (selv-startet run = dispatch) er ikke i Chat.
+    "write_handover",
     # At se. Desk og mobil kan uploade billeder (POST /attachments), men
     # vaerktoejet der kigger paa dem stod i INGEN scope — saa et skaermbillede
     # i chat var noget han kunne modtage og ikke se paa. 6/9-2026.
@@ -405,6 +405,38 @@ CHAT_MODE_TOOLS_BASE: frozenset[str] = frozenset({
 CHAT_MODE_OWNER_EXTRA: frozenset[str] = frozenset({
     "read_file", "search", "find_files",
 })
+
+# Chat Mode B+ (4/12-2026, Bjoern): Chat har ÆRLIG read-only kapabilitet — ingen
+# generisk shell, ingen kode-/systemmutation, ingen arbejdsdispatch. Det her er
+# den eksplicitte skaerings-liste: den fjernes fra Chat-kataloget uanset rolle og
+# bro-tilstand, og eksekveringsporten (core/tools/chat_scope_gate.py) naegter dem
+# hvis navnet alligevel naar frem (load_more_tools, hukommet navn, injektion).
+# Gaelder KUN Chat-scope — Code Mode og ejerens egen kontrolkanal er uroerte.
+CHAT_MODE_FORBIDDEN_TOOLS: frozenset[str] = frozenset({
+    # shell + filmutation
+    "bash", "bash_session_open", "bash_session_run", "bash_session_close",
+    "bash_session_list", "write_file", "edit_file", "delete_file", "checkpoint",
+    "commit_attributed", "operator_channel",
+    # arbejdsdispatch / agenter / integration
+    "Task", "wait_agents", "list_agents", "send_message_to_agent",
+    "followup_agent", "interrupt_agent", "close_agent", "cancel_agent",
+    "review_agent_work", "integrate_agent_work",
+    "dispatch_cancel", "dispatch_due_wakeups", "dispatch_status",
+    "start_session",
+    # side-opgave-eksekvering
+    "activate_side_task",
+})
+CHAT_MODE_FORBIDDEN_PREFIXES: tuple[str, ...] = ("operator_",)
+
+
+def is_chat_forbidden_tool(name: str) -> bool:
+    """Er `name` uden for B+-Chat (shell/mutation/dispatch)? Ren funktion af navnet."""
+    n = str(name or "")
+    return (
+        n in CHAT_MODE_FORBIDDEN_TOOLS
+        or n in RETIRED_AGENT_CREATION_TOOLS
+        or n.startswith(CHAT_MODE_FORBIDDEN_PREFIXES)
+    )
 
 # Code-mode allowlist. Owner = container + workstation + dispatch; member/guest =
 # kun workstation (operator-bridge, sandboxet til deres egen maskine).
@@ -886,12 +918,11 @@ def allowed_tool_names(
             result |= _forbundne_connector_vaerktoejer() & names
         elif scope == "chat":
             result = (set(CHAT_MODE_TOOLS_BASE) | CHAT_MODE_OWNER_EXTRA) & names
-            # Bjørn 2026-07-01: owner skal kunne nå sin EGEN paret desktop fra mobil chat
-            # (bro-tools kører på hans maskine). Men KUN når en desk-bro faktisk er forbundet
-            # (presence) — så mobil-chat får operator-tools uden at skulle i code mode, og
-            # overfladen udvides ikke når intet er paret. Godkendelses-kort gater risiko.
-            if _owner_has_live_bridge():
-                result |= set(CODE_MODE_TOOLS_BASE) & names
+            # Chat Mode B+ (4/12-2026): den tidligere desk-bro-undtagelse (2026-07-01),
+            # der gav hele CODE_MODE_TOOLS_BASE — inkl. operator_* shell — i owner-chat
+            # naar en bro var parret, er FJERNET. Modellens Chat-scope har ikke shell,
+            # heller ikke naar en bro er oppe; ejerens egen kontrolkanal (bash_session /
+            # operator-UI) og Code Mode er uafhaengige af denne gren.
             # Telefonen: samme princip som desk-undtagelsen ovenfor. Bjoern
             # skriver mest fra mobil-chatten, saa uden det her ville
             # telefon-vaerktoejerne vaere usynlige praecis dér hvor de bruges.
@@ -902,6 +933,7 @@ def allowed_tool_names(
             # Forbundne apps aabner deres egne vaerktoejer. Uden det staar der
             # i prompten at han har adgang, mens vaerktoejerne er filtreret fra.
             result |= _forbundne_connector_vaerktoejer() & names
+            result = {n for n in result if not is_chat_forbidden_tool(n)}
         else:
             result = names  # cowork / ubegrænset: alt mode-passende = alt
     else:
@@ -910,6 +942,11 @@ def allowed_tool_names(
         mode = scope if scope in ("chat", "code", "cowork") else "cowork"
         perm = _perm_allowed(role=role, mode=mode)
         result = set(perm) & names
+
+    if scope == "chat":
+        # B+: samme skaering for member/guest (permission_engine kan ikke give
+        # shell/dispatch tilbage i Chat).
+        result = {n for n in result if not is_chat_forbidden_tool(n)}
 
     # Local-exec-only tools (`task`/explore) har ingen server-executor → må KUN
     # præsenteres i et local_tool_exec-run (jarvis-code Path B). Uden for det (autonom,
@@ -935,9 +972,40 @@ def preferred_tools_for_user_message(user_message: str) -> list[str]:
     return []
 
 
+def _chat_routing_hint(preferred: list[str]) -> str:
+    """Chat Mode B+: kildeORDEN, ikke tilladelse — og proportional verifikation."""
+    if preferred and preferred[0] == "web_search":
+        order = (
+            "Tool routing (kildeorden, ikke tilladelse): til aktuel/offentlig viden "
+            "start med web_search/get_news, derefter web_fetch til de bedste kilder; "
+            "recall hvis noget om Bjørn eller tidligere samtaler også spiller ind."
+        )
+    elif preferred:
+        order = (
+            "Tool routing (kildeorden, ikke tilladelse): dette ligner personlig/intern "
+            "kontekst — start med recall/search_memory/Jarvis brain; gå til web_search/"
+            "web_fetch når spørgsmålet også rører noget der kan have ændret sig udadtil."
+        )
+    else:
+        order = ""
+    verify = (
+        "Verifikation efter konsekvens: slå op før du modsiger brugeren med sikkerhed, "
+        "og før du påstår aktuelle materielle facts (nyheder, priser, versioner, "
+        "lov/regler, personers roller) — ét hurtigt opslag, vævet ind i svaret, uden "
+        "annoncering. Lette samtale- og meningsspørgsmål kræver intet opslag."
+    )
+    return f"{order} {verify}".strip() if order else verify
+
+
 def tool_routing_hint(user_message: str) -> str:
-    """Prompt hint for personal/internal vs external lookup intent."""
+    """Prompt hint for personal/internal vs external lookup intent.
+
+    Chat (B+) faar en kilde-ordens-hint + proportional verifikation. Alle andre
+    scopes (Code!) faar PRAECIS den oprindelige tekst — Code Mode er fredet.
+    """
     preferred = preferred_tools_for_user_message(user_message)
+    if current_tool_scope() == "chat":
+        return _chat_routing_hint(preferred)
     if not preferred:
         return ""
     if preferred[0] == "web_search":

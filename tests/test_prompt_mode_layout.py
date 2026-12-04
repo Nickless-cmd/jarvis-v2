@@ -167,8 +167,10 @@ def test_capability_truth_matches_scope(monkeypatch):
     with patch("core.tools.tool_scoping.current_tool_scope", return_value="code"):
         code = _visible_capability_truth_instruction(compact=False) or ""
         code_ids = _visible_capability_id_summary() or ""
-    assert "no shell, file-write, edit" in chat
-    assert "no shell or file mutation" in chat_ids
+    # B+: sætningen genereres fra det faktiske Chat-katalog (ikke håndskrevet).
+    assert "derived from the actual Chat catalog" in chat
+    assert "Chat has no generic shell, file write/edit, work dispatch" in chat
+    assert "no shell, file mutation or dispatch" in chat_ids
     assert "inspect and mutate" in code
     assert "file, search, shell" in code_ids
 

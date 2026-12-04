@@ -273,6 +273,10 @@ def _fejlgrund(raa: str) -> str:
     return ""
 
 
+#: Fladetyper der aldrig må slippe uvalideret ud (kørbar kode eller interaktive `bind`-felter).
+_FLADER_UDEN_FAIL_OPEN = frozenset({"html", "control", "form", "scene"})
+
+
 def _byg_flade_blok(flade: str, indhold: Any) -> tuple[str | None, str]:
     """Byg den færdige `jarvis-ui`-blok af fladens type og modellens data.
 
@@ -305,8 +309,10 @@ def _byg_flade_blok(flade: str, indhold: Any) -> tuple[str | None, str]:
         renset = normalisér(blok)
     except Exception:
         logger.debug("vaelg_flade: kunne ikke validere blokken", exc_info=True)
-        if flade == "html":
-            # html bærer kørbar kode: uden guardens pakning (CSP) må den ikke ud.
+        if flade in _FLADER_UDEN_FAIL_OPEN:
+            # html bærer kørbar kode (CSP kommer fra guardens pakning); control/form/scene
+            # bærer interaktive felter med `bind` — en uvalideret blok kan rendere felter
+            # uden binding. Ingen af dem må ud ved en guardfejl.
             return None, "fladen kunne ikke valideres og pakkes; prøv igen"
         return blok, ""  # øvrige typer er ren data: præsentationsfallback er acceptabel
     if not renset.startswith("```jarvis-ui"):

@@ -160,6 +160,20 @@ export interface StreamState {
  * den ikke, falder vi tilbage på tid + tilfældighed — stadig unikt, stadig
  * ikke et ur.
  */
+/**
+ * Luk en medie-part ærligt. `done` uden billeder og `error` er to forskellige
+ * ting for BilledPart (tom-note vs. fejl-note), så status må ikke gættes:
+ * en part der AFSLUTTES uden at have fået et billede, og hvis kald ikke
+ * meldte fejl, bliver stående som `done` med nul billeder.
+ */
+function lukMediePart(b: ContentBlock | undefined, status: 'done' | 'error'): ContentBlock {
+  const part = b as unknown as { type?: string; status?: string; billeder?: unknown[] }
+  if (!b || part.type !== 'image_generation_call') return b as ContentBlock
+  // Et allerede ankommet billede overstyrer en fejlmelding: så findes der noget at vise.
+  const harBilleder = (part.billeder?.length ?? 0) > 0
+  return { ...part, status: status === 'error' && harBilleder ? 'done' : status } as unknown as ContentBlock
+}
+
 export function nytTurId(): string {
   const c = (globalThis as { crypto?: { randomUUID?: () => string } }).crypto
   if (c && typeof c.randomUUID === 'function') return `tur-${c.randomUUID()}`
@@ -572,7 +586,15 @@ export function streamReducer(state: StreamState, event: StreamEvent): StreamSta
         tool_use_id: cb.tool_use_id,
         mcp_app: cb.mcp_app,
       }
-      else if (cb.type === 'video') blocks[event.index] = {
+      else if (cb.type === 'video') {
+        // En video har ingen plads i parten (`billeder` er billeder) — men
+        // parten må ikke blive stående som «arbejder». Videoen bliver sin
+        // egen blok; parten lukkes.
+        const vPart = cb.tool_use_id
+          ? blocks.findIndex((b) => !!b && b.type === 'image_generation_call' && b.id === cb.tool_use_id)
+          : -1
+        if (vPart >= 0) blocks[vPart] = lukMediePart(blocks[vPart], 'done')
+        blocks[event.index] = {
         type: 'video',
         src: cb.src,
         alt: cb.alt,
@@ -583,8 +605,16 @@ export function streamReducer(state: StreamState, event: StreamEvent): StreamSta
         size_bytes: cb.size_bytes,
         kilde: cb.kilde,
         tool_use_id: cb.tool_use_id,
-      }
+      }}
       else if (cb.type === 'tool_result') {
+        // Et medie-kalds part lukkes af SIT resultat — ellers står den
+        // reserverede plads og snurrer for evigt når kaldet fejler eller ikke
+        // producerer et billede (video, analyse, fejl).
+        const medieIdx = blocks.findIndex((b) => !!b && b.type === 'image_generation_call' && b.id === cb.tool_use_id)
+        if (medieIdx >= 0) {
+          blocks[medieIdx] = lukMediePart(blocks[medieIdx], cb.is_error || cb.status === 'error' ? 'error' : 'done')
+          return { ...state, blocks }
+        }
         const idx = blocks.findIndex((b) => b && b.type === 'tool_use' && b.id === cb.tool_use_id)
         if (idx >= 0) {
           const b = blocks[idx]
@@ -953,6 +983,14 @@ export function streamReducer(state: StreamState, event: StreamEvent): StreamSta
         // b && : state.blocks kan være SPARSOMT (foldede tool_result-content-blok-
         // indices efterlader undefined-huller) → `b.type` på et hul crashede hele
         // reduceren → sort skærm (Bjørn 10. jul, dual-emit content-blok+system_event).
+        const medieIdx = state.blocks.findIndex((b) => !!b && b.type === 'image_generation_call' && b.id === tr.tool_use_id)
+        if (medieIdx >= 0) {
+          const mappet = udfaldsStatus(tr.status)
+          if (mappet === 'running' || !mappet) return state
+          const medieBlocks = state.blocks.slice()
+          medieBlocks[medieIdx] = lukMediePart(medieBlocks[medieIdx], mappet)
+          return { ...state, blocks: medieBlocks }
+        }
         const idx = state.blocks.findIndex((b) => b && b.type === 'tool_use' && b.id === tr.tool_use_id)
         if (idx < 0) return state
         const mapped = udfaldsStatus(tr.status)
@@ -1052,7 +1090,8 @@ export function streamReducer(state: StreamState, event: StreamEvent): StreamSta
       // Svaret er slut: intet kører længere. Et kald hvis resultat aldrig kom,
       // stod ellers og pulserede under et færdigt svar.
       const blocks = lukTanker(state.blocks, Date.now()).map((b) =>
-        b && b.type === 'tool_use' && (b.status ?? 'running') === 'running' ? { ...b, status: 'done' as const } : b)
+        b && b.type === 'tool_use' && (b.status ?? 'running') === 'running' ? { ...b, status: 'done' as const }
+        : b && b.type === 'image_generation_call' && b.status === 'running' ? lukMediePart(b, 'done') : b)
       let blokTaeller = state.blokTaeller
       if (state.provisionalMissingBlockIndex != null && state.provisionalText) {
         blocks[state.provisionalMissingBlockIndex] = {

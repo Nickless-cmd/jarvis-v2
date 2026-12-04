@@ -24,11 +24,157 @@ og modellen skriver blokken selv.
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 import json
 import logging
 from typing import Any
 
 logger = logging.getLogger(__name__)
+
+
+# --- Målt forskel (skema vs guard vs begge klienter, 4/12-2026) --------------
+#
+# Guard (`core/services/jarvis_ui_guard.py::_diagnosticér`) og begge klienter
+# (`apps/jarvis-desk/src/components/rich/NativeRichBlock.tsx` og
+# `apps/mobile/src/components/NativeRichBlock.tsx`) kender 21 bladtyper:
+#   box, callout, chart, choices, code, comparison, control, diff, form, html,
+#   keyvalue, location, progress, quote, scene, stats, table, tabs, timeline,
+#   tool, tree.
+# (Dertil 4 navngivne skabeloner/aliaser i guarden uden for de 21: `fil-diff`
+# -> diff, `maaling-over-tid` -> chart, `beslutningsvalg` -> choices, samt
+# `leverance-status`.)
+#
+# Før udvidelsen nåede `vaelg_flade` kun 8 af de 21 (via `decide_surface` i
+# `core/services/chat_response_policy.py`):
+#   callout, stats, timeline, comparison, choices, location, scene, html.
+# (Desuden angav skemaet for `scene` feltet `text?`, hvor guarden og begge
+# klienter kræver `label` på `kind: "text"` — rettet her.)
+#
+# Udvidelsen nedenfor gør yderligere 10 bladtyper nåbare (i alt 18 af 21):
+#   keyvalue, progress, quote, code, table, chart, tree, diff, control, form.
+# Alle 10 validerer i guarden og renderes i både desk og mobil (`control` og
+# `form` er i desk bevidst gated til chat-visning via `FladeKontrolContext`,
+# og er altid aktive i mobil).
+#
+# De sidste 3 af de 21 er bevidst UDELADT fordi `vaelg_flade` er en router for
+# læseopgaver — ikke en komponist og ikke en værktøjs-allowlist:
+UDELADTE_FLADER: dict[str, str] = {
+    "box": (
+        "Kompositions-container der kræver indlejrede børne-flader (`children`, "
+        "maks dybde 3). `vaelg_flade` router til én bladtype, ikke et layouttræ."
+    ),
+    "tabs": (
+        "Kompositions-container med mindst 2 faner der hver bærer indlejrede "
+        "børne-flader (`tabs[].children`). Samme grund som `box`."
+    ),
+    "tool": (
+        "Udskudt server-værktøjsknap (`{tool, label, arguments}`), ikke en visuel "
+        "læseopgave: guarden validerer ikke deferred-turn-allowlisten, og i "
+        "mobil-klienten er `FladeDeferredTurnContext` uden provider (knappen "
+        "renderes permanent disabled)."
+    ),
+}
+
+
+@dataclass(frozen=True)
+class _UdvidetFladeRegel:
+    flade: str
+    navn: str
+    min_antal: int
+    grund_ok: str
+    grund_prosa: str
+
+
+# Udvidet routing for de 10 bladtyper der ikke ligger i `decide_surface` endnu.
+# Holdes her for at respektere fil-ejerskab uden at ændre eksisterende tærskler
+# i `chat_response_policy.py`.
+_UDVIDEDE_OPGAVER: dict[str, _UdvidetFladeRegel] = {
+    "facts": _UdvidetFladeRegel(
+        flade="keyvalue",
+        navn="fakta",
+        min_antal=2,
+        grund_ok="{antal} nøgle/værdi-par — tæt faktaliste der skal skannes",
+        grund_prosa="fakta-flade kræver mindst to nøgle/værdi-par; her er {antal}",
+    ),
+    "progress": _UdvidetFladeRegel(
+        flade="progress",
+        navn="fremdrift",
+        min_antal=1,
+        grund_ok="{antal} fremdriftsmål — andel af maksimum skal aflæses",
+        grund_prosa="fremdriftsflade kræver mindst ét mål med værdi og maksimum",
+    ),
+    "quote": _UdvidetFladeRegel(
+        flade="quote",
+        navn="citat",
+        min_antal=1,
+        grund_ok="et centralt citat med kilde skal træde frem fra prosaen",
+        grund_prosa="citatflade kræver en citattekst",
+    ),
+    "code": _UdvidetFladeRegel(
+        flade="code",
+        navn="kodeuddrag",
+        min_antal=1,
+        grund_ok="kodeuddrag bundet til konkret filsti og linjenummer",
+        grund_prosa="kodeflade kræver kodeindhold",
+    ),
+    "table": _UdvidetFladeRegel(
+        flade="table",
+        navn="tabel",
+        min_antal=2,
+        grund_ok="{antal} rækker i kolonner — læseren kan sortere lokalt",
+        grund_prosa="tabel kræver mindst to rækker at sortere; her er {antal}",
+    ),
+    "chart": _UdvidetFladeRegel(
+        flade="chart",
+        navn="graf",
+        min_antal=2,
+        grund_ok="{antal} datapunkter — inline graf fra data du allerede har",
+        grund_prosa="inline graf kræver mindst to datapunkter; her er {antal}",
+    ),
+    "tree": _UdvidetFladeRegel(
+        flade="tree",
+        navn="strukturtræ",
+        min_antal=2,
+        grund_ok="{antal} punkter i hierarki — indrykning bærer strukturen",
+        grund_prosa="strukturtræ kræver mindst to punkter; her er {antal}",
+    ),
+    "diff": _UdvidetFladeRegel(
+        flade="diff",
+        navn="ændring",
+        min_antal=1,
+        grund_ok="før/efter-ændring skal aflæses linje for linje",
+        grund_prosa="diff-flade kræver før- eller efter-tekst",
+    ),
+    "control": _UdvidetFladeRegel(
+        flade="control",
+        navn="kontrol",
+        min_antal=1,
+        grund_ok="brugeren skal justere en tal-skyder og se teksten regne om lokalt",
+        grund_prosa="kontrolflade kræver mindst én slider",
+    ),
+    "form": _UdvidetFladeRegel(
+        flade="form",
+        navn="formular",
+        min_antal=1,
+        grund_ok="brugeren skal prøve kombinationer med valg/til-fra/skyder lokalt",
+        grund_prosa="formularflade kræver mindst ét bundet felt",
+    ),
+}
+
+# Alle 18 bladtyper der kan nås gennem `vaelg_flade` (8 i `decide_surface` + 10 her).
+VALGBARE_FLADER: frozenset[str] = frozenset(
+    {
+        "callout",
+        "stats",
+        "timeline",
+        "comparison",
+        "choices",
+        "location",
+        "scene",
+        "html",
+        *(r.flade for r in _UDVIDEDE_OPGAVER.values()),
+    }
+)
 
 
 def _as_int(value: Any) -> int:
@@ -37,6 +183,94 @@ def _as_int(value: Any) -> int:
         return max(0, int(value))
     except (TypeError, ValueError):  # «ved det ikke» er et gyldigt svar, ikke en fejl at logge
         return 0
+
+
+def _udled_antal_fra_indhold(opgave: str, indhold: Any) -> int:
+    """Udled `antal` fra `indhold` når kalderen sendte data men udelod `antal`."""
+    if not isinstance(indhold, dict):
+        return 0
+    if opgave in {"facts", "progress", "tree"}:
+        items = indhold.get("items")
+        return len(items) if isinstance(items, list) else 0
+    if opgave == "quote":
+        txt = indhold.get("text")
+        return 1 if isinstance(txt, str) and txt.strip() else 0
+    if opgave == "code":
+        kode = indhold.get("code")
+        return 1 if isinstance(kode, str) and kode.strip() else 0
+    if opgave == "table":
+        rows = indhold.get("rows")
+        return len(rows) if isinstance(rows, list) else 0
+    if opgave == "chart":
+        serier = indhold.get("series")
+        if not isinstance(serier, list):
+            return 0
+        bedste = 0
+        for s in serier:
+            if not isinstance(s, dict):
+                continue
+            vals = s.get("values") if isinstance(s.get("values"), list) else s.get("points")
+            if isinstance(vals, list):
+                bedste = max(bedste, len(vals))
+        return bedste
+    if opgave == "diff":
+        old = indhold.get("old")
+        new = indhold.get("new")
+        har_old = isinstance(old, str) and bool(old.strip())
+        har_new = isinstance(new, str) and bool(new.strip())
+        return 1 if (har_old or har_new) else 0
+    if opgave in {"control", "form"}:
+        felter = indhold.get("fields")
+        return len(felter) if isinstance(felter, list) else 0
+    return 0
+
+
+def _afgoer_udvidet(
+    opgave: str,
+    *,
+    antal: int,
+    allerede_vist: bool,
+) -> dict[str, object] | None:
+    """Afgør én af de 10 udvidede opgaver. Returnerer None for opgaver ejet af `decide_surface`."""
+    regel = _UDVIDEDE_OPGAVER.get(opgave)
+    if regel is None:
+        return None
+    if allerede_vist:
+        return {
+            "flade": None,
+            "vaerktoej": None,
+            "navn": "prosa",
+            "reason": "indholdet er allerede vist på en flade",
+            "next": "skriv prosa der læser fladen — ikke en kopi af den",
+        }
+    if antal < regel.min_antal:
+        return {
+            "flade": None,
+            "vaerktoej": None,
+            "navn": "prosa",
+            "reason": regel.grund_prosa.format(antal=antal),
+            "next": "skriv prosa; en flade ville være dekoration her",
+        }
+    return {
+        "flade": regel.flade,
+        "vaerktoej": None,
+        "navn": regel.navn,
+        "reason": regel.grund_ok.format(antal=antal),
+        "next": (
+            f"brug en jarvis-ui-blok af typen «{regel.flade}» inline hvor begrebet "
+            "behandles, og lad prosaen bære pointen selv"
+        ),
+    }
+
+
+def _fejlgrund(raa: str) -> str:
+    """Guardens fejldetalje som tekst til modellen — tom når den ikke kan gives."""
+    from core.services.jarvis_ui_guard import _validér
+
+    ok, fejl_tekst = _validér(raa)
+    if not ok and fejl_tekst:
+        return f" ({fejl_tekst})"
+    return ""
 
 
 def _byg_flade_blok(flade: str, indhold: Any) -> tuple[str | None, str]:
@@ -76,8 +310,12 @@ def _byg_flade_blok(flade: str, indhold: Any) -> tuple[str | None, str]:
             return None, "fladen kunne ikke valideres og pakkes; prøv igen"
         return blok, ""  # øvrige typer er ren data: præsentationsfallback er acceptabel
     if not renset.startswith("```jarvis-ui"):
+        try:
+            grund = _fejlgrund(raa)
+        except Exception:  # kun fejldetaljen: svaret nedenfor står uden den
+            grund = ""
         return None, (
-            "felterne opfylder ikke fladens skema, så den ville blive vist som rå "
+            f"felterne opfylder ikke fladens skema{grund}, så den ville blive vist som rå "
             "kode. Ret felterne efter typen og kald igen"
         )
     return renset, ""
@@ -87,23 +325,33 @@ def _exec_vaelg_flade(args: dict[str, Any]) -> dict[str, Any]:
     """Afgør fladen, og byg den når data følger med. Kaster aldrig."""
     from core.services.chat_response_policy import decide_surface
 
-    opgave = str(args.get("opgave") or "")
+    opgave_raa = str(args.get("opgave") or "")
+    opgave = opgave_raa.strip().lower()
     indhold = args.get("indhold")
+    har_eksplicit_antal = "antal" in args and args.get("antal") is not None
     antal = _as_int(args.get("antal"))
-    if opgave.strip().lower() == "html":
+    if opgave == "html":
         # Porten spørger «følger der et fragment med?» — og svaret står i
         # `indhold`, ikke i `antal`. Uden denne linje ville html-grenen altid
         # svare prosa, uanset hvor godt fragmentet var.
         fragment = indhold.get("html") if isinstance(indhold, dict) else None
         antal = 1 if isinstance(fragment, str) and fragment.strip() else 0
+    elif opgave in _UDVIDEDE_OPGAVER and not har_eksplicit_antal:
+        antal = _udled_antal_fra_indhold(opgave, indhold)
 
     try:
-        dom = decide_surface(
+        dom = _afgoer_udvidet(
             opgave,
-            item_count=antal,
-            shared_dimensions=_as_int(args.get("delte_akser")),
-            already_rendered=bool(args.get("allerede_vist") or False),
+            antal=antal,
+            allerede_vist=bool(args.get("allerede_vist") or False),
         )
+        if dom is None:
+            dom = decide_surface(
+                opgave_raa,
+                item_count=antal,
+                shared_dimensions=_as_int(args.get("delte_akser")),
+                already_rendered=bool(args.get("allerede_vist") or False),
+            )
     except Exception as exc:  # uventet fejl i beslutningen må ikke stoppe svaret
         logger.warning("vaelg_flade: kunne ikke afgoere", exc_info=True)
         return {
@@ -159,19 +407,33 @@ def _exec_vaelg_flade(args: dict[str, Any]) -> dict[str, Any]:
 
 
 _INDHOLD_BESKRIVELSE = (
-    "The surface's own fields. Supply them and the runtime builds the finished "
-    "block for you — you never write JSON or fences yourself. Per type: "
-    "callout {tone: info|success|warning|danger, title, body}; "
-    "stats {title, items: [{label, value, detail}]}; "
-    "timeline {title, items: [{time, title, detail, status: done|current|next}]}; "
-    "comparison {title, columns: [string], rows: [{label, values: [string]}]}; "
-    "choices {title, options: [{label, prompt}]}; "
-    "location {title, address, latitude?, longitude?}; "
-    "scene {title, fields: [{kind: \"slider\", bind, label, min, max, step, value}], "
-    "elements: [{kind: rect|circle|line|text, x, y, w?, h?, r?, hue?, opacity?, text?}]} "
-    "— coordinates 0-100, hue 0-360, opacity 0-1; any numeric field may be a "
-    "\"{udtryk}\" over a bind name. "
-    "html {title, html} — `html` is the FRAGMENT only: no doctype, no <html>, "
+    "The surface's own fields. Supply them and the runtime builds and guard-validates "
+    "the finished block for you — you never write JSON or fences yourself. Per type: "
+    "callout {tone?: info|success|warning|danger, title?, body?} (title or body required); "
+    "stats {title?, items: [{label, value: string, detail?}]} (max 8, label+value required); "
+    "timeline {title?, items: [{time?, title, detail?, status?: done|current|next}]} (max 12, title required); "
+    "comparison {title?, columns: [string], rows: [{label, values: [string]}]} (2-4 cols, max 12 rows, len(values)==len(columns)); "
+    "choices {title?, options: [{label, prompt}]} (max 6, label+prompt required); "
+    "location {title?, address?, latitude?, longitude?} (address or valid lat -90..90 & lon -180..180); "
+    "keyvalue {title?, items: [{key, value: string, detail?}]} (max 12, key+value required); "
+    "progress {title?, items: [{label, value: number, max?: number, detail?}]} (max 8, finite number value, max > 0 default 100); "
+    "quote {title?, text, source?, href?} (text required); "
+    "code {title?, path?, language?, start?: int, code} (code required, start >= 1 default 1); "
+    "table {title?, columns: [string], rows: [[string]]} (1-12 non-empty cols, 1-100 rows, each row has len(columns) strings); "
+    "chart {title?, kind?: line|bar, xLabels?: [string], series: [{name?, values: [number]}]} (1-4 series, 2-40 finite numbers each); "
+    "tree {title?, items: [{name, kind?: dir|file, depth?: 0..8, note?}]} (max 60, name required, int depth 0-8); "
+    "diff {title?, path?, old?, new?} (old or new non-empty string required); "
+    "control {title?, fields: [{kind: \"slider\", bind, label, min, max, step?, value?} | {kind: \"text\", text}]} "
+    "(max 8, >=1 slider with min < max; chat view on desk, always on mobile); "
+    "form {title?, fields: [{kind: \"slider\", bind, label, min, max, step?, value?} | "
+    "{kind: \"select\", bind, label, options: [string], value?} | "
+    "{kind: \"toggle\", bind, label, value?: bool} | {kind: \"text\", text}]} "
+    "(max 10, >=1 bound field, select needs >=2 options; chat view on desk, always on mobile); "
+    "scene {title?, fields: [{kind: \"slider\", bind, label, min, max, step?, value?}], "
+    "elements: [{kind: rect|circle|line|text, x, y, w?, h?, r?, hue?, opacity?, label?}]} "
+    "(1-8 sliders, 1-40 elements; required: rect/line x,y,w,h; circle x,y,r; text x,y,label; "
+    "coords 0-100, hue 0-360, opacity 0-1; numeric fields may be \"{udtryk}\" over a bind name); "
+    "html {title?, html} — `html` is the FRAGMENT only: no doctype, no <html>, "
     "no <head>. The server wraps it with CSP and a doctype. No background on "
     "your own wrapper (the surface melts into the message), no network — only "
     "data: URIs — and the numbers must be written in, not fetched. "
@@ -187,8 +449,10 @@ SURFACE_TOOL_DEFINITIONS: list[dict[str, Any]] = [
             "description": (
                 "Decide whether a reply needs a visual surface, BEFORE writing it. "
                 "Call this when the answer could contain a comparison, an ordered sequence, "
-                "a set of numbers, a choice between options, or a structure. It returns prose, "
-                "one native jarvis-ui surface, or one drawing tool — with the reason. "
+                "key figures, compact key/value facts, progress bars, a sortable table, "
+                "an inline chart, a hierarchy tree, a code excerpt or diff, a quote, "
+                "actionable choices, a local slider/form/scene, or a custom HTML fragment. "
+                "It returns prose, one native jarvis-ui surface, or one drawing tool — with the reason. "
                 "Pass the surface's fields in `indhold` and the finished block comes back in "
                 "`blok`, ready to insert verbatim. Do not mention the call in the reply."
             ),
@@ -205,6 +469,16 @@ SURFACE_TOOL_DEFINITIONS: list[dict[str, Any]] = [
                             "choose",
                             "locate",
                             "warn",
+                            "facts",
+                            "progress",
+                            "quote",
+                            "code",
+                            "table",
+                            "chart",
+                            "tree",
+                            "diff",
+                            "control",
+                            "form",
                             "numbers",
                             "flow",
                             "interactive",
@@ -212,16 +486,29 @@ SURFACE_TOOL_DEFINITIONS: list[dict[str, Any]] = [
                             "html",
                         ],
                         "description": (
-                            "none = a plain answer needs no surface. compare = several things on "
-                            "shared axes. sequence = ordered steps. scan_numbers = independent key "
-                            "figures. choose = actionable options. locate = a concrete place. "
-                            "warn = exactly one risk. numbers = figures whose SHAPE is the point "
-                            "(a trend, a before/after). flow = structure or process. adjust = a FIGURE "
-                            "whose shape, size or colour is driven by a control the reader moves "
-                            "(a slider that grows a bar, shifts a hue) — rendered locally, no "
-                            "server round-trip, use this whenever the answer IS the geometry. "
-                            "interactive = a DATA widget the reader manipulates — sort a table, "
-                            "filter rows, calculate on inputs — never for a drawn figure."
+                            "none = a plain answer needs no surface. "
+                            "compare = 2-4 alternatives on >=2 shared axes (comparison). "
+                            "sequence = >=3 ordered steps (timeline). "
+                            "scan_numbers = 3-8 independent key figures (stats). "
+                            "choose = 2-6 actionable options sent back as prompts (choices). "
+                            "locate = a concrete place (location). "
+                            "warn = exactly one risk or decision (callout). "
+                            "facts = 2-12 compact key/value facts on tight rows (keyvalue). "
+                            "progress = 1-8 completion or capacity bars against a max (progress). "
+                            "quote = a highlighted quote with optional source/link (quote). "
+                            "code = a code excerpt tied to a concrete file path and line numbers (code). "
+                            "table = >=2 structured rows the reader benefits from sorting locally (table). "
+                            "chart = inline SVG line/bar chart from >=2 numbers you already have, no tool call (chart). "
+                            "tree = >=2 hierarchical directory/module nodes with depth indentation (tree). "
+                            "diff = before/after line diff on code or text (diff). "
+                            "control = local numeric slider(s) updating calculated text without server round-trip (control). "
+                            "form = local interactive slider/select/toggle form updating text without server round-trip (form). "
+                            "numbers = complex chart needing matplotlib drawing tool (vis_graf). "
+                            "flow = architecture/process diagram needing Mermaid tool (render_mermaid). "
+                            "adjust = a FIGURE whose shape, size or colour is driven by a slider the reader moves "
+                            "— rendered locally, no server round-trip, use this whenever the answer IS the geometry (scene). "
+                            "interactive = a full custom DATA widget via vis_widget — never for a drawn figure. "
+                            "html = free HTML/CSS fragment wrapped server-side with CSP (html)."
                         ),
                     },
                     "antal": {

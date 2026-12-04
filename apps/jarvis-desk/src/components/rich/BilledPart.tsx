@@ -1,6 +1,6 @@
 import { useContext } from 'react'
 import type { ContentBlock } from '../../lib/sseProtocol'
-import { aspektCss } from '../../lib/medieVaerktoejer'
+import { aspektCss, erBilledVaerktoej } from '../../lib/medieVaerktoejer'
 import { ImageBlock } from './ImageBlock'
 import { AttachmentBlock } from './AttachmentBlock'
 import { ImageGenerationProgress } from './ImageGeneration'
@@ -113,7 +113,16 @@ export function BilledPart({ part }: { part: Part }) {
         </div>
       ) : null}
 
-      {!arbejder ? (
+      {/* Kaldet lykkedes men leverede intet billede (fil mangler, kunne ikke
+          registreres): sig det, i stedet for en tom plads. Video og analyse
+          har ingen billeder at vise og får hverken note eller knap. */}
+      {!arbejder && !fejlet && imageCount === 0 && erBilledVaerktoej(part.navn) ? (
+        <div className="billed-part-fejl" role="note">
+          <span>Billedet blev ikke leveret</span>
+        </div>
+      ) : null}
+
+      {!arbejder && erBilledVaerktoej(part.navn) ? (
         <button
           type="button"
           className="billed-part-regenerer"

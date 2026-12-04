@@ -528,6 +528,23 @@ describe('billedet i den levende stream (27/9-2026)', () => {
     expect((s.blocks[0] as { tool_use_id?: string }).tool_use_id).toBe('tu-3')
   })
 
+  it('fejlet medie-kald lukker sin part som error — pladsen snurrer ikke for evigt', () => {
+    const s = reduce([
+      start({ type: 'tool_use', id: 'tu-f', name: 'openrouter_image', input: {} }),
+      start({ type: 'tool_result', tool_use_id: 'tu-f', is_error: true, content: 'HTTP 402' }),
+    ])
+    expect(s.blocks[0]).toMatchObject({ type: 'image_generation_call', status: 'error', billeder: [] })
+  })
+
+  it('video med tool_use_id lukker parten; message_stop lukker en part uden resultat', () => {
+    const v = reduce([
+      start({ type: 'tool_use', id: 'tu-v', name: 'pollinations_video', input: {} }),
+      { type: 'content_block_start', index: 1, content_block: { type: 'video', src: 'data:video/mp4;base64,AA', tool_use_id: 'tu-v' } } as StreamEvent,
+    ])
+    expect(v.blocks[0]).toMatchObject({ type: 'image_generation_call', status: 'done' })
+    expect(v.blocks[1]).toMatchObject({ type: 'video', tool_use_id: 'tu-v' })
+  })
+
   it('et medie-kald fødes som sin EGEN part — ikke som en tool_use', () => {
     // 18/11-2026: indtil nu var billedarbejdet AFledt — `BlocksRenderer`
     // tegnede en animation ved siden af værktøjslinjen, og billedet ankom

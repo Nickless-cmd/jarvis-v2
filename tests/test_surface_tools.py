@@ -1,6 +1,17 @@
 """`vaelg_flade` som værktøj: svaret skal være handlingsbart og aldrig vælte turen."""
 
-from core.tools.surface_tools import SURFACE_TOOL_DEFINITIONS, _exec_vaelg_flade
+import json
+
+import pytest
+
+from core.services.jarvis_ui_guard import _diagnosticér, _validér
+from core.tools.surface_tools import (
+    SURFACE_TOOL_DEFINITIONS,
+    UDELADTE_FLADER,
+    VALGBARE_FLADER,
+    _byg_flade_blok,
+    _exec_vaelg_flade,
+)
 
 
 def test_tool_is_registered_with_its_own_schema():
@@ -134,3 +145,370 @@ def test_stats_bygges_med_sine_items():
     assert out["flade"] == "stats"
     assert '"type": "stats"' in out["blok"]
     assert '"median"' in out["blok"]
+
+
+# --- Udvidet blokordforråd (18 af 21 bladtyper, 4/12-2026) ----------------
+
+ALLE_21_BLADTYPER = frozenset(
+    {
+        "box",
+        "callout",
+        "chart",
+        "choices",
+        "code",
+        "comparison",
+        "control",
+        "diff",
+        "form",
+        "html",
+        "keyvalue",
+        "location",
+        "progress",
+        "quote",
+        "scene",
+        "stats",
+        "table",
+        "tabs",
+        "timeline",
+        "tool",
+        "tree",
+    }
+)
+
+NYE_FLADE_CASES: list[tuple[str, str, dict]] = [
+    (
+        "facts",
+        "keyvalue",
+        {
+            "title": "Kørsel",
+            "items": [
+                {"key": "Model", "value": "gpt-5", "detail": "visible"},
+                {"key": "Miljø", "value": "worktree"},
+            ],
+        },
+    ),
+    (
+        "progress",
+        "progress",
+        {
+            "title": "Dækning",
+            "items": [
+                {"label": "Tests", "value": 18, "max": 21, "detail": "86 %"},
+            ],
+        },
+    ),
+    (
+        "quote",
+        "quote",
+        {
+            "title": "Regel",
+            "text": "En type der altid vælges forkert er værre end en der mangler.",
+            "source": "Opgavebrief",
+        },
+    ),
+    (
+        "code",
+        "code",
+        {
+            "title": "Guard-tjek",
+            "path": "core/tools/surface_tools.py",
+            "language": "python",
+            "start": 10,
+            "code": "def ok() -> bool:\n    return True",
+        },
+    ),
+    (
+        "table",
+        "table",
+        {
+            "title": "Moduler",
+            "columns": ["Fil", "Linjer"],
+            "rows": [
+                ["surface_tools.py", "530"],
+                ["jarvis_ui_guard.py", "1756"],
+            ],
+        },
+    ),
+    (
+        "chart",
+        "chart",
+        {
+            "title": "Svartid",
+            "kind": "line",
+            "xLabels": ["Man", "Tir", "Ons"],
+            "series": [{"name": "ms", "values": [120, 95, 110]}],
+        },
+    ),
+    (
+        "tree",
+        "tree",
+        {
+            "title": "Struktur",
+            "items": [
+                {"name": "core", "kind": "dir", "depth": 0},
+                {"name": "surface_tools.py", "kind": "file", "depth": 1, "note": "router"},
+            ],
+        },
+    ),
+    (
+        "diff",
+        "diff",
+        {
+            "title": "Skema-retning",
+            "path": "core/tools/surface_tools.py",
+            "old": "elements: [{text?}]",
+            "new": "elements: [{label?}]",
+        },
+    ),
+    (
+        "control",
+        "control",
+        {
+            "title": "Budget",
+            "fields": [
+                {"kind": "slider", "bind": "antal", "label": "Sæder", "min": 1, "max": 20, "step": 1, "value": 5},
+                {"kind": "text", "text": "Pris: {antal * 29} kr"},
+            ],
+        },
+    ),
+    (
+        "form",
+        "form",
+        {
+            "title": "Konfiguration",
+            "fields": [
+                {"kind": "select", "bind": "plan", "label": "Plan", "options": ["Basis", "Pro"], "value": "Basis"},
+                {"kind": "toggle", "bind": "cache", "label": "Brug cache", "value": True},
+                {"kind": "text", "text": "Valgt: {plan}"},
+            ],
+        },
+    ),
+]
+
+EKSISTERENDE_FLADE_PAYLOADS: dict[str, dict] = {
+    "callout": {"tone": "warning", "title": "Pas på", "body": "Kun én risiko"},
+    "stats": {"title": "Tal", "items": [{"label": "A", "value": "1"}]},
+    "timeline": {"title": "Plan", "items": [{"title": "Trin 1", "status": "done"}]},
+    "comparison": {"title": "Valg", "columns": ["A", "B"], "rows": [{"label": "Tid", "values": ["1d", "2d"]}]},
+    "choices": {"title": "Næste", "options": [{"label": "Kør", "prompt": "Kør testen"}]},
+    "location": {"title": "Kontor", "address": "Rådhuspladsen 1, København"},
+    "scene": {
+        "title": "Geometri",
+        "fields": [{"kind": "slider", "bind": "v", "label": "Bredde", "min": 10, "max": 80, "value": 40}],
+        "elements": [
+            {"kind": "rect", "x": 10, "y": 20, "w": "{v}", "h": 15},
+            {"kind": "text", "x": 10, "y": 15, "label": "Bredde: {v}"},
+        ],
+    },
+    "html": {"title": "Kort", "html": "<div>Hej</div>"},
+}
+
+
+def _extract_json_from_blok(blok: str) -> dict:
+    assert blok.startswith("```jarvis-ui\n"), blok
+    assert blok.rstrip().endswith("```"), blok
+    indre = blok[len("```jarvis-ui\n") : blok.rfind("```")].strip()
+    return json.loads(indre)
+
+
+def test_alle_21_bladtyper_er_enten_valgbare_eller_dokumenteret_udeladt():
+    assert VALGBARE_FLADER | set(UDELADTE_FLADER) == ALLE_21_BLADTYPER
+    assert VALGBARE_FLADER.isdisjoint(UDELADTE_FLADER)
+    assert len(VALGBARE_FLADER) == 18
+    assert set(UDELADTE_FLADER) == {"box", "tabs", "tool"}
+    for flade, grund in UDELADTE_FLADER.items():
+        assert grund.strip(), f"mangler begrundelse for udeladt flade: {flade}"
+
+
+def test_skema_indeholder_alle_valgbare_og_ingen_udeladte():
+    params = SURFACE_TOOL_DEFINITIONS[0]["function"]["parameters"]["properties"]
+    enum = set(params["opgave"]["enum"])
+    indhold_beskrivelse = params["indhold"]["description"]
+
+    for opgave, flade, _ in NYE_FLADE_CASES:
+        assert opgave in enum, f"{opgave} mangler i opgave-enum"
+        assert f"{flade} {{" in indhold_beskrivelse, f"{flade} mangler i indhold-beskrivelsen"
+
+    for udeladt in UDELADTE_FLADER:
+        assert udeladt not in enum, f"udeladt type {udeladt} må ikke stå i opgave-enum"
+
+    # Rettet uoverensstemmelse på scene: guard/klienter kræver `label`, ikke `text`.
+    assert "text?" not in indhold_beskrivelse
+    assert "label?" in indhold_beskrivelse
+
+
+@pytest.mark.parametrize(("opgave", "forventet_flade", "indhold"), NYE_FLADE_CASES)
+def test_ny_flade_vaelges_bygges_og_validerer_i_guarden(
+    opgave: str, forventet_flade: str, indhold: dict
+):
+    out = _exec_vaelg_flade({"opgave": opgave, "indhold": indhold})
+    assert out["status"] == "ok", out
+    assert out["flade"] == forventet_flade, out
+    assert out["valg"] == forventet_flade, out
+    assert out["vaerktoej"] is None
+    blok = out.get("blok")
+    assert blok, f"ingen blok bygget for {opgave}: {out}"
+    assert blok in out["text"]
+
+    data = _extract_json_from_blok(blok)
+    assert data["type"] == forventet_flade
+    niveau, fejl = _diagnosticér(data)
+    assert niveau == "ok", f"{forventet_flade} gav {niveau}: {fejl}"
+    assert fejl == []
+    ok, fejl_tekst = _validér(json.dumps(data, ensure_ascii=False))
+    assert ok, fejl_tekst
+
+
+def test_hver_valgbar_flade_validerer_rent_i_guarden():
+    """Enhver type der annonceres i VALGBARE_FLADER SKAL godkendes med niveau 'ok' i guarden."""
+    alle_payloads = dict(EKSISTERENDE_FLADE_PAYLOADS)
+    for _opgave, flade, payload in NYE_FLADE_CASES:
+        alle_payloads[flade] = payload
+    assert set(alle_payloads) == VALGBARE_FLADER
+
+    for flade, payload in alle_payloads.items():
+        data = {**payload, "type": flade}
+        niveau, fejl = _diagnosticér(data)
+        assert niveau == "ok", f"{flade} validerede ikke rent i guarden: {niveau} {fejl}"
+
+
+@pytest.mark.parametrize(
+    ("opgave", "antal", "forventet_flade"),
+    [
+        ("facts", 2, "keyvalue"),
+        ("progress", 1, "progress"),
+        ("quote", 1, "quote"),
+        ("code", 1, "code"),
+        ("table", 2, "table"),
+        ("chart", 2, "chart"),
+        ("tree", 2, "tree"),
+        ("diff", 1, "diff"),
+        ("control", 1, "control"),
+        ("form", 1, "form"),
+    ],
+)
+def test_ny_flade_uden_indhold_returnerer_router_beslutning(
+    opgave: str, antal: int, forventet_flade: str
+):
+    out = _exec_vaelg_flade({"opgave": opgave, "antal": antal})
+    assert out["status"] == "ok"
+    assert out["flade"] == forventet_flade
+    assert "blok" not in out
+    assert f"«{forventet_flade}»" in out["text"]
+
+
+@pytest.mark.parametrize(
+    ("opgave", "antal"),
+    [
+        ("facts", 1),
+        ("progress", 0),
+        ("quote", 0),
+        ("code", 0),
+        ("table", 1),
+        ("chart", 1),
+        ("tree", 1),
+        ("diff", 0),
+        ("control", 0),
+        ("form", 0),
+    ],
+)
+def test_ny_flade_under_taerskel_giver_prosa(opgave: str, antal: int):
+    out = _exec_vaelg_flade({"opgave": opgave, "antal": antal})
+    assert out["status"] == "ok"
+    assert out["flade"] is None
+    assert out["valg"] == "prosa"
+    assert "blok" not in out
+
+
+def test_ny_flade_respekterer_allerede_vist():
+    out = _exec_vaelg_flade({"opgave": "table", "antal": 5, "allerede_vist": True})
+    assert out["status"] == "ok"
+    assert out["flade"] is None
+    assert out["valg"] == "prosa"
+    assert "allerede vist" in out["text"]
+
+
+@pytest.mark.parametrize(
+    ("opgave", "daarligt_indhold"),
+    [
+        ("facts", {"items": [{"key": "A", "value": ""}]}),
+        ("progress", {"items": [{"label": "A", "value": "ikke-et-tal", "max": 100}]}),
+        ("progress", {"items": [{"label": "A", "value": 5, "max": 0}]}),
+        ("quote", {"source": "Uden tekst"}),
+        ("code", {"path": "a.py", "code": "   "}),
+        ("table", {"columns": ["A", "B"], "rows": [["kun én celle"], ["også én"]]}),
+        ("chart", {"series": [{"name": "s", "values": [42]}]}),
+        ("tree", {"items": [{"name": "a", "depth": 99}, {"name": "b", "depth": 99}]}),
+        ("diff", {"path": "a.py", "old": "", "new": ""}),
+        ("control", {"fields": [{"kind": "text", "text": "ingen slider"}]}),
+        ("form", {"fields": [{"kind": "select", "bind": "x", "label": "X", "options": ["kun én"]}]}),
+    ],
+)
+def test_ugyldigt_indhold_for_ny_flade_afvises_af_guarden(opgave: str, daarligt_indhold: dict):
+    out = _exec_vaelg_flade({"opgave": opgave, "antal": 3, "indhold": daarligt_indhold})
+    assert out["status"] == "ok"
+    assert "blok" not in out
+    assert out.get("blok_fejl"), f"forventede blok_fejl for {opgave}: {out}"
+    assert "opfylder ikke fladens skema" in out["blok_fejl"]
+
+
+@pytest.mark.parametrize(
+    "afvist_type",
+    ["ukendt_type", "carousel", "video", "markdown", "box", "tabs", "tool"],
+)
+def test_negativ_type_der_ikke_er_gyldig_i_router_eller_guard_kan_ikke_vaelges(afvist_type: str):
+    """En type uden gyldig guard-/router-plads må aldrig kunne vælges eller bygges."""
+    enum = SURFACE_TOOL_DEFINITIONS[0]["function"]["parameters"]["properties"]["opgave"]["enum"]
+    assert afvist_type not in enum
+
+    out = _exec_vaelg_flade(
+        {"opgave": afvist_type, "antal": 3, "indhold": {"title": "Forsøg", "text": "hej"}}
+    )
+    assert out["status"] == "ok"
+    assert out["flade"] is None
+    assert out["valg"] == "prosa"
+    assert "blok" not in out
+
+    if afvist_type not in UDELADTE_FLADER:
+        # En type guarden slet ikke kender må heller ikke kunne bygges direkte.
+        ok, _ = _validér(json.dumps({"type": afvist_type, "title": "Forsøg"}))
+        assert not ok
+        blok, fejl = _byg_flade_blok(afvist_type, {"title": "Forsøg"})
+        assert blok is None
+        assert "ukendt flade-type" in fejl
+
+
+def test_scene_text_element_skema_matcher_guarden():
+    """Guarden og begge klienter kræver `label` (ikke `text`) på scene-text-elementer."""
+    beskrivelse = SURFACE_TOOL_DEFINITIONS[0]["function"]["parameters"]["properties"]["indhold"]["description"]
+    assert "text x,y,label" in beskrivelse
+
+    ok_out = _exec_vaelg_flade(
+        {
+            "opgave": "adjust",
+            "antal": 1,
+            "indhold": {
+                "title": "Etiket",
+                "fields": [{"kind": "slider", "bind": "x", "label": "X", "min": 0, "max": 100, "value": 50}],
+                "elements": [{"kind": "text", "x": "{x}", "y": 50, "label": "Værdi: {x}"}],
+            },
+        }
+    )
+    assert "blok" in ok_out, ok_out
+    niveau, fejl = _diagnosticér(_extract_json_from_blok(ok_out["blok"]))
+    assert niveau == "ok", fejl
+
+    # Negativ: kun `text` (uden `label`) afvises af guarden som død blok.
+    fejl_out = _exec_vaelg_flade(
+        {
+            "opgave": "adjust",
+            "antal": 1,
+            "indhold": {
+                "title": "Forkert felt",
+                "fields": [{"kind": "slider", "bind": "x", "label": "X", "min": 0, "max": 100, "value": 50}],
+                "elements": [{"kind": "text", "x": 10, "y": 50, "text": "glemt label"}],
+            },
+        }
+    )
+    assert "blok" not in fejl_out
+    assert fejl_out.get("blok_fejl")

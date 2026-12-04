@@ -347,3 +347,36 @@ def test_den_brudte_model_er_ikke_naevnt_som_anbefalet():
     for model in _KENDT_BRUDTE_MODELLER:
         assert t._DEFAULT_MODEL != model, f"{model} er stadig default"
         assert model not in skema, f"{model} staar stadig som valgmuighed i skemaet"
+
+
+# --- Medie-bro: ærlig degradering af synlighed -----------------------------
+
+def test_haeng_paa_turen_noterer_ikke_billede_uden_fil_eller_attachment(tmp_path, monkeypatch):
+    from core.tools import openrouter_image_tools as m
+    noter: list[dict] = []
+    monkeypatch.setattr(
+        "core.services.published_files.note", lambda run_id, **kw: noter.append(kw)
+    )
+    fil = tmp_path / "a.png"
+    fil.write_bytes(b"x")
+    result = {"images": [
+        {"path": str(fil), "attachment_id": "att-1", "media_type": "image/png", "bytes": 1},
+        {"path": str(fil), "attachment_id": "", "bytes": 1},                            # ingen reference
+        {"path": "", "attachment_id": "", "bytes": 0},                                  # ugyldig
+    ]}
+    assert m._haeng_paa_turen({"_runtime_turn_id": "t"}, result) == 1
+    assert [n["attachment_id"] for n in noter] == ["att-1"]
+    tekst = m._synlighed_tekst(1, result)
+    assert "ADVARSEL" in tekst and "2 af 3" in tekst
+    assert m._synlighed_tekst(3, result) == ""
+
+
+def test_exec_siger_ifra_naar_billedet_ikke_kan_vises(tmp_path, monkeypatch):
+    from core.tools import openrouter_image_tools as m
+    monkeypatch.setattr(m, "generate_image", lambda **kw: {
+        "status": "ok", "bytes": 1, "media_type": "image/png", "cost_usd": 0.0,
+        "path": str(tmp_path / "vaek.png"), "attachment_id": "",
+        "images": [{"path": str(tmp_path / "vaek.png"), "attachment_id": "", "bytes": 1}],
+    })
+    ud = m._exec_openrouter_image({"prompt": "x"})
+    assert ud["status"] == "ok" and "ADVARSEL" in ud["text"]

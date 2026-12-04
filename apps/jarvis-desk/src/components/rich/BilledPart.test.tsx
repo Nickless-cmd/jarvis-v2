@@ -142,3 +142,23 @@ describe('BilledPart — én plads gennem hele livscyklussen', () => {
     expect(send).toHaveBeenCalledWith('[fra billedpart] Regenerér billedet fra værktøjskald tu-42 med openrouter_image.')
   })
 })
+
+describe('medie-part lukkes ærligt (medie-bro)', () => {
+  const ny = (over: Record<string, unknown>) => ({
+    type: 'image_generation_call' as const, id: 'tu1', navn: 'openrouter_image',
+    status: 'done' as const, forventet_antal: 1, billeder: [], ...over,
+  })
+  it('færdig billedkald uden billede siger det', () => {
+    const { container } = render(<BilledPart part={ny({}) as never} />)
+    expect(container.textContent).toContain('Billedet blev ikke leveret')
+  })
+  it('fejlet kald viser fejl, ikke tom-note', () => {
+    const { container } = render(<BilledPart part={ny({ status: 'error' }) as never} />)
+    expect(container.textContent).toContain('kunne ikke genereres')
+    expect(container.textContent).not.toContain('ikke leveret')
+  })
+  it('video-part uden billeder får hverken note eller regenerér-knap', () => {
+    const { container } = render(<BilledPart part={ny({ navn: 'pollinations_video' }) as never} />)
+    expect(container.textContent).toBe('')
+  })
+})

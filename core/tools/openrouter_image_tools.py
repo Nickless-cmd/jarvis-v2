@@ -495,7 +495,7 @@ def edit_image(
 # ---------------------------------------------------------------------------
 
 
-def _haeng_paa_turen(args: dict[str, Any], result: dict[str, Any]) -> None:
+def _haeng_paa_turen(args: dict[str, Any], result: dict[str, Any]) -> int:
     """Læg det genererede billede på turen, så klienten kan vise det i tråden.
 
     Målt 13/9-2026: billedet blev skrevet til disken OG registreret som
@@ -508,7 +508,13 @@ def _haeng_paa_turen(args: dict[str, Any], result: dict[str, Any]) -> None:
     over det user-scopede ``/attachments/image/{id}``, ikke over ``/files/``.
 
     Kaster aldrig: en visning må ikke brække en generering der lykkedes.
+
+    Returnerer ANTALLET af billeder der faktisk blev lagt på turen. Et billede
+    uden ``attachment_id`` eller uden fil på disken noteres IKKE: det ville
+    blive en blok uden kilde, som klienten tegner halvt. Kalderen skal i
+    stedet sige ærligt at billedet ikke er synligt.
     """
+    haengt = 0
     try:
         from core.services.published_files import note as _note
         billeder = result.get("images")
@@ -519,7 +525,13 @@ def _haeng_paa_turen(args: dict[str, Any], result: dict[str, Any]) -> None:
                 continue
             sti = str(billede.get("path") or "")
             aid = str(billede.get("attachment_id") or "")
-            if not aid and not sti:
+            # Uden attachment-reference kan klienten ikke hente billedet — stien
+            # alene er ikke en adresse klienten kan bruge (ingen /files/-rute).
+            if not aid:
+                logger.warning(
+                    "openrouter_image: billedet noteres ikke (attachment=%r, sti=%r)",
+                    aid, sti,
+                )
                 continue
             _note(
                 str(args.get("_runtime_turn_id") or args.get("_runtime_run_id") or ""),
@@ -529,8 +541,22 @@ def _haeng_paa_turen(args: dict[str, Any], result: dict[str, Any]) -> None:
                 attachment_id=aid,
                 tool_use_id=str(args.get("_runtime_tool_use_id") or ""),
             )
+            haengt += 1
     except Exception:
         logger.debug("openrouter_image: kunne ikke haefte paa turen", exc_info=True)
+    return haengt
+
+
+def _synlighed_tekst(haengt: int, result: dict[str, Any]) -> str:
+    """Tom når alle billeder er synlige; ellers en ærlig advarsel til modellen."""
+    total = len(result.get("images") or []) or 1
+    if haengt >= total:
+        return ""
+    return (
+        f" ADVARSEL: {total - haengt} af {total} billede(r) kunne ikke vises i "
+        "samtalen (mangler fil eller attachment-registrering) — de ligger kun "
+        "på disken. Påstå ikke at brugeren kan se dem."
+    )
 
 
 def _exec_openrouter_image(args: dict[str, Any]) -> dict[str, Any]:
@@ -554,12 +580,13 @@ def _exec_openrouter_image(args: dict[str, Any]) -> dict[str, Any]:
         references=[str(r) for r in refs] if refs else None,
     )
     if result.get("status") == "ok":
-        _haeng_paa_turen(args, result)
+        haengt = _haeng_paa_turen(args, result)
         return {
             "status": "ok",
             "text": (
                 f"Billede genereret ({result['bytes']} bytes, {result['media_type']}, "
                 f"${result['cost_usd']:.4f}) gemt i {result['path']}"
+                + _synlighed_tekst(haengt, result)
             ),
             **result,
         }
@@ -585,12 +612,13 @@ def _exec_openrouter_image_edit(args: dict[str, Any]) -> dict[str, Any]:
         seed=args.get("seed"),
     )
     if result.get("status") == "ok":
-        _haeng_paa_turen(args, result)
+        haengt = _haeng_paa_turen(args, result)
         return {
             "status": "ok",
             "text": (
                 f"Billede redigeret ({result['bytes']} bytes, {result['media_type']}, "
                 f"${result['cost_usd']:.4f}) gemt i {result['path']}"
+                + _synlighed_tekst(haengt, result)
             ),
             **result,
         }

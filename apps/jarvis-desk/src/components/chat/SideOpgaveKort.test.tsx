@@ -184,9 +184,11 @@ describe('SideOpgaveKort (CC «Suggested task»)', () => {
   })
 })
 
-describe('kortet findes kun i CodeView', () => {
-  // Sideopgaver er nu samtale-scope i code, og tegnes ikke i almindelig chat.
-  it.each(['ChatView', 'CodeView'])('%s tegner <SideOpgaveKort>', async (vis) => {
+describe('kortet er flyttet ud af samtalevisningerne', () => {
+  // 4/12-2026: kortet laa over samtalen og stjal fokus. Sideopgaverne vises nu
+  // som en Tasks-sektion i miljoeoversigten; kortet maa ikke vende tilbage til
+  // nogen view uden at nogen ser det.
+  it.each(['ChatView', 'CodeView'])('%s tegner IKKE <SideOpgaveKort>', async (vis) => {
     const fs = await import('node:fs')
     const path = await import('node:path')
     const ts = await import('typescript')
@@ -198,6 +200,17 @@ describe('kortet findes kun i CodeView', () => {
       ts.forEachChild(n, besoeg)
     }
     besoeg(sf)
-    expect(fundet).toBe(vis === 'CodeView' ? 1 : 0)
+    expect(fundet).toBe(0)
+  })
+
+  it('miljoeoversigten ejer Tasks-sektionen og bruger sideopgave-hooken', async () => {
+    const fs = await import('node:fs')
+    const path = await import('node:path')
+    const kilde = fs.readFileSync(
+      path.resolve(__dirname, '../code/EnvironmentPanel.tsx'), 'utf8')
+    expect(kilde).toContain('useSideTasks')
+    expect(kilde).toContain('>Tasks<')
+    // Raekkerne skal kunne STARTE opgaven — handlingerne flyttede med visningen.
+    expect(kilde).toContain('sideHandlinger.loesHer')
   })
 })

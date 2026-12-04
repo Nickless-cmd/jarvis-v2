@@ -51,6 +51,10 @@
   --bg-3: #252524;   /* kort inde i et panel */
   --bg-4: #343434;   /* valgt række / hover */
   --line: #292929;
+  /* Scrollbar-haandtag: subtilt, men synligt paa #151515. Bjoern 4/12-2026:
+     «alle scrollbar i panelerne er graa.. kan de vaere minimale og matche temaet». */
+  --scrollbar-thumb: #3a3a38;
+  --scrollbar-thumb-hover: #4f4f4d;
   /* Skillelinjen i turhovedet: `--line` er #292929 paa en #151515-bund —
      naesten usynlig. Den maa ikke haeves globalt (`--line` bruges 20+ steder),
      saa stregen har sin egen vaerdi. Bjoern 20/10-2026: «skill linjen maa
@@ -221,6 +225,8 @@
   --bg-3: #e6e6e6;
   --bg-4: #dadada;
   --line: #dcdcdc;
+  --scrollbar-thumb: #c8c8c8;
+  --scrollbar-thumb-hover: #a8a8a8;
   /* Skillelinjen i turhovedet: `--line` er #292929 paa en #151515-bund —
      naesten usynlig. Den maa ikke haeves globalt (`--line` bruges 20+ steder),
      saa stregen har sin egen vaerdi. Bjoern 20/10-2026: «skill linjen maa
@@ -288,6 +294,8 @@
   --bg-3: #161616;
   --bg-4: #222222;
   --line: #5a5a5a;
+  --scrollbar-thumb: #6e6e6e;
+  --scrollbar-thumb-hover: #8a8a8a;
   /* Skillelinjen i turhovedet: `--line` er #292929 paa en #151515-bund —
      naesten usynlig. Den maa ikke haeves globalt (`--line` bruges 20+ steder),
      saa stregen har sin egen vaerdi. Bjoern 20/10-2026: «skill linjen maa

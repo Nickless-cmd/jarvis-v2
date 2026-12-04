@@ -73,7 +73,7 @@ import { HeaderMere } from '../components/shell/HeaderMere'
 import { useFigurVist } from '../lib/figurVist'
 import '../styles/transcript-ydelse.css'
 import { useRaekkeFn, useSenesteFn } from '../lib/stabileHandlinger'
-import { SideOpgaveKort, type SideOpgaveHandlinger } from '../components/chat/SideOpgaveKort'
+import type { SideOpgaveHandlinger } from '../components/chat/SideOpgaveKort'
 import { startSideOpgave, worktreeTilOpgave } from '../lib/sideOpgaveStart'
 import { StickyPrompt } from '../components/transcript/StickyPrompt'
 import { buildEnvironmentEvidence, mergeEnvironmentEvidence } from '../lib/environmentEvidence'
@@ -977,13 +977,6 @@ export function CodeView({
     } : {}),
   }
 
-  // Øverst i fladen, højrestillet over samtalen — som CC's «Suggested task».
-  const sideKort = (
-    <div className="sok-top-anker">
-      <SideOpgaveKort config={sideCfg} handlinger={sideHandlinger} />
-    </div>
-  )
-
   // De generelle status-badges bliver ved foden. Anden-enhed-mærket er derimod
   // flyttet til headeren nedenfor: når det kommer og går, må det ikke ændre
   // composerens højde eller skubbe transcriptet.
@@ -1250,6 +1243,7 @@ export function CodeView({
       installingTool={installingTool}
       onInstallTool={onInstallTool}
       onOpretSideOpgave={() => setNySideOpgave('')}
+      sideHandlinger={sideHandlinger}
       fuld={fuldRude === 'env'}
       onFuld={(f) => setFuldRude(f ? 'env' : '')}
       onClose={() => { setEnvManual(false); setFuldRude((v) => v === 'env' ? '' : v) }}
@@ -1426,7 +1420,6 @@ export function CodeView({
         {header}
         <div className="desk-workspace-body" ref={workspaceBodyRef}>
           <div className={`desk-conversation-col${fuldRude ? ' er-skjult-for-fuld' : ''}`}>
-            {sideKort}
             {trustBanner}
             <div className="chat-empty">
               <GreetingHero
@@ -1454,7 +1447,6 @@ export function CodeView({
         {headerActive}
         <div className="desk-workspace-body" ref={workspaceBodyRef}>
           <div className={`desk-conversation-col${fuldRude ? ' er-skjult-for-fuld' : ''}`}>
-        {sideKort}
         {trustBanner}
         <div className="transcript-wrap">
         <WidgetPrompt.Provider value={widgetPrompt}>

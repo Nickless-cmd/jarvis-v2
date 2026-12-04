@@ -849,6 +849,38 @@ body.desk-resizing-row { cursor: row-resize !important; user-select: none !impor
   font-size: 11.5px;
   cursor: pointer;
 }
+/* ── Tasks (sideopgaver) i miljoe-oversigten ──────────────────────────────
+   Flyttet herind fra chatview 4/12-2026: samme kompakte form som
+   baggrundsraekkerne, saa de to arbejdslister laeses ens. */
+.miljoe-task-badge { margin-left: auto; }
+.miljoe-task-body { display: flex; flex-direction: column; gap: 4px; margin-top: 7px; }
+.miljoe-task-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+.miljoe-task-row { display: flex; align-items: center; gap: 7px; min-width: 0; padding: 2px 0; }
+.miljoe-task-status {
+  flex: 0 0 auto;
+  font-size: 10.5px;
+  line-height: 1.5;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: var(--bg-3);
+  color: var(--fg-3);
+  white-space: nowrap;
+}
+.miljoe-task-status.is-running,
+.miljoe-task-status.is-activated { background: color-mix(in srgb, var(--accent) 18%, var(--bg-3)); color: var(--accent-text); }
+.miljoe-task-status.is-blocked,
+.miljoe-task-status.is-failed { background: color-mix(in srgb, #ff6b6b 20%, var(--bg-3)); color: #ff9b9b; }
+.miljoe-task-title {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-size: 12.5px;
+  color: var(--fg-2);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.miljoe-task-alder { flex: 0 0 auto; font-size: 11px; color: var(--fg-3); font-variant-numeric: tabular-nums; }
+
 .miljoe-show-more {
   align-self: flex-start;
   padding: 2px 0;

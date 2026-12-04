@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   ChevronRight, ChevronDown, Laptop, Folder, GitBranch, Monitor,
-  Settings, FileText, Clock, Layers, Maximize2, Minimize2, X, Square,
+  Settings, FileText, Clock, Layers, Maximize2, Minimize2, X, Square, Play,
 } from 'lucide-react'
 import { BranchVaelger } from './BranchVaelger'
 import { WorkspaceVaelger } from './WorkspaceVaelger'
@@ -11,6 +11,9 @@ import { getKontekst, getReviewAendringer, type KontekstResume, type ReviewFil }
 import { getKontraktOverblik, kontraktStop, type ContractAgentRow } from '../../lib/agentContractApi'
 import { listJobs, stopJob, varighed, type BackgroundJob } from '../../lib/jobsApi'
 import { listRoutines, routineAction, rutineTitel, type Routine } from '../../lib/routinesApi'
+import { useSideTasks } from '../../lib/sideTasksStream'
+import type { SideTask } from '../../lib/sideTasksApi'
+import type { SideOpgaveHandlinger } from '../chat/SideOpgaveKort'
 import { visAendring } from '../../lib/aendringsFokus'
 import { useConnection } from '../../hooks/useConnection'
 import type { EnvironmentEvidence, SourceEvidence } from '../../lib/environmentEvidence'
@@ -113,6 +116,24 @@ function sessionFraRutine(rutine: Routine): string {
  *
  * Miljø ejer IKKE de øvrige paneler (Terminal, Ændringer, Browser, Filer, Baggrund).
  */
+/** Kort statusord til Tasks-raekken — samme ord som det fulde panel bruger. */
+const TASK_STATUS: Record<SideTask['status'], string> = {
+  pending: 'aaben', queued: 'i koe', activated: 'aktiveret', running: 'koerer',
+  paused: 'pauset', blocked: 'blokeret', failed: 'fejlet',
+  completed: 'faerdig', dismissed: 'afvist',
+}
+function taskStatusTekst(s: SideTask['status']): string { return TASK_STATUS[s] ?? s }
+
+/** Alder i kort form — nok til at se hvad der er gammelt. */
+function alderKort(iso: string): string {
+  const ms = Date.now() - new Date(iso).getTime()
+  if (!Number.isFinite(ms) || ms < 0) return ''
+  const min = Math.floor(ms / 60000)
+  if (min < 60) return `${min}m`
+  const t = Math.floor(min / 60)
+  return t < 24 ? `${t}t` : `${Math.floor(t / 24)}d`
+}
+
 export function EnvironmentPanel({
   config, kind, root, refreshKey = 0,
   working,
@@ -121,7 +142,7 @@ export function EnvironmentPanel({
   komprimerVed = 0, kontekstTokens = 0, overheadTokens = 0, modelWindow = 0,
   compacting = false, lastCompactAt = '', onManualCompact,
   gitMissing = false, installingTool = '', onInstallTool,
-  evidence, onOpenSource, onOpenBackground,
+  evidence, onOpenSource, onOpenBackground, onOpenSideopgaver, sideHandlinger,
   fuld = false, onFuld, onClose,
 }: {
   config?: ApiConfig
@@ -131,6 +152,10 @@ export function EnvironmentPanel({
   working: boolean
   totalTokens?: number
   evidence?: EnvironmentEvidence
+  onOpenSideopgaver?: () => void
+  /** Kortets start-handlinger (worktree/baggrund/løs her) — flyttet med
+   *  visningen 4/12-2026, så de ikke forsvandt sammen med kortet. */
+  sideHandlinger?: SideOpgaveHandlinger
   sessionId?: string | null
   hasHistory?: boolean
   isOwner?: boolean
@@ -168,10 +193,19 @@ export function EnvironmentPanel({
   const [agenter, setAgenter] = useState<ContractAgentRow[]>([])
   const [kontekstDetalje, setKontekstDetalje] = useState<KontekstResume | null>(null)
 
+  const { opgaver: sideTasks } = useSideTasks(config)
+  const aabneSideTasks = useMemo(
+    () => (sideTasks ?? []).filter((t) => t.status !== 'completed' && t.status !== 'dismissed'),
+    [sideTasks],
+  )
+
   // Sektionernes foldetilstand (matcher billede-01 som standard:
   // Context sammenfoldet, Connectors sammenfoldet, Outputs udfoldet).
   const [contextOpen, setContextOpen] = useState(false)
   const [connectorsOpen, setConnectorsOpen] = useState(false)
+  /** Tasks er UDFOLDET som standard: en foldet sektion skjuler netop det
+   *  vi flyttede dem ud af chatten for at gøre synligt (4/12-2026). */
+  const [tasksOpen, setTasksOpen] = useState(true)
   const [showAllConnectors, setShowAllConnectors] = useState(false)
   const [outputsOpen, setOutputsOpen] = useState(true)
   const [ctxSubOpen, setCtxSubOpen] = useState<Record<string, boolean>>({})
@@ -740,6 +774,58 @@ export function EnvironmentPanel({
                   </button>
                 )}
               </>
+            )}
+          </div>
+        )}
+      </section>
+
+      <div className="miljoe-skel" />
+
+      {/* ── 4. Tasks (sideopgaver) — flyttet herind fra chatview 4/12-2026 ── */}
+      <section className="miljoe-sec">
+        <button
+          type="button"
+          className="miljoe-sec-toggle"
+          aria-expanded={tasksOpen}
+          onClick={() => setTasksOpen((o) => !o)}
+        >
+          <span className="miljoe-navn">Tasks</span>
+          {!tasksOpen && <ChevronRight size={13} className="miljoe-pil" aria-hidden="true" />}
+          {aabneSideTasks.length > 0 && (
+            <span className="jobs-count miljoe-task-badge">{aabneSideTasks.length}</span>
+          )}
+        </button>
+
+        {tasksOpen && (
+          <div className="miljoe-task-body">
+            {aabneSideTasks.length === 0 ? (
+              <div className="miljoe-muted miljoe-tom">Ingen aabne sideopgaver</div>
+            ) : (
+              <ul className="miljoe-task-list">
+                {aabneSideTasks.slice(0, 5).map((t) => (
+                  <li key={t.side_task_id} className="miljoe-task-row">
+                    <span className={`miljoe-task-status is-${t.status}`}>{taskStatusTekst(t.status)}</span>
+                    <span className="miljoe-task-title" title={t.tldr || t.title}>{t.title}</span>
+                    <span className="miljoe-task-alder">{alderKort(t.created_at)}</span>
+                    {sideHandlinger && (
+                      <button
+                        type="button"
+                        className="miljoe-task-start"
+                        title="Løs i denne samtale"
+                        aria-label={`Løs «${t.title}» i denne samtale`}
+                        onClick={() => { void sideHandlinger.loesHer(t) }}
+                      >
+                        <Play size={11} />
+                      </button>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            )}
+            {aabneSideTasks.length > 5 && onOpenSideopgaver && (
+              <button type="button" className="miljoe-show-more" onClick={onOpenSideopgaver}>
+                Vis alle {aabneSideTasks.length}
+              </button>
             )}
           </div>
         )}

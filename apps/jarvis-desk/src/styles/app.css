@@ -79,10 +79,31 @@
   scrollbar-color: var(--line) transparent;
 }
 /* Webkit: subtil grå scrollbar, matcher codepanel-tree. */
-.sessions::-webkit-scrollbar { width: 8px; }
+.sessions::-webkit-scrollbar { width: 6px; }
 .sessions::-webkit-scrollbar-track { background: transparent; }
-.sessions::-webkit-scrollbar-thumb { background: var(--line); border-radius: var(--radius-xs); }
-.sessions::-webkit-scrollbar-thumb:hover { background: var(--fg-3); }
+.sessions::-webkit-scrollbar-thumb { background: var(--scrollbar-thumb); border-radius: var(--radius-xs); }
+.sessions::-webkit-scrollbar-thumb:hover { background: var(--scrollbar-thumb-hover); }
+
+/* ─── Scrollbars: minimale og i temaet (Bjørn 4/12-2026) ──────────────────
+ * «alle scroll bar i panelerne er grå.. kan de være minimale og matche teamet?»
+ *
+ * Reglerne har NUL specificitet (:where), så de gælder overalt hvor intet mere
+ * præcist er sagt — men de kan ikke genåbne en scrollbar nogen bevidst har
+ * skjult (.transcript, .notif-feed, .artifact-body) eller overrule en komponent
+ * med sin egen regel. `scrollbar-color` arves, så Firefox-egenskaben sættes én
+ * gang på rammen i stedet for pr. container. */
+.window {
+  scrollbar-width: thin;
+  scrollbar-color: var(--scrollbar-thumb) transparent;
+}
+:where(.window) :where(*)::-webkit-scrollbar { width: 6px; height: 6px; }
+:where(.window) :where(*)::-webkit-scrollbar-track,
+:where(.window) :where(*)::-webkit-scrollbar-corner { background: transparent; }
+:where(.window) :where(*)::-webkit-scrollbar-thumb {
+  background: var(--scrollbar-thumb);
+  border-radius: var(--radius-xs);
+}
+:where(.window) :where(*)::-webkit-scrollbar-thumb:hover { background: var(--scrollbar-thumb-hover); }
 .new-chat {
   display: flex; align-items: center; gap: 8px;
   padding: 8px 10px;

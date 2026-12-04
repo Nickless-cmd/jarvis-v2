@@ -3,6 +3,7 @@ from contextlib import nullcontext
 import pytest
 
 from core.services import side_tasks
+from core.services.side_task_lifecycle import validate_transition
 
 
 def _lager(monkeypatch):
@@ -158,3 +159,34 @@ def test_failed_durable_write_never_reports_success(monkeypatch):
     monkeypatch.setattr(side_tasks, "save_json", lambda _key, _items: None)
     with pytest.raises(OSError, match="persist"):
         side_tasks.flag(title="A", prompt="B")
+
+
+def _fejlet_opgave() -> str:
+    tid = side_tasks.flag(title="A", prompt="gør A")["side_task_id"]
+    side_tasks.resolve(tid, decision="running")
+    assert side_tasks.resolve(tid, decision="failed", reason="Runnet fejlede")["status"] == "ok"
+    return tid
+
+
+def test_failed_kan_lukkes_som_completed_med_bevis(isolated_runtime):
+    tid = _fejlet_opgave()
+    result = side_tasks._exec_dismiss_side_task({
+        "side_task_id": tid, "decision": "completed",
+        "bevis": "Arbejdet ligger i main, commit 572d57c181",
+    })
+    assert result["status"] == "ok"
+    record = side_tasks.get(tid)
+    assert record["status"] == "completed"
+    assert record["bevis"] == "Arbejdet ligger i main, commit 572d57c181"
+    assert record["transition_history"][-1]["from"] == "failed"
+
+
+@pytest.mark.parametrize("bevis", ["", "   "])
+def test_failed_uden_bevis_afvises_stadig(isolated_runtime, bevis):
+    tid = _fejlet_opgave()
+    result = side_tasks._exec_dismiss_side_task(
+        {"side_task_id": tid, "decision": "completed", "bevis": bevis})
+    assert result["status"] == "error"
+    assert side_tasks.get(tid)["status"] == "failed"
+    # Værnet gælder også i selve tilstandsmaskinen, ikke kun i `resolve`.
+    assert validate_transition("failed", "completed", bevis=bevis)

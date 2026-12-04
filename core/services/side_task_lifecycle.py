@@ -33,13 +33,17 @@ _ALLOWED: Final[dict[str, frozenset[str]]] = {
                          "completed", "dismissed"}),
     "blocked": frozenset({"queued", "activated", "running", "paused", "failed",
                           "completed", "dismissed"}),
-    "failed": frozenset({"queued", "activated", "running", "paused", "blocked", "dismissed"}),
+    # failed → completed: arbejdet kan være landet ad anden vej end det fejlede
+    # run. Overgangen kræver bevis (se `validate_transition`).
+    "failed": frozenset({"queued", "activated", "running", "paused", "blocked",
+                         "completed", "dismissed"}),
     "completed": frozenset(),
     "dismissed": frozenset(),
 }
 
 
-def validate_transition(old: str, new: str, *, reason: str = "") -> str | None:
+def validate_transition(old: str, new: str, *, reason: str = "",
+                        bevis: str = "") -> str | None:
     """Return a user-facing error, or ``None`` when the transition is legal."""
     if new not in VALID_STATUSES:
         return "unknown side-task decision"
@@ -51,6 +55,8 @@ def validate_transition(old: str, new: str, *, reason: str = "") -> str | None:
         return None
     if new not in _ALLOWED[old]:
         return f"side task cannot move from {old} to {new}"
+    if old == "failed" and new == "completed" and not str(bevis or "").strip():
+        return "failed → completed kræver et bevis"
     if new in REASON_REQUIRED and not str(reason or "").strip():
         return f"{new} kræver en konkret grund"
     return None

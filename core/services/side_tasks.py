@@ -1381,7 +1381,7 @@ def resolve(side_task_id: str, *, decision: str,
             gate_ok, gate_why = dispatch_gate(found)
             if not gate_ok:
                 return {"status": "error", "code": "AWAITING_MANDATE", "error": gate_why}
-        transition_error = validate_transition(old, decision, reason=reason)
+        transition_error = validate_transition(old, decision, reason=reason, bevis=bevis)
         if transition_error:
             return {"status": "error", "error": transition_error}
         apply_transition(found, decision, reason=reason, actor=lukket_af)

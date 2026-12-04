@@ -2,7 +2,7 @@ import { maaPolle, AKTIVE_RUNS_LOFT_SYNLIG_MS } from '../lib/ro'
 import { useRammeReducer } from '../lib/useRammeReducer'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useVoiceConversation } from '../hooks/useVoiceConversation'
-import { PanelRight, Lock, ShieldCheck, FolderOpen, SquareStack, Diff, Bot, Globe, ListTodo, Monitor, Search, LayoutList, Terminal, Folder } from 'lucide-react'
+import { PanelRight, Lock, ShieldCheck, FolderOpen, SquareStack, Diff, Bot, Globe, ListTodo, Monitor, Search, LayoutList, Terminal, Folder, Share2 } from 'lucide-react'
 import { onPauseLuk, onPauseSvar } from '../lib/pauseAsk'
 import { useStream } from '../hooks/useStream'
 import { usePermission } from '../hooks/usePermission'
@@ -36,6 +36,7 @@ import { AndenEnhedMaerke } from '../components/shell/AndenEnhedMaerke'
 import { JobsPanel } from '../components/shell/JobsPanel'
 import { SideOpgaveListe } from '../components/shell/SideOpgaveListe'
 import { SideOpgaveDialog } from '../components/SideOpgaveDialog'
+import { ShareDialog } from '../components/shell/ShareDialog'
 import { ChangesPanel } from '../components/shell/ChangesPanel'
 import { JarvisBrowserPanel } from '../components/browser/JarvisBrowserPanel'
 import { DesktopPanel } from '../components/desktop/DesktopPanel'
@@ -350,6 +351,9 @@ export function CodeView({
   // Baggrundsjob: panelet henter selv naar det er aabent. HER hentes kun
   // TAELLEREN, saa ikonet kan sige om noget koerer uden at man skal aabne det.
   const [jobsOpen, setJobsOpen] = usePersistedState('jarvis-desk:panel:jobs', false)
+  // Taelleren for koerende job. Den stod paa ikonet i header-rækken indtil
+  // 4/12-2026, hvor indgangen flyttede i «⋯»-menuen — tallet følger med og
+  // står nu i menupunktets tekst, så informationen ikke forsvandt med ikonet.
   const [koerendeJobs, setKoerendeJobs] = useState(0)
   const [changesOpen, setChangesOpen] = usePersistedState('jarvis-desk:panel:changes', false)
   // Jarvis' browser. Den kom med i chat-fladen 21/9 og blev glemt her —
@@ -368,6 +372,9 @@ export function CodeView({
   // Sideopgaver (8/10-2026) — samme rude som i chatten, samme grund: Bjørn
   // havde intet sted at se dem, og krydset i kortet afskrev dem permanent.
   const [sideOpgaveOpen, setSideOpgaveOpen] = usePersistedState('jarvis-desk:panel:sideopgaver', false)
+  // Share-dialogen er en FORM endnu (4/12-2026) — den viser privat/offentlig,
+  // men ingen af dem er koblet op. Åbnes fra «⋯»-menuen.
+  const [shareOpen, setShareOpen] = useState(false)
   // Opret-sideopgave-boksen. `null` = lukket; en streng = åben med den tekst
   // der stod efter `/side` (tom streng naar den aabnes fra miljoe-feltet).
   const [nySideOpgave, setNySideOpgave] = useState<string | null>(null)
@@ -1147,43 +1154,23 @@ export function CodeView({
       >
         <Folder size={15} />
       </button>
-      <button
-        type="button"
-        className={`panel-toggle ${jobsOpen ? 'active' : ''}`}
-        aria-label="Vis/skjul baggrundsjob" title="Baggrundsjob"
-        onClick={() => setJobsOpen((o) => !o)}
-      >
-        <SquareStack size={15} />
-        {koerendeJobs > 0 && <span className="panel-toggle-taeller">{koerendeJobs}</span>}
-      </button>
-      {/* 4/12-2026 (Bjørn): «header menu mangler et felt hvor du kan fremkalde
-          panelet». Indgangen laa kun inde i «⋯»-menuen (HeaderMere) og var
-          derfor ikke synlig som vej til fladen. Staar nu ved siden af
-          Baggrundsjob: arbejde der venter ved siden af arbejde der kører. */}
-      <button
-        type="button"
-        className={`panel-toggle ${sideOpgaveOpen ? 'active' : ''}`}
-        aria-label="Vis/skjul sideopgaver" title="Sideopgaver"
-        onClick={() => setSideOpgaveOpen((o) => !o)}
-      >
-        <ListTodo size={15} />
-      </button>
-      <button
-        type="button"
-        className={`panel-toggle ${desktopOpen ? 'active' : ''}`}
-        aria-label="Vis/skjul Jarvis' desktop" title="Jarvis' desktop"
-        onClick={() => setDesktopOpen((o) => !o)}
-      >
-        <Monitor size={15} />
-      </button>
+      {/* 4/12-2026 (Bjørn): «ikonerne før menu'en er mange ... den burde komme
+          og hedde i denne rækkefølge: Environment panel -> Terminal -> Changes
+          -> Browser -> Files — resten ind i menuen». Baggrundsjob, Tasks og
+          Desktop stod her og gjorde rækken bred; de bor nu i «⋯»-menuen
+          sammen med de øvrige flader, så rækken er de fem man bruger konstant. */}
       <HeaderMere
         visning={visning}
         onVisning={(v) => void skiftVisning(v)}
         valg={[
+          { id: 'sideopgaver', navn: 'Tasks', ikon: <ListTodo size={14} />, aktiv: sideOpgaveOpen, onClick: () => setSideOpgaveOpen((o) => !o) },
+          { id: 'baggrund', navn: koerendeJobs > 0 ? `Baggrundsjob (${koerendeJobs})` : 'Baggrundsjob', ikon: <SquareStack size={14} />, aktiv: jobsOpen, onClick: () => setJobsOpen((o) => !o) },
+          { id: 'desktop', navn: "Jarvis' desktop", ikon: <Monitor size={14} />, aktiv: desktopOpen, onClick: () => setDesktopOpen((o) => !o) },
           ...(figurVist !== null ? [{ id: 'figur', navn: 'Jarvis-figuren på skrivebordet', ikon: <Bot size={14} />, aktiv: figurVist, onClick: () => saetFigur(!figurVist) }] : []),
           { id: 'agenter', navn: 'Agenter', ikon: <Bot size={14} />, aktiv: agentsOpen, onClick: () => setAgentsOpen((o) => !o) },
           { id: 'usages', navn: 'Usages', ikon: <Search size={14} />, aktiv: usagesOpen, onClick: () => setUsagesOpen((o) => !o) },
           { id: 'preview', navn: 'Preview', ikon: <PanelRight size={14} />, aktiv: panel.open, onClick: panel.toggle },
+          { id: 'share', navn: 'Share session…', ikon: <Share2 size={14} />, onClick: () => setShareOpen(true) },
         ]}
       />
     </div>
@@ -1565,6 +1552,7 @@ export function CodeView({
         </div>
       </div>
     </div>
+    {shareOpen && <ShareDialog onLuk={() => setShareOpen(false)} />}
     {nySideOpgave !== null && (
       <SideOpgaveDialog
         config={config}

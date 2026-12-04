@@ -1267,15 +1267,9 @@ export function ChatView({
         >
           <Globe size={15} />
         </button>
-        <button
-          type="button"
-          className={`panel-toggle ${desktopOpen ? 'active' : ''}`}
-          aria-label="Vis/skjul Jarvis' desktop" title="Jarvis' desktop"
-          onClick={() => setDesktopOpen((o) => !o)}
-        >
-          <Monitor size={15} />
-        </button>
-        {/* Resten i «flere»-menuen (Bjørn 19/9-2026: for mange ikoner). */}
+        {/* Resten i «flere»-menuen (Bjørn 19/9-2026: for mange ikoner).
+            4/12-2026: Desktop flyttet herind — samme regel som i code mode:
+            kun de paneler man bruger konstant står i rækken. */}
         <HeaderMere
           flade="chat"
           visning={visning}
@@ -1288,7 +1282,8 @@ export function ChatView({
             { id: 'aendringer', navn: 'Ændringer', ikon: <Diff size={14} />, aktiv: changesOpen, onClick: () => setChangesOpen((o) => !o) },
             { id: 'filer', navn: 'Filer', ikon: <Folder size={14} />, aktiv: filesOpen, onClick: () => setFilesOpen((o) => !o) },
             { id: 'baggrund', navn: 'Baggrundsjob', ikon: <SquareStack size={14} />, aktiv: jobsOpen, onClick: () => setJobsOpen((o) => !o) },
-            { id: 'sideopgaver', navn: 'Side-opgaver', ikon: <ListTodo size={14} />, aktiv: sideOpgaveOpen, onClick: () => setSideOpgaveOpen((o) => !o) },
+            { id: 'desktop', navn: "Jarvis' desktop", ikon: <Monitor size={14} />, aktiv: desktopOpen, onClick: () => setDesktopOpen((o) => !o) },
+            { id: 'sideopgaver', navn: 'Tasks', ikon: <ListTodo size={14} />, aktiv: sideOpgaveOpen, onClick: () => setSideOpgaveOpen((o) => !o) },
             { id: 'canvas', navn: 'Canvas (redigérbart dokument)', ikon: <FileEdit size={14} />, onClick: () => panel.openTarget({ type: 'canvas', canvas: { titel: 'Canvas', tekst: '' } }) },
             { id: 'panel', navn: 'Panel', ikon: <PanelRight size={14} />, aktiv: panel.open, onClick: panel.toggle },
           ]}

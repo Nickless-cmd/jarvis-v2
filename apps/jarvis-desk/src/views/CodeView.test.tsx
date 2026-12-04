@@ -275,8 +275,11 @@ describe('CodeView', () => {
     act(() => { reg!.luk('browser') })
 
     expect(document.querySelector('.jbrowser')).not.toBeInTheDocument()
-    // Aabner vi baggrundsjob nu, SKAL den kunne ses.
-    await userEvent.click(screen.getByRole('button', { name: 'Vis/skjul baggrundsjob' }))
+    // Aabner vi baggrundsjob nu, SKAL den kunne ses. Indgangen bor i «⋯»-
+    // menuen siden 4/12-2026 — header-rækken har kun de fem faste paneler
+    // (Environment, Terminal, Changes, Browser, Files), resten er i menuen.
+    await userEvent.click(screen.getByRole('button', { name: 'Flere valg' }))
+    await userEvent.click(await screen.findByRole('menuitemcheckbox', { name: 'Baggrundsjob' }))
     expect(await screen.findByRole('complementary', { name: 'Baggrundsjob' })).toBeInTheDocument()
   })
 

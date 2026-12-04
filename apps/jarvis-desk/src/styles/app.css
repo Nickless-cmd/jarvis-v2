@@ -546,6 +546,16 @@ button.sidebar-group svg { flex: none; opacity: .7; }
 }
 .icon-btn:hover { background: var(--bg-2); color: var(--fg-1); }
 
+/* 4/12-2026 (Bjørn): «de icon der er i venstre panel skal være vide. undtaget
+   dem i sessions listen». Ikon-knapperne i sidebarens top (søg, klokke,
+   mode-bladrer) og rækkerne Billeder/Rutiner/Artefakter er handlinger man
+   rammer hele tiden — de skal læses som hvide mod den mørke flade, ikke som
+   gråt tilbehør. Sessions-rækkerne (`.session-item`) er UDEN for denne regel
+   med vilje: de er indhold, ikke handlinger, og en hvid liste ville trække
+   opmærksomheden fra samtalen. */
+.sidebar .icon-btn { color: var(--fg-1); }
+.sidebar .sidebar-nav-row { color: var(--fg-1); }
+
 /* Klokken baerer sin taeller i hjoernet. `position: relative` paa knappen, saa
    prikken foelger ikonet og ikke sidepanelets kant. */
 .klokke { position: relative; }
@@ -1665,7 +1675,10 @@ button.sidebar-group svg { flex: none; opacity: .7; }
    taelleren og aktiv-markeringen er panel-knappens egne. */
 .panel-toggle {
   display: grid; place-items: center; width: 26px; height: 26px;
-  background: transparent; border: none; color: var(--fg-3); cursor: pointer;
+  /* 4/12-2026 (Bjørn): «ikonerne i header ... skal være hvide istedet for grå
+     på en sort baggrund». De stod på --fg-3, som på den mørke flade læses som
+     inaktivt tilbehør — men de er netop de handlinger man rammer hele tiden. */
+  background: transparent; border: none; color: var(--fg-1); cursor: pointer;
   border-radius: var(--radius-sm); transition: var(--dur-snap) var(--ease-out);
 }
 .panel-toggle:hover { background: var(--bg-2); color: var(--fg-1); }
@@ -4384,6 +4397,29 @@ p.central-flag { margin: 0 0 6px; }
   box-shadow: 0 12px 34px rgba(0,0,0,.38); font-size: 13px; color: var(--fg-1, var(--fg)); max-width: 360px; }
 .update-text { flex: 1; min-width: 130px; }
 .update-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+
+/* Del-session — FORM endnu (4/12-2026). Samme rude-sprog som opdaterings-
+   kortet: flydende over fladen, én linje til at lukke. Knapperne er disabled
+   fordi der ikke findes et endepunkt — se ShareDialog.tsx. */
+.share-overlay { position: fixed; inset: 0; z-index: 300; display: grid; place-items: center;
+  background: color-mix(in srgb, #000 55%, transparent); }
+.share-kort { width: min(420px, calc(100vw - 32px)); padding: 14px 16px 12px;
+  border-radius: var(--radius-lg); background: var(--bg-1); border: 1px solid var(--line);
+  box-shadow: 0 18px 48px rgba(0,0,0,.45); }
+.share-head { display: flex; align-items: center; gap: 8px; }
+.share-titel { font-size: 14px; font-weight: 600; color: var(--fg-1); }
+.share-head .icon-btn { margin-left: auto; }
+.share-note { margin: 8px 0 12px; font-size: 12.5px; line-height: 1.5; color: var(--fg-3); }
+.share-note strong { color: var(--fg-2); font-weight: 600; }
+.share-valg { display: flex; flex-direction: column; gap: 6px; }
+.share-knap { display: flex; align-items: center; gap: 10px; width: 100%; text-align: left;
+  padding: 9px 11px; border-radius: var(--radius-md); border: 1px solid var(--line);
+  background: var(--bg-2); color: var(--fg-2); cursor: pointer; }
+.share-knap:disabled { opacity: .55; cursor: not-allowed; }
+.share-knap span { display: flex; flex-direction: column; gap: 1px; }
+.share-knap strong { font-size: 12.5px; font-weight: 600; color: var(--fg-1); }
+.share-knap em { font-style: normal; font-size: 11.5px; color: var(--fg-3); }
+.share-fod { margin-top: 10px; font-size: 11.5px; color: var(--fg-3); opacity: .85; }
 .update-btn { background: var(--accent); color: #08110b; border: none; border-radius: var(--radius-md); padding: 5px 12px; font-size: 12.5px; font-weight: 600; cursor: pointer; white-space: nowrap; }
 .update-btn.secondary { background: var(--bg-3); color: var(--fg-1); border: 1px solid var(--line); }
 .update-btn:disabled, .update-dismiss:disabled { opacity: .55; cursor: default; }

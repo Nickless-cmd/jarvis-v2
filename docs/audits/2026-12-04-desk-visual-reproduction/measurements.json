@@ -1,0 +1,914 @@
+{
+  "timestamp": "2026-12-04T17:38:31.061Z",
+  "liveApiTarget": "http://127.0.0.1:8080",
+  "shots": {
+    "10": {
+      "fullPath": "/home/bs/.jarvis-v2/state/agent-worktrees/agent-370ac328708d4402b731ca5d46c1b5a9/asg-714eb099b8374df8/docs/audits/2026-12-04-desk-visual-reproduction/full-10.png",
+      "cropPath": "/home/bs/.jarvis-v2/state/agent-worktrees/agent-370ac328708d4402b731ca5d46c1b5a9/asg-714eb099b8374df8/docs/audits/2026-12-04-desk-visual-reproduction/ref-10.png",
+      "geom": {
+        "viewport": {
+          "width": 1440,
+          "height": 1076
+        },
+        "head": {
+          "left": 290,
+          "right": 1440,
+          "top": 0,
+          "bottom": 45,
+          "width": 1150,
+          "height": 45,
+          "centerX": 865
+        },
+        "conv": {
+          "left": 290,
+          "right": 599,
+          "top": 45,
+          "bottom": 1076,
+          "width": 309,
+          "height": 1031,
+          "centerX": 445
+        },
+        "transcriptWrap": null,
+        "composer": {
+          "left": 306,
+          "right": 583,
+          "top": 609,
+          "bottom": 760,
+          "width": 277,
+          "height": 151,
+          "centerX": 445
+        },
+        "dock": {
+          "left": 599,
+          "right": 1440,
+          "top": 45,
+          "bottom": 1076,
+          "width": 841,
+          "height": 1031,
+          "centerX": 1020
+        },
+        "envCol": {
+          "left": 600,
+          "right": 920,
+          "top": 45,
+          "bottom": 1076,
+          "width": 320,
+          "height": 1031,
+          "centerX": 760
+        },
+        "toolsCol": {
+          "left": 920,
+          "right": 1440,
+          "top": 45,
+          "bottom": 1076,
+          "width": 520,
+          "height": 1031,
+          "centerX": 1180
+        },
+        "overlapPx": 0,
+        "rightOverflowPx": 0,
+        "composerClipPx": 0,
+        "centerDeltaPx": 0
+      }
+    },
+    "11": {
+      "fullPath": "/home/bs/.jarvis-v2/state/agent-worktrees/agent-370ac328708d4402b731ca5d46c1b5a9/asg-714eb099b8374df8/docs/audits/2026-12-04-desk-visual-reproduction/full-11.png",
+      "cropPath": "/home/bs/.jarvis-v2/state/agent-worktrees/agent-370ac328708d4402b731ca5d46c1b5a9/asg-714eb099b8374df8/docs/audits/2026-12-04-desk-visual-reproduction/ref-11.png",
+      "geom": {
+        "viewport": {
+          "width": 1440,
+          "height": 1076
+        },
+        "head": {
+          "left": 290,
+          "right": 1440,
+          "top": 0,
+          "bottom": 45,
+          "width": 1150,
+          "height": 45,
+          "centerX": 865
+        },
+        "conv": {
+          "left": 290,
+          "right": 599,
+          "top": 45,
+          "bottom": 1076,
+          "width": 309,
+          "height": 1031,
+          "centerX": 445
+        },
+        "transcriptWrap": null,
+        "composer": {
+          "left": 306,
+          "right": 583,
+          "top": 609,
+          "bottom": 760,
+          "width": 277,
+          "height": 151,
+          "centerX": 445
+        },
+        "dock": {
+          "left": 599,
+          "right": 1440,
+          "top": 45,
+          "bottom": 1076,
+          "width": 841,
+          "height": 1031,
+          "centerX": 1020
+        },
+        "envCol": {
+          "left": 600,
+          "right": 920,
+          "top": 45,
+          "bottom": 1076,
+          "width": 320,
+          "height": 1031,
+          "centerX": 760
+        },
+        "toolsCol": {
+          "left": 920,
+          "right": 1440,
+          "top": 45,
+          "bottom": 1076,
+          "width": 520,
+          "height": 1031,
+          "centerX": 1180
+        },
+        "overlapPx": 0,
+        "rightOverflowPx": 0,
+        "composerClipPx": 0,
+        "centerDeltaPx": 0
+      }
+    },
+    "12": {
+      "fullPath": "/home/bs/.jarvis-v2/state/agent-worktrees/agent-370ac328708d4402b731ca5d46c1b5a9/asg-714eb099b8374df8/docs/audits/2026-12-04-desk-visual-reproduction/full-12.png",
+      "cropPath": "/home/bs/.jarvis-v2/state/agent-worktrees/agent-370ac328708d4402b731ca5d46c1b5a9/asg-714eb099b8374df8/docs/audits/2026-12-04-desk-visual-reproduction/ref-12.png",
+      "geom": {
+        "viewport": {
+          "width": 1440,
+          "height": 1076
+        },
+        "head": {
+          "left": 290,
+          "right": 1440,
+          "top": 0,
+          "bottom": 45,
+          "width": 1150,
+          "height": 45,
+          "centerX": 865
+        },
+        "conv": {
+          "left": 290,
+          "right": 599,
+          "top": 45,
+          "bottom": 1076,
+          "width": 309,
+          "height": 1031,
+          "centerX": 445
+        },
+        "transcriptWrap": null,
+        "composer": {
+          "left": 306,
+          "right": 583,
+          "top": 609,
+          "bottom": 760,
+          "width": 277,
+          "height": 151,
+          "centerX": 445
+        },
+        "dock": {
+          "left": 599,
+          "right": 1440,
+          "top": 45,
+          "bottom": 1076,
+          "width": 841,
+          "height": 1031,
+          "centerX": 1020
+        },
+        "envCol": {
+          "left": 600,
+          "right": 920,
+          "top": 45,
+          "bottom": 1076,
+          "width": 320,
+          "height": 1031,
+          "centerX": 760
+        },
+        "toolsCol": {
+          "left": 920,
+          "right": 1440,
+          "top": 45,
+          "bottom": 1076,
+          "width": 520,
+          "height": 1031,
+          "centerX": 1180
+        },
+        "overlapPx": 0,
+        "rightOverflowPx": 0,
+        "composerClipPx": 0,
+        "centerDeltaPx": 0
+      }
+    },
+    "01": {
+      "fullPath": "/home/bs/.jarvis-v2/state/agent-worktrees/agent-370ac328708d4402b731ca5d46c1b5a9/asg-714eb099b8374df8/docs/audits/2026-12-04-desk-visual-reproduction/full-01.png",
+      "cropPath": "/home/bs/.jarvis-v2/state/agent-worktrees/agent-370ac328708d4402b731ca5d46c1b5a9/asg-714eb099b8374df8/docs/audits/2026-12-04-desk-visual-reproduction/ref-01.png",
+      "geom": {
+        "viewport": {
+          "width": 1440,
+          "height": 1076
+        },
+        "head": {
+          "left": 290,
+          "right": 1440,
+          "top": 0,
+          "bottom": 45,
+          "width": 1150,
+          "height": 45,
+          "centerX": 865
+        },
+        "conv": {
+          "left": 290,
+          "right": 1119,
+          "top": 45,
+          "bottom": 1076,
+          "width": 829,
+          "height": 1031,
+          "centerX": 705
+        },
+        "transcriptWrap": null,
+        "composer": {
+          "left": 315,
+          "right": 1095,
+          "top": 578,
+          "bottom": 693,
+          "width": 780,
+          "height": 115,
+          "centerX": 705
+        },
+        "dock": {
+          "left": 1119,
+          "right": 1440,
+          "top": 45,
+          "bottom": 1076,
+          "width": 321,
+          "height": 1031,
+          "centerX": 1280
+        },
+        "envCol": {
+          "left": 1120,
+          "right": 1440,
+          "top": 45,
+          "bottom": 1076,
+          "width": 320,
+          "height": 1031,
+          "centerX": 1280
+        },
+        "toolsCol": null,
+        "overlapPx": 0,
+        "rightOverflowPx": 0,
+        "composerClipPx": 0,
+        "centerDeltaPx": 0
+      }
+    },
+    "02": {
+      "fullPath": "/home/bs/.jarvis-v2/state/agent-worktrees/agent-370ac328708d4402b731ca5d46c1b5a9/asg-714eb099b8374df8/docs/audits/2026-12-04-desk-visual-reproduction/full-02.png",
+      "cropPath": "/home/bs/.jarvis-v2/state/agent-worktrees/agent-370ac328708d4402b731ca5d46c1b5a9/asg-714eb099b8374df8/docs/audits/2026-12-04-desk-visual-reproduction/ref-02.png",
+      "geom": {
+        "viewport": {
+          "width": 1440,
+          "height": 1076
+        },
+        "head": {
+          "left": 290,
+          "right": 1440,
+          "top": 0,
+          "bottom": 45,
+          "width": 1150,
+          "height": 45,
+          "centerX": 865
+        },
+        "conv": {
+          "left": 290,
+          "right": 1119,
+          "top": 45,
+          "bottom": 1076,
+          "width": 829,
+          "height": 1031,
+          "centerX": 705
+        },
+        "transcriptWrap": null,
+        "composer": {
+          "left": 315,
+          "right": 1095,
+          "top": 578,
+          "bottom": 693,
+          "width": 780,
+          "height": 115,
+          "centerX": 705
+        },
+        "dock": {
+          "left": 1119,
+          "right": 1440,
+          "top": 45,
+          "bottom": 1076,
+          "width": 321,
+          "height": 1031,
+          "centerX": 1280
+        },
+        "envCol": {
+          "left": 1120,
+          "right": 1440,
+          "top": 45,
+          "bottom": 1076,
+          "width": 320,
+          "height": 1031,
+          "centerX": 1280
+        },
+        "toolsCol": null,
+        "overlapPx": 0,
+        "rightOverflowPx": 0,
+        "composerClipPx": 0,
+        "centerDeltaPx": 0
+      }
+    },
+    "03": {
+      "fullPath": "/home/bs/.jarvis-v2/state/agent-worktrees/agent-370ac328708d4402b731ca5d46c1b5a9/asg-714eb099b8374df8/docs/audits/2026-12-04-desk-visual-reproduction/full-03.png",
+      "cropPath": "/home/bs/.jarvis-v2/state/agent-worktrees/agent-370ac328708d4402b731ca5d46c1b5a9/asg-714eb099b8374df8/docs/audits/2026-12-04-desk-visual-reproduction/ref-03.png",
+      "geom": {
+        "viewport": {
+          "width": 1440,
+          "height": 1076
+        },
+        "head": {
+          "left": 290,
+          "right": 1440,
+          "top": 0,
+          "bottom": 45,
+          "width": 1150,
+          "height": 45,
+          "centerX": 865
+        },
+        "conv": {
+          "left": 290,
+          "right": 1119,
+          "top": 45,
+          "bottom": 1076,
+          "width": 829,
+          "height": 1031,
+          "centerX": 705
+        },
+        "transcriptWrap": null,
+        "composer": {
+          "left": 315,
+          "right": 1095,
+          "top": 578,
+          "bottom": 693,
+          "width": 780,
+          "height": 115,
+          "centerX": 705
+        },
+        "dock": {
+          "left": 1119,
+          "right": 1440,
+          "top": 45,
+          "bottom": 1076,
+          "width": 321,
+          "height": 1031,
+          "centerX": 1280
+        },
+        "envCol": {
+          "left": 1120,
+          "right": 1440,
+          "top": 45,
+          "bottom": 1076,
+          "width": 320,
+          "height": 1031,
+          "centerX": 1280
+        },
+        "toolsCol": null,
+        "overlapPx": 0,
+        "rightOverflowPx": 0,
+        "composerClipPx": 0,
+        "centerDeltaPx": 0
+      }
+    },
+    "04": {
+      "fullPath": "/home/bs/.jarvis-v2/state/agent-worktrees/agent-370ac328708d4402b731ca5d46c1b5a9/asg-714eb099b8374df8/docs/audits/2026-12-04-desk-visual-reproduction/full-04.png",
+      "cropPath": "/home/bs/.jarvis-v2/state/agent-worktrees/agent-370ac328708d4402b731ca5d46c1b5a9/asg-714eb099b8374df8/docs/audits/2026-12-04-desk-visual-reproduction/ref-04.png",
+      "geom": {
+        "viewport": {
+          "width": 1440,
+          "height": 1076
+        },
+        "head": {
+          "left": 290,
+          "right": 1440,
+          "top": 0,
+          "bottom": 45,
+          "width": 1150,
+          "height": 45,
+          "centerX": 865
+        },
+        "conv": {
+          "left": 290,
+          "right": 959,
+          "top": 45,
+          "bottom": 1076,
+          "width": 669,
+          "height": 1031,
+          "centerX": 625
+        },
+        "transcriptWrap": null,
+        "composer": {
+          "left": 306,
+          "right": 943,
+          "top": 607,
+          "bottom": 722,
+          "width": 637,
+          "height": 115,
+          "centerX": 625
+        },
+        "dock": {
+          "left": 959,
+          "right": 1440,
+          "top": 45,
+          "bottom": 1076,
+          "width": 481,
+          "height": 1031,
+          "centerX": 1200
+        },
+        "envCol": null,
+        "toolsCol": {
+          "left": 960,
+          "right": 1440,
+          "top": 45,
+          "bottom": 1076,
+          "width": 480,
+          "height": 1031,
+          "centerX": 1200
+        },
+        "overlapPx": 0,
+        "rightOverflowPx": 0,
+        "composerClipPx": 0,
+        "centerDeltaPx": 0
+      }
+    },
+    "05": {
+      "fullPath": "/home/bs/.jarvis-v2/state/agent-worktrees/agent-370ac328708d4402b731ca5d46c1b5a9/asg-714eb099b8374df8/docs/audits/2026-12-04-desk-visual-reproduction/full-05.png",
+      "cropPath": "/home/bs/.jarvis-v2/state/agent-worktrees/agent-370ac328708d4402b731ca5d46c1b5a9/asg-714eb099b8374df8/docs/audits/2026-12-04-desk-visual-reproduction/ref-05.png",
+      "geom": {
+        "viewport": {
+          "width": 1440,
+          "height": 1076
+        },
+        "head": {
+          "left": 290,
+          "right": 1440,
+          "top": 0,
+          "bottom": 45,
+          "width": 1150,
+          "height": 45,
+          "centerX": 865
+        },
+        "conv": {
+          "left": 290,
+          "right": 959,
+          "top": 45,
+          "bottom": 1076,
+          "width": 669,
+          "height": 1031,
+          "centerX": 625
+        },
+        "transcriptWrap": null,
+        "composer": {
+          "left": 306,
+          "right": 943,
+          "top": 607,
+          "bottom": 722,
+          "width": 637,
+          "height": 115,
+          "centerX": 625
+        },
+        "dock": {
+          "left": 959,
+          "right": 1440,
+          "top": 45,
+          "bottom": 1076,
+          "width": 481,
+          "height": 1031,
+          "centerX": 1200
+        },
+        "envCol": null,
+        "toolsCol": {
+          "left": 960,
+          "right": 1440,
+          "top": 45,
+          "bottom": 1076,
+          "width": 480,
+          "height": 1031,
+          "centerX": 1200
+        },
+        "overlapPx": 0,
+        "rightOverflowPx": 0,
+        "composerClipPx": 0,
+        "centerDeltaPx": 0
+      }
+    },
+    "06": {
+      "fullPath": "/home/bs/.jarvis-v2/state/agent-worktrees/agent-370ac328708d4402b731ca5d46c1b5a9/asg-714eb099b8374df8/docs/audits/2026-12-04-desk-visual-reproduction/full-06.png",
+      "cropPath": "/home/bs/.jarvis-v2/state/agent-worktrees/agent-370ac328708d4402b731ca5d46c1b5a9/asg-714eb099b8374df8/docs/audits/2026-12-04-desk-visual-reproduction/ref-06.png",
+      "geom": {
+        "viewport": {
+          "width": 1440,
+          "height": 1076
+        },
+        "head": {
+          "left": 290,
+          "right": 1440,
+          "top": 0,
+          "bottom": 45,
+          "width": 1150,
+          "height": 45,
+          "centerX": 865
+        },
+        "conv": {
+          "left": 290,
+          "right": 959,
+          "top": 45,
+          "bottom": 1076,
+          "width": 669,
+          "height": 1031,
+          "centerX": 625
+        },
+        "transcriptWrap": null,
+        "composer": {
+          "left": 306,
+          "right": 943,
+          "top": 607,
+          "bottom": 722,
+          "width": 637,
+          "height": 115,
+          "centerX": 625
+        },
+        "dock": {
+          "left": 959,
+          "right": 1440,
+          "top": 45,
+          "bottom": 1076,
+          "width": 481,
+          "height": 1031,
+          "centerX": 1200
+        },
+        "envCol": null,
+        "toolsCol": {
+          "left": 960,
+          "right": 1440,
+          "top": 45,
+          "bottom": 1076,
+          "width": 480,
+          "height": 1031,
+          "centerX": 1200
+        },
+        "overlapPx": 0,
+        "rightOverflowPx": 0,
+        "composerClipPx": 0,
+        "centerDeltaPx": 0
+      }
+    },
+    "07": {
+      "fullPath": "/home/bs/.jarvis-v2/state/agent-worktrees/agent-370ac328708d4402b731ca5d46c1b5a9/asg-714eb099b8374df8/docs/audits/2026-12-04-desk-visual-reproduction/full-07.png",
+      "cropPath": "/home/bs/.jarvis-v2/state/agent-worktrees/agent-370ac328708d4402b731ca5d46c1b5a9/asg-714eb099b8374df8/docs/audits/2026-12-04-desk-visual-reproduction/ref-07.png",
+      "geom": {
+        "viewport": {
+          "width": 1440,
+          "height": 1076
+        },
+        "head": {
+          "left": 290,
+          "right": 1440,
+          "top": 0,
+          "bottom": 45,
+          "width": 1150,
+          "height": 45,
+          "centerX": 865
+        },
+        "conv": {
+          "left": 290,
+          "right": 571,
+          "top": 45,
+          "bottom": 1076,
+          "width": 281,
+          "height": 1031,
+          "centerX": 431
+        },
+        "transcriptWrap": null,
+        "composer": {
+          "left": 306,
+          "right": 555,
+          "top": 605,
+          "bottom": 756,
+          "width": 249,
+          "height": 151,
+          "centerX": 431
+        },
+        "dock": {
+          "left": 571,
+          "right": 1440,
+          "top": 45,
+          "bottom": 1076,
+          "width": 869,
+          "height": 1031,
+          "centerX": 1006
+        },
+        "envCol": null,
+        "toolsCol": {
+          "left": 572,
+          "right": 1440,
+          "top": 45,
+          "bottom": 1076,
+          "width": 868,
+          "height": 1031,
+          "centerX": 1006
+        },
+        "overlapPx": 0,
+        "rightOverflowPx": 0,
+        "composerClipPx": 0,
+        "centerDeltaPx": 0
+      }
+    },
+    "08": {
+      "fullPath": "/home/bs/.jarvis-v2/state/agent-worktrees/agent-370ac328708d4402b731ca5d46c1b5a9/asg-714eb099b8374df8/docs/audits/2026-12-04-desk-visual-reproduction/full-08.png",
+      "cropPath": "/home/bs/.jarvis-v2/state/agent-worktrees/agent-370ac328708d4402b731ca5d46c1b5a9/asg-714eb099b8374df8/docs/audits/2026-12-04-desk-visual-reproduction/ref-08.png",
+      "geom": {
+        "viewport": {
+          "width": 1440,
+          "height": 1076
+        },
+        "head": {
+          "left": 290,
+          "right": 1440,
+          "top": 0,
+          "bottom": 45,
+          "width": 1150,
+          "height": 45,
+          "centerX": 865
+        },
+        "conv": {
+          "left": 290,
+          "right": 919,
+          "top": 45,
+          "bottom": 1076,
+          "width": 629,
+          "height": 1031,
+          "centerX": 605
+        },
+        "transcriptWrap": null,
+        "composer": {
+          "left": 306,
+          "right": 903,
+          "top": 618,
+          "bottom": 733,
+          "width": 597,
+          "height": 115,
+          "centerX": 605
+        },
+        "dock": {
+          "left": 919,
+          "right": 1440,
+          "top": 45,
+          "bottom": 1076,
+          "width": 521,
+          "height": 1031,
+          "centerX": 1180
+        },
+        "envCol": null,
+        "toolsCol": {
+          "left": 920,
+          "right": 1440,
+          "top": 45,
+          "bottom": 1076,
+          "width": 520,
+          "height": 1031,
+          "centerX": 1180
+        },
+        "overlapPx": 0,
+        "rightOverflowPx": 0,
+        "composerClipPx": 0,
+        "centerDeltaPx": 0
+      }
+    },
+    "09": {
+      "fullPath": "/home/bs/.jarvis-v2/state/agent-worktrees/agent-370ac328708d4402b731ca5d46c1b5a9/asg-714eb099b8374df8/docs/audits/2026-12-04-desk-visual-reproduction/full-09.png",
+      "cropPath": "/home/bs/.jarvis-v2/state/agent-worktrees/agent-370ac328708d4402b731ca5d46c1b5a9/asg-714eb099b8374df8/docs/audits/2026-12-04-desk-visual-reproduction/ref-09.png",
+      "geom": {
+        "viewport": {
+          "width": 1440,
+          "height": 1076
+        },
+        "head": {
+          "left": 290,
+          "right": 1440,
+          "top": 0,
+          "bottom": 45,
+          "width": 1150,
+          "height": 45,
+          "centerX": 865
+        },
+        "conv": {
+          "left": 290,
+          "right": 599,
+          "top": 45,
+          "bottom": 1076,
+          "width": 309,
+          "height": 1031,
+          "centerX": 445
+        },
+        "transcriptWrap": null,
+        "composer": {
+          "left": 306,
+          "right": 583,
+          "top": 609,
+          "bottom": 760,
+          "width": 277,
+          "height": 151,
+          "centerX": 445
+        },
+        "dock": {
+          "left": 599,
+          "right": 1440,
+          "top": 45,
+          "bottom": 1076,
+          "width": 841,
+          "height": 1031,
+          "centerX": 1020
+        },
+        "envCol": {
+          "left": 600,
+          "right": 920,
+          "top": 45,
+          "bottom": 1076,
+          "width": 320,
+          "height": 1031,
+          "centerX": 760
+        },
+        "toolsCol": {
+          "left": 920,
+          "right": 1440,
+          "top": 45,
+          "bottom": 1076,
+          "width": 520,
+          "height": 1031,
+          "centerX": 1180
+        },
+        "overlapPx": 0,
+        "rightOverflowPx": 0,
+        "composerClipPx": 0,
+        "centerDeltaPx": 0
+      }
+    }
+  },
+  "dynamicChecks": {
+    "activeChatConversation": {
+      "baseline": {
+        "convW": 1150,
+        "centerDeltaPx": 0,
+        "overlapPx": 0
+      },
+      "withBrowser": {
+        "convW": 669,
+        "dockW": 481,
+        "centerDeltaPx": 0,
+        "overlapPx": 0
+      },
+      "maximizedDockW": 1150,
+      "restored": {
+        "convSameNode": true,
+        "transcriptSameNode": true,
+        "scrollTopAfter": 0
+      }
+    },
+    "baseline0Panels": {
+      "viewport": {
+        "width": 1440,
+        "height": 1076
+      },
+      "head": {
+        "left": 290,
+        "right": 1440,
+        "top": 0,
+        "bottom": 45,
+        "width": 1150,
+        "height": 45,
+        "centerX": 865
+      },
+      "conv": {
+        "left": 290,
+        "right": 1440,
+        "top": 45,
+        "bottom": 1076,
+        "width": 1150,
+        "height": 1031,
+        "centerX": 865
+      },
+      "transcriptWrap": null,
+      "composer": {
+        "left": 475,
+        "right": 1255,
+        "top": 578,
+        "bottom": 693,
+        "width": 780,
+        "height": 115,
+        "centerX": 865
+      },
+      "dock": null,
+      "envCol": null,
+      "toolsCol": null,
+      "overlapPx": 0,
+      "rightOverflowPx": 0,
+      "composerClipPx": 0,
+      "centerDeltaPx": 0
+    },
+    "resizing": {
+      "toolsWidthBefore": 520,
+      "toolsWidthAfter": 548,
+      "convWidthBefore": 309,
+      "convWidthAfter": 281,
+      "centerDeltaAfterDrag": 0,
+      "overlapAfterDrag": 0,
+      "termHeightBefore": 514,
+      "termHeightAfter": 654
+    },
+    "maximizeRestore": {
+      "maximizedDockWidth": 1150,
+      "convSameNode": true,
+      "termSameNode": true,
+      "scrollTopAfter": null
+    },
+    "narrowViewport900": {
+      "viewport": {
+        "width": 900,
+        "height": 800
+      },
+      "head": {
+        "left": 290,
+        "right": 900,
+        "top": 0,
+        "bottom": 45,
+        "width": 610,
+        "height": 45,
+        "centerX": 595
+      },
+      "conv": {
+        "left": 290,
+        "right": 571,
+        "top": 45,
+        "bottom": 800,
+        "width": 281,
+        "height": 755,
+        "centerX": 431
+      },
+      "transcriptWrap": null,
+      "composer": {
+        "left": 306,
+        "right": 555,
+        "top": 467,
+        "bottom": 618,
+        "width": 249,
+        "height": 151,
+        "centerX": 431
+      },
+      "dock": {
+        "left": 571,
+        "right": 900,
+        "top": 45,
+        "bottom": 800,
+        "width": 329,
+        "height": 755,
+        "centerX": 736
+      },
+      "envCol": {
+        "left": 572,
+        "right": 692,
+        "top": 45,
+        "bottom": 800,
+        "width": 120,
+        "height": 755,
+        "centerX": 632
+      },
+      "toolsCol": {
+        "left": 692,
+        "right": 900,
+        "top": 45,
+        "bottom": 800,
+        "width": 208,
+        "height": 755,
+        "centerX": 796
+      },
+      "overlapPx": 0,
+      "rightOverflowPx": 0,
+      "composerClipPx": 0,
+      "centerDeltaPx": 0
+    }
+  },
+  "videoPath": "/home/bs/.jarvis-v2/state/agent-worktrees/agent-370ac328708d4402b731ca5d46c1b5a9/asg-714eb099b8374df8/docs/audits/2026-12-04-desk-visual-reproduction/dynamic-layout-demo.webm"
+}

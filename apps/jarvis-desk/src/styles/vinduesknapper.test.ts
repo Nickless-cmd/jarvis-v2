@@ -74,7 +74,7 @@ describe('vinduesknapperne og panel-hovederne', () => {
     const filer = kilde.trim().split('\n')
     const alt = filer.map((f) => readFileSync(join(__dirname, '..', '..', f), 'utf8')).join('\n')
     for (const k of [...HOEJE, ...I_SKINNEN]) {
-      expect(alt).toContain(`"${k}"`)
+      expect(alt).toMatch(new RegExp(`["'\\s]${k}["'\\s]`))
     }
   })
 })

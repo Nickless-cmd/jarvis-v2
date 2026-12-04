@@ -68,16 +68,15 @@ describe('artifact, plan og pr som paneler ved samtalen', () => {
  * jsdom ikke se, da feltet ikke lader sig åbne programmatisk der.
  */
 describe('miljøfeltet og ruderne deler én stak (3/10-2026)', () => {
-  it('CodeView tegner miljøfeltet ØVERST inde i den fælles stak', () => {
-    const kilde = (p: string) => readFileSync(resolve(__dirname, p), 'utf8')
+  it('CodeView tegner miljøfeltet og arbejdspanelerne sammen i den fælles DeskDock', () => {
     const k = kilde('../views/CodeView.tsx')
-    // Rækkefølgen ER ærindet: greb → miljøfelt → ændrings-ruden.
-    const greb = k.indexOf('{!fuldRude && <SkinneGreb />}')
-    const miljoe = k.indexOf('<EnvironmentPanel')
-    const aendring = k.indexOf("{changesOpen && (!fuldRude || fuldRude === 'changes')")
-    expect(greb, 'trækgrebet blev ikke fundet').toBeGreaterThan(-1)
-    expect(miljoe, 'miljøfeltet blev ikke fundet i CodeView').toBeGreaterThan(greb)
-    expect(aendring, 'ændrings-ruden blev ikke fundet').toBeGreaterThan(miljoe)
+    const dock = kilde('../components/panel/DeskDock.tsx')
+    expect(k, 'CodeView skal bruge DeskDock').toContain('<DeskDock')
+    expect(k, 'CodeView skal sende envPanel ind').toContain('envPanel={envNode}')
+    expect(k, 'CodeView skal sende toolPanels ind').toContain('toolPanels={toolPanels}')
+    // Miljø-kolonnen ligger til venstre for værktøjskolonnen i DeskDock (billede 09–12).
+    expect(dock.indexOf('desk-env-col')).toBeGreaterThan(-1)
+    expect(dock.indexOf('desk-tools-col')).toBeGreaterThan(dock.indexOf('desk-env-col'))
   })
 
   it('ruden skjuler IKKE længere miljøfeltet — den stakker under', () => {

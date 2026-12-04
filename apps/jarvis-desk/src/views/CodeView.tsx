@@ -2,7 +2,7 @@ import { maaPolle, AKTIVE_RUNS_LOFT_SYNLIG_MS } from '../lib/ro'
 import { useRammeReducer } from '../lib/useRammeReducer'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useVoiceConversation } from '../hooks/useVoiceConversation'
-import { FolderTree, PanelRight, Lock, ShieldCheck, FolderOpen, Gauge, SquareStack, FileDiff, Bot, Globe, ListTodo, Monitor, Search } from 'lucide-react'
+import { PanelRight, Lock, ShieldCheck, FolderOpen, SquareStack, Diff, Bot, Globe, ListTodo, Monitor, Search, LayoutList, Terminal, Folder } from 'lucide-react'
 import { onPauseLuk, onPauseSvar } from '../lib/pauseAsk'
 import { useStream } from '../hooks/useStream'
 import { usePermission } from '../hooks/usePermission'
@@ -26,8 +26,10 @@ import { PresenceDot } from '../components/shell/PresenceDot'
 import { DESK_CHROME } from '../lib/deskChrome'
 import { ConnectionPill } from '../components/shell/ConnectionPill'
 import { GitChip } from '../components/shell/GitChip'
-import { CodePanel } from '../components/panel/CodePanel'
 import { EnvironmentPanel } from '../components/code/EnvironmentPanel'
+import { DeskDock, type DockToolPanel } from '../components/panel/DeskDock'
+import { TerminalPanel } from '../components/panel/TerminalPanel'
+import { FilesPanel } from '../components/panel/FilesPanel'
 import { CentralBadge } from '../components/shell/CentralBadge'
 import { PeakBadge } from '../components/shell/PeakBadge'
 import { AndenEnhedMaerke } from '../components/shell/AndenEnhedMaerke'
@@ -43,7 +45,6 @@ import { PlansPanel } from '../components/panel/PlansPanel'
 import { PrPanel } from '../components/panel/PrPanel'
 import { AgentPanel } from '../components/AgentPanel'
 import { UsagesPanel } from '../components/UsagesPanel'
-import { SkinneGreb } from '../components/shell/SkinneGreb'
 import { paaAendringsFokus, visAendring } from '../lib/aendringsFokus'
 import { registrerSkaerm } from '../lib/skaermRegister'
 import { listJobs } from '../lib/jobsApi'
@@ -55,7 +56,6 @@ import { useRailAnkre } from '../lib/useRailAnkre'
 import { skalGenhente } from '../lib/komprimeringsVagt'
 import { useFastgjorte } from '../hooks/useFastgjorte'
 import { GreetingHero } from '../components/chat/GreetingHero'
-import { useResizableWidth } from '../components/panel/useResizableWidth'
 import { onHighlight } from '../lib/fileTreeHighlight'
 import { useRefPanelLytting } from '../lib/refAabn'
 import { getWorkspaceTrust, setWorkspaceTrust, getContextInfo, getContextUsage, compactNow, getActiveRunSessions, followRun, warmSession, steerRun, cancelRun, cancelActiveRun, type CompactionStats } from '../lib/api'
@@ -63,7 +63,6 @@ import { streamReducer, initialStreamState, liveBlokke } from '../lib/streamRedu
 import { useOnline } from '../hooks/useOnline'
 import { useSendeKoe } from '../hooks/useSendeKoe'
 import { KoeChip } from '../components/transcript/KoeChip'
-import type { PanelTab } from '../components/panel/CodePanel'
 import { TilbagespolBanner } from '../components/transcript/TilbagespolBanner'
 import { useTilbagespol } from '../hooks/useTilbagespol'
 import { useVisning, VisningContext } from '../lib/visning'
@@ -136,16 +135,15 @@ export function CodeView({
   const [wsPath, setWsPath] = useState<string>(savedWs.wsPath || '') // valgt workstation-mappe
   // Panel-tilstand huskes i localStorage (Bjørn 4/10-2026: «appen husker ikk om
   // de var åbne … alle paneler nulstiller ved app genstart»).
-  const [filesOpen, setFilesOpen] = usePersistedState('jarvis-desk:panel:files', false) // fil-træ
+  const [filesOpen, setFilesOpen] = usePersistedState('jarvis-desk:panel:files', false) // selvstændigt fil-panel
+  const [terminalOpen, setTerminalOpen] = usePersistedState('jarvis-desk:panel:terminal', false) // selvstændigt terminal-panel
   const [highlightPath, setHighlightPath] = useState<string>('') // Jarvis-styret highlight
   const [trusted, setTrusted] = useState<boolean | null>(null)
   const [compactAt, setCompactAt] = useState(0)
-  // Context-ring: BACKEND-AUTORITATIVT transcript-fyld siden sidste compact (samme som chat).
-  // FØR (bug): ringen blev fodret af stream.usage.input+cacheHit = HELE prompten INKL.
-  // system-prompten → "skøjtede" og talte system-prompten med. Nu poller vi det ægte
-  // transcript-tal (falder når compaction fyrer) + overhead til tooltip + compacting-status.
   const [contextTokens, setContextTokens] = useState(0)
   const [overheadTokens, setOverheadTokens] = useState(0)
+  const [modelWindow, setModelWindow] = useState(0)
+  const [lastCompactAt, setLastCompactAt] = useState('')
   const [compacting, setCompacting] = useState(false)
   const [compactions, setCompactions] = useState<CompactionStats[]>([])
   const komprRef = useRef<{ sid: string | null; v: string | null }>({ sid: null, v: null })
@@ -342,11 +340,6 @@ export function CodeView({
     () => mergeEnvironmentEvidence(historicalEvidence, localEvidence, followedEvidence),
     [historicalEvidence, localEvidence, followedEvidence],
   )
-  // Trækbar bredde på hele fil-/preview-panelet (mod venstre). Bredere default
-  // end før (380→460) så preview-ruden ikke er knald-smal.
-  const codePanelW = useResizableWidth({
-    initial: 560, min: 300, max: 1000, side: 'left', storageKey: 'jarvis-desk:code-panel-w2',
-  })
   // MessageRow er memoiseret, men et nyt config-objekt ved hver elapsed-tick
   // tvang ALLE gemte beskeder i lange code-samtaler til at rendere igen.
   const config = useMemo(
@@ -384,19 +377,18 @@ export function CodeView({
   const [sideOpgaveRefresh, setSideOpgaveRefresh] = useState(0)
   const [aendredeFiler, setAendredeFiler] = useState(0)
   const [fokusFil, setFokusFil] = useState('')
-  const [fuldRude, setFuldRude] = useState<'' | 'changes' | 'jobs' | 'browser' | 'desktop' | 'sideopgaver'>('')
+  const [fuldRude, setFuldRude] = useState<'' | 'env' | 'terminal' | 'files' | 'changes' | 'jobs' | 'browser' | 'desktop' | 'sideopgaver'>('')
+  const workspaceBodyRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => paaAendringsFokus((sti) => {
     setFokusFil(sti)
     setChangesOpen(true)
   }), [])
 
-  // Jarvis' desk-værktøjer (Claude Desktops ccd_view, 19/9-2026) — som
-  // ChatView, plus kode-fladens fil-panel og terminal (CodePanel-fanerne).
-  const [codeFane, setCodeFane] = usePersistedState<PanelTab>('jarvis-desk:panel:codeFane', 'files')
-  const [aabenFane, setAabenFane] = useState<{ fane: PanelTab; n: number } | null>(null)
-  const skaermNu = useRef({ changesOpen, jobsOpen, filesOpen, codeFane, browserOpen, desktopOpen, artifactsOpen, plansOpen, prOpen })
-  skaermNu.current = { changesOpen, jobsOpen, filesOpen, codeFane, browserOpen, desktopOpen, artifactsOpen, plansOpen, prOpen }
+  // Jarvis' desk-værktøjer (Claude Desktops ccd_view, 19/9-2026) — nu med
+  // selvstændige Terminal- og Filer-paneler i den fælles DeskDock.
+  const skaermNu = useRef({ changesOpen, jobsOpen, filesOpen, terminalOpen, browserOpen, desktopOpen, artifactsOpen, plansOpen, prOpen })
+  skaermNu.current = { changesOpen, jobsOpen, filesOpen, terminalOpen, browserOpen, desktopOpen, artifactsOpen, plansOpen, prOpen }
   useEffect(() => {
     if (!sessionId) return
     return registrerSkaerm({
@@ -406,7 +398,7 @@ export function CodeView({
         const t = skaermNu.current
         return [
           t.changesOpen && 'diff', t.jobsOpen && 'tasks',
-          t.filesOpen && (t.codeFane === 'terminal' ? 'terminal' : 'file'),
+          t.filesOpen && 'file', t.terminalOpen && 'terminal',
           t.browserOpen && 'browser',
           t.desktopOpen && 'desktop',
           t.artifactsOpen && 'artifact', t.plansOpen && 'plan', t.prOpen && 'pr',
@@ -424,23 +416,19 @@ export function CodeView({
         }
         if (p === 'browser') { setBrowserOpen(true); return null }
         if (p === 'desktop') { setDesktopOpen(true); return null }
-        if (p === 'terminal') { setFilesOpen(true); setAabenFane({ fane: 'terminal', n: Date.now() }); return null }
+        if (p === 'terminal') { setTerminalOpen(true); return null }
         if (p === 'artifact') { setArtifactsOpen(true); return null }
         if (p === 'plan') { setPlansOpen(true); return null }
         if (p === 'pr') { setPrOpen(true); return null }
         return `Ukendt panel: ${p}`
       },
-      // Lukker Jarvis en rude gennem kanalen, skal dens FULDE visning også
-      // slippe. Uden det blev `fuldRude` stående på en rude der var væk, og
-      // de to andre var stadig gemt bag den — skinnen stod tom. Fejlen
-      // opstod i fletningen 21/9: view-request-kanalen og den fulde visning
-      // blev bygget hver for sig og var begge rigtige alene.
       luk: (p) => {
-        const rude = p === 'diff' ? 'changes' : p === 'tasks' ? 'jobs' : p === 'browser' ? 'browser' : p === 'desktop' ? 'desktop' : ''
+        const rude = p === 'diff' ? 'changes' : p === 'tasks' ? 'jobs' : p === 'browser' ? 'browser' : p === 'desktop' ? 'desktop' : p === 'file' ? 'files' : p === 'terminal' ? 'terminal' : ''
         if (rude) setFuldRude((v) => (v === rude ? '' : v))
         if (p === 'diff') setChangesOpen(false)
         else if (p === 'tasks') setJobsOpen(false)
-        else if (p === 'file' || p === 'terminal') setFilesOpen(false)
+        else if (p === 'file') setFilesOpen(false)
+        else if (p === 'terminal') setTerminalOpen(false)
         else if (p === 'browser') setBrowserOpen(false)
         else if (p === 'desktop') setDesktopOpen(false)
         else if (p === 'artifact') setArtifactsOpen(false)
@@ -481,13 +469,14 @@ export function CodeView({
 
   // Backend-autoritativt transcript-fyld + overhead + compacting-status (samme som ChatView).
   useEffect(() => {
-    if (!config || !sessionId) { setContextTokens(0); setOverheadTokens(0); setCompacting(false); setCompactions([]); return }
+    if (!config || !sessionId) { setContextTokens(0); setOverheadTokens(0); setModelWindow(0); setLastCompactAt(''); setCompacting(false); setCompactions([]); return }
     let alive = true
     const poll = () => getContextUsage(config, sessionId, gauge.provider, gauge.model)
       .then((r) => {
         if (!alive) return
         setContextTokens(r.tokens || 0); setCompactAt(r.effective || r.compact_at || 0)
-        setOverheadTokens(r.overhead_tokens || 0); setCompacting(!!r.compacting)
+        setOverheadTokens(r.overhead_tokens || 0); setModelWindow(r.model_window || 0)
+        setLastCompactAt(r.last_compact_at || ''); setCompacting(!!r.compacting)
         setCompactions(r.compactions ?? [])
           // En ny komprimerings-markoer er landet: hent beskederne, saa den
           // staar paa skaermen uden manuel opdatering (Bjoern 18/9-2026).
@@ -1126,12 +1115,44 @@ export function CodeView({
       <StickyPrompt containerRef={transcriptRef} beskeder={visibleMessages} />
       <button
         type="button"
+        className={`panel-toggle ${envOpen ? 'active' : ''}`}
+        aria-label="Vis/skjul miljø-felt" title="Miljø"
+        onClick={() => setEnvManual(!(envManual ?? envWide))}
+      >
+        <LayoutList size={15} />
+      </button>
+      <button
+        type="button"
+        className={`panel-toggle ${terminalOpen ? 'active' : ''}`}
+        aria-label="Vis/skjul terminal" title="Terminal"
+        onClick={() => setTerminalOpen((o) => !o)}
+      >
+        <Terminal size={15} />
+      </button>
+      <button
+        type="button"
         className={`panel-toggle ${changesOpen ? 'active' : ''}`}
         aria-label="Vis/skjul ændringer" title="Ændringer"
         onClick={() => setChangesOpen((o) => !o)}
       >
-        <FileDiff size={15} />
+        <Diff size={15} />
         {aendredeFiler > 0 && <span className="panel-toggle-taeller">{aendredeFiler}</span>}
+      </button>
+      <button
+        type="button"
+        className={`panel-toggle ${browserOpen ? 'active' : ''}`}
+        aria-label="Vis/skjul Jarvis' browser" title="Jarvis' browser"
+        onClick={() => setBrowserOpen((o) => !o)}
+      >
+        <Globe size={15} />
+      </button>
+      <button
+        type="button"
+        className={`panel-toggle ${filesOpen ? 'active' : ''}`}
+        aria-label="Vis/skjul filer" title="Filer"
+        onClick={() => setFilesOpen((o) => !o)}
+      >
+        <Folder size={15} />
       </button>
       <button
         type="button"
@@ -1144,29 +1165,12 @@ export function CodeView({
       </button>
       <button
         type="button"
-        className={`panel-toggle ${browserOpen ? 'active' : ''}`}
-        aria-label="Vis/skjul Jarvis' browser" title="Jarvis' browser"
-        onClick={() => setBrowserOpen((o) => !o)}
-      >
-        <Globe size={15} />
-      </button>
-      <button
-        type="button"
         className={`panel-toggle ${desktopOpen ? 'active' : ''}`}
         aria-label="Vis/skjul Jarvis' desktop" title="Jarvis' desktop"
         onClick={() => setDesktopOpen((o) => !o)}
       >
         <Monitor size={15} />
       </button>
-      <button
-        type="button"
-        className={`panel-toggle ${envOpen ? 'active' : ''}`}
-        aria-label="Vis/skjul miljø-felt" title="Miljø"
-        onClick={() => setEnvManual(!(envManual ?? envWide))}
-      >
-        <Gauge size={15} />
-      </button>
-      {/* Resten i «flere»-menuen (Bjørn 19/9-2026: for mange ikoner). */}
       <HeaderMere
         visning={visning}
         onVisning={(v) => void skiftVisning(v)}
@@ -1175,7 +1179,6 @@ export function CodeView({
           { id: 'sideopgaver', navn: 'Side-opgaver', ikon: <ListTodo size={14} />, aktiv: sideOpgaveOpen, onClick: () => setSideOpgaveOpen((o) => !o) },
           { id: 'agenter', navn: 'Agenter', ikon: <Bot size={14} />, aktiv: agentsOpen, onClick: () => setAgentsOpen((o) => !o) },
           { id: 'usages', navn: 'Usages', ikon: <Search size={14} />, aktiv: usagesOpen, onClick: () => setUsagesOpen((o) => !o) },
-          { id: 'filer', navn: 'Filer', ikon: <FolderTree size={14} />, aktiv: filesOpen, onClick: () => setFilesOpen((o) => !o) },
           { id: 'preview', navn: 'Preview', ikon: <PanelRight size={14} />, aktiv: panel.open, onClick: panel.toggle },
         ]}
       />
@@ -1211,134 +1214,233 @@ export function CodeView({
     </div>
   )
 
-  const skinneAaben = jobsOpen || changesOpen || browserOpen || desktopOpen || artifactsOpen || plansOpen || prOpen || agentsOpen || usagesOpen || sideOpgaveOpen
-  // Miljø-feltet og ruderne deler ÉN højre-stak: feltet øverst, ruden under.
-  // Før skjulte hver rude feltet, så de to aldrig stod sammen — Bjørn
-  // 3/10-2026: «så skal de 3 paneler kunne vises under miljøfeltet». Filer og
-  // preview er andre flader og skjuler det stadig, og i den tomme samtale er
-  // der ingen stak at stakke under.
-  const miljoeVises = envOpen && !filesOpen && !panel.open && !isEmpty && !fuldRude
+  const skinneAaben = terminalOpen || filesOpen || jobsOpen || changesOpen || browserOpen || desktopOpen || artifactsOpen || plansOpen || prOpen || agentsOpen || usagesOpen || sideOpgaveOpen
+  // Miljø er nu fuldt uafhængig oversigtskolonne — åbning af Filer/Terminal/Browser/Ændringer/Baggrund
+  // lukker eller skjuler ALDRIG Miljø.
+  const miljoeVises = envOpen
   const stackAaben = miljoeVises || skinneAaben
-  // Skinnen lå før INDE i den aktive samtales JSX. Det betød at de tre
-  // knapper i headeren var levende at se på og fuldstændig døde at trykke på,
-  // så længe samtalen var tom — chat-fladen har altid tegnet sin skinne begge
-  // steder. Nu gør code det samme (Bjørn 21/9-2026).
-  const skinne = config && stackAaben ? (
-      <div className={`code-right-stack${fuldRude ? ' er-fuld' : ''}`}>
-        {/* Traekgrebet — se ChatView for hvorfor det ikke er med i fuld rude. */}
-        {!fuldRude && <SkinneGreb />}
-        {miljoeVises && !fuldRude && (
-            <EnvironmentPanel
-              config={config}
-              kind={kind}
-              root={effRoot}
-              onVaelgMappe={canUseLocalWorkspace ? pickFolder : undefined}
-              onVaelgWorkspace={canUseLocalWorkspace ? (v) => { setKind('workstation'); setWsPath(v.root) } : undefined}
-              refreshKey={gitRefresh}
-              working={stream.status === 'working' || bgWorking}
-              kontekstTokens={gauge.tokens}
-              sessionId={sessionId}
-              hasHistory={visibleMessages.length > 0}
-              komprimerVed={gauge.denominator}
-              evidence={environmentEvidence}
-              onOpenSource={(source) => {
-                const tool = source.toolUseId
-                  ? environmentEvidence.tools.find((item) => item.id === source.toolUseId)
-                  : undefined
-                panel.openTarget({ type: 'source', source, tool })
-              }}
-              gitMissing={gitMissing}
-              installingTool={installingTool}
-              onInstallTool={onInstallTool}
-              onOpretSideOpgave={() => setNySideOpgave('')}
-            />
-          )}
-          {changesOpen && (!fuldRude || fuldRude === 'changes') && (
-            <ChangesPanel
-              config={config}
-              onCount={setAendredeFiler}
-              fokusFil={fokusFil}
-              fuld={fuldRude === 'changes'}
-              onFuld={(f) => setFuldRude(f ? 'changes' : '')}
-              {...(kind === 'workstation' && wsPath ? { kilde: 'maskine' as const, rod: wsPath } : {})}
-              onClose={() => { setChangesOpen(false); setFuldRude((v) => v === 'changes' ? '' : v) }}
-            />
-          )}
-          {jobsOpen && (!fuldRude || fuldRude === 'jobs') && (
-            <JobsPanel
-              config={config}
-              isOwner={isOwner}
-              onCount={setKoerendeJobs}
-              onOpenAgent={(agent) => panel.openTarget({ type: 'agent', agent, canMessage: true })}
-              fuld={fuldRude === 'jobs'}
-              onFuld={(f) => setFuldRude(f ? 'jobs' : '')}
-              onClose={() => { setJobsOpen(false); setFuldRude((v) => v === 'jobs' ? '' : v) }}
-              sessionId={sessionId}
-            />
-          )}
-        {browserOpen && (!fuldRude || fuldRude === 'browser') && (
-          <JarvisBrowserPanel
-            config={config}
-            aaben={browserOpen}
-            fuld={fuldRude === 'browser'}
-            onFuld={(f) => setFuldRude(f ? 'browser' : '')}
-            onClose={() => { setBrowserOpen(false); setFuldRude((v) => v === 'browser' ? '' : v) }}
-          />
-        )}
-        {desktopOpen && (!fuldRude || fuldRude === 'desktop') && (
-          <DesktopPanel
-            config={config}
-            aaben={desktopOpen}
-            fuld={fuldRude === 'desktop'}
-            onFuld={(f) => setFuldRude(f ? 'desktop' : '')}
-            onClose={() => { setDesktopOpen(false); setFuldRude((v) => v === 'desktop' ? '' : v) }}
-          />
-        )}
-        {sideOpgaveOpen && (!fuldRude || fuldRude === 'sideopgaver') && (
-          <SideOpgaveListe
-            config={config}
-            refreshKey={sideOpgaveRefresh}
-            fuld={fuldRude === 'sideopgaver'}
-            onFuld={(f) => setFuldRude(f ? 'sideopgaver' : '')}
-            onClose={() => { setSideOpgaveOpen(false); setFuldRude((v) => v === 'sideopgaver' ? '' : v) }}
-          />
-        )}
-        {artifactsOpen && <ArtifactsPanel onOpenCode={() => {}} onClose={() => setArtifactsOpen(false)} />}
-        {plansOpen && <PlansPanel config={config} onClose={() => setPlansOpen(false)} />}
-        {prOpen && <PrPanel config={config} onClose={() => setPrOpen(false)} />}
-        {agentsOpen && <AgentPanel config={config} canMessage={isOwner} onClose={() => setAgentsOpen(false)} />}
-        {usagesOpen && (
-          <UsagesPanel
-            tools={environmentEvidence.tools}
-            onOpenFile={(path) => {
-              setFilesOpen(true)
-              setHighlightPath(' ')
-              requestAnimationFrame(() => setHighlightPath(path))
-            }}
-            onClose={() => setUsagesOpen(false)}
-          />
-        )}
-      </div>
+
+  const envNode = config && miljoeVises ? (
+    <EnvironmentPanel
+      config={config}
+      kind={kind}
+      root={effRoot}
+      onVaelgMappe={canUseLocalWorkspace ? pickFolder : undefined}
+      onVaelgWorkspace={canUseLocalWorkspace ? (v) => { setKind('workstation'); setWsPath(v.root) } : undefined}
+      refreshKey={gitRefresh}
+      working={stream.status === 'working' || bgWorking}
+      kontekstTokens={gauge.tokens || contextTokens}
+      overheadTokens={overheadTokens}
+      komprimerVed={gauge.denominator || compactAt}
+      modelWindow={modelWindow}
+      compacting={compacting}
+      lastCompactAt={lastCompactAt}
+      onManualCompact={() => void triggerManualCompact('')}
+      sessionId={sessionId}
+      hasHistory={visibleMessages.length > 0}
+      evidence={environmentEvidence}
+      onOpenBackground={() => setJobsOpen(true)}
+      onOpenSource={(source) => {
+        const tool = source.toolUseId
+          ? environmentEvidence.tools.find((item) => item.id === source.toolUseId)
+          : undefined
+        panel.openTarget({ type: 'source', source, tool })
+      }}
+      gitMissing={gitMissing}
+      installingTool={installingTool}
+      onInstallTool={onInstallTool}
+      onOpretSideOpgave={() => setNySideOpgave('')}
+      fuld={fuldRude === 'env'}
+      onFuld={(f) => setFuldRude(f ? 'env' : '')}
+      onClose={() => { setEnvManual(false); setFuldRude((v) => v === 'env' ? '' : v) }}
+    />
   ) : null
 
-  // ── Tom/ny samtale: header øverst, composer centreret midt på skærmen (som chat) ──
+  const toolPanels: DockToolPanel[] = []
+  if (config && terminalOpen && ready) {
+    toolPanels.push({
+      id: 'terminal',
+      node: (
+        <TerminalPanel
+          config={config}
+          kind={kind}
+          root={effRoot}
+          fuld={fuldRude === 'terminal'}
+          onFuld={(f) => setFuldRude(f ? 'terminal' : '')}
+          onClose={() => { setTerminalOpen(false); setFuldRude((v) => v === 'terminal' ? '' : v) }}
+        />
+      ),
+    })
+  }
+  if (config && filesOpen && ready) {
+    toolPanels.push({
+      id: 'files',
+      node: (
+        <FilesPanel
+          config={config}
+          kind={kind}
+          root={effRoot}
+          highlightPath={highlightPath || undefined}
+          fuld={fuldRude === 'files'}
+          onFuld={(f) => setFuldRude(f ? 'files' : '')}
+          onOpenTerminal={() => setTerminalOpen(true)}
+          onClose={() => { setFilesOpen(false); setFuldRude((v) => v === 'files' ? '' : v) }}
+        />
+      ),
+    })
+  }
+  if (config && changesOpen) {
+    toolPanels.push({
+      id: 'changes',
+      node: (
+        <ChangesPanel
+          config={config}
+          onCount={setAendredeFiler}
+          fokusFil={fokusFil}
+          fuld={fuldRude === 'changes'}
+          onFuld={(f) => setFuldRude(f ? 'changes' : '')}
+          {...(kind === 'workstation' && wsPath ? { kilde: 'maskine' as const, rod: wsPath } : {})}
+          onOpenFile={(path) => {
+            setFilesOpen(true)
+            setHighlightPath(' ')
+            requestAnimationFrame(() => setHighlightPath(path))
+          }}
+          onClose={() => { setChangesOpen(false); setFuldRude((v) => v === 'changes' ? '' : v) }}
+        />
+      ),
+    })
+  }
+  if (config && browserOpen) {
+    toolPanels.push({
+      id: 'browser',
+      node: (
+        <JarvisBrowserPanel
+          config={config}
+          aaben={browserOpen && (!fuldRude || fuldRude === 'browser')}
+          fuld={fuldRude === 'browser'}
+          onFuld={(f) => setFuldRude(f ? 'browser' : '')}
+          onClose={() => { setBrowserOpen(false); setFuldRude((v) => v === 'browser' ? '' : v) }}
+        />
+      ),
+    })
+  }
+  if (config && jobsOpen) {
+    toolPanels.push({
+      id: 'jobs',
+      node: (
+        <JobsPanel
+          config={config}
+          isOwner={isOwner}
+          onCount={setKoerendeJobs}
+          onOpenAgent={(agent) => panel.openTarget({ type: 'agent', agent, canMessage: true })}
+          fuld={fuldRude === 'jobs'}
+          onFuld={(f) => setFuldRude(f ? 'jobs' : '')}
+          onClose={() => { setJobsOpen(false); setFuldRude((v) => v === 'jobs' ? '' : v) }}
+          sessionId={sessionId}
+        />
+      ),
+    })
+  }
+  if (config && desktopOpen) {
+    toolPanels.push({
+      id: 'desktop',
+      node: (
+        <DesktopPanel
+          config={config}
+          aaben={desktopOpen && (!fuldRude || fuldRude === 'desktop')}
+          fuld={fuldRude === 'desktop'}
+          onFuld={(f) => setFuldRude(f ? 'desktop' : '')}
+          onClose={() => { setDesktopOpen(false); setFuldRude((v) => v === 'desktop' ? '' : v) }}
+        />
+      ),
+    })
+  }
+  if (config && sideOpgaveOpen) {
+    toolPanels.push({
+      id: 'sideopgaver',
+      node: (
+        <SideOpgaveListe
+          config={config}
+          refreshKey={sideOpgaveRefresh}
+          fuld={fuldRude === 'sideopgaver'}
+          onFuld={(f) => setFuldRude(f ? 'sideopgaver' : '')}
+          onClose={() => { setSideOpgaveOpen(false); setFuldRude((v) => v === 'sideopgaver' ? '' : v) }}
+        />
+      ),
+    })
+  }
+  if (artifactsOpen) {
+    toolPanels.push({
+      id: 'artifacts',
+      node: <ArtifactsPanel onOpenCode={() => {}} onClose={() => setArtifactsOpen(false)} />,
+    })
+  }
+  if (config && plansOpen) {
+    toolPanels.push({
+      id: 'plans',
+      node: <PlansPanel config={config} onClose={() => setPlansOpen(false)} />,
+    })
+  }
+  if (config && prOpen) {
+    toolPanels.push({
+      id: 'pr',
+      node: <PrPanel config={config} onClose={() => setPrOpen(false)} />,
+    })
+  }
+  if (config && agentsOpen) {
+    toolPanels.push({
+      id: 'agents',
+      node: <AgentPanel config={config} canMessage={isOwner} onClose={() => setAgentsOpen(false)} />,
+    })
+  }
+  if (usagesOpen) {
+    toolPanels.push({
+      id: 'usages',
+      node: (
+        <UsagesPanel
+          tools={environmentEvidence.tools}
+          onOpenFile={(path) => {
+            setFilesOpen(true)
+            setHighlightPath(' ')
+            requestAnimationFrame(() => setHighlightPath(path))
+          }}
+          onClose={() => setUsagesOpen(false)}
+        />
+      ),
+    })
+  }
+
+  const skinne = config && stackAaben ? (
+    <DeskDock
+      envPanel={envNode}
+      toolPanels={toolPanels}
+      fuldRude={fuldRude}
+      containerRef={workspaceBodyRef}
+    />
+  ) : null
+
+  // ── Tom/ny samtale: header øverst, composer centreret i den faktiske resterende bredde ──
   if (isEmpty) {
     return (
-      <div className={`codeview empty${skinneAaben ? ' har-skinne' : ''}`}>
+      <div className={`codeview empty${stackAaben ? ' har-skinne' : ''}`}>
         {header}
-        {sideKort}
-        {skinne}
-        {trustBanner}
-        <div className="chat-empty">
-          <GreetingHero
-            mode="code"
-            config={config}
-            userName={userName ?? 'Bruger'}
-            onSuggest={(text) => resend(text)}
-          >
-            {workspaceSelector}
-            {composer}
-          </GreetingHero>
+        <div className="desk-workspace-body" ref={workspaceBodyRef}>
+          <div className={`desk-conversation-col${fuldRude ? ' er-skjult-for-fuld' : ''}`}>
+            {sideKort}
+            {trustBanner}
+            <div className="chat-empty">
+              <GreetingHero
+                mode="code"
+                config={config}
+                userName={userName ?? 'Bruger'}
+                onSuggest={(text) => resend(text)}
+              >
+                {workspaceSelector}
+                {composer}
+              </GreetingHero>
+            </div>
+          </div>
+          {skinne}
         </div>
       </div>
     )
@@ -1347,11 +1449,12 @@ export function CodeView({
   // ── Aktiv samtale ──
   return (
     <VisningContext.Provider value={visning}>
-    <div className={`codeview${skinneAaben ? ' har-skinne' : ''}`}>
+    <div className={`codeview${stackAaben ? ' har-skinne' : ''}`}>
       <div className="codeview-main">
         {headerActive}
+        <div className="desk-workspace-body" ref={workspaceBodyRef}>
+          <div className={`desk-conversation-col${fuldRude ? ' er-skjult-for-fuld' : ''}`}>
         {sideKort}
-        {skinne}
         {trustBanner}
         <div className="transcript-wrap">
         <WidgetPrompt.Provider value={widgetPrompt}>
@@ -1454,20 +1557,10 @@ export function CodeView({
           />
           {composer}
         </div>
-      </div>
-      {config && filesOpen && ready && (
-        <>
-          <div
-            role="separator"
-            aria-orientation="vertical"
-            className={`codeview-panel-handle ${codePanelW.dragging ? 'dragging' : ''}`}
-            onMouseDown={codePanelW.startDrag}
-          />
-          <div className="codeview-panel" ref={codePanelW.ref} style={{ width: codePanelW.width }}>
-            <CodePanel config={config} kind={kind} root={effRoot} highlightPath={highlightPath || undefined} aabenFane={aabenFane} onFane={setCodeFane} />
           </div>
-        </>
-      )}
+          {skinne}
+        </div>
+      </div>
     </div>
     {nySideOpgave !== null && (
       <SideOpgaveDialog

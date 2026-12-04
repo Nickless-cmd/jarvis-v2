@@ -7,13 +7,56 @@ import {
 import { startJobsStream } from '../../lib/jobsStream'
 import { applyJobEvent, emptyLiveJobs, fromSnapshot, jobKey } from '../../lib/liveJobs'
 import { removeProcess } from '../../lib/processesApi'
-import type { ApiConfig } from '../../lib/api'
+import { apiFetch, type ApiConfig } from '../../lib/api'
 import {
   getKontraktOverblik, kontraktStop, kvitterKontrakt,
   type ContractAgentRow, type ContractOverview,
 } from '../../lib/agentContractApi'
+import { listRoutines, routineAction, type Routine } from '../../lib/routinesApi'
 import type { AgentReference } from '../../lib/environmentEvidence'
 import { AgentJobRows } from './AgentJobRows'
+
+type WakeupItem = {
+  wakeup_id: string
+  prompt: string
+  status: string
+  session_id?: string | null
+  fire_at?: string | null
+  scheduled_for?: string | null
+}
+type SchedulingSnapshot = {
+  wakeups?: { pending?: WakeupItem[]; fired?: WakeupItem[]; consumed?: WakeupItem[] }
+}
+
+function nextInText(iso?: string | null): string {
+  if (!iso) return ''
+  const t = Date.parse(iso)
+  if (!Number.isFinite(t)) return ''
+  const diffMin = Math.round((t - Date.now()) / 60_000)
+  if (diffMin <= 0) return 'Nu'
+  if (diffMin < 60) return `Next ${diffMin}m`
+  const h = Math.floor(diffMin / 60)
+  const m = diffMin % 60
+  return m > 0 ? `Next ${h}h ${m}m` : `Next ${h}h`
+}
+
+function routineScheduleLabel(r: Routine): string {
+  const cron = typeof r.trigger_config?.['cron'] === 'string' ? r.trigger_config['cron'] : ''
+  const every = typeof r.trigger_config?.['interval_minutes'] === 'number'
+    ? `Every ${r.trigger_config['interval_minutes']}m`
+    : ''
+  if (cron) return `Schedule  ${cron}`
+  if (every) return every
+  return r.trigger_kind
+}
+
+function sessionFromRoutine(r: Routine): string {
+  for (const felt of [r.trigger_config, r.delivery_policy, r.inbox_policy]) {
+    const id = felt?.['session_id']
+    if (typeof id === 'string' && id.trim()) return id.trim()
+  }
+  return `routine-${r.routine_id}`
+}
 
 function JobOutput({ job }: { job: BackgroundJob }) {
   const pre = useRef<HTMLPreElement>(null)
@@ -104,6 +147,8 @@ export function JobsPanel({
   // Kontrakt-projektionen (G): agentrun fra DB, uafhængigt af /api/jobs og af klientbroen.
   const [kontrakt, setKontrakt] = useState<ContractOverview | null>(null)
   const [kontraktFejl, setKontraktFejl] = useState(false)
+  const [rutiner, setRutiner] = useState<Routine[]>([])
+  const [wakeups, setWakeups] = useState<WakeupItem[]>([])
   const [broOk, setBroOk] = useState(true)
   // Job der ikke kan henføres til en samtale: maskinens egne services, åbne
   // shells, operatørens filer. De vises i alle samtaler — men et panel der
@@ -149,6 +194,21 @@ export function JobsPanel({
     const kontraktKald = getKontraktOverblik(config, 'panel')
       .then((svar) => { setKontrakt(svar); setKontraktFejl(false) })
       .catch(() => setKontraktFejl(true))
+    // Rutiner og wakeups må aldrig blokere `undervejs`-låsen for jobs/kontrakt-pollet.
+    void Promise.resolve()
+      .then(() => listRoutines(config))
+      .then((list) => {
+        const arr = Array.isArray(list) ? list : []
+        setRutiner(arr.filter((r) => r.status === 'active' && (!sessionId || sessionFromRoutine(r) === sessionId || r.trigger_kind === 'schedule' || r.trigger_kind === 'interval')))
+      })
+      .catch(() => { /* sekundær kilde */ })
+    void Promise.resolve()
+      .then(() => apiFetch<SchedulingSnapshot>(config, '/api/scheduling/state'))
+      .then((st) => {
+        const pending = st?.wakeups?.pending ?? []
+        setWakeups(sessionId ? pending.filter((w) => !w.session_id || w.session_id === sessionId) : pending)
+      })
+      .catch(() => { /* sekundær kilde */ })
     void Promise.all([jobsKald, kontraktKald]).finally(() => { undervejs.current = false })
   }, [config, sessionId])
 
@@ -201,7 +261,7 @@ export function JobsPanel({
   // To lister, to tal: det der KØRER/venter af sig selv, og det der kræver at nogen gør noget.
   const agenterKoerer = agentRaekker.filter((r) => !r.attention)
   const agenterOpmaerksomhed = agentRaekker.filter((r) => r.attention)
-  const koererTotal = koerende.length + agenterKoerer.length
+  const koererTotal = koerende.length + agenterKoerer.length + rutiner.length + wakeups.length
   // Antallet af færdige med fejl. Det står på «Færdige»-hovedet, så en fejl kan
   // ses uden at sektionen folder ud af sig selv (12/10-2026).
   const fejledeAntal = faerdige.filter(
@@ -397,20 +457,31 @@ export function JobsPanel({
 
   return (
     <aside className="jobs-panel" aria-label="Baggrundsjob">
-      <div className="jobs-head">
-        <span>Baggrundsjob</span>
-        {onFuld && (
-          <button type="button" className="jobs-close jobs-fuld" onClick={() => onFuld(!fuld)}
-                  aria-label={fuld ? 'Formindsk' : 'Fuld visning'}
-                  title={fuld ? 'Formindsk' : 'Fuld visning'}>
-            {fuld ? <Minimize2 size={13} /> : <Maximize2 size={13} />}
+      <div className="desk-panel-head jobs-head">
+        <span className="desk-panel-title">Background tasks</span>
+        <div className="desk-panel-actions">
+          {isOwner && faerdige.length > 0 && (
+            <button
+              type="button" className="desk-head-btn jobs-ryd" aria-label="Ryd færdige"
+              title="Ryd færdige" disabled={travl === 'ryd'} onClick={() => void rydFaerdige()}
+            >
+              <Trash2 size={14} />
+            </button>
+          )}
+          {onFuld && (
+            <button type="button" className="desk-head-btn jobs-close jobs-fuld" onClick={() => onFuld(!fuld)}
+                    aria-label={fuld ? 'Formindsk' : 'Fuld visning'}
+                    title={fuld ? 'Formindsk' : 'Fuld visning'}>
+              {fuld ? <Minimize2 size={14} /> : <Maximize2 size={14} />}
+            </button>
+          )}
+          <button type="button" className="desk-head-btn jobs-close" onClick={onClose} aria-label="Luk">
+            <X size={15} />
           </button>
-        )}
-        <button type="button" className="jobs-close" onClick={onClose} aria-label="Luk">
-          <X size={14} />
-        </button>
+        </div>
       </div>
 
+      <div className="jobs-scroll-body">
       {fejl && <div className="jobs-fejl">{fejl}</div>}
       {streamFejl && <div className="jobs-fejl">{streamFejl}</div>}
       {besked && <div className="jobs-besked">{besked}</div>}
@@ -440,7 +511,7 @@ export function JobsPanel({
       )}
 
       <div className="jobs-section-head">
-        Kører {koererTotal > 0 && <span className="jobs-count" data-testid="ac-koerer-tal">{koererTotal}</span>}
+        Running {koererTotal > 0 && <span className="jobs-count" data-testid="ac-koerer-tal">{koererTotal}</span>}
       </div>
       {koererTotal === 0 ? (
         <div className="jobs-tom">
@@ -453,6 +524,63 @@ export function JobsPanel({
         </div>
       ) : (
         <>
+          {rutiner.length > 0 && (
+            <ul className="jobs-liste">
+              {rutiner.map((r) => {
+                const nextStr = typeof r.trigger_config?.['next_run_at'] === 'string'
+                  ? nextInText(r.trigger_config['next_run_at'])
+                  : ''
+                return (
+                  <li key={`routine:${r.routine_id}`} className="jobs-kort jobs-kort-routine">
+                    <div className="jobs-kort-tekst">
+                      <div className="jobs-routine-top">
+                        <span className="jobs-routine-desc">{r.instruction || r.name}</span>
+                        <div className="jobs-routine-right">
+                          {nextStr && <span className="jobs-tid">{nextStr}</span>}
+                          {config && (
+                            <button
+                              type="button"
+                              className="jobs-stop jobs-stop-square"
+                              title="Stop rutine"
+                              aria-label={`Stop ${r.name}`}
+                              disabled={travl === r.routine_id}
+                              onClick={() => void handling(r.routine_id, async () => {
+                                await routineAction(config, r.routine_id, 'pause')
+                              })}
+                            >
+                              <Square size={9} fill="currentColor" strokeWidth={0} />
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                      <span className="jobs-meta">
+                        <span className="jobs-kilde">{routineScheduleLabel(r)}</span>
+                      </span>
+                    </div>
+                  </li>
+                )
+              })}
+            </ul>
+          )}
+          {wakeups.length > 0 && (
+            <ul className="jobs-liste">
+              {wakeups.map((w) => (
+                <li key={`wakeup:${w.wakeup_id}`} className="jobs-kort jobs-kort-routine">
+                  <div className="jobs-kort-tekst">
+                    <div className="jobs-routine-top">
+                      <span className="jobs-routine-desc">{w.prompt || 'Planlagt vækning'}</span>
+                      <div className="jobs-routine-right">
+                        <span className="jobs-tid">{nextInText(w.fire_at || w.scheduled_for)}</span>
+                      </div>
+                    </div>
+                    <span className="jobs-meta">
+                      <span className="jobs-kilde">Wakeup · {w.status}</span>
+                    </span>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )}
           {agenterKoerer.length > 0 && (
             <AgentJobRows rows={agenterKoerer} groups={kontrakt?.groups ?? []} busyId={travl}
                           onOpen={aabnAgent} onStop={stopAgent} onAck={kvitterAgent} />
@@ -465,37 +593,28 @@ export function JobsPanel({
         <div className="jobs-faerdige">
           <button
             type="button" className="jobs-faerdige-head" aria-expanded={faerdigeAabne}
+            aria-label={`Færdige ${faerdige.length}${fejledeAntal > 0 ? ` · ${fejledeAntal} fejlet` : ''}`}
             onClick={() => setFaerdigeAabne((o) => !o)}
           >
             {faerdigeAabne ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
-            Færdige <span className="jobs-count">{faerdige.length}</span>
+            Finished <span className="jobs-count">{faerdige.length}</span>
             {fejledeAntal > 0 && (
-              <span className="jobs-exit er-fejl" title={`${fejledeAntal} færdige med fejl`}>
-                {fejledeAntal} fejlet
-              </span>
+              <>
+                <span className="jobs-sep" aria-hidden="true">·</span>
+                <span className="jobs-exit er-fejl" title={`${fejledeAntal} færdige med fejl`}>
+                  {fejledeAntal} fejlet
+                </span>
+              </>
             )}
           </button>
-          {isOwner && (
-            <button
-              type="button" className="jobs-ryd" aria-label="Ryd færdige"
-              title="Ryd færdige" disabled={travl === 'ryd'} onClick={() => void rydFaerdige()}
-            >
-              <Trash2 size={13} />
-            </button>
-          )}
         </div>
       )}
       {synligeFaerdige.length > 0 && (
-        /* Et færdigt job hvis output brugeren SELV har foldet ud, bliver
-           stående synligt — også når sektionen er lukket. Ellers ville en fejl
-           forsvinde ned i en kollapset sektion i samme øjeblik den skete, og
-           brugerens egen handling ville blive ophævet af maskinen.
-           12/10-2026: dette ERSTATTER auto-ekspanderingen, der foldede hele
-           sektionen ud af sig selv og aldrig selv sammen igen. */
         <ul className="jobs-liste">
           {synligeFaerdige.map((j) => kort(j, true))}
         </ul>
       )}
+      </div>
     </aside>
   )
 }

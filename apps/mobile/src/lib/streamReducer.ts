@@ -618,7 +618,11 @@ export function streamReducer(state: StreamState, event: StreamEvent): StreamSta
       }
       for (let i = 0; i < uden.length; i++) {
         const b = uden[i]
-        if (b && b.type === 'tool_use' && b.foreloebig) delete uden[i]
+        if (b && b.type === 'tool_use' && b.foreloebig) { delete uden[i]; continue }
+        // Samme kontrakt som Desk (`message_stop`): svaret er slut, så intet
+        // kører mere. Et kald — også et mediekald — hvis resultat aldrig kom,
+        // lukkes i stedet for at snurre under et færdigt svar.
+        if (b && b.type === 'tool_use' && (b.status ?? 'running') === 'running') uden[i] = { ...b, status: 'done' }
       }
       return { ...state, status: 'done', blocks: uden, provisionalText: '', provisionalBlockIndex: null, provisionalMissingBlockIndex: null }
     }

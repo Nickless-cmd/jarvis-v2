@@ -829,3 +829,34 @@ it('en NY tur får et NYT ur', () => {
   expect(s.turStart).toBe(1_500_000)
   nu.mockRestore()
 })
+
+describe('mediekald når en slutning', () => {
+  const start = (id: string) => streamReducer(
+    streamReducer(initialStreamState(), turStart('run-m')),
+    { type: 'content_block_start', index: 0, content_block: { type: 'tool_use', id, name: 'generate_image', input: {} } } as never,
+  )
+
+  it('message_stop lukker et mediekald hvis resultat aldrig kom', () => {
+    let s = start('m1')
+    expect((s.blocks[0] as { status?: string }).status).toBe('running')
+    s = streamReducer(s, { type: 'message_stop' })
+    expect((s.blocks[0] as { status?: string }).status).not.toBe('running')
+  })
+
+  it('et fejlet mediekald (tool_result is_error) ender som error, ikke running', () => {
+    let s = start('m2')
+    s = streamReducer(s, {
+      type: 'content_block_start', index: 1,
+      content_block: { type: 'tool_result', tool_use_id: 'm2', is_error: true, content: 'fejl' },
+    } as never)
+    s = streamReducer(s, { type: 'message_stop' })
+    expect((s.blocks[0] as { status?: string }).status).toBe('error')
+  })
+
+  it('message_stop overskriver ikke et allerede fejlet kald', () => {
+    let s = start('m3')
+    s = streamReducer(s, { type: 'system_event', kind: 'tool_result', payload: { tool_use_id: 'm3', status: 'error' } } as never)
+    s = streamReducer(s, { type: 'message_stop' })
+    expect((s.blocks[0] as { status?: string }).status).toBe('error')
+  })
+})

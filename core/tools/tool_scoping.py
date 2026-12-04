@@ -334,6 +334,10 @@ CHAT_MODE_TOOLS_BASE: frozenset[str] = frozenset({
     # koersler gaar gennem det saedvanlige godkendelses-kort.
     "pollinations_image", "pollinations_video", "pollinations_video_edit",
     "hf_text_to_video",
+    # Nano Banana (AGY CLI abonnement) + Veo async video + earmarked videobudget
+    "nano_banana_image", "nano_banana_image_edit",
+    "veo_video_generate", "veo_video_status", "veo_video_cancel",
+    "video_budget_status",
     # Slides er en PRAESENTATIONSFLADE, ikke et shell-vaerktoej: den bygger et
     # dokument af det data samtalen allerede har. Den hoerer praecis der hvor
     # svaret bliver laest.
@@ -508,6 +512,10 @@ CODE_MODE_TOOLS_BASE: frozenset[str] = frozenset({
     # kun fandtes i det ubegraensede saet betoed at de reelt ikke fandtes.
     "pollinations_image", "pollinations_video", "pollinations_video_edit",
     "hf_text_to_video",
+    # Nano Banana (AGY CLI abonnement) + Veo async video + earmarked videobudget
+    "nano_banana_image", "nano_banana_image_edit",
+    "veo_video_generate", "veo_video_status", "veo_video_cancel",
+    "video_budget_status",
     # Slides (3/12-2026, målt): stod i chat-kernen men IKKE her — et oplæg om
     # en arkitektur er arbejdsprodukt i code mode lige så meget som et billede.
     "slides_create",

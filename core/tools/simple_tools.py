@@ -52,32 +52,35 @@ from core.tools.browser_tools import (
 logger = logging.getLogger(__name__)
 logger.setLevel(logging.DEBUG)  # DIAGNOSTIC: enable bridge debug logging
 
-from core.tools.comfyui_tools import (
+from core.tools.media_tool_registry import (
     COMFYUI_TOOL_DEFINITIONS,
-    _exec_comfyui_status,
-    _exec_comfyui_workflow,
+    MEDIA_TOOL_HANDLERS,
+    MERMAID_TOOL_DEFINITIONS,
+    NANO_BANANA_TOOL_DEFINITIONS,
+    OPENROUTER_IMAGE_TOOL_DEFINITIONS,
+    POLLINATIONS_TOOL_DEFINITIONS,
+    VEO_VIDEO_TOOL_DEFINITIONS,
     _exec_comfyui_history,
     _exec_comfyui_objects,
+    _exec_comfyui_status,
+    _exec_comfyui_workflow,
+    _exec_nano_banana_image,
+    _exec_nano_banana_image_edit,
+    _exec_openrouter_image,
+    _exec_openrouter_image_edit,
+    _exec_pollinations_image,
+    _exec_pollinations_video,
+    _exec_pollinations_video_edit,
+    _exec_render_mermaid,
+    _exec_veo_video_cancel,
+    _exec_veo_video_generate,
+    _exec_veo_video_status,
+    _exec_video_budget_status,
 )
 from core.tools.graf_tools import _exec_vis_graf
 from core.tools.madopskrift_tools import _exec_madopskrift
 from core.tools.surface_tools import _exec_vaelg_flade
 from core.tools.widget_tools import _exec_vis_widget
-from core.tools.pollinations_tools import (
-    POLLINATIONS_TOOL_DEFINITIONS,
-    _exec_pollinations_image,
-    _exec_pollinations_video,
-    _exec_pollinations_video_edit,
-)
-from core.tools.openrouter_image_tools import (
-    OPENROUTER_IMAGE_TOOL_DEFINITIONS,
-    _exec_openrouter_image,
-    _exec_openrouter_image_edit,
-)
-from core.tools.mermaid_tool import (
-    MERMAID_TOOL_DEFINITIONS,
-    _exec_render_mermaid,
-)
 from core.tools.hf_inference_tools import (
     HF_INFERENCE_TOOL_DEFINITIONS,
     _exec_hf_text_to_video,
@@ -2111,23 +2114,11 @@ _TOOL_HANDLERS: dict[str, Any] = {
     "browser_screenshot": _exec_browser_screenshot,
     "browser_find_tabs": _exec_browser_find_tabs,
     "browser_switch_tab": _exec_browser_switch_tab,
-    # ComfyUI tools
-    "comfyui_status": _exec_comfyui_status,
-    "comfyui_workflow": _exec_comfyui_workflow,
-    "comfyui_history": _exec_comfyui_history,
-    "comfyui_objects": _exec_comfyui_objects,
-    # Pollinations.ai free image gen (no RAM, no auth)
+    # Media tools (ComfyUI, Pollinations, OpenRouter, Mermaid, Nano Banana AGY, Veo + budget)
+    **MEDIA_TOOL_HANDLERS,
     "vis_graf": _exec_vis_graf,
     "vaelg_flade": _exec_vaelg_flade,
     "vis_widget": _exec_vis_widget,
-    "pollinations_image": _exec_pollinations_image,
-    "pollinations_video": _exec_pollinations_video,
-    "pollinations_video_edit": _exec_pollinations_video_edit,
-    # OpenRouter paid image gen + edit (Gemini draws — sharp, vector-like)
-    "openrouter_image": _exec_openrouter_image,
-    "openrouter_image_edit": _exec_openrouter_image_edit,
-    # Mermaid → PNG server-side, så diagrammet også ses på mobilen
-    "render_mermaid": _exec_render_mermaid,
     # HuggingFace serverless inference
     "hf_text_to_video": _exec_hf_text_to_video,
     "hf_transcribe_audio": _exec_hf_transcribe_audio,

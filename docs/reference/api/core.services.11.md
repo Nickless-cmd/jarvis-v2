@@ -2,6 +2,14 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `core/services/cross_signal_analysis.py`
+_Cross-Signal Analysis — find patterns across cognitive signals._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `analyze_signal_patterns` | `(*, limit_items=…)` | Find cross-signal patterns from accumulated cognitive data. | [src](../../../core/services/cross_signal_analysis.py#L19) |
+| function | `build_cross_signal_analysis_surface` | `()` | — | [src](../../../core/services/cross_signal_analysis.py#L87) |
+
 ## `core/services/cross_user_share_guard.py`
 _Altid-aktiv deling-guard — stopper Jarvis før han deler info om en ANDEN bruger._
 
@@ -539,12 +547,4 @@ _Delegation advisor — inline vs which subagent role._
 |---|---|---|---|---|
 | function | `advise` | `(task)` | — | [src](../../../core/services/delegation_advisor.py#L46) |
 | function | `_exec_delegation_advisor` | `(args)` | — | [src](../../../core/services/delegation_advisor.py#L114) |
-
-## `core/services/delete_policy.py`
-_Slette-model — hvem må slette hvad, og hvor hårdt (spec §4.3)._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `resolve_delete_action` | `(*, role, is_own_workspace, gdpr_erasure=…)` | Afgør slette-mode for (rolle, om det er eget workspace). | [src](../../../core/services/delete_policy.py#L22) |
-| function | `is_delete_confirmed` | `(*, role, confirmations_received)` | True hvis sletningen må udføres givet antal modtagne bekræftelser. | [src](../../../core/services/delete_policy.py#L55) |
 

@@ -1,6 +1,6 @@
 # Codebase API reference
 
-Generated per-package reference for `core/`+`apps/`+`scripts/`. 20422 functions/methods, 55% with docstrings. Undocumented public functions: see [`DOCSTRING_COVERAGE.md`](../DOCSTRING_COVERAGE.md).
+Generated per-package reference for `core/`+`apps/`+`scripts/`. 20438 functions/methods, 55% with docstrings. Undocumented public functions: see [`DOCSTRING_COVERAGE.md`](../DOCSTRING_COVERAGE.md).
 
 **Convention (code ↔ doc):** a module `<pkg>/<mod>.py` is documented on the page for its package (`docs/reference/api/<dotted pkg>[.chunk].md`), section `## \`<pkg>/<mod>.py\``. Each entry links back to the source at `file#Lline`.
 
@@ -42,48 +42,48 @@ Generated per-package reference for `core/`+`apps/`+`scripts/`. 20422 functions/
 - [`core.services.05`](core.services.05.md) — `candidate_review_digest` … `central_echo_breaker`
 - [`core.services.06`](core.services.06.md) — `central_error_envelope` … `central_oneiric_loop`
 - [`core.services.07`](core.services.07.md) — `central_oneiric_sampler` … `central_todo`
-- [`core.services.08`](core.services.08.md) — `central_tone` … `cheap_provider_runtime_selection`
-- [`core.services.09`](core.services.09.md) — `cheap_provider_runtime_streaming` … `conflict_daemon`
-- [`core.services.10`](core.services.10.md) — `conflict_prompt_service` … `cross_signal_analysis`
-- [`core.services.11`](core.services.11.md) — `cross_user_share_guard` … `delete_policy`
-- [`core.services.12`](core.services.12.md) — `delta_trace` … `dream_hypothesis_signal_tracking`
-- [`core.services.13`](core.services.13.md) — `dream_influence_proposal_tracking` … `events_retention`
-- [`core.services.14`](core.services.14.md) — `executive_contradiction_signal_tracking` … `gate_enforcement`
-- [`core.services.15`](core.services.15.md) — `gate_eval` … `hallucination_guard`
-- [`core.services.16`](core.services.16.md) — `handover_tools` … `inbox_view`
-- [`core.services.17`](core.services.17.md) — `indre_puls` … `ledger_recovery`
-- [`core.services.18`](core.services.18.md) — `ledger_write_path` … `memory_emotional_context`
-- [`core.services.19`](core.services.19.md) — `memory_graph` … `my_projects`
-- [`core.services.20`](core.services.20.md) — `narrative_identity` … `non_visible_fallback`
-- [`core.services.21`](core.services.21.md) — `non_visible_lane_execution` … `pattern_counterfactual_daemon`
-- [`core.services.22`](core.services.22.md) — `pdf_connector` … `process_identity`
-- [`core.services.23`](core.services.23.md) — `process_supervisor` … `provider_error_guard`
-- [`core.services.24`](core.services.24.md) — `provider_health_check` … `relation_state_signal_tracking`
-- [`core.services.25`](core.services.25.md) — `relational_warmth` … `routine_types`
-- [`core.services.26`](core.services.26.md) — `rule_definitions` … `scheduled_task_runner`
-- [`core.services.27`](core.services.27.md) — `scheduled_tasks` … `selvmodel`
-- [`core.services.28`](core.services.28.md) — `selvmodel_kobling` … `side_task_tools`
-- [`core.services.29`](core.services.29.md) — `side_tasks` … `streaming_capability`
-- [`core.services.30`](core.services.30.md) — `structured_content_flag` … `tool_chip_payload`
-- [`core.services.31`](core.services.31.md) — `tool_concurrency` … `user_hensyn`
-- [`core.services.32`](core.services.32.md) — `user_md_update_proposal_tracking` … `visible_model_prompt`
-- [`core.services.33`](core.services.33.md) — `visible_model_sse` … `visible_terminal_policy`
-- [`core.services.34`](core.services.34.md) — `visible_text_scrub` … `world_model_signal_tracking`
+- [`core.services.08`](core.services.08.md) — `central_tone` … `cheap_provider_runtime_keys`
+- [`core.services.09`](core.services.09.md) — `cheap_provider_runtime_selection` … `config_drift`
+- [`core.services.10`](core.services.10.md) — `conflict_daemon` … `cross_session_threads`
+- [`core.services.11`](core.services.11.md) — `cross_signal_analysis` … `delegation_advisor`
+- [`core.services.12`](core.services.12.md) — `delete_policy` … `dream_hypothesis_judge`
+- [`core.services.13`](core.services.13.md) — `dream_hypothesis_signal_tracking` … `eventbus_central_bridge`
+- [`core.services.14`](core.services.14.md) — `events_retention` … `gate_commit`
+- [`core.services.15`](core.services.15.md) — `gate_enforcement` … `habits_pipeline`
+- [`core.services.16`](core.services.16.md) — `hallucination_guard` … `inbox_state`
+- [`core.services.17`](core.services.17.md) — `inbox_view` … `ledger_canary`
+- [`core.services.18`](core.services.18.md) — `ledger_recovery` … `memory_density`
+- [`core.services.19`](core.services.19.md) — `memory_emotional_context` … `multi_signal_retrieval`
+- [`core.services.20`](core.services.20.md) — `my_projects` … `nexus_task_comment_store`
+- [`core.services.21`](core.services.21.md) — `non_visible_fallback` … `paste_store`
+- [`core.services.22`](core.services.22.md) — `pattern_counterfactual_daemon` … `procedure_bank_pipeline`
+- [`core.services.23`](core.services.23.md) — `process_identity` … `provider_circuit_breaker`
+- [`core.services.24`](core.services.24.md) — `provider_error_guard` … `relation_map`
+- [`core.services.25`](core.services.25.md) — `relation_state_signal_tracking` … `routine_session`
+- [`core.services.26`](core.services.26.md) — `routine_types` … `scheduled_job_windows`
+- [`core.services.27`](core.services.27.md) — `scheduled_task_runner` … `selfhood_proposal_tracking`
+- [`core.services.28`](core.services.28.md) — `selvmodel` … `side_task_lifecycle`
+- [`core.services.29`](core.services.29.md) — `side_task_tools` … `stream_settlement`
+- [`core.services.30`](core.services.30.md) — `streaming_capability` … `tool_catalog`
+- [`core.services.31`](core.services.31.md) — `tool_chip_payload` … `user_emotional_resonance`
+- [`core.services.32`](core.services.32.md) — `user_hensyn` … `visible_model_ollama`
+- [`core.services.33`](core.services.33.md) — `visible_model_prompt` … `visible_synthesis_stream`
+- [`core.services.34`](core.services.34.md) — `visible_terminal_policy` … `world_model_signal_tracking`
 - [`core.services.decision_triggers`](core.services.decision_triggers.md)
 - [`core.services.nexus_events`](core.services.nexus_events.md)
-- [`core.services.prompt_sections.01`](core.services.prompt_sections.01.md) — `__init__` … `visible_capability_truth`
-- [`core.services.prompt_sections.02`](core.services.prompt_sections.02.md) — `workspace_files` … `workspace_files`
+- [`core.services.prompt_sections.01`](core.services.prompt_sections.01.md) — `__init__` … `transcript_sections`
+- [`core.services.prompt_sections.02`](core.services.prompt_sections.02.md) — `visible_capability_truth` … `workspace_files`
 - [`core.services.routine-execution`](core.services.routine-execution.md) — `agentic_execution` … `routine_trigger_adapters`
 - [`core.services.routine-migration`](core.services.routine-migration.md) — `routine_migration` … `routine_migration`
 - [`core.services.trading`](core.services.trading.md)
 - [`core.services.visible_runs_sections`](core.services.visible_runs_sections.md)
 - [`core.skills`](core.skills.md)
 - [`core.skills.voice`](core.skills.voice.md)
-- [`core.tools.01`](core.tools.01.md) — `__init__` … `force_handlers`
-- [`core.tools.02`](core.tools.02.md) — `forgetting_tools` … `openrouter_image_tools`
-- [`core.tools.03`](core.tools.03.md) — `operator_background` … `skill_chain_propose_tool`
-- [`core.tools.04`](core.tools.04.md) — `skill_chain_revise_tool` … `workspace_capabilities_execute`
-- [`core.tools.05`](core.tools.05.md) — `workspace_capabilities_memory` … `world_model_tools`
+- [`core.tools.01`](core.tools.01.md) — `__init__` … `file_tools_exec`
+- [`core.tools.02`](core.tools.02.md) — `force_handlers` … `nudge_tools`
+- [`core.tools.03`](core.tools.03.md) — `openrouter_image_tools` … `simple_tools_web`
+- [`core.tools.04`](core.tools.04.md) — `skill_chain_propose_tool` … `workspace_capabilities_exec`
+- [`core.tools.05`](core.tools.05.md) — `workspace_capabilities_execute` … `world_model_tools`
 - [`core.tools.agent_dispatch_tool`](core.tools.agent_dispatch_tool.md)
 - [`core.tools.claude_dispatch`](core.tools.claude_dispatch.md)
 - [`core.undo`](core.undo.md)

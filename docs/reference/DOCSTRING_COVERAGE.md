@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 11241/20422 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 11250/20438 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -28,15 +28,15 @@ Generated from source. 11241/20422 functions/methods documented (55%). The list 
 | `core.memory` | 55 | 142 | 38% |
 | `core.plugins` | 6 | 9 | 66% |
 | `core.runtime` | 954 | 1686 | 56% |
-| `core.services` | 7572 | 13913 | 54% |
+| `core.services` | 7574 | 13916 | 54% |
 | `core.services.decision_triggers` | 3 | 6 | 50% |
 | `core.services.nexus_events` | 43 | 88 | 48% |
-| `core.services.prompt_sections` | 152 | 235 | 64% |
+| `core.services.prompt_sections` | 156 | 241 | 64% |
 | `core.services.trading` | 4 | 20 | 20% |
 | `core.services.visible_runs_sections` | 29 | 45 | 64% |
 | `core.skills` | 0 | 0 | 0% |
 | `core.skills.voice` | 39 | 49 | 79% |
-| `core.tools` | 706 | 1330 | 53% |
+| `core.tools` | 709 | 1337 | 53% |
 | `core.tools.agent_dispatch_tool` | 0 | 1 | 0% |
 | `core.tools.claude_dispatch` | 10 | 37 | 27% |
 | `core.undo` | 2 | 18 | 11% |
@@ -46,7 +46,7 @@ Generated from source. 11241/20422 functions/methods documented (55%). The list 
 | `scripts.diagnostics` | 1 | 7 | 14% |
 | `scripts.pipelines` | 64 | 83 | 77% |
 
-## Undocumented public functions (2799)
+## Undocumented public functions (2800)
 
 - `apps/api/jarvis_api/app.py` :: `create_app` (L239)
 - `apps/api/jarvis_api/mcp_server.py` :: `CapabilityGate.on_call_tool` (L1130)
@@ -1806,6 +1806,7 @@ Generated from source. 11241/20422 functions/methods documented (55%). The list 
 - `core/services/prompt_section_impact.py` :: `observe_last_prompt_answer_impact` (L86)
 - `core/services/prompt_section_impact.py` :: `remember_prompt_sections` (L75)
 - `core/services/prompt_section_stale_cache.py` :: `clear` (L109)
+- `core/services/prompt_sections/chat_capability.py` :: `chat_capability_facts` (L55)
 - `core/services/prompt_sections/cross_session_arc.py` :: `invalidate_cache` (L192)
 - `core/services/prompt_sections/dead_skills.py` :: `dead_skills_section` (L23)
 - `core/services/prompt_sections/heartbeat_budget.py` :: `append_heartbeat_budget_sections` (L11)
@@ -2602,11 +2603,11 @@ Generated from source. 11241/20422 functions/methods documented (55%). The list 
 - `core/tools/tool_definition_v2.py` :: `all_definitions` (L226)
 - `core/tools/tool_schema_contract.py` :: `Brud.haard` (L72)
 - `core/tools/tool_schema_contract.py` :: `haarde` (L177)
-- `core/tools/tool_scoping.py` :: `reset_local_exec` (L690)
-- `core/tools/tool_scoping.py` :: `reset_tool_scope` (L668)
-- `core/tools/tool_scoping.py` :: `set_local_exec` (L686)
-- `core/tools/tool_scoping.py` :: `set_tool_scope` (L664)
-- `core/tools/tool_scoping.py` :: `tool_scope` (L695)
+- `core/tools/tool_scoping.py` :: `reset_local_exec` (L722)
+- `core/tools/tool_scoping.py` :: `reset_tool_scope` (L700)
+- `core/tools/tool_scoping.py` :: `set_local_exec` (L718)
+- `core/tools/tool_scoping.py` :: `set_tool_scope` (L696)
+- `core/tools/tool_scoping.py` :: `tool_scope` (L727)
 - `core/tools/wake_word_tool.py` :: `wake_word_status` (L217)
 - `core/tools/workspace_capabilities.py` :: `classify_workspace_execution_mode` (L1870)
 - `core/tools/workspace_capabilities.py` :: `get_capability_invocation_truth` (L555)

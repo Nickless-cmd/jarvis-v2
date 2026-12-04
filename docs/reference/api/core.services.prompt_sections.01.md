@@ -37,10 +37,11 @@ _Cognitive-frame cache + attention-budget selection for prompts._
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
 | function | `invalidate_cognitive_frame_cache` | `()` | Force next call to rebuild. For tests + heartbeat-driven refresh. | [src](../../../core/services/prompt_sections/attention_frame.py#L28) |
-| function | `_cognitive_frame_section` | `()` | Build a compact cognitive frame section for prompt inclusion. | [src](../../../core/services/prompt_sections/attention_frame.py#L35) |
-| function | `_micro_cognitive_frame_section` | `()` | Build a micro cognitive frame for compact visible prompts (~150 chars). | [src](../../../core/services/prompt_sections/attention_frame.py#L70) |
-| function | `get_last_attention_traces` | `()` | Return the last attention trace summaries for each prompt path. | [src](../../../core/services/prompt_sections/attention_frame.py#L86) |
-| function | `_run_budget_selection` | `(*, profile, sections)` | Run budget-controlled section selection. | [src](../../../core/services/prompt_sections/attention_frame.py#L100) |
+| function | `_cognitive_frame_section` | `()` | Rammen til prompten. Chat B+: uden «Question gate»-linjen når ingen godkendelse venter. | [src](../../../core/services/prompt_sections/attention_frame.py#L35) |
+| function | `_cognitive_frame_section_cached` | `()` | Build a compact cognitive frame section for prompt inclusion. | [src](../../../core/services/prompt_sections/attention_frame.py#L46) |
+| function | `_micro_cognitive_frame_section` | `()` | Build a micro cognitive frame for compact visible prompts (~150 chars). | [src](../../../core/services/prompt_sections/attention_frame.py#L81) |
+| function | `get_last_attention_traces` | `()` | Return the last attention trace summaries for each prompt path. | [src](../../../core/services/prompt_sections/attention_frame.py#L97) |
+| function | `_run_budget_selection` | `(*, profile, sections)` | Run budget-controlled section selection. | [src](../../../core/services/prompt_sections/attention_frame.py#L111) |
 
 ## `core/services/prompt_sections/capability_markup.py`
 _Capability markup parsing — udskilt fra visible_runs.py (Boy Scout)._
@@ -94,6 +95,17 @@ _Causal patterns — surface recurring (parent_kind → child_kind) flows._
 | function | `causal_patterns_section` | `()` | Build the recurring-causal-patterns awareness section. ``""`` if none. | [src](../../../core/services/prompt_sections/causal_patterns.py#L141) |
 | function | `invalidate_cache` | `()` | Force next call to rebuild. Useful in tests. | [src](../../../core/services/prompt_sections/causal_patterns.py#L167) |
 
+## `core/services/prompt_sections/chat_capability.py`
+_Chat Mode B+: kapabilitetssætningen GENERERES fra det faktiske Chat-katalog._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `chat_catalog_names` | `()` | Det faktiske Chat-katalog for den aktuelle rolle (samme gate som schemas). | [src](../../../core/services/prompt_sections/chat_capability.py#L36) |
+| function | `_has_operator_shell` | `(catalog)` | — | [src](../../../core/services/prompt_sections/chat_capability.py#L51) |
+| function | `chat_capability_facts` | `()` | — | [src](../../../core/services/prompt_sections/chat_capability.py#L55) |
+| function | `chat_capability_sentence_da` | `()` | Én dansk linje til mode-orienteringen: hvad Chat kan, og hvad den ikke kan. | [src](../../../core/services/prompt_sections/chat_capability.py#L71) |
+| function | `chat_capability_lines_en` | `()` | To engelske linjer til «Runtime capability truth» — samme kilde som ovenfor. | [src](../../../core/services/prompt_sections/chat_capability.py#L91) |
+
 ## `core/services/prompt_sections/chat_mode.py`
 _Stable, scope-specific orientation and conversational baseline._
 
@@ -102,8 +114,8 @@ _Stable, scope-specific orientation and conversational baseline._
 | function | `_scope` | `()` | — | [src](../../../core/services/prompt_sections/chat_mode.py#L18) |
 | function | `_scope_stable_blocks` | `()` | V3 blocks proven stable inside the separately warmed mode prefix. | [src](../../../core/services/prompt_sections/chat_mode.py#L26) |
 | function | `_visible_mode_orientation_instruction` | `(*, compact)` | Describe the effective room without inventing capabilities. | [src](../../../core/services/prompt_sections/chat_mode.py#L45) |
-| function | `_chat_tone_content` | `(*, compact)` | Build the stable chat baseline without deciding its placement. | [src](../../../core/services/prompt_sections/chat_mode.py#L93) |
-| function | `_visible_chat_tone_instruction` | `(*, compact)` | Legacy standalone tone block; V2 folds it into mode orientation. | [src](../../../core/services/prompt_sections/chat_mode.py#L120) |
+| function | `_chat_tone_content` | `(*, compact)` | Build the stable chat baseline without deciding its placement. | [src](../../../core/services/prompt_sections/chat_mode.py#L95) |
+| function | `_visible_chat_tone_instruction` | `(*, compact)` | Legacy standalone tone block; V2 folds it into mode orientation. | [src](../../../core/services/prompt_sections/chat_mode.py#L122) |
 
 ## `core/services/prompt_sections/code_mode.py`
 _Code-mode-only working contract for the visible engineering lane._
@@ -459,14 +471,4 @@ _Transcript rendering + session compaction for prompts._
 | function | `_make_structured_summariser` | `(focus=…, *, session_id=…)` | — | [src](../../../core/services/prompt_sections/transcript_sections.py#L824) |
 | function | `_run_session_compaction` | `(session_id, keep_recent, *, low_water_tokens=…, focus=…)` | Baggrundstraaden. Selve arbejdet sker i kompaktering.komprimer_session; | [src](../../../core/services/prompt_sections/transcript_sections.py#L829) |
 | function | `_maybe_auto_compact_session` | `(session_id, current_messages, settings)` | Trigger session compact hvis transcript-tokens overstiger tærsklen — i BAGGRUNDEN. | [src](../../../core/services/prompt_sections/transcript_sections.py#L865) |
-
-## `core/services/prompt_sections/visible_capability_truth.py`
-_Scope-aware capability truth for visible prompts._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_scope` | `()` | — | [src](../../../core/services/prompt_sections/visible_capability_truth.py#L18) |
-| function | `_legacy_capability_truth_instruction` | `(*, compact)` | — | [src](../../../core/services/prompt_sections/visible_capability_truth.py#L26) |
-| function | `_visible_capability_truth_instruction` | `(*, compact)` | — | [src](../../../core/services/prompt_sections/visible_capability_truth.py#L47) |
-| function | `_visible_capability_id_summary` | `()` | — | [src](../../../core/services/prompt_sections/visible_capability_truth.py#L80) |
 

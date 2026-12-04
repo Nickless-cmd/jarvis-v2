@@ -2,6 +2,18 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `core/services/user_theory_of_mind.py`
+_User Theory of Mind — model what the user thinks and feels._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `build_user_mental_model` | `(user_id=…)` | Build a theory-of-mind model of the user. | [src](../../../core/services/user_theory_of_mind.py#L22) |
+| function | `_build_secondary_user_model` | `(user_id)` | Return stored ToM snapshot for a secondary user. | [src](../../../core/services/user_theory_of_mind.py#L33) |
+| function | `_build_primary_user_model` | `()` | Build live DB-backed theory-of-mind for the primary user. | [src](../../../core/services/user_theory_of_mind.py#L45) |
+| function | `format_user_model_for_prompt` | `(model)` | Compact user model for prompt injection. | [src](../../../core/services/user_theory_of_mind.py#L102) |
+| function | `build_user_theory_of_mind_surface` | `()` | — | [src](../../../core/services/user_theory_of_mind.py#L124) |
+| function | `_emit_user_theory_of_mind_event` | `(kind, payload=…)` | Emit a scoped event for cartographer observability. | [src](../../../core/services/user_theory_of_mind.py#L140) |
+
 ## `core/services/user_understanding_signal_tracking.py`
 _User-understanding signal tracking — migrated onto signal_tracking_framework._
 
@@ -603,20 +615,4 @@ _Encrypt durable previews for visible member runs._
 | function | `reveal_preview` | `(text, user_id)` | Som `laesbaar_preview` med kun `user_id` — aldrig chiffertekst ud. | [src](../../../core/services/visible_preview_crypto.py#L58) |
 | function | `er_laesbar` | `(text_preview)` | Er dette preview et SVAR en dommer/prompt maa citere? | [src](../../../core/services/visible_preview_crypto.py#L63) |
 | function | `preview_til_skrivning` | `(kilde, snit)` | Skrive-stiens vagt: er KILDEN chiffertekst, skrives pladsholderen. | [src](../../../core/services/visible_preview_crypto.py#L79) |
-
-## `core/services/visible_prompt_manifest.py`
-_Dedupliceret sektions-lager + per-runde manifest for synlige ture._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_sha` | `(text)` | — | [src](../../../core/services/visible_prompt_manifest.py#L47) |
-| function | `_redact` | `(text)` | Hemmeligheder må ikke ende i en bredt læst tabel. | [src](../../../core/services/visible_prompt_manifest.py#L51) |
-| function | `ensure_manifest_tables` | `(conn)` | — | [src](../../../core/services/visible_prompt_manifest.py#L61) |
-| function | `_conn` | `()` | Ensure-én-gang-per-proces-og-DB. ``None`` hvis DB ikke kan åbnes. | [src](../../../core/services/visible_prompt_manifest.py#L107) |
-| function | `_now_iso` | `()` | — | [src](../../../core/services/visible_prompt_manifest.py#L125) |
-| function | `gem_sektioner` | `(sections)` | Gem sektionerne dedupliceret. Returnerer manifestet: sha, label, chars i rækkefølge. | [src](../../../core/services/visible_prompt_manifest.py#L130) |
-| function | `gem_tur` | `(*, run_id, session_id, provider, model, manifest, total_chars)` | Én sektionsversion pr. tur: rækkefølgen + hashes + turens samlede størrelse. | [src](../../../core/services/visible_prompt_manifest.py#L173) |
-| function | `gem_runde` | `(*, run_id, round_num, provider, model, prompt_chars, section_count)` | Manifest pr. runde — det er den eneste ændring der sker mellem runder. | [src](../../../core/services/visible_prompt_manifest.py#L205) |
-| function | `rekonstruer` | `(run_id)` | Den faktisk sammensatte tekst for en tur, genskabt fra lageret. | [src](../../../core/services/visible_prompt_manifest.py#L237) |
-| function | `status` | `(*, run_id=…, limit=…)` | Hvad lageret indeholder — til Mission Control, ikke en skjult mekanisme. | [src](../../../core/services/visible_prompt_manifest.py#L272) |
 

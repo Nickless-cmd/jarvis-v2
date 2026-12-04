@@ -1,6 +1,6 @@
 # Codebase API reference
 
-Generated per-package reference for `core/`+`apps/`+`scripts/`. 20275 functions/methods, 55% with docstrings. Undocumented public functions: see [`DOCSTRING_COVERAGE.md`](../DOCSTRING_COVERAGE.md).
+Generated per-package reference for `core/`+`apps/`+`scripts/`. 20278 functions/methods, 55% with docstrings. Undocumented public functions: see [`DOCSTRING_COVERAGE.md`](../DOCSTRING_COVERAGE.md).
 
 **Convention (code ↔ doc):** a module `<pkg>/<mod>.py` is documented on the page for its package (`docs/reference/api/<dotted pkg>[.chunk].md`), section `## \`<pkg>/<mod>.py\``. Each entry links back to the source at `file#Lline`.
 
@@ -47,27 +47,27 @@ Generated per-package reference for `core/`+`apps/`+`scripts/`. 20275 functions/
 - [`core.services.11`](core.services.11.md) — `cross_user_share_guard` … `delete_policy`
 - [`core.services.12`](core.services.12.md) — `delta_trace` … `dream_hypothesis_signal_tracking`
 - [`core.services.13`](core.services.13.md) — `dream_influence_proposal_tracking` … `events_retention`
-- [`core.services.14`](core.services.14.md) — `executive_contradiction_signal_tracking` … `gate_eval`
-- [`core.services.15`](core.services.15.md) — `gate_execution` … `handover_tools`
-- [`core.services.16`](core.services.16.md) — `hardware_body` … `indre_puls`
-- [`core.services.17`](core.services.17.md) — `infra_sense` … `ledger_write_path`
-- [`core.services.18`](core.services.18.md) — `lessons` … `memory_graph`
-- [`core.services.19`](core.services.19.md) — `memory_hierarchy` … `narrative_identity`
-- [`core.services.20`](core.services.20.md) — `narrative_summary_daemon` … `notifikationer`
-- [`core.services.21`](core.services.21.md) — `notifikationer_hydrering` … `permission_axes`
-- [`core.services.22`](core.services.22.md) — `permission_classifier` … `projection_drift`
-- [`core.services.23`](core.services.23.md) — `projection_guard` … `published_files`
-- [`core.services.24`](core.services.24.md) — `push_dispatcher` … `repetition_guard`
-- [`core.services.25`](core.services.25.md) — `repo_change_coordination` … `run_finding_accounting`
-- [`core.services.26`](core.services.26.md) — `run_follow` … `secret_redaction`
-- [`core.services.27`](core.services.27.md) — `security_guard` … `sensory_source`
-- [`core.services.28`](core.services.28.md) — `session_binding` … `signal_noise_guard`
-- [`core.services.29`](core.services.29.md) — `signal_pressure_accumulator` … `surprise_daemon`
-- [`core.services.30`](core.services.30.md) — `surprise_detector` … `tool_failure_surface`
-- [`core.services.31`](core.services.31.md) — `tool_hunt_nudge` … `user_theory_of_mind`
-- [`core.services.32`](core.services.32.md) — `user_understanding_signal_tracking` … `visible_prompt_manifest`
-- [`core.services.33`](core.services.33.md) — `visible_round_identity` … `visible_turn_accumulator`
-- [`core.services.34`](core.services.34.md) — `visible_turn_blocks` … `world_model_signal_tracking`
+- [`core.services.14`](core.services.14.md) — `executive_contradiction_signal_tracking` … `gate_enforcement`
+- [`core.services.15`](core.services.15.md) — `gate_eval` … `hallucination_guard`
+- [`core.services.16`](core.services.16.md) — `handover_tools` … `inbox_view`
+- [`core.services.17`](core.services.17.md) — `indre_puls` … `ledger_recovery`
+- [`core.services.18`](core.services.18.md) — `ledger_write_path` … `memory_emotional_context`
+- [`core.services.19`](core.services.19.md) — `memory_graph` … `my_projects`
+- [`core.services.20`](core.services.20.md) — `narrative_identity` … `notification_router`
+- [`core.services.21`](core.services.21.md) — `notifikationer` … `periodic_jobs_scheduler`
+- [`core.services.22`](core.services.22.md) — `permission_axes` … `projection_chat_messages`
+- [`core.services.23`](core.services.23.md) — `projection_drift` … `provider_self_heal`
+- [`core.services.24`](core.services.24.md) — `published_files` … `repeated_requests`
+- [`core.services.25`](core.services.25.md) — `repetition_guard` … `run_event_log`
+- [`core.services.26`](core.services.26.md) — `run_finding_accounting` … `search_quota`
+- [`core.services.27`](core.services.27.md) — `secret_redaction` … `sensory_perception_bridge`
+- [`core.services.28`](core.services.28.md) — `sensory_source` … `signal_network_visualizer`
+- [`core.services.29`](core.services.29.md) — `signal_noise_guard` … `suggest_standing_guard`
+- [`core.services.30`](core.services.30.md) — `surprise_daemon` … `tool_execution_trace`
+- [`core.services.31`](core.services.31.md) — `tool_failure_surface` … `user_temperature_runtime`
+- [`core.services.32`](core.services.32.md) — `user_theory_of_mind` … `visible_preview_crypto`
+- [`core.services.33`](core.services.33.md) — `visible_prompt_manifest` … `visible_tool_labels`
+- [`core.services.34`](core.services.34.md) — `visible_turn_accumulator` … `world_model_signal_tracking`
 - [`core.services.decision_triggers`](core.services.decision_triggers.md)
 - [`core.services.nexus_events`](core.services.nexus_events.md)
 - [`core.services.prompt_sections.01`](core.services.prompt_sections.01.md) — `__init__` … `visible_capability_truth`

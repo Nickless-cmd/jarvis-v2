@@ -6372,6 +6372,27 @@ async def _stream_visible_run(
                         })
                 except Exception:  # fail-open: formatering maa aldrig koste et svar
                     pass
+                # FLADE-REPAIR (side-41673c3b7e, flyttet her 4/12): guarden SÅ
+                # en tabel eller talmur uden flade og gemte kun en linje til
+                # næste tur. Nu tilføjes højst én flade — teksten omskrives
+                # aldrig, indholdet kopieres ordret, og den er fail-open.
+                # Den sidder HER fordi dette er den fælles udgang: samme sted
+                # pseudo-overskriften og flade-guarden blev flyttet til.
+                try:
+                    from core.services.flade_repair import (
+                        reparer_flade as _reparer_flade,
+                    )
+                    # Tom scope → fald tilbage til contextvar'en (samme kilde
+                    # som `_finalize_second_pass_visible_text` brugte), så
+                    # repairen ikke dør på et felt der ikke blev sat.
+                    _rep_scope = str(
+                        getattr(run, "tool_scope", "") or ""
+                    ).strip().lower()
+                    visible_output_text = _reparer_flade(
+                        visible_output_text, scope=_rep_scope or None,
+                    )
+                except Exception:  # fail-open: repair maa aldrig koste et svar
+                    pass
                 if visible_output_text != _flade_foer:
                     yield _sse("scan_correction", {
                         "type": "scan_correction",
@@ -7032,16 +7053,9 @@ def _finalize_second_pass_visible_text(text: str, *, fallback: str) -> str:
             return fallback
     except Exception:
         pass
-    # FLADE-REPAIR (side-41673c3b7e): tilfoejer en flade ved siden af entydige
-    # tabeller/talmure. Omskriver intet; fail-open; kun chat-scope.
-    try:
-        from core.services.flade_repair import reparer_flade as _reparer_flade
-        if cleaned:
-            _repareret = _reparer_flade(cleaned)
-            if _repareret:
-                cleaned = _repareret
-    except Exception as _repair_exc:  # fail-open: repair må aldrig koste et svar
-        logger.debug("flade_repair: %s", _repair_exc)
+    # FLADE-REPAIR (side-41673c3b7e) sidder i `_stream_visible_run`, ikke her:
+    # denne funktion er `skipped` for langt de fleste runs — samme fejlform som
+    # pseudo-overskriften og flade-guarden blev flyttet ud af 24/10 og 4/11.
     # TABEL UDEN FLADE (5/11-2026): feedback, ikke en formfejl. Maalt i
     # chat_messages over 14 dage: 578 af 591 tabel-svar var ren prosa, mens
     # `vaelg_flade` blev kaldt 111 gange i alt — vaerktoejet virker, det bliver

@@ -10,27 +10,25 @@ const valg = () => [
 
 describe('HeaderMere — flere-menuen (19/9-2026)', () => {
   it('lukket: kun én knap med lodrette prikker', () => {
-    render(<HeaderMere visning="normal" onVisning={() => {}} valg={valg()} />)
+    render(<HeaderMere valg={valg()} />)
     expect(screen.getByRole('button', { name: 'Flere valg' })).toBeInTheDocument()
     expect(screen.queryByRole('menu')).toBeNull()
   })
 
-  it('åben: Visning som radio-valg, kontakter med flueben, handlinger uden', () => {
-    const onVisning = vi.fn()
-    render(<HeaderMere visning="normal" onVisning={onVisning} valg={valg()} />)
+  it('åben: kontakter med flueben, handlinger uden — og INGEN Visning', () => {
+    // 4/12-2026 (Bjørn): Visning flyttet ud af menuen til arbejdsfladen.
+    render(<HeaderMere valg={valg()} />)
     fireEvent.click(screen.getByRole('button', { name: 'Flere valg' }))
-    const radio = screen.getAllByRole('menuitemradio')
-    expect(radio.map((r) => r.getAttribute('aria-checked'))).toEqual(['true', 'false', 'false'])
+    expect(screen.queryByRole('menuitemradio')).toBeNull()
+    expect(screen.queryByText('Visning')).toBeNull()
     expect(screen.getByRole('menuitemcheckbox', { name: /Jarvis-figuren/ })).toHaveAttribute('aria-checked', 'true')
     expect(screen.getByRole('menuitemcheckbox', { name: /Filer/ })).toHaveAttribute('aria-checked', 'false')
     expect(screen.getByRole('menuitem', { name: /Samtale med Jarvis/ })).toBeInTheDocument()
-    fireEvent.click(radio[1]!)
-    expect(onVisning).toHaveBeenCalledWith('thinking')
   })
 
   it('et valg udføres og lukker menuen; Escape lukker også', () => {
     const v = valg()
-    render(<HeaderMere visning="normal" onVisning={() => {}} valg={v} />)
+    render(<HeaderMere valg={v} />)
     fireEvent.click(screen.getByRole('button', { name: 'Flere valg' }))
     fireEvent.click(screen.getByRole('menuitemcheckbox', { name: /Filer/ }))
     expect(v[1]!.onClick).toHaveBeenCalled()
@@ -40,7 +38,7 @@ describe('HeaderMere — flere-menuen (19/9-2026)', () => {
     expect(screen.queryByRole('menu')).toBeNull()
   })
 
-  it('chat-fladen skjuler Visning og Side-opgaver — code beholder dem', () => {
+  it('chat-fladen skjuler Side-opgaver — code beholder dem', () => {
     // Bjørn 17/10-2026: «i 3 priks menu'en skal visning fjernes og side-opgaver
     // menu. men kun for chat mode ikk for code mode».
     const medSideopgaver = [
@@ -48,7 +46,7 @@ describe('HeaderMere — flere-menuen (19/9-2026)', () => {
       { id: 'sideopgaver', navn: 'Side-opgaver', ikon: null, aktiv: false, onClick: vi.fn() },
     ]
 
-    render(<HeaderMere flade="chat" visning="normal" onVisning={() => {}} valg={medSideopgaver} />)
+    render(<HeaderMere flade="chat" valg={medSideopgaver} />)
     fireEvent.click(screen.getByRole('button', { name: 'Flere valg' }))
     expect(screen.queryByRole('menuitemradio')).toBeNull()
     expect(screen.queryByText('Visning')).toBeNull()
@@ -57,15 +55,14 @@ describe('HeaderMere — flere-menuen (19/9-2026)', () => {
     expect(screen.getByRole('menuitemcheckbox', { name: /Filer/ })).toBeInTheDocument()
   })
 
-  it('code-fladen beholder Visning og Side-opgaver', () => {
+  it('code-fladen beholder Side-opgaver', () => {
     const medSideopgaver = [
       ...valg(),
       { id: 'sideopgaver', navn: 'Side-opgaver', ikon: null, aktiv: false, onClick: vi.fn() },
     ]
-    render(<HeaderMere flade="code" visning="normal" onVisning={() => {}} valg={medSideopgaver} />)
+    render(<HeaderMere flade="code" valg={medSideopgaver} />)
     fireEvent.click(screen.getByRole('button', { name: 'Flere valg' }))
-    expect(screen.getAllByRole('menuitemradio')).toHaveLength(3)
-    expect(screen.getByText('Visning')).toBeInTheDocument()
+    expect(screen.queryByRole('menuitemradio')).toBeNull()
     expect(screen.getByRole('menuitemcheckbox', { name: /Side-opgaver/ })).toBeInTheDocument()
   })
 })

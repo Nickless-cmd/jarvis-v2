@@ -71,6 +71,7 @@ import { JumpToLatest } from '../components/transcript/JumpToLatest'
 import { useChatScroll } from '../lib/useChatScroll'
 import { useNyeBeskeder } from '../hooks/useNyeBeskeder'
 import { HeaderMere } from '../components/shell/HeaderMere'
+import { VisningVaelger } from '../components/shell/VisningVaelger'
 import { useFigurVist } from '../lib/figurVist'
 import '../styles/transcript-ydelse.css'
 import { useRaekkeFn, useSenesteFn } from '../lib/stabileHandlinger'
@@ -1160,8 +1161,6 @@ export function CodeView({
           Desktop stod her og gjorde rækken bred; de bor nu i «⋯»-menuen
           sammen med de øvrige flader, så rækken er de fem man bruger konstant. */}
       <HeaderMere
-        visning={visning}
-        onVisning={(v) => void skiftVisning(v)}
         valg={[
           { id: 'sideopgaver', navn: 'Tasks', ikon: <ListTodo size={14} />, aktiv: sideOpgaveOpen, onClick: () => setSideOpgaveOpen((o) => !o) },
           { id: 'baggrund', navn: koerendeJobs > 0 ? `Baggrundsjob (${koerendeJobs})` : 'Baggrundsjob', ikon: <SquareStack size={14} />, aktiv: jobsOpen, onClick: () => setJobsOpen((o) => !o) },
@@ -1447,6 +1446,9 @@ export function CodeView({
           <div className={`desk-conversation-col${fuldRude ? ' er-skjult-for-fuld' : ''}`}>
         {trustBanner}
         <div className="transcript-wrap">
+        <div className="transcript-vaerktoej">
+          <VisningVaelger visning={visning} onVisning={(v) => void skiftVisning(v)} />
+        </div>
         <WidgetPrompt.Provider value={widgetPrompt}>
         <MessageRail
           containerRef={transcriptRef}

@@ -48,6 +48,7 @@ import { useNyeBeskeder } from '../hooks/useNyeBeskeder'
 import { NyeBeskederLinje } from '../components/transcript/NyeBeskederLinje'
 import { onStemmeBud, tagStemmeBud } from '../lib/figurBud'
 import { HeaderMere } from '../components/shell/HeaderMere'
+import { VisningVaelger } from '../components/shell/VisningVaelger'
 import { useFigurVist } from '../lib/figurVist'
 import '../styles/transcript-ydelse.css'
 import { useRaekkeFn, useSenesteFn } from '../lib/stabileHandlinger'
@@ -1272,8 +1273,6 @@ export function ChatView({
             kun de paneler man bruger konstant står i rækken. */}
         <HeaderMere
           flade="chat"
-          visning={visning}
-          onVisning={(v) => void skiftVisning(v)}
           valg={[
             ...(voice.supported ? [{ id: 'stemme', navn: 'Samtale med Jarvis (stemme)', ikon: <AudioWaveform size={14} />, onClick: voice.enter }] : []),
             ...(figurVist !== null ? [{ id: 'figur', navn: 'Jarvis-figuren på skrivebordet', ikon: <Bot size={14} />, aktiv: figurVist, onClick: () => saetFigur(!figurVist) }] : []),
@@ -1324,6 +1323,9 @@ export function ChatView({
       <div className="desk-workspace-body" ref={workspaceBodyRef}>
         <div className={`desk-conversation-col${fuldRude ? ' er-skjult-for-fuld' : ''}`}>
       <div className="transcript-wrap">
+      <div className="transcript-vaerktoej">
+        <VisningVaelger visning={visning} onVisning={(v) => void skiftVisning(v)} />
+      </div>
       <WidgetPrompt.Provider value={widgetPrompt}>
       <MessageRail
         containerRef={transcriptRef}

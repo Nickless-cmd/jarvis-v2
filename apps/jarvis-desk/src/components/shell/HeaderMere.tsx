@@ -1,12 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Check, MoreVertical } from 'lucide-react'
-import { VISNINGER, VISNING_NAVN, saetStandardVisning, standardVisning, type Visning } from '../../lib/visning'
-
-const FORKLARING: Record<Visning, string> = {
-  normal: 'Runder foldet, tænkning som én linje',
-  thinking: 'Et resumé af tænkningen over hver gruppe',
-  verbose: 'Alt åbent — hvert kald for sig',
-}
 
 export interface MereValg {
   id: string
@@ -22,14 +15,14 @@ export interface MereValg {
  * central badge … smid resten i en 3-prik-menu så prikkerne står oven på
  * hinanden»).
  *
- * I headeren står kun det man bruger HELE tiden: tilbage til din besked,
- * Ændringer, Baggrundsjob (og Miljø i code). Resten bor her: Visning som
- * tre radio-valg (samme som øjet før, med «Gør til standard»), og fladens
- * kontakter — Jarvis-figuren, Filer, Preview, Panel, stemme.
+ * I headeren står kun det man bruger HELE tiden. Resten bor her: fladens
+ * kontakter — Tasks, Baggrundsjob, Desktop, Agenter, Preview, Share.
+ *
+ * 4/12-2026 (Bjørn): «Visning» lå som tre radiopunkter ØVERST i denne menu og
+ * fyldte halvdelen af den. Den er en TILSTAND, ikke en handling, og står nu
+ * som eget felt i arbejdsfladen (`VisningVaelger`).
  */
-export function HeaderMere({ visning, onVisning, valg, flade = 'code' }: {
-  visning: Visning
-  onVisning: (v: Visning) => void
+export function HeaderMere({ valg, flade = 'code' }: {
   valg: MereValg[]
   /**
    * Hvilken flade menuen står på. I CHAT skjules «Visning» og «Side-opgaver»
@@ -67,31 +60,6 @@ export function HeaderMere({ visning, onVisning, valg, flade = 'code' }: {
       </button>
       {aaben && (
         <div className="mode-dd-menu visning-menu header-mere-menu" role="menu" aria-label="Flere valg">
-          {!erChat && <div className="header-mere-overskrift">Visning</div>}
-          {!erChat && VISNINGER.map((v) => (
-            <button
-              key={v}
-              type="button"
-              role="menuitemradio"
-              aria-checked={v === visning}
-              className={`mode-dd-item${v === visning ? ' active' : ''}`}
-              onClick={() => { if (v !== visning) onVisning(v) }}
-            >
-              <span className="visning-check">{v === visning ? <Check size={14} /> : null}</span>
-              <span className="visning-tekst">
-                <span>{VISNING_NAVN[v]}</span>
-                <span className="visning-forklaring">{FORKLARING[v]}</span>
-              </span>
-            </button>
-          ))}
-          {!erChat && standardVisning() !== visning && (
-            <button type="button" role="menuitem" className="mode-dd-item header-mere-standard"
-                    onClick={() => { saetStandardVisning(visning); setAaben(false) }}>
-              <span className="visning-check" />
-              <span>Gør {VISNING_NAVN[visning]} til standard</span>
-            </button>
-          )}
-          {!erChat && <div className="header-mere-skille" role="separator" />}
           {synligeValg.map((o) => (
             <button
               key={o.id}

@@ -5,10 +5,15 @@ export function WebSidebarFrame({
   web,
   sidebar,
   children,
+  foldet = false,
 }: {
   web: boolean
   sidebar: ReactNode
   children: ReactNode
+  /** Desk: panelet foldet sammen til en skinne. PWA har sin egen `open`.
+   *  Selve fold-knappen ejes af `Sidebar` (den sidder i panelets top), saa
+   *  rammen her behoever kun at baere klassen. */
+  foldet?: boolean
 }) {
   // Bjørn 18/10-2026: «side panel skal i ui være foldet ud, men i pwa være
   // foldet ind».
@@ -52,7 +57,17 @@ export function WebSidebarFrame({
     return () => document.removeEventListener('pointerdown', udenfor)
   }, [web, open])
 
-  if (!web) return <div className="window">{sidebar}{children}</div>
+  // Desk (Bjørn 4/12-2026): panelet kan foldes sammen til en 44 px-skinne,
+  // samme bredde som PWA'ens `web-sidebar-closed`. Klassen ligger paa samme
+  // gitter som PWA'en bruger, saa de to flader folder ens.
+  if (!web) {
+    return (
+      <div className={`window${foldet ? ' desk-sidebar-foldet' : ''}`}>
+        {sidebar}
+        {children}
+      </div>
+    )
+  }
 
   return (
     <div className={`window web-sidebar-${open ? 'open' : 'closed'}`}>

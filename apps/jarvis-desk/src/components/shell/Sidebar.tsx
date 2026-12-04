@@ -17,6 +17,7 @@ import { maaPolle } from '../../lib/ro'
 import { COWORK_ZONES, emitZone, getCurrentZone, onZone, normalizeZone, type Zone } from '../../lib/coworkZone'
 import { grupperSessioner, GRUPPER_I_MODE, grupperEfterProjekt, erKodeSamtale, type SessionGruppe } from '../../lib/sessionGroups'
 import { SidebarGreb } from './SidebarGreb'
+import { PanelLeftClose, PanelLeftOpen } from 'lucide-react'
 import { KoererNu } from './KoererNu'
 import { ModeDropdown, type Mode } from './ModeDropdown'
 import { ModeBladrer } from './ModeBladrer'
@@ -85,6 +86,8 @@ export function Sidebar({
   routineReturnMode = 'chat',
   onMode,
   onOpenRoutine,
+  foldet = false,
+  onFold,
 }: {
   surface: Surface
   onSurface: (s: Surface) => void
@@ -108,6 +111,10 @@ export function Sidebar({
    *  Rutiner kører som baggrundsrun uden session (målt 15/11-2026: 190
    *  kørsler, nul med session), så der findes ikke et chatview at skifte til. */
   onOpenRoutine?: (routineId: string) => void
+  /** Sidepanelet er foldet sammen til en skinne. Knappen i toppen spejler
+   *  tilstanden; uden `onFold` findes den ikke (fx i tests uden layout). */
+  foldet?: boolean
+  onFold?: () => void
 }) {
   const { sessions, activeId, select, newChat } = useSessions()
   const { settings, auth, update } = useSettings()
@@ -238,6 +245,18 @@ export function Sidebar({
         {/* Egen gruppe i hoejre side: mode-vaelgeren siger HVOR man er,
             ikonerne er ting man GOER. To slags, hver sin ende. */}
         <div className="sidebar-top-actions">
+          {onFold && (
+            <button
+              type="button"
+              className="icon-btn sidebar-fold-knap"
+              title={foldet ? 'Fold sidepanelet ud' : 'Fold sidepanelet sammen'}
+              aria-label={foldet ? 'Fold sidepanelet ud' : 'Fold sidepanelet sammen'}
+              aria-expanded={!foldet}
+              onClick={onFold}
+            >
+              {foldet ? <PanelLeftOpen size={15} /> : <PanelLeftClose size={15} />}
+            </button>
+          )}
           <ModeBladrer
             active={modeFor(surface, routineReturnMode)}
             onChange={(m) => (onMode ?? onSurface)(m)}

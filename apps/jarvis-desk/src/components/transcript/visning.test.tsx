@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen, fireEvent } from '@testing-library/react'
 import { BlocksRenderer } from '../rich/BlocksRenderer'
 import { VisningContext, type Visning } from '../../lib/visning'
-import { HeaderMere } from '../shell/HeaderMere'
+import { VisningVaelger } from '../shell/VisningVaelger'
 import { streamReducer, initialStreamState } from '../../lib/streamReducer'
 import type { ContentBlock, StreamEvent } from '../../lib/sseProtocol'
 
@@ -62,21 +62,24 @@ describe('reduceren bærer resuméet', () => {
   })
 })
 
-describe('vælgeren (nu i headerens flere-menu, 19/9-2026)', () => {
+describe('vælgeren (eget felt i arbejdsfladen, 4/12-2026)', () => {
   beforeEach(() => localStorage.clear())
-  it('tre radiopunkter; et skift kaldes', () => {
+  it('knappen viser den aktive visning; menuen har tre radiopunkter', () => {
     const onSkift = vi.fn()
-    render(<HeaderMere visning="normal" onVisning={onSkift} valg={[]} />)
-    fireEvent.click(screen.getByRole('button', { name: 'Flere valg' }))
+    render(<VisningVaelger visning="normal" onVisning={onSkift} />)
+    // Tilstanden kan læses uden at åbne noget — det var hele pointen med flytningen.
+    expect(screen.getByRole('button', { name: 'Visning: Normal' })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Visning: Normal' }))
     const punkter = screen.getAllByRole('menuitemradio')
     expect(punkter.map((p) => p.getAttribute('aria-checked'))).toEqual(['true', 'false', 'false'])
     fireEvent.click(punkter[1]!)
     expect(onSkift).toHaveBeenCalledWith('thinking')
   })
   it('«Gør til standard» husker den lokalt', () => {
-    render(<HeaderMere visning="verbose" onVisning={() => {}} valg={[]} />)
-    fireEvent.click(screen.getByRole('button', { name: 'Flere valg' }))
+    render(<VisningVaelger visning="verbose" onVisning={() => {}} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Visning: Alt' }))
     fireEvent.click(screen.getByRole('menuitem', { name: 'Gør Alt til standard' }))
     expect(localStorage.getItem('jarvis-desk:visning-standard')).toBe('verbose')
   })
 })
+

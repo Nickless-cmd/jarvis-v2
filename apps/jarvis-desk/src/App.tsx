@@ -26,6 +26,7 @@ import { usePanel } from './hooks/usePanel'
 import { SplitLayout } from './components/panel/SplitLayout'
 import { InspectorPanel } from './components/panel/InspectorPanel'
 import { useSessions } from './hooks/useSessions'
+import { laesFoldet, gemFoldet } from './lib/sidebarBredde'
 import { genopretWebPush } from './pwa/webPush'
 import { routineFraUrl, sessionFraUrl, urlUdenSession } from './pwa/deepLink'
 import { SetupScreen } from './views/SetupScreen'
@@ -281,6 +282,10 @@ function Shell({
     return () => { el.style.removeProperty('--inspektor-bredde') }
   }, [panel.open, panel.width])
   const [searchOpen, setSearchOpen] = useState(false)
+  // Sidepanelet foldet sammen til en skinne (Bjørn 4/12-2026). Desk manglede
+  // den knap PWA'en har haft siden 18/10; tilstanden huskes pr. maskine.
+  const [sidebarFoldet, setSidebarFoldet] = useState(laesFoldet)
+  useEffect(() => { gemFoldet(sidebarFoldet) }, [sidebarFoldet])
   const [privacyOpen, setPrivacyOpen] = useState(false)
   // Fejl-rapporten bor her og ikke i Sidebar, af samme grund som
   // privatlivs-dialogen: begge er `<dialog>`-elementer der skal ligge i
@@ -315,6 +320,7 @@ function Shell({
   return (
     <WebSidebarFrame web={__WEB_BUILD__} sidebar={
       <Sidebar surface={surface} onSurface={navigate} onMode={skiftFlade} routineReturnMode={routineReturnMode} userName={userName} onSearch={() => setSearchOpen(true)}
+               foldet={sidebarFoldet} onFold={() => setSidebarFoldet((f) => !f)}
                onOpenBug={() => setBugOpen(true)}
                onOpenRoutine={(id) => { setValgtRutineId(id); navigate('routines') }}
                onOpenAgent={(agent) => panel.openTarget({ type: 'agent', agent, canMessage: true })} />

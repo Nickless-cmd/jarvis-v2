@@ -333,7 +333,7 @@ def test_chat_chooses_presence_closure_and_surface_by_reading_task() -> None:
     from core.services.chat_response_policy import SURFACE_READING_TASKS
     from core.services.visible_chat_pragmatics import CHAT_MODE_HOW_I_TALK
 
-    assert {"compare", "sequence", "scan_numbers", "choose", "locate", "warn"} == set(
+    assert {"compare", "sequence", "scan_numbers", "choose", "locate", "warn", "adjust"} == set(
         SURFACE_READING_TASKS.values()
     )
     assert "hvad du selv mener" in CHAT_MODE_HOW_I_TALK

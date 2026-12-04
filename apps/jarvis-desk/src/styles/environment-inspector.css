@@ -202,3 +202,71 @@
   width: 300px;
   align-self: flex-end;
 }
+
+
+/* ── Miljø: kompakt oversigt (Bjørn 4/12-2026) ──────────────────────────
+ * Panelet viser status for repository, kontekst, connectors, outputs og
+ * baggrund. Det er en OVERSIGT — ikke en administrationsflade — og det ejer
+ * ikke de øvrige paneler. Derfor ingen ekspanderbare sektioner her.
+ */
+.miljoe {
+  display: flex; flex-direction: column; min-height: 0;
+  padding: 10px 12px; font-size: 13px; color: var(--fg-2);
+  background: var(--overlay-bg);
+  border: 1px solid var(--overlay-line);
+  border-radius: var(--radius-panel);
+}
+.miljoe-head {
+  font-size: 11px; letter-spacing: .04em; text-transform: uppercase;
+  color: var(--fg-2); opacity: .65; margin-bottom: 6px;
+}
+.miljoe-blok { display: flex; flex-direction: column; gap: 2px; }
+.miljoe-ws { font-weight: 600; color: var(--fg); font-size: 13.5px; }
+.miljoe-meta {
+  display: flex; align-items: center; gap: 5px; min-width: 0;
+  font-size: 12px; color: var(--fg-2); opacity: .85;
+}
+.miljoe-prik { opacity: .45; }
+.miljoe-muted { color: var(--fg-2); opacity: .7; }
+.miljoe-skel { height: 1px; background: var(--overlay-line); margin: 9px 0; }
+.miljoe-raekke { display: flex; align-items: center; gap: 4px; padding: 3px 0; }
+.miljoe-navn { font-size: 12.5px; }
+.miljoe-pil { opacity: .45; }
+.miljoe-vaerdi {
+  margin-left: auto; font-size: 12px; color: var(--fg-2); opacity: .85;
+  font-variant-numeric: tabular-nums;
+}
+.miljoe-bar {
+  height: 3px; border-radius: var(--radius-pill); background: var(--overlay-line);
+  overflow: hidden; margin: 2px 0 8px;
+}
+.miljoe-bar-fyld { display: block; height: 100%; background: var(--accent); border-radius: inherit; }
+.miljoe-bar-fyld.er-hoej { background: #e0843a; }
+.miljoe-filer {
+  list-style: none; margin: 0 0 6px; padding: 0 0 0 2px;
+  display: flex; flex-direction: column; gap: 2px; min-width: 0;
+}
+.miljoe-filer li {
+  font-size: 12px; color: var(--fg-2); opacity: .8;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.miljoe-tom { font-size: 12px; padding: 2px 0 6px; }
+.miljoe-status {
+  display: flex; gap: 10px; font-size: 11.5px; color: var(--fg-2); opacity: .7;
+  padding: 2px 0 6px;
+}
+.miljoe-fejl { color: #e0556b; opacity: 1; }
+.miljoe-handling {
+  display: flex; align-items: center; gap: 6px; margin-top: 6px;
+  padding: 5px 8px; font-size: 12px; border: 1px solid var(--overlay-line);
+  border-radius: var(--radius-panel); background: transparent;
+  color: var(--fg-2); cursor: pointer; text-align: left;
+}
+.miljoe-handling:hover { background: var(--overlay-hover); }
+
+.miljoe-kilde {
+  padding: 0; border: 0; background: transparent; color: inherit;
+  font: inherit; cursor: pointer; text-align: left;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%;
+}
+.miljoe-kilde:hover { color: var(--fg); text-decoration: underline; }

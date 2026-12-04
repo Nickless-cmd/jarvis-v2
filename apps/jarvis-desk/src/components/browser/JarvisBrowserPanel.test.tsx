@@ -50,7 +50,7 @@ describe('JarvisBrowserPanel', () => {
 
   it('siger fra uden desk-broen i stedet for at tegne et tomt hul', () => {
     render(<JarvisBrowserPanel aaben />)
-    expect(screen.getByText(/kraever desk-appen/i)).toBeTruthy()
+    expect(screen.getByText(/kræver desk-appen/i)).toBeTruthy()
   })
 
   it('melder hullets rektangel til main — ellers ved visningen ikke hvor den skal ligge', async () => {

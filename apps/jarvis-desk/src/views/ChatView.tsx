@@ -13,7 +13,6 @@ import { ArtifactsPanel } from '../components/panel/ArtifactsPanel'
 import { PlansPanel } from '../components/panel/PlansPanel'
 import { PrPanel } from '../components/panel/PrPanel'
 import { ChangesPanel } from '../components/shell/ChangesPanel'
-import { SideSkinne } from '../components/shell/SideSkinne'
 import { EnvironmentPanel } from '../components/code/EnvironmentPanel'
 import { SideOpgaveDialog } from '../components/SideOpgaveDialog'
 import { paaAendringsFokus } from '../lib/aendringsFokus'
@@ -963,6 +962,11 @@ export function ChatView({
   // Panel-tilstand huskes i localStorage (Bjørn 4/10-2026: «appen husker ikk om
   // de var åbne … alle paneler nulstiller ved app genstart»).
   const [jobsOpen, setJobsOpen] = usePersistedState('jarvis-desk:panel:jobs', false)
+  // Miljøet er sit EGET panel (Bjørn 4/12-2026). Foer var dets synlighed
+  // betinget af at et af de andre paneler var aabent — saa det kunne ikke
+  // aabnes selvstaendigt, og det er praecis den afhaengighed der goer det
+  // til en container i stedet for en oversigt.
+  const [envOpen, setEnvOpen] = usePersistedState('jarvis-desk:panel:env', false)
   const [browserOpen, setBrowserOpen] = usePersistedState('jarvis-desk:panel:browser', false)
   const [desktopOpen, setDesktopOpen] = usePersistedState('jarvis-desk:panel:desktop', false)
   // 3/10-2026: artifact, plan og pr — de tre sidste paneler. De blev afvist
@@ -1055,7 +1059,7 @@ export function ChatView({
   // browserOpen SKAL være med: uden den åbnede skinnen kun hvis ændringer
   // eller baggrundsjob i forvejen stod åbne, og kloden var en død knap når man
   // trykkede på den alene. Den fejl fandtes fra dag ét (Bjørn 21/9-2026).
-  const skinneAaben = !!settings && (jobsOpen || changesOpen || browserOpen || desktopOpen || artifactsOpen || plansOpen || prOpen || sideOpgaveOpen)
+  const skinneAaben = !!settings && (envOpen || jobsOpen || changesOpen || browserOpen || desktopOpen || artifactsOpen || plansOpen || prOpen || sideOpgaveOpen)
   // Samme vaern som i CodeView (17/11-2026). Uden useMemo fik hvert panel et
   // NYT config-objekt ved hver render af ChatView — og fordi baade JobsPanel og
   // SideOpgaveListe har `config` i deres useEffect-afhaengigheder, rev det
@@ -1079,59 +1083,49 @@ export function ChatView({
   const visBrowser = browserOpen && (!fuldRude || fuldRude === 'browser')
   const visDesktop = desktopOpen && (!fuldRude || fuldRude === 'desktop')
   const visSideOpgave = sideOpgaveOpen && (!fuldRude || fuldRude === 'sideopgaver')
-  const sideSkinneBlokke = useMemo(
-    () => sessions.messages.flatMap((message) => message.content),
-    [sessions.messages],
-  )
   const jobsRude = skinneAaben ? (
     <div className={`code-right-stack${fuldRude ? ' er-fuld' : ''}`}>
       {/* Traekgrebet (Bjoern 26/9-2026). Ikke med i fuld rude: dér fylder
           ruden hele bredden (`.er-fuld` saetter width: auto), og et greb
           ville traekke i noget der ikke kan blive bredere. */}
       {!fuldRude && <SkinneGreb />}
-      {cfgSkinne && (visChanges || visJobs) && (
-        <SideSkinne
+      {/* Fire SELVSTAENDIGE paneler (Bjørn 4/12-2026). Miljø er en kompakt
+          oversigt og ejer ikke de andre: ændringer, baggrund og browseren
+          har deres egen tilstand, deres egne knapper og deres egen lukning.
+          De maa ikke foldes ind i miljøet som sektioner. */}
+      {cfgSkinne && envOpen && !fuldRude && (
+        <EnvironmentPanel
           config={cfgSkinne}
+          kind="container"
+          root="repo"
+          working={stream.status === 'working'}
           sessionId={sessionId}
-          artifactBlocks={sideSkinneBlokke}
-          reviewRefreshKey={stream.status === 'working' ? 0 : 1}
-          only={fuldRude === 'changes' ? 'aendringer' : fuldRude === 'jobs' ? 'baggrund' : undefined}
-          miljoe={
-            <EnvironmentPanel
-              config={cfgSkinne}
-              kind="container"
-              root="repo"
-              working={stream.status === 'working'}
-              sessionId={sessionId}
-              hasHistory={visibleMessages.length > 0}
-              isOwner={auth?.role === 'owner'}
-              onOpenAgent={(agent) => panel.openTarget({ type: 'agent', agent, canMessage: true })}
-              onOpretSideOpgave={() => setNySideOpgave('')}
-            />
-          }
-          aendringer={visChanges ? (
-            <ChangesPanel
-              config={cfgSkinne}
-              refreshKey={stream.status === 'working' ? 0 : 1}
-              onCount={setAendredeFiler}
-              fokusFil={fokusFil}
-              fuld={fuldRude === 'changes'}
-              onFuld={(f) => setFuldRude(f ? 'changes' : '')}
-              onClose={() => { setChangesOpen(false); setFuldRude((v) => v === 'changes' ? '' : v) }}
-            />
-          ) : undefined}
-          baggrund={visJobs ? (
-            <JobsPanel
-              config={cfgSkinne}
-              isOwner={auth?.role === 'owner'}
-              onCount={setKoerendeJobs}
-              onOpenAgent={(agent) => panel.openTarget({ type: 'agent', agent, canMessage: true })}
-              fuld={fuldRude === 'jobs'}
-              onFuld={(f) => setFuldRude(f ? 'jobs' : '')}
-              onClose={() => { setJobsOpen(false); setFuldRude((v) => v === 'jobs' ? '' : v) }}
-              sessionId={sessionId}
-            />
-          ) : undefined}
+          hasHistory={visibleMessages.length > 0}
+          refreshKey={stream.status === 'working' ? 0 : 1}
+          onOpretSideOpgave={() => setNySideOpgave('')}
+        />
+      )}
+      {visChanges && cfgSkinne && (
+        <ChangesPanel
+          config={cfgSkinne}
+          refreshKey={stream.status === 'working' ? 0 : 1}
+          onCount={setAendredeFiler}
+          fokusFil={fokusFil}
+          fuld={fuldRude === 'changes'}
+          onFuld={(f) => setFuldRude(f ? 'changes' : '')}
+          onClose={() => { setChangesOpen(false); setFuldRude((v) => v === 'changes' ? '' : v) }}
+        />
+      )}
+      {visJobs && cfgSkinne && (
+        <JobsPanel
+          config={cfgSkinne}
+          isOwner={auth?.role === 'owner'}
+          onCount={setKoerendeJobs}
+          onOpenAgent={(agent) => panel.openTarget({ type: 'agent', agent, canMessage: true })}
+          fuld={fuldRude === 'jobs'}
+          onFuld={(f) => setFuldRude(f ? 'jobs' : '')}
+          onClose={() => { setJobsOpen(false); setFuldRude((v) => v === 'jobs' ? '' : v) }}
+          sessionId={sessionId}
         />
       )}
       {visBrowser && (
@@ -1222,6 +1216,7 @@ export function ChatView({
             ...(figurVist !== null ? [{ id: 'figur', navn: 'Jarvis-figuren på skrivebordet', ikon: <Bot size={14} />, aktiv: figurVist, onClick: () => saetFigur(!figurVist) }] : []),
             { id: 'sideopgaver', navn: 'Side-opgaver', ikon: <ListTodo size={14} />, aktiv: sideOpgaveOpen, onClick: () => setSideOpgaveOpen((o) => !o) },
             { id: 'canvas', navn: 'Canvas (redigérbart dokument)', ikon: <FileEdit size={14} />, onClick: () => panel.openTarget({ type: 'canvas', canvas: { titel: 'Canvas', tekst: '' } }) },
+            { id: 'miljoe', navn: 'Miljø', ikon: <Globe size={14} />, aktiv: envOpen, onClick: () => setEnvOpen((o) => !o) },
             { id: 'panel', navn: 'Panel', ikon: <PanelRight size={14} />, aktiv: panel.open, onClick: panel.toggle },
           ]}
         />

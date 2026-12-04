@@ -1,32 +1,60 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
+import { ChevronRight, ListTodo } from 'lucide-react'
 import { BranchVaelger } from './BranchVaelger'
 import { WorkspaceVaelger } from './WorkspaceVaelger'
-import { Globe, Bot, Settings, GitCompare, GitCommitHorizontal, Github, ListTodo } from 'lucide-react'
-import { RunHealth } from './RunHealth'
-import { getGitStatus, commitAllChanges, createPullRequest, type GitStatus, type ApiConfig } from '../../lib/api'
-import type { AgentReference, EnvironmentEvidence, SourceEvidence, ToolEvidence } from '../../lib/environmentEvidence'
-import { agentSkalStaaFremme } from '../../lib/agentSynlighed'
+import { apiFetch, getGitStatus, type GitStatus, type ApiConfig } from '../../lib/api'
+import { getConnectors, type Connector } from '../../lib/connectorsApi'
+import { getReviewAendringer, type ReviewFil } from '../../lib/coworkApi'
 import { getKontraktOverblik } from '../../lib/agentContractApi'
-const SYNLIGE_LINJER = 4
-const AGENT_COLORS = ['#e0843a', '#3ab85f', '#9b6bff', '#e0556b', '#3a9be0']
+import { listRoutines, type Routine } from '../../lib/routinesApi'
+import type { EnvironmentEvidence, SourceEvidence } from '../../lib/environmentEvidence'
 
-/** Stabil plads i farvepaletten ud fra en streng — samme agent, samme farve. */
-function stabiltIndeks(noegle: string): number {
-  let sum = 0
-  for (let i = 0; i < noegle.length; i++) sum = (sum * 31 + noegle.charCodeAt(i)) >>> 0
-  return sum
+type Wakeup = { wakeup_id: string; prompt: string; status: string; session_id?: string | null }
+type SchedulingState = { wakeups?: { pending?: Wakeup[]; fired?: Wakeup[]; consumed?: Wakeup[] } }
+
+const SYNLIGE_OUTPUTS = 3
+const SYNLIGE_KILDER = 4
+
+/** De tilstande der betyder «noget arbejder lige nu». `done` og `failed` er
+ *  terminale, og `unknown` siger vi ikke noget om — en optælling der gætter
+ *  på den er værre end en der udelader den. */
+const I_GANG: string[] = [
+  'queued', 'active', 'settling', 'retry_pending',
+  'waiting_for_client', 'waiting_for_approval', 'waiting_for_budget',
+]
+
+/** Andelen af kontekstvinduet der er brugt. `komprimerVed` er det loft
+ *  komprimeringen fyrer ved, saa 100 % betyder «lige før compaction» — ikke
+ *  «modellens maksimum», som er et andet og større tal. */
+function kontekstProcent(brugt: number, loft: number): number | null {
+  if (!loft || loft <= 0 || brugt <= 0) return null
+  return Math.min(100, Math.round((brugt / loft) * 100))
 }
 
-/** Miljø-felt (code mode): workspace-status og struktureret session-evidence.
- *  Kilder, agenter og tool-kald åbner den fælles inspector; tokens og antal kald
- *  er fortsat session-totaler. */
+function sessionFraRutine(rutine: Routine): string {
+  for (const felt of [rutine.trigger_config, rutine.delivery_policy, rutine.inbox_policy]) {
+    const id = felt['session_id']
+    if (typeof id === 'string' && id.trim()) return id.trim()
+  }
+  return `routine-${rutine.routine_id}`
+}
+
+/**
+ * Miljø — den kompakte oversigt over hvor arbejdet foregår lige nu.
+ *
+ * Panelet er en OVERSIGT, ikke en administrationsflade (Bjørn 4/12-2026).
+ * Det viser repository, kontekstfylde, connectors, de synlige outputs og en
+ * kompakt status for baggrundsarbejdet — og det ejer ikke de øvrige paneler.
+ * Ændringer, baggrundsjob og browseren har deres eget liv, egne knapper og
+ * egen lukning; de åbnes og lukkes uafhængigt af dette panel.
+ */
 export function EnvironmentPanel({
   config, kind, root, refreshKey = 0,
-  working, totalTokens = 0, evidence, sessionId, hasHistory = false,
-  isOwner = false, onChanged,
-  onOpenAgent, onOpenSource, onOpenTool,
-  gitMissing = false, installingTool = '', onInstallTool, komprimerVed = 0, kontekstTokens,
-  onVaelgWorkspace, onVaelgMappe, onOpretSideOpgave,
+  working,
+  sessionId,
+  onVaelgWorkspace, onVaelgMappe, komprimerVed = 0, kontekstTokens,
+  onOpretSideOpgave, gitMissing = false, installingTool = '', onInstallTool,
+  evidence, onOpenSource,
 }: {
   config?: ApiConfig
   kind: 'container' | 'workstation'
@@ -38,88 +66,63 @@ export function EnvironmentPanel({
   sessionId?: string | null
   hasHistory?: boolean
   isOwner?: boolean
-  /** En anden arbejdsmappe blev valgt (betroet mappe eller ny worktree). */
   onVaelgWorkspace?: (valg: { kind: string; root: string }) => void
-  /** Aabner den native mappe-vaelger paa brugerens egen maskine. */
   onVaelgMappe?: () => Promise<string | null>
-  /** Aabner opret-sideopgave-boksen. Bjørn 15/10-2026: «jeg mangler et sted i
-   *  desk jeg kan oprette side-opgaver selv». Bevidst IKKE gated paa git —
-   *  en sideopgave har intet med et repo at goere, og en post der forsvandt
-   *  naar mappen ikke var et git-repo ville vaere en tavs udeladelse. */
   onOpretSideOpgave?: () => void
   onChanged?: () => void
-  onOpenAgent?: (agent: AgentReference) => void
+  onOpenAgent?: (agent: unknown) => void
   onOpenSource?: (source: SourceEvidence) => void
-  onOpenTool?: (tool: ToolEvidence) => void
+  onOpenTool?: (tool: unknown) => void
   gitMissing?: boolean
   komprimerVed?: number
-  /** Kontekst-fyldet som ringen i skrivefeltet maaler det. `totalTokens` er noget
-   *  ANDET — sessionens kumulative forbrug — og duer ikke som kontekst-tal:
-   *  den falder aldrig naar compaction fyrer. */
   kontekstTokens?: number
   installingTool?: string
   onInstallTool?: (tool: string) => void
 }) {
-  const [visAlleKilder, setVisAlleKilder] = useState(false)
   const [git, setGit] = useState<GitStatus | null>(null)
-  const [collapsed, setCollapsed] = useState(false)
-  const [busy, setBusy] = useState<'' | 'commit' | 'pr'>('')
-  const [note, setNote] = useState<{ text: string; url?: string; err?: boolean } | null>(null)
+  const [connectors, setConnectors] = useState<Connector[]>([])
+  const [filer, setFiler] = useState<ReviewFil[]>([])
+  const [wakeups, setWakeups] = useState<Wakeup[]>([])
+  const [rutiner, setRutiner] = useState<Routine[]>([])
+  const [baggrund, setBaggrund] = useState<{ aktive: number; faerdige: number; fejlede: number }>(
+    { aktive: 0, faerdige: 0, fejlede: 0 },
+  )
 
-  // Samlet funktion: git-handlinger tilgængelige når der BARE er et git-repo (git.is_git afgør det —
-  // ikke en root==='repo'-begrænsning). Server kræver owner; workstation altid. Så server- og
-  // computer-mode har samme funktion.
-  const canGit = !!git?.is_git && (kind === 'workstation' || isOwner)
-  const target = { kind, root }
-
-  const doCommit = async () => {
-    if (!config || busy) return
-    setBusy('commit'); setNote(null)
-    try {
-      const r = await commitAllChanges(config, target)
-      setNote(r.status === 'ok' ? { text: `Committet ${r.sha}` } : { text: 'Ingen ændringer' })
-      onChanged?.()
-    } catch (e) { setNote({ text: (e as Error).message || 'Commit fejlede', err: true }) }
-    finally { setBusy('') }
-  }
-  const doPr = async () => {
-    if (!config || busy) return
-    setBusy('pr'); setNote(null)
-    try {
-      const r = await createPullRequest(config, target)
-      setNote({ text: r.url ? 'Pull request oprettet' : `PR (${r.status})`, url: r.url })
-      if (r.url) try { window.open(r.url, '_blank') } catch { /* ignore */ }
-      onChanged?.()
-    } catch (e) { setNote({ text: (e as Error).message || 'PR fejlede', err: true }) }
-    finally { setBusy('') }
-  }
-
-  const [everRan, setEverRan] = useState(hasHistory)
-  const sessionRef = useRef<string | null | undefined>(sessionId)
-  useEffect(() => {
-    if (sessionRef.current !== sessionId) { sessionRef.current = sessionId; setEverRan(hasHistory) }
-  }, [sessionId, hasHistory])
-  useEffect(() => { if (working || hasHistory) setEverRan(true) }, [working, hasHistory])
+  // Panelet er en STATISK oversigt — repository, gren, kontekst, connectors.
+  // Det maa ikke kraeve at en tur har koert: i en ny samtale er baade
+  // hasHistory og working falske, og panelet skjulte sig selv netop der
+  // hvor man har mest brug for at se miljoeet (Bjørn 4/12-2026).
 
   useEffect(() => {
-    if (!config || !root || !everRan) return
+    if (!config || !root) return
     let cancelled = false
     getGitStatus(config, kind, root)
       .then((g) => { if (!cancelled) setGit(g) })
       .catch(() => { if (!cancelled) setGit(null) })
     return () => { cancelled = true }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [kind, root, refreshKey, everRan, working, config?.apiBaseUrl, config?.authToken])
+  }, [kind, root, refreshKey, working, config?.apiBaseUrl, config?.authToken])
 
-  // Agent-listen kommer fra den LEVENDE projektion — ikke fra transkriptet.
-  //
-  // Transkriptet kan ikke vide om en agent koerer NU: `Task` svarer `queued` i
-  // dispatch-ojeblikket og er faerdig som kald sekunder senere, mens agenten
-  // arbejder i minutter. Maalt 11/11-2026 bar 41 Task-kald i én session alle
-  // "queued", saa hver raekke paastod «koerer» resten af samtalen. Projektionen
-  // laeser agent_registry/agent_assignments/agent_runs direkte og kender baade
-  // aktiv-tilstand og de fejl der ikke er kvitteret — praecis det feltet er til.
-  const [levendeAgenter, setLevendeAgenter] = useState<AgentReference[]>([])
+  useEffect(() => {
+    if (!config) return
+    let cancelled = false
+    getConnectors(config)
+      .then((list) => { if (!cancelled) setConnectors(list) })
+      .catch(() => { if (!cancelled) setConnectors([]) })
+    return () => { cancelled = true }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [config?.apiBaseUrl, config?.authToken, refreshKey])
+
+  useEffect(() => {
+    if (!config) return
+    let cancelled = false
+    getReviewAendringer(config, false, 'server', '')
+      .then((d) => { if (!cancelled) setFiler(d.files ?? []) })
+      .catch(() => { if (!cancelled) setFiler([]) })
+    return () => { cancelled = true }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [config?.apiBaseUrl, config?.authToken, refreshKey])
+
   useEffect(() => {
     if (!config) return
     let cancelled = false
@@ -127,213 +130,177 @@ export function EnvironmentPanel({
       getKontraktOverblik(config, 'panel')
         .then((o) => {
           if (cancelled) return
-          setLevendeAgenter((o.agents ?? []).map((r) => ({
-            agentId: r.agent_id,
-            role: r.role || undefined,
-            goal: r.goal || undefined,
-            status: r.bucket,
-            dispatchToolUseId: '',
-          })))
+          const rows = o.agents ?? []
+          const aktiv = rows.filter((r) => I_GANG.includes(r.bucket)).length
+          const fejlet = rows.filter((r) => r.bucket === 'failed' || r.bucket === 'timed_out').length
+          const faerdig = rows.filter((r) => r.bucket === 'done').length
+          setBaggrund({ aktive: aktiv, faerdige: faerdig, fejlede: fejlet })
         })
-        // Et manglende svar maa ikke vaelte panelet — og ikke efterlade den
-        // forrige liste staaende som om den var nutid.
-        .catch(() => { if (!cancelled) setLevendeAgenter([]) })
+        .catch(() => { if (!cancelled) setBaggrund({ aktive: 0, faerdige: 0, fejlede: 0 }) })
     }
     hent()
-    const id = window.setInterval(hent, 4000)
+    const id = window.setInterval(hent, 5000)
     return () => { cancelled = true; window.clearInterval(id) }
-    // Primaere deps: `config` er et NYT objekt ved hver render (maalt 16/6 og
-    // 11/11-2026 — det var praecis den fejl der skabte request-stormen).
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [config?.apiBaseUrl, config?.authToken, sessionId])
 
-  if (!everRan) return null
+  useEffect(() => {
+    if (!config || !sessionId) return
+    let cancelled = false
+    void (async () => {
+      try {
+        const [scheduling, alle] = await Promise.all([
+          apiFetch<SchedulingState>(config, '/api/scheduling/state'),
+          listRoutines(config),
+        ])
+        if (cancelled) return
+        const alleWakeups = [
+          ...(scheduling.wakeups?.pending ?? []),
+          ...(scheduling.wakeups?.fired ?? []),
+          ...(scheduling.wakeups?.consumed ?? []),
+        ]
+        setWakeups(alleWakeups.filter((w) => w.session_id === sessionId))
+        setRutiner(alle.filter((r) => sessionFraRutine(r) === sessionId))
+      } catch {
+        if (!cancelled) { setWakeups([]); setRutiner([]) }
+      }
+    })()
+    return () => { cancelled = true }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [config?.apiBaseUrl, config?.authToken, sessionId])
 
-  // Underagenter er ikke en historik, men en liste over det der kraever
-  // opmaerksomhed: noget der koerer, og noget der gik galt. En agent der
-  // gjorde sit arbejde faerdigt forsvinder. (Bjoern 16/9-2026)
-  //
-  // Kilden er projektionen (se effekten ovenfor), ikke `evidence.agents`:
-  // transkriptets status er frosset ved dispatch og kan ikke se nutiden.
-  const agents = levendeAgenter.filter((a) => agentSkalStaaFremme(a.status))
-  const alleSources = evidence?.sources ?? []
-  const alleTools = evidence?.tools ?? []
-  // Én række pr. DOMÆNE (Bjørn 26/9-2026: «kilder skal dedups»). Lageret
-  // dedup'er paa URL, saa to sider paa samme vaert — /docs og /api — stod som
-  // to ens rækker, og man kunne ikke se hvor mange steder der egentlig var
-  // tale om. Foerste URL vinder, som i chatview'ets kompakte række.
-  const unikkeSources = (() => {
+  // Kilder dedup'es paa domæne — to sider paa samme vaert er ét sted.
+  const kilder = useMemo(() => {
     const set = new Set<string>()
     const ud: SourceEvidence[] = []
-    for (const s of alleSources) {
-      if (set.has(s.domaene)) continue
-      set.add(s.domaene)
-      ud.push(s)
+    for (const kilde of evidence?.sources ?? []) {
+      if (set.has(kilde.domaene)) continue
+      set.add(kilde.domaene)
+      ud.push(kilde)
     }
-    return ud
-  })()
-  // Fire linjer, resten bag «Vis alle». Tallet staar PAA knappen, saa halen
-  // aldrig er skjult uden at nogen kan se at den findes.
-  const sources = visAlleKilder ? unikkeSources : unikkeSources.slice(-SYNLIGE_LINJER)
-  const flereKilder = unikkeSources.length > sources.length
+    return ud.slice(-SYNLIGE_KILDER)
+  }, [evidence])
+
+  const kontekst = kontekstProcent(kontekstTokens ?? 0, komprimerVed)
+  const skalGenopret = useMemo(
+    () => connectors.filter((c) => !c.connected && c.status !== 'coming_soon').length,
+    [connectors],
+  )
+  const visteFiler = filer.slice(0, SYNLIGE_OUTPUTS)
+  const iKo = wakeups.length + rutiner.length
 
   return (
-    <aside className="env-panel" aria-label="Miljø">
-      <div className="env-head">
-        <span>Miljø</span>
-        <button type="button" className="env-gear" onClick={() => setCollapsed((c) => !c)}
-          aria-label="Skjul/vis detaljer" title="Skjul/vis detaljer">
-          <Settings size={14} />
-        </button>
+    <aside className="miljoe" aria-label="Miljø">
+      <div className="miljoe-head">Miljø</div>
+
+      <div className="miljoe-blok">
+        <div className="miljoe-ws">{git?.repo || 'jarvis-v2'}</div>
+        <div className="miljoe-meta">
+          <span>{git?.host || 'jarvis-v2'}</span>
+          <span className="miljoe-prik">•</span>
+          <span>{root === 'repo' ? '/media/projects' : root}</span>
+        </div>
+        <div className="miljoe-meta">
+          {git?.link && git.link !== 'ok'
+            ? <span className="miljoe-muted">{git.link === 'genforbinder' ? 'Genforbinder…' : 'Broen er nede'}</span>
+            : git?.is_git
+              ? <BranchVaelger config={config} kind={kind} root={root} aktuel={git.branch} onSkiftet={() => { /* næste refresh henter den nye gren */ }} />
+              : <span className="miljoe-muted">{git ? 'Ikke et git-repo' : 'Henter…'}</span>}
+        </div>
+        {onVaelgMappe && (
+          <div className="miljoe-meta">
+            <WorkspaceVaelger config={config} kind={kind} root={root}
+              onVaelg={onVaelgWorkspace} onVaelgMappe={onVaelgMappe} />
+          </div>
+        )}
       </div>
 
-      {!collapsed && (
+      <div className="miljoe-skel" />
+
+      <div className="miljoe-raekke">
+        <span className="miljoe-navn">Kontekst</span>
+        <ChevronRight size={13} className="miljoe-pil" />
+        <span className="miljoe-vaerdi">
+          {kontekst === null ? '—' : `${kontekst}%`}
+        </span>
+      </div>
+      <div className="miljoe-bar" role="presentation">
+        <span
+          className={`miljoe-bar-fyld${kontekst !== null && kontekst >= 85 ? ' er-hoej' : ''}`}
+          style={{ width: `${kontekst ?? 0}%` }}
+        />
+      </div>
+
+      <div className="miljoe-raekke">
+        <span className="miljoe-navn">Connectors</span>
+        <ChevronRight size={13} className="miljoe-pil" />
+        <span className="miljoe-vaerdi">
+          {connectors.length === 0
+            ? '—'
+            : skalGenopret > 0 ? `${skalGenopret} at genoprette` : `${connectors.length}`}
+        </span>
+      </div>
+
+      {kilder.length > 0 && (
         <>
-          {/* `env-top`: hele den øverste blok (ændringer → opret pull request)
-              står i samme hvide som sessionsnavnene. Se environment-inspector.css. */}
-          <ul className="env-rows env-top">
-            <li className="env-row env-changes">
-              <span className="env-label"><GitCompare size={13} /> Ændringer</span>
-              <span className="env-val">
-                {/* Fire tilstande, ikke tre. Backenden svarer is_git=false BAADE
-                    naar mappen ikke er et repo OG naar broen ikke svarer — de
-                    skelnes paa `link`. «Ikke et git-repo» om et repo der findes
-                    er en paastand vi ikke har belaeg for.
-                    Og +0 −0: `dirty` taelles af `git status --porcelain` (med
-                    utrackede), mens added/removed kommer fra `git diff --numstat
-                    HEAD` (kun trackede). Fem helt nye filer giver derfor dirty=5
-                    og 0/0 — et tal der ikke findes. */}
-                {git?.link && git.link !== 'ok'
-                  ? <span className="env-muted">{git.link === 'genforbinder' ? 'Genforbinder…' : 'Broen er nede'}</span>
-                  : git?.is_git
-                    ? git.dirty > 0
-                      ? (git.added > 0 || git.removed > 0
-                        ? <><span className="git-add">+{git.added}</span> <span className="git-del">−{git.removed}</span></>
-                        : <span className="env-muted">{git.dirty} {git.dirty === 1 ? 'ny fil' : 'nye filer'}</span>)
-                      : <span className="env-muted">Ingen ændringer</span>
-                    : <span className="env-muted">{git ? 'Ikke et git-repo' : 'Henter…'}</span>}
-              </span>
-            </li>
-            {gitMissing && kind === 'workstation' && (
-              <li className="env-row env-action">
-                <button type="button" className="env-actbtn" disabled={installingTool === 'git'}
-                  onClick={() => onInstallTool?.('git')}>
-                  <GitCompare size={13} /> {installingTool === 'git' ? 'Installerer git…' : 'git mangler — installér'}
+          <div className="miljoe-raekke">
+            <span className="miljoe-navn">Kilder</span>
+            <ChevronRight size={13} className="miljoe-pil" />
+          </div>
+          <ul className="miljoe-filer">
+            {kilder.map((kilde) => (
+              <li key={kilde.url}>
+                <button type="button" className="miljoe-kilde" title={kilde.url}
+                  onClick={() => onOpenSource?.(kilde)}>
+                  {kilde.domaene}
                 </button>
               </li>
-            )}
-            {onVaelgMappe && <li className="env-row">
-              {/* Var en ren etiket. Nu en vaelger: betroede mapper og ny lokal
-                  worktree (Bjoern 18/9-2026). */}
-              <WorkspaceVaelger
-                config={config} kind={kind} root={root}
-                onVaelg={onVaelgWorkspace} onVaelgMappe={onVaelgMappe}
-              />
-            </li>}
-            {git?.is_git && (
-              <li className="env-row">
-                {/* Ligesaa: branchen kunne kun laeses, ikke skiftes. */}
-                <BranchVaelger
-                  config={config} kind={kind} root={root}
-                  aktuel={git.branch}
-                  onSkiftet={() => onChanged?.()}
-                />
-              </li>
-            )}
-            {canGit && git?.is_git && (
-              <li className="env-row env-action">
-                <button type="button" className="env-actbtn" onClick={doCommit} disabled={!!busy}>
-                  <GitCommitHorizontal size={13} /> {busy === 'commit' ? 'Committer…' : 'Indsæt'}
-                </button>
-              </li>
-            )}
-            {canGit && git?.is_git && (
-              <li className="env-row env-action">
-                <button type="button" className="env-actbtn" onClick={doPr} disabled={!!busy}>
-                  <Github size={13} /> {busy === 'pr' ? 'Opretter…' : 'Opret pull request'}
-                </button>
-              </li>
-            )}
-            {onOpretSideOpgave && (
-              <li className="env-row env-action">
-                <button type="button" className="env-actbtn" onClick={onOpretSideOpgave}>
-                  <ListTodo size={13} /> Opret side-opgave
-                </button>
-              </li>
-            )}
+            ))}
           </ul>
-
-          {/* Maskin- og kontekst-tryk. Bjørn: miljø-feltet er stedet hvor
-              tilstand hører til, ikke endnu et dashboard. */}
-          <RunHealth config={config} tokens={kontekstTokens ?? totalTokens} komprimerVed={komprimerVed}
-            sessionId={sessionId} contextRefreshKey={refreshKey} />
-
-          {note && (
-            <div className={`env-note ${note.err ? 'is-err' : ''}`}>
-              {note.url
-                ? <a href={note.url} target="_blank" rel="noreferrer">{note.text} →</a>
-                : note.text}
-            </div>
-          )}
-
-          {agents.length > 0 && (
-            <>
-              <div className="env-divider" />
-              <div className="env-section-head">Underagenter</div>
-              <ul className="env-rows">
-                {agents.map((agent) => {
-                  // Farven haenger paa dispatch-id'et, ikke paa pladsen i listen:
-                  // med indeks skiftede en agents farve hver gang listen voksede.
-                  const farve = AGENT_COLORS[stabiltIndeks(agent.dispatchToolUseId) % AGENT_COLORS.length]
-                  const koerer = ['active', 'queued', 'starting', 'waiting', 'running'].includes(agent.status || '')
-                  const label = agent.role || 'Agent'
-                  // Uden agent-id findes der ingen detalje at hente (hegnet,
-                  // klippet eller endnu ikke ankommet resultat). Saa aabner
-                  // raekken selve kaldet — det er det vi FAKTISK har.
-                  const dispatchTool = alleTools.find((t) => t.id === agent.dispatchToolUseId)
-                  const aabn = agent.agentId
-                    ? () => onOpenAgent?.(agent)
-                    : dispatchTool ? () => onOpenTool?.(dispatchTool) : undefined
-                  return (
-                    <li className={`env-row${koerer ? ' agent-koerer' : ''}`}
-                        key={`${agent.dispatchToolUseId}:${agent.agentId}`}>
-                      <button type="button" className="env-row-button" disabled={!aabn} onClick={aabn}>
-                        <Bot size={13} style={{ color: farve }} />
-                        <span style={{ color: farve }}>{label}</span>
-                        {agent.goal && <span className="env-muted agent-opgave" title={agent.goal}>{agent.goal}</span>}
-                        <span className="env-val agent-status">{koerer ? 'kører' : agent.status || 'detaljer'}</span>
-                      </button>
-                    </li>
-                  )
-                })}
-              </ul>
-            </>
-          )}
-
-          {sources.length > 0 && (
-            <>
-              <div className="env-divider" />
-              <div className="env-section-head">Kilder</div>
-              <ul className={`env-rows${flereKilder ? ' er-klippet' : ''}`}>
-                {sources.map((source) => (
-                  <li className="env-row" key={source.url}>
-                    <button type="button" className="env-row-button" onClick={() => onOpenSource?.(source)} title={source.url}>
-                      <Globe size={13} /><span>{source.domaene}</span>
-                    </button>
-                  </li>
-                ))}
-              </ul>
-              {(flereKilder || visAlleKilder) && (
-                <button type="button" className="env-vis-alle" onClick={() => setVisAlleKilder((v) => !v)}>
-                  {visAlleKilder ? 'Vis færre' : `Vis alle ${unikkeSources.length}`}
-                </button>
-              )}
-            </>
-          )}
-
         </>
       )}
 
+      <div className="miljoe-raekke">
+        <span className="miljoe-navn">Outputs</span>
+        <ChevronRight size={13} className="miljoe-pil" />
+      </div>
+      {visteFiler.length > 0 ? (
+        <ul className="miljoe-filer">
+          {visteFiler.map((f) => (
+            <li key={f.path} title={f.path}>
+              <span className="miljoe-filnavn">{f.path}</span>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <div className="miljoe-muted miljoe-tom">Ingen filer endnu</div>
+      )}
+
+      <div className="miljoe-raekke">
+        <span className="miljoe-navn">Baggrund</span>
+        <ChevronRight size={13} className="miljoe-pil" />
+        <span className="miljoe-vaerdi">{baggrund.aktive > 0 ? `${baggrund.aktive} kører` : ''}</span>
+      </div>
+      {iKo > 0 && (
+        <div className="miljoe-muted miljoe-tom">{iKo} i kø i denne samtale</div>
+      )}
+      <div className="miljoe-status">
+        <span>{baggrund.faerdige} færdige</span>
+        {baggrund.fejlede > 0 && <span className="miljoe-fejl">{baggrund.fejlede} fejlede</span>}
+      </div>
+
+      {gitMissing && kind === 'workstation' && (
+        <button type="button" className="miljoe-handling" disabled={installingTool === 'git'}
+          onClick={() => onInstallTool?.('git')}>
+          {installingTool === 'git' ? 'Installerer git…' : 'git mangler — installér'}
+        </button>
+      )}
+
+      {onOpretSideOpgave && (
+        <button type="button" className="miljoe-handling" onClick={onOpretSideOpgave}>
+          <ListTodo size={13} /> Opret side-opgave
+        </button>
+      )}
     </aside>
   )
 }

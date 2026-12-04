@@ -8,7 +8,6 @@ import {
   Globe, X, RotateCw, ArrowLeft, ArrowRight, Plus, Maximize2, Minimize2,
   AppWindow, Play, Copy, Check, MoreHorizontal, ExternalLink,
 } from 'lucide-react'
-import { ListeTilstand } from '../feedback/ListeTilstand'
 import { laesLaunchServers, type LaunchServer } from '../../lib/launchServers'
 
 interface Fane {
@@ -303,21 +302,43 @@ export function JarvisBrowserPanel({ aaben, fuld = false, onFuld, onClose, confi
 
   if (!aaben) return null
   const b = bro()
-  // Hovedet er FAELLES med de to andre ruder i skinnen — `jobs-head` og
-  // `jobs-close`, ikke egne klasser. De tre staar side om side i samme stak;
-  // en rude med sin egen kant og sine egne knapper ville se laant ud.
-  const hoved = (
-    <div className="jobs-head">
-      <span>Jarvis&apos; browser</span>
+
+  // Browserens kant — 1:1 med referencen (Bjørn 4/12-2026): INGEN overskrift.
+  // Fanerækken bærer både fanerne og panelkontrollerne; navigationen ligger
+  // under den, og startfladen er mørk. Selve siden tegnes fortsat af Electron.
+  const kontrol = (
+    <div className="jbrowser-kontrol">
+      <button type="button" className="jbrowser-ikon" aria-label="Panel-layout" title="Panel-layout"
+        onClick={() => onFuld?.(!fuld)}>
+        <AppWindow size={13} />
+      </button>
+      <div className="jbrowser-menu-boks" ref={menuRef}>
+        <button type="button" className="jbrowser-ikon" aria-label="Flere handlinger"
+          title="Flere handlinger" aria-haspopup="menu" aria-expanded={menuAaben}
+          onClick={() => setMenuAaben((v) => !v)}>
+          <MoreHorizontal size={14} />
+        </button>
+        {menuAaben && (
+          <div className="jbrowser-menu" role="menu">
+            <button type="button" role="menuitem" className="jbrowser-menu-punkt"
+              disabled={!harAktivUrl} onClick={aabnEkstern}>
+              <ExternalLink size={13} /><span>Åbn i ekstern browser</span>
+            </button>
+            <button type="button" role="menuitem" className="jbrowser-menu-punkt"
+              disabled={!harAktivUrl} onClick={() => { kopierUrl(); setMenuAaben(false) }}>
+              <Copy size={13} /><span>Kopiér URL</span>
+            </button>
+          </div>
+        )}
+      </div>
       {onFuld && (
-        <button type="button" className="jobs-close jobs-fuld" onClick={() => onFuld(!fuld)}
-                aria-label={fuld ? 'Formindsk' : 'Fuld visning'}
-                title={fuld ? 'Formindsk' : 'Fuld visning'}>
+        <button type="button" className="jbrowser-ikon" onClick={() => onFuld(!fuld)}
+          aria-label={fuld ? 'Formindsk' : 'Fuld visning'} title={fuld ? 'Formindsk' : 'Fuld visning'}>
           {fuld ? <Minimize2 size={13} /> : <Maximize2 size={13} />}
         </button>
       )}
       {onClose && (
-        <button type="button" className="jobs-close" onClick={onClose} aria-label="Luk">
+        <button type="button" className="jbrowser-ikon" onClick={onClose} aria-label="Luk">
           <X size={14} />
         </button>
       )}
@@ -327,9 +348,15 @@ export function JarvisBrowserPanel({ aaben, fuld = false, onFuld, onClose, confi
   if (!b) {
     return (
       <aside className="jbrowser" aria-label="Jarvis' browser">
-        {hoved}
+        <div className="jbrowser-faner">
+          <div className="jbrowser-fane aktiv" role="tab" aria-selected>
+            <span className="jbrowser-fane-titel"><Globe size={12} /><span>Ny fane</span></span>
+          </div>
+          <span className="jbrowser-fane-fyld" />
+          {kontrol}
+        </div>
         <p className="jbrowser-tom">
-          Jarvis&apos; browser kraever desk-appen — den findes ikke i en almindelig fane.
+          Jarvis&apos; browser kræver desk-appen — den findes ikke i en almindelig fane.
         </p>
       </aside>
     )
@@ -337,19 +364,8 @@ export function JarvisBrowserPanel({ aaben, fuld = false, onFuld, onClose, confi
 
   return (
     <aside className="jbrowser" aria-label="Jarvis' browser">
-      {hoved}
       <div className="jbrowser-faner" role="tablist" aria-label="Jarvis faner">
-        <ListeTilstand
-          henter={henter}
-          fejl={Boolean(fejl)}
-          navn="fanerne"
-          antal={faner.length}
-          tomTekst=""
-          onIgen={fejl ? hentFaner : null}
-        >
-          <></>
-        </ListeTilstand>
-        {!fejl && faner.map((f) => (
+        {faner.map((f) => (
           <div key={f.id} className={`jbrowser-fane${f.aktiv ? ' aktiv' : ''}`} role="tab"
                aria-selected={f.aktiv}>
             <button type="button" className="jbrowser-fane-titel"
@@ -370,6 +386,8 @@ export function JarvisBrowserPanel({ aaben, fuld = false, onFuld, onClose, confi
             <Plus size={13} />
           </button>
         )}
+        <span className="jbrowser-fane-fyld" />
+        {kontrol}
       </div>
 
       <div className="jbrowser-nav">
@@ -417,49 +435,12 @@ export function JarvisBrowserPanel({ aaben, fuld = false, onFuld, onClose, confi
             {kopieret ? <Check size={13} /> : <Copy size={13} />}
           </button>
         </div>
-        <div className="jbrowser-menu-boks" ref={menuRef}>
-          <button
-            type="button"
-            className="jbrowser-menu-knap"
-            aria-label="Flere handlinger"
-            title="Flere handlinger"
-            aria-haspopup="menu"
-            aria-expanded={menuAaben}
-            onClick={() => setMenuAaben((v) => !v)}
-          >
-            <MoreHorizontal size={14} />
-          </button>
-          {menuAaben && (
-            <div className="jbrowser-menu" role="menu">
-              <button
-                type="button"
-                role="menuitem"
-                className="jbrowser-menu-punkt"
-                disabled={!harAktivUrl}
-                onClick={aabnEkstern}
-              >
-                <ExternalLink size={13} />
-                <span>Åbn i ekstern browser</span>
-              </button>
-              <button
-                type="button"
-                role="menuitem"
-                className="jbrowser-menu-punkt"
-                disabled={!harAktivUrl}
-                onClick={() => { kopierUrl(); setMenuAaben(false) }}
-              >
-                <Copy size={13} />
-                <span>Kopiér URL</span>
-              </button>
-            </div>
-          )}
-        </div>
       </div>
 
       {fejl && <p className="jbrowser-fejl" role="alert">{fejl}</p>}
 
       {/* Hullet. Selve siden tegnes af Electron oven paa dette rektangel —
-          derfor må der ikke ligge noget her naar en fane er aabne. */}
+          derfor maa der ikke ligge noget her naar en fane er aabne. */}
       <div className="jbrowser-hul" ref={holder} data-testid="jbrowser-hul">
         {webTilstand && (
           <canvas
@@ -482,7 +463,7 @@ export function JarvisBrowserPanel({ aaben, fuld = false, onFuld, onClose, confi
             onMouseUp={(e) => strom.current?.send({ t: 'mouse', kind: 'up', button: museKnap(e.button), ...musKoord(e) })}
             onWheel={(e) => strom.current?.send({ t: 'mouse', kind: 'wheel', dx: e.deltaX, dy: e.deltaY, ...musKoord(e) })}
             onKeyDown={(e) => {
-              if (e.ctrlKey || e.metaKey) return // lad paste/kopi m.m. i fred
+              if (e.ctrlKey || e.metaKey) return
               e.preventDefault()
               strom.current?.send({ t: 'key', kind: 'down', key: e.key === ' ' ? 'Space' : e.key })
             }}

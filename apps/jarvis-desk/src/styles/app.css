@@ -4140,10 +4140,11 @@ button.sidebar-group svg { flex: none; opacity: .7; }
 /* Kolonnen tager sin plads fra chatten — teksten maa ikke loebe ind under den.
    Uden denne laa samtalen under panelet (Bjoern 4/12-2026: «chatview ligger
    oven på»). Kun naar stakken faktisk er aaben; ellers er der ingen kolonne. */
-.chatview:has(.code-right-stack) .transcript-wrap,
-.chatview:has(.code-right-stack) .composer-area {
-  padding-right: var(--skinne-bredde);
-}
+/* (4/12-2026) Reglen her gjorde plads til stakken — men `.har-skinne`-reglen
+   nedenfor gjorde det SAMME, og de to lagde sig oven paa hinanden: maalt blev
+   `.transcript-wrap` 360 px smallere og `.transcript` derefter 376 px mere.
+   Composeren faldt til 80 px bredde i tom-tilstanden. Pladsen goeres nu ÉT
+   sted: `.har-skinne .transcript-wrap` + `.composer-area` nedenfor. */
 
 /* SideSkinne samler de små højre-paneler i én rullende kolonne. De enkelte
    sektioner må ikke arve stakkens gamle 50/50-fordeling; kun selve skinnen er
@@ -4167,7 +4168,7 @@ button.sidebar-group svg { flex: none; opacity: .7; }
 .side-skinne-header:focus-visible { outline: 1px solid var(--accent); outline-offset: -2px; }
 .side-skinne-titel { flex: 1; font-weight: 600; }
 .side-skinne-badge {
-  min-width: 20px; padding: 1px 6px; border-radius: 999px;
+  min-width: 20px; padding: 1px 6px; border-radius: var(--radius-pill);
   background: var(--bg-3); color: var(--fg-3); font-size: 11px; text-align: center;
 }
 .side-skinne-indhold { padding: 0 8px 10px; }
@@ -4195,10 +4196,10 @@ button.sidebar-group svg { flex: none; opacity: .7; }
 .side-skinne-fejl { color: var(--error-fg); }
 .side-skinne-toggle {
   flex: 0 0 auto; width: 30px; height: 17px; padding: 2px; border: 0;
-  border-radius: 999px; background: var(--line); cursor: pointer;
+  border-radius: var(--radius-pill); background: var(--line); cursor: pointer;
 }
 .side-skinne-toggle span {
-  display: block; width: 13px; height: 13px; border-radius: 50%;
+  display: block; width: 13px; height: 13px; border-radius: var(--radius-cirkel);
   background: var(--fg-3); transition: transform var(--dur-snap);
 }
 .side-skinne-toggle[aria-checked='true'] { background: var(--accent); }
@@ -4251,9 +4252,21 @@ button.sidebar-group svg { flex: none; opacity: .7; }
    Fladerne nedenfor skal STADIG goere plads: uden dem laa skinnen oven paa
    selve samtalen («Redigerede 2 filer»-kortet blev klippet midt over af
    jobs-ruden). Det saa rigtigt ud i en test og forkert paa skaermen. */
-.har-skinne .transcript,
-.har-skinne .composer-area,
-.har-skinne .chat-empty { padding-right: calc(var(--skinne-bredde) + 16px); }
+/* ÉT sted goer plads (4/12-2026). `.transcript-wrap` er den kasse der EJER
+   bredden; `.transcript` indeni maa ikke ogsaa paddes, for saa traekkes samme
+   bredde fra to gange. `.transcript-wrap` indeholder strengen `.transcript`,
+   saa testen der værner reglen ser stadig begge flader. */
+.har-skinne .transcript-wrap,
+.har-skinne .composer-area { padding-right: calc(var(--skinne-bredde) + 16px); }
+/* Tom-tilstanden har ingen `.transcript-wrap` — hero'en er sin egen kasse med
+   `max-width: 820px`. Padding indeni en max-width-boks SKRUMPER indholdet i
+   stedet for at flytte boksen (maalt: composeren blev 80 px bred). Derfor
+   udvides loftet med praecis den plads paddingen tager, saa indholdet beholder
+   sine 820 px og boksen flytter sig i stedet. */
+.har-skinne .chat-empty {
+  max-width: calc(820px + var(--skinne-bredde) + 16px);
+  padding-right: calc(var(--skinne-bredde) + 16px);
+}
 .har-skinne .composer-area .jump-to-latest {
   left: 0;
   right: calc(var(--skinne-bredde) + 16px);

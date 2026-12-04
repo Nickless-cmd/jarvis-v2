@@ -21,8 +21,40 @@ logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/attachments", tags=["attachments"])
 
 _MAX_FILE_BYTES = 200 * 1024 * 1024  # 200 MB
-_MAX_IMAGES_PER_SESSION = 25
+# 4/12-2026 (Bjørn): «den fejler når jeg vil uploade et billede i composer».
+# Loftet stod på 25 og blev ramt midt i en almindelig arbejdsaften — han kunne
+# derefter ikke uploade et eneste skaermbillede mere i den session. To fejl:
+# tallet var for lavt til en session der lever en hel dag, og det blev taalt fra
+# `_registry`, som er et HUKOMMELSES-register der tommes ved genstart. Det gjorde
+# loftet baade for lavt og inkonsekvent: samme session kunne afvises kl. 22 og
+# acceptere 25 nye efter en genstart, selvom filerne stadig laa paa disken.
+# Billeder sendes IKKE ind i konteksten — `apply_attachment_context` giver kun
+# modellen en filsti at kalde `analyze_image` med — saa loftet værner diskplads,
+# ikke prompt-størrelse. 200 rammer ikke en arbejdsdag (200 x 1,5 MB ≈ 300 MB)
+# og standser stadig ubegrænset vækst.
+_MAX_IMAGES_PER_SESSION = 200
 _UPLOAD_DIR = Path.home() / ".jarvis-v2" / "uploads"
+
+_IMAGE_SUFFIXES = {".png", ".jpg", ".jpeg", ".gif", ".webp", ".heic", ".bmp", ".tif", ".tiff"}
+
+
+def _image_count_on_disk(session_id: str) -> int:
+    """Antal billeder der FAKTISK ligger i sessionens upload-mappe.
+
+    Disken er den persistente sandhed: den overlever en genstart, og den er det
+    brugeren kan se. Registret i hukommelsen kan ikke bruges til et loft — det
+    nulstilles, og saa lyver tallet i begge retninger.
+    """
+    mappe = _UPLOAD_DIR / session_id
+    try:
+        return sum(
+            1 for p in mappe.iterdir()
+            if p.is_file() and p.suffix.lower() in _IMAGE_SUFFIXES
+        )
+    except (FileNotFoundError, NotADirectoryError):
+        # Mappen findes ikke foer den foerste upload i en session — det er en
+        # forventet tilstand, ikke en fejl, og svaret er nul billeder.
+        return 0
 
 _registry: dict[str, "AttachmentMeta"] = {}
 # attachment_id -> udpakket sandkasse-rod, for arkiver.
@@ -174,14 +206,15 @@ async def upload_attachment(
 
     # Check image limit before reading data
     if mime.startswith("image/"):
-        image_count = sum(
-            1 for m in _registry.values()
-            if m.session_id == session_id and m.mime_type.startswith("image/")
-        )
+        image_count = _image_count_on_disk(session_id)
         if image_count >= _MAX_IMAGES_PER_SESSION:
             raise HTTPException(
                 status_code=400,
-                detail=f"Maximum {_MAX_IMAGES_PER_SESSION} images per session",
+                detail=(
+                    f"Sessionen har naaet loftet paa {_MAX_IMAGES_PER_SESSION} billeder "
+                    f"({image_count} ligger i mappen). Start en ny samtale for at "
+                    f"uploade flere — eller ryd op i ~/.jarvis-v2/uploads/{session_id}."
+                ),
             )
 
     data = await file.read()

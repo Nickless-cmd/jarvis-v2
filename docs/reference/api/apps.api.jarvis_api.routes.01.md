@@ -172,16 +172,17 @@ _Attachment upload and serve endpoints._
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| class | `AttachmentMeta` | `` | — | [src](../../../apps/api/jarvis_api/routes/attachments.py#L33) |
-| function | `get_attachment` | `(attachment_id)` | Look up attachment metadata by ID (used by chat route for context injection). | [src](../../../apps/api/jarvis_api/routes/attachments.py#L42) |
-| function | `get_attachment_meta_dicts` | `(attachment_ids)` | Metadata som dicts, i den rækkefølge de blev vedhæftet. | [src](../../../apps/api/jarvis_api/routes/attachments.py#L70) |
-| function | `apply_attachment_context` | `(message, attachment_ids)` | Prepend en attachment-direktiv-blok til beskeden, så Jarvis ved HVORDAN han | [src](../../../apps/api/jarvis_api/routes/attachments.py#L91) |
-| function | `_is_executable_like` | `(mime, filename)` | Er filen af en type hvor en manglende scanning bør blokere? | [src](../../../apps/api/jarvis_api/routes/attachments.py#L156) |
-| function | `upload_attachment` | `(file, session_id=…)` | Upload a file and return its attachment_id. | [src](../../../apps/api/jarvis_api/routes/attachments.py#L164) |
-| function | `list_images` | `(limit=…, session_id=…)` | Galleri-liste (#6): billed-attachments, user-scopet. | [src](../../../apps/api/jarvis_api/routes/attachments.py#L329) |
-| function | `serve_media_from_db` | `(attachment_id)` | Samme fil, medie-agnostisk navn — til video og alt andet Jarvis laver. | [src](../../../apps/api/jarvis_api/routes/attachments.py#L344) |
-| function | `serve_image_from_db` | `(attachment_id)` | Serve et billede fra DB'ens local_path (virker for historiske billeder | [src](../../../apps/api/jarvis_api/routes/attachments.py#L357) |
-| function | `serve_attachment` | `(attachment_id, session_id=…)` | Serve an uploaded file for browser display. | [src](../../../apps/api/jarvis_api/routes/attachments.py#L382) |
+| function | `_image_count_on_disk` | `(session_id)` | Antal billeder der FAKTISK ligger i sessionens upload-mappe. | [src](../../../apps/api/jarvis_api/routes/attachments.py#L41) |
+| class | `AttachmentMeta` | `` | — | [src](../../../apps/api/jarvis_api/routes/attachments.py#L65) |
+| function | `get_attachment` | `(attachment_id)` | Look up attachment metadata by ID (used by chat route for context injection). | [src](../../../apps/api/jarvis_api/routes/attachments.py#L74) |
+| function | `get_attachment_meta_dicts` | `(attachment_ids)` | Metadata som dicts, i den rækkefølge de blev vedhæftet. | [src](../../../apps/api/jarvis_api/routes/attachments.py#L102) |
+| function | `apply_attachment_context` | `(message, attachment_ids)` | Prepend en attachment-direktiv-blok til beskeden, så Jarvis ved HVORDAN han | [src](../../../apps/api/jarvis_api/routes/attachments.py#L123) |
+| function | `_is_executable_like` | `(mime, filename)` | Er filen af en type hvor en manglende scanning bør blokere? | [src](../../../apps/api/jarvis_api/routes/attachments.py#L188) |
+| function | `upload_attachment` | `(file, session_id=…)` | Upload a file and return its attachment_id. | [src](../../../apps/api/jarvis_api/routes/attachments.py#L196) |
+| function | `list_images` | `(limit=…, session_id=…)` | Galleri-liste (#6): billed-attachments, user-scopet. | [src](../../../apps/api/jarvis_api/routes/attachments.py#L362) |
+| function | `serve_media_from_db` | `(attachment_id)` | Samme fil, medie-agnostisk navn — til video og alt andet Jarvis laver. | [src](../../../apps/api/jarvis_api/routes/attachments.py#L377) |
+| function | `serve_image_from_db` | `(attachment_id)` | Serve et billede fra DB'ens local_path (virker for historiske billeder | [src](../../../apps/api/jarvis_api/routes/attachments.py#L390) |
+| function | `serve_attachment` | `(attachment_id, session_id=…)` | Serve an uploaded file for browser display. | [src](../../../apps/api/jarvis_api/routes/attachments.py#L415) |
 
 ## `apps/api/jarvis_api/routes/auth.py`
 _Auth-routes (spec 2026-06-15 §5): register / verify-email / login._

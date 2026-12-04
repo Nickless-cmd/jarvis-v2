@@ -107,4 +107,43 @@ describe('WebSidebarFrame', () => {
     expect(screen.getByText('Mine samtaler')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Luk sidepanel' })).not.toBeInTheDocument()
   })
+
+  // 4/12-2026 (Bjoern): «der er stadig 2 fold ikoner i top venstre panel ...
+  // der skal kun vaere et». Naar panelet er AABENT og `Sidebar` selv har en
+  // fold-knap (`onFold` sat), er den inde i panelet den ene — den ydre skal
+  // vaere væk, ellers staar der to ikoner paa samme skaerm.
+  it('viser KUN ét fold-ikon naar panelet er aabent og Sidebar selv har knappen', () => {
+    saetSkærm(false)
+    render(
+      <WebSidebarFrame
+        web
+        foldet={false}
+        onFold={() => {}}
+        sidebar={
+          <aside>
+            <button type="button" aria-label="Fold sidepanelet sammen">indre</button>
+            Mine samtaler
+          </aside>
+        }
+      >
+        <main>Samtale</main>
+      </WebSidebarFrame>,
+    )
+
+    expect(screen.queryByRole('button', { name: 'Luk sidepanel' })).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Fold sidepanelet sammen' })).toBeInTheDocument()
+  })
+
+  // Den ydre knap SKAL blive naar panelet er lukket: `Sidebar` er ikke i DOM'en
+  // dér, saa uden den ville der ikke findes nogen vej tilbage.
+  it('beholder den ydre knap naar panelet er lukket — den er vejen tilbage', () => {
+    saetSkærm(false)
+    render(
+      <WebSidebarFrame web foldet onFold={() => {}} sidebar={<aside>Mine samtaler</aside>}>
+        <main>Samtale</main>
+      </WebSidebarFrame>,
+    )
+
+    expect(screen.getByRole('button', { name: 'Åbn sidepanel' })).toBeInTheDocument()
+  })
 })

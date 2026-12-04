@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   ChevronRight, ChevronDown, Laptop, Folder, GitBranch, Monitor,
-  Settings, FileText, Clock, Layers, Maximize2, Minimize2, X, Square, Play,
+  Settings, FileText, Clock, Layers, Maximize2, Minimize2, X, Square,
+  Circle, LoaderCircle, CirclePause, CircleAlert, CircleCheck, CircleX, MoreHorizontal,
 } from 'lucide-react'
 import { BranchVaelger } from './BranchVaelger'
 import { WorkspaceVaelger } from './WorkspaceVaelger'
@@ -132,6 +133,99 @@ function alderKort(iso: string): string {
   if (min < 60) return `${min}m`
   const t = Math.floor(min / 60)
   return t < 24 ? `${t}t` : `${Math.floor(t / 24)}d`
+}
+
+/** Status-ikon i Tasks-raekken (Bjoern 4/12-2026): «tasks istedet for badge hvor
+ *  der staar aaben saa et icon der skifter efter state aaben -> igang/pauset ->
+ *  fardig med farver. hvid som nu naar der ingen ting sker».
+ *
+ *  Farven BAERER tilstanden, saa en raekke kan laeses uden at laese et ord:
+ *  hvid = intet sker, accent = igang, rav = pauset, roed = blokeret/fejlet,
+ *  groen = faerdig. Det laesbare ord bliver som `title`/`aria-label`, saa
+ *  farven ikke er den eneste baerer af informationen. */
+function TaskStatusIkon({ status }: { status: SideTask['status'] }) {
+  const ikon = (() => {
+    switch (status) {
+      case 'queued':
+      case 'activated':
+      case 'running': return <LoaderCircle size={12} className="is-igang" />
+      case 'paused': return <CirclePause size={12} className="is-pauset" />
+      case 'blocked':
+      case 'failed': return <CircleAlert size={12} className="is-fejl" />
+      case 'completed': return <CircleCheck size={12} className="is-faerdig" />
+      case 'dismissed': return <CircleX size={12} className="is-afvist" />
+      default: return <Circle size={12} className="is-aaben" />
+    }
+  })()
+  return (
+    <span
+      className="miljoe-task-status"
+      title={taskStatusTekst(status)}
+      aria-label={taskStatusTekst(status)}
+    >
+      {ikon}
+    </span>
+  )
+}
+
+/** 3-punkt-menu i enden af en Tasks-raekke (Bjoern 4/12-2026): «i enden af tasks
+ *  er der et play ikon med hvid baggrund det burde vaere en 3 punkt menu med de
+ *  muligheder for at starte i samtale eller i nyt workspace lige som de gamle
+ *  opgaver de havde flere mulighed».
+ *
+ *  Valgene er praecis dem `SideOpgaveHandlinger` allerede tilbyder — den gamle
+ *  play-knap brugte kun den foerste af dem. «Nyt workspace» er `worktree`, som
+ *  kun findes hvor der er et git-arbejdsomraade at lave det i. */
+function TaskHandlingsMenu({ t, handlinger }: { t: SideTask; handlinger: SideOpgaveHandlinger }) {
+  const [aaben, setAaben] = useState(false)
+  const rod = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (!aaben) return
+    const luk = (e: MouseEvent) => { if (!rod.current?.contains(e.target as Node)) setAaben(false) }
+    const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') setAaben(false) }
+    document.addEventListener('mousedown', luk)
+    document.addEventListener('keydown', esc)
+    return () => { document.removeEventListener('mousedown', luk); document.removeEventListener('keydown', esc) }
+  }, [aaben])
+
+  const valg: { navn: string; fn: () => void }[] = [
+    { navn: 'Løs i denne samtale', fn: () => { void handlinger.loesHer(t) } },
+    { navn: 'Start i ny samtale', fn: () => { void handlinger.startLokalt(t) } },
+    ...(handlinger.worktree
+      ? [{ navn: 'Start i nyt workspace', fn: () => { void handlinger.worktree?.(t) } }]
+      : []),
+    { navn: 'Send til baggrunden', fn: () => { void handlinger.baggrund(t) } },
+  ]
+
+  return (
+    <div className="miljoe-task-menu-anker" ref={rod}>
+      <button
+        type="button"
+        className="miljoe-task-mere"
+        title="Flere valg"
+        aria-label={`Flere valg for «${t.title}»`}
+        aria-haspopup="menu"
+        aria-expanded={aaben}
+        onClick={() => setAaben((a) => !a)}
+      >
+        <MoreHorizontal size={13} />
+      </button>
+      {aaben && (
+        <div className="miljoe-task-menu" role="menu">
+          {valg.map((v) => (
+            <button
+              key={v.navn}
+              type="button"
+              role="menuitem"
+              onClick={() => { setAaben(false); v.fn() }}
+            >
+              {v.navn}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  )
 }
 
 export function EnvironmentPanel({
@@ -804,20 +898,10 @@ export function EnvironmentPanel({
               <ul className="miljoe-task-list">
                 {aabneSideTasks.slice(0, 5).map((t) => (
                   <li key={t.side_task_id} className="miljoe-task-row">
-                    <span className={`miljoe-task-status is-${t.status}`}>{taskStatusTekst(t.status)}</span>
+                    <TaskStatusIkon status={t.status} />
                     <span className="miljoe-task-title" title={t.tldr || t.title}>{t.title}</span>
                     <span className="miljoe-task-alder">{alderKort(t.created_at)}</span>
-                    {sideHandlinger && (
-                      <button
-                        type="button"
-                        className="miljoe-task-start"
-                        title="Løs i denne samtale"
-                        aria-label={`Løs «${t.title}» i denne samtale`}
-                        onClick={() => { void sideHandlinger.loesHer(t) }}
-                      >
-                        <Play size={11} />
-                      </button>
-                    )}
+                    {sideHandlinger && <TaskHandlingsMenu t={t} handlinger={sideHandlinger} />}
                   </li>
                 ))}
               </ul>

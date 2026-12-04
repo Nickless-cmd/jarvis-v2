@@ -869,20 +869,71 @@ body.desk-resizing-row { cursor: row-resize !important; user-select: none !impor
 .miljoe-task-body { display: flex; flex-direction: column; gap: 4px; margin-top: 7px; }
 .miljoe-task-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
 .miljoe-task-row { display: flex; align-items: center; gap: 7px; min-width: 0; padding: 2px 0; }
+/* Status-ikon i stedet for tekst-badge (Bjoern 4/12-2026): «et icon der skifter
+   efter state ... med farver. hvid som nu naar der ingen ting sker». Farven er
+   baereren — hvid = intet sker, accent = igang, rav = pauset, roed = fejl,
+   groen = faerdig. Det laesbare ord ligger i `title`/`aria-label`. */
 .miljoe-task-status {
   flex: 0 0 auto;
-  font-size: 10.5px;
-  line-height: 1.5;
-  padding: 0 6px;
-  border-radius: var(--radius-pill);
-  background: var(--bg-3);
-  color: var(--fg-3);
-  white-space: nowrap;
+  display: grid;
+  place-items: center;
+  width: 14px;
+  height: 14px;
+  color: var(--fg-1);
 }
-.miljoe-task-status.is-running,
-.miljoe-task-status.is-activated { background: color-mix(in srgb, var(--accent) 18%, var(--bg-3)); color: var(--accent-text); }
-.miljoe-task-status.is-blocked,
-.miljoe-task-status.is-failed { background: color-mix(in srgb, #ff6b6b 20%, var(--bg-3)); color: #ff9b9b; }
+.miljoe-task-status .is-aaben { color: var(--fg-1); }
+.miljoe-task-status .is-igang {
+  color: var(--accent-text);
+  animation: miljoe-task-spin 1.4s linear infinite;
+}
+.miljoe-task-status .is-pauset { color: var(--warn-fg); }
+.miljoe-task-status .is-fejl { color: var(--error-fg, #ff6b6b); }
+.miljoe-task-status .is-faerdig { color: var(--ok); }
+.miljoe-task-status .is-afvist { color: var(--fg-3); }
+@keyframes miljoe-task-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) {
+  .miljoe-task-status .is-igang { animation: none; }
+}
+/* 3-punkt-menuen i enden af raekken. Den aabner mod VENSTRE — knappen sidder i
+   panelets hoejre kant, og en menu der voksede mod hoejre ville gaa ud af
+   skaermen (praecis den fejl visningsmenuen havde, rettet 4/12-2026). */
+.miljoe-task-menu-anker { position: relative; flex: 0 0 auto; display: flex; }
+.miljoe-task-mere {
+  all: unset;
+  cursor: pointer;
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  border-radius: var(--radius-sm);
+  color: var(--fg-3);
+}
+.miljoe-task-mere:hover { background: var(--bg-3); color: var(--fg-1); }
+.miljoe-task-mere:focus-visible { outline: 1px solid var(--accent); outline-offset: -1px; }
+.miljoe-task-menu {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 4px);
+  z-index: 40;
+  min-width: 190px;
+  padding: 4px;
+  border-radius: var(--radius-md);
+  background: var(--overlay-bg, var(--bg-2));
+  border: 1px solid var(--overlay-line, var(--line));
+  box-shadow: var(--overlay-shadow);
+  display: flex;
+  flex-direction: column;
+}
+.miljoe-task-menu button {
+  all: unset;
+  cursor: pointer;
+  padding: 6px 9px;
+  border-radius: var(--radius-sm);
+  color: var(--fg-1);
+  font-size: 12.5px;
+}
+.miljoe-task-menu button:hover { background: var(--bg-3); }
+.miljoe-task-menu button:focus-visible { outline: 1px solid var(--accent); outline-offset: -1px; }
 .miljoe-task-title {
   flex: 1 1 auto;
   min-width: 0;

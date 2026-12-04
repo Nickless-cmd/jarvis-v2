@@ -80,9 +80,45 @@ def test_genstarter_genkendes(cmd):
     "cat /etc/systemd/system/jarvis-api.service",
     "echo restart jarvis-api",
     "",
+    # ── Omtale er ikke handling (målt 4/12-2026, side-e2fa275ade) ──────────
+    # Den første version matchede rå tekst, så alt herunder blev afvist som
+    # genstart: jeg kunne hverken dokumentere, teste eller committe vagten.
+    'echo "sudo systemctl restart jarvis-api"',
+    "echo reboot",
+    "printf '%s\\n' reboot",
+    "grep -E 'reboot|poweroff|halt' /tmp/x",
+    "grep -rn 'systemctl restart jarvis-api' docs/",
+    "rg 'kill \\$\\(pgrep -f uvicorn\\)' core/",
+    "git commit -m 'fix: vagten fanger kill $(pgrep -f uvicorn) og reboot'",
+    'git log --grep="systemctl restart jarvis-runtime"',
+    "git show HEAD --stat | grep reboot",
+    "# systemctl restart jarvis-api",
+    "cd /x  # reboot senere",
+    "cat <<'EOF' > /tmp/note.txt\nsystemctl restart jarvis-api\nreboot\nEOF",
+    "journalctl -u jarvis-runtime --since -10min | grep -i 'restart\\|reboot'",
+    "sed -n '/reboot/p' /var/log/syslog",
 ])
 def test_andet_genkendes_ikke(cmd):
     assert vagt.er_jarvis_genstart(cmd) is False
+
+
+@pytest.mark.parametrize("cmd", [
+    # Omtale må ikke slippe en ÆGTE udførelse igennem: `$(…)` og `` `…` ``
+    # kører, også når de står inde i et data-argument.
+    "echo $(reboot)",
+    "echo `reboot`",
+    "printf '%s' \"$(systemctl restart jarvis-api)\"",
+    # `bash -c '…'` er en kommando-position, ikke data.
+    "bash -c 'reboot'",
+    "sudo bash -lc 'sleep 5; systemctl restart jarvis-runtime'",
+    "eval 'reboot'",
+    # Præfikser må ikke skjule kommandoen.
+    "nohup reboot &",
+    "env FOO=1 reboot",
+    "sudo -u root systemctl restart jarvis-api",
+])
+def test_omtale_slipper_ikke_udfoerelse_igennem(cmd):
+    assert vagt.er_jarvis_genstart(cmd) is True
 
 
 def _blokeret(grund: str, forslag: dict) -> dict:

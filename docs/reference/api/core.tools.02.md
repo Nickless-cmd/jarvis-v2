@@ -34,10 +34,18 @@ _I code mode genstarter Jarvis kun sig selv via `restart_self(defer_until_idle=t
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| function | `er_jarvis_genstart` | `(command)` | Genstarter, stopper eller dræber kommandoen jarvis-api/jarvis-runtime? | [src](../../../core/tools/genstart_vagt.py#L66) |
-| function | `_i_code_mode` | `()` | — | [src](../../../core/tools/genstart_vagt.py#L72) |
-| function | `_ejer_godkendt` | `()` | — | [src](../../../core/tools/genstart_vagt.py#L77) |
-| function | `afvisning` | `(name, arguments)` | Svaret på et genstartskald der ikke er udskudt — eller None: kør videre. | [src](../../../core/tools/genstart_vagt.py#L82) |
+| function | `_fjern_kommentarer` | `(tekst)` | Fjern `# …` til linjeskift, men ikke inde i citater. | [src](../../../core/tools/genstart_vagt.py#L104) |
+| function | `_fjern_heredocs` | `(tekst)` | Heredoc-bodies er data — kun den indledende linje bevares. | [src](../../../core/tools/genstart_vagt.py#L135) |
+| function | `_udtraek_subshells` | `(tekst)` | (indre kommandoer, tekst hvor indholdet er sat ind på plads). | [src](../../../core/tools/genstart_vagt.py#L155) |
+| function | `_segmenter` | `(tekst)` | Del på ; && || | & og linjeskift — uden at røre citater. | [src](../../../core/tools/genstart_vagt.py#L198) |
+| function | `_ord` | `(segment)` | — | [src](../../../core/tools/genstart_vagt.py#L243) |
+| function | `_kommando` | `(segment)` | (kommandonavn, ord efter præfikserne er strippet). | [src](../../../core/tools/genstart_vagt.py#L250) |
+| function | `_c_argument` | `(ord_)` | Argumentet til `-c` i `bash -c '…'` / `sh -lc '…'`. | [src](../../../core/tools/genstart_vagt.py#L278) |
+| function | `_undersoeg` | `(tekst)` | — | [src](../../../core/tools/genstart_vagt.py#L288) |
+| function | `er_jarvis_genstart` | `(command)` | Genstarter, stopper eller dræber kommandoen jarvis-api/jarvis-runtime? | [src](../../../core/tools/genstart_vagt.py#L317) |
+| function | `_i_code_mode` | `()` | — | [src](../../../core/tools/genstart_vagt.py#L322) |
+| function | `_ejer_godkendt` | `()` | — | [src](../../../core/tools/genstart_vagt.py#L327) |
+| function | `afvisning` | `(name, arguments)` | Svaret på et genstartskald der ikke er udskudt — eller None: kør videre. | [src](../../../core/tools/genstart_vagt.py#L332) |
 
 ## `core/tools/geolocation_tools.py`
 _Native geolocation-tools til Jarvis — geocode, reverse-geocode, routing,_

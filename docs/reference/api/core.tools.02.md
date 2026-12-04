@@ -29,6 +29,16 @@ _Gate-override-værktøj — Jarvis' eksplicitte svar på en gate der tog fejl._
 | function | `_exec_override_gate` | `(args)` | — | [src](../../../core/tools/gate_override_tools.py#L15) |
 | function | `_exec_gate_override_status` | `(_args)` | — | [src](../../../core/tools/gate_override_tools.py#L30) |
 
+## `core/tools/genstart_vagt.py`
+_I code mode genstarter Jarvis kun sig selv via `restart_self(defer_until_idle=true)`._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `er_jarvis_genstart` | `(command)` | Genstarter, stopper eller dræber kommandoen jarvis-api/jarvis-runtime? | [src](../../../core/tools/genstart_vagt.py#L53) |
+| function | `_i_code_mode` | `()` | — | [src](../../../core/tools/genstart_vagt.py#L59) |
+| function | `_ejer_godkendt` | `()` | — | [src](../../../core/tools/genstart_vagt.py#L64) |
+| function | `afvisning` | `(name, arguments)` | Svaret på et genstartskald der ikke er udskudt — eller None: kør videre. | [src](../../../core/tools/genstart_vagt.py#L69) |
+
 ## `core/tools/geolocation_tools.py`
 _Native geolocation-tools til Jarvis — geocode, reverse-geocode, routing,_
 
@@ -498,16 +508,4 @@ _OpenRouter billed-generering — Gemini tegner, diffusion maler (målt 12/9-202
 | function | `_synlighed_tekst` | `(haengt, result)` | Tom når alle billeder er synlige; ellers en ærlig advarsel til modellen. | [src](../../../core/tools/openrouter_image_tools.py#L550) |
 | function | `_exec_openrouter_image` | `(args)` | — | [src](../../../core/tools/openrouter_image_tools.py#L562) |
 | function | `_exec_openrouter_image_edit` | `(args)` | — | [src](../../../core/tools/openrouter_image_tools.py#L596) |
-
-## `core/tools/operator_background.py`
-_Baggrunds-shells paa operatoerens maskine — paritet med jarvis-code._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_new_id` | `()` | — | [src](../../../core/tools/operator_background.py#L36) |
-| function | `_valid` | `(shell_id)` | Kun vores egne id'er. Uden det kunne et id smugle sti-fragmenter ind i | [src](../../../core/tools/operator_background.py#L40) |
-| function | `start_async` | `(*, command, user_id, cwd=…, titel=…, timeout_s=…)` | Start en loesrevet baggrunds-shell. Returnerer {shell_id, pid}. | [src](../../../core/tools/operator_background.py#L46) |
-| function | `read_async` | `(*, shell_id, user_id, since=…, timeout_s=…)` | Laes NYT output siden byte-offset `since`. | [src](../../../core/tools/operator_background.py#L104) |
-| function | `read_many_async` | `(*, offsets, user_id, max_bytes_per_job=…, timeout_s=…)` | Read bounded incremental output for several operator jobs in one hop. | [src](../../../core/tools/operator_background.py#L144) |
-| function | `kill_async` | `(*, shell_id, user_id, timeout_s=…)` | Draeb en baggrunds-shell. Idempotent: en allerede doed shell er ikke en fejl. | [src](../../../core/tools/operator_background.py#L207) |
 

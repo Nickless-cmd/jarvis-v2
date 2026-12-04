@@ -7,6 +7,13 @@ from typing import Any, Callable
 logger = logging.getLogger(__name__)
 
 
+def _genstart_afvisning(name: str, arguments: dict[str, Any]) -> dict[str, Any] | None:
+    """I code mode kun udskudt genstart (Bjørn 4/12-2026). Se genstart_vagt."""
+    from core.tools.genstart_vagt import afvisning
+
+    return afvisning(name, arguments)
+
+
 def execute_tool_call(
     name: str,
     arguments: dict[str, Any],
@@ -35,6 +42,13 @@ def execute_tool_call(
 
     if internal:
         return execute()
+
+    blokeret = _genstart_afvisning(name, arguments)
+    if blokeret is not None:
+        from core.tools.tool_call_observation import observe_tool_call
+
+        observe_tool_call(name, arguments, blokeret)
+        return blokeret
 
     # Brugerdefinerede shell-hooks (config/tool_hooks.json). Indlæses her og
     # ikke ved opstart, så de virker i enhver proces der udfører tool-kald —
@@ -66,6 +80,10 @@ def execute_force_tool_call(
     """Lifecycle and observation gateway for the autonomous/approved path."""
     if internal:
         return execute()
+
+    blokeret = _genstart_afvisning(name, arguments)
+    if blokeret is not None:
+        return blokeret
 
     try:
         from core.services import tool_shell_hooks

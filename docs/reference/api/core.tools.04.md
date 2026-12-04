@@ -2,6 +2,15 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `core/tools/skill_chain_revise_tool.py`
+_revise_skill_chain tool — Skill Chain Phase 2 (AGI track #10)._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_phase2_enabled` | `()` | — | [src](../../../core/tools/skill_chain_revise_tool.py#L37) |
+| function | `_exec_revise_skill_chain` | `(args)` | Tool handler for revise_skill_chain. | [src](../../../core/tools/skill_chain_revise_tool.py#L44) |
+| function | `_publish_revise_event` | `(*, new_plan, reason, revision_context, instructions_length)` | Defensively publish cognitive_skill_chain.revised. Never blocks. | [src](../../../core/tools/skill_chain_revise_tool.py#L129) |
+
 ## `core/tools/skill_chain_tool.py`
 _skill_chain tool — Lag #4 sequential skill composition._
 
@@ -205,8 +214,9 @@ _Outer gateway for schema checks, lifecycle interception and observation._
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| function | `execute_tool_call` | `(name, arguments, *, execute, internal)` | Run the pre-dispatch contract and the post-dispatch observation once. | [src](../../../core/tools/tool_execution_gateway.py#L10) |
-| function | `execute_force_tool_call` | `(name, arguments, *, execute, internal)` | Lifecycle and observation gateway for the autonomous/approved path. | [src](../../../core/tools/tool_execution_gateway.py#L59) |
+| function | `_genstart_afvisning` | `(name, arguments)` | I code mode kun udskudt genstart (Bjørn 4/12-2026). Se genstart_vagt. | [src](../../../core/tools/tool_execution_gateway.py#L10) |
+| function | `execute_tool_call` | `(name, arguments, *, execute, internal)` | Run the pre-dispatch contract and the post-dispatch observation once. | [src](../../../core/tools/tool_execution_gateway.py#L17) |
+| function | `execute_force_tool_call` | `(name, arguments, *, execute, internal)` | Lifecycle and observation gateway for the autonomous/approved path. | [src](../../../core/tools/tool_execution_gateway.py#L73) |
 
 ## `core/tools/tool_limits.py`
 _Grænser for værktøjs-kørsel — ét sted, så de to bash-stier ikke driver fra hinanden._
@@ -474,12 +484,4 @@ _Read-only capability-udførere (runtime-event-read, grep, multi-read, outline).
 | function | `_execute_project_grep` | `(summary, command_text)` | Grep across PROJECT_ROOT for a pattern. Read-only, no approval. | [src](../../../core/tools/workspace_capabilities_execute.py#L90) |
 | function | `_execute_multi_file_read` | `(summary, command_text, workspace_dir)` | Read multiple project files in one call. Read-only, no approval. | [src](../../../core/tools/workspace_capabilities_execute.py#L160) |
 | function | `_execute_project_outline` | `(summary, command_text)` | List project files with line counts. Read-only, no approval. | [src](../../../core/tools/workspace_capabilities_execute.py#L217) |
-
-## `core/tools/workspace_capabilities_memory.py`
-_Workspace-memory-fletning + støjfilter._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_is_durable_memory_line` | `(line)` | True if a line looks like a durable fact, not session noise. | [src](../../../core/tools/workspace_capabilities_memory.py#L70) |
-| function | `_merge_workspace_memory_content` | `(*, existing_content, incoming_content)` | — | [src](../../../core/tools/workspace_capabilities_memory.py#L104) |
 

@@ -5,6 +5,35 @@ export type RoutineAccessScope = 'user_private' | 'system_owner'
 export type RoutineTriggerKind = 'manual' | 'schedule' | 'interval' | 'event' | 'system'
 export type RoutineCapabilityScope = 'chat' | 'code' | 'system'
 
+/** Rutinens viste titel: navnet når det er sat, ellers første meningsfulde
+ *  linje af instruktionen med markdown-markører fjernet.
+ *
+ *  Oversigten skal kunne læses på én linje (Bjørn 4/12-2026). Instruktionen er
+ *  en hel prompt, ikke en titel — den hører bag en udfoldning. Uden rensningen
+ *  lækkede rå `##`-markører direkte ind i titlen.
+ */
+export function rutineTitel(r: { name?: string; instruction?: string }): string {
+  const navn = (r.name ?? '').trim()
+  if (navn) return rensTitel(navn)
+  for (const linje of (r.instruction ?? '').split('\n')) {
+    const renset = rensTitel(linje)
+    if (renset) return renset
+  }
+  return 'Rutine'
+}
+
+function rensTitel(linje: string): string {
+  return linje
+    .replace(/^\s*#{1,6}\s*/, '')
+    .replace(/^\s*[-*+]\s+/, '')
+    .replace(/^\s*\d+[.)]\s+/, '')
+    .replace(/^\s*>\s*/, '')
+    .replace(/\*\*(.+?)\*\*/g, '$1')
+    .replace(/`([^`]+)`/g, '$1')
+    .replace(/\s+/g, ' ')
+    .trim()
+}
+
 export interface Routine {
   routine_id: string
   owner_user_id: string

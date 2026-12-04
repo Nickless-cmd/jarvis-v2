@@ -12,7 +12,7 @@ import {
   getKontraktOverblik, kontraktStop, kvitterKontrakt,
   type ContractAgentRow, type ContractOverview,
 } from '../../lib/agentContractApi'
-import { listRoutines, routineAction, type Routine } from '../../lib/routinesApi'
+import { listRoutines, routineAction, rutineTitel, type Routine } from '../../lib/routinesApi'
 import type { AgentReference } from '../../lib/environmentEvidence'
 import { AgentJobRows } from './AgentJobRows'
 
@@ -534,7 +534,7 @@ export function JobsPanel({
                   <li key={`routine:${r.routine_id}`} className="jobs-kort jobs-kort-routine">
                     <div className="jobs-kort-tekst">
                       <div className="jobs-routine-top">
-                        <span className="jobs-routine-desc">{r.instruction || r.name}</span>
+                        <span className="jobs-routine-desc" title={r.instruction || r.name}>{rutineTitel(r)}</span>
                         <div className="jobs-routine-right">
                           {nextStr && <span className="jobs-tid">{nextStr}</span>}
                           {config && (

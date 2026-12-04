@@ -5716,10 +5716,14 @@ body.egen-ramme .main:has(.chatview-head) { padding-top: 0; }
   color: var(--error-fg, #ff8e8e);
 }
 .jbrowser-intet { margin: 0; padding: 18px 14px; color: var(--fg-3); font-size: 12.5px; }
+/* Startfladen er panelets tomme tilstand — her ligger ingen webvisning, så en
+   baggrund kan ikke blinke frem under resize. Uden den stod fladen hvid indtil
+   første URL (målt 4/12-2026 mod referencebillede). */
 .jbrowser-launch {
   height: 100%; display: flex; flex-direction: column;
   align-items: center; justify-content: center; gap: 10px;
   padding: 24px 16px; text-align: center;
+  background: var(--page-bg);
 }
 .jbrowser-launch-liste {
   list-style: none; margin: 0 0 4px; padding: 6px;
@@ -6018,7 +6022,7 @@ body.egen-ramme .main:has(.chatview-head) { padding-top: 0; }
   background: var(--bg-2); color: var(--fg-1); border: 1px solid var(--overlay-line);
   border-radius: var(--radius-md); font: inherit; line-height: 1.6;
 }
-.canvas-bund { display: flex; align-items: center; gap: 10px; }
+.canvas-bund { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .canvas-send {
   display: inline-flex; align-items: center; gap: 6px; padding: 5px 12px;
   border: 1px solid var(--accent); border-radius: var(--radius-md);

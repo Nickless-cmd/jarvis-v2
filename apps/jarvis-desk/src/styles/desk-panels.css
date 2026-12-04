@@ -942,6 +942,51 @@ body.desk-resizing-row { cursor: row-resize !important; user-select: none !impor
   color: var(--fg-3);
   font-variant-numeric: tabular-nums;
 }
+/* Baggrundsrækken er kompakt som standard: titel, status, næste kørsel og
+   handlinger på én linje. Den fulde instruktion er en hel prompt og åbnes
+   først når man beder om den (Bjørn 4/12-2026). */
+.miljoe-bg-blok {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+.miljoe-bg-status {
+  flex: 0 0 auto;
+  padding: 0 5px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-xs);
+  color: var(--fg-3);
+  font-size: 11px;
+  line-height: 16px;
+}
+.miljoe-bg-expand {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-xs);
+  background: transparent;
+  color: var(--fg-3);
+  cursor: pointer;
+}
+.miljoe-bg-expand:hover {
+  background: var(--bg-3);
+  color: var(--fg-1);
+}
+.miljoe-bg-detail {
+  margin: 0 0 2px 23px;
+  max-height: 180px;
+  overflow: auto;
+  color: var(--fg-3);
+  font-size: 12px;
+  line-height: 1.45;
+  white-space: pre-wrap;
+}
 .miljoe-bg-stop {
   flex: 0 0 auto;
   display: inline-flex;

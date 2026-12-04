@@ -46,3 +46,42 @@ describe('routines API', () => {
     expect(apiFetch).toHaveBeenNthCalledWith(2, config, '/api/routines/runs/run-1/events')
   })
 })
+
+import { rutineTitel } from './routinesApi'
+
+/**
+ * Instruktionen er en hel prompt, ikke en titel. Oversigten skal kunne læses
+ * på én linje — rå `##` må ikke fremgå (Bjørn 4/12-2026).
+ */
+describe('rutineTitel', () => {
+  it('bruger navnet når det er sat', () => {
+    expect(rutineTitel({ name: 'Morgenbrief', instruction: '## Noget andet' })).toBe('Morgenbrief')
+  })
+
+  it('fjerner markdown-overskrift fra navnet', () => {
+    expect(rutineTitel({ name: '## Morgenbrief', instruction: '' })).toBe('Morgenbrief')
+  })
+
+  it('falder tilbage på første linje af instruktionen uden markører', () => {
+    const instruktion = '## Gennemgå nattens logs\n\nDetaljeret fremgangsmåde her.'
+    expect(rutineTitel({ name: '', instruction: instruktion })).toBe('Gennemgå nattens logs')
+  })
+
+  it('springer tomme linjer og punktopstilling over', () => {
+    expect(rutineTitel({ name: '', instruction: '\n\n- Tjek køen\n- Ryd op' })).toBe('Tjek køen')
+  })
+
+  it('fjerner fed og kode-markører', () => {
+    expect(rutineTitel({ name: '', instruction: '**Vigtigt** om `config`' })).toBe('Vigtigt om config')
+  })
+
+  it('giver en brugbar titel når intet er sat', () => {
+    expect(rutineTitel({ name: '  ', instruction: '' })).toBe('Rutine')
+  })
+
+  it('lækker aldrig en rå ##-markør til titlen', () => {
+    for (const instruction of ['## A', '### B', '#### C', '###### D']) {
+      expect(rutineTitel({ name: '', instruction })).not.toContain('#')
+    }
+  })
+})

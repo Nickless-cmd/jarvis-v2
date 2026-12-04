@@ -10,7 +10,7 @@ import { getConnectors, setEnabled, startConnect, type Connector } from '../../l
 import { getKontekst, getReviewAendringer, type KontekstResume, type ReviewFil } from '../../lib/coworkApi'
 import { getKontraktOverblik, kontraktStop, type ContractAgentRow } from '../../lib/agentContractApi'
 import { listJobs, stopJob, varighed, type BackgroundJob } from '../../lib/jobsApi'
-import { listRoutines, routineAction, type Routine } from '../../lib/routinesApi'
+import { listRoutines, routineAction, rutineTitel, type Routine } from '../../lib/routinesApi'
 import { visAendring } from '../../lib/aendringsFokus'
 import { useConnection } from '../../hooks/useConnection'
 import type { EnvironmentEvidence, SourceEvidence } from '../../lib/environmentEvidence'
@@ -161,6 +161,9 @@ export function EnvironmentPanel({
   const [filer, setFiler] = useState<ReviewFil[]>([])
   const [wakeups, setWakeups] = useState<Wakeup[]>([])
   const [rutiner, setRutiner] = useState<Routine[]>([])
+  /** Hvilke baggrundsrækker der viser den fulde instruktion. Kompakt som
+   *  standard — instruktionen er en hel prompt, ikke en oversigtslinje. */
+  const [udfoldet, setUdfoldet] = useState<Record<string, boolean>>({})
   const [jobs, setJobs] = useState<BackgroundJob[]>([])
   const [agenter, setAgenter] = useState<ContractAgentRow[]>([])
   const [kontekstDetalje, setKontekstDetalje] = useState<KontekstResume | null>(null)
@@ -334,15 +337,20 @@ export function EnvironmentPanel({
       id: string
       title: string
       meta?: string
+      status?: string
+      detail?: string
       onStop?: () => Promise<void>
     }> = []
     for (const r of rutiner) {
       items.push({
         id: `routine:${r.routine_id}`,
-        title: r.name || r.instruction,
+        title: rutineTitel(r),
         meta: typeof r.trigger_config?.['next_run_at'] === 'string'
           ? nextInText(r.trigger_config['next_run_at'])
           : undefined,
+        status: r.status === 'active' ? 'Aktiv' : r.status,
+        // Hele instruktionen bag udfoldning — den er en prompt, ikke en titel.
+        detail: r.instruction || undefined,
         onStop: config ? async () => { await routineAction(config, r.routine_id, 'pause') } : undefined,
       })
     }
@@ -812,28 +820,49 @@ export function EnvironmentPanel({
         </div>
 
         <div className="miljoe-bg-rows">
-          {activeBgItems.map((item) => (
-            <div key={item.id} className="miljoe-bg-row">
-              <Clock size={14} className="miljoe-row-icon" aria-hidden="true" />
-              <span className="miljoe-bg-title" title={item.title}>{item.title}</span>
-              {item.meta && <span className="miljoe-bg-meta">{item.meta}</span>}
-              {item.onStop && (
-                <button
-                  type="button"
-                  className="miljoe-bg-stop"
-                  aria-label={`Stop ${item.title}`}
-                  title="Stop"
-                  disabled={busyId === item.id}
-                  onClick={() => {
-                    setBusyId(item.id)
-                    void item.onStop!().finally(() => { setBusyId(''); hentBaggrund() })
-                  }}
-                >
-                  <Square size={8} fill="currentColor" strokeWidth={0} />
-                </button>
-              )}
-            </div>
-          ))}
+          {activeBgItems.map((item) => {
+            const aaben = Boolean(udfoldet[item.id])
+            return (
+              <div key={item.id} className="miljoe-bg-blok">
+                <div className="miljoe-bg-row">
+                  <Clock size={14} className="miljoe-row-icon" aria-hidden="true" />
+                  <span className="miljoe-bg-title" title={item.title}>{item.title}</span>
+                  {item.status && <span className="miljoe-bg-status">{item.status}</span>}
+                  {item.meta && <span className="miljoe-bg-meta">{item.meta}</span>}
+                  {item.detail && (
+                    <button
+                      type="button"
+                      className="miljoe-bg-expand"
+                      aria-expanded={aaben}
+                      aria-label={`${aaben ? 'Skjul' : 'Vis'} instruktion for ${item.title}`}
+                      title={aaben ? 'Skjul instruktion' : 'Vis instruktion'}
+                      onClick={() => setUdfoldet((v) => ({ ...v, [item.id]: !v[item.id] }))}
+                    >
+                      {aaben ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
+                    </button>
+                  )}
+                  {item.onStop && (
+                    <button
+                      type="button"
+                      className="miljoe-bg-stop"
+                      aria-label={`Stop ${item.title}`}
+                      title="Stop"
+                      disabled={busyId === item.id}
+                      onClick={() => {
+                        setBusyId(item.id)
+                        void item.onStop!().finally(() => { setBusyId(''); hentBaggrund() })
+                      }}
+                    >
+                      <Square size={8} fill="currentColor" strokeWidth={0} />
+                    </button>
+                  )}
+                </div>
+                {aaben && item.detail && (
+                  <p className="miljoe-bg-detail">{item.detail}</p>
+                )}
+              </div>
+            )
+          })}
 
           <button
             type="button"

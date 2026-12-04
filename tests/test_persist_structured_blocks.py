@@ -22,7 +22,17 @@ def test_build_blocks_orders_text_and_tools():
 
 def test_build_blocks_text_only_no_tools():
     blocks = _build_turn_blocks(text="bare svar", tool_calls=[], tool_results=[])
-    assert blocks == [{"type": "text", "text": "bare svar", "phase": "final_answer"}]
+    # Tekstblokken bærer svarmarkøren: `mark_code_answer_start` stempler hver
+    # tekstblok med `code_answer_protocol` og udpeger terminalt den blok svaret
+    # starter i. For en tur uden værktøjer er det den ene tekstblok selv.
+    assert blocks == [{
+        "type": "text",
+        "text": "bare svar",
+        "phase": "final_answer",
+        "code_answer_protocol": 1,
+        "code_answer_start": True,
+        "code_answer_source": "terminal",
+    }]
 
 
 def test_build_blocks_tool_without_result_still_emits_tool_use():

@@ -152,13 +152,17 @@ def _execute_chat_tool(
 @router.post("/flade/deferred-turn")
 async def flade_deferred_tool_turn(body: DeferredToolTurnBody) -> dict[str, Any]:
     adresse = _validér_adresse(body.address)
+    # Argumenterne kommer fra en widget i browseren, som kan være skrevet af
+    # modellen; `_runtime_*` må kun runtime sætte. Se runtime_argumenter.
+    from core.tools.runtime_argumenter import uden_runtime_noegler
+    argumenter = uden_runtime_noegler(body.arguments)
     raw, allowed = await asyncio.to_thread(
-        _execute_chat_tool, body.tool.strip(), dict(body.arguments or {}),
+        _execute_chat_tool, body.tool.strip(), dict(argumenter),
     )
     return kør_deferred_tool(
         adresse,
         tool_name=body.tool,
-        arguments=body.arguments,
+        arguments=argumenter,
         allowed_tools=allowed,
         # Resultatet er allerede udført gennem gaten ovenfor. Denne callable
         # må ikke kalde igen; den afleverer kun udfaldet til normaliseringen.

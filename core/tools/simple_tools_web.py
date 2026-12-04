@@ -428,72 +428,12 @@ def _exec_bash(args: dict[str, Any]) -> dict[str, Any]:
     from core.services.gate_execution import check_command
     _ec = check_command(command, session_id=str(_session_id))
 
-    # Gate-domme leveres som IN-LOOP observationer med begrundelse + næste skridt
-    # (Bjørns gate-princip, 18. aug 2026). Før returnerede "blocked" kun
-    # "Command blocked for safety: <cmd>" og SMED _ec.reason væk — så Jarvis vidste
-    # AT han blev stoppet, men ikke HVORFOR eller HVAD han skulle gøre i stedet, og
-    # kunne derfor ikke rette sig selv. Gaten dræber stadig ikke runden; den giver nu
-    # bare brugbar feedback, er synlig for klienten, og skærper tonen ved gentagelse.
-    from core.services.gate_execution import gate_observation
-
-    if _ec.classification == "guard_blocked":
-        return gate_observation(
-            _ec, gate="exec_command_guard", subject=command,
-            status="gate_blocked",   # klient-synlig sti (capability-event m. gate_type)
-            remedy="Omformulér kommandoen uden det blokerede mønster, eller brug et "
-                   "dedikeret værktøj (read_file/edit_file) i stedet for shell.",
-        )
-
-    if _ec.classification == "blocked":
-        return gate_observation(
-            _ec, gate="exec_command", subject=command, status="gate_blocked",
-            remedy="Vælg en ikke-destruktiv variant, indsnævr stien, eller spørg Bjørn "
-                   "om lov før du prøver igen — gentag ikke den samme kommando.",
-        )
-
-    # `_runtime_trust_all` springer GODKENDELSEN over — og kun den (6/9-2026).
-    # Blokerede og guard-blokerede kommandoer stoppes stadig ovenfor, foer vi
-    # naar hertil. Flaget er samme konvention som operator-force-handlerne i
-    # simple_tools.py bruger, og det findes for at autonome runs kan koere den
-    # SAMME bash som synlige ture i stedet for en parallel kopi.
-    _spring_godkendelse = bool(args.get("_runtime_trust_all"))
-
-    # DESTRUKTIVT springes ALDRIG over af TRUST. Den gamle `_force_bash`
-    # tjekkede kun for klassen "blocked" — men `rm -rf /` klassificeres som
-    # "destructive", saa den slap igennem og KOERTE i autonome runs.
-    #
-    # Den sidste saetning i den gamle kommentar her var forkert, og det kostede
-    # Bjoern en dag: der stod at en menneskelig godkendelse «kommer gennem
-    # resolve_pending_approval med sin egen godkendelse i ryggen — ikke gennem
-    # det her flag». Men resolve_pending_approval kalder execute_tool_force →
-    # _force_bash → _exec_bash(_runtime_trust_all=True), altsaa PRAECIS dette
-    # flag. En godkendt destruktiv kommando ramte derfor gaten igen og fik
-    # approval_needed tilbage — i ring. Maalt 7/9: kortet kom, han godkendte,
-    # og runnet ventede videre til det timede ud.
-    #
-    # Ejer-godkendelsen baeres nu i en ContextVar, ikke i argumenterne — for
-    # modellen skriver selv argumenterne og kunne ellers sende sin egen
-    # godkendelse med. Se core.tools.owner_approval.
-    if _ec.classification == "destructive":
-        from core.tools.owner_approval import er_ejer_godkendt
-        if not er_ejer_godkendt():
-            return {
-                "status": "approval_needed",
-                "message": f"Destructive command requires explicit approval: {command}",
-                "command": command,
-                "classification": "destructive",
-            }
-        logger.warning(
-            "bash: destruktiv kommando koert paa EJER-godkendelse: %s", command[:160],
-        )
-
-    if _ec.classification == "approval" and not _spring_godkendelse:
-        return {
-            "status": "approval_needed",
-            "message": f"This command may modify the system. Please confirm: {command}",
-            "command": command,
-            "classification": "mutation",
-        }
+    # Gaten selv (blocked / destructive / approval) bor i bash_godkendelse,
+    # udskilt efter Boy Scout-reglen. None betyder: kommandoen må køre.
+    from core.tools.bash_godkendelse import godkendelsessvar
+    _svar = godkendelsessvar(_ec, command, args)
+    if _svar is not None:
+        return _svar
 
     # Auto-approved (read-only). Route through the bash_session daemon so
     # cwd, env-vars and virtualenvs persist across calls.  The lifecycle and

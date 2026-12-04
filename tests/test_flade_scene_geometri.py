@@ -51,7 +51,7 @@ def test_scene_uden_elementer_er_doed() -> None:
 
 def test_ukendt_kind_afvises() -> None:
     niveau, fejl = _diagnosticér(
-        _scene(elements=[{"kind": "polygon", "x": 1, "y": 1, "w": 2, "h": 2}])
+        _scene(elements=[{"kind": "star", "x": 1, "y": 1, "w": 2, "h": 2}])
     )
     assert niveau == "død"
     assert any("ukendt kind" in f for f in fejl)
@@ -201,3 +201,116 @@ def test_scene_er_samme_projektion_i_stream_og_persistens() -> None:
     ud = "".join(gate.feed(raa[i:i + 7]) for i in range(0, len(raa), 7)) + gate.flush()
     assert ud == stream
     assert gate.degraderet == 0
+
+
+# --- Anden skive (4/12-2026): streg/fyld, transform og polygon -------------------
+#
+# Kontrakten: hver ny nøgle valideres her med samme `_scene_maal` som sampler
+# slidernes HELE rum. En nøgle klienten kender men guarden ikke måler er en flade
+# der ser rigtig ud og fejler i brug.
+
+def _el(**over):
+    el = {"kind": "rect", "x": 10, "y": 10, "w": 20, "h": 20}
+    el.update(over)
+    return _scene(elements=[el])
+
+
+def test_nye_noegler_gyldige_accepteres() -> None:
+    niveau, fejl = _diagnosticér(
+        _el(stroke=2, fill="none", rotation="{effekt * 3.6}", scale="{1 + effekt / 100}")
+    )
+    assert niveau == "ok", fejl
+
+
+def test_polygon_gyldig_accepteres() -> None:
+    pts = [[10, 10], ["{effekt * 0.8}", 10], [50, "{effekt}"]]
+    niveau, fejl = _diagnosticér(_el(kind="polygon", points=pts, rotation=45))
+    assert niveau == "ok", fejl
+
+
+def test_gamle_scener_uden_nye_noegler_er_uaendrede() -> None:
+    assert _diagnosticér(_scene())[0] == "ok"
+
+
+# (a) udtryk der sprænger rammen ved max-slider — ved byggetid
+@pytest.mark.parametrize(
+    "noegle,vaerdi",
+    [("stroke", "{1 + effekt / 10}"), ("rotation", "{effekt * 4}"), ("scale", "{1 + effekt / 20}")],
+)
+def test_nyt_udtryk_der_spraenger_ved_max_afvises(noegle, vaerdi) -> None:
+    """Ved start (40) er alle tre inden for interval (5, 160, 3); først højere op
+    i sliderens rum brydes de — guarden melder HVILKEN tilstand der brød."""
+    niveau, fejl = _diagnosticér(_el(**{noegle: vaerdi}))
+    assert niveau == "død"
+    assert any(f"{noegle}:" in f and "ved effekt=" in f for f in fejl), fejl
+
+
+def test_polygon_punkt_der_spraenger_ved_max_afvises() -> None:
+    pts = [[10, 10], ["{effekt * 2}", 10], [50, 50]]  # 80 ved start, 200 ved max
+    niveau, fejl = _diagnosticér(_el(kind="polygon", points=pts))
+    assert niveau == "død"
+    assert any("points[1].x" in f and "ved effekt=" in f for f in fejl), fejl
+
+
+# (b) element hvis udtryk ikke kan regnes
+@pytest.mark.parametrize("noegle", ["stroke", "rotation", "scale"])
+def test_nyt_udtryk_der_ikke_kan_regnes_afvises(noegle) -> None:
+    niveau, fejl = _diagnosticér(_el(**{noegle: "{effekt * }"}))
+    assert niveau == "død"
+    assert any(f"{noegle}:" in f and "kan ikke regnes" in f for f in fejl), fejl
+
+
+def test_polygon_punkt_der_ikke_kan_regnes_afvises() -> None:
+    pts = [[10, 10], ["{ukendt}", 10], [50, 50]]
+    niveau, fejl = _diagnosticér(_el(kind="polygon", points=pts))
+    assert niveau == "død"
+    assert any("points[1].x" in f for f in fejl), fejl
+
+
+# (c) ukendt kind — `group` er bevidst IKKE bygget i denne skive
+@pytest.mark.parametrize("art", ["group", "path", "star", ""])
+def test_ukendt_kind_afvises_ogsaa_efter_udvidelsen(art) -> None:
+    niveau, fejl = _diagnosticér(_el(kind=art))
+    assert niveau == "død"
+    assert any("ukendt kind" in f for f in fejl)
+
+
+# (d) ny nøgle uden for sit interval
+@pytest.mark.parametrize(
+    "noegle,vaerdi",
+    [("stroke", 0), ("stroke", 11), ("rotation", 400), ("rotation", -361),
+     ("scale", 0), ("scale", 5)],
+)
+def test_ny_noegle_uden_for_interval_afvises(noegle, vaerdi) -> None:
+    niveau, fejl = _diagnosticér(_el(**{noegle: vaerdi}))
+    assert niveau == "død"
+    assert any(f"{noegle}:" in f and "uden for" in f for f in fejl), fejl
+
+
+@pytest.mark.parametrize("fyld", ["red", "", 1, "SOLID2"])
+def test_ugyldig_fill_afvises(fyld) -> None:
+    niveau, fejl = _diagnosticér(_el(fill=fyld))
+    assert niveau == "død"
+    assert any("fill:" in f for f in fejl), fejl
+
+
+@pytest.mark.parametrize(
+    "pts",
+    [None, "1,2 3,4 5,6", [[1, 2], [3, 4]], [[0, 0]] * 13, [[1, 2], [3], [5, 6]],
+     [[1, 2], [3, 4], [5, 150]]],
+)
+def test_polygon_med_ugyldige_points_afvises(pts) -> None:
+    niveau, fejl = _diagnosticér(_el(kind="polygon", **({} if pts is None else {"points": pts})))
+    assert niveau == "død"
+    assert any("point" in f for f in fejl), fejl
+
+
+def test_et_daarligt_element_goer_ikke_resten_doed() -> None:
+    """Delvis, ikke død: de gode elementer overlever det ene med ugyldig rotation."""
+    niveau, fejl = _diagnosticér(
+        _scene(elements=[
+            {"kind": "rect", "x": 1, "y": 1, "w": 5, "h": 5},
+            {"kind": "rect", "x": 1, "y": 1, "w": 5, "h": 5, "rotation": 999},
+        ])
+    )
+    assert niveau == "delvis", fejl

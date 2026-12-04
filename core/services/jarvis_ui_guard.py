@@ -82,13 +82,28 @@ _MANGLER = "— (mangler)"
 # akser, og SVG'ens `viewBox` skalerer den til den plads der er.
 _SCENE_MAX_FELTER = 8
 _SCENE_MAX_ELEMENTER = 40
-_SCENE_KINDS = frozenset({"rect", "circle", "line", "text"})
+_SCENE_KINDS = frozenset({"rect", "circle", "line", "text", "polygon"})
 _SCENE_GEOMETRI: dict[str, tuple[str, ...]] = {
     "rect": ("x", "y", "w", "h"),
     "circle": ("x", "y", "r"),
     "line": ("x", "y", "w", "h"),
     "text": ("x", "y"),
+    # polygon bærer sine koordinater i `points` (par af tal/udtryk), ikke i
+    # navngivne felter — de måles i `_scene_punkter`, med samme `_scene_maal`.
+    "polygon": (),
 }
+# (4/12-2026) Anden skive: streg/fyld og transform. Hver nøgle har sit eget
+# interval, og guarden måler dem i HELE slidernes rum ligesom hue/opacity.
+# `stroke` har gulv 0.1: fill=none + stroke=0 ville være et usynligt element,
+# og det er en flade der ser rigtig ud og ikke tegner noget.
+_SCENE_NYE_TAL: tuple[tuple[str, float, float], ...] = (
+    ("stroke", 0.1, 10.0),
+    ("rotation", -360.0, 360.0),
+    ("scale", 0.1, 4.0),
+)
+_SCENE_FYLD = frozenset({"solid", "none"})
+_SCENE_MIN_PUNKTER = 3
+_SCENE_MAX_PUNKTER = 12
 
 
 def _scene_tal(
@@ -168,6 +183,29 @@ def _scene_maal(
             return grund
         return f"{grund} ved {_scene_tilstand_tekst(tilstand)}"
     return ""
+
+def _scene_punkter(
+    el: Mapping[str, object], tilstande: list[dict[str, object]]
+) -> list[str]:
+    """Mål en polygons ``points``: 3–12 par ``[x, y]``, hvert tal 0–100 i hele rummet."""
+    punkter = el.get("points")
+    if not isinstance(punkter, list):
+        return ["points mangler (en liste af [x, y]-par)"]
+    if len(punkter) < _SCENE_MIN_PUNKTER:
+        return [f"points har {len(punkter)} punkter, mindst {_SCENE_MIN_PUNKTER} kræves"]
+    if len(punkter) > _SCENE_MAX_PUNKTER:
+        return [f"points har {len(punkter)} punkter, kun {_SCENE_MAX_PUNKTER} vises"]
+    fejl: list[str] = []
+    for j, par in enumerate(punkter):
+        if not isinstance(par, (list, tuple)) or len(par) != 2:
+            fejl.append(f"points[{j}] er ikke et [x, y]-par")
+            continue
+        for akse, raa in zip(("x", "y"), par):
+            grund = _scene_maal({"v": raa}, "v", tilstande, lo=0.0, hi=100.0)
+            if grund:
+                fejl.append(f"points[{j}].{akse}: {grund}")
+    return fejl
+
 
 #: Lofterne for de typer der bærer børn. De SKAL stå her og ikke kun i
 #: rendereren: guarden erklærer en flade «ok» hvis den ikke kender loftet, og
@@ -1049,7 +1087,21 @@ def _diagnosticér(data: dict, dybde: int = 1) -> tuple[str, list[str]]:
                 if grund:
                     fejl.append(f"scene element {i} ({art}) {felt}: {grund}")
                     ok_el = False
-            for felt, lav, hoej in (("hue", 0.0, 360.0), ("opacity", 0.0, 1.0)):
+            if art == "polygon":
+                for grund in _scene_punkter(el, tilstande):
+                    fejl.append(f"scene element {i} ({art}) {grund}")
+                    ok_el = False
+            fyld = el.get("fill")
+            if fyld is not None and _tekst(fyld) not in _SCENE_FYLD:
+                fejl.append(
+                    f"scene element {i} ({art}) fill: {fyld!r} er ikke solid|none"
+                )
+                ok_el = False
+            for felt, lav, hoej in (
+                ("hue", 0.0, 360.0),
+                ("opacity", 0.0, 1.0),
+                *_SCENE_NYE_TAL,
+            ):
                 if el.get(felt) is None:
                     continue
                 grund = _scene_maal(el, felt, tilstande, lo=lav, hi=hoej)

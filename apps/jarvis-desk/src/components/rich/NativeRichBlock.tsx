@@ -42,9 +42,13 @@ type NativeSpec =
   | { type: 'scene'; title: string; fields: Array<
       { kind: 'slider'; bind: string; label: string; min: number; max: number; step: number; value: number }
     >; elements: Array<{
-      kind: 'rect' | 'circle' | 'line' | 'text'
+      kind: 'rect' | 'circle' | 'line' | 'text' | 'polygon'
       x: string; y: string; w: string; h: string; r: string
       hue: string; opacity: string; label: string
+      // Anden skive (4/12-2026): streg/fyld, transform og polygon. Tomme
+      // strenge = nøglen er ikke sat, så gamle scener renderer uændret.
+      stroke: string; fill: '' | 'solid' | 'none'; rotation: string; scale: string
+      points: Array<[string, string]>
     }> }
   // `html` (2/12-2026, Bjørn): «Giv DIL en html-type som widget kan». Den
   // lukker det hul `scene` efterlod: scene tegner i et koordinatsystem med
@@ -321,11 +325,20 @@ function parseNodeObj(raw: Json, depth: number): NativeSpec | null {
     const udtryk = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? String(v) : text(v, 200))
     const elements = list(raw.elements, 40).map((x) => {
       const art = text(x.kind, 10)
-      if (art !== 'rect' && art !== 'circle' && art !== 'line' && art !== 'text') return null
+      if (art !== 'rect' && art !== 'circle' && art !== 'line' && art !== 'text' && art !== 'polygon') return null
+      // `points` er par af tal/udtryk. Mindre end tre brugbare par er ingen
+      // polygon: guarden afviser den, og klienten tegner den heller ikke.
+      const points: Array<[string, string]> = (Array.isArray(x.points) ? x.points : []).slice(0, 12)
+        .filter((p): p is unknown[] => Array.isArray(p) && p.length === 2)
+        .map((p) => [udtryk(p[0]), udtryk(p[1])] as [string, string])
+      if (art === 'polygon' && points.length < 3) return null
+      const fyld = text(x.fill, 5)
       return {
-        kind: art as 'rect' | 'circle' | 'line' | 'text',
+        kind: art as 'rect' | 'circle' | 'line' | 'text' | 'polygon',
         x: udtryk(x.x), y: udtryk(x.y), w: udtryk(x.w), h: udtryk(x.h), r: udtryk(x.r),
         hue: udtryk(x.hue), opacity: udtryk(x.opacity), label: text(x.label, 200),
+        stroke: udtryk(x.stroke), fill: (fyld === 'solid' || fyld === 'none' ? fyld : '') as '' | 'solid' | 'none',
+        rotation: udtryk(x.rotation), scale: udtryk(x.scale), points,
       }
     }).filter((x): x is NonNullable<typeof x> => Boolean(x))
     // Samme gate som `control`: uden en slider er der ingen state at drive
@@ -837,33 +850,69 @@ function FladeNode({ spec }: { spec: NativeSpec }) {
       const r = laes(el.r, 0, 100, `r (element ${i + 1})`, 0)
       const hue = laes(el.hue, 0, 360, `hue (element ${i + 1})`, 210)
       const op = laes(el.opacity, 0, 1, `opacity (element ${i + 1})`, 1)
-      const fejl = [x, y, w, h, r, hue, op].map((t) => t.fejl).filter(Boolean)
+      const stroke = el.stroke ? laes(el.stroke, 0.1, 10, `stroke (element ${i + 1})`, 0.8) : null
+      const rot = el.rotation ? laes(el.rotation, -360, 360, `rotation (element ${i + 1})`, 0) : null
+      const skala = el.scale ? laes(el.scale, 0.1, 4, `scale (element ${i + 1})`, 1) : null
+      const punkter = el.kind === 'polygon'
+        ? el.points.map(([px, py], j) => [
+            laes(px, 0, 100, `points[${j}].x (element ${i + 1})`, 0),
+            laes(py, 0, 100, `points[${j}].y (element ${i + 1})`, 0),
+          ])
+        : []
+      const fejl = [x, y, w, h, r, hue, op, stroke, rot, skala, ...punkter.flat()]
+        .map((t) => t?.fejl).filter((f): f is string => Boolean(f))
       if (fejl.length) { fejlede.push(...fejl); return }
-      const justeret = [
+      const justeret = ([
         ['x', x], ['y', y], ['w', w], ['h', h], ['r', r], ['hue', hue], ['opacity', op],
-      ].filter(([, t]) => (t as Laest).justeret).map(([navn]) => navn).join(' ')
+        ['stroke', stroke], ['rotation', rot], ['scale', skala],
+        ...punkter.flat().map((t, k) => [`points[${k >> 1}].${k % 2 ? 'y' : 'x'}`, t]),
+      ] as Array<[string, Laest | null]>).filter(([, t]) => t?.justeret).map(([navn]) => navn).join(' ')
       if (justeret) justerede.push(`element ${i + 1}: ${justeret}`)
       const farve = `hsl(${Math.round(hue.vaerdi)}, 70%, 55%)`
       const opac = op.vaerdi
+      // Streg/fyld: uden `stroke` og med fyld er et element tegnet præcis som
+      // før. `fill: none` er en kontur og får altid en streg (default 0.8), så
+      // den aldrig bliver usynlig.
+      const fyldFarve = el.fill === 'none' ? 'none' : farve
+      const kontur = el.stroke || el.fill === 'none'
+        ? { stroke: farve, strokeWidth: stroke ? stroke.vaerdi : 0.8 }
+        : {}
+      // Rotation/skala om elementets centrum (rect/line: midten af boksen,
+      // polygon: gennemsnit af punkterne, circle/text: (x, y)).
+      let cx = x.vaerdi
+      let cy = y.vaerdi
+      if (el.kind === 'rect' || el.kind === 'line') { cx += w.vaerdi / 2; cy += h.vaerdi / 2 }
+      if (el.kind === 'polygon') {
+        cx = punkter.reduce((s, p) => s + p[0]!.vaerdi, 0) / punkter.length
+        cy = punkter.reduce((s, p) => s + p[1]!.vaerdi, 0) / punkter.length
+      }
+      const transform = rot || skala
+        ? `translate(${cx} ${cy}) rotate(${rot ? rot.vaerdi : 0}) scale(${skala ? skala.vaerdi : 1}) translate(${-cx} ${-cy})`
+        : undefined
+      if (el.kind === 'polygon') {
+        tegnede.push(<polygon key={i} points={punkter.map((p) => `${p[0]!.vaerdi},${p[1]!.vaerdi}`).join(' ')}
+          fill={fyldFarve} opacity={opac} data-justeret={justeret || undefined} {...kontur} transform={transform} />)
+        return
+      }
       if (el.kind === 'rect') {
         tegnede.push(<rect key={i} x={x.vaerdi} y={y.vaerdi} width={w.vaerdi} height={h.vaerdi}
-          rx={1} fill={farve} opacity={opac} data-justeret={justeret || undefined} />)
+          rx={1} fill={fyldFarve} opacity={opac} data-justeret={justeret || undefined} {...kontur} transform={transform} />)
         return
       }
       if (el.kind === 'circle') {
         tegnede.push(<circle key={i} cx={x.vaerdi} cy={y.vaerdi} r={r.vaerdi}
-          fill={farve} opacity={opac} data-justeret={justeret || undefined} />)
+          fill={fyldFarve} opacity={opac} data-justeret={justeret || undefined} {...kontur} transform={transform} />)
         return
       }
       if (el.kind === 'line') {
         tegnede.push(<line key={i} x1={x.vaerdi} y1={y.vaerdi} x2={x.vaerdi + w.vaerdi}
-          y2={y.vaerdi + h.vaerdi} stroke={farve} strokeWidth={0.8} strokeLinecap="round"
-          opacity={opac} data-justeret={justeret || undefined} />)
+          y2={y.vaerdi + h.vaerdi} stroke={farve} strokeWidth={stroke ? stroke.vaerdi : 0.8} strokeLinecap="round"
+          opacity={opac} data-justeret={justeret || undefined} transform={transform} />)
         return
       }
       tegnede.push(<text key={i} x={x.vaerdi} y={y.vaerdi} fill={farve}
         fontSize={Math.max(2.5, Math.min(7, r.vaerdi || 4))} opacity={opac}
-        data-justeret={justeret || undefined}>
+        data-justeret={justeret || undefined} transform={transform}>
         {interpolérUdtryk(el.label, kontekst).tekst}
       </text>)
     })

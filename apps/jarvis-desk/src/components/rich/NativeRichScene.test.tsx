@@ -131,3 +131,120 @@ describe('scene reagerer på interaktion', () => {
     expect(container.querySelector('svg text')!.textContent).toBe('Effekt: 100 W — 360 kJ/t')
   })
 })
+
+// --- Anden skive (4/12-2026): streg/fyld, transform, polygon -------------------
+// Guarden (tests/test_flade_scene_geometri.py) er kontrakten; her måles at
+// klienten tegner de nøgler guarden validerer, og at den ikke opfinder noget.
+describe('scene: streg, fyld, transform og polygon', () => {
+  const ET = (el: Record<string, unknown>) => ({ ...SPEC, elements: [el] })
+  const slaa = (container: HTMLElement, v: string) =>
+    fireEvent.change(container.querySelector('input[type="range"]')!, { target: { value: v } })
+
+  it('gamle scener renderer uden nye attributter (ingen stroke/transform)', () => {
+    const { container } = vis()
+    for (const n of container.querySelectorAll('svg rect, svg circle, svg text')) {
+      expect(n.hasAttribute('transform')).toBe(false)
+      expect(n.hasAttribute('stroke')).toBe(false)
+      expect(n.hasAttribute('stroke-width')).toBe(false)
+    }
+  })
+
+  it('linjens stregbredde er 0.8 som før og styres af stroke', () => {
+    const { container } = vis(ET({ kind: 'line', x: 10, y: 10, w: 20, h: 0 }))
+    expect(container.querySelector('svg line')!.getAttribute('stroke-width')).toBe('0.8')
+    const ny = vis(ET({ kind: 'line', x: 10, y: 10, w: 20, h: 0, stroke: '{effekt / 20}' }))
+    expect(tal(ny.container.querySelector('svg line')!.getAttribute('stroke-width'))).toBeCloseTo(2, 5)
+    slaa(ny.container, '100')
+    expect(tal(ny.container.querySelector('svg line')!.getAttribute('stroke-width'))).toBeCloseTo(5, 5)
+  })
+
+  it('fill: none giver en kontur med stroke i elementets farve (default 0.8)', () => {
+    const { container } = vis(ET({ kind: 'circle', x: 50, y: 50, r: 10, hue: 100, fill: 'none' }))
+    const c = container.querySelector('svg circle')!
+    expect(c.getAttribute('fill')).toBe('none')
+    expect(c.getAttribute('stroke')).toBe('hsl(100, 70%, 55%)')
+    expect(c.getAttribute('stroke-width')).toBe('0.8')
+  })
+
+  it('rotation drejer om centrum og følger slideren — samme DOM-node', () => {
+    const { container } = vis(ET({ kind: 'rect', x: 10, y: 20, w: 20, h: 10, rotation: '{effekt}' }))
+    const foer = container.querySelector('svg rect')!
+    expect(foer.getAttribute('transform')).toBe('translate(20 25) rotate(40) scale(1) translate(-20 -25)')
+    slaa(container, '90')
+    const efter = container.querySelector('svg rect')!
+    expect(efter).toBe(foer)
+    expect(efter.getAttribute('transform')).toContain('rotate(90)')
+  })
+
+  it('scale tegnes og polygon drejes om gennemsnittet af sine punkter', () => {
+    const { container } = vis(ET({
+      kind: 'polygon', points: [[10, 10], [30, 10], [20, '{effekt / 2}']], scale: 2, rotation: 15,
+    }))
+    const p = container.querySelector('svg polygon')!
+    expect(p.getAttribute('points')).toBe('10,10 30,10 20,20')
+    expect(p.getAttribute('transform')).toBe('translate(20 13.333333333333334) rotate(15) scale(2) translate(-20 -13.333333333333334)')
+    slaa(container, '60')
+    expect(container.querySelector('svg polygon')!.getAttribute('points')).toBe('10,10 30,10 20,30')
+  })
+
+  // (a) klienten er backstop for det guarden afviser ved byggetid
+  it('(a) stroke/rotation/punkt uden for interval klemmes og meldes synligt', () => {
+    const { container } = vis(ET({
+      kind: 'polygon', points: [[10, 10], ['{effekt * 2}', 10], [20, 20]], stroke: '{effekt}', rotation: '{effekt * 10}',
+    }))
+    slaa(container, '100')
+    const p = container.querySelector('svg polygon')!
+    expect(p.getAttribute('points')).toBe('10,10 100,10 20,20')
+    expect(p.getAttribute('stroke-width')).toBe('10')
+    expect(p.getAttribute('data-justeret')).toContain('stroke')
+    expect(p.getAttribute('data-justeret')).toContain('rotation')
+    expect(p.getAttribute('data-justeret')).toContain('points[1].x')
+    expect(container.textContent).toContain('Klemt til rammen')
+  })
+
+  // (b)
+  it('(b) element med ikke-regnebar ny nøgle tegnes ikke og forklarer hvorfor', () => {
+    const { container } = vis({
+      ...SPEC,
+      elements: [
+        { kind: 'rect', x: 1, y: 1, w: 5, h: 5 },
+        { kind: 'rect', x: 1, y: 1, w: 5, h: 5, rotation: '{10 / (effekt - 100)}' },
+        { kind: 'polygon', points: [[1, 1], [5, 1], ['{ukendt}', 5]] },
+      ],
+    })
+    expect(container.querySelectorAll('svg rect').length).toBe(2)
+    expect(container.querySelector('svg polygon')).toBeNull()
+    expect(container.textContent).toContain('points[2].x (element 3)')
+    slaa(container, '100')
+    expect(container.querySelectorAll('svg rect').length).toBe(1)
+    expect(container.textContent).toContain('rotation (element 2)')
+  })
+
+  // (c)
+  it('(c) ukendt kind (også group) og polygon med under tre punkter tegnes ikke', () => {
+    const { container } = vis({
+      ...SPEC,
+      elements: [
+        { kind: 'rect', x: 1, y: 1, w: 5, h: 5 },
+        { kind: 'group', children: [{ kind: 'rect', x: 1, y: 1, w: 5, h: 5 }] },
+        { kind: 'polygon', points: [[1, 1], [5, 5]] },
+      ],
+    })
+    expect(container.querySelectorAll('svg rect').length).toBe(1)
+    expect(container.querySelector('svg polygon')).toBeNull()
+  })
+
+  it('bevarer key={i}: et fejlet element før en nabo flytter ikke naboens node', () => {
+    const { container } = vis({
+      ...SPEC,
+      elements: [
+        { kind: 'rect', x: 1, y: 1, w: 5, h: 5, rotation: '{10 / (effekt - 100)}' },
+        { kind: 'circle', x: 50, y: 50, r: 5, rotation: '{effekt}' },
+      ],
+    })
+    const foer = container.querySelector('svg circle')!
+    slaa(container, '100')
+    expect(container.querySelector('svg circle')).toBe(foer)
+  })
+})
+

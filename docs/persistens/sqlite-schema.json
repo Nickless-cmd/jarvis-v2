@@ -1807,7 +1807,7 @@
         ]
       },
       "created_at_formats": [
-        "unobserved"
+        "iso_utc_z"
       ]
     },
     "agent_councils": {
@@ -2568,6 +2568,117 @@
       },
       "created_at_formats": [
         "iso_utc_z"
+      ]
+    },
+    "agent_integration_reviews": {
+      "digest": "4a:24:74:bf:ec:dc:91:0d:d9:4e:8e:4e:44:3f:4d:a6:36:50:5f:11:32:01:7a:1b:05:f2:b4:e7:f5:ea:40:9e",
+      "schema": {
+        "columns": [
+          {
+            "name": "builder_assignment_id",
+            "type": "TEXT",
+            "nullable": false,
+            "default": null,
+            "pk": 0,
+            "hidden": 0
+          },
+          {
+            "name": "created_at",
+            "type": "TEXT",
+            "nullable": false,
+            "default": null,
+            "pk": 0,
+            "hidden": 0
+          },
+          {
+            "name": "diff_sha256",
+            "type": "TEXT",
+            "nullable": false,
+            "default": null,
+            "pk": 0,
+            "hidden": 0
+          },
+          {
+            "name": "notes",
+            "type": "TEXT",
+            "nullable": false,
+            "default": "''",
+            "pk": 0,
+            "hidden": 0
+          },
+          {
+            "name": "review_id",
+            "type": "TEXT",
+            "nullable": true,
+            "default": null,
+            "pk": 1,
+            "hidden": 0
+          },
+          {
+            "name": "reviewer_assignment_id",
+            "type": "TEXT",
+            "nullable": false,
+            "default": null,
+            "pk": 0,
+            "hidden": 0
+          },
+          {
+            "name": "verdict",
+            "type": "TEXT",
+            "nullable": false,
+            "default": null,
+            "pk": 0,
+            "hidden": 0
+          }
+        ],
+        "indexes": [
+          {
+            "name": "idx_agent_integration_reviews_builder",
+            "unique": false,
+            "origin": "c",
+            "partial": false,
+            "parts": [
+              {
+                "column": "builder_assignment_id",
+                "descending": false,
+                "key": true
+              },
+              {
+                "column": "diff_sha256",
+                "descending": false,
+                "key": true
+              },
+              {
+                "column": null,
+                "descending": false,
+                "key": false
+              }
+            ],
+            "sql": "CREATE INDEX idx_agent_integration_reviews_builder ON agent_integration_reviews(builder_assignment_id, diff_sha256)"
+          },
+          {
+            "name": "sqlite_autoindex_agent_integration_reviews_1",
+            "unique": true,
+            "origin": "pk",
+            "partial": false,
+            "parts": [
+              {
+                "column": "review_id",
+                "descending": false,
+                "key": true
+              },
+              {
+                "column": null,
+                "descending": false,
+                "key": false
+              }
+            ],
+            "sql": null
+          }
+        ]
+      },
+      "created_at_formats": [
+        "unobserved"
       ]
     },
     "agent_leases": {
@@ -10621,7 +10732,7 @@
         ]
       },
       "created_at_formats": [
-        "unobserved"
+        "iso_utc_offset"
       ]
     },
     "cheap_lane_admission_state": {

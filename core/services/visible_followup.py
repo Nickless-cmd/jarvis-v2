@@ -216,8 +216,17 @@ def stream_visible_followup(
         if top_p is not None:
             _kwargs["top_p"] = top_p
     # tool_choice="none" tvinger prosa UDEN at fjerne tools-arrayet → [system,tools]-
-    # prefixet forbliver byte-stabilt på tværs af runder (cache-fix). Kun openai-
-    # compat (deepseek-stien) honorerer det i payloaden.
+    # prefixet forbliver byte-stabilt på tværs af runder (cache-fix). Kun udbydere
+    # der er målt til at adlyde flaget (`finalize_tool_policy`) beholder tools;
+    # hos alle andre (fx ollama, hvor `tool_choice` ikke engang når payloaden)
+    # fjernes `tool_definitions` fysisk. Uden dette blev synthese-pausen på
+    # ollama en tavs no-op (tools=106, tool_choice droppet) som kørte direkte
+    # ind i `loop_control` RED (målt 27/11 og 3/12-2026: autonomous-adc638cc,
+    # autonomous-ffae3871, autonomous-bd00b1f5).
+    if tool_choice == "none" and _kwargs.get("tool_definitions"):
+        from core.services.finalize_tool_policy import behold_vaerktoejer_paa_finalize
+        if not behold_vaerktoejer_paa_finalize(normalized):
+            _kwargs["tool_definitions"] = None
     if isinstance(adapter, OpenAICompatFollowupAdapter) and tool_choice is not None:
         _kwargs["tool_choice"] = tool_choice
     # Run-identiteten skal følge worker-tråden eksplicit. ContextVar-fallbacken

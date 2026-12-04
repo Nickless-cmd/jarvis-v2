@@ -372,6 +372,12 @@ def _exec_vaelg_flade(args: dict[str, Any]) -> dict[str, Any]:
         "flade": dom.get("flade"),
         "vaerktoej": dom.get("vaerktoej"),
     }
+    try:
+        from core.services.flade_adoption import noter_valg as _noter_valg
+        _noter_valg(opgave=opgave, valg=str(valg), bygget=bool(blok),
+                    flade=dom.get("flade"))
+    except Exception:  # noqa: BLE001 — en måling må ikke røre valget
+        logger.debug("vaelg_flade: kunne ikke tælle valg", exc_info=True)
     if blok:
         # (2/12-2026) Blokken skal staa i `text` OG i `blok`. Maalt: executoren
         # byggede 2.712 tegn og `format_tool_result_for_model` sendte 276 videre

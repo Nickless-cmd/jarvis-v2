@@ -108,6 +108,12 @@ def _exec_vis_widget(args: dict[str, Any]) -> dict[str, Any]:
     except Exception:
         logger.warning("vis_widget: kunne ikke laegge posten paa turen", exc_info=True)
 
+    try:
+        from core.services.flade_adoption import noter_widget as _noter_widget
+        _noter_widget(titel=str(args.get("titel") or ""))
+    except Exception:  # noqa: BLE001 — en måling må ikke røre widgetten
+        logger.debug("vis_widget: kunne ikke tælle widget", exc_info=True)
+
     return {
         "status": "ok",
         # Teksten er til HAM: fladen ER vist, saa han skal ikke gengive dens

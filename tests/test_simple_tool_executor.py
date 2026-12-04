@@ -170,3 +170,59 @@ def test_en_blokeret_mutation_returneres_som_gate_blocked_med_post_id():
     assert ud["result"]["gate_type"] == "inbox_gate"
     assert ud["result"]["poster"] == ["wake-xyz"]
     assert "wake-xyz" in ud["result_text"]
+
+
+def test_model_leverede_runtime_noegler_fjernes_foer_udfoersel():
+    """MÅLT 4/12-2026 (external:claude, 47f150f29): modellen kunne sende
+    `_runtime_trust_all`/`_runtime_trust_mode`/`_runtime_user_id` som
+    almindelige værktøjsargumenter, og de overlevede `_prepare_call` — som kun
+    TILFØJER nøglerne. Læserne sidder på tværs af fladen, så en model-sat
+    `_runtime_trust_all` sprang godkendelsen over for alle dem.
+
+    Vagtens pointe: rensningen må ikke også fjerne de nøgler RUNTIMEN sætter —
+    ellers ville værktøjerne miste session, tur og bruger."""
+    from core.services import simple_tool_executor as ste
+
+    class _C:
+        trust_all = False
+        seen_simple_tool_call_signatures: set = set()
+
+    art, ud = ste._prepare_call(
+        {"id": "call_1", "function": {"name": "bash", "arguments": {
+            "_runtime_trust_mode": True,
+            "_runtime_trust_all": True,
+            "_runtime_user_id": "en-anden-bruger",
+            "command": "echo hej",
+        }}},
+        force=False, run_id="visible-1", session_id="s1",
+        user_message="", controller=_C(), round_seen=set())
+
+    assert art == "run"
+    args = ud["arguments"]
+    assert "_runtime_trust_all" not in args
+    assert "_runtime_trust_mode" not in args
+    assert args.get("_runtime_user_id") != "en-anden-bruger"
+    assert args.get("command") == "echo hej"
+    assert args.get("_runtime_session_id") == "s1"
+    assert args.get("_runtime_turn_id") == "visible-1"
+
+
+def test_runtime_satte_noegler_overlever_naar_modellen_ikke_sender_dem():
+    """Den anden halvdel: uden model-leverede nøgler skal runtime stadig sætte
+    dem — rensningen må ikke gøre værktøjerne blinde for egen kontekst."""
+    from core.services import simple_tool_executor as ste
+
+    class _C:
+        trust_all = True
+        seen_simple_tool_call_signatures: set = set()
+
+    art, ud = ste._prepare_call(
+        {"id": "call_2", "function": {"name": "bash", "arguments": {"command": "ls"}}},
+        force=False, run_id="visible-2", session_id="s2",
+        user_message="", controller=_C(), round_seen=set())
+
+    assert art == "run"
+    args = ud["arguments"]
+    assert args.get("_runtime_trust_all") is True
+    assert args.get("_runtime_trust_mode") is True
+    assert args.get("_runtime_session_id") == "s2"

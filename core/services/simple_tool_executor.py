@@ -127,6 +127,18 @@ def _prepare_call(tc, *, force, run_id, session_id, user_message, controller, ro
     except Exception:
         pass
     arguments = dict(arguments)
+    # ── Model-leverede `_runtime_*` fjernes FØR de runtime-sættes (4/12-2026) ──
+    # Målt af external:claude på 47f150f29: modellen kunne sende
+    # `_runtime_trust_all`, `_runtime_trust_mode` og `_runtime_user_id` som
+    # almindelige værktøjsargumenter, og de overlevede uændret gennem denne
+    # funktion — fordi den kun TILFØJER nøglerne nedenfor. Læserne sidder på
+    # tværs af fladen (simple_tools.py:2436, simple_tools_web.py:459,
+    # stripe_tools.py:206, simple_tools_native.py ×6), så en model-sat
+    # `_runtime_trust_all` sprang godkendelsen over for ALLE dem. Rensningen
+    # hører her og ikke i den enkelte læser: dette er det ene sted hvor
+    # argumenterne går fra model til udførelse.
+    for _noegle in [k for k in arguments if str(k).startswith("_runtime_")]:
+        arguments.pop(_noegle, None)
     if session_id:
         arguments["_runtime_session_id"] = session_id
     if run_id:

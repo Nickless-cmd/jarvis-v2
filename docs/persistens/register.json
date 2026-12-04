@@ -226,6 +226,11 @@
       "beskrivelse": "Ghost Networks — spor af mønstre der holdt op med at være aktive.",
       "registreret": "2026-09-25"
     },
+    "governance_policy": {
+      "ejer": "core/services/governance_policy.py",
+      "beskrivelse": "Owner-controlled switches for the standing Nexus-intake / agent-integration policy.",
+      "registreret": "2026-12-04"
+    },
     "gut_outcome_event_ledger": {
       "ejer": "core/services/gut_engine.py",
       "beskrivelse": "Livstidstaeller for udfalds-EVENTS med samme definition som eventloggen (baade afgjorte og neutrale). Findes fordi total_predictions kun taeller afgjorte udfald, saa differencen mellem den og eventloggen ikke kunne bruges som antal ryddede raekker. Maalt 12/11-2026: en ny NEUTRAL haendelse fik differencen til at falde med én uden at nogen raekke kom tilbage.",
@@ -285,6 +290,41 @@
       "ejer": "core/services/monitor_streams.py",
       "beskrivelse": "Pinned monitors — Jarvis' equivalent of Claude Code's Monitor tool.",
       "registreret": "2026-09-20"
+    },
+    "nexus_event_lifecycle": {
+      "ejer": "core/services/nexus_events/subscriptions.py",
+      "beskrivelse": "Nexus MCP Events: append-only journal of subscription lifecycle (created, refreshed, unsubscribed, removed, expired). No secrets, no callback paths.",
+      "registreret": "2026-12-03"
+    },
+    "nexus_event_outbox": {
+      "ejer": "core/services/nexus_events/outbox.py",
+      "beskrivelse": "Nexus MCP Events: durable delivery outbox, one record per (event, subscription), with retry state and de-duplication key.",
+      "registreret": "2026-12-02"
+    },
+    "nexus_event_subscriptions": {
+      "ejer": "core/services/nexus_events/subscriptions.py",
+      "beskrivelse": "Nexus MCP Events: durable webhook subscriptions (owner, filter, callback, signing secret, expiry). Holds secrets, so the file is 0600.",
+      "registreret": "2026-12-02"
+    },
+    "nexus_events_control": {
+      "ejer": "core/services/nexus_events/control.py",
+      "beskrivelse": "Nexus MCP Events: owner pause switch for event delivery (paused flag, reason, history). Events stay queued while paused.",
+      "registreret": "2026-12-03"
+    },
+    "nexus_messages": {
+      "ejer": "core/services/nexus_inbox.py",
+      "beskrivelse": "Nexus inbox: index of messages an external principal posted to Jarvis' inbox (provenance, idempotency, processing status). Private (0600); the full text lives in ~/.jarvis-v2/nexus/inbox/<id>.md.",
+      "registreret": "2026-12-03"
+    },
+    "nexus_response_gate": {
+      "ejer": "core/services/nexus_response_gate.py",
+      "beskrivelse": "Nexus Response Completion Gate: persistent svarforpligtelse pr. ekstern opgaveanmodning (message_id, principal, thread, correlation, opgave, owner-session, arbejds- og svarstatus adskilt, audit). Private (0600). Overlever genstart, sessionsskift og delegation.",
+      "registreret": "2026-12-03"
+    },
+    "nexus_rooms": {
+      "ejer": "core/services/nexus_peer_rooms.py",
+      "beskrivelse": "Nexus fælles diskussionsrum: eksplicit medlemskab pr. principal, titel/emne og oprettelsesdato. Rum-beskeder ligger IKKE her — de lever i nexus_messages gennem nexus_peer_messaging._deliver_message.",
+      "registreret": "2026-12-03"
     },
     "observability_bridge_repair_briefs": {
       "ejer": "core/services/task_worker.py",
@@ -351,6 +391,11 @@
       "beskrivelse": "Behavioral decisions — closing the reflection→behavior loop.",
       "registreret": "2026-12-02"
     },
+    "repo_change_lease": {
+      "ejer": "core/services/repo_change_coordination.py",
+      "beskrivelse": "Skriveret til hovedrepoets arbejdstraee: hvem der muterer det lige nu (aktor, pid, hensigt, udloeb). Deles af jarvis-sessioner og runtime-agenter; eksterne CLI'er som Codex kender den ikke og DETEKTERES i stedet via tree_fingerprint. Private (0600).",
+      "dato": "2026-12-03"
+    },
     "responses.jsonl": {
       "ejer": "scripts/phase5_collect.py",
       "beskrivelse": "Fase 5 «Bor der nogen?» — indsamler.",
@@ -410,6 +455,11 @@
       "ejer": "core/services/self_wakeup.py",
       "beskrivelse": "Self-wakeup — Jarvis' equivalent of Claude Code's ScheduleWakeup.",
       "registreret": "2026-09-20"
+    },
+    "session_mandates": {
+      "ejer": "core/services/session_mandate.py",
+      "beskrivelse": "Mandater fra Bjørn der holder gennem flere ture — tidsbestemt (expires_at) eller bundet til en session. Læses ind i prompten hver tur.",
+      "registreret": "2026-12-03"
     },
     "session_wakeup_marks": {
       "ejer": "core/services/session_wakeup.py",
@@ -490,51 +540,6 @@
       "ejer": "core/services/visible_svar_dublet_taeller.py",
       "beskrivelse": "Observatør: hvor ofte en besked bærer nær-identisk gentaget tekst.",
       "registreret": "2026-12-02"
-    },
-    "nexus_event_subscriptions": {
-      "ejer": "core/services/nexus_events/subscriptions.py",
-      "beskrivelse": "Nexus MCP Events: durable webhook subscriptions (owner, filter, callback, signing secret, expiry). Holds secrets, so the file is 0600.",
-      "registreret": "2026-12-02"
-    },
-    "nexus_event_outbox": {
-      "ejer": "core/services/nexus_events/outbox.py",
-      "beskrivelse": "Nexus MCP Events: durable delivery outbox, one record per (event, subscription), with retry state and de-duplication key.",
-      "registreret": "2026-12-02"
-    },
-    "nexus_event_lifecycle": {
-      "ejer": "core/services/nexus_events/subscriptions.py",
-      "beskrivelse": "Nexus MCP Events: append-only journal of subscription lifecycle (created, refreshed, unsubscribed, removed, expired). No secrets, no callback paths.",
-      "registreret": "2026-12-03"
-    },
-    "nexus_events_control": {
-      "ejer": "core/services/nexus_events/control.py",
-      "beskrivelse": "Nexus MCP Events: owner pause switch for event delivery (paused flag, reason, history). Events stay queued while paused.",
-      "registreret": "2026-12-03"
-    },
-    "nexus_messages": {
-      "ejer": "core/services/nexus_inbox.py",
-      "beskrivelse": "Nexus inbox: index of messages an external principal posted to Jarvis' inbox (provenance, idempotency, processing status). Private (0600); the full text lives in ~/.jarvis-v2/nexus/inbox/<id>.md.",
-      "registreret": "2026-12-03"
-    },
-    "nexus_response_gate": {
-      "ejer": "core/services/nexus_response_gate.py",
-      "beskrivelse": "Nexus Response Completion Gate: persistent svarforpligtelse pr. ekstern opgaveanmodning (message_id, principal, thread, correlation, opgave, owner-session, arbejds- og svarstatus adskilt, audit). Private (0600). Overlever genstart, sessionsskift og delegation.",
-      "registreret": "2026-12-03"
-    },
-    "nexus_rooms": {
-      "ejer": "core/services/nexus_peer_rooms.py",
-      "beskrivelse": "Nexus fælles diskussionsrum: eksplicit medlemskab pr. principal, titel/emne og oprettelsesdato. Rum-beskeder ligger IKKE her — de lever i nexus_messages gennem nexus_peer_messaging._deliver_message.",
-      "registreret": "2026-12-03"
-    },
-    "repo_change_lease": {
-      "ejer": "core/services/repo_change_coordination.py",
-      "beskrivelse": "Skriveret til hovedrepoets arbejdstraee: hvem der muterer det lige nu (aktor, pid, hensigt, udloeb). Deles af jarvis-sessioner og runtime-agenter; eksterne CLI'er som Codex kender den ikke og DETEKTERES i stedet via tree_fingerprint. Private (0600).",
-      "dato": "2026-12-03"
-    },
-    "session_mandates": {
-      "ejer": "core/services/session_mandate.py",
-      "beskrivelse": "Mandater fra Bjørn der holder gennem flere ture — tidsbestemt (expires_at) eller bundet til en session. Læses ind i prompten hver tur.",
-      "registreret": "2026-12-03"
     }
   }
 }

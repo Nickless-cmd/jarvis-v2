@@ -337,12 +337,141 @@ def _ventende_vaekning_ids() -> set[str] | None:
         return None
 
 
+def content_hash(title: str, prompt: str) -> str:
+    import hashlib
+    return hashlib.sha256(
+        f"{str(title or '').strip()}\x00{str(prompt or '').strip()}".encode("utf-8")).hexdigest()
+
+
+MANDATE_CAPABILITY = "side_task.run"
+
+
+def dispatch_gate(record: dict[str, Any], *, now: float | None = None) -> tuple[bool, str]:
+    """May this task start a run / agent / tool call / wake? Re-verified on EVERY call.
+
+    Tasks without ``mandate_required`` keep the old contract. A task with it
+    needs an authorization that (1) is bound to the CURRENT content hash —
+    an edited payload inherits nothing — and (2) for ``mandate`` kind still
+    verifies against the mandate store right now (revoked/expired/forged
+    mandates fail). Registration, priority, claimant, earlier hand-over or a
+    review are never an authorization.
+    """
+    if not record.get("mandate_required"):
+        return True, ""
+    auth = record.get("authorization")
+    if not isinstance(auth, dict) or not auth:
+        return False, "awaiting_mandate: ingen autorisation — kræver ejer-mandat eller owner-accept"
+    if str(auth.get("content_hash") or "") != content_hash(record.get("title"), record.get("prompt")):
+        return False, "payload ændret efter autorisation — revalidering kræves"
+    kind = str(auth.get("kind") or "")
+    if kind == "owner_accept":
+        if not str(auth.get("accepted_by") or "").strip():
+            return False, "owner-accept uden beslutningstager"
+        return True, ""
+    if kind == "mandate":
+        from core.services import session_mandate
+
+        ok, why = session_mandate.verify_coverage(
+            str(auth.get("mandate_id") or ""), MANDATE_CAPABILITY,
+            session_id=str(auth.get("session_id") or ""), now=now)
+        return (True, "") if ok else (False, f"mandat ugyldigt: {why}")
+    return False, f"ukendt autorisationstype {kind!r}"
+
+
+def _authorize(side_task_id: str, auth: dict[str, Any]) -> dict[str, Any]:
+    with med_laas(_STATE_KEY):
+        items = _load_all()
+        found = next((r for r in items if r.get("side_task_id") == side_task_id), None)
+        if found is None:
+            return {"status": "error", "error": f"unknown side_task_id {side_task_id}"}
+        if str(found.get("status") or "") in _TERMINALE:
+            return {"status": "error", "error": "opgaven er allerede lukket"}
+        if not found.get("mandate_required"):
+            return {"status": "error", "error": "opgaven kræver ikke autorisation"}
+        auth = {**auth, "content_hash": content_hash(found.get("title"), found.get("prompt")),
+                "authorized_at": datetime.now(UTC).isoformat()}
+        found["authorization"] = auth
+        history = list(found.get("authorization_history") or [])
+        history.append(auth)
+        found["authorization_history"] = history[-20:]
+        found["updated_at"] = auth["authorized_at"]
+        _save_all(items)
+    return {"status": "ok", "side_task_id": side_task_id, "authorization": auth}
+
+
+def authorize_by_mandate(side_task_id: str, *, mandate_id: str, session_id: str = "",
+                         actor: str = "jarvis") -> dict[str, Any]:
+    """Jarvis plans within an existing covering mandate. Verified before it is written."""
+    from core.services import session_mandate
+
+    ok, why = session_mandate.verify_coverage(mandate_id, MANDATE_CAPABILITY, session_id=session_id)
+    if not ok:
+        return {"status": "error", "code": "MANDATE_INVALID", "error": why}
+    return _authorize(side_task_id, {"kind": "mandate", "mandate_id": str(mandate_id),
+                                     "session_id": str(session_id or ""), "decided_by": str(actor)})
+
+
+def authorize_by_owner(side_task_id: str, *, accepted_by: str, role: str) -> dict[str, Any]:
+    """Explicit owner accept of the concrete execution. Needs the verified owner role."""
+    from core.services.nexus_collaboration import er_verificeret_ejer
+
+    if not er_verificeret_ejer(role, accepted_by):
+        return {"status": "error", "code": "NOT_OWNER", "error": "owner-accept kræver verificeret ejer"}
+    return _authorize(side_task_id, {"kind": "owner_accept", "accepted_by": str(accepted_by),
+                                     "decided_by": str(accepted_by)})
+
+
+def accept_handover(side_task_id: str, *, accepted_by: str, approved_hash: str,
+                    title: str, prompt: str, handover_key: str = "") -> dict[str, Any]:
+    """The owner approved an exact proposal version and handed it over: that is an explicit
+    owner accept for the intake task — but only if the task still carries exactly that content."""
+    rec = get(side_task_id)
+    if rec is None or not rec.get("mandate_required"):
+        return {"status": "error", "error": "ingen intake-opgave"}
+    if rec.get("content_hash") != content_hash(title, prompt):
+        return {"status": "error", "error": "intake-opgaven har et andet indhold end den godkendte version"}
+    if not str(accepted_by or "").strip():
+        return {"status": "error", "error": "ingen godkender"}
+    out = _authorize(side_task_id, {"kind": "owner_accept", "accepted_by": str(accepted_by),
+                                    "decided_by": str(accepted_by), "approved_hash": str(approved_hash)})
+    if out.get("status") == "ok":
+        with med_laas(_STATE_KEY):
+            items = _load_all()
+            found = next((r for r in items if r.get("side_task_id") == side_task_id), None)
+            if found is not None:
+                found["autonomy_mode"] = "inspect"  # same as the pre-existing hand-over contract
+                if handover_key:
+                    # proposal->task lineage of the approved version; `finding_key` stays the
+                    # intake key so a replay of the same payload still deduplicates.
+                    found["handover_key"] = str(handover_key)[:240]
+                _save_all(items)
+        out["side_task_id"] = side_task_id
+    return out
+
+
+def governance_state(record: dict[str, Any]) -> str:
+    """received/registered/authorized/activated/executed — kept distinct (reviewed/integrated
+    live on the agent assignment, not on the task)."""
+    status = str(record.get("status") or "pending")
+    if status in {"completed"}:
+        return "executed"
+    if status in {"activated", "running"}:
+        return "activated"
+    if status in _TERMINALE:
+        return "closed"
+    ok, _ = dispatch_gate(record)
+    if record.get("mandate_required") and not ok:
+        return "awaiting_mandate"
+    return "authorized" if record.get("mandate_required") else "registered"
+
+
 def flag(*, title: str, prompt: str, tldr: str = "", session_id: str | None = None,
          finding_key: str = "", source_run_id: str = "", evidence: str = "",
          not_before: str = "", autonomy_mode: str = "none",
          max_minutes: int = 20, max_tool_calls: int = 12,
          owner_user_id: str = "", origin_session_id: str | None = None,
-         parent_run_id: str = "", parent_id: str = "") -> dict[str, Any]:
+         parent_run_id: str = "", parent_id: str = "",
+         intake: dict[str, Any] | None = None) -> dict[str, Any]:
     """Rejs et flag. `not_before` (16/10-2026) gør det til en TIDSINDSTILLET
     opgave: den står åben og synlig, men må ikke tages op før tidspunktet."""
     title = (title or "").strip()
@@ -438,6 +567,14 @@ def flag(*, title: str, prompt: str, tldr: str = "", session_id: str | None = No
         }
         if parent:
             record["parent_id"] = parent
+        if intake:
+            # Intake is DATA, never mandate: the task is registered but may not
+            # start until `dispatch_gate` sees a verified authorization.
+            record["intake"] = dict(intake)
+            record["mandate_required"] = True
+            record["content_hash"] = content_hash(title, prompt)
+            record["priority"] = str(intake.get("priority") or "normal")
+            record["autonomy_mode"] = "none"
         if key:
             record["finding_key"] = key
         if source_run_id:
@@ -630,6 +767,8 @@ def claim_autonomous(*, worker_id: str, lease_minutes: int = 30,
                 continue
             retry_at = _iso(item.get("autonomy_retry_after"))
             if retry_at is not None and retry_at > moment:
+                continue
+            if not dispatch_gate(item, now=moment.timestamp())[0]:
                 continue
             status = str(item.get("status") or "")
             if status in {"pending", "queued"}:
@@ -1238,6 +1377,10 @@ def resolve(side_task_id: str, *, decision: str,
         if found is None:
             return {"status": "error", "error": f"unknown side_task_id {side_task_id}"}
         old = str(found.get("status") or "pending")
+        if decision in {"queued", "activated", "running"}:
+            gate_ok, gate_why = dispatch_gate(found)
+            if not gate_ok:
+                return {"status": "error", "code": "AWAITING_MANDATE", "error": gate_why}
         transition_error = validate_transition(old, decision, reason=reason)
         if transition_error:
             return {"status": "error", "error": transition_error}

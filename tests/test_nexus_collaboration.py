@@ -117,16 +117,24 @@ def test_ekstern_principal_kan_ikke_omgaa_gatewayen_via_de_gamle_central_read_to
 # ---------------------------------------------------------------------------
 
 
-def test_forslag_opretter_ingen_opgave(butik, mandat) -> None:
-    """Submitting must not create a side task or start anything."""
+def test_forslag_opretter_ingen_koerbar_opgave(butik, mandat) -> None:
+    """Submitting registers (intake policy, side-4818f75209) but starts NOTHING.
+
+    Changed from «creates no task»: the owner-approved policy registers the task
+    automatically. The invariant that remains is that registration is not
+    authorization — the task is `mandate_required` and cannot be claimed.
+    """
     from core.services import side_tasks
 
-    foer = len(side_tasks.list_open())
+    foer = {t["side_task_id"] for t in side_tasks.list_open()}
     svar = nx.submit_proposal(mandat, title="Undersøg X", prompt="Læs og rapportér")
     assert svar["status"] == "ok"
     assert svar["proposal"]["status"] == "pending"
-    assert svar["proposal"]["side_task_id"] == ""
-    assert len(side_tasks.list_open()) == foer
+    assert svar["proposal"]["side_task_id"] == ""          # not handed over
+    ny = [t for t in side_tasks.list_open() if t["side_task_id"] not in foer]
+    assert len(ny) == 1 and ny[0]["mandate_required"] is True
+    assert svar["receipt"]["authorized"] is False and svar["receipt"]["activated"] is False
+    assert side_tasks.dispatch_gate(ny[0])[0] is False
 
 
 def test_forslag_uden_mandat_afvises(butik) -> None:
@@ -609,9 +617,11 @@ def test_idempotens_noeglen_baerer_den_godkendte_version(butik, mandat) -> None:
     assert svar["status"] == "ok"
 
     record = side_tasks.verify_side_task(svar["side_task_id"])["record"]
-    noegle = str(record.get("finding_key") or "")
+    noegle = str(record.get("handover_key") or record.get("finding_key") or "")
     assert godkendt_hash[:16] in noegle, f"noeglen baerer ikke versionen: {noegle!r}"
-    assert f"nexus:{forslag['proposal_id']}" in noegle
+    # Intake keeps `finding_key` for replay dedup; the approved-version lineage is `handover_key`.
+    hk = str(record.get("handover_key") or noegle)
+    assert godkendt_hash[:16] in hk and f"nexus:{forslag['proposal_id']}" in hk
 
 
 def test_task_status_er_begraenset_til_egne_forslag(butik, mandat, monkeypatch) -> None:
@@ -643,7 +653,8 @@ def test_task_status_er_begraenset_til_egne_forslag(butik, mandat, monkeypatch) 
     ny = nx.submit_proposal(m_til, title="Ikke overdraget", prompt="P")["proposal"]
     uoverdraget = nx.task_status(m_til, ny["proposal_id"])
     assert uoverdraget["status"] == "ok"
-    assert uoverdraget["side_task_id"] == ""
+    assert uoverdraget["side_task_id"]                      # registered by intake ...
+    assert uoverdraget["governance_state"] == "awaiting_mandate"   # ... but not authorized
     assert uoverdraget["task"] is None
 
 

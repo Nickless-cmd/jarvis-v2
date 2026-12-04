@@ -1,0 +1,174 @@
+"""Standing policy: Jarvis approves NORMAL integration of his own agents' work (side-4818f75209).
+
+This is a *decision* layer on top of the existing gate, not a second gate. It
+reuses `request_integration` (approval bound to the exact diff), `execute_approved`
+(single-use consume, DIFF_CHANGED/HEAD_MOVED, merge-tree conflict detection,
+integrate/<asg> branch) and the reference-transaction gate. What it adds is who
+may decide `kind=integration` and under which evidence:
+
+* policy switch on (`governance_policy`, emergency stop turns it off)
+* a verified OWNER mandate that covers ``agent_integration:<repo>`` (or ``:*``),
+  re-verified now — revoked/expired/forged mandates fail
+* the builder agent was started by Jarvis (parent_agent_id == jarvis)
+* the worktree diff is STILL the one in the approval (wrong revision refused)
+* an explicit positive review of exactly this diff by an INDEPENDENT reviewer
+  (different agent and assignment, role ``reviewer``) — absence, blocked,
+  insufficient_evidence, changes_requested, rejected never count
+* tests run by the RUNTIME in the worktree are green (a caller-supplied claim
+  is not evidence)
+* no deletions, no protected path (deploy/release/CI/secrets/mandate/policy/hooks)
+* no other integration for the repo in flight (enforced atomically in the store)
+
+Anything else stays with the human approval path, unchanged. The decision is
+recorded as ``decided_by = policy:standing-integration:<mandate_id>``, never as
+the owner, with the evidence in the audit trail. Deployment is not touched.
+"""
+from __future__ import annotations
+
+import logging
+import re
+import subprocess
+import uuid
+from typing import Any
+
+from core.runtime import db_agent_approvals as appr
+from core.runtime.db_agent_contract import ContractError, _conn, _now_iso
+from core.services import governance_policy, session_mandate
+from core.services import agent_integration as ai
+
+logger = logging.getLogger(__name__)
+
+POSITIVE = "approved"
+VERDICTS = frozenset({"approved", "changes_requested", "rejected", "blocked", "insufficient_evidence"})
+TEST_TIMEOUT_S = 900
+
+#: Paths whose change is never "normal integration": they carry deployment,
+#: release, CI, secrets, mandate/policy or branch-policy authority.
+PROTECTED = re.compile(
+    r"(^|/)(\.github/|\.githooks/|hooks/|deploy[^/]*|release[^/]*|\.env[^/]*|[^/]*secret[^/]*|"
+    r"[^/]*credential[^/]*|session_mandate\.py|governance_policy\.py|agent_integration_policy\.py|"
+    r"integration_authorization\.py|db_agent_approvals\.py|agent_integration\.py|"
+    r"install_git_hooks\.py|commit_with_attribution\.py|\.commit-attribution-baseline)",
+    re.IGNORECASE)
+
+
+def capability(repo: str) -> str:
+    return f"agent_integration:{repo}"
+
+
+def _refuse(code: str, why: str, **extra: Any) -> dict[str, Any]:
+    return {"status": "refused", "code": code, "error": why, "needs_owner": True, **extra}
+
+
+def record_review(*, owner_user_id: str, builder_assignment_id: str, reviewer_assignment_id: str,
+                  verdict: str, notes: str = "") -> dict[str, Any]:
+    """Record a reviewer's verdict bound to the builder's CURRENT diff hash (computed here, not claimed)."""
+    verdict = str(verdict or "").strip().lower()
+    if verdict not in VERDICTS:
+        return {"status": "error", "code": "INVALID", "error": f"verdict skal være en af {sorted(VERDICTS)}"}
+    try:
+        wt = ai._retained_worktree(owner_user_id, builder_assignment_id)
+        diff_hash = ai._snapshot(wt)["diff_sha256"]
+    except Exception as exc:  # returneres som fejl til kalderen
+        return {"status": "error", "code": "NO_WORKTREE", "error": str(exc)[:200]}
+    conn = _conn()
+    b = conn.execute("SELECT agent_id, owner_user_id FROM agent_assignments WHERE assignment_id=?",
+                     (builder_assignment_id,)).fetchone()
+    r = conn.execute("SELECT a.agent_id, a.status, a.owner_user_id, a.parent_agent_id, g.role FROM agent_assignments a "
+                     "LEFT JOIN agent_registry g ON g.agent_id=a.agent_id WHERE a.assignment_id=?",
+                     (reviewer_assignment_id,)).fetchone()
+    if b is None or r is None or r["owner_user_id"] != owner_user_id:
+        return {"status": "error", "code": "INVALID_SCOPE", "error": "ukendt builder- eller reviewer-assignment"}
+    if reviewer_assignment_id == builder_assignment_id or r["agent_id"] == b["agent_id"]:
+        return {"status": "error", "code": "SELF_REVIEW",
+                "error": "en builder kan ikke være sin egen reviewer"}
+    if str(r["role"] or "") != "reviewer" or r["parent_agent_id"] != appr.PARENT:
+        return {"status": "error", "code": "NOT_INDEPENDENT_REVIEWER",
+                "error": "reviewer skal være en reviewer-agent startet af Jarvis"}
+    if r["status"] != "completed":
+        return {"status": "error", "code": "REVIEW_NOT_DONE", "error": f"reviewen er {r['status']}"}
+    rid = f"rev-{uuid.uuid4().hex[:14]}"
+    conn.execute("INSERT INTO agent_integration_reviews VALUES (?,?,?,?,?,?,?)",
+                 (rid, builder_assignment_id, reviewer_assignment_id, diff_hash, verdict,
+                  str(notes or "")[:500], _now_iso()))
+    conn.commit()
+    return {"status": "ok", "review_id": rid, "diff_sha256": diff_hash, "verdict": verdict}
+
+
+def _review_ok(builder_assignment_id: str, diff_hash: str) -> tuple[bool, str, str]:
+    """Latest verdict for THIS diff must be explicitly positive. A later non-positive one overrides."""
+    row = _conn().execute(
+        "SELECT review_id, verdict FROM agent_integration_reviews WHERE builder_assignment_id=? AND diff_sha256=? "
+        "ORDER BY created_at DESC, rowid DESC LIMIT 1", (builder_assignment_id, diff_hash)).fetchone()
+    if row is None:
+        return False, "", "ingen review af denne revision"
+    if row["verdict"] != POSITIVE:
+        return False, row["review_id"], f"seneste review er «{row['verdict']}», ikke approved"
+    return True, row["review_id"], ""
+
+
+def _run_tests(argv: list[str], cwd: str) -> tuple[bool, str]:
+    if not argv or not all(isinstance(a, str) and a for a in argv):
+        return False, "ingen testkommando — tests er påkrævet"
+    try:
+        p = subprocess.run(argv, cwd=cwd, capture_output=True, text=True, timeout=TEST_TIMEOUT_S)
+    except (OSError, subprocess.TimeoutExpired) as exc:  # returneres som fejl til kalderen
+        return False, f"tests kunne ikke køres: {type(exc).__name__}"
+    tail = (p.stdout or p.stderr or "").strip().splitlines()[-1:] or [""]
+    return p.returncode == 0, f"exit={p.returncode} {tail[0][:120]}"
+
+
+def decide_integration(*, approval_id: str, mandate_id: str, test_argv: list[str],
+                       session_id: str = "") -> dict[str, Any]:
+    """Jarvis' standing-policy decision on one integration approval; executes it when approved.
+
+    Returns ``status: refused`` with ``needs_owner: True`` for every unmet
+    condition — the approval stays pending for the human path.
+    """
+    if not governance_policy.policy_integration_enabled():
+        return _refuse("POLICY_OFF", "politik-integration er slået fra (nødstop eller owner-beslutning)")
+    r = appr.get(approval_id=str(approval_id or ""))
+    if r is None or r.get("kind") != "integration":
+        return _refuse("NOT_INTEGRATION", "ukendt approval eller ikke en integration")
+    if r.get("parent_agent_id") != appr.PARENT:
+        return _refuse("NOT_JARVIS_AGENT", "agenten blev ikke startet af Jarvis")
+    import json
+    args = json.loads(r["arguments_json"])
+    repo = str(args.get("repo") or "")
+    ok, why = session_mandate.verify_coverage(mandate_id, capability(repo), session_id=session_id)
+    if not ok:
+        return _refuse("MANDATE_INVALID", why)
+    files = list(args.get("files_preview") or [])
+    if int(args.get("files") or 0) != len(files):
+        return _refuse("INCOMPLETE_FILE_LIST", "filoversigten er afkortet — kan ikke verificere scope")
+    bad = [f for f in files if f.split(" ", 1)[0].upper().startswith("D")
+           or PROTECTED.search(f.split(" ", 1)[-1].replace("\\", "/"))]
+    if bad:
+        return _refuse("PROTECTED_OR_DESTRUCTIVE", "sletning eller beskyttet sti kræver ejerens godkendelse",
+                       paths=bad[:10])
+    try:
+        wt = ai._retained_worktree(r["owner_user_id"], r["assignment_id"])
+        now = ai._snapshot(wt)
+    except Exception as exc:  # returneres som fejl til kalderen
+        return _refuse("NO_WORKTREE", str(exc)[:200])
+    if now["diff_sha256"] != args.get("diff_sha256"):
+        return _refuse("DIFF_CHANGED", "arbejdet er ændret siden anmodningen — anmod igen")
+    if ai.g.resolve_commit(wt["repo_path"], args["target_ref"]) != args["target_commit"]:
+        return _refuse("HEAD_MOVED", "target-ref er flyttet siden anmodningen — anmod igen")
+    rev_ok, review_id, rev_why = _review_ok(r["assignment_id"], now["diff_sha256"])
+    if not rev_ok:
+        return _refuse("REVIEW_MISSING_OR_NEGATIVE", rev_why)
+    t_ok, t_info = _run_tests(list(test_argv or []), wt["path"])
+    if not t_ok:
+        return _refuse("TESTS_NOT_GREEN", t_info)
+    evidence = (f"mandate={mandate_id} review={review_id} diff={now['diff_sha256'][:12]} "
+                f"tests[{t_info}] repo={repo}")
+    try:
+        decided = appr.decide_by_policy(approval_id=approval_id, digest=r["args_digest"],
+                                        policy=f"standing-integration:{mandate_id}", evidence=evidence)
+    except ContractError as exc:  # policy-afvisning returneres til kalderen
+        return _refuse(exc.code, exc.detail)
+    result = ai.execute_approved(decided)
+    return {"status": "ok", "decided_by": decided.get("decided_by"), "evidence": evidence,
+            "integration": {k: result.get(k) for k in ("status", "integrate_branch", "commit", "summary",
+                                                       "error_code", "conflicts")}}

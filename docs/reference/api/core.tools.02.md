@@ -34,10 +34,10 @@ _I code mode genstarter Jarvis kun sig selv via `restart_self(defer_until_idle=t
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| function | `er_jarvis_genstart` | `(command)` | Genstarter, stopper eller dræber kommandoen jarvis-api/jarvis-runtime? | [src](../../../core/tools/genstart_vagt.py#L53) |
-| function | `_i_code_mode` | `()` | — | [src](../../../core/tools/genstart_vagt.py#L59) |
-| function | `_ejer_godkendt` | `()` | — | [src](../../../core/tools/genstart_vagt.py#L64) |
-| function | `afvisning` | `(name, arguments)` | Svaret på et genstartskald der ikke er udskudt — eller None: kør videre. | [src](../../../core/tools/genstart_vagt.py#L69) |
+| function | `er_jarvis_genstart` | `(command)` | Genstarter, stopper eller dræber kommandoen jarvis-api/jarvis-runtime? | [src](../../../core/tools/genstart_vagt.py#L66) |
+| function | `_i_code_mode` | `()` | — | [src](../../../core/tools/genstart_vagt.py#L72) |
+| function | `_ejer_godkendt` | `()` | — | [src](../../../core/tools/genstart_vagt.py#L77) |
+| function | `afvisning` | `(name, arguments)` | Svaret på et genstartskald der ikke er udskudt — eller None: kør videre. | [src](../../../core/tools/genstart_vagt.py#L82) |
 
 ## `core/tools/geolocation_tools.py`
 _Native geolocation-tools til Jarvis — geocode, reverse-geocode, routing,_

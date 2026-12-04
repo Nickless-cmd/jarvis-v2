@@ -1013,7 +1013,8 @@ export function ChatFlowPresentation({
             {foldWork.length > 0 && detailsMounted ? (
               <div className="chat-flow-work-details raekkevisning">
                 <Arbejdsforloeb blocks={foldWork} streaming={streaming}
-                  rundeEtiketter={rundeEtiketter} beskedId={beskedId} config={config} />
+                  rundeEtiketter={rundeEtiketter} beskedId={beskedId} config={config}
+                  aktivLinje={arbejdeAabent} workingStep={workingStep} />
               </div>
             ) : null}
             </div>

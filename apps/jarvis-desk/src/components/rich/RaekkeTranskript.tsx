@@ -631,10 +631,23 @@ function sammeRuntime(a?: RundeTilstand, b?: RundeTilstand): boolean {
 }
 
 /** Shared round-line view inside a turn's work fold. */
-export function Arbejdsforloeb({ blocks, streaming, hale = streaming, config, beskedId, rundeEtiketter = {}, tankeResumeer = {} }: {
+export function Arbejdsforloeb({ blocks, streaming, hale = streaming, config, beskedId, rundeEtiketter = {}, tankeResumeer = {}, aktivLinje = true, workingStep }: {
   blocks: ContentBlock[]; streaming: boolean; hale?: boolean; config?: ApiConfig; beskedId?: string
   rundeEtiketter?: Record<string, string>
   tankeResumeer?: Record<string, string>
+  /** Ejer denne visning den aktive rundelinje?
+   *
+   *  Chat mode har SIN EGEN rundelinje under turhovedet (`chat-flow-round`,
+   *  `ChatFlowPresentation.tsx`). Naar den staar, er foldens sidste runde
+   *  HISTORIK — men den meldte sig ogsaa som aktiv, og saa stod der to linjer
+   *  med hver sin titel: den ydre med working steppet, foldens med «Tænker»
+   *  (den faar ikke steppet, fordi den ikke kender runden). Det er den
+   *  dobbelthed Bjørn saa 4/12-2026. Reglen er derfor: praecis ÉN visning
+   *  ejer aktiviteten, og kalderen afgoer hvilken. */
+  aktivLinje?: boolean
+  /** Working steppet hoerer til den linje der ER aktiv — ogsaa naar den ligger
+   *  her og ikke i den ydre linje. */
+  workingStep?: string | null
 }) {
   const labels = { ...etiketterFraBlokke(blocks), ...rundeEtiketter }
   // Serverens resumeer supplerer de udledte — samme moenster som `rundeEtiketter`.
@@ -653,8 +666,10 @@ export function Arbejdsforloeb({ blocks, streaming, hale = streaming, config, be
     if (section.slags === 'syntese') return <Syntese key={section.noegle ?? `s${index}`} tekst={section.tekst} streaming={streaming} hale={hale} blokId={section.noegle} />
     if (section.slags === 'enkelt') return <Element key={`e${index}`} e={section.element}
       streaming={streaming} hale={hale} config={config} beskedId={beskedId} />
+    const erAktiv = aktivLinje && index === sections.length - 1
     return <Arbejdsrunde key={noegleForRunde(section.elementer) ?? index}
-      elementer={section.elementer} streaming={streaming} hale={hale} sidste={index === sections.length - 1}
+      elementer={section.elementer} streaming={streaming} hale={hale} sidste={erAktiv}
+      workingStep={erAktiv ? workingStep : undefined}
       config={config} beskedId={beskedId} etiket={etiketFor(section.elementer, labels)} />
   })}</>
 }
@@ -803,9 +818,6 @@ function RaekkeTranskriptImpl({
   for (let i = 0; i < sektioner.length; i++) {
     if (sektioner[i]?.slags === 'runde') sidsteRundeIndex = i
   }
-  const aktivRundeIndex = streaming
-    ? sidsteRundeIndex
-    : -1
   // Den aktive runde efter foldet. Bjørn 27/11-2026: «runderne og den aktive
   // runde linje skal forsætte udenfor foldet» — også den der kører lige nu.
   // Den skal have samme levende markering som den aktive runde inde i folden,
@@ -815,6 +827,22 @@ function RaekkeTranskriptImpl({
     if (svarSektioner[i]?.slags === 'runde') sidsteSvarRundeIndex = i
   }
   const aktivSvarRundeIndex = streaming ? sidsteSvarRundeIndex : -1
+  // ── PRÆCIS ÉN AKTIV RUNDELINJE (rettet 4/12-2026) ────────────────────────
+  //
+  // De to markeringer var UAFHÆNGIGE: én for den sidste runde i folden, én for
+  // den sidste runde efter svaret. Begge er sande når `streaming` er sand, og så
+  // snart en runde findes på BEGGE sider af skillelinjen, stod der to linjer der
+  // hver meldte sig som turens ansigt — med hvert sit ur (Bjørn 4/12-2026: «den
+  // aktive runde linje i bunden opstår 2 gange og det sker random»). Det var
+  // «random» fordi grænsen mellem folden og svaret flytter sig, når der lander
+  // en tekstblok mellem to kald.
+  //
+  // Turen har ét ansigt. Den SENESTE runde i dokumentrækkefølgen ejer det:
+  // `svarSektioner` står under `sektioner`, så findes der en runde efter
+  // skillelinjen, viger foldens — ellers ville begge lyse samtidig.
+  const aktivRundeIndex = streaming && sidsteSvarRundeIndex < 0
+    ? sidsteRundeIndex
+    : -1
   // Familien pr. kald — SAMME kilde som kroppene (`postFor`), så turens
   // hoved og rækkerne aldrig kan fortælle to forskellige historier.
   const familier = arbejdeTilHoved.flatMap((e) =>

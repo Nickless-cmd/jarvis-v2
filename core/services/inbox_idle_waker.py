@@ -391,13 +391,11 @@ def _maal_session(post: dict[str, Any]) -> str:
     # til ejerens app-samtale — rigtigt i dag, men et gæt hvis han har flere.
     if not record_session:
         record_session = str(post.get("session_id") or "").strip()
-    # EN EKSTERN PRINCIPAL HAR ET HJEM (3/12-2026). Uden dette led giver
-    # `allow_guess=False` nedenfor tom streng for hver nexus-post, og `_vaek`
-    # logger «har ingen samtale at vække i — venter» i det uendelige. Adressen
-    # er den faste fælles samtale, ikke et gæt på Bjørns aktive: et gæt ville
-    # lægge en ekstern besked midt i en tråd han sidder i.
-    if not record_session and str(post.get("kildetype") or "") in _EKSTERNE_PEER_KILDER:
-        record_session = _peer_vaek_session()
+    # NEXUS HAR INTET EGET HJEM MERE (4/12-2026). Her blev den faste fælles
+    # samtale `chat-nexus-peer` oprettet on-demand — en NY chat, og kravet til
+    # inbox-rutinen er netop ingen nye chats. Nexus-poster behandles nu samlet af
+    # `nexus_inbox_routine`, som kun bruger en EKSISTERENDE, verificeret
+    # owner-session; findes ingen, bliver beskeden i kø.
     return pick_wakeup_run_target(
         channel="app",
         record_session=record_session,
@@ -458,12 +456,19 @@ def _start_run(
     tool_scope: str = "",
     kilde_id: str = "",
     kildetype: str = "",
+    ekstra_kilde_ids: tuple[str, ...] = (),
+    afregn: Any = None,
 ) -> bool | None:
     """Start det autonome run i den samtale posten hører til. Adskilt, så
     testen kan bytte den ud ét sted.
 
     `session_id` er PÅKRÆVET: et run uden en samtale ville falde tilbage til
     `auto-{origin}-{dato}` — den silo vækkeren netop ikke må skabe.
+
+    `ekstra_kilde_ids`/`afregn` (4/12-2026, nexus-inbox-rutinen): en SAMLET
+    behandling binder flere poster til ét run, og afregner dem med sin egen
+    `afregn(outcome=, visible_run_id=, error=)` — runnets afslutning er ikke
+    bevis for at hver besked er behandlet. Uden `afregn` er adfærden uændret.
 
     `kilde_id`/`kildetype` er postens adresse. De bruges KUN til afregningen:
     når runnet er terminalt, kvitteres posten automatisk (12/11-2026), så en
@@ -527,13 +532,13 @@ def _start_run(
             intet run-id, og et tidsvindue paa 120 s rammer ogsaa runs posten
             ikke startede. Bindingen er det eneste sted koblingen findes.
             """
-            if str(kilde_id or "").strip():
+            for bind_kid in [k for k in (kilde_id, *ekstra_kilde_ids) if str(k or "").strip()]:
                 try:
                     from core.runtime import db_inbox
 
                     db_inbox.noter_leveret_til_run(
                         bruger_id=str(user_id or ""),
-                        kilde_id=str(kilde_id),
+                        kilde_id=str(bind_kid),
                         run_id=str(visible_run_id or ""),
                         session_id=str(session_id or ""),
                     )
@@ -542,7 +547,7 @@ def _start_run(
                     # skal kunne maales i loggen i stedet for at vaere usynligt.
                     logger.warning(
                         "inbox_idle_waker: kunne ikke binde posten %s til run: %s",
-                        kilde_id, exc,
+                        bind_kid, exc,
                     )
             try:
                 from core.runtime import db_routines
@@ -610,7 +615,7 @@ def _start_run(
                 started_callback=_bind_start,
                 # AFREGNINGEN (12/11-2026): posten kvitteres når runnet er
                 # terminalt — færdig, fejlet eller pauset. Se `_afregn_post`.
-                completion_callback=_afregn_post,
+                completion_callback=afregn or _afregn_post,
                 # BUDGETTET (11/11-2026). Kilden satte et loft da den bookede
                 # vækningen; uden at føre det videre kører runnet uden grænse.
                 # `0` betyder «intet loft» og sendes derfor kun videre når
@@ -742,14 +747,27 @@ def vaek_paa_aabne_poster(*, bruger_id: str) -> dict[str, Any]:
         nexus_attention.afslut_forpligtelsesfrie()
     except Exception as exc:  # noqa: BLE001
         logger.warning("inbox_idle_waker: kunne ikke afslutte forpligtelsesfrie poster: %s", exc)
+    # NEXUS-VEJEN (4/12-2026): den event-drevne og den periodiske sti deler
+    # `nexus_inbox_routine.behandl_ventende` — samme dedup, claim, cooldown og
+    # idle-/aktiv-port. Nexus-poster hører derfor ikke til i per-post-loopet.
+    nexus_res: dict[str, Any] | None = None
     try:
-        poster = kandidater(bruger_id)
+        from core.services import nexus_inbox_routine
+
+        nexus_res = nexus_inbox_routine.behandl_ventende(
+            bruger_id=bruger_id, kilde="event")
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("inbox_idle_waker: nexus-rutinen fejlede: %s", exc)
+    try:
+        poster = [p for p in kandidater(bruger_id)
+                  if str(p.get("kildetype") or "") not in _EKSTERNE_PEER_KILDER]
     except Exception as exc:  # noqa: BLE001
         logger.warning("inbox_idle_waker: kunne ikke laese kandidater: %s", exc)
         return {"status": "ok", "vaekket": 0, "aarsag": "laesefejl"}
 
     if not poster:
-        return {"status": "ok", "vaekket": 0, "aarsag": "ingen_kandidater"}
+        return {"status": "ok", "vaekket": 0, "aarsag": "ingen_kandidater",
+                **({"nexus": nexus_res} if nexus_res else {})}
 
     if _noget_koerer():
         return {"status": "ok", "vaekket": 0, "aarsag": "aktivt_run"}

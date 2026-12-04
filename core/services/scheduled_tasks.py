@@ -526,6 +526,15 @@ def _poller_loop() -> None:
                 bruger_id=bruger_for_workspace(current_workspace_name() or "bjorn"))
         except Exception as exc:
             logger.debug("scheduled_tasks: inbox-vaekker fejlede: %s", exc)
+        # NEXUS-INDBAKKE, FIRE DAGLIGE KONTROLLER (side-7b1253fb8d). Fallback til
+        # den event-drevne vækning ovenfor; registrerer uden modelaktivering og
+        # behandler kun i en eksisterende owner-session efter inaktivitet.
+        try:
+            from core.services.nexus_inbox_routine import periodisk_kontrol
+
+            periodisk_kontrol()
+        except Exception as exc:
+            logger.debug("scheduled_tasks: nexus-periodisk kontrol fejlede: %s", exc)
         # SIDE-OPGAVER I IDLE-VINDUET. Kun poster der ved oprettelsen fik en
         # eksplicit autonomy_mode kan vælges; almindelige side-opgaver er
         # fortsat en huskeliste. Dispatcheren starter højst én og kræver både

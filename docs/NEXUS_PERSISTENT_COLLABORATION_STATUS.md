@@ -329,3 +329,14 @@ The consolidated contract's §2-§4, built in commit `ee51f3a87`.
 the 32 declared ones are `declared` and unreachable. Nothing here has run against a deployed, writable runtime state.
 Agent work filling in the declared domains (inbox/thread/task, repository/git, runtime/economy) is in progress and
 each module lands through its own review, not by assuming it works.
+
+## 19. Owner-only inbox routine with idle wakeup (4/12-2026; built, tested on fixtures, NOT yet observed in operation)
+
+Implemented in `core/services/nexus_inbox_routine.py` as a layer over the existing poller, session inbox, `inbox_idle_waker` guards and `nexus_attention`; it is not a scheduler.
+
+- **Two triggers, one function.** `behandl_ventende` serves the event poll (`kilde="event"`, only what `nexus_attention` says deserves a look) and `periodisk_kontrol` (`kilde="periodisk"`, four local slots 01:20 / 07:20 / 13:20 / 19:20, also sweeping normal-priority questions and followups). A slot is consumed only once actually checked and found empty or processed.
+- **Detection never activates a model.** `registrer_ventende` is read-only. Processing needs: verified owner inbox (unknown => fail closed), an EXISTING proven owner app session (never created; none => messages stay queued), inactivity >= `idle_minutes` (runtime state `nexus_inbox_routine_config`, default 15), no live run in the target session, cooldown (30 min) and daily cap (6) kept in runtime state (survive restart), an atomic per-post claim and the existing cross-process start lease. A refused or failed start rolls the claim back.
+- **One batched run, external content is data.** The directive lists labelled descriptions only (never bodies) and states that it grants no mandate. `reply_to` is carried.
+- **Four axes.** Delivered (`delivery_status`), read (`noter_laest`, `unproven`), activated (the run), processed (`processing_status`). Terminal only through `afslut_forpligtelsesfrie(haandterede={id: evidence})`, and only with evidence (a reply in the thread). A run that ends without a reply leaves the message `pending`.
+- **Traceability.** Eventbus `nexus.inbox_routine_{started,queued,deferred,completed,periodic_check}`.
+- **Limits, stated rather than guessed.** Not run on CT105 with a real sender. "No streaming/tool call" relies on the live-run guard `_active_turn_blocks`. The slots are ticked by the `scheduled_tasks` poller, not by a `recurring_tasks` row (those launch model runs). A message handled without a reply has no explicit close tool yet. Nexus no longer wakes in `chat-nexus-peer` (it was created on demand).

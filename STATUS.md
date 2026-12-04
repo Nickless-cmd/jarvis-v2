@@ -1,3 +1,7 @@
+## 2026-12-04 — Nexus inbox routine with idle wakeup: built, tested on fixtures, NOT yet observed live
+
+`core/services/nexus_inbox_routine.py` (see DEVLOG). One shared path for event + four daily fallback checks; owner-only, existing verified owner session only (none => queued, no new chat), configurable inactivity (default 15 min), one batched run, terminal status only with evidence via the existing `afslut_forpligtelsesfrie(haandterede=...)`. Tests: 32 new. Not observed on CT105; slots are ticked by the existing poller; handled-without-reply stays `pending`.
+
 ## 2026-12-04 — Governance: automatic Nexus intake and policy-based agent integration: built, tested on fixtures, NOT yet observed live
 
 Code: `governance_policy.py`, `agent_integration_policy.py`, `side_tasks.dispatch_gate`, `session_mandate.verify_coverage` (see DEVLOG). **Gates changed:** proposal registration (claude/chatgpt only) needs no owner dialog; Jarvis may approve normal integration under a covering owner mandate + independent positive review of the exact diff + green runtime-run tests. **Gates that hold:** registered != authorized (re-verified at every dispatch); protected paths/deletions/no-mandate/no-review/red tests -> human approval; deployment, branch policy, reference-transaction gate; `decide_as_parent` still refuses integrations. **Emergency stop:** `governance_policy.emergency_stop(reason)`. Tests: 40 new, 1404 related green. Not observed in operation; no owner route for granting `covers` mandates yet.

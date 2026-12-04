@@ -362,7 +362,26 @@ def _forpligtelsesfrie_kandidater(data: dict[str, Any]) -> list[tuple[str, str]]
     return kandidater
 
 
-def afslut_forpligtelsesfrie(*, torr_koersel: bool = False) -> dict[str, Any]:
+def _haandterede_kandidater(
+    data: dict[str, Any], haandterede: dict[str, str] | None,
+) -> list[tuple[str, str]]:
+    """Poster et run har BEVIST at have behandlet: mine, `pending`, bevis ikke tomt."""
+    ud: list[tuple[str, str]] = []
+    for kid, bevis in (haandterede or {}).items():
+        record = data.get(kid)
+        if not isinstance(record, dict) or not str(bevis or "").strip():
+            continue
+        if str(record.get("recipient_principal") or "") != "jarvis":
+            continue
+        if str(record.get("processing_status") or "") != "pending":
+            continue
+        ud.append((str(kid), "haandteret"))
+    return ud
+
+
+def afslut_forpligtelsesfrie(
+    *, torr_koersel: bool = False, haandterede: dict[str, str] | None = None,
+) -> dict[str, Any]:
     """Luk de nexus-poster der per definition ikke kræver handling.
 
     Den døde lukke-vej (målt 4/12-2026). `noter_behandlet` fandtes, virkede og
@@ -386,12 +405,21 @@ def afslut_forpligtelsesfrie(*, torr_koersel: bool = False) -> dict[str, Any]:
     tilstand. `followup`, `question`, `finding`, `proposal` og
     `task_request` lukkes ALDRIG her — de åbner noget, og de har deres egen
     vej gennem gaten.
+
+    `haandterede` (4/12-2026, inbox-rutinen): den SAMME atomare lukning, men for
+    poster der ER blevet behandlet af et run — `{kilde_id: bevis}`. Ingen
+    anden lukke-vej: rutinen kalder hertil i stedet for at skrive feltet selv.
+    Reglen er stram: posten skal være min, stå `pending` og bevisstrengen må
+    ikke være tom. Et run der *sluttede* er ikke et bevis på at beskeden blev
+    *behandlet*; uden bevis forbliver posten `pending` (fails closed).
     """
     try:
         from core.services import nexus_inbox
 
         if torr_koersel:
-            kandidater = _forpligtelsesfrie_kandidater(nexus_inbox._load())
+            data = nexus_inbox._load()
+            kandidater = _forpligtelsesfrie_kandidater(data)
+            kandidater += _haandterede_kandidater(data, haandterede)
             return {
                 "status": "ok",
                 "lukket": 0,
@@ -407,11 +435,17 @@ def afslut_forpligtelsesfrie(*, torr_koersel: bool = False) -> dict[str, Any]:
             for kid, typ in _forpligtelsesfrie_kandidater(data):
                 _saet_behandlet(data[kid], f"forpligtelsesfri type={typ} — ingen anmodning")
                 lukkede.append((kid, typ))
+            beviser = {kid: str(b) for kid, b in (haandterede or {}).items()}
+            for kid, bevis in _haandterede_kandidater(data, haandterede):
+                _saet_behandlet(data[kid], beviser[kid])
+                lukkede.append((kid, bevis))
             if lukkede:
                 nexus_inbox._save(data)
 
+        beviser = {kid: str(b) for kid, b in (haandterede or {}).items()}
         for kid, typ in lukkede:
-            _publicer_behandlet(kid, f"forpligtelsesfri type={typ} — ingen anmodning")
+            _publicer_behandlet(
+                kid, beviser.get(kid) or f"forpligtelsesfri type={typ} — ingen anmodning")
         return {"status": "ok", "lukket": len(lukkede),
                 "poster": [kid for kid, _ in lukkede]}
     except Exception as exc:  # noqa: BLE001 — en fejlet oprydning maa ikke vaelte polleren

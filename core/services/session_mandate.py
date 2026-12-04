@@ -66,6 +66,9 @@ def grant(
     session_id: str = "",
     ttl_seconds: int = 0,
     granted_by: str = "bjorn",
+    covers: list[str] | tuple[str, ...] | None = None,
+    owner_role: str = "",
+    owner_principal: str = "",
 ) -> dict[str, Any]:
     """Giv et mandat. Returnerer posten som den blev gemt.
 
@@ -91,6 +94,11 @@ def grant(
     if scope == "time" and ttl <= 0:
         raise ValueError("scope='time' kræver ttl_seconds > 0")
 
+    if covers and not (str(owner_role).lower() == "owner" and str(owner_principal).strip()):
+        # The model-facing `mandate_grant` tool never passes these, so a model
+        # cannot mint a machine-readable mandate for itself.
+        raise ValueError("maskinlæsbar dækning (covers) kræver verificeret ejer-rolle og -identitet")
+    cover_list = sorted({str(c).strip() for c in (covers or []) if str(c).strip()})
     now = _now()
     record = {
         "mandate_id": f"man_{uuid.uuid4().hex[:16]}",
@@ -103,7 +111,12 @@ def grant(
         "status": "active",
         "revoked_at": 0.0,
         "revoked_reason": "",
+        # Maskinlæsbar dækning (4/12-2026). Tekst er en prompt-sektion; kun
+        # `covers` kan en gate læse. Et mandat uden `covers` dækker ingen
+        # gate — fail closed.
+        "covers": cover_list,
     }
+    record["seal"] = _seal(record)
     with state_store.med_laas(STORE):
         data = _load()
         data[record["mandate_id"]] = record
@@ -113,6 +126,58 @@ def grant(
         record["mandate_id"], scope, sid or "-", ttl or "-",
     )
     return record
+
+
+OWNER_GRANTERS = frozenset({"bjorn", "owner"})
+
+
+def _seal(record: dict[str, Any]) -> str:
+    """Tamper-evident digest over the fields a gate relies on.
+
+    Not a secret-keyed signature: it catches edits to `covers`/`expires_at`/
+    `granted_by` made without going through `grant`, not an attacker who can
+    rewrite the whole store and recompute it.
+    """
+    import hashlib
+    import json
+
+    core = {k: record.get(k) for k in (
+        "mandate_id", "scope", "session_id", "granted_by", "created_at",
+        "expires_at", "covers")}
+    return hashlib.sha256(
+        json.dumps(core, sort_keys=True, default=str).encode("utf-8")).hexdigest()
+
+
+def verify_coverage(
+    mandate_id: str, capability: str, *, session_id: str = "", now: float | None = None,
+) -> tuple[bool, str]:
+    """Does ONE named mandate cover ``capability`` right now?
+
+    Re-reads the store on every call, so revocation and expiry take effect at
+    the next dispatch and an authorization can never outlive its mandate.
+    ``capability`` is matched exactly or against a ``prefix:*`` cover.
+    """
+    mid = str(mandate_id or "").strip()
+    cap = str(capability or "").strip()
+    if not mid or not cap:
+        return False, "mandat-id og kapabilitet er påkrævet"
+    record = _load().get(mid)
+    if not isinstance(record, dict):
+        return False, f"ukendt mandat {mid}"
+    if str(record.get("granted_by") or "").strip().lower() not in OWNER_GRANTERS:
+        return False, "mandatet er ikke givet af ejeren"
+    if str(record.get("seal") or "") != _seal(record):
+        return False, "mandatets segl passer ikke — mandatet er ændret uden om grant()"
+    ts = _now() if now is None else float(now)
+    if str(record.get("status") or "") != "active":
+        return False, f"mandatet er {record.get('status')}"
+    if not _is_active(record, now=ts, session_id=session_id):
+        return False, "mandatet er udløbet eller gælder ikke for denne session"
+    for cover in record.get("covers") or []:
+        c = str(cover)
+        if c == cap or (c.endswith(":*") and cap.startswith(c[:-1])):
+            return True, ""
+    return False, f"mandatet dækker ikke «{cap}»"
 
 
 def _is_active(record: dict[str, Any], *, now: float, session_id: str) -> bool:

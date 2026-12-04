@@ -844,8 +844,14 @@ def submit_proposal(
     prompt: str,
     rationale: str = "",
     kind: str = "read_only_task",
+    priority: str = "normal",
 ) -> dict[str, Any]:
     """An external principal files a proposal. It has NO operational effect.
+
+    Standing intake policy (side-4818f75209): for an explicitly listed
+    principal the proposal is ALSO registered as a persistent side task
+    (`_auto_intake`). Registration is data, not mandate: the task is
+    `awaiting_mandate` and nothing starts. The receipt states the real status.
 
     The returned `payload_hash` is what the owner approves. Nothing here
     starts a run, creates a task or touches runtime state.
@@ -865,6 +871,9 @@ def submit_proposal(
             "code": "INVALID",
             "error": f"kun «read_only_task» understøttes i denne skive, ikke «{kind}»",
         }
+    if str(priority or "normal") not in INTAKE_PRIORITIES:
+        return {"status": "error", "code": "INVALID",
+                "error": f"priority skal være en af {INTAKE_PRIORITIES}"}
     principal = str(mandate.get("principal_id") or "")
     proposal_id = f"nx-{uuid.uuid4().hex[:12]}"
     forslag = {
@@ -888,7 +897,74 @@ def submit_proposal(
         data[proposal_id] = forslag
         _save(data)
     _publish("nexus.proposal_submitted", forslag)
-    return {"status": "ok", "proposal": forslag}
+    receipt = _auto_intake(proposal_id, priority=str(priority or "normal"))
+    return {"status": "ok", "proposal": _load().get(proposal_id, forslag), "receipt": receipt}
+
+
+INTAKE_PRIORITIES = ("low", "normal", "high")
+
+
+def _auto_intake(proposal_id: str, *, priority: str = "normal") -> dict[str, Any]:
+    """Register a verified proposal as a side task. NEVER authorizes, activates or wakes.
+
+    Fail closed: any missing field, unlisted principal or store problem yields
+    a receipt with `registered: False` and a reason — never an exception that
+    would hide the proposal, never a task.
+    """
+    from core.services import governance_policy, side_tasks
+
+    def _kvittering(**kw: Any) -> dict[str, Any]:
+        base = {"received": True, "registered": False, "authorized": False, "activated": False,
+                "side_task_id": "", "state": "received"}
+        base.update(kw)
+        return base
+
+    forslag = _load().get(proposal_id)
+    if not forslag:
+        return _kvittering(reason="ukendt forslag")
+    principal = str(forslag.get("principal_id") or "")
+    tilladt, grund = governance_policy.intake_allowed(principal)
+    if not tilladt:
+        return _kvittering(reason=grund)
+    title = str(forslag.get("title") or "").strip()
+    prompt = str(forslag.get("prompt") or "").strip()
+    phash = str(forslag.get("payload_hash") or "")
+    if not title or not prompt or not phash or phash != payload_hash(_indhold(forslag)):
+        return _kvittering(reason="ufuldstændigt eller inkonsistent forslag — intake afvist")
+    opgave = side_tasks.flag(
+        title=title, prompt=prompt,
+        tldr=f"Nexus-intake fra {principal} (afventer mandat)",
+        evidence=f"nexus proposal {proposal_id} · principal {principal} · payload_hash {phash}",
+        # Idempotent per principal + exact content: a replay of the same
+        # payload returns the SAME task; an edited payload is a new one.
+        finding_key=f"nexus-intake:{principal}:{side_tasks.content_hash(title, prompt)[:16]}",
+        autonomy_mode="none",
+        intake={
+            "source": "nexus", "proposal_id": proposal_id, "principal_id": principal,
+            "payload_hash": phash, "kind": str(forslag.get("kind") or ""),
+            "submitted_at": forslag.get("created_at"), "priority": priority,
+            "rationale": str(forslag.get("rationale") or ""),
+            "provenance": "authenticated nexus proposal.submit",
+        },
+    )
+    if opgave.get("status") != "ok":
+        return _kvittering(reason=str(opgave.get("error") or "task-oprettelse fejlede"))
+    tid = str(opgave.get("side_task_id") or "")
+    with _laas():
+        data = _load()
+        rec = data.get(proposal_id)
+        if rec is not None:
+            rec["intake_task_id"] = tid
+            rec.setdefault("history", []).append(
+                {"at": _now(), "event": "intake_registered", "by": "policy:nexus-intake",
+                 "side_task_id": tid, "deduplicated": bool(opgave.get("deduplicated"))})
+            data[proposal_id] = rec
+            _save(data)
+    return _kvittering(
+        registered=True, side_task_id=tid, state="awaiting_mandate",
+        deduplicated=bool(opgave.get("deduplicated")), payload_hash=phash,
+        note="Registreret som sideopgave. IKKE autoriseret og IKKE startet — "
+             "kræver dækkende ejer-mandat eller eksplicit owner-accept.")
 
 
 def edit_proposal(
@@ -1024,29 +1100,42 @@ def hand_over(proposal_id: str, *, actor: str) -> dict[str, Any]:
         from core.services import side_tasks
 
         principal = str(forslag.get("principal_id") or "")
-        # `finding_key` is what makes this crash-safe: `side_tasks.flag`
-        # deduplicates on it under its own lock, so a process death between
-        # task creation and the save below cannot produce a second task — the
-        # retry returns the SAME side_task_id instead of a duplicate.
-        opgave = side_tasks.flag(
-            title=str(forslag.get("title") or ""),
-            prompt=str(forslag.get("prompt") or ""),
-            tldr=f"Nexus-forslag fra {principal}",
-            evidence=(
-                f"nexus proposal {proposal_id} · approved by {forslag.get('resolved_by')} "
-                f"· payload_hash {forslag.get('approved_hash')}"
-            ),
-            # Idempotency keyed on the APPROVED VERSION, not just the proposal
-            # id (measured 2/12-2026, Bjørn point 5). With `nexus:{id}` a crash
-            # between task creation and the status save, followed by an edit of
-            # the proposal, would let a retry return a task whose content is
-            # the OLD approved text while the store claims a new version. The
-            # hash in the key keeps the relation to the exact version.
-            finding_key=f"nexus:{proposal_id}:{str(forslag.get('approved_hash') or '')[:16]}",
-            autonomy_mode="inspect",
-        )
-        if opgave.get("status") != "ok":
-            return {"status": "error", "code": "TASK_FAILED", "error": str(opgave.get("error") or "")}
+        intake_tid = str(forslag.get("intake_task_id") or "")
+        opgave = None
+        if intake_tid:
+            # The owner approved this exact hash: that IS the explicit owner accept for the task
+            # intake registered. Reuse it — no duplicate.
+            opgave = side_tasks.accept_handover(
+                intake_tid, accepted_by=str(forslag.get("resolved_by") or ""),
+                approved_hash=str(forslag.get("approved_hash") or ""),
+                title=str(forslag.get("title") or ""), prompt=str(forslag.get("prompt") or ""),
+                handover_key=f"nexus:{proposal_id}:{str(forslag.get('approved_hash') or '')[:16]}")
+            if opgave.get("status") != "ok":
+                opgave = None  # edited payload / closed task: fall through to a fresh task
+        if opgave is None:
+            # `finding_key` is what makes this crash-safe: `side_tasks.flag`
+            # deduplicates on it under its own lock, so a process death between
+            # task creation and the save below cannot produce a second task — the
+            # retry returns the SAME side_task_id instead of a duplicate.
+            opgave = side_tasks.flag(
+                title=str(forslag.get("title") or ""),
+                prompt=str(forslag.get("prompt") or ""),
+                tldr=f"Nexus-forslag fra {principal}",
+                evidence=(
+                    f"nexus proposal {proposal_id} · approved by {forslag.get('resolved_by')} "
+                    f"· payload_hash {forslag.get('approved_hash')}"
+                ),
+                # Idempotency keyed on the APPROVED VERSION, not just the proposal
+                # id (measured 2/12-2026, Bjørn point 5). With `nexus:{id}` a crash
+                # between task creation and the status save, followed by an edit of
+                # the proposal, would let a retry return a task whose content is
+                # the OLD approved text while the store claims a new version. The
+                # hash in the key keeps the relation to the exact version.
+                finding_key=f"nexus:{proposal_id}:{str(forslag.get('approved_hash') or '')[:16]}",
+                autonomy_mode="inspect",
+            )
+            if opgave.get("status") != "ok":
+                return {"status": "error", "code": "TASK_FAILED", "error": str(opgave.get("error") or "")}
         forslag.update(
             {
                 "status": "handed_over",
@@ -1141,6 +1230,20 @@ def task_status(
         # Same answer as «does not exist» — no probing of foreign proposals.
         return {"status": "error", "code": "NOT_FOUND", "error": "ukendt forslag"}
     side_task_id = str(forslag.get("side_task_id") or "")
+    if not side_task_id and forslag.get("intake_task_id"):
+        # Registered by intake, not handed over: report the REAL state.
+        from core.services import side_tasks as _st
+
+        rec = _st.get(str(forslag["intake_task_id"])) or {}
+        return {
+            "status": "ok",
+            "proposal_id": str(proposal_id),
+            "proposal_status": str(forslag.get("status") or ""),
+            "side_task_id": str(forslag["intake_task_id"]),
+            "governance_state": _st.governance_state(rec) if rec else "unknown",
+            "task": None,
+            "note": "forslaget er ikke overdraget endnu; intake har registreret opgaven men den er ikke autoriseret eller startet (se governance_state)",
+        }
     if not side_task_id:
         return {
             "status": "ok",

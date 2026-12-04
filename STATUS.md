@@ -1,3 +1,7 @@
+## 2026-12-04 — Governance: automatic Nexus intake and policy-based agent integration: built, tested on fixtures, NOT yet observed live
+
+Code: `governance_policy.py`, `agent_integration_policy.py`, `side_tasks.dispatch_gate`, `session_mandate.verify_coverage` (see DEVLOG). **Gates changed:** proposal registration (claude/chatgpt only) needs no owner dialog; Jarvis may approve normal integration under a covering owner mandate + independent positive review of the exact diff + green runtime-run tests. **Gates that hold:** registered != authorized (re-verified at every dispatch); protected paths/deletions/no-mandate/no-review/red tests -> human approval; deployment, branch policy, reference-transaction gate; `decide_as_parent` still refuses integrations. **Emergency stop:** `governance_policy.emergency_stop(reason)`. Tests: 40 new, 1404 related green. Not observed in operation; no owner route for granting `covers` mandates yet.
+
 ## 2026-12-03 — Nexus Response Completion Gate: built, tested, NOT yet observed in operation
 
 Implemented in `core/services/nexus_response_gate.py` (see DEVLOG). Tested: succes, failed, paused, blocked, cancelled, rejected, delegation, restart (module reload), unavailable recipient, valid/stale owner session, several owner sessions and ties, no owner session, guest/shared sessions, autonomous activity not moving latest activity, duplicates, reply loops. Not observed: a live run with a real external sender; the owner-notice appearance in the real inbox; prompt injection of queued items into the owner session.

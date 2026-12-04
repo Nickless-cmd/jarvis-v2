@@ -137,7 +137,12 @@ AGENT_CONTRACT_TOOL_DEFINITIONS: list[dict[str, Any]] = [
         "Ask for a code agent's finished work to be integrated. This ONLY creates an approval request bound to the "
         "exact diff; you can NOT approve it - a human decides in Desk. On approval the work is merged onto a NEW "
         "branch (integrate/<assignment>); no one's working tree is touched and the main branch is never moved.",
-        {"assignment_id": {"type": "string", "description": "The assignment_id of the finished code agent."}},
+        {"assignment_id": {"type": "string", "description": "The assignment_id of the finished code agent."},
+         "mandate_id": {"type": "string", "description": "Optional. An owner mandate covering agent_integration:<repo>. "
+                        "With it, a positive independent review of this exact diff, and test_argv, the standing policy "
+                        "may approve NORMAL integration; otherwise the human decides."},
+         "test_argv": {"type": "array", "items": {"type": "string"},
+                       "description": "Test command the RUNTIME runs in the worktree; must exit 0 for policy approval."}},
         ["assignment_id"]),
     _fn("review_agent_work",
         "Start an independent, read-only reviewer for a FINISHED builder assignment. The reviewer gets your "
@@ -146,7 +151,11 @@ AGENT_CONTRACT_TOOL_DEFINITIONS: list[dict[str, Any]] = [
         {"builder_assignment_id": {"type": "string", "description": "The finished builder's assignment_id."},
          "requirements": {"type": "string", "description": "What the work must satisfy, verifiably."},
          "budget_tokens": {"type": "integer", "description": "Token budget; 0 = role default."},
-         "idempotency_key": _KEY},
+         "idempotency_key": _KEY,
+         "reviewer_assignment_id": {"type": "string", "description": "Optional. With verdict: record a FINISHED "
+                                    "independent reviewer's verdict, bound to the builder's current diff hash."},
+         "verdict": {"type": "string", "enum": ["approved", "changes_requested", "rejected", "blocked",
+                                                "insufficient_evidence"]}},
         ["builder_assignment_id", "requirements"]),
     _fn("decide_agent_approval",
         "Decide a tool-approval for an agent YOU started - no human in the loop. This is your own "
@@ -403,8 +412,18 @@ def _exec_list_agents(args: dict[str, Any]) -> dict[str, Any]:
 
 def _exec_integrate_agent_work(args: dict[str, Any]) -> dict[str, Any]:
     owner, session, _ = _principal(args)
-    return _svc().request_integration(owner_user_id=owner, origin_session_id=session,
-                                      assignment_id=str(args.get("assignment_id") or "").strip())
+    out = _svc().request_integration(owner_user_id=owner, origin_session_id=session,
+                                     assignment_id=str(args.get("assignment_id") or "").strip())
+    mandate_id = str(args.get("mandate_id") or "").strip()
+    approval = out.get("approval") if isinstance(out, dict) else None
+    if mandate_id and out.get("status") == "approval_requested" and approval:
+        # Standing policy (side-4818f75209): decided by policy, never as the owner. Any unmet
+        # condition leaves the approval pending for the human.
+        from core.services import agent_integration_policy as pol
+        out["policy"] = pol.decide_integration(
+            approval_id=approval["approval_id"], mandate_id=mandate_id,
+            test_argv=list(args.get("test_argv") or []), session_id=session)
+    return out
 
 
 def _exec_decide_agent_approval(args: dict[str, Any]) -> dict[str, Any]:
@@ -424,6 +443,12 @@ def _exec_decide_agent_approval(args: dict[str, Any]) -> dict[str, Any]:
 
 def _exec_review_agent_work(args: dict[str, Any]) -> dict[str, Any]:
     owner, session, run = _principal(args)
+    if str(args.get("verdict") or "").strip():
+        from core.services import agent_integration_policy as pol
+        return pol.record_review(
+            owner_user_id=owner, builder_assignment_id=str(args.get("builder_assignment_id") or ""),
+            reviewer_assignment_id=str(args.get("reviewer_assignment_id") or ""),
+            verdict=str(args.get("verdict") or ""), notes=str(args.get("requirements") or ""))
     from core.services import agent_council
     return agent_council.dispatch_review(
         owner_user_id=owner, origin_session_id=session, parent_run_id=run,

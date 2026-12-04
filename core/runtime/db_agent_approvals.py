@@ -97,6 +97,20 @@ def ensure_approval_tables(conn: sqlite3.Connection) -> None:
                  "ON agent_checkpoints(assignment_id, status)")
     conn.execute(
         """
+        CREATE TABLE IF NOT EXISTS agent_integration_reviews (
+            review_id TEXT PRIMARY KEY,
+            builder_assignment_id TEXT NOT NULL,
+            reviewer_assignment_id TEXT NOT NULL,
+            diff_sha256 TEXT NOT NULL,
+            verdict TEXT NOT NULL,
+            notes TEXT NOT NULL DEFAULT '',
+            created_at TEXT NOT NULL
+        )
+        """)
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_agent_integration_reviews_builder "
+                 "ON agent_integration_reviews(builder_assignment_id, diff_sha256)")
+    conn.execute(
+        """
         CREATE TABLE IF NOT EXISTS agent_approval_audit (
             audit_id INTEGER PRIMARY KEY AUTOINCREMENT,
             approval_id TEXT NOT NULL,
@@ -352,6 +366,74 @@ def decide_as_parent(*, approval_id: str, decision: str, digest: str, note: str 
         conn.execute("UPDATE agent_approvals SET status=?, decided_at=?, decided_by=?, decision_note=? "
                      "WHERE approval_id=? AND status='pending'", (new, _iso(t), PARENT, note[:300], approval_id))
         _audit(conn, approval_id, new, f"parent:{PARENT}", note)
+        conn.commit()
+    except BaseException:
+        conn.rollback()
+        raise
+    return get(approval_id=approval_id) or {}
+
+
+def decide_by_policy(*, approval_id: str, digest: str, policy: str, evidence: str,
+                     now: datetime | None = None) -> dict[str, Any]:
+    """Approve ONE ``integration`` approval under the standing owner policy — not as the owner.
+
+    The preconditions (mandate, independent review on this diff, green tests, no
+    protected paths) are verified by ``agent_integration_policy`` BEFORE this is
+    called; this function enforces what only the store can enforce atomically:
+    parent is Jarvis, kind is integration, digest matches, still pending, and NO
+    other integration for the same repo is approved-but-unconsumed or in flight.
+    ``decided_by`` is ``policy:...`` and never an owner id; the audit trail
+    carries the evidence line.
+    """
+    t = now or datetime.now(UTC)
+    conn = _conn()
+    conn.execute("BEGIN IMMEDIATE")
+    try:
+        r = _row_or_none(conn, approval_id)
+        if r is None:
+            raise ContractError("INVALID_SCOPE", "ukendt approval")
+        if str(r.get("kind") or "") != "integration":
+            _audit(conn, approval_id, "refused: politik gælder kun integration", f"kind={r.get('kind')}")
+            conn.commit()
+            raise ContractError("POLICY_DENIED", "politikken gælder kun integration")
+        if str(r.get("parent_agent_id") or "") != PARENT:
+            _audit(conn, approval_id, "refused: ikke Jarvis' agent", f"parent={r.get('parent_agent_id')}")
+            conn.commit()
+            raise ContractError("POLICY_DENIED", "agenten blev ikke startet af Jarvis")
+        if r["status"] == PENDING and _parse(r["expires_at"]) <= t:
+            conn.execute("UPDATE agent_approvals SET status='expired' WHERE approval_id=? AND status='pending'",
+                         (approval_id,))
+            _audit(conn, approval_id, "expired", "system", "udloebet foer afgoerelse")
+            conn.commit()
+            raise ContractError("EXPIRED", "approval er udloebet")
+        if r["status"] != PENDING:
+            conn.rollback()
+            raise ContractError("INVALID_TRANSITION", f"approval er {r['status']}")
+        if not digest or digest != r["args_digest"]:
+            _audit(conn, approval_id, "refused: digest passer ikke", f"policy:{policy}")
+            conn.commit()
+            raise ContractError("INVALID_SCOPE", "digest passer ikke - handlingen er aendret, ny approval kraeves")
+        try:
+            repo = json.loads(r["arguments_json"]).get("repo")
+        except ValueError:
+            repo = None
+        for o in conn.execute(
+                "SELECT approval_id, status, arguments_json FROM agent_approvals WHERE kind='integration' "
+                "AND approval_id<>? AND (status='approved' OR (status='consumed' AND NOT EXISTS ("
+                "SELECT 1 FROM agent_approval_audit x WHERE x.approval_id=agent_approvals.approval_id "
+                "AND x.event IN ('integrated','failed'))))", (approval_id,)).fetchall():
+            try:
+                same = json.loads(o["arguments_json"]).get("repo") == repo
+            except ValueError:
+                same = True  # unreadable => assume overlap, fail closed
+            if same:
+                _audit(conn, approval_id, "refused: parallel integration", o["approval_id"])
+                conn.commit()
+                raise ContractError("POLICY_DENIED", f"en anden integration er i gang ({o['approval_id']})")
+        conn.execute("UPDATE agent_approvals SET status=?, decided_at=?, decided_by=?, decision_note=? "
+                     "WHERE approval_id=? AND status='pending'",
+                     (APPROVED, _iso(t), f"policy:{policy}"[:120], evidence[:300], approval_id))
+        _audit(conn, approval_id, APPROVED, f"policy:{policy}", evidence)
         conn.commit()
     except BaseException:
         conn.rollback()

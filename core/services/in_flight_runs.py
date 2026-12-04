@@ -1251,6 +1251,17 @@ def interrupted_for_session(session_id: str | None) -> dict[str, Any] | None:
     "Most recent" matters because a brief race during normal completion can
     leave a stale record momentarily; the freshest one is the most likely
     candidate for "this is what I was doing".
+
+    Samme to værn som `stopped_for_session` (4/12-2026):
+    1. Kun ``kind == "visible"`` (eller tom/legacy): autonome runs har ingen
+       recovery-dispatcher og stemples ``interrupted`` ved nedlukning i delte
+       sessioner (``chat-nexus-peer``, ``auto-work-*``). Uden filteret forgiftede
+       én afbrudt vækning alle efterfølgende uafhængige runs i 24 timer med
+       ``resume_context=True`` (max_rounds 45→18, max_empty 20→10) — målt som
+       årsagen bag 5/6 ``looped``-runs 3/12-2026 og 3/3 2/12-2026.
+    2. Er en nyere synlig tur allerede afsluttet (``_EFTER_STOP``) efter
+       afbrydelsen, er samtalen kommet videre, og den gamle afbrydelse må ikke
+       længere beskære efterfølgende ture.
     """
     if not session_id:
         return None
@@ -1260,6 +1271,7 @@ def interrupted_for_session(session_id: str | None) -> dict[str, Any] | None:
     candidates = [
         r for r in records.values()
         if r.get("session_id") == sid
+        and str(r.get("kind") or "visible") == "visible"
         # `or "interrupted"` FOER: en post UDEN status talte som afbrudt. En
         # default der laeses som en dom — samme figur som `holder: True` ved
         # nul kontrollerede paastande. Nu kraeves det udtrykkeligt.
@@ -1269,7 +1281,19 @@ def interrupted_for_session(session_id: str | None) -> dict[str, Any] | None:
     if not candidates:
         return None
     candidates.sort(key=lambda r: str(r.get("started_at", "")), reverse=True)
-    return candidates[0]
+    nyeste = candidates[0]
+    afbrudt_tid = str(nyeste.get("interrupted_at") or nyeste.get("started_at") or "")
+    if afbrudt_tid:
+        for r in records.values():
+            if str(r.get("session_id") or "") != sid:
+                continue
+            if str(r.get("kind") or "visible") != "visible":
+                continue
+            if str(r.get("status") or "") not in _EFTER_STOP:
+                continue
+            if str(r.get("settled_at") or "") > afbrudt_tid:
+                return None
+    return nyeste
 
 
 #: Årsager der betyder «brugeren trykkede stop». Bevidst kun det EKSPLICITTE

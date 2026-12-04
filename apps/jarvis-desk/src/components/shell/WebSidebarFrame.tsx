@@ -85,15 +85,25 @@ export function WebSidebarFrame({
     )
   }
 
+  // Den ydre knap er kun til stede naar panelet er lukket, eller naar panelet
+  // ikke selv har en fold-knap. Panelets top-padding hoerer til den knap — er
+  // den ikke der, er luften oven over panelet bare tomt rum (Bjoern 4/12-2026:
+  // «toppen af venstre panel skal helt op»). Klassen baerer den betingelse, saa
+  // CSS'en ikke skal gaette den.
+  const visYdreKnap = !open || !onFold
+
   return (
     <div className={`window web-sidebar-${open ? 'open' : 'closed'}`}>
-      <div className="web-sidebar-slot" ref={slotRef}>
+      <div
+        className={`web-sidebar-slot${visYdreKnap ? ' har-ydre-knap' : ''}`}
+        ref={slotRef}
+      >
         {/* 4/12-2026 (Bjoern): «der er stadig 2 fold ikoner ... der skal kun
             vaere et». Naar panelet er AABENT og `Sidebar` selv har en fold-knap
             (`onFold` sat), er den inde i panelet den ene — den ydre ville vaere
             nr. to paa samme skaerm. Er panelet LUKKET, findes `Sidebar` ikke i
             DOM'en, saa den ydre knap SKAL blive: den er den eneste vej tilbage. */}
-        {(!open || !onFold) && (
+        {visYdreKnap && (
           <button
             type="button"
             className="web-sidebar-toggle"

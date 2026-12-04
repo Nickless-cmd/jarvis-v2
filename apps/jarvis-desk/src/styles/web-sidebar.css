@@ -20,8 +20,19 @@
 }
 
 .web-sidebar-content .sidebar {
-  padding-top: 44px;
+  /* Ingen top-padding som standard: panelets egen `.sidebar-top` er allerede
+     laast til samme hoejde som `.chatview-head`, saa panelet gaar helt op.
+     De 44 px hoerte til den ydre toggle-knap, som kun findes naar panelet er
+     LUKKET — og lukket er `Sidebar` ikke i DOM'en. Stod den her fast, laa der
+     44 px tomt rum oven over panelet i alle aabne tilstande (Bjoern 4/12-2026:
+     «lige hen over </> code er der et gap op til toppen»). */
+  padding-top: 0;
   border-right: 0;
+}
+
+/* Kun naar den ydre knap faktisk er der, skal panelet vige pladsen. */
+.web-sidebar-slot.har-ydre-knap .web-sidebar-content .sidebar {
+  padding-top: 44px;
 }
 
 .web-sidebar-toggle {

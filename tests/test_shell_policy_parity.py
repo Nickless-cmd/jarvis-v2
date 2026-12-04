@@ -74,10 +74,15 @@ def test_force_bash_gaar_gennem_den_SAMME_exec(monkeypatch):
 def test_trust_springer_ikke_DESTRUKTIVT_over():
     """Maalt 7/9: `rm -rf /` klassificeres som destructive, ikke blocked, og
     slap derfor igennem i autonome runs. Ejer-godkendelsen baeres i en
-    ContextVar — ikke i argumenterne, som modellen selv skriver."""
+    ContextVar — ikke i argumenterne, som modellen selv skriver.
+
+    Gaten bor i bash_godkendelse siden 4/12-2026 (Boy Scout); _exec_bash skal
+    stadig kalde den."""
     import inspect
+    from core.tools import bash_godkendelse as G
     from core.tools import simple_tools_web as W
-    kilde = inspect.getsource(W._exec_bash)
+    assert "godkendelsessvar(_ec, command, args)" in inspect.getsource(W._exec_bash)
+    kilde = inspect.getsource(G.godkendelsessvar)
     i_destruktiv = kilde.index('classification == "destructive"')
     i_godkendelse = kilde.index('classification == "approval"')
     assert i_destruktiv < i_godkendelse, "destruktiv-tjekket er flyttet efter trust"

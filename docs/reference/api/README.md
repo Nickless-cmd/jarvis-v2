@@ -1,6 +1,6 @@
 # Codebase API reference
 
-Generated per-package reference for `core/`+`apps/`+`scripts/`. 20234 functions/methods, 55% with docstrings. Undocumented public functions: see [`DOCSTRING_COVERAGE.md`](../DOCSTRING_COVERAGE.md).
+Generated per-package reference for `core/`+`apps/`+`scripts/`. 20239 functions/methods, 55% with docstrings. Undocumented public functions: see [`DOCSTRING_COVERAGE.md`](../DOCSTRING_COVERAGE.md).
 
 **Convention (code ↔ doc):** a module `<pkg>/<mod>.py` is documented on the page for its package (`docs/reference/api/<dotted pkg>[.chunk].md`), section `## \`<pkg>/<mod>.py\``. Each entry links back to the source at `file#Lline`.
 
@@ -78,11 +78,11 @@ Generated per-package reference for `core/`+`apps/`+`scripts/`. 20234 functions/
 - [`core.services.visible_runs_sections`](core.services.visible_runs_sections.md)
 - [`core.skills`](core.skills.md)
 - [`core.skills.voice`](core.skills.voice.md)
-- [`core.tools.01`](core.tools.01.md) — `__init__` … `forgetting_tools`
-- [`core.tools.02`](core.tools.02.md) — `fuzzy_edit` … `operator_bash_session`
-- [`core.tools.03`](core.tools.03.md) — `operator_tools` … `skill_chain_tool`
-- [`core.tools.04`](core.tools.04.md) — `skill_dansk_tillaeg` … `workspace_capabilities_results`
-- [`core.tools.05`](core.tools.05.md) — `workspace_capabilities_verdict` … `world_model_tools`
+- [`core.tools.01`](core.tools.01.md) — `__init__` … `force_handlers`
+- [`core.tools.02`](core.tools.02.md) — `forgetting_tools` … `operator_background`
+- [`core.tools.03`](core.tools.03.md) — `operator_bash_session` … `skill_chain_revise_tool`
+- [`core.tools.04`](core.tools.04.md) — `skill_chain_tool` … `workspace_capabilities_memory`
+- [`core.tools.05`](core.tools.05.md) — `workspace_capabilities_results` … `world_model_tools`
 - [`core.tools.agent_dispatch_tool`](core.tools.agent_dispatch_tool.md)
 - [`core.tools.claude_dispatch`](core.tools.claude_dispatch.md)
 - [`core.undo`](core.undo.md)

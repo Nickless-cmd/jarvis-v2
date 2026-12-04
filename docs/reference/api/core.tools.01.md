@@ -108,6 +108,17 @@ _Explicit tool permissions for runs without a user present._
 | function | `presence_for_run` | `(run)` | Er der et menneske i den anden ende af DENNE kørsel? | [src](../../../core/tools/autonomous_tool_policy.py#L256) |
 | function | `is_allowed` | `(name)` | Fail closed for autonomous calls; visible runs use their normal policy. | [src](../../../core/tools/autonomous_tool_policy.py#L345) |
 
+## `core/tools/bash_godkendelse.py`
+_bash' godkendelsesgate: hvad der stoppes, hvad der kræver kort, og hvad der kører._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_er_rm_flag` | `(tok)` | — | [src](../../../core/tools/bash_godkendelse.py#L38) |
+| function | `_under_tmp` | `(sti)` | Strengt under /tmp efter symlinks er slået op — aldrig /tmp selv. | [src](../../../core/tools/bash_godkendelse.py#L45) |
+| function | `_sti_er_i_tmp` | `(sti)` | — | [src](../../../core/tools/bash_godkendelse.py#L50) |
+| function | `er_ren_tmp_sletning` | `(command)` | Sandt KUN for ét `rm` hvis stier alle ligger strengt under /tmp. | [src](../../../core/tools/bash_godkendelse.py#L69) |
+| function | `godkendelsessvar` | `(_ec, command, args)` | Gatens svar på en klassificeret kommando, eller None når den må køre. | [src](../../../core/tools/bash_godkendelse.py#L93) |
+
 ## `core/tools/bash_session.py`
 _Persistent bash sessions — Jarvis' one-shot bash forced him to restart his_
 
@@ -532,11 +543,4 @@ _Force-handlere — værktøjer der kører EFTER et menneske har godkendt._
 | function | `_force_operator_browser_evaluate` | `(args)` | Kør browser-JavaScript direkte efter chat-godkendelse. | [src](../../../core/tools/force_handlers.py#L289) |
 | function | `_force_operator_kill_process` | `(args)` | Afslut proces direkte efter chat-godkendelse. | [src](../../../core/tools/force_handlers.py#L294) |
 | function | `_force_operator_record_audio` | `(args)` | Optag lyd direkte efter chat-godkendelse. | [src](../../../core/tools/force_handlers.py#L299) |
-
-## `core/tools/forgetting_tools.py`
-_Forgetting tools — Lag 11 self-track._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_exec_release_memory` | `(args)` | Hard-delete a memory and leave an absence-marker. | [src](../../../core/tools/forgetting_tools.py#L15) |
 

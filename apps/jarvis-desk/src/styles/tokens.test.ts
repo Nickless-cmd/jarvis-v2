@@ -153,12 +153,15 @@ describe('design-tokens', () => {
     expect(blok, 'lyst tema skal svare på modal-skyggen selv').toMatch(/--modal-shadow:/)
   })
 
-  it('de fem svævende ruder henter deres flade fra --overlay-bg', () => {
+  it('de fire ruder der stadig staar alene henter deres flade fra --overlay-bg', () => {
+    // Browseren er flyttet UD af denne gruppe 4/12-2026 (Bjoern: «ingen
+    // svaever»): den er nu en sektion i hoejre-kolonnen, som leverer fladen.
+    // Vagten kraevede foer --overlay-bg paa den og holdt dermed fast i praecis
+    // det der blev fjernet — se testen nedenfor for den nye kontrakt.
     const ruder: Record<string, [string, RegExp]> = {
       miljøfeltet: ['environment-inspector.css', /^\.env-panel \{([\s\S]*?)\}/m],
       baggrundsjob: ['app.css', /^\.jobs-panel \{([\s\S]*?)\n\}/m],
       ændringer: ['app.css', /^\.changes-panel \{([\s\S]*?)\n\}/m],
-      browseren: ['app.css', /^\.jbrowser \{([\s\S]*?)\n\}/m],
       'side-opgave': ['side-tasks.css', /^\.sok \{([\s\S]*?)\n\}/m],
     }
     for (const [navn, [fil, moenster]] of Object.entries(ruder)) {
@@ -166,6 +169,13 @@ describe('design-tokens', () => {
       expect(regel, `${navn} findes ikke i ${fil}`).toBeTruthy()
       expect(regel.match(/background:\s*var\((--[a-z0-9-]+)/)?.[1], navn).toBe('--overlay-bg')
     }
+  })
+
+  it('browseren har ingen egen flade — kolonnen leverer den', () => {
+    const regel = læs('app.css').match(/^\.jbrowser \{([\s\S]*?)\n\}/m)?.[1] ?? ''
+    expect(regel, 'browseren findes ikke i app.css').toBeTruthy()
+    expect(regel, 'browseren maa ikke male sin egen baggrund').toMatch(/background:\s*transparent/)
+    expect(regel, 'browseren maa ikke have sin egen kant').toMatch(/border:\s*0/)
   })
 
   it('det mørke tema er de MÅLTE pixels fra CC, ikke et skøn', () => {

@@ -4093,10 +4093,16 @@ button.sidebar-group svg { flex: none; opacity: .7; }
      36 px er traekbjaelkens hoejde — knapperne slutter ved 30 px — saa hele
      stakken begynder fri af dem (Bjoern 21/9-2026: «skal sænkes lidt så de
      bliver under luk x knappen»). */
-  position: absolute; top: 36px; right: 12px; bottom: 12px; z-index: 50;
+  /* 4/12-2026 (Bjoern): «ingen svaever» — stakken er en KOLONNE, ikke et lag.
+     Den laa for med 36/12/12 px luft til kanten og afrundede ruder oven paa
+     chatten; nu flugter den med vinduets kant og deler fladen med resten af
+     appen, praecis som agent-panelet goer det. */
+  position: absolute; top: 0; right: 0; bottom: 0; z-index: 50;
   width: var(--skinne-bredde);
-  display: flex; flex-direction: column; gap: 10px;
+  display: flex; flex-direction: column; gap: 0;
   overflow: hidden;
+  border-left: 1px solid var(--line);
+  background: var(--page-bg);
   /* SKINNEN FANGER IKKE KLIK. Den er en beholder i fuld hoejde, ogsaa naar
      den kun indeholder miljoe-feltet paa faa raekker — og et element uden
      baggrund modtager stadig museklik. Resultatet var at hele hoejre kolonne
@@ -4122,14 +4128,22 @@ button.sidebar-group svg { flex: none; opacity: .7; }
   pointer-events: auto;
 }
 
+/* Kolonnen tager sin plads fra chatten — teksten maa ikke loebe ind under den.
+   Uden denne laa samtalen under panelet (Bjoern 4/12-2026: «chatview ligger
+   oven på»). Kun naar stakken faktisk er aaben; ellers er der ingen kolonne. */
+.chatview:has(.code-right-stack) .transcript-wrap,
+.chatview:has(.code-right-stack) .composer-area {
+  padding-right: var(--skinne-bredde);
+}
+
 /* SideSkinne samler de små højre-paneler i én rullende kolonne. De enkelte
    sektioner må ikke arve stakkens gamle 50/50-fordeling; kun selve skinnen er
    et direkte barn af `.code-right-stack`. Browserpanelets regler er urørte. */
 .side-skinne {
   display: flex; flex-direction: column; min-height: 0;
   overflow-y: auto; overflow-x: hidden;
-  background: var(--overlay-bg); border: 1px solid var(--overlay-line);
-  border-radius: var(--radius-lg); color: var(--fg-2);
+  /* Ingen egen flade: kolonnen leverer baade baggrund og kant (4/12-2026). */
+  color: var(--fg-2);
   scrollbar-width: thin;
 }
 .side-skinne-sektion { flex: 0 0 auto; border-bottom: 1px solid var(--overlay-line); }
@@ -5602,8 +5616,8 @@ body.egen-ramme .main:has(.chatview-head) { padding-top: 0; }
 .jbrowser {
   display: flex; flex-direction: column; min-height: 0;
   padding: 10px 12px; font-size: 13.5px; color: var(--fg-2);
-  /* 3/10-2026: samme flade som resten af stakken (--overlay-bg). */
-  background: var(--overlay-bg); border: 1px solid var(--overlay-line); border-radius: var(--radius-lg);
+  /* 4/12-2026: ingen egen flade — den er en sektion i kolonnen, ikke et kort. */
+  background: transparent; border: 0;
 }
 .jbrowser-tom { margin: 0; padding: 6px 2px 10px; color: var(--fg-3); font-size: 13px; }
 .jbrowser-faner {

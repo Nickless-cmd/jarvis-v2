@@ -276,3 +276,18 @@ def test_et_mime_der_blot_INDEHOLDER_video_er_ikke_en_video():
     """`application/video-manifest` er ikke noget man afspiller. Praefiks, ikke
     delstreng — ellers ville en klient tegne en afspiller om ingenting."""
     assert P.as_blocks([{"filename": "m", "mime_type": "application/video-manifest"}])[0]["type"] == "file"
+
+
+def test_samme_medie_fra_samme_vaerktoejskald_noteres_kun_een_gang() -> None:
+    """Stabil medieidentitet: retry/polling må ikke give dublet-blokke."""
+    from core.services import published_files as pf
+
+    pf._nulstil_for_tests()
+    for _ in range(3):
+        pf.note("run-d", filename="a.png", attachment_id="att-1", tool_use_id="tu-1")
+    pf.note("run-d", filename="a.png", attachment_id="att-1", tool_use_id="tu-2")  # andet kald: egen placering
+    pf.note("run-d", filename="b.png", attachment_id="att-2", tool_use_id="tu-1")
+    assert [(p["attachment_id"], p["tool_use_id"]) for p in pf.peek("run-d")] == [
+        ("att-1", "tu-1"), ("att-1", "tu-2"), ("att-2", "tu-1"),
+    ]
+    pf._nulstil_for_tests()

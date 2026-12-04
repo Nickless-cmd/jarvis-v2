@@ -1,3 +1,7 @@
+## 2026-12-04 — control/form fail-closed and media dedupe: built, tested on fixtures, NOT yet observed live
+
+`surface_tools` now refuses `control`/`form`/`scene` (as html) when the guard errors. `published_files.note` dedupes the same `attachment_id` per tool call. Client-side media identity (stream/reduce/remount/reload) and a live Nexus inbound message are UNPROVEN here.
+
 ## 2026-12-04 — Nexus inbox routine with idle wakeup: built, tested on fixtures, NOT yet observed live
 
 `core/services/nexus_inbox_routine.py` (see DEVLOG). One shared path for event + four daily fallback checks; owner-only, existing verified owner session only (none => queued, no new chat), configurable inactivity (default 15 min), one batched run, terminal status only with evidence via the existing `afslut_forpligtelsesfrie(haandterede=...)`. Tests: 32 new. Not observed on CT105; slots are ticked by the existing poller; handled-without-reply stays `pending`.

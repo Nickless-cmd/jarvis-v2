@@ -81,6 +81,15 @@ def note(run_id: str, *, filename: str, url: str = "", mime_type: str = "",
             liste = _pr_run.setdefault(rid, [])
             if len(liste) >= MAKS_PR_TUR:
                 return
+            # Stabil medieidentitet: samme reference (attachment_id)
+            # fra samme værktøjskald noteres kun én gang. Retry/polling i
+            # video- og billedværktøjerne må ikke give dublet-blokke i beskeden.
+            tid_ny = str(tool_use_id or "")
+            for eks in liste:
+                if str(eks.get("tool_use_id") or "") != tid_ny:
+                    continue
+                if aid and eks.get("attachment_id") == aid:
+                    return
             liste.append({
                 "filename": navn,
                 "url": str(url or ""),

@@ -6,14 +6,17 @@ export function WebSidebarFrame({
   sidebar,
   children,
   foldet = false,
+  onFold,
 }: {
   web: boolean
   sidebar: ReactNode
   children: ReactNode
-  /** Desk: panelet foldet sammen til en skinne. PWA har sin egen `open`.
-   *  Selve fold-knappen ejes af `Sidebar` (den sidder i panelets top), saa
-   *  rammen her behoever kun at baere klassen. */
+  /** Panelet foldet sammen. Naar `onFold` er sat, er dette den ENE kilde for
+   *  begge flader — ogsaa PWA'ens. Uden den er rammen sin egen herre. */
   foldet?: boolean
+  /** Saettes af kalderen (App), saa PWA'ens toggle og `Sidebar`s fold-knap
+   *  rammer samme tilstand. Uden den falder rammen tilbage til egen state. */
+  onFold?: () => void
 }) {
   // Bjørn 18/10-2026: «side panel skal i ui være foldet ud, men i pwa være
   // foldet ind».
@@ -28,7 +31,19 @@ export function WebSidebarFrame({
   // Pladsen bestemmer stadig OM panelet ligger oven på indholdet eller står som
   // kolonne (det gør CSS'ens media query i styles/web-sidebar.css), men ikke om
   // det starter åbent.
-  const [open, setOpen] = useState(false)
+  // 4/12-2026 (Bjoern): «2 iconer til fold. det oeverste virker og det nederste
+  // goer ikke». Aarsagen var at web-grenen holdt sin EGEN `open`, mens
+  // `Sidebar`s fold-knap kaldte `onFold` — som skrev til en tilstand denne gren
+  // aldrig laeste. Knappen stod derfor i panelet uden at kunne noget. Nu er der
+  // een kilde: kalderen ejer `foldet`, og uden en kalder er rammen sin egen
+  // herre med PWA'ens start-tilstand (foldet ind).
+  const [egenFoldet, setEgenFoldet] = useState(true)
+  const erFoldet = onFold ? foldet : egenFoldet
+  const open = !erFoldet
+  const fold = () => {
+    if (onFold) onFold()
+    else setEgenFoldet((f) => !f)
+  }
   const slotRef = useRef<HTMLDivElement>(null)
 
   // PWA: når panelet er åbent, lukker et tryk UDENFOR det — på alle bredder
@@ -51,11 +66,12 @@ export function WebSidebarFrame({
       if (!mobil.matches) return
       const slot = slotRef.current
       if (!slot || slot.contains(event.target as Node)) return
-      setOpen(false)
+      if (onFold) onFold()
+      else setEgenFoldet(true)
     }
     document.addEventListener('pointerdown', udenfor)
     return () => document.removeEventListener('pointerdown', udenfor)
-  }, [web, open])
+  }, [web, open, onFold])
 
   // Desk (Bjørn 4/12-2026): panelet kan foldes sammen til en 44 px-skinne,
   // samme bredde som PWA'ens `web-sidebar-closed`. Klassen ligger paa samme
@@ -78,7 +94,7 @@ export function WebSidebarFrame({
           aria-label={open ? 'Luk sidepanel' : 'Åbn sidepanel'}
           aria-expanded={open}
           title={open ? 'Luk sidepanel' : 'Åbn sidepanel'}
-          onClick={() => setOpen((value) => !value)}
+          onClick={fold}
         >
           {open ? <PanelLeftClose size={18} /> : <PanelLeftOpen size={18} />}
         </button>

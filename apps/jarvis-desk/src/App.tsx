@@ -26,7 +26,7 @@ import { usePanel } from './hooks/usePanel'
 import { SplitLayout } from './components/panel/SplitLayout'
 import { InspectorPanel } from './components/panel/InspectorPanel'
 import { useSessions } from './hooks/useSessions'
-import { laesFoldet, gemFoldet } from './lib/sidebarBredde'
+import { laesFoldetValg, gemFoldet } from './lib/sidebarBredde'
 import { genopretWebPush } from './pwa/webPush'
 import { routineFraUrl, sessionFraUrl, urlUdenSession } from './pwa/deepLink'
 import { SetupScreen } from './views/SetupScreen'
@@ -284,7 +284,10 @@ function Shell({
   const [searchOpen, setSearchOpen] = useState(false)
   // Sidepanelet foldet sammen til en skinne (Bjørn 4/12-2026). Desk manglede
   // den knap PWA'en har haft siden 18/10; tilstanden huskes pr. maskine.
-  const [sidebarFoldet, setSidebarFoldet] = useState(laesFoldet)
+  // PWA'en starter foldet ind (18/10-2026) indtil brugeren selv vaelger; desk
+  // starter udfoldet. Et gemt valg vinder over begge, saa den ene kilde ogsaa
+  // daekker den anden flade.
+  const [sidebarFoldet, setSidebarFoldet] = useState<boolean>(() => laesFoldetValg() ?? __WEB_BUILD__)
   useEffect(() => { gemFoldet(sidebarFoldet) }, [sidebarFoldet])
   const [privacyOpen, setPrivacyOpen] = useState(false)
   // Fejl-rapporten bor her og ikke i Sidebar, af samme grund som
@@ -318,7 +321,7 @@ function Shell({
     setSurface(m)
   }
   return (
-    <WebSidebarFrame web={__WEB_BUILD__} sidebar={
+    <WebSidebarFrame web={__WEB_BUILD__} foldet={sidebarFoldet} onFold={() => setSidebarFoldet((f) => !f)} sidebar={
       <Sidebar surface={surface} onSurface={navigate} onMode={skiftFlade} routineReturnMode={routineReturnMode} userName={userName} onSearch={() => setSearchOpen(true)}
                foldet={sidebarFoldet} onFold={() => setSidebarFoldet((f) => !f)}
                onOpenBug={() => setBugOpen(true)}

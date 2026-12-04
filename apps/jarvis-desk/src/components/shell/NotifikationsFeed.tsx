@@ -433,7 +433,7 @@ export function NotifikationsFeed({ config, onLuk, onAabnSession, aktivSession, 
     .filter((p) => p.slags === 'release')
     .sort((a, b) => tidFor(b.oprettet) - tidFor(a.oprettet))
 
-  const oevrige: { noegle: string; tid: number; node: ReactNode }[] = [
+  const elementer: { noegle: string; tid: number; node: ReactNode }[] = [
     ...alle.filter((p) => p.slags !== 'release')
       .map((p) => ({ noegle: `n:${p.id}`, tid: tidFor(p.oprettet), node: notifRaekke(p) })),
     ...kortListe.map((k) => ({
@@ -441,7 +441,8 @@ export function NotifikationsFeed({ config, onLuk, onAabnSession, aktivSession, 
       tid: tidFor(k.updated_at || k.created_at),
       node: agentKortRaekke(k),
     })),
-  ].sort((a, b) => b.tid - a.tid)
+  ]
+  elementer.sort((a, b) => b.tid - a.tid)
 
   const midnat = new Date()
   midnat.setHours(0, 0, 0, 0)
@@ -450,11 +451,11 @@ export function NotifikationsFeed({ config, onLuk, onAabnSession, aktivSession, 
   // Loftet gaelder HELE ruden, ikke pr. sektion: tolv raekker er hvad der kan
   // laeses uden at rulle, og opdateringerne staar oeverst og taeller med.
   const plads = Math.max(0, FEED_MAKS - releasePoster.length)
-  const synligOevrige = oevrige.slice(0, plads)
-  const skjulte = Math.max(0, oevrige.length - synligOevrige.length)
+  const synligOevrige = elementer.slice(0, plads)
+  const skjulte = Math.max(0, elementer.length - synligOevrige.length)
   const synligIDag = synligOevrige.filter((e) => e.tid >= graense)
   const synligTidligere = synligOevrige.filter((e) => e.tid < graense)
-  const intetAtVise = releasePoster.length === 0 && oevrige.length === 0
+  const intetAtVise = releasePoster.length === 0 && elementer.length === 0
 
   const rydBare = alle.filter((p) => RYD_BARE.has(p.slags) && !p.foraeldet &&
     !notificationAttention([p.id]).unread)

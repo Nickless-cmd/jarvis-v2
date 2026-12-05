@@ -17,6 +17,7 @@ import { listRoutines, routineAction, rutineTitel, type Routine } from '../../li
 import { useSideTasks } from '../../lib/sideTasksStream'
 import type { SideTask } from '../../lib/sideTasksApi'
 import type { SideOpgaveHandlinger } from '../chat/SideOpgaveKort'
+import { TildelAgentDialog } from './TildelAgentDialog'
 import { visAendring } from '../../lib/aendringsFokus'
 import type {AgentReference, EnvironmentEvidence, SourceEvidence } from '../../lib/environmentEvidence'
 
@@ -197,7 +198,9 @@ function AgentStatusIkon({ status }: { status: string }) {
  *  Valgene er praecis dem `SideOpgaveHandlinger` allerede tilbyder — den gamle
  *  play-knap brugte kun den foerste af dem. «Nyt workspace» er `worktree`, som
  *  kun findes hvor der er et git-arbejdsomraade at lave det i. */
-function TaskHandlingsMenu({ t, handlinger }: { t: SideTask; handlinger: SideOpgaveHandlinger }) {
+function TaskHandlingsMenu({ t, handlinger, onTildel }: {
+  t: SideTask; handlinger: SideOpgaveHandlinger; onTildel?: (t: SideTask) => void
+}) {
   const [aaben, setAaben] = useState(false)
   const rod = useRef<HTMLDivElement>(null)
   useEffect(() => {
@@ -216,6 +219,16 @@ function TaskHandlingsMenu({ t, handlinger }: { t: SideTask; handlinger: SideOpg
       ? [{ navn: 'Start i nyt workspace', fn: () => { void handlinger.worktree?.(t) } }]
       : []),
     { navn: 'Send til baggrunden', fn: () => { void handlinger.baggrund(t) } },
+    // «Tildel en agent» lover noget ANDET end de fire ovenfor: de lægger
+    // arbejdet på Jarvis, denne lægger det på en agent. Den står derfor sidst
+    // og med et ord der ikke kan forveksles med «start».
+    //
+    // Den kalder PANELETS egen handler, ikke en fra viewet: panelet ejer
+    // dialogen og dens tilstand. Gik den gennem `handlinger`, ville viewet
+    // skulle kende panelets interne state — og så var koblingen løs igen.
+    ...(onTildel
+      ? [{ navn: 'Tildel en agent…', fn: () => onTildel(t) }]
+      : []),
   ]
 
   return (
@@ -324,6 +337,8 @@ export function EnvironmentPanel({
   const [rutiner, setRutiner] = useState<Routine[]>([])
   /** Hvilke baggrundsrækker der viser den fulde instruktion. Kompakt som
    *  standard — instruktionen er en hel prompt, ikke en oversigtslinje. */
+  /** Opgaven der er ved at blive tildelt en agent. `null` = boksen er lukket. */
+  const [tildelOpgave, setTildelOpgave] = useState<SideTask | null>(null)
   const [udfoldet, setUdfoldet] = useState<Record<string, boolean>>({})
   const [jobs, setJobs] = useState<BackgroundJob[]>([])
   const [agenter, setAgenter] = useState<ContractAgentRow[]>([])
@@ -978,7 +993,13 @@ export function EnvironmentPanel({
                     <TaskStatusIkon status={t.status} />
                     <span className="miljoe-task-title" title={t.tldr || t.title}>{t.title}</span>
                     <span className="miljoe-task-alder">{alderKort(t.created_at)}</span>
-                    {sideHandlinger && <TaskHandlingsMenu t={t} handlinger={sideHandlinger} />}
+                    {sideHandlinger && (
+            <TaskHandlingsMenu
+              t={t}
+              handlinger={sideHandlinger}
+              onTildel={config ? setTildelOpgave : undefined}
+            />
+          )}
                   </li>
                 ))}
               </ul>
@@ -1141,6 +1162,14 @@ export function EnvironmentPanel({
         </div>
         )}
       </section>
+      {tildelOpgave && config && (
+        <TildelAgentDialog
+          config={config}
+          opgave={tildelOpgave}
+          sessionId={sessionId || ''}
+          onClose={() => setTildelOpgave(null)}
+        />
+      )}
     </aside>
   )
 }

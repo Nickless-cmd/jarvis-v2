@@ -178,6 +178,36 @@ export async function opretSideTask(
  * nu) og med 400 for ukendte felter. Begge bliver til en synlig fejl her; en
  * redigering der tavst ikke skete er vaerre end en der siger hvorfor.
  */
+/**
+ * Tildel en åben sideopgave til en agent.
+ *
+ * Serveren går gennem `agent_task_facade.execute`, som er den eneste vej der
+ * bærer `side_task_id` videre til `kobl_agent`. Den booker samtidig en vækning
+ * til Jarvis, så han ved at arbejdet er sat i gang — ikke kun at en kolonne i
+ * en tabel blev sat.
+ *
+ * `session` er påkrævet: uden den kan vækningen ikke leveres tilbage til den
+ * samtale opgaven kom fra, og så er beskeden tabt.
+ */
+export async function tildelAgent(
+  config: ApiConfig, id: string, subagentType: string, model: string, session: string,
+): Promise<{ agent_id: string; assignment_id: string; role: string; run_id: string }> {
+  const r = await apiFetch<{
+    status?: string; error?: string; agent_id?: string
+    assignment_id?: string; role?: string; run_id?: string
+  }>(
+    config, `/cowork/side-tasks/${encodeURIComponent(id)}/tildel`,
+    { method: 'POST', body: { subagent_type: subagentType, model, session } },
+  )
+  if (r?.status !== 'ok' || !r?.agent_id) {
+    throw new Error(r?.error || 'Kunne ikke tildele opgaven til en agent')
+  }
+  return {
+    agent_id: r.agent_id, assignment_id: r.assignment_id || '',
+    role: r.role || subagentType, run_id: r.run_id || '',
+  }
+}
+
 export async function opdaterSideTask(
   config: ApiConfig, id: string, aendringer: Partial<SideTaskRegler & {
     title: string; prompt: string;

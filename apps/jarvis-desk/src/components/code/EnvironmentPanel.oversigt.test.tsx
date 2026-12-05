@@ -17,7 +17,22 @@ vi.mock('../../lib/api', () => ({
     dirty: 0, added: 0, removed: 0,
     is_git: true, repo: 'jarvis-v2', host: 'jarvis-v2', link: 'ok',
   }),
-  apiFetch: vi.fn().mockResolvedValue({ wakeups: { pending: [], fired: [], consumed: [] } }),
+  // `apiFetch` betjener flere flader. Side-opgave-listen skal vaere en LISTE —
+  // et objekt ville give nul raekker, og saa ville tildelings-vagten nedenfor
+  // vaere groen uden at have maalt noget som helst.
+  apiFetch: vi.fn().mockImplementation((_cfg: unknown, sti: string) => {
+    if (String(sti).includes('/cowork/side-tasks')) {
+      return Promise.resolve([{
+        side_task_id: 'side-1',
+        title: 'Ret tre datafejl i Mission Control',
+        prompt: 'Ret de tre datafejl.',
+        tldr: '',
+        status: 'pending',
+        created_at: '2026-12-05T22:00:00Z',
+      }])
+    }
+    return Promise.resolve({ wakeups: { pending: [], fired: [], consumed: [] } })
+  }),
   pingServer: vi.fn().mockResolvedValue(12),
 }))
 
@@ -35,6 +50,23 @@ vi.mock('../../lib/coworkApi', () => ({
     kilder: ['memory'],
     tegn: 4000,
     dele: 2,
+  }),
+}))
+
+// Side-opgave-listen kommer gennem en SSE-stroem (`startSideTasksStream` kalder
+// raa `fetch`), ikke gennem `apiFetch`. Uden denne mock er listen tom uanset
+// hvad apiFetch svarer — og saa maalte tildelings-vagten nul raekker.
+vi.mock('../../lib/sideTasksStream', () => ({
+  useSideTasks: () => ({
+    opgaver: [{
+      side_task_id: 'side-1',
+      title: 'Ret tre datafejl i Mission Control',
+      prompt: 'Ret de tre datafejl.',
+      tldr: '',
+      status: 'pending',
+      created_at: '2026-12-05T22:00:00Z',
+    }],
+    fejl: '',
   }),
 }))
 
@@ -230,5 +262,35 @@ describe('EnvironmentPanel — arkitekturen', () => {
     expect(container.querySelector('.jbrowser')).not.toBeInTheDocument()
     expect(container.querySelector('.terminal-panel')).not.toBeInTheDocument()
     expect(container.querySelector('.files-panel')).not.toBeInTheDocument()
+  })
+})
+
+/**
+ * Kaldesteds-vagt (6/12-2026) — den fejlform der bed os to gange paa én aften.
+ *
+ * Foerste gang: `onOpenAgent` var erklæret og videregivet, men aldrig kaldt.
+ * Anden gang (denne): jeg satte `tildel: undefined` i viewet og monterede
+ * dialogen paa en tilstand intet satte — menupunktet kunne derfor aldrig vises,
+ * og boksen kunne aldrig aabne. Begge dele SAA rigtige ud i kilden.
+ *
+ * Vagten gaar derfor hele vejen: menupunktet skal findes, klikket skal aabne
+ * boksen, og boksen skal baere opgavens titel. En test der kun tjekker at
+ * teksten «Tildel en agent» staar i filen, ville have vaeret groen begge gange.
+ */
+describe('EnvironmentPanel — tildeling til en agent', () => {
+  it('menupunktet findes og klikket aabner boksen', async () => {
+    // Rækken findes kun naar panelet faar sine handlinger — uden dem er der
+    // ingen «Flere valg»-knap, og saa maaler testen ingenting.
+    vis({
+      sideHandlinger: {
+        startLokalt: vi.fn(), baggrund: vi.fn(), loesHer: vi.fn(),
+      },
+    })
+    // Tasks er udfoldet som standard; rækken har sin egen «Flere valg».
+    const mere = await screen.findByRole('button', { name: /Flere valg for/i })
+    await userEvent.click(mere)
+    const tildel = await screen.findByRole('menuitem', { name: /Tildel en agent/i })
+    await userEvent.click(tildel)
+    expect(await screen.findByTestId('tildel-agent-dialog')).toBeInTheDocument()
   })
 })

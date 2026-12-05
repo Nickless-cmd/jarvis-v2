@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 11268/20457 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 11269/20458 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -8,7 +8,7 @@ Generated from source. 11268/20457 functions/methods documented (55%). The list 
 |---|---|---|---|
 | `apps.api.jarvis_api` | 64 | 76 | 84% |
 | `apps.api.jarvis_api.middleware` | 16 | 27 | 59% |
-| `apps.api.jarvis_api.routes` | 795 | 1137 | 69% |
+| `apps.api.jarvis_api.routes` | 796 | 1138 | 69% |
 | `apps.api.jarvis_api.schemas` | 0 | 0 | 0% |
 | `apps.central_cli.central_cli` | 70 | 172 | 40% |
 | `apps.desktop` | 6 | 7 | 85% |
@@ -2230,9 +2230,9 @@ Generated from source. 11268/20457 functions/methods documented (55%). The list 
 - `core/services/short_ttl_cache.py` :: `ShortTTLCache.invalidate` (L56)
 - `core/services/shutdown_window_daemon.py` :: `build_shutdown_window_surface` (L168)
 - `core/services/side_tasks.py` :: `content_hash` (L340)
-- `core/services/side_tasks.py` :: `get` (L995)
+- `core/services/side_tasks.py` :: `get` (L1002)
 - `core/services/side_tasks.py` :: `list_pending` (L713)
-- `core/services/side_tasks.py` :: `mark_autonomy_exhausted_reported` (L983)
+- `core/services/side_tasks.py` :: `mark_autonomy_exhausted_reported` (L990)
 - `core/services/signal_decay_daemon.py` :: `build_signal_decay_surface` (L98)
 - `core/services/signal_decay_daemon.py` :: `get_signal_decay_stats` (L91)
 - `core/services/signal_noise_guard.py` :: `build_bounded_hypothesis_text` (L185)

@@ -345,6 +345,108 @@ async def cowork_side_task_rediger(side_task_id: str, payload: dict = Body(defau
     return res
 
 
+@router.post("/side-tasks/{side_task_id}/tildel")
+async def cowork_side_task_tildel(side_task_id: str, payload: dict = Body(default={})) -> dict:
+    """Tildel en åben sideopgave til en agent — den flade Bjørn bad om 6/12-2026.
+
+    «jeg kan aktivt sætte en agent igang med en opgave, men ansvar og resultat
+    er stadig at formidle og system skal give dig besked i din inbox hvis jeg
+    sætter en agent igen på en opgave».
+
+    ## Hvorfor den går gennem facaden
+
+    ``agent_task_facade.execute`` er den ENESTE vej der baerer ``side_task_id``
+    videre til ``kobl_agent``, som binder opgaven til assignmenten. Uden den
+    stod opgaven ``pending`` med ``agent_id: None`` efter arbejdet var gjort
+    (målt 27/11-2026: side-9ab9b39fb8). De to andre dispatch-ruter
+    (``/agent-contract/dispatch`` og ``POST /agents``) kalder ``dispatch_agent``
+    direkte og sender aldrig et side_task_id med — derfor findes denne rute.
+
+    ## Hvorfor den vækker Jarvis
+
+    ``kobl_agent`` skriver koblingen, men fyrer ingen vækning. En note i en
+    tabel ingen læser er ikke «besked med det samme». Derfor bookes en
+    selv-vækning til den session opgaven kom fra, med agentens id — så Jarvis
+    ved at arbejdet er sat i gang og af hvem, før han næste gang kigger.
+
+    ## Hvad der IKKE sker her
+
+    Opgaven bliver ikke lukket. ``frigiv_for_assignment`` mapper ``completed``
+    til ``paused`` med vilje: agentens «færdig» er en påstand, ikke et bevis.
+    Lukning kræver et bevis og er Jarvis' beslutning.
+    """
+    is_owner, uid = _role_owner()
+    if not is_owner:
+        raise HTTPException(status_code=403, detail="Kun ejeren kan tildele sideopgaver")
+    from core.services.side_tasks import get as hent_side_task
+    opgave = await asyncio.to_thread(hent_side_task, side_task_id)
+    if not opgave:
+        raise HTTPException(status_code=404, detail="ukendt sideopgave")
+    if str(opgave.get("status") or "") in ("completed", "dismissed"):
+        raise HTTPException(status_code=409, detail="opgaven er lukket og kan ikke tildeles")
+
+    rolle = str((payload or {}).get("subagent_type") or "researcher").strip().lower()
+    model = str((payload or {}).get("model") or "").strip()
+    session_id = str((payload or {}).get("session") or "").strip()
+    if not session_id:
+        raise HTTPException(status_code=400, detail="session er påkrævet")
+
+    from core.services.agent_task_facade import execute
+    res = await asyncio.to_thread(
+        execute,
+        owner_user_id=str(uid or ""),
+        origin_session_id=session_id,
+        parent_run_id="",
+        parent_agent_id="jarvis",
+        description=str(opgave.get("title") or ""),
+        prompt=str(opgave.get("prompt") or ""),
+        subagent_type=rolle,
+        model=model,
+        run_in_background=True,
+        budget_tokens=0,
+        side_task_id=side_task_id,
+    )
+    if str(res.get("status") or "") == "error":
+        raise HTTPException(status_code=400, detail=str(res.get("error") or "kunne ikke tildele opgaven"))
+
+    agent_id = str(res.get("agent_id") or "")
+    assignment_id = str(res.get("assignment_id") or "")
+    # Stemplet sættes EFTER dispatch: agent_id findes først dér, og kobl_agent
+    # er allerede kørt inde i facaden. Uden dette stempel ville opgaven bære en
+    # agent_id men intet spor af hvem der sendte den afsted.
+    if agent_id:
+        try:
+            from core.services.side_tasks import kobl_agent as _kobl
+            _kobl(side_task_id, agent_id=agent_id, assignment_id=assignment_id,
+                  run_id=str(res.get("run_id") or ""),
+                  tildelt_af=str(uid or "owner"))
+        except Exception:  # noqa: BLE001 — stemplet må ikke vælte tildelingen
+            import logging as _log
+            _log.getLogger(__name__).warning(
+                "cowork: kunne ikke stemple tildelt_af på %s", side_task_id, exc_info=True)
+    # Vækningen er ikke pynt: uden den er koblingen kun en kolonne i en tabel.
+    try:
+        from core.services.self_wakeup import schedule_self_wakeup
+        schedule_self_wakeup(
+            delay_seconds=2,
+            prompt=(f"Bjørn tildelte sideopgave «{opgave.get('title')}» "
+                    f"({side_task_id}) til agent {agent_id} ({rolle}). "
+                    f"Følg den i miljø-panelets Subagenter-række."),
+            reason="sideopgave tildelt en agent fra Desk",
+            session_id=session_id,
+            user_id=str(uid or ""),
+        )
+    except Exception:  # noqa: BLE001 — vækningen må ikke vælte tildelingen
+        import logging
+        logging.getLogger(__name__).warning(
+            "cowork: kunne ikke booke vækning for tildelt sideopgave %s", side_task_id,
+            exc_info=True)
+
+    return {"status": "ok", "side_task_id": side_task_id, "agent_id": agent_id,
+            "assignment_id": assignment_id, "role": rolle,
+            "run_id": str(res.get("run_id") or "")}
+
+
 @router.post("/side-tasks/{side_task_id}/status")
 async def cowork_side_task_status(side_task_id: str, payload: dict = Body(default={})) -> dict:
     """Skift sideopgavens runtime-status; terminale opgaver kan ikke genåbnes."""

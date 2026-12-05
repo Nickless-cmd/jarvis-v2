@@ -1,6 +1,6 @@
 # API_REFERENCE
 
-> Generated 2026-12-05 from app.routes (live) — 752 routes. Regenerate: `python scripts/api_reference_gen.py`. DO NOT hand-edit.
+> Generated 2026-12-05 from app.routes (live) — 753 routes. Regenerate: `python scripts/api_reference_gen.py`. DO NOT hand-edit.
 
 | Method | Path | Response model | Source |
 |---|---|---|---|
@@ -403,6 +403,7 @@
 | POST | `/cowork/side-tasks/{side_task_id}/skjul` | dict | cowork |
 | POST | `/cowork/side-tasks/{side_task_id}/snooze` | dict | cowork |
 | POST | `/cowork/side-tasks/{side_task_id}/status` | dict | cowork |
+| POST | `/cowork/side-tasks/{side_task_id}/tildel` | dict | cowork |
 | GET | `/cowork/todos` | dict | cowork |
 | POST | `/cowork/todos` | dict | cowork |
 | DELETE | `/cowork/todos/{todo_id}` | dict | cowork |

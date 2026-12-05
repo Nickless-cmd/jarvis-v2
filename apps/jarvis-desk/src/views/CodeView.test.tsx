@@ -94,6 +94,13 @@ const maal = (t: HTMLElement, scrollHeight: number, clientHeight: number, scroll
 describe('CodeView', () => {
   beforeEach(() => {
     localStorage.clear()
+    // Denne fil tester DESK-fladen. Uden broen regner `erDesk()` klienten for
+    // en browser, og saa viser viewet med rette «ingen kode-sessioner er delt»
+    // i stedet for greeting og composer — som er det testene undersoeger.
+    // (5/12-2026: syv tests stod og fejlede paa netop det.)
+    ;(window as unknown as { jarvisDesk?: unknown }).jarvisDesk = {
+      vaert: { hostname: async () => 'CheifOne' },
+    }
     handlersRef.current = null
     vi.mocked(api.getSession).mockResolvedValue({
       session: { id: 's1', title: 'T', updated_at: '2026-09-16T10:00:00Z' }, messages: [], etag: null,
@@ -190,7 +197,9 @@ describe('CodeView', () => {
   })
 
   it('workstation-knap viser mappe-vælger', () => {
-    vi.stubGlobal('jarvisDesk', { pickFolder: vi.fn() })
+    // Desk, ikke en browser: `erDesk()` kraever `vaert.hostname`, og uden den
+    // viser CodeView «ingen kode-sessioner er delt» i stedet for vaerktoejet.
+    vi.stubGlobal('jarvisDesk', { pickFolder: vi.fn(), vaert: { hostname: async () => 'CheifOne' } })
     wrap(<CodeView sessionId={null} userName="B" role="owner" />)
     fireEvent.click(screen.getByText('Min computer'))
     expect(screen.getByText('Vælg mappe…')).toBeInTheDocument()

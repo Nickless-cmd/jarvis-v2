@@ -36,6 +36,13 @@ export interface SessionContextValue {
   /** Tom naar alt er vel. Ellers: beskederne blev IKKE hentet, og det der staar
    *  paa skaermen er ikke samtalen (Codex' punkt 2, 21/9-2026). */
   loadFejl: string
+  /** Er den aktive samtale ikke længere tilgængelig for denne klient?
+   *  404 fra serveren betyder «findes ikke for dig». Uden for Desk er årsagen
+   *  næsten altid at Remote Control blev slået fra i Desk (5/12-2026); for Desk
+   *  betyder det at samtalen er slettet. Serveren svarer 404 og ikke 403 netop
+   *  for at en klient uden for huset ikke kan skelne — så fladen siger hvad den
+   *  ved: samtalen kan ikke længere hentes her, og pollingen er stoppet. */
+  ikkeDelt: boolean
   /** Hent den aktive samtales beskeder igen efter en fejlet indlaesning. */
   genindlaes: () => void
   select: (id: string) => void
@@ -91,6 +98,7 @@ export function SessionProvider({
   const [messages, setMessages] = useState<LocalMessage[]>([])
   const [loading, setLoading] = useState(false)
   const [loadFejl, setLoadFejl] = useState('')
+  const [ikkeDelt, setIkkeDelt] = useState(false)
   const lastListLoadAtRef = useRef(0)
 
   const loadSessions = useCallback(async () => {
@@ -198,6 +206,7 @@ export function SessionProvider({
     if (prevLoaded !== null && prevLoaded !== id) setMessages([])
     setLoading(true)
     setLoadFejl('')
+    setIkkeDelt(false)
     getSession(config, id)
       // Merge med NUVÆRENDE lokale beskeder (ikke []) — så en optimistisk
       // besked tilføjet imens overlever (mergeServer bevarer optimistic_user).
@@ -216,6 +225,16 @@ export function SessionProvider({
         if ((e as { statusCode?: number | null })?.statusCode === 403) {
           afvistRef.current.add(id)
           setLoadFejl('Du har ikke adgang til denne samtale.')
+          return
+        }
+        // 404 = samtalen findes ikke for DENNE klient (Remote Control slået fra
+        // i Desk, 5/12-2026). Samme endelige svar som 403 — se
+        // `refreshActiveSession`. Uden grenen her ramte den FØRSTE hentning
+        // den generiske fejl, og fladen påstod at samtalen var i stykker i
+        // stedet for at sige at den ikke længere er delt.
+        if ((e as { statusCode?: number | null })?.statusCode === 404) {
+          afvistRef.current.add(id)
+          setIkkeDelt(true)
           return
         }
         setLoadFejl('Samtalens beskeder kunne ikke hentes. Det du ser her er ikke hele samtalen.')
@@ -299,6 +318,15 @@ export function SessionProvider({
       if (status === 403) {
         afvistRef.current.add(activeId)
         setLoadFejl('Du har ikke adgang til denne samtale.')
+        return
+      }
+      // 404 = samtalen findes ikke for DENNE klient. Et endeligt svar som 403:
+      // at spørge igen giver det samme, og imens stod samtalen på skærmen som
+      // om den stadig var tilgængelig. Uden denne gren faldt 404 i
+      // «forbigående fejl»-grenen nedenfor og blev pollet i det uendelige.
+      if (status === 404) {
+        afvistRef.current.add(activeId)
+        setIkkeDelt(true)
         return
       }
       // Andre fejl (netværk, 5xx) er forbigående: næste poll forsøger igen.
@@ -417,8 +445,8 @@ export function SessionProvider({
   }, [])
 
   const value = useMemo<SessionContextValue>(
-    () => ({ sessions, activeId, messages, loading, loadFejl, genindlaes, select, newChat, skiftMode, create, rename, remove, setPinned, setArchived, setWorkspace, releaseWorkspace, refresh, refreshMessages, appendOptimistic, reconcile }),
-    [sessions, activeId, messages, loading, loadFejl, genindlaes, select, newChat, skiftMode, create, rename, remove, setPinned, setArchived, setWorkspace, releaseWorkspace, refresh, refreshMessages, appendOptimistic, reconcile],
+    () => ({ sessions, activeId, messages, loading, loadFejl, ikkeDelt, genindlaes, select, newChat, skiftMode, create, rename, remove, setPinned, setArchived, setWorkspace, releaseWorkspace, refresh, refreshMessages, appendOptimistic, reconcile }),
+    [sessions, activeId, messages, loading, loadFejl, ikkeDelt, genindlaes, select, newChat, skiftMode, create, rename, remove, setPinned, setArchived, setWorkspace, releaseWorkspace, refresh, refreshMessages, appendOptimistic, reconcile],
   )
   return <SessionContext.Provider value={value}>{children}</SessionContext.Provider>
 }

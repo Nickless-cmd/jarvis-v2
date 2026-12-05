@@ -1128,6 +1128,14 @@ export function CodeView({
     !erDesk() && sessions.loading === false && !sessions.loadFejl
     && !sessions.sessions.some(erKodeSamtale)
 
+  // Remote control slået FRA mens denne enhed havde samtalen åben (5/12-2026):
+  // serveren svarer 404 på hentningen, og `SessionContext` stopper pollingen og
+  // melder det her. Transcriptet bliver stående — et run der kører skal løbe
+  // til ende — men composeren fjernes, for der kan ikke sendes noget til en
+  // samtale klienten ikke længere har adgang til. Kun uden for Desk: dér er et
+  // 404 en slettet samtale, ikke en deling der blev trukket tilbage.
+  const ikkeDeltSession = !erDesk() && sessions.ikkeDelt
+
   // 4/12-2026 (Bjoern): «Code - /sti/project boer kune vaere sessions navnet».
   // Titlen bar foer workspace-stien, som om stien var samtalens navn. Stien
   // staar stadig i miljoe-panelet og i workspace-vaelgeren paa den tomme flade —
@@ -1231,10 +1239,10 @@ export function CodeView({
     </div>
   )
 
-  const skinneAaben = !ingenSynligSession && (terminalOpen || filesOpen || jobsOpen || changesOpen || browserOpen || desktopOpen || artifactsOpen || plansOpen || prOpen || agentsOpen || usagesOpen || sideOpgaveOpen)
+  const skinneAaben = !ingenSynligSession && !ikkeDeltSession && (terminalOpen || filesOpen || jobsOpen || changesOpen || browserOpen || desktopOpen || artifactsOpen || plansOpen || prOpen || agentsOpen || usagesOpen || sideOpgaveOpen)
   // Miljø er nu fuldt uafhængig oversigtskolonne — åbning af Filer/Terminal/Browser/Ændringer/Baggrund
   // lukker eller skjuler ALDRIG Miljø.
-  const miljoeVises = envOpen && !ingenSynligSession
+  const miljoeVises = envOpen && !ingenSynligSession && !ikkeDeltSession
   const stackAaben = miljoeVises || skinneAaben
 
   const envNode = config && miljoeVises ? (
@@ -1598,7 +1606,15 @@ export function CodeView({
             items={koe.items} busy={runLever} kanSteer={!!steerRunId} error={koe.error} online={online}
             onRediger={koe.rediger} onFjern={koe.fjern} onFlyt={koe.flyt} onSendNu={(id) => { void koe.sendNu(id) }}
           />
-          {composer}
+          {ikkeDeltSession ? (
+            <div className="composer-ikke-delt" role="status">
+              <h2>Ikke længere delt</h2>
+              <p>
+                Denne session er ikke længere synlig for denne enhed. Slå <strong>Remote Control</strong> til
+                igen i Jarvis Desk, så kan du fortsætte her.
+              </p>
+            </div>
+          ) : composer}
         </div>
           </div>
           {skinne}

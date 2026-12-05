@@ -16,7 +16,7 @@ import { maaPolle } from '../../lib/ro'
 import { COWORK_ZONES, emitZone, getCurrentZone, onZone, normalizeZone, type Zone } from '../../lib/coworkZone'
 import { grupperSessioner, GRUPPER_I_MODE, grupperEfterProjekt, erKodeSamtale, type SessionGruppe } from '../../lib/sessionGroups'
 import { SidebarGreb } from './SidebarGreb'
-import { PanelLeftClose, PanelLeftOpen } from 'lucide-react'
+import { ArrowLeft, PanelLeftClose, PanelLeftOpen } from 'lucide-react'
 import { KoererNu } from './KoererNu'
 import { ModeDropdown, type Mode } from './ModeDropdown'
 import { ModeBladrer } from './ModeBladrer'
@@ -138,6 +138,23 @@ export function Sidebar({
   const ingenSynligSession =
     surface === 'code' && !erDesk() && loading === false && !loadFejl
     && !sessions.some(erKodeSamtale)
+
+  // Mobil-PWA (5/12-2026, Bjørn): «i mobilview i pwa og kun dér skal fold
+  // icon endelig være en pil om virker som tilbage til chat mode». I tom
+  // tilstand er mode-vælgeren væk og panelet viser intet — og på mobil er
+  // panelet den ENESTE navigation, så uden en vej tilbage stod man fanget i
+  // code mode. Netop der viger fold-knappen for en tilbage-pil; uden for tom
+  // tilstand beholder den sit fold-ikon, for der ER der noget at folde.
+  const [mobil, setMobil] = useState(false)
+  useEffect(() => {
+    if (typeof window === 'undefined' || !window.matchMedia) return
+    const q = window.matchMedia('(max-width: 600px)')
+    setMobil(q.matches)
+    const paa = (e: MediaQueryListEvent) => setMobil(e.matches)
+    q.addEventListener('change', paa)
+    return () => q.removeEventListener('change', paa)
+  }, [])
+  const visTilbagePil = !erDesk() && mobil && ingenSynligSession
 
   // Vis kun de grupper der hører til den aktive mode. Alt andet end code-fladen
   // regnes som chat — hukommelse, planlagt og galleriet har ingen egne
@@ -264,7 +281,17 @@ export function Sidebar({
         {/* Egen gruppe i hoejre side: mode-vaelgeren siger HVOR man er,
             ikonerne er ting man GOER. To slags, hver sin ende. */}
         <div className="sidebar-top-actions">
-          {onFold && (
+          {visTilbagePil ? (
+            <button
+              type="button"
+              className="icon-btn sidebar-fold-knap"
+              title="Tilbage til chat mode"
+              aria-label="Tilbage til chat mode"
+              onClick={() => (onMode ?? onSurface)('chat')}
+            >
+              <ArrowLeft size={15} />
+            </button>
+          ) : onFold && (
             <button
               type="button"
               className="icon-btn sidebar-fold-knap"

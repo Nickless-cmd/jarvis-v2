@@ -69,6 +69,52 @@ describe('sidepanelet når ingen session er synlig', () => {
     expect(screen.queryByRole('button', { name: /Ny samtale/i })).toBeNull()
   })
 
+  /** jsdom har ingen `matchMedia`; her ejer vi svaret paa «er skaermen mobil?». */
+  const saetMobil = (mobil: boolean) => {
+    window.matchMedia = ((query: string) => ({
+      matches: mobil,
+      media: query,
+      onchange: null,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+      addListener: () => {},
+      removeListener: () => {},
+      dispatchEvent: () => false,
+    })) as unknown as typeof window.matchMedia
+  }
+  afterEach(() => {
+    delete (window as unknown as { matchMedia?: unknown }).matchMedia
+  })
+
+  it('mobil-PWA i tom tilstand: fold-knappen er en pil tilbage til chat mode', () => {
+    // Hele venstre panel er den eneste navigation paa mobil. Er det tomt, og
+    // mode-vaelgeren vaek, stod man fanget i code mode uden vej tilbage.
+    saetMobil(true)
+    const skift = vi.fn()
+    render(
+      <Sidebar surface="code" onSurface={() => {}} onMode={skift} userName="Bjørn" />,
+    )
+    const pil = screen.getByRole('button', { name: /Tilbage til chat mode/i })
+    pil.click()
+    expect(skift).toHaveBeenCalledWith('chat')
+    // Fold-knappen maa ikke staa samtidig: der er intet at folde.
+    expect(screen.queryByRole('button', { name: /Fold sidepanelet/i })).toBeNull()
+  })
+
+  it('bred skaerm beholder fold-knappen — pilen hoerer kun til mobil', () => {
+    saetMobil(false)
+    render(<Sidebar surface="code" onSurface={() => {}} onFold={() => {}} userName="Bjørn" />)
+    expect(screen.getByRole('button', { name: /Fold sidepanelet/i })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Tilbage til chat mode/i })).toBeNull()
+  })
+
+  it('Desk paa mobil faar ingen pil — den ser alt og er ikke fanget', () => {
+    saetDesk(true)
+    saetMobil(true)
+    render(<Sidebar surface="code" onSurface={() => {}} onFold={() => {}} userName="Bjørn" />)
+    expect(screen.queryByRole('button', { name: /Tilbage til chat mode/i })).toBeNull()
+  })
+
   it('navigationen skjules også — Galleri og Rutiner viser session-data', () => {
     // Et panel der stadig kan føre til galleriet eller rutinerne er et læk
     // med en omvej, når klienten ikke må se sessioner.

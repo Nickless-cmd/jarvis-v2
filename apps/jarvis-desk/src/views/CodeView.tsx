@@ -1492,6 +1492,30 @@ export function CodeView({
     )
   }
 
+  // ── Delingen blev trukket tilbage: HELE fladen væk (Bjørn 5/12-2026) ──
+  // Transcriptet må ikke blive stående. En klient uden adgang skal ikke kunne
+  // læse samtalen videre, og et run der kører skrives alligevel til serveren —
+  // det fortsætter uden at denne enhed ser det. Samme flade som «ingen delt
+  // session», så de to tilstande ikke ser ud som to forskellige systemer.
+  if (ikkeDeltSession) {
+    return (
+      <div className="codeview empty">
+        {header}
+        <div className="desk-workspace-body" ref={workspaceBodyRef}>
+          <div className="desk-conversation-col">
+            <div className="chat-empty">
+              <h2>Ikke længere delt</h2>
+              <p>
+                Denne session er ikke længere synlig for denne enhed. Slå <strong>Remote Control</strong> til
+                igen i Jarvis Desk, så kan du fortsætte her.
+              </p>
+            </div>
+          </div>
+        </div>
+      </div>
+    )
+  }
+
   // ── Aktiv samtale ──
   return (
     <VisningContext.Provider value={visning}>
@@ -1606,15 +1630,7 @@ export function CodeView({
             items={koe.items} busy={runLever} kanSteer={!!steerRunId} error={koe.error} online={online}
             onRediger={koe.rediger} onFjern={koe.fjern} onFlyt={koe.flyt} onSendNu={(id) => { void koe.sendNu(id) }}
           />
-          {ikkeDeltSession ? (
-            <div className="composer-ikke-delt" role="status">
-              <h2>Ikke længere delt</h2>
-              <p>
-                Denne session er ikke længere synlig for denne enhed. Slå <strong>Remote Control</strong> til
-                igen i Jarvis Desk, så kan du fortsætte her.
-              </p>
-            </div>
-          ) : composer}
+          {composer}
         </div>
           </div>
           {skinne}

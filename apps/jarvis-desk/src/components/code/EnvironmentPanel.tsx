@@ -13,6 +13,8 @@ import { apiFetch, getGitStatus, type GitStatus, type ApiConfig } from '../../li
 import { getKontekst, getReviewAendringer, type KontekstResume, type ReviewFil } from '../../lib/coworkApi'
 import { getKontraktOverblik, kontraktStop, type ContractAgentRow } from '../../lib/agentContractApi'
 import { listJobs, stopJob, varighed, type BackgroundJob } from '../../lib/jobsApi'
+import { startJobsStream } from '../../lib/jobsStream'
+import { applyJobEvent, emptyLiveJobs, fromSnapshot, type LiveJobsState } from '../../lib/liveJobs'
 import { listRoutines, routineAction, rutineTitel, type Routine } from '../../lib/routinesApi'
 import { useSideTasks } from '../../lib/sideTasksStream'
 import type { SideTask } from '../../lib/sideTasksApi'
@@ -343,7 +345,11 @@ export function EnvironmentPanel({
   /** Rækken der er trykket på. Sat = detalje-boksen er åben (6/12-2026). */
   const [detaljeOpgave, setDetaljeOpgave] = useState<SideTask | null>(null)
   const [udfoldet, setUdfoldet] = useState<Record<string, boolean>>({})
-  const [jobs, setJobs] = useState<BackgroundJob[]>([])
+  /** Jobstrømmen — SAMME kilde som det rigtige baggrunds-panel (JobsPanel).
+   *  Bjørn 6/12-2026: «baggrunden sektionen skal vises det samme som det
+   *  rigtige baggrunden panel streamer». Før pollede panelet /api/jobs hvert
+   *  8. sekund, så de to flader kunne vise hver sit øjebliksbillede. */
+  const [liveJobs, setLiveJobs] = useState<LiveJobsState>(() => emptyLiveJobs())
   const [agenter, setAgenter] = useState<ContractAgentRow[]>([])
   const [kontekstDetalje, setKontekstDetalje] = useState<KontekstResume | null>(null)
 
@@ -370,6 +376,10 @@ export function EnvironmentPanel({
    * andre sektioner (Bjørn 5/12-2026): pilen skal vaere synlig i BEGGE
    * tilstande, ellers ser sektionen ikke ud som om den kan foldes. */
   const [bgOpen, setBgOpen] = useState(true)
+  /** Rutiner har sin EGEN fold-sektion (Bjørn 6/12-2026): «rutiner bør have sin
+   *  egen fold sektion». De lå før blandet ind i Background tasks sammen med
+   *  wakeups og jobs, så en rutine og et job stod som samme slags række. */
+  const [rutinerOpen, setRutinerOpen] = useState(false)
   const [ctxSubOpen, setCtxSubOpen] = useState<Record<string, boolean>>({})
   /** Klientens eget maskinnavn. PWA kan ikke læse værtsnavnet og viser derfor
    *  «Denne enhed» (Bjørn 5/12-2026). */
@@ -441,7 +451,9 @@ export function EnvironmentPanel({
       Promise.resolve().then(() => apiFetch<SchedulingState>(config, '/api/scheduling/state')),
     ]).then(([jobsRes, kontraktRes, rutineRes, schedRes]) => {
       if (cancelled) return
-      if (jobsRes.status === 'fulfilled') setJobs(jobsRes.value?.jobs ?? [])
+      if (jobsRes.status === 'fulfilled') {
+        setLiveJobs((old) => fromSnapshot(jobsRes.value, old.cursor, old))
+      }
       if (kontraktRes.status === 'fulfilled') setAgenter(kontraktRes.value?.agents ?? [])
       if (rutineRes.status === 'fulfilled') {
         const allR = Array.isArray(rutineRes.value) ? rutineRes.value : []
@@ -461,6 +473,20 @@ export function EnvironmentPanel({
     const id = window.setInterval(() => { if (!document.hidden) hentBaggrund() }, 8000)
     return () => { cancel?.(); window.clearInterval(id) }
   }, [hentBaggrund])
+
+  // Live jobstrøm. Pollingen ovenfor er nu kun et fald-tilbage-lag: når strømmen
+  // er forbundet, kommer hvert job-event med det samme i stedet for op til 8 s
+  // senere — og panelet viser præcis det samme som JobsPanel, fordi det ER den
+  // samme strøm og den samme reduktion.
+  useEffect(() => {
+    if (!config) return
+    const stream = startJobsStream(config, {
+      sessionId,
+      onEvent: (event) => setLiveJobs((old) => applyJobEvent(old, event)),
+      onError: () => { /* snapshot-pollingen dækker hullet */ },
+    })
+    return () => stream.abort()
+  }, [config?.apiBaseUrl, config?.authToken, sessionId])
 
   // Kilder fra samtalens evidens (bevares så kilde-inspectoren virker 100%).
   const kilder = useMemo(() => {
@@ -483,6 +509,14 @@ export function EnvironmentPanel({
   const untilCompact = komprimerVed > 0 ? Math.max(0, komprimerVed - kontekstTokens) : 0
   const msgPct = denom > 0 ? Math.min(100, (Math.max(0, kontekstTokens) / denom) * 100) : 0
   const overheadPct = denom > 0 ? Math.min(100 - msgPct, (Math.max(0, overheadTokens) / denom) * 100) : 0
+
+  // Job-rækkerne kommer fra strømmen — samme reduktion som JobsPanel bruger.
+  const jobs = useMemo(
+    () => liveJobs.order
+      .map((k) => liveJobs.byKey[k])
+      .filter((j): j is BackgroundJob => j !== undefined),
+    [liveJobs],
+  )
 
   // Baggrundsstatus — samme optælling som JobsPanel.
   const kontraktIds = useMemo(() => new Set(agenter.map((a) => a.agent_id)), [agenter])
@@ -520,19 +554,6 @@ export function EnvironmentPanel({
       detail?: string
       onStop?: () => Promise<void>
     }> = []
-    for (const r of rutiner) {
-      items.push({
-        id: `routine:${r.routine_id}`,
-        title: rutineTitel(r),
-        meta: typeof r.trigger_config?.['next_run_at'] === 'string'
-          ? nextInText(r.trigger_config['next_run_at'])
-          : undefined,
-        status: r.status === 'active' ? 'Aktiv' : r.status,
-        // Hele instruktionen bag udfoldning — den er en prompt, ikke en titel.
-        detail: r.instruction || undefined,
-        onStop: config ? async () => { await routineAction(config, r.routine_id, 'pause') } : undefined,
-      })
-    }
     for (const w of wakeups) {
       items.push({
         id: `wakeup:${w.wakeup_id}`,
@@ -1091,7 +1112,64 @@ export function EnvironmentPanel({
 
       <div className="miljoe-skel" />
 
-      {/* ── 5. Background tasks ── */}
+      {/* ── 5. Rutiner — egen fold-sektion (Bjørn 6/12-2026) ── */}
+      <section className="miljoe-sec">
+        <button
+          type="button"
+          className="miljoe-sec-toggle"
+          aria-expanded={rutinerOpen}
+          onClick={() => setRutinerOpen((o) => !o)}
+        >
+          <span className="miljoe-navn">Rutiner</span>
+          {rutinerOpen
+            ? <ChevronDown size={13} className="miljoe-pil" aria-hidden="true" />
+            : <ChevronRight size={13} className="miljoe-pil" aria-hidden="true" />}
+          {!rutinerOpen && (
+            <span className="miljoe-vaerdi">{rutiner.length === 0 ? '—' : rutiner.length}</span>
+          )}
+        </button>
+
+        {rutinerOpen && (
+          <div className="miljoe-task-body">
+            {rutiner.length === 0 ? (
+              <div className="miljoe-muted miljoe-tom">Ingen aktive rutiner</div>
+            ) : (
+              <ul className="miljoe-task-list">
+                {rutiner.map((r) => (
+                  <li key={r.routine_id} className="miljoe-task-row">
+                    <Clock size={14} className="miljoe-row-icon" aria-hidden="true" />
+                    <span className="miljoe-task-title" title={r.instruction || rutineTitel(r)}>
+                      {rutineTitel(r)}
+                    </span>
+                    <span className="miljoe-task-alder">
+                      {typeof r.trigger_config?.['next_run_at'] === 'string'
+                        ? nextInText(r.trigger_config['next_run_at'])
+                        : ''}
+                    </span>
+                    {config && (
+                      <button
+                        type="button"
+                        className="miljoe-bg-stop"
+                        aria-label={`Pause ${rutineTitel(r)}`}
+                        title="Sæt på pause"
+                        onClick={() => {
+                          void routineAction(config, r.routine_id, 'pause').finally(() => hentBaggrund())
+                        }}
+                      >
+                        <CirclePause size={11} />
+                      </button>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        )}
+      </section>
+
+      <div className="miljoe-skel" />
+
+      {/* ── 6. Background tasks ── */}
       <section className="miljoe-sec">
         <div className="miljoe-sec-head">
           <button
@@ -1179,7 +1257,9 @@ export function EnvironmentPanel({
       {detaljeOpgave && (
         <SideOpgaveDetalje
           opgave={detaljeOpgave}
+          config={config ?? undefined}
           onClose={() => setDetaljeOpgave(null)}
+          onTildel={config ? setTildelOpgave : undefined}
         />
       )}
       {tildelOpgave && config && (

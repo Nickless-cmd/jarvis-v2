@@ -5,7 +5,7 @@ import {
   type AgentDetail,
 } from '../../lib/agentPoolApi'
 import type { AgentReference } from '../../lib/environmentEvidence'
-import { bucketLabel, erKontraktAaben, getKontraktAgent, type ContractDetail } from '../../lib/agentContractApi'
+import { bucketLabel, erKontraktAaben, getKontraktAgent, kvitterKontrakt, type ContractDetail } from '../../lib/agentContractApi'
 import { AgentContractSection } from './AgentContractSection'
 
 import { agentErAktiv } from '../../lib/agentSynlighed'
@@ -124,6 +124,37 @@ export function AgentInspector({
     }
   }
 
+  /**
+   * Kvittér for agentens assignment — manuelt.
+   *
+   * Bjørn 6/12-2026: «agent panelet du bygget før mangler en knap til at
+   * kvittere for agenten manuelt». `kvitterKontrakt` findes i API-laget og
+   * bruges af JobsPanel-rækkerne, men agentens EGET panel havde den ikke: man
+   * kunne se at en agent ventede på en kvittering, og ikke gøre noget ved det
+   * uden at forlade panelet.
+   *
+   * Kvitteringen er ikke en godkendelse af RESULTATET — den siger «jeg har set
+   * at du er færdig». Om arbejdet faktisk er færdigt, er en anden beslutning
+   * (og den ligger hos ejeren, jf. `frigiv_for_assignment`, der mapper
+   * agentens «completed» til `paused`).
+   */
+  const kvitter = async () => {
+    if (!kontrakt?.agent.assignment_id) return
+    setBusy(true)
+    setError('')
+    setNotice('')
+    try {
+      await kvitterKontrakt(config, kontrakt.agent.assignment_id)
+      setNotice('Agenten er kvitteret')
+      await load(true)
+      await onChanged?.()
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : 'Kvitteringen fejlede')
+    } finally {
+      setBusy(false)
+    }
+  }
+
   const send = async (tekstOverstyring?: string) => {
     // Teksten kan komme fra FELTET i stedet for fra `draft`: Enter-handleren
     // sender `event.currentTarget.value`, fordi React-state kan vaere et tick
@@ -196,6 +227,25 @@ export function AgentInspector({
       {kontrakt && (
         <AgentContractSection config={config} detail={kontrakt} canMessage={canMessage}
                               onChanged={async () => { await load(true); await onChanged?.() }} />
+      )}
+
+      {/* Manuel kvittering (6/12-2026). Vises naar agenten har et assignment —
+          ogsaa et der ikke laengere koerer, for det er netop dér en kvittering
+          mangler. Uden knappen kunne man se ventetilstanden men ikke afslutte
+          den herfra. */}
+      {kontrakt?.agent.assignment_id && canMessage && (
+        <section className="inspector-section">
+          <div className="inspector-kicker">Kvittering</div>
+          <p className="inspector-empty">
+            Kvittér for agentens opgave. Det bekræfter at du har set den er
+            færdig — ikke at resultatet er godkendt.
+          </p>
+          <div className="agent-actions">
+            <button type="button" disabled={busy} onClick={() => void kvitter()}>
+              Kvittér for agenten
+            </button>
+          </div>
+        </section>
       )}
 
       {kontrakt === null && active && canMessage && (

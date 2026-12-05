@@ -221,3 +221,55 @@ export async function opdaterSideTask(
     throw new Error(r?.error || 'Kunne ikke redigere sideopgaven')
   }
 }
+
+/** Én kommentar i opgavens tråd — samme lager som Nexus-handlerne skriver til. */
+export interface SideTaskKommentar {
+  comment_id: string
+  side_task_id: string
+  principal_id: string
+  body: string
+  kind: string
+  created_at: string
+  reply_to?: string
+}
+
+/**
+ * Kommentartråden på én sideopgave.
+ *
+ * Bjørn 6/12-2026: «side opgave modal som du bygget mangler mulighed for at
+ * læse og redigere eller commentere på opgaven». Ruten har eksisteret siden
+ * 3/12 — den blev skrevet af eksterne partnere gennem Nexus, men der fandtes
+ * ingen flade hvor han kunne SE den. Dette er den flade.
+ *
+ * Lageret er det SAMME som Nexus skriver til: én tråd, én historik, uanset
+ * hvem der skrev. En kommentar kan ikke ændre opgavens status eller mandat —
+ * der findes ingen kodesti fra kommentar-tabellen til opgave-recorden.
+ */
+export async function getKommentarer(
+  config: ApiConfig, id: string, limit = 100,
+): Promise<SideTaskKommentar[]> {
+  const r = await apiFetch<{ kommentarer?: SideTaskKommentar[]; error?: string }>(
+    config, `/cowork/side-tasks/${encodeURIComponent(id)}/kommentarer?limit=${limit}`,
+  )
+  return Array.isArray(r?.kommentarer) ? r.kommentarer : []
+}
+
+/**
+ * Skriv i tråden.
+ *
+ * `som` er kun de to kendte afsendere — serveren verificerer identiteten selv
+ * og falder tilbage til den indloggede ejer for en ukendt værdi, så et felt i
+ * payloaden kan ikke opfinde en principal.
+ */
+export async function sendKommentar(
+  config: ApiConfig, id: string, body: string, som?: 'jarvis',
+): Promise<SideTaskKommentar> {
+  const r = await apiFetch<{ status?: string; kommentar?: SideTaskKommentar; error?: string }>(
+    config, `/cowork/side-tasks/${encodeURIComponent(id)}/kommentarer`,
+    { method: 'POST', body: som ? { body, som } : { body } },
+  )
+  if (r?.status !== 'ok' || !r?.kommentar) {
+    throw new Error(r?.error || 'Kunne ikke skrive kommentaren')
+  }
+  return r.kommentar
+}

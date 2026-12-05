@@ -29,6 +29,7 @@ import { NotifikationSessionPanel } from './NotifikationSessionPanel'
 import { KontoMenu } from './KontoMenu'
 import '../../styles/notification-feed.css'
 import { hasHostCapability } from '../../lib/host'
+import { erDesk } from '../../lib/vaert'
 
 /* Fold-tilstand pr. projekt, husket over re-render. Noeglen er projektets
    `workspace_root` ('' for «Uden projekt»), ikke navnet: to mapper kan hedde
@@ -115,7 +116,7 @@ export function Sidebar({
   foldet?: boolean
   onFold?: () => void
 }) {
-  const { sessions, activeId, select, newChat } = useSessions()
+  const { sessions, activeId, select, newChat, loading, loadFejl } = useSessions()
   const { settings, auth, update } = useSettings()
   // Udsnit, ikke hele vaerdien: ellers rendrer hele sessionslisten (566 hos
   // Bjoern) om ved HVER stream-chunk. Maalt 30,2 ms per chunk mod et
@@ -125,6 +126,13 @@ export function Sidebar({
   // Inddeling af sessions-listen (8/9-2026). Bjørn: «sessioner i side panelet
   // er rodet». 278 chat + 181 autonome + 1 proaktiv i én flad liste.
   const alleGrupper = useMemo(() => grupperSessioner(sessions), [sessions])
+
+  // Remote control (5/12-2026): samme regel som chatviewet. Er der ingen
+  // synlig session for en ikke-Desk klient, er der intet at liste — og «Ny
+  // samtale» ville oprette en session der heller ikke er delt, altså en knap
+  // der lyver om hvad den gør. Begge skjules.
+  const ingenSynligSession =
+    !erDesk() && loading === false && !loadFejl && sessions.length === 0
 
   // Vis kun de grupper der hører til den aktive mode. Alt andet end code-fladen
   // regnes som chat — hukommelse, planlagt og galleriet har ingen egne
@@ -323,6 +331,18 @@ export function Sidebar({
 
       {surface === 'cowork' ? (
         <CoworkMenu />
+      ) : ingenSynligSession ? (
+        // Remote control (5/12-2026): ingen delt session → ingen session-liste,
+        // ingen «Ny samtale» (den ville oprette en session der heller ikke er
+        // delt) og ingen «Kører nu» (den ville afsløre aktivitet i en session
+        // klienten ikke må se). Navigationen ryger med: Galleri og Rutiner
+        // viser begge data der stammer fra sessioner, så et panel der stadig
+        // kan føre derhen er et læk med en omvej.
+        <div className="sessions">
+          <p className="sidebar-tom">
+            Ingen sessioner er delt med denne enhed. Slå <strong>Remote Control</strong> til i Desk.
+          </p>
+        </div>
       ) : (
       <div className="sessions">
         <button className="new-chat" type="button" onClick={() => newChat()}>

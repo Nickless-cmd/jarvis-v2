@@ -73,7 +73,7 @@ export function BrowserCodeGate({ config, children }: { config: ApiConfig; child
   return (
     <section className="browser-code-gate" role="status" aria-live="polite">
       <div className="browser-code-gate-card">
-        <h2>Godkend Code Mode i Jarvis Desk</h2>
+        <h2>Godkend denne browser i Jarvis Desk</h2>
         {phase === 'checking' ? <p>Kontrollerer denne browser…</p> : null}
         {phase === 'pending' ? (
           <p>Anmodningen er sendt. Åbn Jarvis Desk på din betroede computer og vælg <strong>Godkend</strong>. Denne side åbner automatisk bagefter.</p>

@@ -152,6 +152,16 @@
 }
 .new-chat:hover { background: var(--bg-2); color: var(--fg-1); }
 
+/* Tom-tilstand i sidepanelet (5/12-2026): en ikke-Desk klient uden delte
+   sessioner skal ikke se en tom liste, men en forklaring på hvad man gør. */
+.sidebar-tom {
+  color: var(--fg-3);
+  font-size: 13px;
+  line-height: 1.5;
+  padding: 8px 10px;
+  margin: 0;
+}
+
 /* ── Session-søgning (#5) ── */
 .session-search {
   display: flex;

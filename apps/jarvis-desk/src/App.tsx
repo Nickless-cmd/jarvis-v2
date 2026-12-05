@@ -357,12 +357,26 @@ function Shell({
         <AppActionHost setSurface={setSurface} />
         <TakeoverHost surface={surface} setSurface={setSurface} />
         <ShellWithPanel>
+          {/* Chat-fladen er gated som code-fladen (5/12-2026): en browser der
+              ikke er godkendt skal møde «Send anmodning», ikke en tom chat.
+              Gate'en lukker selv igennem naar sikkerhedstilvalget er slukket
+              (`kraev_aktivt` falsk), saa Desk-brugeren laases ikke ude. */}
           {surface === 'chat' && (
-            <ChatView
-              sessionId={activeId}
-              userName={userName}
-              onOpenPrivacy={() => setPrivacyOpen(true)}
-            />
+            __WEB_BUILD__ ? (
+              <BrowserCodeGate config={cfg!}>
+                <ChatView
+                  sessionId={activeId}
+                  userName={userName}
+                  onOpenPrivacy={() => setPrivacyOpen(true)}
+                />
+              </BrowserCodeGate>
+            ) : (
+              <ChatView
+                sessionId={activeId}
+                userName={userName}
+                onOpenPrivacy={() => setPrivacyOpen(true)}
+              />
+            )
           )}
           {surface === 'cowork' && <CoworkView
             role={role}

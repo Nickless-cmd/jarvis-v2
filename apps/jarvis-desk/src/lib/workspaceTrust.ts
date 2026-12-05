@@ -48,7 +48,15 @@ export async function hentTrustedFolders(
       `/chat/workspace-trust/list?kind=${encodeURIComponent(kind)}`,
     )
     const liste = Array.isArray(j?.folders) ? j.folders : []
-    return liste.map((x) => String(x || '')).filter(Boolean)
+    // Serveren svarer `[{kind, root, trusted_at}]` — ikke rene strenge. Uden
+    // dette blev hver række til "[object Object]" i menuen (målt 5/12-2026).
+    return liste
+      .map((x) => {
+        if (typeof x === 'string') return x
+        if (x && typeof x === 'object' && 'root' in x) return String((x as { root?: unknown }).root ?? '')
+        return ''
+      })
+      .filter(Boolean)
   } catch {
     return null
   }

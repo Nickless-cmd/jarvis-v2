@@ -2,7 +2,7 @@
  * Workspace-tillid fra klienten (5/12-2026).
  *
  * Reglen bor i `core/services/workspace_trust.py` og eksponeres på
- * `/chat/workspace-trust`. Her er kun de to kald, så miljø-menuen og
+ * `/chat/workspace-trust`. Her er kun de tre kald, så miljø-menuen og
  * sti-udfoldningen i panelet deler ÉN implementering i stedet for at have
  * hver sin kopi af samme regel.
  */
@@ -21,6 +21,34 @@ export async function hentFolderTrust(
       `/chat/workspace-trust?kind=${encodeURIComponent(kind)}&root=${encodeURIComponent(root)}`,
     )
     return Boolean(j?.trusted)
+  } catch {
+    return null
+  }
+}
+
+/**
+ * De mapper brugeren har givet code mode adgang til.
+ *
+ * `GET /chat/workspace-trust/list` har fandtes siden ruten blev udskilt
+ * (3/10-2026) — den er den autoritative liste over HVAD der er givet adgang
+ * til. Menuen viste tidligere kun browserens lokale historik, så en mappe
+ * der var betroet på en anden enhed var usynlig her.
+ *
+ * Returnerer `null` ved fejl, så fladen kan sige «kunne ikke hentes» i
+ * stedet for at påstå at listen er tom.
+ */
+export async function hentTrustedFolders(
+  config: ApiConfig | undefined,
+  kind: string,
+): Promise<string[] | null> {
+  if (!config) return null
+  try {
+    const j = await apiFetch<{ folders?: unknown }>(
+      config,
+      `/chat/workspace-trust/list?kind=${encodeURIComponent(kind)}`,
+    )
+    const liste = Array.isArray(j?.folders) ? j.folders : []
+    return liste.map((x) => String(x || '')).filter(Boolean)
   } catch {
     return null
   }

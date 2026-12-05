@@ -373,3 +373,17 @@
 .envmenu-knap.is-primaer { color: var(--bg-0); background: var(--accent); border-color: var(--accent); }
 .envmenu-knap.is-primaer:hover { opacity: .9; }
 
+/* Badge for det der ikke er koblet på endnu (5/12-2026). Den erstatter en
+   død input: formen er synlig, men feltet lover ikke at gemme noget. */
+.envmenu-badge {
+  padding: 1px 6px; font-size: 10px; letter-spacing: .04em; text-transform: uppercase;
+  color: var(--fg-3); border: 1px solid var(--overlay-line);
+  border-radius: var(--radius-pill);
+}
+/* Sti-feltet bruges når der ikke findes en native filvælger (PWA/mobil). */
+.envmenu-ny-sti { display: flex; gap: 6px; align-items: center; }
+.envmenu-ny-sti input[type='text'] { flex: 1 1 auto; }
+.envmenu-ny-sti .envmenu-knap { padding: 6px 8px; }
+/* Skjold på de mapper der er givet adgang til på serveren. */
+.envmenu-mappe-adgang { flex: 0 0 auto; margin-left: auto; color: var(--accent-text); opacity: .8; }
+

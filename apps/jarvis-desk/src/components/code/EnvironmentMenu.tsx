@@ -1,8 +1,9 @@
-import { useEffect, useRef, useState } from 'react'
-import { FolderOpen, Loader2, Plus, ShieldCheck, ShieldOff, X } from 'lucide-react'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { Check, FolderOpen, Loader2, Plus, ShieldCheck, ShieldOff, X } from 'lucide-react'
 import type { ApiConfig } from '../../lib/api'
-import { hentFolderTrust, saetFolderTrust } from '../../lib/workspaceTrust'
-import { husArbejdsmappe, laesArbejdsmapper, mappeNavn } from '../../lib/arbejdsmapper'
+import { hentFolderTrust, hentTrustedFolders, saetFolderTrust } from '../../lib/workspaceTrust'
+import { husArbejdsmappe, laesArbejdsmapper } from '../../lib/arbejdsmapper'
+import { gemEnhedsnavn, laesEnhedsnavn } from '../../lib/vaert'
 
 /**
  * Miljø-menuen — den boks Bjørn bad om 5/12-2026: et tryk på gear-ikonet i
@@ -11,22 +12,25 @@ import { husArbejdsmappe, laesArbejdsmapper, mappeNavn } from '../../lib/arbejds
  * Formen er lånt fra referencebilledet (Name / Folders / Environment variables
  * / Cancel-Save), og labels holdes på engelsk som resten af panelets sektioner.
  *
- * To ting er RIGTIGE her, og det er med vilje ikke tre:
- *  - **Folders** læser og skriver de mapper brugeren faktisk har valgt
- *    (`arbejdsmapper`-lageret) og kalder den native vælger. Skiftet slår
- *    igennem med det samme via `onVaelg`.
+ * Tre ting er RIGTIGE her:
+ *  - **Name** overskriver panelets øverste linje. Navnet er en klient-
+ *    indstilling og gemmes i browserens lager (`lib/vaert.ts`), så det følger
+ *    DENNE enhed og ikke kontoen.
+ *  - **Folders** viser både de mapper brugeren har valgt lokalt OG de mapper
+ *    der er givet adgang til på serveren (`/chat/workspace-trust/list`). Uden
+ *    serverlisten var en mappe betroet på en anden enhed usynlig her.
+ *    `+ Add` bruger den native vælger når den findes, og et sti-felt når den
+ *    ikke gør — ellers var knappen død i PWA, hvor der ikke er nogen picker.
  *  - **Trust** kalder `/chat/workspace-trust`, som er den gate code-mode selv
  *    bruger til at afgøre om der må skrives og eksekveres i mappen.
  *
  * **Environment variables er IKKE koblet på.** Der findes ingen miljøvariabel-
  * butik i backenden (målt 5/12-2026: nul hits i `chat*.py` og
- * `workspace_trust.py`). Feltet vises, fordi formen er aftalt, men det er
- * deaktiveret og siger hvad det mangler — samme regel som `ShareDialog`
- * følger: en knap der ser ud som om den gemmer, men intet gør, er den slags
- * teater fladen ikke må bære.
+ * `workspace_trust.py`). Feltet bærer et «Coming soon»-badge i stedet for en
+ * død input, så formen er synlig uden at love noget.
  */
 export function EnvironmentMenu({
-  config, kind, root, vaert, onVaelg, onVaelgMappe, onLuk,
+  config, kind, root, vaert, onVaelg, onVaelgMappe, onGemNavn, onLuk,
 }: {
   config?: ApiConfig
   kind: 'container' | 'workstation'
@@ -35,9 +39,11 @@ export function EnvironmentMenu({
   vaert: string
   onVaelg?: (valg: { kind: string; root: string }) => void
   onVaelgMappe?: () => Promise<string | null>
+  /** Kaldes efter Save, så panelets øverste linje skifter med det samme. */
+  onGemNavn?: () => void
   onLuk: () => void
 }) {
-  const [navn, setNavn] = useState(() => mappeNavn(root) || vaert)
+  const [navn, setNavn] = useState(() => laesEnhedsnavn() || vaert)
   const [mapper, setMapper] = useState<string[]>(() => {
     const set = new Set(laesArbejdsmapper())
     if (root) set.add(root)
@@ -45,8 +51,11 @@ export function EnvironmentMenu({
   })
   const [valgt, setValgt] = useState(root)
   const [betroet, setBetroet] = useState<boolean | null>(null)
+  const [adgang, setAdgang] = useState<string[] | null>(null)
   const [arbejder, setArbejder] = useState(false)
   const [fejl, setFejl] = useState('')
+  /** Sat til en streng når sti-feltet er åbent (PWA uden native picker). */
+  const [nySti, setNySti] = useState<string | null>(null)
   const kort = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
@@ -54,6 +63,20 @@ export function EnvironmentMenu({
     window.addEventListener('keydown', tast)
     return () => window.removeEventListener('keydown', tast)
   }, [onLuk])
+
+  // Hvilke mapper er der givet adgang til? Serverens liste er den autoritative.
+  useEffect(() => {
+    let afbrudt = false
+    void (async () => {
+      const liste = await hentTrustedFolders(config, kind)
+      if (afbrudt) return
+      setAdgang(liste)
+      if (liste?.length) {
+        setMapper((m) => Array.from(new Set([...m, ...liste])))
+      }
+    })()
+    return () => { afbrudt = true }
+  }, [config, kind])
 
   // Er den valgte mappe betroet? Det er den samme regel code-mode selv bruger.
   useEffect(() => {
@@ -64,14 +87,25 @@ export function EnvironmentMenu({
       if (!afbrudt) setBetroet(t)
     })()
     return () => { afbrudt = true }
-  }, [config, valgt])
+  }, [config, valgt, kind, adgang])
+
+  const harAdgang = useMemo(() => new Set(adgang ?? []), [adgang])
+
+  const tilfoejSti = (sti: string) => {
+    const rent = sti.trim()
+    if (!rent) return
+    setMapper((m) => (m.includes(rent) ? m : [rent, ...m]))
+    setValgt(rent)
+    setNySti(null)
+  }
 
   const tilfoej = async () => {
-    if (!onVaelgMappe) return
-    const p = await onVaelgMappe()
-    if (!p) return
-    setMapper((m) => (m.includes(p) ? m : [p, ...m]))
-    setValgt(p)
+    if (onVaelgMappe) {
+      const p = await onVaelgMappe()
+      if (p) tilfoejSti(p)
+      return
+    }
+    setNySti('')
   }
 
   const skiftBetroet = async () => {
@@ -79,15 +113,24 @@ export function EnvironmentMenu({
     setArbejder(true); setFejl('')
     const ny = await saetFolderTrust(config, kind, valgt, !betroet)
     if (ny === null) setFejl('Kunne ikke ændre tillid for mappen')
-    else setBetroet(ny)
+    else {
+      setBetroet(ny)
+      setAdgang((a) => {
+        const nu = new Set(a ?? [])
+        if (ny) nu.add(valgt); else nu.delete(valgt)
+        return Array.from(nu)
+      })
+    }
     setArbejder(false)
   }
 
   const gem = () => {
+    gemEnhedsnavn(navn.trim() === vaert ? '' : navn)
     if (valgt) {
       husArbejdsmappe(valgt)
       if (valgt !== root) onVaelg?.({ kind: 'workstation', root: valgt })
     }
+    onGemNavn?.()
     onLuk()
   }
 
@@ -111,7 +154,7 @@ export function EnvironmentMenu({
             aria-label="Environment name"
           />
         </label>
-        <div className="envmenu-note">Machine: {vaert}</div>
+        <div className="envmenu-note">Shown in the panel's first line on this device.</div>
 
         <div className="envmenu-sektion">
           <div className="envmenu-sektion-head">
@@ -120,12 +163,32 @@ export function EnvironmentMenu({
               type="button"
               className="envmenu-add"
               onClick={() => void tilfoej()}
-              disabled={!onVaelgMappe}
-              title={onVaelgMappe ? 'Add folder' : 'The folder picker needs the installed Desk'}
+              title={onVaelgMappe ? 'Add folder' : 'Type a path to add a folder'}
             >
               <Plus size={12} /> Add
             </button>
           </div>
+
+          {nySti !== null && (
+            <div className="envmenu-ny-sti">
+              <input
+                type="text"
+                value={nySti}
+                autoFocus
+                onChange={(e) => setNySti(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') tilfoejSti(nySti)
+                  if (e.key === 'Escape') setNySti(null)
+                }}
+                placeholder="/path/to/folder"
+                aria-label="Folder path"
+              />
+              <button type="button" className="envmenu-knap is-primaer" onClick={() => tilfoejSti(nySti)}>
+                <Check size={12} />
+              </button>
+            </div>
+          )}
+
           <div className="envmenu-liste">
             {mapper.length === 0 && <div className="envmenu-tom">No folders selected yet</div>}
             {mapper.map((m) => (
@@ -138,9 +201,17 @@ export function EnvironmentMenu({
               >
                 <FolderOpen size={12} />
                 <span className="envmenu-mappe-sti">{m}</span>
+                {harAdgang.has(m) && (
+                  <ShieldCheck size={11} className="envmenu-mappe-adgang" aria-label="Access granted" />
+                )}
               </button>
             ))}
           </div>
+
+          {adgang === null && config && (
+            <div className="envmenu-note">Could not load the access list from the server.</div>
+          )}
+
           {valgt && (
             <button
               type="button"
@@ -159,11 +230,12 @@ export function EnvironmentMenu({
         </div>
 
         <div className="envmenu-sektion">
-          <span className="envmenu-label">Environment variables</span>
-          <input type="text" value="" disabled placeholder="Not wired yet" aria-label="Environment variables" />
+          <div className="envmenu-sektion-head">
+            <span className="envmenu-label">Environment variables</span>
+            <span className="envmenu-badge">Coming soon</span>
+          </div>
           <div className="envmenu-note">
-            There is no environment-variable store in the backend yet, so this field is
-            disabled rather than pretending to save.
+            There is no environment-variable store in the backend yet.
           </div>
         </div>
 

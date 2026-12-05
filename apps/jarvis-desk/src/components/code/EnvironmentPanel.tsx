@@ -633,6 +633,11 @@ export function EnvironmentPanel({
               vaert={vaert}
               onVaelg={onVaelgWorkspace}
               onVaelgMappe={onVaelgMappe}
+              onGemNavn={() => {
+                // Navnet ligger nu i browserens lager — læs det tilbage, så
+                // første linje skifter uden at panelet skal genindlæses.
+                void hentKlientVaert(PWA_ETIKET).then(setVaert)
+              }}
               onLuk={() => setMenuAaben(false)}
             />
           )}

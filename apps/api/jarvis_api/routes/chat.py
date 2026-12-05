@@ -91,6 +91,35 @@ def _kraev_kode() -> None:
         raise HTTPException(status_code=403, detail=KODE_NAEGTET)
 
 
+#: Klienter der ser HELE session-listen. Desk er den centrale flade hvor
+#: enheder godkendes, og `cli` kører i containeren. Alt andet — PWA (`web`),
+#: mobil, og kald uden header — ser kun det brugeren selv har gjort synligt.
+#: Standarden er «intet», så en glemt header lukker ned frem for op.
+_KLIENTER_MED_FULD_OVERSIGT = ("desk", "cli")
+
+
+def _klient_ser_alt(request: Request | None) -> bool:
+    """Er dette en klient der må se alle sessioner?"""
+    klient = ""
+    if request is not None:
+        klient = str(request.headers.get("x-jarvis-klient") or "").strip().lower()
+    return klient in _KLIENTER_MED_FULD_OVERSIGT
+
+
+def _kraev_remote_synlig(session_id: str, request: Request | None) -> None:
+    """404 når sessionen ikke er delt og klienten står uden for Desk.
+
+    404 og ikke 403: en klient uden for huset skal ikke kunne bruge fejlkoden
+    til at afgøre om samtalen findes overhovedet.
+    """
+    if _klient_ser_alt(request):
+        return
+    from core.services.chat_sessions import session_remote_visible
+    if session_remote_visible(session_id):
+        return
+    raise HTTPException(status_code=404, detail="Chat session not found")
+
+
 def _kraev_adgang(session_id: str) -> None:
     """403 hvis brugeren ikke må røre samtalen — se `core.identity.session_access`."""
     from apps.api.jarvis_api.routes.chat_session_view import kraev_adgang
@@ -1272,7 +1301,7 @@ class ChatSessionRenameRequest(BaseModel):
 
 
 @router.get("/sessions")
-def chat_sessions(kind: str = "", inkluder_arkiverede: bool = False) -> dict:
+def chat_sessions(request: Request, kind: str = "", inkluder_arkiverede: bool = False) -> dict:
     """List chat sessions.
 
     When the request carries an X-JarvisX-User header (set by the
@@ -1293,18 +1322,31 @@ def chat_sessions(kind: str = "", inkluder_arkiverede: bool = False) -> dict:
     from core.identity.workspace_context import current_user_id
     uid = current_user_id() or None
     return {"items": list_chat_sessions(
-        user_id=uid, kind=(kind or None), inkluder_arkiverede=inkluder_arkiverede)}
+        user_id=uid, kind=(kind or None), inkluder_arkiverede=inkluder_arkiverede,
+        kun_delte=not _klient_ser_alt(request))}
 
 
 # Bemærk: defineres FØR /sessions/{session_id} så "search" ikke fanges som id.
 @router.get("/sessions/search")
-def chat_search_sessions(q: str = "", limit: int = 30) -> dict:
+def chat_search_sessions(request: Request, q: str = "", limit: int = 30) -> dict:
     """Søg sessioner på titel + besked-indhold. Scopes pr. bruger som
-    /sessions. Returnerer {items: [{session_id, title, snippet, updated_at}]}."""
+    /sessions. Returnerer {items: [{session_id, title, snippet, updated_at}]}.
+
+    5/12-2026: søgningen går på ALT indhold, så filteret lægges bagefter for
+    klienter uden for Desk — ellers kunne PWA'en læse titler på sessioner den
+    ikke må åbne, og så var synlighedsknappen staffage.
+    """
     from core.identity.workspace_context import current_user_id
     from core.services.chat_sessions import search_chat_sessions
     uid = current_user_id() or None
-    return {"items": search_chat_sessions(q, user_id=uid, limit=limit)}
+    items = search_chat_sessions(q, user_id=uid, limit=limit)
+    if not _klient_ser_alt(request):
+        from core.services.chat_sessions import session_remote_visible
+        items = [
+            i for i in items
+            if session_remote_visible(str(i.get("session_id") or ""))
+        ]
+    return {"items": items}
 
 
 @router.get("/sessions/{session_id}/recovery")
@@ -1445,6 +1487,39 @@ def chat_create_session(request: ChatSessionCreateRequest) -> dict:
     return {"session": ny}
 
 
+class RemoteVisibleRequest(BaseModel):
+    visible: bool
+
+
+@router.get("/sessions/{session_id}/remote-visible")
+def chat_get_remote_visible(session_id: str, request: Request) -> dict:
+    """Er denne session synlig i andre klienter end Desk?
+
+    Desk maa altid spoerge — den er fladen hvor knappen sidder. En klient uden
+    for Desk faar 404 paa en ikke-delt session, som paa hentning.
+    """
+    _kraev_adgang(session_id)
+    _kraev_remote_synlig(session_id, request)
+    from core.services.chat_sessions import session_remote_visible
+    return {"id": session_id, "visible": session_remote_visible(session_id)}
+
+
+@router.put("/sessions/{session_id}/remote-visible")
+def chat_set_remote_visible(session_id: str, request: RemoteVisibleRequest) -> dict:
+    """Taend/sluk for synlighed uden for Desk. Standard er slukket.
+
+    Ingen udloeb: tilstanden bliver staaende til brugeren selv aendrer den
+    (Bjørn 5/12-2026). Knappen styrer hvem der SER — den standser intet loebende
+    run; det fortsaetter i Desk.
+    """
+    _kraev_adgang(session_id)
+    from core.services.chat_sessions import set_session_remote_visible
+    svar = set_session_remote_visible(session_id, bool(request.visible))
+    if svar.get("status") != "ok":
+        raise HTTPException(status_code=404, detail=str(svar.get("error") or "ukendt samtale"))
+    return svar
+
+
 @router.get("/sessions/{session_id}")
 def chat_session(session_id: str, request: Request, response: Response):
     """Hent én chat-session ud fra id. 404 hvis den ikke findes; ellers {session: ...}.
@@ -1464,6 +1539,8 @@ def chat_session(session_id: str, request: Request, response: Response):
     (React Native har ikke den HTTP-cache, så mobil får kun server-gevinsten.)
     """
     _kraev_adgang(session_id)  # 19/9-2026: «luk hullet i de gamle»
+    # 5/12-2026: en session der ikke er delt, findes ikke uden for Desk.
+    _kraev_remote_synlig(session_id, request)
     version = session_version(session_id)
     if version is None:
         raise HTTPException(status_code=404, detail="Chat session not found")

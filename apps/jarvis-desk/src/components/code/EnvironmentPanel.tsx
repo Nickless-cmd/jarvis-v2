@@ -8,6 +8,7 @@ import { BranchVaelger } from './BranchVaelger'
 import { EnvironmentMenu } from './EnvironmentMenu'
 import { hentKlientVaert, PWA_ETIKET } from '../../lib/vaert'
 import { laesArbejdsmapper, mappeNavn } from '../../lib/arbejdsmapper'
+import { hentRemoteVisible, saetRemoteVisible } from '../../lib/sessionVisibility'
 import { apiFetch, getGitStatus, type GitStatus, type ApiConfig } from '../../lib/api'
 import { getKontekst, getReviewAendringer, type KontekstResume, type ReviewFil } from '../../lib/coworkApi'
 import { getKontraktOverblik, kontraktStop, type ContractAgentRow } from '../../lib/agentContractApi'
@@ -17,7 +18,6 @@ import { useSideTasks } from '../../lib/sideTasksStream'
 import type { SideTask } from '../../lib/sideTasksApi'
 import type { SideOpgaveHandlinger } from '../chat/SideOpgaveKort'
 import { visAendring } from '../../lib/aendringsFokus'
-import { useConnection } from '../../hooks/useConnection'
 import type { EnvironmentEvidence, SourceEvidence } from '../../lib/environmentEvidence'
 
 type Wakeup = {
@@ -297,6 +297,28 @@ export function EnvironmentPanel({
   onClose?: () => void
 }) {
   const [git, setGit] = useState<GitStatus | null>(null)
+  /** Remote control (5/12-2026): er DENNE session synlig uden for Desk?
+   *  Standard slukket, og tilstanden ligger i databasen — ikke her — så en ny
+   *  enhed ikke arver en gammel indstilling. */
+  const [delt, setDelt] = useState(false)
+  const [deltTravl, setDeltTravl] = useState(false)
+  useEffect(() => {
+    if (!config || !sessionId) return
+    let afbrudt = false
+    void hentRemoteVisible(config, sessionId).then((v) => {
+      // `null` = kunne ikke afgøres. Så rører vi ikke knappen frem for at
+      // påstå at den er slukket.
+      if (!afbrudt && v !== null) setDelt(v)
+    })
+    return () => { afbrudt = true }
+  }, [config?.apiBaseUrl, config?.authToken, sessionId, refreshKey])
+  const vaelgDelt = useCallback(async () => {
+    if (!config || !sessionId || deltTravl) return
+    setDeltTravl(true)
+    const svar = await saetRemoteVisible(config, sessionId, !delt)
+    if (svar !== null) setDelt(svar)
+    setDeltTravl(false)
+  }, [config, sessionId, delt, deltTravl])
   const [filer, setFiler] = useState<ReviewFil[]>([])
   const [wakeups, setWakeups] = useState<Wakeup[]>([])
   const [rutiner, setRutiner] = useState<Routine[]>([])
@@ -334,13 +356,10 @@ export function EnvironmentPanel({
   const [stiAaben, setStiAaben] = useState(false)
   const [mapper, setMapper] = useState<string[]>(() => laesArbejdsmapper())
 
-  // Reel forbindelsesstatus (bruger Jarvis' eksisterende pingServer via useConnection).
-  const connCfg = useMemo(
-    () => config ?? { apiBaseUrl: '', authToken: null },
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [config?.apiBaseUrl, config?.authToken],
-  )
-  const conn = useConnection(connCfg)
+  // Reel forbindelsesstatus blev tidligere vist som en blå prik foran
+  // Remote Control-knappen. Den er fjernet 5/12-2026: prikken var et
+  // ping-ikke-et-delingssvar, og den stod netop der hvor knappen nu selv
+  // bærer betydningen (Bjørn: «farve står før knappen»).
 
   useEffect(() => {
     let afbrudt = false
@@ -665,13 +684,20 @@ export function EnvironmentPanel({
             <div className="miljoe-env-row" title={config.apiBaseUrl}>
               <Monitor size={15} className="miljoe-row-icon" aria-hidden="true" />
               <span className="miljoe-row-primary">Remote Control</span>
-              <span
-                className={`miljoe-conn-status${conn.online ? ' is-online' : ''}`}
-                aria-label={conn.online ? 'Forbundet til server' : 'Offline'}
+              <button
+                type="button"
+                role="switch"
+                aria-checked={delt}
+                aria-label="Del denne session med andre klienter"
+                title={delt
+                  ? 'Sessionen er synlig i PWA og mobil — klik for at skjule den'
+                  : 'Kun synlig i Desk — klik for at dele med PWA og mobil'}
+                className={`toggle miljoe-remote-toggle${delt ? ' on' : ''}`}
+                disabled={!sessionId || deltTravl}
+                onClick={() => { void vaelgDelt() }}
               >
-                <span className="miljoe-conn-dot" aria-hidden="true" />
-                <span>{conn.online ? (conn.latencyMs !== null ? `${conn.latencyMs} ms` : 'Online') : 'Offline'}</span>
-              </span>
+                <span className="knob" aria-hidden="true" />
+              </button>
             </div>
           )}
 

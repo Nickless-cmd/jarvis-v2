@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 11262/20451 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 11268/20457 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -8,7 +8,7 @@ Generated from source. 11262/20451 functions/methods documented (55%). The list 
 |---|---|---|---|
 | `apps.api.jarvis_api` | 64 | 76 | 84% |
 | `apps.api.jarvis_api.middleware` | 16 | 27 | 59% |
-| `apps.api.jarvis_api.routes` | 791 | 1133 | 69% |
+| `apps.api.jarvis_api.routes` | 795 | 1137 | 69% |
 | `apps.api.jarvis_api.schemas` | 0 | 0 | 0% |
 | `apps.central_cli.central_cli` | 70 | 172 | 40% |
 | `apps.desktop` | 6 | 7 | 85% |
@@ -28,7 +28,7 @@ Generated from source. 11262/20451 functions/methods documented (55%). The list 
 | `core.memory` | 55 | 142 | 38% |
 | `core.plugins` | 6 | 9 | 66% |
 | `core.runtime` | 954 | 1686 | 56% |
-| `core.services` | 7584 | 13927 | 54% |
+| `core.services` | 7586 | 13929 | 54% |
 | `core.services.decision_triggers` | 3 | 6 | 50% |
 | `core.services.nexus_events` | 43 | 88 | 48% |
 | `core.services.prompt_sections` | 156 | 241 | 64% |
@@ -1064,12 +1064,12 @@ Generated from source. 11262/20451 functions/methods documented (55%). The list 
 - `core/services/chat_flow_preferences.py` :: `set_chat_flow_state` (L87)
 - `core/services/chat_session_private_metadata.py` :: `decrypt_session_text` (L23)
 - `core/services/chat_session_private_metadata.py` :: `encrypt_session_text` (L8)
-- `core/services/chat_sessions.py` :: `append_chat_message` (L992)
+- `core/services/chat_sessions.py` :: `append_chat_message` (L1042)
 - `core/services/chat_sessions.py` :: `create_chat_session` (L67)
-- `core/services/chat_sessions.py` :: `delete_chat_session` (L1863)
-- `core/services/chat_sessions.py` :: `recent_chat_session_messages` (L1479)
-- `core/services/chat_sessions.py` :: `recent_chat_tool_messages` (L1800)
-- `core/services/chat_sessions.py` :: `rename_chat_session` (L1832)
+- `core/services/chat_sessions.py` :: `delete_chat_session` (L1913)
+- `core/services/chat_sessions.py` :: `recent_chat_session_messages` (L1529)
+- `core/services/chat_sessions.py` :: `recent_chat_tool_messages` (L1850)
+- `core/services/chat_sessions.py` :: `rename_chat_session` (L1882)
 - `core/services/cheap_lane_admission.py` :: `acquire_admission` (L123)
 - `core/services/cheap_lane_admission.py` :: `admission_snapshot` (L102)
 - `core/services/cheap_lane_admission.py` :: `release_admission` (L155)

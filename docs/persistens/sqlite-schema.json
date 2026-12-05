@@ -10558,7 +10558,7 @@
       ]
     },
     "chat_sessions": {
-      "digest": "d3:17:6a:1b:8b:36:a1:f0:60:3d:1f:46:f6:b8:67:f0:65:32:2d:a9:08:bb:d3:ea:dd:2f:5c:9d:57:ab:bb:3e",
+      "digest": "96:66:f9:53:4d:fd:21:53:52:f1:e2:73:47:dd:58:27:44:81:df:ca:d1:94:ac:95:d8:3c:b1:bd:fc:6c:06:63",
       "schema": {
         "columns": [
           {
@@ -10651,6 +10651,14 @@
           },
           {
             "name": "plan_mode",
+            "type": "INTEGER",
+            "nullable": false,
+            "default": "0",
+            "pk": 0,
+            "hidden": 0
+          },
+          {
+            "name": "remote_visible",
             "type": "INTEGER",
             "nullable": false,
             "default": "0",
@@ -10851,7 +10859,7 @@
         ]
       },
       "created_at_formats": [
-        "iso_utc_offset"
+        "unobserved"
       ]
     },
     "cheap_lane_admission_state": {

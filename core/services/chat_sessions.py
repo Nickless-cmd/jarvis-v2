@@ -228,7 +228,7 @@ def _sikr_flag_kolonner(conn) -> None:
     ved siden af de subselects forespoergslen allerede laver — og langt
     billigere end en cache der lyver.
     """
-    for kolonne in ("pinned", "archived"):
+    for kolonne in ("pinned", "archived", "remote_visible"):
         try:
             conn.execute(f"ALTER TABLE chat_sessions ADD COLUMN {kolonne} INTEGER NOT NULL DEFAULT 0")
         except Exception:
@@ -311,9 +311,48 @@ def set_session_flags(
     }
 
 
+def set_session_remote_visible(session_id: str, visible: bool) -> dict[str, object]:
+    """Er sessionen synlig i andre klienter end Desk? Standard: nej.
+
+    Bjørn 5/12-2026: «synlig/ikk synlig i andre klient, standard off — brugeren
+    vælger selv, uden udløb». Desk er den centrale flade og ser ALTID alt; dette
+    flag styrer kun hvad PWA og mobil maa baere. Formaalet er dataminimering:
+    telefonen skal ikke loade samtaler den ikke skal have.
+
+    Tilstanden ligger i databasen, ikke i klientens lager — ellers arvede en ny
+    enhed en gammel indstilling, og «standard slukket» gjaldt kun foerste gang.
+    """
+    sid = str(session_id or "").strip()
+    if not sid:
+        return {"status": "error", "error": "session_id mangler"}
+    with connect() as conn:
+        _sikr_flag_kolonner(conn)
+        cur = conn.execute(
+            "UPDATE chat_sessions SET remote_visible = ? WHERE session_id = ?",
+            (1 if visible else 0, sid),
+        )
+        if cur.rowcount != 1:
+            return {"status": "error", "error": f"ukendt samtale: {sid}"}
+    return {"status": "ok", "id": sid, "visible": bool(visible)}
+
+
+def session_remote_visible(session_id: str) -> bool:
+    """Er DENNE session delt med klienter uden for Desk? Ukendt → nej."""
+    sid = str(session_id or "").strip()
+    if not sid:
+        return False
+    with connect() as conn:
+        _sikr_flag_kolonner(conn)
+        row = conn.execute(
+            "SELECT COALESCE(remote_visible, 0) FROM chat_sessions WHERE session_id = ?",
+            (sid,),
+        ).fetchone()
+    return bool(row[0]) if row else False
+
+
 def list_chat_sessions(
     *, user_id: str | None = None, inkluder_arkiverede: bool = False,
-    kind: str | None = None,
+    kind: str | None = None, kun_delte: bool = False,
 ) -> list[dict[str, object]]:
     """List chat sessions, optionally filtered to one user.
 
@@ -332,6 +371,12 @@ def list_chat_sessions(
     en ny parameter maa ikke stiltiende smalne det Mission Control og de andre
     interne kaldere allerede faar. Kun klienter der beder om én slags, faar én
     slags.
+
+    `kun_delte` (5/12-2026) er den ENE parameter der smalner listen for en
+    klient uden for Desk: kun sessioner brugeren selv har gjort synlige.
+    Default False bevarer den fulde liste for Desk, CLI og alle interne kaldere
+    — en ny parameter maa ikke stiltiende skjule noget for dem der ikke bad om
+    det.
     """
     uid = (user_id or "").strip()
     art = (kind or "").strip().lower()
@@ -351,6 +396,7 @@ def list_chat_sessions(
                     s.updated_at,
                     COALESCE(s.pinned, 0) AS pinned,
                     COALESCE(s.archived, 0) AS archived,
+                    COALESCE(s.remote_visible, 0) AS remote_visible,
                     COALESCE(s.kind, 'chat') AS kind,
                     COALESCE((
                         SELECT content
@@ -413,9 +459,11 @@ def list_chat_sessions(
                 )
                   AND (? = 1 OR COALESCE(s.archived, 0) = 0)
                   AND (? = '' OR COALESCE(s.kind, 'chat') = ?)
+                  AND (? = 1 OR COALESCE(s.remote_visible, 0) = 1)
                 ORDER BY COALESCE(s.pinned, 0) DESC, s.updated_at DESC, s.id DESC
                 """,
-                (*aliases, *aliases, 1 if inkluder_arkiverede else 0, art, art),
+                (*aliases, *aliases, 1 if inkluder_arkiverede else 0, art, art,
+                 0 if kun_delte else 1),
             ).fetchall()
         # SQL's EXISTS is an efficient candidate filter, but it is not the
         # ownership rule: a historical row can carry another user's stamp.
@@ -442,6 +490,7 @@ def list_chat_sessions(
                 s.updated_at,
                 COALESCE(s.pinned, 0) AS pinned,
                 COALESCE(s.archived, 0) AS archived,
+                COALESCE(s.remote_visible, 0) AS remote_visible,
                 COALESCE(s.kind, 'chat') AS kind,
                 COALESCE((
                     SELECT content
@@ -464,9 +513,10 @@ def list_chat_sessions(
             FROM chat_sessions s
             WHERE (? = 1 OR COALESCE(s.archived, 0) = 0)
               AND (? = '' OR COALESCE(s.kind, 'chat') = ?)
+              AND (? = 1 OR COALESCE(s.remote_visible, 0) = 1)
             ORDER BY COALESCE(s.pinned, 0) DESC, s.updated_at DESC, s.id DESC
             """,
-            (1 if inkluder_arkiverede else 0, art, art),
+            (1 if inkluder_arkiverede else 0, art, art, 0 if kun_delte else 1),
         ).fetchall()
     summaries = [_session_summary(dict(row)) for row in rows]
     return _without_migrated_autonomous_sessions(summaries)
@@ -1899,6 +1949,8 @@ def _session_summary(row: dict[str, object]) -> dict[str, object]:
         "workspace_root": (str(row.get("workspace_root")) if row.get("workspace_root") else None),
         "pinned": bool(row.get("pinned") or 0),
         "archived": bool(row.get("archived") or 0),
+        # Er samtalen synlig uden for Desk? Standard nej (5/12-2026).
+        "remote_visible": bool(row.get("remote_visible") or 0),
         # IKKE det samme som `workspace_kind` ovenfor. Den siger HVOR arbejdet
         # koerer (container/workstation); denne siger hvilken FLADE samtalen
         # hoerer til. To felter, to spoergsmaal, naesten samme navn — derfor

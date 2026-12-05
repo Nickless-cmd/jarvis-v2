@@ -541,6 +541,33 @@ body.desk-resizing-row { cursor: row-resize !important; user-select: none !impor
   background: #3b82f6;
 }
 
+/* Remote control-knappen (5/12-2026). Genbruger `.toggle` fra app.css, men en
+   <button> har egen border og padding, og `.toggle`s `margin-left: auto` ville
+   dele pladsen med forbindelsesprikken. To klasser her vinder over `.toggle`
+   uden at vi skal regne med fil-rækkefølgen. */
+.miljoe-env-row .miljoe-remote-toggle {
+  margin-left: auto;
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+  /* Banen skal kunne ses i begge tilstande. Uden ringen smelter
+     --bg-4 (#343434) sammen med panelets --overlay-bg (#20201f), og så står
+     der kun en løs knop tilbage — Bjørn 5/12-2026: «en lille cirkel».
+     Ringen er panelets egen linjefarve, ikke en ny farve. */
+  box-shadow: inset 0 0 0 1px var(--overlay-line);
+}
+.miljoe-env-row .miljoe-remote-toggle.on {
+  box-shadow: inset 0 0 0 1px transparent;
+}
+.miljoe-env-row .miljoe-remote-toggle:disabled {
+  cursor: default;
+  opacity: 0.45;
+}
+.miljoe-env-row .miljoe-remote-toggle:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
 /* Raekke-ikonerne i miljoe-oversigten er hvide som headerens (Bjoern
    4/12-2026: «iconerne i environment panelet skal osse vaere hvide som i
    header»). Pilene i sektions-toggle beholder deres daempede farve — de er

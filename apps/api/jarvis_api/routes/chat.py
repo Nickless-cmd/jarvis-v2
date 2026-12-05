@@ -107,14 +107,20 @@ def _klient_ser_alt(request: Request | None) -> bool:
 
 
 def _kraev_remote_synlig(session_id: str, request: Request | None) -> None:
-    """404 når sessionen ikke er delt og klienten står uden for Desk.
+    """404 når KODE-sessionen ikke er delt og klienten står uden for Desk.
 
     404 og ikke 403: en klient uden for huset skal ikke kunne bruge fejlkoden
     til at afgøre om samtalen findes overhovedet.
+
+    Gælder KUN kode-sessioner (Bjørn 5/12-2026). Chat-sessioner er altid
+    synlige i alle klienter, så en gate her ville give 404 på netop de
+    samtaler listen stadig viser.
     """
     if _klient_ser_alt(request):
         return
-    from core.services.chat_sessions import session_remote_visible
+    from core.services.chat_sessions import session_kind, session_remote_visible
+    if session_kind(session_id) != "code":
+        return
     if session_remote_visible(session_id):
         return
     raise HTTPException(status_code=404, detail="Chat session not found")
@@ -1342,9 +1348,11 @@ def chat_search_sessions(request: Request, q: str = "", limit: int = 30) -> dict
     items = search_chat_sessions(q, user_id=uid, limit=limit)
     if not _klient_ser_alt(request):
         from core.services.chat_sessions import session_remote_visible
+        # Kun kode-sessioner kræver at være gjort synlige (Bjørn 5/12-2026).
         items = [
             i for i in items
-            if session_remote_visible(str(i.get("session_id") or ""))
+            if str(i.get("kind") or "chat") != "code"
+            or session_remote_visible(str(i.get("session_id") or ""))
         ]
     return {"items": items}
 

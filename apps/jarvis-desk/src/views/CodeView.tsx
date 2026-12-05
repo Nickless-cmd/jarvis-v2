@@ -58,6 +58,7 @@ import { skalGenhente } from '../lib/komprimeringsVagt'
 import { useFastgjorte } from '../hooks/useFastgjorte'
 import { useBeskedStemmer } from '../hooks/useBeskedStemmer'
 import { GreetingHero } from '../components/chat/GreetingHero'
+import { erKodeSamtale } from '../lib/sessionGroups'
 import { erDesk } from '../lib/vaert'
 import { onHighlight } from '../lib/fileTreeHighlight'
 import { useRefPanelLytting } from '../lib/refAabn'
@@ -1124,7 +1125,8 @@ export function CodeView({
   // paastaar vi at intet er delt mens vi stadig henter — eller efter en fejlet
   // hentning. Chat mode rammes ikke: filteret hoerer til code-fladen.
   const ingenSynligSession =
-    !erDesk() && sessions.loading === false && !sessions.loadFejl && sessions.sessions.length === 0
+    !erDesk() && sessions.loading === false && !sessions.loadFejl
+    && !sessions.sessions.some(erKodeSamtale)
 
   // 4/12-2026 (Bjoern): «Code - /sti/project boer kune vaere sessions navnet».
   // Titlen bar foer workspace-stien, som om stien var samtalens navn. Stien

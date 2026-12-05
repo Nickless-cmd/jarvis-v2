@@ -459,7 +459,11 @@ def list_chat_sessions(
                 )
                   AND (? = 1 OR COALESCE(s.archived, 0) = 0)
                   AND (? = '' OR COALESCE(s.kind, 'chat') = ?)
-                  AND (? = 1 OR COALESCE(s.remote_visible, 0) = 1)
+                  -- Remote control gælder KUN kode-sessioner (Bjørn 5/12-2026):
+                  -- chat-sessioner er altid synlige i alle klienter, og kun
+                  -- kode-sessioner kræver at brugeren har gjort dem synlige.
+                  AND (? = 1 OR COALESCE(s.kind, 'chat') <> 'code'
+                       OR COALESCE(s.remote_visible, 0) = 1)
                 ORDER BY COALESCE(s.pinned, 0) DESC, s.updated_at DESC, s.id DESC
                 """,
                 (*aliases, *aliases, 1 if inkluder_arkiverede else 0, art, art,
@@ -513,7 +517,9 @@ def list_chat_sessions(
             FROM chat_sessions s
             WHERE (? = 1 OR COALESCE(s.archived, 0) = 0)
               AND (? = '' OR COALESCE(s.kind, 'chat') = ?)
-              AND (? = 1 OR COALESCE(s.remote_visible, 0) = 1)
+              -- Remote control gælder KUN kode-sessioner (Bjørn 5/12-2026).
+              AND (? = 1 OR COALESCE(s.kind, 'chat') <> 'code'
+                   OR COALESCE(s.remote_visible, 0) = 1)
             ORDER BY COALESCE(s.pinned, 0) DESC, s.updated_at DESC, s.id DESC
             """,
             (1 if inkluder_arkiverede else 0, art, art, 0 if kun_delte else 1),

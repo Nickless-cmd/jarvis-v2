@@ -3,6 +3,7 @@ import {
   type KeyboardEvent, type ReactNode, type RefObject,
 } from 'react'
 import { BREDDE_NOEGLE } from '../../lib/skinneBredde'
+import { erDesk } from '../../lib/vaert'
 
 export const ENV_BREDDE_NOEGLE = 'jarvis-desk:env-bredde'
 export const ENV_DEFAULT_W = 412
@@ -15,6 +16,9 @@ export const TOOLS_MAX_W = 960
 
 export const MIN_CONV_W = 280
 export const MIN_PANEL_H = 120
+
+/** Under denne bredde er der ikke plads til samtale OG sidekolonne. */
+export const MOBIL_BREAKPOINT = 700
 
 export interface DockToolPanel {
   id: string
@@ -118,6 +122,13 @@ export function DeskDock({
     ro.observe(el)
     return () => ro.disconnect()
   }, [containerRef])
+
+  // Mobil-PWA (Bjoern 5/12-2026): paa en telefon er der ikke plads til samtalen
+  // OG en sidekolonne. Maalt paa S24 blev baade miljoe (412 px) og vaerktoej
+  // (575 px) klippet til «Denn...» og «Ch... 11t», og siden scrollede vandret.
+  // Paa mobil lægger panelet sig derfor OVER samtalen i fuld bredde. Gælder KUN
+  // web-buildet paa smal skaerm — Desk beholder sidekolonnen uanset bredde.
+  const erMobil = !erDesk() && availW > 0 && availW <= MOBIL_BREAKPOINT
 
   // Beregn effektive kolonnebredder med kontrolleret minimumsbredde for samtalen.
   // Træk 1px fra til venstre border-left så dock.right aldrig overskrider viewporten.
@@ -269,16 +280,16 @@ export function DeskDock({
   const showToolsCol = hasTools && !envMaximized
 
   return (
-    <div className={`code-right-stack desk-dock${fuldRude ? ' er-fuld' : ''}`} data-testid="desk-dock">
+    <div className={`code-right-stack desk-dock${fuldRude ? ' er-fuld' : ''}${erMobil ? ' er-mobil' : ''}`} data-testid="desk-dock">
       {/* Kolonne 1: Miljø-oversigt (altid selvstændig kolonne til venstre for værktøjspanelet) */}
       {hasEnv && (
         <div
           ref={envColRef}
           className={`desk-env-col${!showEnvCol ? ' desk-slot-hidden' : ''}${envMaximized ? ' is-fuld' : ''}`}
-          style={envMaximized ? undefined : { width: effEnvW }}
+          style={envMaximized || erMobil ? undefined : { width: effEnvW }}
           data-testid="desk-env-col"
         >
-          {!fuldRude && (
+          {!fuldRude && !erMobil && (
             <div
               className={`desk-col-handle${dragging === 'env' ? ' er-aktiv' : ''}`}
               role="separator"
@@ -302,10 +313,10 @@ export function DeskDock({
         <div
           ref={toolsColRef}
           className={`desk-tools-col${!showToolsCol ? ' desk-slot-hidden' : ''}${toolMaximized ? ' is-fuld' : ''}${hasEnv && showEnvCol ? ' has-env-sibling' : ''}`}
-          style={toolMaximized ? undefined : { width: effToolsW }}
+          style={toolMaximized || erMobil ? undefined : { width: effToolsW }}
           data-testid="desk-tools-col"
         >
-          {!fuldRude && (
+          {!fuldRude && !erMobil && (
             <div
               className={`skinne-greb desk-col-handle${dragging === 'tools' ? ' er-aktiv' : ''}`}
               role="separator"

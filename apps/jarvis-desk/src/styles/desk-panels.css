@@ -1171,3 +1171,43 @@ body.desk-resizing-row { cursor: row-resize !important; user-select: none !impor
 .miljoe-agent-aabn:focus-visible {
   text-decoration: underline;
 }
+
+/* ── 3. Mobil-PWA: panelet lægger sig OVER samtalen (Bjørn 5/12-2026) ──
+ * Maalt paa S24 i PWA'ens web-build: samtalen og sidekolonnen delte skaermen,
+ * saa miljoe (412 px) og vaerktoej (575 px) blev klippet til «Denn…» og
+ * «Ch… 11t», og hele siden scrollede vandret. En telefon har ikke plads til
+ * begge dele samtidig, saa her fylder panelet hele arbejdsfladen.
+ *
+ * Klassen saettes KUN af DeskDock naar !erDesk() og viewport <= 700 px.
+ * Desk-appen og bred web rammer derfor aldrig disse regler.
+ */
+.code-right-stack.desk-dock.er-mobil {
+  position: absolute;
+  inset: 0;
+  z-index: 40;
+  width: 100%;
+  flex-direction: column;
+  border-left: 0;
+}
+
+.code-right-stack.desk-dock.er-mobil > * {
+  width: 100%;
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+}
+
+/* Kolonnerne fylder bredden og kan selv rulle — ellers klippes indholdet
+ * praecis som paa desktop, bare paa den anden led. */
+.code-right-stack.desk-dock.er-mobil .desk-env-col,
+.code-right-stack.desk-dock.er-mobil .desk-tools-col {
+  width: 100%;
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow-y: auto;
+}
+
+/* Traek-haandtagene giver ingen mening paa touch og stjal 6 px hver. */
+.code-right-stack.desk-dock.er-mobil .desk-col-handle {
+  display: none;
+}

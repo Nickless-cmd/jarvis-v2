@@ -217,4 +217,59 @@ describe('DeskDock — uafhængige paneler, stabling og maksimering uden afmonte
     expect(screen.getByTestId('streaming-transcript')).toBe(transcriptNode)
     expect(transcriptNode).toHaveTextContent('Del 1 Del 2 Del 3')
   })
+describe('DeskDock — mobil-PWA lægger panelet over samtalen (Bjoern 5/12-2026)', () => {
+  const bredde = (w: number) => {
+    Object.defineProperty(window, 'innerWidth', { writable: true, configurable: true, value: w })
+  }
+  const somDesk = (paa: boolean) => {
+    const w = window as unknown as { jarvisDesk?: { vaert?: { hostname?: () => Promise<string> } } }
+    if (paa) w.jarvisDesk = { vaert: { hostname: () => Promise.resolve('CheifOne') } }
+    else delete w.jarvisDesk
+  }
+
+  beforeEach(() => {
+    localStorage.removeItem('jarvis-desk:env-bredde')
+    localStorage.removeItem('jarvis-desk:skinne-bredde')
+    somDesk(false)
+    bredde(390)
+  })
+
+  const vis = () =>
+    render(
+      <DeskDock
+        envPanel={<div>Miljø</div>}
+        toolPanels={[{ id: 'changes', node: <div>Ændringer</div> }]}
+        fuldRude=""
+      />,
+    )
+
+  it('giver panelet fuld bredde paa en telefon i PWA', () => {
+    vis()
+    const dock = screen.getByTestId('desk-dock')
+    expect(dock).toHaveClass('er-mobil')
+    // Bredden maa IKKE laases til 412/575 px — det var netop det der klippede
+    // indholdet til «Denn…» og «Ch… 11t» paa telefonen.
+    expect(screen.getByTestId('desk-env-col').style.width).toBe('')
+    expect(screen.getByTestId('desk-tools-col').style.width).toBe('')
+    // Traek-haandtagene findes ikke paa touch.
+    expect(document.querySelectorAll('.desk-col-handle').length).toBe(0)
+  })
+
+  it('lader Desk beholde sidekolonnen, ogsaa paa en smal skaerm', () => {
+    somDesk(true)
+    bredde(390)
+    vis()
+    expect(screen.getByTestId('desk-dock')).not.toHaveClass('er-mobil')
+    // Desk beholder sidekolonnen OG sine traek-haandtag, ogsaa naar skaermen er
+    // smal — den klemte bredde er den eksisterende adfaerd, ikke mobil-formen.
+    expect(document.querySelectorAll('.desk-col-handle').length).toBe(2)
+  })
+
+  it('lader bred web beholde sidekolonnen', () => {
+    bredde(1440)
+    vis()
+    expect(screen.getByTestId('desk-dock')).not.toHaveClass('er-mobil')
+    expect(screen.getByTestId('desk-tools-col')).toHaveStyle({ width: '575px' })
+  })
+})
 })

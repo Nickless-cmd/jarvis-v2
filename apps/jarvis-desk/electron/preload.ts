@@ -113,6 +113,10 @@ export interface JarvisDeskBridge {
   }
   /** Er maskinen vågen (ikke i sleep)? Til device-presence. */
   isAwake: () => Promise<boolean>
+  /** Klientens eget maskinnavn (ikke serverens). Tom streng hvis ukendt. */
+  vaert: {
+    hostname: () => Promise<string>
+  }
   /** Geolocation-opslag (Nominatim/ip-api) via main — sætter korrekt User-Agent. */
   geo: {
     geocode: (address: string) => Promise<{ lat: number; lon: number; label: string } | null>
@@ -200,6 +204,9 @@ const bridge: JarvisDeskBridge = {
   notifyTaskDone: (title, body) => ipcRenderer.invoke('notify:taskDone', title, body),
   notifyShow: (kind, title, body) => ipcRenderer.invoke('notify:show', kind, title, body),
   isAwake: () => ipcRenderer.invoke('power:isAwake'),
+  vaert: {
+    hostname: () => ipcRenderer.invoke('vaert:hostname'),
+  },
   geo: {
     geocode: (address: string) => ipcRenderer.invoke('geo:geocode', address),
     reverse: (lat: number, lon: number, precise: boolean) => ipcRenderer.invoke('geo:reverse', lat, lon, precise),

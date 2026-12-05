@@ -5,7 +5,9 @@ import {
   Circle, LoaderCircle, CirclePause, CircleAlert, CircleCheck, CircleX, MoreHorizontal,
 } from 'lucide-react'
 import { BranchVaelger } from './BranchVaelger'
-import { WorkspaceVaelger } from './WorkspaceVaelger'
+import { EnvironmentMenu } from './EnvironmentMenu'
+import { hentKlientVaert, PWA_ETIKET } from '../../lib/vaert'
+import { laesArbejdsmapper, mappeNavn } from '../../lib/arbejdsmapper'
 import { apiFetch, getGitStatus, type GitStatus, type ApiConfig } from '../../lib/api'
 import { getKontekst, getReviewAendringer, type KontekstResume, type ReviewFil } from '../../lib/coworkApi'
 import { getKontraktOverblik, kontraktStop, type ContractAgentRow } from '../../lib/agentContractApi'
@@ -325,8 +327,12 @@ export function EnvironmentPanel({
   const [busyId, setBusyId] = useState('')
   const [outputsOpen, setOutputsOpen] = useState(true)
   const [ctxSubOpen, setCtxSubOpen] = useState<Record<string, boolean>>({})
-  const [wsPopoverOpen, setWsPopoverOpen] = useState(false)
-  const wsPopRef = useRef<HTMLDivElement>(null)
+  /** Klientens eget maskinnavn. PWA kan ikke læse værtsnavnet og viser derfor
+   *  «Denne enhed» (Bjørn 5/12-2026). */
+  const [vaert, setVaert] = useState(PWA_ETIKET)
+  const [menuAaben, setMenuAaben] = useState(false)
+  const [stiAaben, setStiAaben] = useState(false)
+  const [mapper, setMapper] = useState<string[]>(() => laesArbejdsmapper())
 
   // Reel forbindelsesstatus (bruger Jarvis' eksisterende pingServer via useConnection).
   const connCfg = useMemo(
@@ -337,18 +343,17 @@ export function EnvironmentPanel({
   const conn = useConnection(connCfg)
 
   useEffect(() => {
-    if (!wsPopoverOpen) return
-    const onDown = (e: MouseEvent) => {
-      if (wsPopRef.current && !wsPopRef.current.contains(e.target as Node)) setWsPopoverOpen(false)
-    }
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setWsPopoverOpen(false) }
-    document.addEventListener('mousedown', onDown)
-    document.addEventListener('keydown', onKey)
-    return () => {
-      document.removeEventListener('mousedown', onDown)
-      document.removeEventListener('keydown', onKey)
-    }
-  }, [wsPopoverOpen])
+    let afbrudt = false
+    void hentKlientVaert(PWA_ETIKET).then((navn) => { if (!afbrudt) setVaert(navn) })
+    return () => { afbrudt = true }
+  }, [])
+
+  // Mapperne i sti-udfoldningen: historikken plus den aktive, så den altid står der.
+  useEffect(() => {
+    const set = new Set(laesArbejdsmapper())
+    if (root && root !== 'repo') set.add(root)
+    setMapper(Array.from(set))
+  }, [root])
 
   useEffect(() => {
     if (!config || !root) return
@@ -514,6 +519,9 @@ export function EnvironmentPanel({
 
   const repoDisplay = git?.repo && git.repo !== 'repo' ? git.repo : 'jarvis-v2'
   const pathDisplay = kind === 'workstation' ? root : (root === 'repo' ? '/media/projects' : root)
+  // Top-dir udledes af STIEN, ikke af git-svaret — ellers skifter navnet når git
+  // ikke svarer. Kender vi mappen kun som «repo», bruges git-repoets navn.
+  const topDir = root && root !== 'repo' ? (mappeNavn(root) || repoDisplay) : repoDisplay
   const visteFiler = filer.slice(0, SYNLIGE_OUTPUTS)
 
   return (
@@ -543,44 +551,91 @@ export function EnvironmentPanel({
         </div>
 
         <div className="miljoe-env-rows">
-          <div className="miljoe-env-row" ref={wsPopRef}>
+          {/* Linje 1 — maskinen BRUGEREN sidder ved. `git.host` er API-serverens
+              (eller bro-værtens) navn og kan ikke bruges her (målt 5/12-2026).
+              Gear-ikonet åbner miljø-menuen i BEGGE flader; før var det dødt i
+              PWA, hvor der ikke findes en lokal filvælger. */}
+          <div className="miljoe-env-row">
             <Laptop size={15} className="miljoe-row-icon" aria-hidden="true" />
-            <span className="miljoe-row-primary">{repoDisplay}</span>
-            {onVaelgMappe ? (
-              <div className="miljoe-ws-gear">
-                <button
-                  type="button"
-                  className="miljoe-icon-btn"
-                  aria-label="Skift arbejdsmiljø"
-                  title="Skift arbejdsmiljø"
-                  onClick={() => setWsPopoverOpen((o) => !o)}
-                >
-                  <Settings size={15} />
-                </button>
-                {wsPopoverOpen && (
-                  <div className="miljoe-ws-pop">
-                    <WorkspaceVaelger
-                      config={config}
-                      kind={kind}
-                      root={root}
-                      onVaelg={(v) => { onVaelgWorkspace?.(v); setWsPopoverOpen(false) }}
-                      onVaelgMappe={onVaelgMappe}
-                    />
-                  </div>
-                )}
-              </div>
-            ) : (
-              <span className="miljoe-icon-btn is-static" title={`${git?.host || 'Jarvis'} · ${kind}`} aria-hidden="true">
-                <Settings size={15} />
-              </span>
-            )}
+            <span className="miljoe-row-primary" title={vaert}>{vaert}</span>
+            <button
+              type="button"
+              className="miljoe-icon-btn"
+              aria-label="Environment menu"
+              title="Environment"
+              onClick={() => setMenuAaben(true)}
+            >
+              <Settings size={15} />
+            </button>
           </div>
 
+          {/* Linje 2 — top-dir + sti. Stien kan trykkes og folder ud til de
+              mapper brugeren har valgt. Uden en workspace-vælger (chat-fladen)
+              er den ren tekst, så et klik ikke lover noget det ikke gør. */}
           <div className="miljoe-env-row">
             <Folder size={15} className="miljoe-row-icon" aria-hidden="true" />
-            <span className="miljoe-row-primary">{repoDisplay}</span>
-            <span className="miljoe-row-muted" title={pathDisplay}>· {pathDisplay}</span>
+            {onVaelgWorkspace ? (
+              <button
+                type="button"
+                className="miljoe-sti-knap"
+                aria-expanded={stiAaben}
+                title={pathDisplay}
+                onClick={() => setStiAaben((o) => !o)}
+              >
+                <span className="miljoe-row-primary">{topDir}</span>
+                <span className="miljoe-row-muted">· {pathDisplay}</span>
+                <ChevronDown size={12} className={`miljoe-sti-caret${stiAaben ? ' is-aaben' : ''}`} />
+              </button>
+            ) : (
+              <>
+                <span className="miljoe-row-primary">{topDir}</span>
+                <span className="miljoe-row-muted" title={pathDisplay}>· {pathDisplay}</span>
+              </>
+            )}
           </div>
+          {stiAaben && onVaelgWorkspace && (
+            <div className="miljoe-sti-pop">
+              <div className="miljoe-sti-overskrift">Folders</div>
+              {mapper.length === 0 && <div className="miljoe-sti-tom">No folders yet</div>}
+              {mapper.map((m) => (
+                <button
+                  key={m}
+                  type="button"
+                  className={`miljoe-sti-valg${m === root ? ' is-aktiv' : ''}`}
+                  title={m}
+                  onClick={() => { onVaelgWorkspace?.({ kind: 'workstation', root: m }); setStiAaben(false) }}
+                >
+                  {m}
+                </button>
+              ))}
+              {onVaelgMappe && (
+                <button
+                  type="button"
+                  className="miljoe-sti-valg is-ny"
+                  onClick={() => {
+                    void (async () => {
+                      const p = await onVaelgMappe()
+                      if (p) { onVaelgWorkspace?.({ kind: 'workstation', root: p }); setStiAaben(false) }
+                    })()
+                  }}
+                >
+                  Choose folder…
+                </button>
+              )}
+            </div>
+          )}
+
+          {menuAaben && (
+            <EnvironmentMenu
+              config={config}
+              kind={kind}
+              root={root}
+              vaert={vaert}
+              onVaelg={onVaelgWorkspace}
+              onVaelgMappe={onVaelgMappe}
+              onLuk={() => setMenuAaben(false)}
+            />
+          )}
 
           <div className="miljoe-env-row">
             <GitBranch size={15} className="miljoe-row-icon" aria-hidden="true" />

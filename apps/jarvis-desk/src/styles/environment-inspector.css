@@ -270,3 +270,106 @@
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%;
 }
 .miljoe-kilde:hover { color: var(--fg); text-decoration: underline; }
+
+/* ── Sti-udfoldning (linje 2) ─────────────────────────────────────────────
+   Stien er et håndtag, ikke en label: den åbner de mapper brugeren har valgt.
+   Kun synlig når fladen faktisk har en workspace-vælger (5/12-2026). */
+.miljoe-sti-knap {
+  display: flex; align-items: center; gap: 6px; min-width: 0; flex: 1 1 auto;
+  padding: 2px 4px; margin-left: -4px; border: 0; border-radius: var(--radius-sm);
+  background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer;
+}
+.miljoe-sti-knap:hover { background: var(--bg-3); }
+.miljoe-sti-caret { flex: 0 0 auto; color: var(--fg-3); transition: var(--dur-fast); }
+.miljoe-sti-caret.is-aaben { transform: rotate(180deg); }
+
+.miljoe-sti-pop {
+  display: flex; flex-direction: column; gap: 2px;
+  margin: -4px 0 0 25px; padding: 6px;
+  background: var(--overlay-bg); border: 1px solid var(--overlay-line);
+  border-radius: var(--radius-md); box-shadow: var(--overlay-shadow);
+}
+.miljoe-sti-overskrift {
+  font-size: 10.5px; letter-spacing: .04em; text-transform: uppercase;
+  color: var(--fg-3); padding: 2px 4px 4px;
+}
+.miljoe-sti-tom { font-size: 12px; color: var(--fg-3); padding: 2px 4px; }
+.miljoe-sti-valg {
+  padding: 4px 6px; border: 0; border-radius: var(--radius-sm); background: transparent;
+  color: var(--fg-2); font: inherit; font-size: 12px; text-align: left; cursor: pointer;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.miljoe-sti-valg:hover { background: var(--bg-3); color: var(--fg-1); }
+.miljoe-sti-valg.is-aktiv { color: var(--accent-text); }
+.miljoe-sti-valg.is-ny { color: var(--fg-3); }
+.miljoe-sti-valg.is-ny:hover { color: var(--accent-text); }
+
+/* ── Miljø-menuen ────────────────────────────────────────────────────────
+   Boks midt på skærmen med let skygge (Bjørn 5/12-2026). Farverne kommer fra
+   overlay-tokens, så den følger temaet i stedet for at importere en fremmed
+   palette; labels er engelske som panelets øvrige sektioner. */
+.envmenu-overlay {
+  position: fixed; inset: 0; z-index: 300;
+  display: flex; align-items: center; justify-content: center;
+  background: rgba(0, 0, 0, .38);
+}
+.envmenu-kort {
+  width: min(420px, calc(100vw - 32px)); max-height: calc(100vh - 64px);
+  overflow-y: auto; display: flex; flex-direction: column; gap: 12px;
+  padding: 16px; background: var(--overlay-bg);
+  border: 1px solid var(--overlay-line); border-radius: var(--radius-lg);
+  box-shadow: 0 12px 40px rgba(0, 0, 0, .45);
+  font-size: 13px; color: var(--fg-2);
+}
+.envmenu-head { display: flex; align-items: center; justify-content: space-between; }
+.envmenu-titel { font-size: 13px; color: var(--fg-1); }
+.envmenu-felt { display: flex; flex-direction: column; gap: 4px; }
+.envmenu-label {
+  font-size: 10.5px; letter-spacing: .04em; text-transform: uppercase; color: var(--fg-3);
+}
+.envmenu-kort input[type='text'] {
+  width: 100%; padding: 6px 8px; font: inherit; font-size: 12.5px;
+  color: var(--fg-1); background: var(--bg-2);
+  border: 1px solid var(--overlay-line); border-radius: var(--radius-sm);
+}
+.envmenu-kort input[type='text']:disabled { opacity: .55; cursor: default; }
+.envmenu-note { font-size: 11.5px; color: var(--fg-3); }
+.envmenu-sektion { display: flex; flex-direction: column; gap: 6px; }
+.envmenu-sektion-head { display: flex; align-items: center; justify-content: space-between; }
+.envmenu-add {
+  display: inline-flex; align-items: center; gap: 4px; padding: 2px 6px;
+  font: inherit; font-size: 11.5px; color: var(--fg-2);
+  background: transparent; border: 1px solid var(--overlay-line);
+  border-radius: var(--radius-sm); cursor: pointer;
+}
+.envmenu-add:hover:not(:disabled) { color: var(--accent-text); }
+.envmenu-add:disabled { opacity: .5; cursor: default; }
+.envmenu-liste { display: flex; flex-direction: column; gap: 2px; }
+.envmenu-tom { font-size: 12px; color: var(--fg-3); }
+.envmenu-mappe {
+  display: flex; align-items: center; gap: 6px; padding: 4px 6px;
+  background: transparent; border: 0; border-radius: var(--radius-sm);
+  color: var(--fg-2); font: inherit; font-size: 12px; text-align: left; cursor: pointer;
+}
+.envmenu-mappe:hover { background: var(--bg-3); }
+.envmenu-mappe.is-valgt { color: var(--accent-text); background: var(--bg-3); }
+.envmenu-mappe-sti { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.envmenu-trust {
+  display: flex; align-items: center; gap: 6px; margin-top: 2px; padding: 5px 8px;
+  font: inherit; font-size: 11.5px; text-align: left; cursor: pointer;
+  color: var(--fg-2); background: transparent;
+  border: 1px solid var(--overlay-line); border-radius: var(--radius-sm);
+}
+.envmenu-trust:hover:not(:disabled) { background: var(--overlay-hover); }
+.envmenu-trust:disabled { opacity: .55; cursor: default; }
+.envmenu-fejl { font-size: 11.5px; color: #e0556b; }
+.envmenu-fod { display: flex; justify-content: flex-end; gap: 8px; }
+.envmenu-knap {
+  padding: 6px 12px; font: inherit; font-size: 12.5px; cursor: pointer;
+  color: var(--fg-2); background: transparent;
+  border: 1px solid var(--overlay-line); border-radius: var(--radius-sm);
+}
+.envmenu-knap:hover { background: var(--overlay-hover); }
+.envmenu-knap.is-primaer { color: var(--bg-0); background: var(--accent); border-color: var(--accent); }
+.envmenu-knap.is-primaer:hover { opacity: .9; }
+

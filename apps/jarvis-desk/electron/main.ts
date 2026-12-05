@@ -694,6 +694,15 @@ powerMonitor.on('suspend', () => { _systemAwake = false })
 powerMonitor.on('resume', () => { _systemAwake = true })
 ipcMain.handle('power:isAwake', () => _systemAwake)
 
+// Klientens eget maskinnavn (5/12-2026). Miljø-panelets øverste linje skal vise
+// den maskine BRUGEREN sidder ved — ikke den API-server der svarer. `git.host`
+// fra `/chat/git-panel` er serverens (socket.gethostname i containeren) eller
+// bro-værten, så den kan ikke bruges her. Kun Electron kan svare; en browser kan
+// ikke læse værtsnavnet, og PWA'en viser derfor en fast etiket i stedet.
+ipcMain.handle('vaert:hostname', () => {
+  try { return os.hostname() } catch { return '' }
+})
+
 // Geolocation-opslag (Nominatim/ip-api) fra main → renderer kan ikke sætte
 // User-Agent som Nominatim kræver. Logikken bor i electron/geo.ts.
 ipcMain.handle('geo:geocode', (_e, address: string) => geo.geocode(address))

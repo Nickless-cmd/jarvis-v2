@@ -77,6 +77,28 @@ describe('sidepanelet når ingen session er synlig', () => {
     expect(screen.queryByRole('button', { name: /Billeder/i })).toBeNull()
   })
 
+  it('top-baren har også tom tilstand — ikoner og mode-nav væk', () => {
+    // Søg, klokke og mode-skift er handlinger i en session-liste der ikke
+    // findes. Stod de tilbage, var de ikoner der ikke kunne føre nogen
+    // steder hen (Bjørn 5/12-2026).
+    vis()
+    expect(screen.queryByRole('button', { name: /Søg \(Ctrl\+K\)/i })).toBeNull()
+  })
+
+  it('fold-knappen bliver i tom tilstand — den er vejen ud af panelet', () => {
+    // Bjørn 5/12-2026: paa mobil er fold-knappen den ENESTE vej ud af
+    // sidepanelet. Fjernede man den sammen med de andre ikoner, stod man
+    // fast i et tomt panel man ikke kunne lukke.
+    render(<Sidebar surface="code" onSurface={() => {}} userName="Bjørn" onFold={() => {}} />)
+    expect(screen.getByRole('button', { name: /Fold sidepanelet/i })).toBeInTheDocument()
+  })
+
+  it('Desk beholder top-baren — den har noget at vise', () => {
+    saetDesk(true)
+    vis()
+    expect(screen.getByRole('button', { name: /Søg \(Ctrl\+K\)/i })).toBeInTheDocument()
+  })
+
   it('Desk ser «Ny samtale» selv når listen er tom', () => {
     // Desk er kontrolenheden og skal altid kunne oprette en samtale.
     saetDesk(true)

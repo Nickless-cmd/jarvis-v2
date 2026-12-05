@@ -107,6 +107,17 @@ describe('CodeView', () => {
     })
   })
 
+  it('en browser uden delte kode-sessioner ser hverken navn eller ikoner', async () => {
+    // Tom-tilstanden erstattede kun indholdet; headeren blev staaende med
+    // sessionstitlen og ikonerne. Der er ingen session, saa der er intet navn
+    // at vise — og ingen ikoner der kan aabne noget (Bjørn 5/12-2026).
+    delete (window as unknown as { jarvisDesk?: unknown }).jarvisDesk
+    wrap(<CodeView sessionId={null} userName="B" role="owner" />)
+    expect(await screen.findByText(/Ingen kode-sessioner er delt/i)).toBeInTheDocument()
+    expect(document.querySelector('.chatview-head')).toBeNull()
+    expect(document.querySelector('.chat-title')).toBeNull()
+  })
+
   it('keeps historical Code messages on the existing row renderer', async () => {
     writeRaekkevisning(true)
     vi.mocked(api.getSession).mockResolvedValueOnce({

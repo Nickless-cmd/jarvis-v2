@@ -249,11 +249,18 @@ export function Sidebar({
       {/* Mode-vaelger + de to handlinger man bruger oftest. Slideren brugte hele
           bredden paa at vise tre valg; dropdown'en viser det aktive og frigoer
           plads ved siden af. */}
+      {/* Top-baren har ogsaa en tom tilstand (Bjørn 5/12-2026): er der ingen
+          delt session, er der intet navn at vise og ingen ikoner der kan
+          aabne noget — hverken soeg, klokke eller mode-skift. Fold-knappen
+          BLIVER: den er den eneste vej ud af et tomt panel paa mobil, og uden
+          den ville man staa fast i et panel der intet viser. */}
       <div className="sidebar-top">
+        {!ingenSynligSession && (
         <ModeDropdown
           active={modeFor(surface, routineReturnMode)}
           onChange={(m) => (onMode ?? onSurface)(m)}
         />
+        )}
         {/* Egen gruppe i hoejre side: mode-vaelgeren siger HVOR man er,
             ikonerne er ting man GOER. To slags, hver sin ende. */}
         <div className="sidebar-top-actions">
@@ -269,6 +276,8 @@ export function Sidebar({
               {foldet ? <PanelLeftOpen size={15} /> : <PanelLeftClose size={15} />}
             </button>
           )}
+          {!ingenSynligSession && (
+          <>
           <ModeBladrer
             active={modeFor(surface, routineReturnMode)}
             onChange={(m) => (onMode ?? onSurface)(m)}
@@ -289,6 +298,8 @@ export function Sidebar({
               aktivSession={activeId}
             />
           </div>
+          </>
+          )}
         </div>
       </div>
 

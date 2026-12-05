@@ -1453,7 +1453,9 @@ export function CodeView({
     if (ingenSynligSession) {
       return (
         <div className="codeview empty">
-          {header}
+          {/* Ingen header (5/12-2026): den baerer sessionstitlen og ikonerne.
+              Der er ingen session, saa der er intet navn at vise — og ingen
+              ikoner der kan aabne noget. Beskeden er hele fladen. */}
           <div className="desk-workspace-body" ref={workspaceBodyRef}>
             <div className="desk-conversation-col">
               <div className="chat-empty">
@@ -1500,7 +1502,6 @@ export function CodeView({
   if (ikkeDeltSession) {
     return (
       <div className="codeview empty">
-        {header}
         <div className="desk-workspace-body" ref={workspaceBodyRef}>
           <div className="desk-conversation-col">
             <div className="chat-empty">

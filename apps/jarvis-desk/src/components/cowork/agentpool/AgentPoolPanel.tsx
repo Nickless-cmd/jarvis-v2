@@ -163,7 +163,6 @@ export function AgentPoolPanel({ config }: { config?: ApiConfig }) {
   return (
     <div className="mc agentpool">
       <div className="mc-top">
-        <h2>Agent pool</h2>
         <div className="mc-top-right">
           <button type="button" className="mc-control-btn" onClick={() => void hent()} disabled={henter}>
             {henter ? 'Henter…' : 'Opdatér'}
@@ -173,10 +172,10 @@ export function AgentPoolPanel({ config }: { config?: ApiConfig }) {
 
       {besked && <div className="mc-besked">{besked}</div>}
 
-      <div className="mc-tabs">
+      <div className="arbejde-faner" role="tablist">
         {FANER.map((f) => (
-          <button key={f.id} type="button" className={`mc-tab ${f.id === fane ? 'active' : ''}`}
-                  aria-pressed={f.id === fane} onClick={() => setFane(f.id)}>
+          <button key={f.id} type="button" role="tab" aria-selected={f.id === fane}
+                  className="arbejde-fane" onClick={() => setFane(f.id)}>
             {f.label}
             {f.id === 'agenter' && opsum?.agenter_i_alt ? ` (${opsum.agenter_i_alt})` : ''}
           </button>

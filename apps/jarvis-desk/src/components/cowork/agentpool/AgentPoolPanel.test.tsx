@@ -48,10 +48,13 @@ beforeEach(() => {
 })
 
 describe('AgentPoolPanel', () => {
-  it('bruger de fælles fanestile i stedet for browserens standardknapper', async () => {
+  it('bruger Arbejde-grammatikkens fanestile i stedet for browserens standardknapper', async () => {
     render(<AgentPoolPanel config={config} />)
     await waitFor(() => expect(screen.getByText('306')).toBeInTheDocument())
-    expect(screen.getByRole('button', { name: 'Oversigt' })).toHaveClass('mc-tab', 'active')
+    // 5/12-2026: panelet deler nu `arbejde-fane` med resten af Arbejde-fladen,
+    // så fanerne ser ens ud på tværs af zonerne.
+    expect(screen.getByRole('tab', { name: 'Oversigt' })).toHaveClass('arbejde-fane')
+    expect(screen.getByRole('tab', { name: 'Oversigt' })).toHaveAttribute('aria-selected', 'true')
   })
 
   it('oversigten viser puljen og grænserne', async () => {
@@ -67,19 +70,19 @@ describe('AgentPoolPanel', () => {
   it('listen siger hvor mange der ER, ikke hvor mange der vises', async () => {
     const bruger = userEvent.setup()
     render(<AgentPoolPanel config={config} />)
-    await waitFor(() => expect(screen.getByRole('button', { name: /Agenter \(306\)/ })).toBeInTheDocument())
-    await bruger.click(screen.getByRole('button', { name: /Agenter \(306\)/ }))
+    await waitFor(() => expect(screen.getByRole('tab', { name: /Agenter \(306\)/ })).toBeInTheDocument())
+    await bruger.click(screen.getByRole('tab', { name: /Agenter \(306\)/ }))
     expect(screen.getByText('Viser 1 af 306.')).toBeInTheDocument()
   })
 
   it('detaljen hentes FØRST når en agent åbnes', async () => {
     const bruger = userEvent.setup()
     render(<AgentPoolPanel config={config} />)
-    await waitFor(() => expect(screen.getByRole('button', { name: /Agenter/ })).toBeInTheDocument())
+    await waitFor(() => expect(screen.getByRole('tab', { name: /Agenter/ })).toBeInTheDocument())
     // Listen er hentet — men ikke detaljen. Det er hele pointen med den lette vej.
     expect(api.getAgentDetalje).not.toHaveBeenCalled()
 
-    await bruger.click(screen.getByRole('button', { name: /Agenter/ }))
+    await bruger.click(screen.getByRole('tab', { name: /Agenter/ }))
     await bruger.click(screen.getByText('find noget om broen'))
     await waitFor(() => expect(api.getAgentDetalje).toHaveBeenCalledWith(config, 'agent-1'))
     expect(await screen.findByText('fandt tre kilder')).toBeInTheDocument()
@@ -89,8 +92,8 @@ describe('AgentPoolPanel', () => {
     const h = vi.spyOn(api, 'agentHandling').mockResolvedValue({ status: 'ok' })
     const bruger = userEvent.setup()
     render(<AgentPoolPanel config={config} />)
-    await waitFor(() => expect(screen.getByRole('button', { name: /Agenter/ })).toBeInTheDocument())
-    await bruger.click(screen.getByRole('button', { name: /Agenter/ }))
+    await waitFor(() => expect(screen.getByRole('tab', { name: /Agenter/ })).toBeInTheDocument())
+    await bruger.click(screen.getByRole('tab', { name: /Agenter/ }))
     await bruger.click(screen.getByText('find noget om broen'))
     await bruger.click(await screen.findByRole('button', { name: 'Marker pauset' }))
     expect(h).toHaveBeenCalledWith(config, 'agent-1', 'suspend')
@@ -107,8 +110,8 @@ describe('AgentPoolPanel', () => {
     })
     const bruger = userEvent.setup()
     render(<AgentPoolPanel config={config} />)
-    await waitFor(() => expect(screen.getByRole('button', { name: /Agenter/ })).toBeInTheDocument())
-    await bruger.click(screen.getByRole('button', { name: /Agenter/ }))
+    await waitFor(() => expect(screen.getByRole('tab', { name: /Agenter/ })).toBeInTheDocument())
+    await bruger.click(screen.getByRole('tab', { name: /Agenter/ }))
     await bruger.click(screen.getByText('find noget om broen'))
     expect(await screen.findByText('Agenten er afsluttet og kan ikke modtage beskeder.')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Stop' })).not.toBeInTheDocument()

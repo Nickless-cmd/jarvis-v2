@@ -88,16 +88,22 @@ export function CoworkView({
       )
 
       case 'rutiner': return config ? (
-        <div className="cowork-rutiner">
-          <RoutinesView
-            config={config}
-            currentUserId={currentUserId}
-            role={role}
-            onClose={() => emitZone('mc')}
-            onEdit={(routine) => onEditRoutine?.(routine)}
-            onOpenSession={(id) => { void id }}
-          />
-        </div>
+        <CategoryPage
+          title="Rutiner"
+          description="Dit arbejde, der kan køre af sig selv — med kørsler, plan og adgang."
+          wide
+        >
+          <div className="cowork-rutiner">
+            <RoutinesView
+              config={config}
+              currentUserId={currentUserId}
+              role={role}
+              onClose={() => emitZone('mc')}
+              onEdit={(routine) => onEditRoutine?.(routine)}
+              onOpenSession={(id) => { void id }}
+            />
+          </div>
+        </CategoryPage>
       ) : null
 
       case 'notifikationer': return (

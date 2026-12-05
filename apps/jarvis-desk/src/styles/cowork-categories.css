@@ -1,36 +1,11 @@
-/* Shared page structure for every destination under Arbejde. */
-.category-page {
-  width: min(100%, 840px);
-  margin: 48px auto 96px;
-  color: var(--fg-1);
-}
-
-.category-page--wide { width: min(100%, 1120px); }
-
-.category-page-head { margin-bottom: 38px; }
-.category-page-head h1 {
-  margin: 0 0 7px;
-  font-size: 25px;
-  line-height: 1.25;
-  font-weight: 650;
-  letter-spacing: -.025em;
-}
-.category-page-head p {
-  max-width: 720px;
-  margin: 0;
-  color: var(--fg-2);
-  font-size: 14px;
-  line-height: 1.5;
-}
-.category-page-content { display: grid; gap: 34px; }
+/* Krog for Arbejde-destinationerne.
+ *
+ * 5/12-2026: selve side-rammen (header, sektionskort, rytme) bor nu i
+ * `arbejde-side.css` via `CategoryPage`, så alle zoner deler Mission Controls
+ * udseende. Her er kun tilbage hvad der er specifikt for indholdet i de
+ * grupperede sider — ikke rammen om dem. */
+.category-page-content { display: grid; gap: 22px; }
 .category-section { min-width: 0; scroll-margin-top: 24px; }
-.category-section-head { margin-bottom: 12px; }
-.category-section-head h2 {
-  margin: 0;
-  font-size: 15px;
-  line-height: 1.35;
-  font-weight: 620;
-}
 .category-section-head p {
   margin: 4px 0 0;
   color: var(--fg-3);
@@ -40,9 +15,6 @@
 .category-section-body {
   min-width: 0;
   padding: 8px 20px;
-  background: var(--bg-2);
-  border: 1px solid var(--line);
-  border-radius: var(--radius-lg);
 }
 .category-section-body > .settings-section {
   padding: 17px 0;
@@ -103,6 +75,7 @@
   border: 0;
   background: transparent;
 }
+.category-page--wide .arbejde-kort { background: transparent; border: 0; }
 .category-page--wide .category-section-body > .settings-section { padding: 14px 0; }
 .category-page--wide .mc-tom {
   padding: 20px;
@@ -165,7 +138,7 @@
 
 /* Mission Control shares the same calm surfaces and reading scale as the
  * grouped pages. Keep status colors for meaning, not decoration. */
-.cowork-zone-body > .mc { margin-top: 48px; }
+.cowork-zone-body > .mc { margin-top: 0; }
 .cowork-zone-body > .mc::before,
 .category-page .mc::before { display: none; }
 .cowork-zone-body > .mc .mc-header { margin-bottom: 26px; }
@@ -239,8 +212,5 @@
 .mc-see-all:hover { text-decoration: underline; }
 
 @media (max-width: 800px) {
-  .category-page { margin-top: 22px; }
-  .category-page-head { margin-bottom: 26px; }
   .category-section-body { padding-inline: 14px; }
-  .cowork-zone-body > .mc { margin-top: 22px; }
 }

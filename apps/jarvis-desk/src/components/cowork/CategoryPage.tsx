@@ -1,11 +1,23 @@
 import { useEffect, useRef, type ReactNode } from 'react'
+import { ArrowRight } from 'lucide-react'
 
-/** Shared page rhythm for the grouped Arbejde destinations. */
+/** Fælles side-grammar for ALLE Arbejde-destinationer.
+ *
+ *  5/12-2026: de øvrige zoner brugte en ældre `category-page`-ramme med egen
+ *  typografi og luft, mens Mission Control brugte `arbejde-side`. Bjørn: «hvert
+ *  punkt i siden menuen i arbejdsfladen trænger til den samme sammenhæng og
+ *  struktur og design». Derfor arver denne komponent `arbejde-*`-klasserne, så
+ *  alle sider deler header, sektionskort og rytme.
+ *
+ *  `category-page`-klassenavnene bevares som krog: eksisterende CSS-regler
+ *  (fx `.category-page .account-fields`) og tests refererer dem. */
 export function CategoryPage({
-  title, description, children, wide = false, focusSection,
+  title, description, status, action, children, wide = false, focusSection,
 }: {
   title: string
   description: string
+  status?: ReactNode
+  action?: ReactNode
   children: ReactNode
   wide?: boolean
   focusSection?: string
@@ -18,29 +30,56 @@ export function CategoryPage({
     section?.scrollIntoView?.({ block: 'start' })
   }, [focusSection])
   return (
-    <div ref={root} className={`category-page${wide ? ' category-page--wide' : ''}`}>
-      <header className="category-page-head">
-        <h1>{title}</h1>
-        <p>{description}</p>
+    <div
+      ref={root}
+      className={`arbejde-side category-page${wide ? ' category-page--wide' : ''}`}
+    >
+      <header className="arbejde-hoved category-page-head">
+        <div className="arbejde-hoved-tekst">
+          <div className="arbejde-titellinje">
+            <h1>{title}</h1>
+            {status}
+          </div>
+          <p>{description}</p>
+        </div>
+        {action && <div className="arbejde-handling">{action}</div>}
       </header>
       <div className="category-page-content">{children}</div>
     </div>
   )
 }
 
-export function CategorySection({ id, title, description, children }: {
+/** Sektionskort i samme rytme som `Sektion` i Arbejde-grammatikken. */
+export function CategorySection({ id, title, description, count, onSeAlle, children }: {
   id?: string
   title: string
   description?: string
+  count?: string
+  onSeAlle?: () => void
   children: ReactNode
 }) {
   return (
-    <section className="category-section" data-section={id}>
-      <div className="category-section-head">
-        <h2>{title}</h2>
-        {description && <p>{description}</p>}
+    <section className="arbejde-sektion category-section" data-section={id}>
+      <div className="arbejde-sektion-hoved category-section-head">
+        <div>
+          <h2>
+            {title}
+            {count !== undefined && <span> ({count})</span>}
+          </h2>
+          {description && <p>{description}</p>}
+        </div>
+        {onSeAlle && (
+          <button
+            type="button"
+            className="arbejde-se-alle"
+            onClick={onSeAlle}
+            aria-label={`Se alle: ${title}`}
+          >
+            Se alle <ArrowRight size={13} />
+          </button>
+        )}
       </div>
-      <div className="category-section-body">{children}</div>
+      <div className="arbejde-kort category-section-body">{children}</div>
     </section>
   )
 }

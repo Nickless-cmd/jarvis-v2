@@ -38,6 +38,34 @@ describe('kompilérFlade (DIL lag 3)', () => {
   it('uden delvis er halv JSON null', () => {
     expect(kompilérFlade('{"type":"box","children":[', false)).toBeNull()
   })
+
+  // MÅLT 5/12-2026 (state/flade_log.jsonl, 12:06:54.531): prosa på SAMME linje som
+  // det afsluttende hegn blev regnet for indhold i blokken, `JSON.parse` kastede,
+  // og uden for streaming blev fladen `null` → «Fladen kunne ikke tegnes».
+  it('tegner fladen når prosa står på samme linje som det afsluttende hegn', () => {
+    const json = JSON.stringify({
+      type: 'comparison', title: 'T', columns: ['a', 'b'],
+      rows: [{ label: 'x', values: ['1', '2'] }],
+    })
+    const raa = `${json}\n\`\`\` **Prosa på samme linje.** Resten af beskeden her.`
+    const p = kompilérFlade(raa)
+    expect(p).not.toBeNull()
+    expect(p?.rod.type).toBe('comparison')
+    expect((p?.rod.rows as unknown[]).length).toBe(1)
+    // Klippet er en hale-fjernelse, ikke en trunkering af en halv blok.
+    expect(p?.trunkeret).toBe(false)
+  })
+
+  it('klipper ikke en velformet blok hvis tekst selv indeholder et hegn', () => {
+    const ren = JSON.stringify({ type: 'callout', text: 'brug ``` som hegn' })
+    expect(kompilérFlade(ren)?.konstanter).toContain('brug ``` som hegn')
+  })
+
+  it('halv JSON med hegn-hale trunkeres stadig under streaming', () => {
+    const p = kompilérFlade('{"type":"box","children":[{"type":"callout","text":"a"},{"type":"callout","te\n``` prosa', true)
+    expect(p?.trunkeret).toBe(true)
+    expect((p?.rod.children as unknown[]).length).toBe(1)
+  })
 })
 
 describe('fladeVisning (DIL lag 4)', () => {

@@ -49,14 +49,48 @@ export interface FladeProgram {
 const erObjekt = (v: unknown): v is Json => !!v && typeof v === 'object' && !Array.isArray(v)
 const harType = (v: unknown): v is Json => erObjekt(v) && typeof v.type === 'string' && v.type !== ''
 
+/** `undefined` = kunne ikke parses. `null` er en GYLDIG JSON-værdi og må ikke
+ *  forveksles med en fejl — derfor ikke `JSON.parse` direkte i en `??`-kæde. */
+function forsøgParse(s: string): unknown {
+  try { return JSON.parse(s) } catch { return undefined }
+}
+
+/** Klipper en hale af efter det afsluttende hegn.
+ *
+ *  MÅLT 5/12-2026 (`state/flade_log.jsonl`, 12:06:54.531): en `comparison` på
+ *  2.370 tegn blev `parse-null`, fordi prosaen stod på SAMME linje som det
+ *  afsluttende ```. CommonMark tillader ikke andet end mellemrum efter et
+ *  lukkende hegn, så react-markdown regnede hegnet OG hele resten af beskeden
+ *  for INDHOLD i blokken. `JSON.parse` kastede, og uden for streaming findes
+ *  ingen reparation: `null` — og «Fladen kunne ikke tegnes».
+ *
+ *  Klippet er sikkert, fordi det kun bruges EFTER at hele strengen er forsøgt
+ *  parset: en velformet blok — også en hvis tekst selv indeholder ``` inde i en
+ *  JSON-streng — lykkes på første forsøg og bliver aldrig klippet.
+ */
+function klipVedHegn(raa: string): string | null {
+  const i = raa.indexOf('```')
+  if (i <= 0) return null
+  const klippet = raa.slice(0, i).trimEnd()
+  return klippet === '' ? null : klippet
+}
+
 export function kompilérFlade(raa: string, delvis = false): FladeProgram | null {
+  // Hegn-halen klippes KUN når den fulde streng ikke kan parses — se klipVedHegn.
+  const klippet = klipVedHegn(raa)
+  const direkte = forsøgParse(raa)
+  const udenHale = direkte === undefined && klippet ? forsøgParse(klippet) : undefined
   let raw: unknown
   let trunkeret = false
-  try {
-    raw = JSON.parse(raa)
-  } catch {
+  if (direkte !== undefined) {
+    raw = direkte
+  } else if (udenHale !== undefined) {
+    raw = udenHale
+  } else {
     if (!delvis) return null
-    const repareret = reparérDelvisJson(raa)
+    // Den halve blok repareres på det KLIPPEDE indhold: prosaen efter hegnet må
+    // ikke kunne forvirre scanneren i `reparérDelvisJson`.
+    const repareret = reparérDelvisJson(klippet ?? raa)
     if (!repareret) return null
     try { raw = JSON.parse(repareret) } catch { return null }
     trunkeret = true

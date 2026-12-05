@@ -1057,8 +1057,25 @@ export function ChatFlowPresentation({
                 aria-hidden={!turenKoerer && !aaben}
                 {...(turenKoerer || aaben ? {} : { inert: true })}>
                 <div className="chat-flow-runde-indhold">
-                  <BlocksRenderer blocks={segment.blokke} density={density} streaming={streaming}
-                    rundeEtiketter={rundeEtiketter} tankeResumeer={tankeResumeer} beskedId={beskedId} config={config} />
+                  {/* ARBEJDSRUNDER OGSÅ HER (6/12-2026). Bjørn: «Chat mode skal
+                      bruge arbejdes runder i stedet for det der vises nu uden
+                      for hoveds foldet … når hoved folder falder runderne
+                      tilbage på den gamle visning».
+
+                      Hale-runderne lå uden for folden og blev derfor rendret
+                      med rå `BlocksRenderer` — den flade liste af kald. Inde i
+                      folden gik de samme blokke gennem `Arbejdsforloeb`, som
+                      samler dem i runder med synteser imellem. To visninger af
+                      samme slags arbejde, og den ene var den gamle.
+
+                      `aktivLinje={false}`: chat mode ejer sin EGEN aktive
+                      rundelinje under turhovedet. Uden det ville den sidste
+                      hale-runde også melde sig som aktiv, og der ville stå to
+                      linjer med hver sin titel — den dobbelthed `aktivLinje`
+                      blev indført for at fjerne (4/12-2026). */}
+                  <Arbejdsforloeb blocks={segment.blokke} streaming={streaming} hale={turenKoerer}
+                    rundeEtiketter={rundeEtiketter} tankeResumeer={tankeResumeer}
+                    beskedId={beskedId} config={config} aktivLinje={false} />
                 </div>
               </div>
             ) : null)}
@@ -1120,9 +1137,13 @@ export function ChatFlowPresentation({
                     blev seks grid-børn og kun 1/6 af højden animerede. Med én
                     wrapper findes der præcis én række. */}
                 <div className="chat-flow-runde-indhold">
-                  <BlocksRenderer blocks={segment.blokke} density={density} streaming={streaming}
+                  {/* Samme rettelse som den ordnede gren ovenfor — se dens
+                      kommentar. Den uordnede flade er den der faktisk bruges
+                      for persisterede ture uden `code_answer_protocol`, så
+                      uden denne gren var rettelsen usynlig i historikken. */}
+                  <Arbejdsforloeb blocks={segment.blokke} streaming={streaming} hale={turenKoerer}
                     rundeEtiketter={rundeEtiketter} tankeResumeer={tankeResumeer}
-                    beskedId={beskedId} config={config} />
+                    beskedId={beskedId} config={config} aktivLinje={false} />
                 </div>
               </div>
             )

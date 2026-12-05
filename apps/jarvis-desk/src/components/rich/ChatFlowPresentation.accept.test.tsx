@@ -271,12 +271,19 @@ describe('accepttest — én tur gennem hele forløbet', () => {
     // Besvarelsen står ét sted.
     expect(forekomster(SVAR_TEKST)).toBe(1)
     // Rundens kald står ét sted. Folden må ikke også vise det: blokkene er
-    // flyttet til hale-containeren, ikke kopieret. Et kørende kald tegnes som
-    // `.toolgroup` (ToolGroupCard), et afsluttet som `.toolcard` — vi tæller
-    // BEGGE, så målingen ikke kan bestå ved at kigge på den forkerte klasse.
+    // flyttet til hale-containeren, ikke kopieret.
+    //
+    // RETTET 6/12-2026: hale-containeren rendrer nu gennem `Arbejdsforloeb`
+    // som folden gør, ikke med rå `BlocksRenderer`. Kaldet ligger derfor i en
+    // FOLDET arbejdsrunde (`.rv-arbejdsrunde`), og dets `.toolcard`/`.toolgroup`
+    // findes først når runden foldes ud. Den gamle måling talte 0 og fejlede
+    // på en adfærd der var rigtig — den målte rendererens interne valg, ikke
+    // ejerskabet. Kontrakten er den samme: præcis ÉN beholder ejer arbejdet.
+    const runder = view.container.querySelectorAll('.rv-arbejdsrunde')
+    expect(runder.length).toBe(1)
     expect(
-      view.container.querySelectorAll('.toolcard, .toolgroup').length,
-    ).toBe(1)
+      runder[0]!.closest('[data-runder-efter]'),
+    ).not.toBeNull()
     // Og hale-containeren ER den der ejer den.
     expect(view.container.querySelector('[data-runder-efter]')).not.toBeNull()
     expect(

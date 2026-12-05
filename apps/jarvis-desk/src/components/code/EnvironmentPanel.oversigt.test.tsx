@@ -137,6 +137,27 @@ describe('EnvironmentPanel — 1:1 oversigt', () => {
     expect(document.querySelectorAll('.miljoe-task-status').length).toBeGreaterThan(0)
   })
 
+  it('aabner agentens panel naar man klikker paa en koerende subagent', async () => {
+    // `onOpenAgent` blev sendt ind fra BAADE CodeView og ChatView, men ingen
+    // raekke kaldte den — en doed prop. En koerende agent kunne altsaa ses i
+    // listen, men aldrig foelges. Vagten holder klikket fast. (5/12-2026)
+    const onOpenAgent = vi.fn()
+    vis({ onOpenAgent })
+
+    await userEvent.click(await screen.findByRole('button', { name: /^Subagenter/i }))
+    const raekke = await screen.findByRole('button', { name: 'bygger' })
+    await userEvent.click(raekke)
+
+    expect(onOpenAgent).toHaveBeenCalledTimes(1)
+    // objectContaining frem for calls[0][0]: med noUncheckedIndexedAccess er
+    // indekseringen muligvis undefined, og vagten skal maale klikket — ikke
+    // kaste en typefejl i bygget.
+    expect(onOpenAgent).toHaveBeenCalledWith(expect.objectContaining({
+      agentId: 'a1',
+      role: 'executor',
+    }))
+  })
+
   it('viser pil i BEGGE tilstande paa alle foldbare sektioner', async () => {
     vis()
     // Context-formen (Bjørn 5/12-2026): pilen skal vaere synlig ogsaa naar

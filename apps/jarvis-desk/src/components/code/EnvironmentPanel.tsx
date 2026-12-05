@@ -18,7 +18,7 @@ import { useSideTasks } from '../../lib/sideTasksStream'
 import type { SideTask } from '../../lib/sideTasksApi'
 import type { SideOpgaveHandlinger } from '../chat/SideOpgaveKort'
 import { visAendring } from '../../lib/aendringsFokus'
-import type { EnvironmentEvidence, SourceEvidence } from '../../lib/environmentEvidence'
+import type {AgentReference, EnvironmentEvidence, SourceEvidence } from '../../lib/environmentEvidence'
 
 type Wakeup = {
   wakeup_id: string
@@ -257,7 +257,7 @@ export function EnvironmentPanel({
   komprimerVed = 0, kontekstTokens = 0, overheadTokens = 0, modelWindow = 0,
   compacting = false, lastCompactAt = '', onManualCompact,
   gitMissing = false, installingTool = '', onInstallTool,
-  evidence, onOpenSource, onOpenBackground, onOpenSideopgaver, sideHandlinger,
+  evidence, onOpenSource, onOpenBackground, onOpenAgent, onOpenSideopgaver, sideHandlinger,
   fuld = false, onFuld, onClose,
 }: {
   config?: ApiConfig
@@ -909,15 +909,39 @@ export function EnvironmentPanel({
               <div className="miljoe-muted miljoe-tom">Ingen kørende agenter</div>
             ) : (
               <ul className="miljoe-task-list">
-                {subAgenter.map((a) => (
-                  <li key={a.agent_id} className="miljoe-task-row">
-                    <AgentStatusIkon status={a.bucket} />
-                    <span className="miljoe-task-title" title={a.goal || a.role}>
-                      {a.goal || a.role || a.agent_id}
-                    </span>
-                    <span className="miljoe-task-alder">{a.role}</span>
-                  </li>
-                ))}
+                {subAgenter.map((a) => {
+                  // Klik aabner agentens eget panel i hoejre side. Uden klik var
+                  // `onOpenAgent` en DOED prop: CodeView OG ChatView sendte den
+                  // ind, men ingen raekke kaldte den — en koerende agent kunne
+                  // ses i listen, men aldrig foelges. (5/12-2026)
+                  const reference: AgentReference = {
+                    agentId: a.agent_id,
+                    role: a.role,
+                    goal: a.goal,
+                    status: a.lifecycle_status,
+                    dispatchToolUseId: a.run_id,
+                  }
+                  return (
+                    <li key={a.agent_id} className="miljoe-task-row">
+                      <AgentStatusIkon status={a.bucket} />
+                      {onOpenAgent ? (
+                        <button
+                          type="button"
+                          className="miljoe-task-title miljoe-agent-aabn"
+                          title={a.goal || a.role}
+                          onClick={() => onOpenAgent(reference)}
+                        >
+                          {a.goal || a.role || a.agent_id}
+                        </button>
+                      ) : (
+                        <span className="miljoe-task-title" title={a.goal || a.role}>
+                          {a.goal || a.role || a.agent_id}
+                        </span>
+                      )}
+                      <span className="miljoe-task-alder">{a.role}</span>
+                    </li>
+                  )
+                })}
               </ul>
             )}
           </div>

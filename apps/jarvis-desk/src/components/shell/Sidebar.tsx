@@ -127,12 +127,12 @@ export function Sidebar({
   // er rodet». 278 chat + 181 autonome + 1 proaktiv i én flad liste.
   const alleGrupper = useMemo(() => grupperSessioner(sessions), [sessions])
 
-  // Remote control (5/12-2026): samme regel som chatviewet. Er der ingen
-  // synlig session for en ikke-Desk klient, er der intet at liste — og «Ny
-  // samtale» ville oprette en session der heller ikke er delt, altså en knap
-  // der lyver om hvad den gør. Begge skjules.
+  // Remote control (5/12-2026): gaelder KUN code-fladen. Er der ingen synlig
+  // kode-session for en ikke-Desk klient, er der intet at liste — og «Ny
+  // samtale» ville oprette en session der heller ikke er delt, altsaa en knap
+  // der lyver om hvad den goer. Chat mode roeres ikke (Bjørn 5/12-2026).
   const ingenSynligSession =
-    !erDesk() && loading === false && !loadFejl && sessions.length === 0
+    surface === 'code' && !erDesk() && loading === false && !loadFejl && sessions.length === 0
 
   // Vis kun de grupper der hører til den aktive mode. Alt andet end code-fladen
   // regnes som chat — hukommelse, planlagt og galleriet har ingen egne

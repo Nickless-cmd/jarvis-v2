@@ -91,15 +91,7 @@ const cfg = { apiBaseUrl: 'http://t', authToken: 't' }
 // Kladden og panel-tilstanden persisteres nu i localStorage (4/10-2026), så uden
 // denne lækker én tests åbne panel ind i den næste — og «de to ruder kan stå
 // SAMMEN» fejler, fordi panelet allerede ER åbent fra testen før.
-beforeEach(() => {
-  localStorage.clear()
-  // Filen tester Desk-fladen. Uden broen regnes klienten som en browser, og
-  // så slår remote-control-tomtilstanden til (5/12-2026): composer og paneler
-  // forsvinder, fordi en browser uden delte sessioner ikke må se dem.
-  ;(window as unknown as { jarvisDesk?: unknown }).jarvisDesk = {
-    vaert: { hostname: async () => 'CheifOne' },
-  }
-})
+beforeEach(() => localStorage.clear())
 
 describe('ChatView integration', () => {
   it('holder historisk Chat Flow adskilt fra Code-rækkevisning ved et tomt blokindeks', async () => {

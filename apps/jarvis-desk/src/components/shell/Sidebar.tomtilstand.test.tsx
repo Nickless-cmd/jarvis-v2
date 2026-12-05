@@ -2,9 +2,10 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { render, screen } from '@testing-library/react'
 
 // Remote control (5/12-2026): Desk ser alle sessioner, andre klienter kun de
-// delte — og standard er slukket. En ikke-Desk klient uden synlige sessioner
-// må ikke se en tom liste og en «Ny samtale»-knap der opretter en session hun
-// ikke kan se. Den tilstand holdes fast her.
+// delte — og standard er slukket. Reglen gaelder CODE-fladen: en ikke-Desk
+// klient uden synlige kode-sessioner maa ikke se en tom liste og en «Ny
+// samtale»-knap der opretter en session hun ikke kan se. Chat mode rammes
+// ikke (Bjørn 5/12-2026), og det holdes fast her i begge retninger.
 //
 // `vi.hoisted` fordi `vi.mock` løftes op over hele filen: uden den ville
 // mock'en referere en variabel der endnu ikke findes.
@@ -37,7 +38,8 @@ vi.mock('../../lib/api', () => ({
 
 import { Sidebar } from './Sidebar'
 
-const vis = () => render(<Sidebar surface="chat" onSurface={() => {}} userName="Bjørn" />)
+const vis = (surface: 'chat' | 'code' = 'code') =>
+  render(<Sidebar surface={surface} onSurface={() => {}} userName="Bjørn" />)
 
 /** Desk = Electron-broen med et værtsnavn; en browser har den ikke. */
 const saetDesk = (desk: boolean) => {
@@ -94,6 +96,15 @@ describe('sidepanelet når ingen session er synlig', () => {
     // En fejlet hentning er ikke det samme som «intet er delt».
     sessionsMock.loadFejl = 'Kunne ikke hente samtaler'
     vis()
+    expect(screen.queryByText(/Ingen sessioner er delt med denne enhed/i)).toBeNull()
+  })
+
+  it('chat mode rammes ikke — den skal virke som den altid har gjort', () => {
+    // Remote control hoerer til code-fladen (Bjørn 5/12-2026). I chat mode
+    // skal en ikke-Desk klient stadig se «Ny samtale» og ingen besked, ogsaa
+    // naar listen er tom.
+    vis('chat')
+    expect(screen.getByRole('button', { name: /Ny samtale/i })).toBeInTheDocument()
     expect(screen.queryByText(/Ingen sessioner er delt med denne enhed/i)).toBeNull()
   })
 })

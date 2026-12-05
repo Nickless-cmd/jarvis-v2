@@ -30,7 +30,6 @@ import { useSessions } from '../hooks/useSessions'
 import { useStream } from '../hooks/useStream'
 import { useSettings } from '../hooks/useSettings'
 import { opretFladeLogSender, saetFladeLogSender } from '../lib/fladeLog'
-import { erDesk } from '../lib/vaert'
 import { apiFetch } from '../lib/api'
 import { usePanel } from '../hooks/usePanel'
 import { usePersistedState } from '../hooks/usePersistedState'
@@ -823,15 +822,6 @@ export function ChatView({
     !sessionId ||
     (visibleMessages.length === 0 && stream.status === 'idle' && stream.blocks.length === 0 && koe.items.length === 0 && !bgActive)
 
-  // Remote control (5/12-2026): Desk ser alle sessioner, andre klienter kun de
-  // delte — og standard er slukket. Er listen tom for en ikke-Desk klient, er
-  // der intet at vise: ingen sessioner, ingen paneler, ingen composer. Uden
-  // denne gren stod der tomme skaller tilbage der antydede indhold bag sig
-  // (Bjørn 5/12-2026). `loading` og `loadFejl` skal med, ellers påstår vi at
-  // intet er delt mens vi stadig henter — eller efter en fejlet hentning.
-  const ingenSynligSession =
-    !erDesk() && sessions.loading === false && !sessions.loadFejl && sessions.sessions.length === 0
-
   const ensureSessionId = async () => {
     if (sessionId ?? sessions.activeId) return (sessionId ?? sessions.activeId)!
     const created = await sessions.create('Ny samtale')
@@ -1078,7 +1068,7 @@ export function ChatView({
 
   const activeSession = sessions.sessions.find((s) => s.id === sessionId)
   const chatTitle = activeSession?.title || (isEmpty ? 'Ny samtale' : 'Samtale')
-  const skinneAaben = !ingenSynligSession && !!settings && (envOpen || terminalOpen || filesOpen || jobsOpen || changesOpen || browserOpen || desktopOpen || artifactsOpen || plansOpen || prOpen || sideOpgaveOpen)
+  const skinneAaben = !!settings && (envOpen || terminalOpen || filesOpen || jobsOpen || changesOpen || browserOpen || desktopOpen || artifactsOpen || plansOpen || prOpen || sideOpgaveOpen)
   const cfgSkinne = useMemo(
     () => (settings ? { apiBaseUrl: settings.apiBaseUrl, authToken: settings.authToken } : undefined),
     [settings?.apiBaseUrl, settings?.authToken], // eslint-disable-line react-hooks/exhaustive-deps
@@ -1306,27 +1296,6 @@ export function ChatView({
 
   // ── Tom/ny samtale: header øverst, composer centreret i den faktiske resterende bredde ──
   if (isEmpty) {
-    // Ingen synlig session for en ikke-Desk klient (5/12-2026): der er intet
-    // at samtale med, og panelerne er allerede tvunget lukkede via
-    // `skinneAaben`. Beskeden siger hvad man gør — den er ikke en fejl.
-    if (ingenSynligSession) {
-      return (
-        <div className="chatview empty">
-          {header}
-          <div className="desk-workspace-body" ref={workspaceBodyRef}>
-            <div className="desk-conversation-col">
-              <div className="chat-empty">
-                <h2>Ingen sessioner er delt med denne enhed</h2>
-                <p>
-                  Åbn Jarvis Desk på din egen computer, og slå <strong>Remote Control</strong> til
-                  på den session du vil arbejde videre med her. Den dukker op af sig selv.
-                </p>
-              </div>
-            </div>
-          </div>
-        </div>
-      )
-    }
     return (
       <div className={`chatview empty${skinneAaben ? ' har-skinne' : ''}`}>
         {header}

@@ -58,6 +58,7 @@ import { skalGenhente } from '../lib/komprimeringsVagt'
 import { useFastgjorte } from '../hooks/useFastgjorte'
 import { useBeskedStemmer } from '../hooks/useBeskedStemmer'
 import { GreetingHero } from '../components/chat/GreetingHero'
+import { erDesk } from '../lib/vaert'
 import { onHighlight } from '../lib/fileTreeHighlight'
 import { useRefPanelLytting } from '../lib/refAabn'
 import { getWorkspaceTrust, setWorkspaceTrust, getContextInfo, getContextUsage, compactNow, getActiveRunSessions, followRun, warmSession, steerRun, cancelRun, cancelActiveRun, type CompactionStats } from '../lib/api'
@@ -1115,6 +1116,16 @@ export function CodeView({
     !sessionId ||
     (visibleMessages.length === 0 && stream.status === 'idle' && stream.blocks.length === 0 && !bgActive)
 
+  // Remote control (5/12-2026): Desk ser alle sessioner, andre klienter kun de
+  // delte — og standard er slukket. Er listen tom for en ikke-Desk klient i
+  // CODE mode, er der intet at vise: ingen sessioner, ingen paneler, ingen
+  // composer. Uden denne gren stod der tomme skaller tilbage der antydede
+  // indhold bag sig (Bjørn 5/12-2026). `loading` og `loadFejl` skal med, ellers
+  // paastaar vi at intet er delt mens vi stadig henter — eller efter en fejlet
+  // hentning. Chat mode rammes ikke: filteret hoerer til code-fladen.
+  const ingenSynligSession =
+    !erDesk() && sessions.loading === false && !sessions.loadFejl && sessions.sessions.length === 0
+
   // 4/12-2026 (Bjoern): «Code - /sti/project boer kune vaere sessions navnet».
   // Titlen bar foer workspace-stien, som om stien var samtalens navn. Stien
   // staar stadig i miljoe-panelet og i workspace-vaelgeren paa den tomme flade —
@@ -1218,10 +1229,10 @@ export function CodeView({
     </div>
   )
 
-  const skinneAaben = terminalOpen || filesOpen || jobsOpen || changesOpen || browserOpen || desktopOpen || artifactsOpen || plansOpen || prOpen || agentsOpen || usagesOpen || sideOpgaveOpen
+  const skinneAaben = !ingenSynligSession && (terminalOpen || filesOpen || jobsOpen || changesOpen || browserOpen || desktopOpen || artifactsOpen || plansOpen || prOpen || agentsOpen || usagesOpen || sideOpgaveOpen)
   // Miljø er nu fuldt uafhængig oversigtskolonne — åbning af Filer/Terminal/Browser/Ændringer/Baggrund
   // lukker eller skjuler ALDRIG Miljø.
-  const miljoeVises = envOpen
+  const miljoeVises = envOpen && !ingenSynligSession
   const stackAaben = miljoeVises || skinneAaben
 
   const envNode = config && miljoeVises ? (
@@ -1426,6 +1437,27 @@ export function CodeView({
 
   // ── Tom/ny samtale: header øverst, composer centreret i den faktiske resterende bredde ──
   if (isEmpty) {
+    // Ingen synlig kode-session for en ikke-Desk klient (5/12-2026): der er
+    // intet at arbejde i, og panelerne er allerede tvunget lukkede via
+    // `skinneAaben` og `miljoeVises`. Beskeden siger hvad man goer.
+    if (ingenSynligSession) {
+      return (
+        <div className="codeview empty">
+          {header}
+          <div className="desk-workspace-body" ref={workspaceBodyRef}>
+            <div className="desk-conversation-col">
+              <div className="chat-empty">
+                <h2>Ingen kode-sessioner er delt med denne enhed</h2>
+                <p>
+                  Åbn Jarvis Desk på din egen computer, og slå <strong>Remote Control</strong> til
+                  på den session du vil arbejde videre med her. Den dukker op af sig selv.
+                </p>
+              </div>
+            </div>
+          </div>
+        </div>
+      )
+    }
     return (
       <div className={`codeview empty${stackAaben ? ' har-skinne' : ''}`}>
         {header}

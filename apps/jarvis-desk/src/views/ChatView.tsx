@@ -1090,6 +1090,7 @@ export function ChatView({
       compacting={compacting}
       lastCompactAt={lastCompactAt}
       onManualCompact={() => void triggerManualCompact('')}
+      onOpenAgent={(agent) => panel.openTarget({ type: 'agent', agent, canMessage: true })}
       onOpenBackground={() => setJobsOpen(true)}
       onOpretSideOpgave={() => setNySideOpgave('')}
       fuld={fuldRude === 'env'}

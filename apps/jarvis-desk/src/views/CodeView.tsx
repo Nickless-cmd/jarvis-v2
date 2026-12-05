@@ -1264,6 +1264,7 @@ export function CodeView({
       sessionId={sessionId}
       hasHistory={visibleMessages.length > 0}
       evidence={environmentEvidence}
+      onOpenAgent={(agent) => panel.openTarget({ type: 'agent', agent, canMessage: true })}
       onOpenBackground={() => setJobsOpen(true)}
       onOpenSource={(source) => {
         const tool = source.toolUseId

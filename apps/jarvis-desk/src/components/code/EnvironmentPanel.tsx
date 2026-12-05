@@ -278,7 +278,7 @@ export function EnvironmentPanel({
   onVaelgMappe?: () => Promise<string | null>
   onOpretSideOpgave?: () => void
   onChanged?: () => void
-  onOpenAgent?: (agent: unknown) => void
+  onOpenAgent?: (agent: AgentReference) => void
   onOpenSource?: (source: SourceEvidence) => void
   onOpenTool?: (tool: unknown) => void
   onOpenBackground?: () => void

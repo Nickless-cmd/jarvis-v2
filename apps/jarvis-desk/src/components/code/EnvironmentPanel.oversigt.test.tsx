@@ -102,7 +102,11 @@ describe('EnvironmentPanel — 1:1 oversigt', () => {
     expect(await screen.findByText('codex/code-pacing-soft')).toBeInTheDocument()
     expect(screen.getAllByText('jarvis-v2').length).toBeGreaterThan(0)
     expect(screen.getByText(/\/media\/projects/)).toBeInTheDocument()
-    expect(await screen.findByText('12 ms')).toBeInTheDocument()
+    // Forbindelsesstatus: `link: 'ok'` betyder at fejl-linjen ikke vises.
+    // Latency-ms blev fjernet sammen med ping-visningen (agent-commit
+    // 68a86b64f), men paastanden blev ladt tilbage og fejlede siden —
+    // den maalte en visning der ikke findes laengere.
+    expect(screen.queryByText(/Broen er nede/)).not.toBeInTheDocument()
   })
 
   it('viser kompakt kontekst-procent og folder detaljeret fordeling ud ved klik', async () => {
@@ -131,6 +135,29 @@ describe('EnvironmentPanel — 1:1 oversigt', () => {
     expect(await screen.findByText('review')).toBeInTheDocument()
     // Samme status-ikon-form som Tasks-rækken bruger.
     expect(document.querySelectorAll('.miljoe-task-status').length).toBeGreaterThan(0)
+  })
+
+  it('viser pil i BEGGE tilstande paa alle foldbare sektioner', async () => {
+    vis()
+    // Context-formen (Bjørn 5/12-2026): pilen skal vaere synlig ogsaa naar
+    // sektionen ER aabnet. Foer viste Tasks, Outputs og Subagenter kun en pil
+    // naar de var lukkede — de KUNNE foldes, men de saa ikke ud som om de
+    // kunne. Background tasks havde slet ingen sektionstoggle.
+    // Forankret i starten: /Tasks/i ville ogsaa ramme «Background tasks», og
+    // findByRole fejler paa flertydighed — ikke paa en manglende knap.
+    for (const navn of [/^Context/, /^Subagenter/, /^Tasks/, /^Outputs/, /^Background tasks/]) {
+      const knap = await screen.findByRole('button', { name: navn })
+      expect(knap).toHaveAttribute('aria-expanded')
+      expect(knap.querySelector('.miljoe-pil')).not.toBeNull()
+    }
+
+    // Tasks er aaben som standard. Pilen skal BLIVE efter et fold — det er
+    // hele pointen, og den anden halvdel af reglen.
+    const tasks = screen.getByRole('button', { name: /^Tasks/ })
+    expect(tasks).toHaveAttribute('aria-expanded', 'true')
+    await userEvent.click(tasks)
+    expect(tasks).toHaveAttribute('aria-expanded', 'false')
+    expect(tasks.querySelector('.miljoe-pil')).not.toBeNull()
   })
 
   it('viser læsbare filnavne i Outputs uden at lange interne stier dominerer', async () => {

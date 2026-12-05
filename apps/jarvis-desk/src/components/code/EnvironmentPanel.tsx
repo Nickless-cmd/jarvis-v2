@@ -348,6 +348,10 @@ export function EnvironmentPanel({
    *  kaldet kører, så et dobbeltklik ikke sender to stop. */
   const [busyId, setBusyId] = useState('')
   const [outputsOpen, setOutputsOpen] = useState(true)
+  /** Background tasks foldet sammen som standard? Samme form som de fire
+   * andre sektioner (Bjørn 5/12-2026): pilen skal vaere synlig i BEGGE
+   * tilstande, ellers ser sektionen ikke ud som om den kan foldes. */
+  const [bgOpen, setBgOpen] = useState(true)
   const [ctxSubOpen, setCtxSubOpen] = useState<Record<string, boolean>>({})
   /** Klientens eget maskinnavn. PWA kan ikke læse værtsnavnet og viser derfor
    *  «Denne enhed» (Bjørn 5/12-2026). */
@@ -889,7 +893,9 @@ export function EnvironmentPanel({
           onClick={() => setSubAgenterOpen((o) => !o)}
         >
           <span className="miljoe-navn">Subagenter</span>
-          {!subAgenterOpen && <ChevronRight size={13} className="miljoe-pil" aria-hidden="true" />}
+          {subAgenterOpen
+            ? <ChevronDown size={13} className="miljoe-pil" aria-hidden="true" />
+            : <ChevronRight size={13} className="miljoe-pil" aria-hidden="true" />}
           {!subAgenterOpen && (
             <span className="miljoe-vaerdi">
               {subAgenter.length === 0 ? '—' : `${subAgenter.length} aktiv${subAgenter.length === 1 ? '' : 'e'}`}
@@ -929,7 +935,9 @@ export function EnvironmentPanel({
           onClick={() => setTasksOpen((o) => !o)}
         >
           <span className="miljoe-navn">Tasks</span>
-          {!tasksOpen && <ChevronRight size={13} className="miljoe-pil" aria-hidden="true" />}
+          {tasksOpen
+            ? <ChevronDown size={13} className="miljoe-pil" aria-hidden="true" />
+            : <ChevronRight size={13} className="miljoe-pil" aria-hidden="true" />}
           {aabneSideTasks.length > 0 && (
             <span className="jobs-count miljoe-task-badge">{aabneSideTasks.length}</span>
           )}
@@ -971,7 +979,9 @@ export function EnvironmentPanel({
           onClick={() => setOutputsOpen((o) => !o)}
         >
           <span className="miljoe-navn">Outputs</span>
-          {!outputsOpen && <ChevronRight size={13} className="miljoe-pil" aria-hidden="true" />}
+          {outputsOpen
+            ? <ChevronDown size={13} className="miljoe-pil" aria-hidden="true" />
+            : <ChevronRight size={13} className="miljoe-pil" aria-hidden="true" />}
           {!outputsOpen && filer.length > 0 && (
             <span className="miljoe-vaerdi">{filer.length}</span>
           )}
@@ -1025,15 +1035,28 @@ export function EnvironmentPanel({
       {/* ── 5. Background tasks ── */}
       <section className="miljoe-sec">
         <div className="miljoe-sec-head">
-          {onOpenBackground ? (
+          <button
+            type="button"
+            className="miljoe-sec-toggle"
+            aria-expanded={bgOpen}
+            onClick={() => setBgOpen((o) => !o)}
+          >
+            <span className="miljoe-navn">Background tasks</span>
+            {bgOpen
+              ? <ChevronDown size={13} className="miljoe-pil" aria-hidden="true" />
+              : <ChevronRight size={13} className="miljoe-pil" aria-hidden="true" />}
+            {!bgOpen && activeBgItems.length > 0 && (
+              <span className="miljoe-vaerdi">{activeBgItems.length}</span>
+            )}
+          </button>
+          {onOpenBackground && (
             <button type="button" className="miljoe-bg-headbtn" onClick={onOpenBackground}>
-              Background tasks
+              Aabn
             </button>
-          ) : (
-            <span className="miljoe-head">Background tasks</span>
           )}
         </div>
 
+        {bgOpen && (
         <div className="miljoe-bg-rows">
           {activeBgItems.map((item) => {
             const aaben = Boolean(udfoldet[item.id])
@@ -1092,6 +1115,7 @@ export function EnvironmentPanel({
             )}
           </button>
         </div>
+        )}
       </section>
     </aside>
   )

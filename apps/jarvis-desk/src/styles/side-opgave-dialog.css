@@ -124,3 +124,19 @@
   border-radius: var(--radius-xs);
 }
 .sod::-webkit-scrollbar-thumb:hover { background: var(--bg-4); }
+
+/* Læsning i detalje-boksen (6/12-2026). Samme form som et felt, men uden
+   input-ramme: teksten skal kunne læses som tekst, ikke se ud som noget man
+   kan skrive i. `pre-wrap` fordi en opgaves prompt ofte er flere linjer. */
+.sod-laes {
+  margin: 0;
+  padding: 9px 11px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--bg-2);
+  color: var(--fg-1);
+  font-size: 13px;
+  line-height: 1.45;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}

@@ -18,6 +18,7 @@ import { useSideTasks } from '../../lib/sideTasksStream'
 import type { SideTask } from '../../lib/sideTasksApi'
 import type { SideOpgaveHandlinger } from '../chat/SideOpgaveKort'
 import { TildelAgentDialog } from './TildelAgentDialog'
+import { SideOpgaveDetalje } from './SideOpgaveDetalje'
 import { visAendring } from '../../lib/aendringsFokus'
 import type {AgentReference, EnvironmentEvidence, SourceEvidence } from '../../lib/environmentEvidence'
 
@@ -339,6 +340,8 @@ export function EnvironmentPanel({
    *  standard — instruktionen er en hel prompt, ikke en oversigtslinje. */
   /** Opgaven der er ved at blive tildelt en agent. `null` = boksen er lukket. */
   const [tildelOpgave, setTildelOpgave] = useState<SideTask | null>(null)
+  /** Rækken der er trykket på. Sat = detalje-boksen er åben (6/12-2026). */
+  const [detaljeOpgave, setDetaljeOpgave] = useState<SideTask | null>(null)
   const [udfoldet, setUdfoldet] = useState<Record<string, boolean>>({})
   const [jobs, setJobs] = useState<BackgroundJob[]>([])
   const [agenter, setAgenter] = useState<ContractAgentRow[]>([])
@@ -991,7 +994,18 @@ export function EnvironmentPanel({
                 {aabneSideTasks.slice(0, 5).map((t) => (
                   <li key={t.side_task_id} className="miljoe-task-row">
                     <TaskStatusIkon status={t.status} />
-                    <span className="miljoe-task-title" title={t.tldr || t.title}>{t.title}</span>
+                    {/* Rækken var død: et tryk på titlen gjorde intet, og den
+                        eneste vej til opgaven var at gætte at den lå bag «⋯».
+                        Bjørn 6/12-2026: «Jeg kan stadig ikk trykke på en side
+                        opgave i tasks sektionen? Intet kommer frem?» */}
+                    <button
+                      type="button"
+                      className="miljoe-task-title miljoe-task-aabn"
+                      title={t.tldr || t.title}
+                      onClick={() => setDetaljeOpgave(t)}
+                    >
+                      {t.title}
+                    </button>
                     <span className="miljoe-task-alder">{alderKort(t.created_at)}</span>
                     {sideHandlinger && (
             <TaskHandlingsMenu
@@ -1162,6 +1176,12 @@ export function EnvironmentPanel({
         </div>
         )}
       </section>
+      {detaljeOpgave && (
+        <SideOpgaveDetalje
+          opgave={detaljeOpgave}
+          onClose={() => setDetaljeOpgave(null)}
+        />
+      )}
       {tildelOpgave && config && (
         <TildelAgentDialog
           config={config}

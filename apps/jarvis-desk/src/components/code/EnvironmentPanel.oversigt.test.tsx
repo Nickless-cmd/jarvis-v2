@@ -294,3 +294,26 @@ describe('EnvironmentPanel — tildeling til en agent', () => {
     expect(await screen.findByTestId('tildel-agent-dialog')).toBeInTheDocument()
   })
 })
+
+/**
+ * Række-vagt (6/12-2026) — samme fejlform, tredje gang.
+ *
+ * Bjørn: «Jeg kan stadig ikk trykke på en side opgave i tasks sektionen? Intet
+ * kommer frem?» — og rækken var ganske rigtigt død: `<li>` havde ingen
+ * `onClick`, så et tryk på titlen gjorde præcis ingenting. Titlen SAA klikbar
+ * ud, fordi den stod i en liste med en hover-effekt.
+ *
+ * Vagten kræver at trykket åbner boksen OG at boksen bærer opgavens titel.
+ * En test der kun grep'er efter `onClick` i kilden ville have været grøn selv
+ * om handleren pegede på en tilstand intet monterede.
+ */
+describe('EnvironmentPanel — en sideopgave kan åbnes', () => {
+  it('klik på rækken åbner detaljen med opgavens titel', async () => {
+    vis()
+    const raekke = await screen.findByRole('button', { name: /Ret tre datafejl/i })
+    await userEvent.click(raekke)
+    const boks = await screen.findByTestId('side-opgave-detalje')
+    expect(boks).toBeInTheDocument()
+    expect(boks).toHaveTextContent('Ret tre datafejl i Mission Control')
+  })
+})

@@ -10,14 +10,18 @@
 
 The approved direction is to make the existing Desk Arbejde/Cowork surface one coherent application while retaining the existing Desk shell, runtime behavior, data authority, role boundaries, and all current functions. The approved composite is a reference for **four separate full-page views**, not a 2×2 dashboard in the product.
 
-The mandatory source image is not present in this worktree:
+**The mandatory source image is now present and verified (2026-12-05 00:40).** The owner supplied the original; it was checked against the expectations recorded in the earlier revision of this document and matches all four:
 
-- expected filename: `a_single_composite_ui_design_image_a_dark_mode_de.png`
-- expected dimensions: 1672 × 941 px
-- expected size: 1,879,151 bytes
-- expected SHA-256: `f54e52e8201234104831546a06c168f384072bfed5135cb95c69707383ad31ec`
+- filename: `a_single_composite_ui_design_image_a_dark_mode_de.png`
+- dimensions: 1672 × 941 px ✓
+- size: 1,879,151 bytes ✓
+- SHA-256: `f54e52e8201234104831546a06c168f384072bfed5135cb95c69707383ad31ec` ✓ (byte-identical to the expected hash)
 
-A repository-wide filename search found no matching file. Therefore the visual part of this design is blocked until the original is supplied and visually inspectable. Implementation must not start from a textual reconstruction, a screenshot of an implementation, or newly invented styling.
+Location in the repository: `docs/audits/2026-12-04-desk-visual-reproduction/a_single_composite_ui_design_image_a_dark_mode_de.png`.
+
+The image shows four complete Desk views side by side in a dark theme, each with the full application shell. They are, left to right and top to bottom: **Mission Control**, **Arbejdsområde**, **Agent**, and **Jarvis Mind**. Each quadrant is a 836 × ~470 crop of the composite and must be scaled to a normal Desk viewport rather than reproduced at composite scale.
+
+The seven decisions listed below were previously blocked. They are no longer blocked by missing source material; they remain open design decisions to be settled against the image during implementation.
 
 The missing original prevents these decisions:
 

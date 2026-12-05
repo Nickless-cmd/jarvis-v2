@@ -8,8 +8,12 @@ import {
   type QueueItem, type CoworkPlan, type CoworkTodo, type CoworkChannel, type ShareDecision,
   type ActiveAgent,
 } from '../lib/coworkApi'
+import { nyKilde, kildeSvar, kildeFejl, type Kilde } from '../lib/kilde'
 
 const POLL_MS = 6000
+
+export interface CoworkKilder { queue: Kilde<true>; shareGuard: Kilde<true>; agents: Kilde<true> }
+const tommeKilder = (): CoworkKilder => ({ queue: nyKilde(), shareGuard: nyKilde(), agents: nyKilde() })
 
 /** Henter de fire datasæt + poller hver 6s + abonnerer på Mission Control-WS.
  *  channels hentes kun for owner. */
@@ -20,6 +24,8 @@ export function useCoworkData(config: ApiConfig | undefined, isOwner: boolean) {
   const [channels, setChannels] = useState<CoworkChannel[]>([])
   const [shareGuard, setShareGuard] = useState<ShareDecision[]>([])
   const [agents, setAgents] = useState<ActiveAgent[]>([])
+  // Alder og udfald pr. kilde: uden dem er en fejlet kø det samme som en tom.
+  const [kilder, setKilder] = useState<CoworkKilder>(tommeKilder)
   const cfgRef = useRef(config)
   cfgRef.current = config
 
@@ -37,15 +43,25 @@ export function useCoworkData(config: ApiConfig | undefined, isOwner: boolean) {
     const cfg = cfgRef.current
     if (!cfg || laeserRef.current) return
     laeserRef.current = true
+    const spor = <T,>(navn: keyof CoworkKilder, p: Promise<T>, saet: (v: T) => void) => p.then(
+      ifAlive((v: T) => { saet(v); setKilder((k) => ({ ...k, [navn]: kildeSvar(true) })) }),
+      ifAlive(() => { setKilder((k) => ({ ...k, [navn]: kildeFejl(k[navn]) })) }),
+    )
     try { await Promise.allSettled([
-      getCoworkQueue(cfg).then(ifAlive(setQueue)),
+      spor('queue', getCoworkQueue(cfg), setQueue),
       getCoworkPlans(cfg).then(ifAlive(setPlans)),
       getCoworkTodos(cfg).then(ifAlive(setTodos)),
       isOwner ? getCoworkChannels(cfg).then(ifAlive(setChannels)) : Promise.resolve(),
-      isOwner ? getShareGuard(cfg).then(ifAlive(setShareGuard)) : Promise.resolve(),
-      isOwner ? getCoworkAgents(cfg).then(ifAlive(setAgents)) : Promise.resolve(),
+      isOwner ? spor('shareGuard', getShareGuard(cfg), setShareGuard) : Promise.resolve(),
+      isOwner ? spor('agents', getCoworkAgents(cfg), setAgents) : Promise.resolve(),
     ]) } finally { laeserRef.current = false }
   }, [isOwner])
+
+  // Skift af server, token eller rolle: forrige identitets tal må ikke blive stående.
+  useEffect(() => {
+    setKilder(tommeKilder())
+    setQueue([]); setShareGuard([]); setAgents([])
+  }, [isOwner, config?.apiBaseUrl, config?.authToken])
 
   useEffect(() => {
     void refresh()
@@ -84,5 +100,5 @@ export function useCoworkData(config: ApiConfig | undefined, isOwner: boolean) {
     try { await resolveShareGuard(cfg, id, shared) } finally { void refresh() }
   }, [refresh])
 
-  return { queue, plans, todos, channels, shareGuard, agents, refresh, resolve, resolveShare }
+  return { queue, plans, todos, channels, shareGuard, agents, kilder, refresh, resolve, resolveShare }
 }

@@ -10,6 +10,11 @@ vi.mock('../hooks/useCoworkData', () => ({
   useCoworkData: () => ({
     queue: [], plans: [], todos: [], channels: [{ name: 'discord', online: true, unread: 0 }],
     shareGuard: [], agents: [], resolve: vi.fn(), resolveShare: vi.fn(),
+    kilder: {
+      queue: { data: null, at: null, fejlet: false },
+      shareGuard: { data: null, at: null, fejlet: false },
+      agents: { data: null, at: null, fejlet: false },
+    },
   }),
 }))
 const getAccountMe = vi.fn().mockResolvedValue({
@@ -29,14 +34,19 @@ import { CoworkView } from './CoworkView'
 
 describe('CoworkView command center', () => {
   beforeEach(() => emitZone('mc'))
-  it('owner: Mission Control viser kontrolcenter med faner (inkl. Agenter)', () => {
+  it('owner: forsiden vises, og detaljevisningerne (inkl. Agenter) kan åbnes', async () => {
     render(<CoworkView role="owner" />)
+    expect(screen.getByRole('heading', { name: 'Mission Control', level: 1 })).toBeInTheDocument()
+    await act(async () => { screen.getByRole('button', { name: 'Alle visninger' }).click() })
     expect(screen.getByText('Oversigt')).toBeTruthy()
     expect(screen.getAllByText('Agenter').length).toBeGreaterThan(0)  // owner-only fane+rude
+    await act(async () => { screen.getByRole('button', { name: 'Overblik' }).click() })
+    expect(screen.getByRole('button', { name: 'Alle visninger' })).toBeInTheDocument()
   })
 
-  it('member: ingen Agenter (owner-only)', () => {
+  it('member: ingen Agenter (owner-only)', async () => {
     render(<CoworkView role="member" />)
+    await act(async () => { screen.getByRole('button', { name: 'Alle visninger' }).click() })
     expect(screen.getByText('Oversigt')).toBeTruthy()
     expect(screen.queryAllByText('Agenter').length).toBe(0)
   })

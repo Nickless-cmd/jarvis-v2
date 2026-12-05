@@ -17,7 +17,7 @@ import { CostPanel } from './CostPanel'
 import { EventStream } from './EventStream'
 import { StatusChip } from './StatusChip'
 
-type Tab = 'oversigt' | 'runs' | 'agenter' | 'godkendelser' | 'opgaver' | 'planlagt' | 'cost' | 'review' | 'haendelser'
+export type Tab = 'oversigt' | 'runs' | 'agenter' | 'godkendelser' | 'opgaver' | 'planlagt' | 'cost' | 'review' | 'haendelser'
 
 const TABS: { id: Tab; label: string; ownerOnly?: boolean }[] = [
   { id: 'oversigt', label: 'Oversigt' },
@@ -52,14 +52,16 @@ export function MissionControl({
   queue,
   onResolveQueue,
   extras,
+  startTab = 'oversigt',
 }: {
   config: ApiConfig | undefined
   isOwner: boolean
   queue: QueueItem[]
   onResolveQueue: (id: string, decision: 'approve' | 'reject') => void
   extras: CoworkExtras
+  startTab?: Tab
 }) {
-  const [tab, setTab] = useState<Tab>('oversigt')
+  const [tab, setTab] = useState<Tab>(startTab)
   const { runs, failedCount, agents, scheduled, overview, udfald, refresh } =
     useMissionControl(config, isOwner)
   const ingenKontakt = udfald.length > 0

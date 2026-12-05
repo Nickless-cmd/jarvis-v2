@@ -3,7 +3,7 @@ import { type ReactNode } from 'react'
 import { normalizeZone, type Zone } from '../lib/coworkZone'
 import { useSettings } from '../hooks/useSettings'
 import { useCoworkData } from '../hooks/useCoworkData'
-import { MissionControl } from '../components/cowork/missioncontrol/MissionControl'
+import { MissionControlSide } from '../components/cowork/missioncontrol/MissionControlSide'
 import { CoworkZones } from '../components/cowork/CoworkZones'
 import { CategoryPage, CategorySection } from '../components/cowork/CategoryPage'
 import { JarvisMind } from '../components/cowork/JarvisMind'
@@ -48,11 +48,11 @@ export function CoworkView({
   const { settings, auth } = useSettings()
   const isOwner = role === 'owner'
   const config = settings ? { apiBaseUrl: settings.apiBaseUrl, authToken: settings.authToken } : undefined
-  const { queue, plans, todos, channels, shareGuard, agents, resolve, resolveShare, refresh } = useCoworkData(config, isOwner)
-  void agents
-
+  const { queue, plans, todos, channels, shareGuard, agents, kilder, resolve, resolveShare, refresh } = useCoworkData(config, isOwner)
   const missionControl = (
-    <MissionControl
+    <MissionControlSide
+      agents={agents}
+      kilder={kilder}
       config={config}
       isOwner={isOwner}
       queue={queue}

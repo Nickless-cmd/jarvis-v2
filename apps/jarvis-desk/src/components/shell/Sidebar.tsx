@@ -5,8 +5,7 @@ import {
   ChevronRight, ChevronDown, MessageSquare,
   LayoutDashboard, Blocks, Settings, Brain, Cpu,
   User, ShieldCheck, Bell, Palette, Languages, MapPin, Database, Folder, Plug, Bot, Info,
-  Gauge, Users, Bug,
-  Repeat2,
+  Gauge, Users, Bug, ListChecks, Repeat2,
   type LucideIcon,
 } from 'lucide-react'
 import { useSessions } from '../../hooks/useSessions'
@@ -49,7 +48,7 @@ function laesFoldedeProjekter(): Set<string> {
 const ZONE_ICONS: Record<string, LucideIcon> = {
   LayoutDashboard, Blocks, Settings, Brain, Cpu,
   User, ShieldCheck, Bell, Palette, Languages, MapPin, Database, Folder, Plug, Bot, Info,
-  Gauge, Users,
+  Gauge, Users, ListChecks, Repeat2,
 }
 
 /** Rollen som den står i foden. Værdierne kommer fra `users.json` — Bjørn er

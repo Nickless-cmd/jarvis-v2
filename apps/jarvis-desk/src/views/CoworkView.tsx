@@ -1,6 +1,6 @@
 import { IntroductionButton } from '../components/help/DeskIntroduction'
 import { type ReactNode } from 'react'
-import { normalizeZone, type Zone } from '../lib/coworkZone'
+import { normalizeZone, emitZone, type Zone } from '../lib/coworkZone'
 import { useSettings } from '../hooks/useSettings'
 import { useCoworkData } from '../hooks/useCoworkData'
 import { MissionControlSide } from '../components/cowork/missioncontrol/MissionControlSide'
@@ -39,12 +39,22 @@ import { AboutPanel } from '../components/AboutPanel'
 import { SideOpgavePanel } from '../components/cowork/SideOpgavePanel'
 import { ExternalWorkforcePanel } from '../components/cowork/ExternalWorkforcePanel'
 import { NotifikationerPanel } from '../components/cowork/NotifikationerPanel'
+import { RoutinesView } from '../views/RoutinesView'
+import type { Routine } from '../lib/routinesApi'
 
 /** Arbejde pages reuse the existing feature components and their backend truth.
  * Zone aliases keep older open_ui_panel and command-palette calls working. */
 export function CoworkView({
-  role = 'owner', sessionId,
-}: { role?: 'owner' | 'partner' | 'member' | 'guest'; sessionId?: string | null }) {
+  role = 'owner', sessionId, currentUserId = '', onEditRoutine,
+}: {
+  role?: 'owner' | 'partner' | 'member' | 'guest'
+  sessionId?: string | null
+  /** Rutine-editoren bor i App, ikke her: `rutiner`-zonen genbruger den
+   *  eksisterende `RoutinesView`, og dens `onEdit` skal føre til App's
+   *  `routine-editor`-flade — ikke en kopi af den. */
+  currentUserId?: string
+  onEditRoutine?: (routine: Routine | null) => void
+}) {
   const { settings, auth } = useSettings()
   const isOwner = role === 'owner'
   const config = settings ? { apiBaseUrl: settings.apiBaseUrl, authToken: settings.authToken } : undefined
@@ -65,6 +75,31 @@ export function CoworkView({
     switch (normalizeZone(zone)) {
       case 'mc': return missionControl
 
+      case 'opgaver': return (
+        <CategoryPage
+          title="Opgaver"
+          description="Alt Jarvis har flagget — åbne som lukkede, med status og bevis."
+          wide
+        >
+          <CategorySection title="Sideopgaver">
+            <SideOpgavePanel config={config} />
+          </CategorySection>
+        </CategoryPage>
+      )
+
+      case 'rutiner': return config ? (
+        <div className="cowork-rutiner">
+          <RoutinesView
+            config={config}
+            currentUserId={currentUserId}
+            role={role}
+            onClose={() => emitZone('mc')}
+            onEdit={(routine) => onEditRoutine?.(routine)}
+            onOpenSession={(id) => { void id }}
+          />
+        </div>
+      ) : null
+
       case 'notifikationer': return (
         <CategoryPage
           title="Notifikationer"
@@ -78,7 +113,7 @@ export function CoworkView({
       )
 
       case 'agentPool': return isOwner ? (
-        <CategoryPage title="Agent pool" description="Se hvilke agenter der findes, hvad de arbejder på, og hvad deres kørsler koster." wide>
+        <CategoryPage title="Agent" description="Se hvilke agenter der findes, hvad de arbejder på, og hvad deres kørsler koster." wide>
           <AgentPoolPanel config={config} />
         </CategoryPage>
       ) : null

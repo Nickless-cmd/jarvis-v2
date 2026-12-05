@@ -364,7 +364,12 @@ function Shell({
               onOpenPrivacy={() => setPrivacyOpen(true)}
             />
           )}
-          {surface === 'cowork' && <CoworkView role={role} sessionId={activeId} />}
+          {surface === 'cowork' && <CoworkView
+            role={role}
+            sessionId={activeId}
+            currentUserId={currentUserId}
+            onEditRoutine={(routine) => { setEditingRoutine(routine); setSurface('routine-editor') }}
+          />}
           {surface === 'code' && (
             __WEB_BUILD__ ? (
               <BrowserCodeGate config={cfg!}>

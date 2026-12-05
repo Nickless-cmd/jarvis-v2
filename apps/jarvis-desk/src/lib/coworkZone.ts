@@ -1,17 +1,26 @@
 /** Navigation for Arbejde. Old zone names remain accepted because Jarvis,
  * command search and older clients can still open a specific panel. */
 export type Zone =
-  | 'mc' | 'agentPool' | 'capacity' | 'integrations' | 'notifikationer'
+  | 'mc' | 'opgaver' | 'rutiner' | 'agentPool' | 'capacity' | 'integrations' | 'notifikationer'
   | 'general' | 'account' | 'workspace' | 'jarvis' | 'system' | 'about'
   | 'marketplace' | 'cheapLane' | 'providers'
   | 'konto' | 'privacy' | 'notifications' | 'appearance' | 'sprog'
   | 'location' | 'presence' | 'memory' | 'connections'
   | 'central' | 'jarvisMind' | 'settings'
 
+/** Arbejde-fanens punkter følger referencebilledet for Arbejds Mode 2.0:
+ *  Mission Control, Arbejdsområde, Opgaver, Rutiner, Agent, Notifikationer —
+ *  i den rækkefølge. Hvert punkt peger på en flade der findes: `opgaver` er
+ *  `SideOpgavePanel`, `rutiner` er `RoutinesView`, `workspace` er
+ *  `WorkspaceSection`. Der er ingen tom skal i listen. */
 export const COWORK_ZONES: ReadonlyArray<{
   id: Zone; label: string; icon: string; group: string; ownerOnly?: boolean
 }> = [
   { id: 'mc', label: 'Mission Control', icon: 'LayoutDashboard', group: 'Arbejde' },
+  { id: 'workspace', label: 'Arbejdsområde', icon: 'Folder', group: 'Arbejde' },
+  { id: 'opgaver', label: 'Opgaver', icon: 'ListChecks', group: 'Arbejde' },
+  { id: 'rutiner', label: 'Rutiner', icon: 'Repeat2', group: 'Arbejde' },
+  { id: 'agentPool', label: 'Agent', icon: 'Users', group: 'Arbejde', ownerOnly: true },
   // «Notifikationer» (25/10-2026) er HISTORIKKEN — hele listen, søgbar og
   // pagineret. Den er ikke det samme som `notifications`-aliaset nedenfor,
   // der peger på indstillings-sektionen hvor man vælger kanal pr. slags.
@@ -19,12 +28,10 @@ export const COWORK_ZONES: ReadonlyArray<{
   // engelske er den gamle indstillings-zone som `open_ui_panel` stadig kan
   // kalde. Normaliseringen nedenfor må ikke slå dem sammen.
   { id: 'notifikationer', label: 'Notifikationer', icon: 'Bell', group: 'Arbejde' },
-  { id: 'agentPool', label: 'Agent pool', icon: 'Users', group: 'Arbejde', ownerOnly: true },
-  { id: 'capacity', label: 'Modeller og kapacitet', icon: 'Gauge', group: 'Arbejde', ownerOnly: true },
-  { id: 'integrations', label: 'Værktøjer og forbindelser', icon: 'Blocks', group: 'Arbejde' },
+  { id: 'capacity', label: 'Modeller og kapacitet', icon: 'Gauge', group: 'Ressourcer', ownerOnly: true },
+  { id: 'integrations', label: 'Værktøjer og forbindelser', icon: 'Blocks', group: 'Ressourcer' },
   { id: 'general', label: 'Generelt', icon: 'Settings', group: 'Indstillinger' },
   { id: 'account', label: 'Konto og sikkerhed', icon: 'ShieldCheck', group: 'Indstillinger' },
-  { id: 'workspace', label: 'Arbejdsområde', icon: 'Folder', group: 'Indstillinger' },
   { id: 'jarvis', label: 'Jarvis og hukommelse', icon: 'Brain', group: 'Indstillinger' },
   { id: 'system', label: 'Systemstatus', icon: 'Cpu', group: 'System', ownerOnly: true },
   { id: 'about', label: 'Om og hjælp', icon: 'Info', group: 'Om' },

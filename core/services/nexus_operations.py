@@ -370,6 +370,18 @@ def _shared_workspace_operations() -> dict[str, Operation]:
     return dict(nexus_ops_shared_workspace.OPERATIONS)
 
 
+def _brain_operations() -> dict[str, Operation]:
+    """Read-only Jarvis Brain and canonical identity operations (side-18033ef0d1).
+
+    Owns SQLite read-only URI access, authoritative frontmatter verification,
+    hard-locked public_safe visibility boundary, secret/host-path redaction,
+    and content-free access auditing.
+    """
+    from core.services import nexus_ops_brain
+
+    return dict(nexus_ops_brain.OPERATIONS)
+
+
 def _build() -> dict[str, Operation]:
     registry: dict[str, Operation] = {}
     for source in (_central_operations(), _implemented_operations(), _repo_operations(),
@@ -379,6 +391,7 @@ def _build() -> dict[str, Operation]:
                    _review_operations(), _task_shared_operations(),
                    _peer_operations(), _agent_pool_operations(),
                    _shared_workspace_operations(),
+                   _brain_operations(),
                    _declared_operations()):
         for key, op in source.items():
             if key in registry:

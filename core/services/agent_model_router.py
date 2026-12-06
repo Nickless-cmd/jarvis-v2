@@ -126,6 +126,10 @@ def call_agent_model(*, agent: dict[str, Any], tools_executed: bool = False, fac
     if latest is not None and int(latest["attempt"]) > 1:
         # efter et failover er den gemte rute sandheden - agent-dicten kan vaere laest foer skiftet
         cur_p, cur_m = latest["provider"], latest["model"]
+    if latest is not None and (latest.get("decision") or {}).get("hard") and cands:
+        # FAIL CLOSED: et haardt modelkrav (model_required) maa aldrig failover til et senere lag i kaeden,
+        # heller ikke hvis den gemte kaede indeholder et. Kun hovedets eget lag er tilladt.
+        cands = [c for c in cands if c.get("route_source") == cands[0].get("route_source")]
     pos = [i for i, c in enumerate(cands) if c["provider"] == cur_p and c["model"] == cur_m]
     if not pos:                    # modellen staar ikke i ruten: kald praecis den (guardet), aldrig en anden
         cands, pos = [{"route_source": "explicit", "provider": cur_p, "model": cur_m}], [0]

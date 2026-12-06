@@ -453,3 +453,56 @@ def test_every_cli_route_goes_through_the_cli_branch_not_the_owner_only_fallback
     # hard=True: afslaget er en fejl, ikke et tavst fald.
     with pytest.raises(pol.P_.ModelUnavailable):
         pol.route(BJORN, requested_model=cli, hard=True)
+
+
+# --- tavs fallback (side-4c16d27097): afvist ønske skal efterlade spor eller fejle --------------
+
+def test_rejected_soft_request_with_fallback_leaves_a_visible_substitution_trace(pol):
+    pol.cands(PREMIUM, FREE)
+    d = pol.route(ANDEN, requested_model="chinaapi-premium/claude-opus-5")   # ikke i ejerens ruter
+    assert d["provider"] == "copilot-premium"                               # fallback-kaeden er bevaret
+    s = d["substitution"]
+    assert s["requested"] == "chinaapi-premium/claude-opus-5"
+    assert s["actual"] == "copilot-premium/claude-sonnet-5"
+    assert s["reason"] == "ikke_i_ejerens_tilladte_ruter"
+
+
+def test_accepted_request_has_no_substitution(pol):
+    pol.cands(PREMIUM, FREE)
+    d = pol.route(ANDEN, requested_model="copilot-premium/claude-sonnet-5")
+    assert d["route_source"] == "explicit" and d["substitution"] == {}
+
+
+def test_rejected_hard_request_fails_explicitly_instead_of_picking_another_model(pol):
+    pol.cands(PREMIUM, FREE)
+    with pytest.raises(pol.P_.ModelUnavailable) as e:
+        pol.route(ANDEN, requested_model="chinaapi-premium/claude-opus-5", hard=True)
+    assert e.value.reasons[0]["reason"] == "ikke_i_ejerens_tilladte_ruter"
+
+
+def test_rejected_request_without_any_fallback_fails_explicitly(pol):
+    pol.cands()                                                             # ingen kandidater overhovedet
+    with pytest.raises(pol.P_.ModelUnavailable):
+        pol.route(ANDEN, requested_model="chinaapi-premium/claude-opus-5")
+
+
+def test_terminal_result_json_carries_the_substitution(isolated_runtime, monkeypatch):
+    from core.runtime import db_agent_artifacts as art
+    written = {}
+    monkeypatch.setattr("core.runtime.db_agent_route.attempts_for_assignment", lambda aid: [
+        {"attempt": 1, "decision": {"substitution": {"requested": "a/x", "actual": "b/y", "reason": "r"}}}])
+    monkeypatch.setattr(art, "write_artifact", lambda **kw: written.__setitem__(kw["name"], kw["data"]))
+    monkeypatch.setattr(art, "get_artifact_record", lambda **kw: None)
+    class C:
+        def execute(self, q, p=()):
+            class R:
+                def fetchone(s): return {"run_id": "run-1", "attempt_no": 1, "output_payload_json": "{}"}
+                def fetchall(s): return [{"run_id": "run-1"}]
+            return R()
+        def commit(self): pass
+    monkeypatch.setattr(art, "_conn", lambda: C())
+    art.write_terminal_artifacts(agent_id="ag", assignment_id="asg", owner_user_id="o",
+                                 status="completed", reply="", summary="s")
+    import json
+    sub = json.loads(written["result.json"])["model_substitution"][0]
+    assert (sub["requested"], sub["actual"], sub["reason"]) == ("a/x", "b/y", "r")

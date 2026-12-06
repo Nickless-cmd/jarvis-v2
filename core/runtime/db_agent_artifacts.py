@@ -271,6 +271,18 @@ def write_terminal_artifacts(*, agent_id: str, assignment_id: str, owner_user_id
                     for t in (_ev.get("test_results") or []) if isinstance(t, dict)
                 ],
             }
+        # Modelskift-spor: bedt om X, koerte paa Y, fordi Z. Laeses fra rutebeslutningerne (ikke gaettet).
+        try:
+            from core.runtime import db_agent_route
+            subs = []
+            for d in db_agent_route.attempts_for_assignment(assignment_id):
+                s = (d.get("decision") or {}).get("substitution")
+                if s:
+                    subs.append(dict(s, attempt=d.get("attempt")))
+            if subs:
+                result_doc["model_substitution"] = subs
+        except Exception:
+            logger.warning("modelskift-spor kunne ikke laeses for %s", assignment_id, exc_info=True)
         write_artifact(name="result.json", data=json.dumps(result_doc, ensure_ascii=False, indent=2),
             **common)
         # (6/12-2026) Dommen og dens grundlag skal kunne efterprøves bagefter.

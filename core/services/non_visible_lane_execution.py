@@ -325,6 +325,13 @@ def execute_with_role_or_fallback(
             )
         except Exception:
             logger.debug("kunne ikke bogfoere faldback-epoken", exc_info=True)
+        if isinstance(_fb, dict):
+            _fb["model_substitution"] = {
+                "requested": f"{primary_provider}/{primary_model}",
+                "actual": _observeret_navn(_fb, primary_provider),
+                "actual_provider": str(_fb.get("provider") or ""),
+                "reason": f"{type(exc).__name__}: {str(exc)[:160]}",
+            }
         return _fb
 
     # Primary succeeded — clear any prior failure tracking.

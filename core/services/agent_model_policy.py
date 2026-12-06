@@ -392,6 +392,14 @@ def decide_route(*, owner_user_id: str, requested_model: str = "", hard: bool = 
             add("agent_pool_nedflyttet", p, m)
     if not chain:
         raise ModelUnavailable("ingen tilladt og egnet model", rejected)
+    if hard and requested:
+        # FAIL CLOSED: et haardt modelkrav forlader aldrig sit eget lag. Hovedet skal vaere den bestilte
+        # rute (eller ejerens deepseek-valg), og intet fra et senere lag maa staa i kaeden som failover.
+        _hoved = chain[0]["route_source"]
+        if _hoved not in ("explicit", "owner_deepseek_fallback") or (
+                _hoved == "owner_deepseek_fallback" and not wants_deepseek_model):
+            raise ModelUnavailable(f"modelkravet {requested!r} kan ikke opfyldes uden at skifte rute", rejected)
+        chain = [c for c in chain if c["route_source"] == _hoved]
     head = chain[0]
     # Kvoten foelger med bestillingen, ikke kun naar den blokerer. Uden den
     # er den ugentlige kvote foerst synlig i det oejeblik den har stoppet
@@ -402,7 +410,18 @@ def decide_route(*, owner_user_id: str, requested_model: str = "", hard: bool = 
         from core.services.dispatch_quota import quota_advisory
 
         _quota = quota_advisory(_QUOTA_BACKEND[head["provider"]])
+    # SPOR: et afvist (ikke-haardt) modelønske erstattet af en anden rute maa ikke ske tavst.
+    substitution: dict[str, Any] = {}
+    if requested and head["route_source"] != "explicit":
+        why_rows = [r for r in rejected if r.get("stage") == "explicit"]
+        substitution = {
+            "requested": requested,
+            "actual": f"{head['provider']}/{head['model']}",
+            "actual_route_source": head["route_source"],
+            "reason": "; ".join(str(r.get("reason") or "") for r in why_rows) or "ukendt_afvisning",
+        }
     return {"contract": "agent-route-v1", "route_source": head["route_source"],
+            "substitution": substitution,
             "provider": head["provider"], "model": head["model"], "candidates": chain,
             "rejected": _capped(rejected), "rejected_total": len(rejected), "owner_user_id": owner, "hard": bool(hard),
             "requested_model": requested, "role": role, "fitness_ukendt": fitness_ukendt,

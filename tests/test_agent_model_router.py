@@ -37,7 +37,7 @@ def rt(isolated_runtime, monkeypatch):
         c_, R_, M_, E_ = c, R, M, ModelUnavailable
         f = F()
 
-        def agent(self, owner=ANDEN, chain=CHAIN, name="a1", policy="read-only-runtime", current=0):
+        def agent(self, owner=ANDEN, chain=CHAIN, name="a1", policy="read-only-runtime", current=0, hard=False):
             create_agent_registry_entry(agent_id=name, role="researcher", goal="g", tool_policy=policy,
                                         provider=chain[current]["provider"], model=chain[current]["model"])
             if owner:
@@ -48,7 +48,7 @@ def rt(isolated_runtime, monkeypatch):
                                   decision={"route_source": chain[current]["route_source"],
                                             "provider": chain[current]["provider"],
                                             "model": chain[current]["model"], "candidates": chain,
-                                            "rejected": []}, attempt=1)
+                                            "rejected": [], "hard": hard}, attempt=1)
             return {"agent_id": name, "tool_policy": policy, "provider": chain[current]["provider"],
                     "model": chain[current]["model"]}
 
@@ -243,3 +243,29 @@ def test_route_sources_are_a_closed_set(rt):
     with pytest.raises(ValueError):
         rt.R_.record_decision(assignment_id=lat["assignment_id"], agent_id="a1", owner_user_id=ANDEN,
                               decision={"route_source": "stjaalet", "provider": "p", "model": "m"}, attempt=9)
+
+
+# --- model_required: en haard rute failover aldrig til et senere lag (fail closed) ---------------
+
+CLI_CHAIN = [
+    {"route_source": "explicit", "provider": "claude-cli", "model": "sonnet"},
+    {"route_source": "agent_pool", "provider": "freetheai", "model": "bbl-gpt-5.5-mini"},
+    {"route_source": "owner_deepseek_fallback", "provider": "chinaapi-premium", "model": "MiniMax"},
+]
+
+
+def test_a_hard_route_fails_closed_instead_of_falling_over_to_the_pool(rt):
+    """Maalt 6/12-2026: eksplicit claude-cli/sonnet endte paa freetheai og chinaapi og doede med MODEL_FAILOVER."""
+    ag = rt.agent(owner=BJORN, chain=CLI_CHAIN, hard=True)
+    rt.f.fail = {"claude-cli/sonnet"}
+    with pytest.raises(rt.E_):
+        rt.call(ag)
+    assert used(rt) == [("claude-cli", "sonnet")]          # intet kald paa en uautoriseret lane
+    assert rt.R_.latest_for_agent("a1")["attempt"] == 1    # og intet skjult skift
+
+
+def test_a_soft_route_may_still_fall_over_with_a_visible_switch(rt):
+    ag = rt.agent(owner=BJORN, chain=CLI_CHAIN, hard=False)
+    rt.f.fail = {"claude-cli/sonnet"}
+    res = rt.call(ag)
+    assert res["provider"] == "freetheai" and rt.R_.latest_for_agent("a1")["attempt"] == 2

@@ -184,12 +184,17 @@ def classify(tool_out: Any = None, *, is_error: bool | None = None) -> str:
             if lav_status in _ERROR_STATUS:
                 return ERROR
             if lav_status and lav_status not in _OK_STATUS:
-                # Status-strengen er ukendt eller livscyklus (``completed``,
-                # ``in_progress``). Den er ikke i sig selv en dom — men en
-                # observeret nul-exit ER det, og den må ikke overses fordi
-                # status-strengen er en anden. (Målt 6/12-2026: min egen test
-                # fangede at ``{status: completed, exit_code: 0}`` blev unknown.)
-                return OK if set_nul_exit else UNKNOWN
+                # Status-strengen er livscyklus (``DONE``, ``completed``,
+                # ``in_progress``) eller en vi ikke kender. Den er ikke i sig
+                # selv en dom — og den må ikke SKYGGE for adapterens egen dom
+                # nedenfor. Målt 6/12-2026: AGY sender ``outcome.status =
+                # step.state = "DONE"``, så ``classify(…, is_error=False)``
+                # returnerede ``unknown`` her og nåede aldrig step 3 — et
+                # observeret vellykket AGY-kald blev dermed ikke-ok i DB.
+                # En observeret nul-exit ER stadig en dom og må ikke overses
+                # fordi status-strengen er en anden.
+                if set_nul_exit:
+                    return OK
 
     # ── 3. Positiv succes-evidens ──────────────────────────────────────────
     if is_error is False:

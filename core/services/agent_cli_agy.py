@@ -154,7 +154,10 @@ def parse_stream(stdout: str, *, conversation_hint: str = "") -> dict[str, Any]:
         #
         # FRAVÆR AF ``error`` ER SUCCES — nu MÅLT, ikke antaget (6/12-2026, én
         # capture inden for Bjørns kvotemandat: ``agy -p … --output-format
-        # stream-json``, agy 0.166.0). Et vellykket værktøjskald bærer PRÆCIS:
+        # stream-json``). Versionen er registreret med ``agy --version`` =
+        # 1.5.25. (Jeg skrev først 0.166.0 her; det er CODEX' version, ikke
+        # agy's — de to blev blandet sammen i samme runde.)
+        # Et vellykket værktøjskald bærer PRÆCIS:
         #   {"name": "run_command", "parameters": {"CommandLine": "echo TEST123"},
         #    "output": "Command exited with code 0.\n\nCommand output:\nTEST123"}
         # Der findes INTET success-felt i ``tool_info`` — kun ``error`` når noget

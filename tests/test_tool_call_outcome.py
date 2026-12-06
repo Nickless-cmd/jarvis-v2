@@ -179,6 +179,26 @@ def test_afsluttet_er_ikke_lykkedes():
     assert classify('{"status": "completed", "exit_code": 0}') == "ok"
 
 
+def test_adapterens_dom_naas_gennem_en_livscyklus_status():
+    """AGY sender ``outcome.status = step.state = "DONE"`` — og DET er ikke en dom.
+
+    Målt 6/12-2026: ``classify({"status": "DONE", …}, is_error=False)`` gav
+    ``unknown``, fordi livscyklus-grenen returnerede FØR adapterens egen dom
+    blev læst (step 3). Et observeret vellykket AGY-kald blev dermed ikke-ok i
+    DB. En livscyklus-streng må ikke skygge for en dom der faktisk findes.
+    """
+    from core.services.tool_call_outcome import OK, UNKNOWN, classify
+
+    # Den MÅLTE AGY-envelope for et vellykket værktøjskald (agy 1.5.25).
+    agy_succes = {"status": "DONE",
+                  "output": "Command exited with code 0.\n\nCommand output:\nTEST123"}
+    assert classify(agy_succes, is_error=False) == OK
+    # Uden adapterens dom er livscyklus stadig ikke et udfald.
+    assert classify(agy_succes) == UNKNOWN
+    # Og en observeret nul-exit er en dom i sig selv, uanset status-strengen.
+    assert classify({"status": "DONE", "exit_code": 0}) == OK
+
+
 def test_fejlet_mcp_kald_er_error():
     """Et MCP-kald der fejlede bærer fejlen i sit eget felt."""
     from core.services.tool_call_outcome import ERROR, classify

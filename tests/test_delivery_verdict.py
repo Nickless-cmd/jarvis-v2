@@ -478,6 +478,58 @@ def test_dommen_baerer_sit_grundlag_ud(monkeypatch):
     assert dom["evidence"]["provider"] == "claude-cli"
 
 
+def test_grundlaget_redigeres_foer_det_forlader_dommeren():
+    """Grundlaget forlader dommeren ad TO veje — database og artefakt.
+
+    Redaktionen lå kun ved artefakt-filen, så `output_payload_json` kunne
+    gemme uredigeret evidens. (Bjørns fund, 6/12-2026.)
+    """
+    import core.services.delivery_verdict as dv
+
+    noegle = "sk-" + "a1b2c3d4e5f6g7h8i9j0k1l2"
+    ev = dv.gather_delivery_evidence(
+        mandate=f"laes filen med {noegle} i",
+        provider="claude-cli",
+        model="sonnet",
+        delivery_text="jeg laeste den",
+        read_evidence=[{"tool": "Read", "path": "core/x.py",
+                        "excerpt": f"API_KEY = '{noegle}'", "status": "measured"}],
+        stream_parsed=True,
+    )
+    bevaret = dv.durabel_evidens(ev)
+    samlet = json.dumps(bevaret, ensure_ascii=False)
+    assert noegle not in samlet
+    assert "[hemmelighed fjernet]" in samlet
+    # Stien skal stadig staa der: en maskeret noegle maa ikke goere
+    # analysen uefterproevbar.
+    assert bevaret["read_evidence"][0]["path"] == "core/x.py"
+
+
+def test_en_naegtet_redaktion_kaster_teksten_frem_for_at_gemme_den(monkeypatch):
+    """Fejler redaktionen, maa grundlaget ikke fortsaette uredigeret."""
+    import core.services.delivery_verdict as dv
+    import core.services.secret_redaction as sr
+
+    def _kaster(_tekst):
+        raise RuntimeError("redaktion utilgaengelig")
+
+    monkeypatch.setattr(sr, "redact", _kaster)
+    ev = dv.gather_delivery_evidence(
+        mandate="laes filen med sk-" + "a1b2c3d4e5f6g7h8i9j0",
+        provider="claude-cli",
+        model="sonnet",
+        delivery_text="jeg laeste den",
+        read_evidence=[{"tool": "Read", "path": "core/x.py",
+                        "excerpt": "hemmelig", "status": "measured"}],
+        stream_parsed=True,
+    )
+    bevaret = dv.durabel_evidens(ev)
+    assert bevaret["redaction_failed"] is True
+    assert bevaret["read_evidence"] == []
+    assert bevaret["provider"] == "claude-cli"
+    assert "sk-" not in json.dumps(bevaret, ensure_ascii=False)
+
+
 def test_domsgrundlaget_er_et_tilladt_artefaktnavn():
     """Uden navnet i ALLOWED_NAMES kaster write_artifact, og filen bliver aldrig skrevet."""
     from core.runtime import db_agent_artifacts as art

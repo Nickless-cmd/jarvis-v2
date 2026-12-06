@@ -420,6 +420,41 @@ _DURABEL_MANDATE = 4000
 _DURABEL_EXCERPT = 600
 
 
+def _rediger_grundlag(data: dict[str, Any]) -> dict[str, Any]:
+    """Maskér hemmeligheder i grundlaget, før det forlader dommeren.
+
+    (6/12-2026) Redaktionen lå kun ved artefakt-filen, men grundlaget forlader
+    dommeren ad TO veje: ``agent_runs.output_payload_json`` og
+    ``delivery_evidence.json`` i artefaktmappen. Rækken blev skrevet FØR nogen
+    redaktion, så en fil uden nøgler hjalp intet når databasen havde dem.
+    Grænsen er der hvor grundlaget dannes — så dækker én regel begge veje.
+    (Bjørns fund, 6/12-2026.)
+
+    Fejler redaktionen, kastes teksten: et grundlag uden bevis er bedre end et
+    grundlag med nøgler i. Samme retning som artefaktskrivningen, der afstår
+    fra at skrive filen når redaktionen fejler — kun det der ikke kan bære en
+    hemmelighed bevares.
+    """
+    try:
+        from core.services.secret_redaction import redact
+
+        return _json.loads(redact(_json.dumps(data, ensure_ascii=False, default=str)))
+    except Exception:
+        logger.warning("domsgrundlaget kunne ikke redigeres — teksten kastes",
+                       exc_info=True)
+        return {
+            "provider": str(data.get("provider") or ""),
+            "model": str(data.get("model") or ""),
+            "changed_files": [],
+            "files_measured": bool(data.get("files_measured")),
+            "read_evidence": [],
+            "test_excerpts": [],
+            "stream_parsed": bool(data.get("stream_parsed")),
+            "truncated": bool(data.get("truncated")),
+            "redaction_failed": True,
+        }
+
+
 def durabel_evidens(ev: dict[str, Any]) -> dict[str, Any]:
     """Det grundlag dommen byggede på, i en form der kan gemmes og læses igen.
 
@@ -471,8 +506,8 @@ def durabel_evidens(ev: dict[str, Any]) -> dict[str, Any]:
     for graense in (_DURABEL_EXCERPT, 200, 0):
         kandidat = _byg(graense)
         if len(_json.dumps(kandidat, ensure_ascii=False, default=str)) <= _DURABEL_TOTAL:
-            return {**kandidat, "truncated": graense != _DURABEL_EXCERPT}
-    return {**_byg(0), "truncated": True}
+            return _rediger_grundlag({**kandidat, "truncated": graense != _DURABEL_EXCERPT})
+    return _rediger_grundlag({**_byg(0), "truncated": True})
 
 
 def delivery_verdict_for_cli_run(

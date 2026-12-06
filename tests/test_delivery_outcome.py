@@ -94,11 +94,99 @@ def test_investigate_sender_signal_til_centralen(monkeypatch):
     assert fanget["agent_id"] == "a1"
 
 
-def test_continue_aendrer_ikke_udfaldet():
-    """`partial` bærer feedbacken i payloaden; udfaldet er stadig et svar."""
+def test_continue_sender_agenten_tilbage_med_feedback(monkeypatch):
+    """`partial` skal UDLØSE en fortsættelse — ikke bare bære en note.
+
+    (6/12-2026) Indtil nu blev feedbacken lagt i payloaden og agenten aldrig
+    sendt tilbage: en mangelfuld leverance var i praksis en fejlet agent.
+    Fortsættelsen genbruger `followup_agent` — nyt assignment, nyt run, samme
+    agent-id — frem for en egen gen-dispatch.
+    """
+    from core.runtime import db_agent_contract as dc
+    from core.runtime import db_agent_runtime as dr
+    from core.services import agent_contract_service as svc
     from core.services import agent_runtime_spawn as s
 
-    assert s._delivery_verdict_outcome("a1", {"delivery_action": "continue"}) == ("", "", "")
+    kaldt: dict = {}
+    monkeypatch.setattr(
+        dc, "open_assignment_for_agent",
+        lambda aid: {"assignment_id": "asg-7", "owner_user_id": "bjorn",
+                     "origin_session_id": "sess-1", "parent_run_id": "run-0",
+                     "goal": "byg X", "expected_result": "X virker"},
+    )
+    monkeypatch.setattr(dr, "get_agent_registry_entry", lambda aid: {"budget_tokens": 4000})
+    monkeypatch.setattr(s, "_fortsaettelser_brugt", lambda **k: 0)
+    monkeypatch.setattr(
+        svc, "followup_agent",
+        lambda **k: kaldt.update(k) or {"status": "accepted", "assignment_id": "asg-8"},
+    )
+
+    status, kode, fase = s._delivery_verdict_outcome(
+        "a1", {"delivery_action": "continue", "delivery_verdict": "partial",
+               "delivery_reason": "testen er ikke skrevet"},
+    )
+    assert (status, kode, fase) == ("", "", ""), "fortsættelsen må ikke lukke runnet"
+    assert kaldt["agent_id"] == "a1"
+    assert kaldt["operation"] == "delivery_continue"
+    assert "testen er ikke skrevet" in kaldt["goal"], kaldt["goal"]
+    assert "byg X" in kaldt["goal"], "det oprindelige mandat forsvandt"
+    assert kaldt["budget_tokens"] == 4000, "budgetmandatet blev ikke arvet"
+
+
+def test_continue_har_et_loft_saa_den_ikke_koerer_i_ring(monkeypatch):
+    """En dommer der svarer `partial` hver gang må ikke sende agenten i ring."""
+    from core.runtime import db_agent_contract as dc
+    from core.runtime import db_agent_runtime as dr
+    from core.services import agent_contract_service as svc
+    from core.services import agent_runtime_spawn as s
+
+    kaldt: list = []
+    monkeypatch.setattr(
+        dc, "open_assignment_for_agent",
+        lambda aid: {"assignment_id": "asg-7", "owner_user_id": "bjorn",
+                     "origin_session_id": "sess-1", "goal": "byg X"},
+    )
+    monkeypatch.setattr(dr, "get_agent_registry_entry", lambda aid: {"budget_tokens": 4000})
+    monkeypatch.setattr(s, "_fortsaettelser_brugt", lambda **k: s._MAX_DELIVERY_CONTINUATIONS)
+    monkeypatch.setattr(svc, "followup_agent", lambda **k: kaldt.append(k) or {"status": "accepted"})
+
+    status, kode, fase = s._delivery_verdict_outcome("a1", {"delivery_action": "continue"})
+    assert status == "declined", "loftet blev ikke håndhævet"
+    assert kode == "DELIVERY_NOT_SOLVED"
+    assert kaldt == [], "der blev startet en fortsættelse efter loftet"
+
+
+def test_continue_der_ikke_kan_oprettes_lukker_som_ikke_loest(monkeypatch):
+    """Kan fortsættelsen ikke oprettes, må runnet ikke se ud som en succes."""
+    from core.runtime import db_agent_contract as dc
+    from core.runtime import db_agent_runtime as dr
+    from core.services import agent_contract_service as svc
+    from core.services import agent_runtime_spawn as s
+
+    monkeypatch.setattr(
+        dc, "open_assignment_for_agent",
+        lambda aid: {"assignment_id": "asg-7", "owner_user_id": "bjorn",
+                     "origin_session_id": "sess-1", "goal": "byg X"},
+    )
+    monkeypatch.setattr(dr, "get_agent_registry_entry", lambda aid: {"budget_tokens": 4000})
+    monkeypatch.setattr(s, "_fortsaettelser_brugt", lambda **k: 0)
+    monkeypatch.setattr(
+        svc, "followup_agent",
+        lambda **k: {"status": "error", "error_code": "POLICY_DENIED"},
+    )
+
+    status, kode, fase = s._delivery_verdict_outcome("a1", {"delivery_action": "continue"})
+    assert (status, kode, fase) == ("declined", "DELIVERY_NOT_SOLVED", "delivery")
+
+
+def test_continue_uden_assignment_aendrer_intet(monkeypatch):
+    """Uden et assignment findes der ingen opgave at fortsætte."""
+    from core.runtime import db_agent_contract as dc
+    from core.services import agent_runtime_spawn as s
+
+    monkeypatch.setattr(dc, "open_assignment_for_agent", lambda aid: None)
+    status, kode, fase = s._delivery_verdict_outcome("a1", {"delivery_action": "continue"})
+    assert (status, kode, fase) == ("declined", "DELIVERY_NOT_SOLVED", "delivery")
 
 
 def test_uden_dom_aendres_intet():

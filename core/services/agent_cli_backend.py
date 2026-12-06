@@ -1483,6 +1483,7 @@ def run_task_cli(*, agent: dict[str, Any], prompt: str, run_id: str,
                     run_id, exc_info=True,
                 )
                 result["delivery_verdict"] = "unverifiable"
+                result["delivery_action"] = "investigate"
         return result
     finally:
         try:

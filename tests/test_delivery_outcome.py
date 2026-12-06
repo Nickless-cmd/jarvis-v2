@@ -251,3 +251,194 @@ def test_uden_dom_aendres_intet():
     from core.services import agent_runtime_spawn as s
 
     assert s._delivery_verdict_outcome("a1", {}) == ("", "", "")
+
+
+def _koer_cli_agent_ende_til_ende(isolated_runtime, monkeypatch, *, dom_fn):
+    """Kør hele kæden: spawn -> execute_agent_task -> run_task_cli -> settle -> artefakt/outcome."""
+    import io
+    import json
+
+    import core.runtime.db_agent_artifacts as art
+    import core.runtime.db_agent_contract as c
+    from core.services import agent_cli_backend as b
+    from core.services import agent_runtime_spawn as s
+    from core.services import delivery_verdict as dv
+
+    stream = "\n".join([
+        json.dumps({"type": "system", "subtype": "init", "session_id": "sess-e2e"}),
+        json.dumps({"type": "result", "subtype": "success", "session_id": "sess-e2e",
+                    "result": "Opgaven er gennemført.\n\nDÆKNING: leveret",
+                    "usage": {"input_tokens": 12, "output_tokens": 8}}),
+    ]) + "\n"
+
+    class _FakeProc:
+        def __init__(self, *a, **k):
+            self.stdout = io.StringIO(stream)
+            self.stderr = io.StringIO("")
+            self.returncode = 0
+            self.pid = 4242
+
+        def poll(self):
+            return 0
+
+        def wait(self, timeout=None):
+            return 0
+
+    monkeypatch.setattr(b, "resolve_executable", lambda p: "/usr/bin/claude")
+    monkeypatch.setattr(b, "admission_reason", lambda p: "")
+    monkeypatch.setattr(b.subprocess, "Popen", _FakeProc)
+    monkeypatch.setattr(dv, "delivery_verdict_for_cli_run", dom_fn)
+    monkeypatch.setattr(s, "_snapshot_tools", lambda agent: [])
+
+    agent = s.spawn_agent_task(
+        role="researcher",
+        goal="Verificér at dommen persisteres",
+        provider="claude-cli",
+        model="sonnet",
+        respekter_model=True,
+        auto_execute=False,
+        context={"user_id": "bjorn", "parent_session_id": "sess-e2e", "parent_run_id": "pr-1"},
+    )
+    aid = agent["agent_id"]
+    s.execute_agent_task(agent_id=aid)
+
+    conn = c._conn()
+    asg = conn.execute(
+        "SELECT assignment_id, status, outcome_json FROM agent_assignments WHERE agent_id=? "
+        "ORDER BY created_at DESC LIMIT 1", (aid,)
+    ).fetchone()
+    run = conn.execute(
+        "SELECT run_id, status, error_code, error_phase, output_payload_json "
+        "FROM agent_runs WHERE assignment_id=? ORDER BY attempt_no DESC LIMIT 1",
+        (asg["assignment_id"],),
+    ).fetchone()
+    outbox = conn.execute(
+        "SELECT payload_json FROM agent_result_outbox WHERE assignment_id=?",
+        (asg["assignment_id"],),
+    ).fetchone()
+    res_art = art.read_artifact(owner_user_id="bjorn", ref=f"{run['run_id']}/result.json", limit=20_000)
+    return {
+        "agent_id": aid,
+        "assignment": dict(asg),
+        "outcome": json.loads(asg["outcome_json"]),
+        "run": dict(run),
+        "run_payload": json.loads(run["output_payload_json"]),
+        "outbox": json.loads(outbox["payload_json"]),
+        "result_json": json.loads(res_art["content"]),
+        "evidens_record": art.get_artifact_record(run_id=run["run_id"], name="delivery_evidence.json"),
+    }
+
+
+def test_cli_run_persisterer_dom_i_run_artefakt_og_outcome(isolated_runtime, monkeypatch):
+    """Ende-til-ende: dommen fra `run_task_cli` skal lande i både run, result.json og outcome_json."""
+    out = _koer_cli_agent_ende_til_ende(
+        isolated_runtime,
+        monkeypatch,
+        dom_fn=lambda **k: {
+            "verdict": "solved",
+            "action": "integrate",
+            "reason": "alle krav er opfyldt",
+            "evidence": {"provider": "claude-cli", "stream_parsed": True},
+        },
+    )
+
+    assert out["assignment"]["status"] == "completed"
+    for navn, doc in (
+        ("agent_runs.output_payload_json", out["run_payload"]),
+        ("result.json", out["result_json"]),
+        ("agent_assignments.outcome_json", out["outcome"]),
+        ("agent_result_outbox.payload_json", out["outbox"]),
+    ):
+        assert doc.get("delivery_verdict") == "solved", f"{navn} manglede delivery_verdict: {doc!r}"
+        assert doc.get("delivery_action") == "integrate", f"{navn} manglede delivery_action: {doc!r}"
+        assert doc.get("delivery_reason") == "alle krav er opfyldt", f"{navn} manglede delivery_reason: {doc!r}"
+    assert out["evidens_record"] is not None, "delivery_evidence.json blev ikke skrevet"
+
+
+def test_cli_run_not_solved_lukker_assignment_og_artefakt_som_declined(isolated_runtime, monkeypatch):
+    """En `not_solved`-dom må ikke efterlade assignmentet eller result.json som `completed`."""
+    out = _koer_cli_agent_ende_til_ende(
+        isolated_runtime,
+        monkeypatch,
+        dom_fn=lambda **k: {
+            "verdict": "not_solved",
+            "action": "reject",
+            "reason": "evidensen modsiger kravet",
+            "evidence": {"provider": "claude-cli", "stream_parsed": True},
+        },
+    )
+
+    assert out["run"]["status"] == "declined"
+    assert out["run"]["error_code"] == "DELIVERY_NOT_SOLVED"
+    assert out["run"]["error_phase"] == "delivery"
+    assert out["assignment"]["status"] == "declined", (
+        f"not_solved-assignmentet blev {out['assignment']['status']!r} i stedet for 'declined'"
+    )
+    for navn, doc in (
+        ("result.json", out["result_json"]),
+        ("agent_assignments.outcome_json", out["outcome"]),
+        ("agent_result_outbox.payload_json", out["outbox"]),
+    ):
+        assert doc["status"] == "declined", f"{navn} stod som {doc['status']!r}"
+        assert doc["error_code"] == "DELIVERY_NOT_SOLVED", f"{navn} manglede fejlkode: {doc!r}"
+        assert doc["error_phase"] == "delivery", f"{navn} manglede fase: {doc!r}"
+        assert doc.get("delivery_verdict") == "not_solved", f"{navn} manglede verdict: {doc!r}"
+        assert doc.get("delivery_action") == "reject", f"{navn} manglede action: {doc!r}"
+        assert doc.get("delivery_reason") == "evidensen modsiger kravet", f"{navn} manglede reason: {doc!r}"
+
+
+def test_dommer_exception_i_run_task_cli_saetter_baade_verdict_og_action(isolated_runtime, monkeypatch):
+    """Fejler dommer-blokken med en exception, skal både verdict og action sættes så spawn reagerer."""
+    import core.services.central_core as cc
+
+    signaler: list[dict] = []
+
+    class _C:
+        def observe(self, payload):
+            signaler.append(dict(payload))
+
+    monkeypatch.setattr(cc, "central", lambda: _C())
+
+    def _kast(**k):
+        raise RuntimeError("dommer eksploderede")
+
+    out = _koer_cli_agent_ende_til_ende(isolated_runtime, monkeypatch, dom_fn=_kast)
+
+    for navn, doc in (
+        ("agent_runs.output_payload_json", out["run_payload"]),
+        ("result.json", out["result_json"]),
+        ("agent_assignments.outcome_json", out["outcome"]),
+    ):
+        assert doc.get("delivery_verdict") == "unverifiable", f"{navn}: {doc!r}"
+        assert doc.get("delivery_action") == "investigate", f"{navn}: {doc!r}"
+    assert any(sig.get("nerve") == "delivery_unverifiable" for sig in signaler), signaler
+
+
+def test_result_json_uden_dom_bevarer_eksisterende_noegler(isolated_runtime):
+    """Negativ kontrol: et run uden dom må ikke få tomme `delivery_*`-nøgler i result.json."""
+    import json
+
+    import core.runtime.db_agent_artifacts as art
+    import core.runtime.db_agent_contract as c
+    from core.runtime.db_agent_runtime import (
+        create_agent_message,
+        create_agent_registry_entry,
+        update_agent_registry_entry,
+    )
+
+    create_agent_registry_entry(agent_id="a-uden-dom", role="r", goal="g")
+    c.bind_agent_owner(agent_id="a-uden-dom", owner_user_id="bjorn", owner_session_id="s1")
+    acc = c.accept_assignment(
+        agent_id="a-uden-dom", owner_user_id="bjorn", origin_session_id="s1",
+        goal="g", parent_agent_id="jarvis", parent_run_id="pr",
+    )
+    create_agent_message(
+        message_id="m-uden", thread_id="t", agent_id="a-uden-dom",
+        direction="agent->jarvis", role="assistant", kind="result", content="færdig",
+    )
+    update_agent_registry_entry("a-uden-dom", status="completed")
+
+    res = json.loads(
+        art.read_artifact(owner_user_id="bjorn", ref=f"{acc['run_id']}/result.json")["content"]
+    )
+    assert not [k for k in res if k.startswith("delivery_")], res

@@ -239,11 +239,28 @@ def write_terminal_artifacts(*, agent_id: str, assignment_id: str, owner_user_id
                     json.dumps(e, ensure_ascii=False, default=str) for e in events) + "\n", **common)
         except Exception:
             logger.warning("events.jsonl kunne ikke gemmes for %s", run_id, exc_info=True)
-        write_artifact(name="result.json", data=json.dumps({
+        payload: dict = {}
+        try:
+            row = conn.execute("SELECT output_payload_json FROM agent_runs WHERE run_id=?",
+                               (run_id,)).fetchone()
+            parsed = json.loads((row["output_payload_json"] if row else "") or "{}")
+            if isinstance(parsed, dict):
+                payload = parsed
+        except Exception:
+            logger.warning("output_payload_json kunne ikke laeses for %s", run_id, exc_info=True)
+        # (6/12-2026) Leverance-dommen skal med i `result.json` paa samme maade som i
+        # `agent_assignments.outcome_json`. Kun felter dommeren faktisk har sat tages
+        # med, saa runs uden dom beholder de eksisterende noegler uforandret.
+        result_doc: dict = {
             "assignment_id": assignment_id, "agent_id": agent_id, "run_id": run_id,
             "attempt_run_ids": attempts, "status": status, "summary": summary,
             "error_code": error_code, "error_phase": error_phase,
-            "has_final_text": bool(reply), "worktree": worktree}, ensure_ascii=False, indent=2),
+            "has_final_text": bool(reply), "worktree": worktree,
+        }
+        for _k in ("delivery_verdict", "delivery_action", "delivery_reason"):
+            if payload.get(_k):
+                result_doc[_k] = payload[_k]
+        write_artifact(name="result.json", data=json.dumps(result_doc, ensure_ascii=False, indent=2),
             **common)
         # (6/12-2026) Dommen og dens grundlag skal kunne efterprøves bagefter.
         # `output_payload_json` bar dommen, men ikke det dommeren så — uden
@@ -251,10 +268,7 @@ def write_terminal_artifacts(*, agent_id: str, assignment_id: str, owner_user_id
         # skrivningen: en nægtet redaktion må ikke ende som en fil med
         # hemmeligheder i, så fejlen her giver ingen fil, kun en advarsel.
         try:
-            row = conn.execute("SELECT output_payload_json FROM agent_runs WHERE run_id=?",
-                               (run_id,)).fetchone()
-            payload = json.loads((row["output_payload_json"] if row else "") or "{}")
-            grundlag = payload.get("delivery_evidence") if isinstance(payload, dict) else None
+            grundlag = payload.get("delivery_evidence")
             if isinstance(grundlag, dict):
                 from core.services.secret_redaction import redact
                 write_artifact(

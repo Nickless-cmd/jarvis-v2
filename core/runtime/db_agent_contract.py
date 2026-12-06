@@ -1348,7 +1348,7 @@ def settle_agent_status(*, agent_id: str, registry_status: str) -> dict[str, Any
         _decl_kode, _decl_fase = decline_error(text=full)
         if _decl_kode:
             _error_code, _error_phase = _decl_kode, _decl_fase
-    if _error_code == "AGENT_DECLINED":
+    if _error_code in ("AGENT_DECLINED", "DELIVERY_NOT_SOLVED"):
         target = "declined"
     owner = conn.execute("SELECT owner_user_id FROM agent_assignments WHERE assignment_id=?",
                          (a["assignment_id"],)).fetchone()["owner_user_id"]

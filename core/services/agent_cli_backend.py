@@ -15,6 +15,7 @@ from __future__ import annotations
 import json
 import logging
 import os
+import re
 import shutil
 import signal
 import subprocess
@@ -120,6 +121,33 @@ _TEST_KOMANDO_MARKOER = (
 )
 
 
+#: Værktøjsnavne der ÆNDRER kode. Bruges til at tælle kode-revisionen et
+#: testkald blev kørt mod. Mutationer via shell (sed -i, git apply) ses ikke —
+#: det er en kendt grænse; revisionen er en nedre grænse, ikke et git-hash.
+_SKRIVE_VAERKTOEJER = ("edit", "write", "patch", "replace", "create", "change")
+_TEST_OUTPUT_CHARS = 300
+
+
+def _aendrer_kode(kall: dict[str, Any]) -> bool:
+    navn = str(kall.get("name") or "").lower()
+    return any(m in navn for m in _SKRIVE_VAERKTOEJER)
+
+
+def _test_identitet(kommando: str) -> str:
+    """Testens identitet: de mål (fil::test / fil) kommandoen peger på.
+
+    Samme test kørt med forskellige flag skal have samme identitet, ellers kan
+    dommen ikke se at en senere grøn kørsel hører til en tidligere rød. Uden
+    eksplicitte mål er identiteten den normaliserede kommando.
+    """
+    dele = kommando.split()
+    maal = sorted({
+        d.strip("\"'") for d in dele
+        if "::" in d or re.search(r"\.(py|js|ts|tsx|jsx|rs|go)$", d.strip("\"'"))
+    })
+    return " ".join(maal) if maal else " ".join(dele)
+
+
 def _test_udfald(
     uses: list[dict[str, Any]], results: list[dict[str, Any]]
 ) -> list[dict[str, Any]]:
@@ -128,11 +156,21 @@ def _test_udfald(
     Udfaldet kommer fra resultatets ``is_error`` — adapterens dom. Er den
     ``None``, er udfaldet ``unknown`` og ikke ``ok``: manglende evidens er
     hverken succes eller fiasko.
+
+    Hvert kald bærer TIDSLIG PROVENIENS (6/12-2026): ``seq`` (rækkefølge i
+    sporet), ``identity`` (hvilken test), ``code_rev`` (antal kode-ændrende
+    kald FØR testen — «hvilken kode blev den kørt mod») og ``output``. Uden
+    dem kunne dommen ikke skelne en rød reproduktion FØR fix fra en regression
+    EFTER en grøn kørsel.
     """
     svar = {str(r.get("tool_use_id") or ""): r for r in results if isinstance(r, dict)}
     fundet: list[dict[str, Any]] = []
-    for kall in uses:
+    kode_rev = 0
+    for pos, kall in enumerate(uses):
         if not isinstance(kall, dict):
+            continue
+        if _aendrer_kode(kall):
+            kode_rev += 1
             continue
         ind = kall.get("input")
         kommando = str((ind or {}).get("command") or "") if isinstance(ind, dict) else ""
@@ -150,7 +188,19 @@ def _test_udfald(
             udfald = "ok"
         else:
             udfald = "unknown"
-        fundet.append({"command": kommando, "outcome": udfald})
+        uddrag = ""
+        if r is not None:
+            c = r.get("content")
+            uddrag = (c if isinstance(c, str) else str(c or ""))[-_TEST_OUTPUT_CHARS:]
+        fundet.append({
+            "command": kommando,
+            "outcome": udfald,
+            "seq": len(fundet),
+            "trace_pos": pos,
+            "identity": _test_identitet(kommando),
+            "code_rev": kode_rev,
+            "output": uddrag,
+        })
     return fundet
 
 

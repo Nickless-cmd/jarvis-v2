@@ -114,7 +114,7 @@ def agy_command(executable: str, model: str, root: str, prompt: str, *,
 
 
 def parse_stream(stdout: str, *, conversation_hint: str = "") -> dict[str, Any]:
-    """``agy``-stream -> ``{text, input_tokens, output_tokens, tool_uses, tool_results}``.
+    """``agy``-stream -> ``{text, input_tokens, output_tokens, tool_uses, tool_results, session_id}``.
 
     Kaster ``AgyOutputError`` hvis der ingen ``result``-hændelse er, hvis status
     ikke er ``SUCCESS``, eller hvis leverancen er tom.
@@ -124,6 +124,13 @@ def parse_stream(stdout: str, *, conversation_hint: str = "") -> dict[str, Any]:
     tool_results: list[dict[str, Any]] = []
     seen: set[str] = set()
     saw_event = False
+    # ``session_id`` er AGY's EGEN samtalidentitet, målt i ``init``-hændelsen
+    # (6/12-2026 mod agy 1.5.25: ``{"event":"init","conversation_id":"…"}``,
+    # og fixturen ``tests/fixtures/agy_stream_success.ndjson`` er den rå optagelse).
+    # Før blev den kun brugt til at bygge ``call_id`` og derefter kastet væk, så
+    # en afbrudt kørsel havde intet håndtag at genoptage på — ``--conversation``
+    # findes i binæren, men der var ingen ID at give den. Fase C/F kræver den.
+    session_id = ""
     for line in stdout.splitlines():
         try:
             event = json.loads(line)
@@ -132,6 +139,9 @@ def parse_stream(stdout: str, *, conversation_hint: str = "") -> dict[str, Any]:
         if not isinstance(event, dict) or not isinstance(event.get("event"), str):
             continue
         saw_event = True
+        if event["event"] == "init":
+            session_id = str(event.get("conversation_id") or "")
+            continue
         if event["event"] == "result" and isinstance(event.get("result"), dict):
             result = event["result"]
             continue
@@ -206,4 +216,5 @@ def parse_stream(stdout: str, *, conversation_hint: str = "") -> dict[str, Any]:
     return {"text": text,
             "input_tokens": int(usage.get("input_tokens") or 0),
             "output_tokens": int(usage.get("output_tokens") or 0),
-            "tool_uses": tool_uses, "tool_results": tool_results}
+            "tool_uses": tool_uses, "tool_results": tool_results,
+            "session_id": session_id}

@@ -452,7 +452,7 @@ _Antigravity CLI (``agy``) som tredje CLI-rute for ``Task`` — kommando og outp
 | function | `bwrap_executable` | `()` | — | [src](../../../core/services/agent_cli_agy.py#L71) |
 | function | `_writable_state_dirs` | `()` | De mapper ``agy`` selv skriver i — uden dem kan den ikke starte. | [src](../../../core/services/agent_cli_agy.py#L75) |
 | function | `agy_command` | `(executable, model, root, prompt, *, writes, bwrap=…)` | Kommandolinjen for én ``agy``-session i ``root``. | [src](../../../core/services/agent_cli_agy.py#L89) |
-| function | `parse_stream` | `(stdout, *, conversation_hint=…)` | ``agy``-stream -> ``{text, input_tokens, output_tokens, tool_uses, tool_results}``. | [src](../../../core/services/agent_cli_agy.py#L116) |
+| function | `parse_stream` | `(stdout, *, conversation_hint=…)` | ``agy``-stream -> ``{text, input_tokens, output_tokens, tool_uses, tool_results, session_id}``. | [src](../../../core/services/agent_cli_agy.py#L116) |
 
 ## `core/services/agent_cli_backend.py`
 _Claude Code, Codex CLI og Antigravity CLI (``agy``) som eksekveringsbackends for ``Task``._

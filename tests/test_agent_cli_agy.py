@@ -184,6 +184,7 @@ def test_stream_is_mapped_to_text_tokens_and_deduplicated_tool_calls():
     parsed = agy.parse_stream(_stream())
     assert parsed == {
         "text": "3", "input_tokens": 11563, "output_tokens": 230,
+        "session_id": CONV,
         "tool_uses": [
             {"id": f"{CONV}:2", "name": "run_command", "input": {"CommandLine": "wc -w f0"}},
             {"id": f"{CONV}:3", "name": "run_command", "input": {"CommandLine": "wc -w f1"}},
@@ -295,6 +296,8 @@ def test_den_aegte_succescapture_parser_til_ok():
 
     parsed = agy.parse_stream(raw, conversation_hint="fixture")
 
+    assert parsed["session_id"] == "5e0a227f-2004-450c-a6d4-9769b7a60cc7", \
+        "AGY's egen samtalidentitet skal bæres ud, ikke kun bruges til call_id"
     assert len(parsed["tool_results"]) == 1
     resultat = parsed["tool_results"][0]
     assert resultat["is_error"] is False

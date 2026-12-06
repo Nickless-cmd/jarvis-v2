@@ -227,7 +227,15 @@ class TestAabnePosterForsvinderIkke:
 
         Visningen skal kunne SPRINGE en lukket post over, også når kilden
         stadig rapporterer den. Fjerner man dem helt, mister den evnen.
+
+        6/12-2026: datoen var fast 25/10-2026 — mere end 30 dage gammel, så
+        retentionen (`_RETENTION_DAGE = 30`) tog den korrekt ud, og testen
+        målte sin egen forældede dato i stedet for retentionen. En lukket post
+        skal være NYLIG for at være i vinduet; derfor beregnes den her.
         """
+        from datetime import UTC, datetime, timedelta
+
+        nylig = (datetime.now(UTC) - timedelta(days=1)).strftime("%Y-%m-%dT%H:%M:%S")
         with db_inbox.connect() as conn:
             db_inbox._ensure_skema(conn)
             conn.execute(
@@ -236,7 +244,7 @@ class TestAabnePosterForsvinderIkke:
                 " created_at, afgjort_at) VALUES (?,?,?,?,?,?,?,?,?)",
                 (BRUGER, "wakeup", "lukket-1", "done",
                  db_inbox.EJER_UKENDT, 0, "lukket",
-                 "2026-10-25T00:00:00+00:00", "2026-10-25T00:00:00+00:00"))
+                 nylig, nylig))
             conn.commit()
 
         vinduet = db_inbox.liste_aktiv(bruger_id=BRUGER, maks=500)

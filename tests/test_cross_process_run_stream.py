@@ -127,6 +127,10 @@ def test_runtime_owned_stream_survives_api_recreation_and_multiple_cursors(
             "session_id": session_id,
             "run_id": run_id,
             "status": "working",
+            # 6/12-2026: fladen mærker nu hver kørsel som «samtale» eller
+            # «autonom», så sidebaren kan vise et læsbart navn. Et id uden
+            # «auto-»-præfiks er en samtale.
+            "kind": "samtale",
         } in payload["sessions"]
 
         async def _exercise() -> tuple[str, str, str]:

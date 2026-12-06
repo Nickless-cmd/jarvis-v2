@@ -14,7 +14,12 @@ from pathlib import Path
 import pytest
 
 ROD = Path(__file__).resolve().parent.parent
-MODULER = ("retry_runtime", "prepared_request", "model_benchmark")
+#: 6/12-2026: `model_benchmark` er ikke længere her. Dommen anbefalede at koble
+#: den i `model_catalogue_sweep.py`, og det ER nu gjort (`_benchmark_umalte` →
+#: `mb.kør_benchmark`/`mb.gem_kvalitet`). Dommen er derfor indfriet, ikke brudt —
+#: se `test_model_benchmark_er_koblet_i_sweepet` nedenfor. De to DUPLIKAT-domme
+#: står uændret.
+MODULER = ("retry_runtime", "prepared_request")
 
 
 def _produktionsfiler():
@@ -34,7 +39,20 @@ def test_modulet_har_stadig_ingen_produktionskaldere(modul):
         "docs/notes/2026-11-07-doede-moduler.md")
 
 
-def test_ægte_retry_vej_har_de_tre_lofter_og_en_enkelt_klassifikation():
+def test_model_benchmark_er_koblet_i_sweepet():
+    """Dommen for `model_benchmark` er INDFRIET, ikke brudt (6/12-2026).
+
+    Dommen (7/11) sagde «ÆGTE — ikke koblet» og pegede på `model_catalogue_sweep.py`
+    som det rette sted. Koblingen er nu lavet: sweep'en kalder `kør_benchmark` og
+    `gem_kvalitet` gennem `_benchmark_umalte`. Vagten holder at den kobling
+    faktisk findes — ellers falder modulet tilbage til at være dødt uden at nogen
+    opdager det, og `kvalitets_score` bliver igen et felt ingen skriver.
+    """
+    kilde = (ROD / "core/services/model_catalogue_sweep.py").read_text(encoding="utf-8")
+    assert "_benchmark_umalte(" in kilde, "benchmark-koblingen er væk fra sweepet"
+    assert "mb.kør_benchmark" in kilde and "mb.gem_kvalitet" in kilde, (
+        "sweepet kalder ikke begge benchmark-funktioner — så skrives dommen aldrig"
+    )
     """DUPLIKAT-dommen for retry_runtime hviler på at visible_runs har tur-loft."""
     kilde = (ROD / "core/services/visible_runs.py").read_text(encoding="utf-8")
     for nøgle in ("round_stream_max_retries", "turn_total_stream_retries",

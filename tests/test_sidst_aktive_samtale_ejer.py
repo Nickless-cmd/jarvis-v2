@@ -46,15 +46,25 @@ def test_kun_ejerloes_session_giver_tomt_resultat(isolated_runtime, monkeypatch)
     assert _sidst_aktive_samtale() == ""
 
 
-def test_post_referat_med_tomt_sessionopslag_skriver_intet():
-    with patch("core.services.proactivity_bridge._sidst_aktive_samtale", return_value=""), \
+def test_post_referat_skriver_til_indbakken_uafhaengigt_af_seneste_samtale():
+    """13/11-2026: referatet gik til chatten via `_sidst_aktive_samtale`.
+
+    Nu går det til INDBOKKEN (kildetype `digest`), så det må ikke længere
+    afhænge af samtaleopslaget — en tom samtale må ikke tabe referatet.
+    Vagtens form er den omvendte af den gamle: opslaget må ikke konsulteres,
+    og posten skal skrives.
+    """
+    with patch("core.services.inbox_state._ejer_id", return_value="bjorn-1"), \
+         patch("core.services.inbox_state.registrer_kilde",
+               return_value={"status": "ok", "post_id": 1}) as registreret, \
          patch("core.services.notification_bridge.send_session_notification") as send:
         assert post_referat(
             run_id="run-1",
             session_id="auto-dream-1",
             output="Jeg gennemgik nattens noter.",
-        ) == ""
+        ) == "referat-run-1"
 
+    registreret.assert_called_once()
     send.assert_not_called()
 
 

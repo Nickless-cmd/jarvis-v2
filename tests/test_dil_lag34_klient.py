@@ -43,6 +43,9 @@ def test_fladeLag34_koerer_groent_i_node(tmp_path: pathlib.Path) -> None:
         "  toBeNull: () => assert.strictEqual(a, null),\n"
         "  toHaveLength: (n: number) => assert.strictEqual((a as unknown[]).length, n),\n"
         "  toContain: (x: unknown) => assert.ok((a as unknown[]).includes(x)),\n"
+        "  not: {\n"
+        "    toBeNull: () => assert.notStrictEqual(a, null),\n"
+        "  },\n"
         "})\n"
     )
     slut = "\nconsole.log(`${antal} tests, ${fejl} fejl`)\nif (fejl) process.exit(1)\n"

@@ -156,15 +156,24 @@ def test_workflow_kontrakten_baerer_struktur_reglen_og_ikke_tegntallet():
     """
     from pathlib import Path
 
-    kilde = Path(__file__).resolve().parents[1] / "core" / "services" / "prompt_contract.py"
-    tekst = kilde.read_text(encoding="utf-8")
-    assert "three findings are three lines" in tekst, (
-        "workflow-kontrakten mangler struktur-reglen — saa er syntesen igen kun 'vaer kort'"
+    # 6/12-2026: workflow-kontrakten blev flyttet ud af `prompt_contract.py` til
+    # `prompt_workflow_contract.py`, og struktur-reglen bor nu i
+    # `prompt_sections/output_discipline.py`. Derfor måles de filer der FAKTISK
+    # bærer teksten — ikke den gamle placering. Tegntallet må ikke findes i nogen
+    # af dem.
+    rod = Path(__file__).resolve().parents[1]
+    discipline = (rod / "core" / "services" / "prompt_sections"
+                  / "output_discipline.py").read_text(encoding="utf-8")
+    assert "three findings are three lines" in discipline, (
+        "output-discipline mangler struktur-reglen — saa er syntesen igen kun 'vaer kort'"
     )
-    assert "~150 characters" not in tekst, (
-        "tegntallet er genindfoert i workflow-kontrakten; det var det der gjorde 97 % af "
-        "synteserne flade"
-    )
+    for navn in ("prompt_contract.py", "prompt_workflow_contract.py",
+                 "prompt_sections/output_discipline.py"):
+        tekst = (rod / "core" / "services" / navn).read_text(encoding="utf-8")
+        assert "~150 characters" not in tekst, (
+            f"tegntallet er genindfoert i {navn}; det var det der gjorde 97 % af "
+            "synteserne flade"
+        )
 
 
 def test_answer_start_is_declared_independently_of_text_length():

@@ -180,7 +180,9 @@ def test_semantic_indexer_subscriber_observes_on_error():
         mod._subscriber_loop(subscriber=sub)
 
     obs.assert_called_once_with("semantic_indexer_subscriber", "error", None)
-    assert log.debug.called
+    # 6/12-2026: subscriber-loopet logger på WARNING, ikke DEBUG — et handlertab
+    # der rammer hver hændelse skal kunne ses i loggen uden at slå debug til.
+    assert log.warning.called
 
 
 # ---------------------------------------------------------------------------

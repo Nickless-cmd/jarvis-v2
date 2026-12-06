@@ -19,8 +19,8 @@ export interface McForside {
 
 const tom = (): McForside => ({ aktive: nyKilde(), runs: nyKilde(), rutiner: nyKilde(), sideopgaver: nyKilde() })
 
-/** Igangværende kørsler. `/central/runs` udelader dem (recent_visible_runs har
- *  `include_running=False`), så sandheden er chattens og rutinernes aktiv-lister. */
+/** Igangværende kørsler hentes fra chattens og rutinernes aktiv-lister.
+ *  (`/central/runs` medtager nu også igangværende: include_running=True.) */
 async function hentAktive(config: ApiConfig): Promise<AktivKoersel[]> {
   const [chat, rutiner] = await Promise.all([
     apiFetch<{ sessions?: ActiveRunSession[]; session_ids?: string[]; degraded?: boolean }>(config, '/chat/active-runs'),

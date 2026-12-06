@@ -974,3 +974,39 @@ def test_run_task_cli_baerer_session_id_videre(monkeypatch, tmp_path):
         prompt="gør det", run_id="run-9")
 
     assert out["session_id"] == "sess-e2e", "identiteten døde i adapteren"
+
+
+def test_tool_use_uden_matchende_resultat_bliver_ikke_ok_i_db(monkeypatch, tmp_path):
+    """Sti (c): et tool_use hvis tool_use_id ingen resultat har må ikke stå som ``ok``.
+
+    Et resultat for et ANDET id må heller ikke kunne låne sin dom til kaldet.
+    """
+    import sqlite3
+
+    import core.runtime.db_agent_runtime as rt
+    from core.services.agent_cli_backend import _bogfoer_cli_vaerktoejskald
+
+    db = tmp_path / "uparret.db"
+
+    def _connect():
+        c = sqlite3.connect(db)
+        c.row_factory = sqlite3.Row
+        return c
+
+    monkeypatch.setattr(rt, "connect", _connect)
+
+    uses = [
+        {"id": "toolu_uparret", "name": "Bash", "input": {"command": "pwd"}},
+        {"id": "toolu_besvaret", "name": "Bash", "input": {"command": "ls"}},
+    ]
+    results = [{"tool_use_id": "toolu_besvaret", "is_error": False, "preview": "ok"}]
+    _bogfoer_cli_vaerktoejskald({"agent_id": "agent-x"}, "run-x", uses, results)
+
+    conn = sqlite3.connect(db)
+    try:
+        rows = dict(conn.execute("SELECT tool_call_id, status FROM agent_tool_calls").fetchall())
+    finally:
+        conn.close()
+    assert rows.get("toolu_uparret") == "unknown", rows
+    assert rows.get("toolu_uparret") != "ok"
+    assert rows.get("toolu_besvaret") == "ok", rows

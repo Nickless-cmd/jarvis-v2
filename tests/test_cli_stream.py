@@ -883,16 +883,18 @@ def test_afvist_genoptag_baeres_ud_i_resultatet(monkeypatch, tmp_path):
                          "cancelled": False, "session_id": "", "session_persisted": False},
     )
 
-    ud = b.run_task_cli(
-        agent={"agent_id": "a1", "provider": "codex-cli", "model": "default",
-               "tool_policy": "default"},
-        prompt="p", run_id="run-syn",
-    )
-    assert kommandoer[0][1] != "resume", "et andet worktrees session blev genoptaget"
-    assert ud.get("resume_refused") == "worktree_mismatch", (
-        f"afvisningen forsvandt ud af resultatet: {ud.get('resume_refused')!r}"
-    )
-    assert "resumed_from_session" not in ud
+    # (6/12-2026) Afvisningen er ikke længere et felt på et run der kørte
+    # friskt alligevel. Den standser kørslen: et run der tavst starter forfra
+    # ser ud som et run der fortsatte, og konflikten kræver en afgørelse.
+    with pytest.raises(b.CliBackendError) as fejl:
+        b.run_task_cli(
+            agent={"agent_id": "a1", "provider": "codex-cli", "model": "default",
+                   "tool_policy": "default"},
+            prompt="p", run_id="run-syn",
+        )
+    assert fejl.value.error_code == "CLI_RESUME_CONFLICT"
+    assert "worktree_mismatch" in str(fejl.value)
+    assert kommandoer == [], "et afvist genoptag startede alligevel en proces"
 
 
 def test_ubevist_genoptag_udskydes_i_stedet_for_at_gaettes(monkeypatch, tmp_path):
@@ -939,14 +941,88 @@ def test_ubevist_genoptag_udskydes_i_stedet_for_at_gaettes(monkeypatch, tmp_path
                          "cancelled": False, "session_id": "", "session_persisted": False},
     )
 
+    # (6/12-2026) Ubevist er ikke tilladelse — og nu heller ikke en frisk
+    # session med en note. Der findes ingen checkpoint for denne session, så
+    # recovery kan ikke bære konteksten videre; runnet standser i stedet for at
+    # starte forfra som om intet var sket.
+    with pytest.raises(b.CliBackendError) as fejl:
+        b.run_task_cli(
+            agent={"agent_id": "a1", "provider": "codex-cli", "model": "default",
+                   "tool_policy": "default"},
+            prompt="p", run_id="run-ubi",
+        )
+    assert fejl.value.error_code == "CLI_RESUME_UNRECOVERABLE"
+    assert "lease_unmeasured" in str(fejl.value)
+    assert "no_checkpoint" in str(fejl.value)
+    assert kommandoer == [], "et ubevist genoptag startede alligevel en proces"
+
+
+def test_ubevist_genoptag_genoptages_fra_checkpoint_naar_den_findes(monkeypatch, tmp_path):
+    """``insufficient`` med et durable spor er en fortsættelse, ikke et stop.
+
+    Kæden er assignment → binding → ``session_id`` → runde-checkpoint. Findes
+    den, skal ruten lægge tilstanden foran opgaven og køre en frisk native
+    session — og bære ``recovered_from_checkpoint`` ud, så ingen bagefter tror
+    svaret byggede på en native fortsættelse der aldrig fandt sted.
+    """
+    from core.services import agent_cli_backend as b
+    from core.services import cli_stream
+    from core.services.agent_cli_backend import _command as ægte_command
+
+    asg = f"asg-rec-{os.getpid()}-{time.monotonic_ns()}"
+    sid = f"th_rec_{os.getpid()}_{time.monotonic_ns()}"
+    cp.bind_cli_session(
+        "run-rec", provider="codex-cli", session_id=sid, root=str(tmp_path),
+        assignment_id=asg,
+    )
+    cp.save_checkpoint(
+        run_id="run-rec-runde", session_id=sid, user_message="den oprindelige opgave",
+        provider="codex-cli", model="default", round_index=4, phase="tools",
+        exchanges=[{
+            "role": "assistant", "content": "jeg naaede at laese filen",
+            "tool_calls": [{"name": "read_file"}],
+            "results": [{"content": "filens indhold"}],
+        }],
+        partial_text="delvist svar",
+    )
+    kommandoer: list[dict] = []
+
+    def _fang_command(provider, executable, model, root, prompt, **k):
+        kommandoer.append({
+            "argv": ægte_command(provider, executable, model, root, prompt, **k),
+            "prompt": prompt,
+        })
+        return ["/bin/true"]
+
+    def _mkstemp(**k):
+        p = tmp_path / f"rec-{len(kommandoer)}.txt"
+        p.write_text("leverance", encoding="utf-8")
+        return os.open(str(p), os.O_WRONLY), str(p)
+
+    monkeypatch.setattr(b, "resolve_executable", lambda p: "/bin/true")
+    monkeypatch.setattr(b, "admission_reason", lambda p: "")
+    monkeypatch.setattr(b, "_assignment", lambda aid: {"assignment_id": asg})
+    monkeypatch.setattr(b, "_working_root", lambda agent, asg_: (str(tmp_path), False))
+    monkeypatch.setattr(b, "_command", _fang_command)
+    monkeypatch.setattr(b, "_codex_tool_items", lambda s: ([], []))
+    monkeypatch.setattr(b, "_codex_terminal_failure", lambda s: None)
+    monkeypatch.setattr(b.tempfile, "mkstemp", _mkstemp)
+    monkeypatch.setattr(b.subprocess, "Popen", lambda *a, **k: _FakeProc(_Pipe("")))
+    monkeypatch.setattr(
+        cli_stream, "stream_process",
+        lambda *a, **k: {"stdout": "", "stderr": "", "streamed": True, "timed_out": False,
+                         "cancelled": False, "session_id": "", "session_persisted": False},
+    )
+
     ud = b.run_task_cli(
         agent={"agent_id": "a1", "provider": "codex-cli", "model": "default",
                "tool_policy": "default"},
-        prompt="p", run_id="run-ubi",
+        prompt="p", run_id="run-rec-nyt",
     )
-    assert kommandoer[0][1] != "resume", "et ubevist genoptag blev gennemført som et gæt"
-    assert ud.get("resume_deferred") == "lease_unmeasured", (
-        f"det udskudte genoptag forsvandt ud af resultatet: {ud.get('resume_deferred')!r}"
-    )
-    assert "resume_refused" not in ud, "ubevist blev rapporteret som modstridende"
+    # Ingen native fortsættelse: leasen kunne ikke måles, så resume_id er tom.
+    assert kommandoer[0]["argv"][1] != "resume", "et ubevist genoptag blev gennemført"
+    # Men den durable tilstand er båret ind i opgaven.
+    assert "Seneste agentic checkpoint" in kommandoer[0]["prompt"]
+    assert "den oprindelige opgave" in kommandoer[0]["prompt"]
+    assert ud.get("recovered_from_checkpoint") == "run-rec-runde"
     assert "resumed_from_session" not in ud

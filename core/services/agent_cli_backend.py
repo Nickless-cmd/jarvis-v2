@@ -897,14 +897,52 @@ def run_task_cli(*, agent: dict[str, Any], prompt: str, run_id: str,
         root=root,
         fencing_token=int(_lease_nu["token"]) if _lease_nu else None,
     )
-    resume_id = (
-        str(resume_decision.get("session_id") or "")
-        if str(resume_decision.get("decision") or "") == "resume"
-        else ""
-    )
+    # (6/12-2026) Dommen styrer EKSEKVERINGEN, ikke bare et felt i resultatet.
+    # Før kørte ruten friskt videre i både ``refuse`` og ``insufficient`` og
+    # satte en note bagefter — så et run der tavst startede forfra så ud som et
+    # run der fortsatte, og et afvist genoptag blev til en hemmelig frisk
+    # session. Nu er hvert udfald en handling:
+    #
+    #   resume       -> genoptag den verificerede native session
+    #   refuse       -> stop; konflikten kræver en afgørelse, ikke et gæt
+    #   insufficient -> checkpoint-recovery under et gyldigt mandat
+    #   fresh        -> ny session, præcis som før
+    dom = str(resume_decision.get("decision") or "fresh")
+    grund = str(resume_decision.get("reason") or "")
+    resume_id = ""
+    recovery_section = ""
+    recovery_fra = ""
+    if dom == "resume":
+        resume_id = str(resume_decision.get("session_id") or "")
+    elif dom == "refuse":
+        raise CliBackendError(
+            f"{provider}: genoptag afvist ({grund}) — en frisk session ville se ud "
+            "som en fortsættelse af noget der ikke blev genoptaget",
+            error_code="CLI_RESUME_CONFLICT", error_phase="recovery",
+            provider_status="rejected",
+        )
+    elif dom == "insufficient":
+        from core.services.agentic_checkpoints import cli_checkpoint_recovery
+
+        recovery = cli_checkpoint_recovery(assignment_id, provider=provider)
+        if not recovery.get("available"):
+            raise CliBackendError(
+                f"{provider}: genoptag kunne hverken bevises eller afvises ({grund}), og "
+                f"der findes ingen checkpoint at genoptage fra ({recovery.get('reason')}) "
+                "— runnet må ikke starte forfra i det stille",
+                error_code="CLI_RESUME_UNRECOVERABLE", error_phase="recovery",
+                provider_status="rejected",
+            )
+        recovery_section = str(recovery.get("prompt_section") or "")
+        recovery_fra = str(recovery.get("checkpoint_run_id") or "")
+    prompt_tekst = _prompt(prompt, writes=writes)
+    if recovery_section:
+        # Recovery er en fortsættelse UDEN en native session: den durable
+        # tilstand lægges foran opgaven, så CLI'en ved hvad der allerede skete.
+        prompt_tekst = f"{recovery_section}\n\n{prompt_tekst}"
     fd, output_path = tempfile.mkstemp(prefix="jarvis-task-cli-", suffix=".txt")
     os.close(fd)
-    cmd = _command(provider, executable, model, root, _prompt(prompt, writes=writes),
+    cmd = _command(provider, executable, model, root, prompt_tekst,
                    policy=policy, output_path=output_path, resume_id=resume_id)
     # (24/11-2026) `stdin=DEVNULL` er ikke kosmetik. Uden den arver CLI'en
     # runtime-processens stdin, som ikke er en TTY. `codex exec` læser da
@@ -1078,19 +1116,12 @@ def run_task_cli(*, agent: dict[str, Any], prompt: str, run_id: str,
             # fra en tidligere native session. Det skal kunne ses bagefter —
             # ellers kan ingen afgøre om et svar byggede på noget der skete før.
             result["resumed_from_session"] = resume_id
-        elif str(resume_decision.get("decision") or "") == "refuse":
-            # (6/12-2026) Et AFVIST genoptag er ikke en detalje. Runnet startede
-            # en frisk native session, og uden dette felt ser det ud som en
-            # fortsættelse af noget der ikke blev genoptaget.
-            result["resume_refused"] = str(resume_decision["reason"])
-        elif str(resume_decision.get("decision") or "") == "insufficient":
-            # (6/12-2026) UBEVIST er ikke det samme som afvist. Beviset findes
-            # ikke — hverken worktree eller lease kunne måles — så genoptag er
-            # hverken tilladt eller forbudt. Runnet kører derfor friskt nu, men
-            # feltet siger at vejen videre er checkpoint-recovery under et
-            # gyldigt mandat. Blev de to grunde slået sammen, ville et ubesvaret
-            # spørgsmål se ud som et svar.
-            result["resume_deferred"] = str(resume_decision["reason"])
+        elif recovery_fra:
+            # (6/12-2026) Recovery er heller ikke en frisk kørsel: konteksten
+            # kom fra en durable runde-checkpoint, ikke fra CLI'ens egen
+            # session. Det skal kunne ses, så ingen bagefter tror svaret byggede
+            # på en native fortsættelse der aldrig fandt sted.
+            result["recovered_from_checkpoint"] = recovery_fra
         # Et fraværende felt betyder "ikke målt" for fitness-porten. Den
         # fortolker et tilstedeværende null som nul, så None må ikke serialiseres.
         if cli_tool_calls is not None:

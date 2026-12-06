@@ -327,6 +327,61 @@ def cli_resume_decision(
     return {"decision": "resume", "session_id": str(post.get("session_id") or ""), "reason": "", "binding": post}
 
 
+def cli_checkpoint_recovery(assignment_id: str, *, provider: str = "") -> dict[str, Any]:
+    """Det durable spor et ``insufficient`` genoptag kan fortsætte fra.
+
+    ``cli_resume_decision`` kan svare ``insufficient``: der FINDES en binding,
+    men beviset for at den må bruges findes ikke. Indtil 6/12-2026 var svaret
+    på det en frisk session med et note-felt — altså et run der tavst startede
+    forfra. Det er ikke recovery; det er et tab af kontekst der ser ud som en
+    fortsættelse.
+
+    Vejen videre er den durable tilstand, ikke den native session. Runden
+    gemmes løbende i ``agentic_run_checkpoints``, og den kan læses uden at
+    spørge CLI'en om noget. Kæden er:
+
+    ``assignment`` → nyeste CLI-binding → dens ``session_id`` → nyeste runde
+    for netop den session → den kompakte runde-tilstand.
+
+    Bindingen er nøglen fordi assignmentet er stabilt på tværs af genstarter;
+    ``session_id`` er forbindelsen til rundens tilstand, og det er den SAMME
+    identitet de to lag deler.
+
+    ``available`` er ``False`` når kæden brister, og ``reason`` siger hvor.
+    Et svar uden indhold må ikke læses som «der er intet at bekymre sig om»:
+    den kaldende rute standser på det i stedet for at starte forfra.
+    """
+    aid = str(assignment_id or "").strip()
+    if not aid:
+        return {"available": False, "reason": "no_assignment", "prompt_section": ""}
+    post = cli_session_for_assignment(aid, provider=provider)
+    if post is None:
+        return {"available": False, "reason": "no_binding", "prompt_section": ""}
+    sid = str(post.get("session_id") or "")
+    if not sid:
+        return {"available": False, "reason": "no_session_id", "prompt_section": ""}
+    rec = latest_for_session(sid)
+    if rec is None:
+        return {
+            "available": False, "reason": "no_checkpoint",
+            "prompt_section": "", "session_id": sid,
+        }
+    sektion = checkpoint_prompt_section(sid) or ""
+    if not sektion.strip():
+        return {
+            "available": False, "reason": "empty_checkpoint",
+            "prompt_section": "", "session_id": sid,
+        }
+    return {
+        "available": True,
+        "reason": "",
+        "session_id": sid,
+        "checkpoint_run_id": str(rec.get("run_id") or ""),
+        "round_index": int(rec.get("round_index") or 0),
+        "prompt_section": sektion,
+    }
+
+
 def clear_cli_session(run_id: str, *, lease: str = "") -> None:
     """Fjern bindingen når runnet er afsluttet og ikke længere kan genoptages.
 

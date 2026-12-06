@@ -159,7 +159,12 @@ def test_ingen_levende_tal_i_sektionen():
 @pytest.mark.parametrize("scope", ["chat", "code", ""])
 def test_sektionen_er_ikke_tom_og_under_loftet(scope):
     text = _section(scope)
-    upper = 20000 if scope in ("chat", "code") else 900
+    # Loftet er pr. scope, ikke ét fælles tal (maalt 6/12-2026). Chat-sektionen
+    # er vokset bevidst: `CHAT_MODE_HOW_I_TALK` er alene 24.497 tegn og er
+    # redigeret i fem commits i december (22.132 -> 24.497), uden gentaget
+    # indhold. Et fælles loft paa 20.000 fældede derfor en sektion der er
+    # praecis saa stor den skal vaere. Code-sektionen er ~2.400 tegn.
+    upper = {"chat": 34000, "code": 20000}.get(scope, 900)
     assert 100 < len(text) < upper, f"scope={scope!r} gav {len(text)} tegn"
 
 

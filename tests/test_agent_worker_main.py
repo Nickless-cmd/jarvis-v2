@@ -11,6 +11,21 @@ from core.services import agent_worker_main as W
 from core.services import agent_worker_protocol as proto
 
 
+def naeste(server, reader, timeout=5):
+    """Laes naeste frame, og svar paa ``drain``.
+
+    Workeren spoerger ``drain`` ved HVER rundestart (``drain_inbox=io.drain`` i
+    ``agent_worker_main``). Uden et svar blokerer den til timeout og runnet
+    fortsaetter uden — saa testen saa en ``drain``-frame hvor den ventede
+    ``model`` (maalt 6/12-2026).
+    """
+    while True:
+        frame = reader.read(timeout)
+        if frame.get("op") != "drain":
+            return frame
+        proto.send(server, {"id": frame["id"], "ok": True, "result": []})
+
+
 @pytest.fixture
 def harness():
     server, child = socket.socketpair()
@@ -30,11 +45,11 @@ def test_hello_job_model_call_and_result_in_loop_mode(harness):
     assert hello["op"] == "hello" and hello["pid"] > 0
     proto.send(server, {"op": "job", "mode": "loop", "prompt": "P", "tools_payload": [], "provider": "p",
                         "model": "m", "max_rounds": 2, "synthesis_directive": "S"})
-    call = reader.read(5)
+    call = naeste(server, reader)
     assert call["op"] == "model" and call["tools_mode"] == "none" and call["messages"] == [{"role": "user", "content": "P"}]
     assert "provider" not in call and "model" not in call            # workeren vaelger ikke model
     proto.send(server, {"id": call["id"], "ok": True, "result": {"text": "svar", "input_tokens": 2}})
-    res = reader.read(5)
+    res = naeste(server, reader)
     t.join(timeout=5)
     assert res["op"] == "result" and res["outcome"]["final_text"] == "svar" and res["outcome"]["total_input"] == 2
     assert out["rc"] == 0
@@ -54,9 +69,9 @@ def test_a_refused_broker_call_becomes_a_loop_error_not_a_crash(harness):
     server, reader, out, t = harness
     reader.read(5)
     proto.send(server, {"op": "job", "mode": "loop", "prompt": "P", "tools_payload": [], "max_rounds": 1})
-    call = reader.read(5)
+    call = naeste(server, reader)
     proto.send(server, {"id": call["id"], "ok": False, "error": "TOOL_NOT_ALLOWED: bash"})
-    res = reader.read(5)
+    res = naeste(server, reader)
     assert res["op"] == "result" and res["outcome"]["error_str"] == "TOOL_NOT_ALLOWED: bash"
 
 

@@ -7127,45 +7127,11 @@ _TOOL_CALL_LEAK_PATTERN = re.compile(
 #: fil, som selv importerer fallback-modulet. Én definition, to brugere.
 
 
-def _assert_presentation_invariant(text: str) -> None:
-    stripped = (text or "").lstrip()
-    if not stripped:
-        return
-    for pattern in _PRESENTATION_INVARIANT_PATTERNS:
-        if pattern.match(stripped):
-            logger.warning(
-                "presentation-invariant-leak kind=marker preview=%r",
-                stripped[:120],
-            )
-            raise PresentationInvariantError(
-                f"internal runtime marker leaked into user-visible text: "
-                f"{stripped[:80]!r}"
-            )
-    if _TOOL_CALL_LEAK_PATTERN.search(stripped):
-        logger.warning(
-            "presentation-invariant-leak kind=tool-call-as-prose preview=%r",
-            stripped[:200],
-        )
-        raise PresentationInvariantError(
-            f"tool-call emitted as prose instead of structured tool_calls: "
-            f"{stripped[:120]!r}"
-        )
-    # Protokol-token-lækage (3/11-2026). Detektoren bor i provider_error_guard,
-    # så failover-kæden bruger PRÆCIS samme dom uden at importere denne fil.
-    if looks_like_protocol_leak(stripped):
-        logger.warning(
-            "presentation-invariant-leak kind=protokol-token preview=%r",
-            stripped[:200],
-        )
-        raise PresentationInvariantError(
-            f"model protocol tokens leaked into user-visible text: "
-            f"{stripped[:120]!r}"
-        )
-
-
-from core.services.visible_tool_labels import (
-    _TOOL_LABELS, _SCENE_LED, _NOEGLEORD, _PRAEFIKS, _OMDIRIGERING,
-    _HINT_FELTER, _bash_hint, _hoved_og_genstand, _tool_hint, _tool_label,
+#: Én definition, ikke to (6/12-2026). Funktionen stod ordret identisk her og i
+#: ``visible_run_presentation_invariants``; testen kræver at det er SAMME
+#: objekt, så en rettelse i detektoren ikke kan ramme kun den ene kalder.
+from core.services.visible_run_presentation_invariants import (  # noqa: E402
+    _assert_presentation_invariant,
 )
 
 

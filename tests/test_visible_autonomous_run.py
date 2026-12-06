@@ -232,11 +232,16 @@ def test_en_vaekning_i_en_samtale_bruger_samtalens_pinnede_model(isolated_runtim
 def test_en_vaekning_i_en_anden_brugers_samtale_bruger_den_samtales_model(isolated_runtime, monkeypatch):
     from core.services import session_model_pin as smp
 
-    smp.pin("chat-medlem", "ollama", "deepseek-v4-flash:cloud")   # de andre: via ollama cloud
+    # `deepseek-v4-flash:cloud` udgik af ollama-kataloget (nu `v4.1`), saa
+    # vaekningen faldt tilbage til baggrundsmodellen. Modellen her SKAL vaere
+    # en anden end baggrundsmodellen — ellers bestaar testen ogsaa naar pin'en
+    # ignoreres, og saa beviser den intet (maalt 6/12-2026).
+    smp.pin("chat-medlem", "ollama", "glm-5.3:cloud")   # de andre: via ollama cloud
 
     run = _start_og_fang_run(monkeypatch, "chat-medlem")
 
-    assert (run.provider, run.model) == ("ollama", "deepseek-v4-flash:cloud")
+    assert (run.provider, run.model) == ("ollama", "glm-5.3:cloud")
+    assert (run.provider, run.model) != _billig_lane()
 
 
 def test_uden_en_pin_bliver_vaekningen_paa_den_billige_lane(isolated_runtime, monkeypatch):

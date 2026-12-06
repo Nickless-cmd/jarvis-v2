@@ -189,7 +189,6 @@ def _default_authorized_roots() -> list[Path]:
     roots.append((rh / "uploads").resolve())
     roots.append((rh / "state" / "attachments").resolve())
     roots.append((rh / "state" / "agent-artifacts").resolve())
-    roots.append((rh / "workspaces").resolve())
 
     try:
         from core.services.attachment_service import _UPLOAD_ROOT

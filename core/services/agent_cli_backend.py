@@ -94,6 +94,32 @@ def is_cli_provider(provider: str) -> bool:
     return str(provider or "").strip() in CLI_PROVIDERS
 
 
+def cli_route(value: str) -> tuple[str, str] | None:
+    """Den ENESTE fortolkning af en rute-streng — brug denne, ikke en raa sammenligning.
+
+    (6/12-2026) ``agent_task_facade`` sammenlignede den raa modelstreng med
+    ``CLI_PROVIDERS``: ``str(model).strip() in CLI_PROVIDERS``. Den afviste fem
+    former som ``parse_preference`` accepterer — ``claude``, ``agy``,
+    ``antigravity``, ``claude-cli/sonnet`` og ``codex-cli/gpt-5``. Konsekvensen var
+    ikke kosmetisk: facaden lod ``wt_*``-vaerktoejerne staa paa listen og annoncerede
+    dem for en agent der koerer i en ekstern CLI uden dem — praecis den loegn
+    ``_annoncerede_vaerktoejer`` blev skrevet for at fjerne (maalt 14/11-2026:
+    asg-dc669ecaebd54825 og asg-f32b7d7f86a940fc ledte forgæves efter ``wt_bash``).
+
+    To parsere af samme streng er to sandheder, og de drev fra hinanden. Denne
+    funktion er indgangen: facaden, kapabilitetsvalideringen og dispatch læser alle
+    herigennem, saa et alias og en kvalificeret rute giver SAMME svar overalt.
+
+    ``None`` betyder "ikke en CLI-rute" — ikke "ugyldig". En API-model er en
+    gyldig rute; den er blot ikke denne.
+    """
+    route = parse_preference(value)
+    if route is None:
+        return None
+    provider, model = route
+    return provider, (model or DEFAULT_MODELS.get(provider, "default"))
+
+
 def resolve_executable(provider: str) -> str | None:
     name = _EXECUTABLE.get(provider, "")
     if not name:

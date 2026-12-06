@@ -1,0 +1,158 @@
+"""Rute-fortolkningen skal have ÉT svar — ikke to.
+
+MÅLT 6/12-2026: ``agent_cli_backend.parse_preference`` accepterede fem former som
+``agent_task_facade``s rå sammenligning (``str(model).strip() in CLI_PROVIDERS``)
+afviste: ``claude``, ``agy``, ``antigravity``, ``claude-cli/sonnet`` og
+``codex-cli/gpt-5``.
+
+Konsekvensen var ikke kosmetisk. Facaden lod ``wt_*``-værktøjerne stå på listen og
+annoncerede dem for en agent der kører i en ekstern CLI uden dem — præcis den løgn
+``_annoncerede_vaerktoejer`` blev skrevet for at fjerne (målt 14/11-2026:
+``asg-dc669ecaebd54825`` ledte forgæves efter ``wt_bash``, ``asg-f32b7d7f86a940fc``
+kørte nul test).
+
+Testene her fæstner at facaden, model-policyen og dispatch læser samme funktion.
+"""
+from __future__ import annotations
+
+import json
+
+import pytest
+
+#: De fem former den rå sammenligning afviste, men resolveren accepterer.
+FEM_RUTER = [
+    ("claude", ("claude-cli", "default")),
+    ("agy", ("agy-cli", "default")),
+    ("antigravity", ("agy-cli", "default")),
+    ("claude-cli/sonnet", ("claude-cli", "sonnet")),
+    ("codex-cli/gpt-5", ("codex-cli", "gpt-5")),
+]
+
+
+@pytest.mark.parametrize("streng,forventet", FEM_RUTER)
+def test_alle_fem_rutenavne_resolveres(streng, forventet):
+    from core.services.agent_cli_backend import cli_route
+
+    assert cli_route(streng) == forventet
+
+
+@pytest.mark.parametrize("streng", [
+    "", "   ", "claudish", "claude-cli/", "claude-cli/   ", "openai/gpt-5",
+    "gpt-5", "claude cli", "sonnet",
+])
+def test_ugyldige_eller_fremmede_ruter_giver_none(streng):
+    """``None`` betyder «ikke en CLI-rute», ikke «ugyldig model»."""
+    from core.services.agent_cli_backend import cli_route
+
+    assert cli_route(streng) is None
+
+
+@pytest.mark.parametrize("streng,_forventet", FEM_RUTER)
+def test_facaden_og_model_policyen_er_enige_om_hver_rute(streng, _forventet):
+    """Den rå sammenligning er væk: to veje gennem koden, ét svar."""
+    from core.services import agent_task_facade as facade
+    from core.services.agent_model_policy import _split_requested
+
+    assert facade._cli_rute(streng) == _split_requested(streng)
+
+
+@pytest.mark.parametrize("streng,_forventet", FEM_RUTER)
+def test_cli_rute_fjerner_wt_vaerktoejer_for_alle_fem_former(streng, _forventet):
+    from core.services.agent_task_facade import _annoncerede_vaerktoejer
+
+    tools = _annoncerede_vaerktoejer("worktree-write", streng, True)
+    assert tools, "en skrivende CLI-agent skal have værktøjer, ikke nul"
+    assert not [t for t in tools if t.startswith("wt_")], (
+        f"facaden annoncerede wt_* for CLI-ruten {streng!r} — den agent leder "
+        f"forgæves efter dem (målt 14/11-2026)"
+    )
+
+
+def test_api_rute_beholder_wt_vaerktoejerne():
+    """Værnet må ikke blive en bred fjernelse: Jarvis' egen worker HAR wt_*."""
+    from core.services.agent_task_facade import _annoncerede_vaerktoejer
+
+    tools = _annoncerede_vaerktoejer("worktree-write", "deepseek-v4-pro", True)
+    assert [t for t in tools if t.startswith("wt_")], (
+        "API-ruten mistede wt_* — så kan dens executor ikke skrive i sit worktree"
+    )
+
+
+def _assignment(conn, c, *, assignment_id: str, agent_id: str) -> None:
+    nu = "2026-12-06T13:00:00+00:00"
+    conn.execute(
+        "INSERT INTO agent_assignments (assignment_id, agent_id, owner_user_id, "
+        "origin_session_id, goal, status, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?)",
+        (assignment_id, agent_id, "owner", "sess", "goal", "active", nu, nu))
+    conn.execute(
+        "INSERT INTO agent_registry (agent_id, status, role, goal, provider, model, "
+        "persistent, last_error, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?)",
+        (agent_id, "active", "executor", "goal", "claude-cli", "sonnet", 0, "", nu, nu))
+    conn.commit()
+
+
+def _route(assignment_id: str, agent_id: str, *, attempt: int = 1,
+           provider: str = "claude-cli", model: str = "sonnet") -> None:
+    from core.runtime import db_agent_route
+
+    db_agent_route.record_decision(
+        assignment_id=assignment_id, agent_id=agent_id, owner_user_id="owner",
+        decision={"route_source": "explicit", "provider": provider, "model": model},
+        attempt=attempt)
+
+
+def _outcome(conn, assignment_id: str) -> dict:
+    row = conn.execute("SELECT outcome_json FROM agent_assignments WHERE assignment_id=?",
+                       (assignment_id,)).fetchone()
+    return json.loads(row["outcome_json"] or "{}")
+
+
+def _setup(isolated_runtime):
+    import core.runtime.db_agent_contract as c
+    from core.runtime.db_agent_artifacts import ensure_artifact_tables
+    from core.runtime.db_agent_runtime import _ensure_agent_runtime_tables
+
+    conn = c.connect()
+    c.ensure_agent_contract_tables(conn)      # opretter også agent_route_decisions
+    _ensure_agent_runtime_tables(conn)
+    ensure_artifact_tables(conn)
+    conn.commit()
+    return c, conn
+
+
+def test_ruten_persisteres_i_udfaldet_ved_succes(isolated_runtime):
+    """Udfaldet skal selv bære ruten — ikke kun rute-tabellen ved siden af."""
+    c, conn = _setup(isolated_runtime)
+    _assignment(conn, c, assignment_id="asg-ok", agent_id="agent-ok")
+    _route("asg-ok", "agent-ok", provider="agy-cli", model="default")
+
+    c.commit_terminal_outcome(assignment_id="asg-ok", status="completed", summary="leveret")
+
+    route = _outcome(conn, "asg-ok").get("route")
+    assert route == {"attempt": 1, "route_source": "explicit",
+                     "provider": "agy-cli", "model": "default"}
+
+
+def test_ruten_persisteres_i_udfaldet_ved_fejl_og_peger_paa_sidste_forsoeg(isolated_runtime):
+    """Ved failover er det den kandidat der faktisk kørte — ikke den ønskede."""
+    c, conn = _setup(isolated_runtime)
+    _assignment(conn, c, assignment_id="asg-fejl", agent_id="agent-fejl")
+    _route("asg-fejl", "agent-fejl", attempt=1, provider="claude-cli", model="default")
+    _route("asg-fejl", "agent-fejl", attempt=2, provider="freetheai", model="bbl/gpt-5.5-mini")
+
+    c.commit_terminal_outcome(assignment_id="asg-fejl", status="failed",
+                              error_code="AGENT_FAILED", error_phase="model")
+
+    route = _outcome(conn, "asg-fejl").get("route")
+    assert route["attempt"] == 2
+    assert (route["provider"], route["model"]) == ("freetheai", "bbl/gpt-5.5-mini")
+
+
+def test_et_assignment_uden_rute_raekke_faar_ikke_en_opdigtet_rute(isolated_runtime):
+    """Manglende proveniens er «ukendt», ikke en gættet rute."""
+    c, conn = _setup(isolated_runtime)
+    _assignment(conn, c, assignment_id="asg-uden", agent_id="agent-uden")
+
+    c.commit_terminal_outcome(assignment_id="asg-uden", status="completed", summary="ok")
+
+    assert "route" not in _outcome(conn, "asg-uden")

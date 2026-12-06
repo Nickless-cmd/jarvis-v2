@@ -111,6 +111,21 @@ def _cli_providers() -> frozenset[str]:
     return CLI_PROVIDERS
 
 
+def _cli_rute(model: str) -> tuple[str, str] | None:
+    """Ruten en modelstreng faktisk peger paa — gennem den autoritative resolver.
+
+    (6/12-2026) Her stod foer ``str(model or "").strip() in _cli_providers()`` to
+    steder. Den raa sammenligning afviste ``claude``, ``agy``, ``antigravity``,
+    ``claude-cli/sonnet`` og ``codex-cli/gpt-5``, som ``parse_preference`` alle
+    accepterer — saa facaden annoncerede ``wt_*`` for agenter der koerer i en
+    ekstern CLI uden dem. Det er samme funktion som dispatch bruger, saa der ikke
+    findes to svar paa hvad ruten er.
+    """
+    from core.services.agent_cli_backend import cli_route
+
+    return cli_route(model)
+
+
 def _annoncerede_vaerktoejer(policy: str, model: str, har_workspace: bool) -> list[str]:
     """Hvilke værktøjer facaden må LOVe agenten — på den rute den faktisk kører.
 
@@ -135,7 +150,7 @@ def _annoncerede_vaerktoejer(policy: str, model: str, har_workspace: bool) -> li
     tools = _vaerktoejer_for(policy)
     if not har_workspace:
         tools = [t for t in tools if t in {"web_search", "web_fetch", "read_tool_result", "agent_note"}]
-    if str(model or "").strip() in _cli_providers():
+    if _cli_rute(model):
         tools = [t for t in tools if not t.startswith("wt_")]
     return tools
 
@@ -232,7 +247,7 @@ def derive(*, owner_user_id: str, origin_session_id: str, parent_run_id: str,
         # faste sæt, så opgaven ville blive accepteret, brænde tokens og fejle (4/11-2026).
         cli_note = (
             " CLI-ruten har sine egne værktøjer og ingen shell — bed den ikke køre kommandoer."
-            if str(model or "").strip() in _cli_providers() else ""
+            if _cli_rute(model) else ""
         )
         raise ValueError(
             f"opgaven kraever {', '.join('`' + n + '`' for n in mangler)}, som en {kind} ikke har "

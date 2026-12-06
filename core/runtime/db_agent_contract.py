@@ -352,6 +352,30 @@ def accept_assignment(
             "status": "queued", "replayed": False, "contract_version": CONTRACT_VERSION}
 
 
+def _last_route(conn: sqlite3.Connection, assignment_id: str) -> dict[str, Any] | None:
+    """Den rute assignmentet faktisk endte paa, laest fra rute-proveniensen.
+
+    Sidste ``attempt`` er den kandidat der faktisk koerte — eller den sidste der
+    fejlede, naar hele kaeden var opbrugt. Begge besvarer spoergsmaalet "hvorfor
+    koerte den der", og det spoergsmaal kan ``status`` alene ikke besvare.
+
+    En manglende tabel er ikke en fejl: ældre databaser har ingen
+    ``agent_route_decisions``, og et udfald maa aldrig afvises fordi proveniensen
+    ikke findes.
+    """
+    try:
+        row = conn.execute(
+            "SELECT attempt, route_source, provider, model FROM agent_route_decisions "
+            "WHERE assignment_id=? ORDER BY attempt DESC LIMIT 1", (assignment_id,)
+        ).fetchone()
+    except sqlite3.Error:  # ældre DB uden rute-tabellen: ukendt proveniens er ikke en fejl
+        return None
+    if row is None:
+        return None
+    return {"attempt": int(row["attempt"]), "route_source": str(row["route_source"] or ""),
+            "provider": str(row["provider"] or ""), "model": str(row["model"] or "")}
+
+
 def commit_terminal_outcome(
     *,
     assignment_id: str,
@@ -402,6 +426,16 @@ def commit_terminal_outcome(
             "last_run_id": last, "attempt_run_ids": attempts, "artifact_ref": artifact_ref,
             "artifact_error": artifact_error,
         }
+        # (6/12-2026) Udfaldet skal selv baere den rute det endte paa. Rute-proveniensen
+        # i `agent_route_decisions` HAR raekkerne, men det udfald der laeses naar nogen
+        # spoerger "hvorfor koerte den der" bar kun status og fejlkode. Maalt samme dag
+        # paa asg-8603a69ecfa4406b: fem rute-raekker (attempt 1-5, failover fra
+        # claude-cli til agent_pool) mens `outcome_json` var
+        # {"status": "failed", "error_code": "AGENT_FAILED"} — aarsagen var skrevet ned
+        # et andet sted end det svar der blev laest.
+        route = _last_route(conn, assignment_id)
+        if route:
+            payload["route"] = route
         conn.execute(
             "UPDATE agent_assignments SET status=?, outcome_json=?, terminal_at=?, "
             "updated_at=? WHERE assignment_id=?",

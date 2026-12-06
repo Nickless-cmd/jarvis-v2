@@ -437,11 +437,11 @@ _Kvote for de to dispatch-CLI'er — målt, aldrig gættet._
 | function | `_load_codex_quota` | `()` | — | [src](../../../core/services/dispatch_quota.py#L504) |
 | function | `codex_quota` | `()` | 5-timers (300 min) og ugentlig (10080 min) kvote for Codex. | [src](../../../core/services/dispatch_quota.py#L606) |
 | function | `agy_quota` | `()` | Antigravity CLI'ens kvote, læst fra ``agy usage`` (se ``dispatch_quota_agy``). | [src](../../../core/services/dispatch_quota.py#L611) |
-| function | `_reading_for` | `(backend)` | — | [src](../../../core/services/dispatch_quota.py#L618) |
-| function | `_windows` | `(reading)` | (label, pct, resets_at) for BEGGE vinduer — det korteste først. | [src](../../../core/services/dispatch_quota.py#L628) |
-| function | `_format_windows` | `(windows, *, peak_label, peak_pct, peak_reset)` | Én linje der nævner begge vinduer, med det højeste som det bærende. | [src](../../../core/services/dispatch_quota.py#L659) |
-| function | `quota_preflight` | `(backend)` | Skal denne dispatch startes? Svar FØR worktreet oprettes. | [src](../../../core/services/dispatch_quota.py#L676) |
-| function | `quota_advisory` | `(backend)` | Kvoten til VISNING ved en bestilling — uanset om den blokerer. | [src](../../../core/services/dispatch_quota.py#L762) |
+| function | `_reading_for` | `(backend)` | Målingen for netop denne backend — eller «jeg ved det ikke». | [src](../../../core/services/dispatch_quota.py#L618) |
+| function | `_windows` | `(reading)` | (label, pct, resets_at) for BEGGE vinduer — det korteste først. | [src](../../../core/services/dispatch_quota.py#L649) |
+| function | `_format_windows` | `(windows, *, peak_label, peak_pct, peak_reset)` | Én linje der nævner begge vinduer, med det højeste som det bærende. | [src](../../../core/services/dispatch_quota.py#L680) |
+| function | `quota_preflight` | `(backend)` | Skal denne dispatch startes? Svar FØR worktreet oprettes. | [src](../../../core/services/dispatch_quota.py#L697) |
+| function | `quota_advisory` | `(backend)` | Kvoten til VISNING ved en bestilling — uanset om den blokerer. | [src](../../../core/services/dispatch_quota.py#L783) |
 
 ## `core/services/dispatch_quota_agy.py`
 _Kvote for Antigravity CLI (``agy``) — læst fra CLI'ens egen ``agy usage``._

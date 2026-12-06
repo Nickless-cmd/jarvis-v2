@@ -413,6 +413,68 @@ def _dom(verdict: str, reason: str, ekstra: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+#: (6/12-2026) Loft for det bevarede grundlag. Dommen skal kunne efterprøves
+#: bagefter, men grundlaget må ikke vokse til en kopi af hele kørslen.
+_DURABEL_TOTAL = 8000
+_DURABEL_MANDATE = 4000
+_DURABEL_EXCERPT = 600
+
+
+def durabel_evidens(ev: dict[str, Any]) -> dict[str, Any]:
+    """Det grundlag dommen byggede på, i en form der kan gemmes og læses igen.
+
+    Dommeren kunne se værktøjssporet mens kørslen løb, men intet blev bevaret:
+    ``agent_runs.output_payload_json`` bar dommen og begrundelsen, ikke det
+    hun så. En dom uden sit grundlag kan hverken efterprøves, revideres eller
+    genoptages — den står som en konklusion uden bevis.
+
+    Uddragene er kortere end dem dommeren fik, og helheden er klippet, så et
+    run med store kilder ikke gemmer en kopi af sig selv. ``truncated`` siger
+    sandheden om klipningen i stedet for at lade et klippet grundlag se
+    komplet ud — samme regel som ``mandate_truncated``.
+    """
+    raa_mandat = str(ev.get("mandate") or "")
+
+    def _kilde(a: Any, graense: int) -> dict[str, Any]:
+        if not isinstance(a, dict):
+            return {}
+        tekst = str(a.get("excerpt") or "")
+        return {
+            "tool": str(a.get("tool") or ""),
+            "path": str(a.get("path") or ""),
+            "excerpt": tekst[:graense],
+            "excerpt_truncated": len(tekst) > graense,
+            "status": str(a.get("status") or ""),
+        }
+
+    def _byg(graense: int) -> dict[str, Any]:
+        return {
+            "mandate": raa_mandat[:_DURABEL_MANDATE],
+            "mandate_truncated": bool(ev.get("mandate_truncated")) or len(raa_mandat) > _DURABEL_MANDATE,
+            "provider": str(ev.get("provider") or ""),
+            "model": str(ev.get("model") or ""),
+            "delivery_text": str(ev.get("delivery_text") or "")[:graense],
+            "changed_files": [str(f) for f in (ev.get("changed_files") or [])],
+            "changed_files_truncated": bool(ev.get("changed_files_truncated")),
+            "files_measured": bool(ev.get("files_measured")),
+            "test_results": [t for t in (ev.get("test_results") or []) if isinstance(t, dict)],
+            "unresolved_actions": [a for a in (ev.get("unresolved_actions") or []) if isinstance(a, dict)],
+            "read_evidence": [_kilde(a, graense) for a in (ev.get("read_evidence") or [])
+                              if isinstance(a, dict)],
+            "test_excerpts": [_kilde(a, graense) for a in (ev.get("test_excerpts") or [])
+                              if isinstance(a, dict)],
+            "stream_parsed": bool(ev.get("stream_parsed")),
+        }
+
+    # Kilderne er det der gør en read-only analyse beviselig, så de bevares
+    # først; bliver helheden for stor, klippes uddragene ned trinvist.
+    for graense in (_DURABEL_EXCERPT, 200, 0):
+        kandidat = _byg(graense)
+        if len(_json.dumps(kandidat, ensure_ascii=False, default=str)) <= _DURABEL_TOTAL:
+            return {**kandidat, "truncated": graense != _DURABEL_EXCERPT}
+    return {**_byg(0), "truncated": True}
+
+
 def delivery_verdict_for_cli_run(
     *,
     mandate: str,
@@ -460,4 +522,8 @@ def delivery_verdict_for_cli_run(
         stream_parsed=stream_parsed,
         root=root,
     )
-    return judge_delivery(evidens)
+    dom = judge_delivery(evidens)
+    # (6/12-2026) Dommen alene kan ikke efterprøves. Grundlaget følger med ud,
+    # så en `unverifiable` kan revideres og et `solved` kan forsvares bagefter.
+    dom["evidence"] = durabel_evidens(evidens)
+    return dom

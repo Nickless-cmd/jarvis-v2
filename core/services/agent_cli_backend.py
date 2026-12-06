@@ -1459,6 +1459,11 @@ def run_task_cli(*, agent: dict[str, Any], prompt: str, run_id: str,
                 result["delivery_action"] = str(_dom.get("action") or "investigate")
                 if _dom.get("reason"):
                     result["delivery_reason"] = str(_dom["reason"])[:200]
+                # (6/12-2026) Grundlaget dommen byggede på følger med dommen.
+                # Uden det kan en dom hverken efterprøves eller revideres
+                # bagefter — se `durabel_evidens`.
+                if isinstance(_dom.get("evidence"), dict):
+                    result["delivery_evidence"] = _dom["evidence"]
             except Exception:
                 logger.warning(
                     "leverance-dommeren fejlede for run %s — dommen er ikke afgivet",

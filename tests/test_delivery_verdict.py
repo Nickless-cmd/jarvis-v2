@@ -419,3 +419,67 @@ def test_laest_kilde_naar_frem_til_evidensblokken():
     assert "Læste kilder" in blok
     assert "SOLVED = 'solved'" in blok
     assert "agentens påstand" in blok
+
+
+def test_domsgrundlaget_bevarer_kildens_indhold():
+    """En dom skal kunne efterprøves bagefter — grundlaget må ikke kun leve i prompten."""
+    import core.services.delivery_verdict as dv
+
+    ev = dv.gather_delivery_evidence(
+        mandate="læs filen",
+        provider="claude-cli",
+        model="sonnet",
+        delivery_text="jeg læste den",
+        read_evidence=[{"tool": "Read", "path": "core/x.py",
+                        "excerpt": "SOLVED = 'solved'", "status": "measured"}],
+        stream_parsed=True,
+    )
+    bevaret = dv.durabel_evidens(ev)
+    assert bevaret["read_evidence"][0]["path"] == "core/x.py"
+    assert bevaret["read_evidence"][0]["tool"] == "Read"
+    assert "SOLVED" in bevaret["read_evidence"][0]["excerpt"]
+    assert bevaret["truncated"] is False
+    assert bevaret["stream_parsed"] is True
+
+
+def test_et_stort_grundlag_klippes_og_siger_det():
+    """Klippes grundlaget, skal det sige det selv — ellers ser det komplet ud."""
+    import core.services.delivery_verdict as dv
+
+    ev = dv.gather_delivery_evidence(
+        mandate="x" * 30000,
+        provider="p",
+        model="m",
+        delivery_text="y" * 20000,
+        read_evidence=[{"tool": "Read", "path": f"f{i}.py", "excerpt": "z" * 5000}
+                       for i in range(6)],
+        stream_parsed=True,
+    )
+    bevaret = dv.durabel_evidens(ev)
+    assert bevaret["truncated"] is True
+    assert bevaret["mandate_truncated"] is True
+    # Kilderne bevares først: deres stier skal stadig stå der, ellers kan
+    # analysen ikke efterprøves selv om grundlaget er klippet.
+    assert [k["path"] for k in bevaret["read_evidence"]][:2] == ["f0.py", "f1.py"]
+    assert len(json.dumps(bevaret, ensure_ascii=False)) <= dv._DURABEL_TOTAL + 500
+
+
+def test_dommen_baerer_sit_grundlag_ud(monkeypatch):
+    """Uden `evidence` i returværdien kan grundlaget ikke gemmes nogen steder."""
+    import core.services.delivery_verdict as dv
+
+    monkeypatch.setattr(dv, "judge_delivery",
+                        lambda ev: {"verdict": "solved", "action": "integrate", "reason": ""})
+    dom = dv.delivery_verdict_for_cli_run(
+        mandate="gør det", provider="claude-cli", model="sonnet", delivery_text="gjort",
+    )
+    assert dom["verdict"] == "solved"
+    assert isinstance(dom.get("evidence"), dict)
+    assert dom["evidence"]["provider"] == "claude-cli"
+
+
+def test_domsgrundlaget_er_et_tilladt_artefaktnavn():
+    """Uden navnet i ALLOWED_NAMES kaster write_artifact, og filen bliver aldrig skrevet."""
+    from core.runtime import db_agent_artifacts as art
+
+    assert "delivery_evidence.json" in art.ALLOWED_NAMES

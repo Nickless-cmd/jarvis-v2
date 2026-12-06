@@ -27,7 +27,7 @@ logger = logging.getLogger(__name__)
 
 ALLOWED_NAMES = frozenset({"assignment.json", "events.jsonl", "stdout.log", "stderr.log",
                            "result.json", "final.txt", "diff.patch", "changes.json",
-                           "worktree.bundle"})
+                           "worktree.bundle", "delivery_evidence.json"})
 #: Fuldt agentoutput maa bruge 2 GiB pr. run som standard (§12.3).
 MAX_RUN_BYTES = 2 * 1024 ** 3
 _ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.\-]{0,127}$")
@@ -245,6 +245,24 @@ def write_terminal_artifacts(*, agent_id: str, assignment_id: str, owner_user_id
             "error_code": error_code, "error_phase": error_phase,
             "has_final_text": bool(reply), "worktree": worktree}, ensure_ascii=False, indent=2),
             **common)
+        # (6/12-2026) Dommen og dens grundlag skal kunne efterprøves bagefter.
+        # `output_payload_json` bar dommen, men ikke det dommeren så — uden
+        # grundlaget er dommen en konklusion uden bevis. Redaktionen sker FØR
+        # skrivningen: en nægtet redaktion må ikke ende som en fil med
+        # hemmeligheder i, så fejlen her giver ingen fil, kun en advarsel.
+        try:
+            row = conn.execute("SELECT output_payload_json FROM agent_runs WHERE run_id=?",
+                               (run_id,)).fetchone()
+            payload = json.loads((row["output_payload_json"] if row else "") or "{}")
+            grundlag = payload.get("delivery_evidence") if isinstance(payload, dict) else None
+            if isinstance(grundlag, dict):
+                from core.services.secret_redaction import redact
+                write_artifact(
+                    name="delivery_evidence.json",
+                    data=redact(json.dumps(grundlag, ensure_ascii=False, indent=2, default=str)),
+                    **common)
+        except Exception:
+            logger.warning("domsgrundlaget kunne ikke gemmes for %s", run_id, exc_info=True)
         # 27/10-2026: FILEN ER LEVERANCEN — og raekken skal baere den fra det
         # oejeblik svaret opstaar.
         #

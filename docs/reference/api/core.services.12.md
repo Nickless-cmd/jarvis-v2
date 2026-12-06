@@ -405,20 +405,20 @@ _Kvote for de to dispatch-CLI'er — målt, aldrig gættet._
 | function | `_claude_credentials_token` | `()` | Claude Codes egen credentials-fil — den kilde CLI'en selv bruger. | [src](../../../core/services/dispatch_quota.py#L243) |
 | function | `_probe_claude_usage` | `(token)` | Ét kald mod usage-endpointet. Returnerer (status, detail, data). | [src](../../../core/services/dispatch_quota.py#L276) |
 | function | `_load_claude_quota` | `()` | Kvote for Claude, målt med første LEVENDE token. | [src](../../../core/services/dispatch_quota.py#L325) |
-| function | `claude_quota` | `()` | 5-timers og ugentlig kvote for Claude. Cachet i 60 s. | [src](../../../core/services/dispatch_quota.py#L381) |
-| function | `_codex_usage_limit_reset` | `(tail)` | Epoch for «try again at …» naar den seneste rollout doede paa usage limit. | [src](../../../core/services/dispatch_quota.py#L398) |
-| function | `_recent_rollouts` | `(limit=…)` | De `limit` nyeste rollout-filer, nyeste foerst. | [src](../../../core/services/dispatch_quota.py#L431) |
-| function | `_rate_limits_in` | `(tail)` | — | [src](../../../core/services/dispatch_quota.py#L446) |
-| function | `_tail_text` | `(path, limit=…)` | Rollout-filer kan være store; rate_limits står i den nyeste hale. | [src](../../../core/services/dispatch_quota.py#L460) |
-| function | `_find_key` | `(node, key)` | Event-strukturen er pakket ind; vi leder efter nøglen, ikke efter en sti. | [src](../../../core/services/dispatch_quota.py#L469) |
-| function | `_load_codex_quota` | `()` | — | [src](../../../core/services/dispatch_quota.py#L487) |
-| function | `codex_quota` | `()` | 5-timers (300 min) og ugentlig (10080 min) kvote for Codex. | [src](../../../core/services/dispatch_quota.py#L589) |
-| function | `agy_quota` | `()` | Antigravity CLI'ens kvote, læst fra ``agy usage`` (se ``dispatch_quota_agy``). | [src](../../../core/services/dispatch_quota.py#L594) |
-| function | `_reading_for` | `(backend)` | — | [src](../../../core/services/dispatch_quota.py#L601) |
-| function | `_windows` | `(reading)` | (label, pct, resets_at) for BEGGE vinduer — det korteste først. | [src](../../../core/services/dispatch_quota.py#L611) |
-| function | `_format_windows` | `(windows, *, peak_label, peak_pct, peak_reset)` | Én linje der nævner begge vinduer, med det højeste som det bærende. | [src](../../../core/services/dispatch_quota.py#L642) |
-| function | `quota_preflight` | `(backend)` | Skal denne dispatch startes? Svar FØR worktreet oprettes. | [src](../../../core/services/dispatch_quota.py#L659) |
-| function | `quota_advisory` | `(backend)` | Kvoten til VISNING ved en bestilling — uanset om den blokerer. | [src](../../../core/services/dispatch_quota.py#L745) |
+| function | `claude_quota` | `()` | 5-timers og ugentlig kvote for Claude. Cachet i 60 s PR. credential. | [src](../../../core/services/dispatch_quota.py#L381) |
+| function | `_codex_usage_limit_reset` | `(tail)` | Epoch for «try again at …» naar den seneste rollout doede paa usage limit. | [src](../../../core/services/dispatch_quota.py#L415) |
+| function | `_recent_rollouts` | `(limit=…)` | De `limit` nyeste rollout-filer, nyeste foerst. | [src](../../../core/services/dispatch_quota.py#L448) |
+| function | `_rate_limits_in` | `(tail)` | — | [src](../../../core/services/dispatch_quota.py#L463) |
+| function | `_tail_text` | `(path, limit=…)` | Rollout-filer kan være store; rate_limits står i den nyeste hale. | [src](../../../core/services/dispatch_quota.py#L477) |
+| function | `_find_key` | `(node, key)` | Event-strukturen er pakket ind; vi leder efter nøglen, ikke efter en sti. | [src](../../../core/services/dispatch_quota.py#L486) |
+| function | `_load_codex_quota` | `()` | — | [src](../../../core/services/dispatch_quota.py#L504) |
+| function | `codex_quota` | `()` | 5-timers (300 min) og ugentlig (10080 min) kvote for Codex. | [src](../../../core/services/dispatch_quota.py#L606) |
+| function | `agy_quota` | `()` | Antigravity CLI'ens kvote, læst fra ``agy usage`` (se ``dispatch_quota_agy``). | [src](../../../core/services/dispatch_quota.py#L611) |
+| function | `_reading_for` | `(backend)` | — | [src](../../../core/services/dispatch_quota.py#L618) |
+| function | `_windows` | `(reading)` | (label, pct, resets_at) for BEGGE vinduer — det korteste først. | [src](../../../core/services/dispatch_quota.py#L628) |
+| function | `_format_windows` | `(windows, *, peak_label, peak_pct, peak_reset)` | Én linje der nævner begge vinduer, med det højeste som det bærende. | [src](../../../core/services/dispatch_quota.py#L659) |
+| function | `quota_preflight` | `(backend)` | Skal denne dispatch startes? Svar FØR worktreet oprettes. | [src](../../../core/services/dispatch_quota.py#L676) |
+| function | `quota_advisory` | `(backend)` | Kvoten til VISNING ved en bestilling — uanset om den blokerer. | [src](../../../core/services/dispatch_quota.py#L762) |
 
 ## `core/services/dispatch_quota_agy.py`
 _Kvote for Antigravity CLI (``agy``) — læst fra CLI'ens egen ``agy usage``._

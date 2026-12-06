@@ -202,3 +202,50 @@ def test_env_filen_laeses_som_sidste_kilde(kilder):
     _skriv_env_fil(env_file, "sk-ant-oat01-fra-fil")
 
     assert dq._claude_token() == ("sk-ant-oat01-fra-fil", "env_file")
+
+
+def test_roteret_token_arver_ikke_doedsdommen_fra_cachen(kilder, monkeypatch):
+    """Cachen skal være bundet til credential-generationen, ikke til backend.
+
+    MÅLT 6/12-2026: efter et 401 blev ``hard_block=True`` lagt i
+    ``_CACHE["claude"]``. Et roteret, levende token fik den dom serveret i op
+    til ``CACHE_TTL_SECONDS`` — uden ét HTTP-kald — så preflighten blokerede en
+    backend der virkede, fordi cachen talte om et token der ikke længere var i
+    brug. ``_DEAD_TOKENS`` var allerede fingerprint-baseret og ramte derfor
+    ikke det nye token; det var udelukkende cache-nøglen der var for grov.
+    """
+    env_file, cred_file = kilder
+    _skriv_credentials(cred_file, "sk-ant-oat01-doedt", (time.time() + 3600) * 1000)
+
+    kaldt: list[str] = []
+
+    def fake_urlopen(request, timeout=None):
+        auth = request.headers.get("Authorization", "")
+        kaldt.append(auth)
+        if "doedt" in auth:
+            raise _http_401("OAuth access token has been revoked.")
+        return _Resp({
+            "five_hour": {"utilization": 5.0},
+            "seven_day": {"utilization": 40.0},
+        })
+
+    monkeypatch.setattr("urllib.request.urlopen", fake_urlopen)
+
+    foerste = dq.claude_quota()
+    assert foerste.ok is False, "et dødt token skal give en blokerende dom"
+    assert foerste.hard_block is True
+    kald_efter_doedt = len(kaldt)
+
+    # Rotér kilden til et levende token — bevidst UDEN reset_cache().
+    _skriv_credentials(cred_file, "sk-ant-oat01-levende", (time.time() + 3600) * 1000)
+
+    anden = dq.claude_quota()
+
+    assert anden.ok is True, (
+        "et roteret levende token må ikke arve den døde dom fra cachen"
+    )
+    assert anden.cached is False
+    assert anden.get("token_source") == "credentials_file"
+    assert len(kaldt) > kald_efter_doedt, (
+        "det nye token skal være PRØVET, ikke dømt på det gamles svar"
+    )

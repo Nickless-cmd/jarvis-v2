@@ -379,8 +379,25 @@ def _load_claude_quota() -> QuotaReading:
 
 
 def claude_quota() -> QuotaReading:
-    """5-timers og ugentlig kvote for Claude. Cachet i 60 s."""
-    return _cached("claude", _load_claude_quota)
+    """5-timers og ugentlig kvote for Claude. Cachet i 60 s PR. credential.
+
+    MÅLT 6/12-2026: cachen var keyed på backend alene. Et token der blev målt
+    dødt lagde sin ``hard_block`` i ``_CACHE["claude"]``, og et roteret,
+    levende token fik den dom serveret i op til ``CACHE_TTL_SECONDS`` —
+    preflighten blokerede altså en backend der virkede, fordi cachen talte om
+    et token der ikke længere var i brug. Målt: efter rotation svarede kaldet
+    ``hard_block=True, cached=True`` uden ét HTTP-kald.
+
+    ``_DEAD_TOKENS`` var allerede fingerprint-baseret og ramte derfor ikke det
+    nye token; det var udelukkende cache-nøglen der var for grov. Nøglen bærer
+    nu credential-identiteten, så en rotation giver et koldt hit i stedet for
+    en genbrugt dom om et token der er skiftet.
+    """
+    token, _source = _claude_token()
+    return _cached(
+        f"claude:{_fingerprint(token) if token else 'ingen-levende'}",
+        _load_claude_quota,
+    )
 
 
 # ── Codex ───────────────────────────────────────────────────────────────────

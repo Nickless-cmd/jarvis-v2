@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 11301/20491 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 11307/20497 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -28,7 +28,7 @@ Generated from source. 11301/20491 functions/methods documented (55%). The list 
 | `core.memory` | 55 | 142 | 38% |
 | `core.plugins` | 6 | 9 | 66% |
 | `core.runtime` | 956 | 1688 | 56% |
-| `core.services` | 7616 | 13960 | 54% |
+| `core.services` | 7622 | 13966 | 54% |
 | `core.services.decision_triggers` | 3 | 6 | 50% |
 | `core.services.nexus_events` | 43 | 88 | 48% |
 | `core.services.prompt_sections` | 156 | 241 | 64% |
@@ -786,8 +786,8 @@ Generated from source. 11301/20491 functions/methods documented (55%). The list 
 - `core/services/agent_bridge.py` :: `idempotency_class` (L64)
 - `core/services/agent_bridge.py` :: `run_is_halted` (L351)
 - `core/services/agent_cli_agy.py` :: `bwrap_executable` (L71)
-- `core/services/agent_cli_backend.py` :: `is_cli_provider` (L93)
-- `core/services/agent_cli_backend.py` :: `resolve_executable` (L123)
+- `core/services/agent_cli_backend.py` :: `is_cli_provider` (L268)
+- `core/services/agent_cli_backend.py` :: `resolve_executable` (L298)
 - `core/services/agent_contract_bridge.py` :: `resolve_owner_and_session` (L18)
 - `core/services/agent_contract_projection.py` :: `close` (L621)
 - `core/services/agent_contract_projection.py` :: `followup` (L596)
@@ -864,11 +864,11 @@ Generated from source. 11301/20491 functions/methods documented (55%). The list 
 - `core/services/agent_worktrees.py` :: `quota_status` (L140)
 - `core/services/agent_worktrees.py` :: `worktree_root` (L90)
 - `core/services/agent_worktrees.py` :: `writes_allowed` (L316)
-- `core/services/agentic_checkpoints.py` :: `checkpoint_prompt_section` (L420)
-- `core/services/agentic_checkpoints.py` :: `clear_run` (L125)
-- `core/services/agentic_checkpoints.py` :: `clear_session` (L407)
+- `core/services/agentic_checkpoints.py` :: `checkpoint_prompt_section` (L508)
+- `core/services/agentic_checkpoints.py` :: `clear_run` (L132)
+- `core/services/agentic_checkpoints.py` :: `clear_session` (L495)
 - `core/services/agentic_checkpoints.py` :: `compact_exchange` (L69)
-- `core/services/agentic_checkpoints.py` :: `latest_for_session` (L114)
+- `core/services/agentic_checkpoints.py` :: `latest_for_session` (L121)
 - `core/services/agentic_checkpoints.py` :: `save_checkpoint` (L79)
 - `core/services/agentic_execution.py` :: `CancellationProbe.check_before_effect` (L99)
 - `core/services/agentic_execution.py` :: `CancellationProbe.check_between_rounds` (L100)

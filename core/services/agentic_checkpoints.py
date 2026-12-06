@@ -88,6 +88,7 @@ def save_checkpoint(
     exchanges: list[Any],
     partial_text: str = "",
     exit_reason: str = "",
+    evidence: dict[str, Any] | None = None,
 ) -> None:
     if not run_id:
         return
@@ -105,6 +106,12 @@ def save_checkpoint(
         "partial_text": str(partial_text or "")[:_TEXT_LIMIT],
         "exit_reason": str(exit_reason or "")[:200],
         "exchanges": [compact_exchange(ex) for ex in list(exchanges)[-_MAX_EXCHANGES:]],
+        # (6/12-2026) ``evidence`` er de MÅLTE fakta om arbejdet — ændrede
+        # filer, testresultater, handlinger uden afklaret udfald. Den ligger
+        # ved siden af ``partial_text`` og ikke i den, fordi agentens egen
+        # fortælling ikke er bevis: et run der påstår at det kørte testene
+        # grønne er ikke det samme som et run hvor testene faktisk kørte.
+        "evidence": dict(evidence or {}),
         "started_at": str(existing.get("started_at") or now),
         "updated_at": now,
     }
@@ -382,6 +389,87 @@ def cli_checkpoint_recovery(assignment_id: str, *, provider: str = "") -> dict[s
     }
 
 
+def save_cli_work_checkpoint(
+    *,
+    run_id: str,
+    session_id: str,
+    assignment_id: str,
+    provider: str,
+    model: str,
+    mandate: str,
+    abort_reason: str,
+    changed_files: list[str] | None = None,
+    test_results: list[dict[str, Any]] | None = None,
+    unresolved_actions: list[dict[str, Any]] | None = None,
+    files_measured: bool = False,
+    stream_parsed: bool = False,
+    root: str = "",
+) -> bool:
+    """Skriv det durable spor for et CLI-run der blev afbrudt.
+
+    Læsesiden (``cli_checkpoint_recovery``) har kunnet finde et checkpoint
+    siden 6/12-2026, men der fandtes ingen skriveside for CLI-ruten: kun de
+    synlige agentic-runs kaldte ``save_checkpoint``. Et ``insufficient``
+    genoptag endte derfor i ``no_checkpoint`` og et stop — ærligt, men uden
+    noget at fortsætte fra.
+
+    Indholdet er de MÅLTE fakta, ikke agentens fortælling. Et run der påstår
+    at det kørte testene grønne er ikke det samme som et run hvor testene
+    faktisk kørte, og et checkpoint der kun bærer den første slags gør næste
+    run arveligt overtroisk. Derfor:
+
+    ``mandate``          den oprindelige opgave, ordret — kravet er ikke
+                         verificeret opfyldt, og checkpointet må ikke antyde
+                         at det er
+    ``changed_files``    målt med git i worktreen; ``files_measured`` siger om
+                         målingen overhovedet kunne laves
+    ``test_results``     udledt af værktøjskald i strømmen, med deres udfald
+    ``unresolved_actions`` kald der aldrig fik et resultat — de er hverken
+                         succes eller fiasko, og næste run skal se dem
+
+    Returnerer ``False`` når der ikke kan skrives en brugbar post (tomt
+    ``run_id`` eller tom ``session_id``). En tom identitet er ikke en
+    binding, og et checkpoint uden ``session_id`` kan læsesiden ikke finde.
+    """
+    if not str(run_id or "").strip() or not str(session_id or "").strip():
+        return False
+    evidence = {
+        "assignment_id": str(assignment_id or ""),
+        "abort_reason": str(abort_reason or "")[:200],
+        "changed_files": [str(f)[:300] for f in list(changed_files or [])][:60],
+        "test_results": [
+            {
+                "command": str(t.get("command") or "")[:300],
+                "outcome": str(t.get("outcome") or "unknown")[:40],
+            }
+            for t in list(test_results or [])[:20] if isinstance(t, dict)
+        ],
+        "unresolved_actions": [
+            {
+                "tool": str(u.get("tool") or "tool")[:120],
+                "id": str(u.get("id") or "")[:120],
+            }
+            for u in list(unresolved_actions or [])[:20] if isinstance(u, dict)
+        ],
+        "files_measured": bool(files_measured),
+        "stream_parsed": bool(stream_parsed),
+        "root": str(root or "")[:300],
+    }
+    save_checkpoint(
+        run_id=run_id,
+        session_id=session_id,
+        user_message=mandate,
+        provider=provider,
+        model=model,
+        round_index=0,
+        phase="aborted",
+        exchanges=[],
+        exit_reason=abort_reason,
+        evidence=evidence,
+    )
+    return True
+
+
 def clear_cli_session(run_id: str, *, lease: str = "") -> None:
     """Fjern bindingen når runnet er afsluttet og ikke længere kan genoptages.
 
@@ -431,6 +519,32 @@ def checkpoint_prompt_section(session_id: str | None) -> str | None:
         f"- round: {rec.get('round_index')} phase={rec.get('phase')}",
         f"- original opgave: {rec.get('user_message')}",
     ]
+    # (6/12-2026) De MÅLTE fakta kommer før agentens egen tekst. Rækkefølgen er
+    # ikke kosmetisk: læses fortællingen først, arver den næste run dens
+    # påstande som om de var verificeret. Felterne er målt af ruten (git i
+    # worktreen, tool-resultater i strømmen) — ikke skrevet af agenten.
+    ev = rec.get("evidence")
+    if isinstance(ev, dict) and ev:
+        if ev.get("abort_reason"):
+            parts.append(f"- afbrudt fordi: {ev.get('abort_reason')}")
+        filer = [str(f) for f in list(ev.get("changed_files") or [])][:20]
+        if filer:
+            parts.append(f"- ændrede filer (målt): {', '.join(filer)}")
+        elif ev.get("files_measured"):
+            parts.append("- ændrede filer (målt): ingen")
+        else:
+            parts.append("- ændrede filer: ikke målt")
+        tests = [t for t in list(ev.get("test_results") or []) if isinstance(t, dict)]
+        for t in tests[:5]:
+            parts.append(
+                f"- test (målt): {str(t.get('command') or '')[:120]} → {t.get('outcome')}"
+            )
+        uafklaret = [u for u in list(ev.get("unresolved_actions") or []) if isinstance(u, dict)]
+        if uafklaret:
+            navne = ", ".join(str(u.get("tool") or "tool") for u in uafklaret[:8])
+            parts.append(f"- handlinger uden afklaret udfald: {navne}")
+        if ev.get("stream_parsed") is False:
+            parts.append("- værktøjsspor: kunne ikke læses (ikke målt, ikke tomt)")
     if calls:
         parts.append(f"- sidste tools: {', '.join(calls[:8])}")
     if results:

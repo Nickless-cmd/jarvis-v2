@@ -77,6 +77,181 @@ def _cli_failure(provider: str, returncode: int, stdout: str, stderr: str) -> Cl
     return CliBackendError(f"{provider} sluttede med {returncode}: {detail}")
 
 
+def _changed_files(root: str, *, writes: bool) -> tuple[list[str], bool]:
+    """Mål worktreens ændrede filer. Returnerer ``(filer, målt)``.
+
+    ``målt=False`` betyder «kunne ikke måles» — ikke «ingen ændringer». Et
+    læsende run (``writes=False``) har intet worktree at måle i, og en git-fejl
+    er heller ikke et nul. Forskellen skal bæres ud, ellers læses en umålt
+    tilstand som et rent træ.
+    """
+    if not writes or not str(root or "").strip():
+        return [], False
+    try:
+        res = subprocess.run(
+            # ``core.quotePath=false`` er ikke kosmetik: uden den quoter git
+            # filnavne med ikke-ASCII tegn som octal-escapes, så «ændret.py»
+            # blev gemt som «"\303\246ndret.py"». Checkpointet ville da pege på
+            # en sti der ikke findes, og næste run kunne ikke bruge det.
+            # Filnavne med indlejrede newlines kan linjeformatet ikke bære —
+            # det er en kendt grænse, ikke en påstand om fuld dækning.
+            ["git", "-c", "core.quotePath=false", "status", "--porcelain"],
+            cwd=str(root), capture_output=True, text=True, timeout=5,
+        )
+    except Exception:  # git findes ikke, stien er væk, eller den hænger
+        logger.debug("kunne ikke maale worktreets aendrede filer", exc_info=True)
+        return [], False
+    if res.returncode != 0:
+        return [], False
+    filer: list[str] = []
+    for linje in res.stdout.splitlines():
+        if len(linje) < 4:
+            continue
+        filer.append(linje[3:].strip())
+    return filer, True
+
+
+# Kommandoer der ER en testkørsel. Listen er bevidst snæver: et forkert match
+# gør et checkpoint der påstår at testene blev kørt, hvilket er præcis den
+# form for arvelig overtro posten skal forhindre.
+_TEST_KOMANDO_MARKOER = (
+    "pytest", "py.test", "unittest", "npm test", "npm run test", "yarn test",
+    "pnpm test", "cargo test", "go test", "tox", "nox", "make test",
+)
+
+
+def _test_udfald(
+    uses: list[dict[str, Any]], results: list[dict[str, Any]]
+) -> list[dict[str, Any]]:
+    """Udled testkald og deres udfald fra strømmens værktøjsspor.
+
+    Udfaldet kommer fra resultatets ``is_error`` — adapterens dom. Er den
+    ``None``, er udfaldet ``unknown`` og ikke ``ok``: manglende evidens er
+    hverken succes eller fiasko.
+    """
+    svar = {str(r.get("tool_use_id") or ""): r for r in results if isinstance(r, dict)}
+    fundet: list[dict[str, Any]] = []
+    for kall in uses:
+        if not isinstance(kall, dict):
+            continue
+        ind = kall.get("input")
+        kommando = str((ind or {}).get("command") or "") if isinstance(ind, dict) else ""
+        if not kommando:
+            continue
+        lav = kommando.lower()
+        if not any(m in lav for m in _TEST_KOMANDO_MARKOER):
+            continue
+        r = svar.get(str(kall.get("id") or ""))
+        if r is None:
+            udfald = "unknown"
+        elif r.get("is_error") is True:
+            udfald = "error"
+        elif r.get("is_error") is False:
+            udfald = "ok"
+        else:
+            udfald = "unknown"
+        fundet.append({"command": kommando, "outcome": udfald})
+    return fundet
+
+
+def _uafklarede_handlinger(
+    uses: list[dict[str, Any]], results: list[dict[str, Any]]
+) -> list[dict[str, Any]]:
+    """Kald der aldrig fik et resultat — hverken succes eller fiasko."""
+    besvaret = {str(r.get("tool_use_id") or "") for r in results if isinstance(r, dict)}
+    return [
+        {"tool": str(k.get("name") or "tool"), "id": str(k.get("id") or "")}
+        for k in uses
+        if isinstance(k, dict) and str(k.get("id") or "") not in besvaret
+    ]
+
+
+def _spor_fra_stdout(
+    provider: str, stdout: str
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]], bool]:
+    """Værktøjssporet fra en (muligvis afbrudt) strøm. Kaster aldrig.
+
+    ``parsed=False`` er et ærligt «kunne ikke læses»: et afbrudt run har ofte
+    en halv linje for enden, og en parser der kaster ville ellers gøre
+    checkpointet umuligt netop når det er nødvendigt.
+    """
+    try:
+        if provider == "codex-cli":
+            items = _codex_tool_items(stdout)
+            if items is None:
+                return [], [], False
+            return list(items[0]), list(items[1]), True
+        if provider == "claude-cli":
+            parsed = _claude_parse(stdout)
+            return list(parsed["tool_uses"]), list(parsed["tool_results"]), True
+        from core.services.agent_cli_agy import parse_stream
+
+        parsed = parse_stream(stdout, conversation_hint="")
+        return list(parsed["tool_uses"]), list(parsed["tool_results"]), True
+    except Exception:  # halv strøm, ukendt format, eller parser-fejl
+        logger.debug("kunne ikke laese vaerktoejssporet fra en afbrudt stroem", exc_info=True)
+        return [], [], False
+
+
+def _skriv_abort_checkpoint(
+    *,
+    provider: str,
+    run_id: str,
+    assignment_id: str,
+    model: str,
+    mandate: str,
+    root: str,
+    writes: bool,
+    stdout: str,
+    session_id: str,
+    grund: str,
+) -> None:
+    """Gem det durable spor for et run der afbrydes.
+
+    Kaldes i de grene hvor runnet IKKE bliver færdigt — afbrydelse, tidsloft,
+    levende proces efter lukket rør, og fejlet exit. Det er præcis dér et
+    genoptag har brug for tilstanden, og det er dér den indtil 6/12-2026 ikke
+    blev skrevet: kun de synlige agentic-runs kaldte ``save_checkpoint``, så
+    CLI-rutens recovery-læseside altid svarede ``no_checkpoint``.
+
+    En fejl her må ikke erstatte den fejl der standsede runnet — men den må
+    heller ikke forsvinde. Derfor logges den på warning og ikke som debug.
+    """
+    try:
+        from core.services.agentic_checkpoints import save_cli_work_checkpoint
+
+        filer, filer_maalt = _changed_files(root, writes=writes)
+        uses, results, parsed = _spor_fra_stdout(provider, stdout)
+        skrevet = save_cli_work_checkpoint(
+            run_id=run_id,
+            session_id=session_id,
+            assignment_id=assignment_id,
+            provider=provider,
+            model=model,
+            mandate=mandate,
+            abort_reason=grund,
+            changed_files=filer,
+            test_results=_test_udfald(uses, results),
+            unresolved_actions=_uafklarede_handlinger(uses, results),
+            files_measured=filer_maalt,
+            stream_parsed=parsed,
+            root=root,
+        )
+        if not skrevet:
+            # Uden en native identitet findes der ingen kæde at genoptage fra.
+            # Det er en ægte begrænsning i recovery, ikke en detalje.
+            logger.warning(
+                "CLI-run %s blev afbrudt (%s) uden en session-identitet — "
+                "der blev derfor ikke skrevet et checkpoint der kan genoptages fra",
+                run_id, grund,
+            )
+    except Exception:
+        logger.warning(
+            "kunne ikke skrive arbejds-checkpoint for afbrudt CLI-run %s", run_id,
+            exc_info=True,
+        )
+
+
 def parse_preference(value: str) -> tuple[str, str] | None:
     """Returner en CLI-rute for de dokumenterede aliases, ellers ``None``."""
     raw = str(value or "").strip()
@@ -1012,11 +1187,33 @@ def run_task_cli(*, agent: dict[str, Any], prompt: str, run_id: str,
             cancelled=lambda: _cancelled(str(agent.get("agent_id") or "")),
         )
         stdout, stderr = str(strøm["stdout"]), str(strøm["stderr"])
+        # (6/12-2026) Skrivesiden for arbejdscheckpointet. Læsesiden
+        # (``cli_checkpoint_recovery``) har kunnet finde et durable spor siden
+        # tidligere i dag, men CLI-ruten skrev aldrig et — så et ``insufficient``
+        # genoptag endte i ``no_checkpoint`` og et stop. Sporet skrives her, i
+        # de grene hvor runnet IKKE bliver færdigt, fordi det er præcis dér et
+        # genoptag har brug for tilstanden.
+        def _abort(grund: str) -> None:
+            _skriv_abort_checkpoint(
+                provider=provider,
+                run_id=run_id,
+                assignment_id=assignment_id,
+                model=model,
+                mandate=prompt,
+                root=root,
+                writes=writes,
+                stdout=stdout,
+                session_id=str(strøm.get("session_id") or ""),
+                grund=grund,
+            )
+
         if strøm["cancelled"]:
+            _abort("cancelled")
             _stop(proc)
             proc.wait(timeout=10)
             raise CliBackendError("Task blev afbrudt")
         if strøm["timed_out"]:
+            _abort("timed_out")
             _stop(proc)
             proc.wait(timeout=10)
             raise CliBackendError(f"{provider} overskred tidsloftet")
@@ -1024,11 +1221,13 @@ def run_task_cli(*, agent: dict[str, Any], prompt: str, run_id: str,
             # (6/12-2026) Røret lukkede, men processen lever. Uden dette blev en
             # ``None``-returnkode tolket som en fejlet kørsel, og et run der
             # stadig skrev blev frigivet som afsluttet.
+            _abort("still_running")
             _stop(proc)
             raise CliBackendError(
                 f"{provider} lukkede sit stdout-roer men koerer stadig — runnet er ikke afsluttet"
             )
         if proc.returncode != 0:
+            _abort(f"exit_{proc.returncode}")
             raise _cli_failure(provider, proc.returncode, stdout, stderr)
         # (6/12-2026) Hver rute bærer sin EGEN native session-identitet ud, så
         # et afbrudt run kan genoptages i stedet for at starte forfra. Kilden er
@@ -1104,6 +1303,11 @@ def run_task_cli(*, agent: dict[str, Any], prompt: str, run_id: str,
                 )
             cli_tool_calls = None if codex_items is None else len(codex_items[0])
         if not text:
+            _skriv_abort_checkpoint(
+                provider=provider, run_id=run_id, assignment_id=assignment_id,
+                model=model, mandate=prompt, root=root, writes=writes,
+                stdout=stdout, session_id=session_id, grund="no_delivery",
+            )
             raise CliBackendError(f"{provider} returnerede ingen leverance")
         result = {
             "status": "completed", "text": text, "provider": provider, "model": model,

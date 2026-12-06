@@ -1026,3 +1026,113 @@ def test_ubevist_genoptag_genoptages_fra_checkpoint_naar_den_findes(monkeypatch,
     assert "den oprindelige opgave" in kommandoer[0]["prompt"]
     assert ud.get("recovered_from_checkpoint") == "run-rec-runde"
     assert "resumed_from_session" not in ud
+
+
+# ── niveau 6: skrivesiden — et afbrudt run efterlader et målt spor (6/12-2026) ─
+#
+# Læsesiden fandtes, men ingen skrev. Testen her går gennem en ÆGTE lokal
+# subprocess der dør med exit 3: rigtig Popen, rigtig strøm, rigtig exit-kode.
+# Den måler at sporet bagefter indeholder det der FAKTISK skete — ikke det
+# agenten påstod — og at et nyt run kan genoptage fra det.
+
+
+def test_afbrudt_subprocess_efterlader_et_maal_arbejdscheckpoint(tmp_path, monkeypatch):
+    """Afbrudt run → målt checkpoint → nyt run genoptager fra det."""
+    import subprocess
+
+    from core.services import agent_cli_backend as b
+    from core.services import cli_stream
+    from core.services.agent_cli_backend import _command as ægte_command
+
+    # Et rigtigt git-worktree med én ændret fil: målingen skal have noget at
+    # finde, ellers beviser testen kun at git kan svare «rent».
+    repo = tmp_path / "worktree"
+    repo.mkdir()
+    subprocess.run(["git", "init", "-q"], cwd=str(repo), check=True)
+    (repo / "ændret.py").write_text("x = 1\n", encoding="utf-8")
+
+    asg = f"asg-abort-{os.getpid()}-{time.monotonic_ns()}"
+    sid = f"th_abort_{os.getpid()}_{time.monotonic_ns()}"
+    mandat = "ret knækket i parseren og kør testene"
+
+    # Ægte subprocess: skriver sin native identitet på første linje og dør med 3.
+    døende = [
+        "/bin/sh", "-c",
+        f"echo '{{\"type\": \"thread.started\", \"thread_id\": \"{sid}\"}}'; exit 3",
+    ]
+    monkeypatch.setattr(b, "resolve_executable", lambda p: "/bin/true")
+    monkeypatch.setattr(b, "admission_reason", lambda p: "")
+    monkeypatch.setattr(b, "_assignment", lambda aid: {"assignment_id": asg})
+    monkeypatch.setattr(b, "_working_root", lambda agent, asg_: (str(repo), True))
+    monkeypatch.setattr(b, "_command", lambda *a, **k: døende)
+    out1 = tmp_path / "out1.txt"
+    out1.write_text("", encoding="utf-8")
+
+    def _mkstemp1(**k):
+        return os.open(str(out1), os.O_WRONLY), str(out1)
+
+    monkeypatch.setattr(b.tempfile, "mkstemp", _mkstemp1)
+
+    with pytest.raises(b.CliBackendError):
+        b.run_task_cli(
+            agent={"agent_id": "a1", "provider": "codex-cli", "model": "default",
+                   "tool_policy": "worktree-write"},
+            prompt=mandat, run_id=f"run-abort-{os.getpid()}",
+        )
+
+    post = cp.latest_for_session(sid)
+    assert post is not None, "det afbrudte run efterlod intet checkpoint"
+    ev = post.get("evidence") or {}
+    assert post["phase"] == "aborted"
+    assert ev.get("abort_reason") == "exit_3"
+    # Mandatet er bevaret ORDRET — kravet er ikke verificeret opfyldt, og
+    # checkpointet må ikke antyde at det er.
+    assert post["user_message"] == mandat
+    # Filerne er MÅLT i worktreen, ikke refereret fra agentens tekst.
+    assert ev.get("files_measured") is True
+    assert any("ændret.py" in f for f in ev.get("changed_files") or []), (
+        f"worktreens ændring blev ikke målt: {ev.get('changed_files')!r}"
+    )
+    # Strømmen kunne læses (thread.started), så sporet er målt — ikke tomt.
+    assert ev.get("stream_parsed") is True
+
+    # ── kørsel 2: nyt run_id, samme assignment → recovery fra sporet ─────────
+    kommandoer: list[str] = []
+
+    def _fang_command(provider, executable, model, root, prompt, **k):
+        kommandoer.append(prompt)
+        return ["/bin/true"]
+
+    out2 = tmp_path / "out2.txt"
+    out2.write_text("leverance", encoding="utf-8")
+
+    def _mkstemp2(**k):
+        return os.open(str(out2), os.O_WRONLY), str(out2)
+
+    monkeypatch.setattr(b, "_command", _fang_command)
+    monkeypatch.setattr(b.tempfile, "mkstemp", _mkstemp2)
+    monkeypatch.setattr(b, "_codex_tool_items", lambda s: ([], []))
+    monkeypatch.setattr(b, "_codex_terminal_failure", lambda s: None)
+    monkeypatch.setattr(b.subprocess, "Popen", lambda *a, **k: _FakeProc(_Pipe("")))
+    monkeypatch.setattr(
+        cli_stream, "stream_process",
+        lambda *a, **k: {"stdout": "", "stderr": "", "streamed": True, "timed_out": False,
+                         "cancelled": False, "session_id": "", "session_persisted": False},
+    )
+
+    ud = b.run_task_cli(
+        agent={"agent_id": "a1", "provider": "codex-cli", "model": "default",
+               "tool_policy": "worktree-write"},
+        prompt="p", run_id=f"run-efter-{os.getpid()}",
+    )
+    # Ingen native fortsættelse: leasen kunne ikke måles i testen.
+    assert kommandoer, "ruten byggede ingen kommando"
+    assert not kommandoer[0].startswith("p"), "prompten blev ikke udvidet med sporet"
+    # Men det målte spor er båret ind i opgaven.
+    assert "Seneste agentic checkpoint" in kommandoer[0]
+    assert mandat in kommandoer[0]
+    assert "ændrede filer (målt)" in kommandoer[0], (
+        f"de målte filer nåede ikke ind i genoptaget: {kommandoer[0][:400]!r}"
+    )
+    assert ud.get("recovered_from_checkpoint"), "genoptaget blev ikke båret ud i resultatet"
+

@@ -336,7 +336,9 @@ def _evidensblok(ev: dict[str, Any]) -> str:
         )
         for u in laeste:
             linjer.append(
-                f"  --- {u.get('tool')}: {u.get('path') or '(uden sti)'} ---"
+                f"  --- {u.get('tool')} [{u.get('operation') or 'read'}"
+                f"{'' if u.get('verified', True) else ', ikke målt som succes'}]: "
+                f"{u.get('path') or '(uden sti)'} ---"
             )
             linjer.append(str(u.get("excerpt") or "").strip())
 
@@ -572,6 +574,13 @@ def durabel_evidens(ev: dict[str, Any]) -> dict[str, Any]:
             "excerpt": tekst[:graense],
             "excerpt_truncated": len(tekst) > graense,
             "status": str(a.get("status") or ""),
+            # Native identitet og provenance bæres med, så evidensen kan
+            # efterprøves mod det værktøjskald den kom fra.
+            "id": str(a.get("id") or ""),
+            "operation": str(a.get("operation") or ""),
+            "provenance": str(a.get("provenance") or ""),
+            "verified": bool(a.get("verified")),
+            "line_range": a.get("line_range") if isinstance(a.get("line_range"), list) else None,
         }
 
     def _byg(graense: int) -> dict[str, Any]:

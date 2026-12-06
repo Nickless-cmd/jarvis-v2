@@ -176,8 +176,13 @@ def _test_udfald(
         kommando = str((ind or {}).get("command") or "") if isinstance(ind, dict) else ""
         if not kommando:
             continue
-        lav = kommando.lower()
-        if not any(m in lav for m in _TEST_KOMANDO_MARKOER):
+        # Semantisk, ikke substring: kun et shell-værktøj hvis kommando har en
+        # testkørsel som KOMMANDOSTART tæller. «echo pytest» er ingen test.
+        from core.services.agent_cli_evidence import classify_tool_call, command_runs_tests
+
+        if classify_tool_call(kall.get("name"), ind)["provenance"] != "shell_command":
+            continue
+        if not command_runs_tests(kommando):
             continue
         r = svar.get(str(kall.get("id") or ""))
         if r is None:
@@ -244,25 +249,27 @@ def _laes_evidens(
     værktøjets svar, ikke agentens gengivelse af det, og det er præcis den
     forskel dommen skal kunne se.
     """
+    from core.services.agent_cli_evidence import (
+        classify_tool_call,
+        tool_line_range,
+        tool_path,
+    )
+
     svar = {str(r.get("tool_use_id") or ""): r for r in results if isinstance(r, dict)}
     fundet: list[dict[str, Any]] = []
     for kall in uses:
         if not isinstance(kall, dict):
             continue
-        navn = str(kall.get("name") or "").lower()
         ind = kall.get("input")
         if not isinstance(ind, dict):
             ind = {}
-        kommando = str(ind.get("command") or "").strip()
-        navngivet_laeser = any(m in navn for m in _LAESE_VAERKTOEJER)
-        if not navngivet_laeser:
-            from core.services.agent_cli_evidence import command_reads_files
-
-            if not command_reads_files(kommando):
-                continue
-        sti = str(
-            ind.get("file_path") or ind.get("path") or ind.get("pattern") or kommando
-        ).strip()
+        # Klassifikationen er semantisk: eksakte native læsenavne, eller en
+        # parset shell-kommando. ``unknown``/``write``/``mixed``/``other`` er
+        # ALDRIG læse-evidens, og et run_command/command_execution er det ikke
+        # uden at kommandoen selv er en ren læsning eller en testkørsel.
+        klasse = classify_tool_call(kall.get("name"), ind)
+        if klasse["operation"] not in ("read", "search", "test"):
+            continue
         r = svar.get(str(kall.get("id") or ""))
         if r is None or r.get("is_error") is True:
             continue
@@ -271,10 +278,21 @@ def _laes_evidens(
             tekst = str(tekst or "")
         if not tekst.strip():
             continue
+        # ``verified`` er kun sand ved en MÅLT succes (is_error is False).
+        # ``None`` er uafgjort og forbliver det: indholdet bæres med, men må
+        # ikke give verificeret læse-evidens.
+        verificeret = r.get("is_error") is False
         fundet.append(
             {
                 "tool": str(kall.get("name") or "tool"),
-                "path": sti,
+                "id": str(kall.get("id") or ""),
+                "operation": klasse["operation"],
+                "provenance": klasse["provenance"],
+                "classified_by": klasse["classified_by"],
+                "status": "ok" if verificeret else "unmeasured",
+                "verified": verificeret,
+                "path": tool_path(ind),
+                "line_range": tool_line_range(ind),
                 "excerpt": tekst[:_LAESE_UDDRAG_CHARS],
                 "length": len(tekst),
             }

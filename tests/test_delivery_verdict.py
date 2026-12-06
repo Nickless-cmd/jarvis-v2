@@ -398,9 +398,12 @@ def test_laes_evidens_baerer_kildens_indhold_til_dommeren():
         {"tool_use_id": "t3", "is_error": True, "content": "no such file"},
     ]
     fundet = _laes_evidens(uses, results)
-    assert [f["path"] for f in fundet] == ["core/x.py"]
+    # pytest læser testresultatet og tæller (operation=test); den fejlede Read gør ikke.
+    assert [f["path"] for f in fundet] == ["core/x.py", "pytest -q"]
+    assert [f["operation"] for f in fundet] == ["read", "test"]
     assert "MANDATE_LIMIT" in fundet[0]["excerpt"]
     assert fundet[0]["tool"] == "Read"
+    assert fundet[0]["id"] == "t1" and fundet[0]["verified"] is True
 
 
 def test_claudes_navngivne_laesere_bevarer_den_eksisterende_kontrakt():
@@ -475,12 +478,19 @@ def test_laes_evidens_genkender_kendte_read_only_kommandoer(command):
 
 
 def test_laes_evidens_afviser_testkoersler_og_skrivende_kommandoer():
-    """Generiske shell-kald må kun tælle, når de er konservativt read-only."""
+    """Generiske shell-kald må kun tælle, når de er konservativt read-only.
+
+    ``pytest -q`` står bevidst IKKE her længere: en ren testkørsel læser et
+    testresultat og tæller som evidens med ``operation == "test"`` (se
+    ``tests/test_cli_read_evidence_chain.py``). Blandede/skrivende linjer og
+    ``echo pytest`` tæller stadig ikke.
+    """
     from core.services.agent_cli_backend import _laes_evidens
 
     kommandoer = [
         "echo TEST123",
-        "pytest -q",
+        "echo pytest -q",
+        "pytest -q > /tmp/ud.txt",
         "cat core/x.py > /tmp/kopi.py",
         "cat core/x.py | tee /tmp/kopi.py",
         "rm core/x.py",

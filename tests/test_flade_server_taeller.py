@@ -111,13 +111,14 @@ def _falsk_db(tmp_path, monkeypatch, raekker):
     con = sqlite3.connect(db)
     con.execute(
         "CREATE TABLE chat_messages (id INTEGER PRIMARY KEY, role TEXT, "
-        "content TEXT, content_json TEXT, created_at TEXT, encrypted INTEGER)"
+        "content TEXT, content_json TEXT, created_at TEXT, encrypted INTEGER, "
+        "workspace_name TEXT DEFAULT 'bjorn')"
     )
     nu = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     con.executemany(
-        "INSERT INTO chat_messages (role,content,content_json,created_at,encrypted) "
-        "VALUES (?,?,?,?,?)",
-        [(r[0], r[1], r[2], nu, r[3]) for r in raekker],
+        "INSERT INTO chat_messages (role,content,content_json,created_at,encrypted,workspace_name) "
+        "VALUES (?,?,?,?,?,?)",
+        [(r[0], r[1], r[2], nu, r[3], r[4] if len(r) > 4 else "bjorn") for r in raekker],
     )
     con.commit()
     con.close()
@@ -169,3 +170,31 @@ def test_daekning_ved_db_fejl_rejser_ikke(monkeypatch):
     d = taeller.daekning(dage=7)
     assert d["svar"] == 0
     assert "db nede" in d["fejl"]
+
+
+def test_daekning_afgraenser_til_aktuel_workspace(tmp_path, monkeypatch):
+    """Samtaler fra andre workspaces (og 'default'/'') må ikke indgå i tællingen."""
+    _falsk_db(tmp_path, monkeypatch, [
+        ("assistant", "```jarvis-ui\n{}\n```", None, 0, "bjorn"),
+        ("assistant", "ingen flade", None, 0, "michelle"),
+        ("assistant", "ingen flade", None, 0, "default"),
+        ("assistant", "ingen flade", None, 0, ""),
+    ])
+    d = taeller.daekning(dage=7)
+    assert d["svar"] == 1
+    assert d["med_flade"] == 1
+    assert d["andel"] == 100.0
+
+
+def test_daekning_tom_workspace_giver_nul_raekker(tmp_path, monkeypatch):
+    """Fail-closed: tom workspace-streng må ALDRIG give alle rækker eller ''-rækker."""
+    _falsk_db(tmp_path, monkeypatch, [
+        ("assistant", "```jarvis-ui\n{}\n```", None, 0, "bjorn"),
+        ("assistant", "```jarvis-ui\n{}\n```", None, 0, ""),
+    ])
+    monkeypatch.setattr(taeller, "aktuel_samtale_workspace", lambda: "")
+    d = taeller.daekning(dage=7)
+    assert d["svar"] == 0
+    assert d["med_flade"] == 0
+    assert d["pr_dag"] == {}
+    assert "fejl" not in d

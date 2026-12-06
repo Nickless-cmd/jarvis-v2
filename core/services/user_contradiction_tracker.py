@@ -53,6 +53,11 @@ def _has_negation(text: str) -> bool:
 
 def _fetch_recent_user_messages(*, hours: int = _SCAN_WINDOW_HOURS, limit: int = 50) -> list[dict]:
     """Fetch recent user (role='user') chat messages."""
+    from core.identity.samtale_scope import aktuel_samtale_workspace
+
+    ws = aktuel_samtale_workspace()
+    if not ws:
+        return []
     cutoff = (datetime.now(UTC) - timedelta(hours=hours)).isoformat()
     try:
         with connect() as c:
@@ -61,11 +66,12 @@ def _fetch_recent_user_messages(*, hours: int = _SCAN_WINDOW_HOURS, limit: int =
                 SELECT message_id, session_id, content, created_at
                 FROM chat_messages
                 WHERE role = 'user'
+                  AND workspace_name = ?
                   AND created_at >= ?
                 ORDER BY created_at DESC
                 LIMIT ?
                 """,
-                (cutoff, limit),
+                (ws, cutoff, limit),
             ).fetchall()
         return [dict(r) for r in rows]
     except Exception as exc:

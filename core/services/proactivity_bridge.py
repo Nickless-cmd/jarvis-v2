@@ -157,15 +157,20 @@ def _owner_presence(uid: str) -> tuple[bool, float]:
     last_seen = None
     try:
         from core.runtime.db import connect
-        with connect() as conn:
-            row = conn.execute(# LÆKKEN 26/9-2026 — se core/identity/samtale_scope.py.
-            "SELECT MAX(created_at) AS t FROM chat_messages "
-            "WHERE role='user' AND workspace_name = ?").fetchone()
-        ts = row["t"] if row else None
-        if ts:
-            last_seen = datetime.fromisoformat(str(ts).replace("Z", "+00:00"))
-            if last_seen.tzinfo is None:
-                last_seen = last_seen.replace(tzinfo=UTC)
+        ws = aktuel_samtale_workspace()
+        if ws:
+            with connect() as conn:
+                row = conn.execute(
+                    # LÆKKEN 26/9-2026 — se core/identity/samtale_scope.py.
+                    "SELECT MAX(created_at) AS t FROM chat_messages "
+                    "WHERE role='user' AND workspace_name = ?",
+                    (ws,),
+                ).fetchone()
+            ts = row["t"] if row else None
+            if ts:
+                last_seen = datetime.fromisoformat(str(ts).replace("Z", "+00:00"))
+                if last_seen.tzinfo is None:
+                    last_seen = last_seen.replace(tzinfo=UTC)
     except Exception:
         last_seen = None
     if last_seen is None:

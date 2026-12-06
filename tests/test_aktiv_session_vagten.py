@@ -59,6 +59,15 @@ TILLADTE: dict[str, str] = {
     # indholdsfri, redigerede driftsfejl må spejles til ejerens app-session.
     "core/services/routine_diagnostics.py":
         "den eneste routine-undtagelse: indholdsfri driftsfejl til ejerens app-session",
+    # Tilføjet 6/12-2026. IKKE en undtagelse fra vagtens formål: rutinen skriver
+    # sit eget resultat i rutinens EGEN session (`routine-*`), ikke i Bjørns
+    # aktive samtale. Målt 15/11-2026: ledger-vejen svarede «skrevet» for en ny
+    # session, men der kom ingen række i `chat_messages`, så fladen var tom —
+    # derfor skrives der ad den vej der beviseligt materialiserer rækken.
+    # Spærren her måler `append_chat_message` og kan ikke se hvilken session
+    # den rammer; derfor står filen her med sin begrundelse.
+    "core/services/routine_session.py":
+        "rutinens egen transcript-session — ikke Bjørns aktive samtale",
 }
 
 #: Fjernet 5/10-2026: `core/services/session_inbox.py` — «koeens udloeb:
@@ -122,10 +131,16 @@ def test_listen_er_ikke_raadnet():
 def test_de_fire_flyttede_gaar_gennem_vagten():
     """De fire fra vej B, navngivet. Et nyt `append_chat_message` i en af dem
     ville ikke blive fanget af spærren ovenfor hvis nogen samtidig føjede filen
-    til TILLADTE — så de nævnes her, hvor begrundelsen ikke kan skrives væk."""
+    til TILLADTE — så de nævnes her, hvor begrundelsen ikke kan skrives væk.
+
+    `autonomous_run_digest.py` er flyttet UD af denne liste 6/12-2026. Den går
+    ikke længere gennem `send_session_notification`, men til INDBOKKEN
+    (`registrer_kilde(kildetype="digest")`, ændret 13/11-2026 efter målingen om
+    18 «🌙 Hjerteslag»-klumper i døgnet). Den måles i stedet i
+    `test_referatet_gaar_til_indbakken_ikke_til_chatten`.
+    """
     flyttede = {
         "core/services/proactivity_bridge.py": "proactivity-bridge",
-        "core/services/autonomous_run_digest.py": "autonomous-run-digest",
         "core/services/heartbeat_delivery.py": "heartbeat-propose-bridge",
         "core/services/tiny_webchat_execution_pilot.py": "proactive-execution-pilot",
     }
@@ -143,10 +158,14 @@ def test_de_fire_flyttede_gaar_gennem_vagten():
 
 def test_ingen_af_de_fire_tilfoejede_en_mobil_push():
     """Vagten pusher som standard. De fire pushede IKKE før, og flytningen må
-    ikke give Bjørn fire nye push-kilder — det var det modsatte af formålet."""
+    ikke give Bjørn fire nye push-kilder — det var det modsatte af formålet.
+
+    `autonomous_run_digest.py` er ikke med her (6/12-2026): den går ikke
+    gennem vagten længere, og en vagt der kræver et kald den bevidst har
+    forladt ville bare tvinge den tilbage i chat-kanalen.
+    """
     for sti in (
         "core/services/proactivity_bridge.py",
-        "core/services/autonomous_run_digest.py",
         "core/services/heartbeat_delivery.py",
         "core/services/tiny_webchat_execution_pilot.py",
     ):
@@ -163,6 +182,43 @@ def test_ingen_af_de_fire_tilfoejede_en_mobil_push():
             assert kw.get("push") == "False", (
                 f"{sti} ville tilføje en mobil-push: {kw}"
             )
+
+
+def test_referatet_gaar_til_indbakken_ikke_til_chatten():
+    """`autonomous_run_digest` blev flyttet fra chatten til indbakken 13/11-2026.
+
+    Målt før flytningen: 18 baggrundsrun i døgnet gav 18 «🌙 Hjerteslag»-klumper
+    midt i samtalen. Kontrakten er derfor `registrer_kilde(kildetype="digest")`
+    — posten er SYNLIG i prompten under «REFERATER (til orientering)» men står
+    i `IKKE_GATENDE_KILDETYPER`, så den kan aldrig nægte en mutation.
+
+    Den må ikke kalde `send_session_notification`: det ville flytte den tilbage
+    til præcis den kanal den blev flyttet ud af, og vagten ovenfor kan ikke se
+    forskel på en flytning frem og en flytning tilbage.
+    """
+    sti = "core/services/autonomous_run_digest.py"
+    kode = pathlib.Path(sti).read_text()
+    assert sti not in TILLADTE, f"{sti} må ikke skrive direkte i en session"
+    assert "registrer_kilde" in kode, "referatet skal gennem indbakken"
+    assert 'kildetype="digest"' in kode, (
+        "referatet skal registreres som 'digest' — den kildetype er det der "
+        "gør posten orienterende og ikke-gatende"
+    )
+    # AST, ikke tekstscan: filens docstring FORTÆLLER at den tidligere skrev
+    # gennem `send_session_notification`. En rå substring-test ville fælde sin
+    # egen dokumentation — det er samme målefejl som vagten ovenfor lige er
+    # blevet rettet for.
+    tree = ast.parse(kode)
+    kald = [
+        n for n in ast.walk(tree)
+        if isinstance(n, ast.Call)
+        and (getattr(n.func, "attr", None) or getattr(n.func, "id", None))
+        == "send_session_notification"
+    ]
+    assert not kald, (
+        "referatet må ikke tilbage i chat-kanalen — den blev flyttet ud "
+        f"13/11-2026 (kald fundet på linje {[k.lineno for k in kald]})"
+    )
 
 
 # ── urgent=True: ingen kilder tilbage ────────────────────────────────────

@@ -124,7 +124,18 @@ def test_ruten_afviser_uden_legitimation():
 def test_alle_desk_kaldesteder_bruger_hjaelperen():
     """Desk har TRE steder. Tre kopier ville drive fra hinanden, og den ene der
     blev glemt ville fejle tavst — socketen falder tilbage til polling, så
-    intet ser i stykker ud."""
+    intet ser i stykker ud.
+
+    `new WebSocket(` alene er ikke et brud (rettet 6/12-2026). Legitimationen
+    sendes som subprotokol i selve kaldet, og ternary-formen
+
+        token ? new WebSocket(url, [SUBPROTOKOL, token]) : new WebSocket(url)
+
+    har det RÅ kald som fallback for en enhed uden token — på samme linje som
+    konstanten. Den gamle vagt undtog derfor kun `api.ts` ved navn, og
+    `browserStream.ts`/`desktopStream.ts` faldt igennem selv om de gør præcis
+    det samme. En navne-undtagelse kan ikke se forskel; mønstret kan.
+    """
     import pathlib
     rod = pathlib.Path("apps/jarvis-desk/src")
     raa = []
@@ -132,8 +143,13 @@ def test_alle_desk_kaldesteder_bruger_hjaelperen():
         if f.name == "api.ts":
             continue
         for nr, linje in enumerate(f.read_text().split("\n"), 1):
-            if "new WebSocket(" in linje:
-                raa.append(f"{f.relative_to(rod)}:{nr}")
+            if "new WebSocket(" not in linje:
+                continue
+            # Baerer linjen subprotokollen, er kaldet legitimeret — ogsaa naar
+            # det raa kald staar som fallback i samme ternary.
+            if "[SUBPROTOKOL" in linje or "[WS_SUBPROTOKOL" in linje:
+                continue
+            raa.append(f"{f.relative_to(rod)}:{nr}")
     assert not raa, f"raa WebSocket uden legitimation: {raa}"
 
 

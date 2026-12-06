@@ -48,12 +48,17 @@ _alerted_runs: set[str] = set()
 
 
 def _alert_owner(text: str, run_id: str) -> None:
-    """Råb op til ejeren via samme kanaler som routine_diagnostics."""
-    from core.identity.owner_resolver import (
-        owner_user_id,
-        resolve_owner_app_session,
-        session_is_external_channel,
-    )
+    """Råb op til ejeren gennem INDBOKKEN — ikke gennem chatten.
+
+    Rettet 6/12-2026: funktionen skrev både til indbakken OG direkte i ejerens
+    app-session, så en blokeret rutine landede som en assistent-besked midt i
+    samtalen oveni indbakke-posten. Det er netop den dobbelte levering Bjørn
+    bad om at slippe for: «alle disse beskeder der starter med [SYSTEM — IKKE
+    FRA BJØRN] bør kun vises i mit notifikations feed og ikk dumpe ind i mit
+    chatview» (5/10-2026). Indbakken kan sige «der er noget nyt» uden at dumpe
+    indhold; chatten er stedet hvor vi taler.
+    """
+    from core.identity.owner_resolver import owner_user_id
     from core.services.inbox_state import registrer_kilde
 
     owner = str(owner_user_id() or "").strip()
@@ -62,14 +67,6 @@ def _alert_owner(text: str, run_id: str) -> None:
             bruger_id=owner, kildetype="routine_event",
             kilde_id=f"{run_id}:ollama_blocked", kilde_ejer="jarvis",
             beskrivelse=text,
-        )
-    session_id = str(resolve_owner_app_session() or "").strip()
-    if session_id and not session_is_external_channel(session_id):
-        from core.services.chat_sessions import append_chat_message
-
-        append_chat_message(
-            session_id=session_id, role="assistant", content=text,
-            user_id=owner or None,
         )
 
 

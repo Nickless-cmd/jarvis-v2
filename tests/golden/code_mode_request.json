@@ -1,5 +1,5 @@
 {
-  "system_sha256": "7a91972be3b9190d94c9028052691eb8bb7ccd5e641e579fccc93cef4034035f",
+  "system_sha256": "cb96408d220f7f7e33880d34d653911006d974c7cf3c77406ead9bac4e3cc89d",
   "tools_sha256": "cc24e79f604cfa3fd1d86447b548a1726e9d3d4a69ba39733b920729cf392fdf",
   "tool_names": [
     "activate_side_task",
@@ -165,7 +165,7 @@
     "KERNE-VÆRKTØJER_(grupperet_—_de_mest_brugte)._Du",
     "⏰═══════════════════════════════════⏰"
   ],
-  "system_chars_masked": 28033,
+  "system_chars_masked": 28119,
   "code_path_source": {
     "branch:core.tools.tool_scoping.allowed_tool_names": "9bcb664526a5bdfc547d5775edd2504aa29b34c45d984832245cc14b999f9d8f",
     "branch:core.services.prompt_sections.chat_mode._visible_mode_orientation_instruction": "6aec49f9195ec59ae1500b5ab784c24ca9a9fe5b5ffe3fa67b9f5fb3227e8622",

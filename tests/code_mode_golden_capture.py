@@ -14,6 +14,11 @@ from pathlib import Path
 
 GOLDEN_PATH = Path(__file__).parent / "golden" / "code_mode_request.json"
 
+#: Nøgler der er frosne tekster, ikke målinger. De beregnes ikke af capture'en og
+#: skal bevares ved en genfangst — ellers sletter `GOLDEN_REFANG` dem tavst, og de
+#: to vagter der læser dem fejler på en manglende nøgle i stedet for på indhold.
+_BEVAREDE_NOEGLER: tuple[str, ...] = ("code_path_source", "code_routing_hint")
+
 _MASKS: list[tuple[re.Pattern[str], str]] = [
     (re.compile(r"\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}(:\d{2})?(\.\d+)?(Z|[+-]\d{2}:?\d{2})?"), "<TS>"),
     (re.compile(r"\b\d{4}-\d{2}-\d{2}\b"), "<DATE>"),
@@ -151,10 +156,31 @@ def capture_code_request(monkeypatch, tmp_path, capsys) -> dict:
     if os.environ.get("GOLDEN_DEBUG_DIR"):
         Path(os.environ["GOLDEN_DEBUG_DIR"]).mkdir(parents=True, exist_ok=True)
         (Path(os.environ["GOLDEN_DEBUG_DIR"]) / (tmp_path.name + ".txt")).write_text(mask_volatile(system_text))
-    return {
+    payload = {
         "system_sha256": _sha(mask_volatile(system_text)),
         "tools_sha256": _sha(tool_json),
         "tool_names": sorted(d["function"]["name"] for d in dumped["tools"]),
         "sections": labels or sections,
         "system_chars_masked": len(mask_volatile(system_text)),
     }
+    # Genfangst-vej (6/12-2026). Der fandtes ingen, så en genfangst blev kørt
+    # gennem en håndskrevet runner der ikke brugte testens fixtures — og skrev
+    # 89.098 tegn i stedet for 28.954. Golden må kun skrives af PRÆCIS den kode
+    # der måler den, ellers fryser vagten noget andet fast end det den vogter.
+    #
+    # De to nøgler nedenfor beregnes ikke her: de er frosne tekster der læses af
+    # `test_code_path_source_guard` og `test_code_routing_hint_text_is_frozen`.
+    # De bevares fra den eksisterende fil, så en genfangst ikke tavst sletter dem.
+    if os.environ.get("GOLDEN_REFANG"):
+        bevaret: dict = {}
+        if GOLDEN_PATH.exists():
+            gammel = json.loads(GOLDEN_PATH.read_text(encoding="utf-8"))
+            for noegle in _BEVAREDE_NOEGLER:
+                if noegle in gammel:
+                    bevaret[noegle] = gammel[noegle]
+        GOLDEN_PATH.parent.mkdir(parents=True, exist_ok=True)
+        GOLDEN_PATH.write_text(
+            json.dumps({**payload, **bevaret}, indent=2, ensure_ascii=False) + "\n",
+            encoding="utf-8",
+        )
+    return payload

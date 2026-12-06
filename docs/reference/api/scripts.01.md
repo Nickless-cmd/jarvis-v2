@@ -112,17 +112,17 @@ _Block local branch rewrites that can preserve stale actor attribution._
 | function | `_is_integration_commit` | `(commit, ref=…)` | Is this an agent-integration commit? | [src](../../../scripts/block_unattributed_ref_rewrite.py#L48) |
 | function | `_agent_branches_containing` | `(commit)` | Agent branches whose history contains ``commit`` (empty if none). | [src](../../../scripts/block_unattributed_ref_rewrite.py#L82) |
 | function | `_agent_branch_deletion_carries_unintegrated_work` | `(ref)` | Would deleting this agent branch discard work that never reached main? | [src](../../../scripts/block_unattributed_ref_rewrite.py#L93) |
-| function | `_is_agent_branch_merge` | `(commit)` | Is this a merge whose non-first parent is agent-branch work? | [src](../../../scripts/block_unattributed_ref_rewrite.py#L120) |
-| function | `_any_registered_agent_commit` | `(oids)` | — | [src](../../../scripts/block_unattributed_ref_rewrite.py#L144) |
-| function | `_commit_is_validly_attributed` | `(commit)` | — | [src](../../../scripts/block_unattributed_ref_rewrite.py#L150) |
-| function | `_repo_path` | `()` | Main repository path (the key integration approvals are stored under). | [src](../../../scripts/block_unattributed_ref_rewrite.py#L156) |
-| function | `_integration_is_authorized` | `(commit, old, new, ref)` | Exact-OID approval record, bound to ref and to the approved base. | [src](../../../scripts/block_unattributed_ref_rewrite.py#L167) |
-| function | `_is_on_live_origin_main` | `(commit)` | Is ``commit`` an ancestor of the CURRENT origin/main (live ls-remote)? | [src](../../../scripts/block_unattributed_ref_rewrite.py#L208) |
-| function | `_consume_integrations` | `(commits)` | Single use, ATOMIC: consume every authorizing record or none. | [src](../../../scripts/block_unattributed_ref_rewrite.py#L221) |
-| function | `_authorize_protected_update` | `(old, new, ref, used=…)` | Gate updates of protected refs; unprotected refs always pass. | [src](../../../scripts/block_unattributed_ref_rewrite.py#L243) |
-| function | `_creation_descends_from_origin` | `(new)` | Creating a protected ref must fast-forward the live origin tip (fail closed). | [src](../../../scripts/block_unattributed_ref_rewrite.py#L306) |
-| function | `_is_ancestor` | `(old, new)` | — | [src](../../../scripts/block_unattributed_ref_rewrite.py#L315) |
-| function | `main` | `(argv=…, *, input_text=…)` | — | [src](../../../scripts/block_unattributed_ref_rewrite.py#L325) |
+| function | `_is_agent_branch_merge` | `(commit, old=…)` | Is this a merge whose non-first parent brings agent-branch work in? | [src](../../../scripts/block_unattributed_ref_rewrite.py#L120) |
+| function | `_any_registered_agent_commit` | `(oids)` | — | [src](../../../scripts/block_unattributed_ref_rewrite.py#L157) |
+| function | `_commit_is_validly_attributed` | `(commit)` | — | [src](../../../scripts/block_unattributed_ref_rewrite.py#L163) |
+| function | `_repo_path` | `()` | Main repository path (the key integration approvals are stored under). | [src](../../../scripts/block_unattributed_ref_rewrite.py#L169) |
+| function | `_integration_is_authorized` | `(commit, old, new, ref)` | Exact-OID approval record, bound to ref and to the approved base. | [src](../../../scripts/block_unattributed_ref_rewrite.py#L180) |
+| function | `_is_on_live_origin_main` | `(commit)` | Is ``commit`` an ancestor of the CURRENT origin/main (live ls-remote)? | [src](../../../scripts/block_unattributed_ref_rewrite.py#L221) |
+| function | `_consume_integrations` | `(commits)` | Single use, ATOMIC: consume every authorizing record or none. | [src](../../../scripts/block_unattributed_ref_rewrite.py#L234) |
+| function | `_authorize_protected_update` | `(old, new, ref, used=…)` | Gate updates of protected refs; unprotected refs always pass. | [src](../../../scripts/block_unattributed_ref_rewrite.py#L256) |
+| function | `_creation_descends_from_origin` | `(new)` | Creating a protected ref must fast-forward the live origin tip (fail closed). | [src](../../../scripts/block_unattributed_ref_rewrite.py#L319) |
+| function | `_is_ancestor` | `(old, new)` | — | [src](../../../scripts/block_unattributed_ref_rewrite.py#L328) |
+| function | `main` | `(argv=…, *, input_text=…)` | — | [src](../../../scripts/block_unattributed_ref_rewrite.py#L338) |
 
 ## `scripts/brain_salience_reset.py`
 _One-off: cap runaway salience_bumps in Jarvis' brain (memory repair 2026-09-04, R1)._

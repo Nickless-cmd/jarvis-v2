@@ -117,8 +117,8 @@ def _agent_branch_deletion_carries_unintegrated_work(ref: str) -> bool:
     return not _is_ancestor(branch_tip.stdout.strip(), main_tip.stdout.strip())
 
 
-def _is_agent_branch_merge(commit: str) -> bool:
-    """Is this a merge whose non-first parent is agent-branch work?
+def _is_agent_branch_merge(commit: str, old: str = ZERO_OID) -> bool:
+    """Is this a merge whose non-first parent brings agent-branch work in?
 
     Measured 3/12-2026: the gate recognised an integration only by its message
     (subject ``Integrate agent work`` or the ``policy:integration-approved``
@@ -127,18 +127,31 @@ def _is_agent_branch_merge(commit: str) -> bool:
     no approval record behind it.  The form of the commit - a second parent
     reachable from an agent branch - is not something the committer chooses,
     so it is the anchor the message could not be.
+
+    Measured 6/12-2026: the test asked whether an agent branch CONTAINED the
+    side parent.  Every agent branch forked from main at or after that parent
+    contains it, so a plain merge of main's own tip into a feature branch was
+    read as an agent integration - and blocked every later fast-forward of
+    main on CT105, because each new agent branch forks from there.  The
+    question is what the merge BRINGS IN: side-parent commits that are neither
+    under the first parent nor already in the protected ref (``old``).
+    Commits the ref already holds cannot be integrated by this update.
     """
     parents = _git(["rev-list", "--parents", "-n", "1", commit]).stdout.split()[1:]
     if len(parents) < 2:
         return False
-    if any(_agent_branches_containing(parent) for parent in parents[1:]):
-        return True
-    # Durable anchor: the branch may have been deleted before the merge.  Agent
-    # commits are registered at commit time; look at what the side parents bring in.
-    brought = _git(["rev-list", *parents[1:], f"^{parents[0]}"])
+    exclude = [f"^{parents[0]}"] + ([f"^{old}"] if old != ZERO_OID else [])
+    brought = _git(["rev-list", *parents[1:], *exclude])
     if brought.returncode != 0:
         raise RuntimeError(brought.stderr.strip() or "git rev-list failed")
-    return _any_registered_agent_commit(brought.stdout.split())
+    oids = brought.stdout.split()
+    if not oids:
+        return False
+    if any(_agent_branches_containing(oid) for oid in oids):
+        return True
+    # Durable anchor: the branch may have been deleted before the merge.  Agent
+    # commits are registered at commit time.
+    return _any_registered_agent_commit(oids)
 
 
 def _any_registered_agent_commit(oids: list[str]) -> bool:
@@ -258,7 +271,7 @@ def _authorize_protected_update(
         # merge whose second parent is agent-branch work, or (below) agent
         # work entering with no integration commit in front of it.
         integration = {
-            commit: _is_integration_commit(commit, ref) or _is_agent_branch_merge(commit)
+            commit: _is_integration_commit(commit, ref) or _is_agent_branch_merge(commit, old)
             for commit in commits
         }
         has_integration = any(integration.values())

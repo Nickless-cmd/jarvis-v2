@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 11330/20534 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 11347/20579 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -28,12 +28,12 @@ Generated from source. 11330/20534 functions/methods documented (55%). The list 
 | `core.memory` | 55 | 142 | 38% |
 | `core.plugins` | 6 | 9 | 66% |
 | `core.runtime` | 959 | 1691 | 56% |
-| `core.services` | 7641 | 13991 | 54% |
+| `core.services` | 7653 | 14031 | 54% |
 | `core.services.decision_triggers` | 3 | 6 | 50% |
 | `core.services.nexus_events` | 43 | 88 | 48% |
 | `core.services.prompt_sections` | 156 | 241 | 64% |
 | `core.services.trading` | 4 | 20 | 20% |
-| `core.services.visible_runs_sections` | 29 | 45 | 64% |
+| `core.services.visible_runs_sections` | 34 | 50 | 68% |
 | `core.skills` | 0 | 0 | 0% |
 | `core.skills.voice` | 39 | 49 | 79% |
 | `core.tools` | 709 | 1345 | 52% |
@@ -46,7 +46,7 @@ Generated from source. 11330/20534 functions/methods documented (55%). The list 
 | `scripts.diagnostics` | 1 | 7 | 14% |
 | `scripts.pipelines` | 64 | 83 | 77% |
 
-## Undocumented public functions (2800)
+## Undocumented public functions (2816)
 
 - `apps/api/jarvis_api/app.py` :: `create_app` (L239)
 - `apps/api/jarvis_api/mcp_server.py` :: `CapabilityGate.on_call_tool` (L1130)
@@ -786,8 +786,9 @@ Generated from source. 11330/20534 functions/methods documented (55%). The list 
 - `core/services/agent_bridge.py` :: `idempotency_class` (L64)
 - `core/services/agent_bridge.py` :: `run_is_halted` (L351)
 - `core/services/agent_cli_agy.py` :: `bwrap_executable` (L72)
-- `core/services/agent_cli_backend.py` :: `is_cli_provider` (L336)
-- `core/services/agent_cli_backend.py` :: `resolve_executable` (L366)
+- `core/services/agent_cli_backend.py` :: `is_cli_provider` (L404)
+- `core/services/agent_cli_backend.py` :: `resolve_executable` (L434)
+- `core/services/agent_cli_evidence.py` :: `tool_path` (L253)
 - `core/services/agent_contract_bridge.py` :: `resolve_owner_and_session` (L18)
 - `core/services/agent_contract_projection.py` :: `close` (L621)
 - `core/services/agent_contract_projection.py` :: `followup` (L596)
@@ -1586,6 +1587,18 @@ Generated from source. 11330/20534 functions/methods documented (55%). The list 
 - `core/services/nerve_registry.py` :: `NerveManifest.to_dict` (L139)
 - `core/services/nerve_registry.py` :: `is_registered` (L313)
 - `core/services/nerve_registry.py` :: `loader` (L704)
+- `core/services/nexus_brain_readonly.py` :: `iso_str` (L224)
+- `core/services/nexus_brain_readonly.py` :: `make_excerpt` (L305)
+- `core/services/nexus_brain_readonly.py` :: `new_trace_id` (L67)
+- `core/services/nexus_brain_readonly.py` :: `paginate_lines` (L278)
+- `core/services/nexus_brain_readonly.py` :: `parse_bool_param` (L176)
+- `core/services/nexus_brain_readonly.py` :: `parse_int_param` (L163)
+- `core/services/nexus_brain_readonly.py` :: `parse_iso_bound` (L185)
+- `core/services/nexus_brain_readonly.py` :: `parse_stored_datetime` (L210)
+- `core/services/nexus_brain_readonly.py` :: `parse_tags_value` (L229)
+- `core/services/nexus_brain_readonly.py` :: `sha256_text` (L274)
+- `core/services/nexus_brain_readonly.py` :: `utc_now_iso` (L71)
+- `core/services/nexus_brain_readonly.py` :: `validate_params_dict` (L149)
 - `core/services/nexus_central_gateway.py` :: `discover` (L240)
 - `core/services/nexus_central_gateway.py` :: `message` (L273)
 - `core/services/nexus_central_gateway.py` :: `read` (L249)
@@ -1606,6 +1619,9 @@ Generated from source. 11330/20534 functions/methods documented (55%). The list 
 - `core/services/nexus_events/trace.py` :: `trace` (L30)
 - `core/services/nexus_inbox.py` :: `InboxError.as_dict` (L92)
 - `core/services/nexus_observability.py` :: `SourceResult.ok` (L62)
+- `core/services/nexus_ops_brain.py` :: `brain_read` (L430)
+- `core/services/nexus_ops_brain.py` :: `brain_search` (L196)
+- `core/services/nexus_ops_brain.py` :: `identity_read` (L579)
 - `core/services/nexus_ops_reads.py` :: `build_operations` (L567)
 - `core/services/nexus_ops_tests.py` :: `build_operations` (L454)
 - `core/services/nexus_response_gate.py` :: `mission_control_surface` (L666)
@@ -1627,10 +1643,10 @@ Generated from source. 11330/20534 functions/methods documented (55%). The list 
 - `core/services/nexus_shared_store.py` :: `format_file_ref` (L423)
 - `core/services/nexus_shared_store.py` :: `parse_file_ref` (L427)
 - `core/services/non_visible_lane_execution.py` :: `cheap_lane_execution_truth` (L36)
-- `core/services/non_visible_lane_execution.py` :: `coding_lane_execution_truth` (L419)
-- `core/services/non_visible_lane_execution.py` :: `execute_coding_lane` (L450)
-- `core/services/non_visible_lane_execution.py` :: `fetch_github_copilot_models` (L1334)
-- `core/services/non_visible_lane_execution.py` :: `local_lane_execution_truth` (L398)
+- `core/services/non_visible_lane_execution.py` :: `coding_lane_execution_truth` (L426)
+- `core/services/non_visible_lane_execution.py` :: `execute_coding_lane` (L457)
+- `core/services/non_visible_lane_execution.py` :: `fetch_github_copilot_models` (L1341)
+- `core/services/non_visible_lane_execution.py` :: `local_lane_execution_truth` (L405)
 - `core/services/notes_connector.py` :: `add_note` (L84)
 - `core/services/notes_connector.py` :: `delete_note` (L114)
 - `core/services/notes_connector.py` :: `list_notes` (L96)
@@ -2230,9 +2246,9 @@ Generated from source. 11330/20534 functions/methods documented (55%). The list 
 - `core/services/short_ttl_cache.py` :: `ShortTTLCache.invalidate` (L56)
 - `core/services/shutdown_window_daemon.py` :: `build_shutdown_window_surface` (L168)
 - `core/services/side_tasks.py` :: `content_hash` (L340)
-- `core/services/side_tasks.py` :: `get` (L995)
+- `core/services/side_tasks.py` :: `get` (L1013)
 - `core/services/side_tasks.py` :: `list_pending` (L713)
-- `core/services/side_tasks.py` :: `mark_autonomy_exhausted_reported` (L983)
+- `core/services/side_tasks.py` :: `mark_autonomy_exhausted_reported` (L1001)
 - `core/services/signal_decay_daemon.py` :: `build_signal_decay_surface` (L98)
 - `core/services/signal_decay_daemon.py` :: `get_signal_decay_stats` (L91)
 - `core/services/signal_noise_guard.py` :: `build_bounded_hypothesis_text` (L185)
@@ -2477,18 +2493,18 @@ Generated from source. 11330/20534 functions/methods documented (55%). The list 
 - `core/services/visible_run_outcome_state.py` :: `RunOutcomeState.status` (L57)
 - `core/services/visible_run_terminal_recovery.py` :: `resolve_agentic_exit` (L98)
 - `core/services/visible_run_trace.py` :: `get_last_visible_execution_trace` (L73)
-- `core/services/visible_runs.py` :: `VisibleRunController.attach_stream` (L681)
-- `core/services/visible_runs.py` :: `VisibleRunController.cancel` (L687)
-- `core/services/visible_runs.py` :: `VisibleRunController.clear_stream` (L684)
-- `core/services/visible_runs.py` :: `VisibleRunController.is_cancelled` (L694)
-- `core/services/visible_runs.py` :: `cancel_visible_run` (L7438)
-- `core/services/visible_runs.py` :: `get_active_visible_run` (L7463)
-- `core/services/visible_runs.py` :: `get_last_visible_capability_use` (L7501)
-- `core/services/visible_runs.py` :: `get_last_visible_run_outcome` (L7497)
-- `core/services/visible_runs.py` :: `get_visible_run_controller` (L7434)
-- `core/services/visible_runs.py` :: `register_visible_run` (L7396)
-- `core/services/visible_runs.py` :: `set_last_visible_capability_use` (L7518)
-- `core/services/visible_runs.py` :: `unregister_visible_run` (L7449)
+- `core/services/visible_runs.py` :: `VisibleRunController.attach_stream` (L591)
+- `core/services/visible_runs.py` :: `VisibleRunController.cancel` (L597)
+- `core/services/visible_runs.py` :: `VisibleRunController.clear_stream` (L594)
+- `core/services/visible_runs.py` :: `VisibleRunController.is_cancelled` (L604)
+- `core/services/visible_runs.py` :: `cancel_visible_run` (L7414)
+- `core/services/visible_runs.py` :: `get_active_visible_run` (L7439)
+- `core/services/visible_runs.py` :: `get_last_visible_capability_use` (L7477)
+- `core/services/visible_runs.py` :: `get_last_visible_run_outcome` (L7473)
+- `core/services/visible_runs.py` :: `get_visible_run_controller` (L7410)
+- `core/services/visible_runs.py` :: `register_visible_run` (L7372)
+- `core/services/visible_runs.py` :: `set_last_visible_capability_use` (L7494)
+- `core/services/visible_runs.py` :: `unregister_visible_run` (L7425)
 - `core/services/visible_runs_learning_signals.py` :: `record_visible_run_learning_signals` (L53)
 - `core/services/visible_runs_outcomes.py` :: `set_last_visible_run_outcome` (L802)
 - `core/services/visible_runs_sections/approval_wait.py` :: `unregister_live_approval` (L113)
@@ -2500,10 +2516,10 @@ Generated from source. 11330/20534 functions/methods documented (55%). The list 
 - `core/services/visible_terminal_policy.py` :: `recovery_notice` (L180)
 - `core/services/visible_tool_echo.py` :: `ToolEchoFilter.feed` (L40)
 - `core/services/visible_tool_echo.py` :: `ToolEchoFilter.flush` (L89)
-- `core/services/visible_turn_accumulator.py` :: `TurnAccumulator.close_segment` (L139)
-- `core/services/visible_turn_accumulator.py` :: `TurnAccumulator.close_thinking` (L340)
-- `core/services/visible_turn_accumulator.py` :: `TurnAccumulator.note_text` (L143)
-- `core/services/visible_turn_accumulator.py` :: `TurnAccumulator.note_tool` (L147)
+- `core/services/visible_turn_accumulator.py` :: `TurnAccumulator.close_segment` (L140)
+- `core/services/visible_turn_accumulator.py` :: `TurnAccumulator.close_thinking` (L351)
+- `core/services/visible_turn_accumulator.py` :: `TurnAccumulator.note_text` (L144)
+- `core/services/visible_turn_accumulator.py` :: `TurnAccumulator.note_tool` (L148)
 - `core/services/visible_work_surfaces.py` :: `get_visible_selected_work_item` (L119)
 - `core/services/visible_work_surfaces.py` :: `get_visible_selected_work_note` (L171)
 - `core/services/visible_work_surfaces.py` :: `get_visible_selected_work_surface` (L88)

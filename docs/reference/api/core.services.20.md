@@ -179,6 +179,32 @@ _Broen mellem en indgående Nexus-besked og Jarvis' opmærksomhed._
 | function | `_haandterede_kandidater` | `(data, haandterede)` | Poster et run har BEVIST at have behandlet: mine, `pending`, bevis ikke tomt. | [src](../../../core/services/nexus_attention.py#L412) |
 | function | `afslut_forpligtelsesfrie` | `(*, torr_koersel=…, haandterede=…)` | Luk de nexus-poster der per definition ikke kræver handling. | [src](../../../core/services/nexus_attention.py#L429) |
 
+## `core/services/nexus_brain_readonly.py`
+_Read-only low-level primitives for Nexus brain and canonical identity reads._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `new_trace_id` | `()` | — | [src](../../../core/services/nexus_brain_readonly.py#L67) |
+| function | `utc_now_iso` | `()` | — | [src](../../../core/services/nexus_brain_readonly.py#L71) |
+| function | `_safe_principal_label` | `(mandate)` | — | [src](../../../core/services/nexus_brain_readonly.py#L75) |
+| function | `emit_audit` | `(event_name, *, mandate, operation, status, code, trace_id, result_count=…, visibility_scope=…, redacted=…)` | Publish a strictly content-free access audit event on the event bus. | [src](../../../core/services/nexus_brain_readonly.py#L83) |
+| function | `require_principal` | `(mandate, capability, *, event_name, operation, trace_id, visibility_scope)` | Defence-in-depth principal + mandate + capability verification. | [src](../../../core/services/nexus_brain_readonly.py#L119) |
+| function | `validate_params_dict` | `(params, allowed_keys)` | — | [src](../../../core/services/nexus_brain_readonly.py#L149) |
+| function | `parse_int_param` | `(params, key, *, default, minimum, maximum)` | — | [src](../../../core/services/nexus_brain_readonly.py#L163) |
+| function | `parse_bool_param` | `(params, key, *, default)` | — | [src](../../../core/services/nexus_brain_readonly.py#L176) |
+| function | `parse_iso_bound` | `(raw, *, key, end_of_day)` | — | [src](../../../core/services/nexus_brain_readonly.py#L185) |
+| function | `parse_stored_datetime` | `(value)` | — | [src](../../../core/services/nexus_brain_readonly.py#L210) |
+| function | `iso_str` | `(value)` | — | [src](../../../core/services/nexus_brain_readonly.py#L224) |
+| function | `parse_tags_value` | `(raw)` | — | [src](../../../core/services/nexus_brain_readonly.py#L229) |
+| function | `_runtime_host_prefixes` | `()` | — | [src](../../../core/services/nexus_brain_readonly.py#L244) |
+| function | `redact_text` | `(text)` | Apply secret_redaction.redact() plus private-key and host-path redaction. | [src](../../../core/services/nexus_brain_readonly.py#L259) |
+| function | `sha256_text` | `(text)` | — | [src](../../../core/services/nexus_brain_readonly.py#L274) |
+| function | `paginate_lines` | `(text, *, start_line, max_lines, max_chars)` | — | [src](../../../core/services/nexus_brain_readonly.py#L278) |
+| function | `make_excerpt` | `(body, query=…, *, max_chars=…)` | — | [src](../../../core/services/nexus_brain_readonly.py#L305) |
+| function | `open_index_readonly` | `()` | Open ``jarvis_brain_index.sqlite`` strictly read-only via SQLite URI. | [src](../../../core/services/nexus_brain_readonly.py#L332) |
+| function | `safe_brain_entry_path` | `(rel_path)` | Resolve an index relative path strictly inside ``brain_dir()`` without symlinks. | [src](../../../core/services/nexus_brain_readonly.py#L347) |
+| function | `load_verified_public_entry` | `(entry_id, rel_path, *, include_archived)` | Read and independently verify an entry's authoritative YAML frontmatter on disk. | [src](../../../core/services/nexus_brain_readonly.py#L378) |
+
 ## `core/services/nexus_central_gateway.py`
 _Small, fail-closed Nexus gateway to existing Central projections._
 
@@ -202,36 +228,36 @@ _Nexus — the first bounded collaboration interface for an external principal._
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| function | `resolve_principal` | `(principal_id)` | The effective Nexus mandate for ANY principal — internal first, then external. | [src](../../../core/services/nexus_collaboration.py#L353) |
-| function | `_now` | `()` | — | [src](../../../core/services/nexus_collaboration.py#L407) |
-| function | `payload_hash` | `(payload)` | Stable hash of a proposal payload — the thing an approval binds to. | [src](../../../core/services/nexus_collaboration.py#L411) |
-| function | `_indhold` | `(forslag)` | The canonical content an approval binds to. | [src](../../../core/services/nexus_collaboration.py#L421) |
-| function | `_laas` | `()` | Serialise read-modify-write on the proposal store. | [src](../../../core/services/nexus_collaboration.py#L448) |
-| function | `resolve_external` | `(principal_id)` | The effective mandate for an external principal — or ``None``. | [src](../../../core/services/nexus_collaboration.py#L482) |
-| function | `may_address` | `(mandate, recipient_principal)` | May this principal address ``recipient_principal`` under its communication mandate? | [src](../../../core/services/nexus_collaboration.py#L562) |
-| function | `may` | `(mandate, capability)` | Does this external mandate hold that capability? | [src](../../../core/services/nexus_collaboration.py#L610) |
-| function | `er_verificeret_ejer` | `(role, principal_id)` | Owner = the role «owner» in a verified token AND a real identity. | [src](../../../core/services/nexus_collaboration.py#L630) |
-| function | `_revocation_sti` | `()` | — | [src](../../../core/services/nexus_collaboration.py#L641) |
-| function | `_revocations` | `()` | Identities revoked at runtime — or ``None`` when the state is UNKNOWN. | [src](../../../core/services/nexus_collaboration.py#L647) |
-| function | `_revocation_laas` | `()` | Serialise read-modify-write on the revocation list. | [src](../../../core/services/nexus_collaboration.py#L694) |
-| function | `_skriv_tilbagekaldelser` | `(revoked, *, reason=…)` | Atomic write: a crash mid-write must not leave a half-written list. | [src](../../../core/services/nexus_collaboration.py#L712) |
-| function | `revoke_principal` | `(principal_id, *, reason=…)` | Revoke an external identity's access — effective on the next request. | [src](../../../core/services/nexus_collaboration.py#L729) |
-| function | `restore_principal` | `(principal_id)` | Lift a runtime revocation. The register entry still governs the mandate. | [src](../../../core/services/nexus_collaboration.py#L751) |
-| function | `er_ekstern_principal` | `(principal_id)` | Is this identity judged by the EXTERNAL contract? | [src](../../../core/services/nexus_collaboration.py#L768) |
-| function | `_er_beviselig_ejer` | `(uid)` | Is this uid the house's owner — provable without the revocation list? | [src](../../../core/services/nexus_collaboration.py#L791) |
-| function | `eksterne_kapabiliteter` | `(principal_id)` | The capabilities an external identity holds RIGHT NOW — possibly none. | [src](../../../core/services/nexus_collaboration.py#L808) |
-| function | `_lager` | `()` | The proposal store — a JSON file under the runtime home. | [src](../../../core/services/nexus_collaboration.py#L836) |
-| function | `_load` | `()` | — | [src](../../../core/services/nexus_collaboration.py#L848) |
-| function | `_save` | `(data)` | — | [src](../../../core/services/nexus_collaboration.py#L862) |
-| function | `submit_proposal` | `(mandate, *, title, prompt, rationale=…, kind=…, priority=…, room_id=…)` | An external principal files a proposal. It has NO operational effect. | [src](../../../core/services/nexus_collaboration.py#L871) |
-| function | `_auto_intake` | `(proposal_id, *, priority=…)` | Register a verified proposal as a side task. NEVER authorizes, activates or wakes. | [src](../../../core/services/nexus_collaboration.py#L949) |
-| function | `edit_proposal` | `(mandate, proposal_id, *, title=…, prompt=…)` | Edit an own proposal. An approved proposal is invalidated by an edit. | [src](../../../core/services/nexus_collaboration.py#L1012) |
-| function | `approve_proposal` | `(proposal_id, *, approver, expected_hash=…)` | Owner approval of ONE exact version. | [src](../../../core/services/nexus_collaboration.py#L1058) |
-| function | `hand_over` | `(proposal_id, *, actor)` | Turn an approved proposal into a real side task — the house's own register. | [src](../../../core/services/nexus_collaboration.py#L1107) |
-| function | `read_proposal` | `(mandate, proposal_id, *, ejer=…)` | Read one proposal — OWN only, unless the verified principal is the owner. | [src](../../../core/services/nexus_collaboration.py#L1215) |
-| function | `list_proposals` | `(mandate, *, limit=…, ejer=…)` | List proposals — the principal's own, or all of them for the owner. | [src](../../../core/services/nexus_collaboration.py#L1249) |
-| function | `task_status` | `(mandate, proposal_id, *, ejer=…)` | Status, result and evidence for the task an OWN proposal became. | [src](../../../core/services/nexus_collaboration.py#L1266) |
-| function | `_publish` | `(kind, forslag)` | Publish the step to the event bus — attribution comes from the actor context. | [src](../../../core/services/nexus_collaboration.py#L1383) |
+| function | `resolve_principal` | `(principal_id)` | The effective Nexus mandate for ANY principal — internal first, then external. | [src](../../../core/services/nexus_collaboration.py#L361) |
+| function | `_now` | `()` | — | [src](../../../core/services/nexus_collaboration.py#L415) |
+| function | `payload_hash` | `(payload)` | Stable hash of a proposal payload — the thing an approval binds to. | [src](../../../core/services/nexus_collaboration.py#L419) |
+| function | `_indhold` | `(forslag)` | The canonical content an approval binds to. | [src](../../../core/services/nexus_collaboration.py#L429) |
+| function | `_laas` | `()` | Serialise read-modify-write on the proposal store. | [src](../../../core/services/nexus_collaboration.py#L456) |
+| function | `resolve_external` | `(principal_id)` | The effective mandate for an external principal — or ``None``. | [src](../../../core/services/nexus_collaboration.py#L490) |
+| function | `may_address` | `(mandate, recipient_principal)` | May this principal address ``recipient_principal`` under its communication mandate? | [src](../../../core/services/nexus_collaboration.py#L570) |
+| function | `may` | `(mandate, capability)` | Does this external mandate hold that capability? | [src](../../../core/services/nexus_collaboration.py#L618) |
+| function | `er_verificeret_ejer` | `(role, principal_id)` | Owner = the role «owner» in a verified token AND a real identity. | [src](../../../core/services/nexus_collaboration.py#L638) |
+| function | `_revocation_sti` | `()` | — | [src](../../../core/services/nexus_collaboration.py#L649) |
+| function | `_revocations` | `()` | Identities revoked at runtime — or ``None`` when the state is UNKNOWN. | [src](../../../core/services/nexus_collaboration.py#L655) |
+| function | `_revocation_laas` | `()` | Serialise read-modify-write on the revocation list. | [src](../../../core/services/nexus_collaboration.py#L702) |
+| function | `_skriv_tilbagekaldelser` | `(revoked, *, reason=…)` | Atomic write: a crash mid-write must not leave a half-written list. | [src](../../../core/services/nexus_collaboration.py#L720) |
+| function | `revoke_principal` | `(principal_id, *, reason=…)` | Revoke an external identity's access — effective on the next request. | [src](../../../core/services/nexus_collaboration.py#L737) |
+| function | `restore_principal` | `(principal_id)` | Lift a runtime revocation. The register entry still governs the mandate. | [src](../../../core/services/nexus_collaboration.py#L759) |
+| function | `er_ekstern_principal` | `(principal_id)` | Is this identity judged by the EXTERNAL contract? | [src](../../../core/services/nexus_collaboration.py#L776) |
+| function | `_er_beviselig_ejer` | `(uid)` | Is this uid the house's owner — provable without the revocation list? | [src](../../../core/services/nexus_collaboration.py#L799) |
+| function | `eksterne_kapabiliteter` | `(principal_id)` | The capabilities an external identity holds RIGHT NOW — possibly none. | [src](../../../core/services/nexus_collaboration.py#L816) |
+| function | `_lager` | `()` | The proposal store — a JSON file under the runtime home. | [src](../../../core/services/nexus_collaboration.py#L844) |
+| function | `_load` | `()` | — | [src](../../../core/services/nexus_collaboration.py#L856) |
+| function | `_save` | `(data)` | — | [src](../../../core/services/nexus_collaboration.py#L870) |
+| function | `submit_proposal` | `(mandate, *, title, prompt, rationale=…, kind=…, priority=…, room_id=…)` | An external principal files a proposal. It has NO operational effect. | [src](../../../core/services/nexus_collaboration.py#L879) |
+| function | `_auto_intake` | `(proposal_id, *, priority=…)` | Register a verified proposal as a side task. NEVER authorizes, activates or wakes. | [src](../../../core/services/nexus_collaboration.py#L957) |
+| function | `edit_proposal` | `(mandate, proposal_id, *, title=…, prompt=…)` | Edit an own proposal. An approved proposal is invalidated by an edit. | [src](../../../core/services/nexus_collaboration.py#L1020) |
+| function | `approve_proposal` | `(proposal_id, *, approver, expected_hash=…)` | Owner approval of ONE exact version. | [src](../../../core/services/nexus_collaboration.py#L1066) |
+| function | `hand_over` | `(proposal_id, *, actor)` | Turn an approved proposal into a real side task — the house's own register. | [src](../../../core/services/nexus_collaboration.py#L1115) |
+| function | `read_proposal` | `(mandate, proposal_id, *, ejer=…)` | Read one proposal — OWN only, unless the verified principal is the owner. | [src](../../../core/services/nexus_collaboration.py#L1223) |
+| function | `list_proposals` | `(mandate, *, limit=…, ejer=…)` | List proposals — the principal's own, or all of them for the owner. | [src](../../../core/services/nexus_collaboration.py#L1257) |
+| function | `task_status` | `(mandate, proposal_id, *, ejer=…)` | Status, result and evidence for the task an OWN proposal became. | [src](../../../core/services/nexus_collaboration.py#L1274) |
+| function | `_publish` | `(kind, forslag)` | Publish the step to the event bus — attribution comes from the actor context. | [src](../../../core/services/nexus_collaboration.py#L1391) |
 
 ## `core/services/nexus_inbox.py`
 _Nexus inbox: an external principal (ChatGPT) posts a message into Jarvis' existing inbox._
@@ -362,20 +388,21 @@ _The authoritative Nexus operation registry._
 | function | `_peer_operations` | `()` | Direct principal-to-principal messaging and shared rooms (Phase 1). | [src](../../../core/services/nexus_operations.py#L340) |
 | function | `_agent_pool_operations` | `()` | External Agent Pool fase 1, built by its own module. | [src](../../../core/services/nexus_operations.py#L350) |
 | function | `_shared_workspace_operations` | `()` | Nexus Shared Workspace & share-link operations (side-018223b90f). | [src](../../../core/services/nexus_operations.py#L362) |
-| function | `_build` | `()` | — | [src](../../../core/services/nexus_operations.py#L373) |
-| function | `_audit` | `(code, operation_id=…)` | — | [src](../../../core/services/nexus_operations.py#L394) |
-| function | `_denied` | `(code, error, *, operation_id=…)` | — | [src](../../../core/services/nexus_operations.py#L404) |
-| function | `_capabilities_for` | `(mandate)` | — | [src](../../../core/services/nexus_operations.py#L409) |
-| function | `_holds` | `(capabilities, capability)` | Does the principal hold this capability? | [src](../../../core/services/nexus_operations.py#L415) |
-| function | `_visible` | `(operation_id, capabilities)` | An operation is visible only if the principal holds its capability. | [src](../../../core/services/nexus_operations.py#L427) |
-| function | `domains` | `(capabilities)` | Domain overview — counts of what THIS principal can actually reach. | [src](../../../core/services/nexus_operations.py#L436) |
-| function | `search` | `(query, capabilities)` | Free-text match on id, summary and domain — filtered by capability. | [src](../../../core/services/nexus_operations.py#L451) |
-| function | `describe` | `(operation_id, capabilities)` | The full contract for one operation the principal may reach. | [src](../../../core/services/nexus_operations.py#L466) |
-| function | `catalogue` | `(capabilities)` | Every operation this principal may reach, contract included. | [src](../../../core/services/nexus_operations.py#L475) |
-| function | `_execute` | `(op, mandate, params)` | — | [src](../../../core/services/nexus_operations.py#L484) |
-| function | `read` | `(mandate, role, principal_uid, operation_id, params=…)` | Authorised read through the closed operation table. | [src](../../../core/services/nexus_operations.py#L509) |
-| function | `act` | `(mandate, role, principal_uid, operation_id, params=…)` | Authorised mutation through the closed operation table. | [src](../../../core/services/nexus_operations.py#L530) |
-| function | `self_view` | `(mandate)` | Principal, mandate, capabilities and what the gateway can reach for them. | [src](../../../core/services/nexus_operations.py#L554) |
+| function | `_brain_operations` | `()` | Read-only Jarvis Brain and canonical identity operations (side-18033ef0d1). | [src](../../../core/services/nexus_operations.py#L373) |
+| function | `_build` | `()` | — | [src](../../../core/services/nexus_operations.py#L385) |
+| function | `_audit` | `(code, operation_id=…)` | — | [src](../../../core/services/nexus_operations.py#L407) |
+| function | `_denied` | `(code, error, *, operation_id=…)` | — | [src](../../../core/services/nexus_operations.py#L417) |
+| function | `_capabilities_for` | `(mandate)` | — | [src](../../../core/services/nexus_operations.py#L422) |
+| function | `_holds` | `(capabilities, capability)` | Does the principal hold this capability? | [src](../../../core/services/nexus_operations.py#L428) |
+| function | `_visible` | `(operation_id, capabilities)` | An operation is visible only if the principal holds its capability. | [src](../../../core/services/nexus_operations.py#L440) |
+| function | `domains` | `(capabilities)` | Domain overview — counts of what THIS principal can actually reach. | [src](../../../core/services/nexus_operations.py#L449) |
+| function | `search` | `(query, capabilities)` | Free-text match on id, summary and domain — filtered by capability. | [src](../../../core/services/nexus_operations.py#L464) |
+| function | `describe` | `(operation_id, capabilities)` | The full contract for one operation the principal may reach. | [src](../../../core/services/nexus_operations.py#L479) |
+| function | `catalogue` | `(capabilities)` | Every operation this principal may reach, contract included. | [src](../../../core/services/nexus_operations.py#L488) |
+| function | `_execute` | `(op, mandate, params)` | — | [src](../../../core/services/nexus_operations.py#L497) |
+| function | `read` | `(mandate, role, principal_uid, operation_id, params=…)` | Authorised read through the closed operation table. | [src](../../../core/services/nexus_operations.py#L522) |
+| function | `act` | `(mandate, role, principal_uid, operation_id, params=…)` | Authorised mutation through the closed operation table. | [src](../../../core/services/nexus_operations.py#L543) |
+| function | `self_view` | `(mandate)` | Principal, mandate, capabilities and what the gateway can reach for them. | [src](../../../core/services/nexus_operations.py#L567) |
 
 ## `core/services/nexus_ops_agent_pool.py`
 _External Agent Pool fase 1 as Nexus operations — a door, not a second engine._
@@ -392,6 +419,20 @@ _Agent-pool and artifact reads for Nexus — §7 and §12 of the contract._
 | function | `_assignment_list` | `(mandate, params)` | Assignments across the pool, newest first, with their terminal state. | [src](../../../core/services/nexus_ops_artifacts.py#L90) |
 | function | `_assignment_read` | `(mandate, params)` | One run's metadata plus the names of the artifacts it left behind. | [src](../../../core/services/nexus_ops_artifacts.py#L101) |
 | function | `_artifact_list` | `(mandate, params)` | Artifact inventory, optionally narrowed to one run. | [src](../../../core/services/nexus_ops_artifacts.py#L127) |
+
+## `core/services/nexus_ops_brain.py`
+_Read-only Nexus operations for Jarvis Brain and canonical identity files._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_text_match_score` | `(query, title, tags, body)` | — | [src](../../../core/services/nexus_ops_brain.py#L72) |
+| function | `_cosine_similarity` | `(qv, qn, blob, dim)` | — | [src](../../../core/services/nexus_ops_brain.py#L95) |
+| function | `_parse_search_params` | `(params)` | — | [src](../../../core/services/nexus_ops_brain.py#L112) |
+| function | `brain_search` | `(mandate, params)` | — | [src](../../../core/services/nexus_ops_brain.py#L196) |
+| function | `_refuse_brain_unavailable` | `(mandate, trace_id)` | Generic anti-oracle refusal for any missing, private, or unauthorised entry. | [src](../../../core/services/nexus_ops_brain.py#L421) |
+| function | `brain_read` | `(mandate, params)` | — | [src](../../../core/services/nexus_ops_brain.py#L430) |
+| function | `_read_canonical_identity_file` | `(base, filename, *, start_line, max_lines)` | — | [src](../../../core/services/nexus_ops_brain.py#L527) |
+| function | `identity_read` | `(mandate, params)` | — | [src](../../../core/services/nexus_ops_brain.py#L579) |
 
 ## `core/services/nexus_ops_context.py`
 _Collaboration-context and workforce reads for Nexus — §7 of the contract._
@@ -765,65 +806,4 @@ _Afsender-bevis: en signatur der binder en besked til den principal der skrev de
 | function | `_canonical` | `(record)` | — | [src](../../../core/services/nexus_sender_proof.py#L75) |
 | function | `sign_record` | `(record)` | Tilføj `sender_signature` og `sender_key_id` til en post. Muterer og returnerer den. | [src](../../../core/services/nexus_sender_proof.py#L80) |
 | function | `verify_record` | `(record)` | Genberegn signaturen og sig hvad posten faktisk er. | [src](../../../core/services/nexus_sender_proof.py#L98) |
-
-## `core/services/nexus_shared_links.py`
-_Private and public share links + owner standing public-share mandate for Nexus Shared Workspaces._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `reset_rate_limits` | `()` | Clear in-memory public link rate-limit buckets (for isolated tests). | [src](../../../core/services/nexus_shared_links.py#L75) |
-| function | `_check_public_rate_limit` | `(key, *, now=…, limit=…)` | — | [src](../../../core/services/nexus_shared_links.py#L81) |
-| function | `_links_path` | `(root)` | — | [src](../../../core/services/nexus_shared_links.py#L96) |
-| function | `_policy_path` | `(root)` | — | [src](../../../core/services/nexus_shared_links.py#L100) |
-| function | `_load_links` | `(root)` | — | [src](../../../core/services/nexus_shared_links.py#L104) |
-| function | `_save_links` | `(root, links)` | — | [src](../../../core/services/nexus_shared_links.py#L111) |
-| function | `_load_policy` | `(root)` | — | [src](../../../core/services/nexus_shared_links.py#L115) |
-| function | `_save_policy` | `(root, policy)` | — | [src](../../../core/services/nexus_shared_links.py#L125) |
-| function | `_parse_iso_ts` | `(value)` | — | [src](../../../core/services/nexus_shared_links.py#L129) |
-| function | `_require_human_owner` | `(mandate)` | — | [src](../../../core/services/nexus_shared_links.py#L142) |
-| function | `get_public_policy` | `(mandate, *, root=…)` | Read the standing public-share mandate policy (owner only). | [src](../../../core/services/nexus_shared_links.py#L153) |
-| function | `set_public_policy` | `(mandate, *, enabled=…, principal_id=…, allowed_workspaces=…, allow_live_links=…, max_ttl_seconds=…, expires_at=…, root=…)` | Configure the owner's standing public-share mandate (owner only). | [src](../../../core/services/nexus_shared_links.py#L160) |
-| function | `revoke_public_policy` | `(mandate, *, principal_id, root=…)` | Revoke one principal's standing public-share mandate immediately (owner only). | [src](../../../core/services/nexus_shared_links.py#L223) |
-| function | `_check_standing_public_mandate` | `(sroot, mandate, principal, workspace_id, *, target_mode, ttl_seconds, now_ts=…)` | Enforce owner's standing public-share mandate for non-human-owner principals. | [src](../../../core/services/nexus_shared_links.py#L248) |
-| function | `_public_link_projection` | `(rec)` | Safe metadata projection for list/create responses. NEVER carries raw token or hash. | [src](../../../core/services/nexus_shared_links.py#L310) |
-| function | `_resolve_target_file_and_revision` | `(sroot, mandate, principal, workspace_id, *, file_id, path, target_mode, revision)` | — | [src](../../../core/services/nexus_shared_links.py#L334) |
-| function | `create_private_link` | `(mandate, *, workspace_id, file_id=…, path=…, allowed_principals=…, allowed_room_id=…, target_mode=…, revision=…, expires_in_seconds=…, now_ts=…, root=…)` | Create a private/closed share link requiring explicit authenticated recipients or room. | [src](../../../core/services/nexus_shared_links.py#L370) |
-| function | `create_public_link` | `(mandate, *, workspace_id, file_id=…, path=…, target_mode=…, revision=…, expires_in_seconds=…, now_ts=…, root=…)` | Create an explicit public read-only link (requires share_public capability + standing mandate). | [src](../../../core/services/nexus_shared_links.py#L487) |
-| function | `list_links` | `(mandate, *, workspace_id, include_revoked=…, root=…)` | List share links for a shared workspace (metadata only; never raw tokens). | [src](../../../core/services/nexus_shared_links.py#L592) |
-| function | `revoke_link` | `(mandate, *, link_id, root=…)` | Revoke a private or public share link immediately. | [src](../../../core/services/nexus_shared_links.py#L618) |
-| function | `_fetch_link_payload` | `(sroot, rec, *, public)` | — | [src](../../../core/services/nexus_shared_links.py#L664) |
-| function | `resolve_private_link` | `(mandate, *, link_id, now_ts=…, root=…)` | Resolve a closed/private share link with live ongoing authorization checks. | [src](../../../core/services/nexus_shared_links.py#L708) |
-| function | `resolve_public_link` | `(token, *, client_ip=…, now_ts=…, rate_limit_max=…, root=…)` | Resolve an unauthenticated public share link by raw token (NEVER logged!). | [src](../../../core/services/nexus_shared_links.py#L794) |
-
-## `core/services/nexus_shared_security.py`
-_Security primitives for the Nexus Shared Workspace._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| class | `SharedWorkspaceError` | `` | Structured refusal error carrying a stable machine-readable code. | [src](../../../core/services/nexus_shared_security.py#L133) |
-| method | `SharedWorkspaceError.__init__` | `(self, message, code=…)` | — | [src](../../../core/services/nexus_shared_security.py#L136) |
-| function | `now_iso` | `()` | — | [src](../../../core/services/nexus_shared_security.py#L141) |
-| function | `sha256_bytes` | `(data)` | — | [src](../../../core/services/nexus_shared_security.py#L145) |
-| function | `sha256_file` | `(path)` | — | [src](../../../core/services/nexus_shared_security.py#L149) |
-| function | `generate_share_token` | `()` | Generate a cryptographically unpredictable 256-bit URL-safe share token. | [src](../../../core/services/nexus_shared_security.py#L157) |
-| function | `hash_share_token` | `(token)` | Hash a raw share token with SHA-256; only the hash is ever persisted. | [src](../../../core/services/nexus_shared_security.py#L162) |
-| function | `constant_time_equal` | `(a, b)` | — | [src](../../../core/services/nexus_shared_security.py#L167) |
-| function | `validate_workspace_id` | `(raw)` | — | [src](../../../core/services/nexus_shared_security.py#L171) |
-| function | `validate_file_id` | `(raw)` | — | [src](../../../core/services/nexus_shared_security.py#L183) |
-| function | `validate_link_id` | `(raw)` | — | [src](../../../core/services/nexus_shared_security.py#L192) |
-| function | `validate_upload_id` | `(raw)` | — | [src](../../../core/services/nexus_shared_security.py#L201) |
-| function | `is_credential_filename` | `(name)` | — | [src](../../../core/services/nexus_shared_security.py#L210) |
-| function | `validate_rel_path` | `(raw, *, allow_root=…)` | Validate and normalize a logical POSIX path inside a shared workspace. | [src](../../../core/services/nexus_shared_security.py#L223) |
-| function | `ensure_no_symlink_chain` | `(root, target)` | Verify neither ``root`` nor any component between ``root`` and ``target`` is a symlink. | [src](../../../core/services/nexus_shared_security.py#L273) |
-| function | `is_binary_bytes` | `(data)` | Heuristic check: NUL byte or invalid UTF-8 indicates binary data. | [src](../../../core/services/nexus_shared_security.py#L301) |
-| function | `guess_mime_type` | `(rel_path, data, supplied_mime=…)` | Resolve a normalized MIME type without blindly trusting active web types. | [src](../../../core/services/nexus_shared_security.py#L314) |
-| function | `detect_secrets_in_bytes` | `(data, rel_path=…)` | Return a non-empty reason if ``data`` or ``rel_path`` appears to carry secrets/credentials. | [src](../../../core/services/nexus_shared_security.py#L325) |
-| function | `is_unsafe_executable` | `(rel_path, mime_type, data=…)` | — | [src](../../../core/services/nexus_shared_security.py#L356) |
-| function | `is_active_web_content` | `(rel_path, mime_type, data=…)` | — | [src](../../../core/services/nexus_shared_security.py#L367) |
-| function | `check_public_content_safety` | `(rel_path, mime_type, data)` | Refuse secrets, executables, and active web content before public publication. | [src](../../../core/services/nexus_shared_security.py#L379) |
-| function | `scan_blob_for_malware` | `(path, *, fail_closed=…)` | Run existing malware scanner contract when available; infected ALWAYS refused. | [src](../../../core/services/nexus_shared_security.py#L399) |
-| function | `safe_download_headers` | `(filename, mime_type, *, sha256, revision, file_id, public=…)` | Build safe download MIME type and security headers preventing XSS / active execution. | [src](../../../core/services/nexus_shared_security.py#L419) |
-| function | `sanitize_audit_payload` | `(payload)` | Strip any forbidden token/secret keys before emitting to EventBus or audit log. | [src](../../../core/services/nexus_shared_security.py#L460) |
-| function | `write_private_atomic` | `(path, data)` | Atomically write bytes with mode 0600 and fsync so crashes never leave half-files. | [src](../../../core/services/nexus_shared_security.py#L478) |
-| function | `audit_shared_event` | `(event_type, payload, *, audit_log_path=…)` | Publish a sanitized, token-free audit event to EventBus and optional private JSONL log. | [src](../../../core/services/nexus_shared_security.py#L498) |
 

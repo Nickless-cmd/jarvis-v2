@@ -88,3 +88,43 @@ def test_historiske_errors_bevares():
     assert ev["test_assessment"]["overall"] == "green"
     assert len(ev["test_results"]) == 2
     json.dumps(ev)
+
+
+def _kald(seq, outcome, code_rev, ident="tests/a.py::t"):
+    return {"seq": seq, "identity": ident, "outcome": outcome, "code_rev": code_rev}
+
+
+def test_samme_kodetilstand_er_ikke_en_afloesning():
+    """Fælder den gamle adfærd: `ok` på SAMME kode-rev som den røde blev
+    skrevet som "afløst". Uden en kodeændring mellem de to kald er den grønne
+    en ustabil måling, ikke bevis for at fejlen er løst."""
+    a = dv.assess_test_state([_kald(0, "error", 3), _kald(1, "ok", 3)])
+    t = a["tests"][0]
+    assert t["state"] == "flaky_recovered", t
+    assert "afløst" not in t["reason"]
+    assert "ingen kodeændring" in t["reason"]
+    assert a["overall"] == "green"
+    # Historikken bevares uanset klassifikationen.
+    assert [x["outcome"] for x in t["history"]] == ["error", "ok"]
+
+
+def test_aendret_kodetilstand_er_en_afloesning():
+    """Fix-mønstret skal stadig virke: rød, ret koden, grøn."""
+    t = dv.assess_test_state([_kald(0, "error", 3), _kald(1, "ok", 4)])["tests"][0]
+    assert t["state"] == "red_then_green"
+    assert "afløst" in t["reason"]
+
+
+def test_ukendt_kodetilstand_bevarer_hidtidig_adfaerd():
+    """Kan forskellen ikke måles, gættes der ikke — den gamle adfærd bevares."""
+    t = dv.assess_test_state([_kald(0, "error", None), _kald(1, "ok", None)])["tests"][0]
+    assert t["state"] == "red_then_green"
+
+
+def test_flaky_efter_roed_taeller_ikke_som_regression():
+    """En ustabil måling er ikke en regression og ikke en rød, der står fast."""
+    a = dv.assess_test_state([_kald(0, "ok", 1), _kald(1, "error", 2),
+                              _kald(2, "ok", 2)])
+    assert a["overall"] == "green"
+    assert a["tests"][0]["state"] == "flaky_recovered"
+

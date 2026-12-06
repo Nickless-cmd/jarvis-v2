@@ -32,17 +32,19 @@ _Semantisk leverancevurdering — blev opgaven løst, ikke bare afsluttet._
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| function | `_er_testfil` | `(sti)` | — | [src](../../../core/services/delivery_verdict.py#L125) |
-| function | `_test_uddrag` | `(root, changed_files)` | Læs et uddrag af de ændrede TESTFILER. Kaster aldrig. | [src](../../../core/services/delivery_verdict.py#L130) |
-| function | `gather_delivery_evidence` | `(*, mandate, provider, model, delivery_text, changed_files=…, files_measured=…, test_results=…, unresolved_actions=…, read_evidence=…, stream_parsed=…, root=…)` | Saml de fakta dommen skal bygge på. Kaster aldrig. | [src](../../../core/services/delivery_verdict.py#L161) |
-| function | `_evidensblok` | `(ev)` | Den målte evidens som tekst — uden at gøre et fravær til et nul. | [src](../../../core/services/delivery_verdict.py#L211) |
-| function | `_prompt` | `(ev)` | — | [src](../../../core/services/delivery_verdict.py#L276) |
-| function | `_call_judge_model` | `(prompt, *, timeout_s)` | Kald dommer-modellen med loftet sat på selve HTTP-forbindelsen. | [src](../../../core/services/delivery_verdict.py#L326) |
-| function | `judge_delivery` | `(evidence, *, timeout_s=…)` | Afgiv dom over leverancen. Kaster ALDRIG. | [src](../../../core/services/delivery_verdict.py#L360) |
-| function | `_dom` | `(verdict, reason, ekstra)` | — | [src](../../../core/services/delivery_verdict.py#L407) |
-| function | `_rediger_grundlag` | `(data)` | Maskér hemmeligheder i grundlaget, før det forlader dommeren. | [src](../../../core/services/delivery_verdict.py#L423) |
-| function | `durabel_evidens` | `(ev)` | Det grundlag dommen byggede på, i en form der kan gemmes og læses igen. | [src](../../../core/services/delivery_verdict.py#L458) |
-| function | `delivery_verdict_for_cli_run` | `(*, mandate, provider, model, delivery_text, tool_uses=…, tool_results=…, stream_parsed=…, changed_files=…, files_measured=…, root=…)` | Kør hele kæden: mål → spørg → svar. Kaster aldrig. | [src](../../../core/services/delivery_verdict.py#L513) |
+| function | `_er_testfil` | `(sti)` | — | [src](../../../core/services/delivery_verdict.py#L129) |
+| function | `_test_uddrag` | `(root, changed_files)` | Læs et uddrag af de ændrede TESTFILER. Kaster aldrig. | [src](../../../core/services/delivery_verdict.py#L134) |
+| function | `_anden_kodetilstand` | `(a, b)` | Sand når to målinger er taget på forskellige kodetilstande. | [src](../../../core/services/delivery_verdict.py#L165) |
+| function | `assess_test_state` | `(tests)` | Afgør testtilstanden TIDSLIGT: seneste verificerede udfald pr. testidentitet. | [src](../../../core/services/delivery_verdict.py#L178) |
+| function | `gather_delivery_evidence` | `(*, mandate, provider, model, delivery_text, changed_files=…, files_measured=…, test_results=…, unresolved_actions=…, read_evidence=…, stream_parsed=…, root=…)` | Saml de fakta dommen skal bygge på. Kaster aldrig. | [src](../../../core/services/delivery_verdict.py#L253) |
+| function | `_evidensblok` | `(ev)` | Den målte evidens som tekst — uden at gøre et fravær til et nul. | [src](../../../core/services/delivery_verdict.py#L304) |
+| function | `_prompt` | `(ev)` | — | [src](../../../core/services/delivery_verdict.py#L390) |
+| function | `_call_judge_model` | `(prompt, *, timeout_s)` | Kald dommer-modellen med loftet sat på selve HTTP-forbindelsen. | [src](../../../core/services/delivery_verdict.py#L442) |
+| function | `judge_delivery` | `(evidence, *, timeout_s=…)` | Afgiv dom over leverancen. Kaster ALDRIG. | [src](../../../core/services/delivery_verdict.py#L476) |
+| function | `_dom` | `(verdict, reason, ekstra)` | — | [src](../../../core/services/delivery_verdict.py#L530) |
+| function | `_rediger_grundlag` | `(data)` | Maskér hemmeligheder i grundlaget, før det forlader dommeren. | [src](../../../core/services/delivery_verdict.py#L546) |
+| function | `durabel_evidens` | `(ev)` | Det grundlag dommen byggede på, i en form der kan gemmes og læses igen. | [src](../../../core/services/delivery_verdict.py#L581) |
+| function | `delivery_verdict_for_cli_run` | `(*, mandate, provider, model, delivery_text, tool_uses=…, tool_results=…, stream_parsed=…, changed_files=…, files_measured=…, root=…)` | Kør hele kæden: mål → spørg → svar. Kaster aldrig. | [src](../../../core/services/delivery_verdict.py#L644) |
 
 ## `core/services/delta_trace.py`
 _Delta-sporet: hvor i kæden bliver streamen klumpet? (3/10-2026)_

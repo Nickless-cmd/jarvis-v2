@@ -1,6 +1,6 @@
 # Codebase API reference
 
-Generated per-package reference for `core/`+`apps/`+`scripts/`. 20534 functions/methods, 55% with docstrings. Undocumented public functions: see [`DOCSTRING_COVERAGE.md`](../DOCSTRING_COVERAGE.md).
+Generated per-package reference for `core/`+`apps/`+`scripts/`. 20579 functions/methods, 55% with docstrings. Undocumented public functions: see [`DOCSTRING_COVERAGE.md`](../DOCSTRING_COVERAGE.md).
 
 **Convention (code ↔ doc):** a module `<pkg>/<mod>.py` is documented on the page for its package (`docs/reference/api/<dotted pkg>[.chunk].md`), section `## \`<pkg>/<mod>.py\``. Each entry links back to the source at `file#Lline`.
 
@@ -54,21 +54,21 @@ Generated per-package reference for `core/`+`apps/`+`scripts/`. 20534 functions/
 - [`core.services.17`](core.services.17.md) — `inbox_importance` … `layer_tension_daemon`
 - [`core.services.18`](core.services.18.md) — `learning_pipeline_orchestrator` … `memory_breathing`
 - [`core.services.19`](core.services.19.md) — `memory_consolidation_nudge` … `mood_oscillator`
-- [`core.services.20`](core.services.20.md) — `mood_regulator_subscriber` … `nexus_shared_security`
-- [`core.services.21`](core.services.21.md) — `nexus_shared_store` … `paradoxes_capture`
-- [`core.services.22`](core.services.22.md) — `parallel_selves` … `proactive_question_gate_tracking`
-- [`core.services.23`](core.services.23.md) — `proactivity_bridge` … `prosa_struktur_guard`
-- [`core.services.24`](core.services.24.md) — `prose_tool_calls` … `relation_continuity_signal_tracking`
-- [`core.services.25`](core.services.25.md) — `relation_creative_state_surface` … `routine_inbox`
-- [`core.services.26`](core.services.26.md) — `routine_run_recorder` … `runtime_surface_cache`
-- [`core.services.27`](core.services.27.md) — `runtime_tasks` … `self_surprise_detection`
-- [`core.services.28`](core.services.28.md) — `self_surprise_expectation` … `shared_language_extended`
-- [`core.services.29`](core.services.29.md) — `shell_confinement_report` … `state_flag_store`
-- [`core.services.30`](core.services.30.md) — `stream_degeneration` … `thought_thread`
-- [`core.services.31`](core.services.31.md) — `tick_cache` … `unfinished_intent`
-- [`core.services.32`](core.services.32.md) — `untrusted_fencing` … `visible_member_prompt`
-- [`core.services.33`](core.services.33.md) — `visible_memory_grounding` … `visible_self_state_summary`
-- [`core.services.34`](core.services.34.md) — `visible_sse_observations` … `world_model_signal_tracking`
+- [`core.services.20`](core.services.20.md) — `mood_regulator_subscriber` … `nexus_sender_proof`
+- [`core.services.21`](core.services.21.md) — `nexus_shared_links` … `paid_lane_guard`
+- [`core.services.22`](core.services.22.md) — `paradox_tracker` … `proactive_loop_lifecycle_tracking`
+- [`core.services.23`](core.services.23.md) — `proactive_outbound_substrate` … `proprioception_metrics`
+- [`core.services.24`](core.services.24.md) — `prosa_korrektion` … `regret_engine`
+- [`core.services.25`](core.services.25.md) — `regulation_homeostasis_signal_tracking` … `routine_identity`
+- [`core.services.26`](core.services.26.md) — `routine_identity_migration` … `runtime_self_model_state`
+- [`core.services.27`](core.services.27.md) — `runtime_self_model_surfaces` … `self_review_signal_tracking`
+- [`core.services.28`](core.services.28.md) — `self_review_unified` … `shared_cache`
+- [`core.services.29`](core.services.29.md) — `shared_language` … `standing_orders_registry`
+- [`core.services.30`](core.services.30.md) — `state_file_retention` … `thought_leak_guard`
+- [`core.services.31`](core.services.31.md) — `thought_stream_daemon` … `unconscious_modulation`
+- [`core.services.32`](core.services.32.md) — `unconscious_temperature_field` … `visible_inner_life`
+- [`core.services.33`](core.services.33.md) — `visible_lifecycle_stream` … `visible_runs_sse_v2`
+- [`core.services.34`](core.services.34.md) — `visible_runs_watchdog` … `world_model_signal_tracking`
 - [`core.services.decision_triggers`](core.services.decision_triggers.md)
 - [`core.services.nexus_events`](core.services.nexus_events.md)
 - [`core.services.prompt_sections.01`](core.services.prompt_sections.01.md) — `__init__` … `transcript_sections`

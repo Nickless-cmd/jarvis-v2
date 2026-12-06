@@ -162,6 +162,19 @@ def _test_uddrag(root: str, changed_files: list[str]) -> list[dict[str, str]]:
     return uddrag
 
 
+def _anden_kodetilstand(a: Any, b: Any) -> bool:
+    """Sand når to målinger er taget på forskellige kodetilstande.
+
+    ``code_rev`` tælles af ``agent_cli_backend`` (antal kode-ændrende
+    operationer før kaldet). Mangler den på en af målingerne, kan forskellen
+    ikke afgøres — så bevares den hidtidige adfærd i stedet for at gætte, og
+    det er den eneste gren hvor en rød kan afløses uden målt kodeændring.
+    """
+    if a is None or b is None:
+        return True
+    return a != b
+
+
 def assess_test_state(tests: list[dict[str, Any]]) -> dict[str, Any]:
     """Afgør testtilstanden TIDSLIGT: seneste verificerede udfald pr. testidentitet.
 
@@ -172,9 +185,11 @@ def assess_test_state(tests: list[dict[str, Any]]) -> dict[str, Any]:
     (``ok``/``error``) afgør tilstanden. Historiske errors bevares i
     ``history`` — de slettes ikke.
 
-    Pr. identitet: ``green`` | ``red_then_green`` (forventet reproduktion før
-    fix, afløst) | ``regression`` (rød EFTER grøn) | ``failing`` (rød, aldrig
-    grøn) | ``unmeasured`` (kun `unknown`). Samlet: ``failing`` hvis nogen
+    Pr. identitet: ``green`` | ``red_then_green`` (rød afløst af grøn på en
+    ANDEN kodetilstand — et faktisk fix) | ``flaky_recovered`` (grøn efter rød
+    på SAMME kodetilstand — ingen kodeændring, altså en ustabil måling) |
+    ``regression`` (rød EFTER grøn) | ``failing`` (rød, aldrig grøn) |
+    ``unmeasured`` (kun `unknown`). Samlet: ``failing`` hvis nogen
     regression/failing; ellers ``green``; ellers ``insufficient_evidence`` hvis
     der er testkald men ingen måling; ellers ``no_tests``.
     """
@@ -195,9 +210,23 @@ def assess_test_state(tests: list[dict[str, Any]]) -> dict[str, Any]:
             sidste = maalt[-1]
             tidligere = maalt[:-1]
             if sidste["outcome"] == "ok":
-                tilstand = "red_then_green" if any(t["outcome"] == "error" for t in tidligere) else "green"
-                grund = ("grøn efter tidligere rød (afløst)" if tilstand == "red_then_green"
-                         else "grøn")
+                roede = [t for t in tidligere if t["outcome"] == "error"]
+                # (6/12-2026) En rød måling afløses kun af en grøn på en ANDEN
+                # kodetilstand. Uden en kodeændring mellem de to kald er den
+                # grønne en ustabil måling, ikke bevis for at fejlen er løst —
+                # og uden denne gren blev `ok` på samme revision tavst skrevet
+                # som "afløst", så en flaky test fremstod som grøn evidens.
+                if not roede:
+                    tilstand, grund = "green", "grøn"
+                elif any(_anden_kodetilstand(t.get("code_rev"), sidste.get("code_rev"))
+                         for t in roede):
+                    tilstand, grund = ("red_then_green",
+                                       "grøn efter tidligere rød på anden kode-rev (afløst)")
+                else:
+                    tilstand, grund = ("flaky_recovered",
+                                       "grøn på samme kode-rev som den røde — ingen "
+                                       "kodeændring mellem målingerne; ustabil måling, "
+                                       "ikke et fix")
             elif any(t["outcome"] == "ok" for t in tidligere):
                 tilstand, grund = "regression", "rød EFTER tidligere grøn"
             else:
@@ -212,7 +241,7 @@ def assess_test_state(tests: list[dict[str, Any]]) -> dict[str, Any]:
     tilstande = {p["state"] for p in pr_test}
     if tilstande & {"regression", "failing"}:
         samlet = "failing"
-    elif tilstande & {"green", "red_then_green"}:
+    elif tilstande & {"green", "red_then_green", "flaky_recovered"}:
         samlet = "green"
     elif pr_test:
         samlet = INSUFFICIENT_EVIDENCE

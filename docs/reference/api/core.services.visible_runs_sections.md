@@ -29,6 +29,14 @@ _Klient-tool-delegering — udskilt enhed (Boy Scout: holder visible_runs.py lil
 | function | `begin_client_tool` | `(call_id, *, tool_name, arguments, run_id, session_id)` | Registrér en delegeret klient-tool som pending, før loopet emitterer tool_use. | [src](../../../core/services/visible_runs_sections/client_tool_delegation.py#L36) |
 | function | `await_client_tool_result` | `(call_id, *, timeout_s=…)` | Blokér (poll) til klienten leverer resultatet, eller deadline rammes. | [src](../../../core/services/visible_runs_sections/client_tool_delegation.py#L56) |
 
+## `core/services/visible_runs_sections/delivery_settlement.py`
+_Cancel-prefix persistence and terminal delivery settlement for visible runs._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `persist_cancelled_prefix` | `(run, *, turn, outcome_state, cancel_reason, fallback_text=…, update_first_pass_trace=…)` | Persist already-streamed prefix + turn blocks on cancel before returning. | [src](../../../core/services/visible_runs_sections/delivery_settlement.py#L13) |
+| function | `stream_terminal_delivery` | `(run, *, turn, outcome_state, controller, work_text, reason, base_messages=…, exchanges=…, tool_scope=…, provider=…, model=…)` | Run ``complete_delivery`` and settle failure/cancel without replaying text. | [src](../../../core/services/visible_runs_sections/delivery_settlement.py#L72) |
+
 ## `core/services/visible_runs_sections/detached_run.py`
 _Detached (request-uafhængig) bruger-run → server-autoritativt via run_event_log._
 
@@ -79,6 +87,15 @@ _Hvad der skal ske NÅR et visible run er slut — samlet ét sted._
 | function | `finalize_run` | `(session_id, *, status)` | Kaldes fra run-afslutningens finally — uanset hvordan runnet endte. | [src](../../../core/services/visible_runs_sections/run_finalization.py#L185) |
 | function | `finalize_in_flight` | `(*, run_id, session_id, status, error=…)` | Resolve durable recovery state without erasing resumable work. | [src](../../../core/services/visible_runs_sections/run_finalization.py#L196) |
 | function | `_ejer_og_titel` | `(session_id)` | (ejer, samtale-titel). | [src](../../../core/services/visible_runs_sections/run_finalization.py#L226) |
+
+## `core/services/visible_runs_sections/run_liveness.py`
+_Stuck-run liveness and cross-process activity checks for visible runs._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_stilhed_siden_aktivitet` | `(run_id, age_s)` | Sekunder siden runnet sidst rørte sig — eller alderen, hvis vi intet ved. | [src](../../../core/services/visible_runs_sections/run_liveness.py#L14) |
+| function | `_stuck_run_dom` | `(*, age_s, stilhed_s, still_alive, relay_open, levende_ude)` | Skal den aktive kørsel ryddes? ``(bool, grund)``. | [src](../../../core/services/visible_runs_sections/run_liveness.py#L43) |
+| function | `_lever_i_anden_proces` | `(run_id, session_id)` | Kører DETTE run stadig — set fra en proces der ikke ejer det? (27/10-2026) | [src](../../../core/services/visible_runs_sections/run_liveness.py#L70) |
 
 ## `core/services/visible_runs_sections/stream_observers.py`
 _Stream-observabilitets-nerver — Boy Scout-udtrækning fra visible_runs.py._

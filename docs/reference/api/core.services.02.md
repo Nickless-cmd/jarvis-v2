@@ -15,7 +15,7 @@ _Modelkald for en agent: genvalidering ved kaldet og failover i kandidatkaeden (
 | function | `_current_run` | `(latest, run_id)` | Det forsoeg der koerer nu: kalderens run (foelg failover-kaeden), ellers assignmentets seneste run. | [src](../../../core/services/agent_model_router.py#L59) |
 | function | `_switch` | `(agent_id, latest, cand, why, run_id=…, chain=…)` | Failover som NYT synligt runforsoeg (G, spec 7.1): det svigtede forsoeg faar sin egen fejlpost, et nyt | [src](../../../core/services/agent_model_router.py#L69) |
 | function | `call_agent_model` | `(*, agent, tools_executed=…, facade=…, run_id=…, **execute_kwargs)` | Kald agentens model. ``execute_kwargs`` er argumenterne til ``execute_with_role_or_fallback``. | [src](../../../core/services/agent_model_router.py#L106) |
-| function | `_facade` | `()` | — | [src](../../../core/services/agent_model_router.py#L165) |
+| function | `_facade` | `()` | — | [src](../../../core/services/agent_model_router.py#L169) |
 
 ## `core/services/agent_observation_compressor.py`
 _Agent observation compressor — Mastra-style intra-session compression._

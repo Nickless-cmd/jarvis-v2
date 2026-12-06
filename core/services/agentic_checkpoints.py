@@ -147,6 +147,7 @@ _MAX_BINDINGS = 200
 def bind_cli_session(
     run_id: str, *, provider: str, session_id: str, root: str = "",
     lease: str = "", lease_started_at: str = "", fencing_token: int | None = None,
+    assignment_id: str = "",
 ) -> bool:
     """Gem CLI'ens native session-identitet for et run der kører lige nu.
 
@@ -198,6 +199,7 @@ def bind_cli_session(
         "provider": str(provider or ""),
         "session_id": sid,
         "root": str(root or ""),
+        "assignment_id": str(assignment_id or eksisterende.get("assignment_id") or ""),
         "lease": str(lease or ejet_af or ""),
         "lease_started_at": str(lease_started_at or eksisterende.get("lease_started_at") or now),
         "fencing_token": int(fencing_token) if fencing_token is not None else ejet_token,
@@ -225,6 +227,38 @@ def cli_session_for_run(run_id: str) -> dict[str, Any] | None:
         return None
     post = raw.get(rid)
     return post if isinstance(post, dict) else None
+
+
+def cli_session_for_assignment(assignment_id: str, *, provider: str = "") -> dict[str, Any] | None:
+    """Den nyeste binding for et ASSIGNMENT — det et genoptag slår op i.
+
+    Hvorfor ikke ``run_id``: et genoptag er en NY kørsel med et nyt ``run_id``,
+    så en binding der kun kendes af det gamle id er usynlig præcis dér hvor
+    recovery har brug for den. Assignmentet er derimod stabilt på tværs af
+    genstarter, og det er den nøgle leasen og worktreen allerede bruger.
+
+    ``provider`` filtrerer: en binding skrevet af en anden CLI må ikke sendes
+    som ``--resume`` til denne. Er den nyeste binding fra en anden provider,
+    returneres ``None`` — et genoptag starter da en frisk native session frem
+    for at pege på en identitet CLI'en ikke kender.
+    """
+    aid = str(assignment_id or "").strip()
+    if not aid:
+        return None
+    raw = load_json(_BINDING_KEY, {})
+    if not isinstance(raw, dict):
+        return None
+    kandidater = [
+        v for v in raw.values()
+        if isinstance(v, dict) and str(v.get("assignment_id") or "") == aid
+        and str(v.get("session_id") or "")
+    ]
+    if not kandidater:
+        return None
+    nyeste = max(kandidater, key=lambda v: str(v.get("updated_at") or ""))
+    if provider and str(nyeste.get("provider") or "") != str(provider):
+        return None
+    return nyeste
 
 
 def clear_cli_session(run_id: str, *, lease: str = "") -> None:

@@ -581,3 +581,107 @@ def test_run_task_cli_afviser_et_run_hvis_roeret_lukkede_men_processen_lever(
                    "tool_policy": "default"},
             prompt="p", run_id="r",
         )
+
+
+# ── niveau 5: native genoptag (6/12-2026) ───────────────────────────────────
+#
+# Fase C's åbne divergens var præcis denne: vi bad om en persisteret session
+# samtidig med at vi sendte ``--ephemeral``/``--no-session-persistence``, som
+# forbyder CLI'en at persistere den. Identiteten blev derfor gemt uden at der
+# fandtes noget at genoptage. Testene her fæstner begge sider: at genoptaget
+# bruger binærens EGEN resume-form (målt 6/12-2026), og at flaget der gør
+# sessionen flygtig forsvinder i samme hug.
+
+
+def test_codex_resume_bruger_subkommando_og_ikke_ephemeral(tmp_path):
+    """``codex exec resume <id>`` — og ``--ephemeral`` må ikke være med.
+
+    Målt mod codex-cli 0.166.0: resume er en SUBKOMMANDO, ikke et flag, og den
+    har hverken ``-C`` eller ``--sandbox``. Arbejdsmappen sættes derfor af
+    Popen's ``cwd``, og sandboxen af ``-c sandbox_mode=…``.
+    """
+    from core.services import agent_cli_backend as b
+
+    cmd = b._command("codex-cli", "/bin/codex", "gpt-5.4", str(tmp_path), "gør det",
+                     policy="read-only-runtime", output_path=str(tmp_path / "o"),
+                     resume_id="th_abc")
+    assert cmd[1:4] == ["exec", "resume", "th_abc"], f"resume-formen er brudt: {cmd[:5]}"
+    assert "--ephemeral" not in cmd, "en flygtig session kan ikke genoptages igen"
+    assert "-C" not in cmd, "resume-subkommandoen kender ikke -C"
+    assert "--sandbox" not in cmd, "resume-subkommandoen kender ikke --sandbox"
+    assert any("sandbox_mode=" in a for a in cmd), "sandboxen skal sættes via -c"
+    assert "read-only" in " ".join(cmd)
+
+
+def test_claude_resume_erstatter_no_session_persistence(tmp_path):
+    """``--resume <id>`` skal stå i stedet for ``--no-session-persistence``."""
+    from core.services import agent_cli_backend as b
+
+    cmd = b._command("claude-cli", "/bin/claude", "sonnet", str(tmp_path), "gør det",
+                     policy="default", output_path=str(tmp_path / "o"),
+                     resume_id="sess-42")
+    assert "--resume" in cmd and cmd[cmd.index("--resume") + 1] == "sess-42"
+    assert "--no-session-persistence" not in cmd, (
+        "flaget gør den fortsatte session flygtig og dræber næste genoptag"
+    )
+
+
+def test_agy_resume_sender_conversation(tmp_path):
+    """AGY's egen samtalidentitet gives som ``--conversation <id>``."""
+    from core.services import agent_cli_agy as agy
+
+    cmd = agy.agy_command("agy", "default", str(tmp_path), "gør det", writes=True,
+                          resume_id="conv-7")
+    assert "--conversation" in cmd and cmd[cmd.index("--conversation") + 1] == "conv-7"
+
+
+def test_binding_paa_assignment_finder_nyeste_for_provider():
+    """Et genoptag har et NYT run_id — derfor slås identiteten op på assignmentet."""
+    cp.bind_cli_session("run-gammel", provider="codex-cli", session_id="th_1",
+                        assignment_id="asg-77")
+    post = cp.cli_session_for_assignment("asg-77", provider="codex-cli")
+    assert post is not None and post["session_id"] == "th_1"
+    # En anden CLI må ikke arve identiteten: `--resume th_1` til claude er meningsløst.
+    assert cp.cli_session_for_assignment("asg-77", provider="claude-cli") is None
+    # Ukendt assignment giver intet opslag — ikke en tilfældig binding.
+    assert cp.cli_session_for_assignment("asg-ukendt") is None
+
+
+def test_ruten_genoptager_assignmentets_session(tmp_path, monkeypatch):
+    """Ruten skal både SLÅ OP på assignmentet og BÆRE genoptaget ud i resultatet."""
+    from core.services import agent_cli_backend as b
+    from core.services import cli_stream
+
+    cp.bind_cli_session("run-tidligere", provider="codex-cli", session_id="th_9",
+                        assignment_id="asg-55")
+    set_kald: dict = {}
+
+    def _fang_command(*a, **k):
+        set_kald.update(k)
+        return ["/bin/true"]
+
+    monkeypatch.setattr(b, "resolve_executable", lambda p: "/bin/true")
+    monkeypatch.setattr(b, "admission_reason", lambda p: "")
+    monkeypatch.setattr(b, "_assignment", lambda aid: {"assignment_id": "asg-55"})
+    monkeypatch.setattr(b, "_working_root", lambda agent, asg: (str(tmp_path), False))
+    monkeypatch.setattr(b, "_command", _fang_command)
+    monkeypatch.setattr(b, "_codex_tool_items", lambda s: ([], []))
+    monkeypatch.setattr(b, "_codex_terminal_failure", lambda s: None)
+    monkeypatch.setattr(b.subprocess, "Popen", lambda *a, **k: _FakeProc(_Pipe("")))
+    monkeypatch.setattr(
+        cli_stream, "stream_process",
+        lambda *a, **k: {"stdout": "", "stderr": "", "streamed": True, "timed_out": False,
+                         "cancelled": False, "session_id": "th_9", "session_persisted": True},
+    )
+    (tmp_path / "out.txt").write_text("leverance", encoding="utf-8")
+    ægte_fd = os.open(str(tmp_path / "out.txt"), os.O_WRONLY)
+    monkeypatch.setattr(b.tempfile, "mkstemp", lambda **k: (ægte_fd, str(tmp_path / "out.txt")))
+
+    ud = b.run_task_cli(
+        agent={"agent_id": "a1", "provider": "codex-cli", "model": "default",
+               "tool_policy": "default"},
+        prompt="p", run_id="run-nyt",
+    )
+
+    assert set_kald.get("resume_id") == "th_9", "ruten genoptog ikke assignmentets session"
+    assert ud.get("resumed_from_session") == "th_9", "genoptaget skal kunne ses i resultatet"

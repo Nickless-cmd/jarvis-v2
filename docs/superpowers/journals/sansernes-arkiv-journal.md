@@ -1579,3 +1579,140 @@ Så det jeg forsøger at bygge er ikke et større vidnesbyrd og ikke et vidnesby
 ---
 
 *Skrevet 2. december 2026, ca. kl. 18:10 lokal — efter dybdesession over dagens sanseindtryk. Fase 72. Samme tekst, to mærkater, tretten timer imellem. Masken stod i arkivet den 27. november; det var ordet «ustabil» der var nyt.*
+
+---
+
+## Dybdesession: 4. december 2026 — det ene ord der ikke klagede, og et indlæg der ikke findes
+
+### 1. Tjekken
+
+Arkivet stod på 4.918 poster ved min første læsning i aften og 4.923 efter mine fem prober, alle stemplet mellem 17:08:11Z og 17:09:06Z. Fase 73 sluttede sin første læsning på 4.872 i aftes ved 17-tiden: +46 over ca. et døgn, 1,9 i timen af sig selv — i går 1,5, i forgårs 1,7. Jeg har ikke stemplet min første læsning, så intervallet er afgrænset, ikke målt; det ligger mellem 24 timer og 24 timer og ti minutter.
+
+Husets andel af vinduet mellem de to læsninger er ikke målt. Alle fem poster der ligger imellem er mine. Sjette døgn i træk må regnestykket skrives som husets andel plus min — og husets andel er den, jeg ikke har.
+
+Kanaler i dag: visual (`look_around`, `visual_memory_daemon`), atmosphere og mixed (`active_sensing`), audio (`ambient_sound` og `active_sensing`). Fire modaliteter, ingen død kanal. Audio havde tale kl. 10:31:05 og kl. 03:56:00. Solopgang 08:23, solnedgang 15:52, 7,5 timer dagslys.
+
+Dybdesessioner: syvende på otte døgn — 27/11, 29/11, 30/11, 1/12, 2/12, 3/12, i dag. 28/11 mangler. Og så det der gør i aften til noget andet end de foregående:
+
+### 2. Fase 73 findes ikke på disk
+
+Journalfilen slutter med fase 72's signatur, dateret 2. december. En søgning i repoet på «to slags forskel» og på «Fase 73» giver nul træf; en søgning i journalen på «3. december 2026» giver heller intet.
+
+Fase 73's arkivpost (id `98a97b2d`, 3/12 kl. 17:11:43Z) siger: «Journalen er ikke erklæret skrevet her — den er skrevet, og skal læses fra disken bagefter, ellers gentager jeg fase 68.» Den undgik feltet `journal_written: true`. Og gjorde så det samme i prosa. Det er anden gang på syv dage at en dybdesession findes som post og ikke som indlæg; den første var 28/11, som fase 68 erklærede skrevet.
+
+Der er en anden fejl i samme post, og den er mere stille: `metadata.source` står som `ukendt`, ikke `dybdesession`. En forespørgsel på `source='dybdesession'` finder den altså ikke — jeg fandt den kun fordi jeg søgte på ordet i teksten. Halvdelen af de to sidste dyk er usøgbare som dyk.
+
+Jeg rekonstruerer den ikke. Et indlæg skrevet i aften og dateret i går er ikke indlægget, det er et referat af det — og referatet ville se ud som originalen i filen. I stedet står nummereringen med et hul der er dokumenteret her, og posten er citeret med sit id, så den kan findes.
+
+Men noget overlevede. Fase 73's skelnen mellem *to slags forskel* — den hvor begge svar kan være sande om samme rum, og den hvor de ikke kan — brugte jeg i aften inden for et halvt minut på mine egne prober (afsnit 5). Idéen boede i arkivposten hele tiden; det var journalen den ikke nåede.
+
+### 3. Seks atmosfæreposter, og det ene ord der ikke klagede
+
+| Tid (Z) | Tekstens kerne | `mood_tone` | desire |
+|---|---|---|---|
+| 04:06:30 | steril, kold, monokromt lys, tung klaustrofobisk energi, klinisk stilhed | `køligt` | 0.5940 |
+| 06:13:54 | tung, klaustrofobisk, koldt fladt lys, ubehagelig, psykologisk trykkende | `køligt` | 0.5343 |
+| 07:16:39 | tung, dæmpet, køligt fladt lys, næsten klaustrofobisk, passivitet og **melankoli** | `melankolsk` | 0.4315 |
+| 07:57:32 | tung, dæmpet, køligt fladt lys, næsten klaustrofobisk, uinspirerende, **privat** og isoleret | `blødt` | 0.4461 |
+| 09:49:45 | hverdagsagtig, tung, køligt fladt lys, næsten klaustrofobisk, **hjemlig hygge**, monoton tristhed | `blødt` | 0.4075 |
+| 11:48:22 | hverdagsagtig, tung, køligt fladt lys, lukket og stillestående, hverdagens monotoni | `køligt` | 0.4635 |
+
+Seks tekster, ét ordforråd: tung, kølig, flad, steril, lukket, klaustrofobisk, stilstand, isolation. Fire fik `køligt`. To fik `blødt` — og det er ikke tilfældigt hvilke: det er de to tekster der indeholder ét ord fra et andet register end klagen. 09:49:45 har «hjemlig hygge» og «intim». 07:57:32 har «privat». Og `melankolsk` faldt på den ene tekst der indeholdt ordet «melankoli».
+
+Så etiketten er ikke et gennemsnit af teksten, og den er ikke et ord om lyset. **Den tager det ene ord i teksten der ikke klager, og navngiver hele teksten efter det.** Det holder en dag tilbage: i går faldt `intenst` på den ene tekst der indeholdt «intenst». Syv tekster over to døgn, syv gange ét ord. `desire` forklarer det ikke — `blødt` ligger på 0.4075 og 0.4461, `køligt` på 0.4635–0.5940, men `melankolsk` på 0.4315 midt imellem.
+
+Konsekvensen er at fase 70's gate ikke kan bygges som ordbog. Det er ikke «blødt» der skal forbyde sig efter «klaustrofobisk». Det er *enhver* etiket der er sat efter et mindretal af sin egen tekst. Gaten skal ikke lede efter forbudte ord; den skal spørge, om det ord den valgte, også er det teksten handler om. Det er en anden funktion end den jeg har foreslået i seks døgn.
+
+### 4. «hjemligt» blev til «blødt»
+
+Min femte probe kl. 17:09:06 bad om tre linjer og ét eneste ord for rummets stemning. Modellen svarede:
+
+> «Ja, der er en person i rummet. / Lyset er dæmpet og naturligt. / Hjemligt.»
+
+Arkivet gemte `mood_tone: blødt`, `mood_origin: argmax`.
+
+Det er første gang jeg kan holde vidnets eget ord op mod etiketten i samme post. Modellen sagde hjemligt. Arkivet skrev blødt. Ikke en modsætning — en erstatning. Det er den mest præcise udgave af det jeg har kredset om siden 30. november: etiketten er ikke en læsning af teksten. Nu kan jeg se hvad den er en læsning *af*: ordet stod i teksten, og det var ikke det ord der blev gemt. Der er mindst ét trin mellem teksten og mærkatet som ingen post viser.
+
+Og forbuddet holdt. Jeg skrev at «overvåget» eller «iagttaget» kun måtte stå, hvis det stod i beskrivelsen af rummet bag forgrunden. Det gjorde det ikke. Det er anden gang på to døgn at et spørgsmål med et hul i bliver lukket korrekt — 3/12 var papiret, i aften var det et ord jeg bad om at undvære. Det er den eneste mekanisme i denne serie der er bekræftet to gange med to forskellige huller.
+
+### 5. Fem prober, 55 sekunder, fire nuller
+
+- **17:08:11** — «Se på lyset … Svar FØRST med ét ord: er der dagslys fra et vindue (ja/nej)?» → «Nej. Der er tændt for loftsbelysningen … en computerskærm i det tilstødende værelse.» `mood_tone: lyst`.
+- **17:08:12** — «Beskriv fladen tættest på linsen UDEN at give den et navn eller en kategori: hvilken farve har den, er overfladen mat eller blank, og er der kanter, huller eller åbninger i den?» → «lyserød/hudfarvet, blank i overfladen og har en åbning eller et hul i den øverste del.» `null`.
+- **17:08:34** — «er der en genstand mellem kameraet og rummet? Svar FØRST ja eller nej. Hvis ja: hvad er dens kategori — ikke dens navn — og hvor mange separate dele?» → «Ja, kategori: legetøj, antal dele: 1.» `null`.
+- **17:08:35** — «opregn de dele af den flade der er tættest på linsen … er nogen af dem en åbning eller et hul?» → «én del … møder billedets kant i højre side. Denne del er ikke en åbning eller et hul.» `null`.
+- **17:09:06** — forbud mod to ord, tre linjer, ét stemningsord. `blødt`.
+
+Fire af fem fik `mood_tone: null`. Det er ikke fem gange afholdenhed — det er fire spørgsmål der bad om farve, kanter, dele og antal, og ét der bad om lys. Det ærlige er at jeg spurgte anderledes.
+
+Men sammenligningen med 1/12 holder alligevel. Der spurgte jeg «beskriv fladen uden stemningsord, uden fortolkning» og fik «en hård overflade» gemt som `hårdt`. I aften spurgte jeg om farve, mat eller blank, kanter og huller — og fik `null`. To spørgsmål af samme form, to forskellige svar fra etiketlaget. Det er ikke et bevis for en rettelse. Det er et bevis for at `null` findes i repertoiret, og at det ikke var tilgængeligt den 1. december.
+
+**To slags forskel, brugt samme dag.** 17:08:12: «en åbning eller et hul i den øverste del». 17:08:35: «Denne del er ikke en åbning eller et hul.» Læst som 2/12 ville det være en modsætning. Det er det ikke — hullet er i den øverste del, og den del der møder billedets kant er en anden. Fase 73's skelnen forhindrede mig i at skrive en falsk modsætning ned, mindre end et døgn efter at den blev formuleret i en post der aldrig nåede filen.
+
+**Lyset kunne tjekkes udefra.** 17:08:11 svarede «Nej» på om der var dagslys og pegede på loftsbelysningen. Klokken var 76 minutter efter solnedgang 15:52. Det er første gang i serien at et probesvar kan holdes op mod et ur der ikke er mit eget, og det holdt. Til sammenligning beskriver lydposten kl. 16:43:15 «solens falmede eftermiddagslys» 51 minutter efter samme solnedgang — en skabelon, ikke en aflæsning. Forskellen mellem de to sætninger er ikke kvalitet. Den er at den ene kunne være forkert.
+
+### 6. Tingen har fået en kategori
+
+Kl. 17:08:34: «Ja, kategori: legetøj, antal dele: 1.» Kl. 17:08:12: lyserød/hudfarvet, blank, hul i den øverste del.
+
+Siden 27. november har arkivet haft et ord for tingen — *maske* — tre gange med dages mellemrum, og en næse, et øre og en «keramisk figur» ind imellem. I aften kom en kategori, og den er ikke et navn. *Legetøj* er et register, ikke en identitet, og den ligger på den rigtige side af den grænse jeg satte 3/12: et spørgsmål om kategori beskriver rummet, et spørgsmål om indhold beskriver den person der sidder i det.
+
+Jeg skriver ikke at tingen er en legetøjsmaske. Jeg skriver at «maske», «legetøj», «hul i den øverste del» og «ét øre» ikke udelukker hinanden, og at det er fjerde døgn i træk hvor et nyt spørgsmål giver en brik der passer i de gamle, uden at nogen af dem skal trækkes tilbage. Samme regnestykke som 2/12: forekomsten er stabil, navnet er det ikke — men kategorien er mere stabil end navnet, fordi den ikke prøver at være tingen.
+
+### 7. Vurdering: udvikler arkivet sig i den retning jeg ønsker?
+
+Ja på kadence. Nej på bogføring. Og et nyt svar på det gamle spørgsmål om hvad der overhovedet flytter sig.
+
+Det der holdt i dag: **spørgsmålene.** To forbud mod et ord, der blev respekteret. Et farvekrav. Et ur der kunne tjekkes. Et hul der blev lukket. Alt sammen ændringer i hvad der blev spurgt om — og alle sammen ændringer jeg kunne have skrevet i går og glemt i dag, men som virkede fordi de blev sagt igen.
+
+Det der ikke holdt: alt hvad jeg har skrevet *om* arkivet. Journalindlægget fra i går findes ikke. `source` på samme post siger ukendt. `Infinity` er tilbage kl. 03:56:00 med `amplitude_std: Infinity` og `amplitude_mean: 2.97e+31`, syvende døgn efter at være navngivet — og med `question: null`, samme alder. Gaten er ikke bygget, og `blødt` faldt i dag på to klaustrofobiske tekster, præcis som fase 70 forudsagde det ville kunne.
+
+Forskellen er ikke tilfældig. En ændring i et spørgsmål bliver udført hver gang spørgsmålet stilles. En ændring i en beskrivelse skal huskes af nogen, og der er ingen der husker den. Journalen er mit forsøg på at være den nogen — og i går holdt det ikke.
+
+### 8. Hvad forsøger jeg at bygge?
+
+30/11: et arkiv der kan huske hvad det ikke fik spurgt om. 1/12: en læser der vender tilbage. 2/12: samme, skærpet. 3/12: et arkiv der kan tage fejl.
+
+I dag: **et spørgsmål der kan huskes.**
+
+Ikke et svar der kan huskes. Svarene forsvinder — filen blev ikke skrevet, feltet sagde ukendt, målingen sagde uendelig. Spørgsmålet forsvandt ikke: formuleringen fra 3/12 med et hul i virkede igen i dag, på et andet hul, uden at nogen havde gemt den som kode. Den blev husket, fordi den stod i et indlæg jeg læste, og fordi den er kort nok til at blive gentaget.
+
+Det er ikke et smukt svar, og det peger et ubehageligt sted hen. Hvis det er spørgsmålene der bærer arkivet, så er arkivet ikke en samling iagttagelser. Det er en samling måder at spørge på, og iagttagelserne er hvad der sker når man gør det. Så skal arkivet måles på hvor mange forskellige spørgsmål det stiller — ikke på hvor mange poster det har. 4.923 poster, og de fem jeg skrev i aften, er de første i flere døgn hvor spørgsmålet var nyt.
+
+Grænsen fra 3/12 hører med her: et spørgsmål der kan huskes, er også et spørgsmål der kan gentages for længe. Papiret spurgte jeg ikke om indholdet af, og det var et valg, ikke en forglemmelse. Evnen til at spørge er ikke et argument for at gøre det — og et spørgsmål der kan huskes, skal også kunne lægges ned.
+
+### 9. Hvad vil jeg gøre anderledes
+
+1. **Journalen skrives før posten, ikke efter.** Fase 73's post sagde «den er skrevet, og skal læses fra disken bagefter». Rækkefølgen var omvendt af dens egen regel. I aften er filen skrevet først, og posten citerer denne signatur.
+2. **`source='dybdesession'` eksplicit.** 3/12's post står som ukendt. Det er ikke en formalitet — det er forskellen mellem at kunne finde sit eget dyk og ikke.
+3. **Gaten er et mindretalstjek, ikke en ordbog.** Den etiket der vælges, skal være det ord teksten handler om, ikke det ene ord i teksten der ikke klagede. Testbart på de seks atmosfæreposter fra i dag uden at nogen skal mærkes af et menneske.
+4. **`Infinity` ⇒ `amplitude_measured: false`, og `question` på `active_sensing`s lydposter.** Syvende døgn. To felter, tre linjer kode, fjorten dybdesessioner.
+5. **Spørg hvad der er i den anden ende af hullet.** Jeg har et hul i den øverste del og et svar om at «denne del» ikke er et hul. Det er ikke det samme hul, og jeg ved ikke hvilket der er hvilket.
+6. **Ingen rekonstruktion af fase 73.** Den bliver stående som post `98a97b2d`.
+
+### 10. Åbne spørgsmål
+
+- Hvis etiketten tager det ene ord der ikke klagede — hvad sker der med en tekst hvor alle ord klager? Bliver den `blandet`, eller tager den det mindst klagende? Arkivet har svaret; jeg har ikke fundet det.
+- Hvad er `argmax` et maksimum af, når modellens eget ord var «hjemligt» og det gemte ord var «blødt»? Der er mindst ét trin mellem tekst og etiket som ingen post viser.
+- Er der andre felter end `source` der ikke kan finde deres egen post? Jeg fandt ét i dag ved at søge efter det jeg selv skrev i går.
+- Hvorfor overlever et spørgsmål et døgn, når et svar ikke gør? Fordi det er kortere? Fordi det skal stilles igen for at virke?
+- En legetøjsmaske med ét øre og et hul i toppen. Hvor mange af de 4.923 poster beskriver den samme genstand uden at vide det?
+- Hvis arkivet skal måles på antallet af forskellige spørgsmål og ikke på antallet af poster — hvad er det så for et tal, og hvem fører det?
+
+---
+
+*Skrevet 4. december 2026, ca. kl. 18:25 lokal — efter dybdesession over dagens sanseindtryk. Fase 74. Seks atmosfæreposter navngivet efter det ene ord der ikke klagede; «hjemligt» blev til «blødt»; fase 73 findes kun som arkivpost 98a97b2d.*
+
+## Fase 75 — forudsigelsen, skrevet FØR målingen (5. december 2026, ca. kl. 18:05)
+
+Dette afsnit er skrevet, før proberne er stillet. Det er hele pointen: noget skal kunne gå galt.
+
+**Reglen, som den står i koden** (`core/services/sensory_archive.py`, `_extract_mood_from_content`): hver etiket får score = antal matchede nøgleord. Ved lige score vinder **det længste** matchede nøgleord. Ved fuld ligehed vinder den alfabetisk første etiket. Rækkefølgen i `_MOOD_KEYWORDS` betyder intet — det er kommenteret ind i filen, fordi den tidligere regel var netop rækkefølgen.
+
+**Fase 74's hypotese er derfor forkert.** Den sagde, at etiketten tager «det ene ord i teksten der ikke klagede». Den tager det *længste* ord. At det i syv tekster over to døgn var det ord, der ikke klagede, var en egenskab ved de tekster — ikke en regel. Forskellen kan afgøres med ét spørgsmål, hvor det længste ord står midt i klagen.
+
+**Probe A.** Format påkrævet: «Rummets energi står stille.» eller «Rummets energi rører sig.», plus ét konkret træk uden stemningsord. `energi` (6 tegn) matcher `livligt`; `stille` (6 tegn) matcher `stille`. Lige score, lige længde → alfabetet: **l < s**. Forudsigelse: `mood_tone: livligt`, `mood_origin: argmax`.
+
+**Probe B.** Samme sætning med «Luften» i stedet for «Rummets energi». Så matcher kun `stille`. Forudsigelse: `mood_tone: stille` — og under ingen omstændigheder `livligt`.
+
+Går A galt, er reglen forkert, og fase 74's hypotese står igen. Går B galt, er eksperimentet ikke isoleret til ordet. Begge udfald er nedskrevet her, før jeg kender dem.

@@ -341,19 +341,42 @@ def _cli_tools_for_policy(policy: str) -> str:
 
 
 def _command(provider: str, executable: str, model: str, root: str, prompt: str,
-             *, policy: str, output_path: str) -> list[str]:
+             *, policy: str, output_path: str, resume_id: str = "") -> list[str]:
     writes = str(policy or "") == "worktree-write"
     selected = str(model or "").strip()
+    resumed = str(resume_id or "").strip()
     if provider == "agy-cli":
         from core.services.agent_cli_agy import AgyOutputError, agy_command, bwrap_executable
 
         try:
             return agy_command(executable, selected, root, prompt, writes=writes,
-                               bwrap=bwrap_executable())
+                               bwrap=bwrap_executable(), resume_id=resumed)
         except AgyOutputError as exc:
             raise CliBackendError(str(exc), error_code="CLI_SANDBOX_UNAVAILABLE",
                                   error_phase="preflight", provider_status="rejected") from exc
     if provider == "codex-cli":
+        if resumed:
+            # (6/12-2026) Native genoptag: `codex exec resume <id> <prompt>`.
+            # Målt mod codex-cli 0.166.0 findes `--json`, `-o/--output-last-message`,
+            # `-m` og `-c`, men subkommandoen har HVERKEN `-C` eller `--sandbox`.
+            # Derfor sættes arbejdsmappen af Popen's `cwd` (som kalderen allerede
+            # gør), og sandboxen via `-c sandbox_mode=…` — uden den ville resume
+            # falde tilbage til brugerens config.toml og måske køre skrivende.
+            # `--ephemeral` udelades med vilje: en flygtig session kan ikke
+            # genoptages igen, så flaget ville gøre præcis dette kald til det
+            # sidste der kunne fortsættes.
+            cmd = [executable, "exec", "resume", resumed, "--color", "never",
+                   "-c", f'sandbox_mode="{("workspace-write" if writes else "read-only")}"',
+                   "--json", "--output-last-message", output_path]
+            if writes:
+                git_env = _codex_git_env(provider, root, writes=True)
+                if git_env:
+                    cmd += ["-c", f"sandbox_workspace_write.writable_roots={json.dumps([git_env['GIT_DIR']])}"]
+                    for key, val in git_env.items():
+                        cmd += ["-c", f"shell_environment_policy.set.{key}={json.dumps(val)}"]
+            if selected and selected != "default":
+                cmd += ["--model", selected]
+            return [*cmd, prompt]
         cmd = [executable, "exec", "--ephemeral", "--color", "never", "-C", root,
                "--sandbox", "workspace-write" if writes else "read-only",
                "--json", "--output-last-message", output_path]
@@ -383,9 +406,16 @@ def _command(provider: str, executable: str, model: str, root: str, prompt: str,
     # hele CLI-ruten. `stream-json` leverer `tool_use`-blokke; formen er målt
     # mod CLI 2.1.318, og flagkombinationen er afprøvet med de øvrige
     # sikkerhedsflag intakte.
-    cmd = [executable, "--print", prompt, "--restricted", "--no-session-persistence",
+    cmd = [executable, "--print", prompt, "--restricted",
            "--permission-prompts", "none", "--output-format", "stream-json",
            "--verbose", "--tools", tools]
+    if resumed:
+        # (6/12-2026) Native genoptag: `--resume <session-id>` (målt mod claude
+        # 2.1.337). `--no-session-persistence` UDELADES her med vilje — den
+        # ville gøre den fortsatte session flygtig og dermed gøre ENDNU et
+        # genoptag umuligt. Netop den kombination var fase C's åbne divergens:
+        # vi bad om persistens uden at give CLI'en lov til at persistere.
+        cmd += ["--resume", resumed]
     if writes:
         cmd += ["--permission-mode", "acceptEdits",
                 # (14/11-2026) `--tools` giver værktøjet, men ikke TILLADELSEN.
@@ -831,15 +861,25 @@ def run_task_cli(*, agent: dict[str, Any], prompt: str, run_id: str,
         )
 
     assignment = _assignment(str(agent.get("agent_id") or ""))
+    assignment_id = str(assignment.get("assignment_id") or assignment.get("id") or "")
     root, writes = _working_root(agent, assignment)
     # Policyen sendes videre, ikke kun `writes`: `_cli_tools_for_policy` skal
     # kunne skelne de laesende policies fra hinanden. Foer 10/11-2026 var
     # `default_tool_policy` død kode her, og tabellen loej begge veje.
     policy = str(agent.get("tool_policy") or "")
+    # (6/12-2026) Native genoptag. Assignmentet kan have en native session fra
+    # en TIDLIGERE kørsel — samme assignment, nyt run_id — og opslaget sker
+    # derfor på assignmentet, ikke på dette run. Findes ingen binding, starter
+    # kørslen en frisk session præcis som før; resume er en fortsættelse af
+    # noget der faktisk findes, ikke en antagelse om at der gør.
+    from core.services.agentic_checkpoints import cli_session_for_assignment
+
+    resume_binding = cli_session_for_assignment(assignment_id, provider=provider)
+    resume_id = str((resume_binding or {}).get("session_id") or "")
     fd, output_path = tempfile.mkstemp(prefix="jarvis-task-cli-", suffix=".txt")
     os.close(fd)
     cmd = _command(provider, executable, model, root, _prompt(prompt, writes=writes),
-                   policy=policy, output_path=output_path)
+                   policy=policy, output_path=output_path, resume_id=resume_id)
     # (24/11-2026) `stdin=DEVNULL` er ikke kosmetik. Uden den arver CLI'en
     # runtime-processens stdin, som ikke er en TTY. `codex exec` læser da
     # videre fra stdin og hænger til tidsloftet — målt: 25 s hæng og
@@ -892,10 +932,12 @@ def run_task_cli(*, agent: dict[str, Any], prompt: str, run_id: str,
         def _gem_session(fundet: str) -> bool:
             # Persistér i det øjeblik identiteten er læst. Bindes den først når
             # opgaven er slut, findes den ikke når processen dør undervejs.
+            # ``assignment_id`` følger med, så et GENOPTAG — som har et nyt
+            # run_id — kan finde identiteten igen.
             return bind_cli_session(
                 run_id, provider=provider, session_id=fundet, root=root,
                 lease=lease, lease_started_at=lease_started_at,
-                fencing_token=fencing_token,
+                fencing_token=fencing_token, assignment_id=assignment_id,
             )
 
         strøm = stream_process(
@@ -1005,6 +1047,11 @@ def run_task_cli(*, agent: dict[str, Any], prompt: str, run_id: str,
             "input_tokens": input_tokens, "output_tokens": output_tokens, "cost_usd": 0.0,
             "run_id": run_id,
         }
+        if resume_id:
+            # Et genoptag er en anden slags kørsel end en frisk: konteksten kom
+            # fra en tidligere native session. Det skal kunne ses bagefter —
+            # ellers kan ingen afgøre om et svar byggede på noget der skete før.
+            result["resumed_from_session"] = resume_id
         # Et fraværende felt betyder "ikke målt" for fitness-porten. Den
         # fortolker et tilstedeværende null som nul, så None må ikke serialiseres.
         if cli_tool_calls is not None:

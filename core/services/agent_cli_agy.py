@@ -87,15 +87,23 @@ def _writable_state_dirs() -> list[str]:
 
 
 def agy_command(executable: str, model: str, root: str, prompt: str, *,
-                writes: bool, bwrap: str | None = None) -> list[str]:
+                writes: bool, bwrap: str | None = None,
+                resume_id: str = "") -> list[str]:
     """Kommandolinjen for én ``agy``-session i ``root``.
 
     ``writes=False`` kræver ``bwrap``; kaldet fejler højt uden, så en læsende
     opgave aldrig kører ubeskyttet.
+
+    ``resume_id`` er AGY's EGEN samtalidentitet fra en tidligere kørsel. Målt
+    6/12-2026 mod agy 1.5.25: ``--conversation <id>`` (alias ``--resume``/``-r``)
+    genoptager den samtale i stedet for at starte en ny.
     """
     cmd = [executable, "-p", prompt, "--output-format", "stream-json",
            "--mode", "accept-edits",
            "--settings", json.dumps(_ALLOW_SHELL)]
+    resumed = str(resume_id or "").strip()
+    if resumed:
+        cmd += ["--conversation", resumed]
     selected = str(model or "").strip()
     if selected and selected != "default":
         cmd += ["--model", selected]

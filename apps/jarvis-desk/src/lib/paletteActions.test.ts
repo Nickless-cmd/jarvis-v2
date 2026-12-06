@@ -12,11 +12,12 @@ describe('command palette', () => {
     expect(filtrerHandlinger('operator', true).map((h) => h.id)).toContain('zone:workspace')
   })
 
-  it('finder små indstillinger under deres nye samlede side', () => {
-    expect(filtrerHandlinger('lokation', true).map((h) => h.id)).toContain('zone:general')
-    expect(filtrerHandlinger('notifikationer', true).map((h) => h.id)).toContain('zone:general')
-    expect(filtrerHandlinger('marketplace', true).map((h) => h.id)).toContain('zone:integrations')
-    expect(filtrerHandlinger('privatliv', true).map((h) => h.id)).toContain('zone:account')
+  it('finder indstillinger under den selvstændige indstillingsmodal', () => {
+    expect(filtrerHandlinger('lokation', true).map((h) => h.id)).toContain('settings:general')
+    expect(filtrerHandlinger('notifikationer', true).map((h) => h.id)).toContain('settings:general')
+    expect(filtrerHandlinger('marketplace', true).map((h) => h.id)).toContain('settings:integrations')
+    expect(filtrerHandlinger('privatliv', true).map((h) => h.id)).toContain('settings:account')
+    expect(filtrerHandlinger('sandbox', true).map((h) => h.id)).toContain('settings:runtime')
   })
 
   it('skjuler owner-destinationer for andre', () => {
@@ -24,6 +25,8 @@ describe('command palette', () => {
     const gaest = filtrerHandlinger('', false).map((h) => h.id)
     expect(ejer).toContain('zone:workspace')
     expect(gaest).toContain('zone:workspace')
+    expect(ejer).toContain('settings:runtime')
+    expect(gaest).not.toContain('settings:runtime')
     expect(gaest).not.toContain('zone:capacity')
     expect(gaest).not.toContain('zone:agentPool')
   })

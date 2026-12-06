@@ -20,12 +20,17 @@ vi.mock('../../lib/api', () => ({
 import { Sidebar } from './Sidebar'
 
 describe('Sidebar mode-bevidst', () => {
-  it('viser cowork-menu i cowork-surface', () => {
+  it('viser kun arbejdszoner i cowork-surface uden indstillings-punkter', () => {
     render(<Sidebar surface="cowork" onSurface={() => {}} userName="Bjørn" />)
-    expect(screen.getByText('Værktøjer og forbindelser')).toBeInTheDocument()
     expect(screen.getByText('Mission Control')).toBeInTheDocument()
-    expect(screen.getByText('Generelt')).toBeInTheDocument()
-    expect(screen.queryByText('Placering')).not.toBeInTheDocument()
+    expect(screen.getByText('Arbejdsområde')).toBeInTheDocument()
+    expect(screen.getByText('Opgaver')).toBeInTheDocument()
+    expect(screen.getByText('Rutiner')).toBeInTheDocument()
+    expect(screen.getByText('Notifikationer')).toBeInTheDocument()
+    expect(screen.queryByText('Generelt')).not.toBeInTheDocument()
+    expect(screen.queryByText('Konto og sikkerhed')).not.toBeInTheDocument()
+    expect(screen.queryByText('Værktøjer og forbindelser')).not.toBeInTheDocument()
+    expect(screen.queryByText('Om og hjælp')).not.toBeInTheDocument()
     expect(screen.queryByText('Ny samtale')).not.toBeInTheDocument()
   })
 

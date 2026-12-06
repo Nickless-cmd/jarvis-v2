@@ -39,11 +39,28 @@ const tilRegel = (raw: Record<string, unknown>): HookRule => ({
   cwd: String(raw.cwd ?? ''),
 })
 
-export function HooksSection({ config }: { config: ApiConfig | undefined }) {
+import { openSettingsModal } from '../../lib/settingsModal'
+
+export function HooksSection({
+  config,
+  mode = 'all',
+}: {
+  config: ApiConfig | undefined
+  /** `config`: regel-redigering og genindlæsning (Indstillinger-modal).
+   *  `observe`: indlæst status, 24t sandbox-dækning og hændelseslog (Systemstatus).
+   *  `all`: begge dele (standard for bagudkompatibilitet). */
+  mode?: 'all' | 'config' | 'observe'
+}) {
+  const visConfig = mode === 'all' || mode === 'config'
+  const visObserve = mode === 'all' || mode === 'observe'
   const resource = useSettingsResource(config, async cfg => {
+    if (!visObserve) {
+      const status = await getToolHooks(cfg)
+      return { status, log: null }
+    }
     const [status, log] = await Promise.all([getToolHooks(cfg), getToolHookLog(cfg)])
     return { status, log }
-  })
+  }, mode)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
 
@@ -122,21 +139,35 @@ export function HooksSection({ config }: { config: ApiConfig | undefined }) {
   return (
     <div className="settings-section hooks-section">
       <h3>Tool-hooks</h3>
-      <p className="settings-hint">Indlæste shell-hooks, deres hændelseslog og den faktisk målte sandbox-dækning.</p>
+      <p className="settings-hint">
+        {mode === 'config'
+          ? 'Konfigurér og genindlæs shell-hooks der kører før og efter tool-kald.'
+          : mode === 'observe'
+            ? 'Indlæste shell-hooks, faktisk målt sandbox-dækning og seneste hændelseslog.'
+            : 'Indlæste shell-hooks, deres hændelseslog og den faktisk målte sandbox-dækning.'}
+      </p>
       {warning && <p className="settings-feedback error" role="alert">{warning}</p>}
       <SettingsActionError message={error || status.fejl || ''} />
       {gemt && <p className="settings-feedback" role="status">{gemt}</p>}
 
-      <div className="hooks-knapper">
-        <button type="button" disabled={busy} onClick={() => void reload()}>
-          {busy ? 'Genindlæser…' : 'Genindlæs hooks'}
-        </button>
-        <button type="button" disabled={busy} onClick={() => void aabnEditor()}>
-          {redigerer ? 'Redigerer regler…' : 'Rediger regler'}
-        </button>
-      </div>
+      {visConfig ? (
+        <div className="hooks-knapper">
+          <button type="button" disabled={busy} onClick={() => void reload()}>
+            {busy ? 'Genindlæser…' : 'Genindlæs hooks'}
+          </button>
+          <button type="button" disabled={busy} onClick={() => void aabnEditor()}>
+            {redigerer ? 'Redigerer regler…' : 'Rediger regler'}
+          </button>
+        </div>
+      ) : (
+        <div className="hooks-knapper">
+          <button type="button" onClick={() => openSettingsModal('toolHooks')}>
+            Rediger regler i Indstillinger
+          </button>
+        </div>
+      )}
 
-      {redigerer && (
+      {visConfig && redigerer && (
         <div className="hooks-editor">
           <p className="settings-feedback error" role="alert">
             Reglerne bestemmer hvad der kører shell på <strong>hvert</strong> tool-kald.
@@ -218,27 +249,31 @@ export function HooksSection({ config }: { config: ApiConfig | undefined }) {
         </table>
       )}
 
-      <h4>Sandbox-dækning · sidste døgn</h4>
-      <div className={log.coverage_24h.confined === 0 ? 'settings-feedback error' : 'settings-hint'}>
-        {log.coverage_24h.confined} indespærret · {log.coverage_24h.fail_open} fail-open · {log.coverage_24h.non_shell} ikke-shell
-        {log.coverage_24h.confined === 0 && ' — ingen målte shell-kald kørte indespærret.'}
-      </div>
+      {visObserve && log && (
+        <>
+          <h4>Sandbox-dækning · sidste døgn</h4>
+          <div className={log.coverage_24h.confined === 0 ? 'settings-feedback error' : 'settings-hint'}>
+            {log.coverage_24h.confined} indespærret · {log.coverage_24h.fail_open} fail-open · {log.coverage_24h.non_shell} ikke-shell
+            {log.coverage_24h.confined === 0 && ' — ingen målte shell-kald kørte indespærret.'}
+          </div>
 
-      <h4>Seneste hook-hændelser</h4>
-      <p className="settings-hint">
-        {formatBytes(log.log.size_bytes)} · {log.log.rotated ? 'roteret generation findes' : 'ingen roteret generation'}
-      </p>
-      {log.entries.length === 0 ? <div className="cowork-empty">Hook-loggen er tom.</div> : (
-        <table className="hooks-table">
-          <thead><tr><th>Tid</th><th>Tool</th><th>Fase</th><th>Resultat</th></tr></thead>
-          <tbody>{log.entries.map((entry, index) => (
-            <tr key={`${entry.time ?? entry.timestamp ?? entry.ts ?? ''}:${index}`}>
-              <td>{entry.time ?? entry.timestamp ?? entry.ts ?? '—'}</td>
-              <td>{entry.tool ?? entry.tool_name ?? '—'}</td>
-              <td>{entry.phase ?? '—'}</td><td>{entryResult(entry)}</td>
-            </tr>
-          ))}</tbody>
-        </table>
+          <h4>Seneste hook-hændelser</h4>
+          <p className="settings-hint">
+            {formatBytes(log.log.size_bytes)} · {log.log.rotated ? 'roteret generation findes' : 'ingen roteret generation'}
+          </p>
+          {log.entries.length === 0 ? <div className="cowork-empty">Hook-loggen er tom.</div> : (
+            <table className="hooks-table">
+              <thead><tr><th>Tid</th><th>Tool</th><th>Fase</th><th>Resultat</th></tr></thead>
+              <tbody>{log.entries.map((entry, index) => (
+                <tr key={`${entry.time ?? entry.timestamp ?? entry.ts ?? ''}:${index}`}>
+                  <td>{entry.time ?? entry.timestamp ?? entry.ts ?? '—'}</td>
+                  <td>{entry.tool ?? entry.tool_name ?? '—'}</td>
+                  <td>{entry.phase ?? '—'}</td><td>{entryResult(entry)}</td>
+                </tr>
+              ))}</tbody>
+            </table>
+          )}
+        </>
       )}
     </div>
   )

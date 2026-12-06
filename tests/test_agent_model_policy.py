@@ -259,11 +259,17 @@ def dsp(pol, monkeypatch):
 def test_a_refused_route_creates_no_half_child(dsp):
     pol, h = dsp
     pol.cands()                                       # hverken pulje eller cheap lane
-    before = (h.n("agent_registry"), h.n("agent_assignments"), h.n("agent_route_decisions"))
+    before = (h.n("agent_registry"), h.n("agent_assignments"))
+    routes_before = h.n("agent_route_decisions")
     out = h.d()
     assert (out["status"], out["code"], out["phase"]) == ("error", "MODEL_UNAVAILABLE", "admission")
-    assert out["reasons"] and (h.n("agent_registry"), h.n("agent_assignments"),
-                               h.n("agent_route_decisions")) == before
+    assert out["reasons"] and (h.n("agent_registry"), h.n("agent_assignments")) == before
+    # Afvisningsbeslutningen gemmes varigt i agent_route_decisions uden at oprette et assignment
+    assert h.n("agent_route_decisions") == routes_before + 1
+    from core.runtime import db_agent_route as r
+    saved = r.get_decision(out["route_decision_id"])
+    assert saved is not None and saved["route_source"] == "refused" and saved["attempt"] == 0
+    assert saved["decision"]["code"] == "MODEL_UNAVAILABLE" and saved["decision"]["reasons"] == out["reasons"]
 
 
 def test_an_accepted_dispatch_stores_the_decision_and_the_agent_runs_on_that_model(dsp):

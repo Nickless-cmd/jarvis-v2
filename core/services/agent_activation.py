@@ -23,7 +23,19 @@ logger = logging.getLogger(__name__)
 SCHEDULED_MODE = "scheduled-worker"
 
 
-def _refuse(agent_id: str, code: str, detail: str, reasons: list[dict[str, Any]] | None = None) -> dict[str, Any]:
+def _record_refusal(**kw: Any) -> str:
+    """Gem afvist aktiveringsbeslutning i ``agent_route_decisions`` uden at maskere afslaget."""
+    try:
+        from core.runtime import db_agent_route
+        row = db_agent_route.record_refusal(**kw)
+        return str(row.get("decision_id") or "")
+    except Exception:
+        logger.warning("afvist aktiveringsbeslutning kunne ikke gemmes i agent_route_decisions", exc_info=True)
+        return ""
+
+
+def _refuse(agent_id: str, code: str, detail: str, reasons: list[dict[str, Any]] | None = None,
+            *, decision_id: str = "") -> dict[str, Any]:
     """Aktiveringen koerer ikke. Aarsagen gemmes synligt; agentens status roeres ikke."""
     from uuid import uuid4
 
@@ -34,7 +46,10 @@ def _refuse(agent_id: str, code: str, detail: str, reasons: list[dict[str, Any]]
     create_agent_message(message_id=f"agent-msg-{uuid4().hex}", thread_id=f"agent-thread-{agent_id}",
                          agent_id=agent_id, direction="runtime->agent", role="system",
                          kind="activation-refused", content=note)
-    return {"status": "refused", "code": code, "detail": detail, "reasons": reasons or []}
+    out = {"status": "refused", "code": code, "detail": detail, "reasons": reasons or []}
+    if decision_id:
+        out["route_decision_id"] = decision_id
+    return out
 
 
 def _slot(agent_id: str, execution_mode: str) -> str:
@@ -79,13 +94,19 @@ def ensure_activation(agent_id: str, *, execution_mode: str = "solo-task") -> di
     if life in ("suspended", "closing", "closed"):
         return _refuse(agent_id, "POLICY_DENIED", f"agenten er {life}")
     budget = int(agent.get("budget_tokens") or 0)
+    role = str(agent.get("role") or "researcher")
     from core.services.agent_model_policy import ModelUnavailable, decide_route
     try:
-        route = decide_route(owner_user_id=owner, role=str(agent.get("role") or "researcher"),
-                             budget_tokens=budget)
+        route = decide_route(owner_user_id=owner, role=role, budget_tokens=budget)
     except ModelUnavailable as exc:
         logger.info("aktivering af %s: ingen tilladt model (%s)", agent_id, exc.detail)
-        return _refuse(agent_id, "MODEL_UNAVAILABLE", exc.detail, exc.reasons)
+        did = _record_refusal(
+            owner_user_id=owner, agent_id=agent_id, code="MODEL_UNAVAILABLE", detail=exc.detail,
+            stage="model_policy", reasons=exc.reasons, role=role,
+            parent_agent_id=str(agent.get("parent_agent_id") or "") or "jarvis",
+            extra={"activation": True, "execution_mode": execution_mode},
+        )
+        return _refuse(agent_id, "MODEL_UNAVAILABLE", exc.detail, exc.reasons, decision_id=did)
     from core.services import agent_fork_policy as fork
     plan, route = fork.plan_context(owner_user_id=owner, session_id=session, parent_run_id="", route=route)
     route = dict(route, context_mode="fresh", context_path=plan["plan_path"], activation=True,
@@ -105,7 +126,16 @@ def ensure_activation(agent_id: str, *, execution_mode: str = "solo-task") -> di
             operation="activation", idempotency_key=key, request_digest=key)
     except c.ContractError as exc:
         logger.info("aktivering af %s afvist af kontrakten: %s", agent_id, exc)
-        return _refuse(agent_id, exc.code, exc.detail)
+        stage = "capacity" if exc.code == "CAPACITY" else "admission"
+        did = _record_refusal(
+            owner_user_id=owner, agent_id=agent_id, code=exc.code, detail=exc.detail,
+            stage=stage,
+            reasons=[{"stage": stage, "provider": str(route.get("provider") or ""),
+                      "model": str(route.get("model") or ""), "reason": exc.detail or exc.code}],
+            role=role, parent_agent_id=str(agent.get("parent_agent_id") or "") or "jarvis",
+            route=route, extra={"activation": True, "execution_mode": execution_mode},
+        )
+        return _refuse(agent_id, exc.code, exc.detail, decision_id=did)
     if acc.get("replayed"):
         # samme planlagte tidspunkt er allerede aktiveret (og afsluttet): mistede/dobbelte slots samles
         return _refuse(agent_id, "DUPLICATE_ACTIVATION", f"tidspunktet {key} er allerede aktiveret")

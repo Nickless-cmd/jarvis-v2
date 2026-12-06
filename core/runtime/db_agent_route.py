@@ -1,9 +1,10 @@
 """Varig rute-proveniens for agenter (agent-contract-v1 D, spec 7.1).
 
 Hvert modelvalg gemmes som en raekke pr. FORSOEG: ``attempt`` 1 er valget ved dispatch, hoejere tal er
-failover til naeste kandidat. Raekken bærer ``route_source``, den autentificerede ejer, hele
-kandidatgrundlaget, afvisningsaarsagerne og den estimerede omkostning, saa "hvorfor koerte agenten paa
-den model" kan besvares efter en genstart - ogsaa for en anden ejers agent.
+failover til naeste kandidat, og ``attempt`` 0 (``route_source='refused'``) er en afvist dispatch eller
+aktivering foer noget assignment blev oprettet. Raekken baerer ``route_source``, den autentificerede ejer,
+hele kandidatgrundlaget, afvisningsaarsagerne og den estimerede omkostning, saa "hvorfor koerte agenten paa
+den model" og "hvorfor blev dispatch afvist" kan besvares efter en genstart - ogsaa for en anden ejers agent.
 
 Inde i en BEGIN IMMEDIATE bruges kun den medgivne conn (``connect()`` ruller en aaben transaktion tilbage).
 """
@@ -19,7 +20,9 @@ from core.runtime.db_agent_contract import _conn, _now_iso
 
 logger = logging.getLogger(__name__)
 
-SOURCES = ("explicit", "agent_pool", "owner_deepseek_fallback", "cheap_lane_fallback")
+REFUSED_SOURCE = "refused"
+REFUSED_KEY_PREFIX = "refused-"
+SOURCES = ("explicit", "agent_pool", "owner_deepseek_fallback", "cheap_lane_fallback", REFUSED_SOURCE)
 
 
 def ensure_route_tables(conn: sqlite3.Connection) -> None:
@@ -90,3 +93,102 @@ def latest_for_agent(agent_id: str) -> dict[str, Any] | None:
         "ON a.assignment_id = d.assignment_id WHERE d.agent_id=? "
         "ORDER BY a.created_at DESC, d.attempt DESC LIMIT 1", (agent_id,)).fetchone()
     return _view(r) if r else None
+
+
+def record_refusal(
+    *,
+    owner_user_id: str,
+    code: str,
+    detail: str,
+    stage: str,
+    reasons: list[dict[str, Any]] | None = None,
+    agent_id: str = "",
+    requested_model: str = "",
+    model_required: bool = False,
+    role: str = "",
+    context_mode: str = "",
+    parent_agent_id: str = "",
+    parent_run_id: str = "",
+    route: dict[str, Any] | None = None,
+    extra: dict[str, Any] | None = None,
+    conn: sqlite3.Connection | None = None,
+) -> dict[str, Any]:
+    """Gem en afvist dispatch-/aktiveringsbeslutning i ``agent_route_decisions`` uden et assignment.
+
+    Bruger en entydig forsoegsnoegle (``refused-<hex>``) som ``assignment_id`` og ``attempt=0``
+    med ``route_source='refused'``, saa raekken overholder NOT NULL og UNIQUE(assignment_id, attempt),
+    aldrig opretter et kunstigt assignment og aldrig forstyrrer ``latest_for_agent`` (som JOIN'er
+    ``agent_assignments``).
+    """
+    dispatch_key = f"{REFUSED_KEY_PREFIX}{uuid.uuid4().hex[:16]}"
+    chosen = route if isinstance(route, dict) else {}
+    decision: dict[str, Any] = {
+        "contract": "agent-route-v1",
+        "route_source": REFUSED_SOURCE,
+        "outcome": "refused",
+        "code": str(code or ""),
+        "detail": str(detail or ""),
+        "stage": str(stage or ""),
+        "provider": str(chosen.get("provider") or ""),
+        "model": str(chosen.get("model") or ""),
+        "requested_model": str(requested_model or ""),
+        "hard": bool(model_required),
+        "role": str(role or ""),
+        "context_mode": str(context_mode or ""),
+        "parent_agent_id": str(parent_agent_id or ""),
+        "parent_run_id": str(parent_run_id or ""),
+        "owner_user_id": str(owner_user_id or ""),
+        "reasons": list(reasons or []),
+    }
+    if chosen:
+        decision["attempted_route_source"] = str(chosen.get("route_source") or "")
+        if chosen.get("candidates"):
+            decision["candidates"] = chosen["candidates"]
+        if chosen.get("rejected"):
+            decision["rejected"] = chosen["rejected"]
+    if extra:
+        decision.update(extra)
+    return record_decision(
+        assignment_id=dispatch_key,
+        agent_id=str(agent_id or ""),
+        owner_user_id=str(owner_user_id or ""),
+        decision=decision,
+        attempt=0,
+        conn=conn,
+    )
+
+
+def get_decision(decision_id: str) -> dict[str, Any] | None:
+    """Slaa én rutebeslutning (accepteret eller afvist) op paa ``decision_id``."""
+    r = _conn().execute(
+        "SELECT * FROM agent_route_decisions WHERE decision_id=?", (decision_id,)
+    ).fetchone()
+    return _view(r) if r else None
+
+
+def recent_refusals(
+    *,
+    owner_user_id: str = "",
+    agent_id: str = "",
+    code: str = "",
+    limit: int = 50,
+) -> list[dict[str, Any]]:
+    """Seneste afviste dispatch-/aktiveringsbeslutninger, nyeste foerst."""
+    clauses = ["route_source = ?"]
+    params: list[Any] = [REFUSED_SOURCE]
+    if owner_user_id:
+        clauses.append("owner_user_id = ?")
+        params.append(owner_user_id)
+    if agent_id:
+        clauses.append("agent_id = ?")
+        params.append(agent_id)
+    if code:
+        clauses.append("json_valid(decision_json) AND json_extract(decision_json, '$.code') = ?")
+        params.append(code)
+    sql = (
+        f"SELECT * FROM agent_route_decisions WHERE {' AND '.join(clauses)} "
+        "ORDER BY created_at DESC, rowid DESC LIMIT ?"
+    )
+    params.append(max(1, min(int(limit), 200)))
+    rows = _conn().execute(sql, params).fetchall()
+    return [_view(r) for r in rows]

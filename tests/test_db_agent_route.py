@@ -49,12 +49,14 @@ def test_an_attempt_number_is_recorded_once_per_assignment(rdb):
 
 
 @pytest.mark.parametrize("source", ["", "deepseek", "stjaalet", "AGENT_POOL"])
-def test_only_the_four_documented_route_sources_are_stored(rdb, source):
+def test_only_the_documented_route_sources_are_stored(rdb, source):
     a = rdb.task_("a1")
     with pytest.raises(ValueError):
         rdb.rec(a, "a1", 1, source=source)
     assert rdb.R_.attempts_for_assignment(a["assignment_id"]) == []
-    assert set(rdb.R_.SOURCES) == {"explicit", "agent_pool", "owner_deepseek_fallback", "cheap_lane_fallback"}
+    assert set(rdb.R_.SOURCES) == {
+        "explicit", "agent_pool", "owner_deepseek_fallback", "cheap_lane_fallback", "refused",
+    }
 
 
 def test_a_legacy_agent_has_no_route_and_agents_do_not_see_each_others(rdb):

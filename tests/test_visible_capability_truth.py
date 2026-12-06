@@ -18,7 +18,18 @@ def test_capability_truth_is_scoped_to_chat_or_code(monkeypatch):
         code = _visible_capability_truth_instruction(compact=False) or ""
         code_ids = _visible_capability_id_summary() or ""
 
-    assert "no shell, file-write, edit" in chat
-    assert "no shell or file mutation" in chat_ids
+    # Saetningen er siden B+ afledt af det faktiske Chat-katalog
+    # (`chat_capability_lines_en`), ikke haandskrevet. Vagten maaler derfor det
+    # den skal maale — at chat benaegter shell og mutation, og at code lover
+    # begge — og ikke en bestemt ordlyd der aendrer sig med kataloget.
+    assert "no generic shell" in chat
+    assert "file write/edit" in chat
+    assert "no shell" in chat_ids
+    assert "file mutation" in chat_ids
     assert "inspect and mutate" in code
     assert "file, search, shell" in code_ids
+
+    # Og den anden vej: de to scopes maa ikke laekke ind i hinanden. Uden dette
+    # ville en tekst med BEGGE paastande bestaa testen ovenfor.
+    assert "inspect and mutate" not in chat
+    assert "no generic shell" not in code

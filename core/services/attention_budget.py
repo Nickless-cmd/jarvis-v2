@@ -105,7 +105,15 @@ BUDGET_VISIBLE_FULL = AttentionBudget(
     inner_visible_bridge=SectionBudget(max_chars=200, max_items=2, must_include=False, priority=4),
     continuity=SectionBudget(max_chars=420, max_items=4, must_include=False, priority=6),
     liveness=SectionBudget(max_chars=0, max_items=0, must_include=False, priority=9),
-    capability_truth=SectionBudget(max_chars=900, max_items=10, must_include=True, priority=1),
+    # 900 → 1200 (6/12-2026). MÅLT: sektionen er 1.043 tegn efter at
+    # chat-capabiliteten blev AFledt af det faktiske katalog (B+): to linjer
+    # mere end den håndskrevne variant. Ved 900 klippede trimmen ved sidste
+    # newline og fjernede præcis «Chat has no generic shell …» — altså den
+    # linje der fortæller modellen at den ikke har shell i chat. Målt
+    # konsekvens: modellen fik ikke sin egen grænse at vide, og varmerens
+    # prefix matchede ikke turen (test_varmer_prefixet_er_den_besked_turen_faktisk_sender).
+    # En must_include-sikkerhedssektion må ikke klippes midt i.
+    capability_truth=SectionBudget(max_chars=1200, max_items=10, must_include=True, priority=1),
     cognitive_state=SectionBudget(max_chars=500, max_items=6, must_include=False, priority=3),
     # Se noten i visible_compact: must_include, prioritet 0, rigelig plads.
     mode_orientation=SectionBudget(max_chars=900, max_items=10, must_include=True, priority=0),

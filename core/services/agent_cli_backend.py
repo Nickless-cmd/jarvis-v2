@@ -497,9 +497,17 @@ def _codex_tool_items(
             continue
         if not isinstance(event, dict) or not isinstance(event.get("type"), str):
             continue
-        if not event["type"].startswith("item."):
+        # (6/12-2026) ``thread.*`` og ``turn.*`` er lige så meget Codex' format
+        # som ``item.*`` — de står alle i den målte capture (thread.started,
+        # turn.started, turn.completed). Blev kun ``item.*`` talt, blev en ægte
+        # Codex-strøm uden værktøjskald meldt som «formatet blev ikke genkendt»:
+        # en tur der faktisk kørte blev kaldt umålbar, og dens nul blev kastet
+        # væk i stedet for at stå som målt nul.
+        if not event["type"].startswith(("item.", "thread.", "turn.")):
             continue
         så_vi_codex_event = True
+        if not event["type"].startswith("item."):
+            continue
         if event["type"] != "item.completed":
             continue
         item = event.get("item")
@@ -552,6 +560,54 @@ def _codex_tool_items(
             },
         })
     return tool_uses, tool_results
+
+
+def _codex_terminal_failure(stdout: str) -> str | None:
+    """Terminal fejl i ``codex exec --json``, eller ``None``.
+
+    Exit-koden alene er ikke nok. Codex kan afslutte processen med 0 mens turen
+    er fejlet i strømmen — det er formen i de offentlige rapporter
+    openai/codex#15536 og #63227. De er hypoteser, ikke målt her; grenen fyrer
+    derfor kun hvis hændelsen faktisk optræder, og gør den det, er en fejlet tur
+    bedre end en tavs «completed».
+
+    ``turn.failed`` er turens egen slutning med fejl og er derfor terminal i sig
+    selv. En ``error``-hændelse er det IKKE: den kan være midlertidig og blive
+    indhentet, og så er turen leveret alligevel. Den tælles kun som terminal når
+    ``turn.completed`` aldrig kom — en uafsluttet tur med en fejl på vejen.
+    ``turn.completed`` er målt i den ægte capture; ``turn.failed`` er Codex'
+    dokumenterede modstykke, ikke lokalt optaget.
+    """
+    så_vi_completed = False
+    fejl_på_vejen: list[str] = []
+    for linje in stdout.splitlines():
+        try:
+            event = json.loads(linje)
+        except (TypeError, ValueError):  # ikke-JSON er Codex' egen stderr/log, ikke et event
+            continue
+        if not isinstance(event, dict):
+            continue
+        slags = event.get("type")
+        if slags == "turn.completed":
+            så_vi_completed = True
+            continue
+        if slags not in {"turn.failed", "error"}:
+            continue
+        fejl = event.get("error")
+        besked = ""
+        if isinstance(fejl, dict):
+            besked = str(fejl.get("message") or fejl.get("type") or "")
+        elif fejl:
+            besked = str(fejl)
+        if not besked:
+            besked = str(event.get("message") or "")
+        tekst = f"{slags}: {besked[:300]}" if besked else str(slags)
+        if slags == "turn.failed":
+            return tekst
+        fejl_på_vejen.append(tekst)
+    if fejl_på_vejen and not så_vi_completed:
+        return f"uafsluttet tur — {fejl_på_vejen[0]}"
+    return None
 
 
 def _codex_tool_calls(stdout: str) -> int | None:
@@ -798,6 +854,16 @@ def run_task_cli(*, agent: dict[str, Any], prompt: str, run_id: str,
             _bogfoer_cli_vaerktoejskald(agent, run_id, parsed["tool_uses"], parsed["tool_results"])
             cli_tool_calls = len(parsed["tool_uses"])
         else:
+            # (6/12-2026) Exit-koden er tjekket ovenfor, men den er ikke nok:
+            # Codex kan afslutte processen med 0 mens turen er fejlet i strømmen.
+            # Uden dette tjek blev en fejlet tur returneret som ``completed``.
+            terminal = _codex_terminal_failure(stdout)
+            if terminal:
+                detail = (stderr or "").strip()[-300:]
+                raise CliBackendError(
+                    f"{provider} afsluttede turen med en fejl: {terminal}"
+                    + (f" — {detail}" if detail else "")
+                )
             text = Path(output_path).read_text(encoding="utf-8").strip()
             input_tokens = max(1, len(prompt) // 4)
             output_tokens = max(1, len(text) // 4)

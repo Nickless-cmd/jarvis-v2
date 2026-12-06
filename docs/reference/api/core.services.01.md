@@ -478,10 +478,11 @@ _Claude Code, Codex CLI og Antigravity CLI (``agy``) som eksekveringsbackends fo
 | function | `_stop` | `(proc)` | — | [src](../../../core/services/agent_cli_backend.py#L436) |
 | function | `_claude_text` | `(stdout)` | Læs CLI'ens stdout — både `stream-json` (én JSON pr. linje) og `json`. | [src](../../../core/services/agent_cli_backend.py#L447) |
 | function | `_codex_tool_items` | `(stdout)` | Afsluttede værktøjs-items fra ``codex exec --json`` som (tool_uses, tool_results). | [src](../../../core/services/agent_cli_backend.py#L476) |
-| function | `_codex_tool_calls` | `(stdout)` | Tæl afsluttede værktøjs-items fra ``codex exec --json``. | [src](../../../core/services/agent_cli_backend.py#L557) |
-| function | `_claude_parse` | `(stdout)` | Normalisér CLI-output til tekst, tokens og værktøjskald. | [src](../../../core/services/agent_cli_backend.py#L569) |
-| function | `_bogfoer_cli_vaerktoejskald` | `(agent, run_id, tool_uses, tool_results)` | Skriv CLI-agentens værktøjskald til ``agent_tool_calls``. Returnerer antallet. | [src](../../../core/services/agent_cli_backend.py#L656) |
-| function | `run_task_cli` | `(*, agent, prompt, run_id, timeout_s=…)` | Koer den valgte CLI én gang og returner agent-runtimens resultatform. | [src](../../../core/services/agent_cli_backend.py#L716) |
+| function | `_codex_terminal_failure` | `(stdout)` | Terminal fejl i ``codex exec --json``, eller ``None``. | [src](../../../core/services/agent_cli_backend.py#L565) |
+| function | `_codex_tool_calls` | `(stdout)` | Tæl afsluttede værktøjs-items fra ``codex exec --json``. | [src](../../../core/services/agent_cli_backend.py#L613) |
+| function | `_claude_parse` | `(stdout)` | Normalisér CLI-output til tekst, tokens og værktøjskald. | [src](../../../core/services/agent_cli_backend.py#L625) |
+| function | `_bogfoer_cli_vaerktoejskald` | `(agent, run_id, tool_uses, tool_results)` | Skriv CLI-agentens værktøjskald til ``agent_tool_calls``. Returnerer antallet. | [src](../../../core/services/agent_cli_backend.py#L712) |
+| function | `run_task_cli` | `(*, agent, prompt, run_id, timeout_s=…)` | Koer den valgte CLI én gang og returner agent-runtimens resultatform. | [src](../../../core/services/agent_cli_backend.py#L772) |
 
 ## `core/services/agent_contract_bridge.py`
 _Binder spawn_agent_task til agent-contract-v1 (leverance A2)._

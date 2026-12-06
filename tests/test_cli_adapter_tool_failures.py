@@ -242,6 +242,88 @@ def test_codex_exit_nul_med_tom_stdout_er_success():
     assert classify(results[0]["outcome"], is_error=results[0]["is_error"]) == OK
 
 
+def test_codex_thread_og_turn_er_genkendt_format():
+    """``thread.*``/``turn.*`` er Codex' format, ikke ukendt output.
+
+    Blev kun ``item.*`` talt, blev en ægte Codex-tur uden værktøjskald meldt som
+    «formatet blev ikke genkendt» — og dens nul kastet væk i stedet for at stå
+    som målt nul. Hændelsesnavnene er fra den målte capture i
+    ``tests/test_agent_cli_backend.py``.
+    """
+    stdout = "\n".join(
+        json.dumps(e)
+        for e in (
+            {"type": "thread.started", "thread_id": "01a1f6a2-53e4-7911-8c11-eedde4311120"},
+            {"type": "turn.started"},
+            {"type": "turn.completed", "usage": {"input_tokens": 10, "output_tokens": 2}},
+        )
+    )
+    assert _codex_tool_calls(stdout) == 0, "en genkendt tur uden kald er målt nul, ikke umålt"
+
+
+def test_codex_turn_failed_er_terminal_fejl():
+    """En fejlet tur må ikke blive en tavs «completed».
+
+    Offentlige rapporter (openai/codex#15536, #63227) beskriver exit 0 med fejl i
+    strømmen. De er hypoteser, ikke målt her — men grenen fyrer kun hvis
+    hændelsen optræder, og gør den det, er en fejl det ærlige svar.
+    """
+    from core.services.agent_cli_backend import _codex_terminal_failure
+
+    stdout = "\n".join(
+        json.dumps(e)
+        for e in (
+            {"type": "turn.started"},
+            {"type": "turn.failed", "error": {"message": "model refused the task"}},
+        )
+    )
+    besked = _codex_terminal_failure(stdout)
+    assert besked is not None, "turn.failed er turens egen slutning med fejl"
+    assert "model refused the task" in besked
+
+
+def test_codex_indhentet_error_er_ikke_terminal():
+    """En ``error`` der blev indhentet er en advarsel, ikke en fejl.
+
+    Kravet er at skelne midlertidige fejl fra uafsluttede ture. Kommer
+    ``turn.completed`` efter fejlen, blev turen leveret alligevel.
+    """
+    from core.services.agent_cli_backend import _codex_terminal_failure
+
+    stdout = "\n".join(
+        json.dumps(e)
+        for e in (
+            {"type": "error", "message": "stream retry"},
+            {"type": "turn.completed", "usage": {}},
+        )
+    )
+    assert _codex_terminal_failure(stdout) is None
+
+
+def test_codex_uafsluttet_tur_med_error_er_terminal():
+    """Uden ``turn.completed`` er en fejl på vejen en uafsluttet tur."""
+    from core.services.agent_cli_backend import _codex_terminal_failure
+
+    stdout = "\n".join(
+        json.dumps(e)
+        for e in (
+            {"type": "turn.started"},
+            {"type": "error", "message": "quota exhausted"},
+        )
+    )
+    besked = _codex_terminal_failure(stdout)
+    assert besked is not None
+    assert "quota exhausted" in besked
+
+
+def test_codex_succes_uden_fejl_er_ikke_terminal():
+    from core.services.agent_cli_backend import _codex_terminal_failure
+
+    stdout = json.dumps({"type": "turn.completed", "usage": {}})
+    assert _codex_terminal_failure(stdout) is None
+    assert _codex_terminal_failure("") is None
+
+
 def test_agy_tomt_error_objekt_er_ikke_observeret_success():
     """Et error-felt der FINDES men er tomt er «kan ikke afgøres», ikke «gik godt»."""
     stdout = _agy_stream(

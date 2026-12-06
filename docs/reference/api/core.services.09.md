@@ -254,8 +254,9 @@ _Fælles proces-stream for CLI-ruterne — linjer mens de ankommer, ikke bagefte
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| function | `session_id_from_line` | `(provider, line)` | Native session-identitet fra ÉN linje af CLI'ens strøm, eller ``""``. | [src](../../../core/services/cli_stream.py#L35) |
-| function | `stream_process` | `(proc, *, provider=…, on_line=…, timeout_s=…, cancelled=…, poll_s=…)` | Læs ``proc`` linje for linje og returnér hele dens output. | [src](../../../core/services/cli_stream.py#L76) |
+| function | `session_id_from_line` | `(provider, line)` | Native session-identitet fra ÉN linje af CLI'ens strøm, eller ``""``. | [src](../../../core/services/cli_stream.py#L51) |
+| function | `_poll` | `(proc)` | Processens returnkode hvis den er afsluttet, ellers ``None``. | [src](../../../core/services/cli_stream.py#L92) |
+| function | `stream_process` | `(proc, *, provider=…, on_line=…, on_session=…, timeout_s=…, cancelled=…, poll_s=…)` | Læs ``proc`` linje for linje og returnér hele dens output. | [src](../../../core/services/cli_stream.py#L110) |
 
 ## `core/services/close_derive.py`
 _Udled en normaliseret lukke-grund for en kørsel._

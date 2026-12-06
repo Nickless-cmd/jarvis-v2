@@ -16,6 +16,22 @@ Streamingen her giver tre ting:
 3. stderr læses samtidig i sin egen tråd, så et fyldt stderr-rør ikke kan låse
    processen. Det er den dødlås ``communicate()`` findes for at undgå, og den
    skal stadig undgås her — derfor to tråde og en kø, ikke én sekventiel læser.
+
+Tre sandheder der ikke må gættes (rettet 6/12-2026, fundet i review)
+--------------------------------------------------------------------
+Et lukket rør, en persisteret identitet og en afsluttet proces er TRE separate
+påstande. Før blev de behandlet som én:
+
+* **Røret lukker ≠ processen er død.** Et barn kan lukke sit stdout og leve
+  videre. Blev det læst som «færdig», frigav kalderen et run der stadig skrev,
+  og en ``None``-returnkode blev tolket som en fejlet kørsel. Nu bæres
+  ``still_running`` ud, så kalderen kan dræbe og fejle ærligt i stedet for at
+  gætte.
+* **Identitet læst ≠ identitet gemt.** Fejlede persistensen, blev den tidligere
+  slugt i ``on_line`` og ``session_id`` returneret som om alt var i orden — så
+  recovery troede den kunne genoptage et run hvis session kun fandtes i denne
+  proces' hukommelse. Nu kaldes ``on_session`` og svaret bæres ud som
+  ``session_persisted``.
 """
 from __future__ import annotations
 
@@ -73,18 +89,38 @@ def session_id_from_line(provider: str, line: str) -> str:
     return ""
 
 
+def _poll(proc: Any) -> int | None:
+    """Processens returnkode hvis den er afsluttet, ellers ``None``.
+
+    ``poll`` er den eneste kilde der skelner «kører endnu» fra «afsluttet»;
+    ``returncode`` alene er ``None`` i begge tilfælde indtil nogen har kaldt
+    ``wait``/``poll``. Test-doubles uden ``poll`` falder tilbage på
+    ``returncode``, så de ikke pludselig melder en levende proces.
+    """
+    poll = getattr(proc, "poll", None)
+    if poll is None:
+        return getattr(proc, "returncode", 0)
+    try:
+        return poll()
+    except Exception:  # en double uden reel proces kan ikke svare — fald tilbage på returncode
+        logger.debug("cli-stream: proc.poll kastede", exc_info=True)
+        return getattr(proc, "returncode", 0)
+
+
 def stream_process(
     proc: Any,
     *,
     provider: str = "",
     on_line: Callable[[str], None] | None = None,
+    on_session: Callable[[str], bool] | None = None,
     timeout_s: float = 45 * 60.0,
     cancelled: Callable[[], bool] | None = None,
     poll_s: float = POLL_S,
 ) -> dict[str, Any]:
     """Læs ``proc`` linje for linje og returnér hele dens output.
 
-    Returnerer ``{stdout, stderr, streamed, timed_out, cancelled, session_id}``.
+    Returnerer ``{stdout, stderr, streamed, timed_out, cancelled, session_id,
+    session_persisted, still_running}``.
 
     ``timed_out`` og ``cancelled`` betyder at løkken stoppede før processen selv
     afsluttede. Den dræbes IKKE her — kalderen ejer stop-politikken (SIGKILL til
@@ -95,6 +131,10 @@ def stream_process(
     test-double), og at outputtet blev hentet med ``communicate``. Feltet findes
     så det aldrig ser ud som om identiteten blev persisteret undervejs, når den
     ikke kunne blive det.
+
+    ``on_session`` kaldes én gang, når identiteten er fundet, og dens svar er
+    ``session_persisted``. Uden den er svaret ``False``: strømmen kan ikke selv
+    gemme noget, og et «ved det ikke» må ikke se ud som en gemt binding.
     """
     stdout_pipe = getattr(proc, "stdout", None)
     stderr_pipe = getattr(proc, "stderr", None)
@@ -107,11 +147,27 @@ def stream_process(
             "timed_out": False,
             "cancelled": False,
             "session_id": "",
+            "session_persisted": False,
+            "still_running": False,
         }
 
     linjer: queue.Queue[str | None] = queue.Queue()
     stderr_stumper: list[str] = []
     session_id = ""
+    session_persisted = False
+
+    def _gem(sid: str) -> bool:
+        """Persistér identiteten NU — og sig ærligt om det lykkedes."""
+        if on_session is None:
+            return False
+        try:
+            return bool(on_session(sid))
+        except Exception:
+            # En fejlet persistens må ikke se ud som en gemt identitet: recovery
+            # ville så tro den kunne genoptage et run hvis session kun findes i
+            # denne proces' hukommelse. Årsagen logges, svaret er nej.
+            logger.warning("cli-stream: kunne ikke persistere session-identitet", exc_info=True)
+            return False
 
     def _laes_stdout() -> None:
         try:
@@ -163,7 +219,10 @@ def stream_process(
                     # et persistens-forsøg kunne koste hele leverancen.
                     logger.debug("cli-stream: on_line kastede", exc_info=True)
             if not session_id:
-                session_id = session_id_from_line(provider, linje)
+                fundet = session_id_from_line(provider, linje)
+                if fundet:
+                    session_id = fundet
+                    session_persisted = _gem(fundet)
         if cancelled is not None and cancelled():
             afbrudt = True
             break
@@ -171,6 +230,7 @@ def stream_process(
             timeout_ramt = True
             break
 
+    still_running = False
     if afsluttet:
         # Røret lukkede = processen er ved at afslutte. ``returncode`` sættes
         # kun af wait/poll; uden dette ville kalderen læse den som ``None`` og
@@ -179,6 +239,10 @@ def stream_process(
             proc.wait(timeout=10)
         except Exception:  # wait kan fejle hvis processen allerede er hoestet — returnkoden er laest
             logger.debug("cli-stream: proc.wait efter stream slut", exc_info=True)
+        # Et lukket stdout-rør betyder IKKE at processen er død. Lever den
+        # videre, er det kalderens sag at dræbe den — men den skal vide det,
+        # ellers frigives et run der stadig skriver.
+        still_running = _poll(proc) is None
     stderr_tråd.join(timeout=2)
     # Tøm det der allerede lå i køen — ellers tabes de sidste linjer ved et
     # afbrudt run, netop hvor fejlbeskeden skal bære dem.
@@ -198,4 +262,6 @@ def stream_process(
         "timed_out": timeout_ramt,
         "cancelled": afbrudt,
         "session_id": session_id,
+        "session_persisted": session_persisted,
+        "still_running": still_running,
     }

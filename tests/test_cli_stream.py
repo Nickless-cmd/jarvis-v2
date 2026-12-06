@@ -329,3 +329,137 @@ def test_run_task_cli_binder_sessionen_mens_processen_koerer(tmp_path, monkeypat
         tråd.join(timeout=15)
     assert ud["status"] == "completed"
     assert ud["session_id"] == "th_kører"
+
+
+# ── niveau 4: de tre sandheder der ikke må gættes (6/12-2026) ───────────────
+#
+# Reviewet pegede på tre steder hvor strømmen svarede noget den ikke vidste:
+# en binding uden krav, et lukket rør læst som en død proces, og en slugt
+# persistens-fejl der stadig blev rapporteret som en gemt identitet.
+
+
+class _LevendeProc(_FakeProc):
+    """Røret lukker, men processen svarer ``None`` på ``poll`` — den lever."""
+
+    def __init__(self, stdout) -> None:
+        super().__init__(stdout)
+        self.returncode = None
+
+    def poll(self):
+        return None
+
+    def wait(self, timeout=None):
+        raise TimeoutError("processen afsluttede ikke")
+
+
+def test_en_aeldre_lease_kan_ikke_overskrive_en_nyere_binding():
+    """To processer kan dele et run_id. Den ældste må ikke vinde tilbage.
+
+    Uden dette kunne en gammel kørsel der vågner op flytte et levende run til
+    en død sessions identitet — og recovery ville genoptage det forkerte.
+    """
+    assert cp.bind_cli_session(
+        "run-l", provider="codex-cli", session_id="gammel",
+        lease="L1", lease_started_at="2026-12-06T10:00:00+00:00",
+    ) is True
+    assert cp.bind_cli_session(
+        "run-l", provider="codex-cli", session_id="ny",
+        lease="L2", lease_started_at="2026-12-06T10:05:00+00:00",
+    ) is True, "en nyere kørsel skal kunne overtage — ellers kan et genstartet run ikke fortsætte"
+    assert cp.bind_cli_session(
+        "run-l", provider="codex-cli", session_id="gammel-igen",
+        lease="L1", lease_started_at="2026-12-06T10:00:00+00:00",
+    ) is False, "efternøleren overskrev en nyere kørsel"
+    post = cp.cli_session_for_run("run-l")
+    assert post is not None
+    assert post["session_id"] == "ny"
+    assert post["lease"] == "L2"
+
+
+def test_en_efternoeler_kan_ikke_slette_en_levende_binding():
+    cp.bind_cli_session(
+        "run-c", provider="codex-cli", session_id="s1",
+        lease="L2", lease_started_at="2026-12-06T10:05:00+00:00",
+    )
+    cp.clear_cli_session("run-c", lease="L1")
+    assert cp.cli_session_for_run("run-c") is not None, "efternøleren slettede en levende binding"
+    cp.clear_cli_session("run-c", lease="L2")
+    assert cp.cli_session_for_run("run-c") is None
+
+
+def test_lukket_roer_uden_afsluttet_proces_baeres_ud_som_still_running():
+    """Et lukket stdout-rør er ikke en afsluttet proces.
+
+    Blev det læst som «færdig», frigav kalderen et run der stadig skrev, og en
+    ``None``-returnkode blev tolket som en fejlet kørsel.
+    """
+    proc = _LevendeProc(_Pipe('{"type":"thread.started","thread_id":"th_l"}\n'))
+    ud = cs.stream_process(proc, provider="codex-cli", timeout_s=5)
+    assert ud["streamed"] is True
+    assert ud["still_running"] is True
+
+
+def test_en_normal_afsluttet_proces_er_ikke_still_running():
+    proc = _FakeProc(_Pipe('{"type":"thread.started","thread_id":"th_n"}\n'))
+    ud = cs.stream_process(proc, provider="codex-cli", timeout_s=5)
+    assert ud["still_running"] is False
+
+
+def test_identitet_laest_men_ikke_gemt_er_ikke_en_gemt_identitet():
+    proc = _FakeProc(_Pipe('{"type":"thread.started","thread_id":"th_p"}\n'))
+    ud = cs.stream_process(
+        proc, provider="codex-cli", timeout_s=5, on_session=lambda sid: False
+    )
+    assert ud["session_id"] == "th_p", "identiteten blev læst"
+    assert ud["session_persisted"] is False, "men den blev IKKE gemt — og det skal siges"
+
+
+def test_en_persistensfejl_skjules_ikke_bag_et_sessions_id():
+    proc = _FakeProc(_Pipe('{"type":"thread.started","thread_id":"th_f"}\n'))
+
+    def _kaster(sid: str) -> bool:
+        raise RuntimeError("state_store nede")
+
+    ud = cs.stream_process(proc, provider="codex-cli", timeout_s=5, on_session=_kaster)
+    assert ud["session_id"] == "th_f"
+    assert ud["session_persisted"] is False, "en kastet persistens må ikke se ud som en gemt binding"
+
+
+def test_en_gemt_identitet_rapporteres_som_gemt():
+    proc = _FakeProc(_Pipe('{"type":"thread.started","thread_id":"th_g"}\n'))
+    ud = cs.stream_process(
+        proc, provider="codex-cli", timeout_s=5, on_session=lambda sid: True
+    )
+    assert ud["session_id"] == "th_g"
+    assert ud["session_persisted"] is True
+
+
+def test_run_task_cli_afviser_et_run_hvis_roeret_lukkede_men_processen_lever(
+    tmp_path, monkeypatch
+):
+    """Kalderen må ikke frigive et run der stadig skriver."""
+    from core.services import agent_cli_backend as b
+    from core.services import cli_stream
+
+    proc = _LevendeProc(_Pipe(""))
+    monkeypatch.setattr(b, "resolve_executable", lambda p: "/bin/true")
+    monkeypatch.setattr(b, "admission_reason", lambda p: "")
+    monkeypatch.setattr(b, "_assignment", lambda aid: {})
+    monkeypatch.setattr(b, "_working_root", lambda agent, asg: (str(tmp_path), False))
+    monkeypatch.setattr(b, "_command", lambda *a, **k: ["/bin/true"])
+    monkeypatch.setattr(b, "_stop", lambda p: None)
+    monkeypatch.setattr(b.subprocess, "Popen", lambda *a, **k: proc)
+    monkeypatch.setattr(
+        cli_stream, "stream_process",
+        lambda *a, **k: {
+            "stdout": "", "stderr": "", "streamed": True, "timed_out": False,
+            "cancelled": False, "session_id": "", "session_persisted": False,
+            "still_running": True,
+        },
+    )
+    with pytest.raises(b.CliBackendError, match="koerer stadig"):
+        b.run_task_cli(
+            agent={"agent_id": "a1", "provider": "codex-cli", "model": "default",
+                   "tool_policy": "default"},
+            prompt="p", run_id="r",
+        )

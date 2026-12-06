@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 11296/20486 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 11297/20487 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -28,7 +28,7 @@ Generated from source. 11296/20486 functions/methods documented (55%). The list 
 | `core.memory` | 55 | 142 | 38% |
 | `core.plugins` | 6 | 9 | 66% |
 | `core.runtime` | 955 | 1687 | 56% |
-| `core.services` | 7612 | 13956 | 54% |
+| `core.services` | 7613 | 13957 | 54% |
 | `core.services.decision_triggers` | 3 | 6 | 50% |
 | `core.services.nexus_events` | 43 | 88 | 48% |
 | `core.services.prompt_sections` | 156 | 241 | 64% |
@@ -864,9 +864,9 @@ Generated from source. 11296/20486 functions/methods documented (55%). The list 
 - `core/services/agent_worktrees.py` :: `quota_status` (L140)
 - `core/services/agent_worktrees.py` :: `worktree_root` (L90)
 - `core/services/agent_worktrees.py` :: `writes_allowed` (L316)
-- `core/services/agentic_checkpoints.py` :: `checkpoint_prompt_section` (L225)
+- `core/services/agentic_checkpoints.py` :: `checkpoint_prompt_section` (L254)
 - `core/services/agentic_checkpoints.py` :: `clear_run` (L124)
-- `core/services/agentic_checkpoints.py` :: `clear_session` (L212)
+- `core/services/agentic_checkpoints.py` :: `clear_session` (L241)
 - `core/services/agentic_checkpoints.py` :: `compact_exchange` (L68)
 - `core/services/agentic_checkpoints.py` :: `latest_for_session` (L113)
 - `core/services/agentic_checkpoints.py` :: `save_checkpoint` (L78)

@@ -145,7 +145,8 @@ _MAX_BINDINGS = 200
 
 
 def bind_cli_session(
-    run_id: str, *, provider: str, session_id: str, root: str = ""
+    run_id: str, *, provider: str, session_id: str, root: str = "",
+    lease: str = "", lease_started_at: str = "",
 ) -> bool:
     """Gem CLI'ens native session-identitet for et run der kører lige nu.
 
@@ -155,6 +156,14 @@ def bind_cli_session(
 
     Samme binding to gange er et no-op — strømmen kan bære identiteten i flere
     linjer (Claude gør: både ``system/init`` og ``result``).
+
+    ``lease`` er kørslens eget krav på bindingen. To processer kan dele et
+    ``run_id`` — en kørsel der blev genstartet, eller en gammel proces der ikke
+    nåede at dø — og uden et krav kunne den ældste overskrive den nyeste, så et
+    levende run pegede på en død sessions identitet. En skrivning fra en lease
+    der er ÆLDRE end den der ejer bindingen afvises derfor. En nyere lease må
+    gerne overtage: en genstartet kørsel skal kunne fortsætte, og det er hele
+    formålet med bindingen.
     """
     rid = str(run_id or "")
     sid = str(session_id or "").strip()
@@ -163,6 +172,14 @@ def bind_cli_session(
     raw = load_json(_BINDING_KEY, {})
     bindings = {str(k): v for k, v in raw.items() if isinstance(v, dict)} if isinstance(raw, dict) else {}
     eksisterende = bindings.get(rid) or {}
+    ejet_af = str(eksisterende.get("lease") or "")
+    if ejet_af and lease and ejet_af != lease:
+        ejet_start = str(eksisterende.get("lease_started_at") or "")
+        min_start = str(lease_started_at or _now())
+        if ejet_start and min_start <= ejet_start:
+            # En nyere kørsel ejer bindingen. Denne skrivning er en efternøler
+            # og må ikke flytte runnet tilbage til en ældre session.
+            return False
     if str(eksisterende.get("session_id") or "") == sid:
         return False
     now = _now()
@@ -171,6 +188,8 @@ def bind_cli_session(
         "provider": str(provider or ""),
         "session_id": sid,
         "root": str(root or ""),
+        "lease": str(lease or ejet_af or ""),
+        "lease_started_at": str(lease_started_at or eksisterende.get("lease_started_at") or now),
         "bound_at": str(eksisterende.get("bound_at") or now),
         "updated_at": now,
     }
@@ -197,14 +216,24 @@ def cli_session_for_run(run_id: str) -> dict[str, Any] | None:
     return post if isinstance(post, dict) else None
 
 
-def clear_cli_session(run_id: str) -> None:
-    """Fjern bindingen når runnet er afsluttet og ikke længere kan genoptages."""
+def clear_cli_session(run_id: str, *, lease: str = "") -> None:
+    """Fjern bindingen når runnet er afsluttet og ikke længere kan genoptages.
+
+    ``lease`` gør oprydningen ærlig: en efternøler-kørsel må ikke slette den
+    binding en nyere kørsel ejer, for så ville et levende run miste sin
+    identitet på præcis det tidspunkt recovery skal bruge den.
+    """
     rid = str(run_id or "")
     if not rid:
         return
     raw = load_json(_BINDING_KEY, {})
     if not isinstance(raw, dict) or rid not in raw:
         return
+    post = raw.get(rid)
+    if lease and isinstance(post, dict):
+        ejet_af = str(post.get("lease") or "")
+        if ejet_af and ejet_af != str(lease):
+            return
     resten = {str(k): v for k, v in raw.items() if str(k) != rid}
     save_json(_BINDING_KEY, resten)
 

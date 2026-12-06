@@ -861,20 +861,27 @@ def run_task_cli(*, agent: dict[str, Any], prompt: str, run_id: str,
         # læser nu linje for linje, kalder ``_gem_session`` med det samme og
         # læser stderr i sin egen tråd, så et fyldt rør ikke kan låse.
         from core.services.agentic_checkpoints import bind_cli_session
-        from core.services.cli_stream import session_id_from_line, stream_process
+        from core.services.cli_stream import stream_process
 
-        def _gem_session(linje: str) -> None:
-            fundet = session_id_from_line(provider, linje)
-            if not fundet:
-                return
-            # Persistér i det øjeblik linjen er læst. Bindes identiteten først
-            # når opgaven er slut, findes den ikke når processen dør undervejs.
-            bind_cli_session(run_id, provider=provider, session_id=fundet, root=root)
+        # (6/12-2026) Leasen gør bindingen til et KRAV, ikke en skriveadgang.
+        # To processer kan dele et run_id — en genstartet kørsel eller en gammel
+        # proces der ikke nåede at dø — og uden den kunne den ældste overskrive
+        # den nyeste, så et levende run pegede på en død sessions identitet.
+        lease = f"{run_id}#{os.getpid()}#{time.monotonic_ns()}"
+        lease_started_at = datetime.now(UTC).isoformat()
+
+        def _gem_session(fundet: str) -> bool:
+            # Persistér i det øjeblik identiteten er læst. Bindes den først når
+            # opgaven er slut, findes den ikke når processen dør undervejs.
+            return bind_cli_session(
+                run_id, provider=provider, session_id=fundet, root=root,
+                lease=lease, lease_started_at=lease_started_at,
+            )
 
         strøm = stream_process(
             proc,
             provider=provider,
-            on_line=_gem_session,
+            on_session=_gem_session,
             timeout_s=timeout_s,
             cancelled=lambda: _cancelled(str(agent.get("agent_id") or "")),
         )
@@ -887,6 +894,14 @@ def run_task_cli(*, agent: dict[str, Any], prompt: str, run_id: str,
             _stop(proc)
             proc.wait(timeout=10)
             raise CliBackendError(f"{provider} overskred tidsloftet")
+        if strøm.get("still_running"):
+            # (6/12-2026) Røret lukkede, men processen lever. Uden dette blev en
+            # ``None``-returnkode tolket som en fejlet kørsel, og et run der
+            # stadig skrev blev frigivet som afsluttet.
+            _stop(proc)
+            raise CliBackendError(
+                f"{provider} lukkede sit stdout-roer men koerer stadig — runnet er ikke afsluttet"
+            )
         if proc.returncode != 0:
             raise _cli_failure(provider, proc.returncode, stdout, stderr)
         # (6/12-2026) Hver rute bærer sin EGEN native session-identitet ud, så
@@ -977,8 +992,25 @@ def run_task_cli(*, agent: dict[str, Any], prompt: str, run_id: str,
         # Samme regel for session-identiteten: et fravær er «ikke fundet», ikke
         # en målt tom identitet. Findes den, følger den med ud af adapteren, så
         # et afbrudt run kan genoptages i stedet for at starte forfra.
+        # (6/12-2026) Identiteten kan være læst uden at være gemt. Skete det, må
+        # resultatet ikke se ud som om runnet kan genoptages: recovery ville så
+        # lede efter en session der kun findes i denne proces' hukommelse.
+        # Streamen fandt identiteten i den linje der bar den; grenene ovenfor må
+        # gerne have fundet en anden form. Kan den ikke gemmes nu heller, bæres
+        # fejlen ud i stedet for at blive skjult.
+        if session_id and not strøm.get("session_persisted"):
+            try:
+                if bind_cli_session(
+                    run_id, provider=provider, session_id=session_id, root=root,
+                    lease=lease, lease_started_at=lease_started_at,
+                ):
+                    strøm["session_persisted"] = True
+            except Exception:
+                logger.warning("kunne ikke gemme CLI-session efter koersel", exc_info=True)
         if session_id:
             result["session_id"] = session_id
+            if not strøm.get("session_persisted"):
+                result["session_persisted"] = False
         return result
     finally:
         try:

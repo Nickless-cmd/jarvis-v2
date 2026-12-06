@@ -126,6 +126,47 @@ def importance_for(priority: Any) -> str:
     return "low" if str(priority or "").strip().lower() == "low" else "normal"
 
 
+def er_til_jarvis(record: dict[str, Any] | None) -> bool:
+    """Er Jarvis modtager — direkte ELLER som medlem af et rum beskeden gik til?
+
+    Målt 6/12-2026: en rum-besked bærer `recipient_principal="room:<id>"` og har
+    Jarvis i `recipient_principals`. Kontrollen her læste kun det første felt,
+    så ingen rum-besked kunne vække ham eller blive kvitteret som læst — mens
+    `nexus_inbox._register_in_inbox` (der læser listen) allerede lagde dem i
+    hans indbakke. To definitioner af «til mig» i samme kæde.
+    """
+    if not isinstance(record, dict):
+        return False
+    if str(record.get("sender_principal") or "") == "jarvis":
+        return False
+    if str(record.get("recipient_principal") or "") == "jarvis":
+        return True
+    return "jarvis" in (record.get("recipient_principals") or ())
+
+
+def ulaeste_til_jarvis(data: dict[str, Any], *, siden: float = 0.0) -> list[dict[str, Any]]:
+    """Beskeder til Jarvis som han endnu ikke har læst, nyeste først.
+
+    «Læst» er `read_by["jarvis"]` — pr. principal, sat af `mark_read` og
+    `noter_laest`. `acknowledged` duer ikke her: det er ét flag for hele
+    beskeden, så en anden modtagers kvittering ville skjule den for ham.
+    Automatiske systemmeldinger er udeladt af samme grund som i vækningen.
+    """
+    ud: list[dict[str, Any]] = []
+    for record in data.values():
+        if not er_til_jarvis(record):
+            continue
+        if "jarvis" in (record.get("read_by") or {}):
+            continue
+        if str(record.get("sender_principal") or "") == "system:central" or bool(record.get("automatic")):
+            continue
+        if float(record.get("created_at") or 0.0) <= siden:
+            continue
+        ud.append(record)
+    ud.sort(key=lambda r: (float(r.get("created_at") or 0.0), str(r.get("message_id") or "")), reverse=True)
+    return ud
+
+
 def er_opmaerksomhedskraevende(record: dict[str, Any] | None) -> bool:
     """Fortjener denne besked at vække et run når intet kører?
 
@@ -137,7 +178,7 @@ def er_opmaerksomhedskraevende(record: dict[str, Any] | None) -> bool:
     if str(record.get("sender_principal") or "") == "system:central" or bool(record.get("automatic")):
         # Automatiske systemmeldinger fra Centralen må aldrig vække en ny tur (K5).
         return False
-    if str(record.get("recipient_principal") or "") != "jarvis":
+    if not er_til_jarvis(record):
         # En peer-til-peer-besked er ikke min. Den skal jeg ikke vækkes af.
         return False
     if str(record.get("processing_status") or "") not in {"pending", "registering"}:
@@ -241,7 +282,7 @@ def noter_laest(kilde_id: str) -> bool:
             record = data.get(kid)
             if not isinstance(record, dict):
                 return False
-            if str(record.get("recipient_principal") or "") != "jarvis":
+            if not er_til_jarvis(record):
                 # En peer-til-peer-besked er ikke min at kvittere for.
                 return False
             nu = time.time()
@@ -250,7 +291,10 @@ def noter_laest(kilde_id: str) -> bool:
             record["read_by"] = read_by
             if record.get("read_at") is None:
                 record["read_at"] = nu
-            expected = {str(r) for r in (record.get("recipients") or ()) if str(r)}
+            # Lageret skriver `recipient_principals`; `recipients` findes ikke
+            # (målt 6/12-2026), så en rum-besked kunne aldrig blive «read».
+            expected = {str(r) for r in (record.get("recipient_principals")
+                                         or record.get("recipients") or ()) if str(r)}
             if not expected:
                 expected = {str(record.get("recipient_principal") or "jarvis")}
             record["read_status"] = (
@@ -467,8 +511,10 @@ __all__ = [
     "afslut_forpligtelsesfrie",
     "beskrivelse_for",
     "er_opmaerksomhedskraevende",
+    "er_til_jarvis",
     "importance_for",
     "maa_vaekke",
     "noter_behandlet",
     "noter_laest",
+    "ulaeste_til_jarvis",
 ]

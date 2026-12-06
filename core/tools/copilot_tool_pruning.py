@@ -268,6 +268,9 @@ TIER_1_ALWAYS_ON: frozenset[str] = frozenset({
     # kan komme ud af ved at buste sin egen cache er en blokering man
     # ikke kan komme ud af.
     "inbox", "inbox_done", "inbox_drop",
+    # Nexus-posten skal kunne læses uden en hentning midt i turen — samme
+    # cache-begrundelse som indbakken ovenfor (Bjørn 6/12-2026).
+    "nexus_post",
     "flag_side_task", "activate_side_task", "dismiss_side_task", "update_side_task",
     "load_more_tools",  # escape-hatch til de ~316 ikke-sendte tools — SKAL altid være på
     # App-self-control: Jarvis styrer jarvis-desk indefra (skift mode, åbn paneler).

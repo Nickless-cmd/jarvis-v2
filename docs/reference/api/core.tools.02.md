@@ -476,6 +476,20 @@ _Native-tool lås/lås-op — en runtime allowlist Bjørn styrer._
 | function | `is_disabled` | `(name)` | — | [src](../../../core/tools/native_tool_gate.py#L26) |
 | function | `set_tool_disabled` | `(name, disabled)` | Lås (disabled=True) eller lås-op (False) et native tool. Returnerer det nye sæt. | [src](../../../core/tools/native_tool_gate.py#L30) |
 
+## `core/tools/nexus_post_tool.py`
+_`nexus_post` — Jarvis' egen Nexus-post i ét værktøj._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_mandat` | `()` | — | [src](../../../core/tools/nexus_post_tool.py#L76) |
+| function | `_alder` | `(created_at)` | — | [src](../../../core/tools/nexus_post_tool.py#L82) |
+| function | `_linje` | `(record)` | — | [src](../../../core/tools/nexus_post_tool.py#L94) |
+| function | `_nye` | `()` | — | [src](../../../core/tools/nexus_post_tool.py#L103) |
+| function | `_rum` | `(mandat)` | — | [src](../../../core/tools/nexus_post_tool.py#L118) |
+| function | `_laes` | `(mandat, message_id)` | — | [src](../../../core/tools/nexus_post_tool.py#L143) |
+| function | `_svar` | `(mandat, a)` | — | [src](../../../core/tools/nexus_post_tool.py#L159) |
+| function | `_exec_nexus_post` | `(arguments=…, **_kw)` | — | [src](../../../core/tools/nexus_post_tool.py#L192) |
+
 ## `core/tools/notification_tools.py`
 _Native tools til notifikations-præferencer (notif-routing spec §4)._
 
@@ -514,13 +528,4 @@ _Nudge-brønd tools — Jarvis inspicerer, sender og afviser nudges._
 | function | `_exec_nudge_send` | `(args)` | Send en nudge via notify_user (webchat/Discord). | [src](../../../core/tools/nudge_broend_tools.py#L53) |
 | function | `_exec_nudge_dismiss` | `(args)` | Afvis ét eller alle nudges. | [src](../../../core/tools/nudge_broend_tools.py#L137) |
 | function | `_exec_nudge_vent` | `(args)` | Trin 4: saet en nudge i venter — ikke afvist, ikke gentaget. | [src](../../../core/tools/nudge_broend_tools.py#L172) |
-
-## `core/tools/nudge_tools.py`
-_Tools Jarvis uses to surface or dismiss pending nudges._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_exec_list_pending_nudges` | `(args)` | — | [src](../../../core/tools/nudge_tools.py#L22) |
-| function | `_exec_surface_nudge` | `(args)` | — | [src](../../../core/tools/nudge_tools.py#L31) |
-| function | `_exec_dismiss_nudge` | `(args)` | — | [src](../../../core/tools/nudge_tools.py#L43) |
 

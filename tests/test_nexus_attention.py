@@ -72,6 +72,21 @@ def test_peer_til_peer_besked_vaekker_mig_ikke() -> None:
         _besked(recipient_principal="external:claude", priority="critical")) is False
 
 
+@pytest.mark.parametrize("navn, felter, forventet", [
+    ("rum-besked med Jarvis som medlem vækker", dict(
+        recipient_principal="room:room_x", recipient_principals=["jarvis", "external:claude"]), True),
+    ("rum-besked uden Jarvis vækker ikke", dict(
+        recipient_principal="room:room_x", recipient_principals=["external:claude"]), False),
+    ("Jarvis' egen rum-besked vækker ikke", dict(
+        sender_principal="jarvis", recipient_principal="room:room_x",
+        recipient_principals=["external:claude", "external:chatgpt"]), False),
+])
+def test_rum_beskeder_til_jarvis(navn, felter, forventet) -> None:
+    """Målt 6/12-2026: `_register_in_inbox` lagde rum-beskeder i indbakken,
+    men vækningen læste kun `recipient_principal` og så dem aldrig."""
+    assert nexus_attention.er_opmaerksomhedskraevende(_besked(**felter)) is forventet, navn
+
+
 def test_allerede_behandlet_besked_vaekker_ikke() -> None:
     assert nexus_attention.er_opmaerksomhedskraevende(
         _besked(processing_status="processed", priority="critical")) is False

@@ -248,8 +248,13 @@ def test_batch_vinket_er_FJERNET_helt():
 
 def test_budgetvarslet_er_ogsaa_en_RAADGIVNING():
     """Samme klasse: det siger hvor modellen er, ikke hvad den mangler."""
-    kilde = pathlib.Path("core/services/visible_runs.py").read_text(encoding="utf-8")
-    assert "_tur_hale.tilfoej_runde(_varsel)" in kilde
+    # Flyttet til `round_advisory_notes` 6/12-2026 (Boy Scout-udskillelse);
+    # den nye Nexus-note er samme klasse og ligger samme vej.
+    kilde = pathlib.Path("core/services/round_advisory_notes.py").read_text(encoding="utf-8")
+    assert "tur_hale.tilfoej_runde(varsel)" in kilde
+    assert "tur_hale.tilfoej_runde(note)" in kilde
+    assert "laeg_rundens_noter(" in pathlib.Path(
+        "core/services/visible_runs.py").read_text(encoding="utf-8")
 
 
 def test_de_fire_halegater_er_FORPLIGTELSER():

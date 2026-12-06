@@ -3037,19 +3037,14 @@ async def _stream_visible_run(
                     # runder får derfor at vide hvor de er, så han kan samle sine
                     # kald og runde af i stedet for at blive klippet midt i en
                     # tanke. Append-only trailing tur → cache-præfikset er urørt.
+                    # Budget-varslet og Nexus-noten bor i `round_advisory_notes`
+                    # (Boy Scout-udskillelse 6/12-2026).
                     if not _is_last_round:
-                        try:
-                            from core.services.round_budget_notice import (
-                                round_budget_notice as _rbn,
-                            )
-                            _varsel = _rbn(
-                                round_index=_agentic_round,
-                                max_rounds=_AGENTIC_MAX_ROUNDS,
-                            )
-                        except Exception:
-                            _varsel = ""
-                        if _varsel:
-                            _tur_hale.tilfoej_runde(_varsel)
+                        from core.services.round_advisory_notes import laeg_rundens_noter
+                        laeg_rundens_noter(
+                            _tur_hale, round_index=_agentic_round,
+                            max_rounds=_AGENTIC_MAX_ROUNDS, run_id=run.run_id,
+                            tool_scope=tool_scope or "")
                     # 30/10-2026 (Bjørn): «suggest_next_task laver rod igen, så
                     # det hjalp ikk. flyt den bare tilbage igen». Noten laa her
                     # som RAADGIVNING i halen og blev FYRET — runtime-maalingen

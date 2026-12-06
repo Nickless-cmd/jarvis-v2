@@ -880,10 +880,24 @@ def run_task_cli(*, agent: dict[str, Any], prompt: str, run_id: str,
     # derfor på assignmentet, ikke på dette run. Findes ingen binding, starter
     # kørslen en frisk session præcis som før; resume er en fortsættelse af
     # noget der faktisk findes, ikke en antagelse om at der gør.
-    from core.services.agentic_checkpoints import cli_session_for_assignment
+    #
+    # (6/12-2026) Opslaget blev erstattet af en DOM. Et opslag svarer «hvilken
+    # binding findes der», ikke «må jeg bruge den»: en binding skrevet i et
+    # worktree der er væk, eller en session et nyere run ejer, blev tidligere
+    # genoptaget uden videre. Dommen afviser de tre former, og grunden bæres ud
+    # i resultatet — en frisk session er rigtig, men et run der tavst starter
+    # forfra ser ud som et run der fortsatte.
+    from core.runtime.db_agent_lease import current_lease as _current_lease
+    from core.services.agentic_checkpoints import cli_resume_decision
 
-    resume_binding = cli_session_for_assignment(assignment_id, provider=provider)
-    resume_id = str((resume_binding or {}).get("session_id") or "")
+    _lease_nu = _current_lease()
+    resume_decision = cli_resume_decision(
+        assignment_id,
+        provider=provider,
+        root=root,
+        fencing_token=int(_lease_nu["token"]) if _lease_nu else None,
+    )
+    resume_id = str(resume_decision.get("session_id") or "")
     fd, output_path = tempfile.mkstemp(prefix="jarvis-task-cli-", suffix=".txt")
     os.close(fd)
     cmd = _command(provider, executable, model, root, _prompt(prompt, writes=writes),
@@ -1060,6 +1074,12 @@ def run_task_cli(*, agent: dict[str, Any], prompt: str, run_id: str,
             # fra en tidligere native session. Det skal kunne ses bagefter —
             # ellers kan ingen afgøre om et svar byggede på noget der skete før.
             result["resumed_from_session"] = resume_id
+        elif str(resume_decision.get("reason") or "") not in ("", "no_binding"):
+            # (6/12-2026) Et AFVIST genoptag er ikke en detalje. Runnet startede
+            # en frisk native session, og uden dette felt ser det ud som en
+            # fortsættelse af noget der ikke blev genoptaget. `no_binding` er
+            # den normale første kørsel og skal ikke støje.
+            result["resume_refused"] = str(resume_decision["reason"])
         # Et fraværende felt betyder "ikke målt" for fitness-porten. Den
         # fortolker et tilstedeværende null som nul, så None må ikke serialiseres.
         if cli_tool_calls is not None:

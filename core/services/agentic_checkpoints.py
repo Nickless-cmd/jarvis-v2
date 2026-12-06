@@ -6,6 +6,7 @@ context instead of only a vague "you were interrupted" hint.
 """
 from __future__ import annotations
 
+import os
 from datetime import UTC, datetime
 from typing import Any
 
@@ -259,6 +260,55 @@ def cli_session_for_assignment(assignment_id: str, *, provider: str = "") -> dic
     if provider and str(nyeste.get("provider") or "") != str(provider):
         return None
     return nyeste
+
+
+def cli_resume_decision(
+    assignment_id: str, *, provider: str, root: str = "",
+    fencing_token: int | None = None,
+) -> dict[str, Any]:
+    """Afgør om dette run må genoptage assignmentets native session — og hvilken.
+
+    ``cli_session_for_assignment`` svarer «hvilken binding findes der». Det er
+    ikke det samme som «må jeg bruge den». Tre ting kan gøre en binding
+    ubrugelig, og de var alle tre usynlige før 6/12-2026: opslaget filtrerede
+    på provider alene. Et run kunne derfor genoptage en session skrevet i et
+    worktree der ikke findes længere — CLI'en ville pege på filer på en sti der
+    er væk — eller en session en nyere kørsel ejer.
+
+    ``reason`` er svaret når der IKKE genoptages, og den skal bæres ud i
+    resultatet i stedet for at forsvinde. En frisk native session er det
+    rigtige valg i alle tre tilfælde, men et run der tavst starter forfra ser
+    ud som et run der fortsatte.
+
+    Tom ``session_id`` betyder «start en frisk session», præcis som før nogen
+    binding fandtes. ``reason`` er da en af:
+
+    - ``no_binding`` — der er intet at genoptage (den normale første kørsel)
+    - ``provider_mismatch`` — bindingen er en anden CLI's session
+    - ``worktree_mismatch`` — bindingen blev skrevet i en anden rod
+    - ``lease_superseded`` — et nyere run ejer assignmentet
+
+    Worktree-sammenligningen springes over når en af siderne er tom: en tom
+    rod er «ikke målt», ikke «en anden mappe». Samme regel som et fraværende
+    token — en binding uden bevis må ikke afvises på et gæt.
+    """
+    post = cli_session_for_assignment(assignment_id, provider="")
+    if post is None:
+        return {"session_id": "", "reason": "no_binding", "binding": None}
+    if provider and str(post.get("provider") or "") != str(provider):
+        return {"session_id": "", "reason": "provider_mismatch", "binding": post}
+    bundet_rod = str(post.get("root") or "")
+    nu_rod = str(root or "")
+    if bundet_rod and nu_rod and os.path.realpath(bundet_rod) != os.path.realpath(nu_rod):
+        return {"session_id": "", "reason": "worktree_mismatch", "binding": post}
+    bundet_token = post.get("fencing_token")
+    if fencing_token is not None and isinstance(bundet_token, int):
+        # Samme dom som i ``bind_cli_session``, spejlet: et LAVERE token er en
+        # ældre kørsel end den der ejer bindingen. Et højere er den normale
+        # genoptagelse — den nye kørsel har netop erhvervet leasen.
+        if int(fencing_token) < bundet_token:
+            return {"session_id": "", "reason": "lease_superseded", "binding": post}
+    return {"session_id": str(post.get("session_id") or ""), "reason": "", "binding": post}
 
 
 def clear_cli_session(run_id: str, *, lease: str = "") -> None:

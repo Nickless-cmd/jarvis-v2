@@ -754,3 +754,111 @@ def test_hele_sessionlivscyklussen_forste_afbrudt_koersel_bliver_genoptaget(tmp_
     assert kommandoer[1][1:4] == ["exec", "resume", "th_life"], (
         f"anden kørsel genoptog ikke den gemte session: {kommandoer[1][:5]}"
     )
+
+
+# ── niveau 6: genoptag er en DOM, ikke et opslag (6/12-2026) ────────────────
+#
+# `cli_session_for_assignment` svarer «hvilken binding findes der». Det er ikke
+# det samme som «må jeg bruge den». Tre former gør en binding ubrugelig, og alle
+# tre var usynlige da opslaget filtrerede på provider alene.
+
+
+def test_genoptag_afvises_naar_worktreet_er_et_andet(tmp_path):
+    """En session skrevet i en mappe der ikke findes længere må ikke genoptages."""
+    asg = f"asg-rod-{os.getpid()}-{time.monotonic_ns()}"
+    gammel, ny = tmp_path / "gammelt-worktree", tmp_path / "nyt-worktree"
+    gammel.mkdir()
+    ny.mkdir()
+    cp.bind_cli_session(
+        "run-g", provider="codex-cli", session_id="th_g", root=str(gammel),
+        fencing_token=5, assignment_id=asg,
+    )
+    dom = cp.cli_resume_decision(asg, provider="codex-cli", root=str(ny), fencing_token=6)
+    assert dom["session_id"] == "", "en session fra et andet worktree blev genoptaget"
+    assert dom["reason"] == "worktree_mismatch"
+
+
+def test_genoptag_afvises_naar_et_nyere_run_ejer_leasen():
+    """Lavere token = ældre kørsel. Den må ikke låne den nyeres session."""
+    asg = f"asg-lease-{os.getpid()}-{time.monotonic_ns()}"
+    cp.bind_cli_session(
+        "run-ny", provider="codex-cli", session_id="th_ny", fencing_token=5,
+        assignment_id=asg,
+    )
+    dom = cp.cli_resume_decision(asg, provider="codex-cli", fencing_token=3)
+    assert dom["session_id"] == "", "en efternøler genoptog den nyere kørsels session"
+    assert dom["reason"] == "lease_superseded"
+
+
+def test_hoejere_token_genoptager_fordi_det_er_den_nye_koersel():
+    """Den normale genoptagelse: det nye run har netop erhvervet leasen."""
+    asg = f"asg-token-{os.getpid()}-{time.monotonic_ns()}"
+    cp.bind_cli_session(
+        "run-1", provider="codex-cli", session_id="th_1", fencing_token=5,
+        assignment_id=asg,
+    )
+    dom = cp.cli_resume_decision(asg, provider="codex-cli", fencing_token=7)
+    assert dom["session_id"] == "th_1"
+    assert dom["reason"] == ""
+
+
+def test_tom_rod_er_ikke_en_anden_rod():
+    """En tom rod er «ikke målt», ikke «en anden mappe» — den må ikke afvises."""
+    asg = f"asg-tom-{os.getpid()}-{time.monotonic_ns()}"
+    cp.bind_cli_session("run-t", provider="codex-cli", session_id="th_t", assignment_id=asg)
+    dom = cp.cli_resume_decision(asg, provider="codex-cli", root="/et/sted")
+    assert dom["session_id"] == "th_t", "en binding uden rod blev afvist på et gæt"
+
+
+def test_afvist_genoptag_baeres_ud_i_resultatet(monkeypatch, tmp_path):
+    """Et afvist genoptag skal kunne ses — ellers ligner det en fortsættelse."""
+    from core.services import agent_cli_backend as b
+    from core.services import cli_stream
+
+    asg = f"asg-syn-{os.getpid()}-{time.monotonic_ns()}"
+    andet = tmp_path / "andet-worktree"
+    andet.mkdir()
+    cp.bind_cli_session(
+        "run-x", provider="codex-cli", session_id="th_x", root=str(andet),
+        assignment_id=asg,
+    )
+    kommandoer: list[list[str]] = []
+    # Den ÆGTE bygger skal fanges FØR monkeypatchen: hentes den inde i
+    # attrappen, læses det allerede patchede modul-attribut, og attrappen kalder
+    # sig selv i det uendelige. (Samme fejlform er ramt før i denne fil.)
+    from core.services.agent_cli_backend import _command as ægte_command
+
+    def _fang_command(provider, executable, model, root, prompt, **k):
+        kommandoer.append(ægte_command(provider, executable, model, root, prompt, **k))
+        return ["/bin/true"]
+
+    def _mkstemp(**k):
+        p = tmp_path / f"ud-{len(kommandoer)}.txt"
+        p.write_text("leverance", encoding="utf-8")
+        return os.open(str(p), os.O_WRONLY), str(p)
+
+    monkeypatch.setattr(b, "resolve_executable", lambda p: "/bin/true")
+    monkeypatch.setattr(b, "admission_reason", lambda p: "")
+    monkeypatch.setattr(b, "_assignment", lambda aid: {"assignment_id": asg})
+    monkeypatch.setattr(b, "_working_root", lambda agent, asg_: (str(tmp_path), False))
+    monkeypatch.setattr(b, "_command", _fang_command)
+    monkeypatch.setattr(b, "_codex_tool_items", lambda s: ([], []))
+    monkeypatch.setattr(b, "_codex_terminal_failure", lambda s: None)
+    monkeypatch.setattr(b.tempfile, "mkstemp", _mkstemp)
+    monkeypatch.setattr(b.subprocess, "Popen", lambda *a, **k: _FakeProc(_Pipe("")))
+    monkeypatch.setattr(
+        cli_stream, "stream_process",
+        lambda *a, **k: {"stdout": "", "stderr": "", "streamed": True, "timed_out": False,
+                         "cancelled": False, "session_id": "", "session_persisted": False},
+    )
+
+    ud = b.run_task_cli(
+        agent={"agent_id": "a1", "provider": "codex-cli", "model": "default",
+               "tool_policy": "default"},
+        prompt="p", run_id="run-syn",
+    )
+    assert kommandoer[0][1] != "resume", "et andet worktrees session blev genoptaget"
+    assert ud.get("resume_refused") == "worktree_mismatch", (
+        f"afvisningen forsvandt ud af resultatet: {ud.get('resume_refused')!r}"
+    )
+    assert "resumed_from_session" not in ud

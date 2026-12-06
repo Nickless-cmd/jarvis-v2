@@ -151,14 +151,29 @@ def parse_stream(stdout: str, *, conversation_hint: str = "") -> dict[str, Any]:
         # Fejlen bæres i ``tool_info.error`` (type + message). Blev den kastet væk, blev
         # et fejlet kald bogført som "ok" (agent_cli_backend:634) og en defekt agent så
         # ud som en der virkede. Målt 6/12-2026: her stod hardcodet ``False``.
-        fejl = info.get("error") if isinstance(info.get("error"), dict) else None
+        # ``bool(fejl)`` kunne ikke skelne «ingen fejl» fra «et error-felt vi
+        # ikke kan læse»: begge blev ``False`` = observeret succes. Nu er
+        # ``None`` svaret når feltet findes men er tomt/ulæseligt, og kun et
+        # faktisk error-objekt med indhold giver ``True``.
+        raa_fejl = info.get("error")
+        fejl: bool | None
+        if isinstance(raa_fejl, dict):
+            slags = str(raa_fejl.get("type") or "").strip()
+            detalje = str(raa_fejl.get("message") or "").strip()
+            fejl = True if (slags or detalje) else None
+        elif raa_fejl is None:
+            fejl = False
+        else:
+            fejl = None
         forside = str(info.get("output") or "")
-        if fejl:
-            slags = str(fejl.get("type") or "").strip()
-            detalje = str(fejl.get("message") or "").strip()
+        if fejl and isinstance(raa_fejl, dict):
+            slags = str(raa_fejl.get("type") or "").strip()
+            detalje = str(raa_fejl.get("message") or "").strip()
             forside = f"{slags}: {detalje}".strip(": ").strip() or forside
         tool_results.append({"tool_use_id": call_id, "preview": forside[:400],
-                             "is_error": bool(fejl)})
+                             "is_error": fejl,
+                             "outcome": {"status": str(step.get("state") or ""),
+                                         "error": raa_fejl if isinstance(raa_fejl, dict) else None}})
     if not saw_event:
         raise AgyOutputError("agy gav ikke stream-json")
     if result is None:

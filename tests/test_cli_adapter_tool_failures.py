@@ -182,3 +182,72 @@ def test_codex_exit_code_baeres_som_vaerktoejsfejl():
     assert efter_id["item_1"]["is_error"] is False
     assert efter_id["item_2"]["is_error"] is True, "exit 3 er en fejl, ikke et gennemført kald"
     assert "exit 3" in efter_id["item_2"]["preview"]
+
+
+def test_codex_null_exit_og_ukendt_status_er_ikke_success():
+    """Review 6/12-2026: ``exit_code: null`` + ukendt status blev ``is_error=False``.
+
+    Det var resthullet — adapteren svarede «observeret succes» på et item hvor
+    den ikke havde evidens for noget som helst. ``None`` er det ærlige svar, og
+    klassifikatoren skal ende på ``unknown``.
+    """
+    from core.services.agent_cli_backend import _codex_tool_items
+    from core.services.tool_call_outcome import UNKNOWN, classify
+
+    stream = json.dumps({
+        "type": "item.completed",
+        "item": {
+            "id": "item_x",
+            "type": "command_execution",
+            "command": "echo x",
+            "aggregated_output": "",
+            "exit_code": None,
+            "status": "weird_state",
+        },
+    })
+    items = _codex_tool_items(stream)
+    assert items is not None
+    _, results = items
+    assert results[0]["is_error"] is None, (
+        "en adapter uden evidens må ikke svare False — det er en påstand om succes"
+    )
+    assert classify(results[0]["outcome"], is_error=results[0]["is_error"]) == UNKNOWN
+
+
+def test_codex_exit_nul_med_tom_stdout_er_success():
+    """Den modsatte fejl: exit 0 ER positiv evidens, også når stdout er tom.
+
+    Klassifikatoren returnerer ``unknown`` for en tom streng, så den
+    strukturerede payload skal bære exit-koden — ellers bliver et bevis på
+    succes læst som mangel på samme.
+    """
+    from core.services.agent_cli_backend import _codex_tool_items
+    from core.services.tool_call_outcome import OK, classify
+
+    stream = json.dumps({
+        "type": "item.completed",
+        "item": {
+            "id": "item_y",
+            "type": "command_execution",
+            "command": "true",
+            "aggregated_output": "",
+            "exit_code": 0,
+            "status": "completed",
+        },
+    })
+    items = _codex_tool_items(stream)
+    assert items is not None
+    _, results = items
+    assert results[0]["is_error"] is False
+    assert classify(results[0]["outcome"], is_error=results[0]["is_error"]) == OK
+
+
+def test_agy_tomt_error_objekt_er_ikke_observeret_success():
+    """Et error-felt der FINDES men er tomt er «kan ikke afgøres», ikke «gik godt»."""
+    stdout = _agy_stream(
+        tool_info={"name": "run_command", "parameters": {}, "output": "delvist", "error": {}}
+    )
+    parsed = parse_stream(stdout)
+    assert parsed["tool_results"][0]["is_error"] is None, (
+        "et tomt error-objekt er ikke bevis for fravær af fejl"
+    )

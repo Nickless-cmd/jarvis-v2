@@ -521,11 +521,36 @@ def _codex_tool_items(
         })
         kode = item.get("exit_code")
         status = str(item.get("status") or "")
-        fejl = (isinstance(kode, int) and kode != 0) or status in {"failed", "declined"}
+        # ``is_error`` er adapterens DOM — og den må kun sættes når der faktisk
+        # er evidens. ``exit_code: null`` betyder «koden er ikke sat», ikke
+        # «nul». Før 6/12-2026 blev det til ``False``, og et item uden positiv
+        # evidens blev dermed bogført som observeret succes. ``None`` bevarer
+        # forskellen og lader klassifikatoren afgøre ud fra payloaden.
+        # (Review 6/12-2026: dette var resthullet, ikke klassifikatoren.)
+        if isinstance(kode, int) and not isinstance(kode, bool) and kode != 0:
+            fejl: bool | None = True
+        elif status in {"failed", "declined"}:
+            fejl = True
+        elif isinstance(kode, int) and not isinstance(kode, bool) and kode == 0:
+            fejl = False
+        else:
+            fejl = None
         preview = str(item.get("aggregated_output") or "")
         if fejl and not preview:
             preview = f"{status or 'fejl'}: exit {kode if kode is not None else 'ukendt'}"
-        tool_results.append({"tool_use_id": item_id, "preview": preview[:400], "is_error": fejl})
+        # Den STRUKTUREREDE udfaldspayload følger med, så klassifikatoren ser
+        # exit-kode og status — ikke kun den trunkerede tekst. ``preview`` er
+        # til mennesker; ``outcome`` er til dommen.
+        tool_results.append({
+            "tool_use_id": item_id,
+            "preview": preview[:400],
+            "is_error": fejl,
+            "outcome": {
+                "exit_code": kode,
+                "status": status,
+                "timed_out": bool(item.get("timed_out")),
+            },
+        })
     return tool_uses, tool_results
 
 
@@ -677,7 +702,7 @@ def _bogfoer_cli_vaerktoejskald(
                 )[:4000],
                 result_preview=str((svar or {}).get("preview") or "")[:400],
                 status=classify(
-                    (svar or {}).get("preview"),
+                    (svar or {}).get("outcome") or (svar or {}).get("preview"),
                     is_error=None if svar is None else (svar or {}).get("is_error"),
                 ),
                 finished_at=datetime.now(UTC).isoformat(),

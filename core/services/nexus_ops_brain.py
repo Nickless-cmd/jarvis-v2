@@ -10,6 +10,7 @@ and content-free auditing live in ``core/services/nexus_brain_readonly.py``.
 """
 from __future__ import annotations
 
+import logging
 import math
 import re
 import sqlite3
@@ -32,6 +33,8 @@ from core.services.nexus_brain_readonly import (
 )
 from core.services.nexus_operation_contract import Operation
 from core.services.nexus_ops_repo import OperationRefused
+
+logger = logging.getLogger(__name__)
 
 CAP_BRAIN_READ = "nexus.brain.read"
 CAP_IDENTITY_READ = "nexus.identity.read"
@@ -97,16 +100,21 @@ def _cosine_similarity(qv: np.ndarray, qn: float, blob: bytes | None, dim: int |
         return None
     try:
         emb_dim = int(dim)
-        if emb_dim != int(qv.shape[0]) or len(blob) != emb_dim * 4:
-            return None
+    except (TypeError, ValueError) as exc:  # ugyldig dimensionsværdi i indeks-række — springes over
+        logger.debug("nexus_ops_brain: ugyldig embedding-dimension (%s)", type(exc).__name__)
+        return None
+    if emb_dim != int(qv.shape[0]) or len(blob) != emb_dim * 4:
+        return None
+    try:
         ev = np.frombuffer(blob, dtype=np.float32)
         en = float(np.linalg.norm(ev))
         if en <= 0.0 or not math.isfinite(en):
             return None
         cos = float(np.dot(qv, ev) / (qn * en))
-        return max(-1.0, min(1.0, cos)) if math.isfinite(cos) else None
-    except Exception:
+    except Exception as exc:  # korrupt embedding-blob eller numerisk fejl — springes over
+        logger.warning("nexus_ops_brain: cosine-beregning fejlede (%s)", type(exc).__name__)
         return None
+    return max(-1.0, min(1.0, cos)) if math.isfinite(cos) else None
 
 
 def _parse_search_params(params: dict[str, Any]) -> dict[str, Any]:
@@ -465,8 +473,8 @@ def brain_read(mandate: dict[str, Any] | None, params: dict[str, Any]) -> dict[s
     finally:
         try:
             conn.close()
-        except Exception:
-            pass
+        except Exception as exc:  # oprydning af read-only SQLite-forbindelse i finally
+            logger.debug("nexus_ops_brain: kunne ikke lukke read-only forbindelse (%s)", type(exc).__name__)
 
     if row is None or str(row[2] or "").strip() != ALLOWED_VISIBILITY:
         _refuse_brain_unavailable(mandate, trace_id)

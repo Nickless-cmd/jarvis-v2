@@ -86,6 +86,28 @@ def test_exit_kode_null_er_ikke_en_fejl_men_heller_ikke_bevis():
     assert classify('{"exit_code": null, "status": "completed"}') == UNKNOWN
 
 
+def test_exit_kode_af_forkert_type_er_ikke_nul():
+    """En bool eller en fraktionel float er ikke en exit-kode.
+
+    ``int(False) == 0`` og ``int(0.5) == 0``, så begge blev læst som «kommandoen
+    lykkedes» — en typefejl der ser ud som en dom. Målt 6/12-2026 efter review:
+    ``{"exit_code": false}`` og ``{"exit_code": 0.5}`` gav begge ``ok``.
+    """
+    from core.services.tool_call_outcome import ERROR, OK, UNKNOWN, classify
+
+    assert classify('{"exit_code": false}') == UNKNOWN
+    assert classify('{"exit_code": 0.5}') == UNKNOWN
+    assert classify('{"exit": false}') == UNKNOWN
+    # En HEL float er numerisk en kode og må ikke afvises af type-forsigtighed.
+    assert classify('{"exit_code": 0.0}') == OK
+    assert classify('{"exit_code": 2.0}') == ERROR
+    # En bool er ikke en kode, uanset hvilken vej den peger.
+    assert classify('{"exit_code": true}') == UNKNOWN
+    # Tekst-nul er stadig et heltal i tekstform.
+    assert classify('{"exit_code": "0"}') == OK
+    assert classify('{"exit_code": "abc"}') == UNKNOWN
+
+
 def test_adapterens_egen_dom_vejer_tungest():
     """Adapterens observerede fejl vinder — men en hardcodet ``False`` må
     ikke overtrumfe fejl-eviden der står i payloaden."""

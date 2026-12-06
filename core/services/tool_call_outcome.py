@@ -87,6 +87,32 @@ def _parset(tool_out: Any) -> dict[str, Any] | None:
     return blob if isinstance(blob, dict) else None
 
 
+def _exit_kode(kode: Any) -> int | None:
+    """Exit-koden som heltal — eller ``None`` hvis værdien ikke ER en kode.
+
+    ``bool`` er ikke en exit-kode, men ``int(False) == 0``, så en boolsk
+    ``False`` blev læst som «kommandoen lykkedes» og ``True`` som fejl. Det er
+    en typefejl der ser ud som en dom. Samme med fraktionale floats:
+    ``int(0.5) == 0``. Målt 6/12-2026 efter review: begge gav ``ok``.
+
+    En hel float (``0.0``, ``2.0``) accepteres — den ER numerisk en kode. Kun
+    det der ikke kan være en exit-kode afvises, og afvisning betyder «ukendt»,
+    ikke «nul».
+    """
+    if isinstance(kode, bool):
+        return None
+    if isinstance(kode, int):
+        return kode
+    if isinstance(kode, float):
+        return int(kode) if kode.is_integer() else None
+    if isinstance(kode, str):
+        try:
+            return int(kode.strip())
+        except (TypeError, ValueError):  # ikke et heltal i tekstform
+            return None
+    return None
+
+
 def classify(tool_out: Any = None, *, is_error: bool | None = None) -> str:
     """Afgør kaldets udfald ud fra den evidens der faktisk findes.
 
@@ -140,13 +166,17 @@ def classify(tool_out: Any = None, *, is_error: bool | None = None) -> str:
                 # ``null`` = exit-koden er ikke sat endnu. Hverken nul eller fejl.
                 ukendt_exit = True
                 continue
-            try:
-                if int(kode) != 0:
-                    return ERROR
-                set_nul_exit = True
-            except (TypeError, ValueError):  # ulæselig exit-kode er ikke bevis
+            tal = _exit_kode(kode)
+            if tal is None:
+                # Bool eller fraktionel float: værdien KAN ikke være en
+                # exit-kode. Det er ikke nul, og det er ikke fejl — det er
+                # utilstrækkelig evidens. (Målt 6/12-2026: ``false`` og
+                # ``0.5`` gav begge ``ok`` før denne grænse.)
                 ukendt_exit = True
                 continue
+            if tal != 0:
+                return ERROR
+            set_nul_exit = True
 
         status = blob.get("status")
         if isinstance(status, str):

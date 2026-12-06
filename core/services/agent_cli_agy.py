@@ -151,6 +151,21 @@ def parse_stream(stdout: str, *, conversation_hint: str = "") -> dict[str, Any]:
         # Fejlen bæres i ``tool_info.error`` (type + message). Blev den kastet væk, blev
         # et fejlet kald bogført som "ok" (agent_cli_backend:634) og en defekt agent så
         # ud som en der virkede. Målt 6/12-2026: her stod hardcodet ``False``.
+        #
+        # FRAVÆR AF ``error`` ER SUCCES — nu MÅLT, ikke antaget (6/12-2026, én
+        # capture inden for Bjørns kvotemandat: ``agy -p … --output-format
+        # stream-json``, agy 0.166.0). Et vellykket værktøjskald bærer PRÆCIS:
+        #   {"name": "run_command", "parameters": {"CommandLine": "echo TEST123"},
+        #    "output": "Command exited with code 0.\n\nCommand output:\nTEST123"}
+        # Der findes INTET success-felt i ``tool_info`` — kun ``error`` når noget
+        # gik galt. Exit-koden ligger som TEKST inde i ``output``, ikke som felt.
+        # Derfor er ``False`` den native måde at sige «ingen fejl», og det er
+        # ikke en hardcodet påstand som den gamle kode lavede.
+        #
+        # IKKE MÅLT: fejl-stien. Jeg har ikke set om et fejlende kald sætter
+        # ``error``, eller kun skriver en ikke-nul exit-kode i ``output``. Er det
+        # sidste tilfældet, fanger denne gren det ikke — se ``outcome`` nedenfor.
+        #
         # ``bool(fejl)`` kunne ikke skelne «ingen fejl» fra «et error-felt vi
         # ikke kan læse»: begge blev ``False`` = observeret succes. Nu er
         # ``None`` svaret når feltet findes men er tomt/ulæseligt, og kun et

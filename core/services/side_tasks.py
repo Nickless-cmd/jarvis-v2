@@ -882,10 +882,28 @@ def kobl_agent(side_task_id: str, *, agent_id: str, assignment_id: str,
         found = next((r for r in items if r.get("side_task_id") == sid), None)
         if found is None or str(found.get("status") or "") in _TERMINALE:
             return False
-        if str(found.get("status") or "") not in ACTIVE_STATUSES:
-            apply_transition(found, "running", actor="agent")
+        previous_aid = str(found.get("assignment_id") or "")
+        rebind = bool(previous_aid) and previous_aid != aid[:120]
+        # Retry-stien: `running` skal være sandt efter HVER kobling. Før blev
+        # `activated` (en samtale på opgaven) stående, og en opgave der allerede
+        # var `running` fik et nyt assignment uden spor i historikken.
+        if str(found.get("status") or "") != "running":
+            apply_transition(
+                found, "running", actor="agent",
+                reason=(f"genkoblet til {aid[:120]} (forrige {previous_aid})"
+                        if rebind else ""))
+        elif rebind:
+            apply_transition(
+                found, "running", actor="agent",
+                reason=f"genkoblet til {aid[:120]} (forrige {previous_aid})")
         found["agent_id"] = str(agent_id or "")[:120]
         found["assignment_id"] = aid[:120]
+        if rebind:
+            found["forrige_assignment_id"] = previous_aid
+            # Det gamle runs id og stale-markeringer hører til det døde forsøg.
+            found.pop("arbejds_run_id", None)
+            found.pop("stale_at", None)
+            found.pop("stale_reason", None)
         if run_id:
             found["arbejds_run_id"] = str(run_id)[:160]
         found["updated_at"] = datetime.now(UTC).isoformat()

@@ -928,3 +928,40 @@ def test_frigiv_for_ukendt_assignment_er_no_op(monkeypatch):
     """Ukendt assignment maa ikke kaste — den kaldes fra en terminal-sti."""
     _lager(monkeypatch)
     assert side_tasks.frigiv_for_assignment("asg-findes-ikke", outcome="completed") is False
+
+
+def test_kobl_agent_retry_efterlader_running_og_nyt_bånd(monkeypatch):
+    """Retry på en opgave med et gammelt assignment skal skrive status tilbage."""
+    state = _lager(monkeypatch)
+    sid = side_tasks.flag(title="Ret X", prompt="Gør Y", autonomy_mode="none")["side_task_id"]
+    side_tasks.kobl_agent(sid, agent_id="a1", assignment_id="asg-1", run_id="run-1")
+    side_tasks.frigiv_for_assignment("asg-1", outcome="failed", error="boom")
+    assert state[0]["status"] == "failed"
+
+    assert side_tasks.kobl_agent(sid, agent_id="a2", assignment_id="asg-2") is True
+
+    row = state[0]
+    assert row["status"] == "running"
+    assert row["assignment_id"] == "asg-2" and row["agent_id"] == "a2"
+    assert row["forrige_assignment_id"] == "asg-1"
+    assert "arbejds_run_id" not in row, "gammelt run-id må ikke overleve et retry"
+    assert "boom" not in str(row.get("state_reason") or "")
+
+
+def test_kobl_agent_retry_loefter_activated_til_running(monkeypatch):
+    state = _lager(monkeypatch)
+    sid = side_tasks.flag(title="Ret X", prompt="Gør Y", autonomy_mode="none")["side_task_id"]
+    state[0]["status"] = "activated"
+    side_tasks.kobl_agent(sid, agent_id="a", assignment_id="asg-9")
+    assert state[0]["status"] == "running"
+
+
+def test_kobl_agent_retry_paa_running_efterlader_historik(monkeypatch):
+    state = _lager(monkeypatch)
+    sid = side_tasks.flag(title="Ret X", prompt="Gør Y", autonomy_mode="none")["side_task_id"]
+    side_tasks.kobl_agent(sid, agent_id="a", assignment_id="asg-1", run_id="run-1")
+    side_tasks.kobl_agent(sid, agent_id="a", assignment_id="asg-2")
+    row = state[0]
+    assert row["status"] == "running"
+    assert row["transition_history"][-1]["reason"].startswith("genkoblet til asg-2")
+    assert "arbejds_run_id" not in row

@@ -694,6 +694,10 @@ def _format_windows(windows: list[tuple[str, float, str]], *, peak_label: str,
     return head + (" · " + " · ".join(andre) if andre else "")
 
 
+#: Navne ``_reading_for`` har en måling for. Holdes i takt af en test.
+KNOWN_BACKENDS = frozenset({"claude", "codex", "agy"})
+
+
 def quota_preflight(backend: str) -> dict[str, Any]:
     """Skal denne dispatch startes? Svar FØR worktreet oprettes.
 
@@ -705,7 +709,28 @@ def quota_preflight(backend: str) -> dict[str, Any]:
     Før blev kun 5-timers set; et ugentligt loft på 100 % slap igennem som
     «ok» og dræbte dispatchen sekunder efter worktreet var oprettet — samme
     spild som blokeringen findes for at undgå.
+
+    (6/12-2026) Et UKENDT backend-navn (fx provider-navnet ``agy-cli`` i
+    stedet for ``agy``) afvises eksplicit med ``allow=False, severity="block"``.
+    Det er en kalderfejl, ikke en målefejl: «kvoten kunne ikke måles» er
+    uvidenhed om en kvote der findes, mens et navn uden måling er et
+    spørgsmål der aldrig kunne besvares — og «kør bare» på det er en tavs grøn.
+    Produktionskaldestederne sender ``_QUOTA_BACKEND[provider]`` (altid
+    ``claude``/``codex``/``agy``) og er upåvirkede. Der gættes bevidst ikke på
+    en oversættelse af provider-navne her: mappingen ejes af
+    ``agent_cli_backend`` og en kopi ville kunne glide fra den.
     """
+    if backend not in KNOWN_BACKENDS:
+        return {
+            "allow": False, "severity": "block",
+            "reason": (
+                f"ukendt kvote-backend {backend!r} — forventer en af "
+                f"{sorted(KNOWN_BACKENDS)} (ikke provider-navnet); "
+                "dispatchen afvises i stedet for at fortsætte uden måling"
+            ),
+            "pct": None, "resets_at": "",
+            "reading": _reading_for(backend),
+        }
     reading = _reading_for(backend)
     if not reading.ok:
         if reading.hard_block:

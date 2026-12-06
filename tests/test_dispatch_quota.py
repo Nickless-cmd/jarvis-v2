@@ -631,8 +631,9 @@ def test_ukendt_backend_giver_severity_unknown_ikke_codex_tal():
     """Preflighten skal svare «ved det ikke» — ikke et procenttal fra Codex."""
     svar = dispatch_quota.quota_preflight("claude-cli")
 
-    assert svar["severity"] == "unknown"
-    assert svar["allow"] is True
+    # (6/12-2026) Ukendt navn er en kalderfejl: afvist, ikke «kør bare».
+    assert svar["severity"] == "block"
+    assert svar["allow"] is False
     assert svar["pct"] is None
     assert "ukendt kvote-backend" in svar["reason"]
     assert "Codex" not in svar["reason"]
@@ -656,3 +657,35 @@ def test_de_tre_kendte_backends_har_stadig_en_maaling(monkeypatch):
         assert dispatch_quota._reading_for(navn).ok is True
 
     assert kaldt == ["claude", "agy", "codex"]
+
+
+@pytest.mark.parametrize("provider", ["agy-cli", "codex-cli", "claude-cli", "", "banankage"])
+def test_provider_navn_giver_ikke_tavs_groen(provider, monkeypatch):
+    """quota_preflight('agy-cli') må aldrig svare allow=True uden måling."""
+    for fn in ("claude_quota", "codex_quota", "agy_quota"):
+        monkeypatch.setattr(dispatch_quota, fn, lambda: pytest.fail("ingen måling må kaldes"))
+    svar = dispatch_quota.quota_preflight(provider)
+    assert svar["allow"] is False
+    assert svar["severity"] == "block"
+    assert "ukendt kvote-backend" in svar["reason"]
+
+
+def test_rigtige_backend_navne_maales_stadig_og_er_i_takt(monkeypatch):
+    from core.services.agent_cli_backend import _QUOTA_BACKEND
+
+    assert set(_QUOTA_BACKEND.values()) == set(dispatch_quota.KNOWN_BACKENDS)
+    kaldt: list[str] = []
+
+    def _fake(name: str):
+        def _f():
+            kaldt.append(name)
+            return dispatch_quota.QuotaReading(ok=True, backend=name, values={}, stale_hours=0.0)
+        return _f
+
+    for navn in ("claude", "codex", "agy"):
+        monkeypatch.setattr(dispatch_quota, f"{navn}_quota", _fake(navn))
+    for name in sorted(dispatch_quota.KNOWN_BACKENDS):
+        svar = dispatch_quota.quota_preflight(name)
+        assert "ukendt kvote-backend" not in svar["reason"]
+        assert svar["allow"] is True
+    assert sorted(kaldt) == ["agy", "claude", "codex"]

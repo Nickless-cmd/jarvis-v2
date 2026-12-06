@@ -585,6 +585,22 @@ def _delivery_continue(agent_id: str, result: dict[str, object]) -> tuple[str, s
                 agent_id, forsøgt, _MAX_DELIVERY_CONTINUATIONS)
             return "declined", "DELIVERY_NOT_SOLVED", "delivery"
 
+        # RESTERENDE budget, ikke loftet. (6/12-2026) Foerste version sendte
+        # agentens `budget_tokens` videre, saa to fortsaettelser gav tre gange
+        # den kvote opgaven var tildelt — og en `partial`-dom kunne dermed
+        # fordyre en koersel uden at nogen havde besluttet det. Et opbrugt
+        # budget lukker som ikke-loest: en fortsaettelse uden kvote ville
+        # starte et run der ikke kan fuldfoere.
+        loft = int(agent.get("budget_tokens") or 0)
+        brugt = int(agent.get("tokens_burned") or 0)
+        resterende = max(0, loft - brugt) if loft > 0 else 0
+        if loft > 0 and resterende <= 0:
+            logger.info(
+                "leverance-dommen bad om fortsaettelse for %s, men budgettet er "
+                "opbrugt (%s/%s) — runnet lukkes som ikke loest",
+                agent_id, brugt, loft)
+            return "declined", "DELIVERY_NOT_SOLVED", "delivery"
+
         oprindeligt = str(asg.get("goal") or "").strip()
         maal = oprindeligt
         if feedback:
@@ -602,7 +618,7 @@ def _delivery_continue(agent_id: str, result: dict[str, object]) -> tuple[str, s
             agent_id=agent_id,
             goal=maal,
             expected_result=str(asg.get("expected_result") or ""),
-            budget_tokens=int(agent.get("budget_tokens") or 0),
+            budget_tokens=resterende,
             # Nøglen gør et gentaget kald idempotent: samme dom må ikke give
             # to fortsættelser af samme run.
             idempotency_key=f"delivery-continue:{asg.get('assignment_id')}:{forsøgt + 1}",

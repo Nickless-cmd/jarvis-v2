@@ -616,11 +616,32 @@ def agy_quota() -> QuotaReading:
 
 
 def _reading_for(backend: str) -> QuotaReading:
+    """Målingen for netop denne backend — eller «jeg ved det ikke».
+
+    (6/12-2026) Her stod ``return codex_quota()`` som sidste gren, så ETHVERT
+    ukendt navn blev maalt som Codex uden en advarsel: ``quota_preflight(
+    "claude-cli")`` svarede med Codex' 50 % ugentlige vindue og et grønt lys
+    der handlede om en anden backend. Det er samme fejlform som den stille
+    rute-erstatning: et fald-tilbage der vælger en RETNING i stedet for at
+    standse. Produktionskaldestederne mapper korrekt via ``_QUOTA_BACKEND``
+    (``claude-cli`` -> ``claude``), så fejlen ramte ikke driften — men en
+    forkert måling der ser gyldig ud er ikke en mindre fejl af den grund.
+
+    Ukendt navn giver ``ok=False``: ``quota_preflight`` oversætter det til
+    ``severity="unknown"`` og lader dispatchen fortsætte, fordi en målefejl
+    ikke er bevis for at kvoten er opbrugt.
+    """
     if backend == "claude":
         return claude_quota()
     if backend == "agy":
         return agy_quota()
-    return codex_quota()
+    if backend == "codex":
+        return codex_quota()
+    return QuotaReading(
+        ok=False,
+        backend=str(backend or ""),
+        error=f"ukendt kvote-backend {backend!r} — der findes ingen måling for den",
+    )
 
 
 # ── Preflight ──────────────────────────────────────────────────────────────

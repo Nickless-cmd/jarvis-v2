@@ -607,3 +607,52 @@ def test_miljoe_tokenet_vinder_over_env_filen(monkeypatch, tmp_path):
 
     assert token == "sk-ant-oat01-fra-miljoe"
     assert kilde == "env"
+
+
+def test_ukendt_backend_maales_ikke_som_codex():
+    """Et navn uden måling må ikke arve Codex' tal og se gyldigt ud.
+
+    (6/12-2026) ``_reading_for`` endte i ``return codex_quota()``, så
+    ``quota_preflight("claude-cli")`` svarede med Codex' vinduer. Målt i drift
+    under fejlsøgningen: et grønt lys der handlede om en anden backend end den
+    der blev spurgt om. Produktionskaldestederne mapper korrekt, så fejlen ramte
+    ikke driften — men kontrakten må ikke kunne give et svar den ikke har.
+    """
+    reading = dispatch_quota._reading_for("banankage")
+
+    assert reading.ok is False
+    assert reading.backend == "banankage"
+    assert "ukendt kvote-backend" in reading.error
+    # Uvidenhed, ikke død: preflight må fortsætte, ikke blokere.
+    assert reading.hard_block is False
+
+
+def test_ukendt_backend_giver_severity_unknown_ikke_codex_tal():
+    """Preflighten skal svare «ved det ikke» — ikke et procenttal fra Codex."""
+    svar = dispatch_quota.quota_preflight("claude-cli")
+
+    assert svar["severity"] == "unknown"
+    assert svar["allow"] is True
+    assert svar["pct"] is None
+    assert "ukendt kvote-backend" in svar["reason"]
+    assert "Codex" not in svar["reason"]
+
+
+def test_de_tre_kendte_backends_har_stadig_en_maaling(monkeypatch):
+    """Rettelsen må ikke gøre de rigtige navne målløse."""
+    kaldt: list[str] = []
+
+    def _fake(name: str):
+        def _f() -> dispatch_quota.QuotaReading:
+            kaldt.append(name)
+            return dispatch_quota.QuotaReading(ok=True, backend=name)
+        return _f
+
+    monkeypatch.setattr(dispatch_quota, "claude_quota", _fake("claude"))
+    monkeypatch.setattr(dispatch_quota, "agy_quota", _fake("agy"))
+    monkeypatch.setattr(dispatch_quota, "codex_quota", _fake("codex"))
+
+    for navn in ("claude", "agy", "codex"):
+        assert dispatch_quota._reading_for(navn).ok is True
+
+    assert kaldt == ["claude", "agy", "codex"]

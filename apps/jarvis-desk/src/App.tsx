@@ -1,5 +1,5 @@
 import { GenoptagelsesVarselHost } from './components/feedback/GenoptagelsesVarselHost'
-import { useState, useEffect, useMemo, type ReactNode } from 'react'
+import { useState, useEffect, useMemo, useCallback, type ReactNode } from 'react'
 import { UpdateHost } from './components/shell/UpdateHost'
 import { DependencyCard } from './components/shell/DependencyCard'
 import { useSettings } from './hooks/useSettings'
@@ -33,8 +33,15 @@ import { SetupScreen } from './views/SetupScreen'
 import { ChatView } from './views/ChatView'
 import { PrivacyDialog } from './components/PrivacyDialog'
 import { BugRapport } from './components/BugRapport'
+import { SettingsModal } from './components/settings/SettingsModal'
 import { CoworkView } from './views/CoworkView'
-import { emitZone } from './lib/coworkZone'
+import { emitZone, type Zone } from './lib/coworkZone'
+import {
+  isSettingsZone,
+  onOpenSettingsModal,
+  openSettingsModal,
+  type SettingsOpenTarget,
+} from './lib/settingsModal'
 import { CodeView } from './views/CodeView'
 import { BrowserCodeGate } from './components/code/BrowserCodeGate'
 import { BrowserDeviceApprovalHost } from './components/BrowserDeviceApprovalHost'
@@ -83,16 +90,17 @@ export function App() {
   const { settings, auth, authStatus, isConfigured, update } = useSettings()
   const [surface, setSurface] = useState<Surface>('chat')
 
-  // Konsolidering (Bjørn 2026-06-21): ÉN settings-flade. Tandhjul/genvej/SecondaryNav
-  // navigerede før til en separat SettingsView (dobbelt-truth + ingen scroll). Nu
-  // omdirigeres 'settings' instant til cowork-command-centerets Indstillinger-zone,
-  // hvor ALLE sektioner bor.
-  useEffect(() => {
-    if (surface === 'settings') {
-      emitZone('settings')
-      setSurface('cowork')
+  // Adskillelse (Bjørn 06/12-2026): Indstillinger åbnes som én selvstændig
+  // modal oven på den aktuelle flade i stedet for at navigere til Arbejde.
+  // Eksisterende kald med `surface = 'settings'` (konto-menu, genvej,
+  // SecondaryNav, open_ui_panel) fanges her uden at ændre den aktive flade.
+  const handleSurface = useCallback((next: Surface) => {
+    if (next === 'settings') {
+      openSettingsModal('general')
+      return
     }
-  }, [surface])
+    setSurface(next)
+  }, [])
 
   // useMemo, ikke et frisk objekt-literal (8/9-2026). Alle fire providers
   // afhænger af `cfg`; et nyt objekt pr. render ville enten få dem til at
@@ -130,24 +138,24 @@ export function App() {
 
   return (
     <ChatFlowProvider config={cfg} identity={auth!}>
-    <SessionProvider config={cfg} onRestore={(s) => setSurface(s)}>
+    <SessionProvider config={cfg} onRestore={(s) => handleSurface(s)}>
       <StreamProvider config={cfg}>
         {__WEB_BUILD__ && <PwaRunUpdateHost />}
         <PermissionProvider config={cfg}>
           <PanelProvider defaultWidth={480}>
             <Shell
               surface={surface}
-              setSurface={setSurface}
+              setSurface={handleSurface}
               role={auth?.role ?? 'guest'}
               currentUserId={auth?.canonical_user_id || auth?.user_id || ''}
               userName={auth?.display_name ?? 'Bruger'}
               model={settings.defaultModel}
             />
-            <UiPanelWatcher config={cfg} setSurface={setSurface} />
-            <RefAabnHost setSurface={setSurface} />
+            <UiPanelWatcher config={cfg} setSurface={handleSurface} />
+            <RefAabnHost setSurface={handleSurface} />
             <ViewRequestWatcher config={cfg} />
             {/* OpmaerksomhedsVaert fjernet (Bjørn 29/9-2026) */}
-            <AiTransparencyNotice onNavigate={setSurface} />
+            <AiTransparencyNotice onNavigate={handleSurface} />
             <UpdateHost />
             <DependencyHost />
           </PanelProvider>
@@ -291,6 +299,8 @@ function Shell({
   const [sidebarFoldet, setSidebarFoldet] = useState<boolean>(() => laesFoldetValg() ?? __WEB_BUILD__)
   useEffect(() => { gemFoldet(sidebarFoldet) }, [sidebarFoldet])
   const [privacyOpen, setPrivacyOpen] = useState(false)
+  const [settingsModal, setSettingsModal] = useState<SettingsOpenTarget | null>(null)
+  useEffect(() => onOpenSettingsModal((target) => setSettingsModal(target)), [])
   // Fejl-rapporten bor her og ikke i Sidebar, af samme grund som
   // privatlivs-dialogen: begge er `<dialog>`-elementer der skal ligge i
   // top-laget MIDT på skærmen, ikke inde i sidens kolonne-layout.
@@ -339,13 +349,21 @@ function Shell({
           onSelect={(id) => { select(id); setSurface('chat') }}
           onClose={() => setSearchOpen(false)}
           erEjer={role === 'owner'}
-          // Paletten kan nu ogsaa NAVIGERE (6/9-2026). «zone:x» gaar til
-          // Arbejde og aabner zonen via den mekanisme Jarvis selv bruger
-          // naar han kalder open_ui_panel; «surface:x» skifter flade.
+          // Paletten kan nu ogsaa NAVIGERE (6/9-2026). «settings:x» aabner den
+          // selvstaendige indstillingsmodal oven paa den aktuelle flade; «zone:x»
+          // gaar til Arbejde (eller indstillingsmodalen for legacy settings-zoner);
+          // «surface:x» skifter flade.
           onNavigate={(id) => {
-            if (id.startsWith('zone:')) {
-              setSurface('cowork')
-              emitZone(id.slice(5) as Parameters<typeof emitZone>[0])
+            if (id.startsWith('settings:')) {
+              openSettingsModal(id.slice(9))
+            } else if (id.startsWith('zone:')) {
+              const z = id.slice(5)
+              if (isSettingsZone(z)) {
+                openSettingsModal(z)
+              } else {
+                setSurface('cowork')
+                emitZone(z as Zone)
+              }
             } else if (id.startsWith('surface:')) {
               navigate(id.slice(8) as Surface)
             }
@@ -414,6 +432,15 @@ function Shell({
         </ShellWithPanel>
         {privacyOpen && <PrivacyDialog config={cfg} onClose={() => setPrivacyOpen(false)} />}
         {bugOpen && <BugRapport config={cfg} onClose={() => setBugOpen(false)} />}
+        {settingsModal && (
+          <SettingsModal
+            initialCategory={settingsModal.category}
+            focusSection={settingsModal.focusSection}
+            role={role}
+            config={cfg}
+            onClose={() => setSettingsModal(null)}
+          />
+        )}
         {DESK_CHROME.statusbar && <StatusBar model={model} sessionId={activeId} />}
         {/* Toasterne fra notifikations-feeden. De bor i Shell og ikke i en
             enkelt flade, saa en godkendelse ogsaa naar frem naar man staar i

@@ -45,4 +45,9 @@ describe('dialogerne ligger midt på skærmen', () => {
     const r = regel(laes('bug-rapport.css'), '\\.bug-rapport')
     for (const [navn, m] of MIDT) expect(r, `mangler ${navn}`).toMatch(m)
   })
+
+  it('indstillings-modalen bærer samme vaern', () => {
+    const r = regel(laes('settings-modal.css'), '\\.settings-modal')
+    for (const [navn, m] of MIDT) expect(r, `mangler ${navn}`).toMatch(m)
+  })
 })

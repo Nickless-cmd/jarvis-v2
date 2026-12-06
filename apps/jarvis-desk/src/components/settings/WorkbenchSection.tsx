@@ -6,28 +6,33 @@ import type { ApiConfig } from '../../lib/api'
 import {
   getCheckpoints,
   getOperatorChannel,
-  getRuntimeSwitches,
   rollbackCheckpoint,
   setOperatorChannel,
-  setRuntimeSwitch,
 } from '../../lib/coworkApi'
+import { RuntimeSwitchesSection } from './RuntimeSwitchesSection'
 
-/** Adgang til denne computer, fortryd-runde og runtime-kontakter (6/9-2026).
+/** Adgang til denne computer og fortryd-runde (6/9-2026).
  *
- *  Alle tre var bygget som værktøjer Jarvis kunne kalde, men uden UI kunne
- *  Bjørn hverken se eller styre dem. For kanalen er det et sikkerhedsspørgsmål:
- *  mens den er åben kører `bash` på HANS maskine uden godkendelse pr. kald, i
- *  op til fire timer — og han havde ingen måde at opdage det på.
+ *  Operationelle arbejdshandlinger for den aktuelle session. Globale
+ *  runtime-kontakter (`env_block`, `bash_sandbox`) er udskilt til
+ *  `RuntimeSwitchesSection` i den selvstændige Indstillinger-modal;
+ *  `visKontakter` er default `true` for bagudkompatibilitet med tests.
  */
 export function WorkbenchSection(
-  { config, sessionId }: { config: ApiConfig | undefined; sessionId?: string | null },
+  {
+    config,
+    sessionId,
+    visKontakter = true,
+  }: {
+    config: ApiConfig | undefined
+    sessionId?: string | null
+    visKontakter?: boolean
+  },
 ) {
   const channel = useSettingsResource(config, cfg => getOperatorChannel(cfg, sessionId ?? undefined), sessionId ?? '')
   const checkpoints = useSettingsResource(config, cfg => getCheckpoints(cfg, sessionId ?? undefined), sessionId ?? '')
-  const switches = useSettingsResource(config, getRuntimeSwitches)
   const kanal = channel.data
   const punkter = checkpoints.data?.punkter ?? []
-  const kontakter = switches.data
   const [besked, setBesked] = useState('')
   const [busy, setBusy] = useState(false)
   const [actionError, setActionError] = useState('')
@@ -46,9 +51,6 @@ export function WorkbenchSection(
     if (result.status !== 'ok') throw new Error('rollback failed')
     setBesked(`Rullet tilbage til ${result.gendannet}`)
   }, checkpoints.retry)
-  const skiftKontakt = (navn: 'bash_sandbox' | 'env_block', on: boolean) => config && change(
-    () => setRuntimeSwitch(config, navn, on), switches.retry,
-  )
 
   const timer = kanal?.udloeber_om_s ? Math.round(kanal.udloeber_om_s / 3600) : 0
 
@@ -93,28 +95,7 @@ export function WorkbenchSection(
         {besked && <div className="wb-besked">{besked}</div>}
       </div>}
 
-      <SettingsState status={switches.status} label="arbejdsindstillinger" onRetry={switches.retry} />
-      {kontakter && (
-        <div className="wb-switches">
-          <label>
-            <input
-              type="checkbox" disabled={busy}
-              checked={kontakter.env_block.tændt}
-              onChange={(e) => void skiftKontakt('env_block', e.target.checked)}
-            />
-            Vis Jarvis arbejdsmappe, Git-gren og ugemte ændringer
-          </label>
-          <label title={kontakter.bash_sandbox.note}>
-            <input
-              type="checkbox" disabled={busy}
-              checked={kontakter.bash_sandbox.tændt}
-              onChange={(e) => void skiftKontakt('bash_sandbox', e.target.checked)}
-            />
-            Begræns terminalkommandoer med en sandkasse
-            <span className="settings-hint"> — {kontakter.bash_sandbox.note}</span>
-          </label>
-        </div>
-      )}
+      {visKontakter && <RuntimeSwitchesSection config={config} />}
     </div>
   )
 }

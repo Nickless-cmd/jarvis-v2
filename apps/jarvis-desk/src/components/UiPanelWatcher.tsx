@@ -6,7 +6,7 @@ import { usePanel } from '../hooks/usePanel'
 import { getUiPanelPending, ackUiPanel } from '../lib/coworkApi'
 import type { HighlightScope } from '../lib/fileTreeHighlight'
 import { emitHighlight } from '../lib/fileTreeHighlight'
-import { emitZone } from '../lib/coworkZone'
+import { openSettingsModal } from '../lib/settingsModal'
 
 const POLL_MS = 4000
 
@@ -102,10 +102,10 @@ export function UiPanelWatcher({
             continue
           }
 
-          // settings — skift til cowork + åbn settings-zone
+          // settings — åbn den selvstændige indstillingsmodal oven på den
+          // aktuelle flade uden at navigere væk til Arbejde.
           if (req.panel === 'settings') {
-            setSurface('cowork')
-            emitZone('settings')
+            openSettingsModal((req.detail || '').trim() || 'general')
             await ackUiPanel(config, req.id)
             continue
           }

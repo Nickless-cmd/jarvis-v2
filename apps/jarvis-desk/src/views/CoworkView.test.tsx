@@ -2,6 +2,7 @@ import { beforeEach, describe, it, expect, vi } from 'vitest'
 import { render, screen, waitFor } from '@testing-library/react'
 import { act } from 'react'
 import { emitZone } from '../lib/coworkZone'
+import { onOpenSettingsModal } from '../lib/settingsModal'
 
 vi.mock('../hooks/useSettings', () => ({
   useSettings: () => ({ settings: { apiBaseUrl: 'http://x', authToken: 't' }, auth: { role: 'owner' } }),
@@ -17,23 +18,23 @@ vi.mock('../hooks/useCoworkData', () => ({
     },
   }),
 }))
-const getAccountMe = vi.fn().mockResolvedValue({
-  user_id: 'u1', email: 'bjorn@x.dk', email_verified: true, language: 'da', role: 'owner', tier: 'owner',
-})
-const getAccountQuota = vi.fn().mockResolvedValue({ tier: 'owner', items: [] })
 vi.mock('../lib/coworkApi', async (orig) => ({
   ...(await orig<typeof import('../lib/coworkApi')>()),
-  getAccountMe: (...a: unknown[]) => getAccountMe(...a),
-  getAccountQuota: (...a: unknown[]) => getAccountQuota(...a),
+  getAccountWorkspace: vi.fn().mockResolvedValue({
+    path_name: '/workspace', files: 4, disk_bytes: 1024, encrypted: true, trusted: true,
+  }),
+  getOperatorChannel: vi.fn().mockResolvedValue({ open: false }),
+  getCheckpoints: vi.fn().mockResolvedValue({ antal: 0, punkter: [] }),
 }))
-// TotpSetup/PluginsPanel laver netværkskald ved mount — stub dem til tomme noder.
-vi.mock('../components/settings/TotpSetup', () => ({ TotpSetup: () => <div>totp</div> }))
-vi.mock('../components/settings/PluginsPanel', () => ({ PluginsPanel: () => <div>plugins</div> }))
+vi.mock('../components/cowork/ExternalWorkforcePanel', () => ({
+  ExternalWorkforcePanel: () => <div>external-workforce</div>,
+}))
 
 import { CoworkView } from './CoworkView'
 
 describe('CoworkView command center', () => {
   beforeEach(() => emitZone('mc'))
+
   it('owner: forsiden vises, og detaljevisningerne (inkl. Agenter) kan åbnes', async () => {
     render(<CoworkView role="owner" />)
     expect(screen.getByRole('heading', { name: 'Mission Control', level: 1 })).toBeInTheDocument()
@@ -51,38 +52,23 @@ describe('CoworkView command center', () => {
     expect(screen.queryAllByText('Agenter').length).toBe(0)
   })
 
-  it('skift til Indstillinger-zone (via emitZone) viser Account-profilen', async () => {
+  it('workspace beholder operationel arbejdskontrol uden globale runtime-kontakter eller dublet-sideopgaver', async () => {
     render(<CoworkView role="owner" />)
-    // Zone-skift kommer nu fra Sidebar via emitZone — ikke en intern rail-knap.
-    act(() => emitZone('settings'))
-    await waitFor(() => expect(screen.getByText('bjorn@x.dk')).toBeTruthy())
+    act(() => emitZone('workspace'))
+    expect(screen.getByRole('heading', { name: 'Arbejdsområde', level: 1 })).toBeInTheDocument()
+    await waitFor(() => expect(screen.getByText('Adgang til denne computer')).toBeInTheDocument())
+    expect(screen.getByText('Fortryd redigeringsrunde')).toBeInTheDocument()
+    expect(screen.queryByText(/Begræns terminalkommandoer med en sandkasse/i)).not.toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: 'Sideopgaver' })).not.toBeInTheDocument()
   })
 
-  it('samler de små personlige indstillinger på Generelt', async () => {
+  it('indstillings-zoner via emitZone skifter IKKE Arbejde-fladen væk fra Mission Control', () => {
+    let modalTarget: { category: string; focusSection?: string } | null = null
+    const off = onOpenSettingsModal((target) => { modalTarget = target })
     render(<CoworkView role="owner" />)
     act(() => emitZone('location'))
-    expect(screen.getByRole('heading', { name: 'Generelt', level: 1 })).toBeInTheDocument()
-    expect(screen.getByRole('heading', { name: 'Udseende', level: 2 })).toBeInTheDocument()
-    expect(screen.getByRole('heading', { name: 'Lokation', level: 2 })).toBeInTheDocument()
-    expect(screen.getByRole('heading', { name: 'Notifikationer', level: 2 })).toBeInTheDocument()
-    await act(async () => {})
-  })
-
-  it('samler konto, enheder og privatliv på Konto og sikkerhed', async () => {
-    render(<CoworkView role="owner" />)
-    act(() => emitZone('privacy'))
-    expect(screen.getByRole('heading', { name: 'Konto og sikkerhed', level: 1 })).toBeInTheDocument()
-    expect(screen.getByRole('heading', { name: 'Privatliv og tilladelser' })).toBeInTheDocument()
-    expect(screen.getByRole('heading', { name: 'Profil og enheder' })).toBeInTheDocument()
-    await act(async () => {})
-  })
-
-  it('samler marketplace og forbindelser på én side', async () => {
-    render(<CoworkView role="owner" />)
-    act(() => emitZone('marketplace'))
-    expect(screen.getByRole('heading', { name: 'Værktøjer og forbindelser', level: 1 })).toBeInTheDocument()
-    expect(screen.getByRole('heading', { name: 'Marketplace', level: 2 })).toBeInTheDocument()
-    expect(screen.getByRole('heading', { name: 'Apps, MCP og plugins', level: 2 })).toBeInTheDocument()
-    await act(async () => {})
+    expect(screen.getByRole('heading', { name: 'Mission Control', level: 1 })).toBeInTheDocument()
+    expect(modalTarget).toEqual({ category: 'general', focusSection: 'location' })
+    off()
   })
 })

@@ -1,6 +1,33 @@
 import type { ChatMessage } from './api'
 import type { ContentBlock } from './sseProtocol'
 
+/**
+ * Rækkerne der tegnes som samtale — efter godkendelserne er flettet ind.
+ *
+ * ## Hvorfor den er en funktion og ikke to filtre (6/12-2026)
+ *
+ * `ChatView` og `CodeView` havde hver sit identiske filter, og begge lukkede
+ * `approval_request` igennem. Bjørn: «de hopper udenfor hoved under
+ * streamingen og tilbage efter så knækket hovedet fold … alt det du skriver
+ * blinker ud og tom skærm».
+ *
+ * MÅLT i `chat_messages`: rækkefølgen er `tool → approval → tool →
+ * assistant`. Assistent-rækken skrives først ved turens SLUTNING, så mens
+ * turen kører findes der INGEN række at flette godkendelsen ind i.
+ * `fletGodkendelser` lader den derfor stå — og den blev tegnet som en
+ * selvstændig besked UDEN FOR hovedets fold, hvorefter den flyttede ind i
+ * folden i samme øjeblik turen blev skrevet. Det hop er fejlen.
+ *
+ * En godkendelse der ikke KAN placeres skal ikke vises på en tilfældig plads.
+ * Det besvarbare kort står over composeren (`GodkendelsesKort`), og når turen
+ * er skrevet ligger godkendelsen i den fold den hører til. `approval_request`
+ * er derfor ikke en samtale-række — hverken før eller efter fletning.
+ */
+export function synligeRaekker<T extends { role: string }>(raekker: readonly T[]): T[] {
+  return raekker.filter((m) =>
+    m.role === 'user' || m.role === 'assistant' || m.role === 'compact_marker')
+}
+
 /** Ét godkendelses-kort, læst ud af en persisteret række. */
 export interface GodkendelsesHaendelse {
   approval_id: string

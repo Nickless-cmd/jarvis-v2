@@ -88,8 +88,7 @@ import { udenErstattede } from '../lib/gensendDublet'
 import { svarPacingGate } from '../lib/svarPacing'
 import { ChatFlowOnboarding } from '../components/rich/ChatFlowOnboarding'
 import { ChatFlowSuggestion } from '../components/rich/ChatFlowSuggestion'
-import { HistoriskGodkendelse } from '../components/rich/HistoriskGodkendelse'
-import { fletGodkendelser, forsteGodkendelse } from '../lib/godkendelseIFolden'
+import { fletGodkendelser, synligeRaekker } from '../lib/godkendelseIFolden'
 
 /** Chat-beskeder er tunge (ca. 420 DOM-noder pr. besked målt 2/12-2026): færre monteres end i Code Mode. */
 const CHAT_VINDUE_BASIS = 40
@@ -732,8 +731,25 @@ export function ChatView({
   // `sessions.messages` (historikken må ikke ændres), men skjules i visningen —
   // ellers stod to ens bobler (Bjørn 12/11-2026).
   const [erstattede, setErstattede] = useState<ReadonlySet<string>>(() => new Set())
+  /* 6/12-2026 — `approval_request` er FJERNET fra denne liste.
+   *
+   * Bjørn: «de hopper udenfor hoved under streamingen og tilbage efter så
+   * knækket hovedet fold … alt det du skriver blinker ud og tom skærm».
+   *
+   * Målt i `chat_messages`: rækkefølgen er `tool → approval → tool →
+   * assistant`. Assistent-rækken skrives først ved turens SLUTNING, så mens
+   * turen kører findes der INGEN række at flette godkendelsen ind i —
+   * `fletGodkendelser` lader den derfor stå som selvstændig besked. Den stod
+   * dermed uden for hovedets fold under streamen, og flyttede ind i folden i
+   * samme øjeblik turen blev skrevet. Det er hoppet.
+   *
+   * Rækken er ren historik uden knapper (16/11-2026). Det besvarbare kort står
+   * over composeren, og når turen er skrevet ligger godkendelsen i den fold
+   * den hører til. En række der ikke KAN placeres skal ikke vises på en
+   * tilfældig plads — det er hele pointen.
+   */
   const transcriptMessages = useMemo(
-    () => udenErstattede(flettede, erstattede).filter((m) => m.role === 'user' || m.role === 'assistant' || m.role === 'compact_marker' || m.role === 'approval_request'),
+    () => synligeRaekker(udenErstattede(flettede, erstattede)),
     [flettede, erstattede],
   )
   // Mens den levende sluttekst ruller færdig, findes samme svar allerede som
@@ -1352,16 +1368,6 @@ export function ChatView({
         {visteTranscriptMessages.map((m) => m.role === 'compact_marker' ? (
           <div key={m.id} data-rail-id={m.id} className="msg-block">
             <CompactionNotice stats={compactionById.get(m.id)} />
-          </div>
-        ) : m.role === 'approval_request' ? (
-          /* Godkendelsen som historik (31/10-2026). Uden denne gren faldt
-           * rækken i assistant-grenen og blev vist som en af MINE beskeder —
-           * den samme forveksling som prompt-filteret forhindrer på
-           * server-siden, bare på skærmen i stedet for i konteksten. */
-          <div key={m.id} data-rail-id={m.id} className="msg-block">
-            <HistoriskGodkendelse
-              data={forsteGodkendelse(m.content_json)}
-            />
           </div>
         ) : (
           <Fragment key={m.id}>

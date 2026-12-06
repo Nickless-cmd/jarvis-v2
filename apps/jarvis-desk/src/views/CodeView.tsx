@@ -19,7 +19,7 @@ import { GenoptagelsesVarsel } from '../components/feedback/GenoptagelsesVarsel'
 import { InterruptedBanner } from '../components/feedback/InterruptedBanner'
 import { HangPrompt } from '../components/feedback/HangPrompt'
 import { ErrorBanner } from '../components/feedback/ErrorBanner'
-import { fletGodkendelser } from '../lib/godkendelseIFolden'
+import { fletGodkendelser, synligeRaekker } from '../lib/godkendelseIFolden'
 import { GodkendelsesKort } from '../components/feedback/GodkendelsesKort'
 import { PauseAskKort } from '../components/feedback/PauseAskKort'
 import { PresenceDot } from '../components/shell/PresenceDot'
@@ -1064,7 +1064,11 @@ export function CodeView({
   const visibleMessages = sessions.messages.filter((m) => m.role === 'user' || m.role === 'assistant')
   // Pending approvals live above the composer; merge their history into the owning turn.
   const flettede = fletGodkendelser(sessions.messages)
-  const transcriptMessages = flettede.filter((m) => m.role === 'user' || m.role === 'assistant' || m.role === 'compact_marker' || m.role === 'approval_request')
+  /* 6/12-2026 — `approval_request` er FJERNET, samme grund som i `ChatView`:
+   * mens turen kører findes der ingen assistent-række at flette godkendelsen
+   * ind i, så den stod uden for hovedets fold og hoppede ind i den da turen
+   * blev skrevet. Se kommentaren i `ChatView` for den målte rækkefølge. */
+  const transcriptMessages = synligeRaekker(flettede)
   // Suppress the saved copy while the local or cross-device live row owns the run.
   const followErLevende = bgActive || followState.status === 'working'
   const tegnerLevende = visLevendeTur || followErLevende

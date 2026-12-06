@@ -62,11 +62,14 @@ def parse_stream_line(line: str) -> ParsedEvent | None:
                         preview = raw_content
                     else:
                         preview = json.dumps(raw_content, ensure_ascii=False)
+                    raw_is_error = block.get("is_error")
+                    is_error = raw_is_error if isinstance(raw_is_error, bool) else None
                     tool_results.append(
                         {
                             "tool_use_id": str(block.get("tool_use_id") or ""),
-                            "is_error": bool(block.get("is_error")),
+                            "is_error": is_error,
                             "preview": preview,
+                            "content": preview,
                         }
                     )
 

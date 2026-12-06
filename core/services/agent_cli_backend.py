@@ -200,13 +200,18 @@ def _laes_evidens(
         if not isinstance(kall, dict):
             continue
         navn = str(kall.get("name") or "").lower()
-        if not any(m in navn for m in _LAESE_VAERKTOEJER):
-            continue
         ind = kall.get("input")
         if not isinstance(ind, dict):
             ind = {}
+        kommando = str(ind.get("command") or "").strip()
+        navngivet_laeser = any(m in navn for m in _LAESE_VAERKTOEJER)
+        if not navngivet_laeser:
+            from core.services.agent_cli_evidence import command_reads_files
+
+            if not command_reads_files(kommando):
+                continue
         sti = str(
-            ind.get("file_path") or ind.get("path") or ind.get("pattern") or ""
+            ind.get("file_path") or ind.get("path") or ind.get("pattern") or kommando
         ).strip()
         r = svar.get(str(kall.get("id") or ""))
         if r is None or r.get("is_error") is True:
@@ -828,6 +833,7 @@ def _codex_tool_items(
         tool_results.append({
             "tool_use_id": item_id,
             "preview": preview[:400],
+            "content": preview,
             "is_error": fejl,
             "outcome": {
                 "exit_code": kode,

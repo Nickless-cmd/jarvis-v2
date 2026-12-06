@@ -228,3 +228,42 @@ def test_et_assignment_uden_rute_raekke_faar_ikke_en_opdigtet_rute(isolated_runt
     c.commit_terminal_outcome(assignment_id="asg-uden", status="completed", summary="ok")
 
     assert "route" not in _outcome(conn, "asg-uden")
+
+
+def _run_med_output(conn, *, aid: str, rid: str, assignment_id: str, output) -> None:
+    nu = "2026-12-06T13:00:00+00:00"
+    conn.execute(
+        "INSERT INTO agent_runs (run_id, agent_id, status, assignment_id, owner_user_id, "
+        "attempt_no, started_at, created_at, updated_at, output_payload_json) "
+        "VALUES (?,?,?,?,?,?,?,?,?,?)",
+        (rid, aid, "completed", assignment_id, "owner", 1, nu, nu, nu, output))
+    conn.commit()
+
+
+def test_dommen_paa_runnet_lander_i_udfaldet(isolated_runtime):
+    c, conn = _setup(isolated_runtime)
+    _assignment(conn, c, assignment_id="asg-dom", agent_id="agent-dom")
+    _run_med_output(conn, aid="agent-dom", rid="run-dom", assignment_id="asg-dom",
+                    output=json.dumps({"delivery_verdict": "not_solved",
+                                       "delivery_action": "retry",
+                                       "delivery_reason": "ingen aendring"}))
+
+    c.commit_terminal_outcome(assignment_id="asg-dom", status="completed", summary="ok")
+
+    out = _outcome(conn, "asg-dom")
+    assert out["delivery_verdict"] == "not_solved"
+    assert out["delivery_action"] == "retry"
+    assert out["delivery_reason"] == "ingen aendring"
+
+
+def test_run_uden_dom_giver_ingen_dom_noegler_i_udfaldet(isolated_runtime):
+    c, conn = _setup(isolated_runtime)
+    for aid, output in (("asg-intet", "{}"), ("asg-raat", "ikke json"),
+                        ("asg-liste", "[1]")):
+        _assignment(conn, c, assignment_id=aid, agent_id=f"agent-{aid}")
+        _run_med_output(conn, aid=f"agent-{aid}", rid=f"run-{aid}",
+                        assignment_id=aid, output=output)
+        c.commit_terminal_outcome(assignment_id=aid, status="completed", summary="ok")
+        out = _outcome(conn, aid)
+        assert out["status"] == "completed"
+        assert not [k for k in out if k.startswith("delivery_")], out

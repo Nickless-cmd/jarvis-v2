@@ -306,10 +306,10 @@ function sammeArbejdsElementer(a: ArbejdsElement[], b: ArbejdsElement[]): boolea
   return true
 }
 
-const Arbejdsdetaljer = memo(function Arbejdsdetaljer({ elementer, aaben, streaming, hale, config, beskedId, codeLifecycle = false }: {
+const Arbejdsdetaljer = memo(function Arbejdsdetaljer({ elementer, aaben, streaming, hale, config, beskedId, codeLook = false }: {
   elementer: ArbejdsElement[]
   aaben: boolean
-  codeLifecycle?: boolean
+  codeLook?: boolean
   streaming: boolean
   hale?: boolean
   config?: ApiConfig
@@ -317,13 +317,13 @@ const Arbejdsdetaljer = memo(function Arbejdsdetaljer({ elementer, aaben, stream
 }) {
   return (
     <div className="rv-arbejdsdetaljer" hidden={!aaben}>
-      {elementer.map((e, i) => <Element key={codeLifecycle && e.slags === 'blok'
+      {elementer.map((e, i) => <Element key={codeLook && e.slags === 'blok'
         ? (e.blok.type === 'tool_use' ? e.blok.id : ('blokId' in e.blok && e.blok.blokId) || e.noegle || i)
         : i} e={e} streaming={streaming} hale={hale} config={config} beskedId={beskedId} />)}
     </div>
   )
 }, (a, b) => a.aaben === b.aaben && a.streaming === b.streaming && a.hale === b.hale
-  && a.config === b.config && a.beskedId === b.beskedId && a.codeLifecycle === b.codeLifecycle
+  && a.config === b.config && a.beskedId === b.beskedId && a.codeLook === b.codeLook
   && sammeArbejdsElementer(a.elementer, b.elementer))
 
 /** Et trin i rundens arbejdsliste. Glyffen er STATUS, ikke dekoration: et
@@ -333,10 +333,16 @@ const Arbejdsdetaljer = memo(function Arbejdsdetaljer({ elementer, aaben, stream
  *  bruger, så der ikke kommer en ny animation ind i sproget. */
 
 function ArbejdsrundeImpl({
-  elementer, streaming, hale, sidste, config, etiket, beskedId, turSekunder, skjult = false, workingStep, codeLifecycle = false, runtime, efterfoelgerSynlig: efterfoelgerSet = false,
+  elementer, streaming, hale, sidste, config, etiket, beskedId, turSekunder, skjult = false, workingStep, codeLifecycle = false, codeLook = codeLifecycle, runtime, efterfoelgerSynlig: efterfoelgerSet = false,
 }: {
   workingStep?: string | null
   codeLifecycle?: boolean
+  /** RUNDENS UDSEENDE, uafhaengigt af livscyklussen (6/12-2026). Chat mode
+   *  uden for hoveds fold skal tegnes som code mode, men maa ikke arve fadet,
+   *  det frosne ur eller `synteseStartet` — de hoerer til livscyklussen, som
+   *  `codeLifecycle` fortsat ejer alene. Default = `codeLifecycle`, saa
+   *  code mode er uaendret. */
+  codeLook?: boolean
   /** Rundens tilstand fra den KOMPLETTE blokmodel (`rundeModel`): kendt uanset hvor langt visningen er nået. */
   runtime?: RundeTilstand
   /** Er rundens efterfølger begyndt at blive SET (første synlige tegn / blok i det viste præfiks)? Overdragelsen følger dette, ikke modtagelsen. */
@@ -565,7 +571,7 @@ const aktivRunde = codeLifecycle ? aktivSidste && !codeClosing
   const advarsel = aktivRunde || roligOvergang ? '' : trinMeta(trin)
   return (
     <div ref={codeLifecycle ? codePresence.ref : undefined} className="rv-arbejdsrunde"
-      {...(codeLifecycle ? { 'data-code-round': '', 'data-round-id': noegleForRunde(elementer, true),
+      {...(codeLook ? { 'data-code-round': '', 'data-round-id': noegleForRunde(elementer, true),
         // Kun den AKTUELLE linje maa melde 'active'/'settling'. En tidligere linje
         // i samme tur er historik, ogsaa naar dens efterfoelger er en taenkeblok
         // der (med vilje) ikke lukker den — se `aktivRunde` ovenfor.
@@ -593,17 +599,17 @@ const aktivRunde = codeLifecycle ? aktivSidste && !codeClosing
         {/* Ikonet BLIVER monteret gennem afviklingen (`!overdraget`), men det
             spinner ikke: en afviklende linje må ikke se aktiv ud, og en
             afmontering ville ændre højden midt i fadet. */}
-        {(codeLifecycle ? !overdraget : aktivRunde) && (
+        {(codeLook ? !overdraget : aktivRunde) && (
           <span className="rv-arbejdsikon" aria-hidden="true">
-            <JarvisRing size={15} spinning={!codeLifecycle || aktivRunde} tone="working" />
+            <JarvisRing size={15} spinning={!codeLook || aktivRunde} tone="working" />
           </span>
         )}
         <span className={`rv-arbejdsindhold${aktivRunde ? (gpuShimmer ? ' shimmer shimmer-gpu' : ' shimmer') : ''}`}>
-          {(codeLifecycle || aktivRunde)
-            ? <TitelCrossfade tekst={beskrivelse || (codeLifecycle ? (aktivRunde ? 'Tænker' : 'Tænkte') : '')} aktiv={codeLifecycle ? aktivRunde : true} variant={codeLifecycle ? laesTitelVariant() : 'original'} shimmer={gpuShimmer} className="rv-arbejdsfortaelling" />
+          {(codeLook || aktivRunde)
+            ? <TitelCrossfade tekst={beskrivelse || (codeLook ? (aktivRunde ? 'Tænker' : 'Tænkte') : '')} aktiv={codeLook ? aktivRunde : true} variant={codeLook ? laesTitelVariant() : 'original'} shimmer={gpuShimmer} className="rv-arbejdsfortaelling" />
             : <span className="rv-arbejdsfortaelling">{beskrivelse}</span>}
           {diff && <DiffStat add={diff.add} del={diff.del} />}
-          {(codeLifecycle ? !overdraget : aktivRunde) && typeof (codeLifecycle ? frozenSeconds.current : turSekunder) === 'number'
+          {(codeLook ? !overdraget : aktivRunde) && typeof (codeLifecycle ? frozenSeconds.current : turSekunder) === 'number'
             ? <span className="rv-rundeur"><RullendeUr sek={(codeLifecycle ? frozenSeconds.current : turSekunder)!} /></span>
             : null}
           {/* Niveau 2: kun det udfald man ikke kan se af sig selv. Den
@@ -618,7 +624,7 @@ const aktivRunde = codeLifecycle ? aktivSidste && !codeClosing
       {/* Niveau 1-listen er fjernet 1/12-2026 — se kommentaren ved `trin`.
           Linjen bærer selv den levende beskrivelse; trinnene ligger uændret i
           folden (`Arbejdsdetaljer`), som er stedet man læser historikken. */}
-      <Arbejdsdetaljer codeLifecycle={codeLifecycle} elementer={elementer} aaben={aaben} streaming={streaming} hale={hale} config={config} beskedId={beskedId} />
+      <Arbejdsdetaljer codeLook={codeLook} elementer={elementer} aaben={aaben} streaming={streaming} hale={hale} config={config} beskedId={beskedId} />
     </div>
   )
 }
@@ -626,7 +632,7 @@ const aktivRunde = codeLifecycle ? aktivSidste && !codeClosing
 const Arbejdsrunde = memo(ArbejdsrundeImpl, (a, b) =>
   a.streaming === b.streaming && a.hale === b.hale && a.sidste === b.sidste
   && a.turSekunder === b.turSekunder
-  && a.codeLifecycle === b.codeLifecycle
+  && a.codeLifecycle === b.codeLifecycle && a.codeLook === b.codeLook
   && a.skjult === b.skjult && a.workingStep === b.workingStep
   && a.config === b.config && a.beskedId === b.beskedId && a.etiket === b.etiket
   // Runtime-tilstanden og de to overdragelses-signaler SKAL med: uden dem opdateres linjen først når noget andet ændres
@@ -643,7 +649,7 @@ function sammeRuntime(a?: RundeTilstand, b?: RundeTilstand): boolean {
 }
 
 /** Shared round-line view inside a turn's work fold. */
-export function Arbejdsforloeb({ blocks, streaming, hale = streaming, config, beskedId, rundeEtiketter = {}, tankeResumeer = {}, aktivLinje = true, workingStep }: {
+export function Arbejdsforloeb({ blocks, streaming, hale = streaming, config, beskedId, rundeEtiketter = {}, tankeResumeer = {}, aktivLinje = true, codeLook = false, workingStep }: {
   blocks: ContentBlock[]; streaming: boolean; hale?: boolean; config?: ApiConfig; beskedId?: string
   rundeEtiketter?: Record<string, string>
   tankeResumeer?: Record<string, string>
@@ -657,6 +663,10 @@ export function Arbejdsforloeb({ blocks, streaming, hale = streaming, config, be
    *  dobbelthed Bjørn saa 4/12-2026. Reglen er derfor: praecis ÉN visning
    *  ejer aktiviteten, og kalderen afgoer hvilken. */
   aktivLinje?: boolean
+  /** Tegn runderne med code mode's udseende (ikon, titel-crossfade, code-
+   *  styling) uden at give dem code mode's livscyklus. Bruges af chat mode
+   *  uden for hoveds fold, hvor runderne laa som raa blokke. */
+  codeLook?: boolean
   /** Working steppet hoerer til den linje der ER aktiv — ogsaa naar den ligger
    *  her og ikke i den ydre linje. */
   workingStep?: string | null
@@ -682,6 +692,7 @@ export function Arbejdsforloeb({ blocks, streaming, hale = streaming, config, be
     return <Arbejdsrunde key={noegleForRunde(section.elementer) ?? index}
       elementer={section.elementer} streaming={streaming} hale={hale} sidste={erAktiv}
       workingStep={erAktiv ? workingStep : undefined}
+      codeLook={codeLook}
       config={config} beskedId={beskedId} etiket={etiketFor(section.elementer, labels)} />
   })}</>
 }

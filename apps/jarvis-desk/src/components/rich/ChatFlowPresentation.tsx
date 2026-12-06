@@ -1056,7 +1056,7 @@ export function ChatFlowPresentation({
                 data-levetid={turenKoerer ? 'live' : aaben ? 'aaben' : 'kollapset'}
                 aria-hidden={!turenKoerer && !aaben}
                 {...(turenKoerer || aaben ? {} : { inert: true })}>
-                <div className="chat-flow-runde-indhold">
+                <div className="chat-flow-runde-indhold rv-code-look">
                   {/* ARBEJDSRUNDER OGSÅ HER (6/12-2026). Bjørn: «Chat mode skal
                       bruge arbejdes runder i stedet for det der vises nu uden
                       for hoveds foldet … når hoved folder falder runderne
@@ -1075,7 +1075,7 @@ export function ChatFlowPresentation({
                       blev indført for at fjerne (4/12-2026). */}
                   <Arbejdsforloeb blocks={segment.blokke} streaming={streaming} hale={turenKoerer}
                     rundeEtiketter={rundeEtiketter} tankeResumeer={tankeResumeer}
-                    beskedId={beskedId} config={config} aktivLinje={false} />
+                    beskedId={beskedId} config={config} aktivLinje={false} codeLook />
                 </div>
               </div>
             ) : null)}
@@ -1136,14 +1136,14 @@ export function ChatFlowPresentation({
                     `BlocksRenderer` giver flere søskende, så seks værktøjskald
                     blev seks grid-børn og kun 1/6 af højden animerede. Med én
                     wrapper findes der præcis én række. */}
-                <div className="chat-flow-runde-indhold">
+                <div className="chat-flow-runde-indhold rv-code-look">
                   {/* Samme rettelse som den ordnede gren ovenfor — se dens
                       kommentar. Den uordnede flade er den der faktisk bruges
                       for persisterede ture uden `code_answer_protocol`, så
                       uden denne gren var rettelsen usynlig i historikken. */}
                   <Arbejdsforloeb blocks={segment.blokke} streaming={streaming} hale={turenKoerer}
                     rundeEtiketter={rundeEtiketter} tankeResumeer={tankeResumeer}
-                    beskedId={beskedId} config={config} aktivLinje={false} />
+                    beskedId={beskedId} config={config} aktivLinje={false} codeLook />
                 </div>
               </div>
             )

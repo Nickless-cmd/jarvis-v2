@@ -983,6 +983,13 @@ describe('raekkevisning.css', () => {
       // rod — scopet gav widget'en ingen styling der (inline-iframe, 4px-stribe).
       // Klassen sættes KUN af WidgetBlock, så den kan ikke ramme noget fremmed.
       .filter((s) => !s.startsWith('.rv-widget'))
+      // `.rv-code-look` er den ANDEN bevidste undtagelse (6/12-2026): chat mode
+      // viser runder UDEN FOR hoveds fold, og den container har ingen
+      // `.raekkevisning`-rod — den baerer font, tokens og `> * + *`-marginer,
+      // som ikke hoerer der. Klassen saettes KUN af `ChatFlowPresentation`, og
+      // reglerne kraever desuden `[data-code-round]`, som kun `Arbejdsrunde`
+      // saetter i code-look. Bobblevisningen kan derfor ikke rammes.
+      .filter((s) => !s.startsWith('.rv-code-look'))
     expect(uscopede).toEqual([])
   })
 })

@@ -1000,13 +1000,20 @@
   opacity: 1;
 }
 .raekkevisning[data-code-lifecycle] .rv-code-hoved-indre { min-height: 0; overflow: hidden; }
-.raekkevisning[data-code-lifecycle] [data-code-round] {
+/* Runde-reglerne gatede foer paa forfaderens `data-code-lifecycle`, altsaa paa
+   LIVSCYKLUSSEN. Chat mode uden for hoveds fold skal have samme udseende uden
+   at arve fadet, det frosne ur eller `synteseStartet`, saa gaten er nu
+   `data-code-look` — sat af den container der viser runder i code-look
+   (6/12-2026). Code mode baerer begge attributter og er uaendret. */
+.raekkevisning[data-code-lifecycle] [data-code-round],
+.rv-code-look [data-code-round] {
   opacity: 1;
   transform: none;
   animation: rv-code-runde-ind var(--dur-base) var(--ease-out);
 }
 @keyframes rv-code-runde-ind { from { opacity: 0; } to { opacity: 1; } }
-.raekkevisning[data-code-lifecycle] [data-code-round] .rv-arbejdsikon {
+.raekkevisning[data-code-lifecycle] [data-code-round] .rv-arbejdsikon,
+.rv-code-look [data-code-round] .rv-arbejdsikon {
   width: 16px;
   opacity: 1;
   overflow: hidden;
@@ -1014,23 +1021,29 @@
     opacity var(--fold-varighed) var(--fold-kurve),
     margin-right var(--fold-varighed) var(--fold-kurve);
 }
-.raekkevisning[data-code-lifecycle] [data-code-round]:not([data-round-state='active']) .rv-arbejdsikon {
+.raekkevisning[data-code-lifecycle] [data-code-round]:not([data-round-state='active']) .rv-arbejdsikon,
+.rv-code-look [data-code-round]:not([data-round-state='active']) .rv-arbejdsikon {
   width: 0;
   opacity: 0;
   margin-right: -9px;
 }
-.raekkevisning[data-code-lifecycle] [data-code-round] .rv-rundeur {
+.raekkevisning[data-code-lifecycle] [data-code-round] .rv-rundeur,
+.rv-code-look [data-code-round] .rv-rundeur {
   transition: opacity var(--fold-varighed) var(--fold-kurve);
 }
-.raekkevisning[data-code-lifecycle] [data-code-round]:not([data-round-state='active']) .rv-rundeur {
+.raekkevisning[data-code-lifecycle] [data-code-round]:not([data-round-state='active']) .rv-rundeur,
+.rv-code-look [data-code-round]:not([data-round-state='active']) .rv-rundeur {
   opacity: 0;
 }
 @media (prefers-reduced-motion: reduce) {
   .raekkevisning[data-code-lifecycle] .rv-code-hoved,
   .raekkevisning[data-code-lifecycle] .rv-gruppe-ydre,
   .raekkevisning[data-code-lifecycle] [data-code-round] .rv-arbejdsikon,
-  .raekkevisning[data-code-lifecycle] [data-code-round] .rv-rundeur { transition: none; }
-  .raekkevisning[data-code-lifecycle] [data-code-round] { animation: none; }
+  .raekkevisning[data-code-lifecycle] [data-code-round] .rv-rundeur,
+  .rv-code-look [data-code-round] .rv-arbejdsikon,
+  .rv-code-look [data-code-round] .rv-rundeur { transition: none; }
+  .raekkevisning[data-code-lifecycle] [data-code-round],
+  .rv-code-look [data-code-round] { animation: none; }
 }
 .raekkevisning[data-code-lifecycle] > .rv-code-hoved[data-synlig='true'] ~ .rv-svar:not(:empty) {
   margin-top: 2px;

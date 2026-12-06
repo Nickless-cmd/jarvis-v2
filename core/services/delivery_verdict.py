@@ -109,6 +109,9 @@ _MANDATE_LIMIT = 20000
 _TEXT_LIMIT = 2500
 _FILES_LIMIT = 40
 _TESTS_LIMIT = 15
+#: Hvor mange læste kilder dommeren ser. Samme loft som i
+#: `_laes_evidens`, så de to ikke kan blive uenige om hvad der blev sendt.
+_READ_LIMIT = 6
 _TEST_EXCERPT_FILES = 3
 _TEST_EXCERPT_CHARS = 700
 
@@ -165,6 +168,7 @@ def gather_delivery_evidence(
     files_measured: bool = False,
     test_results: list[dict[str, Any]] | None = None,
     unresolved_actions: list[dict[str, Any]] | None = None,
+    read_evidence: list[dict[str, Any]] | None = None,
     stream_parsed: bool = False,
     root: str = "",
 ) -> dict[str, Any]:
@@ -175,12 +179,17 @@ def gather_delivery_evidence(
     testliste som «ingen tests fejlede» — hvor sandheden er at målingen ikke
     kunne gennemføres. Det er forskellen mellem et nul og et fravær.
 
+    ``read_evidence`` er kilderne et læsende run faktisk fik svar fra. Uden
+    dem havde et read-only run kun sin egen tekst at byde på, og en korrekt
+    analyse kunne aldrig blive andet end ``unverifiable``.
+
     ``mandate_truncated`` bæres ud, så prompten kan sige sandheden om
     mandatet i stedet for at kalde en trunkeret tekst «ordret».
     """
     filer = [str(f) for f in (changed_files or []) if str(f).strip()]
     tests = [t for t in (test_results or []) if isinstance(t, dict)]
     uafklaret = [a for a in (unresolved_actions or []) if isinstance(a, dict)]
+    laest = [a for a in (read_evidence or []) if isinstance(a, dict)]
     raa_mandat = str(mandate or "")
     return {
         "mandate": raa_mandat[:_MANDATE_LIMIT],
@@ -193,6 +202,7 @@ def gather_delivery_evidence(
         "files_measured": bool(files_measured),
         "test_results": tests[:_TESTS_LIMIT],
         "unresolved_actions": uafklaret[:_TESTS_LIMIT],
+        "read_evidence": laest[:_READ_LIMIT],
         "stream_parsed": bool(stream_parsed),
         "test_excerpts": _test_uddrag(root, filer),
     }
@@ -230,6 +240,22 @@ def _evidensblok(ev: dict[str, Any]) -> str:
     if ev["unresolved_actions"]:
         navne = ", ".join(str(a.get("tool") or "tool") for a in ev["unresolved_actions"])
         linjer.append(f"Kald uden resultat (uafklaret udfald): {navne}")
+
+    # Kilderne et læsende run faktisk fik svar fra. Uden dem havde et
+    # read-only run kun sin egen tekst at byde på, og en korrekt analyse
+    # kunne ikke blive andet end `unverifiable`. Det er værktøjets svar —
+    # ikke agentens gengivelse af det.
+    laeste = ev.get("read_evidence") or []
+    if laeste:
+        linjer.append(
+            "Læste kilder — INDHOLD som værktøjet returnerede det "
+            "(værktøjets svar, ikke agentens påstand):"
+        )
+        for u in laeste:
+            linjer.append(
+                f"  --- {u.get('tool')}: {u.get('path') or '(uden sti)'} ---"
+            )
+            linjer.append(str(u.get("excerpt") or "").strip())
 
     # Testenes INDHOLD — det der gør det muligt at se om testen prøver noget.
     uddrag = ev.get("test_excerpts") or []
@@ -408,13 +434,18 @@ def delivery_verdict_for_cli_run(
     ændrede testfiler med.
     """
     try:
-        from core.services.agent_cli_backend import _test_udfald, _uafklarede_handlinger
+        from core.services.agent_cli_backend import (
+            _laes_evidens,
+            _test_udfald,
+            _uafklarede_handlinger,
+        )
 
         tests = _test_udfald(list(tool_uses or []), list(tool_results or []))
         uafklaret = _uafklarede_handlinger(list(tool_uses or []), list(tool_results or []))
+        laest = _laes_evidens(list(tool_uses or []), list(tool_results or []))
     except Exception:
         logger.debug("kunne ikke udlede testudfald til leverance-dommen", exc_info=True)
-        tests, uafklaret = [], []
+        tests, uafklaret, laest = [], [], []
 
     evidens = gather_delivery_evidence(
         mandate=mandate,
@@ -425,6 +456,7 @@ def delivery_verdict_for_cli_run(
         files_measured=files_measured,
         test_results=tests,
         unresolved_actions=uafklaret,
+        read_evidence=laest,
         stream_parsed=stream_parsed,
         root=root,
     )

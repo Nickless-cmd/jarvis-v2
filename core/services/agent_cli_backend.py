@@ -166,6 +166,69 @@ def _uafklarede_handlinger(
     ]
 
 
+#: Værktøjer der LÆSER kilde. Deres svar er målte data — ikke agentens
+#: påstand — og hører derfor i dommerens evidens.
+_LAESE_VAERKTOEJER = (
+    "read", "view", "cat", "grep", "glob", "search", "find", "list", "ls",
+)
+
+#: Hvor meget af et læst indhold dommeren ser pr. kilde. Nok til at afgøre om
+#: indholdet bærer påstanden, ikke nok til at sprænge prompten.
+_LAESE_UDDRAG_CHARS = 1200
+_LAESE_MAKS = 6
+
+
+def _laes_evidens(
+    uses: list[dict[str, Any]], results: list[dict[str, Any]]
+) -> list[dict[str, Any]]:
+    """Kilder der blev LÆST, med et uddrag af hvad værktøjet faktisk svarede.
+
+    (6/12-2026) Dommeren reducerede sporet til testudfald og uafklarede kald;
+    alt andet blev kasseret — inklusive det en læseoperation returnerede.
+    Konsekvensen var at en korrekt analyse ALTID blev ``unverifiable``: et
+    read-only run har intet worktree, så ``files_measured`` er falsk, og
+    dommeren havde intet andet at veje end agentens egen tekst.
+
+    Det er en mangel i evidenskontrakten, ikke i opgavetypen: en agent skal
+    ikke ændre filer for at bevise at den har læst korrekt. Indholdet her er
+    værktøjets svar, ikke agentens gengivelse af det, og det er præcis den
+    forskel dommen skal kunne se.
+    """
+    svar = {str(r.get("tool_use_id") or ""): r for r in results if isinstance(r, dict)}
+    fundet: list[dict[str, Any]] = []
+    for kall in uses:
+        if not isinstance(kall, dict):
+            continue
+        navn = str(kall.get("name") or "").lower()
+        if not any(m in navn for m in _LAESE_VAERKTOEJER):
+            continue
+        ind = kall.get("input")
+        if not isinstance(ind, dict):
+            ind = {}
+        sti = str(
+            ind.get("file_path") or ind.get("path") or ind.get("pattern") or ""
+        ).strip()
+        r = svar.get(str(kall.get("id") or ""))
+        if r is None or r.get("is_error") is True:
+            continue
+        tekst = r.get("content")
+        if not isinstance(tekst, str):
+            tekst = str(tekst or "")
+        if not tekst.strip():
+            continue
+        fundet.append(
+            {
+                "tool": str(kall.get("name") or "tool"),
+                "path": sti,
+                "excerpt": tekst[:_LAESE_UDDRAG_CHARS],
+                "length": len(tekst),
+            }
+        )
+        if len(fundet) >= _LAESE_MAKS:
+            break
+    return fundet
+
+
 def _spor_fra_stdout(
     provider: str, stdout: str
 ) -> tuple[list[dict[str, Any]], list[dict[str, Any]], bool]:

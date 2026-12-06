@@ -373,3 +373,49 @@ def test_heartbeat_kaldet_bogfoerer_den_lane_det_faar():
         "lane-parameteren blev ikke sendt videre til record_cost"
     )
 
+
+
+def test_laes_evidens_baerer_kildens_indhold_til_dommeren():
+    """(6/12-2026) Et read-only run skal kunne bevise sit arbejde.
+
+    Bjørn påpegede at dommeren reducerede sporet til testudfald og uafklarede
+    kald: det en læseoperation faktisk returnerede blev kasseret. Uden det har
+    et run der ikke ændrer filer kun sin egen tekst, og en korrekt analyse
+    kunne aldrig blive andet end `unverifiable`. Indholdet her er værktøjets
+    svar — ikke agentens gengivelse — og det er netop den forskel dommen skal
+    kunne se.
+    """
+    from core.services.agent_cli_backend import _laes_evidens
+
+    uses = [
+        {"id": "t1", "name": "Read", "input": {"file_path": "core/x.py"}},
+        {"id": "t2", "name": "Bash", "input": {"command": "pytest -q"}},
+        {"id": "t3", "name": "Read", "input": {"file_path": "core/vaek.py"}},
+    ]
+    results = [
+        {"tool_use_id": "t1", "is_error": False, "content": "MANDATE_LIMIT = 20000"},
+        {"tool_use_id": "t2", "is_error": False, "content": "1 passed"},
+        {"tool_use_id": "t3", "is_error": True, "content": "no such file"},
+    ]
+    fundet = _laes_evidens(uses, results)
+    assert [f["path"] for f in fundet] == ["core/x.py"]
+    assert "MANDATE_LIMIT" in fundet[0]["excerpt"]
+    assert fundet[0]["tool"] == "Read"
+
+
+def test_laest_kilde_naar_frem_til_evidensblokken():
+    """Indholdet skal staa i den tekst dommeren ser — ikke kun i et felt."""
+    import core.services.delivery_verdict as dv
+
+    ev = dv.gather_delivery_evidence(
+        mandate="laes filen og rapportér",
+        provider="claude-cli",
+        model="sonnet",
+        delivery_text="jeg laeste den",
+        read_evidence=[{"tool": "Read", "path": "core/x.py", "excerpt": "SOLVED = 'solved'"}],
+        stream_parsed=True,
+    )
+    blok = dv._evidensblok(ev)
+    assert "Læste kilder" in blok
+    assert "SOLVED = 'solved'" in blok
+    assert "agentens påstand" in blok

@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 11318/20510 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 11319/20511 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -28,7 +28,7 @@ Generated from source. 11318/20510 functions/methods documented (55%). The list 
 | `core.memory` | 55 | 142 | 38% |
 | `core.plugins` | 6 | 9 | 66% |
 | `core.runtime` | 956 | 1688 | 56% |
-| `core.services` | 7632 | 13978 | 54% |
+| `core.services` | 7633 | 13979 | 54% |
 | `core.services.decision_triggers` | 3 | 6 | 50% |
 | `core.services.nexus_events` | 43 | 88 | 48% |
 | `core.services.prompt_sections` | 156 | 241 | 64% |
@@ -786,8 +786,8 @@ Generated from source. 11318/20510 functions/methods documented (55%). The list 
 - `core/services/agent_bridge.py` :: `idempotency_class` (L64)
 - `core/services/agent_bridge.py` :: `run_is_halted` (L351)
 - `core/services/agent_cli_agy.py` :: `bwrap_executable` (L71)
-- `core/services/agent_cli_backend.py` :: `is_cli_provider` (L268)
-- `core/services/agent_cli_backend.py` :: `resolve_executable` (L298)
+- `core/services/agent_cli_backend.py` :: `is_cli_provider` (L331)
+- `core/services/agent_cli_backend.py` :: `resolve_executable` (L361)
 - `core/services/agent_contract_bridge.py` :: `resolve_owner_and_session` (L18)
 - `core/services/agent_contract_projection.py` :: `close` (L621)
 - `core/services/agent_contract_projection.py` :: `followup` (L596)

@@ -541,6 +541,7 @@ def _claude_parse(stdout: str) -> dict[str, Any]:
     else:
         # Form 2: stream-json — én hændelse pr. linje.
         assistant_tekst: list[str] = []
+        så_vi_result = False
         for linje in stdout.splitlines():
             ev = parse_stream_line(linje)
             if ev is None:
@@ -551,6 +552,7 @@ def _claude_parse(stdout: str) -> dict[str, Any]:
             if ev.kind == "assistant" and ev.text:
                 assistant_tekst.append(ev.text)
             elif ev.kind == "result":
+                så_vi_result = True
                 raw = ev.raw or {}
                 tekst = str(raw.get("result") or "").strip()
                 usage = raw.get("usage") or {}
@@ -561,6 +563,17 @@ def _claude_parse(stdout: str) -> dict[str, Any]:
                     raise CliBackendError(
                         f"claude-cli rapporterede en fejl: {tekst[:200] or 'uden tekst'}"
                     )
+        # (6/12-2026) En stream uden ``result``-hændelse er en AFBRUDT tur, ikke
+        # en leverance. Uden dette tjek faldt vi tilbage til assistant-blokkene
+        # og returnerede en halv sætning som «completed» — den tavshed
+        # funktionen findes for at undgaa. ``result`` er den samlede sluttekst;
+        # kun CLI'en selv kan afslutte en stream uden den, og det gør den naar
+        # den dør midt i turen.
+        if not så_vi_result:
+            raise CliBackendError(
+                "claude-cli-strømmen sluttede uden en result-hændelse — "
+                "svaret er ufuldstændigt, ikke en leverance"
+            )
         if not tekst and assistant_tekst:
             tekst = "\n".join(assistant_tekst).strip()
 

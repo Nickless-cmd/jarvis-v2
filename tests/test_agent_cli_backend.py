@@ -255,6 +255,31 @@ def test_stream_json_udtraekker_vaerktoejskaldet():
     assert (p["input_tokens"], p["output_tokens"]) == (4, 120)
 
 
+def test_stream_uden_result_haendelse_er_ikke_en_leverance():
+    """En afbrudt stream må ikke returneres som «completed».
+
+    MÅLT 6/12-2026: uden ``result``-hændelsen faldt parseren tilbage til
+    assistant-blokkene og returnerede en halv sætning som en leverance. Det er
+    præcis den tavshed funktionen findes for at undgå — en CLI der dør midt i
+    turen skal fejle, ikke svare halvt.
+    """
+    import pytest
+
+    from core.services.agent_cli_backend import CliBackendError, _claude_parse
+
+    afbrudt = "\n".join([
+        '{"type":"system","subtype":"init","session_id":"s1"}',
+        '{"type":"assistant","message":{"content":[{"type":"text",'
+        '"text":"Jeg starter med at læse filen og"}],'
+        '"usage":{"input_tokens":2,"output_tokens":9}}}',
+    ])
+
+    with pytest.raises(CliBackendError) as exc:
+        _claude_parse(afbrudt)
+
+    assert "uden en result-hændelse" in str(exc.value)
+
+
 def test_vaerktoejskaldet_bogfoeres_i_agent_tool_calls(monkeypatch, tmp_path):
     """Rækken skal faktisk lande i basen — ikke bare kaldes.
 

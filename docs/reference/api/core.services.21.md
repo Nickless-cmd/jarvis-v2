@@ -2,6 +2,24 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `core/services/nexus_shared_transfer.py`
+_History/restore, chunked uploads, sandbox input staging, and backup/recovery for Nexus Shared Workspaces._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_st` | `()` | — | [src](../../../core/services/nexus_shared_transfer.py#L35) |
+| function | `file_history` | `(mandate, *, workspace_id, file_id=…, path=…, root=…)` | Return full ordered revision history of a file (including soft-deleted files). | [src](../../../core/services/nexus_shared_transfer.py#L42) |
+| function | `lookup_version` | `(mandate, *, workspace_id, file_id=…, path=…, revision=…, sha256=…, include_content=…, root=…)` | Look up a specific file version by revision number or SHA-256 hash. | [src](../../../core/services/nexus_shared_transfer.py#L67) |
+| function | `restore_file` | `(mandate, *, workspace_id, file_id=…, path=…, target_revision=…, expected_revision=…, message=…, root=…)` | Restore a prior revision (or undelete) as a NEW revision preserving history & authorship. | [src](../../../core/services/nexus_shared_transfer.py#L112) |
+| function | `init_chunked_upload` | `(mandate, *, workspace_id, path, total_size, expected_sha256=…, expected_revision=…, mime_type=…, message=…, root=…)` | Initialize a resumable chunked upload session for binary or large files. | [src](../../../core/services/nexus_shared_transfer.py#L204) |
+| function | `append_upload_chunk` | `(mandate, *, upload_id, offset, chunk, root=…)` | Append one verified sequential chunk to an active upload session. | [src](../../../core/services/nexus_shared_transfer.py#L264) |
+| function | `commit_chunked_upload` | `(mandate, *, upload_id, root=…)` | Verify completed upload session and atomically commit it as a file revision. | [src](../../../core/services/nexus_shared_transfer.py#L318) |
+| function | `resolve_file_ref` | `(mandate, *, ref, root=…)` | Verify and resolve a canonical ``nexus-file://...`` collaboration reference. | [src](../../../core/services/nexus_shared_transfer.py#L370) |
+| function | `stage_versioned_input` | `(mandate, *, workspace_id, file_id, revision, target_private_workspace_id, root=…)` | Copy ONE explicit immutable file revision into the caller's OWN isolated workspace. | [src](../../../core/services/nexus_shared_transfer.py#L402) |
+| function | `verify_integrity_and_recover` | `(root=…)` | Clean stale ``.tmp`` crash debris and verify SHA-256 of every referenced blob. | [src](../../../core/services/nexus_shared_transfer.py#L461) |
+| function | `backup_archive` | `(backup_path, *, root=…)` | Create a verified, atomic 0600 tar.gz snapshot of the shared workspace archive. | [src](../../../core/services/nexus_shared_transfer.py#L509) |
+| function | `restore_archive` | `(backup_path, *, target_root)` | Safely restore a backup archive into ``target_root`` and verify all checksums. | [src](../../../core/services/nexus_shared_transfer.py#L560) |
+
 ## `core/services/nexus_task_comment_store.py`
 _Persistent comment store for Nexus side tasks (table `nexus_task_comments`)._
 
@@ -626,12 +644,4 @@ _Parallel Selves — internal sub-selves._
 | function | `describe_self_plural` | `()` | — | [src](../../../core/services/parallel_selves.py#L23) |
 | function | `format_self_for_prompt` | `()` | — | [src](../../../core/services/parallel_selves.py#L26) |
 | function | `build_parallel_selves_surface` | `()` | — | [src](../../../core/services/parallel_selves.py#L29) |
-
-## `core/services/past_context_router.py`
-_Past-context cue router for visible prompts._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `needs_past_context` | `(user_message)` | Return True when a user turn likely depends on prior conversation. | [src](../../../core/services/past_context_router.py#L20) |
-| function | `build_past_context_section` | `(user_message, *, session_id=…, limit=…)` | Compatibility no-op; the authoritative current-query bundle owns recall. | [src](../../../core/services/past_context_router.py#L28) |
 

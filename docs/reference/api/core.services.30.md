@@ -2,6 +2,20 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `core/services/stream_sentinel.py`
+_Stream-cluster — observabilitet for SSE-lanen. IKKE en blokerende gate: streaming er_
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_aktivitet` | `(run_id, rec)` | Seneste livstegn for runnet (monotonic). | [src](../../../core/services/stream_sentinel.py#L45) |
+| function | `_observe` | `(nerve, run_id, session_id, **data)` | — | [src](../../../core/services/stream_sentinel.py#L70) |
+| function | `note_start` | `(run_id, session_id=…, **meta)` | En SSE-stream sendte message_start. Registrér + observe + opportunistisk stall-sweep. | [src](../../../core/services/stream_sentinel.py#L81) |
+| function | `note_stop` | `(run_id, *, reason=…)` | En SSE-stream sendte message_stop (reason='done' normalt, 'fallback' = terminal-garanti). | [src](../../../core/services/stream_sentinel.py#L98) |
+| function | `note_event` | `(run_id, kind, session_id=…, **data)` | Andre lane-fejl/edge-cases: idle / cancel / error / zombie_slot / subscriber_timeout. | [src](../../../core/services/stream_sentinel.py#L120) |
+| function | `_sweep_stalled` | `(timeout_s=…)` | Ingen livstegn i >timeout_s → ægte zombie → flag ÉN gang pr. run | [src](../../../core/services/stream_sentinel.py#L139) |
+| function | `sweep` | `()` | Eksternt-kaldbar stall-sweep (fx fra heartbeat-kadence). Returnér antal live streams. | [src](../../../core/services/stream_sentinel.py#L188) |
+| function | `live_count` | `()` | — | [src](../../../core/services/stream_sentinel.py#L198) |
+
 ## `core/services/stream_settlement.py`
 _`StreamSettlement` — ét sted der afgør hvad et udbyder-forsøg BLEV til._
 
@@ -624,17 +638,4 @@ _Tick-scoped in-memory cache — lives exactly one heartbeat tick._
 | function | `_stronger_confidence` | `(*values)` | — | [src](../../../core/services/tiny_webchat_execution_pilot.py#L462) |
 | function | `_slug` | `(value)` | — | [src](../../../core/services/tiny_webchat_execution_pilot.py#L471) |
 | function | `_parse_dt` | `(value)` | — | [src](../../../core/services/tiny_webchat_execution_pilot.py#L478) |
-
-## `core/services/tool_call_outcome.py`
-_Værktøjskaldets UDFALD: ``ok``, ``error`` eller ``unknown`` — én fælles kontrakt._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_parset` | `(tool_out)` | Resultatet som dict — eller ``None`` hvis det ikke er et JSON-objekt. | [src](../../../core/services/tool_call_outcome.py#L70) |
-| function | `_exit_kode` | `(kode)` | Exit-koden som heltal — eller ``None`` hvis værdien ikke ER en kode. | [src](../../../core/services/tool_call_outcome.py#L90) |
-| function | `classify` | `(tool_out=…, *, is_error=…)` | Afgør kaldets udfald ud fra den evidens der faktisk findes. | [src](../../../core/services/tool_call_outcome.py#L116) |
-| function | `summarize` | `(rows)` | Tæl terminale udfald — og livscyklus for sig. | [src](../../../core/services/tool_call_outcome.py#L223) |
-| function | `is_success` | `(status)` | Er dette en observeret succes? Kun ``ok`` er. | [src](../../../core/services/tool_call_outcome.py#L244) |
-| function | `is_failure` | `(status)` | Er dette en observeret fejl? Kun ``error`` er. | [src](../../../core/services/tool_call_outcome.py#L249) |
-| function | `is_indeterminate` | `(status)` | Er udfaldet uafgjort? ``unknown`` — og enhver livscyklus-tilstand. | [src](../../../core/services/tool_call_outcome.py#L254) |
 

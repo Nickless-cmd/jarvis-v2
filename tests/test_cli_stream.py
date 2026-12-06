@@ -29,6 +29,23 @@ from core.services import agentic_checkpoints as cp
 from core.services import cli_stream as cs
 
 
+@pytest.fixture(autouse=True)
+def _ingen_model_dom(monkeypatch):
+    """Ruten må ikke kalde en model i en test der ikke tester dommen.
+
+    Leverance-dommeren (fase E) er en efterbehandling. I en test uden netværk
+    venter den bare på provider-timeouts — målt: de fire rute-tests her løftede
+    hele filen fra ~1,5 s til 33 s. Testene her handler om genoptag, checkpoint
+    og streaming; dommen prøves i ``test_delivery_verdict.py``.
+    """
+    from core.services import delivery_verdict as _dv
+
+    monkeypatch.setattr(
+        _dv, "judge_delivery",
+        lambda *a, **k: {"verdict": "unverifiable", "reason": "test_no_model"},
+    )
+
+
 # ── test-doubles: rør der kan holde igen ────────────────────────────────────
 
 

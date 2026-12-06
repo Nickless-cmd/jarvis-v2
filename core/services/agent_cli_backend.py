@@ -1352,6 +1352,49 @@ def run_task_cli(*, agent: dict[str, Any], prompt: str, run_id: str,
             result["session_id"] = session_id
             if not strøm.get("session_persisted"):
                 result["session_persisted"] = False
+        # (6/12-2026) Fase E: blev opgaven LØST, ikke bare afsluttet?
+        #
+        # `status: completed` beskriver PROCESSEN — at den sluttede med en
+        # tekst. Det er ikke det samme som at mandatet blev opfyldt, og indtil
+        # nu var det den eneste dom ruten afgav. Dommen her bygger på mandatet
+        # og den målte evidens; agentens egen tekst følger med som en PÅSTAND
+        # dommeren ikke må bygge på.
+        #
+        # Betingelsen er assignmentet, ikke en indstilling: en leverance kan
+        # kun vurderes imod en opgave, og uden et assignment findes der ingen
+        # at måle imod. I drift findes det altid — `_assignment` kaster når
+        # der ikke er et aktivt Task-assignment — så dommen kører på hver
+        # rigtig kørsel. Et kald uden assignment er en legacy- eller testrute,
+        # hvor et modelkald ikke ville dømme noget imod noget.
+        #
+        # Fejler dommeren, bliver feltet `unverifiable` — ikke `solved` og
+        # ikke et fravær. Et run uden dom må ikke se ud som et godkendt run.
+        if assignment_id:
+            try:
+                from core.services.delivery_verdict import delivery_verdict_for_cli_run
+
+                _uses, _results, _spor_laest = _spor_fra_stdout(provider, stdout)
+                _filer, _filer_maalt = _changed_files(root, writes=writes)
+                _dom = delivery_verdict_for_cli_run(
+                    mandate=prompt,
+                    provider=provider,
+                    model=model,
+                    delivery_text=text,
+                    tool_uses=_uses,
+                    tool_results=_results,
+                    stream_parsed=_spor_laest,
+                    changed_files=_filer,
+                    files_measured=_filer_maalt,
+                )
+                result["delivery_verdict"] = str(_dom.get("verdict") or "unverifiable")
+                if _dom.get("reason"):
+                    result["delivery_reason"] = str(_dom["reason"])[:200]
+            except Exception:
+                logger.warning(
+                    "leverance-dommeren fejlede for run %s — dommen er ikke afgivet",
+                    run_id, exc_info=True,
+                )
+                result["delivery_verdict"] = "unverifiable"
         return result
     finally:
         try:

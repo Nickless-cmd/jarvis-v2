@@ -1,6 +1,6 @@
 # Codebase API reference
 
-Generated per-package reference for `core/`+`apps/`+`scripts/`. 20497 functions/methods, 55% with docstrings. Undocumented public functions: see [`DOCSTRING_COVERAGE.md`](../DOCSTRING_COVERAGE.md).
+Generated per-package reference for `core/`+`apps/`+`scripts/`. 20504 functions/methods, 55% with docstrings. Undocumented public functions: see [`DOCSTRING_COVERAGE.md`](../DOCSTRING_COVERAGE.md).
 
 **Convention (code ↔ doc):** a module `<pkg>/<mod>.py` is documented on the page for its package (`docs/reference/api/<dotted pkg>[.chunk].md`), section `## \`<pkg>/<mod>.py\``. Each entry links back to the source at `file#Lline`.
 
@@ -46,29 +46,29 @@ Generated per-package reference for `core/`+`apps/`+`scripts/`. 20497 functions/
 - [`core.services.09`](core.services.09.md) — `cheap_provider_runtime_selection` … `concept_baseline_tracker`
 - [`core.services.10`](core.services.10.md) — `config_drift` … `cross_session_gate`
 - [`core.services.11`](core.services.11.md) — `cross_session_threads` … `deepseek_modelnavne`
-- [`core.services.12`](core.services.12.md) — `delegation_advisor` … `dream_hypothesis_generator`
-- [`core.services.13`](core.services.13.md) — `dream_hypothesis_judge` … `event_trigger_shadow`
-- [`core.services.14`](core.services.14.md) — `eventbus_central_bridge` … `gate_auth`
-- [`core.services.15`](core.services.15.md) — `gate_commit` … `habit_tracker`
-- [`core.services.16`](core.services.16.md) — `habits_pipeline` … `inbox_prompt_section`
-- [`core.services.17`](core.services.17.md) — `inbox_state` … `learning_policy_engine`
-- [`core.services.18`](core.services.18.md) — `ledger_canary` … `memory_decay_daemon`
-- [`core.services.19`](core.services.19.md) — `memory_density` … `mortality_awareness`
-- [`core.services.20`](core.services.20.md) — `multi_signal_retrieval` … `nexus_shared_transfer`
-- [`core.services.21`](core.services.21.md) — `nexus_task_comment_store` … `past_context_router`
-- [`core.services.22`](core.services.22.md) — `paste_store` … `procedure_bank`
-- [`core.services.23`](core.services.23.md) — `procedure_bank_pipeline` … `provider_autodiscovery`
-- [`core.services.24`](core.services.24.md) — `provider_circuit_breaker` … `relation_dynamics`
-- [`core.services.25`](core.services.25.md) — `relation_map` … `routine_service`
-- [`core.services.26`](core.services.26.md) — `routine_session` … `scheduled_inbox`
-- [`core.services.27`](core.services.27.md) — `scheduled_job_windows` … `self_wakeup`
-- [`core.services.28`](core.services.28.md) — `selfhood_proposal_tracking` … `shutdown_window_daemon`
-- [`core.services.29`](core.services.29.md) — `side_task_lifecycle` … `stream_sentinel`
-- [`core.services.30`](core.services.30.md) — `stream_settlement` … `tool_call_outcome`
-- [`core.services.31`](core.services.31.md) — `tool_calling_evidence` … `user_activity`
-- [`core.services.32`](core.services.32.md) — `user_contradiction_tracker` … `visible_model_adapters`
-- [`core.services.33`](core.services.33.md) — `visible_model_observe` … `visible_stream_gate_wrapper`
-- [`core.services.34`](core.services.34.md) — `visible_svar_dublet_taeller` … `world_model_signal_tracking`
+- [`core.services.12`](core.services.12.md) — `delegation_advisor` … `dream_hypothesis_forced`
+- [`core.services.13`](core.services.13.md) — `dream_hypothesis_generator` … `event_gate`
+- [`core.services.14`](core.services.14.md) — `event_trigger_shadow` … `gate_adapters`
+- [`core.services.15`](core.services.15.md) — `gate_auth` … `gut_engine`
+- [`core.services.16`](core.services.16.md) — `habit_tracker` … `inbox_importance`
+- [`core.services.17`](core.services.17.md) — `inbox_prompt_section` … `learning_pipeline_orchestrator`
+- [`core.services.18`](core.services.18.md) — `learning_policy_engine` … `memory_consolidation_nudge`
+- [`core.services.19`](core.services.19.md) — `memory_decay_daemon` … `mood_regulator_subscriber`
+- [`core.services.20`](core.services.20.md) — `mortality_awareness` … `nexus_shared_store`
+- [`core.services.21`](core.services.21.md) — `nexus_shared_transfer` … `parallel_selves`
+- [`core.services.22`](core.services.22.md) — `past_context_router` … `proactivity_bridge`
+- [`core.services.23`](core.services.23.md) — `procedure_bank` … `prose_tool_calls`
+- [`core.services.24`](core.services.24.md) — `provider_autodiscovery` … `relation_creative_state_surface`
+- [`core.services.25`](core.services.25.md) — `relation_dynamics` … `routine_scheduler`
+- [`core.services.26`](core.services.26.md) — `routine_service` … `rupture_repair`
+- [`core.services.27`](core.services.27.md) — `scheduled_inbox` … `self_system_code_awareness`
+- [`core.services.28`](core.services.28.md) — `self_wakeup` … `short_ttl_cache`
+- [`core.services.29`](core.services.29.md) — `shutdown_window_daemon` … `stream_failure_kind`
+- [`core.services.30`](core.services.30.md) — `stream_sentinel` … `tiny_webchat_execution_pilot`
+- [`core.services.31`](core.services.31.md) — `tool_call_outcome` … `upload_sandbox`
+- [`core.services.32`](core.services.32.md) — `user_activity` … `visible_model`
+- [`core.services.33`](core.services.33.md) — `visible_model_adapters` … `visible_stream_gate`
+- [`core.services.34`](core.services.34.md) — `visible_stream_gate_wrapper` … `world_model_signal_tracking`
 - [`core.services.decision_triggers`](core.services.decision_triggers.md)
 - [`core.services.nexus_events`](core.services.nexus_events.md)
 - [`core.services.prompt_sections.01`](core.services.prompt_sections.01.md) — `__init__` … `transcript_sections`

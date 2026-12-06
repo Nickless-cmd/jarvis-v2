@@ -250,6 +250,13 @@ OPERATION_CAPABILITIES: Final[dict[str, tuple[str, bool]]] = {
     "shared.link.create_public": ("nexus.shared.share_public", True),
     "shared.link.list": ("nexus.shared.read", False),
     "shared.link.revoke": ("nexus.shared.revoke", True),
+    # Read-only Jarvis Brain & canonical runtime identity (side-18033ef0d1, Phase B).
+    # Namespaced `nexus.brain.read` / `nexus.identity.read` — deliberately distinct
+    # from legacy `identity.read` (held by partner/READ_ONLY) so no household role
+    # inherits access through `nexus_read`. Hard-locked server-side to public_safe.
+    "brain.search": ("nexus.brain.read", False),
+    "brain.read": ("nexus.brain.read", False),
+    "identity.read": ("nexus.identity.read", False),
 }
 
 # ── resource → kapabilitet ───────────────────────────────────────────────

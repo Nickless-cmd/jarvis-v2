@@ -154,6 +154,13 @@ EXTERNAL_CAPABILITIES: frozenset[str] = frozenset(
         "nexus.shared.share_private",
         "nexus.shared.share_public",
         "nexus.shared.revoke",
+        # Read-only Jarvis Brain & canonical runtime identity (side-18033ef0d1, Phase B).
+        # Separate capabilities in the closed external set, NOT automatically added to
+        # EXTERNAL_PRINCIPALS — owner explicitly grants per principal (note: external:claude
+        # inherits from external:chatgpt, so granting to ChatGPT must not widen Claude by
+        # side effect). Hard-locked server-side to visibility == "public_safe".
+        "nexus.brain.read",
+        "nexus.identity.read",
         # DELIBERATELY ABSENT: `nexus.observability.read` and `nexus.events.*`. Those are owner-only
         # projections; `tests/test_nexus_observability.py` and `tests/test_trace.py` assert they never
         # enter this set, and the assertions stay green.
@@ -330,6 +337,7 @@ INTERNAL_PRINCIPALS: dict[str, dict[str, Any]] = {
             "nexus.pool.read", "nexus.pool.delegate",
             "nexus.shared.read", "nexus.shared.write", "nexus.shared.restore",
             "nexus.shared.share_private", "nexus.shared.share_public", "nexus.shared.revoke",
+            "nexus.brain.read", "nexus.identity.read",
             "nexus.central.read", "nexus.central.message",
             "proposal.submit", "proposal.list", "proposal.read",
             "proposal.edit_own", "nexus.events.read", "nexus.events.emit",

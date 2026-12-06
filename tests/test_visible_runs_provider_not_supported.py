@@ -54,6 +54,15 @@ def _patch_hermetic(monkeypatch) -> None:
 
     monkeypatch.setattr(vr, "stream_visible_model", _fake_stream_model)
     monkeypatch.setattr(vr, "_execute_simple_tool_calls", _fake_exec_tools)
+    # Tool-free terminal delivery (delivery_only=True) uses the governed compat
+    # adapter even when the provider is not in supported_followup_providers().
+    # Stub only delivery_only calls so the test remains hermetic (no network)
+    # while still verifying the agentic work loop never invokes followup.
+    def _fake_delivery_only(**kw):
+        assert kw.get("delivery_only") is True and kw.get("tool_definitions") is None
+        yield vf.FollowupDelta(delta="Færdigt svar.")
+        yield vf.FollowupDone(text="Færdigt svar.")
+    monkeypatch.setattr(vf, "stream_visible_followup", _fake_delivery_only)
     monkeypatch.setattr(vr, "_build_visible_input",
                         lambda *a, **k: [{"role": "user", "content": "hej"}])
     monkeypatch.setattr(vr, "_visible_run_cancelled", lambda _rid: False)

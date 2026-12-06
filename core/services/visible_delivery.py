@@ -43,10 +43,13 @@ class DeliveryResult:
 async def stream_delivery(
     run, *, commit: DeliveryCommit, base_messages: list[dict], exchanges: list,
     controller=None, provider_stream=None,
+    provider: str | None = None, model: str | None = None,
 ) -> AsyncIterator[DeliveryDelta | DeliveryResult | DeliveryHeartbeat]:
     """Generate a fresh answer with the selected visible provider/model, without tools."""
     if not isinstance(commit, DeliveryCommit):
         raise ValueError('delivery requires a runtime commit')
+    delivery_provider = provider or run.provider
+    delivery_model = model or run.model
     from core.services.visible_followup import stream_visible_followup
     from core.services.visible_followup_events import (
         FollowupDelta, FollowupDone, FollowupFailed, FollowupToolCalls,
@@ -58,10 +61,10 @@ async def stream_delivery(
     from core.services.visible_model_types import VisibleModelStreamCancelled
 
     stream = provider_stream or partial(stream_visible_followup, delivery_only=True)
-    if provider_stream is None and run.provider == 'openai':
+    if provider_stream is None and delivery_provider == 'openai':
         from core.services.visible_delivery_adapters import stream_openai_delivery
         stream = stream_openai_delivery
-    elif provider_stream is None and run.provider == 'phase1-runtime':
+    elif provider_stream is None and delivery_provider == 'phase1-runtime':
         from core.services.visible_delivery_adapters import stream_phase1_delivery
         stream = stream_phase1_delivery
     loop = asyncio.get_running_loop()
@@ -83,7 +86,7 @@ async def stream_delivery(
     def worker():
         try:
             for event in stream(
-                provider=run.provider, model=run.model, base_messages=base_messages,
+                provider=delivery_provider, model=delivery_model, base_messages=base_messages,
                 exchanges=exchanges, trailing_messages=[instruction], tool_definitions=None,
                 tool_choice='none', round_index=903, thinking_mode=run.thinking_mode,
                 run_id=run.run_id, session_id=run.session_id, autonomous=run.autonomous,
@@ -173,6 +176,7 @@ async def complete_delivery(
     run, *, turn, outcome, controller, work_text: str, reason: str,
     base_messages: list[dict] | None = None, exchanges: list | None = None,
     tool_scope: str = '',
+    provider: str | None = None, model: str | None = None,
 ) -> AsyncIterator[str]:
     """Shared runtime exit: close policy, stream delivery, retain canonical bytes.
 
@@ -216,14 +220,19 @@ async def complete_delivery(
             if decision.event_name:
                 yield _sse(decision.event_name, {**decision.event_payload, 'run_id': run.run_id})
             return
+    delivery_provider = provider or run.provider
+    delivery_model = model or run.model
     if base_messages is None:
-        from core.services.ollama_visible_prompt import serialize_ollama_chat_messages
-        items = await asyncio.to_thread(
-            runtime._build_visible_input_with_scope, tool_scope, run.user_message,
-            session_id=run.session_id, provider=run.provider, model=run.model,
-            caller_phase='delivery',
-        )
-        base_messages = items if run.provider == 'openai' else serialize_ollama_chat_messages(items)
+        if delivery_provider == 'phase1-runtime':
+            base_messages = [{'role': 'user', 'content': run.user_message}]
+        else:
+            from core.services.ollama_visible_prompt import serialize_ollama_chat_messages
+            items = await asyncio.to_thread(
+                runtime._build_visible_input_with_scope, tool_scope, run.user_message,
+                session_id=run.session_id, provider=delivery_provider, model=delivery_model,
+                caller_phase='delivery',
+            )
+            base_messages = items if delivery_provider == 'openai' else serialize_ollama_chat_messages(items)
     history = list(exchanges or [])
     if work_text:
         history.append(ToolExchange(text=work_text, tool_calls=[], results=[]))
@@ -231,16 +240,16 @@ async def complete_delivery(
     turn.delivery_status = 'committed'
     runtime._update_visible_execution_trace(run, {
         'delivery_phase': 'committed', 'delivery_reason': commit.reason,
-        'delivery_provider': run.provider, 'delivery_model': run.model,
+        'delivery_provider': delivery_provider, 'delivery_model': delivery_model,
     })
     yield _sse('delivery_committed', {
         'type': 'delivery_committed', 'run_id': run.run_id, 'reason': commit.reason,
-        'provider': run.provider, 'model': run.model,
+        'provider': delivery_provider, 'model': delivery_model,
     })
     try:
         async for event in stream_delivery(
             run, commit=commit, base_messages=base_messages, exchanges=history,
-            controller=controller,
+            controller=controller, provider=delivery_provider, model=delivery_model,
         ):
             if isinstance(event, DeliveryHeartbeat):
                 runtime.touch_active_visible_run(run.run_id)

@@ -2,8 +2,11 @@
 
 from __future__ import annotations
 
+import logging
 import os
 import shlex
+
+logger = logging.getLogger(__name__)
 
 
 _TEST_COMMANDS = frozenset({
@@ -21,12 +24,13 @@ _OPERATORS = frozenset({"|", "||", "&", "&&", ";", "(", ")"})
 
 
 def _tokens(command: str) -> list[str]:
+    lexer = shlex.shlex(command, posix=True, punctuation_chars="|&;()<>")
+    lexer.whitespace_split = True
+    lexer.commenters = ""
     try:
-        lexer = shlex.shlex(command, posix=True, punctuation_chars="|&;()<>")
-        lexer.whitespace_split = True
-        lexer.commenters = ""
         return list(lexer)
-    except ValueError:
+    except ValueError as exc:  # ubalanceret citering i shell-kommando — klassificeres konservativt som ukendt
+        logger.debug("agent_cli_evidence: kunne ikke tokenisere shell-kommando: %s", exc)
         return []
 
 

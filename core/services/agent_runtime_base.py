@@ -535,8 +535,11 @@ def _bogfoer_vaerktoejskald(agent: dict, run_id: str, tc: dict, tool_out: str) -
             # Udfaldet læses af resultatet, ikke hardcodet. Før 6/12-2026 stod
             # der ``status="ok"`` uanset hvad værktøjet svarede — et fejlet
             # kald blev bogført som et der virkede, og et kald uden brugbart
-            # svar som observeret succes.
-            status=classify(tool_out),
+            # svar som observeret succes. Denne bogføring nås først efter at
+            # in-process-adapteren har kørt kaldet færdigt uden undtagelse, så
+            # ``is_error=False`` bærer adapterens egen dom; fejl-evidens i
+            # payloaden vinder stadig (``error``), og tomt svar bliver ``unknown``.
+            status=classify(tool_out, is_error=False),
             finished_at=datetime.now(UTC).isoformat(),
         )
     except Exception:

@@ -213,12 +213,13 @@ def parse_stored_datetime(value: Any) -> datetime | None:
     text = str(value or "").strip()
     if not text:
         return None
+    iso = text[:-1] + "+00:00" if text.endswith("Z") else text
     try:
-        iso = text[:-1] + "+00:00" if text.endswith("Z") else text
         dt = datetime.fromisoformat(iso)
-        return dt.astimezone(timezone.utc) if dt.tzinfo else dt.replace(tzinfo=timezone.utc)
-    except ValueError:
+    except ValueError as exc:  # gemt tidsstempel kan være ugyldigt — behandles som fraværende
+        logger.debug("nexus_brain_readonly: ugyldigt gemt tidsstempel %r: %s", text[:64], exc)
         return None
+    return dt.astimezone(timezone.utc) if dt.tzinfo else dt.replace(tzinfo=timezone.utc)
 
 
 def iso_str(value: Any) -> str:
@@ -357,11 +358,13 @@ def safe_brain_entry_path(rel_path: str) -> Path | None:
     candidate = ws_root / raw
     try:
         candidate_resolved = candidate.resolve(strict=True)
-    except OSError:
+    except OSError as exc:  # manglende fil eller symlink-fejl — afvises fail-closed
+        logger.debug("nexus_brain_readonly: kunne ikke opløse brain-sti (%s)", type(exc).__name__)
         return None
     try:
         rel_inside = candidate_resolved.relative_to(bdir_resolved)
-    except ValueError:
+    except ValueError as exc:  # sti uden for brain_dir() — afvises fail-closed
+        logger.debug("nexus_brain_readonly: brain-sti uden for rod (%s)", type(exc).__name__)
         return None
     if not rel_inside.parts or rel_inside.parts[0] not in VALID_KINDS:
         return None
@@ -384,7 +387,11 @@ def load_verified_public_entry(
         return None
     try:
         fm, body = parse_frontmatter(path)
-    except Exception:
+    except Exception as exc:  # ulæselig eller ugyldig frontmatter på disk — afvises fail-closed
+        logger.warning(
+            "nexus_brain_readonly: kunne ikke læse frontmatter for %s (%s)",
+            entry_id, type(exc).__name__,
+        )
         return None
     if str(fm.get("id") or "").strip() != entry_id:
         return None

@@ -268,16 +268,17 @@ _Detektor for ture der ender uden assistent-svar ("tavse cutoffs")._
 | function | `til_utc` | `(tekst)` | ISO-tidsstreg -> tz-aware datetime, eller None hvis den er ulaesbar. | [src](../../../scripts/cutoff_detector.py#L156) |
 | function | `api_restarted_near` | `(when)` | Blev jarvis-api genstartet omkring tidspunktet? | [src](../../../scripts/cutoff_detector.py#L172) |
 | function | `doede_runs_uden_svar` | `(con, siden_ts)` | Runs der DOEDE uden at naa at skrive noget. | [src](../../../scripts/cutoff_detector.py#L216) |
-| function | `turen_koerer_stadig` | `(con, sid)` | Er der et LEVENDE visible-run for denne session lige nu? | [src](../../../scripts/cutoff_detector.py#L256) |
-| function | `_genstart_dom` | `(restarted)` | Teksten der gaar i fundet. `None` maa ikke lyde som et svar. | [src](../../../scripts/cutoff_detector.py#L296) |
-| function | `run_ids_pr_session` | `(con, cutoff_ts)` | session_id -> [run_id] for autonome runs startet i vinduet. | [src](../../../scripts/cutoff_detector.py#L305) |
-| function | `svar_leveret_eksternt` | `(con, sid, run_ids, tavs_ts)` | Leverede et PAENT afsluttet run konkret sit svar i en anden session? | [src](../../../scripts/cutoff_detector.py#L336) |
-| function | `run_startet_for_session` | `(con, sid, efter_ts)` | Blev der overhovedet STARTET et run for denne session efter beskeden? | [src](../../../scripts/cutoff_detector.py#L388) |
-| function | `_rutine_run_startet` | `(con, sid, efter_ts)` | Blev der startet en RUTINEKOERSEL der svarer til beskeden? | [src](../../../scripts/cutoff_detector.py#L426) |
-| function | `beskeder_for_session` | `(con, sid, limit=…)` | Nyeste besked foerst — med INSERTIONSRAEKKEFOELGE som tie-break. | [src](../../../scripts/cutoff_detector.py#L460) |
-| function | `_kort_udfald` | `(con, message_id)` | Et godkendelses-korts udfald — ``pending`` naar det ikke kan afgoeres. | [src](../../../scripts/cutoff_detector.py#L478) |
-| function | `svar_foer_sene_kort` | `(con, rows)` | Svarede turen — og kom de nyeste raekker fra godkendelses-afviklingen? | [src](../../../scripts/cutoff_detector.py#L508) |
-| function | `main` | `()` | — | [src](../../../scripts/cutoff_detector.py#L547) |
+| function | `aabent_run_for_session` | `(con, sid)` | Har sessionen et visible-run der er startet men ikke afsluttet? | [src](../../../scripts/cutoff_detector.py#L262) |
+| function | `turen_koerer_stadig` | `(con, sid)` | Er der et LEVENDE visible-run for denne session lige nu? | [src](../../../scripts/cutoff_detector.py#L297) |
+| function | `_genstart_dom` | `(restarted)` | Teksten der gaar i fundet. `None` maa ikke lyde som et svar. | [src](../../../scripts/cutoff_detector.py#L339) |
+| function | `run_ids_pr_session` | `(con, cutoff_ts)` | session_id -> [run_id] for autonome runs startet i vinduet. | [src](../../../scripts/cutoff_detector.py#L348) |
+| function | `svar_leveret_eksternt` | `(con, sid, run_ids, tavs_ts)` | Leverede et PAENT afsluttet run konkret sit svar i en anden session? | [src](../../../scripts/cutoff_detector.py#L379) |
+| function | `run_startet_for_session` | `(con, sid, efter_ts)` | Blev der overhovedet STARTET et run for denne session efter beskeden? | [src](../../../scripts/cutoff_detector.py#L431) |
+| function | `_rutine_run_startet` | `(con, sid, efter_ts)` | Blev der startet en RUTINEKOERSEL der svarer til beskeden? | [src](../../../scripts/cutoff_detector.py#L469) |
+| function | `beskeder_for_session` | `(con, sid, limit=…)` | Nyeste besked foerst — med INSERTIONSRAEKKEFOELGE som tie-break. | [src](../../../scripts/cutoff_detector.py#L503) |
+| function | `_kort_udfald` | `(con, message_id)` | Et godkendelses-korts udfald — ``pending`` naar det ikke kan afgoeres. | [src](../../../scripts/cutoff_detector.py#L521) |
+| function | `svar_foer_sene_kort` | `(con, rows)` | Svarede turen — og kom de nyeste raekker fra godkendelses-afviklingen? | [src](../../../scripts/cutoff_detector.py#L551) |
+| function | `main` | `()` | — | [src](../../../scripts/cutoff_detector.py#L590) |
 
 ## `scripts/db_backup_daglig.py`
 _Daglig konsistent backup af den LEVENDE jarvis.db + rotation._

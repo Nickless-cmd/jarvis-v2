@@ -253,6 +253,47 @@ def doede_runs_uden_svar(con, siden_ts: str) -> list[dict]:
     return ud
 
 
+# Et run der aldrig fik `finished_at` (processen doede midt i det) maa ikke
+# skjule en kappet tur for evigt. Efter en time regnes det ikke laengere som
+# levende, og fundet kommer — forsinket, ikke tabt.
+AABENT_RUN_MAX_SEKUNDER = 3600
+
+
+def aabent_run_for_session(con, sid: str) -> bool | None:
+    """Har sessionen et visible-run der er startet men ikke afsluttet?
+
+    Maalt 6/12-2026 (incident 18804): et kode-run koerte pytest i 252 s, mens
+    tre chat-runs i SAMME session overskrev `visible_runs.active_run`. Noeglen
+    holder ét run, saa `turen_koerer_stadig` svarede «ved ikke», og detektoren
+    skrev en tavs cutoff 22 s foer testen kom tilbage. Runnet afsluttede pænt
+    seks minutter senere.
+
+    `visible_runs` har ingen `session_id`; koblingen staar i
+    `runtime.visible_run_tail`, som baerer baade run_id og session_id.
+    """
+    graense = (datetime.now(UTC) - timedelta(seconds=AABENT_RUN_MAX_SEKUNDER)).isoformat()
+    try:
+        rows = con.execute(
+            "SELECT payload_json FROM events WHERE kind = 'runtime.visible_run_tail' "
+            "AND created_at > ? AND payload_json LIKE ?",
+            (graense, f'%"{sid}"%')).fetchall()
+        run_ids = set()
+        for r in rows:
+            p = json.loads(r[0] or "{}") or {}
+            if p.get("session_id") == sid and p.get("run_id"):
+                run_ids.add(str(p["run_id"]))
+        if not run_ids:
+            return False
+        marks = ",".join("?" * len(run_ids))
+        aaben = con.execute(
+            f"SELECT 1 FROM visible_runs WHERE run_id IN ({marks}) "
+            "AND finished_at IS NULL AND started_at > ? LIMIT 1",
+            (*run_ids, graense)).fetchone()
+    except Exception:  # skema-drift eller DB-hikke: ved ikke, ikke et nej
+        return None
+    return aaben is not None
+
+
 def turen_koerer_stadig(con, sid: str) -> bool | None:
     """Er der et LEVENDE visible-run for denne session lige nu?
 
@@ -265,6 +306,8 @@ def turen_koerer_stadig(con, sid: str) -> bool | None:
     `visible_runs.active_run` friskes ved hvert kald, saa raekkens `updated_at`
     er et paalideligt livstegn - uafhaengigt af hvordan nyttelasten er formet.
     """
+    if aabent_run_for_session(con, sid) is True:
+        return True
     try:
         r = con.execute(
             "SELECT value_json, updated_at FROM runtime_state_kv WHERE key = ?",

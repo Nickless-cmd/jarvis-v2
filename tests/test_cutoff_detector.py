@@ -165,6 +165,68 @@ class TestTurenKoererStadig:
         assert cd.turen_koerer_stadig(con, "min") is None
 
 
+# ── aabent_run_for_session ──────────────────────────────────────────────────
+
+class TestAabentRunForSession:
+    """Incident 18804 (6/12-2026): kode-runnet koerte pytest i 252 s, mens tre
+    chat-runs i samme session overskrev `visible_runs.active_run`. Noeglen
+    sagde «anden session», og et levende run blev skrevet som tavs cutoff."""
+
+    @staticmethod
+    def _con(runs, tails, kv_session="anden"):
+        con = sqlite3.connect(":memory:")
+        con.row_factory = sqlite3.Row
+        con.execute("CREATE TABLE runtime_state_kv (key TEXT, value_json TEXT, updated_at TEXT)")
+        con.execute("CREATE TABLE events (kind TEXT, payload_json TEXT, created_at TEXT)")
+        con.execute("CREATE TABLE visible_runs (run_id TEXT, started_at TEXT, finished_at TEXT)")
+        nu = datetime.now(UTC)
+        con.execute("INSERT INTO runtime_state_kv VALUES (?,?,?)",
+                    ("visible_runs.active_run",
+                     json.dumps({"active": True, "session_id": kv_session}), nu.isoformat()))
+        for run_id, alder_s, faerdig in runs:
+            start = (nu - timedelta(seconds=alder_s)).isoformat()
+            con.execute("INSERT INTO visible_runs VALUES (?,?,?)",
+                        (run_id, start, nu.isoformat() if faerdig else None))
+        for run_id, sid, alder_s in tails:
+            con.execute("INSERT INTO events VALUES (?,?,?)",
+                        ("runtime.visible_run_tail",
+                         json.dumps({"run_id": run_id, "session_id": sid}),
+                         (nu - timedelta(seconds=alder_s)).isoformat()))
+        return con
+
+    def test_tabel(self):
+        # (beskrivelse, runs, tails, forventet aabent_run, forventet turen_koerer_stadig)
+        tilfaelde = [
+            ("aabent run i sessionen er levende trods fremmed noegle",
+             [("r1", 600, False)], [("r1", "s", 400)], True, True),
+            ("afsluttet run falder tilbage til noeglen (uafgjort)",
+             [("r1", 600, True)], [("r1", "s", 400)], False, None),
+            ("aabent run i en ANDEN session goer ikke denne levende",
+             [("r1", 600, False)], [("r1", "x", 400)], False, None),
+            ("run uden finished_at aeldre end en time er ikke levende",
+             [("r1", 4000, False)], [("r1", "s", 3000)], False, None),
+            ("ingen tail-events: intet at koble, faldet bestaar",
+             [("r1", 600, False)], [], False, None),
+        ]
+        for navn, runs, tails, aaben, levende in tilfaelde:
+            con = self._con(runs, tails)
+            assert cd.aabent_run_for_session(con, "s") is aaben, navn
+            assert cd.turen_koerer_stadig(con, "s") is levende, navn
+
+    def test_db_fejl_er_ved_ikke(self):
+        class Doed:
+            def execute(self, *a, **k):
+                raise sqlite3.OperationalError("no such table")
+        assert cd.aabent_run_for_session(Doed(), "s") is None
+
+    def test_uden_rettelsen_ville_den_levende_tur_vaere_uafgjort(self):
+        """Beviset for at testen maaler noget: noeglen alene svarer None paa
+        praecis det tilfaelde rettelsen goer til True."""
+        con = self._con([("r1", 600, False)], [("r1", "s", 400)])
+        con.execute("DROP TABLE events")
+        assert cd.turen_koerer_stadig(con, "s") is None
+
+
 # ── ende til ende: main() mod en scratch-DB ─────────────────────────────────
 
 class TestMainEndeTilEnde:

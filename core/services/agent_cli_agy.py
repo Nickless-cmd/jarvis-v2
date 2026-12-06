@@ -164,8 +164,13 @@ def parse_stream(stdout: str, *, conversation_hint: str = "") -> dict[str, Any]:
         if call_id in seen:
             continue
         seen.add(call_id)
+        parametre = info.get("parameters") if isinstance(info.get("parameters"), dict) else {}
+        canonical_input = dict(parametre)
+        kommando = canonical_input.get("command") or canonical_input.get("CommandLine")
+        if kommando:
+            canonical_input["command"] = kommando
         tool_uses.append({"id": call_id, "name": str(step.get("tool_name") or info.get("name") or ""),
-                          "input": info.get("parameters") or {}})
+                          "input": canonical_input})
         # ``state: DONE`` er LIVSCYKLUS, ikke succes: et værktøj kan afslutte med fejl.
         # Fejlen bæres i ``tool_info.error`` (type + message). Blev den kastet væk, blev
         # et fejlet kald bogført som "ok" (agent_cli_backend:634) og en defekt agent så
@@ -223,6 +228,7 @@ def parse_stream(stdout: str, *, conversation_hint: str = "") -> dict[str, Any]:
             detalje = str(raa_fejl.get("message") or "").strip()
             forside = f"{slags}: {detalje}".strip(": ").strip() or forside
         tool_results.append({"tool_use_id": call_id, "preview": forside[:400],
+                             "content": forside,
                              "is_error": fejl,
                              "outcome": {"status": str(step.get("state") or ""),
                                          "error": raa_fejl if isinstance(raa_fejl, dict) else None}})

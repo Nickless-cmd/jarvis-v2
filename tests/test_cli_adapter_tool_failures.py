@@ -64,11 +64,11 @@ def test_agy_tool_error_bogfoeres_som_fejl_og_bevarer_aarsagen():
     assert "fixture failure" in resultat["preview"]
 
 
-def test_agy_tool_uden_error_er_ok():
-    """Fravalget skal være lige så bevidst som tilvalget: ingen error = ok."""
+def test_agy_tool_uden_error_eller_exitkode_er_uafgjort():
+    """Fravær af både error og exitkode er ingen observeret succes."""
     stdout = _agy_stream(tool_info={"name": "run_command", "parameters": {}, "output": "alt gik godt"})
     parsed = parse_stream(stdout)
-    assert parsed["tool_results"][0]["is_error"] is False
+    assert parsed["tool_results"][0]["is_error"] is None
     assert "alt gik godt" in parsed["tool_results"][0]["preview"]
 
 

@@ -186,17 +186,21 @@ def test_stream_is_mapped_to_text_tokens_and_deduplicated_tool_calls():
         "text": "3", "input_tokens": 11563, "output_tokens": 230,
         "session_id": CONV,
         "tool_uses": [
-            {"id": f"{CONV}:2", "name": "run_command", "input": {"CommandLine": "wc -w f0"}},
-            {"id": f"{CONV}:3", "name": "run_command", "input": {"CommandLine": "wc -w f1"}},
+            {"id": f"{CONV}:2", "name": "run_command",
+             "input": {"CommandLine": "wc -w f0", "command": "wc -w f0"}},
+            {"id": f"{CONV}:3", "name": "run_command",
+             "input": {"CommandLine": "wc -w f1", "command": "wc -w f1"}},
         ],
         "tool_results": [
             # (6/12-2026) ``None`` — ikke ``False``. Fixturens ``output``
             # ("ud0"/"ud1") bærer ingen exit-kode, så udfaldet er UAFGJORT.
             # Den gamle forventning låste den falske succes: et kald uden
             # evidens blev bogført som observeret succes.
-            {"tool_use_id": f"{CONV}:2", "preview": "ud0", "is_error": None,
+            {"tool_use_id": f"{CONV}:2", "preview": "ud0", "content": "ud0",
+             "is_error": None,
              "outcome": {"status": "DONE", "error": None}},
-            {"tool_use_id": f"{CONV}:3", "preview": "ud1", "is_error": None,
+            {"tool_use_id": f"{CONV}:3", "preview": "ud1", "content": "ud1",
+             "is_error": None,
              "outcome": {"status": "DONE", "error": None}},
         ],
     }
@@ -346,6 +350,27 @@ def test_den_aegte_ok_capture_er_stadig_en_observeret_succes():
     assert resultat["is_error"] is False
     assert "Command exited with code 0" in resultat["preview"]
     assert classify(json.dumps(resultat["outcome"]), is_error=resultat["is_error"]) == OK
+
+
+def test_agy_captureformen_giver_laes_evidens_for_en_filkommando():
+    """Rå AGY-envelope + en læsekommando skal nå den fælles evidenslæser.
+
+    ``agy_stream_command_ok.ndjson`` er en ægte capture, men dens målte
+    kommando er ``echo TEST123`` og er derfor med vilje ikke læse-evidens.
+    Testen ændrer kun capture-payloadens kommando og output; feltnavne og
+    eventstruktur forbliver AGY's faktisk målte format.
+    """
+    from core.services.agent_cli_backend import _laes_evidens
+
+    raw = (Path(__file__).parent / "fixtures" / "agy_stream_command_ok.ndjson").read_text()
+    raw = raw.replace("echo TEST123", "cat core/services/agent_cli_backend.py")
+    raw = raw.replace("TEST123\\r\\n", "def _laes_evidens(...):\\r\\n")
+    parsed = agy.parse_stream(raw)
+
+    fundet = _laes_evidens(parsed["tool_uses"], parsed["tool_results"])
+
+    assert len(fundet) >= 1
+    assert fundet[0]["tool"] == "run_command"
 
 
 def test_et_kald_uden_laesbar_exit_kode_er_uafgjort_ikke_succes():

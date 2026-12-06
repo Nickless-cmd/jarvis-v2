@@ -403,6 +403,101 @@ def test_laes_evidens_baerer_kildens_indhold_til_dommeren():
     assert fundet[0]["tool"] == "Read"
 
 
+def test_claudes_navngivne_laesere_bevarer_den_eksisterende_kontrakt():
+    """Navnematch er stadig kontrakten for Claude Read/Grep/Bash-cat-spor."""
+    from core.services.agent_cli_backend import _laes_evidens
+
+    uses = [
+        {"id": "t1", "name": "Read", "input": {"file_path": "a.py"}},
+        {"id": "t2", "name": "Grep", "input": {"pattern": "needle"}},
+        {"id": "t3", "name": "cat", "input": {"path": "b.py"}},
+    ]
+    results = [
+        {"tool_use_id": kall["id"], "is_error": False, "content": "kilde"}
+        for kall in uses
+    ]
+
+    assert [f["tool"] for f in _laes_evidens(uses, results)] == ["Read", "Grep", "cat"]
+
+
+def test_laes_evidens_genkender_fil_laest_gennem_generisk_kommandovaerktoej():
+    """Kommandonavnet er transport; den canonical kommando afgør læsningen."""
+    from core.services.agent_cli_backend import _laes_evidens
+
+    uses = [{
+        "id": "t1",
+        "name": "run_command",
+        "input": {"command": "sed -n '1,20p' core/services/agent_cli_backend.py"},
+    }]
+    results = [{
+        "tool_use_id": "t1",
+        "is_error": False,
+        "content": "def _laes_evidens(...):",
+    }]
+
+    fundet = _laes_evidens(uses, results)
+
+    assert len(fundet) == 1
+    assert fundet[0]["tool"] == "run_command"
+    assert fundet[0]["path"] == "sed -n '1,20p' core/services/agent_cli_backend.py"
+
+
+def test_laes_evidens_genkender_codex_shell_wrapper_omkring_cat():
+    """Codex måles på payloaden i ``command_execution``, ikke værktøjsnavnet."""
+    from core.services.agent_cli_backend import _laes_evidens
+
+    uses = [{
+        "id": "t1",
+        "name": "command_execution",
+        "input": {"command": "/bin/bash -lc 'cat core/services/agent_cli_backend.py'"},
+    }]
+    results = [{"tool_use_id": "t1", "is_error": False, "content": "kilde"}]
+
+    assert len(_laes_evidens(uses, results)) == 1
+
+
+@pytest.mark.parametrize("command", [
+    "cat core/x.py",
+    "sed -n '1,20p' core/x.py",
+    "head -20 core/x.py",
+    "grep needle core/x.py",
+    "rg needle core",
+    "ls core/services",
+])
+def test_laes_evidens_genkender_kendte_read_only_kommandoer(command):
+    """Den eksplicitte allowlist dækker kontraktens læseeksempler."""
+    from core.services.agent_cli_backend import _laes_evidens
+
+    uses = [{"id": "t1", "name": "run_command", "input": {"command": command}}]
+    results = [{"tool_use_id": "t1", "is_error": False, "content": "kilde"}]
+
+    assert len(_laes_evidens(uses, results)) == 1
+
+
+def test_laes_evidens_afviser_testkoersler_og_skrivende_kommandoer():
+    """Generiske shell-kald må kun tælle, når de er konservativt read-only."""
+    from core.services.agent_cli_backend import _laes_evidens
+
+    kommandoer = [
+        "echo TEST123",
+        "pytest -q",
+        "cat core/x.py > /tmp/kopi.py",
+        "cat core/x.py | tee /tmp/kopi.py",
+        "rm core/x.py",
+        "mv core/x.py core/y.py",
+    ]
+    uses = [
+        {"id": f"t{i}", "name": "run_command", "input": {"command": kommando}}
+        for i, kommando in enumerate(kommandoer)
+    ]
+    results = [
+        {"tool_use_id": f"t{i}", "is_error": False, "content": "output"}
+        for i in range(len(kommandoer))
+    ]
+
+    assert _laes_evidens(uses, results) == []
+
+
 def test_laest_kilde_naar_frem_til_evidensblokken():
     """Indholdet skal staa i den tekst dommeren ser — ikke kun i et felt."""
     import core.services.delivery_verdict as dv

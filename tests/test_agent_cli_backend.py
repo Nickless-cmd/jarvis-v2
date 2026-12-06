@@ -255,6 +255,8 @@ def test_stream_json_udtraekker_vaerktoejskaldet():
     assert [t["name"] for t in p["tool_uses"]] == ["Read"]
     assert p["tool_uses"][0]["id"] == "toolu_01TyeCBEwwaTT1x6eN5dANmA"
     assert p["tool_uses"][0]["input"]["file_path"].endswith("README.md")
+    assert p["tool_results"][0]["content"].startswith("1\t<h1")
+    assert p["tool_results"][0]["is_error"] is False
     assert p["text"] == "README.md er på 148 linjer."
     assert (p["input_tokens"], p["output_tokens"]) == (4, 120)
 
@@ -508,6 +510,23 @@ _CODEX_JSONL_PROVE = "\n".join([
     '{"type":"turn.completed","usage":{"input_tokens":35062,'
     '"cached_input_tokens":28672,"output_tokens":167}}',
 ])
+
+
+def test_codex_cat_item_bliver_faelles_laes_evidens():
+    """Målt Codex-eventform skal normaliseres helt frem til evidenslæseren."""
+    from core.services.agent_cli_backend import _codex_tool_items, _laes_evidens
+
+    raw = "\n".join([
+        '{"type":"thread.started","thread_id":"t"}',
+        '{"type":"item.completed","item":{"id":"item_0",'
+        '"type":"command_execution","command":"/bin/bash -lc \'cat core/x.py\'",'
+        '"aggregated_output":"SOURCE = true\\n","exit_code":0,"status":"completed"}}',
+        '{"type":"turn.completed","usage":{}}',
+    ])
+
+    uses, results = _codex_tool_items(raw)
+
+    assert len(_laes_evidens(uses, results)) == 1
 
 
 def test_codex_json_events_udfylder_total_tool_calls(monkeypatch, tmp_path):

@@ -28,11 +28,27 @@ def _dummy(counter):
 def test_member_denied_disallowed_tool(monkeypatch):
     c = {"n": 0}
     monkeypatch.setitem(st._TOOL_HANDLERS, "bash", _dummy(c))
-    _ctx(monkeypatch, "member", "chat")
+    _ctx(monkeypatch, "member", "code")
     res = st.execute_tool("bash", {"command": "rm -rf /"})
     assert res.get("error") == "tool_not_permitted"
     assert res.get("role") == "member" and res.get("tool") == "bash"
     assert c["n"] == 0  # handler kørte ALDRIG
+
+
+def test_chat_scope_gaten_svarer_foer_rolle_gaten(monkeypatch):
+    """Chat-scope-porten (Chat Mode B+) ligger i gatewayen, altsaa FOER rolle-gaten.
+
+    Derfor svarer et forbudt værktøj i chat-scope ``tool_not_in_chat_scope`` —
+    ogsaa for ejeren, som rolle-gaten ellers lukker igennem. De fire tests
+    nedenfor maaler derfor rolle-gaten i ``code``-scope, hvor chat-porten er en
+    no-op; chat-portens egne tests bor i ``tests/test_chat_scope_gate.py``.
+    """
+    c = {"n": 0}
+    monkeypatch.setitem(st._TOOL_HANDLERS, "bash", _dummy(c))
+    _ctx(monkeypatch, "owner", "chat")
+    res = st.execute_tool("bash", {"command": "ls"})
+    assert res.get("error") == "tool_not_in_chat_scope"
+    assert c["n"] == 0, "handleren maa aldrig koere i chat-scope"
 
 
 def test_member_allowed_tool_runs(monkeypatch):
@@ -47,7 +63,7 @@ def test_member_allowed_tool_runs(monkeypatch):
 def test_owner_bypasses_gate(monkeypatch):
     c = {"n": 0}
     monkeypatch.setitem(st._TOOL_HANDLERS, "bash", _dummy(c))
-    _ctx(monkeypatch, "owner", "chat")
+    _ctx(monkeypatch, "owner", "code")
     res = st.execute_tool("bash", {"command": "ls"})
     assert res.get("error") != "tool_not_permitted"
     assert c["n"] == 1
@@ -87,7 +103,7 @@ def test_deny_baerer_run_og_session_fra_argumenterne(monkeypatch):
     """Executorens noegler skal naa helt frem til incident'en."""
     c = {"n": 0}
     monkeypatch.setitem(st._TOOL_HANDLERS, "bash", _dummy(c))
-    _ctx(monkeypatch, "member", "chat")
+    _ctx(monkeypatch, "member", "code")
     fanget = _fang_deny(monkeypatch)
 
     res = st.execute_tool("bash", {
@@ -112,7 +128,7 @@ def test_deny_falder_tilbage_paa_koerslens_egen_kontekst(monkeypatch):
 
     c = {"n": 0}
     monkeypatch.setitem(st._TOOL_HANDLERS, "bash", _dummy(c))
-    _ctx(monkeypatch, "member", "chat")
+    _ctx(monkeypatch, "member", "code")
     fanget = _fang_deny(monkeypatch)
 
     rac.set_run_identity("visible-kontekst-9", "wakeup")

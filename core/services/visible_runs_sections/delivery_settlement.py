@@ -1,0 +1,163 @@
+"""Cancel-prefix persistence and terminal delivery settlement for visible runs.
+
+Keeps cancellation and delivery error settlement in one shared module so every
+exit path of ``_stream_visible_run`` preserves streamed work blocks and
+committed delivery prefixes without replaying deltas or overwriting work with
+an interruption apology.
+"""
+from __future__ import annotations
+
+from typing import AsyncIterator
+
+
+def persist_cancelled_prefix(
+    run,
+    *,
+    turn,
+    outcome_state,
+    cancel_reason: str,
+    fallback_text: str = "",
+    update_first_pass_trace: bool = False,
+) -> str:
+    """Persist already-streamed prefix + turn blocks on cancel before returning.
+
+    Only falls back to ``"Generation cancelled."`` when no visible text or
+    blocks were produced before cancellation. Marks ``outcome_state`` as
+    finalized ``"cancelled"`` so ``finally`` never downgrades to
+    ``interrupted`` or overwrites the prefix with ``INTERRUPTION_NOTICE``.
+    """
+    from core.services import visible_runs as vr
+
+    if update_first_pass_trace:
+        vr._update_visible_execution_trace(
+            run,
+            {
+                "provider_first_pass_status": "cancelled",
+                "provider_error_summary": cancel_reason,
+            },
+        )
+    blocks = turn.build_blocks(fallback_text) or None
+    persisted_text = str(getattr(turn, "delivery_text", "") or "")
+    if not persisted_text and blocks:
+        persisted_text = "".join(
+            str(b.get("text") or "")
+            for b in blocks
+            if isinstance(b, dict) and b.get("type") == "text"
+        ).strip()
+    if not persisted_text:
+        persisted_text = str(fallback_text or "").strip()
+
+    try:
+        if persisted_text or blocks:
+            vr._persist_session_assistant_message(
+                run,
+                persisted_text or "Generation cancelled.",
+                blocks=blocks,
+            )
+        else:
+            vr._persist_session_assistant_message(run, "Generation cancelled.")
+    except Exception as exc:
+        vr._observe_persist_failed(run, exc)
+
+    outcome_state.mark("cancelled", error=cancel_reason)
+    vr.set_last_visible_run_outcome(
+        run,
+        status="cancelled",
+        error=cancel_reason,
+        text_preview=persisted_text[:140] if persisted_text else "",
+    )
+    return persisted_text
+
+
+async def stream_terminal_delivery(
+    run,
+    *,
+    turn,
+    outcome_state,
+    controller,
+    work_text: str,
+    reason: str,
+    base_messages: list[dict] | None = None,
+    exchanges: list | None = None,
+    tool_scope: str = "",
+    provider: str | None = None,
+    model: str | None = None,
+) -> AsyncIterator[str]:
+    """Run ``complete_delivery`` and settle failure/cancel without replaying text.
+
+    On delivery completion: ``turn.delivery_status == 'completed'`` and
+    ``turn.delivery_text`` holds the canonical final answer.
+    On non-terminal decline (shutdown / unfinished intent): ``outcome_state``
+    is marked ``'recovering'`` (or ``'failed'``) without emitting
+    ``delivery_committed`` or terminal deltas.
+    On delivery transport/protocol failure or cancellation: persists the
+    already-streamed prefix + blocks, marks ``outcome_state`` terminal
+    (``'failed'`` / ``'cancelled'``), emits the terminal SSE frames with
+    ``partial_text=""`` (no replay), and returns.
+    """
+    from core.services import visible_runs as vr
+    from core.services.visible_delivery import complete_delivery
+    from core.services.visible_model_types import VisibleModelStreamCancelled
+
+    try:
+        async for frame in complete_delivery(
+            run,
+            turn=turn,
+            outcome=outcome_state,
+            controller=controller,
+            work_text=work_text,
+            reason=reason,
+            base_messages=base_messages,
+            exchanges=exchanges,
+            tool_scope=tool_scope,
+            provider=provider,
+            model=model,
+        ):
+            yield frame
+    except VisibleModelStreamCancelled:
+        cancel_reason = (
+            "user-cancelled"
+            if vr._visible_run_cancelled(run.run_id)
+            else "client-disconnect"
+        )
+        persist_cancelled_prefix(
+            run,
+            turn=turn,
+            outcome_state=outcome_state,
+            cancel_reason=cancel_reason,
+            fallback_text=work_text,
+        )
+        for chunk in vr._cancel_visible_run(run):
+            yield chunk
+        return
+    except Exception as exc:
+        stage_error = f"delivery-failed: {exc}"
+        blocks = turn.build_blocks(turn.delivery_text or work_text) or None
+        persisted_text = str(getattr(turn, "delivery_text", "") or "")
+        if not persisted_text and blocks:
+            persisted_text = "".join(
+                str(b.get("text") or "")
+                for b in blocks
+                if isinstance(b, dict) and b.get("type") == "text"
+            ).strip()
+        if not persisted_text:
+            persisted_text = str(work_text or "").strip()
+        try:
+            if persisted_text or blocks:
+                vr._persist_session_assistant_message(
+                    run,
+                    persisted_text,
+                    blocks=blocks,
+                )
+        except Exception as persist_exc:
+            vr._observe_persist_failed(run, persist_exc)
+        outcome_state.mark("failed", error=stage_error)
+        vr.set_last_visible_run_outcome(
+            run,
+            status="failed",
+            error=stage_error,
+            text_preview=persisted_text[:140] if persisted_text else "",
+        )
+        for chunk in vr._fail_visible_run(run, stage_error, partial_text=""):
+            yield chunk
+        return

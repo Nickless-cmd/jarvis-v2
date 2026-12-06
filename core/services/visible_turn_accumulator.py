@@ -108,6 +108,7 @@ class TurnAccumulator:
         self._segment_open = False
         self._luk_tanketid()
         if self._work_projection is not None:
+            self._work_projection.start_round()
             self._work_projection.round_key = key
         return True
 
@@ -180,10 +181,12 @@ class TurnAccumulator:
         ``_med_interne_kald_foer_svaret``).
         """
         try:
+            new_calls: list[dict] = []
+            new_results: list[dict] = []
             for tc in (tool_calls or []):
                 fn = (tc.get("function") or {}) if isinstance(tc, dict) else {}
                 _tid = str((tc.get("id") if isinstance(tc, dict) else "") or "")
-                self.tool_calls.append({
+                call_entry = {
                     **({"round_key": self.round_key} if self.round_key else {}),
                     "id": _tid,
                     "name": str(
@@ -196,7 +199,9 @@ class TurnAccumulator:
                         if fn.get("arguments") is not None
                         else (tc.get("input") if isinstance(tc, dict) else None)
                     ),
-                })
+                }
+                self.tool_calls.append(call_entry)
+                new_calls.append(call_entry)
                 if forced and _tid:
                     self.forced_tool_ids.add(_tid)
             # Udfaldet foelger med — med SAMME regel som stroemmen, saa en fejl
@@ -207,13 +212,15 @@ class TurnAccumulator:
             _navne = {c["id"]: c["name"] for c in self.tool_calls if c.get("id")}
             for r in (results or []):
                 fejl = er_fejlstatus(getattr(r, "status", ""))
-                self.tool_results.append({
+                res_entry = {
                     **({"round_key": self.round_key} if self.round_key else {}),
                     "tool_use_id": str(getattr(r, "tool_call_id", "") or ""),
                     "status": "error" if fejl else "done",
                     "content": str(getattr(r, "content", "") or ""),
                     "is_error": fejl,
-                })
+                }
+                self.tool_results.append(res_entry)
+                new_results.append(res_entry)
                 # Kilden registreres hvor resultatet passerer, saa begge
                 # kaldesteder af add_tools daekkes af ét sted.
                 _navn = _navne.get(str(getattr(r, "tool_call_id", "") or ""), "")
@@ -228,6 +235,8 @@ class TurnAccumulator:
                         # Indholdet er ikke JSON (fx en rå fejltekst) — der er
                         # ingen kilder at hente, og det er ikke en fejl.
                         pass
+            if self.content_protocol and (new_calls or new_results):
+                self._content().settle_tools(new_calls, new_results)
         except Exception:
             # Blok-opsamlingen er kosmetisk: fejler den, er konsekvensen kun at
             # et vaerktoejskald mangler sin blok — aldrig at svaret vaelter.
@@ -310,6 +319,8 @@ class TurnAccumulator:
         # at ÅBNE en tanke på ren luft er forkert.
         if not chunk.strip() and not self._thinking_open:
             return
+        if self.content_protocol:
+            self._content().add_thinking(chunk)
         nu = self._nu()
         if not self._thinking_open:
             self.thinking_segments.append("")
@@ -391,6 +402,27 @@ class TurnAccumulator:
     # ── udtag ────────────────────────────────────────────────────────────
     def build_blocks(self, text: str) -> list[dict]:
         """Den kanoniske blok-liste for turen."""
+        if self.content_protocol:
+            krop = self._content().snapshot()
+            if self.round_labels:
+                krop = [*krop, *[dict(b) for b in self.round_labels]]
+            if self.delivery_text:
+                terminal_block = {
+                    "type": "text",
+                    "text": self.delivery_text,
+                    "phase": "final_answer",
+                    "delivery": "terminal",
+                    "delivery_status": self.delivery_status,
+                }
+                if self.round_key:
+                    terminal_block["round_key"] = self.round_key
+                krop.append(terminal_block)
+            elif not krop and text:
+                from core.services.visible_content_phases import project_work_blocks
+                krop = project_work_blocks([{"type": "text", "text": text}])
+            if self.skill_surface:
+                return [dict(self.skill_surface), *krop]
+            return krop
         from core.services.visible_turn_blocks import (
             _build_turn_blocks,
             _mark_text_phases,

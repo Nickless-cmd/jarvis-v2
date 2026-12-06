@@ -499,103 +499,13 @@ from core.services.visible_turn_blocks import (  # noqa: E402,F401
 )
 
 
-def _stilhed_siden_aktivitet(run_id: str, age_s: float) -> float:
-    """Sekunder siden runnet sidst rørte sig — eller alderen, hvis vi intet ved.
-
-    Venteløkkens heartbeat skriver `last_activity_at` hvert 10. sekund, så en
-    tur der venter på et menneske er målbart LEVENDE, uanset hvor gammel den er.
-    Det er samme regel `run_event_log.last_activity_at` fik 17/10-2026 for
-    `stream_sentinel`: mål STILHED, ikke alder.
-
-    Ulaesbar eller manglende tid falder tilbage på alderen — det er det
-    konservative svar, for det bevarer zombie-værnet.
-    """
-    try:
-        kontrol = _get_visible_run_control(run_id)
-        raa = str(kontrol.get("last_activity_at") or "")
-        if not raa:
-            return age_s
-        from datetime import UTC as _UTC, datetime as _dt
-
-        sidst = _dt.fromisoformat(raa.replace("Z", "+00:00"))
-        if sidst.tzinfo is None:
-            sidst = sidst.replace(tzinfo=_UTC)
-        return (_dt.now(_UTC) - sidst).total_seconds()
-    except Exception:  # ulaesbar tid: alderen er det konservative svar
-        return age_s
-
-
-def _stuck_run_dom(
-    *,
-    age_s: float,
-    stilhed_s: float,
-    still_alive: bool,
-    relay_open: bool,
-    levende_ude: bool,
-) -> tuple[bool, str]:
-    """Skal den aktive kørsel ryddes? ``(bool, grund)``.
-
-    Udskilt 22/11-2026, fordi beslutningen var inline i en 7.000-linjers
-    generator og derfor ikke kunne testes — og netop derfor kunne den dræbe en
-    tur der sad og ventede pænt på et menneske i over ti minutter, uden at
-    nogen prøve fangede det.
-
-    ``hung_too_long`` kræver STILHED, ikke alder: siden
-    `approval_wait.DEFAULT_APPROVAL_WINDOW_S` følger kortets levetid (3600s)
-    kan en lovlig ventetid sagtens overstige ti minutter. Et virkelig dødt run
-    holder også op med at røre sig, så stilheden fanger det stadig.
-    """
-    if (not still_alive) and age_s > 300 and not relay_open and not levende_ude:
-        return True, "no_controller"
-    if stilhed_s > 600 and not relay_open and not levende_ude:
-        return True, "hung_too_long"
-    return False, ""
-
-
-def _lever_i_anden_proces(run_id: str, session_id: str) -> bool:
-    """Kører DETTE run stadig — set fra en proces der ikke ejer det? (27/10-2026)
-
-    Hullet den lukker
-    -----------------
-    Rydde-grenen i ``start_visible_run`` afgør «runnet er dødt» ud fra to
-    ting: at run-id'et ikke findes i ``_VISIBLE_RUN_CONTROLLERS`` (in-memory,
-    PR. PROCES) og at ``_relay_owns_open_run`` siger nej (også lokal log).
-    Et autonomt wakeup-run fødes i `jarvis-runtime` (8011), mens Bjørns tur
-    kører i `jarvis-api` (8080). Set fra api-processen er controlleren
-    derfor usynlig — grenen rydder slottet og starter et PARALLELT run i
-    samme samtale.
-
-    Målt 27/10-2026 i `jarvis-api`-loggen: 13 forekomster af
-    «has no live controller, clearing and proceeding with fresh run» på 14
-    dage, alle på `[chat/stream/v2]` — altså Bjørns egne beskeder. Det er
-    den spejlvendte fejl af den `run_guard` blev bygget til 13/10: vagten
-    værner wakeup mod Bjørn, ikke Bjørn mod wakeup.
-
-    Kilden er den SAMME som `run_guard` læser: `in_flight_runs` — fil +
-    flock, ejer = `<pid>:<starttid>`, så et genbrugt pid ikke narrer os.
-    Der spørges på PRÆCIS slottets run-id, ikke «er der et run i
-    sessionen»: findes der allerede to, er det en anden sag, og vi skal
-    ikke bruge det ene som påskud for at beholde det andet.
-
-    Fallback-retning: TRUE ved fejl. Vi ved så ikke om runnet lever, men
-    nedstrøms står stadig 120-sekunders stale-loftet, som frigiver en ægte
-    zombie. At gætte «dødt» her er den dyre fejl — den koster et parallelt
-    run; at gætte «levende» koster højst to minutter.
-    """
-    rid = str(run_id or "").strip()
-    sid = str(session_id or "").strip()
-    if not rid or not sid:
-        return False
-    try:
-        from core.services import in_flight_runs as ifr
-
-        for post in ifr.levende_koersler(session_id=sid):
-            if str(post.get("run_id") or "") == rid:
-                return True
-        return False
-    except Exception as exc:  # noqa: BLE001 — self-safe, se docstringen
-        logger.debug("visible_runs: kunne ikke laese den delte journal: %s", exc)
-        return True
+# Stuck-run liveness helpers udskilt til visible_runs_sections/run_liveness.py
+# (Boy Scout, 6/12-2026). Re-eksporteret her for fuld bagudkompatibilitet.
+from core.services.visible_runs_sections.run_liveness import (  # noqa: E402,F401
+    _lever_i_anden_proces,
+    _stilhed_siden_aktivitet,
+    _stuck_run_dom,
+)
 
 
 @dataclass(slots=True)
@@ -1273,10 +1183,10 @@ def _handle_compact_command(run: "VisibleRun") -> str:
         return f"Komprimering mislykkedes: {exc}"
 
 
-from core.services.visible_run_wire import explicit_answer_stream
+from core.services.visible_lifecycle_stream import work_content_stream  # noqa: E402
 
 
-@explicit_answer_stream
+@work_content_stream
 async def _stream_visible_run(
     run: VisibleRun,
     *,
@@ -1607,7 +1517,7 @@ async def _stream_visible_run(
     # (core/services/visible_turn_accumulator.py). Udskilt 2026-09-09 efter Boy
     # Scout-reglen — fem loese variabler og fire lukninger blev ét objekt.
     from core.services.visible_turn_accumulator import TurnAccumulator
-    _turn = TurnAccumulator(kilder=_turn_kilder)
+    _turn = TurnAccumulator(kilder=_turn_kilder, content_protocol=True)
 
     # Akkumuleret first-pass-tekst + degenerations-vagt i ét objekt
     # (core/services/visible_first_pass_text.py).
@@ -1753,6 +1663,24 @@ async def _stream_visible_run(
                 if isinstance(item, Exception):
                     raise item
                 if controller.is_cancelled():
+                    _rem_cancel = _flade_gate.feed(markup_buffer.flush()) + _flade_gate.flush()
+                    if _rem_cancel:
+                        _turn.add_text(_rem_cancel)
+                    from core.services.visible_runs_sections.delivery_settlement import (
+                        persist_cancelled_prefix,
+                    )
+                    _cancel_reason = (
+                        "user-cancelled" if _visible_run_cancelled(run.run_id)
+                        else "client-disconnect"
+                    )
+                    visible_output_text = persist_cancelled_prefix(
+                        run,
+                        turn=_turn,
+                        outcome_state=_outcome_state,
+                        cancel_reason=_cancel_reason,
+                        fallback_text=_fp_text.text,
+                        update_first_pass_trace=True,
+                    )
                     for cancelled_chunk in _cancel_visible_run(run):
                         yield cancelled_chunk
                     await thread_future
@@ -1818,8 +1746,8 @@ async def _stream_visible_run(
                     # loggen tools, _trust_interleave faldt, og hele turen røg i
                     # fallback — tools først, ét samlet tekstblok til sidst.
                     # Præcis den fejl Bjørn så efter streaming (2026-09-02).
-                    for _ in (item.tool_calls or [None]):
-                        _turn.note_tool()
+                    for _tc in (item.tool_calls or [None]):
+                        _turn.note_tool(_tc)
                     _turn.close_segment()
                     continue
                 if isinstance(item, VisibleModelStreamDone):
@@ -1830,6 +1758,7 @@ async def _stream_visible_run(
                     # vaek her. Nu foelger de med turen videre til tracet.
                     _turn.registrer_citationer(markup_buffer.fundet)
                     if remaining:
+                        _turn.add_text(remaining)
                         yield _sse(
                             "delta",
                             {
@@ -1860,23 +1789,23 @@ async def _stream_visible_run(
 
             await thread_future
         except VisibleModelStreamCancelled:
+            _rem_cancel = _flade_gate.feed(markup_buffer.flush()) + _flade_gate.flush()
+            if _rem_cancel:
+                _turn.add_text(_rem_cancel)
+            from core.services.visible_runs_sections.delivery_settlement import (
+                persist_cancelled_prefix,
+            )
             _cancel_reason = (
                 "user-cancelled" if _visible_run_cancelled(run.run_id)
                 else "client-disconnect"
             )
-            _update_visible_execution_trace(
+            visible_output_text = persist_cancelled_prefix(
                 run,
-                {
-                    "provider_first_pass_status": "cancelled",
-                    "provider_error_summary": _cancel_reason,
-                },
-            )
-            _persist_session_assistant_message(run, "Generation cancelled.")
-            _outcome_state.mark("cancelled", error=_cancel_reason)
-            set_last_visible_run_outcome(
-                run,
-                status="cancelled",
-                error=_cancel_reason,
+                turn=_turn,
+                outcome_state=_outcome_state,
+                cancel_reason=_cancel_reason,
+                fallback_text=_fp_text.text,
+                update_first_pass_trace=True,
             )
             for cancelled_chunk in _cancel_visible_run(run):
                 yield cancelled_chunk
@@ -3436,8 +3365,8 @@ async def _stream_visible_run(
                                 continue
                             if isinstance(_a_item, _vf.FollowupToolCalls):
                                 _a_tool_calls.extend(_a_item.tool_calls)
-                                for _ in (_a_item.tool_calls or [None]):
-                                    _turn.note_tool()
+                                for _tc in (_a_item.tool_calls or [None]):
+                                    _turn.note_tool(_tc)
                                 _turn.close_segment()
                                 continue
                             if isinstance(_a_item, _vf.FollowupFailed):
@@ -5370,6 +5299,8 @@ async def _stream_visible_run(
                                 if isinstance(_s, _vss.SyntesFacit):
                                     _rescued = _s.tekst
                                 elif not run.autonomous:
+                                    _turn.note_text()
+                                    _turn.add_text(_s.tekst)
                                     yield _sse("delta", {
                                         "type": "delta", "run_id": run.run_id,
                                         "delta": _s.tekst,
@@ -5517,7 +5448,9 @@ async def _stream_visible_run(
                 # tragt alt gemt indhold loeber igennem.
                 followup_text = _vts.fjern_interne_markoerer(followup_text)
                 total_input_tokens = result.input_tokens
-                total_output_tokens = result.output_tokens + _estimate_tokens(followup_text)
+                # Follow-up and delivery adapters book their own usage rows;
+                # never re-estimate delivered tokens on the first-pass row.
+                total_output_tokens = result.output_tokens
                 # 2026-06-13: denne agentiske completion-gren satte input/output
                 # men IKKE cache-vars — så cost-persistensen kastede
                 # UnboundLocalError og crashede HELE visible-run'et midt i
@@ -5525,6 +5458,28 @@ async def _stream_visible_run(
                 # result, ligesom hovedstien gør.
                 total_cache_hit_tokens = getattr(result, "cache_hit_tokens", 0)
                 total_cache_miss_tokens = getattr(result, "cache_miss_tokens", 0)
+                _was_completed_ag = _outcome_state.status == "completed"
+                from core.services.visible_runs_sections.delivery_settlement import (
+                    stream_terminal_delivery as _stream_terminal_delivery,
+                )
+                async for _deliv_frame in _stream_terminal_delivery(
+                    run,
+                    turn=_turn,
+                    outcome_state=_outcome_state,
+                    controller=controller,
+                    work_text=followup_text,
+                    reason="agentic-work-closed",
+                    base_messages=locals().get("base_messages"),
+                    exchanges=locals().get("_followup_exchanges"),
+                    tool_scope=tool_scope,
+                    provider=str(locals().get("_active_provider") or run.provider),
+                    model=str(locals().get("_active_model") or run.model),
+                ):
+                    yield _deliv_frame
+                if _was_completed_ag and _outcome_state.status in ("failed", "cancelled"):
+                    return
+                if _turn.delivery_status == "completed" and _turn.delivery_text:
+                    followup_text = _turn.delivery_text
                 visible_output_text = followup_text
                 try:
                     from core.services.prompt_section_impact import observe_last_prompt_answer_impact
@@ -6132,28 +6087,49 @@ async def _stream_visible_run(
                 "cache_miss_tokens": total_cache_miss_tokens,
             },
         )
-        finished_at = datetime.now(UTC).isoformat()
-        event_bus.publish(
-            "runtime.visible_run_completed",
-            {
-                "run_id": run.run_id,
-                "lane": run.lane,
-                "provider": run.provider,
-                "model": run.model,
-                "status": "completed",
-                "started_at": controller.started_at,
-                "finished_at": finished_at,
-                "input_tokens": total_input_tokens,
-                "output_tokens": total_output_tokens,
-                "cost_usd": total_cost_usd,
-            },
+        _was_completed_np = _outcome_state.status == "completed"
+        from core.services.visible_runs_sections.delivery_settlement import (
+            stream_terminal_delivery as _stream_terminal_delivery,
         )
+        async for _deliv_frame in _stream_terminal_delivery(
+            run,
+            turn=_turn,
+            outcome_state=_outcome_state,
+            controller=controller,
+            work_text=visible_output_text,
+            reason="first-pass-work-closed",
+            base_messages=locals().get("base_messages"),
+            exchanges=None,
+            tool_scope=tool_scope,
+        ):
+            yield _deliv_frame
+        if _was_completed_np and _outcome_state.status in ("failed", "cancelled"):
+            return
+        if _turn.delivery_status == "completed" and _turn.delivery_text:
+            visible_output_text = _turn.delivery_text
+        finished_at = datetime.now(UTC).isoformat()
+        if _outcome_state.status == "completed":
+            event_bus.publish(
+                "runtime.visible_run_completed",
+                {
+                    "run_id": run.run_id,
+                    "lane": run.lane,
+                    "provider": run.provider,
+                    "model": run.model,
+                    "status": "completed",
+                    "started_at": controller.started_at,
+                    "finished_at": finished_at,
+                    "input_tokens": total_input_tokens,
+                    "output_tokens": total_output_tokens,
+                    "cost_usd": total_cost_usd,
+                },
+            )
         _update_visible_execution_trace(
             run,
             {
                 "total_input_tokens": total_input_tokens,
                 "total_output_tokens": total_output_tokens,
-                "final_status": "completed",
+                "final_status": _outcome_state.status,
             },
         )
         yield _sse("trace", _visible_trace_payload(run))
@@ -6420,7 +6396,7 @@ async def _stream_visible_run(
             {
                 "type": "done",
                 "run_id": run.run_id,
-                "status": "completed",
+                "status": _outcome_state.status,
                 "input_tokens": total_input_tokens,
                 "output_tokens": total_output_tokens,
                 "total_tokens": total_input_tokens + total_output_tokens,

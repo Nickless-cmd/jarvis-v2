@@ -948,7 +948,14 @@ async def translate_to_v2(
                     # Runtime har committet turen til terminal levering. Flaget
                     # er det eneste der maa aabne folden; graensen selv sendes
                     # foerst naar den foerste terminale tekst er paa vej.
+                    await _emit_message_start_if_needed()
+                    await _flush_pending_text()
+                    await _close_thinking_block_if_open()
+                    await _close_text_block_if_open()
                     _state["delivery_committed"] = True
+                    await queue.put(SystemEvent(
+                        kind="delivery_committed", payload=payload,
+                    ).to_sse_line())
 
                 elif event_name == "round_start":
                     # Runtime-ejet fødsel. Idempotent: en kendt runde (replay, genforbindelse) sender ingenting

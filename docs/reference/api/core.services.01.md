@@ -367,10 +367,11 @@ _Aktivering af en persistent agent: ét assignment og én rute pr. aktivering (a
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| function | `_refuse` | `(agent_id, code, detail, reasons=…)` | Aktiveringen koerer ikke. Aarsagen gemmes synligt; agentens status roeres ikke. | [src](../../../core/services/agent_activation.py#L26) |
-| function | `_slot` | `(agent_id, execution_mode)` | Idempotensnoegle: en planlagt aktivering er sit tidspunkt (saa samme slot aldrig koerer to gange); | [src](../../../core/services/agent_activation.py#L40) |
-| function | `ensure_activation` | `(agent_id, *, execution_mode=…)` | Sikr at aktiveringen har et aabent assignment + en rute. Returnerer ``{"status": ...}``: | [src](../../../core/services/agent_activation.py#L56) |
-| function | `_use_route` | `(agent_id, route)` | — | [src](../../../core/services/agent_activation.py#L129) |
+| function | `_record_refusal` | `(**kw)` | Gem afvist aktiveringsbeslutning i ``agent_route_decisions`` uden at maskere afslaget. | [src](../../../core/services/agent_activation.py#L26) |
+| function | `_refuse` | `(agent_id, code, detail, reasons=…, *, decision_id=…)` | Aktiveringen koerer ikke. Aarsagen gemmes synligt; agentens status roeres ikke. | [src](../../../core/services/agent_activation.py#L37) |
+| function | `_slot` | `(agent_id, execution_mode)` | Idempotensnoegle: en planlagt aktivering er sit tidspunkt (saa samme slot aldrig koerer to gange); | [src](../../../core/services/agent_activation.py#L55) |
+| function | `ensure_activation` | `(agent_id, *, execution_mode=…)` | Sikr at aktiveringen har et aabent assignment + en rute. Returnerer ``{"status": ...}``: | [src](../../../core/services/agent_activation.py#L71) |
+| function | `_use_route` | `(agent_id, route)` | — | [src](../../../core/services/agent_activation.py#L159) |
 
 ## `core/services/agent_approval_gate.py`
 _Gate i agentens vaerktoejsdispatch: en handling der kraever godkendelse STOPPER foer den udfoeres_
@@ -466,30 +467,39 @@ _Claude Code, Codex CLI og Antigravity CLI (``agy``) som eksekveringsbackends fo
 | function | `_test_udfald` | `(uses, results)` | Udled testkald og deres udfald fra strømmens værktøjsspor. | [src](../../../core/services/agent_cli_backend.py#L123) |
 | function | `_uafklarede_handlinger` | `(uses, results)` | Kald der aldrig fik et resultat — hverken succes eller fiasko. | [src](../../../core/services/agent_cli_backend.py#L157) |
 | function | `_laes_evidens` | `(uses, results)` | Kilder der blev LÆST, med et uddrag af hvad værktøjet faktisk svarede. | [src](../../../core/services/agent_cli_backend.py#L181) |
-| function | `_spor_fra_stdout` | `(provider, stdout)` | Værktøjssporet fra en (muligvis afbrudt) strøm. Kaster aldrig. | [src](../../../core/services/agent_cli_backend.py#L232) |
-| function | `_skriv_abort_checkpoint` | `(*, provider, run_id, assignment_id, model, mandate, root, writes, stdout, session_id, grund)` | Gem det durable spor for et run der afbrydes. | [src](../../../core/services/agent_cli_backend.py#L259) |
-| function | `parse_preference` | `(value)` | Returner en CLI-rute for de dokumenterede aliases, ellers ``None``. | [src](../../../core/services/agent_cli_backend.py#L318) |
-| function | `is_cli_provider` | `(provider)` | — | [src](../../../core/services/agent_cli_backend.py#L331) |
-| function | `cli_route` | `(value)` | Den ENESTE fortolkning af en rute-streng — brug denne, ikke en raa sammenligning. | [src](../../../core/services/agent_cli_backend.py#L335) |
-| function | `resolve_executable` | `(provider)` | — | [src](../../../core/services/agent_cli_backend.py#L361) |
-| function | `_claude_spawn_env` | `(provider)` | Miljoeet CLI-processen startes med. Claude skal have SIT EGET token med. | [src](../../../core/services/agent_cli_backend.py#L372) |
-| function | `_codex_git_env` | `(provider, root, *, writes=…)` | Git-variabler for codex-ruten, saa dens git bruger agentens PRIVATE gitdir. | [src](../../../core/services/agent_cli_backend.py#L410) |
-| function | `admission_reason` | `(provider)` | Tom streng betyder at CLI-ruten kan optages i Task-rutekæden. | [src](../../../core/services/agent_cli_backend.py#L438) |
-| function | `_assignment` | `(agent_id)` | — | [src](../../../core/services/agent_cli_backend.py#L455) |
-| function | `_working_root` | `(agent, assignment)` | — | [src](../../../core/services/agent_cli_backend.py#L464) |
-| function | `_prompt` | `(prompt, *, writes)` | — | [src](../../../core/services/agent_cli_backend.py#L482) |
-| function | `_cli_tools_for_policy` | `(policy)` | Oversæt en ``tool_policy`` til claude-CLI'ens ``--tools``-liste. | [src](../../../core/services/agent_cli_backend.py#L499) |
-| function | `_command` | `(provider, executable, model, root, prompt, *, policy, output_path, resume_id=…)` | — | [src](../../../core/services/agent_cli_backend.py#L581) |
-| function | `_cancelled` | `(agent_id)` | — | [src](../../../core/services/agent_cli_backend.py#L705) |
-| function | `_stop` | `(proc)` | — | [src](../../../core/services/agent_cli_backend.py#L712) |
-| function | `_claude_text` | `(stdout)` | Læs CLI'ens stdout — både `stream-json` (én JSON pr. linje) og `json`. | [src](../../../core/services/agent_cli_backend.py#L723) |
-| function | `_codex_tool_items` | `(stdout)` | Afsluttede værktøjs-items fra ``codex exec --json`` som (tool_uses, tool_results). | [src](../../../core/services/agent_cli_backend.py#L752) |
-| function | `_codex_terminal_failure` | `(stdout)` | Terminal fejl i ``codex exec --json``, eller ``None``. | [src](../../../core/services/agent_cli_backend.py#L841) |
-| function | `_codex_session_id` | `(stdout)` | Codex' egen tråd-identitet fra ``thread.started``, eller ``""``. | [src](../../../core/services/agent_cli_backend.py#L889) |
-| function | `_codex_tool_calls` | `(stdout)` | Tæl afsluttede værktøjs-items fra ``codex exec --json``. | [src](../../../core/services/agent_cli_backend.py#L923) |
-| function | `_claude_parse` | `(stdout)` | Normalisér CLI-output til tekst, tokens og værktøjskald. | [src](../../../core/services/agent_cli_backend.py#L935) |
-| function | `_bogfoer_cli_vaerktoejskald` | `(agent, run_id, tool_uses, tool_results)` | Skriv CLI-agentens værktøjskald til ``agent_tool_calls``. Returnerer antallet. | [src](../../../core/services/agent_cli_backend.py#L1031) |
-| function | `run_task_cli` | `(*, agent, prompt, run_id, timeout_s=…)` | Koer den valgte CLI én gang og returner agent-runtimens resultatform. | [src](../../../core/services/agent_cli_backend.py#L1091) |
+| function | `_spor_fra_stdout` | `(provider, stdout)` | Værktøjssporet fra en (muligvis afbrudt) strøm. Kaster aldrig. | [src](../../../core/services/agent_cli_backend.py#L237) |
+| function | `_skriv_abort_checkpoint` | `(*, provider, run_id, assignment_id, model, mandate, root, writes, stdout, session_id, grund)` | Gem det durable spor for et run der afbrydes. | [src](../../../core/services/agent_cli_backend.py#L264) |
+| function | `parse_preference` | `(value)` | Returner en CLI-rute for de dokumenterede aliases, ellers ``None``. | [src](../../../core/services/agent_cli_backend.py#L323) |
+| function | `is_cli_provider` | `(provider)` | — | [src](../../../core/services/agent_cli_backend.py#L336) |
+| function | `cli_route` | `(value)` | Den ENESTE fortolkning af en rute-streng — brug denne, ikke en raa sammenligning. | [src](../../../core/services/agent_cli_backend.py#L340) |
+| function | `resolve_executable` | `(provider)` | — | [src](../../../core/services/agent_cli_backend.py#L366) |
+| function | `_claude_spawn_env` | `(provider)` | Miljoeet CLI-processen startes med. Claude skal have SIT EGET token med. | [src](../../../core/services/agent_cli_backend.py#L377) |
+| function | `_codex_git_env` | `(provider, root, *, writes=…)` | Git-variabler for codex-ruten, saa dens git bruger agentens PRIVATE gitdir. | [src](../../../core/services/agent_cli_backend.py#L415) |
+| function | `admission_reason` | `(provider)` | Tom streng betyder at CLI-ruten kan optages i Task-rutekæden. | [src](../../../core/services/agent_cli_backend.py#L443) |
+| function | `_assignment` | `(agent_id)` | — | [src](../../../core/services/agent_cli_backend.py#L460) |
+| function | `_working_root` | `(agent, assignment)` | — | [src](../../../core/services/agent_cli_backend.py#L469) |
+| function | `_prompt` | `(prompt, *, writes)` | — | [src](../../../core/services/agent_cli_backend.py#L487) |
+| function | `_cli_tools_for_policy` | `(policy)` | Oversæt en ``tool_policy`` til claude-CLI'ens ``--tools``-liste. | [src](../../../core/services/agent_cli_backend.py#L504) |
+| function | `_command` | `(provider, executable, model, root, prompt, *, policy, output_path, resume_id=…)` | — | [src](../../../core/services/agent_cli_backend.py#L586) |
+| function | `_cancelled` | `(agent_id)` | — | [src](../../../core/services/agent_cli_backend.py#L717) |
+| function | `_stop` | `(proc)` | — | [src](../../../core/services/agent_cli_backend.py#L724) |
+| function | `_claude_text` | `(stdout)` | Læs CLI'ens stdout — både `stream-json` (én JSON pr. linje) og `json`. | [src](../../../core/services/agent_cli_backend.py#L735) |
+| function | `_codex_tool_items` | `(stdout)` | Afsluttede værktøjs-items fra ``codex exec --json`` som (tool_uses, tool_results). | [src](../../../core/services/agent_cli_backend.py#L764) |
+| function | `_codex_terminal_failure` | `(stdout)` | Terminal fejl i ``codex exec --json``, eller ``None``. | [src](../../../core/services/agent_cli_backend.py#L854) |
+| function | `_codex_session_id` | `(stdout)` | Codex' egen tråd-identitet fra ``thread.started``, eller ``""``. | [src](../../../core/services/agent_cli_backend.py#L902) |
+| function | `_codex_tool_calls` | `(stdout)` | Tæl afsluttede værktøjs-items fra ``codex exec --json``. | [src](../../../core/services/agent_cli_backend.py#L936) |
+| function | `_claude_parse` | `(stdout)` | Normalisér CLI-output til tekst, tokens og værktøjskald. | [src](../../../core/services/agent_cli_backend.py#L948) |
+| function | `_bogfoer_cli_vaerktoejskald` | `(agent, run_id, tool_uses, tool_results)` | Skriv CLI-agentens værktøjskald til ``agent_tool_calls``. Returnerer antallet. | [src](../../../core/services/agent_cli_backend.py#L1044) |
+| function | `run_task_cli` | `(*, agent, prompt, run_id, timeout_s=…)` | Koer den valgte CLI én gang og returner agent-runtimens resultatform. | [src](../../../core/services/agent_cli_backend.py#L1104) |
+
+## `core/services/agent_cli_evidence.py`
+_Konservativ klassifikation af shell-kommandoer i CLI-evidenssporet._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_tokens` | `(command)` | — | [src](../../../core/services/agent_cli_evidence.py#L23) |
+| function | `_command_starts` | `(tokens)` | — | [src](../../../core/services/agent_cli_evidence.py#L33) |
+| function | `command_reads_files` | `(command)` | Returnér kun sand for kendte, read-only filkommandoer. | [src](../../../core/services/agent_cli_evidence.py#L47) |
 
 ## `core/services/agent_contract_bridge.py`
 _Binder spawn_agent_task til agent-contract-v1 (leverance A2)._
@@ -571,27 +581,29 @@ _agent-contract-v1: den ene motor bag dispatch og styring af agenter (leverance 
 | function | `_accept_view` | `(acc)` | — | [src](../../../core/services/agent_contract_service.py#L224) |
 | function | `_capacity_error` | `(owner, parent)` | — | [src](../../../core/services/agent_contract_service.py#L230) |
 | function | `_worker_unavailable` | `()` | Ny kontraktopgave maa ikke accepteres uden en isoleret worker. | [src](../../../core/services/agent_contract_service.py#L242) |
-| function | `dispatch_agent` | `(*, owner_user_id, origin_session_id, goal, parent_run_id=…, parent_agent_id=…, role=…, description=…, tool_policy=…, allowed_tools=…, target=…, budget_tokens=…, max_turns=…, expected_result=…, model=…, idempotency_key=…, writes=…, workspace=…, model_required=…, context_mode=…, context_excerpt=…, accept_fork_switch=…, reasoning_effort=…, wake_parent=…, deadline_at=…, mandate=…)` | Accepter en afgraenset opgave til en ny agent og returner id'er STRAKS. | [src](../../../core/services/agent_contract_service.py#L257) |
-| function | `followup_agent` | `(*, owner_user_id, origin_session_id, agent_id, goal, parent_run_id=…, budget_tokens=…, expected_result=…, idempotency_key=…, operation=…, wake_parent=…)` | Ny opgave til SAMME agent-id: nyt assignment, nyt run. Ikke til en lukket agent. | [src](../../../core/services/agent_contract_service.py#L467) |
-| function | `send_message` | `(*, owner_user_id, origin_session_id, agent_id, content, sender=…, parent_run_id=…, idempotency_key=…)` | Information/styring til barnets aktuelle opgave, eller - er barnet ledigt - en | [src](../../../core/services/agent_contract_service.py#L548) |
-| function | `peer_agent_ids` | `(agent_id, owner)` | De ANDRE agenter i samme assignment-træ som `agent_id`: samme ejer og enten samme | [src](../../../core/services/agent_contract_service.py#L582) |
-| function | `send_agent_to_agent` | `(*, owner_user_id, origin_session_id, sender_agent_id, agent_id, content)` | En AGENT skriver til en anden agent i SAMME træ (`direction='agent->agent'`). | [src](../../../core/services/agent_contract_service.py#L608) |
-| function | `_inbox_text` | `(row)` | `[fra <afsender>] <indhold>` - agenten skal kunne se hvem der skrev. | [src](../../../core/services/agent_contract_service.py#L646) |
-| function | `make_inbox_drain` | `(agent_id, *, since=…)` | En `drain_inbox` til `run_tool_loop`: ny post til `agent_id` siden sidst, ellers []. | [src](../../../core/services/agent_contract_service.py#L659) |
-| function | `interrupt_agent` | `(*, owner_user_id, origin_session_id, agent_id, note=…)` | Anmod om stop af den aktuelle tur. `stop_requested`, aldrig et lovet `cancelled`. | [src](../../../core/services/agent_contract_service.py#L687) |
-| function | `_acknowledge_terminal` | `(*, agent_id, owner_user_id)` | Kvitter agentens TERMINALE assignments. Returnerer dem der faktisk blev kvitteret. | [src](../../../core/services/agent_contract_service.py#L704) |
-| function | `close_agent` | `(*, owner_user_id, origin_session_id, agent_id)` | Graceful lukning: `closing` straks (afviser nye opgaver); `closed` naar eget run og | [src](../../../core/services/agent_contract_service.py#L721) |
-| function | `settle_closing` | `(agent_id, owner_user_id)` | `closing` -> `closed`, naar agentens eget assignment og alle boerns er terminale. | [src](../../../core/services/agent_contract_service.py#L744) |
-| function | `list_agents` | `(*, owner_user_id, origin_session_id=…, status=…, limit=…)` | Ejerens agenter (aldrig en andens): status, rolle, target, ubehandlede resultater. | [src](../../../core/services/agent_contract_service.py#L762) |
-| function | `wait_agents` | `(*, owner_user_id, origin_session_id, assignment_ids, condition=…, timeout_seconds=…, wake_if_run_ends=…, parent_run_id=…, include_output=…, output_offset=…)` | Vent paa assignments. `timeout_seconds` blokerer kortvarigt (max 120 s); er betingelsen | [src](../../../core/services/agent_contract_service.py#L791) |
-| function | `_attach_outputs` | `(view, owner_user_id, offset)` | Fuldt output (``final.txt``) for terminale assignments, via den ejer-kontrollerede | [src](../../../core/services/agent_contract_service.py#L841) |
-| function | `_surface_worktree_decisions` | `()` | Gør bevarede worktrees UDEN beslutning synlige som en post i indbakken. | [src](../../../core/services/agent_contract_service.py#L866) |
-| function | `supervise` | `()` | Supervisor-taek: udloeb approvals, genoptag parkerede agenter hvis approval er afgjort, overtag udloebne | [src](../../../core/services/agent_contract_service.py#L931) |
-| function | `approval_view` | `(r)` | Det en klient/en model maa se: sikker visning + digest, ALDRIG de raa argumenter. | [src](../../../core/services/agent_contract_service.py#L983) |
-| function | `list_approvals` | `(*, owner_user_id, status=…, origin_session_id=…)` | — | [src](../../../core/services/agent_contract_service.py#L991) |
-| function | `decide_approval` | `(*, approval_id, decision, actor_user_id, actor_kind, digest, note=…, actor_session_id=…)` | Afgoer en approval (kun et menneske, jf. db_agent_approvals.decide) og genoptager straks det parkerede | [src](../../../core/services/agent_contract_service.py#L1001) |
-| function | `decide_approval_as_parent` | `(*, approval_id, decision, digest, note=…)` | Jarvis afgoer en af SINE EGNE agenters vaerktoejskald - uden et menneske imellem (14/10-2026). | [src](../../../core/services/agent_contract_service.py#L1038) |
-| function | `request_integration` | `(*, owner_user_id, origin_session_id, assignment_id)` | Jarvis beder om integration af et kodeassignments arbejde. Opretter KUN en approval - han kan ikke | [src](../../../core/services/agent_contract_service.py#L1066) |
+| function | `_record_refusal` | `(**kw)` | Gem afvist dispatch-beslutning i ``agent_route_decisions`` uden at maskere afslaget. | [src](../../../core/services/agent_contract_service.py#L255) |
+| function | `_with_decision_id` | `(err, decision_id)` | — | [src](../../../core/services/agent_contract_service.py#L266) |
+| function | `dispatch_agent` | `(*, owner_user_id, origin_session_id, goal, parent_run_id=…, parent_agent_id=…, role=…, description=…, tool_policy=…, allowed_tools=…, target=…, budget_tokens=…, max_turns=…, expected_result=…, model=…, idempotency_key=…, writes=…, workspace=…, model_required=…, context_mode=…, context_excerpt=…, accept_fork_switch=…, reasoning_effort=…, wake_parent=…, deadline_at=…, mandate=…)` | Accepter en afgraenset opgave til en ny agent og returner id'er STRAKS. | [src](../../../core/services/agent_contract_service.py#L272) |
+| function | `followup_agent` | `(*, owner_user_id, origin_session_id, agent_id, goal, parent_run_id=…, budget_tokens=…, expected_result=…, idempotency_key=…, operation=…, wake_parent=…)` | Ny opgave til SAMME agent-id: nyt assignment, nyt run. Ikke til en lukket agent. | [src](../../../core/services/agent_contract_service.py#L531) |
+| function | `send_message` | `(*, owner_user_id, origin_session_id, agent_id, content, sender=…, parent_run_id=…, idempotency_key=…)` | Information/styring til barnets aktuelle opgave, eller - er barnet ledigt - en | [src](../../../core/services/agent_contract_service.py#L629) |
+| function | `peer_agent_ids` | `(agent_id, owner)` | De ANDRE agenter i samme assignment-træ som `agent_id`: samme ejer og enten samme | [src](../../../core/services/agent_contract_service.py#L663) |
+| function | `send_agent_to_agent` | `(*, owner_user_id, origin_session_id, sender_agent_id, agent_id, content)` | En AGENT skriver til en anden agent i SAMME træ (`direction='agent->agent'`). | [src](../../../core/services/agent_contract_service.py#L689) |
+| function | `_inbox_text` | `(row)` | `[fra <afsender>] <indhold>` - agenten skal kunne se hvem der skrev. | [src](../../../core/services/agent_contract_service.py#L727) |
+| function | `make_inbox_drain` | `(agent_id, *, since=…)` | En `drain_inbox` til `run_tool_loop`: ny post til `agent_id` siden sidst, ellers []. | [src](../../../core/services/agent_contract_service.py#L740) |
+| function | `interrupt_agent` | `(*, owner_user_id, origin_session_id, agent_id, note=…)` | Anmod om stop af den aktuelle tur. `stop_requested`, aldrig et lovet `cancelled`. | [src](../../../core/services/agent_contract_service.py#L768) |
+| function | `_acknowledge_terminal` | `(*, agent_id, owner_user_id)` | Kvitter agentens TERMINALE assignments. Returnerer dem der faktisk blev kvitteret. | [src](../../../core/services/agent_contract_service.py#L785) |
+| function | `close_agent` | `(*, owner_user_id, origin_session_id, agent_id)` | Graceful lukning: `closing` straks (afviser nye opgaver); `closed` naar eget run og | [src](../../../core/services/agent_contract_service.py#L802) |
+| function | `settle_closing` | `(agent_id, owner_user_id)` | `closing` -> `closed`, naar agentens eget assignment og alle boerns er terminale. | [src](../../../core/services/agent_contract_service.py#L825) |
+| function | `list_agents` | `(*, owner_user_id, origin_session_id=…, status=…, limit=…)` | Ejerens agenter (aldrig en andens): status, rolle, target, ubehandlede resultater. | [src](../../../core/services/agent_contract_service.py#L843) |
+| function | `wait_agents` | `(*, owner_user_id, origin_session_id, assignment_ids, condition=…, timeout_seconds=…, wake_if_run_ends=…, parent_run_id=…, include_output=…, output_offset=…)` | Vent paa assignments. `timeout_seconds` blokerer kortvarigt (max 120 s); er betingelsen | [src](../../../core/services/agent_contract_service.py#L872) |
+| function | `_attach_outputs` | `(view, owner_user_id, offset)` | Fuldt output (``final.txt``) for terminale assignments, via den ejer-kontrollerede | [src](../../../core/services/agent_contract_service.py#L922) |
+| function | `_surface_worktree_decisions` | `()` | Gør bevarede worktrees UDEN beslutning synlige som en post i indbakken. | [src](../../../core/services/agent_contract_service.py#L947) |
+| function | `supervise` | `()` | Supervisor-taek: udloeb approvals, genoptag parkerede agenter hvis approval er afgjort, overtag udloebne | [src](../../../core/services/agent_contract_service.py#L1012) |
+| function | `approval_view` | `(r)` | Det en klient/en model maa se: sikker visning + digest, ALDRIG de raa argumenter. | [src](../../../core/services/agent_contract_service.py#L1064) |
+| function | `list_approvals` | `(*, owner_user_id, status=…, origin_session_id=…)` | — | [src](../../../core/services/agent_contract_service.py#L1072) |
+| function | `decide_approval` | `(*, approval_id, decision, actor_user_id, actor_kind, digest, note=…, actor_session_id=…)` | Afgoer en approval (kun et menneske, jf. db_agent_approvals.decide) og genoptager straks det parkerede | [src](../../../core/services/agent_contract_service.py#L1082) |
+| function | `decide_approval_as_parent` | `(*, approval_id, decision, digest, note=…)` | Jarvis afgoer en af SINE EGNE agenters vaerktoejskald - uden et menneske imellem (14/10-2026). | [src](../../../core/services/agent_contract_service.py#L1119) |
+| function | `request_integration` | `(*, owner_user_id, origin_session_id, assignment_id)` | Jarvis beder om integration af et kodeassignments arbejde. Opretter KUN en approval - han kan ikke | [src](../../../core/services/agent_contract_service.py#L1147) |
 
 ## `core/services/agent_council.py`
 _Raad og review-kaede paa agentmotoren (agent-contract-v1 F5, spec 5.1 / 7.1 / 11)._
@@ -761,19 +773,4 @@ _Modelvalg for agenter: premium-agentpulje -> ejerafhaengig fallback (agent-cont
 | function | `_estimate_cost` | `(provider, model, budget_tokens)` | — | [src](../../../core/services/agent_model_policy.py#L202) |
 | function | `_cli_model_for` | `(provider, role, requested)` | Rollens model — men KUN naar intet valg er taget. | [src](../../../core/services/agent_model_policy.py#L248) |
 | function | `decide_route` | `(*, owner_user_id, requested_model=…, hard=…, role=…, needs_tools=…, min_tokens=…, budget_tokens=…, exclude=…)` | Faststil ruten FOER agenten oprettes. Rejser ``ModelUnavailable`` hvis ingen rute er tilladt. | [src](../../../core/services/agent_model_policy.py#L267) |
-
-## `core/services/agent_model_router.py`
-_Modelkald for en agent: genvalidering ved kaldet og failover i kandidatkaeden (agent-contract-v1 D)._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| class | `ModelCallFailed` | `` | Modelkaldet svigtede (provider, kredit, circuit breaker). Bruges af strict-stien. | [src](../../../core/services/agent_model_router.py#L28) |
-| method | `ModelCallFailed.__init__` | `(self, detail, *, provider=…, model=…)` | — | [src](../../../core/services/agent_model_router.py#L33) |
-| function | `bound_owner` | `(agent_id)` | Agentens autentificerede ejer, eller '' for en legacy-agent. | [src](../../../core/services/agent_model_router.py#L38) |
-| function | `_chain` | `(agent_id)` | — | [src](../../../core/services/agent_model_router.py#L46) |
-| function | `_effectful` | `(agent)` | — | [src](../../../core/services/agent_model_router.py#L55) |
-| function | `_current_run` | `(latest, run_id)` | Det forsoeg der koerer nu: kalderens run (foelg failover-kaeden), ellers assignmentets seneste run. | [src](../../../core/services/agent_model_router.py#L59) |
-| function | `_switch` | `(agent_id, latest, cand, why, run_id=…, chain=…)` | Failover som NYT synligt runforsoeg (G, spec 7.1): det svigtede forsoeg faar sin egen fejlpost, et nyt | [src](../../../core/services/agent_model_router.py#L69) |
-| function | `call_agent_model` | `(*, agent, tools_executed=…, facade=…, run_id=…, **execute_kwargs)` | Kald agentens model. ``execute_kwargs`` er argumenterne til ``execute_with_role_or_fallback``. | [src](../../../core/services/agent_model_router.py#L106) |
-| function | `_facade` | `()` | — | [src](../../../core/services/agent_model_router.py#L165) |
 

@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 11324/20525 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 11330/20534 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -27,8 +27,8 @@ Generated from source. 11324/20525 functions/methods documented (55%). The list 
 | `core.identity` | 85 | 175 | 48% |
 | `core.memory` | 55 | 142 | 38% |
 | `core.plugins` | 6 | 9 | 66% |
-| `core.runtime` | 956 | 1688 | 56% |
-| `core.services` | 7638 | 13985 | 54% |
+| `core.runtime` | 959 | 1691 | 56% |
+| `core.services` | 7641 | 13991 | 54% |
 | `core.services.decision_triggers` | 3 | 6 | 50% |
 | `core.services.nexus_events` | 43 | 88 | 48% |
 | `core.services.prompt_sections` | 156 | 241 | 64% |
@@ -457,9 +457,9 @@ Generated from source. 11324/20525 functions/methods documented (55%). The list 
 - `core/runtime/db_agent_mandate.py` :: `side_effect_exceeds` (L134)
 - `core/runtime/db_agent_memory.py` :: `ensure_memory_tables` (L39)
 - `core/runtime/db_agent_outcome_unknown.py` :: `ensure_outcome_unknown_columns` (L34)
-- `core/runtime/db_agent_route.py` :: `attempts_for_assignment` (L80)
-- `core/runtime/db_agent_route.py` :: `ensure_route_tables` (L25)
-- `core/runtime/db_agent_route.py` :: `record_decision` (L47)
+- `core/runtime/db_agent_route.py` :: `attempts_for_assignment` (L83)
+- `core/runtime/db_agent_route.py` :: `ensure_route_tables` (L28)
+- `core/runtime/db_agent_route.py` :: `record_decision` (L50)
 - `core/runtime/db_agent_wait.py` :: `ensure_wait_tables` (L30)
 - `core/runtime/db_agent_wait.py` :: `get_contract` (L151)
 - `core/runtime/db_approval_bridge.py` :: `state` (L381)
@@ -786,13 +786,13 @@ Generated from source. 11324/20525 functions/methods documented (55%). The list 
 - `core/services/agent_bridge.py` :: `idempotency_class` (L64)
 - `core/services/agent_bridge.py` :: `run_is_halted` (L351)
 - `core/services/agent_cli_agy.py` :: `bwrap_executable` (L72)
-- `core/services/agent_cli_backend.py` :: `is_cli_provider` (L331)
-- `core/services/agent_cli_backend.py` :: `resolve_executable` (L361)
+- `core/services/agent_cli_backend.py` :: `is_cli_provider` (L336)
+- `core/services/agent_cli_backend.py` :: `resolve_executable` (L366)
 - `core/services/agent_contract_bridge.py` :: `resolve_owner_and_session` (L18)
 - `core/services/agent_contract_projection.py` :: `close` (L621)
 - `core/services/agent_contract_projection.py` :: `followup` (L596)
 - `core/services/agent_contract_projection.py` :: `mark_read` (L512)
-- `core/services/agent_contract_service.py` :: `list_approvals` (L991)
+- `core/services/agent_contract_service.py` :: `list_approvals` (L1072)
 - `core/services/agent_integration_policy.py` :: `capability` (L55)
 - `core/services/agent_loop_core.py` :: `LoopIO.after_round` (L790)
 - `core/services/agent_loop_core.py` :: `LoopIO.after_tool` (L788)
@@ -1521,8 +1521,8 @@ Generated from source. 11324/20525 functions/methods documented (55%). The list 
 - `core/services/meaning_significance_signal_tracking.py` :: `track_runtime_meaning_significance_signals_for_visible_turn` (L39)
 - `core/services/media_artifact.py` :: `generated_dir` (L53)
 - `core/services/media_artifact.py` :: `safe_filename` (L58)
-- `core/services/media_artifact.py` :: `visibility_warning` (L439)
-- `core/services/media_artifact.py` :: `write_sidecar` (L298)
+- `core/services/media_artifact.py` :: `visibility_warning` (L438)
+- `core/services/media_artifact.py` :: `write_sidecar` (L297)
 - `core/services/media_observation.py` :: `build_media_observation_surface` (L590)
 - `core/services/memory_breathing.py` :: `build_memory_breathing_surface` (L114)
 - `core/services/memory_decay_daemon.py` :: `build_memory_decay_surface` (L146)

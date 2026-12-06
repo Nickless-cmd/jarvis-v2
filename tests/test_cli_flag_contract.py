@@ -55,11 +55,18 @@ def _flag_i(argv: list[str]) -> set[str]:
     return {a for a in argv if _LANGT_FLAG.match(a)}
 
 
-def _hjaelp(executable: str, underkommando: str | None = None) -> str:
-    """Binærens egen ``--help`` — den autoritative flag-liste."""
+def _hjaelp(executable: str, underkommando: list[str] | None = None) -> str:
+    """Binærens egen ``--help`` — den autoritative flag-liste.
+
+    ``underkommando`` er en liste fordi en CLI kan have to niveauer:
+    ``codex exec --help`` og ``codex exec resume --help`` har FORSKELLIGE
+    flag-sæt. Blev resume-formen valideret mod ``exec``-hjælpen, ville et flag
+    der kun findes på det ene niveau gå fri — målt 6/12-2026, hvor ``--color``
+    blev sendt til ``resume`` som ikke kender det.
+    """
     if shutil.which(executable) is None:
         pytest.skip(f"{executable} er ikke installeret her")
-    argv = [executable] + ([underkommando] if underkommando else []) + ["--help"]
+    argv = [executable] + list(underkommando or []) + ["--help"]
     try:
         ud = subprocess.run(argv, capture_output=True, text=True, timeout=45)
     except (OSError, subprocess.TimeoutExpired) as exc:  # pragma: no cover - miljøafhængigt
@@ -70,23 +77,30 @@ def _hjaelp(executable: str, underkommando: str | None = None) -> str:
     return tekst
 
 
-def _manglende(executable: str, argv: list[str], underkommando: str | None = None) -> list[str]:
+def _manglende(executable: str, argv: list[str], underkommando: list[str] | None = None) -> list[str]:
     tekst = _hjaelp(executable, underkommando)
     return sorted(f for f in _flag_i(argv) if f not in tekst)
 
 
 @pytest.mark.parametrize("policy", ["worktree-write", "read-only-runtime"])
-def test_codex_flag_findes_i_binaeren(policy, tmp_path):
+@pytest.mark.parametrize("resume_id", ["", "th_abc"], ids=["foerste-koersel", "genoptaget"])
+def test_codex_flag_findes_i_binaeren(policy, resume_id, tmp_path):
     """Hvert ``--flag`` vi sender til ``codex exec`` skal findes i dens help.
 
     Målt 6/12-2026 mod codex-cli 0.166.0: ``--ephemeral``, ``--color``,
     ``--sandbox``, ``--json``, ``--output-last-message`` og ``--model`` findes
-    alle. Testen fejler den dag et af dem forsvinder.
+    alle på ``exec``-niveau. Testen fejler den dag et af dem forsvinder.
+
+    ``resume`` er en SUBKOMMANDO med sit EGET flag-sæt, og den valideres derfor
+    mod sin egen ``--help``. Uden den gren gik ``--color`` fri her: flaget
+    findes på ``exec`` men ikke på ``exec resume``, og den genoptagne rute
+    fejlede først i drift med ``unexpected argument '--color'`` (målt 6/12-2026).
     """
     cmd = _command("codex-cli", "codex", "gpt-5.4", str(tmp_path), "gør det",
-                   policy=policy, output_path=str(tmp_path / "out"))
-    mangler = _manglende("codex", cmd, underkommando="exec")
-    assert mangler == [], f"codex exec kender ikke: {mangler}"
+                   policy=policy, output_path=str(tmp_path / "out"), resume_id=resume_id)
+    under = ["exec", "resume"] if resume_id else ["exec"]
+    mangler = _manglende("codex", cmd, underkommando=under)
+    assert mangler == [], f"codex {' '.join(under)} kender ikke: {mangler}"
 
 
 @pytest.mark.parametrize("policy", ["worktree-write", "read-only-runtime"])

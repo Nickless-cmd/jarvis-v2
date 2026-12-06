@@ -2,6 +2,21 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `core/services/agent_model_router.py`
+_Modelkald for en agent: genvalidering ved kaldet og failover i kandidatkaeden (agent-contract-v1 D)._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| class | `ModelCallFailed` | `` | Modelkaldet svigtede (provider, kredit, circuit breaker). Bruges af strict-stien. | [src](../../../core/services/agent_model_router.py#L28) |
+| method | `ModelCallFailed.__init__` | `(self, detail, *, provider=…, model=…)` | — | [src](../../../core/services/agent_model_router.py#L33) |
+| function | `bound_owner` | `(agent_id)` | Agentens autentificerede ejer, eller '' for en legacy-agent. | [src](../../../core/services/agent_model_router.py#L38) |
+| function | `_chain` | `(agent_id)` | — | [src](../../../core/services/agent_model_router.py#L46) |
+| function | `_effectful` | `(agent)` | — | [src](../../../core/services/agent_model_router.py#L55) |
+| function | `_current_run` | `(latest, run_id)` | Det forsoeg der koerer nu: kalderens run (foelg failover-kaeden), ellers assignmentets seneste run. | [src](../../../core/services/agent_model_router.py#L59) |
+| function | `_switch` | `(agent_id, latest, cand, why, run_id=…, chain=…)` | Failover som NYT synligt runforsoeg (G, spec 7.1): det svigtede forsoeg faar sin egen fejlpost, et nyt | [src](../../../core/services/agent_model_router.py#L69) |
+| function | `call_agent_model` | `(*, agent, tools_executed=…, facade=…, run_id=…, **execute_kwargs)` | Kald agentens model. ``execute_kwargs`` er argumenterne til ``execute_with_role_or_fallback``. | [src](../../../core/services/agent_model_router.py#L106) |
+| function | `_facade` | `()` | — | [src](../../../core/services/agent_model_router.py#L165) |
+
 ## `core/services/agent_observation_compressor.py`
 _Agent observation compressor — Mastra-style intra-session compression._
 
@@ -672,13 +687,4 @@ _A conservative veto for answer markers attached to work announcements._
 | method | `AnswerDeclarationStream.feed` | `(self, text)` | Pass ordinary text through; inspect only the opening after a marker. | [src](../../../core/services/answer_declaration.py#L78) |
 | method | `AnswerDeclarationStream.flush` | `(self)` | Release an incomplete candidate at a round or stream boundary. | [src](../../../core/services/answer_declaration.py#L82) |
 | method | `AnswerDeclarationStream.reset_round` | `(self)` | Reset lexical line/fence state, retaining the accepted turn boundary. | [src](../../../core/services/answer_declaration.py#L86) |
-
-## `core/services/anthropic_identity.py`
-_Build Jarvis identity prefix from a workspace directory._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_signature` | `(workspace_dir)` | — | [src](../../../core/services/anthropic_identity.py#L20) |
-| function | `build_identity_prefix` | `(workspace_dir)` | Return concatenated identity files for this workspace, or empty string. | [src](../../../core/services/anthropic_identity.py#L32) |
-| function | `invalidate_cache` | `()` | — | [src](../../../core/services/anthropic_identity.py#L62) |
 

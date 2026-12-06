@@ -608,7 +608,14 @@ def _command(provider: str, executable: str, model: str, root: str, prompt: str,
             # `--ephemeral` udelades med vilje: en flygtig session kan ikke
             # genoptages igen, så flaget ville gøre præcis dette kald til det
             # sidste der kunne fortsættes.
-            cmd = [executable, "exec", "resume", resumed, "--color", "never",
+            #
+            # `--color` er IKKE med her, selv om den første kørsel har den:
+            # subkommandoen har sit eget flag-sæt og kender den ikke. Målt
+            # 6/12-2026 mod codex-cli 0.166.0 — kaldet døde med «unexpected
+            # argument '--color' found», exit 2, og det så ud som en agent-fejl.
+            # Flag-kontrakten validerede kun `exec`-niveauet, så den var grøn
+            # mens ruten var ubrugelig; den validerer nu begge niveauer.
+            cmd = [executable, "exec", "resume", resumed,
                    "-c", f'sandbox_mode="{("workspace-write" if writes else "read-only")}"',
                    "--json", "--output-last-message", output_path]
             if writes:

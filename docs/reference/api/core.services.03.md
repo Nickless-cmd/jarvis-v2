@@ -2,6 +2,15 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `core/services/anthropic_identity.py`
+_Build Jarvis identity prefix from a workspace directory._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_signature` | `(workspace_dir)` | — | [src](../../../core/services/anthropic_identity.py#L20) |
+| function | `build_identity_prefix` | `(workspace_dir)` | Return concatenated identity files for this workspace, or empty string. | [src](../../../core/services/anthropic_identity.py#L32) |
+| function | `invalidate_cache` | `()` | — | [src](../../../core/services/anthropic_identity.py#L62) |
+
 ## `core/services/anthropic_sse_emitter.py`
 _Anthropic Messages API SSE state machine._
 
@@ -604,21 +613,4 @@ _Autonome sessioner — rotér pr. oprindelse+dag, og gør historien synlig._
 | function | `is_system_session` | `(session_id)` | Er sessionen en system-silo frem for et sted Bjørn kan være? | [src](../../../core/services/autonomous_sessions.py#L84) |
 | function | `_origin_of_session` | `(session_id)` | Udled oprindelse fra et ``auto-{origin}-{dato}``-id. | [src](../../../core/services/autonomous_sessions.py#L97) |
 | function | `build_autonomous_history_surface` | `(*, days=…, per_origin_limit=…)` | Projicér den autonome historie for owner-visning (§24.4-sikker). | [src](../../../core/services/autonomous_sessions.py#L107) |
-
-## `core/services/autonomous_side_task_dispatcher.py`
-_Lease and dispatch one explicitly autonomous side task while Jarvis is idle._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_daily_budget_allows` | `()` | At most two idle side-task starts per local runtime day; fail closed. | [src](../../../core/services/autonomous_side_task_dispatcher.py#L16) |
-| function | `_note_daily_start` | `(task_id)` | — | [src](../../../core/services/autonomous_side_task_dispatcher.py#L30) |
-| function | `_idle_long_enough` | `()` | Fail closed when recent human activity cannot be measured. | [src](../../../core/services/autonomous_side_task_dispatcher.py#L43) |
-| function | `_something_running` | `()` | — | [src](../../../core/services/autonomous_side_task_dispatcher.py#L54) |
-| function | `_target_session` | `()` | — | [src](../../../core/services/autonomous_side_task_dispatcher.py#L63) |
-| function | `_baggrundssilo` | `(task)` | Hvor en side-opgave kører når den ikke må køre i en samtale. | [src](../../../core/services/autonomous_side_task_dispatcher.py#L78) |
-| function | `_session_for_task` | `(task)` | Hvilken SAMTALE hører denne opgave til? | [src](../../../core/services/autonomous_side_task_dispatcher.py#L96) |
-| function | `_start` | `(text, *, session_id, origin, task_id, max_tool_calls, max_seconds, started_callback=…, completion_callback=…)` | — | [src](../../../core/services/autonomous_side_task_dispatcher.py#L188) |
-| function | `_directive` | `(task)` | — | [src](../../../core/services/autonomous_side_task_dispatcher.py#L209) |
-| function | `_report_exhausted` | `()` | — | [src](../../../core/services/autonomous_side_task_dispatcher.py#L229) |
-| function | `dispatch_one` | `()` | Start at most one task.  Every uncertain precondition means no start. | [src](../../../core/services/autonomous_side_task_dispatcher.py#L250) |
 

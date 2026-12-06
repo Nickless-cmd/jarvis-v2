@@ -2,6 +2,23 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `core/services/autonomous_side_task_dispatcher.py`
+_Lease and dispatch one explicitly autonomous side task while Jarvis is idle._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_daily_budget_allows` | `()` | At most two idle side-task starts per local runtime day; fail closed. | [src](../../../core/services/autonomous_side_task_dispatcher.py#L16) |
+| function | `_note_daily_start` | `(task_id)` | — | [src](../../../core/services/autonomous_side_task_dispatcher.py#L30) |
+| function | `_idle_long_enough` | `()` | Fail closed when recent human activity cannot be measured. | [src](../../../core/services/autonomous_side_task_dispatcher.py#L43) |
+| function | `_something_running` | `()` | — | [src](../../../core/services/autonomous_side_task_dispatcher.py#L54) |
+| function | `_target_session` | `()` | — | [src](../../../core/services/autonomous_side_task_dispatcher.py#L63) |
+| function | `_baggrundssilo` | `(task)` | Hvor en side-opgave kører når den ikke må køre i en samtale. | [src](../../../core/services/autonomous_side_task_dispatcher.py#L78) |
+| function | `_session_for_task` | `(task)` | Hvilken SAMTALE hører denne opgave til? | [src](../../../core/services/autonomous_side_task_dispatcher.py#L96) |
+| function | `_start` | `(text, *, session_id, origin, task_id, max_tool_calls, max_seconds, started_callback=…, completion_callback=…)` | — | [src](../../../core/services/autonomous_side_task_dispatcher.py#L188) |
+| function | `_directive` | `(task)` | — | [src](../../../core/services/autonomous_side_task_dispatcher.py#L209) |
+| function | `_report_exhausted` | `()` | — | [src](../../../core/services/autonomous_side_task_dispatcher.py#L229) |
+| function | `dispatch_one` | `()` | Start at most one task.  Every uncertain precondition means no start. | [src](../../../core/services/autonomous_side_task_dispatcher.py#L250) |
+
 ## `core/services/autonomous_stream_run.py`
 _PENSIONERET — den autonome startvej er `visible_autonomous_run.start_autonomous_run`._
 
@@ -569,13 +586,4 @@ _Calm Anchor — baseline reference state Jarvis can return to._
 | function | `_surface_summary` | `(state)` | — | [src](../../../core/services/calm_anchor.py#L228) |
 | function | `build_calm_anchor_prompt_section` | `()` | Surfaces a grounding line when distance is significant. | [src](../../../core/services/calm_anchor.py#L241) |
 | function | `reset_calm_anchor` | `()` | Reset state (for testing). | [src](../../../core/services/calm_anchor.py#L261) |
-
-## `core/services/candidate_hygiene.py`
-_Hygiejne for runtime-contract-kandidater — stabil nøgle + flygtigheds-filter._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `candidate_domain_tokens` | `(value)` | Split en fri-tekst-streng i rene tokens (lowercase, alfanumerisk). | [src](../../../core/services/candidate_hygiene.py#L62) |
-| function | `normalize_candidate_domain` | `(value, *, max_tokens=…)` | Fold et fri-tekst-domæne til en ren, stabil nøgle-del. | [src](../../../core/services/candidate_hygiene.py#L67) |
-| function | `is_transient_line` | `(value)` | True når en linje beskriver en flygtig hændelse frem for varig viden. | [src](../../../core/services/candidate_hygiene.py#L139) |
 

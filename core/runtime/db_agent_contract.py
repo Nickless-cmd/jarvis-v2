@@ -457,6 +457,21 @@ def commit_terminal_outcome(
         route = _last_route(conn, assignment_id)
         if route:
             payload["route"] = route
+        # Leverance-dommen bor paa det afsluttende run (sat af run_task_cli). Udfaldet
+        # skal baere den, ellers kan en not_solved-leverance staa som `completed` uden
+        # at dommen er synlig der hvor udfaldet laeses. KUN felter dommeren faktisk har
+        # sat tages med: et run uden dom giver ingen noegler, og en ulaeselig raekke
+        # eller JSON aendrer aldrig udfaldet.
+        try:
+            _r = conn.execute("SELECT output_payload_json FROM agent_runs WHERE run_id=?",
+                              (last,)).fetchone() if last else None
+            _out = json.loads(_r["output_payload_json"] or "{}") if _r else {}
+            if isinstance(_out, dict):
+                for _k in ("delivery_verdict", "delivery_action", "delivery_reason"):
+                    if _out.get(_k):
+                        payload[_k] = _out[_k]
+        except Exception:
+            logger.debug("leverance-dom kunne ikke laeses for %s", last, exc_info=True)
         conn.execute(
             "UPDATE agent_assignments SET status=?, outcome_json=?, terminal_at=?, "
             "updated_at=? WHERE assignment_id=?",

@@ -840,7 +840,6 @@ def run_task_cli(*, agent: dict[str, Any], prompt: str, run_id: str,
     os.close(fd)
     cmd = _command(provider, executable, model, root, _prompt(prompt, writes=writes),
                    policy=policy, output_path=output_path)
-    started = time.monotonic()
     # (24/11-2026) `stdin=DEVNULL` er ikke kosmetik. Uden den arver CLI'en
     # runtime-processens stdin, som ikke er en TTY. `codex exec` læser da
     # videre fra stdin og hænger til tidsloftet — målt: 25 s hæng og
@@ -855,26 +854,48 @@ def run_task_cli(*, agent: dict[str, Any], prompt: str, run_id: str,
     )
     stdout = stderr = ""
     try:
-        while True:
-            try:
-                stdout, stderr = proc.communicate(timeout=1.0)
-                break
-            except subprocess.TimeoutExpired:
-                if _cancelled(str(agent.get("agent_id") or "")):
-                    _stop(proc)
-                    proc.wait(timeout=10)
-                    raise CliBackendError("Task blev afbrudt")
-                if time.monotonic() - started >= timeout_s:
-                    _stop(proc)
-                    proc.wait(timeout=10)
-                    raise CliBackendError(f"{provider} overskred tidsloftet")
+        # (6/12-2026) Her stod en ``communicate()``-løkke. Den frigør først
+        # stdout når processen er død, så en session-identitet der ankom i
+        # strømmens anden linje kunne først læses bagefter — og netop i den
+        # afbrydelse hvor recovery har brug for den, var den tabt. Strømmen
+        # læser nu linje for linje, kalder ``_gem_session`` med det samme og
+        # læser stderr i sin egen tråd, så et fyldt rør ikke kan låse.
+        from core.services.agentic_checkpoints import bind_cli_session
+        from core.services.cli_stream import session_id_from_line, stream_process
+
+        def _gem_session(linje: str) -> None:
+            fundet = session_id_from_line(provider, linje)
+            if not fundet:
+                return
+            # Persistér i det øjeblik linjen er læst. Bindes identiteten først
+            # når opgaven er slut, findes den ikke når processen dør undervejs.
+            bind_cli_session(run_id, provider=provider, session_id=fundet, root=root)
+
+        strøm = stream_process(
+            proc,
+            provider=provider,
+            on_line=_gem_session,
+            timeout_s=timeout_s,
+            cancelled=lambda: _cancelled(str(agent.get("agent_id") or "")),
+        )
+        stdout, stderr = str(strøm["stdout"]), str(strøm["stderr"])
+        if strøm["cancelled"]:
+            _stop(proc)
+            proc.wait(timeout=10)
+            raise CliBackendError("Task blev afbrudt")
+        if strøm["timed_out"]:
+            _stop(proc)
+            proc.wait(timeout=10)
+            raise CliBackendError(f"{provider} overskred tidsloftet")
         if proc.returncode != 0:
             raise _cli_failure(provider, proc.returncode, stdout, stderr)
         # (6/12-2026) Hver rute bærer sin EGEN native session-identitet ud, så
         # et afbrudt run kan genoptages i stedet for at starte forfra. Kilden er
         # forskellig pr. CLI (Codex: thread.started.thread_id, Claude:
         # session_id, AGY: init.conversation_id) og læses derfor i hver gren.
-        session_id = ""
+        # Streamen fandt den allerede i den linje der bar den, og den er
+        # udgangspunktet her; grenene nedenfor må gerne bekræfte den.
+        session_id = str(strøm.get("session_id") or "")
         if provider == "claude-cli":
             parsed = _claude_parse(stdout)
             text = parsed["text"]

@@ -249,6 +249,14 @@ _Clarification classifier — score user-message ambiguity._
 | function | `build_clarification_classifier_surface` | `()` | Mission Control surface — does not call the classifier (would need a | [src](../../../core/services/clarification_classifier.py#L116) |
 | function | `_emit_classifier_event` | `(verdict, score)` | — | [src](../../../core/services/clarification_classifier.py#L128) |
 
+## `core/services/cli_stream.py`
+_Fælles proces-stream for CLI-ruterne — linjer mens de ankommer, ikke bagefter._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `session_id_from_line` | `(provider, line)` | Native session-identitet fra ÉN linje af CLI'ens strøm, eller ``""``. | [src](../../../core/services/cli_stream.py#L35) |
+| function | `stream_process` | `(proc, *, provider=…, on_line=…, timeout_s=…, cancelled=…, poll_s=…)` | Læs ``proc`` linje for linje og returnér hele dens output. | [src](../../../core/services/cli_stream.py#L76) |
+
 ## `core/services/close_derive.py`
 _Udled en normaliseret lukke-grund for en kørsel._
 
@@ -751,16 +759,4 @@ _Concept baseline tracker — Layer 3 of emotion concepts integration._
 | function | `_propose_identity_update` | `(signal)` | Forward a drift signal to identity_drift_proposer. | [src](../../../core/services/concept_baseline_tracker.py#L210) |
 | function | `evaluate_baseline_drift` | `()` | Daily: compute stats, write MD, propose drift updates if stable. | [src](../../../core/services/concept_baseline_tracker.py#L242) |
 | function | `build_concept_baseline_surface` | `()` | Read-only: return current state for Mission Control consumption. | [src](../../../core/services/concept_baseline_tracker.py#L300) |
-
-## `core/services/config_drift.py`
-_Config-drift-nerve (§7) — fang når DEKLARERET config og RUNTIME-virkelighed er ude af sync._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_runtime_ports` | `()` | Service-ejede kandidater fra den etablerede runtime-port-resolver. | [src](../../../core/services/config_drift.py#L21) |
-| function | `_declared_port` | `()` | Læs den DEKLAREREDE port DIREKTE fra runtime.json på disk — IKKE in-memory settings. | [src](../../../core/services/config_drift.py#L31) |
-| function | `_api_responds` | `(port)` | True hvis NOGET svarer HTTP på 127.0.0.1:port (selv 4xx/5xx = porten lytter). | [src](../../../core/services/config_drift.py#L54) |
-| function | `check_port_drift` | `()` | Probe deklareret port + runtime-alternativer. drift=True hvis runtime svarer på en | [src](../../../core/services/config_drift.py#L70) |
-| function | `observe_config_drift` | `()` | Kør drift-check → observe til Centralen + flag incident hvis drift. Kadence-kaldt. | [src](../../../core/services/config_drift.py#L114) |
-| function | `build_config_drift_surface` | `()` | MC-surface — read-only config-drift-projektion. | [src](../../../core/services/config_drift.py#L161) |
 

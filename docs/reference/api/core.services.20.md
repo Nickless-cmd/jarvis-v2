@@ -2,6 +2,26 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `core/services/multi_signal_retrieval.py`
+_Multi-signal retrieval — BM25 keyword scoring + entity fusion._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `tokenize` | `(text)` | Lowercase alphanumeric tokens. | [src](../../../core/services/multi_signal_retrieval.py#L41) |
+| class | `BM25Index` | `` | Pure-Python BM25 (Okapi) index. | [src](../../../core/services/multi_signal_retrieval.py#L50) |
+| method | `BM25Index.__init__` | `(self, k1=…, b=…)` | — | [src](../../../core/services/multi_signal_retrieval.py#L59) |
+| method | `BM25Index.build` | `(self, documents)` | Build the BM25 index from a list of document texts. | [src](../../../core/services/multi_signal_retrieval.py#L70) |
+| method | `BM25Index.score` | `(self, query, doc_idx)` | BM25 score for a query against a specific document. | [src](../../../core/services/multi_signal_retrieval.py#L97) |
+| method | `BM25Index.search` | `(self, query, top_k=…)` | Return (doc_idx, score) pairs for top-k documents, highest first. | [src](../../../core/services/multi_signal_retrieval.py#L140) |
+| method | `BM25Index.built` | `(self)` | — | [src](../../../core/services/multi_signal_retrieval.py#L161) |
+| method | `BM25Index.n_docs` | `(self)` | — | [src](../../../core/services/multi_signal_retrieval.py#L165) |
+| method | `BM25Index.__repr__` | `(self)` | — | [src](../../../core/services/multi_signal_retrieval.py#L168) |
+| function | `extract_entities` | `(text)` | Extract named entities from text using pattern heuristics. | [src](../../../core/services/multi_signal_retrieval.py#L183) |
+| function | `entity_boost_score` | `(query, document_text, base_score=…, boost_factor=…, max_boost=…)` | Compute entity-aware boost for a query-document pair. | [src](../../../core/services/multi_signal_retrieval.py#L225) |
+| function | `entity_overlap_score` | `(query, document_text)` | Pure entity overlap score (0.0–1.0) without a base score. | [src](../../../core/services/multi_signal_retrieval.py#L265) |
+| function | `fuse_signals` | `(embedding_score=…, bm25_score=…, entity_overlap=…, recency_score=…, importance=…, recall_freq=…, weights=…)` | Fuse multiple retrieval signals into a single composite score. | [src](../../../core/services/multi_signal_retrieval.py#L301) |
+| function | `score_record` | `(query, record_text, embedding_score=…, bm25_index=…, record_idx=…, recency_score=…, importance=…, recall_freq=…)` | Score a single record using all available signals. | [src](../../../core/services/multi_signal_retrieval.py#L348) |
+
 ## `core/services/my_projects.py`
 _My Projects — auto-start + watchdog for Jarvis' own background processes._
 
@@ -839,19 +859,4 @@ _History/restore, chunked uploads, sandbox input staging, and backup/recovery fo
 | function | `verify_integrity_and_recover` | `(root=…)` | Clean stale ``.tmp`` crash debris and verify SHA-256 of every referenced blob. | [src](../../../core/services/nexus_shared_transfer.py#L461) |
 | function | `backup_archive` | `(backup_path, *, root=…)` | Create a verified, atomic 0600 tar.gz snapshot of the shared workspace archive. | [src](../../../core/services/nexus_shared_transfer.py#L509) |
 | function | `restore_archive` | `(backup_path, *, target_root)` | Safely restore a backup archive into ``target_root`` and verify all checksums. | [src](../../../core/services/nexus_shared_transfer.py#L560) |
-
-## `core/services/nexus_task_comment_store.py`
-_Persistent comment store for Nexus side tasks (table `nexus_task_comments`)._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| class | `CommentStoreError` | `` | Invalid input. Raised before anything is written. | [src](../../../core/services/nexus_task_comment_store.py#L55) |
-| function | `_now` | `()` | — | [src](../../../core/services/nexus_task_comment_store.py#L59) |
-| function | `_ensure` | `(conn)` | — | [src](../../../core/services/nexus_task_comment_store.py#L63) |
-| function | `_row` | `(row)` | — | [src](../../../core/services/nexus_task_comment_store.py#L85) |
-| function | `_clean_evidence` | `(refs)` | — | [src](../../../core/services/nexus_task_comment_store.py#L94) |
-| function | `add_comment` | `(*, side_task_id, principal_id, body, kind=…, evidence_refs=…, reply_to=…, idempotency_key=…)` | Write one comment. Returns the row, with ``deduplicated`` on a retry. | [src](../../../core/services/nexus_task_comment_store.py#L114) |
-| function | `get_comment` | `(principal_id, comment_id)` | One comment, only if it belongs to ``principal_id``. Foreign = unknown. | [src](../../../core/services/nexus_task_comment_store.py#L183) |
-| function | `list_comments` | `(side_task_id, *, limit=…)` | Every comment on one task, oldest first. | [src](../../../core/services/nexus_task_comment_store.py#L197) |
-| function | `count_comments` | `(side_task_id)` | How many comments a task carries — used for the list projection. | [src](../../../core/services/nexus_task_comment_store.py#L217) |
 

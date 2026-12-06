@@ -146,6 +146,11 @@
       "beskrivelse": "CI-status paa main — set, ikke gaettet. Grundlinje + sete koersler + throttle.",
       "registreret": "2026-10-03"
     },
+    "cli_session_bindings": {
+      "ejer": "core/services/agentic_checkpoints.py",
+      "beskrivelse": "CLI-ruternes native session-identitet pr. run, bundet MENS runnet koerer saa et afbrudt run kan genoptages.",
+      "registreret": "2026-12-06"
+    },
     "computer_use_policy": {
       "ejer": "core/services/computer_use_policy.py",
       "beskrivelse": "Computer-use-politik (§4.7) — per-bruger on/off for operator/computer-tools.",

@@ -1,6 +1,6 @@
 # Codebase API reference
 
-Generated per-package reference for `core/`+`apps/`+`scripts/`. 20481 functions/methods, 55% with docstrings. Undocumented public functions: see [`DOCSTRING_COVERAGE.md`](../DOCSTRING_COVERAGE.md).
+Generated per-package reference for `core/`+`apps/`+`scripts/`. 20486 functions/methods, 55% with docstrings. Undocumented public functions: see [`DOCSTRING_COVERAGE.md`](../DOCSTRING_COVERAGE.md).
 
 **Convention (code ↔ doc):** a module `<pkg>/<mod>.py` is documented on the page for its package (`docs/reference/api/<dotted pkg>[.chunk].md`), section `## \`<pkg>/<mod>.py\``. Each entry links back to the source at `file#Lline`.
 
@@ -43,32 +43,32 @@ Generated per-package reference for `core/`+`apps/`+`scripts/`. 20481 functions/
 - [`core.services.06`](core.services.06.md) — `central_error_envelope` … `central_oneiric_loop`
 - [`core.services.07`](core.services.07.md) — `central_oneiric_sampler` … `central_todo`
 - [`core.services.08`](core.services.08.md) — `central_tone` … `cheap_provider_runtime_keys`
-- [`core.services.09`](core.services.09.md) — `cheap_provider_runtime_selection` … `config_drift`
-- [`core.services.10`](core.services.10.md) — `conflict_daemon` … `cross_session_threads`
-- [`core.services.11`](core.services.11.md) — `cross_signal_analysis` … `delegation_advisor`
-- [`core.services.12`](core.services.12.md) — `delete_policy` … `dream_hypothesis_judge`
-- [`core.services.13`](core.services.13.md) — `dream_hypothesis_signal_tracking` … `eventbus_central_bridge`
-- [`core.services.14`](core.services.14.md) — `events_retention` … `gate_commit`
-- [`core.services.15`](core.services.15.md) — `gate_enforcement` … `habits_pipeline`
-- [`core.services.16`](core.services.16.md) — `hallucination_guard` … `inbox_state`
-- [`core.services.17`](core.services.17.md) — `inbox_view` … `ledger_canary`
-- [`core.services.18`](core.services.18.md) — `ledger_recovery` … `memory_density`
-- [`core.services.19`](core.services.19.md) — `memory_emotional_context` … `multi_signal_retrieval`
-- [`core.services.20`](core.services.20.md) — `my_projects` … `nexus_task_comment_store`
-- [`core.services.21`](core.services.21.md) — `non_visible_fallback` … `paste_store`
-- [`core.services.22`](core.services.22.md) — `pattern_counterfactual_daemon` … `procedure_bank_pipeline`
-- [`core.services.23`](core.services.23.md) — `process_identity` … `provider_circuit_breaker`
-- [`core.services.24`](core.services.24.md) — `provider_error_guard` … `relation_map`
-- [`core.services.25`](core.services.25.md) — `relation_state_signal_tracking` … `routine_session`
-- [`core.services.26`](core.services.26.md) — `routine_types` … `scheduled_job_windows`
-- [`core.services.27`](core.services.27.md) — `scheduled_task_runner` … `selfhood_proposal_tracking`
-- [`core.services.28`](core.services.28.md) — `selvmodel` … `side_task_lifecycle`
-- [`core.services.29`](core.services.29.md) — `side_task_tools` … `stream_settlement`
-- [`core.services.30`](core.services.30.md) — `streaming_capability` … `tool_calling_evidence`
-- [`core.services.31`](core.services.31.md) — `tool_catalog` … `user_contradiction_tracker`
-- [`core.services.32`](core.services.32.md) — `user_emotional_resonance` … `visible_model_observe`
-- [`core.services.33`](core.services.33.md) — `visible_model_ollama` … `visible_svar_dublet_taeller`
-- [`core.services.34`](core.services.34.md) — `visible_synthesis_stream` … `world_model_signal_tracking`
+- [`core.services.09`](core.services.09.md) — `cheap_provider_runtime_selection` … `concept_baseline_tracker`
+- [`core.services.10`](core.services.10.md) — `config_drift` … `cross_session_gate`
+- [`core.services.11`](core.services.11.md) — `cross_session_threads` … `deepseek_modelnavne`
+- [`core.services.12`](core.services.12.md) — `delegation_advisor` … `dream_hypothesis_generator`
+- [`core.services.13`](core.services.13.md) — `dream_hypothesis_judge` … `event_trigger_shadow`
+- [`core.services.14`](core.services.14.md) — `eventbus_central_bridge` … `gate_auth`
+- [`core.services.15`](core.services.15.md) — `gate_commit` … `habit_tracker`
+- [`core.services.16`](core.services.16.md) — `habits_pipeline` … `inbox_prompt_section`
+- [`core.services.17`](core.services.17.md) — `inbox_state` … `learning_policy_engine`
+- [`core.services.18`](core.services.18.md) — `ledger_canary` … `memory_decay_daemon`
+- [`core.services.19`](core.services.19.md) — `memory_density` … `mortality_awareness`
+- [`core.services.20`](core.services.20.md) — `multi_signal_retrieval` … `nexus_shared_transfer`
+- [`core.services.21`](core.services.21.md) — `nexus_task_comment_store` … `past_context_router`
+- [`core.services.22`](core.services.22.md) — `paste_store` … `procedure_bank`
+- [`core.services.23`](core.services.23.md) — `procedure_bank_pipeline` … `provider_autodiscovery`
+- [`core.services.24`](core.services.24.md) — `provider_circuit_breaker` … `relation_dynamics`
+- [`core.services.25`](core.services.25.md) — `relation_map` … `routine_service`
+- [`core.services.26`](core.services.26.md) — `routine_session` … `scheduled_inbox`
+- [`core.services.27`](core.services.27.md) — `scheduled_job_windows` … `self_wakeup`
+- [`core.services.28`](core.services.28.md) — `selfhood_proposal_tracking` … `shutdown_window_daemon`
+- [`core.services.29`](core.services.29.md) — `side_task_lifecycle` … `stream_sentinel`
+- [`core.services.30`](core.services.30.md) — `stream_settlement` … `tool_call_outcome`
+- [`core.services.31`](core.services.31.md) — `tool_calling_evidence` … `user_activity`
+- [`core.services.32`](core.services.32.md) — `user_contradiction_tracker` … `visible_model_adapters`
+- [`core.services.33`](core.services.33.md) — `visible_model_observe` … `visible_stream_gate_wrapper`
+- [`core.services.34`](core.services.34.md) — `visible_svar_dublet_taeller` … `world_model_signal_tracking`
 - [`core.services.decision_triggers`](core.services.decision_triggers.md)
 - [`core.services.nexus_events`](core.services.nexus_events.md)
 - [`core.services.prompt_sections.01`](core.services.prompt_sections.01.md) — `__init__` … `transcript_sections`

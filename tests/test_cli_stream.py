@@ -1,0 +1,331 @@
+"""Den fælles CLI-stream: linjer mens de ankommer, og identitet gemt undervejs.
+
+Hvorfor filen findes
+--------------------
+Indtil 6/12-2026 læste ``run_task_cli`` sin subprocess med ``communicate()`` i en
+løkke. Den frigør først stdout når processen er død. Konsekvensen var ikke
+kosmetisk: session-identiteten var implementeret, men kunne ikke reddes i det
+øjeblik et run blev afbrudt — altså netop når recovery skulle bruge den.
+
+Testene her bevæger sig derfor på tre niveauer, og de bliver ikke blandet:
+
+1. **Formen** — hvilken linje bærer identiteten, pr. CLI.
+2. **Streamingen** — kommer linjen ud før røret lukkes.
+3. **Persistensen** — ligger bindingen der MENS processen stadig kører.
+
+Niveau 3 er det egentlige krav. En test der kun kigger på 1 eller 2 kan være grøn
+mens recovery stadig er umulig.
+"""
+from __future__ import annotations
+
+import json
+import os
+import threading
+import time
+
+import pytest
+
+from core.services import agentic_checkpoints as cp
+from core.services import cli_stream as cs
+
+
+# ── test-doubles: rør der kan holde igen ────────────────────────────────────
+
+
+class _Pipe:
+    """Et stdout/stderr-rør med et fast indhold, lukket ved EOF."""
+
+    def __init__(self, tekst: str = "") -> None:
+        self._linjer = tekst.splitlines(keepends=True)
+        self._i = 0
+
+    def readline(self) -> str:
+        if self._i >= len(self._linjer):
+            return ""
+        linje = self._linjer[self._i]
+        self._i += 1
+        return linje
+
+
+class _BlokerendePipe:
+    """Giver første linje straks, holder derefter røret åbent til ``slip``.
+
+    Det er denne der gør niveau 3 mål bart: så længe røret er åbent, kører
+    processen. Kan bindingen læses imens, blev den skrevet undervejs.
+    """
+
+    def __init__(self, første: str, slip: threading.Event, resten: str = "") -> None:
+        self._første = første
+        self._slip = slip
+        self._resten = resten.splitlines(keepends=True)
+        self._i = 0
+        self._sendt = False
+
+    def readline(self) -> str:
+        if not self._sendt:
+            self._sendt = True
+            return self._første
+        self._slip.wait(timeout=10)
+        if self._i < len(self._resten):
+            linje = self._resten[self._i]
+            self._i += 1
+            return linje
+        return ""
+
+
+class _FakeProc:
+    def __init__(self, stdout, stderr=None) -> None:
+        self.stdout = stdout
+        self.stderr = stderr if stderr is not None else _Pipe("")
+        self.pid = 4242
+        self.returncode = 0
+
+    def poll(self):
+        return self.returncode
+
+    def wait(self, timeout=None):
+        return self.returncode
+
+    def communicate(self, timeout=None):
+        return "", ""
+
+
+class _UdenRør:
+    """En proces-double uden ``stdout`` — falder tilbage til ``communicate``."""
+
+    pid = 1
+    returncode = 0
+
+    def communicate(self, timeout=None):
+        return "hele-blob'en", "fejl"
+
+    def poll(self):
+        return 0
+
+    def wait(self, timeout=None):
+        return 0
+
+
+@pytest.fixture(autouse=True)
+def _isoleret_state(tmp_path, monkeypatch):
+    """Bindingerne skrives til en midlertidig sti, ikke til den levende state."""
+    from core.runtime import state_store
+
+    monkeypatch.setattr(state_store, "_path", lambda name: tmp_path / f"{name}.json")
+    return tmp_path
+
+
+# ── niveau 1: formen ───────────────────────────────────────────────────────
+
+
+def test_codex_thread_id_laeses_fra_thread_started():
+    linje = json.dumps({"type": "thread.started", "thread_id": "th_abc"})
+    assert cs.session_id_from_line("codex-cli", linje) == "th_abc"
+
+
+def test_codex_pakkede_thread_form_laeses_ogsaa():
+    linje = json.dumps({"type": "thread.started", "thread": {"id": "th_pakket"}})
+    assert cs.session_id_from_line("codex-cli", linje) == "th_pakket"
+
+
+def test_claude_session_id_laeses_fra_init_og_result():
+    init = json.dumps({"type": "system", "subtype": "init", "session_id": "s-1"})
+    result = json.dumps({"type": "result", "session_id": "s-1", "result": "hej"})
+    assert cs.session_id_from_line("claude-cli", init) == "s-1"
+    assert cs.session_id_from_line("claude-cli", result) == "s-1"
+
+
+def test_agy_conversation_id_laeses_kun_fra_init():
+    init = json.dumps({"event": "init", "conversation_id": "c-9", "init": {}})
+    andet = json.dumps({"event": "step_update", "conversation_id": "c-9"})
+    assert cs.session_id_from_line("agy-cli", init) == "c-9"
+    assert cs.session_id_from_line("agy-cli", andet) == "", (
+        "kun init bærer identiteten — ellers ville hvert step se ud som en ny session"
+    )
+
+
+@pytest.mark.parametrize(
+    "linje",
+    ["", "ikke json", "[1,2,3]", json.dumps({"type": "item.completed"})],
+)
+def test_en_linje_uden_identitet_giver_tom_streng_aldrig_et_gaet(linje):
+    assert cs.session_id_from_line("codex-cli", linje) == ""
+
+
+def test_streamens_laeser_og_backendens_laeser_er_enige():
+    """To læsere af samme kontrakt må ikke divergere.
+
+    ``agent_cli_backend`` har sine egne læsere fra før streamen fandtes. Denne
+    vagt kræver at de svarer det samme på de linjer der bærer identiteten — en
+    divergens ville betyde at et run blev bundet til en anden session end den
+    adapteren rapporterer.
+    """
+    from core.services import agent_cli_backend as b
+
+    codex = json.dumps({"type": "thread.started", "thread_id": "th_same"})
+    assert b._codex_session_id(codex) == cs.session_id_from_line("codex-cli", codex)
+
+    claude = json.dumps({"type": "system", "subtype": "init", "session_id": "s_same"})
+    assert b._claude_parse(claude)["session_id"] == cs.session_id_from_line("claude-cli", claude)
+
+
+# ── niveau 2: streamingen ──────────────────────────────────────────────────
+
+
+def test_linjer_leveres_foer_roeret_lukkes():
+    """Callbacken skal fyre mens processen stadig kører.
+
+    Røret holdes åbent efter første linje. Kommer callbacken alligevel, er
+    linjen leveret undervejs og ikke hentet bagefter — det er hele forskellen
+    på ``communicate()`` og en stream.
+    """
+    slip = threading.Event()
+    set_line = threading.Event()
+    linje = json.dumps({"type": "thread.started", "thread_id": "th_live"}) + "\n"
+    proc = _FakeProc(_BlokerendePipe(linje, slip, resten=""))
+
+    set_undervejs = []
+
+    def on_line(text: str) -> None:
+        if "th_live" in text:
+            set_undervejs.append(time.monotonic())
+            set_line.set()
+
+    ud = {}
+    tråd = threading.Thread(
+        target=lambda: ud.update(cs.stream_process(proc, provider="codex-cli", on_line=on_line))
+    )
+    tråd.start()
+    try:
+        assert set_line.wait(timeout=5), "callbacken fyrede ikke mens røret var åbent"
+        assert tråd.is_alive(), "streamen var færdig — så blev linjen ikke leveret undervejs"
+    finally:
+        slip.set()
+        tråd.join(timeout=10)
+    assert ud["session_id"] == "th_live"
+    assert ud["streamed"] is True
+
+
+def test_stderr_laeses_samtidig_saa_et_fyldt_roer_ikke_laaser():
+    """Et stort stderr må ikke blokere stdout-læsningen.
+
+    Det er den dødlås ``communicate()`` findes for at undgå, og den skal stadig
+    undgås nu hvor læsningen er delt op.
+    """
+    mange = "".join(f"advarsel {i}\n" for i in range(500))
+    proc = _FakeProc(_Pipe('{"type":"thread.started","thread_id":"th_x"}\n'), _Pipe(mange))
+    ud = cs.stream_process(proc, provider="codex-cli", timeout_s=10)
+    assert ud["streamed"] is True
+    assert ud["stderr"].count("advarsel") == 500
+    assert ud["session_id"] == "th_x"
+
+
+def test_en_proces_uden_roer_siger_at_den_ikke_blev_streamet():
+    """Fald-tilbage må ikke se ud som streaming.
+
+    En double uden ``stdout`` hentes med ``communicate``. ``streamed: False``
+    findes så ingen kan tro at identiteten blev persisteret undervejs.
+    """
+    ud = cs.stream_process(_UdenRør(), provider="codex-cli", timeout_s=5)
+    assert ud["streamed"] is False
+    assert ud["stdout"] == "hele-blob'en"
+    assert ud["session_id"] == ""
+
+
+# ── niveau 3: persistensen under kørsel ────────────────────────────────────
+
+
+def test_binding_skrives_og_kan_laeses():
+    assert cp.bind_cli_session("run-1", provider="codex-cli", session_id="th_1") is True
+    post = cp.cli_session_for_run("run-1")
+    assert post is not None
+    assert post["session_id"] == "th_1"
+    assert post["provider"] == "codex-cli"
+
+
+def test_tom_identitet_er_ikke_en_binding():
+    """«Ingen identitet» må ikke se ud som et run der kan genoptages."""
+    assert cp.bind_cli_session("run-2", provider="codex-cli", session_id="") is False
+    assert cp.bind_cli_session("", provider="codex-cli", session_id="th") is False
+    assert cp.cli_session_for_run("run-2") is None
+
+
+def test_samme_binding_to_gange_er_no_op():
+    assert cp.bind_cli_session("run-3", provider="claude-cli", session_id="s") is True
+    assert cp.bind_cli_session("run-3", provider="claude-cli", session_id="s") is False
+
+
+def test_run_task_cli_binder_sessionen_mens_processen_koerer(tmp_path, monkeypatch):
+    """Kernebeviset for fase F's første halvdel.
+
+    ``run_task_cli`` køres i en tråd mod en proces der holder røret åbent efter
+    den linje der bærer identiteten. Kan bindingen læses mens tråden stadig
+    kører, blev den persisteret undervejs — og ikke bagefter, hvor en afbrudt
+    proces aldrig ville have efterladt den.
+    """
+    from core.runtime import db as dbmod
+    from core.services import agent_cli_backend as b
+
+    slip = threading.Event()
+    linje = json.dumps({"type": "thread.started", "thread_id": "th_kører"}) + "\n"
+    resten = "\n".join(
+        json.dumps(e)
+        for e in (
+            {
+                "type": "item.completed",
+                "item": {
+                    "id": "item_0",
+                    "type": "command_execution",
+                    "command": "true",
+                    "aggregated_output": "ok",
+                    "exit_code": 0,
+                    "status": "completed",
+                },
+            },
+            {"type": "turn.completed"},
+        )
+    ) + "\n"
+    proc = _FakeProc(_BlokerendePipe(linje, slip, resten=resten))
+
+    out_fil = tmp_path / "leverance.txt"
+    out_fil.write_text("leverance", encoding="utf-8")
+
+    monkeypatch.setattr(b, "resolve_executable", lambda p: "/bin/true")
+    monkeypatch.setattr(b, "admission_reason", lambda p: "")
+    monkeypatch.setattr(b, "_assignment", lambda aid: {})
+    monkeypatch.setattr(b, "_working_root", lambda agent, asg: (str(tmp_path), False))
+    monkeypatch.setattr(b, "_cancelled", lambda aid: False)
+    monkeypatch.setattr(b.subprocess, "Popen", lambda *a, **k: proc)
+    monkeypatch.setattr(
+        b.tempfile, "mkstemp",
+        lambda **kw: (os.open(str(out_fil), os.O_RDWR), str(out_fil)),
+    )
+    monkeypatch.setattr(dbmod, "create_agent_tool_call", lambda **kw: None)
+
+    ud = {}
+    tråd = threading.Thread(
+        target=lambda: ud.update(
+            b.run_task_cli(
+                agent={"agent_id": "a1", "provider": "codex-cli", "model": "default",
+                       "tool_policy": "worktree-write"},
+                prompt="gør noget", run_id="run-kører",
+            )
+        )
+    )
+    tråd.start()
+    try:
+        frist = time.monotonic() + 5
+        post = None
+        while time.monotonic() < frist:
+            post = cp.cli_session_for_run("run-kører")
+            if post:
+                break
+            time.sleep(0.05)
+        assert post is not None, "identiteten blev ikke bundet mens processen kørte"
+        assert post["session_id"] == "th_kører"
+        assert tråd.is_alive(), "processen var allerede slut — så beviser testen intet"
+    finally:
+        slip.set()
+        tråd.join(timeout=15)
+    assert ud["status"] == "completed"
+    assert ud["session_id"] == "th_kører"

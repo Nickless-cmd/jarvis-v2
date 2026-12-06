@@ -130,6 +130,85 @@ def clear_run(run_id: str) -> None:
         _save(records)
 
 
+# ── CLI-sessionens identitet, gemt MENS runnet kører (6/12-2026) ──────────────
+#
+# Checkpointet ovenfor beskriver en afsluttet runde. Denne binding beskriver en
+# kørsel der stadig ER i gang: hvilken native session CLI'en arbejder i.
+#
+# Forskellen er ikke kosmetisk. En session-identitet der først gemmes når opgaven
+# er slut, findes ikke i det øjeblik processen dør — og det er præcis det øjeblik
+# et genoptag har brug for den. Derfor skrives den her, fra streamens callback,
+# så snart identiteten er læst af den første linje der bærer den.
+
+_BINDING_KEY = "cli_session_bindings"
+_MAX_BINDINGS = 200
+
+
+def bind_cli_session(
+    run_id: str, *, provider: str, session_id: str, root: str = ""
+) -> bool:
+    """Gem CLI'ens native session-identitet for et run der kører lige nu.
+
+    Returnerer ``True`` når bindingen blev skrevet. Et tomt ``run_id`` eller en
+    tom ``session_id`` skrives ikke: «ingen identitet» er ikke en binding, og en
+    tom række ville se ud som om et run kan genoptages når det ikke kan.
+
+    Samme binding to gange er et no-op — strømmen kan bære identiteten i flere
+    linjer (Claude gør: både ``system/init`` og ``result``).
+    """
+    rid = str(run_id or "")
+    sid = str(session_id or "").strip()
+    if not rid or not sid:
+        return False
+    raw = load_json(_BINDING_KEY, {})
+    bindings = {str(k): v for k, v in raw.items() if isinstance(v, dict)} if isinstance(raw, dict) else {}
+    eksisterende = bindings.get(rid) or {}
+    if str(eksisterende.get("session_id") or "") == sid:
+        return False
+    now = _now()
+    bindings[rid] = {
+        "run_id": rid,
+        "provider": str(provider or ""),
+        "session_id": sid,
+        "root": str(root or ""),
+        "bound_at": str(eksisterende.get("bound_at") or now),
+        "updated_at": now,
+    }
+    if len(bindings) > _MAX_BINDINGS:
+        ordered = sorted(
+            bindings.items(),
+            key=lambda item: str(item[1].get("updated_at") or ""),
+            reverse=True,
+        )
+        bindings = dict(ordered[:_MAX_BINDINGS])
+    save_json(_BINDING_KEY, bindings)
+    return True
+
+
+def cli_session_for_run(run_id: str) -> dict[str, Any] | None:
+    """Bindingen for et run, eller ``None`` hvis identiteten aldrig blev læst."""
+    rid = str(run_id or "")
+    if not rid:
+        return None
+    raw = load_json(_BINDING_KEY, {})
+    if not isinstance(raw, dict):
+        return None
+    post = raw.get(rid)
+    return post if isinstance(post, dict) else None
+
+
+def clear_cli_session(run_id: str) -> None:
+    """Fjern bindingen når runnet er afsluttet og ikke længere kan genoptages."""
+    rid = str(run_id or "")
+    if not rid:
+        return
+    raw = load_json(_BINDING_KEY, {})
+    if not isinstance(raw, dict) or rid not in raw:
+        return
+    resten = {str(k): v for k, v in raw.items() if str(k) != rid}
+    save_json(_BINDING_KEY, resten)
+
+
 def clear_session(session_id: str | None) -> int:
     if not session_id:
         return 0

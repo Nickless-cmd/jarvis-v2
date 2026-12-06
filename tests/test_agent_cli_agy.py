@@ -10,6 +10,7 @@ import json
 import shutil
 import stat
 import subprocess
+from pathlib import Path
 
 import pytest
 
@@ -188,8 +189,10 @@ def test_stream_is_mapped_to_text_tokens_and_deduplicated_tool_calls():
             {"id": f"{CONV}:3", "name": "run_command", "input": {"CommandLine": "wc -w f1"}},
         ],
         "tool_results": [
-            {"tool_use_id": f"{CONV}:2", "preview": "ud0", "is_error": False},
-            {"tool_use_id": f"{CONV}:3", "preview": "ud1", "is_error": False},
+            {"tool_use_id": f"{CONV}:2", "preview": "ud0", "is_error": False,
+             "outcome": {"status": "DONE", "error": None}},
+            {"tool_use_id": f"{CONV}:3", "preview": "ud1", "is_error": False,
+             "outcome": {"status": "DONE", "error": None}},
         ],
     }
 
@@ -263,3 +266,40 @@ def test_an_agy_run_with_an_empty_answer_surfaces_the_clis_own_explanation(monke
     with pytest.raises(b.CliBackendError, match='agy-cli: agy returnerede ingen leverance.*"command" permission'):
         b.run_task_cli(agent={"agent_id": "a1", "provider": "agy-cli", "model": "default",
                               "tool_policy": "worktree-write"}, prompt="p", run_id="r")
+
+
+# ------------------------------------------------------- ægte capture som fixture
+
+FIXTURE_SUCCES = Path(__file__).parent / "fixtures" / "agy_stream_success.ndjson"
+
+
+def test_den_aegte_succescapture_parser_til_ok():
+    """Fixturen er en ORDRET optagelse af ``agy 1.5.25`` (6/12-2026), ikke en konstruktion.
+
+    Den låser den native kontrakt: et vellykket værktøjskald bærer ``name``,
+    ``parameters`` og ``output`` — og INTET success-felt. Exit-koden står som
+    TEKST inde i ``output``. Derfor er fravær af ``error`` den native måde at
+    sige «ingen fejl», og det er hvad adapteren læser.
+
+    Fejl-stien har INGEN fixture: et fejlende kald er aldrig blevet optaget.
+    Det er en dokumenteret grænse, ikke en antagelse — se kommentaren i
+    ``agent_cli_agy.parse_stream``.
+    """
+    from core.services.tool_call_outcome import OK, classify
+
+    raw = FIXTURE_SUCCES.read_text()
+    linjer = [ln for ln in raw.splitlines() if ln.strip()]
+    assert len(linjer) >= 10, "fixturen skal være den fulde stream, ikke et uddrag"
+    for ln in linjer:
+        json.loads(ln)  # rå NDJSON: hver linje er en hændelse, som agy selv skrev den
+
+    parsed = agy.parse_stream(raw, conversation_hint="fixture")
+
+    assert len(parsed["tool_results"]) == 1
+    resultat = parsed["tool_results"][0]
+    assert resultat["is_error"] is False
+    assert "Command exited with code 0" in resultat["preview"]
+    assert "error" in resultat["outcome"] and resultat["outcome"]["error"] is None, \
+        "succes-envelopen har intet error-indhold: nøglen findes, værdien er None"
+
+    assert classify(json.dumps(resultat["outcome"]), is_error=resultat["is_error"]) == OK

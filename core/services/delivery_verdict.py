@@ -84,7 +84,10 @@ SOLVED = "solved"
 PARTIAL = "partial"
 NOT_SOLVED = "not_solved"
 UNVERIFIABLE = "unverifiable"
-VERDICTS = (SOLVED, PARTIAL, NOT_SOLVED, UNVERIFIABLE)
+#: (6/12-2026) Manglende MÅLING, ikke fejl: alle testkald i sporet er `unknown`
+#: (kaldet fik aldrig svar). Må aldrig læses som `not_solved`.
+INSUFFICIENT_EVIDENCE = "insufficient_evidence"
+VERDICTS = (SOLVED, PARTIAL, NOT_SOLVED, UNVERIFIABLE, INSUFFICIENT_EVIDENCE)
 
 #: Hvad hver dom betyder for leverancen. Koden her UDFØRER ikke handlingen —
 #: den bærer den ud, så Jarvis (og run-closure) kan se hvad dommen kræver.
@@ -95,6 +98,7 @@ ACTION_BY_VERDICT: dict[str, str] = {
     PARTIAL: "continue",          # konkret feedback og fortsættelse
     NOT_SOLVED: "reject",         # afvis leverancen; afgrænset korrektion
     UNVERIFIABLE: "investigate",  # Jarvis undersøger evidensen selv
+    INSUFFICIENT_EVIDENCE: "investigate",  # mål igen — ingen afvisning
 }
 
 #: Lofter. Mandatet er det vigtigste felt og får mest plads; resten er
@@ -158,6 +162,65 @@ def _test_uddrag(root: str, changed_files: list[str]) -> list[dict[str, str]]:
     return uddrag
 
 
+def assess_test_state(tests: list[dict[str, Any]]) -> dict[str, Any]:
+    """Afgør testtilstanden TIDSLIGT: seneste verificerede udfald pr. testidentitet.
+
+    (6/12-2026) Dommen talte tidligere alle `error` som regression, også et
+    historisk rødt før en senere grøn kørsel af SAMME test, og behandlede
+    `unknown` (kald uden svar) som en fejl. Her ordnes kald efter ``seq``,
+    grupperes efter ``identity``, og kun det SENESTE VERIFICEREDE udfald
+    (``ok``/``error``) afgør tilstanden. Historiske errors bevares i
+    ``history`` — de slettes ikke.
+
+    Pr. identitet: ``green`` | ``red_then_green`` (forventet reproduktion før
+    fix, afløst) | ``regression`` (rød EFTER grøn) | ``failing`` (rød, aldrig
+    grøn) | ``unmeasured`` (kun `unknown`). Samlet: ``failing`` hvis nogen
+    regression/failing; ellers ``green``; ellers ``insufficient_evidence`` hvis
+    der er testkald men ingen måling; ellers ``no_tests``.
+    """
+    kald = [t for t in tests if isinstance(t, dict)]
+    kald.sort(key=lambda t: (t.get("seq") if isinstance(t.get("seq"), int) else 10**9))
+    grupper: dict[str, list[dict[str, Any]]] = {}
+    for i, t in enumerate(kald):
+        ident = str(t.get("identity") or t.get("command") or f"#{i}")
+        grupper.setdefault(ident, []).append(t)
+    pr_test: list[dict[str, Any]] = []
+    for ident, g in grupper.items():
+        maalt = [t for t in g if t.get("outcome") in ("ok", "error")]
+        hist = [{"seq": t.get("seq"), "outcome": t.get("outcome"),
+                 "code_rev": t.get("code_rev")} for t in g]
+        if not maalt:
+            tilstand, grund = "unmeasured", "kun unknown — ingen måling"
+        else:
+            sidste = maalt[-1]
+            tidligere = maalt[:-1]
+            if sidste["outcome"] == "ok":
+                tilstand = "red_then_green" if any(t["outcome"] == "error" for t in tidligere) else "green"
+                grund = ("grøn efter tidligere rød (afløst)" if tilstand == "red_then_green"
+                         else "grøn")
+            elif any(t["outcome"] == "ok" for t in tidligere):
+                tilstand, grund = "regression", "rød EFTER tidligere grøn"
+            else:
+                tilstand, grund = "failing", "rød og aldrig grøn"
+        pr_test.append({
+            "identity": ident, "state": tilstand, "reason": grund,
+            "basis_seq": [t.get("seq") for t in g],
+            "latest_verified_seq": (maalt[-1].get("seq") if maalt else None),
+            "trailing_unknown": bool(maalt) and g[-1] is not maalt[-1],
+            "history": hist,
+        })
+    tilstande = {p["state"] for p in pr_test}
+    if tilstande & {"regression", "failing"}:
+        samlet = "failing"
+    elif tilstande & {"green", "red_then_green"}:
+        samlet = "green"
+    elif pr_test:
+        samlet = INSUFFICIENT_EVIDENCE
+    else:
+        samlet = "no_tests"
+    return {"overall": samlet, "tests": pr_test}
+
+
 def gather_delivery_evidence(
     *,
     mandate: str,
@@ -201,6 +264,7 @@ def gather_delivery_evidence(
         "changed_files_truncated": len(filer) > _FILES_LIMIT,
         "files_measured": bool(files_measured),
         "test_results": tests[:_TESTS_LIMIT],
+        "test_assessment": assess_test_state(tests),
         "unresolved_actions": uafklaret[:_TESTS_LIMIT],
         "read_evidence": laest[:_READ_LIMIT],
         "stream_parsed": bool(stream_parsed),
@@ -232,8 +296,27 @@ def _evidensblok(ev: dict[str, Any]) -> str:
             "betyder derfor ikke at ingen tests blev kørt."
         )
     elif ev["test_results"]:
+        vur = ev.get("test_assessment") or {}
+        stater = {p["identity"]: p for p in vur.get("tests", [])}
         for t in ev["test_results"]:
-            linjer.append(f"Test: `{t.get('command', '?')}` → {t.get('outcome', 'unknown')}")
+            ident = str(t.get("identity") or t.get("command") or "")
+            p = stater.get(ident, {})
+            afloest = (p.get("state") == "red_then_green" and t.get("outcome") == "error")
+            tag = (" (afløst af senere grøn kørsel — historisk, ikke regression)" if afloest
+                   else " (UAFKLARET MÅLING — kaldet fik aldrig svar; hverken ok eller fejl)"
+                   if t.get("outcome") == "unknown" else "")
+            linjer.append(
+                f"Test #{t.get('seq', '?')} [{ident or '?'}] kode-rev {t.get('code_rev', '?')}: "
+                f"`{t.get('command', '?')}` → {t.get('outcome', 'unknown')}{tag}"
+            )
+        for p in vur.get("tests", []):
+            linjer.append(f"Testtilstand [{p['identity']}]: {p['state']} — {p['reason']}")
+        if vur:
+            linjer.append(
+                f"Samlet testtilstand (seneste VERIFICEREDE udfald pr. test): {vur.get('overall')}. "
+                "Historiske errors før en senere grøn kørsel af samme test er forventet "
+                "reproduktion, ikke regression; `unknown` er manglende måling, ikke fejl."
+            )
     else:
         linjer.append("Testkørsler i sporet: ingen.")
 
@@ -295,13 +378,15 @@ def _prompt(ev: dict[str, Any]) -> str:
         "konstruerer objekter uden at hævde adfærd beviser ikke mandatet, "
         "uanset at den er grøn.\n\n"
         "Svar KUN med JSON på formen:\n"
-        '{"verdict": "solved|partial|not_solved|unverifiable", '
+        '{"verdict": "solved|partial|not_solved|unverifiable|insufficient_evidence", '
         '"reason": "<kort begrundelse, maks 25 ord>"}\n\n'
         "Brug:\n"
         "- solved: evidensen viser at mandatet er opfyldt\n"
         "- partial: noget er gjort, men mindst ét krav i mandatet er uafklaret\n"
         "- not_solved: evidensen modsiger at mandatet er opfyldt\n"
         "- unverifiable: evidensen er for tynd til at afgøre det\n"
+        "- insufficient_evidence: testene er ikke MÅLT (kald uden svar) — "
+        "ikke en fejl\n"
     )
 
 
@@ -401,7 +486,14 @@ def judge_delivery(evidence: dict[str, Any], *, timeout_s: float = _JUDGE_TIMEOU
         # Det er samme fejlform som `unknown` i værktøjsresultaterne: et
         # svar på et ufuldstændigt grundlag må ikke arves som et ja.
         return _dom(UNVERIFIABLE, "mandate_truncated", {})
-    return _dom(verdict, str(svar.get("reason") or "")[:200], {})
+    reason = str(svar.get("reason") or "")[:200]
+    vur = evidence.get("test_assessment") or {}
+    samlet = vur.get("overall")
+    if verdict == NOT_SOLVED and samlet == INSUFFICIENT_EVIDENCE:
+        # (6/12-2026) Alle testkald var `unknown`: intet er målt rødt, så
+        # evidensen kan ikke modsige mandatet. Manglende måling ≠ fejl.
+        return _dom(INSUFFICIENT_EVIDENCE, "tests_unmeasured: " + reason, {})
+    return _dom(verdict, reason, {})
 
 
 def _dom(verdict: str, reason: str, ekstra: dict[str, Any]) -> dict[str, Any]:
@@ -493,6 +585,7 @@ def durabel_evidens(ev: dict[str, Any]) -> dict[str, Any]:
             "changed_files_truncated": bool(ev.get("changed_files_truncated")),
             "files_measured": bool(ev.get("files_measured")),
             "test_results": [t for t in (ev.get("test_results") or []) if isinstance(t, dict)],
+            "test_assessment": ev.get("test_assessment") or {},
             "unresolved_actions": [a for a in (ev.get("unresolved_actions") or []) if isinstance(a, dict)],
             "read_evidence": [_kilde(a, graense) for a in (ev.get("read_evidence") or [])
                               if isinstance(a, dict)],

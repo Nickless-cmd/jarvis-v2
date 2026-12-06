@@ -260,6 +260,17 @@ def write_terminal_artifacts(*, agent_id: str, assignment_id: str, owner_user_id
         for _k in ("delivery_verdict", "delivery_action", "delivery_reason"):
             if payload.get(_k):
                 result_doc[_k] = payload[_k]
+        # (6/12-2026) Hvilke testkald dommen byggede på (rækkefølge, identitet,
+        # kode-rev, outcome) — så en dom kan efterprøves tidsligt fra result.json.
+        _ev = payload.get("delivery_evidence")
+        if isinstance(_ev, dict) and _ev.get("test_assessment"):
+            result_doc["delivery_test_basis"] = {
+                "assessment": _ev["test_assessment"],
+                "calls": [
+                    {k: t.get(k) for k in ("seq", "identity", "command", "outcome", "code_rev")}
+                    for t in (_ev.get("test_results") or []) if isinstance(t, dict)
+                ],
+            }
         write_artifact(name="result.json", data=json.dumps(result_doc, ensure_ascii=False, indent=2),
             **common)
         # (6/12-2026) Dommen og dens grundlag skal kunne efterprøves bagefter.

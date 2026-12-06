@@ -359,8 +359,15 @@ def _last_route(conn: sqlite3.Connection, assignment_id: str) -> dict[str, Any] 
     CLI-processen blev spawnet eller at inference blev koert. Et forsoeg kan falde
     foer start (queued timeout, admission-afvisning, annullering), og saa peger
     ruten paa en model der aldrig fik et kald. Forskellen bevares derfor som
-    ``started``: sand naar et ``agent_runs``-forsoeg med samme ``attempt_no`` har en
-    ``started_at`` eller en status der kun kan naas efter start.
+    ``started``: sand KUN naar et ``agent_runs``-forsoeg med samme ``attempt_no``
+    har en ``started_at``. Status alene er ikke et bevis: et forsoeg kan gaa fra
+    ``queued`` direkte til ``timed_out``/``cancelled``/``failed`` uden nogensinde at
+    have koert, og en ukendt status siger ingenting. Maalt 6/12-2026 i den levende
+    database: 2.080 af 2.080 ``completed`` og 227 af 230 ``failed`` baerer
+    ``started_at``, saa kolonnen er det paalidelige signal — og de 3 terminale runs
+    uden den var praecis de falske positiver en status-baseret regel gav.
+    ``started`` siger at RUNNET startede, ikke at en CLI-proces blev spawnet eller
+    at inference blev koert; det sidste kraever et signal fra backend'en selv.
 
     En manglende tabel er ikke en fejl: ældre databaser har ingen
     ``agent_route_decisions``, og et udfald maa aldrig afvises fordi proveniensen
@@ -384,10 +391,7 @@ def _last_route(conn: sqlite3.Connection, assignment_id: str) -> dict[str, Any] 
         "SELECT run_id, status, started_at FROM agent_runs "
         "WHERE assignment_id=? AND attempt_no=? ORDER BY created_at DESC LIMIT 1",
         (assignment_id, attempt)).fetchone()
-    started = bool(run) and (
-        bool(str(run["started_at"] or "").strip())
-        or str(run["status"] or "") not in ("queued", "starting")
-    )
+    started = bool(run) and bool(str(run["started_at"] or "").strip())
     return {"attempt": attempt, "route_source": str(row["route_source"] or ""),
             "provider": str(row["provider"] or ""), "model": str(row["model"] or ""),
             "run_id": str(run["run_id"] or "") if run else "", "started": started}

@@ -174,6 +174,37 @@ def test_started_skelner_valgt_rute_fra_faktisk_startet_forsoeg(isolated_runtime
     assert route["run_id"] == "run-k"
 
 
+def test_terminaliseret_aldrig_startet_run_maa_ikke_paastaa_start(isolated_runtime):
+    """Et run der gaar fra queued til en TERMINAL status uden started_at startede ikke.
+
+    Maalt-krav (ekstern review 6/12-2026): den foerste regel var ``started_at``
+    ELLER ``status not in ('queued','starting')``. Den gav ``started=true`` for et
+    forsoeg der blev terminaliseret fra ``queued`` — fx queued-timeout eller
+    annullering foer spawn — og pegede dermed paa en model der aldrig fik et kald.
+    Maalt i den levende database samme dag: 3 terminale runs uden ``started_at``,
+    praecis den klasse. Status alene er ikke bevis for start.
+    """
+    c, conn = _setup(isolated_runtime)
+    nu = "2026-12-06T13:00:00+00:00"
+    for i, terminal in enumerate(("timed_out", "cancelled", "failed", "ukendt_status")):
+        aid, rid = f"asg-term-{i}", f"run-term-{i}"
+        _assignment(conn, c, assignment_id=aid, agent_id=f"agent-t{i}")
+        _route(aid, f"agent-t{i}", attempt=1, provider="claude-cli", model="sonnet")
+        conn.execute(
+            "INSERT INTO agent_runs (run_id, agent_id, status, assignment_id, owner_user_id, "
+            "attempt_no, started_at, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?)",
+            (rid, f"agent-t{i}", terminal, aid, "owner", 1, "", nu, nu))
+        conn.commit()
+
+        c.commit_terminal_outcome(assignment_id=aid, status="failed",
+                                  error_code="TIMED_OUT", error_phase="model")
+        route = _outcome(conn, aid)["route"]
+        assert route["started"] is False, (
+            f"status={terminal!r} uden started_at er ikke bevis for at forsoeget startede"
+        )
+        assert route["run_id"] == rid
+
+
 def test_ruten_persisteres_i_udfaldet_ved_fejl_og_peger_paa_sidste_forsoeg(isolated_runtime):
     """Ved failover er det den kandidat der faktisk kørte — ikke den ønskede."""
     c, conn = _setup(isolated_runtime)

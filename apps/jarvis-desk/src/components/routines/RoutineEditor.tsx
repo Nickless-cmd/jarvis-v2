@@ -14,6 +14,82 @@ const inboxEvents = [
   ['retention', 'Automatisk oprydning'],
 ] as const
 
+const WEEKDAY_TO_CRON: Record<string, number> = {
+  sunday: 0, søndag: 0,
+  monday: 1, mandag: 1,
+  tuesday: 2, tirsdag: 2,
+  wednesday: 3, onsdag: 3,
+  thursday: 4, torsdag: 4,
+  friday: 5, fredag: 5,
+  saturday: 6, lørdag: 6,
+}
+
+function initialTriggerValue(routine?: Routine | null): string {
+  const cfg = routine?.trigger_config ?? {}
+  if (routine?.trigger_kind === 'interval') {
+    if (cfg.interval_minutes != null && String(cfg.interval_minutes).trim() !== '') {
+      return String(cfg.interval_minutes)
+    }
+    const sec = Number(cfg.seconds)
+    if (Number.isFinite(sec) && sec > 0) return String(Math.max(1, Math.round(sec / 60)))
+    return ''
+  }
+  if (routine?.trigger_kind === 'schedule') {
+    if (typeof cfg.cron === 'string' && cfg.cron.trim()) return cfg.cron.trim()
+    if (typeof cfg.time === 'string' && cfg.time.trim()) {
+      const timeStr = cfg.time.trim()
+      const weekday = typeof cfg.weekday === 'string' ? cfg.weekday.trim().toLowerCase() : ''
+      const cronDow = weekday ? WEEKDAY_TO_CRON[weekday] : undefined
+      const match = /^(\d{1,2}):(\d{2})$/.exec(timeStr)
+      if (cronDow !== undefined && match) {
+        return `${Number(match[2])} ${Number(match[1])} * * ${cronDow}`
+      }
+      return timeStr
+    }
+    if (typeof cfg.run_at === 'string' && cfg.run_at.trim()) return cfg.run_at.trim()
+    return ''
+  }
+  return String(cfg.event ?? cfg.cron ?? cfg.interval_minutes ?? cfg.seconds ?? '')
+}
+
+function buildTriggerConfig(
+  trigger: RoutineTriggerKind,
+  rawValue: string,
+): { config: Record<string, unknown>; error?: string } {
+  const trimmed = rawValue.trim()
+  if (trigger === 'manual' || !trimmed) return { config: {} }
+  if (trigger === 'interval') {
+    const minutes = Number(trimmed)
+    if (!Number.isFinite(minutes) || minutes <= 0) {
+      return { config: {}, error: 'Interval skal være et positivt antal minutter.' }
+    }
+    return { config: { interval_minutes: minutes } }
+  }
+  if (trigger === 'schedule') {
+    const hm = /^(\d{1,2}):(\d{2})$/.exec(trimmed)
+    if (hm) {
+      const h = Number(hm[1])
+      const m = Number(hm[2])
+      if (h > 23 || m > 59) {
+        return { config: {}, error: 'Klokkeslæt skal være mellem 00:00 og 23:59.' }
+      }
+      return { config: { time: `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}` } }
+    }
+    if (trimmed.split(/\s+/).length === 5) {
+      return { config: { cron: trimmed } }
+    }
+    if (/^\d{4}-\d{2}-\d{2}T/.test(trimmed) && Number.isFinite(Date.parse(trimmed))) {
+      return { config: { run_at: trimmed } }
+    }
+    return {
+      config: {},
+      error: 'Ugyldig tidsplan — brug 5-felters cron (fx "0 8 * * *") eller klokkeslæt (fx "07:00").',
+    }
+  }
+  if (trigger === 'event') return { config: { event: trimmed } }
+  return { config: {} }
+}
+
 export function RoutineEditor({ config, routine, onSaved, onClose }: {
   config: ApiConfig
   routine?: Routine | null
@@ -24,10 +100,7 @@ export function RoutineEditor({ config, routine, onSaved, onClose }: {
   const [instruction, setInstruction] = useState(routine?.instruction ?? '')
   const [capability, setCapability] = useState<RoutineCapabilityScope>(routine?.capability_scope ?? 'chat')
   const [trigger, setTrigger] = useState<RoutineTriggerKind>(routine?.trigger_kind ?? 'manual')
-  const [triggerValue, setTriggerValue] = useState(() => {
-    const cfg = routine?.trigger_config ?? {}
-    return String(cfg.cron ?? cfg.seconds ?? cfg.event ?? '')
-  })
+  const [triggerValue, setTriggerValue] = useState(() => initialTriggerValue(routine))
   const [inboxPolicy, setInboxPolicy] = useState<Record<string, boolean>>(() => Object.fromEntries(
     inboxEvents.map(([key]) => [key, routine ? routine.inbox_policy[key] !== false : true]),
   ))
@@ -37,14 +110,15 @@ export function RoutineEditor({ config, routine, onSaved, onClose }: {
   const submit = async (event: FormEvent) => {
     event.preventDefault()
     if (!name.trim() || !instruction.trim() || busy) return
+    const built = buildTriggerConfig(trigger, triggerValue)
+    if (built.error) {
+      setError(built.error)
+      return
+    }
     setBusy(true); setError('')
-    const trigger_config: Record<string, unknown> = {}
-    if (trigger === 'schedule' && triggerValue.trim()) trigger_config.cron = triggerValue.trim()
-    if (trigger === 'interval' && triggerValue.trim()) trigger_config.seconds = Number(triggerValue)
-    if (trigger === 'event' && triggerValue.trim()) trigger_config.event = triggerValue.trim()
     const draft: RoutineDraft = {
       name: name.trim(), instruction: instruction.trim(), capability_scope: capability,
-      trigger_kind: trigger, trigger_config, inbox_policy: { ...(routine?.inbox_policy ?? {}), ...inboxPolicy },
+      trigger_kind: trigger, trigger_config: built.config, inbox_policy: { ...(routine?.inbox_policy ?? {}), ...inboxPolicy },
     }
     try {
       const saved = routine
@@ -85,8 +159,13 @@ export function RoutineEditor({ config, routine, onSaved, onClose }: {
             <option value="interval">Interval</option><option value="event">Hændelse</option>
           </select></label>
         </div>
-        {trigger !== 'manual' && <label>{trigger === 'schedule' ? 'Cron-plan' : trigger === 'interval' ? 'Sekunder' : 'Hændelsesnavn'}
-          <input aria-label="Udløserværdi" value={triggerValue} onChange={(e) => setTriggerValue(e.target.value)} />
+        {trigger !== 'manual' && <label>{trigger === 'schedule' ? 'Tidsplan (cron eller HH:MM)' : trigger === 'interval' ? 'Interval (minutter)' : 'Hændelsesnavn'}
+          <input
+            aria-label="Udløserværdi"
+            placeholder={trigger === 'schedule' ? '0 8 * * * eller 07:00' : trigger === 'interval' ? '60' : ''}
+            value={triggerValue}
+            onChange={(e) => setTriggerValue(e.target.value)}
+          />
         </label>}
         <fieldset className="routine-inbox-options">
           <legend>Din inbox</legend>

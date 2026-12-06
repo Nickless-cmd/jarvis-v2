@@ -144,13 +144,13 @@ async def central_cost(window: str = "today", provider: str | None = None) -> di
 
 
 @router.get("/agents")
-async def central_agents(window: str = "today") -> dict:
+async def central_agents(window: str = "today", limit: int = 100) -> dict:
     """Agent-observabilitet (B3): costs-aggregat (lane in agent/council) + dispatch-
-    udfald (status/nerve fra agents-cluster-trace) + recent results. Owner-only.
-    Blokerende DB-læsning via to_thread."""
+    udfald (status/nerve fra agents-cluster-trace) + recent results + model-roster +
+    runtime-agenter fra agent_registry. Owner-only. Blokerende DB-læsning via to_thread."""
     _require_owner()
     from core.services.central_agents_surface import build_agents_surface
-    return await asyncio.to_thread(build_agents_surface, window=window)
+    return await asyncio.to_thread(build_agents_surface, window=window, limit=limit)
 
 
 @router.get("/agents/work")

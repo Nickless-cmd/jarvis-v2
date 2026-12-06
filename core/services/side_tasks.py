@@ -861,7 +861,7 @@ def reconcile_run(side_task_id: str, *, outcome: str, run_id: str = "",
 
 
 def kobl_agent(side_task_id: str, *, agent_id: str, assignment_id: str,
-               run_id: str = "", tildelt_af: str = "") -> bool:
+               run_id: str = "") -> bool:
     """Bind an open side task to the agent assignment that works on it.
 
     ``running``, not ``activated``: activated means a conversation is on the
@@ -886,13 +886,6 @@ def kobl_agent(side_task_id: str, *, agent_id: str, assignment_id: str,
             apply_transition(found, "running", actor="agent")
         found["agent_id"] = str(agent_id or "")[:120]
         found["assignment_id"] = aid[:120]
-        # HVEM sendte agenten afsted (6/12-2026). Bjørn: «lad runtime hvem agenten
-        # er sendt afsted af så du altid ved hvem der sendte den». Uden feltet
-        # kunne en opgave stå «running» med en agent_id og ingen spor af om det
-        # var ejeren der tildelte eller en autonom kæde — og så kan Jarvis ikke
-        # afgøre hvem han skal spørge da resultatet kom tilbage.
-        if tildelt_af:
-            found["tildelt_af"] = str(tildelt_af)[:120]
         if run_id:
             found["arbejds_run_id"] = str(run_id)[:160]
         found["updated_at"] = datetime.now(UTC).isoformat()

@@ -52,3 +52,63 @@ def test_roster_self_safe_on_error(monkeypatch):
     assert body.get("roster") == []
     for key in _PREEXISTING_KEYS:
         assert key in body
+
+
+def test_runtime_agents_exposed_alongside_roster(isolated_runtime, monkeypatch):
+    """Regression for Mission Control /central/agents: eksponér både `roster`
+    (model-pool til CLI) og `agents` + `count` (subagenter fra agent_registry)."""
+    from core.runtime.db import connect
+    from core.runtime.db_agent_runtime import _ensure_agent_runtime_tables
+
+    monkeypatch.setattr(
+        agents_mod, "agents_summary",
+        lambda *a, **k: {"roster": _ROSTER}, raising=True,
+    )
+    with connect() as conn:
+        _ensure_agent_runtime_tables(conn)
+        conn.execute(
+            """INSERT INTO agent_registry
+               (agent_id, parent_agent_id, owner_agent_id, kind, role, goal, status,
+                lane, provider, model, tokens_burned, created_at, updated_at)
+               VALUES (?, 'jarvis', 'jarvis', 'subagent', 'researcher', 'Tjek data',
+                       'completed', 'agent', 'openai', 'gpt-5', 500,
+                       '2026-12-06T00:00:00Z', '2026-12-06T00:10:00Z')""",
+            ("agent-done",),
+        )
+        conn.execute(
+            """INSERT INTO agent_registry
+               (agent_id, parent_agent_id, owner_agent_id, kind, role, goal, status,
+                lane, provider, model, tokens_burned, created_at, updated_at)
+               VALUES (?, 'jarvis', 'jarvis', 'subagent', 'executor', 'Ret fejl',
+                       'active', 'agent', 'openai', 'gpt-5', 120,
+                       '2026-12-06T00:01:00Z', '2026-12-06T00:05:00Z')""",
+            ("agent-live",),
+        )
+        conn.commit()
+
+    body = build_agents_surface(window="today", limit=50)
+    assert body["roster"] == _ROSTER
+    assert body["count"] == 2
+    assert [a["agent_id"] for a in body["agents"]] == ["agent-live", "agent-done"]
+    assert body["agents"][0]["role"] == "executor"
+    assert body["agents"][0]["status"] == "active"
+    assert body["agents"][0]["tokens_burned"] == 120
+    assert "degraded" not in body
+
+
+def test_agents_surface_marks_degraded_on_db_error(monkeypatch):
+    import core.services.central_agents_surface as cas
+
+    def _boom(*a, **k):
+        raise RuntimeError("db nede")
+
+    monkeypatch.setattr(cas, "connect", _boom)
+    monkeypatch.setattr(
+        agents_mod, "agents_summary",
+        lambda *a, **k: {"roster": _ROSTER}, raising=True,
+    )
+    body = build_agents_surface(window="today")
+    assert body["agents"] == []
+    assert body["count"] == 0
+    assert body["degraded"] is True
+    assert body["error_type"] == "RuntimeError"

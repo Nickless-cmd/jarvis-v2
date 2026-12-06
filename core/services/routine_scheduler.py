@@ -20,9 +20,11 @@ Ejerskabet bæres af rutinen selv: ``create_run`` kopierer ``owner_user_id`` fra
 rutine-rækken. Intet her rører den globale ejer — det var netop fejlen i
 ``fire_session_id``, som ville have fyret Michelles opgave i Bjørns samtale.
 
-## Formater (målt i den levende database, ikke gættet)
+## Formater (målt i den levende database + editor-kontrakten)
 
 - ``{"interval_minutes": N}``      — hvert N. minut fra rutinens oprettelse
+- ``{"seconds": N}``               — hvert N. sekund (kompatibilitet med ældre RoutineEditor)
+- ``{"cron": "0 8 * * *"}``        — 5-felters cron i UTC (RoutineEditor)
 - ``{"time": "07:00", "weekday": "monday"}`` — ugentlig
 - ``{"time": "07:00"}``            — daglig
 - ``{"run_at": "<ISO>", "weekdays": [..]}`` — engangs (migrationsformat)
@@ -33,6 +35,7 @@ synlig i sin køliste, mens en der kører på et gæt er usynlig.
 from __future__ import annotations
 
 import logging
+import math
 from datetime import UTC, datetime, time, timedelta
 from typing import Any, Mapping
 
@@ -64,26 +67,127 @@ def _til_dt(vaerdi: object) -> datetime | None:
     return dt if dt.tzinfo is not None else dt.replace(tzinfo=UTC)
 
 
+def _positivt_tal(vaerdi: object) -> float:
+    if isinstance(vaerdi, bool) or vaerdi is None:
+        return 0.0
+    try:
+        tal = float(vaerdi)
+    except (TypeError, ValueError):  # ikke-numerisk interval = ingen kadence, ikke en fejl
+        return 0.0
+    if not math.isfinite(tal) or tal <= 0:
+        return 0.0
+    return tal
+
+
+def _parse_cron_felt(
+    felt: str, lo: int, hi: int, *, soendag_syv: bool = False,
+) -> set[int] | None:
+    """Parse ét standard cron-felt (*, */n, a, a-b, a-b/n, komma-liste)."""
+    vaerdier: set[int] = set()
+    for delstreng in felt.split(","):
+        delstreng = delstreng.strip()
+        if not delstreng:
+            return None
+        trin = 1
+        if "/" in delstreng:
+            dele = delstreng.split("/")
+            if len(dele) != 2 or not dele[1].isdigit():
+                return None
+            delstreng, trin = dele[0], int(dele[1])
+            if trin <= 0:
+                return None
+        if delstreng == "*":
+            start, slut = lo, hi
+        elif "-" in delstreng:
+            dele = delstreng.split("-")
+            if len(dele) != 2 or not dele[0].isdigit() or not dele[1].isdigit():
+                return None
+            start, slut = int(dele[0]), int(dele[1])
+            if start > slut or start < lo or slut > hi:
+                return None
+        else:
+            if not delstreng.isdigit():
+                return None
+            start = slut = int(delstreng)
+            if start < lo or start > hi:
+                return None
+        for v in range(start, slut + 1, trin):
+            vaerdier.add(0 if (soendag_syv and v == 7) else v)
+    return vaerdier or None
+
+
+def _seneste_cron_forekomst(expr: str, *, now: datetime) -> datetime | None:
+    """Seneste forekomst af et 5-felters UTC-cron-udtryk på eller før ``now``.
+
+    Standard Vixie-semantik: hvis både dag-i-måned og ugedag er begrænset
+    (ingen er ``*``), matcher dagen hvis ÉN af dem rammer; ellers skal begge
+    ramme. Søger 32 dage tilbage (dækker ugentlige og månedlige planer).
+    """
+    dele = expr.split()
+    if len(dele) != 5:
+        return None
+    min_raw, time_raw, dom_raw, mdr_raw, dow_raw = dele
+    minutter = _parse_cron_felt(min_raw, 0, 59)
+    timer = _parse_cron_felt(time_raw, 0, 23)
+    dage_i_mdr = _parse_cron_felt(dom_raw, 1, 31)
+    maaneder = _parse_cron_felt(mdr_raw, 1, 12)
+    ugedage = _parse_cron_felt(dow_raw, 0, 7, soendag_syv=True)
+    if not (minutter and timer and dage_i_mdr and maaneder and ugedage):
+        return None
+
+    dom_fri = dom_raw == "*"
+    dow_fri = dow_raw == "*"
+    sorterede_timer = sorted(timer, reverse=True)
+    sorterede_minutter = sorted(minutter, reverse=True)
+    nu_min = now.replace(second=0, microsecond=0)
+
+    for dage in range(0, 32):
+        dag = (nu_min - timedelta(days=dage)).date()
+        if dag.month not in maaneder:
+            continue
+        cron_dow = dag.isoweekday() % 7  # søndag=0, mandag=1 .. lørdag=6
+        dom_ok = dag.day in dage_i_mdr
+        dow_ok = cron_dow in ugedage
+        if not dom_fri and not dow_fri:
+            if not (dom_ok or dow_ok):
+                continue
+        elif not (dom_ok and dow_ok):
+            continue
+
+        for h in sorterede_timer:
+            if dage == 0 and h > nu_min.hour:
+                continue
+            for m in sorterede_minutter:
+                if dage == 0 and h == nu_min.hour and m > nu_min.minute:
+                    continue
+                kandidat = datetime(dag.year, dag.month, dag.day, h, m, tzinfo=UTC)
+                if kandidat <= now:
+                    return kandidat
+    return None
+
+
 def _seneste_forekomst(
     config: Mapping[str, Any], *, anchor: datetime, now: datetime,
 ) -> datetime | None:
     """Den seneste planlagte forekomst der ligger på eller før ``now``."""
-    try:
-        interval = int(config.get("interval_minutes") or 0)
-    except (TypeError, ValueError):  # ikke-numerisk interval = ingen interval-plan
-        interval = 0
-    if interval > 0:
+    interval_min = _positivt_tal(config.get("interval_minutes"))
+    interval_sek = interval_min * 60.0 if interval_min > 0 else _positivt_tal(config.get("seconds"))
+    if interval_sek >= 1.0:
         if now < anchor:
             return None
         forloebet = (now - anchor).total_seconds()
-        if forloebet < interval * 60:
+        if forloebet < interval_sek:
             return None
-        antal = int(forloebet // (interval * 60))
-        return anchor + timedelta(minutes=interval * antal)
+        antal = int(forloebet // interval_sek)
+        return anchor + timedelta(seconds=interval_sek * antal)
 
     run_at = _til_dt(config.get("run_at"))
     if run_at is not None:
         return run_at if run_at <= now else None
+
+    cron = str(config.get("cron") or "").strip()
+    if cron:
+        return _seneste_cron_forekomst(cron, now=now)
 
     tid = str(config.get("time") or "").strip()
     if not tid:

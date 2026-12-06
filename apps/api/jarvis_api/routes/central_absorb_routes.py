@@ -81,10 +81,12 @@ async def get_costs_daily() -> dict:
     def _build() -> dict:
         from core.costing import ledger
 
+        degraded_err: str | None = None
         try:
             days = ledger.daily_cost_summary()
-        except Exception:
+        except Exception as exc:
             days = []
+            degraded_err = type(exc).__name__
         if not isinstance(days, list):
             days = []
 
@@ -142,6 +144,7 @@ async def get_costs_daily() -> dict:
             "summary": summary,
             "today_total": today_total,
             "prev_total": prev_total,
+            **({"degraded": True, "error_type": degraded_err} if degraded_err else {}),
         }
 
     payload, age_s = await asyncio.to_thread(
@@ -194,11 +197,13 @@ def get_scheduled() -> dict:
     """
     require_central_owner()
 
+    degraded_err: str | None = None
     try:
         from core.services.scheduled_tasks import list_pending_for_current_user
         tasks = list_pending_for_current_user()
-    except Exception:
+    except Exception as exc:
         tasks = []
+        degraded_err = type(exc).__name__
     tasks = tasks or []
 
     absorb(
@@ -209,7 +214,11 @@ def get_scheduled() -> dict:
         flag_reason="mange ventende opgaver",
     )
 
-    return {"tasks": tasks, "count": len(tasks)}
+    return {
+        "tasks": tasks,
+        "count": len(tasks),
+        **({"degraded": True, "error_type": degraded_err} if degraded_err else {}),
+    }
 
 
 @router.get("/events")
@@ -221,19 +230,26 @@ def get_events(limit: int = 50, family: str | None = None) -> dict:
     """
     require_central_owner()
 
+    degraded_err: str | None = None
     try:
         from core.eventbus.bus import event_bus
         if family:
             items = event_bus.recent_by_family(family, limit=max(limit, 1))
         else:
             items = event_bus.recent(limit=max(limit, 1))
-    except Exception:
+    except Exception as exc:
         items = []
+        degraded_err = type(exc).__name__
     items = items or []
 
     absorb("events", "feed", {"count": len(items), "family": family or "all"})
 
-    return {"items": items, "count": len(items), "family": family}
+    return {
+        "items": items,
+        "count": len(items),
+        "family": family,
+        **({"degraded": True, "error_type": degraded_err} if degraded_err else {}),
+    }
 
 
 @router.get("/memory-health")
@@ -271,17 +287,20 @@ def get_memory_health() -> dict:
 
 @router.get("/runs")
 def get_runs(limit: int = 20) -> dict:
-    """Projicér de seneste visible runs + absorbér en kompakt liveness-tæller.
+    """Projicér de seneste visible runs (inkl. igangværende) + absorbér en liveness-tæller.
 
-    Owner-gated. Self-safe: producent-fejl → tom liste, stadig 200. Flagger hvis
-    der er fejlede/afbrudte runs blandt de seneste.
+    Owner-gated. Self-safe: producent-fejl → tom liste med ``degraded=True``,
+    stadig 200 så klienten kan skelne fejl fra ægte nul. Flagger hvis der er
+    fejlede/afbrudte runs blandt de seneste.
     """
     require_central_owner()
+    degraded_err: str | None = None
     try:
         from core.runtime.db import recent_visible_runs
-        runs = recent_visible_runs(limit=max(limit, 1))
-    except Exception:
+        runs = recent_visible_runs(limit=max(limit, 1), include_running=True)
+    except Exception as exc:
         runs = []
+        degraded_err = type(exc).__name__
     runs = runs or []
     failed = [
         r for r in runs
@@ -294,21 +313,28 @@ def get_runs(limit: int = 20) -> dict:
         flag_if=lambda v: v["failed"] > 0,
         flag_reason="fejlede/afbrudte runs",
     )
-    return {"runs": runs, "count": len(runs), "failed_count": len(failed)}
+    return {
+        "runs": runs,
+        "count": len(runs),
+        "failed_count": len(failed),
+        **({"degraded": True, "error_type": degraded_err} if degraded_err else {}),
+    }
 
 
 @router.get("/runs/{run_id}")
 def get_run_detail(run_id: str) -> dict:
-    """Projicér én run-detalje (opslag i de seneste 50) + absorbér fund/status.
+    """Projicér én run-detalje (opslag i de seneste 50 inkl. igangværende) + absorbér fund/status.
 
-    Owner-gated. Self-safe: producent-fejl → ikke-fundet, stadig 200.
+    Owner-gated. Self-safe: producent-fejl → ikke-fundet med ``degraded=True``, stadig 200.
     """
     require_central_owner()
+    degraded_err: str | None = None
     try:
         from core.runtime.db import recent_visible_runs
-        runs = recent_visible_runs(limit=50)
-    except Exception:
+        runs = recent_visible_runs(limit=50, include_running=True)
+    except Exception as exc:
         runs = []
+        degraded_err = type(exc).__name__
     match = next(
         (
             r for r in (runs or [])
@@ -321,7 +347,11 @@ def get_run_detail(run_id: str) -> dict:
         "detail",
         {"found": bool(match), "status": (match or {}).get("status") if match else None},
     )
-    return {"run": match, "found": bool(match)}
+    return {
+        "run": match,
+        "found": bool(match),
+        **({"degraded": True, "error_type": degraded_err} if degraded_err else {}),
+    }
 
 
 @router.get("/autonomy")

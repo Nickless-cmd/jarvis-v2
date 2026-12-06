@@ -28,17 +28,30 @@ export interface McRunsResponse {
 }
 
 export async function getMcRuns(config: ApiConfig, limit = 20): Promise<McRunsResponse> {
-  const r = await apiFetch<{ runs?: McRun[]; count?: number; failed_count?: number }>(
+  const r = await apiFetch<{
+    runs?: McRun[]
+    count?: number
+    failed_count?: number
+    degraded?: boolean
+    error_type?: string
+  }>(
     config,
     `/central/runs?limit=${limit}`,
   )
+  if (r.degraded) {
+    throw new Error(`kørslerne kunne ikke læses (${r.error_type || 'degraded'})`)
+  }
   const recent = r.runs ?? []
+  const activeRun = recent.find((item) => {
+    const s = String(item.status || '').toLowerCase()
+    return s === 'running' || s === 'active' || s === 'working'
+  }) ?? null
   return {
-    active_run: null,
+    active_run: activeRun ? { run_id: activeRun.run_id, status: activeRun.status } : null,
     last_outcome: null,
     recent_runs: recent,
     summary: {
-      active: false,
+      active: Boolean(activeRun),
       recent_count: r.count ?? recent.length,
       failed_count: r.failed_count ?? 0,
     },
@@ -49,10 +62,18 @@ export interface McRunStep { kind: string; at?: string; summary?: string; tool?:
 export interface McRunDetail { run: McRun | null; found: boolean; steps: McRunStep[] }
 
 export async function getMcRunDetail(config: ApiConfig, runId: string): Promise<McRunDetail> {
-  const r = await apiFetch<{ run?: McRun | null; found?: boolean }>(
+  const r = await apiFetch<{
+    run?: McRun | null
+    found?: boolean
+    degraded?: boolean
+    error_type?: string
+  }>(
     config,
     `/central/runs/${encodeURIComponent(runId)}`,
   )
+  if (r.degraded) {
+    throw new Error(`kørselsdetalje kunne ikke læses (${r.error_type || 'degraded'})`)
+  }
   // /central leverer ingen steps — hold komponenterne robuste med tom liste.
   return { run: r.run ?? null, found: r.found ?? false, steps: [] }
 }
@@ -83,13 +104,23 @@ export interface McAgentsResponse {
 }
 
 export async function getMcAgents(config: ApiConfig, limit = 100): Promise<McAgentsResponse> {
-  const r = await apiFetch<{ agents?: McAgent[]; count?: number }>(
+  const r = await apiFetch<{
+    agents?: McAgent[]
+    count?: number
+    degraded?: boolean
+    error_type?: string
+  }>(
     config,
     `/central/agents?limit=${limit}`,
   )
+  if (r.degraded) {
+    throw new Error(`agenterne kunne ikke læses (${r.error_type || 'degraded'})`)
+  }
   const agents = r.agents ?? []
   // /central leverer ingen summary — beregn den defensivt fra agents-arrayet.
-  const active_count = agents.filter((a) => a.status === 'active').length
+  const active_count = agents.filter((a) =>
+    ['active', 'running', 'starting'].includes(String(a.status || '').toLowerCase()),
+  ).length
   const completed_count = agents.filter((a) => a.status === 'completed').length
   const failed_count = agents.filter(
     (a) => a.status === 'failed' || a.status === 'cancelled',
@@ -116,10 +147,13 @@ export interface McScheduledTask {
 }
 
 export async function getMcScheduledTasks(config: ApiConfig, limit = 20): Promise<McScheduledTask[]> {
-  const r = await apiFetch<{ tasks?: McScheduledTask[] }>(
+  const r = await apiFetch<{ tasks?: McScheduledTask[]; degraded?: boolean; error_type?: string }>(
     config,
     `/central/queues/scheduled?limit=${limit}`,
   )
+  if (r.degraded) {
+    throw new Error(`planlagte opgaver kunne ikke læses (${r.error_type || 'degraded'})`)
+  }
   return r.tasks ?? []
 }
 
@@ -138,16 +172,24 @@ export interface McDailyCost {
  *  lang TTL i stedet. */
 async function readCostsDailyRaw(
   config: ApiConfig,
-): Promise<{ days?: McDailyCost[]; today_cost?: number }> {
+): Promise<{ days?: McDailyCost[]; today_cost?: number; degraded?: boolean; error_type?: string }> {
   return sharedRead(
     `costs-daily:${config.apiBaseUrl}`,
-    () => apiFetch<{ days?: McDailyCost[]; today_cost?: number }>(config, '/central/costs-daily'),
+    () => apiFetch<{
+      days?: McDailyCost[]
+      today_cost?: number
+      degraded?: boolean
+      error_type?: string
+    }>(config, '/central/costs-daily'),
     { ttlMs: 60_000, streamingTtlMs: 120_000 },
   )
 }
 
 export async function getMcCostsDaily(config: ApiConfig, _days = 30): Promise<McDailyCost[]> {
   const r = await readCostsDailyRaw(config)
+  if (r.degraded) {
+    throw new Error(`forbrugsdata kunne ikke læses (${r.error_type || 'degraded'})`)
+  }
   return r.days ?? []
 }
 
@@ -161,7 +203,13 @@ export interface McEvent {
 
 export async function getMcEvents(config: ApiConfig, limit = 50, family?: string): Promise<McEvent[]> {
   const q = family ? `?limit=${limit}&family=${encodeURIComponent(family)}` : `?limit=${limit}`
-  const r = await apiFetch<{ items?: McEvent[] }>(config, `/central/events${q}`)
+  const r = await apiFetch<{ items?: McEvent[]; degraded?: boolean; error_type?: string }>(
+    config,
+    `/central/events${q}`,
+  )
+  if (r.degraded) {
+    throw new Error(`hændelser kunne ikke læses (${r.error_type || 'degraded'})`)
+  }
   return r.items ?? []
 }
 

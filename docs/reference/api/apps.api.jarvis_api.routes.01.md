@@ -259,7 +259,7 @@ _Real-time Central-vindue til owner (jarvis-desk code mode)._
 | function | `central_diagnostics` | `()` | Fuldt diagnostik-sted til Central-HUD'ens Diagnostik-mode (Bjørn 2026-06-23: 'mangler et | [src](../../../apps/api/jarvis_api/routes/central.py#L73) |
 | function | `central_providers` | `()` | Provider-helbred til Central-HUD'en — læser DET GEMTE ping-snapshot (billigt, ingen live | [src](../../../apps/api/jarvis_api/routes/central.py#L129) |
 | function | `central_cost` | `(window=…, provider=…)` | Cost-aggregat (WS3): today/7d/30d total $, tokens ind/ud, cache-hit%, fordelt på | [src](../../../apps/api/jarvis_api/routes/central.py#L138) |
-| function | `central_agents` | `(window=…)` | Agent-observabilitet (B3): costs-aggregat (lane in agent/council) + dispatch- | [src](../../../apps/api/jarvis_api/routes/central.py#L147) |
+| function | `central_agents` | `(window=…, limit=…)` | Agent-observabilitet (B3): costs-aggregat (lane in agent/council) + dispatch- | [src](../../../apps/api/jarvis_api/routes/central.py#L147) |
 | function | `central_agents_work` | `(limit=…)` | De sidste subagent-kørsler som arbejdskort. Owner-only. | [src](../../../apps/api/jarvis_api/routes/central.py#L157) |
 | function | `central_agent_cancel` | `(agent_id, payload=…)` | Afbryd (abort) en kørende agent fra Central CLI Agents-fanen. Owner-only. | [src](../../../apps/api/jarvis_api/routes/central.py#L168) |
 | function | `central_agent_pause` | `(agent_id)` | Pausér en kørende agent fra Central CLI Agents-fanen. Owner-only. | [src](../../../apps/api/jarvis_api/routes/central.py#L192) |
@@ -286,24 +286,24 @@ _Central-absorb routes — MC-kategorier PROJICERET som levende central-nerver._
 |---|---|---|---|---|
 | function | `get_agents` | `()` | Projicér agent-runtime-surfacen (samme som ``/mc/agents``) + absorbér den. | [src](../../../apps/api/jarvis_api/routes/central_absorb_routes.py#L30) |
 | function | `get_costs_daily` | `()` | Projicér cost-timeserien (samme data som ``/mc/costs``) + absorbér den. | [src](../../../apps/api/jarvis_api/routes/central_absorb_routes.py#L65) |
-| function | `get_council` | `()` | Projicér råds-/swarm-surfacen (samme som ``/mc/council``) + absorbér den. | [src](../../../apps/api/jarvis_api/routes/central_absorb_routes.py#L153) |
-| function | `get_scheduled` | `()` | Projicér ventende planlagte opgaver + absorbér antallet som nerve. | [src](../../../apps/api/jarvis_api/routes/central_absorb_routes.py#L189) |
-| function | `get_events` | `(limit=…, family=…)` | Projicér eventbus-feedet (recent / recent_by_family) + absorbér en tæller. | [src](../../../apps/api/jarvis_api/routes/central_absorb_routes.py#L216) |
-| function | `get_memory_health` | `()` | Projicér memory-pipeline-surfacen (genbrug ``mc_memory_pipeline``) + absorbér. | [src](../../../apps/api/jarvis_api/routes/central_absorb_routes.py#L240) |
-| function | `get_runs` | `(limit=…)` | Projicér de seneste visible runs + absorbér en kompakt liveness-tæller. | [src](../../../apps/api/jarvis_api/routes/central_absorb_routes.py#L273) |
-| function | `get_run_detail` | `(run_id)` | Projicér én run-detalje (opslag i de seneste 50) + absorbér fund/status. | [src](../../../apps/api/jarvis_api/routes/central_absorb_routes.py#L301) |
-| function | `get_autonomy` | `()` | Projicér autonomi-forslags-køen + absorbér den som nerve. | [src](../../../apps/api/jarvis_api/routes/central_absorb_routes.py#L328) |
-| function | `get_attention` | `()` | Projicér attention-budget-surfacen + absorbér liveness. | [src](../../../apps/api/jarvis_api/routes/central_absorb_routes.py#L369) |
-| function | `get_skills` | `()` | Projicér skill-engine + skill-contract-registry + absorbér liveness. | [src](../../../apps/api/jarvis_api/routes/central_absorb_routes.py#L386) |
-| function | `get_integrity` | `()` | Projicér self-deception-guard-surfacen + absorbér liveness. | [src](../../../apps/api/jarvis_api/routes/central_absorb_routes.py#L412) |
-| function | `get_experiments` | `()` | Projicér cognitive-core-experiments-surfacen + absorbér liveness. | [src](../../../apps/api/jarvis_api/routes/central_absorb_routes.py#L436) |
-| function | `get_soul` | `()` | Projicér Jarvis' stadig-mørke sjæle-/tids-signaler som levende nerver. | [src](../../../apps/api/jarvis_api/routes/central_absorb_routes.py#L473) |
-| function | `get_dark_products` | `()` | Projicér mørke daemon-PRODUKTER ind i Centralen som nerver. | [src](../../../apps/api/jarvis_api/routes/central_absorb_routes.py#L539) |
-| function | `get_initiative` | `()` | Projicér den gatede initiativ-stige + absorbér den som levende nerve. | [src](../../../apps/api/jarvis_api/routes/central_absorb_routes.py#L583) |
-| function | `get_execution` | `()` | Projicér visible-execution-config (whitelisted flags) + absorbér liveness. | [src](../../../apps/api/jarvis_api/routes/central_absorb_routes.py#L611) |
-| function | `get_tone` | `()` | Projicér Centralens sproglige TONE-PROFIL (rådets #5) + absorbér den. | [src](../../../apps/api/jarvis_api/routes/central_absorb_routes.py#L631) |
-| function | `_task_ref` | `(task_id)` | `task:<id>` — opgaven er sin egen rod. | [src](../../../apps/api/jarvis_api/routes/central_absorb_routes.py#L652) |
-| function | `get_work` | `(limit=…)` | Det aktive arbejde — opgave OG dens næste handling i samme række. | [src](../../../apps/api/jarvis_api/routes/central_absorb_routes.py#L665) |
+| function | `get_council` | `()` | Projicér råds-/swarm-surfacen (samme som ``/mc/council``) + absorbér den. | [src](../../../apps/api/jarvis_api/routes/central_absorb_routes.py#L156) |
+| function | `get_scheduled` | `()` | Projicér ventende planlagte opgaver + absorbér antallet som nerve. | [src](../../../apps/api/jarvis_api/routes/central_absorb_routes.py#L192) |
+| function | `get_events` | `(limit=…, family=…)` | Projicér eventbus-feedet (recent / recent_by_family) + absorbér en tæller. | [src](../../../apps/api/jarvis_api/routes/central_absorb_routes.py#L225) |
+| function | `get_memory_health` | `()` | Projicér memory-pipeline-surfacen (genbrug ``mc_memory_pipeline``) + absorbér. | [src](../../../apps/api/jarvis_api/routes/central_absorb_routes.py#L256) |
+| function | `get_runs` | `(limit=…)` | Projicér de seneste visible runs (inkl. igangværende) + absorbér en liveness-tæller. | [src](../../../apps/api/jarvis_api/routes/central_absorb_routes.py#L289) |
+| function | `get_run_detail` | `(run_id)` | Projicér én run-detalje (opslag i de seneste 50 inkl. igangværende) + absorbér fund/status. | [src](../../../apps/api/jarvis_api/routes/central_absorb_routes.py#L325) |
+| function | `get_autonomy` | `()` | Projicér autonomi-forslags-køen + absorbér den som nerve. | [src](../../../apps/api/jarvis_api/routes/central_absorb_routes.py#L358) |
+| function | `get_attention` | `()` | Projicér attention-budget-surfacen + absorbér liveness. | [src](../../../apps/api/jarvis_api/routes/central_absorb_routes.py#L399) |
+| function | `get_skills` | `()` | Projicér skill-engine + skill-contract-registry + absorbér liveness. | [src](../../../apps/api/jarvis_api/routes/central_absorb_routes.py#L416) |
+| function | `get_integrity` | `()` | Projicér self-deception-guard-surfacen + absorbér liveness. | [src](../../../apps/api/jarvis_api/routes/central_absorb_routes.py#L442) |
+| function | `get_experiments` | `()` | Projicér cognitive-core-experiments-surfacen + absorbér liveness. | [src](../../../apps/api/jarvis_api/routes/central_absorb_routes.py#L466) |
+| function | `get_soul` | `()` | Projicér Jarvis' stadig-mørke sjæle-/tids-signaler som levende nerver. | [src](../../../apps/api/jarvis_api/routes/central_absorb_routes.py#L503) |
+| function | `get_dark_products` | `()` | Projicér mørke daemon-PRODUKTER ind i Centralen som nerver. | [src](../../../apps/api/jarvis_api/routes/central_absorb_routes.py#L569) |
+| function | `get_initiative` | `()` | Projicér den gatede initiativ-stige + absorbér den som levende nerve. | [src](../../../apps/api/jarvis_api/routes/central_absorb_routes.py#L613) |
+| function | `get_execution` | `()` | Projicér visible-execution-config (whitelisted flags) + absorbér liveness. | [src](../../../apps/api/jarvis_api/routes/central_absorb_routes.py#L641) |
+| function | `get_tone` | `()` | Projicér Centralens sproglige TONE-PROFIL (rådets #5) + absorbér den. | [src](../../../apps/api/jarvis_api/routes/central_absorb_routes.py#L661) |
+| function | `_task_ref` | `(task_id)` | `task:<id>` — opgaven er sin egen rod. | [src](../../../apps/api/jarvis_api/routes/central_absorb_routes.py#L682) |
+| function | `get_work` | `(limit=…)` | Det aktive arbejde — opgave OG dens næste handling i samme række. | [src](../../../apps/api/jarvis_api/routes/central_absorb_routes.py#L695) |
 
 ## `apps/api/jarvis_api/routes/central_affect.py`
 _Central 'affect' route — surfaces nervesystemets affektive fordeling til OWNER._

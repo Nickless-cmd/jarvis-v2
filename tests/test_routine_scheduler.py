@@ -61,6 +61,180 @@ def test_ukendt_format_fyrer_ikke():
     assert _seneste_forekomst(
         {"time": "ikke-et-tidspunkt"}, anchor=now, now=now,
     ) is None
+    assert _seneste_forekomst(
+        {"cron": "ugyldig cron"}, anchor=now, now=now,
+    ) is None
+    assert _seneste_forekomst(
+        {"cron": "99 8 * * *"}, anchor=now, now=now,
+    ) is None
+    assert _seneste_forekomst(
+        {"seconds": 0}, anchor=now, now=now,
+    ) is None
+    assert _seneste_forekomst(
+        {"seconds": True}, anchor=now, now=now,
+    ) is None
+
+
+def test_cron_daglig_ugentlig_trin_og_soendag():
+    """RoutineEditor gemmer 5-felters `cron` — scheduleren skal finde forekomsten."""
+    from core.services.routine_scheduler import _seneste_forekomst
+
+    # Søndag 2026-10-25 kl. 18:00 UTC
+    now = datetime(2026, 10, 25, 18, 0, tzinfo=UTC)
+    assert _seneste_forekomst(
+        {"cron": "0 8 * * *"}, anchor=now, now=now,
+    ) == datetime(2026, 10, 25, 8, 0, tzinfo=UTC)
+    assert _seneste_forekomst(
+        {"cron": "30 7 * * 1"}, anchor=now, now=now,
+    ) == datetime(2026, 10, 19, 7, 30, tzinfo=UTC)
+    assert _seneste_forekomst(
+        {"cron": "*/15 * * * *"}, anchor=now, now=datetime(2026, 10, 25, 18, 22, tzinfo=UTC),
+    ) == datetime(2026, 10, 25, 18, 15, tzinfo=UTC)
+    # Både 0 og 7 betyder søndag i standard cron.
+    assert _seneste_forekomst(
+        {"cron": "0 9 * * 0"}, anchor=now, now=now,
+    ) == datetime(2026, 10, 25, 9, 0, tzinfo=UTC)
+    assert _seneste_forekomst(
+        {"cron": "0 9 * * 7"}, anchor=now, now=now,
+    ) == datetime(2026, 10, 25, 9, 0, tzinfo=UTC)
+    # Hverdags-interval 1-5: seneste hverdag før søndag 25/10 er fredag 23/10.
+    assert _seneste_forekomst(
+        {"cron": "0 9 * * 1-5"}, anchor=now, now=now,
+    ) == datetime(2026, 10, 23, 9, 0, tzinfo=UTC)
+
+
+def test_seconds_interval_fyrer_som_forventet():
+    """Kompatibilitet med rutiner gemt med `seconds` (ældre RoutineEditor)."""
+    from core.services.routine_scheduler import _seneste_forekomst
+
+    anchor = datetime(2026, 10, 25, 12, 0, tzinfo=UTC)
+    now = datetime(2026, 10, 25, 12, 12, tzinfo=UTC)
+    assert _seneste_forekomst(
+        {"seconds": 300}, anchor=anchor, now=now,
+    ) == datetime(2026, 10, 25, 12, 10, tzinfo=UTC)
+
+
+def test_fire_due_fyrer_rutiner_oprettet_med_cron_og_seconds(monkeypatch):
+    """Koblingstest mellem RoutineEditor-format (`cron`, `seconds`) og fire_due."""
+    from core.services import routine_scheduler
+
+    enqueued: list[tuple[str, str]] = []
+
+    class _FakeService:
+        def enqueue_run(self, routine_id: str, *, trigger_key: str) -> None:
+            enqueued.append((routine_id, trigger_key))
+
+    monkeypatch.setattr(
+        routine_scheduler.db_routines, "list_schedulable_routines",
+        lambda: [
+            {"routine_id": "r-cron", "owner_user_id": "u1", "trigger_kind": "schedule",
+             "created_at": "2026-10-20T00:00:00+00:00"},
+            {"routine_id": "r-sec", "owner_user_id": "u1", "trigger_kind": "interval",
+             "created_at": "2026-10-25T17:00:00+00:00"},
+        ],
+    )
+    monkeypatch.setattr(
+        routine_scheduler.db_routines, "routine_has_legacy_link", lambda _r: False,
+    )
+    configs = {
+        "r-cron": {"trigger_config": {"cron": "0 8 * * *"}},
+        "r-sec": {"trigger_config": {"seconds": 1800}},
+    }
+    monkeypatch.setattr(
+        routine_scheduler.db_routines, "get_routine",
+        lambda rid, **_k: configs[rid],
+    )
+    monkeypatch.setattr(
+        routine_scheduler.db_routines, "run_exists_for_trigger", lambda **_k: False,
+    )
+    monkeypatch.setattr(routine_scheduler, "_service", lambda: _FakeService())
+
+    now = datetime(2026, 10, 25, 18, 0, tzinfo=UTC)
+    fyrede = routine_scheduler.fire_due(now=now)
+    assert fyrede == ["r-cron", "r-sec"]
+    assert enqueued == [
+        ("r-cron", "schedule:2026-10-25T08:00:00+00:00"),
+        ("r-sec", "schedule:2026-10-25T18:00:00+00:00"),
+    ]
+    assert routine_scheduler._seneste_forekomst(
+        {"cron": "ugyldig cron"}, anchor=now, now=now,
+    ) is None
+    assert routine_scheduler._seneste_forekomst(
+        {"cron": "99 8 * * *"}, anchor=now, now=now,
+    ) is None
+    assert routine_scheduler._seneste_forekomst(
+        {"seconds": -10}, anchor=now, now=now,
+    ) is None
+
+
+def test_cron_daglig_og_ugentlig_og_step_fyrer():
+    """RoutineEditor gemmer 5-felters cron; scheduleren skal forstå den."""
+    from core.services.routine_scheduler import _seneste_forekomst
+
+    # Søndag 25/10-2026 kl. 18:22 UTC
+    now = datetime(2026, 10, 25, 18, 22, tzinfo=UTC)
+    assert _seneste_forekomst(
+        {"cron": "0 8 * * *"}, anchor=now, now=now,
+    ) == datetime(2026, 10, 25, 8, 0, tzinfo=UTC)
+    # Mandag kl. 07:00 (dow=1) → 19/10-2026
+    assert _seneste_forekomst(
+        {"cron": "0 7 * * 1"}, anchor=now, now=now,
+    ) == datetime(2026, 10, 19, 7, 0, tzinfo=UTC)
+    # Søndag kan skrives både som 0 og 7 i Vixie cron
+    assert _seneste_forekomst(
+        {"cron": "30 9 * * 0"}, anchor=now, now=now,
+    ) == datetime(2026, 10, 25, 9, 30, tzinfo=UTC)
+    assert _seneste_forekomst(
+        {"cron": "30 9 * * 7"}, anchor=now, now=now,
+    ) == datetime(2026, 10, 25, 9, 30, tzinfo=UTC)
+    # Step-udtryk: hvert 15. minut → 18:15
+    assert _seneste_forekomst(
+        {"cron": "*/15 * * * *"}, anchor=now, now=now,
+    ) == datetime(2026, 10, 25, 18, 15, tzinfo=UTC)
+
+
+def test_seconds_interval_fyrer_med_enkelt_punkt():
+    """Bagudkompatibilitet: ældre RoutineEditor-rutiner gemt med `seconds` fyrer også."""
+    from core.services.routine_scheduler import _seneste_forekomst
+
+    anchor = datetime(2026, 10, 25, 17, 0, tzinfo=UTC)
+    now = datetime(2026, 10, 25, 17, 12, 30, tzinfo=UTC)
+    assert _seneste_forekomst(
+        {"seconds": 300}, anchor=anchor, now=now,
+    ) == datetime(2026, 10, 25, 17, 10, tzinfo=UTC)
+
+
+def test_fire_due_fyrer_cron_rutine_oprettet_i_editor(monkeypatch):
+    """Koblingstest: en cron-rutine fra RoutineEditor bliver faktisk sat i kø af fire_due."""
+    from core.services import routine_scheduler
+
+    enqueued: list[tuple[str, str]] = []
+
+    class _FakeService:
+        def enqueue_run(self, routine_id: str, *, trigger_key: str):
+            enqueued.append((routine_id, trigger_key))
+
+    monkeypatch.setattr(
+        routine_scheduler.db_routines, "list_schedulable_routines",
+        lambda: [{"routine_id": "r-cron", "owner_user_id": "u1",
+                  "trigger_kind": "schedule",
+                  "created_at": "2026-10-20T00:00:00+00:00"}],
+    )
+    monkeypatch.setattr(
+        routine_scheduler.db_routines, "routine_has_legacy_link", lambda _r: False,
+    )
+    monkeypatch.setattr(
+        routine_scheduler.db_routines, "get_routine",
+        lambda *a, **k: {"trigger_config": {"cron": "0 8 * * *"}},
+    )
+    monkeypatch.setattr(
+        routine_scheduler.db_routines, "run_exists_for_trigger", lambda **k: False,
+    )
+    monkeypatch.setattr(routine_scheduler, "_service", lambda: _FakeService())
+
+    now = datetime(2026, 10, 25, 9, 0, tzinfo=UTC)
+    assert routine_scheduler.fire_due(now=now) == ["r-cron"]
+    assert enqueued == [("r-cron", "schedule:2026-10-25T08:00:00+00:00")]
 
 
 def test_en_rutine_med_legacy_link_tidsstyres_af_sin_kilde(monkeypatch):

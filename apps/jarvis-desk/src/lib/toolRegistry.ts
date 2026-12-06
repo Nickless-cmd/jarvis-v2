@@ -144,6 +144,7 @@ export const TOOL_REGISTRY: Record<string, ToolMeta> = {
   inbox: { label: 'Indbakke', Icon: Inbox, summarize: () => '' },
   inbox_done: { label: 'Kvittér post', Icon: Inbox, summarize: (a) => firstStr(a, ['id']) },
   inbox_drop: { label: 'Afvis post', Icon: Inbox, summarize: (a) => firstStr(a, ['id', 'reason']) },
+  nexus_post: { label: 'Nexus-post', Icon: Inbox, summarize: (a) => [String(a.handling ?? 'nye'), String(a.message_id ?? '')].filter(Boolean).join(' ') },
   mark_wakeup_consumed: { label: 'Kvittér vækning', Icon: AlarmClock, summarize: (a) => firstStr(a, ['wakeup_id']) },
   // Operator-kanal
   operator_channel: { label: 'Operatør-kanal', Icon: Monitor, summarize: (a) => String(a.action ?? '') },

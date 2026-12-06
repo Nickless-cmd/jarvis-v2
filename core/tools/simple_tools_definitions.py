@@ -116,6 +116,7 @@ from core.services.self_wakeup import (SELF_WAKEUP_TOOL_DEFINITIONS)
 from core.services.session_spawn import (SESSION_TOOL_DEFINITIONS)
 from core.services.handover_tools import (HANDOVER_TOOL_DEFINITIONS)
 from core.tools.inbox_tools import (INBOX_TOOL_DEFINITIONS)
+from core.tools.nexus_post_tool import (NEXUS_POST_TOOL_DEFINITIONS)
 from core.services.wakeup_dispatcher import (WAKEUP_DISPATCHER_TOOL_DEFINITIONS)
 from core.services.crisis_marker_detector import (CRISIS_MARKER_TOOL_DEFINITIONS)
 from core.services.identity_drift_proposer import (IDENTITY_DRIFT_TOOL_DEFINITIONS)
@@ -3734,6 +3735,7 @@ TOOL_DEFINITIONS: list[dict[str, Any]] = [
     *SESSION_TOOL_DEFINITIONS,
     *HANDOVER_TOOL_DEFINITIONS,
     *INBOX_TOOL_DEFINITIONS,
+    *NEXUS_POST_TOOL_DEFINITIONS,
     *WAKEUP_DISPATCHER_TOOL_DEFINITIONS,
     *CRISIS_MARKER_TOOL_DEFINITIONS,
     *IDENTITY_DRIFT_TOOL_DEFINITIONS,

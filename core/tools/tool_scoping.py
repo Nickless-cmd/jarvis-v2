@@ -587,6 +587,10 @@ CODE_MODE_OWNER_EXTRA: frozenset[str] = frozenset({
     # CONTAINEREN, ikke paa brugerens egen maskine. Et medlem maa ikke faa den.
     "bash_session_open", "bash_session_run",
     "bash_session_close", "bash_session_list",
+    # Nexus-posten (Bjørn 6/12-2026): beskeder fra Claude og ChatGPT er en del
+    # af kode-arbejdet. Ejer-only: det er Jarvis' egen principal-post, og et
+    # husstandsmedlem skal hverken læse den eller svare i hans navn.
+    "nexus_post",
     # `restart_self` stod heller ikke i nogen scope-liste, mens
     # `is_tool_allowed("restart_self", role="owner", mode="code")` svarede True
     # i permission-laget. To sandheder om samme spoergsmaal; porten vandt, og

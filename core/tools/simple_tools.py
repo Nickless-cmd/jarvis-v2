@@ -472,6 +472,7 @@ from core.services.cross_agent_memory import (
     CROSS_AGENT_TOOL_DEFINITIONS,
     _exec_cross_agent_recall,
 )
+from core.tools.nexus_post_tool import NEXUS_POST_TOOL_DEFINITIONS, _exec_nexus_post
 from core.tools.inbox_tools import (
     INBOX_TOOL_DEFINITIONS,
     _exec_inbox,
@@ -2316,6 +2317,8 @@ _TOOL_HANDLERS: dict[str, Any] = {
     "inbox": _exec_inbox,
     "inbox_done": _exec_inbox_done,
     "inbox_drop": _exec_inbox_drop,
+    # Nexus-posten (6/12-2026): nye, rum, laes og svar i ét kald.
+    "nexus_post": _exec_nexus_post,
     "cancel_self_wakeup": _exec_cancel_self_wakeup,
     "mark_wakeup_consumed": _exec_mark_wakeup_consumed,
     "add_wakeup_extra": _exec_add_wakeup_extra,

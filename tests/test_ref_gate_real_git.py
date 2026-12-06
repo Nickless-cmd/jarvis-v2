@@ -458,3 +458,53 @@ def test_fast_forward_after_agent_branch_deleted_is_rejected(world, env):
     r = git(b, env, "update-ref", "refs/heads/main", tip, check=False)
     assert r.returncode != 0
     assert main_oid(b, env) == base
+
+
+# ---------------------------------------------------------------------------
+# False positive (measured 6/12-2026, CT105): an agent branch forked from main's
+# tip CONTAINS that tip, so a plain merge of main into a feature branch was read
+# as an agent integration and every later fast-forward of main was refused.
+# ---------------------------------------------------------------------------
+
+def _main_advanced_with_agent_fork(b, env, base):
+    """main moves to an attributed commit J, and an agent branch forks at J."""
+    esc = {**env, "JARVIS_ATTRIBUTED_REWRITE": "1"}
+    git(b, esc, "checkout", "-B", "mainwork", base)
+    git(b, esc, "commit", "--allow-empty", "-m", "jarvis on main" + ATTRIBUTION)
+    j = git(b, esc, "rev-parse", "HEAD").stdout.strip()
+    git(b, esc, "update-ref", "refs/heads/main", j)
+    git(b, esc, "branch", "-f", "agent/asg-forked-at-main", j)
+    git(b, esc, "checkout", "-B", "feature", base)
+    git(b, esc, "commit", "--allow-empty", "-m", "feature change" + ATTRIBUTION)
+    return j
+
+
+def test_merge_of_main_tip_into_feature_is_not_an_agent_integration(world, env):
+    b, base, *_ = world
+    j = _main_advanced_with_agent_fork(b, env, base)
+    esc = {**env, "JARVIS_ATTRIBUTED_REWRITE": "1"}
+    git(b, esc, "merge", "--no-ff", "-m", "merge: origin/main ind i grenen" + ATTRIBUTION, j)
+    merged = git(b, esc, "rev-parse", "HEAD").stdout.strip()
+    r = git(b, env, "update-ref", "refs/heads/main", merged, check=False)
+    assert r.returncode == 0, r.stderr
+    assert main_oid(b, env) == merged
+
+
+def test_agent_work_on_top_of_main_tip_is_still_an_integration(world, env):
+    """The fix must not open the hole: the agent branch's OWN commit, not yet
+    in main, still needs a record even when its base is already in main."""
+    b, base, *_ = world
+    j = _main_advanced_with_agent_fork(b, env, base)
+    esc = {**env, "JARVIS_ATTRIBUTED_REWRITE": "1"}
+    git(b, esc, "checkout", "-B", "agentwork2", j)
+    git(b, esc, "commit", "--allow-empty", "-m", "agent change" + ATTRIBUTION)
+    a = git(b, esc, "rev-parse", "HEAD").stdout.strip()
+    git(b, esc, "branch", "-f", "agent/asg-forked-at-main", a)
+    git(b, esc, "checkout", "-B", "feature2", j)
+    git(b, esc, "commit", "--allow-empty", "-m", "feature change" + ATTRIBUTION)
+    git(b, esc, "merge", "--no-ff", "-m", "merge: almindeligt emne" + ATTRIBUTION, a)
+    merged = git(b, esc, "rev-parse", "HEAD").stdout.strip()
+    r = git(b, env, "update-ref", "refs/heads/main", merged, check=False)
+    assert r.returncode != 0, "hook allowed agent work in through a main-tip merge"
+    assert "no approval record" in r.stderr, r.stderr
+    assert main_oid(b, env) == j

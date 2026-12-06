@@ -1,6 +1,6 @@
 # Codebase API reference
 
-Generated per-package reference for `core/`+`apps/`+`scripts/`. 20511 functions/methods, 55% with docstrings. Undocumented public functions: see [`DOCSTRING_COVERAGE.md`](../DOCSTRING_COVERAGE.md).
+Generated per-package reference for `core/`+`apps/`+`scripts/`. 20523 functions/methods, 55% with docstrings. Undocumented public functions: see [`DOCSTRING_COVERAGE.md`](../DOCSTRING_COVERAGE.md).
 
 **Convention (code ↔ doc):** a module `<pkg>/<mod>.py` is documented on the page for its package (`docs/reference/api/<dotted pkg>[.chunk].md`), section `## \`<pkg>/<mod>.py\``. Each entry links back to the source at `file#Lline`.
 
@@ -59,16 +59,16 @@ Generated per-package reference for `core/`+`apps/`+`scripts/`. 20511 functions/
 - [`core.services.22`](core.services.22.md) — `past_context_router` … `proactivity_bridge`
 - [`core.services.23`](core.services.23.md) — `procedure_bank` … `prose_tool_calls`
 - [`core.services.24`](core.services.24.md) — `provider_autodiscovery` … `relation_creative_state_surface`
-- [`core.services.25`](core.services.25.md) — `relation_dynamics` … `routine_scheduler`
-- [`core.services.26`](core.services.26.md) — `routine_service` … `rupture_repair`
-- [`core.services.27`](core.services.27.md) — `scheduled_inbox` … `self_system_code_awareness`
-- [`core.services.28`](core.services.28.md) — `self_wakeup` … `short_ttl_cache`
-- [`core.services.29`](core.services.29.md) — `shutdown_window_daemon` … `stream_failure_kind`
-- [`core.services.30`](core.services.30.md) — `stream_sentinel` … `tiny_webchat_execution_pilot`
-- [`core.services.31`](core.services.31.md) — `tool_call_outcome` … `upload_sandbox`
-- [`core.services.32`](core.services.32.md) — `user_activity` … `visible_model`
-- [`core.services.33`](core.services.33.md) — `visible_model_adapters` … `visible_stream_gate`
-- [`core.services.34`](core.services.34.md) — `visible_stream_gate_wrapper` … `world_model_signal_tracking`
+- [`core.services.25`](core.services.25.md) — `relation_dynamics` … `routine_run_recorder`
+- [`core.services.26`](core.services.26.md) — `routine_scheduler` … `runtime_tasks`
+- [`core.services.27`](core.services.27.md) — `rupture_repair` … `self_surprise_expectation`
+- [`core.services.28`](core.services.28.md) — `self_system_code_awareness` … `shell_confinement_report`
+- [`core.services.29`](core.services.29.md) — `short_ttl_cache` … `stream_degeneration`
+- [`core.services.30`](core.services.30.md) — `stream_failure_kind` … `tick_cache`
+- [`core.services.31`](core.services.31.md) — `tiny_webchat_execution_pilot` … `untrusted_fencing`
+- [`core.services.32`](core.services.32.md) — `upload_sandbox` … `visible_memory_grounding`
+- [`core.services.33`](core.services.33.md) — `visible_model` … `visible_sse_observations`
+- [`core.services.34`](core.services.34.md) — `visible_stream_gate` … `world_model_signal_tracking`
 - [`core.services.decision_triggers`](core.services.decision_triggers.md)
 - [`core.services.nexus_events`](core.services.nexus_events.md)
 - [`core.services.prompt_sections.01`](core.services.prompt_sections.01.md) — `__init__` … `transcript_sections`
@@ -80,10 +80,10 @@ Generated per-package reference for `core/`+`apps/`+`scripts/`. 20511 functions/
 - [`core.skills`](core.skills.md)
 - [`core.skills.voice`](core.skills.voice.md)
 - [`core.tools.01`](core.tools.01.md) — `__init__` … `file_tools_exec`
-- [`core.tools.02`](core.tools.02.md) — `force_handlers` … `nudge_tools`
-- [`core.tools.03`](core.tools.03.md) — `openrouter_image_tools` … `simple_tools_web`
-- [`core.tools.04`](core.tools.04.md) — `skill_chain_propose_tool` … `workspace_capabilities_exec`
-- [`core.tools.05`](core.tools.05.md) — `workspace_capabilities_execute` … `world_model_tools`
+- [`core.tools.02`](core.tools.02.md) — `force_handlers` … `nudge_broend_tools`
+- [`core.tools.03`](core.tools.03.md) — `nudge_tools` … `simple_tools_operator`
+- [`core.tools.04`](core.tools.04.md) — `simple_tools_web` … `workspace_capabilities_documents`
+- [`core.tools.05`](core.tools.05.md) — `workspace_capabilities_exec` … `world_model_tools`
 - [`core.tools.agent_dispatch_tool`](core.tools.agent_dispatch_tool.md)
 - [`core.tools.claude_dispatch`](core.tools.claude_dispatch.md)
 - [`core.undo`](core.undo.md)

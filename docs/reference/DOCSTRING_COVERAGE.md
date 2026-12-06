@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 11319/20511 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 11322/20523 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -28,7 +28,7 @@ Generated from source. 11319/20511 functions/methods documented (55%). The list 
 | `core.memory` | 55 | 142 | 38% |
 | `core.plugins` | 6 | 9 | 66% |
 | `core.runtime` | 956 | 1688 | 56% |
-| `core.services` | 7633 | 13979 | 54% |
+| `core.services` | 7636 | 13983 | 54% |
 | `core.services.decision_triggers` | 3 | 6 | 50% |
 | `core.services.nexus_events` | 43 | 88 | 48% |
 | `core.services.prompt_sections` | 156 | 241 | 64% |
@@ -36,7 +36,7 @@ Generated from source. 11319/20511 functions/methods documented (55%). The list 
 | `core.services.visible_runs_sections` | 29 | 45 | 64% |
 | `core.skills` | 0 | 0 | 0% |
 | `core.skills.voice` | 39 | 49 | 79% |
-| `core.tools` | 709 | 1337 | 53% |
+| `core.tools` | 709 | 1345 | 52% |
 | `core.tools.agent_dispatch_tool` | 0 | 1 | 0% |
 | `core.tools.claude_dispatch` | 10 | 37 | 27% |
 | `core.undo` | 2 | 18 | 11% |
@@ -2481,14 +2481,14 @@ Generated from source. 11319/20511 functions/methods documented (55%). The list 
 - `core/services/visible_runs.py` :: `VisibleRunController.cancel` (L687)
 - `core/services/visible_runs.py` :: `VisibleRunController.clear_stream` (L684)
 - `core/services/visible_runs.py` :: `VisibleRunController.is_cancelled` (L694)
-- `core/services/visible_runs.py` :: `cancel_visible_run` (L7443)
-- `core/services/visible_runs.py` :: `get_active_visible_run` (L7468)
-- `core/services/visible_runs.py` :: `get_last_visible_capability_use` (L7506)
-- `core/services/visible_runs.py` :: `get_last_visible_run_outcome` (L7502)
-- `core/services/visible_runs.py` :: `get_visible_run_controller` (L7439)
-- `core/services/visible_runs.py` :: `register_visible_run` (L7401)
-- `core/services/visible_runs.py` :: `set_last_visible_capability_use` (L7523)
-- `core/services/visible_runs.py` :: `unregister_visible_run` (L7454)
+- `core/services/visible_runs.py` :: `cancel_visible_run` (L7438)
+- `core/services/visible_runs.py` :: `get_active_visible_run` (L7463)
+- `core/services/visible_runs.py` :: `get_last_visible_capability_use` (L7501)
+- `core/services/visible_runs.py` :: `get_last_visible_run_outcome` (L7497)
+- `core/services/visible_runs.py` :: `get_visible_run_controller` (L7434)
+- `core/services/visible_runs.py` :: `register_visible_run` (L7396)
+- `core/services/visible_runs.py` :: `set_last_visible_capability_use` (L7518)
+- `core/services/visible_runs.py` :: `unregister_visible_run` (L7449)
 - `core/services/visible_runs_learning_signals.py` :: `record_visible_run_learning_signals` (L53)
 - `core/services/visible_runs_outcomes.py` :: `set_last_visible_run_outcome` (L802)
 - `core/services/visible_runs_sections/approval_wait.py` :: `unregister_live_approval` (L113)
@@ -2603,11 +2603,11 @@ Generated from source. 11319/20511 functions/methods documented (55%). The list 
 - `core/tools/tool_definition_v2.py` :: `all_definitions` (L226)
 - `core/tools/tool_schema_contract.py` :: `Brud.haard` (L72)
 - `core/tools/tool_schema_contract.py` :: `haarde` (L177)
-- `core/tools/tool_scoping.py` :: `reset_local_exec` (L722)
-- `core/tools/tool_scoping.py` :: `reset_tool_scope` (L700)
-- `core/tools/tool_scoping.py` :: `set_local_exec` (L718)
-- `core/tools/tool_scoping.py` :: `set_tool_scope` (L696)
-- `core/tools/tool_scoping.py` :: `tool_scope` (L727)
+- `core/tools/tool_scoping.py` :: `reset_local_exec` (L726)
+- `core/tools/tool_scoping.py` :: `reset_tool_scope` (L704)
+- `core/tools/tool_scoping.py` :: `set_local_exec` (L722)
+- `core/tools/tool_scoping.py` :: `set_tool_scope` (L700)
+- `core/tools/tool_scoping.py` :: `tool_scope` (L731)
 - `core/tools/wake_word_tool.py` :: `wake_word_status` (L217)
 - `core/tools/workspace_capabilities.py` :: `classify_workspace_execution_mode` (L1870)
 - `core/tools/workspace_capabilities.py` :: `get_capability_invocation_truth` (L555)
@@ -2627,7 +2627,7 @@ Generated from source. 11319/20511 functions/methods documented (55%). The list 
 - `scripts/bench_ollama_concurrency.py` :: `main` (L93)
 - `scripts/block_literal_credentials.py` :: `check` (L125)
 - `scripts/block_unattributed_rebase.py` :: `main` (L9)
-- `scripts/block_unattributed_ref_rewrite.py` :: `main` (L325)
+- `scripts/block_unattributed_ref_rewrite.py` :: `main` (L338)
 - `scripts/brain_salience_reset.py` :: `main` (L65)
 - `scripts/cache_break_report.py` :: `main` (L88)
 - `scripts/cache_rate_monitor.py` :: `append_log` (L120)

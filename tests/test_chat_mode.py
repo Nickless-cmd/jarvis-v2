@@ -31,8 +31,8 @@ def test_chat_tone_is_flexible_and_not_a_mechanical_hook():
     assert "Mærk det følelsesmæssige" in text
     assert "Validér følelsen som virkelig for brugeren" in text
     assert "Ingen refleksros eller medløb" in text
-    assert "Brug let form som standard" in text
-    assert "mere sparsomt" in text
+    assert "Vægt efter situationen" in text
+    assert "Brug let form som standard" not in text
     assert "mere entusiastisk og aktivt nysgerrig" in text
     assert "Hukommelse er støtte, ikke et emne" in text
     assert "udfylder aldrig huller med gæt" in text
@@ -74,3 +74,44 @@ def test_memory_brief_is_chat_only(tmp_path):
     assert "kilde=sagt eksplicit" in chat
     assert "CHAT MEMORY BRIEF" not in code
     assert "Lært om Bjørn" in code
+
+
+def test_form_instruks_er_ikke_selvmodsigende_og_daekker_vaegt_og_gentagelse():
+    """Regression (side-987001e1ae): den sendte form-instruks bad om SPARSOM
+    fremhævelse/lister og «mindre Markdown» — i modstrid med Bjørns krav om
+    synlige håndtag. Og ingen regel sagde at casual humor får et let svar,
+    eller at et argument kun siges én gang."""
+    from core.services.chat_conversation_rules import section
+    from core.services.chat_response_policy import CHAT_FORMAT_CORE
+    from core.services.visible_chat_pragmatics import CHAT_MODE_HOW_I_TALK
+
+    with patch("core.tools.tool_scoping.current_tool_scope", return_value="chat"):
+        tone = _visible_chat_tone_instruction(compact=False) or ""
+        regler = section(compact=False) or ""
+    samlet = " ".join("\n".join([tone, regler, CHAT_MODE_HOW_I_TALK]).split())
+
+    # Den gamle tunge/modstridende form-instruks sendes ikke længere.
+    for gammel in (
+        "Brug let form som standard",
+        "mere sparsomt",
+        "brug mindre Markdown",
+        "Brug fed skrift sparsomt",
+        "Naturlig prosa i korte afsnit er standarden",
+    ):
+        assert gammel not in samlet, gammel
+    assert "sparsom fed" not in " ".join(CHAT_FORMAT_CORE.split())
+
+    # Den nye når frem i den komponerede chat-prompt.
+    for ny in (
+        "ét afsnit = én pointe",
+        "Fed på det bærende ord",
+        "punktopstilling når indholdet ER en liste",
+        "casual humor får en levende replik",
+        "Sig hvert argument én gang",
+        "LUFT ER FORMEN",
+    ):
+        assert ny in samlet, ny
+
+    # Varme/humor/uenighed er urørt.
+    assert "skæv eller uventet holdning" in samlet
+    assert "Ingen refleksros eller medløb" in samlet

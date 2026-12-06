@@ -46,6 +46,7 @@ tom leverance der ligner succes, og den behandles som fejl.
 from __future__ import annotations
 
 import json
+import re
 import shutil
 from pathlib import Path
 from typing import Any
@@ -198,7 +199,16 @@ def parse_stream(stdout: str, *, conversation_hint: str = "") -> dict[str, Any]:
             detalje = str(raa_fejl.get("message") or "").strip()
             fejl = True if (slags or detalje) else None
         elif raa_fejl is None:
-            fejl = False
+            # MÅLT 6/12-2026 (agy 1.5.25, rå stream optaget uafhængigt af denne
+            # parser — se ``tests/fixtures/agy_stream_command_fejl.ndjson``):
+            # fravær af ``error`` er IKKE succes. Et fejlende værktøjskald
+            # sætter INTET error-felt; det skriver kun exit-koden som tekst i
+            # ``output``, og ``result.status`` er ``SUCCESS`` for både det
+            # vellykkede og det fejlende kald. Exit-koden er altså den eneste
+            # fejl-evidens der findes, og den skal læses ud af teksten.
+            # Kan den ikke læses, er udfaldet ``None`` = uafgjort, aldrig False.
+            _m = re.search(r"Command exited with code (-?\d+)", str(info.get("output") or ""))
+            fejl = (int(_m.group(1)) != 0) if _m else None
         else:
             fejl = None
         forside = str(info.get("output") or "")

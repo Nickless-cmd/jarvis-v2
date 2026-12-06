@@ -190,9 +190,13 @@ def test_stream_is_mapped_to_text_tokens_and_deduplicated_tool_calls():
             {"id": f"{CONV}:3", "name": "run_command", "input": {"CommandLine": "wc -w f1"}},
         ],
         "tool_results": [
-            {"tool_use_id": f"{CONV}:2", "preview": "ud0", "is_error": False,
+            # (6/12-2026) ``None`` — ikke ``False``. Fixturens ``output``
+            # ("ud0"/"ud1") bærer ingen exit-kode, så udfaldet er UAFGJORT.
+            # Den gamle forventning låste den falske succes: et kald uden
+            # evidens blev bogført som observeret succes.
+            {"tool_use_id": f"{CONV}:2", "preview": "ud0", "is_error": None,
              "outcome": {"status": "DONE", "error": None}},
-            {"tool_use_id": f"{CONV}:3", "preview": "ud1", "is_error": False,
+            {"tool_use_id": f"{CONV}:3", "preview": "ud1", "is_error": None,
              "outcome": {"status": "DONE", "error": None}},
         ],
     }
@@ -309,3 +313,53 @@ def test_den_aegte_succescapture_parser_til_ok():
         "succes-envelopen har intet error-indhold: nøglen findes, værdien er None"
 
     assert classify(json.dumps(resultat["outcome"]), is_error=resultat["is_error"]) == OK
+
+
+def test_den_aegte_fejlcapture_gor_et_fejlet_kald_til_fejl():
+    """Fixturen er en ORDRET optagelse af ``agy 1.5.25`` (6/12-2026), ikke en konstruktion.
+
+    Den låser fejl-stien, som indtil nu var umålt: et fejlende værktøjskald
+    sætter INTET ``error``-felt, ``result.status`` er ``SUCCESS``, og
+    proces-exit er 0 — præcis som det vellykkede kald. Den eneste fejl-evidens
+    er exit-koden som TEKST i ``output``. Uden denne læsning blev et fejlet
+    kald bogført som observeret succes.
+    """
+    from core.services.tool_call_outcome import ERROR, classify
+
+    raw = (Path(__file__).parent / "fixtures" / "agy_stream_command_fejl.ndjson").read_text()
+    parsed = agy.parse_stream(raw)
+
+    resultat = parsed["tool_results"][0]
+    assert resultat["is_error"] is True, "exit-kode 1 skal være en observeret fejl"
+    assert "Command exited with code 1" in resultat["preview"]
+    assert classify(json.dumps(resultat["outcome"]), is_error=resultat["is_error"]) == ERROR
+
+
+def test_den_aegte_ok_capture_er_stadig_en_observeret_succes():
+    """Samme optagelse, vellykket kald: exit-kode 0 skal give ``False``, ikke ``None``."""
+    from core.services.tool_call_outcome import OK, classify
+
+    raw = (Path(__file__).parent / "fixtures" / "agy_stream_command_ok.ndjson").read_text()
+    parsed = agy.parse_stream(raw)
+
+    resultat = parsed["tool_results"][0]
+    assert resultat["is_error"] is False
+    assert "Command exited with code 0" in resultat["preview"]
+    assert classify(json.dumps(resultat["outcome"]), is_error=resultat["is_error"]) == OK
+
+
+def test_et_kald_uden_laesbar_exit_kode_er_uafgjort_ikke_succes():
+    """Kan exit-koden ikke læses, må udfaldet være ``None`` — aldrig ``False``."""
+    trin = {
+        "event": "step_update",
+        "step_update": {
+            "conversation_id": "c1", "step_index": 0, "step_type": "tool",
+            "state": "DONE", "tool_name": "read_file",
+            "tool_info": {"name": "read_file", "parameters": {"path": "x"}},
+        },
+    }
+    res = {"event": "result", "result": {"conversation_id": "c1", "status": "SUCCESS",
+                                         "response": "læst", "usage": {}}}
+    parsed = agy.parse_stream("\n".join(json.dumps(x) for x in (trin, res)))
+
+    assert parsed["tool_results"][0]["is_error"] is None

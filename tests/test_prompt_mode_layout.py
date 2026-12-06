@@ -35,8 +35,10 @@ def test_kill_switch_restores_legacy_attention_envelope(monkeypatch):
     assert get_attention_budget("visible_full").total_char_target == 5000
     assert get_attention_budget("visible_full").mode_orientation.max_chars == 900
     monkeypatch.setenv("JARVIS_PROMPT_MODE_LAYOUT_V2", "1")
-    assert get_attention_budget("visible_full").total_char_target == 22000
-    assert get_attention_budget("visible_full").mode_orientation.max_chars == 19000
+    # Hævet fra 22000 i 210a1c0d7: mode_orientation blev klippet 15.577 tegn
+    # midt i flade-reglerne, fordi V2-loftet var lavere end sektionen selv.
+    assert get_attention_budget("visible_full").total_char_target == 34500
+    assert get_attention_budget("visible_full").mode_orientation.max_chars == 32500
 
 
 def test_v3_has_an_independent_kill_switch_and_requires_v2(monkeypatch):

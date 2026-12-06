@@ -540,6 +540,54 @@ def _live_run(run_id: str) -> str:
         return run_id
 
 
+def _delivery_verdict_outcome(agent_id: str, result: dict[str, object]) -> tuple[str, str, str]:
+    """Omsæt leverance-dommen til et run-udfald — og udfør dens handling.
+
+    (6/12-2026) Fase E's ``delivery_action`` blev sat på resultatet, men havde
+    ingen produktionsforbruger: dommen var ren information på et run der gik
+    videre uanset hvad. Det er præcis fejlformen ved ``resume_deferred``.
+
+      reject      -> runnet lukkes som ``declined`` (leverancen er ikke løst)
+      integrate   -> den EKSISTERENDE integrationskontrol anmodes
+      investigate -> Centralen får et signal Jarvis kan se
+      continue    -> feedbacken bæres i payloaden til næste dispatch
+
+    Kaster aldrig: en dom der fejler må ikke vælte et run der ellers sluttede.
+    Returnerer ``(status, error_code, error_phase)`` — tomme strenge betyder
+    «dommen ændrer ikke udfaldet».
+    """
+    action = str(result.get("delivery_action") or "")
+    if action == "reject":
+        return "declined", "DELIVERY_NOT_SOLVED", "delivery"
+    if action == "integrate":
+        try:
+            from core.runtime.db_agent_contract import open_assignment_for_agent
+            from core.services import agent_integration as _ai
+            asg = open_assignment_for_agent(agent_id)
+            if asg:
+                _ai.request_integration(
+                    owner_user_id=str(asg.get("owner_user_id") or ""),
+                    origin_session_id=str(asg.get("origin_session_id") or ""),
+                    assignment_id=str(asg.get("assignment_id") or ""),
+                )
+        except Exception:
+            logger.warning(
+                "leverance-dommen bad om integration for %s, men anmodningen "
+                "kunne ikke oprettes — dommen er stadig baaret ud", agent_id, exc_info=True)
+    elif action == "investigate":
+        try:
+            from core.services.central_core import central as _central
+            _central().observe({
+                "cluster": "agent", "nerve": "delivery_unverifiable",
+                "agent_id": str(agent_id or ""),
+                "verdict": str(result.get("delivery_verdict") or ""),
+                "reason": str(result.get("delivery_reason") or "")[:160],
+            })
+        except Exception:
+            logger.debug("kunne ikke sende leverance-signal til Centralen", exc_info=True)
+    return "", "", ""
+
+
 def execute_agent_task(*, agent_id: str, thread_id: str = "",
                        execution_mode: str = "solo-task") -> dict[str, object]:
     """Koer et barns arbejde.
@@ -943,6 +991,14 @@ def _execute_agent_task_impl(*, agent_id: str, thread_id: str = "",
             logger.warning("decline_error fejlede for %s — runnet lukkes som foer",
                            run_id, exc_info=True)
         _run_status = "declined" if _decl_kode else "completed"
+        # (6/12-2026) Fase E: dommen styrer nu UDFALDET, ikke bare et felt.
+        # `reject` lukker runnet som `declined`; `integrate` anmoder den
+        # eksisterende integrationskontrol; `investigate` sender et signal
+        # Jarvis kan se. En dom uden virkning var hele indvendingen.
+        _dom_status, _dom_kode, _dom_fase = _delivery_verdict_outcome(agent_id, result)
+        if _dom_status:
+            _run_status = _dom_status
+            _decl_kode, _decl_fase = _dom_kode, _dom_fase
 
         update_agent_run(
             run_id,

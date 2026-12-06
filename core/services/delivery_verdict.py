@@ -100,7 +100,12 @@ ACTION_BY_VERDICT: dict[str, str] = {
 #: Lofter. Mandatet er det vigtigste felt og får mest plads; resten er
 #: understøttende. Uden lofter ville et langt run sprænge prompten, og
 #: dommeren ville få en trunkeret evidens uden at vide det.
-_MANDATE_LIMIT = 8000
+#: (6/12-2026) Hævet fra 8000 efter Bjørns indvending: «en afkortet opgave
+#: kan stadig ikke godkendes i sin helhed». Pladsen er den ene halvdel;
+#: den anden er håndhævelsen i `judge_delivery` — rammes loftet, kan dommen
+#: ALDRIG blive `solved`, uanset hvad modellen svarer. Et loft alene ville
+#: bare gøre trunkeringen sjældnere, ikke gøre en trunkeret godkendelse umulig.
+_MANDATE_LIMIT = 20000
 _TEXT_LIMIT = 2500
 _FILES_LIMIT = 40
 _TESTS_LIMIT = 15
@@ -317,6 +322,11 @@ def _call_judge_model(prompt: str, *, timeout_s: float) -> str:
         max_tokens=300,
         temperature=0.0,
         timeout=timeout_s,
+        # (6/12-2026) Egen lane, så dommerens forbrug kan henføres. Bjørns
+        # krav: kaldet skal respektere den eksisterende kvotebogføring — og
+        # et kald der bogføres som «compat_oneshot» kan ikke skelnes fra
+        # komprimering og identitets-skitse i `costs`.
+        lane="delivery_judge",
     )
     return str(svar.get("text") or "").strip()
 
@@ -358,6 +368,13 @@ def judge_delivery(evidence: dict[str, Any], *, timeout_s: float = _JUDGE_TIMEOU
         # placere må ikke arves som en godkendelse.
         return _dom(UNVERIFIABLE, "verdict_out_of_scale",
                     {"raw_verdict": verdict[:40]})
+    if verdict == SOLVED and evidence.get("mandate_truncated"):
+        # (6/12-2026) Bjørns krav: «en afkortet opgave kan stadig ikke
+        # godkendes i sin helhed». Dommeren har kun set de første N tegn af
+        # mandatet, så et `solved` ville dække over krav den aldrig læste.
+        # Det er samme fejlform som `unknown` i værktøjsresultaterne: et
+        # svar på et ufuldstændigt grundlag må ikke arves som et ja.
+        return _dom(UNVERIFIABLE, "mandate_truncated", {})
     return _dom(verdict, str(svar.get("reason") or "")[:200], {})
 
 

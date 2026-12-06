@@ -204,7 +204,7 @@ def test_dommeren_bruger_en_staerk_lane_ikke_compact(monkeypatch):
     """
     kaldt: dict = {}
 
-    def _fang(*, prompt, target, max_tokens, temperature, timeout):
+    def _fang(*, prompt, target, max_tokens, temperature, timeout, lane=None):
         kaldt["target"] = target
         kaldt["timeout"] = timeout
         return {"text": '{"verdict": "partial", "reason": "x"}'}
@@ -228,7 +228,7 @@ def test_dommer_lanen_kan_overstyres_via_env(monkeypatch):
     """ollama-cloud kan vælges uden kodeændring."""
     kaldt: dict = {}
 
-    def _fang(*, prompt, target, max_tokens, temperature, timeout):
+    def _fang(*, prompt, target, max_tokens, temperature, timeout, lane=None):
         kaldt["target"] = target
         return {"text": '{"verdict": "solved", "reason": "ok"}'}
 
@@ -246,7 +246,7 @@ def test_dommer_lanen_kan_overstyres_via_env(monkeypatch):
 
 def test_afkortet_mandat_siges_at_vaere_afkortet():
     """Prompten må ikke kalde en trunkeret tekst «ordret»."""
-    langt = "krav " * 4000  # > _MANDATE_LIMIT
+    langt = "krav " * 5000  # 25.000 tegn — entydigt over _MANDATE_LIMIT (20.000)
     ev = dv.gather_delivery_evidence(
         mandate=langt, provider="codex-cli", model="default",
         delivery_text="gjort", files_measured=True, stream_parsed=True,
@@ -300,3 +300,76 @@ def test_dommen_baerer_den_handling_den_medfoerer(monkeypatch):
     assert dv.ACTION_BY_VERDICT[dv.SOLVED] == "integrate"
     assert dv.ACTION_BY_VERDICT[dv.PARTIAL] == "continue"
     assert dv.ACTION_BY_VERDICT[dv.UNVERIFIABLE] == "investigate"
+
+
+# ── niveau 7: Bjørns tre præciseringer (6/12-2026) ─────────────────────────
+#
+#  1. «en afkortet opgave kan stadig ikke godkendes i sin helhed»
+#  2. «DeepSeek-kaldet skal respektere eksisterende budgetmandat og
+#      kvotebogføring»
+#  3. «delivery_action har endnu ingen produktionsforbruger»
+#
+# (3) prøves i ``test_delivery_outcome.py`` — den gren bor i spawn-laget.
+
+
+def test_et_afkortet_mandat_kan_ikke_blive_solved(monkeypatch):
+    """Dommeren siger «solved», men har kun set de første N tegn af opgaven.
+
+    Det er samme fejlform som `unknown` i værktøjsresultaterne: et svar på et
+    ufuldstændigt grundlag må ikke arves som et ja.
+    """
+    _svar(monkeypatch, '{"verdict": "solved", "reason": "alt opfyldt"}')
+    dom = dv.judge_delivery(_evidens(mandate_truncated=True))
+    assert dom["verdict"] == dv.UNVERIFIABLE
+    assert dom["reason"] == "mandate_truncated"
+    assert dom["action"] == "investigate"
+
+
+def test_et_afkortet_mandat_kan_stadig_afvises(monkeypatch):
+    """Trunkering blokerer et JA — ikke et NEJ.
+
+    Modstridende evidens (en test der fejlede) vejer stadig. Ellers ville et
+    langt mandat gøre enhver afvisning umulig.
+    """
+    _svar(monkeypatch, '{"verdict": "not_solved", "reason": "intet gjort"}')
+    dom = dv.judge_delivery(_evidens(mandate_truncated=True))
+    assert dom["verdict"] == dv.NOT_SOLVED
+    assert dom["action"] == "reject"
+
+
+def test_dommer_kaldet_bogfoeres_paa_sin_egen_lane(monkeypatch):
+    """Et kald bogført som «compat_oneshot» kan ikke skelnes fra komprimering.
+
+    Bjørns krav: dommer-kaldet skal respektere den eksisterende
+    kvotebogføring — og det kræver at det kan HENFØRES, ikke bare bogføres.
+    """
+    fanget: dict = {}
+
+    def _fang(**k):
+        fanget.update(k)
+        return {"text": '{"verdict": "solved", "reason": "ok"}'}
+
+    import core.services.heartbeat_provider_fallback as hpf
+
+    monkeypatch.setattr(hpf, "execute_openai_compat_heartbeat_prompt", _fang)
+    monkeypatch.delenv(dv._JUDGE_PROVIDER_ENV, raising=False)
+    monkeypatch.delenv(dv._JUDGE_MODEL_ENV, raising=False)
+
+    dv.judge_delivery(_evidens())
+    assert fanget.get("lane") == "delivery_judge", (
+        f"dommer-kaldet blev ikke henført til sin egen lane: {fanget!r}"
+    )
+
+
+def test_heartbeat_kaldet_bogfoerer_den_lane_det_faar():
+    """Lane-parameteren skal nå helt frem til `record_cost` — ikke bare signaturen."""
+    import inspect
+
+    import core.services.heartbeat_provider_fallback as hpf
+
+    src = inspect.getsource(hpf.execute_openai_compat_heartbeat_prompt)
+    assert "lane: str = \"compat_oneshot\"" in src
+    assert "lane=lane" in src, (
+        "lane-parameteren blev ikke sendt videre til record_cost"
+    )
+

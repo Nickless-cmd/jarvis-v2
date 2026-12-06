@@ -62,7 +62,7 @@ _PROVIDER_BASE_URLS: dict[str, str] = {
 def execute_openai_compat_heartbeat_prompt(
     *, prompt: str, target: dict[str, str | bool],
     max_tokens: int = 1536, temperature: float = 0.7,
-    timeout: float | None = None,
+    timeout: float | None = None, lane: str = "compat_oneshot",
 ) -> dict[str, object]:
     """Call an OpenAI-chat/completions-compatible provider for heartbeat.
 
@@ -162,7 +162,7 @@ def execute_openai_compat_heartbeat_prompt(
         except Exception:
             run_id = ""
         record_cost(
-            lane="compat_oneshot", provider=provider, model=model,
+            lane=lane, provider=provider, model=model,
             input_tokens=input_tokens, output_tokens=output_tokens,
             cache_hit_tokens=cache_hit, cache_miss_tokens=cache_miss,
             run_id=run_id,

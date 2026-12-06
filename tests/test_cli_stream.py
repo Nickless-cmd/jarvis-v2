@@ -685,3 +685,72 @@ def test_ruten_genoptager_assignmentets_session(tmp_path, monkeypatch):
 
     assert set_kald.get("resume_id") == "th_9", "ruten genoptog ikke assignmentets session"
     assert ud.get("resumed_from_session") == "th_9", "genoptaget skal kunne ses i resultatet"
+
+
+def test_hele_sessionlivscyklussen_forste_afbrudt_koersel_bliver_genoptaget(tmp_path, monkeypatch):
+    """Første kørsel → afbrydelse → ny kørsel → genoptagelse.
+
+    Reviewet 6/12-2026: resume-flaget alene var virkningsløst så længe FØRSTE
+    kørsel var flygtig. Identiteten blev gemt, men pegede på en session der
+    ikke fandtes bagefter, fordi ``--ephemeral`` sad på den kørsel der skulle
+    have efterladt den. Testen går hele kæden gennem ruten: kørsel 1 persisterer
+    sin native identitet, kørsel 2 (nyt run_id, samme assignment) genoptager den.
+    """
+    from core.services import agent_cli_backend as b
+    from core.services import cli_stream
+    from core.services.agent_cli_backend import _command as ægte_command
+
+    # Unikt assignment pr. kørsel: en binding fra en tidligere testkørsel må
+    # ikke gøre kørsel 1 til et genoptag og dermed gøre testen falsk grøn.
+    asg = f"asg-life-{os.getpid()}-{time.monotonic_ns()}"
+    kommandoer: list[list[str]] = []
+
+    def _fang_command(provider, executable, model, root, prompt, **k):
+        kommandoer.append(ægte_command(provider, executable, model, root, prompt, **k))
+        return ["/bin/true"]
+
+    def _stream_med_identitet(*a, **k):
+        on_session = k.get("on_session")
+        if on_session is not None:
+            on_session("th_life")
+        return {"stdout": "", "stderr": "", "streamed": True, "timed_out": False,
+                "cancelled": False, "session_id": "th_life", "session_persisted": True}
+
+    monkeypatch.setattr(b, "resolve_executable", lambda p: "/bin/true")
+    monkeypatch.setattr(b, "admission_reason", lambda p: "")
+    monkeypatch.setattr(b, "_assignment", lambda aid: {"assignment_id": asg})
+    monkeypatch.setattr(b, "_working_root", lambda agent, asg_: (str(tmp_path), False))
+    monkeypatch.setattr(b, "_command", _fang_command)
+    monkeypatch.setattr(b, "_codex_tool_items", lambda s: ([], []))
+    monkeypatch.setattr(b, "_codex_terminal_failure", lambda s: None)
+    monkeypatch.setattr(b.subprocess, "Popen", lambda *a, **k: _FakeProc(_Pipe("")))
+    monkeypatch.setattr(cli_stream, "stream_process", _stream_med_identitet)
+
+    # Hvert kald skal have sin EGEN descriptor: run_task_cli lukker den, og en
+    # genbrugt fd giver `EBADF` på anden kørsel — samme fejlform som tidligere,
+    # hvor attrappen var forkert og ikke koden.
+    def _mkstemp(**k):
+        p = tmp_path / f"out-{len(kommandoer)}.txt"
+        p.write_text("leverance", encoding="utf-8")
+        return os.open(str(p), os.O_WRONLY), str(p)
+
+    monkeypatch.setattr(b.tempfile, "mkstemp", _mkstemp)
+
+    agent = {"agent_id": "a1", "provider": "codex-cli", "model": "default",
+             "tool_policy": "default"}
+
+    # ── 1. kørsel: sessionen skal kunne gemmes, ellers er der intet at genoptage
+    b.run_task_cli(agent=agent, prompt="p", run_id="run-1")
+    assert "--ephemeral" not in kommandoer[0], (
+        "første kørsel var flygtig — så findes der ingen session at genoptage bagefter"
+    )
+    post = cp.cli_session_for_assignment(asg, provider="codex-cli")
+    assert post is not None and post["session_id"] == "th_life", (
+        "kørsel 1 gemte ikke sin native identitet på assignmentet"
+    )
+
+    # ── 2. kørsel (nyt run_id, samme assignment): den SKAL genoptage
+    b.run_task_cli(agent=agent, prompt="p", run_id="run-2")
+    assert kommandoer[1][1:4] == ["exec", "resume", "th_life"], (
+        f"anden kørsel genoptog ikke den gemte session: {kommandoer[1][:5]}"
+    )

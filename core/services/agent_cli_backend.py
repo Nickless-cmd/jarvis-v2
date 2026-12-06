@@ -377,7 +377,15 @@ def _command(provider: str, executable: str, model: str, root: str, prompt: str,
             if selected and selected != "default":
                 cmd += ["--model", selected]
             return [*cmd, prompt]
-        cmd = [executable, "exec", "--ephemeral", "--color", "never", "-C", root,
+        # (6/12-2026) `--ephemeral` er FJERNET fra første kørsel, ikke kun fra
+        # genoptaget. Den sad her og gjorde præcis den første kørsel flygtig —
+        # så der fandtes ingen session at genoptage i det øjeblik et run blev
+        # afbrudt. Identiteten blev gemt, men pegede på en session der ikke
+        # eksisterede bagefter. Resume-flaget alene var derfor virkningsløst:
+        # fejlen lå i kørslen FØR den der skulle genoptages.
+        # Prisen er at codex nu persisterer sessioner i brugerens hjemmemappe.
+        # Det er betingelsen for at kunne genoptage, og den er bevidst.
+        cmd = [executable, "exec", "--color", "never", "-C", root,
                "--sandbox", "workspace-write" if writes else "read-only",
                "--json", "--output-last-message", output_path]
         if writes:

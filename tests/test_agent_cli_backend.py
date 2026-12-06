@@ -21,7 +21,11 @@ def test_codex_command_uses_task_root_and_native_sandbox(tmp_path):
     assert cmd[cmd.index("-C") + 1] == str(tmp_path)
     assert cmd[cmd.index("--sandbox") + 1] == "workspace-write"
     assert "--json" in cmd
-    assert "--ephemeral" in cmd and "--model" not in cmd
+    # (6/12-2026) Testen krævede tidligere `--ephemeral` og låste dermed fejlen
+    # fast: en flygtig FØRSTE kørsel efterlader ingen session, så
+    # `codex exec resume` har intet at genoptage. Flaget må ikke være med.
+    assert "--ephemeral" not in cmd, "første kørsel skal persistere sin session"
+    assert "--model" not in cmd
 
 
 def test_claude_command_is_restricted_and_writing_routes_have_shell(tmp_path):

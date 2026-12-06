@@ -160,3 +160,44 @@ def test_default_authorized_roots_logger_warning_ved_fejl(monkeypatch, caplog) -
 
     assert roots  # fallback-rødder findes stadig
     assert any("simuleret workspace_paths-fejl" in rec.getMessage() for rec in caplog.records)
+
+
+def test_workspace_isolation_afviser_anden_brugers_workspace_men_tillader_egen(
+    tmp_path, monkeypatch
+) -> None:
+    """Regression: workspaces/<nabo> må afvises; kun brugerens eget workspace er autoriseret."""
+    from core.identity.workspace_context import reset_context, set_context
+    from core.runtime import workspace_paths
+
+    jarvis_home = tmp_path / "jarvis-home"
+    monkeypatch.setenv("JARVIS_HOME", str(jarvis_home))
+    monkeypatch.setattr(
+        workspace_paths,
+        "_user_id_to_workspace_name",
+        lambda uid: {"u-bjorn": "bjorn", "u-nabo": "nabo"}[uid],
+    )
+
+    egen_img = jarvis_home / "workspaces" / "bjorn" / "egen.png"
+    egen_img.parent.mkdir(parents=True, exist_ok=True)
+    egen_img.write_bytes(_png(12, 12))
+
+    nabo_img = jarvis_home / "workspaces" / "nabo" / "hemmeligt.png"
+    nabo_img.parent.mkdir(parents=True, exist_ok=True)
+    nabo_img.write_bytes(_png(12, 12))
+
+    token = set_context(workspace_name="bjorn", user_id="u-bjorn")
+    try:
+        egen_ok, egen_fejl = media_artifact.validate_authorized_media_path(str(egen_img))
+        assert egen_ok == egen_img.resolve(), f"egen workspace-fil burde godkendes, fik fejl={egen_fejl!r}"
+        assert egen_fejl == ""
+
+        nabo_ok, nabo_fejl = media_artifact.validate_authorized_media_path(str(nabo_img))
+        assert nabo_ok is None, f"anden brugers workspace-fil burde afvises, fik godkendt={nabo_ok}"
+        assert "uden for autoriserede" in nabo_fejl
+
+        roots = media_artifact._default_authorized_roots()
+        assert (jarvis_home / "workspaces" / "bjorn").resolve() in roots
+        assert (jarvis_home / "workspaces").resolve() not in roots
+    finally:
+        reset_context(token)
+

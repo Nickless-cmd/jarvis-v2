@@ -486,7 +486,16 @@ function ArbejdsrundeImpl({
 // alle kallene i runden er afsluttet. De svarer paa to forskellige spoergsmaal,
 // og en runde der er mekanisk faerdig maa ikke staa som aktiv mens den venter
 // paa et fade. Derfor kraeves begge.
-const aktivRunde = codeLifecycle ? !codeClosing
+// KUN DEN AKTUELLE POSITION ER AKTIV (6/12-2026). Her stod `!codeClosing` alene,
+// saa enhver linje der ikke selv kunne lukke meldte sig som aktiv. Det ramte
+// sekvensen kald -> kort tekst -> taenkning: teksten er tagget med rundens EGET
+// `roundKey`, saa `efterfoelgerSynlig` springer den over som rundens egen blok,
+// og taenkeblokken springes over med vilje — den forrige linje fik derfor aldrig
+// sin overdragelse og stod som «venter» med ikon og ur oveni den nye linje.
+// Maalt 6/12-2026: 2 runder, BEGGE `data-aktiv-runde`, begge `data-round-state=active`.
+// `sidste` er allerede «er jeg den aktuelle position» (sat af `aktivRundeIndex`),
+// saa den er den rigtige gate — samme regel som chat-laget altid har haft.
+const aktivRunde = codeLifecycle ? aktivSidste && !codeClosing
   : aktivSidste && !overdraget && !alleKaldFaerdige
   const mekanisk = summarizeRound(vaerktoejer)
   // Under udførelse: Jarvis' `description` eller den aktuelle handling.
@@ -557,7 +566,10 @@ const aktivRunde = codeLifecycle ? !codeClosing
   return (
     <div ref={codeLifecycle ? codePresence.ref : undefined} className="rv-arbejdsrunde"
       {...(codeLifecycle ? { 'data-code-round': '', 'data-round-id': noegleForRunde(elementer, true),
-        'data-round-state': codeClosing ? (overdraget ? 'settled' : 'settling') : 'active',
+        // Kun den AKTUELLE linje maa melde 'active'/'settling'. En tidligere linje
+        // i samme tur er historik, ogsaa naar dens efterfoelger er en taenkeblok
+        // der (med vilje) ikke lukker den — se `aktivRunde` ovenfor.
+        'data-round-state': !sidste ? 'settled' : codeClosing ? (overdraget ? 'settled' : 'settling') : 'active',
         'data-mechanical-complete': alleKaldFaerdige ? 'true' : 'false',
         ...(runtime ? { 'data-runtime-aktivitet': runtime.aktivitet, 'data-efterfoelger-synlig': efterfoelgerSet ? 'true' : 'false', 'data-efterfoelger-findes': runtime.efterfoelgerFindes ? 'true' : 'false' } : {}) } : {})}
       // Code Mode: synligheden ejes af `data-round-state` (livscyklussen), ikke

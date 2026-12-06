@@ -432,6 +432,61 @@ def test_et_fejlet_vaerktoejskald_bogfoeres_som_error(monkeypatch, tmp_path):
     assert "No such file" in row[1]
 
 
+def test_codex_item_uden_exit_evidens_bliver_unknown_i_db(monkeypatch, tmp_path):
+    """En Codex-item uden positiv evidens må ikke blive ``ok`` i DB.
+
+    Review 6/12-2026: adapteren svarede ``is_error=False`` for
+    ``exit_code: null`` + ukendt status — et item UDEN evidens blev dermed
+    observeret succes. Testen på ``total_tool_calls`` tæller kun kald og ser
+    slet ikke udfaldet, så hullet kunne stå åbent gennem en grøn suite.
+    Denne test går hele kæden: parser → bogføring → DB.
+    """
+    import sqlite3
+
+    import core.runtime.db_agent_runtime as rt
+    from core.services.agent_cli_backend import (
+        _bogfoer_cli_vaerktoejskald,
+        _codex_tool_items,
+    )
+
+    # ``exit_code`` findes, men er ``null``; status er en streng vi ikke kender.
+    # Der er altså intet signal der siger at kommandoen lykkedes.
+    raa = "\n".join([
+        '{"type":"thread.started","thread_id":"t"}',
+        '{"type":"item.completed","item":{"id":"item_0","type":"command_execution",'
+        '"command":"/bin/bash -lc pwd","aggregated_output":"","exit_code":null,'
+        '"status":"weird_state"}}',
+    ])
+    uses, results = _codex_tool_items(raa)
+
+    assert results[0]["is_error"] is None, (
+        f"adapteren svarede {results[0]['is_error']!r} uden evidens — "
+        "fravær af fejl er ikke en observeret succes"
+    )
+
+    db = tmp_path / "ukendt.db"
+
+    def _connect():
+        c = sqlite3.connect(db)
+        c.row_factory = sqlite3.Row
+        return c
+
+    monkeypatch.setattr(rt, "connect", _connect)
+
+    _bogfoer_cli_vaerktoejskald({"agent_id": "agent-x"}, "run-x", uses, results)
+
+    noegle = str(uses[0]["id"])
+    conn = sqlite3.connect(db)
+    try:
+        row = conn.execute(
+            "SELECT status FROM agent_tool_calls WHERE tool_call_id=?", (noegle,)
+        ).fetchone()
+    finally:
+        conn.close()
+    assert row is not None, "kaldet blev slet ikke bogført"
+    assert row[0] == "unknown", f"kald uden evidens stod som {row[0]!r}"
+
+
 # Ægte stdout fra `codex-cli 0.166.0 exec --json` målt 20/11-2026. Samme
 # command_execution udsendes både som started og completed; kun completed må
 # tælles, ellers bliver hvert værktøjskald fordoblet.

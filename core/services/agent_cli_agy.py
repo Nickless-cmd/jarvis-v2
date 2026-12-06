@@ -147,8 +147,18 @@ def parse_stream(stdout: str, *, conversation_hint: str = "") -> dict[str, Any]:
         seen.add(call_id)
         tool_uses.append({"id": call_id, "name": str(step.get("tool_name") or info.get("name") or ""),
                           "input": info.get("parameters") or {}})
-        tool_results.append({"tool_use_id": call_id, "preview": str(info.get("output") or "")[:400],
-                             "is_error": False})
+        # ``state: DONE`` er LIVSCYKLUS, ikke succes: et værktøj kan afslutte med fejl.
+        # Fejlen bæres i ``tool_info.error`` (type + message). Blev den kastet væk, blev
+        # et fejlet kald bogført som "ok" (agent_cli_backend:634) og en defekt agent så
+        # ud som en der virkede. Målt 6/12-2026: her stod hardcodet ``False``.
+        fejl = info.get("error") if isinstance(info.get("error"), dict) else None
+        forside = str(info.get("output") or "")
+        if fejl:
+            slags = str(fejl.get("type") or "").strip()
+            detalje = str(fejl.get("message") or "").strip()
+            forside = f"{slags}: {detalje}".strip(": ").strip() or forside
+        tool_results.append({"tool_use_id": call_id, "preview": forside[:400],
+                             "is_error": bool(fejl)})
     if not saw_event:
         raise AgyOutputError("agy gav ikke stream-json")
     if result is None:

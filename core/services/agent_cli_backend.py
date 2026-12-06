@@ -481,7 +481,7 @@ def _codex_tool_calls(stdout: str) -> int | None:
     Hvis der slet ikke findes Codex JSON-events, kan versionens måleevne ikke
     bekræftes; ``None`` bevarer forskellen på "ikke målt" og "målt nul".
     """
-    så_vi_event = False
+    så_vi_codex_event = False
     afsluttede_ids: set[str] = set()
     for linje in stdout.splitlines():
         try:
@@ -490,7 +490,13 @@ def _codex_tool_calls(stdout: str) -> int | None:
             continue
         if not isinstance(event, dict) or not isinstance(event.get("type"), str):
             continue
-        så_vi_event = True
+        # Kun ``item.*`` er ``codex exec --json``-formatet. Session-rollout-filerne
+        # bruger ``response_item``/``event_msg``; så dem her, men de beviser intet om
+        # værktøjskald, og et nul ville være en LØGN om at agenten ikke kaldte noget.
+        # Målt 6/12-2026: en rollout-fil gav 0 hvor svaret skulle være «ikke målt».
+        if not event["type"].startswith("item."):
+            continue
+        så_vi_codex_event = True
         if event["type"] != "item.completed":
             continue
         item = event.get("item")
@@ -499,7 +505,7 @@ def _codex_tool_calls(stdout: str) -> int | None:
         item_id = str(item.get("id") or "")
         if item_id:
             afsluttede_ids.add(item_id)
-    return len(afsluttede_ids) if så_vi_event else None
+    return len(afsluttede_ids) if så_vi_codex_event else None
 
 
 def _claude_parse(stdout: str) -> dict[str, Any]:

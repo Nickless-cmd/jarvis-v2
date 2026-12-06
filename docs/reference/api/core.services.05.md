@@ -258,11 +258,11 @@ _The Analyst — observatør-effekten._
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
 | function | `_texts` | `(*, autonomous, limit=…)` | — | [src](../../../core/services/central_analyst.py#L21) |
-| function | `_akse` | `(vis, aut, felt, fallback=…)` | Relativ forskel mellem to kontekster på ÉN akse, i procent. Self-safe. | [src](../../../core/services/central_analyst.py#L35) |
-| function | `measure_observer_effect` | `()` | Sammenlign klang når han bliver set vs når han er alene. READ-ONLY. Self-safe. | [src](../../../core/services/central_analyst.py#L56) |
-| function | `_observe` | `(div)` | — | [src](../../../core/services/central_analyst.py#L119) |
-| function | `build_analyst_surface` | `()` | — | [src](../../../core/services/central_analyst.py#L128) |
-| function | `record_analyst` | `(*, trigger=…, last_visible_at=…)` | — | [src](../../../core/services/central_analyst.py#L132) |
+| function | `_akse` | `(vis, aut, felt, fallback=…)` | Relativ forskel mellem to kontekster på ÉN akse, i procent. Self-safe. | [src](../../../core/services/central_analyst.py#L40) |
+| function | `measure_observer_effect` | `()` | Sammenlign klang når han bliver set vs når han er alene. READ-ONLY. Self-safe. | [src](../../../core/services/central_analyst.py#L61) |
+| function | `_observe` | `(div)` | — | [src](../../../core/services/central_analyst.py#L124) |
+| function | `build_analyst_surface` | `()` | — | [src](../../../core/services/central_analyst.py#L133) |
+| function | `record_analyst` | `(*, trigger=…, last_visible_at=…)` | — | [src](../../../core/services/central_analyst.py#L137) |
 
 ## `core/services/central_anomaly.py`
 _Anomali-detektor — fanger de fejl Centralen IKKE selv har en nerve til endnu._

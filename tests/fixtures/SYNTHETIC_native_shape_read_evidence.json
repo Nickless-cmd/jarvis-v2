@@ -1,479 +1,482 @@
 {
- "_SYNTHETIC": true,
- "_notice": "SYNTETISK FIXTURE — IKKE EN CAPTURE. Konstrueret i hånden i native-form til at teste kæden parse -> normaliser -> _laes_evidens/_test_udfald -> durabel evidens. Ingen CLI eller model har produceret disse linjer. De ægte captures er tests/fixtures/agy_stream_*.ndjson og er uændrede. AGY-værktøjernes parameter-/output-form for view_file/grep_search er en FORMGÆT (navnene står i init.tools i den ægte capture; parametrene er ikke målt).",
- "source_snapshot": {
-  "path": "core/services/agent_cli_evidence.py",
-  "line_range": [
-   1,
-   279
-  ],
-  "note": "uddrag er ordrette linjer fra repoet på byggetidspunktet"
- },
- "scenarios": [
-  {
-   "id": "claude_read_positive",
-   "provider": "claude-cli",
-   "stdout_lines": [
-    "{\"type\": \"system\", \"subtype\": \"init\", \"session_id\": \"SYNTHETIC-claude-r1\"}",
-    "{\"type\": \"assistant\", \"message\": {\"content\": [{\"type\": \"tool_use\", \"id\": \"toolu_SYN_r1\", \"name\": \"Read\", \"input\": {\"file_path\": \"core/services/agent_cli_evidence.py\", \"offset\": 7, \"limit\": 12}}]}}",
-    "{\"type\": \"user\", \"message\": {\"content\": [{\"type\": \"tool_result\", \"tool_use_id\": \"toolu_SYN_r1\", \"content\": \"     7\\t\\n     8\\t\\n     9\\t_TEST_COMMANDS = frozenset({\\n    10\\t    \\\"pytest\\\", \\\"py.test\\\", \\\"unittest\\\", \\\"tox\\\", \\\"nox\\\",\\n    11\\t})\\n    12\\t_WRITE_COMMANDS = frozenset({\\n    13\\t    \\\"chmod\\\", \\\"chown\\\", \\\"cp\\\", \\\"install\\\", \\\"mkdir\\\", \\\"mv\\\", \\\"rm\\\", \\\"rmdir\\\",\\n    14\\t    \\\"tee\\\", \\\"touch\\\", \\\"truncate\\\",\\n    15\\t})\\n    16\\t_READ_COMMANDS = frozenset({\\n    17\\t    \\\"cat\\\", \\\"file\\\", \\\"find\\\", \\\"grep\\\", \\\"head\\\", \\\"ls\\\", \\\"rg\\\", \\\"stat\\\", \\\"tail\\\", \\\"wc\\\",\\n    18\\t})\\n\", \"is_error\": false}]}}",
-    "{\"type\": \"result\", \"subtype\": \"success\", \"is_error\": false, \"result\": \"SYNTHETIC svar\", \"session_id\": \"SYNTHETIC-claude-r1\", \"usage\": {\"input_tokens\": 1, \"output_tokens\": 1}, \"total_cost_usd\": 0.0}"
-   ],
-   "native_id": "toolu_SYN_r1",
-   "expect": {
-    "read_evidence": 1,
-    "verified": 1,
-    "operation": "read",
-    "tool": "Read",
+  "_SYNTHETIC": true,
+  "_notice": "SYNTETISK FIXTURE — IKKE EN CAPTURE. Konstrueret i hånden i native-form til at teste kæden parse -> normaliser -> _laes_evidens/_test_udfald -> durabel evidens. Ingen CLI eller model har produceret disse linjer. De ægte captures er tests/fixtures/agy_stream_*.ndjson og er uændrede. AGY-værktøjernes parameter-/output-form for view_file/grep_search er en FORMGÆT (navnene står i init.tools i den ægte capture; parametrene er ikke målt).",
+  "source_snapshot": {
     "path": "core/services/agent_cli_evidence.py",
     "line_range": [
-     7,
-     18
+      1,
+      279
     ],
-    "contains": "_READ_COMMANDS",
-    "tests": 0
-   }
+    "note": "uddrag er ordrette linjer fra repoet på byggetidspunktet"
   },
-  {
-   "id": "codex_cat_positive",
-   "provider": "codex-cli",
-   "stdout_lines": [
-    "{\"type\": \"thread.started\", \"thread_id\": \"SYNTHETIC-codex-r1\"}",
-    "{\"type\": \"item.started\", \"item\": {\"id\": \"item_SYN_r1\", \"type\": \"command_execution\", \"command\": \"/bin/bash -lc 'sed -n 7,18p core/services/agent_cli_evidence.py'\", \"aggregated_output\": \"\", \"exit_code\": null, \"status\": \"in_progress\"}}",
-    "{\"type\": \"item.completed\", \"item\": {\"id\": \"item_SYN_r1\", \"type\": \"command_execution\", \"command\": \"/bin/bash -lc 'sed -n 7,18p core/services/agent_cli_evidence.py'\", \"aggregated_output\": \"\\n\\n_TEST_COMMANDS = frozenset({\\n    \\\"pytest\\\", \\\"py.test\\\", \\\"unittest\\\", \\\"tox\\\", \\\"nox\\\",\\n})\\n_WRITE_COMMANDS = frozenset({\\n    \\\"chmod\\\", \\\"chown\\\", \\\"cp\\\", \\\"install\\\", \\\"mkdir\\\", \\\"mv\\\", \\\"rm\\\", \\\"rmdir\\\",\\n    \\\"tee\\\", \\\"touch\\\", \\\"truncate\\\",\\n})\\n_READ_COMMANDS = frozenset({\\n    \\\"cat\\\", \\\"file\\\", \\\"find\\\", \\\"grep\\\", \\\"head\\\", \\\"ls\\\", \\\"rg\\\", \\\"stat\\\", \\\"tail\\\", \\\"wc\\\",\\n})\\n\", \"exit_code\": 0, \"status\": \"completed\"}}",
-    "{\"type\": \"turn.completed\", \"usage\": {\"input_tokens\": 1, \"output_tokens\": 1}}"
-   ],
-   "native_id": "item_SYN_r1",
-   "expect": {
-    "read_evidence": 1,
-    "verified": 1,
-    "operation": "read",
-    "tool": "command_execution",
-    "contains": "_READ_COMMANDS",
-    "tests": 0
-   }
-  },
-  {
-   "id": "agy_view_file_positive",
-   "provider": "agy-cli",
-   "stdout_lines": [
-    "{\"event\": \"init\", \"conversation_id\": \"SYNTHETIC-agy-r1\", \"init\": {\"cwd\": \"/tmp\", \"tools\": []}}",
-    "{\"event\": \"step_update\", \"step_update\": {\"conversation_id\": \"SYNTHETIC-agy-r1\", \"step_index\": 2, \"state\": \"ACTIVE\", \"step_type\": \"tool\", \"tool_name\": \"view_file\", \"tool_info\": {\"name\": \"view_file\", \"parameters\": {\"AbsolutePath\": \"/media/projects/jarvis-v2/core/services/agent_cli_evidence.py\", \"StartLine\": 7, \"EndLine\": 18}}}}",
-    "{\"event\": \"step_update\", \"step_update\": {\"conversation_id\": \"SYNTHETIC-agy-r1\", \"step_index\": 2, \"state\": \"DONE\", \"step_type\": \"tool\", \"tool_name\": \"view_file\", \"tool_info\": {\"name\": \"view_file\", \"parameters\": {\"AbsolutePath\": \"/media/projects/jarvis-v2/core/services/agent_cli_evidence.py\", \"StartLine\": 7, \"EndLine\": 18}, \"output\": \"     7\\t\\n     8\\t\\n     9\\t_TEST_COMMANDS = frozenset({\\n    10\\t    \\\"pytest\\\", \\\"py.test\\\", \\\"unittest\\\", \\\"tox\\\", \\\"nox\\\",\\n    11\\t})\\n    12\\t_WRITE_COMMANDS = frozenset({\\n    13\\t    \\\"chmod\\\", \\\"chown\\\", \\\"cp\\\", \\\"install\\\", \\\"mkdir\\\", \\\"mv\\\", \\\"rm\\\", \\\"rmdir\\\",\\n    14\\t    \\\"tee\\\", \\\"touch\\\", \\\"truncate\\\",\\n    15\\t})\\n    16\\t_READ_COMMANDS = frozenset({\\n    17\\t    \\\"cat\\\", \\\"file\\\", \\\"find\\\", \\\"grep\\\", \\\"head\\\", \\\"ls\\\", \\\"rg\\\", \\\"stat\\\", \\\"tail\\\", \\\"wc\\\",\\n    18\\t})\\n\"}}}",
-    "{\"event\": \"result\", \"result\": {\"conversation_id\": \"SYNTHETIC-agy-r1\", \"status\": \"SUCCESS\", \"response\": \"SYNTHETIC svar\", \"usage\": {\"input_tokens\": 1, \"output_tokens\": 1}}}"
-   ],
-   "native_id": "SYNTHETIC-agy-r1:2",
-   "expect": {
-    "read_evidence": 1,
-    "verified": 0,
-    "operation": "read",
-    "tool": "view_file",
-    "line_range": [
-     7,
-     18
-    ],
-    "contains": "_READ_COMMANDS",
-    "tests": 0,
-    "status": "unmeasured"
-   }
-  },
-  {
-   "id": "claude_grep_positive",
-   "provider": "claude-cli",
-   "stdout_lines": [
-    "{\"type\": \"system\", \"subtype\": \"init\", \"session_id\": \"SYNTHETIC-claude-g1\"}",
-    "{\"type\": \"assistant\", \"message\": {\"content\": [{\"type\": \"tool_use\", \"id\": \"toolu_SYN_g1\", \"name\": \"Grep\", \"input\": {\"pattern\": \"_READ_COMMANDS\", \"path\": \"core/services/agent_cli_evidence.py\"}}]}}",
-    "{\"type\": \"user\", \"message\": {\"content\": [{\"type\": \"tool_result\", \"tool_use_id\": \"toolu_SYN_g1\", \"content\": \"16:_READ_COMMANDS = frozenset({\\n87:        if name in _READ_COMMANDS:\\n228:        os.path.basename(tokens[i]) in _READ_COMMANDS for i in _command_starts(tokens)\\n\", \"is_error\": false}]}}",
-    "{\"type\": \"result\", \"subtype\": \"success\", \"is_error\": false, \"result\": \"SYNTHETIC svar\", \"session_id\": \"SYNTHETIC-claude-g1\", \"usage\": {\"input_tokens\": 1, \"output_tokens\": 1}, \"total_cost_usd\": 0.0}"
-   ],
-   "native_id": "toolu_SYN_g1",
-   "expect": {
-    "read_evidence": 1,
-    "verified": 1,
-    "operation": "search",
-    "tool": "Grep",
-    "contains": "_READ_COMMANDS",
-    "tests": 0
-   }
-  },
-  {
-   "id": "codex_grep_positive",
-   "provider": "codex-cli",
-   "stdout_lines": [
-    "{\"type\": \"thread.started\", \"thread_id\": \"SYNTHETIC-codex-g1\"}",
-    "{\"type\": \"item.started\", \"item\": {\"id\": \"item_SYN_g1\", \"type\": \"command_execution\", \"command\": \"/bin/bash -lc 'grep -n _READ_COMMANDS core/services/agent_cli_evidence.py'\", \"aggregated_output\": \"\", \"exit_code\": null, \"status\": \"in_progress\"}}",
-    "{\"type\": \"item.completed\", \"item\": {\"id\": \"item_SYN_g1\", \"type\": \"command_execution\", \"command\": \"/bin/bash -lc 'grep -n _READ_COMMANDS core/services/agent_cli_evidence.py'\", \"aggregated_output\": \"16:_READ_COMMANDS = frozenset({\\n87:        if name in _READ_COMMANDS:\\n228:        os.path.basename(tokens[i]) in _READ_COMMANDS for i in _command_starts(tokens)\\n\", \"exit_code\": 0, \"status\": \"completed\"}}",
-    "{\"type\": \"turn.completed\", \"usage\": {\"input_tokens\": 1, \"output_tokens\": 1}}"
-   ],
-   "native_id": "item_SYN_g1",
-   "expect": {
-    "read_evidence": 1,
-    "verified": 1,
-    "operation": "read",
-    "tool": "command_execution",
-    "contains": "_READ_COMMANDS",
-    "tests": 0
-   }
-  },
-  {
-   "id": "agy_grep_search_positive",
-   "provider": "agy-cli",
-   "stdout_lines": [
-    "{\"event\": \"init\", \"conversation_id\": \"SYNTHETIC-agy-g1\", \"init\": {\"cwd\": \"/tmp\", \"tools\": []}}",
-    "{\"event\": \"step_update\", \"step_update\": {\"conversation_id\": \"SYNTHETIC-agy-g1\", \"step_index\": 2, \"state\": \"ACTIVE\", \"step_type\": \"tool\", \"tool_name\": \"grep_search\", \"tool_info\": {\"name\": \"grep_search\", \"parameters\": {\"Query\": \"_READ_COMMANDS\", \"SearchPath\": \"/media/projects/jarvis-v2/core/services/agent_cli_evidence.py\"}}}}",
-    "{\"event\": \"step_update\", \"step_update\": {\"conversation_id\": \"SYNTHETIC-agy-g1\", \"step_index\": 2, \"state\": \"DONE\", \"step_type\": \"tool\", \"tool_name\": \"grep_search\", \"tool_info\": {\"name\": \"grep_search\", \"parameters\": {\"Query\": \"_READ_COMMANDS\", \"SearchPath\": \"/media/projects/jarvis-v2/core/services/agent_cli_evidence.py\"}, \"output\": \"16:_READ_COMMANDS = frozenset({\\n87:        if name in _READ_COMMANDS:\\n228:        os.path.basename(tokens[i]) in _READ_COMMANDS for i in _command_starts(tokens)\\n\"}}}",
-    "{\"event\": \"result\", \"result\": {\"conversation_id\": \"SYNTHETIC-agy-g1\", \"status\": \"SUCCESS\", \"response\": \"SYNTHETIC svar\", \"usage\": {\"input_tokens\": 1, \"output_tokens\": 1}}}"
-   ],
-   "native_id": "SYNTHETIC-agy-g1:2",
-   "expect": {
-    "read_evidence": 1,
-    "verified": 0,
-    "operation": "search",
-    "tool": "grep_search",
-    "contains": "_READ_COMMANDS",
-    "tests": 0,
-    "status": "unmeasured"
-   }
-  },
-  {
-   "id": "agy_cat_via_run_command_positive",
-   "provider": "agy-cli",
-   "stdout_lines": [
-    "{\"event\": \"init\", \"conversation_id\": \"SYNTHETIC-agy-c1\", \"init\": {\"cwd\": \"/tmp\", \"tools\": []}}",
-    "{\"event\": \"step_update\", \"step_update\": {\"conversation_id\": \"SYNTHETIC-agy-c1\", \"step_index\": 2, \"state\": \"ACTIVE\", \"step_type\": \"tool\", \"tool_name\": \"run_command\", \"tool_info\": {\"name\": \"run_command\", \"parameters\": {\"CommandLine\": \"cat core/services/agent_cli_evidence.py\"}}}}",
-    "{\"event\": \"step_update\", \"step_update\": {\"conversation_id\": \"SYNTHETIC-agy-c1\", \"step_index\": 2, \"state\": \"DONE\", \"step_type\": \"tool\", \"tool_name\": \"run_command\", \"tool_info\": {\"name\": \"run_command\", \"parameters\": {\"CommandLine\": \"cat core/services/agent_cli_evidence.py\"}, \"output\": \"Command exited with code 0.\\n\\nCommand output:\\n\\n\\n_TEST_COMMANDS = frozenset({\\n    \\\"pytest\\\", \\\"py.test\\\", \\\"unittest\\\", \\\"tox\\\", \\\"nox\\\",\\n})\\n_WRITE_COMMANDS = frozenset({\\n    \\\"chmod\\\", \\\"chown\\\", \\\"cp\\\", \\\"install\\\", \\\"mkdir\\\", \\\"mv\\\", \\\"rm\\\", \\\"rmdir\\\",\\n    \\\"tee\\\", \\\"touch\\\", \\\"truncate\\\",\\n})\\n_READ_COMMANDS = frozenset({\\n    \\\"cat\\\", \\\"file\\\", \\\"find\\\", \\\"grep\\\", \\\"head\\\", \\\"ls\\\", \\\"rg\\\", \\\"stat\\\", \\\"tail\\\", \\\"wc\\\",\\n})\\n\"}}}",
-    "{\"event\": \"result\", \"result\": {\"conversation_id\": \"SYNTHETIC-agy-c1\", \"status\": \"SUCCESS\", \"response\": \"SYNTHETIC svar\", \"usage\": {\"input_tokens\": 1, \"output_tokens\": 1}}}"
-   ],
-   "native_id": "SYNTHETIC-agy-c1:2",
-   "expect": {
-    "read_evidence": 1,
-    "verified": 1,
-    "operation": "read",
-    "tool": "run_command",
-    "contains": "_READ_COMMANDS",
-    "tests": 0
-   }
-  },
-  {
-   "id": "claude_pytest_positive",
-   "provider": "claude-cli",
-   "stdout_lines": [
-    "{\"type\": \"system\", \"subtype\": \"init\", \"session_id\": \"SYNTHETIC-claude-p1\"}",
-    "{\"type\": \"assistant\", \"message\": {\"content\": [{\"type\": \"tool_use\", \"id\": \"toolu_SYN_p1\", \"name\": \"Bash\", \"input\": {\"command\": \"pytest -q tests/test_agent_cli_backend.py\"}}]}}",
-    "{\"type\": \"user\", \"message\": {\"content\": [{\"type\": \"tool_result\", \"tool_use_id\": \"toolu_SYN_p1\", \"content\": \"============================= 3 passed in 0.41s =============================\\n\", \"is_error\": false}]}}",
-    "{\"type\": \"result\", \"subtype\": \"success\", \"is_error\": false, \"result\": \"SYNTHETIC svar\", \"session_id\": \"SYNTHETIC-claude-p1\", \"usage\": {\"input_tokens\": 1, \"output_tokens\": 1}, \"total_cost_usd\": 0.0}"
-   ],
-   "native_id": "toolu_SYN_p1",
-   "expect": {
-    "read_evidence": 1,
-    "verified": 1,
-    "operation": "test",
-    "tool": "Bash",
-    "contains": "3 passed",
-    "tests": 1,
-    "test_outcome": "ok"
-   }
-  },
-  {
-   "id": "codex_pytest_positive",
-   "provider": "codex-cli",
-   "stdout_lines": [
-    "{\"type\": \"thread.started\", \"thread_id\": \"SYNTHETIC-codex-p1\"}",
-    "{\"type\": \"item.started\", \"item\": {\"id\": \"item_SYN_p1\", \"type\": \"command_execution\", \"command\": \"/bin/bash -lc 'pytest -q tests/test_agent_cli_backend.py'\", \"aggregated_output\": \"\", \"exit_code\": null, \"status\": \"in_progress\"}}",
-    "{\"type\": \"item.completed\", \"item\": {\"id\": \"item_SYN_p1\", \"type\": \"command_execution\", \"command\": \"/bin/bash -lc 'pytest -q tests/test_agent_cli_backend.py'\", \"aggregated_output\": \"============================= 3 passed in 0.41s =============================\\n\", \"exit_code\": 0, \"status\": \"completed\"}}",
-    "{\"type\": \"turn.completed\", \"usage\": {\"input_tokens\": 1, \"output_tokens\": 1}}"
-   ],
-   "native_id": "item_SYN_p1",
-   "expect": {
-    "read_evidence": 1,
-    "verified": 1,
-    "operation": "test",
-    "tool": "command_execution",
-    "contains": "3 passed",
-    "tests": 1,
-    "test_outcome": "ok"
-   }
-  },
-  {
-   "id": "agy_pytest_positive",
-   "provider": "agy-cli",
-   "stdout_lines": [
-    "{\"event\": \"init\", \"conversation_id\": \"SYNTHETIC-agy-p1\", \"init\": {\"cwd\": \"/tmp\", \"tools\": []}}",
-    "{\"event\": \"step_update\", \"step_update\": {\"conversation_id\": \"SYNTHETIC-agy-p1\", \"step_index\": 2, \"state\": \"ACTIVE\", \"step_type\": \"tool\", \"tool_name\": \"run_command\", \"tool_info\": {\"name\": \"run_command\", \"parameters\": {\"CommandLine\": \"pytest -q tests/test_agent_cli_backend.py\"}}}}",
-    "{\"event\": \"step_update\", \"step_update\": {\"conversation_id\": \"SYNTHETIC-agy-p1\", \"step_index\": 2, \"state\": \"DONE\", \"step_type\": \"tool\", \"tool_name\": \"run_command\", \"tool_info\": {\"name\": \"run_command\", \"parameters\": {\"CommandLine\": \"pytest -q tests/test_agent_cli_backend.py\"}, \"output\": \"Command exited with code 0.\\n\\nCommand output:\\n============================= 3 passed in 0.41s =============================\\n\"}}}",
-    "{\"event\": \"result\", \"result\": {\"conversation_id\": \"SYNTHETIC-agy-p1\", \"status\": \"SUCCESS\", \"response\": \"SYNTHETIC svar\", \"usage\": {\"input_tokens\": 1, \"output_tokens\": 1}}}"
-   ],
-   "native_id": "SYNTHETIC-agy-p1:2",
-   "expect": {
-    "read_evidence": 1,
-    "verified": 1,
-    "operation": "test",
-    "tool": "run_command",
-    "contains": "3 passed",
-    "tests": 1,
-    "test_outcome": "ok"
-   }
-  },
-  {
-   "id": "claude_echo",
-   "provider": "claude-cli",
-   "stdout_lines": [
-    "{\"type\": \"system\", \"subtype\": \"init\", \"session_id\": \"SYNTHETIC-claude-e1\"}",
-    "{\"type\": \"assistant\", \"message\": {\"content\": [{\"type\": \"tool_use\", \"id\": \"toolu_SYN_e1\", \"name\": \"Bash\", \"input\": {\"command\": \"echo TEST123\"}}]}}",
-    "{\"type\": \"user\", \"message\": {\"content\": [{\"type\": \"tool_result\", \"tool_use_id\": \"toolu_SYN_e1\", \"content\": \"TEST123\\n\", \"is_error\": false}]}}",
-    "{\"type\": \"result\", \"subtype\": \"success\", \"is_error\": false, \"result\": \"SYNTHETIC svar\", \"session_id\": \"SYNTHETIC-claude-e1\", \"usage\": {\"input_tokens\": 1, \"output_tokens\": 1}, \"total_cost_usd\": 0.0}"
-   ],
-   "native_id": "toolu_SYN_e1",
-   "expect": {
-    "read_evidence": 0,
-    "tests": 0
-   }
-  },
-  {
-   "id": "codex_echo",
-   "provider": "codex-cli",
-   "stdout_lines": [
-    "{\"type\": \"thread.started\", \"thread_id\": \"SYNTHETIC-codex-e1\"}",
-    "{\"type\": \"item.started\", \"item\": {\"id\": \"item_SYN_e1\", \"type\": \"command_execution\", \"command\": \"/bin/bash -lc 'echo TEST123'\", \"aggregated_output\": \"\", \"exit_code\": null, \"status\": \"in_progress\"}}",
-    "{\"type\": \"item.completed\", \"item\": {\"id\": \"item_SYN_e1\", \"type\": \"command_execution\", \"command\": \"/bin/bash -lc 'echo TEST123'\", \"aggregated_output\": \"TEST123\\n\", \"exit_code\": 0, \"status\": \"completed\"}}",
-    "{\"type\": \"turn.completed\", \"usage\": {\"input_tokens\": 1, \"output_tokens\": 1}}"
-   ],
-   "native_id": "item_SYN_e1",
-   "expect": {
-    "read_evidence": 0,
-    "tests": 0
-   }
-  },
-  {
-   "id": "agy_echo",
-   "provider": "agy-cli",
-   "stdout_lines": [
-    "{\"event\": \"init\", \"conversation_id\": \"SYNTHETIC-agy-e1\", \"init\": {\"cwd\": \"/tmp\", \"tools\": []}}",
-    "{\"event\": \"step_update\", \"step_update\": {\"conversation_id\": \"SYNTHETIC-agy-e1\", \"step_index\": 2, \"state\": \"ACTIVE\", \"step_type\": \"tool\", \"tool_name\": \"run_command\", \"tool_info\": {\"name\": \"run_command\", \"parameters\": {\"CommandLine\": \"echo TEST123\"}}}}",
-    "{\"event\": \"step_update\", \"step_update\": {\"conversation_id\": \"SYNTHETIC-agy-e1\", \"step_index\": 2, \"state\": \"DONE\", \"step_type\": \"tool\", \"tool_name\": \"run_command\", \"tool_info\": {\"name\": \"run_command\", \"parameters\": {\"CommandLine\": \"echo TEST123\"}, \"output\": \"Command exited with code 0.\\n\\nCommand output:\\nTEST123\\r\\n\"}}}",
-    "{\"event\": \"result\", \"result\": {\"conversation_id\": \"SYNTHETIC-agy-e1\", \"status\": \"SUCCESS\", \"response\": \"SYNTHETIC svar\", \"usage\": {\"input_tokens\": 1, \"output_tokens\": 1}}}"
-   ],
-   "native_id": "SYNTHETIC-agy-e1:2",
-   "expect": {
-    "read_evidence": 0,
-    "tests": 0
-   }
-  },
-  {
-   "id": "claude_echo_pytest",
-   "provider": "claude-cli",
-   "stdout_lines": [
-    "{\"type\": \"system\", \"subtype\": \"init\", \"session_id\": \"SYNTHETIC-claude-e2\"}",
-    "{\"type\": \"assistant\", \"message\": {\"content\": [{\"type\": \"tool_use\", \"id\": \"toolu_SYN_e2\", \"name\": \"Bash\", \"input\": {\"command\": \"echo pytest passed\"}}]}}",
-    "{\"type\": \"user\", \"message\": {\"content\": [{\"type\": \"tool_result\", \"tool_use_id\": \"toolu_SYN_e2\", \"content\": \"pytest passed\\n\", \"is_error\": false}]}}",
-    "{\"type\": \"result\", \"subtype\": \"success\", \"is_error\": false, \"result\": \"SYNTHETIC svar\", \"session_id\": \"SYNTHETIC-claude-e2\", \"usage\": {\"input_tokens\": 1, \"output_tokens\": 1}, \"total_cost_usd\": 0.0}"
-   ],
-   "native_id": "toolu_SYN_e2",
-   "expect": {
-    "read_evidence": 0,
-    "tests": 0
-   }
-  },
-  {
-   "id": "codex_echo_pytest",
-   "provider": "codex-cli",
-   "stdout_lines": [
-    "{\"type\": \"thread.started\", \"thread_id\": \"SYNTHETIC-codex-e2\"}",
-    "{\"type\": \"item.started\", \"item\": {\"id\": \"item_SYN_e2\", \"type\": \"command_execution\", \"command\": \"/bin/bash -lc 'echo pytest passed'\", \"aggregated_output\": \"\", \"exit_code\": null, \"status\": \"in_progress\"}}",
-    "{\"type\": \"item.completed\", \"item\": {\"id\": \"item_SYN_e2\", \"type\": \"command_execution\", \"command\": \"/bin/bash -lc 'echo pytest passed'\", \"aggregated_output\": \"pytest passed\\n\", \"exit_code\": 0, \"status\": \"completed\"}}",
-    "{\"type\": \"turn.completed\", \"usage\": {\"input_tokens\": 1, \"output_tokens\": 1}}"
-   ],
-   "native_id": "item_SYN_e2",
-   "expect": {
-    "read_evidence": 0,
-    "tests": 0
-   }
-  },
-  {
-   "id": "agy_echo_pytest",
-   "provider": "agy-cli",
-   "stdout_lines": [
-    "{\"event\": \"init\", \"conversation_id\": \"SYNTHETIC-agy-e2\", \"init\": {\"cwd\": \"/tmp\", \"tools\": []}}",
-    "{\"event\": \"step_update\", \"step_update\": {\"conversation_id\": \"SYNTHETIC-agy-e2\", \"step_index\": 2, \"state\": \"ACTIVE\", \"step_type\": \"tool\", \"tool_name\": \"run_command\", \"tool_info\": {\"name\": \"run_command\", \"parameters\": {\"CommandLine\": \"echo pytest passed\"}}}}",
-    "{\"event\": \"step_update\", \"step_update\": {\"conversation_id\": \"SYNTHETIC-agy-e2\", \"step_index\": 2, \"state\": \"DONE\", \"step_type\": \"tool\", \"tool_name\": \"run_command\", \"tool_info\": {\"name\": \"run_command\", \"parameters\": {\"CommandLine\": \"echo pytest passed\"}, \"output\": \"Command exited with code 0.\\n\\nCommand output:\\npytest passed\\n\"}}}",
-    "{\"event\": \"result\", \"result\": {\"conversation_id\": \"SYNTHETIC-agy-e2\", \"status\": \"SUCCESS\", \"response\": \"SYNTHETIC svar\", \"usage\": {\"input_tokens\": 1, \"output_tokens\": 1}}}"
-   ],
-   "native_id": "SYNTHETIC-agy-e2:2",
-   "expect": {
-    "read_evidence": 0,
-    "tests": 0
-   }
-  },
-  {
-   "id": "claude_write_redirect",
-   "provider": "claude-cli",
-   "stdout_lines": [
-    "{\"type\": \"system\", \"subtype\": \"init\", \"session_id\": \"SYNTHETIC-claude-w1\"}",
-    "{\"type\": \"assistant\", \"message\": {\"content\": [{\"type\": \"tool_use\", \"id\": \"toolu_SYN_w1\", \"name\": \"Bash\", \"input\": {\"command\": \"cat core/services/agent_cli_evidence.py > /tmp/kopi.py\"}}]}}",
-    "{\"type\": \"user\", \"message\": {\"content\": [{\"type\": \"tool_result\", \"tool_use_id\": \"toolu_SYN_w1\", \"content\": \"\", \"is_error\": false}]}}",
-    "{\"type\": \"result\", \"subtype\": \"success\", \"is_error\": false, \"result\": \"SYNTHETIC svar\", \"session_id\": \"SYNTHETIC-claude-w1\", \"usage\": {\"input_tokens\": 1, \"output_tokens\": 1}, \"total_cost_usd\": 0.0}"
-   ],
-   "native_id": "toolu_SYN_w1",
-   "expect": {
-    "read_evidence": 0,
-    "tests": 0
-   }
-  },
-  {
-   "id": "codex_mixed_cat_rm",
-   "provider": "codex-cli",
-   "stdout_lines": [
-    "{\"type\": \"thread.started\", \"thread_id\": \"SYNTHETIC-codex-w1\"}",
-    "{\"type\": \"item.started\", \"item\": {\"id\": \"item_SYN_w1\", \"type\": \"command_execution\", \"command\": \"/bin/bash -lc 'cat core/services/agent_cli_evidence.py && rm /tmp/kopi.py'\", \"aggregated_output\": \"\", \"exit_code\": null, \"status\": \"in_progress\"}}",
-    "{\"type\": \"item.completed\", \"item\": {\"id\": \"item_SYN_w1\", \"type\": \"command_execution\", \"command\": \"/bin/bash -lc 'cat core/services/agent_cli_evidence.py && rm /tmp/kopi.py'\", \"aggregated_output\": \"\\n\\n_TEST_COMMANDS = frozenset({\\n    \\\"pytest\\\", \\\"py.test\\\", \\\"unittest\\\", \\\"tox\\\", \\\"nox\\\",\\n})\\n_WRITE_COMMANDS = frozenset({\\n    \\\"chmod\\\", \\\"chown\\\", \\\"cp\\\", \\\"install\\\", \\\"mkdir\\\", \\\"mv\\\", \\\"rm\\\", \\\"rmdir\\\",\\n    \\\"tee\\\", \\\"touch\\\", \\\"truncate\\\",\\n})\\n_READ_COMMANDS = frozenset({\\n    \\\"cat\\\", \\\"file\\\", \\\"find\\\", \\\"grep\\\", \\\"head\\\", \\\"ls\\\", \\\"rg\\\", \\\"stat\\\", \\\"tail\\\", \\\"wc\\\",\\n})\\n\", \"exit_code\": 0, \"status\": \"completed\"}}",
-    "{\"type\": \"turn.completed\", \"usage\": {\"input_tokens\": 1, \"output_tokens\": 1}}"
-   ],
-   "native_id": "item_SYN_w1",
-   "expect": {
-    "read_evidence": 0,
-    "tests": 0
-   }
-  },
-  {
-   "id": "agy_mixed_tee",
-   "provider": "agy-cli",
-   "stdout_lines": [
-    "{\"event\": \"init\", \"conversation_id\": \"SYNTHETIC-agy-w1\", \"init\": {\"cwd\": \"/tmp\", \"tools\": []}}",
-    "{\"event\": \"step_update\", \"step_update\": {\"conversation_id\": \"SYNTHETIC-agy-w1\", \"step_index\": 2, \"state\": \"ACTIVE\", \"step_type\": \"tool\", \"tool_name\": \"run_command\", \"tool_info\": {\"name\": \"run_command\", \"parameters\": {\"CommandLine\": \"cat core/services/agent_cli_evidence.py | tee /tmp/kopi.py\"}}}}",
-    "{\"event\": \"step_update\", \"step_update\": {\"conversation_id\": \"SYNTHETIC-agy-w1\", \"step_index\": 2, \"state\": \"DONE\", \"step_type\": \"tool\", \"tool_name\": \"run_command\", \"tool_info\": {\"name\": \"run_command\", \"parameters\": {\"CommandLine\": \"cat core/services/agent_cli_evidence.py | tee /tmp/kopi.py\"}, \"output\": \"Command exited with code 0.\\n\\nCommand output:\\n\\n\\n_TEST_COMMANDS = frozenset({\\n    \\\"pytest\\\", \\\"py.test\\\", \\\"unittest\\\", \\\"tox\\\", \\\"nox\\\",\\n})\\n_WRITE_COMMANDS = frozenset({\\n    \\\"chmod\\\", \\\"chown\\\", \\\"cp\\\", \\\"install\\\", \\\"mkdir\\\", \\\"mv\\\", \\\"rm\\\", \\\"rmdir\\\",\\n    \\\"tee\\\", \\\"touch\\\", \\\"truncate\\\",\\n})\\n_READ_COMMANDS = frozenset({\\n    \\\"cat\\\", \\\"file\\\", \\\"find\\\", \\\"grep\\\", \\\"head\\\", \\\"ls\\\", \\\"rg\\\", \\\"stat\\\", \\\"tail\\\", \\\"wc\\\",\\n})\\n\"}}}",
-    "{\"event\": \"result\", \"result\": {\"conversation_id\": \"SYNTHETIC-agy-w1\", \"status\": \"SUCCESS\", \"response\": \"SYNTHETIC svar\", \"usage\": {\"input_tokens\": 1, \"output_tokens\": 1}}}"
-   ],
-   "native_id": "SYNTHETIC-agy-w1:2",
-   "expect": {
-    "read_evidence": 0,
-    "tests": 0
-   }
-  },
-  {
-   "id": "claude_mixed_cat_pytest",
-   "provider": "claude-cli",
-   "stdout_lines": [
-    "{\"type\": \"system\", \"subtype\": \"init\", \"session_id\": \"SYNTHETIC-claude-w2\"}",
-    "{\"type\": \"assistant\", \"message\": {\"content\": [{\"type\": \"tool_use\", \"id\": \"toolu_SYN_w2\", \"name\": \"Bash\", \"input\": {\"command\": \"cat core/services/agent_cli_evidence.py; pytest -q\"}}]}}",
-    "{\"type\": \"user\", \"message\": {\"content\": [{\"type\": \"tool_result\", \"tool_use_id\": \"toolu_SYN_w2\", \"content\": \"\\n\\n_TEST_COMMANDS = frozenset({\\n    \\\"pytest\\\", \\\"py.test\\\", \\\"unittest\\\", \\\"tox\\\", \\\"nox\\\",\\n})\\n_WRITE_COMMANDS = frozenset({\\n    \\\"chmod\\\", \\\"chown\\\", \\\"cp\\\", \\\"install\\\", \\\"mkdir\\\", \\\"mv\\\", \\\"rm\\\", \\\"rmdir\\\",\\n    \\\"tee\\\", \\\"touch\\\", \\\"truncate\\\",\\n})\\n_READ_COMMANDS = frozenset({\\n    \\\"cat\\\", \\\"file\\\", \\\"find\\\", \\\"grep\\\", \\\"head\\\", \\\"ls\\\", \\\"rg\\\", \\\"stat\\\", \\\"tail\\\", \\\"wc\\\",\\n})\\n============================= 3 passed in 0.41s =============================\\n\", \"is_error\": false}]}}",
-    "{\"type\": \"result\", \"subtype\": \"success\", \"is_error\": false, \"result\": \"SYNTHETIC svar\", \"session_id\": \"SYNTHETIC-claude-w2\", \"usage\": {\"input_tokens\": 1, \"output_tokens\": 1}, \"total_cost_usd\": 0.0}"
-   ],
-   "native_id": "toolu_SYN_w2",
-   "expect": {
-    "read_evidence": 0,
-    "tests": 1,
-    "test_outcome": "ok"
-   }
-  },
-  {
-   "id": "claude_failed_read",
-   "provider": "claude-cli",
-   "stdout_lines": [
-    "{\"type\": \"system\", \"subtype\": \"init\", \"session_id\": \"SYNTHETIC-claude-f1\"}",
-    "{\"type\": \"assistant\", \"message\": {\"content\": [{\"type\": \"tool_use\", \"id\": \"toolu_SYN_f1\", \"name\": \"Read\", \"input\": {\"file_path\": \"core/findes_ikke.py\"}}]}}",
-    "{\"type\": \"user\", \"message\": {\"content\": [{\"type\": \"tool_result\", \"tool_use_id\": \"toolu_SYN_f1\", \"content\": \"File does not exist.\", \"is_error\": true}]}}",
-    "{\"type\": \"result\", \"subtype\": \"success\", \"is_error\": false, \"result\": \"SYNTHETIC svar\", \"session_id\": \"SYNTHETIC-claude-f1\", \"usage\": {\"input_tokens\": 1, \"output_tokens\": 1}, \"total_cost_usd\": 0.0}"
-   ],
-   "native_id": "toolu_SYN_f1",
-   "expect": {
-    "read_evidence": 0,
-    "tests": 0
-   }
-  },
-  {
-   "id": "codex_failed_cat",
-   "provider": "codex-cli",
-   "stdout_lines": [
-    "{\"type\": \"thread.started\", \"thread_id\": \"SYNTHETIC-codex-f1\"}",
-    "{\"type\": \"item.started\", \"item\": {\"id\": \"item_SYN_f1\", \"type\": \"command_execution\", \"command\": \"/bin/bash -lc 'cat core/findes_ikke.py'\", \"aggregated_output\": \"\", \"exit_code\": null, \"status\": \"in_progress\"}}",
-    "{\"type\": \"item.completed\", \"item\": {\"id\": \"item_SYN_f1\", \"type\": \"command_execution\", \"command\": \"/bin/bash -lc 'cat core/findes_ikke.py'\", \"aggregated_output\": \"cat: core/findes_ikke.py: No such file or directory\\n\", \"exit_code\": 1, \"status\": \"failed\"}}",
-    "{\"type\": \"turn.completed\", \"usage\": {\"input_tokens\": 1, \"output_tokens\": 1}}"
-   ],
-   "native_id": "item_SYN_f1",
-   "expect": {
-    "read_evidence": 0,
-    "tests": 0
-   }
-  },
-  {
-   "id": "agy_failed_cat",
-   "provider": "agy-cli",
-   "stdout_lines": [
-    "{\"event\": \"init\", \"conversation_id\": \"SYNTHETIC-agy-f1\", \"init\": {\"cwd\": \"/tmp\", \"tools\": []}}",
-    "{\"event\": \"step_update\", \"step_update\": {\"conversation_id\": \"SYNTHETIC-agy-f1\", \"step_index\": 2, \"state\": \"ACTIVE\", \"step_type\": \"tool\", \"tool_name\": \"run_command\", \"tool_info\": {\"name\": \"run_command\", \"parameters\": {\"CommandLine\": \"cat core/findes_ikke.py\"}}}}",
-    "{\"event\": \"step_update\", \"step_update\": {\"conversation_id\": \"SYNTHETIC-agy-f1\", \"step_index\": 2, \"state\": \"DONE\", \"step_type\": \"tool\", \"tool_name\": \"run_command\", \"tool_info\": {\"name\": \"run_command\", \"parameters\": {\"CommandLine\": \"cat core/findes_ikke.py\"}, \"output\": \"Command exited with code 1.\\n\\nCommand output:\\ncat: core/findes_ikke.py: No such file or directory\\n\"}}}",
-    "{\"event\": \"result\", \"result\": {\"conversation_id\": \"SYNTHETIC-agy-f1\", \"status\": \"SUCCESS\", \"response\": \"SYNTHETIC svar\", \"usage\": {\"input_tokens\": 1, \"output_tokens\": 1}}}"
-   ],
-   "native_id": "SYNTHETIC-agy-f1:2",
-   "expect": {
-    "read_evidence": 0,
-    "tests": 0
-   }
-  },
-  {
-   "id": "agy_failed_native_read",
-   "provider": "agy-cli",
-   "stdout_lines": [
-    "{\"event\": \"init\", \"conversation_id\": \"SYNTHETIC-agy-f2\", \"init\": {\"cwd\": \"/tmp\", \"tools\": []}}",
-    "{\"event\": \"step_update\", \"step_update\": {\"conversation_id\": \"SYNTHETIC-agy-f2\", \"step_index\": 2, \"state\": \"ACTIVE\", \"step_type\": \"tool\", \"tool_name\": \"view_file\", \"tool_info\": {\"name\": \"view_file\", \"parameters\": {\"AbsolutePath\": \"/nope\"}}}}",
-    "{\"event\": \"step_update\", \"step_update\": {\"conversation_id\": \"SYNTHETIC-agy-f2\", \"step_index\": 2, \"state\": \"DONE\", \"step_type\": \"tool\", \"tool_name\": \"view_file\", \"tool_info\": {\"name\": \"view_file\", \"parameters\": {\"AbsolutePath\": \"/nope\"}, \"output\": \"\", \"error\": {\"type\": \"NOT_FOUND\", \"message\": \"file not found\"}}}}",
-    "{\"event\": \"result\", \"result\": {\"conversation_id\": \"SYNTHETIC-agy-f2\", \"status\": \"SUCCESS\", \"response\": \"SYNTHETIC svar\", \"usage\": {\"input_tokens\": 1, \"output_tokens\": 1}}}"
-   ],
-   "native_id": "SYNTHETIC-agy-f2:2",
-   "expect": {
-    "read_evidence": 0,
-    "tests": 0
-   }
-  },
-  {
-   "id": "claude_unknown_tool",
-   "provider": "claude-cli",
-   "stdout_lines": [
-    "{\"type\": \"system\", \"subtype\": \"init\", \"session_id\": \"SYNTHETIC-claude-u1\"}",
-    "{\"type\": \"assistant\", \"message\": {\"content\": [{\"type\": \"tool_use\", \"id\": \"toolu_SYN_u1\", \"name\": \"MysteryTool\", \"input\": {\"file_path\": \"core/services/agent_cli_evidence.py\"}}]}}",
-    "{\"type\": \"user\", \"message\": {\"content\": [{\"type\": \"tool_result\", \"tool_use_id\": \"toolu_SYN_u1\", \"content\": \"\\n\\n_TEST_COMMANDS = frozenset({\\n    \\\"pytest\\\", \\\"py.test\\\", \\\"unittest\\\", \\\"tox\\\", \\\"nox\\\",\\n})\\n_WRITE_COMMANDS = frozenset({\\n    \\\"chmod\\\", \\\"chown\\\", \\\"cp\\\", \\\"install\\\", \\\"mkdir\\\", \\\"mv\\\", \\\"rm\\\", \\\"rmdir\\\",\\n    \\\"tee\\\", \\\"touch\\\", \\\"truncate\\\",\\n})\\n_READ_COMMANDS = frozenset({\\n    \\\"cat\\\", \\\"file\\\", \\\"find\\\", \\\"grep\\\", \\\"head\\\", \\\"ls\\\", \\\"rg\\\", \\\"stat\\\", \\\"tail\\\", \\\"wc\\\",\\n})\\n\", \"is_error\": false}]}}",
-    "{\"type\": \"result\", \"subtype\": \"success\", \"is_error\": false, \"result\": \"SYNTHETIC svar\", \"session_id\": \"SYNTHETIC-claude-u1\", \"usage\": {\"input_tokens\": 1, \"output_tokens\": 1}, \"total_cost_usd\": 0.0}"
-   ],
-   "native_id": "toolu_SYN_u1",
-   "expect": {
-    "read_evidence": 0,
-    "tests": 0
-   }
-  },
-  {
-   "id": "codex_unknown_item_no_exit",
-   "provider": "codex-cli",
-   "stdout_lines": [
-    "{\"type\": \"thread.started\", \"thread_id\": \"SYNTHETIC-codex-u2\"}",
-    "{\"type\": \"item.started\", \"item\": {\"id\": \"item_SYN_u2\", \"type\": \"command_execution\", \"command\": \"/bin/bash -lc 'cat core/services/agent_cli_evidence.py'\", \"aggregated_output\": \"\", \"exit_code\": null, \"status\": \"in_progress\"}}",
-    "{\"type\": \"item.completed\", \"item\": {\"id\": \"item_SYN_u2\", \"type\": \"command_execution\", \"command\": \"/bin/bash -lc 'cat core/services/agent_cli_evidence.py'\", \"aggregated_output\": \"\\n\\n_TEST_COMMANDS = frozenset({\\n    \\\"pytest\\\", \\\"py.test\\\", \\\"unittest\\\", \\\"tox\\\", \\\"nox\\\",\\n})\\n_WRITE_COMMANDS = frozenset({\\n    \\\"chmod\\\", \\\"chown\\\", \\\"cp\\\", \\\"install\\\", \\\"mkdir\\\", \\\"mv\\\", \\\"rm\\\", \\\"rmdir\\\",\\n    \\\"tee\\\", \\\"touch\\\", \\\"truncate\\\",\\n})\\n_READ_COMMANDS = frozenset({\\n    \\\"cat\\\", \\\"file\\\", \\\"find\\\", \\\"grep\\\", \\\"head\\\", \\\"ls\\\", \\\"rg\\\", \\\"stat\\\", \\\"tail\\\", \\\"wc\\\",\\n})\\n\", \"exit_code\": null, \"status\": \"in_progress\"}}",
-    "{\"type\": \"turn.completed\", \"usage\": {\"input_tokens\": 1, \"output_tokens\": 1}}"
-   ],
-   "native_id": "item_SYN_u2",
-   "expect": {
-    "read_evidence": 1,
-    "verified": 0,
-    "status": "unmeasured",
-    "operation": "read",
-    "tool": "command_execution",
-    "contains": "_READ_COMMANDS",
-    "tests": 0
-   }
-  },
-  {
-   "id": "agy_substring_name_not_a_reader",
-   "provider": "agy-cli",
-   "stdout_lines": [
-    "{\"event\": \"init\", \"conversation_id\": \"SYNTHETIC-agy-u3\", \"init\": {\"cwd\": \"/tmp\", \"tools\": []}}",
-    "{\"event\": \"step_update\", \"step_update\": {\"conversation_id\": \"SYNTHETIC-agy-u3\", \"step_index\": 2, \"state\": \"ACTIVE\", \"step_type\": \"tool\", \"tool_name\": \"allocate_pulse_tools\", \"tool_info\": {\"name\": \"allocate_pulse_tools\", \"parameters\": {\"path\": \"core/services/agent_cli_evidence.py\"}}}}",
-    "{\"event\": \"step_update\", \"step_update\": {\"conversation_id\": \"SYNTHETIC-agy-u3\", \"step_index\": 2, \"state\": \"DONE\", \"step_type\": \"tool\", \"tool_name\": \"allocate_pulse_tools\", \"tool_info\": {\"name\": \"allocate_pulse_tools\", \"parameters\": {\"path\": \"core/services/agent_cli_evidence.py\"}, \"output\": \"\\n\\n_TEST_COMMANDS = frozenset({\\n    \\\"pytest\\\", \\\"py.test\\\", \\\"unittest\\\", \\\"tox\\\", \\\"nox\\\",\\n})\\n_WRITE_COMMANDS = frozenset({\\n    \\\"chmod\\\", \\\"chown\\\", \\\"cp\\\", \\\"install\\\", \\\"mkdir\\\", \\\"mv\\\", \\\"rm\\\", \\\"rmdir\\\",\\n    \\\"tee\\\", \\\"touch\\\", \\\"truncate\\\",\\n})\\n_READ_COMMANDS = frozenset({\\n    \\\"cat\\\", \\\"file\\\", \\\"find\\\", \\\"grep\\\", \\\"head\\\", \\\"ls\\\", \\\"rg\\\", \\\"stat\\\", \\\"tail\\\", \\\"wc\\\",\\n})\\n\"}}}",
-    "{\"event\": \"result\", \"result\": {\"conversation_id\": \"SYNTHETIC-agy-u3\", \"status\": \"SUCCESS\", \"response\": \"SYNTHETIC svar\", \"usage\": {\"input_tokens\": 1, \"output_tokens\": 1}}}"
-   ],
-   "native_id": "SYNTHETIC-agy-u3:2",
-   "expect": {
-    "read_evidence": 0,
-    "tests": 0
-   }
-  }
- ]
+  "scenarios": [
+    {
+      "id": "claude_read_positive",
+      "provider": "claude-cli",
+      "stdout_lines": [
+        "{\"type\": \"system\", \"subtype\": \"init\", \"session_id\": \"SYNTHETIC-claude-r1\"}",
+        "{\"type\": \"assistant\", \"message\": {\"content\": [{\"type\": \"tool_use\", \"id\": \"toolu_SYN_r1\", \"name\": \"Read\", \"input\": {\"file_path\": \"core/services/agent_cli_evidence.py\", \"offset\": 7, \"limit\": 12}}]}}",
+        "{\"type\": \"user\", \"message\": {\"content\": [{\"type\": \"tool_result\", \"tool_use_id\": \"toolu_SYN_r1\", \"content\": \"     7\\t\\n     8\\t\\n     9\\t_TEST_COMMANDS = frozenset({\\n    10\\t    \\\"pytest\\\", \\\"py.test\\\", \\\"unittest\\\", \\\"tox\\\", \\\"nox\\\",\\n    11\\t})\\n    12\\t_WRITE_COMMANDS = frozenset({\\n    13\\t    \\\"chmod\\\", \\\"chown\\\", \\\"cp\\\", \\\"install\\\", \\\"mkdir\\\", \\\"mv\\\", \\\"rm\\\", \\\"rmdir\\\",\\n    14\\t    \\\"tee\\\", \\\"touch\\\", \\\"truncate\\\",\\n    15\\t})\\n    16\\t_READ_COMMANDS = frozenset({\\n    17\\t    \\\"cat\\\", \\\"file\\\", \\\"find\\\", \\\"grep\\\", \\\"head\\\", \\\"ls\\\", \\\"rg\\\", \\\"stat\\\", \\\"tail\\\", \\\"wc\\\",\\n    18\\t})\\n\", \"is_error\": false}]}}",
+        "{\"type\": \"result\", \"subtype\": \"success\", \"is_error\": false, \"result\": \"SYNTHETIC svar\", \"session_id\": \"SYNTHETIC-claude-r1\", \"usage\": {\"input_tokens\": 1, \"output_tokens\": 1}, \"total_cost_usd\": 0.0}"
+      ],
+      "native_id": "toolu_SYN_r1",
+      "expect": {
+        "read_evidence": 1,
+        "verified": 1,
+        "operation": "read",
+        "tool": "Read",
+        "path": "core/services/agent_cli_evidence.py",
+        "line_range": [
+          7,
+          18
+        ],
+        "contains": "_READ_COMMANDS",
+        "tests": 0
+      }
+    },
+    {
+      "id": "codex_cat_positive",
+      "provider": "codex-cli",
+      "stdout_lines": [
+        "{\"type\": \"thread.started\", \"thread_id\": \"SYNTHETIC-codex-r1\"}",
+        "{\"type\": \"item.started\", \"item\": {\"id\": \"item_SYN_r1\", \"type\": \"command_execution\", \"command\": \"/bin/bash -lc 'sed -n 7,18p core/services/agent_cli_evidence.py'\", \"aggregated_output\": \"\", \"exit_code\": null, \"status\": \"in_progress\"}}",
+        "{\"type\": \"item.completed\", \"item\": {\"id\": \"item_SYN_r1\", \"type\": \"command_execution\", \"command\": \"/bin/bash -lc 'sed -n 7,18p core/services/agent_cli_evidence.py'\", \"aggregated_output\": \"\\n\\n_TEST_COMMANDS = frozenset({\\n    \\\"pytest\\\", \\\"py.test\\\", \\\"unittest\\\", \\\"tox\\\", \\\"nox\\\",\\n})\\n_WRITE_COMMANDS = frozenset({\\n    \\\"chmod\\\", \\\"chown\\\", \\\"cp\\\", \\\"install\\\", \\\"mkdir\\\", \\\"mv\\\", \\\"rm\\\", \\\"rmdir\\\",\\n    \\\"tee\\\", \\\"touch\\\", \\\"truncate\\\",\\n})\\n_READ_COMMANDS = frozenset({\\n    \\\"cat\\\", \\\"file\\\", \\\"find\\\", \\\"grep\\\", \\\"head\\\", \\\"ls\\\", \\\"rg\\\", \\\"stat\\\", \\\"tail\\\", \\\"wc\\\",\\n})\\n\", \"exit_code\": 0, \"status\": \"completed\"}}",
+        "{\"type\": \"turn.completed\", \"usage\": {\"input_tokens\": 1, \"output_tokens\": 1}}"
+      ],
+      "native_id": "item_SYN_r1",
+      "expect": {
+        "read_evidence": 1,
+        "verified": 1,
+        "operation": "read",
+        "tool": "command_execution",
+        "contains": "_READ_COMMANDS",
+        "tests": 0
+      }
+    },
+    {
+      "id": "agy_view_file_positive",
+      "provider": "agy-cli",
+      "stdout_lines": [
+        "{\"event\": \"init\", \"conversation_id\": \"SYNTHETIC-agy-r1\", \"init\": {\"cwd\": \"/tmp\", \"tools\": []}}",
+        "{\"event\": \"step_update\", \"step_update\": {\"conversation_id\": \"SYNTHETIC-agy-r1\", \"step_index\": 2, \"state\": \"ACTIVE\", \"step_type\": \"tool\", \"tool_name\": \"view_file\", \"tool_info\": {\"name\": \"view_file\", \"parameters\": {\"AbsolutePath\": \"/media/projects/jarvis-v2/core/services/agent_cli_evidence.py\", \"StartLine\": 7, \"EndLine\": 18}}}}",
+        "{\"event\": \"step_update\", \"step_update\": {\"conversation_id\": \"SYNTHETIC-agy-r1\", \"step_index\": 2, \"state\": \"DONE\", \"step_type\": \"tool\", \"tool_name\": \"view_file\", \"tool_info\": {\"name\": \"view_file\", \"parameters\": {\"AbsolutePath\": \"/media/projects/jarvis-v2/core/services/agent_cli_evidence.py\", \"StartLine\": 7, \"EndLine\": 18}, \"output\": \"     7\\t\\n     8\\t\\n     9\\t_TEST_COMMANDS = frozenset({\\n    10\\t    \\\"pytest\\\", \\\"py.test\\\", \\\"unittest\\\", \\\"tox\\\", \\\"nox\\\",\\n    11\\t})\\n    12\\t_WRITE_COMMANDS = frozenset({\\n    13\\t    \\\"chmod\\\", \\\"chown\\\", \\\"cp\\\", \\\"install\\\", \\\"mkdir\\\", \\\"mv\\\", \\\"rm\\\", \\\"rmdir\\\",\\n    14\\t    \\\"tee\\\", \\\"touch\\\", \\\"truncate\\\",\\n    15\\t})\\n    16\\t_READ_COMMANDS = frozenset({\\n    17\\t    \\\"cat\\\", \\\"file\\\", \\\"find\\\", \\\"grep\\\", \\\"head\\\", \\\"ls\\\", \\\"rg\\\", \\\"stat\\\", \\\"tail\\\", \\\"wc\\\",\\n    18\\t})\\n\"}}}",
+        "{\"event\": \"result\", \"result\": {\"conversation_id\": \"SYNTHETIC-agy-r1\", \"status\": \"SUCCESS\", \"response\": \"SYNTHETIC svar\", \"usage\": {\"input_tokens\": 1, \"output_tokens\": 1}}}"
+      ],
+      "native_id": "SYNTHETIC-agy-r1:2",
+      "expect": {
+        "read_evidence": 1,
+        "verified": 0,
+        "operation": "read",
+        "tool": "view_file",
+        "line_range": [
+          7,
+          18
+        ],
+        "contains": "_READ_COMMANDS",
+        "tests": 0,
+        "status": "unmeasured"
+      }
+    },
+    {
+      "id": "claude_grep_positive",
+      "provider": "claude-cli",
+      "stdout_lines": [
+        "{\"type\": \"system\", \"subtype\": \"init\", \"session_id\": \"SYNTHETIC-claude-g1\"}",
+        "{\"type\": \"assistant\", \"message\": {\"content\": [{\"type\": \"tool_use\", \"id\": \"toolu_SYN_g1\", \"name\": \"Grep\", \"input\": {\"pattern\": \"_READ_COMMANDS\", \"path\": \"core/services/agent_cli_evidence.py\"}}]}}",
+        "{\"type\": \"user\", \"message\": {\"content\": [{\"type\": \"tool_result\", \"tool_use_id\": \"toolu_SYN_g1\", \"content\": \"16:_READ_COMMANDS = frozenset({\\n87:        if name in _READ_COMMANDS:\\n228:        os.path.basename(tokens[i]) in _READ_COMMANDS for i in _command_starts(tokens)\\n\", \"is_error\": false}]}}",
+        "{\"type\": \"result\", \"subtype\": \"success\", \"is_error\": false, \"result\": \"SYNTHETIC svar\", \"session_id\": \"SYNTHETIC-claude-g1\", \"usage\": {\"input_tokens\": 1, \"output_tokens\": 1}, \"total_cost_usd\": 0.0}"
+      ],
+      "native_id": "toolu_SYN_g1",
+      "expect": {
+        "read_evidence": 1,
+        "verified": 1,
+        "operation": "search",
+        "tool": "Grep",
+        "contains": "_READ_COMMANDS",
+        "tests": 0
+      }
+    },
+    {
+      "id": "codex_grep_positive",
+      "provider": "codex-cli",
+      "stdout_lines": [
+        "{\"type\": \"thread.started\", \"thread_id\": \"SYNTHETIC-codex-g1\"}",
+        "{\"type\": \"item.started\", \"item\": {\"id\": \"item_SYN_g1\", \"type\": \"command_execution\", \"command\": \"/bin/bash -lc 'grep -n _READ_COMMANDS core/services/agent_cli_evidence.py'\", \"aggregated_output\": \"\", \"exit_code\": null, \"status\": \"in_progress\"}}",
+        "{\"type\": \"item.completed\", \"item\": {\"id\": \"item_SYN_g1\", \"type\": \"command_execution\", \"command\": \"/bin/bash -lc 'grep -n _READ_COMMANDS core/services/agent_cli_evidence.py'\", \"aggregated_output\": \"16:_READ_COMMANDS = frozenset({\\n87:        if name in _READ_COMMANDS:\\n228:        os.path.basename(tokens[i]) in _READ_COMMANDS for i in _command_starts(tokens)\\n\", \"exit_code\": 0, \"status\": \"completed\"}}",
+        "{\"type\": \"turn.completed\", \"usage\": {\"input_tokens\": 1, \"output_tokens\": 1}}"
+      ],
+      "native_id": "item_SYN_g1",
+      "expect": {
+        "read_evidence": 1,
+        "verified": 1,
+        "operation": "read",
+        "tool": "command_execution",
+        "contains": "_READ_COMMANDS",
+        "tests": 0
+      }
+    },
+    {
+      "id": "agy_grep_search_positive",
+      "provider": "agy-cli",
+      "stdout_lines": [
+        "{\"event\": \"init\", \"conversation_id\": \"SYNTHETIC-agy-g1\", \"init\": {\"cwd\": \"/tmp\", \"tools\": []}}",
+        "{\"event\": \"step_update\", \"step_update\": {\"conversation_id\": \"SYNTHETIC-agy-g1\", \"step_index\": 2, \"state\": \"ACTIVE\", \"step_type\": \"tool\", \"tool_name\": \"grep_search\", \"tool_info\": {\"name\": \"grep_search\", \"parameters\": {\"Query\": \"_READ_COMMANDS\", \"SearchPath\": \"/media/projects/jarvis-v2/core/services/agent_cli_evidence.py\"}}}}",
+        "{\"event\": \"step_update\", \"step_update\": {\"conversation_id\": \"SYNTHETIC-agy-g1\", \"step_index\": 2, \"state\": \"DONE\", \"step_type\": \"tool\", \"tool_name\": \"grep_search\", \"tool_info\": {\"name\": \"grep_search\", \"parameters\": {\"Query\": \"_READ_COMMANDS\", \"SearchPath\": \"/media/projects/jarvis-v2/core/services/agent_cli_evidence.py\"}, \"output\": \"16:_READ_COMMANDS = frozenset({\\n87:        if name in _READ_COMMANDS:\\n228:        os.path.basename(tokens[i]) in _READ_COMMANDS for i in _command_starts(tokens)\\n\"}}}",
+        "{\"event\": \"result\", \"result\": {\"conversation_id\": \"SYNTHETIC-agy-g1\", \"status\": \"SUCCESS\", \"response\": \"SYNTHETIC svar\", \"usage\": {\"input_tokens\": 1, \"output_tokens\": 1}}}"
+      ],
+      "native_id": "SYNTHETIC-agy-g1:2",
+      "expect": {
+        "read_evidence": 1,
+        "verified": 0,
+        "operation": "search",
+        "tool": "grep_search",
+        "contains": "_READ_COMMANDS",
+        "tests": 0,
+        "status": "unmeasured"
+      }
+    },
+    {
+      "id": "agy_cat_via_run_command_positive",
+      "provider": "agy-cli",
+      "stdout_lines": [
+        "{\"event\": \"init\", \"conversation_id\": \"SYNTHETIC-agy-c1\", \"init\": {\"cwd\": \"/tmp\", \"tools\": []}}",
+        "{\"event\": \"step_update\", \"step_update\": {\"conversation_id\": \"SYNTHETIC-agy-c1\", \"step_index\": 2, \"state\": \"ACTIVE\", \"step_type\": \"tool\", \"tool_name\": \"run_command\", \"tool_info\": {\"name\": \"run_command\", \"parameters\": {\"CommandLine\": \"cat core/services/agent_cli_evidence.py\"}}}}",
+        "{\"event\": \"step_update\", \"step_update\": {\"conversation_id\": \"SYNTHETIC-agy-c1\", \"step_index\": 2, \"state\": \"DONE\", \"step_type\": \"tool\", \"tool_name\": \"run_command\", \"tool_info\": {\"name\": \"run_command\", \"parameters\": {\"CommandLine\": \"cat core/services/agent_cli_evidence.py\"}, \"output\": \"Command exited with code 0.\\n\\nCommand output:\\n\\n\\n_TEST_COMMANDS = frozenset({\\n    \\\"pytest\\\", \\\"py.test\\\", \\\"unittest\\\", \\\"tox\\\", \\\"nox\\\",\\n})\\n_WRITE_COMMANDS = frozenset({\\n    \\\"chmod\\\", \\\"chown\\\", \\\"cp\\\", \\\"install\\\", \\\"mkdir\\\", \\\"mv\\\", \\\"rm\\\", \\\"rmdir\\\",\\n    \\\"tee\\\", \\\"touch\\\", \\\"truncate\\\",\\n})\\n_READ_COMMANDS = frozenset({\\n    \\\"cat\\\", \\\"file\\\", \\\"find\\\", \\\"grep\\\", \\\"head\\\", \\\"ls\\\", \\\"rg\\\", \\\"stat\\\", \\\"tail\\\", \\\"wc\\\",\\n})\\n\"}}}",
+        "{\"event\": \"result\", \"result\": {\"conversation_id\": \"SYNTHETIC-agy-c1\", \"status\": \"SUCCESS\", \"response\": \"SYNTHETIC svar\", \"usage\": {\"input_tokens\": 1, \"output_tokens\": 1}}}"
+      ],
+      "native_id": "SYNTHETIC-agy-c1:2",
+      "expect": {
+        "read_evidence": 1,
+        "verified": 1,
+        "operation": "read",
+        "tool": "run_command",
+        "contains": "_READ_COMMANDS",
+        "tests": 0
+      }
+    },
+    {
+      "id": "claude_pytest_ikke_laesning",
+      "provider": "claude-cli",
+      "stdout_lines": [
+        "{\"type\": \"system\", \"subtype\": \"init\", \"session_id\": \"SYNTHETIC-claude-p1\"}",
+        "{\"type\": \"assistant\", \"message\": {\"content\": [{\"type\": \"tool_use\", \"id\": \"toolu_SYN_p1\", \"name\": \"Bash\", \"input\": {\"command\": \"pytest -q tests/test_agent_cli_backend.py\"}}]}}",
+        "{\"type\": \"user\", \"message\": {\"content\": [{\"type\": \"tool_result\", \"tool_use_id\": \"toolu_SYN_p1\", \"content\": \"============================= 3 passed in 0.41s =============================\\n\", \"is_error\": false}]}}",
+        "{\"type\": \"result\", \"subtype\": \"success\", \"is_error\": false, \"result\": \"SYNTHETIC svar\", \"session_id\": \"SYNTHETIC-claude-p1\", \"usage\": {\"input_tokens\": 1, \"output_tokens\": 1}, \"total_cost_usd\": 0.0}"
+      ],
+      "native_id": "toolu_SYN_p1",
+      "expect": {
+        "read_evidence": 0,
+        "verified": 0,
+        "operation": "test",
+        "tool": "Bash",
+        "contains": "3 passed",
+        "tests": 1,
+        "test_outcome": "ok",
+        "reason": "en testkoersel er operation=test og taeller IKKE som laesning"
+      }
+    },
+    {
+      "id": "codex_pytest_ikke_laesning",
+      "provider": "codex-cli",
+      "stdout_lines": [
+        "{\"type\": \"thread.started\", \"thread_id\": \"SYNTHETIC-codex-p1\"}",
+        "{\"type\": \"item.started\", \"item\": {\"id\": \"item_SYN_p1\", \"type\": \"command_execution\", \"command\": \"/bin/bash -lc 'pytest -q tests/test_agent_cli_backend.py'\", \"aggregated_output\": \"\", \"exit_code\": null, \"status\": \"in_progress\"}}",
+        "{\"type\": \"item.completed\", \"item\": {\"id\": \"item_SYN_p1\", \"type\": \"command_execution\", \"command\": \"/bin/bash -lc 'pytest -q tests/test_agent_cli_backend.py'\", \"aggregated_output\": \"============================= 3 passed in 0.41s =============================\\n\", \"exit_code\": 0, \"status\": \"completed\"}}",
+        "{\"type\": \"turn.completed\", \"usage\": {\"input_tokens\": 1, \"output_tokens\": 1}}"
+      ],
+      "native_id": "item_SYN_p1",
+      "expect": {
+        "read_evidence": 0,
+        "verified": 0,
+        "operation": "test",
+        "tool": "command_execution",
+        "contains": "3 passed",
+        "tests": 1,
+        "test_outcome": "ok",
+        "reason": "en testkoersel er operation=test og taeller IKKE som laesning"
+      }
+    },
+    {
+      "id": "agy_pytest_ikke_laesning",
+      "provider": "agy-cli",
+      "stdout_lines": [
+        "{\"event\": \"init\", \"conversation_id\": \"SYNTHETIC-agy-p1\", \"init\": {\"cwd\": \"/tmp\", \"tools\": []}}",
+        "{\"event\": \"step_update\", \"step_update\": {\"conversation_id\": \"SYNTHETIC-agy-p1\", \"step_index\": 2, \"state\": \"ACTIVE\", \"step_type\": \"tool\", \"tool_name\": \"run_command\", \"tool_info\": {\"name\": \"run_command\", \"parameters\": {\"CommandLine\": \"pytest -q tests/test_agent_cli_backend.py\"}}}}",
+        "{\"event\": \"step_update\", \"step_update\": {\"conversation_id\": \"SYNTHETIC-agy-p1\", \"step_index\": 2, \"state\": \"DONE\", \"step_type\": \"tool\", \"tool_name\": \"run_command\", \"tool_info\": {\"name\": \"run_command\", \"parameters\": {\"CommandLine\": \"pytest -q tests/test_agent_cli_backend.py\"}, \"output\": \"Command exited with code 0.\\n\\nCommand output:\\n============================= 3 passed in 0.41s =============================\\n\"}}}",
+        "{\"event\": \"result\", \"result\": {\"conversation_id\": \"SYNTHETIC-agy-p1\", \"status\": \"SUCCESS\", \"response\": \"SYNTHETIC svar\", \"usage\": {\"input_tokens\": 1, \"output_tokens\": 1}}}"
+      ],
+      "native_id": "SYNTHETIC-agy-p1:2",
+      "expect": {
+        "read_evidence": 0,
+        "verified": 0,
+        "operation": "test",
+        "tool": "run_command",
+        "contains": "3 passed",
+        "tests": 1,
+        "test_outcome": "ok",
+        "reason": "en testkoersel er operation=test og taeller IKKE som laesning"
+      }
+    },
+    {
+      "id": "claude_echo",
+      "provider": "claude-cli",
+      "stdout_lines": [
+        "{\"type\": \"system\", \"subtype\": \"init\", \"session_id\": \"SYNTHETIC-claude-e1\"}",
+        "{\"type\": \"assistant\", \"message\": {\"content\": [{\"type\": \"tool_use\", \"id\": \"toolu_SYN_e1\", \"name\": \"Bash\", \"input\": {\"command\": \"echo TEST123\"}}]}}",
+        "{\"type\": \"user\", \"message\": {\"content\": [{\"type\": \"tool_result\", \"tool_use_id\": \"toolu_SYN_e1\", \"content\": \"TEST123\\n\", \"is_error\": false}]}}",
+        "{\"type\": \"result\", \"subtype\": \"success\", \"is_error\": false, \"result\": \"SYNTHETIC svar\", \"session_id\": \"SYNTHETIC-claude-e1\", \"usage\": {\"input_tokens\": 1, \"output_tokens\": 1}, \"total_cost_usd\": 0.0}"
+      ],
+      "native_id": "toolu_SYN_e1",
+      "expect": {
+        "read_evidence": 0,
+        "tests": 0
+      }
+    },
+    {
+      "id": "codex_echo",
+      "provider": "codex-cli",
+      "stdout_lines": [
+        "{\"type\": \"thread.started\", \"thread_id\": \"SYNTHETIC-codex-e1\"}",
+        "{\"type\": \"item.started\", \"item\": {\"id\": \"item_SYN_e1\", \"type\": \"command_execution\", \"command\": \"/bin/bash -lc 'echo TEST123'\", \"aggregated_output\": \"\", \"exit_code\": null, \"status\": \"in_progress\"}}",
+        "{\"type\": \"item.completed\", \"item\": {\"id\": \"item_SYN_e1\", \"type\": \"command_execution\", \"command\": \"/bin/bash -lc 'echo TEST123'\", \"aggregated_output\": \"TEST123\\n\", \"exit_code\": 0, \"status\": \"completed\"}}",
+        "{\"type\": \"turn.completed\", \"usage\": {\"input_tokens\": 1, \"output_tokens\": 1}}"
+      ],
+      "native_id": "item_SYN_e1",
+      "expect": {
+        "read_evidence": 0,
+        "tests": 0
+      }
+    },
+    {
+      "id": "agy_echo",
+      "provider": "agy-cli",
+      "stdout_lines": [
+        "{\"event\": \"init\", \"conversation_id\": \"SYNTHETIC-agy-e1\", \"init\": {\"cwd\": \"/tmp\", \"tools\": []}}",
+        "{\"event\": \"step_update\", \"step_update\": {\"conversation_id\": \"SYNTHETIC-agy-e1\", \"step_index\": 2, \"state\": \"ACTIVE\", \"step_type\": \"tool\", \"tool_name\": \"run_command\", \"tool_info\": {\"name\": \"run_command\", \"parameters\": {\"CommandLine\": \"echo TEST123\"}}}}",
+        "{\"event\": \"step_update\", \"step_update\": {\"conversation_id\": \"SYNTHETIC-agy-e1\", \"step_index\": 2, \"state\": \"DONE\", \"step_type\": \"tool\", \"tool_name\": \"run_command\", \"tool_info\": {\"name\": \"run_command\", \"parameters\": {\"CommandLine\": \"echo TEST123\"}, \"output\": \"Command exited with code 0.\\n\\nCommand output:\\nTEST123\\r\\n\"}}}",
+        "{\"event\": \"result\", \"result\": {\"conversation_id\": \"SYNTHETIC-agy-e1\", \"status\": \"SUCCESS\", \"response\": \"SYNTHETIC svar\", \"usage\": {\"input_tokens\": 1, \"output_tokens\": 1}}}"
+      ],
+      "native_id": "SYNTHETIC-agy-e1:2",
+      "expect": {
+        "read_evidence": 0,
+        "tests": 0
+      }
+    },
+    {
+      "id": "claude_echo_pytest",
+      "provider": "claude-cli",
+      "stdout_lines": [
+        "{\"type\": \"system\", \"subtype\": \"init\", \"session_id\": \"SYNTHETIC-claude-e2\"}",
+        "{\"type\": \"assistant\", \"message\": {\"content\": [{\"type\": \"tool_use\", \"id\": \"toolu_SYN_e2\", \"name\": \"Bash\", \"input\": {\"command\": \"echo pytest passed\"}}]}}",
+        "{\"type\": \"user\", \"message\": {\"content\": [{\"type\": \"tool_result\", \"tool_use_id\": \"toolu_SYN_e2\", \"content\": \"pytest passed\\n\", \"is_error\": false}]}}",
+        "{\"type\": \"result\", \"subtype\": \"success\", \"is_error\": false, \"result\": \"SYNTHETIC svar\", \"session_id\": \"SYNTHETIC-claude-e2\", \"usage\": {\"input_tokens\": 1, \"output_tokens\": 1}, \"total_cost_usd\": 0.0}"
+      ],
+      "native_id": "toolu_SYN_e2",
+      "expect": {
+        "read_evidence": 0,
+        "tests": 0
+      }
+    },
+    {
+      "id": "codex_echo_pytest",
+      "provider": "codex-cli",
+      "stdout_lines": [
+        "{\"type\": \"thread.started\", \"thread_id\": \"SYNTHETIC-codex-e2\"}",
+        "{\"type\": \"item.started\", \"item\": {\"id\": \"item_SYN_e2\", \"type\": \"command_execution\", \"command\": \"/bin/bash -lc 'echo pytest passed'\", \"aggregated_output\": \"\", \"exit_code\": null, \"status\": \"in_progress\"}}",
+        "{\"type\": \"item.completed\", \"item\": {\"id\": \"item_SYN_e2\", \"type\": \"command_execution\", \"command\": \"/bin/bash -lc 'echo pytest passed'\", \"aggregated_output\": \"pytest passed\\n\", \"exit_code\": 0, \"status\": \"completed\"}}",
+        "{\"type\": \"turn.completed\", \"usage\": {\"input_tokens\": 1, \"output_tokens\": 1}}"
+      ],
+      "native_id": "item_SYN_e2",
+      "expect": {
+        "read_evidence": 0,
+        "tests": 0
+      }
+    },
+    {
+      "id": "agy_echo_pytest",
+      "provider": "agy-cli",
+      "stdout_lines": [
+        "{\"event\": \"init\", \"conversation_id\": \"SYNTHETIC-agy-e2\", \"init\": {\"cwd\": \"/tmp\", \"tools\": []}}",
+        "{\"event\": \"step_update\", \"step_update\": {\"conversation_id\": \"SYNTHETIC-agy-e2\", \"step_index\": 2, \"state\": \"ACTIVE\", \"step_type\": \"tool\", \"tool_name\": \"run_command\", \"tool_info\": {\"name\": \"run_command\", \"parameters\": {\"CommandLine\": \"echo pytest passed\"}}}}",
+        "{\"event\": \"step_update\", \"step_update\": {\"conversation_id\": \"SYNTHETIC-agy-e2\", \"step_index\": 2, \"state\": \"DONE\", \"step_type\": \"tool\", \"tool_name\": \"run_command\", \"tool_info\": {\"name\": \"run_command\", \"parameters\": {\"CommandLine\": \"echo pytest passed\"}, \"output\": \"Command exited with code 0.\\n\\nCommand output:\\npytest passed\\n\"}}}",
+        "{\"event\": \"result\", \"result\": {\"conversation_id\": \"SYNTHETIC-agy-e2\", \"status\": \"SUCCESS\", \"response\": \"SYNTHETIC svar\", \"usage\": {\"input_tokens\": 1, \"output_tokens\": 1}}}"
+      ],
+      "native_id": "SYNTHETIC-agy-e2:2",
+      "expect": {
+        "read_evidence": 0,
+        "tests": 0
+      }
+    },
+    {
+      "id": "claude_write_redirect",
+      "provider": "claude-cli",
+      "stdout_lines": [
+        "{\"type\": \"system\", \"subtype\": \"init\", \"session_id\": \"SYNTHETIC-claude-w1\"}",
+        "{\"type\": \"assistant\", \"message\": {\"content\": [{\"type\": \"tool_use\", \"id\": \"toolu_SYN_w1\", \"name\": \"Bash\", \"input\": {\"command\": \"cat core/services/agent_cli_evidence.py > /tmp/kopi.py\"}}]}}",
+        "{\"type\": \"user\", \"message\": {\"content\": [{\"type\": \"tool_result\", \"tool_use_id\": \"toolu_SYN_w1\", \"content\": \"\", \"is_error\": false}]}}",
+        "{\"type\": \"result\", \"subtype\": \"success\", \"is_error\": false, \"result\": \"SYNTHETIC svar\", \"session_id\": \"SYNTHETIC-claude-w1\", \"usage\": {\"input_tokens\": 1, \"output_tokens\": 1}, \"total_cost_usd\": 0.0}"
+      ],
+      "native_id": "toolu_SYN_w1",
+      "expect": {
+        "read_evidence": 0,
+        "tests": 0
+      }
+    },
+    {
+      "id": "codex_mixed_cat_rm",
+      "provider": "codex-cli",
+      "stdout_lines": [
+        "{\"type\": \"thread.started\", \"thread_id\": \"SYNTHETIC-codex-w1\"}",
+        "{\"type\": \"item.started\", \"item\": {\"id\": \"item_SYN_w1\", \"type\": \"command_execution\", \"command\": \"/bin/bash -lc 'cat core/services/agent_cli_evidence.py && rm /tmp/kopi.py'\", \"aggregated_output\": \"\", \"exit_code\": null, \"status\": \"in_progress\"}}",
+        "{\"type\": \"item.completed\", \"item\": {\"id\": \"item_SYN_w1\", \"type\": \"command_execution\", \"command\": \"/bin/bash -lc 'cat core/services/agent_cli_evidence.py && rm /tmp/kopi.py'\", \"aggregated_output\": \"\\n\\n_TEST_COMMANDS = frozenset({\\n    \\\"pytest\\\", \\\"py.test\\\", \\\"unittest\\\", \\\"tox\\\", \\\"nox\\\",\\n})\\n_WRITE_COMMANDS = frozenset({\\n    \\\"chmod\\\", \\\"chown\\\", \\\"cp\\\", \\\"install\\\", \\\"mkdir\\\", \\\"mv\\\", \\\"rm\\\", \\\"rmdir\\\",\\n    \\\"tee\\\", \\\"touch\\\", \\\"truncate\\\",\\n})\\n_READ_COMMANDS = frozenset({\\n    \\\"cat\\\", \\\"file\\\", \\\"find\\\", \\\"grep\\\", \\\"head\\\", \\\"ls\\\", \\\"rg\\\", \\\"stat\\\", \\\"tail\\\", \\\"wc\\\",\\n})\\n\", \"exit_code\": 0, \"status\": \"completed\"}}",
+        "{\"type\": \"turn.completed\", \"usage\": {\"input_tokens\": 1, \"output_tokens\": 1}}"
+      ],
+      "native_id": "item_SYN_w1",
+      "expect": {
+        "read_evidence": 0,
+        "tests": 0
+      }
+    },
+    {
+      "id": "agy_mixed_tee",
+      "provider": "agy-cli",
+      "stdout_lines": [
+        "{\"event\": \"init\", \"conversation_id\": \"SYNTHETIC-agy-w1\", \"init\": {\"cwd\": \"/tmp\", \"tools\": []}}",
+        "{\"event\": \"step_update\", \"step_update\": {\"conversation_id\": \"SYNTHETIC-agy-w1\", \"step_index\": 2, \"state\": \"ACTIVE\", \"step_type\": \"tool\", \"tool_name\": \"run_command\", \"tool_info\": {\"name\": \"run_command\", \"parameters\": {\"CommandLine\": \"cat core/services/agent_cli_evidence.py | tee /tmp/kopi.py\"}}}}",
+        "{\"event\": \"step_update\", \"step_update\": {\"conversation_id\": \"SYNTHETIC-agy-w1\", \"step_index\": 2, \"state\": \"DONE\", \"step_type\": \"tool\", \"tool_name\": \"run_command\", \"tool_info\": {\"name\": \"run_command\", \"parameters\": {\"CommandLine\": \"cat core/services/agent_cli_evidence.py | tee /tmp/kopi.py\"}, \"output\": \"Command exited with code 0.\\n\\nCommand output:\\n\\n\\n_TEST_COMMANDS = frozenset({\\n    \\\"pytest\\\", \\\"py.test\\\", \\\"unittest\\\", \\\"tox\\\", \\\"nox\\\",\\n})\\n_WRITE_COMMANDS = frozenset({\\n    \\\"chmod\\\", \\\"chown\\\", \\\"cp\\\", \\\"install\\\", \\\"mkdir\\\", \\\"mv\\\", \\\"rm\\\", \\\"rmdir\\\",\\n    \\\"tee\\\", \\\"touch\\\", \\\"truncate\\\",\\n})\\n_READ_COMMANDS = frozenset({\\n    \\\"cat\\\", \\\"file\\\", \\\"find\\\", \\\"grep\\\", \\\"head\\\", \\\"ls\\\", \\\"rg\\\", \\\"stat\\\", \\\"tail\\\", \\\"wc\\\",\\n})\\n\"}}}",
+        "{\"event\": \"result\", \"result\": {\"conversation_id\": \"SYNTHETIC-agy-w1\", \"status\": \"SUCCESS\", \"response\": \"SYNTHETIC svar\", \"usage\": {\"input_tokens\": 1, \"output_tokens\": 1}}}"
+      ],
+      "native_id": "SYNTHETIC-agy-w1:2",
+      "expect": {
+        "read_evidence": 0,
+        "tests": 0
+      }
+    },
+    {
+      "id": "claude_mixed_cat_pytest",
+      "provider": "claude-cli",
+      "stdout_lines": [
+        "{\"type\": \"system\", \"subtype\": \"init\", \"session_id\": \"SYNTHETIC-claude-w2\"}",
+        "{\"type\": \"assistant\", \"message\": {\"content\": [{\"type\": \"tool_use\", \"id\": \"toolu_SYN_w2\", \"name\": \"Bash\", \"input\": {\"command\": \"cat core/services/agent_cli_evidence.py; pytest -q\"}}]}}",
+        "{\"type\": \"user\", \"message\": {\"content\": [{\"type\": \"tool_result\", \"tool_use_id\": \"toolu_SYN_w2\", \"content\": \"\\n\\n_TEST_COMMANDS = frozenset({\\n    \\\"pytest\\\", \\\"py.test\\\", \\\"unittest\\\", \\\"tox\\\", \\\"nox\\\",\\n})\\n_WRITE_COMMANDS = frozenset({\\n    \\\"chmod\\\", \\\"chown\\\", \\\"cp\\\", \\\"install\\\", \\\"mkdir\\\", \\\"mv\\\", \\\"rm\\\", \\\"rmdir\\\",\\n    \\\"tee\\\", \\\"touch\\\", \\\"truncate\\\",\\n})\\n_READ_COMMANDS = frozenset({\\n    \\\"cat\\\", \\\"file\\\", \\\"find\\\", \\\"grep\\\", \\\"head\\\", \\\"ls\\\", \\\"rg\\\", \\\"stat\\\", \\\"tail\\\", \\\"wc\\\",\\n})\\n============================= 3 passed in 0.41s =============================\\n\", \"is_error\": false}]}}",
+        "{\"type\": \"result\", \"subtype\": \"success\", \"is_error\": false, \"result\": \"SYNTHETIC svar\", \"session_id\": \"SYNTHETIC-claude-w2\", \"usage\": {\"input_tokens\": 1, \"output_tokens\": 1}, \"total_cost_usd\": 0.0}"
+      ],
+      "native_id": "toolu_SYN_w2",
+      "expect": {
+        "read_evidence": 0,
+        "tests": 1,
+        "test_outcome": "ok"
+      }
+    },
+    {
+      "id": "claude_failed_read",
+      "provider": "claude-cli",
+      "stdout_lines": [
+        "{\"type\": \"system\", \"subtype\": \"init\", \"session_id\": \"SYNTHETIC-claude-f1\"}",
+        "{\"type\": \"assistant\", \"message\": {\"content\": [{\"type\": \"tool_use\", \"id\": \"toolu_SYN_f1\", \"name\": \"Read\", \"input\": {\"file_path\": \"core/findes_ikke.py\"}}]}}",
+        "{\"type\": \"user\", \"message\": {\"content\": [{\"type\": \"tool_result\", \"tool_use_id\": \"toolu_SYN_f1\", \"content\": \"File does not exist.\", \"is_error\": true}]}}",
+        "{\"type\": \"result\", \"subtype\": \"success\", \"is_error\": false, \"result\": \"SYNTHETIC svar\", \"session_id\": \"SYNTHETIC-claude-f1\", \"usage\": {\"input_tokens\": 1, \"output_tokens\": 1}, \"total_cost_usd\": 0.0}"
+      ],
+      "native_id": "toolu_SYN_f1",
+      "expect": {
+        "read_evidence": 0,
+        "tests": 0
+      }
+    },
+    {
+      "id": "codex_failed_cat",
+      "provider": "codex-cli",
+      "stdout_lines": [
+        "{\"type\": \"thread.started\", \"thread_id\": \"SYNTHETIC-codex-f1\"}",
+        "{\"type\": \"item.started\", \"item\": {\"id\": \"item_SYN_f1\", \"type\": \"command_execution\", \"command\": \"/bin/bash -lc 'cat core/findes_ikke.py'\", \"aggregated_output\": \"\", \"exit_code\": null, \"status\": \"in_progress\"}}",
+        "{\"type\": \"item.completed\", \"item\": {\"id\": \"item_SYN_f1\", \"type\": \"command_execution\", \"command\": \"/bin/bash -lc 'cat core/findes_ikke.py'\", \"aggregated_output\": \"cat: core/findes_ikke.py: No such file or directory\\n\", \"exit_code\": 1, \"status\": \"failed\"}}",
+        "{\"type\": \"turn.completed\", \"usage\": {\"input_tokens\": 1, \"output_tokens\": 1}}"
+      ],
+      "native_id": "item_SYN_f1",
+      "expect": {
+        "read_evidence": 0,
+        "tests": 0
+      }
+    },
+    {
+      "id": "agy_failed_cat",
+      "provider": "agy-cli",
+      "stdout_lines": [
+        "{\"event\": \"init\", \"conversation_id\": \"SYNTHETIC-agy-f1\", \"init\": {\"cwd\": \"/tmp\", \"tools\": []}}",
+        "{\"event\": \"step_update\", \"step_update\": {\"conversation_id\": \"SYNTHETIC-agy-f1\", \"step_index\": 2, \"state\": \"ACTIVE\", \"step_type\": \"tool\", \"tool_name\": \"run_command\", \"tool_info\": {\"name\": \"run_command\", \"parameters\": {\"CommandLine\": \"cat core/findes_ikke.py\"}}}}",
+        "{\"event\": \"step_update\", \"step_update\": {\"conversation_id\": \"SYNTHETIC-agy-f1\", \"step_index\": 2, \"state\": \"DONE\", \"step_type\": \"tool\", \"tool_name\": \"run_command\", \"tool_info\": {\"name\": \"run_command\", \"parameters\": {\"CommandLine\": \"cat core/findes_ikke.py\"}, \"output\": \"Command exited with code 1.\\n\\nCommand output:\\ncat: core/findes_ikke.py: No such file or directory\\n\"}}}",
+        "{\"event\": \"result\", \"result\": {\"conversation_id\": \"SYNTHETIC-agy-f1\", \"status\": \"SUCCESS\", \"response\": \"SYNTHETIC svar\", \"usage\": {\"input_tokens\": 1, \"output_tokens\": 1}}}"
+      ],
+      "native_id": "SYNTHETIC-agy-f1:2",
+      "expect": {
+        "read_evidence": 0,
+        "tests": 0
+      }
+    },
+    {
+      "id": "agy_failed_native_read",
+      "provider": "agy-cli",
+      "stdout_lines": [
+        "{\"event\": \"init\", \"conversation_id\": \"SYNTHETIC-agy-f2\", \"init\": {\"cwd\": \"/tmp\", \"tools\": []}}",
+        "{\"event\": \"step_update\", \"step_update\": {\"conversation_id\": \"SYNTHETIC-agy-f2\", \"step_index\": 2, \"state\": \"ACTIVE\", \"step_type\": \"tool\", \"tool_name\": \"view_file\", \"tool_info\": {\"name\": \"view_file\", \"parameters\": {\"AbsolutePath\": \"/nope\"}}}}",
+        "{\"event\": \"step_update\", \"step_update\": {\"conversation_id\": \"SYNTHETIC-agy-f2\", \"step_index\": 2, \"state\": \"DONE\", \"step_type\": \"tool\", \"tool_name\": \"view_file\", \"tool_info\": {\"name\": \"view_file\", \"parameters\": {\"AbsolutePath\": \"/nope\"}, \"output\": \"\", \"error\": {\"type\": \"NOT_FOUND\", \"message\": \"file not found\"}}}}",
+        "{\"event\": \"result\", \"result\": {\"conversation_id\": \"SYNTHETIC-agy-f2\", \"status\": \"SUCCESS\", \"response\": \"SYNTHETIC svar\", \"usage\": {\"input_tokens\": 1, \"output_tokens\": 1}}}"
+      ],
+      "native_id": "SYNTHETIC-agy-f2:2",
+      "expect": {
+        "read_evidence": 0,
+        "tests": 0
+      }
+    },
+    {
+      "id": "claude_unknown_tool",
+      "provider": "claude-cli",
+      "stdout_lines": [
+        "{\"type\": \"system\", \"subtype\": \"init\", \"session_id\": \"SYNTHETIC-claude-u1\"}",
+        "{\"type\": \"assistant\", \"message\": {\"content\": [{\"type\": \"tool_use\", \"id\": \"toolu_SYN_u1\", \"name\": \"MysteryTool\", \"input\": {\"file_path\": \"core/services/agent_cli_evidence.py\"}}]}}",
+        "{\"type\": \"user\", \"message\": {\"content\": [{\"type\": \"tool_result\", \"tool_use_id\": \"toolu_SYN_u1\", \"content\": \"\\n\\n_TEST_COMMANDS = frozenset({\\n    \\\"pytest\\\", \\\"py.test\\\", \\\"unittest\\\", \\\"tox\\\", \\\"nox\\\",\\n})\\n_WRITE_COMMANDS = frozenset({\\n    \\\"chmod\\\", \\\"chown\\\", \\\"cp\\\", \\\"install\\\", \\\"mkdir\\\", \\\"mv\\\", \\\"rm\\\", \\\"rmdir\\\",\\n    \\\"tee\\\", \\\"touch\\\", \\\"truncate\\\",\\n})\\n_READ_COMMANDS = frozenset({\\n    \\\"cat\\\", \\\"file\\\", \\\"find\\\", \\\"grep\\\", \\\"head\\\", \\\"ls\\\", \\\"rg\\\", \\\"stat\\\", \\\"tail\\\", \\\"wc\\\",\\n})\\n\", \"is_error\": false}]}}",
+        "{\"type\": \"result\", \"subtype\": \"success\", \"is_error\": false, \"result\": \"SYNTHETIC svar\", \"session_id\": \"SYNTHETIC-claude-u1\", \"usage\": {\"input_tokens\": 1, \"output_tokens\": 1}, \"total_cost_usd\": 0.0}"
+      ],
+      "native_id": "toolu_SYN_u1",
+      "expect": {
+        "read_evidence": 0,
+        "tests": 0
+      }
+    },
+    {
+      "id": "codex_unknown_item_no_exit",
+      "provider": "codex-cli",
+      "stdout_lines": [
+        "{\"type\": \"thread.started\", \"thread_id\": \"SYNTHETIC-codex-u2\"}",
+        "{\"type\": \"item.started\", \"item\": {\"id\": \"item_SYN_u2\", \"type\": \"command_execution\", \"command\": \"/bin/bash -lc 'cat core/services/agent_cli_evidence.py'\", \"aggregated_output\": \"\", \"exit_code\": null, \"status\": \"in_progress\"}}",
+        "{\"type\": \"item.completed\", \"item\": {\"id\": \"item_SYN_u2\", \"type\": \"command_execution\", \"command\": \"/bin/bash -lc 'cat core/services/agent_cli_evidence.py'\", \"aggregated_output\": \"\\n\\n_TEST_COMMANDS = frozenset({\\n    \\\"pytest\\\", \\\"py.test\\\", \\\"unittest\\\", \\\"tox\\\", \\\"nox\\\",\\n})\\n_WRITE_COMMANDS = frozenset({\\n    \\\"chmod\\\", \\\"chown\\\", \\\"cp\\\", \\\"install\\\", \\\"mkdir\\\", \\\"mv\\\", \\\"rm\\\", \\\"rmdir\\\",\\n    \\\"tee\\\", \\\"touch\\\", \\\"truncate\\\",\\n})\\n_READ_COMMANDS = frozenset({\\n    \\\"cat\\\", \\\"file\\\", \\\"find\\\", \\\"grep\\\", \\\"head\\\", \\\"ls\\\", \\\"rg\\\", \\\"stat\\\", \\\"tail\\\", \\\"wc\\\",\\n})\\n\", \"exit_code\": null, \"status\": \"in_progress\"}}",
+        "{\"type\": \"turn.completed\", \"usage\": {\"input_tokens\": 1, \"output_tokens\": 1}}"
+      ],
+      "native_id": "item_SYN_u2",
+      "expect": {
+        "read_evidence": 1,
+        "verified": 0,
+        "status": "unmeasured",
+        "operation": "read",
+        "tool": "command_execution",
+        "contains": "_READ_COMMANDS",
+        "tests": 0
+      }
+    },
+    {
+      "id": "agy_substring_name_not_a_reader",
+      "provider": "agy-cli",
+      "stdout_lines": [
+        "{\"event\": \"init\", \"conversation_id\": \"SYNTHETIC-agy-u3\", \"init\": {\"cwd\": \"/tmp\", \"tools\": []}}",
+        "{\"event\": \"step_update\", \"step_update\": {\"conversation_id\": \"SYNTHETIC-agy-u3\", \"step_index\": 2, \"state\": \"ACTIVE\", \"step_type\": \"tool\", \"tool_name\": \"allocate_pulse_tools\", \"tool_info\": {\"name\": \"allocate_pulse_tools\", \"parameters\": {\"path\": \"core/services/agent_cli_evidence.py\"}}}}",
+        "{\"event\": \"step_update\", \"step_update\": {\"conversation_id\": \"SYNTHETIC-agy-u3\", \"step_index\": 2, \"state\": \"DONE\", \"step_type\": \"tool\", \"tool_name\": \"allocate_pulse_tools\", \"tool_info\": {\"name\": \"allocate_pulse_tools\", \"parameters\": {\"path\": \"core/services/agent_cli_evidence.py\"}, \"output\": \"\\n\\n_TEST_COMMANDS = frozenset({\\n    \\\"pytest\\\", \\\"py.test\\\", \\\"unittest\\\", \\\"tox\\\", \\\"nox\\\",\\n})\\n_WRITE_COMMANDS = frozenset({\\n    \\\"chmod\\\", \\\"chown\\\", \\\"cp\\\", \\\"install\\\", \\\"mkdir\\\", \\\"mv\\\", \\\"rm\\\", \\\"rmdir\\\",\\n    \\\"tee\\\", \\\"touch\\\", \\\"truncate\\\",\\n})\\n_READ_COMMANDS = frozenset({\\n    \\\"cat\\\", \\\"file\\\", \\\"find\\\", \\\"grep\\\", \\\"head\\\", \\\"ls\\\", \\\"rg\\\", \\\"stat\\\", \\\"tail\\\", \\\"wc\\\",\\n})\\n\"}}}",
+        "{\"event\": \"result\", \"result\": {\"conversation_id\": \"SYNTHETIC-agy-u3\", \"status\": \"SUCCESS\", \"response\": \"SYNTHETIC svar\", \"usage\": {\"input_tokens\": 1, \"output_tokens\": 1}}}"
+      ],
+      "native_id": "SYNTHETIC-agy-u3:2",
+      "expect": {
+        "read_evidence": 0,
+        "tests": 0
+      }
+    }
+  ]
 }

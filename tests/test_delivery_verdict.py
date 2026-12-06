@@ -398,9 +398,11 @@ def test_laes_evidens_baerer_kildens_indhold_til_dommeren():
         {"tool_use_id": "t3", "is_error": True, "content": "no such file"},
     ]
     fundet = _laes_evidens(uses, results)
-    # pytest læser testresultatet og tæller (operation=test); den fejlede Read gør ikke.
-    assert [f["path"] for f in fundet] == ["core/x.py", "pytest -q"]
-    assert [f["operation"] for f in fundet] == ["read", "test"]
+    # En testkørsel er operation=test og tæller IKKE som læsning: den viser et
+    # testresultat, ikke indholdet af den kode dommen skal vurdere. Den fejlede
+    # Read tæller heller ikke.
+    assert [f["path"] for f in fundet] == ["core/x.py"]
+    assert [f["operation"] for f in fundet] == ["read"]
     assert "MANDATE_LIMIT" in fundet[0]["excerpt"]
     assert fundet[0]["tool"] == "Read"
     assert fundet[0]["id"] == "t1" and fundet[0]["verified"] is True

@@ -266,9 +266,15 @@ def _laes_evidens(
         # Klassifikationen er semantisk: eksakte native læsenavne, eller en
         # parset shell-kommando. ``unknown``/``write``/``mixed``/``other`` er
         # ALDRIG læse-evidens, og et run_command/command_execution er det ikke
-        # uden at kommandoen selv er en ren læsning eller en testkørsel.
+        # uden at kommandoen selv er en ren læsning.
+        #
+        # ``test`` er bevidst UDELUKKET (6/12-2026): en testkørsel viser et
+        # testresultat, ikke indholdet af den kode dommen skal vurdere. Tog den
+        # plads som en «læst kilde», kunne et run bevise læsning ved at køre
+        # tests uden at have læst den kode det udtaler sig om. Kravet er
+        # negativt formuleret: pytest tæller IKKE som læsning.
         klasse = classify_tool_call(kall.get("name"), ind)
-        if klasse["operation"] not in ("read", "search", "test"):
+        if klasse["operation"] not in ("read", "search"):
             continue
         r = svar.get(str(kall.get("id") or ""))
         if r is None or r.get("is_error") is True:

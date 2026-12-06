@@ -252,6 +252,21 @@ def _worker_unavailable() -> dict[str, Any] | None:
     return None
 
 
+def _record_refusal(**kw: Any) -> str:
+    """Gem afvist dispatch-beslutning i ``agent_route_decisions`` uden at maskere afslaget."""
+    try:
+        from core.runtime import db_agent_route
+        row = db_agent_route.record_refusal(**kw)
+        return str(row.get("decision_id") or "")
+    except Exception:
+        logger.warning("afvisningsbeslutning kunne ikke gemmes i agent_route_decisions", exc_info=True)
+        return ""
+
+
+def _with_decision_id(err: dict[str, Any], decision_id: str) -> dict[str, Any]:
+    return {**err, "route_decision_id": decision_id} if decision_id else err
+
+
 # --- operationer -----------------------------------------------------------------
 
 def dispatch_agent(
@@ -354,16 +369,36 @@ def dispatch_agent(
         return {**_accept_view({"agent_id": prior["agent_id"], "assignment_id": prior["assignment_id"],
                                 "status": prior["status"], "replayed": True})}
     if (unavailable := _worker_unavailable()):
-        return unavailable
+        did = _record_refusal(
+            owner_user_id=owner_user_id, code=unavailable["code"], detail=unavailable["error"],
+            stage="worker_unavailable",
+            reasons=[{"stage": "worker_unavailable", "provider": "", "model": "", "reason": unavailable["error"]}],
+            requested_model=model, model_required=model_required, role=role,
+            context_mode=context_mode, parent_agent_id=parent_agent_id, parent_run_id=parent_run_id,
+        )
+        return _with_decision_id(unavailable, did)
     if (full := _capacity_error(owner_user_id, parent_agent_id)):
-        return full
+        did = _record_refusal(
+            owner_user_id=owner_user_id, code=full["code"], detail=full["error"],
+            stage="capacity",
+            reasons=[{"stage": "capacity", "provider": "", "model": "", "reason": full["error"]}],
+            requested_model=model, model_required=model_required, role=role,
+            context_mode=context_mode, parent_agent_id=parent_agent_id, parent_run_id=parent_run_id,
+        )
+        return _with_decision_id(full, did)
     from core.services.agent_model_policy import ModelUnavailable, decide_route
     try:
         route = decide_route(owner_user_id=owner_user_id, requested_model=model, hard=model_required,
                              role=role, budget_tokens=budget_tokens)
     except ModelUnavailable as exc:
         logger.info("dispatch afvist: ingen tilladt model (%s)", exc.detail)
-        return {**_err("MODEL_UNAVAILABLE", exc.detail, "admission"), "reasons": exc.reasons}
+        did = _record_refusal(
+            owner_user_id=owner_user_id, code="MODEL_UNAVAILABLE", detail=exc.detail,
+            stage="model_policy", reasons=exc.reasons,
+            requested_model=model, model_required=model_required, role=role,
+            context_mode=context_mode, parent_agent_id=parent_agent_id, parent_run_id=parent_run_id,
+        )
+        return _with_decision_id({**_err("MODEL_UNAVAILABLE", exc.detail, "admission"), "reasons": exc.reasons}, did)
     from core.services import agent_fork_policy as fork
     try:
         plan, route = fork.plan_context(
@@ -372,10 +407,28 @@ def dispatch_agent(
             accept_fork_switch=accept_fork_switch, reasoning_effort=reasoning_effort)
     except fork.ForkRefused as exc:
         logger.info("dispatch afvist: fork-skift ikke accepteret (%s)", exc.detail)
-        return {**_err(exc.code, exc.detail, "admission"), **exc.options}
+        did = _record_refusal(
+            owner_user_id=owner_user_id, code=exc.code, detail=exc.detail,
+            stage="fork_policy",
+            reasons=[{"stage": "fork_policy", "provider": str(route.get("provider") or ""),
+                      "model": str(route.get("model") or ""), "reason": exc.code, "detail": exc.detail}],
+            requested_model=model, model_required=model_required, role=role,
+            context_mode=context_mode, parent_agent_id=parent_agent_id, parent_run_id=parent_run_id,
+            route=route, extra={"options": exc.options},
+        )
+        return _with_decision_id({**_err(exc.code, exc.detail, "admission"), **exc.options}, did)
     except fork.InvalidContext as exc:
         logger.info("dispatch afvist: ugyldigt kontekstvalg (%s)", exc)
-        return _err(exc.code, str(exc), "admission")
+        did = _record_refusal(
+            owner_user_id=owner_user_id, code=exc.code, detail=str(exc),
+            stage="fork_policy",
+            reasons=[{"stage": "fork_policy", "provider": str(route.get("provider") or ""),
+                      "model": str(route.get("model") or ""), "reason": exc.code, "detail": str(exc)}],
+            requested_model=model, model_required=model_required, role=role,
+            context_mode=context_mode, parent_agent_id=parent_agent_id, parent_run_id=parent_run_id,
+            route=route, extra={"reasoning_effort": reasoning_effort},
+        )
+        return _with_decision_id(_err(exc.code, str(exc), "admission"), did)
     route = dict(route, context_mode=plan["context_mode"], context_path=plan["plan_path"],
                  reasoning_effort=plan["reasoning_effort"], effort_source=plan["effort_source"],
                  parent_provider=plan["parent_provider"], parent_model=plan["parent_model"],
@@ -401,8 +454,19 @@ def dispatch_agent(
     if a is None:
         from core.runtime.db_agent_capacity import discard_unbound_agent
         discard_unbound_agent(agent_id=agent_id)
-        return (_capacity_error(owner_user_id, parent_agent_id)
-                or _err("INVALID_SCOPE", "agenten blev ikke bundet til kontrakten", "admission"))
+        err = (_capacity_error(owner_user_id, parent_agent_id)
+               or _err("INVALID_SCOPE", "agenten blev ikke bundet til kontrakten", "admission"))
+        stage = "capacity" if err["code"] == "CAPACITY" else "admission"
+        did = _record_refusal(
+            owner_user_id=owner_user_id, code=err["code"], detail=err["error"],
+            stage=stage,
+            reasons=[{"stage": stage, "provider": str(route.get("provider") or ""),
+                      "model": str(route.get("model") or ""), "reason": err["error"]}],
+            requested_model=model, model_required=model_required, role=role,
+            context_mode=context_mode, parent_agent_id=parent_agent_id, parent_run_id=parent_run_id,
+            route=route,
+        )
+        return _with_decision_id(err, did)
     try:
         from core.runtime import db_agent_route
         db_agent_route.record_decision(assignment_id=a["assignment_id"], agent_id=agent_id,
@@ -496,7 +560,14 @@ def followup_agent(
     if (unavailable := _worker_unavailable()):
         return unavailable
     if (full := _capacity_error(owner_user_id, agent["parent_agent_id"] or "jarvis")):
-        return full
+        did = _record_refusal(
+            owner_user_id=owner_user_id, agent_id=agent_id, code=full["code"], detail=full["error"],
+            stage="capacity",
+            reasons=[{"stage": "capacity", "provider": "", "model": "", "reason": full["error"]}],
+            role=str(agent.get("role") or ""), parent_agent_id=str(agent.get("parent_agent_id") or "jarvis"),
+            parent_run_id=parent_run_id, extra={"operation": operation},
+        )
+        return _with_decision_id(full, did)
     try:
         acc = c.accept_assignment(
             agent_id=agent_id, owner_user_id=owner_user_id, origin_session_id=origin_session_id,
@@ -506,7 +577,17 @@ def followup_agent(
             idempotency_key=idempotency_key, request_digest=digest)
     except ContractError as exc:
         logger.info("followup_agent afvist for %s: %s", agent_id, exc)
-        return _err(exc.code, exc.detail)
+        err = _err(exc.code, exc.detail)
+        if exc.code == "CAPACITY":
+            did = _record_refusal(
+                owner_user_id=owner_user_id, agent_id=agent_id, code=exc.code, detail=exc.detail,
+                stage="capacity",
+                reasons=[{"stage": "capacity", "provider": "", "model": "", "reason": exc.detail or exc.code}],
+                role=str(agent.get("role") or ""), parent_agent_id=str(agent.get("parent_agent_id") or "jarvis"),
+                parent_run_id=parent_run_id, extra={"operation": operation},
+            )
+            return _with_decision_id(err, did)
+        return err
     if str(agent.get("tool_policy") or "") == "worktree-write":
         # Et followup faar et NYT assignment-id, men worktree'et er knyttet til
         # assignment-id'et. Uden dette skridt doer koerslen i model-fasen med

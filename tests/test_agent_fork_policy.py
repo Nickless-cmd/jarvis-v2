@@ -212,13 +212,18 @@ def test_the_parents_effort_is_inherited_only_on_the_same_route(fk, parent, rout
 def test_dispatch_refuses_an_unaccepted_fork_switch_and_creates_nothing(fk):
     _history(fk)
     fk.parent("ollama", "deepseek-v4-flash")
-    before = [fk.n(t) for t in ("agent_registry", "agent_assignments", "agent_route_decisions",
-                                "agent_fork_contexts")]
+    before = [fk.n(t) for t in ("agent_registry", "agent_assignments", "agent_fork_contexts")]
+    routes_before = fk.n("agent_route_decisions")
     out = fk.d(context_mode="fork")
     assert (out["status"], out["code"], out["phase"]) == ("error", "FORK_COST_UNACCEPTED", "admission")
     assert out["extra_context_tokens"] > 0 and out["choose_one"]
-    assert [fk.n(t) for t in ("agent_registry", "agent_assignments", "agent_route_decisions",
-                              "agent_fork_contexts")] == before
+    assert [fk.n(t) for t in ("agent_registry", "agent_assignments", "agent_fork_contexts")] == before
+    assert fk.n("agent_route_decisions") == routes_before + 1
+    from core.runtime import db_agent_route as R
+    saved = R.get_decision(out["route_decision_id"])
+    assert saved is not None and saved["route_source"] == "refused" and saved["attempt"] == 0
+    assert saved["decision"]["code"] == "FORK_COST_UNACCEPTED"
+    assert saved["decision"]["options"]["extra_context_tokens"] == out["extra_context_tokens"]
 
 
 def test_dispatch_with_accepted_switch_stores_the_plan_snapshot_and_shows_the_cost(fk):

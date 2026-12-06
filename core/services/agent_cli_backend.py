@@ -610,6 +610,40 @@ def _codex_terminal_failure(stdout: str) -> str | None:
     return None
 
 
+def _codex_session_id(stdout: str) -> str:
+    """Codex' egen tråd-identitet fra ``thread.started``, eller ``""``.
+
+    ``thread_id`` er feltet i OpenAI's ``codex-rs/exec/src/exec_events.rs``
+    (DOKUMENTERET af producenten — ingen ægte capture med ``thread.started``
+    findes i repoet, så formen er ikke live-verificeret her). Uden den kan
+    ``codex exec resume`` ikke bruges, og så har recovery-ruten intet at
+    genoptage til.
+
+    ``_codex_tool_items`` returnerer et tuple af kald og resultater, så
+    identiteten har sin egen læser i stedet for at ændre den returform.
+    """
+    for linje in stdout.splitlines():
+        try:
+            event = json.loads(linje)
+        except (TypeError, ValueError):  # ikke-JSON er Codex' egen stderr/log, ikke et event
+            continue
+        if not isinstance(event, dict) or event.get("type") != "thread.started":
+            continue
+        # Den dokumenterede form er ``{"type": "thread.started", "thread_id": …}``.
+        # ``thread``-indpakningen læses også: Codex har pakket item-data før, og
+        # en anden indpakning må ikke gøre identiteten usynlig. Begge veje er
+        # billige, og en tom streng er stadig «ikke fundet».
+        kilder = [event]
+        indpakket = event.get("thread")
+        if isinstance(indpakket, dict):
+            kilder.append(indpakket)
+        for kilde in kilder:
+            vaerdi = str(kilde.get("thread_id") or "").strip()
+            if vaerdi:
+                return vaerdi
+    return ""
+
+
 def _codex_tool_calls(stdout: str) -> int | None:
     """Tæl afsluttede værktøjs-items fra ``codex exec --json``.
 
@@ -636,6 +670,7 @@ def _claude_parse(stdout: str) -> dict[str, Any]:
     input_tokens = 0
     output_tokens = 0
     cost = 0.0
+    session_id = ""
     tool_uses: list[dict[str, Any]] = []
     tool_results: list[dict[str, Any]] = []
     så_vi_json = False
@@ -648,6 +683,7 @@ def _claude_parse(stdout: str) -> dict[str, Any]:
     if isinstance(blob, dict):
         så_vi_json = True
         tekst = str(blob.get("result") or "").strip()
+        session_id = str(blob.get("session_id") or "")
         usage = blob.get("usage") or {}
         input_tokens = int(usage.get("input_tokens") or 0)
         output_tokens = int(usage.get("output_tokens") or 0)
@@ -667,6 +703,12 @@ def _claude_parse(stdout: str) -> dict[str, Any]:
             if ev is None:
                 continue
             så_vi_json = True
+            # (6/12-2026) Claudes session-identitet står i ``system/init`` og
+            # gentages i ``result`` (dokumenteret af Anthropic, ikke lokalt
+            # optaget). Første forekomst vinder. Uden den kan ``--resume`` ikke
+            # bruges, og så har recovery intet at genoptage til.
+            if not session_id and isinstance(ev.raw, dict):
+                session_id = str(ev.raw.get("session_id") or "")
             tool_uses.extend(ev.tool_uses)
             tool_results.extend(ev.tool_results)
             if ev.kind == "assistant" and ev.text:
@@ -704,6 +746,7 @@ def _claude_parse(stdout: str) -> dict[str, Any]:
         "input_tokens": input_tokens,
         "output_tokens": output_tokens,
         "cost_usd": cost,
+        "session_id": session_id,
         "tool_uses": tool_uses,
         "tool_results": tool_results,
     }
@@ -827,11 +870,17 @@ def run_task_cli(*, agent: dict[str, Any], prompt: str, run_id: str,
                     raise CliBackendError(f"{provider} overskred tidsloftet")
         if proc.returncode != 0:
             raise _cli_failure(provider, proc.returncode, stdout, stderr)
+        # (6/12-2026) Hver rute bærer sin EGEN native session-identitet ud, så
+        # et afbrudt run kan genoptages i stedet for at starte forfra. Kilden er
+        # forskellig pr. CLI (Codex: thread.started.thread_id, Claude:
+        # session_id, AGY: init.conversation_id) og læses derfor i hver gren.
+        session_id = ""
         if provider == "claude-cli":
             parsed = _claude_parse(stdout)
             text = parsed["text"]
             input_tokens = parsed["input_tokens"]
             output_tokens = parsed["output_tokens"]
+            session_id = str(parsed.get("session_id") or "")
             # (14/11-2026) Kaldene bogføres HER, fordi de kun findes i denne
             # proces' stdout. Uden dette stod `agent_tool_calls` tom for hele
             # CLI-ruten, og tomheden blev læst som «agenten kalder intet».
@@ -851,6 +900,7 @@ def run_task_cli(*, agent: dict[str, Any], prompt: str, run_id: str,
             text = parsed["text"]
             input_tokens = parsed["input_tokens"]
             output_tokens = parsed["output_tokens"]
+            session_id = str(parsed.get("session_id") or "")
             _bogfoer_cli_vaerktoejskald(agent, run_id, parsed["tool_uses"], parsed["tool_results"])
             cli_tool_calls = len(parsed["tool_uses"])
         else:
@@ -872,6 +922,7 @@ def run_task_cli(*, agent: dict[str, Any], prompt: str, run_id: str,
             # tom for hele ruten — samme målefejl Claude-vejen havde indtil 14/11,
             # hvor tomheden blev læst som «agenten kalder intet».
             codex_items = _codex_tool_items(stdout)
+            session_id = _codex_session_id(stdout)
             if codex_items is not None:
                 # (6/12-2026) Codex' item-id'er er sekventielle PER RUN («item_0»,
                 # «item_1» — målt mod codex-cli 0.166.0), mens
@@ -902,6 +953,11 @@ def run_task_cli(*, agent: dict[str, Any], prompt: str, run_id: str,
         # fortolker et tilstedeværende null som nul, så None må ikke serialiseres.
         if cli_tool_calls is not None:
             result["total_tool_calls"] = cli_tool_calls
+        # Samme regel for session-identiteten: et fravær er «ikke fundet», ikke
+        # en målt tom identitet. Findes den, følger den med ud af adapteren, så
+        # et afbrudt run kan genoptages i stedet for at starte forfra.
+        if session_id:
+            result["session_id"] = session_id
         return result
     finally:
         try:

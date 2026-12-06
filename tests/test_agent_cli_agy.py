@@ -242,6 +242,9 @@ def test_run_task_cli_runs_the_agy_route_end_to_end(monkeypatch, tmp_path):
         "execution_mode": "task-cli-backend", "source": "Task.model",
         "input_tokens": 11563, "output_tokens": 230, "cost_usd": 0.0, "run_id": "run-1",
         "total_tool_calls": 2,
+        # (6/12-2026) AGY's egen samtalidentitet følger nu med ud af adapteren.
+        # Den er målt i fixturens ``init``-hændelse, ikke konstrueret her.
+        "session_id": CONV,
     }
     assert started and started[0][0] == "/bin/agy"
     assert [r["tool_name"] for r in booked] == ["run_command", "run_command"]

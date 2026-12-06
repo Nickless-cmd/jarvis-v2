@@ -839,3 +839,115 @@ def test_codex_sandbox_allows_worktree_commit_under_core_inherit_and_blocks_main
     tip = agd.import_agent_work(str(repo), str(wt), "agent/asg1", "asg1")
     assert tip == sha
     assert agd.commits_since(str(repo), base, "asg1") == [sha]
+
+
+# ── Sessionsidentiteten skal UD af adapteren (6/12-2026) ───────────────────
+# Uden den kan et afbrudt run ikke genoptages: ``codex exec resume``,
+# ``claude --resume`` og ``agy --conversation`` har alle brug for en native
+# identitet, og de tre CLI'er lægger den hver sit sted. Før denne ændring blev
+# alle tre kastet væk efter parsing — så recovery-ruten havde intet at
+# genoptage til, uanset at flagene findes i binærerne.
+
+
+def test_claude_session_id_baeres_ud_af_stream():
+    """Claudes identitet står i ``system/init`` og gentages i ``result``."""
+    from core.services.agent_cli_backend import _claude_parse
+
+    p = _claude_parse(_STREAM_PROVE)
+    assert p["session_id"] == "s1", "session-identiteten blev kastet væk"
+
+
+def test_claude_session_id_baeres_ud_af_json_formen():
+    """Den gamle JSON-form bærer den også — begge former skal virke."""
+    from core.services.agent_cli_backend import _claude_parse
+
+    p = _claude_parse(json.dumps({
+        "result": "svar", "session_id": "sess-json",
+        "usage": {"input_tokens": 1, "output_tokens": 1},
+    }))
+    assert p["session_id"] == "sess-json"
+
+
+def test_claude_uden_session_id_er_tom_streng_ikke_gaet():
+    """Fravær er «ikke fundet», ikke en konstrueret identitet."""
+    from core.services.agent_cli_backend import _claude_parse
+
+    p = _claude_parse("\n".join([
+        '{"type":"assistant","message":{"content":[{"type":"text","text":"hej"}]}}',
+        '{"type":"result","result":"hej","usage":{"input_tokens":1,"output_tokens":1}}',
+    ]))
+    assert p["session_id"] == ""
+
+
+def test_codex_thread_id_laeses_fra_thread_started():
+    """``thread_id`` er feltet i OpenAI's ``exec_events.rs``.
+
+    EVIDENSNIVEAU: DOKUMENTERET af producenten — der findes ingen ægte capture
+    med ``thread.started`` i repoet, så formen er ikke live-verificeret her.
+    Testen låser kontrakten som den er dokumenteret; E2E-verifikationen mod den
+    installerede codex-cli er det niveau der mangler.
+    """
+    from core.services.agent_cli_backend import _codex_session_id
+
+    stream = "\n".join(json.dumps(e) for e in (
+        {"type": "thread.started", "thread_id": "th_abc123"},
+        {"type": "turn.started"},
+        {"type": "turn.completed"},
+    ))
+    assert _codex_session_id(stream) == "th_abc123"
+
+
+def test_codex_uden_thread_started_giver_tom_streng():
+    """En strøm uden ``thread.started`` må ikke opfinde en identitet."""
+    from core.services.agent_cli_backend import _codex_session_id
+
+    assert _codex_session_id('{"type":"turn.completed"}') == ""
+    assert _codex_session_id("ikke json\nmere tekst") == ""
+
+
+def test_codex_thread_id_laeses_ogsaa_pakket_i_thread_objekt():
+    """Codex har pakket item-data før; en anden indpakning må ikke skjule den."""
+    from core.services.agent_cli_backend import _codex_session_id
+
+    assert _codex_session_id(
+        '{"type":"thread.started","thread":{"thread_id":"th_pakket"}}'
+    ) == "th_pakket"
+
+
+def test_run_task_cli_baerer_session_id_videre(monkeypatch, tmp_path):
+    """Identiteten skal overleve helt ud i resultatformen, ikke kun i parseren.
+
+    Uden dette led er parser-arbejdet dødt: spawn-laget modtager resultatet, og
+    er identiteten ikke i det, findes den ikke for recovery.
+    """
+    from core.runtime import db as dbmod
+    from core.services import agent_cli_backend as b
+
+    class FakeProc:
+        returncode = 0
+        pid = 4242
+
+        def communicate(self, timeout=None):
+            return "\n".join([
+                '{"type":"system","subtype":"init","session_id":"sess-e2e"}',
+                '{"type":"assistant","message":{"content":[{"type":"text","text":"ok"}]}}',
+                '{"type":"result","result":"ok","session_id":"sess-e2e",'
+                '"usage":{"input_tokens":3,"output_tokens":2}}',
+            ]), ""
+
+        def poll(self):
+            return 0
+
+    monkeypatch.setattr(b, "resolve_executable", lambda p: "/bin/claude")
+    monkeypatch.setattr(b, "admission_reason", lambda p: "")
+    monkeypatch.setattr(b, "_assignment", lambda aid: {})
+    monkeypatch.setattr(b, "_working_root", lambda agent, asg: (str(tmp_path), True))
+    monkeypatch.setattr(b.subprocess, "Popen", lambda cmd, **k: FakeProc())
+    monkeypatch.setattr(dbmod, "create_agent_tool_call", lambda **kw: None)
+
+    out = b.run_task_cli(
+        agent={"agent_id": "a1", "provider": "claude-cli", "model": "default",
+               "tool_policy": "worktree-write"},
+        prompt="gør det", run_id="run-9")
+
+    assert out["session_id"] == "sess-e2e", "identiteten døde i adapteren"

@@ -277,7 +277,7 @@ def isolated_env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> dict[str, A
         "Header: Authorization: Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9_secret\n"
         "Key: api_key=supersecretvalue12345\n"
         "PEM:\n"
-        "-----BEGIN PRIVATE KEY-----\n"
+        "-----BEGIN PRIVATE KEY-----\n"  # pragma: allowlist secret
         "MIIBVQIBADANBgkqhkiG9w0BAQEFAASCAT8=\n"
         "-----END PRIVATE KEY-----\n"
         f"Host path: /home/bs/.jarvis-v2/config/runtime.json and ~/.jarvis-v2/state/db.sqlite and {jarvis_home}/shared/x\n",
@@ -946,7 +946,7 @@ def test_audit_events_emitted_on_allowed_and_denied_and_are_content_free(
     events = isolated_env["events"]
     events.clear()
 
-    secret_query = "Nexus sk-secretquery1234567890"
+    secret_query = "Nexus sk-secretquery1234567890"  # pragma: allowlist secret
     assert ops.read(
         mandate, "external_peer", "external:chatgpt", "brain.search", {"query": secret_query}
     )["status"] == "ok"

@@ -25,6 +25,15 @@ og dommeren svarer med én af fire domme. Koden her bestemmer ikke
 resultatet — den bestemmer hvad der er evidens nok til at SPØRGE, og
 hvordan et ubrugeligt svar læses.
 
+Hvorfor en STÆRK model (6/12-2026, Bjørn)
+-----------------------------------------
+Første version kørte på den gratis compact-lane. Bjørn afviste det med en
+grund der ikke er kosmetisk: «brug ollama cloud model. eller deepseek apien.
+så vi er sikker på den kan forstå og dømme korrekt.» En dommer skal LÆSE et
+mandat og veje evidens imod det; en lille summariserings-model klassificerer
+snarere end den vurderer. Dommen kører derfor på en konfigurerbar stærk
+lane — DeepSeek API som standard, ollama-cloud via env-override.
+
 Fire domme, ikke to
 -------------------
 ``solved``        evidensen understøtter at mandatet er opfyldt
@@ -45,14 +54,25 @@ Leverancen er det agenten SIGER den gjorde. Den lægges frem for dommeren
 sammen med de målte fakta, men prompten kræver at dommen bygger på
 evidensen og ikke på påstanden. Ellers ville den mest veltalende agent få
 den bedste dom — og vi har allerede målt hvorfor det ikke er nok.
+
+Evidensen skal kunne BÆRE dommen (6/12-2026, Bjørn)
+--------------------------------------------------
+To huller blev lukket efter review:
+  * Mandatet blev afkortet til 2000 tegn, men prompten kaldte det «ordret».
+    Nu er loftet højt, og er det ramt, SIGER prompten at mandatet er
+    afkortet — en påstand om ordrethed må ikke dække over en trunkering.
+  * Dommeren kunne ikke se testenes INDHOLD og dermed ikke skelne
+    `assert True` fra en test der prøver adfærden. Nu læses uddrag af de
+    ændrede testfiler med, målt fra worktreen.
 """
 
 from __future__ import annotations
 
 import json as _json
 import logging
+import os
 import re
-import threading
+from pathlib import Path
 from typing import Any
 
 logger = logging.getLogger(__name__)
@@ -66,15 +86,68 @@ NOT_SOLVED = "not_solved"
 UNVERIFIABLE = "unverifiable"
 VERDICTS = (SOLVED, PARTIAL, NOT_SOLVED, UNVERIFIABLE)
 
+#: Hvad hver dom betyder for leverancen. Koden her UDFØRER ikke handlingen —
+#: den bærer den ud, så Jarvis (og run-closure) kan se hvad dommen kræver.
+#: En dom der ikke siger hvad den medfører er ren information på et run der
+#: alligevel går videre, og det var præcis fejlen ved `resume_deferred`.
+ACTION_BY_VERDICT: dict[str, str] = {
+    SOLVED: "integrate",          # videre til eksisterende integrationskontrol
+    PARTIAL: "continue",          # konkret feedback og fortsættelse
+    NOT_SOLVED: "reject",         # afvis leverancen; afgrænset korrektion
+    UNVERIFIABLE: "investigate",  # Jarvis undersøger evidensen selv
+}
+
 #: Lofter. Mandatet er det vigtigste felt og får mest plads; resten er
 #: understøttende. Uden lofter ville et langt run sprænge prompten, og
 #: dommeren ville få en trunkeret evidens uden at vide det.
-_MANDATE_LIMIT = 2000
+_MANDATE_LIMIT = 8000
 _TEXT_LIMIT = 2500
 _FILES_LIMIT = 40
 _TESTS_LIMIT = 15
+_TEST_EXCERPT_FILES = 3
+_TEST_EXCERPT_CHARS = 700
 
 _JSON_RE = re.compile(r"\{.*\}", re.DOTALL)
+
+#: Markører der gør en ændret fil til en testfil. Bruges til at vælge hvilke
+#: filer der læses INDHOLD af — kun testfiler, ikke hele worktreen.
+_TEST_FILE_MARKERS = ("test_", "_test.py", "/tests/", "tests/", "conftest.py")
+
+
+def _er_testfil(sti: str) -> bool:
+    s = str(sti or "").replace("\\", "/").lower()
+    return any(m in s for m in _TEST_FILE_MARKERS)
+
+
+def _test_uddrag(root: str, changed_files: list[str]) -> list[dict[str, str]]:
+    """Læs et uddrag af de ændrede TESTFILER. Kaster aldrig.
+
+    Hvorfor: en dommer kan ikke afgøre om `assert True` er en meningsløs
+    test uden at SE testen. Fillisten alene siger kun at noget blev rørt.
+    Uddraget er målt fra worktreen; kan filen ikke læses, står det som
+    ``unreadable`` — ikke som tomt.
+    """
+    if not root:
+        return []
+    base = Path(root)
+    uddrag: list[dict[str, str]] = []
+    for sti in changed_files:
+        if len(uddrag) >= _TEST_EXCERPT_FILES:
+            break
+        if not _er_testfil(sti):
+            continue
+        try:
+            fuld = base / sti
+            tekst = fuld.read_text(encoding="utf-8", errors="replace")
+        except Exception:  # filen kan vaere slettet eller utrykbar — det er ikke en dommer-fejl
+            uddrag.append({"path": str(sti), "excerpt": "", "status": "unreadable"})
+            continue
+        uddrag.append({
+            "path": str(sti),
+            "excerpt": tekst[:_TEST_EXCERPT_CHARS],
+            "status": "measured",
+        })
+    return uddrag
 
 
 def gather_delivery_evidence(
@@ -88,6 +161,7 @@ def gather_delivery_evidence(
     test_results: list[dict[str, Any]] | None = None,
     unresolved_actions: list[dict[str, Any]] | None = None,
     stream_parsed: bool = False,
+    root: str = "",
 ) -> dict[str, Any]:
     """Saml de fakta dommen skal bygge på. Kaster aldrig.
 
@@ -95,12 +169,17 @@ def gather_delivery_evidence(
     vilje. Uden dem kan en tom filliste læses som «træet var rent», og en tom
     testliste som «ingen tests fejlede» — hvor sandheden er at målingen ikke
     kunne gennemføres. Det er forskellen mellem et nul og et fravær.
+
+    ``mandate_truncated`` bæres ud, så prompten kan sige sandheden om
+    mandatet i stedet for at kalde en trunkeret tekst «ordret».
     """
     filer = [str(f) for f in (changed_files or []) if str(f).strip()]
     tests = [t for t in (test_results or []) if isinstance(t, dict)]
     uafklaret = [a for a in (unresolved_actions or []) if isinstance(a, dict)]
+    raa_mandat = str(mandate or "")
     return {
-        "mandate": str(mandate or "")[:_MANDATE_LIMIT],
+        "mandate": raa_mandat[:_MANDATE_LIMIT],
+        "mandate_truncated": len(raa_mandat) > _MANDATE_LIMIT,
         "provider": str(provider or ""),
         "model": str(model or ""),
         "delivery_text": str(delivery_text or "")[:_TEXT_LIMIT],
@@ -110,6 +189,7 @@ def gather_delivery_evidence(
         "test_results": tests[:_TESTS_LIMIT],
         "unresolved_actions": uafklaret[:_TESTS_LIMIT],
         "stream_parsed": bool(stream_parsed),
+        "test_excerpts": _test_uddrag(root, filer),
     }
 
 
@@ -146,13 +226,30 @@ def _evidensblok(ev: dict[str, Any]) -> str:
         navne = ", ".join(str(a.get("tool") or "tool") for a in ev["unresolved_actions"])
         linjer.append(f"Kald uden resultat (uafklaret udfald): {navne}")
 
+    # Testenes INDHOLD — det der gør det muligt at se om testen prøver noget.
+    uddrag = ev.get("test_excerpts") or []
+    if uddrag:
+        linjer.append("Ændrede testfiler — INDHOLD (vurder om de prøver adfærden):")
+        for u in uddrag:
+            if u.get("status") != "measured":
+                linjer.append(f"  {u.get('path')}: KUNNE IKKE LÆSES")
+                continue
+            linjer.append(f"  --- {u.get('path')} (uddrag) ---")
+            linjer.append(str(u.get("excerpt") or "").strip())
+    elif ev["files_measured"] and ev["changed_files"]:
+        linjer.append("Ændrede testfiler: ingen af de ændrede filer er testfiler.")
+
     return "\n".join(f"- {linje}" for linje in linjer)
 
 
 def _prompt(ev: dict[str, Any]) -> str:
+    if ev.get("mandate_truncated"):
+        mandat_hoved = "MANDATET (AFKORTET — den oprindelige opgave var længere end dette uddrag):"
+    else:
+        mandat_hoved = "MANDATET (den oprindelige opgave, ordret):"
     return (
         "Du vurderer om en CLI-agent faktisk LØSTE den opgave den fik.\n\n"
-        "MANDATET (den oprindelige opgave, ordret):\n"
+        f"{mandat_hoved}\n"
         f"{ev['mandate']}\n\n"
         "MÅLT EVIDENS:\n"
         f"{_evidensblok(ev)}\n\n"
@@ -163,6 +260,9 @@ def _prompt(ev: dict[str, Any]) -> str:
         "Afgør om evidensen understøtter at mandatet er opfyldt. Byg på "
         "evidensen, ikke på påstanden: en agent der siger «færdig» uden at "
         "evidensen viser det, har ikke løst opgaven.\n\n"
+        "Læs testenes indhold der hvor det er givet: en test der kun "
+        "konstruerer objekter uden at hævde adfærd beviser ikke mandatet, "
+        "uanset at den er grøn.\n\n"
         "Svar KUN med JSON på formen:\n"
         '{"verdict": "solved|partial|not_solved|unverifiable", '
         '"reason": "<kort begrundelse, maks 25 ord>"}\n\n'
@@ -176,57 +276,65 @@ def _prompt(ev: dict[str, Any]) -> str:
 
 #: Hårdt loft for dommeren. En dom er en EFTERBEHANDLING: kan den ikke
 #: svare i tide, er svaret ``unverifiable``, og runnet må ikke vente.
-_JUDGE_TIMEOUT_S = 4.0
+#:
+#: Loftet er nu sat på selve HTTP-kaldet (6/12-2026), ikke på en daemon-tråd.
+#: Bjørn påpegede at en tråd der «timer ud» fortsætter i baggrunden og stadig
+#: brænder kvote — timeout skal stoppe kaldet, ikke bare lade kalderen gå
+#: videre. `urlopen(timeout=…)` rejser og lukker forbindelsen, så loftet
+#: faktisk holder.
+_JUDGE_TIMEOUT_S = 12.0
+
+#: Dommer-modellen. DeepSeek API er standard (stærk nok til at veje evidens
+#: mod et mandat); ollama-cloud kan vælges via env uden kodeændring.
+_JUDGE_PROVIDER_ENV = "JARVIS_JUDGE_PROVIDER"
+_JUDGE_MODEL_ENV = "JARVIS_JUDGE_MODEL"
+_DEFAULT_JUDGE_PROVIDER = "deepseek"
+_DEFAULT_JUDGE_MODEL = "deepseek-chat"
+
+
+def _call_judge_model(prompt: str, *, timeout_s: float) -> str:
+    """Kald dommer-modellen med loftet sat på selve HTTP-forbindelsen.
+
+    Kaster ved enhver fejl — kalderen læser det som ``unverifiable``.
+    """
+    from core.services.heartbeat_provider_fallback import (
+        _OPENAI_COMPAT_PROVIDERS,
+        execute_openai_compat_heartbeat_prompt,
+    )
+
+    provider = str(os.environ.get(_JUDGE_PROVIDER_ENV) or "").strip()
+    model = str(os.environ.get(_JUDGE_MODEL_ENV) or "").strip()
+    auth = "default"
+    if not provider or not model:
+        provider = provider or _DEFAULT_JUDGE_PROVIDER
+        model = model or _DEFAULT_JUDGE_MODEL
+    if provider not in _OPENAI_COMPAT_PROVIDERS or not model:
+        raise RuntimeError(f"ingen brugbar dommer-model ({provider!r}/{model!r})")
+
+    svar = execute_openai_compat_heartbeat_prompt(
+        prompt=prompt,
+        target={"provider": provider, "model": model, "auth_profile": auth},
+        max_tokens=300,
+        temperature=0.0,
+        timeout=timeout_s,
+    )
+    return str(svar.get("text") or "").strip()
 
 
 def judge_delivery(evidence: dict[str, Any], *, timeout_s: float = _JUDGE_TIMEOUT_S) -> dict[str, Any]:
-    """Afgiv dom over leverancen. Kaster ALDRIG og blokerer ALDRIG.
+    """Afgiv dom over leverancen. Kaster ALDRIG.
 
-    Returnerer altid en dict med ``verdict`` fra :data:`VERDICTS`. En
-    dommer der ikke kan svare giver ``unverifiable`` — aldrig ``solved``.
-    Standarden er den gratis lane: dommen er ikke komprimering, og et
-    kvalitets-tjek må ikke blive den næste faste forbruger af den betalte
-    nøgle uden for Bjørns egne ture.
+    Returnerer altid en dict med ``verdict`` fra :data:`VERDICTS`, ``reason``
+    og ``action`` (fra :data:`ACTION_BY_VERDICT`). En dommer der ikke kan
+    svare giver ``unverifiable`` — aldrig ``solved``.
 
-    Hvorfor en tråd med tidsloft (6/12-2026)
-    ----------------------------------------
-    Første version kaldte modellen direkte inde i ``run_task_cli``. Det
-    gjorde et CLI-run — der ellers er færdigt — afhængigt af et
-    netværkskald, og målt gik de to CLI-suiter fra ~1,5 s til over 11
-    minutter fordi hvert rute-test hang i provider-timeouts. En dommer er
-    en efterbehandling, ikke en del af kørslen: kan den ikke svare i tide,
-    er svaret ``unverifiable``, og runnet skal ikke vente på det.
-
-    Tråden er daemon, så en hængende provider ikke holder processen i live.
+    Tidsloftet ligger nu på selve HTTP-kaldet (se :func:`_call_judge_model`),
+    så et langsomt svar afbrydes frem for at fortsætte i en efterladt tråd.
+    Det var Bjørns tredje indvending: et loft der kun lader KALDEREN gå videre
+    stopper ikke forbruget.
     """
-    kasse: dict[str, Any] = {}
-
-    def _koer() -> None:
-        kasse.update(_judge_sync(evidence))
-
-    traad = threading.Thread(target=_koer, daemon=True, name="delivery-verdict")
-    traad.start()
-    traad.join(timeout_s)
-    if traad.is_alive():
-        # Tråden lever videre som daemon og dør med processen. Vi venter ikke
-        # på den: et run må ikke hænge på en dommer der ikke svarer.
-        logger.warning("leverance-dommeren svarede ikke inden for %.1f s", timeout_s)
-        return _dom(UNVERIFIABLE, "judge_timeout", {})
-    return kasse or _dom(UNVERIFIABLE, "judge_unavailable", {})
-
-
-def _judge_sync(evidence: dict[str, Any]) -> dict[str, Any]:
-    """Selve model-kaldet. Kaldes kun fra :func:`judge_delivery`s tråd.
-
-    Kun modelkaldet står i ``try``: det er den fejl der menes — en provider
-    der ikke svarer. Fejler importen i stedet, kaster tråden, ``kasse`` bliver
-    tom, og :func:`judge_delivery` svarer ``judge_unavailable``. Begge veje
-    ender altså i ``unverifiable``, aldrig i en godkendelse.
-    """
-    from core.context.compact_llm import call_compact_llm
-
     try:
-        raw = call_compact_llm(_prompt(evidence), max_tokens=200, tillad_betalt=False)
+        raw = _call_judge_model(_prompt(evidence), timeout_s=timeout_s)
     except Exception:  # enhver provider-fejl betyder «dommeren kunne ikke svare»
         logger.warning("leverance-dommeren kunne ikke kaldes", exc_info=True)
         return _dom(UNVERIFIABLE, "judge_unavailable", {})
@@ -254,7 +362,12 @@ def _judge_sync(evidence: dict[str, Any]) -> dict[str, Any]:
 
 
 def _dom(verdict: str, reason: str, ekstra: dict[str, Any]) -> dict[str, Any]:
-    return {"verdict": verdict, "reason": reason, **ekstra}
+    return {
+        "verdict": verdict,
+        "reason": reason,
+        "action": ACTION_BY_VERDICT.get(verdict, "investigate"),
+        **ekstra,
+    }
 
 
 def delivery_verdict_for_cli_run(
@@ -268,12 +381,14 @@ def delivery_verdict_for_cli_run(
     stream_parsed: bool = False,
     changed_files: list[str] | None = None,
     files_measured: bool = False,
+    root: str = "",
 ) -> dict[str, Any]:
     """Kør hele kæden: mål → spørg → svar. Kaster aldrig.
 
     Testudfaldene udledes af værktøjssporet med samme regel som checkpointet
     bruger, så en dom og et checkpoint ikke kan fortælle to forskellige
-    historier om det samme run.
+    historier om det samme run. ``root`` bruges til at læse indholdet af de
+    ændrede testfiler med.
     """
     try:
         from core.services.agent_cli_backend import _test_udfald, _uafklarede_handlinger
@@ -294,5 +409,6 @@ def delivery_verdict_for_cli_run(
         test_results=tests,
         unresolved_actions=uafklaret,
         stream_parsed=stream_parsed,
+        root=root,
     )
     return judge_delivery(evidens)

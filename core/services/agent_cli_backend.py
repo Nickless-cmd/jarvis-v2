@@ -1385,8 +1385,15 @@ def run_task_cli(*, agent: dict[str, Any], prompt: str, run_id: str,
                     stream_parsed=_spor_laest,
                     changed_files=_filer,
                     files_measured=_filer_maalt,
+                    root=root,
                 )
                 result["delivery_verdict"] = str(_dom.get("verdict") or "unverifiable")
+                # (6/12-2026) Dommen bærer den HANDLING den medfører. Uden den
+                # er dommen et felt på et run der går videre uanset hvad —
+                # samme fejlform som `resume_deferred` var. Handlingen udføres
+                # ikke her: Jarvis er den endelige faglige beslutningstager,
+                # og run-closure/læseren skal kunne se hvad dommen kræver.
+                result["delivery_action"] = str(_dom.get("action") or "investigate")
                 if _dom.get("reason"):
                     result["delivery_reason"] = str(_dom["reason"])[:200]
             except Exception:

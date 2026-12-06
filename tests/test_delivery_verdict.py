@@ -42,10 +42,13 @@ def _evidens(**over) -> dict:
 
 
 def _svar(monkeypatch, indhold: str) -> None:
-    """Lad dommeren svare med rå tekst — uden at røre en model."""
-    import core.context.compact_llm as cl
+    """Lad dommeren svare med rå tekst — uden at røre en model.
 
-    monkeypatch.setattr(cl, "call_compact_llm", lambda *a, **k: indhold)
+    Rammen er dommerens EGEN model-funktion (``_call_judge_model``), ikke den
+    gamle compact-lane: dommen kører på en stærk model (DeepSeek API), og en
+    test der patcher den forkerte sti ville kalde netværket.
+    """
+    monkeypatch.setattr(dv, "_call_judge_model", lambda *a, **k: indhold)
 
 
 # ── niveau 1: de fire domme ────────────────────────────────────────────────
@@ -67,12 +70,10 @@ def test_solved_kraever_at_dommeren_faktisk_siger_det(monkeypatch):
 
 
 def test_en_dommer_der_kaster_giver_ikke_et_ja(monkeypatch):
-    import core.context.compact_llm as cl
-
     def _kast(*a, **k):
         raise RuntimeError("provider nede")
 
-    monkeypatch.setattr(cl, "call_compact_llm", _kast)
+    monkeypatch.setattr(dv, "_call_judge_model", _kast)
     dom = dv.judge_delivery(_evidens())
     assert dom["verdict"] == dv.UNVERIFIABLE
     assert dom["reason"] == "judge_unavailable"
@@ -159,15 +160,13 @@ def test_testudfald_udledes_af_sporet_ikke_af_teksten(monkeypatch):
     Agenten siger «alle tests er grønne»; sporet viser et testkald der
     fejlede. Det er sporet der skal stå i den prompt dommeren får.
     """
-    import core.context.compact_llm as cl
-
     fanget: dict = {}
 
     def _fang(prompt, *a, **k):
         fanget["prompt"] = prompt
         return '{"verdict": "not_solved", "reason": "testkaldet fejlede"}'
 
-    monkeypatch.setattr(cl, "call_compact_llm", _fang)
+    monkeypatch.setattr(dv, "_call_judge_model", _fang)
     uses = [{"id": "u1", "name": "Bash", "input": {"command": "pytest tests/x.py"}}]
     results = [{"tool_use_id": "u1", "is_error": True}]
     dom = dv.delivery_verdict_for_cli_run(
@@ -186,3 +185,118 @@ def test_testudfald_udledes_af_sporet_ikke_af_teksten(monkeypatch):
     assert "→ error" in fanget["prompt"], (
         f"testudfaldet blev ikke udledt af sporet: {fanget['prompt'][:600]!r}"
     )
+
+
+# ── niveau 6: de tre review-rettelser (6/12-2026) ──────────────────────────
+#
+# Bjørn pegede på tre konkrete mangler ved den første dommer:
+#   1. Den kørte på den gratis compact-lane — for svag til at VEJE evidens.
+#   2. Mandatet blev afkortet, men prompten kaldte det «ordret».
+#   3. Fire-sekunders-loftet sad på en daemon-tråd, så kaldet fortsatte.
+
+
+def test_dommeren_bruger_en_staerk_lane_ikke_compact(monkeypatch):
+    """Dommen må ikke arve den billige compact-lane.
+
+    Den gamle sti var ``call_compact_llm(tillad_betalt=False)`` — en
+    summariserings-model. Bjørn: «brug ollama cloud model. eller deepseek
+    apien. så vi er sikker på den kan forstå og dømme korrekt.»
+    """
+    kaldt: dict = {}
+
+    def _fang(*, prompt, target, max_tokens, temperature, timeout):
+        kaldt["target"] = target
+        kaldt["timeout"] = timeout
+        return {"text": '{"verdict": "partial", "reason": "x"}'}
+
+    import core.services.heartbeat_provider_fallback as hpf
+
+    monkeypatch.setattr(hpf, "execute_openai_compat_heartbeat_prompt", _fang)
+    monkeypatch.delenv(dv._JUDGE_PROVIDER_ENV, raising=False)
+    monkeypatch.delenv(dv._JUDGE_MODEL_ENV, raising=False)
+
+    dom = dv.judge_delivery(_evidens(), timeout_s=9.0)
+    assert dom["verdict"] == dv.PARTIAL
+    # Standarden er DeepSeek API — en stærk model, ikke compact-lanen.
+    assert kaldt["target"]["provider"] == "deepseek", kaldt["target"]
+    assert kaldt["target"]["model"] == "deepseek-chat", kaldt["target"]
+    # Loftet skal sidde på selve kaldet, ikke på en tråd der lader kalderen gå.
+    assert kaldt["timeout"] == 9.0, "tidsloftet nåede ikke HTTP-kaldet"
+
+
+def test_dommer_lanen_kan_overstyres_via_env(monkeypatch):
+    """ollama-cloud kan vælges uden kodeændring."""
+    kaldt: dict = {}
+
+    def _fang(*, prompt, target, max_tokens, temperature, timeout):
+        kaldt["target"] = target
+        return {"text": '{"verdict": "solved", "reason": "ok"}'}
+
+    import core.services.heartbeat_provider_fallback as hpf
+
+    monkeypatch.setattr(hpf, "execute_openai_compat_heartbeat_prompt", _fang)
+    monkeypatch.setenv(dv._JUDGE_PROVIDER_ENV, "openai")
+    monkeypatch.setenv(dv._JUDGE_MODEL_ENV, "gpt-5")
+
+    dom = dv.judge_delivery(_evidens())
+    assert dom["verdict"] == dv.SOLVED
+    assert kaldt["target"]["provider"] == "openai"
+    assert kaldt["target"]["model"] == "gpt-5"
+
+
+def test_afkortet_mandat_siges_at_vaere_afkortet():
+    """Prompten må ikke kalde en trunkeret tekst «ordret»."""
+    langt = "krav " * 4000  # > _MANDATE_LIMIT
+    ev = dv.gather_delivery_evidence(
+        mandate=langt, provider="codex-cli", model="default",
+        delivery_text="gjort", files_measured=True, stream_parsed=True,
+    )
+    assert ev["mandate_truncated"] is True
+    tekst = dv._prompt(ev)
+    assert "AFKORTET" in tekst
+    assert "ordret" not in tekst.split("MÅLT EVIDENS")[0], (
+        "prompten kaldte et afkortet mandat for ordret"
+    )
+
+
+def test_et_kort_mandat_er_ordret():
+    ev = _evidens()
+    assert ev["mandate_truncated"] is False
+    assert "ordret" in dv._prompt(ev)
+
+
+def test_testfilens_indhold_laeses_med(tmp_path):
+    """Dommeren skal kunne se om testen prøver noget — ikke kun dens navn."""
+    (tmp_path / "tests").mkdir()
+    (tmp_path / "tests" / "test_x.py").write_text(
+        "def test_a():\n    assert True\n", encoding="utf-8"
+    )
+    ev = dv.gather_delivery_evidence(
+        mandate="tilføj en rigtig test", provider="codex-cli", model="default",
+        delivery_text="tilføjet", changed_files=["tests/test_x.py"],
+        files_measured=True, stream_parsed=True, root=str(tmp_path),
+    )
+    assert ev["test_excerpts"], "testfilens indhold blev ikke læst"
+    assert ev["test_excerpts"][0]["status"] == "measured"
+    assert "assert True" in ev["test_excerpts"][0]["excerpt"]
+    assert "assert True" in dv._evidensblok(ev), "uddraget nåede ikke evidensblokken"
+
+
+def test_en_utrykbar_testfil_er_ikke_tom(tmp_path):
+    ev = dv.gather_delivery_evidence(
+        mandate="m", provider="codex-cli", model="default", delivery_text="d",
+        changed_files=["tests/test_findes_ikke.py"], files_measured=True,
+        stream_parsed=True, root=str(tmp_path),
+    )
+    assert ev["test_excerpts"][0]["status"] == "unreadable"
+    assert "KUNNE IKKE LÆSES" in dv._evidensblok(ev)
+
+
+def test_dommen_baerer_den_handling_den_medfoerer(monkeypatch):
+    """En dom der ikke siger hvad den kræver er ren information."""
+    _svar(monkeypatch, '{"verdict": "not_solved", "reason": "intet gjort"}')
+    dom = dv.judge_delivery(_evidens())
+    assert dom["action"] == "reject"
+    assert dv.ACTION_BY_VERDICT[dv.SOLVED] == "integrate"
+    assert dv.ACTION_BY_VERDICT[dv.PARTIAL] == "continue"
+    assert dv.ACTION_BY_VERDICT[dv.UNVERIFIABLE] == "investigate"

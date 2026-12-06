@@ -683,7 +683,12 @@ export function Arbejdsforloeb({ blocks, streaming, hale = streaming, config, be
     usedThoughts.add(thought)
     return [{ type: 'thinking', thinking: thought }, b]
   })
-  const sections = opdelArbejdsrunder(opdel(work, true).arbejde)
+  // OPDElingen foelger UDSEENDET, ikke livscyklussen (6/12-2026). Uden
+  // flaget brydes raekken ved hver mellemtekst, saa tre kald med tekst imellem
+  // blev tre selvstaendige rundelinjer — maalt: 3 × `data-code-round` for et
+  // forloeb code mode tegner som ÉN runde. `codeLook` betyder netop «vis
+  // dette som code mode», og rundeinddelingen er en del af det udseende.
+  const sections = opdelArbejdsrunder(opdel(work, true).arbejde, codeLook)
   return <>{sections.map((section, index) => {
     if (section.slags === 'syntese') return <Syntese key={section.noegle ?? `s${index}`} tekst={section.tekst} streaming={streaming} hale={hale} blokId={section.noegle} />
     if (section.slags === 'enkelt') return <Element key={`e${index}`} e={section.element}

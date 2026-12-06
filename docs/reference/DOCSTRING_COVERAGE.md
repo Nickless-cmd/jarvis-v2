@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 11269/20458 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 11270/20459 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -28,7 +28,7 @@ Generated from source. 11269/20458 functions/methods documented (55%). The list 
 | `core.memory` | 55 | 142 | 38% |
 | `core.plugins` | 6 | 9 | 66% |
 | `core.runtime` | 954 | 1686 | 56% |
-| `core.services` | 7586 | 13929 | 54% |
+| `core.services` | 7587 | 13930 | 54% |
 | `core.services.decision_triggers` | 3 | 6 | 50% |
 | `core.services.nexus_events` | 43 | 88 | 48% |
 | `core.services.prompt_sections` | 156 | 241 | 64% |
@@ -1521,8 +1521,8 @@ Generated from source. 11269/20458 functions/methods documented (55%). The list 
 - `core/services/meaning_significance_signal_tracking.py` :: `track_runtime_meaning_significance_signals_for_visible_turn` (L39)
 - `core/services/media_artifact.py` :: `generated_dir` (L53)
 - `core/services/media_artifact.py` :: `safe_filename` (L58)
-- `core/services/media_artifact.py` :: `visibility_warning` (L380)
-- `core/services/media_artifact.py` :: `write_sidecar` (L239)
+- `core/services/media_artifact.py` :: `visibility_warning` (L439)
+- `core/services/media_artifact.py` :: `write_sidecar` (L298)
 - `core/services/media_observation.py` :: `build_media_observation_surface` (L590)
 - `core/services/memory_breathing.py` :: `build_memory_breathing_surface` (L114)
 - `core/services/memory_decay_daemon.py` :: `build_memory_decay_surface` (L146)

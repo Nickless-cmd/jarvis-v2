@@ -546,16 +546,17 @@ _Fælles media-artifact-kontrakt for billede- og videoværktøjer + DIL/HTML-bro
 | function | `generated_dir` | `()` | — | [src](../../../core/services/media_artifact.py#L53) |
 | function | `safe_filename` | `(prompt, gen_id, ext)` | — | [src](../../../core/services/media_artifact.py#L58) |
 | function | `detect_image_info` | `(raw, fallback_mime=…)` | Udled (width, height, mime_type) fra billedets header i ren Python. | [src](../../../core/services/media_artifact.py#L66) |
-| function | `_default_authorized_roots` | `()` | — | [src](../../../core/services/media_artifact.py#L130) |
-| function | `_forbidden_roots` | `()` | — | [src](../../../core/services/media_artifact.py#L151) |
-| function | `_is_under` | `(path, root)` | — | [src](../../../core/services/media_artifact.py#L173) |
-| function | `validate_authorized_media_path` | `(raw_path, *, allowed_media_prefix=…, extra_allowed_roots=…, max_bytes=…)` | Validér at ``raw_path`` er en autoriseret lokal mediefil (ingen SSRF/traversal/secrets). | [src](../../../core/services/media_artifact.py#L181) |
-| function | `write_sidecar` | `(media_path, metadata)` | — | [src](../../../core/services/media_artifact.py#L239) |
-| function | `save_media_artifact` | `(raw, *, prompt, gen_id, provider, model, mime_type, funding_source, cost_usd=…, job_id=…, duration_seconds=…, save_dir=…, extra=…, index=…, total_count=…, session_id=…)` | Gem mediebytes i artifact-lageret med hash, sidecar og attachment-registrering. | [src](../../../core/services/media_artifact.py#L250) |
-| function | `note_media_on_turn` | `(args, items)` | Læg genererede billeder/videoer på turen så Desk/PWA/mobil viser dem inline. | [src](../../../core/services/media_artifact.py#L348) |
-| function | `visibility_warning` | `(attached, total, *, noun=…)` | — | [src](../../../core/services/media_artifact.py#L380) |
-| function | `resolve_attachment_data_uri` | `(attachment_id, *, user_id=…, max_bytes=…)` | Opløs en autoriseret vedhæftning til en CSP-sikker ``data:``-URI til DIL/HTML. | [src](../../../core/services/media_artifact.py#L390) |
-| function | `build_media_html_fragment` | `(attachment_id, *, user_id=…, alt=…, caption=…, poster_attachment_id=…, max_bytes=…)` | Byg et sikkert HTML-fragment (``<img>`` eller ``<video controls muted>``) til DIL/HTML. | [src](../../../core/services/media_artifact.py#L450) |
+| function | `_resolve_published_files_root` | `()` | Resolve aktiv brugers ``files/u/<workspace>`` (med owner-fallback kun når ingen bruger er sat). | [src](../../../core/services/media_artifact.py#L130) |
+| function | `_default_authorized_roots` | `()` | — | [src](../../../core/services/media_artifact.py#L158) |
+| function | `_forbidden_roots` | `()` | — | [src](../../../core/services/media_artifact.py#L206) |
+| function | `_is_under` | `(path, root)` | — | [src](../../../core/services/media_artifact.py#L232) |
+| function | `validate_authorized_media_path` | `(raw_path, *, allowed_media_prefix=…, extra_allowed_roots=…, max_bytes=…)` | Validér at ``raw_path`` er en autoriseret lokal mediefil (ingen SSRF/traversal/secrets). | [src](../../../core/services/media_artifact.py#L240) |
+| function | `write_sidecar` | `(media_path, metadata)` | — | [src](../../../core/services/media_artifact.py#L298) |
+| function | `save_media_artifact` | `(raw, *, prompt, gen_id, provider, model, mime_type, funding_source, cost_usd=…, job_id=…, duration_seconds=…, save_dir=…, extra=…, index=…, total_count=…, session_id=…)` | Gem mediebytes i artifact-lageret med hash, sidecar og attachment-registrering. | [src](../../../core/services/media_artifact.py#L309) |
+| function | `note_media_on_turn` | `(args, items)` | Læg genererede billeder/videoer på turen så Desk/PWA/mobil viser dem inline. | [src](../../../core/services/media_artifact.py#L407) |
+| function | `visibility_warning` | `(attached, total, *, noun=…)` | — | [src](../../../core/services/media_artifact.py#L439) |
+| function | `resolve_attachment_data_uri` | `(attachment_id, *, user_id=…, max_bytes=…)` | Opløs en autoriseret vedhæftning til en CSP-sikker ``data:``-URI til DIL/HTML. | [src](../../../core/services/media_artifact.py#L449) |
+| function | `build_media_html_fragment` | `(attachment_id, *, user_id=…, alt=…, caption=…, poster_attachment_id=…, max_bytes=…)` | Byg et sikkert HTML-fragment (``<img>`` eller ``<video controls muted>``) til DIL/HTML. | [src](../../../core/services/media_artifact.py#L509) |
 
 ## `core/services/media_observation.py`
 _Visuel observation af filer Jarvis selv har adgang til — uden upload._

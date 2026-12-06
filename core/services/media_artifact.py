@@ -127,24 +127,79 @@ def detect_image_info(raw: bytes, fallback_mime: str = "image/png") -> tuple[int
     return None, None, fallback_mime
 
 
+def _resolve_published_files_root() -> Path | None:
+    """Resolve aktiv brugers ``files/u/<workspace>`` (med owner-fallback kun når ingen bruger er sat)."""
+    from core.runtime.workspace_paths import NoUserContextError, published_files_dir
+    try:
+        return published_files_dir().resolve()
+    except NoUserContextError:
+        from core.identity.workspace_context import current_user_id
+        uid = current_user_id()
+        if uid:
+            logger.warning(
+                "media_artifact: kunne ikke opløse published_files_dir for ukendt user_id=%r",
+                uid,
+            )
+            return None
+        try:
+            from core.identity.users import get_owner
+            owner = get_owner()
+            owner_id = str(getattr(owner, "discord_id", "") or "").strip() if owner else ""
+            if owner_id:
+                return published_files_dir(owner_id).resolve()
+        except Exception as exc:
+            logger.warning(
+                "media_artifact: kunne ikke opløse owner published_files_dir: %s",
+                exc,
+            )
+        return None
+
+
 def _default_authorized_roots() -> list[Path]:
     roots: list[Path] = []
+    rh: Path | None = None
     try:
-        from core.runtime.workspace_paths import shared_dir, workspace_root
+        from core.runtime.workspace_paths import (
+            _jarvis_home,
+            shared_dir,
+            workspace_dir_or_owner,
+        )
+        rh = _jarvis_home().resolve()
         roots.append(shared_dir().resolve())
-        roots.append(workspace_root().resolve())
-    except Exception:  # valgfri — fravaer er gyldig
-        pass
+        roots.append(workspace_dir_or_owner().resolve())
+    except Exception as exc:
+        logger.warning(
+            "media_artifact: kunne ikke opløse workspace_paths-rødder: %s",
+            exc,
+        )
+
     try:
-        from core.runtime.paths import runtime_home
-        rh = runtime_home().resolve()
-        roots.append((rh / "state" / "attachments").resolve())
-        roots.append((rh / "state" / "agent-artifacts").resolve())
-        roots.append((rh / "workspaces").resolve())
-    except Exception:
-        home = Path.home().resolve()
-        roots.append((home / ".jarvis-v2" / "state" / "attachments").resolve())
-        roots.append((home / ".jarvis-v2" / "workspaces").resolve())
+        pub_root = _resolve_published_files_root()
+        if pub_root is not None:
+            roots.append(pub_root)
+    except Exception as exc:
+        logger.warning(
+            "media_artifact: kunne ikke opløse published_files_dir: %s",
+            exc,
+        )
+
+    if rh is None:
+        rh = (Path.home() / ".jarvis-v2").resolve()
+
+    roots.append((rh / "uploads").resolve())
+    roots.append((rh / "state" / "attachments").resolve())
+    roots.append((rh / "state" / "agent-artifacts").resolve())
+    roots.append((rh / "workspaces").resolve())
+
+    try:
+        from core.services.attachment_service import _UPLOAD_ROOT
+        roots.append(Path(_UPLOAD_ROOT).resolve())
+    except Exception as exc:
+        logger.warning(
+            "media_artifact: kunne ikke opløse attachment_service._UPLOAD_ROOT: %s",
+            exc,
+        )
+
     return list(dict.fromkeys(roots))
 
 
@@ -159,15 +214,19 @@ def _forbidden_roots() -> list[Path]:
         (home / ".gnupg").resolve(),
     ]
     try:
-        from core.runtime.paths import runtime_home
-        rh = runtime_home().resolve()
+        from core.runtime.workspace_paths import _jarvis_home
+        rh = _jarvis_home().resolve()
         forbidden.extend([(rh / "config").resolve(), (rh / "auth").resolve()])
-    except Exception:
-        forbidden.extend([
-            (home / ".jarvis-v2" / "config").resolve(),
-            (home / ".jarvis-v2" / "auth").resolve(),
-        ])
-    return forbidden
+    except Exception as exc:
+        logger.warning(
+            "media_artifact: kunne ikke opløse jarvis_home for forbidden_roots: %s",
+            exc,
+        )
+    forbidden.extend([
+        (home / ".jarvis-v2" / "config").resolve(),
+        (home / ".jarvis-v2" / "auth").resolve(),
+    ])
+    return list(dict.fromkeys(forbidden))
 
 
 def _is_under(path: Path, root: Path) -> bool:

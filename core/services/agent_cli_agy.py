@@ -207,7 +207,13 @@ def parse_stream(stdout: str, *, conversation_hint: str = "") -> dict[str, Any]:
             # vellykkede og det fejlende kald. Exit-koden er altså den eneste
             # fejl-evidens der findes, og den skal læses ud af teksten.
             # Kan den ikke læses, er udfaldet ``None`` = uafgjort, aldrig False.
-            _m = re.search(r"Command exited with code (-?\d+)", str(info.get("output") or ""))
+            # Målt 6/12-2026 (Bjørns forbehold): statuslinjen står FØRST i
+            # ``output``. Søger man i hele teksten, kan kommandoens eget output
+            # — fx en test der printer «Command exited with code 1» — blive
+            # læst som statusmetadata og vende udfaldet. Derfor er mønstret
+            # bundet til begyndelsen: står linjen ikke der, er udfaldet
+            # ``None`` = uafgjort, ikke en gættet succes eller fejl.
+            _m = re.match(r"Command exited with code (-?\d+)", str(info.get("output") or ""))
             fejl = (int(_m.group(1)) != 0) if _m else None
         else:
             fejl = None

@@ -363,3 +363,26 @@ def test_et_kald_uden_laesbar_exit_kode_er_uafgjort_ikke_succes():
     parsed = agy.parse_stream("\n".join(json.dumps(x) for x in (trin, res)))
 
     assert parsed["tool_results"][0]["is_error"] is None
+
+
+def test_kommandoens_eget_output_kan_ikke_forveksles_med_statuslinjen():
+    """Statuslinjen står FØRST. Står mønstret længere nede, er det kommandoens
+    eget output — ikke metadata — og udfaldet skal være ``None``, ikke en
+    gættet fejl. (Bjørns forbehold, 6/12-2026.)"""
+    trin = {
+        "event": "step_update",
+        "step_update": {
+            "conversation_id": "c1", "step_index": 0, "step_type": "tool",
+            "state": "DONE", "tool_name": "run_command",
+            "tool_info": {
+                "name": "run_command",
+                "parameters": {"CommandLine": "cat fixture.txt"},
+                "output": "Command output:\ntestet: Command exited with code 1",
+            },
+        },
+    }
+    res = {"event": "result", "result": {"conversation_id": "c1", "status": "SUCCESS",
+                                         "response": "læst", "usage": {}}}
+    parsed = agy.parse_stream("\n".join(json.dumps(x) for x in (trin, res)))
+
+    assert parsed["tool_results"][0]["is_error"] is None

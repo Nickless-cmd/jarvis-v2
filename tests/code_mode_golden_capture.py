@@ -44,6 +44,14 @@ _MASKS: list[tuple[re.Pattern[str], str]] = [
      r"- \1: <TELEMETRY>"),
     (re.compile(r"^(Gap|Bearing|Mood|Open thread|Environment): .*$", re.MULTILINE), r"\1: <CAPSULE>"),
     (re.compile(r"^(Active goals|Recent completions): .*$", re.MULTILINE), r"\1: <CAPSULE>"),
+    # Affect-sætningen og bevidstheds-injektionerne er RUNTIME-TILSTAND, ikke
+    # prompt-kode: værktøjs-loftet skifter med maskinpresset, og [HIGH:…]-linjerne
+    # injiceres fra signaler der ændrer sig mellem to kald.
+    # (Målt 6/12-2026: to kald i samme miljø afveg 363 tegn — præcis disse to
+    # steder. Uden dem kan golden ikke genskabes, heller ikke på sin egen commit,
+    # og så måler testen miljøet i stedet for Code-stien.)
+    (re.compile(r"^⚙️ Affect-sat denne tur.*$", re.MULTILINE), "⚙️ Affect-sat denne tur: <LIVE>"),
+    (re.compile(r"^\s*\[(HIGH|MEDIUM|LOW):\w+\s*[+\-]\s*\d+\].*$", re.MULTILINE), "<AWARENESS>"),
 ]
 
 

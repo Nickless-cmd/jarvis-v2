@@ -827,7 +827,7 @@ Generated from source. 11317/20510 functions/methods documented (55%). The list 
 - `core/services/agent_skill_distiller.py` :: `distill_all_known_roles` (L133)
 - `core/services/agent_skill_library.py` :: `list_skill_mutations` (L217)
 - `core/services/agent_task_facade.py` :: `derive` (L195)
-- `core/services/agent_task_facade.py` :: `execute` (L435)
+- `core/services/agent_task_facade.py` :: `execute` (L443)
 - `core/services/agent_todos.py` :: `add_todo` (L196)
 - `core/services/agent_todos.py` :: `clear_session_todos` (L379)
 - `core/services/agent_todos.py` :: `list_todos` (L68)

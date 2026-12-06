@@ -507,3 +507,32 @@ def test_side_task_id_naar_ikke_videre_til_dispatch(monkeypatch):
     task.execute(**_task_kald(side_task_id="side-9"))
 
     assert "side_task_id" not in set_, "feltet laekkede ind i dispatch"
+
+
+def test_en_cli_rute_er_et_krav_ikke_en_praeference(monkeypatch):
+    """En valgt CLI-rute maa ikke byttes stille ud med en anden backend.
+
+    (6/12-2026) Maalt i den gemte routingbeslutning for et virkeligt assignment:
+    ``hard: False`` og ``rejected: quota:tokenet blev afvist (HTTP 401)`` — mens
+    koerslen landede paa ``copilot-premium/claude-sonnet-5``. Facaden videresendte
+    modelstrengen uden at goere den til et krav, saa en afvist CLI-rute faldt ned i
+    agent-puljen. En E2E-test der troede den maalte CLI'en maalte en anden backend.
+    """
+    from core.services import agent_contract_service as service
+    from core.services import agent_task_facade as task
+
+    monkeypatch.setattr(task, "_session_scope", lambda owner, session: ("container", ""))
+    set_: dict = {}
+
+    def _dispatch(**kw):
+        set_.update(kw)
+        return {"status": "accepted", "agent_id": "a", "assignment_id": "asg", "run_id": "r"}
+
+    monkeypatch.setattr(service, "dispatch_agent", _dispatch)
+
+    task.execute(**{**_task_kald(), "model": "claude-cli/sonnet"})
+    assert set_.get("model_required") is True, "en CLI-rute blev sendt som praeference"
+
+    set_.clear()
+    task.execute(**_task_kald())
+    assert set_.get("model_required") is False, "en tom modelstreng er ikke et krav"

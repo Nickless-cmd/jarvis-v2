@@ -298,6 +298,14 @@ def derive(*, owner_user_id: str, origin_session_id: str, parent_run_id: str,
     return {
         "goal": scoped_prompt, "description": description, "role": role,
         "expected_result": description, "model": model.strip(), "writes": writes,
+        # (6/12-2026) En modelstreng der peger paa en CLI-rute er et KRAV, ikke en
+        # praeference. Uden dette faldt `claude-cli/sonnet` stille tilbage til
+        # agent-puljen naar ruten blev afvist — maalt: det gemte valg viste
+        # `hard: False` og `rejected: quota:tokenet blev afvist (HTTP 401)`, mens
+        # kørslen landede paa copilot-premium/claude-sonnet-5. En E2E-test der tror
+        # den maaler CLI'en maalte dermed en anden backend. Med kravet svarer
+        # dispatch MODEL_UNAVAILABLE med aarsagen i stedet for at bytte ruten ud.
+        "model_required": bool(_cli_rute(model)),
         "workspace": workspace if writes else "", "target": "runtime-container",
         "tool_policy": "worktree-write" if writes else "read-only-runtime",
         "allowed_tools": tools, "budget_tokens": budget_tokens, "max_turns": max_turns,

@@ -652,8 +652,16 @@ def test_ruten_genoptager_assignmentets_session(tmp_path, monkeypatch):
     from core.services import agent_cli_backend as b
     from core.services import cli_stream
 
+    from core.runtime import db_agent_lease as _lease_mod
+    # (6/12-2026) Genoptag kræver MÅLT bevis: både rod og lease. I drift kalder
+    # spawn-laget ruten inde i ``agent_lease_scope``; her sættes begge eksplicit,
+    # så testen måler genoptag og ikke et ubesvaret spørgsmål.
+    monkeypatch.setattr(
+        _lease_mod, "current_lease",
+        lambda: {"assignment_id": "asg-55", "holder": "test", "token": 7, "current": True},
+    )
     cp.bind_cli_session("run-tidligere", provider="codex-cli", session_id="th_9",
-                        assignment_id="asg-55")
+                        root=str(tmp_path), fencing_token=5, assignment_id="asg-55")
     set_kald: dict = {}
 
     def _fang_command(*a, **k):
@@ -725,6 +733,15 @@ def test_hele_sessionlivscyklussen_forste_afbrudt_koersel_bliver_genoptaget(tmp_
     monkeypatch.setattr(b, "_codex_terminal_failure", lambda s: None)
     monkeypatch.setattr(b.subprocess, "Popen", lambda *a, **k: _FakeProc(_Pipe("")))
     monkeypatch.setattr(cli_stream, "stream_process", _stream_med_identitet)
+    # (6/12-2026) Leasen skal være MÅLT for at et genoptag overhovedet må ske. I
+    # drift kalder spawn-laget ruten inde i ``agent_lease_scope``, så tokenet
+    # findes; her sættes det eksplicit. Uden den ville dommen svare
+    # ``insufficient`` — og det er rigtig adfærd, ikke en test-genvej.
+    from core.runtime import db_agent_lease as _lease_mod
+    monkeypatch.setattr(
+        _lease_mod, "current_lease",
+        lambda: {"assignment_id": asg, "holder": "test", "token": 7, "current": True},
+    )
 
     # Hvert kald skal have sin EGEN descriptor: run_task_cli lukker den, og en
     # genbrugt fd giver `EBADF` på anden kørsel — samme fejlform som tidligere,
@@ -790,24 +807,38 @@ def test_genoptag_afvises_naar_et_nyere_run_ejer_leasen():
     assert dom["reason"] == "lease_superseded"
 
 
-def test_hoejere_token_genoptager_fordi_det_er_den_nye_koersel():
+def test_hoejere_token_genoptager_fordi_det_er_den_nye_koersel(tmp_path):
     """Den normale genoptagelse: det nye run har netop erhvervet leasen."""
     asg = f"asg-token-{os.getpid()}-{time.monotonic_ns()}"
     cp.bind_cli_session(
         "run-1", provider="codex-cli", session_id="th_1", fencing_token=5,
-        assignment_id=asg,
+        root=str(tmp_path), assignment_id=asg,
     )
-    dom = cp.cli_resume_decision(asg, provider="codex-cli", fencing_token=7)
+    dom = cp.cli_resume_decision(
+        asg, provider="codex-cli", root=str(tmp_path), fencing_token=7,
+    )
+    assert dom["decision"] == "resume"
     assert dom["session_id"] == "th_1"
     assert dom["reason"] == ""
 
 
-def test_tom_rod_er_ikke_en_anden_rod():
-    """En tom rod er «ikke målt», ikke «en anden mappe» — den må ikke afvises."""
+def test_tom_rod_er_utilstraekkeligt_bevis_ikke_en_tilladelse():
+    """Ved ejerskab må tavshed ikke læses som ja — «unknown» er eget udfald.
+
+    Reviewet 6/12-2026 vendte præmissen: en binding uden målt rod er ikke «ikke
+    en anden mappe», den er UBEVIST. Et native genoptag hviler da på et
+    ubesvaret spørgsmål, og vejen videre er checkpoint-recovery under et
+    gyldigt mandat — ikke en frisk session der ser ud som en fortsættelse.
+    """
     asg = f"asg-tom-{os.getpid()}-{time.monotonic_ns()}"
-    cp.bind_cli_session("run-t", provider="codex-cli", session_id="th_t", assignment_id=asg)
-    dom = cp.cli_resume_decision(asg, provider="codex-cli", root="/et/sted")
-    assert dom["session_id"] == "th_t", "en binding uden rod blev afvist på et gæt"
+    cp.bind_cli_session(
+        "run-t", provider="codex-cli", session_id="th_t", fencing_token=5,
+        assignment_id=asg,
+    )
+    dom = cp.cli_resume_decision(asg, provider="codex-cli", root="", fencing_token=7)
+    assert dom["decision"] == "insufficient", "en ubevist rod blev læst som tilladelse"
+    assert dom["reason"] == "worktree_unmeasured"
+    assert dom["session_id"] == ""
 
 
 def test_afvist_genoptag_baeres_ud_i_resultatet(monkeypatch, tmp_path):
@@ -861,4 +892,61 @@ def test_afvist_genoptag_baeres_ud_i_resultatet(monkeypatch, tmp_path):
     assert ud.get("resume_refused") == "worktree_mismatch", (
         f"afvisningen forsvandt ud af resultatet: {ud.get('resume_refused')!r}"
     )
+    assert "resumed_from_session" not in ud
+
+
+def test_ubevist_genoptag_udskydes_i_stedet_for_at_gaettes(monkeypatch, tmp_path):
+    """Utilstrækkeligt bevis er hverken en tilladelse eller et afslag.
+
+    Reviewet 6/12-2026: tre udfald, ikke to. En binding hvis lease ikke kunne
+    måles er ikke gyldig og ikke modstridende — native resume ville hvile på et
+    ubesvaret spørgsmål. Ruten skal derfor starte friskt OG bære grunden ud, så
+    checkpoint-recovery kan tage over under et gyldigt mandat.
+    """
+    from core.services import agent_cli_backend as b
+    from core.services import cli_stream
+    from core.services.agent_cli_backend import _command as ægte_command
+
+    asg = f"asg-ubi-{os.getpid()}-{time.monotonic_ns()}"
+    # Roden er målt og stemmer — det er LEASEN der ikke findes.
+    cp.bind_cli_session(
+        "run-u", provider="codex-cli", session_id="th_u", root=str(tmp_path),
+        assignment_id=asg,
+    )
+    kommandoer: list[list[str]] = []
+
+    def _fang_command(provider, executable, model, root, prompt, **k):
+        kommandoer.append(ægte_command(provider, executable, model, root, prompt, **k))
+        return ["/bin/true"]
+
+    def _mkstemp(**k):
+        p = tmp_path / f"ubi-{len(kommandoer)}.txt"
+        p.write_text("leverance", encoding="utf-8")
+        return os.open(str(p), os.O_WRONLY), str(p)
+
+    monkeypatch.setattr(b, "resolve_executable", lambda p: "/bin/true")
+    monkeypatch.setattr(b, "admission_reason", lambda p: "")
+    monkeypatch.setattr(b, "_assignment", lambda aid: {"assignment_id": asg})
+    monkeypatch.setattr(b, "_working_root", lambda agent, asg_: (str(tmp_path), False))
+    monkeypatch.setattr(b, "_command", _fang_command)
+    monkeypatch.setattr(b, "_codex_tool_items", lambda s: ([], []))
+    monkeypatch.setattr(b, "_codex_terminal_failure", lambda s: None)
+    monkeypatch.setattr(b.tempfile, "mkstemp", _mkstemp)
+    monkeypatch.setattr(b.subprocess, "Popen", lambda *a, **k: _FakeProc(_Pipe("")))
+    monkeypatch.setattr(
+        cli_stream, "stream_process",
+        lambda *a, **k: {"stdout": "", "stderr": "", "streamed": True, "timed_out": False,
+                         "cancelled": False, "session_id": "", "session_persisted": False},
+    )
+
+    ud = b.run_task_cli(
+        agent={"agent_id": "a1", "provider": "codex-cli", "model": "default",
+               "tool_policy": "default"},
+        prompt="p", run_id="run-ubi",
+    )
+    assert kommandoer[0][1] != "resume", "et ubevist genoptag blev gennemført som et gæt"
+    assert ud.get("resume_deferred") == "lease_unmeasured", (
+        f"det udskudte genoptag forsvandt ud af resultatet: {ud.get('resume_deferred')!r}"
+    )
+    assert "resume_refused" not in ud, "ubevist blev rapporteret som modstridende"
     assert "resumed_from_session" not in ud

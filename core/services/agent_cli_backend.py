@@ -897,7 +897,11 @@ def run_task_cli(*, agent: dict[str, Any], prompt: str, run_id: str,
         root=root,
         fencing_token=int(_lease_nu["token"]) if _lease_nu else None,
     )
-    resume_id = str(resume_decision.get("session_id") or "")
+    resume_id = (
+        str(resume_decision.get("session_id") or "")
+        if str(resume_decision.get("decision") or "") == "resume"
+        else ""
+    )
     fd, output_path = tempfile.mkstemp(prefix="jarvis-task-cli-", suffix=".txt")
     os.close(fd)
     cmd = _command(provider, executable, model, root, _prompt(prompt, writes=writes),
@@ -1074,12 +1078,19 @@ def run_task_cli(*, agent: dict[str, Any], prompt: str, run_id: str,
             # fra en tidligere native session. Det skal kunne ses bagefter —
             # ellers kan ingen afgøre om et svar byggede på noget der skete før.
             result["resumed_from_session"] = resume_id
-        elif str(resume_decision.get("reason") or "") not in ("", "no_binding"):
+        elif str(resume_decision.get("decision") or "") == "refuse":
             # (6/12-2026) Et AFVIST genoptag er ikke en detalje. Runnet startede
             # en frisk native session, og uden dette felt ser det ud som en
-            # fortsættelse af noget der ikke blev genoptaget. `no_binding` er
-            # den normale første kørsel og skal ikke støje.
+            # fortsættelse af noget der ikke blev genoptaget.
             result["resume_refused"] = str(resume_decision["reason"])
+        elif str(resume_decision.get("decision") or "") == "insufficient":
+            # (6/12-2026) UBEVIST er ikke det samme som afvist. Beviset findes
+            # ikke — hverken worktree eller lease kunne måles — så genoptag er
+            # hverken tilladt eller forbudt. Runnet kører derfor friskt nu, men
+            # feltet siger at vejen videre er checkpoint-recovery under et
+            # gyldigt mandat. Blev de to grunde slået sammen, ville et ubesvaret
+            # spørgsmål se ud som et svar.
+            result["resume_deferred"] = str(resume_decision["reason"])
         # Et fraværende felt betyder "ikke målt" for fitness-porten. Den
         # fortolker et tilstedeværende null som nul, så None må ikke serialiseres.
         if cli_tool_calls is not None:

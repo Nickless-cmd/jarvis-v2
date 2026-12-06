@@ -275,40 +275,56 @@ def cli_resume_decision(
     worktree der ikke findes længere — CLI'en ville pege på filer på en sti der
     er væk — eller en session en nyere kørsel ejer.
 
-    ``reason`` er svaret når der IKKE genoptages, og den skal bæres ud i
-    resultatet i stedet for at forsvinde. En frisk native session er det
-    rigtige valg i alle tre tilfælde, men et run der tavst starter forfra ser
-    ud som et run der fortsatte.
+    ``decision`` har tre værdier, og de er ikke det samme som «der er en
+    binding» og «der er ingen»:
 
-    Tom ``session_id`` betyder «start en frisk session», præcis som før nogen
-    binding fandtes. ``reason`` er da en af:
+    - ``resume`` — beviset er målt og stemmer: genoptag ``session_id``
+    - ``refuse`` — beviset MODSIGER en genoptagelse; en frisk session er påkrævet
+    - ``insufficient`` — beviset findes ikke; genoptag er hverken tilladt eller
+      forbudt, og vejen videre er checkpoint-recovery under et gyldigt mandat
+    - ``fresh`` — der er ingen binding (den normale første kørsel)
 
-    - ``no_binding`` — der er intet at genoptage (den normale første kørsel)
-    - ``provider_mismatch`` — bindingen er en anden CLI's session
-    - ``worktree_mismatch`` — bindingen blev skrevet i en anden rod
-    - ``lease_superseded`` — et nyere run ejer assignmentet
+    Før 6/12-2026 var der kun to udfald, og et fraværende token eller en tom
+    rod blev læst som tilladelse. Det er forkert for autorisation: ved
+    ejerskab må tavshed ikke læses som ja. ``unknown`` er hverken fejl eller
+    succes, og et genoptag der hviler på et ubesvaret spørgsmål er netop det
+    gæt reglen skulle forhindre. Derfor er ``insufficient`` et selvstændigt
+    udfald — ikke en tavs tilladelse.
 
-    Worktree-sammenligningen springes over når en af siderne er tom: en tom
-    rod er «ikke målt», ikke «en anden mappe». Samme regel som et fraværende
-    token — en binding uden bevis må ikke afvises på et gæt.
+    Modstridende bevis slår utilstrækkeligt bevis: en målt lease-konflikt
+    afgøres som ``refuse`` selv om worktreen ikke kunne måles. Ellers ville et
+    ubesvaret spørgsmål skjule et svar vi faktisk har.
+
+    ``reason`` bæres ud i resultatet i stedet for at forsvinde. En frisk native
+    session er rigtig i både ``refuse`` og ``insufficient``, men et run der
+    tavst starter forfra ser ud som et run der fortsatte — og de to grunde
+    kræver hver sin opfølgning.
     """
     post = cli_session_for_assignment(assignment_id, provider="")
     if post is None:
-        return {"session_id": "", "reason": "no_binding", "binding": None}
+        return {"decision": "fresh", "session_id": "", "reason": "no_binding", "binding": None}
     if provider and str(post.get("provider") or "") != str(provider):
-        return {"session_id": "", "reason": "provider_mismatch", "binding": post}
-    bundet_rod = str(post.get("root") or "")
-    nu_rod = str(root or "")
-    if bundet_rod and nu_rod and os.path.realpath(bundet_rod) != os.path.realpath(nu_rod):
-        return {"session_id": "", "reason": "worktree_mismatch", "binding": post}
+        return {"decision": "refuse", "session_id": "", "reason": "provider_mismatch", "binding": post}
+
     bundet_token = post.get("fencing_token")
-    if fencing_token is not None and isinstance(bundet_token, int):
+    token_maalt = isinstance(bundet_token, int) and fencing_token is not None
+    if token_maalt and int(fencing_token) < int(bundet_token):
         # Samme dom som i ``bind_cli_session``, spejlet: et LAVERE token er en
         # ældre kørsel end den der ejer bindingen. Et højere er den normale
         # genoptagelse — den nye kørsel har netop erhvervet leasen.
-        if int(fencing_token) < bundet_token:
-            return {"session_id": "", "reason": "lease_superseded", "binding": post}
-    return {"session_id": str(post.get("session_id") or ""), "reason": "", "binding": post}
+        return {"decision": "refuse", "session_id": "", "reason": "lease_superseded", "binding": post}
+
+    bundet_rod = str(post.get("root") or "")
+    nu_rod = str(root or "")
+    rod_maalt = bool(bundet_rod) and bool(nu_rod)
+    if rod_maalt and os.path.realpath(bundet_rod) != os.path.realpath(nu_rod):
+        return {"decision": "refuse", "session_id": "", "reason": "worktree_mismatch", "binding": post}
+
+    if not token_maalt:
+        return {"decision": "insufficient", "session_id": "", "reason": "lease_unmeasured", "binding": post}
+    if not rod_maalt:
+        return {"decision": "insufficient", "session_id": "", "reason": "worktree_unmeasured", "binding": post}
+    return {"decision": "resume", "session_id": str(post.get("session_id") or ""), "reason": "", "binding": post}
 
 
 def clear_cli_session(run_id: str, *, lease: str = "") -> None:

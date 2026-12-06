@@ -55,11 +55,16 @@ def _sessions_since(last_iso: str | None) -> int:
     if not last_iso:
         return _MIN_SESSIONS_SINCE  # aldrig dreamt → lad tid/idle afgøre
     try:
+        from core.identity.samtale_scope import aktuel_samtale_workspace
         from core.runtime.db import connect
+        ws = aktuel_samtale_workspace()
+        if not ws:
+            return 0
         with connect() as c:
             row = c.execute(
-                "SELECT COUNT(DISTINCT session_id) FROM chat_messages WHERE created_at > ?",
-                (str(last_iso),),
+                "SELECT COUNT(DISTINCT session_id) FROM chat_messages "
+                "WHERE workspace_name = ? AND created_at > ?",
+                (ws, str(last_iso)),
             ).fetchone()
         return int(row[0]) if row and row[0] is not None else _MIN_SESSIONS_SINCE
     except Exception as exc:

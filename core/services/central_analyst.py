@@ -20,13 +20,18 @@ logger = logging.getLogger(__name__)
 
 def _texts(*, autonomous: bool, limit: int = 60) -> list[str]:
     try:
+        from core.identity.samtale_scope import aktuel_samtale_workspace
         from core.runtime.db_core import connect
+        ws = aktuel_samtale_workspace()
+        if not ws:
+            return []
         like = "auto-%"
         op = "LIKE" if autonomous else "NOT LIKE"
         with connect() as conn:
             rows = conn.execute(
-                f"SELECT content FROM chat_messages WHERE role='assistant' AND session_id {op} ? "
-                f"ORDER BY id DESC LIMIT ?", (like, int(limit))).fetchall()
+                f"SELECT content FROM chat_messages WHERE role='assistant' "
+                f"AND workspace_name = ? AND session_id {op} ? "
+                f"ORDER BY id DESC LIMIT ?", (ws, like, int(limit))).fetchall()
         return [str(r["content"]) for r in rows if r and r["content"]]
     except Exception:
         return []

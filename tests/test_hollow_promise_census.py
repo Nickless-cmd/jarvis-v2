@@ -17,7 +17,8 @@ def _seed(sti):
     c = sqlite3.connect(sti)
     c.executescript("""
         CREATE TABLE chat_messages (message_id TEXT, session_id TEXT, role TEXT,
-                                    content TEXT, created_at TEXT);
+                                    content TEXT, created_at TEXT,
+                                    workspace_name TEXT DEFAULT 'bjorn');
         CREATE TABLE visible_runs (run_id TEXT, model TEXT,
                                    started_at TEXT, finished_at TEXT);
         CREATE TABLE events (kind TEXT, payload_json TEXT, created_at TEXT);
@@ -44,17 +45,17 @@ def db(tmp_path, monkeypatch):
     return c
 
 
-def _tur(c, session, model, minut, svar, med_vaerktoej):
+def _tur(c, session, model, minut, svar, med_vaerktoej, workspace="bjorn"):
     c.execute("INSERT INTO visible_runs VALUES (?,?,?,?)",
               (f"run-{minut}", model, _tid(minut), _tid(minut + 1)))
     # Rækkefølgen INDE i turen bærer betydningen: bruger → (værktøj) → svar.
-    c.execute("INSERT INTO chat_messages VALUES (?,?,?,?,?)",
-              (f"u{minut}", session, "user", "gør noget", _tid(minut, 1)))
+    c.execute("INSERT INTO chat_messages VALUES (?,?,?,?,?,?)",
+              (f"u{minut}", session, "user", "gør noget", _tid(minut, 1), workspace))
     if med_vaerktoej:
-        c.execute("INSERT INTO chat_messages VALUES (?,?,?,?,?)",
-                  (f"t{minut}", session, "tool", "[resultat]", _tid(minut, 20)))
-    c.execute("INSERT INTO chat_messages VALUES (?,?,?,?,?)",
-              (f"a{minut}", session, "assistant", svar, _tid(minut, 40)))
+        c.execute("INSERT INTO chat_messages VALUES (?,?,?,?,?,?)",
+                  (f"t{minut}", session, "tool", "[resultat]", _tid(minut, 20), workspace))
+    c.execute("INSERT INTO chat_messages VALUES (?,?,?,?,?,?)",
+              (f"a{minut}", session, "assistant", svar, _tid(minut, 40), workspace))
     c.commit()
 
 
@@ -115,6 +116,21 @@ def test_en_daarlig_database_giver_tomt_svar_ikke_en_exception(monkeypatch):
                         lambda: (_ for _ in ()).throw(RuntimeError("nede")))
     r = hpc.census(24)
     assert r["available"] is False and r["models"] == []
+
+
+def test_census_afgraenser_til_aktuel_workspace_og_tom_giver_intet(db, monkeypatch):
+    _tur(db, "s1", "vision", 10, "Lad mig tjekke config'en.", med_vaerktoej=False, workspace="bjorn")
+    _tur(db, "s2", "vision", 20, "Lad mig tjekke config'en.", med_vaerktoej=False, workspace="michelle")
+    _tur(db, "s3", "vision", 30, "Lad mig tjekke config'en.", med_vaerktoej=False, workspace="")
+    r = hpc.census(24)
+    assert r["hollow_total"] == 1
+    assert sum(m["turns"] for m in r["models"]) == 1
+
+    monkeypatch.setattr(hpc, "aktuel_samtale_workspace", lambda: "")
+    r_tom = hpc.census(24)
+    assert r_tom["available"] is True
+    assert r_tom["hollow_total"] == 0
+    assert r_tom["models"] == []
 
 
 # ── Planen, ikke kun resultatet (26/9-2026) ─────────────────────────────

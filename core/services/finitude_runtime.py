@@ -307,13 +307,18 @@ def _session_age_hours() -> float:
     find that session's earliest message. Returns 0.0 on any failure.
     """
     try:
+        from core.identity.samtale_scope import aktuel_samtale_workspace
         from core.runtime.db import connect
 
+        ws = aktuel_samtale_workspace()
+        if not ws:
+            return 0.0
         with connect() as c:
             latest = c.execute(
                 "SELECT session_id FROM chat_messages "
-                "WHERE session_id IS NOT NULL "
-                "ORDER BY id DESC LIMIT 1"
+                "WHERE session_id IS NOT NULL AND workspace_name = ? "
+                "ORDER BY id DESC LIMIT 1",
+                (ws,),
             ).fetchone()
             if not latest or not latest["session_id"]:
                 return 0.0

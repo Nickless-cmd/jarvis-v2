@@ -42,6 +42,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+from core.identity.samtale_scope import aktuel_samtale_workspace
 from core.runtime.config import STATE_DIR
 
 logger = logging.getLogger(__name__)
@@ -242,6 +243,12 @@ def daekning(dage: int = 7) -> dict[str, Any]:
     Self-safe: returnerer ``{"fejl": …}`` ved DB-fejl, rejser aldrig.
     """
     dage = max(1, int(dage or 7))
+    ws = aktuel_samtale_workspace()
+    if not ws:
+        return {
+            "dage": dage, "svar": 0, "med_flade": 0, "andel": 0.0,
+            "pr_dag": {},
+        }
     try:
         from core.runtime.db_core import connect
 
@@ -252,8 +259,9 @@ def daekning(dage: int = 7) -> dict[str, Any]:
                 "       coalesce(content,'') AS c "
                 "FROM chat_messages "
                 "WHERE role='assistant' AND coalesce(encrypted,0)=0 "
+                "  AND workspace_name = ? "
                 "  AND created_at >= date('now', ?)",
-                (f"-{dage} days",),
+                (ws, f"-{dage} days"),
             ).fetchall()
     except Exception as exc:  # noqa: BLE001 — en måling må ikke kunne vælte en kalder
         logger.debug("flade-tæller: kunne ikke måle dækning", exc_info=True)

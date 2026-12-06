@@ -27,6 +27,7 @@ from __future__ import annotations
 
 from typing import Any
 
+from core.identity.samtale_scope import aktuel_samtale_workspace
 from core.runtime.db_core import connect
 
 # `chat_messages` har intet run_id, så beskeden knyttes til det run hvis levetid
@@ -55,7 +56,7 @@ SELECT {_MODEL_FOR_MSG} AS model,
        COUNT(*) AS ture,
        SUM(CASE WHEN {_TOOLS_SINCE_USER} = 0 THEN 1 ELSE 0 END) AS uden_vaerktoej
 FROM chat_messages m
-WHERE m.role = 'assistant' AND m.created_at >= ? AND model IS NOT NULL
+WHERE m.role = 'assistant' AND m.workspace_name = ? AND m.created_at >= ? AND model IS NOT NULL
 GROUP BY model
 ORDER BY ture DESC
 """
@@ -63,7 +64,7 @@ ORDER BY ture DESC
 _TOOLLESS_TEXTS_SQL = f"""
 SELECT {_MODEL_FOR_MSG} AS model, m.content AS content
 FROM chat_messages m
-WHERE m.role = 'assistant' AND m.created_at >= ? AND model IS NOT NULL
+WHERE m.role = 'assistant' AND m.workspace_name = ? AND m.created_at >= ? AND model IS NOT NULL
   AND {_TOOLS_SINCE_USER} = 0
 """
 
@@ -84,10 +85,22 @@ def census(hours: int = 24) -> dict[str, Any]:
         return {"models": [], "window_hours": int(hours), "available": False}
 
     grænse = _since(hours)
+    ws = aktuel_samtale_workspace()
+    if not ws:
+        grebet = _guard_counts(grænse)
+        return {
+            "available": True,
+            "window_hours": int(hours),
+            "models": [],
+            "hollow_total": 0,
+            "guard_detected": grebet["detected"],
+            "guard_resolved": grebet["resolved"],
+            "escaped": 0,
+        }
     pr_model: dict[str, dict[str, int]] = {}
     try:
         with connect() as conn:
-            for model, ture, uden in conn.execute(_CENSUS_SQL, (grænse,)):
+            for model, ture, uden in conn.execute(_CENSUS_SQL, (ws, grænse)):
                 pr_model[str(model or "?")] = {
                     "turns": int(ture or 0),
                     "toolless": int(uden or 0),
@@ -95,7 +108,7 @@ def census(hours: int = 24) -> dict[str, Any]:
                 }
             # Løfte-filteret kan ikke udtrykkes i SQL — teksten skal gennem
             # mønstret. Kun de værktøjsløse ture hentes, så det er en lille mængde.
-            for model, content in conn.execute(_TOOLLESS_TEXTS_SQL, (grænse,)):
+            for model, content in conn.execute(_TOOLLESS_TEXTS_SQL, (ws, grænse)):
                 nøgle = str(model or "?")
                 if nøgle in pr_model and is_promise_of_action(str(content or "")):
                     pr_model[nøgle]["hollow"] += 1

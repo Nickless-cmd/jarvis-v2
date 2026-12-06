@@ -58,12 +58,15 @@ def _was_active_today() -> bool:
         from core.runtime.db import connect
 
         today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+        ws = aktuel_samtale_workspace()
+        if not ws:
+            return False
         with connect() as conn:
             row = conn.execute(
                 # LÆKKEN 26/9-2026 — se core/identity/samtale_scope.py.
-            "SELECT 1 FROM chat_messages WHERE workspace_name = ? "
-            "AND created_at >= ? LIMIT 1",
-                (today + "T00:00:00",),
+                "SELECT 1 FROM chat_messages WHERE workspace_name = ? "
+                "AND created_at >= ? LIMIT 1",
+                (ws, today + "T00:00:00"),
             ).fetchone()
         return row is not None
     except Exception:

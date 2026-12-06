@@ -184,6 +184,10 @@
   --fg: var(--fg-1);
   --bg: var(--bg-0);
   --border: var(--line);
+  /* app.css:3263 skrev `var(--border-1)` uden fallback, saa kanten blev
+     gennemsigtig. chat-reading.css brugte samme navn MED fallback og skjulte
+     derfor hullet. Navnet er ikke et trin i en skala — det er den samme kant. */
+  --border-1: var(--line);
   --muted: var(--fg-3);
   --err: var(--error-fg);
   --danger: var(--error-fg);

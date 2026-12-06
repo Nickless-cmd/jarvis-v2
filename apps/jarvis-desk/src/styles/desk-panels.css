@@ -1226,4 +1226,4 @@ body.desk-resizing-row { cursor: row-resize !important; user-select: none !impor
   cursor: pointer;
 }
 .miljoe-task-aabn:hover { color: var(--fg-1); text-decoration: underline; text-underline-offset: 2px; }
-.miljoe-task-aabn:focus-visible { outline: 1px solid var(--accent); outline-offset: 2px; border-radius: 2px; }
+.miljoe-task-aabn:focus-visible { outline: 1px solid var(--accent); outline-offset: 2px; border-radius: var(--radius-xs); }

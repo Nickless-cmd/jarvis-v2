@@ -37,7 +37,11 @@ describe('BrowserCodeGate', () => {
       </SettingsContext.Provider>,
     )
 
-    expect(await screen.findByText(/Godkend Code Mode i Jarvis Desk/)).toBeInTheDocument()
+    // h2'en hedder «Godkend denne browser …» siden 64dd61e2d. Den findes i ALLE
+    // faser undtagen `allowed`, saa den laeses synkront: `findByText` ventede i
+    // op til et sekund paa en tekst der forsvandt i samme øjeblik mock'en svarede
+    // «approved», og fejlede derfor paa et kaploeb og ikke paa adfaerden.
+    expect(screen.getByText(/Godkend denne browser i Jarvis Desk/)).toBeInTheDocument()
     await waitFor(() => expect(update).toHaveBeenCalledWith({ authToken: 'browser-token' }))
     expect(await screen.findByText('CODE READY')).toBeInTheDocument()
   })

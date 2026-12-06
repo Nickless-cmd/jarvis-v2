@@ -127,3 +127,58 @@ def test_codex_kun_startede_items_er_maalt_nul():
 
 def test_codex_tom_output_er_ikke_maalt():
     assert _codex_tool_calls("") is None
+
+
+def test_codex_exit_code_baeres_som_vaerktoejsfejl():
+    """MÅLT 6/12-2026 mod installeret 0.166.0: exit_code er null under kørslen og
+    et heltal når kaldet er slut. null er ikke 0, og status kan sige failed selv
+    med exit 0 — så begge signaler skal med, ellers ser et fejlet kald ud som ok.
+    """
+    from core.services.agent_cli_backend import _codex_tool_items
+
+    stream = "\n".join(
+        json.dumps(e)
+        for e in (
+            {
+                "type": "item.started",
+                "item": {
+                    "id": "item_1",
+                    "type": "command_execution",
+                    "command": "echo x",
+                    "aggregated_output": "",
+                    "exit_code": None,
+                    "status": "in_progress",
+                },
+            },
+            {
+                "type": "item.completed",
+                "item": {
+                    "id": "item_1",
+                    "type": "command_execution",
+                    "command": "echo x",
+                    "aggregated_output": "x",
+                    "exit_code": 0,
+                    "status": "completed",
+                },
+            },
+            {
+                "type": "item.completed",
+                "item": {
+                    "id": "item_2",
+                    "type": "command_execution",
+                    "command": "exit 3",
+                    "aggregated_output": "",
+                    "exit_code": 3,
+                    "status": "failed",
+                },
+            },
+        )
+    )
+    items = _codex_tool_items(stream)
+    assert items is not None
+    uses, results = items
+    assert len(uses) == 2, "kun item.completed tælles — started er samme kald"
+    efter_id = {r["tool_use_id"]: r for r in results}
+    assert efter_id["item_1"]["is_error"] is False
+    assert efter_id["item_2"]["is_error"] is True, "exit 3 er en fejl, ikke et gennemført kald"
+    assert "exit 3" in efter_id["item_2"]["preview"]

@@ -473,16 +473,23 @@ _CODEX_TOOL_ITEM_TYPES = frozenset({
 })
 
 
-def _codex_tool_calls(stdout: str) -> int | None:
-    """Tæl afsluttede værktøjs-items fra ``codex exec --json``.
+def _codex_tool_items(
+    stdout: str,
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]]] | None:
+    """Afsluttede værktøjs-items fra ``codex exec --json`` som (tool_uses, tool_results).
 
-    Codex 0.166.0 udsender samme kald som både ``item.started`` og
-    ``item.completed``. Kun sidstnævnte tælles, og item-id'et deduplikeres.
-    Hvis der slet ikke findes Codex JSON-events, kan versionens måleevne ikke
-    bekræftes; ``None`` bevarer forskellen på "ikke målt" og "målt nul".
+    ``None`` betyder «formatet blev ikke genkendt» — så kan versionens måleevne
+    ikke bekræftes. Det er ikke det samme som «agenten kaldte intet».
+
+    MÅLT 6/12-2026 mod installeret codex-cli 0.166.0: ``codex exec --json``
+    udsender ``item.started``/``item.completed`` med ``item.type`` og ``item.id``.
+    ``exit_code`` er ``null`` mens kaldet kører og et heltal når det er slut —
+    ``null`` er altså IKKE 0. ``status`` kan være ``failed``/``declined`` selv
+    når exit-koden er 0, så begge signaler skal med. Session-rollout-filerne
+    bruger derimod ``response_item`` og er en anden strøm; dem tæller vi ikke.
     """
     så_vi_codex_event = False
-    afsluttede_ids: set[str] = set()
+    afsluttede: dict[str, dict[str, Any]] = {}
     for linje in stdout.splitlines():
         try:
             event = json.loads(linje)
@@ -490,10 +497,6 @@ def _codex_tool_calls(stdout: str) -> int | None:
             continue
         if not isinstance(event, dict) or not isinstance(event.get("type"), str):
             continue
-        # Kun ``item.*`` er ``codex exec --json``-formatet. Session-rollout-filerne
-        # bruger ``response_item``/``event_msg``; så dem her, men de beviser intet om
-        # værktøjskald, og et nul ville være en LØGN om at agenten ikke kaldte noget.
-        # Målt 6/12-2026: en rollout-fil gav 0 hvor svaret skulle være «ikke målt».
         if not event["type"].startswith("item."):
             continue
         så_vi_codex_event = True
@@ -504,8 +507,38 @@ def _codex_tool_calls(stdout: str) -> int | None:
             continue
         item_id = str(item.get("id") or "")
         if item_id:
-            afsluttede_ids.add(item_id)
-    return len(afsluttede_ids) if så_vi_codex_event else None
+            afsluttede[item_id] = item
+    if not så_vi_codex_event:
+        return None
+    tool_uses: list[dict[str, Any]] = []
+    tool_results: list[dict[str, Any]] = []
+    for item_id, item in afsluttede.items():
+        argument = item.get("command") or item.get("path") or item.get("query") or ""
+        tool_uses.append({
+            "id": item_id,
+            "name": str(item.get("type") or ""),
+            "input": {"command": argument} if argument else {},
+        })
+        kode = item.get("exit_code")
+        status = str(item.get("status") or "")
+        fejl = (isinstance(kode, int) and kode != 0) or status in {"failed", "declined"}
+        preview = str(item.get("aggregated_output") or "")
+        if fejl and not preview:
+            preview = f"{status or 'fejl'}: exit {kode if kode is not None else 'ukendt'}"
+        tool_results.append({"tool_use_id": item_id, "preview": preview[:400], "is_error": fejl})
+    return tool_uses, tool_results
+
+
+def _codex_tool_calls(stdout: str) -> int | None:
+    """Tæl afsluttede værktøjs-items fra ``codex exec --json``.
+
+    Codex 0.166.0 udsender samme kald som både ``item.started`` og
+    ``item.completed``. Kun sidstnævnte tælles, og item-id'et deduplikeres.
+    Hvis der slet ikke findes Codex JSON-events, kan versionens måleevne ikke
+    bekræftes; ``None`` bevarer forskellen på "ikke målt" og "målt nul".
+    """
+    items = _codex_tool_items(stdout)
+    return None if items is None else len(items[0])
 
 
 def _claude_parse(stdout: str) -> dict[str, Any]:
@@ -734,7 +767,14 @@ def run_task_cli(*, agent: dict[str, Any], prompt: str, run_id: str,
             text = Path(output_path).read_text(encoding="utf-8").strip()
             input_tokens = max(1, len(prompt) // 4)
             output_tokens = max(1, len(text) // 4)
-            cli_tool_calls = _codex_tool_calls(stdout)
+            # (6/12-2026) Codex-ruten var den ENESTE af de tre der ikke bogførte
+            # sine værktøjskald: den gemte kun et antal, så `agent_tool_calls` var
+            # tom for hele ruten — samme målefejl Claude-vejen havde indtil 14/11,
+            # hvor tomheden blev læst som «agenten kalder intet».
+            codex_items = _codex_tool_items(stdout)
+            if codex_items is not None:
+                _bogfoer_cli_vaerktoejskald(agent, run_id, codex_items[0], codex_items[1])
+            cli_tool_calls = None if codex_items is None else len(codex_items[0])
         if not text:
             raise CliBackendError(f"{provider} returnerede ingen leverance")
         result = {

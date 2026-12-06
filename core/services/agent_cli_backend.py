@@ -773,7 +773,22 @@ def run_task_cli(*, agent: dict[str, Any], prompt: str, run_id: str,
             # hvor tomheden blev læst som «agenten kalder intet».
             codex_items = _codex_tool_items(stdout)
             if codex_items is not None:
-                _bogfoer_cli_vaerktoejskald(agent, run_id, codex_items[0], codex_items[1])
+                # (6/12-2026) Codex' item-id'er er sekventielle PER RUN («item_0»,
+                # «item_1» — målt mod codex-cli 0.166.0), mens
+                # `agent_tool_calls.tool_call_id` er en GLOBAL primærnøgle med
+                # upsert-semantik. Skrives det rå id, rammer to runs samme nøgle,
+                # og den anden runs status/resultat overskriver den førstes række,
+                # som beholder sit run_id og dermed påstår at tilhøre et run hvis
+                # kald det ikke beskriver. Prefix med run_id gør nøglen unik; de
+                # to andre backends har allerede globalt unikke id'er.
+                uses, results = codex_items
+                _bogfoer_cli_vaerktoejskald(
+                    agent,
+                    run_id,
+                    [{**u, "id": f"{run_id}:{u['id']}"} for u in uses],
+                    [{**r, "tool_use_id": f"{run_id}:{r['tool_use_id']}"}
+                     for r in results],
+                )
             cli_tool_calls = None if codex_items is None else len(codex_items[0])
         if not text:
             raise CliBackendError(f"{provider} returnerede ingen leverance")

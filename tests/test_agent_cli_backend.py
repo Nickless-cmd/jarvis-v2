@@ -490,6 +490,58 @@ def test_codex_json_events_udfylder_total_tool_calls(monkeypatch, tmp_path):
     assert ud["total_tool_calls"] == 1
 
 
+def test_codex_item_id_kolliderer_ikke_paa_tvaers_af_runs(monkeypatch, tmp_path):
+    """Codex' item-id'er er sekventielle PER RUN; tabellens nøgle er GLOBAL.
+
+    Målt mod codex-cli 0.166.0: hvert run starter ved ``item_0``. Skrives det rå
+    id som ``tool_call_id``, rammer to runs samme primærnøgle, og upserten
+    (``ON CONFLICT(tool_call_id) DO UPDATE``) lader den anden runs status og
+    resultat overskrive den førstes række — som beholder sit gamle ``run_id`` og
+    dermed påstår at tilhøre et run hvis kald det ikke beskriver. Testen kører
+    to runs med samme stdout og kræver én række hver.
+    """
+    import core.services.agent_cli_backend as b
+    from core.runtime.db import list_agent_tool_calls
+
+    class FakeProc:
+        returncode = 0
+        pid = 12345
+
+        def communicate(self, timeout=None):
+            return _CODEX_JSONL_PROVE, ""
+
+        def poll(self):
+            return 0
+
+        def wait(self, timeout=None):
+            return 0
+
+    def fake_popen(cmd, **kwargs):
+        output_path = cmd[cmd.index("--output-last-message") + 1]
+        from pathlib import Path
+        Path(output_path).write_text("done", encoding="utf-8")
+        return FakeProc()
+
+    monkeypatch.setattr(b, "resolve_executable", lambda p: "/bin/codex")
+    monkeypatch.setattr(b, "admission_reason", lambda p: "")
+    monkeypatch.setattr(b, "_assignment", lambda aid: {})
+    monkeypatch.setattr(b, "_working_root", lambda agent, asg: (str(tmp_path), False))
+    monkeypatch.setattr(b.subprocess, "Popen", fake_popen)
+
+    for run_id in ("run-alfa", "run-beta"):
+        b.run_task_cli(
+            agent={"agent_id": "agent-x", "provider": "codex-cli", "model": "default",
+                   "tool_policy": "read-only-runtime"},
+            prompt="kør pwd", run_id=run_id,
+        )
+
+    alfa = list_agent_tool_calls(run_id="run-alfa")
+    beta = list_agent_tool_calls(run_id="run-beta")
+    assert len(alfa) == 1, f"run-alfa fik {len(alfa)} rækker"
+    assert len(beta) == 1, f"run-beta fik {len(beta)} rækker"
+    assert alfa[0]["tool_call_id"] != beta[0]["tool_call_id"], "samme nøgle på tværs af runs"
+
+
 def test_codex_uden_json_events_udelader_total_tool_calls(monkeypatch, tmp_path):
     """Manglende måling må ikke serialiseres som nul eller null.
 

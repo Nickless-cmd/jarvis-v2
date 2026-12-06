@@ -28,6 +28,11 @@ from core.tools.copilot_tool_pruning import (
 from core.tools.simple_tools import get_tool_definitions
 
 HAANDTAG = ("start_session", "write_handover")
+#: Chat Mode B+ (4/12-2026): `start_session` er arbejdsdispatch og er bevidst
+#: ikke i Chat-kataloget. Et haandtag er garanteret i den scope hvor vaerktoejet
+#: FINDES — ikke i en scope hvor det slet ikke maa kaldes. Den gamle form
+#: kraevede begge i chat og gjorde dermed B+ umulig at gennemfoere.
+HAANDTAG_I_CHAT = ("write_handover",)
 
 
 def _navne(tools: list[dict]) -> set[str]:
@@ -54,8 +59,8 @@ def test_haandtaget_er_registreret_som_vaerktoej(navn):
     assert navn in alle, f"{navn} staar i garantilisten men findes ikke som vaerktoej"
 
 
-@pytest.mark.parametrize("scope", [None, "chat"])
-def test_haandtaget_bliver_faktisk_sendt(scope):
+@pytest.mark.parametrize("scope,forventet", [(None, HAANDTAG), ("chat", HAANDTAG_I_CHAT)])
+def test_haandtaget_bliver_faktisk_sendt(scope, forventet):
     """Den positive påstand: det staar i det sæt modellen faar at se.
 
     Det er dén maaling der fejlede 4/10 — begge var kaldbare og ingen af dem
@@ -66,7 +71,7 @@ def test_haandtaget_bliver_faktisk_sendt(scope):
     sendt = _navne(select_tools_for_visible(
         defs, user_message="test", session_id="chat-test",
     ))
-    mangler = set(HAANDTAG) - sendt
+    mangler = set(forventet) - sendt
     assert not mangler, f"scope={scope!r}: {mangler} blev pruned vaek"
 
 

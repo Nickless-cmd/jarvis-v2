@@ -81,10 +81,23 @@ def test_senses_slipper_owner_ind(monkeypatch):
 
 
 def test_partner_faar_ikke_ekstra_magt_af_adgangen():
-    """Husstands-adgangen åbner ÉT rum. Michelle må aldrig kunne mere end en
-    member ellers — det var Bjørns udtrykkelige betingelse."""
-    from core.services.permission_engine import allowed_tools
-    assert allowed_tools(role="partner", mode="chat") == allowed_tools(role="member", mode="chat")
+    """Husstands-adgangen aabner ÉT navngivet rum — ikke medlems-fladen.
+
+    Maalt 22/11-2026 (Bjørn): «husagang er tilgængelige for både Michelle og
+    jeg.. resten er ikk brugere her i huset, de er externe.» Husadgangen ligger
+    derfor som et NAVNGIVET tillæg kun for `partner` — ikke i medlems-saettet,
+    som ogsaa daekker eksterne. Denne test maaler at tillægget er praecis det,
+    og at det ikke kan vokse ubemærket: den gamle form kraevede et TOMT tillæg
+    og fangede derfor hverken tillægget eller en laekage ind i det.
+    """
+    from core.services.permission_engine import _PARTNER_BY_MODE, allowed_tools
+    partner = allowed_tools(role="partner", mode="chat")
+    member = allowed_tools(role="member", mode="chat")
+    tillæg = _PARTNER_BY_MODE.get("chat", frozenset())
+    assert partner == member | tillæg
+    assert tillæg <= {"home_assistant", "search_sessions", "search_chat_history"}, (
+        "husadgangen maa kun aabne huset og brugerens EGNE samtaler"
+    )
 
 
 def test_gaten_sidder_paa_ruten_ikke_i_handleren(monkeypatch):

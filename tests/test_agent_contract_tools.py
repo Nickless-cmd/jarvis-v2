@@ -105,8 +105,11 @@ def test_new_tools_are_hidden_while_the_engine_is_off_and_shown_when_on(tl):
     assert {"send_message_to_agent", "list_agents"} <= _visible()      # de gamle forsvinder aldrig
     tl.on()
     assert set(NEW) <= _visible()
-    assert "Task" in _visible(scope="chat")
     assert "Task" in _visible(scope="code")
+    # Chat Mode B+ (4/12-2026): arbejdsdispatch hoerer til code mode. `Task` er
+    # derfor bevidst FRAVAERENDE i chat-kataloget — ogsaa naar motoren er taendt.
+    # Den gamle assertion maalte det modsatte og holdt beslutningen fanget.
+    assert "Task" not in _visible(scope="chat")
     gamle = {"scout_agent", "spawn_agent_task", "dispatch_code_mode_task",
              "dispatch_to_claude_code", "task"}
     assert not (gamle & _visible(scope="chat"))

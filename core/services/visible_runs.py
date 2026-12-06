@@ -7134,6 +7134,16 @@ from core.services.visible_run_presentation_invariants import (  # noqa: E402
     _assert_presentation_invariant,
 )
 
+#: Re-eksport, ikke en dublet (6/12-2026). Da invariant-funktionen blev flyttet
+#: herfra, forsvandt den import-blok der også bar label-funktionerne med — og tre
+#: kaldesteder (`visible_turn_blocks` to steder, `test_tool_label_narration`)
+#: importerer dem fra DENNE fil. Det brød narrationen brugeren ser, ikke kun en
+#: test. Funktionerne bor i `visible_tool_labels`; her genudsendes de.
+from core.services.visible_tool_labels import (  # noqa: E402
+    _TOOL_LABELS, _SCENE_LED, _NOEGLEORD, _PRAEFIKS, _OMDIRIGERING,
+    _HINT_FELTER, _bash_hint, _hoved_og_genstand, _tool_hint, _tool_label,
+)
+
 
 def _parse_tc_args(tc: dict) -> dict:
     """Extract arguments dict from a tool call (handles both string and dict forms)."""

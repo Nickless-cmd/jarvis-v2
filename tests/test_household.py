@@ -50,10 +50,33 @@ def test_ukendt_rolle_afvises():
 
 
 def test_partner_giver_samme_tools_som_member():
-    """Husstands-adgangen åbner ét rum. Den giver ikke ét eneste ekstra tool."""
-    from core.services.permission_engine import allowed_tools
+    """Husstands-adgangen aabner ÉT rum oven paa medlems-saettet — intet andet.
+
+    Maalt 22/11-2026 (Bjørn): «husagang er tilgængelige for både Michelle og
+    jeg.. resten er ikk brugere her i huset, de er externe.» Husadgangen kan
+    derfor ikke ligge i medlems-saettet, som ogsaa daekker eksterne brugere; den
+    ligger som et NAVNGIVET tillæg kun for `partner`. Denne test maaler at
+    tillægget er praecis det — ikke at det er tomt, som den gjorde før, og som
+    gjorde den blind for baade tillæg og laekage.
+    """
+    from core.services.permission_engine import (
+        _PARTNER_BY_MODE,
+        _all_member_tool_names,
+        allowed_tools,
+    )
     for mode in ("chat", "work", "default"):
-        assert allowed_tools(role="partner", mode=mode) == allowed_tools(role="member", mode=mode)
+        partner = allowed_tools(role="partner", mode=mode)
+        member = allowed_tools(role="member", mode=mode)
+        tillæg = _PARTNER_BY_MODE.get(mode, frozenset())
+        assert partner == member | tillæg, (
+            f"mode={mode}: partner er ikke medlem + det navngivne tillæg"
+        )
+        # Tillægget må kun aabne huset og brugerens EGNE samtaler — aldrig
+        # medlems-fladen i al almindelighed.
+        assert tillæg <= {"home_assistant", "search_sessions", "search_chat_history"}
+        assert not (tillæg - _all_member_tool_names()) - {
+            "home_assistant", "search_sessions", "search_chat_history"
+        }
 
 
 def test_partner_faar_samme_kvote_som_member():

@@ -151,6 +151,30 @@ def current_assignment_id() -> str:
     return str(sc["assignment_id"])
 
 
+def current_lease() -> dict[str, Any] | None:
+    """Leasen denne traad holder lige nu, eller ``None`` uden for en agent-koersel.
+
+    Findes fordi CLI-ruten skal fenc'e sin sessionsbinding med den SAMME lease
+    som ejer assignmentet. Foer 6/12-2026 opfandt den sin egen noegle
+    (``run_id#pid#monotonic``), saa to systemer afgjorde uafhaengigt hvem der
+    ejede et run — og den lokale noegle kendte hverken assignmentet eller det
+    stigende fencing-token.
+
+    ``current`` siger om leasen stadig er den gaeldende. Er den tabt, maa
+    kalderen ikke skrive; men tokenet returneres alligevel, saa en afvist
+    skrivning kan forklares med hvad den FORSOEGTE at skrive som.
+    """
+    sc = _scope.get()
+    if sc is None:
+        return None
+    return {
+        "assignment_id": str(sc["assignment_id"]),
+        "holder": str(sc["holder"]),
+        "token": int(sc["token"]),
+        "current": scope_is_current(),
+    }
+
+
 def scope_is_current() -> bool:
     """Maa den NUVAERENDE tråd stadig skrive? Sandt uden scope (legacy-agenter), ellers kun
     hvis dens lease/token stadig er den gaeldende. Fail-closed ved databasefejl."""

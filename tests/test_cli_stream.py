@@ -387,6 +387,124 @@ def test_en_efternoeler_kan_ikke_slette_en_levende_binding():
     assert cp.cli_session_for_run("run-c") is None
 
 
+# ── niveau 5: ÉN lease, ikke to (6/12-2026) ─────────────────────────────────
+#
+# Reviewet fangede at ruten opfandt sin egen nøgle (``run_id#pid#monotonic``)
+# mens ``db_agent_lease`` allerede førte regnskab med hvem der ejer et run.
+# To systemer der uafhængigt afgør ejerskab er værre end ét svagt: de kan
+# svare hver sit, og så ved recovery ikke hvilken det skal tro på.
+
+
+def test_fencing_token_er_den_autoritative_dom():
+    """Et lavere token er en ældre kørsel — uanset hvad tidsstemplet siger."""
+    assert cp.bind_cli_session(
+        "run-t", provider="codex-cli", session_id="s-ny",
+        lease="asg1#7", fencing_token=7,
+        lease_started_at="2026-12-06T10:00:00+00:00",
+    ) is True
+    # Efternøler med et ÆLDRE token, men et NYERE tidsstempel: tidsstemplet må
+    # ikke kunne vinde over tokenet, for det er ruten selv der satte det.
+    assert cp.bind_cli_session(
+        "run-t", provider="codex-cli", session_id="s-gammel",
+        lease="asg1#5", fencing_token=5,
+        lease_started_at="2026-12-06T23:00:00+00:00",
+    ) is False, "et lavere fencing-token overskrev en nyere kørsel"
+    post = cp.cli_session_for_run("run-t")
+    assert post is not None
+    assert post["session_id"] == "s-ny"
+    assert post["fencing_token"] == 7
+
+
+def test_et_hoejere_fencing_token_overtager():
+    """En genstartet kørsel skal kunne fortsætte — ellers er bindingen en fælde."""
+    cp.bind_cli_session(
+        "run-o", provider="codex-cli", session_id="s1",
+        lease="asg1#3", fencing_token=3,
+    )
+    assert cp.bind_cli_session(
+        "run-o", provider="codex-cli", session_id="s2",
+        lease="asg1#4", fencing_token=4,
+    ) is True
+    post = cp.cli_session_for_run("run-o")
+    assert post is not None
+    assert post["session_id"] == "s2"
+    assert post["fencing_token"] == 4
+
+
+def test_ruten_binder_med_den_autoritative_lease(tmp_path, monkeypatch):
+    """Bindingen skal bære assignmentets token — ikke en nøgle ruten fandt på."""
+    from core.runtime import db_agent_lease as lease_mod
+    from core.services import agent_cli_backend as b
+    from core.services import cli_stream
+
+    monkeypatch.setattr(
+        lease_mod, "current_lease",
+        lambda: {"assignment_id": "asg-9", "holder": "w1", "token": 12, "current": True},
+    )
+    fanget: dict = {}
+
+    def _falsk_stream(proc, **kw):
+        kw["on_session"]("th_ægte")
+        return {
+            "stdout": "", "stderr": "", "streamed": True, "timed_out": False,
+            "cancelled": False, "session_id": "th_ægte", "session_persisted": True,
+            "still_running": False,
+        }
+
+    monkeypatch.setattr(b, "resolve_executable", lambda p: "/bin/true")
+    monkeypatch.setattr(b, "admission_reason", lambda p: "")
+    monkeypatch.setattr(b, "_assignment", lambda aid: {})
+    monkeypatch.setattr(b, "_working_root", lambda agent, asg: (str(tmp_path), False))
+    monkeypatch.setattr(b, "_command", lambda *a, **k: ["/bin/true"])
+    monkeypatch.setattr(b, "_codex_tool_items", lambda s: ([], []))
+    monkeypatch.setattr(b, "_codex_terminal_failure", lambda s: None)
+    monkeypatch.setattr(b.subprocess, "Popen", lambda *a, **k: _FakeProc(_Pipe("")))
+    monkeypatch.setattr(cli_stream, "stream_process", _falsk_stream)
+    monkeypatch.setattr(
+        "core.services.agentic_checkpoints.bind_cli_session",
+        lambda rid, **kw: fanget.update(kw) or True,
+    )
+    (tmp_path / "out.txt").write_text("leverance", encoding="utf-8")
+    ægte_fd = os.open(str(tmp_path / "out.txt"), os.O_WRONLY)
+    monkeypatch.setattr(b.tempfile, "mkstemp", lambda **k: (ægte_fd, str(tmp_path / "out.txt")))
+
+    b.run_task_cli(
+        agent={"agent_id": "a1", "provider": "codex-cli", "model": "default",
+               "tool_policy": "default"},
+        prompt="p", run_id="r-lease",
+    )
+
+    assert fanget["fencing_token"] == 12, "tokenet fra den autoritative lease blev ikke båret"
+    assert fanget["lease"] == "asg-9#12", "bindingen peger på en nøgle ruten selv fandt på"
+
+
+def test_et_tabt_lease_maa_ikke_binde_en_session(tmp_path, monkeypatch):
+    """Er leasen tabt, ejer en anden kørsel assignmentet — så må vi ikke skrive."""
+    from core.runtime import db_agent_lease as lease_mod
+    from core.services import agent_cli_backend as b
+
+    monkeypatch.setattr(
+        lease_mod, "current_lease",
+        lambda: {"assignment_id": "asg-9", "holder": "w1", "token": 12, "current": False},
+    )
+    monkeypatch.setattr(b, "resolve_executable", lambda p: "/bin/true")
+    monkeypatch.setattr(b, "admission_reason", lambda p: "")
+    monkeypatch.setattr(b, "_assignment", lambda aid: {})
+    monkeypatch.setattr(b, "_working_root", lambda agent, asg: (str(tmp_path), False))
+    monkeypatch.setattr(b, "_command", lambda *a, **k: ["/bin/true"])
+    monkeypatch.setattr(b.subprocess, "Popen", lambda *a, **k: _FakeProc(_Pipe("")))
+    (tmp_path / "o.txt").write_text("x", encoding="utf-8")
+    ægte_fd = os.open(str(tmp_path / "o.txt"), os.O_WRONLY)
+    monkeypatch.setattr(b.tempfile, "mkstemp", lambda **k: (ægte_fd, str(tmp_path / "o.txt")))
+
+    with pytest.raises(b.CliBackendError, match="ikke længere gældende"):
+        b.run_task_cli(
+            agent={"agent_id": "a1", "provider": "codex-cli", "model": "default",
+                   "tool_policy": "default"},
+            prompt="p", run_id="r-tabt",
+        )
+
+
 def test_lukket_roer_uden_afsluttet_proces_baeres_ud_som_still_running():
     """Et lukket stdout-rør er ikke en afsluttet proces.
 

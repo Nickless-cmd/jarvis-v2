@@ -146,7 +146,7 @@ _MAX_BINDINGS = 200
 
 def bind_cli_session(
     run_id: str, *, provider: str, session_id: str, root: str = "",
-    lease: str = "", lease_started_at: str = "",
+    lease: str = "", lease_started_at: str = "", fencing_token: int | None = None,
 ) -> bool:
     """Gem CLI'ens native session-identitet for et run der kører lige nu.
 
@@ -160,10 +160,16 @@ def bind_cli_session(
     ``lease`` er kørslens eget krav på bindingen. To processer kan dele et
     ``run_id`` — en kørsel der blev genstartet, eller en gammel proces der ikke
     nåede at dø — og uden et krav kunne den ældste overskrive den nyeste, så et
-    levende run pegede på en død sessions identitet. En skrivning fra en lease
-    der er ÆLDRE end den der ejer bindingen afvises derfor. En nyere lease må
-    gerne overtage: en genstartet kørsel skal kunne fortsætte, og det er hele
-    formålet med bindingen.
+    levende run pegede på en død sessions identitet.
+
+    ``fencing_token`` er den AUTORITATIVE dom, når kørslen har et assignment:
+    ``db_agent_lease`` hæver tokenet ved hver erhvervelse, så et højere token er
+    per definition en nyere kørsel. Er det lavere end det der ejer bindingen,
+    afvises skrivningen; er det højere, overtager den — en genstartet kørsel
+    skal kunne fortsætte, og det er hele formålet med bindingen. Uden et token
+    (legacy-ruter uden assignment) falder afgørelsen tilbage til
+    ``lease_started_at``, som er svagere: det er et tidsstempel vi selv satte,
+    ikke et system der fører regnskab med rækkefølgen.
     """
     rid = str(run_id or "")
     sid = str(session_id or "").strip()
@@ -173,12 +179,16 @@ def bind_cli_session(
     bindings = {str(k): v for k, v in raw.items() if isinstance(v, dict)} if isinstance(raw, dict) else {}
     eksisterende = bindings.get(rid) or {}
     ejet_af = str(eksisterende.get("lease") or "")
-    if ejet_af and lease and ejet_af != lease:
+    ejet_token = eksisterende.get("fencing_token")
+    if fencing_token is not None and isinstance(ejet_token, int):
+        if int(fencing_token) < ejet_token:
+            # En nyere kørsel ejer bindingen. Denne skrivning er en efternøler
+            # og må ikke flytte runnet tilbage til en ældre session.
+            return False
+    elif ejet_af and lease and ejet_af != lease:
         ejet_start = str(eksisterende.get("lease_started_at") or "")
         min_start = str(lease_started_at or _now())
         if ejet_start and min_start <= ejet_start:
-            # En nyere kørsel ejer bindingen. Denne skrivning er en efternøler
-            # og må ikke flytte runnet tilbage til en ældre session.
             return False
     if str(eksisterende.get("session_id") or "") == sid:
         return False
@@ -190,6 +200,7 @@ def bind_cli_session(
         "root": str(root or ""),
         "lease": str(lease or ejet_af or ""),
         "lease_started_at": str(lease_started_at or eksisterende.get("lease_started_at") or now),
+        "fencing_token": int(fencing_token) if fencing_token is not None else ejet_token,
         "bound_at": str(eksisterende.get("bound_at") or now),
         "updated_at": now,
     }

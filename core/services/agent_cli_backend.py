@@ -863,11 +863,30 @@ def run_task_cli(*, agent: dict[str, Any], prompt: str, run_id: str,
         from core.services.agentic_checkpoints import bind_cli_session
         from core.services.cli_stream import stream_process
 
-        # (6/12-2026) Leasen gør bindingen til et KRAV, ikke en skriveadgang.
-        # To processer kan dele et run_id — en genstartet kørsel eller en gammel
-        # proces der ikke nåede at dø — og uden den kunne den ældste overskrive
-        # den nyeste, så et levende run pegede på en død sessions identitet.
-        lease = f"{run_id}#{os.getpid()}#{time.monotonic_ns()}"
+        # (6/12-2026) Bindingen fenc'es af den AUTORITATIVE lease, ikke af en
+        # lokal noegle. Foer stod her ``run_id#pid#monotonic_ns()``: en noegle
+        # ruten selv opfandt, som hverken kendte assignmentet eller det
+        # stigende fencing-token. To systemer afgjorde dermed uafhaengigt hvem
+        # der ejede et run. ``agent_lease_scope`` holder allerede leasen mens
+        # denne blok koerer (agent_runtime_spawn kalder ruteren indeni den), saa
+        # tokenet findes her. Uden et assignment (legacy-rute) findes ingen
+        # autoritativ lease, og foerst DER falder vi tilbage til den lokale.
+        from core.runtime.db_agent_lease import current_lease
+
+        autoritativ = current_lease()
+        fencing_token: int | None = None
+        if autoritativ is not None:
+            fencing_token = int(autoritativ["token"])
+            lease = f"{autoritativ['assignment_id']}#{fencing_token}"
+            if not autoritativ["current"]:
+                # Leasen er tabt: en anden kørsel ejer assignmentet nu. Så må
+                # dette run ikke skrive en binding der peger på dets session.
+                raise CliBackendError(
+                    f"{provider}: leasen for {autoritativ['assignment_id']} er ikke længere "
+                    "gældende — runnet må ikke binde en session"
+                )
+        else:
+            lease = f"{run_id}#{os.getpid()}#{time.monotonic_ns()}"
         lease_started_at = datetime.now(UTC).isoformat()
 
         def _gem_session(fundet: str) -> bool:
@@ -876,6 +895,7 @@ def run_task_cli(*, agent: dict[str, Any], prompt: str, run_id: str,
             return bind_cli_session(
                 run_id, provider=provider, session_id=fundet, root=root,
                 lease=lease, lease_started_at=lease_started_at,
+                fencing_token=fencing_token,
             )
 
         strøm = stream_process(

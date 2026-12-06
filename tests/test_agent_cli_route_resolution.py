@@ -130,7 +130,48 @@ def test_ruten_persisteres_i_udfaldet_ved_succes(isolated_runtime):
 
     route = _outcome(conn, "asg-ok").get("route")
     assert route == {"attempt": 1, "route_source": "explicit",
-                     "provider": "agy-cli", "model": "default"}
+                     "provider": "agy-cli", "model": "default",
+                     "run_id": "", "started": False}
+
+
+def test_started_skelner_valgt_rute_fra_faktisk_startet_forsoeg(isolated_runtime):
+    """Rute-raekken beviser det sidste VALG — ikke at forsoeget blev spawnet.
+
+    Maalt-krav (ekstern review 6/12-2026): et forsoeg kan falde foer start
+    (queued timeout, admission-afvisning, annullering), og saa peger ruten paa en
+    model der aldrig fik et kald. ``started`` skal derfor vaere falsk for et
+    ``queued`` run og sand for et der faktisk gik i gang.
+    """
+    c, conn = _setup(isolated_runtime)
+    _assignment(conn, c, assignment_id="asg-queued", agent_id="agent-q")
+    _route("asg-queued", "agent-q", attempt=1, provider="claude-cli", model="sonnet")
+    nu = "2026-12-06T13:00:00+00:00"
+    conn.execute(
+        "INSERT INTO agent_runs (run_id, agent_id, status, assignment_id, owner_user_id, "
+        "attempt_no, started_at, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?)",
+        ("run-q", "agent-q", "queued", "asg-queued", "owner", 1, "", nu, nu))
+    conn.commit()
+
+    c.commit_terminal_outcome(assignment_id="asg-queued", status="failed",
+                              error_code="AGENT_FAILED", error_phase="model")
+    route = _outcome(conn, "asg-queued")["route"]
+    assert route["started"] is False, "et queued forsoeg startede aldrig — det maa ikke paastaa andet"
+    assert route["run_id"] == "run-q"
+
+    # Samme rute, men forsoeget naaede at starte: nu er det en faktisk koersel.
+    _assignment(conn, c, assignment_id="asg-koert", agent_id="agent-k")
+    _route("asg-koert", "agent-k", attempt=1, provider="claude-cli", model="sonnet")
+    conn.execute(
+        "INSERT INTO agent_runs (run_id, agent_id, status, assignment_id, owner_user_id, "
+        "attempt_no, started_at, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?)",
+        ("run-k", "agent-k", "failed", "asg-koert", "owner", 1, nu, nu, nu))
+    conn.commit()
+
+    c.commit_terminal_outcome(assignment_id="asg-koert", status="failed",
+                              error_code="MODEL_FAILOVER", error_phase="model")
+    route = _outcome(conn, "asg-koert")["route"]
+    assert route["started"] is True
+    assert route["run_id"] == "run-k"
 
 
 def test_ruten_persisteres_i_udfaldet_ved_fejl_og_peger_paa_sidste_forsoeg(isolated_runtime):

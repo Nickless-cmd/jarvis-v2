@@ -66,15 +66,25 @@ def _current_run(latest: dict[str, Any], run_id: str) -> str:
     return str(row["run_id"]) if row else ""
 
 
-def _switch(agent_id: str, latest: dict[str, Any], cand: dict[str, str], why: str, run_id: str = "") -> str:
+def _switch(agent_id: str, latest: dict[str, Any], cand: dict[str, str], why: str, run_id: str = "",
+            chain: str = "") -> str:
     """Failover som NYT synligt runforsoeg (G, spec 7.1): det svigtede forsoeg faar sin egen fejlpost, et nyt
     ``agent_runs``-forsoeg i samme assignment aabnes, og rutebeslutningen + registret opdateres i samme
     transaktion. Intet terminalt udfald, ingen ventekontrakt og ingen vaekning beroeres. Returnerer det nye
-    runs id. Er leasen mistet eller assignmentet afsluttet, rejses ``ContractError`` og INTET skifter."""
+    runs id. Er leasen mistet eller assignmentet afsluttet, rejses ``ContractError`` og INTET skifter.
+
+    6/12-2026: ``why`` er nu DETTE forsoegs egen fejl, og ``chain`` bærer hele kaeden. Maalt paa
+    ``asg-8603a69ecfa4406b``: alle fem forsoeg havde samme ``failure_reason``, der navngav forsøg 1's
+    provider (``freetheai/bbl/gpt-5.5-mini``) — ogsaa de forsoeg der koerte paa chinaapi og gonkarouter.
+    Aarsagen var at ``why`` blev bygget som en akkumuleret kaede og derefter klippet til 300 tegn FRA
+    STARTEN, saa den nyeste fejl altid faldt ud. Fejlposten pegede dermed paa en model forsoeget ikke
+    koerte paa."""
     from core.runtime.db_agent_attempts import begin_failover_attempt
     decision = dict(latest["decision"])
     decision.update({"route_source": cand["route_source"], "provider": cand["provider"],
                      "model": cand["model"], "failover_reason": why[:300]})
+    if chain:
+        decision["failover_chain"] = chain[:1200]
     if "reasoning_effort" in decision:
         # parentens effort arves kun ved samme rute: et failover til en anden model nulstiller den
         from core.services.agent_fork_policy import effort_after_failover
@@ -130,8 +140,13 @@ def call_agent_model(*, agent: dict[str, Any], tools_executed: bool = False, fac
             attempts.append({"provider": p, "model": m, "reason": f"policy:{exc}"[:200]})
             continue
         if idx != start and latest is not None:
-            why = "; ".join(f"{a['provider']}/{a['model']}: {a['reason']}" for a in attempts) or "failover"
-            _switch(agent_id, latest, cand, why, run_id)
+            # `attempts` er akkumuleret gennem hele kaeden. Fejlposten for DET svigtede forsoeg skal
+            # baere SIN egen fejl (den sidste), ikke forsøg 1's — se `_switch`.
+            chain = "; ".join(f"{a['provider']}/{a['model']}: {a['reason']}" for a in attempts)
+            sidste = attempts[-1] if attempts else None
+            why = (f"{sidste['provider']}/{sidste['model']}: {sidste['reason']}"
+                   if sidste else "failover")
+            _switch(agent_id, latest, cand, why, run_id, chain=chain)
             latest, _ = _chain(agent_id)
         kw = dict(execute_kwargs, provider=p, model=m, owner_user_id=owner)
         try:

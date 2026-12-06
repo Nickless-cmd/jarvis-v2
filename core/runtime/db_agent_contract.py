@@ -353,27 +353,44 @@ def accept_assignment(
 
 
 def _last_route(conn: sqlite3.Connection, assignment_id: str) -> dict[str, Any] | None:
-    """Den rute assignmentet faktisk endte paa, laest fra rute-proveniensen.
+    """Den rute assignmentet VALGTE, og om det forsoeg faktisk startede.
 
-    Sidste ``attempt`` er den kandidat der faktisk koerte — eller den sidste der
-    fejlede, naar hele kaeden var opbrugt. Begge besvarer spoergsmaalet "hvorfor
-    koerte den der", og det spoergsmaal kan ``status`` alene ikke besvare.
+    Sidste ``attempt`` i ``agent_route_decisions`` beviser det sidste VALG — ikke at
+    CLI-processen blev spawnet eller at inference blev koert. Et forsoeg kan falde
+    foer start (queued timeout, admission-afvisning, annullering), og saa peger
+    ruten paa en model der aldrig fik et kald. Forskellen bevares derfor som
+    ``started``: sand naar et ``agent_runs``-forsoeg med samme ``attempt_no`` har en
+    ``started_at`` eller en status der kun kan naas efter start.
 
     En manglende tabel er ikke en fejl: ældre databaser har ingen
     ``agent_route_decisions``, og et udfald maa aldrig afvises fordi proveniensen
-    ikke findes.
+    ikke findes. Kun den forventede «no such table» sluges — andre DB-fejl skal
+    kunne ses, ikke skjules bag et tomt svar.
     """
     try:
         row = conn.execute(
-            "SELECT attempt, route_source, provider, model FROM agent_route_decisions "
-            "WHERE assignment_id=? ORDER BY attempt DESC LIMIT 1", (assignment_id,)
+            "SELECT attempt, route_source, provider, model, decision_json "
+            "FROM agent_route_decisions WHERE assignment_id=? ORDER BY attempt DESC LIMIT 1",
+            (assignment_id,)
         ).fetchone()
-    except sqlite3.Error:  # ældre DB uden rute-tabellen: ukendt proveniens er ikke en fejl
+    except sqlite3.OperationalError as exc:      # ældre DB uden rute-tabellen
+        if "no such table" not in str(exc).lower():
+            raise
         return None
     if row is None:
         return None
-    return {"attempt": int(row["attempt"]), "route_source": str(row["route_source"] or ""),
-            "provider": str(row["provider"] or ""), "model": str(row["model"] or "")}
+    attempt = int(row["attempt"])
+    run = conn.execute(
+        "SELECT run_id, status, started_at FROM agent_runs "
+        "WHERE assignment_id=? AND attempt_no=? ORDER BY created_at DESC LIMIT 1",
+        (assignment_id, attempt)).fetchone()
+    started = bool(run) and (
+        bool(str(run["started_at"] or "").strip())
+        or str(run["status"] or "") not in ("queued", "starting")
+    )
+    return {"attempt": attempt, "route_source": str(row["route_source"] or ""),
+            "provider": str(row["provider"] or ""), "model": str(row["model"] or ""),
+            "run_id": str(run["run_id"] or "") if run else "", "started": started}
 
 
 def commit_terminal_outcome(
@@ -809,7 +826,13 @@ def _run_fejlkode(conn: Any, assignment_id: str) -> tuple[str, str]:
         # 21:05:38. Uden denne sortering arvede vi meta-koden og skjulte aarsagen.
         # Begge meta-koder nedprioriteres: `RUN_STALE` skrives af den periodiske
         # fanger og kan lande efter den aegte kode praecis som `RUN_ORPHANED`.
-        "ORDER BY (error_code IN ('RUN_ORPHANED','RUN_STALE')), "
+        # 6/12-2026: `AGENT_FAILED` er TABELLENS gaet (`_ERROR_CODE`), ikke en
+        # observation — og den skrives paa det terminale forsoeg af
+        # `settle_agent_status`. Uden denne nedprioritering vandt gaettet over den
+        # observerede aarsag: maalt paa `asg-8603a69ecfa4406b` bar forsøg 4
+        # `MODEL_FAILOVER` (den faktiske fejl) mens forsøg 5 bar `AGENT_FAILED`, og
+        # den nyeste vandt — saa udfaldet paastod en model-fejl uden at navngive den.
+        "ORDER BY (error_code IN ('RUN_ORPHANED','RUN_STALE','AGENT_FAILED')), "
         "finished_at DESC, attempt_no DESC LIMIT 1",
         (assignment_id,)).fetchone()
     if row is None:

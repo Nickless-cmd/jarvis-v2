@@ -88,7 +88,8 @@ def event_bus(monkeypatch: pytest.MonkeyPatch, tmp_path: Path, request) -> Any:
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 kind TEXT NOT NULL,
                 payload_json TEXT NOT NULL,
-                created_at TEXT NOT NULL
+                created_at TEXT NOT NULL,
+                actor_json TEXT
             )
             """
         )

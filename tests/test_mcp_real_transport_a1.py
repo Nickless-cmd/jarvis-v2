@@ -72,7 +72,8 @@ def _isoleret_mcp(tmp_path, monkeypatch):
     monkeypatch.setattr(ms, "create_chat_session", lambda title="": {"id": "mcp-stub"})
 
     recorder = _EventRecorder()
-    monkeypatch.setattr(ms, "event_bus", recorder)
+    monkeypatch.setattr(ms.event_bus, "publish", recorder.publish)
+    monkeypatch.setattr(ms.event_bus, "recent", recorder.recent)
 
     kaldt: list[str] = []
 

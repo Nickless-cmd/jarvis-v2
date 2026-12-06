@@ -105,7 +105,7 @@ def _to_baser(tmp_path, monkeypatch):
     monkeypatch.setattr(
         se,
         "generate_learning_curriculum",
-        lambda: {
+        lambda **_kw: {
             "candidates": [
                 {"focus": "f", "suggestion": "s", "priority": 0.5, "domain": "testdomaene-x"}
             ]

@@ -87,12 +87,18 @@ def vaekninger(monkeypatch):
     """Fanger de planlagte vækninger i stedet for at vække ham."""
     kaldt: list[dict] = []
 
-    def _falsk(**kw):
-        kaldt.append(dict(kw))
-        return {"status": "ok", "wakeup": {"wakeup_id": f"w{len(kaldt)}"}}
+    def _falsk(*, kilde, sag, tekst, session_id, task_id):
+        kaldt.append({
+            "kilde": kilde,
+            "sag": sag,
+            "prompt": tekst,
+            "session_id": session_id,
+            "task_id": task_id,
+        })
+        return {"status": "queued", "kilde_id": f"w{len(kaldt)}"}
 
-    import core.services.self_wakeup as sw
-    monkeypatch.setattr(sw, "schedule_self_wakeup", _falsk)
+    import core.services.wake_gateway as wg
+    monkeypatch.setattr(wg, "anmod_om_vaekning", _falsk)
     return kaldt
 
 

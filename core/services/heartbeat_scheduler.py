@@ -298,7 +298,7 @@ def start_watchdog() -> None:
         return
     _WATCHDOG_STOP.clear()
     _WATCHDOG_THREAD = threading.Thread(
-        target=_watchdog_loop, name="jarvis-heartbeat-watchdog", daemon=True
+        target=_watchdog_loop, name="heartbeat-watchdog", daemon=True
     )
     _WATCHDOG_THREAD.start()
 

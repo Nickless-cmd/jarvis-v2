@@ -21,8 +21,11 @@ Relateret: [[project_matrix_self_observation]] (The Construct), central_self_sta
 """
 from __future__ import annotations
 
+import logging
 from datetime import UTC, datetime
 from typing import Any
+
+logger = logging.getLogger(__name__)
 
 # Durable KV-nøgler (db_core runtime_state — overlever genstart).
 _SELF_STATE_KEY = "central_self_state"        # spejler central_self_state._STATE_KEY

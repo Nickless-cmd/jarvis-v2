@@ -29,6 +29,7 @@ def test_active_runs_adds_research_snapshot(monkeypatch):
     result = chat.chat_active_runs()
     assert result["sessions"][0] == {
         "session_id": "session-1", "run_id": "visible-1", "status": "working",
+        "kind": "samtale",
         "research_run_id": "research-1", "research_status": "researching",
         "research_tier": "orchestrated",
     }

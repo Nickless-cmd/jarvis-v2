@@ -19,7 +19,15 @@ def _mock_connect(rows):
     mock_conn = MagicMock()
     mock_conn.__enter__ = lambda s: mock_conn
     mock_conn.__exit__ = MagicMock(return_value=False)
-    mock_conn.execute.return_value.fetchall.return_value = rows
+
+    def _execute(sql, _params=()):
+        result = MagicMock()
+        result.fetchall.return_value = (
+            [] if "m.encrypted = 1" in sql else rows
+        )
+        return result
+
+    mock_conn.execute.side_effect = _execute
     return mock_conn
 
 

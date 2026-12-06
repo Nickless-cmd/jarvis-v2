@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import json
 import sqlite3
+from pathlib import Path
 
 from core.eventbus.context import with_actor_context
 
@@ -47,7 +48,7 @@ def test_publish_persisterer_aktoren_i_samme_række(tmp_path, monkeypatch) -> No
     # `EventBus()` tager ingen sti: writer-tråden åbner sin EGEN forbindelse
     # gennem `connect()`, som læser `DB_PATH` fra `db_core`. Stien omdirigeres
     # derfor i stedet — ellers skrev testen til den levende base.
-    monkeypatch.setattr(db_core, "DB_PATH", str(db))
+    monkeypatch.setattr(db_core, "DB_PATH", Path(db))
 
     from core.eventbus import bus as bus_mod
 
@@ -90,7 +91,7 @@ def test_publish_uden_aktor_lader_kolonnen_vaere_null(tmp_path, monkeypatch) -> 
 
     from core.runtime import db_core
 
-    monkeypatch.setattr(db_core, "DB_PATH", str(db))
+    monkeypatch.setattr(db_core, "DB_PATH", Path(db))
 
     from core.eventbus import bus as bus_mod
 

@@ -646,6 +646,8 @@ def test_aegte_bus_kvitterer_accept_og_drop():
     b._publish_seq = 0
     b._write_seq = 0
     b._pending = 0
+    b._dropped_total = 0
+    b._causal_context_errors = 0
     b._writer_queue = _q.Queue(maxsize=1)
 
     seq = b.publish("cognitive_gut.accepted")

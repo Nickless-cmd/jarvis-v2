@@ -12,6 +12,7 @@ The store is redirected to a tmp path so nothing here touches the live
 from __future__ import annotations
 
 import json
+from pathlib import Path
 
 import pytest
 
@@ -679,12 +680,12 @@ def _isoleret_events_db(tmp_path, monkeypatch):
 
     from core.runtime import db_core
 
-    monkeypatch.setattr(db_core, "DB_PATH", str(db))
+    monkeypatch.setattr(db_core, "DB_PATH", Path(db))
 
     from core.eventbus import bus as bus_mod
 
     frisk = bus_mod.EventBus()
-    monkeypatch.setattr(bus_mod, "event_bus", frisk)
+    monkeypatch.setattr(bus_mod.event_bus, "publish", frisk.publish)
     return db, frisk
 
 
@@ -769,11 +770,10 @@ def test_publish_fejl_er_synlig_i_forslagets_historik(butik, mandat, monkeypatch
     """
     from core.eventbus import bus as bus_mod
 
-    class _BraekkendeBus:
-        def publish(self, *a, **k):
-            raise RuntimeError("bus nede")
+    def _braekkende_publish(*_a, **_kw):
+        raise RuntimeError("bus nede")
 
-    monkeypatch.setattr(bus_mod, "event_bus", _BraekkendeBus())
+    monkeypatch.setattr(bus_mod.event_bus, "publish", _braekkende_publish)
 
     svar = nx.submit_proposal(mandat, title="Fejl", prompt="P")
     assert svar["status"] == "ok", "en publish-fejl maa ikke blokere forslaget"

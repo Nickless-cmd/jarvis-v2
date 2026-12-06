@@ -53,7 +53,7 @@ def test_wait_registered_then_child_finishes_writes_exactly_one_system_marked_wa
     assert task == f"agentwake-{ct['contract_id']}"
     assert (rec["status"], rec["session_id"], rec["force_user_id"], rec["kind"],
             rec["wake_kind"], rec["notice_pending"], rec["recovery_limit"]) == (
-        "recovering", SESS, OWNER, "visible", "agent_wait", False, 2)
+        "recovering", SESS, OWNER, "visible", "agent_wait", False, 3)
     assert rec["original_request"].startswith("[SYSTEM — agentvækning, ikke en besked fra brugeren]")
     assert a in rec["original_request"]
     assert w.wait_.get_contract(ct["contract_id"])["wake_task_id"] == task
@@ -153,7 +153,7 @@ def test_dispatcher_starts_the_wake_through_claim_due_recovery(w, monkeypatch):
     from core.services import visible_run_recovery_dispatcher as d
     out = d.recover_due_once(owner="api")
     assert (out["started"], out["run_id"], out["generation"]) == (1, "visible-wake-1", 1)
-    assert (seen["session_id"], seen["force_user_id"], seen["recovery_attempt"]) == (SESS, OWNER, 1)
+    assert (seen["session_id"], seen["force_user_id"], seen["recovery_attempt"]) == (SESS, OWNER, 2)
     assert seen["message"].startswith("[SYSTEM — agentvækning")
     assert d.recover_due_once(owner="api")["started"] == 0  # ét ventepunkt = ét run
 

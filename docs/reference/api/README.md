@@ -1,6 +1,6 @@
 # Codebase API reference
 
-Generated per-package reference for `core/`+`apps/`+`scripts/`. 20472 functions/methods, 55% with docstrings. Undocumented public functions: see [`DOCSTRING_COVERAGE.md`](../DOCSTRING_COVERAGE.md).
+Generated per-package reference for `core/`+`apps/`+`scripts/`. 20478 functions/methods, 55% with docstrings. Undocumented public functions: see [`DOCSTRING_COVERAGE.md`](../DOCSTRING_COVERAGE.md).
 
 **Convention (code ↔ doc):** a module `<pkg>/<mod>.py` is documented on the page for its package (`docs/reference/api/<dotted pkg>[.chunk].md`), section `## \`<pkg>/<mod>.py\``. Each entry links back to the source at `file#Lline`.
 
@@ -64,11 +64,11 @@ Generated per-package reference for `core/`+`apps/`+`scripts/`. 20472 functions/
 - [`core.services.27`](core.services.27.md) — `scheduled_task_runner` … `selfhood_proposal_tracking`
 - [`core.services.28`](core.services.28.md) — `selvmodel` … `side_task_lifecycle`
 - [`core.services.29`](core.services.29.md) — `side_task_tools` … `stream_settlement`
-- [`core.services.30`](core.services.30.md) — `streaming_capability` … `tool_catalog`
-- [`core.services.31`](core.services.31.md) — `tool_chip_payload` … `user_emotional_resonance`
-- [`core.services.32`](core.services.32.md) — `user_hensyn` … `visible_model_ollama`
-- [`core.services.33`](core.services.33.md) — `visible_model_prompt` … `visible_synthesis_stream`
-- [`core.services.34`](core.services.34.md) — `visible_terminal_policy` … `world_model_signal_tracking`
+- [`core.services.30`](core.services.30.md) — `streaming_capability` … `tool_calling_evidence`
+- [`core.services.31`](core.services.31.md) — `tool_catalog` … `user_contradiction_tracker`
+- [`core.services.32`](core.services.32.md) — `user_emotional_resonance` … `visible_model_observe`
+- [`core.services.33`](core.services.33.md) — `visible_model_ollama` … `visible_svar_dublet_taeller`
+- [`core.services.34`](core.services.34.md) — `visible_synthesis_stream` … `world_model_signal_tracking`
 - [`core.services.decision_triggers`](core.services.decision_triggers.md)
 - [`core.services.nexus_events`](core.services.nexus_events.md)
 - [`core.services.prompt_sections.01`](core.services.prompt_sections.01.md) — `__init__` … `transcript_sections`

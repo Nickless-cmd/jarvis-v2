@@ -524,6 +524,7 @@ def _bogfoer_vaerktoejskald(agent: dict, run_id: str, tc: dict, tool_out: str) -
     fn = (tc.get("function") or {}) if isinstance(tc, dict) else {}
     try:
         from core.runtime.db import create_agent_tool_call
+        from core.services.tool_call_outcome import classify
         create_agent_tool_call(
             tool_call_id=tc_id or f"tc-{uuid4().hex}",
             run_id=str(run_id or agent.get("_run_id") or ""),
@@ -531,7 +532,11 @@ def _bogfoer_vaerktoejskald(agent: dict, run_id: str, tc: dict, tool_out: str) -
             tool_name=str(fn.get("name") or tc.get("name") or ""),
             arguments_json=str(fn.get("arguments") or "{}")[:4000],
             result_preview=str(tool_out)[:400],
-            status="ok",
+            # Udfaldet læses af resultatet, ikke hardcodet. Før 6/12-2026 stod
+            # der ``status="ok"`` uanset hvad værktøjet svarede — et fejlet
+            # kald blev bogført som et der virkede, og et kald uden brugbart
+            # svar som observeret succes.
+            status=classify(tool_out),
             finished_at=datetime.now(UTC).isoformat(),
         )
     except Exception:

@@ -657,9 +657,15 @@ def _bogfoer_cli_vaerktoejskald(
         tc_id = str(kall.get("id") or "")
         if not tc_id:
             continue
-        svar = resultat_for.get(tc_id) or {}
+        # ``None`` = der kom INTET resultat tilbage for dette kald. Det er ikke
+        # det samme som et resultat uden fejl: et kald der aldrig fik svar er
+        # ``unknown``, ikke ``ok``. Før 6/12-2026 blev begge dele skrevet som
+        # ``ok``, fordi ``{}.get("is_error")`` er falsy — manglende evidens så
+        # ud som observeret succes.
+        svar = resultat_for.get(tc_id)
         try:
             from core.runtime.db import create_agent_tool_call
+            from core.services.tool_call_outcome import classify
 
             create_agent_tool_call(
                 tool_call_id=tc_id,
@@ -669,8 +675,11 @@ def _bogfoer_cli_vaerktoejskald(
                 arguments_json=json.dumps(
                     kall.get("input") or {}, ensure_ascii=False
                 )[:4000],
-                result_preview=str(svar.get("preview") or "")[:400],
-                status="error" if svar.get("is_error") else "ok",
+                result_preview=str((svar or {}).get("preview") or "")[:400],
+                status=classify(
+                    (svar or {}).get("preview"),
+                    is_error=None if svar is None else (svar or {}).get("is_error"),
+                ),
                 finished_at=datetime.now(UTC).isoformat(),
             )
             skrevet += 1

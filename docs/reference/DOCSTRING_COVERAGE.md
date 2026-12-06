@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 11282/20472 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 11288/20478 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -28,7 +28,7 @@ Generated from source. 11282/20472 functions/methods documented (55%). The list 
 | `core.memory` | 55 | 142 | 38% |
 | `core.plugins` | 6 | 9 | 66% |
 | `core.runtime` | 955 | 1687 | 56% |
-| `core.services` | 7598 | 13942 | 54% |
+| `core.services` | 7604 | 13948 | 54% |
 | `core.services.decision_triggers` | 3 | 6 | 50% |
 | `core.services.nexus_events` | 43 | 88 | 48% |
 | `core.services.prompt_sections` | 156 | 241 | 64% |
@@ -814,12 +814,12 @@ Generated from source. 11282/20472 functions/methods documented (55%). The list 
 - `core/services/agent_runtime_spawn.py` :: `send_peer_message` (L1201)
 - `core/services/agent_runtime_spawn.py` :: `spawn_agent_task` (L137)
 - `core/services/agent_runtime_spawn.py` :: `suspend_agent` (L1647)
-- `core/services/agent_runtime_surfaces.py` :: `build_agent_detail_surface` (L99)
-- `core/services/agent_runtime_surfaces.py` :: `build_agent_runtime_surface` (L30)
-- `core/services/agent_runtime_surfaces.py` :: `build_council_detail_surface` (L143)
-- `core/services/agent_runtime_surfaces.py` :: `build_council_surface` (L106)
-- `core/services/agent_runtime_surfaces.py` :: `enrich_agent_surface` (L62)
-- `core/services/agent_runtime_surfaces.py` :: `enrich_council_surface` (L130)
+- `core/services/agent_runtime_surfaces.py` :: `build_agent_detail_surface` (L105)
+- `core/services/agent_runtime_surfaces.py` :: `build_agent_runtime_surface` (L31)
+- `core/services/agent_runtime_surfaces.py` :: `build_council_detail_surface` (L149)
+- `core/services/agent_runtime_surfaces.py` :: `build_council_surface` (L112)
+- `core/services/agent_runtime_surfaces.py` :: `enrich_agent_surface` (L63)
+- `core/services/agent_runtime_surfaces.py` :: `enrich_council_surface` (L136)
 - `core/services/agent_sandbox.py` :: `bwrap_path` (L58)
 - `core/services/agent_sandbox.py` :: `pids_limit_disabled` (L136)
 - `core/services/agent_sandbox.py` :: `python_prefixes` (L65)

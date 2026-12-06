@@ -390,29 +390,35 @@ _Kvote for de to dispatch-CLI'er — målt, aldrig gættet._
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| function | `_now_iso` | `()` | — | [src](../../../core/services/dispatch_quota.py#L80) |
-| function | `_epoch_iso` | `(value)` | — | [src](../../../core/services/dispatch_quota.py#L84) |
-| class | `QuotaReading` | `` | Én måling. `ok=False` betyder «jeg ved det ikke», ikke «nul brugt». | [src](../../../core/services/dispatch_quota.py#L91) |
-| method | `QuotaReading.get` | `(self, key, default=…)` | — | [src](../../../core/services/dispatch_quota.py#L107) |
-| function | `reset_cache` | `()` | Til tests og til når et token er skiftet og cachen lyver. | [src](../../../core/services/dispatch_quota.py#L114) |
-| function | `_cached` | `(backend, loader)` | — | [src](../../../core/services/dispatch_quota.py#L119) |
-| function | `_claude_token` | `()` | Token + hvor det kom fra. Miljøet vinder; env-filen er fallback. | [src](../../../core/services/dispatch_quota.py#L139) |
-| function | `_claude_credentials_token` | `()` | Claude Codes egen credentials-fil — den kilde CLI'en selv bruger. | [src](../../../core/services/dispatch_quota.py#L165) |
-| function | `_load_claude_quota` | `()` | — | [src](../../../core/services/dispatch_quota.py#L198) |
-| function | `claude_quota` | `()` | 5-timers og ugentlig kvote for Claude. Cachet i 60 s. | [src](../../../core/services/dispatch_quota.py#L287) |
-| function | `_codex_usage_limit_reset` | `(tail)` | Epoch for «try again at …» naar den seneste rollout doede paa usage limit. | [src](../../../core/services/dispatch_quota.py#L304) |
-| function | `_recent_rollouts` | `(limit=…)` | De `limit` nyeste rollout-filer, nyeste foerst. | [src](../../../core/services/dispatch_quota.py#L337) |
-| function | `_rate_limits_in` | `(tail)` | — | [src](../../../core/services/dispatch_quota.py#L352) |
-| function | `_tail_text` | `(path, limit=…)` | Rollout-filer kan være store; rate_limits står i den nyeste hale. | [src](../../../core/services/dispatch_quota.py#L366) |
-| function | `_find_key` | `(node, key)` | Event-strukturen er pakket ind; vi leder efter nøglen, ikke efter en sti. | [src](../../../core/services/dispatch_quota.py#L375) |
-| function | `_load_codex_quota` | `()` | — | [src](../../../core/services/dispatch_quota.py#L393) |
-| function | `codex_quota` | `()` | 5-timers (300 min) og ugentlig (10080 min) kvote for Codex. | [src](../../../core/services/dispatch_quota.py#L495) |
-| function | `agy_quota` | `()` | Antigravity CLI'ens kvote, læst fra ``agy usage`` (se ``dispatch_quota_agy``). | [src](../../../core/services/dispatch_quota.py#L500) |
-| function | `_reading_for` | `(backend)` | — | [src](../../../core/services/dispatch_quota.py#L507) |
-| function | `_windows` | `(reading)` | (label, pct, resets_at) for BEGGE vinduer — det korteste først. | [src](../../../core/services/dispatch_quota.py#L517) |
-| function | `_format_windows` | `(windows, *, peak_label, peak_pct, peak_reset)` | Én linje der nævner begge vinduer, med det højeste som det bærende. | [src](../../../core/services/dispatch_quota.py#L548) |
-| function | `quota_preflight` | `(backend)` | Skal denne dispatch startes? Svar FØR worktreet oprettes. | [src](../../../core/services/dispatch_quota.py#L565) |
-| function | `quota_advisory` | `(backend)` | Kvoten til VISNING ved en bestilling — uanset om den blokerer. | [src](../../../core/services/dispatch_quota.py#L651) |
+| function | `_now_iso` | `()` | — | [src](../../../core/services/dispatch_quota.py#L81) |
+| function | `_epoch_iso` | `(value)` | — | [src](../../../core/services/dispatch_quota.py#L85) |
+| class | `QuotaReading` | `` | Én måling. `ok=False` betyder «jeg ved det ikke», ikke «nul brugt». | [src](../../../core/services/dispatch_quota.py#L92) |
+| method | `QuotaReading.get` | `(self, key, default=…)` | — | [src](../../../core/services/dispatch_quota.py#L108) |
+| function | `_fingerprint` | `(token)` | Kort, stabil identitet for et token — aldrig selve værdien. | [src](../../../core/services/dispatch_quota.py#L124) |
+| function | `_mark_dead` | `(token)` | — | [src](../../../core/services/dispatch_quota.py#L129) |
+| function | `_is_dead` | `(token)` | — | [src](../../../core/services/dispatch_quota.py#L134) |
+| function | `reset_cache` | `()` | Til tests og til når et token er skiftet og cachen lyver. | [src](../../../core/services/dispatch_quota.py#L144) |
+| function | `_cached` | `(backend, loader)` | — | [src](../../../core/services/dispatch_quota.py#L150) |
+| function | `_claude_env_file_token` | `()` | Token fra env-filen, hvis den findes. Tom streng = ingen kilde der. | [src](../../../core/services/dispatch_quota.py#L170) |
+| function | `_claude_token_sources` | `()` | Alle kilder der findes, i den rækkefølge de skal prøves. | [src](../../../core/services/dispatch_quota.py#L188) |
+| function | `_claude_token` | `()` | Første kilde der ikke er MÅLT død. Lokalt gyldige kilder først. | [src](../../../core/services/dispatch_quota.py#L211) |
+| function | `_claude_credentials_token` | `()` | Claude Codes egen credentials-fil — den kilde CLI'en selv bruger. | [src](../../../core/services/dispatch_quota.py#L243) |
+| function | `_probe_claude_usage` | `(token)` | Ét kald mod usage-endpointet. Returnerer (status, detail, data). | [src](../../../core/services/dispatch_quota.py#L276) |
+| function | `_load_claude_quota` | `()` | Kvote for Claude, målt med første LEVENDE token. | [src](../../../core/services/dispatch_quota.py#L325) |
+| function | `claude_quota` | `()` | 5-timers og ugentlig kvote for Claude. Cachet i 60 s. | [src](../../../core/services/dispatch_quota.py#L381) |
+| function | `_codex_usage_limit_reset` | `(tail)` | Epoch for «try again at …» naar den seneste rollout doede paa usage limit. | [src](../../../core/services/dispatch_quota.py#L398) |
+| function | `_recent_rollouts` | `(limit=…)` | De `limit` nyeste rollout-filer, nyeste foerst. | [src](../../../core/services/dispatch_quota.py#L431) |
+| function | `_rate_limits_in` | `(tail)` | — | [src](../../../core/services/dispatch_quota.py#L446) |
+| function | `_tail_text` | `(path, limit=…)` | Rollout-filer kan være store; rate_limits står i den nyeste hale. | [src](../../../core/services/dispatch_quota.py#L460) |
+| function | `_find_key` | `(node, key)` | Event-strukturen er pakket ind; vi leder efter nøglen, ikke efter en sti. | [src](../../../core/services/dispatch_quota.py#L469) |
+| function | `_load_codex_quota` | `()` | — | [src](../../../core/services/dispatch_quota.py#L487) |
+| function | `codex_quota` | `()` | 5-timers (300 min) og ugentlig (10080 min) kvote for Codex. | [src](../../../core/services/dispatch_quota.py#L589) |
+| function | `agy_quota` | `()` | Antigravity CLI'ens kvote, læst fra ``agy usage`` (se ``dispatch_quota_agy``). | [src](../../../core/services/dispatch_quota.py#L594) |
+| function | `_reading_for` | `(backend)` | — | [src](../../../core/services/dispatch_quota.py#L601) |
+| function | `_windows` | `(reading)` | (label, pct, resets_at) for BEGGE vinduer — det korteste først. | [src](../../../core/services/dispatch_quota.py#L611) |
+| function | `_format_windows` | `(windows, *, peak_label, peak_pct, peak_reset)` | Én linje der nævner begge vinduer, med det højeste som det bærende. | [src](../../../core/services/dispatch_quota.py#L642) |
+| function | `quota_preflight` | `(backend)` | Skal denne dispatch startes? Svar FØR worktreet oprettes. | [src](../../../core/services/dispatch_quota.py#L659) |
+| function | `quota_advisory` | `(backend)` | Kvoten til VISNING ved en bestilling — uanset om den blokerer. | [src](../../../core/services/dispatch_quota.py#L745) |
 
 ## `core/services/dispatch_quota_agy.py`
 _Kvote for Antigravity CLI (``agy``) — læst fra CLI'ens egen ``agy usage``._

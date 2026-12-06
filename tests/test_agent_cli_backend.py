@@ -134,14 +134,36 @@ def test_spawn_env_baerer_det_levende_claude_token(monkeypatch):
     assert env["CLAUDE_CODE_OAUTH_TOKEN"] == "sk-ant-oat01-live"
 
 
-def test_spawn_env_overskriver_ikke_miljoeets_token(monkeypatch):
-    """Miljøet vinder: et token der allerede er sat må ikke erstattes af filens."""
+def test_spawn_env_foelger_kaeden_ikke_miljoeet_blindt(monkeypatch):
+    """Kæden afgør, ikke det arvede miljø.
+
+    MÅLT 6/12-2026: miljøets token var udløbet (401), env-filen revoked (401)
+    og `~/.claude/.credentials.json` levende (200). Fordi spawn'en returnerede
+    det arvede miljø så snart variablen fandtes, fik `claude -p` et dødt token
+    selv om et levende lå lige ved siden af. Et token i miljøet er en KANDIDAT,
+    ikke en afgørelse — `_claude_token()` har målt hvilken der lever.
+    """
     import core.services.agent_cli_backend as b
     import core.services.dispatch_quota as q
 
-    monkeypatch.setenv("CLAUDE_CODE_OAUTH_TOKEN", "sk-ant-oat01-fra-miljoe")
-    monkeypatch.setattr(q, "_claude_token", lambda: ("sk-ant-oat01-fra-fil", "env_file"))
-    assert b._claude_spawn_env("claude-cli")["CLAUDE_CODE_OAUTH_TOKEN"] == "sk-ant-oat01-fra-miljoe"
+    monkeypatch.setenv("CLAUDE_CODE_OAUTH_TOKEN", "sk-ant-oat01-doedt-i-miljoe")
+    monkeypatch.setattr(q, "_claude_token", lambda: ("sk-ant-oat01-levende", "credentials_file"))
+    assert b._claude_spawn_env("claude-cli")["CLAUDE_CODE_OAUTH_TOKEN"] == "sk-ant-oat01-levende"
+
+
+def test_spawn_env_fjerner_et_doedt_miljoeetoken_naar_ingen_kilde_lever(monkeypatch):
+    """Uden en levende kilde må spawn'en ikke sende det arvede token videre.
+
+    En manglende variabel lader CLI'en falde tilbage til sin egen credentials-
+    fil, som kan være fornyet siden målingen. Et dødt token gør det modsatte:
+    det tvinger 401 uanset hvad filen indeholder.
+    """
+    import core.services.agent_cli_backend as b
+    import core.services.dispatch_quota as q
+
+    monkeypatch.setenv("CLAUDE_CODE_OAUTH_TOKEN", "sk-ant-oat01-doedt")
+    monkeypatch.setattr(q, "_claude_token", lambda: ("", "ingen levende Claude-token"))
+    assert "CLAUDE_CODE_OAUTH_TOKEN" not in b._claude_spawn_env("claude-cli")
 
 
 def test_codex_spawn_env_roerer_ikke_claude_tokenet(monkeypatch):

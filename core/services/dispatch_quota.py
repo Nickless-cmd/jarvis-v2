@@ -37,6 +37,7 @@ der aldrig kaldes er teater. Derfor: bloker på viden, fortsæt på uvidenhed.
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import re
@@ -110,10 +111,40 @@ class QuotaReading:
 
 _CACHE: dict[str, tuple[float, QuotaReading]] = {}
 
+# Kilder der er MÅLT døde (HTTP 401 fra usage-endpointet). Fingerprint -> tid.
+#
+# Uden denne faldt kæden tilbage til den samme døde kilde ved næste kald:
+# prioriteringen er statisk, mens gyldigheden er flygtig. MÅLT 6/12-2026:
+# miljøets token var udløbet (401), env-filen revoked (401), credentials-filen
+# levende (200) — og den gamle kæde returnerede miljøet straks uden at spørge.
+_DEAD_TOKENS: dict[str, float] = {}
+DEAD_TOKEN_TTL_SECONDS = 1800.0
+
+
+def _fingerprint(token: str) -> str:
+    """Kort, stabil identitet for et token — aldrig selve værdien."""
+    return hashlib.sha256(token.encode("utf-8")).hexdigest()[:16]
+
+
+def _mark_dead(token: str) -> None:
+    if token:
+        _DEAD_TOKENS[_fingerprint(token)] = time.monotonic()
+
+
+def _is_dead(token: str) -> bool:
+    stamp = _DEAD_TOKENS.get(_fingerprint(token))
+    if stamp is None:
+        return False
+    if (time.monotonic() - stamp) >= DEAD_TOKEN_TTL_SECONDS:
+        _DEAD_TOKENS.pop(_fingerprint(token), None)
+        return False
+    return True
+
 
 def reset_cache() -> None:
     """Til tests og til når et token er skiftet og cachen lyver."""
     _CACHE.clear()
+    _DEAD_TOKENS.clear()
 
 
 def _cached(backend: str, loader: Callable[[], QuotaReading]) -> QuotaReading:
@@ -136,21 +167,13 @@ def _cached(backend: str, loader: Callable[[], QuotaReading]) -> QuotaReading:
 
 # ── Claude ──────────────────────────────────────────────────────────────────
 
-def _claude_token() -> tuple[str, str]:
-    """Token + hvor det kom fra. Miljøet vinder; env-filen er fallback.
-
-    Roterer med CheifOnes Claude Desktop-session, så det må aldrig antages
-    evigt. Kilden returneres, så en død fallback kan måles i stedet for at
-    blive formodet.
-    """
-    token = (os.environ.get("CLAUDE_CODE_OAUTH_TOKEN") or "").strip()
-    if token:
-        return token, "env"
+def _claude_env_file_token() -> str:
+    """Token fra env-filen, hvis den findes. Tom streng = ingen kilde der."""
     path = Path(os.path.expanduser(_CLAUDE_ENV_FILE))
     try:
         text = path.read_text(encoding="utf-8")
     except OSError:  # env-filen er valgfri — naeste kilde kan baere tokenet
-        text = ""
+        return ""
     for line in text.splitlines():
         line = line.strip()
         if line.startswith("export "):
@@ -158,8 +181,63 @@ def _claude_token() -> tuple[str, str]:
         if line.startswith("CLAUDE_CODE_OAUTH_TOKEN="):
             value = line.split("=", 1)[1].strip().strip('"').strip("'")
             if value:
-                return value, "env_file"
-    return _claude_credentials_token()
+                return value
+    return ""
+
+
+def _claude_token_sources() -> list[tuple[str, str]]:
+    """Alle kilder der findes, i den rækkefølge de skal prøves.
+
+    Rækkefølgen er ikke en statisk prioritering. Credentials-filen kommer
+    først når den er LOKALT gyldig, fordi den er den eneste kilde vi kan
+    afvise uden et netværkskald (``expiresAt``). Miljøet og env-filen har
+    ingen lokal udløbsmetadata — de kan kun bedømmes ved at prøve dem, så
+    de kommer bagefter. En kilde der er MÅLT død springes over uanset hvor
+    den står; det er ``_DEAD_TOKENS`` der afgør, ikke placeringen.
+    """
+    sources: list[tuple[str, str]] = []
+    credential, _note = _claude_credentials_token()
+    if credential:
+        sources.append((credential, "credentials_file"))
+    env_token = (os.environ.get("CLAUDE_CODE_OAUTH_TOKEN") or "").strip()
+    if env_token:
+        sources.append((env_token, "env"))
+    file_token = _claude_env_file_token()
+    if file_token:
+        sources.append((file_token, "env_file"))
+    return sources
+
+
+def _claude_token() -> tuple[str, str]:
+    """Første kilde der ikke er MÅLT død. Lokalt gyldige kilder først.
+
+    Roterer med CheifOnes Claude Desktop-session, så det må aldrig antages
+    evigt. Kilden returneres, så en død kandidat kan måles i stedet for at
+    blive formodet.
+
+    MÅLT 6/12-2026 — den gamle kæde (miljø -> env-fil -> credentials) svarede
+    forkert på alle tre kilder: miljøet var udløbet, env-filen revoked,
+    credentials-filen levende. Fordi den returnerede miljøet STRAKS og uden
+    validering, blev den levende kilde aldrig spurgt. En statisk prioritering
+    af en flygtig ressource peger altid på det der virkede sidst nogen kiggede.
+    """
+    grunde: list[str] = []
+    for token, source in _claude_token_sources():
+        if _is_dead(token):
+            grunde.append(f"{source}: målt død (HTTP 401)")
+            continue
+        return token, source
+    # Ingen brugbar kilde. Navngiv hvad der blev prøvet, så en død kæde kan
+    # diagnosticeres uden at nogen skal gætte hvilken kilde der svigtede.
+    credential_token, credential_note = _claude_credentials_token()
+    if not credential_token and credential_note:
+        grunde.append(credential_note)
+    if grunde:
+        return "", "ingen levende Claude-token — " + "; ".join(grunde)
+    return "", (
+        "CLAUDE_CODE_OAUTH_TOKEN mangler i miljøet, i "
+        f"{_CLAUDE_ENV_FILE} og i {_CLAUDE_CREDENTIALS_FILE}"
+    )
 
 
 def _claude_credentials_token() -> tuple[str, str]:
@@ -195,14 +273,14 @@ def _claude_credentials_token() -> tuple[str, str]:
     return value, "credentials_file"
 
 
-def _load_claude_quota() -> QuotaReading:
-    token, source = _claude_token()
-    if not token:
-        return QuotaReading(
-            ok=False, backend="claude", error=source,
-            hard_block="udløbet" in source,
-        )
+def _probe_claude_usage(token: str) -> tuple[str, str, dict[str, Any] | None]:
+    """Ét kald mod usage-endpointet. Returnerer (status, detail, data).
 
+    ``status``: ``ok`` · ``dead`` (HTTP 401 — tokenet er afvist, det ER viden)
+    · ``scope`` (403 fordi tokenet mangler ``user:profile``; det kan stadig
+    kalde inference, så det må aldrig blive et dødt token) · ``error`` (alt
+    andet — vi ved det ikke, og uvidenhed må ikke ligne et brugt kvote).
+    """
     request = urllib.request.Request(_CLAUDE_USAGE_URL, headers={
         "Authorization": f"Bearer {token}",
         "anthropic-beta": _CLAUDE_BETA,
@@ -225,63 +303,79 @@ def _load_claude_quota() -> QuotaReading:
         # preflighten en backend der virker. Beskeden skal navngive det der
         # mangler, saa den ikke bliver jagtet som et netvaerksproblem.
         if "oauth_scope_insufficient" in detail or "required_scopes" in detail:
-            return QuotaReading(
-                ok=False, backend="claude",
-                error=(
-                    "tokenet mangler scopet user:profile "
-                    "(et `claude setup-token` har kun inference — kald virker)"
-                ),
-            )
+            return "scope", (
+                "tokenet mangler scopet user:profile "
+                "(et `claude setup-token` har kun inference — kald virker)"
+            ), None
         if e.code == 401:
-            # Afvist token. Det ER viden, ikke uvidenhed: `claude -p` vil
-            # fejle med samme token, saa preflighten skal blokere og spare
-            # worktreet. Uden hard_block her blev et doedt token meldt som
-            # «kunne ikke måles» og sluppet igennem.
-            return QuotaReading(
-                ok=False, backend="claude", hard_block=True,
-                error=(
-                    "tokenet blev afvist (HTTP 401) — forny "
-                    f"CLAUDE_CODE_OAUTH_TOKEN i {_CLAUDE_ENV_FILE}: {detail.strip()}"
-                ),
-            )
-        return QuotaReading(
-            ok=False, backend="claude",
-            error=f"HTTP {e.code} fra kvote-endpointet: {detail.strip()}",
-        )
+            return "dead", detail.strip(), None
+        return "error", f"HTTP {e.code} fra kvote-endpointet: {detail.strip()}", None
     except Exception as e:  # netvaerksfejl maa ikke blive et falsk «kvoten er brugt»
-        return QuotaReading(
-            ok=False, backend="claude",
-            error=f"kvote-endpointet kunne ikke nås ({type(e).__name__}: {e})",
-        )
+        return "error", f"kvote-endpointet kunne ikke nås ({type(e).__name__}: {e})", None
 
     try:
         data = json.loads(body)
     except ValueError as e:  # endpointet kan svare HTML ved proxy-fejl
-        return QuotaReading(
-            ok=False, backend="claude",
-            error=f"svaret fra kvote-endpointet var ikke JSON: {e}",
-        )
+        return "error", f"svaret fra kvote-endpointet var ikke JSON: {e}", None
     if not isinstance(data, dict):
-        return QuotaReading(ok=False, backend="claude", error="svaret var ikke et objekt")
+        return "error", "svaret var ikke et objekt", None
+    return "ok", "", data
 
-    five = data.get("five_hour") or {}
-    week = data.get("seven_day") or {}
-    if not five and not week:
+
+def _load_claude_quota() -> QuotaReading:
+    """Kvote for Claude, målt med første LEVENDE token.
+
+    Et 401 markerer kilden som målt død og den næste kilde prøves i SAMME
+    kald. Det er den del der gør kæden selvhelbredende: uden den ville et
+    dødt token i miljøet blokere preflighten hver gang, også når en levende
+    credentials-fil lå lige ved siden af (målt 6/12-2026).
+    """
+    proevet: set[str] = set()
+    sidste_401 = ""
+    while True:
+        token, source = _claude_token()
+        if not token:
+            return QuotaReading(
+                ok=False, backend="claude", error=source,
+                hard_block="målt død" in source or "udløbet" in source,
+            )
+        fp = _fingerprint(token)
+        if fp in proevet:
+            return QuotaReading(
+                ok=False, backend="claude", hard_block=True,
+                error=sidste_401 or "alle Claude-token-kilder blev afvist (HTTP 401)",
+            )
+        proevet.add(fp)
+
+        status, detail, data = _probe_claude_usage(token)
+        if status == "dead":
+            _mark_dead(token)
+            sidste_401 = (
+                f"tokenet fra {source} blev afvist (HTTP 401) — forny "
+                f"CLAUDE_CODE_OAUTH_TOKEN i {_CLAUDE_ENV_FILE}: {detail}"
+            )
+            continue
+        if status in ("scope", "error"):
+            return QuotaReading(ok=False, backend="claude", error=detail)
+
+        five = data.get("five_hour") or {}
+        week = data.get("seven_day") or {}
+        if not five and not week:
+            return QuotaReading(
+                ok=False, backend="claude",
+                error="svaret havde hverken five_hour eller seven_day",
+            )
+
+        values = {
+            "five_hour_pct": float(five.get("utilization") or 0.0),
+            "five_hour_resets_at": str(five.get("resets_at") or ""),
+            "seven_day_pct": float(week.get("utilization") or 0.0),
+            "seven_day_resets_at": str(week.get("resets_at") or ""),
+            "token_source": source,
+        }
         return QuotaReading(
-            ok=False, backend="claude",
-            error="svaret havde hverken five_hour eller seven_day",
+            ok=True, backend="claude", values=values, observed_at=_now_iso(),
         )
-
-    values = {
-        "five_hour_pct": float(five.get("utilization") or 0.0),
-        "five_hour_resets_at": str(five.get("resets_at") or ""),
-        "seven_day_pct": float(week.get("utilization") or 0.0),
-        "seven_day_resets_at": str(week.get("resets_at") or ""),
-        "token_source": source,
-    }
-    return QuotaReading(
-        ok=True, backend="claude", values=values, observed_at=_now_iso(),
-    )
 
 
 def claude_quota() -> QuotaReading:

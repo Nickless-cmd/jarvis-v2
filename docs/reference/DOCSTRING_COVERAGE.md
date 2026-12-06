@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 11276/20465 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 11281/20471 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -28,7 +28,7 @@ Generated from source. 11276/20465 functions/methods documented (55%). The list 
 | `core.memory` | 55 | 142 | 38% |
 | `core.plugins` | 6 | 9 | 66% |
 | `core.runtime` | 955 | 1687 | 56% |
-| `core.services` | 7592 | 13935 | 54% |
+| `core.services` | 7597 | 13941 | 54% |
 | `core.services.decision_triggers` | 3 | 6 | 50% |
 | `core.services.nexus_events` | 43 | 88 | 48% |
 | `core.services.prompt_sections` | 156 | 241 | 64% |
@@ -1262,7 +1262,7 @@ Generated from source. 11276/20465 functions/methods documented (55%). The list 
 - `core/services/diary_synthesis_signal_tracking.py` :: `build_diary_synthesis_signal_surface` (L58)
 - `core/services/diary_synthesis_signal_tracking.py` :: `refresh_diary_synthesis_signal_statuses` (L54)
 - `core/services/diary_synthesis_signal_tracking.py` :: `track_diary_synthesis_signals_for_visible_turn` (L20)
-- `core/services/dispatch_quota.py` :: `QuotaReading.get` (L107)
+- `core/services/dispatch_quota.py` :: `QuotaReading.get` (L108)
 - `core/services/dispatch_quota_agy.py` :: `load_agy_quota` (L81)
 - `core/services/docs_drift_watchdog.py` :: `check_docs_drift` (L49)
 - `core/services/docs_drift_watchdog.py` :: `read_report` (L19)

@@ -150,13 +150,22 @@ def _claude_spawn_env(provider: str) -> dict[str, str]:
     opslag drev fra hinanden, og den ene pegede paa en udloebet fil.
     """
     env = os.environ.copy()
-    if provider != "claude-cli" or env.get("CLAUDE_CODE_OAUTH_TOKEN"):
+    if provider != "claude-cli":
         return env
     from core.services.dispatch_quota import _claude_token
 
     token, _source = _claude_token()
     if token:
+        # Overskriv ALTID det arvede miljø. MAALT 6/12-2026: miljøets token var
+        # udløbet (401) mens credentials-filen var levende (200). Den gamle
+        # ``if env.get(...): return env`` lod miljøet vinde uden at spørge
+        # kæden, så ``claude -p`` fik et dødt token selv om et levende fandtes.
         env["CLAUDE_CODE_OAUTH_TOKEN"] = token
+    else:
+        # Ingen levende kilde: fjern det arvede token i stedet for at sende
+        # et målt dødt token videre. En tom værdi lader CLI'en falde tilbage
+        # til sin egen credentials-fil, hvis den er blevet fornyet.
+        env.pop("CLAUDE_CODE_OAUTH_TOKEN", None)
     return env
 
 

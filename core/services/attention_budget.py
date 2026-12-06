@@ -144,18 +144,30 @@ BUDGET_HEARTBEAT = AttentionBudget(
 
 # V2 enlarges only the selector envelope needed by the stable mode contract.
 # The legacy constants remain byte/behavior compatible behind the kill switch.
+# Lofterne er hævet efter MÅLTE størrelser (6/12-2026), ikke efter et skøn.
+# Chat-orienteringen er vokset bevidst — `CHAT_MODE_HOW_I_TALK` alene er
+# 24.497 tegn og blev redigeret i fem commits i december — så V2-loftet på
+# 14.500/19.000 klippede 20.603/15.577 tegn af hver tur. Det var ikke kosmetik:
+# trimmen skærer ved sidste newline, så det der forsvandt var HALEN af
+# flade-reglerne (»4. Fladerne — formen følger tanken«) plus
+# `_scope_stable_blocks()`. Samme fejlklasse som capability_truth ved 900:
+# en `must_include`-sektion der lover mere end budgettet holder.
+#
+# Målt: chat er 31.423 tegn (fuld) og 29.904 (compact); code er ~2.400.
+# Headroomet er det samme som før (3.000 fuld / 1.500 compact), så de øvrige
+# sektioner ikke bliver fattigere af ændringen.
 BUDGET_VISIBLE_COMPACT_V2 = replace(
     BUDGET_VISIBLE_COMPACT,
-    total_char_target=16000,
+    total_char_target=34000,
     mode_orientation=SectionBudget(
-        max_chars=14500, max_items=40, must_include=True, priority=0,
+        max_chars=32500, max_items=40, must_include=True, priority=0,
     ),
 )
 BUDGET_VISIBLE_FULL_V2 = replace(
     BUDGET_VISIBLE_FULL,
-    total_char_target=22000,
+    total_char_target=34500,
     mode_orientation=SectionBudget(
-        max_chars=19000, max_items=60, must_include=True, priority=0,
+        max_chars=32500, max_items=60, must_include=True, priority=0,
     ),
 )
 

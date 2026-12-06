@@ -361,7 +361,15 @@ def test_attention_trace_from_budget_selection_has_real_char_counts() -> None:
 
     summary = trace.summary()
     assert summary["total_chars_used"] == 150
-    assert summary["char_utilization"] > 0
+    # Kvotienten maa maales mod DENNE budgets target — ikke som »> 0«.
+    # 150 tegn mod et target paa 34.500 runder til 0,00, saa »> 0« laaste i
+    # virkeligheden et lille target: det var netop det loft der klippede
+    # chat-orienteringen midt i flade-reglerne (6/12-2026). Formlen er det
+    # testen skal holde, ikke at tallet er stort.
+    from core.services.attention_budget import get_attention_budget
+
+    budget = get_attention_budget("visible_full")
+    assert summary["char_utilization"] == round(150 / budget.total_char_target, 2)
 
 
 # ---------------------------------------------------------------------------

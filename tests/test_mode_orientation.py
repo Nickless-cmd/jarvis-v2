@@ -157,15 +157,38 @@ def test_ingen_levende_tal_i_sektionen():
 
 
 @pytest.mark.parametrize("scope", ["chat", "code", ""])
-def test_sektionen_er_ikke_tom_og_under_loftet(scope):
+def test_sektionen_er_ikke_tom(scope):
+    assert 100 < len(_section(scope))
+
+
+@pytest.mark.parametrize("scope", ["chat", "code", ""])
+@pytest.mark.parametrize("profil", ["visible_full", "visible_compact"])
+def test_budgettet_slipper_hele_sektionen_igennem(scope, profil):
+    """Den ægte grænse er budgettet — ikke et tal skrevet i testen.
+
+    Frem til 6/12-2026 stod der et haandholdt loft her (20.000, senere 34.000).
+    Det maalte det forkerte: den faktiske prompt bliver klippet af
+    `select_sections_under_budget`, saa en sektion paa 31.423 tegn kunde bestaa
+    testen mens budgettet sendte 15.846 — 15.577 tegn forsvandt, midt i
+    flade-reglerne. Et haandholdt tal kan ikke se det, fordi det ikke er den
+    graense der bliver haandhaevet.
+
+    Denne test kalder den ÆGTE vaelger og kraever at teksten kommer ud igen
+    ubeskaaret. Haever nogen sektionen uden at haeve budgettet, fejler den her
+    med det praecise antal tabte tegn.
+    """
     text = _section(scope)
-    # Loftet er pr. scope, ikke ét fælles tal (maalt 6/12-2026). Chat-sektionen
-    # er vokset bevidst: `CHAT_MODE_HOW_I_TALK` er alene 24.497 tegn og er
-    # redigeret i fem commits i december (22.132 -> 24.497), uden gentaget
-    # indhold. Et fælles loft paa 20.000 fældede derfor en sektion der er
-    # praecis saa stor den skal vaere. Code-sektionen er ~2.400 tegn.
-    upper = {"chat": 34000, "code": 20000}.get(scope, 900)
-    assert 100 < len(text) < upper, f"scope={scope!r} gav {len(text)} tegn"
+    budget = get_attention_budget(profil)
+    selected, _trace = select_sections_under_budget(
+        budget=budget, sections={"mode_orientation": text},
+    )
+    sendt = selected.get("mode_orientation") or ""
+    assert sendt == text, (
+        f"{profil} klippede {len(text) - len(sendt)} af {len(text)} tegn "
+        f"(scope={scope!r}). Loftet er {budget.mode_orientation.max_chars} tegn. "
+        "Hæv budgettet i `attention_budget` — en must_include-sektion der "
+        "klippes midt i lover mere end prompten holder."
+    )
 
 
 def test_warmeren_bygger_samme_orientering_som_live():

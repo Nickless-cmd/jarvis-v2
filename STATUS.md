@@ -1,3 +1,13 @@
+## 2026-12-07 — P0 remediation (side-221dcf57a9): Phase 2 wired and restart booked, phases 3–6 not started, NOT YET in drift
+
+**Measured before the fix: 0 of 1,437,000 `costs` rows carried `attempt_id`**, newest row 15:29 — before the 16:27 commit. The contract existed; no producer used it. Same failure shape as `request_id`.
+
+**Wired at three points, all with real data:** `bogfoer_ollama_kald_status` sets the identity around its `record_cost` with `lane` as producer (covers all seven daemon call sites in one place); the cheap lane's two entries got a thin wrapper using `daemon`/`task_kind` from their own signatures. 11 passed in the identity tests, 128 across affected surfaces; negative control fails four of six with `'' == 'cheap_lane'` and files were restored with identical md5. Commit `7da8d1c39`, pushed, local = remote.
+
+**Restart booked with `defer_until_idle`** (pid `2045108`, run `visible-633345157fe2430bb6b641b98bbbdadb`) — it waits for my own run and any other session to end, and aborts rather than killing a turn. Services ran `92e79722d` from 16:11:04.
+
+**Known limits:** the effect is not observable until the restart completes — the code is in git, not running. No backfill of historical rows; an empty identity is honest, a guessed one is not. Phases 3–6 (per-producer lifecycle, unified job policy, economic enforcement, integrated acceptance) are untouched. The full suite has not been re-run at the final SHA.
+
 ## 2026-12-07 — P0 remediation (side-221dcf57a9): Phase 2 gate met in code, phases 4–6 not started, NOT deployed
 
 **Phase 2 gate — the attribution hole had two measured causes, neither of them "no run".** (1) `run_autonomy_context` is a ContextVar and a ContextVar is not inherited by a new thread — measured `'visible-abc123'` in the main thread vs `''` in a child. The identity was lost, not absent. (2) `reconcile_expired_runs` opens `BEGIN IMMEDIATE`; against a held write lock sqlite raises `OperationalError: database is locked` — reproduced in isolation, and now logged with message + traceback instead of only the exception type.

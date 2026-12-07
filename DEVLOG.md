@@ -1,3 +1,17 @@
+## 2026-12-07 — P0 remediation (side-221dcf57a9): producers wired, restart deferred until idle
+
+**The contract existed; nobody used it.** `inference_identity.py` landed this morning, but no producer set the identity — the same failure shape as `request_id`: a field that looks right and is never given a value. Measured before the fix: **0 of 1,437,000 `costs` rows carry `attempt_id`**, and the newest row is 15:29, before the 16:27 commit. The code had never run.
+
+**Three wirings, all with real data.** `bogfoer_ollama_kald_status` now sets the identity around its `record_cost` with **`lane` as producer** — that single point covers all seven daemon call sites (`brain_daemon`, `memory_consolidation`, `session_titling`, `delivery_judge`, `meta_cognition`, `prompt_relevance`, `personality_vector`) because lane *is* the producer's name. The cheap lane's two entries got a thin wrapper: `daemon` is the producer, `task_kind` the purpose, both already in the signature. A wrapper was chosen over re-indenting 260 lines: same effect, far less risk.
+
+**A bug in my own module, found by the test:** `note_provider_request_id` set the value but fell out of the `try` block without returning it — the docstring promised "returns the set value" while the happy path gave `None`.
+
+**Evidence:** 11 passed in the two identity test files, 128 across the affected surfaces. The decisive measurement is the negative control: with the wiring removed, four of six fail with `'' == 'cheap_lane'`; files restored with identical md5. `spawn()` copies context in the parent thread — the first version copied in the child, which the test caught.
+
+**Schema snapshot moved, deliberately.** `verify-sqlite-schema` rejected the commit: `costs` has four new columns and the lazy migration ran at the 16:11 restart. The difference was measured *before* writing the snapshot — exactly the four columns, nothing else across 372 tables.
+
+**Deferred restart booked:** `defer_until_idle=true`, pid `2045108`, run `visible-633345157fe2430bb6b641b98bbbdadb`. Services ran `92e79722d` from 16:11:04; HEAD is `7da8d1c39` (16:27:44). The effect is observable only after the restart — until then the code is loaded into git, not running.
+
 ## 2026-12-07 — P0 remediation (side-221dcf57a9): Phase 2 gate — inference identity survives thread boundaries
 
 **The "run-less" conclusion was wrong, and it was measurable.** `costs.run_id` is empty in 27,522 `cheap`, 13,091 `cheap-balanced` and 650 `daemon` rows. I had called those calls "run-less by nature". Measured directly instead: a ContextVar set in the main thread reads `'visible-abc123'`, and the SAME variable reads `''` in a child thread. `threading.Thread` starts with an empty context. The identity was not "never established" — it was lost at the thread boundary.

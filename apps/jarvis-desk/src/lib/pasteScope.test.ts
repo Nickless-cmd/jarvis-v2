@@ -1,5 +1,6 @@
 import 'fake-indexeddb/auto'
 import { beforeEach, describe, expect, it } from 'vitest'
+import { createLocalPasteStore, SYNCED_RETENTION_MS } from './localPasteStore'
 import { getLocalPasteStore, pastePersistAllowed, pasteScopeFor, purgeLocalPastes, resetPasteStores } from './pasteScope'
 
 beforeEach(() => resetPasteStores())
@@ -47,5 +48,33 @@ describe('registret', () => {
     expect(await getLocalPasteStore('s|u1', true).list()).toEqual([])
     expect(await getLocalPasteStore('s|u2', true).list()).toEqual([])
     expect(getLocalPasteStore('s|u1', true)).not.toBe(a)
+  })
+})
+
+describe('oprydning kobles på første brug', () => {
+  const DAG = 86_400_000
+
+  it('en gammel BEKRÆFTET paste ryddes når lageret tages i brug — en ubekræftet gør aldrig', async () => {
+    const scope = 's|ryd'
+    const fortid = Date.now() - 40 * DAG
+    const gammel = createLocalPasteStore({ scope, persist: true, now: () => fortid })
+    const bekraeftet = (await gammel.put('a\n'.repeat(30))).paste
+    await gammel.markSyncing(bekraeftet.localId)
+    await gammel.markSynced(bekraeftet.localId, { serverId: 'x', reference: 'r' })
+    const ubekraeftet = (await gammel.put('b\n'.repeat(30))).paste // lige så gammel, men aldrig uploadet
+
+    resetPasteStores()
+    const frisk = getLocalPasteStore(scope, true) // første brug → oprydning
+    await new Promise((r) => setTimeout(r, 50))
+    expect(SYNCED_RETENTION_MS).toBeLessThan(40 * DAG)
+    expect(await frisk.get(bekraeftet.localId)).toBeNull()
+    expect((await frisk.get(ubekraeftet.localId))?.text).toBe('b\n'.repeat(30))
+  })
+
+  it('hukommelses-lageret (medlem) kører ingen oprydning mod IndexedDB', async () => {
+    resetPasteStores()
+    const m = getLocalPasteStore('s|medlem', false)
+    await new Promise((r) => setTimeout(r, 20))
+    expect(m.mode()).toBe('memory')
   })
 })

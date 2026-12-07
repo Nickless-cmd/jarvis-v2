@@ -1,3 +1,4 @@
+import 'fake-indexeddb/auto'
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import type { ReactNode } from 'react'
 import { act, renderHook, waitFor } from '@testing-library/react'
@@ -8,6 +9,7 @@ import { reportUnauthorized } from '../lib/authEvents'
 import { whoami } from '../lib/api'
 import { StreamError } from '../lib/streamClient'
 import { draftKeyFor } from '../lib/composerPrefs'
+import { getLocalPasteStore } from '../lib/pasteScope'
 
 vi.mock('../lib/api', () => ({
   whoami: vi.fn().mockResolvedValue({ user_id: 'u1', display_name: 'Bjørn', role: 'owner' }),
@@ -138,5 +140,33 @@ describe('SettingsContext', () => {
     } finally {
       vi.unstubAllGlobals()
     }
+  })
+
+  describe('lokalt paste-indhold og log ud', () => {
+    const wrapper = ({ children }: { children: ReactNode }) => (
+      <SettingsProvider initialConfig={{ apiBaseUrl: 'http://t', authToken: 'tok' }}>{children}</SettingsProvider>
+    )
+
+    it('log ud (token ryddes) rydder det varige paste-lager for ALLE konti', async () => {
+      const a = getLocalPasteStore('http://t|u1', true)
+      const b = getLocalPasteStore('http://t|u2', true)
+      await a.put('x\n'.repeat(30))
+      await b.put('y\n'.repeat(30))
+      const { result } = renderHook(() => useSettings(), { wrapper })
+      await act(async () => { await result.current.update({ authToken: null }) })
+      await waitFor(async () => {
+        expect(await getLocalPasteStore('http://t|u1', true).list()).toEqual([])
+        expect(await getLocalPasteStore('http://t|u2', true).list()).toEqual([])
+      })
+    })
+
+    it('en almindelig indstillingsændring rører ikke paste-lageret', async () => {
+      const a = getLocalPasteStore('http://t|u1', true)
+      await a.put('x\n'.repeat(30))
+      const { result } = renderHook(() => useSettings(), { wrapper })
+      await act(async () => { await result.current.update({ defaultModel: 'anden-model' }) })
+      await new Promise((r) => setTimeout(r, 50))
+      expect(await getLocalPasteStore('http://t|u1', true).list()).toHaveLength(1)
+    })
   })
 })

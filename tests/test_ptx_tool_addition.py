@@ -42,3 +42,12 @@ def test_hit_share_formulas():
     assert hit_share_messages({"cache_read_input_tokens": 90, "cache_creation_input_tokens": 0, "input_tokens": 10}) == 0.9
     assert hit_share_messages({}) == 0.0
     assert hit_share_chat({"prompt_tokens": 100, "prompt_cache_hit_tokens": 60}) == 0.6
+
+
+def test_v2_conversation_after_the_tools_is_long_and_unique_per_session():
+    """v1 was blind to tools-before-history invalidation because only ~35 tokens followed the tool definitions."""
+    from scripts.ptx_research.tool_addition_probe import history_filler
+    b = build_chat_request("D", "n1", 3, ["ready", "again"])
+    conv = sum(len(m["content"]) for m in b["messages"] if m["role"] != "system")
+    assert conv > 80_000
+    assert history_filler("a") != history_filler("b")

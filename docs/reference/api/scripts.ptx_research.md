@@ -195,16 +195,18 @@ _tool_addition / cache probe — see docs/research/programmatic-tool-execution/t
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| function | `system_text` | `(nonce)` | — | [src](../../../scripts/ptx_research/tool_addition_probe.py#L33) |
-| function | `chat_tools` | `(with_probe)` | — | [src](../../../scripts/ptx_research/tool_addition_probe.py#L37) |
-| function | `msg_tools` | `(with_probe, deferred=…)` | — | [src](../../../scripts/ptx_research/tool_addition_probe.py#L42) |
-| function | `build_messages_request` | `(cond, nonce, step, answers)` | Messages-route body for step 1..3. `answers` are the model's earlier replies (for history). | [src](../../../scripts/ptx_research/tool_addition_probe.py#L51) |
-| function | `build_chat_request` | `(cond, nonce, step, answers)` | — | [src](../../../scripts/ptx_research/tool_addition_probe.py#L66) |
-| function | `_post` | `(url, body, headers)` | — | [src](../../../scripts/ptx_research/tool_addition_probe.py#L76) |
-| function | `hit_share_messages` | `(usage)` | — | [src](../../../scripts/ptx_research/tool_addition_probe.py#L85) |
-| function | `hit_share_chat` | `(usage)` | — | [src](../../../scripts/ptx_research/tool_addition_probe.py#L91) |
-| function | `session` | `(key, cond, guard)` | — | [src](../../../scripts/ptx_research/tool_addition_probe.py#L96) |
-| function | `main` | `()` | — | [src](../../../scripts/ptx_research/tool_addition_probe.py#L129) |
+| function | `history_filler` | `(nonce)` | Deterministic, session-unique filler (~25-30 k tokens) that sits in the conversation, after system and tools. | [src](../../../scripts/ptx_research/tool_addition_probe.py#L34) |
+| function | `turn` | `(i, nonce)` | — | [src](../../../scripts/ptx_research/tool_addition_probe.py#L39) |
+| function | `system_text` | `(nonce)` | — | [src](../../../scripts/ptx_research/tool_addition_probe.py#L43) |
+| function | `chat_tools` | `(with_probe)` | — | [src](../../../scripts/ptx_research/tool_addition_probe.py#L47) |
+| function | `msg_tools` | `(with_probe, deferred=…)` | — | [src](../../../scripts/ptx_research/tool_addition_probe.py#L52) |
+| function | `build_messages_request` | `(cond, nonce, step, answers)` | Messages-route body for step 1..3. `answers` are the model's earlier replies (for history). | [src](../../../scripts/ptx_research/tool_addition_probe.py#L61) |
+| function | `build_chat_request` | `(cond, nonce, step, answers)` | — | [src](../../../scripts/ptx_research/tool_addition_probe.py#L76) |
+| function | `_post` | `(url, body, headers)` | — | [src](../../../scripts/ptx_research/tool_addition_probe.py#L86) |
+| function | `hit_share_messages` | `(usage)` | — | [src](../../../scripts/ptx_research/tool_addition_probe.py#L95) |
+| function | `hit_share_chat` | `(usage)` | — | [src](../../../scripts/ptx_research/tool_addition_probe.py#L101) |
+| function | `session` | `(key, cond, guard)` | — | [src](../../../scripts/ptx_research/tool_addition_probe.py#L106) |
+| function | `main` | `()` | — | [src](../../../scripts/ptx_research/tool_addition_probe.py#L139) |
 
 ## `scripts/ptx_research/waves.py`
 _Barrier-group eligibility for bash: how much would read-only bash change parallelism?_

@@ -28,6 +28,16 @@ CODEWORD = "KESTREL-88"
 PROBE = {"name": "probe_tool", "description": "Returns the project's code word.", "parameters": {"type": "object", "properties": {}}}
 TURNS = ["Reply with the single word: ready.", "Reply with the single word: again.",
          "Use the probe tool to get the code word and tell me what it is."]
+HISTORY_LINES = 2400   # v2: a long first user turn, i.e. conversation AFTER the tool definitions (v1 had ~35 tokens of it)
+
+
+def history_filler(nonce: str) -> str:
+    """Deterministic, session-unique filler (~25-30 k tokens) that sits in the conversation, after system and tools."""
+    return "\n".join(f"log {nonce} line {i}: value={(i * 7919 + 13) % 100003} status=ok shard={i % 17}" for i in range(HISTORY_LINES))
+
+
+def turn(i: int, nonce: str) -> str:
+    return (history_filler(nonce) + "\n\n" + TURNS[0]) if i == 0 else TURNS[i]
 
 
 def system_text(nonce: str) -> str:
@@ -52,7 +62,7 @@ def build_messages_request(cond: str, nonce: str, step: int, answers: list[str])
     """Messages-route body for step 1..3. `answers` are the model's earlier replies (for history)."""
     msgs: list[dict[str, Any]] = []
     for i in range(step):
-        msgs.append({"role": "user", "content": TURNS[i]})
+        msgs.append({"role": "user", "content": turn(i, nonce)})
         if i < step - 1:
             msgs.append({"role": "assistant", "content": answers[i]})
     if cond == "A" and step == 3:
@@ -66,7 +76,7 @@ def build_messages_request(cond: str, nonce: str, step: int, answers: list[str])
 def build_chat_request(cond: str, nonce: str, step: int, answers: list[str]) -> dict[str, Any]:
     msgs: list[dict[str, Any]] = [{"role": "system", "content": system_text(nonce)}]
     for i in range(step):
-        msgs.append({"role": "user", "content": TURNS[i]})
+        msgs.append({"role": "user", "content": turn(i, nonce)})
         if i < step - 1:
             msgs.append({"role": "assistant", "content": answers[i]})
     return {"model": "deepseek-flash", "messages": msgs, "stream": False, "thinking": {"type": "disabled"},
@@ -150,7 +160,7 @@ def main() -> int:
     except BudgetExceeded as exc:
         print("ABORTED:", exc)
     OUT.mkdir(parents=True, exist_ok=True)
-    path = OUT / "tool_addition.jsonl"
+    path = OUT / "tool_addition_v2.jsonl"
     path.write_text("\n".join(json.dumps(r, ensure_ascii=False) for r in rows) + "\n", encoding="utf-8")
     print(f"tool_addition: {len(rows)} sessions -> {path} spend_est={guard.spent:.4f}")
     return 0

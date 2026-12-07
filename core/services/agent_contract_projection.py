@@ -195,7 +195,11 @@ def _routes(owner: str) -> dict[str, dict[str, Any]]:
     rows = _all("SELECT assignment_id, attempt, route_source, provider, model, "
                 "CASE WHEN json_valid(decision_json) THEN json_extract(decision_json, '$.quota') "
                 "ELSE '{}' END AS quota FROM agent_route_decisions "
-                "WHERE owner_user_id = ? ORDER BY attempt", [owner])
+                # Afviste dispatches (route_source='refused') har en unik
+                # `refused-<hex>`-nøgle uden assignment og slås aldrig op her; uden
+                # filteret vokser denne læsning med hvert afslag, ubegrænset
+                # (review 7/12-2026, R12).
+                "WHERE owner_user_id = ? AND route_source != 'refused' ORDER BY attempt", [owner])
     return {r["assignment_id"]: r for r in rows}        # seneste forsoeg vinder (sorteret stigende)
 
 

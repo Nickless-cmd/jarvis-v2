@@ -351,8 +351,8 @@ _Varig rute-proveniens for agenter (agent-contract-v1 D, spec 7.1)._
 | function | `attempts_for_assignment` | `(assignment_id)` | — | [src](../../../core/runtime/db_agent_route.py#L83) |
 | function | `latest_for_agent` | `(agent_id)` | Det SENESTE forsoeg for agentens senest oprettede assignment (None for en legacy-agent). | [src](../../../core/runtime/db_agent_route.py#L89) |
 | function | `record_refusal` | `(*, owner_user_id, code, detail, stage, reasons=…, agent_id=…, requested_model=…, model_required=…, role=…, context_mode=…, parent_agent_id=…, parent_run_id=…, route=…, extra=…, conn=…)` | Gem en afvist dispatch-/aktiveringsbeslutning i ``agent_route_decisions`` uden et assignment. | [src](../../../core/runtime/db_agent_route.py#L98) |
-| function | `get_decision` | `(decision_id)` | Slaa én rutebeslutning (accepteret eller afvist) op paa ``decision_id``. | [src](../../../core/runtime/db_agent_route.py#L161) |
-| function | `recent_refusals` | `(*, owner_user_id=…, agent_id=…, code=…, limit=…)` | Seneste afviste dispatch-/aktiveringsbeslutninger, nyeste foerst. | [src](../../../core/runtime/db_agent_route.py#L169) |
+| function | `get_decision` | `(decision_id)` | Slaa én rutebeslutning (accepteret eller afvist) op paa ``decision_id``. | [src](../../../core/runtime/db_agent_route.py#L165) |
+| function | `recent_refusals` | `(*, owner_user_id=…, agent_id=…, code=…, limit=…)` | Seneste afviste dispatch-/aktiveringsbeslutninger, nyeste foerst. | [src](../../../core/runtime/db_agent_route.py#L173) |
 
 ## `core/runtime/db_agent_runtime.py`
 _Persistence for Jarvis' agent + council runtime cluster._

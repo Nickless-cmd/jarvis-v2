@@ -30,7 +30,7 @@ _CHAT_FLERE_KALD = (
 )
 _CHAT_FLERE_KALD_KOMPAKT = (
     "- Flere værktøjer til ét svar → kald dem alle i samme runde, medmindre det ene skal "
-    "bruge det andets svar (sig i så fald hvorfor du sekventerer)."
+    "bruge det andets svar (sig i så fald hvorfor du sekventerer). Ingen øvre grænse."
 )
 
 

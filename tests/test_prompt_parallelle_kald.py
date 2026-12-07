@@ -100,3 +100,9 @@ def test_chat_reglen_har_intet_loft():
     t = _orientering("chat")
     afsnit = t[t.index("Flere kald i samme runde"):].split("\n")[0]
     assert "ingen øvre grænse" in afsnit
+
+
+def test_chat_kompakt_form_har_ogsaa_intet_loft():
+    t = _orientering("chat", compact=True)
+    afsnit = t[t.index("Flere værktøjer til ét svar"):].split("\n")[0]
+    assert "Ingen øvre grænse" in afsnit

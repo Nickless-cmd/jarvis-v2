@@ -502,6 +502,7 @@ def _daemon_llm_call_impl(
     if text and not bool(result.get("cost_recorded")):
         try:
             from core.costing.ledger import record_cost
+            from core.services.inference_identity import attempt as _ident_attempt
             from core.services.run_autonomy_context import current_run_id
 
             # MÅLT 7/12-2026: 632 daemon-rækker over en uge havde ALLE tomt
@@ -509,19 +510,31 @@ def _daemon_llm_call_impl(
             # gjorde lanen umulig at henføre til en kørsel — og var grunden
             # til at rækkerne blev læst som dubletter. `current_run_id()`
             # kaster aldrig og giver "" uden for en kørsel.
-            record_cost(
-                lane="daemon",
-                provider=provider or "unknown",
-                model=model,
-                input_tokens=int(result.get("input_tokens") or 0)
-                or _estimer_tokens(prompt),
-                output_tokens=int(result.get("output_tokens") or 0)
-                or _estimer_tokens(text),
-                cost_usd=float(result.get("cost_usd") or 0.0),
-                cache_hit_tokens=int(result.get("cache_hit_tokens") or 0),
-                cache_miss_tokens=int(result.get("cache_miss_tokens") or 0),
-                run_id=str(current_run_id() or ""),
-            )
+            #
+            # MÅLT 7/12-2026 (fase 3): 3 af 3 daemon-rækker efter genstarten
+            # havde også tom attempt_id og producer — denne vej skrev kun
+            # run_id og gik dermed uden om identitets-kontrakten. Et
+            # daemon-kald får sin EGEN identitet: det er ikke en kørsel og
+            # skal ikke have et kunstigt run-id, men det skal kunne spores
+            # til den daemon der kaldte. `daemon_name` er navnet der allerede
+            # bruges i cache-nøgler og output-log, ikke en etiket jeg påsætter.
+            with _ident_attempt(
+                str(daemon_name or "").strip() or "daemon",
+                "daemon_call",
+            ):
+                record_cost(
+                    lane="daemon",
+                    provider=provider or "unknown",
+                    model=model,
+                    input_tokens=int(result.get("input_tokens") or 0)
+                    or _estimer_tokens(prompt),
+                    output_tokens=int(result.get("output_tokens") or 0)
+                    or _estimer_tokens(text),
+                    cost_usd=float(result.get("cost_usd") or 0.0),
+                    cache_hit_tokens=int(result.get("cache_hit_tokens") or 0),
+                    cache_miss_tokens=int(result.get("cache_miss_tokens") or 0),
+                    run_id=str(current_run_id() or ""),
+                )
         except Exception:  # regnskab må aldrig vælte et daemon-kald; en manglende række er billigere end et tabt svar
             pass
 

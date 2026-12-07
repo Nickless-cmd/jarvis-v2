@@ -66,6 +66,10 @@ def db(tmp_path, monkeypatch):
                 user_id TEXT NOT NULL DEFAULT '',
                 run_id TEXT NOT NULL DEFAULT '',
                 request_id TEXT NOT NULL DEFAULT '',
+                attempt_id TEXT NOT NULL DEFAULT '',
+                producer TEXT NOT NULL DEFAULT '',
+                purpose TEXT NOT NULL DEFAULT '',
+                provider_request_id TEXT NOT NULL DEFAULT '',
                 created_at TEXT NOT NULL
             )
             """

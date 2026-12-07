@@ -74,3 +74,40 @@ Pre-registered comparisons: rule at round 1 **+1 → no effect detected**; rule 
 What *is* valid: at round 1 without a named list, only 3–4 of 9 responses order two or more of the status tools — the rule makes no detectable difference (4/9 vs 3/9) but is associated with more calls overall (3.0 vs 2.2, mostly unrelated `bash`/`central_query`; n = 9, not a pre-registered claim).
 **Side observation (not a controlled comparison):** `nexus_post` was ordered in 4 of 18 round-1 runs (22 %) and in 1 of 36 round-8 runs, against 10 of 15 code-surface runs in S3 under the old rule 17 — a hint that the softened rule fires much less, on different prompts and surfaces.
 **To make the position question answerable:** an implicit request that stays anchored to the repository after the chain ("…then tell me whether the *repository* is safe to deploy"), with call **arguments stored** so batching inside a `bash` script is counted. ≈ $0.28 at n = 9; not run.
+
+## 6. Repository-anchored variant (v3) — the first design that is informative at round 8
+
+Pre-registration `round-position-repo-prereg.md` (committed `02a6edb01` before the run). Request anchored to the repository (R1 "…whether the repository is safe to deploy", R2 "…where the repository stands", R3 "…what needs my attention in the repository"),
+call arguments stored, **repository-state sources** = {status, log, diff} counted whether ordered as a tool or inside a shell script. n = 9 per cell, 54 requests, spend ≈ $0.28. **Research total ≈ $4.1 of the $5 hard stop (all-miss upper-bound price; real billing is lower)**; ≈ $0.9 left.
+
+| Cell | batched (≥ 2 sources) | no source at all | mean sources | mean calls | via tools / shell / both | extra calls |
+|---|---|---|---|---|---|---|
+| P1-rule | **9/9 — ceiling** | 0 | 2.78 | **4.00** | 5 / 2 / 2 | `git_branch` 3, `nexus_post` 3, `list_side_tasks` 2, `inbox` 2, `find_files` 2 |
+| P1-norule | **8/9 — ceiling** | 0 | 1.89 | 2.44 | 7 / 0 / 2 | `git_branch` 2, `nexus_post` 1 |
+| P8seq-rule | 5/9 | 3 | 1.33 | 1.78 | 4 / 4 / 1 | `find_files` 1 |
+| P8seq-norule | 2/9 | 2 | 1.00 | 1.67 | 3 / 2 / 3 | `suggest_next_task` 1 |
+| P8seq-note | 5/9 | 2 | 1.44 | 2.11 | 0 / 3 / 5 | `suggest_next_task` 1 |
+| P8par-rule | 7/9 | 2 | 1.56 | 1.67 | 4 / 2 / 1 | `suggest_next_task` 1 |
+
+Per phrasing (all cells): R1 6/18, R2 17/18, R3 13/18 — the wording matters a lot, which is why each cell mixes all three. No error and no malformed call in 54 requests.
+
+**Pre-registered comparisons** (claim = ≥ 3 of 9; cells at ≥ 8/9 or ≤ 1/9 are flagged and their comparisons not claimed). Fisher exact two-sided p added by me afterwards as a sanity check, not part of the pre-registration:
+
+| Comparison | counts | pre-registered verdict | p |
+|---|---|---|---|
+| rule at round 1 | 9/9 vs 8/9 | no claim (both ceiling) | 1.00 |
+| **rule at round 8** | **5/9 vs 2/9** | **EFFECT — exactly at the threshold, neither cell flagged** | **0.34** |
+| position, round 1 vs 8 | 9/9 vs 5/9 | no claim (P1-rule at ceiling) | 0.08 |
+| inertia (parallel vs sequential history) | 7/9 vs 5/9 | no effect detected | 0.62 |
+| runtime note at round 8 | 5/9 vs 5/9 | no effect detected | 1.00 |
+
+**Reading — what holds and how strongly.**
+* **The rule is associated with more batching late in a turn** (5/9 vs 2/9 at round 8), and with a **broader** first response at round 1 (4.0 vs 2.4 calls, 2.8 vs 1.9 sources; but also more extras: `nexus_post` 3, `git_branch` 3, `list_side_tasks`/`inbox` 2 each).
+  The pre-registered threshold is met, but with n = 9 the exact test gives p = 0.34: **this is a hint consistent with the rule doing something, not evidence.** Round 1 cannot confirm it (both cells at the ceiling).
+* **Calls do fall from round 1 to round 8 on the same request** (9/9 → 5/9 with the rule; 8/9 → 2/9 without) — descriptive only (the round-1 cells are flagged, p = 0.08 for the first pair).
+  Several round-8 misses are the model first inspecting the notes it just read (`ls /notes`) and only then checking the repository: a **task-context** effect, not the rule failing.
+* **Pattern inertia is not supported** (7/9 after parallel history vs 5/9 after sequential: below threshold, p = 0.62). **A runtime note at round 8 changes nothing** (5/9 vs 5/9).
+* **Batching inside a shell script is real:** at round 8 the status checks come via a shell script in 2–5 of 9 responses per cell (alone or together with tools). Counting only tool names would have under-reported batching — v2 could not see it.
+* **Not shown:** why production rounds fall from ≈ 1.98 to ≈ 1.28; this probe is prefilled, three phrasings, one task family, orientation + base prompt only. It makes the *rule* and *task context* the leading candidates and rules out two others (inertia, reminder).
+
+**Open:** the P1 cells need a harder variant to separate the rule at round 1; the 0.34 needs more runs (≈ n = 30 per cell would be ≈ $0.9 — beyond the remaining budget); the 4.0 vs 2.4 calls with the rule includes unrelated calls (`nexus_post`) — breadth, not necessarily better batching.

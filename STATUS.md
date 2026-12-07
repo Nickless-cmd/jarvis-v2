@@ -1,3 +1,8 @@
+## 2026-12-07 — Research PTX: repository-anchored round-position probe done; research spend ≈ $4.1 of $5 (≈ $0.9 left)
+
+- **Result:** at round 8 the batching rule is associated with more batching (5/9 vs 2/9; pre-registered threshold met, Fisher p = 0.34 → weak); pattern inertia and a runtime note show no effect. Why production calls/round fall through a turn is **not** established; task context (re-inspecting what was just read) is a visible contributor.
+- **Recommendation:** stop paid research here unless the owner wants n ≈ 30 per cell (≈ $0.9, would exhaust the budget).
+
 ## 2026-12-07 — Research PTX: implicit round-position probe inconclusive at round 8 (floor); research spend ≈ $3.8 of $5
 
 - **Valid:** at round 1 the batching rule shows no detectable effect on implicit requests (4/9 vs 3/9). **Not answered:** why calls/round fall through a turn — round-8 cells all at 0/9 because the preceding task re-anchored the request.

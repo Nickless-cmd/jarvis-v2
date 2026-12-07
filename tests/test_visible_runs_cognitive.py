@@ -120,3 +120,54 @@ def test_async_cognitive_update_preserves_session_for_cadence(monkeypatch):
     )
 
     assert captured["session_id"] == "session-real"
+
+
+def test_cognitive_kaeden_koerer_kun_en_gang_pr_run(monkeypatch):
+    """Et run maa ikke betale for den tunge cognitive-kaede to gange.
+
+    ``set_last_visible_run_outcome`` kaldes fra ni terminale stier, og et
+    autonomt run kan ramme mere end én. Maalt 7/12-2026 i ``costs``: 1639
+    personality_vector-kald fordelt paa kun 13 run-id'er — op til fire kald pr.
+    run med sekunders mellemrum, $8,01 paa en uge. Signalet er per-run, saa
+    den anden koersel er ren spild.
+    """
+    import threading
+
+    from core.services import visible_runs
+
+    kald: list[dict] = []
+
+    class _InlineThread:
+        def __init__(self, *, target, **_kwargs):
+            self._target = target
+
+        def start(self):
+            self._target()
+
+    monkeypatch.setattr(threading, "Thread", _InlineThread)
+    monkeypatch.setattr(
+        visible_runs,
+        "_run_visible_cadence_updates",
+        lambda **values: kald.append(values),
+        raising=False,
+    )
+    monkeypatch.setattr(visible_runs, "_COGNITIVE_SEEN", {}, raising=False)
+
+    def _kald(run_id: str) -> None:
+        visible_runs._update_cognitive_systems_async(
+            run_id=run_id,
+            session_id="session-real",
+            model="visible-model",
+            user_message="Inspect the model runtime",
+            assistant_response="Inspected.",
+            outcome_status="completed",
+        )
+
+    _kald("run-samme")
+    _kald("run-samme")
+    _kald("run-samme")
+    assert len(kald) == 1, f"kaeden koerte {len(kald)} gange for samme run"
+
+    # Et ANDET run skal stadig behandles — vagten maa ikke blive en bremse.
+    _kald("run-andet")
+    assert len(kald) == 2, "et nyt run blev fejlagtigt sprunget over"

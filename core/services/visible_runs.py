@@ -5,6 +5,7 @@ import asyncio
 import json
 import logging
 import re
+import threading
 import time
 
 # BEVIDST "uvicorn.error" — den ENESTE logger i processen der har handlers.
@@ -7559,6 +7560,23 @@ def _register_consent_from_run(
     )
 
 
+#: (7/12-2026) Idempotens-vagt for den tunge cognitive-kæde.
+#:
+#: ``set_last_visible_run_outcome`` kaldes fra ni terminale stier, og et
+#: autonomt run kan ramme mere end én af dem. Hver gang kørte hele kæden
+#: igen — personality_vector, taste, relationship, cadence-producenterne.
+#: Målt i ``costs``: 1639 personality_vector-kald fordelt på kun 13 run-id'er,
+#: op til fire kald pr. run med sekunders mellemrum. Lanen kostede $8,01 i
+#: ugen, og gentagelserne er ren spild: signalerne er per-run, ikke per-status.
+#:
+#: Vagten er indsættelsesordnet og loftet, så den ikke vokser ubegrænset i en
+#: langtkørende proces. Den er in-memory: en genstart glemmer den, men
+#: dobbeltfyringen sker inden for sekunder i samme proces.
+_COGNITIVE_SEEN: dict[str, None] = {}
+_COGNITIVE_SEEN_MAX = 4096
+_COGNITIVE_LOCK = threading.Lock()
+
+
 def _update_cognitive_systems_async(
     *,
     run_id: str,
@@ -7576,8 +7594,21 @@ def _update_cognitive_systems_async(
     value. ``full_user_message`` is the complete message; it is used only where
     the whole text is evidence (consent classification). Callers that do not
     pass it fall back to ``user_message`` (backward compatible).
+
+    Kører højst ÉN gang pr. ``run_id`` — se ``_COGNITIVE_SEEN``.
     """
-    import threading
+    rid = str(run_id or "")
+    if rid:
+        with _COGNITIVE_LOCK:
+            if rid in _COGNITIVE_SEEN:
+                logger.debug(
+                    "_update_cognitive_systems_async: %s er allerede behandlet — springer over",
+                    rid,
+                )
+                return
+            _COGNITIVE_SEEN[rid] = None
+            while len(_COGNITIVE_SEEN) > _COGNITIVE_SEEN_MAX:
+                _COGNITIVE_SEEN.pop(next(iter(_COGNITIVE_SEEN)))
 
     def _run() -> None:
         try:

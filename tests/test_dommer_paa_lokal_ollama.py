@@ -18,6 +18,12 @@ abonnement eller kredit, og så skal gaten virke som før.
 
 Det er hele skelnen: `judge_provider_is_free()` siger om der er penge i
 kaldet, ikke om provideren hedder ollama.
+
+(7/12-2026) GPT's review fangede at den første udgave afgjorde dette på
+modelnavnets suffiks alene, mens docstringen lovede det modsatte: en
+cloud-model uden ``:cloud`` i navnet blev behandlet som gratis. Gaten så
+konservativ ud og var eftergivende. Fritagelsen kræver nu strukturelt bevis
+fra daemonen — se `test_hentet_model_har_modelfil_cloud_model_har_ikke`.
 """
 
 from __future__ import annotations
@@ -51,15 +57,17 @@ def _evidens() -> dict:
     )
 
 
-def test_lokal_model_er_gratis_og_springer_gaten_over():
+def test_lokal_model_er_gratis_og_springer_gaten_over(monkeypatch):
     """Standardvejen er ollama med en lokal model — altså ingen udgift."""
     assert dv._DEFAULT_JUDGE_PROVIDER == "ollama"
+    monkeypatch.setattr(dv, "_ollama_model_is_local", lambda m: True)
     assert dv.judge_provider_is_free() is True
 
 
 def test_cloud_model_paa_samme_daemon_er_ikke_gratis(monkeypatch):
     """En cloud-model bruger abonnement eller kredit. Gaten skal virke."""
     monkeypatch.setenv(dv._JUDGE_PROVIDER_ENV, "ollama")
+    monkeypatch.setattr(dv, "_ollama_model_is_local", lambda m: False)
     monkeypatch.setenv(dv._JUDGE_MODEL_ENV, "deepseek-v4-pro:cloud")
     assert dv.judge_provider_is_free() is False
 
@@ -74,6 +82,68 @@ def test_betalt_provider_er_ikke_gratis(monkeypatch):
     assert dv.judge_provider_is_free() is False
 
 
+def test_ukendt_ollama_model_uden_cloud_markering_er_betalt(monkeypatch):
+    """GPT's review 7/12-2026: navnet er ikke et bevis.
+
+    Den forrige udgave afgjorde frihed på suffikset alene, så en cloud-model
+    der hed noget andet end ``*:cloud`` slap gennem pengegaten som gratis.
+    Fritagelsen kræver nu strukturelt bevis fra daemonen.
+    """
+    monkeypatch.setenv(dv._JUDGE_PROVIDER_ENV, "ollama")
+    monkeypatch.setenv(dv._JUDGE_MODEL_ENV, "et-nyt-cloud-navn-uden-markering")
+    monkeypatch.setattr(dv, "_ollama_model_is_local", lambda m: False)
+    assert dv.judge_provider_is_free() is False, (
+        "en model uden cloud-markering blev behandlet som gratis uden bevis "
+        "for at den ligger lokalt"
+    )
+
+
+def test_daemon_der_ikke_svarer_goer_modellen_betalt(monkeypatch):
+    """Kan lokal-tilstanden ikke måles, er svaret «betalt» — ikke «gratis».
+
+    Fail-closed: en gate der åbner når den ikke kan læse sin egen betingelse
+    er ikke en gate. Samme kontrakt som ``unknown`` i budgettet.
+    """
+    monkeypatch.setenv(dv._JUDGE_PROVIDER_ENV, "ollama")
+
+    def _nede(*a, **k):
+        raise OSError("daemonen svarer ikke")
+
+    monkeypatch.setattr(dv.urllib_request, "urlopen", _nede)
+    assert dv.judge_provider_is_free() is False
+
+
+def test_hentet_model_har_modelfil_cloud_model_har_ikke(monkeypatch):
+    """Det strukturelle signal gaten bygger på.
+
+    Målt 7/12-2026 på alle 13 modeller på daemonen: hentede modeller har
+    ``modelfile``/``license``/``parameters`` i ``/api/show``; cloud-modeller
+    har ingen af dem, fordi de proxies til ollama.com i stedet for at ligge
+    på disken. Signalet var enigt med navnekonventionen på alle 13 — men
+    det er strukturen der bærer, ikke navnet.
+    """
+    def _svar(payload: dict):
+        class _Resp:
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *a):
+                return False
+
+            def read(self):
+                return json.dumps(payload).encode()
+
+        return lambda *a, **k: _Resp()
+
+    monkeypatch.setattr(dv.urllib_request, "urlopen",
+                        _svar({"modelfile": "FROM /models/x", "license": "mit"}))
+    assert dv._ollama_model_is_local("qwen3:4b") is True
+
+    monkeypatch.setattr(dv.urllib_request, "urlopen",
+                        _svar({"capabilities": ["completion"], "thinking": True}))
+    assert dv._ollama_model_is_local("deepseek-v4-pro:cloud") is False
+
+
 def test_gratis_vej_afgiver_dom_selv_med_loft_paa_nul(monkeypatch):
     """Kernen i valget: fail-closed-loftet på 0 må ikke blokere en gratis dom.
 
@@ -81,6 +151,7 @@ def test_gratis_vej_afgiver_dom_selv_med_loft_paa_nul(monkeypatch):
     om den kører på hans egen GPU og ikke koster en krone.
     """
     monkeypatch.setattr(dv, "_judge_cap_usd", lambda: 0.0)
+    monkeypatch.setattr(dv, "_ollama_model_is_local", lambda m: True)
 
     def _svar(**k):
         return {"message": {"content": json.dumps(
@@ -114,6 +185,7 @@ def test_cloud_vej_blokeres_stadig_af_gaten(monkeypatch):
     monkeypatch.setenv(dv._JUDGE_PROVIDER_ENV, "ollama")
     monkeypatch.setenv(dv._JUDGE_MODEL_ENV, "deepseek-v4-pro:cloud")
     monkeypatch.setattr(dv, "_judge_cap_usd", lambda: 0.0)
+    monkeypatch.setattr(dv, "_ollama_model_is_local", lambda m: False)
 
     kaldt: list = []
     monkeypatch.setattr(dv, "_call_judge_ollama",

@@ -536,6 +536,14 @@ def judge_budget_state() -> dict[str, Any]:
     Tilstande: ``ok``, ``tight`` (≥ 90 % af loftet), ``exhausted`` (≥ 100 %)
     og ``unknown``. Kun ``ok`` og ``tight`` tillader et kald — ``unknown``
     betyder at loftet eller forbruget ikke kunne læses, og så er svaret nej.
+
+    (7/12-2026) GPT's præcisering: dette er en STOP-GRÆNSE målt på allerede
+    bogført forbrug, ikke en reservation. Kaldet bogføres først når det er
+    afsluttet, så det sidste kald — og kald der kører samtidigt — kan
+    tilsammen skyde lidt over loftet. Overskridelsen er afgrænset til de
+    kald der var i gang på samme tid; den kan ikke vokse ubegrænset, men den
+    er ikke nul. Skal loftet være hårdt, kræver det en reservation skrevet
+    FØR kaldet — det er ikke bygget.
     """
     try:
         cap = float(_judge_cap_usd() or 0)
@@ -566,6 +574,36 @@ def _ollama_base_url() -> str:
         return "http://127.0.0.1:11434"
 
 
+def _ollama_model_is_local(model: str) -> bool:
+    """Er modellen faktisk hentet ned på daemonen — eller er den en fjern-proxy?
+
+    Navnet er ikke et bevis. Målt 7/12-2026 på alle 13 modeller på daemonen:
+    en hentet model har ``modelfile``, ``license`` og ``parameters`` i
+    ``/api/show``; en cloud-model har ingen af dem, fordi den ikke ligger på
+    disken men proxies til ollama.com. Det strukturelle fravær er sværere at
+    snyde end et suffiks — en ny cloud-model kan hedde hvad som helst.
+
+    Kaster ikke. Kan svaret ikke hentes, eller svarer daemonen ikke, er
+    modellen IKKE bevist lokal, og så regnes den som betalt.
+    """
+    try:
+        req = urllib_request.Request(
+            f"{_ollama_base_url()}/api/show",
+            data=_json.dumps({"model": model}).encode("utf-8"),
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+        with urllib_request.urlopen(req, timeout=5) as response:
+            data = _json.loads(response.read().decode("utf-8"))
+    except Exception:
+        logger.warning("dommeren: kunne ikke afgøre om %r er lokal", model, exc_info=True)
+        return False
+    if not isinstance(data, dict):
+        return False
+    # En hentet model har en modelfil på disken. En cloud-model har ikke.
+    return "modelfile" in data
+
+
 def judge_provider_is_free() -> bool:
     """Kører dommeren på en model der ikke trækker penge ud af huset?
 
@@ -574,10 +612,16 @@ def judge_provider_is_free() -> bool:
     daemon er en anden sag: den bruger abonnement eller kredit, så den er
     ikke fri.
 
-    Konservativ ved tvivl: alt andet end ``ollama`` med et modelnavn uden
-    cloud-markering regnes som betalt. Navnekonventionen (``:cloud`` /
-    ``-cloud``) er observeret på daemonen 7/12-2026; en ukendt model
-    behandles som betalt, hvilket er den sikre retning.
+    (7/12-2026) GPT's review: den forrige udgave afgjorde dette på
+    modelnavnets suffiks alene, mens docstringen lovede at en ukendt model
+    blev behandlet som betalt. Koden gjorde det modsatte — en cloud-model
+    uden ``:cloud`` i navnet slap gennem gaten som gratis. Gaten så
+    konservativ ud og var eftergivende, hvilket er den fejlform der er
+    sværest at opdage: den virker, indtil den ikke gør.
+
+    Nu kræves strukturelt bevis fra daemonen
+    (:func:`_ollama_model_is_local`). Alt andet — ukendt provider, ukendt
+    model, en daemon der ikke svarer — regnes som betalt.
     """
     provider = str(os.environ.get(_JUDGE_PROVIDER_ENV) or "").strip()
     model = str(os.environ.get(_JUDGE_MODEL_ENV) or "").strip()
@@ -585,7 +629,7 @@ def judge_provider_is_free() -> bool:
     model = model or _DEFAULT_JUDGE_MODEL
     if provider != "ollama":
         return False
-    return ":cloud" not in model and not model.endswith("-cloud")
+    return _ollama_model_is_local(model)
 
 
 def _call_judge_ollama(prompt: str, *, timeout_s: float) -> str:

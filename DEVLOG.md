@@ -1,3 +1,19 @@
+## 2026-12-07 — P0 remediation (side-221dcf57a9): Phase 3 closed — the personality vector is its own prompt
+
+**Phase 3 (inference attribution) — measured, not inferred.** All figures read from the live `~/.jarvis-v2/state/jarvis.db`.
+
+**`personality_vector` is one growing context, not many calls.** Calls per day are flat (165–463), but average input tokens per call quadruple from 9,491 (25/11) to 41,366 (5/12). Since 1/12: 1,706 calls, $8.183, 49.5M input tokens, 29,031 average. Cause measured: the prompt carries the whole vector. Live vector version 60238 is 107,728 characters ≈ 26,932 tokens; measured `cache_miss_tokens` average for December is 22,706 — the full vector, not the compact one.
+
+**The fix already exists and landed today.** `_kompakt_vektor()` caps `confidence_by_domain` at 150 domains (`_PROMPT_DOMAENE_LOFT`), commit `c4099b77a` dated 2026-12-07 11:04. Measured effect on the current vector: prompt drops from ≈26,932 to ≈6,358 tokens, a 76% reduction. **Not verified in drift** — services started 15:19:51 and every measurement sits before or around the cap.
+
+**The structural problem remains.** The cap hits ONE field. `recurring_mistakes`, `strengths_discovered` and `learned_preferences` are uncapped, and the vector is its own prompt input: each run reads the vector and writes a larger one back. Self-reinforcing growth, not a one-off bug. `confidence_by_domain` holding 2,029 domains is itself the signal — the field was never bounded.
+
+**`brain_daemon` mystery from Phase 2 solved.** `jarvis_brain_daemon.py` writes `lane="brain_daemon"` through `core.services.ollama_usage.bogfoer_ollama_kald(...)` (line 218), not `record_cost` — which is why the file showed zero `record_cost` occurrences. 172 calls, $0.328 since 24/11. This moves the egress audit: `bogfoer_ollama_kald` is the shared entry point for all Ollama calls, not `record_cost` alone.
+
+`memory_consolidation`: 42 calls, $0.000 — local model, GPU time rather than dollars.
+
+Report: `fase-3-personality-vector-og-brain-daemon-2026-12-07.md` in the audit workspace, sent to GPT as `nxm_e725b1f5edad4cd6a26e`. No production code changed in Phase 3; no commit beyond this documentation entry.
+
 ## 2026-12-07 — P0 remediation (side-221dcf57a9): Phase 1 closed — the 12 red tests were fixture gaps
 
 **Mandate:** registered through the authoritative path, not asserted in prose. `session_mandate.grant(..., covers=["side_task.run"], owner_role="owner", owner_principal="bjorn")` → `man_46abb1581d6543b8`; `side_tasks.authorize_by_owner("side-221dcf57a9", accepted_by="bjorn", role="owner")` → `governance_state` moved `awaiting_mandate` → `authorized`, `dispatch_gate` returns True. The full 14,764-character prompt was read from the record, not a preview.

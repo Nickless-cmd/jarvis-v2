@@ -1,3 +1,11 @@
+## 2026-12-07 — P0 remediation (side-221dcf57a9): Phases 1–3 closed, phases 4–6 not started, NOT deployed
+
+**Phase 2 (inference inventory):** 81,504 calls / $70.20 since 1/12. `agentic_round` is 60% of spend ($42.12) and the only fully attributed lane; `cheap` is 34% of calls but 4% of spend. `request_id` is empty in 81,504 of 81,504 rows — `record_cost` writes the field but none of the 19 call sites pass it (same failure shape as `_source_rows`/`execution_mode`).
+
+**Phase 3 (attribution, measured):** `personality_vector` is $8.18 for 1,706 calls because the prompt carries the whole vector — 107,728 characters ≈ 26,932 tokens, matching the measured 22,706 `cache_miss_tokens` average. Input tokens per call quadrupled 9,491 → 41,366 over eleven days. The cap `c4099b77a` (today 11:04) cuts the prompt to ≈6,358 tokens (76%), but is not verified in drift. `brain_daemon` books through `bogfoer_ollama_kald`, not `record_cost`; `memory_consolidation` is local and free.
+
+**Known limits:** services started 15:19:51, so none of today's commits are live; the cap's real effect is unmeasured; the vector's uncapped fields still grow monotonically; phases 4–6 (producer lifecycle, unified job policy, economic enforcement, integrated acceptance) are untouched; the full suite has not been re-run at the final SHA.
+
 ## 2026-12-07 — P0 remediation (side-221dcf57a9): Phase 1 closed, phases 2–6 not started, NOT deployed
 
 Mandate registered via `session_mandate.grant` (`man_46abb1581d6543b8`, covers `side_task.run`) + `side_tasks.authorize_by_owner`; `dispatch_gate` now True. Phase 1 measured at integrated tip `35ff12ffc`: all 12 red tests were fixture gaps (7 `costs` missing `request_id`, 4 `visible_runs` missing `session_id`/`user_message_preview`, 1 `test_run_profile` same cause). No production code changed; 36 passed; commit `b322b7bcdbaa` pushed (local = remote). **Known limits:** services started 15:19:51, so none of today's three commits are live; phases 2–6 (inference attribution, producer lifecycle, unified job policy, economic enforcement, integrated acceptance) are untouched; the full suite has not been re-run at the final SHA.

@@ -378,7 +378,7 @@ def update_agent_registry_entry(
             values.append(denne_proces()
                           if status in ("starting", "active", "blocked")
                           else "")
-        except Exception:
+        except Exception:  # noqa: BLE001 — en ulaeselig proces-ejer maa ikke vaelte opdateringen
             pass
     if next_wake_at is not None:
         fields.append("next_wake_at = ?")
@@ -487,7 +487,7 @@ def create_agent_run(
         from core.services.effective_policy import snapshot
         _pol = snapshot()
         _pol_hash = str(_pol.get("policy_hash") or "")
-    except Exception:
+    except Exception:  # noqa: BLE001 — et manglende politik-snapshot maa ikke blokere skrivningen
         pass
     import json as _json
     with connect() as conn:
@@ -557,6 +557,36 @@ def get_agent_run(run_id: str) -> dict[str, object] | None:
     return _agent_run_row_to_dict(row)
 
 
+def persisted_usage(run_id: str) -> dict[str, float]:
+    """De tokens der ALLEREDE staar paa runnet — H4, 7/12-2026.
+
+    ``over_budget`` skriver de akkumulerede tal efter hver runde, saa de findes paa
+    disken FOER runnet slutter. Fejl-stien brugte dem ikke: et run der kastede blev
+    bogfoert med 0/0, og ``cumulative_usage`` saa intet forbrug — budgettet var
+    blindt for praecis de runs der var fejlet. ``WorkerError`` baerer kun ``code``
+    og ``detail`` (``agent_worker_runner.py:50``), saa tallene kan ikke baeres
+    gennem undtagelsen; de skal laeses der hvor de allerede er skrevet.
+
+    Skriver aldrig, og en ulaeselig raekke svarer nuller — kaldestedet falder da
+    tilbage til det resultat det selv har.
+    """
+    _tom = {"input_tokens": 0, "output_tokens": 0, "cost_usd": 0.0}
+    try:
+        with connect() as conn:
+            row = conn.execute(
+                "SELECT input_tokens, output_tokens, cost_usd FROM agent_runs "
+                "WHERE run_id = ? LIMIT 1", (run_id,)).fetchone()
+    except Exception:  # noqa: BLE001 — en ulaeselig raekke svarer nuller, saa kaldestedet falder tilbage
+        return dict(_tom)
+    if row is None:
+        return dict(_tom)
+    return {
+        "input_tokens": int(row["input_tokens"] or 0),
+        "output_tokens": int(row["output_tokens"] or 0),
+        "cost_usd": float(row["cost_usd"] or 0.0),
+    }
+
+
 _LATE_TERMINAL_RUN_STATUSES = frozenset({"failed", "cancelled", "timed_out"})
 
 
@@ -578,7 +608,7 @@ def _terminal_outcome_for_run(run_id: str) -> dict[str, object] | None:
         if str(outcome.get("status") or "") not in _LATE_TERMINAL_RUN_STATUSES:
             return None
         return outcome
-    except Exception:
+    except Exception:  # noqa: BLE001 — et ulaeseligt udfald betyder «intet udfald», som foer
         return None
 
 
@@ -1278,7 +1308,7 @@ def _json_or_empty(raa: object) -> dict:
     try:
         v = _json.loads(str(raa or "") or "{}")
         return v if isinstance(v, dict) else {}
-    except Exception:
+    except Exception:  # noqa: BLE001 — ugyldig JSON er «ingen data», ikke en fejl der skal op
         return {}
 
 

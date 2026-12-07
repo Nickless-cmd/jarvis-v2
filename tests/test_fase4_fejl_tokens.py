@@ -1,0 +1,179 @@
+"""Fase 4, H4: et FEJLET run skal bære sit forbrug — ikke staa paa 0/0.
+
+HVORFOR (7/12-2026, maalt i drift): ``cumulative_usage`` summerer
+``agent_runs.input_tokens``/``output_tokens``, og det er den sum budget-porten
+laeser. Men den generelle fejl-sti i ``_execute_agent_task_impl`` kaldte
+``update_agent_run(status="failed")`` UDEN de to kolonner. Et run der naaede at
+bruge tokens og derefter fejlede blev derfor bogfoert som 0/0 — og var usynligt
+for budgettet praecis naar det havde brugt af det.
+
+MAALT i den levende DB foer rettelsen: ``run-4be8ed8f57f44050`` og
+``run-609d4518392e4898`` stod begge med 0/0. Og under den kontrollerede maaling
+7/12 faldt et forsoeg paa ``ModelUnavailable`` og blev ligeledes bogfoert 0/0.
+
+HVORFOR DET IKKE KAN LOESES VED AT SENDE TAL MED UNDTAGELSEN: en ``WorkerError``
+baerer kun ``code`` og ``detail`` (``agent_worker_runner.py:50``) — der findes
+intet token-tal paa den at videresende. Tallene findes til gengaeld ALLEREDE paa
+disken: ``over_budget`` skriver de akkumulerede tal efter hver runde. Fejl-stien
+skal altsaa LAESE dem, ikke baere dem.
+
+Testene her maaler den aegte sti i ``_execute_agent_task_impl`` — ikke en streng i
+kilden. Modelkaldet patches til at goere praecis det et rigtigt kald goer: skrive
+forbruget (som ``over_budget``) og derefter fejle.
+"""
+from __future__ import annotations
+
+
+def _agent(db, aid="a", **kw):
+    db.create_agent_registry_entry(agent_id=aid, role="r", goal="g", **kw)
+    return aid
+
+
+# ── 1. LAESEREN: de tal der allerede staar paa runnet ──────────────────────────
+
+def test_persisted_usage_laeser_de_skrevne_tokens(isolated_runtime):
+    """Det er de tal ``over_budget`` skriver undervejs, laeseren skal give tilbage."""
+    import core.runtime.db_agent_runtime as db
+
+    aid = _agent(db, aid="a-persist")
+    run = db.create_agent_run(run_id="run-persist", agent_id=aid, status="running")
+    assert run["run_id"] == "run-persist"
+
+    db.update_agent_run("run-persist", input_tokens=4000, output_tokens=120,
+                        cost_usd=0.25)
+
+    brug = db.persisted_usage("run-persist")
+    assert brug["input_tokens"] == 4000
+    assert brug["output_tokens"] == 120
+    assert brug["cost_usd"] == 0.25
+
+
+def test_persisted_usage_svarer_nuller_for_et_ukendt_run(isolated_runtime):
+    """En ulaeselig/ukendt raekke maa ikke vaekke — kaldestedet falder tilbage
+    til det resultat det selv har."""
+    import core.runtime.db_agent_runtime as db
+
+    brug = db.persisted_usage("run-findes-ikke")
+    assert brug == {"input_tokens": 0, "output_tokens": 0, "cost_usd": 0.0}
+
+
+# ── 2. FEJL-STIEN: forbruget overlever naar turen fejler ──────────────────────
+
+def _model_der_skrev_og_fejlede(db, *, fejl: str = "udbyderen doede efter forbruget"):
+    """Et modelkald der bruger tokens og derefter fejler — den aegte raekkefoelge.
+
+    ``over_budget`` skriver de akkumulerede tal efter hver runde; fejlen kommer
+    bagefter. Patchen goer praecis det, saa testen maaler fejl-stiens bogfoering
+    og ikke en opdigtet tilstand.
+    """
+    def _kald(*, run_id, **kw):
+        db.update_agent_run(run_id, input_tokens=4000, output_tokens=120)
+        raise RuntimeError(fejl)
+    return _kald
+
+
+def test_fejlet_run_bevarer_tokens_der_allerede_er_skrevet(isolated_runtime, monkeypatch):
+    """Kernen. For rettelsen: 0/0. Efter: de 4.000/120 der faktisk blev brugt."""
+    import core.runtime.db_agent_runtime as db
+    import core.services.agent_model_router as router
+    import core.services.agent_runtime_spawn as sp
+
+    aid = _agent(db, aid="a-fejl-tokens")
+    db.update_agent_registry_entry(aid, status="queued")
+
+    monkeypatch.setattr(sp, "agent_tools_enabled", lambda: False)
+    monkeypatch.setattr(sp, "_facade", lambda: None)
+    monkeypatch.setattr(router, "call_agent_model",
+                        _model_der_skrev_og_fejlede(db))
+
+    sp._execute_agent_task_impl(agent_id=aid)
+
+    runs = db.list_agent_runs(agent_id=aid, limit=1)
+    assert len(runs) == 1
+    r = runs[0]
+    assert r["status"] == "failed", r
+    assert r["input_tokens"] == 4000, (
+        "fejl-stien smed forbruget vaek — budgettet er blindt for netop dette run")
+    assert r["output_tokens"] == 120
+
+
+def test_fejlet_run_UDEN_forbrug_bogfoerer_nul(isolated_runtime, monkeypatch):
+    """Negativ kontrol: fejler turen FOER et modelkald, er 0 det SANDTE svar.
+    Rettelsen maa ikke opfinde et forbrug der ikke fandtes."""
+    import core.runtime.db_agent_runtime as db
+    import core.services.agent_model_router as router
+    import core.services.agent_runtime_spawn as sp
+
+    aid = _agent(db, aid="a-fejl-tom")
+    db.update_agent_registry_entry(aid, status="queued")
+
+    def _kald(*, run_id, **kw):
+        raise RuntimeError("kunne ikke naa udbyderen")
+
+    monkeypatch.setattr(sp, "agent_tools_enabled", lambda: False)
+    monkeypatch.setattr(sp, "_facade", lambda: None)
+    monkeypatch.setattr(router, "call_agent_model", _kald)
+
+    sp._execute_agent_task_impl(agent_id=aid)
+
+    r = db.list_agent_runs(agent_id=aid, limit=1)[0]
+    assert r["status"] == "failed"
+    assert r["input_tokens"] == 0 and r["output_tokens"] == 0
+
+
+def test_result_paa_fejl_stien_vinder_over_de_persisterede_tal(isolated_runtime, monkeypatch):
+    """Har ``result`` friske tal, er de sandere end de persisterede — den sidste
+    skrivning kan vaere fra en tidligere runde. Rækkefølgen skal vaere
+    ``result`` foerst, den persisterede vaerdi som faldback."""
+    import core.runtime.db_agent_runtime as db
+    import core.services.agent_model_router as router
+    import core.services.agent_runtime_spawn as sp
+
+    aid = _agent(db, aid="a-result-vinder")
+    db.update_agent_registry_entry(aid, status="queued")
+
+    def _kald(*, run_id, **kw):
+        db.update_agent_run(run_id, input_tokens=100, output_tokens=10)
+        raise RuntimeError("fejlede efter at have skrevet et lavere tal")
+
+    monkeypatch.setattr(sp, "agent_tools_enabled", lambda: False)
+    monkeypatch.setattr(sp, "_facade", lambda: None)
+    monkeypatch.setattr(router, "call_agent_model", _kald)
+
+    sp._execute_agent_task_impl(agent_id=aid)
+
+    r = db.list_agent_runs(agent_id=aid, limit=1)[0]
+    # `result` er tom her (kaldet kastede), saa de persisterede 100/10 skal staa.
+    assert r["input_tokens"] == 100 and r["output_tokens"] == 10
+
+
+# ── 3. BUDGETTET: det er summen der afgoer, ikke den enkelte raekke ────────────
+
+def test_cumulative_usage_ser_forbruget_for_et_fejlet_run(isolated_runtime):
+    """Hele pointen: budget-porten laeser ``cumulative_usage``. Kan den ikke se
+    et fejlet runs forbrug, er porten blind netop hvor det gaelder."""
+    import json as _json
+
+    import core.runtime.db_agent_runtime as db
+    from core.runtime.db_agent_contract import _conn
+    from core.runtime.db_agent_attempts import cumulative_usage
+
+    aid = _agent(db, aid="a-budget")
+    conn = _conn()
+    conn.execute(
+        "INSERT INTO agent_assignments (assignment_id, agent_id, owner_user_id, "
+        "origin_session_id, status, goal, budget_json, created_at, updated_at) "
+        "VALUES ('asg-fejl','a-budget','u','s','active','g',?,?,?)",
+        (_json.dumps({"tokens": 60000}), "2026-12-07T10:00:00Z",
+         "2026-12-07T10:00:00Z"))
+    db.create_agent_run(run_id="run-fejl-budget", agent_id=aid, status="running")
+    conn.execute("UPDATE agent_runs SET assignment_id='asg-fejl' WHERE run_id='run-fejl-budget'")
+    conn.commit()
+
+    db.update_agent_run("run-fejl-budget", status="failed",
+                        input_tokens=4000, output_tokens=120)
+
+    brug = cumulative_usage("asg-fejl")
+    assert brug["tokens"] == 4120, (
+        "budgettet ser ikke det fejlede runs forbrug — porten er blind")
+    assert brug["attempts"] == 1

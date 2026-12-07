@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 11406/20635 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 11407/20636 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -27,7 +27,7 @@ Generated from source. 11406/20635 functions/methods documented (55%). The list 
 | `core.identity` | 85 | 175 | 48% |
 | `core.memory` | 55 | 142 | 38% |
 | `core.plugins` | 6 | 9 | 66% |
-| `core.runtime` | 976 | 1707 | 57% |
+| `core.runtime` | 977 | 1708 | 57% |
 | `core.services` | 7689 | 14063 | 54% |
 | `core.services.decision_triggers` | 3 | 6 | 50% |
 | `core.services.nexus_events` | 43 | 88 | 48% |
@@ -804,15 +804,15 @@ Generated from source. 11406/20635 functions/methods documented (55%). The list 
 - `core/services/agent_runtime_council.py` :: `create_council_session_runtime` (L155)
 - `core/services/agent_runtime_council.py` :: `create_swarm_session_runtime` (L205)
 - `core/services/agent_runtime_council.py` :: `post_council_message` (L255)
-- `core/services/agent_runtime_spawn.py` :: `cancel_agent` (L1646)
-- `core/services/agent_runtime_spawn.py` :: `expire_agent` (L1701)
-- `core/services/agent_runtime_spawn.py` :: `resume_agent` (L1682)
-- `core/services/agent_runtime_spawn.py` :: `run_due_agent_schedules` (L1509)
-- `core/services/agent_runtime_spawn.py` :: `schedule_agent_task` (L1251)
-- `core/services/agent_runtime_spawn.py` :: `send_message_to_agent` (L1191)
-- `core/services/agent_runtime_spawn.py` :: `send_peer_message` (L1219)
-- `core/services/agent_runtime_spawn.py` :: `spawn_agent_task` (L137)
-- `core/services/agent_runtime_spawn.py` :: `suspend_agent` (L1665)
+- `core/services/agent_runtime_spawn.py` :: `cancel_agent` (L1658)
+- `core/services/agent_runtime_spawn.py` :: `expire_agent` (L1713)
+- `core/services/agent_runtime_spawn.py` :: `resume_agent` (L1694)
+- `core/services/agent_runtime_spawn.py` :: `run_due_agent_schedules` (L1521)
+- `core/services/agent_runtime_spawn.py` :: `schedule_agent_task` (L1263)
+- `core/services/agent_runtime_spawn.py` :: `send_message_to_agent` (L1203)
+- `core/services/agent_runtime_spawn.py` :: `send_peer_message` (L1231)
+- `core/services/agent_runtime_spawn.py` :: `spawn_agent_task` (L138)
+- `core/services/agent_runtime_spawn.py` :: `suspend_agent` (L1677)
 - `core/services/agent_runtime_surfaces.py` :: `build_agent_detail_surface` (L105)
 - `core/services/agent_runtime_surfaces.py` :: `build_agent_runtime_surface` (L31)
 - `core/services/agent_runtime_surfaces.py` :: `build_council_detail_surface` (L149)

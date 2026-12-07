@@ -471,6 +471,7 @@ from core.runtime.db_agent_runtime import (  # noqa: E402,F401
     list_agent_registry_entries,
     create_agent_run,
     get_agent_run,
+    persisted_usage,
     update_agent_run,
     list_agent_runs,
     create_agent_message,

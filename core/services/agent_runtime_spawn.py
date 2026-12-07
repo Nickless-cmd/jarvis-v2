@@ -41,6 +41,7 @@ from core.services.agent_runtime_base import (
     list_agent_registry_entries,
     list_agent_schedules,
     logger,
+    persisted_usage,
     update_agent_registry_entry,
     update_agent_run,
     update_agent_schedule,
@@ -1133,6 +1134,14 @@ def _execute_agent_task_impl(*, agent_id: str, thread_id: str = "",
             logger.warning("kunne ikke forkorte fejlbeskeden — bruger raat klip",
                            exc_info=True)
             _fejl_summary = str(message or "")[:400]
+        # H4 (7/12-2026): forbruget blev ikke bogfoert her, saa et fejlet run stod
+        # paa 0/0 og var usynligt for budgettet — `cumulative_usage` summerer netop
+        # disse kolonner. `over_budget` skriver de akkumulerede tal efter hver
+        # runde, saa de findes allerede paa disken naar fejlen rammer; `result` er
+        # den friske sandhed naar den findes. En `WorkerError` baerer kun `code` og
+        # `detail` (agent_worker_runner.py:50), saa tallene kan ikke baeres gennem
+        # undtagelsen — de skal laeses der hvor de allerede er skrevet.
+        _persisted = persisted_usage(run_id)
         update_agent_run(
             run_id,
             status="failed",
@@ -1142,6 +1151,9 @@ def _execute_agent_task_impl(*, agent_id: str, thread_id: str = "",
             provider_status=str(getattr(exc, "provider_status", "") or "failed"),
             error_code=_err_code,
             error_phase=_err_phase,
+            input_tokens=int(result.get("input_tokens") or _persisted["input_tokens"]),
+            output_tokens=int(result.get("output_tokens") or _persisted["output_tokens"]),
+            cost_usd=float(result.get("cost_usd") or _persisted["cost_usd"]),
         )
         # A4b: no cost log at the dispatch seam — the execution chokepoint owns
         # cost logging now (lane threaded). On a failure that reached a provider,

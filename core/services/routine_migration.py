@@ -170,9 +170,17 @@ def _source_rows(conn: sqlite3.Connection) -> list[dict[str, object]]:
     sources: list[dict[str, object]] = []
     if _table_exists(conn, "recurring_tasks"):
         columns = _columns(conn, "recurring_tasks")
+        # ``execution_mode`` og ``session_id`` SKAL med: ``_definition`` læser
+        # dem for at afgøre om svaret lander i samtalen eller i siloen. Uden
+        # dem her er læsningen virkningsløs — ``row.get("execution_mode")``
+        # returnerer ``None`` uanset hvad tabellen indeholder, og hver
+        # recurring-opgave migreres som ``background``. Det var præcis fejlen
+        # 29/10-2026, og den overlevede indtil 7/12-2026 fordi testen kaldte
+        # ``_definition`` direkte og aldrig gik gennem denne funktion.
         wanted = columns & {
             "task_id", "focus", "source", "status", "interval_minutes", "channel",
             "user_id", "structured_recipient", "verified_owner_user_id", "updated_at",
+            "execution_mode", "session_id",
         }
         for row in conn.execute("SELECT * FROM recurring_tasks ORDER BY task_id"):
             sources.append({"source_kind": "recurring", **_selected(row, wanted)})

@@ -23,23 +23,23 @@ _Fail-closed, evidence-driven migration of legacy autonomous sources._
 | function | `_columns` | `(conn, table)` | — | [src](../../../core/services/routine_migration.py#L161) |
 | function | `_selected` | `(row, names)` | — | [src](../../../core/services/routine_migration.py#L165) |
 | function | `_source_rows` | `(conn)` | — | [src](../../../core/services/routine_migration.py#L169) |
-| function | `_source_id` | `(row)` | — | [src](../../../core/services/routine_migration.py#L207) |
-| function | `_source_hash` | `(kind, source_id)` | — | [src](../../../core/services/routine_migration.py#L215) |
-| function | `_watermark` | `(rows)` | — | [src](../../../core/services/routine_migration.py#L219) |
-| function | `_signing_key` | `()` | — | [src](../../../core/services/routine_migration.py#L225) |
-| function | `_report_master_key` | `()` | — | [src](../../../core/services/routine_migration.py#L229) |
-| function | `_artifact_key` | `(principal)` | — | [src](../../../core/services/routine_migration.py#L238) |
-| function | `_signature` | `(payload)` | — | [src](../../../core/services/routine_migration.py#L245) |
-| function | `_sealed_json` | `(principal, value)` | — | [src](../../../core/services/routine_migration.py#L251) |
-| function | `_open_json` | `(principal, value)` | — | [src](../../../core/services/routine_migration.py#L256) |
-| function | `_system_owner` | `()` | — | [src](../../../core/services/routine_migration.py#L264) |
-| function | `_registered_system_producer` | `(row)` | — | [src](../../../core/services/routine_migration.py#L270) |
-| function | `_classify` | `(row)` | — | [src](../../../core/services/routine_migration.py#L281) |
-| function | `_definition` | `(row)` | — | [src](../../../core/services/routine_migration.py#L317) |
-| function | `classify_legacy_sources` | `(conn)` | Classify without mutating source, Routine, link, or quarantine rows. | [src](../../../core/services/routine_migration.py#L382) |
-| function | `_load_report` | `(report_id)` | — | [src](../../../core/services/routine_migration.py#L436) |
-| function | `_legacy_link_exists` | `(conn, kind, source_id)` | Et link tæller kun når det BÆRER en routine. | [src](../../../core/services/routine_migration.py#L449) |
-| function | `_system_producer_for_item` | `(raw)` | Systemproducenten for et autonomt-session-item, udledt af KILDEN. | [src](../../../core/services/routine_migration.py#L465) |
-| function | `apply_report` | `(report_id)` | Apply one signed report iff its exact legacy source watermark is current. | [src](../../../core/services/routine_migration.py#L482) |
-| function | `reconcile_system_definitions` | `(*, apply=…)` | Materialize one paused owner Routine per proven legacy system producer. | [src](../../../core/services/routine_migration.py#L604) |
+| function | `_source_id` | `(row)` | — | [src](../../../core/services/routine_migration.py#L215) |
+| function | `_source_hash` | `(kind, source_id)` | — | [src](../../../core/services/routine_migration.py#L223) |
+| function | `_watermark` | `(rows)` | — | [src](../../../core/services/routine_migration.py#L227) |
+| function | `_signing_key` | `()` | — | [src](../../../core/services/routine_migration.py#L233) |
+| function | `_report_master_key` | `()` | — | [src](../../../core/services/routine_migration.py#L237) |
+| function | `_artifact_key` | `(principal)` | — | [src](../../../core/services/routine_migration.py#L246) |
+| function | `_signature` | `(payload)` | — | [src](../../../core/services/routine_migration.py#L253) |
+| function | `_sealed_json` | `(principal, value)` | — | [src](../../../core/services/routine_migration.py#L259) |
+| function | `_open_json` | `(principal, value)` | — | [src](../../../core/services/routine_migration.py#L264) |
+| function | `_system_owner` | `()` | — | [src](../../../core/services/routine_migration.py#L272) |
+| function | `_registered_system_producer` | `(row)` | — | [src](../../../core/services/routine_migration.py#L278) |
+| function | `_classify` | `(row)` | — | [src](../../../core/services/routine_migration.py#L289) |
+| function | `_definition` | `(row)` | — | [src](../../../core/services/routine_migration.py#L325) |
+| function | `classify_legacy_sources` | `(conn)` | Classify without mutating source, Routine, link, or quarantine rows. | [src](../../../core/services/routine_migration.py#L390) |
+| function | `_load_report` | `(report_id)` | — | [src](../../../core/services/routine_migration.py#L444) |
+| function | `_legacy_link_exists` | `(conn, kind, source_id)` | Et link tæller kun når det BÆRER en routine. | [src](../../../core/services/routine_migration.py#L457) |
+| function | `_system_producer_for_item` | `(raw)` | Systemproducenten for et autonomt-session-item, udledt af KILDEN. | [src](../../../core/services/routine_migration.py#L473) |
+| function | `apply_report` | `(report_id)` | Apply one signed report iff its exact legacy source watermark is current. | [src](../../../core/services/routine_migration.py#L490) |
+| function | `reconcile_system_definitions` | `(*, apply=…)` | Materialize one paused owner Routine per proven legacy system producer. | [src](../../../core/services/routine_migration.py#L612) |
 

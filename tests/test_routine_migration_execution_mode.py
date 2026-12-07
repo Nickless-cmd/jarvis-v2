@@ -67,3 +67,81 @@ def test_ukendt_mode_falder_tilbage_paa_gaettet() -> None:
     """En værdi vi ikke kender må ikke sendes videre som om den var gyldig."""
     definition = _definition(_recurring_row(execution_mode="banana", session_id="chat-abc"))
     assert _mode(definition) == "session"
+
+
+# ── Den virkelige vej: gennem ``_source_rows`` ──────────────────────────────
+#
+# Testene ovenfor kalder ``_definition`` med en håndlavet række. Det var
+# netop hvorfor fejlen overlevede: ``_source_rows`` leverede hverken
+# ``execution_mode`` eller ``session_id`` videre, så ``row.get(...)`` var
+# altid ``None`` — og hver recurring-opgave blev migreret som ``background``
+# uanset tabellens indhold. En grøn test på komponenten er ikke bevis for
+# kæden. Disse to går kilden igennem.
+
+
+def _recurring_conn(execution_mode: str, session_id: str):
+    import sqlite3
+
+    conn = sqlite3.connect(":memory:")
+    # ``_selected`` indekserer rækker med kolonnenavn, ligesom ``db_core.connect()``
+    # gør i drift. Uden row_factory måler testen sin egen stub, ikke kæden.
+    conn.row_factory = sqlite3.Row
+    conn.execute(
+        """CREATE TABLE recurring_tasks (
+            task_id TEXT PRIMARY KEY,
+            focus TEXT NOT NULL DEFAULT '',
+            source TEXT NOT NULL DEFAULT '',
+            status TEXT NOT NULL DEFAULT 'active',
+            interval_minutes INTEGER NOT NULL DEFAULT 60,
+            channel TEXT NOT NULL DEFAULT 'auto',
+            user_id TEXT NOT NULL DEFAULT '',
+            structured_recipient TEXT NOT NULL DEFAULT '',
+            verified_owner_user_id TEXT NOT NULL DEFAULT '',
+            updated_at TEXT NOT NULL DEFAULT '',
+            execution_mode TEXT NOT NULL DEFAULT 'background',
+            session_id TEXT NOT NULL DEFAULT ''
+        )"""
+    )
+    conn.execute(
+        "INSERT INTO recurring_tasks "
+        "(task_id, focus, user_id, verified_owner_user_id, execution_mode, session_id) "
+        "VALUES ('rec-real', 'Send morgenbrief', 'u1', 'u1', ?, ?)",
+        (execution_mode, session_id),
+    )
+    conn.commit()
+    return conn
+
+
+def test_source_rows_baerer_execution_mode_videre() -> None:
+    """Kilden skal levere det felt ``_definition`` læser — ellers er læsningen død."""
+    from core.services.routine_migration import _source_rows
+
+    rows = _source_rows(_recurring_conn("session", ""))
+    recurring = [r for r in rows if r["source_kind"] == "recurring"]
+    assert len(recurring) == 1
+    assert "execution_mode" in recurring[0], (
+        "_source_rows tabte execution_mode — så læser _definition altid None "
+        "og migrerer hver opgave som background"
+    )
+    assert recurring[0]["execution_mode"] == "session"
+    assert "session_id" in recurring[0], "fallback-feltet skal også med"
+
+
+def test_session_opgave_bliver_session_gennem_hele_kaeden() -> None:
+    """Kernen i fejlen, målt gennem kilden: ``session`` + tom session_id."""
+    from core.services.routine_migration import _source_rows
+
+    rows = _source_rows(_recurring_conn("session", ""))
+    recurring = [r for r in rows if r["source_kind"] == "recurring"]
+    assert _mode(_definition(recurring[0])) == "session", (
+        "en opgave sat til session må ikke migreres som background — det "
+        "sendte morgenbriefen i en isoleret silo 29/10-2026"
+    )
+
+
+def test_background_opgave_bliver_background_gennem_hele_kaeden() -> None:
+    from core.services.routine_migration import _source_rows
+
+    rows = _source_rows(_recurring_conn("background", ""))
+    recurring = [r for r in rows if r["source_kind"] == "recurring"]
+    assert _mode(_definition(recurring[0])) == "background"

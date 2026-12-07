@@ -499,19 +499,22 @@ _Konservativ klassifikation af shell-kommandoer i CLI-evidenssporet._
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| function | `_tokens` | `(command)` | — | [src](../../../core/services/agent_cli_evidence.py#L26) |
-| function | `_command_starts` | `(tokens)` | — | [src](../../../core/services/agent_cli_evidence.py#L37) |
-| function | `command_reads_files` | `(command)` | Returnér kun sand for kendte, read-only filkommandoer. | [src](../../../core/services/agent_cli_evidence.py#L51) |
-| function | `_segment` | `(tokens, start)` | — | [src](../../../core/services/agent_cli_evidence.py#L138) |
-| function | `_is_assignment` | `(token)` | — | [src](../../../core/services/agent_cli_evidence.py#L147) |
-| function | `_segment_runs_tests` | `(seg)` | — | [src](../../../core/services/agent_cli_evidence.py#L152) |
-| function | `command_runs_tests` | `(command)` | Sand kun når en testkørsel står som et KOMMANDOSTART i kommandolinjen. | [src](../../../core/services/agent_cli_evidence.py#L174) |
-| function | `_has_write` | `(command)` | — | [src](../../../core/services/agent_cli_evidence.py#L192) |
-| function | `classify_command` | `(command)` | ``read`` | ``test`` | ``write`` | ``mixed`` | ``other`` for en shell-kommando. | [src](../../../core/services/agent_cli_evidence.py#L210) |
-| function | `_reads_besides_tests` | `(command)` | — | [src](../../../core/services/agent_cli_evidence.py#L225) |
-| function | `classify_tool_call` | `(name, tool_input)` | Kanonisk operation for et native værktøjskald. | [src](../../../core/services/agent_cli_evidence.py#L236) |
-| function | `tool_path` | `(tool_input)` | — | [src](../../../core/services/agent_cli_evidence.py#L257) |
-| function | `tool_line_range` | `(tool_input)` | Linjeområde som værktøjet selv angav (strukturerede felter), ellers ``None``. | [src](../../../core/services/agent_cli_evidence.py#L265) |
+| function | `_real_start` | `(tokens, index)` | Spring ``VAR=x`` og kendte wrappers (sudo, env, time …) over foran kommandoen. | [src](../../../core/services/agent_cli_evidence.py#L49) |
+| function | `_git_subcommand` | `(seg)` | Første ikke-flag efter ``git`` — og ``-C <sti>``/``-c k=v`` har et argument. | [src](../../../core/services/agent_cli_evidence.py#L58) |
+| function | `_start_writes` | `(tokens)` | Skriver en kommando, der står som kommandostart, ud fra navn og flag? | [src](../../../core/services/agent_cli_evidence.py#L73) |
+| function | `_tokens` | `(command)` | — | [src](../../../core/services/agent_cli_evidence.py#L105) |
+| function | `_command_starts` | `(tokens)` | — | [src](../../../core/services/agent_cli_evidence.py#L116) |
+| function | `command_reads_files` | `(command)` | Returnér kun sand for kendte, read-only filkommandoer. | [src](../../../core/services/agent_cli_evidence.py#L130) |
+| function | `_segment` | `(tokens, start)` | — | [src](../../../core/services/agent_cli_evidence.py#L227) |
+| function | `_is_assignment` | `(token)` | — | [src](../../../core/services/agent_cli_evidence.py#L236) |
+| function | `_segment_runs_tests` | `(seg)` | — | [src](../../../core/services/agent_cli_evidence.py#L241) |
+| function | `command_runs_tests` | `(command)` | Sand kun når en testkørsel står som et KOMMANDOSTART i kommandolinjen. | [src](../../../core/services/agent_cli_evidence.py#L263) |
+| function | `_has_write` | `(command)` | — | [src](../../../core/services/agent_cli_evidence.py#L281) |
+| function | `classify_command` | `(command)` | ``read`` | ``test`` | ``write`` | ``mixed`` | ``other`` for en shell-kommando. | [src](../../../core/services/agent_cli_evidence.py#L301) |
+| function | `_reads_besides_tests` | `(command)` | — | [src](../../../core/services/agent_cli_evidence.py#L316) |
+| function | `classify_tool_call` | `(name, tool_input)` | Kanonisk operation for et native værktøjskald. | [src](../../../core/services/agent_cli_evidence.py#L327) |
+| function | `tool_path` | `(tool_input)` | — | [src](../../../core/services/agent_cli_evidence.py#L348) |
+| function | `tool_line_range` | `(tool_input)` | Linjeområde som værktøjet selv angav (strukturerede felter), ellers ``None``. | [src](../../../core/services/agent_cli_evidence.py#L356) |
 
 ## `core/services/agent_contract_bridge.py`
 _Binder spawn_agent_task til agent-contract-v1 (leverance A2)._

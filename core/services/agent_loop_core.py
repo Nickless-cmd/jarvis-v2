@@ -862,8 +862,13 @@ def run_tool_loop(io: LoopIO, *, prompt: str, tools_payload: list[dict], require
                 "write_calls": write_calls, "final_text": final_text}
 
     def run_calls(calls: list[dict], round_calls: list[dict]) -> bool:
-        """Udfoer kald i raekkefoelge. ``True`` hvis loekken blev parkeret."""
-        nonlocal total_tool_calls, parked, write_calls, kald_log
+        """Udfoer kald i raekkefoelge. ``True`` hvis loekken skal stoppe nu.
+
+        Stoppet er enten en parkering (en godkendelse mangler) eller at budgettet blev
+        naaet. Begge forlader loekken gennem samme ``_outcome``; forskellen er at
+        ``parked`` er sat i det ene tilfaelde og ``stop_reason`` i det andet.
+        """
+        nonlocal total_tool_calls, parked, write_calls, kald_log, incomplete, stop_reason
         for i, tc in enumerate(calls):
             tc_id = str(tc.get("id") or "")
             fun = tc.get("function") or {}
@@ -887,6 +892,20 @@ def run_tool_loop(io: LoopIO, *, prompt: str, tools_payload: list[dict], require
             kald_log.append({"navn": navn, "args": args, "ud": tool_out})
             messages.append({"role": "tool", "tool_call_id": tc_id, "content": tool_out})
         io.after_round(rounds, round_calls)
+        # H4 (7/12-2026): budgettet var en port ved modelskift, ikke en loebende graense —
+        # ét forsoeg kunne bruge hele loftet og mere til, og ingen stoppede det. Hooket er
+        # valgfrit (workeren har det ikke), og en fejl i det doeraer aldrig runnet.
+        _budget_hook = getattr(io, "over_budget", None)
+        if callable(_budget_hook):
+            try:
+                _grund = str(_budget_hook(rounds, total_input, total_output, total_cost) or "")
+            except Exception:  # noqa: BLE001 — en IO der ikke kan maale spaerrer ikke arbejdet
+                logger.debug("over_budget fejlede — koerslen fortsaetter", exc_info=True)
+                _grund = ""
+            if _grund:
+                incomplete = True
+                stop_reason = _grund
+                return True
         return False
 
     try:
@@ -904,7 +923,7 @@ def run_tool_loop(io: LoopIO, *, prompt: str, tools_payload: list[dict], require
             tool_calls = list(resume.get("round_calls") or [])
             if run_calls(list(resume.get("pending_calls") or []), tool_calls):
                 return _outcome(final_text, total_input, total_output, total_cost, total_tool_calls, rounds,
-                                error_str, t0, parked)
+                                error_str, t0, parked, incomplete=incomplete, stop_reason=stop_reason)
         while rounds < max_rounds:
             if deadline_ts and time.time() >= deadline_ts:
                 # 11/11-2026: tidsgrænsen er den ressource der faktisk bliver brugt op.
@@ -1060,7 +1079,7 @@ def run_tool_loop(io: LoopIO, *, prompt: str, tools_payload: list[dict], require
             messages.append({"role": "assistant", "content": final_text, "tool_calls": tool_calls})
             if run_calls(tool_calls, tool_calls):
                 return _outcome(final_text, total_input, total_output, total_cost, total_tool_calls, rounds,
-                                error_str, t0, parked)
+                                error_str, t0, parked, incomplete=incomplete, stop_reason=stop_reason)
     except Exception as exc:                      # model-/loekkefejl - aldrig en falsk succes
         error_str = str(exc)[:400]
 

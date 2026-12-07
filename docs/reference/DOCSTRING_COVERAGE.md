@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 11403/20632 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 11405/20634 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -27,8 +27,8 @@ Generated from source. 11403/20632 functions/methods documented (55%). The list 
 | `core.identity` | 85 | 175 | 48% |
 | `core.memory` | 55 | 142 | 38% |
 | `core.plugins` | 6 | 9 | 66% |
-| `core.runtime` | 975 | 1706 | 57% |
-| `core.services` | 7687 | 14061 | 54% |
+| `core.runtime` | 976 | 1707 | 57% |
+| `core.services` | 7688 | 14062 | 54% |
 | `core.services.decision_triggers` | 3 | 6 | 50% |
 | `core.services.nexus_events` | 43 | 88 | 48% |
 | `core.services.prompt_sections` | 156 | 241 | 64% |
@@ -426,7 +426,7 @@ Generated from source. 11403/20632 functions/methods documented (55%). The list 
 - `core/runtime/db_agent_artifacts.py` :: `ensure_artifact_tables` (L64)
 - `core/runtime/db_agent_artifacts.py` :: `get_artifact_record` (L151)
 - `core/runtime/db_agent_artifacts.py` :: `run_bytes` (L105)
-- `core/runtime/db_agent_attempts.py` :: `attempts_for_assignment` (L213)
+- `core/runtime/db_agent_attempts.py` :: `attempts_for_assignment` (L228)
 - `core/runtime/db_agent_bridge.py` :: `args_digest` (L66)
 - `core/runtime/db_agent_bridge.py` :: `ensure_bridge_tables` (L35)
 - `core/runtime/db_agent_bridge.py` :: `get` (L75)

@@ -497,6 +497,37 @@ class _InProcessLoopIO:
         except Exception:
             pass
 
+    def over_budget(self, rounds, total_input, total_output, total_cost):
+        """Persistér forbruget UNDERVejs og stop naar assignmentets loft er naaet — H4, 7/12-2026.
+
+        Maalt i drift foer denne: ``agent_runs`` blev foerst skrevet ved afslutning, saa et
+        koerende forsoeg stod paa 0 tokens. Ethvert budget-tjek var derfor blindt midt i
+        koerslen — og et enkelt forsoeg kunne bruge hele loftet og mere til.
+
+        To ting sker her: de akkumulerede tal skrives efter hver runde (saa en anden proces,
+        en genstart eller ``cumulative_usage`` ser dem), og loftet laeses fra assignmentets
+        ``budget_json`` — samme graense som failover-porten bruger, ikke en ny.
+        """
+        try:
+            from core.runtime.db_agent_runtime import update_agent_run
+            update_agent_run(self._run_id, input_tokens=int(total_input),
+                             output_tokens=int(total_output), cost_usd=float(total_cost))
+        except Exception:  # noqa: BLE001 — en manglende skrivning maa ikke vaelte turen
+            logger.debug("kunne ikke persistere loebende forbrug for %s", self._run_id, exc_info=True)
+        try:
+            from core.runtime.db_agent_attempts import assignment_budget
+            from core.runtime.db_agent_contract import _conn
+            row = _conn().execute("SELECT assignment_id FROM agent_runs WHERE run_id=?",
+                                  (self._run_id,)).fetchone()
+            if not row or not str(row["assignment_id"] or ""):
+                return ""
+            b = assignment_budget(str(row["assignment_id"]))
+            if b.get("over"):
+                return f"budgettet naaet efter {rounds} runder: {b.get('reason') or ''}"
+        except Exception:  # noqa: BLE001 — kan loftet ikke laeses, fortsaetter arbejdet
+            logger.debug("kunne ikke laese budget for %s", self._run_id, exc_info=True)
+        return ""
+
 
 def _bogfoer_start(agent: dict, run_id: str, tc: dict) -> None:
     """Startposten for et vaerktoejskald (status ``running``, ``started_at`` sat, ingen ``finished_at``)."""

@@ -82,6 +82,21 @@ def retry_admission(assignment_id: str) -> dict[str, Any]:
     return {"admission": "allow", "reason": "", "usage": usage, "budget": budget}
 
 
+def assignment_budget(assignment_id: str) -> dict[str, Any]:
+    """Er loftet naaet NU, mens det koerende forsoeg stadig arbejder? — H4, 7/12-2026.
+
+    ``retry_admission`` svarer paa «maa der startes endnu et forsoeg». Det her er det andet
+    spoergsmaal: et enkelt forsoeg kunne bruge hele loftet og mere til, fordi budgettet var
+    en port ved modelskift og ikke en loebende graense. Den genbruger praecis samme
+    lofts-laesning og samme regnskab — kun spoergsmaalet er et andet, saa der ikke findes
+    to steder der kan mene noget forskelligt om hvad loftet er.
+    """
+    adm = retry_admission(assignment_id)
+    return {"over": adm["admission"] == "deny",
+            "limit": (adm["budget"] or {}).get("tokens"),
+            "usage": adm["usage"], "reason": adm["reason"]}
+
+
 def _fence(conn: sqlite3.Connection, assignment_id: str) -> None:
     """Den koerende traads lease skal stadig vaere den gaeldende - tjekket INDE i transaktionen."""
     from core.runtime.db_agent_lease import _parse, _scope

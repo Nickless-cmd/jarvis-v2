@@ -91,20 +91,57 @@ def _med_mocks(monkeypatch):
     return registrerede
 
 
-def test_kun_admittede_kald_sendes_som_tool_call(monkeypatch):
+def test_alle_kald_sendes_men_i_boelger(monkeypatch):
+    """Fase 5 (7/12-2026): et bestilt kald må ikke forsvinde.
+
+    Indtil i dag blev kald 6+ annonceret som `deferred` og derefter kastet væk —
+    modellen havde bestilt dem, klienten fik dem aldrig. Nu afvikles de i en ny
+    bølge inden for SAMME arbejdsrunde, så alle otte kald når klienten: fem i
+    bølge 1, tre i bølge 2.
+    """
     registrerede = _med_mocks(monkeypatch)
     events = _kør(_kald(8))
 
     tool_calls = [e for e in events if e.get("type") == "tool_call"]
-    assert len(tool_calls) == 5, (
-        f"8 kald blev bestilt, kun 5 er admittede — men {len(tool_calls)} "
-        f"blev annonceret som eksekverbare: {[e.get('call_id') for e in tool_calls]}"
+    assert len(tool_calls) == 8, (
+        f"8 kald blev bestilt og skal alle afvikles — men kun {len(tool_calls)} "
+        f"blev annonceret: {[e.get('call_id') for e in tool_calls]}"
     )
-    assert [e["call_id"] for e in tool_calls] == [f"call_{i}" for i in range(5)]
-    assert registrerede == [f"call_{i}" for i in range(5)]
+    # Bølge 1 først, så bølge 2 — rækkefølgen er kaldenes egen.
+    assert [e["call_id"] for e in tool_calls] == [f"call_{i}" for i in range(8)]
+    assert registrerede == [f"call_{i}" for i in range(8)]
+
+
+def test_ingen_kald_tabes_paa_resultatsiden(monkeypatch):
+    """`out["results"]` skal bære ALLE kald — ikke kun bølge 1's.
+
+    Det er den måling der afgør om bølgen er reel: en bølge der annoncerer
+    kaldet men ikke samler resultatet ville se rigtig ud på wire'en og alligevel
+    tabe kaldet.
+    """
+    _med_mocks(monkeypatch)
+
+    async def _main():
+        loop = asyncio.get_running_loop()
+        out: dict = {}
+        gen = vte.run_tool_batch(
+            _kald(8), run=_Run(), loop=loop, tool_scope="", step_counter=0,
+            heartbeat_interval_s=5.0, heartbeat_phase="agentic_tools", out=out,
+        )
+        async for _chunk in gen:
+            pass
+        return out
+
+    out = asyncio.run(_main())
+    resultater = out.get("results") or []
+    assert len(resultater) == 8, (
+        f"8 kald bestilt, {len(resultater)} resultater samlet — "
+        f"en bølge tabte kald"
+    )
 
 
 def test_overskydende_kald_vises_som_deferred(monkeypatch):
+    """De overskydende vises som udskudte i bølge 1 — og kører så i bølge 2."""
     _med_mocks(monkeypatch)
     events = _kør(_kald(8))
 

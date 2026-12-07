@@ -38,6 +38,16 @@ logger = logging.getLogger(__name__)
 # og kan derfor genskabe et id der allerede er udstedt (maalt 30/11-2026).
 _RT_KALD_SEQ = itertools.count(1)
 
+#: Hvor mange bølger én arbejdsrunde må afvikle (fase 5, 7/12-2026).
+#:
+#: Det er IKKE et bestillingsloft: modellen må bestille så mange kald den vil,
+#: og de afvikles i bølger af `execution_budget`'s concurrency-grænse inden for
+#: samme runde. Tallet er et værn mod en bølge der ikke gør fremgang — fx hvis
+#: admission afviser alt — så en fejl i admissionen koster tolv bølger i stedet
+#: for en uendelig løkke. 12 × 5 = 60 kald, hvilket er rigeligt over noget
+#: observeret behov.
+_MAX_BOELGER = 12
+
 
 def _bruger_til_stede(run) -> bool:
     """Er der et menneske i den anden ende af den her tur?
@@ -134,6 +144,7 @@ async def run_tool_batch(
     heartbeat_extra: dict | None = None,
     exec_start: float | None = None,
     er_afbrudt=None,
+    _dybde: int = 0,
 ) -> AsyncIterator[str]:
     """Announce → execute → heartbeat pump for one tool batch.
 
@@ -267,10 +278,18 @@ async def run_tool_batch(
     # Det er en skjult mutation. Nu afgøres admissionen først, og kun admittede
     # kald annonceres. De overskydende får disposition `deferred`.
     try:
-        from core.services.visible_runs import (
-            _MAX_CAPABILITIES_PER_TURN as _CAP,
-        )
         from core.services.simple_tool_executor import admit_round as _admit_round
+        # Bølgestørrelsen er en CONCURRENCY-grænse, ikke et bestillingsloft
+        # (fase 5, 7/12-2026). Den læses fra execution_budget, så ejeren kan
+        # justere den uden deploy — og så loftet på 5 ikke længere er en
+        # ARKITEKTONISK begrænsning på hvor mange kald modellen må BESTILLE.
+        # Kald ud over bølgen afvikles i næste bølge inden for samme runde.
+        try:
+            from core.services.execution_budget import haarde_graenser as _hg
+            _CAP = int(_hg().max_concurrent) or 5
+        except Exception:  # budget utilgængeligt: brug den kendte grænse, ikke «uendeligt»
+            logger.warning("kunne ikke laese boelgestoerrelsen — bruger 5")
+            _CAP = 5
 
         _kald_til_exec, _kald_deferred = _admit_round(
             _kald_bestilt,
@@ -284,8 +303,9 @@ async def run_tool_batch(
         # til klienten som en eksekverbar ordre. Vi snitter selv med samme loft,
         # så en importfejl koster et udskudt kald, ikke en skjult mutation.
         logger.warning("admission før annoncering fejlede — snitter fejl-lukket")
-        _kald_til_exec = _kald_bestilt[:5]
-        _kald_deferred = _kald_bestilt[5:]
+        _CAP = locals().get("_CAP", 5)
+        _kald_til_exec = _kald_bestilt[:_CAP]
+        _kald_deferred = _kald_bestilt[_CAP:]
 
     # Annoncerings-loopet nedenfor itererer den FULDE liste, så hook-blokerede
     # kald stadig kan vises som «stoppet af hook». Adgangen til at sende et kald
@@ -632,6 +652,55 @@ async def run_tool_batch(
     if _tool_exc is not None:
         _results = [{"tool_name": "", "status": "error",
                      "result_text": f"[udfoerelsen kastede] {_tool_exc!r}"[:2000]}]
+
+    # ── Boelge 2..N: de udskudte kald (Fase 5, 7/12-2026) ───────────────────
+    # Indtil nu fik et kald ud over boelgestoerrelsen en paen `deferred`-status og
+    # forsvandt derefter: modellen havde bestilt det, klienten fik det aldrig, og
+    # svaret lod «not executed». Et BESTILT kald maa ikke forsvinde — det skal
+    # afvikles i en ny boelge INDEN FOR SAMME arbejdsrunde: samme round_key,
+    # samme turhoved, ingen ny inferens.
+    #
+    # Boelgen koerer gennem PRAECIS denne funktion (rekursion, ikke et bart
+    # executor-kald). Det er ikke kosmetik: et bart kald ville give et kald der
+    # hverken blev annonceret i UI'et, registreret i brokeren (saa Path B-klienten
+    # aldrig fik det) eller kunne stoppes — og uden heartbeat ville en lang boelge
+    # se doed ud for klienten.
+    #
+    # Parringen holder: de udskudte er HALEN af de ikke-blokerede kald, saa deres
+    # resultater hoerer efter boelge 1's — praecis der `_results.extend` laegger
+    # dem, foer blokeret-flettet og `call_id`-stemplingen nedenfor.
+    #
+    # Springes over ved stop eller kast: en boelge efter en afbrudt koersel ville
+    # dispatche mutationer ind i en koersel brugeren har forladt.
+    if _kald_deferred and _tool_exc is None and not _prepare_fejlet and _dybde < _MAX_BOELGER:
+        _boelge_out: dict = {"results": []}
+        async for _chunk in run_tool_batch(
+            _kald_deferred,
+            run=run,
+            loop=loop,
+            tool_scope=tool_scope,
+            step_counter=step_counter,
+            heartbeat_interval_s=heartbeat_interval_s,
+            heartbeat_phase=heartbeat_phase,
+            out=_boelge_out,
+            heartbeat_extra=heartbeat_extra,
+            exec_start=exec_start,
+            er_afbrudt=er_afbrudt,
+            _dybde=_dybde + 1,
+        ):
+            yield _chunk
+        _boelge_results = _boelge_out.get("results") or []
+        if _boelge_results:
+            _results.extend(_boelge_results)
+            step_counter = int(_boelge_out.get("step_counter") or step_counter)
+        else:
+            # Nul resultater = ingen fremgang. Uden dette vaern ville en boelge
+            # hvis admission afviser alt gentage sig selv til _MAX_BOELGER og
+            # brænde runden paa kald der aldrig kunne køre.
+            logger.warning(
+                "boelge %d gav nul resultater for %d udskudte kald — stopper",
+                _dybde + 1, len(_kald_deferred),
+            )
 
     # Flet de blokerede ind paa deres OPRINDELIGE plads. Raekkefoelgen betyder
     # noget: resultaterne laeses parvis med kaldene laengere oppe.

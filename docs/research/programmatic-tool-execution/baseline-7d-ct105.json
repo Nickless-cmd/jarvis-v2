@@ -1,0 +1,100 @@
+{
+  "runs": 1214,
+  "rounds_with_calls": 15434,
+  "calls": 23161,
+  "rounds_2plus": 6460,
+  "rounds_2plus_parallel_eligible": 402,
+  "size_histogram": {
+    "0": 1675,
+    "1": 8974,
+    "2": 5485,
+    "3": 736,
+    "4": 187,
+    "5": 51,
+    "6": 1
+  },
+  "blockers": [
+    [
+      "bash",
+      4365
+    ],
+    [
+      "bash_session_run",
+      793
+    ],
+    [
+      "edit_file",
+      481
+    ],
+    [
+      "db_query",
+      131
+    ],
+    [
+      "Task",
+      114
+    ],
+    [
+      "load_more_tools",
+      97
+    ],
+    [
+      "remember_this",
+      85
+    ],
+    [
+      "write_file",
+      84
+    ],
+    [
+      "flag_side_task",
+      75
+    ],
+    [
+      "dismiss_side_task",
+      73
+    ]
+  ],
+  "top_tools": [
+    [
+      "bash",
+      12732
+    ],
+    [
+      "bash_session_run",
+      2722
+    ],
+    [
+      "read_file",
+      1632
+    ],
+    [
+      "edit_file",
+      1553
+    ],
+    [
+      "commit_attributed",
+      640
+    ],
+    [
+      "suggest_next_task",
+      500
+    ],
+    [
+      "search",
+      298
+    ],
+    [
+      "db_query",
+      286
+    ],
+    [
+      "Task",
+      267
+    ],
+    [
+      "write_file",
+      230
+    ]
+  ]
+}

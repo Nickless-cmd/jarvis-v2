@@ -1,3 +1,9 @@
+## 2026-12-07 — Research: programmatic tool execution, phase 1 done on a research branch; phase 2 (real-model matrix) NOT started
+
+- **Done:** provider-doc check (parallel calls undocumented, not forbidden), architecture audit, 7-day baseline, offline harness + tests.
+- **Open / blocking a "batch more" push:** the 5-call per-round cap vs the "no upper limit" prompt; whether dropped calls leave unpaired tool-call ids is unverified.
+- **Needs owner go:** phase 2 spends real model calls; arm C (dynamic program) needs a sandbox decision.
+
 ## 2026-12-07 — Desk local-first persistent paste store (side-9264959262): implemented + tested + web bundle built; NOT pushed, NOT deployed, NOT observed live; mobile blocked
 
 - **Designed:** yes (Dec 4 spec delspor A + the side-task brief). **Implemented:** yes — durable IndexedDB store, send-time sync with bounded idempotent retry, one local-first resolver, scope/policy/retention, Composer + chip integration, log-out purge, cleanup wired. **Tested:** desk suite 4,191 green, tsc clean, 17 chain tests over real IndexedDB, backend +4, mutation-checked. **Built:** `npm run build:web` OK. **Deployed:** no. **Observed:** only in a Chromium harness with a simulated server (reload, offline, error, member, 1.2 MB measurements) — not in the live app.

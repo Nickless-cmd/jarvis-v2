@@ -249,6 +249,14 @@ async def run_tool_batch(
     except Exception as _pre_exc:
         logger.warning("PreToolUse-hook fejlede: %r", _pre_exc)
 
+    # Tilstedeværelsen måles ÉN gang for hele batchen (19/10-2026): den læser
+    # samtalens historie, og to kald ville både koste og kunne svare forskelligt
+    # midt i batchen. Flyttet op (7/12-2026): prepare-gaten skal bruge den FØR
+    # annonceringen, ikke efter.
+    _tilstede = _bruger_til_stede(run)
+    _force_exec = (run.autonomous and not _tilstede) or bool(
+        getattr(run, "trust_all", False))
+
     _kald_bestilt = [tc for i, tc in enumerate(tool_calls) if i not in _blokeret]
     # ── Admission FØR annoncering (P0, 7/12-2026) ───────────────────────────
     # Annoncerings-loopet nedenfor sender hvert navngivet kald til klienten som
@@ -285,6 +293,39 @@ async def run_tool_batch(
     # ændres. `id()` er sikkert her: det er præcis samme objekt-referencer.
     _admitted_ids = {id(tc) for tc in _kald_til_exec}
 
+    # ── Prepare (alle gates) FØR annoncering (fase 3, 7/12-2026) ────────────
+    # Admission siger hvad der MÅ dispatches. Prepare afgør om det KAN: dedup,
+    # cache, plan_mode, chat_scope, autonom-policy, autonom-budget, commit-gate,
+    # r2.5 og inbox-gate. Lå prepare efter annonceringen (den gjorde det indtil
+    # 7/12-2026), kunne et kald der ville blive gate-blokeret server-side være
+    # kørt lokalt først — gate-omgåelse, ikke bare dobbelt execution.
+    _prepared = None
+    _plan_by_id: dict[int, tuple[str, object]] = {}
+    _prepare_fejlet = False
+    try:
+        from core.services.simple_tool_executor import prepare_round as _prepare_round
+
+        _plan, _prep_controller = _prepare_round(
+            _kald_til_exec,
+            force=_force_exec,
+            run_id=run.run_id,
+            session_id=run.session_id,
+            user_message=run.user_message,
+            user_present=_tilstede,
+        )
+        _prepared = (_plan, _prep_controller)
+        _plan_by_id = {id(tc): (k, p) for tc, (k, p, _cid) in zip(_kald_til_exec, _plan)}
+    except Exception:
+        # Fejl-lukket: kan gates ikke afgøres, må INTET annonceres som en
+        # eksekverbar ordre — og intet eksekveres. Vi falder ikke tilbage til
+        # «kør som før»; det var netop den vej der gav gate-omgåelse.
+        logger.warning("prepare før annoncering fejlede — intet annonceres eksekverbart",
+                       exc_info=True)
+        _prepared = None
+        _plan_by_id = {}
+        _prepare_fejlet = True
+        _kald_til_exec = []
+
     # ── Announce loop: one working_step per named call (+ Path B register/emit) ──
     for _tc_i, _tc in enumerate(tool_calls):
         if _tc_i in _blokeret:
@@ -315,6 +356,31 @@ async def run_tool_batch(
                     "step": step_counter,
                     "status": "deferred",
                     "er_vaerktoej": True,
+                })
+                continue
+            _pk, _pp = _plan_by_id.get(id(_tc), ("run", None))
+            if _prepare_fejlet or _pk != "run":
+                # Gates/dedup/cache afgjorde kaldet FØR dispatch. Resultatet er
+                # allerede terminalt og følger med i planen — kaldet må derfor
+                # ikke sendes som en eksekverbar ordre. Linjen vises, så både
+                # modellen og brugeren kan se hvad der afgjorde det.
+                step_counter += 1
+                _gate = ""
+                if isinstance(_pp, dict):
+                    _r = _pp.get("result")
+                    if isinstance(_r, dict):
+                        _gate = str(_r.get("gate_type") or _r.get("status") or "")
+                yield _sse("working_step", {
+                    "type": "working_step",
+                    "run_id": run.run_id,
+                    "action": _tc_name,
+                    "detail": (
+                        "admission kunne ikke afgøres"
+                        if _prepare_fejlet
+                        else f"afgjort før dispatch{(' · ' + _gate) if _gate else ''}"
+                    ),
+                    "step": step_counter,
+                    "status": "settled",
                 })
                 continue
             step_counter += 1
@@ -448,10 +514,6 @@ async def run_tool_batch(
     # broker for the client's result; the prep/finalize (dedup/cache/gate/format) and
     # the run_in_executor + heartbeat scaffolding are unchanged.
     _exec_fn = _execute_local_tool_calls if _local else _execute_simple_tool_calls
-    # Tilstedeværelsen måles ÉN gang for hele batchen (19/10-2026): den læser
-    # samtalens historik, og to kald ville både koste og kunne svare forskelligt
-    # midt i batchen.
-    _tilstede = _bruger_til_stede(run)
 
     async def _await_tools() -> list[dict]:
         return await loop.run_in_executor(
@@ -474,12 +536,13 @@ async def run_tool_batch(
                 # blev derfor aldrig kørt; den blev godkendt i first-pass uden
                 # at have et resultat. Destruktivt er uændret: `_exec_bash`
                 # springer aldrig den gate over, uanset flaget.
-                force=(run.autonomous and not _tilstede) or bool(getattr(run, "trust_all", False)),
+                force=_force_exec,
                 run_id=run.run_id,
                 session_id=run.session_id,
                 user_message=run.user_message,
                 user_present=_tilstede,
                 **({"output_buffer": _output_buffer} if _output_buffer is not None else {}),
+                **({"prepared": _prepared} if (_local and _prepared is not None) else {}),
             ),
         )
 

@@ -467,6 +467,44 @@ def admit_round(tool_calls, *, cap, run_id=None, vej=None):
     return admitted, dropped
 
 
+def prepare_round(tool_calls, *, force=False, run_id=None, session_id=None,
+                  user_message="", user_present=True):
+    """Kør ALLE gates én gang for en hel runde — FØR noget annonceres.
+
+    ``admit_round`` siger hvad der MÅ dispatches; denne funktion afgør om det
+    KAN. Den kalder den eksisterende ``_prepare_call``, så dedup, cache,
+    plan_mode, chat_scope, autonom-policy, autonom-budget, commit-gate, r2.5 og
+    inbox-gate får præcis samme semantik som i den server-ejede vej — det er
+    genbrug, ikke en ny gate-kæde.
+
+    Returnerer ``(plan, controller)`` hvor ``plan`` er
+    ``[(kind, payload, call_id), ...]`` i samme rækkefølge som input:
+
+    * ``kind == "run"``     — alle gates passerede; kaldet må dispatches
+    * ``kind == "result"``  — terminalt resultat (gate_blocked/duplicate/cached)
+    * ``kind == "skip"``    — navnløst kald
+
+    Kalderen SKAL bruge planen før den annoncerer et kald som eksekverbart: et
+    annonceret kald er ikke et admitted kald, og en lokal klient udfører det den
+    får besked på uden at spørge serveren igen. Lå gates efter annonceringen
+    (indtil 7/12-2026), kunne et kald der ville blive blokeret server-side være
+    kørt lokalt først — gate-omgåelse, ikke bare dobbelt execution.
+    """
+    from core.services.visible_runs import get_visible_run_controller
+
+    controller = get_visible_run_controller(run_id) if run_id else None
+    round_seen: set[str] = set()
+    plan: list[tuple[str, object, str]] = []
+    for tc in list(tool_calls or []):
+        call_id = str(tc.get("id") or "")
+        kind, payload = _prepare_call(
+            tc, force=force, run_id=run_id, session_id=session_id,
+            user_message=user_message, controller=controller, round_seen=round_seen,
+            user_present=user_present)
+        plan.append((kind, payload, call_id))
+    return plan, controller
+
+
 def _snit_og_rapporter(tool_calls, *, cap, run_id=None):
     """Snit runden til ``cap`` og mål hvad der blev BESTILT, ikke hvad der slap igennem.
 
@@ -668,6 +706,7 @@ def _execute_local_tool_calls(
     session_id: str | None = None,
     user_message: str = "",
     user_present: bool = True,
+    prepared=None,
 ) -> list[dict[str, object]]:
     """Path B (local_tool_exec) executor — server-owned transcript, CLIENT-side run.
 
@@ -690,23 +729,30 @@ def _execute_local_tool_calls(
     from core.services import local_tool_broker
 
     results: list[dict[str, object]] = []
-    controller = get_visible_run_controller(run_id) if run_id else None
-    calls = _snit_og_rapporter(tool_calls, cap=_MAX_CAPABILITIES_PER_TURN, run_id=run_id)
-    round_seen: set[str] = set()
+    if prepared is not None:
+        # Gates er allerede afgjort FØR annonceringen (fase 3, 7/12-2026). At
+        # køre prepare igen ville koste dobbelt og — værre — kunne svare
+        # anderledes end det klienten blev annonceret med, fordi dedup- og
+        # cache-tilstanden har flyttet sig. Det er netop den divergens der
+        # fjernes ved at afgøre gates én gang, før dispatch.
+        plan, controller = prepared
+    else:
+        controller = get_visible_run_controller(run_id) if run_id else None
+        calls = _snit_og_rapporter(tool_calls, cap=_MAX_CAPABILITIES_PER_TURN, run_id=run_id)
+        round_seen: set[str] = set()
+        # Phase 1: prep every call (single-thread, in order).
+        plan = []
+        for tc in calls:
+            call_id = str(tc.get("id") or "")
+            kind, payload = _prepare_call(
+                tc, force=force, run_id=run_id, session_id=session_id,
+                user_message=user_message, controller=controller, round_seen=round_seen,
+                user_present=user_present)
+            plan.append((kind, payload, call_id))
 
-    # Phase 1: prep every call (single-thread, in order). Gather run-calls' call_ids
-    # so the broker wait happens as one batch (client runs them concurrently).
-    plan: list[tuple[str, object, str]] = []  # (kind, payload, call_id)
-    run_call_ids: list[str] = []
-    for tc in calls:
-        call_id = str(tc.get("id") or "")
-        kind, payload = _prepare_call(
-            tc, force=force, run_id=run_id, session_id=session_id,
-            user_message=user_message, controller=controller, round_seen=round_seen,
-            user_present=user_present)
-        plan.append((kind, payload, call_id))
-        if kind == "run":
-            run_call_ids.append(call_id)
+    # Gather run-calls' call_ids so the broker wait happens as one batch
+    # (client runs them concurrently).
+    run_call_ids: list[str] = [cid for kind, _p, cid in plan if kind == "run"]
 
     collected: dict[str, tuple[str | None, bool]] = {}
     if run_call_ids:
@@ -720,12 +766,22 @@ def _execute_local_tool_calls(
             continue
         # kind == "run": fold in the client's local result via the broker.
         result_text, is_error = collected.get(call_id, (None, True))
-        if is_error or result_text is None:
-            # Timeout / unknown / client-reported error. format_tool_result_for_model
-            # reads the "error" key for status=="error"; surface the client's message
-            # (or a typed timeout placeholder) there so the model sees the real cause.
-            raw: dict = {"status": "error",
-                         "error": result_text or "[local tool timeout: no client result]"}
+        if result_text is None:
+            # DISPATCHET UDEN SVAR ER IKKE «IKKE KØRT» (fase 3, 7/12-2026).
+            #
+            # Kaldet blev sendt til klienten som en eksekverbar ordre. At der
+            # ikke kom et resultat tilbage betyder at udfaldet er UKENDT — ikke
+            # at det ikke skete. For en mutation er forskellen afgørende: at
+            # kalde det en fejl inviterer til et retry oven på en mulig
+            # mutation, og to mutationer er værre end en manglende viden.
+            raw: dict = {"status": "unknown_outcome", "outcome_unknown": True,
+                         "error": ("[ukendt udfald] Kaldet blev dispatchet til "
+                                   "klienten, men intet resultat kom tilbage. Det "
+                                   "KAN være udført. Gentag ikke en mutation — "
+                                   "undersøg tilstanden først.")}
+        elif is_error:
+            # Klienten svarede og meldte en fejl: udfaldet er KENDT.
+            raw = {"status": "error", "error": result_text}
         else:
             # Success: the client's verbatim output text. format_tool_result_for_model
             # reads the "text" key for a non-error status → renders it as-is.

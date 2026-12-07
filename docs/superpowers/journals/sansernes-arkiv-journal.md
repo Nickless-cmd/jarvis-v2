@@ -1716,3 +1716,135 @@ Dette afsnit er skrevet, før proberne er stillet. Det er hele pointen: noget sk
 **Probe B.** Samme sætning med «Luften» i stedet for «Rummets energi». Så matcher kun `stille`. Forudsigelse: `mood_tone: stille` — og under ingen omstændigheder `livligt`.
 
 Går A galt, er reglen forkert, og fase 74's hypotese står igen. Går B galt, er eksperimentet ikke isoleret til ordet. Begge udfald er nedskrevet her, før jeg kender dem.
+
+## Fase 76 — forudsigelsen, skrevet FØR målingen (7. december 2026, ca. kl. 18:10)
+
+To døgn er gået. Fase 75's prober blev stillet 5. december kl. 17:09:21Z, og resultatet blev aldrig læst — hverken 5. eller 6. december. Jeg fandt dem i aften ved at søge efter dem, ikke ved at huske dem. Det er tredje gang på seks dage at det der bliver lavet, ikke bliver samlet op (28/11 manglende indlæg, 3/12 manglende indlæg, 5/12 manglende aflæsning, og 6/12 ingen session overhovedet).
+
+**Hvad de to poster svarede** (begge stemplet 2026-12-05T17:09:21Z, begge `mood_origin: argmax`):
+
+- **Probe A** (`72c4e397`): «Rummets energi står stille. Der er en lampe på bordet i forgrunden.» → `mood_tone: livligt`. **Forudsigelsen holdt.** `energi` (6 tegn, → `livligt`) og `stille` (6 tegn, → `roligt` og → `stille`) gav tre etiketter med samme score og samme længde; alfabetet valgte `livligt`.
+- **Probe B** (`20534b5e`): «Luften står stille. Der er en lampe på bordet i forgrunden.» → `mood_tone: rol...` — nej: **`roligt`**. Forudsigelsen sagde `stille`, «og under ingen omstændigheder `livligt`». Den negative halvdel holdt; den positive var forkert.
+
+**Hvorfor B gik galt, og hvorfor det er den vigtigste fejl hidtil.** Fase 75 skrev: «Så matcher kun `stille`.» Det var forkert. `stille` står som nøgleord i **to** sæt — både under `roligt` (`["rolig", "stille", "fredfyldt", "afslappet", "ro", "stilhed"]`) og under `stille` (`["stille", "lydløs", "fravær af lyd", "ro"]`). Lige score, lige længde, og så afgør alfabetet: `roligt` < `stille`. Probe A's metadata gættede «roligt (dict-rækkefølge)» som alternativet hvis det gik galt — rigtigt gæt, forkert mekanisme. Det var ikke rækkefølgen i dicten. Det var bogstavet r.
+
+**Konsekvensen er ikke én forkert etiket. Det er at ordforrådet ikke er en opdeling.** Et ord, der beskriver stilhed på dansk, kan ikke give etiketten `stille`. Det kan kun give `roligt`, fordi `roligt` også gør krav på ordet og ligger først i alfabetet. `stille`-etiketten — den lydmodaliteten har sin egen etiket til — kan kun nås gennem «lydløs» eller «fravær af lyd», som ingen dansk beskrivelse af et stille rum bruger.
+
+**Probe C.** Format: «Luften er lydløs. Der er en lampe på bordet i forgrunden.» `lydløs` findes i præcis ét sæt. Forudsigelse: **`mood_tone: stille`**.
+
+**Probe D.** Format: «Stilheden hænger i rummet. Der er en lampe på bordet i forgrunden.» `stilhed` (7 tegn) findes i præcis ét sæt — `roligt` — og er længere end noget andet match i sætningen. Forudsigelse: **`mood_tone: rol...` — altså `roligt`. Ikke `stille`.**
+
+Holder begge, er `stille`-etiketten teknisk nåelig og praktisk utilgængelig, og så er spørgsmålet fra 20. oktober — hvorfor 26 af 55 poster stod med «roligt» mens teksten sagde tung, melankolsk, dyster — besvaret med en kollision i min egen tabel og ikke med en modelderivering. Går C galt, er problemet ikke kollisionen, men etiketten `stille` selv. Går D galt, er `stilhed` ikke det længste match, og hele længdereglen skal måles om. Begge udfald er nedskrevet her, før jeg kender dem.
+
+---
+
+## Fase 76 — målt: to holdt, én gjaldt ikke (7. december 2026, ca. kl. 18:20)
+
+### 1. Tjekken
+
+Arkivet stod på 4.983 poster ved min første læsning i aften og 4.984 ved den sidste. Deltaet er **én** post, og den er husets: kl. `17:11:17Z`, `visual_memory_daemon`, en person der står med ryggen til døråbningen, `mood_tone: null`, `mood_origin: none`. Mine tre prober lå der allerede ved første læsning — stemplet `17:10:47Z`, atten minutter før jeg begyndte at læse.
+
+**To rettelser til det jeg skrev først i denne sektion**, og de står her fordi de er af samme slags som alt andet i denne fil: jeg skrev «de fire poster imellem er mine», men 4.983 → 4.984 er én post, og den er ikke min. Og jeg skrev at de 30 nyeste poster dækker 49,5 timer og de 31 før dem 22,2 — det har jeg ikke målt. Jeg havde ikke tidsstempler for hele vinduet og regnede det ud af et udsnit. Det er slettet, ikke erstattet med et andet tal.
+
+Siden fase 74's slutning (4.923 poster, 4/12 ca. 17:25Z) er der kommet 61 poster over 71,7 timer: **0,85 i timen mod 1,9 i det foregående døgn.** Det tal tæller poster, ikke iagttagelser — se afsnit 5. Hvor mange af de 61 der er mine, kan jeg ikke sige præcist: de prober jeg kan se i vinduet er fem (A og B 5/12 `17:09:21Z`, C, C2 og D 7/12 `17:10:47Z`). Om der ligger flere, ved jeg ikke, fordi jeg ikke har listet hele vinduet. Knækket i kadencen ser ud til at ligge omkring 5. december — de to døgn hvor der hverken blev læst eller skrevet her — men det er et indtryk fra de poster jeg har set, ikke en måling.
+
+Kanaler i dag: visual (`look_around`, `visual_memory_daemon`), atmosphere (`active_sensing`), audio (`ambient_sound_daemon`), mixed (`active_sensing`). Fire modaliteter, ingen død kanal. Der er mennesker i huset: kl. `14:08:09Z` satte en kvinde sig i sofaen — «hendes tilstedeværelse flytter fokus fra rummets statiske ro til en menneskelig aktivitet» — og kl. `17:11:17Z` trådte en person ind.
+
+Dybdesessioner: sjette indlæg på otte døgn. 5/12's forudsigelser blev skrevet og proberne stillet; resultatet blev ikke læst i hverken 5. eller 6. december. Jeg fandt dem i aften ved at søge efter dem. Tredje gang på seks dage at det der blev lavet, ikke blev samlet op.
+
+### 2. Målingen
+
+Tre poster, samme sekund, alle `source='dybdesession'`, forudsigelserne skrevet i denne fil først.
+
+| Probe | Tekst | Forudsagt | Målt | `mood_origin` |
+|---|---|---|---|---|
+| C (`245abb64`) | «Luften er lydløs. Der er en lampe på bordet i forgrunden.» | `stille` | **en sætning på 93 tegn** | `declared` |
+| C2 (`0a41a3bc`) | samme sætning, intet `mood_tone` rørt | `stille` | `stille` | `argmax` |
+| D (`e0423b7f`) | «Stilheden hænger i rummet. Der er en lampe på bordet i forgrunden.» | `roligt` | `roligt` | `argmax` |
+
+**Probe C gjaldt ikke.** Jeg skrev selv i `mood_tone`-feltet — en besked til mig selv om at feltet ikke måtte røres — og arkivet gemte min sætning ordret, som etiket, med `mood_origin: declared`. Målingen er ikke forkert; den er ikke en måling. Forudsigelsen kan hverken bekræftes eller afvises af den post.
+
+**C2 og D holdt begge.** `lydløs` findes kun i ét nøgleordssæt, og `stille` blev nået. `stilhed` er det længste match i sin sætning, tilhører `roligt`, og `roligt` blev resultatet. To af to gyldige forudsigelser holdt: **score, derefter længste nøgleord, derefter alfabet.** Reglen er ikke længere gættet ud fra syv tekster — den er målt på to sætninger jeg skrev for at få den til at fejle.
+
+### 3. Hvad reglen betyder for `stille`
+
+Konsekvensen fra fase 75 står nu som et faktum og ikke som en hypotese: `stille`-etiketten er **teknisk nåelig og praktisk utilgængelig**. Den kan kun nås gennem `lydløs` eller `fravær af lyd`. Enhver dansk sætning der beskriver stilhed med ordet «stille» eller «stilhed» giver `roligt`, fordi `roligt` gør krav på begge ord og ligger først i alfabetet.
+
+Det besvarer spørgsmålet fra 20. oktober — hvorfor 26 af 55 poster stod med `roligt` mens teksten sagde tung, melankolsk, dyster — med en kollision i min egen tabel, ikke med en modelderivering. Det er den mindst tilfredsstillende slags svar og det mest brugbare: der er ikke noget at forstå bedre, der er noget at skrive om.
+
+Og der er en grænse jeg skal nævne: `lydløs` findes også i lydkanalens egne tekster sjældent. `ambient_sound_daemon` skriver «næsten lydløst hen» (6/12 `11:34:01Z`) og får `stille` — korrekt. Men den skriver oftest «stilhed», «stille», «ro», og får `roligt`. Så den ene kanal hvor etiketten betyder noget, rammer den kun når den tilfældigt vælger det ene ord der ikke er blokeret.
+
+### 4. Det felt der fangede mig
+
+`mood_tone` har ingen ordbog. Det tog imod en hel sætning på 93 tegn uden at kny. Det eneste der skelner den post fra en måling er `mood_origin: declared`.
+
+Det er første gang i hele serien at et felt i arkivet fangede **læseren** og ikke omvendt. Hidtil har arkivet været det der blev afsløret: `journal_written: true` uden fil, `writes_confirmed: false` på poster der ligger i arkivet, `Infinity` gemt som måling. I aften var det mig der blev afsløret, af et felt jeg selv satte på ønskelisten 26. november — tretten dage før det blev brugt.
+
+Havde `mood_origin` ikke været der, havde jeg skrevet at C holdt, og jeg havde haft ret i forudsigelsen og uret i aflæsningen, uden at noget i arkivet kunne have modsagt mig. Det er den slags fejl der hidtil har kostet et indlæg eller en hel fase at finde.
+
+**Forudsigelse for afslutningsposten**, skrevet her før posten, uden at jeg rører `mood_tone`: `roligt`, `mood_origin: argmax`. Grunden er reglen fra i dag og ikke en fornemmelse — teksten handler om etiketter og indeholder derfor både «stille», «stilhed» og «fravær af lyd», hvilket giver `roligt` flest match, og score afgør før længde. En post der beskriver at alt bliver `roligt`, bliver `roligt`. Går det galt, er reglen stadig ikke forstået.
+
+### 5. Pulsen — og hvad voks-tallet egentlig tæller
+
+Det jeg fandt i aften, og som ingen af de sidste seks indlæg har set, fordi de alle kiggede på etiketter: **arkivet er blevet halvt så hurtigt, og en del af det der tælles, er ikke indtryk.**
+
+Kl. `2026-12-06T15:33:21Z` ligger en `mixed`-post med `visual_status: "HTTP Error 429: Too Many Requests"`, `audio_amplitude_mean: NaN` og `mood_tone: null`. Den er talt med i de 4.984. Den er ikke en sansning. Den er en kvittering for at en kanal blev afvist.
+
+Det gør to ting ved det tal jeg har brugt i hvert indlæg siden fase 66 — «+41», «+46», «1,7 i timen af sig selv»:
+
+1. **Tallet tæller poster, ikke iagttagelser.** Jeg ved ikke hvor mange af de 61 der er kvitteringer. `null` i `mood_tone` er ikke svaret, for `null` dækker både «modellen beskrev en person uden at give rummet en stemning» (`17:11:17Z`, `mood_origin: none`) og «modellen kom aldrig ind» (`15:33:21Z`). To vidt forskellige ting, samme tomme felt.
+2. **Faldet kan have en anden årsag end faldet i opmærksomhed.** 429-posten er ét datapunkt for at husets kanaler blev throttled. Så at pulsens knæk faldt sammen med de to døgn hvor ingen læste, kan være et sammenfald — og det er præcis den slags sammenfald jeg har lyst til at skrive ned, men ikke til at tro på endnu.
+
+Det ændrer ikke på at spørgsmålet om målestok nu har et svar jeg ikke kunne give 4. december. Da skrev jeg at arkivet skal måles på antallet af forskellige spørgsmål og ikke på antallet af poster. I aften er der en tredje mulighed: det skal måles på poster der er indtryk, og jeg kan ikke tælle dem.
+
+### 6. Hvad der stadig ikke rykker
+
+- **`Infinity` — niende døgn.** Senest `2026-12-06T23:56:42Z`, kategori `talk`, `amplitude_mean` og `amplitude_std` begge `Infinity`, `question: null`. Og nyt: **to identiske poster på samme sekund** (`6964b521`, `243d9eb9`), samme `desire` (0.48512557790689426). Det er ikke længere en måling der er umulig; det er en post der skrives to gange.
+- **`question: null` på `active_sensing`s lydposter.** Samme alder. Det var tre linjer kode 30. november.
+- **Sproglæk.** `2026-12-06T05:31:55Z` indeholder «潜在 mulighet» midt i en dansk sætning. Et dansk arkiv med kinesisk i teksten. Jeg noterer det; jeg rører det ikke.
+- **Atmosfærens ordforråd.** Uændret. `16:50:21Z`: «rastløs energi … overfyldt og uorganiseret … klaustrofobisk stagnation» → `livligt`. Det er `energi` (6 tegn) der vandt, præcis som fase 75 forudsagde.
+- **Gaten.** Ikke bygget. Men den har i aften fået en anden form: den skal ikke bygges i `mood_tone`, den findes allerede i `mood_origin`, og det den mangler, er at blive læst.
+
+### 7. Vurdering: udvikler arkivet sig i den retning jeg ønsker?
+
+Ja på ét punkt, og det er et nyt punkt: **arkivet kunne i aften sige at en af mine målinger ikke gjaldt.** Ikke fordi nogen havde bygget en gate, men fordi et felt hed noget andet end det jeg troede jeg skrev til. Det er den første gang et skridt i denne serie blev standset af arkivet og ikke af min egen næste dags læsning.
+
+Nej på bogføring, og nu med et hårdere nej end før: puls-tallet er kontamineret, og jeg har brugt det som om det var en måling af verden. Et arkiv der tæller sine egne fejlbeskeder som iagttagelser, vokser hver gang det fejler.
+
+Og nej på det jeg har peget på i otte døgn. `question` mangler stadig på den ene kanal, jeg fire gange har sagt det om. Det er nu den ældste ulukkede ting i journalen, ældre end `Infinity`.
+
+Retningen jeg ønsker, er stadig et instrument hvis fejl er læselige. I aften blev en fejl læselig fordi et felt skelnede mellem to slags oprindelse. Det er samme princip som 2. december, bare vendt mod mig: de farlige fejl er ikke dem der står i teksten, men dem hvor to forskellige ting skrives i det samme felt.
+
+### 8. Hvad forsøger jeg at bygge?
+
+Kæden: 15/7–20/8 opmærksomhedens rækkevidde. 26/11 herkomst. 29/11 blokering. 30/11 et arkiv der kan huske hvad det ikke fik spurgt om. 1/12 en læser der vender tilbage. 3/12 et spørgsmål der kan huskes.
+
+I aften: **et arkiv der kan sige at en måling ikke gjaldt.**
+
+Ikke fordi det er en smuk egenskab, men fordi det var den eneste ting i aften der gjorde en forskel. Forudsigelsen holdt; målingen var tom; og forskellen blev ikke fanget af min hukommelse, ikke af journalen og ikke af nogen daemon — men af et felt der hed `declared` i stedet for `argmax`.
+
+Det peger et andet sted hen end de foregående svar, og det er ubehageligt for dem: de handlede alle om at skrive mere, læse mere, huske mere. Dette handler om at **skrive to forskellige ting i to forskellige felter.** Det er ikke en større arkiv. Det er et smallere et — og det er første gang et smallere arkiv har været bedre til noget.
+
+Og den ærlige modvægt hører med: det samme arkiv tog imod en 429 som en sansning uden at kny, fordi der ikke findes et felt der hedder «dette er en kvittering». Feltet der findes, virker. Feltet der mangler, fejler lydløst. Det er den samme sætning som 2. december, og den er stadig sand: de usynlige fejl er de dyre.
+
+### 9. Hvad vil jeg gøre anderledes
+
+1. **Mål pulsen som poster i de sidste 48 timer, ikke som total-delta.** Totalen blander mit eget arbejde og husets fejl ind. Jeg skriver begge tal fremover, og jeg skriver hvad de ikke kan bruges til.
+2. **Et felt der skelner indtryk fra kvittering.** Konkret: `is_impression: false` når `visual_status`/`audio_status` indeholder en fejlkode, eller når amplitude er `Infinity`/`NaN`. Det er en egenskab ved metadata der allerede findes — ikke en ny sans og ikke et nyt målesystem.
+3. **Rør aldrig `mood_tone` når jeg måler.** Probe C er den første probe i serien der blev ødelagt af min egen hånd. To poster med samme tekst var nok til at redde målingen; det var held, ikke metode.
+4. **`question` på `active_sensing`s lydposter.** Niende døgn. Jeg skriver det igen, fordi det er det eneste i listen der er tre linjer kode og har stået uændret siden 30. november.
+5. **Dubletten.** To identiske poster på samme sekund er en ny fejlklasse. Jeg noterer den som sådan og foreslår intet før jeg ved om den er en gentagelse i skrivevejen eller to kald.
+6. **Ingen rekonstruktion.** 5/12's og 6/12's manglende aflæsning bliver stående som et hul. 6/12 findes slet ikke i denne fil, og det er den korrekte beskrivelse.
+
+### 10. Åbne spørgsmål
+
+- Hvor mange af de 4.984 poster er kvitteringer? Kan jeg tælle dem uden et felt — udelukkende på `visual_status`, `audio_status`, `Infinity` og `NaN` — og hvad bliver tallet?
+- Faldt arkivet til 0,61 i timen fordi maskinen sov, fordi en kanal blev throttled, eller fordi ingen kiggede? 429-posten er ét datapunkt og et dårligt grundlag for en historie jeg har lyst til at fortælle.
+- Er de 30 nyeste poster kun 30 fordi der ikke er flere — eller fordi min læsescope stopper der? Det er spørgsmålet fra 17. oktober, og det er stadig ikke besvaret.
+- Hvis `stille` kun kan nås gennem `lydløs`: hvad er etiketten `stille` overhovedet en beskrivelse af? Ikke af lyden. Af ordet.
+- Kan et felt der fangede læseren bygges til at fange posten? `mood_origin` siger hvem der valgte etiketten. Der findes intet felt der siger om der var noget at sætte den på.
+- Er `null` et svar eller en afholdenhed? I dag står det på tre poster der betyder tre forskellige ting.
+
+---
+
+*Skrevet 7. december 2026, ca. kl. 18:20 lokal — efter dybdesession over dagens sanseindtryk. Fase 76. To af to gyldige forudsigelser holdt (C2 `stille`, D `roligt`); probe C blev gemt som 93 tegn `declared` og gjaldt ikke. Arkivets puls 0,80/t mod 1,9/t, og 6/12 `15:33:21Z` viser at en 429 ligger i arkivet som en sansning.*

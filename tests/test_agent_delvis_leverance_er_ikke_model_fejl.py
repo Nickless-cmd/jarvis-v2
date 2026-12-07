@@ -159,7 +159,13 @@ def test_lykkedes_forsoeg_arver_ikke_doedt_forsoegs_kode(monkeypatch):
         run_error_code="LEASE_EXPIRED", run_error_phase="recovery")
     assert (kode, fase) == ("LEASE_EXPIRED", "recovery")
 
-    # Lykkedes: koden må ikke overleve ind i udfaldet.
-    src = open(dac.__file__).read()
-    assert 'if target == "completed" and _error_code and str(full or "").strip():' in src, (
+    # Lykkedes: koden må ikke overleve ind i udfaldet. Målt på ADFÆRD, ikke på
+    # en streng i kilden — kilde-vagten her grep'ede efter den inline-betingelse
+    # der nu er udtrukket til `_arvet_kode_skal_ryddes`, og en grøn grep-test
+    # kunne i øvrigt ikke se om betingelsen blev BRUGT.
+    assert dac._arvet_kode_skal_ryddes(
+        target="completed", error_code="LEASE_EXPIRED", full="her er rapporten"), (
         "settle-stien skal rydde en arvet kode når assignmentet lykkedes")
+    # ... og en reel fejl i sidste forsøg må ikke skjules af sluttekst.
+    assert not dac._arvet_kode_skal_ryddes(
+        target="failed", error_code="LEASE_EXPIRED", full="her er rapporten")

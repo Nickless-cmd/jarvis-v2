@@ -824,6 +824,25 @@ def _infra_aarsag(last_error: str) -> tuple[str, str]:
     return "", ""
 
 
+def _arvet_kode_skal_ryddes(*, target: str, error_code: str, full: str) -> bool:
+    """Skal en ARVET fejlkode ryddes, fordi assignmentet faktisk lykkedes?
+
+    ``_run_fejlkode`` tager nyeste run MED en ikke-tom kode — også når et senere
+    forsøg gik igennem. Koden er da ægte historik, men ikke udfaldet.
+
+    Rydning kræver ALLE tre: udfaldet er ``completed``, der ER en kode, og der
+    findes en sluttekst. Et ``failed``/``timed_out``/``declined`` beholder
+    arven — der ER koden den ægte årsag — og en ``completed`` uden tekst er
+    ikke en leverance.
+
+    Navngivet og selvstændig fordi den baerer et krav der ellers kun stod som en
+    inline-betingelse: en reel fejl i det SIDSTE forsøg må ikke skjules alene
+    fordi der findes sluttekst fra et tidligere. ``target`` afgoer det: en
+    fejlet sidste koersel giver ikke ``completed``.
+    """
+    return bool(target == "completed" and error_code and str(full or "").strip())
+
+
 def _run_fejlkode(conn: Any, assignment_id: str) -> tuple[str, str]:
     """(error_code, error_phase) fra det seneste run under assignmentet der HAR en kode.
 
@@ -1362,7 +1381,7 @@ def settle_agent_status(*, agent_id: str, registry_status: str) -> dict[str, Any
     #
     # Kun for `completed`: et fejlet assignment beholder arven, som
     # `tests/test_db_agent_lease.py` kræver — der ER koden den ægte årsag.
-    if target == "completed" and _error_code and str(full or "").strip():
+    if _arvet_kode_skal_ryddes(target=target, error_code=_error_code, full=full):
         logger.info(
             "settle_agent_status: %s lykkedes i et senere forsøg — arvet kode %r "
             "bevares som historik, ikke som udfald", a["assignment_id"], _error_code)

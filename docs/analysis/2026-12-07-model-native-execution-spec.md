@@ -222,13 +222,61 @@ For every well-formed provider tool call announced in a response, produce one co
 
 ### EX-004 — Separate limits and budget dimensions
 
-Expose effective order limit from authoritative configuration; remove contradictory prompt promise. Integrate or supersede C5 through normal review. Keep current order cap of five until independently accepted change. Distinguish ordered count, per-round native concurrency, nested operations per program, active agent concurrency, total agents, max depth, total per-run and ancestor budget, provider RPM/TPM/daily quota, output bytes, memory, CPU/wall time, queue time, approval wait time and retry allowance. Reserve budget before dispatch; release only unused reservations; actual cost is attributed once. Host-owned hard limits cannot be caught/reset by model code, child agent, retry or reconnect. When denied, emit explicit terminal results and budget reason. Never allow nested programs to circumvent native call cap, policy or per-run budget. User-configurable limits remain bounded by system safety caps.
+Expose effective order limit from authoritative configuration; remove contradictory prompt promise. Integrate or supersede C5 through normal review. Keep current order cap of five until independently accepted change. Distinguish ordered count, per-round native concurrency, nested operations per program, active agent concurrency, total agents, max depth, total per-run and ancestor budget, provider RPM/TPM/daily quota, output bytes, memory, CPU/wall time, queue time, approval wait time and retry allowance. Reserve budget before dispatch; release only unused reservations; actual cost is attributed once. Measured 2026-12-07: the only runtime-enforced budget is `autonomous_budget` (`simple_tool_executor.py:127-140`, fail-closed on unavailable state). `max_tool_calls_per_turn` is written by the affect layer and read only by telemetry — it has zero enforcement in any execution path and must not be counted as a limit. Host-owned hard limits cannot be caught/reset by model code, child agent, retry or reconnect. When denied, emit explicit terminal results and budget reason. Never allow nested programs to circumvent native call cap, policy or per-run budget. User-configurable limits remain bounded by system safety caps.
 
 ### EX-005 — Scheduling by safety, barriers and execution world
 
 Replace all-or-nothing only after tests. Start from DSH's unary, pure, input-sensitive classifier: only explicit safe classification may enter a parallel wave, unknown/throw/invalid input is exclusive. Mutations, approval-gated actions, stateful shell sessions, network writes, browser interaction and ambiguous effects are exclusive by default. Per-call classification is not sufficient for arbitrary relational dependencies: require compatible resource locks for file/cwd/session/workspace/location/pool/provider and effect type. Never infer that two writes are safe just because paths differ. Read operations may still leak or mutate through symlinks, shell substitution, aliases, hooks, remote APIs, device reads and cached side effects. Evaluate existing `git_command_classification.py` and shell classifier under the resolved operator/server world; no broad bash allowlist. DSH's Bash is exclusive. Stateful `bash_session_run` stays exclusive unless a separate verified contract is introduced.
 
 Use deterministic order, safe read waves, exclusive barriers, explicit dependency edges, bounded worker pools, fair quotas and cancellation. Avoid starvation, deadlocks and head-of-line blocking; no speculative execution of an approval-dependent operation. Actual concurrency must be measured independently of eligibility. Use locking and effect receipts for cross-program contention. If a tool requires user approval, suspend that branch according to the existing approval runtime; do not hold unrelated scarce locks indefinitely or start dependent work before approval. Retry only explicitly safe operations, preserving successful siblings and effect identity.
+
+### EX-006 — Explicit execution lifecycle states (adopted 2026-12-07)
+
+Every ordered call carries exactly one state, and every transition is owned by
+the server:
+
+`Requested → Validated → Authorized → Admitted → Dispatched → Executed → Settled`
+
+- **Requested** — the provider returned a tool call. Counted before any
+  truncation; the pre-truncation list is the only truthful measure of demand.
+- **Validated** — the call is well-formed and its tool resolves. A nameless or
+  malformed call settles here and is never dispatched.
+- **Authorized** — mandate and policy: `plan_mode`, `chat_scope`,
+  `autonomous_tool_policy`, `autonomous_budget`, `commit_gate`, `r2_5`,
+  `inbox_gate`. A call that fails here is `gate_blocked` and must never have
+  reached a client.
+- **Admitted** — the round cap admits it. Excess calls become `deferred` with
+  real scheduler semantics, never `not executed`.
+- **Dispatched** — an executable order has left the server (client `tool_call`
+  SSE, `local_tool_broker.register`, or the operator channel). From this moment
+  the call may have an effect.
+- **Executed** — a result was observed.
+- **Settled** — exactly one terminal result was paired to the call's identity.
+
+**Invariants.**
+
+1. UI announcement may happen earlier than Authorized, but an announcement is
+   never itself an executable order. Only `Authorized ∧ Admitted` calls may be
+   dispatched.
+2. No fail-open. If admission, mandate control or execution-world resolution
+   throws, nothing is dispatched and nothing is executed — never a silent
+   fallback to "run as before".
+3. Dispatch without a result is `unknown_outcome`, never `not executed`, and
+   must never trigger an automatic retry of a mutation.
+4. Pairing is by call identity, never by result-list position.
+5. The same contract holds for server execution, local (Path B) execution, the
+   operator channel and, later, PTC.
+
+**Measured 2026-12-07.** `visible_tool_exec` emitted `tool_call` SSE and
+`local_tool_broker.register` for every *requested* call before
+`_execute_local_tool_calls` sliced at five, and `_prepare_call` — all nine
+gates — ran inside the executor, i.e. after the executable order had left. A
+call that would have been gate-blocked server-side could therefore run on the
+client. `prepare_round()` now runs every gate exactly once, before the announce
+loop; only `kind == "run"` calls are announced, and the executor consumes the
+prepared plan instead of re-deciding, so gates cannot diverge between
+announcement and execution. A dispatch without a client result is
+`unknown_outcome` with an explicit no-retry instruction.
 
 ## 5. Programmatic tool calling and recipes
 

@@ -1,3 +1,8 @@
+## 2026-12-07 — Research PTX phase 2d done; open items listed in the report §5
+
+- **Done:** tool_addition cache probe (conclusive in v2), reasoning-continuity acceptance test, nameless-call pairing defect confirmed + fixed on a separate branch (not pushed), DSH dependency licences. Research spend ≈ $3.2 of the $5 hard stop.
+- **Needs owner decision:** push/deploy `claude/nameless-call-terminal-result`; whether to investigate switching Jarvis' primary route to the Messages endpoint (deferred tool loading preserves the cache: ≈ 320× fewer uncached tokens when a tool is added mid-conversation) — cost of the switch is unassessed; remaining experiment budget (≈ $1.8 of the hard stop).
+
 ## 2026-12-07 — Research PTX phase 2c done; DIL/HTML and subagent measurements NOT run
 
 - **Done:** S3-lite, endpoint probe, DSH/community UI reference check, per-lane cost map. Total estimated spend ≈ $2.37 (upper-bound price).

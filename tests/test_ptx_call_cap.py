@@ -63,3 +63,22 @@ def test_cap_is_one_number_doing_three_jobs():
     from core.services.tool_concurrency import _MAX_CONCURRENCY
     # The concurrency cap is a separate number (6) and is currently HIGHER than the order cap (5): it can never bind.
     assert _MAX_CONCURRENCY == 6 and _MAX_CONCURRENCY > CAP
+
+
+def test_a_nameless_call_in_the_middle_breaks_the_positional_pairing(ran):
+    """Open question from phase 2a, now answered with the REAL executor + pairing.
+
+    `_prepare_call` returns ("skip", None) for a call without a name and the executor `continue`s: no result is produced for it.
+    `to_followup_results` pairs by POSITION, so the result of call 3 is bound to the id of call 2 and call 3 gets the
+    'not executed' error. This is a pairing defect: terminal results exist for every id, but for the wrong ones.
+    """
+    calls = _calls(3)
+    calls[1] = {"id": "call_nameless", "type": "function", "function": {"name": "", "arguments": {}}}
+    results = ex._execute_simple_tool_calls(calls, run_id="r-nameless", session_id="s-cap")
+    assert len(results) == 2                                           # no result for the nameless call
+    paired = to_followup_results(calls, results, {})
+    by_id = {p.tool_call_id: p for p in paired}
+    assert set(by_id) == {"call_3_0", "call_nameless", "call_3_2"}     # every id is answered ...
+    # ... but the content of call_3_2's result sits under call_nameless, and call_3_2 is told it was not executed:
+    assert "/f/3/2.txt" in by_id["call_nameless"].content
+    assert by_id["call_3_2"].status == "error" and "not executed" in by_id["call_3_2"].content

@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 11415/20722 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 11415/20726 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -45,9 +45,9 @@ Generated from source. 11415/20722 functions/methods documented (55%). The list 
 | `scripts.acceptance` | 3 | 7 | 42% |
 | `scripts.diagnostics` | 1 | 7 | 14% |
 | `scripts.pipelines` | 64 | 83 | 77% |
-| `scripts.ptx_research` | 10 | 88 | 11% |
+| `scripts.ptx_research` | 10 | 92 | 10% |
 
-## Undocumented public functions (2860)
+## Undocumented public functions (2863)
 
 - `apps/api/jarvis_api/app.py` :: `create_app` (L239)
 - `apps/api/jarvis_api/mcp_server.py` :: `CapabilityGate.on_call_tool` (L1130)
@@ -2819,6 +2819,9 @@ Generated from source. 11415/20722 functions/methods documented (55%). The list 
 - `scripts/ptx_research/baseline.py` :: `main` (L81)
 - `scripts/ptx_research/baseline.py` :: `rounds_by_run` (L26)
 - `scripts/ptx_research/baseline.py` :: `summarise` (L57)
+- `scripts/ptx_research/continuity_probe.py` :: `chat_variant` (L39)
+- `scripts/ptx_research/continuity_probe.py` :: `main` (L94)
+- `scripts/ptx_research/continuity_probe.py` :: `messages_variant` (L70)
 - `scripts/ptx_research/design.py` :: `RunRecord.completeness` (L88)
 - `scripts/ptx_research/design.py` :: `RunRecord.row` (L93)
 - `scripts/ptx_research/fixtures.py` :: `Registry.invoke` (L36)

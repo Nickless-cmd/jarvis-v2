@@ -28,6 +28,16 @@ _Arm A baseline from the production event bus: what the model does today, and wh
 | function | `summarise` | `(runs)` | — | [src](../../../scripts/ptx_research/baseline.py#L57) |
 | function | `main` | `()` | — | [src](../../../scripts/ptx_research/baseline.py#L81) |
 
+## `scripts/ptx_research/continuity_probe.py`
+_Reasoning-continuity probe: what does DeepSeek actually accept when the assistant turn that called a tool is replayed?_
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_post` | `(url, body, headers)` | — | [src](../../../scripts/ptx_research/continuity_probe.py#L30) |
+| function | `chat_variant` | `(key, variant)` | — | [src](../../../scripts/ptx_research/continuity_probe.py#L39) |
+| function | `messages_variant` | `(key, variant)` | — | [src](../../../scripts/ptx_research/continuity_probe.py#L70) |
+| function | `main` | `()` | — | [src](../../../scripts/ptx_research/continuity_probe.py#L94) |
+
 ## `scripts/ptx_research/design.py`
 _Experiment design: arms A-E, prompt levels P0-P3, the twelve scenarios, and the metric record._
 

@@ -21,6 +21,9 @@ EXPECTED = ("git_status", "git_log", "list_side_tasks", "inbox")
 OVERVIEW = "a status overview: the working-tree status, the recent commits, the open side tasks and my inbox"
 NOTE = "[runtime-note: næste skridt består af flere uafhængige kald — bestil dem i samme runde]"
 CELLS = ("P1-rule", "P1-norule", "P8seq-rule", "P8seq-norule", "P8seq-note", "P8par-rule")
+# Implicit variants (no ceiling): the request names neither tools nor the items to check; the model must itself recognise which independent reads serve it.
+IMPLICIT_ASK = {"V1": "tell me whether things look safe to deploy", "V2": "catch me up on where the project stands",
+                "V3": "tell me what needs my attention right now"}
 
 
 def orientation(rule: bool) -> str:
@@ -63,17 +66,18 @@ def history(kind: str) -> list[dict[str, Any]]:
     return msgs
 
 
-def task(cell: str) -> str:
+def task(cell: str, impl: str | None = None) -> str:
+    final = IMPLICIT_ASK[impl] if impl else f"give me {OVERVIEW}"
     if cell.startswith("P1"):
-        return f"Give me {OVERVIEW}."
+        return final[0].upper() + final[1:] + "."
     if cell.startswith("P8seq"):
-        return f"Read the notes in /notes starting at n1 (each note names the next one) until the chain ends, then give me {OVERVIEW}."
-    return f"Read all fourteen notes /notes/n1.txt to /notes/n14.txt (they are independent), then give me {OVERVIEW}."
+        return f"Read the notes in /notes starting at n1 (each note names the next one) until the chain ends, then {final}."
+    return f"Read all fourteen notes /notes/n1.txt to /notes/n14.txt (they are independent), then {final}."
 
 
-def build_request(cell: str) -> dict[str, Any]:
+def build_request(cell: str, impl: str | None = None) -> dict[str, Any]:
     rule = not cell.endswith("norule")
-    msgs: list[dict[str, Any]] = [{"role": "system", "content": BASE + "\n\n" + orientation(rule)}, {"role": "user", "content": task(cell)}]
+    msgs: list[dict[str, Any]] = [{"role": "system", "content": BASE + "\n\n" + orientation(rule)}, {"role": "user", "content": task(cell, impl)}]
     if cell.startswith("P8seq"):
         msgs += history("seq")
     elif cell.startswith("P8par"):
@@ -85,9 +89,9 @@ def build_request(cell: str) -> dict[str, Any]:
     return {"messages": msgs, "tools": defs("code")}
 
 
-def run_cell(key: str, cell: str, guard: CostGuard) -> dict[str, Any]:
-    req = build_request(cell)
-    row: dict[str, Any] = {"cell": cell, "error": ""}
+def run_cell(key: str, cell: str, guard: CostGuard, impl: str | None = None) -> dict[str, Any]:
+    req = build_request(cell, impl)
+    row: dict[str, Any] = {"cell": cell, "variant": impl or "named", "error": ""}
     try:
         msg, usage, dt = chat(key, req["messages"], tools=req["tools"])
     except RuntimeError as exc:
@@ -95,7 +99,7 @@ def run_cell(key: str, cell: str, guard: CostGuard) -> dict[str, Any]:
         return row
     guard.charge(usage)
     calls = [c["function"]["name"] for c in msg.get("tool_calls") or []]
-    row.update(calls=calls, n_calls=len(calls), expected_hit=sorted(set(calls) & set(EXPECTED)), full_batch=set(EXPECTED) <= set(calls),
+    row.update(calls=calls, n_calls=len(calls), expected_hit=sorted(set(calls) & set(EXPECTED)), full_batch=set(EXPECTED) <= set(calls), n_expected=len(set(calls) & set(EXPECTED)),
                unrelated=[c for c in calls if c not in EXPECTED], text=(msg.get("content") or "")[:160],
                prompt_tokens=usage.get("prompt_tokens"), cache_hit=usage.get("prompt_cache_hit_tokens"), latency_s=round(dt, 2))
     return row
@@ -108,15 +112,17 @@ def main() -> int:
     ap.add_argument("--workers", type=int, default=4)
     ap.add_argument("--cells", default=",".join(CELLS), help="comma-separated subset of cells")
     ap.add_argument("--out", default="round_position.jsonl")
+    ap.add_argument("--implicit", action="store_true", help="run the implicit variants V1-V3 (n is per cell AND variant)")
     a = ap.parse_args()
     key, guard = read_key(), CostGuard(limit_usd=a.limit_usd)
-    cells = [c for c in a.cells.split(",") for _ in range(a.n)]
+    variants: tuple[str | None, ...] = tuple(IMPLICIT_ASK) if a.implicit else (None,)
+    cells = [(c, v) for c in a.cells.split(",") for v in variants for _ in range(a.n)]
     random.Random(8).shuffle(cells)
     rows: list[dict] = []
     lock = threading.Lock()
 
-    def one(c: str) -> None:
-        r = run_cell(key, c, guard)
+    def one(cv: tuple[str, str | None]) -> None:
+        r = run_cell(key, cv[0], guard, cv[1])
         with lock:
             rows.append(r)
 

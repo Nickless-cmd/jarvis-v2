@@ -49,3 +49,22 @@ def test_prefilled_assistant_turns_carry_reasoning_content():
     for kind in ("seq", "par"):
         turns = [m for m in history(kind) if m["role"] == "assistant"]
         assert len(turns) == 7 and all(m.get("reasoning_content") for m in turns)
+
+
+def test_implicit_variants_name_neither_tools_nor_the_items_to_check():
+    """The point of the implicit probe is that the independence is NOT handed to the model (the named probe hit a ceiling)."""
+    import re
+    from scripts.ptx_research.round_position_probe import IMPLICIT_ASK, task
+    banned = re.compile(r"git|status|commit|side.?task|inbox|working.?tree|branch|overview", re.IGNORECASE)
+    for impl in IMPLICIT_ASK:
+        for cell in CELLS:
+            text = task(cell, impl)
+            assert not banned.search(text), (impl, cell, text)
+    assert task("P1-rule", "V1") == "Tell me whether things look safe to deploy."
+    assert task("P8seq-rule", "V2").endswith("then catch me up on where the project stands.")
+
+
+def test_named_task_text_is_unchanged_by_the_refactor():
+    from scripts.ptx_research.round_position_probe import task
+    assert task("P1-rule").startswith("Give me a status overview")
+    assert "until the chain ends, then give me a status overview" in task("P8seq-rule")

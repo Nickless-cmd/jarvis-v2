@@ -121,14 +121,14 @@ _Round-position probe — see docs/research/programmatic-tool-execution/round-po
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| function | `orientation` | `(rule)` | — | [src](../../../scripts/ptx_research/round_position_probe.py#L26) |
-| function | `note_text` | `(k)` | ~1 k chars of deterministic note content; chain notes name the next note. | [src](../../../scripts/ptx_research/round_position_probe.py#L35) |
-| function | `_call` | `(cid, path)` | — | [src](../../../scripts/ptx_research/round_position_probe.py#L41) |
-| function | `history` | `(kind)` | Pre-filled rounds: 'seq' = 7 single dependent reads; 'par' = 7 rounds x 2 independent reads. | [src](../../../scripts/ptx_research/round_position_probe.py#L45) |
-| function | `task` | `(cell)` | — | [src](../../../scripts/ptx_research/round_position_probe.py#L66) |
-| function | `build_request` | `(cell)` | — | [src](../../../scripts/ptx_research/round_position_probe.py#L74) |
-| function | `run_cell` | `(key, cell, guard)` | — | [src](../../../scripts/ptx_research/round_position_probe.py#L88) |
-| function | `main` | `()` | — | [src](../../../scripts/ptx_research/round_position_probe.py#L104) |
+| function | `orientation` | `(rule)` | — | [src](../../../scripts/ptx_research/round_position_probe.py#L29) |
+| function | `note_text` | `(k)` | ~1 k chars of deterministic note content; chain notes name the next note. | [src](../../../scripts/ptx_research/round_position_probe.py#L38) |
+| function | `_call` | `(cid, path)` | — | [src](../../../scripts/ptx_research/round_position_probe.py#L44) |
+| function | `history` | `(kind)` | Pre-filled rounds: 'seq' = 7 single dependent reads; 'par' = 7 rounds x 2 independent reads. | [src](../../../scripts/ptx_research/round_position_probe.py#L48) |
+| function | `task` | `(cell, impl=…)` | — | [src](../../../scripts/ptx_research/round_position_probe.py#L69) |
+| function | `build_request` | `(cell, impl=…)` | — | [src](../../../scripts/ptx_research/round_position_probe.py#L78) |
+| function | `run_cell` | `(key, cell, guard, impl=…)` | — | [src](../../../scripts/ptx_research/round_position_probe.py#L92) |
+| function | `main` | `()` | — | [src](../../../scripts/ptx_research/round_position_probe.py#L108) |
 
 ## `scripts/ptx_research/run_experiment.py`
 _Run a research stage against the real model route and write JSONL under docs/research/.../results/._

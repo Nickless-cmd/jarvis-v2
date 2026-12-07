@@ -12,6 +12,7 @@ Er arbejderens lease udloebet eller overtaget (fencing-token), skrives intet og 
 """
 from __future__ import annotations
 
+import json
 import logging
 import sqlite3
 import uuid
@@ -24,7 +25,61 @@ from core.runtime.db_agent_contract import (
 logger = logging.getLogger(__name__)
 
 FAILOVER_CODE = "MODEL_FAILOVER"
+BUDGET_CODE = "BUDGET_EXHAUSTED"
 _RUN_OPEN = ("queued", "starting", "running", "active")
+
+
+def cumulative_usage(assignment_id: str) -> dict[str, Any]:
+    """Samlet forbrug for et assignment paa tvaers af ALLE dets forsoeg — H4, 7/12-2026.
+
+    ``agent_runs`` baerer ``input_tokens``/``output_tokens``/``cost_usd`` per forsoeg, men
+    intet summerede dem: ``begin_failover_attempt`` aabnede forsoeg N+1 med det FULDE loft,
+    saa et job kunne bruge sit budget én gang pr. modelskift. Maalt i drift 7/12-2026:
+    79 assignments havde mere end ét forsoeg, og mindst seks havde overskredet deres eget
+    ``budget_json.tokens`` — ét med 9 forsoeg og 1.127.399 tokens mod et loft paa 20.000.
+
+    Summen er den logiske job-identitets regnskab: den overlever failover, fordi den ikke
+    bor paa forsoeget men paa assignmentet.
+    """
+    row = _conn().execute(
+        "SELECT COALESCE(SUM(input_tokens),0) AS i, COALESCE(SUM(output_tokens),0) AS o, "
+        "COALESCE(SUM(cost_usd),0.0) AS c, COUNT(*) AS n, COALESCE(MAX(attempt_no),0) AS a "
+        "FROM agent_runs WHERE assignment_id=?", (assignment_id,)).fetchone()
+    i, o = int(row["i"]), int(row["o"])
+    return {"tokens": i + o, "input_tokens": i, "output_tokens": o,
+            "cost_usd": float(row["c"]), "attempts": int(row["n"]),
+            "last_attempt_no": int(row["a"])}
+
+
+def retry_admission(assignment_id: str) -> dict[str, Any]:
+    """Skal endnu et forsoeg i samme assignment vaere tilladt? — H4, 7/12-2026.
+
+    Svarer ``{"admission": "allow"|"deny", "reason", "usage", "budget"}``. Loftet er det
+    assignmentet ALLEREDE fik tildelt (``budget_json.tokens``) — der opfindes ingen nye
+    graenser her; et manglende eller ikke-talende loft betyder ``allow``, saa fravaeret af
+    en politik ikke bliver en tavs spaerring.
+
+    En afvisning er ikke «jobbet fejlede»: det er et admissions-svar, og grunden baerer de
+    faktiske tal saa den kan ses efter.
+    """
+    a = _conn().execute("SELECT budget_json FROM agent_assignments WHERE assignment_id=?",
+                        (assignment_id,)).fetchone()
+    usage = cumulative_usage(assignment_id)
+    budget: dict[str, Any] = {}
+    if a is not None and str(a["budget_json"] or "").strip():
+        try:
+            parsed = json.loads(a["budget_json"])
+            budget = parsed if isinstance(parsed, dict) else {}
+        except (ValueError, TypeError):
+            budget = {}
+    limit = budget.get("tokens")
+    if isinstance(limit, (int, float)) and not isinstance(limit, bool) and int(limit) > 0:
+        if usage["tokens"] >= int(limit):
+            return {"admission": "deny",
+                    "reason": (f"budget_exhausted: {usage['tokens']} tokens brugt over "
+                               f"{usage['attempts']} forsoeg >= loft {int(limit)}"),
+                    "usage": usage, "budget": budget}
+    return {"admission": "allow", "reason": "", "usage": usage, "budget": budget}
 
 
 def _fence(conn: sqlite3.Connection, assignment_id: str) -> None:
@@ -50,6 +105,15 @@ def begin_failover_attempt(*, from_run_id: str, decision: dict[str, Any], reason
     ``decision`` er rutebeslutningen for det nye forsoeg (``provider``/``model``/``route_source``). Returnerer
     ``{"run_id", "attempt_no", "failed_run_id", "assignment_id", "route_attempt"}``."""
     from core.runtime import db_agent_route as route
+
+    # H4 (7/12-2026): et nyt forsoeg maa ikke faa det FULDE budget igen. Tjekket ligger FOER
+    # transaktionen, saa en afvisning efterlader praecis den tilstand den kom fra — samme
+    # kontrakt som LEASE_LOST: intet skiftede.
+    _pre = _conn().execute("SELECT assignment_id FROM agent_runs WHERE run_id=?", (from_run_id,)).fetchone()
+    if _pre is not None and _pre["assignment_id"]:
+        _adm = retry_admission(str(_pre["assignment_id"]))
+        if _adm["admission"] == "deny":
+            raise ContractError(BUDGET_CODE, str(_adm["reason"]))
 
     conn = _conn()
     conn.execute("BEGIN IMMEDIATE")

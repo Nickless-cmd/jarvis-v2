@@ -763,7 +763,7 @@ def _execute_local_tool_calls(
     # (client runs them concurrently).
     run_call_ids: list[str] = [cid for kind, _p, cid in plan if kind == "run"]
 
-    collected: dict[str, tuple[str | None, bool]] = {}
+    collected: dict[str, tuple[str | None, bool, str]] = {}
     if run_call_ids:
         collected = local_tool_broker.collect_results(run_call_ids)
 
@@ -774,8 +774,31 @@ def _execute_local_tool_calls(
             results.append(payload)
             continue
         # kind == "run": fold in the client's local result via the broker.
-        result_text, is_error = collected.get(call_id, (None, True))
-        if result_text is None:
+        # Brokerens svar baerer nu HVORDAN kaldet sluttede (fase 3, 7/12-2026):
+        # timeout, disconnect og ukendt id er ikke en klient-rapporteret fejl —
+        # vi ved ikke om klienten koerte kaldet. Bagudkompat: en 2-tuple laeses
+        # som foer, saa en aeldre broker ikke braekker forbruget.
+        _svar = collected.get(call_id, (None, True, "unknown_id"))
+        if len(_svar) == 3:
+            result_text, is_error, _kind = _svar
+        else:  # pragma: no cover - aeldre broker uden kind
+            result_text, is_error = _svar
+            _kind = "error" if is_error else "ok"
+        if _kind in {"timeout", "disconnected", "unknown_id"}:
+            _hvad = {
+                "timeout": ("Kaldet blev dispatchet til klienten, men intet "
+                            "resultat kom tilbage."),
+                "disconnected": ("Klienten forsvandt (disconnect) efter "
+                                 "dispatch."),
+                "unknown_id": ("Kaldet blev aldrig registeret hos brokeren — "
+                               "det naaede ikke klienten."),
+            }[_kind]
+            raw: dict = {"status": "unknown_outcome", "outcome_unknown": True,
+                         "outcome_kind": _kind,
+                         "error": (f"[ukendt udfald] {_hvad} Det KAN vaere "
+                                   "udfoert. Gentag ikke en mutation — "
+                                   "undersoeg tilstanden foerst.")}
+        elif result_text is None:
             # DISPATCHET UDEN SVAR ER IKKE «IKKE KØRT» (fase 3, 7/12-2026).
             #
             # Kaldet blev sendt til klienten som en eksekverbar ordre. At der

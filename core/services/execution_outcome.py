@@ -108,6 +108,15 @@ def klassificér(
     effekt = _effekt(tool_name)
     uskadelig = _er_beviseligt_uskadeligt(tool_name)
 
+    # ── afventer godkendelse ────────────────────────────────────────────
+    # `approval_needed` er ikke et udfald — kaldet er parkeret FOER dispatch og
+    # afventer ejerens svar. Intet er udfoert, saa intet kan fordobles. Det
+    # behandles derfor som REJECTED med en grund der siger at det kan
+    # genoptages; uden denne gren faldt det i «fejl» og blev laest som et
+    # eksekveret kald der fejlede (fase 3, 7/12-2026).
+    if s == "approval_needed":
+        return Udfald(REJECTED, "afventer godkendelse — intet udfoert endnu", effekt, True)
+
     # ── afvist før execution ────────────────────────────────────────────
     if s in {"gate_blocked", "duplicate_suppressed", "invalid_tool_call"}:
         return Udfald(REJECTED, f"afvist før dispatch ({s})", effekt, True)

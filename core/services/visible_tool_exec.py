@@ -562,7 +562,33 @@ async def run_tool_batch(
             if er_afbrudt is not None and er_afbrudt():
                 # Brugeren trykkede stop. Traaden loeber faerdig for sig selv —
                 # vi holder op med at vente, og runnet afsluttes som afbrudt.
-                out["results"] = []
+                #
+                # ET DISPATCHET KALD FAAR ET UDFALD, OGSAA NAAR VI STOPPER
+                # (7/12-2026). Foer stod der `out["results"] = []`: hvert kald
+                # der allerede var sendt til klienten eller operator-kanalen
+                # forsvandt uden disposition, og traaden koerte videre uden at
+                # nogen samlede op. Tom liste er ikke «intet skete» — det er
+                # «vi ved det ikke», og for en mutation er forskellen den
+                # samme som mellem en afbrudt og en gennemfoert skrivning.
+                out["results"] = [
+                    {
+                        "tool_name": str(_tc.get("name") or ""),
+                        "arguments": {},
+                        "result": {
+                            "status": "unknown_outcome",
+                            "outcome_unknown": True,
+                            "error": ("[ukendt udfald] Kaldet var dispatchet da "
+                                      "koerslen blev afbrudt. Det KAN vaere "
+                                      "udfoert. Gentag ikke en mutation — "
+                                      "undersoeg tilstanden foerst."),
+                        },
+                        "result_text": ("[ukendt udfald] dispatchet ved afbrydelse "
+                                        "— kan vaere udfoert"),
+                        "status": "unknown_outcome",
+                    }
+                    for _tc in tool_calls
+                    if str(_tc.get("id") or "") in set(_active_trace_ids)
+                ]
                 out["step_counter"] = step_counter
                 out["afbrudt"] = True
                 for _tool_id in _active_trace_ids:

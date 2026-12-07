@@ -118,8 +118,8 @@ _De fem udfald et værktøjskald kan ende i — og hvad man må gøre ved hvert.
 | function | `_effekt` | `(tool_name)` | Værktøjets erklærede effekt-klasse — gættet er `unknown`, ikke `safe`. | [src](../../../core/services/execution_outcome.py#L74) |
 | function | `_er_beviseligt_uskadeligt` | `(tool_name)` | Kun `read_only` — og kun når den er ERKLAERET, ikke gættet. | [src](../../../core/services/execution_outcome.py#L84) |
 | function | `klassificér` | `(*, tool_name, status, dispatched, client_reported_error=…)` | Oversæt en rå eksekveringsstatus til en af de fem tilstande. | [src](../../../core/services/execution_outcome.py#L94) |
-| function | `maa_gentages_automatisk` | `(udfald, *, tool_name)` | Kan dette udfald gentages uden at et menneske ser på det? | [src](../../../core/services/execution_outcome.py#L151) |
-| function | `beskriv` | `(udfald)` | Én linje til modellen — hvad skete der, og hvad må jeg gøre. | [src](../../../core/services/execution_outcome.py#L184) |
+| function | `maa_gentages_automatisk` | `(udfald, *, tool_name)` | Kan dette udfald gentages uden at et menneske ser på det? | [src](../../../core/services/execution_outcome.py#L160) |
+| function | `beskriv` | `(udfald)` | Én linje til modellen — hvad skete der, og hvad må jeg gøre. | [src](../../../core/services/execution_outcome.py#L193) |
 
 ## `core/services/executive_contradiction_signal_tracking.py`
 _Executive-contradiction signal tracking — migrated onto signal_tracking_framework._

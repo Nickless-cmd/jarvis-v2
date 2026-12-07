@@ -134,7 +134,12 @@ async def chat_tool_results(body: _ToolResultsBody) -> dict:
     from core.services import local_tool_broker
     resolved = 0
     for item in body.results:
-        if local_tool_broker.resolve(item.call_id, item.content, is_error=item.is_error):
+        # Sessionen foelger med (7/12-2026): uden den kunne et svar afgoere et
+        # kald der blev registeret for en ANDEN session — identiteten bandt
+        # resultatet til den forkerte ejer, og et kendt call_id var nok.
+        if local_tool_broker.resolve(item.call_id, item.content,
+                                     is_error=item.is_error,
+                                     session_id=body.session_id):
             resolved += 1
     return {"resolved": resolved, "total": len(body.results), "session_id": body.session_id}
 

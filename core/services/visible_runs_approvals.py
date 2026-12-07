@@ -317,12 +317,16 @@ def resolve_pending_approval(approval_id: str, *, approved: bool,
                 note_settled(approval_id, ok=False)
             except Exception:
                 pass
+            # Intet blev dispatchet: overtagelsen faldt FOER udfoerelsen.
+            # Udfaldet er derfor «afvist», ikke «fejlet» — der er intet at
+            # fortryde, og et nyt forsoeg er sikkert (7/12-2026).
             return {
                 "status": "error",
                 "tool": pending["tool_name"],
+                "outcome": "rejected_before_execution",
                 "error": ("Godkendelsen kunne ikke overtages: " + bro_grund),
-                "result_text": ("[Godkendelsen kunne ikke overtages: "
-                                + bro_grund + "]"),
+                "result_text": ("[afvist foer udfoerelse: Godkendelsen kunne "
+                                "ikke overtages: " + bro_grund + "]"),
                 "chat_persisted": False,
                 "approval_id": approval_id,
             }
@@ -343,12 +347,15 @@ def resolve_pending_approval(approval_id: str, *, approved: bool,
                 note_settled(approval_id, ok=False)
             except Exception:
                 pass
+            # Integritetsafvisningen sker FOER udfoerelse: intet blev koert.
             return {
                 "status": "error",
                 "tool": pending["tool_name"],
+                "outcome": "rejected_before_execution",
                 "error": ("Kaldet har aendret sig siden du godkendte det. "
                           "Bed om handlingen igen."),
-                "result_text": "[Kaldet har aendret sig siden godkendelsen]",
+                "result_text": ("[afvist foer udfoerelse: Kaldet har aendret "
+                                "sig siden godkendelsen — intet blev koert]"),
                 "chat_persisted": False,
             }
 
@@ -365,6 +372,10 @@ def resolve_pending_approval(approval_id: str, *, approved: bool,
             note_settled(approval_id, ok=False)
         except Exception:
             pass
+        # UNDTAGELSEN KOM EFTER DISPATCH (7/12-2026). Kaldet blev sendt til
+        # udfoereren; at den kastede betyder ikke at intet skete — en mutation
+        # kan vaere halvt gennemfoert. Det er UKENDT, ikke «fejlet», og maa
+        # ikke automatisk gentages.
         raise
     try:
         from core.services.approval_bridge_shadow import note_settled

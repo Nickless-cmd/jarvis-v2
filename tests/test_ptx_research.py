@@ -111,3 +111,15 @@ def test_baseline_separates_model_batching_from_runtime_parallelism(tmp_path):
     assert s["rounds_2plus_parallel_eligible"] == 1
     assert s["blockers"] == [("bash", 1)]
     assert s["size_histogram"] == {0: 1, 1: 1, 2: 2}
+
+
+def test_summary_delivery_works_on_any_row_shape():
+    """Regression: the first summariser required a field named `v` and crashed on real data (S1 arm D)."""
+    from scripts.ptx_research.executor import _summarise
+    rows = [{"provider": "a", "usd": 4.5, "calls": 3, "ok": True}, {"provider": "b", "usd": 1.0, "calls": 7, "ok": False}]
+    s = _summarise({"status": "ok", "data": rows})
+    assert s == {"status": "ok", "rows": 2, "columns": ["provider", "usd", "calls", "ok"],
+                 "numeric": {"usd": {"min": 1.0, "max": 4.5, "sum": 5.5}, "calls": {"min": 3, "max": 7, "sum": 10}}}
+    assert _summarise({"status": "ok", "data": {"state": "ok"}}) == {"status": "ok", "value": {"state": "ok"}}
+    assert _summarise({"status": "error", "error": "x"}) == {"status": "error", "error": "x"}
+    assert _summarise({"status": "ok", "data": []})["rows"] == 0

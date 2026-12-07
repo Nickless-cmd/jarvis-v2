@@ -35,12 +35,27 @@ class PlanResult:
 
 
 def _summarise(res: dict[str, Any]) -> dict[str, Any]:
+    """Compact delivery: row count, columns, and min/max/sum of every NUMERIC column. Works on any row shape.
+
+    The first version assumed a field named ``v`` and raised KeyError on real scenario data; the model then saw
+    ``[plan rejected: 'v']`` and retried (S1 arm D, 2026-12-07). A summary must never depend on a field name."""
     data = res.get("data")
-    if res.get("status") != "ok" or not isinstance(data, list):
+    if res.get("status") != "ok":
         return {"status": res.get("status"), "error": res.get("error")}
-    vs = [r["v"] for r in data]
-    return {"status": "ok", "rows": len(data), "min": min(vs, default=None), "max": max(vs, default=None),
-            "sum": sum(vs)}
+    if not isinstance(data, list):
+        return {"status": "ok", "value": data}
+    numeric: dict[str, dict[str, float]] = {}
+    columns: list[str] = []
+    for row in data:
+        if not isinstance(row, dict):
+            continue
+        for k, v in row.items():
+            if k not in columns:
+                columns.append(k)
+            if isinstance(v, (int, float)) and not isinstance(v, bool):
+                col = numeric.setdefault(k, {"min": v, "max": v, "sum": 0})
+                col["min"], col["max"], col["sum"] = min(col["min"], v), max(col["max"], v), col["sum"] + v
+    return {"status": "ok", "rows": len(data), "columns": columns, "numeric": numeric}
 
 
 def run_plan(ops: list[Op], registry: Registry, *, allow_mutation: bool = False,

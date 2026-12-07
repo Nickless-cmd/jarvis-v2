@@ -1,3 +1,9 @@
+## 2026-12-07 — Research PTX phase 2b done (S0, S1); S3 and arm M NOT run
+
+- **Done:** S0 and S1 on the real route with cost guard; arm D defect found and fixed; results and analysis committed on the research branch.
+- **Not done:** S3 (through a Jarvis-shaped surface: 107–128 tools, long prompt) — feasibility notes in the report; arm M needs a shell shim; no CPR arm (nothing wired).
+- **Prompt discrepancy still open:** the deployed "no upper limit" wording contradicts the 5-call executor cap (GPT also flags that a prompt must not promise unlimited execution).
+
 ## 2026-12-07 — Research PTX phase 2a done on the research branch; paid experiments NOT started
 
 - **Done:** cap verified (no silent loss; tests), DSH audited at a pinned commit (MIT; deps not audited), sandboxed arm C prototype with attack tests, bash-eligibility measurement (6.2 % → 36.2 %), cost model from real `costs` rows (≈ $0.0018/round through Jarvis).

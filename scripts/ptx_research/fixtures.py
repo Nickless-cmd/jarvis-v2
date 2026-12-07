@@ -20,6 +20,9 @@ class FakeTool:
     latency_ms: int = 50
     rows: int = 5            # size of the raw result (rows of fixed width)
     fail_first: int = 0      # fail this many calls, then succeed (partial-failure scenario)
+    data: Callable[[dict[str, Any]], Any] | None = None   # scenario facts; default is synthetic rows
+    summary: str = ""         # one line for tool descriptions
+    params: dict[str, str] = field(default_factory=dict)   # arg name -> short description
 
 
 @dataclass
@@ -43,6 +46,11 @@ class Registry:
             n = self._attempts[name] = self._attempts.get(name, 0) + 1
         if n <= tool.fail_first:
             return self._log(name, args, {"status": "error", "error": "injected_failure"}, tool.latency_ms)
+        if tool.data is not None:
+            out = tool.data(args)
+            if isinstance(out, dict) and out.get("__error__"):
+                return self._log(name, args, {"status": "error", "error": out["__error__"]}, tool.latency_ms)
+            return self._log(name, args, {"status": "ok", "data": out}, tool.latency_ms)
         return self._log(name, args, {"status": "ok", "data": self._rows(tool, args)}, tool.latency_ms)
 
     def _log(self, name, args, result, latency_ms):

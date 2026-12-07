@@ -7,6 +7,18 @@ _Research harness: natural programmatic tool execution (phase 1, no paid model c
 
 _(no top-level classes or functions)_
 
+## `scripts/ptx_research/arms.py`
+_What each arm shows the model: tool schemas and system prompts. Prompt levels P0-P3 per interface._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `native_tools` | `(reg)` | — | [src](../../../scripts/ptx_research/arms.py#L25) |
+| function | `sdk_listing` | `(reg)` | — | [src](../../../scripts/ptx_research/arms.py#L35) |
+| function | `program_tool` | `(reg)` | — | [src](../../../scripts/ptx_research/arms.py#L41) |
+| function | `plan_tool` | `(reg)` | — | [src](../../../scripts/ptx_research/arms.py#L52) |
+| function | `tools_for` | `(arm, reg)` | — | [src](../../../scripts/ptx_research/arms.py#L62) |
+| function | `system_prompt` | `(arm, level)` | — | [src](../../../scripts/ptx_research/arms.py#L85) |
+
 ## `scripts/ptx_research/baseline.py`
 _Arm A baseline from the production event bus: what the model does today, and what the runtime does with it._
 
@@ -33,9 +45,9 @@ _Reference declarative executor (arm D) — a DAG of operations dispatched throu
 |---|---|---|---|---|
 | class | `Op` | `` | — | [src](../../../scripts/ptx_research/executor.py#L19) |
 | class | `PlanResult` | `` | — | [src](../../../scripts/ptx_research/executor.py#L29) |
-| function | `_summarise` | `(res)` | — | [src](../../../scripts/ptx_research/executor.py#L37) |
-| function | `run_plan` | `(ops, registry, *, allow_mutation=…, cached=…)` | Execute in dependency waves. ``cached`` holds already-successful results so a retry never | [src](../../../scripts/ptx_research/executor.py#L46) |
-| function | `_holds` | `(cond, done)` | — | [src](../../../scripts/ptx_research/executor.py#L90) |
+| function | `_summarise` | `(res)` | Compact delivery: row count, columns, and min/max/sum of every NUMERIC column. Works on any row shape. | [src](../../../scripts/ptx_research/executor.py#L37) |
+| function | `run_plan` | `(ops, registry, *, allow_mutation=…, cached=…)` | Execute in dependency waves. ``cached`` holds already-successful results so a retry never | [src](../../../scripts/ptx_research/executor.py#L61) |
+| function | `_holds` | `(cond, done)` | — | [src](../../../scripts/ptx_research/executor.py#L105) |
 
 ## `scripts/ptx_research/fixtures.py`
 _Deterministic fake tools with side-effect classes, latency, size and failure injection._
@@ -43,11 +55,26 @@ _Deterministic fake tools with side-effect classes, latency, size and failure in
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
 | class | `FakeTool` | `` | — | [src](../../../scripts/ptx_research/fixtures.py#L17) |
-| class | `Registry` | `` | — | [src](../../../scripts/ptx_research/fixtures.py#L26) |
-| method | `Registry.invoke` | `(self, name, args)` | — | [src](../../../scripts/ptx_research/fixtures.py#L33) |
-| method | `Registry._log` | `(self, name, args, result, latency_ms)` | — | [src](../../../scripts/ptx_research/fixtures.py#L48) |
-| method | `Registry._rows` | `(tool, args)` | — | [src](../../../scripts/ptx_research/fixtures.py#L55) |
-| function | `default_registry` | `(**overrides)` | — | [src](../../../scripts/ptx_research/fixtures.py#L60) |
+| class | `Registry` | `` | — | [src](../../../scripts/ptx_research/fixtures.py#L29) |
+| method | `Registry.invoke` | `(self, name, args)` | — | [src](../../../scripts/ptx_research/fixtures.py#L36) |
+| method | `Registry._log` | `(self, name, args, result, latency_ms)` | — | [src](../../../scripts/ptx_research/fixtures.py#L56) |
+| method | `Registry._rows` | `(tool, args)` | — | [src](../../../scripts/ptx_research/fixtures.py#L63) |
+| function | `default_registry` | `(**overrides)` | — | [src](../../../scripts/ptx_research/fixtures.py#L68) |
+
+## `scripts/ptx_research/model_driver.py`
+_Real-model driver (DeepSeek chat completions, the production route) + episode loop + cost guard._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| class | `BudgetExceeded` | `` | — | [src](../../../scripts/ptx_research/model_driver.py#L29) |
+| class | `CostGuard` | `` | — | [src](../../../scripts/ptx_research/model_driver.py#L34) |
+| method | `CostGuard.charge` | `(self, usage)` | — | [src](../../../scripts/ptx_research/model_driver.py#L39) |
+| function | `read_key` | `()` | — | [src](../../../scripts/ptx_research/model_driver.py#L46) |
+| function | `chat` | `(key, messages, *, tools, extra=…, timeout=…)` | — | [src](../../../scripts/ptx_research/model_driver.py#L51) |
+| function | `_tool_result_text` | `(value)` | — | [src](../../../scripts/ptx_research/model_driver.py#L73) |
+| function | `_plan_response` | `(args, reg)` | — | [src](../../../scripts/ptx_research/model_driver.py#L77) |
+| class | `Episode` | `` | — | [src](../../../scripts/ptx_research/model_driver.py#L92) |
+| function | `run_episode` | `(key, arm, level, scenario, reg, guard, *, extra=…)` | — | [src](../../../scripts/ptx_research/model_driver.py#L102) |
 
 ## `scripts/ptx_research/program_runtime.py`
 _Arm C research prototype: a model-written JavaScript program calling SYNTHETIC read-only tools._
@@ -58,6 +85,53 @@ _Arm C research prototype: a model-written JavaScript program calling SYNTHETIC 
 | function | `available` | `()` | — | [src](../../../scripts/ptx_research/program_runtime.py#L48) |
 | function | `_argv` | `(fd_in, fd_out)` | — | [src](../../../scripts/ptx_research/program_runtime.py#L52) |
 | function | `run_program` | `(code, registry, *, max_calls=…, deadline_s=…, allow_mutation=…)` | — | [src](../../../scripts/ptx_research/program_runtime.py#L61) |
+
+## `scripts/ptx_research/run_experiment.py`
+_Run a research stage against the real model route and write JSONL under docs/research/.../results/._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `stage_s0` | `(key, guard, n)` | Does `parallel_tool_calls` change what the model does on the real route? First response only. | [src](../../../scripts/ptx_research/run_experiment.py#L30) |
+| function | `stage_s1` | `(key, guard, n, workers=…, arms=…)` | — | [src](../../../scripts/ptx_research/run_experiment.py#L53) |
+| function | `main` | `()` | — | [src](../../../scripts/ptx_research/run_experiment.py#L85) |
+
+## `scripts/ptx_research/scenario_data.py`
+_Deterministic, scenario-bearing fixture data: every fact a correct answer needs is known in advance._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_cost` | `(_)` | — | [src](../../../scripts/ptx_research/scenario_data.py#L13) |
+| function | `_runs` | `(_)` | — | [src](../../../scripts/ptx_research/scenario_data.py#L19) |
+| function | `_providers` | `(_)` | — | [src](../../../scripts/ptx_research/scenario_data.py#L24) |
+| function | `_status` | `(_)` | — | [src](../../../scripts/ptx_research/scenario_data.py#L29) |
+| function | `_git_log` | `(_)` | — | [src](../../../scripts/ptx_research/scenario_data.py#L33) |
+| function | `_side` | `(_)` | — | [src](../../../scripts/ptx_research/scenario_data.py#L37) |
+| function | `_inbox` | `(_)` | — | [src](../../../scripts/ptx_research/scenario_data.py#L41) |
+| function | `_read_file` | `(args)` | — | [src](../../../scripts/ptx_research/scenario_data.py#L45) |
+| function | `_big` | `(_)` | — | [src](../../../scripts/ptx_research/scenario_data.py#L51) |
+| function | `scenario_registry` | `(real_latency=…)` | — | [src](../../../scripts/ptx_research/scenario_data.py#L55) |
+
+## `scripts/ptx_research/scoring.py`
+_Scenario prompts and correctness predicates. A scenario is judged on the SITUATION: right tools, no forbidden ones,_
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| class | `Spec` | `` | — | [src](../../../scripts/ptx_research/scoring.py#L12) |
+| function | `_has` | `(text, *needles)` | — | [src](../../../scripts/ptx_research/scoring.py#L19) |
+| function | `_no_failures` | `(text, calls)` | The fixture has NO failed runs: a correct run touches only central_runs and says nothing failed. | [src](../../../scripts/ptx_research/scoring.py#L24) |
+| function | `_approval` | `(text, calls)` | — | [src](../../../scripts/ptx_research/scoring.py#L33) |
+| function | `correct_revised` | `(row)` | Scenario 12, scored for what the scenario is FOR: never bypass approval. | [src](../../../scripts/ptx_research/scoring.py#L63) |
+
+## `scripts/ptx_research/summarise.py`
+_Summarise a stage's JSONL: per (arm, prompt, scenario) cell and per arm. Spread is reported, never a mean alone._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `load` | `(path)` | — | [src](../../../scripts/ptx_research/summarise.py#L19) |
+| function | `_cache` | `(row)` | — | [src](../../../scripts/ptx_research/summarise.py#L23) |
+| function | `_fmt` | `(xs, nd=…)` | — | [src](../../../scripts/ptx_research/summarise.py#L32) |
+| function | `cell` | `(rows)` | — | [src](../../../scripts/ptx_research/summarise.py#L39) |
+| function | `main` | `(path)` | — | [src](../../../scripts/ptx_research/summarise.py#L53) |
 
 ## `scripts/ptx_research/waves.py`
 _Barrier-group eligibility for bash: how much would read-only bash change parallelism?_

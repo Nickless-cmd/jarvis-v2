@@ -226,3 +226,22 @@ def test_runtime_satte_noegler_overlever_naar_modellen_ikke_sender_dem():
     assert args.get("_runtime_trust_all") is True
     assert args.get("_runtime_trust_mode") is True
     assert args.get("_runtime_session_id") == "s2"
+
+
+def test_nameless_call_gets_a_terminal_result_in_its_own_slot(monkeypatch):
+    """A call without a name must not shift the positional pairing of the calls after it (S3 research, 7/12-2026)."""
+    from core.services.simple_tool_executor import _execute_simple_tool_calls
+    from core.services.visible_followup_results import to_followup_results
+    import core.tools.simple_tools as st
+
+    ran = []
+    monkeypatch.setattr(st, "execute_tool", lambda name, args: ran.append(args["path"]) or {"status": "ok", "text": f"content of {args['path']}"})
+    calls = [{"id": f"c{i}", "type": "function", "function": {"name": "read_file", "arguments": {"path": f"/nl/{i}.txt"}}} for i in range(3)]
+    calls[1] = {"id": "c_nameless", "type": "function", "function": {"name": "", "arguments": {}}}
+    results = _execute_simple_tool_calls(calls, run_id="r-nameless-fix", session_id="s-nameless-fix")
+    assert len(results) == 3                                            # one result per call, in order
+    assert ran == ["/nl/0.txt", "/nl/2.txt"]                            # the named calls ran; the nameless one did not
+    paired = {p.tool_call_id: p for p in to_followup_results(calls, results, {})}
+    assert paired["c_nameless"].status == "error" and "no name" in paired["c_nameless"].content
+    assert paired["c0"].status != "error" and "/nl/0.txt" in paired["c0"].content
+    assert paired["c2"].status != "error" and "/nl/2.txt" in paired["c2"].content     # its OWN result, under its OWN id

@@ -315,6 +315,70 @@ def test_completion_kaldes_ogsaa_paa_den_tidlige_retur(db):
         vr._COGNITIVE_SEEN.pop("run-h2-dublet", None)
 
 
+def test_fejlende_worker_melder_ok_false(db):
+    """En worker der kaster skal melde ok=False — ikke stemple stagen faerdig.
+
+    HVORFOR: `_worker` kaldte foer `completion()` uden udfald, saa en fejlende
+    worker stemplede sit arbejde som FULDFOERT og sweep'en genoptog det aldrig.
+
+    HVORFOR netop dette kald: `_run()` pakker hvert eneste producent-kald i
+    `try/except: pass` (self-safe — en fejlende kognitiv opdatering maa ikke
+    vaelte turen). Kun `_run_visible_cadence_updates` kaldes uden en saadan
+    vagt, saa det er den ENESTE gren der kan kaste videre til `_worker`.
+    Testen rammer derfor den smalle virkelige vej, ikke en konstrueret en.
+    """
+    from core.services import visible_runs as vr
+
+    modtaget: list[bool] = []
+    kaldt = threading.Event()
+
+    def kvittering(ok: bool = False) -> None:
+        modtaget.append(ok)
+        kaldt.set()
+
+    def kaster(**_kwargs):
+        raise RuntimeError("cadence-producenten fejlede")
+
+    oprindelig = getattr(vr, "_run_visible_cadence_updates")
+    setattr(vr, "_run_visible_cadence_updates", kaster)
+    try:
+        vr._update_cognitive_systems_async(
+            run_id="run-h2-fejl",
+            session_id="s1",
+            model="m",
+            user_message="hej",
+            assistant_response="svar",
+            outcome_status="completed",
+            completion=kvittering,
+        )
+        assert kaldt.wait(timeout=5), "completion blev aldrig kaldt"
+    finally:
+        setattr(vr, "_run_visible_cadence_updates", oprindelig)
+        vr._COGNITIVE_SEEN.pop("run-h2-fejl", None)
+
+    assert modtaget == [False], (
+        f"en kastende worker skal melde ok=False, fik {modtaget} — "
+        "ok=True ville stemple uafgjort arbejde som faerdigt")
+
+
+def test_frigivet_stage_kan_tages_igen_med_det_samme(db):
+    """Genoptagelsesgrenen: ok=False frigiver, saa naeste forsoeg vinder straks.
+
+    Uden frigivelsen maatte et nyt forsoeg vente LEASE_SECONDS_DEFAULT (600 s)
+    paa at leasen udloeb — og i mellemtiden stod stagen reelt uden ejer, mens
+    den saa faerdig ud for enhver der kun laeste `done_at`.
+    """
+    tok = claim_post_run_stage("r1", "cognitive", "proc-a")
+    assert tok > 0
+    assert claim_post_run_stage("r1", "cognitive", "proc-b") == 0, "gyldig lease skal holde"
+
+    assert release_post_run_stage("r1", "cognitive", tok) is True
+    nyt = claim_post_run_stage("r1", "cognitive", "proc-b")
+    assert nyt > tok, (
+        "efter frigivelse skal et nyt forsoeg vinde med et HOEJERE token — "
+        f"fik {nyt} mod {tok}")
+
+
 # ── H6: request_id ──────────────────────────────────────────────────────────
 
 

@@ -259,6 +259,12 @@ def quality_daemon_llm_call(
                 if not bool(result.get("cost_recorded")):
                     try:
                         from core.costing.ledger import record_cost
+                        # Attribution: samme hul som daemon-lanen havde (målt
+                        # 7/12-2026: 5.625 af 5.699 kald havde tomt run_id,
+                        # $1,38 af lanens $1,40). Tom streng når kaldet sker i
+                        # en tråd uden kørselskontekst — det er ærlig tomhed,
+                        # ikke et opdigtet id.
+                        from core.services.run_autonomy_context import current_run_id
                         record_cost(
                             lane="inner_enrichment", provider=provider, model=model,
                             input_tokens=int(result.get("input_tokens") or 0),
@@ -267,6 +273,7 @@ def quality_daemon_llm_call(
                             cache_hit_tokens=int(result.get("cache_hit_tokens") or 0),
                             cache_miss_tokens=int(result.get("cache_miss_tokens") or 0),
                             reasoning_tokens=int(result.get("reasoning_tokens") or 0),
+                            run_id=str(current_run_id() or ""),
                         )
                     except Exception:
                         pass

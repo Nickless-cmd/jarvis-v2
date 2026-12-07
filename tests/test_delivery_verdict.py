@@ -28,14 +28,25 @@ from core.services import delivery_verdict as dv
 
 @pytest.fixture(autouse=True)
 def _dommer_budget(monkeypatch):
-    """Disse tests måler dommerens logik, ikke dens budgetgate.
+    """Disse tests måler dommerens logik og dens betalte vej — ikke ollama.
 
     (7/12-2026) Gaten er fail-closed: uden et godkendt loft bliver enhver dom
     ``judge_budget_denied``. Her gives et loft, så testene måler det de er
     skrevet til — gate-testene nedenfor sætter selv deres eget.
+
+    (7/12-2026) Standardvejen er nu ollama på den lokale GPU, og den er
+    gratis: gaten værner om penge, og der er ingen penge i en lokal model.
+    Derfor erklæres vejen her som BETALT, så de eksisterende gate-tests
+    fortsat måler den gate de blev skrevet til. Den gratis vej måles i
+    ``test_dommer_paa_lokal_ollama.py``, som ophæver denne linje.
     """
     monkeypatch.setattr(dv, "_judge_cap_usd", lambda: 10.0)
     monkeypatch.setattr(dv, "_judge_spend_today", lambda: 0.0)
+    monkeypatch.setattr(dv, "judge_provider_is_free", lambda: False)
+    # Provideren skal også være den betalte, ellers ville kaldet gå til
+    # ollama-grenen uanset hvad gaten sagde.
+    monkeypatch.setenv(dv._JUDGE_PROVIDER_ENV, "deepseek")
+    monkeypatch.setenv(dv._JUDGE_MODEL_ENV, "deepseek-chat")
 
 
 def _evidens(**over) -> dict:
@@ -224,8 +235,8 @@ def test_dommeren_bruger_en_staerk_lane_ikke_compact(monkeypatch):
     import core.services.heartbeat_provider_fallback as hpf
 
     monkeypatch.setattr(hpf, "execute_openai_compat_heartbeat_prompt", _fang)
-    monkeypatch.delenv(dv._JUDGE_PROVIDER_ENV, raising=False)
-    monkeypatch.delenv(dv._JUDGE_MODEL_ENV, raising=False)
+    monkeypatch.setenv(dv._JUDGE_PROVIDER_ENV, "deepseek")
+    monkeypatch.setenv(dv._JUDGE_MODEL_ENV, "deepseek-chat")
 
     dom = dv.judge_delivery(_evidens(), timeout_s=9.0)
     assert dom["verdict"] == dv.PARTIAL
@@ -364,8 +375,8 @@ def test_dommer_kaldet_bogfoeres_paa_sin_egen_lane(monkeypatch):
     import core.services.heartbeat_provider_fallback as hpf
 
     monkeypatch.setattr(hpf, "execute_openai_compat_heartbeat_prompt", _fang)
-    monkeypatch.delenv(dv._JUDGE_PROVIDER_ENV, raising=False)
-    monkeypatch.delenv(dv._JUDGE_MODEL_ENV, raising=False)
+    monkeypatch.setenv(dv._JUDGE_PROVIDER_ENV, "deepseek")
+    monkeypatch.setenv(dv._JUDGE_MODEL_ENV, "deepseek-chat")
 
     dv.judge_delivery(_evidens())
     assert fanget.get("lane") == "delivery_judge", (

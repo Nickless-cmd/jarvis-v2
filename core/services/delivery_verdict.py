@@ -74,6 +74,8 @@ import os
 import re
 from pathlib import Path
 from typing import Any
+from urllib import error as urllib_error
+from urllib import request as urllib_request
 
 logger = logging.getLogger(__name__)
 
@@ -470,12 +472,21 @@ def _prompt(ev: dict[str, Any]) -> str:
 #: faktisk holder.
 _JUDGE_TIMEOUT_S = 12.0
 
-#: Dommer-modellen. DeepSeek API er standard (stærk nok til at veje evidens
-#: mod et mandat); ollama-cloud kan vælges via env uden kodeændring.
+#: Dommer-modellen. Standard er ollama på den lokale GPU: den koster intet,
+#: svarer på 2-3 sekunder og kan afgive en dom i skalaen (målt 7/12-2026 mod
+#: den rigtige prompt — `partial` på en grøn test uden adfærdsbevis, hvilket
+#: er præcis den skepsis dommeren skal have). Bjørns valg: dommen må ikke
+#: være en tavs udgift.
+#:
+#: En betalt provider kan vælges via env uden kodeændring — men den vej er
+#: stadig underlagt budgetgaten nedenfor.
 _JUDGE_PROVIDER_ENV = "JARVIS_JUDGE_PROVIDER"
 _JUDGE_MODEL_ENV = "JARVIS_JUDGE_MODEL"
-_DEFAULT_JUDGE_PROVIDER = "deepseek"
-_DEFAULT_JUDGE_MODEL = "deepseek-chat"
+_DEFAULT_JUDGE_PROVIDER = "ollama"
+_DEFAULT_JUDGE_MODEL = "qwen3:4b-instruct-2507-q4_K_M"
+#: Ollamas adresse. Samme helper som resten af huset bruger, så en flyttet
+#: daemon ikke kræver en kodeændring her.
+_JUDGE_OLLAMA_URL_ENV = "JARVIS_JUDGE_OLLAMA_URL"
 
 #: (7/12-2026) Dommerens eget dagsloft i USD — nøgle i ``extra`` i
 #: ``SETTINGS_FILE``. Default er **0**, og det er hele pointen: Bjørn valgte
@@ -541,6 +552,95 @@ def judge_budget_state() -> dict[str, Any]:
             "ratio": round(ratio, 4)}
 
 
+def _ollama_base_url() -> str:
+    """Ollamas adresse. Kan overstyres med env, ellers husets egen helper."""
+    egen = str(os.environ.get(_JUDGE_OLLAMA_URL_ENV) or "").strip()
+    if egen:
+        return egen.rstrip("/")
+    try:
+        from core.services.model_pair_resolver import _chat_ollama_base_url
+
+        return str(_chat_ollama_base_url()).rstrip("/")
+    except Exception:
+        logger.warning("dommeren: kunne ikke slå ollamas adresse op", exc_info=True)
+        return "http://127.0.0.1:11434"
+
+
+def judge_provider_is_free() -> bool:
+    """Kører dommeren på en model der ikke trækker penge ud af huset?
+
+    En lokal ollama-model har ingen USD-udgift, så budgetgaten værner intet
+    om den — den ville bare blokere en gratis dom. En *cloud*-model på samme
+    daemon er en anden sag: den bruger abonnement eller kredit, så den er
+    ikke fri.
+
+    Konservativ ved tvivl: alt andet end ``ollama`` med et modelnavn uden
+    cloud-markering regnes som betalt. Navnekonventionen (``:cloud`` /
+    ``-cloud``) er observeret på daemonen 7/12-2026; en ukendt model
+    behandles som betalt, hvilket er den sikre retning.
+    """
+    provider = str(os.environ.get(_JUDGE_PROVIDER_ENV) or "").strip()
+    model = str(os.environ.get(_JUDGE_MODEL_ENV) or "").strip()
+    provider = provider or _DEFAULT_JUDGE_PROVIDER
+    model = model or _DEFAULT_JUDGE_MODEL
+    if provider != "ollama":
+        return False
+    return ":cloud" not in model and not model.endswith("-cloud")
+
+
+def _call_judge_ollama(prompt: str, *, timeout_s: float) -> str:
+    """Kald dommeren på ollama-daemonen og bogfør kaldet på dens egen lane.
+
+    Bruger ``/api/chat`` med ``format=json``, som tvinger et JSON-objekt ud
+    af modellen i stedet for en prosa-indledning. Temperaturen er 0: en dom
+    skal være den samme hver gang den samme evidens vejes.
+    """
+    from core.services.ollama_usage import bogfoer_ollama_kald
+
+    model = str(os.environ.get(_JUDGE_MODEL_ENV) or "").strip() or _DEFAULT_JUDGE_MODEL
+    base = _ollama_base_url()
+    payload = {
+        "model": model,
+        "messages": [{"role": "user", "content": prompt}],
+        "stream": False,
+        "format": "json",
+        "options": {"temperature": 0, "num_predict": 300},
+    }
+    req = urllib_request.Request(
+        f"{base}/api/chat",
+        data=_json.dumps(payload).encode("utf-8"),
+        headers={"Content-Type": "application/json"},
+        method="POST",
+    )
+    try:
+        with urllib_request.urlopen(req, timeout=timeout_s) as response:
+            data = _json.loads(response.read().decode("utf-8"))
+    except urllib_error.HTTPError as exc:
+        raise RuntimeError(f"ollama-http-error:{exc.code}") from exc
+    except (urllib_error.URLError, TimeoutError, OSError, _json.JSONDecodeError) as exc:
+        raise RuntimeError(f"ollama-request-failed:{exc}") from exc
+
+    text = str((data.get("message") or {}).get("content") or "").strip()
+    if not text:
+        raise RuntimeError("dommeren: ollama svarede tomt")
+    # Ollama rapporterer tokenforbrug selv; uden det ville et cloud-kald blive
+    # bogført som nul og se gratis ud i `costs`.
+    bogfoer_ollama_kald(
+        provider="ollama",
+        model=model,
+        input_tokens=int(data.get("prompt_eval_count") or 0),
+        output_tokens=int(data.get("eval_count") or 0),
+        cache_hit_tokens=int(data.get("prompt_eval_cached_count") or 0),
+        cache_miss_tokens=max(
+            0,
+            int(data.get("prompt_eval_count") or 0)
+            - int(data.get("prompt_eval_cached_count") or 0),
+        ),
+        lane="delivery_judge",
+    )
+    return text
+
+
 def _call_judge_model(prompt: str, *, timeout_s: float) -> str:
     """Kald dommer-modellen med loftet sat på selve HTTP-forbindelsen.
 
@@ -557,6 +657,12 @@ def _call_judge_model(prompt: str, *, timeout_s: float) -> str:
     if not provider or not model:
         provider = provider or _DEFAULT_JUDGE_PROVIDER
         model = model or _DEFAULT_JUDGE_MODEL
+    if provider == "ollama":
+        # Ollama er ikke i compat-listen med vilje: dens heartbeat-sti er
+        # `/api/generate`, ikke `/v1/chat/completions`. Dommeren har brug for
+        # `format=json` og temperature 0, så den får sin egen gren frem for
+        # at tvinge ollama ind i en liste den ikke hører i.
+        return _call_judge_ollama(prompt, timeout_s=timeout_s)
     if provider not in _OPENAI_COMPAT_PROVIDERS or not model:
         raise RuntimeError(f"ingen brugbar dommer-model ({provider!r}/{model!r})")
 
@@ -588,14 +694,15 @@ def judge_delivery(evidence: dict[str, Any], *, timeout_s: float = _JUDGE_TIMEOU
     stopper ikke forbruget.
     """
     try:
-        budget = judge_budget_state()
-        if budget.get("state") not in ("ok", "tight"):
-            # (7/12-2026) Bjørns valg: fail-closed. Uden et godkendt budget
-            # er der ingen betalt dom — og «kunne ikke læse budgettet» er
-            # ikke det samme som «der er råd». Dommen bliver `unverifiable`,
-            # som er «intet svar», ikke en tavs udgift.
-            logger.info("dommeren afvist af budgetgate: %s", budget.get("state"))
-            return _dom(UNVERIFIABLE, "judge_budget_denied", {"budget": budget})
+        if not judge_provider_is_free():
+            budget = judge_budget_state()
+            if budget.get("state") not in ("ok", "tight"):
+                # (7/12-2026) Bjørns valg: fail-closed. Uden et godkendt budget
+                # er der ingen betalt dom — og «kunne ikke læse budgettet» er
+                # ikke det samme som «der er råd». Dommen bliver `unverifiable`,
+                # som er «intet svar», ikke en tavs udgift.
+                logger.info("dommeren afvist af budgetgate: %s", budget.get("state"))
+                return _dom(UNVERIFIABLE, "judge_budget_denied", {"budget": budget})
         raw = _call_judge_model(_prompt(evidence), timeout_s=timeout_s)
     except Exception:  # enhver provider-fejl betyder «dommeren kunne ikke svare»
         logger.warning("leverance-dommeren kunne ikke kaldes", exc_info=True)

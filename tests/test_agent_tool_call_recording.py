@@ -116,3 +116,42 @@ def test_bogfoert_raekke_faar_et_IKKE_TOMT_run_id(isolated_runtime):
     raekker = list_agent_tool_calls(run_id="r-42")
     assert raekker, "kaldet kunne ikke findes via sit run_id"
     assert str(raekker[0]["run_id"]) == "r-42"
+
+
+import pytest  # noqa: E402
+
+
+@pytest.mark.parametrize("tool_out, forventet", [
+    # Struktureret fejl-evidens i payloaden VINDER over adapterens ``is_error=False``:
+    ('{"status": "error", "error": "boom"}', "error"),
+    ('{"status": "denied", "code": "MANDATE_DENIED"}', "error"),
+    ('{"status": "ok", "result": 1}', "ok"),
+    ('{"exit_code": 2}', "error"),
+    # Ingen brugbar tekst er ``unknown``, aldrig en påstået succes:
+    ("", "unknown"),
+    # Adapterens egen dom (kaldet kørte uden undtagelse) bærer en tekst uden envelope.
+    ("klar", "ok"),
+])
+def test_bogfoert_status_adapterens_dom_bliver_ikke_traadt_under_af_payloadens_fejl(
+        monkeypatch, tool_out, forventet):
+    """Kontrakten i ``classify``: ``is_error=False`` er adapterens EGEN observerede dom,
+    men en fejl-evidens i payloaden vinder stadig.
+
+    Review 7/12-2026 (R1, TRUKKET TILBAGE): jeg kaldte ``is_error=False`` i 32c518f2a en
+    skjult adfærdsændring og gjorde rå tekst til ``unknown``. Det var overdrevet. Testen
+    ``test_agent_loop_core::test_a_started_tool_call_is_recorded_…`` pinner at en tekstsucces
+    bogføres ``ok``, og den var rød fra 6/12 (``classify`` blev skærpet) til 32c518f2a, som
+    gjorde den grøn. Min rettelse ville have gjort ALLE tekstsuccesser til ``unknown``.
+    Her pinnes i stedet det der faktisk skal holde."""
+    import core.runtime.db as db
+    from core.services import agent_runtime_base as b
+
+    optaget: list[dict] = []
+    monkeypatch.setattr(db, "create_agent_tool_call", lambda **kw: optaget.append(kw))
+    b._bogfoer_vaerktoejskald({"agent_id": "a1"}, "run-1",
+                              {"id": "tc-1", "function": {"name": "read_file", "arguments": "{}"}},
+                              tool_out)
+    assert len(optaget) == 1
+    assert optaget[0]["status"] == forventet
+    assert optaget[0]["result_preview"] == tool_out[:400]
+    assert optaget[0]["tool_name"] == "read_file"

@@ -537,8 +537,11 @@ def _bogfoer_vaerktoejskald(agent: dict, run_id: str, tc: dict, tool_out: str) -
             # kald blev bogført som et der virkede, og et kald uden brugbart
             # svar som observeret succes. Denne bogføring nås først efter at
             # in-process-adapteren har kørt kaldet færdigt uden undtagelse, så
-            # ``is_error=False`` bærer adapterens egen dom; fejl-evidens i
-            # payloaden vinder stadig (``error``), og tomt svar bliver ``unknown``.
+            # ``is_error=False`` bærer adapterens egen dom — det er den kontrakt
+            # ``classify`` dokumenterer; fejl-evidens i payloaden vinder stadig
+            # (``error``), og tomt svar bliver ``unknown``. Kendt grænse (review
+            # 7/12-2026): en RÅ tekstfejl uden envelope, returneret uden en
+            # undtagelse, kan ikke skelnes fra en tekstsucces og bogføres ``ok``.
             status=classify(tool_out, is_error=False),
             finished_at=datetime.now(UTC).isoformat(),
         )

@@ -477,22 +477,23 @@ _Claude Code, Codex CLI og Antigravity CLI (``agy``) som eksekveringsbackends fo
 | function | `resolve_executable` | `(provider)` | — | [src](../../../core/services/agent_cli_backend.py#L440) |
 | function | `_claude_spawn_env` | `(provider)` | Miljoeet CLI-processen startes med. Claude skal have SIT EGET token med. | [src](../../../core/services/agent_cli_backend.py#L451) |
 | function | `_codex_git_env` | `(provider, root, *, writes=…)` | Git-variabler for codex-ruten, saa dens git bruger agentens PRIVATE gitdir. | [src](../../../core/services/agent_cli_backend.py#L489) |
-| function | `admission_reason` | `(provider)` | Tom streng betyder at CLI-ruten kan optages i Task-rutekæden. | [src](../../../core/services/agent_cli_backend.py#L517) |
-| function | `_assignment` | `(agent_id)` | — | [src](../../../core/services/agent_cli_backend.py#L534) |
-| function | `_working_root` | `(agent, assignment)` | — | [src](../../../core/services/agent_cli_backend.py#L543) |
-| function | `_prompt` | `(prompt, *, writes)` | — | [src](../../../core/services/agent_cli_backend.py#L561) |
-| function | `_cli_tools_for_policy` | `(policy)` | Oversæt en ``tool_policy`` til claude-CLI'ens ``--tools``-liste. | [src](../../../core/services/agent_cli_backend.py#L578) |
-| function | `_command` | `(provider, executable, model, root, prompt, *, policy, output_path, resume_id=…)` | — | [src](../../../core/services/agent_cli_backend.py#L660) |
-| function | `_cancelled` | `(agent_id)` | — | [src](../../../core/services/agent_cli_backend.py#L791) |
-| function | `_stop` | `(proc)` | — | [src](../../../core/services/agent_cli_backend.py#L798) |
-| function | `_claude_text` | `(stdout)` | Læs CLI'ens stdout — både `stream-json` (én JSON pr. linje) og `json`. | [src](../../../core/services/agent_cli_backend.py#L809) |
-| function | `_codex_tool_items` | `(stdout)` | Afsluttede værktøjs-items fra ``codex exec --json`` som (tool_uses, tool_results). | [src](../../../core/services/agent_cli_backend.py#L838) |
-| function | `_codex_terminal_failure` | `(stdout)` | Terminal fejl i ``codex exec --json``, eller ``None``. | [src](../../../core/services/agent_cli_backend.py#L928) |
-| function | `_codex_session_id` | `(stdout)` | Codex' egen tråd-identitet fra ``thread.started``, eller ``""``. | [src](../../../core/services/agent_cli_backend.py#L976) |
-| function | `_codex_tool_calls` | `(stdout)` | Tæl afsluttede værktøjs-items fra ``codex exec --json``. | [src](../../../core/services/agent_cli_backend.py#L1010) |
-| function | `_claude_parse` | `(stdout)` | Normalisér CLI-output til tekst, tokens og værktøjskald. | [src](../../../core/services/agent_cli_backend.py#L1022) |
-| function | `_bogfoer_cli_vaerktoejskald` | `(agent, run_id, tool_uses, tool_results)` | Skriv CLI-agentens værktøjskald til ``agent_tool_calls``. Returnerer antallet. | [src](../../../core/services/agent_cli_backend.py#L1118) |
-| function | `run_task_cli` | `(*, agent, prompt, run_id, timeout_s=…)` | Koer den valgte CLI én gang og returner agent-runtimens resultatform. | [src](../../../core/services/agent_cli_backend.py#L1178) |
+| function | `_identitet_til_barn` | `()` | Baer foraelderens inferens-identitet ind i CLI-barnets miljoe — fase 3. | [src](../../../core/services/agent_cli_backend.py#L517) |
+| function | `admission_reason` | `(provider)` | Tom streng betyder at CLI-ruten kan optages i Task-rutekæden. | [src](../../../core/services/agent_cli_backend.py#L549) |
+| function | `_assignment` | `(agent_id)` | — | [src](../../../core/services/agent_cli_backend.py#L566) |
+| function | `_working_root` | `(agent, assignment)` | — | [src](../../../core/services/agent_cli_backend.py#L575) |
+| function | `_prompt` | `(prompt, *, writes)` | — | [src](../../../core/services/agent_cli_backend.py#L593) |
+| function | `_cli_tools_for_policy` | `(policy)` | Oversæt en ``tool_policy`` til claude-CLI'ens ``--tools``-liste. | [src](../../../core/services/agent_cli_backend.py#L610) |
+| function | `_command` | `(provider, executable, model, root, prompt, *, policy, output_path, resume_id=…)` | — | [src](../../../core/services/agent_cli_backend.py#L692) |
+| function | `_cancelled` | `(agent_id)` | — | [src](../../../core/services/agent_cli_backend.py#L823) |
+| function | `_stop` | `(proc)` | — | [src](../../../core/services/agent_cli_backend.py#L830) |
+| function | `_claude_text` | `(stdout)` | Læs CLI'ens stdout — både `stream-json` (én JSON pr. linje) og `json`. | [src](../../../core/services/agent_cli_backend.py#L841) |
+| function | `_codex_tool_items` | `(stdout)` | Afsluttede værktøjs-items fra ``codex exec --json`` som (tool_uses, tool_results). | [src](../../../core/services/agent_cli_backend.py#L870) |
+| function | `_codex_terminal_failure` | `(stdout)` | Terminal fejl i ``codex exec --json``, eller ``None``. | [src](../../../core/services/agent_cli_backend.py#L960) |
+| function | `_codex_session_id` | `(stdout)` | Codex' egen tråd-identitet fra ``thread.started``, eller ``""``. | [src](../../../core/services/agent_cli_backend.py#L1008) |
+| function | `_codex_tool_calls` | `(stdout)` | Tæl afsluttede værktøjs-items fra ``codex exec --json``. | [src](../../../core/services/agent_cli_backend.py#L1042) |
+| function | `_claude_parse` | `(stdout)` | Normalisér CLI-output til tekst, tokens og værktøjskald. | [src](../../../core/services/agent_cli_backend.py#L1054) |
+| function | `_bogfoer_cli_vaerktoejskald` | `(agent, run_id, tool_uses, tool_results)` | Skriv CLI-agentens værktøjskald til ``agent_tool_calls``. Returnerer antallet. | [src](../../../core/services/agent_cli_backend.py#L1150) |
+| function | `run_task_cli` | `(*, agent, prompt, run_id, timeout_s=…)` | Koer den valgte CLI én gang og returner agent-runtimens resultatform. | [src](../../../core/services/agent_cli_backend.py#L1210) |
 
 ## `core/services/agent_cli_evidence.py`
 _Konservativ klassifikation af shell-kommandoer i CLI-evidenssporet._

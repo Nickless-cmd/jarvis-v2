@@ -123,6 +123,32 @@ def test_export_env_skriver_de_rigtige_navne(monkeypatch):
     assert os.environ["JARVIS_PRODUCER"] == "cheap_balancer"
 
 
+def test_broen_giver_barnet_miljonavnene_ikke_de_interne(tom_db):
+    """Den samlede Popen-env skal baere JARVIS_*-navnene — maalt 7/12-2026.
+
+    `export_env()` returnerer de INTERNE feltnavne (`attempt_id`), men skriver
+    miljoe-navnene (`JARVIS_ATTEMPT_ID`). Den foerste version af koblingen gav
+    barnet `attempt_id=att-x1` — en variabel det aldrig leder efter, altsaa en
+    bro der saa koblet ud men baerer intet. Denne test maaler den SAMLEDE env
+    som spawn-stedet bygger den, ikke broen isoleret.
+    """
+    from core.services import agent_cli_backend as B
+
+    for navn in ("JARVIS_ATTEMPT_ID", "JARVIS_PRODUCER", "JARVIS_PURPOSE"):
+        os.environ.pop(navn, None)
+
+    assert B._identitet_til_barn() == {}, "uden identitet skal broen vaere tom"
+
+    with II.attempt("agent_cli", "delegated_task", attempt_id="att-bro"):
+        samlet = {**B._claude_spawn_env("claude-cli"), **B._identitet_til_barn()}
+
+    assert samlet["JARVIS_ATTEMPT_ID"] == "att-bro"
+    assert samlet["JARVIS_PRODUCER"] == "agent_cli"
+    assert samlet["JARVIS_PURPOSE"] == "delegated_task"
+    assert "attempt_id" not in samlet, (
+        "barnet fik det interne feltnavn i stedet for miljoe-navnet")
+
+
 def test_identiteten_naar_regnskabet_gennem_en_aegte_proces(tom_db, tmp_path):
     """Barnet er en RIGTIG proces. Dens raekke i costs skal baere identiteten.
 

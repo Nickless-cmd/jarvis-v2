@@ -514,6 +514,38 @@ def _codex_git_env(provider: str, root: str, *, writes: bool = True) -> dict[str
             "GIT_CONFIG_KEY_0": "safe.directory", "GIT_CONFIG_VALUE_0": "*"}
 
 
+def _identitet_til_barn() -> dict[str, str]:
+    """Baer foraelderens inferens-identitet ind i CLI-barnets miljoe — fase 3.
+
+    ``_claude_spawn_env`` kopierer ``os.environ``, saa barnet arver alt hvad
+    foraelderen HAR i miljoeet. Identiteten staar der ikke: den lever i en
+    ContextVar (``inference_identity``), og en ContextVar findes ikke i en ny
+    proces. Maalt 7/12-2026 havde ``export_env()`` nul produktions-kaldere —
+    broen var bygget og testet, men intet sted kaldt, saa barnets egne kald
+    blev bogfoert som koerselsloese. Kaldet her er den kobling.
+
+    Kaster aldrig: en manglende bro maa ikke vaelte en spawn der ellers lykkes.
+    """
+    try:
+        from core.services.inference_identity import _ENV_NAVNE
+        from core.services.inference_identity import export_env as _eksport
+    except Exception:
+        # Importfejl betyder at modulet ikke er indlaest — ikke at spawn'en er
+        # ugyldig. Barnet maa hellere starte uden identitet end ikke starte.
+        return {}
+    try:
+        sat = _eksport()
+    except Exception:
+        # Samme kontrakt som modulet selv lover: broen kaster aldrig.
+        return {}
+    # ``export_env`` returnerer de INTERNE feltnavne, men skriver miljoe-navnene.
+    # Popen-env'en skal have miljoe-navnene — maalt 7/12-2026: uden dette trin
+    # fik barnet ``attempt_id`` i stedet for ``JARVIS_ATTEMPT_ID``, altsaa en
+    # variabel det aldrig leder efter. Mappingen laanes fra modulet selv, saa
+    # der ikke findes to lister der kan drive fra hinanden.
+    return {_ENV_NAVNE[felt]: vaerdi for felt, vaerdi in sat.items() if felt in _ENV_NAVNE}
+
+
 def admission_reason(provider: str) -> str:
     """Tom streng betyder at CLI-ruten kan optages i Task-rutekæden.
 
@@ -1279,7 +1311,9 @@ def run_task_cli(*, agent: dict[str, Any], prompt: str, run_id: str,
         cmd, cwd=root, stdin=subprocess.DEVNULL,
         stdout=subprocess.PIPE, stderr=subprocess.PIPE,
         text=True, start_new_session=True,
-        env={**_claude_spawn_env(provider), **_codex_git_env(provider, root, writes=writes)},
+        env={**_claude_spawn_env(provider),
+             **_codex_git_env(provider, root, writes=writes),
+             **_identitet_til_barn()},
     )
     stdout = stderr = ""
     try:

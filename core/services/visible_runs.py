@@ -7599,8 +7599,18 @@ def _update_cognitive_systems_async(
     ``completion`` kaldes naar workeren er FAERDIG — ikke naar traaden er
     startet (H2, 7/12-2026). Forskellen er hele pointen: ``dispatch`` er ikke
     ``completion``, og en stage der stemples faerdig ved dispatch lyver om
-    arbejde der maaske aldrig blev gjort. Kaldes ogsaa hvis kroppen kaster, saa
-    en fejlende worker frigiver sin lease i stedet for at holde den til udloeb.
+    arbejde der maaske aldrig blev gjort.
+
+    Callbacket faar et ``ok``-flag (rettet 7/12-2026 efter GPT-review): uden
+    det stemplede en worker der KASTEDE sin stage som faerdig, og sweep'en
+    genoptog den derfor aldrig. ``ok=False`` betyder «frigiv leasen», ikke
+    «stempl faerdig» — en fejlet worker skal give næste forsøg pladsen med det
+    samme i stedet for at holde leasen til udloeb.
+
+    Den tidlige retur (``_COGNITIVE_SEEN``) kalder ALDRIG ``completion``:
+    dér er arbejdet startet af en anden traad der stadig kører, saa et
+    «faerdig» herfra ville stemple mens den foerste worker var midt i det.
+    Den gren frigiver sin egen lease og lader den kørende worker afgøre sagen.
 
     Kører højst ÉN gang pr. ``run_id`` — se ``_COGNITIVE_SEEN``.
     """
@@ -7612,13 +7622,15 @@ def _update_cognitive_systems_async(
                     "_update_cognitive_systems_async: %s er allerede behandlet — springer over",
                     rid,
                 )
-                # H2 (7/12-2026): completion SKAL kaldes ogsaa her. Uden det
-                # holder den tidlige retur stagen laast: leasen udloeber aldrig
-                # som «faerdig», og en sweep genoptager arbejde der faktisk er
-                # gjort — praecis den dobbeltfyring vagten findes for at undgaa.
+                # H2 (7/12-2026, rettet efter GPT-review): her maa completion
+                # IKKE kaldes. `_COGNITIVE_SEEN` betyder «startet», ikke
+                # «faerdig» — den foerste worker koerer stadig, og et «faerdig»
+                # herfra ville stemple stagen mens arbejdet var midt i det.
+                # Kalderen faar `ok=False`, saa den FRIGIVER sin lease og
+                # lader den koerende worker afgoere udfaldet.
                 if completion is not None:
                     try:
-                        completion()
+                        completion(False)
                     except Exception:
                         logger.warning(
                             "_update_cognitive_systems_async: completion fejlede "
@@ -7889,18 +7901,20 @@ def _update_cognitive_systems_async(
     def _worker() -> None:
         """Kør den tunge kæde og kvitterér bagefter — H2, 7/12-2026.
 
-        ``completion`` kaldes i ``finally``: både når kæden lykkes og når den
-        kaster. En fejlende worker skal FRIGIVE sin lease, ikke holde den til
-        udløb — ellers venter genoptagelsen i ti minutter på noget der allerede
-        er afgjort. Og en vellykket worker skal stemple stagen færdig, ellers
-        genoptager sweep'en arbejde der faktisk blev gjort.
+        ``completion`` kaldes i ``finally`` med et ``ok``-flag: ``True`` når
+        kæden gik igennem, ``False`` når den kastede. Forskellen er ikke
+        kosmetisk — en fejlende worker skal FRIGIVE sin lease, ikke stemple
+        stagen færdig. Stemplede den færdig, ville sweep'en aldrig genoptage
+        arbejde der aldrig blev gjort, og fejlen ville være usynlig.
         """
+        ok = False
         try:
             _run()
+            ok = True
         finally:
             if completion is not None:
                 try:
-                    completion()
+                    completion(ok)
                 except Exception:
                     logger.warning(
                         "_update_cognitive_systems_async: completion-callback "

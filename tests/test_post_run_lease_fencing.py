@@ -103,6 +103,25 @@ def test_anden_proces_kan_ikke_tage_en_gyldig_lease(db):
     assert claim_post_run_stage("r1", "private_layers", "proc-b") == 0
 
 
+def test_samme_ejer_kan_ikke_tage_sin_egen_levende_lease(db):
+    """GPT-review defekt 4: ``OR owner = ?`` gav re-entrancy, ikke fornyelse.
+
+    Der findes ingen fornyelses-forbruger for post-run-stages, så grenen
+    betød i praksis at en proces der kaldte kæden to gange i træk fik stagen
+    igen mens dens egen worker stadig kørte — og arbejdet blev gjort dobbelt.
+    Målt før rettelsen: tre kognitive kald for samme run.
+
+    Uden denne test kunne grenen blive genindført som «fornyelse» uden at
+    nogen opdagede at den ikke har en forbruger.
+    """
+    foerste = claim_post_run_stage("r1", "private_layers", "proc-a")
+    assert foerste == 1
+    assert claim_post_run_stage("r1", "private_layers", "proc-a") == 0, (
+        "samme ejer må ikke kunne tage sin egen levende lease — det er "
+        "re-entrancy, ikke fornyelse"
+    )
+
+
 def test_udloebet_lease_kan_overtages_med_nyt_token(db):
     foerste = claim_post_run_stage("r1", "private_layers", "proc-a")
     assert foerste == 1
@@ -235,8 +254,8 @@ def test_completion_kaldes_naar_workeren_er_faerdig(db):
     def falsk_arbejde(**_kwargs):
         raekkefoelge.append("arbejde")
 
-    def kvittering() -> None:
-        raekkefoelge.append("completion")
+    def kvittering(ok: bool = False) -> None:
+        raekkefoelge.append(("completion", ok))
         faerdig.set()
 
     monkeypatch_target = "core.services.personality_vector.update_personality_vector_async"
@@ -258,7 +277,9 @@ def test_completion_kaldes_naar_workeren_er_faerdig(db):
         setattr(pv, "update_personality_vector_async", oprindelig)
 
     assert raekkefoelge[0] == "arbejde"
-    assert raekkefoelge[-1] == "completion"
+    assert raekkefoelge[-1] == ("completion", True), (
+        "en vellykket worker skal melde ok=True — ellers frigives leasen "
+        "for arbejde der faktisk blev gjort")
 
 
 def test_completion_kaldes_ogsaa_paa_den_tidlige_retur(db):
@@ -268,8 +289,10 @@ def test_completion_kaldes_ogsaa_paa_den_tidlige_retur(db):
     from core.services import visible_runs as vr
 
     kaldt = threading.Event()
+    modtaget: list[bool] = []
 
-    def kvittering() -> None:
+    def kvittering(ok: bool = False) -> None:
+        modtaget.append(ok)
         kaldt.set()
 
     vr._COGNITIVE_SEEN["run-h2-dublet"] = None
@@ -284,6 +307,10 @@ def test_completion_kaldes_ogsaa_paa_den_tidlige_retur(db):
             completion=kvittering,
         )
         assert kaldt.is_set(), "completion skal kaldes ogsaa naar kroppen springes over"
+        # Rettet 7/12-2026 efter GPT-review: den tidlige retur betyder at en
+        # ANDEN traad stadig koerer. `ok=False` faar kalderen til at FRIGIVE
+        # sin lease — ikke stemple stagen faerdig midt i den anden traads arbejde.
+        assert modtaget == [False], f"tidlig retur skal melde ok=False, fik {modtaget}"
     finally:
         vr._COGNITIVE_SEEN.pop("run-h2-dublet", None)
 

@@ -732,8 +732,23 @@ def claim_post_run_stage(
     exp_s = (now + timedelta(seconds=max(1, int(lease_seconds)))).isoformat()
     try:
         with connect() as conn:
-            # 1) Overtag en eksisterende række: kun hvis den ikke er færdig, og
-            #    enten er udløbet eller allerede er VORES (fornyelse).
+            # 1) Overtag en eksisterende række — kun hvis den ikke er færdig OG
+            #    dens lease faktisk er udløbet.
+            #
+            #    RETTET 7/12-2026 (GPT-review, defekt 4): før stod der også
+            #    ``OR owner = ?``, så SAMME ejer kunne tage sin egen aktive
+            #    lease igen. Grenen var begrundet som «fornyelse», men der
+            #    findes ingen fornyelses-forbruger for post-run-stages nogen
+            #    steder i koden — så i praksis gav den kun re-entrancy: en
+            #    proces der kaldte kæden to gange i træk fik stagen igen mens
+            #    dens egen worker stadig kørte, og arbejdet blev udført dobbelt.
+            #    Målt: ``test_post_run_kaeden_koerer_kun_en_gang_pr_run`` gav
+            #    tre kognitive kald for samme run.
+            #
+            #    Uden grenen er reglen entydig: en levende lease kan ikke
+            #    overtages af nogen — heller ikke af sin egen ejer. Skal ejeren
+            #    give slip før tid, gør den det eksplicit med
+            #    :func:`release_post_run_stage`, som nulstiller leasen.
             cur = conn.execute(
                 """
                 UPDATE visible_post_run_stages
@@ -744,10 +759,10 @@ def claim_post_run_stage(
                        updated_at = ?
                  WHERE run_id = ? AND stage = ?
                    AND COALESCE(done_at, '') = ''
-                   AND (COALESCE(lease_expires_at, '') < ? OR owner = ?)
+                   AND COALESCE(lease_expires_at, '') < ?
                    AND attempts < ?
                 """,
-                (ow, exp_s, now_s, rid, st, now_s, ow, STAGE_ATTEMPTS_MAX),
+                (ow, exp_s, now_s, rid, st, now_s, STAGE_ATTEMPTS_MAX),
             )
             if cur.rowcount == 1:
                 row = conn.execute(

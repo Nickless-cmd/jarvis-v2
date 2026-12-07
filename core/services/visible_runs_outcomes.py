@@ -1512,8 +1512,19 @@ def _persist_visible_run_outcome(
         )
         return
 
-    def _cognitive_done(_tok: int = _tok_cognitive) -> None:
-        mark_post_run_stage_fenced(run.run_id, "cognitive", _tok)
+    def _cognitive_done(ok: bool = False, _tok: int = _tok_cognitive) -> None:
+        """Kvittér cognitive-stagen med det udfald workeren faktisk havde.
+
+        ``ok=True`` stempler færdig. ``ok=False`` FRIGIVER leasen, så næste
+        forsøg kan tage den med det samme i stedet for at vente på udløb — og
+        så sweep'en ser den som uafsluttet. Rettet 7/12-2026 efter GPT-review:
+        før stemplede begge udfald som færdige, hvilket gjorde en fejlende
+        worker til en tavs «færdig» og genoptagelsen umulig.
+        """
+        if ok:
+            mark_post_run_stage_fenced(run.run_id, "cognitive", _tok)
+        else:
+            release_post_run_stage(run.run_id, "cognitive", _tok)
 
     _vr._update_cognitive_systems_async(
         run_id=run.run_id,

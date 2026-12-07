@@ -931,6 +931,62 @@ def stale_post_run_stages(limit: int = 20) -> list[dict[str, object]]:
     ]
 
 
+def orphaned_post_run_runs(
+    *,
+    limit: int = 20,
+    min_age_seconds: int = 300,
+    lookback_hours: int = 48,
+) -> list[dict[str, object]]:
+    """Terminale runs der aldrig fik en post-run-kæde — H8, 7/12-2026.
+
+    :func:`stale_post_run_stages` finder stages med udløbet lease, men den
+    kræver en **eksisterende** række i ``visible_post_run_stages``. Et run der
+    blev dræbt før ``_persist_visible_run_outcome`` nåede sit første claim har
+    ingen — og sweep'en ledte derfor aldrig efter den. Målt i drift
+    7/12-2026: syv af otte runs efter den nyeste udrulning havde seks
+    stage-rækker; det ottende havde nul og lå død uden at nogen samlede den op.
+
+    ``min_age_seconds`` beskytter mod at samle et run op midt i sin egen
+    afslutning: rækken skrives før stages, så der er et kort vindue hvor et
+    levende run ligner et forældreløst.
+
+    ``lookback_hours`` afgrænser til den æra hvor stage-mekanismen fandtes.
+    Uden den ville 30.000 historiske rækker fra før 7/12 blive kandidater.
+    """
+    from datetime import UTC, datetime, timedelta
+
+    nu = datetime.now(UTC)
+    aeldst = (nu - timedelta(hours=max(1, int(lookback_hours)))).isoformat()
+    yngst = (nu - timedelta(seconds=max(0, int(min_age_seconds)))).isoformat()
+    try:
+        with connect() as conn:
+            rows = conn.execute(
+                """
+                SELECT r.run_id, r.status, r.finished_at
+                  FROM visible_runs AS r
+                 WHERE r.status IN ('completed','failed','cancelled','interrupted')
+                   AND COALESCE(r.finished_at, '') != ''
+                   AND r.finished_at >= ?
+                   AND r.finished_at <= ?
+                   AND NOT EXISTS (
+                         SELECT 1 FROM visible_post_run_stages AS s
+                          WHERE s.run_id = r.run_id)
+                 ORDER BY r.finished_at
+                 LIMIT ?
+                """,
+                (aeldst, yngst, max(1, int(limit))),
+            ).fetchall()
+    except Exception:
+        import logging
+        logging.getLogger(__name__).warning(
+            "kunne ikke laese foraeldreloese post-run-runs", exc_info=True)
+        return []
+    return [
+        {"run_id": r[0], "status": r[1], "finished_at": r[2]}
+        for r in rows
+    ]
+
+
 def exhausted_post_run_stages(limit: int = 20) -> list[dict[str, object]]:
     """Stages der har brugt alle forsøg — terminale, ikke genoptagelige.
 

@@ -220,6 +220,53 @@ def test_sweep_genoptager_private_layers(db, monkeypatch):
     assert "private_layers" in fenced_stages_done("r1")
 
 
+def test_run_der_doede_foer_dispatch_bliver_fundet_og_genoptaget(db, monkeypatch):
+    """H8 — crash FØR dispatch: rækken findes, men ingen stage blev oprettet.
+
+    MÅLT 7/12-2026: ``stale_post_run_stages`` kræver en række i
+    ``visible_post_run_stages``. Et run der blev dræbt før
+    ``_persist_visible_run_outcome`` nåede sit første claim har ingen — og
+    sweep'en ledte derfor aldrig efter den. I drift havde syv af otte runs
+    efter den nyeste udrulning seks stage-rækker; det ottende havde nul og lå
+    død uden at nogen samlede den op.
+
+    Deterministisk: rækken oprettes af testen selv og sweep'en kaldes direkte.
+    Ingen timing, ingen tråde, ingen netværk — den kan ikke blive grøn ved et
+    tilfælde.
+    """
+    from core.services import visible_runs_outcomes as vro
+
+    kaldt: list[str] = []
+
+    def falsk_lag(**kwargs):
+        kaldt.append(str(kwargs.get("run_id")))
+
+    monkeypatch.setattr(vro, "write_private_terminal_layers", falsk_lag)
+    # Terminalt run uden session_id: kæden kan genoptages, men cognitive-stagen
+    # kan ikke afgøre autonomi og abandonneres — det er den ærlige gren, og den
+    # er testet separat. Her er pointen at runnet bliver FUNDET.
+    gammel = (datetime.now(UTC) - timedelta(hours=2)).isoformat()
+    with db_core.connect() as c:
+        c.execute(
+            "INSERT INTO visible_runs "
+            "(run_id, lane, provider, model, status, started_at, finished_at, "
+            " session_id) VALUES "
+            "('doed-foer-dispatch','visible','p','m','interrupted',?,?,'')",
+            (gammel, gammel),
+        )
+        c.commit()
+
+    assert stale_post_run_stages() == [], (
+        "ingen stage-raekke findes — praecis det Hul H8 handler om")
+
+    ud = vro.sweep_post_run_stages()
+    assert "doed-foer-dispatch" in kaldt, (
+        "et run der doede foer sin foerste claim skal samles op, ikke ligge "
+        f"doed for evigt (fik: {ud}, kaldt: {kaldt})")
+    assert ud["resumed"] >= 1
+    assert "private_layers" in fenced_stages_done("doed-foer-dispatch")
+
+
 # ── H5: loft pr. stage ──────────────────────────────────────────────────────
 
 

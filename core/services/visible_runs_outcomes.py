@@ -1020,13 +1020,25 @@ def sweep_post_run_stages(limit: int = 20) -> dict[str, object]:
     selv fejlede. Begge tal skal kunne ses, for en sweep der kun rapporterer
     succes gør et evigt-fejlende run usynligt.
     """
-    from core.runtime.db_visible import stale_post_run_stages
+    from core.runtime.db_visible import (
+        orphaned_post_run_runs,
+        stale_post_run_stages,
+    )
     kandidater = stale_post_run_stages(limit=limit)
-    if not kandidater:
-        return {"status": "ok", "candidates": 0, "resumed": 0, "failed": 0}
     runs: dict[str, None] = {}
     for k in kandidater:
         runs.setdefault(str(k.get("run_id") or ""), None)
+    # H8 (7/12-2026): et run der døde FØR sit første claim har ingen
+    # stage-række, og `stale_post_run_stages` kan derfor ikke finde den —
+    # uanset hvor længe den venter. Målt i drift: syv af otte runs efter den
+    # nyeste udrulning havde seks stage-rækker, det ottende havde nul og lå
+    # død. Uden denne gren var H3's genoptagelse blind for netop det scenarie
+    # den blev bygget til.
+    foraeldreloese = orphaned_post_run_runs(limit=limit)
+    for r in foraeldreloese:
+        runs.setdefault(str(r.get("run_id") or ""), None)
+    if not runs:
+        return {"status": "ok", "candidates": 0, "resumed": 0, "failed": 0}
     resumed = 0
     failed = 0
     for rid in runs:
@@ -1046,7 +1058,7 @@ def sweep_post_run_stages(limit: int = 20) -> dict[str, object]:
             failed += 1
     return {
         "status": "ok",
-        "candidates": len(kandidater),
+        "candidates": len(kandidater) + len(foraeldreloese),
         "runs": len(runs),
         "resumed": resumed,
         "failed": failed,

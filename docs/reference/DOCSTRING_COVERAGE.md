@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 11413/20642 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 11415/20648 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -28,10 +28,10 @@ Generated from source. 11413/20642 functions/methods documented (55%). The list 
 | `core.memory` | 55 | 142 | 38% |
 | `core.plugins` | 6 | 9 | 66% |
 | `core.runtime` | 978 | 1709 | 57% |
-| `core.services` | 7694 | 14068 | 54% |
+| `core.services` | 7696 | 14071 | 54% |
 | `core.services.decision_triggers` | 3 | 6 | 50% |
 | `core.services.nexus_events` | 43 | 88 | 48% |
-| `core.services.prompt_sections` | 156 | 241 | 64% |
+| `core.services.prompt_sections` | 156 | 244 | 63% |
 | `core.services.trading` | 4 | 20 | 20% |
 | `core.services.visible_runs_sections` | 35 | 53 | 66% |
 | `core.skills` | 0 | 0 | 0% |
@@ -46,7 +46,7 @@ Generated from source. 11413/20642 functions/methods documented (55%). The list 
 | `scripts.diagnostics` | 1 | 7 | 14% |
 | `scripts.pipelines` | 64 | 83 | 77% |
 
-## Undocumented public functions (2811)
+## Undocumented public functions (2812)
 
 - `apps/api/jarvis_api/app.py` :: `create_app` (L239)
 - `apps/api/jarvis_api/mcp_server.py` :: `CapabilityGate.on_call_tool` (L1130)
@@ -1319,6 +1319,7 @@ Generated from source. 11413/20642 functions/methods documented (55%). The list 
 - `core/services/epistemics.py` :: `list_wrongness` (L374)
 - `core/services/epistemics.py` :: `looks_like_recommendation` (L301)
 - `core/services/error_healers.py` :: `ErrorHealer.heal` (L231)
+- `core/services/execution_limits.py` :: `round_limit_short` (L38)
 - `core/services/executive_contradiction_signal_tracking.py` :: `build_runtime_executive_contradiction_signal_surface` (L70)
 - `core/services/executive_contradiction_signal_tracking.py` :: `refresh_runtime_executive_contradiction_signal_statuses` (L66)
 - `core/services/executive_contradiction_signal_tracking.py` :: `track_runtime_executive_contradiction_signals_for_visible_turn` (L40)

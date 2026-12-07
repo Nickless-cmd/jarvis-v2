@@ -19,18 +19,27 @@ logger = logging.getLogger(__name__)
 # mode (punkt 14). Chat har læsende værktøjer (hukommelse, opslag, filer, Nexus), og et svar
 # der kræver tre opslag skal ikke tage tre runder. MÅLT i code mode: kun 43 % af værktøjs-
 # runderne havde mere end ét kald; chat-tallet (24 runder) er for tyndt til en dom.
+def _chat_flere_kald() -> str:
+    from core.services.execution_limits import round_limit_sentence
+    return _CHAT_FLERE_KALD + " " + round_limit_sentence()
+
+
+def _chat_flere_kald_kompakt() -> str:
+    from core.services.execution_limits import round_limit_short
+    return _CHAT_FLERE_KALD_KOMPAKT + " " + round_limit_short()
+
+
 _CHAT_FLERE_KALD = (
     "- **Flere kald i samme runde.** Skal du bruge flere værktøjer for at svare — søge i "
     "hukommelsen, læse en fil, slå noget op, tjekke en status — så bestil dem alle i ÉN "
     "runde, når ingen af dem afhænger af de andres svar. Test: kan du skrive det andet "
     "kalds argumenter uden at kende det førstes resultat, hører de sammen. Stil ikke ét "
     "kald, vent, og stil så det næste, hvis du kunne have stillet begge. Sekventér kun når "
-    "næste kalds argumenter kommer fra det forrige — og sig kort hvorfor. Der er ingen øvre "
-    "grænse: er der fem uafhængige opslag, bestiller du fem."
+    "næste kalds argumenter kommer fra det forrige — og sig kort hvorfor."
 )
 _CHAT_FLERE_KALD_KOMPAKT = (
     "- Flere værktøjer til ét svar → kald dem alle i samme runde, medmindre det ene skal "
-    "bruge det andets svar (sig i så fald hvorfor du sekventerer). Ingen øvre grænse."
+    "bruge det andets svar (sig i så fald hvorfor du sekventerer)."
 )
 
 
@@ -76,9 +85,9 @@ def _visible_mode_orientation_instruction(*, compact: bool) -> str | None:
         ]
         if compact:
             lines = [lines[0], lines[1], lines[4]]
-            lines.append(_CHAT_FLERE_KALD_KOMPAKT)
+            lines.append(_chat_flere_kald_kompakt())
         else:
-            lines.append(_CHAT_FLERE_KALD)
+            lines.append(_chat_flere_kald())
         if mode_layout_v2_enabled():
             # Stable mode behavior belongs before the cache boundary. Import
             # locally to avoid a module cycle: pragmatics also calls this file.

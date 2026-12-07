@@ -77,6 +77,8 @@ export interface LocalPasteStore {
   /** Afsendt i en besked: ud af kladden, men bevaret som lokal cache. */
   markSent(localId: string): Promise<LocalPaste | null>
   touch(localId: string): Promise<LocalPaste | null>
+  /** Brugeren trykker «prøv igen»: failed → local, forsøgstælleren nulstilles. */
+  resetForRetry(localId: string): Promise<LocalPaste | null>
   remove(localId: string): Promise<void>
   /** «syncing» uden aktiv sync (processen døde) → «failed», så den kan prøves igen. */
   resumeInterrupted(opts?: { olderThanMs?: number }): Promise<LocalPaste[]>
@@ -441,6 +443,9 @@ export function createLocalPasteStore(opts: CreateOptions): LocalPasteStore {
     markSent: (localId) => update(localId, (cur) => ({ ...cur, sentAt: now(), draftKey: null, updatedAt: now() })),
 
     touch: (localId) => update(localId, (cur) => ({ ...cur, updatedAt: now() })),
+
+    resetForRetry: (localId) => update(localId, (cur) =>
+      cur.state === 'failed' ? { ...cur, state: 'local', attempts: 0, lastError: null, updatedAt: now() } : null),
 
     async remove(localId) {
       const cur = await load(localId)

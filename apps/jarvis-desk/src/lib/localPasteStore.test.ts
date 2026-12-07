@@ -268,6 +268,18 @@ describe('livscyklus: local → syncing → synced / failed', () => {
     expect((await s.getByServerId('abc'))?.text).toBe(stor)
   })
 
+  it('«prøv igen» nulstiller en fejlet paste til local og forsøgstælleren til 0', async () => {
+    const s = store()
+    const { paste } = await s.put(stor)
+    for (let i = 0; i < 3; i++) { await s.markSyncing(paste.localId); await s.markFailed(paste.localId, 'x') }
+    expect((await s.get(paste.localId))?.attempts).toBe(3)
+    const r = await s.resetForRetry(paste.localId)
+    expect(r?.state).toBe('local')
+    expect(r?.attempts).toBe(0)
+    expect(r?.lastError).toBeNull()
+    expect(await s.resetForRetry(paste.localId)).toBeNull() // kun failed kan nulstilles
+  })
+
   it('genstart midt i sync: en «syncing» uden aktiv sync kan genoptages', async () => {
     const a = store()
     const { paste } = await a.put(stor, { draftKey: DRAFT })

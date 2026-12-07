@@ -100,6 +100,25 @@ _Events-table retention — bound the unbounded ``events`` telemetry table._
 | function | `prune_versioned_table` | `(table, version_col, *, keep_latest, max_delete=…, batch_size=…)` | Delete all but the newest ``keep_latest`` versions from a versioned snapshot | [src](../../../core/services/events_retention.py#L288) |
 | function | `prune_versioned_tables` | `()` | Keep-latest-N prune the versioned cognitive snapshot tables. Self-safe. | [src](../../../core/services/events_retention.py#L334) |
 
+## `core/services/execution_budget.py`
+_Levende execution-budget — Fase 4._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| class | `RundeFindes` | `` | Runden er allerede åbnet. Nulstilling kræver ``genaabn_runde``. | [src](../../../core/services/execution_budget.py#L63) |
+| class | `Graenser` | `` | De fire akser, hver for sig. Ejerens grænser — ikke Centralens. | [src](../../../core/services/execution_budget.py#L68) |
+| method | `Graenser.med_adaptiv` | `(self, *, max_dispatched=…, max_concurrent=…)` | Centralens justering. Kan kun SÆNKE — aldrig hæve over ejerens loft. | [src](../../../core/services/execution_budget.py#L80) |
+| function | `haarde_graenser` | `()` | Ejerens grænser. Læses fra runtime-state, så de kan sættes uden deploy. | [src](../../../core/services/execution_budget.py#L100) |
+| function | `autonom_justering` | `()` | Centralens eksisterende autonome budget som (kald, concurrency). | [src](../../../core/services/execution_budget.py#L125) |
+| function | `_ensure` | `(conn)` | — | [src](../../../core/services/execution_budget.py#L145) |
+| function | `_conn` | `()` | — | [src](../../../core/services/execution_budget.py#L166) |
+| function | `aabn_runde` | `(run_id, round_key, *, bestilt, adaptiv=…)` | Åbn rundens ledger. Kaster ``RundeFindes`` hvis den allerede findes. | [src](../../../core/services/execution_budget.py#L175) |
+| function | `genaabn_runde` | `(run_id, round_key)` | Genåbn en runde der allerede findes — EKSPLICIT, og den logger det. | [src](../../../core/services/execution_budget.py#L207) |
+| function | `reserver` | `(run_id, round_key, antal=…)` | Reservér dispatch-plads ATOMISK. True = reserveret, False = afvist. | [src](../../../core/services/execution_budget.py#L229) |
+| function | `afregn` | `(run_id, round_key, *, udfald, forbrugt_ms=…)` | Afregn et dispatchet kald. Kun ``settled`` tælles — ikke forsøget. | [src](../../../core/services/execution_budget.py#L257) |
+| function | `tilstand` | `(run_id, round_key)` | De fire tællere + de to lofter, som de faktisk står i ledgeren. | [src](../../../core/services/execution_budget.py#L283) |
+| function | `noter_admitted` | `(run_id, round_key, antal)` | Bogfør hvor mange kald admissionen slap igennem med. | [src](../../../core/services/execution_budget.py#L307) |
+
 ## `core/services/execution_limits.py`
 _Model-facing wording of the runtime's execution limits — derived, never hard-coded in a prompt._
 
@@ -647,11 +666,4 @@ _Output-token budget for agentic follow-up rounds + the "reasoning ate the_
 | function | `reasoning_exhausted` | `(*, finish_reason, text, tool_calls)` | True when the provider stopped for length and nothing usable came out: | [src](../../../core/services/followup_output_budget.py#L43) |
 | function | `supports_nonthinking_retry` | `(provider, model)` | Only DeepSeek thinking models can be re-run with thinking disabled. | [src](../../../core/services/followup_output_budget.py#L53) |
 | function | `nonthinking_retry_body` | `()` | Extra request fields that disable DeepSeek thinking for the retry round. | [src](../../../core/services/followup_output_budget.py#L61) |
-
-## `core/services/forced_tool_choice_probe.py`
-_Måling: honorerer providerne `tool_choice="required"`?_
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `note_forced_round` | `(*, run_id, provider, model, round_index, finish_reason, tool_calls, text_chars, reasoning_chars, tools_advertised, thinking_disabled)` | Registrér udfaldet af én runde kørt med ``tool_choice="required"``. | [src](../../../core/services/forced_tool_choice_probe.py#L50) |
 

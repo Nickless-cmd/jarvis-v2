@@ -115,10 +115,18 @@ def test_aendret_kodetilstand_er_en_afloesning():
     assert "afløst" in t["reason"]
 
 
-def test_ukendt_kodetilstand_bevarer_hidtidig_adfaerd():
-    """Kan forskellen ikke måles, gættes der ikke — den gamle adfærd bevares."""
-    t = dv.assess_test_state([_kald(0, "error", None), _kald(1, "ok", None)])["tests"][0]
-    assert t["state"] == "red_then_green"
+def test_ukendt_kodetilstand_er_ikke_en_bevist_afloesning():
+    """(7/12-2026) GPT's indvending: uden sammenlignelig kodetilstand kunne en
+    grøn test stadig skrives som afløsning. Den kan være et fix, men kan lige
+    så godt være en ustabil test — dommen må ikke påstå det ene eller det
+    andet. Tilstanden er derfor hverken `red_then_green` eller `green`."""
+    a = dv.assess_test_state([_kald(0, "error", None), _kald(1, "ok", None)])
+    t = a["tests"][0]
+    assert t["state"] == "red_then_green_unverified", t
+    assert "ikke bevist" in t["reason"]
+    assert "afløst" not in t["reason"]
+    # En uverificeret afløsning tæller ikke som grøn evidens.
+    assert a["overall"] == dv.INSUFFICIENT_EVIDENCE
 
 
 def test_flaky_efter_roed_taeller_ikke_som_regression():

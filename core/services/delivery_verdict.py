@@ -162,16 +162,22 @@ def _test_uddrag(root: str, changed_files: list[str]) -> list[dict[str, str]]:
     return uddrag
 
 
-def _anden_kodetilstand(a: Any, b: Any) -> bool:
-    """Sand når to målinger er taget på forskellige kodetilstande.
+def _anden_kodetilstand(a: Any, b: Any) -> bool | None:
+    """Om to målinger er taget på forskellige kodetilstande.
 
     ``code_rev`` tælles af ``agent_cli_backend`` (antal kode-ændrende
     operationer før kaldet). Mangler den på en af målingerne, kan forskellen
-    ikke afgøres — så bevares den hidtidige adfærd i stedet for at gætte, og
-    det er den eneste gren hvor en rød kan afløses uden målt kodeændring.
+    ikke afgøres, og svaret er ``None`` — ikke ``True``.
+
+    (7/12-2026) Indtil nu returnerede denne gren ``True``, så en grøn test
+    blev skrevet som "afløst" uden at nogen kodetilstand var sammenlignet.
+    Det er en påstand dommeren ikke kan bære: en grøn måling uden kendt
+    koderevision kan være et fix, men kan lige så godt være en ustabil test.
+    ``None`` fører nu til ``red_then_green_unverified``, som hverken tælles
+    som grøn eller som afløsning.
     """
     if a is None or b is None:
-        return True
+        return None
     return a != b
 
 
@@ -188,10 +194,13 @@ def assess_test_state(tests: list[dict[str, Any]]) -> dict[str, Any]:
     Pr. identitet: ``green`` | ``red_then_green`` (rød afløst af grøn på en
     ANDEN kodetilstand — et faktisk fix) | ``flaky_recovered`` (grøn efter rød
     på SAMME kodetilstand — ingen kodeændring, altså en ustabil måling) |
+    ``red_then_green_unverified`` (grøn efter rød, men kodetilstanden kunne
+    ikke sammenlignes — hverken bevist fix eller bevist flaky) |
     ``regression`` (rød EFTER grøn) | ``failing`` (rød, aldrig grøn) |
     ``unmeasured`` (kun `unknown`). Samlet: ``failing`` hvis nogen
-    regression/failing; ellers ``green``; ellers ``insufficient_evidence`` hvis
-    der er testkald men ingen måling; ellers ``no_tests``.
+    regression/failing; ellers ``green``; ellers ``insufficient_evidence``
+    hvis der er testkald men ingen måling eller kun uverificerede afløsninger;
+    ellers ``no_tests``.
     """
     kald = [t for t in tests if isinstance(t, dict)]
     kald.sort(key=lambda t: (t.get("seq") if isinstance(t.get("seq"), int) else 10**9))
@@ -218,15 +227,26 @@ def assess_test_state(tests: list[dict[str, Any]]) -> dict[str, Any]:
                 # som "afløst", så en flaky test fremstod som grøn evidens.
                 if not roede:
                     tilstand, grund = "green", "grøn"
-                elif any(_anden_kodetilstand(t.get("code_rev"), sidste.get("code_rev"))
-                         for t in roede):
-                    tilstand, grund = ("red_then_green",
-                                       "grøn efter tidligere rød på anden kode-rev (afløst)")
                 else:
-                    tilstand, grund = ("flaky_recovered",
-                                       "grøn på samme kode-rev som den røde — ingen "
-                                       "kodeændring mellem målingerne; ustabil måling, "
-                                       "ikke et fix")
+                    domme = [_anden_kodetilstand(t.get("code_rev"), sidste.get("code_rev"))
+                             for t in roede]
+                    if any(d is True for d in domme):
+                        tilstand, grund = ("red_then_green",
+                                           "grøn efter tidligere rød på anden kode-rev (afløst)")
+                    elif any(d is None for d in domme):
+                        # (7/12-2026) Kodetilstanden kunne ikke sammenlignes.
+                        # Den grønne måling kan være et fix eller en ustabil
+                        # test — dommen kan ikke afgøre hvilket, og må derfor
+                        # hverken kalde den afløst eller grøn.
+                        tilstand, grund = ("red_then_green_unverified",
+                                           "grøn efter tidligere rød, men kodetilstanden "
+                                           "kunne ikke sammenlignes — afløsningen er ikke "
+                                           "bevist")
+                    else:
+                        tilstand, grund = ("flaky_recovered",
+                                           "grøn på samme kode-rev som den røde — ingen "
+                                           "kodeændring mellem målingerne; ustabil måling, "
+                                           "ikke et fix")
             elif any(t["outcome"] == "ok" for t in tidligere):
                 tilstand, grund = "regression", "rød EFTER tidligere grøn"
             else:

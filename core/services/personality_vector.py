@@ -432,7 +432,9 @@ def update_personality_vector_from_run(
         target = _resolve_local_llm_target()
         if not target:
             return _deterministic_update(outcome_status, current)
-        response_text = _call_llm(target, _build_update_prompt(), user_prompt)
+        response_text = _call_llm(
+            target, _build_update_prompt(), user_prompt, run_id=run_id
+        )
         updates = _parse_json_response(response_text)
         if not updates:
             return _deterministic_update(outcome_status, current)
@@ -1120,8 +1122,17 @@ def _resolve_local_llm_target() -> dict[str, object] | None:
     return None
 
 
-def _call_llm(target: dict, system_prompt: str, user_prompt: str) -> str:
-    """Minimal LLM call via provider router target."""
+def _call_llm(
+    target: dict, system_prompt: str, user_prompt: str, *, run_id: str = ""
+) -> str:
+    """Minimal LLM call via provider router target.
+
+    ``run_id`` følger med til bogføringen. Uden den landede hvert kald i
+    ``costs`` med tom attribution — målt 7/12-2026: 1918 af 1944 kald over en
+    uge havde tomt run_id, $9,04 af lanens $11,50. Kaldet kører i sin egen
+    tråd (``_safe_update``), så contextvars bærer den ikke: den skal sendes
+    eksplicit hele vejen.
+    """
     provider = str(target.get("provider") or "")
     model = str(target.get("model") or "")
     base_url = str(target.get("base_url") or "")
@@ -1186,6 +1197,7 @@ def _call_llm(target: dict, system_prompt: str, user_prompt: str) -> str:
             cache_hit_tokens=cache_hit,
             cache_miss_tokens=cache_miss,
             lane="personality_vector",
+            run_id=run_id,
         )
         besked = result.get("message", {}) or {}
         indhold = str(besked.get("content", "") or "")

@@ -643,8 +643,9 @@ def test_dommerens_prompt_ser_den_aegte_slutning(monkeypatch, isolated_runtime):
         PV, "_resolve_local_llm_target", lambda: {"provider": "x", "model": "m"}
     )
 
-    def _fang(target, system, user):
+    def _fang(target, system, user, *, run_id=""):
         fang["prompt"] = user
+        fang["run_id"] = run_id
         return "{}"
 
     monkeypatch.setattr(PV, "_call_llm", _fang)
@@ -660,6 +661,10 @@ def test_dommerens_prompt_ser_den_aegte_slutning(monkeypatch, isolated_runtime):
     prompt = fang["prompt"]
     assert "«god». 🧣" in prompt, "dommeren fik ikke den ægte slutning"
     assert "dags…" not in prompt, "preview-halen nåede dommeren"
+    # Attributionen skal følge kaldet hele vejen til bogføringen. Uden den
+    # landede hvert kald i `costs` med tomt run_id (målt 7/12-2026: 1918 af
+    # 1944 kald over en uge), og spildet kunne ikke henføres til et run.
+    assert fang["run_id"] == "r-preview-e2e", "run_id nåede ikke _call_llm"
 
 
 # ── Pensionsvej for strengths_discovered og self_model_signals (20/11-2026) ──

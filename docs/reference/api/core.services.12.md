@@ -45,12 +45,12 @@ _Semantisk leverancevurdering — blev opgaven løst, ikke bare afsluttet._
 | function | `_ollama_base_url` | `()` | Ollamas adresse. Kan overstyres med env, ellers husets egen helper. | [src](../../../core/services/delivery_verdict.py#L555) |
 | function | `judge_provider_is_free` | `()` | Kører dommeren på en model der ikke trækker penge ud af huset? | [src](../../../core/services/delivery_verdict.py#L569) |
 | function | `_call_judge_ollama` | `(prompt, *, timeout_s)` | Kald dommeren på ollama-daemonen og bogfør kaldet på dens egen lane. | [src](../../../core/services/delivery_verdict.py#L591) |
-| function | `_call_judge_model` | `(prompt, *, timeout_s)` | Kald dommer-modellen med loftet sat på selve HTTP-forbindelsen. | [src](../../../core/services/delivery_verdict.py#L644) |
-| function | `judge_delivery` | `(evidence, *, timeout_s=…)` | Afgiv dom over leverancen. Kaster ALDRIG. | [src](../../../core/services/delivery_verdict.py#L684) |
-| function | `_dom` | `(verdict, reason, ekstra)` | — | [src](../../../core/services/delivery_verdict.py#L747) |
-| function | `_rediger_grundlag` | `(data)` | Maskér hemmeligheder i grundlaget, før det forlader dommeren. | [src](../../../core/services/delivery_verdict.py#L763) |
-| function | `durabel_evidens` | `(ev)` | Det grundlag dommen byggede på, i en form der kan gemmes og læses igen. | [src](../../../core/services/delivery_verdict.py#L798) |
-| function | `delivery_verdict_for_cli_run` | `(*, mandate, provider, model, delivery_text, tool_uses=…, tool_results=…, stream_parsed=…, changed_files=…, files_measured=…, root=…)` | Kør hele kæden: mål → spørg → svar. Kaster aldrig. | [src](../../../core/services/delivery_verdict.py#L861) |
+| function | `_call_judge_model` | `(prompt, *, timeout_s)` | Kald dommer-modellen med loftet sat på selve HTTP-forbindelsen. | [src](../../../core/services/delivery_verdict.py#L651) |
+| function | `judge_delivery` | `(evidence, *, timeout_s=…)` | Afgiv dom over leverancen. Kaster ALDRIG. | [src](../../../core/services/delivery_verdict.py#L691) |
+| function | `_dom` | `(verdict, reason, ekstra)` | — | [src](../../../core/services/delivery_verdict.py#L754) |
+| function | `_rediger_grundlag` | `(data)` | Maskér hemmeligheder i grundlaget, før det forlader dommeren. | [src](../../../core/services/delivery_verdict.py#L770) |
+| function | `durabel_evidens` | `(ev)` | Det grundlag dommen byggede på, i en form der kan gemmes og læses igen. | [src](../../../core/services/delivery_verdict.py#L805) |
+| function | `delivery_verdict_for_cli_run` | `(*, mandate, provider, model, delivery_text, tool_uses=…, tool_results=…, stream_parsed=…, changed_files=…, files_measured=…, root=…)` | Kør hele kæden: mål → spørg → svar. Kaster aldrig. | [src](../../../core/services/delivery_verdict.py#L868) |
 
 ## `core/services/delta_trace.py`
 _Delta-sporet: hvor i kæden bliver streamen klumpet? (3/10-2026)_

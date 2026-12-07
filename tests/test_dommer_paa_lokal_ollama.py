@@ -158,3 +158,43 @@ def test_ollama_kaldet_bogfoeres_paa_dommer_lanen(monkeypatch):
     assert fanget.get("cache_miss_tokens") == 150, (
         "cache-split mangler: alt input ville blive prissat som dyr miss"
     )
+
+
+def test_thinking_modeller_maa_ikke_braende_svaret(monkeypatch):
+    """En thinking-model må ikke returnere tomt, fordi reasoning spiser alt.
+
+    Målt 7/12-2026 mod ``deepseek-v4-pro:cloud``: med ``num_predict=300`` kom
+    928 tegn ``thinking`` og 0 tegn ``content``; med 1200 kom 3613 tegn
+    ``thinking`` og stadig 0 tegn. Uden ``think: false`` i payloaden ville
+    dommeren derfor altid melde «ollama svarede tomt» på en cloud-model —
+    og hver leverance ville blive ``unverifiable`` af en forkert grund.
+    """
+    fanget: dict = {}
+
+    class _Resp:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+
+        def read(self):
+            return json.dumps({
+                "message": {"content": '{"verdict": "solved", "reason": "ok"}'},
+                "prompt_eval_count": 10,
+                "eval_count": 5,
+            }).encode()
+
+    def _fang(req, *a, **k):
+        fanget.update(json.loads(req.data.decode("utf-8")))
+        return _Resp()
+
+    monkeypatch.setattr(dv.urllib_request, "urlopen", _fang)
+    monkeypatch.setattr("core.services.ollama_usage.bogfoer_ollama_kald",
+                        lambda **k: 0.0)
+
+    dv._call_judge_ollama("prompt", timeout_s=5.0)
+    assert fanget.get("think") is False, (
+        "think-flaget mangler: en thinking-model brænder token-budgettet på "
+        "reasoning og returnerer tomt content"
+    )

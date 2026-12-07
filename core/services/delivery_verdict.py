@@ -604,6 +604,13 @@ def _call_judge_ollama(prompt: str, *, timeout_s: float) -> str:
         "messages": [{"role": "user", "content": prompt}],
         "stream": False,
         "format": "json",
+        # (7/12-2026) Thinking-modeller på daemonen (deepseek-v4-pro:cloud
+        # m.fl.) brænder hele token-budgettet på reasoning og returnerer TOM
+        # `content`. Målt: num_predict 300 gav 928 tegn thinking og 0 tegn
+        # svar; num_predict 1200 gav 3613 tegn thinking og stadig 0 tegn.
+        # Med `think: false` svarede samme model på 60 tokens. Dommeren har
+        # ikke brug for et tankespor — kun dommen.
+        "think": False,
         "options": {"temperature": 0, "num_predict": 300},
     }
     req = urllib_request.Request(

@@ -109,7 +109,11 @@ def test_loggen_siger_hvor_mange_der_blev_lukket(_fejer, monkeypatch, caplog):
     with caplog.at_level(logging.INFO, logger="core.services.session_boot_reconciler"):
         svar = _fejer.ryd_visible_drift_periodisk()
 
-    assert svar == {"status": "ok", "ryddet": 3, "enforced": True}
+    # Kontrakten er de tre felter fejeren selv ejer. `post_run_resumed` kom til
+    # med H3 (7/12-2026) og er en anden families resultat — en eksakt dict-lighed
+    # ville brække igen ved næste felt, uden at fejeren var gået i stykker.
+    assert {k: svar[k] for k in ("status", "ryddet", "enforced")} == {
+        "status": "ok", "ryddet": 3, "enforced": True}
     assert any("lukkede 3 raekke" in r.getMessage() for r in caplog.records), \
         [r.getMessage() for r in caplog.records]
 

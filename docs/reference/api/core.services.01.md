@@ -644,8 +644,8 @@ _Leverance-dommens udfald: afvis, fortsæt eller anmod om integration._
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
 | function | `_delivery_continue` | `(agent_id, result)` | Send agenten tilbage med dommerens feedback som ny opgave. | [src](../../../core/services/agent_delivery_continuation.py#L21) |
-| function | `_fortsaettelser_brugt` | `(*, owner_user_id, origin_session_id, agent_id)` | Hvor mange fortsættelser dommen allerede har udløst for denne agent. | [src](../../../core/services/agent_delivery_continuation.py#L112) |
-| function | `_delivery_verdict_outcome` | `(agent_id, result)` | Omsæt leverance-dommen til et run-udfald — og udfør dens handling. | [src](../../../core/services/agent_delivery_continuation.py#L135) |
+| function | `_fortsaettelser_brugt` | `(*, owner_user_id, origin_session_id, agent_id, assignment_id=…)` | Hvor mange fortsættelser dommen allerede har udløst for DENNE opgave. | [src](../../../core/services/agent_delivery_continuation.py#L125) |
+| function | `_delivery_verdict_outcome` | `(agent_id, result)` | Omsæt leverance-dommen til et run-udfald — og udfør dens handling. | [src](../../../core/services/agent_delivery_continuation.py#L177) |
 
 ## `core/services/agent_dispatch.py`
 _Agent dispatch orchestrator for code mode (spec §19)._

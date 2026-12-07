@@ -49,6 +49,7 @@ def _delivery_continue(agent_id: str, result: dict[str, object]) -> tuple[str, s
             owner_user_id=str(asg.get("owner_user_id") or ""),
             origin_session_id=str(asg.get("origin_session_id") or ""),
             agent_id=agent_id,
+            assignment_id=str(asg.get("assignment_id") or ""),
         )
         if forsøgt >= _MAX_DELIVERY_CONTINUATIONS:
             logger.info(
@@ -97,6 +98,15 @@ def _delivery_continue(agent_id: str, result: dict[str, object]) -> tuple[str, s
             operation="delivery_continue",
         )
         if str(svar.get("status") or "") == "error":
+            if str(svar.get("error_code") or "") == "IDEMPOTENCY_CONFLICT":
+                # (7/12-2026, review R4) Nøglen er assignment + løbenummer, så en
+                # konflikt betyder at DENNE fortsættelse allerede findes — digesten
+                # rummer det resterende budget, som kan have rykket sig mellem to
+                # udløsninger. At lukke runnet her ville erklære et arbejde ikke
+                # løst, mens dets fortsættelse kører.
+                logger.info("leverance-dommen bad om fortsaettelse for %s, som allerede "
+                            "er oprettet — intet at gøre", agent_id)
+                return "", "", ""
             logger.warning(
                 "leverance-dommen bad om fortsaettelse for %s, men followup "
                 "blev afvist: %s", agent_id, svar.get("error_code"))
@@ -109,27 +119,59 @@ def _delivery_continue(agent_id: str, result: dict[str, object]) -> tuple[str, s
         return "declined", "DELIVERY_NOT_SOLVED", "delivery"
 
 
-def _fortsaettelser_brugt(*, owner_user_id: str, origin_session_id: str, agent_id: str) -> int:
-    """Hvor mange fortsættelser dommen allerede har udløst for denne agent.
+_FORTSAETTELSE_NOEGLE = "delivery-continue:"
 
-    Læses fra ``agent_assignments``: hver fortsættelse er et assignment med
-    ``operation='delivery_continue'``. Sporet er dermed det samme som
-    fortsættelsen selv skriver, og et genstartet run ser de brugte forsøg.
-    En fejl her giver 0 — loftet må ikke kunne omgås ved at læse fejlagtigt,
-    men et læse-fejl må heller ikke blokere en ellers gyldig fortsættelse.
+
+def _fortsaettelser_brugt(*, owner_user_id: str, origin_session_id: str, agent_id: str,
+                          assignment_id: str = "") -> int:
+    """Hvor mange fortsættelser dommen allerede har udløst for DENNE opgave.
+
+    (7/12-2026, review R4) Tidligere talte loftet alle ``delivery_continue``-
+    assignments for (ejer, session, agent). En genbrugt agent arvede dermed de
+    forsøg en TIDLIGERE opgave havde brugt, og kunne få sin første ``partial``
+    lukket som ikke løst. Nu følges kæden: en fortsættelses idempotency-nøgle er
+    ``delivery-continue:<assignment der blev fortsat>:<løbenummer>``, så dybden er
+    antallet af led fra det dømte assignment op til den oprindelige opgave. Rækker
+    hos en anden ejer eller i en anden session kan ikke forlænge kæden.
+
+    Uden ``assignment_id`` tælles pr. agent som før — det kan kun give et HØJERE
+    tal, altså den konservative retning.
+
+    KASTER ved en læsefejl. Før gav en fejl ``0`` = «ingen brugt», så en fejl åbnede
+    loftet (og docstringen lovede det modsatte). Kalderen fanger undtagelsen og
+    lukker runnet som ikke løst: en ulæselig tæller må ikke give flere forsøg.
     """
-    try:
-        from core.runtime.db_core import connect
-        with connect() as conn:
+    from core.runtime.db_core import connect
+
+    with connect() as conn:
+        if not assignment_id:
             row = conn.execute(
                 "SELECT COUNT(*) FROM agent_assignments WHERE owner_user_id=? "
                 "AND origin_session_id=? AND agent_id=? AND operation=?",
                 (owner_user_id, origin_session_id, agent_id, "delivery_continue"),
             ).fetchone()
-        return int(row[0]) if row else 0
-    except Exception:
-        logger.warning("kunne ikke laese fortsaettelses-tal for %s", agent_id, exc_info=True)
-        return 0
+            return int(row[0]) if row else 0
+        dybde = 0
+        aktuel = assignment_id
+        # Loft på løkken: kæden kan ikke være længere end loftet + 1, og en cyklus
+        # i data må ikke kunne hænge dommen.
+        while dybde <= _MAX_DELIVERY_CONTINUATIONS:
+            row = conn.execute(
+                "SELECT operation, idempotency_key FROM agent_assignments "
+                "WHERE assignment_id=? AND owner_user_id=? AND origin_session_id=?",
+                (aktuel, owner_user_id, origin_session_id),
+            ).fetchone()
+            if not row:
+                break
+            operation, noegle = str(row[0] or ""), str(row[1] or "")
+            if operation != "delivery_continue" or not noegle.startswith(_FORTSAETTELSE_NOEGLE):
+                break
+            forrige = noegle[len(_FORTSAETTELSE_NOEGLE):].rsplit(":", 1)[0]
+            if not forrige:
+                break
+            dybde += 1
+            aktuel = forrige
+        return dybde
 
 
 def _delivery_verdict_outcome(agent_id: str, result: dict[str, object]) -> tuple[str, str, str]:

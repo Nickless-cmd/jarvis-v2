@@ -271,10 +271,19 @@ async def run_tool_batch(
             vej="lokal" if _local else "server",
         )
     except Exception:
-        # Admission må aldrig koste eksekveringen: fejler den, kører vi den
-        # bestilte liste som før, og executorens eget snit er stadig bagkant.
-        logger.debug("admission før annoncering fejlede", exc_info=True)
-        _kald_til_exec, _kald_deferred = _kald_bestilt, []
+        # Fejl-lukket (review 7/12-2026): fejler admissionen, må vi IKKE falde
+        # tilbage til den fulde liste — det var netop den vej der sendte kald 6+
+        # til klienten som en eksekverbar ordre. Vi snitter selv med samme loft,
+        # så en importfejl koster et udskudt kald, ikke en skjult mutation.
+        logger.warning("admission før annoncering fejlede — snitter fejl-lukket")
+        _kald_til_exec = _kald_bestilt[:5]
+        _kald_deferred = _kald_bestilt[5:]
+
+    # Annoncerings-loopet nedenfor itererer den FULDE liste, så hook-blokerede
+    # kald stadig kan vises som «stoppet af hook». Adgangen til at sende et kald
+    # til klienten afgøres derfor ved opslag i dette sæt — ikke ved at listen
+    # ændres. `id()` er sikkert her: det er præcis samme objekt-referencer.
+    _admitted_ids = {id(tc) for tc in _kald_til_exec}
 
     # ── Announce loop: one working_step per named call (+ Path B register/emit) ──
     for _tc_i, _tc in enumerate(tool_calls):
@@ -292,6 +301,22 @@ async def run_tool_batch(
             continue
         _tc_name = str((_tc.get("function") or {}).get("name") or _tc.get("name") or "")
         if _tc_name:
+            if id(_tc) not in _admitted_ids:
+                # Admissionen afviste kaldet. Det må IKKE annonceres som en
+                # eksekverbar ordre — hverken til klienten (Path B) eller til
+                # operator-kanalen. Vi viser det som udskudt, så både modellen
+                # og brugeren kan se at det blev bestilt, men ikke dispatchet.
+                step_counter += 1
+                yield _sse("working_step", {
+                    "type": "working_step",
+                    "run_id": run.run_id,
+                    "action": _tc_name,
+                    "detail": _tool_label(_tc_name, _parse_tc_args(_tc)),
+                    "step": step_counter,
+                    "status": "deferred",
+                    "er_vaerktoej": True,
+                })
+                continue
             step_counter += 1
             _tc_args = _parse_tc_args(_tc)
             # ── IDENTITETEN ER RUNTIME-EJET (målt 30/11-2026) ─────────────

@@ -63,11 +63,14 @@ def test_fire_taellere_er_adskilte():
     eb.aabn_runde(run, key, bestilt=10)
     eb.noter_admitted(run, key, 5)
     assert eb.reserver(run, key, "c1") is True
+    # Reservationen bandt pladsen; foerst her forlod kaldet serveren.
+    assert eb.noter_dispatch(run, key, "c1") is True
     eb.afregn(run, key, call_id="c1", udfald="succeeded")
 
     st = eb.tilstand(run, key)
     assert st["bestilt"] == 10
     assert st["admitted"] == 5
+    assert st["reserved"] == 1
     assert st["dispatched"] == 1
     assert st["settled"] == 1
     # Et kald kan være bestilt uden at være admitted: 5 af 10 slap igennem.
@@ -80,6 +83,7 @@ def test_uafgjorte_er_dispatchet_men_ikke_afregnet():
     eb.aabn_runde(run, key, bestilt=3)
     for i in range(3):
         assert eb.reserver(run, key, f"c{i}") is True
+        eb.noter_dispatch(run, key, f"c{i}")
     eb.afregn(run, key, call_id="c0", udfald="succeeded")
 
     st = eb.tilstand(run, key)
@@ -116,7 +120,7 @@ def test_parallel_reservation_overskrider_aldrig_loftet():
         t.join()
 
     assert sum(resultater) == 4, f"forventede 4, fik {sum(resultater)}"
-    assert eb.tilstand(run, key)["dispatched"] == 4
+    assert eb.tilstand(run, key)["reserved"] == 4
 
 
 # ── 3. Ingen stiltiende nulstilling ──────────────────────────────────────
@@ -132,7 +136,7 @@ def test_dobbelt_aabning_naegtes():
         eb.aabn_runde(run, key, bestilt=5)
 
     # Tælleren står stadig på 1 — nulstillingen blev afvist, ikke udført.
-    assert eb.tilstand(run, key)["dispatched"] == 1
+    assert eb.tilstand(run, key)["reserved"] == 1
 
 
 def test_genaabn_bevarer_taellere():
@@ -144,7 +148,7 @@ def test_genaabn_bevarer_taellere():
     eb.genaabn_runde(run, key)
 
     st = eb.tilstand(run, key)
-    assert st["dispatched"] == 1
+    assert st["reserved"] == 1
     assert st["forsog"] == 1
 
 
@@ -195,6 +199,7 @@ def test_afregning_er_idempotent():
     run, key = _run(), "rk-1"
     eb.aabn_runde(run, key, bestilt=2)
     eb.reserver(run, key, "c1")
+    eb.noter_dispatch(run, key, "c1")
 
     assert eb.afregn(run, key, call_id="c1", udfald="succeeded") is True
     assert eb.afregn(run, key, call_id="c1", udfald="succeeded") is False
@@ -217,22 +222,33 @@ def test_samme_kald_maa_ikke_dispatches_to_gange():
     eb.afregn(run, key, call_id="c1", udfald="succeeded")
 
     assert eb.reserver(run, key, "c1") is False
-    assert eb.tilstand(run, key)["dispatched"] == 1
+    assert eb.tilstand(run, key)["reserved"] == 1
 
 
 # ── 6. Forsøg og tid HÅNDHÆVES ───────────────────────────────────────────
 
 
 def test_forsoegsloft_haandhaeves():
-    """`max_attempts` var et konfigurationsfelt uden en læser. Nu stopper det."""
+    """`max_attempts` var et konfigurationsfelt uden en læser. Nu stopper det.
+
+    Grænsen gælder den LOGISKE OPERATION, ikke det enkelte id (8/12-2026): et
+    nyt call_id for det samme arbejde må ikke åbne et frisk forsøgsbudget.
+    Samtidig må samme call_id kun reserveres ÉN gang — en anden reservation er
+    det samme kald dispatchet to gange, ikke et nyt forsøg. De to ting blev før
+    blandet sammen, fordi der kun fandtes ét tal.
+    """
     run, key = _run(), "rk-1"
     eb.aabn_runde(run, key, bestilt=10)
 
-    # Uden afregning må samme kald forsøges op til loftet (default 3).
-    assert eb.reserver(run, key, "c1") is True
-    assert eb.reserver(run, key, "c1") is True
-    assert eb.reserver(run, key, "c1") is True
-    assert eb.reserver(run, key, "c1") is False, "fjerde forsøg skulle være nægtet"
+    op = "samme-arbejde"
+    assert eb.reserver(run, key, "c1", operation_key=op) is True
+    assert eb.reserver(run, key, "c2", operation_key=op) is True
+    assert eb.reserver(run, key, "c3", operation_key=op) is True
+    assert eb.reserver(run, key, "c4", operation_key=op) is False, (
+        "fjerde forsøg på samme operation skulle være nægtet"
+    )
+    # Samme id to gange er en dublet — ikke et forsøg, uanset loftet.
+    assert eb.reserver(run, key, "c1", operation_key=op) is False
 
 
 def test_tidsgraense_haandhaeves(monkeypatch):
@@ -325,6 +341,7 @@ def test_afgoerende_otte_kald_boelge_tre_budget_fire():
         boelger += 1
         for c in boelge:
             if eb.reserver(run, key, c):
+                eb.noter_dispatch(run, key, c)
                 dispatchet.append(c)
                 eb.afregn(run, key, call_id=c, udfald="succeeded")
                 disposition[c] = "succeeded"

@@ -105,20 +105,21 @@ _Levende execution-budget — Fase 4._
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| class | `RundeFindes` | `` | Runden er allerede åbnet. Nulstilling kræver ``genaabn_runde``. | [src](../../../core/services/execution_budget.py#L79) |
-| class | `Graenser` | `` | De fire akser, hver for sig. Ejerens grænser — ikke Centralens. | [src](../../../core/services/execution_budget.py#L84) |
-| method | `Graenser.med_adaptiv` | `(self, *, max_dispatched=…, max_concurrent=…)` | Centralens justering. Kan kun SÆNKE — aldrig hæve over ejerens loft. | [src](../../../core/services/execution_budget.py#L96) |
-| function | `haarde_graenser` | `()` | Ejerens grænser. Læses fra runtime-state, så de kan sættes uden deploy. | [src](../../../core/services/execution_budget.py#L116) |
-| function | `autonom_justering` | `()` | Centralens eksisterende autonome budget som (kald, concurrency). | [src](../../../core/services/execution_budget.py#L141) |
-| function | `_ensure` | `(conn)` | — | [src](../../../core/services/execution_budget.py#L161) |
-| function | `_conn` | `()` | — | [src](../../../core/services/execution_budget.py#L197) |
-| function | `aabn_runde` | `(run_id, round_key, *, bestilt, adaptiv=…)` | Åbn rundens ledger. Kaster ``RundeFindes`` hvis den allerede findes. | [src](../../../core/services/execution_budget.py#L206) |
-| function | `genaabn_runde` | `(run_id, round_key)` | Genåbn en runde der allerede findes — EKSPLICIT, og den logger det. | [src](../../../core/services/execution_budget.py#L238) |
-| function | `reserver` | `(run_id, round_key, call_id)` | Reservér dispatch-plads for ÉT bestemt kald — atomisk og identitetsbaseret. | [src](../../../core/services/execution_budget.py#L260) |
-| function | `afregn` | `(run_id, round_key, *, call_id, udfald, forbrugt_ms=…)` | Afregn ÉT kald — identitetsbaseret og idempotent. | [src](../../../core/services/execution_budget.py#L338) |
-| function | `tilstand` | `(run_id, round_key)` | De fire tællere + de to lofter, som de faktisk står i ledgeren. | [src](../../../core/services/execution_budget.py#L380) |
-| function | `resterende` | `(run_id, round_key)` | Hvor mange kald der stadig må dispatches i runden. ``-1`` = ubegrænset. | [src](../../../core/services/execution_budget.py#L404) |
-| function | `noter_admitted` | `(run_id, round_key, antal)` | Bogfør hvor mange kald admissionen slap igennem med. | [src](../../../core/services/execution_budget.py#L421) |
+| class | `RundeFindes` | `` | Runden er allerede åbnet. Nulstilling kræver ``genaabn_runde``. | [src](../../../core/services/execution_budget.py#L85) |
+| class | `Graenser` | `` | De fire akser, hver for sig. Ejerens grænser — ikke Centralens. | [src](../../../core/services/execution_budget.py#L90) |
+| method | `Graenser.med_adaptiv` | `(self, *, max_dispatched=…, max_concurrent=…)` | Centralens justering. Kan kun SÆNKE — aldrig hæve over ejerens loft. | [src](../../../core/services/execution_budget.py#L102) |
+| function | `haarde_graenser` | `()` | Ejerens grænser. Læses fra runtime-state, så de kan sættes uden deploy. | [src](../../../core/services/execution_budget.py#L122) |
+| function | `autonom_justering` | `()` | Centralens eksisterende autonome budget som (kald, concurrency). | [src](../../../core/services/execution_budget.py#L147) |
+| function | `_ensure` | `(conn)` | — | [src](../../../core/services/execution_budget.py#L167) |
+| function | `_conn` | `()` | — | [src](../../../core/services/execution_budget.py#L233) |
+| function | `aabn_runde` | `(run_id, round_key, *, bestilt, adaptiv=…)` | Åbn rundens ledger. Kaster ``RundeFindes`` hvis den allerede findes. | [src](../../../core/services/execution_budget.py#L242) |
+| function | `genaabn_runde` | `(run_id, round_key)` | Genåbn en runde der allerede findes — EKSPLICIT, og den logger det. | [src](../../../core/services/execution_budget.py#L274) |
+| function | `reserver` | `(run_id, round_key, call_id, *, operation_key=…)` | Reservér dispatch-plads for ÉT bestemt kald — atomisk og identitetsbaseret. | [src](../../../core/services/execution_budget.py#L296) |
+| function | `noter_dispatch` | `(run_id, round_key, call_id)` | Bogfør at kaldet FAKTISK blev sendt afsted. Idempotent pr. call_id. | [src](../../../core/services/execution_budget.py#L399) |
+| function | `afregn` | `(run_id, round_key, *, call_id, udfald, forbrugt_ms=…)` | Afregn ÉT kald — identitetsbaseret og idempotent. | [src](../../../core/services/execution_budget.py#L433) |
+| function | `tilstand` | `(run_id, round_key)` | De fire tællere + de to lofter, som de faktisk står i ledgeren. | [src](../../../core/services/execution_budget.py#L475) |
+| function | `resterende` | `(run_id, round_key)` | Hvor mange kald der stadig må dispatches i runden. ``-1`` = ubegrænset. | [src](../../../core/services/execution_budget.py#L499) |
+| function | `noter_admitted` | `(run_id, round_key, antal)` | Bogfør hvor mange kald admissionen slap igennem med. | [src](../../../core/services/execution_budget.py#L518) |
 
 ## `core/services/execution_limits.py`
 _Model-facing wording of the runtime's execution limits — derived, never hard-coded in a prompt._

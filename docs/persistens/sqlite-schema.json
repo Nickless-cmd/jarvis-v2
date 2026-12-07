@@ -20478,6 +20478,85 @@
         "iso_utc_offset"
       ]
     },
+    "execution_budget_calls": {
+      "digest": "0b:f5:3e:a4:e2:d0:e5:0b:85:67:16:41:02:01:9c:58:b9:ae:de:6a:23:da:3f:88:56:c5:1d:41:44:a7:aa:73",
+      "schema": {
+        "columns": [
+          {
+            "name": "call_id",
+            "type": "TEXT",
+            "nullable": false,
+            "default": null,
+            "pk": 3,
+            "hidden": 0
+          },
+          {
+            "name": "forsog",
+            "type": "INTEGER",
+            "nullable": false,
+            "default": "0",
+            "pk": 0,
+            "hidden": 0
+          },
+          {
+            "name": "round_key",
+            "type": "TEXT",
+            "nullable": false,
+            "default": null,
+            "pk": 2,
+            "hidden": 0
+          },
+          {
+            "name": "run_id",
+            "type": "TEXT",
+            "nullable": false,
+            "default": null,
+            "pk": 1,
+            "hidden": 0
+          },
+          {
+            "name": "settled",
+            "type": "INTEGER",
+            "nullable": false,
+            "default": "0",
+            "pk": 0,
+            "hidden": 0
+          }
+        ],
+        "indexes": [
+          {
+            "name": "sqlite_autoindex_execution_budget_calls_1",
+            "unique": true,
+            "origin": "pk",
+            "partial": false,
+            "parts": [
+              {
+                "column": "run_id",
+                "descending": false,
+                "key": true
+              },
+              {
+                "column": "round_key",
+                "descending": false,
+                "key": true
+              },
+              {
+                "column": "call_id",
+                "descending": false,
+                "key": true
+              },
+              {
+                "column": null,
+                "descending": false,
+                "key": false
+              }
+            ],
+            "sql": null
+          }
+        ]
+      },
+      "created_at_formats": []
+    },
     "execution_budget_ledger": {
       "digest": "a0:f9:d0:03:85:e1:4d:d3:52:5f:9f:95:e3:e3:95:78:6c:bf:14:64:71:01:a9:0f:a3:51:02:ca:ce:fd:38:5d",
       "schema": {

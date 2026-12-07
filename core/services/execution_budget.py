@@ -74,6 +74,12 @@ DEFAULT_MAX_DISPATCHED = 0          # 0 = ubegrænset inden for runden
 DEFAULT_MAX_CONCURRENT = 5          # bølgestørrelse; concurrency, ikke loft
 DEFAULT_MAX_ATTEMPTS = 3            # forsøg pr. kald før det er opgivet
 DEFAULT_MAX_SECONDS = 0.0           # 0 = ingen tidsgrænse
+#: Rundens samlede forsøgsbudget ER ``max_dispatched``: hver reservation er
+#: præcis ét forsøg, så summen af forsøg i runden kan ikke overstige antallet
+#: af tilladte dispatches. Der findes derfor ikke et separat «total»-felt —
+#: et sådant ville måle nøjagtig det samme tal og kun se ud som en anden akse
+#: (review 8/12/2026). ``max_attempts`` er den ANDEN akse: forsøg pr. logisk
+#: operation.
 
 
 class RundeFindes(RuntimeError):
@@ -166,6 +172,11 @@ def _ensure(conn: sqlite3.Connection) -> None:
             round_key     TEXT NOT NULL,
             bestilt       INTEGER NOT NULL DEFAULT 0,
             admitted      INTEGER NOT NULL DEFAULT 0,
+            --: `reserved` = plads bundet ved reservation. `dispatched` = kald
+            --: der FAKTISK blev sendt afsted. To tal, ikke ét: et kald der
+            --: reserveres men stoppes foer afsendelse bandt pladsen uden at
+            --: vaere udfoert (review 8/12/2026).
+            reserved      INTEGER NOT NULL DEFAULT 0,
             dispatched    INTEGER NOT NULL DEFAULT 0,
             settled       INTEGER NOT NULL DEFAULT 0,
             forsog        INTEGER NOT NULL DEFAULT 0,
@@ -188,10 +199,35 @@ def _ensure(conn: sqlite3.Connection) -> None:
             call_id    TEXT NOT NULL,
             forsog     INTEGER NOT NULL DEFAULT 0,
             settled    INTEGER NOT NULL DEFAULT 0,
+            dispatched INTEGER NOT NULL DEFAULT 0,
             PRIMARY KEY (run_id, round_key, call_id)
         )
         """
     )
+    try:
+        conn.execute(
+            "ALTER TABLE execution_budget_ledger "
+            "ADD COLUMN reserved INTEGER NOT NULL DEFAULT 0"
+        )
+    except sqlite3.OperationalError:
+        pass  # kolonnen findes allerede
+    try:
+        conn.execute(
+            "ALTER TABLE execution_budget_calls "
+            "ADD COLUMN dispatched INTEGER NOT NULL DEFAULT 0"
+        )
+    except sqlite3.OperationalError:
+        pass  # kolonnen findes allerede
+    #: Forsøgs-grænsen hører til den LOGISKE OPERATION, ikke til id'et. Kolonnen
+    #: tilføjes på en tabel der allerede kan findes i drifts-DB'en, så en
+    #: ``CREATE TABLE IF NOT EXISTS`` ikke er nok (målt 8/12/2026).
+    try:
+        conn.execute(
+            "ALTER TABLE execution_budget_calls "
+            "ADD COLUMN operation_key TEXT NOT NULL DEFAULT ''"
+        )
+    except sqlite3.OperationalError:
+        pass  # kolonnen findes allerede
 
 
 def _conn():
@@ -257,7 +293,8 @@ def genaabn_runde(run_id: str, round_key: str) -> None:
             raise
 
 
-def reserver(run_id: str, round_key: str, call_id: str) -> bool:
+def reserver(run_id: str, round_key: str, call_id: str, *,
+             operation_key: str = "") -> bool:
     """Reservér dispatch-plads for ÉT bestemt kald — atomisk og identitetsbaseret.
 
     True = reserveret, False = afvist. Afvisningen kan skyldes tre ting, og de
@@ -265,7 +302,13 @@ def reserver(run_id: str, round_key: str, call_id: str) -> bool:
 
     * rundens samlede plads er brugt (``max_dispatched``)
     * rundens væg-tid er overskredet (``max_seconds``)
-    * kaldets egne forsøg er opbrugt (``max_attempts``)
+    * den logiske operation har brugt sine forsøg (``max_attempts``)
+    * rundens samlede forsøgsbudget er brugt (``max_attempts_total``)
+
+    ``operation_key`` er den logiske operation kaldet hører til. Uden den
+    tælles forsøg pr. ``call_id``, og et nyt id ville åbne et frisk
+    forsøgsbudget for det SAMME arbejde — så kunne en retry-loop køre en
+    mutation ``max_attempts`` gange pr. id i stedet for i alt.
 
     Et afvist kald brænder IKKE sine forsøg: tælleren rulles tilbage sammen med
     transaktionen, så et kald der blev nægtet plads stadig kan køre senere.
@@ -276,6 +319,7 @@ def reserver(run_id: str, round_key: str, call_id: str) -> bool:
         # idempotent. Vi nægter — en anonym reservation er en tæller vi ikke
         # kan efterprøve, og det er præcis fejlen denne tabel findes for.
         return False
+    op = str(operation_key or "").strip() or cid
     g = haarde_graenser()
     with _conn() as conn:
         _ensure(conn)
@@ -296,11 +340,25 @@ def reserver(run_id: str, round_key: str, call_id: str) -> bool:
                     )
                     return False
 
-            # 2. Kaldets egen forsøgs-tæller.
+            # 2a. Forsøgs-grænsen for den LOGISKE OPERATION. Tælles på tværs
+            # af call_id'er: et nyt id for det samme arbejde må ikke nulstille
+            # budgettet.
+            if int(g.max_attempts) > 0:
+                row = conn.execute(
+                    "SELECT COALESCE(SUM(forsog), 0) FROM execution_budget_calls "
+                    "WHERE run_id = ? AND round_key = ? AND operation_key = ?",
+                    (str(run_id), str(round_key), op),
+                ).fetchone()
+                if row is not None and int(row[0]) >= int(g.max_attempts):
+                    conn.execute("ROLLBACK")
+                    return False
+
+            # 2b. Kaldets egen række — identiteten der gør afregningen idempotent.
             conn.execute(
                 "INSERT OR IGNORE INTO execution_budget_calls "
-                "(run_id, round_key, call_id, forsog, settled) VALUES (?, ?, ?, 0, 0)",
-                (str(run_id), str(round_key), cid),
+                "(run_id, round_key, call_id, forsog, settled, operation_key) "
+                "VALUES (?, ?, ?, 0, 0, ?)",
+                (str(run_id), str(round_key), cid, op),
             )
             # ``settled = 0`` er dublet-vaernet: et kald-ID der allerede er
             # koert og afregnet maa ikke dispatches igen i en senere boelge.
@@ -309,22 +367,25 @@ def reserver(run_id: str, round_key: str, call_id: str) -> bool:
             cur = conn.execute(
                 "UPDATE execution_budget_calls SET forsog = forsog + 1 "
                 "WHERE run_id = ? AND round_key = ? AND call_id = ? "
-                "  AND settled = 0 "
-                "  AND (? = 0 OR forsog < ?)",
-                (str(run_id), str(round_key), cid,
-                 int(g.max_attempts), int(g.max_attempts)),
+                "  AND settled = 0 AND forsog = 0",
+                (str(run_id), str(round_key), cid),
             )
             if cur.rowcount != 1:
                 conn.execute("ROLLBACK")
                 return False
 
             # 3. Rundens samlede plads. Betingelsen i WHERE afgør kapløbet.
+            # Pladsen bindes paa `reserved` — ikke paa `dispatched`. Et kald
+            # der reserveres og derefter stoppes, har bundet pladsen (den kan
+            # ikke bruges til noget andet) men er IKKE dispatchet. Slog man dem
+            # sammen, ville ledgeren paastaa at noget var sendt afsted som
+            # aldrig blev det.
             cur = conn.execute(
                 "UPDATE execution_budget_ledger "
-                "SET dispatched = dispatched + 1, forsog = forsog + 1 "
+                "SET reserved = reserved + 1, forsog = forsog + 1 "
                 "WHERE run_id = ? AND round_key = ? "
-                "  AND (haard_loft = 0 OR dispatched + 1 <= haard_loft) "
-                "  AND (adaptiv_loft = 0 OR dispatched + 1 <= adaptiv_loft)",
+                "  AND (haard_loft = 0 OR reserved + 1 <= haard_loft) "
+                "  AND (adaptiv_loft = 0 OR reserved + 1 <= adaptiv_loft)",
                 (str(run_id), str(round_key)),
             )
             ok = cur.rowcount == 1
@@ -333,6 +394,40 @@ def reserver(run_id: str, round_key: str, call_id: str) -> bool:
             conn.execute("ROLLBACK")
             raise
     return ok
+
+
+def noter_dispatch(run_id: str, round_key: str, call_id: str) -> bool:
+    """Bogfør at kaldet FAKTISK blev sendt afsted. Idempotent pr. call_id.
+
+    Reservationen siger hvad ejeren har autoriseret; dette siger hvad der blev
+    afsendt. Uden skillet stod et reserveret-men-stoppet kald som dispatchet i
+    ledgeren, og `uafgjorte` ville vaere forkert.
+    """
+    cid = str(call_id or "").strip()
+    if not cid:
+        return False
+    with _conn() as conn:
+        _ensure(conn)
+        conn.execute("BEGIN IMMEDIATE")
+        try:
+            cur = conn.execute(
+                "UPDATE execution_budget_calls SET dispatched = 1 "
+                "WHERE run_id = ? AND round_key = ? AND call_id = ? AND dispatched = 0",
+                (str(run_id), str(round_key), cid),
+            )
+            if cur.rowcount != 1:
+                conn.execute("ROLLBACK")
+                return False
+            conn.execute(
+                "UPDATE execution_budget_ledger SET dispatched = dispatched + 1 "
+                "WHERE run_id = ? AND round_key = ?",
+                (str(run_id), str(round_key)),
+            )
+            conn.execute("COMMIT")
+        except Exception:
+            conn.execute("ROLLBACK")
+            raise
+    return True
 
 
 def afregn(run_id: str, round_key: str, *, call_id: str, udfald: str,
@@ -383,16 +478,16 @@ def tilstand(run_id: str, round_key: str) -> dict[str, int | float | bool]:
         _ensure(conn)
         row = conn.execute(
             "SELECT bestilt, admitted, dispatched, settled, forsog, forbrugt_ms, "
-            "       haard_loft, adaptiv_loft "
+            "       haard_loft, adaptiv_loft, reserved "
             "FROM execution_budget_ledger WHERE run_id = ? AND round_key = ?",
             (str(run_id), str(round_key)),
         ).fetchone()
     if row is None:
         return {"findes": False, "bestilt": 0, "admitted": 0, "dispatched": 0,
                 "settled": 0, "forsog": 0, "forbrugt_ms": 0.0,
-                "haard_loft": 0, "adaptiv_loft": 0}
+                "haard_loft": 0, "adaptiv_loft": 0, "reserved": 0}
     keys = ("bestilt", "admitted", "dispatched", "settled", "forsog",
-            "forbrugt_ms", "haard_loft", "adaptiv_loft")
+            "forbrugt_ms", "haard_loft", "adaptiv_loft", "reserved")
     out = dict(zip(keys, row))
     out["findes"] = True
     #: Uafgjorte kald: dispatchet men ikke afregnet. Det er dem en bølge eller
@@ -415,7 +510,9 @@ def resterende(run_id: str, round_key: str) -> int:
     lofter = [int(x) for x in (st.get("haard_loft"), st.get("adaptiv_loft")) if int(x) > 0]
     if not lofter:
         return -1
-    return max(0, min(lofter) - int(st.get("dispatched") or 0))
+    # Pladsen er bundet ved RESERVATIONEN, ikke ved afsendelsen: et reserveret
+    # kald maa ikke kunne gives væk igen fordi det endnu ikke er sendt.
+    return max(0, min(lofter) - int(st.get("reserved") or 0))
 
 
 def noter_admitted(run_id: str, round_key: str, antal: int) -> None:
@@ -447,4 +544,5 @@ __all__ = [
     "tilstand",
     "resterende",
     "noter_admitted",
+    "noter_dispatch",
 ]

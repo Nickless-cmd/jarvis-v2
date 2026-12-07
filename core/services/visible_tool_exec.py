@@ -131,6 +131,45 @@ def _vis_argumenter(navn: str, args: dict) -> dict:
     return ud
 
 
+def _logisk_operation(tc: dict) -> str:
+    """Identiteten på det ARBEJDE et kald udfører — ikke på kaldet selv.
+
+    To kald med samme værktøj og samme argumenter er den samme operation, selv
+    om de har forskellige ``id``. Forsøgs-grænsen hører her, så en gentagelse
+    med et nyt id ikke åbner et frisk budget (8/12/2026).
+    """
+    import hashlib
+    import json as _json
+
+    navn = str((tc.get("function") or {}).get("name") or tc.get("name") or "")
+    args = (tc.get("function") or {}).get("arguments")
+    if isinstance(args, str):
+        try:
+            args = _json.loads(args)
+        except (TypeError, ValueError):
+            pass
+    try:
+        raa = _json.dumps(args, sort_keys=True, ensure_ascii=False, default=str)
+    except (TypeError, ValueError):
+        raa = str(args)
+    return hashlib.sha256(f"{navn}\x00{raa}".encode("utf-8")).hexdigest()[:16]
+
+
+def _noter_disposition(plan: dict, call_id: str, status: str, reason: str = "") -> None:
+    """Én disposition pr. bestilt kald — den FØRSTE skrivning vinder.
+
+    Runden ejer planen (8/12-2026). En bølge må SUPPPLERE den, aldrig
+    overskrive et udfald der allerede er afgjort: ellers kunne et kald der blev
+    dispatchet i bølge 1 blive skrevet til «deferred» af en senere bølge der
+    ikke kunne se det, og runden ville svare om sit eget arbejde at det ikke
+    skete.
+    """
+    cid = str(call_id or "")
+    if not cid or cid in plan["disposition"]:
+        return
+    plan["disposition"][cid] = {"status": str(status or ""), "reason": str(reason or "")}
+
+
 async def run_tool_batch(
     tool_calls: list[dict],
     *,
@@ -146,6 +185,7 @@ async def run_tool_batch(
     er_afbrudt=None,
     _dybde: int = 0,
     round_key: str | None = None,
+    _exec_plan: dict | None = None,
 ) -> AsyncIterator[str]:
     """Announce → execute → heartbeat pump for one tool batch.
 
@@ -276,23 +316,75 @@ async def run_tool_batch(
     # saa deres forbrug laegges i samme regnskab: en ny boelge maa ikke nulstille
     # budgettet, og et kald maa ikke kunne dispatches to gange fordi boelge 2
     # troede den havde friske taellere.
+    # ── Stabil kald-identitet FOER admission (8/12-2026) ──────────────────
+    # Et kald uden `id` kunne foer glide gennem reservationen (den sprang det
+    # over) og dermed dispatches UDEN at vaere reserveret — budgetomgaaelse via
+    # en manglende egenskab. Identiteten tildeles derfor her, foer nogen
+    # beslutning traeffes, og den er deterministisk pr. (runde, position), saa
+    # en gentaget batch rammer SAMME raekke i ledgeren i stedet for at aabne et
+    # frisk forsoegsbudget for den samme logiske operation.
     _rk = str(round_key or f"{run.run_id}:round:{int(step_counter)}")
-    _budget_aabent = bool(round_key)
+    # ── RUNDENS EXECUTION-PLAN (8/12-2026) ──────────────────────────────
+    # Bjørn: «Runden skal eje den samlede execution-plan og dispositionen for
+    # samtlige bestilte kald. Bølgerne er alene en afviklingsmekanisme, ikke
+    # selvstændige ejere af rundens resultat.»
+    #
+    # Før dette lå dispositionen i `_kald_uden_plads` og `_kald_deferred`, som
+    # begge er LOKALE for hvert rekursionskald. Et kald kunne derfor forsvinde
+    # mellem to bølger: bestilt, aldrig nævnt, og runden svarede «not executed»
+    # om noget den selv havde bestilt. Planen fødes her ved `_dybde == 0`,
+    # registrerer ALLE bestilte kald én gang med stabil identitet, og bæres
+    # uændret gennem hver bølge.
+    if _exec_plan is None:
+        _exec_plan = {
+            "run_id": str(run.run_id),
+            "round_key": _rk,
+            "bestilt": [],
+            "navne": {},
+            "disposition": {},
+        }
+    for _i_id, _tc_id in enumerate(tool_calls):
+        if not str(_tc_id.get("id") or "").strip():
+            _tc_id["id"] = f"{_rk}:call:{_i_id}"
+        _cid_reg = str(_tc_id.get("id") or "")
+        if _cid_reg and _cid_reg not in _exec_plan["bestilt"]:
+            _exec_plan["bestilt"].append(_cid_reg)
+            _exec_plan["navne"][_cid_reg] = str(
+                (_tc_id.get("function") or {}).get("name")
+                or _tc_id.get("name") or "")
     _kald_uden_plads: list[dict] = []
+    _budget_aabent = False
+    _budget_fejl: str = ""
+    # Underboelger ARVER rundens ledger (8/12-2026). Foer blev ledgeren kun
+    # aabnet ved `_dybde == 0`, og reservationen laa inde i samme gren — saa
+    # boelge 2..N dispatchede UDEN at reservere. Maalt: 8 kald med budget 4
+    # gav 3 dispatchet i ledgeren og 8 registrerede kald. Budgettet var
+    # dermed kun haandhaevet i foerste boelge.
+    if _dybde > 0:
+        _budget_aabent = bool(round_key)
+    # Bindes ÉN gang for hele funktionen: en import inde i `if _dybde == 0`-grenen
+    # goer navnet LOKALT i funktionen, og underboelgerne ramte derfor
+    # `UnboundLocalError` paa `_eb.resterende(...)` (maalt 8/12-2026).
+    from core.services import execution_budget as _eb
     if _dybde == 0:
         try:
-            from core.services import execution_budget as _eb
             try:
                 _eb.aabn_runde(run.run_id, _rk, bestilt=len(_kald_bestilt))
             except Exception:
                 # Runden findes allerede (retry af samme batch): genaabn
-                # EKSPLICIT, saa taellerne bevares i stedet for at forsvinde.
+                # EKSPLISIT, saa taellerne bevares i stedet for at forsvinde.
                 _eb.genaabn_runde(run.run_id, _rk)
             _budget_aabent = True
-        except Exception:
+        except Exception as _bexc:
+            # FEJL-LUKKET (8/12-2026). Foer fortsatte execution uden
+            # budgethaandhaevelse naar ledgeren ikke kunne aabnes — saa var
+            # budgettet fravalgt af en IO-fejl, ikke af ejeren. Nu dispatches
+            # INTET: hvert bestilt kald faar en terminal disposition, og
+            # runden fortsaetter uden sideeffekter.
+            _budget_fejl = f"{type(_bexc).__name__}: {_bexc}"[:200]
             logger.warning(
-                "budget-ledger kunne ikke aabnes — budgettet haandhaeves ikke i denne runde",
-                exc_info=True,
+                "budget-ledger kunne ikke aabnes — execution stoppes (fail-closed): %s",
+                _budget_fejl,
             )
     # ── Admission FØR annoncering (P0, 7/12-2026) ───────────────────────────
     # Annoncerings-loopet nedenfor sender hvert navngivet kald til klienten som
@@ -319,11 +411,17 @@ async def run_tool_batch(
         # ikke vaere stoerre end den plads rundens ledger har tilbage: 8 kald i
         # boelger af 3 maa ikke dispatche alle 8, naar ejeren autoriserede 4 —
         # saa var concurrency blevet brugt som budget.
+        _budget_udtoemt = False
         if _budget_aabent:
             try:
                 _plads = _eb.resterende(run.run_id, _rk)
                 if _plads >= 0:
                     _CAP = min(_CAP, _plads)
+                    # Budgetudtømning AFSLUTTER afviklingen (8/12/2026). Før
+                    # blev `_CAP = 0`, admissionen afviste alt, og runden
+                    # kaldte sig selv indtil `_MAX_BOELGER` — 12 bølger der
+                    # hver især var dømt til at give nul resultater.
+                    _budget_udtoemt = _plads == 0
             except Exception:
                 logger.warning(
                     "kunne ikke laese resterende budget — bruger boelgestoerrelsen",
@@ -336,6 +434,22 @@ async def run_tool_batch(
             run_id=run.run_id,
             vej="lokal" if _local else "server",
         )
+        if _budget_fejl:
+            # FEJL-LUKKET (8/12-2026): ledgeren kunne ikke aabnes. Admissionen
+            # har sagt hvad concurrency MAa, men uden en ledger kan intet
+            # RESERVERES — og et kald der ikke kan reserveres maa ikke sendes
+            # til en klient der koerer det uden at serveren kan afregne det.
+            # Derfor tømmes listen HER, efter admissionen, saa den ikke
+            # overskrives igen. Dispositionerne saettes efter udfoerelsen.
+            _kald_til_exec = []
+            _kald_deferred = []
+        if _budget_udtoemt:
+            # Resten af rundens kald får deres disposition nedenfor og
+            # afvikles IKKE i flere bølger — der er ingen plads til dem.
+            _kald_uden_plads.extend(_kald_til_exec)
+            _kald_uden_plads.extend(_kald_deferred)
+            _kald_til_exec = []
+            _kald_deferred = []
         # ── Reservation FØR dispatch (fase 4) ────────────────────────
         # Admission siger hvad concurrency MAa; reservationen siger hvad ejeren
         # har AUTORISERET i alt. Den sker her — foer noget annonceres som en
@@ -344,10 +458,14 @@ async def run_tool_batch(
             _beholdt = []
             for _tc_r in _kald_til_exec:
                 _cid_r = str(_tc_r.get("id") or "")
-                if not _cid_r:
-                    # Navnloest kald har ingen identitet at reservere paa.
-                    _beholdt.append(_tc_r)
-                elif _eb.reserver(run.run_id, _rk, _cid_r):
+                # Identiteten er tildelt ovenfor, saa en tom vaerdi her er en
+                # fejl — ikke en grund til at springe reservationen over.
+                # Den logiske operation = værktøj + argumenter, ikke id'et.
+                # Et nyt id for det samme arbejde må ikke åbne et frisk
+                # forsøgsbudget (8/12/2026).
+                _op_r = _logisk_operation(_tc_r)
+                if _cid_r and _eb.reserver(run.run_id, _rk, _cid_r,
+                                           operation_key=_op_r):
                     _beholdt.append(_tc_r)
                 else:
                     _kald_uden_plads.append(_tc_r)
@@ -361,15 +479,35 @@ async def run_tool_batch(
         # tilbage til den fulde liste — det var netop den vej der sendte kald 6+
         # til klienten som en eksekverbar ordre. Vi snitter selv med samme loft,
         # så en importfejl koster et udskudt kald, ikke en skjult mutation.
-        logger.warning("admission før annoncering fejlede — snitter fejl-lukket")
-        _CAP = locals().get("_CAP", 5)
-        _kald_til_exec = _kald_bestilt[:_CAP]
-        _kald_deferred = _kald_bestilt[_CAP:]
+        # FEJL-LUKKET (review 8/12/2026). Denne gren snittede foer med
+        # `_kald_bestilt[:_CAP]` — altsaa dispatchede op til loftet UDEN
+        # reservation, netop naar ledgeren eller `reserver` kastede (fx
+        # «database is locked» efter 5 s). Budgettet blev dermed valgt FRA af
+        # en IO-fejl, og det var samtidig en statisk slice der overtog
+        # budgettets rolle. Nu dispatches INTET: hvert bestilt kald faar
+        # `blocked / budget_unavailable` nedenfor.
+        logger.warning("admission eller reservation fejlede — intet dispatches")
+        _budget_fejl = _budget_fejl or "admission eller reservation fejlede"
+        _kald_til_exec = []
+        _kald_deferred = []
 
     # Annoncerings-loopet nedenfor itererer den FULDE liste, så hook-blokerede
     # kald stadig kan vises som «stoppet af hook». Adgangen til at sende et kald
     # til klienten afgøres derfor ved opslag i dette sæt — ikke ved at listen
     # ændres. `id()` er sikkert her: det er præcis samme objekt-referencer.
+    # ── Stop håndhæves FØR dispatch (8/12/2026) ─────────────────────────
+    # Afbrydelsen blev tidligere KUN læst inde i venteløkken — altså efter at
+    # kaldet var sendt til klienten som en eksekverbar ordre. En hurtig
+    # executor betød at et tryk på stop aldrig blev set. Nu tjekkes der før
+    # annoncering og før hver bølge, så stop gælder hele runden.
+    if _kald_til_exec and er_afbrudt is not None and er_afbrudt():
+        for _tc_a in _kald_til_exec:
+            _noter_disposition(_exec_plan, str(_tc_a.get("id") or ""),
+                               "cancelled", "stopped")
+        _kald_uden_plads.extend(_kald_til_exec)
+        _kald_til_exec = []
+        _kald_deferred = []
+
     _admitted_ids = {id(tc) for tc in _kald_til_exec}
 
     # ── Prepare (alle gates) FØR annoncering (fase 3, 7/12-2026) ────────────
@@ -500,6 +638,14 @@ async def run_tool_batch(
                     ),
                 )
                 _active_trace_ids.append(_tool_id)
+                # Kaldet er nu sendt afsted — DET er dispatch-punktet, ikke
+                # reservationen (review 8/12/2026). Reservationen bandt pladsen;
+                # her bogfoeres det faktum at kaldet forlod serveren.
+                if _budget_aabent:
+                    try:
+                        _eb.noter_dispatch(run.run_id, _rk, _tool_id)
+                    except Exception:
+                        logger.debug("kunne ikke bogfoere dispatch", exc_info=True)
             yield _sse("working_step", {
                 "type": "working_step",
                 "run_id": run.run_id,
@@ -629,6 +775,12 @@ async def run_tool_batch(
     _start = exec_start if exec_start is not None else time.monotonic()
     _beats = 0
     _tool_exc: BaseException | None = None
+    #: Stop-grenen RETURNEREDE foer (review 8/12/2026). Dermed blev
+    #: blok-fletningen, id-stemplingen og rundens plan-lukning sprunget over:
+    #: udsatte, budget-afviste og gate-afgjorte kald fik hverken resultat
+    #: eller disposition. Flaget lader os forlade venteloekken og stadig
+    #: afslutte runden ordentligt.
+    _stoppet = False
     # Vent i SMAA spring og bank i store. Hjerteslaget skal stadig falde hvert
     # heartbeat_interval_s — det er klientens livstegn — men afbrydelsen skal
     # kunne ses imellem slagene.
@@ -649,9 +801,12 @@ async def run_tool_batch(
                 # nogen samlede op. Tom liste er ikke «intet skete» — det er
                 # «vi ved det ikke», og for en mutation er forskellen den
                 # samme som mellem en afbrudt og en gennemfoert skrivning.
-                out["results"] = [
+                _results = [
                     {
-                        "tool_name": str(_tc.get("name") or ""),
+                        "tool_name": str(
+                            (_tc.get("function") or {}).get("name")
+                            or _tc.get("name") or ""),
+                        "call_id": str(_tc.get("id") or ""),
                         "arguments": {},
                         "result": {
                             "status": "unknown_outcome",
@@ -668,11 +823,18 @@ async def run_tool_batch(
                     for _tc in tool_calls
                     if str(_tc.get("id") or "") in set(_active_trace_ids)
                 ]
-                out["step_counter"] = step_counter
                 out["afbrudt"] = True
+                for _r_a in _results:
+                    _noter_disposition(_exec_plan, str(_r_a.get("call_id") or ""),
+                                       "unknown_outcome", "stopped")
+                for _tc_k in _kald_deferred:
+                    _noter_disposition(_exec_plan, str(_tc_k.get("id") or ""),
+                                       "cancelled", "stopped")
+                _kald_deferred = []
                 for _tool_id in _active_trace_ids:
                     cancel_call(_tool_id)
-                return
+                _stoppet = True
+                break
             for _payload in _drain_output():
                 yield _sse("tool_output_delta", _payload)
             _ventet += _puls
@@ -703,7 +865,11 @@ async def run_tool_batch(
     # Fang kastet frem for at lade det springe PostToolUse over. Undtagelsen
     # rejses igen til sidst, saa kalderen ser praecis det samme som foer —
     # forskellen er KUN at hook-parringen holder.
-    if _tool_exc is None:
+    if _stoppet:
+        # Kaldene er allerede markeret `unknown_outcome`. Vi venter IKKE paa
+        # traadene — det var netop de 59 sekunder stop-knappen kostede foer.
+        pass
+    elif _tool_exc is None:
         try:
             _results = await _tool_task
         except BaseException as _exc:      # noqa: BLE001 — rejses igen nedenfor
@@ -711,42 +877,120 @@ async def run_tool_batch(
     if _tool_exc is not None:
         _results = [{"tool_name": "", "status": "error",
                      "result_text": f"[udfoerelsen kastede] {_tool_exc!r}"[:2000]}]
+        # Et kast beviser ikke at intet skete: de kald der var sendt afsted,
+        # kan vaere udfoert. De maa ikke ende som «deferred».
+        for _tc_e in _kald_til_exec:
+            _noter_disposition(_exec_plan, str(_tc_e.get("id") or ""),
+                               "unknown_outcome", "exception")
+        _kald_til_exec = []
+
+    # ── Fail-closed: ledgeren kunne ikke aabnes ──────────────────────────
+    # Intet blev dispatchet (admissionen slap intet igennem), saa hvert
+    # BESTILT kald skal have en terminal disposition. Ellers ser en manglende
+    # ledger ud som «modellen bad om ingenting».
+    if _budget_fejl:
+        for _tc_f in _kald_bestilt:
+            _nf = str((_tc_f.get("function") or {}).get("name") or _tc_f.get("name") or "")
+            _besked_f = (
+                "[ikke koert — budget utilgaengeligt] Execution-budgettet kunne "
+                f"ikke aabnes ({_budget_fejl}). Kaldet blev IKKE dispatchet og har "
+                "ingen sideeffekt. Proev igen naar ledgeren er tilgaengelig."
+            )
+            _cid_f = str(_tc_f.get("id") or "")
+            _noter_disposition(_exec_plan, _cid_f, "blocked", "budget_unavailable")
+            _results.append({
+                "tool_name": _nf,
+                "arguments": _parse_tc_args(_tc_f),
+                "result": {"status": "blocked", "block_reason": "budget_unavailable",
+                           "error": _besked_f},
+                "result_text": _besked_f,
+                "result_text_full": _besked_f,
+                "status": "blocked",
+                "call_id": _cid_f,
+            })
 
     # Kald uden budget-plads faar en TERMINAL disposition — ikke en ny boelge.
     # Uden dette ville boelge-rekursionen forsoege dem igen og igen, indtil
     # _MAX_BOELGER stoppede runden, og de ville aldrig faa et svar.
+    # I en UNDERBOELGE er et udsat kald terminalt: der er ingen boelge efter
+    # den der maa tage det, og hovedrunden har allerede naaet sin graense.
+    # Derfor faar de deres disposition HER, saa resultatlisten er komplet.
+    # ── Udsatte kald: terminal disposition, ejet af RUNDEN (8/12/2026) ────
+    # Blokken var før delt i to (én for underbølger, én for hovedrunden), fordi
+    # dispositionen blev ejet af den bølge der tilfældigvis ramte grænsen. Nu
+    # skrives den i rundens plan, og resultatet lægges i resultatlisten — samme
+    # vej uanset hvilken bølge der opdagede at der ikke var plads.
     if _kald_uden_plads:
         for _tc_u in _kald_uden_plads:
+            _cid_u = str(_tc_u.get("id") or "")
             _nu = str((_tc_u.get("function") or {}).get("name") or _tc_u.get("name") or "")
-            _besked_u = (
-                "[udsat — budget] Kaldet blev bestilt, men rundens autoriserede "
-                "execution-budget er brugt. Det blev IKKE dispatchet og har ingen "
-                "sideeffekt. Bed om det igen i en ny runde."
-            )
+            _allerede = _exec_plan["disposition"].get(_cid_u) or {}
+            _status_u = str(_allerede.get("status") or "deferred")
+            _grund_u = str(_allerede.get("reason") or "budget_exhausted")
+            if _status_u == "cancelled":
+                _besked_u = (
+                    "[stoppet] Kørslen blev afbrudt før kaldet blev dispatchet. "
+                    "Det har ingen sideeffekt."
+                )
+            else:
+                _besked_u = (
+                    "[udsat — budget] Kaldet blev bestilt, men rundens autoriserede "
+                    "execution-budget er brugt. Det blev IKKE dispatchet og har ingen "
+                    "sideeffekt. Bed om det igen i en ny runde."
+                )
+            _noter_disposition(_exec_plan, _cid_u, _status_u, _grund_u)
             _results.append({
                 "tool_name": _nu,
                 "arguments": _parse_tc_args(_tc_u),
-                "result": {"status": "deferred", "defer_reason": "budget_exhausted",
+                "result": {"status": _status_u, "defer_reason": _grund_u,
                            "error": _besked_u},
                 "result_text": _besked_u,
                 "result_text_full": _besked_u,
-                "status": "deferred",
+                "status": _status_u,
+                "call_id": _cid_u,
             })
+        _kald_uden_plads = []
 
-    # Afregn boelgens kald — identitetsbaseret, saa en gentaget boelge ikke
-    # taeller dobbelt. Kun kald der faktisk blev dispatchet har en reservation.
+    # ── Afregning EFTER KALD-ID, ikke efter position (8/12-2026) ──────────
+    # Foer blev `_kald_til_exec` og `_results` zippet positionsvis. Det holder
+    # kun saa laenge de to lister har praecis samme form — og de har ikke:
+    # resultatlisten kan vaere kortere (kast), laengere (udsatte kald) eller
+    # forskudt (et kald der fejlede foer det gav et resultat). En forskydning
+    # afregnede det FORKERTE kald: et gennemfoert kald kunne staa uafgjort, og
+    # et gate-afvist kunne se udfoert ud.
+    #
+    # Reglen er nu: kun kald der FAKTISK blev dispatchet afregnes, og de
+    # matches paa deres eget id. Et kald uden resultat forbliver uafgjort —
+    # det er sandheden, ikke en fejl der skal skjules.
     if _budget_aabent:
-        try:
-            for _tc_s, _res_s in zip(_kald_til_exec, _results):
-                _cid_s = str(_tc_s.get("id") or "")
-                if not _cid_s:
-                    continue
-                _eb.afregn(
-                    run.run_id, _rk, call_id=_cid_s,
-                    udfald=str((_res_s.get("result") or {}).get("status") or "unknown"),
-                )
-        except Exception:
-            logger.warning("afregning af boelge fejlede", exc_info=True)
+        _res_efter_id: dict[str, dict] = {}
+        for _r_s in _results:
+            if not isinstance(_r_s, dict):
+                continue
+            _cid_r2 = str(_r_s.get("call_id") or "")
+            if _cid_r2:
+                _res_efter_id[_cid_r2] = _r_s
+        for _tc_s in _kald_til_exec:
+            _cid_s = str(_tc_s.get("id") or "")
+            if not _cid_s:
+                continue
+            _res_s = _res_efter_id.get(_cid_s)
+            if _res_s is None:
+                # Dispatchet, men intet resultat: uafgjort. Vi afregner IKKE —
+                # et uafgjort kald maa ikke se gennemfoert ud.
+                _noter_disposition(_exec_plan, _cid_s, "unknown_outcome", "no_result")
+                continue
+            _st_s = str(_res_s.get("status") or "")
+            if _st_s in ("blocked", "deferred", "not_executed"):
+                # Gate-afvist eller udsat: kaldet blev reserveret, men aldrig
+                # udfoert. Det afregnes som afvist, ikke som et gennemfoert
+                # kald — og det frigiver ikke plads til en ny dispatch.
+                _st_s = f"ikke_udfoert:{_st_s}"
+            _noter_disposition(_exec_plan, _cid_s, _st_s or "unknown")
+            try:
+                _eb.afregn(run.run_id, _rk, call_id=_cid_s, udfald=_st_s or "unknown")
+            except Exception:
+                logger.warning("afregning af %s fejlede", _cid_s, exc_info=True)
 
     # ── Boelge 2..N: de udskudte kald (Fase 5, 7/12-2026) ───────────────────
     # Indtil nu fik et kald ud over boelgestoerrelsen en paen `deferred`-status og
@@ -767,6 +1011,14 @@ async def run_tool_batch(
     #
     # Springes over ved stop eller kast: en boelge efter en afbrudt koersel ville
     # dispatche mutationer ind i en koersel brugeren har forladt.
+    if (er_afbrudt is not None and er_afbrudt() and _kald_deferred):
+        # Stop gælder HELE runden, ikke kun den bølge hvor det blev set.
+        for _tc_x in _kald_deferred:
+            _noter_disposition(_exec_plan, str(_tc_x.get("id") or ""),
+                               "cancelled", "stopped")
+        _kald_uden_plads.extend(_kald_deferred)
+        _kald_deferred = []
+
     if _kald_deferred and _tool_exc is None and not _prepare_fejlet and _dybde < _MAX_BOELGER:
         _boelge_out: dict = {"results": []}
         async for _chunk in run_tool_batch(
@@ -783,12 +1035,30 @@ async def run_tool_batch(
             er_afbrudt=er_afbrudt,
             _dybde=_dybde + 1,
             round_key=_rk,
+            _exec_plan=_exec_plan,
         ):
             yield _chunk
         _boelge_results = _boelge_out.get("results") or []
         if _boelge_results:
             _results.extend(_boelge_results)
             step_counter = int(_boelge_out.get("step_counter") or step_counter)
+        # `elif` her gjorde at den NORMALE afbrydelse — hvor kald allerede var
+        # dispatchet, saa underboelgen havde resultater — aldrig blev
+        # propageret, og naeste agentic-runde koerte videre (review 8/12/2026).
+        if _boelge_out.get("afbrudt"):
+            out["afbrudt"] = True
+            for _tc_z in _kald_deferred:
+                _noter_disposition(_exec_plan, str(_tc_z.get("id") or ""),
+                                   "cancelled", "stopped")
+            _kald_deferred = []
+            # Afbrydelsen skal naa HOVEDRUNDEN (8/12-2026). Foer blev den
+            # lokal i underboelgen: hovedrunden fortsatte som om intet var
+            # hændt, og de resterende kald fik ingen disposition.
+            out["afbrudt"] = True
+            logger.warning(
+                "boelge %d blev afbrudt — afbrydelsen propageres til hovedrunden",
+                _dybde + 1,
+            )
         else:
             # Nul resultater = ingen fremgang. Uden dette vaern ville en boelge
             # hvis admission afviser alt gentage sig selv til _MAX_BOELGER og
@@ -860,14 +1130,67 @@ async def run_tool_batch(
                 status="error",
                 result_text=f"[udfoerelsen kastede] {_tool_exc!r}"[:2000],
             )
-        raise _tool_exc
     # Haeft modellens eget kald-id paa hvert resultat (17/9-2026). Resultaterne
     # ligger paa kaldenes plads — blokerede er flettet ind ovenfor netop for at
     # holde den raekkefoelge — men de bar ikke id'et videre. Uden det kan den
     # linje der blev vist da kaldet STARTEDE ikke finde sit eget resultat, og
     # klienten ville faa to linjer om samme kald.
-    for _i, _r in enumerate(_results):
-        if isinstance(_r, dict) and not _r.get("call_id") and _i < len(tool_calls):
-            _r["call_id"] = str(tool_calls[_i].get("id") or "")
+    # Positionsstempling er FJERNET (review 8/12/2026). Den gav et resultat uden
+    # identitet det id der laa paa samme POSITION — praecis den sammenblanding
+    # afregningen skulle væk fra. Mangler et resultat sit id, er det en fejl der
+    # skal ses, ikke repareres med et gæt.
+    _uden_id = [r for r in _results
+                if isinstance(r, dict) and not str(r.get("call_id") or "")]
+    if _uden_id:
+        logger.warning(
+            "exec: %d resultater uden call_id — de kan ikke afregnes",
+            len(_uden_id),
+        )
+    # ── Runden lukker sin plan (8/12/2026) ──────────────────────────────
+    # Efter ALLE bølger: ethvert bestilt kald skal have PRÆCIS én disposition.
+    # Kald der hverken blev dispatchet, udsat af admissionen eller blokeret af
+    # en gate ville ellers forsvinde mellem to bølger — bestilt, aldrig nævnt.
+    if _dybde == 0:
+        _har_resultat = {
+            str(_r_p.get("call_id") or "")
+            for _r_p in _results if isinstance(_r_p, dict)
+        }
+        for _cid_p in _exec_plan["bestilt"]:
+            if _cid_p in _har_resultat:
+                continue
+            _noter_disposition(_exec_plan, _cid_p, "deferred", "not_dispatched")
+            _disp_p = _exec_plan["disposition"].get(_cid_p) or {}
+            _status_p = str(_disp_p.get("status") or "deferred")
+            _grund_p = str(_disp_p.get("reason") or "")
+            _besked_p = (
+                f"[ikke dispatchet — {_grund_p or 'ingen plads'}] Kaldet blev "
+                "bestilt, men nåede ikke at blive dispatchet i denne runde. "
+                "Det har ingen sideeffekt."
+            )
+            _results.append({
+                "tool_name": str(_exec_plan["navne"].get(_cid_p) or ""),
+                "arguments": {},
+                "result": {"status": _status_p, "defer_reason": _grund_p,
+                           "error": _besked_p},
+                "result_text": _besked_p,
+                "result_text_full": _besked_p,
+                "status": _status_p,
+                "call_id": _cid_p,
+            })
+        _mangler = [c for c in _exec_plan["bestilt"] if c not in _exec_plan["disposition"]]
+        if _mangler:
+            logger.warning(
+                "exec-plan: %d bestilte kald uden disposition: %s",
+                len(_mangler), _mangler[:5],
+            )
+        out["exec_plan"] = _exec_plan
+
+    # Undtagelsen rejses FOER resultatet skrives (review 8/12/2026). Et tomt
+    # resultat maa ikke naa kalderen foer fejlen — men planen er allerede lukket
+    # ovenfor, saa hvert bestilt kald har sin disposition i `out["exec_plan"]`.
+    # Foer stod `raise` foer afslutningen, og et kast efterlod kald uden
+    # disposition; for en mutation er «vi ved det ikke» ikke «intet skete».
+    if _tool_exc is not None:
+        raise _tool_exc
     out["results"] = _results
     out["step_counter"] = step_counter

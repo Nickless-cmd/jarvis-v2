@@ -2111,6 +2111,11 @@ async def _stream_visible_run(
                 heartbeat_interval_s=5.0,
                 heartbeat_phase="first_pass_tools",
                 out=_fp_batch_out,
+                # Autoritativ rundeidentitet (8/12-2026): noeglen er mintet ved
+                # rundens FOEDSEL ovenfor og baeres herfra ind i exec-vejen.
+                # Foer blev den rekonstrueret af step_counter, hvilket gav en
+                # ANDEN noegle end den klienten og SSE-ledningen kender.
+                round_key=getattr(_turn, "round_key", None),
             ):
                 yield _frame
             simple_results = _fp_batch_out["results"]
@@ -4637,6 +4642,7 @@ async def _stream_visible_run(
                         out=_a_batch_out,
                         exec_start=_a_exec_start,
                         er_afbrudt=controller.is_cancelled,
+                        round_key=getattr(_turn, "round_key", None),
                     ):
                         yield _frame
                     if _a_batch_out.get("afbrudt"):

@@ -25,7 +25,7 @@ from core.eventbus.bus import event_bus
 
 
 def _prepare_call(tc, *, force, run_id, session_id, user_message, controller, round_seen,
-                  user_present=True):
+                  user_present=True, call_id=""):
     """Single-thread prep for one call: parse/stamp args, signature, dedup, cache,
     commit-gate. Returns ("result", result_dict) for a short-circuit (duplicate/
     cached/gate-blocked), a terminal error result for a nameless call, or ("run", token)
@@ -148,7 +148,7 @@ def _prepare_call(tc, *, force, run_id, session_id, user_message, controller, ro
     try:
         from core.services.in_flight_runs import mark_tool
         mark_tool(run_id or "", name)
-    except Exception:
+    except Exception:  # telemetri: en manglende markering maa ikke vaelte kaldet
         pass
     arguments = dict(arguments)
     # ── Model-leverede `_runtime_*` fjernes FØR de runtime-sættes (4/12-2026) ──
@@ -182,7 +182,7 @@ def _prepare_call(tc, *, force, run_id, session_id, user_message, controller, ro
         uid = current_user_id()
         if uid:
             arguments["_runtime_user_id"] = uid
-    except Exception:
+    except Exception:  # contextvar kan mangle i en traad uden for runnet
         pass
     if force or (controller and controller.trust_all):
         arguments["_runtime_trust_all"] = True
@@ -285,6 +285,10 @@ def _prepare_call(tc, *, force, run_id, session_id, user_message, controller, ro
     round_seen.add(signature)
     return ("run", {"name": name, "arguments": arguments,
                     "signature": signature, "soft_warn": _cg.soft_warn,
+                    # Kaldets identitet foelger token hele vejen til resultatet
+                    # (8/12-2026). Uden den kunne afregningen ikke matche et
+                    # resultat til det kald der blev dispatchet.
+                    "call_id": str(call_id or ""),
                     # Turen følger med: jagt-noten tæller pr. tur, og uden
                     # id'et ville to samtidige ture dele tæller.
                     "run_id": run_id or "",
@@ -296,6 +300,26 @@ def _prepare_call(tc, *, force, run_id, session_id, user_message, controller, ro
                     # sagt. Det er `built_but_not_connected` i gatens egen
                     # taeller.
                     "inbox_varsel": str(_ib.get("varsel") or "")})
+
+
+def _stempl_result_call_ids(plan):
+    """Giv hvert short-circuit-resultat sit EGET call_id.
+
+    Gate-, dublet- og cache-resultater blev foer afregnet som «ukendt udfald»,
+    fordi de ikke bar identitet — og en positionsstempling laengere oppe gav
+    dem et ANDET kalds id (review 8/12/2026: tre kald [A,B,C] hvor A blev
+    afvist og B var gate-blokeret, stemplede B's gate-resultat med A's id).
+    Identiteten findes i planen; den skal ikke gaettes bagud.
+    """
+    for _post in plan or []:
+        try:
+            _kind, _payload, _cid = _post
+        except (TypeError, ValueError):
+            continue
+        if (_kind == "result" and isinstance(_payload, dict)
+                and not _payload.get("call_id")):
+            _payload["call_id"] = str(_cid or "")
+    return plan
 
 
 def _finalize_call(token, raw_result, *, controller, exec_fmt):
@@ -326,7 +350,7 @@ def _finalize_call(token, raw_result, *, controller, exec_fmt):
         from core.services.untrusted_fencing import fence, kilde_for_tool, should_fence
         if should_fence(name) and result_text:
             result_text = fence(kilde_for_tool(name), result_text)
-    except Exception:
+    except Exception:  # formattering er kosmetisk; raa tekst er stadig brugbar
         pass
     # ── HELE resultatet til storen (5/9-2026) ────────────────────────────────
     # `result_text` er det KLIPPEDE — det der skal i samtalen. Men beskeden der
@@ -346,7 +370,7 @@ def _finalize_call(token, raw_result, *, controller, exec_fmt):
             result_text_full = _full
     except TypeError:
         pass  # ældre/monkeypatchet formatter uden clip-parameter
-    except Exception:
+    except Exception:  # ældre/monkeypatchet formatter uden clip-parameter
         pass
     if soft_warn:
         result_text = f"⚠ {soft_warn}\n\n{result_text}"
@@ -387,7 +411,7 @@ def _finalize_call(token, raw_result, *, controller, exec_fmt):
         from core.services.agentic_tool_cache import store_result
         store_result(tool_name=name, arguments=arguments, result_text=result_text,
                      status=str(raw_result.get("status", "ok")))
-    except Exception:
+    except Exception:  # visnings-laget er telemetri, ikke udfaldet
         pass
     # ── «Du ledte efter noget der findes» (20/9-2026) ────────────────────────
     # Bjørn bad 6/9 om et nudge «i runet»; det der blev bygget læste hans egen
@@ -406,9 +430,15 @@ def _finalize_call(token, raw_result, *, controller, exec_fmt):
             result_text = f"{_note}\n\n{result_text}"
     except Exception:
         logger.debug("tool_hunt_nudge sprunget over", exc_info=True)
+    # Kaldets identitet foelger resultatet (8/12-2026). Uden den kunne
+    # afregningen ikke matche et resultat til det kald der blev dispatchet —
+    # den matchede POSITIONER, og en forskydning afregnede det forkerte kald.
+    # `token` baerer id'et fra planen, saa det er den samme identitet
+    # reservationen brugte.
     return {"tool_name": name, "arguments": arguments, "result": raw_result,
             "result_text": result_text, "result_text_full": result_text_full,
-            "status": raw_result.get("status", "ok")}
+            "status": raw_result.get("status", "ok"),
+            "call_id": str(token.get("call_id") or "")}
 
 
 # Vaerktoejer der aendrer filer. `bash` staar med vilje IKKE her: den bruges
@@ -509,9 +539,9 @@ def prepare_round(tool_calls, *, force=False, run_id=None, session_id=None,
         kind, payload = _prepare_call(
             tc, force=force, run_id=run_id, session_id=session_id,
             user_message=user_message, controller=controller, round_seen=round_seen,
-            user_present=user_present)
+            user_present=user_present, call_id=str(tc.get("id") or ""))
         plan.append((kind, payload, call_id))
-    return plan, controller
+    return _stempl_result_call_ids(plan), controller
 
 
 def _effektiv_boelge_cap() -> int:
@@ -648,7 +678,7 @@ def _execute_simple_tool_calls(
             kind, payload = _prepare_call(
                 tc, force=force, run_id=run_id, session_id=session_id,
                 user_message=user_message, controller=controller, round_seen=round_seen,
-                user_present=user_present)
+                user_present=user_present, call_id=str(tc.get("id") or ""))
             if kind == "skip":
                 continue
             if kind == "result":
@@ -681,8 +711,14 @@ def _execute_simple_tool_calls(
         kind, payload = _prepare_call(
             tc, force=force, run_id=run_id, session_id=session_id,
             user_message=user_message, controller=controller, round_seen=round_seen,
-            user_present=user_present)
+            user_present=user_present, call_id=str(tc.get("id") or ""))
         plan.append((idx, kind, payload))
+    # Samme identitets-regel som i form 1: et short-circuit-resultat skal baere
+    # sit EGET id, ikke det naeste kalds.
+    for _idx, _kind, _payload in plan:
+        if (_kind == "result" and isinstance(_payload, dict)
+                and not _payload.get("call_id")):
+            _payload["call_id"] = str(calls[_idx].get("id") or "")
     run_items = [(idx, p) for (idx, kind, p) in plan if kind == "run"]
     raw_by_idx: dict[int, dict] = {}
     if run_items:
@@ -719,7 +755,7 @@ def _execute_simple_tool_calls(
         _cts_conc.record("tool", "concurrency", float(len(run_items)),
                          meta={"run_id": run_id, "n": len(run_items),
                                "cap": _MAX_CONCURRENCY})
-    except Exception:
+    except Exception:  # event-publicering er telemetri
         pass
     return results
 
@@ -773,7 +809,7 @@ def _execute_local_tool_calls(
             kind, payload = _prepare_call(
                 tc, force=force, run_id=run_id, session_id=session_id,
                 user_message=user_message, controller=controller, round_seen=round_seen,
-                user_present=user_present)
+                user_present=user_present, call_id=str(tc.get("id") or ""))
             plan.append((kind, payload, call_id))
 
     # Gather run-calls' call_ids so the broker wait happens as one batch

@@ -1301,6 +1301,13 @@ class OpenAICompatFollowupAdapter:
         try:
             from core.costing.ledger import record_cost
             from core.services.llm_pricing import compute_cost_usd
+            from core.services.inference_identity import current_identity, new_attempt_id
+            # NØGLEN BÆRES EKSPLICIT (7/12-2026): runden kører i en executor-tråd
+            # hvis kontekst blev kopieret før identiteten blev bundet. Målt i
+            # drift: `agentic_round` stod på 0 % attempt_id mens cheap-lanerne
+            # havde 100 %. Hvert fysisk kald er sit eget forsøg, så en frisk
+            # nøgle er den ærlige standard her.
+            _ident_ag = current_identity()
             _u = _usage or {}
             _in = int(_u.get("prompt_tokens") or 0)
             _out = int(_u.get("completion_tokens") or 0)
@@ -1331,6 +1338,9 @@ class OpenAICompatFollowupAdapter:
                         output_tokens=_out, input_tokens=_in,
                     ),
                     run_id=str(run_id or ""),
+                    attempt_id=str(_ident_ag.get("attempt_id") or "") or new_attempt_id(),
+                    producer=str(_ident_ag.get("producer") or "") or "visible_run",
+                    purpose="agentic_round",
                 )
         except Exception as _cost_exc:
             _log.debug("followup round-omkostning ikke bogfoert: %s", _cost_exc)

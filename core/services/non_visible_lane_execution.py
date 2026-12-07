@@ -364,6 +364,15 @@ def execute_with_role_or_fallback(
     if not cost_recorded:
         try:
             from core.costing.ledger import record_cost
+            from core.services.inference_identity import (
+                current_identity, new_attempt_id,
+            )
+            # NØGLEN BÆRES EKSPLICIT (7/12-2026): denne sti kaldes fra en
+            # executor-tråd, og uden et eksplicit felt blev rækken «kørselsløs» —
+            # målt i drift: to `primary`-rækker med tom run_id og tom attempt_id,
+            # selv om kaldet skete inde i en synlig tur. Hvert fysisk kald er sit
+            # eget forsøg, så en frisk nøgle er den ærlige standard her.
+            _ident = current_identity()
             record_cost(
                 lane=lane,
                 provider=primary_provider,
@@ -380,6 +389,9 @@ def execute_with_role_or_fallback(
                     or result.get("prompt_cache_miss_tokens") or 0
                 ),
                 reasoning_tokens=int(result.get("reasoning_tokens") or 0),
+                attempt_id=str(_ident.get("attempt_id") or "") or new_attempt_id(),
+                producer=str(_ident.get("producer") or "") or "agentic_execution",
+                purpose=str(_ident.get("purpose") or "") or str(lane or ""),
             )
             cost_recorded = True
         except Exception:

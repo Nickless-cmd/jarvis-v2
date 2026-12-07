@@ -53,7 +53,15 @@ def bogfoer_koerslens_omkostning(
     der HAR den samlede pris, sender den med.
     """
     from core.costing.ledger import record_cost
+    from core.services.inference_identity import current_identity
 
+    # NØGLEN BÆRES EKSPLICIT (7/12-2026): ContextVar'en sættes ved tur-start, men
+    # bogføringen lander i en executor-tråd hvis kontekst blev kopieret FØR
+    # bindingen — målt i drift: `primary` og `agentic_round` stod på 0 %
+    # attempt_id mens cheap-lanerne havde 100 %. Et eksplicit felt vinder over
+    # ContextVar'en i `record_cost`, og run_id gør nøglen deterministisk.
+    _ident = current_identity()
+    _rid = str(getattr(run, "run_id", "") or "")
     record_cost(
         lane=str(getattr(run, "lane", "") or "visible"),
         provider=str(getattr(run, "provider", "") or ""),
@@ -63,5 +71,8 @@ def bogfoer_koerslens_omkostning(
         cost_usd=float(cost_usd or 0.0),
         cache_hit_tokens=int(cache_hit_tokens or 0),
         cache_miss_tokens=int(cache_miss_tokens or 0),
-        run_id=str(getattr(run, "run_id", "") or ""),
+        run_id=_rid,
+        attempt_id=str(_ident.get("attempt_id") or "") or (f"turn-{_rid}" if _rid else ""),
+        producer=str(_ident.get("producer") or "") or "visible_run",
+        purpose=str(_ident.get("purpose") or "") or "user_turn",
     )

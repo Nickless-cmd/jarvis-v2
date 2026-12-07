@@ -190,6 +190,22 @@ _Summarise S3-lite: per surface (and per surface x scenario). Spread is shown; c
 | function | `cell` | `(rows)` | — | [src](../../../scripts/ptx_research/summarise_s3.py#L44) |
 | function | `main` | `(path)` | — | [src](../../../scripts/ptx_research/summarise_s3.py#L57) |
 
+## `scripts/ptx_research/tool_addition_probe.py`
+_tool_addition / cache probe — see docs/research/programmatic-tool-execution/tool-addition-prereg.md_
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `system_text` | `(nonce)` | — | [src](../../../scripts/ptx_research/tool_addition_probe.py#L33) |
+| function | `chat_tools` | `(with_probe)` | — | [src](../../../scripts/ptx_research/tool_addition_probe.py#L37) |
+| function | `msg_tools` | `(with_probe, deferred=…)` | — | [src](../../../scripts/ptx_research/tool_addition_probe.py#L42) |
+| function | `build_messages_request` | `(cond, nonce, step, answers)` | Messages-route body for step 1..3. `answers` are the model's earlier replies (for history). | [src](../../../scripts/ptx_research/tool_addition_probe.py#L51) |
+| function | `build_chat_request` | `(cond, nonce, step, answers)` | — | [src](../../../scripts/ptx_research/tool_addition_probe.py#L66) |
+| function | `_post` | `(url, body, headers)` | — | [src](../../../scripts/ptx_research/tool_addition_probe.py#L76) |
+| function | `hit_share_messages` | `(usage)` | — | [src](../../../scripts/ptx_research/tool_addition_probe.py#L85) |
+| function | `hit_share_chat` | `(usage)` | — | [src](../../../scripts/ptx_research/tool_addition_probe.py#L91) |
+| function | `session` | `(key, cond, guard)` | — | [src](../../../scripts/ptx_research/tool_addition_probe.py#L96) |
+| function | `main` | `()` | — | [src](../../../scripts/ptx_research/tool_addition_probe.py#L129) |
+
 ## `scripts/ptx_research/waves.py`
 _Barrier-group eligibility for bash: how much would read-only bash change parallelism?_
 

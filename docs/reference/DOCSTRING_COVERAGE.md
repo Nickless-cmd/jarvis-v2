@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 11413/20710 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 11414/20720 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -45,9 +45,9 @@ Generated from source. 11413/20710 functions/methods documented (55%). The list 
 | `scripts.acceptance` | 3 | 7 | 42% |
 | `scripts.diagnostics` | 1 | 7 | 14% |
 | `scripts.pipelines` | 64 | 83 | 77% |
-| `scripts.ptx_research` | 8 | 76 | 10% |
+| `scripts.ptx_research` | 9 | 86 | 10% |
 
-## Undocumented public functions (2851)
+## Undocumented public functions (2859)
 
 - `apps/api/jarvis_api/app.py` :: `create_app` (L239)
 - `apps/api/jarvis_api/mcp_server.py` :: `CapabilityGate.on_call_tool` (L1130)
@@ -2849,6 +2849,14 @@ Generated from source. 11413/20710 functions/methods documented (55%). The list 
 - `scripts/ptx_research/summarise.py` :: `main` (L53)
 - `scripts/ptx_research/summarise_s3.py` :: `cell` (L44)
 - `scripts/ptx_research/summarise_s3.py` :: `main` (L57)
+- `scripts/ptx_research/tool_addition_probe.py` :: `build_chat_request` (L66)
+- `scripts/ptx_research/tool_addition_probe.py` :: `chat_tools` (L37)
+- `scripts/ptx_research/tool_addition_probe.py` :: `hit_share_chat` (L91)
+- `scripts/ptx_research/tool_addition_probe.py` :: `hit_share_messages` (L85)
+- `scripts/ptx_research/tool_addition_probe.py` :: `main` (L129)
+- `scripts/ptx_research/tool_addition_probe.py` :: `msg_tools` (L42)
+- `scripts/ptx_research/tool_addition_probe.py` :: `session` (L96)
+- `scripts/ptx_research/tool_addition_probe.py` :: `system_text` (L33)
 - `scripts/ptx_research/waves.py` :: `safe` (L25)
 - `scripts/publish_mobile_apk.py` :: `apk_navn` (L47)
 - `scripts/publish_mobile_apk.py` :: `find_apksigner` (L51)

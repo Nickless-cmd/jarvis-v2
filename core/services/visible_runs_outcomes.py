@@ -17,6 +17,7 @@ patch ses på kald-tidspunkt, ingen import-cyklus. ``time.sleep`` patches i test
 from __future__ import annotations
 
 import logging
+import threading
 import time
 from datetime import UTC, datetime
 
@@ -799,6 +800,44 @@ def _stemple_afslutning_synkront(
         logger.debug("kunne ikke stemple afslutning synkront for %s", rid, exc_info=True)
 
 
+#: (7/12-2026) Idempotens-vagt for HELE post-run-kæden — ikke kun cognitive-delen.
+#:
+#: ``set_last_visible_run_outcome`` kaldes fra ni terminale stier, og hvert kald
+#: starter sin egen daemon-tråd der ender i ``_persist_visible_run_outcome``.
+#: Uden en vagt her kørte de tunge bivirkninger igen for hvert kald:
+#: ``write_private_terminal_layers`` havde ingen beskyttelse overhovedet, og
+#: cognitive-vagten i ``visible_runs`` sad først EFTER de private lag. Målt
+#: 7/12-2026: op til fire kald pr. run med sekunders mellemrum, 1639
+#: personality_vector-kald fordelt på 13 run-id'er, $8,00 i ugen — og 478
+#: ``daemon``-rækker bogført dobbelt.
+#:
+#: Vagten er in-memory og indsættelsesordnet: dobbeltfyringen sker inden for
+#: sekunder i SAMME proces, så en genstart behøver ikke bevare den. Den er
+#: loftet, så den ikke vokser ubegrænset i en langtkørende proces.
+_POST_RUN_SEEN: dict[str, None] = {}
+_POST_RUN_SEEN_MAX = 4096
+_POST_RUN_LOCK = threading.Lock()
+
+
+def _claim_post_run(run_id: str) -> bool:
+    """Afgør atomisk om denne kørsel allerede har fået sin post-run-kæde.
+
+    ``True`` for den FØRSTE kalder, ``False`` for alle senere. En tom
+    ``run_id`` kan ikke deduplikeres og afvises derfor ikke — men et synligt
+    run har altid en ``run_id``; den er primærnøgle i ``visible_runs``.
+    """
+    rid = str(run_id or "")
+    if not rid:
+        return True
+    with _POST_RUN_LOCK:
+        if rid in _POST_RUN_SEEN:
+            return False
+        _POST_RUN_SEEN[rid] = None
+        while len(_POST_RUN_SEEN) > _POST_RUN_SEEN_MAX:
+            _POST_RUN_SEEN.pop(next(iter(_POST_RUN_SEEN)))
+        return True
+
+
 def set_last_visible_run_outcome(
     run: "_vr.VisibleRun",
     *,
@@ -1248,6 +1287,16 @@ def _persist_visible_run_outcome(
     # skrevet. Resten er narrativ — indre noter, vækst-noter, self-review — og
     # har intet input når kørslen aldrig nåede modellen (14/11-2026).
     if no_model_call:
+        return
+    # Én post-run-kæde pr. kørsel — se ``_claim_post_run``. Ligger EFTER
+    # ``no_model_call``-vagten med vilje: en kørsel der aldrig nåede modellen
+    # må ikke optage pladsen og dermed blokere et senere, ægte kald for samme run.
+    if not _claim_post_run(run.run_id):
+        logger.debug(
+            "_persist_visible_run_outcome: %s har allerede fået sin "
+            "post-run-kæde — springer over",
+            run.run_id,
+        )
         return
     write_private_terminal_layers(
         run_id=run.run_id,

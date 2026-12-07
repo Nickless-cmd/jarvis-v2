@@ -1777,3 +1777,25 @@ def _agent_ruten_er_fastlaast(request, monkeypatch):
 
     monkeypatch.setattr(pol, "_agent_candidates", _fast)
     yield
+
+
+@pytest.fixture(autouse=True)
+def _reset_post_run_vagt():
+    """Nulstil post-run-vagten mellem tests.
+
+    ``visible_runs_outcomes._POST_RUN_SEEN`` er proces-global med vilje: i drift
+    er et ``run_id`` unikt pr. kørsel, så vagten skal netop leve så længe
+    processen gør. I tests genbruges ``run_id`` på tværs af testfunktioner, og
+    uden denne nulstilling ville en senere test se sin kørsel som «allerede
+    behandlet» — en falsk negativ der intet siger om koden.
+    """
+    def _tom() -> None:
+        try:
+            import core.services.visible_runs_outcomes as _vro
+            _vro._POST_RUN_SEEN.clear()
+        except Exception:
+            pass
+
+    _tom()
+    yield
+    _tom()

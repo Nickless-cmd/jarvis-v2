@@ -98,6 +98,10 @@ class Graenser:
     max_attempts: int = DEFAULT_MAX_ATTEMPTS
     #: 3. Tid: rundens samlede væg-tid i sekunder (0 = ingen grænse).
     max_seconds: float = DEFAULT_MAX_SECONDS
+    #: Kunne ejerens grænse ikke LÆSES, er 0 ikke «ubegrænset» men «ukendt».
+    #: Et loft på 2 der fejler læsningen må ikke falde tilbage til ubegrænset
+    #: (målt 8/12-2026: loft 2 gav 4 dispatches).
+    utilgaengelig: bool = False
 
     def med_adaptiv(self, *, max_dispatched: int | None = None,
                     max_concurrent: int | None = None) -> "Graenser":
@@ -124,9 +128,13 @@ def haarde_graenser() -> Graenser:
     try:
         from core.runtime.db import get_runtime_state_value
         raw = get_runtime_state_value("execution_budget_hard_limits", {}) or {}
-    except Exception:  # state utilgængelig: brug modullets defaults, ikke et gæt
-        logger.warning("kunne ikke laese ejerens budget-graenser — bruger defaults")
-        raw = {}
+    except Exception:  # state utilgængelig: 0 er da IKKE «ubegrænset», men «ukendt»
+        logger.warning(
+            "kunne ikke laese ejerens budget-graenser — execution skal stoppe "
+            "(fail-closed), ikke fortsaette uden haandhaevelse")
+        return Graenser(max_dispatched=0, max_concurrent=1,
+                        max_attempts=DEFAULT_MAX_ATTEMPTS,
+                        max_seconds=DEFAULT_MAX_SECONDS, utilgaengelig=True)
     if not isinstance(raw, dict):
         raw = {}
 

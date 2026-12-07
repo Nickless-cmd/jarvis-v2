@@ -403,10 +403,20 @@ async def run_tool_batch(
         # Kald ud over bølgen afvikles i næste bølge inden for samme runde.
         try:
             from core.services.execution_budget import haarde_graenser as _hg
-            _CAP = int(_hg().max_concurrent) or 5
-        except Exception:  # budget utilgængeligt: brug den kendte grænse, ikke «uendeligt»
-            logger.warning("kunne ikke laese boelgestoerrelsen — bruger 5")
-            _CAP = 5
+            _g = _hg()
+            if _g.utilgaengelig:
+                # Ejerens grænse kunne ikke læses. 0 betyder «ubegrænset» for
+                # en KONFIGURERET grænse — men her betyder den «ukendt», og et
+                # ukendt loft må ikke blive til intet loft (målt 8/12-2026:
+                # loft 2 gav 4 dispatches da læsningen fejlede).
+                raise RuntimeError("ejerens budget-graenser kunne ikke laeses")
+            _CAP = int(_g.max_concurrent) or 5
+        except Exception as _ge:  # budget utilgængeligt: STOP, ikke «uendeligt»
+            logger.warning(
+                "kunne ikke laese ejerens budget-graenser — execution stoppes "
+                "(fail-closed): %s", _ge)
+            _budget_fejl = f"graenser utilgaengelige: {type(_ge).__name__}"
+            _CAP = 0
         # Budgettet er en ANDEN graense end concurrency (fase 4). Boelgen maa
         # ikke vaere stoerre end den plads rundens ledger har tilbage: 8 kald i
         # boelger af 3 maa ikke dispatche alle 8, naar ejeren autoriserede 4 —
@@ -507,6 +517,10 @@ async def run_tool_batch(
         _kald_uden_plads.extend(_kald_til_exec)
         _kald_til_exec = []
         _kald_deferred = []
+        # Flaget skal NÅ KALDEREN. Uden det bryder `visible_runs` ikke sin
+        # agentic-løkke: den ser en runde uden dispatchede kald og kører
+        # videre som om intet skete (review 8/12-2026).
+        out["afbrudt"] = True
 
     _admitted_ids = {id(tc) for tc in _kald_til_exec}
 
@@ -931,6 +945,15 @@ async def run_tool_batch(
                 _besked_u = (
                     "[stoppet] Kørslen blev afbrudt før kaldet blev dispatchet. "
                     "Det har ingen sideeffekt."
+                )
+            elif _status_u == "unknown_outcome":
+                # Kaldet KAN være sendt. At sige «ingen sideeffekt» her er den
+                # farligste slags løgn: den inviterer modellen til at prøve en
+                # mutation igen oven på en der måske allerede gik igennem.
+                _besked_u = (
+                    "[ukendt udfald] Kaldet kan være dispatchet før afbrydelsen. "
+                    "Det kan være udført — undersøg tilstanden før du gentager "
+                    "en mutation."
                 )
             else:
                 _besked_u = (

@@ -198,7 +198,14 @@ def _prepare_call(tc, *, force, run_id, session_id, user_message, controller, ro
     # `ask`-samtale får derfor stadig kortet — og bliver skippet, som den skal.
     if controller is not None and getattr(controller, "trust_all", False):
         arguments["_runtime_trust_mode"] = True
-    signature = json.dumps({"tool_name": name, "arguments": arguments},
+    # Dedup-signaturen maa kun bero paa det MODELLEN bad om. `_runtime_*`-felterne
+    # er runtime-stempler (kald-id, session, trust) og forskellige for to identiske
+    # kald i samme batch — med dem i signaturen blev dedup aldrig udloest, og det
+    # samme vaerktoej med de samme argumenter blev udfoert to gange (maalt 8/12-2026:
+    # 32 af 53 kontrakttests roede, dedup var den tungeste).
+    _sig_args = {k: v for k, v in arguments.items()
+                 if not str(k).startswith("_runtime_")}
+    signature = json.dumps({"tool_name": name, "arguments": _sig_args},
                            ensure_ascii=False, sort_keys=True)
     seen = (controller.seen_simple_tool_call_signatures if controller else set())
     if signature in seen or signature in round_seen:

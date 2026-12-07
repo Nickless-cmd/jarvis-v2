@@ -28,7 +28,7 @@ def _prepare_call(tc, *, force, run_id, session_id, user_message, controller, ro
                   user_present=True):
     """Single-thread prep for one call: parse/stamp args, signature, dedup, cache,
     commit-gate. Returns ("result", result_dict) for a short-circuit (duplicate/
-    cached/gate-blocked), ("skip", None) for a nameless call, or ("run", token)
+    cached/gate-blocked), a terminal error result for a nameless call, or ("run", token)
     where token carries name/arguments/signature/soft_warn for the invoke+finalize
     phases. Never runs the tool."""
     fn = tc.get("function") or {}
@@ -65,7 +65,16 @@ def _prepare_call(tc, *, force, run_id, session_id, user_message, controller, ro
         except Exception:  # et adoptions-spor maa ALDRIG stoppe et vaerktoejskald
             pass
     if not name:
-        return ("skip", None)
+        # A call without a name used to be skipped: no result was produced, and because results are paired with calls
+        # by POSITION the next call's result was bound to this call's id (and the next call was told it never ran).
+        # Every announced id gets a terminal result in its own slot instead.
+        return ("result", {
+            "tool_name": "", "arguments": arguments,
+            "result": {"status": "error", "error": "invalid_tool_call",
+                       "message": "Tool call had no name and was not executed."},
+            "result_text": "[invalid_tool_call] Tool call had no name and was not executed.",
+            "status": "error",
+        })
     # Defense in depth: visible_tool_exec stopper kaldet før et lokalt tool-call
     # annonceres. Denne port dækker direkte executor-kald og ældre serverveje.
     from core.services.plan_mode import tool_allowed as _plan_tool_allowed

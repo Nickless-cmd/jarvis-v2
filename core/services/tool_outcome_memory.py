@@ -1,7 +1,12 @@
 """Bridge tool execution outcomes into durable runtime action evidence."""
 from __future__ import annotations
 
+import logging
 from typing import Any
+
+from core.services import execution_outcome as eo
+
+logger = logging.getLogger(__name__)
 
 
 def record_tool_outcome_memory(
@@ -23,6 +28,14 @@ def record_tool_outcome_memory(
     status = str(result_dict.get("status") or "unknown")
     family = classify_tool_family(name)
     summary = _summary_for_result(name, result_dict)
+    # ── udfaldsdommen på en reel konsument (8/12-2026) ─────────────────────
+    # Indtil nu blev kaldet scoret på sin RÅ status-streng. Det er præcis den
+    # sammenlægning `execution_outcome` blev bygget for at fjerne: `error` på et
+    # muterende værktøj kan være en DELVIS virkning, og et timeout er ikke en
+    # fejl vi kender. Dommen lægges derfor på FØR scoringen, så det adaptive
+    # spor bærer forskellen — ikke kun de to ord. Uden denne linje havde dommen
+    # ingen konsument uden for testene.
+    udfald = _udfald(name, status)
     run_id, session_id = _run_anchor(arguments)
     try:
         from core.services.runtime_action_outcome_tracking import (
@@ -32,23 +45,51 @@ def record_tool_outcome_memory(
             action_id=f"tool:{name}",
             mode=mode,
             reason="Tool execution completed; persisted as agency evidence.",
-            score=_score_for_outcome(status=status, family=family, result=result_dict),
+            score=_score_for_outcome(
+                status=status,
+                family=family,
+                result=result_dict,
+                state=udfald.tilstand,
+            ),
             payload={
                 "tool_name": name,
                 "tool_family": family,
                 "arguments_preview": _preview_arguments(arguments or {}),
+                "outcome_state": udfald.tilstand,
+                "outcome_reason": udfald.grund,
+                "retry_safe": udfald.sikkert_at_gentage,
             },
             result={
                 **result_dict,
                 "status": status,
                 "tool_family": family,
                 "summary": summary,
+                "outcome_state": udfald.tilstand,
+                "retry_safe": udfald.sikkert_at_gentage,
             },
             run_id=run_id,
             session_id=session_id,
         )
     except Exception:
         return None
+
+
+def _udfald(tool_name: str, status: str) -> eo.Udfald:
+    """De fem tilstande — med K7's dom lagt oven på.
+
+    ``dispatched=True`` er rigtigt her: denne konsument kaldes fra selve
+    eksekveringsstien, altså EFTER at kaldet blev sendt. De statusser der
+    beskriver et kald der aldrig blev sendt (``approval_needed``,
+    ``gate_blocked``) afgøres alligevel før dispatch-tjekket i ``klassificér``,
+    så de bliver korrekt ``REJECTED``.
+    """
+    try:
+        u = eo.klassificér(tool_name=tool_name, status=status, dispatched=True)
+        return eo.maa_gentages_automatisk(u, tool_name=tool_name)
+    except Exception:  # en fejlet dom er «ved det ikke» — ikke en fejl der må vælte sporet
+        logger.warning("udfaldsdom fejlede for %s — behandler som ukendt",
+                       tool_name, exc_info=True)
+        return eo.Udfald(eo.UNKNOWN, "dommen kunne ikke afgøres", "unknown", False)
 
 
 def _run_anchor(arguments: dict[str, Any] | None) -> tuple[str, str]:
@@ -101,9 +142,34 @@ def classify_tool_family(tool_name: str) -> str:
     return "general"
 
 
-def _score_for_outcome(*, status: str, family: str, result: dict[str, Any]) -> float:
+def _score_for_outcome(
+    *, status: str, family: str, result: dict[str, Any], state: str = "",
+) -> float:
     normalized = str(status or "").lower()
     family_name = str(family or "general")
+    # ── de fem tilstande (8/12-2026) ───────────────────────────────────────
+    # `state` er dommen fra `execution_outcome`; er den sat, erstatter den
+    # status-strengen. Rækkefølgen er ikke vilkårlig: `PARTIAL` er den mest
+    # negative, fordi den er en mutation med ukendt rest, mens
+    # `FAILED_DOCUMENTED` er MILDERE end en rå fejl — vi VED at intet blev
+    # ændret. `UNKNOWN` ligger i midten: vi hverken ved eller formoder.
+    if state:
+        if state == eo.SUCCEEDED:
+            return {
+                "read": 0.62,
+                "write": 0.9,
+                "execution": 0.82,
+                "browser": 0.7,
+                "memory": 0.78,
+            }.get(family_name, 0.75)
+        if state == eo.REJECTED:
+            return 0.18 if family_name in {"write", "execution"} else 0.08
+        if state == eo.FAILED_DOCUMENTED:
+            return {"write": -0.3, "execution": -0.35}.get(family_name, -0.4)
+        if state == eo.PARTIAL:
+            return {"write": -0.85, "execution": -0.7}.get(family_name, -0.6)
+        if state == eo.UNKNOWN:
+            return -0.5
     if normalized in {"ok", "success", "completed", "executed"}:
         return {
             "read": 0.62,
@@ -131,5 +197,3 @@ def _preview_arguments(arguments: dict[str, Any]) -> dict[str, str]:
         for key, value in dict(arguments or {}).items()
         if not str(key).startswith("_runtime_")
     }
-
-

@@ -60,3 +60,56 @@ def test_simple_tool_execution_records_tool_outcome(monkeypatch) -> None:
     assert result["status"] == "ok"
     assert recorded[0]["tool_name"] == "unit_test_tool"
     assert recorded[0]["result"]["summary"] == "handled x"
+
+
+def test_udfaldsdommen_styrer_det_adaptive_sporet(monkeypatch) -> None:
+    """De fem tilstande ændrer både scoren og retry-dommen — ikke kun teksten.
+
+    Målt før 8/12-2026: et `error` på et muterende værktøj blev scoret som en
+    ren fejl, og `retry_safe` fandtes slet ikke i sporet. En klient-rapporteret
+    fejl kan være en DELVIS virkning (Bjørn 7/12-2026), så den må ikke se ud
+    som noget vi kender — og et parkeret kald må ikke se ud som et der kørte.
+    """
+    from core.services import runtime_action_outcome_tracking as tracking
+    from core.services import tool_outcome_memory as tom
+
+    recorded: list[dict] = []
+    monkeypatch.setattr(
+        tracking,
+        "record_runtime_action_outcome",
+        lambda **kwargs: recorded.append(kwargs) or {"outcome_id": "out-x", **kwargs},
+    )
+
+    tom.record_tool_outcome_memory(
+        tool_name="write_file", arguments={"path": "x"},
+        result={"status": "error", "error": "skrev halvdelen"},
+    )
+    tom.record_tool_outcome_memory(
+        tool_name="write_file", arguments={"path": "x"},
+        result={"status": "approval_needed"},
+    )
+    tom.record_tool_outcome_memory(
+        tool_name="bash", arguments={"command": "x"},
+        result={"status": "unknown_outcome"},
+    )
+    tom.record_tool_outcome_memory(
+        tool_name="bash", arguments={"command": "x"},
+        result={"status": "ok", "summary": "fine"},
+    )
+
+    halv, afventer, ukendt, ok = recorded
+
+    # En klient-meldt fejl på et muterende værktøj er delvis, ikke fejlet.
+    assert halv["payload"]["outcome_state"] == "partial"
+    assert halv["payload"]["retry_safe"] is False
+    assert halv["score"] < -0.8
+    # Parkeret før dispatch: intet kan være fordoblet.
+    assert afventer["payload"]["outcome_state"] == "rejected_before_execution"
+    assert afventer["payload"]["retry_safe"] is True
+    # Afsendt uden svar: ukendt, aldrig automatisk gentagelig.
+    assert ukendt["payload"]["outcome_state"] == "unknown_outcome"
+    assert ukendt["payload"]["retry_safe"] is False
+    assert ok["payload"]["outcome_state"] == "succeeded"
+    assert ok["score"] > 0
+    # Dommen følger også med i selve resultatet, ikke kun i payload'en.
+    assert halv["result"]["outcome_state"] == "partial"

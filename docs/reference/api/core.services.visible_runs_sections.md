@@ -105,3 +105,11 @@ _Stream-observabilitets-nerver — Boy Scout-udtrækning fra visible_runs.py._
 | function | `observe_persist_failed` | `(run, exc)` | H5 (spec §2/§4.5): persistering af assistant-beskeden fejlede MENS svaret | [src](../../../core/services/visible_runs_sections/stream_observers.py#L18) |
 | function | `observe_streamed_text_recovered` | `(run, *, chars, source)` | DAG-ÉT DIVERGENS-NERVE (2026-06-30, Bjørn: provider-agnostisk cutoff fra | [src](../../../core/services/visible_runs_sections/stream_observers.py#L41) |
 
+## `core/services/visible_runs_sections/terminal_frames.py`
+_Terminale SSE-frames for et synligt run: fejlet og annulleret._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_fail_visible_run` | `(run, error_message, *, partial_text=…)` | — | [src](../../../core/services/visible_runs_sections/terminal_frames.py#L18) |
+| function | `_cancel_visible_run` | `(run)` | — | [src](../../../core/services/visible_runs_sections/terminal_frames.py#L94) |
+

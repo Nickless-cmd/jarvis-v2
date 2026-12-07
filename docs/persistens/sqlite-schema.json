@@ -52126,7 +52126,7 @@
       ]
     },
     "visible_runs": {
-      "digest": "0a:59:08:f1:82:26:3c:6c:3f:bb:77:01:ee:26:66:7b:90:a9:4b:d4:cb:14:d1:6b:f1:52:7f:8d:58:11:d7:43",
+      "digest": "23:23:d5:5c:7d:f1:75:ac:e9:5e:e4:21:ad:15:39:6f:34:09:b8:b6:ba:9e:83:96:30:95:c1:b8:b1:99:02:de",
       "schema": {
         "columns": [
           {
@@ -52174,6 +52174,14 @@
             "type": "TEXT",
             "nullable": false,
             "default": null,
+            "pk": 0,
+            "hidden": 0
+          },
+          {
+            "name": "post_run_claimed_at",
+            "type": "TEXT",
+            "nullable": false,
+            "default": "''",
             "pk": 0,
             "hidden": 0
           },

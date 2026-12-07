@@ -825,6 +825,17 @@ def _claim_post_run(run_id: str) -> bool:
     ``True`` for den FØRSTE kalder, ``False`` for alle senere. En tom
     ``run_id`` kan ikke deduplikeres og afvises derfor ikke — men et synligt
     run har altid en ``run_id``; den er primærnøgle i ``visible_runs``.
+
+    HVORFOR TO LAG (7/12-2026): dict'en nedenfor er proces-lokal. api og
+    runtime kalder begge ``_persist_visible_run_outcome`` for samme kørsel, så
+    hver proces havde sit eget claim og dobbeltfyringen kunne overleve vagten.
+    Kolonnen ``visible_runs.post_run_claimed_at`` giver det afgørende svar —
+    atomisk på tværs af processer. Dict'en er forvagt: den sparer disken når
+    samme proces spørger igen inden for sekunder.
+
+    Kan claimet ikke skrives, kører kæden ALLIGEVEL. Et claim der fejler må
+    ikke blive et nyt tavst stop for indre noter, vækst-noter og self-review —
+    det ville bytte dobbeltfyring ud med tabte data.
     """
     rid = str(run_id or "")
     if not rid:
@@ -832,10 +843,20 @@ def _claim_post_run(run_id: str) -> bool:
     with _POST_RUN_LOCK:
         if rid in _POST_RUN_SEEN:
             return False
-        _POST_RUN_SEEN[rid] = None
-        while len(_POST_RUN_SEEN) > _POST_RUN_SEEN_MAX:
-            _POST_RUN_SEEN.pop(next(iter(_POST_RUN_SEEN)))
-        return True
+    try:
+        from core.runtime.db_visible import claim_post_run
+        claimed = claim_post_run(rid)
+    except Exception:
+        logger.warning(
+            "kunne ikke claim'e post-run-kaeden for %s — lader den koere "
+            "frem for at standse den", rid[:24], exc_info=True)
+        claimed = True
+    if claimed:
+        with _POST_RUN_LOCK:
+            _POST_RUN_SEEN[rid] = None
+            while len(_POST_RUN_SEEN) > _POST_RUN_SEEN_MAX:
+                _POST_RUN_SEEN.pop(next(iter(_POST_RUN_SEEN)))
+    return claimed
 
 
 def set_last_visible_run_outcome(

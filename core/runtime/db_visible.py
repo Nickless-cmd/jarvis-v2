@@ -52,6 +52,12 @@ def ensure_visible_tables(conn: sqlite3.Connection) -> None:
         ("recovery_attempt", "INTEGER NOT NULL DEFAULT 0"),
         ("recovery_task_id", "TEXT NOT NULL DEFAULT ''"),
         ("recovery_wake_kind", "TEXT NOT NULL DEFAULT ''"),
+        # Post-run-claimet (7/12-2026). Vagten laa i en dict i processen, og
+        # api og runtime kalder begge `_persist_visible_run_outcome` for samme
+        # koersel — hver proces havde derfor sit eget claim, og dobbeltfyringen
+        # kunne overleve vagten. Kolonnen goer claimet atomisk paa tvaers af
+        # processer: kun ét UPDATE rammer en raekke hvor feltet er tomt.
+        ("post_run_claimed_at", "TEXT NOT NULL DEFAULT ''"),
     ):
         if not any(row[1] == _kol for row in conn.execute("PRAGMA table_info(visible_runs)")):
             conn.execute(f"ALTER TABLE visible_runs ADD COLUMN {_kol} {_def}")
@@ -515,3 +521,47 @@ def stamp_recovery_chain(
             "kunne ikke stemple genoptagelses-kaeden paa %s (attempt=%s limit=%s grund=%s)",
             rid[:24], recovery_attempt, recovery_limit, str(reason)[:40], exc_info=True)
         return False
+
+
+def claim_post_run(run_id: str) -> bool:
+    """Tag post-run-kæden for én kørsel — atomisk på tværs af processer.
+
+    HVORFOR (7/12-2026): vagten i ``visible_runs_outcomes._claim_post_run`` var
+    en dict i processen. api og runtime kalder begge
+    ``_persist_visible_run_outcome`` for samme kørsel, så hver proces havde sit
+    eget claim — og den dobbeltfyring vagten skulle fjerne, kunne overleve den.
+    Et betinget UPDATE er atomisk i SQLite: kun ét kald rammer en række hvor
+    feltet er tomt, uanset hvor mange processer der prøver.
+
+    ``True`` = dette kald vandt claimet. ``False`` = en anden har det allerede.
+    En ukendt række giver ``True``: post-run-kæden må ikke dø på en manglende
+    projektionsrække, for så taber vi indre noter og self-review i stedet for
+    at fjerne en dublet.
+    """
+    rid = str(run_id or "").strip()
+    if not rid:
+        return True
+    from datetime import UTC, datetime
+    try:
+        with connect() as conn:
+            cur = conn.execute(
+                """
+                UPDATE visible_runs
+                   SET post_run_claimed_at = ?
+                 WHERE run_id = ?
+                   AND COALESCE(post_run_claimed_at, '') = ''
+                """,
+                (datetime.now(UTC).isoformat(), rid),
+            )
+            conn.commit()
+            if cur.rowcount == 1:
+                return True
+            row = conn.execute(
+                "SELECT 1 FROM visible_runs WHERE run_id = ?", (rid,)).fetchone()
+            return row is None
+    except Exception:
+        import logging
+        logging.getLogger(__name__).warning(
+            "kunne ikke claim'e post-run-kaeden paa %s — kaeden koerer alligevel",
+            rid[:24], exc_info=True)
+        raise

@@ -403,6 +403,65 @@ def _hent_rigtigt_svar(session_id: str | None, assistant_response: str) -> str:
     return _SVAR_IKKE_BEVIST
 
 
+#: Prompt-loft for domæner. Målt 7/12-2026: vektoren havde 1.985 domæner
+#: (92.318 tegn, ~42.000 input-tokens) og HVERT kald sendte hele listen som
+#: prompt — 20,6 % cache-hit på 1.953 kald, $9,21 om ugen. Den store blok stod
+#: først i prompten og ændrede sig mellem kald, så prefix-cachen missede hver
+#: gang. 648 af domænenavnene er hele sætninger («versionsnummer-verifikation
+#: via kørende bundle»), ikke domæner. Prompten får nu de informative domæner;
+#: resten aggregeres til ét felt. Rækken i DB er urørt.
+_PROMPT_DOMAENE_LOFT = 150
+_PROMPT_DOMAENE_KANTER = 25
+
+
+def _kompakt_vektor(current: dict[str, object]) -> dict[str, object]:
+    """Kopi af vektoren hvor confidence_by_domain er cappet til prompt-brug.
+
+    Signalet bevares: de svageste og stærkeste domæner (dem der kan arbejdes
+    med) samt korte, rigtige domænenavne. Kun prompten bliver mindre — den
+    fulde vektor bruges fortsat til merge og deterministisk fallback.
+    """
+    if not current:
+        return current
+    try:
+        domaener = current.get("confidence_by_domain")
+        if isinstance(domaener, str):
+            domaener = json.loads(domaener)
+        if not isinstance(domaener, dict) or len(domaener) <= _PROMPT_DOMAENE_LOFT:
+            return current
+        tal = {
+            str(navn): float(vaerdi)
+            for navn, vaerdi in domaener.items()
+            if isinstance(vaerdi, (int, float))
+        }
+        if not tal:
+            return current
+        sorteret = sorted(tal.items(), key=lambda kv: kv[1])
+        valgt: dict[str, float] = dict(
+            sorteret[:_PROMPT_DOMAENE_KANTER]
+            + sorteret[-_PROMPT_DOMAENE_KANTER:]
+        )
+        for navn, vaerdi in sorted(tal.items(), key=lambda kv: len(kv[0])):
+            if len(valgt) >= _PROMPT_DOMAENE_LOFT:
+                break
+            if len(navn) <= 40:
+                valgt.setdefault(navn, vaerdi)
+        resten = {navn: vaerdi for navn, vaerdi in tal.items() if navn not in valgt}
+        kompakt = dict(current)
+        kompakt["confidence_by_domain"] = valgt
+        if resten:
+            kompakt["confidence_by_domain_ovrige"] = {
+                "antal": len(resten),
+                "gennemsnit": round(sum(resten.values()) / len(resten), 3),
+            }
+        return kompakt
+    except Exception:
+        logger.debug(
+            "personality_vector: kunne ikke kompaktisere vektoren", exc_info=True
+        )
+        return current
+
+
 def update_personality_vector_from_run(
     *,
     run_id: str,
@@ -418,7 +477,10 @@ def update_personality_vector_from_run(
     """
     assistant_response = _hent_rigtigt_svar(session_id, assistant_response)
     current = get_latest_cognitive_personality_vector()
-    current_json = json.dumps(current, ensure_ascii=False) if current else "{}"
+    # Prompten får den kompakte form; `current` selv er urørt til merge og fallback.
+    current_json = (
+        json.dumps(_kompakt_vektor(current), ensure_ascii=False) if current else "{}"
+    )
 
     user_prompt = (
         f"Nuværende vektor:\n{current_json}\n\n"

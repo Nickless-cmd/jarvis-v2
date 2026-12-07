@@ -146,10 +146,40 @@ def test_the_rate_limit_and_the_unprocessed_ceiling_protect_jarvis_inbox(nexus, 
     assert len(state_store.load_json("nexus_messages", {})) == nexus_inbox.RATE_LIMIT
 
 
-def test_unprocessed_messages_are_capped(nexus, monkeypatch):
+def test_undelivered_messages_are_capped(nexus, monkeypatch):
+    """Loftet maaler ULEVEREDE beskeder — ikke leverede.
+
+    Oprindeligt talte summen ogsaa ``pending`` med, og det gjorde loftet til en
+    spaerring der aldrig aabnede igen: ``pending`` saettes ved LEVERING og bliver
+    kun ``processed`` hvis nogen svarer i traaden. Maalt 7/12-2026 stod 100 af
+    mine egne afsendte ``pending`` — praecis paa loftet — og gaten afviste mens
+    indbakken var tom.
+
+    Testen saetter derfor de to foerste i ``delivery_failed``: det er den
+    tilstand loftet skal vogte, fordi det er dem en retry kan faerdiggoere.
+    """
     monkeypatch.setattr(nexus_inbox, "MAX_PENDING", 2)
-    post(idempotency_key="a", summary="a"), post(idempotency_key="b", summary="b")
+    for key in ("a", "b"):
+        with monkeypatch.context() as crash:
+            crash.setattr(nexus_inbox, "_write_body", lambda *a, **k: (_ for _ in ()).throw(Died("x")))
+            with pytest.raises(Died):
+                post(idempotency_key=key, summary=key)
     assert post(idempotency_key="c", summary="c")["code"] == "inbox_full"
+
+
+def test_leverede_beskeder_spaerer_ikke_gaten(nexus, monkeypatch):
+    """En leveret besked er historik, ikke en byrde paa indbakken.
+
+    Uden denne test kunne loftet genindfoeres som «pending + UNFINISHED» og
+    stadig se groent ud: den gamle test brugte kun leverede beskeder, saa den
+    maalte praecis den adfaerd der var fejlen.
+    """
+    monkeypatch.setattr(nexus_inbox, "MAX_PENDING", 2)
+    for key in ("a", "b", "c"):
+        assert post(idempotency_key=key, summary=key)["status"] == "ok"
+    statuses = [m["processing_status"] for m in state_store.load_json("nexus_messages", {}).values()]
+    assert statuses.count("pending") == 3, "alle tre skal vaere LEVERET"
+    assert post(idempotency_key="d", summary="d")["status"] == "ok"
 
 
 def test_a_message_that_could_not_be_placed_in_the_inbox_is_kept_and_a_retry_completes_it_exactly_once(nexus, monkeypatch):

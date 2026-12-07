@@ -304,9 +304,24 @@ def post_to_jarvis(mandate: dict[str, Any] | None, *, message_type: str, summary
             if sum(1 for m in mine if ts - float(m["created_at"]) <= RATE_WINDOW_SECONDS) >= RATE_LIMIT:
                 _publish("nexus.message_refused", {"code": "rate_limited", "principal_id": principal})
                 return InboxError("rate_limited", f"at most {RATE_LIMIT} messages per {RATE_WINDOW_SECONDS // 60} minutes").as_dict()
-            if sum(1 for m in mine if m.get("processing_status") in ("pending", *UNFINISHED)) >= MAX_PENDING:
+            # RETTET 7/12-2026: her stod ogsaa ``"pending"`` i summen, og det
+            # gjorde loftet til en spaerring der aldrig aabnede igen.
+            #
+            # ``pending`` saettes i fase 3 naar beskeden ER leveret, og bliver
+            # kun ``processed`` hvis nogen SVARER i traaden. En besked ingen
+            # svarer paa blev derfor staaende som «uafsluttet» for evigt og
+            # talte med i loftet resten af sin levetid. Maalt 7/12-2026: 100 af
+            # mine egne afsendte stod ``pending`` — praecis paa loftet — og
+            # gaten afviste med «too many unprocessed messages» mens indbakken
+            # var tom. Fejlmeddelelsen pegede paa den forkerte flaske.
+            #
+            # Loftet skal maale det det hedder: beskeder der er RESERVERET men
+            # ikke leveret (``UNFINISHED``). Det er dem en retry kan faerdiggoere,
+            # og dem der reelt kan hobe sig op. Leverede beskeder er ikke en
+            # byrde paa indbakken — de er historik.
+            if sum(1 for m in mine if m.get("processing_status") in UNFINISHED) >= MAX_PENDING:
                 _publish("nexus.message_refused", {"code": "inbox_full", "principal_id": principal})
-                return InboxError("inbox_full", "too many unprocessed messages; wait for Jarvis to work through them").as_dict()
+                return InboxError("inbox_full", "too many undelivered messages; wait for the retries to finish").as_dict()
             message_id = "nxm_" + uuid.uuid4().hex[:20]
             fields["thread_id"] = fields["thread_id"] or ("thr_" + message_id[4:])
             record = {"message_id": message_id, "thread_id": fields["thread_id"], "sender_principal": principal,

@@ -508,12 +508,17 @@ def _deliver_message(
                         "code": "rate_limited",
                         "error": f"at most {nexus_inbox.RATE_LIMIT} messages per {nexus_inbox.RATE_WINDOW_SECONDS // 60} minutes",
                     }
-                if sum(1 for m in mine if m.get("processing_status") in ("pending", *nexus_inbox.UNFINISHED)) >= nexus_inbox.MAX_PENDING:
+                # Samme rettelse som i ``nexus_inbox.post_to_jarvis`` (7/12-2026):
+                # ``pending`` er LEVERET, ikke uafsluttet. Taltes den med, blev
+                # loftet en permanent spaerring for enhver afsender hvis
+                # beskeder ingen svarer paa — maalt: 100 ``pending`` spaerrede
+                # gaten mens indbakken var tom.
+                if sum(1 for m in mine if m.get("processing_status") in nexus_inbox.UNFINISHED) >= nexus_inbox.MAX_PENDING:
                     nexus_inbox._publish("nexus.message_refused", {"code": "inbox_full", "principal_id": principal})
                     return {
                         "status": "error",
                         "code": "inbox_full",
-                        "error": "too many unprocessed messages",
+                        "error": "too many undelivered messages",
                     }
 
             parent: dict[str, Any] | None = None

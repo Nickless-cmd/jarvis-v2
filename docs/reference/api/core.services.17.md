@@ -127,6 +127,8 @@ _Hvem lavede dette inferenskald, og hvorfor — båret gennem trådskift._
 | function | `note_provider_request_id` | `(request_id)` | Gem providerens eget id på det igangværende forsøg. Returnerer det satte. | [src](../../../core/services/inference_identity.py#L113) |
 | function | `propagated` | `(fn)` | Bind ``fn`` til den kontekst der er aktiv NU. Kald den derefter i tråden. | [src](../../../core/services/inference_identity.py#L129) |
 | function | `spawn` | `(target, *args, **kwargs)` | ``threading.Thread`` der arver identiteten. Drop-in for den rå konstruktør. | [src](../../../core/services/inference_identity.py#L145) |
+| function | `export_env` | `()` | Skriv den aktive identitet til miljoeet, saa en subprocess kan arve den. | [src](../../../core/services/inference_identity.py#L177) |
+| function | `from_env` | `()` | Laes identiteten fra miljoeet — i en proces der ARVEDE den. | [src](../../../core/services/inference_identity.py#L204) |
 
 ## `core/services/infra_sense.py`
 _core/services/infra_sense.py_

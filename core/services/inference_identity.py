@@ -153,3 +153,86 @@ def spawn(target: Callable[..., Any], *args: Any, **kwargs: Any) -> Any:
 
     ctx = contextvars.copy_context()
     return threading.Thread(target=ctx.run, args=(target, *args), kwargs=kwargs)
+
+
+# ── bro over en ÆGTE procesgrænse (fase 3, 7/12-2026) ────────────────────
+#
+# En ContextVar overlever et trådskift naar konteksten kopieres (se `spawn`),
+# men den findes ikke i en NY PROCES. Et barn — en subprocess, en CLI-rute, en
+# agent i sit eget miljoe — starter med tom kontekst, og dets inferenskald
+# bliver «koerselsloese» i regnskabet. Det er samme fejlform som traadskiftet,
+# bare et lag laengere ud, og den kan ikke loeses med copy_context().
+#
+# Miljoevariabler er den eneste baerer der findes i BAADE foraelder og barn uden
+# en socket eller en fil-afhaengighed. Broen er derfor eksplicit: foraelderen
+# eksporterer, barnet importerer — og et barn startet uden en foraelder-identitet
+# faar en aerligt tom identitet, ikke en opdigtet.
+_ENV_NAVNE: dict[str, str] = {
+    "attempt_id": "JARVIS_ATTEMPT_ID",
+    "producer": "JARVIS_PRODUCER",
+    "purpose": "JARVIS_PURPOSE",
+}
+
+
+def export_env() -> dict[str, str]:
+    """Skriv den aktive identitet til miljoeet, saa en subprocess kan arve den.
+
+    Kaldes i FORAELDEREN, foer barnet startes. Returnerer det satte, saa en
+    kalder kan logge hvad den bandt. Kaster aldrig: en manglende bro maa ikke
+    vaelte det kald der skulle bogfoeres.
+    """
+    import os
+
+    try:
+        ident = current_identity()
+    except Exception:  # ContextVar kan vaere revet ned med sin kontekst; tom bro er aerlig
+        return {}
+    sat: dict[str, str] = {}
+    for felt, navn in _ENV_NAVNE.items():
+        vaerdi = str(ident.get(felt) or "").strip()
+        if not vaerdi:
+            continue
+        try:
+            os.environ[navn] = vaerdi
+        except Exception:  # miljoeet kan naegte skrivning; saa er der ingen bro, ikke en fejl i bogfoeringen
+            continue
+        sat[felt] = vaerdi
+    return sat
+
+
+@contextmanager
+def from_env() -> Iterator[dict[str, str]]:
+    """Laes identiteten fra miljoeet — i en proces der ARVEDE den.
+
+    Bruges af en subprocess' indgang. Er der intet i miljoeet, saettes intet, og
+    identiteten forbliver aerligt tom: et barn startet uden en foraelder-identitet
+    hoerer ikke til et forsoeg, og det skal ikke opfindes.
+    """
+    import os
+
+    var_for = {
+        "attempt_id": _attempt_id,
+        "producer": _producer,
+        "purpose": _purpose,
+    }
+    laest: dict[str, str] = {}
+    tokens: list[tuple[Any, Any]] = []
+    for felt, navn in _ENV_NAVNE.items():
+        vaerdi = str(os.environ.get(navn) or "").strip()
+        if not vaerdi:
+            continue
+        var = var_for[felt]
+        try:
+            tok = var.set(vaerdi)
+        except Exception:  # ContextVar kan vaere revet ned; saa baerer barnet intet, og det er aerligt
+            continue
+        tokens.append((var, tok))
+        laest[felt] = vaerdi
+    try:
+        yield laest
+    finally:
+        for var, tok in reversed(tokens):
+            try:
+                var.reset(tok)
+            except Exception:  # tokenet kan tilhoere en anden kontekst; noeglen er allerede sat
+                pass

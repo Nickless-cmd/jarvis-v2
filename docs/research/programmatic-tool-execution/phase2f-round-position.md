@@ -53,3 +53,24 @@ reasoning is not visible in the request, a replay that "works" without it says n
 * The declared limit "prefilled assistant turns carry no reasoning_content" turned out fatal; I had written it as a minor caveat. The first run's P8 failures were reported as failures, not as a null result.
 * All pre-registration amendments were committed before the runs they govern; the fix re-ran only the affected cells; P1 data from run 1 is reused (unchanged by the fix).
 * Open: a *non-ceiling* version (implicit independence) of this probe; the server-side reasoning TTL; whether the production history always carries the real ids/reasoning for every replayed turn.
+
+## 5. Implicit variant (non-ceiling attempt) — floor at round 8, so the position question is still open
+
+Pre-registration `round-position-implicit-prereg.md` (committed `880230e6b` before the run). The request names neither tools nor items (V1 "tell me whether things look safe to deploy", V2 "catch me up on where the project stands", V3 "tell me what needs my attention right now");
+n = 9 per cell (3 phrasings × 3), 54 requests, spend ≈ $0.28; **research total ≈ $3.8 of the $5 hard stop.** Batched = ≥ 2 distinct expected tools (`git_status`, `git_log`, `list_side_tasks`, `inbox`) in the first response.
+
+| Cell | batched ≥ 2 expected | ≤ 1 expected | mean calls | unrelated calls |
+|---|---|---|---|---|
+| P1-rule | 4/9 | 5/9 | 3.0 | bash 4, central_query 3, nexus_post 2, git_diff 2, recall/repo_recall/git_branch 1 each |
+| P1-norule | 3/9 | 6/9 | 2.2 | bash 3, nexus_post 2, git_diff 1, central_query 1 |
+| P8seq-rule / -norule / -note | **0/9 / 0/9 / 0/9 — FLOOR** | 9/9 | 1.0–1.1 | one `bash` call per run (10 / 9 / 9) |
+| P8par-rule | **0/9 — FLOOR** | 9/9 | 1.2 | bash 7, find_files, search, operator_list_dir, nexus_post |
+
+Pre-registered comparisons: rule at round 1 **+1 → no effect detected**; rule at round 8 **0 vs 0**; position **+4 (4/9 vs 0/9) — but the P8 cells are at the floor, which the pre-registration flags as uninformative**, so *no claim*; inertia 0 vs 0; note 0 vs 0.
+
+**Why the P8 cells floor — and why that is not "the model stopped batching".** After the notes chain, "whether things look safe to deploy / where the project stands" is read **in the context of the notes**: the typical response is *one* `bash` call that checks the notes directory
+("the chain ends at n7; I'm checking whether the folder contains anything else…"). The status tools I counted as "expected" are the right answer only when the request is about the repository; the preceding task re-anchored it. So the position effect here is an **interpretation shift**
+(what the request is *about*), not a loss of batching, and my metric could not tell the two apart. A single `bash` call can also contain several commands (Jarvis' production style) — the probe stored call names, not arguments, so it cannot tell whether those calls were batched inside the command.
+What *is* valid: at round 1 without a named list, only 3–4 of 9 responses order two or more of the status tools — the rule makes no detectable difference (4/9 vs 3/9) but is associated with more calls overall (3.0 vs 2.2, mostly unrelated `bash`/`central_query`; n = 9, not a pre-registered claim).
+**Side observation (not a controlled comparison):** `nexus_post` was ordered in 4 of 18 round-1 runs (22 %) and in 1 of 36 round-8 runs, against 10 of 15 code-surface runs in S3 under the old rule 17 — a hint that the softened rule fires much less, on different prompts and surfaces.
+**To make the position question answerable:** an implicit request that stays anchored to the repository after the chain ("…then tell me whether the *repository* is safe to deploy"), with call **arguments stored** so batching inside a `bash` script is counted. ≈ $0.28 at n = 9; not run.

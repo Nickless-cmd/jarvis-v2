@@ -1,3 +1,8 @@
+## 2026-12-07 — Research PTX: implicit round-position probe inconclusive at round 8 (floor); research spend ≈ $3.8 of $5
+
+- **Valid:** at round 1 the batching rule shows no detectable effect on implicit requests (4/9 vs 3/9). **Not answered:** why calls/round fall through a turn — round-8 cells all at 0/9 because the preceding task re-anchored the request.
+- **If continued:** a repository-anchored implicit request with call arguments stored (≈ $0.28); remaining budget ≈ $1.2.
+
 ## 2026-12-07 — Research PTX phase 2f done; continuity conclusion CORRECTED; lean prompt ruled out as the cause of late-turn decline
 
 - **Retracted:** phase 2d "reasoning_content not enforced" — it is enforced for tool-call ids DeepSeek did not generate (fabricated, restored, compacted histories); the placeholder is required there. Erratum in the 2d report.

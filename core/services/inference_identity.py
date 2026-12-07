@@ -123,6 +123,7 @@ def note_provider_request_id(request_id: str) -> str:
         _provider_request_id.set(rid)
     except Exception:  # et manglende provider-id må ikke vælte et kald der ellers lykkedes; returnerer den rå streng nedenfor
         return rid
+    return rid
 
 
 def propagated(fn: Callable[..., _T]) -> Callable[..., _T]:

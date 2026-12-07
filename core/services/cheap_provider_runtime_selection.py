@@ -736,7 +736,29 @@ def select_cheap_lane_target(
     return result
 
 
-def execute_cheap_lane_via_pool(
+def execute_cheap_lane_via_pool(**kwargs: object) -> dict[str, object]:
+    """Offentlig indgang: sæt inferens-identiteten, kør derefter den ægte udførsel.
+
+    MÅLT 7/12-2026 (fase 2): 27.522 ``cheap``- og 13.091 ``cheap-balanced``-rækker
+    havde tom ``run_id``. Det var ikke «kørselsløse kald»: ``run_autonomy_context``
+    er en ContextVar, og en ContextVar arves IKKE af en ny tråd — identiteten gik
+    tabt i trådgrænsen (målt: ``visible-abc123`` i hovedtråden, ``''`` i barnet).
+
+    Identiteten sættes her, ÉN gang for hele lanen, med lanens EGNE data:
+    ``daemon`` er producenten og ``task_kind`` er formålet. Begge findes allerede
+    i signaturen nedenfor — intet er opfundet for at få regnskabet til at se
+    komplet ud. En kørsel der ikke hører til et run får ingen kunstig ``run_id``;
+    den får sin egen ``attempt_id``, hvilket er sandt.
+    """
+    from core.services.inference_identity import attempt as _ident_attempt
+
+    producer = str(kwargs.get("daemon") or "").strip() or "cheap_lane"
+    purpose = str(kwargs.get("task_kind") or "").strip()
+    with _ident_attempt(producer=producer, purpose=purpose):
+        return _execute_cheap_lane_via_pool_impl(**kwargs)
+
+
+def _execute_cheap_lane_via_pool_impl(
     *,
     message: str,
     skip_providers: frozenset[str] = frozenset(),
@@ -1105,6 +1127,23 @@ def select_public_safe_cheap_lane_target() -> dict[str, object]:
 
 
 def execute_public_safe_cheap_lane(*, message: str) -> dict[str, object]:
+    """Offentlig indgang: sæt inferens-identiteten, kør derefter den ægte udførsel.
+
+    Samme grund som :func:`execute_cheap_lane_via_pool`: uden en identitet i
+    konteksten skriver regnskabet en tom række, og kaldet ser «kørselsløst» ud
+    selv om det har både producent og formål. Denne vej har ingen ``daemon``-
+    parameter, så producenten er lanens eget navn — det er sandt, og det er
+    bedre end et tomt felt.
+    """
+    from core.services.inference_identity import attempt as _ident_attempt
+
+    with _ident_attempt(
+        producer="cheap_lane_public_safe", purpose="public_safe_call"
+    ):
+        return _execute_public_safe_cheap_lane_impl(message=message)
+
+
+def _execute_public_safe_cheap_lane_impl(*, message: str) -> dict[str, object]:
     target = select_public_safe_cheap_lane_target()
     provider = str(target.get("provider") or "").strip()
     model = str(target.get("model") or "").strip()

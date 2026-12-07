@@ -18194,9 +18194,17 @@
       "created_at_formats": []
     },
     "costs": {
-      "digest": "69:bf:60:9e:a6:7a:c6:e4:a1:b6:20:0b:06:37:02:6a:6c:03:f1:96:6d:fb:ec:e6:a0:2a:97:6c:3d:e5:42:bc",
+      "digest": "a6:d5:64:1c:1f:7a:0b:df:6f:1c:04:cf:15:39:5a:2e:69:b9:4f:2c:ac:06:75:72:a6:fc:c9:98:2a:1d:38:4b",
       "schema": {
         "columns": [
+          {
+            "name": "attempt_id",
+            "type": "TEXT",
+            "nullable": false,
+            "default": "''",
+            "pk": 0,
+            "hidden": 0
+          },
           {
             "name": "cache_hit_tokens",
             "type": "INTEGER",
@@ -18270,10 +18278,34 @@
             "hidden": 0
           },
           {
+            "name": "producer",
+            "type": "TEXT",
+            "nullable": false,
+            "default": "''",
+            "pk": 0,
+            "hidden": 0
+          },
+          {
             "name": "provider",
             "type": "TEXT",
             "nullable": false,
             "default": null,
+            "pk": 0,
+            "hidden": 0
+          },
+          {
+            "name": "provider_request_id",
+            "type": "TEXT",
+            "nullable": false,
+            "default": "''",
+            "pk": 0,
+            "hidden": 0
+          },
+          {
+            "name": "purpose",
+            "type": "TEXT",
+            "nullable": false,
+            "default": "''",
             "pk": 0,
             "hidden": 0
           },

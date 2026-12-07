@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 11390/20618 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 11392/20620 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -28,7 +28,7 @@ Generated from source. 11390/20618 functions/methods documented (55%). The list 
 | `core.memory` | 55 | 142 | 38% |
 | `core.plugins` | 6 | 9 | 66% |
 | `core.runtime` | 972 | 1703 | 57% |
-| `core.services` | 7680 | 14054 | 54% |
+| `core.services` | 7682 | 14056 | 54% |
 | `core.services.decision_triggers` | 3 | 6 | 50% |
 | `core.services.nexus_events` | 43 | 88 | 48% |
 | `core.services.prompt_sections` | 156 | 241 | 64% |
@@ -46,7 +46,7 @@ Generated from source. 11390/20618 functions/methods documented (55%). The list 
 | `scripts.diagnostics` | 1 | 7 | 14% |
 | `scripts.pipelines` | 64 | 83 | 77% |
 
-## Undocumented public functions (2812)
+## Undocumented public functions (2810)
 
 - `apps/api/jarvis_api/app.py` :: `create_app` (L239)
 - `apps/api/jarvis_api/mcp_server.py` :: `CapabilityGate.on_call_tool` (L1130)
@@ -1091,8 +1091,6 @@ Generated from source. 11390/20618 functions/methods documented (55%). The list 
 - `core/services/cheap_provider_runtime_adapters.py` :: `provider_runtime_defaults` (L109)
 - `core/services/cheap_provider_runtime_adapters.py` :: `supported_cheap_providers` (L99)
 - `core/services/cheap_provider_runtime_selection.py` :: `cheap_lane_status_surface` (L88)
-- `core/services/cheap_provider_runtime_selection.py` :: `execute_cheap_lane_via_pool` (L739)
-- `core/services/cheap_provider_runtime_selection.py` :: `execute_public_safe_cheap_lane` (L1107)
 - `core/services/cheap_provider_runtime_selection.py` :: `provider_runtime_defaults` (L62)
 - `core/services/cheap_provider_runtime_selection.py` :: `record_cheap_provider_invocation` (L66)
 - `core/services/cheap_provider_runtime_selection.py` :: `smoke_cheap_lane` (L180)

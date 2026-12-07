@@ -48,6 +48,7 @@ def bogfoer_ollama_kald_status(
     cache_miss_tokens: int = 0,
     lane: str,
     run_id: str = "",
+    purpose: str = "",
 ) -> tuple[float, bool]:
     """Bogfør ét Ollama-kald og sig BÅDE prisen og om rækken blev skrevet.
 
@@ -85,17 +86,24 @@ def bogfoer_ollama_kald_status(
                 run_id = aktivt_run_id("")
             except Exception:
                 run_id = ""
-        record_cost(
-            lane=lane,
-            provider=provider,
-            model=model,
-            input_tokens=int(input_tokens or 0),
-            output_tokens=int(output_tokens or 0),
-            cache_hit_tokens=int(cache_hit_tokens or 0),
-            cache_miss_tokens=int(cache_miss_tokens or 0),
-            cost_usd=pris,
-            run_id=run_id,
-        )
+        # Identiteten sættes HER, omkring selve bogføringen: ``lane`` ER
+        # producentens navn ("brain_daemon", "memory_consolidation", …), så
+        # regnskabet får et ægte svar på hvem der kaldte — ikke et opdigtet
+        # run-id. En daemon hører ikke til et run, og skal ikke påstå at gøre det.
+        from core.services.inference_identity import attempt as _ident_attempt
+
+        with _ident_attempt(producer=str(lane or ""), purpose=str(purpose or "")):
+            record_cost(
+                lane=lane,
+                provider=provider,
+                model=model,
+                input_tokens=int(input_tokens or 0),
+                output_tokens=int(output_tokens or 0),
+                cache_hit_tokens=int(cache_hit_tokens or 0),
+                cache_miss_tokens=int(cache_miss_tokens or 0),
+                cost_usd=pris,
+                run_id=run_id,
+            )
         return pris, True
     except Exception:
         logger.debug(
@@ -118,6 +126,7 @@ def bogfoer_ollama_kald(
     cache_miss_tokens: int = 0,
     lane: str,
     run_id: str = "",
+    purpose: str = "",
 ) -> float:
     """Bogfør ét Ollama-kald og returnér prisen — den gamle, ene kontrakt.
 
@@ -133,6 +142,7 @@ def bogfoer_ollama_kald(
         cache_miss_tokens=cache_miss_tokens,
         lane=lane,
         run_id=run_id,
+        purpose=purpose,
     )[0]
 
 

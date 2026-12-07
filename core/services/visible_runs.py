@@ -7697,6 +7697,40 @@ def _update_cognitive_systems_async(
         fejl: dict[str, str] = {}
         uafklaret: dict[str, str] = {}
 
+        # ── Én stage-noegle pr. producent (7/12-2026) ────────────────────
+        #
+        # HVORFOR: «failed» frigav HELE cognitive-stagen, saa én fejlende
+        # producent fik sweep'en til at koere alle atten igen — ogsaa dem der
+        # allerede var landet. Falsk succes blev byttet for dobbeltarbejde
+        # (GPT-review, punkt 3). Med sin egen noegle pr. producent rammer en
+        # genoptagelse kun dem der faktisk ikke landede.
+        #
+        # Umbrella-noeglen ``cognitive`` bestaar: den ejes af kalderen og
+        # beskriver kaeden som helhed. Noeglerne herunder beskriver hver
+        # enkelt producents EFFEKT, og de har deres egen lease og deres eget
+        # fencing-token i samme tabel — derfor kan to producenter ikke
+        # stemple hinandens arbejde.
+        _stage_ok = True
+        _faerdige_producenter: set[str] = set()
+        try:
+            from core.runtime.db_visible import (
+                claim_post_run_stage as _claim_stage,
+                fenced_stages_done as _fenced_done,
+                mark_post_run_stage_fenced as _mark_stage,
+                release_post_run_stage as _release_stage,
+            )
+            from core.services.visible_runs_outcomes import (
+                _post_run_owner as _owner_fn,
+            )
+            _owner = _owner_fn()
+            _faerdige_producenter = _fenced_done(rid)
+        except Exception:
+            logger.warning(
+                "_update_cognitive_systems_async: stage-tilstanden kunne ikke "
+                "laeses for %s — hver producent koerer uden egen noegle",
+                rid[:24], exc_info=True)
+            _stage_ok = False
+
         def _afvent(navn: str, traad: object) -> None:
             """Vent på at producentens EFFEKT landede — ikke at tråden startede.
 
@@ -7719,11 +7753,70 @@ def _update_cognitive_systems_async(
             elif getattr(traad, "fejl", None) is not None:
                 fejl[navn] = type(traad.fejl).__name__
 
+        def _producent(navn: str, start) -> None:
+            """Kør ÉN producent under sin egen stage-noegle.
+
+            ``start`` er et kald der returnerer producentens traad. Noeglen
+            ``cognitive:<navn>`` claim'es FOER arbejdet og stemples kun faerdig
+            naar effekten er maalt — saa en genoptagelse springer praecis de
+            producenter over der allerede landede, og kun den fejlendes arbejde
+            koeres igen.
+
+            Kan stage-tilstanden ikke laeses, falder vi tilbage til den gamle
+            adfaerd: koer producenten og lad ``_afvent`` afgoere udfaldet. En
+            stage-bogfoering der ikke kan foeres maa ikke blokere kaeden.
+            """
+            if not _stage_ok:
+                _afvent(navn, start())
+                return
+            noegle = f"cognitive:{navn}"
+            if noegle in _faerdige_producenter:
+                logger.debug(
+                    "_update_cognitive_systems_async: %s — %s er allerede "
+                    "landet, springer over", rid[:24], navn)
+                return
+            tok = _claim_stage(rid, noegle, _owner)
+            if not tok:
+                # Noeglen er laast af en anden, opbrugt efter for mange
+                # forsoeg — eller stemplet faerdig af en anden worker siden vi
+                # laeste tilstanden. Kun den sidste er «landet»; de to foerste
+                # er fravaeret af en maaling og meldes som fejl, saa de ikke
+                # passerer som succes.
+                if noegle in _fenced_done(rid):
+                    logger.debug(
+                        "_update_cognitive_systems_async: %s — %s blev stemplet "
+                        "af en anden worker, springer over", rid[:24], navn)
+                    return
+                fejl[navn] = "stage kunne ikke tages"
+                logger.warning(
+                    "_update_cognitive_systems_async: %s — kunne ikke tage "
+                    "stage-noeglen %s", rid[:24], noegle)
+                return
+            try:
+                traad = start()
+            except Exception as exc:
+                _release_stage(rid, noegle, tok)
+                fejl[navn] = type(exc).__name__
+                logger.warning(
+                    "_update_cognitive_systems_async: %s fejlede for %s",
+                    navn, rid[:24], exc_info=True)
+                return
+            _afvent(navn, traad)
+            if navn in uafklaret:
+                # Traaden koerer stadig. Leasen beholdes med vilje — en
+                # frigivelse ville saette sweep'en til at starte en tvilling
+                # paa arbejde der er i gang.
+                return
+            if navn in fejl:
+                _release_stage(rid, noegle, tok)
+            else:
+                _mark_stage(rid, noegle, tok)
+
         try:
             from core.services.personality_vector import (
                 update_personality_vector_async,
             )
-            _afvent("personality_vector", update_personality_vector_async(
+            _producent("personality_vector", lambda: update_personality_vector_async(
                 run_id=run_id,
                 session_id=session_id,
                 user_message=user_message,
@@ -7744,7 +7837,7 @@ def _update_cognitive_systems_async(
                 m in msg_lower
                 for m in ("nej", "forkert", "ikke det", "det er stadig", "prøv igen")
             )
-            _afvent("taste_profile", update_taste_async(
+            _producent("taste_profile", lambda: update_taste_async(
                 run_id=run_id,
                 user_message=user_message,
                 was_corrected=was_corrected,
@@ -7760,7 +7853,7 @@ def _update_cognitive_systems_async(
             from core.services.relationship_texture import (
                 update_relationship_async,
             )
-            _afvent("relationship", update_relationship_async(
+            _producent("relationship", lambda: update_relationship_async(
                 run_id=run_id,
                 user_message=user_message,
                 assistant_response=assistant_response,
@@ -7828,7 +7921,7 @@ def _update_cognitive_systems_async(
             from core.services.experiential_memory import (
                 create_experiential_memory_async,
             )
-            _afvent("experiential_memory", create_experiential_memory_async(
+            _producent("experiential_memory", lambda: create_experiential_memory_async(
                 run_id=run_id,
                 user_message=user_message,
                 assistant_response=assistant_response,

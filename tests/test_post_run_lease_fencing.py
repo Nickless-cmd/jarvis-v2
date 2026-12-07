@@ -721,3 +721,153 @@ def test_unknown_frigiver_ikke_stagen(db):
 
     # Ejeren kan stadig afslutte den, hvis effekten lander efter ventetiden.
     assert mark_post_run_stage_fenced("r-unknown", "cognitive", tok) is True
+
+
+# ── Én stage-noegle pr. producent (7/12-2026) ───────────────────────────────
+
+
+def _producent_stub(navn: str, kaldte: list[str], fejler: bool = False):
+    """Producent-stub med producentens VIRKELIGE returform: en faerdig traad.
+
+    ``fejler=True`` saetter ``fejl`` paa traaden — samme baerevej som de
+    rigtige ``*_async``-wrappers, saa testen maaler kaeden og ikke sin egen
+    stub.
+    """
+    def _kald(**_kwargs):
+        kaldte.append(navn)
+        traad = threading.Thread(target=lambda: None, daemon=True)
+        traad.start()
+        traad.join()
+        if fejler:
+            traad.fejl = RuntimeError("producenten fejlede i sin egen traad")
+        return traad
+    return _kald
+
+
+def _fire_producenter(kaldte: list[str], fejlende: str | None = None):
+    """Patch alle fire traad-producenter og returnér (patche, oprindelige)."""
+    import core.services.personality_vector as pv
+    import core.services.taste_profile as tp
+    import core.services.relationship_texture as rt
+    import core.services.experiential_memory as em
+
+    patche = [
+        (pv, "update_personality_vector_async", "personality_vector"),
+        (tp, "update_taste_async", "taste_profile"),
+        (rt, "update_relationship_async", "relationship"),
+        (em, "create_experiential_memory_async", "experiential_memory"),
+    ]
+    oprindelige = [(m, n, getattr(m, n)) for m, n, _ in patche]
+    for modul, navn, etiket in patche:
+        setattr(modul, navn, _producent_stub(etiket, kaldte, fejler=(etiket == fejlende)))
+    return patche, oprindelige
+
+
+def _koer_kaeden(rid: str, kvittering) -> None:
+    from core.services import visible_runs as vr
+    vr._update_cognitive_systems_async(
+        run_id=rid,
+        session_id="session-x",
+        model="m",
+        user_message="besked",
+        assistant_response="svar",
+        outcome_status="completed",
+        completion=kvittering,
+    )
+
+
+def test_faerdig_producent_springes_over_ved_genoptagelse(db):
+    """En genoptagelse maa kun koere det der IKKE landede.
+
+    Maalt 7/12-2026: «failed» frigav HELE cognitive-stagen, saa én fejlende
+    producent fik sweep'en til at koere alle atten igen — ogsaa dem der
+    allerede var landet. Falsk succes blev byttet for dobbeltarbejde.
+
+    Testen stiller tilstanden som et tidligere forsoeg efterlader den: én
+    producents noegle er stemplet faerdig. Den maa ikke kaldes igen.
+    """
+    from core.services import visible_runs as vr
+
+    rid = "run-producent-noegle"
+    tok = claim_post_run_stage(rid, "cognitive:personality_vector", "proc-a")
+    assert tok > 0
+    assert mark_post_run_stage_fenced(
+        rid, "cognitive:personality_vector", tok) is True
+
+    kaldte: list[str] = []
+    faerdig = threading.Event()
+    patche, oprindelige = _fire_producenter(kaldte)
+    try:
+        _koer_kaeden(rid, lambda udfald="unknown": faerdig.set())
+        assert faerdig.wait(timeout=15), "completion blev aldrig kaldt"
+    finally:
+        for modul, navn, oprindelig in oprindelige:
+            setattr(modul, navn, oprindelig)
+        vr._COGNITIVE_SEEN.pop(rid, None)
+
+    assert "personality_vector" not in kaldte, (
+        "en producent hvis stage-noegle var stemplet blev koert igen — "
+        f"det er praecis dobbeltarbejdet. kaldte={kaldte}")
+    assert set(kaldte) == {"taste_profile", "relationship", "experiential_memory"}, (
+        f"de tre uafsluttede producenter skulle koere. kaldte={kaldte}")
+
+
+def test_fejlende_producent_frigiver_kun_sin_egen_noegle(db):
+    """En observeret fejl rammer ÉN noegle — ikke hele kaeden.
+
+    De tre producenter der landede skal staa stemplet, saa en genoptagelse
+    springer dem over. Den fejlendes noegle skal vaere frigivet, saa netop den
+    kan tages med det samme i stedet for at vente paa lease-udloeb.
+    """
+    from core.services import visible_runs as vr
+
+    rid = "run-producent-fejl-noegle"
+    kaldte: list[str] = []
+    modtaget: list[str] = []
+    faerdig = threading.Event()
+
+    def kvittering(udfald: str = "unknown") -> None:
+        modtaget.append(udfald)
+        faerdig.set()
+
+    patche, oprindelige = _fire_producenter(kaldte, fejlende="personality_vector")
+    try:
+        _koer_kaeden(rid, kvittering)
+        assert faerdig.wait(timeout=15), "completion blev aldrig kaldt"
+    finally:
+        for modul, navn, oprindelig in oprindelige:
+            setattr(modul, navn, oprindelig)
+        vr._COGNITIVE_SEEN.pop(rid, None)
+
+    assert modtaget == ["failed"], (
+        f"en observeret producentfejl skal melde «failed». fik {modtaget}")
+
+    faerdige = fenced_stages_done(rid)
+    assert "cognitive:personality_vector" not in faerdige, (
+        "den fejlende producents noegle blev stemplet faerdig — saa koeres den "
+        "aldrig igen, og fejlen bliver tavs")
+    assert {
+        "cognitive:taste_profile",
+        "cognitive:relationship",
+        "cognitive:experiential_memory",
+    } <= faerdige, f"de landede producenter skulle staa stemplet. fik {faerdige}"
+
+    # Noeglen skal faktisk vaere TAGET. Uden denne kontrol er testen tom: en
+    # producent der slet ikke foerer stage-bogfoering bestaar alle led ovenfor,
+    # fordi «ikke stemplet» og «aldrig claimet» ser ens ud fra fenced_stages_done.
+    with db_core.connect() as c:
+        raekke = c.execute(
+            "SELECT attempts, COALESCE(done_at, '') FROM visible_post_run_stages "
+            "WHERE run_id = ? AND stage = ?",
+            (rid, "cognitive:personality_vector"),
+        ).fetchone()
+    assert raekke is not None, (
+        "den fejlende producent fik aldrig sin egen stage-noegle — den koeres "
+        "uden bogfoering, saa en genoptagelse kan ikke se hvad der landede")
+    assert raekke[1] == "", "den fejlende noegle stod stemplet faerdig"
+
+    # Den fejlendes lease er frigivet: et nyt forsoeg kan tage den straks.
+    assert claim_post_run_stage(
+        rid, "cognitive:personality_vector", "proc-b") > 0, (
+        "den fejlende noegle blev ikke frigivet — naeste forsoeg maa vente paa "
+        "at leasen udloeber af sig selv")

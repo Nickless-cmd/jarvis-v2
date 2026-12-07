@@ -38,6 +38,7 @@ def _db(tmp_path):
             reasoning_tokens INTEGER NOT NULL DEFAULT 0,
             user_id TEXT NOT NULL DEFAULT '',
             run_id TEXT NOT NULL DEFAULT '',
+            request_id TEXT NOT NULL DEFAULT '',
             created_at TEXT NOT NULL)
     """)
     con.commit()

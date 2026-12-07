@@ -80,7 +80,8 @@ def test_start_raekken_gemmer_profilen(tmp_path, monkeypatch):
         run_id TEXT PRIMARY KEY, lane TEXT, provider TEXT, model TEXT,
         status TEXT, started_at TEXT, finished_at TEXT, text_preview TEXT,
         error TEXT, capability_id TEXT, user_id TEXT NOT NULL DEFAULT '',
-        tool_scope TEXT NOT NULL DEFAULT '')""")
+        tool_scope TEXT NOT NULL DEFAULT '', session_id TEXT NOT NULL DEFAULT '',
+        user_message_preview TEXT NOT NULL DEFAULT '')""")
 
     class _Conn:
         def __enter__(self): return db

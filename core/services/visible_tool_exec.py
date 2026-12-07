@@ -145,6 +145,7 @@ async def run_tool_batch(
     exec_start: float | None = None,
     er_afbrudt=None,
     _dybde: int = 0,
+    round_key: str | None = None,
 ) -> AsyncIterator[str]:
     """Announce → execute → heartbeat pump for one tool batch.
 
@@ -269,6 +270,30 @@ async def run_tool_batch(
         getattr(run, "trust_all", False))
 
     _kald_bestilt = [tc for i, tc in enumerate(tool_calls) if i not in _blokeret]
+
+    # ── Rundens budget-ledger (fase 4, 8/12-2026) ─────────────────────
+    # Aabnes ÉN gang pr. arbejdsrunde — ved boelge 0. Boelgerne ARVER noeglen,
+    # saa deres forbrug laegges i samme regnskab: en ny boelge maa ikke nulstille
+    # budgettet, og et kald maa ikke kunne dispatches to gange fordi boelge 2
+    # troede den havde friske taellere.
+    _rk = str(round_key or f"{run.run_id}:round:{int(step_counter)}")
+    _budget_aabent = bool(round_key)
+    _kald_uden_plads: list[dict] = []
+    if _dybde == 0:
+        try:
+            from core.services import execution_budget as _eb
+            try:
+                _eb.aabn_runde(run.run_id, _rk, bestilt=len(_kald_bestilt))
+            except Exception:
+                # Runden findes allerede (retry af samme batch): genaabn
+                # EKSPLICIT, saa taellerne bevares i stedet for at forsvinde.
+                _eb.genaabn_runde(run.run_id, _rk)
+            _budget_aabent = True
+        except Exception:
+            logger.warning(
+                "budget-ledger kunne ikke aabnes — budgettet haandhaeves ikke i denne runde",
+                exc_info=True,
+            )
     # ── Admission FØR annoncering (P0, 7/12-2026) ───────────────────────────
     # Annoncerings-loopet nedenfor sender hvert navngivet kald til klienten som
     # en eksekverbar ordre (`tool_call`-SSE + broker.register). Klienten kører
@@ -290,6 +315,20 @@ async def run_tool_batch(
         except Exception:  # budget utilgængeligt: brug den kendte grænse, ikke «uendeligt»
             logger.warning("kunne ikke laese boelgestoerrelsen — bruger 5")
             _CAP = 5
+        # Budgettet er en ANDEN graense end concurrency (fase 4). Boelgen maa
+        # ikke vaere stoerre end den plads rundens ledger har tilbage: 8 kald i
+        # boelger af 3 maa ikke dispatche alle 8, naar ejeren autoriserede 4 —
+        # saa var concurrency blevet brugt som budget.
+        if _budget_aabent:
+            try:
+                _plads = _eb.resterende(run.run_id, _rk)
+                if _plads >= 0:
+                    _CAP = min(_CAP, _plads)
+            except Exception:
+                logger.warning(
+                    "kunne ikke laese resterende budget — bruger boelgestoerrelsen",
+                    exc_info=True,
+                )
 
         _kald_til_exec, _kald_deferred = _admit_round(
             _kald_bestilt,
@@ -297,6 +336,26 @@ async def run_tool_batch(
             run_id=run.run_id,
             vej="lokal" if _local else "server",
         )
+        # ── Reservation FØR dispatch (fase 4) ────────────────────────
+        # Admission siger hvad concurrency MAa; reservationen siger hvad ejeren
+        # har AUTORISERET i alt. Den sker her — foer noget annonceres som en
+        # eksekverbar ordre — saa et kald uden plads aldrig naar klienten.
+        if _budget_aabent:
+            _beholdt = []
+            for _tc_r in _kald_til_exec:
+                _cid_r = str(_tc_r.get("id") or "")
+                if not _cid_r:
+                    # Navnloest kald har ingen identitet at reservere paa.
+                    _beholdt.append(_tc_r)
+                elif _eb.reserver(run.run_id, _rk, _cid_r):
+                    _beholdt.append(_tc_r)
+                else:
+                    _kald_uden_plads.append(_tc_r)
+            _kald_til_exec = _beholdt
+            try:
+                _eb.noter_admitted(run.run_id, _rk, len(_kald_til_exec))
+            except Exception:
+                logger.debug("kunne ikke bogfoere admitted", exc_info=True)
     except Exception:
         # Fejl-lukket (review 7/12-2026): fejler admissionen, må vi IKKE falde
         # tilbage til den fulde liste — det var netop den vej der sendte kald 6+
@@ -653,6 +712,42 @@ async def run_tool_batch(
         _results = [{"tool_name": "", "status": "error",
                      "result_text": f"[udfoerelsen kastede] {_tool_exc!r}"[:2000]}]
 
+    # Kald uden budget-plads faar en TERMINAL disposition — ikke en ny boelge.
+    # Uden dette ville boelge-rekursionen forsoege dem igen og igen, indtil
+    # _MAX_BOELGER stoppede runden, og de ville aldrig faa et svar.
+    if _kald_uden_plads:
+        for _tc_u in _kald_uden_plads:
+            _nu = str((_tc_u.get("function") or {}).get("name") or _tc_u.get("name") or "")
+            _besked_u = (
+                "[udsat — budget] Kaldet blev bestilt, men rundens autoriserede "
+                "execution-budget er brugt. Det blev IKKE dispatchet og har ingen "
+                "sideeffekt. Bed om det igen i en ny runde."
+            )
+            _results.append({
+                "tool_name": _nu,
+                "arguments": _parse_tc_args(_tc_u),
+                "result": {"status": "deferred", "defer_reason": "budget_exhausted",
+                           "error": _besked_u},
+                "result_text": _besked_u,
+                "result_text_full": _besked_u,
+                "status": "deferred",
+            })
+
+    # Afregn boelgens kald — identitetsbaseret, saa en gentaget boelge ikke
+    # taeller dobbelt. Kun kald der faktisk blev dispatchet har en reservation.
+    if _budget_aabent:
+        try:
+            for _tc_s, _res_s in zip(_kald_til_exec, _results):
+                _cid_s = str(_tc_s.get("id") or "")
+                if not _cid_s:
+                    continue
+                _eb.afregn(
+                    run.run_id, _rk, call_id=_cid_s,
+                    udfald=str((_res_s.get("result") or {}).get("status") or "unknown"),
+                )
+        except Exception:
+            logger.warning("afregning af boelge fejlede", exc_info=True)
+
     # ── Boelge 2..N: de udskudte kald (Fase 5, 7/12-2026) ───────────────────
     # Indtil nu fik et kald ud over boelgestoerrelsen en paen `deferred`-status og
     # forsvandt derefter: modellen havde bestilt det, klienten fik det aldrig, og
@@ -687,6 +782,7 @@ async def run_tool_batch(
             exec_start=exec_start,
             er_afbrudt=er_afbrudt,
             _dybde=_dybde + 1,
+            round_key=_rk,
         ):
             yield _chunk
         _boelge_results = _boelge_out.get("results") or []

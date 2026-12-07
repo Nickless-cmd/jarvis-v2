@@ -18,7 +18,19 @@ from core.services import visible_tool_exec as vte
 
 
 class _Run:
-    run_id = "visible-integrationtest"
+    """Test-run. ``run_id`` er UNIK pr. instans (8/12-2026).
+
+    Budget-ledgeren er noeglet paa ``(run_id, round_key)``. Med et fast run_id
+    arvede den anden test i filen den foerstes forbrug — og annoncerede derfor
+    nul kald. Det var korrekt producent-adfaerd (samme runde = samme budget),
+    men et kunstigt sammenstoed i testen: produktionen giver hver koersel sit
+    eget id.
+    """
+
+    def __init__(self) -> None:
+        import uuid
+        self.run_id = f"visible-integrationtest-{uuid.uuid4().hex[:8]}"
+
     session_id = "sess-1"
     user_id = "bjorn"
     origin = "interactive"

@@ -37,6 +37,22 @@ Husets mønster er ``BEGIN IMMEDIATE`` + ``rowcount == 1`` (se
 ``integration_authorization.py``): betingelsen står i WHERE, så databasen selv
 afgør kapløbet.
 
+## Reservationen er IDENTITETSBASERET (8/12-2026)
+
+Den første version talte blot op: ``dispatched = dispatched + 1``. Det gør
+afregningen ikke-idempotent — en bølge der køres igen, eller et resultat der
+kommer to gange, ville tælle dobbelt, og et kald uden identitet kunne ikke
+skelnes fra et andet. Nu bærer hver reservation kaldets eget ``call_id``
+(samme id klienten fik), og afregningen er en betinget UPDATE på netop den
+række. ``rowcount == 1`` betyder «denne afregning var den første» — ikke «der
+blev sendt en SQL».
+
+## Tid og forsøg HÅNDHÆVES
+
+``max_seconds`` og ``max_attempts`` var konfigurationsfelter uden en læser.
+Nu afvises en reservation når rundens væg-tid er overskredet, og når kaldets
+egen forsøgs-tæller har nået loftet. Et afvist kald brænder ikke sine forsøg.
+
 ## Ingen stiltiende nulstilling
 
 ``aabn_runde`` er den ENESTE vej til at sætte tællerne. Kaldes den for en
@@ -161,6 +177,21 @@ def _ensure(conn: sqlite3.Connection) -> None:
         )
         """
     )
+    #: Per-kald identitet. Uden den kan afregningen ikke gøres idempotent:
+    #: «settled = settled + 1» tæller en gentaget bølge to gange, og en
+    #: genkørsel af samme batch ville se ud som to gennemførte kald.
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS execution_budget_calls (
+            run_id     TEXT NOT NULL,
+            round_key  TEXT NOT NULL,
+            call_id    TEXT NOT NULL,
+            forsog     INTEGER NOT NULL DEFAULT 0,
+            settled    INTEGER NOT NULL DEFAULT 0,
+            PRIMARY KEY (run_id, round_key, call_id)
+        )
+        """
+    )
 
 
 def _conn():
@@ -226,37 +257,91 @@ def genaabn_runde(run_id: str, round_key: str) -> None:
             raise
 
 
-def reserver(run_id: str, round_key: str, antal: int = 1) -> bool:
-    """Reservér dispatch-plads ATOMISK. True = reserveret, False = afvist.
+def reserver(run_id: str, round_key: str, call_id: str) -> bool:
+    """Reservér dispatch-plads for ÉT bestemt kald — atomisk og identitetsbaseret.
 
-    Betingelsen står i WHERE, så databasen selv afgør kapløbet mellem to
-    parallelle kald. ``rowcount == 1`` er beviset for at reservationen blev
-    gennemført — ikke at SQL'en blev sendt.
+    True = reserveret, False = afvist. Afvisningen kan skyldes tre ting, og de
+    er alle håndhævelse — ikke konfiguration:
+
+    * rundens samlede plads er brugt (``max_dispatched``)
+    * rundens væg-tid er overskredet (``max_seconds``)
+    * kaldets egne forsøg er opbrugt (``max_attempts``)
+
+    Et afvist kald brænder IKKE sine forsøg: tælleren rulles tilbage sammen med
+    transaktionen, så et kald der blev nægtet plads stadig kan køre senere.
     """
-    n = max(1, int(antal))
+    cid = str(call_id or "").strip()
+    if not cid:
+        # Uden identitet kan reservationen hverken afregnes eller gøres
+        # idempotent. Vi nægter — en anonym reservation er en tæller vi ikke
+        # kan efterprøve, og det er præcis fejlen denne tabel findes for.
+        return False
+    g = haarde_graenser()
     with _conn() as conn:
         _ensure(conn)
         conn.execute("BEGIN IMMEDIATE")
         try:
+            # 1. Tidsgrænse: rundens væg-tid må ikke overskrides.
+            if g.max_seconds > 0:
+                row = conn.execute(
+                    "SELECT (julianday('now') - julianday(aabnet_at)) * 86400.0 "
+                    "FROM execution_budget_ledger WHERE run_id = ? AND round_key = ?",
+                    (str(run_id), str(round_key)),
+                ).fetchone()
+                if row is not None and row[0] is not None and float(row[0]) > float(g.max_seconds):
+                    conn.execute("ROLLBACK")
+                    logger.warning(
+                        "budget: runden %s/%s overskred tidsgraensen (%.1fs > %.1fs)",
+                        run_id, round_key, float(row[0]), g.max_seconds,
+                    )
+                    return False
+
+            # 2. Kaldets egen forsøgs-tæller.
+            conn.execute(
+                "INSERT OR IGNORE INTO execution_budget_calls "
+                "(run_id, round_key, call_id, forsog, settled) VALUES (?, ?, ?, 0, 0)",
+                (str(run_id), str(round_key), cid),
+            )
+            # ``settled = 0`` er dublet-vaernet: et kald-ID der allerede er
+            # koert og afregnet maa ikke dispatches igen i en senere boelge.
+            # En legitim gentagelse efter en fejl bruger et NYT call_id —
+            # ellers kan det samme kald-ID forsoere en mutation to gange.
+            cur = conn.execute(
+                "UPDATE execution_budget_calls SET forsog = forsog + 1 "
+                "WHERE run_id = ? AND round_key = ? AND call_id = ? "
+                "  AND settled = 0 "
+                "  AND (? = 0 OR forsog < ?)",
+                (str(run_id), str(round_key), cid,
+                 int(g.max_attempts), int(g.max_attempts)),
+            )
+            if cur.rowcount != 1:
+                conn.execute("ROLLBACK")
+                return False
+
+            # 3. Rundens samlede plads. Betingelsen i WHERE afgør kapløbet.
             cur = conn.execute(
                 "UPDATE execution_budget_ledger "
-                "SET dispatched = dispatched + ?, forsog = forsog + 1 "
+                "SET dispatched = dispatched + 1, forsog = forsog + 1 "
                 "WHERE run_id = ? AND round_key = ? "
-                "  AND (haard_loft = 0 OR dispatched + ? <= haard_loft) "
-                "  AND (adaptiv_loft = 0 OR dispatched + ? <= adaptiv_loft)",
-                (n, str(run_id), str(round_key), n, n),
+                "  AND (haard_loft = 0 OR dispatched + 1 <= haard_loft) "
+                "  AND (adaptiv_loft = 0 OR dispatched + 1 <= adaptiv_loft)",
+                (str(run_id), str(round_key)),
             )
             ok = cur.rowcount == 1
-            conn.execute("COMMIT")
+            conn.execute("COMMIT" if ok else "ROLLBACK")
         except Exception:
             conn.execute("ROLLBACK")
             raise
     return ok
 
 
-def afregn(run_id: str, round_key: str, *, udfald: str,
-           forbrugt_ms: float = 0.0) -> None:
-    """Afregn et dispatchet kald. Kun ``settled`` tælles — ikke forsøget.
+def afregn(run_id: str, round_key: str, *, call_id: str, udfald: str,
+           forbrugt_ms: float = 0.0) -> bool:
+    """Afregn ÉT kald — identitetsbaseret og idempotent.
+
+    Returnerer True hvis denne afregning var den FØRSTE for kaldet. En bølge
+    der køres igen, eller et resultat der kommer to gange, tæller ikke dobbelt:
+    rækken er allerede ``settled = 1``, og betingelsen i WHERE afviser den.
 
     ``udfald`` gemmes ikke her (det hører i udfaldsdommen); parameteren findes
     fordi kalderen SKAL have klassificeret kaldet før det kan afregnes. Det er
@@ -264,10 +349,21 @@ def afregn(run_id: str, round_key: str, *, udfald: str,
     """
     if not str(udfald or "").strip():
         raise ValueError("afregn kraever et udfald — et uklassificeret kald maa ikke se afregnet ud")
+    cid = str(call_id or "").strip()
+    if not cid:
+        raise ValueError("afregn kraever et call_id — uden identitet kan afregningen ikke goeres idempotent")
     with _conn() as conn:
         _ensure(conn)
         conn.execute("BEGIN IMMEDIATE")
         try:
+            cur = conn.execute(
+                "UPDATE execution_budget_calls SET settled = 1 "
+                "WHERE run_id = ? AND round_key = ? AND call_id = ? AND settled = 0",
+                (str(run_id), str(round_key), cid),
+            )
+            if cur.rowcount != 1:
+                conn.execute("ROLLBACK")
+                return False
             conn.execute(
                 "UPDATE execution_budget_ledger "
                 "SET settled = settled + 1, forbrugt_ms = forbrugt_ms + ? "
@@ -278,6 +374,7 @@ def afregn(run_id: str, round_key: str, *, udfald: str,
         except Exception:
             conn.execute("ROLLBACK")
             raise
+    return True
 
 
 def tilstand(run_id: str, round_key: str) -> dict[str, int | float | bool]:
@@ -302,6 +399,23 @@ def tilstand(run_id: str, round_key: str) -> dict[str, int | float | bool]:
     #: en oprydning skal tage stilling til — ikke dem der «blev kørt».
     out["uafgjorte"] = max(0, int(out["dispatched"]) - int(out["settled"]))
     return out
+
+
+def resterende(run_id: str, round_key: str) -> int:
+    """Hvor mange kald der stadig må dispatches i runden. ``-1`` = ubegrænset.
+
+    Bølge-admissionen læser dette FØR den annoncerer noget: en bølge må ikke
+    være større end den plads rundens ledger har tilbage. Uden det ville 8
+    bestilte kald i bølger af 3 dispatche alle 8, selv om ejeren havde
+    autoriseret 4 — og concurrency ville være blevet brugt som budget.
+    """
+    st = tilstand(run_id, round_key)
+    if not st.get("findes"):
+        return -1
+    lofter = [int(x) for x in (st.get("haard_loft"), st.get("adaptiv_loft")) if int(x) > 0]
+    if not lofter:
+        return -1
+    return max(0, min(lofter) - int(st.get("dispatched") or 0))
 
 
 def noter_admitted(run_id: str, round_key: str, antal: int) -> None:
@@ -331,5 +445,6 @@ __all__ = [
     "reserver",
     "afregn",
     "tilstand",
+    "resterende",
     "noter_admitted",
 ]

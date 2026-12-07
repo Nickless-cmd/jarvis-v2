@@ -514,6 +514,23 @@ def prepare_round(tool_calls, *, force=False, run_id=None, session_id=None,
     return plan, controller
 
 
+def _effektiv_boelge_cap() -> int:
+    """Boelgestoerrelsen — ÉN kilde, ikke to.
+
+    Executoren snittede tidligere til ``_MAX_CAPABILITIES_PER_TURN``, mens
+    admission i ``visible_tool_exec`` snittede til budgettets concurrency. To
+    steder der bestemmer det samme tal er den divergens fase 3 fjernede for
+    gates: en aendring i det ene sted ville stiltiende lade det andet vinde.
+    Nu laeses den fra ``execution_budget`` begge steder.
+    """
+    try:
+        from core.services.execution_budget import haarde_graenser
+        return int(haarde_graenser().max_concurrent) or 5
+    except Exception:
+        logger.warning("kunne ikke laese boelgestoerrelsen — bruger 5")
+        return 5
+
+
 def _snit_og_rapporter(tool_calls, *, cap, run_id=None):
     """Snit runden til ``cap`` og mål hvad der blev BESTILT, ikke hvad der slap igennem.
 
@@ -608,7 +625,7 @@ def _execute_simple_tool_calls(
 
     results: list[dict[str, object]] = []
     controller = get_visible_run_controller(run_id) if run_id else None
-    calls = _snit_og_rapporter(tool_calls, cap=_MAX_CAPABILITIES_PER_TURN, run_id=run_id)
+    calls = _snit_og_rapporter(tool_calls, cap=_effektiv_boelge_cap(), run_id=run_id)
     round_seen: set[str] = set()
 
     # ── Checkpoint foer en redigeringsrunde (6/9-2026) ────────────────────
@@ -747,7 +764,7 @@ def _execute_local_tool_calls(
         plan, controller = prepared
     else:
         controller = get_visible_run_controller(run_id) if run_id else None
-        calls = _snit_og_rapporter(tool_calls, cap=_MAX_CAPABILITIES_PER_TURN, run_id=run_id)
+        calls = _snit_og_rapporter(tool_calls, cap=_effektiv_boelge_cap(), run_id=run_id)
         round_seen: set[str] = set()
         # Phase 1: prep every call (single-thread, in order).
         plan = []

@@ -1,13 +1,22 @@
-"""Levende execution-budget — de fire akser, holdt adskilt (Fase 4, 7/12-2026).
+"""Levende execution-budget — de fire akser, holdt adskilt (Fase 4).
 
 Bjørn: «Adskil følgende mekanismer eksplicit: antal bestilte, admittede,
 dispatchede og afstemte kald; concurrency og samlet execution-budget;
 tokenforbrug, økonomi, tid og antal execution-forsøg; Centralens adaptive
 budgetter og ejerens hårde ressourcegrænser.»
 
-Testene her låser den skelnen — og de to ting der gør den sikker: reservationen
-er atomisk under parallel belastning, og en adaptiv justering kan kun SÆNKE
-ejerens grænse.
+Testene her låser den skelnen — og de tre ting der gør den sikker: reservationen
+er atomisk under parallel belastning, en adaptiv justering kan kun SÆNKE
+ejerens grænse, og reservationen er IDENTITETSBASERET så en bølge der køres
+igen ikke tæller dobbelt.
+
+## Den afgørende integrationstest
+
+`test_afgoerende_otte_kald_boelge_tre_budget_fire` er den kontrakt Bjørn
+efterspurgte: 8 bestilte kald, bølgestørrelse 3, autoriseret budget 4. Præcis
+4 må dispatches, alle 8 skal have en disposition, og budgettet må ikke
+nulstilles mellem bølgerne. Den kører bølge-løkken som `visible_tool_exec`
+gør den — samme funktioner, ikke en efterligning af dem.
 """
 from __future__ import annotations
 
@@ -53,8 +62,8 @@ def test_fire_taellere_er_adskilte():
     run, key = _run(), "rk-1"
     eb.aabn_runde(run, key, bestilt=10)
     eb.noter_admitted(run, key, 5)
-    assert eb.reserver(run, key, 1) is True
-    eb.afregn(run, key, udfald="succeeded")
+    assert eb.reserver(run, key, "c1") is True
+    eb.afregn(run, key, call_id="c1", udfald="succeeded")
 
     st = eb.tilstand(run, key)
     assert st["bestilt"] == 10
@@ -69,9 +78,9 @@ def test_uafgjorte_er_dispatchet_men_ikke_afregnet():
     """Det er dem en bølge eller oprydning skal tage stilling til."""
     run, key = _run(), "rk-1"
     eb.aabn_runde(run, key, bestilt=3)
-    for _ in range(3):
-        assert eb.reserver(run, key, 1) is True
-    eb.afregn(run, key, udfald="succeeded")
+    for i in range(3):
+        assert eb.reserver(run, key, f"c{i}") is True
+    eb.afregn(run, key, call_id="c0", udfald="succeeded")
 
     st = eb.tilstand(run, key)
     assert st["dispatched"] == 3
@@ -95,12 +104,12 @@ def test_parallel_reservation_overskrider_aldrig_loftet():
     resultater: list[bool] = []
     lock = threading.Lock()
 
-    def forsøg():
-        ok = eb.reserver(run, key, 1)
+    def forsøg(i: int):
+        ok = eb.reserver(run, key, f"c{i}")
         with lock:
             resultater.append(ok)
 
-    tråde = [threading.Thread(target=forsøg) for _ in range(20)]
+    tråde = [threading.Thread(target=forsøg, args=(i,)) for i in range(20)]
     for t in tråde:
         t.start()
     for t in tråde:
@@ -117,7 +126,7 @@ def test_dobbelt_aabning_naegtes():
     """En ny åbning må ikke overskrive en igangværende rundes tællere."""
     run, key = _run(), "rk-1"
     eb.aabn_runde(run, key, bestilt=5)
-    eb.reserver(run, key, 1)
+    eb.reserver(run, key, "c1")
 
     with pytest.raises(eb.RundeFindes):
         eb.aabn_runde(run, key, bestilt=5)
@@ -130,7 +139,7 @@ def test_genaabn_bevarer_taellere():
     """Et retry af samme batch nulstiller ikke et forbrug der allerede er brugt."""
     run, key = _run(), "rk-1"
     eb.aabn_runde(run, key, bestilt=5)
-    eb.reserver(run, key, 1)
+    eb.reserver(run, key, "c1")
 
     eb.genaabn_runde(run, key)
 
@@ -139,22 +148,115 @@ def test_genaabn_bevarer_taellere():
     assert st["forsog"] == 1
 
 
-# ── 4. Afregning kræver et udfald ────────────────────────────────────────
+# ── 4. Afregning kræver et udfald og en identitet ────────────────────────
 
 
 def test_afregning_uden_udfald_naegtes():
     """Et uklassificeret kald må ikke se afregnet ud."""
     run, key = _run(), "rk-1"
     eb.aabn_runde(run, key, bestilt=1)
-    eb.reserver(run, key, 1)
+    eb.reserver(run, key, "c1")
 
     with pytest.raises(ValueError):
-        eb.afregn(run, key, udfald="")
+        eb.afregn(run, key, call_id="c1", udfald="")
 
     assert eb.tilstand(run, key)["settled"] == 0
 
 
-# ── 5. Hård grænse vs adaptiv justering ─────────────────────────────────
+def test_afregning_uden_identitet_naegtes():
+    """Uden et call_id kan afregningen ikke gøres idempotent — så nægter vi."""
+    run, key = _run(), "rk-1"
+    eb.aabn_runde(run, key, bestilt=1)
+    eb.reserver(run, key, "c1")
+
+    with pytest.raises(ValueError):
+        eb.afregn(run, key, call_id="", udfald="succeeded")
+
+
+def test_reservation_uden_identitet_naegtes():
+    """En anonym reservation er en tæller vi ikke kan efterprøve."""
+    run, key = _run(), "rk-1"
+    eb.aabn_runde(run, key, bestilt=1)
+
+    assert eb.reserver(run, key, "") is False
+    assert eb.tilstand(run, key)["dispatched"] == 0
+
+
+# ── 5. Idempotent afregning på tværs af bølger ───────────────────────────
+
+
+def test_afregning_er_idempotent():
+    """Samme kald afregnet to gange tæller ÉN gang.
+
+    Det er hvad «idempotent på tværs af bølger» betyder: en bølge der køres
+    igen, eller et resultat der kommer to gange, må ikke få det til at se ud
+    som om to kald blev gennemført.
+    """
+    run, key = _run(), "rk-1"
+    eb.aabn_runde(run, key, bestilt=2)
+    eb.reserver(run, key, "c1")
+
+    assert eb.afregn(run, key, call_id="c1", udfald="succeeded") is True
+    assert eb.afregn(run, key, call_id="c1", udfald="succeeded") is False
+
+    st = eb.tilstand(run, key)
+    assert st["settled"] == 1
+    assert st["dispatched"] == 1
+
+
+def test_samme_kald_maa_ikke_dispatches_to_gange():
+    """Et afregnet kald-ID må ikke reserveres igen i en senere bølge.
+
+    Uden dette værn kunne en bølge der køres igen sende den samme mutation
+    gennem vejen to gange — netop den skjulte fordobling budgettet findes for
+    at forhindre.
+    """
+    run, key = _run(), "rk-1"
+    eb.aabn_runde(run, key, bestilt=2)
+    assert eb.reserver(run, key, "c1") is True
+    eb.afregn(run, key, call_id="c1", udfald="succeeded")
+
+    assert eb.reserver(run, key, "c1") is False
+    assert eb.tilstand(run, key)["dispatched"] == 1
+
+
+# ── 6. Forsøg og tid HÅNDHÆVES ───────────────────────────────────────────
+
+
+def test_forsoegsloft_haandhaeves():
+    """`max_attempts` var et konfigurationsfelt uden en læser. Nu stopper det."""
+    run, key = _run(), "rk-1"
+    eb.aabn_runde(run, key, bestilt=10)
+
+    # Uden afregning må samme kald forsøges op til loftet (default 3).
+    assert eb.reserver(run, key, "c1") is True
+    assert eb.reserver(run, key, "c1") is True
+    assert eb.reserver(run, key, "c1") is True
+    assert eb.reserver(run, key, "c1") is False, "fjerde forsøg skulle være nægtet"
+
+
+def test_tidsgraense_haandhaeves(monkeypatch):
+    """`max_seconds` var også kun konfiguration. Nu afvises reservationen."""
+    run, key = _run(), "rk-1"
+    eb.aabn_runde(run, key, bestilt=10)
+    # Sæt rundens åbningstid tilbage i tiden, så væg-tiden er overskredet.
+    with eb._conn() as conn:
+        eb._ensure(conn)
+        conn.execute(
+            "UPDATE execution_budget_ledger SET aabnet_at = datetime('now', '-120 seconds') "
+            "WHERE run_id = ? AND round_key = ?",
+            (run, key),
+        )
+        conn.commit()
+
+    monkeypatch.setattr(eb, "haarde_graenser", lambda: eb.Graenser(
+        max_dispatched=10, max_concurrent=5, max_attempts=3, max_seconds=60.0))
+
+    assert eb.reserver(run, key, "c1") is False
+    assert eb.tilstand(run, key)["dispatched"] == 0
+
+
+# ── 7. Hård grænse vs adaptiv justering ─────────────────────────────────
 
 
 def test_adaptiv_kan_saenke_men_ikke_haave():
@@ -185,7 +287,87 @@ def test_concurrency_og_samlet_budget_er_to_tal():
     assert g.med_adaptiv(max_concurrent=2).max_dispatched == 20
 
 
-# ── 6. Autonom-justeringen er genbrug, ikke en parallel mekanisme ────────
+# ── 8. Den afgørende integrationstest ────────────────────────────────────
+
+
+def test_afgoerende_otte_kald_boelge_tre_budget_fire():
+    """8 bestilte, bølgestørrelse 3, autoriseret budget 4.
+
+    Præcis 4 må dispatches. Alle 8 skal have en disposition. Ingen
+    budgetnulstilling mellem bølgerne.
+
+    Løkken er den samme som `visible_tool_exec` kører: læs resterende plads,
+    snit bølgen til min(concurrency, plads), reserver pr. kald, afregn pr.
+    kald, og giv de resterende en terminal `deferred` — ikke en ny bølge der
+    prøver igen i det uendelige.
+    """
+    run, key = _run(), "rk-1"
+    eb.aabn_runde(run, key, bestilt=8, adaptiv=4)
+
+    BOELGE = 3
+    kald = [f"rt-{i}" for i in range(8)]
+    koen = list(kald)
+    dispatchet: list[str] = []
+    disposition: dict[str, str] = {}
+    boelger = 0
+
+    while koen:
+        plads = eb.resterende(run, key)
+        cap = BOELGE if plads < 0 else min(BOELGE, plads)
+        if cap <= 0:
+            # Ingen plads tilbage: resten er terminalt udsat, ikke «prøv igen».
+            for c in koen:
+                disposition[c] = "deferred"
+            koen.clear()
+            break
+        boelge = koen[:cap]
+        koen = koen[cap:]
+        boelger += 1
+        for c in boelge:
+            if eb.reserver(run, key, c):
+                dispatchet.append(c)
+                eb.afregn(run, key, call_id=c, udfald="succeeded")
+                disposition[c] = "succeeded"
+            else:
+                disposition[c] = "deferred"
+
+    # 1. Præcis 4 dispatchet — ikke 8, ikke 3.
+    assert len(dispatchet) == 4, f"dispatchede {len(dispatchet)}: {dispatchet}"
+    # 2. Alle 8 har en disposition. Ingen kald forsvinder.
+    assert len(disposition) == 8
+    assert set(disposition) == set(kald)
+    # 3. Fordelingen: 4 kørte, 4 blev udsat.
+    assert sum(1 for v in disposition.values() if v == "succeeded") == 4
+    assert sum(1 for v in disposition.values() if v == "deferred") == 4
+    # 4. Bølgerne: 3 + 1, derefter stop. Ikke nulstillet imellem.
+    assert boelger == 2, f"forventede 2 bølger, fik {boelger}"
+    # 5. Ledgeren stemmer: forbrugt = 4, afregnet = 4, intet uafgjort.
+    st = eb.tilstand(run, key)
+    assert st["dispatched"] == 4
+    assert st["settled"] == 4
+    assert st["uafgjorte"] == 0
+    assert st["bestilt"] == 8
+
+
+def test_resterende_giver_minus_en_uden_loft():
+    """Uden et loft er svaret «ubegrænset», ikke nul."""
+    run, key = _run(), "rk-1"
+    eb.aabn_runde(run, key, bestilt=5)
+    assert eb.resterende(run, key) == -1
+
+
+def test_resterende_taeller_ned_og_stopper_paa_nul():
+    """Pladsen er loftet minus det allerede dispatchede."""
+    run, key = _run(), "rk-1"
+    eb.aabn_runde(run, key, bestilt=5, adaptiv=2)
+    assert eb.resterende(run, key) == 2
+    eb.reserver(run, key, "c1")
+    assert eb.resterende(run, key) == 1
+    eb.reserver(run, key, "c2")
+    assert eb.resterende(run, key) == 0
+
+
+# ── 9. Autonom-justeringen er genbrug, ikke en parallel mekanisme ────────
 
 
 def test_autonom_justering_laeser_den_eksisterende_mekanisme(monkeypatch):

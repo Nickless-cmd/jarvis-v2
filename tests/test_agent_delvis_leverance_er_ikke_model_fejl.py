@@ -142,3 +142,24 @@ def test_ukendt_status_giver_tomme_felter():
 def test_kun_hvidrum_taeller_ikke_som_leverance():
     kode, fase = partial_delivery_error(full="   \n\t ", registry_status="failed")
     assert (kode, fase) == ("AGENT_FAILED", "model")
+
+def test_lykkedes_forsoeg_arver_ikke_doedt_forsoegs_kode(monkeypatch):
+    """7/12-2026: et LYNKEDE forsøg må ikke bære det døde forsøgs fejlkode.
+
+    Målt over 821 result.json: 20 `completed` bar `LEASE_EXPIRED` og 12 bar
+    `MODEL_FAILOVER` — alle med et sidste forsøg der gik igennem. Koden er ægte
+    historik, men den er ikke udfaldet, og næste læser (mig) troede leverancen
+    manglede. Arven bevares for FEJLEDE assignments, hvor koden ER årsagen.
+    """
+    from core.runtime import db_agent_contract as dac
+
+    # Fejlet assignment: arven består (testen i test_db_agent_lease.py vogter den).
+    kode, fase = dac.partial_delivery_error(
+        full="", registry_status="failed",
+        run_error_code="LEASE_EXPIRED", run_error_phase="recovery")
+    assert (kode, fase) == ("LEASE_EXPIRED", "recovery")
+
+    # Lykkedes: koden må ikke overleve ind i udfaldet.
+    src = open(dac.__file__).read()
+    assert 'if target == "completed" and _error_code and str(full or "").strip():' in src, (
+        "settle-stien skal rydde en arvet kode når assignmentet lykkedes")

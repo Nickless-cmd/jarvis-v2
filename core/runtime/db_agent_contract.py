@@ -1350,6 +1350,23 @@ def settle_agent_status(*, agent_id: str, registry_status: str) -> dict[str, Any
             _error_code, _error_phase = _decl_kode, _decl_fase
     if _error_code in ("AGENT_DECLINED", "DELIVERY_NOT_SOLVED"):
         target = "declined"
+    # 7/12-2026: et LYNKEDE forsøg arver ikke det døde forsøgs kode.
+    #
+    # `_run_fejlkode` tager nyeste run MED en ikke-tom kode — også når et senere
+    # forsøg lykkedes. Målt over 821 result.json: 20 `completed` bar
+    # `LEASE_EXPIRED` og 12 bar `MODEL_FAILOVER`, alle med et sidste forsøg der
+    # gik igennem. Koden er ægte historik, men den er ikke udfaldet: assignmentet
+    # LYKKEDES. Derfor ryddes koden når target er `completed` og der findes en
+    # sluttekst — ellers står et vellykket arbejde med et falsk fejlmærke, og
+    # næste læser (mig) tror leverancen mangler.
+    #
+    # Kun for `completed`: et fejlet assignment beholder arven, som
+    # `tests/test_db_agent_lease.py` kræver — der ER koden den ægte årsag.
+    if target == "completed" and _error_code and str(full or "").strip():
+        logger.info(
+            "settle_agent_status: %s lykkedes i et senere forsøg — arvet kode %r "
+            "bevares som historik, ikke som udfald", a["assignment_id"], _error_code)
+        _error_code, _error_phase = "", ""
     owner = conn.execute("SELECT owner_user_id FROM agent_assignments WHERE assignment_id=?",
                          (a["assignment_id"],)).fetchone()["owner_user_id"]
     # Resultatfilen faerdiggoeres FOER den terminale DB-transaktion (§9).

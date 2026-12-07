@@ -317,7 +317,20 @@ def _glem_token_cache(profile: str = "") -> None:
         _token_cache.clear()
 
 
-def get_openai_bearer_token(*, profile: str, auto_reimport: bool = True) -> str:
+def get_openai_bearer_token(
+    *, profile: str, auto_reimport: bool = True, allow_refresh: bool = True
+) -> str:
+    """Hent et brugbart bearer-token.
+
+    ``allow_refresh=False`` er til READINESS-KONTROLLER. Målt 7/12-2026 via
+    stak-trace: en auth-scanning kaldte denne, og ved udløbet token lavede den
+    et HTTP-refresh mod ``auth.openai.com``. Den vej blev kaldt fra
+    prompt-samlingen (``_build_active_capabilities`` → ``cheap_lane_execution_truth``
+    → ``select_cheap_lane_target`` → ``auth_snapshot`` → ``provider_auth_ready``),
+    så assembly blev netværksafhængig og ikke-deterministisk — golden-testen
+    kunne ikke genskabes, og en tur kunne blokere på et netkald. En kontrol der
+    spørger «er der en nøgle?» må svare ud fra det der ligger lokalt.
+    """
     import time as _time
 
     _naa = _time.monotonic()
@@ -341,6 +354,14 @@ def get_openai_bearer_token(*, profile: str, auto_reimport: bool = True) -> str:
     expires_at_raw = str(credentials.get("expires_at") or "").strip()
     if access_token and not _is_expired(expires_at_raw):
         return access_token   # heller ikke: allerede en lokal opslagsvej
+    if not allow_refresh:
+        # En readiness-kontrol maa ikke lave netvaerks-I/O. Uden denne gren
+        # kaldte et udloebet token ``auth.openai.com`` midt i prompt-samlingen
+        # (maalt 7/12-2026 via stak-trace gennem provider_auth_ready).
+        raise RuntimeError(
+            "OpenAI access token er udloebet og allow_refresh=False - "
+            "en lokal readiness-kontrol maa ikke forny det over netvaerket"
+        )
     # Try refresh; on refresh_token_reused error, auto-reimport from Codex CLI
     try:
         refreshed = refresh_openai_access_token(profile=profile)

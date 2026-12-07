@@ -169,7 +169,14 @@ def provider_auth_ready(*, provider: str, auth_profile: str) -> bool:
         # Check that the auth profile exists and has usable credentials.
         from core.auth.openai_oauth import get_openai_bearer_token
         try:
-            token = get_openai_bearer_token(profile=profile, auto_reimport=False)
+            # allow_refresh=False: readiness er en LOKAL kontrol. Uden den
+            # lavede et udløbet token et HTTP-refresh her, og den vej blev
+            # kaldt fra prompt-samlingen (målt 7/12-2026 via stak-trace:
+            # _build_active_capabilities → cheap_lane_execution_truth →
+            # select_cheap_lane_target → auth_snapshot → provider_auth_ready).
+            token = get_openai_bearer_token(
+                profile=profile, auto_reimport=False, allow_refresh=False
+            )
             return bool(token)
         except Exception:
             return False

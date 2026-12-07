@@ -39,18 +39,18 @@ _GitHub Copilot session-token exchange._
 | function | `exchange_openai_callback_code` | `(*, profile)` | — | [src](../../../core/auth/openai_oauth.py#L234) |
 | function | `refresh_openai_access_token` | `(*, profile)` | — | [src](../../../core/auth/openai_oauth.py#L267) |
 | function | `_glem_token_cache` | `(profile=…)` | Ryd cachen — for én profil, eller alle naar profile er tom. | [src](../../../core/auth/openai_oauth.py#L312) |
-| function | `get_openai_bearer_token` | `(*, profile, auto_reimport=…)` | — | [src](../../../core/auth/openai_oauth.py#L320) |
-| function | `import_openai_codex_session` | `(*, profile)` | — | [src](../../../core/auth/openai_oauth.py#L368) |
-| function | `_post_openai_token_request` | `(*, token_url, payload)` | — | [src](../../../core/auth/openai_oauth.py#L408) |
-| function | `_jwt_claim` | `(token, key)` | — | [src](../../../core/auth/openai_oauth.py#L429) |
-| function | `_jwt_expiry_iso` | `(token)` | — | [src](../../../core/auth/openai_oauth.py#L434) |
-| function | `_decode_jwt_payload` | `(token)` | — | [src](../../../core/auth/openai_oauth.py#L442) |
-| function | `_store_openai_token_response` | `(*, profile, credentials, token_data)` | — | [src](../../../core/auth/openai_oauth.py#L458) |
-| function | `_generate_code_verifier` | `()` | — | [src](../../../core/auth/openai_oauth.py#L494) |
-| function | `_pkce_code_challenge` | `(verifier)` | — | [src](../../../core/auth/openai_oauth.py#L498) |
-| function | `_is_expired` | `(expires_at_raw)` | — | [src](../../../core/auth/openai_oauth.py#L503) |
-| function | `execute_codex_responses` | `(*, message, model=…, profile=…, instructions=…, timeout=…)` | Execute a prompt via the Codex Responses API (chatgpt.com). | [src](../../../core/auth/openai_oauth.py#L529) |
-| function | `codex_responses_health_check` | `(*, profile=…)` | Quick health check: verify Codex Responses API is reachable with valid auth. | [src](../../../core/auth/openai_oauth.py#L634) |
+| function | `get_openai_bearer_token` | `(*, profile, auto_reimport=…, allow_refresh=…)` | Hent et brugbart bearer-token. | [src](../../../core/auth/openai_oauth.py#L320) |
+| function | `import_openai_codex_session` | `(*, profile)` | — | [src](../../../core/auth/openai_oauth.py#L389) |
+| function | `_post_openai_token_request` | `(*, token_url, payload)` | — | [src](../../../core/auth/openai_oauth.py#L429) |
+| function | `_jwt_claim` | `(token, key)` | — | [src](../../../core/auth/openai_oauth.py#L450) |
+| function | `_jwt_expiry_iso` | `(token)` | — | [src](../../../core/auth/openai_oauth.py#L455) |
+| function | `_decode_jwt_payload` | `(token)` | — | [src](../../../core/auth/openai_oauth.py#L463) |
+| function | `_store_openai_token_response` | `(*, profile, credentials, token_data)` | — | [src](../../../core/auth/openai_oauth.py#L479) |
+| function | `_generate_code_verifier` | `()` | — | [src](../../../core/auth/openai_oauth.py#L515) |
+| function | `_pkce_code_challenge` | `(verifier)` | — | [src](../../../core/auth/openai_oauth.py#L519) |
+| function | `_is_expired` | `(expires_at_raw)` | — | [src](../../../core/auth/openai_oauth.py#L524) |
+| function | `execute_codex_responses` | `(*, message, model=…, profile=…, instructions=…, timeout=…)` | Execute a prompt via the Codex Responses API (chatgpt.com). | [src](../../../core/auth/openai_oauth.py#L550) |
+| function | `codex_responses_health_check` | `(*, profile=…)` | Quick health check: verify Codex Responses API is reachable with valid auth. | [src](../../../core/auth/openai_oauth.py#L655) |
 
 ## `core/auth/profiles.py`
 

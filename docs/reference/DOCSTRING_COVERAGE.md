@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 11354/20586 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 11355/20586 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -15,7 +15,7 @@ Generated from source. 11354/20586 functions/methods documented (55%). The list 
 | `apps.jarvis-desk.src.harness` | 0 | 0 | 0% |
 | `apps.nexus_sandbox` | 5 | 6 | 83% |
 | `apps.voice_agent` | 4 | 22 | 18% |
-| `core.auth` | 7 | 52 | 13% |
+| `core.auth` | 8 | 52 | 15% |
 | `core.browser` | 14 | 28 | 50% |
 | `core.channels` | 0 | 0 | 0% |
 | `core.cli` | 0 | 72 | 0% |
@@ -46,7 +46,7 @@ Generated from source. 11354/20586 functions/methods documented (55%). The list 
 | `scripts.diagnostics` | 1 | 7 | 14% |
 | `scripts.pipelines` | 64 | 83 | 77% |
 
-## Undocumented public functions (2816)
+## Undocumented public functions (2815)
 
 - `apps/api/jarvis_api/app.py` :: `create_app` (L239)
 - `apps/api/jarvis_api/mcp_server.py` :: `CapabilityGate.on_call_tool` (L1130)
@@ -243,10 +243,9 @@ Generated from source. 11354/20586 functions/methods documented (55%). The list 
 - `core/auth/copilot_session.py` :: `invalidate_session_cache` (L142)
 - `core/auth/openai_oauth.py` :: `build_openai_launch_intent` (L147)
 - `core/auth/openai_oauth.py` :: `exchange_openai_callback_code` (L234)
-- `core/auth/openai_oauth.py` :: `get_openai_bearer_token` (L320)
 - `core/auth/openai_oauth.py` :: `get_openai_callback_url` (L142)
 - `core/auth/openai_oauth.py` :: `get_openai_oauth_truth` (L40)
-- `core/auth/openai_oauth.py` :: `import_openai_codex_session` (L368)
+- `core/auth/openai_oauth.py` :: `import_openai_codex_session` (L389)
 - `core/auth/openai_oauth.py` :: `load_openai_oauth_config` (L84)
 - `core/auth/openai_oauth.py` :: `refresh_openai_access_token` (L267)
 - `core/auth/openai_oauth.py` :: `save_openai_callback` (L202)
@@ -917,10 +916,10 @@ Generated from source. 11354/20586 functions/methods documented (55%). The list 
 - `core/services/attachment_topology_signal_tracking.py` :: `build_runtime_attachment_topology_signal_surface` (L85)
 - `core/services/attachment_topology_signal_tracking.py` :: `refresh_runtime_attachment_topology_signal_statuses` (L81)
 - `core/services/attachment_topology_signal_tracking.py` :: `track_runtime_attachment_topology_signals_for_visible_turn` (L44)
-- `core/services/attention_budget.py` :: `AttentionTrace.included_sections` (L224)
-- `core/services/attention_budget.py` :: `AttentionTrace.omitted_sections` (L228)
-- `core/services/attention_budget.py` :: `AttentionTrace.summary` (L235)
-- `core/services/attention_budget.py` :: `AttentionTrace.trimmed_sections` (L232)
+- `core/services/attention_budget.py` :: `AttentionTrace.included_sections` (L233)
+- `core/services/attention_budget.py` :: `AttentionTrace.omitted_sections` (L237)
+- `core/services/attention_budget.py` :: `AttentionTrace.summary` (L244)
+- `core/services/attention_budget.py` :: `AttentionTrace.trimmed_sections` (L241)
 - `core/services/attention_contour.py` :: `build_attention_contour_surface` (L123)
 - `core/services/attention_contour.py` :: `describe_attention` (L115)
 - `core/services/attention_contour.py` :: `format_attention_for_prompt` (L119)
@@ -1088,7 +1087,7 @@ Generated from source. 11354/20586 functions/methods documented (55%). The list 
 - `core/services/cheap_lane_trace_context.py` :: `CheapLaneTraceContext.create` (L18)
 - `core/services/cheap_lane_trace_context.py` :: `CheapLaneTraceContext.next_fallback` (L37)
 - `core/services/cheap_lane_trace_context.py` :: `candidate_slot_id` (L46)
-- `core/services/cheap_provider_runtime_adapters.py` :: `list_provider_models` (L195)
+- `core/services/cheap_provider_runtime_adapters.py` :: `list_provider_models` (L202)
 - `core/services/cheap_provider_runtime_adapters.py` :: `provider_auth_ready` (L142)
 - `core/services/cheap_provider_runtime_adapters.py` :: `provider_runtime_defaults` (L109)
 - `core/services/cheap_provider_runtime_adapters.py` :: `supported_cheap_providers` (L99)

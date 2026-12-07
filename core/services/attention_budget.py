@@ -95,6 +95,10 @@ BUDGET_VISIBLE_FULL = AttentionBudget(
     # 4400 → 5000 (2/11-2026): de skærpede memory-værn tilføjede ca. 400
     # tegn til chat_tone. Mode + capability_truth kommer før/ved siden af tonen;
     # uden samlet headroom blev den sidste regel stadig kappet trods højere loft.
+    # 5000 (7/12-2026): loftet blev IKKE hævet. Målt: en hævning til 7200
+    # slap en ekstra sektion ind i CODE MODE, som er frossen (golden-testen
+    # fejlede på sektionslisten). I stedet fik `chat_tone` prioritet 0, så
+    # den ikke længere klippes af sektioner der behandles efter den.
     total_char_target=5000,
     cognitive_frame=SectionBudget(max_chars=500, max_items=4, must_include=True, priority=2),
     private_brain=SectionBudget(max_chars=0, max_items=0, must_include=False, priority=9),
@@ -118,10 +122,15 @@ BUDGET_VISIBLE_FULL = AttentionBudget(
     # Se noten i visible_compact: must_include, prioritet 0, rigelig plads.
     mode_orientation=SectionBudget(max_chars=900, max_items=10, must_include=True, priority=0),
     # Se noten i visible_compact: kun chat mode har indhold her.
-    # 1400 → 2400 → 2700; 3200 (2/11-2026) giver plads til de skærpede
-    # relevans-, sandheds- og følsomhedsværn. Et loft under hele sektionen lover
-    # mere end kroppen holder — værre end ingen sektion.
-    chat_tone=SectionBudget(max_chars=3200, max_items=20, must_include=False, priority=1),
+    # 3200 (2/11-2026) giver plads til de skærpede relevans-, sandheds- og
+    # følsomhedsværn. Et loft under hele sektionen lover mere end kroppen
+    # holder — værre end ingen sektion.
+    # priority 1 → 0 (7/12-2026). MÅLT: tonen nåede prompten som 1385 af
+    # 3124 tegn, fordi `remaining` var spist da den blev behandlet, og den
+    # sidste regel («Brugerens aktuelle besked overtrumfer gemte antagelser»)
+    # forsvandt — et memory-værn, ikke kosmetik. Prioritet 0 behandler den
+    # sammen med orienteringen, før de øvrige sektioner tager pladsen.
+    chat_tone=SectionBudget(max_chars=3200, max_items=20, must_include=False, priority=0),
 )
 
 BUDGET_HEARTBEAT = AttentionBudget(

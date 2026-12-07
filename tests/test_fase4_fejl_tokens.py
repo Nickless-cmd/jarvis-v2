@@ -352,3 +352,82 @@ def test_et_kast_sletter_ikke_forbrug_fra_tidligere_kald(isolated_runtime, monke
     brug = db.persisted_usage("run-kast-efter")
     assert brug["input_tokens"] == 4000 and brug["output_tokens"] == 120, (
         f"kastet i runde 2 slettede forbruget fra runde 1: {brug}")
+
+
+# ── 5. WORKER-STIEN: den vej der FAKTISK koerer i dag ─────────────────────────
+
+def test_brokerens_modelkald_persisterer_forbruget(isolated_runtime, monkeypatch):
+    """Maalt i drift 7/12-2026: worker-stien rørte aldrig ``self._io``.
+
+    ``_Broker.__init__`` bygger en ``_InProcessLoopIO``, men ``_model`` kaldte
+    ``call_agent_model`` direkte. To runs efter genstarten bogfoerte 12.481/444 og
+    19.817/430 tokens UDEN én USAGE-PERSIST-linje — forbruget blev altså skrevet af
+    en ANDEN vej end den jeg havde rettet. Uden denne test kan den fejl gentages
+    uden at nogen ser det: raekken ser rigtig ud, men vejen der bar den er ikke
+    den der blev rettet.
+    """
+    import core.runtime.db_agent_runtime as db
+    import core.services.agent_model_router as router
+    from core.services.agent_worker_runner import _Broker
+
+    aid = _agent(db, aid="a-broker")
+    db.create_agent_run(run_id="run-broker", agent_id=aid, status="running")
+
+    monkeypatch.setattr(router, "call_agent_model", lambda **kw: {
+        "text": "svar", "input_tokens": 12846, "output_tokens": 199,
+        "cost_usd": 0.0, "tool_calls": []})
+
+    b = _Broker(agent={"agent_id": aid}, run_id="run-broker", prompt="p",
+                tools_payload=[], provider="p", model="m", max_tool_calls=4)
+    b._model({"messages": [{"role": "user", "content": "hej"}], "tools_mode": "none"})
+
+    brug = db.persisted_usage("run-broker")
+    assert brug["input_tokens"] == 12846 and brug["output_tokens"] == 199, (
+        "brokerens modelkald persisterede ikke sit forbrug — worker-stien er den "
+        f"vej der koerer i dag, saa budgettet er blind der (fik {brug})")
+
+
+def test_brokerens_tekstkald_persisterer_forbruget(isolated_runtime, monkeypatch):
+    """Tekst-grenen i worker-stien gaar ogsaa gennem brokeren, ikke gennem ``_io.model``."""
+    import core.runtime.db_agent_runtime as db
+    import core.services.agent_model_router as router
+    from core.services.agent_worker_runner import _Broker
+
+    aid = _agent(db, aid="a-broker-tekst")
+    db.create_agent_run(run_id="run-broker-tekst", agent_id=aid, status="running")
+
+    monkeypatch.setattr(router, "call_agent_model", lambda **kw: {
+        "text": "svar", "input_tokens": 5000, "output_tokens": 80, "cost_usd": 0.0})
+
+    b = _Broker(agent={"agent_id": aid}, run_id="run-broker-tekst", prompt="p",
+                tools_payload=[], provider="p", model="m", max_tool_calls=4)
+    b._model_text({"requires_tools": False})
+
+    brug = db.persisted_usage("run-broker-tekst")
+    assert brug["input_tokens"] == 5000 and brug["output_tokens"] == 80, (
+        f"brokerens tekstkald persisterede ikke sit forbrug (fik {brug})")
+
+
+def test_brokerens_kald_logger_USAGE_PERSIST(isolated_runtime, monkeypatch, caplog):
+    """Den linje der gjorde maalingen mulig — den skal fyre i den vej der koerer."""
+    import logging as _logging
+
+    import core.runtime.db_agent_runtime as db
+    import core.services.agent_model_router as router
+    from core.services.agent_worker_runner import _Broker
+
+    aid = _agent(db, aid="a-broker-log")
+    db.create_agent_run(run_id="run-broker-log", agent_id=aid, status="running")
+
+    monkeypatch.setattr(router, "call_agent_model", lambda **kw: {
+        "text": "s", "input_tokens": 700, "output_tokens": 30, "cost_usd": 0.0})
+
+    b = _Broker(agent={"agent_id": aid}, run_id="run-broker-log", prompt="p",
+                tools_payload=[], provider="p", model="m", max_tool_calls=4)
+    with caplog.at_level(_logging.INFO):
+        b._model({"messages": [{"role": "user", "content": "hej"}], "tools_mode": "none"})
+
+    linjer = [r.getMessage() for r in caplog.records if "USAGE-PERSIST" in r.getMessage()]
+    assert linjer, "brokerens modelkald skrev ingen USAGE-PERSIST — vejen kan ikke isoleres i drift"
+    assert "run-broker-log" in linjer[0] and "700/30" in linjer[0], (
+        f"USAGE-PERSIST baerer ikke run_id og tallene: {linjer[0]!r}")

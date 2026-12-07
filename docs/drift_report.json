@@ -1,6 +1,12 @@
 {
-  "generated_at": "2026-12-07T13:40:00.284867+00:00",
-  "hard": [],
+  "generated_at": "2026-12-07T17:59:24.718303+00:00",
+  "hard": [
+    {
+      "generator": "api_docs_gen",
+      "kind": "stale",
+      "path": "docs/reference/api/core.services.02.md"
+    }
+  ],
   "soft": [
     {
       "kind": "requirement_missing",
@@ -208,7 +214,7 @@
     }
   ],
   "counts": {
-    "hard": 0,
+    "hard": 1,
     "soft": 51
   }
 }

@@ -183,7 +183,15 @@ class _Broker:
                 messages=messages, tools=tools, lane="agent", run_id=self._io.run_id)
         finally:
             self._adopt_live_run()
-        return _safe(res)
+        out = _safe(res)
+        # H4 (7/12-2026, maalt i drift): worker-stien kaldte ``call_agent_model`` DIREKTE og
+        # rørte aldrig ``self._io``. ``_persist_usage`` fyrede derfor kun i den in-process-gren
+        # der ikke koerer i dag — to runs efter genstarten bogfoerte 12.481/444 og 19.817/430
+        # tokens UDEN én USAGE-PERSIST-linje i journalen. Brokerens ``_io`` ER den samme klasse;
+        # den skal blot kaldes her, saa forbruget skrives hvor det opstaar — ogsaa naar workeren
+        # doer midt i runden og fejl-stien staar tilbage uden et resultat.
+        self._io._persist_usage(out)
+        return out
 
     def _adopt_live_run(self) -> None:
         """G: et failover har afloest runnet - bogfoering og logs foelger det nye forsoeg."""
@@ -201,6 +209,9 @@ class _Broker:
         finally:
             self._adopt_live_run()
         self.last_text_result = _safe(res)
+        # Samme grund som ``_model``: tekst-grenen i worker-stien gaar gennem brokeren, ikke
+        # gennem ``_InProcessLoopIO.model``, saa forbruget skal skrives her for at blive bogfoert.
+        self._io._persist_usage(self.last_text_result)
         return self.last_text_result
 
     def _tool(self, msg: dict[str, Any]) -> str:

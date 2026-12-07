@@ -196,6 +196,18 @@ def _claude_token_sources() -> list[tuple[str, str]]:
     den står; det er ``_DEAD_TOKENS`` der afgør, ikke placeringen.
     """
     sources: list[tuple[str, str]] = []
+    # (7/12-2026) Den levende host-session først: den er den eneste kilde der
+    # roterer med sessionen, og den koster intet at læse. Målt: kæden kendte
+    # den ikke, så en kørende Claude-session blev aldrig spurgt, mens en
+    # udløbet filkopi blev erklæret død.
+    try:
+        from core.tools.claude_dispatch.host_oauth import find_host_oauth_token
+
+        host_token = find_host_oauth_token()
+        if host_token:
+            sources.append((host_token, "host_session"))
+    except (ImportError, OSError):  # host_oauth er valgfri — fil- og env-kilder bærer kæden uden den
+        host_token = ""
     credential, _note = _claude_credentials_token()
     if credential:
         sources.append((credential, "credentials_file"))
@@ -266,11 +278,62 @@ def _claude_credentials_token() -> tuple[str, str]:
         return "", f"{path} havde intet accessToken"
     expires_ms = float(oauth.get("expiresAt") or 0.0)
     if expires_ms and expires_ms / 1000.0 <= time.time():
+        # (7/12-2026) Et udløbet accessToken er ikke en død kilde når filen
+        # bærer en ``refreshToken``: ``claude`` fornyer den selv ved næste
+        # kald. Målt: preflighten erklærede ruten død og blokerede den, mens
+        # `claude -p` svarede OK, skrev et nyt accessToken i samme fil og
+        # gav HTTP 200 fra API'et. At kaste en fornyelig kilde væk er dyrere
+        # end at lade dens ejer forny den.
+        #
+        # Uden en refreshToken findes der ingen fornyelsesvej, og så ER
+        # udløbet en død kilde — vi må ikke starte et subprocess-kald for at
+        # opdage det.
+        if str(oauth.get("refreshToken") or "").strip():
+            fornyet, note = _forny_claude_credentials(path)
+            if fornyet:
+                return fornyet, "credentials_file (fornyet)"
+            return "", (
+                f"Claude-tokenet i {path} er udløbet "
+                f"({_epoch_iso(expires_ms / 1000.0)}) og kunne ikke fornyes: {note}"
+            )
         return "", (
             f"Claude-tokenet i {path} er udløbet "
-            f"({_epoch_iso(expires_ms / 1000.0)}) — log ind med `claude` igen"
+            f"({_epoch_iso(expires_ms / 1000.0)}) og har ingen refresh-token "
+            "— log ind med `claude` igen"
         )
     return value, "credentials_file"
+
+
+def _forny_claude_credentials(path: Path) -> tuple[str, str]:
+    """Forny et udløbet accessToken gennem den kilde der ejer rotationen.
+
+    ``refreshToken`` er en del af samme fil, og ``claude`` fornyer selv ved
+    næste autentificerede kald. Vi kalder den derfor med den billigst mulige
+    prompt og læser filen igen — i stedet for at erklære ruten død og bede
+    brugeren logge ind på ny.
+
+    Returnerer ``(token, "")`` ved succes og ``("", grund)`` ellers. Grunden
+    skal kunne læses af en menneske uden at nogen gætter på hvad der gik galt.
+    """
+    import subprocess
+
+    try:
+        proc = subprocess.run(
+            ["claude", "-p", "ok"],
+            capture_output=True, text=True, timeout=90,
+        )
+    except (OSError, subprocess.SubprocessError) as exc:  # claude utilgængelig eller timede ud — grunden bæres videre i returværdien
+        return "", f"kunne ikke kalde claude ({type(exc).__name__}): {exc}"
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as exc:  # filen kan være væk eller ikke-JSON — begge er «ingen fornyelse», ikke en krasch
+        return "", f"kunne ikke genlæse credentials efter fornyelse: {exc}"
+    oauth = data.get("claudeAiOauth") if isinstance(data, dict) else None
+    nyt = str((oauth or {}).get("accessToken") or "").strip()
+    ny_expires_ms = float((oauth or {}).get("expiresAt") or 0.0)
+    if nyt and (not ny_expires_ms or ny_expires_ms / 1000.0 > time.time()):
+        return nyt, ""
+    return "", f"claude svarede exit {proc.returncode} uden at forny tokenet"
 
 
 def _probe_claude_usage(token: str) -> tuple[str, str, dict[str, Any] | None]:

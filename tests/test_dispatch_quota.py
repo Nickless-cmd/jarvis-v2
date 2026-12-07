@@ -47,6 +47,15 @@ def _clean(monkeypatch, tmp_path):
     # hvilken maskine suiten koerer paa. Maalt 4/11-2026.
     monkeypatch.setattr(dispatch_quota, "_CLAUDE_CREDENTIALS_FILE",
                         str(tmp_path / "ingen-credentials.json"))
+    # (7/12-2026) Samme isolation for den LEVENDE host-session: den findes i
+    # containeren når en Claude-session kører, og uden denne linje ville
+    # testene måle maskinens tilstand i stedet for deres egen opsætning.
+    # Kæden spørger den først, så uden isoleringen vinder den over alle
+    # fil- og miljøkilder testene stiller op.
+    monkeypatch.setattr(
+        "core.tools.claude_dispatch.host_oauth.find_host_oauth_token",
+        lambda: None,
+    )
     yield
     dispatch_quota.reset_cache()
 

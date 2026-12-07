@@ -97,6 +97,35 @@ class TestVentTilIdle:
         assert grund == ""
         assert kaldt["n"] >= 2, "den ventede ikke paa den anden koersel"
 
+    def test_en_ny_tur_i_margin_vinduet_udsætter_genstarten(self, monkeypatch):
+        """MAALT 7/12-2026 — marginen var selv blevet et hul.
+
+        Tjekket faldt ~11:16:10, Bjoerns besked landede 11:16:13, og
+        genstarten 11:16:18 rev turen med (`error = api-nedlukning` efter
+        5,4 s). Den gamle kode sov marginen og returnerede «sikkert» uden at
+        se efter om nogen var kommet til i mellemtiden.
+        """
+        _stram(monkeypatch, max_wait=5.0)
+        # 1. kald: alt doedt → soev marginen. 2. kald (EFTER marginen): en ny
+        # tur lever → vi maa ikke genstarte. 3. kald: den er vaek igen.
+        svar = ["", "visible-ny", ""]
+        kaldt = {"n": 0}
+
+        def fake(rid: str) -> str:
+            kaldt["n"] += 1
+            return svar.pop(0) if svar else ""
+
+        monkeypatch.setattr(dr, "_run_is_alive", lambda rid: False)
+        monkeypatch.setattr(dr, "_andre_lever", fake)
+
+        _waited, grund = dr.wait_for_idle("visible-min", margin_s=0.0)
+
+        assert grund == ""
+        assert kaldt["n"] >= 3, (
+            "der blev ikke tjekket igen efter marginen — en tur der starter i "
+            "vinduet ville blive draebt af genstarten"
+        )
+
     def test_alt_doedt_gaar_igennem(self, monkeypatch):
         _stram(monkeypatch)
         monkeypatch.setattr(dr, "_run_is_alive", lambda rid: False)

@@ -139,6 +139,13 @@ def wait_for_idle(run_id: str, *, margin_s: float = DEFAULT_MARGIN_S) -> tuple[f
             # outcome-raekken i visible_runs er maalt til 1-15 s. 5 s oveni
             # doeds-tidspunktet er nok.
             time.sleep(max(0.0, float(margin_s)))
+            # Efter marginen: en NY tur kan vaere startet i vinduet. Maalt
+            # 7/12-2026: tjekket faldt ~11:16:10, Bjoerns besked landede
+            # 11:16:13, genstarten 11:16:18 — og rev turen med. Marginen var
+            # selv blevet hullet. Vi tjekker derfor IGEN og gaar tilbage i
+            # loopet hvis nogen er kommet til.
+            if _run_is_alive(run_id) or _andre_lever(run_id) != "":
+                continue
             return time.monotonic() - start, ""
         time.sleep(POLL_INTERVAL_S)
 

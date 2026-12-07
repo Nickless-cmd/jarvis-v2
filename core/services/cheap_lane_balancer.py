@@ -943,15 +943,26 @@ def call_balanced(
             if not cost_recorded:
                 try:
                     from core.costing.ledger import record_cost
-                    record_cost(
-                        lane="cheap-balanced", provider=slot.provider, model=slot.model,
-                        input_tokens=int(result.get("input_tokens") or 0),
-                        output_tokens=int(result.get("output_tokens") or 0),
-                        cost_usd=float(result.get("cost_usd") or 0.0),
-                        cache_hit_tokens=int(result.get("cache_hit_tokens") or result.get("prompt_cache_hit_tokens") or 0),
-                        cache_miss_tokens=int(result.get("cache_miss_tokens") or result.get("prompt_cache_miss_tokens") or 0),
-                        reasoning_tokens=int(result.get("reasoning_tokens") or 0),
-                    )
+                    from core.services.inference_identity import attempt as _ident_attempt
+                    # Balanceren har sit EGET record_cost-kald og går derfor uden om
+                    # execute_cheap_lane_via_pool, som er den indgang der sætter
+                    # identiteten. Målt 7/12-2026 efter genstarten: 5
+                    # cheap-balanced-rækker uden attempt_id, mens ollama-fladen
+                    # havde identitet på alle tre rækker. daemon_name er allerede
+                    # producentens navn her i funktionen — intet nyt opfindes.
+                    with _ident_attempt(
+                        producer=daemon_name or "cheap_balancer",
+                        purpose="cheap_balanced",
+                    ):
+                        record_cost(
+                            lane="cheap-balanced", provider=slot.provider, model=slot.model,
+                            input_tokens=int(result.get("input_tokens") or 0),
+                            output_tokens=int(result.get("output_tokens") or 0),
+                            cost_usd=float(result.get("cost_usd") or 0.0),
+                            cache_hit_tokens=int(result.get("cache_hit_tokens") or result.get("prompt_cache_hit_tokens") or 0),
+                            cache_miss_tokens=int(result.get("cache_miss_tokens") or result.get("prompt_cache_miss_tokens") or 0),
+                            reasoning_tokens=int(result.get("reasoning_tokens") or 0),
+                        )
                     cost_recorded = True
                 except Exception:
                     pass

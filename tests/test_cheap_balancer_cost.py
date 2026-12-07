@@ -58,3 +58,55 @@ def test_call_balanced_survives_record_cost_error(clb, monkeypatch):
     # cost-logging må ALDRIG vælte et daemon-kald
     res = clb.call_balanced(prompt="q", daemon_name="t")
     assert res["status"] == "ok"
+
+
+def test_balancerens_record_cost_sker_inden_for_identiteten(clb, monkeypatch):
+    """Balanceren har sit EGET record_cost og går uden om execute_cheap_lane_via_pool.
+
+    Målt 7/12-2026 efter genstarten: 5 ``cheap-balanced``-rækker havde tom
+    ``attempt_id``, mens ollama-fladen havde identitet på alle tre rækker.
+    Testen fanger identiteten INDE i record_cost-kaldet — ikke bagefter, hvor
+    ContextVar'en for længst er nulstillet.
+    """
+    from core.services.inference_identity import current_identity
+
+    monkeypatch.setattr(clb, "build_slot_pool", lambda: [_slot("deepseek", "deepseek-v4-flash")])
+    monkeypatch.setattr(clb, "_call_provider_chat", lambda **kw: {
+        "text": "ok", "input_tokens": 10, "output_tokens": 5,
+    })
+
+    fanget: dict[str, str] = {}
+    import core.costing.ledger as ledger
+
+    def _fang(**kw: object) -> None:
+        fanget.update(current_identity())
+
+    monkeypatch.setattr(ledger, "record_cost", _fang)
+
+    res = clb.call_balanced(prompt="q", daemon_name="test_daemon")
+
+    assert res["status"] == "ok"
+    assert fanget.get("producer") == "test_daemon", fanget
+    assert fanget.get("purpose") == "cheap_balanced", fanget
+    assert fanget.get("attempt_id", "").startswith("att-"), fanget
+
+
+def test_balanceren_uden_daemon_navn_faar_en_aerlig_producent(clb, monkeypatch):
+    """Intet kunstigt run_id — men producenten må ikke være tom, når vi ved hvem der kaldte."""
+    from core.services.inference_identity import current_identity
+
+    monkeypatch.setattr(clb, "build_slot_pool", lambda: [_slot("deepseek", "deepseek-v4-flash")])
+    monkeypatch.setattr(clb, "_call_provider_chat", lambda **kw: {"text": "ok", "output_tokens": 1})
+
+    fanget: dict[str, str] = {}
+    import core.costing.ledger as ledger
+
+    def _fang(**kw: object) -> None:
+        fanget.update(current_identity())
+
+    monkeypatch.setattr(ledger, "record_cost", _fang)
+
+    clb.call_balanced(prompt="q")
+
+    assert fanget.get("producer") == "cheap_balancer", fanget
+    assert fanget.get("attempt_id", "").startswith("att-"), fanget

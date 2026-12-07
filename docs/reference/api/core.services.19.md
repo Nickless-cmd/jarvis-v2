@@ -608,7 +608,8 @@ _Central-governed EARNED model-trust (harness refactor Part 1 foundation)._
 | function | `record_run_outcome` | `(model, *, degenerated)` | Record one run's outcome. Clean -> +1 streak (promote at threshold); degeneration -> reset | [src](../../../core/services/model_trust.py#L43) |
 | function | `set_pin` | `(model, pin)` | Owner override: 'weak' | 'strong' | 'auto' (default). Self-safe. | [src](../../../core/services/model_trust.py#L75) |
 | function | `model_strength` | `(model)` | 'strong' | 'weak'. Pin wins; else earned strength. FAILS OPEN to 'weak'. | [src](../../../core/services/model_trust.py#L91) |
-| function | `build_model_trust_surface` | `()` | Central-CLI view: per-model trust state. Self-safe. | [src](../../../core/services/model_trust.py#L105) |
+| function | `earned_strength` | `(model)` | 'strong' | 'weak' — KUN optjent evidens; en ejer-pin ignoreres. | [src](../../../core/services/model_trust.py#L105) |
+| function | `build_model_trust_surface` | `()` | Central-CLI view: per-model trust state. Self-safe. | [src](../../../core/services/model_trust.py#L122) |
 
 ## `core/services/modulator_witness.py`
 _Witness surface for hidden behavior modulators._

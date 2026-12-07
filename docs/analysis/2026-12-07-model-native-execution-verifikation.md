@@ -19,7 +19,7 @@ Og der er **ét fund der vender en anbefaling**: Jarvis har allerede DSH's spill
 
 | ID | Spec'ens påstand | Målt i koden | Status |
 |---|---|---|---|
-| J02 | cap = 5 pr. tur | `visible_runs.py:6893` — `_MAX_CAPABILITIES_PER_TURN = 5` | ✅ existing |
+| J02 | cap = 5 pr. tur | `visible_runs.py:6893` — `_MAX_CAPABILITIES_PER_TURN = 5`. **Live:** `simple_tool_executor.py:488` (`_execute_simple_tool_calls`) og `:618` (`_execute_local_tool_calls`) slicer `tool_calls[:5]` **før** eksekvering; begge nås via `visible_tool_exec.py:400` på den delte visible-vej for ALLE providers. Kald 6+ eksekveres ikke i runden. `_native_tool_calls_to_capabilities()` (Ollama-legacy) er til gengæld død — nul kaldesteder. | ✅ existing, **aktiv grænse** |
 | J02 | all-or-nothing parallel-allowlist | `core/services/tool_concurrency.py` docstring: *«a round parallelizes only if EVERY call is a known read-only…»*; `_MAX_CONCURRENCY = 6` | ✅ existing (men se §2) |
 | J09 | 128 runs i binding-store | `core/services/tool_result_binding_store.py:14` — `_MAX_RUNS = 128`, `registrer`/`hent` | ✅ existing |
 | J09 | `_bind_refs` | `core/tools/jarvis_ui_guard.py:344`, kaldt på `:817` | ✅ existing |

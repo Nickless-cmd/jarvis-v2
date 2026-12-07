@@ -46,6 +46,7 @@ _CLEAR_PREFIX = "[tool-resultat ryddet"
 _COMPRESS_PREFIX = "[tool-resultat forkortet"
 
 _MODE_ENV = "JARVIS_TOOL_RESULT_AGING_MODE"
+_ALLOW_ENV = "JARVIS_TOOL_AGING_ALLOW"
 _VALID_MODES = ("off", "shadow", "active")
 
 # Safety-valve: aging only fires when a run's full (non-aged) tool-content
@@ -131,6 +132,43 @@ def tool_result_aging_mode() -> str:
         return "shadow"
 
 
+def tool_aging_allowed(model: str) -> bool:
+    """Har DENNE model tilladelse til at aelde tool-resultater? Egen switch.
+
+    7/12-2026: gaten laante tidligere ``model_strength()`` — saa en trust-pin
+    aabnede tavst for aging, og den samme noegle styrede ogsaa
+    output-disciplin og self-surprise. Aging har nu sin EGEN tilladelse, saa
+    den kan maales kontrolleret uden at beroere de to andre.
+
+    Prioritet: env ``JARVIS_TOOL_AGING_ALLOW`` (1/all/kommasepareret liste) ->
+    config ``tool_aging_allow_models`` (liste) -> legacy: strong via
+    model_trust. Self-safe."""
+    env = os.environ.get(_ALLOW_ENV)
+    if env is not None:
+        v = env.strip().lower()
+        if v in ("1", "true", "all", "*"):
+            return True
+        if v in ("0", "false", "none", ""):
+            return False
+        names = {x.strip() for x in v.split(",") if x.strip()}
+        return str(model or "").strip().lower() in names
+    try:
+        from core.runtime.settings import load_settings
+        raw = load_settings().extra.get("tool_aging_allow_models")
+        if isinstance(raw, str):
+            raw = [x.strip() for x in raw.split(",") if x.strip()]
+        if isinstance(raw, (list, tuple)):
+            return str(model or "").strip().lower() in {
+                str(x).strip().lower() for x in raw}
+    except Exception:  # config kan mangle — fald til legacy-gaten
+        pass
+    try:
+        from core.services.model_trust import model_strength
+        return model_strength(model) == "strong"
+    except Exception:  # ingen model-trust tilgaengelig — "nej" er det sikre svar
+        return False
+
+
 def _recovery_hint(recovery_key: str, path: Path) -> str:
     return f"original: {path} (nøgle: {recovery_key})"
 
@@ -154,7 +192,8 @@ def age_tool_results(
     *,
     keep_full: int = 5,
     mode: str,
-    strength: str,
+    strength: str = "",
+    allowed: bool | None = None,
     round_index: int,
     compress_fn: Callable[[str], str] | None = None,
     trigger_tokens: int = 0,
@@ -170,7 +209,11 @@ def age_tool_results(
     try:
         if mode == "off":
             return exchanges, metrics
-        if strength != "strong" or round_index < _AGING_MIN_ROUND:
+        # 7/12-2026: `allowed` er den primaere gate. Er den None (aeldre kald og
+        # tests), bruges `strength == 'strong'` som foer — saa adfaerden er
+        # uaendret for dem der ikke sender den nye parameter.
+        _allowed = (strength == "strong") if allowed is None else bool(allowed)
+        if not _allowed or round_index < _AGING_MIN_ROUND:
             return exchanges, metrics
         if len(exchanges) <= keep_full:
             return exchanges, metrics

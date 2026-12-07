@@ -96,10 +96,13 @@ def expected_success_rate(model: str, *, lookback: int = _LOOKBACK) -> float:
     lander på 0.50 — midt i den døde zone — så den kan ikke overraske mig før den
     har optjent en faktisk track-record. Det er meningen.
     """
+    # 7/12-2026: prior'en laeser nu EARNED strength — ikke en ejer-pin. En pin er
+    # en erklaering, ikke bevis, og maa ikke flytte min forventning til mig selv.
+    # Empirien (de seneste runs) vejer stadig tungest via _PRIOR_WEIGHT.
     try:
-        from core.services.model_trust import model_strength
+        from core.services.model_trust import earned_strength
 
-        prior = _PRIOR_STRONG if model_strength(model) == "strong" else _PRIOR_WEAK
+        prior = _PRIOR_STRONG if earned_strength(model) == "strong" else _PRIOR_WEAK
     except Exception:
         prior = _PRIOR_WEAK
 

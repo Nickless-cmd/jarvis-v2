@@ -5127,14 +5127,13 @@ async def _stream_visible_run(
                     try:
                         from core.services.tool_result_aging import (
                             age_tool_results, tool_result_aging_mode,
-                            aging_trigger_tokens)
-                        from core.services.model_trust import model_strength
+                            aging_trigger_tokens, tool_aging_allowed)
                         _age_mode = tool_result_aging_mode()
                         if _age_mode != "off":
                             _aged_ex, _age_metrics = age_tool_results(
                                 _followup_exchanges,
                                 mode=_age_mode,
-                                strength=model_strength(getattr(run, "model", "") or ""),
+                                allowed=tool_aging_allowed(getattr(run, "model", "") or ""),
                                 round_index=_agentic_round,
                                 compress_fn=_compact_llm_for_run,
                                 trigger_tokens=aging_trigger_tokens(),

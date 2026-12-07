@@ -17,11 +17,15 @@ def test_both_tiers_define_commentary_and_final_answer_lanes():
         assert "final answer" in text
 
 
-def test_strong_gets_conciseness_weak_does_not():
-    strong = _output_discipline_instruction(strength="strong")
-    weak = _output_discipline_instruction(strength="weak")
-    assert "25 words" in strong and "100 words" in strong
-    assert "25 words" not in weak and "100 words" not in weak
+def test_ordloftet_er_fjernet_for_begge_niveauer():
+    """7/12-2026: 25/100-ords-lofterne blev FJERNET. De var koblet til en
+    model_trust-pin, saa en pin indfoerte tavst et laengdeloft i prompten.
+    Bjorn: «Du skal selv afgoere den passende svarlaengde». Testen vogter at
+    loftet ikke kommer tilbage gennem en anden vej."""
+    for s in ("weak", "strong"):
+        t = _output_discipline_instruction(strength=s)
+        assert "25 words" not in t and "100 words" not in t
+        assert "word cap" not in t
 
 
 def test_self_safe_on_bad_input():
@@ -53,15 +57,13 @@ def test_begge_niveauer_faar_at_vide_at_mermaid_tegnes():
         assert "mobile" in t.lower()
 
 
-def test_ordloftet_forbyder_ikke_det_han_lige_fik_lov_til():
-    """Kun STRONG har et ordloft, og et diagram er altid over 100 ord. Uden
-    undtagelsen slaar de to instruktioner hinanden ihjel."""
-    strong = _output_discipline_instruction(strength="strong")
-    weak = _output_discipline_instruction(strength="weak")
-    assert "100 words" in strong and "does NOT count toward the word cap" in strong
-    # Weak har intet loft, saa en undtagelse ville vaere stoej der peger paa en
-    # regel der ikke findes.
-    assert "100 words" not in weak and "word cap" not in weak
+def test_der_findes_ingen_ordloft_undtagelse_fordi_der_intet_loft_er():
+    """Undtagelsen («et diagram taeller ikke mod ordloftet») gav kun mening saa
+    laenge loftet fandtes. Nu hvor det er fjernet, skal undtagelsen ogsaa vaere
+    vaek — ellers peger prompten paa en regel der ikke eksisterer."""
+    for s in ("weak", "strong"):
+        t = _output_discipline_instruction(strength=s)
+        assert "does NOT count toward the word cap" not in t
 
 
 def test_de_tre_visuelle_vaerktoejer_er_alle_NAEVNT_og_pinned():

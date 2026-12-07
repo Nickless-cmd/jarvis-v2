@@ -98,6 +98,23 @@ def model_strength(model: str) -> str:
         if pin in ("weak", "strong"):
             return pin
         return "strong" if row.get("strength") == "strong" else "weak"
+    except Exception:  # DB-fejl maa aldrig goere en model 'strong' — fald til weak
+        return "weak"
+
+
+def earned_strength(model: str) -> str:
+    """'strong' | 'weak' — KUN optjent evidens; en ejer-pin ignoreres.
+
+    ``model_strength()`` lader pinnen vinde, fordi den er ejerens erklaering.
+    Denne laeser udelukkende ``strength``-kolonnen, som Centralen selv har
+    optjent gennem 20 rene koersler. Bruges hvor forventningen skal vaere
+    EMPIRISK kalibreret og ikke flyttes af en pin — fx self-surprise-prioren.
+    FAILS OPEN til 'weak'."""
+    try:
+        with connect() as conn:
+            _ensure(conn)
+            row = _row(conn, str(model or ""))
+        return "strong" if row.get("strength") == "strong" else "weak"
     except Exception:
         return "weak"
 

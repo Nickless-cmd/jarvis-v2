@@ -91,13 +91,17 @@ def _output_discipline_instruction(*, strength: str) -> str:
         "  the one you recommend FIRST, with «(anbefalet)» at the end of that option's",
         "  text. There is no separate field: the ORDER is the ranking.",
     ]
-    if str(strength) == "strong":
-        lines += [
-            "- Go straight to the point. Try the simplest approach first without going in circles. Do not overdo it.",
-            "- Keep text between tool calls to ≤25 words, and let the structure follow the content: one point is one sentence, three findings are three lines — never one run-on line. Keep final responses to ≤100 words unless the task genuinely requires more.",
-            # Uden denne linje slaar de to instruktioner hinanden ihjel: et
-            # diagram er altid over 100 ord, saa ordloftet ville i praksis
-            # forbyde det han lige fik at vide at han kunne.
-            "- A diagram or code fence does NOT count toward the word cap — the cap is about prose.",
-        ]
+    # 7/12-2026: ordloftet (≤25 ord mellem kald, ≤100 ord i slutsvaret) er
+    # FJERNET. Det var koblet til model_trust: en pin til 'strong' indfoerte
+    # tavst et laengdeloft i prompten. Bjorns ord: «Du skal selv afgoere den
+    # passende svarlaengde ud fra situationen, opgaven og brugeren ... vi
+    # oensker at optimere din execution og dine arbejdsbetingelser, ikke
+    # begraense dit udtryk eller din intelligens.» Laengden styres nu af
+    # indholdet alene — struktur-reglen ovenfor (en pointe = en saetning, tre
+    # fund = tre linjer) er den eneste rettesnor, og den saetter ingen graense.
+    #
+    # `strength` beholdes i signaturen for kaldsstedernes skyld, men paavirker
+    # ikke laengere teksten. En parameter der ikke goer noget er aerligere end
+    # en der goer noget usynligt.
+    _ = strength
     return "\n".join(lines)

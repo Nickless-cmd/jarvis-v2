@@ -698,3 +698,88 @@ def test_rigtige_backend_navne_maales_stadig_og_er_i_takt(monkeypatch):
         assert "ukendt kvote-backend" not in svar["reason"]
         assert svar["allow"] is True
     assert sorted(kaldt) == ["agy", "claude", "codex"]
+
+
+# ── R2 (review 7/12-2026): fornyelsen af et udløbet token må ikke gentages ─────
+class _Proc:
+    returncode = 1
+    stdout = ""
+    stderr = ""
+
+
+def _udloebet_credentials(tmp_path, monkeypatch, *, udloeb_ms=None):
+    fil = tmp_path / ".credentials.json"
+    fil.write_text(json.dumps({"claudeAiOauth": {
+        "accessToken": "sk-ant-oat01-EKSEMPELudloebet",  # pragma: allowlist secret
+        "refreshToken": "EKSEMPELrefresh",
+        "expiresAt": udloeb_ms if udloeb_ms is not None else (time.time() - 3600) * 1000,
+    }}))
+    monkeypatch.setattr(dispatch_quota, "_CLAUDE_CREDENTIALS_FILE", str(fil))
+    monkeypatch.setattr(dispatch_quota, "_claude_env_file_token", lambda: "")
+    monkeypatch.delenv("CLAUDE_CODE_OAUTH_TOKEN", raising=False)
+    monkeypatch.setattr("core.tools.claude_dispatch.host_oauth.find_host_oauth_token", lambda: "")
+    monkeypatch.setattr("shutil.which", lambda _n: "/usr/bin/claude")
+    dispatch_quota.reset_cache()
+    return fil
+
+
+def test_r2_en_fejlet_fornyelse_koerer_hoejst_en_gang_pr_vindue(tmp_path, monkeypatch):
+    """Målt 7/12-2026: claude_quota() beregnede tokenet FØR cachen, og én kæde kunne
+    ramme fornyelsen to gange — fejlede den, kørte `claude -p ok` 4 gange på første
+    kald og 2 gange på hvert kald derefter (også med cached=True). Hvert kald er et
+    rigtigt, betalt modelkald på op til 90 s."""
+    _udloebet_credentials(tmp_path, monkeypatch)
+    kald: list[list[str]] = []
+
+    def _run(cmd, **kw):
+        kald.append(cmd)
+        return _Proc()
+
+    monkeypatch.setattr("subprocess.run", _run)
+    for _ in range(3):
+        læsning = dispatch_quota.claude_quota()
+        assert læsning.ok is False
+    assert len(kald) == 1, f"fornyelsen blev forsøgt {len(kald)} gange"
+    assert kald[0][1:] == ["-p", "ok"]
+    # Årsagen skal stadig kunne læses af et menneske, også på de afskærmede kald:
+    assert "kunne ikke fornyes" in (læsning.error or "")
+
+
+def test_r2_fornyelsen_proeves_igen_naar_vinduet_er_udloebet(tmp_path, monkeypatch):
+    _udloebet_credentials(tmp_path, monkeypatch)
+    kald: list[int] = []
+    monkeypatch.setattr("subprocess.run", lambda cmd, **kw: kald.append(1) or _Proc())
+    nu = [1000.0]
+    monkeypatch.setattr(dispatch_quota.time, "monotonic", lambda: nu[0])
+    dispatch_quota.claude_quota()
+    dispatch_quota.claude_quota()
+    assert len(kald) == 1
+    nu[0] += dispatch_quota.RENEWAL_BACKOFF_SECONDS + 1
+    dispatch_quota._CACHE.clear()  # selve kvote-cachen er en anden sag end fornyelsens vindue
+    dispatch_quota.claude_quota()
+    assert len(kald) == 2
+
+
+def test_r2_uden_claude_paa_pathen_startes_intet(tmp_path, monkeypatch):
+    _udloebet_credentials(tmp_path, monkeypatch)
+    monkeypatch.setattr("shutil.which", lambda _n: None)
+    kald: list[int] = []
+    monkeypatch.setattr("subprocess.run", lambda cmd, **kw: kald.append(1) or _Proc())
+    læsning = dispatch_quota.claude_quota()
+    assert kald == []
+    assert læsning.ok is False
+    assert "claude" in (læsning.error or "")
+
+
+def test_r2_et_nyt_udloeb_er_en_ny_fornyelse(tmp_path, monkeypatch):
+    """Nøglen er credentials-identiteten: en ny fil (ny udløbstid) er ikke den gamle fejl."""
+    fil = _udloebet_credentials(tmp_path, monkeypatch)
+    kald: list[int] = []
+    monkeypatch.setattr("subprocess.run", lambda cmd, **kw: kald.append(1) or _Proc())
+    dispatch_quota.claude_quota()
+    data = json.loads(fil.read_text())
+    data["claudeAiOauth"]["expiresAt"] = (time.time() - 60) * 1000
+    fil.write_text(json.dumps(data))
+    dispatch_quota._CACHE.clear()
+    dispatch_quota.claude_quota()
+    assert len(kald) == 2

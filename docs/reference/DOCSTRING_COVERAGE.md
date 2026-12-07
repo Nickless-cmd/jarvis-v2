@@ -1262,7 +1262,7 @@ Generated from source. 11378/20607 functions/methods documented (55%). The list 
 - `core/services/diary_synthesis_signal_tracking.py` :: `build_diary_synthesis_signal_surface` (L58)
 - `core/services/diary_synthesis_signal_tracking.py` :: `refresh_diary_synthesis_signal_statuses` (L54)
 - `core/services/diary_synthesis_signal_tracking.py` :: `track_diary_synthesis_signals_for_visible_turn` (L20)
-- `core/services/dispatch_quota.py` :: `QuotaReading.get` (L108)
+- `core/services/dispatch_quota.py` :: `QuotaReading.get` (L111)
 - `core/services/dispatch_quota_agy.py` :: `load_agy_quota` (L81)
 - `core/services/docs_drift_watchdog.py` :: `check_docs_drift` (L49)
 - `core/services/docs_drift_watchdog.py` :: `read_report` (L19)

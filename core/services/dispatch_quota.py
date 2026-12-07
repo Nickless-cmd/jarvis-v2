@@ -39,6 +39,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import logging
 import os
 import re
 import time
@@ -48,6 +49,8 @@ from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Callable
+
+logger = logging.getLogger(__name__)
 
 _CLAUDE_USAGE_URL = "https://api.anthropic.com/api/oauth/usage"
 _CLAUDE_BETA = "oauth-2025-04-20"
@@ -118,6 +121,14 @@ _CACHE: dict[str, tuple[float, QuotaReading]] = {}
 # miljøets token var udløbet (401), env-filen revoked (401), credentials-filen
 # levende (200) — og den gamle kæde returnerede miljøet straks uden at spørge.
 _DEAD_TOKENS: dict[str, float] = {}
+
+#: (7/12-2026, review R2) Hvor længe en FEJLET fornyelse af et udløbet
+#: credentials-token afskærmes, før den prøves igen. Fornyelsen er et rigtigt
+#: `claude -p ok`-kald (betalt, op til 90 s). Før denne afskærmning ramte
+#: `claude_quota()` den FØR cachen og op til to gange pr. token-opslag: målt
+#: 4 kørsler på første kald og 2 på hvert kald derefter, også med cached=True.
+RENEWAL_BACKOFF_SECONDS = 600.0
+_RENEWAL_FAILED: dict[str, tuple[float, str]] = {}
 DEAD_TOKEN_TTL_SECONDS = 1800.0
 
 
@@ -145,6 +156,7 @@ def reset_cache() -> None:
     """Til tests og til når et token er skiftet og cachen lyver."""
     _CACHE.clear()
     _DEAD_TOKENS.clear()
+    _RENEWAL_FAILED.clear()
 
 
 def _cached(backend: str, loader: Callable[[], QuotaReading]) -> QuotaReading:
@@ -289,9 +301,18 @@ def _claude_credentials_token() -> tuple[str, str]:
         # udløbet en død kilde — vi må ikke starte et subprocess-kald for at
         # opdage det.
         if str(oauth.get("refreshToken") or "").strip():
-            fornyet, note = _forny_claude_credentials(path)
-            if fornyet:
-                return fornyet, "credentials_file (fornyet)"
+            # Nøglen er credentials-IDENTITETEN (sti + udløbstid): en ny fil eller
+            # et nyt udløb er ikke den gamle fejl og må forsøges.
+            noegle = f"{path}:{int(expires_ms)}"
+            afvist = _RENEWAL_FAILED.get(noegle)
+            if afvist is not None and (time.monotonic() - afvist[0]) < RENEWAL_BACKOFF_SECONDS:
+                note = afvist[1]
+            else:
+                fornyet, note = _forny_claude_credentials(path)
+                if fornyet:
+                    _RENEWAL_FAILED.pop(noegle, None)
+                    return fornyet, "credentials_file (fornyet)"
+                _RENEWAL_FAILED[noegle] = (time.monotonic(), note)
             return "", (
                 f"Claude-tokenet i {path} er udløbet "
                 f"({_epoch_iso(expires_ms / 1000.0)}) og kunne ikke fornyes: {note}"
@@ -315,11 +336,20 @@ def _forny_claude_credentials(path: Path) -> tuple[str, str]:
     Returnerer ``(token, "")`` ved succes og ``("", grund)`` ellers. Grunden
     skal kunne læses af en menneske uden at nogen gætter på hvad der gik galt.
     """
+    import shutil
     import subprocess
 
+    # Absolut sti: et PATH-opslag på «claude» i en tjenestes miljø er et
+    # kodeudførelses-spørgsmål, og en manglende binær skal fejle HURTIGT i stedet
+    # for at ramme timeouten (review 7/12-2026, R2).
+    binaer = shutil.which("claude")
+    if not binaer:
+        return "", "claude findes ikke på PATH — kan ikke forny tokenet"
+    logger.info("dispatch_quota: fornyer udløbet Claude-token med `claude -p ok` "
+                "(et betalt kald; afskærmet i %.0f s ved fejl)", RENEWAL_BACKOFF_SECONDS)
     try:
         proc = subprocess.run(
-            ["claude", "-p", "ok"],
+            [binaer, "-p", "ok"],
             capture_output=True, text=True, timeout=90,
         )
     except (OSError, subprocess.SubprocessError) as exc:  # claude utilgængelig eller timede ud — grunden bæres videre i returværdien

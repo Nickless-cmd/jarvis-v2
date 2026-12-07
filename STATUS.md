@@ -1,3 +1,9 @@
+## 2026-12-07 — Research PTX phase 2c done; DIL/HTML and subagent measurements NOT run
+
+- **Done:** S3-lite, endpoint probe, DSH/community UI reference check, per-lane cost map. Total estimated spend ≈ $2.37 (upper-bound price).
+- **Not done:** DIL vs JSON/HTML/TSX measurement (no isolated DIL entry point), subagent orchestration experiments (needs an isolated agent runtime), `tool_addition` cache test, per-lane savings experiments.
+- **Needs owner decision:** push/deploy of `claude/prompt-derive-limit` (prompt limit derived from the executor); whether to remove or soften code-orientation rule 17 for read-only turns (it made the model post to Nexus in 10/15 trivial runs); next experiment budget.
+
 ## 2026-12-07 — Research PTX phase 2b done (S0, S1); S3 and arm M NOT run
 
 - **Done:** S0 and S1 on the real route with cost guard; arm D defect found and fixed; results and analysis committed on the research branch.

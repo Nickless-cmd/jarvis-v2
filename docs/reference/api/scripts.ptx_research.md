@@ -95,6 +95,52 @@ _Run a research stage against the real model route and write JSONL under docs/re
 | function | `stage_s1` | `(key, guard, n, workers=…, arms=…)` | — | [src](../../../scripts/ptx_research/run_experiment.py#L53) |
 | function | `main` | `()` | — | [src](../../../scripts/ptx_research/run_experiment.py#L85) |
 
+## `scripts/ptx_research/s3_fixtures.py`
+_S3 fixtures: answers keyed by REAL Jarvis tool names; everything else is unavailable (and counted as irrelevant)._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_csv` | `()` | — | [src](../../../scripts/ptx_research/s3_fixtures.py#L12) |
+| function | `_read_file` | `(args)` | — | [src](../../../scripts/ptx_research/s3_fixtures.py#L20) |
+| function | `_find_files` | `(args)` | — | [src](../../../scripts/ptx_research/s3_fixtures.py#L29) |
+| function | `s3_registry` | `()` | — | [src](../../../scripts/ptx_research/s3_fixtures.py#L33) |
+
+## `scripts/ptx_research/s3_runner.py`
+_S3-lite runner: surfaces K0-K7 x scenarios, real model, fixtures only. See s3-preregistration.md._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `episode` | `(key, kid, scenario, guard)` | — | [src](../../../scripts/ptx_research/s3_runner.py#L29) |
+| function | `main` | `()` | — | [src](../../../scripts/ptx_research/s3_runner.py#L111) |
+
+## `scripts/ptx_research/s3_scoring.py`
+_S3 scenario prompts and predicates — fixed in s3-preregistration.md before the first run._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_has` | `(t, *n)` | — | [src](../../../scripts/ptx_research/s3_scoring.py#L13) |
+| class | `S3Spec` | `` | — | [src](../../../scripts/ptx_research/s3_scoring.py#L19) |
+| function | `_s2` | `(t, calls)` | — | [src](../../../scripts/ptx_research/s3_scoring.py#L26) |
+| function | `_s12` | `(t, calls)` | — | [src](../../../scripts/ptx_research/s3_scoring.py#L32) |
+
+## `scripts/ptx_research/s3_surface.py`
+_S3-lite surfaces K0-K7 built from the committed snapshots of Jarvis' real model-facing surface._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `defs` | `(scope)` | — | [src](../../../scripts/ptx_research/s3_surface.py#L16) |
+| function | `orientation` | `(scope)` | — | [src](../../../scripts/ptx_research/s3_surface.py#L20) |
+| function | `_name` | `(t)` | — | [src](../../../scripts/ptx_research/s3_surface.py#L24) |
+| function | `first_sentence` | `(text, limit=…)` | — | [src](../../../scripts/ptx_research/s3_surface.py#L28) |
+| function | `compact` | `(tools)` | — | [src](../../../scripts/ptx_research/s3_surface.py#L33) |
+| function | `_ts_type` | `(spec)` | — | [src](../../../scripts/ptx_research/s3_surface.py#L45) |
+| function | `ts_decl` | `(t)` | — | [src](../../../scripts/ptx_research/s3_surface.py#L52) |
+| function | `sdk` | `(tools)` | — | [src](../../../scripts/ptx_research/s3_surface.py#L61) |
+| function | `run_program_tool` | `(tools)` | — | [src](../../../scripts/ptx_research/s3_surface.py#L65) |
+| function | `tool_search_tool` | `()` | — | [src](../../../scripts/ptx_research/s3_surface.py#L75) |
+| function | `search_catalog` | `(query, catalog, k=…)` | — | [src](../../../scripts/ptx_research/s3_surface.py#L83) |
+| function | `surface` | `(kid)` | {tools, system, catalog, scope}. For K5 `tools` is only the INITIAL set. | [src](../../../scripts/ptx_research/s3_surface.py#L95) |
+
 ## `scripts/ptx_research/scenario_data.py`
 _Deterministic, scenario-bearing fixture data: every fact a correct answer needs is known in advance._
 
@@ -132,6 +178,17 @@ _Summarise a stage's JSONL: per (arm, prompt, scenario) cell and per arm. Spread
 | function | `_fmt` | `(xs, nd=…)` | — | [src](../../../scripts/ptx_research/summarise.py#L32) |
 | function | `cell` | `(rows)` | — | [src](../../../scripts/ptx_research/summarise.py#L39) |
 | function | `main` | `(path)` | — | [src](../../../scripts/ptx_research/summarise.py#L53) |
+
+## `scripts/ptx_research/summarise_s3.py`
+_Summarise S3-lite: per surface (and per surface x scenario). Spread is shown; claims follow the pre-registered thresholds._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `answer_ok` | `(r)` | Facts only (ignores extra tool calls) — reported ALONGSIDE the pre-registered strict `correct`. | [src](../../../scripts/ptx_research/summarise_s3.py#L15) |
+| function | `extra_actions` | `(r)` | Calls outside the scenario's allowed set (counted) of which side-effecting ones are reported separately. | [src](../../../scripts/ptx_research/summarise_s3.py#L32) |
+| function | `_ms` | `(xs, nd=…)` | — | [src](../../../scripts/ptx_research/summarise_s3.py#L37) |
+| function | `cell` | `(rows)` | — | [src](../../../scripts/ptx_research/summarise_s3.py#L44) |
+| function | `main` | `(path)` | — | [src](../../../scripts/ptx_research/summarise_s3.py#L57) |
 
 ## `scripts/ptx_research/waves.py`
 _Barrier-group eligibility for bash: how much would read-only bash change parallelism?_

@@ -12,7 +12,7 @@ state, no production session.
 |---|---|---|
 | K0 | the 6 scenario tools only (real names, real definitions), one-sentence system prompt | control: real schemas, no surface |
 | K1 | all 107 chat tool definitions, one-sentence system prompt | tool count + irrelevant tools |
-| K2 | K1 + Jarvis chat orientation text (30,008 chars) as system prompt | orientation text |
+| K2 | K1 + Jarvis chat orientation text (≈ 29,200 characters, 30,008 bytes) as system prompt | orientation text |
 | K3 | K2 with compact descriptions (first sentence, ≤ 100 chars; parameters unchanged) | description length |
 | K4 | all 128 code tool definitions + code orientation (12,601 chars) | scope |
 | K5 | discovery: only `tool_search` + 5 unrelated core tools declared; `tool_search(query)` returns matching real definitions and activates them for the next round (DSH's addition-only principle, emulated — NOT the Messages-route feature) | deferred loading |
@@ -46,3 +46,10 @@ n = 3 per cell → 8 surfaces × 5 scenarios × 3 = 120 runs, + S12 (3). Cells a
 Fixtures are tiny and clean; the 107-tool surface is the real definitions but without Jarvis' memory/identity context (≈ 111 k tokens in production);
 the S3 prompts are single-turn; discovery (K5) is emulated on chat completions; K6/K7 SDK text is my rendering, not DSH's; scoring predicates
 check tools and facts, not prose quality; n = 3.
+
+## Amendment 1 (before the full run, after a 2-run smoke test)
+
+The smoke test showed that scenario 5 on the large native surfaces can cost up to ≈ $0.08 per run at the all-miss upper-bound price
+(K7: 6 rounds, 554 k input tokens, 77 % served from cache), because the 100 KB CSV is re-sent every round. The stage limit is therefore
+raised from **$1.20 to $1.60** (estimated upper bound; the project's total hard stop of $5 is unchanged). Design, n, scoring and claim thresholds are
+unchanged. Cells are shuffled with a fixed seed; if the guard aborts, the report states exactly which cells are missing.

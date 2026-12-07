@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 11410/20684 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 11413/20710 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -45,9 +45,9 @@ Generated from source. 11410/20684 functions/methods documented (55%). The list 
 | `scripts.acceptance` | 3 | 7 | 42% |
 | `scripts.diagnostics` | 1 | 7 | 14% |
 | `scripts.pipelines` | 64 | 83 | 77% |
-| `scripts.ptx_research` | 5 | 50 | 10% |
+| `scripts.ptx_research` | 8 | 76 | 10% |
 
-## Undocumented public functions (2837)
+## Undocumented public functions (2851)
 
 - `apps/api/jarvis_api/app.py` :: `create_app` (L239)
 - `apps/api/jarvis_api/mcp_server.py` :: `CapabilityGate.on_call_tool` (L1130)
@@ -2831,10 +2831,24 @@ Generated from source. 11410/20684 functions/methods documented (55%). The list 
 - `scripts/ptx_research/program_runtime.py` :: `run_program` (L61)
 - `scripts/ptx_research/run_experiment.py` :: `main` (L85)
 - `scripts/ptx_research/run_experiment.py` :: `stage_s1` (L53)
+- `scripts/ptx_research/s3_fixtures.py` :: `s3_registry` (L33)
+- `scripts/ptx_research/s3_runner.py` :: `episode` (L29)
+- `scripts/ptx_research/s3_runner.py` :: `main` (L111)
+- `scripts/ptx_research/s3_surface.py` :: `compact` (L33)
+- `scripts/ptx_research/s3_surface.py` :: `defs` (L16)
+- `scripts/ptx_research/s3_surface.py` :: `first_sentence` (L28)
+- `scripts/ptx_research/s3_surface.py` :: `orientation` (L20)
+- `scripts/ptx_research/s3_surface.py` :: `run_program_tool` (L65)
+- `scripts/ptx_research/s3_surface.py` :: `sdk` (L61)
+- `scripts/ptx_research/s3_surface.py` :: `search_catalog` (L83)
+- `scripts/ptx_research/s3_surface.py` :: `tool_search_tool` (L75)
+- `scripts/ptx_research/s3_surface.py` :: `ts_decl` (L52)
 - `scripts/ptx_research/scenario_data.py` :: `scenario_registry` (L55)
 - `scripts/ptx_research/summarise.py` :: `cell` (L39)
 - `scripts/ptx_research/summarise.py` :: `load` (L19)
 - `scripts/ptx_research/summarise.py` :: `main` (L53)
+- `scripts/ptx_research/summarise_s3.py` :: `cell` (L44)
+- `scripts/ptx_research/summarise_s3.py` :: `main` (L57)
 - `scripts/ptx_research/waves.py` :: `safe` (L25)
 - `scripts/publish_mobile_apk.py` :: `apk_navn` (L47)
 - `scripts/publish_mobile_apk.py` :: `find_apksigner` (L51)

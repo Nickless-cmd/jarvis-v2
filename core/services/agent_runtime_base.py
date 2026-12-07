@@ -410,6 +410,32 @@ class _InProcessLoopIO:
         # ``None`` = ikke maalt endnu. Et maalt ``True`` er endeligt (der ER skrevet);
         # et maalt ``False`` er kun et tidsbillede — agenten kan skrive senere i runnet.
         self._wrote: bool | None = None
+        # H4 (7/12-2026): forbruget skal skrives hvor det OPSTAAR, ikke kun ved runde-slut.
+        # ``over_budget`` persisterer efter hver runde — men doer workeren midt i runden,
+        # findes de akkumulerede tal kun i ``run_tool_loop``'s lokale variable, som doer med
+        # den. Saa var fejl-stiens læsning af ``persisted_usage`` vaerdiloes: der var intet
+        # at laese. Akkumulatoren starter fra en genoptagelses tal, saa den skriver samme
+        # sum som loekken — ikke kun dette kalds bidrag.
+        _res = resume or {}
+        self._acc_input = int(_res.get("total_input") or 0)
+        self._acc_output = int(_res.get("total_output") or 0)
+        self._acc_cost = float(_res.get("total_cost") or 0.0)
+
+    def _persist_usage(self, result: dict) -> None:
+        """Skriv de akkumulerede tal til runnet med det samme — H4, 7/12-2026.
+
+        Kaldes efter hvert modelkald, ikke efter hver runde. En manglende skrivning maa
+        ikke vaelte turen: forbruget er bogfoering, ikke arbejdet.
+        """
+        try:
+            self._acc_input += int(result.get("input_tokens") or 0)
+            self._acc_output += int(result.get("output_tokens") or 0)
+            self._acc_cost += float(result.get("cost_usd") or 0.0)
+            from core.runtime.db_agent_runtime import update_agent_run
+            update_agent_run(self._run_id, input_tokens=self._acc_input,
+                             output_tokens=self._acc_output, cost_usd=self._acc_cost)
+        except Exception:  # noqa: BLE001 — en manglende skrivning maa ikke vaelte turen
+            logger.debug("kunne ikke persistere forbrug for %s", self._run_id, exc_info=True)
 
     def model(self, *, messages, tools, requires_tools, provider, model):
         # D: en agent med ejer genvalideres ved hvert kald og failover'er gennem sin gemte rute;
@@ -417,13 +443,17 @@ class _InProcessLoopIO:
         from core.runtime.db_agent_attempts import live_run_id
         from core.services.agent_model_router import call_agent_model
         try:
-            return call_agent_model(
+            result = call_agent_model(
                 agent=self._agent, tools_executed=self._tools_executed, facade=_facade(),
                 provider=provider, model=model, requires_tools=requires_tools,
                 messages=messages, tools=tools, lane="agent", run_id=self._run_id)
         finally:
             # G: et failover har afloest runnet - vaerktoejsbogfoering og parkering foelger det nye forsoeg
             self._run_id = live_run_id(self._run_id)
+        # Efter ``finally``: et failover har flyttet ``_run_id``, og forbruget hoerer til det
+        # forsoeg der faktisk svarede — ikke det der blev afloest.
+        self._persist_usage(result)
+        return result
 
     @property
     def run_id(self) -> str:

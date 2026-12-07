@@ -147,7 +147,63 @@ def test_result_paa_fejl_stien_vinder_over_de_persisterede_tal(isolated_runtime,
     assert r["input_tokens"] == 100 and r["output_tokens"] == 10
 
 
-# ── 3. BUDGETTET: det er summen der afgoer, ikke den enkelte raekke ────────────
+# ── 3. FORBRUGET SKAL SKRIVES HVOR DET OPSTAAR ────────────────────────────────
+
+def test_modelkaldet_persisterer_sit_forbrug_med_det_samme(isolated_runtime, monkeypatch):
+    """Grenen der stadig var aaben (7/12-2026): workeren doer MIDT i runde 1.
+
+    ``over_budget`` persisterer efter hver runde. Men naar workeren doer efter
+    modelkaldet og FOER runden slutter, findes forbruget kun i ``run_tool_loop``'s
+    lokale ``total_input`` — den variabel doer med workeren, ``run_agent_in_worker``
+    kaster, og fejl-stien staar tilbage med 0/0.
+
+    Fejl-stien laeser de persisterede tal, saa rettelsen fra tidligere virker kun
+    hvis der ER noget at laese. Derfor skal modelkaldet skrive sit forbrug selv,
+    med det samme — ikke vente paa runde-slut.
+    """
+    import core.runtime.db_agent_runtime as db
+    import core.services.agent_model_router as router
+    from core.services.agent_runtime_base import _InProcessLoopIO
+
+    aid = _agent(db, aid="a-io-model")
+    db.create_agent_run(run_id="run-io-model", agent_id=aid, status="running")
+
+    monkeypatch.setattr(router, "call_agent_model", lambda **kw: {
+        "text": "svar", "input_tokens": 4000, "output_tokens": 120,
+        "cost_usd": 0.5, "tool_calls": []})
+
+    io = _InProcessLoopIO(agent={"agent_id": aid}, run_id="run-io-model")
+    io.model(messages=[], tools=[], requires_tools=False, provider="p", model="m")
+
+    brug = db.persisted_usage("run-io-model")
+    assert brug["input_tokens"] == 4000 and brug["output_tokens"] == 120, (
+        "modelkaldets forbrug blev ikke skrevet hvor det opstod — doer workeren "
+        f"foer runde-slut, er det tabt (fik {brug})")
+
+
+def test_io_model_akkumulerer_over_flere_kald(isolated_runtime, monkeypatch):
+    """To kald i samme forsoeg skal laegge sammen, ikke overskrive hinanden."""
+    import core.runtime.db_agent_runtime as db
+    import core.services.agent_model_router as router
+    from core.services.agent_runtime_base import _InProcessLoopIO
+
+    aid = _agent(db, aid="a-io-akk")
+    db.create_agent_run(run_id="run-io-akk", agent_id=aid, status="running")
+
+    monkeypatch.setattr(router, "call_agent_model", lambda **kw: {
+        "text": "s", "input_tokens": 100, "output_tokens": 10,
+        "cost_usd": 0.1, "tool_calls": []})
+
+    io = _InProcessLoopIO(agent={"agent_id": aid}, run_id="run-io-akk")
+    for _ in range(3):
+        io.model(messages=[], tools=[], requires_tools=False, provider="p", model="m")
+
+    brug = db.persisted_usage("run-io-akk")
+    assert brug["input_tokens"] == 300 and brug["output_tokens"] == 30, (
+        f"forbruget blev overskrevet i stedet for akkumuleret (fik {brug})")
+
+
+# ── 4. BUDGETTET: det er summen der afgoer, ikke den enkelte raekke ────────────
 
 def test_cumulative_usage_ser_forbruget_for_et_fejlet_run(isolated_runtime):
     """Hele pointen: budget-porten laeser ``cumulative_usage``. Kan den ikke se

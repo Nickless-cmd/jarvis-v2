@@ -220,6 +220,13 @@ def test_persisted_outcome_passes_real_session_to_cognitive_updates(monkeypatch)
 
     captured: dict[str, object] = {}
     run = _Run(session_id="chat-session-real")
+    # Eget run_id: `_Run` deler ellers "visible-test" med nabotesten. Stage-
+    # claimet gaar mod den RIGTIGE test-DB — ikke det monkeypatch'ede
+    # `vro.connect` — saa den foerste test stemplede `cognitive` faerdig for
+    # det faelles id, hvorefter den naeste ramte genvejen, returnerede foer
+    # dispatch og efterlod `captured` tom. En falsk groenhed der gjorde
+    # testen blind for netop sin egen gren.
+    run.run_id = "visible-test-cadence"
     run.lane = "visible"
     monkeypatch.setattr(vro, "connect", lambda: _Connection())
     monkeypatch.setattr(vro, "write_private_terminal_layers", lambda **_kwargs: None)
@@ -254,6 +261,7 @@ def test_autonomous_outcome_does_not_pass_task_as_user_message(monkeypatch):
     captured: dict[str, object] = {}
     run = _Run(session_id="auto-recurring-test")
     run.autonomous = True
+    run.run_id = "visible-test-autonomous"
     run.lane = "visible"
     monkeypatch.setattr(vro, "connect", lambda: _Connection())
     monkeypatch.setattr(vro, "write_private_terminal_layers", lambda **_kwargs: None)

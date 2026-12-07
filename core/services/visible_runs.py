@@ -7670,7 +7670,9 @@ def _update_cognitive_systems_async(
                 outcome_status=outcome_status,
             )
         except Exception:
-            pass
+            logger.warning(
+                "_update_cognitive_systems_async: ukendt fejlede for %s",
+                rid[:24], exc_info=True)
 
         try:
             from core.services.taste_profile import update_taste_async
@@ -7687,7 +7689,9 @@ def _update_cognitive_systems_async(
                 outcome_status=outcome_status,
             )
         except Exception:
-            pass
+            logger.warning(
+                "_update_cognitive_systems_async: update_taste_async fejlede for %s",
+                rid[:24], exc_info=True)
 
         try:
             from core.services.relationship_texture import (
@@ -7700,7 +7704,9 @@ def _update_cognitive_systems_async(
                 outcome_status=outcome_status,
             )
         except Exception:
-            pass
+            logger.warning(
+                "_update_cognitive_systems_async: ukendt fejlede for %s",
+                rid[:24], exc_info=True)
 
         # Fase C konsolidering (2026-07-01): habit_tracker.track_habit_from_run (88L stub uden friction/
         # suggestion) er AFLØST af habits_pipeline.record_habit_signal (kaldt nedenfor). Dual-write fjernet
@@ -7714,13 +7720,17 @@ def _update_cognitive_systems_async(
                 run_id=run_id,
             )
         except Exception:
-            pass
+            logger.warning(
+                "_update_cognitive_systems_async: scan_for_shared_terms fejlede for %s",
+                rid[:24], exc_info=True)
 
         try:
             from core.services.rhythm_engine import update_rhythm_state
             update_rhythm_state()
         except Exception:
-            pass
+            logger.warning(
+                "_update_cognitive_systems_async: update_rhythm_state fejlede for %s",
+                rid[:24], exc_info=True)
 
         # --- User emotional resonance ---
         detected_mood = "neutral"
@@ -7732,7 +7742,9 @@ def _update_cognitive_systems_async(
             )
             detected_mood = mood_result.get("detected_mood", "neutral")
         except Exception:
-            pass
+            logger.warning(
+                "_update_cognitive_systems_async: detect_user_mood fejlede for %s",
+                rid[:24], exc_info=True)
 
         # --- Baggrunds-recall (12. jul): kør den tunge relevans-scoring HER, på
         # turens faktiske besked, i stedet for inline i næste turs prompt-assembly.
@@ -7743,7 +7755,9 @@ def _update_cognitive_systems_async(
             from core.services.recall_scheduler import trigger_background_recall
             trigger_background_recall(user_message)
         except Exception:
-            pass
+            logger.warning(
+                "_update_cognitive_systems_async: trigger_background_recall fejlede for %s",
+                rid[:24], exc_info=True)
 
         # --- Experiential memory ---
         try:
@@ -7758,7 +7772,9 @@ def _update_cognitive_systems_async(
                 user_mood=detected_mood,
             )
         except Exception:
-            pass
+            logger.warning(
+                "_update_cognitive_systems_async: ukendt fejlede for %s",
+                rid[:24], exc_info=True)
 
         # --- Morning thread — kontinuitet der føles ---
         # Fyrer kun ved ægte nye sessioner (>30 min gap siden sidst).
@@ -7768,14 +7784,18 @@ def _update_cognitive_systems_async(
             from core.services.session_continuity import generate_morning_thread
             generate_morning_thread()
         except Exception:
-            pass
+            logger.warning(
+                "_update_cognitive_systems_async: generate_morning_thread fejlede for %s",
+                rid[:24], exc_info=True)
 
         # --- Auto-seed planting from conversation ---
         try:
             from core.services.seed_system import auto_plant_seeds_from_conversation
             auto_plant_seeds_from_conversation(user_message=user_message)
         except Exception:
-            pass
+            logger.warning(
+                "_update_cognitive_systems_async: auto_plant_seeds_from_conversation fejlede for %s",
+                rid[:24], exc_info=True)
 
         # --- Context-based seed activation ---
         # Use user_message as current_context so seeds with
@@ -7786,7 +7806,9 @@ def _update_cognitive_systems_async(
             from core.services.seed_system import check_seed_activation
             check_seed_activation(current_context=user_message)
         except Exception:
-            pass
+            logger.warning(
+                "_update_cognitive_systems_async: check_seed_activation fejlede for %s",
+                rid[:24], exc_info=True)
 
         # --- Habit signal recording ---
         # 2026-10-01: KUN rigtige brugerbeskeder. Kommentaren her sagde
@@ -7806,7 +7828,9 @@ def _update_cognitive_systems_async(
                 from core.services.habits_pipeline import record_habit_signal
                 record_habit_signal(message=user_message)
             except Exception:
-                pass
+                logger.warning(
+                    "_update_cognitive_systems_async: record_habit_signal fejlede for %s",
+                    rid[:24], exc_info=True)
 
         # --- Self-surprise detection ---
         # Kaldsstedet leverer IKKE længere forventningen — detektoren udleder den selv
@@ -7824,7 +7848,9 @@ def _update_cognitive_systems_async(
                 run_id=run_id,
             )
         except Exception:
-            pass
+            logger.warning(
+                "_update_cognitive_systems_async: detect_self_surprise fejlede for %s",
+                rid[:24], exc_info=True)
 
         # --- Gratitude tracking ---
         try:
@@ -7837,7 +7863,9 @@ def _update_cognitive_systems_async(
                 was_corrected=was_corrected,
             )
         except Exception:
-            pass
+            logger.warning(
+                "_update_cognitive_systems_async: detect_gratitude_from_interaction fejlede for %s",
+                rid[:24], exc_info=True)
 
         # --- Value formation ---
         try:
@@ -7848,7 +7876,9 @@ def _update_cognitive_systems_async(
                 user_mood=detected_mood,
             )
         except Exception:
-            pass
+            logger.warning(
+                "_update_cognitive_systems_async: detect_value_from_outcome fejlede for %s",
+                rid[:24], exc_info=True)
 
         # --- Flow state update ---
         try:
@@ -7860,7 +7890,9 @@ def _update_cognitive_systems_async(
                 correction_count=corrections,
             )
         except Exception:
-            pass
+            logger.warning(
+                "_update_cognitive_systems_async: update_flow_detection fejlede for %s",
+                rid[:24], exc_info=True)
 
         # --- HJERTESLAG: Cadence producers (vække døde signaler) ---
         _run_visible_cadence_updates(
@@ -7890,7 +7922,9 @@ def _update_cognitive_systems_async(
                     confidence=0.5,
                 )
         except Exception:
-            pass
+            logger.warning(
+                "_update_cognitive_systems_async: generate_counterfactual fejlede for %s",
+                rid[:24], exc_info=True)
 
         # --- Consent registry: detect user preferences/boundaries ---
         try:
@@ -7899,7 +7933,9 @@ def _update_cognitive_systems_async(
                 user_id=user_id, session_id=session_id, run_id=run_id,
             )
         except Exception:
-            pass
+            logger.warning(
+                "_update_cognitive_systems_async: ukendt fejlede for %s",
+                rid[:24], exc_info=True)
 
         # --- Conflict memory: track pushback outcomes ---
         try:
@@ -7913,7 +7949,9 @@ def _update_cognitive_systems_async(
                     topic=user_message[:100],
                 )
         except Exception:
-            pass
+            logger.warning(
+                "_update_cognitive_systems_async: track_pushback_outcome fejlede for %s",
+                rid[:24], exc_info=True)
 
     def _worker() -> None:
         """Kør den tunge kæde og kvitterér bagefter — H2, 7/12-2026.

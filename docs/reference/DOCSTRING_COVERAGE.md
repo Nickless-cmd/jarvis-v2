@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 11423/20656 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 11424/20657 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -28,7 +28,7 @@ Generated from source. 11423/20656 functions/methods documented (55%). The list 
 | `core.memory` | 55 | 142 | 38% |
 | `core.plugins` | 6 | 9 | 66% |
 | `core.runtime` | 979 | 1710 | 57% |
-| `core.services` | 7703 | 14078 | 54% |
+| `core.services` | 7704 | 14079 | 54% |
 | `core.services.decision_triggers` | 3 | 6 | 50% |
 | `core.services.nexus_events` | 43 | 88 | 48% |
 | `core.services.prompt_sections` | 156 | 244 | 63% |
@@ -2394,7 +2394,7 @@ Generated from source. 11423/20656 functions/methods documented (55%). The list 
 - `core/services/tool_lifecycle_hooks.py` :: `register_hook` (L42)
 - `core/services/tool_lifecycle_hooks.py` :: `set_enabled` (L59)
 - `core/services/tool_lifecycle_hooks.py` :: `unregister_hook` (L48)
-- `core/services/tool_outcome_memory.py` :: `classify_tool_family` (L130)
+- `core/services/tool_outcome_memory.py` :: `classify_tool_family` (L156)
 - `core/services/tool_result_binding_store.py` :: `hent` (L31)
 - `core/services/tool_result_binding_store.py` :: `registrer` (L19)
 - `core/services/tool_result_store.py` :: `build_tool_result_reference` (L184)
@@ -2611,7 +2611,7 @@ Generated from source. 11423/20656 functions/methods documented (55%). The list 
 - `core/tools/session_search.py` :: `exec_search_sessions` (L383)
 - `core/tools/streaming_subprocess.py` :: `run_streaming` (L28)
 - `core/tools/tool_definition_v2.py` :: `ToolDefinitionV2.annonceret_uden_executor` (L86)
-- `core/tools/tool_definition_v2.py` :: `all_definitions` (L226)
+- `core/tools/tool_definition_v2.py` :: `all_definitions` (L240)
 - `core/tools/tool_schema_contract.py` :: `Brud.haard` (L72)
 - `core/tools/tool_schema_contract.py` :: `haarde` (L177)
 - `core/tools/tool_scoping.py` :: `reset_local_exec` (L726)

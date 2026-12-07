@@ -259,12 +259,12 @@ _De tre akser skilt ad — Fase 3, K1._
 | function | `_handler_kilde` | `(handler)` | — | [src](../../../core/tools/tool_definition_v2.py#L122) |
 | function | `_udled_provider` | `(navn, handler)` | Hvor koerer vaerktoejet? Udledt af KODEN, ikke af navnet. | [src](../../../core/tools/tool_definition_v2.py#L129) |
 | function | `_udled_effekt` | `(navn)` | — | [src](../../../core/tools/tool_definition_v2.py#L149) |
-| function | `_udled_godkendelse` | `(navn, handler)` | — | [src](../../../core/tools/tool_definition_v2.py#L167) |
-| function | `_udled_flader` | `(navn)` | — | [src](../../../core/tools/tool_definition_v2.py#L186) |
-| function | `describe` | `(navn)` | Byg V2-beskrivelsen for ét vaerktoej. None hvis det ikke annonceres. | [src](../../../core/tools/tool_definition_v2.py#L198) |
-| function | `all_definitions` | `()` | — | [src](../../../core/tools/tool_definition_v2.py#L226) |
-| function | `inconsistencies` | `()` | Hvor er de tre sandheder uenige? | [src](../../../core/tools/tool_definition_v2.py#L236) |
-| function | `presentation_meta` | `(navn, arguments, result)` | Semantiske hints til klientens kort — udledt af det KONKRETE kald. | [src](../../../core/tools/tool_definition_v2.py#L254) |
+| function | `_udled_godkendelse` | `(navn, handler)` | — | [src](../../../core/tools/tool_definition_v2.py#L181) |
+| function | `_udled_flader` | `(navn)` | — | [src](../../../core/tools/tool_definition_v2.py#L200) |
+| function | `describe` | `(navn)` | Byg V2-beskrivelsen for ét vaerktoej. None hvis det ikke annonceres. | [src](../../../core/tools/tool_definition_v2.py#L212) |
+| function | `all_definitions` | `()` | — | [src](../../../core/tools/tool_definition_v2.py#L240) |
+| function | `inconsistencies` | `()` | Hvor er de tre sandheder uenige? | [src](../../../core/tools/tool_definition_v2.py#L250) |
+| function | `presentation_meta` | `(navn, arguments, result)` | Semantiske hints til klientens kort — udledt af det KONKRETE kald. | [src](../../../core/tools/tool_definition_v2.py#L268) |
 
 ## `core/tools/tool_execution_gateway.py`
 _Outer gateway for schema checks, lifecycle interception and observation._

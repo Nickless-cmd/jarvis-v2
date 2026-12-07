@@ -147,6 +147,20 @@ def _udled_provider(navn: str, handler: Any) -> str:
 
 
 def _udled_effekt(navn: str) -> str:
+    # Den deklarerede læse-kontrakt slår igennem FØRST. Den er en kurateret
+    # erklæring om værktøjets faktiske kontrakt — ikke et mønster-match.
+    # Uden dette trin var 546 af 554 definitioner `unknown` og NUL `read_only`
+    # (målt 7/12-2026), hvilket gjorde `failed_documented`-grenen død i drift
+    # og fik et rent `read_file` der fejlede på en manglende fil til at blive
+    # behandlet som en mulig mutation. Kilden er `execution_outcome`, så der
+    # ikke opstår to sandheder om samme værktøj; importen er lazy fordi
+    # `execution_outcome` selv falder tilbage til dette modul.
+    try:
+        from core.services.execution_outcome import _LÆSENDE_KONTRAKT
+        if navn in _LÆSENDE_KONTRAKT:
+            return READ_ONLY
+    except Exception:  # cirkulær import eller manglende modul: prøv næste kilde
+        pass
     try:
         # Custom-vaerktoejer: effekten er udledt af AST'en, aldrig erklaeret.
         from core.tools.custom_tool_factory import effect_for

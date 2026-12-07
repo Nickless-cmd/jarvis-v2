@@ -99,10 +99,13 @@ def test_udfaldsdommen_styrer_det_adaptive_sporet(monkeypatch) -> None:
 
     halv, afventer, ukendt, ok = recorded
 
-    # En klient-meldt fejl på et muterende værktøj er delvis, ikke fejlet.
-    assert halv["payload"]["outcome_state"] == "partial"
+    # En klient-meldt fejl på et muterende værktøj UDEN observeret spor er
+    # ukendt, ikke «delvist» (Bjørn 8/12-2026). Vi ved ikke om noget blev
+    # efterladt — og en formodning er ikke et bevis. Straffen er derfor den
+    # milde ukendt-score, ikke den hårde delvis-score.
+    assert halv["payload"]["outcome_state"] == "unknown_outcome"
     assert halv["payload"]["retry_safe"] is False
-    assert halv["score"] < -0.8
+    assert halv["score"] < 0
     # Parkeret før dispatch: intet kan være fordoblet.
     assert afventer["payload"]["outcome_state"] == "rejected_before_execution"
     assert afventer["payload"]["retry_safe"] is True
@@ -112,4 +115,4 @@ def test_udfaldsdommen_styrer_det_adaptive_sporet(monkeypatch) -> None:
     assert ok["payload"]["outcome_state"] == "succeeded"
     assert ok["score"] > 0
     # Dommen følger også med i selve resultatet, ikke kun i payload'en.
-    assert halv["result"]["outcome_state"] == "partial"
+    assert halv["result"]["outcome_state"] == "unknown_outcome"

@@ -35,7 +35,7 @@ def record_tool_outcome_memory(
     # fejl vi kender. Dommen lægges derfor på FØR scoringen, så det adaptive
     # spor bærer forskellen — ikke kun de to ord. Uden denne linje havde dommen
     # ingen konsument uden for testene.
-    udfald = _udfald(name, status)
+    udfald = _udfald(name, status, arguments=arguments, result=result_dict)
     run_id, session_id = _run_anchor(arguments)
     try:
         from core.services.runtime_action_outcome_tracking import (
@@ -74,17 +74,43 @@ def record_tool_outcome_memory(
         return None
 
 
-def _udfald(tool_name: str, status: str) -> eo.Udfald:
-    """De fem tilstande — med K7's dom lagt oven på.
+def _udfald(
+    tool_name: str,
+    status: str,
+    *,
+    arguments: dict[str, Any] | None = None,
+    result: dict[str, Any] | None = None,
+) -> eo.Udfald:
+    """De fem tilstande — med eksekveringsvejens EGEN disposition først.
 
-    ``dispatched=True`` er rigtigt her: denne konsument kaldes fra selve
-    eksekveringsstien, altså EFTER at kaldet blev sendt. De statusser der
-    beskriver et kald der aldrig blev sendt (``approval_needed``,
-    ``gate_blocked``) afgøres alligevel før dispatch-tjekket i ``klassificér``,
-    så de bliver korrekt ``REJECTED``.
+    Rækkefølgen er hele pointen (Bjørn 7/12-2026): bærer resultatet allerede en
+    kanonisk disposition, må den ikke genfortolkes her. Hukommelseslaget skal
+    modtage det autoritative execution-udfald — ellers lærer de adaptive
+    mekanismer af en anden dom end den eksekveringsvejen gav, og et muterende
+    kald der fejlede efter dispatch kan blive lært som en ren fiasko.
+
+    ``dispatched`` læses nu fra resultatet når det findes. Før var det hardkodet
+    ``True``, hvilket var rigtigt for denne sti (konsumenten kaldes fra
+    finalize-fasen, altså EFTER kaldet blev sendt) men usandt for enhver anden
+    kalder — fx et parkeret eller gate-blokeret kald der aldrig blev afsendt.
     """
+    r = dict(result or {})
+    kanonisk = str(r.get("outcome_state") or "").strip() or None
+    dispatched = bool(r.get("dispatched", True))
+    evidens = eo.Evidens(
+        dispatched=dispatched,
+        partial_effect_confirmed=bool(r.get("partial_effect_confirmed")),
+        absence_confirmed=bool(r.get("absence_confirmed")),
+        authoritative_state=kanonisk,
+    )
     try:
-        u = eo.klassificér(tool_name=tool_name, status=status, dispatched=True)
+        u = eo.klassificér(
+            tool_name=tool_name,
+            status=status,
+            dispatched=dispatched,
+            arguments=arguments,
+            evidens=evidens,
+        )
         return eo.maa_gentages_automatisk(u, tool_name=tool_name)
     except Exception:  # en fejlet dom er «ved det ikke» — ikke en fejl der må vælte sporet
         logger.warning("udfaldsdom fejlede for %s — behandler som ukendt",

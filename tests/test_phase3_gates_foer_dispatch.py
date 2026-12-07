@@ -244,11 +244,16 @@ def test_klient_meldt_fejl_paa_mutation_er_delvis_ikke_kendt(monkeypatch):
 
     raw = set_raw[0]
     assert raw["status"] == "error"
-    assert raw.get("outcome") in {"partial", "failed_documented"}, (
+    assert raw.get("outcome") in {"partial", "failed_documented", "unknown_outcome"}, (
         f"klient-meldt fejl skal have en eksplicit udfaldstilstand, "
         f"fik {raw.get('outcome')!r}"
     )
-    # Et værktøj uden erklæret read_only kan ikke meldes sikkert at gentage.
-    if raw.get("outcome") == "partial":
-        assert raw.get("retry_safe") is False
-        assert "delvist udfald" in raw["error"].lower()
+    # Rettet 8/12-2026: en fejl efter dispatch UDEN observeret spor er ukendt,
+    # ikke «delvist». Vi ved ikke om noget blev efterladt — og en formodning
+    # om at værktøjet KAN mutere er ikke et bevis for at det gjorde.
+    assert raw.get("outcome") == "unknown_outcome", (
+        "uden observeret delvis virkning skal dommen være ukendt, ikke delvis"
+    )
+    assert raw.get("retry_safe") is False, (
+        "et værktøj der ikke er beviseligt read_only må ikke meldes retry-sikkert"
+    )

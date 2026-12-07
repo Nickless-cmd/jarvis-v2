@@ -114,12 +114,14 @@ _De fem udfald et værktøjskald kan ende i — og hvad man må gøre ved hvert.
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| class | `Udfald` | `` | — | [src](../../../core/services/execution_outcome.py#L64) |
-| function | `_effekt` | `(tool_name)` | Værktøjets erklærede effekt-klasse — gættet er `unknown`, ikke `safe`. | [src](../../../core/services/execution_outcome.py#L74) |
-| function | `_er_beviseligt_uskadeligt` | `(tool_name)` | Kun `read_only` — og kun når den er ERKLAERET, ikke gættet. | [src](../../../core/services/execution_outcome.py#L84) |
-| function | `klassificér` | `(*, tool_name, status, dispatched, client_reported_error=…)` | Oversæt en rå eksekveringsstatus til en af de fem tilstande. | [src](../../../core/services/execution_outcome.py#L94) |
-| function | `maa_gentages_automatisk` | `(udfald, *, tool_name)` | Kan dette udfald gentages uden at et menneske ser på det? | [src](../../../core/services/execution_outcome.py#L160) |
-| function | `beskriv` | `(udfald)` | Én linje til modellen — hvad skete der, og hvad må jeg gøre. | [src](../../../core/services/execution_outcome.py#L193) |
+| class | `Evidens` | `` | Hvad vi FAKTISK ved om kaldets virkning — ikke hvad status-strengen antyder. | [src](../../../core/services/execution_outcome.py#L75) |
+| class | `Udfald` | `` | — | [src](../../../core/services/execution_outcome.py#L104) |
+| function | `_kommando_er_læsende` | `(kommando)` | Er HELE kommandoen beviseligt en læsning? Konservativ: tvivl = nej. | [src](../../../core/services/execution_outcome.py#L167) |
+| function | `_effekt` | `(tool_name, arguments=…)` | Værktøjets effekt-klasse — udledt af kontrakt og argumenter. | [src](../../../core/services/execution_outcome.py#L187) |
+| function | `_er_beviseligt_uskadeligt` | `(tool_name, arguments=…)` | Kun `read_only` — og kun når den er ERKLÆRET eller argument-bevist. | [src](../../../core/services/execution_outcome.py#L211) |
+| function | `klassificér` | `(*, tool_name, status, dispatched, client_reported_error=…, arguments=…, evidens=…)` | Oversæt en rå eksekveringsstatus til en af de fem tilstande. | [src](../../../core/services/execution_outcome.py#L216) |
+| function | `maa_gentages_automatisk` | `(udfald, *, tool_name)` | Kan dette udfald gentages uden at et menneske ser på VIRKNINGEN? | [src](../../../core/services/execution_outcome.py#L324) |
+| function | `beskriv` | `(udfald)` | Én linje til modellen — hvad skete der, og hvad må jeg gøre. | [src](../../../core/services/execution_outcome.py#L366) |
 
 ## `core/services/executive_contradiction_signal_tracking.py`
 _Executive-contradiction signal tracking — migrated onto signal_tracking_framework._

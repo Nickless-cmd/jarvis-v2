@@ -7,18 +7,25 @@ gennemførelse.»
 Testene her låser den skelnen. Den er ikke kosmetisk: den afgør om et
 automatisk genforsøg kan fordoble en virkning.
 
-## Målt 7/12-2026 — hvorfor nogle tests monkeypatcher
+## Retttet 8/12-2026 — PARTIAL kræver evidens
 
-Værktøjsregistrets effekt-klasse er erklæret for meget få værktøjer. Målt på
-de faktisk kaldte: `read_file` er `unknown`, `edit_file` er `unknown`, `bash`
-er `unknown`. Kun `write_file` og `operator_bash` er `non_idempotent_write`,
-og NUL er erklæret `read_only`.
+Den første version af dette modul gav `PARTIAL` til enhver fejl efter dispatch
+på et værktøj der KAN mutere. Det var en formodning forklædt som en dom:
+«værktøjet kan mutere» er ikke «noget blev halvt skrevet». Bjørn og GPT pegede
+på det samme:
 
-Konsekvensen er konservativ og korrekt — alt bliver `PARTIAL` — men den gør
-også `FAILED_DOCUMENTED`-grenen tom i drift. Testene der dækker den gren
-monkeypatcher derfor klassifikationen i stedet for at påstå at et bestemt
-værktøj er read_only. En test der antager en klassifikation der ikke findes
-måler sin egen antagelse, ikke produktet.
+    PARTIAL kræver evidens for delvis gennemførelse. En mulig delvis mutation
+    er UNKNOWN, indtil udfaldet er afklaret.
+
+Derfor: fejl efter dispatch uden observeret spor er nu `UNKNOWN`. `PARTIAL`
+kræver `Evidens(partial_effect_confirmed=True)`, og `FAILED_DOCUMENTED` kan nu
+også nås for et muterende værktøj når `absence_confirmed=True`.
+
+## Effektklassen er ikke længere tom
+
+Målt 7/12-2026: 546 af 554 definitioner var `unknown`, NUL var `read_only`.
+`read_file` var `unknown`, så `FAILED_DOCUMENTED`-grenen var død i drift.
+8/12 er den deklarerede læse-kontrakt koblet ind: 34 er nu `read_only`.
 """
 from __future__ import annotations
 
@@ -50,6 +57,16 @@ def test_ok_er_gennemfoert():
     assert u.tilstand == eo.SUCCEEDED
 
 
+def test_succes_faar_ikke_en_retry_advarsel():
+    """Målt i drift 7/12-2026: sporet skrev «et menneske skal se på det» om
+    en vellykket læsning. En succes er afgjort — der er intet genforsøg at
+    tillade, og støjen gør de rigtige advarsler usynlige."""
+    u = eo.klassificér(tool_name="bash", status="ok", dispatched=True)
+    dom = eo.maa_gentages_automatisk(u, tool_name="bash")
+    assert dom.tilstand == eo.SUCCEEDED
+    assert "menneske" not in dom.grund
+
+
 # ── ukendt ───────────────────────────────────────────────────────────────
 def test_dispatch_uden_svar_er_ukendt_og_ikke_sikkert():
     u = eo.klassificér(tool_name="write_file", status="unknown_outcome",
@@ -58,77 +75,114 @@ def test_dispatch_uden_svar_er_ukendt_og_ikke_sikkert():
     assert u.sikkert_at_gentage is False
 
 
-def test_ukendt_udfald_paa_read_only_maa_gentages(monkeypatch):
+def test_ukendt_udfald_paa_read_only_maa_gentages():
     """K7's oprindelige dom: et læseværktøj kan ikke fordoble noget.
 
-    Klassifikationen monkeypatches fordi INTET værktøj er erklæret read_only
-    i dag (målt 7/12-2026). Uden patchen ville testen måle registret, ikke
-    reglen.
+    `read_file` ER nu erklæret read_only i kontrakten — testen behøver ikke
+    længere monkeypatche klassifikationen for at måle reglen.
     """
-    monkeypatch.setattr(eo, "_er_beviseligt_uskadeligt", lambda _n: True)
-    u = eo.klassificér(tool_name="et_laesevaerktoej", status="unknown_outcome",
+    u = eo.klassificér(tool_name="read_file", status="unknown_outcome",
                        dispatched=True)
     assert u.tilstand == eo.UNKNOWN
     assert u.sikkert_at_gentage is True
 
 
-# ── fejl: dokumenteret vs. delvis — kernen i rettelsen ───────────────────
-def test_fejl_paa_muterende_vaerktoej_er_delvis_ikke_fejlet():
-    """Den vigtigste test i filen.
+# ── fejl: dokumenteret vs. delvis vs. ukendt — kernen ────────────────────
+def test_fejl_paa_muterende_uden_evidens_er_ukendt_ikke_delvis():
+    """Den vigtigste test i filen, rettet 8/12-2026.
 
-    Klienten svarede «error» på en skrivning. Indtil 7/12 blev det behandlet
-    som et KENDT udfald, hvilket inviterer til et retry oven på en mulig
-    mutation. Skrivningen kan være halvt gennemført.
+    Klienten svarede «error» på en skrivning. Vi VED ikke om noget blev
+    efterladt. Den første version kaldte det `PARTIAL` — men det var en
+    formodning: værktøjet KAN mutere, altså må det være halvt sket. Bjørns
+    korrektion: uden et observeret spor er svaret `UNKNOWN`.
     """
     u = eo.klassificér(tool_name="write_file", status="error", dispatched=True,
                        client_reported_error=True)
-    assert u.tilstand == eo.PARTIAL, (
-        "en fejl efter dispatch på et muterende værktøj må ikke kaldes "
-        "dokumenteret — virkningen kan være delvis"
+    assert u.tilstand == eo.UNKNOWN, (
+        "en fejl efter dispatch uden observeret spor må ikke kaldes "
+        "«delvist gennemført» — vi ved det ikke"
     )
     assert u.sikkert_at_gentage is False
 
 
-def test_fejl_paa_erklaeret_read_only_er_dokumenteret(monkeypatch):
-    monkeypatch.setattr(eo, "_er_beviseligt_uskadeligt", lambda _n: True)
-    u = eo.klassificér(tool_name="et_laesevaerktoej", status="error",
+def test_fejl_med_observeret_delvis_virkning_er_delvis():
+    """PARTIAL nås nu kun gennem evidens — og den bærer et krav om undersøgelse."""
+    u = eo.klassificér(
+        tool_name="write_file", status="error", dispatched=True,
+        evidens=eo.Evidens(dispatched=True, partial_effect_confirmed=True),
+    )
+    assert u.tilstand == eo.PARTIAL
+    assert u.sikkert_at_gentage is False
+    assert u.kraever_mandat is True
+
+
+def test_fejl_med_verificeret_fravaer_er_dokumenteret():
+    """Også et muterende værktøj kan fejle dokumenteret — når fraværet er målt."""
+    u = eo.klassificér(
+        tool_name="write_file", status="error", dispatched=True,
+        evidens=eo.Evidens(dispatched=True, absence_confirmed=True),
+    )
+    assert u.tilstand == eo.FAILED_DOCUMENTED
+    assert u.sikkert_at_gentage is True
+
+
+def test_fejl_paa_erklaeret_read_only_er_dokumenteret():
+    u = eo.klassificér(tool_name="read_file", status="error",
                        dispatched=True, client_reported_error=True)
     assert u.tilstand == eo.FAILED_DOCUMENTED
     assert u.sikkert_at_gentage is True
 
 
 def test_ukendt_effektklasse_behandles_som_farligst():
-    """458 af 466 værktøjer har `unknown` effekt. «Ved det ikke» må ikke
-    betyde «sikkert»."""
+    """Et værktøj uden definition er `unknown`. «Ved det ikke» må ikke betyde
+    «sikkert» — hverken for retry eller for dommen."""
     u = eo.klassificér(tool_name="et_vaerktoej_uden_definition",
                        status="error", dispatched=True,
                        client_reported_error=True)
-    assert u.tilstand == eo.PARTIAL
+    assert u.tilstand == eo.UNKNOWN
     assert u.sikkert_at_gentage is False
+    assert u.kraever_mandat is True
 
 
-def test_maalt_at_intet_vaerktoej_er_read_only_i_dag():
-    """Fakta-test: registret erklærer nul read_only (målt 7/12-2026).
+# ── effektklassen: kontrakt og argumenter ────────────────────────────────
+def test_laesekontrakten_er_ikke_tom_i_dag():
+    """Fakta-test der vendte 8/12-2026.
 
-    Den fastholder den konservative virkelighed, så ingen senere læser tror
-    at FAILED_DOCUMENTED-grenen er aktiv i drift.
+    Før: nul værktøjer var read_only, så FAILED_DOCUMENTED var død i drift.
+    Nu: den deklarerede kontrakt gør grenen levende — og testen fanger hvis
+    den forsvinder igen.
     """
     from core.tools.tool_definition_v2 import describe
     assert describe("read_file") is not None
-    assert describe("read_file").effect_class != "read_only", (
-        "read_file er nu erklæret read_only — opdater testen og dermed "
-        "forventningen til hvor mange fejl der kan gentages sikkert"
+    assert describe("read_file").effect_class == "read_only", (
+        "read_file er ikke længere read_only — så er læse-kontrakten koblet "
+        "fra, og FAILED_DOCUMENTED er død i drift igen"
     )
 
 
+@pytest.mark.parametrize("kommando", ["ls -la", "cat /etc/hostname", "df -h"])
+def test_bash_med_beviseligt_laesende_kommando_er_read_only(kommando):
+    assert eo._effekt("bash", {"command": kommando}) == "read_only"
+
+
+@pytest.mark.parametrize("kommando", [
+    "rm -rf /tmp/x",
+    "cat a > b",
+    "systemctl restart jarvis-api",
+    "git push origin main",
+    "ls -la && rm x",
+    "echo $(rm -rf x)",
+])
+def test_bash_med_skrivning_forbliver_unknown(kommando):
+    """Konservativ: tvivl er ikke et argument for «sikkert»."""
+    assert eo._effekt("bash", {"command": kommando}) == "unknown"
+
+
+def test_bash_uden_kommando_er_unknown():
+    assert eo._effekt("bash", {}) == "unknown"
+
+
 # ── retry-dommen ─────────────────────────────────────────────────────────
-def test_delvis_maa_aldrig_gentages_automatisk():
-    u = eo.klassificér(tool_name="write_file", status="error", dispatched=True)
-    dom = eo.maa_gentages_automatisk(u, tool_name="write_file")
-    assert dom.sikkert_at_gentage is False
-    assert "menneske" in dom.grund
-
-
 def test_ukendt_maa_aldrig_gentages_automatisk_uden_bevis():
     u = eo.klassificér(tool_name="gmail_send", status="unknown_outcome",
                        dispatched=True)
@@ -143,10 +197,35 @@ def test_afvist_forbliver_tilladt_gennem_dommen():
     assert dom.sikkert_at_gentage is True
 
 
+def test_retry_sikkerhed_og_mandat_er_to_forskellige_spoergsmaal():
+    """Bjørn 7/12-2026: en sikker gentagelse er ikke automatisk en autoriseret
+    gentagelse. Et parkeret kald er effekt-sikkert (intet kørte) men kræver
+    stadig ejerens svar — de to felter må ikke smelte sammen."""
+    u = eo.klassificér(tool_name="write_file", status="approval_needed",
+                       dispatched=False)
+    assert u.tilstand == eo.REJECTED
+    assert u.sikkert_at_gentage is True, "intet blev udført, så intet kan fordobles"
+    assert u.kraever_mandat is True, "en genoptagelse kræver ejerens svar"
+
+
+def test_kanonisk_disposition_genfortolkes_ikke():
+    """Bærer resultatet allerede en dom fra eksekveringsvejen, må dette lag
+    ikke bygge en ny. To sandheder om samme kald er netop den drift der fik
+    hukommelsen til at lære af den forkerte."""
+    u = eo.klassificér(
+        tool_name="write_file", status="error", dispatched=True,
+        evidens=eo.Evidens(dispatched=True, authoritative_state=eo.PARTIAL),
+    )
+    assert u.tilstand == eo.PARTIAL
+    assert "kanonisk" in u.grund
+
+
 # ── beskrivelsen til modellen ────────────────────────────────────────────
 def test_beskrivelse_advarer_ved_delvis_og_ukendt():
-    delvis = eo.klassificér(tool_name="write_file", status="error",
-                            dispatched=True)
+    delvis = eo.klassificér(
+        tool_name="write_file", status="error", dispatched=True,
+        evidens=eo.Evidens(dispatched=True, partial_effect_confirmed=True),
+    )
     tekst = eo.beskriv(delvis)
     assert "delvist" in tekst.lower()
     assert "undersøg" in tekst.lower()

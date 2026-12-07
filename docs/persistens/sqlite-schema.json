@@ -18194,7 +18194,7 @@
       "created_at_formats": []
     },
     "costs": {
-      "digest": "f1:61:4b:99:22:9e:92:56:b7:7f:90:de:ee:58:49:02:a0:a6:a8:3e:2c:30:23:3d:60:e6:69:8d:a3:cf:4e:98",
+      "digest": "69:bf:60:9e:a6:7a:c6:e4:a1:b6:20:0b:06:37:02:6a:6c:03:f1:96:6d:fb:ec:e6:a0:2a:97:6c:3d:e5:42:bc",
       "schema": {
         "columns": [
           {
@@ -18282,6 +18282,14 @@
             "type": "INTEGER",
             "nullable": false,
             "default": "0",
+            "pk": 0,
+            "hidden": 0
+          },
+          {
+            "name": "request_id",
+            "type": "TEXT",
+            "nullable": false,
+            "default": "''",
             "pk": 0,
             "hidden": 0
           },
@@ -51842,6 +51850,104 @@
       "created_at_formats": [
         "iso_utc_offset"
       ]
+    },
+    "visible_post_run_stages": {
+      "digest": "f1:93:75:5a:85:ff:4e:aa:fb:fc:07:0f:50:c9:6a:e9:1f:95:dd:57:af:d0:99:68:2f:93:51:87:69:38:ab:e9",
+      "schema": {
+        "columns": [
+          {
+            "name": "attempts",
+            "type": "INTEGER",
+            "nullable": false,
+            "default": "0",
+            "pk": 0,
+            "hidden": 0
+          },
+          {
+            "name": "done_at",
+            "type": "TEXT",
+            "nullable": false,
+            "default": "''",
+            "pk": 0,
+            "hidden": 0
+          },
+          {
+            "name": "fencing_token",
+            "type": "INTEGER",
+            "nullable": false,
+            "default": "0",
+            "pk": 0,
+            "hidden": 0
+          },
+          {
+            "name": "lease_expires_at",
+            "type": "TEXT",
+            "nullable": false,
+            "default": "''",
+            "pk": 0,
+            "hidden": 0
+          },
+          {
+            "name": "owner",
+            "type": "TEXT",
+            "nullable": false,
+            "default": "''",
+            "pk": 0,
+            "hidden": 0
+          },
+          {
+            "name": "run_id",
+            "type": "TEXT",
+            "nullable": false,
+            "default": null,
+            "pk": 1,
+            "hidden": 0
+          },
+          {
+            "name": "stage",
+            "type": "TEXT",
+            "nullable": false,
+            "default": null,
+            "pk": 2,
+            "hidden": 0
+          },
+          {
+            "name": "updated_at",
+            "type": "TEXT",
+            "nullable": false,
+            "default": "''",
+            "pk": 0,
+            "hidden": 0
+          }
+        ],
+        "indexes": [
+          {
+            "name": "sqlite_autoindex_visible_post_run_stages_1",
+            "unique": true,
+            "origin": "pk",
+            "partial": false,
+            "parts": [
+              {
+                "column": "run_id",
+                "descending": false,
+                "key": true
+              },
+              {
+                "column": "stage",
+                "descending": false,
+                "key": true
+              },
+              {
+                "column": null,
+                "descending": false,
+                "key": false
+              }
+            ],
+            "sql": null
+          }
+        ]
+      },
+      "created_at_formats": []
     },
     "visible_prompt_rounds": {
       "digest": "60:c9:37:5a:90:82:71:48:8c:f6:61:68:fc:5b:f0:e6:86:68:3d:25:ee:6e:a7:8c:e7:c3:8e:16:b7:25:be:c7",

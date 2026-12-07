@@ -7587,6 +7587,7 @@ def _update_cognitive_systems_async(
     outcome_status: str,
     user_id: str = "",
     full_user_message: str | None = None,
+    completion: "Callable[[], None] | None" = None,
 ) -> None:
     """Fire-and-forget updates to all cognitive accumulation systems.
 
@@ -7594,6 +7595,12 @@ def _update_cognitive_systems_async(
     value. ``full_user_message`` is the complete message; it is used only where
     the whole text is evidence (consent classification). Callers that do not
     pass it fall back to ``user_message`` (backward compatible).
+
+    ``completion`` kaldes naar workeren er FAERDIG — ikke naar traaden er
+    startet (H2, 7/12-2026). Forskellen er hele pointen: ``dispatch`` er ikke
+    ``completion``, og en stage der stemples faerdig ved dispatch lyver om
+    arbejde der maaske aldrig blev gjort. Kaldes ogsaa hvis kroppen kaster, saa
+    en fejlende worker frigiver sin lease i stedet for at holde den til udloeb.
 
     Kører højst ÉN gang pr. ``run_id`` — se ``_COGNITIVE_SEEN``.
     """
@@ -7605,6 +7612,17 @@ def _update_cognitive_systems_async(
                     "_update_cognitive_systems_async: %s er allerede behandlet — springer over",
                     rid,
                 )
+                # H2 (7/12-2026): completion SKAL kaldes ogsaa her. Uden det
+                # holder den tidlige retur stagen laast: leasen udloeber aldrig
+                # som «faerdig», og en sweep genoptager arbejde der faktisk er
+                # gjort — praecis den dobbeltfyring vagten findes for at undgaa.
+                if completion is not None:
+                    try:
+                        completion()
+                    except Exception:
+                        logger.warning(
+                            "_update_cognitive_systems_async: completion fejlede "
+                            "paa den tidlige retur for %s", rid[:24], exc_info=True)
                 return
             _COGNITIVE_SEEN[rid] = None
             while len(_COGNITIVE_SEEN) > _COGNITIVE_SEEN_MAX:
@@ -7868,7 +7886,27 @@ def _update_cognitive_systems_async(
         except Exception:
             pass
 
-    threading.Thread(target=_run, daemon=True).start()
+    def _worker() -> None:
+        """Kør den tunge kæde og kvitterér bagefter — H2, 7/12-2026.
+
+        ``completion`` kaldes i ``finally``: både når kæden lykkes og når den
+        kaster. En fejlende worker skal FRIGIVE sin lease, ikke holde den til
+        udløb — ellers venter genoptagelsen i ti minutter på noget der allerede
+        er afgjort. Og en vellykket worker skal stemple stagen færdig, ellers
+        genoptager sweep'en arbejde der faktisk blev gjort.
+        """
+        try:
+            _run()
+        finally:
+            if completion is not None:
+                try:
+                    completion()
+                except Exception:
+                    logger.warning(
+                        "_update_cognitive_systems_async: completion-callback "
+                        "fejlede for %s", rid[:24], exc_info=True)
+
+    threading.Thread(target=_worker, daemon=True).start()
 
 
 

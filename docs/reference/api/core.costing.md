@@ -10,14 +10,15 @@ _(no top-level classes or functions)_
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| function | `record_cost` | `(*, lane, provider, model, input_tokens=…, output_tokens=…, cost_usd=…, cache_hit_tokens=…, cache_miss_tokens=…, reasoning_tokens=…, user_id=…, run_id=…)` | Insert a row into the costs ledger. | [src](../../../core/costing/ledger.py#L10) |
-| function | `telemetry_summary` | `()` | — | [src](../../../core/costing/ledger.py#L168) |
-| function | `recent_costs` | `(limit=…)` | — | [src](../../../core/costing/ledger.py#L188) |
-| function | `daily_cost_summary` | `()` | Cost per day for the last 30 days, broken down by lane. | [src](../../../core/costing/ledger.py#L217) |
-| function | `weekly_cost_summary` | `()` | Cost per ISO week for all time. | [src](../../../core/costing/ledger.py#L246) |
-| function | `today_cost` | `()` | Total cost in USD for today (UTC). | [src](../../../core/costing/ledger.py#L274) |
-| function | `this_week_cost` | `()` | Total cost in USD for this ISO week. | [src](../../../core/costing/ledger.py#L287) |
-| function | `estimate_savings_if_cheap` | `(*, days=…)` | Estimate how much would be saved by routing primary-lane calls to cheap lane. | [src](../../../core/costing/ledger.py#L300) |
+| function | `record_cost` | `(*, lane, provider, model, input_tokens=…, output_tokens=…, cost_usd=…, cache_hit_tokens=…, cache_miss_tokens=…, reasoning_tokens=…, user_id=…, run_id=…, request_id=…)` | Insert a row into the costs ledger. | [src](../../../core/costing/ledger.py#L10) |
+| function | `split_cloud_local` | `(rows)` | Del ollama-kald i cloud og lokal GPU — to populationer, aldrig én sum. | [src](../../../core/costing/ledger.py#L178) |
+| function | `telemetry_summary` | `()` | — | [src](../../../core/costing/ledger.py#L219) |
+| function | `recent_costs` | `(limit=…)` | — | [src](../../../core/costing/ledger.py#L239) |
+| function | `daily_cost_summary` | `()` | Cost per day for the last 30 days, broken down by lane. | [src](../../../core/costing/ledger.py#L268) |
+| function | `weekly_cost_summary` | `()` | Cost per ISO week for all time. | [src](../../../core/costing/ledger.py#L297) |
+| function | `today_cost` | `()` | Total cost in USD for today (UTC). | [src](../../../core/costing/ledger.py#L325) |
+| function | `this_week_cost` | `()` | Total cost in USD for this ISO week. | [src](../../../core/costing/ledger.py#L338) |
+| function | `estimate_savings_if_cheap` | `(*, days=…)` | Estimate how much would be saved by routing primary-lane calls to cheap lane. | [src](../../../core/costing/ledger.py#L351) |
 
 ## `core/costing/video_budget.py`
 _Earmarked video budget ledger — $10 USD/måned (Europe/Copenhagen), akkumulerende._

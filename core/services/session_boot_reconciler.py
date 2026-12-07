@@ -513,4 +513,36 @@ def ryd_visible_drift_periodisk() -> dict[str, Any]:
         logger.info(
             "session_boot_reconciler: periodisk drift-rydning lukkede %d raekke(r) "
             "(enforced=%s)", antal, enforced)
-    return {"status": "ok", "ryddet": antal, "enforced": enforced}
+
+    # ── H3 (7/12-2026): forældreløse post-run-stages ────────────────────────
+    # En stage hvis lease er udløbet ejes af ingen, og uden denne sweep leder
+    # ingen efter den. Før den fandtes, blev `post_run_claimed_at` nævnt i to
+    # filer og læst af ingen — et claim der aldrig udløb og aldrig blev samlet
+    # op. Det er samme fejlform som den døde `recovery_attempt = 0`.
+    #
+    # Kaster aldrig: dette er en familie-tick, og en fejlende sweep må ikke
+    # vælte husets øvrige vedligeholdelse.
+    _post_run_genoptaget = 0
+    try:
+        from core.services.visible_runs_outcomes import sweep_post_run_stages
+        _sweep = sweep_post_run_stages(limit=20)
+        _post_run_genoptaget = int(_sweep.get("resumed") or 0)
+        if int(_sweep.get("failed") or 0):
+            logger.warning(
+                "session_boot_reconciler: post-run-sweep fejlede for %s run(s) "
+                "af %s kandidat(er)",
+                _sweep.get("failed"), _sweep.get("candidates"))
+        elif _post_run_genoptaget:
+            logger.info(
+                "session_boot_reconciler: post-run-sweep genoptog %d run(s) "
+                "af %s kandidat(er)", _post_run_genoptaget, _sweep.get("candidates"))
+    except Exception as exc:  # noqa: BLE001 — må aldrig vælte familie-tikket
+        logger.warning(
+            "session_boot_reconciler: post-run-sweep kunne ikke koere: %s", exc)
+
+    return {
+        "status": "ok",
+        "ryddet": antal,
+        "enforced": enforced,
+        "post_run_resumed": _post_run_genoptaget,
+    }

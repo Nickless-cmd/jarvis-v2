@@ -362,23 +362,23 @@ _Schema layer for core.runtime.db — init_db + all _ensure_*/_migrate_* helpers
 | function | `_ensure_chat_flow_preferences_table` | `(conn)` | Per-authenticated-user Desk Chat presentation preferences. | [src](../../../core/runtime/db_schema.py#L397) |
 | function | `_ensure_security_guard_tables` | `(conn)` | Identity-verification-guard & abuse-monitoring (spec 2026-06-21). Idempotent. | [src](../../../core/runtime/db_schema.py#L421) |
 | function | `init_db` | `()` | — | [src](../../../core/runtime/db_schema.py#L468) |
-| function | `_ensure_decision_trigger_column` | `(conn)` | Add behavioral_decisions.trigger_name column and wire known decisions. | [src](../../../core/runtime/db_schema.py#L1177) |
-| function | `_ensure_decision_scope_column` | `(conn)` | Add ``behavioral_decisions.scope_tools`` — hvilke værktøjer en beslutning gælder. | [src](../../../core/runtime/db_schema.py#L1211) |
-| function | `_ensure_chat_messages_reasoning_column` | `(conn)` | Add chat_messages.reasoning_content column. Idempotent. | [src](../../../core/runtime/db_schema.py#L1240) |
-| function | `_ensure_chat_messages_content_json_column` | `(conn)` | Add chat_messages.content_json column. Idempotent. | [src](../../../core/runtime/db_schema.py#L1266) |
-| function | `_ensure_chat_messages_encrypted_column` | `(conn)` | Tilføj `chat_messages.encrypted`. Idempotent. (Spec §16.2, task 3.3.) | [src](../../../core/runtime/db_schema.py#L1279) |
-| function | `_ensure_causal_edges_table` | `(conn)` | Create causal_edges table for the causal graph layer. | [src](../../../core/runtime/db_schema.py#L1300) |
-| function | `_ensure_tool_router_tables` | `(conn)` | — | [src](../../../core/runtime/db_schema.py#L1337) |
-| function | `_ensure_counterfactuals_table` | `(conn)` | Create counterfactuals table with UNIQUE(cf_key) constraint. | [src](../../../core/runtime/db_schema.py#L1377) |
-| function | `_ensure_absence_traces_table` | `(conn)` | Create absence_traces table for Lag 11 forgetting (added 2026-05-10). | [src](../../../core/runtime/db_schema.py#L1415) |
-| function | `_ensure_reasoning_conclusions_table` | `(conn)` | Create reasoning_conclusions table for Phase 1 Generalized Learning. | [src](../../../core/runtime/db_schema.py#L1453) |
-| function | `_ensure_soft_deleted_at_columns` | `(conn)` | Add soft_deleted_at column to episodic tables (Lag 11 Phase 1). | [src](../../../core/runtime/db_schema.py#L1495) |
-| function | `_ensure_dream_bias_active_table` | `(conn)` | Create dream_bias_active table for Lag 2 dream-bias (added 2026-05-10). | [src](../../../core/runtime/db_schema.py#L1528) |
-| function | `_ensure_user_temperature_active_table` | `(conn)` | Create user_temperature_active table for Lag 10 (added 2026-05-10). | [src](../../../core/runtime/db_schema.py#L1568) |
-| function | `_ensure_experience_episodes_table` | `(conn)` | Append-only log of (context, tool_choice, outcome) episodes. | [src](../../../core/runtime/db_schema.py#L1624) |
-| function | `_ensure_tool_intent_approval_request_columns` | `(conn)` | — | [src](../../../core/runtime/db_schema.py#L1680) |
-| function | `_ensure_runtime_webchat_execution_pilot_table` | `(conn)` | — | [src](../../../core/runtime/db_schema.py#L1738) |
-| function | `_migrate_chronicle_table_add_affective_signature` | `()` | Add affective_signature column to existing tables missing it. | [src](../../../core/runtime/db_schema.py#L1780) |
+| function | `_ensure_decision_trigger_column` | `(conn)` | Add behavioral_decisions.trigger_name column and wire known decisions. | [src](../../../core/runtime/db_schema.py#L1185) |
+| function | `_ensure_decision_scope_column` | `(conn)` | Add ``behavioral_decisions.scope_tools`` — hvilke værktøjer en beslutning gælder. | [src](../../../core/runtime/db_schema.py#L1219) |
+| function | `_ensure_chat_messages_reasoning_column` | `(conn)` | Add chat_messages.reasoning_content column. Idempotent. | [src](../../../core/runtime/db_schema.py#L1248) |
+| function | `_ensure_chat_messages_content_json_column` | `(conn)` | Add chat_messages.content_json column. Idempotent. | [src](../../../core/runtime/db_schema.py#L1274) |
+| function | `_ensure_chat_messages_encrypted_column` | `(conn)` | Tilføj `chat_messages.encrypted`. Idempotent. (Spec §16.2, task 3.3.) | [src](../../../core/runtime/db_schema.py#L1287) |
+| function | `_ensure_causal_edges_table` | `(conn)` | Create causal_edges table for the causal graph layer. | [src](../../../core/runtime/db_schema.py#L1308) |
+| function | `_ensure_tool_router_tables` | `(conn)` | — | [src](../../../core/runtime/db_schema.py#L1345) |
+| function | `_ensure_counterfactuals_table` | `(conn)` | Create counterfactuals table with UNIQUE(cf_key) constraint. | [src](../../../core/runtime/db_schema.py#L1385) |
+| function | `_ensure_absence_traces_table` | `(conn)` | Create absence_traces table for Lag 11 forgetting (added 2026-05-10). | [src](../../../core/runtime/db_schema.py#L1423) |
+| function | `_ensure_reasoning_conclusions_table` | `(conn)` | Create reasoning_conclusions table for Phase 1 Generalized Learning. | [src](../../../core/runtime/db_schema.py#L1461) |
+| function | `_ensure_soft_deleted_at_columns` | `(conn)` | Add soft_deleted_at column to episodic tables (Lag 11 Phase 1). | [src](../../../core/runtime/db_schema.py#L1503) |
+| function | `_ensure_dream_bias_active_table` | `(conn)` | Create dream_bias_active table for Lag 2 dream-bias (added 2026-05-10). | [src](../../../core/runtime/db_schema.py#L1536) |
+| function | `_ensure_user_temperature_active_table` | `(conn)` | Create user_temperature_active table for Lag 10 (added 2026-05-10). | [src](../../../core/runtime/db_schema.py#L1576) |
+| function | `_ensure_experience_episodes_table` | `(conn)` | Append-only log of (context, tool_choice, outcome) episodes. | [src](../../../core/runtime/db_schema.py#L1632) |
+| function | `_ensure_tool_intent_approval_request_columns` | `(conn)` | — | [src](../../../core/runtime/db_schema.py#L1688) |
+| function | `_ensure_runtime_webchat_execution_pilot_table` | `(conn)` | — | [src](../../../core/runtime/db_schema.py#L1746) |
+| function | `_migrate_chronicle_table_add_affective_signature` | `()` | Add affective_signature column to existing tables missing it. | [src](../../../core/runtime/db_schema.py#L1788) |
 
 ## `core/runtime/db_self_repair.py`
 _DB helpers for self_repair_patterns + self_repair_attempts tables._
@@ -511,16 +511,23 @@ _Persistence for the visible-lane projection tables._
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
 | function | `ensure_visible_tables` | `(conn)` | — | [src](../../../core/runtime/db_visible.py#L16) |
-| function | `_run_user_scope` | `(user_id, include_unassigned)` | WHERE-fragment + parametre for bruger-scoping af runs. | [src](../../../core/runtime/db_visible.py#L126) |
-| function | `recent_visible_runs` | `(limit=…, *, user_id=…, include_unassigned=…, include_running=…)` | De seneste runs. UDEN `user_id` er der intet filter. | [src](../../../core/runtime/db_visible.py#L146) |
-| function | `recent_visible_work_notes` | `(limit=…)` | — | [src](../../../core/runtime/db_visible.py#L221) |
-| function | `recent_visible_work_units` | `(limit=…)` | — | [src](../../../core/runtime/db_visible.py#L269) |
-| function | `record_visible_work_note` | `(*, note_id, work_id, run_id, status, lane, provider, model, user_message_preview=…, capability_id=…, work_preview=…, projection_source=…, created_at, finished_at)` | — | [src](../../../core/runtime/db_visible.py#L311) |
-| function | `visible_session_continuity` | `()` | — | [src](../../../core/runtime/db_visible.py#L425) |
-| function | `stamp_recovery_chain` | `(run_id, *, recovery_attempt=…, recovery_limit=…, recovery_task_id=…, wake_kind=…, reason=…)` | Skriv genoptagelses-kaeden paa kørslens række, så den kan måles bagefter. | [src](../../../core/runtime/db_visible.py#L487) |
-| function | `claim_post_run` | `(run_id)` | Tag post-run-kæden for én kørsel — atomisk på tværs af processer. | [src](../../../core/runtime/db_visible.py#L535) |
-| function | `post_run_stages_done` | `(run_id)` | Hvilke post-run-stages er FAERDIGE for denne koersel? | [src](../../../core/runtime/db_visible.py#L579) |
-| function | `mark_post_run_stage_done` | `(run_id, stage)` | Stempl ÉN stage som faerdig — atomisk, og kun hvis den ikke er der. | [src](../../../core/runtime/db_visible.py#L616) |
+| function | `_run_user_scope` | `(user_id, include_unassigned)` | WHERE-fragment + parametre for bruger-scoping af runs. | [src](../../../core/runtime/db_visible.py#L146) |
+| function | `recent_visible_runs` | `(limit=…, *, user_id=…, include_unassigned=…, include_running=…)` | De seneste runs. UDEN `user_id` er der intet filter. | [src](../../../core/runtime/db_visible.py#L166) |
+| function | `recent_visible_work_notes` | `(limit=…)` | — | [src](../../../core/runtime/db_visible.py#L241) |
+| function | `recent_visible_work_units` | `(limit=…)` | — | [src](../../../core/runtime/db_visible.py#L289) |
+| function | `record_visible_work_note` | `(*, note_id, work_id, run_id, status, lane, provider, model, user_message_preview=…, capability_id=…, work_preview=…, projection_source=…, created_at, finished_at)` | — | [src](../../../core/runtime/db_visible.py#L331) |
+| function | `visible_session_continuity` | `()` | — | [src](../../../core/runtime/db_visible.py#L445) |
+| function | `stamp_recovery_chain` | `(run_id, *, recovery_attempt=…, recovery_limit=…, recovery_task_id=…, wake_kind=…, reason=…)` | Skriv genoptagelses-kaeden paa kørslens række, så den kan måles bagefter. | [src](../../../core/runtime/db_visible.py#L507) |
+| function | `claim_post_run` | `(run_id)` | Tag post-run-kæden for én kørsel — atomisk på tværs af processer. | [src](../../../core/runtime/db_visible.py#L555) |
+| function | `post_run_stages_done` | `(run_id)` | Hvilke post-run-stages er FAERDIGE for denne koersel? | [src](../../../core/runtime/db_visible.py#L599) |
+| function | `mark_post_run_stage_done` | `(run_id, stage)` | Stempl ÉN stage som faerdig — atomisk, og kun hvis den ikke er der. | [src](../../../core/runtime/db_visible.py#L636) |
+| function | `claim_post_run_stage` | `(run_id, stage, owner, lease_seconds=…)` | Tag ÉN post-run-stage — atomisk på tværs af processer. | [src](../../../core/runtime/db_visible.py#L701) |
+| function | `mark_post_run_stage_fenced` | `(run_id, stage, fencing_token)` | Stempl ÉN stage færdig — kun hvis fencing-tokenet stadig er vores. | [src](../../../core/runtime/db_visible.py#L790) |
+| function | `release_post_run_stage` | `(run_id, stage, fencing_token)` | Giv en stage fri med det samme — kun hvis tokenet stadig er vores. | [src](../../../core/runtime/db_visible.py#L833) |
+| function | `stale_post_run_stages` | `(limit=…)` | Stages der er uafsluttede OG har en udløbet lease — H3's arbejdsliste. | [src](../../../core/runtime/db_visible.py#L869) |
+| function | `exhausted_post_run_stages` | `(limit=…)` | Stages der har brugt alle forsøg — terminale, ikke genoptagelige. | [src](../../../core/runtime/db_visible.py#L904) |
+| function | `abandon_post_run_stage` | `(run_id, stage, reason)` | Giv en stage op — den kan ikke genoptages, og den skal ikke prøve igen. | [src](../../../core/runtime/db_visible.py#L935) |
+| function | `fenced_stages_done` | `(run_id)` | Hvilke stages er færdige — laest fra lease-tabellen. | [src](../../../core/runtime/db_visible.py#L977) |
 
 ## `core/runtime/db_world_self_truth.py`
 _Persistence for conversation topics and evidence-bounded world facts._

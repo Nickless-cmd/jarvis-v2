@@ -20,8 +20,17 @@ def record_cost(
     reasoning_tokens: int = 0,
     user_id: str = "",
     run_id: str = "",
+    request_id: str = "",
 ) -> None:
     """Insert a row into the costs ledger.
+
+    7/12-2026 (H6): ``request_id`` tilføjet. Attributions-hullet var målt til at
+    kun 22,4 % af 79.035 kald kunne henføres til et run, og uden en kanonisk
+    request-nøgle kan to ÆGTE kald med identisk payload ikke skelnes fra ét
+    bogført to gange. Det var derfor dublet-analysen måtte stoppe ved
+    «hypotese» — ikke fordi målingen var svag, men fordi nøglen ikke fandtes.
+    Tom streng betyder «kilden havde intet request-id» (historiske rækker og
+    interne kald uden wire-kontekst), ikke «kaldet er en dublet».
 
     2026-08-20: `run_id` tilføjet. FØR havde costs KUN created_at, så enhver
     kobling mellem et run og dets omkostning var tidsheuristik — og den
@@ -129,9 +138,9 @@ def record_cost(
             INSERT INTO costs (
                 lane, provider, model, input_tokens, output_tokens, cost_usd,
                 cache_hit_tokens, cache_miss_tokens, reasoning_tokens,
-                user_id, run_id, created_at
+                user_id, run_id, request_id, created_at
             )
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 lane,
@@ -145,6 +154,7 @@ def record_cost(
                 int(reasoning_tokens),
                 str(user_id or ""),
                 str(run_id or ""),
+                str(request_id or ""),
                 datetime.now(UTC).isoformat(),
             ),
         )
@@ -163,6 +173,47 @@ def record_cost(
             source="record_cost")
     except Exception:
         pass
+
+
+def split_cloud_local(rows: list[dict[str, Any]]) -> dict[str, dict[str, float]]:
+    """Del ollama-kald i cloud og lokal GPU — to populationer, aldrig én sum.
+
+    HVORFOR (H7, 7/12-2026): under afstemningen mod Ollama's eget
+    ``/api/usage`` blev 11.722 cloud-kald og 2.139 lokale GPU-kald lagt sammen
+    til «13.861», og differencen mod providerens 11.976 blev derefter læst som
+    en uoverensstemmelse på +15,7 %. Den var der ikke: de 2.139 kald er en helt
+    anden population, som provideren aldrig ser. Den ægte afvigelse var −2,1 %.
+
+    Reglen er derfor: en sum der blander cloud og lokal GPU er ikke et måltal.
+    Cloud-kald koster penge og afregnes hos provideren; lokale kald koster strøm
+    og afregnes ingen steder. ``model`` bærer suffikset ``:cloud`` for cloud.
+
+    Ukendt provider/model klassificeres som ``"unknown"`` — ikke som lokal, og
+    ikke som cloud. En gættet side af regnestykket er værre end en tom kolonne.
+    """
+    ud: dict[str, dict[str, float]] = {
+        "cloud": {"rows": 0.0, "usd": 0.0, "input_tokens": 0.0, "output_tokens": 0.0},
+        "local": {"rows": 0.0, "usd": 0.0, "input_tokens": 0.0, "output_tokens": 0.0},
+        "unknown": {"rows": 0.0, "usd": 0.0, "input_tokens": 0.0, "output_tokens": 0.0},
+    }
+    for r in rows:
+        provider = str(r.get("provider") or "").strip().lower()
+        model = str(r.get("model") or "").strip().lower()
+        if provider != "ollama":
+            # Andre providere har ingen lokal gren; de er cloud pr. definition.
+            side = "cloud" if provider else "unknown"
+        elif model.endswith(":cloud") or ":cloud" in model:
+            side = "cloud"
+        elif model:
+            side = "local"
+        else:
+            side = "unknown"
+        b = ud[side]
+        b["rows"] += 1.0
+        b["usd"] += float(r.get("cost_usd") or 0.0)
+        b["input_tokens"] += float(r.get("input_tokens") or 0.0)
+        b["output_tokens"] += float(r.get("output_tokens") or 0.0)
+    return ud
 
 
 def telemetry_summary() -> dict[str, int | float]:

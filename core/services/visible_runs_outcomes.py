@@ -601,7 +601,7 @@ def _persist_session_assistant_message(
             "message": message,
             "source": "visible-run",
         })
-    except Exception:
+    except Exception:  # self-safe: en fejlende chat-besked maa ikke vaelte turen
         pass
 
 
@@ -715,7 +715,7 @@ def _survival_or_fallback() -> str:
         v = (survival_voice() or "").strip()
         if v:
             return v
-    except Exception:
+    except Exception:  # self-safe: uden survival-voice falder vi tilbage til _EMPTY_RUN_FALLBACK
         pass
     return _vr._EMPTY_RUN_FALLBACK
 
@@ -731,7 +731,7 @@ def _session_last_role(session_id: str) -> str:
         if not row:
             return ""
         return str((row[0] if not isinstance(row, dict) else row.get("role")) or "")
-    except Exception:
+    except Exception:  # self-safe: ukendt sidste-rolle er aerligt tom, ikke en gaettet vaerdi
         return ""
 
 
@@ -752,7 +752,7 @@ def _guarantee_visible_outcome(run: "_vr.VisibleRun") -> None:
         if _last_role == "assistant":
             return
         _persist_session_assistant_message(run, _survival_or_fallback())
-    except Exception:
+    except Exception:  # self-safe: en tabt assistant-besked maa ikke vaelte afslutningen
         pass
 
 
@@ -859,6 +859,147 @@ def _claim_post_run(run_id: str) -> bool:
     return claimed
 
 
+def _post_run_owner() -> str:
+    """Denne proces' identitet til lease-ejerskab — ``<pid>:<starttid>``.
+
+    Samme form som ``in_flight_runs.current_owner``: pid alene er ikke nok,
+    for en genbrugt pid ville se ud som samme ejer. Starttiden gør identiteten
+    entydig pr. proces-instans.
+
+    Kan kilden ikke importeres, falder vi tilbage til pid alene — et svagere
+    bevis, men bedre end ingen ejer. Fencing-tokenet er stadig det der afgør
+    om en skrivning accepteres.
+    """
+    try:
+        from core.services.in_flight_runs import current_owner
+        return str(current_owner())
+    except Exception:
+        import os
+        return f"{os.getpid()}:0"
+
+
+def resume_post_run_chain(run_id: str) -> dict[str, object]:
+    """Genoptag en afbrudt post-run-kæde for ét run — H3, 7/12-2026.
+
+    Sweepen finder rækker med en udløbet lease; dette er den funktion der
+    faktisk gør noget ved dem. Uden den er H1 og H2 korrekte men handlingsløse
+    — præcis som D1 gjorde stage-tilstanden handlingsløs.
+
+    ## Hvorfor `private_layers` kan genoptages og `cognitive` ikke altid
+
+    ``visible_runs`` bærer **ingen** ``session_id``-kolonne (målt: 22 kolonner,
+    ingen session). ``_update_cognitive_systems_async`` bruger session-id'et til
+    at afgøre om kørslen er autonom (``auto-``-prefix). Uden det ville et
+    autonomt run blive behandlet som en samtale, og daemonens eget prompt ville
+    blive registreret som brugeradfærd — den fejl der blev rettet 1/10-2026.
+
+    Derfor: kan session-konteksten ikke rekonstrueres, **abandonneres** stagen
+    i stedet for at blive kørt med tomme data. Den bliver dermed synlig i
+    ``exhausted_post_run_stages`` frem for at lyve om at være færdig.
+    """
+    rid = str(run_id or "").strip()
+    if not rid:
+        return {"status": "skipped", "reason": "tom run_id"}
+    from core.runtime.db_visible import (
+        abandon_post_run_stage,
+        claim_post_run_stage,
+        fenced_stages_done,
+        mark_post_run_stage_fenced,
+        release_post_run_stage,
+    )
+    try:
+        from core.runtime.db_visible import connect as _connect
+        with _connect() as conn:
+            row = conn.execute(
+                "SELECT run_id, status, started_at, finished_at, capability_id, "
+                "user_id, model FROM visible_runs WHERE run_id = ?", (rid,)
+            ).fetchone()
+    except Exception as exc:  # returneres som status til kalderen, ikke slugt
+        return {"status": "error", "reason": f"kunne ikke læse run: {exc}"}
+    if row is None:
+        return {"status": "skipped", "reason": "run findes ikke"}
+    faerdige = fenced_stages_done(rid)
+    gjort: list[str] = []
+    owner = _post_run_owner()
+
+    if "private_layers" not in faerdige:
+        tok = claim_post_run_stage(rid, "private_layers", owner)
+        if not tok:
+            return {"status": "contended", "reason": "en anden proces ejer stagen"}
+        try:
+            write_private_terminal_layers(
+                run_id=rid,
+                work_id=f"visible-work:{rid}",
+                status=str(row[1] or "completed"),
+                started_at=row[2],
+                finished_at=str(row[3] or ""),
+                user_message_preview=None,
+                work_preview=None,
+                capability_id=row[4],
+            )
+            mark_post_run_stage_fenced(rid, "private_layers", tok)
+            gjort.append("private_layers")
+        except Exception as exc:
+            release_post_run_stage(rid, "private_layers", tok)
+            return {"status": "error", "reason": f"private_layers: {exc}"}
+
+    if "cognitive" not in faerdige:
+        # Session-konteksten findes ikke på rækken — se docstringen.
+        abandon_post_run_stage(
+            rid, "cognitive",
+            "session_id findes ikke paa visible_runs; kan ikke genoptages uden "
+            "at behandle et autonomt run som en samtale")
+        gjort.append("cognitive:abandoned")
+
+    return {"status": "ok", "stages": gjort}
+
+
+def sweep_post_run_stages(limit: int = 20) -> dict[str, object]:
+    """Find og genoptag forældreløse post-run-stages — H3, 7/12-2026.
+
+    Kaldes periodisk. Findes der ingen sweep, kan en stage hvis lease er udløbet
+    ligge for evigt: ingen proces ejer den, og ingen leder efter den. Det var
+    nøjagtigt tilstanden før denne funktion — ``post_run_claimed_at`` blev
+    nævnt i to filer og læst af ingen.
+
+    Returnerer en optælling, ikke en påstand om succes: ``resumed`` er antallet
+    af runs hvor mindst én stage blev gjort færdig, ``failed`` hvor genoptagelsen
+    selv fejlede. Begge tal skal kunne ses, for en sweep der kun rapporterer
+    succes gør et evigt-fejlende run usynligt.
+    """
+    from core.runtime.db_visible import stale_post_run_stages
+    kandidater = stale_post_run_stages(limit=limit)
+    if not kandidater:
+        return {"status": "ok", "candidates": 0, "resumed": 0, "failed": 0}
+    runs: dict[str, None] = {}
+    for k in kandidater:
+        runs.setdefault(str(k.get("run_id") or ""), None)
+    resumed = 0
+    failed = 0
+    for rid in runs:
+        if not rid:
+            continue
+        try:
+            out = resume_post_run_chain(rid)
+        except Exception:
+            logger.warning(
+                "sweep_post_run_stages: genoptagelse af %s kastede",
+                rid[:24], exc_info=True)
+            failed += 1
+            continue
+        if out.get("status") == "ok":
+            resumed += 1
+        elif out.get("status") == "error":
+            failed += 1
+    return {
+        "status": "ok",
+        "candidates": len(kandidater),
+        "runs": len(runs),
+        "resumed": resumed,
+        "failed": failed,
+    }
+
+
 def set_last_visible_run_outcome(
     run: "_vr.VisibleRun",
     *,
@@ -909,7 +1050,7 @@ def set_last_visible_run_outcome(
             # #1 LIVSCYKLUS-INVARIANT: aldrig tavs tomhed — persistér fallback hvis
             # brugeren ikke fik et svar (idempotent + self-safe).
             _guarantee_visible_outcome(run)
-    except Exception:
+    except Exception:  # self-safe: livscyklus-invarianten maa ikke vaelte turen
         pass
     # 2026-07-18 (hang-fix, målt): _persist_visible_run_outcome gør 3 DB-INSERTs under ÉT
     # write-lock. Under WAL-contention (2,7GB events-tabel + samtidige daemon/heartbeat/
@@ -1309,52 +1450,71 @@ def _persist_visible_run_outcome(
     # har intet input når kørslen aldrig nåede modellen (14/11-2026).
     if no_model_call:
         return
-    # Én post-run-kæde pr. kørsel — se ``_claim_post_run``. Ligger EFTER
-    # ``no_model_call``-vagten med vilje: en kørsel der aldrig nåede modellen
-    # må ikke optage pladsen og dermed blokere et senere, ægte kald for samme run.
-    if not _claim_post_run(run.run_id):
-        logger.debug(
-            "_persist_visible_run_outcome: %s har allerede fået sin "
-            "post-run-kæde — springer over",
-            run.run_id,
-        )
-        return
-
-    # ── PER-STAGE COMPLETION-STATE (7/12-2026) ─────────────────────────────
-    # Et binært claim taber arbejde: sættes det før kæden og processen dør
-    # bagefter, står claimet permanent og kæden kører aldrig for det run.
-    # GPT's indvending mod det første fix, og den er rigtig.
+    # ── PER-STAGE LEASE MED FENCING (H1–H5, 7/12-2026) ─────────────────────
+    # Det binære claim er erstattet. Det kunne ikke skelne «startet» fra
+    # «færdig», og det udløb aldrig — efter et crash stod det sat af en proces
+    # der var død, og en ny proces kunne ikke overtage. Nu tages HVER stage for
+    # sig med en lease der udløber, og hver skrivning kræver det fencing-token
+    # der blev udstedt ved taget. En gammel ejer der vågner igen kan derfor
+    # ikke overskrive den nye ejers arbejde — det kan tid alene ikke afgøre.
     #
-    # Nu stemples HVER stage når den er færdig, og en genoptagelse springer
-    # kun det over der faktisk står i `post_run_stages_done`. Begge stages er
-    # idempotente på `run_id` internt, så en gentagelse koster tid, ikke
-    # korrekthed — derfor er den sikre retning «kør igen».
+    # D1 (rev.3): den gamle kode returnerede på et tabt claim FØR
+    # stage-tilstanden blev læst, så genoptagelsen kunne præcis ikke nås i det
+    # scenarie den blev bygget til. Et tabt claim betyder nu «spring denne
+    # stage over», ikke «spring hele kæden over».
     from core.runtime.db_visible import (
-        mark_post_run_stage_done,
-        post_run_stages_done,
+        claim_post_run_stage,
+        fenced_stages_done,
+        mark_post_run_stage_fenced,
+        release_post_run_stage,
     )
-    faerdige = post_run_stages_done(run.run_id)
+    _owner = _post_run_owner()
+    faerdige = fenced_stages_done(run.run_id)
 
     if "private_layers" not in faerdige:
-        write_private_terminal_layers(
-            run_id=run.run_id,
-            work_id=work_id,
-            status=status,
-            started_at=started_at,
-            finished_at=finished_at,
-            user_message_preview=user_message_preview,
-            work_preview=work_preview,
-            capability_id=capability_id,
-        )
-        mark_post_run_stage_done(run.run_id, "private_layers")
+        _tok = claim_post_run_stage(run.run_id, "private_layers", _owner)
+        if _tok:
+            try:
+                write_private_terminal_layers(
+                    run_id=run.run_id,
+                    work_id=work_id,
+                    status=status,
+                    started_at=started_at,
+                    finished_at=finished_at,
+                    user_message_preview=user_message_preview,
+                    work_preview=work_preview,
+                    capability_id=capability_id,
+                )
+                mark_post_run_stage_fenced(run.run_id, "private_layers", _tok)
+            except Exception:
+                # Frigiv med det samme: næste forsøg skal ikke vente ti
+                # minutter på at leasen udløber af sig selv.
+                release_post_run_stage(run.run_id, "private_layers", _tok)
+                raise
 
     # --- Cognitive Architecture: fire-and-forget post-run updates ---
+    # Stagen stemples FÆRDIG af workeren selv gennem `completion` (H2).
+    # Dispatch er ikke completion: `_update_cognitive_systems_async` starter en
+    # tråd og returnerer, så at stemple her ville melde færdigt om arbejde der
+    # måske aldrig blev gjort. Kaldes callbacket ikke, udløber leasen og en
+    # sweep genoptager — det er den sikre retning.
     if "cognitive" in faerdige:
         logger.debug(
             "_persist_visible_run_outcome: %s har allerede kørt cognitive — "
             "springer den over", run.run_id,
         )
         return
+    _tok_cognitive = claim_post_run_stage(run.run_id, "cognitive", _owner)
+    if not _tok_cognitive:
+        logger.debug(
+            "_persist_visible_run_outcome: %s — cognitive-stagen er ejet af en "
+            "anden proces; springer den over", run.run_id,
+        )
+        return
+
+    def _cognitive_done(_tok: int = _tok_cognitive) -> None:
+        mark_post_run_stage_fenced(run.run_id, "cognitive", _tok)
+
     _vr._update_cognitive_systems_async(
         run_id=run.run_id,
         session_id=run.session_id,

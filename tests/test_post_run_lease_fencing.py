@@ -1,0 +1,359 @@
+"""H1–H7: post-run-kæden kan ikke tabe arbejde ved crash, og kan ikke dobbeltkøre.
+
+HVORFOR DENNE FIL FINDES (7/12-2026): ``test_post_run_stage_tilstand.py`` var
+grøn, men ramte aldrig den brudte gren. Den testede DB-helperne isoleret, mens
+fejlen sad i *rækkefølgen* i ``_persist_visible_run_outcome``: den returnerede
+på et afvist claim FØR den læste stage-tilstanden, så genoptagelsen præcis ikke
+kunne nås i det scenarie den var bygget til. Grønne tests på en komponent er
+ikke bevis for den sammensatte brug — det er den fejlform H8 findes for.
+
+Testene her maaler de egenskaber der faktisk kan gå galt:
+
+* H1 — fencing: en gammel ejer kan ikke skrive efter en overtagelse.
+* H1 — lease: en udloebet lease kan overtages, en gyldig kan ikke.
+* H2 — completion kommer fra workeren, ikke fra dispatch.
+* H3 — en foraeldreloes stage bliver fundet og genoptaget.
+* H5 — en stage der har brugt alle forsoeg er terminal, ikke uendelig.
+* H6 — request_id bliver faktisk skrevet til costs.
+* H7 — cloud og lokal GPU er to populationer og summeres ikke.
+"""
+
+from __future__ import annotations
+
+import threading
+from datetime import UTC, datetime, timedelta
+
+import pytest
+
+from core.runtime import db_core
+from core.runtime.db_visible import (
+    STAGE_ATTEMPTS_MAX,
+    abandon_post_run_stage,
+    claim_post_run_stage,
+    ensure_visible_tables,
+    exhausted_post_run_stages,
+    fenced_stages_done,
+    mark_post_run_stage_fenced,
+    release_post_run_stage,
+    stale_post_run_stages,
+)
+
+
+@pytest.fixture
+def db(tmp_path, monkeypatch):
+    """Isoleret DB med én afsluttet kørsel. DB_PATH patches i db_core."""
+    p = tmp_path / "t.db"
+    monkeypatch.setattr(db_core, "DB_PATH", p)
+    with db_core.connect() as c:
+        ensure_visible_tables(c)
+        # costs oprettes her fordi fixturen er isoleret: uden den kan H6's
+        # request_id ikke maales, og testen ville fejle paa en manglende tabel
+        # i stedet for paa det den skal bevise.
+        c.execute(
+            """
+            CREATE TABLE IF NOT EXISTS costs (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                lane TEXT NOT NULL,
+                provider TEXT NOT NULL,
+                model TEXT NOT NULL,
+                input_tokens INTEGER NOT NULL DEFAULT 0,
+                output_tokens INTEGER NOT NULL DEFAULT 0,
+                cost_usd REAL NOT NULL DEFAULT 0,
+                cache_hit_tokens INTEGER NOT NULL DEFAULT 0,
+                cache_miss_tokens INTEGER NOT NULL DEFAULT 0,
+                reasoning_tokens INTEGER NOT NULL DEFAULT 0,
+                user_id TEXT NOT NULL DEFAULT '',
+                run_id TEXT NOT NULL DEFAULT '',
+                request_id TEXT NOT NULL DEFAULT '',
+                created_at TEXT NOT NULL
+            )
+            """
+        )
+        c.execute(
+            "INSERT INTO visible_runs "
+            "(run_id, lane, provider, model, status, started_at, finished_at) "
+            "VALUES ('r1','visible','p','m','completed',"
+            "'2026-12-07T00:00:00Z','2026-12-07T00:01:00Z')"
+        )
+        c.commit()
+    return p
+
+
+def _udloeb_lease(run_id: str, stage: str) -> None:
+    """Skub leasen bagud i tid — som om processen døde for længe siden."""
+    gammel = (datetime.now(UTC) - timedelta(hours=1)).isoformat()
+    with db_core.connect() as c:
+        c.execute(
+            "UPDATE visible_post_run_stages SET lease_expires_at = ? "
+            "WHERE run_id = ? AND stage = ?",
+            (gammel, run_id, stage),
+        )
+        c.commit()
+
+
+# ── H1: lease ───────────────────────────────────────────────────────────────
+
+
+def test_foerste_claim_vinder(db):
+    assert claim_post_run_stage("r1", "private_layers", "proc-a") == 1
+
+
+def test_anden_proces_kan_ikke_tage_en_gyldig_lease(db):
+    assert claim_post_run_stage("r1", "private_layers", "proc-a") == 1
+    assert claim_post_run_stage("r1", "private_layers", "proc-b") == 0
+
+
+def test_udloebet_lease_kan_overtages_med_nyt_token(db):
+    foerste = claim_post_run_stage("r1", "private_layers", "proc-a")
+    assert foerste == 1
+    _udloeb_lease("r1", "private_layers")
+    andet = claim_post_run_stage("r1", "private_layers", "proc-b")
+    assert andet == 2, "overtagelse skal udstede et NYT token — ellers virker fencing ikke"
+
+
+def test_gammel_ejer_kan_ikke_stemple_efter_overtagelse(db):
+    """Det er dette der gør fencing nødvendigt: tid alene kan ikke skelne en
+    langsom proces fra en død."""
+    gammel_tok = claim_post_run_stage("r1", "private_layers", "proc-a")
+    _udloeb_lease("r1", "private_layers")
+    ny_tok = claim_post_run_stage("r1", "private_layers", "proc-b")
+    assert ny_tok != gammel_tok
+
+    assert mark_post_run_stage_fenced("r1", "private_layers", gammel_tok) is False
+    assert fenced_stages_done("r1") == set()
+
+    assert mark_post_run_stage_fenced("r1", "private_layers", ny_tok) is True
+    assert fenced_stages_done("r1") == {"private_layers"}
+
+
+def test_faerdig_stage_kan_ikke_tages_igen(db):
+    tok = claim_post_run_stage("r1", "cognitive", "proc-a")
+    mark_post_run_stage_fenced("r1", "cognitive", tok)
+    assert claim_post_run_stage("r1", "cognitive", "proc-b") == 0
+
+
+def test_release_frigiver_med_det_samme(db):
+    tok = claim_post_run_stage("r1", "private_layers", "proc-a")
+    assert claim_post_run_stage("r1", "private_layers", "proc-b") == 0
+    assert release_post_run_stage("r1", "private_layers", tok) is True
+    assert claim_post_run_stage("r1", "private_layers", "proc-b") == 2
+
+
+def test_to_processer_i_samtid_kan_ikke_begge_vinde(db):
+    """Den egenskab claimet findes for. En proces-dict kunne ikke give den."""
+    resultater: list[int] = []
+    laas = threading.Lock()
+
+    def tag(navn: str) -> None:
+        t = claim_post_run_stage("r1", "private_layers", navn)
+        with laas:
+            resultater.append(t)
+
+    traade = [threading.Thread(target=tag, args=(f"proc-{i}",)) for i in range(6)]
+    for t in traade:
+        t.start()
+    for t in traade:
+        t.join()
+
+    vundet = [t for t in resultater if t > 0]
+    assert len(vundet) == 1, f"praecis én maa vinde, fik {vundet}"
+
+
+# ── H3: forældreløse stages ─────────────────────────────────────────────────
+
+
+def test_gyldig_lease_er_ikke_en_sweep_kandidat(db):
+    claim_post_run_stage("r1", "private_layers", "proc-a")
+    assert stale_post_run_stages() == []
+
+
+def test_udloebet_lease_bliver_en_sweep_kandidat(db):
+    claim_post_run_stage("r1", "private_layers", "proc-a")
+    _udloeb_lease("r1", "private_layers")
+    kandidater = stale_post_run_stages()
+    assert len(kandidater) == 1
+    assert kandidater[0]["run_id"] == "r1"
+    assert kandidater[0]["stage"] == "private_layers"
+
+
+def test_sweep_genoptager_private_layers(db, monkeypatch):
+    """Sweepen skal FAKTISK gøre noget — ellers er H1 og H2 handlingsløse."""
+    from core.services import visible_runs_outcomes as vro
+
+    kaldt: list[str] = []
+
+    def falsk_lag(**kwargs):
+        kaldt.append(str(kwargs.get("run_id")))
+
+    monkeypatch.setattr(vro, "write_private_terminal_layers", falsk_lag)
+    claim_post_run_stage("r1", "private_layers", "proc-a")
+    _udloeb_lease("r1", "private_layers")
+
+    ud = vro.sweep_post_run_stages()
+    assert ud["candidates"] == 1
+    assert ud["resumed"] == 1
+    assert kaldt == ["r1"]
+    assert "private_layers" in fenced_stages_done("r1")
+
+
+# ── H5: loft pr. stage ──────────────────────────────────────────────────────
+
+
+def test_stage_der_har_brugt_alle_forsoeg_er_terminal(db):
+    """Uden loft kan en sweep genoptage i det uendelige — det modsatte af dens
+    formaal."""
+    for _ in range(STAGE_ATTEMPTS_MAX):
+        tok = claim_post_run_stage("r1", "private_layers", "proc-a")
+        assert tok > 0
+        _udloeb_lease("r1", "private_layers")
+
+    assert claim_post_run_stage("r1", "private_layers", "proc-b") == 0
+    assert stale_post_run_stages() == [], "en terminal stage maa ikke blive ved med at være kandidat"
+    terminale = exhausted_post_run_stages()
+    assert len(terminale) == 1
+    assert terminale[0]["stage"] == "private_layers"
+
+
+def test_abandon_goer_stagen_terminal_og_synlig(db):
+    claim_post_run_stage("r1", "cognitive", "proc-a")
+    assert abandon_post_run_stage("r1", "cognitive", "kan ikke genoptages") is True
+    assert stale_post_run_stages() == []
+    assert [r["stage"] for r in exhausted_post_run_stages()] == ["cognitive"]
+    assert fenced_stages_done("r1") == set(), "opgivet er ikke faerdig"
+
+
+# ── H2: completion kommer fra workeren ──────────────────────────────────────
+
+
+def test_completion_kaldes_naar_workeren_er_faerdig(db):
+    """Dispatch er ikke completion. Callbacket skal foerst kalde efter kroppen."""
+    from core.services import visible_runs as vr
+
+    raekkefoelge: list[str] = []
+    faerdig = threading.Event()
+
+    def falsk_arbejde(**_kwargs):
+        raekkefoelge.append("arbejde")
+
+    def kvittering() -> None:
+        raekkefoelge.append("completion")
+        faerdig.set()
+
+    monkeypatch_target = "core.services.personality_vector.update_personality_vector_async"
+    import core.services.personality_vector as pv
+    oprindelig = getattr(pv, "update_personality_vector_async")
+    setattr(pv, "update_personality_vector_async", falsk_arbejde)
+    try:
+        vr._update_cognitive_systems_async(
+            run_id="run-h2-test",
+            session_id="s1",
+            model="m",
+            user_message="hej",
+            assistant_response="svar",
+            outcome_status="completed",
+            completion=kvittering,
+        )
+        assert faerdig.wait(timeout=5), "completion blev aldrig kaldt"
+    finally:
+        setattr(pv, "update_personality_vector_async", oprindelig)
+
+    assert raekkefoelge[0] == "arbejde"
+    assert raekkefoelge[-1] == "completion"
+
+
+def test_completion_kaldes_ogsaa_paa_den_tidlige_retur(db):
+    """Anden gang samme run rammer `_COGNITIVE_SEEN`. Uden completion her
+    holder den tidlige retur stagen laast, og en sweep genoptager arbejde der
+    faktisk er gjort."""
+    from core.services import visible_runs as vr
+
+    kaldt = threading.Event()
+
+    def kvittering() -> None:
+        kaldt.set()
+
+    vr._COGNITIVE_SEEN["run-h2-dublet"] = None
+    try:
+        vr._update_cognitive_systems_async(
+            run_id="run-h2-dublet",
+            session_id="s1",
+            model="m",
+            user_message="hej",
+            assistant_response="svar",
+            outcome_status="completed",
+            completion=kvittering,
+        )
+        assert kaldt.is_set(), "completion skal kaldes ogsaa naar kroppen springes over"
+    finally:
+        vr._COGNITIVE_SEEN.pop("run-h2-dublet", None)
+
+
+# ── H6: request_id ──────────────────────────────────────────────────────────
+
+
+def test_request_id_skrives_til_costs(db):
+    from core.costing.ledger import record_cost
+
+    record_cost(
+        lane="visible", provider="deepseek", model="deepseek-v4-flash",
+        input_tokens=10, output_tokens=5, cost_usd=0.01,
+        run_id="r1", request_id="req-abc-123",
+    )
+    with db_core.connect() as c:
+        row = c.execute(
+            "SELECT request_id, run_id FROM costs ORDER BY id DESC LIMIT 1").fetchone()
+    assert row["request_id"] == "req-abc-123"
+    assert row["run_id"] == "r1"
+
+
+def test_tom_request_id_er_ikke_en_dubletmarkering(db):
+    from core.costing.ledger import record_cost
+
+    record_cost(lane="visible", provider="p", model="m", cost_usd=0.01)
+    with db_core.connect() as c:
+        row = c.execute(
+            "SELECT request_id FROM costs ORDER BY id DESC LIMIT 1").fetchone()
+    assert row["request_id"] == ""
+
+
+# ── H7: cloud og lokal er to populationer ───────────────────────────────────
+
+
+def test_cloud_og_lokal_summeres_ikke():
+    from core.costing.ledger import split_cloud_local
+
+    ud = split_cloud_local([
+        {"provider": "ollama", "model": "deepseek-v4.1-flash:cloud",
+         "cost_usd": 22.11, "input_tokens": 183_660_000, "output_tokens": 6_210_000},
+        {"provider": "ollama", "model": "qwen3:4b-instruct-2507-q4_K_M",
+         "cost_usd": 0.03, "input_tokens": 1_280_000, "output_tokens": 100_000},
+    ])
+    assert ud["cloud"]["rows"] == 1
+    assert ud["local"]["rows"] == 1
+    assert ud["cloud"]["usd"] == pytest.approx(22.11)
+    assert ud["local"]["usd"] == pytest.approx(0.03)
+    # Summen af de to er praecis den fejl der blev maalt: +15,7 % «afvigelse»
+    # der i virkeligheden var to forskellige populationer.
+    # Det var praecis denne sammenblanding der blev maalt som +15,7 %
+    # «afvigelse» mod provideren. Cloud alene er den rigtige maalestok.
+    assert ud["cloud"]["rows"] + ud["local"]["rows"] == 2
+    assert ud["cloud"]["input_tokens"] == pytest.approx(183_660_000)
+
+
+def test_andre_providere_er_cloud_pr_definition():
+    from core.costing.ledger import split_cloud_local
+
+    ud = split_cloud_local([
+        {"provider": "deepseek", "model": "deepseek-v4-pro",
+         "cost_usd": 1.0, "input_tokens": 100, "output_tokens": 10},
+    ])
+    assert ud["cloud"]["rows"] == 1
+    assert ud["local"]["rows"] == 0
+
+
+def test_tom_provider_er_ukendt_ikke_lokal():
+    from core.costing.ledger import split_cloud_local
+
+    ud = split_cloud_local([{"provider": "", "model": "", "cost_usd": 0.0}])
+    assert ud["unknown"]["rows"] == 1
+    assert ud["local"]["rows"] == 0

@@ -121,6 +121,26 @@ def ensure_visible_tables(conn: sqlite3.Connection) -> None:
         )
         """
     )
+    # Per-stage lease med fencing (7/12-2026). Et binært claim på
+    # ``visible_runs`` kan ikke svare på HVEM der ejer kæden, og derfor kan en
+    # ny proces efter et crash ikke overtage den: feltet står sat af en proces
+    # der er død. En lease udløber, og et fencing-token gør at den gamle ejers
+    # skrivning afvises selv om den vågner igen — det kan tid alene ikke.
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS visible_post_run_stages (
+            run_id TEXT NOT NULL,
+            stage TEXT NOT NULL,
+            owner TEXT NOT NULL DEFAULT '',
+            fencing_token INTEGER NOT NULL DEFAULT 0,
+            lease_expires_at TEXT NOT NULL DEFAULT '',
+            done_at TEXT NOT NULL DEFAULT '',
+            attempts INTEGER NOT NULL DEFAULT 0,
+            updated_at TEXT NOT NULL DEFAULT '',
+            PRIMARY KEY (run_id, stage)
+        )
+        """
+    )
 
 
 def _run_user_scope(
@@ -657,3 +677,332 @@ def mark_post_run_stage_done(run_id: str, stage: str) -> bool:
             "kunne ikke stemple post-run-stage %s paa %s", st, rid[:24],
             exc_info=True)
         return False
+
+
+# ── Per-stage lease med fencing (H1, 7/12-2026) ─────────────────────────────
+#
+# ``claim_post_run`` ovenfor er binært: det kan sige «nogen har taget kæden»,
+# men ikke HVEM, og det udløber aldrig. Efter et crash står feltet derfor sat
+# af en proces der er død, og en ny proces kan ikke overtage — kæden kører
+# aldrig for det run. Det er præcis hvad rev.3 målte som D1.
+#
+# En lease løser det: den udløber. Et fencing-token løser det der er værre —
+# at den gamle ejer vågner igen mens den nye arbejder. Tokenet tælles op ved
+# hver overtagelse, og en skrivning med et forældet token afvises. Tid alene
+# kan ikke skelne de to: en langsom proces er ikke en død proces.
+
+LEASE_SECONDS_DEFAULT = 600
+#: H5 — loft pr. stage. En stage der er forsøgt N gange er ikke «snart
+#: færdig», den er i en løkke. Uden loft kan en sweep genoptage i det
+#: uendelige og mangedoble forbruget — det modsatte af dens formål.
+STAGE_ATTEMPTS_MAX = 3
+
+
+def claim_post_run_stage(
+    run_id: str, stage: str, owner: str,
+    lease_seconds: int = LEASE_SECONDS_DEFAULT,
+) -> int:
+    """Tag ÉN post-run-stage — atomisk på tværs af processer.
+
+    Returnerer det **fencing-token** kalderen nu ejer, eller ``0`` hvis stagen
+    ikke kunne tages: enten er den allerede færdig, eller en anden proces
+    holder en lease der endnu ikke er udløbet.
+
+    Tokenet skal gives videre til :func:`mark_post_run_stage_fenced`. En
+    skrivning med et forældet token afvises, så en proces der vågner efter sin
+    egen udløbne lease ikke kan overskrive den nye ejers arbejde.
+
+    ``attempts`` tælles op ved hver overtagelse og har et loft
+    (``STAGE_ATTEMPTS_MAX``): en stage der er forsøgt nok gange er terminal,
+    ikke «snart færdig». Det er H5's admission-gate — uden den kan en sweep
+    genoptage evigt.
+
+    Self-safe: kaster aldrig. En stage der ikke kan tages må ikke vælte den
+    kæde den beskriver — men den må heller ikke melde succes, så et svar på
+    ``0`` betyder altid «kør ikke».
+    """
+    rid = str(run_id or "").strip()
+    st = str(stage or "").strip()
+    ow = str(owner or "").strip()
+    if not rid or not st:
+        return 0
+    from datetime import UTC, datetime, timedelta
+    now = datetime.now(UTC)
+    now_s = now.isoformat()
+    exp_s = (now + timedelta(seconds=max(1, int(lease_seconds)))).isoformat()
+    try:
+        with connect() as conn:
+            # 1) Overtag en eksisterende række: kun hvis den ikke er færdig, og
+            #    enten er udløbet eller allerede er VORES (fornyelse).
+            cur = conn.execute(
+                """
+                UPDATE visible_post_run_stages
+                   SET owner = ?,
+                       fencing_token = fencing_token + 1,
+                       lease_expires_at = ?,
+                       attempts = attempts + 1,
+                       updated_at = ?
+                 WHERE run_id = ? AND stage = ?
+                   AND COALESCE(done_at, '') = ''
+                   AND (COALESCE(lease_expires_at, '') < ? OR owner = ?)
+                   AND attempts < ?
+                """,
+                (ow, exp_s, now_s, rid, st, now_s, ow, STAGE_ATTEMPTS_MAX),
+            )
+            if cur.rowcount == 1:
+                row = conn.execute(
+                    "SELECT fencing_token FROM visible_post_run_stages "
+                    "WHERE run_id = ? AND stage = ?", (rid, st)).fetchone()
+                conn.commit()
+                return int(row[0]) if row else 0
+            # 2) Findes rækken? Så er den færdig, låst af en anden, eller
+            #    løbet tør for forsøg — alle tre betyder «kør ikke».
+            if conn.execute(
+                "SELECT 1 FROM visible_post_run_stages "
+                "WHERE run_id = ? AND stage = ?", (rid, st)).fetchone():
+                conn.commit()
+                return 0
+            # 3) Ny række. PRIMARY KEY gør racet umuligt: to samtidige INSERT
+            #    kan ikke begge lykkes, og SQLite serialiserer skrivningerne.
+            try:
+                conn.execute(
+                    """
+                    INSERT INTO visible_post_run_stages
+                        (run_id, stage, owner, fencing_token,
+                         lease_expires_at, done_at, attempts, updated_at)
+                    VALUES (?, ?, ?, 1, ?, '', 1, ?)
+                    """,
+                    (rid, st, ow, exp_s, now_s),
+                )
+                conn.commit()
+                return 1
+            except sqlite3.IntegrityError:
+                conn.commit()
+                return 0
+    except Exception:
+        import logging
+        logging.getLogger(__name__).warning(
+            "kunne ikke claim'e post-run-stage %s paa %s — koerer ikke stagen",
+            st, rid[:24], exc_info=True)
+        return 0
+
+
+def mark_post_run_stage_fenced(
+    run_id: str, stage: str, fencing_token: int,
+) -> bool:
+    """Stempl ÉN stage færdig — kun hvis fencing-tokenet stadig er vores.
+
+    ``True`` betyder at stagen nu står som færdig. ``False`` betyder at en
+    anden proces har overtaget den (tokenet er forældet) eller at den allerede
+    var færdig — i begge tilfælde skal kalderen **ikke** gøre mere.
+
+    Det er dette led der gør lease-mekanismen sikker: uden det kunne den gamle
+    ejer stemple en stage færdig som den nye ejer er midt i.
+    """
+    rid = str(run_id or "").strip()
+    st = str(stage or "").strip()
+    try:
+        tok = int(fencing_token or 0)
+    except (TypeError, ValueError):
+        tok = 0
+    if not rid or not st or tok <= 0:
+        return False
+    from datetime import UTC, datetime
+    now_s = datetime.now(UTC).isoformat()
+    try:
+        with connect() as conn:
+            cur = conn.execute(
+                """
+                UPDATE visible_post_run_stages
+                   SET done_at = ?, lease_expires_at = '', updated_at = ?
+                 WHERE run_id = ? AND stage = ? AND fencing_token = ?
+                   AND COALESCE(done_at, '') = ''
+                """,
+                (now_s, now_s, rid, st, tok),
+            )
+            conn.commit()
+            return cur.rowcount == 1
+    except Exception:
+        import logging
+        logging.getLogger(__name__).warning(
+            "kunne ikke stemple post-run-stage %s (fenced) paa %s",
+            st, rid[:24], exc_info=True)
+        return False
+
+
+def release_post_run_stage(run_id: str, stage: str, fencing_token: int) -> bool:
+    """Giv en stage fri med det samme — kun hvis tokenet stadig er vores.
+
+    Bruges når kæden fejler på en måde der ikke er en crash: så skal næste
+    forsøg ikke vente på at leasen udløber af sig selv. En udløbet lease ville
+    også virke, men først efter ``LEASE_SECONDS_DEFAULT``.
+    """
+    rid = str(run_id or "").strip()
+    st = str(stage or "").strip()
+    try:
+        tok = int(fencing_token or 0)
+    except (TypeError, ValueError):
+        tok = 0
+    if not rid or not st or tok <= 0:
+        return False
+    from datetime import UTC, datetime
+    try:
+        with connect() as conn:
+            cur = conn.execute(
+                """
+                UPDATE visible_post_run_stages
+                   SET lease_expires_at = '', updated_at = ?
+                 WHERE run_id = ? AND stage = ? AND fencing_token = ?
+                   AND COALESCE(done_at, '') = ''
+                """,
+                (datetime.now(UTC).isoformat(), rid, st, tok),
+            )
+            conn.commit()
+            return cur.rowcount == 1
+    except Exception:
+        # self-safe: en stage der ikke kan stempl es maa ikke vaelte kaeden
+        # den beskriver. ``False`` betyder «ikke stemplet», og sweep'en vil
+        # se den som uafsluttet igen — det er den sikre retning.
+        return False
+
+
+def stale_post_run_stages(limit: int = 20) -> list[dict[str, object]]:
+    """Stages der er uafsluttede OG har en udløbet lease — H3's arbejdsliste.
+
+    Det er dem en sweep skal samle op: kæden blev startet, processen døde (eller
+    fejlede), og ingen ejer dem længere. Stages der stadig har en gyldig lease
+    er **ikke** med — de kører, og at genoptage dem ville være dobbeltarbejde.
+    """
+    from datetime import UTC, datetime
+    now_s = datetime.now(UTC).isoformat()
+    try:
+        with connect() as conn:
+            rows = conn.execute(
+                """
+                SELECT run_id, stage, owner, attempts, updated_at
+                  FROM visible_post_run_stages
+                 WHERE COALESCE(done_at, '') = ''
+                   AND COALESCE(lease_expires_at, '') < ?
+                   AND attempts < ?
+                 ORDER BY updated_at
+                 LIMIT ?
+                """,
+                (now_s, STAGE_ATTEMPTS_MAX, max(1, int(limit))),
+            ).fetchall()
+    except Exception:
+        import logging
+        logging.getLogger(__name__).warning(
+            "kunne ikke laese foraeldrede post-run-stages", exc_info=True)
+        return []
+    return [
+        {"run_id": r[0], "stage": r[1], "owner": r[2],
+         "attempts": int(r[3] or 0), "updated_at": r[4]}
+        for r in rows
+    ]
+
+
+def exhausted_post_run_stages(limit: int = 20) -> list[dict[str, object]]:
+    """Stages der har brugt alle forsøg — terminale, ikke genoptagelige.
+
+    De skal kunne **ses**, ikke gentages. En sweep der tier om dem gør et
+    evigt-fejlende run usynligt, hvilket er samme fejlform som den døde
+    ``recovery_attempt = 0``.
+    """
+    try:
+        with connect() as conn:
+            rows = conn.execute(
+                """
+                SELECT run_id, stage, owner, attempts, updated_at
+                  FROM visible_post_run_stages
+                 WHERE COALESCE(done_at, '') = '' AND attempts >= ?
+                 ORDER BY updated_at
+                 LIMIT ?
+                """,
+                (STAGE_ATTEMPTS_MAX, max(1, int(limit))),
+            ).fetchall()
+    except Exception:
+        # self-safe: kan listen ikke laeses, er svaret «ingen udtoemte
+        # stages» — ikke en gaettet liste. En tom liste skjuler intet: den
+        # udtoemte stage bliver liggende i tabellen og kan ses direkte.
+        return []
+    return [
+        {"run_id": r[0], "stage": r[1], "owner": r[2],
+         "attempts": int(r[3] or 0), "updated_at": r[4]}
+        for r in rows
+    ]
+
+
+def abandon_post_run_stage(run_id: str, stage: str, reason: str) -> bool:
+    """Giv en stage op — den kan ikke genoptages, og den skal ikke prøve igen.
+
+    Sætter ``attempts`` op til loftet, så sweep'en holder op med at vælge den,
+    og logger hvorfor. Den bliver dermed synlig i
+    :func:`exhausted_post_run_stages` i stedet for at ligge som en evig
+    kandidat der aldrig bliver færdig.
+
+    HVORFOR ikke bare stemple den færdig: en stage der ikke KAN udføres er ikke
+    udført. At stemple den færdig ville være den samme løgn som at stemple ved
+    dispatch — arbejdet ville stå som gjort i hver efterfølgende læsning.
+    """
+    rid = str(run_id or "").strip()
+    st = str(stage or "").strip()
+    if not rid or not st:
+        return False
+    from datetime import UTC, datetime
+    try:
+        with connect() as conn:
+            cur = conn.execute(
+                """
+                UPDATE visible_post_run_stages
+                   SET attempts = ?, lease_expires_at = '', updated_at = ?
+                 WHERE run_id = ? AND stage = ? AND COALESCE(done_at, '') = ''
+                """,
+                (STAGE_ATTEMPTS_MAX, datetime.now(UTC).isoformat(), rid, st),
+            )
+            conn.commit()
+            if cur.rowcount:
+                import logging
+                logging.getLogger(__name__).warning(
+                    "post-run-stage %s paa %s opgivet: %s", st, rid[:24], reason)
+                return True
+            return False
+    except Exception:
+        import logging
+        logging.getLogger(__name__).warning(
+            "kunne ikke opgive post-run-stage %s paa %s", st, rid[:24],
+            exc_info=True)
+        return False
+
+
+def fenced_stages_done(run_id: str) -> set[str]:
+    """Hvilke stages er færdige — laest fra lease-tabellen.
+
+    Laeser BAADE den nye tabel og den gamle kolonne, saa rækker der blev
+    stemplet før lease-tabellen fandtes ikke kører forfra uden grund. Den nye
+    tabel vinder hvor de er uenige: den er den eneste der kan skelne «startet»
+    fra «færdig».
+    """
+    rid = str(run_id or "").strip()
+    if not rid:
+        return set()
+    faerdige: set[str] = set()
+    try:
+        with connect() as conn:
+            for row in conn.execute(
+                "SELECT stage FROM visible_post_run_stages "
+                "WHERE run_id = ? AND COALESCE(done_at, '') != ''", (rid,)
+            ):
+                faerdige.add(str(row[0]))
+            row = conn.execute(
+                "SELECT post_run_stages_done FROM visible_runs WHERE run_id = ?",
+                (rid,)).fetchone()
+            if row and row[0]:
+                faerdige |= {s for s in str(row[0]).split(",") if s}
+    except Exception:
+        import logging
+        logging.getLogger(__name__).warning(
+            "kunne ikke laese fenced stages paa %s — koerer kæden forfra",
+            rid[:24], exc_info=True)
+        return set()
+    return faerdige
+

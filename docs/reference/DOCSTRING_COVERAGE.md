@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 11361/20592 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 11372/20603 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -21,14 +21,14 @@ Generated from source. 11361/20592 functions/methods documented (55%). The list 
 | `core.cli` | 0 | 72 | 0% |
 | `core.coding_lane` | 9 | 10 | 90% |
 | `core.context` | 77 | 105 | 73% |
-| `core.costing` | 15 | 26 | 57% |
+| `core.costing` | 16 | 27 | 59% |
 | `core.desktop` | 26 | 35 | 74% |
 | `core.eventbus` | 25 | 43 | 58% |
 | `core.identity` | 85 | 175 | 48% |
 | `core.memory` | 55 | 142 | 38% |
 | `core.plugins` | 6 | 9 | 66% |
-| `core.runtime` | 962 | 1694 | 56% |
-| `core.services` | 7663 | 14041 | 54% |
+| `core.runtime` | 969 | 1701 | 56% |
+| `core.services` | 7666 | 14044 | 54% |
 | `core.services.decision_triggers` | 3 | 6 | 50% |
 | `core.services.nexus_events` | 43 | 88 | 48% |
 | `core.services.prompt_sections` | 156 | 241 | 64% |
@@ -340,8 +340,8 @@ Generated from source. 11361/20592 functions/methods documented (55%). The list 
 - `core/context/kompaktering.py` :: `seneste_log` (L291)
 - `core/context/output_style.py` :: `saet_stil` (L129)
 - `core/context/tool_result_lifecycle.py` :: `get_cold_floor` (L243)
-- `core/costing/ledger.py` :: `recent_costs` (L188)
-- `core/costing/ledger.py` :: `telemetry_summary` (L168)
+- `core/costing/ledger.py` :: `recent_costs` (L239)
+- `core/costing/ledger.py` :: `telemetry_summary` (L219)
 - `core/desktop/x_session.py` :: `XSession.start` (L300)
 - `core/desktop/x_session.py` :: `XSession.stop` (L505)
 - `core/eventbus/bus.py` :: `EventBus.recent` (L293)
@@ -705,10 +705,10 @@ Generated from source. 11361/20592 functions/methods documented (55%). The list 
 - `core/runtime/db_view_requests.py` :: `opret` (L48)
 - `core/runtime/db_view_requests.py` :: `vent_paa_svar` (L94)
 - `core/runtime/db_visible.py` :: `ensure_visible_tables` (L16)
-- `core/runtime/db_visible.py` :: `recent_visible_work_notes` (L221)
-- `core/runtime/db_visible.py` :: `recent_visible_work_units` (L269)
-- `core/runtime/db_visible.py` :: `record_visible_work_note` (L311)
-- `core/runtime/db_visible.py` :: `visible_session_continuity` (L425)
+- `core/runtime/db_visible.py` :: `recent_visible_work_notes` (L241)
+- `core/runtime/db_visible.py` :: `recent_visible_work_units` (L289)
+- `core/runtime/db_visible.py` :: `record_visible_work_note` (L331)
+- `core/runtime/db_visible.py` :: `visible_session_continuity` (L445)
 - `core/runtime/db_world_self_truth.py` :: `insert_world_fact` (L126)
 - `core/runtime/db_world_self_truth.py` :: `select_conversation_topics` (L109)
 - `core/runtime/db_world_self_truth.py` :: `select_world_facts` (L185)
@@ -2505,7 +2505,7 @@ Generated from source. 11361/20592 functions/methods documented (55%). The list 
 - `core/services/visible_runs.py` :: `set_last_visible_capability_use` (L7495)
 - `core/services/visible_runs.py` :: `unregister_visible_run` (L7426)
 - `core/services/visible_runs_learning_signals.py` :: `record_visible_run_learning_signals` (L53)
-- `core/services/visible_runs_outcomes.py` :: `set_last_visible_run_outcome` (L862)
+- `core/services/visible_runs_outcomes.py` :: `set_last_visible_run_outcome` (L1003)
 - `core/services/visible_runs_sections/approval_wait.py` :: `unregister_live_approval` (L113)
 - `core/services/visible_stream_gate.py` :: `enter_visible_stream` (L38)
 - `core/services/visible_stream_gate.py` :: `exit_visible_stream` (L44)

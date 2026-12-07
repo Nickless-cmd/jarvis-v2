@@ -598,6 +598,14 @@ def init_db() -> None:
         # kræver reasoning_content sendt tilbage ved tool-kald, hvor det lægges
         # i konteksten og dermed i miss-zonen) kan ikke prissættes. Historiske
         # rækker beholder 0 — «ikke målt», ikke «ingen tænkning».
+        # 7/12-2026 (H6): request_id. Attributions-hullet i auditten var målt
+        # som at kun 22,4 % af kaldene kunne henføres til et run — 78 % havde
+        # tom run_id, og uden et request-id kan to ÆGTE kald med identisk
+        # payload ikke skelnes fra ét bogført to gange. Det var derfor
+        # dublet-analysen måtte stoppe ved «hypotese». request_id er den
+        # kanoniske nøgle fra wire-laget; historiske rækker beholder ''.
+        if "request_id" not in _cost_cols:
+            conn.execute("ALTER TABLE costs ADD COLUMN request_id TEXT NOT NULL DEFAULT ''")
         if "reasoning_tokens" not in _cost_cols:
             conn.execute("ALTER TABLE costs ADD COLUMN reasoning_tokens INTEGER NOT NULL DEFAULT 0")
         conn.execute("CREATE INDEX IF NOT EXISTS idx_costs_run_id ON costs (run_id)")

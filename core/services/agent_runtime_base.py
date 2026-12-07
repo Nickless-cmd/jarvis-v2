@@ -448,9 +448,12 @@ class _InProcessLoopIO:
             self._acc_input += int(result.get("input_tokens") or 0)
             self._acc_output += int(result.get("output_tokens") or 0)
             self._acc_cost += float(result.get("cost_usd") or 0.0)
-            from core.runtime.db_agent_runtime import update_agent_run
-            update_agent_run(self._run_id, input_tokens=self._acc_input,
-                             output_tokens=self._acc_output, cost_usd=self._acc_cost)
+            # Monotont, ikke blindt: akkumulatoren skrives som en SUM, saa en anden
+            # IO-instans paa samme run-id (der starter paa nul) ville nulstille en
+            # hoejere vaerdi. Maalt 7/12-2026: 92/308 blev til 7/9.
+            from core.runtime.db_agent_runtime import bump_agent_run_usage
+            bump_agent_run_usage(self._run_id, input_tokens=self._acc_input,
+                                 output_tokens=self._acc_output, cost_usd=self._acc_cost)
             # H4 (7/12-2026): begge veje — dette kald og ``over_budget`` — skriver til de
             # SAMME kolonner, saa en raekke alene kan ikke sige hvem der skrev den. Uden en
             # distinkt linje pr. vej kan en driftsmaaling ikke afgoere om forbruget blev baaret
@@ -565,9 +568,9 @@ class _InProcessLoopIO:
         ``budget_json`` — samme graense som failover-porten bruger, ikke en ny.
         """
         try:
-            from core.runtime.db_agent_runtime import update_agent_run
-            update_agent_run(self._run_id, input_tokens=int(total_input),
-                             output_tokens=int(total_output), cost_usd=float(total_cost))
+            from core.runtime.db_agent_runtime import bump_agent_run_usage
+            bump_agent_run_usage(self._run_id, input_tokens=int(total_input),
+                                 output_tokens=int(total_output), cost_usd=float(total_cost))
             # Distinkt praefiks fra ``_persist_usage``: en driftsmaaling skal kunne se HVILKEN
             # vej der skrev forbruget, ikke bare at der staar et tal i raekken.
             logger.info("USAGE-ROUND run=%s runde=%s total=%s/%s",

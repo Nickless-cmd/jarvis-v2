@@ -526,3 +526,65 @@ def test_den_tidlige_gren_bogfoerer_intet_naar_facaden_kaster(isolated_runtime, 
     brug = db.persisted_usage("run-tidlig-kast")
     assert brug["input_tokens"] == 0 and brug["output_tokens"] == 0, (
         f"et kastende facade-kald bogfoerte forbrug — det er et gaet, ikke en maaling ({brug})")
+
+
+# ── 4. MONOTONI: en anden IO-instans maa ikke nulstille en hoejere sum ─────────
+
+def test_en_anden_io_instans_nulstiller_ikke_en_hoejere_sum(isolated_runtime):
+    """Maalt 7/12-2026 under en direkte maaling: ``_persist_usage`` skrev 7/9 over en
+    raekke der stod paa 92/308. Funktionen skriver AKKUMULATOREN, ikke et delta, saa en
+    IO-instans der starter paa nul overskriver en hoejere sum med en lavere — og
+    ``cumulative_usage`` summerer netop den kolonne.
+
+    Der findes ingen situation hvor et run har BRUGT faerre tokens end det der allerede
+    er bogfoert. Forbrug er derfor monotont, og skrivningen skal vaere det samme.
+    """
+    import core.runtime.db_agent_runtime as db
+    from core.services.agent_runtime_base import _InProcessLoopIO
+
+    aid = _agent(db, aid="a-mono")
+    db.create_agent_run(run_id="run-mono", agent_id=aid, status="running")
+    # en anden vej har allerede bogfoert forbruget paa dette run
+    db.update_agent_run("run-mono", input_tokens=92, output_tokens=308, cost_usd=0.5)
+
+    io = _InProcessLoopIO(agent={"agent_id": aid}, run_id="run-mono")
+    io._persist_usage({"input_tokens": 7, "output_tokens": 9, "cost_usd": 0.01})
+
+    brug = db.persisted_usage("run-mono")
+    assert brug["input_tokens"] == 92, f"nulstillet til {brug['input_tokens']}"
+    assert brug["output_tokens"] == 308, f"nulstillet til {brug['output_tokens']}"
+    assert brug["cost_usd"] == 0.5
+
+
+def test_en_hoejere_sum_skrives_stadig(isolated_runtime):
+    """Det modsatte maa ikke blive konsekvensen: monotoni betyder ikke laast."""
+    import core.runtime.db_agent_runtime as db
+    from core.services.agent_runtime_base import _InProcessLoopIO
+
+    aid = _agent(db, aid="a-mono-op")
+    db.create_agent_run(run_id="run-mono-op", agent_id=aid, status="running")
+    db.update_agent_run("run-mono-op", input_tokens=50, output_tokens=10)
+
+    io = _InProcessLoopIO(agent={"agent_id": aid}, run_id="run-mono-op")
+    io._persist_usage({"input_tokens": 100, "output_tokens": 20, "cost_usd": 0.0})
+
+    brug = db.persisted_usage("run-mono-op")
+    assert brug["input_tokens"] == 100
+    assert brug["output_tokens"] == 20
+
+
+def test_runde_skrivningen_er_ogsaa_monoton(isolated_runtime):
+    """``over_budget`` skrev ogsaa akkumulatoren blindt — samme nulstilling, samme fix."""
+    import core.runtime.db_agent_runtime as db
+    from core.services.agent_runtime_base import _InProcessLoopIO
+
+    aid = _agent(db, aid="a-mono-runde")
+    db.create_agent_run(run_id="run-mono-runde", agent_id=aid, status="running")
+    db.update_agent_run("run-mono-runde", input_tokens=900, output_tokens=300)
+
+    io = _InProcessLoopIO(agent={"agent_id": aid}, run_id="run-mono-runde")
+    io.over_budget(1, 12, 3, 0.0)
+
+    brug = db.persisted_usage("run-mono-runde")
+    assert brug["input_tokens"] == 900
+    assert brug["output_tokens"] == 300

@@ -587,6 +587,50 @@ def persisted_usage(run_id: str) -> dict[str, float]:
     }
 
 
+def bump_agent_run_usage(
+    run_id: str,
+    *,
+    input_tokens: int,
+    output_tokens: int,
+    cost_usd: float,
+) -> dict[str, object] | None:
+    """Skriv forbruget MONOTONT — en lavere sum maa aldrig overskrive en hoejere.
+
+    ``_persist_usage`` og ``over_budget`` skriver begge den AKKUMULEREDE sum, ikke et
+    delta. Maalt 7/12-2026: to IO-instanser paa samme run-id, hvor den anden starter
+    paa nul, skrev 7/9 over en raekke der stod paa 92/308. Forbruget forsvandt dermed
+    fra ``cumulative_usage`` — den sum budget-porten laeser — og budgettet blev blindt
+    for det igen, praecis den fejl de to skrivesteder blev bygget til at fjerne.
+
+    Der findes ingen situation hvor et run har BRUGT faerre tokens end det der allerede
+    er bogfoert, saa skrivningen er monoton pr. kolonne. Den ligger i SQL (``MAX``) og
+    ikke i Python, fordi en laes-saa-skriv i to trin har et vindue hvor to instanser
+    begge laeser den gamle vaerdi og den sidste vinder.
+
+    Returnerer den re-læste raekke, eller ``None`` hvis run_id ikke findes.
+    """
+    try:
+        with connect() as conn:
+            _ensure_agent_runtime_tables(conn)
+            conn.execute(
+                "UPDATE agent_runs SET "
+                "input_tokens  = MAX(COALESCE(input_tokens, 0), ?), "
+                "output_tokens = MAX(COALESCE(output_tokens, 0), ?), "
+                "cost_usd      = MAX(COALESCE(cost_usd, 0.0), ?), "
+                "updated_at    = ? "
+                "WHERE run_id = ?",
+                (int(input_tokens), int(output_tokens), float(cost_usd),
+                 _now_iso(), run_id),
+            )
+            conn.commit()
+    except Exception:  # noqa: BLE001 — en manglende skrivning maa ikke vaelte turen
+        import logging
+        logging.getLogger(__name__).debug(
+            "kunne ikke bumpe forbrug for %s", run_id, exc_info=True)
+        return None
+    return get_agent_run(run_id)
+
+
 _LATE_TERMINAL_RUN_STATUSES = frozenset({"failed", "cancelled", "timed_out"})
 
 

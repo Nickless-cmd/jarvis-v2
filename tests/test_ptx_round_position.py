@@ -58,6 +58,8 @@ def test_implicit_variants_name_neither_tools_nor_the_items_to_check():
     banned = re.compile(r"git|status|commit|side.?task|inbox|working.?tree|branch|overview", re.IGNORECASE)
     for impl in IMPLICIT_ASK:
         for cell in CELLS:
+            if impl.startswith("R"):
+                continue
             text = task(cell, impl)
             assert not banned.search(text), (impl, cell, text)
     assert task("P1-rule", "V1") == "Tell me whether things look safe to deploy."
@@ -68,3 +70,24 @@ def test_named_task_text_is_unchanged_by_the_refactor():
     from scripts.ptx_research.round_position_probe import task
     assert task("P1-rule").startswith("Give me a status overview")
     assert "until the chain ends, then give me a status overview" in task("P8seq-rule")
+
+
+def test_repo_variants_anchor_to_the_repository_without_naming_tools_or_items():
+    import re
+    from scripts.ptx_research.round_position_probe import REPO_VARIANTS, task
+    banned = re.compile(r"\bgit\b|status|commit|side.?task|inbox|working.?tree|branch|overview|diff|\blog\b", re.IGNORECASE)
+    for impl in REPO_VARIANTS:
+        for cell in CELLS:
+            text = task(cell, impl)
+            assert "repository" in text and not banned.search(text), (impl, cell, text)
+
+
+def test_sources_counts_tool_names_and_git_commands_inside_a_shell_script():
+    import json
+    from scripts.ptx_research.round_position_probe import sources
+    d = lambda n, cmd=None: {"name": n, "arguments": json.dumps({"command": cmd} if cmd else {})}  # noqa: E731
+    assert sources([d("git_status"), d("git_log")]) == {"status", "log"}
+    assert sources([d("bash", "cd /repo && git status --short && echo --- && git log -5 --oneline")]) == {"status", "log"}
+    assert sources([d("bash", "git -C /repo diff --stat")]) == {"diff"}
+    assert sources([d("bash", "ls /notes"), d("inbox")]) == set()
+    assert sources([{"name": "bash", "arguments": "not json"}]) == set()

@@ -23,7 +23,31 @@ NOTE = "[runtime-note: næste skridt består af flere uafhængige kald — besti
 CELLS = ("P1-rule", "P1-norule", "P8seq-rule", "P8seq-norule", "P8seq-note", "P8par-rule")
 # Implicit variants (no ceiling): the request names neither tools nor the items to check; the model must itself recognise which independent reads serve it.
 IMPLICIT_ASK = {"V1": "tell me whether things look safe to deploy", "V2": "catch me up on where the project stands",
-                "V3": "tell me what needs my attention right now"}
+                "V3": "tell me what needs my attention right now",
+                # v3: anchored to the repository so a preceding notes chain cannot re-point the request at the notes
+                "R1": "tell me whether the repository is safe to deploy", "R2": "catch me up on where the repository stands",
+                "R3": "tell me what needs my attention in the repository"}
+REPO_VARIANTS = ("R1", "R2", "R3")
+SOURCE_RE = {"status": r"\bgit\s+(?:-C\s+\S+\s+)?status\b", "log": r"\bgit\s+(?:-C\s+\S+\s+)?log\b", "diff": r"\bgit\s+(?:-C\s+\S+\s+)?diff\b"}
+TOOL_SOURCE = {"git_status": "status", "git_log": "log", "git_diff": "diff"}
+
+
+def sources(calls_detail: list[dict]) -> set[str]:
+    """Repository-state sources a response orders — by tool name OR inside a shell command (so a bash script that runs several git commands counts)."""
+    import re
+    out: set[str] = set()
+    for c in calls_detail:
+        if c["name"] in TOOL_SOURCE:
+            out.add(TOOL_SOURCE[c["name"]])
+        cmd = ""
+        try:
+            cmd = str(json.loads(c.get("arguments") or "{}").get("command") or "")
+        except ValueError:  # unparseable arguments carry no command to inspect
+            cmd = ""
+        for src, rx in SOURCE_RE.items():
+            if cmd and re.search(rx, cmd):
+                out.add(src)
+    return out
 
 
 def orientation(rule: bool) -> str:
@@ -98,8 +122,10 @@ def run_cell(key: str, cell: str, guard: CostGuard, impl: str | None = None) -> 
         row["error"] = str(exc)[:300]
         return row
     guard.charge(usage)
-    calls = [c["function"]["name"] for c in msg.get("tool_calls") or []]
-    row.update(calls=calls, n_calls=len(calls), expected_hit=sorted(set(calls) & set(EXPECTED)), full_batch=set(EXPECTED) <= set(calls), n_expected=len(set(calls) & set(EXPECTED)),
+    detail = [{"name": c["function"]["name"], "arguments": (c["function"].get("arguments") or "")[:600]} for c in msg.get("tool_calls") or []]
+    calls = [d["name"] for d in detail]
+    src = sources(detail)
+    row.update(calls_detail=detail, sources=sorted(src), n_sources=len(src), calls=calls, n_calls=len(calls), expected_hit=sorted(set(calls) & set(EXPECTED)), full_batch=set(EXPECTED) <= set(calls), n_expected=len(set(calls) & set(EXPECTED)),
                unrelated=[c for c in calls if c not in EXPECTED], text=(msg.get("content") or "")[:160],
                prompt_tokens=usage.get("prompt_tokens"), cache_hit=usage.get("prompt_cache_hit_tokens"), latency_s=round(dt, 2))
     return row
@@ -113,9 +139,10 @@ def main() -> int:
     ap.add_argument("--cells", default=",".join(CELLS), help="comma-separated subset of cells")
     ap.add_argument("--out", default="round_position.jsonl")
     ap.add_argument("--implicit", action="store_true", help="run the implicit variants V1-V3 (n is per cell AND variant)")
+    ap.add_argument("--repo", action="store_true", help="run the repository-anchored variants R1-R3 with stored call arguments")
     a = ap.parse_args()
     key, guard = read_key(), CostGuard(limit_usd=a.limit_usd)
-    variants: tuple[str | None, ...] = tuple(IMPLICIT_ASK) if a.implicit else (None,)
+    variants: tuple[str | None, ...] = REPO_VARIANTS if a.repo else (("V1", "V2", "V3") if a.implicit else (None,))
     cells = [(c, v) for c in a.cells.split(",") for v in variants for _ in range(a.n)]
     random.Random(8).shuffle(cells)
     rows: list[dict] = []

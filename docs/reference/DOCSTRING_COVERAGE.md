@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 11419/20742 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 11420/20743 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -45,7 +45,7 @@ Generated from source. 11419/20742 functions/methods documented (55%). The list 
 | `scripts.acceptance` | 3 | 7 | 42% |
 | `scripts.diagnostics` | 1 | 7 | 14% |
 | `scripts.pipelines` | 64 | 83 | 77% |
-| `scripts.ptx_research` | 14 | 108 | 12% |
+| `scripts.ptx_research` | 15 | 109 | 13% |
 
 ## Undocumented public functions (2874)
 
@@ -2838,11 +2838,11 @@ Generated from source. 11419/20742 functions/methods documented (55%). The list 
 - `scripts/ptx_research/model_driver.py` :: `run_episode` (L102)
 - `scripts/ptx_research/program_runtime.py` :: `available` (L48)
 - `scripts/ptx_research/program_runtime.py` :: `run_program` (L61)
-- `scripts/ptx_research/round_position_probe.py` :: `build_request` (L78)
-- `scripts/ptx_research/round_position_probe.py` :: `main` (L108)
-- `scripts/ptx_research/round_position_probe.py` :: `orientation` (L29)
-- `scripts/ptx_research/round_position_probe.py` :: `run_cell` (L92)
-- `scripts/ptx_research/round_position_probe.py` :: `task` (L69)
+- `scripts/ptx_research/round_position_probe.py` :: `build_request` (L102)
+- `scripts/ptx_research/round_position_probe.py` :: `main` (L134)
+- `scripts/ptx_research/round_position_probe.py` :: `orientation` (L53)
+- `scripts/ptx_research/round_position_probe.py` :: `run_cell` (L116)
+- `scripts/ptx_research/round_position_probe.py` :: `task` (L93)
 - `scripts/ptx_research/run_experiment.py` :: `main` (L85)
 - `scripts/ptx_research/run_experiment.py` :: `stage_s1` (L53)
 - `scripts/ptx_research/s3_fixtures.py` :: `s3_registry` (L33)

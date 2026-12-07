@@ -103,6 +103,30 @@ def test_codex_flag_findes_i_binaeren(policy, resume_id, tmp_path):
     assert mangler == [], f"codex {' '.join(under)} kender ikke: {mangler}"
 
 
+#: Den claude-version flag-kontrakten er MÅLT mod (6/12-2026). ``--restricted`` og
+#: ``--permission-prompts`` findes fra den; en ældre binær kender dem ikke, og testen
+#: ville da være rød på en maskine der bare ikke er opdateret (review 7/12-2026, R6:
+#: CheifOne havde 2.1.161, CT105 har 2.1.337 og er grøn).
+_CLAUDE_MAALT_MOD = (2, 1, 337)
+
+
+def _kraev_mindst_version(executable: str, mindst: tuple[int, int, int]) -> None:
+    if shutil.which(executable) is None:
+        pytest.skip(f"{executable} er ikke installeret her")
+    try:
+        ud = subprocess.run([executable, "--version"], capture_output=True, text=True,
+                            timeout=15).stdout
+    except (OSError, subprocess.SubprocessError):
+        pytest.skip(f"kunne ikke læse {executable}s version")
+    m = re.search(r"(\d+)\.(\d+)\.(\d+)", ud)
+    if not m:
+        pytest.skip(f"kunne ikke læse versionen af {executable}: {ud.strip()!r}")
+    fundet = tuple(int(x) for x in m.groups())
+    if fundet < mindst:
+        pytest.skip(f"{executable} {'.'.join(map(str, fundet))} er ældre end den version "
+                    f"kontrakten er målt mod ({'.'.join(map(str, mindst))})")
+
+
 @pytest.mark.parametrize("policy", ["worktree-write", "read-only-runtime"])
 def test_claude_flag_findes_i_binaeren(policy, tmp_path):
     """Hvert ``--flag`` vi sender til ``claude`` skal findes i dens help.
@@ -112,6 +136,7 @@ def test_claude_flag_findes_i_binaeren(policy, tmp_path):
     ``--output-format``, ``--verbose``, ``--tools``, ``--permission-mode`` og
     ``--allowedTools`` findes alle.
     """
+    _kraev_mindst_version("claude", _CLAUDE_MAALT_MOD)
     cmd = _command("claude-cli", "claude", "default", str(tmp_path), "gør det",
                    policy=policy, output_path=str(tmp_path / "out"))
     mangler = _manglende("claude", cmd)

@@ -1,8 +1,8 @@
 # Natural programmatic tool execution — phase 1 report
 
-Status: **phase 1 complete (sources, architecture audit, offline harness, baseline measurement).**
-No model experiments (arms A–E × prompts P0–P3) have been run yet, no production change was made,
-nothing is deployed. Phase 2 needs an explicit go (it spends real model calls).
+Status: **phase 1 complete; phase 2a complete** (see [phase2a-report.md](phase2a-report.md): cap verification, DeepSeek
+Harness audit at a pinned commit, sandboxed arm C prototype, budget). No model experiments have been run, no production
+change was made, nothing is deployed. The paid stages (budget in phase2a §F, ≈ $2 expected, $5 hard stop) need an explicit go.
 
 ## 1. What the evidence supports so far
 

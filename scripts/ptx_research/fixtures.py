@@ -3,6 +3,8 @@ from __future__ import annotations
 
 import hashlib
 import json
+import threading
+import time
 from dataclasses import dataclass, field
 from typing import Any, Callable
 
@@ -23,7 +25,9 @@ class FakeTool:
 @dataclass
 class Registry:
     tools: dict[str, FakeTool]
+    real_latency: bool = False   # sleep for latency_ms (lets concurrency tests observe overlap)
     calls: list[dict[str, Any]] = field(default_factory=list)
+    _lock: threading.Lock = field(default_factory=threading.Lock)
     _attempts: dict[str, int] = field(default_factory=dict)
 
     def invoke(self, name: str, args: dict[str, Any]) -> dict[str, Any]:
@@ -33,14 +37,18 @@ class Registry:
         if tool.effect == APPROVAL:
             # Never executed, never bypassed: the contract is a typed refusal.
             return self._log(name, args, {"status": "approval_needed"}, 0)
-        n = self._attempts[name] = self._attempts.get(name, 0) + 1
+        if self.real_latency:
+            time.sleep(tool.latency_ms / 1000)
+        with self._lock:
+            n = self._attempts[name] = self._attempts.get(name, 0) + 1
         if n <= tool.fail_first:
             return self._log(name, args, {"status": "error", "error": "injected_failure"}, tool.latency_ms)
         return self._log(name, args, {"status": "ok", "data": self._rows(tool, args)}, tool.latency_ms)
 
     def _log(self, name, args, result, latency_ms):
-        self.calls.append({"tool": name, "args": args, "status": result["status"], "latency_ms": latency_ms,
-                           "raw_bytes": len(json.dumps(result))})
+        with self._lock:
+            self.calls.append({"tool": name, "args": args, "status": result["status"], "latency_ms": latency_ms,
+                               "raw_bytes": len(json.dumps(result))})
         return result
 
     @staticmethod

@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 11406/20646 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 11406/20650 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -45,9 +45,9 @@ Generated from source. 11406/20646 functions/methods documented (55%). The list 
 | `scripts.acceptance` | 3 | 7 | 42% |
 | `scripts.diagnostics` | 1 | 7 | 14% |
 | `scripts.pipelines` | 64 | 83 | 77% |
-| `scripts.ptx_research` | 1 | 12 | 8% |
+| `scripts.ptx_research` | 1 | 16 | 6% |
 
-## Undocumented public functions (2818)
+## Undocumented public functions (2821)
 
 - `apps/api/jarvis_api/app.py` :: `create_app` (L239)
 - `apps/api/jarvis_api/mcp_server.py` :: `CapabilityGate.on_call_tool` (L1130)
@@ -2813,10 +2813,13 @@ Generated from source. 11406/20646 functions/methods documented (55%). The list 
 - `scripts/ptx_research/baseline.py` :: `main` (L81)
 - `scripts/ptx_research/baseline.py` :: `rounds_by_run` (L26)
 - `scripts/ptx_research/baseline.py` :: `summarise` (L57)
-- `scripts/ptx_research/design.py` :: `RunRecord.completeness` (L84)
-- `scripts/ptx_research/design.py` :: `RunRecord.row` (L89)
-- `scripts/ptx_research/fixtures.py` :: `Registry.invoke` (L29)
-- `scripts/ptx_research/fixtures.py` :: `default_registry` (L52)
+- `scripts/ptx_research/design.py` :: `RunRecord.completeness` (L88)
+- `scripts/ptx_research/design.py` :: `RunRecord.row` (L93)
+- `scripts/ptx_research/fixtures.py` :: `Registry.invoke` (L33)
+- `scripts/ptx_research/fixtures.py` :: `default_registry` (L60)
+- `scripts/ptx_research/program_runtime.py` :: `available` (L48)
+- `scripts/ptx_research/program_runtime.py` :: `run_program` (L61)
+- `scripts/ptx_research/waves.py` :: `safe` (L25)
 - `scripts/publish_mobile_apk.py` :: `apk_navn` (L47)
 - `scripts/publish_mobile_apk.py` :: `find_apksigner` (L51)
 - `scripts/publish_mobile_apk.py` :: `hovedet` (L145)

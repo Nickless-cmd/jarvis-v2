@@ -13,8 +13,8 @@ from scripts.ptx_research.executor import MAX_OPS, Op, run_plan
 from scripts.ptx_research.fixtures import FakeTool, default_registry
 
 
-def test_design_covers_five_arms_four_prompts_twelve_scenarios():
-    assert sorted(ARMS) == ["A", "B", "C", "D", "E"]
+def test_design_covers_six_arms_four_prompts_twelve_scenarios():
+    assert sorted(ARMS) == ["A", "B", "C", "D", "E", "M"]
     assert sorted(PROMPTS) == ["P0", "P1", "P2", "P3"]
     assert [s.id for s in SCENARIOS] == list(range(1, 13))
     # Negative controls exist: batching is the wrong strategy for some scenarios.

@@ -21,10 +21,10 @@ _Experiment design: arms A-E, prompt levels P0-P3, the twelve scenarios, and the
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| class | `Scenario` | `` | — | [src](../../../scripts/ptx_research/design.py#L25) |
-| class | `RunRecord` | `` | — | [src](../../../scripts/ptx_research/design.py#L65) |
-| method | `RunRecord.completeness` | `(self, sc)` | — | [src](../../../scripts/ptx_research/design.py#L84) |
-| method | `RunRecord.row` | `(self)` | — | [src](../../../scripts/ptx_research/design.py#L89) |
+| class | `Scenario` | `` | — | [src](../../../scripts/ptx_research/design.py#L29) |
+| class | `RunRecord` | `` | — | [src](../../../scripts/ptx_research/design.py#L69) |
+| method | `RunRecord.completeness` | `(self, sc)` | — | [src](../../../scripts/ptx_research/design.py#L88) |
+| method | `RunRecord.row` | `(self)` | — | [src](../../../scripts/ptx_research/design.py#L93) |
 
 ## `scripts/ptx_research/executor.py`
 _Reference declarative executor (arm D) — a DAG of operations dispatched through the registry._
@@ -42,10 +42,27 @@ _Deterministic fake tools with side-effect classes, latency, size and failure in
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| class | `FakeTool` | `` | — | [src](../../../scripts/ptx_research/fixtures.py#L15) |
-| class | `Registry` | `` | — | [src](../../../scripts/ptx_research/fixtures.py#L24) |
-| method | `Registry.invoke` | `(self, name, args)` | — | [src](../../../scripts/ptx_research/fixtures.py#L29) |
-| method | `Registry._log` | `(self, name, args, result, latency_ms)` | — | [src](../../../scripts/ptx_research/fixtures.py#L41) |
-| method | `Registry._rows` | `(tool, args)` | — | [src](../../../scripts/ptx_research/fixtures.py#L47) |
-| function | `default_registry` | `(**overrides)` | — | [src](../../../scripts/ptx_research/fixtures.py#L52) |
+| class | `FakeTool` | `` | — | [src](../../../scripts/ptx_research/fixtures.py#L17) |
+| class | `Registry` | `` | — | [src](../../../scripts/ptx_research/fixtures.py#L26) |
+| method | `Registry.invoke` | `(self, name, args)` | — | [src](../../../scripts/ptx_research/fixtures.py#L33) |
+| method | `Registry._log` | `(self, name, args, result, latency_ms)` | — | [src](../../../scripts/ptx_research/fixtures.py#L48) |
+| method | `Registry._rows` | `(tool, args)` | — | [src](../../../scripts/ptx_research/fixtures.py#L55) |
+| function | `default_registry` | `(**overrides)` | — | [src](../../../scripts/ptx_research/fixtures.py#L60) |
+
+## `scripts/ptx_research/program_runtime.py`
+_Arm C research prototype: a model-written JavaScript program calling SYNTHETIC read-only tools._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| class | `ProgramResult` | `` | — | [src](../../../scripts/ptx_research/program_runtime.py#L37) |
+| function | `available` | `()` | — | [src](../../../scripts/ptx_research/program_runtime.py#L48) |
+| function | `_argv` | `(fd_in, fd_out)` | — | [src](../../../scripts/ptx_research/program_runtime.py#L52) |
+| function | `run_program` | `(code, registry, *, max_calls=…, deadline_s=…, allow_mutation=…)` | — | [src](../../../scripts/ptx_research/program_runtime.py#L61) |
+
+## `scripts/ptx_research/waves.py`
+_Barrier-group eligibility for bash: how much would read-only bash change parallelism?_
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `safe` | `(name, mut)` | — | [src](../../../scripts/ptx_research/waves.py#L25) |
 

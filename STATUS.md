@@ -1,3 +1,9 @@
+## 2026-12-07 — Research PTX phase 2a done on the research branch; paid experiments NOT started
+
+- **Done:** cap verified (no silent loss; tests), DSH audited at a pinned commit (MIT; deps not audited), sandboxed arm C prototype with attack tests, bash-eligibility measurement (6.2 % → 36.2 %), cost model from real `costs` rows (≈ $0.0018/round through Jarvis).
+- **Needs owner go:** the paid stages (S0–S3, ≈ $2 expected, hard stop $5); S3 touches the production runtime, so it needs a decision.
+- **Open:** reasoning-continuity under retry/failover/compaction (static audit only); DSH dependency licences; whether chat-completions supports deferred tools (docs silent).
+
 ## 2026-12-07 — Research: programmatic tool execution, phase 1 done on a research branch; phase 2 (real-model matrix) NOT started
 
 - **Done:** provider-doc check (parallel calls undocumented, not forbidden), architecture audit, 7-day baseline, offline harness + tests.

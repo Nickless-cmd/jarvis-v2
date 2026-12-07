@@ -10,6 +10,10 @@ ARMS: dict[str, dict] = {
     "C": {"label": "dynamic program", "extra_tools": ("run_program",), "native_parallel": False},
     "D": {"label": "declarative plan", "extra_tools": ("run_plan",), "native_parallel": False},
     "E": {"label": "free choice", "extra_tools": ("run_program", "run_plan"), "native_parallel": True},
+    # DSH "Minimal" in Jarvis terms: ONE persistent bash tool and a one-line persona. DeepSeek's own model card
+    # ranks it first on Terminal-Bench 2.1 (90.6) and second on DeepSWE v1.1 (72.6) among DSH profiles. Confounded
+    # (tools AND prompt AND planning AND delegation differ from Standard) — so it is an arm, not a conclusion.
+    "M": {"label": "bash-only minimal", "extra_tools": (), "native_parallel": False, "only_tools": ("bash",)},
 }
 
 #: prompt levels. P0 states contracts only; nothing recommends a mechanism.

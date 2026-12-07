@@ -124,11 +124,13 @@ _Hvem lavede dette inferenskald, og hvorfor — båret gennem trådskift._
 | function | `new_attempt_id` | `()` | En ny intern forsøgs-nøgle. Kollisionsfri uden at spørge nogen. | [src](../../../core/services/inference_identity.py#L61) |
 | function | `current_identity` | `()` | Identiteten som den står i DENNE kontekst. Kaster aldrig. | [src](../../../core/services/inference_identity.py#L66) |
 | function | `attempt` | `(producer, purpose, *, attempt_id=…)` | Markér ét inferenskald. Yield forsøgs-nøglen så kalderen kan logge den. | [src](../../../core/services/inference_identity.py#L85) |
-| function | `note_provider_request_id` | `(request_id)` | Gem providerens eget id på det igangværende forsøg. Returnerer det satte. | [src](../../../core/services/inference_identity.py#L113) |
-| function | `propagated` | `(fn)` | Bind ``fn`` til den kontekst der er aktiv NU. Kald den derefter i tråden. | [src](../../../core/services/inference_identity.py#L129) |
-| function | `spawn` | `(target, *args, **kwargs)` | ``threading.Thread`` der arver identiteten. Drop-in for den rå konstruktør. | [src](../../../core/services/inference_identity.py#L145) |
-| function | `export_env` | `()` | Skriv den aktive identitet til miljoeet, saa en subprocess kan arve den. | [src](../../../core/services/inference_identity.py#L177) |
-| function | `from_env` | `()` | Laes identiteten fra miljoeet — i en proces der ARVEDE den. | [src](../../../core/services/inference_identity.py#L204) |
+| function | `bind` | `(producer, purpose, *, attempt_id=…)` | Sæt identiteten for RESTEN af denne kontekst — uden en ``with``-blok. | [src](../../../core/services/inference_identity.py#L113) |
+| function | `unbind` | `()` | Ryd identiteten i denne kontekst — husarbejde for en genbrugt tråd. | [src](../../../core/services/inference_identity.py#L139) |
+| function | `note_provider_request_id` | `(request_id)` | Gem providerens eget id på det igangværende forsøg. Returnerer det satte. | [src](../../../core/services/inference_identity.py#L148) |
+| function | `propagated` | `(fn)` | Bind ``fn`` til den kontekst der er aktiv NU. Kald den derefter i tråden. | [src](../../../core/services/inference_identity.py#L164) |
+| function | `spawn` | `(target, *args, **kwargs)` | ``threading.Thread`` der arver identiteten. Drop-in for den rå konstruktør. | [src](../../../core/services/inference_identity.py#L180) |
+| function | `export_env` | `()` | Skriv den aktive identitet til miljoeet, saa en subprocess kan arve den. | [src](../../../core/services/inference_identity.py#L212) |
+| function | `from_env` | `()` | Laes identiteten fra miljoeet — i en proces der ARVEDE den. | [src](../../../core/services/inference_identity.py#L239) |
 
 ## `core/services/infra_sense.py`
 _core/services/infra_sense.py_

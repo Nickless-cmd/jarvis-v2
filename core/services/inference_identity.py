@@ -110,6 +110,41 @@ def attempt(
                 pass
 
 
+def bind(producer: str, purpose: str, *, attempt_id: str = "") -> dict[str, str]:
+    """Sæt identiteten for RESTEN af denne kontekst — uden en ``with``-blok.
+
+    Til kalde-steder der lever længere end ét kald: en hel synlig tur fordeler
+    sit arbejde over flere runder og over en worker-tråd, så et ``attempt()``
+    om ét kald ville efterlade de øvrige tomme. Fordi worker-tråden får sin
+    kontekst via ``copy_context()``, følger identiteten med derind uden at
+    tråden selv skal sætte den.
+
+    Returnerer det satte, så kalderen kan logge hvad den bandt. Kaster aldrig:
+    en manglende identitet må ikke vælte den tur den skulle spore.
+    """
+    sat = {
+        "attempt_id": str(attempt_id or "").strip() or new_attempt_id(),
+        "producer": str(producer or "").strip(),
+        "purpose": str(purpose or "").strip(),
+    }
+    try:
+        _attempt_id.set(sat["attempt_id"])
+        _producer.set(sat["producer"])
+        _purpose.set(sat["purpose"])
+    except Exception:  # ContextVar kan være revet ned med sin kontekst; en tom identitet er ærlig, en opdigtet er ikke
+        return {}
+    return sat
+
+
+def unbind() -> None:
+    """Ryd identiteten i denne kontekst — husarbejde for en genbrugt tråd."""
+    for var in (_attempt_id, _producer, _purpose, _provider_request_id):
+        try:
+            var.set("")
+        except Exception:  # kan ikke rydde i en kontekst der er revet ned; næste kald sætter sin egen
+            continue
+
+
 def note_provider_request_id(request_id: str) -> str:
     """Gem providerens eget id på det igangværende forsøg. Returnerer det satte.
 

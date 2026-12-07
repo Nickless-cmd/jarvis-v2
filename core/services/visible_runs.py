@@ -1288,6 +1288,17 @@ async def _stream_visible_run(
         )
         set_autonomous(bool(getattr(run, "autonomous", False)))
         set_run_identity(run.run_id, getattr(run, "origin", ""))
+        # KALDETS EGEN IDENTITET (7/12-2026): `run_autonomy_context` bærer
+        # run_id, men `inference_identity`-ContextVar'en — som `record_cost`
+        # læser attempt_id/producer/purpose fra — blev aldrig sat her. Målt i
+        # drift: `primary` og `agentic_round` havde 0 % attempt_id-dækning,
+        # mens cheap-lanerne havde 100 %. Bindes FØR `copy_context()` tages til
+        # pump-tråden, så første pas arver den uden selv at sætte den.
+        try:
+            from core.services.inference_identity import bind as _bind_ident
+            _bind_ident("visible_run", "user_turn")
+        except Exception:
+            pass
         # TILSTEDEVÆRELSE (19/10-2026): en vækning der lander i Bjørns samtale
         # skal arve den sessions værktøjssæt — ikke behandles som et
         # baggrunds-run. Udledt af SESSIONEN, ikke af oprindelsen; se
@@ -2609,6 +2620,17 @@ async def _stream_visible_run(
                     _agentic_temp, _agentic_top_p = 0.3, 0.9
                 for _agentic_round in range(_AGENTIC_MAX_ROUNDS):
                     _run_stage = f"agentic_round_{_agentic_round + 1}"
+                    # HVER RUNDE ER SIT EGET FORSØG (7/12-2026): turens
+                    # identitet blev bundet før første pas, men en agentisk
+                    # runde er et NYT fysisk kald til udbyderen. Uden en frisk
+                    # nøgle her deler alle runder turens attempt_id, og et
+                    # fejlet forsøg kan ikke skelnes fra det der erstattede
+                    # det. Nøglen er intern og genereres af os.
+                    try:
+                        from core.services.inference_identity import bind as _bind_round
+                        _bind_round("visible_run", "agentic_round")
+                    except Exception:
+                        pass
                     # LUKKER PROCESSEN? Så stop her, ved rundegrænsen.
                     #
                     # Målt 11/9-2026: uden dette kørte turen runde 3 → 10 EFTER

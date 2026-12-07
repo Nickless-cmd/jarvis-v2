@@ -41,12 +41,13 @@ _Monitor paa vaerktoejer pr. agentisk runde. Tier medmindre tallet rykker._
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| function | `vurder` | `(serie, *, dage=…, min_runder=…)` | Returnerer (dom, snit, antal_taellende_dage). | [src](../../../scripts/batch_maaling_monitor.py#L78) |
-| function | `_spredning` | `(tal)` | — | [src](../../../scripts/batch_maaling_monitor.py#L117) |
-| function | `vurder_ab` | `(arme)` | Returnerer (dom, linje). Dommen er "knappen_virker_ikke", "forskel" eller None. | [src](../../../scripts/batch_maaling_monitor.py#L124) |
-| function | `_besked` | `(dom, snit)` | — | [src](../../../scripts/batch_maaling_monitor.py#L163) |
-| function | `_ab_besked` | `(dom, linje)` | (ref, titel, tekst). Ref'et er stabilt pr. dom, saa hver dom siges ÉN gang. | [src](../../../scripts/batch_maaling_monitor.py#L179) |
-| function | `main` | `()` | — | [src](../../../scripts/batch_maaling_monitor.py#L206) |
+| function | `vurder_kaeder` | `(serie, *, dage=…, min_runder=…)` | (dom, snit, taellende_dage). "faerre" = kaeden kortere, "flere" = laengere. | [src](../../../scripts/batch_maaling_monitor.py#L84) |
+| function | `vurder` | `(serie, *, dage=…, min_runder=…)` | Returnerer (dom, snit, antal_taellende_dage). | [src](../../../scripts/batch_maaling_monitor.py#L98) |
+| function | `_spredning` | `(tal)` | — | [src](../../../scripts/batch_maaling_monitor.py#L137) |
+| function | `vurder_ab` | `(arme)` | Returnerer (dom, linje). Dommen er "knappen_virker_ikke", "forskel" eller None. | [src](../../../scripts/batch_maaling_monitor.py#L144) |
+| function | `_besked` | `(dom, snit)` | — | [src](../../../scripts/batch_maaling_monitor.py#L183) |
+| function | `_ab_besked` | `(dom, linje)` | (ref, titel, tekst). Ref'et er stabilt pr. dom, saa hver dom siges ÉN gang. | [src](../../../scripts/batch_maaling_monitor.py#L199) |
+| function | `main` | `()` | — | [src](../../../scripts/batch_maaling_monitor.py#L226) |
 
 ## `scripts/beacon_rapport.py`
 _Opgørelse fra vaertens crash-beacon-log._

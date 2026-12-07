@@ -2,6 +2,13 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `scripts/migrate_routine_identities.py`
+_Dry-run/apply the explicit legacy identity bridge required by Routines._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `main` | `()` | — | [src](../../../scripts/migrate_routine_identities.py#L14) |
+
 ## `scripts/migrer_filer_per_bruger.py`
 _Flyt de gamle fælles filer ind i ejerens egen mappe._
 
@@ -430,13 +437,4 @@ _Bagud-maaling af tavse kaede-knaek (10/10-2026)._
 | function | `_knaek` | `(kald)` | Afspil den aegte detektor over historikken. | [src](../../../scripts/silent_chain_verify.py#L68) |
 | function | `_lessons` | `(db)` | Hvor mange fund har detektoren selv skrevet i drift? | [src](../../../scripts/silent_chain_verify.py#L78) |
 | function | `main` | `()` | — | [src](../../../scripts/silent_chain_verify.py#L88) |
-
-## `scripts/smoke_test_startup.py`
-_Smoke-test the jarvis-runtime startup path WITHOUT serving traffic._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_run_lifespan` | `()` | Import app + drive lifespan context to completion. | [src](../../../scripts/smoke_test_startup.py#L51) |
-| function | `_start_vagthund` | `(started)` | Bagstopper i en TRAAD for det haeng `asyncio.wait_for` ikke kan se. | [src](../../../scripts/smoke_test_startup.py#L465) |
-| function | `main` | `()` | — | [src](../../../scripts/smoke_test_startup.py#L498) |
 

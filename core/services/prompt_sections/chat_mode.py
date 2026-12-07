@@ -25,7 +25,8 @@ _CHAT_FLERE_KALD = (
     "runde, når ingen af dem afhænger af de andres svar. Test: kan du skrive det andet "
     "kalds argumenter uden at kende det førstes resultat, hører de sammen. Stil ikke ét "
     "kald, vent, og stil så det næste, hvis du kunne have stillet begge. Sekventér kun når "
-    "næste kalds argumenter kommer fra det forrige — og sig kort hvorfor."
+    "næste kalds argumenter kommer fra det forrige — og sig kort hvorfor. Der er ingen øvre "
+    "grænse: er der fem uafhængige opslag, bestiller du fem."
 )
 _CHAT_FLERE_KALD_KOMPAKT = (
     "- Flere værktøjer til ét svar → kald dem alle i samme runde, medmindre det ene skal "

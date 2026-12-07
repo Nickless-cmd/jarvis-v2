@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 11398/20626 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 11401/20630 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -41,12 +41,12 @@ Generated from source. 11398/20626 functions/methods documented (55%). The list 
 | `core.tools.claude_dispatch` | 10 | 37 | 27% |
 | `core.undo` | 2 | 18 | 11% |
 | `core.util` | 12 | 13 | 92% |
-| `scripts` | 375 | 747 | 50% |
+| `scripts` | 378 | 751 | 50% |
 | `scripts.acceptance` | 3 | 7 | 42% |
 | `scripts.diagnostics` | 1 | 7 | 14% |
 | `scripts.pipelines` | 64 | 83 | 77% |
 
-## Undocumented public functions (2810)
+## Undocumented public functions (2811)
 
 - `apps/api/jarvis_api/app.py` :: `create_app` (L239)
 - `apps/api/jarvis_api/mcp_server.py` :: `CapabilityGate.on_call_tool` (L1130)
@@ -2629,7 +2629,7 @@ Generated from source. 11398/20626 functions/methods documented (55%). The list 
 - `scripts/acceptance/migration_gate.py` :: `run_suites` (L99)
 - `scripts/api_reference_gen.py` :: `main` (L74)
 - `scripts/api_reference_gen.py` :: `render_md` (L63)
-- `scripts/batch_maaling_monitor.py` :: `main` (L206)
+- `scripts/batch_maaling_monitor.py` :: `main` (L226)
 - `scripts/beacon_rapport.py` :: `main` (L207)
 - `scripts/beacon_rapport.py` :: `opgoer` (L144)
 - `scripts/beacon_rapport.py` :: `skriv` (L181)
@@ -2724,6 +2724,7 @@ Generated from source. 11398/20626 functions/methods documented (55%). The list 
 - `scripts/luk_foraeldede_flows.py` :: `find_testdata` (L53)
 - `scripts/luk_foraeldede_flows.py` :: `luk` (L92)
 - `scripts/luk_foraeldede_flows.py` :: `main` (L109)
+- `scripts/maal_bash_kaeder.py` :: `main` (L108)
 - `scripts/maal_indbakke.py` :: `maal` (L113)
 - `scripts/maal_indbakke.py` :: `main` (L214)
 - `scripts/maal_raesonnering_ab.py` :: `main` (L115)

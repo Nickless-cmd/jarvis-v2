@@ -260,6 +260,15 @@ _Engangs-oprydning: luk flows hvis opgave allerede er afsluttet._
 | function | `luk` | `(conn, foraeldede)` | — | [src](../../../scripts/luk_foraeldede_flows.py#L92) |
 | function | `main` | `(argv=…)` | — | [src](../../../scripts/luk_foraeldede_flows.py#L109) |
 
+## `scripts/maal_bash_kaeder.py`
+_bash→bash-kæder — dagsserie._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `tael_kaeder` | `(runder)` | Tæl én runs runder. Hver runde er listen af værktøjsnavne den kaldte. | [src](../../../scripts/maal_bash_kaeder.py#L44) |
+| function | `dagsserie` | `(db, dage)` | Dagsserien. Dagen er rundens start-dag; én kilde for CLI og monitor. | [src](../../../scripts/maal_bash_kaeder.py#L59) |
+| function | `main` | `()` | — | [src](../../../scripts/maal_bash_kaeder.py#L108) |
+
 ## `scripts/maal_indbakke.py`
 _Virker indbakkens to trin? Og er 2 det rigtige tal?_
 
@@ -442,11 +451,4 @@ _Dry-run, apply or roll back a signed recall ownership migration._
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
 | function | `main` | `()` | — | [src](../../../scripts/migrate_recall_ownership.py#L22) |
-
-## `scripts/migrate_routine_identities.py`
-_Dry-run/apply the explicit legacy identity bridge required by Routines._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `main` | `()` | — | [src](../../../scripts/migrate_routine_identities.py#L14) |
 

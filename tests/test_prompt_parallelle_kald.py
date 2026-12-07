@@ -84,3 +84,19 @@ def test_chat_reglen_lækker_ikke_ind_i_code_mode_som_en_kopi():
 def test_tom_scope_faar_ingen_af_reglerne():
     t = _orientering("")
     assert "samme runde" not in t
+
+
+@pytest.mark.parametrize("compact", [False, True])
+def test_code_regel_14_har_intet_loft_og_peger_paa_bash_kaeden(compact):
+    """7/12: «3-8 kald (op til 12)» blev et mål, ikke et loft — han landede på 2-3.
+    Analysen viste at den hyppigste enkelt-runde-kæde er bash→bash (2.285 af ~23.500 kald)."""
+    r = _regel14(_orientering("code", compact=compact))
+    assert "3-8" not in r and "op til 12" not in r
+    assert "INGEN øvre grænse" in r
+    assert "bash→bash" in r
+
+
+def test_chat_reglen_har_intet_loft():
+    t = _orientering("chat")
+    afsnit = t[t.index("Flere kald i samme runde"):].split("\n")[0]
+    assert "ingen øvre grænse" in afsnit

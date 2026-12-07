@@ -61,6 +61,7 @@ from scripts.maal_raesonnering_ab import (  # noqa: E402
     armdata,
     runder_pr_run_pr_dag,
 )
+from scripts.maal_bash_kaeder import dagsserie as kaede_serie  # noqa: E402
 from scripts.maal_vaerktoejer_pr_runde import DB_PATH, dagsserie  # noqa: E402
 from core.services.raesonnering_eksperiment import ARM_DAEMPET, ARM_FULD  # noqa: E402
 
@@ -73,6 +74,25 @@ OVER = BASISLINJE + SPREDNING      # 1.64
 UNDER = BASISLINJE - SPREDNING     # 1.44
 MIN_RUNDER = 200                   # en stille dag taeller ikke med
 DAGE_I_SNIT = 3
+
+# bash→bash-kaeden (maalt 7/12-2026 over 15 dage FOER promptens skaerpelse): andel af
+# runder med kald der er en bash-alene-runde efter en bash-alene-runde.
+KAEDE_BASISLINJE = 0.164
+KAEDE_SPREDNING = 0.033
+
+
+def vurder_kaeder(serie: list[dict], *, dage: int = DAGE_I_SNIT,
+                  min_runder: int = MIN_RUNDER) -> tuple[str | None, float | None, int]:
+    """(dom, snit, taellende_dage). "faerre" = kaeden kortere, "flere" = laengere."""
+    taeller = [r for r in serie if r["runder"] >= min_runder and r["kaede_andel"] is not None][-dage:]
+    if len(taeller) < dage:
+        return None, None, len(taeller)
+    snit = sum(r["kaede_andel"] for r in taeller) / len(taeller)
+    if snit < KAEDE_BASISLINJE - KAEDE_SPREDNING:
+        return "faerre", snit, len(taeller)
+    if snit > KAEDE_BASISLINJE + KAEDE_SPREDNING:
+        return "flere", snit, len(taeller)
+    return None, snit, len(taeller)
 
 
 def vurder(
@@ -217,11 +237,13 @@ def main() -> int:
     dom, snit, taellende = vurder(serie)
     arme = armdata(args.db, dage=14, siden=AB_DEPLOY)
     ab_dom, ab_linje = vurder_ab(arme)
+    k_dom, k_snit, k_dage = vurder_kaeder(kaede_serie(args.db, 14))
     nu = datetime.now(UTC).isoformat(timespec="seconds")
     linje = {"ts": nu, "snit_3d": snit, "taellende_dage": taellende, "dom": dom,
              "basislinje": BASISLINJE, "spredning": SPREDNING,
              "ab_dom": ab_dom, "ab": ab_linje,
-             "ab_runder": {a: b["runder"] for a, b in arme.items()}}
+             "ab_runder": {a: b["runder"] for a, b in arme.items()},
+             "kaede_snit_3d": k_snit, "kaede_dage": k_dage, "kaede_dom": k_dom}
 
     if not args.toer:
         LOG_PATH.parent.mkdir(parents=True, exist_ok=True)
@@ -230,6 +252,7 @@ def main() -> int:
 
     print(f"{nu} batch: snit={snit} dage={taellende} dom={dom or 'i stoejen'}")
     print(f"{nu} a/b  : {ab_linje} dom={ab_dom or 'i stoejen'}")
+    print(f"{nu} kaede: andel={k_snit} dage={k_dage} dom={k_dom or 'i stoejen'}")
 
     beskeder: list[tuple[str, str, str]] = []
     if dom is not None:
@@ -237,6 +260,15 @@ def main() -> int:
         beskeder.append((f"vaerktoej-batch:{dom}", titel, tekst))
     if ab_dom is not None:
         beskeder.append(_ab_besked(ab_dom, ab_linje))
+    if k_dom is not None:
+        beskeder.append((
+            f"bash-kaede:{k_dom}",
+            f"bash→bash-kaeden blev {'kortere' if k_dom == 'faerre' else 'laengere'}: {k_snit:.3f}",
+            "[SYSTEM — IKKE FRA BJOERN] Automatisk maaling, ikke skrevet af et menneske.\n\n"
+            f"Andelen af runder der er en bash-alene-runde efter en bash-alene-runde var "
+            f"{KAEDE_BASISLINJE} +/- {KAEDE_SPREDNING} FOER promptens skaerpelse 7/12-2026; "
+            f"tre-dages-snittet er nu {k_snit:.3f}.\n\n"
+            "Hele serien: scripts/maal_bash_kaeder.py --dage 14 (paa CT105)."))
 
     if not beskeder:
         return 0

@@ -161,7 +161,12 @@ _RENE_LÆSE_KOMMANDOER = frozenset({
 })
 
 #: Skal-signaler der gør en ellers læsende kommando muterende.
-_SKRIVE_SIGNALER = (">", ">>", "$(", "`", "&&", "||", ";")
+#:
+#: `|` er med med vilje (målt 8/12-2026): `ls | xargs rm` blev klassificeret
+#: `read_only` fordi kun det FØRSTE ord blev set — og et rør kan bære en
+#: muterende kommando i det næste segment. Klassifikationen må ikke selv blive
+#: en sikkerhedsrisiko (Bjørn 7/12-2026).
+_SKRIVE_SIGNALER = (">", ">>", "$(", "`", "&&", "||", ";", "|")
 
 
 def _kommando_er_læsende(kommando: str) -> bool:
@@ -242,12 +247,30 @@ def klassificér(
     # At bygge en ny dom her ville give to sandheder om samme kald — og
     # hukommelseslaget ville lære af den forkerte.
     if e.authoritative_state in ALLE:
+        # Den kanoniske tilstand bæres videre — men sikkerhed og mandat må ikke
+        # UDLEDES af den alene (GPT 7/12-2026). `SUCCEEDED` sagde før både
+        # «sikkert at gentage» og «intet mandat krævet», hvilket er forkert for
+        # en gennemført mutation: en gentagelse af en skrivning er ikke sikker
+        # fordi den første gik godt, og den kræver stadig et mandat.
+        # Evidensen og effektklassen afgør de to felter; tilstanden afgør kun
+        # hvilken dom der bæres videre.
+        kanonisk = e.authoritative_state
+        if kanonisk == REJECTED:
+            sikkert, mandat = True, True
+        elif kanonisk == FAILED_DOCUMENTED:
+            sikkert, mandat = True, False
+        elif kanonisk == SUCCEEDED:
+            # En succes er afgjort — der er intet at gentage. Men er værktøjet
+            # ikke beviseligt read_only, må et nyt kald ikke arve «sikkert».
+            sikkert, mandat = uskadelig, not uskadelig
+        else:  # PARTIAL / UNKNOWN
+            sikkert, mandat = False, True
         return Udfald(
-            e.authoritative_state,
-            f"kanonisk disposition fra eksekveringsvejen ({e.authoritative_state})",
+            kanonisk,
+            f"kanonisk disposition fra eksekveringsvejen ({kanonisk})",
             effekt,
-            e.authoritative_state in {REJECTED, FAILED_DOCUMENTED, SUCCEEDED},
-            e.authoritative_state not in {REJECTED, SUCCEEDED},
+            sikkert,
+            mandat,
         )
 
     # ── afventer godkendelse ────────────────────────────────────────────

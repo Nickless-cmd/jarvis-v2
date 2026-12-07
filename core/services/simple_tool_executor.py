@@ -826,8 +826,9 @@ def _execute_local_tool_calls(
                 status="error", dispatched=True, client_reported_error=True,
             )
             raw = {"status": "error", "error": result_text,
-                   "outcome": _u.tilstand, "outcome_reason": _u.grund,
-                   "retry_safe": _u.sikkert_at_gentage}
+                   "outcome_state": _u.tilstand, "outcome_reason": _u.grund,
+                   "retry_safe": _u.sikkert_at_gentage,
+                   "dispatched": True}
             if _u.tilstand == _UD_PARTIAL:
                 raw["error"] = (
                     f"{result_text}\n\n[delvist udfald] Kaldet fejlede EFTER "

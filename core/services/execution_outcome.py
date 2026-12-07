@@ -166,7 +166,9 @@ _RENE_LÆSE_KOMMANDOER = frozenset({
 #: `read_only` fordi kun det FØRSTE ord blev set — og et rør kan bære en
 #: muterende kommando i det næste segment. Klassifikationen må ikke selv blive
 #: en sikkerhedsrisiko (Bjørn 7/12-2026).
-_SKRIVE_SIGNALER = (">", ">>", "$(", "`", "&&", "||", ";", "|")
+#: `\n` og enkelt `&` er også separatorer (målt 8/12-2026, GPT-review): en
+#: kommando kan skjule en mutation i linje 2 eller efter en baggrunds-operator.
+_SKRIVE_SIGNALER = (">", ">>", "$(", "`", "&&", "||", ";", "|", "\n", "&")
 
 
 def _kommando_er_læsende(kommando: str) -> bool:

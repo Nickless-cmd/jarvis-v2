@@ -426,6 +426,13 @@ class _InProcessLoopIO:
 
         Kaldes efter hvert modelkald, ikke efter hver runde. En manglende skrivning maa
         ikke vaelte turen: forbruget er bogfoering, ikke arbejdet.
+
+        Graensen (7/12-2026): kaldes kun naar der ER et resultat. Et modelkald der kaster
+        har intet forbrug at skrive — ``usage`` laves af provider-adapterne UD FRA ET SVAR,
+        og der kom intet svar. Grenen er derfor tom af natur, ikke af forglemmelse. Et
+        estimat her (``_estimate_tokens`` af prompten) ville vaere et gaet bogfoert som et
+        faktum, og budgettet ville spaerre paa noget der aldrig blev brugt. Se
+        ``tests/test_fase4_fejl_tokens.py`` — kontrakten er bundet der.
         """
         try:
             self._acc_input += int(result.get("input_tokens") or 0)

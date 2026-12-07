@@ -233,3 +233,82 @@ def test_cumulative_usage_ser_forbruget_for_et_fejlet_run(isolated_runtime):
     assert brug["tokens"] == 4120, (
         "budgettet ser ikke det fejlede runs forbrug — porten er blind")
     assert brug["attempts"] == 1
+
+
+# ── 5. RESTEN, AFGJORT: et kastende kald har INTET forbrug at bogfoere ────────
+#
+# Denne gren saa laenge ud som det sidste hul: ``_persist_usage`` ligger efter
+# ``try/finally``, saa et kast springer den over. Den er ikke tom af vanvare.
+# ``usage`` laves af provider-adapterne UD FRA ET SVAR; kaster kaldet, er der intet
+# svar og dermed ingen tokens. Tre af ``ModelCallFailed``-stederne i
+# ``non_visible_lane_execution.py`` (159, 183, 212) kaster FOER noget provider-kald,
+# og det fjerde (297) fordi kaldet selv fejlede — ikke fordi det svarede.
+#
+# Testene her binder kontrakten, saa en senere rettelse ikke indsaetter et GAET
+# (``_estimate_tokens`` af prompten) som om det var et forbrug.
+
+def test_et_kastende_modelkald_bogfoerer_intet_forbrug(isolated_runtime, monkeypatch):
+    """0 er det SAND synlige tal her — ikke blindhed."""
+    import core.runtime.db_agent_runtime as db
+    import core.services.agent_model_router as router
+    from core.services.agent_model_policy import ModelUnavailable
+    from core.services.agent_runtime_base import _InProcessLoopIO
+
+    aid = _agent(db, aid="a-kast")
+    db.create_agent_run(run_id="run-kast", agent_id=aid, status="running")
+
+    def _kaster(**_kw):
+        raise ModelUnavailable("alle kandidater i ruten er afproevet", [])
+
+    monkeypatch.setattr(router, "call_agent_model", _kaster)
+
+    io = _InProcessLoopIO(agent={"agent_id": aid}, run_id="run-kast")
+    try:
+        io.model(messages=[], tools=[], requires_tools=False, provider="p", model="m")
+    except ModelUnavailable:
+        pass
+    else:
+        raise AssertionError("kaldet skulle kaste — ellers maaler testen ingenting")
+
+    brug = db.persisted_usage("run-kast")
+    assert brug["input_tokens"] == 0 and brug["output_tokens"] == 0, (
+        f"et kastende kald bogfoerte et forbrug der ikke findes: {brug}")
+
+
+def test_et_kast_sletter_ikke_forbrug_fra_tidligere_kald(isolated_runtime, monkeypatch):
+    """Forbruget fra runde 1 skal OVERLEVE at runde 2 kaster.
+
+    Det er den egentlige beskyttelse: persisteringen skriver en akkumulator, saa et
+    senere kast ikke maa nulstille det der allerede er brugt. Uden denne test kunne
+    en fremtidig omskrivning til ``update_agent_run(..., input_tokens=0)`` i fejl-
+    grenen se rigtig ud og alligevel tabe forbruget.
+    """
+    import core.runtime.db_agent_runtime as db
+    import core.services.agent_model_router as router
+    from core.services.agent_model_policy import ModelUnavailable
+    from core.services.agent_runtime_base import _InProcessLoopIO
+
+    aid = _agent(db, aid="a-kast-efter")
+    db.create_agent_run(run_id="run-kast-efter", agent_id=aid, status="running")
+
+    kald = {"n": 0}
+
+    def _foerst_ok_saa_kast(**_kw):
+        kald["n"] += 1
+        if kald["n"] == 1:
+            return {"input_tokens": 4000, "output_tokens": 120, "cost_usd": 0.01,
+                    "text": "svar"}
+        raise ModelUnavailable("ruten faldt efter foerste runde", [])
+
+    monkeypatch.setattr(router, "call_agent_model", _foerst_ok_saa_kast)
+
+    io = _InProcessLoopIO(agent={"agent_id": aid}, run_id="run-kast-efter")
+    io.model(messages=[], tools=[], requires_tools=False, provider="p", model="m")
+    try:
+        io.model(messages=[], tools=[], requires_tools=False, provider="p", model="m")
+    except ModelUnavailable:
+        pass
+
+    brug = db.persisted_usage("run-kast-efter")
+    assert brug["input_tokens"] == 4000 and brug["output_tokens"] == 120, (
+        f"kastet i runde 2 slettede forbruget fra runde 1: {brug}")

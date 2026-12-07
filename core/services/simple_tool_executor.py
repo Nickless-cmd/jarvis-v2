@@ -432,6 +432,47 @@ def _tag_checkpoint_hvis_redigering(calls: list[dict], session_id: str | None) -
         logger.debug("edit_checkpoint sprunget over", exc_info=True)
 
 
+def _snit_og_rapporter(tool_calls, *, cap, run_id=None):
+    """Snit runden til ``cap`` og mål hvad der blev BESTILT, ikke hvad der slap igennem.
+
+    Snittet sker før eksekvering, så ``tool.completed`` kan kun vise de kald der
+    blev kørt. Uden dette event kan et bindende loft ikke skelnes fra en adfærd
+    der aldrig når op til det: begge ser ens ud i eksekveringsloggen. Målt
+    7/12-2026: fordelingen faldt monotont gennem snittet, men det beviste kun
+    adfærd — efterspørgslen var aldrig observeret.
+
+    Self-safe: en måling må aldrig koste en eksekvering.
+    """
+    bestilt = list(tool_calls or [])
+    calls = bestilt[:cap]
+    try:
+        if len(bestilt) > len(calls):
+            import sys
+
+            vej = (
+                "lokal"
+                if sys._getframe(1).f_code.co_name == "_execute_local_tool_calls"
+                else "server"
+            )
+            event_bus.publish(
+                "tool.batch_truncated",
+                {
+                    "run_id": run_id or "",
+                    "vej": vej,
+                    "requested": len(bestilt),
+                    "admitted": len(calls),
+                    "cap": cap,
+                    "dropped": [
+                        str((tc.get("function") or {}).get("name") or "")
+                        for tc in bestilt[len(calls):]
+                    ],
+                },
+            )
+    except Exception:  # telemetri er additiv; en måling må aldrig koste en eksekvering
+        logger.debug("kunne ikke rapportere bestilte kald", exc_info=True)
+    return calls
+
+
 def _execute_simple_tool_calls(
     tool_calls: list[dict],
     *,
@@ -485,7 +526,7 @@ def _execute_simple_tool_calls(
 
     results: list[dict[str, object]] = []
     controller = get_visible_run_controller(run_id) if run_id else None
-    calls = tool_calls[:_MAX_CAPABILITIES_PER_TURN]
+    calls = _snit_og_rapporter(tool_calls, cap=_MAX_CAPABILITIES_PER_TURN, run_id=run_id)
     round_seen: set[str] = set()
 
     # ── Checkpoint foer en redigeringsrunde (6/9-2026) ────────────────────
@@ -615,7 +656,7 @@ def _execute_local_tool_calls(
 
     results: list[dict[str, object]] = []
     controller = get_visible_run_controller(run_id) if run_id else None
-    calls = tool_calls[:_MAX_CAPABILITIES_PER_TURN]
+    calls = _snit_og_rapporter(tool_calls, cap=_MAX_CAPABILITIES_PER_TURN, run_id=run_id)
     round_seen: set[str] = set()
 
     # Phase 1: prep every call (single-thread, in order). Gather run-calls' call_ids

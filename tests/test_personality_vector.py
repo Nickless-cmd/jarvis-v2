@@ -961,3 +961,68 @@ def test_update_prompt_asks_for_structural_difference():
     from core.services import personality_vector as pv
 
     assert "STRUKTURELT" in inspect.getsource(pv._build_update_prompt)
+
+
+def test_kompakt_vektor_lader_smaa_vektorer_vaere():
+    """Under loftet skal vektoren returneres UÆNDRET — samme objekt, ingen kopi."""
+    from core.services import personality_vector as pv
+
+    lille = {"confidence_by_domain": {f"d{i}": 0.5 for i in range(10)}}
+    assert pv._kompakt_vektor(lille) is lille
+
+
+def test_kompakt_vektor_capper_antal_domaener():
+    """Over loftet: præcis _PROMPT_DOMAENE_LOFT domæner tilbage i prompten."""
+    from core.services import personality_vector as pv
+
+    stor = {"confidence_by_domain": {f"domaene-{i}": (i % 100) / 100 for i in range(2000)}}
+    ud = pv._kompakt_vektor(stor)
+    assert len(ud["confidence_by_domain"]) == pv._PROMPT_DOMAENE_LOFT
+
+
+def test_kompakt_vektor_bevarer_ekstremer():
+    """De svageste og stærkeste domæner skal overleve — de er dem der kan arbejdes med."""
+    from core.services import personality_vector as pv
+
+    dom = {f"mid-{i}": 0.5 for i in range(2000)}
+    dom["svagest"] = 0.01
+    dom["staerkest"] = 0.99
+    ud = pv._kompakt_vektor({"confidence_by_domain": dom})["confidence_by_domain"]
+    assert "svagest" in ud and ud["svagest"] == 0.01
+    assert "staerkest" in ud and ud["staerkest"] == 0.99
+
+
+def test_kompakt_vektor_aggregerer_resten_og_muterer_ikke_original():
+    """Resten samles i ét felt, og original-objektet må ikke ændres (bruges til merge)."""
+    from core.services import personality_vector as pv
+
+    dom = {f"domaene-{i}": 0.6 for i in range(500)}
+    original = {"confidence_by_domain": dict(dom)}
+    ud = pv._kompakt_vektor(original)
+
+    ovrige = ud.get("confidence_by_domain_ovrige")
+    assert ovrige and ovrige["antal"] == 500 - pv._PROMPT_DOMAENE_LOFT
+    assert isinstance(ovrige["gennemsnit"], float)
+    # original er urørt: alle 500 domæner stadig der
+    assert len(original["confidence_by_domain"]) == 500
+    assert "confidence_by_domain_ovrige" not in original
+
+
+def test_kompakt_vektor_parser_streng_input():
+    """DB kan levere confidence_by_domain som JSON-streng — den skal parses."""
+    import json as _json
+    from core.services import personality_vector as pv
+
+    dom = {f"domaene-{i}": 0.6 for i in range(500)}
+    ud = pv._kompakt_vektor({"confidence_by_domain": _json.dumps(dom)})
+    assert isinstance(ud["confidence_by_domain"], dict)
+    assert len(ud["confidence_by_domain"]) == pv._PROMPT_DOMAENE_LOFT
+
+
+def test_kompakt_vektor_taaler_skrald_uden_at_kaste():
+    """Ugyldig input må ikke kaste — prompten skal kunne bygges uanset."""
+    from core.services import personality_vector as pv
+
+    assert pv._kompakt_vektor({}) == {}
+    skrald = {"confidence_by_domain": {"a": "ikke-et-tal", "b": None}}
+    assert pv._kompakt_vektor(skrald) is skrald

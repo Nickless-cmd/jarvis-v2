@@ -7659,7 +7659,13 @@ def _update_cognitive_systems_async(
                 # lader den koerende worker afgoere udfaldet.
                 if completion is not None:
                     try:
-                        completion(False)
+                        # «unknown», ikke «failed» (rettet 7/12-2026): den
+                        # anden worker koerer stagen LIGE NU. En frigivelse
+                        # ville saette sweep'en til at starte en tvilling paa
+                        # arbejde der er i gang. Den koerende worker stempler
+                        # selv; doer den uden, udloever leasen, og saa tager
+                        # sweep'en den som den skal.
+                        completion("unknown")
                     except Exception:
                         logger.warning(
                             "_update_cognitive_systems_async: completion fejlede "
@@ -7669,34 +7675,47 @@ def _update_cognitive_systems_async(
             while len(_COGNITIVE_SEEN) > _COGNITIVE_SEEN_MAX:
                 _COGNITIVE_SEEN.pop(next(iter(_COGNITIVE_SEEN)))
 
-    def _run() -> dict[str, str]:
-        """Kør producenterne og returnér dem der FEJLEDE.
+    def _run() -> tuple[dict[str, str], dict[str, str]]:
+        """Kør producenterne og klassificér hvad der gik galt.
 
-        Tom dict betyder at alle effekter landede. Rettet 7/12-2026 efter
-        GPT-review: før returnerede funktionen ingenting, og ``ok=True`` blev
-        sat i det øjeblik den returnerede — hvilket kun beviste at ingen
-        trådstart kastede. Fire af producenterne starter deres egen tråd, så
-        deres arbejde kunne fejle længe efter at kæden troede den var færdig.
-        Nu afventes de, og deres fejl tæller med i om stagen må stemples
-        færdig.
+        Returnerer ``(fejl, uafklaret)``. Skellet er hele pointen (rettet
+        7/12-2026 efter GPT-review: «timeout må ikke blive dobbeltarbejde»):
+
+        ``fejl`` — en OBSERVERET fejl. Tråden døde og efterlod en undtagelse.
+        Arbejdet skete ikke, så leasen må frigives med det samme og et nyt
+        forsøg kan tage den.
+
+        ``uafklaret`` — ventetiden løb ud mens tråden STADIG kører. Vi ved
+        hverken at effekten landede eller at den ikke gjorde. Her må leasen
+        ikke frigives: tråden kan fuldføre om lidt, og en frigivelse ville
+        sætte sweep'en til at starte en konkurrerende tvilling på arbejde der
+        allerede er i gang. Leasen får lov at løbe ud — dør processen, udløber
+        den af sig selv, og så genoptager sweep'en som den skal.
+
+        Begge tomme betyder at alle effekter landede.
         """
         fejl: dict[str, str] = {}
+        uafklaret: dict[str, str] = {}
 
         def _afvent(navn: str, traad: object) -> None:
             """Vent på at producentens EFFEKT landede — ikke at tråden startede.
 
             Producenterne sluger deres egen fejl (de må ikke vælte kæden), så
-            udfaldet læses fra den ``fejl``-attribut de sætter på tråden. Er
-            tråden stadig levende efter ventetiden, er effekten ikke bevist og
-            tæller som en fejl: en stage må ikke stemples færdig på en
-            forhåbning.
+            udfaldet læses fra den ``fejl``-attribut de sætter på tråden.
             """
             join = getattr(traad, "join", None)
             if join is None:
+                # De fire kald her er alle ``*_async``-wrappers, og deres
+                # kontrakt er at returnere deres traad. Returnerer en af dem
+                # alligevel None, er kontrakten brudt — og det er en OBSERVERET
+                # fejl, ikke en tavs succes. Foer faldt den gennem uden at
+                # registrere noget, saa udfaldet blev «færdig» uden at nogen
+                # havde maalt effekten (GPT-review 7/12/2026, punkt 1).
+                fejl[navn] = "returnerede ingen traad"
                 return
             join(timeout=PRODUCER_WAIT_SECONDS)
             if getattr(traad, "is_alive", lambda: False)():
-                fejl[navn] = f"timeout efter {PRODUCER_WAIT_SECONDS:.0f}s"
+                uafklaret[navn] = f"timeout efter {PRODUCER_WAIT_SECONDS:.0f}s"
             elif getattr(traad, "fejl", None) is not None:
                 fejl[navn] = type(traad.fejl).__name__
 
@@ -7999,7 +8018,7 @@ def _update_cognitive_systems_async(
                 "_update_cognitive_systems_async: track_pushback_outcome fejlede for %s",
                 rid[:24], exc_info=True)
 
-        return fejl
+        return fejl, uafklaret
 
     def _worker() -> None:
         """Kør den tunge kæde og kvitterér bagefter — H2, 7/12-2026.
@@ -8012,20 +8031,37 @@ def _update_cognitive_systems_async(
         sin lease, så sweep'en kan genoptage. Stemplede den færdig, ville
         sweep'en aldrig samle arbejdet op, og fejlen ville være usynlig.
         """
-        ok = False
+        udfald = "unknown"
         try:
-            fejl = _run()
-            ok = not fejl
+            fejl, uafklaret = _run()
             if fejl:
+                udfald = "failed"
                 logger.warning(
                     "_update_cognitive_systems_async: %s — %d producent(er) "
                     "fejlede, frigiver cognitive-stagen: %s",
                     rid[:24], len(fejl), fejl,
                 )
+            elif uafklaret:
+                # Tråden lever stadig. Leasen beholdes med vilje: en frigivelse
+                # ville sætte sweep'en til at starte en tvilling på arbejde der
+                # er i gang. Leasen udløber af sig selv hvis den aldrig lander.
+                logger.warning(
+                    "_update_cognitive_systems_async: %s — %d producent(er) "
+                    "svarede ikke inden %.0f s; beholder leasen til den udløber: %s",
+                    rid[:24], len(uafklaret), PRODUCER_WAIT_SECONDS, uafklaret,
+                )
+            else:
+                udfald = "done"
+        except Exception:
+            # Kæden kastede. Det ER en observeret fejl — arbejdet skete ikke.
+            udfald = "failed"
+            logger.warning(
+                "_update_cognitive_systems_async: %s — kæden kastede",
+                rid[:24], exc_info=True)
         finally:
             if completion is not None:
                 try:
-                    completion(ok)
+                    completion(udfald)
                 except Exception:
                     logger.warning(
                         "_update_cognitive_systems_async: completion-callback "

@@ -21,6 +21,7 @@ Testene her maaler de egenskaber der faktisk kan gå galt:
 from __future__ import annotations
 
 import threading
+import time
 from datetime import UTC, datetime, timedelta
 
 import pytest
@@ -252,10 +253,20 @@ def test_completion_kaldes_naar_workeren_er_faerdig(db):
     faerdig = threading.Event()
 
     def falsk_arbejde(**_kwargs):
-        raekkefoelge.append("arbejde")
+        """Samme returform som de rigtige producenter: en faerdig traad.
 
-    def kvittering(ok: bool = False) -> None:
-        raekkefoelge.append(("completion", ok))
+        Fixturen returnerede foer None, hvilket de rigtige aldrig goer — og
+        efter at kontraktbrud blev klassificeret som fejl, maalte den derfor
+        sin egen stub i stedet for kaeden.
+        """
+        raekkefoelge.append("arbejde")
+        traad = threading.Thread(target=lambda: None, daemon=True)
+        traad.start()
+        traad.join()
+        return traad
+
+    def kvittering(udfald: str = "unknown") -> None:
+        raekkefoelge.append(("completion", udfald))
         faerdig.set()
 
     # Alle FIRE traad-producenter isoleres. De skriver til DB, og
@@ -294,8 +305,8 @@ def test_completion_kaldes_naar_workeren_er_faerdig(db):
         vr._COGNITIVE_SEEN.pop("run-h2-test", None)
 
     assert raekkefoelge[0] == "arbejde"
-    assert raekkefoelge[-1] == ("completion", True), (
-        "en vellykket worker skal melde ok=True — ellers frigives leasen "
+    assert raekkefoelge[-1] == ("completion", "done"), (
+        "en vellykket worker skal melde «done» — ellers frigives leasen "
         "for arbejde der faktisk blev gjort")
 
 
@@ -318,15 +329,24 @@ def test_fejlende_producent_goer_ok_false(db):
     import core.services.relationship_texture as rt
     import core.services.experiential_memory as em
 
-    modtaget: list[bool] = []
+    modtaget: list[str] = []
     kaldt = threading.Event()
 
-    def kvittering(ok: bool = False) -> None:
-        modtaget.append(ok)
+    def kvittering(udfald: str = "unknown") -> None:
+        modtaget.append(udfald)
         kaldt.set()
 
     def no_op(**_kwargs):
-        return None
+        """Samme returform som de rigtige producenter: en faerdig traad.
+
+        Returnerede foer None. Siden kontraktbrud (None fra en ``*_async``)
+        blev klassificeret som en observeret fejl, ville stubben ellers selv
+        producere den fejl testen proevede at isolere.
+        """
+        traad = threading.Thread(target=lambda: None, daemon=True)
+        traad.start()
+        traad.join()
+        return traad
 
     def fejlende(**_kwargs):
         """En producent der fejler inde i sin EGEN traad — som de rigtige."""
@@ -364,9 +384,9 @@ def test_fejlende_producent_goer_ok_false(db):
             setattr(modul, navn, oprindelig)
         vr._COGNITIVE_SEEN.pop("run-h2-producent-fejl", None)
 
-    assert modtaget == [False], (
-        "en producent der fejler inde i sin egen traad skal give ok=False — "
-        f"fik {modtaget}. ok=True ville stemple en stage faerdig hvis arbejde "
+    assert modtaget == ["failed"], (
+        "en producent der fejler inde i sin egen traad skal give «failed» — "
+        f"fik {modtaget}. «done» ville stemple en stage faerdig hvis arbejde "
         "aldrig landede")
 
 
@@ -377,10 +397,10 @@ def test_completion_kaldes_ogsaa_paa_den_tidlige_retur(db):
     from core.services import visible_runs as vr
 
     kaldt = threading.Event()
-    modtaget: list[bool] = []
+    modtaget: list[str] = []
 
-    def kvittering(ok: bool = False) -> None:
-        modtaget.append(ok)
+    def kvittering(udfald: str = "unknown") -> None:
+        modtaget.append(udfald)
         kaldt.set()
 
     vr._COGNITIVE_SEEN["run-h2-dublet"] = None
@@ -398,7 +418,9 @@ def test_completion_kaldes_ogsaa_paa_den_tidlige_retur(db):
         # Rettet 7/12-2026 efter GPT-review: den tidlige retur betyder at en
         # ANDEN traad stadig koerer. `ok=False` faar kalderen til at FRIGIVE
         # sin lease — ikke stemple stagen faerdig midt i den anden traads arbejde.
-        assert modtaget == [False], f"tidlig retur skal melde ok=False, fik {modtaget}"
+        assert modtaget == ["unknown"], (
+            "tidlig retur skal melde «unknown» — en ANDEN traad koerer stagen "
+            f"lige nu, saa en frigivelse ville starte en tvilling. Fik {modtaget}")
     finally:
         vr._COGNITIVE_SEEN.pop("run-h2-dublet", None)
 
@@ -417,11 +439,11 @@ def test_fejlende_worker_melder_ok_false(db):
     """
     from core.services import visible_runs as vr
 
-    modtaget: list[bool] = []
+    modtaget: list[str] = []
     kaldt = threading.Event()
 
-    def kvittering(ok: bool = False) -> None:
-        modtaget.append(ok)
+    def kvittering(udfald: str = "unknown") -> None:
+        modtaget.append(udfald)
         kaldt.set()
 
     def kaster(**_kwargs):
@@ -444,9 +466,9 @@ def test_fejlende_worker_melder_ok_false(db):
         setattr(vr, "_run_visible_cadence_updates", oprindelig)
         vr._COGNITIVE_SEEN.pop("run-h2-fejl", None)
 
-    assert modtaget == [False], (
-        f"en kastende worker skal melde ok=False, fik {modtaget} — "
-        "ok=True ville stemple uafgjort arbejde som faerdigt")
+    assert modtaget == ["failed"], (
+        f"en kastende worker skal melde «failed», fik {modtaget} — "
+        "«done» ville stemple uafgjort arbejde som faerdigt")
 
 
 def test_frigivet_stage_kan_tages_igen_med_det_samme(db):
@@ -568,7 +590,7 @@ def test_cognitive_genoptages_naar_raekken_baerer_session_id(db):
 
     def falsk_kognitiv(**kwargs):
         modtaget.update(kwargs)
-        kwargs["completion"](True)
+        kwargs["completion"]("done")
 
     oprindelig = vr._update_cognitive_systems_async
     setattr(vr, "_update_cognitive_systems_async", falsk_kognitiv)
@@ -600,3 +622,102 @@ def test_cognitive_abandonneres_naar_raekken_mangler_session_id(db):
     assert ud["status"] == "ok", ud
     assert "cognitive:abandoned" in ud["stages"], ud
     assert [r["stage"] for r in exhausted_post_run_stages()] == ["cognitive"]
+
+
+def test_timeout_melder_unknown_og_beholder_leasen(db, monkeypatch):
+    """GPT-review 7/12-2026: «timeout må ikke blive dobbeltarbejde».
+
+    HVORFOR den er svaer: et timeout er ikke en observeret fejl. Traaden
+    KOERER stadig, og effekten kan lande om lidt. Blev leasen frigivet her,
+    ville sweep'en starte et nyt forsoeg oven i det der allerede er i gang —
+    to konkurrerende tvillinger paa samme arbejde. Foer denne rettelse blev
+    timeout og observeret fejl behandlet ens, saa netop det skete.
+
+    Testen maaler begge halvdele: workeren melder «unknown», og stagen bliver
+    IKKE frigivet til et nyt forsoeg.
+    """
+    from core.services import visible_runs as vr
+    import core.services.personality_vector as pv
+    import core.services.taste_profile as tp
+    import core.services.relationship_texture as rt
+    import core.services.experiential_memory as em
+
+    modtaget: list[str] = []
+    kaldt = threading.Event()
+
+    def kvittering(udfald: str = "unknown") -> None:
+        modtaget.append(udfald)
+        kaldt.set()
+
+    def haengende(**_kwargs):
+        """En producent hvis traad ALDRIG bliver faerdig inden for ventetiden."""
+        traad = threading.Thread(target=lambda: time.sleep(30), daemon=True)
+        traad.start()
+        return traad
+
+    def no_op(**_kwargs):
+        """Samme returform som de rigtige producenter: en faerdig traad.
+
+        Returnerede foer None. Siden kontraktbrud (None fra en ``*_async``)
+        blev klassificeret som en observeret fejl, ville stubben ellers selv
+        producere den fejl testen proevede at isolere.
+        """
+        traad = threading.Thread(target=lambda: None, daemon=True)
+        traad.start()
+        traad.join()
+        return traad
+
+    # Ventetiden saettes ned, saa testen maaler skellet og ikke 120 sekunder.
+    monkeypatch.setattr(vr, "PRODUCER_WAIT_SECONDS", 0.05)
+
+    patche = [
+        (pv, "update_personality_vector_async"),
+        (tp, "update_taste_async"),
+        (rt, "update_relationship_async"),
+        (em, "create_experiential_memory_async"),
+    ]
+    oprindelige = [(m, n, getattr(m, n)) for m, n in patche]
+    setattr(pv, "update_personality_vector_async", haengende)
+    for modul, navn in patche[1:]:
+        setattr(modul, navn, no_op)
+    try:
+        vr._update_cognitive_systems_async(
+            run_id="run-timeout-unknown",
+            session_id="s1",
+            model="m",
+            user_message="hej",
+            assistant_response="svar",
+            outcome_status="completed",
+            completion=kvittering,
+        )
+        assert kaldt.wait(timeout=15), "completion blev aldrig kaldt"
+    finally:
+        for modul, navn, oprindelig in oprindelige:
+            setattr(modul, navn, oprindelig)
+        vr._COGNITIVE_SEEN.pop("run-timeout-unknown", None)
+
+    assert modtaget == ["unknown"], (
+        "en traad der stadig koerer er et UKENDT udfald, ikke en fejl — "
+        f"fik {modtaget}. «failed» ville frigive leasen og starte en tvilling")
+
+
+def test_unknown_frigiver_ikke_stagen(db):
+    """«unknown» maa hverken stemple faerdig eller frigive.
+
+    Stemplede den faerdig, ville sweep'en aldrig samle arbejdet op naar
+    traaden doede uden at lande. Frigav den, ville et nyt forsoeg koere oven i
+    den traad der stadig arbejder. Tilbage er den eneste rigtige handling:
+    gør intet, og lad leasen udloebe af sig selv.
+    """
+    tok = claim_post_run_stage("r-unknown", "cognitive", "proc-a")
+    assert tok > 0
+
+    # En tvilling maa ikke kunne tage stagen mens leasen loeber.
+    assert claim_post_run_stage("r-unknown", "cognitive", "proc-b") == 0, (
+        "stagen blev frigivet til et nyt forsoeg mens arbejdet stadig koerer")
+
+    # Stagen er heller ikke stemplet faerdig — den er aerligt uafklaret.
+    assert fenced_stages_done("r-unknown") == set()
+
+    # Ejeren kan stadig afslutte den, hvis effekten lander efter ventetiden.
+    assert mark_post_run_stage_fenced("r-unknown", "cognitive", tok) is True

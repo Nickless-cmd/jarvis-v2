@@ -441,6 +441,14 @@ class _InProcessLoopIO:
             from core.runtime.db_agent_runtime import update_agent_run
             update_agent_run(self._run_id, input_tokens=self._acc_input,
                              output_tokens=self._acc_output, cost_usd=self._acc_cost)
+            # H4 (7/12-2026): begge veje — dette kald og ``over_budget`` — skriver til de
+            # SAMME kolonner, saa en raekke alene kan ikke sige hvem der skrev den. Uden en
+            # distinkt linje pr. vej kan en driftsmaaling ikke afgoere om forbruget blev baaret
+            # af modelkaldet eller af runde-slut. Derfor to forskellige praefikser.
+            logger.info("USAGE-PERSIST run=%s kald=%s/%s akkumuleret=%s/%s",
+                        self._run_id, int(result.get("input_tokens") or 0),
+                        int(result.get("output_tokens") or 0),
+                        self._acc_input, self._acc_output)
         except Exception:  # noqa: BLE001 — en manglende skrivning maa ikke vaelte turen
             logger.debug("kunne ikke persistere forbrug for %s", self._run_id, exc_info=True)
 
@@ -550,6 +558,10 @@ class _InProcessLoopIO:
             from core.runtime.db_agent_runtime import update_agent_run
             update_agent_run(self._run_id, input_tokens=int(total_input),
                              output_tokens=int(total_output), cost_usd=float(total_cost))
+            # Distinkt praefiks fra ``_persist_usage``: en driftsmaaling skal kunne se HVILKEN
+            # vej der skrev forbruget, ikke bare at der staar et tal i raekken.
+            logger.info("USAGE-ROUND run=%s runde=%s total=%s/%s",
+                        self._run_id, rounds, int(total_input), int(total_output))
         except Exception:  # noqa: BLE001 — en manglende skrivning maa ikke vaelte turen
             logger.debug("kunne ikke persistere loebende forbrug for %s", self._run_id, exc_info=True)
         try:

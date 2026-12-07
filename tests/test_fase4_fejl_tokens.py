@@ -203,6 +203,46 @@ def test_io_model_akkumulerer_over_flere_kald(isolated_runtime, monkeypatch):
         f"forbruget blev overskrevet i stedet for akkumuleret (fik {brug})")
 
 
+def test_begge_persisteringsveje_logger_en_distinkt_signatur(
+        isolated_runtime, monkeypatch, caplog):
+    """De to veje skriver til de SAMME kolonner — kun loglinjen kan skelne dem.
+
+    Maalt i drift 7/12-2026: et fejlet run bar 12.846/199 tokens, men journalen
+    kunne ikke afgoere om modelkaldet eller runde-slut skrev dem, fordi begge
+    kalder ``update_agent_run`` med de samme felter. En raekke der ser rigtig ud
+    er ikke det samme som en vej der er identificeret — og uden det kan fixet
+    ikke efterproeves i drift, kun i unit-test.
+    """
+    import logging as _logging
+
+    import core.runtime.db_agent_runtime as db
+    import core.services.agent_model_router as router
+    from core.services.agent_runtime_base import _InProcessLoopIO
+
+    aid = _agent(db, aid="a-io-log")
+    db.create_agent_run(run_id="run-io-log", agent_id=aid, status="running")
+
+    monkeypatch.setattr(router, "call_agent_model", lambda **kw: {
+        "text": "s", "input_tokens": 700, "output_tokens": 30,
+        "cost_usd": 0.0, "tool_calls": []})
+
+    io = _InProcessLoopIO(agent={"agent_id": aid}, run_id="run-io-log")
+    with caplog.at_level(_logging.INFO):
+        io.model(messages=[], tools=[], requires_tools=False, provider="p", model="m")
+        io.over_budget(2, 700, 30, 0.0)
+
+    tekst = [r.getMessage() for r in caplog.records]
+    persist = [t for t in tekst if "USAGE-PERSIST" in t]
+    runde = [t for t in tekst if "USAGE-ROUND" in t]
+
+    assert persist, "modelkaldets persistering skrev intet i journalen — vejen kan ikke isoleres"
+    assert runde, "runde-persisteringen skrev intet i journalen — vejene kan ikke skelnes"
+    assert "run-io-log" in persist[0] and "700/30" in persist[0], (
+        f"USAGE-PERSIST baerer ikke run_id og tallene: {persist[0]!r}")
+    assert "USAGE-PERSIST" not in runde[0] and "USAGE-ROUND" not in persist[0], (
+        "de to veje deler signatur — saa kan en driftsmaaling ikke se hvem der skrev")
+
+
 # ── 4. BUDGETTET: det er summen der afgoer, ikke den enkelte raekke ────────────
 
 def test_cumulative_usage_ser_forbruget_for_et_fejlet_run(isolated_runtime):

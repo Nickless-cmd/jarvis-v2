@@ -41,11 +41,13 @@ class RoutineRuntime:
             try:
                 self.runner.run_next()
             except Exception as exc:
-                logger.warning("routine worker failed: %s", type(exc).__name__)
+                logger.warning("routine worker failed: %s: %s",
+                               type(exc).__name__, exc, exc_info=True)
             try:
                 self.delivery.deliver_next()
             except Exception as exc:
-                logger.warning("routine delivery failed: %s", type(exc).__name__)
+                logger.warning("routine delivery failed: %s: %s",
+                               type(exc).__name__, exc, exc_info=True)
             # Tids-triggere (25/10-2026): uden dette led havde en rutine med
             # ``trigger_kind='schedule'`` ingen eksekvering bag sig — den var
             # synlig og manuelt kørbar, men fyrede aldrig af sig selv.
@@ -60,7 +62,8 @@ class RoutineRuntime:
                     fire_due()
                 except Exception as exc:
                     logger.warning(
-                        "routine scheduler failed: %s", type(exc).__name__,
+                        "routine scheduler failed: %s: %s",
+                        type(exc).__name__, exc, exc_info=True,
                     )
             self._stop.wait(self.poll_seconds)
 
@@ -69,11 +72,20 @@ class RoutineRuntime:
             try:
                 self.reconciler.reconcile_once()
             except Exception as exc:
-                logger.warning("routine reconciliation failed: %s", type(exc).__name__)
+                # MÅLT 7/12-2026: denne linje loggede KUN typen, så fire
+                # OperationalError i dag (03:45, 12:17, 15:20, 16:12 — fire
+                # forskellige processer) var udiagnosticerbare. Årsagen er målt
+                # andetsteds: `reconcile_expired_runs` åbner BEGIN IMMEDIATE,
+                # og mod en optaget skrive-lås giver det netop OperationalError
+                # «database is locked». Besked + traceback er det der gør den
+                # næste forekomst afgørlig på stedet.
+                logger.warning("routine reconciliation failed: %s: %s",
+                               type(exc).__name__, exc, exc_info=True)
             try:
                 self.reconciler.sweep_retention()
             except Exception as exc:
-                logger.warning("routine retention sweep failed: %s", type(exc).__name__)
+                logger.warning("routine retention sweep failed: %s: %s",
+                               type(exc).__name__, exc, exc_info=True)
             self._stop.wait(self.reconcile_seconds)
 
     def start(self) -> None:

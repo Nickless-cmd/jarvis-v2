@@ -1,3 +1,11 @@
+## 2026-12-07 — P0 remediation (side-221dcf57a9): Phase 2 gate met in code, phases 4–6 not started, NOT deployed
+
+**Phase 2 gate — the attribution hole had two measured causes, neither of them "no run".** (1) `run_autonomy_context` is a ContextVar and a ContextVar is not inherited by a new thread — measured `'visible-abc123'` in the main thread vs `''` in a child. The identity was lost, not absent. (2) `reconcile_expired_runs` opens `BEGIN IMMEDIATE`; against a held write lock sqlite raises `OperationalError: database is locked` — reproduced in isolation, and now logged with message + traceback instead of only the exception type.
+
+**New:** `core/services/inference_identity.py` separates `attempt_id` (ours, generated before the call), `producer`, `purpose` from `provider_request_id` (the provider's own, captured only after the response). `spawn()` copies context in the parent thread. `costs` gained four columns; `record_cost` reads them with explicit caller values winning. 34 passed across the seven affected files; negative control verified.
+
+**Known limits:** not deployed (services started 16:11:04 on `92e79722d`); existing rows have empty identity columns and no backfill is attempted; `cheap`/`daemon` producers do not yet call `inference_identity.attempt()`; phases 4–6 untouched; full suite not re-run at final SHA.
+
 ## 2026-12-07 — P0 remediation (side-221dcf57a9): Phases 1–3 closed, phases 4–6 not started, NOT deployed
 
 **Phase 2 (inference inventory):** 81,504 calls / $70.20 since 1/12. `agentic_round` is 60% of spend ($42.12) and the only fully attributed lane; `cheap` is 34% of calls but 4% of spend. `request_id` is empty in 81,504 of 81,504 rows — `record_cost` writes the field but none of the 19 call sites pass it (same failure shape as `_source_rows`/`execution_mode`).

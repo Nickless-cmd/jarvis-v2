@@ -21,6 +21,10 @@ def record_cost(
     user_id: str = "",
     run_id: str = "",
     request_id: str = "",
+    attempt_id: str = "",
+    producer: str = "",
+    purpose: str = "",
+    provider_request_id: str = "",
 ) -> None:
     """Insert a row into the costs ledger.
 
@@ -70,6 +74,25 @@ def record_cost(
             # ikke importeres, skal beløbet stadig skrives. En tom nøgle er
             # ærlig — en tabt omkostningspost er det ikke.
             pass
+    # ── KALDETS EGEN IDENTITET (7/12-2026, fase 2) ────────────────────────────
+    # run_id alene kan ikke bære attributionen: de lanes der kører uden for et
+    # run (cheap, cheap-balanced, daemon) havde 0 % dækning — ikke fordi de er
+    # «kørselsløse», men fordi ContextVar'en ikke arves af en ny tråd (målt).
+    # attempt_id + producer + purpose er kaldets identitet og findes uanset
+    # trådskift, så længe kalderen har sat den via inference_identity.attempt()
+    # eller spawn(). Et kald uden nogen af dem er ærligt tomt — ikke gættet.
+    try:
+        from core.services.inference_identity import current_identity
+        _ident = current_identity()
+    except Exception:
+        _ident = {}
+    attempt_id = str(attempt_id or "").strip() or str(_ident.get("attempt_id") or "")
+    producer = str(producer or "").strip() or str(_ident.get("producer") or "")
+    purpose = str(purpose or "").strip() or str(_ident.get("purpose") or "")
+    provider_request_id = (
+        str(provider_request_id or "").strip()
+        or str(_ident.get("provider_request_id") or "")
+    )
     try:
         from core.services import turn_trace as _tt
         if _tt.active():
@@ -138,9 +161,10 @@ def record_cost(
             INSERT INTO costs (
                 lane, provider, model, input_tokens, output_tokens, cost_usd,
                 cache_hit_tokens, cache_miss_tokens, reasoning_tokens,
-                user_id, run_id, request_id, created_at
+                user_id, run_id, request_id, created_at,
+                attempt_id, producer, purpose, provider_request_id
             )
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 lane,
@@ -156,6 +180,10 @@ def record_cost(
                 str(run_id or ""),
                 str(request_id or ""),
                 datetime.now(UTC).isoformat(),
+                str(attempt_id or ""),
+                str(producer or ""),
+                str(purpose or ""),
+                str(provider_request_id or ""),
             ),
         )
         conn.commit()

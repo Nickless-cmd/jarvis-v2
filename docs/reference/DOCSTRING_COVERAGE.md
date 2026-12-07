@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 11384/20612 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 11390/20618 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -28,7 +28,7 @@ Generated from source. 11384/20612 functions/methods documented (55%). The list 
 | `core.memory` | 55 | 142 | 38% |
 | `core.plugins` | 6 | 9 | 66% |
 | `core.runtime` | 972 | 1703 | 57% |
-| `core.services` | 7674 | 14048 | 54% |
+| `core.services` | 7680 | 14054 | 54% |
 | `core.services.decision_triggers` | 3 | 6 | 50% |
 | `core.services.nexus_events` | 43 | 88 | 48% |
 | `core.services.prompt_sections` | 156 | 241 | 64% |
@@ -340,8 +340,8 @@ Generated from source. 11384/20612 functions/methods documented (55%). The list 
 - `core/context/kompaktering.py` :: `seneste_log` (L291)
 - `core/context/output_style.py` :: `saet_stil` (L129)
 - `core/context/tool_result_lifecycle.py` :: `get_cold_floor` (L243)
-- `core/costing/ledger.py` :: `recent_costs` (L239)
-- `core/costing/ledger.py` :: `telemetry_summary` (L219)
+- `core/costing/ledger.py` :: `recent_costs` (L267)
+- `core/costing/ledger.py` :: `telemetry_summary` (L247)
 - `core/desktop/x_session.py` :: `XSession.start` (L300)
 - `core/desktop/x_session.py` :: `XSession.stop` (L505)
 - `core/eventbus/bus.py` :: `EventBus.recent` (L293)
@@ -1975,13 +1975,13 @@ Generated from source. 11384/20612 functions/methods documented (55%). The list 
 - `core/services/routine_runner.py` :: `RoutineRunner.record_execution_success` (L903)
 - `core/services/routine_runner.py` :: `RoutineRunner.run_next` (L831)
 - `core/services/routine_runner.py` :: `RoutineRunner.run_once` (L674)
-- `core/services/routine_runtime.py` :: `RoutineRuntime.claim_count_after_stop` (L104)
-- `core/services/routine_runtime.py` :: `RoutineRuntime.reconciler_is_alive` (L101)
-- `core/services/routine_runtime.py` :: `RoutineRuntime.start` (L79)
-- `core/services/routine_runtime.py` :: `RoutineRuntime.stop` (L92)
-- `core/services/routine_runtime.py` :: `RoutineRuntime.worker_is_alive` (L98)
-- `core/services/routine_runtime.py` :: `start_routine_runtime` (L112)
-- `core/services/routine_runtime.py` :: `stop_routine_runtime` (L121)
+- `core/services/routine_runtime.py` :: `RoutineRuntime.claim_count_after_stop` (L116)
+- `core/services/routine_runtime.py` :: `RoutineRuntime.reconciler_is_alive` (L113)
+- `core/services/routine_runtime.py` :: `RoutineRuntime.start` (L91)
+- `core/services/routine_runtime.py` :: `RoutineRuntime.stop` (L104)
+- `core/services/routine_runtime.py` :: `RoutineRuntime.worker_is_alive` (L110)
+- `core/services/routine_runtime.py` :: `start_routine_runtime` (L124)
+- `core/services/routine_runtime.py` :: `stop_routine_runtime` (L133)
 - `core/services/routine_service.py` :: `RoutineService.archive` (L341)
 - `core/services/routine_service.py` :: `RoutineService.archive_stopped_before` (L536)
 - `core/services/routine_service.py` :: `RoutineService.cancel_run` (L436)

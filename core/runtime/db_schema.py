@@ -606,6 +606,22 @@ def init_db() -> None:
         # kanoniske nøgle fra wire-laget; historiske rækker beholder ''.
         if "request_id" not in _cost_cols:
             conn.execute("ALTER TABLE costs ADD COLUMN request_id TEXT NOT NULL DEFAULT ''")
+        # 7/12-2026 (fase 2): identiteten på kaldet, ikke kun på kørslen.
+        # Målt: run_id var tom i 27.522 cheap-, 13.091 cheap-balanced- og 650
+        # daemon-rækker, og konklusionen «kørselsløse kald» var forkert — en
+        # ContextVar arves ikke af en ny tråd (målt 'visible-abc123' -> '' i
+        # barnetråden). attempt_id er VORES nøgle og findes uanset provider;
+        # provider_request_id er providerens eget id og kan kun FANGES efter
+        # svaret. De må ikke blandes sammen: et kald uden provider-id er stadig
+        # fuldt sporet internt.
+        if "attempt_id" not in _cost_cols:
+            conn.execute("ALTER TABLE costs ADD COLUMN attempt_id TEXT NOT NULL DEFAULT ''")
+        if "producer" not in _cost_cols:
+            conn.execute("ALTER TABLE costs ADD COLUMN producer TEXT NOT NULL DEFAULT ''")
+        if "purpose" not in _cost_cols:
+            conn.execute("ALTER TABLE costs ADD COLUMN purpose TEXT NOT NULL DEFAULT ''")
+        if "provider_request_id" not in _cost_cols:
+            conn.execute("ALTER TABLE costs ADD COLUMN provider_request_id TEXT NOT NULL DEFAULT ''")
         if "reasoning_tokens" not in _cost_cols:
             conn.execute("ALTER TABLE costs ADD COLUMN reasoning_tokens INTEGER NOT NULL DEFAULT 0")
         conn.execute("CREATE INDEX IF NOT EXISTS idx_costs_run_id ON costs (run_id)")

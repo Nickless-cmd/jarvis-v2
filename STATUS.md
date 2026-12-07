@@ -1,3 +1,9 @@
+## 2026-12-07 — Desk local-first persistent paste store (side-9264959262): implemented + tested + web bundle built; NOT pushed, NOT deployed, NOT observed live; mobile blocked
+
+- **Designed:** yes (Dec 4 spec delspor A + the side-task brief). **Implemented:** yes — durable IndexedDB store, send-time sync with bounded idempotent retry, one local-first resolver, scope/policy/retention, Composer + chip integration, log-out purge, cleanup wired. **Tested:** desk suite 4,191 green, tsc clean, 17 chain tests over real IndexedDB, backend +4, mutation-checked. **Built:** `npm run build:web` OK. **Deployed:** no. **Observed:** only in a Chromium harness with a simulated server (reload, offline, error, member, 1.2 MB measurements) — not in the live app.
+- **Known limits:** mobile app has no paste externalization (blocker, owner decision: record, do not port now); member on web is memory-only by policy; no live-server observation; Electron package not built locally; `POST /paste` has no size limit; harness screenshot showed the expanded `<pre>` white while DOM style is dark (unchanged CSS, treated as capture artifact).
+- **Release gate not met for "complete":** needs owner approval to push, tag the desk release, and deploy the PWA at idle; then a live check.
+
 ## 2026-12-07 — P0 remediation (side-221dcf57a9): Phase 2 wired and restart booked, phases 3–6 not started, NOT YET in drift
 
 **Measured before the fix: 0 of 1,437,000 `costs` rows carried `attempt_id`**, newest row 15:29 — before the 16:27 commit. The contract existed; no producer used it. Same failure shape as `request_id`.

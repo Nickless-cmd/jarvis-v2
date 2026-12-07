@@ -7,7 +7,10 @@ an interruption apology.
 """
 from __future__ import annotations
 
+import logging
 from typing import AsyncIterator
+
+logger = logging.getLogger(__name__)
 
 
 def persist_cancelled_prefix(
@@ -161,3 +164,41 @@ async def stream_terminal_delivery(
         for chunk in vr._fail_visible_run(run, stage_error, partial_text=""):
             yield chunk
         return
+
+
+def book_run_cost_before_exit(
+    run,
+    *,
+    input_tokens: int,
+    output_tokens: int,
+    cache_hit_tokens: int,
+    cache_miss_tokens: int,
+) -> bool:
+    """Bogfør et runs token-forbrug FØR en tidlig exit fra den agentiske gren.
+
+    (7/12-2026, review R10) Efter agentisk arbejde kører en terminal levering. Fejler
+    eller annulleres den, afslutter grenen med ``return`` FØR den almindelige
+    bogføring (``bogfoer_koerslens_omkostning``) — og ``finally`` bogfører ikke
+    omkostning. Arbejdets tokens blev dermed aldrig skrevet i hovedbogen, selv om
+    udbyderen havde afregnet dem.
+
+    Spejler den almindelige agentiske bogføring: kun tokens, ``cost_usd`` udelades
+    med vilje (``bogfoer_koerslens_omkostning`` forklarer hvorfor — rundernes rækker
+    bærer beløbet, og en pris her ville tælle dobbelt). Fejler bogføringen, må den
+    ikke vælte afslutningen: den logges, og ``False`` returneres.
+    """
+    try:
+        from core.services.visible_run_cost import bogfoer_koerslens_omkostning
+
+        bogfoer_koerslens_omkostning(
+            run,
+            input_tokens=input_tokens,
+            output_tokens=output_tokens,
+            cache_hit_tokens=cache_hit_tokens,
+            cache_miss_tokens=cache_miss_tokens,
+        )
+        return True
+    except Exception:
+        logger.warning("kunne ikke bogfoere omkostning foer tidlig exit for %s",
+                       getattr(run, "run_id", "?"), exc_info=True)
+        return False

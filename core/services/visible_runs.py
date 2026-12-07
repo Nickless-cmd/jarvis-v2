@@ -5478,6 +5478,18 @@ async def _stream_visible_run(
                 ):
                     yield _deliv_frame
                 if _was_completed_ag and _outcome_state.status in ("failed", "cancelled"):
+                    # R10 (review 7/12-2026): returnerer FØR den almindelige
+                    # bogføring længere nede — arbejdets tokens skal skrives først.
+                    from core.services.visible_runs_sections.delivery_settlement import (
+                        book_run_cost_before_exit,
+                    )
+                    book_run_cost_before_exit(
+                        run,
+                        input_tokens=total_input_tokens,
+                        output_tokens=total_output_tokens,
+                        cache_hit_tokens=total_cache_hit_tokens,
+                        cache_miss_tokens=total_cache_miss_tokens,
+                    )
                     return
                 if _turn.delivery_status == "completed" and _turn.delivery_text:
                     followup_text = _turn.delivery_text

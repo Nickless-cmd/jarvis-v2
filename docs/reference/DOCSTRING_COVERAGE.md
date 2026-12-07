@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 11378/20607 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 11379/20608 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -33,7 +33,7 @@ Generated from source. 11378/20607 functions/methods documented (55%). The list 
 | `core.services.nexus_events` | 43 | 88 | 48% |
 | `core.services.prompt_sections` | 156 | 241 | 64% |
 | `core.services.trading` | 4 | 20 | 20% |
-| `core.services.visible_runs_sections` | 34 | 52 | 65% |
+| `core.services.visible_runs_sections` | 35 | 53 | 66% |
 | `core.skills` | 0 | 0 | 0% |
 | `core.skills.voice` | 39 | 49 | 79% |
 | `core.tools` | 709 | 1345 | 52% |
@@ -2494,14 +2494,14 @@ Generated from source. 11378/20607 functions/methods documented (55%). The list 
 - `core/services/visible_runs.py` :: `VisibleRunController.cancel` (L598)
 - `core/services/visible_runs.py` :: `VisibleRunController.clear_stream` (L595)
 - `core/services/visible_runs.py` :: `VisibleRunController.is_cancelled` (L605)
-- `core/services/visible_runs.py` :: `cancel_visible_run` (L7296)
-- `core/services/visible_runs.py` :: `get_active_visible_run` (L7321)
-- `core/services/visible_runs.py` :: `get_last_visible_capability_use` (L7359)
-- `core/services/visible_runs.py` :: `get_last_visible_run_outcome` (L7355)
-- `core/services/visible_runs.py` :: `get_visible_run_controller` (L7292)
-- `core/services/visible_runs.py` :: `register_visible_run` (L7254)
-- `core/services/visible_runs.py` :: `set_last_visible_capability_use` (L7376)
-- `core/services/visible_runs.py` :: `unregister_visible_run` (L7307)
+- `core/services/visible_runs.py` :: `cancel_visible_run` (L7308)
+- `core/services/visible_runs.py` :: `get_active_visible_run` (L7333)
+- `core/services/visible_runs.py` :: `get_last_visible_capability_use` (L7371)
+- `core/services/visible_runs.py` :: `get_last_visible_run_outcome` (L7367)
+- `core/services/visible_runs.py` :: `get_visible_run_controller` (L7304)
+- `core/services/visible_runs.py` :: `register_visible_run` (L7266)
+- `core/services/visible_runs.py` :: `set_last_visible_capability_use` (L7388)
+- `core/services/visible_runs.py` :: `unregister_visible_run` (L7319)
 - `core/services/visible_runs_learning_signals.py` :: `record_visible_run_learning_signals` (L53)
 - `core/services/visible_runs_outcomes.py` :: `set_last_visible_run_outcome` (L1056)
 - `core/services/visible_runs_sections/approval_wait.py` :: `unregister_live_approval` (L113)

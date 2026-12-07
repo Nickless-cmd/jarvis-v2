@@ -495,7 +495,13 @@ def _daemon_llm_call_impl(
     if text and not bool(result.get("cost_recorded")):
         try:
             from core.costing.ledger import record_cost
+            from core.services.run_autonomy_context import current_run_id
 
+            # MÅLT 7/12-2026: 632 daemon-rækker over en uge havde ALLE tomt
+            # run_id, selv om `record_cost` har taget feltet siden 20/8. Det
+            # gjorde lanen umulig at henføre til en kørsel — og var grunden
+            # til at rækkerne blev læst som dubletter. `current_run_id()`
+            # kaster aldrig og giver "" uden for en kørsel.
             record_cost(
                 lane="daemon",
                 provider=provider or "unknown",
@@ -507,6 +513,7 @@ def _daemon_llm_call_impl(
                 cost_usd=float(result.get("cost_usd") or 0.0),
                 cache_hit_tokens=int(result.get("cache_hit_tokens") or 0),
                 cache_miss_tokens=int(result.get("cache_miss_tokens") or 0),
+                run_id=str(current_run_id() or ""),
             )
         except Exception:  # regnskab må aldrig vælte et daemon-kald; en manglende række er billigere end et tabt svar
             pass

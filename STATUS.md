@@ -1,3 +1,8 @@
+## 2026-12-07 — Research PTX phase 2f done; continuity conclusion CORRECTED; lean prompt ruled out as the cause of late-turn decline
+
+- **Retracted:** phase 2d "reasoning_content not enforced" — it is enforced for tool-call ids DeepSeek did not generate (fabricated, restored, compacted histories); the placeholder is required there. Erratum in the 2d report.
+- **Not decided:** why calls/round fall through a turn — the rule's dilution and pattern inertia showed no effect in an easy (ceiling) probe; task structure is the likely driver. A non-ceiling version (implicit independence) would need ≈ $0.2.
+
 ## 2026-12-07 — Research PTX phase 2e: matched baseline done; effect of the batching wording on calls/round NOT established
 
 - **Measured:** +0.1 ordered calls/round and +5–8 points of 2+-call rounds in the batching-wording era, marginally outside six comparable afternoons; 0 of 517 rounds ordered > 5. **Not attributable** (word cap removed by Jarvis the same afternoon, 13 restarts, P0 changes).

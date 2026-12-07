@@ -33,6 +33,13 @@ setting, so that finding is not a measurement artefact.
 `system`-role-inside-`messages` form is DeepSeek-specific (read from DSH's serialiser); the cost of switching Jarvis to the Messages route (adapter, streaming, reasoning
 blocks, cost accounting, every other lane) was not assessed; removal of tools (`tool_removal`) and a *changed* definition were not tested (DSH documents both as baseline-rebuilding).
 
+> **ERRATUM (7/12, found by the round-position probe; see `phase2f-round-position.md`).** The conclusion of this section — "the documented 400 was **not reproduced**; nothing was rejected" — is **wrong as a general statement**.
+> That probe replayed assistant turns whose tool-call ids the **server had itself generated**; DeepSeek evidently recalls their reasoning server-side and does not require it back. For tool-call ids the server did **not**
+> generate (fabricated or restored histories) the documented rule **is enforced**: HTTP 400 "The `reasoning_content` in the thinking mode must be passed back to the API" (18/18 as predicted, `results/continuity_ids.jsonl`):
+> real id without reasoning → 200 (also with altered visible text); fabricated id without reasoning → **400**; fabricated id with `""`, with Jarvis' placeholder, or with thinking disabled → 200. So Jarvis' placeholder is
+> **required** (not merely accepted) for any history DeepSeek did not generate in this form — e.g. persisted legacy turns, a compacted or restored session, or a failover across a store that lost the ids.
+> Not tested: how long the server keeps its own reasoning (TTL), and whether recall survives the flash→pro failover with the *same* ids beyond the 3 runs below (which passed, with real ids).
+
 ## 2. Reasoning continuity — what the API accepts (24 runs, n = 3 per variant, `results/continuity.jsonl`)
 
 Two-request tool conversation with thinking enabled; request 2 replays the assistant turn that called the tool in different forms.
@@ -48,7 +55,7 @@ Two-request tool conversation with thinking enabled; request 2 replays the assis
 | messages | thinking block dropped | 200 ×3 | 3/3 |
 | messages | thinking text altered (signature no longer matches) | 200 ×3 | 3/3 |
 
-**Reading:** the documented rule "reasoning_content must be passed back for requests with tools, otherwise 400" was **not reproduced** in this setup — nothing was rejected, including the
+**Reading (superseded by the erratum above):** the documented rule "reasoning_content must be passed back for requests with tools, otherwise 400" was **not reproduced** in this setup — because every replayed id was server-generated — nothing was rejected, including the
 omitted case where the model had produced reasoning (2 of 3). This is acceptance only: the effect of lost or placeholder reasoning on later *reasoning quality* was not measured (trivial
 task, one tool round), the model produced no reasoning at all in some runs although thinking was enabled, and only one tool round was tested — not retries, compaction of long histories, or interrupted
 streams. So Jarvis' placeholder approach is **accepted**, and "continuity formally satisfied, not preserved" (phase 2a) stands as the right description; whether it matters is open.

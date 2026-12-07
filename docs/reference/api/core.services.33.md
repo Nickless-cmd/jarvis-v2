@@ -432,8 +432,8 @@ _Legacy visible-run SSE encoding, extracted from visible_runs.py._
 | function | `get_last_visible_capability_use` | `()` | — | [src](../../../core/services/visible_runs.py#L7478) |
 | function | `set_last_visible_capability_use` | `(run, *, capability_id, invocation, capability_arguments=…, argument_source=…)` | — | [src](../../../core/services/visible_runs.py#L7495) |
 | function | `_register_consent_from_run` | `(*, preview, full, user_id, session_id, run_id)` | Classify the FULL user message (never the 64-char preview) for consent. | [src](../../../core/services/visible_runs.py#L7545) |
-| function | `_forget_cognitive_seen` | `(run_id)` | Frigiv proces-vagten for et run hvis cognitive-arbejdet ikke blev gjort. | [src](../../../core/services/visible_runs.py#L7580) |
-| function | `_update_cognitive_systems_async` | `(*, run_id, session_id, model, user_message, assistant_response, outcome_status, user_id=…, full_user_message=…, completion=…)` | Fire-and-forget updates to all cognitive accumulation systems. | [src](../../../core/services/visible_runs.py#L7597) |
+| function | `_forget_cognitive_seen` | `(run_id)` | Frigiv proces-vagten for et run hvis cognitive-arbejdet ikke blev gjort. | [src](../../../core/services/visible_runs.py#L7592) |
+| function | `_update_cognitive_systems_async` | `(*, run_id, session_id, model, user_message, assistant_response, outcome_status, user_id=…, full_user_message=…, completion=…)` | Fire-and-forget updates to all cognitive accumulation systems. | [src](../../../core/services/visible_runs.py#L7609) |
 
 ## `core/services/visible_runs_approvals.py`
 _Pending tool-approval resolution for visible runs._

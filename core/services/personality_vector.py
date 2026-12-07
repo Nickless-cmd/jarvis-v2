@@ -572,8 +572,16 @@ def update_personality_vector_async(
     user_message: str,
     assistant_response: str,
     outcome_status: str,
-) -> None:
-    """Fire-and-forget async wrapper."""
+) -> threading.Thread:
+    """Start opdateringen i en tråd og returnér tråden.
+
+    Rettet 7/12-2026 (GPT-review): før returnerede den ``None``, så kalderen
+    kunne ikke afgøre om EFFEKTEN landede — kun at tråden blev startet. Det
+    gjorde ``ok=True`` i post-run-kæden til en påstand om trådstart, ikke om
+    arbejde. Tråden bærer nu ``fejl`` (se :func:`_safe_update`), så kalderen
+    kan vente på den og læse udfaldet. Kaldere der ignorerer returværdien er
+    upåvirkede.
+    """
     thread = threading.Thread(
         target=_safe_update,
         kwargs={
@@ -586,6 +594,7 @@ def update_personality_vector_async(
         daemon=True,
     )
     thread.start()
+    return thread
 
 
 def tick_personality_drift(*, outcome_signal: str | None = None) -> dict | None:
@@ -623,8 +632,12 @@ def tick_personality_drift(*, outcome_signal: str | None = None) -> dict | None:
 def _safe_update(**kwargs) -> None:
     try:
         update_personality_vector_from_run(**kwargs)
-    except Exception:
-        logger.debug("personality_vector: async update failed", exc_info=True)
+    except Exception as exc:
+        # Fejlen hænges på tråden, så kalderen kan afgøre om EFFEKTEN landede.
+        # En tavs debug-linje gjorde en fejlende producent til en «færdig»
+        # post-run-stage (GPT-review 7/12-2026).
+        threading.current_thread().fejl = exc
+        logger.warning("personality_vector: async update fejlede", exc_info=True)
 
 
 def build_personality_vector_surface() -> dict[str, object]:

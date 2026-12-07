@@ -128,13 +128,21 @@ def update_taste_async(
     user_message: str,
     was_corrected: bool,
     outcome_status: str,
-) -> None:
-    threading.Thread(
+) -> threading.Thread:
+    """Start opdateringen i en tråd og returnér tråden.
+
+    Tråden returneres (7/12-2026, GPT-review) så kalderen kan vente på
+    EFFEKTEN i stedet for på trådstarten; ``fejl`` bæres af tråden via
+    :func:`_safe`. Kaldere der ignorerer returværdien er upåvirkede.
+    """
+    thread = threading.Thread(
         target=lambda: _safe(update_taste_from_run,
                              run_id=run_id, user_message=user_message,
                              was_corrected=was_corrected, outcome_status=outcome_status),
         daemon=True,
-    ).start()
+    )
+    thread.start()
+    return thread
 
 
 def get_crystallized_tastes() -> dict[str, float]:
@@ -167,8 +175,12 @@ def build_taste_profile_surface() -> dict[str, object]:
 def _safe(fn, **kwargs):
     try:
         fn(**kwargs)
-    except Exception:
-        logger.debug("taste_profile: async failed", exc_info=True)
+    except Exception as exc:
+        # Fejlen haenges paa traaden, saa kalderen kan afgoere om EFFEKTEN
+        # landede. En tavs debug-linje gjorde en fejlende producent til en
+        # «faerdig» post-run-stage (GPT-review 7/12-2026).
+        threading.current_thread().fejl = exc
+        logger.warning("taste_profile: async opdatering fejlede", exc_info=True)
 
 
 def _safe_json(value, default):

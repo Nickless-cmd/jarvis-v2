@@ -258,10 +258,25 @@ def test_completion_kaldes_naar_workeren_er_faerdig(db):
         raekkefoelge.append(("completion", ok))
         faerdig.set()
 
-    monkeypatch_target = "core.services.personality_vector.update_personality_vector_async"
+    # Alle FIRE traad-producenter isoleres. De skriver til DB, og
+    # `create_experiential_memory_from_run` kalder desuden netvaerket, som
+    # test-vagten blokerer. Testen maaler RAEKKEFOELGEN mellem arbejde og
+    # completion — ikke om en LLM kan naas. Uden isolation meldte den
+    # ok=False af en grund der intet har med dens paastand at goere.
     import core.services.personality_vector as pv
-    oprindelig = getattr(pv, "update_personality_vector_async")
-    setattr(pv, "update_personality_vector_async", falsk_arbejde)
+    import core.services.taste_profile as tp
+    import core.services.relationship_texture as rt
+    import core.services.experiential_memory as em
+
+    patche = [
+        (pv, "update_personality_vector_async"),
+        (tp, "update_taste_async"),
+        (rt, "update_relationship_async"),
+        (em, "create_experiential_memory_async"),
+    ]
+    oprindelige = [(m, n, getattr(m, n)) for m, n in patche]
+    for modul, navn in patche:
+        setattr(modul, navn, falsk_arbejde)
     try:
         vr._update_cognitive_systems_async(
             run_id="run-h2-test",
@@ -274,12 +289,85 @@ def test_completion_kaldes_naar_workeren_er_faerdig(db):
         )
         assert faerdig.wait(timeout=5), "completion blev aldrig kaldt"
     finally:
-        setattr(pv, "update_personality_vector_async", oprindelig)
+        for modul, navn, oprindelig in oprindelige:
+            setattr(modul, navn, oprindelig)
+        vr._COGNITIVE_SEEN.pop("run-h2-test", None)
 
     assert raekkefoelge[0] == "arbejde"
     assert raekkefoelge[-1] == ("completion", True), (
         "en vellykket worker skal melde ok=True — ellers frigives leasen "
         "for arbejde der faktisk blev gjort")
+
+
+def test_fejlende_producent_goer_ok_false(db):
+    """ok=True kraever EFFEKTEN — ikke at traaden blev startet.
+
+    Fire producenter (personality, taste, relationship, experiential) starter
+    deres egen traad og sluger deres fejl, saa de ikke vaelter turen. Foer
+    blev cognitive-stagen stemplet faerdig i det ojeblik kaeden returnerede,
+    hvilket kun beviste at ingen traadstart kastede. En producent kunne fejle
+    sekunder senere og stagen stod som fuldfort — usynligt for sweep'en.
+
+    Maalt 7/12-2026: `experiential_memory` fejlede i testmiljoeet (netvaerk
+    blokeret), og det var FORST da fejlen blev baaret tilbage til workeren at
+    nogen kunne se den. Testen beviser den baerevej.
+    """
+    from core.services import visible_runs as vr
+    import core.services.personality_vector as pv
+    import core.services.taste_profile as tp
+    import core.services.relationship_texture as rt
+    import core.services.experiential_memory as em
+
+    modtaget: list[bool] = []
+    kaldt = threading.Event()
+
+    def kvittering(ok: bool = False) -> None:
+        modtaget.append(ok)
+        kaldt.set()
+
+    def no_op(**_kwargs):
+        return None
+
+    def fejlende(**_kwargs):
+        """En producent der fejler inde i sin EGEN traad — som de rigtige."""
+        traad = threading.Thread(target=lambda: None, daemon=True)
+        traad.start()
+        traad.join()
+        traad.fejl = RuntimeError("producenten fejlede i sin egen traad")
+        return traad
+
+    patche = [
+        (pv, "update_personality_vector_async"),
+        (tp, "update_taste_async"),
+        (rt, "update_relationship_async"),
+        (em, "create_experiential_memory_async"),
+    ]
+    oprindelige = [(m, n, getattr(m, n)) for m, n in patche]
+    # Kun personality fejler; de tre andre er rene no-ops. Dermed beviser
+    # testen at EN fejlende producent er nok — ikke at alt skal fejle.
+    setattr(pv, "update_personality_vector_async", fejlende)
+    for modul, navn in patche[1:]:
+        setattr(modul, navn, no_op)
+    try:
+        vr._update_cognitive_systems_async(
+            run_id="run-h2-producent-fejl",
+            session_id="s1",
+            model="m",
+            user_message="hej",
+            assistant_response="svar",
+            outcome_status="completed",
+            completion=kvittering,
+        )
+        assert kaldt.wait(timeout=10), "completion blev aldrig kaldt"
+    finally:
+        for modul, navn, oprindelig in oprindelige:
+            setattr(modul, navn, oprindelig)
+        vr._COGNITIVE_SEEN.pop("run-h2-producent-fejl", None)
+
+    assert modtaget == [False], (
+        "en producent der fejler inde i sin egen traad skal give ok=False — "
+        f"fik {modtaget}. ok=True ville stemple en stage faerdig hvis arbejde "
+        "aldrig landede")
 
 
 def test_completion_kaldes_ogsaa_paa_den_tidlige_retur(db):

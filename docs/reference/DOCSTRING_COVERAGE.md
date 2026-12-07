@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 11373/20604 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 11375/20604 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -28,7 +28,7 @@ Generated from source. 11373/20604 functions/methods documented (55%). The list 
 | `core.memory` | 55 | 142 | 38% |
 | `core.plugins` | 6 | 9 | 66% |
 | `core.runtime` | 969 | 1701 | 56% |
-| `core.services` | 7667 | 14045 | 54% |
+| `core.services` | 7669 | 14045 | 54% |
 | `core.services.decision_triggers` | 3 | 6 | 50% |
 | `core.services.nexus_events` | 43 | 88 | 48% |
 | `core.services.prompt_sections` | 156 | 241 | 64% |
@@ -46,7 +46,7 @@ Generated from source. 11373/20604 functions/methods documented (55%). The list 
 | `scripts.diagnostics` | 1 | 7 | 14% |
 | `scripts.pipelines` | 64 | 83 | 77% |
 
-## Undocumented public functions (2815)
+## Undocumented public functions (2813)
 
 - `apps/api/jarvis_api/app.py` :: `create_app` (L239)
 - `apps/api/jarvis_api/mcp_server.py` :: `CapabilityGate.on_call_tool` (L1130)
@@ -1891,8 +1891,7 @@ Generated from source. 11373/20604 functions/methods documented (55%). The list 
 - `core/services/relational_warmth.py` :: `build_relational_warmth_surface` (L214)
 - `core/services/relational_warmth.py` :: `get_relation` (L209)
 - `core/services/relational_warmth.py` :: `tick` (L194)
-- `core/services/relationship_texture.py` :: `build_relationship_texture_surface` (L213)
-- `core/services/relationship_texture.py` :: `update_relationship_async` (L163)
+- `core/services/relationship_texture.py` :: `build_relationship_texture_surface` (L221)
 - `core/services/release_marker_signal_tracking.py` :: `build_runtime_release_marker_signal_surface` (L52)
 - `core/services/release_marker_signal_tracking.py` :: `refresh_runtime_release_marker_signal_statuses` (L48)
 - `core/services/release_marker_signal_tracking.py` :: `track_runtime_release_marker_signals_for_visible_turn` (L38)
@@ -2321,8 +2320,7 @@ Generated from source. 11373/20604 functions/methods documented (55%). The list 
 - `core/services/system_cartographer.py` :: `start_system_cartographer_daemon` (L137)
 - `core/services/system_cartographer.py` :: `stop_system_cartographer_daemon` (L147)
 - `core/services/tanke_resume.py` :: `byg_prompt` (L50)
-- `core/services/taste_profile.py` :: `build_taste_profile_surface` (L155)
-- `core/services/taste_profile.py` :: `update_taste_async` (L125)
+- `core/services/taste_profile.py` :: `build_taste_profile_surface` (L163)
 - `core/services/telegram_gateway.py` :: `get_status` (L61)
 - `core/services/telegram_gateway.py` :: `is_configured` (L57)
 - `core/services/telegram_gateway.py` :: `start_telegram_gateway` (L464)

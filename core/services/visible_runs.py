@@ -7574,6 +7574,18 @@ def _register_consent_from_run(
 #: dobbeltfyringen sker inden for sekunder i samme proces.
 _COGNITIVE_SEEN: dict[str, None] = {}
 _COGNITIVE_SEEN_MAX = 4096
+
+#: Hvor længe post-run-kæden venter på at en producents EFFEKT lander.
+#: Fire producenter (personality, taste, relationship, experiential) starter
+#: deres egen tråd; uden denne ventetid blev ``ok=True`` en påstand om at
+#: tråden blev startet, ikke om at arbejdet blev gjort (GPT-review 7/12-2026).
+#: 120 s fordi ``create_experiential_memory_from_run`` laver et LLM-kald (målt
+#: 7/12-2026: den rammer heartbeat-provider-kæden). De tre andre er
+#: DB-skrivninger og er færdige på millisekunder. Grænsen er ikke en
+#: forventet varighed — den forhindrer at en hængt producent holder stagen
+#: åben i det uendelige. Er tråden stadig levende, tælles det som fejl, og
+#: stagen frigives så sweep'en kan genoptage den.
+PRODUCER_WAIT_SECONDS = 120.0
 _COGNITIVE_LOCK = threading.Lock()
 
 
@@ -7657,21 +7669,52 @@ def _update_cognitive_systems_async(
             while len(_COGNITIVE_SEEN) > _COGNITIVE_SEEN_MAX:
                 _COGNITIVE_SEEN.pop(next(iter(_COGNITIVE_SEEN)))
 
-    def _run() -> None:
+    def _run() -> dict[str, str]:
+        """Kør producenterne og returnér dem der FEJLEDE.
+
+        Tom dict betyder at alle effekter landede. Rettet 7/12-2026 efter
+        GPT-review: før returnerede funktionen ingenting, og ``ok=True`` blev
+        sat i det øjeblik den returnerede — hvilket kun beviste at ingen
+        trådstart kastede. Fire af producenterne starter deres egen tråd, så
+        deres arbejde kunne fejle længe efter at kæden troede den var færdig.
+        Nu afventes de, og deres fejl tæller med i om stagen må stemples
+        færdig.
+        """
+        fejl: dict[str, str] = {}
+
+        def _afvent(navn: str, traad: object) -> None:
+            """Vent på at producentens EFFEKT landede — ikke at tråden startede.
+
+            Producenterne sluger deres egen fejl (de må ikke vælte kæden), så
+            udfaldet læses fra den ``fejl``-attribut de sætter på tråden. Er
+            tråden stadig levende efter ventetiden, er effekten ikke bevist og
+            tæller som en fejl: en stage må ikke stemples færdig på en
+            forhåbning.
+            """
+            join = getattr(traad, "join", None)
+            if join is None:
+                return
+            join(timeout=PRODUCER_WAIT_SECONDS)
+            if getattr(traad, "is_alive", lambda: False)():
+                fejl[navn] = f"timeout efter {PRODUCER_WAIT_SECONDS:.0f}s"
+            elif getattr(traad, "fejl", None) is not None:
+                fejl[navn] = type(traad.fejl).__name__
+
         try:
             from core.services.personality_vector import (
                 update_personality_vector_async,
             )
-            update_personality_vector_async(
+            _afvent("personality_vector", update_personality_vector_async(
                 run_id=run_id,
                 session_id=session_id,
                 user_message=user_message,
                 assistant_response=assistant_response,
                 outcome_status=outcome_status,
-            )
-        except Exception:
+            ))
+        except Exception as exc:
+            fejl["personality_vector"] = type(exc).__name__
             logger.warning(
-                "_update_cognitive_systems_async: ukendt fejlede for %s",
+                "_update_cognitive_systems_async: personality_vector fejlede for %s",
                 rid[:24], exc_info=True)
 
         try:
@@ -7682,13 +7725,14 @@ def _update_cognitive_systems_async(
                 m in msg_lower
                 for m in ("nej", "forkert", "ikke det", "det er stadig", "prøv igen")
             )
-            update_taste_async(
+            _afvent("taste_profile", update_taste_async(
                 run_id=run_id,
                 user_message=user_message,
                 was_corrected=was_corrected,
                 outcome_status=outcome_status,
-            )
-        except Exception:
+            ))
+        except Exception as exc:
+            fejl["taste_profile"] = type(exc).__name__
             logger.warning(
                 "_update_cognitive_systems_async: update_taste_async fejlede for %s",
                 rid[:24], exc_info=True)
@@ -7697,15 +7741,16 @@ def _update_cognitive_systems_async(
             from core.services.relationship_texture import (
                 update_relationship_async,
             )
-            update_relationship_async(
+            _afvent("relationship", update_relationship_async(
                 run_id=run_id,
                 user_message=user_message,
                 assistant_response=assistant_response,
                 outcome_status=outcome_status,
-            )
-        except Exception:
+            ))
+        except Exception as exc:
+            fejl["relationship"] = type(exc).__name__
             logger.warning(
-                "_update_cognitive_systems_async: ukendt fejlede for %s",
+                "_update_cognitive_systems_async: relationship fejlede for %s",
                 rid[:24], exc_info=True)
 
         # Fase C konsolidering (2026-07-01): habit_tracker.track_habit_from_run (88L stub uden friction/
@@ -7764,16 +7809,17 @@ def _update_cognitive_systems_async(
             from core.services.experiential_memory import (
                 create_experiential_memory_async,
             )
-            create_experiential_memory_async(
+            _afvent("experiential_memory", create_experiential_memory_async(
                 run_id=run_id,
                 user_message=user_message,
                 assistant_response=assistant_response,
                 outcome_status=outcome_status,
                 user_mood=detected_mood,
-            )
-        except Exception:
+            ))
+        except Exception as exc:
+            fejl["experiential_memory"] = type(exc).__name__
             logger.warning(
-                "_update_cognitive_systems_async: ukendt fejlede for %s",
+                "_update_cognitive_systems_async: experiential_memory fejlede for %s",
                 rid[:24], exc_info=True)
 
         # --- Morning thread — kontinuitet der føles ---
@@ -7953,19 +7999,29 @@ def _update_cognitive_systems_async(
                 "_update_cognitive_systems_async: track_pushback_outcome fejlede for %s",
                 rid[:24], exc_info=True)
 
+        return fejl
+
     def _worker() -> None:
         """Kør den tunge kæde og kvitterér bagefter — H2, 7/12-2026.
 
-        ``completion`` kaldes i ``finally`` med et ``ok``-flag: ``True`` når
-        kæden gik igennem, ``False`` når den kastede. Forskellen er ikke
-        kosmetisk — en fejlende worker skal FRIGIVE sin lease, ikke stemple
-        stagen færdig. Stemplede den færdig, ville sweep'en aldrig genoptage
-        arbejde der aldrig blev gjort, og fejlen ville være usynlig.
+        ``completion`` kaldes i ``finally`` med et ``ok``-flag. Det er ikke
+        «kastede kæden?» men «landede effekterne?»: ``_run`` returnerer de
+        producenter der fejlede, så et run hvor producenterne slugte deres
+        egen fejl nu melder ``ok=False`` i stedet for at stemple stagen
+        færdig. Forskellen er ikke kosmetisk — en fejlende worker skal FRIGIVE
+        sin lease, så sweep'en kan genoptage. Stemplede den færdig, ville
+        sweep'en aldrig samle arbejdet op, og fejlen ville være usynlig.
         """
         ok = False
         try:
-            _run()
-            ok = True
+            fejl = _run()
+            ok = not fejl
+            if fejl:
+                logger.warning(
+                    "_update_cognitive_systems_async: %s — %d producent(er) "
+                    "fejlede, frigiver cognitive-stagen: %s",
+                    rid[:24], len(fejl), fejl,
+                )
         finally:
             if completion is not None:
                 try:

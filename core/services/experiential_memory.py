@@ -134,18 +134,25 @@ def create_experiential_memory_from_run(
     return result
 
 
-def create_experiential_memory_async(**kwargs) -> None:
-    """Fire-and-forget wrapper."""
+def create_experiential_memory_async(**kwargs) -> threading.Thread:
+    """Start oprettelsen i en tråd og returnér tråden.
+
+    Tråden returneres (7/12-2026, GPT-review) så kalderen kan vente på
+    EFFEKTEN i stedet for på trådstarten; ``fejl`` bæres af tråden via
+    :func:`_safe`. Kaldere der ignorerer returværdien er upåvirkede.
+    """
     captured = dict(kwargs)
     captured["user_id"] = _resolve_memory_owner(
         user_id=captured.get("user_id"),
         session_id=str(captured.get("session_id") or ""),
         run_id=str(captured.get("run_id") or ""),
     )
-    threading.Thread(
+    thread = threading.Thread(
         target=lambda: _safe(create_experiential_memory_from_run, **captured),
         daemon=True,
-    ).start()
+    )
+    thread.start()
+    return thread
 
 
 def find_relevant_memories(context: str, limit: int = 2) -> list[dict[str, object]]:
@@ -715,5 +722,9 @@ def _parse_scoring_response(
 def _safe(fn, **kwargs):
     try:
         fn(**kwargs)
-    except Exception:
-        logger.debug("experiential_memory: failed", exc_info=True)
+    except Exception as exc:
+        # Fejlen haenges paa traaden, saa kalderen kan afgoere om EFFEKTEN
+        # landede. En tavs debug-linje gjorde en fejlende producent til en
+        # «faerdig» post-run-stage (GPT-review 7/12-2026).
+        threading.current_thread().fejl = exc
+        logger.warning("experiential_memory: async opdatering fejlede", exc_info=True)

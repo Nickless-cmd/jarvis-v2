@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 11375/20604 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 11378/20607 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -27,8 +27,8 @@ Generated from source. 11375/20604 functions/methods documented (55%). The list 
 | `core.identity` | 85 | 175 | 48% |
 | `core.memory` | 55 | 142 | 38% |
 | `core.plugins` | 6 | 9 | 66% |
-| `core.runtime` | 969 | 1701 | 56% |
-| `core.services` | 7669 | 14045 | 54% |
+| `core.runtime` | 970 | 1702 | 56% |
+| `core.services` | 7671 | 14047 | 54% |
 | `core.services.decision_triggers` | 3 | 6 | 50% |
 | `core.services.nexus_events` | 43 | 88 | 48% |
 | `core.services.prompt_sections` | 156 | 241 | 64% |
@@ -422,10 +422,10 @@ Generated from source. 11375/20604 functions/methods documented (55%). The list 
 - `core/runtime/db_agent_approvals.py` :: `get_for_owner` (L170)
 - `core/runtime/db_agent_approvals.py` :: `parked_checkpoint` (L595)
 - `core/runtime/db_agent_approvals.py` :: `unannounced_pending` (L534)
-- `core/runtime/db_agent_artifacts.py` :: `artifact_ref` (L139)
-- `core/runtime/db_agent_artifacts.py` :: `ensure_artifact_tables` (L47)
-- `core/runtime/db_agent_artifacts.py` :: `get_artifact_record` (L134)
-- `core/runtime/db_agent_artifacts.py` :: `run_bytes` (L88)
+- `core/runtime/db_agent_artifacts.py` :: `artifact_ref` (L156)
+- `core/runtime/db_agent_artifacts.py` :: `ensure_artifact_tables` (L64)
+- `core/runtime/db_agent_artifacts.py` :: `get_artifact_record` (L151)
+- `core/runtime/db_agent_artifacts.py` :: `run_bytes` (L105)
 - `core/runtime/db_agent_attempts.py` :: `attempts_for_assignment` (L149)
 - `core/runtime/db_agent_bridge.py` :: `args_digest` (L66)
 - `core/runtime/db_agent_bridge.py` :: `ensure_bridge_tables` (L35)

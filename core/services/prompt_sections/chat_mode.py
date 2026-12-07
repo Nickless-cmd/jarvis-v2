@@ -15,6 +15,24 @@ from core.services.prompt_mode_layout import mode_layout_v2_enabled
 logger = logging.getLogger(__name__)
 
 
+# Skærpet 7/12-2026 (Bjørn): chat mode havde INGEN regel om flere kald pr. runde — kun code
+# mode (punkt 14). Chat har læsende værktøjer (hukommelse, opslag, filer, Nexus), og et svar
+# der kræver tre opslag skal ikke tage tre runder. MÅLT i code mode: kun 43 % af værktøjs-
+# runderne havde mere end ét kald; chat-tallet (24 runder) er for tyndt til en dom.
+_CHAT_FLERE_KALD = (
+    "- **Flere kald i samme runde.** Skal du bruge flere værktøjer for at svare — søge i "
+    "hukommelsen, læse en fil, slå noget op, tjekke en status — så bestil dem alle i ÉN "
+    "runde, når ingen af dem afhænger af de andres svar. Test: kan du skrive det andet "
+    "kalds argumenter uden at kende det førstes resultat, hører de sammen. Stil ikke ét "
+    "kald, vent, og stil så det næste, hvis du kunne have stillet begge. Sekventér kun når "
+    "næste kalds argumenter kommer fra det forrige — og sig kort hvorfor."
+)
+_CHAT_FLERE_KALD_KOMPAKT = (
+    "- Flere værktøjer til ét svar → kald dem alle i samme runde, medmindre det ene skal "
+    "bruge det andets svar (sig i så fald hvorfor du sekventerer)."
+)
+
+
 def _scope() -> str:
     try:
         return str(tool_scoping.current_tool_scope() or "").strip().lower()
@@ -57,6 +75,9 @@ def _visible_mode_orientation_instruction(*, compact: bool) -> str | None:
         ]
         if compact:
             lines = [lines[0], lines[1], lines[4]]
+            lines.append(_CHAT_FLERE_KALD_KOMPAKT)
+        else:
+            lines.append(_CHAT_FLERE_KALD)
         if mode_layout_v2_enabled():
             # Stable mode behavior belongs before the cache boundary. Import
             # locally to avoid a module cycle: pragmatics also calls this file.

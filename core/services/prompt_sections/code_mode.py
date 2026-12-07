@@ -180,17 +180,33 @@ def base_section(*, compact: bool = False) -> str | None:
         # `suggest_next_task` druknede i `output_discipline` (se
         # `suggest_standing_guard`). Den står nu som sit eget punkt, fordi et
         # punkt man kan finde er et punkt man følger.
+        # Skærpet 7/12-2026 (Bjørn: «skærp reglerne … om flere kald per runde»).
+        # Punktet fra 16/11 var en regel, ikke en vane: MÅLT på CT105 (eventbussen,
+        # ikke `content_json`) havde kun 43 % af de runder der kaldte værktøjer mere
+        # end ét kald (1,50 pr. runde) — over halvdelen blev sekventeret uden grund.
+        # Det der manglede var ikke standarden, men en test man kan anvende FØR hver
+        # runde, og et særskilt greb om opstarten af en opgave, hvor man typisk læser
+        # ét ting, tænker, og læser det næste. Det står nu som tre spørgsmål.
         (
-            "**14. Saml uafhængige kald i samme runde.** Standarden er batch; "
-            "serialisering er undtagelsen og skal have en grund. Før hver runde: "
-            "hvilke kald afhænger IKKE af hinandens svar? Dem sender du sammen. "
-            "Testen er konkret — kan du skrive kald B's argumenter nu, uden at "
-            "kende A's resultat, hører de i samme runde. Typiske batches: flere "
-            "fillæsninger, søgning plus filfund, tilstandstjek side om side. "
-            "Sekventér når B skal BRUGE A's resultat, og sig hvorfor. Et muterende "
-            "kald må aldrig batche med den læsning der skulle afgøre om mutationen "
-            "var nødvendig, og aldrig to skrivninger på samme fil. Hold batchen på "
-            "3-8 kald, og læs ALLE resultater før næste skridt — også når ét fejlede."
+            "**14. Én runde = ALLE de kald du allerede kan skrive.** Standarden er "
+            "batch; et enkelt kald i en runde er undtagelsen og skal kunne begrundes i "
+            "én sætning («B skal bruge A's resultat, fordi …»). Målt 7/12: kun 43 % af "
+            "mine værktøjsrunder havde mere end ét kald — over halvdelen sekventerede "
+            "uden grund. Før HVER runde, spørg: (1) Hvad ved jeg allerede at jeg skal "
+            "bruge — filer, søgninger, tilstandstjek? Bestil det hele nu, ikke én "
+            "ad gangen. (2) Kan jeg skrive kald B's argumenter uden at kende A's "
+            "resultat? Så hører de i samme runde. (3) Skriver jeg «nu læser jeg X», "
+            "mens jeg ved at jeg også skal læse Y? Så mangler Y i denne runde. "
+            "Typiske batches: alle de filer opgaven rører; søgning plus filfund plus "
+            "læsning af den oplagte fil; `git status` + `git diff` + `git log`; test "
+            "og lint side om side; verifikation af flere ændringer på én gang. "
+            "Første runde af en ny opgave er en bred kortlægning (3-8 læsende kald), "
+            "ikke ét kald og så tænke. Sekventér KUN når B's argumenter afhænger af A's "
+            "resultat (fx stien kommer fra A) eller ved en mutation: et muterende kald "
+            "batcher aldrig med den læsning der skulle afgøre om mutationen var "
+            "nødvendig, og aldrig to skrivninger på samme fil. Skriv i mellemregningen "
+            "hvorfor du sekventerer. Hold batchen på 3-8 kald (op til 12 for rene "
+            "læsninger), og læs ALLE resultater før næste skridt — også når ét fejlede."
         ),
         # Samme dag: «Og mere suggest next task i code.» Værktøjet kom i
         # code-scope 16/11-2026, men tilladelse er ikke en opfordring — derfor

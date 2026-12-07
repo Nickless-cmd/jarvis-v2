@@ -219,8 +219,14 @@ def test_ukendt_udfald_er_ikke_ikke_koert(monkeypatch):
     assert "timeout" not in tekst.lower()
 
 
-def test_klient_meldt_fejl_er_kendt_udfald(monkeypatch):
-    """En fejl klienten SELV rapporterer er kendt — den må gerne kunne gentages."""
+def test_klient_meldt_fejl_paa_mutation_er_delvis_ikke_kendt(monkeypatch):
+    """7/12-2026 (Bjørn): en fejl klienten SELV rapporterer er IKKE bevis for
+    ingen virkning. En mutation kan fejle efter delvis gennemførelse.
+
+    Indtil i dag blev den behandlet som et kendt udfald, hvilket inviterer til
+    et retry oven på en mulig mutation. Nu bærer resultatet en eksplicit
+    udfaldstilstand, og en mutation må ikke meldes retry-sikker uden bevis.
+    """
     plan, controller = ste.prepare_round(_kald(1), run_id=None)
     monkeypatch.setattr(
         "core.services.local_tool_broker.collect_results",
@@ -238,5 +244,11 @@ def test_klient_meldt_fejl_er_kendt_udfald(monkeypatch):
 
     raw = set_raw[0]
     assert raw["status"] == "error"
-    assert raw["error"] == "filen findes ikke"
-    assert not raw.get("outcome_unknown")
+    assert raw.get("outcome") in {"partial", "failed_documented"}, (
+        f"klient-meldt fejl skal have en eksplicit udfaldstilstand, "
+        f"fik {raw.get('outcome')!r}"
+    )
+    # Et værktøj uden erklæret read_only kan ikke meldes sikkert at gentage.
+    if raw.get("outcome") == "partial":
+        assert raw.get("retry_safe") is False
+        assert "delvist udfald" in raw["error"].lower()

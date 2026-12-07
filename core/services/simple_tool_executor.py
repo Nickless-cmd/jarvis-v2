@@ -789,8 +789,28 @@ def _execute_local_tool_calls(
                                    "KAN være udført. Gentag ikke en mutation — "
                                    "undersøg tilstanden først.")}
         elif is_error:
-            # Klienten svarede og meldte en fejl: udfaldet er KENDT.
-            raw = {"status": "error", "error": result_text}
+            # EN KLIENT-RAPPORTERET FEJL ER IKKE BEVIS FOR INGEN VIRKNING
+            # (Bjørn 7/12-2026). Klienten har set en fejl — men den kan være
+            # opstået EFTER en delvis virkning. Kun et værktøj der beviseligt
+            # er read_only kan kaldes «fejlet med dokumenteret udfald» og
+            # dermed gentages automatisk.
+            from core.services.execution_outcome import (
+                PARTIAL as _UD_PARTIAL,
+                klassificér as _klassificér_udfald,
+            )
+            _u = _klassificér_udfald(
+                tool_name=str((payload or {}).get("name") or ""),
+                status="error", dispatched=True, client_reported_error=True,
+            )
+            raw = {"status": "error", "error": result_text,
+                   "outcome": _u.tilstand, "outcome_reason": _u.grund,
+                   "retry_safe": _u.sikkert_at_gentage}
+            if _u.tilstand == _UD_PARTIAL:
+                raw["error"] = (
+                    f"{result_text}\n\n[delvist udfald] Kaldet fejlede EFTER "
+                    "dispatch og kan have efterladt en delvis virkning. "
+                    "Undersøg tilstanden før du prøver igen."
+                )
         else:
             # Success: the client's verbatim output text. format_tool_result_for_model
             # reads the "text" key for a non-error status → renders it as-is.

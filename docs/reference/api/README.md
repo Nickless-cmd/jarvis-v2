@@ -1,6 +1,6 @@
 # Codebase API reference
 
-Generated per-package reference for `core/`+`apps/`+`scripts/`. 20650 functions/methods, 55% with docstrings. Undocumented public functions: see [`DOCSTRING_COVERAGE.md`](../DOCSTRING_COVERAGE.md).
+Generated per-package reference for `core/`+`apps/`+`scripts/`. 20655 functions/methods, 55% with docstrings. Undocumented public functions: see [`DOCSTRING_COVERAGE.md`](../DOCSTRING_COVERAGE.md).
 
 **Convention (code ↔ doc):** a module `<pkg>/<mod>.py` is documented on the page for its package (`docs/reference/api/<dotted pkg>[.chunk].md`), section `## \`<pkg>/<mod>.py\``. Each entry links back to the source at `file#Lline`.
 
@@ -48,28 +48,28 @@ Generated per-package reference for `core/`+`apps/`+`scripts/`. 20650 functions/
 - [`core.services.11`](core.services.11.md) — `cross_agent_memory` … `deep_analyzer`
 - [`core.services.12`](core.services.12.md) — `deep_reflection_slot` … `dream_distillation_daemon`
 - [`core.services.13`](core.services.13.md) — `dream_domains` … `epistemics`
-- [`core.services.14`](core.services.14.md) — `error_healers` … `forgetting_curve`
-- [`core.services.15`](core.services.15.md) — `forgetting_engine` … `grounded_capability_followup`
-- [`core.services.16`](core.services.16.md) — `guided_learning_runtime` … `in_flight_runs`
-- [`core.services.17`](core.services.17.md) — `inbox_gate` … `kerne_curator`
-- [`core.services.18`](core.services.18.md) — `keyring_store` … `meaning_significance_signal_tracking`
-- [`core.services.19`](core.services.19.md) — `media_artifact` … `modulator_witness`
-- [`core.services.20`](core.services.20.md) — `monitor_streams` … `nexus_peer_rooms`
-- [`core.services.21`](core.services.21.md) — `nexus_response_gate` … `outreach_composer`
-- [`core.services.22`](core.services.22.md) — `override_command` … `private_temporal_promotion_signal_tracking`
-- [`core.services.23`](core.services.23.md) — `proactive_candidates` … `prompt_variant_tracker`
-- [`core.services.24`](core.services.24.md) — `prompt_workflow_contract` … `reflection_signal_tracking`
-- [`core.services.25`](core.services.25.md) — `reflection_to_plan` … `routine_delivery`
-- [`core.services.26`](core.services.26.md) — `routine_diagnostics` … `runtime_self_model_boundary`
-- [`core.services.27`](core.services.27.md) — `runtime_self_model_builder` … `self_review_outcome_tracking`
-- [`core.services.28`](core.services.28.md) — `self_review_record_tracking` … `shadow_ledger_writer`
-- [`core.services.29`](core.services.29.md) — `shadow_scan_daemon` … `spatial_entity_ledger`
-- [`core.services.30`](core.services.30.md) — `spild` … `theory_of_mind_engine`
-- [`core.services.31`](core.services.31.md) — `think_language` … `turn_tail_timing`
-- [`core.services.32`](core.services.32.md) — `turn_trace` … `visible_followup_events`
-- [`core.services.33`](core.services.33.md) — `visible_followup_lean` … `visible_runs_learning_signals`
-- [`core.services.34`](core.services.34.md) — `visible_runs_memory` … `world_facts`
-- [`core.services.35`](core.services.35.md) — `world_model_auto_extraction` … `world_model_signal_tracking`
+- [`core.services.14`](core.services.14.md) — `error_healers` … `forced_tool_choice_probe`
+- [`core.services.15`](core.services.15.md) — `forgetting_curve` … `ground_truth_registry`
+- [`core.services.16`](core.services.16.md) — `grounded_capability_followup` … `impulse_executor`
+- [`core.services.17`](core.services.17.md) — `in_flight_runs` … `jobs_engine`
+- [`core.services.18`](core.services.18.md) — `kerne_curator` … `mcp_trust`
+- [`core.services.19`](core.services.19.md) — `meaning_significance_signal_tracking` … `model_trust`
+- [`core.services.20`](core.services.20.md) — `modulator_witness` … `nexus_peer_messaging`
+- [`core.services.21`](core.services.21.md) — `nexus_peer_rooms` … `outcome_projector`
+- [`core.services.22`](core.services.22.md) — `outreach_composer` … `private_temporal_curiosity_state_tracking`
+- [`core.services.23`](core.services.23.md) — `private_temporal_promotion_signal_tracking` … `prompt_support_signals`
+- [`core.services.24`](core.services.24.md) — `prompt_variant_tracker` … `reflection_cycle_daemon`
+- [`core.services.25`](core.services.25.md) — `reflection_signal_tracking` … `routine_crypto`
+- [`core.services.26`](core.services.26.md) — `routine_delivery` … `runtime_self_model_affect`
+- [`core.services.27`](core.services.27.md) — `runtime_self_model_boundary` … `self_review_cadence_signal_tracking`
+- [`core.services.28`](core.services.28.md) — `self_review_outcome_tracking` … `shadow_experiment_registry`
+- [`core.services.29`](core.services.29.md) — `shadow_ledger_writer` … `spaced_repetition`
+- [`core.services.30`](core.services.30.md) — `spatial_entity_ledger` … `theory_of_mind`
+- [`core.services.31`](core.services.31.md) — `theory_of_mind_engine` … `turn_changelog`
+- [`core.services.32`](core.services.32.md) — `turn_tail_timing` … `visible_followup_adapters`
+- [`core.services.33`](core.services.33.md) — `visible_followup_events` … `visible_runs_error_messaging`
+- [`core.services.34`](core.services.34.md) — `visible_runs_learning_signals` … `workspace_trust`
+- [`core.services.35`](core.services.35.md) — `world_facts` … `world_model_signal_tracking`
 - [`core.services.decision_triggers`](core.services.decision_triggers.md)
 - [`core.services.nexus_events`](core.services.nexus_events.md)
 - [`core.services.prompt_sections.01`](core.services.prompt_sections.01.md) — `__init__` … `transcript_sections`

@@ -173,9 +173,13 @@ def _dispatch_session(row: dict[str, Any], *, session_id: str) -> RouteOutcome:
         return _dispatch_session_claimed(row, session_id=session_id)
 
 
-def route_next(runner: Any) -> Any:
-    """Route one occurrence. Unknown state leaves it visibly queued."""
-    queued = runner.repository.next_queued_run()
+def route_next(runner: Any, *, exclude: set[str] | None = None) -> Any:
+    """Route one occurrence. Unknown state leaves it visibly queued.
+
+    ``exclude`` lader kalderen springe koersler over der allerede svarede
+    ``pending`` i denne tick, saa en blokeret koersel ikke spaerrer koeen.
+    """
+    queued = runner.repository.next_queued_run(exclude=exclude)
     if queued is None:
         return None
     run_id = str(queued.run_id)

@@ -1054,12 +1054,30 @@ def list_origin_sessions(origin: str, *, limit: int = 20) -> list[dict[str, Any]
     ]
 
 
-def next_queued_run() -> dict[str, Any] | None:
+def next_queued_run(exclude: set[str] | None = None) -> dict[str, Any] | None:
+    """Den aeldste koersel der ikke er sat til side i denne tick.
+
+    Rettet 7/12-2026: ``route_next`` returnerer ``pending`` naar en koersel
+    ikke kan routes endnu (ingen gyldig session, ukendt ejer, optaget
+    samtale), men den roerer ikke raekkens status. Uden et filter gav
+    ``ORDER BY created_at LIMIT 1`` den SAMME raekke ved hvert forsoeg, og
+    alle andre koe-koersler ventede bag den — head-of-line blocking for alle
+    brugere.
+
+    ``exclude`` er bevidst IKKE en varig udsaettelse: raekken bliver staaende
+    som ``queued`` og forsoeges igen ved naeste tick. En midlertidig
+    blokering maa ikke fryse en rutine.
+    """
+    skip = sorted({str(x) for x in (exclude or set()) if x})
     with connect() as conn:
         _ensure_tables(conn)
-        row = conn.execute(
-            "SELECT * FROM routine_runs WHERE status='queued' ORDER BY created_at,run_id LIMIT 1"
-        ).fetchone()
+        sql = "SELECT * FROM routine_runs WHERE status='queued'"
+        params: list[Any] = []
+        if skip:
+            sql += f" AND run_id NOT IN ({','.join('?' * len(skip))})"
+            params.extend(skip)
+        sql += " ORDER BY created_at,run_id LIMIT 1"
+        row = conn.execute(sql, params).fetchone()
     return None if row is None else dict(row)
 
 

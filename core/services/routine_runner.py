@@ -26,6 +26,12 @@ from core.services.routine_types import AccessScope, RoutineExecutionContext
 
 _log = logging.getLogger(__name__)
 
+#: Hvor mange kø-kørsler ét tick må sætte til side før det giver op.
+#: Grænsen findes fordi en kø af blokerede kørsler ellers ville koste et
+#: opslag pr. række hvert tick. Ti dækker de normale tilfælde; resten
+#: kommer til ved næste tick.
+_ROUTE_CANDIDATES_PER_TICK = 10
+
 
 def publish_operational_failure(
     *, routine_id: str, run_id: str, component: str,
@@ -400,8 +406,8 @@ class RoutineRunRepository:
             raise KeyError(run_id)
         return row if decrypt_for is not None else _state(row)
 
-    def next_queued_run(self) -> RunState | None:
-        row = db_routines.next_queued_run()
+    def next_queued_run(self, *, exclude: set[str] | None = None) -> RunState | None:
+        row = db_routines.next_queued_run(exclude=exclude)
         return None if row is None else _state(row)
 
     def record_tool_dispatch_started(
@@ -827,10 +833,26 @@ class RoutineRunner:
         # occurrence before either execution path may claim its lease.
         from core.services.routine_dispatch import route_next
 
-        outcome = route_next(self)
-        if getattr(outcome, "path", "") == "pending":
-            self._record_wait(str(outcome.run_id), str(outcome.reason or "unknown"))
-        return outcome
+        # EN BLOKERET KOERSEL MA A IKKE SPERRRE KOEEN (7/12-2026).
+        # ``route_next`` returnerer ``pending`` naar en koersel ikke kan routes
+        # endnu, men den roerer ikke raekkens status. Foer fik hvert forsoeg
+        # den SAMME aeldste raekke, og alle andre koe-koersler ventede bag den.
+        # Nu saettes de til side i DENNE tick, saa den naeste kan komme til.
+        # De bliver staaende som ``queued`` og forsoeges igen ved naeste tick —
+        # en midlertidig blokering maa ikke fryse en rutine.
+        set_aside: set[str] = set()
+        sidste = None
+        for _ in range(_ROUTE_CANDIDATES_PER_TICK):
+            outcome = route_next(self, exclude=set_aside)
+            if outcome is None:
+                break
+            if getattr(outcome, "path", "") != "pending":
+                return outcome
+            run_id = str(outcome.run_id)
+            self._record_wait(run_id, str(outcome.reason or "unknown"))
+            set_aside.add(run_id)
+            sidste = outcome
+        return sidste
 
     def _record_wait(self, run_id: str, reason: str) -> None:
         """Gør ventetiden synlig: en kø-kørsel uden events ser hængt ud.

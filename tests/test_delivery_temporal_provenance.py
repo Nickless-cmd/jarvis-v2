@@ -7,8 +7,22 @@ from __future__ import annotations
 
 import json
 
+import pytest
+
 from core.services import delivery_verdict as dv
 from core.services.agent_cli_backend import _test_udfald
+
+
+@pytest.fixture(autouse=True)
+def _dommer_budget(monkeypatch):
+    """Disse tests måler dommerens logik, ikke dens budgetgate.
+
+    (7/12-2026) Gaten er fail-closed, så uden et loft ville hver dom her blive
+    ``judge_budget_denied`` — og testene ville måle gaten i stedet for det de
+    er skrevet til.
+    """
+    monkeypatch.setattr(dv, "_judge_cap_usd", lambda: 10.0)
+    monkeypatch.setattr(dv, "_judge_spend_today", lambda: 0.0)
 
 
 def _use(i, cmd, name="Bash"):

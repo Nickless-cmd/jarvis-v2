@@ -477,6 +477,69 @@ _JUDGE_MODEL_ENV = "JARVIS_JUDGE_MODEL"
 _DEFAULT_JUDGE_PROVIDER = "deepseek"
 _DEFAULT_JUDGE_MODEL = "deepseek-chat"
 
+#: (7/12-2026) Dommerens eget dagsloft i USD — nøgle i ``extra`` i
+#: ``SETTINGS_FILE``. Default er **0**, og det er hele pointen: Bjørn valgte
+#: fail-closed, så «ingen godkendt budget» betyder «ingen dom», ikke «en tavs
+#: udgift». Et loft på 0 er ikke en fejlkonfiguration — det er svaret «nej».
+#:
+#: Før dette loft fandtes ingen gate: ``_call_judge_model`` kaldte en betalt
+#: compat-rute direkte. Lanen ``delivery_judge`` gjorde udgiften SYNLIG i
+#: ``costs``, men henførsel er ikke autorisation — den gjorde den blot
+#: bogførbar bagefter.
+_JUDGE_BUDGET_KEY = "delivery_judge_daily_budget_usd"
+#: Ved 90 % af loftet er tilstanden ``tight``: dommen må stadig falde, men
+#: kalderen kan se at den nærmer sig. Ved 100 % er den ``exhausted``.
+_JUDGE_PAUSE_RATIO = 0.9
+
+
+def _judge_cap_usd() -> float:
+    """Dommerens dagsloft. Kaster hvis konfigurationen ikke kan læses."""
+    from core.runtime.config import SETTINGS_FILE
+
+    data = _json.loads(Path(SETTINGS_FILE).read_text(encoding="utf-8"))
+    extra = data.get("extra") or {}
+    return float(extra.get(_JUDGE_BUDGET_KEY, 0) or 0)
+
+
+def _judge_spend_today() -> float:
+    """Dommerens EGET bogførte forbrug i dag — målt på dens egen lane.
+
+    Husets samlede forbrug er ikke svaret på «har dommeren brugt for meget?»:
+    den ville blive afvist fordi nogen andre havde kørt en samtale. Samme
+    fejlform som ``external_agent_pool`` havde med ``cost_daily_budget_usd``
+    (målt 3/12-2026).
+    """
+    from core.runtime.db_core import connect
+
+    with connect() as conn:
+        row = conn.execute(
+            "SELECT COALESCE(SUM(cost_usd), 0) AS total FROM costs "
+            "WHERE lane = 'delivery_judge' AND DATE(created_at) = DATE('now')"
+        ).fetchone()
+    return float((row["total"] if row is not None else 0.0) or 0.0)
+
+
+def judge_budget_state() -> dict[str, Any]:
+    """Har dommeren et godkendt budget at betale af? Fail-closed.
+
+    Tilstande: ``ok``, ``tight`` (≥ 90 % af loftet), ``exhausted`` (≥ 100 %)
+    og ``unknown``. Kun ``ok`` og ``tight`` tillader et kald — ``unknown``
+    betyder at loftet eller forbruget ikke kunne læses, og så er svaret nej.
+    """
+    try:
+        cap = float(_judge_cap_usd() or 0)
+        spent = float(_judge_spend_today() or 0.0)
+    except Exception:
+        logger.warning("dommeren: budgettet kunne ikke læses", exc_info=True)
+        return {"state": "unknown", "spent_usd": None, "cap_usd": None}
+    if cap <= 0:
+        # Intet godkendt loft = ingen godkendt betaling.
+        return {"state": "unknown", "spent_usd": round(spent, 6), "cap_usd": cap}
+    ratio = spent / cap
+    state = "ok" if ratio < _JUDGE_PAUSE_RATIO else ("tight" if ratio < 1 else "exhausted")
+    return {"state": state, "spent_usd": round(spent, 6), "cap_usd": cap,
+            "ratio": round(ratio, 4)}
+
 
 def _call_judge_model(prompt: str, *, timeout_s: float) -> str:
     """Kald dommer-modellen med loftet sat på selve HTTP-forbindelsen.
@@ -525,6 +588,14 @@ def judge_delivery(evidence: dict[str, Any], *, timeout_s: float = _JUDGE_TIMEOU
     stopper ikke forbruget.
     """
     try:
+        budget = judge_budget_state()
+        if budget.get("state") not in ("ok", "tight"):
+            # (7/12-2026) Bjørns valg: fail-closed. Uden et godkendt budget
+            # er der ingen betalt dom — og «kunne ikke læse budgettet» er
+            # ikke det samme som «der er råd». Dommen bliver `unverifiable`,
+            # som er «intet svar», ikke en tavs udgift.
+            logger.info("dommeren afvist af budgetgate: %s", budget.get("state"))
+            return _dom(UNVERIFIABLE, "judge_budget_denied", {"budget": budget})
         raw = _call_judge_model(_prompt(evidence), timeout_s=timeout_s)
     except Exception:  # enhver provider-fejl betyder «dommeren kunne ikke svare»
         logger.warning("leverance-dommeren kunne ikke kaldes", exc_info=True)

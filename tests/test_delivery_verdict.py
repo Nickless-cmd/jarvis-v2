@@ -26,6 +26,18 @@ import pytest
 from core.services import delivery_verdict as dv
 
 
+@pytest.fixture(autouse=True)
+def _dommer_budget(monkeypatch):
+    """Disse tests måler dommerens logik, ikke dens budgetgate.
+
+    (7/12-2026) Gaten er fail-closed: uden et godkendt loft bliver enhver dom
+    ``judge_budget_denied``. Her gives et loft, så testene måler det de er
+    skrevet til — gate-testene nedenfor sætter selv deres eget.
+    """
+    monkeypatch.setattr(dv, "_judge_cap_usd", lambda: 10.0)
+    monkeypatch.setattr(dv, "_judge_spend_today", lambda: 0.0)
+
+
 def _evidens(**over) -> dict:
     grund = dv.gather_delivery_evidence(
         mandate="Ret knækket i checkout-flowet og tilføj en regressionstest.",
@@ -642,3 +654,69 @@ def test_domsgrundlaget_er_et_tilladt_artefaktnavn():
     from core.runtime import db_agent_artifacts as art
 
     assert "delivery_evidence.json" in art.ALLOWED_NAMES
+
+
+def test_dommeren_naegtes_naar_intet_budget_er_godkendt(monkeypatch):
+    """(7/12-2026) Bjørns valg: fail-closed.
+
+    Før gaten kaldte dommeren en betalt compat-rute uden anden autorisation
+    end en lane-etiket. Et loft på 0 er ikke en fejlkonfiguration — det er
+    svaret «nej», og dommen skal blive `unverifiable`, ikke en udgift.
+    """
+    kaldt: list = []
+
+    def _fang(**k):
+        kaldt.append(k)
+        return {"text": '{"verdict": "solved", "reason": "ok"}'}
+
+    import core.services.heartbeat_provider_fallback as hpf
+
+    monkeypatch.setattr(hpf, "execute_openai_compat_heartbeat_prompt", _fang)
+    monkeypatch.setattr(dv, "_judge_cap_usd", lambda: 0.0)
+
+    dom = dv.judge_delivery(_evidens())
+    assert dom["verdict"] == dv.UNVERIFIABLE
+    assert dom["reason"] == "judge_budget_denied"
+    assert dom["action"] == "investigate"
+    assert kaldt == [], f"dommeren kaldte en betalt rute uden budget: {kaldt!r}"
+
+
+def test_dommeren_naegtes_naar_budgettet_ikke_kan_laeses(monkeypatch):
+    """«Kunne ikke læse budgettet» er ikke «der er råd»."""
+    def _braek():
+        raise OSError("config utilgængelig")
+
+    monkeypatch.setattr(dv, "_judge_cap_usd", _braek)
+    assert dv.judge_budget_state()["state"] == "unknown"
+    dom = dv.judge_delivery(_evidens())
+    assert dom["verdict"] == dv.UNVERIFIABLE
+    assert dom["reason"] == "judge_budget_denied"
+
+
+def test_dommeren_faar_lov_inden_for_loftet(monkeypatch):
+    """Et godkendt loft åbner gaten — ellers var den en permanent bremse."""
+    kaldt: list = []
+
+    def _fang(**k):
+        kaldt.append(k)
+        return {"text": '{"verdict": "solved", "reason": "ok"}'}
+
+    import core.services.heartbeat_provider_fallback as hpf
+
+    monkeypatch.setattr(hpf, "execute_openai_compat_heartbeat_prompt", _fang)
+    monkeypatch.setattr(dv, "_judge_cap_usd", lambda: 1.0)
+    monkeypatch.setattr(dv, "_judge_spend_today", lambda: 0.0)
+
+    assert dv.judge_budget_state()["state"] == "ok"
+    dom = dv.judge_delivery(_evidens())
+    assert dom["verdict"] == dv.SOLVED
+    assert len(kaldt) == 1, "gaten lukkede ikke kaldet igennem"
+
+
+def test_dommeren_naegtes_naar_loftet_er_brugt_op(monkeypatch):
+    """Forbrug over loftet er `exhausted` — ikke `tight`."""
+    monkeypatch.setattr(dv, "_judge_cap_usd", lambda: 1.0)
+    monkeypatch.setattr(dv, "_judge_spend_today", lambda: 1.5)
+    assert dv.judge_budget_state()["state"] == "exhausted"
+    dom = dv.judge_delivery(_evidens())
+    assert dom["verdict"] == dv.UNVERIFIABLE

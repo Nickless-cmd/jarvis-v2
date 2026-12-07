@@ -1,3 +1,18 @@
+## 2026-12-07 — P0 remediation (side-221dcf57a9): Phase 1 closed — the 12 red tests were fixture gaps
+
+**Mandate:** registered through the authoritative path, not asserted in prose. `session_mandate.grant(..., covers=["side_task.run"], owner_role="owner", owner_principal="bjorn")` → `man_46abb1581d6543b8`; `side_tasks.authorize_by_owner("side-221dcf57a9", accepted_by="bjorn", role="owner")` → `governance_state` moved `awaiting_mandate` → `authorized`, `dispatch_gate` returns True. The full 14,764-character prompt was read from the record, not a preview.
+
+**Phase 1 result (measured at integrated tip `35ff12ffc`, not at the pinned `ac98b2ed6`):** all 12 red tests reported by Claude/GPT fail for one reason — the test fixture builds a schema that does not match what production writes.
+- 7 `costs` tests: fixture `CREATE TABLE costs` omitted `request_id`, which `core/costing/ledger.py:136` writes and which the live table has (verified against `PRAGMA table_info`).
+- 4 `visible_runs` tests: fixture omitted `session_id` and `user_message_preview`, written by `persist_visible_run_start`.
+- 1 `test_run_profile`: same cause — the INSERT hit unknown columns, so no row was written at all.
+
+No production code changed in Phase 1. 36 passed across the four files. Commit `b322b7bcdbaa`, pushed, local = remote.
+
+**Not deployed:** `jarvis-api` and `jarvis-runtime` started 15:19:51; all three commits (`ef5f600fb` 15:48, `35ff12ffc` 15:52, `b322b7bcd` now) are later. The running processes execute code from before them. Deployment is a single coordinated step in Phase 6.
+
+**Phases 2–6 not started.** No claim of completion.
+
 ## 2026-12-04 — Desk 1:1 visual reproduction of 12 reference states + integrated dynamic panel architecture (asg-714eb099b8374df8)
 
 **Root-cause layout fix:** Removed the old `position: absolute` dock + `.har-skinne` `padding-right` offset hack in `apps/jarvis-desk/src/styles/app.css`. Both `ChatView.tsx` and `CodeView.tsx` now render a flex-row `.desk-workspace-body` containing `.desk-conversation-col` (`flex: 1 1 0; min-width: 280px`) and the integrated `<DeskDock>` sibling (`apps/jarvis-desk/src/components/panel/DeskDock.tsx`, `apps/jarvis-desk/src/styles/desk-panels.css`, `apps/jarvis-desk/src/styles/desk-tool-panels.css`), so chatview and composer center continuously inside the exact remaining width with 0px offset drift and 0px overlap.

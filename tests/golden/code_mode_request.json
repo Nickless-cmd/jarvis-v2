@@ -1,5 +1,5 @@
 {
-  "system_sha256": "e9dfc629022a2cf45e183e4e4dcc731b95ecd9fd78f60e671d7647888dfd7528",
+  "system_sha256": "05938d09ffcd151d85daed330af74229fec16519f44e54e36319626377ec18a7",
   "tools_sha256": "f7321bbb4e5c97e9e0e0a56cf0395452cabb7163fa483dbc89f4ec41ee28c32f",
   "tool_names": [
     "activate_side_task",
@@ -166,14 +166,14 @@
     "KERNE-VÆRKTØJER_(grupperet_—_de_mest_brugte)._Du",
     "⏰═══════════════════════════════════⏰"
   ],
-  "system_chars_masked": 28635,
+  "system_chars_masked": 29930,
   "code_path_source": {
     "branch:core.tools.tool_scoping.allowed_tool_names": "9bcb664526a5bdfc547d5775edd2504aa29b34c45d984832245cc14b999f9d8f",
     "branch:core.services.prompt_sections.chat_mode._visible_mode_orientation_instruction": "6aec49f9195ec59ae1500b5ab784c24ca9a9fe5b5ffe3fa67b9f5fb3227e8622",
     "branch:core.services.prompt_sections.chat_mode._scope_stable_blocks": "4223a2e81f2d41f1480cb9963a8e39c8ada0e736d1277c701a1fe50462fb81b9",
     "branch:core.services.prompt_sections.visible_capability_truth._visible_capability_truth_instruction": "176f912d53e8afff24608c2cdae38a448e0449325f6501bb8a981c7c6f571be8",
     "branch:core.services.prompt_sections.visible_capability_truth._visible_capability_id_summary": "2d24b09d9e217143c6b2e7a3dd46c1b57301cb3eb4461ed27d4eccc5126a76b1",
-    "module:core.services.prompt_sections.code_mode": "025343cfa5c9703a4c577f319acd3ac95d3fce38c9b61eea71552b37e74a8d17",
+    "module:core.services.prompt_sections.code_mode": "f9b87f51719b6b1a16ced513ffe4fef640cb2eec790b54b8b92b2388aa49d381",
     "module:core.services.prompt_sections.agent_orchestration": "47a5595946938eda43352701e999c84ab33fcfa4965771bfd0eee11ef5486e8f",
     "module:core.tools.genstart_vagt": "47a581e7a41bcd7c602cb31841e9d9877922d49e10b722057e2153165ed39503",
     "toolset:CODE_MODE_TOOLS_BASE": "d92f970501ff41386b52cecd95c49b24999d9acfd48af2f5935645eee3093896",

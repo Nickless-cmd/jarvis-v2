@@ -92,17 +92,67 @@ def test_code_regel_14_har_intet_loft_og_peger_paa_bash_kaeden(compact):
     Analysen viste at den hyppigste enkelt-runde-kæde er bash→bash (2.285 af ~23.500 kald)."""
     r = _regel14(_orientering("code", compact=compact))
     assert "3-8" not in r and "op til 12" not in r
-    assert "INGEN øvre grænse" in r
+    assert "INGEN øvre grænse" not in r            # 7/12 wording promised what the executor refuses (call 6+)
     assert "bash→bash" in r
 
 
 def test_chat_reglen_har_intet_loft():
     t = _orientering("chat")
     afsnit = t[t.index("Flere kald i samme runde"):].split("\n")[0]
-    assert "ingen øvre grænse" in afsnit
+    assert "ingen øvre grænse" not in afsnit.lower()
 
 
 def test_chat_kompakt_form_har_ogsaa_intet_loft():
     t = _orientering("chat", compact=True)
     afsnit = t[t.index("Flere værktøjer til ét svar"):].split("\n")[0]
-    assert "Ingen øvre grænse" in afsnit
+    assert "ingen øvre grænse" not in afsnit.lower()
+
+
+# ── the limit is DERIVED from the executor's configuration, never copied into a prompt ──────────────────
+
+def _limit() -> int:
+    from core.services import visible_runs
+    return visible_runs._MAX_CAPABILITIES_PER_TURN
+
+
+@pytest.mark.parametrize("scope, compact", [("code", False), ("code", True), ("chat", False), ("chat", True)])
+def test_prompt_states_the_executors_real_limit(scope, compact):
+    n = _limit()
+    t = _orientering(scope, compact=compact)
+    assert f"{n}" in (_regel14(t) if scope == "code" else t[t.index("samme runde"):].split("\n")[0])
+    assert f"kald nr. {n + 1} og frem" in t or f"Højst {n} kald pr. runde" in t
+
+
+@pytest.mark.parametrize("scope, compact", [("code", False), ("chat", False), ("chat", True)])
+def test_changing_the_configured_limit_changes_the_prompt(monkeypatch, scope, compact):
+    from core.services import visible_runs
+    monkeypatch.setattr(visible_runs, "_MAX_CAPABILITIES_PER_TURN", 9)
+    t = _orientering(scope, compact=compact)
+    assert "kald nr. 10 og frem" in t or "Højst 9 kald pr. runde" in t
+    assert "kald nr. 6 og frem" not in t and "Højst 5 kald" not in t
+
+
+def test_unreadable_limit_never_invents_a_number(monkeypatch):
+    from core.services import execution_limits
+    monkeypatch.setattr(execution_limits, "max_calls_per_round", lambda: None)
+    t = _orientering("code")
+    assert "øvre grænse for antal kald" in _regel14(t)
+    assert "højst" not in _regel14(t).lower().split("sekventér")[0].split("kortlægning")[1]
+
+
+def test_no_prompt_source_hardcodes_the_limit():
+    """The constant lives in the executor; prompt sources may not carry a copy of the number."""
+    import pathlib, re
+    root = pathlib.Path(__file__).resolve().parents[1] / "core" / "services" / "prompt_sections"
+    for f in ("code_mode.py", "chat_mode.py"):
+        src = (root / f).read_text(encoding="utf-8")
+        assert not re.search(r"højst\s+\d+\s+kald", src, re.IGNORECASE), f
+
+
+def test_nexus_rule_does_not_fire_on_pure_lookup_turns():
+    """S3-lite (7/12): 'Kald nexus_post ved turens start' made the model post in 10 of 15 read-only runs."""
+    t = _orientering("code")
+    r17 = t[t.index("**17."):]
+    assert "ved turens start" not in r17.split("**18.")[0]
+    assert "læse- eller opslagsspørgsmål" in r17 and "svar direkte" in r17
+    assert "når runtime melder ny post" in r17          # the owner's intent (6/12) is kept

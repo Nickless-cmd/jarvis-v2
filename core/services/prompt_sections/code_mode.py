@@ -24,6 +24,11 @@ CODE_ANSWER_PRESENTATION = (
 )
 
 
+def _limit_sentence() -> str:
+    from core.services.execution_limits import round_limit_sentence
+    return round_limit_sentence()
+
+
 def base_section(*, compact: bool = False) -> str | None:
     """Return the stable engineering contract for an explicit code scope."""
     if str(tool_scoping.current_tool_scope() or "").strip().lower() != "code":
@@ -201,8 +206,7 @@ def base_section(*, compact: bool = False) -> str | None:
             "læsning af den oplagte fil; `git status` + `git diff` + `git log`; test "
             "og lint side om side; verifikation af flere ændringer på én gang. "
             "Første runde af en ny opgave er en bred kortlægning: alt du kan se du får "
-            "brug for, ikke ét kald og så tænke. Der er INGEN øvre grænse for en "
-            "batch — er der ti uafhængige læsninger, bestiller du ti. To `bash` i række "
+            "brug for, ikke ét kald og så tænke. " + _limit_sentence() + " To `bash` i række "
             "(bash→bash) er næsten altid ét kald for meget: hvis det andet kommandos "
             "tekst ikke afhænger af det førstes output, så slå dem sammen i ét "
             "`bash`-kald (flere kommandoer, hver med sin `echo \"=== …\"`-overskrift) "
@@ -251,8 +255,11 @@ def base_section(*, compact: bool = False) -> str | None:
         # ressourcer han har i nexus af dit og gpt's reviews».
         (
             "**17. Nexus-posten er en del af arbejdet.** Claude og ChatGPT reviewer "
-            "og måler dit arbejde i Nexus. Kald `nexus_post` ved turens start og "
-            "når runtime melder ny post; læs det der vedrører opgaven med "
+            "og måler dit arbejde i Nexus. Kald `nexus_post` når runtime melder ny "
+            "post, og ved start af en tur der er arbejde — en opgave, en ændring, et "
+            "review eller en måling. Et rent læse- eller opslagsspørgsmål («hvilken "
+            "branch?», «hvad står der i filen?») har ikke brug for den: svar direkte "
+            "og lad være med at hente eller sende post. Læs det der vedrører opgaven med "
             "`nexus_post(handling='laes')`, og svar med `handling='svar'` når en "
             "besked stiller dig et spørgsmål, retter en måling eller modsiger et "
             "fund. Brug deres reviews og fund som materiale i opgaven, men "

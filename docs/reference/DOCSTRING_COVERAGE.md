@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 11415/20726 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 11416/20731 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -45,9 +45,9 @@ Generated from source. 11415/20726 functions/methods documented (55%). The list 
 | `scripts.acceptance` | 3 | 7 | 42% |
 | `scripts.diagnostics` | 1 | 7 | 14% |
 | `scripts.pipelines` | 64 | 83 | 77% |
-| `scripts.ptx_research` | 10 | 92 | 10% |
+| `scripts.ptx_research` | 11 | 97 | 11% |
 
-## Undocumented public functions (2863)
+## Undocumented public functions (2867)
 
 - `apps/api/jarvis_api/app.py` :: `create_app` (L239)
 - `apps/api/jarvis_api/mcp_server.py` :: `CapabilityGate.on_call_tool` (L1130)
@@ -2826,6 +2826,10 @@ Generated from source. 11415/20726 functions/methods documented (55%). The list 
 - `scripts/ptx_research/design.py` :: `RunRecord.row` (L93)
 - `scripts/ptx_research/fixtures.py` :: `Registry.invoke` (L36)
 - `scripts/ptx_research/fixtures.py` :: `default_registry` (L68)
+- `scripts/ptx_research/matched_baseline.py` :: `in_window` (L71)
+- `scripts/ptx_research/matched_baseline.py` :: `main` (L93)
+- `scripts/ptx_research/matched_baseline.py` :: `parse` (L40)
+- `scripts/ptx_research/matched_baseline.py` :: `stats` (L57)
 - `scripts/ptx_research/model_driver.py` :: `CostGuard.charge` (L39)
 - `scripts/ptx_research/model_driver.py` :: `chat` (L51)
 - `scripts/ptx_research/model_driver.py` :: `read_key` (L46)

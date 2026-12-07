@@ -71,6 +71,17 @@ _Deterministic fake tools with side-effect classes, latency, size and failure in
 | method | `Registry._rows` | `(tool, args)` | — | [src](../../../scripts/ptx_research/fixtures.py#L63) |
 | function | `default_registry` | `(**overrides)` | — | [src](../../../scripts/ptx_research/fixtures.py#L68) |
 
+## `scripts/ptx_research/matched_baseline.py`
+_Matched baseline for tool calls ORDERED per round (before the executor's cap), by deploy era — stdlib only._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `parse` | `(lines)` | — | [src](../../../scripts/ptx_research/matched_baseline.py#L40) |
+| function | `stats` | `(rows)` | — | [src](../../../scripts/ptx_research/matched_baseline.py#L57) |
+| function | `in_window` | `(rows, start, end, lane=…)` | — | [src](../../../scripts/ptx_research/matched_baseline.py#L71) |
+| function | `era_vs_baseline` | `(rows, start, end, lane, days=…, min_n=…)` | Era window vs the same clock window on each of the `days` preceding days. | [src](../../../scripts/ptx_research/matched_baseline.py#L75) |
+| function | `main` | `()` | — | [src](../../../scripts/ptx_research/matched_baseline.py#L93) |
+
 ## `scripts/ptx_research/model_driver.py`
 _Real-model driver (DeepSeek chat completions, the production route) + episode loop + cost guard._
 

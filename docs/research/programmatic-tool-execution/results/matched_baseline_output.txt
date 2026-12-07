@@ -1,0 +1,37 @@
+journal rows: 18470  span: 2026-11-28 19:59Z .. 2026-12-07 19:59Z
+  T1 2026-12-07T16:35:55Z  9a421453b rule 14 rewritten: all calls you can already write, 3-8 (up to 12)
+  T2 2026-12-07T16:52:11Z  629bf25d4 'no upper limit' + bash->bash merge advice
+  T3 2026-12-07T16:59:33Z  9f22f8eeb compact chat rule gets the same 'no upper limit'
+  T4 2026-12-07T19:39:29Z  a01f539bb limit derived from the executor; rule 17 no longer fires on pure lookups
+  T5 2026-12-07T19:52:06Z  c88d44a12 nameless call gets a terminal result
+  T6 2026-12-07T19:19:56Z  5f52a31ad (Jarvis) word cap removed from the prompt; c40a92058 batch-truncation instrumentation
+
+== E1 prompt-batching era (T1-T4): 'no upper limit' wording live   [12-07 16:35Z .. 12-07 19:39Z]
+  all        n=  517 runs= 45 base_days=6  mean=1.542 (base 1.392..1.483 OUTSIDE)  ge2=0.445 (base 0.336..0.427 OUTSIDE)  ge4=0.015 (base 0.007..0.023)  gt5=0.0 (base 0.0..0.0026)  | per-run mean=1.538
+  visible    n=  517 runs= 45 base_days=6  mean=1.542 (base 1.376..1.453 OUTSIDE)  ge2=0.445 (base 0.336..0.397 OUTSIDE)  ge4=0.015 (base 0.002..0.021)  gt5=0.0 (base 0.0..0.0026)  | per-run mean=1.538
+  autonomous no rounds
+
+== E2 derived-limit + soft rule 17 era (T4-now)   [12-07 19:39Z .. 12-07 19:59Z]
+  all        n=   93 runs=  4 base_days=5  mean=1.398 (base 1.284..1.583)  ge2=0.301 (base 0.242..0.511)  ge4=0.022 (base 0.0..0.021 OUTSIDE)  gt5=0.0 (base 0.0..0.0208)  | per-run mean=1.57
+  visible    n=   93 runs=  4 base_days=5  mean=1.398 (base 1.284..1.583)  ge2=0.301 (base 0.242..0.511)  ge4=0.022 (base 0.0..0.021 OUTSIDE)  gt5=0.0 (base 0.0..0.0208)  | per-run mean=1.57
+  autonomous no rounds
+
+== E1a T1-T2 (rule 14 only)   [12-07 16:35Z .. 12-07 16:52Z]
+  all        n=   27 runs=  2 base_days=6  mean=1.185 (base 1.263..1.865 OUTSIDE)  ge2=0.185 (base 0.25..0.73 OUTSIDE)  ge4=0.0 (base 0.0..0.027)  gt5=0.0 (base 0.0..0.0)  | per-run mean=1.096
+  visible    n=   27 runs=  2 base_days=6  mean=1.185 (base 1.235..1.865 OUTSIDE)  ge2=0.185 (base 0.221..0.73 OUTSIDE)  ge4=0.0 (base 0.0..0.027)  gt5=0.0 (base 0.0..0.0)  | per-run mean=1.096
+  autonomous no rounds
+
+== E1b T2-T3 (+no limit +bash chain)   [12-07 16:52Z .. 12-07 16:59Z]
+  all        n=   26 runs=  2 base_days=2  mean=1.692 (base 1..1.806)  ge2=0.423 (base 0.0..0.516)  ge4=0.115 (base 0.0..0.065 OUTSIDE)  gt5=0.0 (base 0.0..0.0323)  | per-run mean=1.409
+  visible    n=   26 runs=  2 base_days=2  mean=1.692 (base 1..1.806)  ge2=0.423 (base 0.0..0.516)  ge4=0.115 (base 0.0..0.065 OUTSIDE)  gt5=0.0 (base 0.0..0.0323)  | per-run mean=1.409
+  autonomous no rounds
+
+== E1c T3-T6 (+compact chat; word cap still in the prompt)   [12-07 16:59Z .. 12-07 19:19Z]
+  all        n=  420 runs= 37 base_days=6  mean=1.548 (base 1.397..1.513 OUTSIDE)  ge2=0.452 (base 0.3..0.438 OUTSIDE)  ge4=0.012 (base 0.005..0.024)  gt5=0.0 (base 0.0..0.0034)  | per-run mean=1.559
+  visible    n=  420 runs= 37 base_days=6  mean=1.548 (base 1.384..1.516 OUTSIDE)  ge2=0.452 (base 0.3..0.447 OUTSIDE)  ge4=0.012 (base 0.002..0.024)  gt5=0.0 (base 0.0..0.0034)  | per-run mean=1.559
+  autonomous no rounds
+
+== E1d T6-T4 (word cap REMOVED by Jarvis' 5f52a31ad; my 'no limit' wording still live)   [12-07 19:19Z .. 12-07 19:39Z]
+  all        n=   44 runs=  4 base_days=5  mean=1.614 (base 1.296..1.953)  ge2=0.545 (base 0.265..0.698)  ge4=0.0 (base 0.0..0.036)  gt5=0.0 (base 0.0..0.0)  | per-run mean=1.628
+  visible    n=   44 runs=  4 base_days=5  mean=1.614 (base 1.296..1.953)  ge2=0.545 (base 0.265..0.698)  ge4=0.0 (base 0.0..0.036)  gt5=0.0 (base 0.0..0.0)  | per-run mean=1.628
+  autonomous no rounds

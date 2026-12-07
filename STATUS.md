@@ -1,3 +1,8 @@
+## 2026-12-07 — Research PTX phase 2e: matched baseline done; effect of the batching wording on calls/round NOT established
+
+- **Measured:** +0.1 ordered calls/round and +5–8 points of 2+-call rounds in the batching-wording era, marginally outside six comparable afternoons; 0 of 517 rounds ordered > 5. **Not attributable** (word cap removed by Jarvis the same afternoon, 13 restarts, P0 changes).
+- **To decide it:** re-run in 2–3 days with ≥ 1,000 post-change rounds and `tool.batch_truncated`; no model spend. The research branch is on origin as `research/programmatic-tool-execution`.
+
 ## 2026-12-07 — Research PTX phase 2d done; open items listed in the report §5
 
 - **Done:** tool_addition cache probe (conclusive in v2), reasoning-continuity acceptance test, nameless-call pairing defect confirmed + fixed on a separate branch (not pushed), DSH dependency licences. Research spend ≈ $3.2 of the $5 hard stop.

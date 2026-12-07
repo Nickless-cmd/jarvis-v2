@@ -67,6 +67,21 @@ def ensure_visible_tables(conn: sqlite3.Connection) -> None:
         # Tom = ingen stage faerdig (raekker foer denne kolonne: ukendt, og de
         # behandles som "claimed, intet gjort" — se `post_run_stage_done`).
         ("post_run_stages_done", "TEXT NOT NULL DEFAULT ''"),
+        # Session-konteksten paa raekken (7/12-2026). Genoptagelses-kaeden
+        # abandonnerede cognitive-stagen, fordi raekken ikke bar session-id'et:
+        # `_update_cognitive_systems_async` afgoer ud fra session-id om
+        # koerslen er autonom (`auto-`-praefiks), og uden konteksten kunne et
+        # autonomt run blive behandlet som en samtale — den fejl der blev
+        # rettet 1/10-2026. Kolonnen findes nu, saa genoptagelsen kan kalde
+        # samme sti som den normale afslutning.
+        ("session_id", "TEXT NOT NULL DEFAULT ''"),
+        # Brugerbeskedens preview paa raekken (7/12-2026). Cognitive-systemerne
+        # (taste, personality, shared_language, consent) laeser brugerbeskeden,
+        # og ved normal afslutning kommer den fra controllerens hukommelse —
+        # som ikke findes i en sweep efter en genstart. Uden den ville en
+        # genoptagelse registrere TOM brugeradfaerd som om den var maalt.
+        # `text_preview` kan ikke genbruges: den overskrives med work-previewet.
+        ("user_message_preview", "TEXT NOT NULL DEFAULT ''"),
     ):
         if not any(row[1] == _kol for row in conn.execute("PRAGMA table_info(visible_runs)")):
             conn.execute(f"ALTER TABLE visible_runs ADD COLUMN {_kol} {_def}")
@@ -966,13 +981,25 @@ def abandon_post_run_stage(run_id: str, stage: str, reason: str) -> bool:
     from datetime import UTC, datetime
     try:
         with connect() as conn:
+            # Rettet 7/12-2026 (defekt 3): en UPDATE ramte nul rækker når stagen
+            # aldrig var claimed — fx et run der døde mellem to stages. Så blev
+            # opgivelsen usynlig i `exhausted_post_run_stages`, selv om
+            # docstringen lover det modsatte. Genoptagelses-grenen kalder nu
+            # abandon uden et forudgående claim, så rækken skal kunne oprettes
+            # her. Er stagen allerede færdig, rammer WHERE'et ikke, og svaret
+            # er False — samme kontrakt som før.
             cur = conn.execute(
                 """
-                UPDATE visible_post_run_stages
-                   SET attempts = ?, lease_expires_at = '', updated_at = ?
-                 WHERE run_id = ? AND stage = ? AND COALESCE(done_at, '') = ''
+                INSERT INTO visible_post_run_stages
+                    (run_id, stage, owner, attempts, lease_expires_at, updated_at)
+                VALUES (?, ?, '', ?, '', ?)
+                ON CONFLICT(run_id, stage) DO UPDATE SET
+                    attempts = excluded.attempts,
+                    lease_expires_at = '',
+                    updated_at = excluded.updated_at
+                WHERE COALESCE(visible_post_run_stages.done_at, '') = ''
                 """,
-                (STAGE_ATTEMPTS_MAX, datetime.now(UTC).isoformat(), rid, st),
+                (rid, st, STAGE_ATTEMPTS_MAX, datetime.now(UTC).isoformat()),
             )
             conn.commit()
             if cur.rowcount:

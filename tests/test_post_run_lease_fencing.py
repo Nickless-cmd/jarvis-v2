@@ -448,3 +448,67 @@ def test_tom_provider_er_ukendt_ikke_lokal():
     ud = split_cloud_local([{"provider": "", "model": "", "cost_usd": 0.0}])
     assert ud["unknown"]["rows"] == 1
     assert ud["local"]["rows"] == 0
+
+
+# ── H3 + defekt 3: genoptagelse af cognitive kræver session-konteksten ──────
+
+
+def test_cognitive_genoptages_naar_raekken_baerer_session_id(db):
+    """Defekt 3 (7/12-2026): uden session-id paa raekken blev cognitive
+    ABANDONNERET, saa genoptagelsen var handlingsloes for netop den stage der
+    holder mest arbejde. Nu skal den dispatches — og autonomi afgoeres ud fra
+    session-id'et, ikke gaettes.
+    """
+    from core.services import visible_runs as vr
+    from core.services import visible_runs_outcomes as vro
+
+    with db_core.connect() as c:
+        c.execute(
+            "INSERT INTO visible_runs (run_id, lane, provider, model, status, "
+            "started_at, finished_at, session_id, user_message_preview, text_preview) "
+            "VALUES ('r-session','visible','p','m','completed',"
+            "'2026-12-07T00:00:00Z','2026-12-07T00:01:00Z','auto-dream-20261207',"
+            "'bruger-besked','svar-tekst')"
+        )
+        c.commit()
+    # Isolér testen til cognitive-grenen: private_layers maa ikke vaere den
+    # stage der fejler, ellers maaler testen ikke det den paastaar.
+    tok_pl = claim_post_run_stage("r-session", "private_layers", "test")
+    assert mark_post_run_stage_fenced("r-session", "private_layers", tok_pl) is True
+
+    modtaget: dict = {}
+
+    def falsk_kognitiv(**kwargs):
+        modtaget.update(kwargs)
+        kwargs["completion"](True)
+
+    oprindelig = vr._update_cognitive_systems_async
+    setattr(vr, "_update_cognitive_systems_async", falsk_kognitiv)
+    try:
+        ud = vro.resume_post_run_chain("r-session")
+    finally:
+        setattr(vr, "_update_cognitive_systems_async", oprindelig)
+
+    assert ud["status"] == "ok", ud
+    assert "cognitive:dispatched" in ud["stages"], ud
+    assert "cognitive:abandoned" not in ud["stages"], ud
+    assert modtaget.get("session_id") == "auto-dream-20261207"
+    assert modtaget.get("user_message") == "", (
+        "et autonomt run maa ikke faa brugerbeskeden med — det var fejlen fra 1/10-2026")
+    assert "cognitive" in fenced_stages_done("r-session")
+
+
+def test_cognitive_abandonneres_naar_raekken_mangler_session_id(db):
+    """Raekker skrevet FOER 7/12-2026 baerer ikke session-id'et. Vi maa ikke
+    gaette autonomi — stagen abandonneres og bliver synlig i stedet for at
+    koere med tomme data."""
+    from core.services import visible_runs_outcomes as vro
+
+    tok_pl = claim_post_run_stage("r1", "private_layers", "test")
+    assert mark_post_run_stage_fenced("r1", "private_layers", tok_pl) is True
+
+    ud = vro.resume_post_run_chain("r1")
+
+    assert ud["status"] == "ok", ud
+    assert "cognitive:abandoned" in ud["stages"], ud
+    assert [r["stage"] for r in exhausted_post_run_stages()] == ["cognitive"]

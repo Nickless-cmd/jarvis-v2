@@ -10859,7 +10859,7 @@
         ]
       },
       "created_at_formats": [
-        "iso_utc_offset"
+        "unobserved"
       ]
     },
     "cheap_lane_admission_state": {
@@ -52232,7 +52232,7 @@
       ]
     },
     "visible_runs": {
-      "digest": "9b:dc:79:f4:b1:68:24:fd:49:cc:63:8d:29:23:ef:31:5c:0a:3b:b9:80:a0:96:d9:96:f5:c5:f6:bc:38:e0:19",
+      "digest": "94:c8:3d:0d:56:ed:c4:0b:62:38:8e:5d:bf:03:09:60:ab:ee:a1:d7:9e:fd:2a:19:fa:1f:70:9f:de:89:2c:4b",
       "schema": {
         "columns": [
           {
@@ -52364,6 +52364,14 @@
             "hidden": 0
           },
           {
+            "name": "session_id",
+            "type": "TEXT",
+            "nullable": false,
+            "default": "''",
+            "pk": 0,
+            "hidden": 0
+          },
+          {
             "name": "started_at",
             "type": "TEXT",
             "nullable": true,
@@ -52397,6 +52405,14 @@
           },
           {
             "name": "user_id",
+            "type": "TEXT",
+            "nullable": false,
+            "default": "''",
+            "pk": 0,
+            "hidden": 0
+          },
+          {
+            "name": "user_message_preview",
             "type": "TEXT",
             "nullable": false,
             "default": "''",

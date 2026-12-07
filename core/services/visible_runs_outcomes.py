@@ -887,14 +887,16 @@ def resume_post_run_chain(run_id: str) -> dict[str, object]:
 
     ## Hvorfor `private_layers` kan genoptages og `cognitive` ikke altid
 
-    ``visible_runs`` bærer **ingen** ``session_id``-kolonne (målt: 22 kolonner,
-    ingen session). ``_update_cognitive_systems_async`` bruger session-id'et til
-    at afgøre om kørslen er autonom (``auto-``-prefix). Uden det ville et
-    autonomt run blive behandlet som en samtale, og daemonens eget prompt ville
-    blive registreret som brugeradfærd — den fejl der blev rettet 1/10-2026.
+    ``visible_runs`` bar indtil 7/12-2026 **ingen** ``session_id``-kolonne.
+    ``_update_cognitive_systems_async`` bruger session-id'et til at afgøre om
+    kørslen er autonom (``auto-``-prefix). Uden det ville et autonomt run blive
+    behandlet som en samtale, og daemonens eget prompt ville blive registreret
+    som brugeradfærd — den fejl der blev rettet 1/10-2026.
 
-    Derfor: kan session-konteksten ikke rekonstrueres, **abandonneres** stagen
-    i stedet for at blive kørt med tomme data. Den bliver dermed synlig i
+    Kolonnen findes nu, sammen med brugerbeskedens preview, så genoptagelsen
+    kan kalde samme sti som den normale afslutning. Rækker skrevet **før**
+    ændringen bærer den ikke; for dem **abandonneres** stagen i stedet for at
+    blive kørt med tomme data. Den bliver dermed synlig i
     ``exhausted_post_run_stages`` frem for at lyve om at være færdig.
     """
     rid = str(run_id or "").strip()
@@ -912,7 +914,8 @@ def resume_post_run_chain(run_id: str) -> dict[str, object]:
         with _connect() as conn:
             row = conn.execute(
                 "SELECT run_id, status, started_at, finished_at, capability_id, "
-                "user_id, model FROM visible_runs WHERE run_id = ?", (rid,)
+                "user_id, model, session_id, user_message_preview, text_preview "
+                "FROM visible_runs WHERE run_id = ?", (rid,)
             ).fetchone()
     except Exception as exc:  # returneres som status til kalderen, ikke slugt
         return {"status": "error", "reason": f"kunne ikke læse run: {exc}"}
@@ -944,12 +947,54 @@ def resume_post_run_chain(run_id: str) -> dict[str, object]:
             return {"status": "error", "reason": f"private_layers: {exc}"}
 
     if "cognitive" not in faerdige:
-        # Session-konteksten findes ikke på rækken — se docstringen.
-        abandon_post_run_stage(
-            rid, "cognitive",
-            "session_id findes ikke paa visible_runs; kan ikke genoptages uden "
-            "at behandle et autonomt run som en samtale")
-        gjort.append("cognitive:abandoned")
+        sid = str(row[7] or "")
+        if not sid:
+            # Rækker skrevet før 7/12-2026 bærer ikke session-id'et. Uden det
+            # kan autonomi ikke afgøres, og et autonomt run behandlet som en
+            # samtale registrerer daemonens eget prompt som brugeradfærd
+            # (fejlen fra 1/10-2026). Vi abandonnerer i stedet for at gætte —
+            # stagen bliver dermed synlig i `exhausted_post_run_stages`.
+            abandon_post_run_stage(
+                rid, "cognitive",
+                "session_id findes ikke paa raekken (skrevet foer 7/12-2026); "
+                "kan ikke afgoere om runnet er autonomt")
+            gjort.append("cognitive:abandoned")
+        else:
+            tok = claim_post_run_stage(rid, "cognitive", owner)
+            if not tok:
+                return {"status": "contended", "reason": "en anden proces ejer stagen"}
+            try:
+                from core.services.visible_preview_crypto import reveal_preview
+                # Samme kontrakt som den normale afslutning: claim, dispatch,
+                # og lad workeren stemple via `completion`. Proces-vagten
+                # frigives først her — efter claimet ejer vi stagen, så der er
+                # intet løbende arbejde at beskytte, og en tidligere fejlet
+                # worker må ikke blokere genoptagelsen for evigt.
+                _vr._forget_cognitive_seen(rid)
+                autonom = sid.startswith("auto-")
+                bruger = reveal_preview(row[8], str(row[5] or "")) or ""
+                svar = reveal_preview(row[9], str(row[5] or "")) or ""
+
+                def _done(ok: bool = False, _tok: int = tok) -> None:
+                    if ok:
+                        mark_post_run_stage_fenced(rid, "cognitive", _tok)
+                    else:
+                        release_post_run_stage(rid, "cognitive", _tok)
+
+                _vr._update_cognitive_systems_async(
+                    run_id=rid,
+                    session_id=sid,
+                    model=str(row[6] or ""),
+                    user_message="" if autonom else bruger,
+                    assistant_response=svar,
+                    outcome_status=str(row[1] or "completed"),
+                    user_id=str(row[5] or ""),
+                    completion=_done,
+                )
+                gjort.append("cognitive:dispatched")
+            except Exception as exc:
+                release_post_run_stage(rid, "cognitive", tok)
+                return {"status": "error", "reason": f"cognitive: {exc}"}
 
     return {"status": "ok", "stages": gjort}
 
@@ -1115,9 +1160,9 @@ def persist_visible_run_start(run: "_vr.VisibleRun") -> None:
                     run_id, lane, provider, model, status,
                     started_at, finished_at, text_preview, error, capability_id,
                     profile_name, profile_hash, profile_schema_version, user_id,
-                    tool_scope
+                    tool_scope, session_id, user_message_preview
                 )
-                VALUES (?, ?, ?, ?, 'running', ?, '', ?, NULL, NULL, ?, ?, ?, ?, ?)
+                VALUES (?, ?, ?, ?, 'running', ?, '', ?, NULL, NULL, ?, ?, ?, ?, ?, ?, ?)
                 ON CONFLICT(run_id) DO NOTHING
                 """,
                 (
@@ -1130,6 +1175,8 @@ def persist_visible_run_start(run: "_vr.VisibleRun") -> None:
                     profil_navn, profil_hash, profil_version,
                     str(getattr(run, "user_id", "") or ""),
                     str(getattr(run, "tool_scope", "") or ""),
+                    str(getattr(run, "session_id", "") or ""),
+                    protect_preview(_preview_text(getattr(run, "user_message", "") or ""), member),
                 ),
             )
     except Exception:
@@ -1330,7 +1377,7 @@ def _persist_visible_run_outcome(
     text_preview = preview_til_skrivning(text_preview, lambda t: t)
     work_preview = text_preview or bounded_error
     member = member_for_run(run)
-    stored_user_preview = protect_preview(user_message_preview, member)
+    stored_user_preview = protect_preview(user_message_preview, member) or ""
     stored_work_preview = protect_preview(work_preview, member)
     stored_text_preview = protect_preview(text_preview, member)
     stored_error = protect_preview(bounded_error, member)
@@ -1342,9 +1389,9 @@ def _persist_visible_run_outcome(
             INSERT INTO visible_runs (
                 run_id, lane, provider, model, status,
                 started_at, finished_at, text_preview, error, capability_id, user_id,
-                tool_scope
+                tool_scope, session_id, user_message_preview
             )
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             ON CONFLICT(run_id) DO UPDATE SET
                 lane=excluded.lane,
                 provider=excluded.provider,
@@ -1356,7 +1403,9 @@ def _persist_visible_run_outcome(
                 error=excluded.error,
                 capability_id=excluded.capability_id,
                 user_id=excluded.user_id,
-                tool_scope=excluded.tool_scope
+                tool_scope=excluded.tool_scope,
+                session_id=excluded.session_id,
+                user_message_preview=excluded.user_message_preview
             """,
             (
                 run.run_id,
@@ -1371,6 +1420,8 @@ def _persist_visible_run_outcome(
                 capability_id,
                 str(getattr(run, "user_id", "") or ""),
                 str(getattr(run, "tool_scope", "") or ""),
+                str(getattr(run, "session_id", "") or ""),
+                stored_user_preview,
             ),
         )
         conn.execute(

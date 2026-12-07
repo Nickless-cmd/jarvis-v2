@@ -7577,6 +7577,23 @@ _COGNITIVE_SEEN_MAX = 4096
 _COGNITIVE_LOCK = threading.Lock()
 
 
+def _forget_cognitive_seen(run_id: str) -> None:
+    """Frigiv proces-vagten for et run hvis cognitive-arbejdet ikke blev gjort.
+
+    ``_COGNITIVE_SEEN`` betyder «startet i denne proces», og posten lever
+    indtil den evictes. En worker der FEJLEDE efterlod derfor sin post, og en
+    genoptagelse i samme proces blev permanent blokeret af vagten — præcis den
+    tilstand «frigiv leasen» skulle undgå. Kaldes kun efter et vellykket
+    stage-claim: dér ejer vi stagen, så der er intet løbende arbejde at
+    beskytte. Rettet 7/12-2026 sammen med session-kolonnen (defekt 3).
+    """
+    rid = str(run_id or "")
+    if not rid:
+        return
+    with _COGNITIVE_LOCK:
+        _COGNITIVE_SEEN.pop(rid, None)
+
+
 def _update_cognitive_systems_async(
     *,
     run_id: str,

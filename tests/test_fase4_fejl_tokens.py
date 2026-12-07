@@ -431,3 +431,98 @@ def test_brokerens_kald_logger_USAGE_PERSIST(isolated_runtime, monkeypatch, capl
     assert linjer, "brokerens modelkald skrev ingen USAGE-PERSIST — vejen kan ikke isoleres i drift"
     assert "run-broker-log" in linjer[0] and "700/30" in linjer[0], (
         f"USAGE-PERSIST baerer ikke run_id og tallene: {linjer[0]!r}")
+
+
+# ── 4. DEN TIDLIGE GREN: legacy-stien uden vaerktoejer ────────────────────────
+#
+# Maalt i drift 7/12-2026: et run startet AF TJENESTEN
+# (``agent-schedprobe-5a88fbd8``, completed, 400 tokens, POST /mc/runtime/agents/{id}/execute)
+# skrev NUL ``USAGE-PERSIST`` i journalen. Aarsagen var ikke log-niveauet: i
+# ``_run_agent_tool_loop`` returnerer en tom ``tools_payload`` gennem facaden FOER
+# ``_InProcessLoopIO`` bygges — saa akkumulatoren fandtes ikke, og forbruget landede
+# foerst i ``update_agent_run`` ved afslutning. Et run der doede midt i var derfor
+# usynligt for budgettet, praecis naar det havde brugt af det.
+#
+# Det var samtidig forklaringen paa to tidligere rettelser uden effekt: de ramte
+# in-process-loekken og brokeren — to veje denne agenttype slet ikke gaar.
+
+def test_den_tidlige_gren_persisterer_sit_forbrug(isolated_runtime, monkeypatch):
+    import core.runtime.db_agent_runtime as db
+    import core.services.agent_runtime as facade
+    from core.services import agent_runtime_base as b
+
+    aid = _agent(db, aid="a-tidlig")
+    db.create_agent_run(run_id="run-tidlig", agent_id=aid, status="running")
+
+    monkeypatch.setattr(b, "_build_agent_tools_payload", lambda allowed: [])
+    monkeypatch.setattr(facade, "execute_with_role_or_fallback", lambda **kw: {
+        "text": "blaa", "input_tokens": 410, "output_tokens": 12,
+        "cost_usd": 0.0, "tool_calls": []})
+
+    b._run_agent_tool_loop(
+        agent={"agent_id": aid, "provider": "p", "model": "m", "allowed_tools_json": "[]"},
+        prompt="hvilken farve har himlen?", requires_tools=False, run_id="run-tidlig")
+
+    brug = db.persisted_usage("run-tidlig")
+    assert brug["input_tokens"] == 410 and brug["output_tokens"] == 12, (
+        "den tidlige gren persisterede ikke sit forbrug — den vej tjenesten faktisk "
+        f"starter for en legacy-agent er blind for budgettet (fik {brug})")
+
+
+def test_den_tidlige_gren_logger_USAGE_PERSIST(isolated_runtime, monkeypatch, caplog):
+    import logging as _logging
+
+    import core.runtime.db_agent_runtime as db
+    import core.services.agent_runtime as facade
+    from core.services import agent_runtime_base as b
+
+    aid = _agent(db, aid="a-tidlig-log")
+    db.create_agent_run(run_id="run-tidlig-log", agent_id=aid, status="running")
+
+    monkeypatch.setattr(b, "_build_agent_tools_payload", lambda allowed: [])
+    monkeypatch.setattr(facade, "execute_with_role_or_fallback", lambda **kw: {
+        "text": "blaa", "input_tokens": 433, "output_tokens": 7,
+        "cost_usd": 0.0, "tool_calls": []})
+
+    with caplog.at_level(_logging.INFO):
+        b._run_agent_tool_loop(
+            agent={"agent_id": aid, "provider": "p", "model": "m", "allowed_tools_json": "[]"},
+            prompt="p", requires_tools=False, run_id="run-tidlig-log")
+
+    linjer = [r.getMessage() for r in caplog.records if "USAGE-PERSIST" in r.getMessage()]
+    assert linjer, ("den tidlige gren skrev ingen USAGE-PERSIST — vejen kan ikke "
+                    "isoleres i drift")
+    assert "run-tidlig-log" in linjer[0] and "433/7" in linjer[0], (
+        f"USAGE-PERSIST baerer ikke run_id og tallene: {linjer[0]!r}")
+
+
+def test_den_tidlige_gren_bogfoerer_intet_naar_facaden_kaster(isolated_runtime, monkeypatch):
+    """Samme kontrakt som i ``model()``: intet svar = intet forbrug at skrive.
+
+    Uden denne kunne en fremtidig omskrivning indsaette et estimat og faa budgettet
+    til at spaerre paa tokens der aldrig blev brugt.
+    """
+    import core.runtime.db_agent_runtime as db
+    import core.services.agent_runtime as facade
+    from core.services import agent_runtime_base as b
+
+    aid = _agent(db, aid="a-tidlig-kast")
+    db.create_agent_run(run_id="run-tidlig-kast", agent_id=aid, status="running")
+
+    monkeypatch.setattr(b, "_build_agent_tools_payload", lambda allowed: [])
+
+    def _kaster(**kw):
+        raise RuntimeError("provider svarer ikke")
+
+    monkeypatch.setattr(facade, "execute_with_role_or_fallback", _kaster)
+
+    try:
+        b._run_agent_tool_loop(
+            agent={"agent_id": aid, "provider": "p", "model": "m", "allowed_tools_json": "[]"},
+            prompt="p", requires_tools=False, run_id="run-tidlig-kast")
+    except RuntimeError:
+        pass
+
+    brug = db.persisted_usage("run-tidlig-kast")
+    assert brug["input_tokens"] == 0 and brug["output_tokens"] == 0, (
+        f"et kastende facade-kald bogfoerte forbrug — det er et gaet, ikke en maaling ({brug})")

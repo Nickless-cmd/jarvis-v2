@@ -356,11 +356,21 @@ def _run_agent_tool_loop(
     provider = str(agent.get("provider") or "")
     model = str(agent.get("model") or "")
     if not tools_payload:
-        # Nothing to expose → identical to legacy text-only path.
-        return _facade().execute_with_role_or_fallback(
+        # Legacy-stien (7/12-2026, maalt i drift): her blev ``_InProcessLoopIO`` ALDRIG bygget,
+        # saa ``_persist_usage`` fandtes ikke paa denne vej. Et run startet af tjenesten
+        # (agent-schedprobe, completed, 400 tokens) skrev nul USAGE-PERSIST — forbruget landede
+        # foerst i ``update_agent_run`` ved afslutning. Et run der doede midt i var derfor
+        # usynligt for budgettet, praecis naar det havde brugt af det. IO'en bygges nu ogsaa
+        # her, saa alle tre veje (in-process, broker, tidlig gren) skriver forbruget ens.
+        io = _InProcessLoopIO(agent=agent, run_id=run_id, resume=resume)
+        svar = _facade().execute_with_role_or_fallback(
             message=prompt, provider=provider, model=model,
             requires_tools=requires_tools, lane="agent",
         )
+        # Et kastende facade-kald har intet svar og dermed intet forbrug — samme kontrakt
+        # som i ``model()``. Derfor persisteres kun det der faktisk kom tilbage.
+        io._persist_usage(svar)
+        return svar
 
     scout = (str(agent.get("role") or "") == "researcher"
              and str(agent.get("tool_policy") or "") in {

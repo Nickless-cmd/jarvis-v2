@@ -778,6 +778,53 @@ def _now_iso() -> str:
     return datetime.now(UTC).isoformat().replace("+00:00", "Z")
 
 
+def fence_effect_guard(
+    conn: sqlite3.Connection, run_id: str, stage: str, fencing_token: int,
+) -> bool:
+    """Tag skrivelåsen og verificér fencing-tokenet — FØR effekten skrives.
+
+    Fencen ved *stemplingen* (:func:`claim_post_run_stage` /
+    :func:`mark_post_run_stage_fenced`) beviser kun hvem der må stemple stagen
+    færdig. Den siger intet om hvem der må **skrive effekten**: en ejer hvis
+    lease er udløbet og overtaget kan stadig kalde sin producent, og rækken
+    bliver skrevet. Rettet 7/12-2026 efter GPT-review.
+
+    Her tages ``BEGIN IMMEDIATE`` først, så RESERVED-låsen holdes mens tokenet
+    læses. Det er forskellen mellem en fence og en check-then-act: ingen anden
+    proces kan overtage stagen mellem kontrollen og skrivningen, fordi
+    overtagelsen selv kræver en skrivning.
+
+    Kaldes på den SAMME forbindelse som skrivningen bruger, inde i den
+    transaktion der committer effekten. Returnerer ``False`` — og kalderen må
+    ikke skrive — hvis tokenet er forældet, stagen er færdig, eller tabellen
+    ikke kan læses. Ukendt udfald vælger «skriv ikke»: en effekt uden gyldigt
+    token er netop det dobbeltarbejde fencen findes for at forhindre.
+    """
+    rid = str(run_id or "").strip()
+    st = str(stage or "").strip()
+    try:
+        tok = int(fencing_token or 0)
+    except (TypeError, ValueError):
+        tok = 0
+    if not rid or not st or tok <= 0:
+        return False
+    try:
+        if not conn.in_transaction:
+            conn.execute("BEGIN IMMEDIATE")
+        row = conn.execute(
+            "SELECT 1 FROM visible_post_run_stages "
+            " WHERE run_id = ? AND stage = ? AND fencing_token = ?"
+            "   AND COALESCE(done_at, '') = ''",
+            (rid, st, tok),
+        ).fetchone()
+        return row is not None
+    except sqlite3.Error:
+        _logging.getLogger(__name__).warning(
+            "fence_effect_guard: kunne ikke verificere %s paa %s — skriver ikke",
+            st, rid[:24], exc_info=True)
+        return False
+
+
 # === _SIGNAL_TABLES_WITH_STATUS (verbatim from db.py L33554-33590) ===
 _SIGNAL_TABLES_WITH_STATUS: list[str] = [
     "runtime_attachment_topology_signals",

@@ -7649,7 +7649,10 @@ def _update_cognitive_systems_async(
         def _producent(navn: str, start) -> None:
             """Kør ÉN producent under sin egen stage-noegle.
 
-            ``start`` er et kald der returnerer producentens traad. Noeglen
+            ``start`` tager et ``(run_id, stage, fencing_token)`` og returnerer
+            producentens traad. Tokenet gives videre helt ind i skrivningen,
+            saa en ejer hvis lease er overtaget ikke kan skrive effekten
+            (fence ved EFFEKTEN, ikke kun ved stemplingen). Noeglen
             ``cognitive:<navn>`` claim'es FOER arbejdet og stemples kun faerdig
             naar effekten er maalt — saa en genoptagelse springer praecis de
             producenter over der allerede landede, og kun den fejlendes arbejde
@@ -7660,7 +7663,7 @@ def _update_cognitive_systems_async(
             stage-bogfoering der ikke kan foeres maa ikke blokere kaeden.
             """
             if not _stage_ok:
-                _afvent(navn, start())
+                _afvent(navn, start(None))
                 return
             noegle = f"cognitive:{navn}"
             if noegle in _faerdige_producenter:
@@ -7686,7 +7689,7 @@ def _update_cognitive_systems_async(
                     "stage-noeglen %s", rid[:24], noegle)
                 return
             try:
-                traad = start()
+                traad = start((rid, noegle, tok))
             except Exception as exc:
                 _release_stage(rid, noegle, tok)
                 fejl[navn] = type(exc).__name__
@@ -7709,12 +7712,13 @@ def _update_cognitive_systems_async(
             from core.services.personality_vector import (
                 update_personality_vector_async,
             )
-            _producent("personality_vector", lambda: update_personality_vector_async(
+            _producent("personality_vector", lambda fence: update_personality_vector_async(
                 run_id=run_id,
                 session_id=session_id,
                 user_message=user_message,
                 assistant_response=assistant_response,
                 outcome_status=outcome_status,
+                fence=fence,
             ))
         except Exception as exc:
             fejl["personality_vector"] = type(exc).__name__
@@ -7730,11 +7734,12 @@ def _update_cognitive_systems_async(
                 m in msg_lower
                 for m in ("nej", "forkert", "ikke det", "det er stadig", "prøv igen")
             )
-            _producent("taste_profile", lambda: update_taste_async(
+            _producent("taste_profile", lambda fence: update_taste_async(
                 run_id=run_id,
                 user_message=user_message,
                 was_corrected=was_corrected,
                 outcome_status=outcome_status,
+                fence=fence,
             ))
         except Exception as exc:
             fejl["taste_profile"] = type(exc).__name__
@@ -7746,11 +7751,12 @@ def _update_cognitive_systems_async(
             from core.services.relationship_texture import (
                 update_relationship_async,
             )
-            _producent("relationship", lambda: update_relationship_async(
+            _producent("relationship", lambda fence: update_relationship_async(
                 run_id=run_id,
                 user_message=user_message,
                 assistant_response=assistant_response,
                 outcome_status=outcome_status,
+                fence=fence,
             ))
         except Exception as exc:
             fejl["relationship"] = type(exc).__name__
@@ -7814,12 +7820,13 @@ def _update_cognitive_systems_async(
             from core.services.experiential_memory import (
                 create_experiential_memory_async,
             )
-            _producent("experiential_memory", lambda: create_experiential_memory_async(
+            _producent("experiential_memory", lambda fence: create_experiential_memory_async(
                 run_id=run_id,
                 user_message=user_message,
                 assistant_response=assistant_response,
                 outcome_status=outcome_status,
                 user_mood=detected_mood,
+                fence=fence,
             ))
         except Exception as exc:
             fejl["experiential_memory"] = type(exc).__name__

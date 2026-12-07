@@ -464,6 +464,7 @@ def _kompakt_vektor(current: dict[str, object]) -> dict[str, object]:
 
 def update_personality_vector_from_run(
     *,
+    fence: "tuple[str, str, int] | None" = None,
     run_id: str,
     session_id: str | None = None,
     user_message: str,
@@ -537,6 +538,7 @@ def update_personality_vector_from_run(
     merged["recurring_mistakes"] = _human(merged.get("recurring_mistakes", []))
 
     result = upsert_cognitive_personality_vector(
+        fence=fence,
         confidence_by_domain=json.dumps(merged.get("confidence_by_domain", {}), ensure_ascii=False),
         communication_style=json.dumps(merged.get("communication_style", {}), ensure_ascii=False),
         learned_preferences=json.dumps(merged.get("learned_preferences", []), ensure_ascii=False),
@@ -567,6 +569,7 @@ def update_personality_vector_from_run(
 
 def update_personality_vector_async(
     *,
+    fence: "tuple[str, str, int] | None" = None,
     run_id: str,
     session_id: str | None = None,
     user_message: str,
@@ -590,6 +593,7 @@ def update_personality_vector_async(
             "user_message": user_message,
             "assistant_response": assistant_response,
             "outcome_status": outcome_status,
+            "fence": fence,
         },
         daemon=True,
     )

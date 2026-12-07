@@ -44,15 +44,21 @@ def _ensure_cognitive_experiential_memories_table(conn: sqlite3.Connection) -> N
 
 
 def insert_cognitive_experiential_memory(
-    *, memory_id: str, session_id: str = "", run_id: str = "", narrative: str = "",
+    *, fence: "tuple[str, str, int] | None" = None,
+    memory_id: str, session_id: str = "", run_id: str = "", narrative: str = "",
     user_mood: str = "neutral", jarvis_mood: str = "neutral", key_lesson: str = "",
     emotion_arc: str = "", topic: str = "", importance: float = 0.5,
     user_id: str | None = None,
-) -> dict[str, object]:
+) -> dict[str, object] | None:
     owner = _scope(user_id)
     now = _now_iso()
     with connect() as conn:
         _ensure_cognitive_experiential_memories_table(conn)
+        if fence is not None:
+            from core.runtime.db_core import fence_effect_guard
+            if not fence_effect_guard(conn, *fence):
+                conn.rollback()
+                return None
         conn.execute("""INSERT OR REPLACE INTO cognitive_experiential_memories
             (memory_id, session_id, run_id, narrative, user_mood, jarvis_mood,
              key_lesson, emotion_arc, topic, importance, decay_score,

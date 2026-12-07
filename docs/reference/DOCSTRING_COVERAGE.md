@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 11382/20611 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 11383/20612 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -27,7 +27,7 @@ Generated from source. 11382/20611 functions/methods documented (55%). The list 
 | `core.identity` | 85 | 175 | 48% |
 | `core.memory` | 55 | 142 | 38% |
 | `core.plugins` | 6 | 9 | 66% |
-| `core.runtime` | 970 | 1702 | 56% |
+| `core.runtime` | 971 | 1703 | 57% |
 | `core.services` | 7674 | 14048 | 54% |
 | `core.services.decision_triggers` | 3 | 6 | 50% |
 | `core.services.nexus_events` | 43 | 88 | 48% |
@@ -534,10 +534,10 @@ Generated from source. 11382/20611 functions/methods documented (55%). The list 
 - `core/runtime/db_embeddings.py` :: `get_embedding` (L78)
 - `core/runtime/db_emotional_memory.py` :: `delete_emotional_memory_anchor` (L234)
 - `core/runtime/db_emotional_memory.py` :: `get_emotional_memory_anchor` (L141)
-- `core/runtime/db_experiential_memory.py` :: `get_experiential_memory_candidates` (L95)
+- `core/runtime/db_experiential_memory.py` :: `get_experiential_memory_candidates` (L101)
 - `core/runtime/db_experiential_memory.py` :: `insert_cognitive_experiential_memory` (L46)
-- `core/runtime/db_experiential_memory.py` :: `list_cognitive_experiential_memories` (L75)
-- `core/runtime/db_experiential_memory.py` :: `reinforce_experiential_memory` (L66)
+- `core/runtime/db_experiential_memory.py` :: `list_cognitive_experiential_memories` (L81)
+- `core/runtime/db_experiential_memory.py` :: `reinforce_experiential_memory` (L72)
 - `core/runtime/db_external_pool.py` :: `active_count` (L184)
 - `core/runtime/db_external_pool.py` :: `add_lineage` (L194)
 - `core/runtime/db_external_pool.py` :: `ensure_tables` (L33)
@@ -1891,7 +1891,7 @@ Generated from source. 11382/20611 functions/methods documented (55%). The list 
 - `core/services/relational_warmth.py` :: `build_relational_warmth_surface` (L214)
 - `core/services/relational_warmth.py` :: `get_relation` (L209)
 - `core/services/relational_warmth.py` :: `tick` (L194)
-- `core/services/relationship_texture.py` :: `build_relationship_texture_surface` (L221)
+- `core/services/relationship_texture.py` :: `build_relationship_texture_surface` (L223)
 - `core/services/release_marker_signal_tracking.py` :: `build_runtime_release_marker_signal_surface` (L52)
 - `core/services/release_marker_signal_tracking.py` :: `refresh_runtime_release_marker_signal_statuses` (L48)
 - `core/services/release_marker_signal_tracking.py` :: `track_runtime_release_marker_signals_for_visible_turn` (L38)
@@ -2320,7 +2320,7 @@ Generated from source. 11382/20611 functions/methods documented (55%). The list 
 - `core/services/system_cartographer.py` :: `start_system_cartographer_daemon` (L137)
 - `core/services/system_cartographer.py` :: `stop_system_cartographer_daemon` (L147)
 - `core/services/tanke_resume.py` :: `byg_prompt` (L50)
-- `core/services/taste_profile.py` :: `build_taste_profile_surface` (L163)
+- `core/services/taste_profile.py` :: `build_taste_profile_surface` (L167)
 - `core/services/telegram_gateway.py` :: `get_status` (L61)
 - `core/services/telegram_gateway.py` :: `is_configured` (L57)
 - `core/services/telegram_gateway.py` :: `start_telegram_gateway` (L464)

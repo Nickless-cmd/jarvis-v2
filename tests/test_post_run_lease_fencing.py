@@ -871,3 +871,84 @@ def test_fejlende_producent_frigiver_kun_sin_egen_noegle(db):
         rid, "cognitive:personality_vector", "proc-b") > 0, (
         "den fejlende noegle blev ikke frigivet — naeste forsoeg maa vente paa "
         "at leasen udloeber af sig selv")
+
+
+# ── H1b: fence ved EFFEKTEN, ikke kun ved stemplingen ───────────────────────
+
+def test_foraeldet_token_skriver_ikke_effekten(db):
+    """En overtaget ejer kan ikke skrive sin række — fencen sidder på effekten.
+
+    HVORFOR: ``mark_post_run_stage_fenced`` beviser kun hvem der må STEMPLE
+    stagen færdig. Den siger intet om hvem der må SKRIVE effekten: en ejer hvis
+    lease er udløbet og overtaget kan stadig kalde sin producent, og rækken
+    bliver skrevet. Leasen udløber efter ``LEASE_SECONDS_DEFAULT``, men en tråd
+    der lever længere end det skriver ind i den nye ejers arbejde.
+
+    Testen går den virkelige vej: claim → lad leasen udløbe → ny ejer overtager
+    → den GAMLE ejer forsøger at skrive. Rækken må ikke ændre sig.
+    """
+    from core.runtime.db_cognitive import (
+        get_latest_cognitive_taste_profile,
+        upsert_cognitive_taste_profile,
+    )
+
+    stage = "cognitive:taste_profile"
+    gammel = claim_post_run_stage("r-effekt", stage, "proc-a")
+    assert gammel > 0
+
+    # proc-a's lease udløber (uden at proc-a selv ved det — den kører videre).
+    with db_core.connect() as c:
+        udloebet = (datetime.now(UTC) - timedelta(seconds=1200)).isoformat()
+        c.execute(
+            "UPDATE visible_post_run_stages SET lease_expires_at = ? "
+            " WHERE run_id = ? AND stage = ?",
+            (udloebet, "r-effekt", stage),
+        )
+
+    ny = claim_post_run_stage("r-effekt", stage, "proc-b")
+    assert ny > gammel, "overtagelsen skal give et NYERE fencing-token"
+
+    foer = get_latest_cognitive_taste_profile()
+
+    # proc-a vågner og skriver med sit forældede token.
+    afvist = upsert_cognitive_taste_profile(
+        fence=("r-effekt", stage, gammel),
+        code_taste="{}", design_taste="{}", communication_taste="{}",
+        evidence_count=99,
+    )
+    assert afvist is None, (
+        "en ejer hvis lease er overtaget maa ikke kunne skrive effekten — "
+        "ellers er fencen kun paa stemplingen")
+    efter = get_latest_cognitive_taste_profile()
+    assert (efter or {}).get("evidence_count") == (foer or {}).get("evidence_count"), (
+        "den foraeldede skrivning maa ikke have aendret raekken")
+
+    # Den nye ejer kan skrive.
+    skrevet = upsert_cognitive_taste_profile(
+        fence=("r-effekt", stage, ny),
+        code_taste="{}", design_taste="{}", communication_taste="{}",
+        evidence_count=7,
+    )
+    assert skrevet is not None, "den aktuelle ejer skal kunne skrive"
+    assert get_latest_cognitive_taste_profile()["evidence_count"] == 7
+
+
+def test_uden_fence_skrives_effekten_som_før(db):
+    """Uden ``fence`` er skrivevejen uændret — fencen er opt-in, ikke et brud.
+
+    Alle kald uden for post-run-kæden (heartbeat-drift, post-injection,
+    manuelle rettelser) har intet stage-token og maa skrive som de altid har
+    gjort. Uden denne gren ville rettelsen brække hver skriver der ikke er en
+    producent.
+    """
+    from core.runtime.db_cognitive import (
+        get_latest_cognitive_taste_profile,
+        upsert_cognitive_taste_profile,
+    )
+
+    result = upsert_cognitive_taste_profile(
+        code_taste="{}", design_taste="{}", communication_taste="{}",
+        evidence_count=42,
+    )
+    assert result is not None
+    assert get_latest_cognitive_taste_profile()["evidence_count"] == 42

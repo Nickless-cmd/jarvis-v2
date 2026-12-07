@@ -89,10 +89,11 @@ _Core infrastructure for core.runtime.db modulet._
 | function | `get_runtime_state_bool` | `(key, default=…)` | Read a runtime-state flag and coerce it to bool ROBUSTLY. | [src](../../../core/runtime/db_core.py#L725) |
 | function | `skriv_med_genforsoeg` | `(skriv, *, forsoeg=…, pause=…)` | Kør `skriv()`; ved «database is locked/busy» prøv igen med voksende pause. | [src](../../../core/runtime/db_core.py#L757) |
 | function | `_now_iso` | `()` | — | [src](../../../core/runtime/db_core.py#L776) |
-| function | `_conn_db_id` | `(conn)` | Stable identifier for a sqlite connection's underlying database. | [src](../../../core/runtime/db_core.py#L825) |
-| function | `_install_ensure_once_cache` | `()` | Bagudkompat-shim: wrapper _ensure_*_table funcs på core.runtime.db | [src](../../../core/runtime/db_core.py#L849) |
-| function | `invalidate_ensure_once_cache` | `(table_name=…)` | Force re-run of `_ensure_*_table` on next call. | [src](../../../core/runtime/db_core.py#L859) |
-| function | `_install_ensure_once_cache_for` | `(module_name)` | Wrap _ensure_*_table funcs i target-modul med once-cache. | [src](../../../core/runtime/db_core.py#L877) |
+| function | `fence_effect_guard` | `(conn, run_id, stage, fencing_token)` | Tag skrivelåsen og verificér fencing-tokenet — FØR effekten skrives. | [src](../../../core/runtime/db_core.py#L781) |
+| function | `_conn_db_id` | `(conn)` | Stable identifier for a sqlite connection's underlying database. | [src](../../../core/runtime/db_core.py#L872) |
+| function | `_install_ensure_once_cache` | `()` | Bagudkompat-shim: wrapper _ensure_*_table funcs på core.runtime.db | [src](../../../core/runtime/db_core.py#L896) |
+| function | `invalidate_ensure_once_cache` | `(table_name=…)` | Force re-run of `_ensure_*_table` on next call. | [src](../../../core/runtime/db_core.py#L906) |
+| function | `_install_ensure_once_cache_for` | `(module_name)` | Wrap _ensure_*_table funcs i target-modul med once-cache. | [src](../../../core/runtime/db_core.py#L924) |
 
 ## `core/runtime/db_credit_assignment.py`
 _Credit assignment — schema migration, choice recording, and outcome querying._
@@ -212,10 +213,10 @@ _User-scoped persistence for experiential memories._
 | function | `_now_iso` | `()` | — | [src](../../../core/runtime/db_experiential_memory.py#L10) |
 | function | `_scope` | `(user_id)` | — | [src](../../../core/runtime/db_experiential_memory.py#L14) |
 | function | `_ensure_cognitive_experiential_memories_table` | `(conn)` | — | [src](../../../core/runtime/db_experiential_memory.py#L22) |
-| function | `insert_cognitive_experiential_memory` | `(*, memory_id, session_id=…, run_id=…, narrative=…, user_mood=…, jarvis_mood=…, key_lesson=…, emotion_arc=…, topic=…, importance=…, user_id=…)` | — | [src](../../../core/runtime/db_experiential_memory.py#L46) |
-| function | `reinforce_experiential_memory` | `(memory_id, *, user_id=…)` | — | [src](../../../core/runtime/db_experiential_memory.py#L66) |
-| function | `list_cognitive_experiential_memories` | `(*, limit=…, user_id=…)` | — | [src](../../../core/runtime/db_experiential_memory.py#L75) |
-| function | `get_experiential_memory_candidates` | `(*, limit=…, user_id=…)` | — | [src](../../../core/runtime/db_experiential_memory.py#L95) |
+| function | `insert_cognitive_experiential_memory` | `(*, fence=…, memory_id, session_id=…, run_id=…, narrative=…, user_mood=…, jarvis_mood=…, key_lesson=…, emotion_arc=…, topic=…, importance=…, user_id=…)` | — | [src](../../../core/runtime/db_experiential_memory.py#L46) |
+| function | `reinforce_experiential_memory` | `(memory_id, *, user_id=…)` | — | [src](../../../core/runtime/db_experiential_memory.py#L72) |
+| function | `list_cognitive_experiential_memories` | `(*, limit=…, user_id=…)` | — | [src](../../../core/runtime/db_experiential_memory.py#L81) |
+| function | `get_experiential_memory_candidates` | `(*, limit=…, user_id=…)` | — | [src](../../../core/runtime/db_experiential_memory.py#L101) |
 
 ## `core/runtime/db_external_pool.py`
 _Durable register for the External Agent Pool — delegations and their lineage._

@@ -66,6 +66,7 @@ _POSITIVE_SIGNALS = {
 
 def update_taste_from_run(
     *,
+    fence: "tuple[str, str, int] | None" = None,
     run_id: str,
     user_message: str,
     was_corrected: bool,
@@ -109,6 +110,7 @@ def update_taste_from_run(
         return None
 
     result = upsert_cognitive_taste_profile(
+        fence=fence,
         code_taste=json.dumps(code_taste, ensure_ascii=False),
         design_taste=json.dumps(design_taste, ensure_ascii=False),
         communication_taste=json.dumps(comm_taste, ensure_ascii=False),
@@ -124,6 +126,7 @@ def update_taste_from_run(
 
 def update_taste_async(
     *,
+    fence: "tuple[str, str, int] | None" = None,
     run_id: str,
     user_message: str,
     was_corrected: bool,
@@ -138,7 +141,8 @@ def update_taste_async(
     thread = threading.Thread(
         target=lambda: _safe(update_taste_from_run,
                              run_id=run_id, user_message=user_message,
-                             was_corrected=was_corrected, outcome_status=outcome_status),
+                             was_corrected=was_corrected, outcome_status=outcome_status,
+            fence=fence),
         daemon=True,
     )
     thread.start()

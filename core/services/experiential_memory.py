@@ -62,6 +62,7 @@ def _resolve_memory_owner(
 
 def create_experiential_memory_from_run(
     *,
+    fence: "tuple[str, str, int] | None" = None,
     run_id: str,
     session_id: str = "",
     user_message: str,
@@ -107,6 +108,7 @@ def create_experiential_memory_from_run(
 
     memory_id = f"exp-{uuid4().hex[:10]}"
     result = insert_cognitive_experiential_memory(
+        fence=fence,
         memory_id=memory_id,
         session_id=session_id,
         run_id=run_id,

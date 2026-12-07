@@ -44,6 +44,7 @@ _TRUST_POSITIVE = [
 
 def update_relationship_from_run(
     *,
+    fence: "tuple[str, str, int] | None" = None,
     run_id: str,
     user_message: str,
     assistant_response: str,
@@ -144,6 +145,7 @@ def update_relationship_from_run(
         return None
 
     result = upsert_cognitive_relationship_texture(
+        fence=fence,
         humor_frequency=humor_freq,
         inside_references=json.dumps(inside_refs, ensure_ascii=False),
         correction_patterns=json.dumps(corrections, ensure_ascii=False),

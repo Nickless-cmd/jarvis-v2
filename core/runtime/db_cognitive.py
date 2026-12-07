@@ -129,6 +129,7 @@ def _ensure_cognitive_personality_vector_table(conn: sqlite3.Connection) -> None
 
 def upsert_cognitive_personality_vector(
     *,
+    fence: "tuple[str, str, int] | None" = None,
     confidence_by_domain: str | None = None,
     communication_style: str | None = None,
     learned_preferences: str | None = None,
@@ -136,7 +137,7 @@ def upsert_cognitive_personality_vector(
     strengths_discovered: str | None = None,
     current_bearing: str | None = None,
     emotional_baseline: str | None = None,
-) -> dict[str, object]:
+) -> dict[str, object] | None:
     """Insert a new personality-vector version (auto-incremented from the latest).
 
     Et felt der IKKE sendes (None) arves fra den seneste række — ellers fra sin
@@ -157,6 +158,11 @@ def upsert_cognitive_personality_vector(
     now = _now_iso()
     with connect() as conn:
         _ensure_cognitive_personality_vector_table(conn)
+        if fence is not None:
+            from core.runtime.db_core import fence_effect_guard
+            if not fence_effect_guard(conn, *fence):
+                conn.rollback()
+                return None
         existing = conn.execute(
             "SELECT * FROM cognitive_personality_vectors ORDER BY version DESC LIMIT 1"
         ).fetchone()
@@ -275,11 +281,12 @@ def _ensure_cognitive_taste_profile_table(conn: sqlite3.Connection) -> None:
 
 def upsert_cognitive_taste_profile(
     *,
+    fence: "tuple[str, str, int] | None" = None,
     code_taste: str = "{}",
     design_taste: str = "{}",
     communication_taste: str = "{}",
     evidence_count: int = 0,
-) -> dict[str, object]:
+) -> dict[str, object] | None:
     """Insert a new taste-profile version (auto-incremented from the latest).
 
     Returns {profile_id, version, updated_at}.
@@ -287,6 +294,11 @@ def upsert_cognitive_taste_profile(
     now = _now_iso()
     with connect() as conn:
         _ensure_cognitive_taste_profile_table(conn)
+        if fence is not None:
+            from core.runtime.db_core import fence_effect_guard
+            if not fence_effect_guard(conn, *fence):
+                conn.rollback()
+                return None
         existing = conn.execute(
             "SELECT * FROM cognitive_taste_profiles ORDER BY version DESC LIMIT 1"
         ).fetchone()
@@ -569,6 +581,7 @@ def _ensure_cognitive_relationship_texture_table(conn: sqlite3.Connection) -> No
 
 def upsert_cognitive_relationship_texture(
     *,
+    fence: "tuple[str, str, int] | None" = None,
     humor_frequency: float = 0.0,
     inside_references: str = "[]",
     correction_patterns: str = "[]",
@@ -576,7 +589,7 @@ def upsert_cognitive_relationship_texture(
     productive_hours: str = "{}",
     conversation_rhythm: str = "{}",
     unspoken_rules: str = "[]",
-) -> dict[str, object]:
+) -> dict[str, object] | None:
     """Insert a new relationship-texture version (auto-incremented from the latest).
 
     Returns {texture_id, version, updated_at}.
@@ -584,6 +597,11 @@ def upsert_cognitive_relationship_texture(
     now = _now_iso()
     with connect() as conn:
         _ensure_cognitive_relationship_texture_table(conn)
+        if fence is not None:
+            from core.runtime.db_core import fence_effect_guard
+            if not fence_effect_guard(conn, *fence):
+                conn.rollback()
+                return None
         existing = conn.execute(
             "SELECT * FROM cognitive_relationship_textures ORDER BY version DESC LIMIT 1"
         ).fetchone()

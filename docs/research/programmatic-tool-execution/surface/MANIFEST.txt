@@ -1,0 +1,4 @@
+Snapshot of Jarvis' model-facing surface for research (S3-lite).
+Source commit: e3c57efaada04caffcf67a634eef0503a6ddb0cf (research branch, based on origin/main 9f22f8eeb + 68543f8ce lineage)
+Generated with HOME=scratch, tool scopes 'chat' and 'code', _visible_mode_orientation_instruction(compact=False).
+No production state was read. Tool definitions are repository code.

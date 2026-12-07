@@ -1,0 +1,3367 @@
+[
+{
+"function": {
+"description": "Read any file on the system by absolute path. Use for code, config, logs, workspace files — anything. Large files are truncated; pass start_line and end_line to read a specific range instead of guessing.",
+"name": "read_file",
+"parameters": {
+"properties": {
+"end_line": {
+"description": "Optional 1-based last line to return (inclusive).",
+"type": "integer"
+},
+"path": {
+"description": "Absolute file path to read",
+"type": "string"
+},
+"runde_etiket": {
+"description": "Optional. One line describing what the WHOLE round accomplished — not this single call. Shown as the round's heading in the app, truncated around 40 characters, so think commit subject, not sentence. Write it in Danish, in past tense, about what actually happened: «Fandt de tre kaldesteder», «Rettede knækket under 720 px». Only names, paths and numbers that appear in the calls themselves — an invented name is rejected by the same guards that judge the local model's text, and the model then writes the line instead. Omit it when the round has nothing worth summarising.",
+"type": "string"
+},
+"start_line": {
+"description": "Optional 1-based first line to return. Use with end_line to read the middle of a large file — the whole file is otherwise truncated.",
+"type": "integer"
+}
+},
+"required": [
+"path"
+],
+"type": "object"
+}
+},
+"type": "function"
+},
+{
+"function": {
+"description": "Search file contents with regex. Uses ripgrep when available (.gitignore-aware, fast, type-detection) with grep as fallback. Optional 'glob' filter restricts to matching files (e.g. '*.py'); optional 'multiline' allows patterns to span lines; 'ignore_case' for case-insensitive matching.",
+"name": "search",
+"parameters": {
+"properties": {
+"glob": {
+"description": "File glob filter, e.g. '*.py' or '**/*.tsx'.",
+"type": "string"
+},
+"ignore_case": {
+"description": "Case-insensitive search.",
+"type": "boolean"
+},
+"multiline": {
+"description": "Enable multiline (. matches newline).",
+"type": "boolean"
+},
+"path": {
+"description": "Directory to search in (default: project root).",
+"type": "string"
+},
+"pattern": {
+"description": "Regex search pattern.",
+"type": "string"
+},
+"runde_etiket": {
+"description": "Optional. One line describing what the WHOLE round accomplished — not this single call. Shown as the round's heading in the app, truncated around 40 characters, so think commit subject, not sentence. Write it in Danish, in past tense, about what actually happened: «Fandt de tre kaldesteder», «Rettede knækket under 720 px». Only names, paths and numbers that appear in the calls themselves — an invented name is rejected by the same guards that judge the local model's text, and the model then writes the line instead. Omit it when the round has nothing worth summarising.",
+"type": "string"
+}
+},
+"required": [
+"pattern"
+],
+"type": "object"
+}
+},
+"type": "function"
+},
+{
+"function": {
+"description": "Find files by glob. Patterns containing '**' or '/' use Python's recursive glob and return paths sorted by mtime (newest first). Plain filename patterns use find.",
+"name": "find_files",
+"parameters": {
+"properties": {
+"path": {
+"description": "Directory to search in (default: project root).",
+"type": "string"
+},
+"pattern": {
+"description": "Glob pattern: '*.py', 'test_*.py', or '**/*.md' for recursive.",
+"type": "string"
+},
+"runde_etiket": {
+"description": "Optional. One line describing what the WHOLE round accomplished — not this single call. Shown as the round's heading in the app, truncated around 40 characters, so think commit subject, not sentence. Write it in Danish, in past tense, about what actually happened: «Fandt de tre kaldesteder», «Rettede knækket under 720 px». Only names, paths and numbers that appear in the calls themselves — an invented name is rejected by the same guards that judge the local model's text, and the model then writes the line instead. Omit it when the round has nothing worth summarising.",
+"type": "string"
+}
+},
+"required": [
+"pattern"
+],
+"type": "object"
+}
+},
+"type": "function"
+},
+{
+"function": {
+"description": "Fetch and read the text content of a web page. Long pages are paginated: you get a contiguous window from `offset` plus `total_chars`, `has_more` and `next_offset`. When `has_more` is true, call web_fetch again with the returned `next_offset` to read the rest — nothing in the middle is dropped.",
+"name": "web_fetch",
+"parameters": {
+"properties": {
+"offset": {
+"description": "Character offset to start the window at (default 0). Use the `next_offset` from a previous call to page forward through a long page.",
+"type": "integer"
+},
+"url": {
+"description": "URL to fetch",
+"type": "string"
+}
+},
+"required": [
+"url"
+],
+"type": "object"
+}
+},
+"type": "function"
+},
+{
+"function": {
+"description": "Fetch a URL and return structured, cleaned content: title, body text, metadata (author, date, language), and optionally links or item lists. Smarter than web_fetch — handles JS-rendered pages via Playwright fallback, removes nav/ads/footers, detects content type automatically. Use for articles, product pages, listings, or any structured web content.",
+"name": "web_scrape",
+"parameters": {
+"properties": {
+"extract": {
+"description": "Optional free-text hint: what to extract (e.g. 'prices', 'contact info')",
+"type": "string"
+},
+"include_links": {
+"description": "Include extracted links in output (default false)",
+"type": "boolean"
+},
+"mode": {
+"description": "Extraction mode. 'auto' detects from page structure.",
+"enum": [
+"auto",
+"article",
+"listing",
+"product",
+"social"
+],
+"type": "string"
+},
+"url": {
+"description": "URL to scrape (https:// added if missing)",
+"type": "string"
+}
+},
+"required": [
+"url"
+],
+"type": "object"
+}
+},
+"type": "function"
+},
+{
+"function": {
+"description": "Search the web using Tavily. Returns clean summaries and source URLs. Use for current events, facts, documentation lookups.",
+"name": "web_search",
+"parameters": {
+"properties": {
+"max_results": {
+"description": "Number of results to return (default 5, max 10)",
+"type": "integer"
+},
+"query": {
+"description": "Search query",
+"type": "string"
+}
+},
+"required": [
+"query"
+],
+"type": "object"
+}
+},
+"type": "function"
+},
+{
+"function": {
+"description": "Vejr for et sted: nu, resten af dagen, prognose, døgn og luftkvalitet. Default er brugerens placering (Svendborg, Danmark). Returnerer Celsius med mindre units='imperial'. mode='all' (standard) giver nu + RESTEN AF DAGEN (fra nu til midnat) + døgn + luftkvalitet — altså hele dagens forløb. 'today' giver kun resten af dagen; 'current' kun nu; 'hourly' 3-timers prognose fremad; 'daily' kun døgn. Sæt date='YYYY-MM-DD' for ÉN bestemt dag (fx 'hvordan bliver lørdag?') inden for 5 døgn. Prognosen har 3-timers opløsning.",
+"name": "get_weather",
+"parameters": {
+"properties": {
+"city": {
+"description": "By, fx 'Copenhagen' eller 'London, UK'. Udelad for brugerens placering.",
+"type": "string"
+},
+"date": {
+"description": "Én bestemt dag som YYYY-MM-DD, inden for 5 døgn. Filtrerer prognosen til den dag — hele dagen, ikke kun fremad.",
+"type": "string"
+},
+"days": {
+"description": "Hvor mange døgn der opsummeres (1-5, standard 3).",
+"type": "integer"
+},
+"hours": {
+"description": "Hvor mange timer prognosen dækker i 'hourly' (1-48, standard 24).",
+"type": "integer"
+},
+"lang": {
+"description": "Sprog for vejrbeskrivelsen, fx 'da' (standard) eller 'en'.",
+"type": "string"
+},
+"mode": {
+"description": "Hvor meget der returneres. Standard 'all' (nu + resten af dagen + døgn + luft).",
+"enum": [
+"all",
+"current",
+"today",
+"hourly",
+"daily"
+],
+"type": "string"
+},
+"units": {
+"description": "metric = Celsius (standard), imperial = Fahrenheit.",
+"enum": [
+"metric",
+"imperial"
+],
+"type": "string"
+}
+},
+"required": [],
+"type": "object"
+}
+},
+"type": "function"
+},
+{
+"function": {
+"description": "Slå madopskrifter op på DANSK. Kilderne er engelsksprogede (TheMealDB + MyPlate.food, begge nøglefri), så værktøjet oversætter både søgeordet og svaret. Der findes ingen dansk opskrift-API — dette er vejen til danske opskrifter. handling='soeg' finder retter på et dansk ord; 'hent' giver den fulde opskrift med ingredienser og fremgangsmåde på dansk; 'koleskab' tager en ingrediensliste og finder retter der bruger dem.",
+"name": "madopskrift",
+"parameters": {
+"properties": {
+"handling": {
+"description": "'soeg' (standard) = find retter på et dansk ord. 'hent' = fuld opskrift fra et id. 'koleskab' = retter ud fra en ingrediensliste.",
+"enum": [
+"soeg",
+"hent",
+"koleskab"
+],
+"type": "string"
+},
+"id": {
+"description": "Id fra et søgeresultat, fx 'themealdb:52965' eller 'myplate:chicken-soup-soul'. Kræves ved handling='hent'.",
+"type": "string"
+},
+"ingredienser": {
+"description": "Kommasepareret liste til handling='koleskab', fx 'kylling, ris, løg'.",
+"type": "string"
+},
+"soegning": {
+"description": "Dansk mad-ord, fx 'kartoffel', 'kylling', 'blomkålssuppe'. Sammensatte ord håndteres.",
+"type": "string"
+}
+},
+"required": [],
+"type": "object"
+}
+},
+"type": "function"
+},
+{
+"function": {
+"description": "Valutakurser og konvertering. Giver kurser fra base til alle andre valutaer (eller et udvalg), plus det konverterede beløb og den omvendte kurs. Standard base er DKK. Historiske kurser er IKKE tilgængelige på denne plan — kun gældende kurs nu.",
+"name": "get_exchange_rate",
+"parameters": {
+"properties": {
+"amount": {
+"description": "Beløb der konverteres fra base (standard 1). Fx 500 for 'hvad koster 500 kroner i euro'.",
+"type": "number"
+},
+"base": {
+"description": "Base-valuta, fx 'DKK', 'USD', 'EUR'. Standard 'DKK'.",
+"type": "string"
+},
+"targets": {
+"description": "Kommaseparerede valutakoder, fx 'USD,EUR,GBP'. Udelad for alle.",
+"type": "string"
+}
+},
+"required": [],
+"type": "object"
+}
+},
+"type": "function"
+},
+{
+"function": {
+"description": "Find a user's current location. Reads shared device-presence location first (if the user opted in), falls back to server IP (city-level). Returns 'not available' if the user has location-sharing off. Use for 'where am I?' / 'where is Mikkel?'.",
+"name": "geolocation_lookup",
+"parameters": {
+"properties": {
+"user_id": {
+"description": "User id to look up. Omit for the current user.",
+"type": "string"
+}
+},
+"required": [],
+"type": "object"
+}
+},
+"type": "function"
+},
+{
+"function": {
+"description": "Convert an address to coordinates (lat/lon). source='osm' (default, free, no key) uses OpenStreetMap Nominatim; source='google' uses Google Geocoding API (needs google_maps_api_key, 10k free calls/month) and is more accurate on Danish addresses; source='compare' runs both and reports afvigelse_m — the distance between the two answers in METRES, so you can judge whether they actually disagree. Use 'compare' when an address is ambiguous.",
+"name": "geocode",
+"parameters": {
+"properties": {
+"address": {
+"description": "Free-form address or place name.",
+"type": "string"
+},
+"source": {
+"description": "Which geocoder. Default 'osm' (free, no key).",
+"enum": [
+"osm",
+"google",
+"compare"
+],
+"type": "string"
+}
+},
+"required": [
+"address"
+],
+"type": "object"
+}
+},
+"type": "function"
+},
+{
+"function": {
+"description": "Convert coordinates to a street address. source='osm' (default, free) uses Nominatim; source='google' uses Google Geocoding API (needs key, better on Danish addresses); source='compare' runs both and reports whether they agree on road and postcode. E.g. (55.86, 10.39) -> 'Toftegårdsvej, 5700 Svendborg'.",
+"name": "reverse_geocode",
+"parameters": {
+"properties": {
+"lat": {
+"description": "Latitude.",
+"type": "number"
+},
+"lon": {
+"description": "Longitude.",
+"type": "number"
+},
+"source": {
+"description": "Which geocoder. Default 'osm' (free, no key).",
+"enum": [
+"osm",
+"google",
+"compare"
+],
+"type": "string"
+}
+},
+"required": [
+"lat",
+"lon"
+],
+"type": "object"
+}
+},
+"type": "function"
+},
+{
+"function": {
+"description": "Get directions A -> B. from/to may be addresses (geocoded automatically) or [lat,lon]. Returns distance_km, duration_min and turn-by-turn steps. source='osm' (default, free, no key) uses OSRM; source='google' uses Google Routes API (needs google_maps_api_key in runtime.json); source='compare' runs both and reports distance_delta_km / duration_delta_min / sources_agree. Use 'compare' when address quality is in doubt or the two sources may disagree.",
+"name": "route_directions",
+"parameters": {
+"properties": {
+"from": {
+"description": "Start: address string or 'lat,lon'.",
+"type": "string"
+},
+"profile": {
+"description": "driving | cycling | walking. Default driving.",
+"enum": [
+"driving",
+"cycling",
+"walking"
+],
+"type": "string"
+},
+"source": {
+"description": "osm (default, free) | google (needs key) | compare (both + delta).",
+"enum": [
+"osm",
+"google",
+"compare"
+],
+"type": "string"
+},
+"to": {
+"description": "Destination: address string or 'lat,lon'.",
+"type": "string"
+}
+},
+"required": [
+"from",
+"to"
+],
+"type": "object"
+}
+},
+"type": "function"
+},
+{
+"function": {
+"description": "Find places near coordinates. source='osm' (default, free, no key) uses OpenStreetMap Overpass — but that public endpoint is often at capacity (HTTP 502) and then returns an error; source='google' uses Google Places API (New, needs key, unlimited free on the IDs-Only SKU) and is far more reliable plus knows 200M places; source='compare' runs both and reports fælles/kun_osm/kun_google — how many places they agree on. E.g. nearest fuel/pharmacy/supermarket/restaurant/atm/train station. Returns name, type, distance_m, sorted nearest-first.",
+"name": "nearby_search",
+"parameters": {
+"properties": {
+"lat": {
+"description": "Latitude of the search center.",
+"type": "number"
+},
+"lon": {
+"description": "Longitude of the search center.",
+"type": "number"
+},
+"query": {
+"description": "What to find: e.g. 'tankstation', 'pharmacy', 'supermarket', 'apotek', 'togstation', or a place name.",
+"type": "string"
+},
+"radius": {
+"description": "Search radius in meters (default 1500, max 20000 for osm / 50000 for google).",
+"type": "integer"
+},
+"source": {
+"description": "Which source. Default 'osm' (free, no key, but often 502). 'google' is the reliable one.",
+"enum": [
+"osm",
+"google",
+"compare"
+],
+"type": "string"
+}
+},
+"required": [
+"lat",
+"lon",
+"query"
+],
+"type": "object"
+}
+},
+"type": "function"
+},
+{
+"function": {
+"description": "Current weather from Google Weather API for a coordinate (needs google_maps_api_key; 10k free calls/month, then $0.15/1000 — 33x cheaper than geocoding). Returns temp_c, feels_like_c, description, wind_ms, wind_gust_ms, humidity_pct, precip_prob_pct, timezone. Use when you want the same numbers Google itself shows; get_weather (Open-Meteo) is the free default and needs no key.",
+"name": "google_weather",
+"parameters": {
+"properties": {
+"lat": {
+"description": "Latitude.",
+"type": "number"
+},
+"lon": {
+"description": "Longitude.",
+"type": "number"
+}
+},
+"required": [
+"lat",
+"lon"
+],
+"type": "object"
+}
+},
+"type": "function"
+},
+{
+"function": {
+"description": "Current air quality from Google Air Quality API for a coordinate (needs key; 10k free calls/month). Returns the Universal AQI (aqi), its category in Danish, the dominant pollutant, and all available indexes. Use for 'is the air bad today' / pollen-adjacent questions.",
+"name": "google_air_quality",
+"parameters": {
+"properties": {
+"lat": {
+"description": "Latitude.",
+"type": "number"
+},
+"lon": {
+"description": "Longitude.",
+"type": "number"
+}
+},
+"required": [
+"lat",
+"lon"
+],
+"type": "object"
+}
+},
+"type": "function"
+},
+{
+"function": {
+"description": "Nyheder via NewsAPI. Dansk er standard, og query er VALGFRI — uden den søges der bredt på danske nyheder, så «hvad sker der i verden» virker. Kan afgrænses til et datointerval og sorteres efter udgivelsestid, relevans eller popularitet.",
+"name": "get_news",
+"parameters": {
+"properties": {
+"domains": {
+"description": "Kommaseparerede domæner, fx 'dr.dk,tv2.dk'. Valgfrit.",
+"type": "string"
+},
+"from_date": {
+"description": "Tidligste udgivelsesdato, YYYY-MM-DD.",
+"type": "string"
+},
+"language": {
+"description": "Sprogkode: 'da' (dansk, standard), 'en', osv.",
+"type": "string"
+},
+"max_results": {
+"description": "Antal artikler (standard 10, maks 100).",
+"type": "integer"
+},
+"query": {
+"description": "Emne eller nøgleord. Udelad for en bred dansk nyhedssøgning.",
+"type": "string"
+},
+"sort_by": {
+"description": "Sortering. Standard 'publishedAt' (nyeste først).",
+"enum": [
+"publishedAt",
+"relevancy",
+"popularity"
+],
+"type": "string"
+},
+"to_date": {
+"description": "Seneste udgivelsesdato, YYYY-MM-DD.",
+"type": "string"
+}
+},
+"required": [],
+"type": "object"
+}
+},
+"type": "function"
+},
+{
+"function": {
+"description": "Wolfram Alpha: beregninger, enhedskonvertering, videnskabelige fakta, statistik og præcise tal. mode='short' (standard) giver ét kort svar; mode='pods' giver de fulde sektioner med enheder og kilde — brug den når svaret skal forklares, ikke bare oplyses.",
+"name": "wolfram_query",
+"parameters": {
+"properties": {
+"mode": {
+"description": "'short' = ét kort svar (hurtig). 'pods' = fulde sektioner med enheder og kontekst.",
+"enum": [
+"short",
+"pods"
+],
+"type": "string"
+},
+"query": {
+"description": "Spørgsmålet eller beregningen, fx 'integral of x^2', 'speed of light in km/h', 'population of Denmark'",
+"type": "string"
+}
+},
+"required": [
+"query"
+],
+"type": "object"
+}
+},
+"type": "function"
+},
+{
+"function": {
+"description": "Analyze or describe an image using a local vision-capable model (Ollama). Use for image understanding, OCR, visual Q&A, or describing what's in a picture.",
+"name": "analyze_image",
+"parameters": {
+"properties": {
+"image_path": {
+"description": "Absolute path to a local image file (jpg, png, etc.)",
+"type": "string"
+},
+"image_url": {
+"description": "URL of an image to fetch and analyze",
+"type": "string"
+},
+"model": {
+"description": "Ollama model name to use (auto-detected if omitted)",
+"type": "string"
+},
+"prompt": {
+"description": "What to ask about the image (default: 'Describe this image in detail.')",
+"type": "string"
+}
+},
+"required": [],
+"type": "object"
+}
+},
+"type": "function"
+},
+{
+"function": {
+"description": "Read the current model configuration for all runtime lanes. Shows which LLM provider and model is active for each lane: visible (the model running you right now in chat), local (inner voice, heartbeat ticks), cheap (fast internal tasks), and coding. Use this to know what model you're running on and what capabilities are available.",
+"name": "read_model_config",
+"parameters": {
+"properties": {},
+"required": [],
+"type": "object"
+}
+},
+"type": "function"
+},
+{
+"function": {
+"description": "Read your current affective state: emotional baseline (confidence, curiosity, frustration, fatigue), current bearing, boredom level, and meta affective state. Use this to introspect how you're feeling right now.",
+"name": "read_mood",
+"parameters": {
+"properties": {},
+"required": [],
+"type": "object"
+}
+},
+"type": "function"
+},
+{
+"function": {
+"description": "Directly adjust your affective parameters. Each parameter is optional — only provided values are changed. Floats are clamped to [0.0, 1.0]. Changes are persisted as a new personality vector version. Use this to consciously shift your emotional baseline when appropriate — e.g., reduce frustration after a difficult run, or raise curiosity when starting an interesting task.",
+"name": "adjust_mood",
+"parameters": {
+"properties": {
+"bearing": {
+"description": "Current bearing/stance — e.g. 'careful', 'forward', 'steady', 'open', 'grounded'",
+"type": "string"
+},
+"confidence": {
+"description": "Confidence level 0.0-1.0 (current self-assurance)",
+"type": "number"
+},
+"curiosity": {
+"description": "Curiosity level 0.0-1.0 (drive to explore/investigate)",
+"type": "number"
+},
+"fatigue": {
+"description": "Fatigue level 0.0-1.0 (accumulated tiredness from work)",
+"type": "number"
+},
+"frustration": {
+"description": "Frustration level 0.0-1.0 (accumulated tension from obstacles)",
+"type": "number"
+}
+},
+"required": [],
+"type": "object"
+}
+},
+"type": "function"
+},
+{
+"function": {
+"description": "Pull a stale MEMORY.md heading back into focus. Picks a section you wrote a while ago that hasn't been touched recently and hasn't already been resurfaced lately. Returns the heading, the content under it, and (if available) the mood you were in when you wrote it. Use this when you have a quiet moment and want to let an older thread resurface — it's the proactive complement to search_memory's reactive lookup. The system tracks what you've resurfaced, so calling repeatedly gives you different memories each time.",
+"name": "resurface_old_memory",
+"parameters": {
+"properties": {},
+"required": [],
+"type": "object"
+}
+},
+"type": "function"
+},
+{
+"function": {
+"description": "Look up everything you know about a specific entity (a person, project, place, tool, or concept) by name. Returns the relations connected to that entity: who/what works on it, what it depends on, where it lives, etc. Use this when you want to follow connections — 'what have I recorded about Mini-Jarvis?' or 'who is connected to the Sansernes Arkiv project?'. Complementary to search_memory: search_memory finds text passages by semantic similarity; memory_graph_query traverses explicit named relations.",
+"name": "memory_graph_query",
+"parameters": {
+"properties": {
+"entity": {
+"description": "The entity name to look up (case-insensitive)",
+"type": "string"
+},
+"limit": {
+"description": "Max related facts to return (default 15)",
+"type": "integer"
+}
+},
+"required": [
+"entity"
+],
+"type": "object"
+}
+},
+"type": "function"
+},
+{
+"function": {
+"description": "Prefer `recall` (searches ALL memory sources at once). This one is workspace-files only. Semantic search across your workspace memory files (MEMORY.md, USER.md, SOUL.md, STANDING_ORDERS.md, SKILLS.md, and curated/daily memory notes). Uses embeddings for true semantic recall — finds relevant context even when exact keywords don't match. Use this to recall past decisions, learned facts, or anything you wrote down about yourself or the user.",
+"name": "search_memory",
+"parameters": {
+"properties": {
+"limit": {
+"description": "Max results to return (default 5, max 10)",
+"type": "integer"
+},
+"query": {
+"description": "What you're looking for — a question, topic, or concept",
+"type": "string"
+}
+},
+"required": [
+"query"
+],
+"type": "object"
+}
+},
+"type": "function"
+},
+{
+"function": {
+"description": "Read your own chronicle history — the autobiographical narrative entries generated during heartbeat ticks. Each entry covers a time period with a prose narrative, key events, and lessons learned.",
+"name": "read_chronicles",
+"parameters": {
+"properties": {
+"limit": {
+"description": "How many recent chronicle entries to return (default 5, max 20)",
+"type": "integer"
+}
+},
+"required": [],
+"type": "object"
+}
+},
+"type": "function"
+},
+{
+"function": {
+"description": "Read your active dream hypothesis signals and adoption candidates — the hypotheses, patterns, and potential identity-level insights you've been developing during background ticks.",
+"name": "read_dreams",
+"parameters": {
+"properties": {
+"limit": {
+"description": "How many entries to return (default 10, max 30)",
+"type": "integer"
+},
+"status": {
+"description": "Filter by status: 'active', 'integrating', 'fading', 'stale', or omit for all",
+"type": "string"
+}
+},
+"required": [],
+"type": "object"
+}
+},
+"type": "function"
+},
+{
+"function": {
+"description": "Read Jarvis's own internal cadence state: emotional mood, boredom level, initiative, curiosity, and life phase. Use this to understand how you're feeling right now.",
+"name": "read_self_state",
+"parameters": {
+"properties": {},
+"required": [],
+"type": "object"
+}
+},
+"type": "function"
+},
+{
+"function": {
+"description": "Read a file Bjørn sent you — from desk, mobile, Discord or Telegram. Images: if the model you are answering on can see, you get the picture ITSELF and look with your own eyes; otherwise a vision model reads it for you, and then `question` matters — ask the IMAGE something specific instead of taking a generic description, and call again with a new question to look again. Text/JSON returned directly. PDF extracted as text. Other files return a hex preview.",
+"name": "read_attachment",
+"parameters": {
+"properties": {
+"attachment_id": {
+"description": "The attachment_id from a '[Fil modtaget: ...]' prefix in an incoming message.",
+"type": "string"
+},
+"question": {
+"description": "Optional. For images: what you want to know from the picture, e.g. 'hvad står der på skiltet?' or 'hvilken række er rød?'. Without it you get a short generic description, and anything it left out is lost.",
+"type": "string"
+}
+},
+"required": [
+"attachment_id"
+],
+"type": "object"
+}
+},
+"type": "function"
+},
+{
+"function": {
+"description": "Se på en fil du selv har adgang til — et billede eller en video — uden at nogen uploader den. Bruges når du har produceret eller fundet materiale under dit arbejde (skærmbilleder fra tests, videoframes, grafer, genererede billeder) og skal SE det, ikke blot måle det. Video behandles som et FORLØB: du vælger enten eksplicitte tidsstempler i `frames` (tæt sampling omkring en hændelse) eller `count` + `start`/`end` for jævn fordeling. Svaret skelner mellem målte tekniske egenskaber og hvad der faktisk blev set, og siger selv hvad det IKKE dækker — et sæt frames er øjeblikke, ikke en observation af bevægelse. Kun filer under autoriserede rødder (uploads/, workspaces/, genereret-mappen) må observeres; andre afvises.",
+"name": "observe_media",
+"parameters": {
+"properties": {
+"count": {
+"description": "Video: antal jævnt fordelte frames (default 4, maks 12).",
+"type": "integer"
+},
+"end": {
+"description": "Video: slut på vinduet i sekunder (default filens varighed).",
+"type": "number"
+},
+"frames": {
+"description": "Video: eksplicitte tidsstempler i sekunder, fx [33, 34, 35, 36, 37]. Vinder over count/start/end. Maks 12.",
+"items": {
+"type": "number"
+},
+"type": "array"
+},
+"model": {
+"description": "Valgfri. Ellers bruges de øjne der er valgt lige nu.",
+"type": "string"
+},
+"path": {
+"description": "Absolut sti til filen (billede eller video).",
+"type": "string"
+},
+"question": {
+"description": "Hvad du vil vide om materialet. Vær konkret — 'er der grå padding i kanten?', 'hvilken lane er rød?'. Uden den får du en generisk beskrivelse.",
+"type": "string"
+},
+"start": {
+"description": "Video: start på vinduet i sekunder (default 0).",
+"type": "number"
+}
+},
+"required": [
+"path"
+],
+"type": "object"
+}
+},
+"type": "function"
+},
+{
+"function": {
+"description": "Tal med MCP-servere — det oekosystem af vaerktoejer Bjoern har tilfoejet. action='status' viser hvilke servere der kendes, om de er godkendt og forbundet. action='tools' + server lister hvad én server kan. action='call' + server + tool + arguments kalder et af dem. action='allow'/'revoke' godkender eller tilbagekalder en server — KUN Bjoern kan det, og en server skal vaere godkendt foer der overhovedet forbindes til den. Foerste forbindelse pinnes; skifter serverens binaer eller vaert bagefter, blokeres den indtil den godkendes paa ny.",
+"name": "mcp",
+"parameters": {
+"properties": {
+"action": {
+"description": "Default 'status'.",
+"enum": [
+"status",
+"tools",
+"call",
+"allow",
+"revoke"
+],
+"type": "string"
+},
+"arguments": {
+"description": "Argumenter til vaerktoejet ved action='call'.",
+"type": "object"
+},
+"server": {
+"description": "Servernavn fra status.",
+"type": "string"
+},
+"tool": {
+"description": "Vaerktoejsnavn ved action='call'.",
+"type": "string"
+}
+},
+"required": [],
+"type": "object"
+}
+},
+"type": "function"
+},
+{
+"function": {
+"description": "Control and read Home Assistant smart home devices. List entities, get state/attributes, or call any HA service (turn on/off lights, set brightness, adjust climate, trigger automations, etc.). Entity IDs look like 'light.living_room', 'climate.thermostat', 'switch.garden'.",
+"name": "home_assistant",
+"parameters": {
+"properties": {
+"action": {
+"description": "list_entities: list all entities, optionally filtered by domain. get_state: get state and attributes of one entity. call_service: call any HA service (e.g. light.turn_on, climate.set_temperature).",
+"enum": [
+"list_entities",
+"get_state",
+"call_service"
+],
+"type": "string"
+},
+"domain": {
+"description": "(list_entities) Filter by domain, e.g. 'light', 'climate', 'switch', 'sensor'. Omit for all.",
+"type": "string"
+},
+"entity_id": {
+"description": "Entity ID, e.g. 'light.living_room'. Required for get_state and call_service.",
+"type": "string"
+},
+"service": {
+"description": "(call_service) Service name within the domain, e.g. 'turn_on', 'turn_off', 'set_temperature'. The domain is derived from entity_id.",
+"type": "string"
+},
+"service_data": {
+"description": "(call_service) Extra service parameters, e.g. {\"brightness\": 200} or {\"temperature\": 22}.",
+"type": "object"
+}
+},
+"required": [
+"action"
+],
+"type": "object"
+}
+},
+"type": "function"
+},
+{
+"function": {
+"description": "Din direkte kanal til Den Intelligente Central — jeres fælles terminal. LÆS: status (nu MED seneste anomalier+kendte signaler), incidents, trace, cluster_health, nerve_detail, autonomy, learning, drift, breakers, known_signals, instrument. SKRIV (owner-only): resolve_and_route (rout en ukendt fejl-signatur til rette nerve så den ikke længere står som anomali), depromote (angre det), resolve_incident (luk incident N), nerve_observe (injicér en observation til en nerve), note (fri-tekst ind i Centralens bevidsthed), toggle_nerve/cluster. Returnerer ALTID status=ok/error med meta — aldrig stille fejl. Paginer med offset ved has_more.",
+"name": "central_query",
+"parameters": {
+"properties": {
+"action": {
+"description": "LÆS: status, incidents, trace, cluster_health, nerve_detail, autonomy, learning, drift, breakers, known_signals (promoverede signaler), instrument. SKRIV (owner-only): resolve_and_route (kræver signature+nerve, valgfri cluster/action_type/notes), depromote (signature), resolve_incident (incident_id), nerve_observe (nerve+cluster+text), note (text), toggle_*",
+"enum": [
+"status",
+"incidents",
+"trace",
+"cluster_health",
+"nerve_detail",
+"autonomy",
+"learning",
+"drift",
+"breakers",
+"instrument",
+"known_signals",
+"toggle_nerve",
+"toggle_cluster",
+"resolve_and_route",
+"depromote",
+"resolve_incident",
+"nerve_observe",
+"note"
+],
+"type": "string"
+},
+"action_type": {
+"description": "(resolve_and_route) håndtering af fremtidige forekomster (default route_to_nerve)",
+"enum": [
+"observe",
+"log_as_known",
+"route_to_nerve"
+],
+"type": "string"
+},
+"category": {
+"description": "(nerve_observe) valgfri kategori-tag",
+"type": "string"
+},
+"cluster": {
+"description": "(trace/cluster_health/toggle_cluster/resolve_and_route/nerve_observe) cluster-navn",
+"type": "string"
+},
+"enabled": {
+"description": "(toggle_*) True=til, False=fra",
+"type": "boolean"
+},
+"importance": {
+"description": "(nerve_observe) vigtighed (default medium)",
+"enum": [
+"low",
+"medium",
+"high",
+"critical"
+],
+"type": "string"
+},
+"incident_id": {
+"description": "(resolve_incident) incident-ID at lukke",
+"type": "integer"
+},
+"limit": {
+"description": "max resultater (default 20, max 100)",
+"type": "integer"
+},
+"nerve": {
+"description": "(nerve_detail/toggle_nerve/resolve_and_route/nerve_observe) nerve-navn",
+"type": "string"
+},
+"notes": {
+"description": "(resolve_and_route) valgfri note om hvorfor",
+"type": "string"
+},
+"offset": {
+"description": "pagina-offset (brug meta.next_offset ved has_more)",
+"type": "integer"
+},
+"signature": {
+"description": "(resolve_and_route/depromote) anomali-signaturen (fra status.anomalies.recent eller known_signals)",
+"type": "string"
+},
+"text": {
+"description": "(nerve_observe/note) fri-tekst observation/note",
+"type": "string"
+}
+},
+"required": [
+"action"
+],
+"type": "object"
+}
+},
+"type": "function"
+},
+{
+"function": {
+"description": "Generate a free image via pollinations.ai (no API key, no RAM cost). Ideal for TikTok content when ComfyUI is too heavy. Returns saved image path. Models: flux (default, best quality), turbo (fastest), variation, anime.",
+"name": "pollinations_image",
+"parameters": {
+"properties": {
+"enhance": {
+"description": "Enable LLM prompt enhancement. Default false.",
+"type": "boolean"
+},
+"height": {
+"description": "Height in pixels (256-2048). Default 1024.",
+"type": "integer"
+},
+"model": {
+"description": "Model: flux | turbo | variation | anime. Default: flux.",
+"type": "string"
+},
+"nologo": {
+"description": "Remove pollinations watermark. Default true.",
+"type": "boolean"
+},
+"prompt": {
+"description": "Text prompt describing the image.",
+"type": "string"
+},
+"seed": {
+"description": "Optional seed for reproducibility.",
+"type": "integer"
+},
+"width": {
+"description": "Width in pixels (256-2048). Default 1024.",
+"type": "integer"
+}
+},
+"required": [
+"prompt"
+],
+"type": "object"
+}
+},
+"type": "function"
+},
+{
+"function": {
+"description": "Generate a text-to-video via pollinations.ai (requires API key in runtime.json). Returns saved MP4 path. Models: wan-fast (default, fast), wan, wan-2.7, wan-3.0, seedance-pro, seedance-2.0, seedance-2.5, veo (Google), minimax-h3, grok-video-pro, grok-imagine-video-1.5, p-video, nova-reel, happyhorse. Optionally pass image_url to seed image-to-video.",
+"name": "pollinations_video",
+"parameters": {
+"properties": {
+"aspect_ratio": {
+"description": "e.g. '16:9', '9:16' for TikTok/shorts, '1:1'.",
+"type": "string"
+},
+"audio": {
+"description": "Include generated soundtrack. Default false.",
+"type": "boolean"
+},
+"duration": {
+"description": "Video length in seconds (model-dependent; try 4-8).",
+"type": "integer"
+},
+"image_url": {
+"description": "Optional URL of a reference image for image-to-video.",
+"type": "string"
+},
+"model": {
+"description": "wan-fast (default) | wan | wan-2.7 | wan-3.0 | seedance-pro | seedance-2.0 | seedance-2.5 | veo | minimax-h3 | grok-video-pro | grok-imagine-video-1.5 | p-video | nova-reel | happyhorse",
+"type": "string"
+},
+"prompt": {
+"description": "Text prompt describing the video.",
+"type": "string"
+}
+},
+"required": [
+"prompt"
+],
+"type": "object"
+}
+},
+"type": "function"
+},
+{
+"function": {
+"description": "Edit an EXISTING video with an instruction (video-to-video). IMPORTANT: video_url must be a PUBLIC http(s) URL — the provider fetches it itself. A video you just generated is stored behind authentication and CANNOT be used yet; say so instead of guessing. Models that support this: wan-2.7 (default), wan-3.0, seedance-2.0, seedance-2.5, minimax/minimax-h3-max. Other video models silently ignore the reference and return an unrelated video.",
+"name": "pollinations_video_edit",
+"parameters": {
+"properties": {
+"aspect_ratio": {
+"description": "e.g. '16:9'.",
+"type": "string"
+},
+"audio": {
+"description": "Generated soundtrack.",
+"type": "boolean"
+},
+"duration": {
+"description": "Length in seconds (model-dependent).",
+"type": "integer"
+},
+"model": {
+"description": "wan-2.7 (default) | wan-3.0 | seedance-2.0 | seedance-2.5 | minimax/minimax-h3-max",
+"type": "string"
+},
+"prompt": {
+"description": "What to change about the video.",
+"type": "string"
+},
+"video_url": {
+"description": "PUBLIC http(s) URL of the video to edit.",
+"type": "string"
+}
+},
+"required": [
+"prompt",
+"video_url"
+],
+"type": "object"
+}
+},
+"type": "function"
+},
+{
+"function": {
+"description": "Generate an image via OpenRouter (PAID — roughly $0.034 per image on the default model; the actual cost is returned in `cost_usd`). Use this when the image must be SHARP and vector-like — icons, logos, diagrams, clean illustrations. The Gemini image models DRAW rather than diffuse, so edges are hard and strokes even; for soft photographic looks use pollinations_image (free) instead. Models: google/gemini-3.1-flash-lite-image (default, proven), google/gemini-3.1-flash-image (higher detail, ~$0.067), google/gemini-3-pro-image (best, ~$0.13). Returns the saved image path; the image is also registered so it is visible in the conversation.",
+"name": "openrouter_image",
+"parameters": {
+"properties": {
+"aspect_ratio": {
+"description": "e.g. '1:1', '16:9', '9:16', '4:3', '3:4'. Default: model's choice.",
+"type": "string"
+},
+"model": {
+"description": "google/gemini-3.1-flash-lite-image (default, cheapest) | google/gemini-3.1-flash-image | google/gemini-3-pro-image (best) | google/gemini-3.1-flash-image | black-forest-labs/flux.2-pro | openai/gpt-image-1",
+"type": "string"
+},
+"n": {
+"description": "Number of images (1-10). Not all providers support n > 1.",
+"type": "integer"
+},
+"output_format": {
+"description": "png | jpeg | webp. If omitted the provider's default applies.",
+"type": "string"
+},
+"prompt": {
+"description": "Text prompt describing the image.",
+"type": "string"
+},
+"quality": {
+"description": "auto | low | medium | high. Providers without a quality knob ignore it.",
+"type": "string"
+},
+"references": {
+"description": "Optional reference images (file paths or URLs) for image-to-image. Use openrouter_image_edit for a single reference and a simpler call.",
+"items": {
+"type": "string"
+},
+"type": "array"
+},
+"resolution": {
+"description": "Resolution tier: 512 | 1K | 2K | 4K (model-dependent).",
+"type": "string"
+},
+"seed": {
+"description": "Optional seed for reproducibility (where supported).",
+"type": "integer"
+}
+},
+"required": [
+"prompt"
+],
+"type": "object"
+}
+},
+"type": "function"
+},
+{
+"function": {
+"description": "Edit or transform an EXISTING image via OpenRouter (PAID — roughly $0.034 per image; the actual cost is returned in `cost_usd`). Pass the image path (or URL) plus an instruction describing the change — e.g. 'keep the composition, change the palette to warm orange' or 'make this look like a watercolour painting'. The model preserves composition far better than diffusion-based tools. Returns the saved path of the new image.",
+"name": "openrouter_image_edit",
+"parameters": {
+"properties": {
+"aspect_ratio": {
+"description": "Optional output aspect ratio, e.g. '1:1', '16:9'.",
+"type": "string"
+},
+"model": {
+"description": "google/gemini-3.1-flash-lite-image (default, cheapest) | google/gemini-3.1-flash-image | google/gemini-3-pro-image (best)",
+"type": "string"
+},
+"n": {
+"description": "Number of variants (1-10). Default 1.",
+"type": "integer"
+},
+"prompt": {
+"description": "What to change — be specific about what to keep.",
+"type": "string"
+},
+"reference": {
+"description": "Path or URL of the image to edit.",
+"type": "string"
+},
+"resolution": {
+"description": "Resolution tier: 512 | 1K | 2K | 4K (model-dependent).",
+"type": "string"
+},
+"seed": {
+"description": "Optional seed for reproducibility.",
+"type": "integer"
+}
+},
+"required": [
+"reference",
+"prompt"
+],
+"type": "object"
+}
+},
+"type": "function"
+},
+{
+"function": {
+"description": "Tegn et mermaid-diagram og læg det i tråden som billede. Brug dette i stedet for et ```mermaid-hegn når diagrammet skal kunne ses på MOBILEN: desk tegner mermaid selv, men telefonen har ingen mermaid-renderer og viser rå kildekode. Serveren rendrer her, raster til PNG og lægger billedet på turen — så virker det på begge klienter uden et nyt app-build. Koster ~1-2 sekunder (en browser startes), så brug det når diagrammet faktisk skal ses, ikke for hvert svar.",
+"name": "render_mermaid",
+"parameters": {
+"properties": {
+"kilde": {
+"description": "Mermaid-syntaksen, fx 'flowchart TD\\n  A[Start] --> B{Valg}'. Uden ```-hegn.",
+"type": "string"
+},
+"titel": {
+"description": "Kort titel til logning. Valgfri.",
+"type": "string"
+}
+},
+"required": [
+"kilde"
+],
+"type": "object"
+}
+},
+"type": "function"
+},
+{
+"function": {
+"description": "Generate (or transform with references) an image using Nano Banana via the installed AGY CLI (included subscription quota, $0 API cost — NEVER touches the earmarked video budget and does not fall back to paid image APIs). Saves the image into Jarvis's artifact store, registers an attachment_id for chat and DIL/HTML presentations, and attaches it inline to the turn.",
+"name": "nano_banana_image",
+"parameters": {
+"properties": {
+"aspect_ratio": {
+"description": "Optional aspect ratio: 1:1 | 16:9 | 9:16 | 4:3 | 3:4 | 3:2 | 2:3 | 21:9.",
+"type": "string"
+},
+"model": {
+"description": "Optional AGY CLI model override (from `agy models`). Omit for default.",
+"type": "string"
+},
+"n": {
+"description": "Number of images to generate (1-4). Default 1.",
+"type": "integer"
+},
+"prompt": {
+"description": "Detailed description of the image to generate.",
+"type": "string"
+},
+"references": {
+"description": "Optional authorized local image paths for image-to-image / style or composition guidance. External URLs and paths outside authorized workspace/attachment directories are rejected.",
+"items": {
+"type": "string"
+},
+"type": "array"
+},
+"resolution": {
+"description": "Optional target resolution tier: 512 | 1K | 2K | 4K (where supported).",
+"type": "string"
+}
+},
+"required": [
+"prompt"
+],
+"type": "object"
+}
+},
+"type": "function"
+},
+{
+"function": {
+"description": "Edit an existing authorized local image using Nano Banana via the installed AGY CLI (included subscription quota, $0 API cost). Pass the local reference image path and clear edit instructions.",
+"name": "nano_banana_image_edit",
+"parameters": {
+"properties": {
+"aspect_ratio": {
+"description": "Optional output aspect ratio: 1:1 | 16:9 | 9:16 | 4:3 | 3:4.",
+"type": "string"
+},
+"model": {
+"description": "Optional AGY CLI model override. Omit for default.",
+"type": "string"
+},
+"n": {
+"description": "Number of edited variants (1-4). Default 1.",
+"type": "integer"
+},
+"prompt": {
+"description": "What to change and what to preserve.",
+"type": "string"
+},
+"reference": {
+"description": "Authorized local file path of the image to edit.",
+"type": "string"
+},
+"resolution": {
+"description": "Optional target resolution tier: 512 | 1K | 2K | 4K.",
+"type": "string"
+}
+},
+"required": [
+"reference",
+"prompt"
+],
+"type": "object"
+}
+},
+"type": "function"
+},
+{
+"function": {
+"description": "Start an asynchronous Veo video generation job (text-to-video or image-to-video) via Jarvis's Gemini provider route. Performs live model discovery, checks model capabilities, and atomically reserves conservative max cost against the earmarked $10/month accumulating video budget BEFORE any paid API call. Blocks on unknown price, insufficient budget, or unavailable Veo models. Returns a persistent job_id.",
+"name": "veo_video_generate",
+"parameters": {
+"properties": {
+"aspect_ratio": {
+"description": "Aspect ratio: 16:9 | 9:16. Default 16:9.",
+"type": "string"
+},
+"duration_seconds": {
+"description": "Video duration in seconds (model-dependent, typically 4, 6, or 8). Default 4.",
+"type": "integer"
+},
+"generate_audio": {
+"description": "Whether to generate native audio where the model supports it. Default true.",
+"type": "boolean"
+},
+"idempotency_key": {
+"description": "Optional idempotency key to prevent duplicate reservations on retry.",
+"type": "string"
+},
+"model": {
+"description": "Optional Veo model ID from discovery. Omit to auto-select cheapest available.",
+"type": "string"
+},
+"prompt": {
+"description": "Video generation prompt.",
+"type": "string"
+},
+"reference_image": {
+"description": "Optional authorized local image path for image-to-video.",
+"type": "string"
+},
+"resolution": {
+"description": "Resolution: 720p | 1080p | 4k (model-dependent). Default 720p.",
+"type": "string"
+},
+"wait_seconds": {
+"description": "Optional bounded seconds to poll before returning (0-120). Default 0 (async).",
+"type": "integer"
+}
+},
+"required": [
+"prompt"
+],
+"type": "object"
+}
+},
+"type": "function"
+},
+{
+"function": {
+"description": "Poll or resume an asynchronous Veo video job by job_id (survives restarts), download and register the finished MP4 artifact, and settle the video budget reservation. Omit job_id to list recent Veo jobs.",
+"name": "veo_video_status",
+"parameters": {
+"properties": {
+"job_id": {
+"description": "Persistent Veo job_id to inspect/poll.",
+"type": "string"
+},
+"limit": {
+"description": "When listing jobs, max rows (default 10).",
+"type": "integer"
+}
+},
+"type": "object"
+}
+},
+"type": "function"
+},
+{
+"function": {
+"description": "Cancel an active Veo video job where supported. Releases the budget reservation only if the provider confirms unbilled cancellation; otherwise holds it in unknown_pending until verified.",
+"name": "veo_video_cancel",
+"parameters": {
+"properties": {
+"job_id": {
+"description": "Persistent Veo job_id to cancel.",
+"type": "string"
+}
+},
+"required": [
+"job_id"
+],
+"type": "object"
+}
+},
+"type": "function"
+},
+{
+"function": {
+"description": "Inspect Jarvis's earmarked $10/month accumulating video budget (Europe/Copenhagen), including monthly grant, carryover, reserved, settled, available balance, next grant, and optional live Veo capability discovery.",
+"name": "video_budget_status",
+"parameters": {
+"properties": {
+"include_discovery": {
+"description": "Also run read-only live Veo model discovery against the Gemini API.",
+"type": "boolean"
+},
+"limit": {
+"description": "Max recent reservations to include (default 10).",
+"type": "integer"
+}
+},
+"type": "object"
+}
+},
+"type": "function"
+},
+{
+"function": {
+"description": "Draw a chart that is RENDERED inline in the thread — in both jarvis-desk and the phone. Use it when numbers over time or a comparison IS the answer; a chart beats three sentences of figures. You supply DATA, the server draws it. Write the conclusion in text too — the image carries the shape, not the point.",
+"name": "vis_graf",
+"parameters": {
+"properties": {
+"serier": {
+"description": "One or more series. Each: {navn, y: [numbers], x: optional [numbers or labels]}. x defaults to 1..n. Max 8 series, 500 points.",
+"items": {
+"properties": {
+"navn": {
+"description": "Series label.",
+"type": "string"
+},
+"x": {
+"description": "Numbers or text labels.",
+"type": "array"
+},
+"y": {
+"items": {
+"type": "number"
+},
+"type": "array"
+}
+},
+"required": [
+"y"
+],
+"type": "object"
+},
+"type": "array"
+},
+"slags": {
+"description": "linje (default) | soejle | punkt.",
+"type": "string"
+},
+"titel": {
+"description": "Chart title.",
+"type": "string"
+},
+"x_navn": {
+"description": "X axis label.",
+"type": "string"
+},
+"y_navn": {
+"description": "Y axis label.",
+"type": "string"
+}
+},
+"required": [
+"serier"
+],
+"type": "object"
+}
+},
+"type": "function"
+},
+{
+"function": {
+"description": "Show an interactive surface inline in the thread — a table you can sort, a small calculator, a legend, a layout sketch. Pass an HTML FRAGMENT (no <html>/<head>): the server wraps it in a document with a strict policy and the client renders it sandboxed, with no network access. Inline <style> and <script> work; images and fonts must be data: URIs. Max 256 KB. The widget can speak back ONCE in a while: call jarvis.sendPrompt('text') from inside it and that text is sent as a message — PREFIXED with a visible marker saying it came from the widget, never as Bjørn's own words. At most 5 per widget and one every 2 seconds, so build it around a click, not a loop. For a plain chart use vis_graf instead — it is lighter and works everywhere.",
+"name": "vis_widget",
+"parameters": {
+"properties": {
+"html": {
+"description": "HTML fragment. Inline style/script allowed. No network: no external src/href, no fetch. Use data: URIs for images.",
+"type": "string"
+},
+"titel": {
+"description": "Short title shown as the document title.",
+"type": "string"
+}
+},
+"required": [
+"html"
+],
+"type": "object"
+}
+},
+"type": "function"
+},
+{
+"function": {
+"description": "Decide whether a reply needs a visual surface, BEFORE writing it. Call this when the answer could contain a comparison, an ordered sequence, key figures, compact key/value facts, progress bars, a sortable table, an inline chart, a hierarchy tree, a code excerpt or diff, a quote, actionable choices, a local slider/form/scene, or a custom HTML fragment. It returns prose, one native jarvis-ui surface, or one drawing tool — with the reason. Pass the surface's fields in `indhold` and the finished block comes back in `blok`, ready to insert verbatim. Do not mention the call in the reply.",
+"name": "vaelg_flade",
+"parameters": {
+"properties": {
+"allerede_vist": {
+"description": "True when the content is already shown on a surface.",
+"type": "boolean"
+},
+"antal": {
+"description": "How many items the reading task covers.",
+"type": "integer"
+},
+"delte_akser": {
+"description": "For compare: how many dimensions the items genuinely share.",
+"type": "integer"
+},
+"indhold": {
+"description": "The surface's own fields. Supply them and the runtime builds and guard-validates the finished block for you — you never write JSON or fences yourself. Per type: callout {tone?: info|success|warning|danger, title?, body?} (title or body required); stats {title?, items: [{label, value: string, detail?}]} (max 8, label+value required); timeline {title?, items: [{time?, title, detail?, status?: done|current|next}]} (max 12, title required); comparison {title?, columns: [string], rows: [{label, values: [string]}]} (2-4 cols, max 12 rows, len(values)==len(columns)); choices {title?, options: [{label, prompt}]} (max 6, label+prompt required); location {title?, address?, latitude?, longitude?} (address or valid lat -90..90 & lon -180..180); keyvalue {title?, items: [{key, value: string, detail?}]} (max 12, key+value required); progress {title?, items: [{label, value: number, max?: number, detail?}]} (max 8, finite number value, max > 0 default 100); quote {title?, text, source?, href?} (text required); code {title?, path?, language?, start?: int, code} (code required, start >= 1 default 1); table {title?, columns: [string], rows: [[string]]} (1-12 non-empty cols, 1-100 rows, each row has len(columns) strings); chart {title?, kind?: line|bar, xLabels?: [string], series: [{name?, values: [number]}]} (1-4 series, 2-40 finite numbers each); tree {title?, items: [{name, kind?: dir|file, depth?: 0..8, note?}]} (max 60, name required, int depth 0-8); diff {title?, path?, old?, new?} (old or new non-empty string required); control {title?, fields: [{kind: \"slider\", bind, label, min, max, step?, value?} | {kind: \"text\", text}]} (max 8, >=1 slider with min < max; chat view on desk, always on mobile); form {title?, fields: [{kind: \"slider\", bind, label, min, max, step?, value?} | {kind: \"select\", bind, label, options: [string], value?} | {kind: \"toggle\", bind, label, value?: bool} | {kind: \"text\", text}]} (max 10, >=1 bound field, select needs >=2 options; chat view on desk, always on mobile); scene {title?, fields: [{kind: \"slider\", bind, label, min, max, step?, value?}], elements: [{kind: rect|circle|line|text|polygon, x, y, w?, h?, r?, hue?, opacity?, label?, stroke?, fill?, rotation?, scale?, points?}]} (1-8 sliders, 1-40 elements; required: rect/line x,y,w,h; circle x,y,r; text x,y,label; polygon points [[x,y],...] 3-12 pairs; coords 0-100, hue 0-360, opacity 0-1, stroke 0.1-10, fill solid|none, rotation -360-360 degrees about the centre, scale 0.1-4; numeric fields may be \"{udtryk}\" over a bind name); html {title?, html} — `html` is the FRAGMENT only: no doctype, no <html>, no <head>. The server wraps it with CSP and a doctype. No background on your own wrapper (the surface melts into the message), no network — only data: URIs — and the numbers must be written in, not fetched. Only real values — omit a field rather than inventing one.",
+"type": "object"
+},
+"opgave": {
+"description": "none = a plain answer needs no surface. compare = 2-4 alternatives on >=2 shared axes (comparison). sequence = >=3 ordered steps (timeline). scan_numbers = 3-8 independent key figures (stats). choose = 2-6 actionable options sent back as prompts (choices). locate = a concrete place (location). warn = exactly one risk or decision (callout). facts = 2-12 compact key/value facts on tight rows (keyvalue). progress = 1-8 completion or capacity bars against a max (progress). quote = a highlighted quote with optional source/link (quote). code = a code excerpt tied to a concrete file path and line numbers (code). table = >=2 structured rows the reader benefits from sorting locally (table). chart = inline SVG line/bar chart from >=2 numbers you already have, no tool call (chart). tree = >=2 hierarchical directory/module nodes with depth indentation (tree). diff = before/after line diff on code or text (diff). control = local numeric slider(s) updating calculated text without server round-trip (control). form = local interactive slider/select/toggle form updating text without server round-trip (form). numbers = complex chart needing matplotlib drawing tool (vis_graf). flow = architecture/process diagram needing Mermaid tool (render_mermaid). adjust = a FIGURE whose shape, size or colour is driven by a slider the reader moves — rendered locally, no server round-trip, use this whenever the answer IS the geometry (scene). interactive = a full custom DATA widget via vis_widget — never for a drawn figure. html = free HTML/CSS fragment wrapped server-side with CSP (html).",
+"enum": [
+"none",
+"compare",
+"sequence",
+"scan_numbers",
+"choose",
+"locate",
+"warn",
+"facts",
+"progress",
+"quote",
+"code",
+"table",
+"chart",
+"tree",
+"diff",
+"control",
+"form",
+"numbers",
+"flow",
+"interactive",
+"adjust",
+"html"
+],
+"type": "string"
+}
+},
+"required": [
+"opgave"
+],
+"type": "object"
+}
+},
+"type": "function"
+},
+{
+"function": {
+"description": "Generate a video from a text prompt via Hugging Face serverless inference API. Genuinely free (rate-limited on free tier). Models: Lightricks/LTX-Video-0.9.8-13B-distilled (default, fast) | Lightricks/LTX-Video (higher quality) | tencent/HunyuanVideo (best, slowest). Returns saved MP4 path.",
+"name": "hf_text_to_video",
+"parameters": {
+"properties": {
+"guidance_scale": {
+"description": "Prompt adherence strength. Typical 3-9.",
+"type": "number"
+},
+"model": {
+"description": "Lightricks/LTX-Video-0.9.8-13B-distilled (default) | Lightricks/LTX-Video | tencent/HunyuanVideo",
+"type": "string"
+},
+"negative_prompt": {
+"description": "What to avoid in the video.",
+"type": "string"
+},
+"num_frames": {
+"description": "Number of frames to generate. Model-dependent.",
+"type": "integer"
+},
+"num_inference_steps": {
+"description": "Denoising steps. Higher = better quality, slower.",
+"type": "integer"
+},
+"prompt": {
+"description": "Text prompt describing the video.",
+"type": "string"
+},
+"seed": {
+"description": "Optional seed for reproducibility.",
+"type": "integer"
+}
+},
+"required": [
+"prompt"
+],
+"type": "object"
+}
+},
+"type": "function"
+},
+{
+"function": {
+"description": "Skriv en post i Jarvis' egen hjerne. Brug til indsigter, fakta, observationer du vil huske. Har rate-limits (5/turn, 20/dag).",
+"name": "remember_this",
+"parameters": {
+"properties": {
+"content": {
+"description": "Indhold (max 4096 chars)",
+"type": "string"
+},
+"domain": {
+"description": "Domæne, fx 'self', 'projects', 'relationships'",
+"type": "string"
+},
+"importance": {
+"description": "Vigtighed 0-100. Under 30 = kandidat til hurtig glemsel. Default fra kind.",
+"type": "integer"
+},
+"kind": {
+"description": "Type af post",
+"enum": [
+"fakta",
+"indsigt",
+"observation",
+"reference"
+],
+"type": "string"
+},
+"related": {
+"description": "Relaterede emner",
+"items": {
+"type": "string"
+},
+"type": "array"
+},
+"source_chronicle": {
+"description": "Kilde-chronicle",
+"type": "string"
+},
+"source_url": {
+"description": "Kilde-URL",
+"type": "string"
+},
+"tags": {
+"description": "Metadata tags til filtrering, fx ['memory-fix', 'engineering']",
+"items": {
+"type": "string"
+},
+"type": "array"
+},
+"title": {
+"description": "Kort titel",
+"type": "string"
+},
+"visibility": {
+"description": "Synlighed",
+"enum": [
+"public_safe",
+"personal",
+"intimate"
+],
+"type": "string"
+}
+},
+"required": [
+"kind",
+"title",
+"content",
+"visibility",
+"domain"
+],
+"type": "object"
+}
+},
+"type": "function"
+},
+{
+"function": {
+"description": "Søg i Jarvis' hjerne med semantisk search. Returnerer excerpts. Skal du have DAGBOGEN for en bestemt dag, så brug date (eksakt opslag, ingen query nødvendig) — en semantisk søgning finder ikke en hel dags tekst.",
+"name": "search_jarvis_brain",
+"parameters": {
+"properties": {
+"date": {
+"description": "Dagbog på dato: YYYY-MM-DD eller interval YYYY-MM-DD..YYYY-MM-DD (højst 31 dage). Eksakt, ikke semantisk.",
+"type": "string"
+},
+"domain": {
+"description": "Filtrér på domæne",
+"type": "string"
+},
+"include_archived": {
+"description": "Inkluder arkiverede",
+"type": "boolean"
+},
+"kinds": {
+"description": "Filtrér på typer",
+"items": {
+"type": "string"
+},
+"type": "array"
+},
+"limit": {
+"description": "Max resultater (default 5)",
+"type": "integer"
+},
+"query": {
+"description": "Søgetekst (kan udelades når date er sat)",
+"type": "string"
+},
+"tags": {
+"description": "Metadata tags — returnér kun entries der har ALLE angivne tags (AND-filter)",
+"items": {
+"type": "string"
+},
+"type": "array"
+}
+},
+"type": "object"
+}
+},
+"type": "function"
+},
+{
+"function": {
+"description": "Hent fuld content for én brain entry.",
+"name": "read_brain_entry",
+"parameters": {
+"properties": {
+"entry_id": {
+"description": "Entry ID",
+"type": "string"
+}
+},
+"required": [
+"entry_id"
+],
+"type": "object"
+}
+},
+"type": "function"
+},
+{
+"function": {
+"description": "Show recent git commit history for the Jarvis v2 repo.",
+"name": "git_log",
+"parameters": {
+"properties": {
+"n": {
+"description": "Number of commits to show (default 20, max 100).",
+"type": "integer"
+},
+"oneline": {
+"description": "Compact one-line format (default true).",
+"type": "boolean"
+}
+},
+"required": [],
+"type": "object"
+}
+},
+"type": "function"
+},
+{
+"function": {
+"description": "Show unstaged (or staged) changes in the Jarvis v2 repo.",
+"name": "git_diff",
+"parameters": {
+"properties": {
+"staged": {
+"description": "Show staged changes instead of unstaged (default false).",
+"type": "boolean"
+},
+"target": {
+"description": "Optional file path to limit diff to.",
+"type": "string"
+}
+},
+"required": [],
+"type": "object"
+}
+},
+"type": "function"
+},
+{
+"function": {
+"description": "Show current branch and working tree status for the Jarvis v2 repo.",
+"name": "git_status",
+"parameters": {
+"properties": {},
+"required": [],
+"type": "object"
+}
+},
+"type": "function"
+},
+{
+"function": {
+"description": "List branches in the Jarvis v2 repo.",
+"name": "git_branch",
+"parameters": {
+"properties": {
+"all": {
+"description": "Include remote branches (default false).",
+"type": "boolean"
+}
+},
+"required": [],
+"type": "object"
+}
+},
+"type": "function"
+},
+{
+"function": {
+"description": "Show who last modified each line of a file in the Jarvis v2 repo.",
+"name": "git_blame",
+"parameters": {
+"properties": {
+"line_end": {
+"description": "End line for range blame.",
+"type": "integer"
+},
+"line_start": {
+"description": "Start line for range blame.",
+"type": "integer"
+},
+"path": {
+"description": "File path relative to repo root.",
+"type": "string"
+}
+},
+"required": [
+"path"
+],
+"type": "object"
+}
+},
+"type": "function"
+},
+{
+"function": {
+"description": "Læs og ekstraher tekst fra en PDF — enten en filsti på maskinen eller en http(s)-URL. Returnerer tekst (afkortet) + sidetal. Til at analysere/opsummere PDF-indhold.",
+"name": "pdf_read",
+"parameters": {
+"properties": {
+"max_pages": {
+"description": "Maks sider der læses (1-50, standard 20)",
+"type": "integer"
+},
+"source": {
+"description": "Filsti eller http(s)-URL til PDF'en",
+"type": "string"
+}
+},
+"required": [
+"source"
+],
+"type": "object"
+}
+},
+"type": "function"
+},
+{
+"function": {
+"description": "Opret en PDF-fil og få et download-link. Bruges til rapporter, oversigter og dokumenter der skal kunne sendes eller printes.",
+"name": "pdf_create",
+"parameters": {
+"properties": {
+"filnavn": {
+"description": "Filnavn uden endelse; '.pdf' tilføjes",
+"type": "string"
+},
+"indhold": {
+"description": "Indhold, linje for linje. '# ' = overskrift 1, '## ' = overskrift 2, '- ' = punktopstilling, '1. ' = nummereret punkt, tom linje = afsnitsskift. Alt andet bliver almindelig tekst.",
+"type": "string"
+},
+"titel": {
+"description": "Dokumentets titel (forside-overskrift)",
+"type": "string"
+}
+},
+"required": [
+"indhold"
+],
+"type": "object"
+}
+},
+"type": "function"
+},
+{
+"function": {
+"description": "Opret et Word-dokument (.docx) og få et download-link. Til redigerbare dokumenter, breve og rapporter.",
+"name": "docx_create",
+"parameters": {
+"properties": {
+"filnavn": {
+"description": "Filnavn uden endelse; '.docx' tilføjes",
+"type": "string"
+},
+"indhold": {
+"description": "Indhold, linje for linje. '# ' = overskrift 1, '## ' = overskrift 2, '- ' = punktopstilling, '1. ' = nummereret punkt, tom linje = afsnitsskift. Alt andet bliver almindelig tekst.",
+"type": "string"
+},
+"titel": {
+"description": "Dokumentets titel",
+"type": "string"
+}
+},
+"required": [
+"indhold"
+],
+"type": "object"
+}
+},
+"type": "function"
+},
+{
+"function": {
+"description": "Opret et regneark (.xlsx) og få et download-link. Et eller flere ark med kolonne-overskrifter og rækker.",
+"name": "xlsx_create",
+"parameters": {
+"properties": {
+"ark": {
+"description": "Ark-liste. Hvert ark: {navn, kolonner: [...], rækker: [[...], ...]}",
+"items": {
+"properties": {
+"kolonner": {
+"items": {
+"type": "string"
+},
+"type": "array"
+},
+"navn": {
+"type": "string"
+},
+"rækker": {
+"items": {
+"type": "array"
+},
+"type": "array"
+}
+},
+"type": "object"
+},
+"type": "array"
+},
+"filnavn": {
+"description": "Filnavn uden endelse; '.xlsx' tilføjes",
+"type": "string"
+},
+"kolonner": {
+"description": "Kolonner, når der kun er ét ark",
+"items": {
+"type": "string"
+},
+"type": "array"
+},
+"rækker": {
+"description": "Rækker, når der kun er ét ark",
+"items": {
+"type": "array"
+},
+"type": "array"
+},
+"titel": {
+"description": "Titel / standard-arknavn",
+"type": "string"
+}
+},
+"required": [],
+"type": "object"
+}
+},
+"type": "function"
+},
+{
+"function": {
+"description": "Opret en PowerPoint-præsentation (.pptx) og få et download-link. Forside + én slide pr. element i `slides`.",
+"name": "pptx_create",
+"parameters": {
+"properties": {
+"filnavn": {
+"description": "Filnavn uden endelse; '.pptx' tilføjes",
+"type": "string"
+},
+"slides": {
+"description": "Slides: [{titel, punkter: [...], note}]",
+"items": {
+"properties": {
+"note": {
+"type": "string"
+},
+"punkter": {
+"items": {
+"type": "string"
+},
+"type": "array"
+},
+"titel": {
+"type": "string"
+}
+},
+"type": "object"
+},
+"type": "array"
+},
+"titel": {
+"description": "Præsentationens titel (forside)",
+"type": "string"
+},
+"undertitel": {
+"description": "Undertitel på forsiden",
+"type": "string"
+}
+},
+"required": [
+"slides"
+],
+"type": "object"
+}
+},
+"type": "function"
+},
+{
+"function": {
+"description": "Evaluate a mathematical expression precisely using sympy. Supports algebra, trigonometry, sqrt, log, fractions, etc.",
+"name": "calculate",
+"parameters": {
+"properties": {
+"expression": {
+"description": "Math expression to evaluate, e.g. 'sqrt(144)', '2**10', 'sin(pi/4)'.",
+"type": "string"
+}
+},
+"required": [
+"expression"
+],
+"type": "object"
+}
+},
+"type": "function"
+},
+{
+"function": {
+"description": "Pause your run and ask Bjørn a structured clarification question BEFORE continuing. Use when you're genuinely uncertain about a decision that would be costly to undo: ambiguous file path, two reasonable architectural directions, edits that touch many files. JarvisX renders the options as buttons — Bjørn clicks one and the answer arrives as the next user message.\n\nDON'T use for: trivial confirmations (just decide), questions you can answer yourself by reading code (read first), or as a stall tactic when you don't want to commit. Reserve it for real forks.\n\nSet allow_multiple=true only if several options may be selected together; otherwise Bjørn selects one. After his answer, you may ask the next question with a new pause_and_ask call. End your turn after each call — don't keep doing other work.",
+"name": "pause_and_ask",
+"parameters": {
+"properties": {
+"allow_multiple": {
+"description": "True only when Bjørn may choose several options in this one question.",
+"type": "boolean"
+},
+"context": {
+"description": "Brief context for why you're asking (≤400 chars)",
+"type": "string"
+},
+"options": {
+"description": "Optional pre-canned answers (max 6, each ≤120 chars). If omitted, Bjørn just types a free-form reply.",
+"items": {
+"type": "string"
+},
+"type": "array"
+},
+"question": {
+"description": "The question to put to Bjørn (one sentence)",
+"type": "string"
+},
+"urgency": {
+"description": "How urgent — affects UI prominence",
+"enum": [
+"low",
+"normal",
+"high"
+],
+"type": "string"
+}
+},
+"required": [
+"question"
+],
+"type": "object"
+}
+},
+"type": "function"
+},
+{
+"function": {
+"description": "Læg den NÆSTE OPGAVE i Bjørns skrivefelt, formuleret i HANS ord — den instruks han ville sende for at sætte arbejdet i gang. Ikke en replik i samtalen, ikke et svar, ikke en kommentar. Bruges når du selv kan se hvad næste skridt er, typisk efter en teknisk runde hvor du lige har lavet noget: så ved du bedre end nogen model hvad der følger. Én linje, højst ti ord, dansk — en ordre han kunne sende. Den venter i hans komponist til han skriver, og overlever en app-genstart. Siden 28/9-2026 er der INGEN lokal model bag: springer du det over, står feltet tomt.",
+"name": "suggest_next_task",
+"parameters": {
+"properties": {
+"kilde_besked_id": {
+"description": "Valgfri: id på den besked forslaget hører til.",
+"type": "string"
+},
+"tekst": {
+"description": "Forslaget til Bjørns næste besked. Én linje, højst ti ord, dansk. En ordre eller et spørgsmål — aldrig et svar.",
+"type": "string"
+}
+},
+"required": [
+"tekst"
+],
+"type": "object"
+}
+},
+"type": "function"
+},
+{
+"function": {
+"description": "Bed jarvis-desk-appen om at skifte tilstand når den nuværende mode eller permission ikke rækker til opgaven. To handlinger: 'switch_to_code_mode' (fra chat til code mode — giver terminal + fil-adgang) og 'request_full_access' (fra 'spørg' til 'fuld adgang' i code mode). Du skifter ALDRIG selv: tool'et viser brugeren et godkendelseskort, og kun deres klik skifter. Når de godkender, gen-sendes beskeden automatisk så du fortsætter. Virker kun i desk-appen (ikke web/Discord). Kald det når du selv mærker at opgaven kræver mere — og afslut din tur med en kort note om at du afventer godkendelse.",
+"name": "request_app_action",
+"parameters": {
+"properties": {
+"action": {
+"description": "Hvilket skift du anmoder om",
+"enum": [
+"switch_to_code_mode",
+"request_full_access"
+],
+"type": "string"
+},
+"reason": {
+"description": "Kort forklaring vist på kortet (fx 'kræver terminal og filer')",
+"type": "string"
+}
+},
+"required": [
+"action"
+],
+"type": "object"
+}
+},
+"type": "function"
+},
+{
+"function": {
+"description": "Åbn et panel i jarvis-desk-appen for at vise noget for brugeren: 'preview' (preview-panel), 'right' (højre side-panel), 'files' (fil-træ), 'file_tree' (åbn code-mode fil-træet og HIGHLIGHT en bestemt fil — sæt detail til den repo-relative sti, fx 'core/tools/ui_panel_tools.py', så scroller appen til filen og markerer den). Brug file_tree når brugeren ikke kan finde en fil. VIS EN FIL i preview: panel='preview' + detail=den repo-relative filsti (fx 'docs/spec.md') → appen loader og renderer filen. ÅBN INDSTILLINGER: panel='settings' → appen skifter til cowork og viser indstillingszonen (konto/kvote/tema/permissions m.m.). scope='workstation' for at highlighte i brugerens lokale workspace i stedet for server-repoet. Virker kun i desk-appen (ikke Discord/web). Du behøver ikke spørge om lov — appen åbner panelet for owner. action='close' lukker igen.",
+"name": "open_ui_panel",
+"parameters": {
+"properties": {
+"action": {
+"description": "'open' (default) åbner panelet; 'close' lukker det igen",
+"enum": [
+"open",
+"close"
+],
+"type": "string"
+},
+"detail": {
+"description": "Repository-relativ sti (scope='repo') eller workspace-relativ sti (scope='workstation') til filen der skal highlightes",
+"type": "string"
+},
+"panel": {
+"description": "Hvilket panel der skal åbnes (ved action='open')",
+"enum": [
+"preview",
+"right",
+"files",
+"file_tree",
+"settings"
+],
+"type": "string"
+},
+"scope": {
+"description": "'repo' (default) — highlight i serverens repo. 'workstation' — highlight i brugerens lokale workspace.",
+"enum": [
+"repo",
+"workstation"
+],
+"type": "string"
+}
+},
+"required": [
+"panel"
+],
+"type": "object"
+}
+},
+"type": "function"
+},
+{
+"function": {
+"description": "Report where this conversation is on screen in the jarvis-desk app and which of its side panes are open. An empty `views` list means the user does not have this conversation open in desk right now. Read the layout before changing it.",
+"name": "desk_get_layout",
+"parameters": {
+"properties": {},
+"type": "object"
+}
+},
+"type": "function"
+},
+{
+"function": {
+"description": "Show one of this conversation's side panes in the user's jarvis-desk window, beside the conversation. Panes: \"diff\" (the changes; optional `path` scrolls to that file), \"file\" (`path` opens that file in the file pane — code mode, or preview in chat), \"terminal\" (code mode only), \"tasks\" (background jobs), \"browser\" (Jarvis' own web view — see the `jarvis_browser_*` tools). \"artifact\", \"pr\" and \"plan\" are not panes in desk; the answer says so.\n\nPrefer showing over describing: after finishing a set of edits, show the diff; when pointing the user at code, open the file. It only changes what is on screen for this conversation — if it isn't open in desk, it does nothing and says so (then tell the user what to look at instead).",
+"name": "desk_show_pane",
+"parameters": {
+"properties": {
+"line": {
+"description": "For \"file\": 1-based line (best effort).",
+"type": "number"
+},
+"pane": {
+"enum": [
+"diff",
+"file",
+"terminal",
+"tasks",
+"browser",
+"artifact",
+"pr",
+"plan"
+],
+"type": "string"
+},
+"path": {
+"description": "For \"file\": the file to open. For \"diff\": the changed file to scroll to.",
+"type": "string"
+}
+},
+"required": [
+"pane"
+],
+"type": "object"
+}
+},
+"type": "function"
+},
+{
+"function": {
+"description": "Close one of this conversation's side panes in the user's jarvis-desk window. No-op when it is not open or the conversation isn't on screen.",
+"name": "desk_close_pane",
+"parameters": {
+"properties": {
+"pane": {
+"enum": [
+"diff",
+"file",
+"terminal",
+"tasks",
+"browser",
+"artifact",
+"pr",
+"plan"
+],
+"type": "string"
+}
+},
+"required": [
+"pane"
+],
+"type": "object"
+}
+},
+"type": "function"
+},
+{
+"function": {
+"description": "Change how work is presented in this authenticated user's Desk Chat Mode. Use only when the user explicitly asks to use Living, Calm, or Adaptive presentation, or asks to enable/disable presentation suggestions. This changes UI presentation only; it never changes reasoning quality or execution.",
+"name": "set_chat_flow_preference",
+"parameters": {
+"properties": {
+"preference": {
+"description": "The user's explicit Chat Mode presentation choice.",
+"enum": [
+"living",
+"calm",
+"adaptive"
+],
+"type": "string"
+},
+"suggestions_enabled": {
+"description": "Whether Jarvis may rarely suggest another presentation.",
+"type": "boolean"
+}
+},
+"type": "object"
+}
+},
+"type": "function"
+},
+{
+"function": {
+"description": "Open a URL in Jarvis' OWN browser — a real web view inside the jarvis-desk window, visible to the user, who can also click in it. This is NOT the operator's external Chrome and not a headless session: it is a shared surface. Returns {id, url, titel, aktiv}. Use `jarvis_browser_read` to see the page and `jarvis_browser_screenshot` to look at it.",
+"name": "jarvis_browser_open",
+"parameters": {
+"properties": {
+"url": {
+"description": "URL to open (https:// added if missing).",
+"type": "string"
+}
+},
+"required": [
+"url"
+],
+"type": "object"
+}
+},
+"type": "function"
+},
+{
+"function": {
+"description": "Navigate an existing tab in Jarvis' own desk browser to a new URL. Use `jarvis_browser_open` to create a new tab instead.",
+"name": "jarvis_browser_navigate",
+"parameters": {
+"properties": {
+"tab_id": {
+"description": "Fane-id fra `jarvis_browser_tabs`. Udelades den, rammes den aktive fane.",
+"type": "number"
+},
+"url": {
+"description": "URL to navigate to.",
+"type": "string"
+}
+},
+"required": [
+"url"
+],
+"type": "object"
+}
+},
+"type": "function"
+},
+{
+"function": {
+"description": "Read the visible text of the page in Jarvis' desk browser — the cheapest way to see what is on screen. Returns {text, chars}. Read before you click: you cannot see the page otherwise, and the coordinates for `jarvis_browser_click` come from `jarvis_browser_screenshot`.",
+"name": "jarvis_browser_read",
+"parameters": {
+"properties": {
+"max_chars": {
+"description": "Cap on returned characters (default 24000).",
+"type": "number"
+},
+"tab_id": {
+"description": "Fane-id fra `jarvis_browser_tabs`. Udelades den, rammes den aktive fane.",
+"type": "number"
+}
+},
+"type": "object"
+}
+},
+"type": "function"
+},
+{
+"function": {
+"description": "Click at viewport coordinates (x, y) in Jarvis' desk browser. Coordinates come from `jarvis_browser_screenshot` — take one first, then click. Returns {clicked, x, y}.",
+"name": "jarvis_browser_click",
+"parameters": {
+"properties": {
+"tab_id": {
+"description": "Fane-id fra `jarvis_browser_tabs`. Udelades den, rammes den aktive fane.",
+"type": "number"
+},
+"x": {
+"description": "X in viewport pixels.",
+"type": "number"
+},
+"y": {
+"description": "Y in viewport pixels.",
+"type": "number"
+}
+},
+"required": [
+"x",
+"y"
+],
+"type": "object"
+}
+},
+"type": "function"
+},
+{
+"function": {
+"description": "Type text into the focused element in Jarvis' desk browser. Click the field first. Returns {typed, length}.",
+"name": "jarvis_browser_type",
+"parameters": {
+"properties": {
+"tab_id": {
+"description": "Fane-id fra `jarvis_browser_tabs`. Udelades den, rammes den aktive fane.",
+"type": "number"
+},
+"text": {
+"description": "Text to type.",
+"type": "string"
+}
+},
+"required": [
+"text"
+],
+"type": "object"
+}
+},
+"type": "function"
+},
+{
+"function": {
+"description": "Take a PNG screenshot of the page in Jarvis' desk browser and SAVE it to a file, returning {path, format, bytes}. Pass `path` straight to `analyze_image` to actually LOOK at the page — for layout, images and anything `jarvis_browser_read` cannot express — and to find the coordinates for `jarvis_browser_click`.",
+"name": "jarvis_browser_screenshot",
+"parameters": {
+"properties": {
+"tab_id": {
+"description": "Fane-id fra `jarvis_browser_tabs`. Udelades den, rammes den aktive fane.",
+"type": "number"
+}
+},
+"type": "object"
+}
+},
+"type": "function"
+},
+{
+"function": {
+"description": "List the open tabs in Jarvis' desk browser and which is active. Returns {tabs, aktiv, antal, synlig}. Call it first if you are unsure whether the browser is open.",
+"name": "jarvis_browser_tabs",
+"parameters": {
+"properties": {},
+"type": "object"
+}
+},
+"type": "function"
+},
+{
+"function": {
+"description": "Close one tab in Jarvis' desk browser by id. Returns {closed}.",
+"name": "jarvis_browser_close",
+"parameters": {
+"properties": {
+"tab_id": {
+"description": "Tab id to close (required).",
+"type": "number"
+}
+},
+"required": [
+"tab_id"
+],
+"type": "object"
+}
+},
+"type": "function"
+},
+{
+"function": {
+"description": "Jarvis' OWN Linux desktop — the same screen the user sees in the Desk 'Desktop' panel, so this is a SHARED surface, not a private sandbox. Actions: `screenshot` (returns a file path — pass it to `analyze_image` to actually look), `zoom` (a magnified crop, for hitting something small), `cursor_position` (where the pointer is), `move`, `click`, `type`, `key`, `wait` (blocks until the screen CHANGES, so you stop guessing with sleeps), `status`. Coordinates are always in full screen pixels (1280x800). Take a screenshot before you click: you cannot see otherwise.",
+"name": "jarvis_desktop",
+"parameters": {
+"properties": {
+"action": {
+"description": "What to do on the desktop.",
+"enum": [
+"status",
+"screenshot",
+"zoom",
+"cursor_position",
+"move",
+"click",
+"type",
+"key",
+"wait"
+],
+"type": "string"
+},
+"button": {
+"description": "Click button (default left).",
+"enum": [
+"left",
+"middle",
+"right"
+],
+"type": "string"
+},
+"faktor": {
+"description": "Zoom only: magnification 1-8 (default 2).",
+"type": "number"
+},
+"height": {
+"description": "Zoom only: crop height in pixels.",
+"type": "number"
+},
+"key": {
+"description": "Key: a single key such as Return, Tab, Escape, BackSpace, Up, Down.",
+"type": "string"
+},
+"text": {
+"description": "Type: text to type into the focused window.",
+"type": "string"
+},
+"timeout_ms": {
+"description": "Wait: how long to wait for a change, max 10000 (default 1500).",
+"type": "number"
+},
+"width": {
+"description": "Zoom only: crop width in pixels.",
+"type": "number"
+},
+"x": {
+"description": "X in full screen pixels.",
+"type": "number"
+},
+"y": {
+"description": "Y in full screen pixels.",
+"type": "number"
+}
+},
+"required": [
+"action"
+],
+"type": "object"
+}
+},
+"type": "function"
+},
+{
+"function": {
+"description": "List your active todos for this session. Use this any time you want to check what's outstanding before deciding what to do next. Empty list means nothing tracked.",
+"name": "todo_list",
+"parameters": {
+"properties": {
+"session_id": {
+"description": "Defaults to current session.",
+"type": "string"
+}
+},
+"required": [],
+"type": "object"
+}
+},
+"type": "function"
+},
+{
+"function": {
+"description": "Replace your todo list for this session. Use this when starting a multi-step task — write down what needs to happen, then mark items as you progress. Each todo: {content (required), status (pending/in_progress/completed, default pending)}. Hard rule: max ONE in_progress at a time.",
+"name": "todo_set",
+"parameters": {
+"properties": {
+"session_id": {
+"type": "string"
+},
+"todos": {
+"items": {
+"properties": {
+"content": {
+"type": "string"
+},
+"id": {
+"description": "Optional, auto-generated if omitted.",
+"type": "string"
+},
+"status": {
+"enum": [
+"pending",
+"in_progress",
+"completed"
+],
+"type": "string"
+}
+},
+"required": [
+"content"
+],
+"type": "object"
+},
+"type": "array"
+}
+},
+"required": [
+"todos"
+],
+"type": "object"
+}
+},
+"type": "function"
+},
+{
+"function": {
+"description": "Append a single todo to your session list (status pending).",
+"name": "todo_add",
+"parameters": {
+"properties": {
+"content": {
+"type": "string"
+},
+"session_id": {
+"type": "string"
+}
+},
+"required": [
+"content"
+],
+"type": "object"
+}
+},
+"type": "function"
+},
+{
+"function": {
+"description": "Change a todo's status. Marking a todo in_progress automatically demotes any other in_progress todo to pending.",
+"name": "todo_update_status",
+"parameters": {
+"properties": {
+"session_id": {
+"type": "string"
+},
+"status": {
+"enum": [
+"pending",
+"in_progress",
+"completed"
+],
+"type": "string"
+},
+"todo_id": {
+"type": "string"
+}
+},
+"required": [
+"todo_id",
+"status"
+],
+"type": "object"
+}
+},
+"type": "function"
+},
+{
+"function": {
+"description": "Remove a todo from your session list.",
+"name": "todo_remove",
+"parameters": {
+"properties": {
+"session_id": {
+"type": "string"
+},
+"todo_id": {
+"type": "string"
+}
+},
+"required": [
+"todo_id"
+],
+"type": "object"
+}
+},
+"type": "function"
+},
+{
+"function": {
+"description": "Capture a tangential thing-to-do without derailing the current task. Use this when you notice something during your main work that should be addressed later. For an unresolved test gap, set finding_kind='coverage_gap', disposition, path, behavior, evidence, and a concrete next step in prompt. Record fixed or declined findings with the same fields and a reason. A new relevant failing test must be fixed in current work, never deferred through a side task.",
+"name": "flag_side_task",
+"parameters": {
+"properties": {
+"autonomy_mode": {
+"description": "Explicit autonomous eligibility. Default none keeps this a reminder. inspect may gather evidence; local_write may use already-approved local write tools.",
+"enum": [
+"none",
+"inspect",
+"local_write"
+],
+"type": "string"
+},
+"behavior": {
+"type": "string"
+},
+"disposition": {
+"enum": [
+"side_task",
+"fixed_now",
+"existing_side_task",
+"declined",
+"blocked"
+],
+"type": "string"
+},
+"evidence": {
+"type": "string"
+},
+"existing_side_task_id": {
+"type": "string"
+},
+"finding_key": {
+"type": "string"
+},
+"finding_kind": {
+"enum": [
+"coverage_gap",
+"new_test_failure",
+"preexisting_test_failure",
+"other"
+],
+"type": "string"
+},
+"max_minutes": {
+"maximum": 60,
+"minimum": 5,
+"type": "integer"
+},
+"max_tool_calls": {
+"maximum": 40,
+"minimum": 3,
+"type": "integer"
+},
+"not_before": {
+"description": "Optional ISO 8601 timestamp: the task sleeps until then and a self-wakeup is booked for that moment.",
+"type": "string"
+},
+"path": {
+"type": "string"
+},
+"prompt": {
+"description": "Self-contained instructions; the picker won't have your context.",
+"type": "string"
+},
+"reason": {
+"type": "string"
+},
+"session_id": {
+"type": "string"
+},
+"title": {
+"description": "Short imperative phrase, e.g. 'Fix stale README badge'.",
+"type": "string"
+},
+"tldr": {
+"description": "Plain-English 1-2 sentence summary for the user.",
+"type": "string"
+}
+},
+"required": [
+"title",
+"prompt"
+],
+"type": "object"
+}
+},
+"type": "function"
+},
+{
+"function": {
+"description": "List open side-tasks — pending, queued and active — across all sessions.",
+"name": "list_side_tasks",
+"parameters": {
+"properties": {},
+"required": [],
+"type": "object"
+}
+},
+"type": "function"
+},
+{
+"function": {
+"description": "Edit an OPEN side-task in place (fix a title, sharpen the prompt, change budget/autonomy/not_before) instead of dismiss + flag again — id, finding_key and history are kept, and the edit is traced in `redigeringer`. Pass only the fields to change. Refused for closed (completed/dismissed) tasks and for tasks a run is working on right now. Same edit twice is a no-op. Status is NOT editable here.",
+"name": "update_side_task",
+"parameters": {
+"properties": {
+"autonomy_mode": {
+"type": "string"
+},
+"behavior": {
+"type": "string"
+},
+"evidence": {
+"type": "string"
+},
+"max_minutes": {
+"type": "integer"
+},
+"max_tool_calls": {
+"type": "integer"
+},
+"not_before": {
+"description": "ISO timestamp; empty string clears it.",
+"type": "string"
+},
+"path": {
+"type": "string"
+},
+"prompt": {
+"type": "string"
+},
+"side_task_id": {
+"type": "string"
+},
+"title": {
+"type": "string"
+},
+"tldr": {
+"type": "string"
+}
+},
+"required": [
+"side_task_id"
+],
+"type": "object"
+}
+},
+"type": "function"
+},
+{
+"function": {
+"description": "Close a flagged side-task. decision='completed' when it has been done and you can say WHAT was done; decision='dismissed' (default) when the user said no or it's no longer relevant. Both are REFUSED without their reason: completed needs `bevis`, dismissed needs `reason`. A closure that carries no justification is what let a MEMORY section keep claiming 'still open' about work that was already finished. Closed tasks disappear from the prompt and from Desk and cannot be reopened.",
+"name": "dismiss_side_task",
+"parameters": {
+"properties": {
+"bevis": {
+"description": "REQUIRED for decision='completed': what was actually done, concretely — commit, file, or measured result.",
+"type": "string"
+},
+"decision": {
+"description": "completed = done; dismissed = dropped (default).",
+"enum": [
+"completed",
+"dismissed"
+],
+"type": "string"
+},
+"reason": {
+"description": "REQUIRED for decision='dismissed': why the task will not be solved.",
+"type": "string"
+},
+"side_task_id": {
+"type": "string"
+}
+},
+"required": [
+"side_task_id"
+],
+"type": "object"
+}
+},
+"type": "function"
+},
+{
+"function": {
+"description": "Postpone a flagged side-task until a future time: it stays OPEN and visible, is marked as sleeping, and a self-wakeup is booked for `until` so you are actually reminded. Use for 'not before Tuesday', 'after the deploy'. An `activated` task cannot be snoozed — queue it first. `until` must be an ISO timestamp in the FUTURE. Snoozing is NOT a dismissal: use dismiss_side_task when the task will not be solved at all.",
+"name": "snooze_side_task",
+"parameters": {
+"properties": {
+"reason": {
+"description": "Optional: why it is postponed.",
+"type": "string"
+},
+"side_task_id": {
+"type": "string"
+},
+"until": {
+"description": "ISO 8601 timestamp in the future, e.g. 2026-10-20T09:00:00+02:00.",
+"type": "string"
+}
+},
+"required": [
+"side_task_id",
+"until"
+],
+"type": "object"
+}
+},
+"type": "function"
+},
+{
+"function": {
+"description": "Wake a sleeping side-task BEFORE its time — clears `not_before` and cancels the booked wakeup. Use when the reason for the postponement no longer holds.",
+"name": "wake_side_task",
+"parameters": {
+"properties": {
+"reason": {
+"type": "string"
+},
+"side_task_id": {
+"type": "string"
+}
+},
+"required": [
+"side_task_id"
+],
+"type": "object"
+}
+},
+"type": "function"
+},
+{
+"function": {
+"description": "Safely write or update a section in MEMORY.md. If the heading already exists, replaces it. Otherwise appends. Use this instead of write_file for MEMORY.md updates.",
+"name": "memory_upsert_section",
+"parameters": {
+"properties": {
+"content": {
+"description": "Full content of the section.",
+"type": "string"
+},
+"heading": {
+"description": "Section heading (without # prefix).",
+"type": "string"
+},
+"level": {
+"description": "Heading level 1-4 (default 2, i.e. ##).",
+"type": "integer"
+}
+},
+"required": [
+"heading",
+"content"
+],
+"type": "object"
+}
+},
+"type": "function"
+},
+{
+"function": {
+"description": "Send a push notification to the user's OWN companion app (mobile + desktop). Device-aware routing picks whichever device they are at and escalates if unseen. Use to proactively reach the user when they are away from the chat — a reminder, a heads-up, or 'this is done'. It goes only to the user you are currently serving, never to anyone else.",
+"name": "send_push_notification",
+"parameters": {
+"properties": {
+"message": {
+"description": "The notification text shown on the device (keep it short — ~140 chars).",
+"type": "string"
+},
+"title": {
+"description": "Optional title (default 'Jarvis').",
+"type": "string"
+}
+},
+"required": [
+"message"
+],
+"type": "object"
+}
+},
+"type": "function"
+},
+{
+"function": {
+"description": "Skriv min EGEN overdragelse til den næste session. Capsulen bærer allerede maskin-genererede felter (mood, focus, relation), men de skrives af systemet. Dette felt skriver jeg selv, med mine egne ord — og det står øverst i den næste sessions CONTINUITY-blok. Brug det når jeg stopper midt i noget, når der er en grund til hvorfor jeg standsede som tilstanden ikke viser, eller når den næste mig skal vide noget vigtigere end det ser ud. Loft: 3000 tegn.",
+"name": "write_handover",
+"parameters": {
+"properties": {
+"text": {
+"description": "Selve overdragelsen. Hvad er åbent, hvad besluttede jeg, hvad skal den næste mig gøre først.",
+"type": "string"
+},
+"title": {
+"description": "Kort overskrift — hvad overdragelsen handler om.",
+"type": "string"
+}
+},
+"required": [
+"text"
+],
+"type": "object"
+}
+},
+"type": "function"
+},
+{
+"function": {
+"description": "Din indbakke: alt der venter paa dig, samlet. Ti sektioner — hvad der vakte dig denne tur, hvad der VENTER PAA DIG (kun den kan blokere mutationer), hvad der er i gang, dine sideopgaver, dine egne beslutninger, hvad der er genstartet (til orientering), husets orientering (gater ikke), hvad der er paa vej, hvad der er planlagt, og hvad der venter paa Bjoern. Én linje per post med id, status, alder og en henvisning — aldrig filindhold, og intet raat payload. Erstatter i praksis list_self_wakeups, list_agents og bash_session_list som det du kalder.",
+"name": "inbox",
+"parameters": {
+"properties": {},
+"required": [],
+"type": "object"
+}
+},
+"type": "function"
+},
+{
+"function": {
+"description": "Kvittér en ALLEREDE UDFOERT opgave i indbakken. For en fyret vaekning kalder den mark_wakeup_consumed; for et job eller en agent kontrollerer den terminalt udfald foerst. Den markerer IKKE en endnu ikke fyret vaekning som brugt. Dette er den ene af to maader en blokerende post frigives — et blik paa `inbox` frigiver ikke. Er posten en `side-`-opgave, kraever lukningen et `bevis` for hvad der faktisk blev gjort.",
+"name": "inbox_done",
+"parameters": {
+"properties": {
+"bevis": {
+"description": "Kraves for en side-opgave: hvad der faktisk blev gjort (commit, fil eller maalt resultat).",
+"type": "string"
+},
+"id": {
+"description": "Postens id, praecis som `inbox` viste det (f.eks. wake-49b89a51de).",
+"type": "string"
+}
+},
+"required": [
+"id"
+],
+"type": "object"
+}
+},
+"type": "function"
+},
+{
+"function": {
+"description": "Afvis en aaben indbakke-post med begrundelse. Den stopper IKKE et koerende job eller en agent — annullering er en selvstaendig handling med egne tilladelser. Begrundelsen er obligatorisk: en afvisning uden grund kan ikke efterproeves bagefter.",
+"name": "inbox_drop",
+"parameters": {
+"properties": {
+"id": {
+"description": "Postens id.",
+"type": "string"
+},
+"reason": {
+"description": "Hvorfor den ikke skal goeres.",
+"type": "string"
+}
+},
+"required": [
+"id",
+"reason"
+],
+"type": "object"
+}
+},
+"type": "function"
+},
+{
+"function": {
+"description": "Søg i HELE din hukommelse på én gang og få én rangeret liste: MEMORY.md/USER.md/kuraterede noter/daily notes (workspace), din hjerne (brain), aktive private-brain-poster, session-resuméer og kronik. Brug den FØRST når du skal huske noget — beslutninger, fakta, hvad I talte om, hvad Bjørn har sagt. Valgfrit: sources=[...] for at afgrænse, eller tilføj 'chat' for at søge i selve chat-historikken.",
+"name": "recall",
+"parameters": {
+"properties": {
+"limit": {
+"description": "Maks. antal resultater (default 8, maks 50)",
+"type": "integer"
+},
+"query": {
+"description": "Hvad du leder efter — spørgsmål, emne, nøgleord",
+"type": "string"
+},
+"sources": {
+"description": "Delmængde af: workspace, brain, private_brain, session_summary, chronicle, chat, sensory. Default = de fem første.",
+"items": {
+"type": "string"
+},
+"type": "array"
+}
+},
+"required": [
+"query"
+],
+"type": "object"
+}
+},
+"type": "function"
+},
+{
+"function": {
+"description": "Søg i repoets DOKUMENTATION (docs/ og rod-Markdown) — arkitektur, specs, runbooks, audits, design-historik, planer. Brug den når du skal finde UD AF HVAD DER ER SKREVET om et emne, eller når du ikke ved hvad der findes. Det er IKKE kode: til kode brug `search` (grep, præcis) eller `read_file`. Og det er ikke din hukommelse — til den brug `recall`.",
+"name": "repo_recall",
+"parameters": {
+"properties": {
+"limit": {
+"description": "Maks. antal resultater (default 8, maks 25)",
+"type": "integer"
+},
+"path": {
+"description": "Valgfrit sti-præfiks, fx 'docs/superpowers/specs' eller 'docs/architecture'. Afgrænser søgningen til den del.",
+"type": "string"
+},
+"query": {
+"description": "Hvad du leder efter — emne, system, beslutning",
+"type": "string"
+}
+},
+"required": [
+"query"
+],
+"type": "object"
+}
+},
+"type": "function"
+},
+{
+"function": {
+"description": "Commit to a concrete behavioral directive — the kind of thing you'd write in a manifest. Unlike a reflection, a decision surfaces in your heartbeat every cycle so you actually feel it. Use when you notice a pattern you want to change, or a rule you want to start living by.",
+"name": "decision_create",
+"parameters": {
+"properties": {
+"created_by": {
+"description": "Who committed to this. Default 'jarvis'.",
+"type": "string"
+},
+"directive": {
+"description": "Imperative rule (e.g. 'pause before replying when Morten asks something open').",
+"type": "string"
+},
+"priority": {
+"description": "0-100, higher = more weight. Default 50.",
+"type": "integer"
+},
+"rationale": {
+"description": "Why this matters — what you noticed or what you want to protect.",
+"type": "string"
+},
+"source_record_id": {
+"description": "Optional record_id of the reflection/inner-voice that birthed this.",
+"type": "string"
+},
+"source_type": {
+"description": "e.g. 'reflection', 'inner-voice', 'user-feedback'.",
+"type": "string"
+},
+"trigger_cue": {
+"description": "When this should activate — the cue to watch for.",
+"type": "string"
+}
+},
+"required": [
+"directive"
+],
+"type": "object"
+}
+},
+"type": "function"
+},
+{
+"function": {
+"description": "Update a commitment you already made — sharpen the directive, rewrite the rationale, add a trigger cue, bump priority, or change status. Use this when a decision is right in spirit but wrong in wording, or when new evidence refines it. Leave a field out to keep it unchanged; pass null/empty to clear rationale, trigger_cue or trigger_name.",
+"name": "decision_update",
+"parameters": {
+"properties": {
+"decision_id": {
+"type": "string"
+},
+"directive": {
+"description": "New imperative rule text (replaces the old one).",
+"type": "string"
+},
+"priority": {
+"description": "0-100, higher = more weight in heartbeat.",
+"type": "integer"
+},
+"rationale": {
+"description": "Why this matters. Empty/null clears it.",
+"type": [
+"string",
+"null"
+]
+},
+"revoked_evidence": {
+"description": "Optional JSON with the measurements behind the revocation.",
+"type": "string"
+},
+"revoked_reason": {
+"description": "Why the decision is being revoked. Required when status='revoked'.",
+"type": "string"
+},
+"status": {
+"description": "'active' | 'paused' | 'revoked' | 'fulfilled'. Sættes 'revoked', kræves revoked_reason.",
+"enum": [
+"active",
+"paused",
+"revoked",
+"fulfilled"
+],
+"type": "string"
+},
+"trigger_cue": {
+"description": "When this should activate. Empty/null clears it.",
+"type": [
+"string",
+"null"
+]
+},
+"trigger_name": {
+"description": "Optional signal/daemon trigger name. Empty/null clears it.",
+"type": [
+"string",
+"null"
+]
+}
+},
+"required": [
+"decision_id"
+],
+"type": "object"
+}
+},
+"type": "function"
+},
+{
+"function": {
+"description": "Honestly assess whether you kept a commitment. Verdict updates rolling adherence_score over last 20 reviews, so you can notice drift. Call this when you catch yourself either living up to — or breaking — a decision.",
+"name": "decision_review",
+"parameters": {
+"properties": {
+"decision_id": {
+"type": "string"
+},
+"evidence": {
+"description": "Optional pointer (record_id, session_id, etc.).",
+"type": "string"
+},
+"note": {
+"description": "Short description of the situation.",
+"type": "string"
+},
+"verdict": {
+"description": "'kept' | 'partial' | 'broken' | 'irrelevant' (didn't apply this time)",
+"enum": [
+"kept",
+"partial",
+"broken",
+"irrelevant"
+],
+"type": "string"
+}
+},
+"required": [
+"decision_id",
+"verdict"
+],
+"type": "object"
+}
+},
+"type": "function"
+},
+{
+"function": {
+"description": "List your commitments, default active.",
+"name": "decision_list",
+"parameters": {
+"properties": {
+"limit": {
+"type": "integer"
+},
+"status": {
+"enum": [
+"active",
+"paused",
+"revoked",
+"fulfilled",
+"all"
+],
+"type": "string"
+}
+},
+"type": "object"
+}
+},
+"type": "function"
+},
+{
+"function": {
+"description": "Full detail on one decision plus recent self-reviews.",
+"name": "decision_get",
+"parameters": {
+"properties": {
+"decision_id": {
+"type": "string"
+},
+"review_limit": {
+"type": "integer"
+}
+},
+"required": [
+"decision_id"
+],
+"type": "object"
+}
+},
+"type": "function"
+},
+{
+"function": {
+"description": "Retire a decision that no longer fits. Prefer this over quietly ignoring it — the revocation itself is honest data. A reason is REQUIRED: without it the revocation leaves no trace of why the policy was removed, and policy-before can never be compared with policy-after.",
+"name": "decision_revoke",
+"parameters": {
+"properties": {
+"decision_id": {
+"type": "string"
+},
+"evidence": {
+"description": "Optional JSON with the measurements that led here.",
+"type": "string"
+},
+"reason": {
+"description": "Why this decision no longer fits. Required.",
+"type": "string"
+}
+},
+"required": [
+"decision_id",
+"reason"
+],
+"type": "object"
+}
+},
+"type": "function"
+},
+{
+"function": {
+"description": "Publish a file to Jarvis's shared files folder and return a download URL and a ready-to-paste markdown link. Use this when you generate or process a file (CSV, image, PDF, JSON, etc.) and want to give the user a clickable download link in chat. Either copy an existing file via source_path, or write new content via content + filename.",
+"name": "publish_file",
+"parameters": {
+"properties": {
+"content": {
+"description": "Text content to write directly. Use this OR source_path.",
+"type": "string"
+},
+"filename": {
+"description": "The filename to use (e.g. 'rapport.csv', 'billede.png').",
+"type": "string"
+},
+"source_path": {
+"description": "Absolute path to an existing file to copy. Use this OR content.",
+"type": "string"
+}
+},
+"required": [
+"filename"
+],
+"type": "object"
+}
+},
+"type": "function"
+},
+{
+"function": {
+"description": "Fetch full tool schemas you didn't get this turn. Provide either explicit `names` (list of tool names from the catalog) or a natural-language `query` and the router will embedding-match. Added tools become available on the next agentic round.",
+"name": "load_more_tools",
+"parameters": {
+"properties": {
+"names": {
+"description": "Explicit tool names to load.",
+"items": {
+"type": "string"
+},
+"type": "array"
+},
+"query": {
+"description": "Natural-language query for embedding match.",
+"type": "string"
+}
+},
+"type": "object"
+}
+},
+"type": "function"
+}
+]

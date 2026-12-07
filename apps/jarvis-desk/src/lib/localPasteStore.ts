@@ -66,7 +66,10 @@ export interface PutResult {
 export interface LocalPasteStore {
   readonly scope: string
   mode(): StorageMode
-  put(text: string, opts?: { draftKey?: string | null }): Promise<PutResult>
+  /** `localId` kan forudgenereres (`newLocalId`), så UI'et kan vise chippen STRAKS og vente på put. */
+  put(text: string, opts?: { draftKey?: string | null; localId?: string }): Promise<PutResult>
+  /** Findes teksten kun i hukommelsen (varig skrivning forbudt/mislykket)? */
+  isMemoryOnly(localId: string): boolean
   get(localId: string): Promise<LocalPaste | null>
   getByServerId(serverId: string): Promise<LocalPaste | null>
   list(): Promise<LocalPaste[]>
@@ -143,7 +146,7 @@ export async function contentHashFor(scope: string, text: string): Promise<strin
   return fallbackHash(input)
 }
 
-function newLocalId(): string {
+export function newLocalId(): string {
   const c = globalThis.crypto
   if (c?.randomUUID) return `lp_${c.randomUUID()}`
   const bytes = new Uint8Array(16)
@@ -366,9 +369,12 @@ export function createLocalPasteStore(opts: CreateOptions): LocalPasteStore {
     async put(text, o = {}) {
       const t = String(text ?? '')
       const stamp = now()
+      // `seq` fastlægges SYNKRONT, før første await: samtidige put() skal ikke læse den
+      // samme (senest tildelte) værdi bagefter — så blev rækkefølgen i en kladde tilfældig.
       lastSeq = Math.max(lastSeq + 1, stamp * 1000)
+      const seq = lastSeq
       const rec: LocalPaste = {
-        localId: newLocalId(),
+        localId: o.localId ?? newLocalId(),
         scope,
         draftKey: o.draftKey ?? null,
         text: t,
@@ -382,7 +388,7 @@ export function createLocalPasteStore(opts: CreateOptions): LocalPasteStore {
         lastError: null,
         createdAt: stamp,
         updatedAt: stamp,
-        seq: lastSeq,
+        seq,
         sentAt: null,
       }
       const r = await persist(rec)
@@ -391,6 +397,8 @@ export function createLocalPasteStore(opts: CreateOptions): LocalPasteStore {
     },
 
     get: (localId) => load(localId),
+
+    isMemoryOnly: (localId) => memory.has(localId),
 
     async getByServerId(serverId) {
       for (const r of memory.values()) if (r.scope === scope && r.serverId === serverId) return r

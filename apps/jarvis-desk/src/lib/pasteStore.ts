@@ -12,8 +12,9 @@ import { apiFetch, type ApiConfig } from './api'
 export const PASTE_LINE_THRESHOLD = 20
 export const PASTE_CHAR_THRESHOLD = 2000
 
-/** Feature-flag: composer-eksternalisering (GUARDRAIL — default OFF indtil verificeret).
- *  Default ON (Bjørn 10. jul). Slå fra via localStorage `jarvis-desk:pasteStoreEnabled` = '0'. */
+/** Feature-flag: composer-eksternalisering. Default ON (Bjørn 10. jul) — den gamle kommentar
+ *  «default OFF» var forældet og stod i modstrid med koden. Slå fra via localStorage
+ *  `jarvis-desk:pasteStoreEnabled` = '0'. */
 export const PASTE_STORE_ENABLED_KEY = 'jarvis-desk:pasteStoreEnabled'
 export function pasteStoreEnabled(): boolean {
   try {

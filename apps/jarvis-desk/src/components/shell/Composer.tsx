@@ -1,4 +1,4 @@
-import { memo, useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
+import { memo, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
 import { ArrowUp, ChevronDown, ChevronRight, FileText, ListChecks, Loader2, Mic, Paperclip, Plus, Puzzle, ShieldCheck, Square, X } from 'lucide-react'
 import { JarvisRing } from './JarvisRing'
 import { emojify } from '../../lib/emojify'
@@ -10,9 +10,11 @@ import {
 } from '../../lib/composerPrefs'
 import { PROV_KEY, MODEL_KEY } from '../../lib/composerPrefs'
 import { usePersistedState } from '../../hooks/usePersistedState'
-import {
-  pasteLineCount, pasteStoreEnabled, savePaste, shouldExternalizePaste,
-} from '../../lib/pasteStore'
+import { pasteStoreEnabled, shouldExternalizePaste } from '../../lib/pasteStore'
+import { usePendingPastes } from '../../hooks/usePendingPastes'
+import { pasteScopeFor } from '../../lib/pasteScope'
+import { PASTE_SEND_BLOCKED, pasteChipLabel } from '../../lib/pasteLabels'
+import { SettingsContext } from '../../contexts/SettingsContext'
 import { usePermission } from '../../hooks/usePermission'
 import { ProjektVaelger } from '../ProjektVaelger'
 import { useFileMention } from '../../hooks/useFileMention'
@@ -272,10 +274,27 @@ export function Composer({
   // uden tekst stadig er «noget at sende» og ikke en boelge-knap.
   const tomt = !text.trim() && attachments.length === 0
   const [dragOver, setDragOver] = useState(false)
-  // Paste-store (spec 2026-07-09): store pastes eksternaliseres — holdes lokalt her
-  // og vises som fjernelig reference-chip i stedet for en tekst-væg. GUARDRAIL: hele
-  // hooken gates bag `pasteStoreEnabled()` (default OFF) indtil verificeret.
-  const [pendingPastes, setPendingPastes] = useState<Array<{ localId: string; text: string; lineCount: number }>>([])
+  // Paste-store (spec 2026-07-09 + local-first 2026-12-07): store pastes eksternaliseres og
+  // vises som en fjernelig chip i stedet for en tekst-væg. Teksten ligger i det varige
+  // `localPasteStore` (ikke i React-state) og overlever reload; serverreferencen er stadig den
+  // kanoniske beskedværdi. Feature-flaget `pasteStoreEnabled()` er default ON (Bjørn 10/7);
+  // slå fra med localStorage `jarvis-desk:pasteStoreEnabled` = '0'.
+  // Identitet er VALGFRI (ingen SettingsProvider i isolerede tests): uden den er der intet
+  // lager, og store pastes forbliver inline — indhold mistes aldrig.
+  const pasteAuth = useContext(SettingsContext)?.auth ?? null
+  const pastes = usePendingPastes({
+    config,
+    scope: pasteScopeFor(config?.apiBaseUrl, pasteAuth?.canonical_user_id || pasteAuth?.user_id),
+    persist: persistPrivateText,
+    draftKey: `paste:${draftKeyFor(draftKey)}`,
+  })
+  const {
+    items: pasteItems, sendState: pasteSendState, references: pasteReferences, available: pasteAvailable,
+    add: pasteAdd, remove: pasteRemove, syncAll: pasteSyncAll, retry: pasteRetry, markSent: pasteMarkSent,
+  } = pastes
+  const [pasteFejl, setPasteFejl] = useState<string | null>(null)
+  const sendBegaeretRef = useRef(false)
+  const doSendRef = useRef<() => void>(() => { /* sat nedenfor */ })
   // Besked-historik: pil op/ned genkalder tidligere sendte beskeder (shell / Claude
   // Code-stil). histIdx=-1 → redigerer draft; 0..N-1 → indeks i historikken (localStorage-
   // persisteret så den overlever reload). histDraft gemmer draften mens man navigerer.
@@ -479,6 +498,23 @@ export function Composer({
       setVenterPaaUpload(true)
       return
     }
+    // Store pastes SKAL have en serverreference, før beskeden kan sendes — og de uploades først
+    // nu, ved afsendelse (ikke ved indsættelse). Der er INGEN stille inline-fallback: fejler
+    // uploaden, bliver beskeden i Composeren sammen med teksten, og chippen tilbyder «Prøv igen».
+    if (pasteItems.length > 0 && pasteSendState !== 'ready') {
+      if (pasteSendState === 'needs-upload') {
+        void pasteSyncAll().then((r) => {
+          if (r.ok || r.busy) return // busy: en anden sync holder den — bliv i ventetilstanden
+          ventPaaUploadRef.current = false
+          setVenterPaaUpload(false)
+          sendBegaeretRef.current = true // sendes selv når forbindelsen er tilbage
+          setPasteFejl(PASTE_SEND_BLOCKED)
+        })
+      }
+      ventPaaUploadRef.current = true
+      setVenterPaaUpload(true)
+      return
+    }
     // 18/11-2026: teksten kan komme fra FELTET frem for fra state. Under last
     // kan det sidste input-event vaere processeret i DOM'en uden at React har
     // committet `text` endnu — og saa blev beskeden sendt uden sit sidste tegn.
@@ -487,7 +523,7 @@ export function Composer({
     // fortsat state, som der ER committet naar effekten kører.
     const t = emojify((tekstOverstyring ?? text).trim())  // :) ;) :P → 🙂 😉 😛 (vises som emoji i boblen)
     const ready = attachments.filter((a) => a.id && !a.error)
-    if (!t && ready.length === 0 && pendingPastes.length === 0) return
+    if (!t && ready.length === 0 && pasteItems.length === 0) return
     if (persistPrivateText) pushComposerHistory(t)
     else if (t) {
       const history = memberHistory.current
@@ -500,7 +536,6 @@ export function Composer({
     const sendModel = isOwner ? selModel : memberTier
     const sendProvider = isOwner ? provChoice : ''
     const readyAttachments = ready.map((a) => ({ id: a.id as string, src: a.src, name: a.name, isImage: a.isImage }))
-    const pastes = pendingPastes
 
     // Kun mentions der STADIG står i teksten — sletter brugeren «@fil», skal
     // referencen ikke med. Ordgrænse-tjek så @a.py ikke matcher @a.pyc.
@@ -519,7 +554,10 @@ export function Composer({
       // `expected '"besked 1"' to be '""'`.
       rydText()
       setAttachments([])
-      setPendingPastes([])
+      sendBegaeretRef.current = false
+      setPasteFejl(null)
+      // Pastes er nu afsendt: ud af kladden, men bevaret lokalt som cache (kan vises uden netværk).
+      void pasteMarkSent()
       onSend(finalText, {
         planMode,
         permission,
@@ -532,26 +570,19 @@ export function Composer({
       })
     }
 
-    if (pastes.length === 0 || !config) {
-      // Ingen eksternaliserede pastes (eller ingen config): send som før.
+    if (pasteItems.length === 0) {
+      // Ingen eksternaliserede pastes: send som før.
       emit(t)
       return
     }
 
-    // Gem hver pending paste → få reference; føj referencerne til beskeden.
-    // Fejler et POST → fald tilbage til den fulde tekst (mist aldrig indhold).
-    Promise.all(
-      pastes.map((p) =>
-        savePaste(config, p.text)
-          .then((r) => r.reference)
-          .catch(() => p.text), // POST fejlede → fald tilbage til fuld tekst (mist aldrig indhold)
-      ),
-    ).then((refs) => {
-      const suffix = refs.join('\n')
-      const finalText = t ? `${t}\n\n${suffix}` : suffix
-      emit(finalText)
-    })
-  }, [text, attachments, pendingPastes, config, isOwner, persistPrivateText, selModel, memberTier, provChoice, planMode, permission, thinkMode, projektId, onSend])
+    // Alle pastes har en serverreference (se vagten ovenfor): føj dem til beskeden i den
+    // rækkefølge de blev indsat. Serverreferencen er den kanoniske, persisterede beskedværdi;
+    // modellen ser den fulde tekst præcis én gang (`project_paste_for_model` på serveren).
+    const suffix = pasteReferences.join('\n')
+    emit(t ? `${t}\n\n${suffix}` : suffix)
+  }, [text, attachments, pasteItems, pasteSendState, pasteReferences, pasteSyncAll, pasteMarkSent, config, isOwner, persistPrivateText, selModel, memberTier, provChoice, planMode, permission, thinkMode, projektId, onSend])
+  doSendRef.current = doSend
 
   // Anden halvdel af vent-og-send: når den sidste upload har fået svar (eller
   // fejlet), sendes den besked der blev holdt tilbage. `doSend` lukker over de
@@ -560,10 +591,26 @@ export function Composer({
   useEffect(() => {
     if (!ventPaaUploadRef.current) return
     if (attachments.some((a) => a.uploading)) return
+    // Pastes: vent mens de uploades. Fejler uploaden, har syncAll-svaret allerede ophævet
+    // ventetilstanden (så knappen ikke spinner for evigt).
+    if (pasteItems.length > 0 && pasteSendState !== 'ready') return
     ventPaaUploadRef.current = false
     setVenterPaaUpload(false)
     doSend()
-  }, [attachments, doSend])
+  }, [attachments, doSend, pasteItems.length, pasteSendState])
+
+  // Forbindelsen er tilbage, og brugeren HAR trykket send, mens uploaden fejlede: prøv igen
+  // og send — én gang. Ellers sendes der aldrig noget af sig selv (ingen overraskelser).
+  useEffect(() => {
+    const online = () => {
+      if (!sendBegaeretRef.current) return
+      sendBegaeretRef.current = false
+      setPasteFejl(null)
+      void pasteRetry().then((r) => { if (r.ok) doSendRef.current() })
+    }
+    window.addEventListener('online', online)
+    return () => window.removeEventListener('online', online)
+  }, [pasteRetry])
 
   /** Sættes af forslags-blokken nedenfor; kaldes fra `send`. */
   const meldEget = useRef<() => void>(() => { /* intet forslag endnu */ })
@@ -737,23 +784,22 @@ export function Composer({
     }
   }, [send, histIdx, filnavne, ghostAktiv, forslag, persistPrivateText])
 
-  // onPaste: store paste (>tærskel) → hold teksten lokalt, vis reference-chip i stedet
-  // for at spilde tekst-væggen ind i inputtet. Under tærskel → default (inline).
-  // Gated bag pasteStoreEnabled() (default OFF).
+  // onPaste: store paste (>tærskel) → gem den STRAKS og varigt lokalt og vis en reference-chip
+  // i stedet for at spilde tekst-væggen ind i inputtet. Under tærskel → default (inline).
+  // Gated bag pasteStoreEnabled() (default ON). Uden lager (ingen identitet) → inline som før.
   const onInputPaste = useCallback((e: React.ClipboardEvent<HTMLTextAreaElement>) => {
     if (!pasteStoreEnabled()) return
     const pasted = e.clipboardData?.getData('text') ?? ''
     if (!shouldExternalizePaste(pasted)) return  // små pastes: inline uændret
+    if (!pasteAvailable) return                // intet lager: teksten forbliver inline, aldrig tabt
     e.preventDefault()
-    setPendingPastes((p) => [
-      ...p,
-      { localId: `paste-${performance.now()}-${Math.random().toString(36).slice(2)}`, text: pasted, lineCount: pasteLineCount(pasted) },
-    ])
-  }, [])
+    setPasteFejl(null)
+    pasteAdd(pasted)
+  }, [pasteAvailable, pasteAdd])
 
   const removePendingPaste = useCallback(
-    (localId: string) => setPendingPastes((p) => p.filter((x) => x.localId !== localId)),
-    [],
+    (localId: string) => { setPasteFejl(null); void pasteRemove(localId) },
+    [pasteRemove],
   )
 
   const stop = (e: React.MouseEvent) => e.stopPropagation()
@@ -785,17 +831,23 @@ export function Composer({
           ))}
         </div>
       )}
-      {pendingPastes.length > 0 && (
-        <div className="composer-attachments">
-          {pendingPastes.map((p) => (
-            <div key={p.localId} className="attach-chip">
-              <FileText size={14} />
-              <span className="attach-name">Indsat tekst +{p.lineCount} linjer</span>
-              <button type="button" className="attach-remove" aria-label="Fjern" onClick={() => removePendingPaste(p.localId)}>
+      {pasteItems.length > 0 && (
+        <div className="composer-attachments" role="group" aria-label="Indsatte tekster">
+          {pasteItems.map((p) => (
+            <div key={p.localId} className={`attach-chip paste-pending ${p.state === 'failed' ? 'error' : ''}`} data-state={p.state} data-durable={p.durable}>
+              {p.state === 'syncing' ? <Loader2 size={14} className="spin" /> : <FileText size={14} />}
+              <span className="attach-name">{pasteChipLabel(p)}</span>
+              {p.state === 'failed' && (
+                <button type="button" className="attach-retry" onClick={() => { setPasteFejl(null); void pasteRetry() }}>
+                  Prøv igen
+                </button>
+              )}
+              <button type="button" className="attach-remove" aria-label={`Fjern indsat tekst på ${p.lineCount} linjer`} onClick={() => removePendingPaste(p.localId)}>
                 <X size={12} />
               </button>
             </div>
           ))}
+          {pasteFejl && <div className="paste-notice" role="alert">{pasteFejl}</div>}
         </div>
       )}
       {filnavne.åben && (

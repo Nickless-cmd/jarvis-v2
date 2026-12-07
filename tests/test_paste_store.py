@@ -184,3 +184,57 @@ def test_cleanup_old_pastes_removes_stale(isolated_runtime) -> None:
     removed = cleanup_old_pastes(max_age_days=7)
     assert removed == 1
     assert get_paste(paste_id) is None
+
+
+# ── local-first paste (side-9264959262): modellen ser den fulde tekst PRÆCIS én gang ──────────
+def test_projection_expands_each_reference_exactly_once_in_order(isolated_runtime) -> None:
+    """To pastes + brugerens egne ord: hver paste-tekst står PRÆCIS én gang, i den rækkefølge
+    referencerne stod, og selve referencerne er væk. Samme paste to gange → samme tekst to
+    gange (to forekomster i beskeden er to forekomster — men aldrig en tredje)."""
+    a = "alfa linje\n" * 30
+    b = "beta linje\n" * 30
+    ra = build_paste_reference(save_paste(a), line_count=30)
+    rb = build_paste_reference(save_paste(b), line_count=30)
+    message = f"læs begge\n\n{ra}\n{rb}"
+
+    projected = project_paste_for_model(message)
+    assert projected.count(a) == 1
+    assert projected.count(b) == 1
+    assert projected.index(a) < projected.index(b)
+    assert ra not in projected and rb not in projected
+    assert projected.startswith("læs begge")
+
+    dobbelt = project_paste_for_model(f"{ra}\n{ra}")
+    assert dobbelt.count(a) == 2
+
+
+def test_projection_is_not_reapplied_to_already_projected_text(isolated_runtime) -> None:
+    """En allerede projiceret besked (ingen referencer tilbage) ændres ikke af en ny projektion —
+    pastens tekst kan ikke ende to gange i modellens kontekst af en gentagen opbygning."""
+    text = "gamma linje\n" * 30
+    ref = build_paste_reference(save_paste(text), line_count=30)
+    en_gang = project_paste_for_model(f"se her\n{ref}")
+    to_gange = project_paste_for_model(en_gang)
+    assert to_gange == en_gang
+    assert en_gang.count(text) == 1
+
+
+def test_local_only_reference_is_never_expanded(isolated_runtime) -> None:
+    """Klienten sender kun SERVERreferencer. En lokal identitet (`lp_…`) som aldrig nåede
+    serveren er uopslåelig og må ikke gætte sig til noget — referencen bliver ordret stående."""
+    message = "se her: [paste:lp_8f3a2c1d00000000 +30 linjer]"
+    assert project_paste_for_model(message) == message
+    assert expand_paste_references(message) == message
+
+
+def test_paste_is_scoped_to_the_account_that_saved_it(isolated_runtime, monkeypatch) -> None:
+    """En anden konto kan ikke få min pastes tekst ved at kende dens id: den bliver stående som
+    reference, og `get_paste` giver None. (Det er serversiden af klientens scope-isolation.)"""
+    from core.services import chat_crypto
+
+    monkeypatch.setattr(chat_crypto, "medlem_for_raekke", lambda *, user_id="": user_id or "")
+    text = "privat linje\n" * 30
+    paste_id = save_paste(text, user_id="member-a")
+    assert get_paste(paste_id, user_id="member-a") is not None
+    assert get_paste(paste_id, user_id="member-b") is None
+    assert get_paste(paste_id, user_id="") is None

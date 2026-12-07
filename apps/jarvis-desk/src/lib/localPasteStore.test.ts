@@ -11,6 +11,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   contentHashFor,
   createLocalPasteStore,
+  newLocalId,
   purgeAllLocalPastes,
   type LocalPasteEvent,
 } from './localPasteStore'
@@ -81,6 +82,24 @@ describe('persistens og genstart', () => {
   })
 })
 
+describe('forudgenereret id og hukommelses-markering', () => {
+  it('put() bruger et forudgenereret localId, så en chip kan vises straks', async () => {
+    const id = newLocalId()
+    const { paste } = await store().put(stor, { localId: id })
+    expect(paste.localId).toBe(id)
+    expect((await store().get(id))?.text).toBe(stor)
+  })
+
+  it('isMemoryOnly er sand for policy-/fejl-pastes og falsk for varigt gemte', async () => {
+    const varig = store()
+    const a = (await varig.put(stor)).paste
+    expect(varig.isMemoryOnly(a.localId)).toBe(false)
+    const mem = store({ persist: false })
+    const b = (await mem.put(stor)).paste
+    expect(mem.isMemoryOnly(b.localId)).toBe(true)
+  })
+})
+
 describe('identitet og idempotens', () => {
   it('contentHash er deterministisk og afhænger af scope', async () => {
     const a1 = await contentHashFor(SCOPE_A, stor)
@@ -99,6 +118,16 @@ describe('identitet og idempotens', () => {
     expect(tredje.contentHash).toBe(første.contentHash)
     const kladde = await s.listDraft(DRAFT)
     expect(kladde.map((p) => p.localId)).toEqual([første.localId, anden.localId, tredje.localId])
+  })
+
+  it('samtidige put() beholder den rækkefølge de blev kaldt i (seq fastlægges før første await)', async () => {
+    const s = store()
+    const tekster = Array.from({ length: 8 }, (_, i) => `${i}\n`.repeat(30))
+    const res = await Promise.all(tekster.map((t) => s.put(t, { draftKey: DRAFT })))
+    const kladde = await s.listDraft(DRAFT)
+    expect(kladde.map((p) => p.text)).toEqual(tekster)
+    expect(kladde.map((p) => p.localId)).toEqual(res.map((r) => r.paste.localId))
+    expect(new Set(kladde.map((p) => p.seq)).size).toBe(8)
   })
 
   it('samtidige put() ødelægger ikke noget og giver unikke instanser', async () => {

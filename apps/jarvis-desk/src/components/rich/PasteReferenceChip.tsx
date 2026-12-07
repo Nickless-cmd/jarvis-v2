@@ -1,10 +1,25 @@
-import { useState } from 'react'
-import { FileText, Loader2 } from 'lucide-react'
-import { getPaste } from '../../lib/pasteStore'
+import { useCallback, useContext, useEffect, useId, useRef, useState } from 'react'
+import { AlertCircle, FileText, Loader2 } from 'lucide-react'
 import type { ApiConfig } from '../../lib/api'
+import { getLocalPasteStore, pastePersistAllowed, pasteScopeFor } from '../../lib/pasteScope'
+import { resolvePaste, type PasteResolveErrorKind } from '../../lib/pasteResolution'
+import { SettingsContext } from '../../contexts/SettingsContext'
 
-/** Reference-chip for en eksternaliseret paste i en besked. Klik → lazy GET /paste/{id}
- *  → udfold fuld tekst. Uden config (eller ved fejl) forbliver chippen kompakt. */
+const ERROR_TEXT: Record<PasteResolveErrorKind, string> = {
+  missing: 'findes ikke længere',
+  unauthorized: 'ingen adgang',
+  network: 'kunne ikke hentes',
+  corrupt: 'er beskadiget',
+}
+
+/**
+ * Reference-chip for en eksternaliseret paste i en besked — samme komponent i Chat og Code.
+ *
+ * Local-first: er teksten kendt på denne maskine (afsendt herfra), vises den STRAKS og uden
+ * netværkskald; ellers hentes den én gang med `GET /paste/{id}` (se `pasteResolution`).
+ * Teksten indlæses først ved udfoldning — en lang paste belaster ikke den første rendering.
+ * Fejl er synlige og kan prøves igen; chippen er tastaturbetjent (`aria-expanded`).
+ */
 export function PasteReferenceChip({
   pasteId,
   lineCount,
@@ -14,45 +29,55 @@ export function PasteReferenceChip({
   lineCount: number
   config?: ApiConfig
 }) {
+  const auth = useContext(SettingsContext)?.auth ?? null
+  const scope = pasteScopeFor(config?.apiBaseUrl, auth?.canonical_user_id || auth?.user_id)
+  const desktop = typeof window !== 'undefined' && Boolean((window as unknown as { jarvisDesk?: unknown }).jarvisDesk)
+  const store = scope ? getLocalPasteStore(scope, pastePersistAllowed(auth?.role, desktop)) : null
+
   const [expanded, setExpanded] = useState(false)
   const [text, setText] = useState<string | null>(null)
   const [loading, setLoading] = useState(false)
-  const [error, setError] = useState(false)
+  const [error, setError] = useState<PasteResolveErrorKind | null>(null)
+  const alive = useRef(true)
+  const bodyId = useId()
+  useEffect(() => () => { alive.current = false }, [])
+
+  const load = useCallback(() => {
+    setLoading(true)
+    setError(null)
+    resolvePaste({ config, store, pasteId })
+      .then((r) => { if (alive.current) { setText(r.text); setExpanded(true) } })
+      .catch((e: { kind?: PasteResolveErrorKind }) => { if (alive.current) setError(e.kind ?? 'network') })
+      .finally(() => { if (alive.current) setLoading(false) })
+  }, [config, store, pasteId])
 
   const toggle = () => {
-    if (expanded) {
-      setExpanded(false)
-      return
-    }
-    if (text !== null) {
-      setExpanded(true)
-      return
-    }
-    if (!config) {
-      setError(true)
-      return
-    }
-    setLoading(true)
-    setError(false)
-    getPaste(config, pasteId)
-      .then((r) => {
-        setText(r.text)
-        setExpanded(true)
-      })
-      .catch(() => setError(true))
-      .finally(() => setLoading(false))
+    if (expanded) { setExpanded(false); return }
+    if (text !== null) { setExpanded(true); return }
+    load()
   }
 
   return (
     <span className="paste-ref">
-      <button type="button" className="paste-ref-chip" onClick={toggle} title="Indsat tekst">
-        {loading ? <Loader2 size={13} className="spin" /> : <FileText size={13} />}
+      <button
+        type="button"
+        className="paste-ref-chip"
+        onClick={toggle}
+        title="Indsat tekst"
+        aria-expanded={expanded}
+        aria-controls={bodyId}
+        aria-busy={loading}
+      >
+        {loading ? <Loader2 size={13} className="spin" /> : error ? <AlertCircle size={13} /> : <FileText size={13} />}
         <span className="paste-ref-label">
-          Indsat tekst +{lineCount} linjer{error ? ' (kunne ikke hentes)' : ''}
+          Indsat tekst +{lineCount} linjer{error ? ` (${ERROR_TEXT[error]})` : ''}
         </span>
       </button>
+      {error && error !== 'missing' && error !== 'unauthorized' && (
+        <button type="button" className="paste-ref-retry" onClick={load}>Prøv igen</button>
+      )}
       {expanded && text !== null && (
-        <pre className="paste-ref-body">{text}</pre>
+        <pre id={bodyId} className="paste-ref-body">{text}</pre>
       )}
     </span>
   )

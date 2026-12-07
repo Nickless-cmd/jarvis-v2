@@ -1,6 +1,7 @@
 import { createContext, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { fornyOmNoedvendigt } from '../lib/tokenRenewal'
 import { whoami, type WhoAmI } from '../lib/api'
+import { purgeLocalPastes } from '../lib/pasteScope'
 import { StreamError } from '../lib/streamClient'
 import { clearBrowserConfig, readBrowserConfig, writeBrowserConfig } from '../lib/browserConfig'
 import { onUnauthorized } from '../lib/authEvents'
@@ -114,6 +115,9 @@ export function SettingsProvider({
   const update = async (partial: Partial<AppSettings>) => {
     const next = settings ? { ...settings, ...partial } : { ...DEFAULTS, ...readBrowserConfig(), ...partial }
     setSettings(next)
+    // Log ud (tokenet ryddes): lokalt paste-indhold hører til den bruger der var logget ind og
+    // må ikke efterlades på en delt maskine. Rydder varigt lager for ALLE konti.
+    if ('authToken' in partial && !partial.authToken && settings?.authToken) void purgeLocalPastes()
     if (browser) {
       writeBrowserConfig(next)
       // Kun et SKIFT i tokenet kraever en ny login-kontrol. `fornyOmNoedvendigt`

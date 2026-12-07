@@ -249,7 +249,32 @@ async def run_tool_batch(
     except Exception as _pre_exc:
         logger.warning("PreToolUse-hook fejlede: %r", _pre_exc)
 
-    _kald_til_exec = [tc for i, tc in enumerate(tool_calls) if i not in _blokeret]
+    _kald_bestilt = [tc for i, tc in enumerate(tool_calls) if i not in _blokeret]
+    # ── Admission FØR annoncering (P0, 7/12-2026) ───────────────────────────
+    # Annoncerings-loopet nedenfor sender hvert navngivet kald til klienten som
+    # en eksekverbar ordre (`tool_call`-SSE + broker.register). Klienten kører
+    # den uden at spørge serveren igen. Snittet lå tidligere inde i executoren,
+    # altså EFTER SSE'en var sendt: kald ud over loftet blev kørt lokalt med
+    # sideeffekt, mens serveren kasserede resultatet og svarede «not executed».
+    # Det er en skjult mutation. Nu afgøres admissionen først, og kun admittede
+    # kald annonceres. De overskydende får disposition `deferred`.
+    try:
+        from core.services.visible_runs import (
+            _MAX_CAPABILITIES_PER_TURN as _CAP,
+        )
+        from core.services.simple_tool_executor import admit_round as _admit_round
+
+        _kald_til_exec, _kald_deferred = _admit_round(
+            _kald_bestilt,
+            cap=_CAP,
+            run_id=run.run_id,
+            vej="lokal" if _local else "server",
+        )
+    except Exception:
+        # Admission må aldrig koste eksekveringen: fejler den, kører vi den
+        # bestilte liste som før, og executorens eget snit er stadig bagkant.
+        logger.debug("admission før annoncering fejlede", exc_info=True)
+        _kald_til_exec, _kald_deferred = _kald_bestilt, []
 
     # ── Announce loop: one working_step per named call (+ Path B register/emit) ──
     for _tc_i, _tc in enumerate(tool_calls):

@@ -432,6 +432,41 @@ def _tag_checkpoint_hvis_redigering(calls: list[dict], session_id: str | None) -
         logger.debug("edit_checkpoint sprunget over", exc_info=True)
 
 
+def admit_round(tool_calls, *, cap, run_id=None, vej=None):
+    """Admission: hvilke BESTILTE kald må dispatches — afgjort FØR annoncering.
+
+    Et annonceret kald er ikke et admitted kald. I Path B annoncerer
+    ``visible_tool_exec`` hvert kald til klienten som en eksekverbar ordre, og
+    klienten kører det uden at spørge serveren igen. Lå snittet efter
+    annonceringen (det gjorde det indtil 7/12-2026), blev kald ud over loftet
+    kørt lokalt med sideeffekt, mens serveren kastede resultatet væk og svarede
+    «not executed» — en skjult mutation, ikke et tabt kald.
+
+    Returnerer ``(admitted, dropped)``. ``dropped`` er kald der aldrig blev
+    dispatchet; deres disposition er ``deferred``, ikke ``not executed``.
+    """
+    bestilt = list(tool_calls or [])
+    admitted = bestilt[:cap]
+    dropped = bestilt[cap:]
+    try:
+        if dropped:
+            event_bus.publish("tool.batch_truncated", {
+                "run_id": run_id or "",
+                "vej": vej or "ukendt",
+                "requested": len(bestilt),
+                "admitted": len(admitted),
+                "cap": cap,
+                "disposition": "deferred",
+                "dropped": [
+                    str((tc.get("function") or {}).get("name") or "")
+                    for tc in dropped
+                ],
+            })
+    except Exception:  # telemetri er additiv; admissionen står uanset
+        logger.debug("kunne ikke rapportere admission", exc_info=True)
+    return admitted, dropped
+
+
 def _snit_og_rapporter(tool_calls, *, cap, run_id=None):
     """Snit runden til ``cap`` og mål hvad der blev BESTILT, ikke hvad der slap igennem.
 

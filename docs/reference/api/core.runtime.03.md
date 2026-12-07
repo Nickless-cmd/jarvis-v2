@@ -526,9 +526,9 @@ _Persistence for the visible-lane projection tables._
 | function | `release_post_run_stage` | `(run_id, stage, fencing_token)` | Giv en stage fri med det samme — kun hvis tokenet stadig er vores. | [src](../../../core/runtime/db_visible.py#L863) |
 | function | `stale_post_run_stages` | `(limit=…)` | Stages der er uafsluttede OG har en udløbet lease — H3's arbejdsliste. | [src](../../../core/runtime/db_visible.py#L899) |
 | function | `orphaned_post_run_runs` | `(*, limit=…, min_age_seconds=…, lookback_hours=…)` | Terminale runs der aldrig fik en post-run-kæde — H8, 7/12-2026. | [src](../../../core/runtime/db_visible.py#L934) |
-| function | `exhausted_post_run_stages` | `(limit=…)` | Stages der har brugt alle forsøg — terminale, ikke genoptagelige. | [src](../../../core/runtime/db_visible.py#L990) |
-| function | `abandon_post_run_stage` | `(run_id, stage, reason)` | Giv en stage op — den kan ikke genoptages, og den skal ikke prøve igen. | [src](../../../core/runtime/db_visible.py#L1021) |
-| function | `fenced_stages_done` | `(run_id)` | Hvilke stages er færdige — laest fra lease-tabellen. | [src](../../../core/runtime/db_visible.py#L1075) |
+| function | `exhausted_post_run_stages` | `(limit=…)` | Stages der har brugt alle forsøg — terminale, ikke genoptagelige. | [src](../../../core/runtime/db_visible.py#L1023) |
+| function | `abandon_post_run_stage` | `(run_id, stage, reason)` | Giv en stage op — den kan ikke genoptages, og den skal ikke prøve igen. | [src](../../../core/runtime/db_visible.py#L1054) |
+| function | `fenced_stages_done` | `(run_id)` | Hvilke stages er færdige — laest fra lease-tabellen. | [src](../../../core/runtime/db_visible.py#L1108) |
 
 ## `core/runtime/db_world_self_truth.py`
 _Persistence for conversation topics and evidence-bounded world facts._

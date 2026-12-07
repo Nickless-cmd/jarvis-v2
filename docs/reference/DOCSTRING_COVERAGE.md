@@ -2500,7 +2500,7 @@ Generated from source. 11393/20621 functions/methods documented (55%). The list 
 - `core/services/visible_runs.py` :: `set_last_visible_capability_use` (L7388)
 - `core/services/visible_runs.py` :: `unregister_visible_run` (L7319)
 - `core/services/visible_runs_learning_signals.py` :: `record_visible_run_learning_signals` (L53)
-- `core/services/visible_runs_outcomes.py` :: `set_last_visible_run_outcome` (L1068)
+- `core/services/visible_runs_outcomes.py` :: `set_last_visible_run_outcome` (L1081)
 - `core/services/visible_runs_sections/approval_wait.py` :: `unregister_live_approval` (L113)
 - `core/services/visible_stream_gate.py` :: `enter_visible_stream` (L38)
 - `core/services/visible_stream_gate.py` :: `exit_visible_stream` (L44)

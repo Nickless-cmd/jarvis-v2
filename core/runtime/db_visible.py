@@ -935,7 +935,7 @@ def orphaned_post_run_runs(
     *,
     limit: int = 20,
     min_age_seconds: int = 300,
-    lookback_hours: int = 48,
+    lookback_hours: int = 6,
 ) -> list[dict[str, object]]:
     """Terminale runs der aldrig fik en post-run-kæde — H8, 7/12-2026.
 
@@ -950,8 +950,16 @@ def orphaned_post_run_runs(
     afslutning: rækken skrives før stages, så der er et kort vindue hvor et
     levende run ligner et forældreløst.
 
-    ``lookback_hours`` afgrænser til den æra hvor stage-mekanismen fandtes.
-    Uden den ville 30.000 historiske rækker fra før 7/12 blive kandidater.
+    ``lookback_hours`` er kun reserve-grænsen. Den bærende afgrænsning er
+    ``_stage_era_start``: det tidligste run der FAKTISK har stage-rækker.
+    Runs startet før det kan ikke have mistet en stage — de blev skrevet før
+    maskineriet virkede — og må ikke samles op som crash-før-dispatch.
+
+    MÅLT 7/12-2026 i drift, efter at et rent tidsvindue var forsøgt: med 48
+    timers vindue blev 276 historiske runs kandidater, med 6 timer stadig 20,
+    og sweep'en skrev private_layers for dem alle og opgav deres cognitive
+    stage. Det var spuriøst arbejde på runs der var færdige for timer siden.
+    En hardcoded dato ville rådne; æraen udledes derfor af data.
     """
     from datetime import UTC, datetime, timedelta
 
@@ -960,12 +968,37 @@ def orphaned_post_run_runs(
     yngst = (nu - timedelta(seconds=max(0, int(min_age_seconds)))).isoformat()
     try:
         with connect() as conn:
+            era = conn.execute(
+                """
+                SELECT MIN(r.started_at)
+                  FROM visible_runs AS r
+                 WHERE r.started_at IS NOT NULL
+                   AND r.started_at != ''
+                   AND EXISTS (
+                         SELECT 1 FROM visible_post_run_stages AS s
+                          WHERE s.run_id = r.run_id)
+                """
+            ).fetchone()
+            era_start = str((era[0] if era else "") or "").strip()
+            # Uden en eneste stage-række i basen findes æraen ikke, og så er
+            # tidsvinduet det eneste værn der er tilbage.
+            graense = era_start if era_start else aeldst
+            # KUN `interrupted` og `failed` kan være crash-før-dispatch.
+            # MÅLT 7/12-2026 i drift: med `completed` med i filteret blev 20
+            # runs fra 10:13–12:51 kandidater — de var færdige for timer siden
+            # og manglede stages, fordi de blev skrevet før maskineriet virkede.
+            # Sweepen skrev private_layers for dem alle og opgav deres
+            # cognitive stage: spuriøst arbejde på afsluttede runs.
+            # Et `completed` run har pr. definition kørt sin kæde til ende —
+            # mangler stages, er det fordi featuren ikke fandtes dengang, ikke
+            # fordi processen døde midt i den.
             rows = conn.execute(
                 """
                 SELECT r.run_id, r.status, r.finished_at
                   FROM visible_runs AS r
-                 WHERE r.status IN ('completed','failed','cancelled','interrupted')
+                 WHERE r.status IN ('interrupted','failed')
                    AND COALESCE(r.finished_at, '') != ''
+                   AND COALESCE(r.started_at, '') >= ?
                    AND r.finished_at >= ?
                    AND r.finished_at <= ?
                    AND NOT EXISTS (
@@ -974,7 +1007,7 @@ def orphaned_post_run_runs(
                  ORDER BY r.finished_at
                  LIMIT ?
                 """,
-                (aeldst, yngst, max(1, int(limit))),
+                (graense, aeldst, yngst, max(1, int(limit))),
             ).fetchall()
     except Exception:
         import logging

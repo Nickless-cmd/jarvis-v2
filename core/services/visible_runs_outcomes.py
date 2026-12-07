@@ -1038,8 +1038,10 @@ def sweep_post_run_stages(limit: int = 20) -> dict[str, object]:
     for r in foraeldreloese:
         runs.setdefault(str(r.get("run_id") or ""), None)
     if not runs:
-        return {"status": "ok", "candidates": 0, "resumed": 0, "failed": 0}
+        return {"status": "ok", "candidates": 0, "resumed": 0,
+                "abandoned": 0, "failed": 0}
     resumed = 0
+    abandoned = 0
     failed = 0
     for rid in runs:
         if not rid:
@@ -1053,7 +1055,17 @@ def sweep_post_run_stages(limit: int = 20) -> dict[str, object]:
             failed += 1
             continue
         if out.get("status") == "ok":
-            resumed += 1
+            # ``ok`` betyder «kæden blev behandlet», ikke «arbejdet blev gjort».
+            # MÅLT 7/12-2026 i drift: 20 runs fra 5/12 blev alle abandoned
+            # (session_id mangler på rækker skrevet før 7/12), og sweep'en
+            # rapporterede alligevel ``resumed: 20``. Et tal der tæller det
+            # modsatte af hvad det hedder er samme fejlform som hele opgaven
+            # handler om, så de to udfald tælles hver for sig.
+            stages = [str(s) for s in (out.get("stages") or [])]
+            if any(not s.endswith(":abandoned") for s in stages):
+                resumed += 1
+            else:
+                abandoned += 1
         elif out.get("status") == "error":
             failed += 1
     return {
@@ -1061,6 +1073,7 @@ def sweep_post_run_stages(limit: int = 20) -> dict[str, object]:
         "candidates": len(kandidater) + len(foraeldreloese),
         "runs": len(runs),
         "resumed": resumed,
+        "abandoned": abandoned,
         "failed": failed,
     }
 

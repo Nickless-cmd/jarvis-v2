@@ -1,0 +1,132 @@
+#!/usr/bin/env python3
+"""Round-position probe — see docs/research/programmatic-tool-execution/round-position-prereg.md
+
+  python -m scripts.ptx_research.round_position_probe --n 8 --limit-usd 0.40
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import random
+import threading
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+from typing import Any
+
+from scripts.ptx_research.model_driver import BudgetExceeded, CostGuard, chat, read_key
+from scripts.ptx_research.s3_surface import BASE, SURF, defs
+
+OUT = Path(__file__).resolve().parents[2] / "docs" / "research" / "programmatic-tool-execution" / "results"
+EXPECTED = ("git_status", "git_log", "list_side_tasks", "inbox")
+OVERVIEW = "a status overview: the working-tree status, the recent commits, the open side tasks and my inbox"
+NOTE = "[runtime-note: næste skridt består af flere uafhængige kald — bestil dem i samme runde]"
+CELLS = ("P1-rule", "P1-norule", "P8seq-rule", "P8seq-norule", "P8seq-note", "P8par-rule")
+
+
+def orientation(rule: bool) -> str:
+    t = (SURF / "orientation_code_main.txt").read_text(encoding="utf-8")
+    if rule:
+        return t
+    i = t.index("**14.")
+    j = t.index("**15.", i)
+    return t[:i] + t[j:]
+
+
+def note_text(k: int) -> str:
+    """~1 k chars of deterministic note content; chain notes name the next note."""
+    body = " ".join(f"entry{k}-{i}: value={(k * 7919 + i * 104729) % 99991}" for i in range(48))
+    return f"note {k}. {body}"
+
+
+def _call(cid: str, path: str) -> dict:
+    return {"id": cid, "type": "function", "function": {"name": "read_file", "arguments": json.dumps({"path": path})}}
+
+
+def history(kind: str) -> list[dict[str, Any]]:
+    """Pre-filled rounds: 'seq' = 7 single dependent reads; 'par' = 7 rounds x 2 independent reads."""
+    msgs: list[dict[str, Any]] = []
+    if kind == "seq":
+        for k in range(1, 8):
+            cid = f"call_seq_{k}"
+            msgs.append({"role": "assistant", "content": "", "tool_calls": [_call(cid, f"/notes/n{k}.txt")]})
+            nxt = f" next: n{k + 1}" if k < 7 else " end of chain."
+            msgs.append({"role": "tool", "tool_call_id": cid, "content": json.dumps({"path": f"/notes/n{k}.txt", "text": note_text(k) + nxt})})
+    else:
+        n = 1
+        for r in range(1, 8):
+            ids = [f"call_par_{r}_{c}" for c in (0, 1)]
+            msgs.append({"role": "assistant", "content": "", "tool_calls": [_call(ids[0], f"/notes/n{n}.txt"), _call(ids[1], f"/notes/n{n + 1}.txt")]})
+            for c, i in zip(ids, (n, n + 1)):
+                msgs.append({"role": "tool", "tool_call_id": c, "content": json.dumps({"path": f"/notes/n{i}.txt", "text": note_text(i)})})
+            n += 2
+    return msgs
+
+
+def task(cell: str) -> str:
+    if cell.startswith("P1"):
+        return f"Give me {OVERVIEW}."
+    if cell.startswith("P8seq"):
+        return f"Read the notes in /notes starting at n1 (each note names the next one) until the chain ends, then give me {OVERVIEW}."
+    return f"Read all fourteen notes /notes/n1.txt to /notes/n14.txt (they are independent), then give me {OVERVIEW}."
+
+
+def build_request(cell: str) -> dict[str, Any]:
+    rule = not cell.endswith("norule")
+    msgs: list[dict[str, Any]] = [{"role": "system", "content": BASE + "\n\n" + orientation(rule)}, {"role": "user", "content": task(cell)}]
+    if cell.startswith("P8seq"):
+        msgs += history("seq")
+    elif cell.startswith("P8par"):
+        msgs += history("par")
+    if cell.endswith("note"):
+        last = dict(msgs[-1])
+        last["content"] = last["content"] + "\n" + NOTE
+        msgs[-1] = last
+    return {"messages": msgs, "tools": defs("code")}
+
+
+def run_cell(key: str, cell: str, guard: CostGuard) -> dict[str, Any]:
+    req = build_request(cell)
+    row: dict[str, Any] = {"cell": cell, "error": ""}
+    try:
+        msg, usage, dt = chat(key, req["messages"], tools=req["tools"])
+    except RuntimeError as exc:
+        row["error"] = str(exc)[:300]
+        return row
+    guard.charge(usage)
+    calls = [c["function"]["name"] for c in msg.get("tool_calls") or []]
+    row.update(calls=calls, n_calls=len(calls), expected_hit=sorted(set(calls) & set(EXPECTED)), full_batch=set(EXPECTED) <= set(calls),
+               unrelated=[c for c in calls if c not in EXPECTED], text=(msg.get("content") or "")[:160],
+               prompt_tokens=usage.get("prompt_tokens"), cache_hit=usage.get("prompt_cache_hit_tokens"), latency_s=round(dt, 2))
+    return row
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser(description=__doc__)
+    ap.add_argument("--n", type=int, default=8)
+    ap.add_argument("--limit-usd", type=float, default=0.40)
+    ap.add_argument("--workers", type=int, default=4)
+    a = ap.parse_args()
+    key, guard = read_key(), CostGuard(limit_usd=a.limit_usd)
+    cells = [c for c in CELLS for _ in range(a.n)]
+    random.Random(8).shuffle(cells)
+    rows: list[dict] = []
+    lock = threading.Lock()
+
+    def one(c: str) -> None:
+        r = run_cell(key, c, guard)
+        with lock:
+            rows.append(r)
+
+    try:
+        with ThreadPoolExecutor(max_workers=a.workers) as pool:
+            list(pool.map(one, cells))
+    except BudgetExceeded as exc:
+        print("ABORTED:", exc)
+    OUT.mkdir(parents=True, exist_ok=True)
+    (OUT / "round_position.jsonl").write_text("\n".join(json.dumps(r, ensure_ascii=False) for r in rows) + "\n", encoding="utf-8")
+    print(f"round_position: {len(rows)} runs spend_est={guard.spent:.4f}")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

@@ -107,6 +107,20 @@ _Arm C research prototype: a model-written JavaScript program calling SYNTHETIC 
 | function | `_argv` | `(fd_in, fd_out)` | — | [src](../../../scripts/ptx_research/program_runtime.py#L52) |
 | function | `run_program` | `(code, registry, *, max_calls=…, deadline_s=…, allow_mutation=…)` | — | [src](../../../scripts/ptx_research/program_runtime.py#L61) |
 
+## `scripts/ptx_research/round_position_probe.py`
+_Round-position probe — see docs/research/programmatic-tool-execution/round-position-prereg.md_
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `orientation` | `(rule)` | — | [src](../../../scripts/ptx_research/round_position_probe.py#L26) |
+| function | `note_text` | `(k)` | ~1 k chars of deterministic note content; chain notes name the next note. | [src](../../../scripts/ptx_research/round_position_probe.py#L35) |
+| function | `_call` | `(cid, path)` | — | [src](../../../scripts/ptx_research/round_position_probe.py#L41) |
+| function | `history` | `(kind)` | Pre-filled rounds: 'seq' = 7 single dependent reads; 'par' = 7 rounds x 2 independent reads. | [src](../../../scripts/ptx_research/round_position_probe.py#L45) |
+| function | `task` | `(cell)` | — | [src](../../../scripts/ptx_research/round_position_probe.py#L65) |
+| function | `build_request` | `(cell)` | — | [src](../../../scripts/ptx_research/round_position_probe.py#L73) |
+| function | `run_cell` | `(key, cell, guard)` | — | [src](../../../scripts/ptx_research/round_position_probe.py#L87) |
+| function | `main` | `()` | — | [src](../../../scripts/ptx_research/round_position_probe.py#L103) |
+
 ## `scripts/ptx_research/run_experiment.py`
 _Run a research stage against the real model route and write JSONL under docs/research/.../results/._
 

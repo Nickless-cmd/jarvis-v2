@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 11375/20604 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 11382/20611 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -27,13 +27,13 @@ Generated from source. 11375/20604 functions/methods documented (55%). The list 
 | `core.identity` | 85 | 175 | 48% |
 | `core.memory` | 55 | 142 | 38% |
 | `core.plugins` | 6 | 9 | 66% |
-| `core.runtime` | 969 | 1701 | 56% |
-| `core.services` | 7669 | 14045 | 54% |
+| `core.runtime` | 970 | 1702 | 56% |
+| `core.services` | 7674 | 14048 | 54% |
 | `core.services.decision_triggers` | 3 | 6 | 50% |
 | `core.services.nexus_events` | 43 | 88 | 48% |
 | `core.services.prompt_sections` | 156 | 241 | 64% |
 | `core.services.trading` | 4 | 20 | 20% |
-| `core.services.visible_runs_sections` | 34 | 50 | 68% |
+| `core.services.visible_runs_sections` | 35 | 53 | 66% |
 | `core.skills` | 0 | 0 | 0% |
 | `core.skills.voice` | 39 | 49 | 79% |
 | `core.tools` | 709 | 1345 | 52% |
@@ -422,10 +422,10 @@ Generated from source. 11375/20604 functions/methods documented (55%). The list 
 - `core/runtime/db_agent_approvals.py` :: `get_for_owner` (L170)
 - `core/runtime/db_agent_approvals.py` :: `parked_checkpoint` (L595)
 - `core/runtime/db_agent_approvals.py` :: `unannounced_pending` (L534)
-- `core/runtime/db_agent_artifacts.py` :: `artifact_ref` (L139)
-- `core/runtime/db_agent_artifacts.py` :: `ensure_artifact_tables` (L47)
-- `core/runtime/db_agent_artifacts.py` :: `get_artifact_record` (L134)
-- `core/runtime/db_agent_artifacts.py` :: `run_bytes` (L88)
+- `core/runtime/db_agent_artifacts.py` :: `artifact_ref` (L156)
+- `core/runtime/db_agent_artifacts.py` :: `ensure_artifact_tables` (L64)
+- `core/runtime/db_agent_artifacts.py` :: `get_artifact_record` (L151)
+- `core/runtime/db_agent_artifacts.py` :: `run_bytes` (L105)
 - `core/runtime/db_agent_attempts.py` :: `attempts_for_assignment` (L149)
 - `core/runtime/db_agent_bridge.py` :: `args_digest` (L66)
 - `core/runtime/db_agent_bridge.py` :: `ensure_bridge_tables` (L35)
@@ -787,11 +787,11 @@ Generated from source. 11375/20604 functions/methods documented (55%). The list 
 - `core/services/agent_cli_agy.py` :: `bwrap_executable` (L72)
 - `core/services/agent_cli_backend.py` :: `is_cli_provider` (L410)
 - `core/services/agent_cli_backend.py` :: `resolve_executable` (L440)
-- `core/services/agent_cli_evidence.py` :: `tool_path` (L257)
+- `core/services/agent_cli_evidence.py` :: `tool_path` (L348)
 - `core/services/agent_contract_bridge.py` :: `resolve_owner_and_session` (L18)
-- `core/services/agent_contract_projection.py` :: `close` (L621)
-- `core/services/agent_contract_projection.py` :: `followup` (L596)
-- `core/services/agent_contract_projection.py` :: `mark_read` (L512)
+- `core/services/agent_contract_projection.py` :: `close` (L625)
+- `core/services/agent_contract_projection.py` :: `followup` (L600)
+- `core/services/agent_contract_projection.py` :: `mark_read` (L516)
 - `core/services/agent_contract_service.py` :: `list_approvals` (L1072)
 - `core/services/agent_integration_policy.py` :: `capability` (L55)
 - `core/services/agent_loop_core.py` :: `LoopIO.after_round` (L790)
@@ -805,15 +805,15 @@ Generated from source. 11375/20604 functions/methods documented (55%). The list 
 - `core/services/agent_runtime_council.py` :: `create_council_session_runtime` (L155)
 - `core/services/agent_runtime_council.py` :: `create_swarm_session_runtime` (L205)
 - `core/services/agent_runtime_council.py` :: `post_council_message` (L255)
-- `core/services/agent_runtime_spawn.py` :: `cancel_agent` (L1817)
-- `core/services/agent_runtime_spawn.py` :: `expire_agent` (L1872)
-- `core/services/agent_runtime_spawn.py` :: `resume_agent` (L1853)
-- `core/services/agent_runtime_spawn.py` :: `run_due_agent_schedules` (L1680)
-- `core/services/agent_runtime_spawn.py` :: `schedule_agent_task` (L1422)
-- `core/services/agent_runtime_spawn.py` :: `send_message_to_agent` (L1362)
-- `core/services/agent_runtime_spawn.py` :: `send_peer_message` (L1390)
+- `core/services/agent_runtime_spawn.py` :: `cancel_agent` (L1646)
+- `core/services/agent_runtime_spawn.py` :: `expire_agent` (L1701)
+- `core/services/agent_runtime_spawn.py` :: `resume_agent` (L1682)
+- `core/services/agent_runtime_spawn.py` :: `run_due_agent_schedules` (L1509)
+- `core/services/agent_runtime_spawn.py` :: `schedule_agent_task` (L1251)
+- `core/services/agent_runtime_spawn.py` :: `send_message_to_agent` (L1191)
+- `core/services/agent_runtime_spawn.py` :: `send_peer_message` (L1219)
 - `core/services/agent_runtime_spawn.py` :: `spawn_agent_task` (L137)
-- `core/services/agent_runtime_spawn.py` :: `suspend_agent` (L1836)
+- `core/services/agent_runtime_spawn.py` :: `suspend_agent` (L1665)
 - `core/services/agent_runtime_surfaces.py` :: `build_agent_detail_surface` (L105)
 - `core/services/agent_runtime_surfaces.py` :: `build_agent_runtime_surface` (L31)
 - `core/services/agent_runtime_surfaces.py` :: `build_council_detail_surface` (L149)
@@ -1262,7 +1262,7 @@ Generated from source. 11375/20604 functions/methods documented (55%). The list 
 - `core/services/diary_synthesis_signal_tracking.py` :: `build_diary_synthesis_signal_surface` (L58)
 - `core/services/diary_synthesis_signal_tracking.py` :: `refresh_diary_synthesis_signal_statuses` (L54)
 - `core/services/diary_synthesis_signal_tracking.py` :: `track_diary_synthesis_signals_for_visible_turn` (L20)
-- `core/services/dispatch_quota.py` :: `QuotaReading.get` (L108)
+- `core/services/dispatch_quota.py` :: `QuotaReading.get` (L111)
 - `core/services/dispatch_quota_agy.py` :: `load_agy_quota` (L81)
 - `core/services/docs_drift_watchdog.py` :: `check_docs_drift` (L49)
 - `core/services/docs_drift_watchdog.py` :: `read_report` (L19)
@@ -2494,14 +2494,14 @@ Generated from source. 11375/20604 functions/methods documented (55%). The list 
 - `core/services/visible_runs.py` :: `VisibleRunController.cancel` (L598)
 - `core/services/visible_runs.py` :: `VisibleRunController.clear_stream` (L595)
 - `core/services/visible_runs.py` :: `VisibleRunController.is_cancelled` (L605)
-- `core/services/visible_runs.py` :: `cancel_visible_run` (L7415)
-- `core/services/visible_runs.py` :: `get_active_visible_run` (L7440)
-- `core/services/visible_runs.py` :: `get_last_visible_capability_use` (L7478)
-- `core/services/visible_runs.py` :: `get_last_visible_run_outcome` (L7474)
-- `core/services/visible_runs.py` :: `get_visible_run_controller` (L7411)
-- `core/services/visible_runs.py` :: `register_visible_run` (L7373)
-- `core/services/visible_runs.py` :: `set_last_visible_capability_use` (L7495)
-- `core/services/visible_runs.py` :: `unregister_visible_run` (L7426)
+- `core/services/visible_runs.py` :: `cancel_visible_run` (L7308)
+- `core/services/visible_runs.py` :: `get_active_visible_run` (L7333)
+- `core/services/visible_runs.py` :: `get_last_visible_capability_use` (L7371)
+- `core/services/visible_runs.py` :: `get_last_visible_run_outcome` (L7367)
+- `core/services/visible_runs.py` :: `get_visible_run_controller` (L7304)
+- `core/services/visible_runs.py` :: `register_visible_run` (L7266)
+- `core/services/visible_runs.py` :: `set_last_visible_capability_use` (L7388)
+- `core/services/visible_runs.py` :: `unregister_visible_run` (L7319)
 - `core/services/visible_runs_learning_signals.py` :: `record_visible_run_learning_signals` (L53)
 - `core/services/visible_runs_outcomes.py` :: `set_last_visible_run_outcome` (L1056)
 - `core/services/visible_runs_sections/approval_wait.py` :: `unregister_live_approval` (L113)

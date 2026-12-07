@@ -829,7 +829,11 @@ def test_codex_sandbox_allows_worktree_commit_under_core_inherit_and_blocks_main
         cwd=str(wt), env=parent_env, capture_output=True, text=True, timeout=30,
     )
     assert blocked.returncode != 0
-    assert "Read-only file system" in blocked.stderr
+    # Locale-uafhængigt (review 7/12-2026, R6): testen asserterede den ENGELSKE tekst
+    # «Read-only file system» og var rød med dansk locale («Filsystem med kun
+    # læseadgang»). Git nævner i begge sprog den lås-fil sandboxen nægtede at oprette
+    # — det er præcis det regressionen handler om (RO .git når GIT_* er strippet).
+    assert "index.lock" in blocked.stderr, blocked.stderr
     assert agd.commits_since(str(repo), base, "asg1") == []
 
     # 2. Rettelsen: videresend præcis de `-c shell_environment_policy.set.*` flag `_command` byggede.

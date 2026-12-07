@@ -2,6 +2,30 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `core/services/deep_reflection_slot.py`
+_Deep Reflection Slot — real think-time, not tick-to-tick alert._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_storage_path` | `()` | — | [src](../../../core/services/deep_reflection_slot.py#L37) |
+| function | `_reflection_dir` | `()` | — | [src](../../../core/services/deep_reflection_slot.py#L41) |
+| function | `_load` | `()` | — | [src](../../../core/services/deep_reflection_slot.py#L45) |
+| function | `_save` | `(data)` | — | [src](../../../core/services/deep_reflection_slot.py#L61) |
+| function | `_chronicle_summary` | `()` | Pull last-24h visible runs + inner thought fragments. | [src](../../../core/services/deep_reflection_slot.py#L75) |
+| function | `_active_dreams` | `()` | — | [src](../../../core/services/deep_reflection_slot.py#L123) |
+| function | `_shadow_patterns` | `()` | — | [src](../../../core/services/deep_reflection_slot.py#L136) |
+| function | `_signal_surfaces` | `()` | — | [src](../../../core/services/deep_reflection_slot.py#L149) |
+| function | `_compose_prompt` | `(chronicle, dreams, shadow, signals)` | — | [src](../../../core/services/deep_reflection_slot.py#L196) |
+| function | `_fallback_content` | `(chronicle, dreams, shadow, signals)` | Structural fallback if LLM is unavailable. | [src](../../../core/services/deep_reflection_slot.py#L224) |
+| function | `_write_reflection_md` | `(reflection_id, text, sources)` | — | [src](../../../core/services/deep_reflection_slot.py#L248) |
+| function | `run_reflection` | `()` | — | [src](../../../core/services/deep_reflection_slot.py#L271) |
+| function | `_should_run_now` | `()` | — | [src](../../../core/services/deep_reflection_slot.py#L339) |
+| function | `tick` | `(_seconds=…)` | — | [src](../../../core/services/deep_reflection_slot.py#L368) |
+| function | `list_recent` | `(*, limit=…)` | — | [src](../../../core/services/deep_reflection_slot.py#L375) |
+| function | `build_deep_reflection_surface` | `()` | — | [src](../../../core/services/deep_reflection_slot.py#L379) |
+| function | `_surface_summary` | `(latest, all_items)` | — | [src](../../../core/services/deep_reflection_slot.py#L395) |
+| function | `build_deep_reflection_prompt_section` | `()` | Surface newly completed deep reflection for 12h. | [src](../../../core/services/deep_reflection_slot.py#L404) |
+
 ## `core/services/deepseek_modelnavne.py`
 _Hvad DeepSeeks modeller HEDDER — ét sted._
 
@@ -38,20 +62,21 @@ _Semantisk leverancevurdering — blev opgaven løst, ikke bare afsluttet._
 | function | `assess_test_state` | `(tests)` | Afgør testtilstanden TIDSLIGT: seneste verificerede udfald pr. testidentitet. | [src](../../../core/services/delivery_verdict.py#L186) |
 | function | `gather_delivery_evidence` | `(*, mandate, provider, model, delivery_text, changed_files=…, files_measured=…, test_results=…, unresolved_actions=…, read_evidence=…, stream_parsed=…, root=…)` | Saml de fakta dommen skal bygge på. Kaster aldrig. | [src](../../../core/services/delivery_verdict.py#L283) |
 | function | `_evidensblok` | `(ev)` | Den målte evidens som tekst — uden at gøre et fravær til et nul. | [src](../../../core/services/delivery_verdict.py#L334) |
-| function | `_prompt` | `(ev)` | — | [src](../../../core/services/delivery_verdict.py#L431) |
-| function | `_judge_cap_usd` | `()` | Dommerens dagsloft. Kaster hvis konfigurationen ikke kan læses. | [src](../../../core/services/delivery_verdict.py#L506) |
-| function | `_judge_spend_today` | `()` | Dommerens EGET bogførte forbrug i dag — målt på dens egen lane. | [src](../../../core/services/delivery_verdict.py#L515) |
-| function | `judge_budget_state` | `()` | Har dommeren et godkendt budget at betale af? Fail-closed. | [src](../../../core/services/delivery_verdict.py#L533) |
-| function | `_ollama_base_url` | `()` | Ollamas adresse. Kan overstyres med env, ellers husets egen helper. | [src](../../../core/services/delivery_verdict.py#L563) |
-| function | `_ollama_model_is_local` | `(model)` | Er modellen faktisk hentet ned på daemonen — eller er den en fjern-proxy? | [src](../../../core/services/delivery_verdict.py#L577) |
-| function | `judge_provider_is_free` | `()` | Kører dommeren på en model der ikke trækker penge ud af huset? | [src](../../../core/services/delivery_verdict.py#L607) |
-| function | `_call_judge_ollama` | `(prompt, *, timeout_s)` | Kald dommeren på ollama-daemonen og bogfør kaldet på dens egen lane. | [src](../../../core/services/delivery_verdict.py#L635) |
-| function | `_call_judge_model` | `(prompt, *, timeout_s)` | Kald dommer-modellen med loftet sat på selve HTTP-forbindelsen. | [src](../../../core/services/delivery_verdict.py#L695) |
-| function | `judge_delivery` | `(evidence, *, timeout_s=…)` | Afgiv dom over leverancen. Kaster ALDRIG. | [src](../../../core/services/delivery_verdict.py#L735) |
-| function | `_dom` | `(verdict, reason, ekstra)` | — | [src](../../../core/services/delivery_verdict.py#L798) |
-| function | `_rediger_grundlag` | `(data)` | Maskér hemmeligheder i grundlaget, før det forlader dommeren. | [src](../../../core/services/delivery_verdict.py#L814) |
-| function | `durabel_evidens` | `(ev)` | Det grundlag dommen byggede på, i en form der kan gemmes og læses igen. | [src](../../../core/services/delivery_verdict.py#L849) |
-| function | `delivery_verdict_for_cli_run` | `(*, mandate, provider, model, delivery_text, tool_uses=…, tool_results=…, stream_parsed=…, changed_files=…, files_measured=…, root=…)` | Kør hele kæden: mål → spørg → svar. Kaster aldrig. | [src](../../../core/services/delivery_verdict.py#L912) |
+| function | `_som_data` | `(tekst)` | Pak tekst fra agenten eller et værktøj ind som DATA. | [src](../../../core/services/delivery_verdict.py#L435) |
+| function | `_prompt` | `(ev)` | — | [src](../../../core/services/delivery_verdict.py#L450) |
+| function | `_judge_cap_usd` | `()` | Dommerens dagsloft. Kaster hvis konfigurationen ikke kan læses. | [src](../../../core/services/delivery_verdict.py#L529) |
+| function | `_judge_spend_today` | `()` | Dommerens EGET bogførte forbrug i dag — målt på dens egen lane. | [src](../../../core/services/delivery_verdict.py#L538) |
+| function | `judge_budget_state` | `()` | Har dommeren et godkendt budget at betale af? Fail-closed. | [src](../../../core/services/delivery_verdict.py#L556) |
+| function | `_ollama_base_url` | `()` | Ollamas adresse. Kan overstyres med env, ellers husets egen helper. | [src](../../../core/services/delivery_verdict.py#L586) |
+| function | `_ollama_model_is_local` | `(model)` | Er modellen faktisk hentet ned på daemonen — eller er den en fjern-proxy? | [src](../../../core/services/delivery_verdict.py#L600) |
+| function | `judge_provider_is_free` | `()` | Kører dommeren på en model der ikke trækker penge ud af huset? | [src](../../../core/services/delivery_verdict.py#L630) |
+| function | `_call_judge_ollama` | `(prompt, *, timeout_s)` | Kald dommeren på ollama-daemonen og bogfør kaldet på dens egen lane. | [src](../../../core/services/delivery_verdict.py#L658) |
+| function | `_call_judge_model` | `(prompt, *, timeout_s)` | Kald dommer-modellen med loftet sat på selve HTTP-forbindelsen. | [src](../../../core/services/delivery_verdict.py#L718) |
+| function | `judge_delivery` | `(evidence, *, timeout_s=…)` | Afgiv dom over leverancen. Kaster ALDRIG. | [src](../../../core/services/delivery_verdict.py#L758) |
+| function | `_dom` | `(verdict, reason, ekstra)` | — | [src](../../../core/services/delivery_verdict.py#L833) |
+| function | `_rediger_grundlag` | `(data)` | Maskér hemmeligheder i grundlaget, før det forlader dommeren. | [src](../../../core/services/delivery_verdict.py#L849) |
+| function | `durabel_evidens` | `(ev)` | Det grundlag dommen byggede på, i en form der kan gemmes og læses igen. | [src](../../../core/services/delivery_verdict.py#L890) |
+| function | `delivery_verdict_for_cli_run` | `(*, mandate, provider, model, delivery_text, tool_uses=…, tool_results=…, stream_parsed=…, changed_files=…, files_measured=…, root=…)` | Kør hele kæden: mål → spørg → svar. Kaster aldrig. | [src](../../../core/services/delivery_verdict.py#L953) |
 
 ## `core/services/delta_trace.py`
 _Delta-sporet: hvor i kæden bliver streamen klumpet? (3/10-2026)_
@@ -433,36 +458,36 @@ _Kvote for de to dispatch-CLI'er — målt, aldrig gættet._
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| function | `_now_iso` | `()` | — | [src](../../../core/services/dispatch_quota.py#L81) |
-| function | `_epoch_iso` | `(value)` | — | [src](../../../core/services/dispatch_quota.py#L85) |
-| class | `QuotaReading` | `` | Én måling. `ok=False` betyder «jeg ved det ikke», ikke «nul brugt». | [src](../../../core/services/dispatch_quota.py#L92) |
-| method | `QuotaReading.get` | `(self, key, default=…)` | — | [src](../../../core/services/dispatch_quota.py#L108) |
-| function | `_fingerprint` | `(token)` | Kort, stabil identitet for et token — aldrig selve værdien. | [src](../../../core/services/dispatch_quota.py#L124) |
-| function | `_mark_dead` | `(token)` | — | [src](../../../core/services/dispatch_quota.py#L129) |
-| function | `_is_dead` | `(token)` | — | [src](../../../core/services/dispatch_quota.py#L134) |
-| function | `reset_cache` | `()` | Til tests og til når et token er skiftet og cachen lyver. | [src](../../../core/services/dispatch_quota.py#L144) |
-| function | `_cached` | `(backend, loader)` | — | [src](../../../core/services/dispatch_quota.py#L150) |
-| function | `_claude_env_file_token` | `()` | Token fra env-filen, hvis den findes. Tom streng = ingen kilde der. | [src](../../../core/services/dispatch_quota.py#L170) |
-| function | `_claude_token_sources` | `()` | Alle kilder der findes, i den rækkefølge de skal prøves. | [src](../../../core/services/dispatch_quota.py#L188) |
-| function | `_claude_token` | `()` | Første kilde der ikke er MÅLT død. Lokalt gyldige kilder først. | [src](../../../core/services/dispatch_quota.py#L223) |
-| function | `_claude_credentials_token` | `()` | Claude Codes egen credentials-fil — den kilde CLI'en selv bruger. | [src](../../../core/services/dispatch_quota.py#L255) |
-| function | `_forny_claude_credentials` | `(path)` | Forny et udløbet accessToken gennem den kilde der ejer rotationen. | [src](../../../core/services/dispatch_quota.py#L307) |
-| function | `_probe_claude_usage` | `(token)` | Ét kald mod usage-endpointet. Returnerer (status, detail, data). | [src](../../../core/services/dispatch_quota.py#L339) |
-| function | `_load_claude_quota` | `()` | Kvote for Claude, målt med første LEVENDE token. | [src](../../../core/services/dispatch_quota.py#L388) |
-| function | `claude_quota` | `()` | 5-timers og ugentlig kvote for Claude. Cachet i 60 s PR. credential. | [src](../../../core/services/dispatch_quota.py#L444) |
-| function | `_codex_usage_limit_reset` | `(tail)` | Epoch for «try again at …» naar den seneste rollout doede paa usage limit. | [src](../../../core/services/dispatch_quota.py#L478) |
-| function | `_recent_rollouts` | `(limit=…)` | De `limit` nyeste rollout-filer, nyeste foerst. | [src](../../../core/services/dispatch_quota.py#L511) |
-| function | `_rate_limits_in` | `(tail)` | — | [src](../../../core/services/dispatch_quota.py#L526) |
-| function | `_tail_text` | `(path, limit=…)` | Rollout-filer kan være store; rate_limits står i den nyeste hale. | [src](../../../core/services/dispatch_quota.py#L540) |
-| function | `_find_key` | `(node, key)` | Event-strukturen er pakket ind; vi leder efter nøglen, ikke efter en sti. | [src](../../../core/services/dispatch_quota.py#L549) |
-| function | `_load_codex_quota` | `()` | — | [src](../../../core/services/dispatch_quota.py#L567) |
-| function | `codex_quota` | `()` | 5-timers (300 min) og ugentlig (10080 min) kvote for Codex. | [src](../../../core/services/dispatch_quota.py#L669) |
-| function | `agy_quota` | `()` | Antigravity CLI'ens kvote, læst fra ``agy usage`` (se ``dispatch_quota_agy``). | [src](../../../core/services/dispatch_quota.py#L674) |
-| function | `_reading_for` | `(backend)` | Målingen for netop denne backend — eller «jeg ved det ikke». | [src](../../../core/services/dispatch_quota.py#L681) |
-| function | `_windows` | `(reading)` | (label, pct, resets_at) for BEGGE vinduer — det korteste først. | [src](../../../core/services/dispatch_quota.py#L712) |
-| function | `_format_windows` | `(windows, *, peak_label, peak_pct, peak_reset)` | Én linje der nævner begge vinduer, med det højeste som det bærende. | [src](../../../core/services/dispatch_quota.py#L743) |
-| function | `quota_preflight` | `(backend)` | Skal denne dispatch startes? Svar FØR worktreet oprettes. | [src](../../../core/services/dispatch_quota.py#L764) |
-| function | `quota_advisory` | `(backend)` | Kvoten til VISNING ved en bestilling — uanset om den blokerer. | [src](../../../core/services/dispatch_quota.py#L871) |
+| function | `_now_iso` | `()` | — | [src](../../../core/services/dispatch_quota.py#L84) |
+| function | `_epoch_iso` | `(value)` | — | [src](../../../core/services/dispatch_quota.py#L88) |
+| class | `QuotaReading` | `` | Én måling. `ok=False` betyder «jeg ved det ikke», ikke «nul brugt». | [src](../../../core/services/dispatch_quota.py#L95) |
+| method | `QuotaReading.get` | `(self, key, default=…)` | — | [src](../../../core/services/dispatch_quota.py#L111) |
+| function | `_fingerprint` | `(token)` | Kort, stabil identitet for et token — aldrig selve værdien. | [src](../../../core/services/dispatch_quota.py#L135) |
+| function | `_mark_dead` | `(token)` | — | [src](../../../core/services/dispatch_quota.py#L140) |
+| function | `_is_dead` | `(token)` | — | [src](../../../core/services/dispatch_quota.py#L145) |
+| function | `reset_cache` | `()` | Til tests og til når et token er skiftet og cachen lyver. | [src](../../../core/services/dispatch_quota.py#L155) |
+| function | `_cached` | `(backend, loader)` | — | [src](../../../core/services/dispatch_quota.py#L162) |
+| function | `_claude_env_file_token` | `()` | Token fra env-filen, hvis den findes. Tom streng = ingen kilde der. | [src](../../../core/services/dispatch_quota.py#L182) |
+| function | `_claude_token_sources` | `()` | Alle kilder der findes, i den rækkefølge de skal prøves. | [src](../../../core/services/dispatch_quota.py#L200) |
+| function | `_claude_token` | `()` | Første kilde der ikke er MÅLT død. Lokalt gyldige kilder først. | [src](../../../core/services/dispatch_quota.py#L235) |
+| function | `_claude_credentials_token` | `()` | Claude Codes egen credentials-fil — den kilde CLI'en selv bruger. | [src](../../../core/services/dispatch_quota.py#L267) |
+| function | `_forny_claude_credentials` | `(path)` | Forny et udløbet accessToken gennem den kilde der ejer rotationen. | [src](../../../core/services/dispatch_quota.py#L328) |
+| function | `_probe_claude_usage` | `(token)` | Ét kald mod usage-endpointet. Returnerer (status, detail, data). | [src](../../../core/services/dispatch_quota.py#L369) |
+| function | `_load_claude_quota` | `()` | Kvote for Claude, målt med første LEVENDE token. | [src](../../../core/services/dispatch_quota.py#L418) |
+| function | `claude_quota` | `()` | 5-timers og ugentlig kvote for Claude. Cachet i 60 s PR. credential. | [src](../../../core/services/dispatch_quota.py#L474) |
+| function | `_codex_usage_limit_reset` | `(tail)` | Epoch for «try again at …» naar den seneste rollout doede paa usage limit. | [src](../../../core/services/dispatch_quota.py#L508) |
+| function | `_recent_rollouts` | `(limit=…)` | De `limit` nyeste rollout-filer, nyeste foerst. | [src](../../../core/services/dispatch_quota.py#L541) |
+| function | `_rate_limits_in` | `(tail)` | — | [src](../../../core/services/dispatch_quota.py#L556) |
+| function | `_tail_text` | `(path, limit=…)` | Rollout-filer kan være store; rate_limits står i den nyeste hale. | [src](../../../core/services/dispatch_quota.py#L570) |
+| function | `_find_key` | `(node, key)` | Event-strukturen er pakket ind; vi leder efter nøglen, ikke efter en sti. | [src](../../../core/services/dispatch_quota.py#L579) |
+| function | `_load_codex_quota` | `()` | — | [src](../../../core/services/dispatch_quota.py#L597) |
+| function | `codex_quota` | `()` | 5-timers (300 min) og ugentlig (10080 min) kvote for Codex. | [src](../../../core/services/dispatch_quota.py#L699) |
+| function | `agy_quota` | `()` | Antigravity CLI'ens kvote, læst fra ``agy usage`` (se ``dispatch_quota_agy``). | [src](../../../core/services/dispatch_quota.py#L704) |
+| function | `_reading_for` | `(backend)` | Målingen for netop denne backend — eller «jeg ved det ikke». | [src](../../../core/services/dispatch_quota.py#L711) |
+| function | `_windows` | `(reading)` | (label, pct, resets_at) for BEGGE vinduer — det korteste først. | [src](../../../core/services/dispatch_quota.py#L742) |
+| function | `_format_windows` | `(windows, *, peak_label, peak_pct, peak_reset)` | Én linje der nævner begge vinduer, med det højeste som det bærende. | [src](../../../core/services/dispatch_quota.py#L773) |
+| function | `quota_preflight` | `(backend)` | Skal denne dispatch startes? Svar FØR worktreet oprettes. | [src](../../../core/services/dispatch_quota.py#L794) |
+| function | `quota_advisory` | `(backend)` | Kvoten til VISNING ved en bestilling — uanset om den blokerer. | [src](../../../core/services/dispatch_quota.py#L901) |
 
 ## `core/services/dispatch_quota_agy.py`
 _Kvote for Antigravity CLI (``agy``) — læst fra CLI'ens egen ``agy usage``._
@@ -687,12 +712,4 @@ _Dream Continuum — dreams that mature and "think" between ticks._
 | function | `_dream_residue_enabled` | `()` | — | [src](../../../core/services/dream_distillation_daemon.py#L370) |
 | function | `_state` | `()` | — | [src](../../../core/services/dream_distillation_daemon.py#L375) |
 | function | `_parse_iso` | `(value)` | — | [src](../../../core/services/dream_distillation_daemon.py#L380) |
-
-## `core/services/dream_domains.py`
-_Det faelles emne-ordforraad for droemme-kaeden._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `domaene_for_tur` | `(tekst, *, timeout_sekunder=…)` | Hvilket staaende domaene roerer turen — eller None. | [src](../../../core/services/dream_domains.py#L98) |
-| function | `er_gyldigt_domaene` | `(navn)` | — | [src](../../../core/services/dream_domains.py#L127) |
 

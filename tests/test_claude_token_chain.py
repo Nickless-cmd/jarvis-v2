@@ -55,6 +55,12 @@ def kilder(monkeypatch, tmp_path):
     monkeypatch.setattr(dq, "_CLAUDE_ENV_FILE", str(env_file))
     monkeypatch.setattr(dq, "_CLAUDE_CREDENTIALS_FILE", str(cred_file))
     monkeypatch.delenv("CLAUDE_CODE_OAUTH_TOKEN", raising=False)
+    # (7/12-2026, review) 86e0a5d32 satte den LEVENDE host-session først i kæden. Uden
+    # denne linje læste testene /proc/<pid>/environ på den maskine de kørte på og fandt
+    # en rigtig, kørende Claude Code-session som `host_session` — 8 tests røde på
+    # CheifOne (hvor en sådan session altid findes), grønne andre steder. En test må ikke
+    # afhænge af hvilke processer der tilfældigvis kører.
+    monkeypatch.setattr("core.tools.claude_dispatch.host_oauth.find_host_oauth_token", lambda: "")
     dq.reset_cache()
     yield env_file, cred_file
     dq.reset_cache()

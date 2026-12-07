@@ -245,3 +245,38 @@ def test_post_spawn_unbound_capacity_race_persists_route_and_capacity_reason(env
     assert saved["decision"]["stage"] == "capacity"
     assert saved["decision"]["detail"] == "global koeloft 24"
 
+
+
+# ── R12 (review 7/12-2026) ───────────────────────────────────────────────────
+def test_extra_kan_ikke_overskrive_kontraktfelterne_i_et_afslag(env):
+    """``decision.update(extra)`` kørte EFTER kontraktfelterne: et ``extra`` med
+    nøglen ``outcome`` eller ``code`` ville stille et afslag som noget andet. Nuværende
+    kald bruger kun sikre nøgler — det her låser det mod fremtidige."""
+    saved = env.R_.record_refusal(
+        owner_user_id=ANDEN, code="MODEL_UNAVAILABLE", detail="ingen model", stage="model_policy",
+        extra={"outcome": "accepted", "code": "OK", "route_source": "explicit",
+               "contract": "andet", "options": ["a"]},
+    )
+    d = env.R_.get_decision(saved["decision_id"])["decision"]
+    assert (d["outcome"], d["code"], d["route_source"], d["contract"]) == (
+        "refused", "MODEL_UNAVAILABLE", "refused", "agent-route-v1")
+    assert d["options"] == ["a"], "nye nøgler skal stadig komme med"
+
+
+def test_projektionens_rutelaesning_loader_ikke_afviste_raekker(env):
+    """``_routes(owner)`` læser alle ejerens beslutningsrækker ved hver projektion.
+    Afviste rækker har en unik ``refused-<hex>``-nøgle og slås aldrig op — de skulle
+    ikke indlæses. Rigtig sqlite: en fake kan ikke se en ny WHERE-gren."""
+    from core.services import agent_contract_projection as proj
+
+    env.cands_()
+    for rolle in ("researcher", "executor", "coder"):
+        assert env.d(ANDEN, role=rolle)["code"] == "MODEL_UNAVAILABLE"
+    assert env.n("agent_route_decisions") == 3
+    assert proj._routes(ANDEN) == {}
+
+    # Positiv kontrol: en ægte beslutning med assignment læses stadig.
+    env.R_.record_decision(
+        assignment_id="asg-ægte", agent_id="a1", owner_user_id=ANDEN,
+        decision={"route_source": "agent_pool", "provider": "kilo", "model": "m"}, attempt=1)
+    assert list(proj._routes(ANDEN)) == ["asg-ægte"]

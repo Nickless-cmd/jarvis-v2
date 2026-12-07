@@ -147,7 +147,11 @@ def record_refusal(
         if chosen.get("rejected"):
             decision["rejected"] = chosen["rejected"]
     if extra:
-        decision.update(extra)
+        # (7/12-2026, review R12) Kontraktfelterne ovenfor må ikke kunne
+        # overskrives: et ``extra`` med ``outcome``/``code``/``route_source`` ville
+        # ellers stille et afslag som noget andet. Nye nøgler kommer stadig med.
+        for noegle, vaerdi in extra.items():
+            decision.setdefault(noegle, vaerdi)
     return record_decision(
         assignment_id=dispatch_key,
         agent_id=str(agent_id or ""),

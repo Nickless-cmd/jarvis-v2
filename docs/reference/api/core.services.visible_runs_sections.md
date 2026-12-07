@@ -34,8 +34,9 @@ _Cancel-prefix persistence and terminal delivery settlement for visible runs._
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| function | `persist_cancelled_prefix` | `(run, *, turn, outcome_state, cancel_reason, fallback_text=…, update_first_pass_trace=…)` | Persist already-streamed prefix + turn blocks on cancel before returning. | [src](../../../core/services/visible_runs_sections/delivery_settlement.py#L13) |
-| function | `stream_terminal_delivery` | `(run, *, turn, outcome_state, controller, work_text, reason, base_messages=…, exchanges=…, tool_scope=…, provider=…, model=…)` | Run ``complete_delivery`` and settle failure/cancel without replaying text. | [src](../../../core/services/visible_runs_sections/delivery_settlement.py#L72) |
+| function | `persist_cancelled_prefix` | `(run, *, turn, outcome_state, cancel_reason, fallback_text=…, update_first_pass_trace=…)` | Persist already-streamed prefix + turn blocks on cancel before returning. | [src](../../../core/services/visible_runs_sections/delivery_settlement.py#L16) |
+| function | `stream_terminal_delivery` | `(run, *, turn, outcome_state, controller, work_text, reason, base_messages=…, exchanges=…, tool_scope=…, provider=…, model=…)` | Run ``complete_delivery`` and settle failure/cancel without replaying text. | [src](../../../core/services/visible_runs_sections/delivery_settlement.py#L75) |
+| function | `book_run_cost_before_exit` | `(run, *, input_tokens, output_tokens, cache_hit_tokens, cache_miss_tokens)` | Bogfør et runs token-forbrug FØR en tidlig exit fra den agentiske gren. | [src](../../../core/services/visible_runs_sections/delivery_settlement.py#L169) |
 
 ## `core/services/visible_runs_sections/detached_run.py`
 _Detached (request-uafhængig) bruger-run → server-autoritativt via run_event_log._
@@ -104,4 +105,12 @@ _Stream-observabilitets-nerver — Boy Scout-udtrækning fra visible_runs.py._
 |---|---|---|---|---|
 | function | `observe_persist_failed` | `(run, exc)` | H5 (spec §2/§4.5): persistering af assistant-beskeden fejlede MENS svaret | [src](../../../core/services/visible_runs_sections/stream_observers.py#L18) |
 | function | `observe_streamed_text_recovered` | `(run, *, chars, source)` | DAG-ÉT DIVERGENS-NERVE (2026-06-30, Bjørn: provider-agnostisk cutoff fra | [src](../../../core/services/visible_runs_sections/stream_observers.py#L41) |
+
+## `core/services/visible_runs_sections/terminal_frames.py`
+_Terminale SSE-frames for et synligt run: fejlet og annulleret._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_fail_visible_run` | `(run, error_message, *, partial_text=…)` | — | [src](../../../core/services/visible_runs_sections/terminal_frames.py#L18) |
+| function | `_cancel_visible_run` | `(run)` | — | [src](../../../core/services/visible_runs_sections/terminal_frames.py#L94) |
 

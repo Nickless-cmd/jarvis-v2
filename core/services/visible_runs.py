@@ -5478,6 +5478,18 @@ async def _stream_visible_run(
                 ):
                     yield _deliv_frame
                 if _was_completed_ag and _outcome_state.status in ("failed", "cancelled"):
+                    # R10 (review 7/12-2026): returnerer FØR den almindelige
+                    # bogføring længere nede — arbejdets tokens skal skrives først.
+                    from core.services.visible_runs_sections.delivery_settlement import (
+                        book_run_cost_before_exit,
+                    )
+                    book_run_cost_before_exit(
+                        run,
+                        input_tokens=total_input_tokens,
+                        output_tokens=total_output_tokens,
+                        cache_hit_tokens=total_cache_hit_tokens,
+                        cache_miss_tokens=total_cache_miss_tokens,
+                    )
                     return
                 if _turn.delivery_status == "completed" and _turn.delivery_text:
                     followup_text = _turn.delivery_text
@@ -7243,131 +7255,12 @@ def _complete_visible_run_from_fallback(
     )
 
 
-def _fail_visible_run(
-    run: VisibleRun,
-    error_message: str,
-    *,
-    partial_text: str = "",
-) -> AsyncIterator[str]:
-    controller = get_visible_run_controller(run.run_id)
-    finished_at = datetime.now(UTC).isoformat()
-    bounded_error = _bounded_error(error_message)
-    interruption = _classify_visible_run_interruption(
-        (
-            (get_last_visible_execution_trace() or {}).get("provider_error_summary")
-            or bounded_error
-        )
-    )
-    _update_visible_execution_trace(
-        run,
-        {
-            "final_status": "failed",
-            "provider_error_summary": (
-                get_last_visible_execution_trace() or {}
-            ).get("provider_error_summary")
-            or bounded_error,
-        },
-    )
-    _set_orb_phase("idle")
-    yield _sse("trace", _visible_trace_payload(run))
-    # If we have accumulated partial text that the frontend hasn't seen
-    # (e.g. because the provider stream was killed mid-token), send it
-    # before the failed/done events so the user sees what was produced.
-    partial = (partial_text or "").strip()
-    if partial:
-        yield _sse(
-            "delta",
-            {
-                "type": "delta",
-                "run_id": run.run_id,
-                "delta": partial,
-            },
-        )
-    event_bus.publish(
-        "runtime.visible_run_failed",
-        {
-            "run_id": run.run_id,
-            "lane": run.lane,
-            "provider": run.provider,
-            "model": run.model,
-            "status": "failed",
-            "started_at": controller.started_at if controller else None,
-            "finished_at": finished_at,
-            "error": bounded_error,
-            **interruption,
-        },
-    )
-    yield _sse(
-        "failed",
-        {
-            "type": "failed",
-            "run_id": run.run_id,
-            "status": "failed",
-            "error": bounded_error,
-        },
-    )
-    yield _sse(
-        "done",
-        {
-            "type": "done",
-            "run_id": run.run_id,
-            "status": "failed",
-            "error": bounded_error,
-        },
-    )
-
-
-def _cancel_visible_run(run: VisibleRun) -> AsyncIterator[str]:
-    controller = get_visible_run_controller(run.run_id)
-    shared = _get_visible_run_control(run.run_id)
-    finished_at = datetime.now(UTC).isoformat()
-    interruption = _classify_visible_run_interruption(
-        str(
-            (get_last_visible_execution_trace() or {}).get("provider_error_summary")
-            or "cancelled"
-        )
-    )
-    _update_visible_execution_trace(
-        run,
-        {
-            "final_status": "cancelled",
-            "provider_first_pass_status": (
-                get_last_visible_execution_trace() or {}
-            ).get("provider_first_pass_status")
-            or "cancelled",
-        },
-    )
-    _set_orb_phase("idle")
-    yield _sse("trace", _visible_trace_payload(run))
-    event_bus.publish(
-        "runtime.visible_run_cancelled",
-        {
-            "run_id": run.run_id,
-            "lane": run.lane,
-            "provider": run.provider,
-            "model": run.model,
-            "status": "cancelled",
-            "started_at": controller.started_at if controller else shared.get("started_at"),
-            "finished_at": finished_at,
-            **interruption,
-        },
-    )
-    yield _sse(
-        "cancelled",
-        {
-            "type": "cancelled",
-            "run_id": run.run_id,
-            "status": "cancelled",
-        },
-    )
-    yield _sse(
-        "done",
-        {
-            "type": "done",
-            "run_id": run.run_id,
-            "status": "cancelled",
-        },
-    )
+# Udskilt til visible_runs_sections.terminal_frames (Boy Scout-reglen) og
+# re-eksporteret, så kaldere og tests virker uændret.
+from core.services.visible_runs_sections.terminal_frames import (  # noqa: E402,F401
+    _cancel_visible_run,
+    _fail_visible_run,
+)
 
 
 def register_visible_run(run: VisibleRun) -> VisibleRunController:

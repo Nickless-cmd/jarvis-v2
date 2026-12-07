@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import logging
 import os
+import re
 import shlex
 
 logger = logging.getLogger(__name__)
@@ -21,6 +22,84 @@ _READ_COMMANDS = frozenset({
 })
 _SHELLS = frozenset({"bash", "dash", "sh", "zsh"})
 _OPERATORS = frozenset({"|", "||", "&", "&&", ";", "(", ")"})
+
+# (7/12-2026, review R13) Skrivende kommandoer der IKKE står i ``_WRITE_COMMANDS``,
+# fordi de enten kun skriver med bestemte flag (curl, perl, git) eller har et navn der
+# også er et almindeligt ORD (dd, ln, patch). De afgøres derfor kun når de står som
+# KOMMANDOSTART — «grep dd fil» og «echo git commit» er ikke skrivninger.
+_START_WRITE_COMMANDS = frozenset({
+    "patch", "dd", "ln", "rsync", "wget", "unlink", "shred", "mkfifo", "mknod",
+})
+_GIT_WRITE_SUBCOMMANDS = frozenset({
+    "checkout", "switch", "restore", "reset", "commit", "add", "apply", "am", "merge",
+    "rebase", "cherry-pick", "stash", "clean", "rm", "mv", "pull", "init", "clone",
+    "revert", "fetch",
+})
+_GIT_READ_SUBCOMMANDS = frozenset({"diff", "log", "show", "blame", "grep", "ls-files", "cat-file"})
+_START_WRAPPERS = frozenset({"sudo", "env", "time", "nice", "nohup", "command", "exec"})
+#: ``python -c``-kode der skriver, sletter eller starter processer. Konservativ: hellere
+#: ``write`` for meget end en skrivning der ligner en læsning.
+_PY_WRITE_RE = re.compile(
+    r"open\([^)]*['\"][wax+]|\.write(_text|_bytes)?\(|unlink\(|\.remove\(|rmtree|shutil\.|"
+    r"os\.(system|remove|rename|replace|makedirs|mkdir|rmdir)|subprocess|\.touch\(|\.rename\("
+)
+_AWK_WRITE_RE = re.compile(r"print[f]?\b[^;{}]*>{1,2}\s*[\"'$\w]|system\(")
+
+
+def _real_start(tokens: list[str], index: int) -> int:
+    """Spring ``VAR=x`` og kendte wrappers (sudo, env, time …) over foran kommandoen."""
+    while index < len(tokens) and (
+        _is_assignment(tokens[index]) or os.path.basename(tokens[index]) in _START_WRAPPERS
+    ):
+        index += 1
+    return index
+
+
+def _git_subcommand(seg: list[str]) -> str:
+    """Første ikke-flag efter ``git`` — og ``-C <sti>``/``-c k=v`` har et argument."""
+    i = 1
+    while i < len(seg):
+        tok = seg[i]
+        if tok in {"-C", "-c", "--git-dir", "--work-tree", "--namespace"}:
+            i += 2
+            continue
+        if tok.startswith("-"):
+            i += 1
+            continue
+        return tok
+    return ""
+
+
+def _start_writes(tokens: list[str]) -> bool:
+    """Skriver en kommando, der står som kommandostart, ud fra navn og flag?"""
+    for start in _command_starts(tokens):
+        i = _real_start(tokens, start)
+        if i >= len(tokens):
+            continue
+        seg = _segment(tokens, i)
+        name = os.path.basename(seg[0]) if seg else ""
+        if name in _START_WRITE_COMMANDS:
+            return True
+        if name == "git":
+            sub = _git_subcommand(seg)
+            if sub in _GIT_WRITE_SUBCOMMANDS or any(t.startswith("--output") for t in seg):
+                return True
+        elif name == "curl":
+            if any(t in {"-o", "-O", "--output", "--remote-name"} or (t.startswith("-o") and len(t) > 2
+                   and not t.startswith("--")) for t in seg[1:]):
+                return True
+        elif name.startswith("python") or name in {"ruby", "node"}:
+            if "-c" in seg or "-e" in seg:
+                code = " ".join(seg[1:])
+                if _PY_WRITE_RE.search(code):
+                    return True
+        elif name == "perl":
+            if any(t.startswith("-") and not t.startswith("--") and "i" in t[1:] for t in seg[1:]):
+                return True
+        elif name in {"awk", "gawk", "mawk"}:
+            if _AWK_WRITE_RE.search(" ".join(seg[1:])):
+                return True
+    return False
 
 
 def _tokens(command: str) -> list[str]:
@@ -64,6 +143,11 @@ def command_reads_files(command: str) -> bool:
         return False
     if any(name in _WRITE_COMMANDS for name in basenames):
         return False
+    # Enhver kendt skriveoperation diskvalificerer hele linjen — også de der kun
+    # skriver med bestemte flag (``git diff --output``, ``curl -o``, ``perl -i``),
+    # så en funktion der kaldes UDEN om ``_has_write`` ikke krediterer dem.
+    if _start_writes(tokens):
+        return False
     # Semantisk: kun en testkørsel som kommandostart diskvalificerer. «grep pytest
     # fil» læser en fil; ordet «pytest» som argument er ikke en testkørsel.
     if command_runs_tests(command):
@@ -89,6 +173,11 @@ def command_reads_files(command: str) -> bool:
     for index in _command_starts(tokens):
         name = os.path.basename(tokens[index])
         if name in _READ_COMMANDS:
+            return True
+        if name == "git" and _git_subcommand(_segment(tokens, index)) in _GIT_READ_SUBCOMMANDS:
+            # git diff/log/show/blame læser indhold ud af repoet (skrivende
+            # varianter — ``--output``, omdirigering — er allerede kasseret ovenfor
+            # af ``_has_write``/``>``-tjekket).
             return True
         if name == "sed":
             segment = tokens[index + 1:]
@@ -204,6 +293,8 @@ def _has_write(command: str) -> bool:
             "--in-place" in tokens or any(t.startswith("-i") for t in _segment(tokens, i))
         ):
             return True
+    if _start_writes(tokens):
+        return True
     return any(t in {"-delete", "-exec", "-execdir", "-ok", "-okdir"} for t in tokens)
 
 

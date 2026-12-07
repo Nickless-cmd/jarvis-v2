@@ -13,6 +13,7 @@ Adgang gaar ALTID gennem DB-posten (ejer + checksum): en sti kommer aldrig fra k
 from __future__ import annotations
 
 import hashlib
+import json
 import logging
 import os
 import re
@@ -38,6 +39,22 @@ class ArtifactTooLarge(ContractError):
     def __init__(self, detail: str = "") -> None:
         super().__init__("CAPACITY", detail or "run-artefakter over graensen")
 
+
+
+def domsgrundlag_tekst(grundlag: dict) -> str:
+    """``delivery_evidence.json`` som tekst — med hemmeligheder maskeret i VÆRDIERNE.
+
+    (7/12-2026, review R9) Før lå redaktionen på den serialiserede JSON
+    (``redact(json.dumps(..., indent=2))``). ``json.dumps`` skriver et linjeskift
+    i en streng som de to tegn ``\\n``, så en nøgle der starter en linje stod efter
+    et bogstav og lækkede forbi de ord-grænse-forankrede mønstre. Her redigeres
+    hver streng-værdi som rå tekst, og først derefter serialiseres der.
+    Kaster ved en fejl — kalderen skriver så ingen fil frem for en uredigeret en.
+    """
+    from core.services.secret_redaction import redact_structure
+
+    normaliseret = json.loads(json.dumps(grundlag, ensure_ascii=False, default=str))
+    return json.dumps(redact_structure(normaliseret), ensure_ascii=False, indent=2)
 
 def artifact_root() -> Path:
     """Beregnes ved kald (ikke ved import), saa HOME-omdirigering i tests virker."""
@@ -293,10 +310,9 @@ def write_terminal_artifacts(*, agent_id: str, assignment_id: str, owner_user_id
         try:
             grundlag = payload.get("delivery_evidence")
             if isinstance(grundlag, dict):
-                from core.services.secret_redaction import redact
                 write_artifact(
                     name="delivery_evidence.json",
-                    data=redact(json.dumps(grundlag, ensure_ascii=False, indent=2, default=str)),
+                    data=domsgrundlag_tekst(grundlag),
                     **common)
         except Exception:
             logger.warning("domsgrundlaget kunne ikke gemmes for %s", run_id, exc_info=True)

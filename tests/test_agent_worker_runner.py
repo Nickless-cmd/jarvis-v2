@@ -409,3 +409,45 @@ send(s, {'op': 'result', 'outcome': {}})
     assert [r["status"] for r in runs] == ["failed", "running"]
     assert art.get_artifact_record(run_id=runs[1]["run_id"], name="stderr.log") is not None
     assert art.get_artifact_record(run_id=first, name="stderr.log") is None
+
+
+# ── H4 (7/12-2026): den loebende budget-graense skal ogsaa virke i worker-stien ──
+def test_the_worker_can_ask_the_broker_whether_the_budget_is_spent(wk):
+    """Workeren havde `after_round` men intet budget-hook — halvdelen af fladen var uden graense."""
+    body = """
+send(s, {'id': 1, 'op': 'over_budget', 'rounds': 3, 'total_input': 10, 'total_output': 5, 'total_cost': 0.0})
+rep = r.read(30)
+send(s, {'op': 'error', 'error': json.dumps(rep)})
+"""
+    with pytest.raises(R.WorkerError) as e:
+        wk.run(wk.agent(), worker_command=evil(body))
+    rep = json.loads(e.value.detail)
+    assert rep["ok"] is True and rep["result"] == ""      # intet loft paa dette assignment -> fortsaet
+
+
+def test_the_broker_answers_with_the_real_stop_reason_when_the_ceiling_is_reached(wk, monkeypatch):
+    """Brokeren maa ikke have sin EGEN kopi af lofts-laesningen — den kalder den aegte IO."""
+    import core.services.agent_runtime_base as base
+
+    setattr(base._InProcessLoopIO, "over_budget",
+            lambda self, rounds, ti, to, tc: f"budgettet naaet efter {rounds} runder")
+    body = """
+send(s, {'id': 1, 'op': 'over_budget', 'rounds': 4, 'total_input': 900, 'total_output': 100, 'total_cost': 0.0})
+rep = r.read(30)
+send(s, {'op': 'error', 'error': json.dumps(rep)})
+"""
+    with pytest.raises(R.WorkerError) as e:
+        wk.run(wk.agent(), worker_command=evil(body))
+    rep = json.loads(e.value.detail)
+    assert rep["ok"] is True and rep["result"] == "budgettet naaet efter 4 runder"
+
+
+def test_an_unknown_op_is_still_refused_so_the_new_one_did_not_open_the_protocol(wk):
+    body = """
+send(s, {'id': 1, 'op': 'over_budget_typo', 'rounds': 1})
+rep = r.read(30)
+send(s, {'op': 'error', 'error': json.dumps(rep)})
+"""
+    with pytest.raises(R.WorkerError) as e:
+        wk.run(wk.agent(), worker_command=evil(body))
+    assert "PROTOCOL" in e.value.detail

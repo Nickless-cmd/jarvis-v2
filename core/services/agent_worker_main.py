@@ -67,6 +67,17 @@ class RpcIO:
         self.call("after_round", rounds=rounds,
                   tool_names=[str((t.get("function") or {}).get("name") or "") for t in tool_calls])
 
+    def over_budget(self, rounds, total_input, total_output, total_cost):
+        """Loebende budget-graense ogsaa i worker-stien — H4, 7/12-2026.
+
+        Workeren havde `after_round` men intet budget-hook, saa sandboxede runs var den
+        halvdel af fladen der stadig kunne bruge hele loftet uden at nogen stoppede dem.
+        Brokeren svarer med stop-grunden ("" = fortsaet).
+        """
+        return str(self.call("over_budget", rounds=int(rounds),
+                             total_input=int(total_input), total_output=int(total_output),
+                             total_cost=float(total_cost)) or "")
+
     # LoopIO-tillaeg: beskeder UDEFRA midt i runnet. Workeren har ingen DB og ingen
     # credentials, saa indbakken laeses af brokeren og leveres her som faerdige linjer.
     def drain(self) -> list[str]:

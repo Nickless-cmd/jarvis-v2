@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 11405/20634 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 11406/20635 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -28,7 +28,7 @@ Generated from source. 11405/20634 functions/methods documented (55%). The list 
 | `core.memory` | 55 | 142 | 38% |
 | `core.plugins` | 6 | 9 | 66% |
 | `core.runtime` | 976 | 1707 | 57% |
-| `core.services` | 7688 | 14062 | 54% |
+| `core.services` | 7689 | 14063 | 54% |
 | `core.services.decision_triggers` | 3 | 6 | 50% |
 | `core.services.nexus_events` | 43 | 88 | 48% |
 | `core.services.prompt_sections` | 156 | 241 | 64% |
@@ -835,10 +835,10 @@ Generated from source. 11405/20634 functions/methods documented (55%). The list 
 - `core/services/agent_worker_main.py` :: `RpcIO.after_round` (L66)
 - `core/services/agent_worker_main.py` :: `RpcIO.after_tool` (L63)
 - `core/services/agent_worker_main.py` :: `RpcIO.call` (L34)
-- `core/services/agent_worker_main.py` :: `RpcIO.drain` (L72)
+- `core/services/agent_worker_main.py` :: `RpcIO.drain` (L83)
 - `core/services/agent_worker_main.py` :: `RpcIO.model` (L48)
 - `core/services/agent_worker_main.py` :: `RpcIO.tool` (L53)
-- `core/services/agent_worker_main.py` :: `main` (L86)
+- `core/services/agent_worker_main.py` :: `main` (L97)
 - `core/services/agent_worker_protocol.py` :: `FrameReader.read` (L42)
 - `core/services/agent_worker_protocol.py` :: `send` (L27)
 - `core/services/agent_worktree_git.py` :: `add_worktree` (L116)

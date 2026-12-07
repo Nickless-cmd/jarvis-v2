@@ -140,6 +140,12 @@ class _Broker:
             self._io.after_round(int(msg.get("rounds") or 0),
                                  [{"function": {"name": n}} for n in (msg.get("tool_names") or [])])
             return None
+        if op == "over_budget":
+            # Samme graense som in-process-stien: brokeren kalder den AEGTE IO, saa
+            # persistering og lofts-laesning ikke findes i to kopier der kan glide fra hinanden.
+            return str(self._io.over_budget(
+                int(msg.get("rounds") or 0), int(msg.get("total_input") or 0),
+                int(msg.get("total_output") or 0), float(msg.get("total_cost") or 0.0)) or "")
         if op == "drain":
             return self._drain()
         raise WorkerError("PROTOCOL", f"ukendt op {op!r}")

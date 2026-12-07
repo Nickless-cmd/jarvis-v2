@@ -136,3 +136,44 @@ def test_flaky_efter_roed_taeller_ikke_som_regression():
     assert a["overall"] == "green"
     assert a["tests"][0]["state"] == "flaky_recovered"
 
+
+
+def test_delvist_maalte_tests_skjules_ikke_af_en_groen():
+    """(7/12-2026) GPT's anden indvending: den samlede dom gav `green` blot én
+    identitet var grøn, så en uverificeret afløsning i en ANDEN test forsvandt.
+    Hans eksempel: A = error(rev=None) → ok(rev=1), B = ok. A er korrekt
+    `red_then_green_unverified`, men `overall` var `green`.
+
+    `green` kræver nu at ALLE identiteter er fuldt grønne. Er blot én
+    uafklaret, er dommen `green_partial` — observeret grønt, ikke bevist
+    grønt for hele billedet.
+    """
+    a = dv.assess_test_state([
+        _kald(0, "error", None, ident="tests/a.py::uafklaret"),
+        _kald(1, "ok", 1, ident="tests/a.py::uafklaret"),
+        _kald(2, "ok", 1, ident="tests/b.py::groen"),
+    ])
+    stater = {p["identity"]: p["state"] for p in a["tests"]}
+    assert stater["tests/a.py::uafklaret"] == "red_then_green_unverified", stater
+    assert stater["tests/b.py::groen"] == "green", stater
+    assert a["overall"] == "green_partial", a["overall"]
+    assert a["overall"] != "green"
+
+
+def test_kun_fuldt_groenne_identiteter_giver_green():
+    """Modstykket: er hver identitet fuldt grøn, skal dommen stadig være grøn."""
+    a = dv.assess_test_state([
+        _kald(0, "ok", 1, ident="tests/a.py::et"),
+        _kald(1, "ok", 1, ident="tests/b.py::to"),
+    ])
+    assert a["overall"] == "green", a["overall"]
+
+
+def test_umalt_test_skjules_ikke_af_en_groen():
+    """En test der kun er `unknown` er heller ikke fuldt grøn — den må ikke
+    forsvinde bag en anden tests grønne resultat."""
+    a = dv.assess_test_state([
+        _kald(0, "unknown", 1, ident="tests/a.py::umalt"),
+        _kald(1, "ok", 1, ident="tests/b.py::groen"),
+    ])
+    assert a["overall"] == "green_partial", a["overall"]

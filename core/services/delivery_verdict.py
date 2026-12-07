@@ -259,10 +259,18 @@ def assess_test_state(tests: list[dict[str, Any]]) -> dict[str, Any]:
             "history": hist,
         })
     tilstande = {p["state"] for p in pr_test}
+    # (7/12-2026) GPT's indvending: én grøn test må ikke skjule at en ANDEN
+    # identitet er uafklaret. Før gav blot én grøn identitet `green`, så en
+    # uverificeret afløsning kunne forsvinde i den samlede positive tilstand.
+    # `green` kræver derfor at ALLE identiteter er fuldt grønne. Er blot én
+    # uverificeret eller umålt, er dommen `green_partial`: der er observeret
+    # grønt, men det er ikke bevist for hele billedet. Forskellen er
+    # observeret grønt kontra kausalt bevist grønt.
+    fuldt_groenne = {"green", "red_then_green", "flaky_recovered"}
     if tilstande & {"regression", "failing"}:
         samlet = "failing"
-    elif tilstande & {"green", "red_then_green", "flaky_recovered"}:
-        samlet = "green"
+    elif tilstande & fuldt_groenne:
+        samlet = "green" if tilstande <= fuldt_groenne else "green_partial"
     elif pr_test:
         samlet = INSUFFICIENT_EVIDENCE
     else:
@@ -361,8 +369,19 @@ def _evidensblok(ev: dict[str, Any]) -> str:
         for p in vur.get("tests", []):
             linjer.append(f"Testtilstand [{p['identity']}]: {p['state']} — {p['reason']}")
         if vur:
+            # `overall` står ordret i dommerens prompt, så en delvist målt
+            # tilstand skal forklares her — ellers læses den som et grønt lys.
+            forklaring = {
+                "green_partial": (
+                    " — delvist målt: mindst én test er grøn, men mindst én anden er "
+                    "uafklaret (uverificeret afløsning eller aldrig målt). Det er IKKE "
+                    "bevis for at hele testsættet er grønt"
+                ),
+                "green": " — alle identiteter er fuldt grønne",
+            }.get(str(vur.get("overall")), "")
             linjer.append(
-                f"Samlet testtilstand (seneste VERIFICEREDE udfald pr. test): {vur.get('overall')}. "
+                f"Samlet testtilstand (seneste VERIFICEREDE udfald pr. test): "
+                f"{vur.get('overall')}{forklaring}. "
                 "Historiske errors før en senere grøn kørsel af samme test er forventet "
                 "reproduktion, ikke regression; `unknown` er manglende måling, ikke fejl."
             )

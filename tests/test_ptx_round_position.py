@@ -42,3 +42,10 @@ def test_note_only_in_the_note_cell_and_only_on_the_last_tool_result():
 def test_tool_surface_is_the_real_code_surface_and_contains_the_expected_tools():
     names = {t["function"]["name"] for t in build_request("P1-rule")["tools"]}
     assert len(names) == 128 and set(EXPECTED) <= names
+
+
+def test_prefilled_assistant_turns_carry_reasoning_content():
+    """DeepSeek rejects (HTTP 400) tool turns with ids it did not generate unless reasoning_content is passed back (round-position run 1 failed on this)."""
+    for kind in ("seq", "par"):
+        turns = [m for m in history(kind) if m["role"] == "assistant"]
+        assert len(turns) == 7 and all(m.get("reasoning_content") for m in turns)

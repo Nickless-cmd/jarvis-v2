@@ -1,0 +1,18 @@
+{"i": 0, "variant": "real_id_no_rc", "http": 200, "had_reasoning": false}
+{"i": 0, "variant": "real_id_text_changed", "http": 200, "had_reasoning": false}
+{"i": 0, "variant": "fake_id_no_rc", "http": 400, "detail": "http 400: {\"error\":{\"message\":\"The `reasoning_content` in the thinking mode must be passed back to the API. (request_id: 5effc83d-339d-4742-bd88-c641b83b6bbf)\","}
+{"i": 0, "variant": "fake_id_empty_rc", "http": 200, "had_reasoning": false}
+{"i": 0, "variant": "fake_id_placeholder", "http": 200, "had_reasoning": false}
+{"i": 0, "variant": "fake_id_thinking_off", "http": 200, "had_reasoning": false}
+{"i": 1, "variant": "real_id_no_rc", "http": 200, "had_reasoning": false}
+{"i": 1, "variant": "real_id_text_changed", "http": 200, "had_reasoning": false}
+{"i": 1, "variant": "fake_id_no_rc", "http": 400, "detail": "http 400: {\"error\":{\"message\":\"The `reasoning_content` in the thinking mode must be passed back to the API. (request_id: 0d3b58d7-493f-41a5-9466-72c471e5f85d)\","}
+{"i": 1, "variant": "fake_id_empty_rc", "http": 200, "had_reasoning": false}
+{"i": 1, "variant": "fake_id_placeholder", "http": 200, "had_reasoning": false}
+{"i": 1, "variant": "fake_id_thinking_off", "http": 200, "had_reasoning": false}
+{"i": 2, "variant": "real_id_no_rc", "http": 200, "had_reasoning": true}
+{"i": 2, "variant": "real_id_text_changed", "http": 200, "had_reasoning": true}
+{"i": 2, "variant": "fake_id_no_rc", "http": 400, "detail": "http 400: {\"error\":{\"message\":\"The `reasoning_content` in the thinking mode must be passed back to the API. (request_id: d688a12c-8234-4bc5-b57a-20c27379f31c)\","}
+{"i": 2, "variant": "fake_id_empty_rc", "http": 200, "had_reasoning": true}
+{"i": 2, "variant": "fake_id_placeholder", "http": 200, "had_reasoning": true}
+{"i": 2, "variant": "fake_id_thinking_off", "http": 200, "had_reasoning": true}

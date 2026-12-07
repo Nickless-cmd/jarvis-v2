@@ -48,14 +48,15 @@ def history(kind: str) -> list[dict[str, Any]]:
     if kind == "seq":
         for k in range(1, 8):
             cid = f"call_seq_{k}"
-            msgs.append({"role": "assistant", "content": "", "tool_calls": [_call(cid, f"/notes/n{k}.txt")]})
+            msgs.append({"role": "assistant", "content": "", "reasoning_content": f"Reading note {k}.", "tool_calls": [_call(cid, f"/notes/n{k}.txt")]})
             nxt = f" next: n{k + 1}" if k < 7 else " end of chain."
             msgs.append({"role": "tool", "tool_call_id": cid, "content": json.dumps({"path": f"/notes/n{k}.txt", "text": note_text(k) + nxt})})
     else:
         n = 1
         for r in range(1, 8):
             ids = [f"call_par_{r}_{c}" for c in (0, 1)]
-            msgs.append({"role": "assistant", "content": "", "tool_calls": [_call(ids[0], f"/notes/n{n}.txt"), _call(ids[1], f"/notes/n{n + 1}.txt")]})
+            msgs.append({"role": "assistant", "content": "", "reasoning_content": f"Reading notes {n} and {n + 1}.",
+                         "tool_calls": [_call(ids[0], f"/notes/n{n}.txt"), _call(ids[1], f"/notes/n{n + 1}.txt")]})
             for c, i in zip(ids, (n, n + 1)):
                 msgs.append({"role": "tool", "tool_call_id": c, "content": json.dumps({"path": f"/notes/n{i}.txt", "text": note_text(i)})})
             n += 2
@@ -105,9 +106,11 @@ def main() -> int:
     ap.add_argument("--n", type=int, default=8)
     ap.add_argument("--limit-usd", type=float, default=0.40)
     ap.add_argument("--workers", type=int, default=4)
+    ap.add_argument("--cells", default=",".join(CELLS), help="comma-separated subset of cells")
+    ap.add_argument("--out", default="round_position.jsonl")
     a = ap.parse_args()
     key, guard = read_key(), CostGuard(limit_usd=a.limit_usd)
-    cells = [c for c in CELLS for _ in range(a.n)]
+    cells = [c for c in a.cells.split(",") for _ in range(a.n)]
     random.Random(8).shuffle(cells)
     rows: list[dict] = []
     lock = threading.Lock()
@@ -123,7 +126,7 @@ def main() -> int:
     except BudgetExceeded as exc:
         print("ABORTED:", exc)
     OUT.mkdir(parents=True, exist_ok=True)
-    (OUT / "round_position.jsonl").write_text("\n".join(json.dumps(r, ensure_ascii=False) for r in rows) + "\n", encoding="utf-8")
+    (OUT / a.out).write_text("\n".join(json.dumps(r, ensure_ascii=False) for r in rows) + "\n", encoding="utf-8")
     print(f"round_position: {len(rows)} runs spend_est={guard.spent:.4f}")
     return 0
 

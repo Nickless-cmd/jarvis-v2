@@ -28,6 +28,15 @@ _Arm A baseline from the production event bus: what the model does today, and wh
 | function | `summarise` | `(runs)` | — | [src](../../../scripts/ptx_research/baseline.py#L57) |
 | function | `main` | `()` | — | [src](../../../scripts/ptx_research/baseline.py#L81) |
 
+## `scripts/ptx_research/continuity_id_probe.py`
+_Erratum probe for continuity_probe.py (phase 2d): WHEN does DeepSeek enforce 'reasoning_content must be passed back'?_
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `tool_msg` | `(cid)` | — | [src](../../../scripts/ptx_research/continuity_id_probe.py#L30) |
+| function | `variants` | `(real)` | name -> (messages, extra). `real` is the model's own assistant message (tool_calls + reasoning_content). | [src](../../../scripts/ptx_research/continuity_id_probe.py#L34) |
+| function | `main` | `()` | — | [src](../../../scripts/ptx_research/continuity_id_probe.py#L51) |
+
 ## `scripts/ptx_research/continuity_probe.py`
 _Reasoning-continuity probe: what does DeepSeek actually accept when the assistant turn that called a tool is replayed?_
 
@@ -116,10 +125,10 @@ _Round-position probe — see docs/research/programmatic-tool-execution/round-po
 | function | `note_text` | `(k)` | ~1 k chars of deterministic note content; chain notes name the next note. | [src](../../../scripts/ptx_research/round_position_probe.py#L35) |
 | function | `_call` | `(cid, path)` | — | [src](../../../scripts/ptx_research/round_position_probe.py#L41) |
 | function | `history` | `(kind)` | Pre-filled rounds: 'seq' = 7 single dependent reads; 'par' = 7 rounds x 2 independent reads. | [src](../../../scripts/ptx_research/round_position_probe.py#L45) |
-| function | `task` | `(cell)` | — | [src](../../../scripts/ptx_research/round_position_probe.py#L65) |
-| function | `build_request` | `(cell)` | — | [src](../../../scripts/ptx_research/round_position_probe.py#L73) |
-| function | `run_cell` | `(key, cell, guard)` | — | [src](../../../scripts/ptx_research/round_position_probe.py#L87) |
-| function | `main` | `()` | — | [src](../../../scripts/ptx_research/round_position_probe.py#L103) |
+| function | `task` | `(cell)` | — | [src](../../../scripts/ptx_research/round_position_probe.py#L66) |
+| function | `build_request` | `(cell)` | — | [src](../../../scripts/ptx_research/round_position_probe.py#L74) |
+| function | `run_cell` | `(key, cell, guard)` | — | [src](../../../scripts/ptx_research/round_position_probe.py#L88) |
+| function | `main` | `()` | — | [src](../../../scripts/ptx_research/round_position_probe.py#L104) |
 
 ## `scripts/ptx_research/run_experiment.py`
 _Run a research stage against the real model route and write JSONL under docs/research/.../results/._

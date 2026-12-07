@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 11418/20739 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 11419/20742 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -45,9 +45,9 @@ Generated from source. 11418/20739 functions/methods documented (55%). The list 
 | `scripts.acceptance` | 3 | 7 | 42% |
 | `scripts.diagnostics` | 1 | 7 | 14% |
 | `scripts.pipelines` | 64 | 83 | 77% |
-| `scripts.ptx_research` | 13 | 105 | 12% |
+| `scripts.ptx_research` | 14 | 108 | 12% |
 
-## Undocumented public functions (2872)
+## Undocumented public functions (2874)
 
 - `apps/api/jarvis_api/app.py` :: `create_app` (L239)
 - `apps/api/jarvis_api/mcp_server.py` :: `CapabilityGate.on_call_tool` (L1130)
@@ -2819,6 +2819,8 @@ Generated from source. 11418/20739 functions/methods documented (55%). The list 
 - `scripts/ptx_research/baseline.py` :: `main` (L81)
 - `scripts/ptx_research/baseline.py` :: `rounds_by_run` (L26)
 - `scripts/ptx_research/baseline.py` :: `summarise` (L57)
+- `scripts/ptx_research/continuity_id_probe.py` :: `main` (L51)
+- `scripts/ptx_research/continuity_id_probe.py` :: `tool_msg` (L30)
 - `scripts/ptx_research/continuity_probe.py` :: `chat_variant` (L39)
 - `scripts/ptx_research/continuity_probe.py` :: `main` (L94)
 - `scripts/ptx_research/continuity_probe.py` :: `messages_variant` (L70)
@@ -2836,11 +2838,11 @@ Generated from source. 11418/20739 functions/methods documented (55%). The list 
 - `scripts/ptx_research/model_driver.py` :: `run_episode` (L102)
 - `scripts/ptx_research/program_runtime.py` :: `available` (L48)
 - `scripts/ptx_research/program_runtime.py` :: `run_program` (L61)
-- `scripts/ptx_research/round_position_probe.py` :: `build_request` (L73)
-- `scripts/ptx_research/round_position_probe.py` :: `main` (L103)
+- `scripts/ptx_research/round_position_probe.py` :: `build_request` (L74)
+- `scripts/ptx_research/round_position_probe.py` :: `main` (L104)
 - `scripts/ptx_research/round_position_probe.py` :: `orientation` (L26)
-- `scripts/ptx_research/round_position_probe.py` :: `run_cell` (L87)
-- `scripts/ptx_research/round_position_probe.py` :: `task` (L65)
+- `scripts/ptx_research/round_position_probe.py` :: `run_cell` (L88)
+- `scripts/ptx_research/round_position_probe.py` :: `task` (L66)
 - `scripts/ptx_research/run_experiment.py` :: `main` (L85)
 - `scripts/ptx_research/run_experiment.py` :: `stage_s1` (L53)
 - `scripts/ptx_research/s3_fixtures.py` :: `s3_registry` (L33)

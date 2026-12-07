@@ -26,3 +26,13 @@ Stop at **$0.40** estimated (all-miss upper bound). Remaining research budget �
 **Known limits (declared now).** The decision point is the *model's choice after a prefilled history*, not a live run; prefilled assistant turns carry no `reasoning_content`; the system prompt is orientation + BASE, not Jarvis' full
 production prompt (no identity block, no dynamic tail); one task shape; n = 8; "dependent chain vs independent reads" is the only task-structure manipulation, and the P1 task is easier than the P8 task by construction.
 A null result for the rule would not mean the rule is useless — only that this probe cannot see an effect.
+
+## Amendment 1 — harness defect found by run 1 (written before any re-run)
+
+Run 1 (`results/round_position.jsonl`): the two **P1 cells ran (16/16 requests answered)**; **all 32 P8 requests failed with HTTP 400** — "The `reasoning_content` in the thinking mode must be passed back to the API".
+The prefilled assistant turns carried **fabricated tool-call ids and no reasoning_content**, which DeepSeek rejects in thinking mode. This was a declared limit ("prefilled assistant turns carry no reasoning_content") that I
+did not expect to be fatal. Isolation (`results/continuity_ids.jsonl`, 18/18 as predicted): the rule is **enforced for ids the server did not generate** and **not for ids it generated itself** (the omitted-reasoning
+replay of a real turn is accepted even when its visible text is altered); an empty string, Jarvis' placeholder, or thinking off all pass. This also **corrects the phase 2d continuity result** ("24 of 24 accepted"):
+that probe replayed real ids, so it could not see the rule.
+Fix: prefilled assistant turns now carry a short, neutral `reasoning_content` ("Reading note k."). Nothing else changes; P1 data from run 1 stays valid and is reused; the 4 P8 cells are re-run at n = 8
+(`--cells … --out round_position_p8.jsonl`). Claim thresholds, comparisons and the stop limit are unchanged. Consequence for the design: the prefilled "reasoning" is now part of the history the model sees.

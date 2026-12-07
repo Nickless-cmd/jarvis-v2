@@ -511,14 +511,16 @@ _Persistence for the visible-lane projection tables._
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
 | function | `ensure_visible_tables` | `(conn)` | — | [src](../../../core/runtime/db_visible.py#L16) |
-| function | `_run_user_scope` | `(user_id, include_unassigned)` | WHERE-fragment + parametre for bruger-scoping af runs. | [src](../../../core/runtime/db_visible.py#L117) |
-| function | `recent_visible_runs` | `(limit=…, *, user_id=…, include_unassigned=…, include_running=…)` | De seneste runs. UDEN `user_id` er der intet filter. | [src](../../../core/runtime/db_visible.py#L137) |
-| function | `recent_visible_work_notes` | `(limit=…)` | — | [src](../../../core/runtime/db_visible.py#L212) |
-| function | `recent_visible_work_units` | `(limit=…)` | — | [src](../../../core/runtime/db_visible.py#L260) |
-| function | `record_visible_work_note` | `(*, note_id, work_id, run_id, status, lane, provider, model, user_message_preview=…, capability_id=…, work_preview=…, projection_source=…, created_at, finished_at)` | — | [src](../../../core/runtime/db_visible.py#L302) |
-| function | `visible_session_continuity` | `()` | — | [src](../../../core/runtime/db_visible.py#L416) |
-| function | `stamp_recovery_chain` | `(run_id, *, recovery_attempt=…, recovery_limit=…, recovery_task_id=…, wake_kind=…, reason=…)` | Skriv genoptagelses-kaeden paa kørslens række, så den kan måles bagefter. | [src](../../../core/runtime/db_visible.py#L478) |
-| function | `claim_post_run` | `(run_id)` | Tag post-run-kæden for én kørsel — atomisk på tværs af processer. | [src](../../../core/runtime/db_visible.py#L526) |
+| function | `_run_user_scope` | `(user_id, include_unassigned)` | WHERE-fragment + parametre for bruger-scoping af runs. | [src](../../../core/runtime/db_visible.py#L126) |
+| function | `recent_visible_runs` | `(limit=…, *, user_id=…, include_unassigned=…, include_running=…)` | De seneste runs. UDEN `user_id` er der intet filter. | [src](../../../core/runtime/db_visible.py#L146) |
+| function | `recent_visible_work_notes` | `(limit=…)` | — | [src](../../../core/runtime/db_visible.py#L221) |
+| function | `recent_visible_work_units` | `(limit=…)` | — | [src](../../../core/runtime/db_visible.py#L269) |
+| function | `record_visible_work_note` | `(*, note_id, work_id, run_id, status, lane, provider, model, user_message_preview=…, capability_id=…, work_preview=…, projection_source=…, created_at, finished_at)` | — | [src](../../../core/runtime/db_visible.py#L311) |
+| function | `visible_session_continuity` | `()` | — | [src](../../../core/runtime/db_visible.py#L425) |
+| function | `stamp_recovery_chain` | `(run_id, *, recovery_attempt=…, recovery_limit=…, recovery_task_id=…, wake_kind=…, reason=…)` | Skriv genoptagelses-kaeden paa kørslens række, så den kan måles bagefter. | [src](../../../core/runtime/db_visible.py#L487) |
+| function | `claim_post_run` | `(run_id)` | Tag post-run-kæden for én kørsel — atomisk på tværs af processer. | [src](../../../core/runtime/db_visible.py#L535) |
+| function | `post_run_stages_done` | `(run_id)` | Hvilke post-run-stages er FAERDIGE for denne koersel? | [src](../../../core/runtime/db_visible.py#L579) |
+| function | `mark_post_run_stage_done` | `(run_id, stage)` | Stempl ÉN stage som faerdig — atomisk, og kun hvis den ikke er der. | [src](../../../core/runtime/db_visible.py#L616) |
 
 ## `core/runtime/db_world_self_truth.py`
 _Persistence for conversation topics and evidence-bounded world facts._

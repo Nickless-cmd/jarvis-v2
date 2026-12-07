@@ -58,6 +58,15 @@ def ensure_visible_tables(conn: sqlite3.Connection) -> None:
         # kunne overleve vagten. Kolonnen goer claimet atomisk paa tvaers af
         # processer: kun ét UPDATE rammer en raekke hvor feltet er tomt.
         ("post_run_claimed_at", "TEXT NOT NULL DEFAULT ''"),
+        # Per-stage completion-state (7/12-2026). Et BINAERT claim taber arbejde:
+        # saettes det foer kaeden og processen doer bagefter, staar claimet
+        # permanent og kaeden koerer aldrig. GPT's indvending mod det foerste
+        # fix, og den er rigtig. Kolonnen her siger hvilke stages der FAKTISK
+        # blev faerdige, kommasepareret og i raekkefoelge — saa en genoptagelse
+        # kan springe praecis det over der er gjort og koere resten.
+        # Tom = ingen stage faerdig (raekker foer denne kolonne: ukendt, og de
+        # behandles som "claimed, intet gjort" — se `post_run_stage_done`).
+        ("post_run_stages_done", "TEXT NOT NULL DEFAULT ''"),
     ):
         if not any(row[1] == _kol for row in conn.execute("PRAGMA table_info(visible_runs)")):
             conn.execute(f"ALTER TABLE visible_runs ADD COLUMN {_kol} {_def}")
@@ -565,3 +574,86 @@ def claim_post_run(run_id: str) -> bool:
             "kunne ikke claim'e post-run-kaeden paa %s — kaeden koerer alligevel",
             rid[:24], exc_info=True)
         raise
+
+
+def post_run_stages_done(run_id: str) -> set[str]:
+    """Hvilke post-run-stages er FAERDIGE for denne koersel?
+
+    HVORFOR (7/12-2026): et binaert claim kan ikke skelne «kaeden blev startet»
+    fra «kaeden blev faerdig». Doer processen mellem de to, staar claimet
+    permanent og resten af kaeden koerer aldrig — GPT's indvending, og den er
+    rigtig. Med stage-tilstand kan en genoptagelse springe praecis det over
+    der er gjort.
+
+    Tom maengde betyder aerligt «ingen stage bekraeftet faerdig». Det daekker
+    baade en ny raekke og en raekke fra foer kolonnen fandtes — vi ved det ikke,
+    og saa koerer vi hellere igen. Begge stages er idempotente paa `run_id`
+    internt, saa en gentagelse koster tid, ikke korrekthed.
+
+    Self-safe: kan den ikke laeses, returneres den tomme maengde, saa kaeden
+    koerer frem for at springe noget over.
+    """
+    rid = str(run_id or "").strip()
+    if not rid:
+        return set()
+    try:
+        with connect() as conn:
+            row = conn.execute(
+                "SELECT post_run_stages_done FROM visible_runs WHERE run_id = ?",
+                (rid,),
+            ).fetchone()
+    except Exception:
+        import logging
+        logging.getLogger(__name__).warning(
+            "kunne ikke laese post-run-stages paa %s — koerer kaeden forfra",
+            rid[:24], exc_info=True)
+        return set()
+    if not row or not row[0]:
+        return set()
+    return {s for s in str(row[0]).split(",") if s}
+
+
+def mark_post_run_stage_done(run_id: str, stage: str) -> bool:
+    """Stempl ÉN stage som faerdig — atomisk, og kun hvis den ikke er der.
+
+    Tilfoejer `stage` til den kommaseparerede liste. Idempotent: en stage der
+    allerede staar i listen tilfoejes ikke igen, saa to processer der naar
+    samme punkt ikke kan producere `a,a,b`.
+
+    HVORFOR ikke bare overskrive: listen er den eneste kilde til hvad der er
+    gjort. En overskrivning fra en senere stage ville slette de tidligere.
+
+    Returnerer True hvis raekken blev rørt. Self-safe: kaster aldrig — en
+    stage der ikke kan stemples maa ikke vaelte kaeden den beskriver.
+    """
+    rid = str(run_id or "").strip()
+    st = str(stage or "").strip()
+    if not rid or not st:
+        return False
+    try:
+        with connect() as conn:
+            row = conn.execute(
+                "SELECT post_run_stages_done FROM visible_runs WHERE run_id = ?",
+                (rid,),
+            ).fetchone()
+            if row is None:
+                return False
+            nu = {s for s in str(row[0] or "").split(",") if s}
+            if st in nu:
+                return False
+            nu.add(st)
+            # Raekkefoelgen bevares som indsaettelsesordnet: en laeser skal
+            # kunne se hvad der skete foerst, ikke en maengde der skifter.
+            raekkefoelge = [s for s in str(row[0] or "").split(",") if s] + [st]
+            conn.execute(
+                "UPDATE visible_runs SET post_run_stages_done = ? WHERE run_id = ?",
+                (",".join(raekkefoelge), rid),
+            )
+            conn.commit()
+            return True
+    except Exception:
+        import logging
+        logging.getLogger(__name__).warning(
+            "kunne ikke stemple post-run-stage %s paa %s", st, rid[:24],
+            exc_info=True)
+        return False

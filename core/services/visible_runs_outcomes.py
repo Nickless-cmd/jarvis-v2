@@ -1319,18 +1319,42 @@ def _persist_visible_run_outcome(
             run.run_id,
         )
         return
-    write_private_terminal_layers(
-        run_id=run.run_id,
-        work_id=work_id,
-        status=status,
-        started_at=started_at,
-        finished_at=finished_at,
-        user_message_preview=user_message_preview,
-        work_preview=work_preview,
-        capability_id=capability_id,
+
+    # ── PER-STAGE COMPLETION-STATE (7/12-2026) ─────────────────────────────
+    # Et binært claim taber arbejde: sættes det før kæden og processen dør
+    # bagefter, står claimet permanent og kæden kører aldrig for det run.
+    # GPT's indvending mod det første fix, og den er rigtig.
+    #
+    # Nu stemples HVER stage når den er færdig, og en genoptagelse springer
+    # kun det over der faktisk står i `post_run_stages_done`. Begge stages er
+    # idempotente på `run_id` internt, så en gentagelse koster tid, ikke
+    # korrekthed — derfor er den sikre retning «kør igen».
+    from core.runtime.db_visible import (
+        mark_post_run_stage_done,
+        post_run_stages_done,
     )
+    faerdige = post_run_stages_done(run.run_id)
+
+    if "private_layers" not in faerdige:
+        write_private_terminal_layers(
+            run_id=run.run_id,
+            work_id=work_id,
+            status=status,
+            started_at=started_at,
+            finished_at=finished_at,
+            user_message_preview=user_message_preview,
+            work_preview=work_preview,
+            capability_id=capability_id,
+        )
+        mark_post_run_stage_done(run.run_id, "private_layers")
 
     # --- Cognitive Architecture: fire-and-forget post-run updates ---
+    if "cognitive" in faerdige:
+        logger.debug(
+            "_persist_visible_run_outcome: %s har allerede kørt cognitive — "
+            "springer den over", run.run_id,
+        )
+        return
     _vr._update_cognitive_systems_async(
         run_id=run.run_id,
         session_id=run.session_id,

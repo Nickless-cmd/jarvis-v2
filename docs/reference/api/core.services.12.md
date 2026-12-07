@@ -2,6 +2,30 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `core/services/deep_reflection_slot.py`
+_Deep Reflection Slot — real think-time, not tick-to-tick alert._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_storage_path` | `()` | — | [src](../../../core/services/deep_reflection_slot.py#L37) |
+| function | `_reflection_dir` | `()` | — | [src](../../../core/services/deep_reflection_slot.py#L41) |
+| function | `_load` | `()` | — | [src](../../../core/services/deep_reflection_slot.py#L45) |
+| function | `_save` | `(data)` | — | [src](../../../core/services/deep_reflection_slot.py#L61) |
+| function | `_chronicle_summary` | `()` | Pull last-24h visible runs + inner thought fragments. | [src](../../../core/services/deep_reflection_slot.py#L75) |
+| function | `_active_dreams` | `()` | — | [src](../../../core/services/deep_reflection_slot.py#L123) |
+| function | `_shadow_patterns` | `()` | — | [src](../../../core/services/deep_reflection_slot.py#L136) |
+| function | `_signal_surfaces` | `()` | — | [src](../../../core/services/deep_reflection_slot.py#L149) |
+| function | `_compose_prompt` | `(chronicle, dreams, shadow, signals)` | — | [src](../../../core/services/deep_reflection_slot.py#L196) |
+| function | `_fallback_content` | `(chronicle, dreams, shadow, signals)` | Structural fallback if LLM is unavailable. | [src](../../../core/services/deep_reflection_slot.py#L224) |
+| function | `_write_reflection_md` | `(reflection_id, text, sources)` | — | [src](../../../core/services/deep_reflection_slot.py#L248) |
+| function | `run_reflection` | `()` | — | [src](../../../core/services/deep_reflection_slot.py#L271) |
+| function | `_should_run_now` | `()` | — | [src](../../../core/services/deep_reflection_slot.py#L339) |
+| function | `tick` | `(_seconds=…)` | — | [src](../../../core/services/deep_reflection_slot.py#L368) |
+| function | `list_recent` | `(*, limit=…)` | — | [src](../../../core/services/deep_reflection_slot.py#L375) |
+| function | `build_deep_reflection_surface` | `()` | — | [src](../../../core/services/deep_reflection_slot.py#L379) |
+| function | `_surface_summary` | `(latest, all_items)` | — | [src](../../../core/services/deep_reflection_slot.py#L395) |
+| function | `build_deep_reflection_prompt_section` | `()` | Surface newly completed deep reflection for 12h. | [src](../../../core/services/deep_reflection_slot.py#L404) |
+
 ## `core/services/deepseek_modelnavne.py`
 _Hvad DeepSeeks modeller HEDDER — ét sted._
 
@@ -688,12 +712,4 @@ _Dream Continuum — dreams that mature and "think" between ticks._
 | function | `_dream_residue_enabled` | `()` | — | [src](../../../core/services/dream_distillation_daemon.py#L370) |
 | function | `_state` | `()` | — | [src](../../../core/services/dream_distillation_daemon.py#L375) |
 | function | `_parse_iso` | `(value)` | — | [src](../../../core/services/dream_distillation_daemon.py#L380) |
-
-## `core/services/dream_domains.py`
-_Det faelles emne-ordforraad for droemme-kaeden._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `domaene_for_tur` | `(tekst, *, timeout_sekunder=…)` | Hvilket staaende domaene roerer turen — eller None. | [src](../../../core/services/dream_domains.py#L98) |
-| function | `er_gyldigt_domaene` | `(navn)` | — | [src](../../../core/services/dream_domains.py#L127) |
 

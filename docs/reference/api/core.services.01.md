@@ -638,6 +638,15 @@ _Raad og review-kaede paa agentmotoren (agent-contract-v1 F5, spec 5.1 / 7.1 / 1
 | function | `_read` | `(owner, assignment_id, name, limit)` | — | [src](../../../core/services/agent_council.py#L410) |
 | function | `dispatch_review` | `(*, owner_user_id, origin_session_id, builder_assignment_id, requirements, parent_run_id=…, budget_tokens=…, idempotency_key=…)` | Start en uafhaengig reviewer af en builders FAERDIGE arbejde. | [src](../../../core/services/agent_council.py#L419) |
 
+## `core/services/agent_delivery_continuation.py`
+_Leverance-dommens udfald: afvis, fortsæt eller anmod om integration._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_delivery_continue` | `(agent_id, result)` | Send agenten tilbage med dommerens feedback som ny opgave. | [src](../../../core/services/agent_delivery_continuation.py#L21) |
+| function | `_fortsaettelser_brugt` | `(*, owner_user_id, origin_session_id, agent_id)` | Hvor mange fortsættelser dommen allerede har udløst for denne agent. | [src](../../../core/services/agent_delivery_continuation.py#L112) |
+| function | `_delivery_verdict_outcome` | `(agent_id, result)` | Omsæt leverance-dommen til et run-udfald — og udfør dens handling. | [src](../../../core/services/agent_delivery_continuation.py#L135) |
+
 ## `core/services/agent_dispatch.py`
 _Agent dispatch orchestrator for code mode (spec §19)._
 
@@ -763,26 +772,4 @@ _Er denne model egnet til agent-arbejde? Svaret bygger på MÅLINGER._
 | function | `_levering_taelling` | `(provider, model, rolle)` | (gennemført, leveringsfejl) for kørsler der FAKTISK fik wt_write_file. | [src](../../../core/services/agent_model_fitness.py#L193) |
 | function | `leveringsfejlrate` | `(provider, model, *, rolle)` | Andel leveringsfejl, eller None ved for tynd/umålt stikprøve. Kaster aldrig. | [src](../../../core/services/agent_model_fitness.py#L213) |
 | function | `skal_nedflyttes` | `(provider, model, *, rolle)` | True når ruten har MÅLT høj leveringsfejl på en SKRIVEROLLE. | [src](../../../core/services/agent_model_fitness.py#L224) |
-
-## `core/services/agent_model_policy.py`
-_Modelvalg for agenter: premium-agentpulje -> ejerafhaengig fallback (agent-contract-v1 D, spec 7.1)._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_navnet_udsiger_svaghed` | `(model)` | Udsiger MODELNAVNET selv at modellen er lille — eller er det bare ukendt? | [src](../../../core/services/agent_model_policy.py#L34) |
-| function | `_capped` | `(rows)` | — | [src](../../../core/services/agent_model_policy.py#L69) |
-| class | `ModelUnavailable` | `` | ``MODEL_UNAVAILABLE``: ingen tilladt rute. ``reasons`` er hver afvisning med aarsag. | [src](../../../core/services/agent_model_policy.py#L76) |
-| method | `ModelUnavailable.__init__` | `(self, detail, reasons=…)` | — | [src](../../../core/services/agent_model_policy.py#L81) |
-| class | `ProviderDenied` | `` | Ejeren maa ikke bruge denne provider (haandhaevet ved selve kaldet). | [src](../../../core/services/agent_model_policy.py#L86) |
-| function | `is_platform_owner` | `(owner_user_id)` | Bjoern? Fail-closed: kan ejeren ikke afgoeres, er svaret nej. | [src](../../../core/services/agent_model_policy.py#L95) |
-| function | `provider_denied_reason` | `(owner_user_id, provider)` | Tom streng = tilladt, ellers aarsagen. | [src](../../../core/services/agent_model_policy.py#L110) |
-| function | `guard_call` | `(*, owner_user_id, provider, model=…)` | Kontrollen VED providerkaldet. Kaldes af hver modelanmodning for en bundet agent. | [src](../../../core/services/agent_model_policy.py#L117) |
-| function | `_agent_candidates` | `(*, role, min_tokens, exclude, allow_paid)` | — | [src](../../../core/services/agent_model_policy.py#L128) |
-| function | `_cost_class` | `(provider)` | — | [src](../../../core/services/agent_model_policy.py#L136) |
-| function | `_evaluate` | `(provider, model, *, owner, role, needs_tools)` | (afvisningsaarsag eller '', fitness_ukendt). | [src](../../../core/services/agent_model_policy.py#L141) |
-| function | `_split_requested` | `(requested)` | ('provider','model') for ``provider/model`` eller et bart modelnavn fra kataloget; ellers ('',''). | [src](../../../core/services/agent_model_policy.py#L164) |
-| function | `_deepseek_budget_reason` | `()` | Tom = indenfor budget. Fail-closed: et ukendt budget er et afslag, ikke et ja. | [src](../../../core/services/agent_model_policy.py#L187) |
-| function | `_estimate_cost` | `(provider, model, budget_tokens)` | — | [src](../../../core/services/agent_model_policy.py#L202) |
-| function | `_cli_model_for` | `(provider, role, requested)` | Rollens model — men KUN naar intet valg er taget. | [src](../../../core/services/agent_model_policy.py#L248) |
-| function | `decide_route` | `(*, owner_user_id, requested_model=…, hard=…, role=…, needs_tools=…, min_tokens=…, budget_tokens=…, exclude=…)` | Faststil ruten FOER agenten oprettes. Rejser ``ModelUnavailable`` hvis ingen rute er tilladt. | [src](../../../core/services/agent_model_policy.py#L267) |
 

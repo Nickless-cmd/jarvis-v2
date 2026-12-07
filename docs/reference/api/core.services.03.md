@@ -2,6 +2,20 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `core/services/answer_declaration.py`
+_A conservative veto for answer markers attached to work announcements._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `declaration_intent` | `(text, *, final=…)` | Return work/answer/pending; only explicit work openings are vetoed. | [src](../../../core/services/answer_declaration.py#L26) |
+| class | `AnswerDeclarationStream` | `` | Validate before emitting a boundary, independently of delta chunking. | [src](../../../core/services/answer_declaration.py#L39) |
+| method | `AnswerDeclarationStream.__init__` | `(self)` | — | [src](../../../core/services/answer_declaration.py#L42) |
+| method | `AnswerDeclarationStream._resolve` | `(self, *, final=…)` | — | [src](../../../core/services/answer_declaration.py#L48) |
+| method | `AnswerDeclarationStream._consume` | `(self, parts)` | — | [src](../../../core/services/answer_declaration.py#L63) |
+| method | `AnswerDeclarationStream.feed` | `(self, text)` | Pass ordinary text through; inspect only the opening after a marker. | [src](../../../core/services/answer_declaration.py#L78) |
+| method | `AnswerDeclarationStream.flush` | `(self)` | Release an incomplete candidate at a round or stream boundary. | [src](../../../core/services/answer_declaration.py#L82) |
+| method | `AnswerDeclarationStream.reset_round` | `(self)` | Reset lexical line/fence state, retaining the accepted turn boundary. | [src](../../../core/services/answer_declaration.py#L86) |
+
 ## `core/services/anthropic_identity.py`
 _Build Jarvis identity prefix from a workspace directory._
 
@@ -600,17 +614,4 @@ _Fejlede autonome kørsler — set af Jarvis selv, ikke gemt i hans mund._
 | function | `mark_retried` | `(failure_id)` | — | [src](../../../core/services/autonomous_run_failures.py#L141) |
 | function | `clear` | `()` | — | [src](../../../core/services/autonomous_run_failures.py#L149) |
 | function | `prompt_section` | `()` | Blokken Jarvis ser. Tom streng når der intet er at vide. | [src](../../../core/services/autonomous_run_failures.py#L153) |
-
-## `core/services/autonomous_sessions.py`
-_Autonome sessioner — rotér pr. oprindelse+dag, og gør historien synlig._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `normalize_origin` | `(origin)` | — | [src](../../../core/services/autonomous_sessions.py#L38) |
-| function | `origin_label` | `(origin)` | Menneskets ord for en oprindelse — «heartbeat» → «Hjerteslag». | [src](../../../core/services/autonomous_sessions.py#L43) |
-| function | `_today` | `()` | — | [src](../../../core/services/autonomous_sessions.py#L53) |
-| function | `resolve_autonomous_session` | `(origin)` | Returnér (opret idempotent) sessionen for (oprindelse, i dag). | [src](../../../core/services/autonomous_sessions.py#L57) |
-| function | `is_system_session` | `(session_id)` | Er sessionen en system-silo frem for et sted Bjørn kan være? | [src](../../../core/services/autonomous_sessions.py#L84) |
-| function | `_origin_of_session` | `(session_id)` | Udled oprindelse fra et ``auto-{origin}-{dato}``-id. | [src](../../../core/services/autonomous_sessions.py#L97) |
-| function | `build_autonomous_history_surface` | `(*, days=…, per_origin_limit=…)` | Projicér den autonome historie for owner-visning (§24.4-sikker). | [src](../../../core/services/autonomous_sessions.py#L107) |
 

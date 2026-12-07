@@ -115,7 +115,7 @@ def test_continue_sender_agenten_tilbage_med_feedback(monkeypatch):
                      "goal": "byg X", "expected_result": "X virker"},
     )
     monkeypatch.setattr(dr, "get_agent_registry_entry", lambda aid: {"budget_tokens": 4000})
-    monkeypatch.setattr(s, "_fortsaettelser_brugt", lambda **k: 0)
+    monkeypatch.setattr("core.services.agent_delivery_continuation._fortsaettelser_brugt", lambda **k: 0)
     monkeypatch.setattr(
         svc, "followup_agent",
         lambda **k: kaldt.update(k) or {"status": "accepted", "assignment_id": "asg-8"},
@@ -147,7 +147,7 @@ def test_continue_har_et_loft_saa_den_ikke_koerer_i_ring(monkeypatch):
                      "origin_session_id": "sess-1", "goal": "byg X"},
     )
     monkeypatch.setattr(dr, "get_agent_registry_entry", lambda aid: {"budget_tokens": 4000})
-    monkeypatch.setattr(s, "_fortsaettelser_brugt", lambda **k: s._MAX_DELIVERY_CONTINUATIONS)
+    monkeypatch.setattr("core.services.agent_delivery_continuation._fortsaettelser_brugt", lambda **k: s._MAX_DELIVERY_CONTINUATIONS)
     monkeypatch.setattr(svc, "followup_agent", lambda **k: kaldt.append(k) or {"status": "accepted"})
 
     status, kode, fase = s._delivery_verdict_outcome("a1", {"delivery_action": "continue"})
@@ -169,7 +169,7 @@ def test_continue_der_ikke_kan_oprettes_lukker_som_ikke_loest(monkeypatch):
                      "origin_session_id": "sess-1", "goal": "byg X"},
     )
     monkeypatch.setattr(dr, "get_agent_registry_entry", lambda aid: {"budget_tokens": 4000})
-    monkeypatch.setattr(s, "_fortsaettelser_brugt", lambda **k: 0)
+    monkeypatch.setattr("core.services.agent_delivery_continuation._fortsaettelser_brugt", lambda **k: 0)
     monkeypatch.setattr(
         svc, "followup_agent",
         lambda **k: {"status": "error", "error_code": "POLICY_DENIED"},
@@ -201,7 +201,7 @@ def test_continue_arver_det_resterende_budget_ikke_loftet(monkeypatch):
         dr, "get_agent_registry_entry",
         lambda aid: {"budget_tokens": 4000, "tokens_burned": 1500},
     )
-    monkeypatch.setattr(s, "_fortsaettelser_brugt", lambda **k: 0)
+    monkeypatch.setattr("core.services.agent_delivery_continuation._fortsaettelser_brugt", lambda **k: 0)
     monkeypatch.setattr(
         svc, "followup_agent",
         lambda **k: kaldt.update(k) or {"status": "accepted"},
@@ -228,7 +228,7 @@ def test_continue_med_opbrugt_budget_lukker_som_ikke_loest(monkeypatch):
         dr, "get_agent_registry_entry",
         lambda aid: {"budget_tokens": 4000, "tokens_burned": 4000},
     )
-    monkeypatch.setattr(s, "_fortsaettelser_brugt", lambda **k: 0)
+    monkeypatch.setattr("core.services.agent_delivery_continuation._fortsaettelser_brugt", lambda **k: 0)
     monkeypatch.setattr(svc, "followup_agent", lambda **k: kaldt.append(k) or {"status": "accepted"})
 
     status, kode, fase = s._delivery_verdict_outcome("a1", {"delivery_action": "continue"})

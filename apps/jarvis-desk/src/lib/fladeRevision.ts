@@ -70,7 +70,15 @@ export async function gemFladeRevision(
   config: ApiConfig | undefined,
   typ: string,
   state: Record<string, string | number | boolean>,
-  opts: { workspace?: string; fladeId?: string; identitet?: FladeIdentitet } = {},
+  opts: {
+    workspace?: string
+    fladeId?: string
+    identitet?: FladeIdentitet
+    /** Revisionen brugeren redigerede oven på. `null` = fladen har ingen historik endnu. */
+    expectedBaseRevision?: number | null
+    /** Kaldes når serveren afviser fordi grundlaget er forældet (409). */
+    onKonflikt?: () => void
+  } = {},
 ): Promise<FladeRevision | null> {
   if (!config || !_identitetOk(opts.identitet)) return null
   try {
@@ -84,11 +92,24 @@ export async function gemFladeRevision(
         session_id: opts.identitet.sessionId,
         besked_id: opts.identitet.beskedId,
         instans: opts.identitet.instans,
+        // Grundlaget brugeren redigerede oven på. Uden det kan serveren ikke
+        // skelne «brugeren redigerede den nyeste» fra «brugeren redigerede en
+        // gammel kopi», og en forældet fane ville overskrive en nyere revision
+        // i tavshed. `null` betyder «ingen historik at bygge på».
+        expected_base_revision: opts.expectedBaseRevision ?? null,
       },
     })
-  } catch {
-    // Bevidst tavs: en manglende revision er ikke en fejl brugeren kan handle
-    // på midt i en interaktion. Fladen beholder sin lokale state.
+  } catch (fejl) {
+    // En 409 er ikke en tavs fejl: ændringen blev AFVIST fordi nogen har
+    // skrevet en nyere revision. Fladen beholder sin lokale state, men
+    // konflikten skal kunne ses — ellers ser et tabt gem ud som et gemt gem.
+    const kode = (fejl as { statusCode?: number } | null)?.statusCode
+    if (kode === 409) {
+      opts.onKonflikt?.()
+      return null
+    }
+    // Bevidst tavs ellers: en manglende revision er ikke en fejl brugeren kan
+    // handle på midt i en interaktion. Fladen beholder sin lokale state.
     return null
   }
 }

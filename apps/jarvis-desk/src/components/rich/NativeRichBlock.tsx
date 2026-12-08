@@ -699,6 +699,15 @@ function FladeNode({ spec }: { spec: NativeSpec }) {
   // dermed overskrive historikken med fladens medfødte tal.
   const [revisionHentet, setRevisionHentet] = useState(false)
   const [gemtRevision, setGemtRevision] = useState<number | null>(null)
+  // Grundlaget for det næste gem: den revision brugeren redigerede oven på.
+  // En ref og ikke state — gemmet ligger i en 600 ms-debounce, og en closure
+  // ville sende det grundlag der gjaldt da håndtaget blev grebet, ikke det der
+  // gælder når POST'en faktisk går.
+  const gemtRevisionRef = useRef<number | null>(null)
+  // Sat når serveren afviser et gem fordi grundlaget er forældet. Fladen
+  // beholder sin lokale state, men brugeren skal kunne SE at den ikke blev
+  // gemt — ellers ser et tabt gem ud som et gemt gem.
+  const [revisionsKonflikt, setRevisionsKonflikt] = useState(false)
   // `gemtRevision` vises som et lille mærke: en flade der gemmer sig selv skal
   // kunne ses at have gjort det, ellers er historikken usynlig for brugeren.
   // Gemmet er debounced: en slider der trækkes hen over 40 trin ville ellers
@@ -739,6 +748,7 @@ function FladeNode({ spec }: { spec: NativeSpec }) {
           }
         }
         if (Object.keys(brugbar).length) setKontrolVaerdi((forrige) => ({ ...brugbar, ...forrige }))
+        gemtRevisionRef.current = fundet.revision
         setGemtRevision(fundet.revision)
       }
       setRevisionHentet(true)
@@ -763,8 +773,16 @@ function FladeNode({ spec }: { spec: NativeSpec }) {
       void (async () => {
         const gemt = await gemFladeRevision(apiConfig, spec.type, gemSeneste.current, {
           identitet: { sessionId: pSes, beskedId: pBes, instans: pIns },
+          // Uden grundlaget kan serveren ikke afvise et gem fra en forældet
+          // fane, og den nyeste revision ville blive overskrevet i tavshed.
+          expectedBaseRevision: gemtRevisionRef.current,
+          onKonflikt: () => setRevisionsKonflikt(true),
         })
-        if (gemt) setGemtRevision(gemt.revision)
+        if (gemt) {
+          setRevisionsKonflikt(false)
+          gemtRevisionRef.current = gemt.revision
+          setGemtRevision(gemt.revision)
+        }
       })()
     }, 600)
   }
@@ -924,7 +942,12 @@ function FladeNode({ spec }: { spec: NativeSpec }) {
           </label>
         ) : <p key={`t-${i}`}>{interpolér(f.text)}</p>)}
       </div>
-      {gemtRevision !== null && (
+      {revisionsKonflikt && (
+        <p className="native-control-gemt" role="status">
+          Ikke gemt — fladen er ændret et andet sted. Dine værdier står stadig her.
+        </p>
+      )}
+      {gemtRevision !== null && !revisionsKonflikt && (
         <p className="native-control-gemt" aria-live="polite">Gemt som revision {gemtRevision}</p>
       )}
     </section>
@@ -1312,7 +1335,12 @@ function FladeNode({ spec }: { spec: NativeSpec }) {
           </label>
         })}
       </div>
-      {gemtRevision !== null && (
+      {revisionsKonflikt && (
+        <p className="native-control-gemt" role="status">
+          Ikke gemt — fladen er ændret et andet sted. Dine værdier står stadig her.
+        </p>
+      )}
+      {gemtRevision !== null && !revisionsKonflikt && (
         <p className="native-control-gemt" aria-live="polite">Gemt som revision {gemtRevision}</p>
       )}
     </section>

@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 11509/20792 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 11511/20794 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -27,8 +27,8 @@ Generated from source. 11509/20792 functions/methods documented (55%). The list 
 | `core.identity` | 85 | 175 | 48% |
 | `core.memory` | 55 | 142 | 38% |
 | `core.plugins` | 6 | 9 | 66% |
-| `core.runtime` | 979 | 1710 | 57% |
-| `core.services` | 7789 | 14211 | 54% |
+| `core.runtime` | 980 | 1711 | 57% |
+| `core.services` | 7790 | 14212 | 54% |
 | `core.services.decision_triggers` | 3 | 6 | 50% |
 | `core.services.nexus_events` | 43 | 88 | 48% |
 | `core.services.prompt_sections` | 156 | 244 | 63% |
@@ -436,7 +436,7 @@ Generated from source. 11509/20792 functions/methods documented (55%). The list 
 - `core/runtime/db_agent_bridge.py` :: `unresolved_for_client` (L156)
 - `core/runtime/db_agent_capacity.py` :: `ensure_capacity_columns` (L36)
 - `core/runtime/db_agent_capacity.py` :: `is_external_owner` (L32)
-- `core/runtime/db_agent_contract.py` :: `open_assignment_for_agent` (L1521)
+- `core/runtime/db_agent_contract.py` :: `open_assignment_for_agent` (L1547)
 - `core/runtime/db_agent_council.py` :: `create` (L96)
 - `core/runtime/db_agent_council.py` :: `ensure_council_tables` (L55)
 - `core/runtime/db_agent_council.py` :: `find_by_key` (L120)
@@ -793,7 +793,7 @@ Generated from source. 11509/20792 functions/methods documented (55%). The list 
 - `core/services/agent_contract_projection.py` :: `close` (L625)
 - `core/services/agent_contract_projection.py` :: `followup` (L600)
 - `core/services/agent_contract_projection.py` :: `mark_read` (L516)
-- `core/services/agent_contract_service.py` :: `list_approvals` (L1076)
+- `core/services/agent_contract_service.py` :: `list_approvals` (L1145)
 - `core/services/agent_integration_policy.py` :: `capability` (L55)
 - `core/services/agent_loop_core.py` :: `LoopIO.after_round` (L790)
 - `core/services/agent_loop_core.py` :: `LoopIO.after_tool` (L788)
@@ -864,7 +864,7 @@ Generated from source. 11509/20792 functions/methods documented (55%). The list 
 - `core/services/agent_worktrees.py` :: `get_for_assignment` (L200)
 - `core/services/agent_worktrees.py` :: `quota_status` (L140)
 - `core/services/agent_worktrees.py` :: `worktree_root` (L90)
-- `core/services/agent_worktrees.py` :: `writes_allowed` (L316)
+- `core/services/agent_worktrees.py` :: `writes_allowed` (L342)
 - `core/services/agentic_checkpoints.py` :: `checkpoint_prompt_section` (L508)
 - `core/services/agentic_checkpoints.py` :: `clear_run` (L132)
 - `core/services/agentic_checkpoints.py` :: `clear_session` (L495)

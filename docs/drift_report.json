@@ -1,13 +1,22 @@
 {
-  "generated_at": "2026-12-07T17:59:24.718303+00:00",
-  "hard": [
-    {
-      "generator": "api_docs_gen",
-      "kind": "stale",
-      "path": "docs/reference/api/core.services.02.md"
-    }
-  ],
+  "generated_at": "2026-12-08T19:04:36.445563+00:00",
+  "hard": [],
   "soft": [
+    {
+      "doc": "docs/analysis/2026-12-07-model-native-execution-spec.md",
+      "kind": "prose_path",
+      "target": "scripts/ptx_research/waves.py"
+    },
+    {
+      "doc": "docs/analysis/2026-12-07-model-native-execution-verifikation.md",
+      "kind": "prose_path",
+      "target": "core/tools/jarvis_ui_guard.py"
+    },
+    {
+      "doc": "docs/analysis/2026-12-07-model-native-execution-verifikation.md",
+      "kind": "prose_path",
+      "target": "core/tools/widget_dokument.py"
+    },
     {
       "kind": "requirement_missing",
       "module": "CoreFoundation"
@@ -214,7 +223,7 @@
     }
   ],
   "counts": {
-    "hard": 1,
-    "soft": 51
+    "hard": 0,
+    "soft": 54
   }
 }

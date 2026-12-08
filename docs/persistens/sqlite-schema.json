@@ -1036,7 +1036,7 @@
       ]
     },
     "agent_assignments": {
-      "digest": "91:fe:bf:c7:0b:3a:47:f5:8e:81:1f:d8:4f:87:45:88:da:c8:93:49:ca:99:dc:21:21:4b:fc:ac:3a:08:9e:55",
+      "digest": "d8:55:31:fc:dc:c5:e7:d3:85:71:ab:5b:7d:54:a5:12:1f:66:9a:a3:58:ea:da:2b:8f:d9:67:0d:5c:eb:1c:fa",
       "schema": {
         "columns": [
           {
@@ -1053,6 +1053,14 @@
             "nullable": true,
             "default": null,
             "pk": 1,
+            "hidden": 0
+          },
+          {
+            "name": "base_commit",
+            "type": "TEXT",
+            "nullable": false,
+            "default": "''",
+            "pk": 0,
             "hidden": 0
           },
           {
@@ -10859,7 +10867,7 @@
         ]
       },
       "created_at_formats": [
-        "unobserved"
+        "iso_utc_offset"
       ]
     },
     "cheap_lane_admission_state": {
@@ -20479,7 +20487,7 @@
       ]
     },
     "execution_budget_calls": {
-      "digest": "61:94:73:32:72:f7:7d:7b:2b:e6:fd:2d:a2:6c:86:65:8f:9f:76:78:a9:8f:74:dc:29:37:c4:e8:ef:71:79:22",
+      "digest": "75:84:27:29:ce:e1:4d:9e:db:fc:92:f1:99:40:00:01:8a:d1:a0:81:38:16:dd:f6:bb:e6:31:53:94:df:ea:78",
       "schema": {
         "columns": [
           {
@@ -20511,6 +20519,14 @@
             "type": "INTEGER",
             "nullable": false,
             "default": "0",
+            "pk": 0,
+            "hidden": 0
+          },
+          {
+            "name": "idempotency_key",
+            "type": "TEXT",
+            "nullable": false,
+            "default": "''",
             "pk": 0,
             "hidden": 0
           },

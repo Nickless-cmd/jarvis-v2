@@ -41,6 +41,44 @@ _SUPPORTED_TARGETS = ("runtime-container",)
 
 # --- kapabilitet ---------------------------------------------------------------
 
+
+def _resolve_worktree_base(workspace: str, explicit: str = "") -> str:
+    """Den KONKRETE revision en agents worktree skal dannes fra.
+
+    Returnerer en SHA, ikke en ref. En ref kan flytte sig mellem beslutning og
+    oprettelse — og en global noegle kan pege paa en anden sessions aktive gren.
+    Målt 8/12-2026: fire agenter fik et trae dannet fra `main` (7afc8f25c) mens
+    arbejdet laa paa `retention/g2` (7b502f086); de afviste korrekt, men foerst
+    EFTER modellen var startet, saa kvoten var braendt.
+
+    Raekkefoelgen er bevidst: den eksplicitte base (opgavens eget grundlag) vinder
+    over den konfigurerede standard, som vinder over `HEAD`. Kan ingen af dem
+    resolveres i repoet, kastes `ContractError` — opgaven afvises FOER dispatch
+    frem for at give agenten et trae hvor modulerne ikke findes.
+    """
+    from core.services import agent_worktree_git as g
+
+    kandidater = [explicit.strip()] if (explicit or "").strip() else []
+    if not kandidater:
+        from core.runtime.secrets import read_runtime_key
+        try:
+            konfigureret = str(read_runtime_key("agent_worktree_base_ref") or "").strip()
+        except Exception as exc:  # noqa: BLE001 — en manglende noegle er ikke en fejl
+            logger.warning("kunne ikke laese agent_worktree_base_ref: %s", exc)
+            konfigureret = ""
+        kandidater = [konfigureret] if konfigureret else ["HEAD"]
+
+    fejl: list[str] = []
+    for ref in kandidater:
+        try:
+            return g.resolve_commit(workspace, ref)
+        except Exception as exc:  # noqa: BLE001 — vi proever den naeste kandidat
+            fejl.append(f"{ref}: {type(exc).__name__}")
+    raise ContractError(
+        "INVALID_SCOPE",
+        f"worktree-grundlaget kunne ikke etableres ({'; '.join(fejl)}) — "
+        "opgaven afvises foer agenten starter")
+
 def capability_enabled() -> bool:
     """Fail-CLOSED: enhver laesefejl er `False`. Starter slukket (§12.4)."""
     try:
@@ -281,6 +319,8 @@ def dispatch_agent(
     wake_parent: bool = True,
     requested_budget_tokens: int | None = None,
     deadline_at: str = "", mandate: dict[str, Any] | None = None,
+    budget_decision: dict[str, Any] | None = None,
+    base_commit: str = "",
 ) -> dict[str, Any]:
     """Accepter en afgraenset opgave til en ny agent og returner id'er STRAKS.
 
@@ -316,6 +356,24 @@ def dispatch_agent(
             return _err("INVALID_SCOPE", "mandatets budget matcher ikke dispatch")
         if str(mandate.get("deadline_at") or "") != str(deadline_at or ""):
             return _err("INVALID_SCOPE", "mandatets deadline matcher ikke dispatch")
+    # Grundlaget bestemmes FOER agenten oprettes: kan det ikke etableres, afvises
+    # opgaven mens den er gratis. En agent der foerst opdager det i sit worktree
+    # har allerede brugt modelressourcer paa at naa dertil.
+    resolved_base = ""
+    if writes:
+        try:
+            resolved_base = _resolve_worktree_base(workspace, base_commit)
+        except ContractError as exc:
+            did = _record_refusal(
+                owner_user_id=owner_user_id, code=exc.code, detail=exc.detail,
+                stage="worktree_base",
+                reasons=[{"stage": "worktree_base", "provider": "", "model": "",
+                          "reason": exc.detail}],
+                requested_model=model, model_required=model_required, role=role,
+                context_mode=context_mode, parent_agent_id=parent_agent_id,
+                parent_run_id=parent_run_id,
+            )
+            return _with_decision_id(_err(exc.code, exc.detail), did)
     wt_tools = tool_policy == "worktree-write" or any(str(t).startswith("wt_") for t in (allowed_tools or []))
     if writes:
         if not (workspace or "").strip():
@@ -491,9 +549,20 @@ def dispatch_agent(
     worktree: dict[str, Any] | None = None
     if writes:
         from core.services.agent_worktrees import provision
+        # Grundlaget skrives paa assignmentet FOER worktree'et oprettes: det er
+        # den vaerdi materialize verificerer HEAD imod, og det spor en senere
+        # maaling kan efterproeve. Fejler skrivningen, afvises opgaven — et
+        # worktree uden et dokumenteret grundlag er praecis den tilstand der
+        # gav fire afviste agenter 8/12-2026.
+        if not c.set_base_commit(assignment_id=a["assignment_id"], base_commit=resolved_base):
+            c.discard_unstarted_assignment(agent_id=agent_id, owner_user_id=owner_user_id)
+            return _err("INVALID_SCOPE", "worktree-grundlaget kunne ikke fastlaegges")
         try:
+            # `resolved_base` er en SHA, ikke en ref: den kan ikke flytte sig
+            # mellem beslutningen og oprettelsen, og den er upaavirket af hvilken
+            # gren en anden session tilfaeldigt har tjekket ud.
             worktree = provision(owner_user_id=owner_user_id, assignment_id=a["assignment_id"],
-                                 repo_path=workspace)
+                                 repo_path=workspace, base_ref=resolved_base or "HEAD")
         except ContractError as exc:
             c.discard_unstarted_assignment(agent_id=agent_id, owner_user_id=owner_user_id)
             return _err(exc.code, exc.detail)

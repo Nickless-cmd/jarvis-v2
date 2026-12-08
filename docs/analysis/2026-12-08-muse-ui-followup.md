@@ -82,3 +82,14 @@ keeps the existing native-host envelope working with newly packed documents.
 Desk typecheck and web build also pass. The UUID is not a bearer credential and does not close
 the server attachment/workspace authorization gap. No instance registry or
 new permission store is introduced by this checkpoint.
+
+## Legacy Code fold heuristic
+
+A rendered file alone reproduced premature closure of the active Code work
+fold while `finalAnswerStarted=false`. The legacy fallback now counts media
+as answer content only in completed history; live runtime/text semantics are
+unchanged. Tests cover image, file and video arrival, transition to declared
+answer start, and attachment visibility in persisted history. All 158
+transcript tests pass (one existing measurement skipped), with TypeScript and
+web build passing. This is a fold-state repair, not a universal artifact
+mounting/phase gate or installed-native acceptance.

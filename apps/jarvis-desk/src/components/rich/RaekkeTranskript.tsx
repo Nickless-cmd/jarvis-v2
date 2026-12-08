@@ -922,11 +922,13 @@ const svarRullerAktiv = svarRuller ?? (streaming && (!terminalVisible || arbejde
   // — praecis den fejl `delivery` blev indfoert for at forhindre. Er der ingen
   // terminal-slot (aeldre relay), gaelder den gamle regel uaendret.
   const harTerminalSlot = blocks.some((b) => b.type === 'text' && b.delivery === 'terminal')
+  // Legacy media is deliverable content, not a runtime answer-start signal.
+  // Keep active work open until text or the authoritative phase arrives.
   const svarBegyndt = effectiveAnswerStarted || codeAnswerStarted(transcriptBlocks)
     || (!explicitProtocol && (harTerminalSlot
       ? terminalContentVisible(blocks, finalAnswerStarted)
       : svar.some((b) => b.type === 'text' ? b.text.trim().length > 0
-        : b.type === 'image' || b.type === 'file' || b.type === 'video')))
+        : !streaming && (b.type === 'image' || b.type === 'file' || b.type === 'video'))))
   const aaben = aabenManuelt ?? (arbejdeKoerer && !svarBegyndt)
   // Code Mode keeps content through the actual CSS transition, including
   // cancellation and reduced motion, without sharing the pacer's clock.

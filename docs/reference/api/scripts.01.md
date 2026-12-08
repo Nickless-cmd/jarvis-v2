@@ -92,16 +92,16 @@ _Femdelt benchmark: native værktøjsvej vs. PTC run_code._
 |---|---|---|---|---|
 | function | `_opsaet` | `()` | — | [src](../../../scripts/bench_ptc_five_tasks.py#L32) |
 | function | `_key` | `()` | — | [src](../../../scripts/bench_ptc_five_tasks.py#L64) |
-| function | `http` | `(messages, tools)` | — | [src](../../../scripts/bench_ptc_five_tasks.py#L69) |
-| function | `_pris_tabel` | `()` | Tabellen bor i cheap_provider_runtime_adapters, ikke central_cost_surface. | [src](../../../scripts/bench_ptc_five_tasks.py#L79) |
-| function | `_cost` | `(u, tabel)` | Pris ud fra tabellens EGNE noegler: cache_hit, cache_miss, output. | [src](../../../scripts/bench_ptc_five_tasks.py#L92) |
-| function | `_load` | `()` | — | [src](../../../scripts/bench_ptc_five_tasks.py#L101) |
-| function | `_save` | `(results)` | — | [src](../../../scripts/bench_ptc_five_tasks.py#L110) |
-| function | `_korrekt` | `(svar, forventet)` | — | [src](../../../scripts/bench_ptc_five_tasks.py#L116) |
-| function | `_runde_loop` | `(prompt, tools, kald, system=…, max_runder=…)` | Kør én arm. Returnerer rå måling; kaster ikke — fejl bæres i resultatet. | [src](../../../scripts/bench_ptc_five_tasks.py#L120) |
-| function | `maal` | `(navn, prompt, forventet, arm, koersel, tools, toolbox_tekst)` | — | [src](../../../scripts/bench_ptc_five_tasks.py#L168) |
-| function | `main` | `()` | — | [src](../../../scripts/bench_ptc_five_tasks.py#L221) |
-| function | `_opsummer_alt` | `(results)` | Genberegn pris for ALLE raekker (ogsaa dem uden) og skriv tabellen. | [src](../../../scripts/bench_ptc_five_tasks.py#L252) |
+| function | `http` | `(messages, tools, timeout=…)` | Ét modelkald. ``timeout`` er kalderens restbudget, ikke en fast konstant. | [src](../../../scripts/bench_ptc_five_tasks.py#L69) |
+| function | `_pris_tabel` | `()` | Tabellen bor i cheap_provider_runtime_adapters, ikke central_cost_surface. | [src](../../../scripts/bench_ptc_five_tasks.py#L86) |
+| function | `_cost` | `(u, tabel)` | Pris ud fra tabellens EGNE noegler: cache_hit, cache_miss, output. | [src](../../../scripts/bench_ptc_five_tasks.py#L99) |
+| function | `_load` | `()` | — | [src](../../../scripts/bench_ptc_five_tasks.py#L108) |
+| function | `_save` | `(results)` | — | [src](../../../scripts/bench_ptc_five_tasks.py#L117) |
+| function | `_korrekt` | `(svar, forventet)` | — | [src](../../../scripts/bench_ptc_five_tasks.py#L123) |
+| function | `_runde_loop` | `(prompt, tools, kald, system=…, max_runder=…)` | Kør én arm. Returnerer rå måling; kaster ikke — fejl bæres i resultatet. | [src](../../../scripts/bench_ptc_five_tasks.py#L127) |
+| function | `maal` | `(navn, prompt, forventet, arm, koersel, tools, toolbox_tekst)` | — | [src](../../../scripts/bench_ptc_five_tasks.py#L200) |
+| function | `main` | `()` | — | [src](../../../scripts/bench_ptc_five_tasks.py#L253) |
+| function | `_opsummer_alt` | `(results)` | Genberegn pris for ALLE raekker (ogsaa dem uden) og skriv tabellen. | [src](../../../scripts/bench_ptc_five_tasks.py#L284) |
 
 ## `scripts/block_literal_credentials.py`
 _Blokér credential-lignende NAVNE der får en literal streng-VÆRDI._

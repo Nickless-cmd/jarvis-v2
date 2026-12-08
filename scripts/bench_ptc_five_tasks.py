@@ -66,13 +66,20 @@ def _key() -> str:
     return str(read_runtime_key("deepseek_api_key", env_override="DEEPSEEK_API_KEY") or "")
 
 
-def http(messages, tools):
+def http(messages, tools, timeout=None):
+    """Ét modelkald. ``timeout`` er kalderens restbudget, ikke en fast konstant.
+
+    Målt 8/12-2026: fristen blev kun kontrolleret MELLEM runder, mens kaldet
+    havde sin egen 60 s-timeout. En kørsel på 160,8 s slap derfor gennem en
+    frist på 150 s med ``deadline_ramt=False``. Fristen skal bæres af det
+    enkelte kald, ellers er den en påstand om et loft den ikke håndhæver.
+    """
     krop = json.dumps({"model": MODEL, "messages": messages, "tools": tools,
                        "temperature": 0, "stream": False}).encode()
     req = urllib.request.Request(
         BASE + "/chat/completions", data=krop,
         headers={"Authorization": "Bearer " + _key(), "Content-Type": "application/json"})
-    with urllib.request.urlopen(req, timeout=HTTP_TIMEOUT_S) as resp:
+    with urllib.request.urlopen(req, timeout=timeout or HTTP_TIMEOUT_S) as resp:
         return json.loads(resp.read())
 
 
@@ -125,13 +132,23 @@ def _runde_loop(prompt, tools, kald, system=None, max_runder=6):
     per_runde, runder, tk = [], 0, 0
     started = time.monotonic()
     svar, fejl, deadline_ramt = "", None, False
+    sidste_tool = ""
     for _ in range(max_runder):
-        if time.monotonic() - started > DEADLINE_S:
+        rest = DEADLINE_S - (time.monotonic() - started)
+        if rest <= 1.0:
             deadline_ramt = True
             fejl = f"deadline {DEADLINE_S:.0f}s ramt efter {runder} runder"
             break
         runder += 1
-        data = http(messages, tools)
+        try:
+            data = http(messages, tools, timeout=min(HTTP_TIMEOUT_S, rest))
+        except Exception as exc:  # kaldet ramte fristen eller nettet; maalingen gemmes stadig
+            if time.monotonic() - started >= DEADLINE_S - 1.0:
+                deadline_ramt = True
+                fejl = f"deadline {DEADLINE_S:.0f}s ramt i modelkald efter {runder} runder"
+            else:
+                fejl = f"{type(exc).__name__}: {exc}"
+            break
         usage = data.get("usage") or {}
         r = {"in": int(usage.get("prompt_tokens") or 0),
              "out": int(usage.get("completion_tokens") or 0),
@@ -148,6 +165,10 @@ def _runde_loop(prompt, tools, kald, system=None, max_runder=6):
             svar = msg.get("content") or ""
             break
         for call in calls:
+            if time.monotonic() - started >= DEADLINE_S - 1.0:
+                deadline_ramt = True
+                fejl = f"deadline {DEADLINE_S:.0f}s ramt i vaerktoejskald efter {runder} runder"
+                break
             tk += 1
             try:
                 args = json.loads(call["function"].get("arguments") or "{}")
@@ -157,9 +178,20 @@ def _runde_loop(prompt, tools, kald, system=None, max_runder=6):
                 out = kald(call["function"]["name"], args)
             except Exception as exc:  # et værktøj der kaster må ikke stoppe målingen
                 out = {"status": "error", "error": f"{type(exc).__name__}: {exc}"}
+            sidste_tool = json.dumps(out, ensure_ascii=False)[:6000]
             messages.append({"role": "tool", "tool_call_id": call["id"],
-                             "content": json.dumps(out, ensure_ascii=False)[:6000]})
+                             "content": sidste_tool})
+        if deadline_ramt:
+            break
+        # Fristen skal ogsaa tjekkes EFTER runden, ikke kun i toppen af den.
+        # Maalt 8/12-2026: loopet sluttede paa max_runder, saa en koersel paa
+        # 156,8 s slap gennem en frist paa 150 s med deadline_ramt=False.
+        if time.monotonic() - started >= DEADLINE_S:
+            deadline_ramt = True
+            fejl = f"deadline {DEADLINE_S:.0f}s overskredet efter {runder} runder"
+            break
     return {"runder": runder, "vaerktoejskald": tk, **u,
+            "sidste_tool": sidste_tool,
             "sek": round(time.monotonic() - started, 1),
             "per_runde": per_runde, "svar": (svar or "")[:120].replace("\n", " "),
             "deadline_ramt": deadline_ramt, "fejl": fejl}

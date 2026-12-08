@@ -1,3 +1,7 @@
+## 2026-12-08 — Record terminal events for pre-dispatch rejections
+
+The historical widget claim compared lifetime tool_usage counts with 14-day retained events, so the 244 difference does not establish 244 lost events. A separate real gateway defect is reproduced: schema/chat/restart gates and lifecycle rejection can count an attempt without reaching the inner event publisher. These paths now publish one tool.completed with execution_started=false; executed paths keep their existing publisher and are not doubled. Four controls fail before repair, and 135 focused tests pass. Production before/after coverage remains an acceptance step; no historical event reconstruction or inference calls.
+
 ## 2026-12-08 — Hide widgets without a conversation destination
 
 The dynamic role/scope tool filter now hides vis_widget when the same session resolver used by its handler has no destination. The static catalog remains intact, and later requests with a session still receive the tool subject to existing permissions. Lookup errors hide the tool. Two real-catalog owner/member controls fail before repair; 79 advertising, widget-handler and tool-scoping tests pass after. The handler's pre-write guard is unchanged.

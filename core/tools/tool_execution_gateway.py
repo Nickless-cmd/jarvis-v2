@@ -7,6 +7,34 @@ from typing import Any, Callable
 logger = logging.getLogger(__name__)
 
 
+def _publish_undispatched(name: str, arguments: dict[str, Any], result: dict[str, Any]) -> None:
+    """Record a terminal attempt that never reached the inner executor."""
+    try:
+        from core.eventbus.bus import event_bus
+        from core.tools.tool_call_telemetry import byg_completed_payload
+        payload = byg_completed_payload(name, str(result.get("status") or "error"), arguments, result)
+        payload["execution_started"] = False
+        event_bus.publish("tool.completed", payload)
+    except Exception:
+        # Telemetry failure must never turn a rejection into execution.
+        logger.warning("could not publish undispatched tool outcome for %s", name, exc_info=True)
+
+
+def _with_hooks(name: str, arguments: dict[str, Any], execute: Callable[[], dict[str, Any]]) -> dict[str, Any]:
+    from core.services.tool_lifecycle_hooks import execute_with_hooks
+    started = False
+
+    def marked_execute() -> dict[str, Any]:
+        nonlocal started
+        started = True
+        return execute()
+
+    result = execute_with_hooks(name, arguments, marked_execute)
+    if not started:
+        _publish_undispatched(name, arguments, result)
+    return result
+
+
 def _genstart_afvisning(name: str, arguments: dict[str, Any]) -> dict[str, Any] | None:
     """I code mode kun udskudt genstart (Bjørn 4/12-2026). Se genstart_vagt."""
     from core.tools.genstart_vagt import afvisning
@@ -33,6 +61,7 @@ def execute_tool_call(
             if not internal:
                 from core.tools.tool_call_observation import observe_tool_call
 
+                _publish_undispatched(name, arguments, rejected)
                 observe_tool_call(name, arguments, rejected)
             return rejected
     except Exception:
@@ -51,6 +80,7 @@ def execute_tool_call(
     if chat_afvist is not None:
         from core.tools.tool_call_observation import observe_tool_call
 
+        _publish_undispatched(name, arguments, chat_afvist)
         observe_tool_call(name, arguments, chat_afvist)
         return chat_afvist
 
@@ -58,6 +88,7 @@ def execute_tool_call(
     if blokeret is not None:
         from core.tools.tool_call_observation import observe_tool_call
 
+        _publish_undispatched(name, arguments, blokeret)
         observe_tool_call(name, arguments, blokeret)
         return blokeret
 
@@ -72,9 +103,7 @@ def execute_tool_call(
     except Exception:  # en defekt config må ikke gøre tools ubrugelige
         logger.warning("kunne ikke indlæse tool-hooks", exc_info=True)
 
-    from core.services.tool_lifecycle_hooks import execute_with_hooks
-
-    result = execute_with_hooks(name, arguments, execute)
+    result = _with_hooks(name, arguments, execute)
     from core.tools.tool_call_observation import observe_tool_call
 
     observe_tool_call(name, arguments, result)
@@ -94,6 +123,12 @@ def execute_force_tool_call(
 
     blokeret = _genstart_afvisning(name, arguments)
     if blokeret is not None:
+        from core.tools.tool_call_observation import observe_tool_call
+        _publish_undispatched(name, arguments, blokeret)
+        try:
+            observe_tool_call(name, arguments, blokeret)
+        except Exception:
+            logger.warning("force tool observation failed for %s", name, exc_info=True)
         return blokeret
 
     try:
@@ -103,9 +138,7 @@ def execute_force_tool_call(
     except Exception:  # en defekt config må ikke gøre tools ubrugelige
         logger.warning("kunne ikke indlæse tool-hooks", exc_info=True)
 
-    from core.services.tool_lifecycle_hooks import execute_with_hooks
-
-    result = execute_with_hooks(name, arguments, execute)
+    result = _with_hooks(name, arguments, execute)
     from core.tools.tool_call_observation import observe_tool_call
 
     try:

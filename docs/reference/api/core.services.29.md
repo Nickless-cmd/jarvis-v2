@@ -2,6 +2,13 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `core/services/shadow_counters.py`
+_Skygge-taellere der overlever en genstart._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `flet` | `(noegle, aktuelle, sidst_gemt, *, ekstra=…, ttl=…)` | Laeg dette runs tilvaekst oveni det der allerede staar i cachen. | [src](../../../core/services/shadow_counters.py#L28) |
+
 ## `core/services/shadow_experiment_registry.py`
 _core/services/shadow_experiment_registry.py_
 
@@ -153,11 +160,12 @@ _Tool definitions and LLM tool executors for side tasks._
 |---|---|---|---|---|
 | function | `_exec_flag_side_task` | `(args)` | — | [src](../../../core/services/side_task_tools.py#L17) |
 | function | `_exec_list_side_tasks` | `(_args)` | — | [src](../../../core/services/side_task_tools.py#L55) |
-| function | `_exec_dismiss_side_task` | `(args)` | — | [src](../../../core/services/side_task_tools.py#L62) |
-| function | `_exec_activate_side_task` | `(args)` | — | [src](../../../core/services/side_task_tools.py#L76) |
-| function | `_exec_update_side_task` | `(args)` | Ret en åben sideopgave på plads — id og finding_key bevares. | [src](../../../core/services/side_task_tools.py#L92) |
-| function | `_exec_snooze_side_task` | `(args)` | Udskyd en sideopgave til et tidspunkt (16/10-2026). | [src](../../../core/services/side_task_tools.py#L108) |
-| function | `_exec_wake_side_task` | `(args)` | Væk en sovende opgave før tid — modstykket til `snooze`. | [src](../../../core/services/side_task_tools.py#L124) |
+| function | `_exec_dismiss_side_task` | `(args)` | — | [src](../../../core/services/side_task_tools.py#L67) |
+| function | `_exec_activate_side_task` | `(args)` | — | [src](../../../core/services/side_task_tools.py#L81) |
+| function | `_set_continuation` | `(sid, decision, args, aktiv_session_id, aktivt_run_id)` | Switch bounded in-session continuation on/off. The actor is the session's authenticated user (runtime), never an argument. | [src](../../../core/services/side_task_tools.py#L105) |
+| function | `_exec_update_side_task` | `(args)` | Ret en åben sideopgave på plads — id og finding_key bevares. | [src](../../../core/services/side_task_tools.py#L124) |
+| function | `_exec_snooze_side_task` | `(args)` | Udskyd en sideopgave til et tidspunkt (16/10-2026). | [src](../../../core/services/side_task_tools.py#L140) |
+| function | `_exec_wake_side_task` | `(args)` | Væk en sovende opgave før tid — modstykket til `snooze`. | [src](../../../core/services/side_task_tools.py#L156) |
 
 ## `core/services/side_tasks.py`
 _Side-task flag — keep the main thread focused._
@@ -210,16 +218,18 @@ _Side-task flag — keep the main thread focused._
 | function | `verify_side_task` | `(side_task_id)` | Slå en side-opgave op i det lager den faktisk bor i, og sig HVOR. | [src](../../../core/services/side_tasks.py#L1200) |
 | function | `list_alle` | `(*, maks=…)` | ALLE opgaver, nyeste først — også de lukkede. | [src](../../../core/services/side_tasks.py#L1231) |
 | function | `opdater` | `(side_task_id, **aendringer)` | Redigér en sideopgave der endnu ikke er taget op. | [src](../../../core/services/side_tasks.py#L1259) |
-| function | `resolve` | `(side_task_id, *, decision, arbejds_session=…, arbejds_run_id=…, lukket_af=…, reason=…, bevis=…)` | Apply one audited lifecycle transition. | [src](../../../core/services/side_tasks.py#L1370) |
-| function | `_luk_indbakke_poster` | `(side_task_id, decision, *, bevis, reason)` | Luk indbakke-poster der handler om DENNE terminale sideopgave. | [src](../../../core/services/side_tasks.py#L1447) |
-| function | `saet_skjult` | `(side_task_id, *, skjult=…)` | Vis eller skjul en ÅBEN opgave i chatkortet. Rører ikke dens status. | [src](../../../core/services/side_tasks.py#L1517) |
-| function | `arbejds_session_for` | `(session_id)` | Den ÅBNE side-opgave denne samtale blev startet for — eller ``None``. | [src](../../../core/services/side_tasks.py#L1545) |
-| function | `side_tasks_prompt_section` | `(session_id=…)` | Listen over åbne side-opgaver — og en eksplicit lukke-instruks når | [src](../../../core/services/side_tasks.py#L1577) |
-| function | `_minutter_siden` | `(tidsstempel)` | Minutter siden et ISO-tidsstempel — ``None`` hvis det ikke kan læses. | [src](../../../core/services/side_tasks.py#L1674) |
-| function | `_sidst_aktiv` | `(session_id)` | Hvornår samtalen sidst sagde noget (`chat_sessions.updated_at`). | [src](../../../core/services/side_tasks.py#L1696) |
-| function | `_arbejds_run_aktiv` | `(session_id)` | Et langt run må ikke omklassificeres på grund af stille chat-historik. | [src](../../../core/services/side_tasks.py#L1720) |
-| function | `_assignment_status` | `(assignment_id, owner_user_id)` | Slå assignmentets status op. `None` = ved ikke (læsningen fejlede). | [src](../../../core/services/side_tasks.py#L1738) |
-| function | `fej_faerdige` | `(*, stilstand_minutter=…)` | Flyt forladte `activated` opgaver tilbage til `pending`. | [src](../../../core/services/side_tasks.py#L1758) |
+| function | `update_continuation` | `(side_task_id, fn)` | Locked read-modify-write of the task's persisted `continuation` object (in-session continuation state). | [src](../../../core/services/side_tasks.py#L1370) |
+| function | `set_next_step` | `(side_task_id, text)` | Record the next concrete step of an OPEN task. Allowed while the task runs (unlike `opdater`): it is progress state, not content — | [src](../../../core/services/side_tasks.py#L1385) |
+| function | `resolve` | `(side_task_id, *, decision, arbejds_session=…, arbejds_run_id=…, lukket_af=…, reason=…, bevis=…)` | Apply one audited lifecycle transition. | [src](../../../core/services/side_tasks.py#L1400) |
+| function | `_luk_indbakke_poster` | `(side_task_id, decision, *, bevis, reason)` | Luk indbakke-poster der handler om DENNE terminale sideopgave. | [src](../../../core/services/side_tasks.py#L1477) |
+| function | `saet_skjult` | `(side_task_id, *, skjult=…)` | Vis eller skjul en ÅBEN opgave i chatkortet. Rører ikke dens status. | [src](../../../core/services/side_tasks.py#L1547) |
+| function | `arbejds_session_for` | `(session_id)` | Den ÅBNE side-opgave denne samtale blev startet for — eller ``None``. | [src](../../../core/services/side_tasks.py#L1575) |
+| function | `side_tasks_prompt_section` | `(session_id=…)` | Listen over åbne side-opgaver — og en eksplicit lukke-instruks når | [src](../../../core/services/side_tasks.py#L1607) |
+| function | `_minutter_siden` | `(tidsstempel)` | Minutter siden et ISO-tidsstempel — ``None`` hvis det ikke kan læses. | [src](../../../core/services/side_tasks.py#L1704) |
+| function | `_sidst_aktiv` | `(session_id)` | Hvornår samtalen sidst sagde noget (`chat_sessions.updated_at`). | [src](../../../core/services/side_tasks.py#L1726) |
+| function | `_arbejds_run_aktiv` | `(session_id)` | Et langt run må ikke omklassificeres på grund af stille chat-historik. | [src](../../../core/services/side_tasks.py#L1750) |
+| function | `_assignment_status` | `(assignment_id, owner_user_id)` | Slå assignmentets status op. `None` = ved ikke (læsningen fejlede). | [src](../../../core/services/side_tasks.py#L1768) |
+| function | `fej_faerdige` | `(*, stilstand_minutter=…)` | Flyt forladte `activated` opgaver tilbage til `pending`. | [src](../../../core/services/side_tasks.py#L1788) |
 
 ## `core/services/signal_baseline.py`
 _Persisted signal-baseline with cold-start guard (Task C1)._
@@ -616,13 +626,4 @@ _Somatic runtime body: turn runtime signals into bodily regulation cues._
 | function | `_base_levels` | `()` | — | [src](../../../core/services/somatic_runtime_body.py#L163) |
 | function | `_posture` | `(levels)` | — | [src](../../../core/services/somatic_runtime_body.py#L167) |
 | function | `_regulation` | `(posture)` | — | [src](../../../core/services/somatic_runtime_body.py#L179) |
-
-## `core/services/source_confidence_gate.py`
-_Source-confidence gate (epistemisk gate, 2026-07-10)._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_tool_names` | `(tools_used)` | — | [src](../../../core/services/source_confidence_gate.py#L38) |
-| function | `assess_source_confidence` | `(*, output_text, tools_used=…)` | Vurdér epistemisk kilde-konfidens for en tur. | [src](../../../core/services/source_confidence_gate.py#L47) |
-| function | `build_source_confidence_surface` | `(*, output_text=…, tools_used=…)` | Central-CLI: jc raw /central/source-confidence (senest vurderede tur, hvis givet). | [src](../../../core/services/source_confidence_gate.py#L88) |
 

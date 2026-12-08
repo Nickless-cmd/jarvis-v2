@@ -363,6 +363,27 @@ def recover_due_once(*, owner: str | None = None) -> dict[str, object]:
                     task_id[:24], str(levende)[:24], session_id[:28])
         return {"started": 0, "released": 1, "claimed": task_id, "error": "session-optaget"}
 
+    # A task-continuation wake re-checks mandate, status and switch NOW, at execution time: staging and starting can be minutes apart.
+    if str(krav.get("wake_kind") or "") == "task_continue":
+        from core.services import task_continuation
+        stop = task_continuation.preflight(krav)
+        if stop:
+            try:
+                in_flight_runs.settle_terminal(
+                    task_id, status="cancelled", reason=f"task-continuation: {stop}",
+                    expected_generation=generation, expected_owner=ejer)
+            except Exception:
+                logger.warning("recovery-dispatcher: kunne ikke lukke stoppet fortsættelse %s — giver kravet tilbage",
+                               task_id[:24], exc_info=True)
+                in_flight_runs.release_recovery_claim(
+                    task_id, generation, owner=ejer, reason="kunne ikke lukke stoppet fortsættelse",
+                    retry_after_s=BACKOFF_SECONDS)
+                return {"started": 0, "released": 1, "claimed": task_id, "error": "settle-fejlede"}
+            task_continuation.record_preflight_stop(krav, stop)
+            _luk_afloest_raekke(task_id, reason=f"fortsættelse stoppet: {stop}")
+            logger.info("recovery-dispatcher: %s droppet — fortsættelsen er ikke længere godkendt (%s)", task_id[:24], stop)
+            return {"started": 0, "released": 1, "claimed": task_id, "error": f"task-continuation:{stop}"}
+
     try:
         from core.services.visible_runs_sections.detached_run import start_user_run_detached
         from core.services.session_permission import hent_permission
@@ -403,6 +424,9 @@ def recover_due_once(*, owner: str | None = None) -> dict[str, object]:
     # tages igen — og `release_recovery_claim` ovenfor ville ikke kunne rulle
     # stemplet tilbage.
     _luk_afloest_raekke(task_id, reason=f"afloest af {str(run_id)[:40]}")
+    if str(krav.get("wake_kind") or "") == "task_continue":
+        from core.services import task_continuation
+        task_continuation.on_wave_started(krav, str(run_id))
     logger.info("recovery-dispatcher: genoptog %s som run %s (generation %d)",
                 task_id, run_id, generation)
     return {"started": 1, "released": 0, "claimed": task_id, "run_id": str(run_id),

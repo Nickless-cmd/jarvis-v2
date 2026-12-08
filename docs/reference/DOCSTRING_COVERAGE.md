@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 11459/20700 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 11493/20765 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -28,7 +28,7 @@ Generated from source. 11459/20700 functions/methods documented (55%). The list 
 | `core.memory` | 55 | 142 | 38% |
 | `core.plugins` | 6 | 9 | 66% |
 | `core.runtime` | 979 | 1710 | 57% |
-| `core.services` | 7739 | 14122 | 54% |
+| `core.services` | 7773 | 14184 | 54% |
 | `core.services.decision_triggers` | 3 | 6 | 50% |
 | `core.services.nexus_events` | 43 | 88 | 48% |
 | `core.services.prompt_sections` | 156 | 244 | 63% |
@@ -41,12 +41,12 @@ Generated from source. 11459/20700 functions/methods documented (55%). The list 
 | `core.tools.claude_dispatch` | 10 | 37 | 27% |
 | `core.undo` | 2 | 18 | 11% |
 | `core.util` | 12 | 13 | 92% |
-| `scripts` | 378 | 751 | 50% |
+| `scripts` | 378 | 754 | 50% |
 | `scripts.acceptance` | 3 | 7 | 42% |
 | `scripts.diagnostics` | 1 | 7 | 14% |
 | `scripts.pipelines` | 64 | 83 | 77% |
 
-## Undocumented public functions (2812)
+## Undocumented public functions (2822)
 
 - `apps/api/jarvis_api/app.py` :: `create_app` (L239)
 - `apps/api/jarvis_api/mcp_server.py` :: `CapabilityGate.on_call_tool` (L1130)
@@ -349,10 +349,10 @@ Generated from source. 11459/20700 functions/methods documented (55%). The list 
 - `core/eventbus/bus.py` :: `EventBus.recent_since_id` (L339)
 - `core/eventbus/bus.py` :: `EventBus.subscribe` (L361)
 - `core/eventbus/bus.py` :: `EventBus.unsubscribe` (L369)
-- `core/eventbus/events.py` :: `Event.create` (L389)
-- `core/eventbus/events.py` :: `Event.family` (L385)
-- `core/eventbus/events.py` :: `Event.from_record` (L395)
-- `core/eventbus/events.py` :: `Event.validate` (L406)
+- `core/eventbus/events.py` :: `Event.create` (L390)
+- `core/eventbus/events.py` :: `Event.family` (L386)
+- `core/eventbus/events.py` :: `Event.from_record` (L396)
+- `core/eventbus/events.py` :: `Event.validate` (L407)
 - `core/identity/candidate_workflow.py` :: `apply_approved_runtime_contract_candidates` (L343)
 - `core/identity/candidate_workflow.py` :: `apply_runtime_contract_candidate` (L118)
 - `core/identity/candidate_workflow.py` :: `approve_runtime_contract_candidate` (L50)
@@ -1858,6 +1858,9 @@ Generated from source. 11459/20700 functions/methods documented (55%). The list 
 - `core/services/recurring_tasks.py` :: `list_recurring_tasks` (L1006)
 - `core/services/recurring_tasks.py` :: `start_recurring_tasks_service` (L1192)
 - `core/services/recurring_tasks.py` :: `stop_recurring_tasks_service` (L1201)
+- `core/services/reference_contract.py` :: `ReferenceContract.put` (L233)
+- `core/services/reference_contract.py` :: `ReferenceContract.revoke_grant` (L407)
+- `core/services/reference_contract.py` :: `ReferenceContract.run_retention` (L428)
 - `core/services/reflection_cycle_daemon.py` :: `build_reflection_surface` (L146)
 - `core/services/reflection_cycle_daemon.py` :: `get_latest_reflection` (L142)
 - `core/services/reflection_signal_tracking.py` :: `build_runtime_reflection_signal_surface` (L51)
@@ -2318,6 +2321,11 @@ Generated from source. 11459/20700 functions/methods documented (55%). The list 
 - `core/services/system_cartographer.py` :: `start_system_cartographer_daemon` (L137)
 - `core/services/system_cartographer.py` :: `stop_system_cartographer_daemon` (L147)
 - `core/services/tanke_resume.py` :: `byg_prompt` (L50)
+- `core/services/task_continuation.py` :: `build_message` (L251)
+- `core/services/task_continuation.py` :: `disable` (L127)
+- `core/services/task_continuation.py` :: `record_preflight_stop` (L394)
+- `core/services/task_continuation.py` :: `status_line` (L417)
+- `core/services/task_continuation.py` :: `wake_task_id` (L75)
 - `core/services/taste_profile.py` :: `build_taste_profile_surface` (L167)
 - `core/services/telegram_gateway.py` :: `get_status` (L61)
 - `core/services/telegram_gateway.py` :: `is_configured` (L57)
@@ -2397,11 +2405,10 @@ Generated from source. 11459/20700 functions/methods documented (55%). The list 
 - `core/services/tool_outcome_memory.py` :: `classify_tool_family` (L156)
 - `core/services/tool_result_binding_store.py` :: `hent` (L31)
 - `core/services/tool_result_binding_store.py` :: `registrer` (L19)
-- `core/services/tool_result_store.py` :: `build_tool_result_reference` (L184)
-- `core/services/tool_result_store.py` :: `cleanup_old_results` (L157)
-- `core/services/tool_result_store.py` :: `parse_tool_result_reference` (L196)
-- `core/services/tool_result_store.py` :: `render_tool_result_for_prompt` (L253)
-- `core/services/tool_result_store.py` :: `save_tool_result` (L33)
+- `core/services/tool_result_store.py` :: `build_tool_result_reference` (L195)
+- `core/services/tool_result_store.py` :: `cleanup_old_results` (L168)
+- `core/services/tool_result_store.py` :: `parse_tool_result_reference` (L207)
+- `core/services/tool_result_store.py` :: `render_tool_result_for_prompt` (L264)
 - `core/services/tool_result_store.py` :: `summarize_result` (L26)
 - `core/services/tool_router_runtime.py` :: `start_tool_router_runtime` (L73)
 - `core/services/tool_router_runtime.py` :: `stop_tool_router_runtime` (L85)
@@ -2736,6 +2743,9 @@ Generated from source. 11459/20700 functions/methods documented (55%). The list 
 - `scripts/maal_ventende_i_prompten.py` :: `main` (L252)
 - `scripts/maal_visuelle_svar.py` :: `i_alt` (L72)
 - `scripts/maal_visuelle_svar.py` :: `main` (L86)
+- `scripts/measure_manual_continue.py` :: `daily` (L37)
+- `scripts/measure_manual_continue.py` :: `is_manual_continue` (L27)
+- `scripts/measure_manual_continue.py` :: `main` (L54)
 - `scripts/measure_premise_gate_backwards.py` :: `main` (L108)
 - `scripts/measure_prompt_payload.py` :: `main` (L80)
 - `scripts/measure_turn_latency.py` :: `probe` (L134)

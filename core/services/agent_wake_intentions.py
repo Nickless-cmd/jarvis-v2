@@ -44,7 +44,8 @@ def wake_message(*, condition: str, assignment_ids: list[str]) -> str:
 
 
 def stage_wake(*, task_id: str, session_id: str, owner_user_id: str, message: str,
-               parent_run_id: str = "", wake_kind: str = WAKE_KIND) -> dict[str, Any]:
+               parent_run_id: str = "", wake_kind: str = WAKE_KIND,
+               max_chain: int = MAKS_VAEKNINGER_PR_SESSION) -> dict[str, Any]:
     """Skriv intentionen. Idempotent paa `task_id`. Findes der allerede en anden
     afventende fortsaettelse i samme session, SAMLES de til én (§6): returnerer
     da den eksisterendes task_id med `merged=True` og skriver intet nyt."""
@@ -69,11 +70,11 @@ def stage_wake(*, task_id: str, session_id: str, owner_user_id: str, message: st
             and str(rec.get("kind") or "visible") == "visible"
             and str(rec.get("wake_kind") or "") == wake_kind
         )
-        if kaede >= MAKS_VAEKNINGER_PR_SESSION:
+        if kaede >= max_chain:
             logger.warning(
                 "agent-vækning afvist: samtalen har allerede %d vækninger i kæden "
                 "(loft %d) — assignment %s lægges i inboxen i stedet",
-                kaede, MAKS_VAEKNINGER_PR_SESSION, task_id)
+                kaede, max_chain, task_id)
             return {"task_id": task_id, "merged": False, "created": False,
                     "suppressed": True, "chain": kaede}
         now = ifr._iso()
@@ -95,7 +96,7 @@ def stage_wake(*, task_id: str, session_id: str, owner_user_id: str, message: st
             # udløbet lease permanent uclaimbart, netop den fejl leasen skal
             # forhindre.
             "recovery_generation": 0, "recovery_attempt": kaede + 1,
-            "recovery_limit": max(2, MAKS_VAEKNINGER_PR_SESSION),
+            "recovery_limit": max(2, max_chain),
             "recovery_owner": "", "recovery_lease_until": "", "next_attempt_at": "",
             "notice_pending": False, "final_synthesis_pending": False,
             "recovery_deferrals": 0,

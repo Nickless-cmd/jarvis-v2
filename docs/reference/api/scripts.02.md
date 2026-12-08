@@ -337,6 +337,15 @@ _Hvor ofte svarer Jarvis VISUELT? — nulpunkt og dagsserie._
 | function | `i_alt` | `(c)` | — | [src](../../../scripts/maal_visuelle_svar.py#L72) |
 | function | `main` | `()` | — | [src](../../../scripts/maal_visuelle_svar.py#L86) |
 
+## `scripts/measure_manual_continue.py`
+_Manual "continue" messages per day — the owner typing "fortsæt" to restart work that stopped (spec part F, before/after)._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `is_manual_continue` | `(text)` | — | [src](../../../scripts/measure_manual_continue.py#L27) |
+| function | `daily` | `(conn, days, since=…)` | — | [src](../../../scripts/measure_manual_continue.py#L37) |
+| function | `main` | `()` | — | [src](../../../scripts/measure_manual_continue.py#L54) |
+
 ## `scripts/measure_premise_gate_backwards.py`
 _Bagudrettet maaling: ville en praemis-gate have fanget aftenens tre fejl?_
 
@@ -444,11 +453,4 @@ _Encrypt existing member chat titles without printing private text._
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
 | function | `migrate` | `(*, dry_run=…, batch_size=…)` | — | [src](../../../scripts/migrate_member_session_titles.py#L10) |
-
-## `scripts/migrate_recall_ownership.py`
-_Dry-run, apply or roll back a signed recall ownership migration._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `main` | `()` | — | [src](../../../scripts/migrate_recall_ownership.py#L22) |
 

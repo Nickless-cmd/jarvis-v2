@@ -2,6 +2,13 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `scripts/migrate_recall_ownership.py`
+_Dry-run, apply or roll back a signed recall ownership migration._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `main` | `()` | — | [src](../../../scripts/migrate_recall_ownership.py#L22) |
+
 ## `scripts/migrate_routine_identities.py`
 _Dry-run/apply the explicit legacy identity bridge required by Routines._
 
@@ -427,14 +434,4 @@ _One-time OAuth setup for Google Calendar._
 | function | `cleanup_signal_noise` | `(*, db_path=…)` | — | [src](../../../scripts/signal_noise_cleanup.py#L103) |
 | function | `_archive_low_support_run_audit_rows` | `(conn, *, table, id_column, keep_latest, where_clause)` | — | [src](../../../scripts/signal_noise_cleanup.py#L160) |
 | function | `main` | `()` | — | [src](../../../scripts/signal_noise_cleanup.py#L191) |
-
-## `scripts/silent_chain_verify.py`
-_Bagud-maaling af tavse kaede-knaek (10/10-2026)._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_kald` | `(db, since)` | Shell-kald der baerer en exit-kode — substansen bagud-maalingen kraever. | [src](../../../scripts/silent_chain_verify.py#L48) |
-| function | `_knaek` | `(kald)` | Afspil den aegte detektor over historikken. | [src](../../../scripts/silent_chain_verify.py#L68) |
-| function | `_lessons` | `(db)` | Hvor mange fund har detektoren selv skrevet i drift? | [src](../../../scripts/silent_chain_verify.py#L78) |
-| function | `main` | `()` | — | [src](../../../scripts/silent_chain_verify.py#L88) |
 

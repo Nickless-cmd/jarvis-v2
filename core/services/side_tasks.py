@@ -1367,6 +1367,36 @@ def opdater(side_task_id: str, **aendringer: Any) -> dict[str, Any]:
             "aendret": sorted(diff), "uændret": not diff}
 
 
+def update_continuation(side_task_id: str, fn) -> dict[str, Any]:
+    """Locked read-modify-write of the task's persisted `continuation` object (in-session continuation state).
+
+    `fn(old_dict) -> new_dict`. Only that one key is touched: status, content hash and mandate are never changed here, so an
+    update can neither (de)authorise the payload nor reopen a closed task. Returns the stored object, or {} for an unknown task."""
+    with med_laas(_STATE_KEY):
+        items = _load_all()
+        found = next((r for r in items if r.get("side_task_id") == side_task_id), None)
+        if found is None:
+            return {}
+        found["continuation"] = dict(fn(dict(found.get("continuation") or {})))
+        _save_all(items)
+        return dict(found["continuation"])
+
+
+def set_next_step(side_task_id: str, text: str) -> dict[str, Any]:
+    """Record the next concrete step of an OPEN task. Allowed while the task runs (unlike `opdater`): it is progress state, not content —
+    it is outside the content hash, so it never invalidates an authorisation."""
+    with med_laas(_STATE_KEY):
+        items = _load_all()
+        found = next((r for r in items if r.get("side_task_id") == side_task_id), None)
+        if found is None:
+            return {"status": "error", "error": f"unknown side_task_id {side_task_id}"}
+        if str(found.get("status") or "") in _TERMINALE:
+            return {"status": "error", "error": f"sideopgaven er allerede {found.get('status')}"}
+        found["next_step"] = str(text or "").strip()[:500]
+        _save_all(items)
+    return {"status": "ok", "side_task_id": side_task_id, "next_step": found["next_step"]}
+
+
 def resolve(side_task_id: str, *, decision: str,
             arbejds_session: str | None = None,
             arbejds_run_id: str | None = None,

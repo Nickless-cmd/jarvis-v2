@@ -1,6 +1,6 @@
 {
-  "system_sha256": "05938d09ffcd151d85daed330af74229fec16519f44e54e36319626377ec18a7",
-  "tools_sha256": "f7321bbb4e5c97e9e0e0a56cf0395452cabb7163fa483dbc89f4ec41ee28c32f",
+  "system_sha256": "d9010a70f6348ca7b30fe143f8e22811a82bc09c2d7a5f98b63394ad6bc59a35",
+  "tools_sha256": "0a08d1c47bc9adc77e285d50fe3d28bca4ac3dc4fd8fab7184bfe6551d1abafa",
   "tool_names": [
     "activate_side_task",
     "bash",
@@ -166,7 +166,7 @@
     "KERNE-VÆRKTØJER_(grupperet_—_de_mest_brugte)._Du",
     "⏰═══════════════════════════════════⏰"
   ],
-  "system_chars_masked": 29930,
+  "system_chars_masked": 29933,
   "code_path_source": {
     "branch:core.tools.tool_scoping.allowed_tool_names": "9bcb664526a5bdfc547d5775edd2504aa29b34c45d984832245cc14b999f9d8f",
     "branch:core.services.prompt_sections.chat_mode._visible_mode_orientation_instruction": "6aec49f9195ec59ae1500b5ab784c24ca9a9fe5b5ffe3fa67b9f5fb3227e8622",

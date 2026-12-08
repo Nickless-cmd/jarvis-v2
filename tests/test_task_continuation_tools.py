@@ -1,0 +1,95 @@
+"""The model-facing surface: `activate_side_task` (next_step, continue_in_session, max_waves, scope) and `list_side_tasks`."""
+from __future__ import annotations
+
+import pytest
+
+from core.services import side_task_tools as tools
+from core.services import side_tasks, task_continuation as tc
+
+OWNER, SESSION = "owner-1", "chat-tools-1"
+
+
+@pytest.fixture(autouse=True)
+def world(isolated_runtime, monkeypatch):
+    store: list = []
+    monkeypatch.setattr(side_tasks, "load_json", lambda _k, _d: list(store))
+    monkeypatch.setattr(side_tasks, "save_json", lambda _k, items: store.__setitem__(slice(None), items))
+    monkeypatch.setattr(tc, "_owner_user_id", lambda: OWNER)
+    import core.identity.workspace_context as wc
+    import core.services.session_context_resolve as scr
+    state = {"actor": OWNER}
+    monkeypatch.setattr(wc, "current_user_id", lambda: state["actor"])
+    monkeypatch.setattr(scr, "aktiv_session_id", lambda standard="": SESSION)
+    monkeypatch.setattr(scr, "aktivt_run_id", lambda standard="": "visible-run-1")
+    return state
+
+
+def new_task(owner=OWNER) -> str:
+    return side_tasks.flag(title="Opgave", prompt="Gør det", owner_user_id=owner, session_id=SESSION)["side_task_id"]
+
+
+def test_activating_with_continue_in_session_switches_it_on_for_the_authenticated_user_only():
+    sid = new_task()
+    out = tools._exec_activate_side_task({"side_task_id": sid, "status": "running", "next_step": "Skriv A", "continue_in_session": True,
+                                          "max_waves": 3, "scope": "kun A"})
+    assert out["status"] == "ok" and out["continuation"]["status"] == "ok"
+    task = side_tasks.get(sid)
+    assert task["next_step"] == "Skriv A"
+    assert (task["continuation"]["authorised_by"], task["continuation"]["max_waves"], task["continuation"]["scope"]) == (OWNER, 3, "kun A")
+
+
+def test_the_model_cannot_authorise_on_behalf_of_someone_else(world):
+    """The actor is the session's authenticated user (runtime). A user who does not own the task cannot switch it on."""
+    sid = new_task(owner="user-9")
+    world["actor"] = "user-8"
+    out = tools._exec_activate_side_task({"side_task_id": sid, "status": "running", "continue_in_session": True})
+    assert out["status"] == "ok" and out["continuation"]["status"] == "error" and "kun ejeren" in out["continuation"]["error"]
+    assert not (side_tasks.get(sid).get("continuation") or {}).get("enabled")
+    world["actor"] = ""                                                            # no authenticated user at all
+    out = tools._exec_activate_side_task({"side_task_id": sid, "status": "running", "continue_in_session": True})
+    assert out["continuation"]["status"] == "error" and "autentificeret" in out["continuation"]["error"]
+
+
+def test_continuation_is_refused_for_a_task_that_is_not_being_worked_on():
+    sid = new_task()
+    out = tools._exec_activate_side_task({"side_task_id": sid, "status": "paused", "reason": "venter", "continue_in_session": True})
+    assert out["continuation"]["status"] == "error" and "aktiv opgave" in out["continuation"]["error"]
+
+
+def test_continue_in_session_false_switches_it_off_and_pausing_stops_everything():
+    sid = new_task()
+    tools._exec_activate_side_task({"side_task_id": sid, "status": "running", "continue_in_session": True})
+    assert side_tasks.get(sid)["continuation"]["enabled"] is True
+    out = tools._exec_activate_side_task({"side_task_id": sid, "status": "running", "continue_in_session": False, "reason": "ejeren vil selv styre"})
+    assert out["continuation"]["status"] == "ok"
+    cont = side_tasks.get(sid)["continuation"]
+    assert cont["enabled"] is False and cont["last_reason"].startswith("disabled:")
+
+
+def test_next_step_alone_does_not_touch_continuation_and_is_allowed_while_running():
+    sid = new_task()
+    tools._exec_activate_side_task({"side_task_id": sid, "status": "running"})
+    out = tools._exec_activate_side_task({"side_task_id": sid, "status": "running", "next_step": "  Kør testene  "})
+    assert out["status"] == "ok" and "continuation" not in out
+    assert side_tasks.get(sid)["next_step"] == "Kør testene" and not side_tasks.get(sid).get("continuation")
+
+
+def test_a_failed_transition_never_changes_continuation_state():
+    out = tools._exec_activate_side_task({"side_task_id": "side-nope", "status": "running", "continue_in_session": True, "next_step": "x"})
+    assert out["status"] == "error"
+
+
+def test_list_side_tasks_shows_the_continuation_line_only_for_tasks_that_have_it():
+    on, off = new_task(), new_task()
+    tools._exec_activate_side_task({"side_task_id": on, "status": "running", "next_step": "Skridt 2", "continue_in_session": True})
+    items = {i["side_task_id"]: i for i in tools._exec_list_side_tasks({})["side_tasks"]}
+    assert "bølge 0/5" in items[on]["fortsaettelse"] and "Skridt 2" in items[on]["fortsaettelse"]
+    assert "fortsaettelse" not in items[off]
+
+
+def test_the_tool_definition_documents_the_new_arguments_and_the_limits():
+    [d] = [t for t in tools.SIDE_TASK_TOOL_DEFINITIONS if t["function"]["name"] == "activate_side_task"]
+    props = d["function"]["parameters"]["properties"]
+    assert {"next_step", "continue_in_session", "max_waves", "scope"} <= set(props)
+    text = d["function"]["description"]
+    assert "never new mandate" in text and "owner" in text and "max_waves" in text

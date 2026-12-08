@@ -55,7 +55,12 @@ def _exec_flag_side_task(args: dict[str, Any]) -> dict[str, Any]:
 def _exec_list_side_tasks(_args: dict[str, Any]) -> dict[str, Any]:
     from core.services import side_tasks
 
-    items = side_tasks.list_open()
+    from core.services import task_continuation
+
+    items = []
+    for item in side_tasks.list_open():
+        line = task_continuation.status_line(item)
+        items.append({**item, "fortsaettelse": line} if line else item)
     return {"status": "ok", "side_tasks": items, "count": len(items)}
 
 
@@ -80,13 +85,40 @@ def _exec_activate_side_task(args: dict[str, Any]) -> dict[str, Any]:
     decision = str(args.get("status") or "running").strip().lower()
     if decision not in {"queued", "activated", "running", "paused", "blocked", "failed"}:
         return {"status": "error", "error": "unknown open side-task status"}
-    return side_tasks.resolve(str(args.get("side_task_id") or ""), decision=decision,
-                              arbejds_session=(str(args.get("session_id") or aktiv_session_id("") or "") or None)
-                              if decision in ACTIVE_STATUSES else None,
-                              arbejds_run_id=(str(args.get("run_id") or aktivt_run_id("") or "") or None)
-                              if decision in ACTIVE_STATUSES else None,
-                              reason=str(args.get("reason") or ""),
-                              lukket_af="jarvis")
+    sid = str(args.get("side_task_id") or "")
+    result = side_tasks.resolve(sid, decision=decision,
+                                arbejds_session=(str(args.get("session_id") or aktiv_session_id("") or "") or None)
+                                if decision in ACTIVE_STATUSES else None,
+                                arbejds_run_id=(str(args.get("run_id") or aktivt_run_id("") or "") or None)
+                                if decision in ACTIVE_STATUSES else None,
+                                reason=str(args.get("reason") or ""),
+                                lukket_af="jarvis")
+    if result.get("status") != "ok":
+        return result
+    if "next_step" in args:
+        side_tasks.set_next_step(sid, str(args.get("next_step") or ""))
+    if "continue_in_session" in args:
+        result["continuation"] = _set_continuation(sid, decision, args, aktiv_session_id, aktivt_run_id)
+    return result
+
+
+def _set_continuation(sid: str, decision: str, args: dict[str, Any], aktiv_session_id, aktivt_run_id) -> dict[str, Any]:
+    """Switch bounded in-session continuation on/off. The actor is the session's authenticated user (runtime), never an argument."""
+    from core.services import task_continuation
+
+    if not args.get("continue_in_session"):
+        return task_continuation.disable(sid, reason=str(args.get("reason") or "")[:120])
+    if decision not in ACTIVE_STATUSES:
+        return {"status": "error", "error": "fortsættelse kan kun godkendes for en aktiv opgave (status running/activated)"}
+    try:
+        from core.identity.workspace_context import current_user_id
+        actor = str(current_user_id() or "")
+    except Exception:
+        actor = ""
+    return task_continuation.enable(
+        sid, session_id=str(args.get("session_id") or aktiv_session_id("") or ""), actor_user_id=actor,
+        scope=str(args.get("scope") or ""), max_waves=(int(args["max_waves"]) if args.get("max_waves") is not None else None),
+        via_run_id=str(aktivt_run_id("") or ""))
 
 
 def _exec_update_side_task(args: dict[str, Any]) -> dict[str, Any]:
@@ -249,14 +281,21 @@ SIDE_TASK_TOOL_DEFINITIONS: list[dict[str, Any]] = [
             "description": (
                 "Update an open side-task lifecycle. Use running immediately when work "
                 "actually begins; paused, blocked and failed REQUIRE a concrete reason. "
-                "queued releases active ownership. Include session_id and run_id for active work."
+                "queued releases active ownership. Include session_id and run_id for active work. "
+                "Record next_step (the next concrete step) while you work. Set continue_in_session ONLY when the owner asked you "
+                "to keep going on this task without typing 'continue': it switches on bounded automatic continuation in THIS "
+                "conversation (at most max_waves, default 5); it is never new mandate, budget or approval, and the owner can pause it."
             ),
             "parameters": {
                 "type": "object",
                 "properties": {"side_task_id": {"type": "string"},
                                "status": {"type": "string", "enum": ["queued", "activated", "running", "paused", "blocked", "failed"]},
                                "session_id": {"type": "string"}, "run_id": {"type": "string"},
-                               "reason": {"type": "string", "description": "Required for paused, blocked and failed."}},
+                               "reason": {"type": "string", "description": "Required for paused, blocked and failed."},
+                               "next_step": {"type": "string", "description": "The next concrete step of the task."},
+                               "continue_in_session": {"type": "boolean", "description": "Owner-requested automatic continuation in this conversation."},
+                               "max_waves": {"type": "integer", "description": "Upper bound of automatic continuations (1-10)."},
+                               "scope": {"type": "string", "description": "What the owner accepted; shown in every continuation."}},
                 "required": ["side_task_id"],
             },
         },

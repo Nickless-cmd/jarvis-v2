@@ -1,6 +1,6 @@
 # Codebase API reference
 
-Generated per-package reference for `core/`+`apps/`+`scripts/`. 20700 functions/methods, 55% with docstrings. Undocumented public functions: see [`DOCSTRING_COVERAGE.md`](../DOCSTRING_COVERAGE.md).
+Generated per-package reference for `core/`+`apps/`+`scripts/`. 20765 functions/methods, 55% with docstrings. Undocumented public functions: see [`DOCSTRING_COVERAGE.md`](../DOCSTRING_COVERAGE.md).
 
 **Convention (code ↔ doc):** a module `<pkg>/<mod>.py` is documented on the page for its package (`docs/reference/api/<dotted pkg>[.chunk].md`), section `## \`<pkg>/<mod>.py\``. Each entry links back to the source at `file#Lline`.
 
@@ -59,17 +59,17 @@ Generated per-package reference for `core/`+`apps/`+`scripts/`. 20700 functions/
 - [`core.services.22`](core.services.22.md) — `outcome_projector` … `private_state_snapshot_tracking`
 - [`core.services.23`](core.services.23.md) — `private_temporal_curiosity_state_tracking` … `prompt_section_stale_cache`
 - [`core.services.24`](core.services.24.md) — `prompt_support_signals` … `recursion_guard`
-- [`core.services.25`](core.services.25.md) — `reflection_cycle_daemon` … `routine_classification`
-- [`core.services.26`](core.services.26.md) — `routine_crypto` … `runtime_self_model`
-- [`core.services.27`](core.services.27.md) — `runtime_self_model_affect` … `self_repair_engine`
-- [`core.services.28`](core.services.28.md) — `self_review_cadence_signal_tracking` … `shadow_counters`
-- [`core.services.29`](core.services.29.md) — `shadow_experiment_registry` … `source_confidence_gate`
-- [`core.services.30`](core.services.30.md) — `spaced_repetition` … `theater_audit`
-- [`core.services.31`](core.services.31.md) — `theory_of_mind` … `turens_vaerktoejer`
-- [`core.services.32`](core.services.32.md) — `turn_changelog` … `visible_followup`
-- [`core.services.33`](core.services.33.md) — `visible_followup_adapters` … `visible_runs_cognitive`
-- [`core.services.34`](core.services.34.md) — `visible_runs_error_messaging` … `workspace_crypto`
-- [`core.services.35`](core.services.35.md) — `workspace_trust` … `world_model_signal_tracking`
+- [`core.services.25`](core.services.25.md) — `reference_contract` … `routine_authorization`
+- [`core.services.26`](core.services.26.md) — `routine_classification` … `runtime_self_knowledge`
+- [`core.services.27`](core.services.27.md) — `runtime_self_model` … `self_narrative_self_model_review_bridge`
+- [`core.services.28`](core.services.28.md) — `self_repair_engine` … `settlement_shadow`
+- [`core.services.29`](core.services.29.md) — `shadow_counters` … `somatic_runtime_body`
+- [`core.services.30`](core.services.30.md) — `source_confidence_gate` … `terminal_sanitize`
+- [`core.services.31`](core.services.31.md) — `text_clip` … `tool_world_change`
+- [`core.services.32`](core.services.32.md) — `totp_verifier` … `visible_first_pass_pump`
+- [`core.services.33`](core.services.33.md) — `visible_first_pass_results` … `visible_runs`
+- [`core.services.34`](core.services.34.md) — `visible_runs_approvals` … `widget_dokument`
+- [`core.services.35`](core.services.35.md) — `witness_signal_tracking` … `world_model_signal_tracking`
 - [`core.services.decision_triggers`](core.services.decision_triggers.md)
 - [`core.services.nexus_events`](core.services.nexus_events.md)
 - [`core.services.prompt_sections.01`](core.services.prompt_sections.01.md) — `__init__` … `transcript_sections`
@@ -90,9 +90,9 @@ Generated per-package reference for `core/`+`apps/`+`scripts/`. 20700 functions/
 - [`core.undo`](core.undo.md)
 - [`core.util`](core.util.md)
 - [`scripts.01`](scripts.01.md) — `__init__` … `god_file_map`
-- [`scripts.02`](scripts.02.md) — `hollow_verify` … `migrate_recall_ownership`
-- [`scripts.03`](scripts.03.md) — `migrate_routine_identities` … `silent_chain_verify`
-- [`scripts.04`](scripts.04.md) — `smoke_test_startup` … `verify_vagt_graenser`
+- [`scripts.02`](scripts.02.md) — `hollow_verify` … `migrate_member_session_titles`
+- [`scripts.03`](scripts.03.md) — `migrate_recall_ownership` … `signal_noise_cleanup`
+- [`scripts.04`](scripts.04.md) — `silent_chain_verify` … `verify_vagt_graenser`
 - [`scripts.acceptance`](scripts.acceptance.md)
 - [`scripts.diagnostics`](scripts.diagnostics.md)
 - [`scripts.pipelines`](scripts.pipelines.md)

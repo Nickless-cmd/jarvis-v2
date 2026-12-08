@@ -132,7 +132,7 @@ def afgoer_segment_udfald(
     except Exception:
         logger.warning("kunne ikke stemple genoptagelses-kaeden paa %s", run_id,
                        exc_info=True)
-    return settle_segment_exit(
+    udfald = settle_segment_exit(
         run_id=run_id,
         session_id=session_id,
         exit_reason=grund,
@@ -144,3 +144,15 @@ def afgoer_segment_udfald(
         recovery_limit=GENOPTAGELSES_LOFT,
         summary=grund,
     )
+    # Voluntary end of a turn on an open, authorised task: maybe continue in the same conversation. Forced and failed exits stay
+    # with the recovery path above (the policy refuses them); this call can neither raise nor change the settled outcome.
+    try:
+        if not udfald.decision.should_continue:
+            from core.services.task_continuation import consider
+            consider(run_id=run_id, session_id=session_id, exit_reason=grund,
+                     terminal_state=udfald.decision.state.value, recovery_task_id=opgave)
+    except Exception:
+        # Reading the verdict or importing can fail (circular imports are real here, and tests stub the settlement); an exit must never
+        # depend on this optional continuation, so everything about it lives inside one try.
+        logger.warning("task-continuation kunne ikke kaldes for %s", run_id, exc_info=True)
+    return udfald

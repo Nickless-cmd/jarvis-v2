@@ -758,9 +758,11 @@ def reserver(run_id: str, round_key: str, call_id: str, *,
                 "       tool_name "
                 "FROM execution_budget_calls "
                 "WHERE run_id = ? AND operation_key = ? "
-                "  AND reconciled = 0 "
                 "  AND ((dispatched = 1 AND settled = 0) "
-                "       OR outcome_state IN ('unknown_outcome', 'partial', 'requested'))",
+                "       OR outcome_state IN ('unknown_outcome', 'partial', 'requested', "
+                "                             'confirmed_applied', 'confirmed_partial', "
+                "                             'known_effect', 'succeeded', "
+                "                             'compensated', 'confirmed'))",
                 (str(run_id), op),
             ).fetchall()
             for uafklaret in uafklarede:
@@ -768,6 +770,17 @@ def reserver(run_id: str, round_key: str, call_id: str, *,
                 tidligere_tilstand = str(uafklaret[3] or "")
                 tidligere_idem = str(uafklaret[4] or "").strip()
                 tidligere_navn = str(uafklaret[5] or "").strip()
+                if tidligere_tilstand in _REPLAY_BLOKERET:
+                    # Afklaret OG udfoert: kaldet er afsluttet, men operationen
+                    # maa ikke gentages. Replay-beskyttelsen overlever
+                    # reconciliation — det er to beslutninger (GPT, 8/12-2026).
+                    conn.execute("ROLLBACK")
+                    logger.warning(
+                        "budget: operation %s i run %s er afsluttet som %s og "
+                        "maa ikke gentages (call_id=%s)",
+                        op[:16], run_id, tidligere_tilstand, uafklaret[0],
+                    )
+                    return False
                 if tidligere_tilstand == "unknown_outcome":
                     if er_laesende(tidligere_eff) and er_laesende(eff):
                         continue
@@ -980,11 +993,21 @@ DURABLE_UDFALDSTILSTANDE = frozenset({
     "unknown_outcome",
 })
 _UAFKLAREDE_TILSTANDE = frozenset({"unknown_outcome", "partial", "requested"})
-_AFSLUTTEDE_AFBRYDELSESTILSTANDE = frozenset({"confirmed", "known_effect"})
-_NOTERBARE_UDFALDSTILSTANDE = _UAFKLAREDE_TILSTANDE | _AFSLUTTEDE_AFBRYDELSESTILSTANDE
+_AFSLUTTEDE_AFBRYDELSESTILSTANDE = frozenset({
+    "confirmed",
+    "known_effect",
+    # `confirmed_absent` afslutter kaldet (intet blev udfoert), men aabner
+    # samtidig for et nyt autoriseret forsoeg: settlement og retry-politik er
+    # to beslutninger (Bjoern + GPT, 8/12-2026). Den laa tidligere kun i det
+    # noterbare saet, saa tilstanden blev skrevet UDEN at saette `settled`.
+    "confirmed_absent",
+})
+_NOTERBARE_UDFALDSTILSTANDE = (
+    _UAFKLAREDE_TILSTANDE | _AFSLUTTEDE_AFBRYDELSESTILSTANDE
+)
 _TILLADTE_OVERGANGE: dict[str, frozenset[str]] = {
     "dispatched": frozenset({"requested", "confirmed", "known_effect", "unknown_outcome", "partial"}),
-    "requested": frozenset({"requested", "confirmed", "known_effect", "unknown_outcome", "partial"}),
+    "requested": frozenset({"requested", "confirmed", "confirmed_absent", "known_effect", "unknown_outcome", "partial"}),
     "unknown_outcome": frozenset({"unknown_outcome"}),
     "partial": frozenset({"partial", "unknown_outcome"}),
 }
@@ -1229,12 +1252,28 @@ class ReconciliationEvidens:
     detalje: str = ""
 
 
-#: Konklusioner der bekreafter at virkningen SKETE (eller blev kompenseret).
-#: Kun disse afslutter kaldet og tæller i `settled`. `confirmed_absent` gør
-#: bevidst IKKE: intet blev udfoert, og et nyt autoriseret forsoeg skal kunne
-#: aabnes inden for det resterende budget.
+#: Konklusioner der AFSLUTTER kaldet og tæller i `settled`. At et kald er
+#: afsluttet er ÉN beslutning; om operationen maa gentages er en ANDEN
+#: (GPT + Bjoern, 8/12-2026). Foer fjernede `reconciled = 1` begge egenskaber
+#: paa én gang, saa en bekreaftet udfoert mutation kunne koeres igen som
+#: bivirkning af at den blev afklaret. `confirmed_absent` afslutter kaldet —
+#: intet blev udfoert — og aabner derfor for et nyt autoriseret forsoeg.
 _AFSLUTTENDE_RECONCILIATION = frozenset({
     "confirmed_applied",
+    "confirmed_absent",
+    "confirmed_partial",
+    "known_effect",
+    "succeeded",
+    "compensated",
+    "confirmed",
+})
+
+#: Konklusioner der PERMANENT blokerer gentagelse af den logiske operation.
+#: Replay-beskyttelsen læses af `reserver` uafhængigt af `reconciled`: en
+#: afklaring flytter tilstanden, den ophæver ikke vaernet.
+_REPLAY_BLOKERET = frozenset({
+    "confirmed_applied",
+    "confirmed_partial",
     "known_effect",
     "succeeded",
     "compensated",
@@ -1245,12 +1284,70 @@ _GYLDIGE_RECONCILIATION_TILSTANDE = frozenset({
     "reconciled",
     "confirmed_absent",
     "confirmed_applied",
+    "confirmed_partial",
     "confirmed",
     "known_effect",
     "compensated",
     "failed_documented",
     "succeeded",
 })
+
+
+
+def _ensure_transitions(conn: sqlite3.Connection) -> None:
+    """Append-only historik over reconciliation- og settlement-overgange.
+
+    `execution_budget_calls` baerer den AKTUELLE tilstand pr. kald og maa
+    opdateres — det er saadan tilstanden flyttes. Historikken maa ikke forsvinde
+    med den: en `confirmed_applied` der senere afklares igen skal kunne ses som
+    to overgange, ikke som én overskrevet vaerdi (Bjoern, 8/12-2026:
+    «Overskrivning af outcome_state og receipt alene er ikke append-only
+    historik»). Tabellen skrives derfor KUN til — ingen UPDATE/DELETE.
+    """
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS execution_budget_transitions (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            run_id TEXT NOT NULL,
+            round_key TEXT NOT NULL DEFAULT '',
+            call_id TEXT NOT NULL,
+            operation_key TEXT NOT NULL DEFAULT '',
+            fra_tilstand TEXT NOT NULL DEFAULT '',
+            til_tilstand TEXT NOT NULL,
+            receipt TEXT NOT NULL DEFAULT '',
+            verified_by TEXT NOT NULL DEFAULT '',
+            detalje TEXT NOT NULL DEFAULT '',
+            created_at TEXT NOT NULL DEFAULT (datetime('now'))
+        )
+        """
+    )
+
+
+def reconciliation_historik(
+    run_id: str, operation_key: str = "",
+) -> list[dict[str, object]]:
+    """Alle tilstandsovergange for en operation — Centralens lineage-visning."""
+    with _conn() as conn:
+        _ensure(conn)
+        _ensure_transitions(conn)
+        if operation_key:
+            rows = conn.execute(
+                "SELECT call_id, operation_key, fra_tilstand, til_tilstand, "
+                "       receipt, verified_by, detalje, created_at "
+                "FROM execution_budget_transitions "
+                "WHERE run_id = ? AND operation_key = ? ORDER BY id",
+                (str(run_id), str(operation_key)),
+            ).fetchall()
+        else:
+            rows = conn.execute(
+                "SELECT call_id, operation_key, fra_tilstand, til_tilstand, "
+                "       receipt, verified_by, detalje, created_at "
+                "FROM execution_budget_transitions WHERE run_id = ? ORDER BY id",
+                (str(run_id),),
+            ).fetchall()
+    noegler = ("call_id", "operation_key", "fra_tilstand", "til_tilstand",
+               "receipt", "verified_by", "detalje", "created_at")
+    return [dict(zip(noegler, r)) for r in rows]
 
 
 def afklar_operation(
@@ -1340,20 +1437,17 @@ def afklar_operation(
     )[:500]
     with _conn() as conn:
         _ensure(conn)
+        _ensure_transitions(conn)
         conn.execute("BEGIN IMMEDIATE")
         try:
-            #: En konklusion der siger «udfoert» eller «kompenseret» AFSLUTTER
-            #: kaldet. Uden dette blev en bekreaftet udfoert operation staaende
-            #: som uafgjort, og `uafgjorte = dispatched - settled` loej bagefter.
-            #: `confirmed_absent` afslutter IKKE: intet blev udfoert, og kaldet
-            #: skal kunne forsoeges igen inden for det resterende budget.
             _afslutter = ev_konklusion in _AFSLUTTENDE_RECONCILIATION
-            _rk_row = conn.execute(
-                "SELECT round_key FROM execution_budget_calls "
+            _forrige_row = conn.execute(
+                "SELECT round_key, outcome_state FROM execution_budget_calls "
                 "WHERE run_id = ? AND operation_key = ? AND call_id = ?",
                 (str(run_id), op, ev_call_id),
             ).fetchone()
-            _rk = str(_rk_row[0] or "") if _rk_row is not None else ""
+            _rk = str(_forrige_row[0] or "") if _forrige_row is not None else ""
+            _fra = str(_forrige_row[1] or "") if _forrige_row is not None else ""
             cur = conn.execute(
                 "UPDATE execution_budget_calls "
                 "SET reconciled = 1, outcome_state = ?, receipt = ?, "
@@ -1366,12 +1460,44 @@ def afklar_operation(
                  str(run_id), op, ev_call_id),
             )
             antal = int(cur.rowcount or 0)
-            if antal == 1 and _afslutter and _rk:
-                _opdater_settled_taellere(conn, str(run_id), _rk)
+            if antal == 1:
+                # Append-only: overgangen skrives som en NY raekke. Kaldets
+                # `outcome_state`/`receipt` er den AKTUELLE tilstand; historikken
+                # lever i transitions-tabellen, ikke i en overskrivning.
+                conn.execute(
+                    "INSERT INTO execution_budget_transitions "
+                    "(run_id, round_key, call_id, operation_key, fra_tilstand, "
+                    " til_tilstand, receipt, verified_by, detalje) "
+                    "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                    (str(run_id), _rk, ev_call_id, op, _fra, ev_konklusion,
+                     ev_receipt_id, ev_verified_by, ev_detalje[:200]),
+                )
+                if _afslutter and _rk:
+                    _opdater_settled_taellere(conn, str(run_id), _rk)
             conn.execute("COMMIT")
         except Exception:
             conn.execute("ROLLBACK")
             raise
+    if antal == 1:
+        # Distribution, ikke bevis: eventet fortaeller Centralen og lineage at
+        # en verificeret overgang fandt sted. Selve beviset er transitions-
+        # raekken og ledgerens tilstand — ikke eventet (Bjoern, 8/12-2026).
+        try:
+            from core.eventbus.bus import event_bus
+
+            event_bus.publish("execution.reconciled", {
+                "run_id": str(run_id),
+                "operation_key": op,
+                "call_id": ev_call_id,
+                "receipt_id": ev_receipt_id,
+                "verified_by": ev_verified_by,
+                "fra_tilstand": _fra,
+                "til_tilstand": ev_konklusion,
+                "settled": bool(_afslutter),
+                "replay_blokeret": ev_konklusion in _REPLAY_BLOKERET,
+            })
+        except Exception:  # self-safe: distribution maa ikke vaelte afregningen
+            logger.warning("kunne ikke udgive execution.reconciled", exc_info=True)
     return antal
 
 

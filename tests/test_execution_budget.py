@@ -459,7 +459,13 @@ def test_durable_tilstand_requested_bevarer_uafgjort_og_blokerer_retry():
 
 
 def test_durable_tilstand_requested_til_confirmed_afregner_og_aabner_retry():
-    """Tilstand 2 (`confirmed`): værten bekræftede stop uden effekt (`settled=1`)."""
+    """`confirmed_absent`: værten bekræftede stop UDEN effekt.
+
+    Kaldet er afsluttet (`settled=1`), men intet blev udført — så et nyt
+    autoriseret forsøg skal kunne åbnes. Den bare `confirmed` er den
+    legacy-etiket der betød præcis dette; den præcise tilstand er
+    `confirmed_absent` (GPT + Bjoern, 8/12-2026), og kun den åbner retry.
+    """
     run, rk = _run(), "rk-conf"
     eb.aabn_runde(run, rk, bestilt=2)
     assert eb.reserver(
@@ -469,19 +475,19 @@ def test_durable_tilstand_requested_til_confirmed_afregner_og_aabner_retry():
     assert eb.noter_ukendt_udfald(run, rk, "c1", tilstand="requested", grund="abort") is True
 
     assert eb.noter_ukendt_udfald(
-        run, rk, "c1", tilstand="confirmed", receipt="host-stopped-clean",
+        run, rk, "c1", tilstand="confirmed_absent", receipt="host-stopped-clean",
     ) is True
 
     row = _call_row(run, "c1")
     assert row["dispatched"] == 1
     assert row["settled"] == 1
-    assert row["outcome_state"] == "confirmed"
+    assert row["outcome_state"] == "confirmed_absent"
     assert row["receipt"] == "host-stopped-clean"
     st = eb.tilstand(run, rk)
     assert (st["dispatched"], st["settled"], st["uafgjorte"]) == (1, 1, 0)
     assert eb.run_tilstand(run)["settled"] == 1
-    # Idempotent: en gentagen `confirmed` må ikke tælle dobbelt.
-    assert eb.noter_ukendt_udfald(run, rk, "c1", tilstand="confirmed") is False
+    # Idempotent: en gentagen `confirmed_absent` må ikke tælle dobbelt.
+    assert eb.noter_ukendt_udfald(run, rk, "c1", tilstand="confirmed_absent") is False
     assert eb.tilstand(run, rk)["settled"] == 1
     # Da intet blev udført, må operationen retries med nyt call_id.
     assert eb.reserver(

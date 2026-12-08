@@ -89,12 +89,26 @@ def parse_wake_task_id(task_id: str) -> tuple[str, int] | None:
 
 # ── authorisation ────────────────────────────────────────────────────────────
 
+def _is_wave_run(run_id: str) -> bool:
+    """Was this run started by one of OUR wakes? (Its journal record carries the wake's task id.)"""
+    try:
+        from core.services import in_flight_runs as ifr
+        return parse_wake_task_id(str((ifr.get_record(str(run_id)) or {}).get("task_id") or "")) is not None
+    except Exception:
+        logger.warning("task-continuation: kunne ikke se om %s er en bølge — antager ja", str(run_id)[:24], exc_info=True)
+        return True
+
+
 def enable(side_task_id: str, *, session_id: str, actor_user_id: str, scope: str = "", max_waves: int | None = None,
            via_run_id: str = "") -> dict[str, Any]:
     """Switch continuation on for a task THIS conversation is working on. Never raises; returns {status: ok|error, ...}.
 
-    Who may: the owner, or the user who owns the task (workspace-scoped). The model cannot authorise on its own: `actor_user_id` is the
-    session's authenticated user, supplied by the runtime, not an argument the model controls."""
+    Who may: the owner, or the user who owns the task (workspace-scoped). The model cannot authorise on its own: `actor_user_id` and
+    `session_id` come from the runtime context, not from tool arguments.
+
+    Only a turn the OWNER started can authorise: an autonomous run or one of our own waves is refused (a wave could otherwise reset its own
+    budget, which would make a cap meaningless). An already enabled task is left exactly as it is — waves, no-progress count and cap are
+    never reset by a repeated call; to change the grant the owner disables it and authorises again in a turn of their own."""
     from core.services import side_tasks
 
     actor = str(actor_user_id or "").strip()
@@ -103,6 +117,10 @@ def enable(side_task_id: str, *, session_id: str, actor_user_id: str, scope: str
         return {"status": "error", "error": f"unknown side_task_id {side_task_id}"}
     if not actor:
         return {"status": "error", "error": "ingen autentificeret bruger i denne samtale — fortsættelse kan ikke autoriseres"}
+    if not str(session_id or "").strip():
+        return {"status": "error", "error": "ingen aktiv samtale — fortsættelse kan ikke autoriseres"}
+    if str(via_run_id or "").startswith("autonomous-") or (via_run_id and _is_wave_run(via_run_id)):
+        return {"status": "error", "error": "fortsættelse kan kun godkendes i en tur ejeren selv startede — ikke fra en automatisk bølge eller et autonomt run"}
     owner = _owner_user_id()
     if not (actor == owner or actor == str(task.get("owner_user_id") or "")):
         return {"status": "error", "error": "kun ejeren, eller den bruger der ejer opgaven, kan godkende fortsættelse"}
@@ -113,6 +131,8 @@ def enable(side_task_id: str, *, session_id: str, actor_user_id: str, scope: str
     ok, why = side_tasks.dispatch_gate(task)
     if not ok:
         return {"status": "error", "code": "AWAITING_MANDATE", "error": why}
+    if (task.get("continuation") or {}).get("enabled"):
+        return {"status": "ok", "side_task_id": side_task_id, "note": "allerede godkendt — uændret", "continuation": describe(task)}
     waves = DEFAULT_MAX_WAVES if max_waves is None else int(max_waves)
     waves = max(0, min(waves, HARD_MAX_WAVES))
     obj = {"enabled": True, "authorised_by": actor, "authorised_role": "owner" if actor == owner else "user",
@@ -150,6 +170,24 @@ def _owner_user_id() -> str:
 
 # ── evidence ─────────────────────────────────────────────────────────────────
 
+def _mutation_tool_names() -> frozenset[str]:
+    """The tools that change the world by NAME (the shell tools carry their own per-command `mutating` flag in the event payload)."""
+    try:
+        from core.services.tool_world_change import _mutation_tool_names as names
+        return frozenset(names())
+    except Exception:
+        logger.warning("task-continuation: kunne ikke læse listen over muterende værktøjer", exc_info=True)
+        return frozenset({"write_file", "edit_file", "publish_file", "stage_edit_file", "commit_attributed", "restart_self"})
+
+
+def _is_mutating(payload: dict[str, Any], names: frozenset[str]) -> bool:
+    """The shell tools carry a per-COMMAND `mutating` flag, and when it is present it wins (a read-only command in a shell tool is not a
+    mutation even though the tool name is on the list). Every other tool has no flag and is judged by its name."""
+    if "mutating" in payload:
+        return bool(payload.get("mutating"))
+    return str(payload.get("tool") or "") in names
+
+
 def run_tool_facts(run_id: str) -> dict[str, Any]:
     """Facts about the tools a run executed, from `tool.completed` events (they carry run_id, status and `mutating`).
 
@@ -171,6 +209,7 @@ def run_tool_facts(run_id: str) -> dict[str, Any]:
         logger.warning("task-continuation: kunne ikke læse værktøjs-evidens for %s — fortsættelse stoppes", rid[:24], exc_info=True)
         facts["unreadable"] = True
         return facts
+    mutation_names = _mutation_tool_names()
     for row in rows:
         try:
             payload = json.loads(row[0])
@@ -183,7 +222,7 @@ def run_tool_facts(run_id: str) -> dict[str, Any]:
             facts["ok"] += 1
         if status in _PENDING_DECISION:
             facts["decision_pending"] = True
-        if payload.get("mutating") and status in _UNKNOWN_EFFECT:
+        if _is_mutating(payload, mutation_names) and status in _UNKNOWN_EFFECT:
             facts["unknown_mutation"] = True
     return facts
 
@@ -315,7 +354,9 @@ def _apply(task: dict[str, Any], decision: Decision, inputs: Inputs, *, run_id: 
     wave = int(cont.get("waves") or 0) + 1
     staged = stage_wake(task_id=wake_task_id(sid, wave), session_id=session_id, owner_user_id=inputs.session_user,
                         message=build_message({**task, "continuation": {**cont, "waves": wave}}, wave), parent_run_id=run_id,
-                        wake_kind=WAKE_KIND, max_chain=max_waves_for(cont))
+                        # The task's own wave counter (policy: waves < max_waves <= 10) bounds the chain, not the session-wide count of
+                        # wake rows. One dispatch plus one reclaim if the dispatcher dies after claiming: attempt 0, limit 2.
+                        wake_kind=WAKE_KIND, max_chain=10**6, attempt=0, limit=2)
     if not staged.get("created"):
         reason = "wake-merged" if staged.get("merged") else ("wake-suppressed" if staged.get("suppressed") else "wake-duplicate")
         _record(sid, Decision("stop", reason), wave=wave - 1)

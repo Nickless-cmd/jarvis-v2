@@ -372,24 +372,27 @@ _In-session continuation of an open, authorised multi-step task after a run ende
 | function | `_publish` | `(kind, payload)` | — | [src](../../../core/services/task_continuation.py#L67) |
 | function | `wake_task_id` | `(side_task_id, wave)` | — | [src](../../../core/services/task_continuation.py#L75) |
 | function | `parse_wake_task_id` | `(task_id)` | `taskcont-<side_task_id>-<wave>` -> (side_task_id, wave); anything else -> None. | [src](../../../core/services/task_continuation.py#L79) |
-| function | `enable` | `(side_task_id, *, session_id, actor_user_id, scope=…, max_waves=…, via_run_id=…)` | Switch continuation on for a task THIS conversation is working on. Never raises; returns {status: ok|error, ...}. | [src](../../../core/services/task_continuation.py#L92) |
-| function | `disable` | `(side_task_id, *, reason=…)` | — | [src](../../../core/services/task_continuation.py#L127) |
-| function | `_owner_user_id` | `()` | — | [src](../../../core/services/task_continuation.py#L141) |
-| function | `run_tool_facts` | `(run_id)` | Facts about the tools a run executed, from `tool.completed` events (they carry run_id, status and `mutating`). | [src](../../../core/services/task_continuation.py#L153) |
-| function | `_run_started_at` | `(run_id)` | — | [src](../../../core/services/task_continuation.py#L191) |
-| function | `_user_wrote_after` | `(session_id, since)` | Conservative: if we cannot tell, assume the user is active (a missed continuation is cheap, a raced one is not). | [src](../../../core/services/task_continuation.py#L202) |
-| function | `_wake_pending` | `(session_id, own_task_id=…)` | Is a wake for this conversation staged or running? One at a time, never two. | [src](../../../core/services/task_continuation.py#L214) |
-| function | `_build_inputs` | `(*, task, run_id, session_id, exit_reason, terminal_state, recovery_task_id, check_user_activity=…)` | — | [src](../../../core/services/task_continuation.py#L233) |
-| function | `build_message` | `(task, wave)` | — | [src](../../../core/services/task_continuation.py#L261) |
-| function | `consider` | `(*, run_id, session_id, exit_reason, terminal_state, recovery_task_id=…)` | Called when a segment has been settled. Stages at most one continuation wake. Never raises, never blocks a run's exit. | [src](../../../core/services/task_continuation.py#L278) |
-| function | `_consider` | `(*, run_id, session_id, exit_reason, terminal_state, recovery_task_id)` | — | [src](../../../core/services/task_continuation.py#L288) |
-| function | `_apply` | `(task, decision, inputs, *, run_id, session_id, facts)` | — | [src](../../../core/services/task_continuation.py#L300) |
-| function | `_record` | `(side_task_id, decision, *, wave)` | — | [src](../../../core/services/task_continuation.py#L340) |
-| function | `preflight` | `(krav)` | Re-check authority and state at the moment the dispatcher is about to start the wave. Returns '' to proceed, or the stop reason. | [src](../../../core/services/task_continuation.py#L356) |
-| function | `on_wave_started` | `(krav, run_id)` | Re-link the task to the wave's run so tool heartbeats update the task (best effort; never raises). | [src](../../../core/services/task_continuation.py#L389) |
-| function | `record_preflight_stop` | `(krav, reason)` | — | [src](../../../core/services/task_continuation.py#L404) |
-| function | `describe` | `(task)` | What the owner sees: is continuation on, who authorised it, where it stands, and why it last stopped or went on. | [src](../../../core/services/task_continuation.py#L414) |
-| function | `status_line` | `(task)` | — | [src](../../../core/services/task_continuation.py#L427) |
+| function | `_is_wave_run` | `(run_id)` | Was this run started by one of OUR wakes? (Its journal record carries the wake's task id.) | [src](../../../core/services/task_continuation.py#L92) |
+| function | `enable` | `(side_task_id, *, session_id, actor_user_id, scope=…, max_waves=…, via_run_id=…)` | Switch continuation on for a task THIS conversation is working on. Never raises; returns {status: ok|error, ...}. | [src](../../../core/services/task_continuation.py#L102) |
+| function | `disable` | `(side_task_id, *, reason=…)` | — | [src](../../../core/services/task_continuation.py#L147) |
+| function | `_owner_user_id` | `()` | — | [src](../../../core/services/task_continuation.py#L161) |
+| function | `_mutation_tool_names` | `()` | The tools that change the world by NAME (the shell tools carry their own per-command `mutating` flag in the event payload). | [src](../../../core/services/task_continuation.py#L173) |
+| function | `_is_mutating` | `(payload, names)` | The shell tools carry a per-COMMAND `mutating` flag, and when it is present it wins (a read-only command in a shell tool is not a | [src](../../../core/services/task_continuation.py#L183) |
+| function | `run_tool_facts` | `(run_id)` | Facts about the tools a run executed, from `tool.completed` events (they carry run_id, status and `mutating`). | [src](../../../core/services/task_continuation.py#L191) |
+| function | `_run_started_at` | `(run_id)` | — | [src](../../../core/services/task_continuation.py#L230) |
+| function | `_user_wrote_after` | `(session_id, since)` | Conservative: if we cannot tell, assume the user is active (a missed continuation is cheap, a raced one is not). | [src](../../../core/services/task_continuation.py#L241) |
+| function | `_wake_pending` | `(session_id, own_task_id=…)` | Is a wake for this conversation staged or running? One at a time, never two. | [src](../../../core/services/task_continuation.py#L253) |
+| function | `_build_inputs` | `(*, task, run_id, session_id, exit_reason, terminal_state, recovery_task_id, check_user_activity=…)` | — | [src](../../../core/services/task_continuation.py#L272) |
+| function | `build_message` | `(task, wave)` | — | [src](../../../core/services/task_continuation.py#L300) |
+| function | `consider` | `(*, run_id, session_id, exit_reason, terminal_state, recovery_task_id=…)` | Called when a segment has been settled. Stages at most one continuation wake. Never raises, never blocks a run's exit. | [src](../../../core/services/task_continuation.py#L317) |
+| function | `_consider` | `(*, run_id, session_id, exit_reason, terminal_state, recovery_task_id)` | — | [src](../../../core/services/task_continuation.py#L327) |
+| function | `_apply` | `(task, decision, inputs, *, run_id, session_id, facts)` | — | [src](../../../core/services/task_continuation.py#L339) |
+| function | `_record` | `(side_task_id, decision, *, wave)` | — | [src](../../../core/services/task_continuation.py#L381) |
+| function | `preflight` | `(krav)` | Re-check authority and state at the moment the dispatcher is about to start the wave. Returns '' to proceed, or the stop reason. | [src](../../../core/services/task_continuation.py#L397) |
+| function | `on_wave_started` | `(krav, run_id)` | Re-link the task to the wave's run so tool heartbeats update the task (best effort; never raises). | [src](../../../core/services/task_continuation.py#L430) |
+| function | `record_preflight_stop` | `(krav, reason)` | — | [src](../../../core/services/task_continuation.py#L445) |
+| function | `describe` | `(task)` | What the owner sees: is continuation on, who authorised it, where it stands, and why it last stopped or went on. | [src](../../../core/services/task_continuation.py#L455) |
+| function | `status_line` | `(task)` | — | [src](../../../core/services/task_continuation.py#L468) |
 
 ## `core/services/task_continuation_policy.py`
 _Pure decision: may an open, authorised multi-step task continue in the same conversation after a run ended?_

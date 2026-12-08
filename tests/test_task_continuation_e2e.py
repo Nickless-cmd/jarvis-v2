@@ -15,6 +15,7 @@ from core.services import visible_run_recovery_dispatcher as dispatcher
 from core.services.visible_run_segment_exit import afgoer_segment_udfald
 
 OWNER, SESSION = "owner-1", "chat-e2e-1"
+_REAL_RUN_TOOL_FACTS = tc.run_tool_facts            # the harness stubs the module attribute; keep the real evidence reader for one test
 
 
 class Harness:
@@ -129,7 +130,7 @@ def test_three_checkpoints_and_a_forced_run_limit_continue_in_the_same_session_w
     assert all(s["session_id"] == SESSION and s["force_user_id"] == OWNER and s["origin"] == "agent-wake" for s in first_start.values())
     cont = side_tasks.get(sid)["continuation"]
     assert cont["waves"] == len(distinct) and [x["wave"] for x in cont["lineage"]] == list(range(1, cont["waves"] + 1))
-    assert not any(s["message"].startswith("Byg A, B, C og D og fortsæt") and s["run_id"] != "x" and s["origin"] != "" for s in h.started)
+    assert all(s["origin"] == "" for s in h.started if not s["message"].startswith("[SYSTEM"))     # only OUR waves carry the system origin
 
 
 def test_no_double_run_agent_completion_while_the_task_already_works(h):
@@ -213,3 +214,54 @@ def test_the_wiring_is_in_production_code_not_just_in_helpers():
     disp_src = inspect.getsource(dispatcher.recover_due_once)
     assert "task_continuation.preflight(" in disp_src and "task_continuation.on_wave_started(" in disp_src
     assert "task_continue" in disp_src
+
+
+@pytest.mark.parametrize("cap", [1, 2, 3, 5])
+def test_the_chain_runs_exactly_max_waves_waves_for_every_small_cap(h, cap):
+    """Reviewed 8/12-2026: with `max_waves=2` wave 2 was staged already exhausted (attempt >= limit) and could never run. The real claim path
+    must start exactly `cap` waves, then stop with `wave-cap` and park the task."""
+    sid = open_task(max_waves=cap)
+    start_user_run()
+    h.end("visible-user-1")
+    for expected in range(1, cap + 1):
+        assert h.dispatch()["started"] == 1, f"wave {expected} of {cap} was staged but never started"
+        assert h.started[-1]["recovery_task_id"] == tc.wake_task_id(sid, expected)
+        row = ifr._load().get(tc.wake_task_id(sid, expected))
+        assert row is None or int(row["recovery_attempt"]) <= 1                      # staged at attempt 0: dispatch (+ one reclaim), never exhausted
+        h.end(h.started[-1]["run_id"])
+    assert h.dispatch()["started"] == 0
+    task = side_tasks.get(sid)
+    assert task["continuation"]["waves"] == cap and task["continuation"]["last_reason"] == "wave-cap"
+    assert task["status"] == "paused" and "wave-cap" in str(task)                      # the runtime parked it with the reason; the owner decides
+
+
+def test_a_staged_task_wake_is_claimable_even_with_stale_wake_rows_in_the_journal(h):
+    """The chain arithmetic used to count every wake row of the conversation; stale rows must not exhaust a new wake."""
+    from core.services.agent_wake_intentions import stage_wake
+    for i in range(4):
+        ifr._mutate(lambda r, i=i: r.update({f"old-{i}": {"task_id": f"old-{i}", "run_id": f"old-{i}", "session_id": SESSION, "wake_kind": tc.WAKE_KIND,
+                                                           "status": "completed", "kind": "visible"}}))
+    open_task(max_waves=2)
+    start_user_run()
+    h.end("visible-user-1")
+    assert h.dispatch()["started"] == 1
+
+
+def test_unknown_outcome_is_read_from_the_real_events_table_for_a_wave(h):
+    """No stub on the evidence reader: a mutating tool of the wave run that timed out stops the chain, by tool NAME (not only for bash)."""
+    import json
+    from core.runtime.db import connect
+    sid = open_task()
+    start_user_run()
+    h.end("visible-user-1")
+    assert h.dispatch()["started"] == 1
+    wave = h.started[-1]["run_id"]
+    h.mp.setattr(tc, "run_tool_facts", _REAL_RUN_TOOL_FACTS)                      # only the evidence reader is real here; the other stubs stay
+    with connect() as conn:
+        for tool, status in (("read_file", "ok"), ("edit_file", "timeout")):
+            conn.execute("INSERT INTO events (kind, payload_json, created_at) VALUES ('tool.completed', ?, '2026-12-08T12:00:00+00:00')",
+                         (json.dumps({"run_id": wave, "tool": tool, "status": status}),))
+        conn.commit()
+    res = tc.consider(run_id=wave, session_id=SESSION, exit_reason="completed", terminal_state="completed",
+                      recovery_task_id=tc.wake_task_id(sid, 1))
+    assert (res["action"], res["reason"]) == ("stop", "unknown-outcome")

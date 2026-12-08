@@ -344,3 +344,61 @@ def test_unreadable_evidence_fails_closed_end_to_end(monkeypatch, world):
     monkeypatch.setattr(tc, "run_tool_facts", lambda rid: {"ok": 0, "unknown_mutation": False, "decision_pending": False, "unreadable": True})
     res = end_run()
     assert (res["reason"], res["notable"]) == ("unknown-outcome", True) and not wakes()
+
+
+# ── enable() cannot be used to reset or raise a budget, and only an owner-started turn may authorise ──────────
+
+def test_a_repeated_enable_never_resets_waves_no_progress_or_the_cap():
+    sid = make_task(max_waves=2)
+    end_run()
+    side_tasks.update_continuation(sid, lambda c: {**c, "no_progress": 1})
+    again = tc.enable(sid, session_id=SESSION, actor_user_id=OWNER, max_waves=10, scope="større", via_run_id="r0")
+    assert again["status"] == "ok" and again["note"].startswith("allerede godkendt")
+    cont = side_tasks.get(sid)["continuation"]
+    assert (cont["waves"], cont["no_progress"], cont["max_waves"], cont["scope"]) == (1, 1, 2, "A, B, C — ingen deploy")
+
+
+def test_the_owner_changes_the_grant_by_disabling_and_authorising_again_in_a_turn_of_their_own():
+    sid = make_task(max_waves=1)
+    end_run()
+    tc.disable(sid, reason="ejeren")
+    fresh = tc.enable(sid, session_id=SESSION, actor_user_id=OWNER, max_waves=4, via_run_id="visible-owner-turn")
+    assert fresh["status"] == "ok"
+    cont = side_tasks.get(sid)["continuation"]
+    assert (cont["waves"], cont["max_waves"], cont["enabled"]) == (0, 4, True)
+
+
+def test_a_wave_or_an_autonomous_run_cannot_authorise_continuation():
+    sid = side_tasks.flag(title="T", prompt="p", owner_user_id=OWNER, session_id=SESSION)["side_task_id"]
+    side_tasks.resolve(sid, decision="running", arbejds_session=SESSION, arbejds_run_id="r0", lukket_af="jarvis")
+    ifr.mark_started(run_id="visible-wave-9", session_id=SESSION, user_message="m", task_id=tc.wake_task_id(sid, 1))
+    for run in ("visible-wave-9", "autonomous-abc"):
+        out = tc.enable(sid, session_id=SESSION, actor_user_id=OWNER, via_run_id=run)
+        assert out["status"] == "error" and "ejeren selv startede" in out["error"], run
+    assert not (side_tasks.get(sid).get("continuation") or {}).get("enabled")
+    assert tc.enable(sid, session_id="", actor_user_id=OWNER)["status"] == "error"
+    assert tc.enable(sid, session_id=SESSION, actor_user_id=OWNER, via_run_id="visible-owner-turn")["status"] == "ok"
+
+
+def test_task_wakes_are_staged_with_their_own_chain_arithmetic():
+    sid = make_task(max_waves=2)
+    end_run()
+    [wake] = wakes()
+    assert (wake["recovery_attempt"], wake["recovery_limit"]) == (0, 2)             # claimable: dispatch plus one reclaim, never pre-exhausted
+    from core.services.agent_wake_intentions import stage_wake
+    default = stage_wake(task_id="agent-wait-d", session_id="other-session", owner_user_id=OWNER, message="m")
+    row = ifr._load()["agent-wait-d"]
+    assert default["created"] and (row["recovery_attempt"], row["recovery_limit"]) == (1, 3)    # agent_wait keeps its old arithmetic
+
+
+def test_unknown_effect_is_recognised_by_tool_name_not_only_for_shell(isolated_runtime):
+    _insert_events([
+        ("tool.completed", {"run_id": "r-e", "tool": "edit_file", "status": "timeout"}),
+        ("tool.completed", {"run_id": "r-f", "tool": "read_file", "status": "timeout"}),
+        ("tool.completed", {"run_id": "r-g", "tool": "list_agents", "status": "accepted"}),     # accepted on a NON-mutating tool is not an unknown effect
+        ("tool.completed", {"run_id": "r-h", "tool": "bash", "status": "accepted", "mutating": True}),
+    ])
+    assert _REAL_RUN_TOOL_FACTS("r-e")["unknown_mutation"] is True
+    assert _REAL_RUN_TOOL_FACTS("r-f")["unknown_mutation"] is False
+    assert _REAL_RUN_TOOL_FACTS("r-g")["unknown_mutation"] is False
+    assert _REAL_RUN_TOOL_FACTS("r-h")["unknown_mutation"] is True

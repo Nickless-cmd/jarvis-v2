@@ -45,7 +45,8 @@ def wake_message(*, condition: str, assignment_ids: list[str]) -> str:
 
 def stage_wake(*, task_id: str, session_id: str, owner_user_id: str, message: str,
                parent_run_id: str = "", wake_kind: str = WAKE_KIND,
-               max_chain: int = MAKS_VAEKNINGER_PR_SESSION) -> dict[str, Any]:
+               max_chain: int = MAKS_VAEKNINGER_PR_SESSION,
+               attempt: int | None = None, limit: int | None = None) -> dict[str, Any]:
     """Skriv intentionen. Idempotent paa `task_id`. Findes der allerede en anden
     afventende fortsaettelse i samme session, SAMLES de til én (§6): returnerer
     da den eksisterendes task_id med `merged=True` og skriver intet nyt."""
@@ -95,8 +96,11 @@ def stage_wake(*, task_id: str, session_id: str, owner_user_id: str, message: st
             # efter claim men før arbejdet faktisk starter. Med limit=1 blev et
             # udløbet lease permanent uclaimbart, netop den fejl leasen skal
             # forhindre.
-            "recovery_generation": 0, "recovery_attempt": kaede + 1,
-            "recovery_limit": max(2, max_chain),
+            # `attempt`/`limit` default to the agent-wait chain arithmetic. A caller that bounds its own chain (task continuation) passes
+            # explicit values: the chain-derived ones count EVERY wake row in the conversation, so with a small cap the next wave would be
+            # staged already exhausted (attempt >= limit) and never claimed (reviewed 8/12-2026: max_waves=2 could never run wave 2).
+            "recovery_generation": 0, "recovery_attempt": (kaede + 1) if attempt is None else int(attempt),
+            "recovery_limit": max(2, max_chain) if limit is None else int(limit),
             "recovery_owner": "", "recovery_lease_until": "", "next_attempt_at": "",
             "notice_pending": False, "final_synthesis_pending": False,
             "recovery_deferrals": 0,

@@ -93,3 +93,20 @@ def test_the_tool_definition_documents_the_new_arguments_and_the_limits():
     assert {"next_step", "continue_in_session", "max_waves", "scope"} <= set(props)
     text = d["function"]["description"]
     assert "never new mandate" in text and "owner" in text and "max_waves" in text
+
+
+def test_a_model_supplied_session_id_cannot_authorise_continuation_for_another_conversation():
+    """The tool binds `arbejds_session` from its argument; `enable` must compare against the RUNTIME session, so naming another
+    conversation never enables anything (reviewed 8/12-2026: the check used to be circular)."""
+    sid = new_task()
+    out = tools._exec_activate_side_task({"side_task_id": sid, "status": "running", "session_id": "chat-someone-elses", "continue_in_session": True})
+    assert out["status"] == "ok" and out["continuation"]["status"] == "error" and "ikke i denne samtale" in out["continuation"]["error"]
+    assert not (side_tasks.get(sid).get("continuation") or {}).get("enabled")
+
+
+def test_calling_the_tool_again_with_a_bigger_cap_changes_nothing():
+    sid = new_task()
+    tools._exec_activate_side_task({"side_task_id": sid, "status": "running", "continue_in_session": True, "max_waves": 2})
+    out = tools._exec_activate_side_task({"side_task_id": sid, "status": "running", "continue_in_session": True, "max_waves": 10})
+    assert out["continuation"]["note"].startswith("allerede godkendt")
+    assert side_tasks.get(sid)["continuation"]["max_waves"] == 2

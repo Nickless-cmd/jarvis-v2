@@ -53,7 +53,7 @@ wave ends -> the same path again
 
 ## 4. Evidence
 
-`tests/test_task_continuation_policy.py` (29: every stop as a table), `test_task_continuation.py` (36: real side-task / journal / wake / dispatcher stores), `test_task_continuation_tools.py` (8), `test_task_continuation_e2e.py` (13: through the real
+`tests/test_task_continuation_policy.py` (29: every stop as a table), `test_task_continuation.py` (36: real side-task / journal / wake / dispatcher stores), `test_task_continuation_tools.py` (10), `test_task_continuation_e2e.py` (19: through the real
 `afgoer_segment_udfald` and the real `recover_due_once`; three checkpoints + a forced run limit continue in the same session with zero manual "continue"; paused/dismissed/mandate/cap/no-progress/unknown-outcome/other-user/forced never wake; duplicate agent
 wake merged; user-message race drops the wake; restart replay starts once; a wiring test asserts the production call sites). Six mutations (hook, preflight, own-wake exclusion, owner check, user priority, forced-exit guard) each turn tests red.
 
@@ -62,6 +62,20 @@ wake merged; user-message race drops the wake; restart replay starts once; a wir
 "Which tools did this run execute, and did any mutating call end with an unknown outcome?" is read from `tool.completed` events (`run_id`, `status`, `mutating`): the latest 3,000 of that kind (≈ 17 hours on the production host, 6 ms).
 The first version read the latest 600 events of *all* kinds, which on production span only ≈ 12 minutes — a long run's tool events would have fallen outside the window, turning real progress into "no progress" and, worse, a missed
 unknown outcome into "none". Unreadable evidence now **fails closed** (treated as an unknown outcome; the chain stops).
+
+## 4c. Independent review (read-only reviewer, 8/12-2026) and what it changed
+
+Confirmed lifecycle (the wake row of the run that just ended is excluded by `recovery_task_id`; the chain progresses one wave at a time). Findings fixed, each with a test that fails without the fix:
+
+1. **MAJOR — `enable()` could reset the budget** (waves=1, cap=1 → waves=0, cap=10 by a repeated tool call in a wave). Now an already enabled task is left untouched; an autonomous run or one of our own waves cannot authorise; a changed grant needs
+   disable + a new authorisation in a turn the owner started.
+2. **MAJOR — `max_waves=2` could never run wave 2.** `stage_wake` derived `recovery_attempt = (all wake rows in the conversation)+1` and `limit = max(2, cap)`, so the next wave was staged already exhausted (`claim_due_recovery` skips `attempt >= limit`). Task wakes now carry their own
+   arithmetic (attempt 0, limit 2: one dispatch plus one reclaim); the wave counter and the policy cap bound the chain. `agent_wait` keeps its old numbers (tested). Parametrised for caps 1, 2, 3, 5 through the real claim path.
+3. **Session check was circular** (the tool bound the task and checked it against the same model-supplied `session_id`). The session and run now come from the runtime context only.
+4. **Unknown-outcome evidence saw only shell tools** (`mutating` is a shell-only flag). Mutating tools are now recognised by name as well; the per-command shell flag still wins when present. Unreadable evidence fails closed.
+5. Test gaps: the e2e now has a variant with the real evidence reader and no stub; a vacuous assertion was replaced.
+
+The reviewer could not confirm the golden re-capture; it was verified separately: `origin/main` 7afc8f25c already fails `test_code_request_is_byte_identical_to_golden` on `system_sha256` (+3 chars of drift from another change), so the re-capture adds only this change's `tools_sha256`.
 
 ## 5. Known limits (not hidden)
 

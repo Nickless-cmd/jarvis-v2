@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 11493/20765 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 11496/20768 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -28,7 +28,7 @@ Generated from source. 11493/20765 functions/methods documented (55%). The list 
 | `core.memory` | 55 | 142 | 38% |
 | `core.plugins` | 6 | 9 | 66% |
 | `core.runtime` | 979 | 1710 | 57% |
-| `core.services` | 7773 | 14184 | 54% |
+| `core.services` | 7776 | 14187 | 54% |
 | `core.services.decision_triggers` | 3 | 6 | 50% |
 | `core.services.nexus_events` | 43 | 88 | 48% |
 | `core.services.prompt_sections` | 156 | 244 | 63% |
@@ -2321,10 +2321,10 @@ Generated from source. 11493/20765 functions/methods documented (55%). The list 
 - `core/services/system_cartographer.py` :: `start_system_cartographer_daemon` (L137)
 - `core/services/system_cartographer.py` :: `stop_system_cartographer_daemon` (L147)
 - `core/services/tanke_resume.py` :: `byg_prompt` (L50)
-- `core/services/task_continuation.py` :: `build_message` (L261)
-- `core/services/task_continuation.py` :: `disable` (L127)
-- `core/services/task_continuation.py` :: `record_preflight_stop` (L404)
-- `core/services/task_continuation.py` :: `status_line` (L427)
+- `core/services/task_continuation.py` :: `build_message` (L300)
+- `core/services/task_continuation.py` :: `disable` (L147)
+- `core/services/task_continuation.py` :: `record_preflight_stop` (L445)
+- `core/services/task_continuation.py` :: `status_line` (L468)
 - `core/services/task_continuation.py` :: `wake_task_id` (L75)
 - `core/services/taste_profile.py` :: `build_taste_profile_surface` (L167)
 - `core/services/telegram_gateway.py` :: `get_status` (L61)

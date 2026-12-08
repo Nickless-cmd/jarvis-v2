@@ -115,8 +115,10 @@ def _set_continuation(sid: str, decision: str, args: dict[str, Any], aktiv_sessi
         actor = str(current_user_id() or "")
     except Exception:
         actor = ""
+    # The session and the run come from the runtime context ONLY. A model-supplied `session_id` could name any conversation (and the task
+    # binding made from that same argument would then "match" it), so it is deliberately ignored here.
     return task_continuation.enable(
-        sid, session_id=str(args.get("session_id") or aktiv_session_id("") or ""), actor_user_id=actor,
+        sid, session_id=str(aktiv_session_id("") or ""), actor_user_id=actor,
         scope=str(args.get("scope") or ""), max_waves=(int(args["max_waves"]) if args.get("max_waves") is not None else None),
         via_run_id=str(aktivt_run_id("") or ""))
 

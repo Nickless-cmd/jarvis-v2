@@ -1,6 +1,6 @@
 ## 2026-12-08 — In-session task continuation: built, tested, not yet observed in production
 
-- **Done:** measurement of real stop reasons, policy + glue + wiring + tools + events + kill switch, 86 new tests (end-to-end through real exit and dispatcher) + 15 for the measurement script, spec. **Not done:** a dedicated Desk card for checkpoint vs delivery (data is in events/`describe()`); a live end-to-end run on production; the independent review is recorded in the DEVLOG once finished.
+- **Done:** measurement of real stop reasons, policy + glue + wiring + tools + events + kill switch, 102 new tests (end-to-end through real exit and dispatcher) + 15 for the measurement script, spec. **Not done:** a dedicated Desk card for checkpoint vs delivery (data is in events/`describe()`); a live end-to-end run on production; the independent review is recorded in the DEVLOG once finished.
 - **Measure after deploy:** `python3 scripts/measure_manual_continue.py --since <deploy time>` against the baseline 5.4 % (code sessions); stop reasons via `task_continuation.stopped` events; extra inference per wave = one visible run each (cap ≤ 10 per task).
 - **Limit:** `core/services/side_tasks.py` is at 1,974 lines — extract a unit before the next change there.
 

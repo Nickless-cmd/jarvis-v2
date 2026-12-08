@@ -1,6 +1,6 @@
 # CAPABILITIES
 
-> Generated 2026-12-08 — 558 tools (8 mutating). Regenerate: `python scripts/capabilities_gen.py`. DO NOT hand-edit.
+> Generated 2026-12-08 — 559 tools (8 mutating). Regenerate: `python scripts/capabilities_gen.py`. DO NOT hand-edit.
 
 | Tool | Kind | Mutating |
 |---|---|---|
@@ -381,6 +381,7 @@
 | `rollback_identity_mutation` | native | no |
 | `rollback_skill_mutation` | native | no |
 | `route_directions` | native | no |
+| `run_code` | native | no |
 | `run_pytest` | native | no |
 | `scan_crisis_markers` | native | no |
 | `schedule_recurring` | native | no |

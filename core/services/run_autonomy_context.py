@@ -198,6 +198,31 @@ def current_run_id() -> str:
         return ""
 
 
+#: Den budget-runde kørslen står i. Sat af ``visible_tool_exec`` når runden
+#: åbnes, så et PTC-subkald forbruger af RUNDENS budget i stedet for at åbne
+#: sit eget. Uden den kunne et program få et frisk budget ved at kalde
+#: ``run_code`` — netop den omgåelse reservationsmodellen findes for at hindre.
+_round_key: contextvars.ContextVar[str] = contextvars.ContextVar(
+    "jarvis_budget_round_key", default="",
+)
+
+
+def set_round_key(round_key: str) -> contextvars.Token:
+    return _round_key.set(str(round_key or "").strip())
+
+
+def reset_round_key(token: contextvars.Token) -> None:
+    _round_key.reset(token)
+
+
+def current_round_key() -> str:
+    """Rundens budget-nøgle, eller "" når kaldet ikke står i en runde."""
+    try:
+        return _round_key.get()
+    except Exception:  # ingen kontekst: fail-closed — subkaldet maa ikke faa et frisk budget
+        return ""
+
+
 def current_origin() -> str:
     """"" for en almindelig brugertur, eller naar vi ikke ved det."""
     try:

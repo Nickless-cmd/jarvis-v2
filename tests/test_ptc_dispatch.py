@@ -1,0 +1,216 @@
+"""PT-005: dispatch-ejeren — subkald gennem den EKSISTERENDE gateway.
+
+Testene her beviser hver af de seks porte i ``ptc_dispatch.build_dispatch``
+enkeltvis. Rækkefølgen er kontrakten: et kald der afvises af en tidlig port må
+ALDRI have nået en senere, for den senere har en sideeffekt.
+
+Budget-DB'en isoleres: en test der skriver til drifts-ledgeren er en mutation
+med et grønt resultat (samme fælde som ``test_execution_budget.py`` ramte).
+"""
+from __future__ import annotations
+
+import sqlite3
+
+import pytest
+
+from core.services import execution_budget as eb
+from core.services import ptc_dispatch as pd
+from core.services.ptc_bridge import Call
+
+RUN = "run-ptc-1"
+ROUND = "round-1"
+
+
+@pytest.fixture(autouse=True)
+def _isoleret_db(tmp_path, monkeypatch):
+    db = tmp_path / "budget.db"
+
+    def _conn():
+        c = sqlite3.connect(str(db))
+        c.execute("PRAGMA busy_timeout = 5000")
+        return c
+
+    monkeypatch.setattr(eb, "_conn", _conn)
+    eb.aabn_runde(RUN, ROUND, bestilt=10)
+    return db
+
+
+def _ctx(**over):
+    base = dict(
+        run_id=RUN, round_key=ROUND, session_id="s1", tool_scope="",
+        role="owner", mandate="m1", target="server:chat",
+        owner="bjorn", workspace="bjorn",
+    )
+    base.update(over)
+    return pd.for_run(**base)
+
+
+def _call(tool="read_file", **args):
+    return Call(1, tool, args or {"path": "/tmp/x"})
+
+
+def test_scope_gate_refuses_name_outside_authorized_toolbox(monkeypatch):
+    """Port 1: et navn uden for toolboxen afvises FØR budget og gateway."""
+    kaldt: list[str] = []
+    monkeypatch.setattr(
+        "core.tools.tool_scoping.is_tool_allowed",
+        lambda *, role, scope, name: False,
+    )
+    dispatch = pd.build_dispatch(_ctx(), execute=lambda n, a: kaldt.append(n) or {"status": "ok"})
+
+    result = dispatch(_call())
+
+    assert result.ok is False
+    assert "autorise" in result.error
+    assert kaldt == [], "gatewayen må ikke være kaldt når scope-porten afviser"
+
+
+def test_mutation_barrier_refuses_write_without_explicit_permission(monkeypatch):
+    """Port 2: kun beviseligt read_only slipper igennem som standard."""
+    monkeypatch.setattr("core.tools.tool_scoping.is_tool_allowed", lambda **_: True)
+    monkeypatch.setattr(eb, "effektklasse", lambda name, args=None: "non_idempotent_write")
+    kaldt: list[str] = []
+    dispatch = pd.build_dispatch(_ctx(), execute=lambda n, a: kaldt.append(n) or {"status": "ok"})
+
+    result = dispatch(_call("write_file", path="/tmp/x", content="hej"))
+
+    assert result.ok is False
+    assert "read_only" in result.error
+    assert kaldt == []
+
+
+def test_mutation_barrier_opens_only_when_owner_allows(monkeypatch):
+    """Samme port, åbnet eksplicit: skrivningen må da gå igennem."""
+    monkeypatch.setattr("core.tools.tool_scoping.is_tool_allowed", lambda **_: True)
+    monkeypatch.setattr(eb, "effektklasse", lambda name, args=None: "non_idempotent_write")
+    dispatch = pd.build_dispatch(
+        _ctx(allow_mutations=True),
+        execute=lambda n, a: {"status": "ok", "skrevet": True},
+    )
+
+    result = dispatch(_call("write_file", path="/tmp/x", content="hej"))
+
+    assert result.ok is True
+    assert result.value["skrevet"] is True
+
+
+def test_unknown_effect_is_treated_as_writing(monkeypatch):
+    """``unknown`` er ikke en fri adgang — budgettets egen konservative dom."""
+    monkeypatch.setattr("core.tools.tool_scoping.is_tool_allowed", lambda **_: True)
+    monkeypatch.setattr(eb, "effektklasse", lambda name, args=None: "unknown")
+    kaldt: list[str] = []
+    dispatch = pd.build_dispatch(_ctx(), execute=lambda n, a: kaldt.append(n) or {"status": "ok"})
+
+    result = dispatch(_call())
+
+    assert result.ok is False
+    assert kaldt == []
+
+
+def test_budget_gate_refuses_when_reservation_is_denied(monkeypatch):
+    """Port 3: et afvist budgetloft stopper kaldet før gatewayen."""
+    monkeypatch.setattr("core.tools.tool_scoping.is_tool_allowed", lambda **_: True)
+    monkeypatch.setattr(eb, "effektklasse", lambda name, args=None: "read_only")
+    monkeypatch.setattr(eb, "reserver", lambda *a, **k: False)
+    kaldt: list[str] = []
+    dispatch = pd.build_dispatch(_ctx(), execute=lambda n, a: kaldt.append(n) or {"status": "ok"})
+
+    result = dispatch(_call())
+
+    assert result.ok is False
+    assert "budgettet" in result.error
+    assert kaldt == []
+
+
+def test_dispatch_record_failure_blocks_the_call(monkeypatch):
+    """Port 4: kan kaldet ikke bogføres, kører det IKKE (fail-closed)."""
+    monkeypatch.setattr("core.tools.tool_scoping.is_tool_allowed", lambda **_: True)
+    monkeypatch.setattr(eb, "effektklasse", lambda name, args=None: "read_only")
+    monkeypatch.setattr(eb, "noter_dispatch", lambda *a, **k: False)
+    kaldt: list[str] = []
+    dispatch = pd.build_dispatch(_ctx(), execute=lambda n, a: kaldt.append(n) or {"status": "ok"})
+
+    result = dispatch(_call())
+
+    assert result.ok is False
+    assert "bogf" in result.error
+    assert kaldt == []
+
+
+def test_read_only_call_passes_all_gates_and_is_settled(monkeypatch):
+    """Den gyldige vej: alle seks porte passerer, og kaldet afregnes."""
+    monkeypatch.setattr("core.tools.tool_scoping.is_tool_allowed", lambda **_: True)
+    monkeypatch.setattr(eb, "effektklasse", lambda name, args=None: "read_only")
+    dispatch = pd.build_dispatch(_ctx(), execute=lambda n, a: {"status": "ok", "indhold": "42"})
+
+    result = dispatch(_call())
+
+    assert result.ok is True
+    assert result.value["indhold"] == "42"
+    tilstand = eb.tilstand(RUN, ROUND)
+    assert tilstand["dispatched"] == 1
+    assert tilstand["settled"] == 1
+
+
+def test_cancellation_stops_before_side_effect(monkeypatch):
+    """Cancellation tjekkes FØR reservation — et stoppet kald brænder intet."""
+    monkeypatch.setattr("core.tools.tool_scoping.is_tool_allowed", lambda **_: True)
+    kaldt: list[str] = []
+    dispatch = pd.build_dispatch(
+        _ctx(), er_afbrudt=lambda: True,
+        execute=lambda n, a: kaldt.append(n) or {"status": "ok"},
+    )
+
+    result = dispatch(_call())
+
+    assert result.ok is False
+    assert "afbrudt" in result.error
+    assert kaldt == []
+    assert eb.tilstand(RUN, ROUND)["reserved"] == 0
+
+
+def test_gateway_exception_is_recorded_as_unknown_outcome(monkeypatch):
+    """Et kast fra gatewayen KAN have haft sideeffekt — ikke en ren fejl."""
+    monkeypatch.setattr("core.tools.tool_scoping.is_tool_allowed", lambda **_: True)
+    monkeypatch.setattr(eb, "effektklasse", lambda name, args=None: "read_only")
+
+    def _bomber(n, a):
+        raise RuntimeError("forbindelsen faldt")
+
+    dispatch = pd.build_dispatch(_ctx(), execute=_bomber)
+
+    with pytest.raises(RuntimeError):
+        dispatch(_call())
+
+    # Kaldet står dispatchet og UAFKLARET: det må ikke kunne gentages frit.
+    række = eb._conn().execute(
+        "SELECT outcome_state, settled FROM execution_budget_calls "
+        "WHERE run_id = ? AND round_key = ?", (RUN, ROUND),
+    ).fetchone()
+    assert række[0] == "unknown_outcome"
+    assert række[1] == 0
+
+
+def test_authorized_bindings_is_the_toolbox_not_the_catalog():
+    """Bindingerne er den AUTUELLE toolbox — ikke alle 549 værktøjer."""
+    alle = pd.authorized_bindings(role="owner", scope="")
+    chat = pd.authorized_bindings(role="owner", scope="chat")
+
+    assert len(chat) < len(alle), "chat-scope skal indsnævre toolboxen"
+    assert len(chat) < 549
+
+
+def test_call_loaded_tool_is_unwrapped_before_scope_check(monkeypatch):
+    """Et pakket kald må ikke kunne omgå scope ved at skjule det egentlige navn."""
+    set_navne: list[str] = []
+
+    def _scope(*, role, scope, name):
+        set_navne.append(name)
+        return False
+
+    monkeypatch.setattr("core.tools.tool_scoping.is_tool_allowed", _scope)
+    dispatch = pd.build_dispatch(_ctx(), execute=lambda n, a: {"status": "ok"})
+
+    dispatch(Call(1, "call_loaded_tool", {"navn": "write_file", "argumenter": {"path": "/x"}}))
+
+    assert set_navne == ["write_file"], "scope skal se det indre navn, ikke indpakningen"

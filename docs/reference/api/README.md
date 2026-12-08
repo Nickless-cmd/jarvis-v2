@@ -1,6 +1,6 @@
 # Codebase API reference
 
-Generated per-package reference for `core/`+`apps/`+`scripts/`. 20820 functions/methods, 55% with docstrings. Undocumented public functions: see [`DOCSTRING_COVERAGE.md`](../DOCSTRING_COVERAGE.md).
+Generated per-package reference for `core/`+`apps/`+`scripts/`. 20831 functions/methods, 55% with docstrings. Undocumented public functions: see [`DOCSTRING_COVERAGE.md`](../DOCSTRING_COVERAGE.md).
 
 **Convention (code ↔ doc):** a module `<pkg>/<mod>.py` is documented on the page for its package (`docs/reference/api/<dotted pkg>[.chunk].md`), section `## \`<pkg>/<mod>.py\``. Each entry links back to the source at `file#Lline`.
 
@@ -58,18 +58,18 @@ Generated per-package reference for `core/`+`apps/`+`scripts/`. 20820 functions/
 - [`core.services.21`](core.services.21.md) — `nexus_ops_workspace` … `outcome_learning`
 - [`core.services.22`](core.services.22.md) — `outcome_payload_trim` … `private_inner_note_signal_tracking`
 - [`core.services.23`](core.services.23.md) — `private_state_snapshot_tracking` … `prompt_section_reevaluation`
-- [`core.services.24`](core.services.24.md) — `prompt_section_stale_cache` … `recall`
-- [`core.services.25`](core.services.25.md) — `recall_observability` … `retry_runtime`
-- [`core.services.26`](core.services.26.md) — `rhythm_engine` … `runtime_guard`
-- [`core.services.27`](core.services.27.md) — `runtime_hook_runtime` … `self_model_history`
-- [`core.services.28`](core.services.28.md) — `self_model_predictive` … `session_titling`
-- [`core.services.29`](core.services.29.md) — `session_tool_pin` … `skill_scanner`
-- [`core.services.30`](core.services.30.md) — `skill_security_scanner` … `temporal_narrative`
-- [`core.services.31`](core.services.31.md) — `temporal_recurrence_signal_tracking` … `tool_router_runtime`
-- [`core.services.32`](core.services.32.md) — `tool_shell_hooks` … `visible_content_phases`
-- [`core.services.33`](core.services.33.md) — `visible_delivery` … `visible_run_steers`
-- [`core.services.34`](core.services.34.md) — `visible_run_terminal_recovery` … `web_push_gateway`
-- [`core.services.35`](core.services.35.md) — `web_push_subscriptions` … `world_model_signal_tracking`
+- [`core.services.24`](core.services.24.md) — `prompt_section_stale_cache` … `reboot_awareness_daemon`
+- [`core.services.25`](core.services.25.md) — `recall` … `retry_admissibility`
+- [`core.services.26`](core.services.26.md) — `retry_runtime` … `runtime_flows`
+- [`core.services.27`](core.services.27.md) — `runtime_guard` … `self_model_distiller`
+- [`core.services.28`](core.services.28.md) — `self_model_history` … `session_spawn`
+- [`core.services.29`](core.services.29.md) — `session_titling` … `skill_relevance_surface`
+- [`core.services.30`](core.services.30.md) — `skill_scanner` … `temporal_depth`
+- [`core.services.31`](core.services.31.md) — `temporal_narrative` … `tool_router`
+- [`core.services.32`](core.services.32.md) — `tool_router_runtime` … `visible_chat_quality`
+- [`core.services.33`](core.services.33.md) — `visible_content_phases` … `visible_run_segment_settlement`
+- [`core.services.34`](core.services.34.md) — `visible_run_steers` … `wall_guard`
+- [`core.services.35`](core.services.35.md) — `web_push_gateway` … `world_model_signal_tracking`
 - [`core.services.decision_triggers`](core.services.decision_triggers.md)
 - [`core.services.nexus_events`](core.services.nexus_events.md)
 - [`core.services.prompt_sections.01`](core.services.prompt_sections.01.md) — `__init__` … `transcript_sections`

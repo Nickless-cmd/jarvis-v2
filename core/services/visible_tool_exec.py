@@ -630,6 +630,21 @@ async def run_tool_batch(
         # ── Trin 1: Etablér identitet, scope, execution-world og ContextVar FØRST ──
         _ctx_tokens = _etabler_kontekst(run, tool_scope, local=_local)
 
+        # PTC-subkald skal forbruge af DENNE rundes budget, ikke åbne sit eget.
+        # Uden bindingen kunne et program få et frisk budget ved at kalde
+        # `run_code` — netop den omgåelse reservationsmodellen hindrer.
+        try:
+            from core.services.run_autonomy_context import (
+                reset_round_key as _reset_rk,
+                set_round_key as _set_rk,
+            )
+            _ctx_tokens.append((_reset_rk, _set_rk(_rk)))
+        except Exception:
+            # Uden round_key-konteksten falder run_code tilbage til en
+            # dedikeret PTC-runde (fail-closed i noter_dispatch), ikke til
+            # en omgåelse af budgettet.
+            pass
+
         # ── Trin 2: Opløs det egentlige værktøj (inkl. `call_loaded_tool`) og bind op-nøgle ──
         for _tc_op in _unike_kald:
             _cid_op = str(_tc_op.get("id") or "")

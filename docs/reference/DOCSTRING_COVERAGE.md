@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 11542/20820 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 11551/20831 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -28,7 +28,7 @@ Generated from source. 11542/20820 functions/methods documented (55%). The list 
 | `core.memory` | 55 | 142 | 38% |
 | `core.plugins` | 6 | 9 | 66% |
 | `core.runtime` | 979 | 1710 | 57% |
-| `core.services` | 7822 | 14242 | 54% |
+| `core.services` | 7831 | 14253 | 54% |
 | `core.services.decision_triggers` | 3 | 6 | 50% |
 | `core.services.nexus_events` | 43 | 88 | 48% |
 | `core.services.prompt_sections` | 156 | 244 | 63% |
@@ -46,7 +46,7 @@ Generated from source. 11542/20820 functions/methods documented (55%). The list 
 | `scripts.diagnostics` | 1 | 7 | 14% |
 | `scripts.pipelines` | 64 | 83 | 77% |
 
-## Undocumented public functions (2815)
+## Undocumented public functions (2817)
 
 - `apps/api/jarvis_api/app.py` :: `create_app` (L239)
 - `apps/api/jarvis_api/mcp_server.py` :: `CapabilityGate.on_call_tool` (L1130)
@@ -2030,8 +2030,10 @@ Generated from source. 11542/20820 functions/methods documented (55%). The list 
 - `core/services/rule_engine.py` :: `get_engine` (L185)
 - `core/services/run_autonomy_context.py` :: `autonomous_budget_state` (L105)
 - `core/services/run_autonomy_context.py` :: `reset_autonomous` (L41)
+- `core/services/run_autonomy_context.py` :: `reset_round_key` (L214)
 - `core/services/run_autonomy_context.py` :: `reset_user_present` (L136)
 - `core/services/run_autonomy_context.py` :: `set_autonomous_budget` (L81)
+- `core/services/run_autonomy_context.py` :: `set_round_key` (L210)
 - `core/services/run_autonomy_context.py` :: `set_run_identity` (L176)
 - `core/services/run_closure_gate.py` :: `stop_run_closure_gate` (L1066)
 - `core/services/run_event_log.py` :: `active_run_for_session` (L370)

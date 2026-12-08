@@ -91,13 +91,32 @@ def run_code(
     references: ReferenceContract | None = None,
     caller: AccessContext | None = None,
     limits: ptc_runtime.Limits | None = None,
+    dispatch_ctx: Any = None,
+    er_afbrudt: Any = None,
 ) -> dict[str, Any]:
-    """Validér, kør indhegnet og returnér modellens kompakte projektion."""
+    """Validér, kør indhegnet og returnér modellens kompakte projektion.
+
+    Uden ``dispatch_ctx`` er programmet isoleret fra værktøjer (den oprindelige
+    overflade). Med den får programmet bindinger fra den AKTUELLE autoriserede
+    toolbox, og hvert kald går gennem ``ptc_dispatch`` — scope, mutationsbarriere,
+    budget, dispatch-bogføring, gateway og afregning, i den rækkefølge.
+    """
     reason = _validate(arguments)
     if reason:
         return _invalid(reason)
 
-    execution = ptc_runtime.execute(arguments["code"], limits=limits)
+    bindings: tuple[str, ...] | None = None
+    dispatch = None
+    if dispatch_ctx is not None:
+        from core.services import ptc_dispatch as _pd
+
+        bindings = _pd.bindings_for(dispatch_ctx)
+        dispatch = _pd.build_dispatch(dispatch_ctx, er_afbrudt=er_afbrudt)
+
+    execution = ptc_runtime.execute(
+        arguments["code"], limits=limits, bindings=bindings,
+        dispatch=dispatch, er_afbrudt=er_afbrudt,
+    )
     result = execution.result
     shown, omitted = _project(execution.inspected)
     view: dict[str, Any] = {
@@ -124,3 +143,92 @@ def run_code(
             token = _store(execution, references, caller)
         view["full_result"] = token or "ikke tilgængeligt"
     return view
+
+
+# ── Værktøjs-overfladen: `run_code({code, description})` ──────────────────
+# Handleren bygger konteksten fra RUNTIME, aldrig fra argumenterne: en model
+# kan ikke erklære sin egen run-identitet, rolle eller scope. Det er samme
+# disciplin som `principal_from_runtime`.
+
+RUN_CODE_DEFINITION: dict[str, Any] = {
+    "type": "function",
+    "function": {
+        "name": "run_code",
+        "description": (
+            "Kør ét lille TypeScript-program i en indhegnet sandkasse og få KUN "
+            "de værdier du eksplicit sender til inspect(). Brug den når en opgave "
+            "kræver flere værktøjskald hvis mellemresultater ikke skal fylde "
+            "konteksten: filtrér, aggreger og kombiner i programmet, og inspicér "
+            "kun svaret. Værktøjer kaldes som tools.<navn>(argumenter). "
+            "console.log når IKKE tilbage til dig — kun dets størrelse."
+        ),
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "code": {
+                    "type": "string",
+                    "description": "TypeScript-programmet. Kald værktøjer via tools.<navn>(...).",
+                },
+                "description": {
+                    "type": "string",
+                    "description": "Kort beskrivelse af hvad programmet gør (til loggen).",
+                },
+            },
+            "required": ["code", "description"],
+        },
+    },
+}
+
+
+def _exec_run_code(args: dict[str, Any]) -> dict[str, Any]:
+    """Handler: byg konteksten fra runtime og kør programmet gennem portene."""
+    from pathlib import Path
+
+    from core.runtime import config as _runtime_config
+    from core.services import execution_budget as _eb
+    from core.services import ptc_dispatch as _pd
+    from core.services.run_autonomy_context import current_round_key, current_run_id
+
+    run_id = str(current_run_id() or "").strip()
+    if not run_id:
+        return {"status": "denied",
+                "error": "run_code kræver en kørende kørsel med run-identitet"}
+
+    round_key = str(current_round_key() or "").strip()
+    if not round_key:
+        # Uden en åben runde kan subkaldet ikke bogføres (fail-closed i
+        # `noter_dispatch`). Vi åbner en dedikeret PTC-runde for kørslen.
+        round_key = f"{run_id}:round:ptc"
+        try:
+            _eb.aabn_runde(run_id, round_key, bestilt=0)
+        except Exception:  # RundeFindes = runden findes allerede, den oenskelige tilstand
+            pass
+
+    try:
+        caller = principal_from_runtime("model")
+    except Exception:  # ingen autoritativ kontekst: afvis frem for at gætte en identitet
+        return {"status": "denied", "error": "kunne ikke fastslå kalderens identitet"}
+
+    from core.identity.workspace_context import effective_role
+    from core.tools.tool_scoping import current_tool_scope
+
+    try:
+        references = create_reference_contract(Path(_runtime_config.JARVIS_HOME))
+    except Exception:
+        logger.warning("run_code: kunne ikke åbne referencekontrakten", exc_info=True)
+        references = None
+
+    ctx = _pd.for_run(
+        run_id=run_id,
+        round_key=round_key,
+        session_id=str(caller.session_id or ""),
+        tool_scope=str(current_tool_scope() or ""),
+        role=str(effective_role() or ""),
+        mandate=run_id,
+        target="server:ptc",
+        owner=str(caller.user_id or ""),
+        workspace=str(caller.workspace_id or ""),
+    )
+    return run_code(
+        args, references=references, caller=caller, dispatch_ctx=ctx,
+    )

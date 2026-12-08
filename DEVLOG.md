@@ -1,3 +1,7 @@
+## 2026-12-08 — Distinguish credential and mandate expiry in Nexus self
+
+Auth middleware projects only verified credential kind and issue/expiry timestamps into request metadata. nexus_self returns those under credential, bound to the same principal as its mandate; unavailable metadata is explicitly unknown. The legacy expires_at remains unchanged and is also named mandate_expires_at. No bearer, signing material or token id is exposed, and no credentials or permissions change. Seventy focused Nexus/auth tests plus one middleware-to-self-metadata integration control pass.
+
 ## 2026-12-08 — Complete inner rejection event coverage
 
 Five inner early-return paths now emit one tool.completed with execution_started=false: unknown tool in normal/force dispatch, role denial, untrusted workspace and blocking emotional gate. Five new controls failed before repair; 135 focused executor, telemetry, enforcement, gate, outcome-memory and widget tests pass after. Internal system calls remain quiet. Before editing the oversized dispatcher, its independent outcome-memory helper was extracted and re-exported unchanged. Natural production coverage still awaits a matched measurement window.

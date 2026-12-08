@@ -33,7 +33,7 @@ import tempfile
 from collections import Counter
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import Any, Iterable
 
 SDK_FILENAME = "jarvis-tools.d.ts"
 
@@ -287,6 +287,27 @@ def generate_sdk_from_registry(
     from core.tools.simple_tools import get_tool_definitions
 
     return generate_sdk(get_tool_definitions(role=role, scope=scope))
+
+
+def generate_sdk_for_toolbox(
+    names: Iterable[str], *, role: str | None = None, scope: str | None = None,
+) -> PtcSdk:
+    """Generér SDK for praecis de bindinger programmet FAAR — ikke kataloget.
+
+    ``names`` er ``ptc_dispatch.bindings_for(ctx)``: den autoriserede toolbox
+    efter mutationsbarrieren. Definitionerne hentes fra det levende registry, så
+    beskrivelser og skemaer ikke kopieres, men kun de navne der faktisk kan
+    kaldes tages med. Et værktøj der aldrig kan passere barrieren skal ikke stå
+    i signaturfladen og love noget det ikke kan holde.
+    """
+    from core.tools.simple_tools import get_tool_definitions
+
+    behold = {str(n) for n in names if str(n).strip()}
+    definitioner = [
+        d for d in get_tool_definitions(role=role, scope=scope)
+        if str((_function_of(d) or {}).get("name") or "") in behold
+    ]
+    return generate_sdk(definitioner)
 
 
 def write_sdk(sdk: PtcSdk, directory: str | os.PathLike[str]) -> Path:

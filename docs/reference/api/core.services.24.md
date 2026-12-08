@@ -285,19 +285,19 @@ _PT-005: ejeren af ``dispatch`` — subkald gennem den EKSISTERENDE gateway._
 | function | `_outcome_of` | `(raw)` | (afregnings-udfald, ok, fejltekst) ud fra gatewayens svar. | [src](../../../core/services/ptc_dispatch.py#L129) |
 | function | `build_dispatch` | `(ctx, *, er_afbrudt=…, execute=…)` | Returnér den ``dispatch`` broen kalder — med alle porte håndhævet. | [src](../../../core/services/ptc_dispatch.py#L146) |
 | function | `bindings_for` | `(ctx)` | Bindingerne der eksponeres i programmet for netop denne kørsel. | [src](../../../core/services/ptc_dispatch.py#L255) |
-| function | `only_read_only` | `(names)` | Filtrér en navneliste til dem mutationsbarrieren vil slippe igennem. | [src](../../../core/services/ptc_dispatch.py#L260) |
+| function | `only_read_only` | `(names)` | Filtrér en navneliste til dem mutationsbarrieren vil slippe igennem. | [src](../../../core/services/ptc_dispatch.py#L272) |
 
 ## `core/services/ptc_run_code.py`
 _PT-001/PT-003: ``run_code({code, description})``-overfladen._
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| function | `_invalid` | `(reason)` | — | [src](../../../core/services/ptc_run_code.py#L33) |
-| function | `_validate` | `(arguments)` | — | [src](../../../core/services/ptc_run_code.py#L37) |
-| function | `_project` | `(values)` | (viste værdier i rækkefølge, antal der ikke er vist helt). | [src](../../../core/services/ptc_run_code.py#L50) |
-| function | `_store` | `(execution, references, caller)` | — | [src](../../../core/services/ptc_run_code.py#L67) |
-| function | `run_code` | `(arguments, *, references=…, caller=…, limits=…, dispatch_ctx=…, er_afbrudt=…)` | Validér, kør indhegnet og returnér modellens kompakte projektion. | [src](../../../core/services/ptc_run_code.py#L88) |
-| function | `_exec_run_code` | `(args)` | Handler: byg konteksten fra runtime og kør programmet gennem portene. | [src](../../../core/services/ptc_run_code.py#L183) |
+| function | `_invalid` | `(reason)` | — | [src](../../../core/services/ptc_run_code.py#L38) |
+| function | `_validate` | `(arguments)` | — | [src](../../../core/services/ptc_run_code.py#L42) |
+| function | `_project` | `(values)` | (viste værdier i rækkefølge, antal der ikke er vist helt). | [src](../../../core/services/ptc_run_code.py#L55) |
+| function | `_store` | `(execution, references, caller)` | — | [src](../../../core/services/ptc_run_code.py#L72) |
+| function | `run_code` | `(arguments, *, references=…, caller=…, limits=…, dispatch_ctx=…, er_afbrudt=…)` | Validér, kør indhegnet og returnér modellens kompakte projektion. | [src](../../../core/services/ptc_run_code.py#L93) |
+| function | `_exec_run_code` | `(args)` | Handler: byg konteksten fra runtime og kør programmet gennem portene. | [src](../../../core/services/ptc_run_code.py#L188) |
 
 ## `core/services/ptc_runtime.py`
 _PT-002/PT-004: indhegnet kørsel af ét TypeScript-program (programmatic tool calling)._
@@ -342,7 +342,8 @@ _Typet TypeScript-SDK genereret fra tool-registryet — MN-EIU PT-001._
 | function | `_function_of` | `(definition)` | — | [src](../../../core/services/ptc_sdk.py#L229) |
 | function | `generate_sdk` | `(definitions)` | Ren funktion: tool-definitioner ind, `.d.ts` og udeladelser ud. | [src](../../../core/services/ptc_sdk.py#L236) |
 | function | `generate_sdk_from_registry` | `(role=…, scope=…)` | Generer fra det levende registry. | [src](../../../core/services/ptc_sdk.py#L278) |
-| function | `write_sdk` | `(sdk, directory)` | Skriv SDK'et atomisk til `directory/jarvis-tools.d.ts`. | [src](../../../core/services/ptc_sdk.py#L292) |
+| function | `generate_sdk_for_toolbox` | `(names, *, role=…, scope=…)` | Generér SDK for praecis de bindinger programmet FAAR — ikke kataloget. | [src](../../../core/services/ptc_sdk.py#L292) |
+| function | `write_sdk` | `(sdk, directory)` | Skriv SDK'et atomisk til `directory/jarvis-tools.d.ts`. | [src](../../../core/services/ptc_sdk.py#L313) |
 
 ## `core/services/published_files.py`
 _Filer Jarvis har udgivet i en tur — så de kan hæfte sig på svaret._

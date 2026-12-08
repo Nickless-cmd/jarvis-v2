@@ -253,8 +253,20 @@ def build_dispatch(
 
 
 def bindings_for(ctx: DispatchContext) -> tuple[str, ...]:
-    """Bindingerne der eksponeres i programmet for netop denne kørsel."""
-    return authorized_bindings(role=ctx.role, scope=ctx.tool_scope)
+    """Bindingerne der eksponeres i programmet for netop denne kørsel.
+
+    Toolboxen er den AUTORISEREDE delmængde filtreret gennem den samme
+    mutationsbarriere som ``build_dispatch`` håndhæver. Uden filteret ser
+    programmet alle katalogets navne, mens kun de beviseligt læsende kan
+    passere — og en binding der altid afvises er en løgn i SDK'et.
+
+    Målt 8/12-2026: 550 navne for en owner-kontekst mod et loft på 512, så
+    sandkassen afviste hele programmet før det startede. Efter filteret: 34.
+    """
+    navne = authorized_bindings(role=ctx.role, scope=ctx.tool_scope)
+    if not ctx.allow_mutations:
+        navne = only_read_only(navne)
+    return navne
 
 
 def only_read_only(names: Iterable[str]) -> tuple[str, ...]:

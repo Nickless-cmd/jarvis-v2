@@ -18,7 +18,12 @@ import logging
 from typing import Any, Mapping
 
 from core.services import ptc_runtime
-from core.services.reference_contract import MODEL_INLINE_CHARS, AccessContext, ReferenceContract
+from core.services.reference_contract import (
+    MODEL_INLINE_CHARS,
+    AccessContext,
+    ReferenceContract,
+    principal_from_runtime,
+)
 
 logger = logging.getLogger(__name__)
 

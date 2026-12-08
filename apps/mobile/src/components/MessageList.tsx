@@ -25,6 +25,7 @@ import { withoutPauseAsk } from '../lib/pauseAsk'
 import { threadBlocks } from '../lib/persistedBlocks'
 import { ThinkingSummary } from './ThinkingSummary'
 import { MessageAttachments } from './MessageAttachments'
+import { erWidget } from './WidgetVedhaeftning'
 import { ToolResultCard } from './ToolResultCard'
 import { ImageGenerationCard } from './ImageGenerationCard'
 import { VideoGenerationCard } from './VideoGenerationCard'
@@ -365,7 +366,7 @@ function toolBody(block: Extract<ContentBlock, { type: 'tool_use' }>): string {
  * blev tool-blokke filtreret væk under streaming → resultater dukkede først op
  * efter app-genstart fra persisterede beskeder).
  */
-function buildStreamingRows(blocks: ContentBlock[], working = false, finalAnswerStarted = false): Row[] {
+export function buildStreamingRows(blocks: ContentBlock[], working = false, finalAnswerStarted = false): Row[] {
   const rows: Row[] = []
   let textBuf = ''
   let textPhase: Extract<ContentBlock, { type: 'text' }>['phase']
@@ -472,8 +473,19 @@ function buildStreamingRows(blocks: ContentBlock[], working = false, finalAnswer
         side: 'left',
       })
     }
-    else if (b.type === 'file') {
-      // UDGIVET fil eller WIDGET midt i streamen (7/10-2026).
+    else if (b.type === 'file' && !(erWidget(b as never) && !finalAnswerStarted)) {
+      // En WIDGET er en LEVERANCE, ikke arbejde (Bjørn 8/12-2026).
+      //
+      // Grenen nedenfor tegner UDGIVET fil eller widget midt i streamen. For
+      // en udgivet fil er det rigtigt — den er et resultat man følger med i.
+      // For en genereret `text/html` er det forkert: fladen er en del af
+      // SLUTSVARET, og hvis den tegnes mens jeg stadig arbejder, står den i
+      // arbejdsloggen. Desk har haft en gate hele tiden; mobilen havde ingen,
+      // så samme tur viste fladen midt i arbejdet her og i bunden der.
+      //
+      // `finalAnswerStarted` kommer fra serverens `final_answer_start`, ikke
+      // fra et klient-gæt. Er fasen ikke erklæret, bygges ingen række — og
+      // fladen dukker op i samme øjeblik fasen skifter, på sin rette plads.
       //
       // Grenen manglede. Serveren sender nu alt turen udgav live — ogsaa
       // `file` — men her faldt den igennem uden at tegne noget. Bjoern saa

@@ -352,9 +352,18 @@ export function ChatFlowPresentation({
   // rullet færdigt. Imens står en PLACEHOLDER med reserveret højde, så det er
   // widgetten der fader ind — ikke layoutet der hopper.
   //
-  // `paceFinalAnswer` er gaten: en persisteret besked (uden pace) viser
-  // widgetten med det samme, og en tur der ikke paces røres ikke.
-  const venterPaaPace = paceFinalAnswer && !svarFaerdigPacet
+  // `paceFinalAnswer` er kun sat i de flows der pacer svaret. Uden den var
+  // gaten falsk fra første frame, og en leverance der ankom MIDT i en
+  // arbejdsrunde blev tegnet med det samme.
+  //
+  // FASEN er derfor den egentlige port (Bjørn 8/12-2026): `finalAnswerStarted`
+  // kommer fra serverens `final_answer_start` (`visible_runs_sse_v2.py`), som
+  // kun udsendes fra et runtime-løfte — ikke fra et klient-gæt om at jeg er
+  // færdig. Persisterede ture (`status !== 'active'`) har ingen fase, men er
+  // terminale og viser straks. Pacen bevares som EKSTRA forsinkelse oven på
+  // fasen: begge skal falde.
+  const faseErSlutsvar = finalAnswerStarted || status !== 'working'
+  const venterPaaLeverance = !faseErSlutsvar || (paceFinalAnswer && !svarFaerdigPacet)
   const erLeverance = (block: ContentBlock): boolean => block.type === 'file'
     && String(block.mime_type || '').toLowerCase().startsWith('text/html')
     && String(block.kilde || '') === 'generated'
@@ -384,7 +393,7 @@ export function ChatFlowPresentation({
       blokke: [block],
     })
   }
-  const ventendeLeverancer = venterPaaPace ? answer.filter(erLeverance) : []
+  const ventendeLeverancer = venterPaaLeverance ? answer.filter(erLeverance) : []
   const onAnswerPacedRef = useRef(onAnswerPaced)
   onAnswerPacedRef.current = onAnswerPaced
   useEffect(() => {
@@ -1160,7 +1169,7 @@ export function ChatFlowPresentation({
       {ventendeLeverancer.length > 0 ? (
         <div className="chat-flow-leverance-plads" data-leverance-plads aria-hidden="true" />
       ) : null}
-      {!venterPaaPace && answer.some(erLeverance) ? (
+      {!venterPaaLeverance && answer.some(erLeverance) ? (
         <div className="chat-flow-leverance" data-leverance="widget" data-ankomst="ankommet">
           <BlocksRenderer blocks={answer.filter(erLeverance)} density={density}
             streaming={streaming} beskedId={beskedId} config={config} />

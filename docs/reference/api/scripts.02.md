@@ -2,6 +2,14 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `scripts/god_file_map.py`
+_Read-only god-fil-kort: alle egne .py-filer ≥1500 linjer, karakteriseret (linjer, funktioner,_
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `own_py_files` | `()` | — | [src](../../../scripts/god_file_map.py#L14) |
+| function | `blast` | `(dotted, target_rel)` | — | [src](../../../scripts/god_file_map.py#L24) |
+
 ## `scripts/hollow_verify.py`
 _Vagt for hollow-promise-fixet (a19939854, 9/10-2026)._
 
@@ -444,11 +452,4 @@ _Encrypt existing member chat titles without printing private text._
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
 | function | `migrate` | `(*, dry_run=…, batch_size=…)` | — | [src](../../../scripts/migrate_member_session_titles.py#L10) |
-
-## `scripts/migrate_recall_ownership.py`
-_Dry-run, apply or roll back a signed recall ownership migration._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `main` | `()` | — | [src](../../../scripts/migrate_recall_ownership.py#L22) |
 

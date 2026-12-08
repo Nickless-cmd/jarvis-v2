@@ -717,6 +717,19 @@ G1 and G0 may proceed in research parallel where no conflicting writes. G2 is a 
 - End-to-end metrics by lane and model distinguish actual tokens/calls/price/quota, measured gains and regressions; no fabricated savings. Tests include negative controls, mutation and real production-like evidence.
 - Docs, DEVLOG, STATUS, tests, commits, rollout/rollback plan, known limitations and Nexus report complete. No unresolved high-severity security, lineage, cost attribution or working-round defect. Owner signs off production changes through existing process.
 
+**Intelligent UI acceptance criteria (added 2026-12-08, owner instruction).** A presentation is part of the answer, not part of the working log. These are binding for every presentation path — Chat Mode, Code Mode, Desk, PWA and mobile — and are enforced by runtime phase, never by a prompt rule or a client guess:
+
+- **Runtime phase is the only gate.** A presentation becomes part of the final answer only when runtime declares the answer started (`final_answer_start` / `delivery: terminal` / `code_answer_start`). Working rounds, tool-result rendering, active round lines and the handoff to the first visible synthesis are unchanged.
+- **All presentation types, not just HTML.** Generated images, video, documents and composed surfaces follow the same gate as an HTML widget. A gate that covers only `text/html` is not a gate.
+- **Interrupted or failed turns do not deliver.** A presentation from a turn that never delivered is preserved as a working artifact and stays in the working log. It is never mounted as a final answer, and it is visibly marked as interrupted rather than presented as delivered.
+- **Natural placement.** The presentation is drawn at its intended place inside the final answer, between text sections, not necessarily collected at the bottom. Multiple surfaces may appear in one answer. Origin (`tool_use_id`) identifies where the surface was produced, not where it belongs; placement remains the model's composition, using existing identities and references.
+- **Persistent delivery identity.** Placement and delivery phase survive persistence and replay: a reloaded turn shows the surface where it was originally placed and with the phase it was delivered in.
+- **Live resources: epoch plus revision.** The existing revision rules are preserved and supplemented with a server epoch, so a client can distinguish a new server generation from new data across a restart, and with a separate heartbeat so unchanged, current data never appears stale merely because its content did not change.
+- **Authorization, instance binding and visible staleness.** The client owns the connection to authorized resources; the surface has no network access. The resource is a whitelisted symbol, not a URL the client chooses, and the stream is bound to the concrete surface instance, workspace and resource authorization. Staleness is visible in the surface itself, not inferred from a silent connection.
+- **No model calls on update.** An ordinary resource update performs no model call; it is a read of state the server already owns.
+- **Same semantics everywhere.** Desk, PWA and mobile implement one contract: one descriptor form, one frame form, one revision rule, one epoch rule.
+- **Proof level.** A working bridge is demonstrated by an authenticated client receiving structured frames in the running service — an endpoint that rejects with 401 is not evidence. Client rendering is verified by observation, not only by unit tests of its reducers.
+
 ---
 
 ## Appendix A — DSH source and external reference ledger

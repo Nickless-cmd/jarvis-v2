@@ -252,6 +252,7 @@ _LIVE_JS_TMPL = """
   var sidsteRev = -1;
   var sidsteData = null;
   var timer = null;
+  var EPOCH = null;
   function sigStale() {
     document.documentElement.setAttribute('data-jarvis-stale', '1');
     for (var i = 0; i < subs.length; i++) {
@@ -268,6 +269,15 @@ _LIVE_JS_TMPL = """
     if (typeof d === 'string') { try { d = JSON.parse(d); } catch (x) { return; } }
     if (!d || typeof d !== 'object' || d.type !== 'jarvis-live') return;
     if (d.kilde !== KILDE) return;
+    // En NY servergeneration nulstiller revisionsregningen: revisionen er
+    // proces-global og starter forfra ved genstart, mens denne iframe har
+    // beholdt sin. Uden dette ville en frisk ramme efter en genstart blive
+    // afvist som foraeldet (1 <= 7) og fladen se doed ud.
+    var ep = d.epoch;
+    if (ep && ep !== EPOCH) { EPOCH = ep; sidsteRev = -1; }
+    // HEARTBEAT: forbindelsen lever, data er uaendrede. Nulstil uret — men
+    // kald ALDRIG abonnenterne: der er ingen ny data at give dem.
+    if (d.type === 'heartbeat') { arm(); return; }
     var rev = Number(d.revision);
     if (!isFinite(rev) || rev <= sidsteRev) return;
     var data = d.data;

@@ -28,6 +28,7 @@ import asyncio
 import hashlib
 import json
 import time
+import uuid
 from datetime import UTC, datetime
 from typing import Any
 
@@ -109,6 +110,13 @@ _KILDER: dict[str, Any] = {"system": _system_snapshot}
 _REV: dict[str, int] = {}
 _HASH: dict[str, str] = {}
 
+#: Denne proces' generation. `_REV` er proces-global og starter forfra ved 0
+#: naar tjenesten genstarter — men en iframe beholder sin `sidsteRev` gennem
+#: genstarten. Uden et epoch kunne den afvise en frisk ramme som foraeldet
+#: (rev 1 <= 7), og den kunne ikke skelne «ny proces» fra «ny data».
+#: Epoken saettes ÉN gang pr. proces og aendrer sig derfor praecis ved genstart.
+_EPOCH: str = uuid.uuid4().hex[:12]
+
 
 #: Felter der aendrer sig ved HVERT tick uden at vaere en aendring i indholdet.
 #: `tid` er maaletidspunktet, og dets eneste formaal er at vise hvornaar
@@ -151,13 +159,27 @@ async def widgets_live(kilde: str, interval_s: int = 5) -> StreamingResponse:
                 if rev != sidste:
                     sidste = rev
                     ramme = json.dumps(
-                        {"kilde": navn, "revision": rev, "data": snap},
+                        {
+                            "kilde": navn,
+                            "epoch": _EPOCH,
+                            "type": "data",
+                            "revision": rev,
+                            "data": snap,
+                        },
                         ensure_ascii=False,
                         default=str,
                     )
                     yield f"data: {ramme}\n\n"
                 else:
-                    yield ": ping\n\n"
+                    # HEARTBEAT er ikke en dataopdatering. Uden den ville en
+                    # flade med uaendrede data se foraeldet ud alene fordi
+                    # indholdet ikke skiftede — praecis den fejl GPT pegede
+                    # paa. Den baerer samme revision og nulstiller kun uret.
+                    hb = json.dumps(
+                        {"kilde": navn, "epoch": _EPOCH, "type": "heartbeat", "revision": rev},
+                        ensure_ascii=False,
+                    )
+                    yield f"data: {hb}\n\n"
                 await asyncio.sleep(interval)
         except asyncio.CancelledError:
             # Klienten afmeldte. Ingen oprydning noedvendig — revisionen er

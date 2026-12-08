@@ -196,8 +196,15 @@ function erArbejdsBlok(b: ContentBlock): boolean {
  *  i arbejdet og forsvandt bag den sammenfoldede runde. Det samme billede stod
  *  frit i mobilen, fordi mobilen bærer filen på beskeden frem for i en række.
  *  Reglen her er den samme: leverancen hører til svaret. */
-function erLeverance(b: ContentBlock): boolean {
-  return b.type === 'image' || b.type === 'file' || b.type === 'video'
+function erLeverance(b: ContentBlock, venterPaaSlutsvar = false): boolean {
+  if (b.type !== 'image' && b.type !== 'file' && b.type !== 'video') return false
+  // Mens arbejdet koerer er en mediefil et ARBEJDSARTEFAKT, ikke en leverance.
+  // Den bevares i arbejdsrunden — den monteres ikke som slutsvar. Gaten er
+  // runtime's eget loefte (`final_answer_start` / `delivery: terminal`), ikke
+  // et gaet om at turen er faerdig. Maalt 8/12-2026: uden den blev en flade
+  // der ankom midt i en arbejdsrunde loeftet ud i svar-lanen med det samme,
+  // mens desk og mobil ventede — de tre veje drev fra hinanden.
+  return !venterPaaSlutsvar
 }
 
 /**
@@ -207,7 +214,11 @@ function erLeverance(b: ContentBlock): boolean {
 const erLeveranceTekst = (b: Extract<ContentBlock, { type: 'text' }>) =>
   b.delivery === 'terminal' || b.code_answer_start === true || b.phase === 'final_answer'
 
-export function opdel(blokke: readonly ContentBlock[], underArbejde = false, _svarLaast = false, codeLifecycle = false, faerdig = false): RaekkeOpdeling {
+export function opdel(blokke: readonly ContentBlock[], underArbejde = false, svarLaast = false, codeLifecycle = false, faerdig = false): RaekkeOpdeling {
+  // `svarLaast` er runtime's eget loefte om at slutsvaret er begyndt. Den blev
+  // sendt ind foer men aldrig brugt; nu er den den praecise gate for om en
+  // mediefil er leverance eller arbejde.
+  const venterPaaSlutsvar = underArbejde && !svarLaast
   // Skillelinjen: indekset EFTER det sidste vaerktoejskald. Findes der ingen
   // kald, er hele beskeden svar, og arbejdsomraadet forbliver tomt.
   let sidsteKald = -1
@@ -384,7 +395,7 @@ export function opdel(blokke: readonly ContentBlock[], underArbejde = false, _sv
     }
     // Leverancen løftes UD af arbejdet — se `erLeverance`. Uden dette stod et
     // billede lavet midt i turen begravet i den foldede runde (målt 27/9-2026).
-    if (erLeverance(b)) { svar.push(b); continue }
+    if (erLeverance(b, venterPaaSlutsvar)) { svar.push(b); continue }
     if (b.type === 'tool_use') kald += 1
     if (b.type === 'thinking' && typeof b.seconds === 'number') sekunder += b.seconds
     arbejde.push({ slags: 'blok', blok: b, ...(codeLifecycle ? { noegle: ('blokId' in b && b.blokId) || `blok:${i}` } : {}) })
@@ -645,7 +656,8 @@ export interface FaseProjektion {
  * regel som `opdel`: tekst efter det sidste `tool_use` er svar, når
  * `underArbejde` er falsk; ellers er den et mellemsvar i arbejdet.
  */
-export function projektion(blokke: readonly ContentBlock[], underArbejde = false): FaseProjektion {
+export function projektion(blokke: readonly ContentBlock[], underArbejde = false, svarLaast = false): FaseProjektion {
+  const venterPaaSlutsvar = underArbejde && !svarLaast
   let sidsteKald = -1
   for (let i = 0; i < blokke.length; i++) {
     const b = blokke[i]
@@ -728,7 +740,7 @@ export function projektion(blokke: readonly ContentBlock[], underArbejde = false
 
     // Leverancen løftes UD af arbejdet — se `erLeverance`. Uden dette stod et
     // billede lavet midt i turen begravet i den foldede runde (målt 27/9-2026).
-    if (erLeverance(b)) {
+    if (erLeverance(b, venterPaaSlutsvar)) {
       elementer.push({ fase: 'svar', slags: 'blok', blok: b })
       continue
     }

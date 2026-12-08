@@ -17,7 +17,11 @@ export interface WidgetLiveDeskriptor {
 export interface WidgetLiveRamme {
   kilde: string
   revision: number
-  data: unknown
+  data?: unknown
+  /** Servergenerationen. Skifter ved genstart, saa revisionen kan starte forfra. */
+  epoch?: string
+  /** 'data' = ny revision. 'heartbeat' = forbindelsen lever, data uændrede. */
+  type?: 'data' | 'heartbeat'
 }
 
 /** Læs deskriptoren serveren lagde i dokumentet. Uden den er fladen ikke
@@ -68,6 +72,7 @@ export function streamWidgetLive(
     const dec = new TextDecoder()
     let buf = ''
     let sidsteRev = -1
+    let sidsteEpoch: string | undefined
     try {
       for (;;) {
         const { value, done } = await reader.read()
@@ -82,6 +87,15 @@ export function streamWidgetLive(
             try {
               const r = JSON.parse(linje.slice(5).trim()) as WidgetLiveRamme
               if (!r || typeof r !== 'object') continue
+              // Ny servergeneration: revisionen starter forfra, saa den
+              // gamle taelling maa ikke afvise friske rammer.
+              if (r.epoch && r.epoch !== sidsteEpoch) {
+                sidsteEpoch = r.epoch
+                sidsteRev = -1
+              }
+              // Heartbeat er ikke data — den skal videre til sandkassen (saa
+              // uret nulstilles) men aldrig gennem revisionsfilteret.
+              if (r.type === 'heartbeat') { onRamme(r); continue }
               if (typeof r.revision !== 'number' || r.revision <= sidsteRev) continue
               sidsteRev = r.revision
               onRamme(r)

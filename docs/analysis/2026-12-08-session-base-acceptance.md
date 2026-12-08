@@ -19,3 +19,9 @@ The regression also advances the source checkout after dispatch and verifies
 the assignment's SHA remains unchanged. Existing worktree tests verify the
 materialized agent checkout stays pinned. Explicit-base override and invalid
 base rejection tests remain in the suite. No live agent/model was started.
+
+Concurrent follow-up dbd4a21db independently fixes the same precedence bug. Its
+resolver regression is retained alongside the real-dispatch regression. The
+merge keeps explicit-base-or-session-HEAD resolution: a broken session HEAD
+must fail closed rather than silently fall through to a global branch. Both
+authors' histories are preserved.

@@ -403,3 +403,38 @@ def test_two_sessions_dispatch_from_own_head_despite_global_base(cw, monkeypatch
     row = cw.c_._conn().execute('SELECT base_commit FROM agent_assignments WHERE assignment_id=?',
                                 (out['assignment_id'],)).fetchone()
     assert row[0] == second
+
+
+def test_to_sessioner_faar_hver_sin_base_selv_naar_den_globale_noegle_er_sat(cw, monkeypatch, tmp_path):
+    """Acceptkriteriet: sessionens EGEN checkout vinder over den globale standard.
+
+    Den globale noegle peger paa `main`, mens session to staar paa sin egen gren
+    med en nyere commit. Stod noeglen foerst, ville begge sessioner faa `main` —
+    og saa kunne to samtidige sessioner ikke delegere fra hver sin gren. Det er
+    praecis den tilstand der gav fire afviste agenter 8/12-2026.
+    """
+    from core.runtime import secrets as sec
+    from core.services import agent_contract_service as svc
+
+    other = tmp_path / "ws" / "session-two"
+    sh("git", "worktree", "add", "-b", "session-two", str(other), cwd=cw.repo_)
+    (other / "b.txt").write_text("session two\n")
+    sh("git", "add", "b.txt", cwd=other)
+    sh("git", "commit", "-q", "-m", "session two", cwd=other)
+    sha_two = sh("git", "rev-parse", "HEAD", cwd=other).strip()
+    sha_one = cw.head()
+    assert sha_two != sha_one, "de to sessioner skal pege paa hver sin revision"
+
+    monkeypatch.setattr(
+        sec, "read_runtime_key",
+        lambda key, *a, **k: "main" if key == "agent_worktree_base_ref" else "")
+
+    # Negativ kontrol: den gamle raekkefoelge (global noegle foerst) resolver
+    # "main" i BEGGE repoer og giver dermed sha_one til session to ogsaa. Det er
+    # praecis den fejl rettelsen fjerner — uden denne linje ville testen ogsaa
+    # bestaa hvis noeglen tilfaeldigvis pegede paa den rigtige revision.
+    from core.services import agent_worktree_git as g
+    assert g.resolve_commit(str(other), "main") == sha_one
+
+    assert svc._resolve_worktree_base(cw.repo_) == sha_one
+    assert svc._resolve_worktree_base(str(other)) == sha_two

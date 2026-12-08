@@ -402,6 +402,100 @@ Preserve `tool_result_history_max_chars`, `tool_result_lifecycle.py`, prompt ass
 
 Do not prune merely to reduce token count. Model cold/warm prefix economics. Historical Jarvis comment in `tool_result_lifecycle.py`: removing 4,373 cached tool tokens was estimated to save ~$0.00002 per call but invalidate much of a 130k prefix (~$0.0131) at then-measured prices. Those prices are historical, not current. A prefix changing earlier can invalidate all later cache content. Prefer append-only updates, stable order, deferred additions where route supports them, and deliberate compaction epochs. Track missed-cache tokens separately. Never let a warmup mutate conversation state. Re-evaluate cold/warm gates per route with actual measured cost and p95 latency. Preserve user-approved content, identity, task history, open approval and unresolved effects through compaction.
 
+### DATA-004 — G2: the authoritative reference contract
+
+**Measured state, 2026-12-08 (read from source, not assumed).** Four result
+layers exist, each with its own identity and none with a shared contract:
+
+| Layer | Identity | Lifetime | Scope fields | Authorized at read |
+|---|---|---|---|---|
+| `tool_result_store.py` | `tool-result-<uuid4>` | file; `cleanup_old_results(7d)` | `owner_user_id`, `session_id` | yes, but **only when both owner and asker are set**; legacy rows without an owner pass through |
+| `tool_result_binding_store.py` | `(run_id, tool_use_id)` | process-local, `_MAX_RUNS = 128` | `run_id` only | **no** — `hent()` returns unconditionally |
+| `spild.py` | raw filesystem path | 7 days (`OPBEVARING_DAGE`) | session directory, else date directory | **no** — possession of the path is access |
+| `tool_result_format.py` | `[tool_result:<id>]` text | none (projection only) | none | n/a |
+
+No layer carries a `revision`. `digest` in `tool_result_store` proves the bytes
+are unchanged since write — it does not say which revision a reference points
+at, and a new write mints a new `result_id` with no link back to the old one.
+`get_tool_result(result_id, user_id=...)` has exactly one principal type, so it
+cannot express a difference between "the client may hydrate this" and "the
+model may read this".
+
+**The contract.** One reference form, the existing providers behind it. A
+reference is a value — not a path, not a token:
+
+```ts
+interface ResultRef {
+  ref: string;          // opaque, server-minted: "rr:<provider>:<id>"
+  provider: string;     // "tool_result" | "binding" | "spild" | future
+  revision: number;     // monotonic per logical id; never reused
+  digest: string;       // sha256 of the exact bytes at that revision
+  scope: ScopeRef;      // {workspaceId, ownerUserId, sessionId?, runId?, agentId?}
+  kind: string;         // "text" | "json" | "table" | "image" | "html" | ...
+  mediaType: string;
+  bytes: number;
+  createdAt: string;
+}
+```
+
+Each rule is bound to one requirement, so none can be dropped as decoration.
+
+**R1 — Persistence and versioning.** A reference resolves after process death,
+on replay and from another agent. `revision` increments on any write to the
+same logical id, and a reference to revision N keeps returning revision N's
+bytes — or an explicit `expired`/`revoked` placeholder. Never silently the
+newest data. `tool_result_store` gains `revision` and `supersedes`; existing
+rows read as `revision: 1, supersedes: null`. That is a legacy default, not a
+rewrite of history.
+
+**R2 — Scope.** One scope shape; the four providers adapt to it. `spild.py`
+must receive `session_id` at every call site — today its only caller is a
+module-global adapter without one, which is exactly why it groups by date.
+The binding store's `(run_id, tool_use_id)` becomes a scope filter inside the
+contract, not the whole identity.
+
+**R3 — Authorization at every read.** The resolver takes an explicit
+principal: `resolve(ref, principal)` where principal is
+`{kind: "model" | "client" | "audit" | "agent", id, scope}`. It checks two
+things: does the ref's scope contain the principal's scope, and does that
+principal kind hold read rights on that `kind` of data. **Model and client are
+different principals.** A client may hydrate a large dataset the model never
+sees; the model reading the same ref gets a bounded inspect projection or a
+denial. This is the concrete answer to "the model must not inherit the
+client's access" — the current single `user_id` argument cannot express it.
+
+**R4 — Applicability beyond visible chat.** The same `ResultRef` is what PTC
+returns, what workforce agents cite as evidence, what DIL binds through
+`dataRefs`, and what HTML hydrates through the existing parent-mediated bridge.
+No layer gets its own reference dialect. Visible chat is one consumer among
+six, and the contract is defined without assuming it.
+
+**R5 — Cache and reasoning continuity.** A reference is append-only metadata
+attached to an existing result. It never rewrites conversation history or
+tool-result text already in the prefix. `revision`/`supersedes` are new fields
+on new writes and a legacy default on old ones — no compaction epoch is forced
+and no cached prefix is invalidated.
+
+**Migration — extend, do not replace.** `tool_result_store` keeps `result_id`
+as its storage key and gains `ResultRef` as its projection. `binding_store`
+keeps its 128-run LRU as a fast path and delegates authorization to the
+resolver. `spild` returns a `ResultRef` alongside the path; the path stays
+internal and never enters the prompt or generated HTML. Every existing
+`{ref:...}` and `[tool_result:<id>]` syntax keeps resolving through an adapter,
+so legacy messages render unchanged.
+
+**Acceptance, written before implementation.** Eight minimum: survives a
+restart; a pinned revision survives a newer write to the same id; cross-scope
+read is denied; a principal kind without rights is denied even when the scope
+matches; the model is denied where the client is allowed; replay returns the
+historical revision; the same ref resolves from at least two non-chat surfaces;
+no existing conversation prefix is rewritten.
+
+**Open question, not decided here.** Every layer today drops its data at seven
+days, which contradicts "persistent" for replay. Whether G2 extends retention
+for referenced rows or pins them explicitly at reference time is Bjørn's call —
+the retention policy is not changed silently as a side effect of this contract.
+
 ## 8. Intelligent presentation: DIL + HTML + native + media
 
 ### UI-001 — One presentation ecosystem

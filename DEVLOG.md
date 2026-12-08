@@ -1,3 +1,7 @@
+## 2026-12-08 — Measured prompt composition baseline
+
+side-8f240f73c7 / side-4c82ed83a4: read-only stored assembly metadata gives 120,881 characters across 67 sections for the latest recorded chat assembly and 124,121 across 82 sections for the latest code assembly. Per-section totals plus two-newline separators reconcile exactly; no duplicate whole-section SHA within either snapshot. Added measured section sizes to the prompt-composition appendix. This is not a matched before/after experiment or evidence of behavior improvement; slim implementation and DSH request export remain open. No provider calls, live prompt changes or protected-memory edits.
+
 ## 2026-12-08 — Recovered nudges no longer imply persistent degeneration
 
 side-adc6aed110: measured 38 resolved follow-up hollow-promise rounds across 30 production runs (24 completed, 5 failed, 1 interrupted); four unforced final-round detections and one retained no-progress timeseries sample. Evidence/retention limits: docs/analysis/2026-12-08-model-trust-recovered-nudges.md. Extracted per-run trust evidence from visible_runs before narrowing the rule: follow-through clears only a pending nudge; exhausted/final/no-progress reasons and terminal failures remain. No loop, pacing, pin or production-state changes.

@@ -850,3 +850,44 @@ must never become an authorization mechanism.
    ranking claim. Measure Jarvis before/after before proposing any relocation.
 
 No prompt instructions or runtime switches are changed by this appendix.
+
+
+### Recorded Jarvis assembly measurements (2026-12-08 follow-up)
+
+Read-only SQLite measurements from `visible_prompt_turns.sections_json` on CT105;
+no provider requests or prompt rebuilding on the live service. Only labels,
+hashes, sizes and run metadata were exported, not section text. These are stored
+built assemblies, not exports of the final outbound provider request.
+
+| Mode / run | Recorded at (UTC) | Sections | Total characters | Sum of section characters | Separators |
+|---|---|---:|---:|---:|---:|
+| CHAT_MODE / `visible-97ac8289e9194f3fbe77da6c430c876f` | 2026-12-08T12:05:26.302063+00:00 | 67 | 120881 | 120749 | 132 |
+| CODE_MODE / `visible-df434fddeb3e48e2b995edfe0ec9087e` | 2026-12-08T18:11:21.067898+00:00 | 82 | 124121 | 123959 | 162 |
+
+The difference equals two newline characters between each pair of sections.
+No duplicate full-section SHA appears within either snapshot. This does not
+exclude duplicated instructions inside different sections, nor establish that a
+section is unused. Snapshots are from different sessions/times and are not an A/B
+comparison.
+
+Selected chat measurements:
+
+| Section | Characters |
+|---|---:|
+| `Du_er_i_CHAT_MODE_—_samtalen_er_rummet,_ikke_en_` | 32075 |
+| `CHAT_MODE_tools:_exactly_the_native_read-only_re` | 281 |
+| `Quick_Facts_(altid_gældende_—_tjek_her_FØR_du_le` | 17274 |
+| `Curated_memory_index` | 6272 |
+| `Mine_seneste_chronicle-entries_(kort_hukommelse)` | 900 |
+| `🧭_Self-signals_(background_telemetry_—_data_abou` | 406 |
+| `[AWARENESS]` | 1244 |
+| `[AGENT_SMITH]` | 155 |
+
+All section-level measurements are retained in the local evidence JSON. Mode is
+identified by the recorded mode-section label. These observations partially
+satisfy the size-measurement prerequisite for side-8f240f73c7 and provide a
+baseline for side-4c82ed83a4; they do not complete the latter's requirement for
+matched before/after builds. The slim switch, compressions and per-block rollback
+are not implemented here. Response length/round count effects, semantic
+instruction deduplication and the pinned DSH outbound-request export remain
+unmeasured. Protected identity and memory are unchanged.

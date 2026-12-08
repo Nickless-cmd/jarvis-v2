@@ -2,6 +2,10 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `core/services/cheap_provider_runtime.py`
+
+_(no top-level classes or functions)_
+
 ## `core/services/cheap_provider_runtime_adapters.py`
 
 | Kind | Name | Signature | Summary | Source |
@@ -792,14 +796,4 @@ _Composite tools — safe self-extension through composition only._
 | function | `_resolve_string` | `(s, context)` | Resolve {{...}} templates. | [src](../../../core/services/composite_tools.py#L247) |
 | function | `_lookup` | `(path, context)` | — | [src](../../../core/services/composite_tools.py#L267) |
 | function | `build_composite_tools_surface` | `()` | Mission Control-surface: hvilke sammensatte vaerktoejer findes, og bruges de? | [src](../../../core/services/composite_tools.py#L288) |
-
-## `core/services/computer_use_policy.py`
-_Computer-use-politik (§4.7) — per-bruger on/off for operator/computer-tools._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `is_computer_use_tool` | `(name)` | — | [src](../../../core/services/computer_use_policy.py#L25) |
-| function | `_load` | `()` | — | [src](../../../core/services/computer_use_policy.py#L30) |
-| function | `computer_use_enabled` | `(user_id)` | Default TIL — kun eksplicit fravalg slår fra. | [src](../../../core/services/computer_use_policy.py#L37) |
-| function | `set_computer_use` | `(user_id, enabled)` | — | [src](../../../core/services/computer_use_policy.py#L42) |
 

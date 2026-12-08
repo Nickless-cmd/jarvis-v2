@@ -710,7 +710,7 @@ function FladeNode({ spec }: { spec: NativeSpec }) {
   // «denne fladetype har ingen lokal state», og så rører vi hverken netværk
   // eller historik.
   const revisionsBinds = (() => {
-    if (spec.type === 'control' || spec.type === 'form') {
+    if (spec.type === 'control' || spec.type === 'form' || spec.type === 'scene') {
       const navne = spec.fields.filter((f) => 'bind' in f && f.bind).map((f) => String((f as { bind: string }).bind))
       return navne.length ? navne.sort().join(',') : null
     }
@@ -749,7 +749,15 @@ function FladeNode({ spec }: { spec: NativeSpec }) {
   // sig selv uden et modelkald — det er hele pointen i G5.
   const gemState = (naeste: Record<string, number | string | boolean>) => {
     if (!apiConfig || !revisionsBinds) return
-    gemSeneste.current = naeste
+    // GPT's review 8/12-2026: POST sendte kun de ÆNDREDE nøgler mens GET læste
+    // alle. En revision der kun bærer den flyttede slider er en halv flade ved
+    // hentning. Vi sender derfor et fuldt øjebliksbillede af alle bind.
+    const fuld: Record<string, number | string | boolean> = {}
+    for (const navn of revisionsBinds.split(',')) {
+      const v = naeste[navn] !== undefined ? naeste[navn] : kontrolVaerdier[navn]
+      if (typeof v === 'number' || typeof v === 'string' || typeof v === 'boolean') fuld[navn] = v
+    }
+    gemSeneste.current = Object.keys(fuld).length ? fuld : naeste
     if (gemTimer.current) clearTimeout(gemTimer.current)
     gemTimer.current = setTimeout(() => {
       void (async () => {

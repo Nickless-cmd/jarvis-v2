@@ -55,6 +55,18 @@ def _owner_id() -> str:
         uid = ""
     if uid:
         return uid
+    # GPT's review 8/12-2026: en fallback til platformens ejer må IKKE gøre en
+    # uautentificeret request til ejer. Vi skelner derfor: findes der en
+    # workspace-kontekst, ER der en request — så skal brugeren også være sat,
+    # og en tom bruger betyder fejlet auth, ikke «lokal enkeltbruger».
+    try:
+        from core.identity.workspace_context import current_workspace_name
+
+        kontekst_ws = str(current_workspace_name() or "").strip()
+    except Exception:  # ingen request-kontekst: der er ingen at afvise imod
+        kontekst_ws = ""
+    if kontekst_ws:
+        return ""
     try:
         from core.identity.owner_resolver import owner_user_id
 
@@ -82,6 +94,10 @@ class RevisionGem(BaseModel):
     #: afvise en revision der lander på en ANDEN flade end den klienten troede
     #: — fx hvis bind-sættet er ændret mellem render og gem.
     flade_id: str = Field(default="", max_length=80)
+    #: Klientens kendskab til det nyeste grundlag. Sendes den, og serveren har
+    #: en anden nyeste revision, afvises gemmet med 409 frem for at overskrive
+    #: en samtidig ændring i tavshed.
+    expected_base_revision: int | None = Field(default=None, ge=0)
 
 
 class RevisionSvar(BaseModel):
@@ -159,7 +175,13 @@ async def gem_flade_revision(krop: RevisionGem) -> RevisionSvar:
             session_id=krop.session_id,
             besked_id=krop.besked_id,
             instans=krop.instans,
+            expected_base_revision=krop.expected_base_revision,
         )
+    except fr.RevisionKonflikt as exc:
+        raise HTTPException(
+            status_code=409,
+            detail={"kode": "revision_konflikt", "aarsag": str(exc)},
+        ) from exc
     except fr.RevisionFejl as exc:
         # En ugyldig revision er klientens fejl, ikke en serverfejl — og
         # årsagen skal med, ellers kan den ikke rettes.

@@ -59,6 +59,15 @@ class RevisionFejl(ValueError):
     """Ugyldig revision — afvises før den når disken."""
 
 
+class RevisionKonflikt(RevisionFejl):
+    """Klientens forventede grundlag er ikke længere det nyeste.
+
+    En samtidig skrivning eller en forældet fane skal ikke overskrive den
+    nyeste revision i tavshed — konflikten skal tilbage til brugeren, som så
+    vælger eksplicit (rollback eller overskriv).
+    """
+
+
 @dataclass(frozen=True)
 class FladeRevision:
     """Én nummereret tilstand af en flade, med sin oprindelse."""
@@ -142,11 +151,15 @@ def flade_identitet(
             "ikke entydigt identificeret, og to flader med samme struktur ville "
             "dele historik"
         )
-    navne = list(binds.keys()) if isinstance(binds, Mapping) else list(binds)
-    rene = sorted({str(b).strip() for b in navne if str(b).strip()})
-    raa = (
-        f"{str(typ).strip()}|{'|'.join(rene)}|{sid}|{bid}|{str(instans or '0').strip()}"
-    ).encode("utf-8")
+    # Bind-navnene indgår BEVIDST IKKE i identiteten (målt 8/12-2026, GPT's
+    # review): klienten sender alle binds ved læsning, men kun de ændrede ved
+    # skrivning. Hashede vi dem, fik samme flade to identiteter — og en
+    # revision kunne lande på en anden flade end den der blev læst. Navnene
+    # valideres stadig i `_valider_state`; de beskriver strukturen, ikke
+    # identiteten.
+    raa = f"{str(typ).strip()}|{sid}|{bid}|{str(instans or '0').strip()}".encode(
+        "utf-8"
+    )
     return "flade:" + hashlib.sha256(raa).hexdigest()[:24]
 
 
@@ -208,6 +221,7 @@ def gem_revision(
     session_id: str,
     besked_id: str,
     instans: str = "0",
+    expected_base_revision: int | None = None,
 ) -> FladeRevision:
     """Gem en ny revision af fladens state. Returnerer den gemte revision.
 
@@ -245,6 +259,13 @@ def gem_revision(
             (int(r.get("revision") or 0) for r in revisioner if isinstance(r, dict)),
             default=0,
         )
+        # Konflikten opdages inde i låsen, hvor `seneste` er sandheden — ikke
+        # udenfor, hvor en anden skriver kan være kommet imellem.
+        if expected_base_revision is not None and int(expected_base_revision) != seneste:
+            raise RevisionKonflikt(
+                f"revision {int(expected_base_revision)} er ikke det nyeste "
+                f"grundlag: nyeste er {seneste}"
+            )
         ny = FladeRevision(
             flade_id=flade_id,
             typ=str(typ),

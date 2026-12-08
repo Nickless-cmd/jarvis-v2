@@ -444,6 +444,28 @@ _Fastlaast bro-dispatch til EN bestemt klient (agent-contract-v1 E, spec 8)._
 | function | `dispatch_pinned` | `(*, user_id, client_id, tool, args, timeout_s, extra=…, allow_cross_process=…)` | Send ``tool`` til netop ``client_id``. Aldrig failover til en anden klient. Rejser ikke. | [src](../../../core/services/agent_bridge_dispatch.py#L55) |
 | function | `_forward` | `(*, user_id, client_id, tool, args, timeout_s, extra)` | Til den proces presence siger holder KLIENTEN. Ingen presence -> klienten er ikke forbundet. | [src](../../../core/services/agent_bridge_dispatch.py#L97) |
 
+## `core/services/agent_budget.py`
+_Authoritative token budgets for delegated agents._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| class | `BudgetState` | `` | The authority state of a parent token pool. | [src](../../../core/services/agent_budget.py#L21) |
+| class | `BudgetSnapshot` | `` | Measured budget components; ``None`` means unknown/not finite, never zero. | [src](../../../core/services/agent_budget.py#L31) |
+| method | `BudgetSnapshot.as_dict` | `(self)` | — | [src](../../../core/services/agent_budget.py#L43) |
+| function | `ensure_schema` | `(conn)` | Add agent-token fields to the existing execution-budget schema. | [src](../../../core/services/agent_budget.py#L52) |
+| function | `_authorized_by` | `(value)` | — | [src](../../../core/services/agent_budget.py#L102) |
+| function | `authorize_run_budget` | `(run_id, *, allocated_tokens=…, unlimited=…, authorized_by)` | Persist explicit owner/runtime authority for a root run token pool. | [src](../../../core/services/agent_budget.py#L107) |
+| function | `_reservation_totals` | `(conn, parent_agent_id, parent_run_id, *, agent_exists)` | — | [src](../../../core/services/agent_budget.py#L167) |
+| function | `_snapshot_in_tx` | `(conn, parent_agent_id, parent_run_id)` | — | [src](../../../core/services/agent_budget.py#L186) |
+| function | `budget_snapshot` | `(parent_agent_id, parent_run_id)` | — | [src](../../../core/services/agent_budget.py#L263) |
+| function | `reserve` | `(*, parent_agent_id, parent_run_id, reservation_id, requested_tokens, decision=…)` | Atomically reserve up to the currently available authoritative tokens. | [src](../../../core/services/agent_budget.py#L270) |
+| function | `release` | `(reservation_id)` | Release an active reservation after dispatch was refused. | [src](../../../core/services/agent_budget.py#L374) |
+| function | `bind_in_tx` | `(conn, reservation_id, assignment_id)` | Bind during assignment admission using the caller's transaction. | [src](../../../core/services/agent_budget.py#L393) |
+| function | `bind` | `(reservation_id, assignment_id)` | Adopt a replayed/pre-upgrade assignment into its reservation. | [src](../../../core/services/agent_budget.py#L413) |
+| function | `reconcile_agent_consumption` | `(agent_id)` | Refresh a settled reservation when usage arrives after cancellation. | [src](../../../core/services/agent_budget.py#L437) |
+| function | `settle_assignment_in_tx` | `(conn, assignment_id, agent_id)` | Settle an assignment reservation on the caller's open transaction. | [src](../../../core/services/agent_budget.py#L465) |
+| function | `release_assignment_in_tx` | `(conn, assignment_id)` | Release only after the caller proved the bound assignment never started. | [src](../../../core/services/agent_budget.py#L520) |
+
 ## `core/services/agent_cli_agy.py`
 _Antigravity CLI (``agy``) som tredje CLI-rute for ``Task`` — kommando og output._
 
@@ -631,17 +653,17 @@ _Raad og review-kaede paa agentmotoren (agent-contract-v1 F5, spec 5.1 / 7.1 / 1
 | function | `_validate` | `(members)` | — | [src](../../../core/services/agent_council.py#L43) |
 | function | `_room_for` | `(owner, parent, n)` | — | [src](../../../core/services/agent_council.py#L58) |
 | function | `convene` | `(*, owner_user_id, origin_session_id, topic, facts, members, parent_run_id=…, parent_agent_id=…, budget_tokens=…, idempotency_key=…, synthesis_role=…, derived_plans=…)` | Indkald et raad. Accepteres helt eller slet ikke; svaret er ids, ikke et resultat. | [src](../../../core/services/agent_council.py#L68) |
-| function | `_abandon` | `(owner, session, cid, started, frm)` | Intet halvt raad: afbryd de medlemmer der allerede er startet og luk raadet. | [src](../../../core/services/agent_council.py#L139) |
-| function | `_interrupt_orphan_members` | `(owner, session, cid)` | Afbryd medlemmer der blev sendt afsted for et raad der aldrig blev samlet. | [src](../../../core/services/agent_council.py#L161) |
-| function | `_view` | `(c, *, replayed=…)` | — | [src](../../../core/services/agent_council.py#L184) |
-| function | `_outcomes` | `(owner, members)` | — | [src](../../../core/services/agent_council.py#L192) |
-| function | `synthesis_goal` | `(topic, outcomes)` | Syntesens opgave, delt i ``(instruktion, datagrundlag)``. | [src](../../../core/services/agent_council.py#L211) |
-| function | `_dispatch_synthesis` | `(c, outcomes)` | Syntesen gaar gennem ``derive()``, saa den faar sit EGET gemte mandat. | [src](../../../core/services/agent_council.py#L253) |
-| function | `advance` | `()` | Supervisor-taek: opret syntesen for raad hvis medlemmer alle er terminale, og luk raad hvis syntese er faerdig. | [src](../../../core/services/agent_council.py#L291) |
-| function | `_wake_parent_on_stalled` | `(c)` | Vaek parenten naar et raad er markeret ``stalled`` — praecis én gang. | [src](../../../core/services/agent_council.py#L361) |
-| function | `_wake_parent_on` | `(c, synthesis_assignment_id)` | Parenten vaekkes naar SYNTESEN er terminal (ikke ved hvert medlem). | [src](../../../core/services/agent_council.py#L383) |
-| function | `_read` | `(owner, assignment_id, name, limit)` | — | [src](../../../core/services/agent_council.py#L410) |
-| function | `dispatch_review` | `(*, owner_user_id, origin_session_id, builder_assignment_id, requirements, parent_run_id=…, budget_tokens=…, idempotency_key=…)` | Start en uafhaengig reviewer af en builders FAERDIGE arbejde. | [src](../../../core/services/agent_council.py#L419) |
+| function | `_abandon` | `(owner, session, cid, started, frm)` | Intet halvt raad: afbryd de medlemmer der allerede er startet og luk raadet. | [src](../../../core/services/agent_council.py#L143) |
+| function | `_interrupt_orphan_members` | `(owner, session, cid)` | Afbryd medlemmer der blev sendt afsted for et raad der aldrig blev samlet. | [src](../../../core/services/agent_council.py#L165) |
+| function | `_view` | `(c, *, replayed=…)` | — | [src](../../../core/services/agent_council.py#L188) |
+| function | `_outcomes` | `(owner, members)` | — | [src](../../../core/services/agent_council.py#L196) |
+| function | `synthesis_goal` | `(topic, outcomes)` | Syntesens opgave, delt i ``(instruktion, datagrundlag)``. | [src](../../../core/services/agent_council.py#L215) |
+| function | `_dispatch_synthesis` | `(c, outcomes)` | Syntesen gaar gennem ``derive()``, saa den faar sit EGET gemte mandat. | [src](../../../core/services/agent_council.py#L257) |
+| function | `advance` | `()` | Supervisor-taek: opret syntesen for raad hvis medlemmer alle er terminale, og luk raad hvis syntese er faerdig. | [src](../../../core/services/agent_council.py#L313) |
+| function | `_wake_parent_on_stalled` | `(c)` | Vaek parenten naar et raad er markeret ``stalled`` — praecis én gang. | [src](../../../core/services/agent_council.py#L383) |
+| function | `_wake_parent_on` | `(c, synthesis_assignment_id)` | Parenten vaekkes naar SYNTESEN er terminal (ikke ved hvert medlem). | [src](../../../core/services/agent_council.py#L405) |
+| function | `_read` | `(owner, assignment_id, name, limit)` | — | [src](../../../core/services/agent_council.py#L432) |
+| function | `dispatch_review` | `(*, owner_user_id, origin_session_id, builder_assignment_id, requirements, parent_run_id=…, budget_tokens=…, idempotency_key=…)` | Start en uafhaengig reviewer af en builders FAERDIGE arbejde. | [src](../../../core/services/agent_council.py#L441) |
 
 ## `core/services/agent_delivery_continuation.py`
 _Leverance-dommens udfald: afvis, fortsæt eller anmod om integration._
@@ -762,19 +784,4 @@ _En besked til et barn maa ikke fryse foraelderens tur — Fase 6._
 | function | `_koer_med_taalmodighed` | `(agent_id, udfoer, taalmodighed_s, efterbehandling=…)` | Kør barnet i en tråd med forælderens kontekst; svar eller kvittér. | [src](../../../core/services/agent_message_receipt.py#L203) |
 | function | `kvittering` | `(agent_id, *, taalmodighed_s=…)` | Hvad der er ACCEPTERET — ikke hvad der blev svaret. | [src](../../../core/services/agent_message_receipt.py#L278) |
 | function | `spawn_med_kvittering` | `(*, taalmodighed_s=…, efterbehandling=…, **spawn_kwargs)` | Spawn en agent, vent kort, returner enten resultat eller kvittering. | [src](../../../core/services/agent_message_receipt.py#L297) |
-
-## `core/services/agent_model_fitness.py`
-_Er denne model egnet til agent-arbejde? Svaret bygger på MÅLINGER._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_registret` | `()` | — | [src](../../../core/services/agent_model_fitness.py#L42) |
-| function | `dom` | `(provider, model, *, poster=…)` | 'egnet' | 'uegnet' | 'ukendt'. Kaster aldrig. | [src](../../../core/services/agent_model_fitness.py#L50) |
-| function | `_dom` | `(provider, model, poster)` | — | [src](../../../core/services/agent_model_fitness.py#L64) |
-| function | `er_blokeret` | `(provider, model, *, rolle=…)` | True kun når vi har MÅLT at modellen ikke duer til værktøjs-arbejde. | [src](../../../core/services/agent_model_fitness.py#L83) |
-| function | `bedste_egnede` | `(*, undtagen=…)` | Den højest scorende målte model der bestod `follows`. ('','') hvis ingen. | [src](../../../core/services/agent_model_fitness.py#L90) |
-| function | `egnede_modeller` | `(*, undtagen=…, maks=…, kraever_vaerktoejer=…)` | Målte, egnede modeller — bedste først. Til rotation. | [src](../../../core/services/agent_model_fitness.py#L114) |
-| function | `_levering_taelling` | `(provider, model, rolle)` | (gennemført, leveringsfejl) for kørsler der FAKTISK fik wt_write_file. | [src](../../../core/services/agent_model_fitness.py#L193) |
-| function | `leveringsfejlrate` | `(provider, model, *, rolle)` | Andel leveringsfejl, eller None ved for tynd/umålt stikprøve. Kaster aldrig. | [src](../../../core/services/agent_model_fitness.py#L213) |
-| function | `skal_nedflyttes` | `(provider, model, *, rolle)` | True når ruten har MÅLT høj leveringsfejl på en SKRIVEROLLE. | [src](../../../core/services/agent_model_fitness.py#L224) |
 

@@ -2,6 +2,22 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `core/services/central_test_contract.py`
+_core/services/central_test_contract.py_
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `validate` | `(contract)` | Strukturel + semantisk kompatibilitet. → (ok, manglende/ugyldige felter). | [src](../../../core/services/central_test_contract.py#L265) |
+| function | `policy_of` | `(contract)` | Den pinnede beslutningsregel. None hvis politikken ikke findes. | [src](../../../core/services/central_test_contract.py#L378) |
+| function | `evidence_of` | `(contract)` | Hvad dommen tæller: (enhed, vindue, aggregering). None hvis spec'en er ugyldig. | [src](../../../core/services/central_test_contract.py#L392) |
+| function | `claim_of` | `(contract)` | Hvad kontrakttypen må påstå — ikke hvad navnet antyder. | [src](../../../core/services/central_test_contract.py#L419) |
+| function | `evidence_signature` | `(contract)` | Kort, stabil signatur af evidens-spec'en — bæres i `ground_ref`. | [src](../../../core/services/central_test_contract.py#L430) |
+| function | `supersedes_of` | `(provenance)` | Hvilke tidligere hypoteser denne undersøgelse ERSTATTER — i rækkefølge. | [src](../../../core/services/central_test_contract.py#L443) |
+| function | `relation_of` | `(contract)` | Retningen kontrakten hævder — 'less_than' eller 'greater_than'. Tom ved fejl. | [src](../../../core/services/central_test_contract.py#L466) |
+| function | `subject_of` | `(contract)` | (subject, comparator) — de to størrelser der sammenlignes. | [src](../../../core/services/central_test_contract.py#L471) |
+| function | `evaluator_of` | `(contract)` | — | [src](../../../core/services/central_test_contract.py#L476) |
+| function | `describe` | `(contract)` | Kort menneskelæsbar form til logs og surfaces. | [src](../../../core/services/central_test_contract.py#L480) |
+
 ## `core/services/central_timeseries.py`
 _core/services/central_timeseries.py_
 
@@ -593,8 +609,4 @@ _Cheap lane: skeln «modellen tænkte budgettet op» fra «modellen er død»._
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
 | function | `reasoning_exhausted` | `(data)` | Tomt svar fordi modellen tænkte budgettet op — ikke fordi den er død. | [src](../../../core/services/cheap_provider_reasoning_budget.py#L19) |
-
-## `core/services/cheap_provider_runtime.py`
-
-_(no top-level classes or functions)_
 

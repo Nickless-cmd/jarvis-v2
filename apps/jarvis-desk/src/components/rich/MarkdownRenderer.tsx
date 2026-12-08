@@ -81,7 +81,14 @@ const REHYPE_PLUGINS = [
  *  kræver et navn med stort begyndelsesbogstav. Lå hooken i en anonym
  *  `pre`-funktion, fejlede lint med 1 error (målt 30/10-2026), og CI kører lint.
  */
-function Pre({ children }: { children?: React.ReactNode }) {
+function Pre({ children, node }: {
+  children?: React.ReactNode
+  //: react-markdown giver kildenoden med. Dens startlinje er den eneste
+  //: STABILE, host-genererede forskel mellem to flader i samme markdown-blok:
+  //: `blokId` er fælles for dem alle, så uden linjen ville to identiske flader
+  //: i én blok dele identitet (GPT's review 8/12-2026).
+  node?: { position?: { start?: { line?: number } } }
+}) {
   // Hooken ligger FØR enhver betinget return. Lå den efter, ville antallet
   // af hooks skifte mellem renders og React ville rive hele beskeden ned —
   // den fejl der ser ud som om indholdet «forsvandt».
@@ -158,7 +165,7 @@ function Pre({ children }: { children?: React.ReactNode }) {
         code={code}
         hostMessageIsStreaming={streaming}
         fallbackNode={fallbackNode}
-        fladeInstans={blokId ?? ''}
+        fladeInstans={`${blokId ?? ''}#L${node?.position?.start?.line ?? 0}`}
       />
     )
   }

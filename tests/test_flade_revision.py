@@ -199,3 +199,62 @@ def test_korrupt_fil_naegtes_overskrevet(iso):
 def test_bool_og_float_bevares_som_skalarer(iso):
     r = _gem({"til": True, "vaegt": 1.5, "navn": "x"})
     assert r.state == {"til": True, "vaegt": 1.5, "navn": "x"}
+
+
+# ── GPT's review 8/12-2026: de to kontrakter der gjorde identiteten utæt ──
+
+
+def test_identiteten_afhaenger_ikke_af_hvilke_binds_der_sendes(iso):
+    """Samme flade skal have samme identitet uanset bind-saettet.
+
+    Maalt 8/12-2026: GET sendte alle binds, POST kun de aendrede. Hashede
+    identiteten bind-navnene, fik samme flade to identiteter — og en revision
+    kunne lande paa en anden flade end den der blev laest.
+    """
+    a = fr.flade_identitet(
+        "control", ["antal", "navn"], session_id="s1", besked_id="m1", instans="x"
+    )
+    b = fr.flade_identitet(
+        "control", ["antal"], session_id="s1", besked_id="m1", instans="x"
+    )
+    assert a == b, "bind-saettet maa ikke aendre identiteten"
+
+
+def test_to_flader_i_samme_blok_med_identisk_struktur_deler_ikke_historik(iso):
+    """Samme session, samme besked, samme binds — men forskellig plads."""
+    a = fr.flade_identitet(
+        "control", ["antal"], session_id="s1", besked_id="m1", instans="blok#L10"
+    )
+    b = fr.flade_identitet(
+        "control", ["antal"], session_id="s1", besked_id="m1", instans="blok#L25"
+    )
+    assert a != b, "to flader i samme blok maa ikke dele identitet"
+    fr.gem_revision(
+        "control", {"antal": 3}, owner="bjorn", workspace="bjorn", mandate="desk",
+        session_id="s1", besked_id="m1", instans="blok#L10",
+    )
+    assert fr.hent_seneste(b, owner="bjorn", workspace="bjorn") is None
+    assert fr.hent_seneste(a, owner="bjorn", workspace="bjorn") is not None
+
+
+def test_foraeldet_grundlag_afvises_som_konflikt(iso):
+    """En klient der tror revision 0 er nyeste, maa ikke overskrive revision 1."""
+    fr.gem_revision(
+        "control", {"antal": 1}, owner="bjorn", workspace="bjorn", mandate="desk",
+        session_id="s1", besked_id="m1",
+    )
+    fr.gem_revision(
+        "control", {"antal": 2}, owner="bjorn", workspace="bjorn", mandate="desk",
+        session_id="s1", besked_id="m1", expected_base_revision=1,
+    )
+    with pytest.raises(fr.RevisionKonflikt):
+        fr.gem_revision(
+            "control", {"antal": 99}, owner="bjorn", workspace="bjorn", mandate="desk",
+            session_id="s1", besked_id="m1", expected_base_revision=1,
+        )
+    seneste = fr.hent_seneste(
+        fr.flade_identitet("control", ["antal"], session_id="s1", besked_id="m1"),
+        owner="bjorn", workspace="bjorn",
+    )
+    assert seneste is not None and seneste.revision == 2
+    assert seneste.state["antal"] == 2, "konflikten maa ikke have skrevet 99"

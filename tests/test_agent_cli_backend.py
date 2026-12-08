@@ -2,6 +2,8 @@ from __future__ import annotations
 
 import json
 
+import pytest
+
 
 def test_cli_aliases_are_explicit_and_not_fuzzy():
     from core.services.agent_cli_backend import parse_preference
@@ -1013,3 +1015,49 @@ def test_tool_use_uden_matchende_resultat_bliver_ikke_ok_i_db(monkeypatch, tmp_p
     assert rows.get("toolu_uparret") == "unknown", rows
     assert rows.get("toolu_uparret") != "ok"
     assert rows.get("toolu_besvaret") == "ok", rows
+
+
+@pytest.mark.parametrize("provider,stdout", [
+    ("claude-cli", '\n'.join([
+        '{"type":"system","subtype":"init","session_id":"native-session"}',
+        '{"type":"assistant","message":{"content":[{"type":"text","text":"partial"}]}}',
+    ])),
+    ("claude-cli", '{"type":"result","is_error":true,"result":"turn failed"}'),
+    ("agy-cli", '{"event":"init","conversation_id":"native-session"}'),
+    ("agy-cli", '{"event":"result","result":{"status":"ERROR","error":"turn failed"}}'),
+])
+def test_failed_cli_parser_preserves_recovery_checkpoint(monkeypatch, tmp_path, provider, stdout):
+    """Exit-zero rejected output must retain the same recovery evidence as Codex."""
+    import core.services.agent_cli_backend as b
+    import core.services.cli_stream as stream
+
+    class FinishedProc:
+        returncode = 0
+        pid = 12345
+
+    monkeypatch.setattr(b, "resolve_executable", lambda p: "/bin/true")
+    monkeypatch.setattr(b, "admission_reason", lambda p: "")
+    monkeypatch.setattr(b, "_assignment", lambda aid: {"assignment_id": "asg-recovery"})
+    monkeypatch.setattr(b, "_working_root", lambda agent, asg: (str(tmp_path), False))
+    monkeypatch.setattr(b, "_claude_spawn_env", lambda p: {})
+    monkeypatch.setattr(b.subprocess, "Popen", lambda *a, **k: FinishedProc())
+    monkeypatch.setattr(stream, "stream_process", lambda *a, **k: {
+        "stdout": stdout, "stderr": "", "session_id": "native-session",
+        "cancelled": False, "timed_out": False, "still_running": False,
+    })
+    checkpoints = []
+    monkeypatch.setattr(b, "_skriv_abort_checkpoint", lambda **kw: checkpoints.append(kw))
+    with pytest.raises(b.CliBackendError):
+        b.run_task_cli(
+            agent={"agent_id": "agent-x", "provider": provider, "model": "default",
+                   "tool_policy": "read-only-runtime"},
+            prompt="inspect the original requirement", run_id="run-recovery",
+        )
+    assert len(checkpoints) == 1
+    saved = checkpoints[0]
+    assert saved["grund"] == "terminal_failure"
+    assert saved["session_id"] == "native-session"
+    assert saved["assignment_id"] == "asg-recovery"
+    assert saved["run_id"] == "run-recovery"
+    assert saved["stdout"] == stdout
+    assert "inspect the original requirement" in saved["mandate"]

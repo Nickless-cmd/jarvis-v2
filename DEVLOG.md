@@ -1,3 +1,9 @@
+## 2026-12-08 — Preserve CLI recovery on rejected Claude/AGY output
+
+side-948e90d9c0: Claude and AGY parser failures now save the existing abort checkpoint before propagating the rejection, matching the Codex terminal-failure path. Previously an exit-zero process with missing/failed terminal output was rejected without saving this recovery checkpoint. Original mandate, assignment, native session and captured stdout are passed to the existing checkpoint writer; no acceptance or routing policy changes.
+
+Validation: four synthetic regressions (missing terminal and explicit failure for each backend) failed before the fix. 275 focused CLI tests pass; two installed-binary probes skipped. No live CLI calls or deployment; the broader workforce task remains partial.
+
 ## 2026-12-08 — Measured prompt composition baseline
 
 side-8f240f73c7 / side-4c82ed83a4: read-only stored assembly metadata gives 120,881 characters across 67 sections for the latest recorded chat assembly and 124,121 across 82 sections for the latest code assembly. Per-section totals plus two-newline separators reconcile exactly; no duplicate whole-section SHA within either snapshot. Added measured section sizes to the prompt-composition appendix. This is not a matched before/after experiment or evidence of behavior improvement; slim implementation and DSH request export remain open. No provider calls, live prompt changes or protected-memory edits.

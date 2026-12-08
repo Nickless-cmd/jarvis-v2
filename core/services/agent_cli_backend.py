@@ -1429,7 +1429,11 @@ def run_task_cli(*, agent: dict[str, Any], prompt: str, run_id: str,
         # udgangspunktet her; grenene nedenfor må gerne bekræfte den.
         session_id = str(strøm.get("session_id") or "")
         if provider == "claude-cli":
-            parsed = _claude_parse(stdout)
+            try:
+                parsed = _claude_parse(stdout)
+            except CliBackendError:
+                _abort("terminal_failure")
+                raise
             text = parsed["text"]
             input_tokens = parsed["input_tokens"]
             output_tokens = parsed["output_tokens"]
@@ -1447,6 +1451,7 @@ def run_task_cli(*, agent: dict[str, Any], prompt: str, run_id: str,
             try:
                 parsed = parse_stream(stdout, conversation_hint=run_id)
             except AgyOutputError as exc:
+                _abort("terminal_failure")
                 # CLI'ens egen forklaring (fx en afvist tilladelse) står paa stderr, ikke i strømmen.
                 detail = (stderr or "").strip()[-300:]
                 raise CliBackendError(f"agy-cli: {exc}" + (f" — {detail}" if detail else "")) from exc

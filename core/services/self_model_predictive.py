@@ -205,9 +205,23 @@ def _maybe_record_from_model(model: dict[str, Any]) -> None:
     )
 
 
-def predictive_self_model_section() -> str:
+def _compact_adherence(adherence: dict[str, Any]) -> str:
+    """One measured signal with coverage; never borrow the tick-quality trend."""
+    total = int(adherence.get("total") or 0)
+    if not total:
+        return ""
+    reviewed = int(adherence.get("reviewed") or 0)
+    rate = adherence.get("adherence_rate")
+    if not reviewed or rate is None:
+        return f"Decision adherence: ukendt (ingen reviewede målinger; {total} beslutninger)."
+    return f"Decision adherence: {rate} (reviewet {reviewed}/{total})."
+
+
+def predictive_self_model_section(*, compact: bool = False) -> str:
     """Render predictive self-model as a prompt awareness section."""
     m = build_predictive_self_model(days=14)
+    if compact:
+        return _compact_adherence(m.get("adherence") or {})
     lines: list[str] = ["Who you *empirically* are (last 14 days):"]
 
     tq = m.get("tick_quality") or {}

@@ -1,3 +1,9 @@
+## 2026-12-08 — Chat self-signals retain one measured adherence signal
+
+side-4c82ed83a4 partial: extracted self-signal assembly from the large prompt orchestrator before changing it. Chat with prompt_chat/slim ON and self_signals OFF renders one adherence line with reviewed/total coverage. Unknown/unreviewed values remain unknown; tick-quality trend is not misrepresented as adherence trend. The full empirical model and evaluation/alarm producers still execute. Other modes and either legacy override preserve the old rendered block.
+
+Validation: 34 focused tests pass, including actual Chat/Code assembly, master/block rollback and producer-call checks. Stored section SHA03c31113175a7c984ae881b6a27d1af993271790e0d3885c33fbd213174a3b73 replay:406→59 characters (-347,85.47%), preserving83.5% and120/143 coverage. No measured claim about answer length or rounds. Meta-learning audit found zero active rows in CT105 and no structured behavior-vs-model-error discriminator; that part is not implemented. QUICK_FACTS, senses/Environment and full matched/live acceptance remain open. Local implementation, not yet deployed.
+
 ## 2026-12-08 — Chat-only slim switches and curated-index folding
 
 side-4c82ed83a4: extracted the existing curated-index renderer before editing the large prompt assembler. Chat now folds exact dated archive-series entries into one discoverable line; unique/annotated topics and stored memory remain unchanged. Live central switches: prompt_chat/slim defaults ON; prompt_chat/curated_index defaults OFF (ON restores legacy). The same master plus agent_smith, central_hypotheses, room_entities and chronicle block switches gates those four representations only in Chat. Producers remain callable. Code, heartbeat, agent and unknown modes retain legacy behavior. The stable warmer and live assembly still share the same index builder.

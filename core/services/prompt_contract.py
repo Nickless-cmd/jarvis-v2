@@ -3192,49 +3192,12 @@ def _build_visible_chat_prompt_assembly_impl(
             derived_inputs.append("flade-paamindelse (feedback)")
     except Exception:
         pass
-    # ── ZONE B: BACKGROUND STATE. Self-model telemetry (audit #3, 2026-07-22 —
-    # moved here from the head of the tail). Was three separate parts (predictive
-    # 14d + self-evaluation 7d + development sense) that repeated tick-quality AND
-    # decision-adherence twice and led with doom-framing ("📉 degrading"). Bjørn:
-    # good data, but Jarvis *lives* in it. Now ONE compact block AFTER his inner
-    # voice — he meets himself first, then his metrics as background. tick-quality
-    # stated ONCE (richer 14d view), growth pulse folded in, framed "data about you,
-    # not who you are". self_evaluation_section() still CALLED for its side effects
-    # (tick_quality.alarm + reasoning capture — only caller) but duplicate text dropped.
-    try:
-        _self_lines: list[str] = []
-        try:
-            from core.services.self_model_predictive import predictive_self_model_section
-            _emp = predictive_self_model_section()
-            if _emp:
-                # Overlap removal (audit #3, 2026-07-22): crisis is already stated
-                # by [SELF-MONITOR] (7d, more recent/actionable). Drop the 30-day
-                # crisis line here so the same phenomenon isn't reported twice.
-                _emp = "\n".join(
-                    ln for ln in _emp.splitlines()
-                    if "Crises last 30 days" not in ln
-                )
-                if _emp.strip():
-                    _self_lines.append(_emp)
-        except Exception:
-            pass
-        # Growth pulse (development_sense) intentionally NOT shown here (audit #3,
-        # 2026-07-22): the same declining-growth signal is already carried by his
-        # felt self-narrative ("vækst-kompas peger mod visnen") in the felt-state
-        # block. One expression of it, his own — not a duplicated decline metric.
-        try:
-            from core.services.agent_self_evaluation import self_evaluation_section
-            self_evaluation_section()  # side-effects only; duplicate text dropped
-        except Exception:
-            pass
-        if _self_lines:
-            _dyn_tail.append(
-                "🧭 Self-signals (background telemetry — data about you, not who "
-                "you are; note it, don't dwell on it):\n" + "\n".join(_self_lines)
-            )
-            derived_inputs.append("self-model merged (empirical + growth, background)")
-    except Exception:
-        pass
+    # Self-signals are assembled separately; both producers remain live.
+    from core.services.prompt_self_signals import build_self_signals
+    _self_signals = build_self_signals(mode=_slim_mode)
+    if _self_signals:
+        _dyn_tail.append(_self_signals)
+        derived_inputs.append("self-model merged (empirical + growth, background)")
     # Hele awareness-laget (reasoning/verifikation/kalibrering m.m.) — flyttet hertil
     # fra system-prompten (lever #4) så det ikke cap'er cachen før historikken.
     if _awareness_buffer:

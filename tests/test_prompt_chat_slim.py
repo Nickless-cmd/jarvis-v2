@@ -57,6 +57,14 @@ def test_real_visible_builder_gates_and_restores_producer_output(isolated_runtim
     from core.services import prompt_observer, central_prompt_composer
     from core.tools.tool_scoping import tool_scope
 
+    from core.services import self_model_predictive as predictive
+    from core.services import agent_self_evaluation as evaluation
+    evaluation_calls = []
+    monkeypatch.setattr(predictive, 'build_predictive_self_model', lambda **kwargs: {
+        'adherence': {'total': 18, 'reviewed': 4, 'unreviewed': 14, 'adherence_rate': '83%'},
+        'tick_quality': {'avg': 52, 'samples': 40, 'trend': 'degrading', 'last_5_avg': 20},
+    })
+    monkeypatch.setattr(evaluation, 'self_evaluation_section', lambda: evaluation_calls.append(True))
     markers = ('SMITH_SENTINEL', 'HYPOTHESIS_SENTINEL', 'ROOM_SENTINEL', 'CHRONICLE_SENTINEL')
     monkeypatch.setattr(smith, 'agent_smith_prompt_section', lambda: markers[0])
     monkeypatch.setattr(hypotheses, 'format_governed_hypotheses_for_awareness', lambda: markers[1])
@@ -74,12 +82,17 @@ def test_real_visible_builder_gates_and_restores_producer_output(isolated_runtim
             ).text
 
     slim = build('chat')
+    assert 'Self-signals: Decision adherence: 83% (reviewet 4/18).' in slim
+    assert 'Who you *empirically* are' not in slim
     assert all(marker not in slim for marker in markers)
     switches.set_enabled('prompt_chat', 'slim', False)
     restored = build('chat')
+    assert 'Who you *empirically* are' in restored
     assert all(marker in restored for marker in markers)
     switches.set_enabled('prompt_chat', 'slim', True)
     code = build('code')
+    assert 'Who you *empirically* are' in code
+    assert len(evaluation_calls) == 3
     assert all(marker in code for marker in markers)
 
 

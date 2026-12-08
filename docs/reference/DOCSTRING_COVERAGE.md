@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 11503/20784 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 11504/20786 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -28,7 +28,7 @@ Generated from source. 11503/20784 functions/methods documented (55%). The list 
 | `core.memory` | 55 | 142 | 38% |
 | `core.plugins` | 6 | 9 | 66% |
 | `core.runtime` | 979 | 1710 | 57% |
-| `core.services` | 7783 | 14203 | 54% |
+| `core.services` | 7784 | 14205 | 54% |
 | `core.services.decision_triggers` | 3 | 6 | 50% |
 | `core.services.nexus_events` | 43 | 88 | 48% |
 | `core.services.prompt_sections` | 156 | 244 | 63% |
@@ -46,7 +46,7 @@ Generated from source. 11503/20784 functions/methods documented (55%). The list 
 | `scripts.diagnostics` | 1 | 7 | 14% |
 | `scripts.pipelines` | 64 | 83 | 77% |
 
-## Undocumented public functions (2828)
+## Undocumented public functions (2829)
 
 - `apps/api/jarvis_api/app.py` :: `create_app` (L239)
 - `apps/api/jarvis_api/mcp_server.py` :: `CapabilityGate.on_call_tool` (L1130)
@@ -1795,13 +1795,13 @@ Generated from source. 11503/20784 functions/methods documented (55%). The list 
 - `core/services/prompt_assembly_turn_cache.py` :: `store` (L39)
 - `core/services/prompt_cache_probe.py` :: `ProbeVerdict.as_line` (L61)
 - `core/services/prompt_chat_slim.py` :: `current_mode` (L16)
-- `core/services/prompt_contract.py` :: `build_future_agent_task_prompt_assembly` (L3794)
-- `core/services/prompt_contract.py` :: `build_heartbeat_prompt_assembly` (L3665)
-- `core/services/prompt_contract.py` :: `build_prompt_relevance_decision` (L3931)
+- `core/services/prompt_contract.py` :: `build_future_agent_task_prompt_assembly` (L3757)
+- `core/services/prompt_contract.py` :: `build_heartbeat_prompt_assembly` (L3628)
+- `core/services/prompt_contract.py` :: `build_prompt_relevance_decision` (L3894)
 - `core/services/prompt_contract.py` :: `build_runtime_inner_visible_prompt_bridge_surface` (L173)
 - `core/services/prompt_contract.py` :: `build_runtime_memory_selection_surface` (L121)
 - `core/services/prompt_contract.py` :: `build_runtime_relevance_decision_surface` (L148)
-- `core/services/prompt_contract.py` :: `prompt_mode_loader_summary` (L5014)
+- `core/services/prompt_contract.py` :: `prompt_mode_loader_summary` (L4977)
 - `core/services/prompt_evolution_runtime.py` :: `build_prompt_evolution_from_inputs` (L229)
 - `core/services/prompt_evolution_runtime.py` :: `build_prompt_evolution_runtime_surface` (L473)
 - `core/services/prompt_mutation_loop.py` :: `build_prompt_mutation_loop_prompt_section` (L529)
@@ -1832,6 +1832,7 @@ Generated from source. 11503/20784 functions/methods documented (55%). The list 
 - `core/services/prompt_sections/transcript_sections.py` :: `recent_chat_session_messages` (L175)
 - `core/services/prompt_sections/transcript_sections.py` :: `recent_chat_session_messages_by_user_turns` (L180)
 - `core/services/prompt_sections/transcript_sections.py` :: `visible_session_continuity` (L185)
+- `core/services/prompt_self_signals.py` :: `build_self_signals` (L5)
 - `core/services/proprioception_metrics.py` :: `build_proprioception_metrics_surface` (L147)
 - `core/services/proprioception_metrics.py` :: `recent_snapshots` (L143)
 - `core/services/proprioception_metrics.py` :: `reset_proprioception_metrics` (L216)

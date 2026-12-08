@@ -591,7 +591,7 @@ def _format_hours_gap(hours_since: float) -> str:
         return f"{days} dag{'e' if days > 1 else ''}"
 
 
-def build_wake_up_block(capsule: dict[str, Any] | None = None) -> str | None:
+def build_wake_up_block(capsule: dict[str, Any] | None = None, *, mode: str = "") -> str | None:
     """Build the wake-up block for prompt injection.
 
     Returns a formatted text block, or None if no prior state exists.
@@ -713,19 +713,25 @@ def build_wake_up_block(capsule: dict[str, Any] | None = None) -> str | None:
     if interaction:
         lines.append(f"  Last interaction: {interaction}")
 
-    # Somatic (compact)
-    visual = somatic.get("last_visual")
-    audio = somatic.get("last_audio")
-    atmosphere = somatic.get("atmosphere")
-    env_parts = []
-    if visual:
-        env_parts.append(visual[:60])
-    if audio:
-        env_parts.append(audio[:40])
-    if atmosphere:
-        env_parts.append(atmosphere)
-    if env_parts:
-        lines.append(f"  Environment: {', '.join(env_parts)}")
+    # The shared wake-up renderer keeps legacy behavior unless explicitly in Chat.
+    from core.services.prompt_chat_slim import use_slim_block
+    if use_slim_block("senses", mode=mode):
+        from core.services.prompt_sensory_state import build_sensory_state
+        lines.append(f"  Environment: {build_sensory_state()}")
+    else:
+        # Somatic (compact)
+        visual = somatic.get("last_visual")
+        audio = somatic.get("last_audio")
+        atmosphere = somatic.get("atmosphere")
+        env_parts = []
+        if visual:
+            env_parts.append(visual[:60])
+        if audio:
+            env_parts.append(audio[:40])
+        if atmosphere:
+            env_parts.append(atmosphere)
+        if env_parts:
+            lines.append(f"  Environment: {', '.join(env_parts)}")
 
     # Cold tier: reference links (always included)
     active_goals = goals_data.get("active_goals", [])

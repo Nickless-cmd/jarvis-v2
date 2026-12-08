@@ -60,6 +60,10 @@ def test_real_visible_builder_gates_and_restores_producer_output(isolated_runtim
     from core.services import self_model_predictive as predictive
     from core.services import agent_self_evaluation as evaluation
     evaluation_calls = []
+    from core.services import prompt_sensory_state
+    monkeypatch.setattr(prompt_sensory_state, 'build_sensory_state', lambda: 'SENSORY_STATE_SENTINEL')
+    monkeypatch.setattr('core.services.visual_memory.get_latest_visual_memory_for_prompt', lambda: 'LEGACY_VISUAL_SENTINEL')
+    monkeypatch.setattr('core.services.ambient_sound_daemon.get_latest_ambient_sound_for_prompt', lambda: 'LEGACY_AUDIO_SENTINEL')
     monkeypatch.setattr(predictive, 'build_predictive_self_model', lambda **kwargs: {
         'adherence': {'total': 18, 'reviewed': 4, 'unreviewed': 14, 'adherence_rate': '83%'},
         'tick_quality': {'avg': 52, 'samples': 40, 'trend': 'degrading', 'last_5_avg': 20},
@@ -84,15 +88,22 @@ def test_real_visible_builder_gates_and_restores_producer_output(isolated_runtim
     slim = build('chat')
     assert 'Self-signals: Decision adherence: 83% (reviewet 4/18).' in slim
     assert 'Who you *empirically* are' not in slim
+    assert 'SENSORY_STATE_SENTINEL' in slim
+    assert 'LEGACY_VISUAL_SENTINEL' not in slim
+    assert 'LEGACY_AUDIO_SENTINEL' not in slim
     assert all(marker not in slim for marker in markers)
     switches.set_enabled('prompt_chat', 'slim', False)
     restored = build('chat')
     assert 'Who you *empirically* are' in restored
     assert all(marker in restored for marker in markers)
+    assert 'SENSORY_STATE_SENTINEL' not in restored
+    assert 'LEGACY_VISUAL_SENTINEL' in restored and 'LEGACY_AUDIO_SENTINEL' in restored
     switches.set_enabled('prompt_chat', 'slim', True)
     code = build('code')
     assert 'Who you *empirically* are' in code
     assert len(evaluation_calls) == 3
+    assert 'SENSORY_STATE_SENTINEL' not in code
+    assert 'LEGACY_VISUAL_SENTINEL' in code and 'LEGACY_AUDIO_SENTINEL' in code
     assert all(marker in code for marker in markers)
 
 

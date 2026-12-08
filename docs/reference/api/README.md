@@ -1,6 +1,6 @@
 # Codebase API reference
 
-Generated per-package reference for `core/`+`apps/`+`scripts/`. 20786 functions/methods, 55% with docstrings. Undocumented public functions: see [`DOCSTRING_COVERAGE.md`](../DOCSTRING_COVERAGE.md).
+Generated per-package reference for `core/`+`apps/`+`scripts/`. 20790 functions/methods, 55% with docstrings. Undocumented public functions: see [`DOCSTRING_COVERAGE.md`](../DOCSTRING_COVERAGE.md).
 
 **Convention (code ↔ doc):** a module `<pkg>/<mod>.py` is documented on the page for its package (`docs/reference/api/<dotted pkg>[.chunk].md`), section `## \`<pkg>/<mod>.py\``. Each entry links back to the source at `file#Lline`.
 
@@ -58,18 +58,18 @@ Generated per-package reference for `core/`+`apps/`+`scripts/`. 20786 functions/
 - [`core.services.21`](core.services.21.md) — `nexus_ops_workspace` … `outcome_learning`
 - [`core.services.22`](core.services.22.md) — `outcome_payload_trim` … `private_inner_note_signal_tracking`
 - [`core.services.23`](core.services.23.md) — `private_state_snapshot_tracking` … `prompt_relevance_backend`
-- [`core.services.24`](core.services.24.md) — `prompt_section_impact` … `recall_observability`
-- [`core.services.25`](core.services.25.md) — `recall_ownership_migration` … `rhythm_engine`
-- [`core.services.26`](core.services.26.md) — `role_model_resolver` … `runtime_hook_runtime`
-- [`core.services.27`](core.services.27.md) — `runtime_hooks` … `self_model_predictive`
-- [`core.services.28`](core.services.28.md) — `self_model_signal_tracking` … `session_tool_pin`
-- [`core.services.29`](core.services.29.md) — `session_tool_scope` … `skill_security_scanner`
-- [`core.services.30`](core.services.30.md) — `smith_confrontation` … `temporal_depth`
-- [`core.services.31`](core.services.31.md) — `temporal_narrative` … `tool_router`
-- [`core.services.32`](core.services.32.md) — `tool_router_runtime` … `visible_chat_quality`
-- [`core.services.33`](core.services.33.md) — `visible_content_phases` … `visible_run_segment_settlement`
-- [`core.services.34`](core.services.34.md) — `visible_run_steers` … `wakeup_ticker`
-- [`core.services.35`](core.services.35.md) — `wall_guard` … `world_model_signal_tracking`
+- [`core.services.24`](core.services.24.md) — `prompt_section_impact` … `recall`
+- [`core.services.25`](core.services.25.md) — `recall_observability` … `retry_runtime`
+- [`core.services.26`](core.services.26.md) — `rhythm_engine` … `runtime_guard`
+- [`core.services.27`](core.services.27.md) — `runtime_hook_runtime` … `self_model_history`
+- [`core.services.28`](core.services.28.md) — `self_model_predictive` … `session_titling`
+- [`core.services.29`](core.services.29.md) — `session_tool_pin` … `skill_scanner`
+- [`core.services.30`](core.services.30.md) — `skill_security_scanner` … `temporal_context`
+- [`core.services.31`](core.services.31.md) — `temporal_depth` … `tool_round_label`
+- [`core.services.32`](core.services.32.md) — `tool_router` … `visible_chat_pragmatics`
+- [`core.services.33`](core.services.33.md) — `visible_chat_quality` … `visible_run_segment_exit`
+- [`core.services.34`](core.services.34.md) — `visible_run_segment_settlement` … `wakeup_staleness`
+- [`core.services.35`](core.services.35.md) — `wakeup_ticker` … `world_model_signal_tracking`
 - [`core.services.decision_triggers`](core.services.decision_triggers.md)
 - [`core.services.nexus_events`](core.services.nexus_events.md)
 - [`core.services.prompt_sections.01`](core.services.prompt_sections.01.md) — `__init__` … `transcript_sections`

@@ -1075,7 +1075,8 @@ def _build_visible_chat_prompt_assembly_impl(
     # Compact lane gets a shorter version.
     try:
         from core.services.continuity import build_wake_up_block
-        wake_block = build_wake_up_block()
+        from core.services.prompt_chat_slim import current_mode
+        wake_block = build_wake_up_block(mode=current_mode())
         if wake_block:
             # I HALEN, ikke i praefikset. Maalt 28/9-2026: blokken baerer
             # «Quick return (0 min since last session)» og mood-vaerdier, og
@@ -1819,13 +1820,8 @@ def _build_visible_chat_prompt_assembly_impl(
     # brugt i tests. Han optager lyd hver time, transskriberer den og har 255
     # audio-raekker i Sansernes Arkiv, uden at ét lydsignal naaede prompten.
     # Maalt: 415 tegn indhold, bl.a. rummets atmosfaere og «min sag».
-    try:
-        from core.services.prompt_sections.private_layer_sections import (
-            _visible_visual_memory_section,
-        )
-        _tail_add("senses and continuity", _visible_visual_memory_section())
-    except Exception as _e:
-        _sec_err("senses and continuity", _e)
+    from core.services.prompt_sensory_state import append_sensory_context
+    append_sensory_context(mode=_slim_mode, add=_tail_add, on_error=_sec_err)
     try:
         from core.services.clarification_classifier import clarification_prompt_section
         _awareness_add(25, "clarification ambiguity flag", clarification_prompt_section(user_message))

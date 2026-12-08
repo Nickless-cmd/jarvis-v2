@@ -585,11 +585,13 @@ def test_budgettet_har_plads_til_de_taendte_sektioner():
 
 def test_hoerelsen_har_et_kaldested():
     kilde = _prompt_contract_kilde()
-    assert "_visible_visual_memory_section()" in kilde, (
+    assert "append_sensory_context(mode=_slim_mode, add=_tail_add, on_error=_sec_err)" in kilde, (
         "sektionen med lyd/musik/morgentråd kaldes ikke fra prompt_contract — "
         "så er hørelsen tavs igen"
     )
-    assert '_tail_add("senses and continuity"' in kilde
+    from core.services import prompt_sensory_state
+    import inspect
+    assert "_visible_visual_memory_section(mode=mode)" in inspect.getsource(prompt_sensory_state.append_sensory_context)
 
 
 def test_sanse_sektionen_er_ikke_blacklistet():

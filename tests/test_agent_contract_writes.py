@@ -299,3 +299,70 @@ def test_executoren_afvises_stadig_for_et_container_vaerktoej(cw, monkeypatch):
     assert (out["status"], out["code"]) == ("error", "INVALID_SCOPE"), out
     assert "bash" in out["error"]
     assert cw.count("agent_worktrees") == 0 and cw.started_ == []
+
+
+# --- Worktree-grundlaget er opgavens, ikke en global noegle -----------------------------------------------
+#
+# Maalt 8/12-2026: fire agenter blev afvist med AGENT_DECLINED fordi deres worktree var dannet fra
+# `main` (7afc8f25c) mens arbejdet laa paa `retention/g2` (7b502f086). De naegtede korrekt — men
+# FOERST EFTER modellen var startet, saa kvoten var braendt. Kontrakten her flytter beslutningen
+# til foer dispatch: kan grundlaget ikke etableres, afvises opgaven mens den er gratis.
+
+
+def test_et_grundlag_der_ikke_kan_etableres_afvises_foer_agenten_oprettes(cw):
+    """Den vigtigste egenskab: afvisningen sker FOER noget som helst er oprettet.
+
+    En agent der foerst opdager det i sit worktree har allerede brugt modelressourcer
+    paa at naa dertil — praecis den fejl de fire afviste agenter udstillede.
+    """
+    foer_agenter = cw.count("agent_registry")
+    foer_assignments = cw.count("agent_assignments")
+    foer_worktrees = cw.count("agent_worktrees")
+
+    svar = cw.d(writes=True, workspace=cw.repo_, base_commit="findes-ikke-som-ref")
+
+    assert svar["status"] == "error", svar
+    assert svar["code"] == "INVALID_SCOPE", svar
+    assert "kunne ikke etableres" in svar["error"], svar
+    # Intet halvt oprettet: hverken agent, assignment eller worktree.
+    assert cw.count("agent_registry") == foer_agenter
+    assert cw.count("agent_assignments") == foer_assignments
+    assert cw.count("agent_worktrees") == foer_worktrees
+
+
+def test_grundlaget_gemmes_som_en_konkret_sha_paa_assignmentet(cw):
+    """Assignmentet baerer den SHA opgaven blev accepteret paa — ikke en ref der kan flytte sig."""
+    svar = cw.d(writes=True, workspace=cw.repo_)
+    assert svar["status"] != "error", svar
+
+    row = cw.c_._conn().execute(
+        "SELECT base_commit FROM agent_assignments WHERE assignment_id=?",
+        (svar["assignment_id"],)).fetchone()
+    assert row is not None
+    gemt = str(row["base_commit"])
+    assert gemt == cw.head(), f"forventede HEAD {cw.head()}, fik {gemt}"
+    # En SHA, ikke en ref: 40 hex og ikke 'HEAD' eller et grennavn.
+    assert len(gemt) == 40 and all(c in "0123456789abcdef" for c in gemt), gemt
+
+
+def test_en_eksplicit_base_vinder_over_den_konfigurerede_standard(cw, monkeypatch, tmp_path):
+    """Opgavens eget grundlag gaar forud for den globale standard.
+
+    Det er hele pointen: en global noegle kan pege paa en anden sessions aktive gren,
+    mens opgaven ved hvilken revision den hoerer til.
+    """
+    # En anden revision i samme repo, saa de to kandidater er til at skelne.
+    (cw.repo_ and (tmp_path / "ws" / "proj" / "b.txt")).write_text("b\n")
+    sh("git", "add", "-A", cwd=cw.repo_)
+    sh("git", "commit", "-q", "-m", "anden", cwd=cw.repo_)
+    anden = cw.head()
+    sh("git", "checkout", "-q", "HEAD~1", cwd=cw.repo_)
+    foerste = cw.head()
+
+    svar = cw.d(writes=True, workspace=cw.repo_, base_commit=anden)
+    assert svar["status"] != "error", svar
+    row = cw.c_._conn().execute(
+        "SELECT base_commit FROM agent_assignments WHERE assignment_id=?",
+        (svar["assignment_id"],)).fetchone()
+    assert str(row["base_commit"]) == anden
+    assert str(row["base_commit"]) != foerste

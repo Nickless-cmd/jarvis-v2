@@ -269,6 +269,32 @@ def materialize(*, worktree_id: str) -> dict[str, Any]:
         _discard_partial(wt)
         _set(worktree_id, status="failed", last_error=str(exc)[:300], closed_at=_now_iso())
         raise ContractError("INVALID_SCOPE", f"worktree kunne ikke oprettes: {exc}") from exc
+    # Grundlaget skal vaere DET AFTALTE, ikke bare noget der kunne oprettes.
+    # `add_worktree` faar en SHA, saa HEAD boer stemme — men et worktree der
+    # alligevel staar et andet sted (fx fordi grenen fandtes i forvejen) giver
+    # en agent et trae hvor modulerne ikke er dem opgaven blev accepteret paa.
+    # Maalt 8/12-2026: fire agenter fik et trae fra `main` i stedet for
+    # `retention/g2` og afviste korrekt — men foerst efter modellen var startet.
+    # Kontrollen her flytter den afvisning til FOER agenten aktiveres.
+    try:
+        faktisk = g.current_head(wt["path"])
+    except g.GitError as exc:
+        logger.warning("worktree %s: HEAD kunne ikke laeses", worktree_id, exc_info=True)
+        _discard_partial(wt)
+        _set(worktree_id, status="failed", last_error=f"HEAD kunne ikke laeses: {exc}"[:300],
+             closed_at=_now_iso())
+        raise ContractError("INVALID_SCOPE", "worktree'ets HEAD kunne ikke verificeres") from exc
+    if faktisk != wt["base_commit"]:
+        logger.warning("worktree %s staar paa %s, aftalt var %s", worktree_id, faktisk[:12],
+                       str(wt["base_commit"])[:12])
+        _discard_partial(wt)
+        _set(worktree_id, status="failed",
+             last_error=f"HEAD {faktisk[:12]} != aftalt grundlag {str(wt['base_commit'])[:12]}",
+             closed_at=_now_iso())
+        raise ContractError(
+            "INVALID_SCOPE",
+            f"worktree'ets grundlag er {faktisk[:12]}, ikke det aftalte "
+            f"{str(wt['base_commit'])[:12]} — opgaven afvises foer agenten aktiveres")
     _set(worktree_id, status="active", gitdir=gitdir)
     return get(worktree_id=worktree_id) or {}
 

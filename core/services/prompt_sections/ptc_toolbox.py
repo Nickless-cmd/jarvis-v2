@@ -45,6 +45,11 @@ MAX_CHARS = 7000
 #: load_more_tools frem for at blive klippet midt i en signatur.
 MAX_TOOLS = 60
 _BESKRIVELSE_CHARS = 80
+#: Et paakraevet parameter maa ALDRIG skjules stiltiende — modellen skriver saa
+#: kaldet uden det og faar en afvisning hun ikke kan laese sig til. Derfor et
+#: hojt loft for paakraevede, og et separat (lavere) loft for valgfrie.
+_MAKS_PAAKRAEVEDE = 12
+_MAKS_PARAMETRE = 8
 
 _TYPER = {
     "string": "string",
@@ -81,18 +86,34 @@ def _signatur(function: dict) -> str:
     # saa et PAAKRAEVET argument efter nr. 5 forsvandt ud af signaturen. En
     # signatur der skjuler et paakraevet felt er vaerre end ingen signatur:
     # modellen skriver kaldet uden det og faar en afvisning hun ikke kan laese
-    # sig til. Paakraevede gaar derfor foerst, valgfrie klippes bagefter.
+    # sig til.
+    #
+    # Rettet 8/12-2026 efter maalt diff: foerste forsoeg sorterede paakraevede
+    # foerst, men klippede STADIG ved fem — saa et vaerktoej med syv paakraevede
+    # felter skjulte to af dem bag "…". Et paakraevet felt maa aldrig forsvinde
+    # stiltiende. Nu klippes KUN valgfrie; er der flere paakraevede end loftet,
+    # siges det eksplicit hvor mange der mangler.
     ordnede = sorted(
         ((str(k), v) for k, v in egenskaber.items() if not str(k).startswith("_")),
         key=lambda kv: (kv[0] not in paakraevet,),
     )
+    paakraevede = [(k, v) for k, v in ordnede if k in paakraevet]
+    valgfrie = [(k, v) for k, v in ordnede if k not in paakraevet]
     dele: list[str] = []
-    for pnavn, pschema in ordnede:
-        if len(dele) >= 5:
-            dele.append("…")
-            break
-        mark = "" if pnavn in paakraevet else "?"
-        dele.append(f"{pnavn}{mark}: {_kort_type(pschema)}")
+    skjulte_paakraevede = 0
+    for pnavn, pschema in paakraevede:
+        if len(dele) >= _MAKS_PAAKRAEVEDE:
+            skjulte_paakraevede += 1
+            continue
+        dele.append(f"{pnavn}: {_kort_type(pschema)}")
+    plads = max(0, _MAKS_PARAMETRE - len(dele))
+    for pnavn, pschema in valgfrie[:plads]:
+        dele.append(f"{pnavn}?: {_kort_type(pschema)}")
+    if skjulte_paakraevede:
+        # Aldrig tavst: modellen skal vide at signaturen er ufuldstaendig.
+        dele.append(f"…+{skjulte_paakraevede} paakraevede (se load_more_tools)")
+    elif len(valgfrie) > plads:
+        dele.append("…")
     return f"{navn}({', '.join(dele)})"
 
 

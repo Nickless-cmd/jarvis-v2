@@ -2342,10 +2342,10 @@ async def _stream_visible_run(
                 except Exception:
                     _agentic_budget = {}
                 _AGENTIC_MAX_ROUNDS = int(_agentic_budget.get("max_rounds") or 100)
-                # Harness Part 1 (earned model-trust): set True if this run shows any degeneration
-                # (no-progress spin / hollow promise / and — at finalize — failed/interrupted status).
-                # Read at run finalize by record_run_outcome. Additive; changes no control flow.
-                _run_degenerated = False
+                # Earned model-trust evidence is separate from loop control.
+                # Distinct causes prevent a recovered nudge from clearing a genuine failure.
+                from core.services.visible_run_trust import RunTrustEvidence
+                _run_trust = RunTrustEvidence()
                 # Boy Scout split (16/11-2026): agent-loopens toolbox-bygning
                 # bor nu i en fokuseret enhed og bruger SAMME builder som
                 # første pas. Scope gives eksplicit; en ContextVar der tabes
@@ -3996,6 +3996,7 @@ async def _stream_visible_run(
                     # blev der kaldt et værktøj (resolved) eller ej (still_hollow)?
                     if _hollow_await_outcome:
                         _hollow_await_outcome = False
+                        _run_trust.hollow_outcome(tool_calls=len(_a_tool_calls or []))
                         _hp_resolved = True   # ved vi det ikke, siger vi ingenting
                         try:
                             from core.services.hollow_promise_round import note_outcome as _hp_out
@@ -4028,7 +4029,7 @@ async def _stream_visible_run(
                         # andet forsøg lykkes — og det gør det i ~78 % af
                         # tilfældene.
                         if not _hp_resolved and _hollow_promise_nudges >= _HOLLOW_MAX_NUDGES:
-                            _run_degenerated = True
+                            _run_trust.mark("hollow_exhausted")
                             from core.services.hollow_promise_round import (
                                 hollow_promise_note as _hp_note_fn,
                             )
@@ -4096,7 +4097,7 @@ async def _stream_visible_run(
                                 )
                             ):
                                 _hollow_promise_nudges += 1
-                                _run_degenerated = True  # harness model-trust: hollow promise
+                                _run_trust.mark("hollow_pending")
                                 _followup_exchanges.append(
                                     _vf.ToolExchange(
                                         text=_exchange_text(), tool_calls=[], results=[]))
@@ -4147,7 +4148,7 @@ async def _stream_visible_run(
                                     last_round_tool_calls=0,
                                 )
                             ):
-                                _run_degenerated = True
+                                _run_trust.mark("pending_tool_intent")
                                 _agentic_loop_exit_reason = "pending-tool-intent"
                                 _stop_note = _gn.loekken_tvang_en_afslutning()  # klasse 3
                                 _a_parts.append(_stop_note)
@@ -4705,7 +4706,7 @@ async def _stream_visible_run(
                         _prev_round_sig = _round_sig
                         if _no_progress_rounds >= _MAX_NO_PROGRESS and not _force_finalize_next:
                             _force_finalize_next = True
-                            _run_degenerated = True  # harness model-trust: no-progress spin
+                            _run_trust.mark("no_progress")
                             try:
                                 from core.services.central_core import central as _central_np
                                 _central_np().observe({
@@ -6635,10 +6636,7 @@ async def _stream_visible_run(
                 # empty-completion/cutoff). Self-safe; NEVER affects the run. A clean streak earns the
                 # model 'strong'; one degeneration reverts it to 'weak'.
                 try:
-                    from core.services.model_trust import record_run_outcome as _rec_mt
-                    _mt_deg = bool(_run_degenerated) or _outcome_state.status in (
-                        "failed", "interrupted", "cancelled")
-                    _rec_mt(getattr(run, "model", "") or "", degenerated=_mt_deg)
+                    _run_trust.record(getattr(run, "model", "") or "", status=_outcome_state.status)
                 except Exception:
                     pass
                 # A/B-armen (28/10-2026): UDFALDET FINDES FØRST HER. Prompt-bygningen

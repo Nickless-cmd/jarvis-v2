@@ -1,18 +1,16 @@
-"""Harness Part 1: verify the earned-model-trust wiring is present in the agentic loop."""
+"""The visible loop must retain every trust producer after extraction."""
 import inspect
 from core.services import visible_runs as vr
 
 
-def test_run_degenerated_flag_and_record_present():
+def test_run_trust_collector_is_created_and_recorded():
     src = inspect.getsource(vr)
-    assert "_run_degenerated" in src
-    assert "record_run_outcome" in src
-    assert "from core.services.model_trust import record_run_outcome" in src
+    assert "_run_trust = RunTrustEvidence()" in src
+    assert "_run_trust.record(" in src
 
 
-def test_degeneration_marks_at_no_progress_and_hollow_promise():
+def test_each_cause_and_followthrough_reach_the_collector():
     src = inspect.getsource(vr)
-    # marked at the two loop-spin points
-    assert src.count("_run_degenerated = True") >= 2
-    # finalize folds in terminal failure statuses
-    assert '"failed", "interrupted", "cancelled"' in src or "'failed', 'interrupted', 'cancelled'" in src
+    for reason in ("hollow_pending", "hollow_exhausted", "pending_tool_intent", "no_progress"):
+        assert f'_run_trust.mark("{reason}")' in src
+    assert "_run_trust.hollow_outcome(tool_calls=len(_a_tool_calls or []))" in src

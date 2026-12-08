@@ -198,3 +198,53 @@ async def test_nonterminal_segment_outcome_never_invents_terminal_delivery(runti
         path.mkdir(parents=True, exist_ok=True)
         (path / f'{scenario}.json').write_text(json.dumps({
             'scenario': scenario, 'expected_status': stop, 'frames': [data for _, data in frames]}))
+
+
+@pytest.mark.asyncio
+async def test_recovered_hollow_nudge_records_clean_trust_in_real_loop(runtime, monkeypatch):
+    import asyncio
+    import threading
+    recorded = []
+    recorded_event = threading.Event()
+    def record(model, **kw):
+        recorded.append((model, kw['degenerated']))
+        recorded_event.set()
+    monkeypatch.setattr('core.services.model_trust.record_run_outcome', record)
+    monkeypatch.setattr(vr, 'set_last_visible_run_outcome', lambda *a, **kw: None)
+    monkeypatch.setattr('core.services.hollow_promise_guard.hollow_promise_guard_enabled', lambda: True)
+    monkeypatch.setattr('core.services.hollow_promise_guard.is_hollow_promise',
+                        lambda **kw: kw['final_text'] == 'I will inspect next.')
+    tool = lambda ident: {'id': ident, 'type': 'function',
+        'function': {'name': 'read_file', 'arguments': '{"path":"x"}'}}
+
+    def first_pass(**kw):
+        yield VisibleModelToolCalls([tool('initial')])
+        yield VisibleModelStreamDone(VisibleModelResult('Initial inspection.', 10, 5, 0))
+
+    rounds = []
+    def followup(**kw):
+        if kw['round_index'] == 903:
+            yield FollowupDelta('Verified answer.')
+            yield FollowupDone('Verified answer.')
+            return
+        rounds.append(kw)
+        if len(rounds) == 1:
+            yield FollowupDelta('I will inspect next.')
+            yield FollowupDone('I will inspect next.')
+        elif len(rounds) == 2:
+            assert kw.get('tool_choice') == 'required'
+            yield FollowupToolCalls([tool('followthrough')])
+            yield FollowupDone('')
+        else:
+            yield FollowupDelta('Inspection finished.')
+            yield FollowupDone('Inspection finished.')
+
+    monkeypatch.setattr(vr, 'stream_visible_model', first_pass)
+    monkeypatch.setattr(vf, 'stream_visible_followup', followup)
+    run = vr.VisibleRun(run_id='r-trust', session_id='s-trust', lane='primary',
+                       provider='deepseek', model='trust-model', user_message='inspect')
+    _ = [frame async for frame in vr._stream_visible_run(run)]
+    assert await asyncio.to_thread(recorded_event.wait, 2)
+    assert len(rounds) == 3
+    assert recorded == [('trust-model', False)]
+    assert runtime[-1][0].endswith('Verified answer.')

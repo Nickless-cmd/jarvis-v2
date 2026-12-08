@@ -1,3 +1,9 @@
+## 2026-12-08 — Recovered nudges no longer imply persistent degeneration
+
+side-adc6aed110: measured 38 resolved follow-up hollow-promise rounds across 30 production runs (24 completed, 5 failed, 1 interrupted); four unforced final-round detections and one retained no-progress timeseries sample. Evidence/retention limits: docs/analysis/2026-12-08-model-trust-recovered-nudges.md. Extracted per-run trust evidence from visible_runs before narrowing the rule: follow-through clears only a pending nudge; exhausted/final/no-progress reasons and terminal failures remain. No loop, pacing, pin or production-state changes.
+
+Validation: 35 focused tests pass. Two helper regressions red before correction; real-loop integration passes and fails under the original-classification mutation. Owner pin behavior preserved. Not deployed; production before/after streak evidence and exhaustive producer counts remain outstanding.
+
 ## 2026-12-08 — Separate Nexus and Jarvis delegated-authority specifications
 
 side-fb3a13f45e and side-6fad4f022d: audited the existing principal, proposal, sender-proof, side-task/session-mandate, assignment, pool, approval and continuation boundaries. Added separate English specifications in docs/specs/2026-12-08-nexus-delegated-authority.md and docs/specs/2026-12-08-jarvis-delegated-authority.md. Existing bounded pool delegation is preserved in the design; general grant-chain authority is not claimed to exist. Specifications cover authenticated provenance, ancestor intersection, root budget reservations, revocation/fencing, owner-only gates, recovery, migration and negative/E2E acceptance controls.

@@ -1,6 +1,6 @@
 # Codebase API reference
 
-Generated per-package reference for `core/`+`apps/`+`scripts/`. 20774 functions/methods, 55% with docstrings. Undocumented public functions: see [`DOCSTRING_COVERAGE.md`](../DOCSTRING_COVERAGE.md).
+Generated per-package reference for `core/`+`apps/`+`scripts/`. 20779 functions/methods, 55% with docstrings. Undocumented public functions: see [`DOCSTRING_COVERAGE.md`](../DOCSTRING_COVERAGE.md).
 
 **Convention (code ↔ doc):** a module `<pkg>/<mod>.py` is documented on the page for its package (`docs/reference/api/<dotted pkg>[.chunk].md`), section `## \`<pkg>/<mod>.py\``. Each entry links back to the source at `file#Lline`.
 
@@ -68,8 +68,8 @@ Generated per-package reference for `core/`+`apps/`+`scripts/`. 20774 functions/
 - [`core.services.31`](core.services.31.md) — `temporal_self_continuity` … `tool_tagger`
 - [`core.services.32`](core.services.32.md) — `tool_usage_store` … `visible_delivery_adapters`
 - [`core.services.33`](core.services.33.md) — `visible_first_pass_output` … `visible_run_trace`
-- [`core.services.34`](core.services.34.md) — `visible_run_wire` … `weekly_manifest`
-- [`core.services.35`](core.services.35.md) — `weighted_slot_health` … `world_model_signal_tracking`
+- [`core.services.34`](core.services.34.md) — `visible_run_trust` … `web_push_subscriptions`
+- [`core.services.35`](core.services.35.md) — `weekly_manifest` … `world_model_signal_tracking`
 - [`core.services.decision_triggers`](core.services.decision_triggers.md)
 - [`core.services.nexus_events`](core.services.nexus_events.md)
 - [`core.services.prompt_sections.01`](core.services.prompt_sections.01.md) — `__init__` … `transcript_sections`

@@ -1229,6 +1229,18 @@ class ReconciliationEvidens:
     detalje: str = ""
 
 
+#: Konklusioner der bekreafter at virkningen SKETE (eller blev kompenseret).
+#: Kun disse afslutter kaldet og tæller i `settled`. `confirmed_absent` gør
+#: bevidst IKKE: intet blev udfoert, og et nyt autoriseret forsoeg skal kunne
+#: aabnes inden for det resterende budget.
+_AFSLUTTENDE_RECONCILIATION = frozenset({
+    "confirmed_applied",
+    "known_effect",
+    "succeeded",
+    "compensated",
+    "confirmed",
+})
+
 _GYLDIGE_RECONCILIATION_TILSTANDE = frozenset({
     "reconciled",
     "confirmed_absent",
@@ -1298,17 +1310,22 @@ def afklar_operation(
     # dette run — en vilkaarlig ikke-tom streng er ikke bevis. Vi accepterer kun
     # en receipt_id der enten er et kendt call_id i runnet eller en receipt der
     # allerede er registreret paa en raekke.
+    #: Receipten skal vaere bundet til DENNE operation. Foer blev der slaaet op
+    #: paa runnet alene, saa en receipt fra en vilkaarlig anden operation i
+    #: samme run kunne afklare det forkerte kald (maalt 8/12-2026).
     with _conn() as _bconn:
         _ensure(_bconn)
         _bundet = _bconn.execute(
             "SELECT 1 FROM execution_budget_calls "
-            "WHERE run_id = ? AND (call_id = ? OR receipt = ?) LIMIT 1",
-            (str(run_id), ev_receipt_id, ev_receipt_id),
+            "WHERE run_id = ? AND operation_key = ? "
+            "  AND (call_id = ? OR receipt = ?) LIMIT 1",
+            (str(run_id), op, ev_receipt_id, ev_receipt_id),
         ).fetchone()
     if _bundet is None:
         raise ValueError(
-            f"receipt_id {ev_receipt_id!r} er ikke bundet til nogen raekke i run "
-            f"{run_id} — reconciliation kraever faktisk evidens, ikke en fri streng"
+            f"receipt_id {ev_receipt_id!r} er ikke bundet til operation {op!r} i run "
+            f"{run_id} — reconciliation kraever evidens for DENNE operation, "
+            f"ikke en tilfaeldig receipt fra samme run"
         )
     ev_payload = json.dumps(
         {
@@ -1325,16 +1342,32 @@ def afklar_operation(
         _ensure(conn)
         conn.execute("BEGIN IMMEDIATE")
         try:
+            #: En konklusion der siger «udfoert» eller «kompenseret» AFSLUTTER
+            #: kaldet. Uden dette blev en bekreaftet udfoert operation staaende
+            #: som uafgjort, og `uafgjorte = dispatched - settled` loej bagefter.
+            #: `confirmed_absent` afslutter IKKE: intet blev udfoert, og kaldet
+            #: skal kunne forsoeges igen inden for det resterende budget.
+            _afslutter = ev_konklusion in _AFSLUTTENDE_RECONCILIATION
+            _rk_row = conn.execute(
+                "SELECT round_key FROM execution_budget_calls "
+                "WHERE run_id = ? AND operation_key = ? AND call_id = ?",
+                (str(run_id), op, ev_call_id),
+            ).fetchone()
+            _rk = str(_rk_row[0] or "") if _rk_row is not None else ""
             cur = conn.execute(
                 "UPDATE execution_budget_calls "
-                "SET reconciled = 1, outcome_state = ?, receipt = ? "
+                "SET reconciled = 1, outcome_state = ?, receipt = ?, "
+                "    settled = CASE WHEN ? = 1 THEN 1 ELSE settled END "
                 "WHERE run_id = ? AND operation_key = ? AND call_id = ? "
                 "  AND reconciled = 0 "
                 "  AND ((dispatched = 1 AND settled = 0) "
                 "       OR outcome_state IN ('unknown_outcome', 'partial', 'requested'))",
-                (ev_konklusion, ev_payload, str(run_id), op, ev_call_id),
+                (ev_konklusion, ev_payload, 1 if _afslutter else 0,
+                 str(run_id), op, ev_call_id),
             )
             antal = int(cur.rowcount or 0)
+            if antal == 1 and _afslutter and _rk:
+                _opdater_settled_taellere(conn, str(run_id), _rk)
             conn.execute("COMMIT")
         except Exception:
             conn.execute("ROLLBACK")

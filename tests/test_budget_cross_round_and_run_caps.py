@@ -107,6 +107,15 @@ def test_ukendt_udfald_blokerer_genkoersel_paa_tvaers_af_runder_og_nyt_id():
     with pytest.raises(ValueError):
         eb.afklar_operation(run, op, evidens={"call_id": "call_0", "receipt_id": "call_0", "verified_by": "owner"})
     # En fri streng der ikke findes i ledgeren er ikke bevis.
+    # Verifikations-raekken er en SEPARAT operation (en laesning der ikke selv
+    # er blokeret), og dens call_id skrives som receipt paa den uafklarede
+    # raekke — den dokumenterede vej til at binde en receipt til DENNE
+    # operation (maalt 8/12/2026: run-bred binding lod en fremmed receipt
+    # afklare det forkerte kald).
+    assert eb.reserver(run, rk1, "verify-1", operation_key="verify-op",
+                       effect_class="read_only", operation_scope=scope) is True
+    assert eb.noter_dispatch(run, rk1, "verify-1") is True
+    eb.noter_ukendt_udfald(run, rk0, "call_0", grund="timeout", receipt="verify-1")
     with pytest.raises(ValueError):
         eb.afklar_operation(
             run, op,
@@ -114,11 +123,6 @@ def test_ukendt_udfald_blokerer_genkoersel_paa_tvaers_af_runder_og_nyt_id():
                 call_id="call_0", receipt_id="verify-read-9", verified_by="owner",
             ),
         )
-
-    # En FAKTISK verifikations-raekke i ledgeren er det eneste der kan vaere bevis.
-    assert eb.reserver(run, rk1, "verify-1", operation_key="verify-op",
-                       effect_class="read_only", operation_scope=scope) is True
-    assert eb.noter_dispatch(run, rk1, "verify-1") is True
 
     # Rigtig receipt, forkert call_id → ingen raekke rammes.
     assert eb.afklar_operation(
@@ -166,11 +170,14 @@ def test_uafklaret_udfald_blokerer_mutation_indtil_reconciliation(monkeypatch):
     eff = eb.effektklasse("write_file", {"path": "/tmp/foo"})
     assert not eb.er_laesende(eff), f"forudsaetning: mutation, fik {eff!r}"
 
-    eb.aabn_runde(run, rk0, bestilt=1)
+    eb.aabn_runde(run, rk0, bestilt=2)
     assert eb.reserver(run, rk0, "c0", operation_key=op,
                        effect_class=eff, operation_scope=scope) is True
     eb.noter_dispatch(run, rk0, "c0")
-    eb.noter_ukendt_udfald(run, rk0, "c0", grund="timeout")
+    # Receipten skrives paa DENNE raekke — den dokumenterede vej til at binde
+    # en receipt til den konkrete operation (maalt 8/12/2026: run-bred binding
+    # lod en fremmed receipt afklare det forkerte kald).
+    eb.noter_ukendt_udfald(run, rk0, "c0", grund="timeout", receipt="verify-1")
 
     # En mutation hvis udfald vi ikke kender maa ikke gentages automatisk; kun
     # eksplicit reconciliation med en faktisk kvittering aabner for den.
@@ -189,9 +196,6 @@ def test_uafklaret_udfald_blokerer_mutation_indtil_reconciliation(monkeypatch):
                 konklusion="confirmed_absent",
             ),
         )  # receipt_id == call_id er selv-reference og afvises
-    assert eb.reserver(run, rk1, "verify-1", operation_key="verify-op",
-                       effect_class="read_only", operation_scope=scope) is True
-    assert eb.noter_dispatch(run, rk1, "verify-1") is True
     assert eb.afklar_operation(
         run, op,
         evidens=eb.ReconciliationEvidens(

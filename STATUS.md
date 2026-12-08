@@ -1,3 +1,10 @@
+## 2026-12-08 — retention/g2 integrated into main on an isolated candidate branch: verified in code, NOT observed live, main NOT moved
+
+- **Done:** integration worktree on `origin/main` (`a2d5b844b`); the shared checkout's 27 staged files from another session were exported to a patch before anything was touched and left untouched; `retention/g2` merged with conflicts in documentation only (zero conflict markers in code/tests, 125 files); both sides' execution, reference, retention and continuation mechanisms verified present by grep on the merged tree; docs regenerated from the merged tree, `docs_drift_check` clean (hard=0); the executor-driven e2e test closes the gap GPT named (`noter_ukendt_udfald` is called by the executor, never by the test); 435 passed / 1 skipped on the acceptance and regression suites.
+- **Not done:** the full 31,147-test suite was not completed on the candidate (1 core, ≈4 h); `main` was not moved; not deployed; not observed in drift with a live client.
+- **Decision recorded:** the two sides disagreed on whether an unresolved `unknown_outcome` blocks a provably `read_only` replay. `afklar_operation` has zero production callers, so the strict reading blocks a harmless read forever; the branch test's scenario was changed to a mutation instead of weakening the executor rule.
+- **Next:** G5–G8 per `docs/analysis/2026-12-07-model-native-execution-spec.md` §12, without re-implementing working mechanisms.
+
 ## 2026-12-08 — In-session task continuation: built, tested, not yet observed in production
 
 - **Done:** measurement of real stop reasons, policy + glue + wiring + tools + events + kill switch, 102 new tests (end-to-end through real exit and dispatcher) + 15 for the measurement script, spec. **Not done:** a dedicated Desk card for checkpoint vs delivery (data is in events/`describe()`); a live end-to-end run on production; the independent review is recorded in the DEVLOG once finished.

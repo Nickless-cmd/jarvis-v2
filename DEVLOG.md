@@ -1,3 +1,7 @@
+## 2026-12-08 — Preserve uploaded unsent paste drafts
+
+Cleanup now requires both server sync and message acknowledgement (sentAt set, draftKey cleared). Upload alone no longer makes a draft evictable under age or cache-budget pressure. Two real-store red-before controls cover retention/budget and reload; first-use cleanup integration also preserves uploaded drafts while deleting sent cache entries. All 102 focused paste tests pass. Desktop version 0.6.548 includes this fix and the prior identity/retry fixes. Clarification: the earlier duplicate-retry failure was in syncMany; the current Composer hook filters already-synced entries, so a normal Composer send blockage was not demonstrated.
+
 ## 2026-12-08 — Cost writer and summary audit
 
 Inventoried 17 direct ledger writers across 2,214 Python files. No explicit request/provider-request ID keywords or static provider-ID note calls were found; kwargs/context fallback remain possible. Offline real-function reproduction shows a default-zero summary with nonzero tokens is priced again, contrary to its documentation. A narrow live exact-total search found no matching duplicate groups, so no production double-billing claim is made. Read-only evidence and limits are in docs/analysis/2026-12-08-inference-cost-ledger-audit.md; runtime behavior is unchanged.

@@ -32,8 +32,8 @@ export function getLocalPasteStore(scope: string, persist: boolean): LocalPasteS
   if (!s) {
     s = createLocalPasteStore({ scope, persist })
     registry.set(key, s)
-    // Bounded oprydning ved første brug i denne session: bekræftede (synced) pastes ældre end
-    // retentionen / over budgettet ryddes; ubekræftede rører den aldrig. Uden et kaldested ville
+    // Bounded oprydning ved første brug i denne session: afsendte, synkroniserede pastes ældre end
+    // retentionen / over budgettet ryddes; usendte kladder rører den aldrig. Uden et kaldested ville
     // `cleanup()` aldrig køre i drift.
     if (persist && scope) {
       const store = s

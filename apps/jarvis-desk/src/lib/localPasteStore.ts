@@ -489,9 +489,11 @@ export function createLocalPasteStore(opts: CreateOptions): LocalPasteStore {
     async cleanup(o = {}) {
       const maxAge = o.maxAgeMs ?? SYNCED_RETENTION_MS
       const maxBytes = o.maxBytes ?? SYNCED_MAX_BYTES
-      // Kun BEKRÆFTEDE pastes (serveren har dem) kan ryddes. local/syncing/failed er
-      // ubekræftet og røres aldrig, uanset alder eller størrelse.
-      const synced = (await allMine()).filter((r) => r.state === 'synced')
+      // Upload acknowledgement is not message delivery: a synced paste may still
+      // be the only durable draft record. Evict only after markSent released it.
+      // Pending drafts remain protected even when the cache exceeds its budget.
+      const synced = (await allMine()).filter((r) =>
+        r.state === 'synced' && r.sentAt !== null && r.draftKey === null)
       const drop = new Set<string>()
       const t = now()
       for (const r of synced) if (t - r.updatedAt > maxAge) drop.add(r.localId)

@@ -326,6 +326,25 @@ describe('livscyklus: local → syncing → synced / failed', () => {
 describe('oprydning: aldrig noget der ikke er bekræftet', () => {
   const DAG = 86_400_000
 
+  it.each(['age', 'budget'])('retains uploaded but unsent draft through %s cleanup and reload', async (limit) => {
+    let now = 1000
+    const s = store({ now: () => now })
+    const { paste } = await s.put(stor, { draftKey: DRAFT })
+    await s.markSyncing(paste.localId)
+    await s.markSynced(paste.localId, { serverId: 'draft', reference: '[paste:draft +30 linjer]' })
+    now += 20 * DAG
+    const limits = limit === 'age' ? { maxAgeMs: 14 * DAG } : { maxAgeMs: 365 * DAG, maxBytes: 0 }
+    expect(await s.cleanup(limits)).toEqual({ removed: 0 })
+    const restored = await store().listDraft(DRAFT)
+    expect(restored).toHaveLength(1)
+    expect(restored[0]?.text).toBe(stor)
+    expect(restored[0]?.reference).toBe('[paste:draft +30 linjer]')
+    // Only the actual message acknowledgement releases it into the evictable cache.
+    await s.markSent(paste.localId)
+    now += 20 * DAG
+    expect(await s.cleanup(limits)).toEqual({ removed: 1 })
+  })
+
   it('sletter kun synced pastes ældre end retentionen — aldrig local/syncing/failed, uanset alder', async () => {
     let nu = 1_000_000
     const s = store({ now: () => nu })
@@ -339,6 +358,7 @@ describe('oprydning: aldrig noget der ikke er bekræftet', () => {
     for (const p of [gammel, frisk]) {
       await s.markSyncing(p.localId)
       await s.markSynced(p.localId, { serverId: 's' + p.localId, reference: 'r' })
+      await s.markSent(p.localId)
     }
     nu += 20 * DAG
     // «frisk» synces først nu:
@@ -360,6 +380,7 @@ describe('oprydning: aldrig noget der ikke er bekræftet', () => {
       const p = (await s.put(tekst(c))).paste
       await s.markSyncing(p.localId)
       await s.markSynced(p.localId, { serverId: 's' + c, reference: 'r' })
+      await s.markSent(p.localId)
       ids.push(p.localId)
     }
     const stoerrelse = tekst('a').length

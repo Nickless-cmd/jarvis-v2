@@ -18,6 +18,12 @@ Seven component tests cover four context changes, a delayed old response after t
 
 ## Duplicate retry follow-up
 
-syncMany deduplicates identical content, then marks each follower syncing before copying the lead reference. On a subsequent send attempt the follower is already synced, so markSyncing correctly refuses the lease. The caller wrongly interpreted this as busy forever. This blocked retry after a different paste failed or after the chat send itself needed retry.
+syncMany deduplicates identical content, then marks each follower syncing before copying the lead reference. On a subsequent send attempt the follower is already synced, so markSyncing correctly refuses the lease. The caller wrongly interpreted this as busy forever. This blocks direct helper retries that include confirmed duplicates. The production usePendingPastes hook filters already-synced entries before calling syncMany, so a blocked normal Composer send was NOT reproduced.
 
 A refused follower lease now reads current durable state: a complete synced reference is reused, a deleted record is gone, and genuinely unfinished state stays busy. It does not use stale input snapshots or reupload confirmed content. Two negative controls use the real local store with fake-indexeddb; both fail before, and the complete 100-test focused paste set passes after. One control retries after all uploads succeeded, the other after an unrelated upload failed. They assert one upload for repeated content, unchanged attempts and identical canonical references. TypeScript and web production build pass. This remains client test evidence, not a live user send.
+
+## Unsent draft retention
+
+Cleanup previously selected every synced record, including uploaded pastes whose message had not been sent. listDraft recovers drafts from those records, so age/size eviction also removed the pending chip and its only durable draft link. Two negative controls reproduce the deletion under 14-day retention and zero cache budget. They now preserve exact text/reference across a new store instance and permit eviction only after markSent. The actual first-use cleanup path is covered as well. Existing eviction fixtures now explicitly acknowledge their messages; genuine sent-cache eviction remains exercised.
+
+The filter requires state=synced, sentAt non-null and draftKey null. Unsent drafts can exceed the evictable-cache budget; deletion is not used to pretend that they fit. This does not impose a new hard storage quota. All 102 focused tests pass; desktop version 0.6.548 is prepared for the existing gated release workflow. Publication and authenticated visual QA must be verified separately.

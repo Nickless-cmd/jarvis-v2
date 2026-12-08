@@ -61,6 +61,10 @@ describe('oprydning kobles på første brug', () => {
     const bekraeftet = (await gammel.put('a\n'.repeat(30))).paste
     await gammel.markSyncing(bekraeftet.localId)
     await gammel.markSynced(bekraeftet.localId, { serverId: 'x', reference: 'r' })
+    await gammel.markSent(bekraeftet.localId)
+    const draft = (await gammel.put('draft text', { draftKey: 'chat:draft' })).paste
+    await gammel.markSyncing(draft.localId)
+    await gammel.markSynced(draft.localId, { serverId: 'draft', reference: '[paste:draft +1 linjer]' })
     const ubekraeftet = (await gammel.put('b\n'.repeat(30))).paste // lige så gammel, men aldrig uploadet
 
     resetPasteStores()
@@ -68,6 +72,7 @@ describe('oprydning kobles på første brug', () => {
     await new Promise((r) => setTimeout(r, 50))
     expect(SYNCED_RETENTION_MS).toBeLessThan(40 * DAG)
     expect(await frisk.get(bekraeftet.localId)).toBeNull()
+    expect((await frisk.listDraft('chat:draft'))[0]?.text).toBe('draft text')
     expect((await frisk.get(ubekraeftet.localId))?.text).toBe('b\n'.repeat(30))
   })
 

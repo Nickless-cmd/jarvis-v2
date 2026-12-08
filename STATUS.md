@@ -1,5 +1,9 @@
 ## 2026-12-08 — Show stale live widget data in both clients
 
+## 2026-12-08 — Dot separation planning deliverable
+
+Read-only plan in docs/specs/2026-12-08-dot-nexus-separation-plan.md maps the existing verified-principal and capability/object gates, proposes minimum rights, records the shared-write granularity gap, and specifies targeted-wake acceptance, cutover and rollback. Independent Dot credential/wake support remains unverified, so provisioning and cutover stay stopped. No credentials, grants, subscriptions or app connections were changed.
+
 ## 2026-12-08 — CLI lease refusal before process start
 
 Stale or mismatched assignment leases now fail before worktree preparation and are checked again after resume/recovery preparation, before allocating the final-message file or starting a child. Three negative controls failed before the correction; valid-lease and legacy controls remain allowed. This closes an admission-order defect, not the broader OS write-fencing task: existing children and open file descriptors still need revocation enforcement. No live CLI/provider probe.

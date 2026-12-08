@@ -65,3 +65,17 @@ def test_sektionen_kaster_aldrig(monkeypatch):
 
     monkeypatch.setattr(pt, "_toolbox", _boom)
     assert pt.ptc_toolbox_section("", None) == ""
+
+
+def test_sektionen_naevner_variadisk_inspect_og_tool_call_error():
+    tekst = pt.ptc_toolbox_section("", None)
+    assert "inspect(...values)" in tekst
+    assert "ToolCallError" in tekst
+    assert "toolName" in tekst
+
+
+def test_build_ptc_toolbox_sdk_matcher_autoriseret_toolbox():
+    sdk = pt.build_ptc_toolbox_sdk()
+    assert sdk.tool_names
+    assert "declare class ToolCallError extends Error" in sdk.source
+    assert "declare function inspect(...values: unknown[]): void;" in sdk.source

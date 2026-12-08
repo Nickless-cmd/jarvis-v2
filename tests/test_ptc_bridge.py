@@ -165,3 +165,115 @@ def test_ugyldig_ramme_draber_ikke_koerslen_men_registreres():
     assert reply == b""
     assert calls == []
     assert outcome.dropped and "call-id" in outcome.dropped[0]
+
+
+# ── tabsfri serialisering og deterministiske fejlsvar ──────────────────
+@pytest.mark.parametrize(
+    "bad_value",
+    [
+        float("nan"),
+        float("inf"),
+        float("-inf"),
+        -0.0,
+        2**53,
+        2**53 + 1,
+        -(2**53),
+        -(2**53 + 1),
+        {"nested": [1, float("nan")]},
+        {"nested": -0.0},
+        {"nested": 2**53 + 1},
+        {1, 2},
+        b"raw-bytes",
+        "\ud800",
+        {1: "ikke-streng-noegle"},
+    ],
+)
+def test_encode_reply_afviser_tabende_eller_ugyldige_vaerdier_deterministisk(bad_value):
+    """Ikke-endelige tal, -0, heltal over 2^53-1 og ikke-JSON giver et gyldigt fejlsvar."""
+    data = ptc_bridge.encode_reply(12, ptc_bridge.DispatchResult(True, bad_value))
+    assert data.endswith(b"\n")
+    parsed = json.loads(
+        data.decode("utf-8"),
+        parse_constant=lambda c: (_ for _ in ()).throw(AssertionError(f"ugyldig konstant: {c}")),
+    )
+    assert parsed["reply"] == 12
+    assert parsed["ok"] is False
+    assert isinstance(parsed["error"], str) and parsed["error"]
+
+
+def test_encode_reply_afviser_cirkulaer_reference_men_tillader_delt_dag():
+    """Cirkulære strukturer giver fejlsvar; delte ikke-cykliske objekter må gå igennem."""
+    cyc: list = []
+    cyc.append(cyc)
+    err_reply = json.loads(ptc_bridge.encode_reply(3, ptc_bridge.DispatchResult(True, cyc)))
+    assert err_reply["reply"] == 3 and err_reply["ok"] is False
+
+    shared = {"x": 2**53 - 1, "neg": -(2**53 - 1), "zero": 0.0}
+    ok_reply = json.loads(
+        ptc_bridge.encode_reply(4, ptc_bridge.DispatchResult(True, [shared, shared]))
+    )
+    assert ok_reply == {"reply": 4, "ok": True, "value": [shared, shared]}
+
+
+def test_nan_i_vaertssvar_giver_fangbar_rejection_og_haenger_ikke():
+    """Et værktøj der returnerer NaN må ikke hænge sandkassen til timeout."""
+    dispatch, calls = _dispatch({"bad": {"x": float("nan")}})
+    execution = ptc_runtime.execute(
+        'try { await tools.bad({}); inspect("NO-REJECT"); }\n'
+        'catch (e) { inspect("fejl: " + e.message); }\n',
+        limits=ptc_runtime.Limits(timeout_s=5.0),
+        bindings=["bad"],
+        dispatch=dispatch,
+    )
+    assert execution.result["status"] == "ok"
+    assert len(calls) == 1
+    assert execution.inspected and execution.inspected[0].startswith("fejl:")
+    assert execution.bridge is not None
+    assert execution.bridge.replies and execution.bridge.replies[0].ok is False
+
+
+@pytest.mark.parametrize(
+    "line,expected_id",
+    [
+        (b'{"call": 9, "tool": "", "arguments": {}}', 9),
+        (b'{"call": 10, "tool": "x", "arguments": [1, 2]}', 10),
+        (b'{"call": 11, "tool": "x", "arguments": {"v": NaN}}', 11),
+        (b'{"call": 12, "tool": "x", "arguments": {"v": Infinity}}', 12),
+        (b'{"call": 13, "tool": "x", "arguments": {"v": -0}}', 13),
+        (b'{"call": 14, "tool": "x", "arguments": {"v": -0.0}}', 14),
+        (b'{"call": 15, "tool": "x", "arguments": {"v": 9007199254740992}}', 15),
+        (b'{"call": 16, "broken": [}', 16),
+    ],
+)
+def test_ugyldig_ramme_med_gyldigt_id_faar_fejlsvar(line, expected_id):
+    """En ugyldig call-ramme med gyldigt id må aldrig efterlade promiset hængende."""
+    outcome = ptc_bridge.BridgeOutcome()
+    dispatch, calls = _dispatch({"x": 1})
+    keep, reply = ptc_bridge._handle_line(line, dispatch, outcome, None)
+    assert keep is False
+    assert calls == []
+    assert outcome.dropped
+    parsed = json.loads(reply.decode("utf-8"))
+    assert parsed["reply"] == expected_id
+    assert parsed["ok"] is False
+    assert isinstance(parsed["error"], str) and parsed["error"]
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        b'{"call": NaN, "tool": "x", "arguments": {}}',
+        b'{"call": -0, "tool": "x", "arguments": {}}',
+        b'{"call": 0, "tool": "x", "arguments": {}}',
+        b'{"call": 9007199254740993, "tool": "x", "arguments": {}}',
+    ],
+)
+def test_ugyldig_call_id_ekkoes_aldrig_tilbage(line):
+    """En ramme uden gyldigt positivt heltals-id må aldrig få et svar."""
+    outcome = ptc_bridge.BridgeOutcome()
+    dispatch, calls = _dispatch({"x": 1})
+    keep, reply = ptc_bridge._handle_line(line, dispatch, outcome, None)
+    assert keep is True
+    assert reply == b""
+    assert calls == []
+    assert outcome.dropped

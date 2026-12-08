@@ -411,3 +411,197 @@ def test_autonom_justering_uden_budget_giver_none(monkeypatch):
     kald, concurrent = eb.autonom_justering()
     assert kald is None
     assert concurrent is None
+
+
+# ── 10. Cancellation og fire durable udfaldstilstande ────────────────────
+
+
+def _call_row(run_id: str, call_id: str) -> dict:
+    with eb._conn() as conn:
+        eb._ensure(conn)
+        conn.row_factory = __import__("sqlite3").Row
+        row = conn.execute(
+            "SELECT call_id, dispatched, settled, outcome_state, receipt, "
+            "       effect_class, idempotency_key, reconciled "
+            "FROM execution_budget_calls WHERE run_id = ? AND call_id = ?",
+            (run_id, call_id),
+        ).fetchone()
+        return dict(row) if row is not None else {}
+
+
+def test_durable_tilstand_requested_bevarer_uafgjort_og_blokerer_retry():
+    """Tilstand 1 (`requested`): afbrydelse anmodet, kaldet kan stadig køre (`settled=0`)."""
+    run, rk = _run(), "rk-req"
+    eb.aabn_runde(run, rk, bestilt=2)
+    assert eb.reserver(
+        run, rk, "c1", operation_key="op-req", effect_class="non_idempotent_write",
+    ) is True
+    assert eb.noter_dispatch(run, rk, "c1") is True
+
+    assert eb.noter_ukendt_udfald(
+        run, rk, "c1", tilstand="requested", grund="user_abort", receipt="sig-abort-1",
+    ) is True
+
+    row = _call_row(run, "c1")
+    assert row["dispatched"] == 1
+    assert row["settled"] == 0
+    assert row["outcome_state"] == "requested"
+    assert row["receipt"] == "sig-abort-1"
+    st = eb.tilstand(run, rk)
+    assert (st["dispatched"], st["settled"], st["uafgjorte"]) == (1, 0, 1)
+    assert eb.operation_tilstand(run, operation_key="op-req")["outcome_state"] == "requested"
+    # `afregn` med `requested` må ikke afslutte rækken.
+    assert eb.afregn(run, rk, call_id="c1", udfald="requested") is False
+    # Mens kaldet stadig kan køre (`requested`), afvises retry gennem `reserver`.
+    assert eb.reserver(
+        run, rk, "c2", operation_key="op-req", effect_class="non_idempotent_write",
+    ) is False
+
+
+def test_durable_tilstand_requested_til_confirmed_afregner_og_aabner_retry():
+    """Tilstand 2 (`confirmed`): værten bekræftede stop uden effekt (`settled=1`)."""
+    run, rk = _run(), "rk-conf"
+    eb.aabn_runde(run, rk, bestilt=2)
+    assert eb.reserver(
+        run, rk, "c1", operation_key="op-conf", effect_class="non_idempotent_write",
+    ) is True
+    assert eb.noter_dispatch(run, rk, "c1") is True
+    assert eb.noter_ukendt_udfald(run, rk, "c1", tilstand="requested", grund="abort") is True
+
+    assert eb.noter_ukendt_udfald(
+        run, rk, "c1", tilstand="confirmed", receipt="host-stopped-clean",
+    ) is True
+
+    row = _call_row(run, "c1")
+    assert row["dispatched"] == 1
+    assert row["settled"] == 1
+    assert row["outcome_state"] == "confirmed"
+    assert row["receipt"] == "host-stopped-clean"
+    st = eb.tilstand(run, rk)
+    assert (st["dispatched"], st["settled"], st["uafgjorte"]) == (1, 1, 0)
+    assert eb.run_tilstand(run)["settled"] == 1
+    # Idempotent: en gentagen `confirmed` må ikke tælle dobbelt.
+    assert eb.noter_ukendt_udfald(run, rk, "c1", tilstand="confirmed") is False
+    assert eb.tilstand(run, rk)["settled"] == 1
+    # Da intet blev udført, må operationen retries med nyt call_id.
+    assert eb.reserver(
+        run, rk, "c2", operation_key="op-conf", effect_class="non_idempotent_write",
+    ) is True
+
+
+def test_durable_tilstand_requested_til_known_effect_afregner_i_ledger():
+    """Tilstand 3 (`known_effect`): kaldet blev udført, effekten er kendt og afregnet."""
+    run, rk = _run(), "rk-known"
+    eb.aabn_runde(run, rk, bestilt=2)
+    assert eb.reserver(
+        run, rk, "c1", operation_key="op-known", effect_class="non_idempotent_write",
+    ) is True
+    assert eb.noter_dispatch(run, rk, "c1") is True
+    assert eb.noter_ukendt_udfald(run, rk, "c1", tilstand="requested", grund="abort") is True
+
+    assert eb.noter_ukendt_udfald(
+        run, rk, "c1", tilstand="known_effect", receipt="commit-sha-99",
+    ) is True
+
+    row = _call_row(run, "c1")
+    assert row["dispatched"] == 1
+    assert row["settled"] == 1
+    assert row["outcome_state"] == "known_effect"
+    assert row["receipt"] == "commit-sha-99"
+    st = eb.tilstand(run, rk)
+    assert (st["dispatched"], st["settled"], st["uafgjorte"]) == (1, 1, 0)
+    assert eb.run_tilstand(run)["settled"] == 1
+    # Terminal: må ikke ændres tilbage til requested eller unknown_outcome.
+    assert eb.noter_ukendt_udfald(run, rk, "c1", tilstand="unknown_outcome") is False
+    assert _call_row(run, "c1")["outcome_state"] == "known_effect"
+
+
+def test_durable_tilstand_unknown_outcome_kan_aldrig_afregnes_som_ren_fejl():
+    """Tilstand 4 (`unknown_outcome`) bevarer `settled=0` og afviser ren fejl-afregning."""
+    run, rk = _run(), "rk-unk"
+    eb.aabn_runde(run, rk, bestilt=2)
+    assert eb.reserver(
+        run, rk, "c1", operation_key="op-unk", effect_class="non_idempotent_write",
+    ) is True
+    assert eb.noter_dispatch(run, rk, "c1") is True
+    assert eb.noter_ukendt_udfald(run, rk, "c1", tilstand="requested", grund="timeout") is True
+    assert eb.noter_ukendt_udfald(
+        run, rk, "c1", tilstand="unknown_outcome", receipt="abandoned-after-grace",
+    ) is True
+
+    row = _call_row(run, "c1")
+    assert row["dispatched"] == 1
+    assert row["settled"] == 0
+    assert row["outcome_state"] == "unknown_outcome"
+    assert row["receipt"] == "abandoned-after-grace"
+
+    # Tilstand 4 må ALDRIG afregnes som en ren fejl eller nedgraderes uden reconciliation.
+    for udfald in ("error", "failed_documented", "cancelled", "confirmed", "unknown_outcome"):
+        assert eb.afregn(run, rk, call_id="c1", udfald=udfald) is False
+    assert eb.noter_ukendt_udfald(run, rk, "c1", tilstand="requested") is False
+    assert eb.noter_ukendt_udfald(run, rk, "c1", tilstand="confirmed") is False
+
+    row_efter = _call_row(run, "c1")
+    assert row_efter["settled"] == 0
+    assert row_efter["outcome_state"] == "unknown_outcome"
+    assert eb.tilstand(run, rk)["uafgjorte"] == 1
+
+
+def test_unknown_outcome_blokerer_mutation_men_ikke_read_only_eller_idempotensnoegle():
+    """Tilstand 4 blokerer replay af mutation uden idempotensnøgle, men tillader
+    beviseligt `read_only` og mutation med samme idempotensnøgle gennem `reserver`."""
+    run, rk0, rk1 = _run(), "rk-0", "rk-1"
+    eb.aabn_runde(run, rk0, bestilt=3)
+    eb.aabn_runde(run, rk1, bestilt=6)
+
+    # 1. Mutation uden idempotensnøgle -> unknown_outcome -> BLOKERET i reserver.
+    assert eb.reserver(
+        run, rk0, "m1", operation_key="op-mut", effect_class="non_idempotent_write",
+    ) is True
+    assert eb.noter_dispatch(run, rk0, "m1") is True
+    assert eb.noter_ukendt_udfald(run, rk0, "m1", tilstand="unknown_outcome") is True
+
+    assert eb.reserver(
+        run, rk1, "m2", operation_key="op-mut", effect_class="non_idempotent_write",
+    ) is False
+    # Må ikke omgås ved at omklassificere retry til read_only eller eftermontere nøgle.
+    assert eb.reserver(
+        run, rk1, "m3", operation_key="op-mut", effect_class="read_only",
+    ) is False
+    assert eb.reserver(
+        run, rk1, "m4", operation_key="op-mut",
+        effect_class="non_idempotent_write", idempotency_key="eftermonteret",
+    ) is False
+
+    # 2. Beviseligt `read_only`-kald -> unknown_outcome -> TILLADT i reserver.
+    assert eb.reserver(
+        run, rk0, "r1", operation_key="op-read", effect_class="read_only",
+    ) is True
+    assert eb.noter_dispatch(run, rk0, "r1") is True
+    assert eb.noter_ukendt_udfald(run, rk0, "r1", tilstand="unknown_outcome") is True
+
+    assert eb.reserver(
+        run, rk1, "r2", operation_key="op-read", effect_class="read_only",
+    ) is True
+
+    # 3. Mutation MED idempotensnøgle -> unknown_outcome -> TILLADT kun med SAMME nøgle.
+    assert eb.reserver(
+        run, rk0, "i1", operation_key="op-idem",
+        effect_class="non_idempotent_write", idempotency_key="idem-key-42",
+    ) is True
+    assert eb.noter_dispatch(run, rk0, "i1") is True
+    assert eb.noter_ukendt_udfald(run, rk0, "i1", tilstand="unknown_outcome") is True
+    assert _call_row(run, "i1")["idempotency_key"] == "idem-key-42"
+
+    assert eb.reserver(
+        run, rk1, "i2", operation_key="op-idem",
+        effect_class="non_idempotent_write", idempotency_key="",
+    ) is False
+    assert eb.reserver(
+        run, rk1, "i3", operation_key="op-idem",
+        effect_class="non_idempotent_write", idempotency_key="forkert-noegle",
+    ) is False
+    assert eb.reserver(
+        run, rk1, "i4", operation_key="op-idem",
+        effect_class="non_idempotent_write", idempotency_key="idem-key-42",
+    ) is True

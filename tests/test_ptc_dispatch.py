@@ -349,3 +349,265 @@ def test_blokerende_dispatch_kan_ikke_omgaa_fristen():
     brugt = _t.monotonic() - started
     assert execution.result["status"] == "timeout", execution.result
     assert brugt < 4.0, f"fristen blev ikke haandhaevet: {brugt:.1f}s"
+
+
+# ── Ordnet scheduler og dynamisk mutationsbarriere (DSH exclusiveActive) ───
+
+
+def test_read_only_kald_overlapper_gennem_build_dispatch(monkeypatch):
+    """To beviseligt read_only-kald kan overlappe i execute gennem build_dispatch."""
+    import threading
+    from concurrent.futures import ThreadPoolExecutor
+
+    monkeypatch.setattr("core.tools.tool_scoping.is_tool_allowed", lambda **_: True)
+    monkeypatch.setattr(eb, "effektklasse", lambda name, args=None: "read_only")
+
+    # Hvis scheduleren serialiserede read_only-kald, ville Barrier(2) time ud.
+    moedepunkt = threading.Barrier(2, timeout=3.0)
+    laas = threading.Lock()
+    aktive = 0
+    peak = 0
+
+    def execute(name, args):
+        nonlocal aktive, peak
+        with laas:
+            aktive += 1
+            peak = max(peak, aktive)
+        moedepunkt.wait()
+        with laas:
+            aktive -= 1
+        return {"status": "ok", "path": args["path"]}
+
+    # allow_mutations forbliver False (standard).
+    dispatch = pd.build_dispatch(_ctx(), execute=execute)
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        f1 = pool.submit(dispatch, Call(1, "read_file", {"path": "/tmp/a"}))
+        f2 = pool.submit(dispatch, Call(2, "read_file", {"path": "/tmp/b"}))
+        r1, r2 = f1.result(timeout=5.0), f2.result(timeout=5.0)
+
+    assert r1.ok is True and r2.ok is True
+    assert peak == 2, f"to read_only-kald skulle overlappe (peak={peak})"
+    tilstand = eb.tilstand(RUN, ROUND)
+    assert tilstand["dispatched"] == 2
+    assert tilstand["settled"] == 2
+
+
+def test_mutationskald_har_eksklusiv_adgang_og_overlapper_aldrig(monkeypatch):
+    """Et mutationskald starter ikke mens andre er aktive, og blokerer alle nye.
+
+    Tester begge retninger deterministisk:
+    1. L1 (read_only) holder execute → M1 (write) må vente til L1 er færdig.
+    2. M1 (write) holder execute → både L2 (read_only) og M2 (write) må vente
+       til M1 har afsluttet både execute og afregning.
+    """
+    import threading
+    from concurrent.futures import ThreadPoolExecutor
+
+    monkeypatch.setattr("core.tools.tool_scoping.is_tool_allowed", lambda **_: True)
+    monkeypatch.setattr(
+        eb,
+        "effektklasse",
+        lambda name, args=None: "read_only" if name == "read_file" else "non_idempotent_write",
+    )
+
+    l1_inde = threading.Event()
+    slip_l1 = threading.Event()
+    m1_inde = threading.Event()
+    slip_m1 = threading.Event()
+
+    laas = threading.Lock()
+    aktive_navne: list[str] = []
+    fejl_overlap: list[str] = []
+    tidslinje: list[tuple[str, str]] = []
+
+    def execute(name, args):
+        tag = args["tag"]
+        with laas:
+            aktive_navne.append(tag)
+            tidslinje.append(("start", tag))
+            if tag.startswith("M") and len(aktive_navne) > 1:
+                fejl_overlap.append(f"{tag} startede samtidigt med {list(aktive_navne)}")
+            if any(a.startswith("M") for a in aktive_navne) and len(aktive_navne) > 1:
+                fejl_overlap.append(f"samtidighed under mutation: {list(aktive_navne)}")
+        if tag == "L1":
+            l1_inde.set()
+            assert slip_l1.wait(timeout=3.0)
+        elif tag == "M1":
+            m1_inde.set()
+            assert slip_m1.wait(timeout=3.0)
+        with laas:
+            tidslinje.append(("slut", tag))
+            aktive_navne.remove(tag)
+        return {"status": "ok", "tag": tag}
+
+    dispatch = pd.build_dispatch(_ctx(allow_mutations=True), execute=execute)
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        f_l1 = pool.submit(dispatch, Call(1, "read_file", {"tag": "L1"}))
+        assert l1_inde.wait(timeout=3.0)
+
+        # M1 ankommer mens L1 stadig er inde — M1 må IKKE starte.
+        f_m1 = pool.submit(dispatch, Call(2, "write_file", {"tag": "M1"}))
+        assert not m1_inde.wait(timeout=0.15), "M1 startede mens L1 stadig var aktiv"
+
+        # Slip L1 → nu må M1 starte alene.
+        slip_l1.set()
+        assert m1_inde.wait(timeout=3.0)
+
+        # Mens M1 kører, må hverken L2 (read_only) eller M2 (write) starte.
+        f_l2 = pool.submit(dispatch, Call(3, "read_file", {"tag": "L2"}))
+        f_m2 = pool.submit(dispatch, Call(4, "write_file", {"tag": "M2"}))
+        assert not f_l2.done()
+        assert not f_m2.done()
+        # Giv trådene tid til at nå barrieren og verificér at ingen sneg sig ind.
+        import time as _t
+        _t.sleep(0.15)
+        with laas:
+            assert aktive_navne == ["M1"], f"andre kald trængte ind under M1: {aktive_navne}"
+
+        slip_m1.set()
+        svar = [f.result(timeout=5.0) for f in (f_l1, f_m1, f_l2, f_m2)]
+
+    assert all(r.ok for r in svar), svar
+    assert fejl_overlap == [], fejl_overlap
+    assert tidslinje.index(("slut", "L1")) < tidslinje.index(("start", "M1"))
+    assert tidslinje.index(("slut", "M1")) < tidslinje.index(("start", "L2"))
+    assert tidslinje.index(("slut", "M1")) < tidslinje.index(("start", "M2"))
+    tilstand = eb.tilstand(RUN, ROUND)
+    assert tilstand["dispatched"] == 4
+    assert tilstand["settled"] == 4
+
+
+def test_unknown_effekt_faar_ogsaa_eksklusiv_barriere(monkeypatch):
+    """Effektklasse 'unknown' er ikke beviseligt read_only → skal køre eksklusivt."""
+    import threading
+    from concurrent.futures import ThreadPoolExecutor
+
+    monkeypatch.setattr("core.tools.tool_scoping.is_tool_allowed", lambda **_: True)
+    monkeypatch.setattr(
+        eb,
+        "effektklasse",
+        lambda name, args=None: "read_only" if name == "read_file" else "unknown",
+    )
+
+    u_inde = threading.Event()
+    slip_u = threading.Event()
+    laas = threading.Lock()
+    aktive: list[str] = []
+    overlap: list[list[str]] = []
+
+    def execute(name, args):
+        with laas:
+            aktive.append(name)
+            if len(aktive) > 1:
+                overlap.append(list(aktive))
+        if name == "mystisk_tool":
+            u_inde.set()
+            assert slip_u.wait(timeout=3.0)
+        with laas:
+            aktive.remove(name)
+        return {"status": "ok"}
+
+    dispatch = pd.build_dispatch(_ctx(allow_mutations=True), execute=execute)
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        f_u = pool.submit(dispatch, Call(1, "mystisk_tool", {"x": 1}))
+        assert u_inde.wait(timeout=3.0)
+        f_r = pool.submit(dispatch, Call(2, "read_file", {"path": "/tmp/a"}))
+        import time as _t
+        _t.sleep(0.15)
+        with laas:
+            assert aktive == ["mystisk_tool"]
+        slip_u.set()
+        assert f_u.result(timeout=5.0).ok is True
+        assert f_r.result(timeout=5.0).ok is True
+
+    assert overlap == [], f"unknown-kald overlappede med andet kald: {overlap}"
+
+
+def test_barriere_frigives_ved_afvist_budget_og_gateway_fejl(monkeypatch):
+    """Et exclusive-kald der afvises i port 3 eller kaster i port 5 må ikke fastlåse køen."""
+    monkeypatch.setattr("core.tools.tool_scoping.is_tool_allowed", lambda **_: True)
+    monkeypatch.setattr(
+        eb,
+        "effektklasse",
+        lambda name, args=None: "read_only" if name == "read_file" else "non_idempotent_write",
+    )
+
+    # 1) Afvist i port 3 (budget): barrieren skal frigives.
+    rigtig_reserver = eb.reserver
+    afvis_foerste = {"aktiv": True}
+
+    def _reserver(*a, **kw):
+        if afvis_foerste["aktiv"]:
+            afvis_foerste["aktiv"] = False
+            return False
+        return rigtig_reserver(*a, **kw)
+
+    monkeypatch.setattr(eb, "reserver", _reserver)
+
+    def execute(name, args):
+        if args.get("kast"):
+            raise RuntimeError("boom")
+        return {"status": "ok", "tool": name}
+
+    dispatch = pd.build_dispatch(_ctx(allow_mutations=True), execute=execute)
+
+    afvist = dispatch(Call(1, "write_file", {"path": "/tmp/1"}))
+    assert afvist.ok is False
+
+    # 2) Kaster i port 5 (gateway): unknown_outcome noteres, og barrieren frigives.
+    with pytest.raises(RuntimeError):
+        dispatch(Call(2, "write_file", {"path": "/tmp/2", "kast": True}))
+
+    # 3) Efterfølgende read_only-kald gennemføres uden deadlock.
+    ok_svar = dispatch(Call(3, "read_file", {"path": "/tmp/3"}))
+    assert ok_svar.ok is True
+
+
+def test_afbrydelse_mens_kald_venter_i_barriere_naar_aldrig_budget(monkeypatch):
+    """Et kald der afbrydes mens det venter på barrieren når aldrig port 3."""
+    import threading
+    from concurrent.futures import ThreadPoolExecutor
+
+    monkeypatch.setattr("core.tools.tool_scoping.is_tool_allowed", lambda **_: True)
+    monkeypatch.setattr(
+        eb,
+        "effektklasse",
+        lambda name, args=None: "read_only" if name == "read_file" else "non_idempotent_write",
+    )
+
+    m_inde = threading.Event()
+    slip_m = threading.Event()
+    afbrudt = threading.Event()
+
+    def execute(name, args):
+        if name == "write_file":
+            m_inde.set()
+            assert slip_m.wait(timeout=3.0)
+        return {"status": "ok"}
+
+    dispatch = pd.build_dispatch(
+        _ctx(allow_mutations=True),
+        er_afbrudt=afbrudt.is_set,
+        execute=execute,
+    )
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        f_m = pool.submit(dispatch, Call(1, "write_file", {"path": "/tmp/x"}))
+        assert m_inde.wait(timeout=3.0)
+
+        f_r = pool.submit(dispatch, Call(2, "read_file", {"path": "/tmp/y"}))
+        import time as _t
+        _t.sleep(0.1)
+        afbrudt.set()
+        svar_r = f_r.result(timeout=3.0)
+        slip_m.set()
+        svar_m = f_m.result(timeout=3.0)
+
+    assert svar_m.ok is True
+    assert svar_r.ok is False
+    assert "afbrudt" in svar_r.error
+    # Kun mutationskaldet (1 stk) nåede budgettet — ikke det afbrudte ventende kald.
+    tilstand = eb.tilstand(RUN, ROUND)
+    assert tilstand["reserved"] == 1
+    assert tilstand["dispatched"] == 1
+    assert tilstand["settled"] == 1

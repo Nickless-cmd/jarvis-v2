@@ -347,3 +347,127 @@ def test_uafsluttet_ramme_ved_eof_kasseres_med_navngivet_grund():
     assert outcome.call_count == 0
     assert outcome.timed_out is False and elapsed < 1.0
     assert stderr == ""
+
+
+def test_nan_ramme_og_ugyldig_ramme_med_id_faar_fejlsvar_uden_at_haenge():
+    """Indgående NaN-ramme og ugyldig ramme med gyldigt id får deterministiske svar."""
+    child_source = r"""
+import json, os, sys
+out_fd, in_fd = int(sys.argv[1]), int(sys.argv[2])
+def write_all(buf):
+    while buf:
+        buf = buf[os.write(out_fd, buf):]
+def read_reply():
+    data = b""
+    while b"\n" not in data:
+        chunk = os.read(in_fd, 65536)
+        if not chunk:
+            break
+        data += chunk
+    return json.loads(data.split(b"\n", 1)[0])
+
+write_all(b'{"call":7,"tool":"x","arguments":{"v":NaN}}\n')
+r1 = read_reply()
+write_all(b'{"call":8,"tool":"","arguments":{}}\n')
+r2 = read_reply()
+write_all(b'{"call":9,"tool":"ok","arguments":{"a":1}}\n')
+r3 = read_reply()
+print(json.dumps([r1, r2, r3]), flush=True)
+"""
+    dispatched: list[int] = []
+
+    def dispatch(call):
+        dispatched.append(call.call_id)
+        return ptc_bridge.DispatchResult(True, {"got": call.arguments["a"]})
+
+    outcome, stdout, stderr, elapsed, _capacity = _koer_direkte_bro(child_source, dispatch)
+    replies = json.loads(stdout.strip())
+
+    assert elapsed < 1.5 and outcome.timed_out is False and stderr == ""
+    assert dispatched == [9]
+    assert replies[0]["reply"] == 7 and replies[0]["ok"] is False
+    assert replies[1]["reply"] == 8 and replies[1]["ok"] is False
+    assert replies[2] == {"reply": 9, "ok": True, "value": {"got": 1}}
+    assert len(outcome.dropped) == 2
+
+
+def test_buffer_loft_forhindrer_ubegrænset_vaekst_og_svarer_paa_for_stor_call():
+    """En for stor call-ramme og en strøm uden newline klares under buffer-loftet."""
+    child_source = r"""
+import json, os, sys
+out_fd, in_fd, limit = int(sys.argv[1]), int(sys.argv[2]), int(sys.argv[3])
+def write_all(buf):
+    mv = memoryview(buf)
+    sent = 0
+    while sent < len(mv):
+        sent += os.write(out_fd, mv[sent:])
+def read_reply():
+    data = b""
+    while b"\n" not in data:
+        chunk = os.read(in_fd, 65536)
+        if not chunk:
+            break
+        data += chunk
+    return json.loads(data.split(b"\n", 1)[0])
+
+# 1) Call-ramme større end loftet: skal give deterministisk fejlsvar på id 13.
+write_all(b'{"call":13,"tool":"echo","arguments":{"pad":"' + b"a" * (limit + 8192) + b'"}}\n')
+r1 = read_reply()
+# 2) Uafsluttet støj over loftet, efterfulgt af newline og en gyldig ramme.
+write_all(b"Z" * (limit + 8192) + b"\n")
+write_all(b'{"call":14,"tool":"echo","arguments":{"n":42}}\n')
+r2 = read_reply()
+print(json.dumps([r1, r2]), flush=True)
+"""
+    outcome, stdout, stderr, elapsed, _capacity = _koer_direkte_bro(
+        child_source,
+        lambda call: ptc_bridge.DispatchResult(True, call.arguments["n"]),
+        str(ptc_bridge.MAX_BUFFER_BYTES),
+    )
+    replies = json.loads(stdout.strip())
+
+    assert elapsed < 3.0 and outcome.timed_out is False and stderr == ""
+    assert replies[0]["reply"] == 13 and replies[0]["ok"] is False
+    assert replies[1] == {"reply": 14, "ok": True, "value": 42}
+    assert outcome.call_count == 1
+    assert sum("buffer-loftet" in d for d in outcome.dropped) == 2
+
+
+def test_serialiseringsfejl_i_vaertssvar_bliver_fejlsvar_uden_at_knække_broen():
+    """Ikke-serialiserbare svar i _work giver fejlsvar før kølægning; næste kald virker."""
+    child_source = r"""
+import json, os, sys
+out_fd, in_fd = int(sys.argv[1]), int(sys.argv[2])
+def send_and_recv(frame):
+    raw = json.dumps(frame, separators=(",", ":")).encode() + b"\n"
+    while raw:
+        raw = raw[os.write(out_fd, raw):]
+    data = b""
+    while b"\n" not in data:
+        chunk = os.read(in_fd, 65536)
+        if not chunk:
+            break
+        data += chunk
+    return json.loads(data.split(b"\n", 1)[0])
+
+r1 = send_and_recv({"call": 1, "tool": "nan_tool", "arguments": {}})
+r2 = send_and_recv({"call": 2, "tool": "set_tool", "arguments": {}})
+r3 = send_and_recv({"call": 3, "tool": "good_tool", "arguments": {}})
+print(json.dumps([r1, r2, r3]), flush=True)
+"""
+
+    def dispatch(call):
+        if call.tool == "nan_tool":
+            return ptc_bridge.DispatchResult(True, float("nan"))
+        if call.tool == "set_tool":
+            return ptc_bridge.DispatchResult(True, {1, 2, 3})
+        return ptc_bridge.DispatchResult(True, {"ok": True})
+
+    outcome, stdout, stderr, elapsed, _capacity = _koer_direkte_bro(child_source, dispatch)
+    replies = json.loads(stdout.strip())
+
+    assert elapsed < 1.5 and outcome.timed_out is False and stderr == ""
+    assert replies[0]["reply"] == 1 and replies[0]["ok"] is False
+    assert replies[1]["reply"] == 2 and replies[1]["ok"] is False
+    assert replies[2] == {"reply": 3, "ok": True, "value": {"ok": True}}
+    assert [r.ok for r in outcome.replies] == [False, False, True]

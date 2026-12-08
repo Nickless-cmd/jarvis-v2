@@ -45,8 +45,10 @@ eksisterende gateway. Broen ejer kun transporten og dens grænser.
 from __future__ import annotations
 
 import json
+import math
 import os
 import queue
+import re
 import selectors
 import threading
 import time
@@ -61,6 +63,10 @@ PROTOCOL_FD_IN = 4
 
 #: Én ramme må ikke kunne fylde hukommelsen. Grænsen gælder FØR parsing.
 MAX_FRAME_BYTES = 1 << 20
+#: Hårdt loft på indgående linjebuffer i ``run_bridge`` (forhindrer OOM uden newline).
+MAX_BUFFER_BYTES = MAX_FRAME_BYTES
+#: Højeste heltal der kan overføres tabsfrit mellem Python og JavaScript (2^53 - 1).
+MAX_SAFE_INTEGER = (1 << 53) - 1
 #: Antal værktøjskald ét program må gøre. Uafhængig af rundens dispatch-budget.
 MAX_CALLS = 64
 #: Samlet byte-budget for ét svar ind i sandkassen.
@@ -78,6 +84,8 @@ MAX_PARALLEL = 8
 ABANDON_GRACE_S = 2.0
 
 _ERROR_KINDS = frozenset({"exception", "invalid-output", "output-limit", "timeout", "abort"})
+_CALL_ID_PREFIX_RE = re.compile(rb'^\s*\{\s*"call"\s*:\s*([1-9][0-9]{0,9})\s*(?:,|})')
+_LEAVE = object()
 
 #: Selector-nøgler. ``None`` betyder «denne fd er svar-kanalen».
 _WAKE = object()
@@ -86,6 +94,19 @@ _WRITE = object()
 
 class FrameError(ValueError):
     """En ramme der ikke kan genbygges. Bærer den navngivne grund."""
+
+    def __init__(self, message: str, *, call_id: int | None = None) -> None:
+        super().__init__(message)
+        self.call_id = call_id
+
+
+class _LosslessViolation:
+    """Markør for en værdi som ``json.loads`` så, men som ikke er tabsfri JSON."""
+
+    __slots__ = ("reason",)
+
+    def __init__(self, reason: str) -> None:
+        self.reason = reason
 
 
 @dataclass(frozen=True)
@@ -138,6 +159,103 @@ def _finite_int(value: Any) -> int | None:
     return value
 
 
+def _extract_call_id_prefix(data: bytes) -> int | None:
+    """Udtræk et gyldigt call-id fra starten af en afvist/for stor ramme."""
+    match = _CALL_ID_PREFIX_RE.match(data[:64])
+    if not match:
+        return None
+    return _finite_int(int(match.group(1)))
+
+
+def _parse_json_int(raw_num: str) -> int | _LosslessViolation:
+    """Afvis ``-0`` og heltal uden for JS' sikre heltalsområde under parsing."""
+    if raw_num == "-0":
+        return _LosslessViolation("negativt nul (-0) er ikke tilladt i tabsfri JSON")
+    value = int(raw_num)
+    if abs(value) > MAX_SAFE_INTEGER:
+        return _LosslessViolation(
+            f"heltal uden for JS-sikkert område (±{MAX_SAFE_INTEGER})"
+        )
+    return value
+
+
+def _parse_json_float(raw_num: str) -> float | _LosslessViolation:
+    """Afvis ikke-endelige kommatal og ``-0.0`` under parsing."""
+    value = float(raw_num)
+    if not math.isfinite(value):
+        return _LosslessViolation(
+            "ikke-endeligt tal (NaN/Infinity) er ikke tilladt i tabsfri JSON"
+        )
+    if value == 0.0 and math.copysign(1.0, value) < 0.0:
+        return _LosslessViolation("negativt nul (-0.0) er ikke tilladt i tabsfri JSON")
+    return value
+
+
+def _parse_json_constant(raw_const: str) -> _LosslessViolation:
+    """Afvis ikke-standard JSON-konstanter som ``NaN`` og ``Infinity``."""
+    return _LosslessViolation(
+        f"ikke-endeligt tal ({raw_const}) er ikke tilladt i tabsfri JSON"
+    )
+
+
+def _validate_lossless_value(root: Any) -> str | None:
+    """Validér iterativt at ``root`` kan overføres tabsfrit som JSON til/fra JS."""
+    stack: list[Any] = [root]
+    active: set[int] = set()
+    while stack:
+        item = stack.pop()
+        if item is _LEAVE:
+            active.discard(stack.pop())
+            continue
+        if item is None or isinstance(item, bool):
+            continue
+        if isinstance(item, _LosslessViolation):
+            return item.reason
+        if isinstance(item, int):
+            if abs(item) > MAX_SAFE_INTEGER:
+                return f"heltal uden for JS-sikkert område (±{MAX_SAFE_INTEGER})"
+            continue
+        if isinstance(item, float):
+            if not math.isfinite(item):
+                return "ikke-endeligt tal (NaN/Infinity)"
+            if item == 0.0 and math.copysign(1.0, item) < 0.0:
+                return "negativt nul (-0.0)"
+            continue
+        if isinstance(item, str):
+            try:
+                item.encode("utf-8")
+            except UnicodeEncodeError:  # enlig UTF-16-surrogat kan ikke kodes som UTF-8
+                return "streng indeholder ugyldig UTF-8/surrogat"
+            continue
+        if isinstance(item, (list, tuple)):
+            obj_id = id(item)
+            if obj_id in active:
+                return "cirkulær reference"
+            active.add(obj_id)
+            stack.append(obj_id)
+            stack.append(_LEAVE)
+            stack.extend(reversed(item))
+            continue
+        if isinstance(item, dict):
+            obj_id = id(item)
+            if obj_id in active:
+                return "cirkulær reference"
+            active.add(obj_id)
+            stack.append(obj_id)
+            stack.append(_LEAVE)
+            for key, val in item.items():
+                if not isinstance(key, str):
+                    return f"objektnøgle skal være tekst, ikke {type(key).__name__}"
+                try:
+                    key.encode("utf-8")
+                except UnicodeEncodeError:  # enlig UTF-16-surrogat i nøgle kan ikke kodes som UTF-8
+                    return "objektnøgle indeholder ugyldig UTF-8/surrogat"
+                stack.append(val)
+            continue
+        return f"værditype kan ikke serialiseres tabsfrit: {type(item).__name__}"
+    return None
+
+
 def parse_frame(line: bytes) -> dict[str, Any] | None:
     """Validér og GENBYG én ramme. Kaster ``FrameError`` ved ugyldig ramme.
 
@@ -145,14 +263,29 @@ def parse_frame(line: bytes) -> dict[str, Any] | None:
     netop hvad kanalen kan indeholde, og én dårlig linje må ikke vælte et
     ellers gyldigt program. Årsagen registreres altid i ``dropped``.
     """
-    if not line or len(line) > MAX_FRAME_BYTES:
+    if not line:
         raise FrameError("ramme over budget eller tom")
+    if len(line) > MAX_FRAME_BYTES:
+        raise FrameError("ramme over budget eller tom", call_id=_extract_call_id_prefix(line))
     try:
-        raw = json.loads(line.decode("utf-8"))
+        raw = json.loads(
+            line.decode("utf-8"),
+            parse_int=_parse_json_int,
+            parse_float=_parse_json_float,
+            parse_constant=_parse_json_constant,
+        )
     except (UnicodeDecodeError, ValueError, RecursionError) as exc:
-        raise FrameError(f"ugyldig JSON: {type(exc).__name__}") from exc
+        raise FrameError(
+            f"ugyldig JSON: {type(exc).__name__}",
+            call_id=_extract_call_id_prefix(line),
+        ) from exc
     if not isinstance(raw, dict):
         raise FrameError("rammen er ikke et objekt")
+
+    raw_call_id = _finite_int(raw.get("call")) if "call" in raw else None
+    violation = _validate_lossless_value(raw)
+    if violation is not None:
+        raise FrameError(violation, call_id=raw_call_id)
 
     if raw.get("ready") is True and len(raw) == 1:
         return {"kind": "ready"}
@@ -165,36 +298,95 @@ def parse_frame(line: bytes) -> dict[str, Any] | None:
                 kind = candidate
         return {"kind": "done", "error_kind": kind}
     if "call" in raw:
-        call_id = _finite_int(raw.get("call"))
-        if call_id is None:
+        if raw_call_id is None:
             raise FrameError("call-id er ikke et positivt heltal")
         tool = raw.get("tool")
         if not isinstance(tool, str) or not tool.strip() or len(tool) > 128:
-            raise FrameError("værktøjsnavn mangler eller er for langt")
+            raise FrameError("værktøjsnavn mangler eller er for langt", call_id=raw_call_id)
         arguments = raw.get("arguments", {})
         if not isinstance(arguments, dict):
-            raise FrameError("argumenter er ikke et objekt")
-        return {"kind": "call", "call_id": call_id, "tool": tool, "arguments": arguments}
+            raise FrameError("argumenter er ikke et objekt", call_id=raw_call_id)
+        return {"kind": "call", "call_id": raw_call_id, "tool": tool, "arguments": arguments}
     if "value" in raw and len(raw) == 1:
         return {"kind": "value", "value": raw["value"]}
     raise FrameError("ukendt rammetype")
 
 
-def encode_reply(call_id: int, result: DispatchResult) -> bytes:
-    """Byg ét svar. Felterne er eksplicitte, så intet fra et kald lækker med."""
-    frame: dict[str, Any] = {"reply": int(call_id), "ok": bool(result.ok)}
-    if result.ok:
-        frame["value"] = result.value
-    else:
-        frame["error"] = str(result.error or "kaldet blev afvist")
-    data = json.dumps(frame, ensure_ascii=False, separators=(",", ":")).encode("utf-8") + b"\n"
+def _safe_error_text(text: Any) -> str:
+    """Gør en fejltekst garanteret gyldig UTF-8 så fejlsvar aldrig kan kaste."""
+    raw = str(text or "kaldet blev afvist")
+    try:
+        raw.encode("utf-8")
+    except UnicodeEncodeError:  # enlig surrogat i fejltekst erstattes så fejlsvar altid er gyldig UTF-8
+        return raw.encode("utf-8", errors="replace").decode("utf-8")
+    return raw
+
+
+def _encode_error_reply(call_id: int, message: str) -> tuple[DispatchResult, bytes]:
+    """Byg et garanteret gyldigt JSON-fejlsvar inden for ``MAX_REPLY_BYTES``."""
+    clean = _safe_error_text(message)
+    err_result = DispatchResult(False, error=clean)
+    data = json.dumps(
+        {"reply": int(call_id), "ok": False, "error": clean},
+        ensure_ascii=False,
+        allow_nan=False,
+        separators=(",", ":"),
+    ).encode("utf-8") + b"\n"
     if len(data) > MAX_REPLY_BYTES:
+        short = f"svaret er over {MAX_REPLY_BYTES} bytes"
+        err_result = DispatchResult(False, error=short)
         data = json.dumps(
-            {"reply": int(call_id), "ok": False,
-             "error": f"svaret er over {MAX_REPLY_BYTES} bytes"},
+            {"reply": int(call_id), "ok": False, "error": short},
+            ensure_ascii=True,
+            allow_nan=False,
             separators=(",", ":"),
         ).encode("utf-8") + b"\n"
-    return data
+    return err_result, data
+
+
+def _serialize_reply(call_id: int, result: DispatchResult) -> tuple[DispatchResult, bytes]:
+    """Serialisér ét svar tabsfrit før kølægning; returnerer altid gyldig JSON-line."""
+    if not result.ok:
+        return _encode_error_reply(call_id, result.error or "kaldet blev afvist")
+
+    reason = _validate_lossless_value(result.value)
+    if reason is not None:
+        return _encode_error_reply(
+            call_id, f"svaret kan ikke serialiseres tabsfrit: {reason}"
+        )
+
+    frame: dict[str, Any] = {"reply": int(call_id), "ok": True, "value": result.value}
+    try:
+        data = json.dumps(
+            frame,
+            ensure_ascii=False,
+            allow_nan=False,
+            separators=(",", ":"),
+        ).encode("utf-8") + b"\n"
+    except (TypeError, ValueError, OverflowError, RecursionError, UnicodeEncodeError) as exc:  # serialiseringsfejl omsættes til deterministisk fejlsvar
+        return _encode_error_reply(
+            call_id, f"svaret kan ikke serialiseres tabsfrit: {type(exc).__name__}"
+        )
+
+    if len(data) > MAX_REPLY_BYTES:
+        return _encode_error_reply(call_id, f"svaret er over {MAX_REPLY_BYTES} bytes")
+    return result, data
+
+
+def encode_reply(call_id: int, result: DispatchResult) -> bytes:
+    """Byg ét svar. Felterne er eksplicitte, så intet fra et kald lækker med."""
+    return _serialize_reply(call_id, result)[1]
+
+
+def _reject_oversized_line(head: bytes, outcome: BridgeOutcome, limit: int) -> bytes:
+    """Registrér en linje over buffer-loftet og svar deterministisk ved gyldigt id."""
+    reason = f"ramme over buffer-loftet ({limit} bytes)"
+    outcome.dropped.append(reason)
+    call_id = _extract_call_id_prefix(head)
+    if call_id is None:
+        return b""
+    outcome.refused += 1
+    return encode_reply(call_id, DispatchResult(False, error=f"ugyldig ramme: {reason}"))
 
 
 def accept_frame(
@@ -215,6 +407,12 @@ def accept_frame(
         frame = parse_frame(line)
     except FrameError as exc:
         outcome.dropped.append(str(exc))
+        if exc.call_id is not None:
+            outcome.refused += 1
+            _, reply = _serialize_reply(
+                exc.call_id, DispatchResult(False, error=f"ugyldig ramme: {exc}")
+            )
+            return False, None, reply
         return True, None, b""
     if frame is None or frame["kind"] != "call":
         return True, None, b""
@@ -244,23 +442,24 @@ def _handle_line(
     if call is None:
         return keep, reply
     result = dispatch(call)
-    outcome.replies.append(result)
-    return keep, encode_reply(call.call_id, result)
+    effective, encoded = _serialize_reply(call.call_id, result)
+    outcome.replies.append(effective)
+    return keep, encoded
 
 
 def _drain_replies(
-    replies: "queue.Queue[tuple[int, DispatchResult]]",
+    replies: "queue.Queue[tuple[DispatchResult, bytes]]",
     outcome: BridgeOutcome,
 ) -> bytes:
     """Tøm svar-køen i LÆSER-tråden, så kun én tråd rører ``outcome``."""
     pending = bytearray()
     while True:
         try:
-            call_id, result = replies.get_nowait()
+            result, encoded = replies.get_nowait()
         except queue.Empty:  # køen er tømt; det er den normale udgang, ikke en fejl
             break
         outcome.replies.append(result)
-        pending += encode_reply(call_id, result)
+        pending += encoded
     return bytes(pending)
 
 
@@ -284,10 +483,12 @@ def run_bridge(
     """
     outcome = BridgeOutcome()
     buffer = bytearray()
+    discarding_line = False
+    max_buf = MAX_BUFFER_BYTES
     pending = bytearray()
     timed_out = False
     stop = threading.Event()
-    replies: "queue.Queue[tuple[int, DispatchResult]]" = queue.Queue()
+    replies: "queue.Queue[tuple[DispatchResult, bytes]]" = queue.Queue()
 
     wake_r, wake_w = os.pipe()
     os.set_blocking(wake_r, False)
@@ -321,7 +522,8 @@ def run_bridge(
         finally:
             with active_lock:
                 active -= 1
-        replies.put((call.call_id, result))
+        effective, encoded = _serialize_reply(call.call_id, result)
+        replies.put((effective, encoded))
         try:
             os.write(wake_w, b"\x01")
         except OSError:  # wake-røret er fuldt eller lukket; læseløkken poller alligevel
@@ -399,16 +601,46 @@ def run_bridge(
                         open_read.discard(key.fd)
                         continue
                     if key.fd == control_fd:
-                        buffer += chunk
-                        while b"\n" in buffer:
-                            line, _, rest = buffer.partition(b"\n")
-                            buffer = bytearray(rest)
-                            keep, call, reply = accept_frame(line, outcome, er_afbrudt)
-                            if keep:
-                                key.data.feed(line + b"\n")
-                            pending += reply
-                            if call is not None:
-                                submitted[executor.submit(_work, call)] = call
+                        pos = 0
+                        chunk_len = len(chunk)
+                        while pos < chunk_len:
+                            nl = chunk.find(b"\n", pos)
+                            if discarding_line:
+                                if nl < 0:
+                                    break
+                                discarding_line = False
+                                pos = nl + 1
+                                continue
+                            if nl >= 0:
+                                segment = chunk[pos:nl]
+                                pos = nl + 1
+                                if len(buffer) + len(segment) > max_buf:
+                                    head = bytes(buffer[:64]) + segment[:max(0, 64 - len(buffer))]
+                                    buffer.clear()
+                                    pending += _reject_oversized_line(head, outcome, max_buf)
+                                    continue
+                                if buffer:
+                                    buffer += segment
+                                    line = bytes(buffer)
+                                    buffer.clear()
+                                else:
+                                    line = segment
+                                keep, call, reply = accept_frame(line, outcome, er_afbrudt)
+                                if keep:
+                                    key.data.feed(line + b"\n")
+                                pending += reply
+                                if call is not None:
+                                    submitted[executor.submit(_work, call)] = call
+                            else:
+                                segment = chunk[pos:]
+                                pos = chunk_len
+                                if len(buffer) + len(segment) > max_buf:
+                                    head = bytes(buffer[:64]) + segment[:max(0, 64 - len(buffer))]
+                                    buffer.clear()
+                                    discarding_line = True
+                                    pending += _reject_oversized_line(head, outcome, max_buf)
+                                else:
+                                    buffer += segment
                     else:
                         key.data.feed(chunk)
 

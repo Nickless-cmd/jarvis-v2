@@ -68,7 +68,249 @@ _PRELUDE = """\
 type ToolResult =
   | { ok: true; [key: string]: unknown }
   | { ok: false; error: string };
+
+/** Deterministisk fejl fra et vaerktoejskald — baerer navnet paa det kald der fejlede. */
+declare class ToolCallError extends Error {
+  readonly name: "ToolCallError";
+  readonly toolName: string;
+  readonly code?: string;
+  constructor(toolName: string, message: string, code?: string);
+}
+
+/** Send en eller flere vaerdier tilbage til modellen. Taaler cirkulaere referencer og ikke-JSON-vaerdier. */
+declare function inspect(...values: unknown[]): void;
 """
+
+#: Standardbudget i Unicode code points — matcher ``reference_contract.MODEL_INLINE_CHARS``.
+DEFAULT_OUTPUT_BUDGET_CODE_POINTS = 8_000
+
+#: Eksplicit vejledning til modellen ved afkortning, saa gennemfoerte handlinger ikke gentages.
+TRUNCATION_NOTICE = (
+    "Output blev afkortet pga. stoerrelsesgraensen. "
+    "Gentag IKKE allerede gennemfoerte handlinger eller vaerktoejskald — "
+    "brug det viste output eller hent det fulde resultat via reference-tokenet."
+)
+
+
+class ToolCallError(Exception):
+    """Deterministisk fejl fra et mislykket vaerktoejskald med eksplicit ``toolName``."""
+
+    def __init__(
+        self, tool_name: str, message: str, *, code: str | None = None,
+    ) -> None:
+        super().__init__(message)
+        self.tool_name = str(tool_name)
+        self.message = str(message)
+        self.code = code
+
+    @property
+    def toolName(self) -> str:
+        """JS/DSH-kompatibelt alias for ``tool_name``."""
+        return self.tool_name
+
+
+def code_point_len(text: str) -> int:
+    """Antal Unicode code points i ``text`` (maaler tegn, ikke raa bytes)."""
+    return len(text)
+
+
+def utf8_byte_len(text: str) -> int:
+    """Antal UTF-8-bytes for ``text`` (erstatning ved enlige surrogater)."""
+    return len(text.encode("utf-8", errors="replace"))
+
+
+def slice_code_points(
+    text: str,
+    max_code_points: int,
+    *,
+    max_utf8_bytes: int | None = None,
+) -> tuple[str, bool]:
+    """Klip ``text`` paa hele Unicode code points (og valgfrit UTF-8-byte-loft).
+
+    Klipper ALDRIG midt i et multibyte-tegn; returvaerdien er altid gyldig UTF-8.
+    Returnerer ``(klippet_tekst, blev_klippet)``.
+    """
+    if max_code_points <= 0 or (max_utf8_bytes is not None and max_utf8_bytes <= 0):
+        return "", bool(text)
+    truncated = False
+    if len(text) > max_code_points:
+        text = text[:max_code_points]
+        truncated = True
+    if max_utf8_bytes is not None:
+        used_bytes = 0
+        end_idx = 0
+        for idx, ch in enumerate(text):
+            ch_bytes = len(ch.encode("utf-8", errors="replace"))
+            if used_bytes + ch_bytes > max_utf8_bytes:
+                truncated = True
+                break
+            used_bytes += ch_bytes
+            end_idx = idx + 1
+        if end_idx < len(text):
+            text = text[:end_idx]
+            truncated = True
+    return text, truncated
+
+
+@dataclass(frozen=True)
+class OutputSnapshot:
+    """Budgetteret model-projektion fra ``OutputLedger``."""
+
+    entries: tuple[Any, ...]
+    omitted_entries: int
+    error: str | None
+    truncated: bool
+    truncation_notice: str | None
+    used_code_points: int
+    used_utf8_bytes: int
+    max_code_points: int
+    full_result: str | None = None
+
+
+class OutputLedger:
+    """Code-point-sikkert output-regnskab med fejlprioritet foer logs.
+
+    Bevarer 8.000-tegns modelprojektionen som standard (``DEFAULT_OUTPUT_BUDGET_CODE_POINTS``)
+    og respekterer ``ReferenceContract``-tokens i ``full_result``. Naar budgettet strammer,
+    reserveres fejlbeskeden ALTID foer logs/inspicerede vaerdier, og ved afkortning
+    vedhaeftes ``TRUNCATION_NOTICE`` med eksplicit forbud mod at gentage gennemfoerte handlinger.
+    """
+
+    def __init__(
+        self,
+        *,
+        max_code_points: int = DEFAULT_OUTPUT_BUDGET_CODE_POINTS,
+        max_utf8_bytes: int | None = None,
+    ) -> None:
+        if max_code_points < 0:
+            raise ValueError("max_code_points skal vaere >= 0")
+        if max_utf8_bytes is not None and max_utf8_bytes < 0:
+            raise ValueError("max_utf8_bytes skal vaere >= 0")
+        self._max_code_points = int(max_code_points)
+        self._max_utf8_bytes = None if max_utf8_bytes is None else int(max_utf8_bytes)
+        self._entries: list[tuple[Any, str]] = []
+        self._error: str | None = None
+        self._external_truncated = False
+
+    @property
+    def max_code_points(self) -> int:
+        """Maksimalt antal Unicode code points tilladt i projektionen."""
+        return self._max_code_points
+
+    @property
+    def max_utf8_bytes(self) -> int | None:
+        """Valgfrit UTF-8-byte-loft haandhaevet paa hele code points."""
+        return self._max_utf8_bytes
+
+    @property
+    def error(self) -> str | None:
+        """Registreret fejlbesked, eller ``None``."""
+        return self._error
+
+    def record(self, value: Any) -> None:
+        """Tilfoej en inspiceret vaerdi eller log-post til regnskabet."""
+        text = json.dumps(value, ensure_ascii=False, default=str)
+        self._entries.append((value, text))
+
+    def set_error(self, message: str) -> None:
+        """Registrer en fejlbesked — reserveres ALTID foer logs ved projektion."""
+        self._error = str(message)
+
+    def mark_truncated(self) -> None:
+        """Markér at raa capture allerede blev afkortet opstroems."""
+        self._external_truncated = True
+
+    def snapshot(self, *, full_result: str | None = None) -> OutputSnapshot:
+        """Byg en deterministisk, code-point-sikker projektion inden for budgettet."""
+        remaining_cp = self._max_code_points
+        remaining_bytes = self._max_utf8_bytes
+
+        error_text: str | None = None
+        error_clipped = False
+        used_cp = 0
+        used_bytes = 0
+
+        # 1. Fejlbeskeden reserverer budget FOER logs/inspicerede vaerdier.
+        if self._error is not None:
+            error_text, error_clipped = slice_code_points(
+                self._error, remaining_cp, max_utf8_bytes=remaining_bytes,
+            )
+            err_cp = code_point_len(error_text)
+            err_bytes = utf8_byte_len(error_text)
+            used_cp += err_cp
+            used_bytes += err_bytes
+            remaining_cp -= err_cp
+            if remaining_bytes is not None:
+                remaining_bytes -= err_bytes
+
+        # 2. Logs/inspicerede vaerdier faar kun den plads der er tilbage.
+        shown: list[Any] = []
+        omitted = 0
+        for index, (value, text) in enumerate(self._entries):
+            entry_cp = code_point_len(text)
+            entry_bytes = utf8_byte_len(text)
+            fits_cp = entry_cp <= remaining_cp
+            fits_bytes = remaining_bytes is None or entry_bytes <= remaining_bytes
+            if fits_cp and fits_bytes:
+                shown.append(value)
+                used_cp += entry_cp
+                used_bytes += entry_bytes
+                remaining_cp -= entry_cp
+                if remaining_bytes is not None:
+                    remaining_bytes -= entry_bytes
+                continue
+            head, _ = slice_code_points(
+                text, remaining_cp, max_utf8_bytes=remaining_bytes,
+            )
+            if head:
+                shown.append({
+                    "truncated": True,
+                    "index": index,
+                    "chars": entry_cp,
+                    "head": head,
+                })
+                head_cp = code_point_len(head)
+                head_bytes = utf8_byte_len(head)
+                used_cp += head_cp
+                used_bytes += head_bytes
+                remaining_cp -= head_cp
+                if remaining_bytes is not None:
+                    remaining_bytes -= head_bytes
+            omitted = len(self._entries) - index
+            break
+
+        truncated = bool(self._external_truncated or error_clipped or omitted > 0)
+        notice = TRUNCATION_NOTICE if truncated else None
+        return OutputSnapshot(
+            entries=tuple(shown),
+            omitted_entries=omitted,
+            error=error_text,
+            truncated=truncated,
+            truncation_notice=notice,
+            used_code_points=used_cp,
+            used_utf8_bytes=used_bytes,
+            max_code_points=self._max_code_points,
+            full_result=full_result,
+        )
+
+    def to_projection(self, *, full_result: str | None = None) -> dict[str, Any]:
+        """Returnér projektionen som et model-klart dict (bevarer 8K + ReferenceContract)."""
+        snap = self.snapshot(full_result=full_result)
+        out: dict[str, Any] = {
+            "inspected": list(snap.entries),
+            "inspected_count": len(self._entries),
+            "inspected_omitted": snap.omitted_entries,
+            "truncated": snap.truncated,
+            "used_code_points": snap.used_code_points,
+            "used_utf8_bytes": snap.used_utf8_bytes,
+        }
+        if snap.error is not None:
+            out["error"] = snap.error
+        if snap.truncation_notice is not None:
+            out["truncation_notice"] = snap.truncation_notice
+        if snap.full_result is not None:
+            out["full_result"] = snap.full_result
+        return out
 
 
 @dataclass(frozen=True)
@@ -325,3 +567,363 @@ def write_sdk(sdk: PtcSdk, directory: str | os.PathLike[str]) -> Path:
         if os.path.exists(temporary):
             os.unlink(temporary)
     return target
+
+
+_PREAMBLE_CORE = """\
+import { writeSync as __rawWriteSync, readSync as __rawReadSync } from "node:fs";
+
+// Captured intrinsics: bundet ved opstart FOER modelkode koerer, saa mutationer
+// af JSON.stringify, Object.prototype, Array.prototype eller Function.prototype
+// ikke kan forfalske serialisering, inspect() eller vaerktoejsbroen.
+const __bind = Function.prototype.bind;
+const __fnCall = Function.prototype.call;
+const __uncurry = (fn) => __bind.call(__fnCall, fn);
+
+const __jsonStringify = JSON.stringify;
+const __jsonParse = JSON.parse;
+const __hasOwn = __uncurry(Object.prototype.hasOwnProperty);
+const __objToString = __uncurry(Object.prototype.toString);
+const __objectKeys = Object.keys;
+const __defineProperty = Object.defineProperty;
+const __getOwnPropDesc = Object.getOwnPropertyDescriptor;
+const __objectCreate = Object.create;
+const __objectIs = Object.is;
+const __isArray = Array.isArray;
+const __arrayPush = __uncurry(Array.prototype.push);
+const __arrayJoin = __uncurry(Array.prototype.join);
+const __stringSlice = __uncurry(String.prototype.slice);
+const __numberIsFinite = Number.isFinite;
+const __numberIsNaN = Number.isNaN;
+const __String = String;
+const __Error = Error;
+const __Set = Set;
+const __setHas = __uncurry(Set.prototype.has);
+const __setAdd = __uncurry(Set.prototype.add);
+const __setDelete = __uncurry(Set.prototype.delete);
+const __setValues = __uncurry(Set.prototype.values);
+const __Map = Map;
+const __mapGet = __uncurry(Map.prototype.get);
+const __mapSet = __uncurry(Map.prototype.set);
+const __mapDelete = __uncurry(Map.prototype.delete);
+const __mapClear = __uncurry(Map.prototype.clear);
+const __mapValues = __uncurry(Map.prototype.values);
+const __mapEntries = __uncurry(Map.prototype.entries);
+const __dateGetTime = __uncurry(Date.prototype.getTime);
+const __dateToISOString = __uncurry(Date.prototype.toISOString);
+const __regexpToString = __uncurry(RegExp.prototype.toString);
+const __symbolToString = __uncurry(Symbol.prototype.toString);
+const __bigintToString = __uncurry(BigInt.prototype.toString);
+const __bufferFrom = __bind.call(Buffer.from, Buffer);
+const __bufferAlloc = __bind.call(Buffer.alloc, Buffer);
+const __bufferConcat = __bind.call(Buffer.concat, Buffer);
+const __bufferIsBuffer = __bind.call(Buffer.isBuffer, Buffer);
+const __bufferSubarray = __uncurry(Buffer.prototype.subarray);
+const __bufferIndexOf = __uncurry(Buffer.prototype.indexOf);
+const __bufferToString = __uncurry(Buffer.prototype.toString);
+const __isView = ArrayBuffer.isView;
+const __Promise = Promise;
+const __setInterval = setInterval;
+const __writeSync = __rawWriteSync;
+const __readSync = __rawReadSync;
+
+const __mapSizeDesc = __getOwnPropDesc(Map.prototype, "size");
+const __mapSize = __mapSizeDesc && __mapSizeDesc.get ? __uncurry(__mapSizeDesc.get) : null;
+const __setSizeDesc = __getOwnPropDesc(Set.prototype, "size");
+const __setSize = __setSizeDesc && __setSizeDesc.get ? __uncurry(__setSizeDesc.get) : null;
+const __regexpSourceDesc = __getOwnPropDesc(RegExp.prototype, "source");
+const __regexpSource = __regexpSourceDesc && __regexpSourceDesc.get ? __uncurry(__regexpSourceDesc.get) : null;
+const __mapIterNext = __uncurry(Object.getPrototypeOf(new Map()[Symbol.iterator]()).next);
+const __setIterNext = __uncurry(Object.getPrototypeOf(new Set()[Symbol.iterator]()).next);
+
+const __MAX_DEPTH = 64;
+
+const __isDate = (v) => { try { __dateGetTime(v); return true; } catch { return false; } };
+const __isRegExp = (v) => { try { return __regexpSource !== null && typeof __regexpSource(v) === "string"; } catch { return false; } };
+const __isMap = (v) => { try { return __mapSize !== null && typeof __mapSize(v) === "number"; } catch { return false; } };
+const __isSet = (v) => { try { return __setSize !== null && typeof __setSize(v) === "number"; } catch { return false; } };
+
+const __safeString = (v) => {
+  try {
+    if (typeof v === "string") return v;
+    if (typeof v === "symbol") return __symbolToString(v);
+    if (typeof v === "bigint") return __bigintToString(v) + "n";
+    return __String(v);
+  } catch {
+    return "[Unprintable]";
+  }
+};
+
+// Sikker JSON-serialisering med captured intrinsics:
+// - kalder KUN __jsonStringify paa primitive strenge/tal (aldrig paa objekter,
+//   saa en muteret Object.prototype.toJSON / Array.prototype.toJSON ignoreres)
+// - haandterer cirkulaere referencer, BigInt, Symbol, undefined, Function,
+//   NaN, Infinity, Date, RegExp, Map, Set, Error/ToolCallError og kaste-getters
+//   uden nogensinde at kaste.
+const __safeJson = (value, seen, depth) => {
+  if (depth > __MAX_DEPTH) return '"[MaxDepth]"';
+  if (value === null) return "null";
+  const kind = typeof value;
+  if (kind === "boolean") return value ? "true" : "false";
+  if (kind === "number") {
+    if (__numberIsNaN(value)) return '"[NaN]"';
+    if (!__numberIsFinite(value)) return value > 0 ? '"[Infinity]"' : '"[-Infinity]"';
+    if (__objectIs(value, -0)) return "0";
+    return __jsonStringify(value);
+  }
+  if (kind === "string") return __jsonStringify(value);
+  if (kind === "undefined") return '"[Undefined]"';
+  if (kind === "bigint") return __jsonStringify(__bigintToString(value) + "n");
+  if (kind === "symbol") return __jsonStringify("[" + __symbolToString(value) + "]");
+  if (kind === "function") {
+    let fname = "anonymous";
+    try {
+      if (typeof value.name === "string" && value.name.length > 0) fname = value.name;
+    } catch {}
+    return __jsonStringify("[Function: " + fname + "]");
+  }
+  if (__setHas(seen, value)) return '"[Circular]"';
+  __setAdd(seen, value);
+  try {
+    if (__isDate(value)) {
+      const t = __dateGetTime(value);
+      return __numberIsNaN(t) ? '"[Invalid Date]"' : __jsonStringify(__dateToISOString(value));
+    }
+    if (__isRegExp(value)) {
+      return __jsonStringify(__regexpToString(value));
+    }
+    if (value instanceof __Error || __objToString(value) === "[object Error]") {
+      const errParts = [];
+      let ename = "Error";
+      let emsg = "";
+      try { if (typeof value.name === "string") ename = value.name; } catch {}
+      try { if (typeof value.message === "string") emsg = value.message; } catch {}
+      __arrayPush(errParts, '"name":' + __jsonStringify(ename));
+      __arrayPush(errParts, '"message":' + __jsonStringify(emsg));
+      try {
+        if (__hasOwn(value, "toolName") && typeof value.toolName === "string") {
+          __arrayPush(errParts, '"toolName":' + __jsonStringify(value.toolName));
+        }
+        if (__hasOwn(value, "code") && value.code !== undefined) {
+          __arrayPush(errParts, '"code":' + __jsonStringify(__safeString(value.code)));
+        }
+      } catch {}
+      return "{" + __arrayJoin(errParts, ",") + "}";
+    }
+    if (__isArray(value)) {
+      const len = value.length;
+      const parts = [];
+      for (let i = 0; i < len; i++) {
+        if (!__hasOwn(value, i)) {
+          __arrayPush(parts, '"[Empty]"');
+          continue;
+        }
+        let item;
+        try { item = value[i]; }
+        catch { __arrayPush(parts, '"[Unreadable]"'); continue; }
+        __arrayPush(parts, __safeJson(item, seen, depth + 1));
+      }
+      return "[" + __arrayJoin(parts, ",") + "]";
+    }
+    if (__isMap(value)) {
+      const entries = [];
+      const iter = __mapEntries(value);
+      for (;;) {
+        const step = __mapIterNext(iter);
+        if (step.done) break;
+        const pair = step.value;
+        __arrayPush(entries, "[" + __safeJson(pair[0], seen, depth + 1) + "," + __safeJson(pair[1], seen, depth + 1) + "]");
+      }
+      return '{"__type":"Map","entries":[' + __arrayJoin(entries, ",") + "]}";
+    }
+    if (__isSet(value)) {
+      const vals = [];
+      const iter = __setValues(value);
+      for (;;) {
+        const step = __setIterNext(iter);
+        if (step.done) break;
+        __arrayPush(vals, __safeJson(step.value, seen, depth + 1));
+      }
+      return '{"__type":"Set","values":[' + __arrayJoin(vals, ",") + "]}";
+    }
+    if (__bufferIsBuffer(value) || __isView(value)) {
+      const tag = __objToString(value);
+      const label = __bufferIsBuffer(value) ? "Buffer" : __stringSlice(tag, 8, -1);
+      return __jsonStringify("[" + label + "(" + value.byteLength + ")]");
+    }
+    let keys;
+    try { keys = __objectKeys(value); }
+    catch { return '"[Unreadable]"'; }
+    const parts = [];
+    for (let i = 0; i < keys.length; i++) {
+      const k = keys[i];
+      let v;
+      try { v = value[k]; }
+      catch {
+        __arrayPush(parts, __jsonStringify(k) + ':"[Unreadable]"');
+        continue;
+      }
+      __arrayPush(parts, __jsonStringify(k) + ":" + __safeJson(v, seen, depth + 1));
+    }
+    return "{" + __arrayJoin(parts, ",") + "}";
+  } catch {
+    return '"[Unserializable]"';
+  } finally {
+    __setDelete(seen, value);
+  }
+};
+
+class ToolCallError extends __Error {
+  constructor(toolName, message, code) {
+    const t = typeof toolName === "string" ? toolName : __safeString(toolName ?? "");
+    const m = typeof message === "string" ? message : __safeString(message ?? "kaldet blev afvist");
+    super(m);
+    __defineProperty(this, "name", { value: "ToolCallError", enumerable: true, configurable: true, writable: false });
+    __defineProperty(this, "toolName", { value: t, enumerable: true, configurable: true, writable: false });
+    if (code !== undefined) {
+      __defineProperty(this, "code", { value: __safeString(code), enumerable: true, configurable: true, writable: false });
+    }
+  }
+}
+
+__defineProperty(globalThis, "ToolCallError", {
+  value: ToolCallError,
+  writable: false,
+  configurable: false,
+  enumerable: false,
+});
+
+const __send = (frame) => {
+  const bytes = __bufferFrom(frame + "\\n", "utf8");
+  for (let n = 0; n < bytes.length; ) n += __writeSync(__OUT_FD__, bytes, n);
+};
+
+function __inspect() {
+  for (let i = 0; i < arguments.length; i++) {
+    const seen = new __Set();
+    const encoded = __safeJson(arguments[i], seen, 0);
+    __send('{"value":' + encoded + "}");
+  }
+}
+
+__defineProperty(globalThis, "inspect", {
+  value: __inspect,
+  writable: false,
+  configurable: false,
+  enumerable: false,
+});
+"""
+
+_PREAMBLE_BRIDGE = """\
+const __pending = new __Map();
+let __seq = 0;
+let __rx = { data: __bufferAlloc(0), pos: 0 };
+
+const __failAll = (message) => {
+  const iter = __mapValues(__pending);
+  for (;;) {
+    const step = __mapIterNext(iter);
+    if (step.done) break;
+    const slot = step.value;
+    slot.reject(new ToolCallError(slot.tool, message, "BRIDGE_ERROR"));
+  }
+  __mapClear(__pending);
+};
+
+const __drain = () => {
+  for (;;) {
+    const idx = __bufferIndexOf(__rx.data, 10, __rx.pos);
+    if (idx < 0) return;
+    const line = __bufferToString(__bufferSubarray(__rx.data, __rx.pos, idx), "utf8");
+    __rx.pos = idx + 1;
+    if (!line.length) continue;
+    let frame;
+    try { frame = __jsonParse(line); } catch { continue; }
+    if (!frame || typeof frame.reply !== "number") continue;
+    const slot = __mapGet(__pending, frame.reply);
+    if (slot === undefined) continue;
+    __mapDelete(__pending, frame.reply);
+    if (frame.ok) {
+      slot.resolve(frame.value);
+    } else {
+      const msg = typeof frame.error === "string" ? frame.error : "kaldet blev afvist";
+      const code = typeof frame.code === "string" ? frame.code : undefined;
+      slot.reject(new ToolCallError(slot.tool, msg, code));
+    }
+    if (__mapSize !== null ? __mapSize(__pending) === 0 : __pending.size === 0) __pollUnref();
+  }
+};
+
+const __pump = () => {
+  for (;;) {
+    const chunk = __bufferAlloc(65536);
+    let n;
+    try { n = __readSync(__in, chunk, 0, chunk.length, null); }
+    catch (e) {
+      if (e && (e.code === "EAGAIN" || e.code === "EWOULDBLOCK")) return;
+      __failAll("vaerktoejsbroen fejlede: " + (e && e.message ? e.message : "ukendt"));
+      return;
+    }
+    if (typeof n !== "number") return;
+    if (n <= 0) { __failAll("vaerktoejsbroen blev lukket"); return; }
+    __rx.data = __bufferConcat([__bufferSubarray(__rx.data, __rx.pos), __bufferSubarray(chunk, 0, n)]);
+    __rx.pos = 0;
+    __drain();
+  }
+};
+
+const __poll = __setInterval(__pump, 2);
+const __pollRef = __bind.call(__poll.ref, __poll);
+const __pollUnref = __bind.call(__poll.unref, __poll);
+__pollUnref();
+
+const __call = (tool, args) => {
+  const id = ++__seq;
+  const seen = new __Set();
+  const payload = '{"call":' + id + ',"tool":' + __jsonStringify(tool)
+    + ',"arguments":' + __safeJson(args === undefined ? __objectCreate(null) : args, seen, 0) + "}";
+  return new __Promise((resolve, reject) => {
+    __mapSet(__pending, id, { resolve, reject, tool });
+    __pollRef();
+    __send(payload);
+  });
+};
+
+const __tools = __objectCreate(null);
+for (let i = 0; i < __names.length; i++) {
+  const name = __names[i];
+  __tools[name] = (args) => __call(name, args);
+}
+__defineProperty(globalThis, "tools", {
+  value: __tools,
+  writable: false,
+  configurable: false,
+  enumerable: false,
+});
+"""
+
+
+def generate_sdk_preamble(
+    *,
+    fd_out: int | None = None,
+    fd_in: int | None = None,
+    tools: Iterable[str] = (),
+    emit_ready: bool | None = None,
+) -> str:
+    """Generer ESM-SDK-preamble med captured intrinsics, variadisk ``inspect`` og ``ToolCallError``.
+
+    Fanger ``JSON.stringify``, ``JSON.parse``, ``Object.prototype``-opslag og
+    ``inspect`` ved opstart foer modelkode koerer. Hvis ``fd_in`` angives,
+    tilfoejes vaerktoejsbroen hvor afviste kald deterministisk kaster
+    ``ToolCallError`` med ``toolName``.
+    """
+    out_fd = 1 if fd_out is None else int(fd_out)
+    send_ready = (fd_out is not None) if emit_ready is None else bool(emit_ready)
+    parts = [_PREAMBLE_CORE.replace("__OUT_FD__", str(out_fd))]
+    if send_ready:
+        parts.append('__send(\'{"ready":true}\');\n')
+    if fd_in is not None:
+        tool_list = sorted({str(t) for t in tools if str(t).strip()})
+        parts.append(f"const __in = {int(fd_in)};\n")
+        parts.append(f"const __names = {json.dumps(tool_list, ensure_ascii=False)};\n")
+        parts.append(_PREAMBLE_BRIDGE)
+    return "".join(parts)

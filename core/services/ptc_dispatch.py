@@ -28,12 +28,26 @@ næste har en sideeffekt:
 Modulet kalder ikke selv værktøjer uden om gatewayen, og det kan ikke udvide sin
 egen autorisation: den er læst fra runtime-konteksten ved hvert kald.
 
-## Parallel execution
+## Parallel execution og dynamisk mutationsbarriere
 
-Portene 1-2 er rene læsninger og kan køre samtidigt. Port 3-6 har sideeffekter
-og serialiseres af SQLite selv (hver reservation er en ``BEGIN IMMEDIATE`` mod
-samme ledger), så parallelisme her kræver ingen egen lås ud over den der gør
-``call_id`` unikt.
+Broen kalder ``dispatch`` fra sin trådpulje, men ``build_dispatch`` koordinerer
+kaldene gennem en ordnet scheduler (``_OrderedScheduler``, arvet fra DSH's
+``exclusiveActive``-mønster):
+
+* **Ordnet ``prepare``:** Port 3 (``reserver``) og port 4 (``noter_dispatch``)
+  kører serialiseret i submission-rækkefølge (FIFO-kø), så et kald der ankommer
+  senere ikke kan overhale en ventende mutation.
+* **Parallel ``execute`` for ``read_only``:** Kun port 5 (``execute_tool``)
+  overlapper, og kun mellem kald der er beviseligt ``read_only`` op til
+  ``max_parallel``.
+* **Dynamisk alt-blokerende mutationsbarriere:** Ethvert kald hvis effektklasse
+  ikke er beviseligt ``read_only`` (herunder ``unknown``) er ``exclusive``. Det
+  venter på at alle igangværende kald har afsluttet (``in_flight == 0``), holder
+  ``exclusive_active = True`` så intet andet kald — hverken læsning eller
+  skrivning — kan starte imens, og slipper først barrieren EFTER port 6
+  (afregning eller ``noter_ukendt_udfald``).
+* **Serialiseret ``commit``:** Port 6 (``afregn`` / ``noter_ukendt_udfald``)
+  kører serialiseret før ``in_flight`` og ``exclusive_active`` frigives.
 
 ``call_id`` bygges af det overordnede ``run_code``-kald plus en tæller. Uden
 bindingen til det konkrete kald blev tælleren nulstillet pr. program, og to
@@ -44,14 +58,17 @@ genbrugt id — en legitim afvisning der skjuler en programmeringsfejl.
 """
 from __future__ import annotations
 
+import collections
+import contextlib
 import contextvars
 import itertools
 import logging
+import threading
 from dataclasses import dataclass
-from typing import Any, Callable, Iterable
+from typing import Any, Callable, Iterable, Iterator
 
 from core.services import execution_budget as _eb
-from core.services.ptc_bridge import Call, DispatchResult
+from core.services.ptc_bridge import MAX_PARALLEL, Call, DispatchResult
 
 logger = logging.getLogger(__name__)
 
@@ -177,13 +194,125 @@ def _outcome_of(raw: Any) -> tuple[str, bool, str]:
     return "unknown_outcome", False, f"ukendt status fra værktøjet: {status}"
 
 
+class _ScheduledSlot:
+    """Én billet i den ordnede dispatch-kø. Sammenlignes altid på identitet."""
+
+    __slots__ = ("exclusive",)
+
+    def __init__(self, *, exclusive: bool) -> None:
+        self.exclusive = exclusive
+
+
+class _OrderedScheduler:
+    """Ordnet dispatch-scheduler med dynamisk ``exclusive_active``-barriere.
+
+    Arver DSH's mønster: ``prepare`` (port 3–4) serialiseres i FIFO-rækkefølge,
+    ``commit`` (port 6) serialiseres før pladsen frigives, og kun ``execute``
+    (port 5) må overlappe — og kun mellem beviseligt ``read_only``-kald op til
+    ``max_parallel``. Et ``exclusive``-kald dræner ``in_flight == 0`` og holder
+    ``exclusive_active = True`` til og med afregningen.
+    """
+
+    def __init__(self, *, max_parallel: int = MAX_PARALLEL) -> None:
+        self._max_parallel = max(1, int(max_parallel))
+        self._cond = threading.Condition(threading.Lock())
+        self._pending: collections.deque[_ScheduledSlot] = collections.deque()
+        self._preparing = False
+        self._in_flight = 0
+        self._exclusive_active = False
+        self._commit_lock = threading.Lock()
+
+    def _can_prepare(self, slot: _ScheduledSlot) -> bool:
+        if not self._pending or self._pending[0] is not slot:
+            return False
+        if self._preparing or self._exclusive_active:
+            return False
+        if slot.exclusive:
+            return self._in_flight == 0
+        return self._in_flight < self._max_parallel
+
+    def acquire_prepare(
+        self,
+        *,
+        exclusive: bool,
+        er_afbrudt: Callable[[], bool] | None = None,
+    ) -> _ScheduledSlot | None:
+        """Stil kaldet i FIFO-kø og vent til barrieren og kapaciteten tillader start.
+
+        Returnerer ``None`` hvis kørslen afbrydes mens kaldet venter, så det
+        aldrig når port 3 (budget) eller en senere port.
+        """
+        slot = _ScheduledSlot(exclusive=exclusive)
+        with self._cond:
+            self._pending.append(slot)
+            try:
+                while not self._can_prepare(slot):
+                    if er_afbrudt is not None and er_afbrudt():
+                        self._pending.remove(slot)
+                        self._cond.notify_all()
+                        return None
+                    self._cond.wait(timeout=0.05)
+                if er_afbrudt is not None and er_afbrudt():
+                    self._pending.remove(slot)
+                    self._cond.notify_all()
+                    return None
+                self._preparing = True
+                if exclusive:
+                    self._exclusive_active = True
+                return slot
+            except BaseException:
+                if slot in self._pending:
+                    self._pending.remove(slot)
+                self._cond.notify_all()
+                raise
+
+    def abort_prepare(self, slot: _ScheduledSlot) -> None:
+        """Frigiv ``prepare``-fasen hvis port 3 eller port 4 afviste eller fejlede."""
+        with self._cond:
+            if slot in self._pending:
+                self._pending.remove(slot)
+            self._preparing = False
+            if slot.exclusive:
+                self._exclusive_active = False
+            self._cond.notify_all()
+
+    def enter_flight(self, slot: _ScheduledSlot) -> None:
+        """Skift fra serialiseret ``prepare`` til ``execute`` (port 5).
+
+        For et ``read_only``-kald vækkes næste kald i køen straks, så flere
+        læsninger kan overlappe i ``execute``. For et ``exclusive``-kald forbliver
+        ``_exclusive_active = True`` til ``finish_flight``.
+        """
+        with self._cond:
+            if slot in self._pending:
+                self._pending.remove(slot)
+            self._preparing = False
+            self._in_flight += 1
+            self._cond.notify_all()
+
+    @contextlib.contextmanager
+    def commit_phase(self) -> Iterator[None]:
+        """Serialisér port 6 (``afregn`` / ``noter_ukendt_udfald``)."""
+        with self._commit_lock:
+            yield
+
+    def finish_flight(self, slot: _ScheduledSlot) -> None:
+        """Frigiv ``in_flight`` og (for ``exclusive``) barrieren EFTER port 6."""
+        with self._cond:
+            self._in_flight = max(0, self._in_flight - 1)
+            if slot.exclusive:
+                self._exclusive_active = False
+            self._cond.notify_all()
+
+
 def build_dispatch(
     ctx: DispatchContext,
     *,
     er_afbrudt: Callable[[], bool] | None = None,
     execute: Callable[[str, dict[str, Any]], dict[str, Any]] | None = None,
+    max_parallel: int = MAX_PARALLEL,
 ) -> Callable[[Call], DispatchResult]:
-    """Returnér den ``dispatch`` broen kalder — med alle porte håndhævet.
+    """Returnér den ``dispatch`` broen kalder — med alle porte og barriere håndhævet.
 
     ``execute`` findes for testens skyld; i drift er den ``execute_tool``, så
     schema-preflight, lifecycle-hooks og den ydre observation kører uændret.
@@ -207,11 +336,12 @@ def build_dispatch(
 
     from core.tools.tool_scoping import is_tool_allowed
 
-    # `itertools.count` er atomisk i CPython, så to tråde kan ikke få samme
-    # nummer — hvilket er hele pointen med at parallelisere kaldene.
+    # `itertools.count` giver entydige sekvensnumre; sammen med den serialiserede
+    # `prepare`-fase i `_OrderedScheduler` tildeles call_id i submission-rækkefølge.
     seq = itertools.count(1)
     _base = ctx.parent_call_id
     _caller_context = contextvars.copy_context()
+    scheduler = _OrderedScheduler(max_parallel=max_parallel)
 
     def _dispatch(call: Call) -> DispatchResult:
         if er_afbrudt is not None and er_afbrudt():
@@ -228,73 +358,97 @@ def build_dispatch(
 
         # 2. Mutationsbarrieren — konservativ: kun beviseligt read_only.
         eff = _eb.effektklasse(name, args)
-        if not _eb.er_laesende(eff) and not ctx.allow_mutations:
+        is_read_only = _eb.er_laesende(eff)
+        if not is_read_only and not ctx.allow_mutations:
             return DispatchResult(
                 False,
                 error=(f"værktøjet '{name}' er '{eff}', ikke beviseligt read_only — "
                        "indlejrede skrivninger kræver eksplicit ejer-tilladelse"),
             )
 
-        # 3. Budget — subkald forbruger af RUNDENS budget.
-        call_id = f"{_base}-{next(seq)}"
-        op_key, op_scope = _eb.byg_operationsnoegle(
-            name, args,
-            owner=ctx.owner, workspace=ctx.workspace, target=ctx.target,
-            session_id=ctx.session_id, mandate=ctx.mandate,
-            tool_scope=ctx.tool_scope,
+        # Dynamisk barriere + ordnet prepare-kø: ethvert kald der ikke er
+        # beviseligt read_only får eksklusiv adgang (dræner igangværende kald
+        # og blokerer alle nye indtil efter afregning).
+        slot = scheduler.acquire_prepare(
+            exclusive=not is_read_only,
+            er_afbrudt=er_afbrudt,
         )
-        try:
-            reserveret = _eb.reserver(
-                ctx.run_id, ctx.round_key, call_id,
-                operation_key=op_key, effect_class=eff, operation_scope=op_scope,
-            )
-        except Exception:
-            logger.warning("PTC-dispatch: reservation fejlede — kaldet kører IKKE (fail-closed)",
-                           exc_info=True)
-            return DispatchResult(False, error="budgettet kunne ikke reservere kaldet")
-        if not reserveret:
-            return DispatchResult(
-                False,
-                error=("budgettet afviste kaldet (udtømt loft, uafklaret ukendt udfald "
-                       "eller genbrugt call-id)"),
-            )
+        if slot is None:
+            return DispatchResult(False, error="kørslen blev afbrudt før kaldet")
 
-        # 4. Dispatch-bogføring FØR sideeffekten.
+        in_flight = False
         try:
-            bogfoert = bool(_eb.noter_dispatch(ctx.run_id, ctx.round_key, call_id))
-        except Exception:
-            logger.warning("PTC-dispatch: dispatch-bogføring fejlede for %s (fail-closed)",
-                           call_id, exc_info=True)
-            bogfoert = False
-        if not bogfoert:
-            return DispatchResult(False, error="kaldet kunne ikke bogføres som dispatchet")
-
-        # 5. Udførelse gennem gatewayen — i kalderens kontekst-kopi.
-        try:
-            raw = _caller_context.copy().run(execute, name, args)
-        except BaseException:
-            # Ukendt udfald: kaldet KAN have haft en sideeffekt. Det må ikke
-            # afregnes som en ren fejl der frit kan gentages.
+            # 3. Budget — subkald forbruger af RUNDENS budget.
+            call_id = f"{_base}-{next(seq)}"
+            op_key, op_scope = _eb.byg_operationsnoegle(
+                name, args,
+                owner=ctx.owner, workspace=ctx.workspace, target=ctx.target,
+                session_id=ctx.session_id, mandate=ctx.mandate,
+                tool_scope=ctx.tool_scope,
+            )
             try:
-                _eb.noter_ukendt_udfald(
+                reserveret = _eb.reserver(
                     ctx.run_id, ctx.round_key, call_id,
-                    grund="gateway rejste en undtagelse",
+                    operation_key=op_key, effect_class=eff, operation_scope=op_scope,
                 )
             except Exception:
-                logger.warning("PTC-dispatch: kunne ikke notere ukendt udfald for %s",
-                               call_id, exc_info=True)
-            raise
+                logger.warning("PTC-dispatch: reservation fejlede — kaldet kører IKKE (fail-closed)",
+                               exc_info=True)
+                return DispatchResult(False, error="budgettet kunne ikke reservere kaldet")
+            if not reserveret:
+                return DispatchResult(
+                    False,
+                    error=("budgettet afviste kaldet (udtømt loft, uafklaret ukendt udfald "
+                           "eller genbrugt call-id)"),
+                )
 
-        # 6. Afregning.
-        udfald, ok, fejl = _outcome_of(raw)
+            # 4. Dispatch-bogføring FØR sideeffekten.
+            try:
+                bogfoert = bool(_eb.noter_dispatch(ctx.run_id, ctx.round_key, call_id))
+            except Exception:
+                logger.warning("PTC-dispatch: dispatch-bogføring fejlede for %s (fail-closed)",
+                               call_id, exc_info=True)
+                bogfoert = False
+            if not bogfoert:
+                return DispatchResult(False, error="kaldet kunne ikke bogføres som dispatchet")
+
+            scheduler.enter_flight(slot)
+            in_flight = True
+        finally:
+            if not in_flight:
+                scheduler.abort_prepare(slot)
+
         try:
-            _eb.afregn(ctx.run_id, ctx.round_key, call_id=call_id, udfald=udfald)
-        except Exception:
-            logger.warning("PTC-dispatch: afregning fejlede for %s (udfald=%s)",
-                           call_id, udfald, exc_info=True)
-        if ok:
-            return DispatchResult(True, value=raw)
-        return DispatchResult(False, error=fejl or udfald)
+            # 5. Udførelse gennem gatewayen — i kalderens kontekst-kopi.
+            try:
+                raw = _caller_context.copy().run(execute, name, args)
+            except BaseException:
+                # Ukendt udfald: kaldet KAN have haft en sideeffekt. Det må ikke
+                # afregnes som en ren fejl der frit kan gentages.
+                with scheduler.commit_phase():
+                    try:
+                        _eb.noter_ukendt_udfald(
+                            ctx.run_id, ctx.round_key, call_id,
+                            grund="gateway rejste en undtagelse",
+                        )
+                    except Exception:
+                        logger.warning("PTC-dispatch: kunne ikke notere ukendt udfald for %s",
+                                       call_id, exc_info=True)
+                raise
+
+            # 6. Afregning — serialiseret, før barriere og in_flight frigives.
+            udfald, ok, fejl = _outcome_of(raw)
+            with scheduler.commit_phase():
+                try:
+                    _eb.afregn(ctx.run_id, ctx.round_key, call_id=call_id, udfald=udfald)
+                except Exception:
+                    logger.warning("PTC-dispatch: afregning fejlede for %s (udfald=%s)",
+                                   call_id, udfald, exc_info=True)
+            if ok:
+                return DispatchResult(True, value=raw)
+            return DispatchResult(False, error=fejl or udfald)
+        finally:
+            scheduler.finish_flight(slot)
 
     return _dispatch
 

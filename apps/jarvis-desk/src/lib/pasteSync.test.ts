@@ -155,6 +155,29 @@ describe('syncMany', () => {
     expect((await store.get(c.localId))?.state).toBe('synced')
   })
 
+  it.each([false, true])('retry keeps already synced duplicate references (partial failure=%s)', async (partialFailure) => {
+    const a = (await store.put(stor)).paste
+    const b = (await store.put(stor)).paste
+    const c = (await store.put('different text')).paste
+    let fail = partialFailure
+    const post = vi.fn(async (_config: unknown, text: string) => {
+      if (text !== stor && fail) throw serverFejl(400, false)
+      return { pasteId: text === stor ? 'same' : 'different',
+        reference: `[paste:${text === stor ? 'same' : 'different'} +30 linjer]`, lineCount: 30 }
+    })
+    const pastes = partialFailure ? [a, b, c] : [a, b]
+    const deps = { config, store, pastes, post, online: () => true, sleep }
+    const first = await syncMany(deps)
+    expect(first.get(b.localId)?.status).toBe('synced')
+    if (partialFailure) expect(first.get(c.localId)?.status).toBe('failed')
+    fail = false
+    const retry = await syncMany(deps)
+    expect(pastes.map((p) => retry.get(p.localId)?.status)).toEqual(pastes.map(() => 'synced'))
+    expect(retry.get(b.localId)).toEqual(first.get(b.localId))
+    expect(post.mock.calls.filter((call) => call[1] === stor)).toHaveLength(1)
+    expect((await store.get(b.localId))?.attempts).toBe(1)
+  })
+
   it('fejler den ene, er den anden uberørt og synced', async () => {
     const a = (await store.put(stor)).paste
     const b = (await store.put('andet\n'.repeat(30))).paste

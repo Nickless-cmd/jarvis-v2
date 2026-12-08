@@ -57,3 +57,20 @@ any genuinely historical spans with archive evidence, a Chat-only projection
 and per-block rollback where applicable. Until that is settled, the fifth
 compression and full production acceptance remain open. The fixture numbers
 above do not conceal this outstanding work.
+
+## Follow-up at 2026-12-08T20:35:50Z
+
+Five completed, exactly linked human Chat runs now exist after the deployment cutoff. This follow-up excludes running/failed or unlinked runs from both cohort medians. Original baseline capture is retained separately. The source query explicitly selects tool_scope=chat; the ongoing Code conversation is excluded.
+
+| Metric | Before (11 runs) | After (5 runs) | Change |
+| --- | ---: | ---: | ---: |
+| Median observed content rounds | 2 | 2 | 0 |
+| Median final-answer characters | 1,016 | 755 | -261 (-25.69%) |
+| Median all text-block characters | 2,304 | 1,198 | -1,106 (-48.00%) |
+| Median recorded prompt-round rows, available records only | 3.5 | 3 | -0.5 |
+
+Prompt-round rows exist for 6/11 before and 4/5 after; missing records are unknown, not zero. All five after runs have exactly one linked assistant message and nonempty final-answer text. No raw message content is exported. These are small, observational cohorts of different tasks with no randomized assignment or matched questions. The measured answer length fell; observed content rounds did not. No causal effect or general improvement is established.
+
+Evidence: `2026-12-08-chat-behavior-followup.json`, including per-run counts, cutoff and capture time. No inference calls were made.
+
+Read-only QUICK_FACTS recheck: 17,197 stripped characters, 144 lines; redacted source SHA-256 `45bf64ffe3c8cfc6b6d302da91e625ec33f238035344f3e2b695bfff585910c3`. The cache-evidence archive reference exists in QUICK_FACTS and its matching heading text exists in MEMORY. Measured-date lines still carry useful operational facts. This does not justify deleting those lines; no workspace bytes changed. A complete reviewed Chat-only QUICK_FACTS projection and actual per-block production prompt comparison remain open.

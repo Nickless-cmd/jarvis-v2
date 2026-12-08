@@ -1155,6 +1155,15 @@ def _build_visible_chat_prompt_assembly_impl(
         "pinned identity context",
         "decision adherence gate",
         "loop-compliance self-check",
+        # 2026-12-08: toolboxen er ikke oplysning — den er FORUDSÆTNINGEN for at
+        # et run_code-program kan skrives. Maalt mod DSH: deres SDK ligger i en
+        # selvstaendig systemprompt-sektion uden for noget budget. Her laa den i
+        # awareness-halen som "general", der sorteres sidst og derfor blev
+        # klippet FOERST naar loftet blev naaet — en tavs fejl hvor modellen
+        # bare ikke kunne se hvad hun maatte kalde. Drop-historikken i denne fil
+        # viser samme moenster: 21 drop-haendelser paa 6 timer, de samme
+        # sektioner hver gang.
+        "ptc toolbox",
     )
     # 2026-10-15: haevet 9.000 -> 20.000 efter en MAALT tur (ikke et gaet).
     # Maalt gennem den aegte bygger: med loftet haevet ender `_used` paa 17.341

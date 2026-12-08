@@ -1,3 +1,7 @@
+## 2026-12-08 — Chat behavior follow-up measured
+
+Five completed human Chat runs now follow the slim deployment. Median final answer length is 755 vs 1,016 characters before; observed content rounds remain 2 vs 2. Small unmatched cohorts do not establish causality. Exact run-ID joins, missing-data counts and per-run evidence are recorded in docs/analysis/2026-12-08-chat-slim-acceptance.md and the follow-up JSON. No model calls or workspace edits. QUICK_FACTS projection and production per-block measurement remain open.
+
 ## 2026-12-08 — Reset paste display at identity boundaries
 
 The shared paste chip now remounts its display/request state when the account/store, credentials, server or reference changes. Previously displayed text is removed before the changed context is committed, and delayed responses from the old mount are ignored. StrictMode effect replay also restores the live guard. Six synthetic component controls fail before repair; all 98 focused paste tests pass after. TypeScript/web production build pass. Authenticated client QA remains open; this is component-level evidence, not a production disclosure observation.

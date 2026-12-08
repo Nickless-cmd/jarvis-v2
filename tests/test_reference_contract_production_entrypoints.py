@@ -324,6 +324,21 @@ def test_kun_test_infrastruktur_kan_slaa_harness_til():
                 trae = ast.parse(fil.read_text(errors="ignore"))
             except SyntaxError:
                 continue
+            def _fold(node: ast.AST) -> str | None:
+                """Fold en streng-konkatenering til dens vaerdi.
+
+                P2 (agent-review 8/12-2026, bekræftet): ``"_in_test" + "_harness"``
+                gik fri, fordi vagten kun sammenlignede ENKELTE konstanter. En
+                omgaaelse der bestaar af to halve strenge er stadig en omgaaelse.
+                """
+                if isinstance(node, ast.Constant) and isinstance(node.value, str):
+                    return node.value
+                if isinstance(node, ast.BinOp) and isinstance(node.op, ast.Add):
+                    venstre, hoejre = _fold(node.left), _fold(node.right)
+                    if venstre is not None and hoejre is not None:
+                        return venstre + hoejre
+                return None
+
             for node in ast.walk(trae):
                 ramt = None
                 if isinstance(node, ast.Name) and node.id in forbudte_navne:
@@ -337,6 +352,10 @@ def test_kun_test_infrastruktur_kan_slaa_harness_til():
                 elif isinstance(node, ast.Constant) and isinstance(node.value, str):
                     if node.value in forbudte_navne:
                         ramt = node.value
+                if ramt is None:
+                    folded = _fold(node)
+                    if folded in forbudte_navne:
+                        ramt = folded
                 if ramt:
                     fund.append(f"{rel}:{getattr(node, 'lineno', '?')} -> {ramt}")
     assert fund == [], f"produktionskode refererer harness-markoeren: {fund}"

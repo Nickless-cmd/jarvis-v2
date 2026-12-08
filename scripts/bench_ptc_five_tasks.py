@@ -124,6 +124,32 @@ def _korrekt(svar, forventet):
     return str(forventet) in (svar or "")
 
 
+_REPO_STATE_KEY = "_repo_state"
+
+
+def _rens_repo_state(obj):
+    """Fjern Jarvis' egen ``_repo_state``-blok fra et vaerktoejssvar.
+
+    Maalt 8/12-2026: blokken baerer ved >=10 mutationskald en ``warning`` med
+    teksten «Commit NU. Du blokerer din egen traad.» Den tekst er Jarvis' EGEN
+    commit-enforcement (core/tools/simple_tools_enforcement.py), ikke data fra
+    vaerktoejet. I benchmarken landede den i modelkonteksten i BEGGE arme — 19
+    forekomster over 15 af 20 maalinger — og blev fejlagtigt rapporteret som en
+    ekstern prompt-injektion. Et maalevaerktoej maa ikke injicere sin egen
+    scaffolding i det den maaler.
+
+    Raasvaret bevares i ``sidste_tool`` og i ``trace``, saa forureningen kan
+    dokumenteres og efterproeves i stedet for at forsvinde.
+    """
+    if isinstance(obj, dict):
+        if _REPO_STATE_KEY not in obj:
+            return obj
+        return {k: _rens_repo_state(v) for k, v in obj.items() if k != _REPO_STATE_KEY}
+    if isinstance(obj, list):
+        return [_rens_repo_state(v) for v in obj]
+    return obj
+
+
 def _runde_loop(prompt, tools, kald, system=None, max_runder=6):
     """Kør én arm. Returnerer rå måling; kaster ikke — fejl bæres i resultatet."""
     messages = ([{"role": "system", "content": system}] if system else []) + \
@@ -133,6 +159,7 @@ def _runde_loop(prompt, tools, kald, system=None, max_runder=6):
     started = time.monotonic()
     svar, fejl, deadline_ramt = "", None, False
     sidste_tool = ""
+    forurenede_svar, trace = 0, []
     for _ in range(max_runder):
         rest = DEADLINE_S - (time.monotonic() - started)
         if rest <= 1.0:
@@ -178,9 +205,18 @@ def _runde_loop(prompt, tools, kald, system=None, max_runder=6):
                 out = kald(call["function"]["name"], args)
             except Exception as exc:  # et værktøj der kaster må ikke stoppe målingen
                 out = {"status": "error", "error": f"{type(exc).__name__}: {exc}"}
-            sidste_tool = json.dumps(out, ensure_ascii=False)[:6000]
+            raa = json.dumps(out, ensure_ascii=False)
+            sidste_tool = raa[:6000]
+            renset = _rens_repo_state(out)
+            if renset is not out:
+                forurenede_svar += 1
+            # Fuld execution-trace: baade det modellen SAA og det raa svar, saa en
+            # aarsag kan isoleres bagefter i stedet for at blive gaettet.
+            trace.append({"runde": runder, "tool": call["function"]["name"],
+                          "raa": raa[:20000],
+                          "kontekst": json.dumps(renset, ensure_ascii=False)[:20000]})
             messages.append({"role": "tool", "tool_call_id": call["id"],
-                             "content": sidste_tool})
+                             "content": json.dumps(renset, ensure_ascii=False)[:6000]})
         if deadline_ramt:
             break
         # Fristen skal ogsaa tjekkes EFTER runden, ikke kun i toppen af den.
@@ -194,7 +230,8 @@ def _runde_loop(prompt, tools, kald, system=None, max_runder=6):
             "sidste_tool": sidste_tool,
             "sek": round(time.monotonic() - started, 1),
             "per_runde": per_runde, "svar": (svar or "")[:120].replace("\n", " "),
-            "deadline_ramt": deadline_ramt, "fejl": fejl}
+            "deadline_ramt": deadline_ramt, "fejl": fejl,
+            "forurenede_svar": forurenede_svar, "trace": trace}
 
 
 def maal(navn, prompt, forventet, arm, koersel, tools, toolbox_tekst):

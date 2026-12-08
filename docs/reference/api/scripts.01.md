@@ -98,10 +98,11 @@ _Femdelt benchmark: native værktøjsvej vs. PTC run_code._
 | function | `_load` | `()` | — | [src](../../../scripts/bench_ptc_five_tasks.py#L108) |
 | function | `_save` | `(results)` | — | [src](../../../scripts/bench_ptc_five_tasks.py#L117) |
 | function | `_korrekt` | `(svar, forventet)` | — | [src](../../../scripts/bench_ptc_five_tasks.py#L123) |
-| function | `_runde_loop` | `(prompt, tools, kald, system=…, max_runder=…)` | Kør én arm. Returnerer rå måling; kaster ikke — fejl bæres i resultatet. | [src](../../../scripts/bench_ptc_five_tasks.py#L127) |
-| function | `maal` | `(navn, prompt, forventet, arm, koersel, tools, toolbox_tekst)` | — | [src](../../../scripts/bench_ptc_five_tasks.py#L200) |
-| function | `main` | `()` | — | [src](../../../scripts/bench_ptc_five_tasks.py#L253) |
-| function | `_opsummer_alt` | `(results)` | Genberegn pris for ALLE raekker (ogsaa dem uden) og skriv tabellen. | [src](../../../scripts/bench_ptc_five_tasks.py#L284) |
+| function | `_rens_repo_state` | `(obj)` | Fjern Jarvis' egen ``_repo_state``-blok fra et vaerktoejssvar. | [src](../../../scripts/bench_ptc_five_tasks.py#L130) |
+| function | `_runde_loop` | `(prompt, tools, kald, system=…, max_runder=…)` | Kør én arm. Returnerer rå måling; kaster ikke — fejl bæres i resultatet. | [src](../../../scripts/bench_ptc_five_tasks.py#L153) |
+| function | `maal` | `(navn, prompt, forventet, arm, koersel, tools, toolbox_tekst)` | — | [src](../../../scripts/bench_ptc_five_tasks.py#L237) |
+| function | `main` | `()` | — | [src](../../../scripts/bench_ptc_five_tasks.py#L290) |
+| function | `_opsummer_alt` | `(results)` | Genberegn pris for ALLE raekker (ogsaa dem uden) og skriv tabellen. | [src](../../../scripts/bench_ptc_five_tasks.py#L321) |
 
 ## `scripts/block_literal_credentials.py`
 _Blokér credential-lignende NAVNE der får en literal streng-VÆRDI._

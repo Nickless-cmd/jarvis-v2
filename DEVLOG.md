@@ -1,3 +1,7 @@
+## 2026-12-08 — Cost writer and summary audit
+
+Inventoried 17 direct ledger writers across 2,214 Python files. No explicit request/provider-request ID keywords or static provider-ID note calls were found; kwargs/context fallback remain possible. Offline real-function reproduction shows a default-zero summary with nonzero tokens is priced again, contrary to its documentation. A narrow live exact-total search found no matching duplicate groups, so no production double-billing claim is made. Read-only evidence and limits are in docs/analysis/2026-12-08-inference-cost-ledger-audit.md; runtime behavior is unchanged.
+
 ## 2026-12-08 — Retry already uploaded duplicate pastes
 
 A repeated multi-paste sync previously returned busy forever for a duplicate whose upload was already confirmed. Retries now reuse its durable canonical reference; missing duplicates are reported gone, and actual in-flight work remains busy. Two real-store negative controls fail before repair, including partial failure of a different paste; all 100 focused paste tests pass after. TypeScript/web production build pass. No extra upload of the duplicate, model call, or claim of authenticated live QA.

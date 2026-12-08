@@ -73,3 +73,15 @@ caller coverage, a causal graph with proven/possible/unknown edges, actual endpo
 classification, effectiveness and hard-budget enforcement still need evidence.
 The old post-run defect descriptions must be rechecked against current code before
 being presented as current defects. No repair is inferred from this report.
+
+## Writer-path follow-up (8 December)
+
+Static inventory at f7ed1473e parsed 2,214 tracked/source Python paths under core, apps and scripts without parse errors. It found 17 direct calls resolved by imports from core.costing.ledger. None pass request_id or provider_request_id as an explicit keyword; one uses expanded kwargs. ContextVar fallback and kwargs mean this does not establish missing identity for every call. No static call to note_provider_request_id was found in those roots. Dynamic dispatch, shadowed aliases and provider calls outside these ledger writers are not exhaustively covered. The inventory is `2026-12-08-cost-writer-inventory.json`.
+
+Source-proven edges: provider result -> cheap_provider_runtime_selection record_cost, unless cost_recorded is true; daemon fallback result -> a newly scoped attempt around ledger insertion; visible run totals -> bogfoer_koerslens_omkostning -> record_cost. In daemon_llm the attempt scope shown at the fallback writer begins after result acquisition, so that identifier alone cannot prove one unique upstream request. non_visible_lane_execution also allocates a fallback attempt ID at accounting time when context is absent. These are provenance limitations, not evidence of duplicate billing.
+
+### Zero-priced summary assumption is false in the accounting functions
+
+visible_run_cost and delivery_settlement describe omitted/default cost_usd=0 as a token-only summary whose cost stays on round rows. record_cost instead estimates cost whenever cost_usd <= 0. An offline reproduction calls the real wrapper, ledger writer and pricing function against an in-memory SQLite table; only DB connection and egress observation are replaced. For the same synthetic 10,000 input / 1,000 output tokens with a 9,000/1,000 cache split, the round row and the default-zero summary each record USD 0.000777, totaling 2x the round amount. A zero-token summary control remains zero. No provider calls or production writes occurred. Reproducer: `PYTHONPATH=. python docs/analysis/2026-12-08-cost-summary-repro.py`; output: `2026-12-08-cost-summary-reproduction.json`.
+
+This proves the summary API's documented zero-cost assumption is wrong for nonzero tokens. It does NOT prove that current production summaries repeat exactly the same billed provider usage. A read-only check of rows dated >= 2026-12-07, grouped by nonempty run_id + provider + model, found zero groups with round rows, exactly one visible/primary summary, positive summary cost, and exactly equal nonzero input/output totals. The check is deliberately narrow; nonmatching totals, multiple summaries, aliases, unlinked rows and missing provider IDs remain unknown. No production overcount amount or invoice discrepancy is inferred from this reproduction, and no policy or accounting behavior was changed by this read-only audit.

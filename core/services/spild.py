@@ -88,6 +88,34 @@ def gem(tekst: str, *, session_id: str = "", vaerktoej: str = "") -> str:
         return ""
 
 
+def gem_med_reference(
+    tekst: str, *, session_id: str = "", vaerktoej: str = ""
+) -> tuple[str, str]:
+    """Som ``gem``, men indholdet bliver ogsaa en autoriseret reference.
+
+    Returnerer ``(sti, reference_id)``. Referencen giver klienten den fulde
+    tekst og modellen en afgraenset projektion, saa spildfilen ikke er den
+    eneste vej til indholdet. Fejler reference-skrivningen, er stien stadig
+    gyldig — spild er en fallback, ikke en forudsætning.
+    """
+    sti = gem(tekst, session_id=session_id, vaerktoej=vaerktoej)
+    if not sti:
+        return "", ""
+    try:
+        from core.services.reference_contract import reference_from_tool_result
+
+        ref = reference_from_tool_result(
+            tool_name=str(vaerktoej or "spill"),
+            result=str(tekst or ""),
+            kind="spill",
+            media_type="text/plain",
+            logical_id=sti,
+        )
+        return sti, (ref.id if ref is not None else "")
+    except Exception:  # referencen er additiv; stien er stadig gyldig
+        return sti, ""
+
+
 def henvisning(sti: str, *, vist: int, i_alt: int) -> str:
     """Den tekst der erstatter halen. Siger hvad der mangler OG hvor det er."""
     mangler = max(0, int(i_alt) - int(vist))

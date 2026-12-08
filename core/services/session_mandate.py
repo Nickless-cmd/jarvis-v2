@@ -148,19 +148,20 @@ def _seal(record: dict[str, Any]) -> str:
         json.dumps(core, sort_keys=True, default=str).encode("utf-8")).hexdigest()
 
 
-def verify_coverage(
-    mandate_id: str, capability: str, *, session_id: str = "", now: float | None = None,
+def verify_valid(
+    mandate_id: str, *, session_id: str = "", now: float | None = None,
 ) -> tuple[bool, str]:
-    """Does ONE named mandate cover ``capability`` right now?
+    """Er mandatet ægte, aktivt og i scope — uafhængigt af hvad det dækker?
 
-    Re-reads the store on every call, so revocation and expiry take effect at
-    the next dispatch and an authorization can never outlive its mandate.
-    ``capability`` is matched exactly or against a ``prefix:*`` cover.
+    Skilt fra ``verify_coverage`` fordi gyldighed og dækning er to spørgsmål:
+    et mandat kan være ægte og aktivt uden at dække en given operation, og et
+    dækkende mandat kan være udløbet. Et mandat-ID alene er en PÅSTAND, ikke et
+    bevis (Bjørn 8/12-2026) — derfor skal begge kunne afgøres hver for sig, så
+    en kalder ikke kan nøjes med det ene og tro det andet er bevist.
     """
     mid = str(mandate_id or "").strip()
-    cap = str(capability or "").strip()
-    if not mid or not cap:
-        return False, "mandat-id og kapabilitet er påkrævet"
+    if not mid:
+        return False, "mandat-id er påkrævet"
     record = _load().get(mid)
     if not isinstance(record, dict):
         return False, f"ukendt mandat {mid}"
@@ -173,6 +174,29 @@ def verify_coverage(
         return False, f"mandatet er {record.get('status')}"
     if not _is_active(record, now=ts, session_id=session_id):
         return False, "mandatet er udløbet eller gælder ikke for denne session"
+    return True, ""
+
+
+def verify_coverage(
+    mandate_id: str, capability: str, *, session_id: str = "", now: float | None = None,
+) -> tuple[bool, str]:
+    """Does ONE named mandate cover ``capability`` right now?
+
+    Re-reads the store on every call, so revocation and expiry take effect at
+    the next dispatch and an authorization can never outlive its mandate.
+    ``capability`` is matched exactly or against a ``prefix:*`` cover.
+
+    Gyldighed og scope afgøres først af ``verify_valid``; dækningen kommer
+    bagefter. Rækkefølgen er ikke kosmetik: et udløbet mandat må ikke se ud
+    som et der blot ikke dækker.
+    """
+    ok, why = verify_valid(mandate_id, session_id=session_id, now=now)
+    if not ok:
+        return False, why
+    cap = str(capability or "").strip()
+    if not cap:
+        return False, "kapabilitet er påkrævet"
+    record = _load().get(str(mandate_id).strip())
     for cover in record.get("covers") or []:
         c = str(cover)
         if c == cap or (c.endswith(":*") and cap.startswith(c[:-1])):

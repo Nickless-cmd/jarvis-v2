@@ -1425,6 +1425,56 @@ def reference_from_tool_result(
     )
 
 
+def model_view_for_result(
+    tool_name: str, result: Any, *, limit: int = MODEL_INLINE_CHARS
+) -> str | None:
+    """Afgraenset modelvisning for et resultat der er blevet en reference.
+
+    Legacy-adapterne (rutine-koersler, follow-up-lanen) formaterer et
+    vaerktoejsresultat direkte til modellen. Uden dette ville de foere raadata
+    tilbage i modelkonteksten selv naar den nye vej allerede har leveret en
+    afgraenset projektion (Bjoern 8/12-2026).
+
+    Returnerer ``None`` naar resultatet er lille nok til direkte levering,
+    eller naar der ikke findes en verificeret runtime-kontekst — saa gaelder
+    den gamle vej uaendret. Naar den returnerer tekst, er raadata IKKE med:
+    den ligger i referencen og kan inspiceres gennem PTC.
+    """
+    try:
+        raw_size = (
+            len(result) if isinstance(result, str)
+            else len(json.dumps(result, ensure_ascii=False, default=str))
+        )
+    except Exception:  # noqa: BLE001 — en nyttelast der ikke kan serialiseres
+        # er ikke et stort resultat; den gamle vej haandterer den uaendret
+        return None
+    if raw_size <= limit:
+        return None
+    try:
+        ref = reference_from_tool_result(
+            tool_name=tool_name, result=result, kind="tool_result"
+        )
+        if ref is None:
+            return None
+        store = create_reference_contract(Path(_runtime_config.JARVIS_HOME))
+        out = store.resolve(ref.id, caller=principal_from_runtime("model"))
+        if out.status != "ok" or out.payload is None:
+            return None
+        payload = out.payload
+        text = (
+            payload if isinstance(payload, str)
+            else json.dumps(payload, ensure_ascii=False, default=str)
+        )
+    except Exception:  # noqa: BLE001 — referencen er additiv: fejler den, skal
+        # den gamle vej levere resultatet uaendret i stedet for at tabe det
+        return None
+    return (
+        f"[{tool_name}] {text}\n"
+        f"[ref:{ref.id}@{ref.revision} — {ref.kind}, {ref.media_type}, "
+        f"{ref.bytes} bytes]"
+    )
+
+
 def create_reference_contract(storage_root: Path) -> ReferenceContract:
     """Kanonisk fabrik. I drift er ``storage_root`` Jarvis-hjemmet."""
     return ReferenceContract(storage_root)

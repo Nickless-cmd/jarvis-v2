@@ -97,7 +97,8 @@ def uden_foraeldrens_godkendelse() -> Iterator[None]:
             try:
                 from core.tools.owner_approval import _ejer_godkendt
                 _ejer_godkendt.reset(token)
-            except Exception:
+            except Exception:  # noqa: BLE001 — reset af en ContextVar kan ikke
+                # fejle meningsfuldt; at kaste her ville skjule barnets resultat
                 pass
 
 # ── De tre myndighedsklasser (Bjoern 8/12-2026) ───────────────────────────
@@ -206,11 +207,21 @@ def identitet_for_agent(agent_id: str, activation: Mapping[str, Any] | None = No
     )
 
 
-def may_delegate(parent: AgentIdentity | None, *, authority: str) -> bool:
+def may_delegate(
+    parent: AgentIdentity | None, *, authority: str, capability: str = "",
+) -> bool:
     """En AI maa ikke delegere mere myndighed, end den selv har.
 
     Uden identitet er svaret nej til alt over INTERNAL — en manglende identitet
     maa aldrig give hoejere myndighed end en bevist en.
+
+    DELEGATED er en KLASSE, ikke en autorisation (Bjoern 8/12-2026). Et
+    ``mandate_id`` er derfor ikke bevis i sig selv: lageret skal bekraefte at
+    mandatet er ægte, aktivt og i scope (``verify_valid``), og — naar en
+    kapabilitet er oplyst — at det faktisk dækker den (``verify_coverage``).
+    Ellers ville en vilkaarlig streng i feltet vaere delegerbar myndighed.
+    INTERNAL er undtaget: det er lagring som konsekvens af en autoriseret
+    execution, ikke en ny myndighed.
     """
     if authority not in _MYNDIGHED_RANG:
         return False
@@ -218,12 +229,24 @@ def may_delegate(parent: AgentIdentity | None, *, authority: str) -> bool:
         return authority == INTERNAL
     if _MYNDIGHED_RANG[authority] > _MYNDIGHED_RANG[parent.authority]:
         return False
-    # DELEGATED er en KLASSE, ikke en autorisation (Bjoern 8/12-2026). At
-    # delegere DELEGATED videre kraever at foraelderen kan BEVISE sit mandat —
-    # ellers ville en ukendt foraeldremandat give delegerbar myndighed, og saa
-    # var rangen alene et privilegie. INTERNAL er undtaget: det er lagring som
-    # konsekvens af en autoriseret execution, ikke en ny myndighed.
-    if authority == DELEGATED and not str(parent.mandate_id or "").strip():
+    if authority == INTERNAL:
+        return True
+    mandate_id = str(parent.mandate_id or "").strip()
+    if not mandate_id:
         return False
-    return True
+    try:
+        from core.services import session_mandate as _sm
+
+        session_id = str(parent.session_id or "")
+        ok, _why = _sm.verify_valid(mandate_id, session_id=session_id)
+        if not ok:
+            return False
+        if capability:
+            covered, _why = _sm.verify_coverage(
+                mandate_id, capability, session_id=session_id
+            )
+            return covered
+        return True
+    except Exception:
+        return False
 

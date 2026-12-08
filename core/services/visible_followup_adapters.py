@@ -230,10 +230,15 @@ class OllamaFollowupAdapter:
                     # fordi disken sagde nej.
                     i_alt = len(content)
                     hoved = content[:_OLLAMA_MAX_TOOL_RESULT_CHARS]
-                    sti = _spild.gem(content, vaerktoej=str(tr.tool_name or ""))
+                    sti, _ref_id = _spild.gem_med_reference(
+                        content, vaerktoej=str(tr.tool_name or ""))
                     if sti:
                         content = hoved + _spild.henvisning(
                             sti, vist=_OLLAMA_MAX_TOOL_RESULT_CHARS, i_alt=i_alt)
+                        if _ref_id:
+                            # Referencen annonceres sammen med stien, saa den
+                            # gamle vej ikke er den eneste adgang til indholdet.
+                            content += f"\n[ref:{_ref_id}]"
                     else:
                         content = hoved + (
                             f"\n\n[tool result truncated for follow-up context; "

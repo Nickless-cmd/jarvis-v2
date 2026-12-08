@@ -59,13 +59,67 @@ def test_manglende_identitet_giver_ikke_ejerprivilegier():
     assert ca.may_delegate(None, authority=ca.INTERNAL) is True
 
 
-def test_en_ai_kan_ikke_delegere_mere_end_den_har():
+def test_en_ai_kan_ikke_delegere_mere_end_den_har(isolated_runtime):
+    """Rang alene er ikke nok — foraelderen skal BEVISE sit mandat i lageret."""
+    from core.services import session_mandate as sm
+
+    rec = sm.grant(
+        "deleger arbejde",
+        session_id="sess-deleg",
+        granted_by="bjorn",
+        owner_role="owner",
+        owner_principal="bjorn",
+        covers=["delegate"],
+    )
     delegeret = ca.AgentIdentity(
-        agent_id="a1", authority=ca.DELEGATED, mandate_id="man-1"
+        agent_id="a1",
+        authority=ca.DELEGATED,
+        session_id="sess-deleg",
+        mandate_id=rec["mandate_id"],
     )
     assert ca.may_delegate(delegeret, authority=ca.OWNER) is False
     assert ca.may_delegate(delegeret, authority=ca.DELEGATED) is True
     assert ca.may_delegate(delegeret, authority=ca.INTERNAL) is True
+    # Daekning skal håndhæves naar kapabiliteten er oplyst.
+    assert ca.may_delegate(
+        delegeret, authority=ca.DELEGATED, capability="delegate"
+    ) is True
+    assert ca.may_delegate(
+        delegeret, authority=ca.DELEGATED, capability="reference:grant"
+    ) is False
+
+
+def test_opdigtet_mandat_id_giver_nul_delegerbar_myndighed(isolated_runtime):
+    """Et mandat-ID alene er en PASTAND, ikke et bevis (Bjoern 8/12-2026).
+
+    Findes id'et ikke i lageret, maa det ikke give delegerbar myndighed —
+    ellers kunne en vilkaarlig streng i feltet aabne for delegation.
+    """
+    falsk = ca.AgentIdentity(
+        agent_id="a1", authority=ca.DELEGATED, mandate_id="man-findes-ikke"
+    )
+    assert ca.may_delegate(falsk, authority=ca.DELEGATED) is False
+    assert ca.may_delegate(falsk, authority=ca.INTERNAL) is True
+
+
+def test_udloebet_mandat_giver_nul_delegerbar_myndighed(isolated_runtime):
+    from core.services import session_mandate as sm
+
+    rec = sm.grant(
+        "kort mandat",
+        scope="time",
+        ttl_seconds=60,
+        granted_by="bjorn",
+        owner_role="owner",
+        owner_principal="bjorn",
+        covers=["delegate"],
+    )
+    ident = ca.AgentIdentity(
+        agent_id="a1", authority=ca.DELEGATED, mandate_id=rec["mandate_id"]
+    )
+    assert ca.may_delegate(ident, authority=ca.DELEGATED) is True
+    sm.revoke(rec["mandate_id"], reason="test")
+    assert ca.may_delegate(ident, authority=ca.DELEGATED) is False
 
 
 def test_delegated_uden_bevist_mandat_giver_nul_delegerbar_myndighed():

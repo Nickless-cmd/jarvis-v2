@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 11502/20758 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 11505/20761 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -28,7 +28,7 @@ Generated from source. 11502/20758 functions/methods documented (55%). The list 
 | `core.memory` | 55 | 142 | 38% |
 | `core.plugins` | 6 | 9 | 66% |
 | `core.runtime` | 979 | 1710 | 57% |
-| `core.services` | 7782 | 14180 | 54% |
+| `core.services` | 7785 | 14183 | 54% |
 | `core.services.decision_triggers` | 3 | 6 | 50% |
 | `core.services.nexus_events` | 43 | 88 | 48% |
 | `core.services.prompt_sections` | 156 | 244 | 63% |
@@ -1519,7 +1519,7 @@ Generated from source. 11502/20758 functions/methods documented (55%). The list 
 - `core/services/meaning_significance_signal_tracking.py` :: `track_runtime_meaning_significance_signals_for_visible_turn` (L39)
 - `core/services/media_artifact.py` :: `generated_dir` (L53)
 - `core/services/media_artifact.py` :: `safe_filename` (L58)
-- `core/services/media_artifact.py` :: `visibility_warning` (L438)
+- `core/services/media_artifact.py` :: `visibility_warning` (L469)
 - `core/services/media_artifact.py` :: `write_sidecar` (L297)
 - `core/services/media_observation.py` :: `build_media_observation_surface` (L590)
 - `core/services/memory_breathing.py` :: `build_memory_breathing_surface` (L114)
@@ -1958,24 +1958,24 @@ Generated from source. 11502/20758 functions/methods documented (55%). The list 
 - `core/services/routine_reconciler.py` :: `RoutineReconciler.sweep_retention` (L54)
 - `core/services/routine_run_recorder.py` :: `RoutineRunRecorder.append` (L10)
 - `core/services/routine_run_recorder.py` :: `RoutineRunRecorder.list` (L24)
-- `core/services/routine_runner.py` :: `RoutineRunRepository.assert_current` (L385)
-- `core/services/routine_runner.py` :: `RoutineRunRepository.claim` (L367)
-- `core/services/routine_runner.py` :: `RoutineRunRepository.complete_success` (L452)
-- `core/services/routine_runner.py` :: `RoutineRunRepository.get_failure_count` (L464)
-- `core/services/routine_runner.py` :: `RoutineRunRepository.get_run` (L403)
-- `core/services/routine_runner.py` :: `RoutineRunRepository.list_open_tool_effects` (L437)
-- `core/services/routine_runner.py` :: `RoutineRunRepository.next_queued_run` (L409)
-- `core/services/routine_runner.py` :: `RoutineRunRepository.reclaim` (L373)
-- `core/services/routine_runner.py` :: `RoutineRunRepository.record_tool_dispatch_started` (L413)
-- `core/services/routine_runner.py` :: `RoutineRunRepository.renew` (L395)
-- `core/services/routine_runner.py` :: `RoutineRunRepository.settle_tool_dispatch` (L425)
-- `core/services/routine_runner.py` :: `RoutineRunRepository.transition` (L440)
-- `core/services/routine_runner.py` :: `RoutineRunner.cancel` (L900)
-- `core/services/routine_runner.py` :: `RoutineRunner.dispatch_tool` (L624)
-- `core/services/routine_runner.py` :: `RoutineRunner.record_execution_failure` (L906)
-- `core/services/routine_runner.py` :: `RoutineRunner.record_execution_success` (L903)
-- `core/services/routine_runner.py` :: `RoutineRunner.run_next` (L831)
-- `core/services/routine_runner.py` :: `RoutineRunner.run_once` (L674)
+- `core/services/routine_runner.py` :: `RoutineRunRepository.assert_current` (L397)
+- `core/services/routine_runner.py` :: `RoutineRunRepository.claim` (L379)
+- `core/services/routine_runner.py` :: `RoutineRunRepository.complete_success` (L464)
+- `core/services/routine_runner.py` :: `RoutineRunRepository.get_failure_count` (L476)
+- `core/services/routine_runner.py` :: `RoutineRunRepository.get_run` (L415)
+- `core/services/routine_runner.py` :: `RoutineRunRepository.list_open_tool_effects` (L449)
+- `core/services/routine_runner.py` :: `RoutineRunRepository.next_queued_run` (L421)
+- `core/services/routine_runner.py` :: `RoutineRunRepository.reclaim` (L385)
+- `core/services/routine_runner.py` :: `RoutineRunRepository.record_tool_dispatch_started` (L425)
+- `core/services/routine_runner.py` :: `RoutineRunRepository.renew` (L407)
+- `core/services/routine_runner.py` :: `RoutineRunRepository.settle_tool_dispatch` (L437)
+- `core/services/routine_runner.py` :: `RoutineRunRepository.transition` (L452)
+- `core/services/routine_runner.py` :: `RoutineRunner.cancel` (L912)
+- `core/services/routine_runner.py` :: `RoutineRunner.dispatch_tool` (L636)
+- `core/services/routine_runner.py` :: `RoutineRunner.record_execution_failure` (L918)
+- `core/services/routine_runner.py` :: `RoutineRunner.record_execution_success` (L915)
+- `core/services/routine_runner.py` :: `RoutineRunner.run_next` (L843)
+- `core/services/routine_runner.py` :: `RoutineRunner.run_once` (L686)
 - `core/services/routine_runtime.py` :: `RoutineRuntime.claim_count_after_stop` (L116)
 - `core/services/routine_runtime.py` :: `RoutineRuntime.reconciler_is_alive` (L113)
 - `core/services/routine_runtime.py` :: `RoutineRuntime.start` (L91)
@@ -2463,9 +2463,9 @@ Generated from source. 11502/20758 functions/methods documented (55%). The list 
 - `core/services/visible_first_pass_output.py` :: `FirstPassOutputFilter.flush` (L140)
 - `core/services/visible_first_pass_pump.py` :: `pump_first_pass` (L10)
 - `core/services/visible_first_pass_text.py` :: `FirstPassText.text` (L39)
-- `core/services/visible_followup_adapters.py` :: `CodexFollowupAdapter.stream_followup` (L1506)
-- `core/services/visible_followup_adapters.py` :: `OllamaFollowupAdapter.stream_followup` (L323)
-- `core/services/visible_followup_adapters.py` :: `OpenAICompatFollowupAdapter.stream_followup` (L944)
+- `core/services/visible_followup_adapters.py` :: `CodexFollowupAdapter.stream_followup` (L1511)
+- `core/services/visible_followup_adapters.py` :: `OllamaFollowupAdapter.stream_followup` (L328)
+- `core/services/visible_followup_adapters.py` :: `OpenAICompatFollowupAdapter.stream_followup` (L949)
 - `core/services/visible_followup_events.py` :: `FollowupAdapter.stream_followup` (L205)
 - `core/services/visible_followup_events.py` :: `er_fejlstatus` (L166)
 - `core/services/visible_followup_results.py` :: `to_followup_results` (L39)

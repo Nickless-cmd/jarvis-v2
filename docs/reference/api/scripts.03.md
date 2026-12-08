@@ -357,6 +357,14 @@ _Reset heartbeat scheduler state when it gets stuck._
 |---|---|---|---|---|
 | function | `main` | `()` | — | [src](../../../scripts/reset_heartbeat_state.py#L36) |
 
+## `scripts/retire_execution_budget_idempotency.py`
+_Retire the unused, empty legacy budget column without discarding data._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `migrate` | `(conn, *, apply=…)` | — | [src](../../../scripts/retire_execution_budget_idempotency.py#L15) |
+| function | `main` | `()` | — | [src](../../../scripts/retire_execution_budget_idempotency.py#L40) |
+
 ## `scripts/review_consent_registry.py`
 _Read-only audit of CONSENT_REGISTRY.json. Deletes and modifies nothing._
 
@@ -423,15 +431,4 @@ _One-time OAuth setup for Google Calendar._
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
 | function | `main` | `()` | — | [src](../../../scripts/setup_google_calendar.py#L17) |
-
-## `scripts/signal_noise_cleanup.py`
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_ensure_signal_archive_table` | `(conn)` | — | [src](../../../scripts/signal_noise_cleanup.py#L31) |
-| function | `_archive_row` | `(conn, *, table, id_column, row, reason)` | — | [src](../../../scripts/signal_noise_cleanup.py#L52) |
-| function | `_row_is_noise` | `(row)` | — | [src](../../../scripts/signal_noise_cleanup.py#L87) |
-| function | `cleanup_signal_noise` | `(*, db_path=…)` | — | [src](../../../scripts/signal_noise_cleanup.py#L103) |
-| function | `_archive_low_support_run_audit_rows` | `(conn, *, table, id_column, keep_latest, where_clause)` | — | [src](../../../scripts/signal_noise_cleanup.py#L160) |
-| function | `main` | `()` | — | [src](../../../scripts/signal_noise_cleanup.py#L191) |
 

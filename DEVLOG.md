@@ -1,3 +1,7 @@
+## 2026-12-08 — Retire empty legacy execution-budget column
+
+No current execution-budget reader/writer uses idempotency_key; identity remains run/round/call plus operation_key. An explicit maintenance migration removes only an empty legacy column under BEGIN IMMEDIATE, preserving rows and refusing nonempty data or schema dependencies. Three migration controls plus 20 budget tests pass. CT105 dry-run found 3,462 rows and no nonempty values; live apply succeeded. The reviewed schema snapshot now matches the canonical fresh schema. No runtime budget semantics changed.
+
 ## 2026-12-08 — Enable the visible Send button for paste-only drafts
 
 Authenticated web QA proved a 25-line draft survives reload and removal survives another reload, but revealed that paste-only content still selected the voice button. The empty-content predicate now counts pending paste items. Two button-click regressions (with and without voice) fail before the fix; 104 focused paste tests pass after. Tests use the real Composer/store/sync with a simulated server, not a model turn. Browser QA did not send anything. Desktop 0.6.549 carries the fix; publication and deployed recheck are separate acceptance steps.

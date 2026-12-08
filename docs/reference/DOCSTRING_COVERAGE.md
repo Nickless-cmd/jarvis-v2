@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 11486/20741 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 11489/20744 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -28,7 +28,7 @@ Generated from source. 11486/20741 functions/methods documented (55%). The list 
 | `core.memory` | 55 | 142 | 38% |
 | `core.plugins` | 6 | 9 | 66% |
 | `core.runtime` | 979 | 1710 | 57% |
-| `core.services` | 7766 | 14163 | 54% |
+| `core.services` | 7769 | 14166 | 54% |
 | `core.services.decision_triggers` | 3 | 6 | 50% |
 | `core.services.nexus_events` | 43 | 88 | 48% |
 | `core.services.prompt_sections` | 156 | 244 | 63% |
@@ -1858,8 +1858,8 @@ Generated from source. 11486/20741 functions/methods documented (55%). The list 
 - `core/services/recurring_tasks.py` :: `list_recurring_tasks` (L1006)
 - `core/services/recurring_tasks.py` :: `start_recurring_tasks_service` (L1192)
 - `core/services/recurring_tasks.py` :: `stop_recurring_tasks_service` (L1201)
-- `core/services/reference_contract.py` :: `ReferenceContract.put` (L344)
-- `core/services/reference_contract.py` :: `ReferenceContract.revoke_grant` (L551)
+- `core/services/reference_contract.py` :: `ReferenceContract.put` (L424)
+- `core/services/reference_contract.py` :: `ReferenceContract.revoke_grant` (L666)
 - `core/services/reflection_cycle_daemon.py` :: `build_reflection_surface` (L146)
 - `core/services/reflection_cycle_daemon.py` :: `get_latest_reflection` (L142)
 - `core/services/reflection_signal_tracking.py` :: `build_runtime_reflection_signal_surface` (L51)

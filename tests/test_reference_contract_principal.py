@@ -101,12 +101,37 @@ def test_asserted_principal_afvises_naar_flaget_er_taend(store, monkeypatch):
     assert store.resolve(ref, caller=caller).status == "denied"
 
 
-def test_runtime_principal_slipper_igennem_naar_flaget_er_taend(store, monkeypatch):
+def test_provenance_runtime_er_ikke_bevis_i_sig_selv(store, monkeypatch):
+    """En kalder kan skrive ``provenance="runtime"`` paa sit eget objekt.
+
+    Det er en annotation, ikke et bevis. Uden en MATCHENDE levende
+    runtime-kontekst maa feltet ikke give adgang (Bjørn 8/12-2026).
+    """
     ref = _put(store)
     _flag_on(monkeypatch)
     caller = rc.AccessContext(
         user_id="bjorn", workspace_id="ws-a", audience="client", provenance="runtime"
     )
+    assert store.resolve(ref, caller=caller).status == "denied"
+
+
+def test_provenance_runtime_med_afvigende_bruger_afvises(store, monkeypatch):
+    """Selv med en levende kontekst maa en afvigende principal ikke slippe ind."""
+    ref = _put(store)
+    _flag_on(monkeypatch)
+    _runtime_actor(monkeypatch)  # live: bjorn / ws-a / sess-1 / agent-1
+    caller = rc.AccessContext(
+        user_id="michelle", workspace_id="ws-a", audience="client", provenance="runtime"
+    )
+    assert store.resolve(ref, caller=caller).status == "denied"
+
+
+def test_matchende_runtime_principal_slipper_igennem(store, monkeypatch):
+    """Beviset er sammenligningen med ContextVars — ikke feltet."""
+    ref = _put(store)
+    _flag_on(monkeypatch)
+    _runtime_actor(monkeypatch)
+    caller = rc.principal_from_runtime("client")
     assert store.resolve(ref, caller=caller).status == "ok"
 
 

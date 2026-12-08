@@ -1,0 +1,219 @@
+"""G2-referencelaget mod de FAKTISKE produktionsindgange.
+
+Forskellen fra ``tests/test_reference_contract_principal.py``: her saettes en
+levende runtime-kontekst OG ``reference_require_runtime_principal`` taendes, saa
+hvert kald maa bevise sin identitet mod ContextVars frem for at paastaa den.
+
+Krav (Bjørn 8/12-2026): produktionsvejene skal vaere fail-closed som standard;
+audience, owner, workspace og agentidentitet fra autoritativ runtime-kontekst;
+en manglende agentidentitet maa aldrig give ejerprivilegier; raadighed maa ikke
+aendres fordi en anden producent skriver en ny revision; og den gamle
+``GET /api/tool-result/{id}`` skal have autoritativ adgangskontrol.
+"""
+
+from __future__ import annotations
+
+import pytest
+from fastapi import HTTPException
+
+from core.eventbus import context as _ebc
+from core.identity import workspace_context as _ws
+from core.services import reference_contract as rc
+
+
+@pytest.fixture()
+def store(tmp_path):
+    return rc.create_reference_contract(tmp_path)
+
+
+def _id(ref: object) -> str:
+    return str(ref["id"]) if isinstance(ref, dict) else str(getattr(ref, "id"))
+
+
+def _strict(monkeypatch) -> None:
+    real = rc._configured_int
+
+    def fake(key: str, default: int) -> int:
+        if key == "reference_require_runtime_principal":
+            return 1
+        return real(key, default)
+
+    monkeypatch.setattr(rc, "_configured_int", fake)
+
+
+def _live(monkeypatch, *, user="bjorn", workspace="ws-a", session="sess-1", agent=None) -> None:
+    monkeypatch.setattr(_ws, "current_user_id", lambda: user)
+    monkeypatch.setattr(_ws, "current_workspace_name", lambda: workspace)
+    monkeypatch.setattr(_ws, "current_session_id", lambda: session)
+    monkeypatch.setattr(_ebc, "get_actor", lambda: ({"agent_id": agent} if agent else None))
+
+
+def _put(store, *, owner="bjorn", workspace="ws-a", agent=None, logical=None):
+    prov = {"producer": "native_tool", "run_id": "run-prod"}
+    if agent:
+        prov["agent_id"] = agent
+    return _id(
+        store.put(
+            payload={"n": 1},
+            kind="tool_result",
+            media_type="application/json",
+            owner_user_id=owner,
+            workspace_id=workspace,
+            provenance=prov,
+            logical_id=logical,
+        )
+    )
+
+
+# ── put(): ejer- og workspace-paastand verificeres ─────────────────────
+
+def test_put_afviser_fremmed_ejer_i_verificeret_kontekst(store, monkeypatch):
+    _strict(monkeypatch)
+    _live(monkeypatch, user="bjorn")
+    with pytest.raises(PermissionError, match="ejeren afviger"):
+        _put(store, owner="michelle")
+
+
+def test_put_afviser_fremmed_workspace_i_verificeret_kontekst(store, monkeypatch):
+    _strict(monkeypatch)
+    _live(monkeypatch, user="bjorn", workspace="ws-a")
+    with pytest.raises(PermissionError, match="workspace afviger"):
+        _put(store, workspace="ws-b")
+
+
+def test_put_tillader_matchende_ejer(store, monkeypatch):
+    _strict(monkeypatch)
+    _live(monkeypatch, user="bjorn", workspace="ws-a")
+    ref = _put(store)
+    assert store.resolve(ref, caller=rc.principal_from_runtime("client")).status == "ok"
+
+
+def test_put_bevarer_bibliotekskontrakten_uden_kontekst(store):
+    """Uden en levende kontekst er der intet at verificere imod — som foer."""
+    assert _put(store)  # rejser ikke
+
+
+# ── manglende agentidentitet giver ikke ejerprivilegier ────────────────
+
+def test_manglende_agentidentitet_giver_ikke_ejeradgang(store, monkeypatch):
+    """Referencen er produceret af agent-2; en ejer uden agent-id maa ikke slippe ind."""
+    _strict(monkeypatch)
+    _live(monkeypatch, user="bjorn", workspace="ws-a", agent="agent-2")
+    ref = _put(store, agent="agent-2")
+    _live(monkeypatch, user="bjorn", workspace="ws-a", agent=None)
+    out = store.resolve(ref, caller=rc.principal_from_runtime("client"))
+    assert out.status == "denied"
+
+
+def test_producerende_agent_slipper_igennem(store, monkeypatch):
+    _strict(monkeypatch)
+    _live(monkeypatch, user="bjorn", workspace="ws-a", agent="agent-2")
+    ref = _put(store, agent="agent-2")
+    assert store.resolve(ref, caller=rc.principal_from_runtime("client")).status == "ok"
+
+
+# ── skrivevejene kraever autoritativ identitet ─────────────────────────
+
+def test_pin_kraever_autoritativ_identitet(store, monkeypatch):
+    ref = _put(store)
+    _strict(monkeypatch)
+    _live(monkeypatch, user="bjorn", workspace="ws-a")
+    pin = store.pin(ref, caller=rc.principal_from_runtime("client"),
+                    holder_kind="session", holder_id="sess-1")
+    assert pin.startswith("pin-")
+
+
+def test_pin_afvises_for_afvigende_principal(store, monkeypatch):
+    ref = _put(store)
+    _strict(monkeypatch)
+    _live(monkeypatch, user="bjorn", workspace="ws-a")
+    fremmed = rc.AccessContext(user_id="michelle", workspace_id="ws-a", audience="client")
+    with pytest.raises(PermissionError, match="afviger"):
+        store.pin(ref, caller=fremmed, holder_kind="session", holder_id="s")
+
+
+def test_unpin_kraever_autoritativ_identitet(store, monkeypatch):
+    ref = _put(store)
+    _strict(monkeypatch)
+    _live(monkeypatch, user="bjorn", workspace="ws-a")
+    caller = rc.principal_from_runtime("client")
+    pin = store.pin(ref, caller=caller, holder_kind="session", holder_id="sess-1")
+    store.unpin(pin, caller=caller)
+
+
+def test_revoke_kraever_autoritativ_identitet(store, monkeypatch):
+    ref = _put(store)
+    _strict(monkeypatch)
+    _live(monkeypatch, user="bjorn", workspace="ws-a")
+    store.revoke(ref, caller=rc.principal_from_runtime("client"), reason="test")
+    assert store.resolve(ref, caller=rc.principal_from_runtime("client")).status == "revoked"
+
+
+def test_grant_kraever_autoritativ_identitet(store, monkeypatch):
+    ref = _put(store)
+    _strict(monkeypatch)
+    _live(monkeypatch, user="bjorn", workspace="ws-a")
+    grant = store.grant(ref, grantor=rc.principal_from_runtime("client"),
+                        grantee_agent_id="agent-9", audience="model")
+    assert grant.startswith("grant-")
+
+
+# ── raadighed overlever en anden producents revision ───────────────────
+
+def test_raadighed_overlever_anden_producents_revision(store, monkeypatch):
+    """Agent-1 skriver v1, agent-2 skriver v2 paa samme logiske id.
+
+    Agent-1 maa stadig raade over SIN revision — ellers ville en anden
+    producents skrivning vaere en utilsigtet maade at fratage adgang paa.
+    """
+    _strict(monkeypatch)
+    _live(monkeypatch, user="bjorn", workspace="ws-a", agent="agent-1")
+    ref = _put(store, agent="agent-1", logical="delt")
+    a = rc.principal_from_runtime("client")
+    _live(monkeypatch, user="bjorn", workspace="ws-a", agent="agent-2")
+    _put(store, agent="agent-2", logical="delt")
+    # agent-1 er tilbage i sin egen kontekst og raader fortsat over revision 1,
+    # selv om agent-2 har skrevet en nyere revision paa samme ref_id.
+    _live(monkeypatch, user="bjorn", workspace="ws-a", agent="agent-1")
+    assert store.resolve(ref, caller=a, revision=1).status == "ok"
+    pin = store.pin(ref, caller=a, holder_kind="artifact", holder_id="art-1")
+    assert pin.startswith("pin-")
+
+
+# ── den gamle GET-vej har autoritativ adgangskontrol ──────────────────
+
+def test_gammel_get_vej_sender_runtime_identitet(monkeypatch):
+    from apps.api.jarvis_api.routes import jarvisx_sessions as routes
+    from core.services import tool_result_store as trs
+
+    seen: dict[str, object] = {}
+
+    def fake(result_id, *, user_id=None, root=None):
+        seen["result_id"] = result_id
+        seen["user_id"] = user_id
+        return {"result": "ok"}
+
+    monkeypatch.setattr(trs, "get_tool_result", fake)
+    monkeypatch.setattr(_ws, "current_user_id", lambda: "bjorn")
+    assert routes.get_tool_result("abc123") == {"result": "ok"}
+    assert seen["user_id"] == "bjorn"
+
+
+def test_gammel_get_vej_svarer_404_naar_ikke_autoriseret(monkeypatch):
+    """En naegtet hentning maa ikke kunne skelnes fra en ukendt."""
+    from apps.api.jarvis_api.routes import jarvisx_sessions as routes
+    from core.services import tool_result_store as trs
+
+    monkeypatch.setattr(trs, "get_tool_result", lambda *a, **k: None)
+    monkeypatch.setattr(_ws, "current_user_id", lambda: "michelle")
+    with pytest.raises(HTTPException) as exc:
+        routes.get_tool_result("abc123")
+    assert exc.value.status_code == 404
+
+
+def test_gammel_get_vej_afviser_ugyldigt_id(monkeypatch):
+    from apps.api.jarvis_api.routes import jarvisx_sessions as routes
+
+    with pytest.raises(HTTPException) as exc:
+        routes.get_tool_result("../etc/passwd")
+    assert exc.value.status_code == 400

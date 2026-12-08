@@ -24,6 +24,8 @@ Kun referencer med ``ttl_seconds`` udløber. Politikken for de gamle lag
 """
 from __future__ import annotations
 
+import contextvars
+
 import base64
 import hashlib
 import json
@@ -182,7 +184,80 @@ def _require_runtime_principal() -> bool:
     return bool(_configured_int("reference_require_runtime_principal", 0))
 
 
-def principal_from_runtime(audience: str = "model", *, lane: str = "visible") -> AccessContext:
+#: Audience for det aktuelle entrypoint. Sættes af den AUTORITATIVE indgang
+#: (klient-ruten, værktøjsvejen), aldrig af modellen eller klienten selv.
+#: Samme disciplin som ``eventbus.context._current_actor``.
+_entrypoint_audience: contextvars.ContextVar[str | None] = contextvars.ContextVar(
+    "reference_entrypoint_audience", default=None
+)
+
+
+@contextmanager
+def entrypoint_audience(audience: str) -> Iterator[None]:
+    """Sæt audience for dette scope. Kun den autoritative entrypoint må kalde denne."""
+    if audience not in _AUDIENCES:
+        raise ValueError(f"ukendt audience: {audience!r}")
+    token = _entrypoint_audience.set(audience)
+    try:
+        yield
+    finally:
+        _entrypoint_audience.reset(token)
+
+
+def _runtime_identity() -> dict[str, str | None]:
+    """Den levende, autoritative identitet — læst ved HVERT kald.
+
+    ``workspace_name`` har altid en værdi (defaulten «bjorn»), så dens
+    tilstedeværelse beviser intet. Kun ``user_id`` og aktøren kan være tomme,
+    og derfor er det dem der afgør om der overhovedet FINDES en verificeret
+    identitet i scope.
+    """
+    from core.eventbus.context import get_actor
+    from core.identity import workspace_context as _ws
+
+    actor = get_actor() or {}
+    return {
+        "user_id": str(_ws.current_user_id() or "").strip() or None,
+        "workspace_id": str(_ws.current_workspace_name() or "").strip() or None,
+        "session_id": str(_ws.current_session_id() or "").strip() or None,
+        "agent_id": str(
+            actor.get("agent_id") or actor.get("actor_id") or actor.get("id") or ""
+        ).strip() or None,
+    }
+
+
+def _verify_principal(caller: Any) -> str | None:
+    """Afvigelsesgrund, eller ``None`` hvis principalen er forenelig med runtime.
+
+    ``provenance`` er en ANNOTATION, ikke et bevis: enhver kalder kan skrive
+    ``"runtime"`` på et objekt det selv har konstrueret. Beviset er
+    sammenligningen med de levende ContextVars, som kun transport-grænsen og
+    kørslen selv sætter. Findes der en verificeret bruger i konteksten, må
+    principalen ikke afvige fra den — uanset hvad den påstår om sin oprindelse.
+    """
+    live = _runtime_identity()
+    if live["user_id"] is None:
+        # Ingen verificeret identitet i scope (bibliotek, CLI, test): der er
+        # intet at afvige fra, og principalens egne felter er eneste grundlag.
+        # Produktionsveje har altid en kontekst og rammer derfor ikke denne gren.
+        if _require_runtime_principal():
+            return "principalen er ikke fra autoritativ runtime-kontekst"
+        return None
+    if str(getattr(caller, "user_id", "") or "").strip() != live["user_id"]:
+        return "principalens bruger afviger fra runtime-konteksten"
+    if live["workspace_id"] and (
+        str(getattr(caller, "workspace_id", "") or "").strip() != live["workspace_id"]
+    ):
+        return "principalens workspace afviger fra runtime-konteksten"
+    live_agent = live["agent_id"]
+    if live_agent and getattr(caller, "agent_id", None) not in (None, live_agent):
+        return "principalens agentidentitet afviger fra runtime-konteksten"
+    if _require_runtime_principal() and getattr(caller, "provenance", "asserted") != "runtime":
+        return "principalen er ikke fra autoritativ runtime-kontekst"
+    return None
+
+
+def principal_from_runtime(audience: str | None = None, *, lane: str = "visible") -> AccessContext:
     """Byg principalen udelukkende fra autoritativ runtime-kontekst.
 
     Der findes ingen identitetsparametre med vilje: ``user_id``,
@@ -200,10 +275,15 @@ def principal_from_runtime(audience: str = "model", *, lane: str = "visible") ->
         str(actor.get("agent_id") or actor.get("actor_id") or actor.get("id") or "").strip()
         or None
     )
+    # Den autoritative entrypoint vinder over argumentet. Argumentet er kun en
+    # fallback for kald uden for en entrypoint (CLI, tests) — ellers kunne en
+    # kalder vælge sin egen audience og fx udgive sig for at være klienten.
+    authoritative = _entrypoint_audience.get()
+    chosen = authoritative or (audience if audience in _AUDIENCES else "model")
     return AccessContext(
         user_id=str(_ws.current_user_id() or "").strip() or None,
         workspace_id=str(_ws.current_workspace_name() or "").strip() or None,
-        audience=audience,
+        audience=chosen,
         session_id=str(_ws.current_session_id() or "").strip() or None,
         agent_id=agent_id,
         lane=lane,
@@ -355,9 +435,23 @@ class ReferenceContract:
         logical_id: str | None = None,
         ttl_seconds: int | None = None,
         metadata: Mapping[str, Any] | None = None,
+        caller: Any = None,
     ) -> ReferenceDescriptor:
         if not str(owner_user_id or "").strip() or not str(workspace_id or "").strip():
             raise ValueError("owner_user_id og workspace_id er påkrævet")
+        if caller is not None:
+            _deviation = _verify_principal(caller)
+            if _deviation:
+                raise PermissionError(_deviation)
+        # Findes der en verificeret identitet i scope, må ejer- og
+        # workspace-påstanden ikke afvige fra den. Her bliver `put` fail-closed
+        # i produktion uden at bryde bibliotekskald uden kontekst.
+        _live = _runtime_identity()
+        if _live["user_id"] is not None:
+            if str(owner_user_id).strip() != _live["user_id"]:
+                raise PermissionError("ejeren afviger fra runtime-konteksten")
+            if _live["workspace_id"] and str(workspace_id).strip() != _live["workspace_id"]:
+                raise PermissionError("workspace afviger fra runtime-konteksten")
         if not _KIND.match(str(kind)) or not _MEDIA_TYPE.match(str(media_type)):
             raise ValueError("ugyldig kind eller media_type")
         encoding, stored, raw = _encode(payload)
@@ -460,11 +554,18 @@ class ReferenceContract:
 
     def _direct(self, row: sqlite3.Row, caller: Any) -> bool:
         """Adgang uden grant: ejer, eget workspace, og agenter kun til eget arbejde."""
-        return (
-            caller.user_id == row["owner_user_id"]
-            and caller.workspace_id == row["workspace_id"]
-            and (not caller.agent_id or self._is_producer(row, caller))
-        )
+        if (
+            caller.user_id != row["owner_user_id"]
+            or caller.workspace_id != row["workspace_id"]
+        ):
+            return False
+        producer = json.loads(row["provenance"]).get("agent_id")
+        if not producer:
+            return True
+        # Referencen er produceret af en agent: rådighed kræver at kalderen ER
+        # den agent. En manglende agentidentitet må IKKE falde tilbage til
+        # ejerprivilegier — det var netop hvad `not caller.agent_id or …` gjorde.
+        return bool(caller.agent_id) and str(producer) == str(caller.agent_id)
 
     def _grants(self, db: sqlite3.Connection, row: sqlite3.Row, caller: Any) -> list[sqlite3.Row]:
         """De af kalderens grant-strenge der faktisk gælder netop dette opslag."""
@@ -490,13 +591,27 @@ class ReferenceContract:
         return valid
 
     def _owned(self, db: sqlite3.Connection, ref_id: str, caller: Any) -> sqlite3.Row:
-        """Seneste revision, hvis kalderen selv råder over referencen."""
-        if _require_runtime_principal() and getattr(caller, "provenance", "asserted") != "runtime":
-            raise PermissionError("principalen er ikke fra autoritativ runtime-kontekst")
-        row = self._row(db, ref_id, None)
-        if row is None or not self._identified(caller) or not self._direct(row, caller):
-            raise PermissionError("kalderen råder ikke over referencen")
-        return row
+        """Den seneste revision som KALDEREN SELV råder over.
+
+        Rådighed vurderes pr. revision med vilje: en anden producents nyere
+        revision på samme ``ref_id`` må ikke fratage denne producent rådighed
+        over sin egen — ellers ville en skrivning fra en anden agent være en
+        utilsigtet måde at fratage nogen adgang på.
+        """
+        _deviation = _verify_principal(caller)
+        if _deviation:
+            raise PermissionError(_deviation)
+        if not self._identified(caller):
+            raise PermissionError("kalderen er ikke identificeret")
+        rows = db.execute(
+            "SELECT * FROM refs WHERE ref_id=? ORDER BY revision DESC", (ref_id,)
+        ).fetchall()
+        if not rows:
+            raise PermissionError("ukendt reference")
+        for row in rows:
+            if self._direct(row, caller):
+                return row
+        raise PermissionError("kalderen råder ikke over referencen")
 
     def grant(
         self,
@@ -781,11 +896,9 @@ class ReferenceContract:
         try:
             if not self._identified(caller):
                 raise _Refused("denied", "kalderen er ikke identificeret")
-            if _require_runtime_principal() and getattr(caller, "provenance", "asserted") != "runtime":
-                raise _Refused(
-                    "denied",
-                    "principalen er ikke fra autoritativ runtime-kontekst",
-                )
+            _deviation = _verify_principal(caller)
+            if _deviation:
+                raise _Refused("denied", _deviation)
             with self._connect() as db:
                 latest = self._row(db, ref_id, None)
                 if latest is None:

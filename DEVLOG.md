@@ -1,3 +1,9 @@
+## 2026-12-08 — Separate Nexus and Jarvis delegated-authority specifications
+
+side-fb3a13f45e and side-6fad4f022d: audited the existing principal, proposal, sender-proof, side-task/session-mandate, assignment, pool, approval and continuation boundaries. Added separate English specifications in docs/specs/2026-12-08-nexus-delegated-authority.md and docs/specs/2026-12-08-jarvis-delegated-authority.md. Existing bounded pool delegation is preserved in the design; general grant-chain authority is not claimed to exist. Specifications cover authenticated provenance, ancestor intersection, root budget reservations, revocation/fencing, owner-only gates, recovery, migration and negative/E2E acceptance controls.
+
+Validation: 111 principal/Nexus/session/assignment/owner/JIT tests and 99 pool/agent-approval/continuation tests passed. These test current code, not the proposed protocol. No runtime authorization code or grants changed. Credential-separated E2E, full producer/call-site audit, Director epoch and fence-aware CLI effect enforcement remain open acceptance dependencies. Read-only audit/specification delivery only; runtime tasks not closed.
+
 ## 2026-12-08 — Consistent delivery normalization (side-7309889e8f)
 
 **Demonstrated cause (b), local reproduction:** the streaming scrubber preserves leading whitespace, while the batch scrubber strips it. Identical Delta/Done content therefore triggered `delivery-provider-prefix-mismatch` for leading newlines/spaces and content-phase/internal-note prefixes. Done now uses the same streaming scrubber; already delivered bytes are preserved. Fifteen chunked cases failed before and pass after. Negative controls still reject changed content and `finish_reason=length` separately. 256 delivery, runtime, content-phase and scrub tests pass (network attempts intercepted by the test shield).

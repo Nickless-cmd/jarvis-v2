@@ -74,9 +74,18 @@ def _configured_int(key: str, default: int) -> int:
     try:
         from core.runtime.settings import load_settings
 
-        return max(1, int(load_settings().extra.get(key, default)))
+        return int(load_settings().extra.get(key, default))
     except Exception:  # en konfigurationsfejl maa ikke vaelte en laesning; default er sikker
         return default
+
+
+def _configured_min1(key: str, default: int) -> int:
+    """Konfigureret graense med gulv paa 1 — til kvoter, TTL og pin-lofter.
+
+    Adskilt fra ``_configured_int`` med vilje: et flag skal kunne vaere 0,
+    en kvote skal ikke. Uden adskillelsen blev et flag med default 0 altid 1.
+    """
+    return max(1, _configured_int(key, default))
 
 
 def _enforce_quota(
@@ -88,8 +97,8 @@ def _enforce_quota(
     indsættelse er serialiseret: to samtidige skrivninger kan ikke begge
     passere et loft som de tilsammen overskrider.
     """
-    max_refs = _configured_int("reference_quota_max_refs", MAX_REFS_PER_SCOPE)
-    max_bytes = _configured_int("reference_quota_max_bytes", MAX_BYTES_PER_SCOPE)
+    max_refs = _configured_min1("reference_quota_max_refs", MAX_REFS_PER_SCOPE)
+    max_bytes = _configured_min1("reference_quota_max_bytes", MAX_BYTES_PER_SCOPE)
     row = db.execute(
         "SELECT COUNT(*) AS n, COALESCE(SUM(bytes), 0) AS b FROM refs "
         "WHERE owner_user_id=? AND workspace_id=?",
@@ -157,6 +166,49 @@ class AccessContext:
     parent_agent_id: str | None = None
     lane: str = "visible"
     grants: tuple[str, ...] = ()
+    #: ``runtime`` = bygget af ``principal_from_runtime`` fra ContextVars.
+    #: ``asserted`` = konstrueret af kalderen selv. Se ``_require_runtime_principal``.
+    provenance: str = "asserted"
+
+
+def _require_runtime_principal() -> bool:
+    """Skal principalen BEVISES at komme fra runtime, frem for at være en påstand?
+
+    Default AF. Det låste acceptgrundlag (``tests/g2/``) konstruerer
+    ``AccessContext`` direkte, og et flag må ikke ændre den kontrakt det
+    måler. Flaget tændes når laget kobles på de rigtige flader, så
+    ``reference_require_runtime_principal=1`` i settings.
+    """
+    return bool(_configured_int("reference_require_runtime_principal", 0))
+
+
+def principal_from_runtime(audience: str = "model", *, lane: str = "visible") -> AccessContext:
+    """Byg principalen udelukkende fra autoritativ runtime-kontekst.
+
+    Der findes ingen identitetsparametre med vilje: ``user_id``,
+    ``workspace_id``, ``session_id`` og ``agent_id`` læses fra ContextVars
+    som kun transport-grænsen og kørslen selv sætter. En model eller klient
+    kan derfor ikke deklarere sin egen identitet gennem værktøjsargumenter —
+    samme disciplin som ``eventbus.context.get_actor``.
+    """
+    from core.eventbus.context import get_actor
+    from core.identity import workspace_context as _ws
+    from core.tools.tool_scoping import current_tool_scope
+
+    actor = get_actor() or {}
+    agent_id = (
+        str(actor.get("agent_id") or actor.get("actor_id") or actor.get("id") or "").strip()
+        or None
+    )
+    return AccessContext(
+        user_id=str(_ws.current_user_id() or "").strip() or None,
+        workspace_id=str(_ws.current_workspace_name() or "").strip() or None,
+        audience=audience,
+        session_id=str(_ws.current_session_id() or "").strip() or None,
+        agent_id=agent_id,
+        lane=lane,
+        provenance="runtime",
+    )
 
 
 @dataclass(frozen=True)
@@ -318,7 +370,7 @@ class ReferenceContract:
         # Enhver reference har en effektiv udløbspolitik. Uden en eksplicit TTL
         # arves politikken for de gamle lag — ellers ville referencen aldrig udløbe.
         effective_ttl = (
-            _configured_int("reference_default_ttl_days", DEFAULT_REF_TTL_DAYS) * 86_400
+            _configured_min1("reference_default_ttl_days", DEFAULT_REF_TTL_DAYS) * 86_400
             if ttl_seconds is None
             else int(ttl_seconds)
         )
@@ -439,6 +491,8 @@ class ReferenceContract:
 
     def _owned(self, db: sqlite3.Connection, ref_id: str, caller: Any) -> sqlite3.Row:
         """Seneste revision, hvis kalderen selv råder over referencen."""
+        if _require_runtime_principal() and getattr(caller, "provenance", "asserted") != "runtime":
+            raise PermissionError("principalen er ikke fra autoritativ runtime-kontekst")
         row = self._row(db, ref_id, None)
         if row is None or not self._identified(caller) or not self._direct(row, caller):
             raise PermissionError("kalderen råder ikke over referencen")
@@ -540,7 +594,7 @@ class ReferenceContract:
         if not str(holder_id or "").strip():
             raise ValueError("holder_id er påkrævet")
         cap = (
-            _configured_int(
+            _configured_min1(
                 f"reference_pin_max_days_{holder_kind}", _PIN_MAX_DAYS[holder_kind]
             )
             * 86_400
@@ -727,6 +781,11 @@ class ReferenceContract:
         try:
             if not self._identified(caller):
                 raise _Refused("denied", "kalderen er ikke identificeret")
+            if _require_runtime_principal() and getattr(caller, "provenance", "asserted") != "runtime":
+                raise _Refused(
+                    "denied",
+                    "principalen er ikke fra autoritativ runtime-kontekst",
+                )
             with self._connect() as db:
                 latest = self._row(db, ref_id, None)
                 if latest is None:

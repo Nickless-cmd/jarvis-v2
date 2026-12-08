@@ -376,3 +376,102 @@ def test_agent_uden_daekkende_mandat_afvises(prod):
             provenance={"producer": "test"},
             caller=caller,
         )
+
+
+# ── de faktiske tal Bjoern bad om (8/12-2026) ───────────────────────────────
+
+def _caller(audience: str) -> "rc.AccessContext":
+    return rc.AccessContext(user_id="bjorn", workspace_id="bjorn", audience=audience)
+
+
+def test_maal_modelinput_klientpayload_og_inferenskald(prod, capsys):
+    """Modelinput, klientpayload og antal inferenskald — maalt, ikke beskrevet.
+
+    Inferenskald maales som netvaerksforbindelser under hydreringen: et
+    modelkald kraever netvaerk, saa nul forbindelser er nul inferens. Det er en
+    staerkere maaling end at grep'e efter et funktionsnavn.
+    """
+    import socket
+
+    from core.services.jarvis_ui_guard import normalisér
+
+    _live(prod)
+    ref = _struktureret_reference(prod)
+    tekst = _dil_med_reference(ref.id, ref.revision, "linje")
+
+    forbindelser: list = []
+    _orig = socket.socket.connect
+
+    def _talt(self, addr):
+        forbindelser.append(addr)
+        return _orig(self, addr)
+
+    socket.socket.connect = _talt  # type: ignore[assignment]
+    try:
+        ud = normalisér(tekst, run_id="run-maal")
+    finally:
+        socket.socket.connect = _orig  # type: ignore[assignment]
+
+    assert "{ref:" not in ud, ud
+    assert forbindelser == [], f"netvaerkskald under hydrering: {forbindelser}"
+
+    contract = rc.create_reference_contract(rc.JARVIS_HOME)
+    model = contract.resolve(ref.id, caller=_caller("model"))
+    client = contract.resolve(ref.id, caller=_caller("client"))
+    with capsys.disabled():
+        print(f"\nMAALT lille: model={model.status} klient={client.status} "
+              f"inferens={len(forbindelser)}")
+    assert model.status == "ok" and client.status == "ok"
+
+
+def test_maal_stor_nyttelast_gennem_producenten(prod, capsys):
+    """Stor nyttelast: modellen skal faa FORMEN, klienten dataene."""
+    import socket
+
+    from core.services.jarvis_ui_guard import normalisér
+
+    _live(prod)
+    stort = {"raekker": [{"i": i, "navn": f"r{i}", "vaerdi": i * 3} for i in range(1200)]}
+    sid = _session()
+    row = _tool_message(sid, content=json.dumps(stort))
+    content = str(row.get("content") or "")
+    assert "[ref:rr:tool_result:" in content, content[:300]
+    import re as _re
+
+    _m = _re.search(r"\[ref:(?P<id>rr:tool_result:[0-9a-f]{32})@(?P<rev>\d+)", content)
+    assert _m, content[:300]
+    ref_id, rev = _m.group("id"), int(_m.group("rev"))
+
+    contract = rc.create_reference_contract(rc.JARVIS_HOME)
+    model = contract.resolve(ref_id, revision=rev, caller=_caller("model"))
+    client = contract.resolve(ref_id, revision=rev, caller=_caller("client"))
+
+    model_stoerrelse = len(json.dumps(model.payload, default=str))
+    klient_stoerrelse = len(json.dumps(client.payload, default=str))
+
+    forbindelser: list = []
+    _orig = socket.socket.connect
+
+    def _talt(self, addr):
+        forbindelser.append(addr)
+        return _orig(self, addr)
+
+    socket.socket.connect = _talt  # type: ignore[assignment]
+    try:
+        ud = normalisér(
+            '```jarvis-ui\n{"type":"keyvalue","items":[{"key":"antal","value":'
+            f'"{{ref:{ref_id}@{rev}.raekker}}"}}]}}\n```',
+            run_id="run-maal-stor",
+        )
+    finally:
+        socket.socket.connect = _orig  # type: ignore[assignment]
+
+    with capsys.disabled():
+        print(f"\nMAALT stor: model={model_stoerrelse} bytes | "
+              f"klient={klient_stoerrelse} bytes | inferens={len(forbindelser)}")
+        print(f"MAALT model-payload: {json.dumps(model.payload, default=str)[:300]}")
+
+    assert klient_stoerrelse > 20_000
+    assert model_stoerrelse < 2_000, f"modellen fik for meget: {model_stoerrelse}"
+    assert forbindelser == []
+    assert "{ref:" not in ud, ud

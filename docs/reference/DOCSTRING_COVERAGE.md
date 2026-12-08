@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 11495/20750 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 11502/20758 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -28,7 +28,7 @@ Generated from source. 11495/20750 functions/methods documented (55%). The list 
 | `core.memory` | 55 | 142 | 38% |
 | `core.plugins` | 6 | 9 | 66% |
 | `core.runtime` | 979 | 1710 | 57% |
-| `core.services` | 7775 | 14172 | 54% |
+| `core.services` | 7782 | 14180 | 54% |
 | `core.services.decision_triggers` | 3 | 6 | 50% |
 | `core.services.nexus_events` | 43 | 88 | 48% |
 | `core.services.prompt_sections` | 156 | 244 | 63% |
@@ -804,15 +804,15 @@ Generated from source. 11495/20750 functions/methods documented (55%). The list 
 - `core/services/agent_runtime_council.py` :: `create_council_session_runtime` (L155)
 - `core/services/agent_runtime_council.py` :: `create_swarm_session_runtime` (L205)
 - `core/services/agent_runtime_council.py` :: `post_council_message` (L255)
-- `core/services/agent_runtime_spawn.py` :: `cancel_agent` (L1658)
-- `core/services/agent_runtime_spawn.py` :: `expire_agent` (L1713)
-- `core/services/agent_runtime_spawn.py` :: `resume_agent` (L1694)
-- `core/services/agent_runtime_spawn.py` :: `run_due_agent_schedules` (L1521)
-- `core/services/agent_runtime_spawn.py` :: `schedule_agent_task` (L1263)
-- `core/services/agent_runtime_spawn.py` :: `send_message_to_agent` (L1203)
-- `core/services/agent_runtime_spawn.py` :: `send_peer_message` (L1231)
+- `core/services/agent_runtime_spawn.py` :: `cancel_agent` (L1666)
+- `core/services/agent_runtime_spawn.py` :: `expire_agent` (L1721)
+- `core/services/agent_runtime_spawn.py` :: `resume_agent` (L1702)
+- `core/services/agent_runtime_spawn.py` :: `run_due_agent_schedules` (L1529)
+- `core/services/agent_runtime_spawn.py` :: `schedule_agent_task` (L1271)
+- `core/services/agent_runtime_spawn.py` :: `send_message_to_agent` (L1211)
+- `core/services/agent_runtime_spawn.py` :: `send_peer_message` (L1239)
 - `core/services/agent_runtime_spawn.py` :: `spawn_agent_task` (L138)
-- `core/services/agent_runtime_spawn.py` :: `suspend_agent` (L1677)
+- `core/services/agent_runtime_spawn.py` :: `suspend_agent` (L1685)
 - `core/services/agent_runtime_surfaces.py` :: `build_agent_detail_surface` (L105)
 - `core/services/agent_runtime_surfaces.py` :: `build_agent_runtime_surface` (L31)
 - `core/services/agent_runtime_surfaces.py` :: `build_council_detail_surface` (L149)
@@ -825,8 +825,8 @@ Generated from source. 11495/20750 functions/methods documented (55%). The list 
 - `core/services/agent_self_evaluation.py` :: `stale_goals_section` (L539)
 - `core/services/agent_skill_distiller.py` :: `distill_all_known_roles` (L133)
 - `core/services/agent_skill_library.py` :: `list_skill_mutations` (L217)
-- `core/services/agent_task_facade.py` :: `derive` (L195)
-- `core/services/agent_task_facade.py` :: `execute` (L443)
+- `core/services/agent_task_facade.py` :: `derive` (L222)
+- `core/services/agent_task_facade.py` :: `execute` (L474)
 - `core/services/agent_todos.py` :: `add_todo` (L196)
 - `core/services/agent_todos.py` :: `clear_session_todos` (L379)
 - `core/services/agent_todos.py` :: `list_todos` (L68)
@@ -1858,8 +1858,8 @@ Generated from source. 11495/20750 functions/methods documented (55%). The list 
 - `core/services/recurring_tasks.py` :: `list_recurring_tasks` (L1006)
 - `core/services/recurring_tasks.py` :: `start_recurring_tasks_service` (L1192)
 - `core/services/recurring_tasks.py` :: `stop_recurring_tasks_service` (L1201)
-- `core/services/reference_contract.py` :: `ReferenceContract.put` (L525)
-- `core/services/reference_contract.py` :: `ReferenceContract.revoke_grant` (L810)
+- `core/services/reference_contract.py` :: `ReferenceContract.put` (L618)
+- `core/services/reference_contract.py` :: `ReferenceContract.revoke_grant` (L913)
 - `core/services/reflection_cycle_daemon.py` :: `build_reflection_surface` (L146)
 - `core/services/reflection_cycle_daemon.py` :: `get_latest_reflection` (L142)
 - `core/services/reflection_signal_tracking.py` :: `build_runtime_reflection_signal_surface` (L51)

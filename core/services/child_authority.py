@@ -34,7 +34,9 @@ kobler de to ting sammen — og saa vil ingen huske at kigge her.
 from __future__ import annotations
 
 import contextlib
-from typing import Iterator
+import contextvars
+from dataclasses import dataclass
+from typing import Any, Iterator, Mapping
 
 
 @contextlib.contextmanager
@@ -97,3 +99,100 @@ def uden_foraeldrens_godkendelse() -> Iterator[None]:
                 _ejer_godkendt.reset(token)
             except Exception:
                 pass
+
+# ── De tre myndighedsklasser (Bjoern 8/12-2026) ───────────────────────────
+#
+#   OWNER      myndighed givet af EJEREN selv. Den baeres af et menneskes
+#              principal — aldrig af en agent.
+#   DELEGATED  myndighed delegeret af en anden AI inden for dens EKSISTERENDE
+#              mandat. En agent kan aldrig delegere mere end den selv har.
+#   INTERNAL   resultatlagring som konsekvens af en allerede autoriseret
+#              operation. Ikke en ny myndighed, og maa derfor ikke kraeve en ny
+#              ejergodkendelse.
+#
+# Skaellet er ikke kosmetisk: uden det blev »agent« og »ejer« samme rolle, og
+# en manglende identitet faldt tilbage til ejerprivilegier — praecis det Bjoern
+# forbod.
+
+OWNER = "owner"
+DELEGATED = "delegated"
+INTERNAL = "internal"
+
+_MYNDIGHED_RANG = {INTERNAL: 0, DELEGATED: 1, OWNER: 2}
+
+
+@dataclass(frozen=True)
+class AgentIdentity:
+    """Barnets identitet, baaret gennem dets assignment — ikke givet af kalderen."""
+
+    agent_id: str
+    authority: str = DELEGATED
+    assignment_id: str | None = None
+    parent_agent_id: str | None = None
+    session_id: str | None = None
+
+    def __post_init__(self) -> None:
+        if not str(self.agent_id or "").strip():
+            raise ValueError("AgentIdentity kraever et agent_id")
+        if self.authority not in _MYNDIGHED_RANG:
+            raise ValueError(f"ukendt myndighedsklasse: {self.authority!r}")
+
+
+_current_agent: contextvars.ContextVar[AgentIdentity | None] = contextvars.ContextVar(
+    "child_authority_identity", default=None
+)
+
+
+def current_agent_identity() -> AgentIdentity | None:
+    """Barnets identitet i dette scope — ``None`` uden for en agent-koersel."""
+    return _current_agent.get()
+
+
+@contextlib.contextmanager
+def agent_identity_scope(identity: AgentIdentity | None) -> Iterator[AgentIdentity | None]:
+    """Saet barnets identitet for blokken og nulstil den i ``finally``.
+
+    Nulstillingen er ikke pynt: barnet koerer INLINE i foraeldrens kontekst, saa
+    uden den ville foraelderen efterfoelgende baere barnets identitet.
+    """
+    token = _current_agent.set(identity)
+    try:
+        yield identity
+    finally:
+        _current_agent.reset(token)
+
+
+def identitet_for_agent(agent_id: str, activation: Mapping[str, Any] | None = None) -> AgentIdentity:
+    """Byg barnets identitet fra REGISTERET og aktiveringen.
+
+    Aldrig fra et argument nogen kan saette: identiteten skal kunne bevises, ikke
+    paastaaes. En agent faar DELEGATED — ogsaa naar foraelderen er ukendt. OWNER
+    er forbeholdt et menneskes principal, saa en agent kan ikke arve den ved at
+    mangle data.
+    """
+    from core.runtime.db_agent_runtime import get_agent_registry_entry
+
+    entry = get_agent_registry_entry(agent_id) or {}
+    act = dict(activation or {})
+    parent = str(entry.get("parent_agent_id") or "").strip() or None
+    return AgentIdentity(
+        agent_id=str(agent_id),
+        authority=DELEGATED,
+        assignment_id=str(act.get("assignment_id") or "").strip() or None,
+        parent_agent_id=parent,
+        session_id=str(entry.get("owner_session_id") or "").strip() or None,
+    )
+
+
+def may_delegate(parent: AgentIdentity | None, *, authority: str) -> bool:
+    """En AI maa ikke delegere mere myndighed, end den selv har.
+
+    Uden identitet er svaret nej til alt over INTERNAL — en manglende identitet
+    maa aldrig give hoejere myndighed end en bevist en.
+    """
+    if authority not in _MYNDIGHED_RANG:
+        return False
+    if parent is None:
+        return authority == INTERNAL
+    return _MYNDIGHED_RANG[authority] <= _MYNDIGHED_RANG[parent.authority]
+

@@ -329,6 +329,15 @@ def _require_mandate(caller: Any, operation: str) -> str | None:
     """
     if _in_test_harness():
         return None
+    # Almindelig resultatlagring som KONSEKVENS af en allerede autoriseret
+    # operation er ikke en ny myndighed (Bjoern 8/12-2026). Den maa derfor ikke
+    # kraeve en ny ejergodkendelse — men kun naar runtime selv baerer en
+    # agentidentitet der siger netop det. Uden identitet gaelder reglen som foer.
+    if operation.rsplit(":", 1)[-1] in {"put", "pin"}:
+        from core.services.child_authority import current_agent_identity
+        _ident = current_agent_identity()
+        if _ident is not None and _ident.authority == "internal":
+            return None
     agent_id = str(getattr(caller, "agent_id", "") or "").strip()
     if not agent_id:
         # Menneske/klient: ejerskab er mandatet, og ``_owned`` håndhæver det.
@@ -428,6 +437,90 @@ class _Refused(Exception):
 
 def _sha256(raw: bytes) -> str:
     return "sha256:" + hashlib.sha256(raw).hexdigest()
+
+
+
+def _type_name(v: Any) -> str:
+    """JSON-typenavn for en vaerdi — bruges af projektionen."""
+    if v is None:
+        return "null"
+    if isinstance(v, bool):
+        return "boolean"
+    if isinstance(v, int):
+        return "integer"
+    if isinstance(v, float):
+        return "number"
+    if isinstance(v, str):
+        return "string"
+    if isinstance(v, Mapping):
+        return "object"
+    if isinstance(v, (list, tuple)):
+        return "array"
+    if isinstance(v, bytes):
+        return "bytes"
+    return type(v).__name__
+
+
+def semantic_projection(
+    payload: Any,
+    *,
+    max_fields: int = 24,
+    max_items: int = 3,
+    max_chars: int = 80,
+) -> dict[str, Any]:
+    """Modellens semantiske projektion — deterministisk, uden modelinferens.
+
+    Projektionen beskriver FORMEN frem for indholdet: feltnavne, datatyper,
+    antal raekker, afgraensede vaerdier, status og fejl. Det lader modellen
+    vaelge en sti (``resolve(path=...)``) eller filtrere gennem PTC i stedet for
+    at faa hele datasae ttet ind i konteksten — og den koster nul inferens at
+    bygge: samme payload giver altid samme projektion, byte for byte.
+
+    Smalle resultater projiceres ikke (se ``put``): direkte levering er bedre
+    end en beskrivelse af noget man lige saa godt kunne have faaet.
+    """
+
+    def _vaerdi(v: Any) -> Any:
+        if isinstance(v, bool) or v is None:
+            return v
+        if isinstance(v, (int, float)):
+            return v
+        if isinstance(v, str):
+            return v if len(v) <= max_chars else v[:max_chars] + "…"
+        if isinstance(v, Mapping):
+            return {"type": "object", "fields": len(v)}
+        if isinstance(v, (list, tuple)):
+            return {"type": "array", "rows": len(v)}
+        if isinstance(v, bytes):
+            return {"type": "bytes", "bytes": len(v)}
+        return {"type": _type_name(v)}
+
+    def _form(v: Any) -> dict[str, Any]:
+        if isinstance(v, Mapping):
+            keys = list(v.keys())
+            ud: dict[str, Any] = {"type": "object", "fields": len(keys)}
+            ud["keys"] = {str(k): _type_name(v[k]) for k in keys[:max_fields]}
+            if len(keys) > max_fields:
+                ud["more_keys"] = len(keys) - max_fields
+            smaa = {
+                str(k): _vaerdi(v[k])
+                for k in keys[:max_fields]
+                if isinstance(v[k], (str, int, float, bool)) or v[k] is None
+            }
+            if smaa:
+                ud["values"] = smaa
+            return ud
+        if isinstance(v, (list, tuple)):
+            ud = {"type": "array", "rows": len(v)}
+            if v:
+                ud["item_type"] = _type_name(v[0])
+                ud["sample"] = [_vaerdi(x) for x in list(v)[:max_items]]
+            return ud
+        if isinstance(v, bytes):
+            return {"type": "bytes", "bytes": len(v)}
+        return {"type": _type_name(v), "value": _vaerdi(v)}
+
+    return _form(payload)
 
 
 def _dumps(value: Any) -> str:
@@ -645,6 +738,16 @@ class ReferenceContract:
                             reuse_id = None
                 ref_id = reuse_id or f"rr:tool_result:{uuid4().hex}"
                 revision = next_revision
+                # Deterministisk projektion naar nyttelasten er for stor til
+                # direkte levering: modellen faar FORMEN og en adresse til den
+                # fulde revision i stedet for en indholdslos summary. Under
+                # MODEL_INLINE_CHARS bevares direkte levering — der er intet at
+                # vinde ved at projicere et resultat man kunne have faaet helt.
+                if projection is None and len(raw) > MODEL_INLINE_CHARS:
+                    projection = _dumps({
+                        **semantic_projection(payload),
+                        "full": f"{ref_id}@{revision}",
+                    })
                 db.execute(
                     "INSERT INTO refs (ref_id, revision, owner_user_id, workspace_id, "
                     "logical_id, storage_key, encoding, digest, kind, media_type, bytes, "

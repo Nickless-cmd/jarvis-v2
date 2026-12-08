@@ -65,6 +65,7 @@ class Harness:
         self.run = _Run()
         self.rk = f"{self.run.run_id}:round:0"
         self.sent: list[str] = []          # call_id'er der naaede ud
+        self.tool_arguments: list[dict] = []
         self.client_answers = True
         self.events: list[dict] = []
         self.out: dict = {}
@@ -83,6 +84,7 @@ class Harness:
 
         def _tool(name, arguments, **kw):
             self.sent.append(str(arguments.get("_runtime_tool_use_id") or ""))
+            self.tool_arguments.append(dict(arguments))
             return {"status": "ok", "text": f"output {name}"}
 
         monkeypatch.setattr(simple_tools, "execute_tool", _tool)
@@ -156,6 +158,31 @@ def _assert_blocked_unavailable(h, calls):
     got = [(h.disposition(c["id"]).get("status"), h.disposition(c["id"]).get("reason"))
            for c in calls]
     assert got == [("blocked", "budget_unavailable")] * len(calls), got
+
+
+def test_servervejen_stempler_receipt_binding_foer_gatewayen(
+    isolated_runtime, monkeypatch,
+):
+    """Mutation: fjern metadata-stemplingen mellem reservation og gateway."""
+    h = Harness(monkeypatch, "server")
+    h.limits(dispatched=1)
+    call = h.calls(1)[0]
+
+    h.go([call])
+
+    assert len(h.tool_arguments) == 1
+    args = h.tool_arguments[0]
+    op_key, scope, _eff, _name, _idem = h.vte._operations_kontekst(
+        call, run=h.run, tool_scope="",
+    )
+    assert args["_runtime_tool_use_id"] == "call_0"
+    assert args["_runtime_operation_key"] == op_key
+    assert args["_runtime_owner"] == scope["owner"]
+    assert args["_runtime_workspace"] == scope["workspace"]
+    assert args["_runtime_execution_target"] == scope["target"]
+    assert args["_runtime_mandate"] == scope["mandate"]
+    assert args["_runtime_turn_id"] == h.run.run_id
+    assert args["_runtime_round_key"] == h.rk
 
 
 # ── 1. Databasefejl ──────────────────────────────────────────────────────

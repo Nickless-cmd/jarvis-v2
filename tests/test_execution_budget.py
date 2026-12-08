@@ -20,6 +20,7 @@ gør den — samme funktioner, ikke en efterligning af dem.
 """
 from __future__ import annotations
 
+import json
 import threading
 
 import pytest
@@ -52,6 +53,78 @@ def _isoleret_db(tmp_path, monkeypatch):
 def _run() -> str:
     import uuid
     return f"test-{uuid.uuid4().hex[:10]}"
+
+
+def _tool_completed_event(
+    *, run: str, round_key: str, call_id: str, operation_key: str,
+    scope: dict[str, str], status: str = "ok", tool: str = "verify_file_contains",
+    reconciliation_evidence: dict[str, str] | None = None,
+) -> None:
+    """Insert the real durable event shape into the same isolated SQLite source."""
+    payload = {
+        "tool": tool,
+        "status": status,
+        "run_id": run,
+        "round_key": round_key,
+        "tool_use_id": call_id,
+        "call_id": call_id,
+        "operation_key": operation_key,
+        "owner": scope.get("owner", ""),
+        "workspace": scope.get("workspace", ""),
+        "execution_target": scope.get("target", ""),
+        "mandate": scope.get("mandate", ""),
+    }
+    if reconciliation_evidence is not None:
+        payload["reconciliation_evidence"] = dict(reconciliation_evidence)
+    with eb._conn() as conn:
+        conn.execute(
+            "CREATE TABLE IF NOT EXISTS events ("
+            "id INTEGER PRIMARY KEY AUTOINCREMENT, kind TEXT NOT NULL, "
+            "payload_json TEXT NOT NULL, created_at TEXT NOT NULL)"
+        )
+        conn.execute(
+            "INSERT INTO events(kind, payload_json, created_at) VALUES (?,?,?)",
+            ("tool.completed", json.dumps(payload), "2026-12-08T12:00:00+00:00"),
+        )
+
+
+def _unknown_and_verifier(
+    *, verifier_scope: dict[str, str] | None = None,
+    evidence_conclusion: str = "confirmed_absent",
+    evidence_policy: str = "",
+):
+    run, rk = _run(), "rk-receipt"
+    target_scope = {
+        "owner": "bjorn", "workspace": "main", "target": "server:interactive",
+        "session_id": "s1", "mandate": "mandate-1", "tool_scope": "all",
+    }
+    verifier_scope = dict(verifier_scope or target_scope)
+    eb.aabn_runde(run, rk, bestilt=2)
+    assert eb.reserver(
+        run, rk, "target-1", operation_key="target-op",
+        effect_class="non_idempotent_write", operation_scope=target_scope,
+    )
+    assert eb.noter_dispatch(run, rk, "target-1")
+    assert eb.noter_ukendt_udfald(run, rk, "target-1")
+    assert eb.reserver(
+        run, rk, "verify-1", operation_key="verify-op",
+        effect_class="read_only", operation_scope=verifier_scope,
+    )
+    assert eb.noter_dispatch(run, rk, "verify-1")
+    assert eb.afregn(run, rk, call_id="verify-1", udfald="ok")
+    _tool_completed_event(
+        run=run, round_key=rk, call_id="verify-1", operation_key="verify-op",
+        scope=verifier_scope,
+        reconciliation_evidence={
+            "target_call_id": "target-1",
+            "target_operation_key": "target-op",
+            "conclusion": evidence_conclusion,
+            "detail": "målet findes ikke" if evidence_conclusion != "compensated"
+            else "rollback verificeret",
+            **({"compensation_policy": evidence_policy} if evidence_policy else {}),
+        },
+    )
+    return run, rk, target_scope, verifier_scope
 
 
 # ── 1. Kald-tælling: fire tal, ikke ét ───────────────────────────────────
@@ -622,3 +695,158 @@ def test_unknown_outcome_blokerer_mutation_men_ikke_read_only_eller_idempotensno
         effect_class="non_idempotent_write", idempotency_key="idem-key-42",
         tool_name="nexus_post",
     ) is True
+
+
+def test_tool_completed_receipt_slaas_op_paa_call_og_operation_sammen():
+    """Mutation: lookup på kun call_id eller kun operation_key accepterer krydsbinding."""
+    run, rk, _target_scope, verifier_scope = _unknown_and_verifier()
+
+    receipt = eb.valider_tool_completed_receipt(
+        "verify-1", "verify-op", run_id=run,
+    )
+
+    assert receipt["call_id"] == "verify-1"
+    assert receipt["operation_key"] == "verify-op"
+    assert receipt["event_id"] > 0
+    assert receipt["owner"] == verifier_scope["owner"]
+    with pytest.raises(ValueError, match="operation"):
+        eb.valider_tool_completed_receipt("verify-1", "fremmed-op", run_id=run)
+    with pytest.raises(ValueError, match="call_id"):
+        eb.valider_tool_completed_receipt("fremmed-call", "verify-op", run_id=run)
+
+
+def test_reconciliation_evidens_bevarer_legacy_positional_felter():
+    """Mutation: indsæt nye felter før den gamle konklusion/detalje-signatur."""
+    evidence = eb.ReconciliationEvidens(
+        "target-1", "verify-1", "bjorn", "confirmed_applied", "applied",
+    )
+
+    assert evidence.konklusion == "confirmed_applied"
+    assert evidence.detalje == "applied"
+    assert evidence.receipt_operation_key == ""
+
+
+def test_tool_completed_receipt_afviser_tvetydige_dubletter():
+    """Mutation: vælg blot første event, når samme binding findes to gange."""
+    run, rk, _target_scope, verifier_scope = _unknown_and_verifier()
+    _tool_completed_event(
+        run=run, round_key=rk, call_id="verify-1", operation_key="verify-op",
+        scope=verifier_scope,
+    )
+
+    with pytest.raises(ValueError, match="tvetydig"):
+        eb.valider_tool_completed_receipt("verify-1", "verify-op", run_id=run)
+
+
+def test_completed_event_alene_er_ikke_bevis_for_ekstern_virkning():
+    """Selv callerens fritekst må ikke gøre en generisk `status=ok` til effektbevis."""
+    run, rk, _target_scope, verifier_scope = _unknown_and_verifier()
+    with eb._conn() as conn:
+        conn.execute(
+            "DELETE FROM events WHERE kind = 'tool.completed' AND "
+            "json_extract(payload_json, '$.call_id') = 'verify-1'"
+        )
+    _tool_completed_event(
+        run=run, round_key=rk, call_id="verify-1", operation_key="verify-op",
+        scope=verifier_scope,
+    )
+
+    with pytest.raises(ValueError, match="struktureret.*domænebevis"):
+        eb.afklar_operation(
+            run, "target-op",
+            evidens=eb.ReconciliationEvidens(
+                call_id="target-1", receipt_id="verify-1",
+                receipt_operation_key="verify-op", verified_by="bjorn",
+                konklusion="confirmed_applied", detalje="caller siger anvendt",
+            ),
+        )
+
+    assert eb.operation_tilstand(run, operation_key="target-op")["outcome_state"] == "unknown_outcome"
+
+
+def test_verifierens_domaenebevis_skal_matche_maal_og_konklusion():
+    """Mutation: accepter et struktureret bevis for en anden effektkonklusion."""
+    run, _rk, _target_scope, _verifier_scope = _unknown_and_verifier(
+        evidence_conclusion="confirmed_absent",
+    )
+
+    with pytest.raises(ValueError, match="mål-call.*mål-operation.*konklusion"):
+        eb.afklar_operation(
+            run, "target-op",
+            evidens=eb.ReconciliationEvidens(
+                call_id="target-1", receipt_id="verify-1",
+                receipt_operation_key="verify-op", verified_by="bjorn",
+                konklusion="confirmed_applied", detalje="caller siger anvendt",
+            ),
+        )
+
+    assert eb.operation_tilstand(run, operation_key="target-op")["outcome_state"] == "unknown_outcome"
+
+
+def test_verifikationsoperation_kraever_samme_autoritet_som_maaloperationen():
+    """Mutation: fjern sammenligningen af owner/workspace/target/mandat."""
+    foreign = {
+        "owner": "michelle", "workspace": "other", "target": "server:interactive",
+        "session_id": "s2", "mandate": "mandate-foreign", "tool_scope": "all",
+    }
+    run, _rk, _target_scope, _verifier_scope = _unknown_and_verifier(
+        verifier_scope=foreign,
+    )
+
+    with pytest.raises(ValueError, match="autoritet"):
+        eb.afklar_operation(
+            run, "target-op",
+            evidens=eb.ReconciliationEvidens(
+                call_id="target-1", receipt_id="verify-1",
+                receipt_operation_key="verify-op", verified_by="michelle",
+                konklusion="confirmed_absent", detalje="målet findes ikke",
+            ),
+        )
+
+    assert eb.operation_tilstand(run, operation_key="target-op")["outcome_state"] == "unknown_outcome"
+
+
+def test_autoriseret_verifier_kan_afklare_eksplicit_bundet_operation():
+    """Den positive kontrakt: target + verifier + receipt + autoritet er eksplicitte."""
+    run, _rk, _target_scope, _verifier_scope = _unknown_and_verifier()
+
+    changed = eb.afklar_operation(
+        run, "target-op",
+        evidens=eb.ReconciliationEvidens(
+            call_id="target-1", receipt_id="verify-1",
+            receipt_operation_key="verify-op", verified_by="bjorn",
+            konklusion="confirmed_absent", detalje="målet findes ikke",
+        ),
+    )
+
+    assert changed == 1
+    assert eb.operation_tilstand(run, operation_key="target-op")["outcome_state"] == ""
+    # Den afklarede række er ikke længere uafklaret; replay er åbent for absent.
+    assert eb.reserver(
+        run, "rk-receipt", "target-2", operation_key="target-op",
+        effect_class="non_idempotent_write", operation_scope=_target_scope,
+    ) is True
+
+
+def test_compensated_kraever_selvstaendig_policy_reference():
+    """Mutation: behandl compensation som en almindelig receipt-konklusion."""
+    policy = "policy:write-file-rollback:v1"
+    run, _rk, _target_scope, _verifier_scope = _unknown_and_verifier(
+        evidence_conclusion="compensated", evidence_policy=policy,
+    )
+    base = dict(
+        call_id="target-1", receipt_id="verify-1",
+        receipt_operation_key="verify-op", verified_by="bjorn",
+        konklusion="compensated", detalje="rollback verificeret",
+    )
+
+    with pytest.raises(ValueError, match="compensation_policy"):
+        eb.afklar_operation(run, "target-op", evidens=eb.ReconciliationEvidens(**base))
+    assert eb.operation_tilstand(run, operation_key="target-op")["outcome_state"] == "unknown_outcome"
+
+    assert eb.afklar_operation(
+        run, "target-op",
+        evidens=eb.ReconciliationEvidens(
+            **base, compensation_policy=policy,
+        ),
+    ) == 1

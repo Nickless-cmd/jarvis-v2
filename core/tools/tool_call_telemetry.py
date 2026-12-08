@@ -273,6 +273,16 @@ def byg_completed_payload(
         "status": str(status),
         "run_id": _fra_args(args, "_runtime_turn_id"),
         "tool_use_id": _fra_args(args, "_runtime_tool_use_id"),
+        # Receipt-bindingen kommer fra den autoriserede execution-path, ikke
+        # fra modelargumenter. `call_id` er ledger-navnet; `tool_use_id`
+        # bevares som den eksisterende telemetry-kontrakt.
+        "call_id": _fra_args(args, "_runtime_tool_use_id"),
+        "operation_key": _fra_args(args, "_runtime_operation_key"),
+        "owner": _fra_args(args, "_runtime_owner"),
+        "workspace": _fra_args(args, "_runtime_workspace"),
+        "execution_target": _fra_args(args, "_runtime_execution_target"),
+        "mandate": _fra_args(args, "_runtime_mandate"),
+        "round_key": _fra_args(args, "_runtime_round_key"),
     }
     # Exit-koden (10/10-2026). `tool.completed` bar den ikke, saa Smiths
     # tavse-kaede-detektor kunne kun maales i NUET: exit-koden findes kun i
@@ -344,4 +354,24 @@ def byg_completed_payload(
             maal = _fra_args(args, "name") or _fra_args(args, "url")
         if maal:
             payload["verify_target"] = maal[:PATH_GRAENSE]
+    # Reconciliation-evidens er et eksplicit output fra verifier-handleren.
+    # Kun det lukkede skema løftes; en generisk status=ok eller caller-fritekst
+    # må aldrig blive fortolket som bevis for ekstern effekt.
+    if isinstance(result, dict) and isinstance(
+        result.get("reconciliation_evidence"), dict
+    ):
+        raw_evidence = result["reconciliation_evidence"]
+        evidence = {
+            key: str(raw_evidence.get(key) or "").strip()
+            for key in (
+                "target_call_id",
+                "target_operation_key",
+                "conclusion",
+                "detail",
+                "compensation_policy",
+            )
+            if str(raw_evidence.get(key) or "").strip()
+        }
+        if evidence:
+            payload["reconciliation_evidence"] = evidence
     return payload

@@ -69,6 +69,13 @@ import math
 import sqlite3
 from dataclasses import dataclass
 
+from core.services.execution_reconciliation import (
+    ReconciliationEvidens,
+    _REPLAY_BLOKERET,
+    afklar_operation,
+    reconciliation_historik,
+)
+
 logger = logging.getLogger(__name__)
 
 
@@ -1002,7 +1009,11 @@ def noter_dispatch(run_id: str, round_key: str, call_id: str) -> bool:
 
 #: De fire durable afbrydelses-/udfaldstilstande i ledgeren:
 #: 1. ``requested`` — afbrydelse anmodet, kaldet kan stadig være i gang (settled=0).
-#: 2. ``confirmed`` — værten bekræftede at kaldet stoppede, intet blev udført (settled=1).
+#: 2. ``confirmed`` — legacy-label uden præcis effektsemantik (settled=1).
+#:    Målt 8/12-2026: ingen produktionsvej producerer labelen længere; den
+#:    accepteres kun bagudkompatibelt og behandles konservativt som
+#:    replay-blokerende. Nye producenter skal bruge ``confirmed_absent`` eller
+#:    ``confirmed_applied``.
 #: 3. ``known_effect`` — kaldet blev udført, effekten er kendt og afregnet (settled=1).
 #: 4. ``unknown_outcome`` — afbrydelse anmodet, udfaldet er ukendt; sideeffekt mulig (settled=0).
 DURABLE_UDFALDSTILSTANDE = frozenset({
@@ -1252,272 +1263,21 @@ def operation_tilstand(run_id: str, *, call_id: str = "",
     }
 
 
-@dataclass(frozen=True)
-class ReconciliationEvidens:
-    """Struktureret, verificerbar evidens til reconciliation af ukendt/delvist udfald.
+def valider_tool_completed_receipt(
+    call_id: str, operation_key: str, *, run_id: str = "",
+) -> dict[str, object]:
+    """Validate an exact receipt in the existing durable event source.
 
-    En vilkårlig ikke-tom tekststreng er aldrig bevis. Reconciliation kræver:
-    - `call_id`: identiteten på det konkrete uafklarede kald i ledgeren
-    - `receipt_id`: faktisk kvittering, verifikations-call_id eller ekstern reference
-      (må ikke være identisk med det fejlede `call_id` selv)
-    - `verified_by`: hvem eller hvilket verifikationskald der dokumenterede tilstanden
-    - `konklusion`: dokumenteret sluttilstand fra det lukkede vokabular
+    This establishes provenance: a runtime ``tool.completed`` event belongs to
+    this exact call and operation.  It deliberately does **not** establish that
+    an external effect happened.  That conclusion needs explicit, authorized
+    domain evidence in :func:`afklar_operation`.
     """
+    from core.services.execution_receipts import validate_tool_completed_receipt
 
-    call_id: str
-    receipt_id: str
-    verified_by: str
-    konklusion: str = "confirmed_absent"
-    detalje: str = ""
-
-
-#: Konklusioner der AFSLUTTER kaldet og tæller i `settled`. At et kald er
-#: afsluttet er ÉN beslutning; om operationen maa gentages er en ANDEN
-#: (GPT + Bjoern, 8/12-2026). Foer fjernede `reconciled = 1` begge egenskaber
-#: paa én gang, saa en bekreaftet udfoert mutation kunne koeres igen som
-#: bivirkning af at den blev afklaret. `confirmed_absent` afslutter kaldet —
-#: intet blev udfoert — og aabner derfor for et nyt autoriseret forsoeg.
-_AFSLUTTENDE_RECONCILIATION = frozenset({
-    "confirmed_applied",
-    "confirmed_absent",
-    "confirmed_partial",
-    "known_effect",
-    "succeeded",
-    "compensated",
-    "confirmed",
-})
-
-#: Konklusioner der PERMANENT blokerer gentagelse af den logiske operation.
-#: Replay-beskyttelsen læses af `reserver` uafhængigt af `reconciled`: en
-#: afklaring flytter tilstanden, den ophæver ikke vaernet.
-_REPLAY_BLOKERET = frozenset({
-    "confirmed_applied",
-    "confirmed_partial",
-    "known_effect",
-    "succeeded",
-    "compensated",
-    "confirmed",
-})
-
-_GYLDIGE_RECONCILIATION_TILSTANDE = frozenset({
-    "reconciled",
-    "confirmed_absent",
-    "confirmed_applied",
-    "confirmed_partial",
-    "confirmed",
-    "known_effect",
-    "compensated",
-    "failed_documented",
-    "succeeded",
-})
-
-
-
-def _ensure_transitions(conn: sqlite3.Connection) -> None:
-    """Append-only historik over reconciliation- og settlement-overgange.
-
-    `execution_budget_calls` baerer den AKTUELLE tilstand pr. kald og maa
-    opdateres — det er saadan tilstanden flyttes. Historikken maa ikke forsvinde
-    med den: en `confirmed_applied` der senere afklares igen skal kunne ses som
-    to overgange, ikke som én overskrevet vaerdi (Bjoern, 8/12-2026:
-    «Overskrivning af outcome_state og receipt alene er ikke append-only
-    historik»). Tabellen skrives derfor KUN til — ingen UPDATE/DELETE.
-    """
-    conn.execute(
-        """
-        CREATE TABLE IF NOT EXISTS execution_budget_transitions (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            run_id TEXT NOT NULL,
-            round_key TEXT NOT NULL DEFAULT '',
-            call_id TEXT NOT NULL,
-            operation_key TEXT NOT NULL DEFAULT '',
-            fra_tilstand TEXT NOT NULL DEFAULT '',
-            til_tilstand TEXT NOT NULL,
-            receipt TEXT NOT NULL DEFAULT '',
-            verified_by TEXT NOT NULL DEFAULT '',
-            detalje TEXT NOT NULL DEFAULT '',
-            created_at TEXT NOT NULL DEFAULT (datetime('now'))
-        )
-        """
+    return validate_tool_completed_receipt(
+        _conn, call_id, operation_key, run_id=run_id,
     )
-
-
-def reconciliation_historik(
-    run_id: str, operation_key: str = "",
-) -> list[dict[str, object]]:
-    """Alle tilstandsovergange for en operation — Centralens lineage-visning."""
-    with _conn() as conn:
-        _ensure(conn)
-        _ensure_transitions(conn)
-        if operation_key:
-            rows = conn.execute(
-                "SELECT call_id, operation_key, fra_tilstand, til_tilstand, "
-                "       receipt, verified_by, detalje, created_at "
-                "FROM execution_budget_transitions "
-                "WHERE run_id = ? AND operation_key = ? ORDER BY id",
-                (str(run_id), str(operation_key)),
-            ).fetchall()
-        else:
-            rows = conn.execute(
-                "SELECT call_id, operation_key, fra_tilstand, til_tilstand, "
-                "       receipt, verified_by, detalje, created_at "
-                "FROM execution_budget_transitions WHERE run_id = ? ORDER BY id",
-                (str(run_id),),
-            ).fetchall()
-    noegler = ("call_id", "operation_key", "fra_tilstand", "til_tilstand",
-               "receipt", "verified_by", "detalje", "created_at")
-    return [dict(zip(noegler, r)) for r in rows]
-
-
-def afklar_operation(
-    run_id: str,
-    operation_key: str,
-    *,
-    evidens: ReconciliationEvidens | dict[str, object],
-    ny_tilstand: str = "",
-) -> int:
-    """Eksplicit reconciliation af et ukendt/delvist udfald før fornyet udførelse.
-
-    Kræver faktisk struktureret evidens (`ReconciliationEvidens` eller dict med
-    `call_id`, `receipt_id` og `verified_by`) bundet til den konkrete uafklarede
-    række i ledgeren. En vilkårlig ikke-tom tekststreng afvises.
-    """
-    op = str(operation_key or "").strip()
-    if not op:
-        raise ValueError("afklar_operation kraever operation_key")
-    if isinstance(evidens, ReconciliationEvidens):
-        ev_call_id = str(evidens.call_id or "").strip()
-        ev_receipt_id = str(evidens.receipt_id or "").strip()
-        ev_verified_by = str(evidens.verified_by or "").strip()
-        ev_konklusion = str(ny_tilstand or evidens.konklusion or "").strip()
-        ev_detalje = str(evidens.detalje or "").strip()
-    elif isinstance(evidens, dict):
-        ev_call_id = str(evidens.get("call_id") or "").strip()
-        ev_receipt_id = str(
-            evidens.get("receipt_id") or evidens.get("receipt") or ""
-        ).strip()
-        ev_verified_by = str(
-            evidens.get("verified_by") or evidens.get("kilde") or ""
-        ).strip()
-        ev_konklusion = str(
-            ny_tilstand or evidens.get("konklusion") or "reconciled"
-        ).strip()
-        ev_detalje = str(evidens.get("detalje") or "").strip()
-    else:
-        raise ValueError(
-            "afklar_operation kraever struktureret evidens (ReconciliationEvidens "
-            "eller dict med call_id, receipt_id og verified_by) — en vilkaarlig "
-            "streng er ikke bevis"
-        )
-    if not ev_call_id:
-        raise ValueError("afklar_operation kraever call_id paa det uafklarede kald")
-    if not ev_receipt_id:
-        raise ValueError("afklar_operation kraever en faktisk receipt_id/kvittering")
-    if ev_receipt_id == ev_call_id:
-        raise ValueError("receipt_id maa ikke vaere det fejlede call_id selv")
-    if not ev_verified_by:
-        raise ValueError("afklar_operation kraever verified_by (hvem/hvad der verificerede)")
-    if ev_konklusion not in _GYLDIGE_RECONCILIATION_TILSTANDE:
-        raise ValueError(
-            f"ugyldig reconciliation-tilstand {ev_konklusion!r}; skal vaere i "
-            f"{sorted(_GYLDIGE_RECONCILIATION_TILSTANDE)}"
-        )
-    # Kvitteringen skal vaere BUNDET til noget der faktisk findes i ledgeren for
-    # dette run — en vilkaarlig ikke-tom streng er ikke bevis. Vi accepterer kun
-    # en receipt_id der enten er et kendt call_id i runnet eller en receipt der
-    # allerede er registreret paa en raekke.
-    #: Receipten skal vaere bundet til DENNE operation. Foer blev der slaaet op
-    #: paa runnet alene, saa en receipt fra en vilkaarlig anden operation i
-    #: samme run kunne afklare det forkerte kald (maalt 8/12-2026).
-    with _conn() as _bconn:
-        _ensure(_bconn)
-        _bundet = _bconn.execute(
-            "SELECT 1 FROM execution_budget_calls "
-            "WHERE run_id = ? AND operation_key = ? "
-            "  AND (call_id = ? OR receipt = ?) LIMIT 1",
-            (str(run_id), op, ev_receipt_id, ev_receipt_id),
-        ).fetchone()
-    if _bundet is None:
-        raise ValueError(
-            f"receipt_id {ev_receipt_id!r} er ikke bundet til operation {op!r} i run "
-            f"{run_id} — reconciliation kraever evidens for DENNE operation, "
-            f"ikke en tilfaeldig receipt fra samme run"
-        )
-    ev_payload = json.dumps(
-        {
-            "call_id": ev_call_id,
-            "receipt_id": ev_receipt_id,
-            "verified_by": ev_verified_by,
-            "konklusion": ev_konklusion,
-            **({"detalje": ev_detalje[:200]} if ev_detalje else {}),
-        },
-        sort_keys=True,
-        ensure_ascii=False,
-    )[:500]
-    with _conn() as conn:
-        _ensure(conn)
-        _ensure_transitions(conn)
-        conn.execute("BEGIN IMMEDIATE")
-        try:
-            _afslutter = ev_konklusion in _AFSLUTTENDE_RECONCILIATION
-            _forrige_row = conn.execute(
-                "SELECT round_key, outcome_state FROM execution_budget_calls "
-                "WHERE run_id = ? AND operation_key = ? AND call_id = ?",
-                (str(run_id), op, ev_call_id),
-            ).fetchone()
-            _rk = str(_forrige_row[0] or "") if _forrige_row is not None else ""
-            _fra = str(_forrige_row[1] or "") if _forrige_row is not None else ""
-            cur = conn.execute(
-                "UPDATE execution_budget_calls "
-                "SET reconciled = 1, outcome_state = ?, receipt = ?, "
-                "    settled = CASE WHEN ? = 1 THEN 1 ELSE settled END "
-                "WHERE run_id = ? AND operation_key = ? AND call_id = ? "
-                "  AND reconciled = 0 "
-                "  AND ((dispatched = 1 AND settled = 0) "
-                "       OR outcome_state IN ('unknown_outcome', 'partial', 'requested'))",
-                (ev_konklusion, ev_payload, 1 if _afslutter else 0,
-                 str(run_id), op, ev_call_id),
-            )
-            antal = int(cur.rowcount or 0)
-            if antal == 1:
-                # Append-only: overgangen skrives som en NY raekke. Kaldets
-                # `outcome_state`/`receipt` er den AKTUELLE tilstand; historikken
-                # lever i transitions-tabellen, ikke i en overskrivning.
-                conn.execute(
-                    "INSERT INTO execution_budget_transitions "
-                    "(run_id, round_key, call_id, operation_key, fra_tilstand, "
-                    " til_tilstand, receipt, verified_by, detalje) "
-                    "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
-                    (str(run_id), _rk, ev_call_id, op, _fra, ev_konklusion,
-                     ev_receipt_id, ev_verified_by, ev_detalje[:200]),
-                )
-                if _afslutter and _rk:
-                    _opdater_settled_taellere(conn, str(run_id), _rk)
-            conn.execute("COMMIT")
-        except Exception:
-            conn.execute("ROLLBACK")
-            raise
-    if antal == 1:
-        # Distribution, ikke bevis: eventet fortaeller Centralen og lineage at
-        # en verificeret overgang fandt sted. Selve beviset er transitions-
-        # raekken og ledgerens tilstand — ikke eventet (Bjoern, 8/12-2026).
-        try:
-            from core.eventbus.bus import event_bus
-
-            event_bus.publish("execution.reconciled", {
-                "run_id": str(run_id),
-                "operation_key": op,
-                "call_id": ev_call_id,
-                "receipt_id": ev_receipt_id,
-                "verified_by": ev_verified_by,
-                "fra_tilstand": _fra,
-                "til_tilstand": ev_konklusion,
-                "settled": bool(_afslutter),
-                "replay_blokeret": ev_konklusion in _REPLAY_BLOKERET,
-            })
-        except Exception:  # self-safe: distribution maa ikke vaelte afregningen
-            logger.warning("kunne ikke udgive execution.reconciled", exc_info=True)
-    return antal
 
 
 def tilstand(run_id: str, round_key: str) -> dict[str, int | float | bool]:
@@ -1670,7 +1430,9 @@ __all__ = [
     "afregn",
     "noter_ukendt_udfald",
     "operation_tilstand",
+    "valider_tool_completed_receipt",
     "afklar_operation",
+    "reconciliation_historik",
     "tilstand",
     "run_tilstand",
     "resterende",

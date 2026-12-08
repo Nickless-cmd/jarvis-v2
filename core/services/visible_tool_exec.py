@@ -998,6 +998,27 @@ async def run_tool_batch(
                             tool_name=_navn_r,
                             idempotency_key=_idem_r,
                         ):
+                            # Samme autoritative binding som netop blev
+                            # reserveret skal nå den eksisterende
+                            # `tool.completed`-payload. Prepared-tokenet er den
+                            # faktiske server-gateway-input; originalens
+                            # modelargumenter røres ikke.
+                            if isinstance(_pp, dict):
+                                from core.services.execution_receipt_context import (
+                                    stamp_receipt_context as _stamp_receipt_context,
+                                )
+                                _pp["arguments"] = _stamp_receipt_context(
+                                    _pp.get("arguments")
+                                    if isinstance(_pp.get("arguments"), dict) else {},
+                                    call_id=_cid_r,
+                                    operation_key=_op_r,
+                                    owner=_scope_r.get("owner", ""),
+                                    workspace=_scope_r.get("workspace", ""),
+                                    execution_target=_scope_r.get("target", ""),
+                                    mandate=_scope_r.get("mandate", ""),
+                                    run_id=run.run_id,
+                                    round_key=_rk,
+                                )
                             _round_plan.fremryk(_cid_r, "reserveret")
                             _beholdt.append(_tc_r)
                         else:

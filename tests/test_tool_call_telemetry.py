@@ -127,6 +127,58 @@ def test_completed_baerer_run_og_kald_id_saa_parringen_kan_lade_sig_goere():
     assert p["status"] == "ok"
 
 
+def test_completed_baerer_execution_ledgerens_autoritative_binding():
+    """Mutation: fjern et af runtime-felterne fra payload-builderen.
+
+    Receipt-opslaget må ikke gætte bindingen fra rækkefølge eller tool_use_id;
+    hele den allerede autoriserede operationskontekst skal stå i eventroden.
+    """
+    p = t.byg_completed_payload("write_file", "ok", {
+        "_runtime_turn_id": "visible-abc",
+        "_runtime_tool_use_id": "call-17",
+        "_runtime_operation_key": "op-123",
+        "_runtime_owner": "bjorn",
+        "_runtime_workspace": "main",
+        "_runtime_execution_target": "server:interactive",
+        "_runtime_mandate": "mandate-9",
+        "_runtime_round_key": "round-4",
+        "path": "/tmp/a",
+    })
+
+    assert p == {
+        "tool": "write_file",
+        "status": "ok",
+        "run_id": "visible-abc",
+        "tool_use_id": "call-17",
+        "call_id": "call-17",
+        "operation_key": "op-123",
+        "owner": "bjorn",
+        "workspace": "main",
+        "execution_target": "server:interactive",
+        "mandate": "mandate-9",
+        "round_key": "round-4",
+        "path": "/tmp/a",
+    }
+
+
+def test_completed_loefter_kun_struktureret_reconciliation_evidens_fra_resultatet():
+    """Mutation: tab verifierens mål/kendsgerning før event-kilden."""
+    evidence = {
+        "target_call_id": "target-1",
+        "target_operation_key": "target-op",
+        "conclusion": "confirmed_absent",
+        "detail": "resource missing",
+        "compensation_policy": "policy:receipt-test:v1",
+    }
+    p = t.byg_completed_payload(
+        "verify_file_contains", "ok",
+        {"_runtime_tool_use_id": "verify-1", "_runtime_operation_key": "verify-op"},
+        {"status": "ok", "reconciliation_evidence": {**evidence, "ignored": "secret"}},
+    )
+
+    assert p["reconciliation_evidence"] == evidence
+
+
 def test_completed_fra_et_UI_kald_har_TOMME_felter_ikke_gaettede():
     """Desk' egne bro-kald går gennem `execute_tool` uden om executoren og
     bærer hverken run eller kald-id. Tomt er den ærlige beskrivelse; et

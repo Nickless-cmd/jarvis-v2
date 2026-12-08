@@ -156,6 +156,33 @@ def test_read_only_call_passes_all_gates_and_is_settled(monkeypatch):
     assert tilstand["settled"] == 1
 
 
+def test_ptc_gatewayen_modtager_receipt_binding_fra_reservationen(monkeypatch):
+    """Mutation: send de oprindelige args i stedet for runtime-stemplede args."""
+    monkeypatch.setattr("core.tools.tool_scoping.is_tool_allowed", lambda **_: True)
+    set_args: list[dict] = []
+    dispatch = pd.build_dispatch(
+        _ctx(), execute=lambda _name, args: set_args.append(dict(args)) or {"status": "ok"},
+    )
+
+    result = dispatch(_call("read_file", path="/tmp/x"))
+
+    assert result.ok is True
+    assert len(set_args) == 1
+    args = set_args[0]
+    op_key, scope = eb.byg_operationsnoegle(
+        "read_file", {"path": "/tmp/x"}, owner="bjorn", workspace="bjorn",
+        target="server:chat", session_id="s1", mandate="m1", tool_scope="",
+    )
+    assert args["_runtime_tool_use_id"] == "call-TEST-1"
+    assert args["_runtime_operation_key"] == op_key
+    assert args["_runtime_owner"] == scope["owner"]
+    assert args["_runtime_workspace"] == scope["workspace"]
+    assert args["_runtime_execution_target"] == scope["target"]
+    assert args["_runtime_mandate"] == scope["mandate"]
+    assert args["_runtime_turn_id"] == RUN
+    assert args["_runtime_round_key"] == ROUND
+
+
 def test_cancellation_stops_before_side_effect(monkeypatch):
     """Cancellation tjekkes FØR reservation — et stoppet kald brænder intet."""
     monkeypatch.setattr("core.tools.tool_scoping.is_tool_allowed", lambda **_: True)

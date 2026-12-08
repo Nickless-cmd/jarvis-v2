@@ -408,6 +408,19 @@ def build_dispatch(
                            "eller genbrugt call-id)"),
                 )
 
+            from core.services.execution_receipt_context import stamp_receipt_context
+            args = stamp_receipt_context(
+                args,
+                call_id=call_id,
+                operation_key=op_key,
+                owner=op_scope.get("owner", ""),
+                workspace=op_scope.get("workspace", ""),
+                execution_target=op_scope.get("target", ""),
+                mandate=op_scope.get("mandate", ""),
+                run_id=ctx.run_id,
+                round_key=ctx.round_key,
+            )
+
             # 4. Dispatch-bogføring FØR sideeffekten.
             try:
                 bogfoert = bool(_eb.noter_dispatch(ctx.run_id, ctx.round_key, call_id))

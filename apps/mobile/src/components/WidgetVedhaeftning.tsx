@@ -40,7 +40,7 @@ export function WidgetVedhaeftning({ blok }: {
 
   if (fejl) return <Text style={{ fontSize: 13, opacity: 0.8, padding: 8 }}>Widget kunne ikke vises: {fejl}</Text>
   if (html == null) return <Text style={{ fontSize: 13, opacity: 0.7, padding: 8 }}>Widget hentes…</Text>
-  return <WidgetFlade html={html} titel={blok.filename} />
+  return <WidgetFlade html={html} titel={blok.filename} config={config ?? undefined} />
 }
 
 /** En GENERERET `text/html` er en widget, ikke en fil man henter.

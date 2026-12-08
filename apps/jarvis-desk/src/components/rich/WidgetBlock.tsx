@@ -1,5 +1,6 @@
 import { createContext, useContext, useEffect, useRef, useState } from 'react'
 import { useWidgetPalet } from '../../lib/widgetPalet'
+import { laesLiveDeskriptor, streamWidgetLive, type WidgetLiveRamme } from '../../lib/widgetLive'
 import { fetchBlobWithAuth, type ApiConfig } from '../../lib/api'
 import { beskrivUdfald, normalisérUdfald, type FladeUdfald } from '../../lib/fladeHandling'
 
@@ -154,6 +155,41 @@ export function WidgetBlock({ block, config }: {
 
   // Paletten ind i dokumentet efter load og ved accent-/temaskift.
   useWidgetPalet(iframe, `${html == null ? 0 : 1}:${nonce}`)
+
+  // Den levende bro (8/12-2026). Klienten ejer forbindelsen: fladen har ingen
+  // netvaerksadgang, saa det er HER den aabnes og data postes ind som
+  // strukturerede rammer. Deskriptoren ligger i dokumentet serveren pakkede —
+  // uden den er fladen ikke levende, og det er en gyldig tilstand.
+  const live = html ? laesLiveDeskriptor(html) : null
+  const senesteLive = useRef<WidgetLiveRamme | null>(null)
+  useEffect(() => {
+    if (!live) return
+    const el = iframe.current
+    const sendRamme = () => {
+      const win = el?.contentWindow
+      if (!win || !senesteLive.current) return
+      const r = senesteLive.current
+      try {
+        win.postMessage(
+          { type: 'jarvis-live', kilde: r.kilde, revision: r.revision, data: r.data },
+          '*',
+        )
+      } catch {
+        /* iframen er væk — intet at sende til */
+      }
+    }
+    // En ramme der kom foer dokumentet loadede skal ikke gaa tabt: vi sender
+    // den seneste igen paa `load`, hvor sandkassen lytter.
+    el?.addEventListener('load', sendRamme)
+    const stop = streamWidgetLive(config, live.kilde, (r) => {
+      senesteLive.current = r
+      sendRamme()
+    })
+    return () => {
+      el?.removeEventListener('load', sendRamme)
+      stop.abort()
+    }
+  }, [live?.kilde, html, config])
 
   // Højden kommer FRA widget'en: en iframe har ingen indholds-højde udefra, og
   // en fast højde ville give en rude med rullepanel midt i tråden. Vi tjekker

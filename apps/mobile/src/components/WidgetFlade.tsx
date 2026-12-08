@@ -6,6 +6,7 @@ import { Maximize2, X } from 'lucide-react-native'
 import { tokens } from '../theme/tokens'
 import { useTheme } from '../theme/ThemeContext'
 import { byggWidgetPalet } from '../lib/widgetPalet'
+import { laesLiveDeskriptor, streamWidgetLive, type WidgetLiveRamme } from '../lib/widgetLive'
 
 /**
  * En widget paa telefonen: model-skrevet HTML i en WebView der ikke kan naa
@@ -107,7 +108,13 @@ export function dokumentets_egen(url: unknown): boolean {
   return u === '' || u === 'about:blank' || u.startsWith('data:')
 }
 
-export function WidgetFlade({ html, titel }: { html: string; titel?: string }) {
+export function WidgetFlade({ html, titel, config }: {
+  html: string
+  titel?: string
+  /** Broen aabnes HER, fordi fladen ikke maa have netvaerk. Deskriptoren ligger
+   *  i dokumentet; forbindelsen ejes af klienten. */
+  config?: { apiBaseUrl: string; authToken?: string | null }
+}) {
   const [hoejde, setHoejde] = useState(160)
   const [fuld, setFuld] = useState(false)
   // EN DEFINIT BREDDE, IKKE EN PROCENT (Bjoern 6/10-2026: «Og saa virker
@@ -174,6 +181,30 @@ export function WidgetFlade({ html, titel }: { html: string; titel?: string }) {
     fuldRef.current?.postMessage(palet)
   }
   useEffect(() => { sendPalet() }, [palet, fuld])
+
+  // Den levende bro (8/12-2026). Samme semantik som desk: klienten ejer
+  // forbindelsen, fladen faar strukturerede rammer og har intet netvaerk selv.
+  // Deskriptoren ligger i dokumentet serveren pakkede; uden den er fladen ikke
+  // levende, og det er en gyldig tilstand — ikke en fejl.
+  const live = laesLiveDeskriptor(html)
+  const senesteLive = useRef<WidgetLiveRamme | null>(null)
+  const sendLive = () => {
+    const r = senesteLive.current
+    if (!r) return
+    const pakke = JSON.stringify({
+      type: 'jarvis-live', kilde: r.kilde, revision: r.revision, data: r.data,
+    })
+    try { inlineRef.current?.postMessage(pakke) } catch { /* webview vaek */ }
+    try { fuldRef.current?.postMessage(pakke) } catch { /* webview vaek */ }
+  }
+  useEffect(() => {
+    if (!live || !config?.apiBaseUrl) return
+    const stop = streamWidgetLive(config, live.kilde, (r) => {
+      senesteLive.current = r
+      sendLive()
+    })
+    return () => stop.abort()
+  }, [live?.kilde, html, config?.apiBaseUrl, config?.authToken])
 
   const vindue = useWindowDimensions()
   const bredde = Math.max(240, Math.round(vindue.width) - 2 * SIDE_LUFT)

@@ -189,12 +189,123 @@ def _data_tag(data: object) -> str:
     if data is None:
         return ""
     tekst = _json.dumps(data, ensure_ascii=True, separators=(",", ":"))
-    # `</` daekker `</script`; `<!--` kan aabne en kommentar der slipper ud.
-    tekst = tekst.replace("</", "<\\/").replace("<!--", "<\\!--")
+    # `<` escaperes til `\u003c` — GYLDIG JSON, og det daekker baade `</script`
+    # og `<!--` i ét traek.
+    #
+    # Den tidligere form skrev `</` → `<\/` og `<!--` → `<\!--`. `\/` er gyldig
+    # JSON, men `\!` er det IKKE: JSON kender kun \" \\ \/ \b \f \n \r \t og
+    # \uXXXX. Saa snart dataene indeholdt en HTML-kommentar-start, blev hele
+    # script-tagget ugyldigt og `JSON.parse` kastede i klienten — fladen stod
+    # tom uden at nogen kunne se hvorfor. Maalt af GPT 8/12-2026.
+    #
+    # `\u003c` er ikke en ny escape-vej: det ER `<` efter parse, saa dataene er
+    # uaendrede for widget'en. Det er kun HTML-parseren der aldrig ser et `<`.
+    tekst = tekst.replace("<", "\\u003c")
     return f'<script type="application/json" id="jarvis-data">{tekst}</script>\n'
 
 
-def pak(html: str, *, titel: str = "", luft: bool = True, data: object = None) -> str:
+#: Hvilke kilder en flade maa abonnere paa. Et WHITELIST af symboler — ikke en
+#: URL. Klienten ejer forbindelsen (se `_LIVE_JS_TMPL`), og en widget maa
+#: aldrig kunne pege den mod en vilkaarlig adresse. Kildenavnet er noget
+#: serveren kender og har autoriseret; det er ikke et maal.
+LIVE_KILDER: frozenset[str] = frozenset({"system"})
+
+#: En flade der ikke har hoert fra sin kilde i saa mange sekunder skal VISE at
+#: den er foraeldet frem for at se levende ud. Det er forskellen paa «jeg ved
+#: det ikke» og «jeg viser det jeg sidst vidste, som om det gaelder nu».
+LIVE_STALE_EFTER_S = 20
+
+
+def _live_js(kilde: str, stale_efter_ms: int) -> str:
+    return _LIVE_JS_TMPL % (_json.dumps(kilde), int(stale_efter_ms))
+
+
+def _live_tag(live: dict) -> str:
+    """Deskriptoren klienten laeser for at aabne den autoriserede forbindelse.
+
+    Den staar som JSON i dokumentet — ikke som kode — fordi det er ÉT dokument
+    til baade desk og mobil. Skrev hver klient sin egen kopi af «hvad abonnerer
+    denne flade paa», ville de drive fra hinanden (samme fejlform som
+    `tool_text_two_copies`).
+    """
+    tekst = _json.dumps(live, ensure_ascii=True, separators=(",", ":")).replace("<", "\\u003c")
+    return f'<script type="application/json" id="jarvis-live">{tekst}</script>\n'
+
+
+#: Sandkassens side af den levende bro. Klienten sender STRUKTUREREDE
+#: dataopdateringer ind; dette script kalder abonnenterne. Det modtager ALDRIG
+#: kode der skal eksekveres — `data` skal vaere et objekt eller en array, og en
+#: streng afvises. Det er den graense der goer broen til data og ikke til en
+#: eksekveringsvej.
+#:
+#: Formen er laant fra `_PALET_JS_TMPL`: lyt paa `message`, validér typen,
+#: accepter kun kendte felter. Forskellen er at paletten skriver CSS, mens
+#: dette kalder JS-callbacks med et objekt.
+#:
+#: Revisionen skal STIGE. En forsinket eller genafspillet opdatering maa ikke
+#: overskrive en nyere — det er hvad revisionen findes for.
+_LIVE_JS_TMPL = """
+(function () {
+  var KILDE = %s;
+  var STALE_MS = %d;
+  var subs = [];
+  var sidsteRev = -1;
+  var sidsteData = null;
+  var timer = null;
+  function sigStale() {
+    document.documentElement.setAttribute('data-jarvis-stale', '1');
+    for (var i = 0; i < subs.length; i++) {
+      try { subs[i]({ stale: true, revision: sidsteRev, data: sidsteData, kilde: KILDE }); } catch (e) {}
+    }
+  }
+  function arm() {
+    if (timer) clearTimeout(timer);
+    timer = setTimeout(sigStale, STALE_MS);
+  }
+  function paa(e) {
+    var d = e && e.data;
+    // Mobilens WebView.postMessage leverer en STRENG; Desks iframe et objekt.
+    if (typeof d === 'string') { try { d = JSON.parse(d); } catch (x) { return; } }
+    if (!d || typeof d !== 'object' || d.type !== 'jarvis-live') return;
+    if (d.kilde !== KILDE) return;
+    var rev = Number(d.revision);
+    if (!isFinite(rev) || rev <= sidsteRev) return;
+    var data = d.data;
+    // Data er DATA: objekt eller array. En streng med kode afvises.
+    if (data !== null && typeof data !== 'object') return;
+    sidsteRev = rev;
+    sidsteData = data;
+    document.documentElement.removeAttribute('data-jarvis-stale');
+    for (var i = 0; i < subs.length; i++) {
+      try { subs[i]({ stale: false, revision: rev, data: data, kilde: KILDE }); } catch (e) {}
+    }
+    arm();
+  }
+  window.addEventListener('message', paa);
+  document.addEventListener('message', paa);
+  var forrige = window.jarvis || {};
+  window.jarvis = Object.freeze(Object.assign({}, forrige, {
+    live: Object.freeze({
+      kilde: KILDE,
+      revision: function () { return sidsteRev; },
+      erStale: function () { return document.documentElement.hasAttribute('data-jarvis-stale'); },
+      abonner: function (cb) {
+        if (typeof cb !== 'function') return function () {};
+        subs.push(cb);
+        if (sidsteRev >= 0) {
+          try { cb({ stale: document.documentElement.hasAttribute('data-jarvis-stale'), revision: sidsteRev, data: sidsteData, kilde: KILDE }); } catch (e) {}
+        }
+        return function () { var i = subs.indexOf(cb); if (i >= 0) subs.splice(i, 1); };
+      }
+    })
+  }));
+  arm();
+})();
+"""
+
+
+def pak(html: str, *, titel: str = "", luft: bool = True, data: object = None,
+        live: dict | None = None) -> str:
     """Model-HTML → et komplet dokument med CSP, klar til en sandkasse.
 
     ``luft`` (2/12-2026): en widget faar 12 px luft og en graa tekstfarve,
@@ -228,6 +339,22 @@ def pak(html: str, *, titel: str = "", luft: bool = True, data: object = None) -
         maerke(titel), ensure_ascii=False
     ).replace("</", "<\\/")
     _PALET_JS = _PALET_JS_TMPL % _json.dumps(list(PALET_NOEGLER)).replace("</", "<\\/")
+    # Den levende bro (8/12-2026). Kun naar fladen faktisk abonnerer: en widget
+    # uden en kilde skal ikke baere et script der venter paa noget der aldrig
+    # kommer, eller et deskriptor-tag klienten ville proeve at aabne.
+    _LIVE_JS = ""
+    _LIVE_TAG = ""
+    _LIVE_JS_TAG = ""
+    if live:
+        try:
+            _stale_s = int(live.get("stale_efter_s") or LIVE_STALE_EFTER_S)
+        except (TypeError, ValueError):
+            _stale_s = LIVE_STALE_EFTER_S
+        _LIVE_JS = _live_js(
+            str(live.get("kilde") or ""), max(5, min(300, _stale_s)) * 1000
+        )
+        _LIVE_TAG = _live_tag(live)
+        _LIVE_JS_TAG = f"<script>{_LIVE_JS}</script>\n"
     return (
         f"{DOKUMENT_PRAEFIKS}"
         f"<title>{t}</title>\n"
@@ -261,10 +388,12 @@ def pak(html: str, *, titel: str = "", luft: bool = True, data: object = None) -
         "</style>\n"
         f"<script>{_SEND_PROMPT_JS}</script>\n"
         f"<script>{_PALET_JS}</script>\n"
+        f"{_LIVE_JS_TAG}"
         "</head><body>\n"
         # Data ligger FOER model-markup: en widget der tegner ved parse skal
         # kunne laese den med det samme, ikke vente paa et load-event.
         f"{_data_tag(data)}"
+        f"{_LIVE_TAG}"
         f"{raa}\n"
         "</body></html>\n"
     )

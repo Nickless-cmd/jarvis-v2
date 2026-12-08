@@ -67,6 +67,14 @@ THINKING_MODELLER: Final[frozenset[str]] = frozenset({
 })
 
 
+#: Provider-id'er der peger paa DeepSeeks officielle API (baade OpenAI-compat
+#: ``deepseek`` og Anthropic Messages ``deepseek-official`` fra DSH).
+DEEPSEEK_PROVIDERS: Final[frozenset[str]] = frozenset({
+    "deepseek",
+    "deepseek-official",
+})
+
+
 def er_flash(model: str) -> bool:
     """Serveres denne model af `deepseek-flash`?"""
     return (model or "").strip() in FLASH_NAVNE
@@ -81,16 +89,19 @@ def kanoniser_model(provider: str, model: str) -> str:
     """
     provider_norm = (provider or "").strip().lower()
     model_norm = (model or "").strip()
-    if provider_norm == "deepseek" and model_norm in FLASH_CHAT_ALIASES:
+    if provider_norm in DEEPSEEK_PROVIDERS and model_norm in FLASH_CHAT_ALIASES:
         return KANONISK_FLASH
     return model_norm
 
 
 def er_thinking_model(model: str, *, provider: str = "deepseek") -> bool:
-    """Kræver modellen `reasoning_content` på tidligere assistant-ture?
+    """Kræver modellen `reasoning_content` / `thinking`-replay på tidligere assistant-ture?
 
     `provider` er med, fordi alle kaldssteder i forvejen tjekker den: et
     model-navn alene siger ikke hvem der svarer, og et andet hus kan have en
     model med samme navn.
     """
-    return (provider or "").strip() == "deepseek" and (model or "").strip() in THINKING_MODELLER
+    return (
+        (provider or "").strip().lower() in DEEPSEEK_PROVIDERS
+        and (model or "").strip() in THINKING_MODELLER
+    )

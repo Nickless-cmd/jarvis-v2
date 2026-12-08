@@ -333,11 +333,19 @@ def evaluate_failover(
             if source_profile.api_family != "responses":
                 translated.append("tool_calls->function_call")
                 translated.append("tool_messages->function_call_output")
+        elif target_profile.api_family == "messages":
+            preserved.extend(["tool_use_id", "tool_name", "tool_input", "tool_result"])
+            if source_profile.api_family != "messages":
+                translated.append("tool_calls->tool_use")
+                translated.append("tool_messages->tool_result")
         else:
             preserved.extend(["tool_calls", "tool_call_id", "tool_name"])
             if source_profile.api_family == "responses":
                 translated.append("function_call->tool_calls")
                 translated.append("function_call_output->tool_messages")
+            elif source_profile.api_family == "messages":
+                translated.append("tool_use->tool_calls")
+                translated.append("tool_result->tool_messages")
 
     # Reasoning- og provenance-regler styret af target_profile (ikke providernavn).
     degraded = False
@@ -444,7 +452,15 @@ def adapt_messages_for_profile(
     """
     raw_list = [dict(m) for m in messages]
     has_exchanges = any(
-        m.get("role") == "tool" or bool(m.get("tool_calls"))
+        m.get("role") == "tool"
+        or bool(m.get("tool_calls"))
+        or (
+            isinstance(m.get("content"), list)
+            and any(
+                isinstance(b, Mapping) and b.get("type") in ("tool_use", "tool_result")
+                for b in m["content"]
+            )
+        )
         for m in raw_list
     )
 
@@ -484,6 +500,20 @@ def adapt_messages_for_profile(
             if item.get("role") == "assistant":
                 for opaque in _OPAQUE_REASONING_KEYS:
                     item.pop(opaque, None)
+                # Rens evt. native Messages thinking-blokke inde i content-listen
+                # ved kryds-provider/modelskift saa fremmede signaturer eller
+                # tanketekst ikke slipper igennem som maalets egen taenkning.
+                extracted_block_thinking = ""
+                if isinstance(item.get("content"), list):
+                    cleaned_blocks: list[Any] = []
+                    for blk in item["content"]:
+                        if isinstance(blk, Mapping) and blk.get("type") == "thinking":
+                            bt = str(blk.get("thinking") or "").strip()
+                            if bt and not extracted_block_thinking:
+                                extracted_block_thinking = bt
+                            continue
+                        cleaned_blocks.append(dict(blk) if isinstance(blk, Mapping) else blk)
+                    item["content"] = cleaned_blocks
                 if target_profile.requires_reasoning_replay == "required":
                     # Fremmed reasoning maa aldrig udgives for maalets egen
                     # taenkning (MN-003/MN-004). Fjern kilde-felter saa
@@ -497,7 +527,7 @@ def adapt_messages_for_profile(
                     # Hvis kilden havde tekst i et andet wire-felt (fx
                     # reasoning_content -> thinking), flyt til maalets felt
                     # men markér eksplicit som oversat (aldrig preserved).
-                    foreign_text = ""
+                    foreign_text = extracted_block_thinking
                     for key in _ALL_REASONING_WIRE_KEYS:
                         val = str(item.pop(key, "") or "").strip()
                         if val and not foreign_text:
@@ -636,6 +666,7 @@ def adapt_exchanges_for_failover(
             replace(
                 exch,
                 reasoning_content=new_rc,
+                reasoning_signature="",
                 reasoning_translated=True,
             )
         )

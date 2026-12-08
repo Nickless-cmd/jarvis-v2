@@ -160,13 +160,39 @@ class ContinuityReport:
         }
 
 
+def _thinking_block_info(message: Mapping[str, Any]) -> tuple[str, bool]:
+    """Læs native Messages ``thinking``-blokke i ``message["content"]``.
+
+    Returnerer ``(samlet_thinking_tekst, har_signeret_thinking_blok)`` så
+    ``ensure_continuity`` kender ægte native ``{"type": "thinking", ...}``
+    blokke (også når modellen returnerede en signeret men tom thinking-blok
+    på et simpelt tool-kald) uden at overskrive dem med en placeholder.
+    """
+    content = message.get("content")
+    if not isinstance(content, list):
+        return "", False
+    parts: list[str] = []
+    has_signed_block = False
+    for block in content:
+        if not isinstance(block, Mapping) or block.get("type") != "thinking":
+            continue
+        t = str(block.get("thinking") or "").strip()
+        if t:
+            parts.append(t)
+        if str(block.get("signature") or "").strip():
+            has_signed_block = True
+    return "\n".join(parts), has_signed_block
+
+
 def _reasoning_of(message: Mapping[str, Any], *, extra_field: str = "") -> str:
     """Turens eget reasoning — alle kendte feltnavne (og profilens eget felt).
 
-    ``reasoning_content`` er DeepSeeks navn; ``thinking`` er Ollamas. En
-    exchange serialiseret til Ollama baerer sit spor i ``thinking``. Uden
-    begge navne ville et aegte spor blive laest som et tab og faa en
-    placeholder oven paa — praecis den transformation MN-004 forbyder.
+    ``reasoning_content`` er DeepSeeks navn; ``thinking`` er Ollamas og
+    Anthropic Messages-blokkenes felt. En exchange serialiseret til Ollama
+    baerer sit spor i ``thinking``, mens en Messages-besked kan baere det som
+    ``{"type": "thinking", "thinking": ...}`` i ``content``. Uden alle tre
+    former ville et aegte spor blive laest som et tab og faa en placeholder
+    oven paa — praecis den transformation MN-004 forbyder.
     """
     fields: list[str] = []
     if extra_field and extra_field not in ("unknown", "none"):
@@ -178,6 +204,9 @@ def _reasoning_of(message: Mapping[str, Any], *, extra_field: str = "") -> str:
         text = str(message.get(felt) or "").strip()
         if text:
             return text
+    block_text, _ = _thinking_block_info(message)
+    if block_text:
+        return block_text
     return ""
 
 
@@ -207,6 +236,9 @@ def classify(message: Mapping[str, Any]) -> str:
         return TRANSLATED
     text = _reasoning_of(message)
     if not text:
+        _, has_signed = _thinking_block_info(message)
+        if has_signed:
+            return PRESERVED
         return LOST
     if is_placeholder(text):
         return _PLACEHOLDER_STATE.get(text, LOST)

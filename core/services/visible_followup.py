@@ -81,6 +81,9 @@ from core.services.visible_followup_lean import (  # noqa: F401
     agentic_lean_prompt_enabled,
     build_lean_base_messages,
 )
+from core.services.deepseek_messages_adapter import (  # noqa: F401
+    DeepSeekMessagesFollowupAdapter,
+)
 from core.services.visible_followup_adapters import (  # noqa: F401
     _OLLAMA_MAX_FOLLOWUP_EXCHANGES,
     _OLLAMA_MAX_TOOL_RESULT_CHARS,
@@ -112,6 +115,9 @@ _ADAPTERS: dict[str, FollowupAdapter] = {
     "nvidia-nim": OpenAICompatFollowupAdapter(provider_id="nvidia-nim"),
     "sambanova": OpenAICompatFollowupAdapter(provider_id="sambanova"),
     "deepseek": OpenAICompatFollowupAdapter(provider_id="deepseek"),
+    # DeepSeek officielle Anthropic Messages-rute (DSH: x-api-key + /v1/messages
+    # med native thinking-blokke og signatur-replay).
+    "deepseek-official": DeepSeekMessagesFollowupAdapter(),
     # Codex Responses API — own adapter (function_call/function_call_output replay)
     # so gpt-5.4-mini / gpt-5.x can complete agentic tool-calling turns.
     "openai-codex": CodexFollowupAdapter(),
@@ -206,11 +212,17 @@ def stream_visible_followup(
         # den samme runde saa forskellig ud alt efter udbyder.
         trailing_messages=list(trailing_messages or []),
     )
-    if isinstance(adapter, (OllamaFollowupAdapter, OpenAICompatFollowupAdapter)):
+    if isinstance(
+        adapter,
+        (OllamaFollowupAdapter, OpenAICompatFollowupAdapter, DeepSeekMessagesFollowupAdapter),
+    ):
         _kwargs["thinking_mode"] = thinking_mode
-    # Temperatur/top_p honoreres af de to sampling-providere (ollama + openai-
-    # compat). Codex/Copilot-adapterne tager dem ikke → send kun hvor de findes.
-    if isinstance(adapter, (OllamaFollowupAdapter, OpenAICompatFollowupAdapter)):
+    # Temperatur/top_p honoreres af sampling-providerne (ollama + openai-compat +
+    # deepseek-official). Codex/Copilot-adapterne tager dem ikke → send kun hvor de findes.
+    if isinstance(
+        adapter,
+        (OllamaFollowupAdapter, OpenAICompatFollowupAdapter, DeepSeekMessagesFollowupAdapter),
+    ):
         if temperature is not None:
             _kwargs["temperature"] = temperature
         if top_p is not None:
@@ -233,14 +245,17 @@ def stream_visible_followup(
         )
         if _fin_plan.strip_tools_on_finalize:
             _kwargs["tool_definitions"] = None
-    if isinstance(adapter, OpenAICompatFollowupAdapter) and tool_choice is not None:
+    if isinstance(adapter, (OpenAICompatFollowupAdapter, DeepSeekMessagesFollowupAdapter)) and tool_choice is not None:
         _kwargs["tool_choice"] = tool_choice
     # Run-identiteten skal følge worker-tråden eksplicit. ContextVar-fallbacken
     # kan ikke bevare den på tværs af trådgrænsen.
-    if isinstance(adapter, (OllamaFollowupAdapter, OpenAICompatFollowupAdapter)):
+    if isinstance(
+        adapter,
+        (OllamaFollowupAdapter, OpenAICompatFollowupAdapter, DeepSeekMessagesFollowupAdapter),
+    ):
         _kwargs["run_id"] = run_id
-    # Den øvrige cache-telemetri-kontekst bruges kun af openai-compat.
-    if isinstance(adapter, OpenAICompatFollowupAdapter):
+    # Den øvrige cache-telemetri-kontekst bruges kun af openai-compat og deepseek-official.
+    if isinstance(adapter, (OpenAICompatFollowupAdapter, DeepSeekMessagesFollowupAdapter)):
         _kwargs["session_id"] = session_id
         _kwargs["autonomous"] = autonomous
     yield from adapter.stream_followup(**_kwargs)

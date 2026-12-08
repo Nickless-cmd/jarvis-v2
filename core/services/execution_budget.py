@@ -62,11 +62,132 @@ eksplicit og logger det.
 """
 from __future__ import annotations
 
+import hashlib
+import json
 import logging
+import math
 import sqlite3
 from dataclasses import dataclass
 
 logger = logging.getLogger(__name__)
+
+
+def _oploes_vaerktoej(tool_name: str, arguments: object = None) -> tuple[str, object]:
+    """Opløs det egentlige værktøj og dets argumenter — inkl. `call_loaded_tool`.
+
+    `call_loaded_tool` er kun en transport: både operationsnøgle og effektklasse
+    skal se det indre værktøj, så to forskellige indpakkede værktøjer aldrig
+    deler nøgle, og en indpakket mutation aldrig klassificeres forkert.
+    """
+    navn = str(tool_name or "").strip()
+    args = arguments
+    if isinstance(args, str):
+        try:
+            args = json.loads(args) if args.strip() else {}
+        except (TypeError, ValueError):  # argumenterne er ikke JSON; behandl dem som den raa streng
+            pass
+    if navn == "call_loaded_tool" and isinstance(args, dict):
+        try:
+            from core.tools.kaldt_vaerktoej import KALD_NAVN, pak_ud
+        except ImportError:  # udpakningsmodulet er valgfrit; navnefelterne nedenfor er fallback
+            pak_ud = None
+            KALD_NAVN = ""
+        if pak_ud is not None:
+            try:
+                res_navn, res_args = pak_ud(navn, args)
+            except Exception:  # defekt indpakning: fald tilbage til navnefelterne i stedet for at vaelte
+                res_navn = ""
+            if res_navn and res_navn != KALD_NAVN:
+                return str(res_navn).strip(), res_args
+        # Defensiv fallback hvis kalderen brugte `tool_name`/`name` i stedet for `navn`.
+        indre = str(
+            args.get("navn") or args.get("tool_name") or args.get("name") or ""
+        ).strip()
+        if indre and indre != "call_loaded_tool":
+            for _ak in ("argumenter", "arguments", "args"):
+                if _ak in args:
+                    raa = args.get(_ak)
+                    if isinstance(raa, dict):
+                        return indre, raa
+                    if isinstance(raa, str) and raa.strip():
+                        try:
+                            parset = json.loads(raa)
+                        except (TypeError, ValueError):  # ugyldig JSON: kaldet maa ikke naa frem med halve argumenter
+                            return indre, {}
+                        return indre, (parset if isinstance(parset, dict) else {})
+                    return indre, {}
+            return indre, {
+                k: v for k, v in args.items()
+                if k not in ("navn", "tool_name", "name")
+            }
+    return navn, args
+
+
+def effektklasse(tool_name: str, arguments: dict | None = None) -> str:
+    """Genbrug den eksisterende effektklassifikation fra `execution_outcome`.
+
+    Konservativ: alt andet end beviseligt `read_only` (herunder `unknown`)
+    behandles som potentielt skrivende. Pakker `call_loaded_tool` ud først.
+    """
+    navn, args = _oploes_vaerktoej(tool_name, arguments)
+    try:
+        from core.services.execution_outcome import _effekt
+    except ImportError:  # klassifikatoren er ikke monteret; konservativt svar er "unknown"
+        return "unknown"
+    try:
+        eff = str(_effekt(navn, args if isinstance(args, dict) else None) or "unknown").strip()
+    except Exception:  # klassifikatoren fejlede paa disse argumenter; behandl som skrivende
+        return "unknown"
+    return eff or "unknown"
+
+
+def er_laesende(effect_class: str) -> bool:
+    """Kun eksplicit og beviseligt `read_only` — alt andet behandles som skrivende."""
+    return str(effect_class or "").strip() == "read_only"
+
+
+def byg_operationsnoegle(
+    tool_name: str,
+    arguments: object = None,
+    *,
+    owner: str = "",
+    workspace: str = "",
+    target: str = "",
+    session_id: str = "",
+    mandate: str = "",
+    tool_scope: str = "",
+) -> tuple[str, dict[str, str]]:
+    """Byg en afgrænset logisk operationsnøgle der overlever `round_key`.
+
+    Binder operationen til autoritativ owner/workspace, execution-target/world
+    og intent/mandat — ud over det opløste værktøj (inkl. udpakket
+    `call_loaded_tool`) og kanoniske (ikke-`_runtime_*`) argumenter.
+    Indeholder ALDRIG `round_key` eller `call_id`, så ny runde eller nyt id
+    aldrig kan fungere som ny autorisation.
+    """
+    navn, args = _oploes_vaerktoej(tool_name, arguments)
+    if isinstance(args, dict):
+        args = {k: v for k, v in args.items() if not str(k).startswith("_runtime_")}
+    try:
+        kanonisk = json.dumps(args, sort_keys=True, ensure_ascii=False, default=str)
+    except (TypeError, ValueError):
+        kanonisk = str(args)
+
+    scope = {
+        "owner": str(owner or "").strip(),
+        "workspace": str(workspace or "").strip(),
+        "target": str(target or "").strip(),
+        "session_id": str(session_id or "").strip(),
+        "mandate": str(mandate or "").strip(),
+        "tool_scope": str(tool_scope or "").strip(),
+    }
+    payload = json.dumps(
+        {"scope": scope, "tool": navn, "args": kanonisk},
+        sort_keys=True,
+        ensure_ascii=False,
+    )
+    key = hashlib.sha256(payload.encode("utf-8")).hexdigest()[:32]
+    return key, scope
 
 #: Ejerens hårde grænser. `None`/0 betyder «ingen grænse» — bevarer alle
 #: eksisterende kørsler og gør modulet additivt.
@@ -88,30 +209,39 @@ class RundeFindes(RuntimeError):
 
 @dataclass(frozen=True)
 class Graenser:
-    """De fire akser, hver for sig. Ejerens grænser — ikke Centralens."""
+    """De adskilte budget-akser: pr. run, pr. runde, concurrency, forsøg, tid og fælles/ancestor.
 
-    #: 1. Kald: hvor mange må dispatches i alt i runden (0 = ubegrænset).
+    Ejerens grænser — ikke Centralens. Et per-round-loft er IKKE i sig selv en
+    run-grænse; `max_dispatched` og `max_seconds` gælder hele kørslen (run),
+    mens `max_dispatched_per_round`, `max_seconds_per_round` og
+    `max_shared_dispatched` bevarer særskilte per-round- og ancestor/shared-lofter.
+    """
+
+    #: 1a. Kald pr. RUN: hvor mange må dispatches i alt på tværs af runder (0 = ubegrænset).
     max_dispatched: int = DEFAULT_MAX_DISPATCHED
     #: 2a. Concurrency: hvor mange må køre samtidig (bølgestørrelse).
     max_concurrent: int = DEFAULT_MAX_CONCURRENT
-    #: 2b/3. Forsøg: hvor mange gange må ét kald forsøges.
+    #: 2b/3. Forsøg: hvor mange gange må én logisk operation forsøges i runnet.
     max_attempts: int = DEFAULT_MAX_ATTEMPTS
-    #: 3. Tid: rundens samlede væg-tid i sekunder (0 = ingen grænse).
+    #: 3a. Tid pr. RUN: kørslens samlede væg-tid i sekunder (0 = ingen grænse).
     max_seconds: float = DEFAULT_MAX_SECONDS
     #: Kunne ejerens grænse ikke LÆSES, er 0 ikke «ubegrænset» men «ukendt».
-    #: Et loft på 2 der fejler læsningen må ikke falde tilbage til ubegrænset
-    #: (målt 8/12-2026: loft 2 gav 4 dispatches).
     utilgaengelig: bool = False
+    #: 1b. Særskilt per-round-loft (0 = intet ekstra loft ud over run-loftet).
+    max_dispatched_per_round: int = 0
+    #: 3b. Særskilt per-round-tidsgrænse i sekunder (0 = ingen ekstra grænse).
+    max_seconds_per_round: float = 0.0
+    #: 4. Særskilt ancestor/shared budgetloft (0 = intet fælles loft).
+    max_shared_dispatched: int = 0
 
     def med_adaptiv(self, *, max_dispatched: int | None = None,
-                    max_concurrent: int | None = None) -> "Graenser":
+                    max_concurrent: int | None = None,
+                    max_dispatched_per_round: int | None = None) -> "Graenser":
         """Centralens justering. Kan kun SÆNKE — aldrig hæve over ejerens loft."""
         def _sænk(haard: int, adaptiv: int | None) -> int:
             if adaptiv is None or adaptiv <= 0:
                 return haard
             if haard <= 0:
-                # Ejerens loft er «ubegrænset»; en adaptiv værdi må gerne sætte
-                # en grænse der hvor der ingen var. Det indskrænker, ikke udvider.
                 return int(adaptiv)
             return min(int(haard), int(adaptiv))
 
@@ -120,36 +250,97 @@ class Graenser:
             max_concurrent=_sænk(self.max_concurrent, max_concurrent),
             max_attempts=self.max_attempts,
             max_seconds=self.max_seconds,
+            utilgaengelig=self.utilgaengelig,
+            max_dispatched_per_round=_sænk(
+                self.max_dispatched_per_round, max_dispatched_per_round,
+            ),
+            max_seconds_per_round=self.max_seconds_per_round,
+            max_shared_dispatched=self.max_shared_dispatched,
         )
 
 
+def _utilgaengelige_graenser(grund: str) -> Graenser:
+    logger.warning(
+        "ejerens budget-graenser er utilgaengelige (%s) — execution skal stoppe "
+        "(fail-closed), ikke fortsaette uden haandhaevelse",
+        grund,
+    )
+    return Graenser(
+        max_dispatched=0,
+        max_concurrent=1,
+        max_attempts=DEFAULT_MAX_ATTEMPTS,
+        max_seconds=DEFAULT_MAX_SECONDS,
+        utilgaengelig=True,
+    )
+
+
 def haarde_graenser() -> Graenser:
-    """Ejerens grænser. Læses fra runtime-state, så de kan sættes uden deploy."""
+    """Ejerens grænser. Læses fra runtime-state, så de kan sættes uden deploy.
+
+    Fail-closed: en manglende/ulæselig DB-tilstand eller en ugyldig/malformed
+    værdi åbner ALDRIG loftet til `0` (ubegrænset), men markerer grænserne
+    `utilgaengelig=True` så execution stopper.
+    """
     try:
         from core.runtime.db import get_runtime_state_value
-        raw = get_runtime_state_value("execution_budget_hard_limits", {}) or {}
-    except Exception:  # state utilgængelig: 0 er da IKKE «ubegrænset», men «ukendt»
-        logger.warning(
-            "kunne ikke laese ejerens budget-graenser — execution skal stoppe "
-            "(fail-closed), ikke fortsaette uden haandhaevelse")
-        return Graenser(max_dispatched=0, max_concurrent=1,
-                        max_attempts=DEFAULT_MAX_ATTEMPTS,
-                        max_seconds=DEFAULT_MAX_SECONDS, utilgaengelig=True)
-    if not isinstance(raw, dict):
+        raw = get_runtime_state_value("execution_budget_hard_limits", {})
+    except Exception as exc:  # state utilgængelig: 0 er da IKKE «ubegrænset», men «ukendt»
+        return _utilgaengelige_graenser(f"db-fejl: {type(exc).__name__}")
+    if raw is None:
         raw = {}
+    if not isinstance(raw, dict):
+        return _utilgaengelige_graenser(f"ugyldig rodtype: {type(raw).__name__}")
 
     def _i(key: str, default: int) -> int:
-        try:
-            return max(0, int(raw.get(key, default)))
-        except (TypeError, ValueError):  # en korrupt state-vaerdi maa ikke vaelte budgettet; default er den ejer-konfigurerede graense
+        if key not in raw:
             return default
+        val = raw[key]
+        if val is None or isinstance(val, bool):
+            raise ValueError(f"ugyldig int-graense for {key}: {val!r}")
+        if isinstance(val, float):
+            if not math.isfinite(val) or not val.is_integer():
+                raise ValueError(f"ugyldig int-graense for {key}: {val!r}")
+            val = int(val)
+        elif isinstance(val, str):
+            s = val.strip()
+            if not s:
+                raise ValueError(f"tom int-graense for {key}")
+            val = int(s)
+        else:
+            val = int(val)
+        if val < 0:
+            raise ValueError(f"negativ int-graense for {key}: {val}")
+        return val
 
-    return Graenser(
-        max_dispatched=_i("max_dispatched", DEFAULT_MAX_DISPATCHED),
-        max_concurrent=_i("max_concurrent", DEFAULT_MAX_CONCURRENT),
-        max_attempts=_i("max_attempts", DEFAULT_MAX_ATTEMPTS),
-        max_seconds=float(raw.get("max_seconds", DEFAULT_MAX_SECONDS) or 0.0),
-    )
+    def _f(key: str, default: float) -> float:
+        if key not in raw:
+            return default
+        val = raw[key]
+        if val is None or isinstance(val, bool):
+            raise ValueError(f"ugyldig float-graense for {key}: {val!r}")
+        if isinstance(val, str):
+            s = val.strip()
+            if not s:
+                raise ValueError(f"tom float-graense for {key}")
+            val = float(s)
+        else:
+            val = float(val)
+        if not math.isfinite(val) or val < 0.0:
+            raise ValueError(f"ugyldig float-graense for {key}: {val!r}")
+        return val
+
+    try:
+        return Graenser(
+            max_dispatched=_i("max_dispatched", DEFAULT_MAX_DISPATCHED),
+            max_concurrent=_i("max_concurrent", DEFAULT_MAX_CONCURRENT),
+            max_attempts=_i("max_attempts", DEFAULT_MAX_ATTEMPTS),
+            max_seconds=_f("max_seconds", DEFAULT_MAX_SECONDS),
+            max_dispatched_per_round=_i("max_dispatched_per_round", 0),
+            max_seconds_per_round=_f("max_seconds_per_round", 0.0),
+            max_shared_dispatched=_i("max_shared_dispatched", 0),
+        )
+    except (TypeError, ValueError) as exc:  # ugyldig graense: utilgaengelig er fail-closed, ikke ubegraenset
+        return _utilgaengelige_graenser(str(exc))
 
 
 def autonom_justering() -> tuple[int | None, int | None]:
@@ -212,10 +403,36 @@ def _ensure(conn: sqlite3.Connection) -> None:
         )
         """
     )
+    #: Run-niveau + ancestor/shared ledger (Trin 4). Adskilt fra per-round-tabellen
+    #: så per-round-, per-run- og ancestor/shared-budgetter håndhæves hver for sig.
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS execution_budget_runs (
+            run_id           TEXT NOT NULL PRIMARY KEY,
+            parent_run_id    TEXT NOT NULL DEFAULT '',
+            shared_budget_id TEXT NOT NULL DEFAULT '',
+            reserved         INTEGER NOT NULL DEFAULT 0,
+            dispatched       INTEGER NOT NULL DEFAULT 0,
+            settled          INTEGER NOT NULL DEFAULT 0,
+            haard_loft       INTEGER NOT NULL DEFAULT 0,
+            adaptiv_loft     INTEGER NOT NULL DEFAULT 0,
+            shared_loft      INTEGER NOT NULL DEFAULT 0,
+            max_seconds      REAL    NOT NULL DEFAULT 0,
+            aabnet_at        TEXT    NOT NULL DEFAULT ''
+        )
+        """
+    )
     try:
         conn.execute(
             "ALTER TABLE execution_budget_ledger "
             "ADD COLUMN reserved INTEGER NOT NULL DEFAULT 0"
+        )
+    except sqlite3.OperationalError:
+        pass  # kolonnen findes allerede
+    try:
+        conn.execute(
+            "ALTER TABLE execution_budget_ledger "
+            "ADD COLUMN round_loft INTEGER NOT NULL DEFAULT 0"
         )
     except sqlite3.OperationalError:
         pass  # kolonnen findes allerede
@@ -229,13 +446,18 @@ def _ensure(conn: sqlite3.Connection) -> None:
     #: Forsøgs-grænsen hører til den LOGISKE OPERATION, ikke til id'et. Kolonnen
     #: tilføjes på en tabel der allerede kan findes i drifts-DB'en, så en
     #: ``CREATE TABLE IF NOT EXISTS`` ikke er nok (målt 8/12/2026).
-    try:
-        conn.execute(
-            "ALTER TABLE execution_budget_calls "
-            "ADD COLUMN operation_key TEXT NOT NULL DEFAULT ''"
-        )
-    except sqlite3.OperationalError:
-        pass  # kolonnen findes allerede
+    for _ddl in (
+        "ALTER TABLE execution_budget_calls ADD COLUMN operation_key TEXT NOT NULL DEFAULT ''",
+        "ALTER TABLE execution_budget_calls ADD COLUMN effect_class TEXT NOT NULL DEFAULT 'unknown'",
+        "ALTER TABLE execution_budget_calls ADD COLUMN outcome_state TEXT NOT NULL DEFAULT ''",
+        "ALTER TABLE execution_budget_calls ADD COLUMN operation_scope TEXT NOT NULL DEFAULT ''",
+        "ALTER TABLE execution_budget_calls ADD COLUMN receipt TEXT NOT NULL DEFAULT ''",
+        "ALTER TABLE execution_budget_calls ADD COLUMN reconciled INTEGER NOT NULL DEFAULT 0",
+    ):
+        try:
+            conn.execute(_ddl)
+        except sqlite3.OperationalError:
+            pass  # kolonnen findes allerede
 
 
 def _conn():
@@ -247,29 +469,115 @@ def _conn():
     return conn
 
 
-def aabn_runde(run_id: str, round_key: str, *, bestilt: int,
-               adaptiv: int | None = None) -> None:
-    """Åbn rundens ledger. Kaster ``RundeFindes`` hvis den allerede findes.
+def _min_positiv(*vaerdier: int) -> int:
+    """Mindste positive loft (0 = ubegrænset)."""
+    pos = [int(v) for v in vaerdier if v is not None and int(v) > 0]
+    return min(pos) if pos else 0
 
-    Det er værn mod stiltiende nulstilling: en ny runde må ikke kunne overskrive
-    en igangværende rundes tællere ved et uheld.
+
+def _ensure_run_row(
+    conn: sqlite3.Connection,
+    run_id: str,
+    *,
+    g: Graenser,
+    adaptiv: int = 0,
+    parent_run_id: str = "",
+    shared_budget_id: str = "",
+    shared_loft: int = 0,
+) -> None:
+    """Opret per-run-række hvis den ikke findes. Nulstiller aldrig `aabnet_at` eller `reserved`."""
+    rid = str(run_id)
+    prid = str(parent_run_id or "").strip()
+    sbid = str(shared_budget_id or "").strip()
+    sloft = _min_positiv(int(shared_loft or 0), int(g.max_shared_dispatched or 0))
+    conn.execute(
+        "INSERT OR IGNORE INTO execution_budget_runs "
+        "(run_id, parent_run_id, shared_budget_id, haard_loft, adaptiv_loft, "
+        " shared_loft, max_seconds, aabnet_at) "
+        "VALUES (?, ?, ?, ?, ?, ?, ?, datetime('now'))",
+        (rid, prid, sbid, int(g.max_dispatched), int(adaptiv or 0),
+         int(sloft), float(g.max_seconds or 0.0)),
+    )
+    if sbid:
+        conn.execute(
+            "INSERT OR IGNORE INTO execution_budget_runs "
+            "(run_id, parent_run_id, shared_budget_id, haard_loft, adaptiv_loft, "
+            " shared_loft, max_seconds, aabnet_at) "
+            "VALUES (?, '', ?, ?, 0, ?, ?, datetime('now'))",
+            (sbid, sbid, int(sloft), int(sloft), float(g.max_seconds or 0.0)),
+        )
+
+
+def _ancestor_keys(conn: sqlite3.Connection, run_id: str) -> list[str]:
+    """Find særskilte ancestor/shared budget-rækker for et run (cyklus-sikret)."""
+    keys: list[str] = []
+    seen = {str(run_id)}
+    cur_id = str(run_id)
+    for _ in range(8):
+        row = conn.execute(
+            "SELECT parent_run_id, shared_budget_id FROM execution_budget_runs "
+            "WHERE run_id = ?",
+            (cur_id,),
+        ).fetchone()
+        if row is None:
+            break
+        prid = str(row[0] or "").strip()
+        sbid = str(row[1] or "").strip()
+        if sbid and sbid not in seen:
+            seen.add(sbid)
+            keys.append(sbid)
+        if prid and prid not in seen:
+            seen.add(prid)
+            keys.append(prid)
+            cur_id = prid
+        else:
+            break
+    return keys
+
+
+def aabn_runde(
+    run_id: str,
+    round_key: str,
+    *,
+    bestilt: int,
+    adaptiv: int | None = None,
+    round_loft: int = 0,
+    parent_run_id: str = "",
+    shared_budget_id: str = "",
+    shared_loft: int = 0,
+) -> None:
+    """Åbn rundens ledger og sikre run-ledgeren. Kaster ``RundeFindes`` hvis runden allerede findes.
+
+    Per-run-rækken oprettes én gang pr. `run_id` og nulstilles aldrig af nye runder.
     """
     g = haarde_graenser()
+    if g.utilgaengelig:
+        raise RuntimeError("ejerens budget-graenser er utilgaengelige (fail-closed)")
     if adaptiv is not None:
         g = g.med_adaptiv(max_dispatched=adaptiv)
+    r_loft = _min_positiv(int(round_loft or 0), int(g.max_dispatched_per_round or 0))
     with _conn() as conn:
         _ensure(conn)
         conn.execute("BEGIN IMMEDIATE")
         try:
             cur = conn.execute(
                 "INSERT OR IGNORE INTO execution_budget_ledger "
-                "(run_id, round_key, bestilt, haard_loft, adaptiv_loft, aabnet_at) "
-                "VALUES (?, ?, ?, ?, ?, datetime('now'))",
+                "(run_id, round_key, bestilt, haard_loft, adaptiv_loft, round_loft, aabnet_at) "
+                "VALUES (?, ?, ?, ?, ?, ?, datetime('now'))",
                 (str(run_id), str(round_key), int(bestilt),
-                 int(g.max_dispatched), int(adaptiv or 0)),
+                 int(g.max_dispatched), int(adaptiv or 0), int(r_loft)),
             )
             if cur.rowcount != 1:
                 raise RundeFindes(f"runden findes: {run_id}/{round_key}")
+            _ensure_run_row(
+                conn,
+                str(run_id),
+                g=g,
+                adaptiv=int(adaptiv or 0),
+                parent_run_id=parent_run_id,
+                shared_budget_id=shared_budget_id,
+                shared_loft=shared_loft,
+            )
             conn.execute("COMMIT")
         except RundeFindes:
             conn.execute("ROLLBACK")
@@ -283,18 +591,22 @@ def genaabn_runde(run_id: str, round_key: str) -> None:
     """Genåbn en runde der allerede findes — EKSPLICIT, og den logger det.
 
     Bruges når samme batch køres igen (``JARVIS_AGENTIC_ROUND_RETRY``). Den
-    nulstiller ikke tællerne: et forsøg der allerede er brugt, er stadig brugt.
+    nulstiller ikke tællerne og flytter ikke åbningstiden: et forsøg eller tid
+    der allerede er brugt, er stadig brugt. Kaster ``LookupError`` hvis runden
+    ikke findes, så en manglende ledger aldrig ligner en gyldig åbning.
     """
     logger.info("genaabner budget-runde %s/%s — taellere bevares", run_id, round_key)
     with _conn() as conn:
         _ensure(conn)
         conn.execute("BEGIN IMMEDIATE")
         try:
-            conn.execute(
-                "UPDATE execution_budget_ledger SET aabnet_at = datetime('now') "
+            cur = conn.execute(
+                "UPDATE execution_budget_ledger SET bestilt = bestilt "
                 "WHERE run_id = ? AND round_key = ?",
                 (str(run_id), str(round_key)),
             )
+            if cur.rowcount != 1:
+                raise LookupError(f"runden findes ikke: {run_id}/{round_key}")
             conn.execute("COMMIT")
         except Exception:
             conn.execute("ROLLBACK")
@@ -302,102 +614,257 @@ def genaabn_runde(run_id: str, round_key: str) -> None:
 
 
 def reserver(run_id: str, round_key: str, call_id: str, *,
-             operation_key: str = "") -> bool:
+             operation_key: str = "",
+             effect_class: str = "unknown",
+             operation_scope: dict[str, str] | str | None = None) -> bool:
     """Reservér dispatch-plads for ÉT bestemt kald — atomisk og identitetsbaseret.
 
-    True = reserveret, False = afvist. Afvisningen kan skyldes tre ting, og de
-    er alle håndhævelse — ikke konfiguration:
+    True = reserveret, False = afvist. Afvisningen kan skyldes:
 
-    * rundens samlede plads er brugt (``max_dispatched``)
-    * rundens væg-tid er overskredet (``max_seconds``)
-    * den logiske operation har brugt sine forsøg (``max_attempts``)
-    * rundens samlede forsøgsbudget er brugt (``max_attempts_total``)
-
-    ``operation_key`` er den logiske operation kaldet hører til. Uden den
-    tælles forsøg pr. ``call_id``, og et nyt id ville åbne et frisk
-    forsøgsbudget for det SAMME arbejde — så kunne en retry-loop køre en
-    mutation ``max_attempts`` gange pr. id i stedet for i alt.
+    * rundens/kørslens samlede plads er brugt (``max_dispatched``)
+    * tidsgrænsen er overskredet (``max_seconds``)
+    * den logiske operation har et uafklaret ukendt/delvist udfald på tværs af
+      runder (kræver reconciliation før replay for alt ikke-beviseligt read_only)
+    * den logiske operation har brugt sine forsøg (``max_attempts``, på tværs af runder)
+    * samme ``call_id`` er allerede reserveret/udført
 
     Et afvist kald brænder IKKE sine forsøg: tælleren rulles tilbage sammen med
     transaktionen, så et kald der blev nægtet plads stadig kan køre senere.
     """
     cid = str(call_id or "").strip()
     if not cid:
-        # Uden identitet kan reservationen hverken afregnes eller gøres
-        # idempotent. Vi nægter — en anonym reservation er en tæller vi ikke
-        # kan efterprøve, og det er præcis fejlen denne tabel findes for.
         return False
     op = str(operation_key or "").strip() or cid
+    eff = str(effect_class or "unknown").strip() or "unknown"
+    if isinstance(operation_scope, dict):
+        scope_json = json.dumps(operation_scope, sort_keys=True, ensure_ascii=False)
+    else:
+        scope_json = str(operation_scope or "")
     g = haarde_graenser()
+    if g.utilgaengelig:
+        logger.warning("budget: afviser reservation — ejerens graenser er utilgaengelige")
+        return False
     with _conn() as conn:
         _ensure(conn)
         conn.execute("BEGIN IMMEDIATE")
         try:
-            # 1. Tidsgrænse: rundens væg-tid må ikke overskrides.
-            if g.max_seconds > 0:
+            # 1a. Tidsgrænse pr. RUN (på tværs af alle runder i runnet — ny runde
+            # nulstiller aldrig uret). Tjekker tidligste åbningstid mellem
+            # run-rækken og rundens ledger-rækker.
+            run_row = conn.execute(
+                "SELECT reserved, haard_loft, adaptiv_loft, max_seconds, aabnet_at "
+                "FROM execution_budget_runs WHERE run_id = ?",
+                (str(run_id),),
+            ).fetchone()
+            eff_run_seconds = float(g.max_seconds or 0.0)
+            if run_row is not None and float(run_row[3] or 0.0) > 0:
+                eff_run_seconds = (
+                    min(eff_run_seconds, float(run_row[3]))
+                    if eff_run_seconds > 0
+                    else float(run_row[3])
+                )
+            if eff_run_seconds > 0:
                 row = conn.execute(
+                    "SELECT MAX((julianday('now') - julianday(t)) * 86400.0) FROM ("
+                    "  SELECT aabnet_at AS t FROM execution_budget_ledger WHERE run_id = ? "
+                    "  UNION ALL "
+                    "  SELECT aabnet_at AS t FROM execution_budget_runs WHERE run_id = ? AND aabnet_at != ''"
+                    ")",
+                    (str(run_id), str(run_id)),
+                ).fetchone()
+                if row is not None and row[0] is not None and float(row[0]) > eff_run_seconds:
+                    conn.execute("ROLLBACK")
+                    logger.warning(
+                        "budget: run %s overskred tidsgraensen (%.1fs > %.1fs)",
+                        run_id, float(row[0]), eff_run_seconds,
+                    )
+                    return False
+
+            # 1b. Særskilt per-round-tidsgrænse (hvis konfigureret).
+            if float(g.max_seconds_per_round or 0.0) > 0:
+                row_rsec = conn.execute(
                     "SELECT (julianday('now') - julianday(aabnet_at)) * 86400.0 "
                     "FROM execution_budget_ledger WHERE run_id = ? AND round_key = ?",
                     (str(run_id), str(round_key)),
                 ).fetchone()
-                if row is not None and row[0] is not None and float(row[0]) > float(g.max_seconds):
+                if (row_rsec is not None and row_rsec[0] is not None
+                        and float(row_rsec[0]) > float(g.max_seconds_per_round)):
                     conn.execute("ROLLBACK")
                     logger.warning(
-                        "budget: runden %s/%s overskred tidsgraensen (%.1fs > %.1fs)",
-                        run_id, round_key, float(row[0]), g.max_seconds,
+                        "budget: runden %s/%s overskred per-round tidsgraense (%.1fs > %.1fs)",
+                        run_id, round_key, float(row_rsec[0]), g.max_seconds_per_round,
                     )
                     return False
 
-            # 2a. Forsøgs-grænsen for den LOGISKE OPERATION. Tælles på tværs
-            # af call_id'er: et nyt id for det samme arbejde må ikke nulstille
-            # budgettet.
-            if int(g.max_attempts) > 0:
-                row = conn.execute(
-                    "SELECT COALESCE(SUM(forsog), 0) FROM execution_budget_calls "
-                    "WHERE run_id = ? AND round_key = ? AND operation_key = ?",
-                    (str(run_id), str(round_key), op),
+            # 1c. Ancestor/shared tidsgrænse.
+            ancestors = _ancestor_keys(conn, str(run_id))
+            for anc_id in ancestors:
+                anc_row = conn.execute(
+                    "SELECT max_seconds, (julianday('now') - julianday(aabnet_at)) * 86400.0 "
+                    "FROM execution_budget_runs WHERE run_id = ?",
+                    (anc_id,),
                 ).fetchone()
+                if (anc_row is not None and float(anc_row[0] or 0.0) > 0
+                        and anc_row[1] is not None
+                        and float(anc_row[1]) > float(anc_row[0])):
+                    conn.execute("ROLLBACK")
+                    logger.warning(
+                        "budget: ancestor/shared %s overskred tidsgraensen", anc_id,
+                    )
+                    return False
+
+            # 2a. Operationstilstand på tværs af runder (Trin 3):
+            # Har den logiske operation et uafklaret ukendt/delvist udfald i en
+            # tidligere bølge eller runde, blokeres replay for alt der ikke er
+            # beviseligt read_only — uanset nyt call_id eller ny round_key.
+            uafklaret = conn.execute(
+                "SELECT call_id, round_key, effect_class, outcome_state "
+                "FROM execution_budget_calls "
+                "WHERE run_id = ? AND operation_key = ? "
+                "  AND reconciled = 0 "
+                "  AND ((dispatched = 1 AND settled = 0) "
+                "       OR outcome_state IN ('unknown_outcome', 'partial')) "
+                "LIMIT 1",
+                (str(run_id), op),
+            ).fetchone()
+            if uafklaret is not None:
+                tidligere_eff = str(uafklaret[2] or "unknown")
+                # Et uafklaret ukendt/delvist udfald blokerer replay UBETINGET —
+                # ogsaa for beviseligt read_only. Ellers kunne et kald hvis
+                # sideeffekt vi ikke kender gentages frit blot ved at klassificere
+                # baade det gamle og det nye som laesende. Kun eksplicit
+                # reconciliation (`afklar_operation`) aabner for replay.
+                conn.execute("ROLLBACK")
+                logger.warning(
+                    "budget: operation %s i run %s blokeret af uafklaret "
+                    "ukendt udfald (call_id=%s, round=%s, effect=%s/%s)",
+                    op[:16], run_id, uafklaret[0], uafklaret[1], eff, tidligere_eff,
+                )
+                return False
+
+            # 2b. Samme call_id må aldrig genbruges på tværs af runder i samme run.
+            brugt_id = conn.execute(
+                "SELECT 1 FROM execution_budget_calls "
+                "WHERE run_id = ? AND call_id = ? "
+                "  AND (forsog > 0 OR dispatched = 1 OR settled = 1) "
+                "LIMIT 1",
+                (str(run_id), cid),
+            ).fetchone()
+            if brugt_id is not None:
+                conn.execute("ROLLBACK")
+                return False
+
+            # 2c. Forsøgs-grænsen for den LOGISKE OPERATION på tværs af runder
+            # og call_id'er: ny runde eller nyt id åbner ikke et frisk budget.
+            # Beviseligt `read_only`-læsninger der allerede er afregnet som
+            # vellykkede må dog fortsat gentages inden for det autoriserede
+            # dispatch-budget — kun fejlede/uafklarede forsøg tæller mod
+            # `max_attempts`, så gentagne læsninger ikke blokeres efter 3 kald.
+            if int(g.max_attempts) > 0:
+                if er_laesende(eff):
+                    row = conn.execute(
+                        "SELECT COALESCE(SUM(forsog), 0) FROM execution_budget_calls "
+                        "WHERE run_id = ? AND operation_key = ? "
+                        "  AND NOT (settled = 1 AND outcome_state IN ('ok', 'succeeded'))",
+                        (str(run_id), op),
+                    ).fetchone()
+                else:
+                    row = conn.execute(
+                        "SELECT COALESCE(SUM(forsog), 0) FROM execution_budget_calls "
+                        "WHERE run_id = ? AND operation_key = ?",
+                        (str(run_id), op),
+                    ).fetchone()
                 if row is not None and int(row[0]) >= int(g.max_attempts):
                     conn.execute("ROLLBACK")
                     return False
 
-            # 2b. Kaldets egen række — identiteten der gør afregningen idempotent.
+            # 2d. Kaldets egen række — identiteten der gør afregningen idempotent.
             conn.execute(
                 "INSERT OR IGNORE INTO execution_budget_calls "
-                "(run_id, round_key, call_id, forsog, settled, operation_key) "
-                "VALUES (?, ?, ?, 0, 0, ?)",
-                (str(run_id), str(round_key), cid, op),
+                "(run_id, round_key, call_id, forsog, settled, operation_key, "
+                " effect_class, outcome_state, operation_scope, receipt, reconciled) "
+                "VALUES (?, ?, ?, 0, 0, ?, ?, 'reserved', ?, '', 0)",
+                (str(run_id), str(round_key), cid, op, eff, scope_json),
             )
-            # ``settled = 0`` er dublet-vaernet: et kald-ID der allerede er
-            # koert og afregnet maa ikke dispatches igen i en senere boelge.
-            # En legitim gentagelse efter en fejl bruger et NYT call_id —
-            # ellers kan det samme kald-ID forsoere en mutation to gange.
             cur = conn.execute(
-                "UPDATE execution_budget_calls SET forsog = forsog + 1 "
+                "UPDATE execution_budget_calls "
+                "SET forsog = forsog + 1, operation_key = ?, effect_class = ?, "
+                "    outcome_state = 'reserved', "
+                "    operation_scope = CASE WHEN ? != '' THEN ? ELSE operation_scope END "
                 "WHERE run_id = ? AND round_key = ? AND call_id = ? "
                 "  AND settled = 0 AND forsog = 0",
-                (str(run_id), str(round_key), cid),
+                (op, eff, scope_json, scope_json, str(run_id), str(round_key), cid),
             )
             if cur.rowcount != 1:
                 conn.execute("ROLLBACK")
                 return False
 
-            # 3. Rundens samlede plads. Betingelsen i WHERE afgør kapløbet.
-            # Pladsen bindes paa `reserved` — ikke paa `dispatched`. Et kald
-            # der reserveres og derefter stoppes, har bundet pladsen (den kan
-            # ikke bruges til noget andet) men er IKKE dispatchet. Slog man dem
-            # sammen, ville ledgeren paastaa at noget var sendt afsted som
-            # aldrig blev det.
+            # 3a. Per-round plads (bevarer særskilt per-round-loft og adaptivt loft).
+            eff_round_cap = _min_positiv(int(g.max_dispatched_per_round or 0))
             cur = conn.execute(
                 "UPDATE execution_budget_ledger "
                 "SET reserved = reserved + 1, forsog = forsog + 1 "
                 "WHERE run_id = ? AND round_key = ? "
                 "  AND (haard_loft = 0 OR reserved + 1 <= haard_loft) "
-                "  AND (adaptiv_loft = 0 OR reserved + 1 <= adaptiv_loft)",
-                (str(run_id), str(round_key)),
+                "  AND (adaptiv_loft = 0 OR reserved + 1 <= adaptiv_loft) "
+                "  AND (round_loft = 0 OR reserved + 1 <= round_loft) "
+                "  AND (? = 0 OR reserved + 1 <= ?)",
+                (str(run_id), str(round_key), eff_round_cap, eff_round_cap),
             )
-            ok = cur.rowcount == 1
-            conn.execute("COMMIT" if ok else "ROLLBACK")
+            if cur.rowcount != 1:
+                conn.execute("ROLLBACK")
+                return False
+
+            # 3b. Per-run plads (gælder på tværs af ALLE runder i samme run).
+            if run_row is None:
+                _ensure_run_row(conn, str(run_id), g=g)
+                run_row = conn.execute(
+                    "SELECT reserved, haard_loft, adaptiv_loft, max_seconds, aabnet_at "
+                    "FROM execution_budget_runs WHERE run_id = ?",
+                    (str(run_id),),
+                ).fetchone()
+            eff_run_cap = _min_positiv(
+                int(run_row[1] or 0) if run_row is not None else 0,
+                int(run_row[2] or 0) if run_row is not None else 0,
+                int(g.max_dispatched or 0),
+            )
+            cur_run = conn.execute(
+                "UPDATE execution_budget_runs "
+                "SET reserved = reserved + 1 "
+                "WHERE run_id = ? AND (? = 0 OR reserved + 1 <= ?)",
+                (str(run_id), eff_run_cap, eff_run_cap),
+            )
+            if cur_run.rowcount != 1:
+                conn.execute("ROLLBACK")
+                return False
+
+            # 3c. Ancestor/shared budgetloft (hvis runnet har parent eller fælles budget).
+            for anc_id in ancestors:
+                anc_r = conn.execute(
+                    "SELECT haard_loft, adaptiv_loft, shared_loft "
+                    "FROM execution_budget_runs WHERE run_id = ?",
+                    (anc_id,),
+                ).fetchone()
+                if anc_r is None:
+                    continue
+                eff_anc_cap = _min_positiv(
+                    int(anc_r[0] or 0),
+                    int(anc_r[1] or 0),
+                    int(anc_r[2] or 0),
+                    int(g.max_shared_dispatched or 0),
+                )
+                cur_anc = conn.execute(
+                    "UPDATE execution_budget_runs "
+                    "SET reserved = reserved + 1 "
+                    "WHERE run_id = ? AND (? = 0 OR reserved + 1 <= ?)",
+                    (anc_id, eff_anc_cap, eff_anc_cap),
+                )
+                if cur_anc.rowcount != 1:
+                    conn.execute("ROLLBACK")
+                    return False
+
+            ok = True
+            conn.execute("COMMIT")
         except Exception:
             conn.execute("ROLLBACK")
             raise
@@ -419,7 +886,8 @@ def noter_dispatch(run_id: str, round_key: str, call_id: str) -> bool:
         conn.execute("BEGIN IMMEDIATE")
         try:
             cur = conn.execute(
-                "UPDATE execution_budget_calls SET dispatched = 1 "
+                "UPDATE execution_budget_calls "
+                "SET dispatched = 1, outcome_state = 'dispatched' "
                 "WHERE run_id = ? AND round_key = ? AND call_id = ? AND dispatched = 0",
                 (str(run_id), str(round_key), cid),
             )
@@ -431,6 +899,17 @@ def noter_dispatch(run_id: str, round_key: str, call_id: str) -> bool:
                 "WHERE run_id = ? AND round_key = ?",
                 (str(run_id), str(round_key)),
             )
+            conn.execute(
+                "UPDATE execution_budget_runs SET dispatched = dispatched + 1 "
+                "WHERE run_id = ?",
+                (str(run_id),),
+            )
+            for anc_id in _ancestor_keys(conn, str(run_id)):
+                conn.execute(
+                    "UPDATE execution_budget_runs SET dispatched = dispatched + 1 "
+                    "WHERE run_id = ?",
+                    (anc_id,),
+                )
             conn.execute("COMMIT")
         except Exception:
             conn.execute("ROLLBACK")
@@ -438,31 +917,100 @@ def noter_dispatch(run_id: str, round_key: str, call_id: str) -> bool:
     return True
 
 
-def afregn(run_id: str, round_key: str, *, call_id: str, udfald: str,
-           forbrugt_ms: float = 0.0) -> bool:
-    """Afregn ÉT kald — identitetsbaseret og idempotent.
+_UAFKLAREDE_TILSTANDE = frozenset({"unknown_outcome", "partial"})
+_GYLDIGE_AFREGNINGS_UDFALD = frozenset({
+    "ok",
+    "succeeded",
+    "error",
+    "failed_documented",
+    "blocked",
+    "approval_needed",
+    "rejected_before_execution",
+    "cancelled",
+    "reconciled",
+    "confirmed_absent",
+    "confirmed_applied",
+    "compensated",
+})
 
-    Returnerer True hvis denne afregning var den FØRSTE for kaldet. En bølge
-    der køres igen, eller et resultat der kommer to gange, tæller ikke dobbelt:
-    rækken er allerede ``settled = 1``, og betingelsen i WHERE afviser den.
 
-    ``udfald`` gemmes ikke her (det hører i udfaldsdommen); parameteren findes
-    fordi kalderen SKAL have klassificeret kaldet før det kan afregnes. Det er
-    en bevidst friktion: et kald uden udfald må ikke se afregnet ud.
+def noter_ukendt_udfald(run_id: str, round_key: str, call_id: str, *,
+                        grund: str = "", receipt: str = "",
+                        tilstand: str = "unknown_outcome") -> bool:
+    """Persistér at et dispatchet kald endte med `unknown_outcome` eller `partial`.
+
+    Bevarer `dispatched = 1, settled = 0` så `uafgjorte` forbliver sandt og
+    `partial` / `unknown_outcome` aldrig afregnes som rene fejl, og gemmer
+    tilstanden + kvittering i ledgeren så replay i næste runde eller efter
+    recovery ser det uafklarede udfald.
     """
-    if not str(udfald or "").strip():
-        raise ValueError("afregn kraever et udfald — et uklassificeret kald maa ikke se afregnet ud")
     cid = str(call_id or "").strip()
     if not cid:
-        raise ValueError("afregn kraever et call_id — uden identitet kan afregningen ikke goeres idempotent")
+        return False
+    st_val = str(tilstand or "unknown_outcome").strip()
+    if st_val not in _UAFKLAREDE_TILSTANDE:
+        raise ValueError(
+            f"noter_ukendt_udfald kraever tilstand i {sorted(_UAFKLAREDE_TILSTANDE)}, fik {st_val!r}"
+        )
+    kvit = str(receipt or grund or st_val)[:500]
     with _conn() as conn:
         _ensure(conn)
         conn.execute("BEGIN IMMEDIATE")
         try:
             cur = conn.execute(
-                "UPDATE execution_budget_calls SET settled = 1 "
-                "WHERE run_id = ? AND round_key = ? AND call_id = ? AND settled = 0",
-                (str(run_id), str(round_key), cid),
+                "UPDATE execution_budget_calls "
+                "SET outcome_state = ?, receipt = ? "
+                "WHERE run_id = ? AND round_key = ? AND call_id = ? "
+                "  AND dispatched = 1 AND settled = 0",
+                (st_val, kvit, str(run_id), str(round_key), cid),
+            )
+            ok = cur.rowcount == 1
+            conn.execute("COMMIT" if ok else "ROLLBACK")
+        except Exception:
+            conn.execute("ROLLBACK")
+            raise
+    return ok
+
+
+def afregn(run_id: str, round_key: str, *, call_id: str, udfald: str,
+           forbrugt_ms: float = 0.0, receipt: str = "") -> bool:
+    """Afregn ÉT kald — identitetsbaseret, idempotent og med `settled <= dispatched`.
+
+    Returnerer True hvis denne afregning var den FØRSTE for kaldet. En bølge
+    der køres igen, eller et resultat der kommer to gange, tæller ikke dobbelt:
+    rækken kræver ``dispatched = 1 AND settled = 0`` i WHERE. Et kald der
+    aldrig blev dispatchet kan dermed aldrig afregnes som afsluttet.
+
+    ``partial`` og ``unknown_outcome`` afregnes ALDRIG som afsluttede fejl: de
+    bevares som egne uafklarede tilstande (`settled = 0`) og returnerer False.
+    """
+    udf = str(udfald or "").strip()
+    if not udf:
+        raise ValueError("afregn kraever et udfald — et uklassificeret kald maa ikke se afregnet ud")
+    cid = str(call_id or "").strip()
+    if not cid:
+        raise ValueError("afregn kraever et call_id — uden identitet kan afregningen ikke goeres idempotent")
+    if udf in _UAFKLAREDE_TILSTANDE:
+        noter_ukendt_udfald(
+            run_id, round_key, cid, grund=udf, receipt=receipt, tilstand=udf,
+        )
+        return False
+    if udf not in _GYLDIGE_AFREGNINGS_UDFALD:
+        raise ValueError(
+            f"afregn kraever et dokumenteret udfald i {sorted(_GYLDIGE_AFREGNINGS_UDFALD)}, "
+            f"fik {udf!r}"
+        )
+    kvit = str(receipt or udf)[:500]
+    with _conn() as conn:
+        _ensure(conn)
+        conn.execute("BEGIN IMMEDIATE")
+        try:
+            cur = conn.execute(
+                "UPDATE execution_budget_calls "
+                "SET settled = 1, outcome_state = ?, receipt = ? "
+                "WHERE run_id = ? AND round_key = ? AND call_id = ? "
+                "  AND dispatched = 1 AND settled = 0",
+                (udf, kvit, str(run_id), str(round_key), cid),
             )
             if cur.rowcount != 1:
                 conn.execute("ROLLBACK")
@@ -473,11 +1021,210 @@ def afregn(run_id: str, round_key: str, *, call_id: str, udfald: str,
                 "WHERE run_id = ? AND round_key = ?",
                 (max(0.0, float(forbrugt_ms or 0.0)), str(run_id), str(round_key)),
             )
+            conn.execute(
+                "UPDATE execution_budget_runs SET settled = settled + 1 "
+                "WHERE run_id = ?",
+                (str(run_id),),
+            )
+            for anc_id in _ancestor_keys(conn, str(run_id)):
+                conn.execute(
+                    "UPDATE execution_budget_runs SET settled = settled + 1 "
+                    "WHERE run_id = ?",
+                    (anc_id,),
+                )
             conn.execute("COMMIT")
         except Exception:
             conn.execute("ROLLBACK")
             raise
     return True
+
+
+def operation_tilstand(run_id: str, *, call_id: str = "",
+                       operation_key: str = "") -> dict[str, object]:
+    """Læs operationens tilstand på tværs af runder i samme run."""
+    cid = str(call_id or "").strip()
+    op = str(operation_key or "").strip()
+    with _conn() as conn:
+        _ensure(conn)
+        uafklaret = None
+        if op:
+            uafklaret = conn.execute(
+                "SELECT call_id, round_key, effect_class, outcome_state, receipt "
+                "FROM execution_budget_calls "
+                "WHERE run_id = ? AND operation_key = ? AND reconciled = 0 "
+                "  AND ((dispatched = 1 AND settled = 0) "
+                "       OR outcome_state IN ('unknown_outcome', 'partial')) "
+                "LIMIT 1",
+                (str(run_id), op),
+            ).fetchone()
+        if uafklaret is None and cid:
+            uafklaret = conn.execute(
+                "SELECT call_id, round_key, effect_class, outcome_state, receipt "
+                "FROM execution_budget_calls "
+                "WHERE run_id = ? AND call_id = ? AND reconciled = 0 "
+                "  AND ((dispatched = 1 AND settled = 0) "
+                "       OR outcome_state IN ('unknown_outcome', 'partial')) "
+                "LIMIT 1",
+                (str(run_id), cid),
+            ).fetchone()
+        samme_id_brugt = False
+        if cid:
+            row_id = conn.execute(
+                "SELECT 1 FROM execution_budget_calls "
+                "WHERE run_id = ? AND call_id = ? "
+                "  AND (forsog > 0 OR dispatched = 1 OR settled = 1) "
+                "LIMIT 1",
+                (str(run_id), cid),
+            ).fetchone()
+            samme_id_brugt = row_id is not None
+        forsog_i_alt = 0
+        if op:
+            row_f = conn.execute(
+                "SELECT COALESCE(SUM(forsog), 0) FROM execution_budget_calls "
+                "WHERE run_id = ? AND operation_key = ?",
+                (str(run_id), op),
+            ).fetchone()
+            forsog_i_alt = int(row_f[0]) if row_f is not None else 0
+    return {
+        "uafklaret_ukendt": uafklaret is not None,
+        "uafklaret_call_id": str(uafklaret[0]) if uafklaret is not None else "",
+        "uafklaret_round_key": str(uafklaret[1]) if uafklaret is not None else "",
+        "effect_class": str(uafklaret[2]) if uafklaret is not None else "unknown",
+        "outcome_state": str(uafklaret[3]) if uafklaret is not None else "",
+        "receipt": str(uafklaret[4]) if uafklaret is not None else "",
+        "samme_call_id_brugt": samme_id_brugt,
+        "forsog_i_alt": forsog_i_alt,
+    }
+
+
+@dataclass(frozen=True)
+class ReconciliationEvidens:
+    """Struktureret, verificerbar evidens til reconciliation af ukendt/delvist udfald.
+
+    En vilkårlig ikke-tom tekststreng er aldrig bevis. Reconciliation kræver:
+    - `call_id`: identiteten på det konkrete uafklarede kald i ledgeren
+    - `receipt_id`: faktisk kvittering, verifikations-call_id eller ekstern reference
+      (må ikke være identisk med det fejlede `call_id` selv)
+    - `verified_by`: hvem eller hvilket verifikationskald der dokumenterede tilstanden
+    - `konklusion`: dokumenteret sluttilstand fra det lukkede vokabular
+    """
+
+    call_id: str
+    receipt_id: str
+    verified_by: str
+    konklusion: str = "confirmed_absent"
+    detalje: str = ""
+
+
+_GYLDIGE_RECONCILIATION_TILSTANDE = frozenset({
+    "reconciled",
+    "confirmed_absent",
+    "confirmed_applied",
+    "compensated",
+    "failed_documented",
+    "succeeded",
+})
+
+
+def afklar_operation(
+    run_id: str,
+    operation_key: str,
+    *,
+    evidens: ReconciliationEvidens | dict[str, object],
+    ny_tilstand: str = "",
+) -> int:
+    """Eksplicit reconciliation af et ukendt/delvist udfald før fornyet udførelse.
+
+    Kræver faktisk struktureret evidens (`ReconciliationEvidens` eller dict med
+    `call_id`, `receipt_id` og `verified_by`) bundet til den konkrete uafklarede
+    række i ledgeren. En vilkårlig ikke-tom tekststreng afvises.
+    """
+    op = str(operation_key or "").strip()
+    if not op:
+        raise ValueError("afklar_operation kraever operation_key")
+    if isinstance(evidens, ReconciliationEvidens):
+        ev_call_id = str(evidens.call_id or "").strip()
+        ev_receipt_id = str(evidens.receipt_id or "").strip()
+        ev_verified_by = str(evidens.verified_by or "").strip()
+        ev_konklusion = str(ny_tilstand or evidens.konklusion or "").strip()
+        ev_detalje = str(evidens.detalje or "").strip()
+    elif isinstance(evidens, dict):
+        ev_call_id = str(evidens.get("call_id") or "").strip()
+        ev_receipt_id = str(
+            evidens.get("receipt_id") or evidens.get("receipt") or ""
+        ).strip()
+        ev_verified_by = str(
+            evidens.get("verified_by") or evidens.get("kilde") or ""
+        ).strip()
+        ev_konklusion = str(
+            ny_tilstand or evidens.get("konklusion") or "reconciled"
+        ).strip()
+        ev_detalje = str(evidens.get("detalje") or "").strip()
+    else:
+        raise ValueError(
+            "afklar_operation kraever struktureret evidens (ReconciliationEvidens "
+            "eller dict med call_id, receipt_id og verified_by) — en vilkaarlig "
+            "streng er ikke bevis"
+        )
+    if not ev_call_id:
+        raise ValueError("afklar_operation kraever call_id paa det uafklarede kald")
+    if not ev_receipt_id:
+        raise ValueError("afklar_operation kraever en faktisk receipt_id/kvittering")
+    if ev_receipt_id == ev_call_id:
+        raise ValueError("receipt_id maa ikke vaere det fejlede call_id selv")
+    if not ev_verified_by:
+        raise ValueError("afklar_operation kraever verified_by (hvem/hvad der verificerede)")
+    if ev_konklusion not in _GYLDIGE_RECONCILIATION_TILSTANDE:
+        raise ValueError(
+            f"ugyldig reconciliation-tilstand {ev_konklusion!r}; skal vaere i "
+            f"{sorted(_GYLDIGE_RECONCILIATION_TILSTANDE)}"
+        )
+    # Kvitteringen skal vaere BUNDET til noget der faktisk findes i ledgeren for
+    # dette run — en vilkaarlig ikke-tom streng er ikke bevis. Vi accepterer kun
+    # en receipt_id der enten er et kendt call_id i runnet eller en receipt der
+    # allerede er registreret paa en raekke.
+    with _conn() as _bconn:
+        _ensure(_bconn)
+        _bundet = _bconn.execute(
+            "SELECT 1 FROM execution_budget_calls "
+            "WHERE run_id = ? AND (call_id = ? OR receipt = ?) LIMIT 1",
+            (str(run_id), ev_receipt_id, ev_receipt_id),
+        ).fetchone()
+    if _bundet is None:
+        raise ValueError(
+            f"receipt_id {ev_receipt_id!r} er ikke bundet til nogen raekke i run "
+            f"{run_id} — reconciliation kraever faktisk evidens, ikke en fri streng"
+        )
+    ev_payload = json.dumps(
+        {
+            "call_id": ev_call_id,
+            "receipt_id": ev_receipt_id,
+            "verified_by": ev_verified_by,
+            "konklusion": ev_konklusion,
+            **({"detalje": ev_detalje[:200]} if ev_detalje else {}),
+        },
+        sort_keys=True,
+        ensure_ascii=False,
+    )[:500]
+    with _conn() as conn:
+        _ensure(conn)
+        conn.execute("BEGIN IMMEDIATE")
+        try:
+            cur = conn.execute(
+                "UPDATE execution_budget_calls "
+                "SET reconciled = 1, outcome_state = ?, receipt = ? "
+                "WHERE run_id = ? AND operation_key = ? AND call_id = ? "
+                "  AND reconciled = 0 "
+                "  AND ((dispatched = 1 AND settled = 0) "
+                "       OR outcome_state IN ('unknown_outcome', 'partial'))",
+                (ev_konklusion, ev_payload, str(run_id), op, ev_call_id),
+            )
+            antal = int(cur.rowcount or 0)
+            conn.execute("COMMIT")
+        except Exception:
+            conn.execute("ROLLBACK")
+            raise
+    return antal
 
 
 def tilstand(run_id: str, round_key: str) -> dict[str, int | float | bool]:
@@ -504,23 +1251,97 @@ def tilstand(run_id: str, round_key: str) -> dict[str, int | float | bool]:
     return out
 
 
-def resterende(run_id: str, round_key: str) -> int:
-    """Hvor mange kald der stadig må dispatches i runden. ``-1`` = ubegrænset.
+def run_tilstand(run_id: str) -> dict[str, int | float | bool | str]:
+    """Run-niveauets samlede tællere og lofter på tværs af alle runder."""
+    with _conn() as conn:
+        _ensure(conn)
+        row = conn.execute(
+            "SELECT reserved, dispatched, settled, haard_loft, adaptiv_loft, "
+            "       shared_loft, max_seconds, aabnet_at, parent_run_id, shared_budget_id "
+            "FROM execution_budget_runs WHERE run_id = ?",
+            (str(run_id),),
+        ).fetchone()
+    if row is None:
+        return {
+            "findes": False, "reserved": 0, "dispatched": 0, "settled": 0,
+            "uafgjorte": 0, "haard_loft": 0, "adaptiv_loft": 0, "shared_loft": 0,
+            "max_seconds": 0.0, "aabnet_at": "", "parent_run_id": "",
+            "shared_budget_id": "",
+        }
+    keys = (
+        "reserved", "dispatched", "settled", "haard_loft", "adaptiv_loft",
+        "shared_loft", "max_seconds", "aabnet_at", "parent_run_id", "shared_budget_id",
+    )
+    out: dict[str, int | float | bool | str] = dict(zip(keys, row))
+    out["findes"] = True
+    out["uafgjorte"] = max(0, int(out["dispatched"]) - int(out["settled"]))
+    return out
 
-    Bølge-admissionen læser dette FØR den annoncerer noget: en bølge må ikke
-    være større end den plads rundens ledger har tilbage. Uden det ville 8
-    bestilte kald i bølger af 3 dispatche alle 8, selv om ejeren havde
-    autoriseret 4 — og concurrency ville være blevet brugt som budget.
+
+def resterende(run_id: str, round_key: str) -> int:
+    """Hvor mange kald der stadig må reserveres — strammeste af per-round, per-run og ancestor/shared.
+
+    ``-1`` = ubegrænset på alle niveauer.
     """
     st = tilstand(run_id, round_key)
     if not st.get("findes"):
         return -1
-    lofter = [int(x) for x in (st.get("haard_loft"), st.get("adaptiv_loft")) if int(x) > 0]
-    if not lofter:
+    g = haarde_graenser()
+    if g.utilgaengelig:
+        return 0
+    kandidater: list[int] = []
+
+    # 1. Per-round loft (round_loft / adaptiv_loft / haard_loft på runden).
+    with _conn() as conn:
+        _ensure(conn)
+        r_extra = conn.execute(
+            "SELECT round_loft FROM execution_budget_ledger "
+            "WHERE run_id = ? AND round_key = ?",
+            (str(run_id), str(round_key)),
+        ).fetchone()
+        round_loft = int(r_extra[0] or 0) if r_extra is not None else 0
+        round_lofter = [
+            int(x) for x in (
+                st.get("haard_loft"), st.get("adaptiv_loft"),
+                round_loft, g.max_dispatched_per_round,
+            ) if int(x or 0) > 0
+        ]
+        if round_lofter:
+            kandidater.append(max(0, min(round_lofter) - int(st.get("reserved") or 0)))
+
+        # 2. Per-run loft på tværs af alle runder.
+        run_row = conn.execute(
+            "SELECT reserved, haard_loft, adaptiv_loft FROM execution_budget_runs "
+            "WHERE run_id = ?",
+            (str(run_id),),
+        ).fetchone()
+        if run_row is not None:
+            run_lofter = [
+                int(x) for x in (run_row[1], run_row[2], g.max_dispatched)
+                if int(x or 0) > 0
+            ]
+            if run_lofter:
+                kandidater.append(max(0, min(run_lofter) - int(run_row[0] or 0)))
+
+        # 3. Ancestor/shared lofter.
+        for anc_id in _ancestor_keys(conn, str(run_id)):
+            anc_r = conn.execute(
+                "SELECT reserved, haard_loft, adaptiv_loft, shared_loft "
+                "FROM execution_budget_runs WHERE run_id = ?",
+                (anc_id,),
+            ).fetchone()
+            if anc_r is None:
+                continue
+            anc_lofter = [
+                int(x) for x in (anc_r[1], anc_r[2], anc_r[3], g.max_shared_dispatched)
+                if int(x or 0) > 0
+            ]
+            if anc_lofter:
+                kandidater.append(max(0, min(anc_lofter) - int(anc_r[0] or 0)))
+
+    if not kandidater:
         return -1
-    # Pladsen er bundet ved RESERVATIONEN, ikke ved afsendelsen: et reserveret
-    # kald maa ikke kunne gives væk igen fordi det endnu ikke er sendt.
-    return max(0, min(lofter) - int(st.get("reserved") or 0))
+    return min(kandidater)
 
 
 def noter_admitted(run_id: str, round_key: str, antal: int) -> None:
@@ -542,14 +1363,22 @@ def noter_admitted(run_id: str, round_key: str, antal: int) -> None:
 
 __all__ = [
     "Graenser",
+    "ReconciliationEvidens",
     "RundeFindes",
+    "effektklasse",
+    "er_laesende",
+    "byg_operationsnoegle",
     "haarde_graenser",
     "autonom_justering",
     "aabn_runde",
     "genaabn_runde",
     "reserver",
     "afregn",
+    "noter_ukendt_udfald",
+    "operation_tilstand",
+    "afklar_operation",
     "tilstand",
+    "run_tilstand",
     "resterende",
     "noter_admitted",
     "noter_dispatch",

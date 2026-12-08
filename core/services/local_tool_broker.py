@@ -102,7 +102,7 @@ def collect_results(call_ids: list[str], timeout: float = DEFAULT_TOOL_TIMEOUT_S
 
 
 def resolve(call_id: str, content: str, *, is_error: bool = False,
-            session_id: str = "") -> bool:
+            session_id: str = "", kind: str = "") -> bool:
     """Called by POST /chat/tool_results. Deliver the client's result to the waiting run.
     Returns True if a live pending call was resolved, False if unknown/already-done.
 
@@ -118,6 +118,8 @@ def resolve(call_id: str, content: str, *, is_error: bool = False,
             return False
         p.result = str(content or "")
         p.is_error = bool(is_error)
+        if kind:
+            p.kind = str(kind).strip()
         p.event.set()
         return True
 

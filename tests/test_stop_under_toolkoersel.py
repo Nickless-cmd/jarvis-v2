@@ -4,6 +4,7 @@ from __future__ import annotations
 import asyncio
 import time
 import types
+import uuid
 
 import pytest
 
@@ -12,7 +13,9 @@ import core.services.visible_tool_exec as vte
 
 
 class _Run:
-    run_id = "visible-test"
+    def __init__(self) -> None:
+        self.run_id = f"visible-test-{uuid.uuid4().hex[:8]}"
+
     session_id = "chat-test"
     user_message = "hej"
     autonomous = False
@@ -26,7 +29,8 @@ async def _koer(afbrudt_efter_s: float | None, tool_varighed_s: float,
                 hjerteslag_s: float = 15.0) -> tuple[dict, float, int]:
     def _langsom(kald, **kw):
         time.sleep(tool_varighed_s)
-        return [{"tool_name": "bash", "status": "ok", "result_text": "faerdig"}]
+        cid = str((kald[0] or {}).get("id") or "") if kald else ""
+        return [{"tool_name": "bash", "status": "ok", "result_text": "faerdig", "call_id": cid}]
 
     # Importen er DOVEN og sker inde i run_tool_batch, saa den skal patches paa
     # KILDEmodulet. Foerste udgave patchede `vte` og var groen paa den ene test
@@ -39,7 +43,7 @@ async def _koer(afbrudt_efter_s: float | None, tool_varighed_s: float,
     _slag = 0
     async for _f in vte.run_tool_batch(
         [{"function": {"name": "bash", "arguments": "{}"}}],
-        run=_Run(), loop=asyncio.get_running_loop(), tool_scope="chat",
+        run=_Run(), loop=asyncio.get_running_loop(), tool_scope="",
         step_counter=0, heartbeat_interval_s=hjerteslag_s, heartbeat_phase="t",
         out=ud, er_afbrudt=er_afbrudt,
     ):
@@ -55,7 +59,7 @@ def test_stop_under_vaerktoejskoersel_svarer_inden_for_et_sekund(monkeypatch):
     ud, brugt, _ = asyncio.run(_koer(
         afbrudt_efter_s=0.2, tool_varighed_s=8.0, monkeypatch=monkeypatch))
     assert ud.get("afbrudt") is True
-    assert ud["results"] == []
+    assert len(ud["results"]) == 1 and ud["results"][0]["status"] == "unknown_outcome"
     assert brugt < 2.0, f"stop tog {brugt:.1f}s — vaerktoejet varede 8s"
 
 

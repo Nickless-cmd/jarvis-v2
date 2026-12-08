@@ -195,3 +195,89 @@ def test_prompten_og_pinned_saettet_er_enige():
         "prompten beder om vis_widget, men det er ikke pinned — routeren sender "
         "70-97 af ~494 vaerktoejer"
     )
+
+
+# --- autoritativ datahydrering (8/12-2026, Bjoern) ------------------------
+#
+# Kontrakten er ikke «data kommer med». Den er at data ankommer som DATA:
+# JSON i et ikke-eksekverbart script-tag, bundet serverside FOER pakning.
+# Testene her beviser baade vejen og graensen.
+
+
+def test_data_rejser_som_json_og_ikke_som_markup(rig, tmp_path):
+    """Et HTML-fragment i en datavaerdi skal blive en STRENG i et objekt —
+    aldrig markup i dokumentet."""
+    ond = '<img src=x onerror="alert(1)">'
+    ud = _exec_vis_widget({
+        "html": "<p>hej</p>",
+        "data": {"note": ond, "tal": 7},
+        "_runtime_tool_use_id": "tu-d",
+    })
+    assert ud["status"] == "ok", ud
+    doc = next((tmp_path / "widgets").iterdir()).read_text(encoding="utf-8")
+    # Tagget findes, og det er application/json — ikke eksekverbart.
+    assert 'type="application/json" id="jarvis-data"' in doc
+    # Den raa markup maa IKKE staa i dokumentet.
+    assert ond not in doc
+    # Men vaerdien skal vaere der, escaped, saa JSON.parse giver den tilbage.
+    import json as _j
+    start = doc.index('id="jarvis-data">') + len('id="jarvis-data">')
+    slut = doc.index("</script>", start)
+    data = _j.loads(doc[start:slut].replace("<\\/", "</"))
+    assert data["note"] == ond and data["tal"] == 7
+
+
+def test_en_data_streng_kan_ikke_lukke_script_tagget(rig, tmp_path):
+    """`</script` inde i en JSON-streng lukker tagget i HTML-parseren, uanset
+    at JSON selv er ligeglad. Det er breakout-vejen, og den skal vaere lukket."""
+    ud = _exec_vis_widget({
+        "html": "<p>x</p>",
+        "data": {"faelde": "</script><script>alert(1)</script>"},
+        "_runtime_tool_use_id": "tu-x",
+    })
+    assert ud["status"] == "ok", ud
+    doc = next((tmp_path / "widgets").iterdir()).read_text(encoding="utf-8")
+    # Praecis ÉT script-tag af application/json-typen; ingen ekstra script-start.
+    assert doc.count('<script type="application/json"') == 1
+    assert "<script>alert(1)</script>" not in doc
+    assert "<\\/script" in doc
+
+
+def test_en_reference_bindes_gennem_den_eksisterende_port(rig, tmp_path):
+    """`{ref:<tool_use_id>.<sti>}` skal loeses mod tool-resultatet fra SAMME
+    tur — gennem `_bind_indhold`, ikke en ny mekanisme."""
+    from core.services import tool_result_binding_store as B
+
+    B.registrer("tur-1", "tu-9", {"rows": [{"antal": 42}]})
+    ud = _exec_vis_widget({
+        "html": "<p>x</p>",
+        "data": {"antal": "{ref:tu-9.rows[0].antal}"},
+        "_runtime_turn_id": "tur-1",
+        "_runtime_tool_use_id": "tu-own",
+    })
+    assert ud["status"] == "ok", ud
+    doc = next((tmp_path / "widgets").iterdir()).read_text(encoding="utf-8")
+    assert '"antal":42' in doc.replace(" ", "")
+
+
+def test_en_uoploeselig_reference_afvises_foer_fladen_bygges(rig, tmp_path):
+    """En widget der tegner med en reference der ikke blev loest, viser et tal
+    fra en anden kilde end den paastaaede. Det maa vaere en fejl, ikke en tom rude."""
+    ud = _exec_vis_widget({
+        "html": "<p>x</p>",
+        "data": {"antal": "{ref:findes-ikke.tal}"},
+        "_runtime_turn_id": "tur-uden",
+        "_runtime_tool_use_id": "tu-own",
+    })
+    assert ud["status"] == "error" and ud.get("retryable") is False
+    assert "autoritative kilde" in ud["error"]
+    # Ingen fil maa vaere skrevet: fladen blev afvist FOER pakning.
+    assert not (tmp_path / "widgets").exists() or not list((tmp_path / "widgets").iterdir())
+
+
+def test_uden_data_er_dokumentet_uforandret(rig, tmp_path):
+    """Regression: en widget uden data skal ikke faa et tomt data-tag."""
+    ud = _exec_vis_widget({"html": "<p>kun html</p>", "_runtime_tool_use_id": "tu"})
+    assert ud["status"] == "ok", ud
+    doc = next((tmp_path / "widgets").iterdir()).read_text(encoding="utf-8")
+    assert "jarvis-data" not in doc

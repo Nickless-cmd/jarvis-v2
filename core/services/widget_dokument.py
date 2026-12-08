@@ -169,7 +169,32 @@ def er_vores_pakning(dokument: str) -> bool:
     return isinstance(dokument, str) and dokument.startswith(DOKUMENT_PRAEFIKS)
 
 
-def pak(html: str, *, titel: str = "", luft: bool = True) -> str:
+def _data_tag(data: object) -> str:
+    """Autoritative data som DATA — ikke som tekst i eksekverbar HTML.
+
+    Kontrakten (8/12-2026, Bjoern): et tool-resultat maa aldrig indsaettes
+    direkte i dokumentets markup eller JS. Det er forskellen paa at behandle
+    data som data og at blande det sammen med kode — og den forskel er hele
+    sikkerhedsmodellen, ikke en formalitet.
+
+    Derfor: data rejser som `application/json`, hvilket browsere IKKE
+    eksekverer. Widget'ens egen JS laeser den med `JSON.parse` og faar et
+    objekt. En HTML-streng i dataene bliver dermed en HTML-streng i et objekt,
+    aldrig markup i dokumentet.
+
+    Escaperingen er ikke kosmetik: `</script` inde i en JSON-streng lukker
+    script-tagget i en HTML-parser, uanset at JSON selv er ligeglad. `ensure_ascii`
+    tager resten (U+2028/2029 er gyldige i JSON men linjeskift i JS).
+    """
+    if data is None:
+        return ""
+    tekst = _json.dumps(data, ensure_ascii=True, separators=(",", ":"))
+    # `</` daekker `</script`; `<!--` kan aabne en kommentar der slipper ud.
+    tekst = tekst.replace("</", "<\\/").replace("<!--", "<\\!--")
+    return f'<script type="application/json" id="jarvis-data">{tekst}</script>\n'
+
+
+def pak(html: str, *, titel: str = "", luft: bool = True, data: object = None) -> str:
     """Model-HTML → et komplet dokument med CSP, klar til en sandkasse.
 
     ``luft`` (2/12-2026): en widget faar 12 px luft og en graa tekstfarve,
@@ -237,6 +262,9 @@ def pak(html: str, *, titel: str = "", luft: bool = True) -> str:
         f"<script>{_SEND_PROMPT_JS}</script>\n"
         f"<script>{_PALET_JS}</script>\n"
         "</head><body>\n"
+        # Data ligger FOER model-markup: en widget der tegner ved parse skal
+        # kunne laese den med det samme, ikke vente paa et load-event.
+        f"{_data_tag(data)}"
         f"{raa}\n"
         "</body></html>\n"
     )

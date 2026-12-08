@@ -93,7 +93,8 @@ _Pak model-skrevet HTML i et dokument der ikke kan naa noget._
 | class | `WidgetFejl` | `` | En HTML vi ikke vil pakke. Beskeden gaar tilbage til Jarvis. | [src](../../../core/services/widget_dokument.py#L89) |
 | function | `_palet_css` | `()` | — | [src](../../../core/services/widget_dokument.py#L122) |
 | function | `er_vores_pakning` | `(dokument)` | Sandt kun for et dokument der begynder med serverens eget hoved + CSP. | [src](../../../core/services/widget_dokument.py#L167) |
-| function | `pak` | `(html, *, titel=…, luft=…)` | Model-HTML → et komplet dokument med CSP, klar til en sandkasse. | [src](../../../core/services/widget_dokument.py#L172) |
+| function | `_data_tag` | `(data)` | Autoritative data som DATA — ikke som tekst i eksekverbar HTML. | [src](../../../core/services/widget_dokument.py#L172) |
+| function | `pak` | `(html, *, titel=…, luft=…, data=…)` | Model-HTML → et komplet dokument med CSP, klar til en sandkasse. | [src](../../../core/services/widget_dokument.py#L197) |
 
 ## `core/services/witness_signal_tracking.py`
 

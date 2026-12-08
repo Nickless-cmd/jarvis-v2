@@ -21,6 +21,7 @@ docstring dér for hvorfor husets «aldrig model-HTML»-regel kan vige her.
 
 from __future__ import annotations
 
+import json
 import logging
 from datetime import UTC, datetime
 from pathlib import Path
@@ -57,8 +58,39 @@ def _exec_vis_widget(args: dict[str, Any]) -> dict[str, Any]:
         }
 
     titel = str(args.get("titel") or "").strip()
+
+    # Autoritativ datahydrering (8/12-2026, Bjoern): data bindes gennem den
+    # SAMME port som native flader bruger — FOER pakning, ikke i klienten.
+    # Det er mekanisme 1: et snapshot. `{ref:<tool_use_id>.<sti>}` og
+    # `{#each}`/`{#if}` udfoldes her, og resultatet rejser som JSON i et
+    # ikke-eksekverbart script-tag. En HTML-streng i et tool-resultat bliver
+    # dermed en HTML-streng i et objekt — aldrig markup i dokumentet.
+    #
+    # Fejler bindingen, afvises fladen. En widget der tegner med en reference
+    # der ikke blev løst, ville vise et tal fra en anden kilde end den påstaaede.
+    data = args.get("data")
+    if data is not None:
+        from core.services.jarvis_ui_guard import _bind_indhold
+
+        run_id = str(args.get("_runtime_turn_id") or args.get("_runtime_run_id") or "")
+        try:
+            raa_data = json.dumps(data, ensure_ascii=False)
+        except (TypeError, ValueError) as exc:  # data er modellens argument: en fejl her er en dårlig bestilling, ikke en brækket server — svar den tilbage
+            return {"status": "error", "retryable": False,
+                    "error": f"data kunne ikke goeres til JSON: {str(exc)[:120]}"}
+        bundet, bind_fejl = _bind_indhold(raa_data, tool_results=None, run_id=run_id)
+        if bind_fejl:
+            return {"status": "error", "retryable": False,
+                    "error": ("data kunne ikke bindes til sin autoritative kilde: "
+                              + "; ".join(bind_fejl[:3]))}
+        try:
+            data = json.loads(bundet)
+        except ValueError as exc:  # porten garanterer gyldig JSON; sker det alligevel skal fladen afvises, ikke tegne med halv data
+            return {"status": "error", "retryable": False,
+                    "error": f"den bundne data er ikke gyldig JSON: {str(exc)[:120]}"}
+
     try:
-        dokument = pak(str(args.get("html") or ""), titel=titel)
+        dokument = pak(str(args.get("html") or ""), titel=titel, data=data)
     except WidgetFejl as exc:
         # Beskeden siger HVAD der er galt (tom, for stor, helt dokument), saa
         # han kan rette uden at braende en runde paa at gaette.
@@ -165,6 +197,23 @@ WIDGET_TOOL_DEFINITIONS: list[dict[str, Any]] = [
                     "titel": {
                         "type": "string",
                         "description": "Short title shown as the document title.",
+                    },
+                    "data": {
+                        "type": "object",
+                        "description": (
+                            "Authoritative data for the surface, handed over as DATA — never "
+                            "interpolated into your HTML. It arrives in the document as "
+                            "JSON in a non-executable script tag; read it with "
+                            "JSON.parse(document.getElementById('jarvis-data').textContent). "
+                            "A string value may reference a tool result from THIS turn with "
+                            "{ref:<tool_use_id>.<path>} (dotted path into the result, "
+                            "e.g. {ref:tu_42.rows.0.count}). References and {#each}/{/each} "
+                            "and {#if}/{/if} blocks are resolved server-side before the "
+                            "document is sealed; a reference that cannot be resolved is a "
+                            "hard error, so the surface can never draw a number from a "
+                            "source other than the one it claims. Resolved once: this is a "
+                            "snapshot, not a live feed."
+                        ),
                     },
                 },
                 "required": ["html"],

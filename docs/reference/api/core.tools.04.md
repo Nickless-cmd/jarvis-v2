@@ -464,8 +464,8 @@ _`vis_widget` — en interaktiv flade i traaden, i en sandkasse._
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| function | `_widget_dir` | `()` | — | [src](../../../core/tools/widget_tools.py#L34) |
-| function | `_exec_vis_widget` | `(args)` | Pak, gem og laeg widget'en i traaden. Kaster aldrig. | [src](../../../core/tools/widget_tools.py#L39) |
+| function | `_widget_dir` | `()` | — | [src](../../../core/tools/widget_tools.py#L35) |
+| function | `_exec_vis_widget` | `(args)` | Pak, gem og laeg widget'en i traaden. Kaster aldrig. | [src](../../../core/tools/widget_tools.py#L40) |
 
 ## `core/tools/workspace_capabilities.py`
 

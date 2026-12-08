@@ -7,10 +7,12 @@ _Levende ressource-bro for flader: klienten ejer forbindelsen, fladen ser intet.
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| function | `_require_owner` | `()` | — | [src](../../../apps/api/jarvis_api/routes/widgets_live.py#L41) |
-| function | `_system_snapshot` | `()` | Én laesning af systemets tilstand. | [src](../../../apps/api/jarvis_api/routes/widgets_live.py#L47) |
-| function | `_revision_for` | `(kilde, snapshot)` | — | [src](../../../apps/api/jarvis_api/routes/widgets_live.py#L128) |
-| function | `widgets_live` | `(kilde, interval_s=…)` | SSE: strukturerede opdateringer fra en autoriseret kilde. Owner-only. | [src](../../../apps/api/jarvis_api/routes/widgets_live.py#L140) |
+| function | `_require_owner` | `()` | — | [src](../../../apps/api/jarvis_api/routes/widgets_live.py#L42) |
+| function | `_system_snapshot` | `()` | Én laesning af systemets tilstand. | [src](../../../apps/api/jarvis_api/routes/widgets_live.py#L48) |
+| function | `_visible_runs_snapshot` | `()` | Seneste synlige runs fra runtime-DB'en, inklusive igangvaerende. | [src](../../../apps/api/jarvis_api/routes/widgets_live.py#L105) |
+| function | `_heartbeat_snapshot` | `()` | Den persistente heartbeat-tilstand uden at udloese et tick. | [src](../../../apps/api/jarvis_api/routes/widgets_live.py#L115) |
+| function | `_revision_for` | `(kilde, snapshot)` | — | [src](../../../apps/api/jarvis_api/routes/widgets_live.py#L155) |
+| function | `widgets_live` | `(kilde, interval_s=…, instans=…, epoch=…, siden_revision=…)` | SSE: strukturerede opdateringer fra en autoriseret kilde. Owner-only. | [src](../../../apps/api/jarvis_api/routes/widgets_live.py#L167) |
 
 ## `apps/api/jarvis_api/routes/workbench.py`
 _Ruter til de værktøjer der blev bygget 6/9 men aldrig kunne nås fra en app._

@@ -27,6 +27,7 @@ from __future__ import annotations
 import asyncio
 import hashlib
 import json
+import re
 import time
 import uuid
 from datetime import UTC, datetime
@@ -101,9 +102,33 @@ def _system_snapshot() -> dict[str, Any]:
     return snap
 
 
+def _visible_runs_snapshot() -> dict[str, Any]:
+    """Seneste synlige runs fra runtime-DB'en, inklusive igangvaerende."""
+    from core.runtime.db import recent_visible_runs
+
+    return {
+        "tid": datetime.now(UTC).isoformat(),
+        "runs": recent_visible_runs(limit=5, include_running=True),
+    }
+
+
+def _heartbeat_snapshot() -> dict[str, Any]:
+    """Den persistente heartbeat-tilstand uden at udloese et tick."""
+    from core.runtime.db import get_heartbeat_runtime_state
+
+    return {
+        "tid": datetime.now(UTC).isoformat(),
+        "state": get_heartbeat_runtime_state(),
+    }
+
+
 #: Kilder serveren kender. Samme navne som `widget_dokument.LIVE_KILDER`; en
 #: test sammenligner dem, saa de ikke kan drive fra hinanden.
-_KILDER: dict[str, Any] = {"system": _system_snapshot}
+_KILDER: dict[str, Any] = {
+    "system": _system_snapshot,
+    "visible_runs": _visible_runs_snapshot,
+    "heartbeat": _heartbeat_snapshot,
+}
 
 #: Revisionen pr. kilde. Den stiger KUN naar indholdet aendrer sig, saa en
 #: klient kan se forskel paa «ny data» og «samme data igen».
@@ -124,6 +149,8 @@ _EPOCH: str = uuid.uuid4().hex[:12]
 #: og saa kunne «foraeldet» aldrig indtraede: der kom altid en frisk ramme.
 _FLYGTIGE_FELTER = ("tid",)
 
+_INSTANS_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$")
+
 
 def _revision_for(kilde: str, snapshot: dict[str, Any]) -> int:
     indhold = {k: v for k, v in snapshot.items() if k not in _FLYGTIGE_FELTER}
@@ -137,7 +164,13 @@ def _revision_for(kilde: str, snapshot: dict[str, Any]) -> int:
 
 
 @router.get("/widgets/live/{kilde}")
-async def widgets_live(kilde: str, interval_s: int = 5) -> StreamingResponse:
+async def widgets_live(
+    kilde: str,
+    interval_s: int = 5,
+    instans: str = "",
+    epoch: str = "",
+    siden_revision: int | None = None,
+) -> StreamingResponse:
     """SSE: strukturerede opdateringer fra en autoriseret kilde. Owner-only.
 
     Sender kun en ramme naar revisionen er ny. Ellers en keepalive-kommentar, saa
@@ -145,41 +178,59 @@ async def widgets_live(kilde: str, interval_s: int = 5) -> StreamingResponse:
     aendring» fra «forbindelsen er væk».
     """
     _require_owner()
+    instans_id = str(instans or "").strip()
+    # Uden instansbinding kan to flader i samme session blande rammer, og en
+    # genbrugt stream kan levere data til den forkerte flade.
+    if not _INSTANS_RE.fullmatch(instans_id):
+        raise HTTPException(status_code=400, detail="ugyldigt eller tomt instans-id")
+    if siden_revision is not None and siden_revision < -1:
+        raise HTTPException(status_code=400, detail="siden_revision skal vaere mindst -1")
     navn = str(kilde or "").strip()
     if navn not in _KILDER:
         raise HTTPException(status_code=404, detail=f"ukendt live-kilde: {navn}")
     interval = max(2, min(60, int(interval_s or 5)))
 
+    def _ramme(*, rammetype: str, revision: int, data: dict[str, Any] | None = None) -> str:
+        indhold: dict[str, Any] = {
+            "kilde": navn,
+            "instans": instans_id,
+            "epoch": _EPOCH,
+            "type": rammetype,
+            "revision": revision,
+        }
+        if rammetype == "data":
+            indhold["data"] = data
+        return f"data: {json.dumps(indhold, ensure_ascii=False, default=str)}\n\n"
+
     async def _gen():
-        sidste = -1
         try:
+            snap = await asyncio.to_thread(_KILDER[navn])
+            rev = _revision_for(navn, snap)
+            gammel_epoch = bool(epoch) and epoch != _EPOCH
+            if gammel_epoch:
+                # Ny servergeneration starter klientens revisionsrum forfra.
+                yield _ramme(rammetype="data", revision=1, data=snap)
+            elif siden_revision is not None and siden_revision == rev:
+                yield _ramme(rammetype="heartbeat", revision=rev)
+            else:
+                # Foerste forbindelse, stale klient og inkonsistent fremtidig
+                # revision heler alle med serverens aktuelle snapshot.
+                yield _ramme(rammetype="data", revision=rev, data=snap)
+            sidste = rev
+            await asyncio.sleep(interval)
+
             while True:
                 snap = await asyncio.to_thread(_KILDER[navn])
                 rev = _revision_for(navn, snap)
                 if rev != sidste:
                     sidste = rev
-                    ramme = json.dumps(
-                        {
-                            "kilde": navn,
-                            "epoch": _EPOCH,
-                            "type": "data",
-                            "revision": rev,
-                            "data": snap,
-                        },
-                        ensure_ascii=False,
-                        default=str,
-                    )
-                    yield f"data: {ramme}\n\n"
+                    yield _ramme(rammetype="data", revision=rev, data=snap)
                 else:
                     # HEARTBEAT er ikke en dataopdatering. Uden den ville en
                     # flade med uaendrede data se foraeldet ud alene fordi
                     # indholdet ikke skiftede — praecis den fejl GPT pegede
                     # paa. Den baerer samme revision og nulstiller kun uret.
-                    hb = json.dumps(
-                        {"kilde": navn, "epoch": _EPOCH, "type": "heartbeat", "revision": rev},
-                        ensure_ascii=False,
-                    )
-                    yield f"data: {hb}\n\n"
+                    yield _ramme(rammetype="heartbeat", revision=rev)
                 await asyncio.sleep(interval)
         except asyncio.CancelledError:
             # Klienten afmeldte. Ingen oprydning noedvendig — revisionen er

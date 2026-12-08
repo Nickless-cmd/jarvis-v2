@@ -13,8 +13,10 @@ from __future__ import annotations
 import importlib.util
 import sys
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
+from fastapi import HTTPException
 
 pytestmark = pytest.mark.unit
 
@@ -99,3 +101,49 @@ def test_flygtige_felter_indeholder_kun_tid(live):
     testen ovenfor (revision stille) læses igen med det nye felt for oeje.
     """
     assert live._FLYGTIGE_FELTER == ("tid",)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("instans", ["", "   ", "to flader", "../anden"])
+async def test_live_ruten_afviser_tomt_eller_ugyldigt_instans_id(live, monkeypatch, instans):
+    """Manglende validering ville lade streams krydse mellem fladeinstanser."""
+    monkeypatch.setattr(live, "_require_owner", lambda: None)
+
+    with pytest.raises(HTTPException) as fejl:
+        await live.widgets_live("system", instans=instans)
+
+    assert fejl.value.status_code == 400
+    assert "instans" in str(fejl.value.detail).lower()
+
+
+def test_nye_live_kilder_laeser_eksisterende_runtime_tilstand(live, monkeypatch):
+    """Et brud ville erstatte serverens read-only helpers med opdigtede data."""
+    fake_db = SimpleNamespace(
+        recent_visible_runs=lambda **kw: [{"run_id": "run-1", "status": "running", "valg": kw}],
+        get_heartbeat_runtime_state=lambda: {"schedule_state": "active", "due": False},
+    )
+    monkeypatch.setitem(sys.modules, "core.runtime.db", fake_db)
+
+    runs = live._visible_runs_snapshot()
+    heartbeat = live._heartbeat_snapshot()
+
+    assert runs["runs"] == [
+        {
+            "run_id": "run-1",
+            "status": "running",
+            "valg": {"limit": 5, "include_running": True},
+        }
+    ]
+    assert heartbeat["state"] == {"schedule_state": "active", "due": False}
+    assert {"system", "visible_runs", "heartbeat"} <= set(live._KILDER)
+
+
+@pytest.mark.asyncio
+async def test_ukendt_live_kilde_giver_klar_404(live, monkeypatch):
+    monkeypatch.setattr(live, "_require_owner", lambda: None)
+
+    with pytest.raises(HTTPException) as fejl:
+        await live.widgets_live("https://example.invalid/data", instans="flade-1")
+
+    assert fejl.value.status_code == 404
+    assert fejl.value.detail == "ukendt live-kilde: https://example.invalid/data"

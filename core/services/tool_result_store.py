@@ -137,6 +137,14 @@ def get_tool_result(result_id: str, *,
     # felt må ikke læses som «ufuldstændig» — vi ved det ikke, og at gætte ville
     # gøre gammelt, komplet output mistænkeligt. `None` siger «ukendt».
     ejer = str(data.get("owner_user_id") or "").strip()
+    # ``None`` = bibliotekets default (ingen spoerger oplyst). En TOM streng er
+    # derimod et opkald der PÅSTÅR en identitet og ikke har nogen — den må ikke
+    # glide igennem som «anonym».
+    if user_id is not None and not str(user_id).strip():
+        logger.warning(
+            "tool_result_store: naegtede hentning af %s — tom spoerger", normalized
+        )
+        return None
     spoerger = str(user_id or "").strip()
     if ejer and spoerger and ejer != spoerger:
         # Ikke tavst: at en handle fra en anden brugers session bliver slaaet

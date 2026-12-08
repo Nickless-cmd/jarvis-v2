@@ -281,7 +281,14 @@ def get_tool_result(result_id: str) -> dict[str, Any]:
     # autoritative runtime-identitet -- ikke af om klienten kender id'et.
     # En naegtet hentning svarer 404 som en ukendt, saa et gaet paa et id
     # ikke kan bekreftes gennem rutens svar.
-    data = _hent(safe_id, user_id=str(current_user_id() or "").strip() or None)
+    spoerger = str(current_user_id() or "").strip()
+    # FAIL-CLOSED: uden en verificeret identitet i runtime-konteksten er
+    # kendskab til result_id den eneste adgangskontrol der er tilbage — og et
+    # gæt er ikke en autorisation. 404 frem for 403, så svaret ikke bekræfter
+    # at id'et findes.
+    if not spoerger:
+        raise HTTPException(status_code=404, detail="result not found")
+    data = _hent(safe_id, user_id=spoerger)
     if data is None:
         raise HTTPException(status_code=404, detail="result not found")
     return data

@@ -1,7 +1,7 @@
 """G2-referencelaget mod de FAKTISKE produktionsindgange.
 
 Forskellen fra ``tests/test_reference_contract_principal.py``: her saettes en
-levende runtime-kontekst OG ``reference_require_runtime_principal`` taendes, saa
+levende runtime-kontekst, saa
 hvert kald maa bevise sin identitet mod ContextVars frem for at paastaa den.
 
 Krav (Bjørn 8/12-2026): produktionsvejene skal vaere fail-closed som standard;
@@ -34,8 +34,6 @@ def _strict(monkeypatch) -> None:
     real = rc._configured_int
 
     def fake(key: str, default: int) -> int:
-        if key == "reference_require_runtime_principal":
-            return 1
         return real(key, default)
 
     monkeypatch.setattr(rc, "_configured_int", fake)
@@ -300,23 +298,47 @@ def test_grant_uden_agentbinding_omgaar_ikke_producer(store, monkeypatch):
 def test_kun_test_infrastruktur_kan_slaa_harness_til():
     """VAGT: produktionskoden har ingen vej til at slaa fail-closed fra.
 
-    Markoeren ``reference_test_harness`` saettes kun af ``tests/conftest.py``.
-    Findes navnet i en produktionsfil, er sikkerheden en indstilling igen —
-    praecis det Bjørn forbød 8/12-2026.
+    En grep efter to strenge blev maalt omgaaet 8/12-2026: baade
+    ``from ... import test_harness`` og ``rc._in_test_harness = lambda: True``
+    gik fri, fordi ingen af de to strenge indgik. Vagten parser derfor AST'en
+    og fanger ENHVER reference — import, attribut-adgang, navn og streng.
     """
+    import ast
     from pathlib import Path
 
     rod = Path(__file__).resolve().parent.parent
-    produktions_roedder = ("core", "apps", "scripts")
+    produktions_roedder = ("core", "apps", "scripts", "field_theory")
+    # Kontrakten selv EJER markoeren; den maa ikke kunne SAETTE den udefra.
+    tilladte = {"core/services/reference_contract.py"}
+    forbudte_navne = {
+        "test_harness", "_TEST_HARNESS", "_in_test_harness",
+        "reference_test_harness",
+    }
     fund: list[str] = []
     for del_ in produktions_roedder:
         for fil in (rod / del_).rglob("*.py"):
-            tekst = fil.read_text(errors="ignore")
-            if "reference_test_harness" in tekst or "_TEST_HARNESS" in tekst:
-                fund.append(str(fil.relative_to(rod)))
-    # Kontrakten selv EJER ContextVar'en; den maa ikke kunne SAETTE den udefra.
-    tilladte = {"core/services/reference_contract.py"}
-    fund = [f for f in fund if f not in tilladte]
+            rel = str(fil.relative_to(rod))
+            if rel in tilladte:
+                continue
+            try:
+                trae = ast.parse(fil.read_text(errors="ignore"))
+            except SyntaxError:
+                continue
+            for node in ast.walk(trae):
+                ramt = None
+                if isinstance(node, ast.Name) and node.id in forbudte_navne:
+                    ramt = node.id
+                elif isinstance(node, ast.Attribute) and node.attr in forbudte_navne:
+                    ramt = node.attr
+                elif isinstance(node, ast.ImportFrom):
+                    for al in node.names:
+                        if al.name in forbudte_navne or al.asname in forbudte_navne:
+                            ramt = al.name
+                elif isinstance(node, ast.Constant) and isinstance(node.value, str):
+                    if node.value in forbudte_navne:
+                        ramt = node.value
+                if ramt:
+                    fund.append(f"{rel}:{getattr(node, 'lineno', '?')} -> {ramt}")
     assert fund == [], f"produktionskode refererer harness-markoeren: {fund}"
 
 

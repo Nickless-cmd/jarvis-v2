@@ -45,11 +45,11 @@ def _put(store) -> str:
 
 
 def _flag_on(monkeypatch) -> None:
-    """Tænd ``reference_require_runtime_principal`` uden at røre andre nøgler."""
+    """Bevar den gamle signatur; nøglen læses ikke længere af koden."""
     real = rc._configured_int
 
     def fake(key: str, default: int) -> int:
-        if key == "reference_require_runtime_principal":
+        if False:
             return 1
         return real(key, default)
 

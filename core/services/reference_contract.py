@@ -200,7 +200,16 @@ def test_harness(active: bool = True) -> Iterator[None]:
 
 
 def _in_test_harness() -> bool:
-    return bool(_TEST_HARNESS.get())
+    """Kun en kørende pytest-test kan måle kontrakten isoleret.
+
+    ContextVar'en alene er ikke nok: en produktionsproces kunne sætte den.
+    ``PYTEST_CURRENT_TEST`` sættes af pytest selv og findes KUN mens en test
+    kører, så markøren kan ikke aktiveres i en produktionsproces — heller ikke
+    af kode der kalder ``test_harness()`` direkte.
+    """
+    if not _TEST_HARNESS.get():
+        return False
+    return bool(os.environ.get("PYTEST_CURRENT_TEST"))
 
 
 #: Audience for det aktuelle entrypoint. Sættes af den AUTORITATIVE indgang
@@ -313,9 +322,17 @@ def _require_mandate(caller: Any, operation: str) -> str | None:
     from core.services import session_mandate as _sm
 
     session_id = str(getattr(caller, "session_id", "") or "").strip()
+    # ``verify_coverage`` og ikke ``active``: den tjekker SEGLET og at mandatet
+    # er givet af ejeren. Uden det kunne et mandat ændres i filen uden om
+    # ``grant()`` og stadig dække operationen.
     for record in _sm.active(session_id):
-        covers = record.get("covers") or []
-        if operation in covers or "*" in covers:
+        mandate_id = str(record.get("mandate_id") or "").strip()
+        if not mandate_id:
+            continue
+        ok, _reason = _sm.verify_coverage(
+            mandate_id, operation, session_id=session_id
+        )
+        if ok:
             return None
     return f"agentens mandat dækker ikke {operation}"
 
@@ -545,11 +562,20 @@ class ReferenceContract:
         created = datetime.now(UTC)
         # Enhver reference har en effektiv udløbspolitik. Uden en eksplicit TTL
         # arves politikken for de gamle lag — ellers ville referencen aldrig udløbe.
+        _max_ttl = _configured_min1("reference_max_ttl_days", 365) * 86_400
         effective_ttl = (
             _configured_min1("reference_default_ttl_days", DEFAULT_REF_TTL_DAYS) * 86_400
             if ttl_seconds is None
             else int(ttl_seconds)
         )
+        # Et ubegraenset TTL ville gøre retentionen valgfri for den enkelte
+        # skrivning. Loftet afvises eksplicit frem for at blive klemt stille.
+        if effective_ttl > _max_ttl:
+            raise ValueError(
+                f"ttl_seconds over loftet paa {_max_ttl} sekunder"
+            )
+        if effective_ttl <= 0:
+            raise ValueError("ttl_seconds skal vaere positiv")
         expires = created.timestamp() + effective_ttl
         logical = str(logical_id).strip() if logical_id else None
 
@@ -768,6 +794,9 @@ class ReferenceContract:
         return grant_id
 
     def revoke_grant(self, grant_id: str, *, caller: Any) -> None:
+        _mandat = _require_mandate(caller, "reference:revoke")
+        if _mandat:
+            raise PermissionError(_mandat)
         with self._connect(write=True) as db:
             grant = db.execute(
                 "SELECT ref_id FROM grants WHERE grant_id=?", (grant_id,)

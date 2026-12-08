@@ -5,7 +5,9 @@
 The fix already exists in `db_agent_contract.settle_agent_status`: a successful
 terminal result with final text clears inherited error code/phase. Historical
 failed attempts keep their own error fields. The earlier runtime audit counted
-55 historical completed outcomes with inherited errors; no backfill was performed.
+55 historical completed outcomes with nonempty error fields, including recovery
+errors. That count also includes delivery/decline codes and is not a count of
+proven lease inheritance alone. No backfill was performed.
 
 Added `test_retry_success_clears_old_lease_error_in_artifacts_and_outbox` uses real
 SQLite and filesystem artifacts. It creates a successor attempt, seeds the

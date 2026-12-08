@@ -197,7 +197,7 @@ export function WidgetFlade({ html, titel, config }: {
   }
   useEffect(() => {
     if (!live || !config?.apiBaseUrl) return
-    const stop = streamWidgetLive(config, live.kilde, (r) => {
+    const stop = streamWidgetLive(config, live.kilde, live.instans, (r) => {
       senesteLive.current = r
       sendLive()
     })

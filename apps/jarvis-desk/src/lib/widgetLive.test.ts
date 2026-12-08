@@ -8,8 +8,10 @@ import { laesLiveDeskriptor, streamWidgetLive } from './widgetLive'
 
 describe('laesLiveDeskriptor', () => {
   it('laeser kilde og stale-graense fra serverens tag', () => {
-    const html = '<script type="application/json" id="jarvis-live">{"kilde":"system","stale_efter_s":12}</script>'
-    expect(laesLiveDeskriptor(html)).toEqual({ kilde: 'system', stale_efter_s: 12 })
+    const html = '<script type="application/json" id="jarvis-live">{"kilde":"system","instans":"run-1.abc","stale_efter_s":12}</script>'
+    expect(laesLiveDeskriptor(html)).toEqual({
+      kilde: 'system', instans: 'run-1.abc', stale_efter_s: 12,
+    })
   })
 
   it('uden deskriptor er fladen ikke levende — og det er ikke en fejl', () => {
@@ -21,8 +23,13 @@ describe('laesLiveDeskriptor', () => {
   })
 
   it('manglende stale-graense falder tilbage til 20', () => {
-    const html = '<script type="application/json" id="jarvis-live">{"kilde":"system"}</script>'
+    const html = '<script type="application/json" id="jarvis-live">{"kilde":"system","instans":"run-1.abc"}</script>'
     expect(laesLiveDeskriptor(html)?.stale_efter_s).toBe(20)
+  })
+
+  it('en deskriptor uden instans afvises — stroemmen kan ikke bindes til fladen', () => {
+    const html = '<script type="application/json" id="jarvis-live">{"kilde":"system"}</script>'
+    expect(laesLiveDeskriptor(html)).toBeNull()
   })
 
   it('tom kilde afvises', () => {
@@ -48,7 +55,7 @@ describe('streamWidgetLive', () => {
     )
     vi.stubGlobal('fetch', fetchMock)
     const set: unknown[] = []
-    const ctrl = streamWidgetLive({ apiBaseUrl: 'http://x' }, 'system', (r) => set.push(r))
+    const ctrl = streamWidgetLive({ apiBaseUrl: 'http://x' }, 'system', 'inst-1', (r) => set.push(r))
     await vi.waitFor(() => expect(set.length).toBe(2))
     ctrl.abort()
     expect(set).toEqual([
@@ -61,7 +68,7 @@ describe('streamWidgetLive', () => {
   it('sender token som Authorization — fladen selv ser det aldrig', async () => {
     const fetchMock = vi.fn().mockResolvedValueOnce(sseSvar([]))
     vi.stubGlobal('fetch', fetchMock)
-    const ctrl = streamWidgetLive({ apiBaseUrl: 'http://x', authToken: 'tok' }, 'system', () => {})
+    const ctrl = streamWidgetLive({ apiBaseUrl: 'http://x', authToken: 'tok' }, 'system', 'inst-1', () => {})
     await vi.waitFor(() => expect(fetchMock).toHaveBeenCalled())
     const [, init] = fetchMock.mock.calls[0] as [string, RequestInit]
     expect((init.headers as Record<string, string>).Authorization).toBe('Bearer tok')
@@ -76,7 +83,7 @@ describe('streamWidgetLive', () => {
     })
     vi.stubGlobal('fetch', vi.fn().mockResolvedValueOnce(sseSvarRaa))
     const set: unknown[] = []
-    const ctrl = streamWidgetLive({ apiBaseUrl: 'http://x' }, 'system', (r) => set.push(r))
+    const ctrl = streamWidgetLive({ apiBaseUrl: 'http://x' }, 'system', 'inst-1', (r) => set.push(r))
     await vi.waitFor(() => expect(set.length).toBe(1))
     ctrl.abort()
     vi.unstubAllGlobals()

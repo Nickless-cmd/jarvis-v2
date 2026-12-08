@@ -182,7 +182,7 @@ export function WidgetBlock({ block, config }: {
     // En ramme der kom foer dokumentet loadede skal ikke gaa tabt: vi sender
     // den seneste igen paa `load`, hvor sandkassen lytter.
     el?.addEventListener('load', sendRamme)
-    const stop = streamWidgetLive(config, live.kilde, (r) => {
+    const stop = streamWidgetLive(config, live.kilde, live.instans, (r) => {
       senesteLive.current = r
       sendRamme()
     })

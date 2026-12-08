@@ -11,6 +11,10 @@
 
 export interface WidgetLiveDeskriptor {
   kilde: string
+  /** Server-afledt binding til DENNE flade. Klienten videresender den
+   *  blot — den kan ikke opfinde den, og uden den kan to flader i samme
+   *  session blande rammer. */
+  instans: string
   stale_efter_s: number
 }
 
@@ -57,8 +61,16 @@ export function laesLiveDeskriptor(html: string): WidgetLiveDeskriptor | null {
     const d = JSON.parse(m[1]!) as Partial<WidgetLiveDeskriptor>
     const kilde = typeof d.kilde === 'string' ? d.kilde.trim() : ''
     if (!kilde) return null
+    const instans = typeof d.instans === 'string' ? d.instans.trim() : ''
+    // Uden en server-afledt instans kan stroemmen ikke bindes til DENNE
+    // flade. Vi aabner ikke en forbindelse vi ikke kan holde adskilt.
+    if (!instans) return null
     const stale = Number(d.stale_efter_s)
-    return { kilde, stale_efter_s: Number.isFinite(stale) && stale > 0 ? stale : 20 }
+    return {
+      kilde,
+      instans,
+      stale_efter_s: Number.isFinite(stale) && stale > 0 ? stale : 20,
+    }
   } catch {
     return null
   }
@@ -71,6 +83,7 @@ export function laesLiveDeskriptor(html: string): WidgetLiveDeskriptor | null {
 export function streamWidgetLive(
   config: { apiBaseUrl: string; authToken?: string | null },
   kilde: string,
+  instans: string,
   onRamme: (r: WidgetLiveRamme) => void,
   onStatus?: (s: 'forbundet' | 'afbrudt') => void,
 ): { abort: () => void } {
@@ -81,6 +94,7 @@ export function streamWidgetLive(
   const soeg = async (): Promise<void> => {
     const url = new URL(`/widgets/live/${encodeURIComponent(kilde)}`, config.apiBaseUrl)
     url.searchParams.set('interval_s', '5')
+    url.searchParams.set('instans', instans)
     const headers: Record<string, string> = { Accept: 'text/event-stream' }
     if (config.authToken) headers.Authorization = `Bearer ${config.authToken}`
     let resp: Response

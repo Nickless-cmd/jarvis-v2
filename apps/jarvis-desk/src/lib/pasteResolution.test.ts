@@ -85,6 +85,30 @@ describe('samtidige opslag og fejl', () => {
     expect(fetcher).toHaveBeenCalledTimes(1)
   })
 
+  it.each([false, true])('different credentials never share an in-flight response (store=%s)', async (withStore) => {
+    let release!: () => void
+    const gate = new Promise<void>((resolve) => { release = resolve })
+    const ownerFetch = vi.fn(async () => {
+      await gate
+      return { id: 'auth-boundary', text: 'owner-only fixture', lineCount: 1, createdAt: '' }
+    })
+    const otherFetch = vi.fn(async () => {
+      throw new StreamError('forbidden', 'denied', { statusCode: 403, retryable: false })
+    })
+    const localStore = withStore ? store : null
+    const first = resolvePaste({ config, store: localStore, pasteId: 'auth-boundary', fetcher: ownerFetch })
+    await vi.waitFor(() => expect(ownerFetch).toHaveBeenCalledTimes(1))
+    const second = resolvePaste({
+      config: { ...config, authToken: 'different-test-credential' },
+      store: localStore, pasteId: 'auth-boundary', fetcher: otherFetch,
+    }).catch((error: unknown) => error)
+    await new Promise((resolve) => setTimeout(resolve, 10))
+    release()
+    expect(await first).toEqual({ text: 'owner-only fixture', source: 'server' })
+    expect(await second).toMatchObject({ kind: 'unauthorized' })
+    expect(otherFetch).toHaveBeenCalledTimes(1)
+  })
+
   it('efter et fejlet kald kan et nyt forsøg lykkes (intet hænger i inflight)', async () => {
     const fetcher = vi.fn()
       .mockRejectedValueOnce(new TypeError('Failed to fetch'))

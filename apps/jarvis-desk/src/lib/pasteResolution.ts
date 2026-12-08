@@ -59,7 +59,10 @@ export async function resolvePaste(o: {
   }
   if (!o.config) throw new PasteResolveError('network', 'Ingen forbindelse til serveren')
   const config = o.config
-  const key = `${config.apiBaseUrl}|${store?.scope ?? ''}|${pasteId}`
+  // Coalescing must preserve the authorization boundary even before a local store
+  // exists or while credentials change. This key is in-memory only, removed on
+  // settlement, and must never be logged or persisted. JSON avoids delimiter collisions.
+  const key = JSON.stringify([config.apiBaseUrl, config.authToken, store?.scope ?? '', pasteId])
   const running = inflight.get(key)
   if (running) return await running
   const fetcher = o.fetcher ?? getPaste

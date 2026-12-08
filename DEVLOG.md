@@ -1,3 +1,7 @@
+## 2026-12-08 — Isolate in-flight paste reads by credentials
+
+Concurrent paste cache misses now share a response only under the same API credentials, server, local scope and reference. Two synthetic cross-credential regressions returned the first account's text before the fix; all 91 focused store/sync/resolver/Composer tests pass after. TypeScript and web production build pass. No model calls. This proves resolver isolation, not live cross-client acceptance; real Desk/PWA QA and the standalone mobile dependency remain open.
+
 ## 2026-12-08 — Preserve Codex recovery on final-file failure
 
 Missing or invalid-UTF8 Codex final-message files now save no_delivery checkpoints and raise typed CLI errors instead of escaping as raw I/O exceptions. Two real-adapter synthetic regressions fail before the fix; all 159 focused CLI tests pass after. No external CLI/model calls. Broader workforce acceptance remains open.

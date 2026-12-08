@@ -1214,6 +1214,25 @@ def _bogfoer_cli_vaerktoejskald(
     return skrevet
 
 
+def _validate_cli_lease(assignment_id: str) -> dict[str, Any] | None:
+    """Reject stale or mismatched authority before preparing a child process.
+
+    This is an admission check, not OS fencing of a process already running.
+    Legacy callers without a lease retain their existing contract.
+    """
+    from core.runtime.db_agent_lease import current_lease
+
+    lease = current_lease()
+    if lease is not None and (
+        not lease.get("current") or lease.get("assignment_id") != assignment_id
+    ):
+        raise CliBackendError(
+            "CLI-processen må ikke starte med en tabt eller forkert assignment-lease",
+            error_code="LEASE_LOST", error_phase="lease", provider_status="rejected",
+        )
+    return lease
+
+
 def run_task_cli(*, agent: dict[str, Any], prompt: str, run_id: str,
                  timeout_s: float = 45 * 60.0) -> dict[str, Any]:
     """Koer den valgte CLI én gang og returner agent-runtimens resultatform."""
@@ -1234,6 +1253,7 @@ def run_task_cli(*, agent: dict[str, Any], prompt: str, run_id: str,
 
     assignment = _assignment(str(agent.get("agent_id") or ""))
     assignment_id = str(assignment.get("assignment_id") or assignment.get("id") or "")
+    _lease_nu = _validate_cli_lease(assignment_id)
     root, writes = _working_root(agent, assignment)
     # Policyen sendes videre, ikke kun `writes`: `_cli_tools_for_policy` skal
     # kunne skelne de laesende policies fra hinanden. Foer 10/11-2026 var
@@ -1251,10 +1271,8 @@ def run_task_cli(*, agent: dict[str, Any], prompt: str, run_id: str,
     # genoptaget uden videre. Dommen afviser de tre former, og grunden bæres ud
     # i resultatet — en frisk session er rigtig, men et run der tavst starter
     # forfra ser ud som et run der fortsatte.
-    from core.runtime.db_agent_lease import current_lease as _current_lease
     from core.services.agentic_checkpoints import cli_resume_decision
 
-    _lease_nu = _current_lease()
     resume_decision = cli_resume_decision(
         assignment_id,
         provider=provider,
@@ -1304,6 +1322,8 @@ def run_task_cli(*, agent: dict[str, Any], prompt: str, run_id: str,
         # Recovery er en fortsættelse UDEN en native session: den durable
         # tilstand lægges foran opgaven, så CLI'en ved hvad der allerede skete.
         prompt_tekst = f"{recovery_section}\n\n{prompt_tekst}"
+    # Preparation/recovery may outlive the lease; recheck before allocating or spawning.
+    _validate_cli_lease(assignment_id)
     fd, output_path = tempfile.mkstemp(prefix="jarvis-task-cli-", suffix=".txt")
     os.close(fd)
     cmd = _command(provider, executable, model, root, prompt_tekst,

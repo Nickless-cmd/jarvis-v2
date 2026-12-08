@@ -1,5 +1,9 @@
 ## 2026-12-08 — Show stale live widget data in both clients
 
+## 2026-12-08 — CLI lease refusal before process start
+
+Stale or mismatched assignment leases now fail before worktree preparation and are checked again after resume/recovery preparation, before allocating the final-message file or starting a child. Three negative controls failed before the correction; valid-lease and legacy controls remain allowed. This closes an admission-order defect, not the broader OS write-fencing task: existing children and open file descriptors still need revocation enforcement. No live CLI/provider probe.
+
 ## 2026-12-08 — Model trust natural acceptance
 
 The deployed recovered-nudge correction now has natural production evidence: three completed recovered-nudge runs in the conservative post-deploy window, auto pin retained, clean streak31 and automatic strong promotion at20:07UTC. No provider probes or trust-row writes. See docs/analysis/2026-12-08-model-trust-recovered-nudges.md for exact event/run IDs and limits.

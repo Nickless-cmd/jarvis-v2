@@ -160,38 +160,35 @@ _Levende execution-budget — Fase 4._
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| function | `_oploes_vaerktoej` | `(tool_name, arguments=…)` | Opløs det egentlige værktøj og dets argumenter — inkl. `call_loaded_tool`. | [src](../../../core/services/execution_budget.py#L75) |
-| function | `effektklasse` | `(tool_name, arguments=…)` | Genbrug den eksisterende effektklassifikation fra `execution_outcome`. | [src](../../../core/services/execution_budget.py#L126) |
-| function | `er_laesende` | `(effect_class)` | Kun eksplicit og beviseligt `read_only` — alt andet behandles som skrivende. | [src](../../../core/services/execution_budget.py#L144) |
-| function | `haandhaever_idempotens` | `(tool_name)` | True kun naar den udfoerende tjeneste beviseligt haandhaever noeglen selv. | [src](../../../core/services/execution_budget.py#L164) |
-| function | `byg_operationsnoegle` | `(tool_name, arguments=…, *, owner=…, workspace=…, target=…, session_id=…, mandate=…, tool_scope=…)` | Byg en afgrænset logisk operationsnøgle der overlever `round_key`. | [src](../../../core/services/execution_budget.py#L173) |
-| class | `RundeFindes` | `` | Runden er allerede åbnet. Nulstilling kræver ``genaabn_runde``. | [src](../../../core/services/execution_budget.py#L230) |
-| class | `Graenser` | `` | De adskilte budget-akser: pr. run, pr. runde, concurrency, forsøg, tid og fælles/ancestor. | [src](../../../core/services/execution_budget.py#L235) |
-| method | `Graenser.med_adaptiv` | `(self, *, max_dispatched=…, max_concurrent=…, max_dispatched_per_round=…)` | Centralens justering. Kan kun SÆNKE — aldrig hæve over ejerens loft. | [src](../../../core/services/execution_budget.py#L261) |
-| function | `_utilgaengelige_graenser` | `(grund)` | — | [src](../../../core/services/execution_budget.py#L286) |
-| function | `haarde_graenser` | `()` | Ejerens grænser. Læses fra runtime-state, så de kan sættes uden deploy. | [src](../../../core/services/execution_budget.py#L301) |
-| function | `autonom_justering` | `()` | Centralens eksisterende autonome budget som (kald, concurrency). | [src](../../../core/services/execution_budget.py#L370) |
-| function | `_ensure` | `(conn)` | — | [src](../../../core/services/execution_budget.py#L390) |
-| function | `_conn` | `()` | — | [src](../../../core/services/execution_budget.py#L491) |
-| function | `_min_positiv` | `(*vaerdier)` | Mindste positive loft (0 = ubegrænset). | [src](../../../core/services/execution_budget.py#L500) |
-| function | `_ensure_run_row` | `(conn, run_id, *, g, adaptiv=…, parent_run_id=…, shared_budget_id=…, shared_loft=…)` | Opret per-run-række hvis den ikke findes. Nulstiller aldrig `aabnet_at` eller `reserved`. | [src](../../../core/services/execution_budget.py#L506) |
-| function | `_ancestor_keys` | `(conn, run_id)` | Find særskilte ancestor/shared budget-rækker for et run (cyklus-sikret). | [src](../../../core/services/execution_budget.py#L558) |
-| function | `aabn_runde` | `(run_id, round_key, *, bestilt, adaptiv=…, round_loft=…, parent_run_id=…, shared_budget_id=…, shared_loft=…)` | Åbn rundens ledger og sikre run-ledgeren. Kaster ``RundeFindes`` hvis runden allerede findes. | [src](../../../core/services/execution_budget.py#L585) |
-| function | `genaabn_runde` | `(run_id, round_key)` | Genåbn en runde der allerede findes — EKSPLICIT, og den logger det. | [src](../../../core/services/execution_budget.py#L637) |
-| function | `reserver` | `(run_id, round_key, call_id, *, operation_key=…, effect_class=…, operation_scope=…, idempotency_key=…, tool_name=…)` | Reservér dispatch-plads for ÉT bestemt kald — atomisk og identitetsbaseret. | [src](../../../core/services/execution_budget.py#L663) |
-| function | `noter_dispatch` | `(run_id, round_key, call_id)` | Bogfør at kaldet FAKTISK blev sendt afsted. Idempotent pr. call_id. | [src](../../../core/services/execution_budget.py#L957) |
-| function | `_opdater_settled_taellere` | `(conn, run_id, round_key, forbrugt_ms=…)` | Tæl `settled` op i runde-, run- og ancestor-ledgere i en åben transaktion. | [src](../../../core/services/execution_budget.py#L1051) |
-| function | `noter_ukendt_udfald` | `(run_id, round_key, call_id, *, grund=…, receipt=…, tilstand=…, forbrugt_ms=…)` | Persistér en af de fire durable udfalds-/afbrydelsestilstande (eller `partial`). | [src](../../../core/services/execution_budget.py#L1072) |
-| function | `afregn` | `(run_id, round_key, *, call_id, udfald, forbrugt_ms=…, receipt=…)` | Afregn ÉT kald — identitetsbaseret, idempotent og med `settled <= dispatched`. | [src](../../../core/services/execution_budget.py#L1142) |
-| function | `operation_tilstand` | `(run_id, *, call_id=…, operation_key=…)` | Læs operationens tilstand på tværs af runder i samme run. | [src](../../../core/services/execution_budget.py#L1196) |
-| class | `ReconciliationEvidens` | `` | Struktureret, verificerbar evidens til reconciliation af ukendt/delvist udfald. | [src](../../../core/services/execution_budget.py#L1256) |
-| function | `_ensure_transitions` | `(conn)` | Append-only historik over reconciliation- og settlement-overgange. | [src](../../../core/services/execution_budget.py#L1316) |
-| function | `reconciliation_historik` | `(run_id, operation_key=…)` | Alle tilstandsovergange for en operation — Centralens lineage-visning. | [src](../../../core/services/execution_budget.py#L1345) |
-| function | `afklar_operation` | `(run_id, operation_key, *, evidens, ny_tilstand=…)` | Eksplicit reconciliation af et ukendt/delvist udfald før fornyet udførelse. | [src](../../../core/services/execution_budget.py#L1372) |
-| function | `tilstand` | `(run_id, round_key)` | De fire tællere + de to lofter, som de faktisk står i ledgeren. | [src](../../../core/services/execution_budget.py#L1523) |
-| function | `run_tilstand` | `(run_id)` | Run-niveauets samlede tællere og lofter på tværs af alle runder. | [src](../../../core/services/execution_budget.py#L1547) |
-| function | `resterende` | `(run_id, round_key)` | Hvor mange kald der stadig må reserveres — strammeste af per-round, per-run og ancestor/shared. | [src](../../../core/services/execution_budget.py#L1574) |
-| function | `noter_admitted` | `(run_id, round_key, antal)` | Bogfør hvor mange kald admissionen slap igennem med. | [src](../../../core/services/execution_budget.py#L1640) |
+| function | `_oploes_vaerktoej` | `(tool_name, arguments=…)` | Opløs det egentlige værktøj og dets argumenter — inkl. `call_loaded_tool`. | [src](../../../core/services/execution_budget.py#L82) |
+| function | `effektklasse` | `(tool_name, arguments=…)` | Genbrug den eksisterende effektklassifikation fra `execution_outcome`. | [src](../../../core/services/execution_budget.py#L133) |
+| function | `er_laesende` | `(effect_class)` | Kun eksplicit og beviseligt `read_only` — alt andet behandles som skrivende. | [src](../../../core/services/execution_budget.py#L151) |
+| function | `haandhaever_idempotens` | `(tool_name)` | True kun naar den udfoerende tjeneste beviseligt haandhaever noeglen selv. | [src](../../../core/services/execution_budget.py#L171) |
+| function | `byg_operationsnoegle` | `(tool_name, arguments=…, *, owner=…, workspace=…, target=…, session_id=…, mandate=…, tool_scope=…)` | Byg en afgrænset logisk operationsnøgle der overlever `round_key`. | [src](../../../core/services/execution_budget.py#L180) |
+| class | `RundeFindes` | `` | Runden er allerede åbnet. Nulstilling kræver ``genaabn_runde``. | [src](../../../core/services/execution_budget.py#L237) |
+| class | `Graenser` | `` | De adskilte budget-akser: pr. run, pr. runde, concurrency, forsøg, tid og fælles/ancestor. | [src](../../../core/services/execution_budget.py#L242) |
+| method | `Graenser.med_adaptiv` | `(self, *, max_dispatched=…, max_concurrent=…, max_dispatched_per_round=…)` | Centralens justering. Kan kun SÆNKE — aldrig hæve over ejerens loft. | [src](../../../core/services/execution_budget.py#L268) |
+| function | `_utilgaengelige_graenser` | `(grund)` | — | [src](../../../core/services/execution_budget.py#L293) |
+| function | `haarde_graenser` | `()` | Ejerens grænser. Læses fra runtime-state, så de kan sættes uden deploy. | [src](../../../core/services/execution_budget.py#L308) |
+| function | `autonom_justering` | `()` | Centralens eksisterende autonome budget som (kald, concurrency). | [src](../../../core/services/execution_budget.py#L377) |
+| function | `_ensure` | `(conn)` | — | [src](../../../core/services/execution_budget.py#L397) |
+| function | `_conn` | `()` | — | [src](../../../core/services/execution_budget.py#L498) |
+| function | `_min_positiv` | `(*vaerdier)` | Mindste positive loft (0 = ubegrænset). | [src](../../../core/services/execution_budget.py#L507) |
+| function | `_ensure_run_row` | `(conn, run_id, *, g, adaptiv=…, parent_run_id=…, shared_budget_id=…, shared_loft=…)` | Opret per-run-række hvis den ikke findes. Nulstiller aldrig `aabnet_at` eller `reserved`. | [src](../../../core/services/execution_budget.py#L513) |
+| function | `_ancestor_keys` | `(conn, run_id)` | Find særskilte ancestor/shared budget-rækker for et run (cyklus-sikret). | [src](../../../core/services/execution_budget.py#L565) |
+| function | `aabn_runde` | `(run_id, round_key, *, bestilt, adaptiv=…, round_loft=…, parent_run_id=…, shared_budget_id=…, shared_loft=…)` | Åbn rundens ledger og sikre run-ledgeren. Kaster ``RundeFindes`` hvis runden allerede findes. | [src](../../../core/services/execution_budget.py#L592) |
+| function | `genaabn_runde` | `(run_id, round_key)` | Genåbn en runde der allerede findes — EKSPLICIT, og den logger det. | [src](../../../core/services/execution_budget.py#L644) |
+| function | `reserver` | `(run_id, round_key, call_id, *, operation_key=…, effect_class=…, operation_scope=…, idempotency_key=…, tool_name=…)` | Reservér dispatch-plads for ÉT bestemt kald — atomisk og identitetsbaseret. | [src](../../../core/services/execution_budget.py#L670) |
+| function | `noter_dispatch` | `(run_id, round_key, call_id)` | Bogfør at kaldet FAKTISK blev sendt afsted. Idempotent pr. call_id. | [src](../../../core/services/execution_budget.py#L964) |
+| function | `_opdater_settled_taellere` | `(conn, run_id, round_key, forbrugt_ms=…)` | Tæl `settled` op i runde-, run- og ancestor-ledgere i en åben transaktion. | [src](../../../core/services/execution_budget.py#L1062) |
+| function | `noter_ukendt_udfald` | `(run_id, round_key, call_id, *, grund=…, receipt=…, tilstand=…, forbrugt_ms=…)` | Persistér en af de fire durable udfalds-/afbrydelsestilstande (eller `partial`). | [src](../../../core/services/execution_budget.py#L1083) |
+| function | `afregn` | `(run_id, round_key, *, call_id, udfald, forbrugt_ms=…, receipt=…)` | Afregn ÉT kald — identitetsbaseret, idempotent og med `settled <= dispatched`. | [src](../../../core/services/execution_budget.py#L1153) |
+| function | `operation_tilstand` | `(run_id, *, call_id=…, operation_key=…)` | Læs operationens tilstand på tværs af runder i samme run. | [src](../../../core/services/execution_budget.py#L1207) |
+| function | `valider_tool_completed_receipt` | `(call_id, operation_key, *, run_id=…)` | Validate an exact receipt in the existing durable event source. | [src](../../../core/services/execution_budget.py#L1266) |
+| function | `tilstand` | `(run_id, round_key)` | De fire tællere + de to lofter, som de faktisk står i ledgeren. | [src](../../../core/services/execution_budget.py#L1283) |
+| function | `run_tilstand` | `(run_id)` | Run-niveauets samlede tællere og lofter på tværs af alle runder. | [src](../../../core/services/execution_budget.py#L1307) |
+| function | `resterende` | `(run_id, round_key)` | Hvor mange kald der stadig må reserveres — strammeste af per-round, per-run og ancestor/shared. | [src](../../../core/services/execution_budget.py#L1334) |
+| function | `noter_admitted` | `(run_id, round_key, antal)` | Bogfør hvor mange kald admissionen slap igennem med. | [src](../../../core/services/execution_budget.py#L1400) |
 
 ## `core/services/execution_limits.py`
 _Model-facing wording of the runtime's execution limits — derived, never hard-coded in a prompt._
@@ -215,6 +212,34 @@ _De fem udfald et værktøjskald kan ende i — og hvad man må gøre ved hvert.
 | function | `klassificér` | `(*, tool_name, status, dispatched, client_reported_error=…, arguments=…, evidens=…)` | Oversæt en rå eksekveringsstatus til en af de fem tilstande. | [src](../../../core/services/execution_outcome.py#L223) |
 | function | `maa_gentages_automatisk` | `(udfald, *, tool_name)` | Kan dette udfald gentages uden at et menneske ser på VIRKNINGEN? | [src](../../../core/services/execution_outcome.py#L349) |
 | function | `beskriv` | `(udfald)` | Én linje til modellen — hvad skete der, og hvad må jeg gøre. | [src](../../../core/services/execution_outcome.py#L391) |
+
+## `core/services/execution_receipt_context.py`
+_Runtime-owned binding carried from execution-ledger to ``tool.completed``._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `stamp_receipt_context` | `(arguments, *, call_id, operation_key, owner, workspace, execution_target, mandate, run_id, round_key)` | Return a copy carrying the exact authorized execution binding. | [src](../../../core/services/execution_receipt_context.py#L13) |
+
+## `core/services/execution_receipts.py`
+_Validation helpers for receipts stored in the existing event source._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `validate_tool_completed_receipt` | `(connect, call_id, operation_key, *, run_id=…)` | Return the one event bound to the exact call and logical operation. | [src](../../../core/services/execution_receipts.py#L15) |
+| function | `parse_scope` | `(raw_scope)` | Parse a ledger operation scope without inventing missing authority. | [src](../../../core/services/execution_receipts.py#L86) |
+| function | `same_authority` | `(left, right)` | Owner/workspace/world/mandate must all be explicit and identical. | [src](../../../core/services/execution_receipts.py#L97) |
+
+## `core/services/execution_reconciliation.py`
+_Authorized reconciliation for execution-ledger operations._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| class | `ReconciliationEvidens` | `` | Explicit target, verifier receipt, conclusion, and policy evidence. | [src](../../../core/services/execution_reconciliation.py#L22) |
+| function | `_ensure_transitions` | `(conn)` | Create the append-only transition history if it is absent. | [src](../../../core/services/execution_reconciliation.py#L53) |
+| function | `reconciliation_historik` | `(run_id, operation_key=…)` | Return append-only reconciliation transitions for Mission Control. | [src](../../../core/services/execution_reconciliation.py#L74) |
+| function | `_evidence_values` | `(evidens, ny_tilstand)` | — | [src](../../../core/services/execution_reconciliation.py#L105) |
+| function | `_validate_request` | `(operation_key, values)` | — | [src](../../../core/services/execution_reconciliation.py#L133) |
+| function | `afklar_operation` | `(run_id, operation_key, *, evidens, ny_tilstand=…)` | Reconcile one unresolved call from an explicitly authorized verifier. | [src](../../../core/services/execution_reconciliation.py#L162) |
 
 ## `core/services/executive_contradiction_signal_tracking.py`
 _Executive-contradiction signal tracking — migrated onto signal_tracking_framework._
@@ -660,44 +685,4 @@ _Ret en ødelagt ``jarvis-ui``-blok FØR svaret vises — ikke efter._
 | function | `_mekanisk_reparation` | `(tekst)` | Ret det der kan rettes uden at spørge en model. | [src](../../../core/services/flade_korrektion.py#L72) |
 | function | `_blok_vinduer` | `(tekst)` | Uddrag af teksten omkring hver ``jarvis-ui``-blok. | [src](../../../core/services/flade_korrektion.py#L110) |
 | function | `korriger_flader` | `(tekst, fejl, *, stream_followup, provider, model, base_messages, run_id=…, session_id=…)` | Bed modellen rette defekte ``jarvis-ui``-blokke. Returnerer ny tekst. | [src](../../../core/services/flade_korrektion.py#L129) |
-
-## `core/services/flade_repair.py`
-_Bounded flade-repair for Chat Mode (side-41673c3b7e)._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_tabel_flade` | `(text)` | — | [src](../../../core/services/flade_repair.py#L34) |
-| function | `_stats_flade` | `(text)` | — | [src](../../../core/services/flade_repair.py#L60) |
-| function | `reparer_flade` | `(text, *, scope=…)` | Returnér ``text`` + højst én flade-blok, ellers ``text`` uændret. | [src](../../../core/services/flade_repair.py#L75) |
-
-## `core/services/flade_revision.py`
-_G5 lag 1: durable flade-revisioner._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| class | `RevisionFejl` | `` | Ugyldig revision — afvises før den når disken. | [src](../../../core/services/flade_revision.py#L58) |
-| class | `RevisionKonflikt` | `` | Klientens forventede grundlag er ikke længere det nyeste. | [src](../../../core/services/flade_revision.py#L62) |
-| class | `FladeRevision` | `` | Én nummereret tilstand af en flade, med sin oprindelse. | [src](../../../core/services/flade_revision.py#L72) |
-| method | `FladeRevision.til_json` | `(self)` | — | [src](../../../core/services/flade_revision.py#L87) |
-| method | `FladeRevision.fra_json` | `(cls, flade_id, typ, raa)` | — | [src](../../../core/services/flade_revision.py#L101) |
-| function | `flade_identitet` | `(typ, binds, *, session_id, besked_id, instans=…)` | Stabil, host-genereret identitet for én konkret flade-instans. | [src](../../../core/services/flade_revision.py#L118) |
-| function | `_valider_state` | `(state)` | — | [src](../../../core/services/flade_revision.py#L166) |
-| function | `_alle` | `(flade_id, *, owner, workspace)` | — | [src](../../../core/services/flade_revision.py#L194) |
-| function | `gem_revision` | `(typ, state, *, owner, workspace, mandate, session_id, besked_id, instans=…, expected_base_revision=…)` | Gem en ny revision af fladens state. Returnerer den gemte revision. | [src](../../../core/services/flade_revision.py#L214) |
-| function | `hent_seneste` | `(flade_id, *, owner, workspace)` | Nyeste revision for denne ejer/workspace, eller ``None``. | [src](../../../core/services/flade_revision.py#L306) |
-| function | `hent_revision` | `(flade_id, revision, *, owner, workspace)` | En bestemt revision — historikken kan læses tilbage, ikke kun seneste. | [src](../../../core/services/flade_revision.py#L314) |
-| function | `liste_revisioner` | `(flade_id, *, owner, workspace, limit=…)` | Revisioner nyeste først, højst ``limit``. | [src](../../../core/services/flade_revision.py#L324) |
-
-## `core/services/flade_server_taeller.py`
-_Server-side tæller for degraderede ``jarvis-ui``-flader._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_i_dag` | `()` | — | [src](../../../core/services/flade_server_taeller.py#L63) |
-| function | `_tael_i_dag` | `()` | Tæl dagens linjer bagfra — filen er kronologisk, så de ligger i halen. | [src](../../../core/services/flade_server_taeller.py#L67) |
-| function | `_rotér_hvis_stor` | `()` | Rotér en fyldt fil væk — kun hvis dens sidste linje er fra i går. | [src](../../../core/services/flade_server_taeller.py#L103) |
-| function | `noter` | `(udfald, *, fejl=…, run_id=…, blok=…)` | Skriv én hændelse. Fail-open: en tæller der fejler må ikke røre svaret. | [src](../../../core/services/flade_server_taeller.py#L121) |
-| function | `noter_fra_guard` | `(*, foer, efter, aendringer, run_id=…)` | Omsæt guardens ændringsliste til tællerlinjer. | [src](../../../core/services/flade_server_taeller.py#L145) |
-| function | `taelling` | `(dage=…)` | Aggregér de seneste ``dage`` dage: pr. dag og pr. udfald, plus top-fejl. | [src](../../../core/services/flade_server_taeller.py#L179) |
-| function | `daekning` | `(dage=…)` | Andelen af Jarvis' svar der bærer en ``jarvis-ui``-flade. | [src](../../../core/services/flade_server_taeller.py#L216) |
 

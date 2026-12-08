@@ -150,6 +150,15 @@ def ensure_agent_contract_tables(conn: sqlite3.Connection) -> None:
     _add_columns(conn, "agent_result_outbox", [
         ("claimed_by_run_id", "TEXT NOT NULL DEFAULT ''"),
     ])
+
+    # Worktree-base hoerer til OPGAVEN, ikke til en global noegle. Maalt
+    # 8/12-2026: fire agenter fik et trae dannet fra `main` mens arbejdet laa
+    # paa en anden gren, og afviste korrekt — men efter modellen var startet.
+    # Kolonnen baerer den SHA opgaven blev accepteret paa, saa grundlaget kan
+    # verificeres mod det faktiske trae foer agenten aktiveres.
+    _add_columns(conn, "agent_assignments", [
+        ("base_commit", "TEXT NOT NULL DEFAULT ''"),
+    ])
     conn.execute(
         "CREATE INDEX IF NOT EXISTS idx_agent_result_outbox_recipient "
         "ON agent_result_outbox(owner_user_id, origin_session_id, delivery_status)"
@@ -356,6 +365,23 @@ def accept_assignment(
         raise
     return {"agent_id": agent_id, "assignment_id": assignment_id, "run_id": run_id,
             "status": "queued", "replayed": False, "contract_version": CONTRACT_VERSION}
+
+
+def set_base_commit(*, assignment_id: str, base_commit: str) -> bool:
+    """Fastlaeg opgavens worktree-grundlag som en konkret SHA.
+
+    Grundlaget bestemmes FOER agenten oprettes (se ``_resolve_worktree_base``),
+    men assignmentet foedes inde i spawn-vejen. Derfor skrives SHA'en her, mens
+    opgaven stadig er koe-fri og intet worktree er oprettet endnu. Kolonnen er
+    det spor der goer grundlaget efterproveligt bagefter — og den vaerdi
+    ``materialize`` verificerer worktree'ets HEAD imod.
+    """
+    conn = _conn()
+    cur = conn.execute(
+        "UPDATE agent_assignments SET base_commit=?, updated_at=? WHERE assignment_id=?",
+        (str(base_commit or ""), _now_iso(), str(assignment_id or "")))
+    conn.commit()
+    return cur.rowcount > 0
 
 
 def _last_route(conn: sqlite3.Connection, assignment_id: str) -> dict[str, Any] | None:

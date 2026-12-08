@@ -1,6 +1,6 @@
 # Codebase API reference
 
-Generated per-package reference for `core/`+`apps/`+`scripts/`. 21007 functions/methods, 55% with docstrings. Undocumented public functions: see [`DOCSTRING_COVERAGE.md`](../DOCSTRING_COVERAGE.md).
+Generated per-package reference for `core/`+`apps/`+`scripts/`. 21015 functions/methods, 55% with docstrings. Undocumented public functions: see [`DOCSTRING_COVERAGE.md`](../DOCSTRING_COVERAGE.md).
 
 **Convention (code ↔ doc):** a module `<pkg>/<mod>.py` is documented on the page for its package (`docs/reference/api/<dotted pkg>[.chunk].md`), section `## \`<pkg>/<mod>.py\``. Each entry links back to the source at `file#Lline`.
 
@@ -48,28 +48,28 @@ Generated per-package reference for `core/`+`apps/`+`scripts/`. 21007 functions/
 - [`core.services.11`](core.services.11.md) — `crisis_marker_detector` … `decisions_journal`
 - [`core.services.12`](core.services.12.md) — `deep_analyzer` … `dream_carry_over`
 - [`core.services.13`](core.services.13.md) — `dream_consolidation_daemon` … `env_block`
-- [`core.services.14`](core.services.14.md) — `epistemic_pragmatic` … `flade_server_taeller`
-- [`core.services.15`](core.services.15.md) — `flade_stream_gate` … `google_tasks_mirror`
-- [`core.services.16`](core.services.16.md) — `governance_bootstrap` … `identity_drift_proposer`
-- [`core.services.17`](core.services.17.md) — `identity_guard` … `jarvis_brain`
-- [`core.services.18`](core.services.18.md) — `jarvis_brain_daemon` … `mcp_auth`
-- [`core.services.19`](core.services.19.md) — `mcp_capabilities` … `missions_pipeline`
-- [`core.services.20`](core.services.20.md) — `model_benchmark` … `nexus_ops_review`
-- [`core.services.21`](core.services.21.md) — `nexus_ops_shared_workspace` … `operator_allowlist`
-- [`core.services.22`](core.services.22.md) — `operator_channel` … `principal_mandate`
-- [`core.services.23`](core.services.23.md) — `priors_feedback` … `prompt_observer`
-- [`core.services.24`](core.services.24.md) — `prompt_overhead` … `reasoning_detectors`
-- [`core.services.25`](core.services.25.md) — `reasoning_escalation` … `research_router`
-- [`core.services.26`](core.services.26.md) — `research_store` … `runtime_action_registry`
-- [`core.services.27`](core.services.27.md) — `runtime_awareness_signal_tracking` … `self_deception_guard`
-- [`core.services.28`](core.services.28.md) — `self_dream_state_surface` … `session_milestones`
-- [`core.services.29`](core.services.29.md) — `session_model_pin` … `simple_tool_executor`
-- [`core.services.30`](core.services.30.md) — `skill_autosurface` … `task_worker`
-- [`core.services.31`](core.services.31.md) — `taste_profile` … `tool_observer`
-- [`core.services.32`](core.services.32.md) — `tool_outcome_memory` … `verification_gate_telemetry`
-- [`core.services.33`](core.services.33.md) — `versioneret_json_svar` … `visible_run_interruption`
-- [`core.services.34`](core.services.34.md) — `visible_run_journal` … `voice_anchor`
-- [`core.services.35`](core.services.35.md) — `voice_curator` … `world_model_signal_tracking`
+- [`core.services.14`](core.services.14.md) — `epistemic_pragmatic` … `flade_korrektion`
+- [`core.services.15`](core.services.15.md) — `flade_repair` … `good_enough_gate`
+- [`core.services.16`](core.services.16.md) — `google_connector` … `identity_composer`
+- [`core.services.17`](core.services.17.md) — `identity_drift_daemon` … `interruption_notice`
+- [`core.services.18`](core.services.18.md) — `invocation_record` … `markdown_structure`
+- [`core.services.19`](core.services.19.md) — `matrix_karakterer` … `metacognition_signal_tracker`
+- [`core.services.20`](core.services.20.md) — `metacognitive_integration` … `nexus_ops_peer`
+- [`core.services.21`](core.services.21.md) — `nexus_ops_reads` … `ollama_visible_prompt`
+- [`core.services.22`](core.services.22.md) — `open_loop_closure_proposal_tracking` … `precision_bias`
+- [`core.services.23`](core.services.23.md) — `prepared_request` … `prompt_memory_recall`
+- [`core.services.24`](core.services.24.md) — `prompt_mode_layout` … `read_before_write_guard`
+- [`core.services.25`](core.services.25.md) — `reasoning_classifier` … `research_orchestrator`
+- [`core.services.26`](core.services.26.md) — `research_prompt_context` … `run_trailing`
+- [`core.services.27`](core.services.27.md) — `runtime_action_executor` … `self_authored_prompt_proposal_tracking`
+- [`core.services.28`](core.services.28.md) — `self_compassion` … `session_header`
+- [`core.services.29`](core.services.29.md) — `session_inbox` … `silence_listener`
+- [`core.services.30`](core.services.30.md) — `silence_patterns` … `task_continuation`
+- [`core.services.31`](core.services.31.md) — `task_continuation_policy` … `tool_intent_runtime`
+- [`core.services.32`](core.services.32.md) — `tool_lexical_match` … `value_formation`
+- [`core.services.33`](core.services.33.md) — `veo_job_store` … `visible_run_cost`
+- [`core.services.34`](core.services.34.md) — `visible_run_firstpass` … `vision_backend`
+- [`core.services.35`](core.services.35.md) — `vision_preview` … `world_model_signal_tracking`
 - [`core.services.decision_triggers`](core.services.decision_triggers.md)
 - [`core.services.nexus_events`](core.services.nexus_events.md)
 - [`core.services.prompt_sections.01`](core.services.prompt_sections.01.md) — `__init__` … `tool_discovery_nudge`

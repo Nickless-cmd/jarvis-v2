@@ -53,3 +53,21 @@ export function erWidget(b: {
     && String(b.kilde || '') === 'generated'
     && !!String(b.attachment_id || '').trim()
 }
+
+
+/** En GENERERET PRÆSENTATION — samme slags leverance som `erWidget`, men
+ *  uanset medietype.
+ *
+ *  Målt 8/12-2026 (GPT): fasen blev kun håndhævet for `text/html`, så et
+ *  genereret billede, en video eller en PDF faldt igennem gaten og blev tegnet
+ *  midt i arbejdsrunden — praecis den adfaerd gaten findes for at forhindre.
+ *  `erWidget` bliver hvor HTML-beslutningen hører (om fladen skal renderes som
+ *  sandkasse-dokument); dette er spørgsmålet om HVORNÅR den må vises. */
+export function erPraesentation(b: {
+  type?: string; mime_type?: string; kilde?: string; attachment_id?: string
+}): boolean {
+  const type = String(b.type || 'file')
+  return (type === 'file' || type === 'image' || type === 'video')
+    && String(b.kilde || '') === 'generated'
+    && !!String(b.attachment_id || '').trim()
+}

@@ -86,9 +86,23 @@ export interface ChatFlowPresentationProps {
  * This is deliberately presentation-only: the original blocks still drive
  * pacing, phases and work/final classification unchanged.
  */
+/** Placeringsmarkøren `⟦flade:<id>⟧` — se `_monter_paa_plads` server-side. */
+const PLADS_MARKOER = /⟦flade:[A-Za-z0-9_.:\-]{1,128}⟧/g
+
+function udenPladsMarkoer(text: string): string {
+  return text.replace(PLADS_MARKOER, '')
+}
+
 function samletSvarMarkdown(blocks: ContentBlock[]): ContentBlock[] {
   const samlet: ContentBlock[] = []
-  for (const block of blocks) {
+  for (const raw of blocks) {
+    // Placeringsmarkøren er et kontroltegn, ikke indhold (9/12-2026). Serveren
+    // splitter tekstblokken og monterer fladen dér (`_monter_paa_plads`), så i
+    // den persisterede visning findes den ikke. Under streamen gør den — og
+    // dér må den ikke stå rå i prosaen.
+    const block = raw.type === 'text'
+      ? { ...raw, text: udenPladsMarkoer(raw.text) }
+      : raw
     const previous = samlet.at(-1)
     // HVERT LEVERINGSLOEFTE ER SIT DOKUMENT (28/11-2026). En delvis besvarelse
     // og den terminale levering maa ikke dele blok: smeltes de, staar den

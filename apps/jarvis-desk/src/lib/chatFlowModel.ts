@@ -358,48 +358,26 @@ function isDelivery(block: ContentBlock): boolean {
 }
 
 /**
- * En genereret `text/html` er en widget — samme definition som `erWidget` i
- * `BlocksRenderer`. Begge betingelser skal holde: `kilde: 'generated'`
- * udelukker en UDGIVET html-fil (`publish_file`), som Bjørn selv har bedt om
- * at få som fil.
+ * En genereret `text/html` er en widget. Definitionen bor nu kun i
+ * `BlocksRenderer`; her lå den også for at kunne flytte flader i bunden —
+ * og den regel er væk (se kommentaren nedenfor).
  */
-function erWidget(block: ContentBlock): boolean {
-  if (block.type !== 'file') return false
-  return String(block.mime_type || '').toLowerCase().startsWith('text/html')
-    && String(block.kilde || '') === 'generated'
-    && !!String(block.attachment_id || '').trim()
-}
 
 /**
- * Leverancen hører i BUNDEN — samme regel som serverens `_leverance_i_bunden`
- * i `core/services/visible_runs_outcomes.py`.
+ * Placeringen er forfatterens valg (9/12-2026, Bjørn).
  *
- * Bjørn 29/10-2026: «når du tegner et widget, vises det over din slut besked
- * mens der paces og derefter hopper det til under din besked». Reglen fandtes
- * kun ved persistering, så den levende tur tegnede widgetten på sit
- * oprindelige indeks — og `vis_widget` kaldes typisk i en runde FØR teksten
- * skrives, altså øverst. Da den persisterede besked (med serverens
- * rækkefølge) afløste den levende, hoppede blokken ned.
+ * Her lå `leveranceIBunden`, der flyttede hver widget ned under prosaen. Den
+ * løste et ægte problem — `vis_widget` kaldes typisk i en runde FØR teksten
+ * skrives, så widgettens naturlige indeks var øverst, og den hoppede ned da
+ * den persisterede besked afløste den levende.
  *
- * Hoppet forsvinder kun hvis de to visninger er ENS. Derfor udledes
- * placeringen her, hvor begge veje går igennem.
- *
- * `image` og `video` røres ikke: de illustrerer det der tales om netop dér
- * (serverens `_SET_FOR_OEJET`), og bliver ved deres værktøj.
+ * Men reglen gjorde kompositionen umulig: tre flader genereret under arbejdet
+ * endte altid i samme bunke. Bjørn ophævede den: «Der er forskel på, hvornår
+ * en præsentation bliver genereret, og hvor du vælger at placere den i
+ * slutsvaret.» Serveren monterer nu fladen dér hvor markøren `⟦flade:<id>⟧`
+ * står i teksten (`_monter_paa_plads` i `visible_runs_outcomes`), så
+ * rækkefølgen kommer fra data og ikke fra en klient-regel.
  */
-function leveranceIBunden(blocks: ContentBlock[]): ContentBlock[] {
-  const leverancer = blocks.filter(erWidget)
-  if (leverancer.length === 0) return blocks
-  const resten = blocks.filter((block) => !erWidget(block))
-  // Efter den sidste blok der ikke er værktøjsstøj — ikke «bagerst i arrayet».
-  // Det er forskellen mellem bagerst i DATA og bagerst i LÆSNINGEN.
-  let sidste = -1
-  for (let index = 0; index < resten.length; index += 1) {
-    const block = resten[index]
-    if (block && block.type !== 'progress') sidste = index
-  }
-  return [...resten.slice(0, sidste + 1), ...leverancer, ...resten.slice(sidste + 1)]
-}
 
 function synthesisLines(input: ChatFlowInput): string[] {
   const candidates: string[] = []
@@ -506,9 +484,9 @@ export function deriveChatFlow(input: ChatFlowInput): ChatFlowModel {
     // placere etiketten og tænke-resuméet ved den rigtige værktøjsrunde.
     segmenter,
     workBlocks,
-    // Leverancen (widgetten) lægges i bunden, så den levende tur og den
-    // persisterede besked giver IDENTISK rækkefølge — se `leveranceIBunden`.
-    finalBlocks: leveranceIBunden(finalBlocks),
+    // Rækkefølgen er serverens: fladerne er allerede monteret på deres
+    // markørplads i `_monter_paa_plads`, så klienten må ikke omordne dem.
+    finalBlocks,
     hasObservableWork,
     ...end,
     // «Kører» er arbejdsfasen. Det er den ENE definition: hovedets tilstand,

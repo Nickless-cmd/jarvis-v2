@@ -354,7 +354,7 @@ def dispatch_agent(
             return _err("INVALID_SCOPE", "klienten annoncerer ingen af de oensede operator-vaerktoejer")
         tool_policy = tool_policy or ("client-operator" if any(t not in agent_bridge.READ_TOOLS for t in allowed_tools)
                                       else "read-only-client")
-    from core.services.agent_admission_metadata import budget_view, route_view, replay_route
+    from core.services.agent_admission_metadata import budget_view, route_view, replay_route, budget_enforcement
     budget_info = budget_view(budget_tokens, requested_budget_tokens)
     digest = _digest(goal=goal, role=role, description=description, tool_policy=tool_policy,
                      allowed_tools=allowed_tools or [], target=target, budget=budget_tokens,
@@ -434,7 +434,8 @@ def dispatch_agent(
             route=route, extra={"reasoning_effort": reasoning_effort},
         )
         return _with_decision_id(_err(exc.code, str(exc), "admission"), did)
-    route = dict(route, budget=budget_info, context_mode=plan["context_mode"], context_path=plan["plan_path"],
+    route = dict(route, budget=budget_info, budget_enforcement=budget_enforcement(route["provider"]),
+                 context_mode=plan["context_mode"], context_path=plan["plan_path"],
                  reasoning_effort=plan["reasoning_effort"], effort_source=plan["effort_source"],
                  parent_provider=plan["parent_provider"], parent_model=plan["parent_model"],
                  parent_effort=plan["parent_effort"])

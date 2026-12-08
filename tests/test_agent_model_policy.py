@@ -276,10 +276,13 @@ def test_an_accepted_dispatch_stores_the_decision_and_the_agent_runs_on_that_mod
     pol, h = dsp
     pol.cands(PREMIUM, FREE)
     out = h.d()
-    # Commit adb6975ae udvidede accept-viewets route med "quota" ({} for ikke-CLI-ruter).
+    from core.services.agent_admission_metadata import budget_enforcement
+    # Admission exposes both the chosen route and the limits of budget enforcement.
     assert out["status"] == "accepted" and out["route"] == {
         "route_source": "agent_pool", "provider": "copilot-premium", "model": "claude-sonnet-5",
-        "quota": {}}
+        "quota": {}, "substitution": {},
+        "budget": {"requested_tokens": 0, "effective_tokens": 0, "adjusted": False, "reason": ""},
+        "budget_enforcement": budget_enforcement("copilot-premium")}
     from core.runtime import db_agent_route as r
     rows = r.attempts_for_assignment(out["assignment_id"])
     assert [(x["attempt"], x["route_source"], x["owner_user_id"]) for x in rows] == [(1, "agent_pool", ANDEN)]

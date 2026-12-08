@@ -539,6 +539,20 @@ def test_dispatch_exposes_and_persists_adjusted_budget_and_actual_route(sv, monk
     assert out["route"]["substitution"] == substitution
     decision = db_agent_route.attempts_for_assignment(out["assignment_id"])[0]["decision"]
     assert decision["budget"] == budget
+    assert out["route"]["budget_enforcement"]["hard_token_cap"] is False
+    assert decision["budget_enforcement"] == out["route"]["budget_enforcement"]
     assert sv.d(**args)["route"] == out["route"]
     assert len(sv.started) == 1
     assert sv.d(**{**args, "requested_budget_tokens": 50000})["code"] == "IDEMPOTENCY_CONFLICT"
+
+
+def test_direct_orchestrator_budget_is_not_clamped_to_task_role_default(sv):
+    import json
+    sv.on()
+    out = sv.d(role="critic", budget_tokens=60000, idempotency_key="orchestrator-budget")
+    assert out["status"] == "accepted"
+    assert out["route"]["budget"]["effective_tokens"] == 60000
+    row = sv.k._conn().execute("SELECT budget_json FROM agent_assignments WHERE assignment_id=?",
+                              (out["assignment_id"],)).fetchone()
+    assert json.loads(row["budget_json"])["tokens"] == 60000
+    assert len(sv.started) == 1

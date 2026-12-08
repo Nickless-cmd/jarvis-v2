@@ -252,6 +252,12 @@ def _exec_run_code(args: dict[str, Any]) -> dict[str, Any]:
         workspace=str(caller.workspace_id or ""),
         parent_call_id=parent_call_id,
     )
+    # Runtime stempler `_runtime_`-nøgler ind i argumenterne (fx
+    # `_runtime_user_id`). `run_code`s kontrakt er PRÆCIS to felter, så
+    # stemplerne skal skrælles af FØR valideringen — ellers afvises hvert
+    # eneste kald i drift med «præcis felterne 'code' og 'description' kræves»
+    # (målt 8/12-2026: alle PTC-kald i benchmarken blev afvist af den grund).
+    rene_args = {"code": args.get("code"), "description": args.get("description")}
     return run_code(
-        args, references=references, caller=caller, dispatch_ctx=ctx,
+        rene_args, references=references, caller=caller, dispatch_ctx=ctx,
     )

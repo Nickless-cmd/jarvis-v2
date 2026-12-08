@@ -86,3 +86,41 @@ def test_stdout_bytes_counts_before_truncation():
 def test_failure_returns_bounded_error():
     view = run_code({"code": "throw new Error('y'.repeat(10_000))", "description": "d"})
     assert view["status"] == "error" and len(view["error"]) <= 2000 and view["truncated"]
+
+
+def test_handler_skraeller_runtime_stempler_af_foer_validering(monkeypatch):
+    """Runtime stempler `_runtime_`-nøgler i argumenterne — de må ikke nå valideringen.
+
+    Målt 8/12-2026: `_validate` kræver PRÆCIS `{code, description}`, og
+    handleren gav de stemplede argumenter videre ufiltreret. Resultatet var at
+    hvert eneste PTC-kald i drift blev afvist med «præcis felterne 'code' og
+    'description' kræves» — en afvisning der så ud som en kontraktfejl fra
+    modellen, men var vores egen.
+    """
+    from core.services import ptc_run_code as prc
+    from core.services import run_autonomy_context as rac
+
+    setet: list[dict] = []
+
+    monkeypatch.setattr(rac, "current_run_id", lambda: "run-test-1")
+    monkeypatch.setattr(rac, "current_round_key", lambda: "round-test-1")
+    monkeypatch.setattr(prc, "principal_from_runtime", lambda *a, **kw: _principal())
+    monkeypatch.setattr(prc, "create_reference_contract", lambda *a, **kw: object())
+    monkeypatch.setattr(prc, "run_code", lambda args, **kw: setet.append(dict(args)) or {"status": "ok"})
+
+    prc._exec_run_code({
+        "_runtime_user_id": "bjorn",
+        "_runtime_trust_all": True,
+        "_runtime_tool_use_id": "call-ABC",
+        "code": "inspect(1);",
+        "description": "d",
+    })
+
+    assert setet, "handleren kaldte ikke run_code"
+    assert set(setet[0]) == {"code", "description"}, setet[0]
+    assert setet[0]["code"] == "inspect(1);"
+
+
+def _principal():
+    from core.services.reference_contract import AccessContext
+    return AccessContext(user_id="bjorn", workspace_id="bjorn", audience="model")

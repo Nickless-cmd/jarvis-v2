@@ -319,6 +319,13 @@ def run_bridge(
             selector.register(wake_r, selectors.EVENT_READ, _WAKE)
 
             while open_read or pending:
+                if not outcome.cancelled and er_afbrudt is not None and er_afbrudt():
+                    outcome.cancelled = True
+                    try:
+                        os.killpg(proc.pid, 9)
+                    except (ProcessLookupError, PermissionError):
+                        pass  # gruppen kan allerede vaere vaek; at draebe igen er en no-op
+                    deadline = min(deadline, time.monotonic() + 2.0)
                 pending += _drain_replies(replies, outcome)
                 if pending and not writing:
                     selector.register(in_fd, selectors.EVENT_WRITE, _WRITE)
@@ -347,7 +354,13 @@ def run_bridge(
                     if key.data is _WRITE:
                         try:
                             written = os.write(in_fd, pending[:65536])
-                        except (BlockingIOError, OSError):
+                        except BlockingIOError:
+                            written = 0  # roeret er fuldt; proev igen naar det kan skrive
+                        except OSError:
+                            # Svar-kanalen er lukket (EPIPE/EBADF). Bytes kan aldrig
+                            # leveres, saa loekken maa ikke vente paa dem til fristen.
+                            outcome.dropped.append("svar-kanalen blev lukket")
+                            pending.clear()
                             written = 0
                         if written > 0:
                             del pending[:written]

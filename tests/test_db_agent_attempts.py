@@ -375,3 +375,39 @@ def test_the_worker_broker_follows_the_failover_for_model_and_text_calls(at, mon
     br.handle({"op": "model_text", "requires_tools": False})
     live = at.runs(acc["assignment_id"])[1]["run_id"]
     assert br.run_id == br._io.run_id == live
+
+
+def test_retry_success_clears_old_lease_error_in_artifacts_and_outbox(at):
+    from pathlib import Path
+    from core.runtime.db_agent_runtime import create_agent_message
+    ag, acc = at.agent()
+    retry = at.A_.begin_failover_attempt(from_run_id=acc['run_id'],
+        decision=CHAIN[1], reason='retry after recovery')
+    cn = at.c_._conn()
+    # Seed the recovery failure from the reported incident; the successor is real.
+    cn.execute("UPDATE agent_runs SET error_code='LEASE_EXPIRED', error_phase='recovery' WHERE run_id=?",
+               (acc['run_id'],))
+    cn.execute("UPDATE agent_runs SET status='completed' WHERE run_id=?", (retry['run_id'],))
+    cn.commit()
+    create_agent_message(message_id='retry-success-message', thread_id='retry-success',
+                         agent_id=ag['agent_id'], run_id=retry['run_id'],
+                         kind='result', content='Rapporten er færdig med verificeret resultat.')
+    at.c_.settle_agent_status(agent_id=ag['agent_id'], registry_status='completed')
+    assignment = cn.execute('SELECT status FROM agent_assignments WHERE assignment_id=?',
+                            (acc['assignment_id'],)).fetchone()
+    assert assignment[0] == 'completed'
+    final_run = cn.execute('SELECT status,error_code,error_phase FROM agent_runs WHERE run_id=?',
+                           (retry['run_id'],)).fetchone()
+    assert tuple(final_run) == ('completed', '', '')
+    files = {r['name']: Path(r['path']) for r in cn.execute(
+        'SELECT name,path FROM agent_artifacts WHERE run_id=?', (retry['run_id'],))}
+    result = json.loads(files['result.json'].read_text())
+    assert result['status'] == 'completed' and not result['error_code'] and not result['error_phase']
+    assert 'verificeret resultat' in files['final.txt'].read_text()
+    outbox = cn.execute('SELECT payload_json FROM agent_result_outbox WHERE assignment_id=?',
+                        (acc['assignment_id'],)).fetchall()
+    assert len(outbox) == 1
+    payload = json.loads(outbox[0]['payload_json'])
+    assert payload['status'] == 'completed' and not payload['error_code']
+    assert cn.execute('SELECT error_code FROM agent_runs WHERE run_id=?',
+                      (acc['run_id'],)).fetchone()[0] == 'LEASE_EXPIRED'

@@ -105,21 +105,34 @@ _Levende execution-budget — Fase 4._
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| class | `RundeFindes` | `` | Runden er allerede åbnet. Nulstilling kræver ``genaabn_runde``. | [src](../../../core/services/execution_budget.py#L85) |
-| class | `Graenser` | `` | De fire akser, hver for sig. Ejerens grænser — ikke Centralens. | [src](../../../core/services/execution_budget.py#L90) |
-| method | `Graenser.med_adaptiv` | `(self, *, max_dispatched=…, max_concurrent=…)` | Centralens justering. Kan kun SÆNKE — aldrig hæve over ejerens loft. | [src](../../../core/services/execution_budget.py#L106) |
-| function | `haarde_graenser` | `()` | Ejerens grænser. Læses fra runtime-state, så de kan sættes uden deploy. | [src](../../../core/services/execution_budget.py#L126) |
-| function | `autonom_justering` | `()` | Centralens eksisterende autonome budget som (kald, concurrency). | [src](../../../core/services/execution_budget.py#L155) |
-| function | `_ensure` | `(conn)` | — | [src](../../../core/services/execution_budget.py#L175) |
-| function | `_conn` | `()` | — | [src](../../../core/services/execution_budget.py#L241) |
-| function | `aabn_runde` | `(run_id, round_key, *, bestilt, adaptiv=…)` | Åbn rundens ledger. Kaster ``RundeFindes`` hvis den allerede findes. | [src](../../../core/services/execution_budget.py#L250) |
-| function | `genaabn_runde` | `(run_id, round_key)` | Genåbn en runde der allerede findes — EKSPLICIT, og den logger det. | [src](../../../core/services/execution_budget.py#L282) |
-| function | `reserver` | `(run_id, round_key, call_id, *, operation_key=…)` | Reservér dispatch-plads for ÉT bestemt kald — atomisk og identitetsbaseret. | [src](../../../core/services/execution_budget.py#L304) |
-| function | `noter_dispatch` | `(run_id, round_key, call_id)` | Bogfør at kaldet FAKTISK blev sendt afsted. Idempotent pr. call_id. | [src](../../../core/services/execution_budget.py#L407) |
-| function | `afregn` | `(run_id, round_key, *, call_id, udfald, forbrugt_ms=…)` | Afregn ÉT kald — identitetsbaseret og idempotent. | [src](../../../core/services/execution_budget.py#L441) |
-| function | `tilstand` | `(run_id, round_key)` | De fire tællere + de to lofter, som de faktisk står i ledgeren. | [src](../../../core/services/execution_budget.py#L483) |
-| function | `resterende` | `(run_id, round_key)` | Hvor mange kald der stadig må dispatches i runden. ``-1`` = ubegrænset. | [src](../../../core/services/execution_budget.py#L507) |
-| function | `noter_admitted` | `(run_id, round_key, antal)` | Bogfør hvor mange kald admissionen slap igennem med. | [src](../../../core/services/execution_budget.py#L526) |
+| function | `_oploes_vaerktoej` | `(tool_name, arguments=…)` | Opløs det egentlige værktøj og dets argumenter — inkl. `call_loaded_tool`. | [src](../../../core/services/execution_budget.py#L75) |
+| function | `effektklasse` | `(tool_name, arguments=…)` | Genbrug den eksisterende effektklassifikation fra `execution_outcome`. | [src](../../../core/services/execution_budget.py#L126) |
+| function | `er_laesende` | `(effect_class)` | Kun eksplicit og beviseligt `read_only` — alt andet behandles som skrivende. | [src](../../../core/services/execution_budget.py#L144) |
+| function | `byg_operationsnoegle` | `(tool_name, arguments=…, *, owner=…, workspace=…, target=…, session_id=…, mandate=…, tool_scope=…)` | Byg en afgrænset logisk operationsnøgle der overlever `round_key`. | [src](../../../core/services/execution_budget.py#L149) |
+| class | `RundeFindes` | `` | Runden er allerede åbnet. Nulstilling kræver ``genaabn_runde``. | [src](../../../core/services/execution_budget.py#L206) |
+| class | `Graenser` | `` | De adskilte budget-akser: pr. run, pr. runde, concurrency, forsøg, tid og fælles/ancestor. | [src](../../../core/services/execution_budget.py#L211) |
+| method | `Graenser.med_adaptiv` | `(self, *, max_dispatched=…, max_concurrent=…, max_dispatched_per_round=…)` | Centralens justering. Kan kun SÆNKE — aldrig hæve over ejerens loft. | [src](../../../core/services/execution_budget.py#L237) |
+| function | `_utilgaengelige_graenser` | `(grund)` | — | [src](../../../core/services/execution_budget.py#L262) |
+| function | `haarde_graenser` | `()` | Ejerens grænser. Læses fra runtime-state, så de kan sættes uden deploy. | [src](../../../core/services/execution_budget.py#L277) |
+| function | `autonom_justering` | `()` | Centralens eksisterende autonome budget som (kald, concurrency). | [src](../../../core/services/execution_budget.py#L346) |
+| function | `_ensure` | `(conn)` | — | [src](../../../core/services/execution_budget.py#L366) |
+| function | `_conn` | `()` | — | [src](../../../core/services/execution_budget.py#L463) |
+| function | `_min_positiv` | `(*vaerdier)` | Mindste positive loft (0 = ubegrænset). | [src](../../../core/services/execution_budget.py#L472) |
+| function | `_ensure_run_row` | `(conn, run_id, *, g, adaptiv=…, parent_run_id=…, shared_budget_id=…, shared_loft=…)` | Opret per-run-række hvis den ikke findes. Nulstiller aldrig `aabnet_at` eller `reserved`. | [src](../../../core/services/execution_budget.py#L478) |
+| function | `_ancestor_keys` | `(conn, run_id)` | Find særskilte ancestor/shared budget-rækker for et run (cyklus-sikret). | [src](../../../core/services/execution_budget.py#L511) |
+| function | `aabn_runde` | `(run_id, round_key, *, bestilt, adaptiv=…, round_loft=…, parent_run_id=…, shared_budget_id=…, shared_loft=…)` | Åbn rundens ledger og sikre run-ledgeren. Kaster ``RundeFindes`` hvis runden allerede findes. | [src](../../../core/services/execution_budget.py#L538) |
+| function | `genaabn_runde` | `(run_id, round_key)` | Genåbn en runde der allerede findes — EKSPLICIT, og den logger det. | [src](../../../core/services/execution_budget.py#L590) |
+| function | `reserver` | `(run_id, round_key, call_id, *, operation_key=…, effect_class=…, operation_scope=…)` | Reservér dispatch-plads for ÉT bestemt kald — atomisk og identitetsbaseret. | [src](../../../core/services/execution_budget.py#L616) |
+| function | `noter_dispatch` | `(run_id, round_key, call_id)` | Bogfør at kaldet FAKTISK blev sendt afsted. Idempotent pr. call_id. | [src](../../../core/services/execution_budget.py#L874) |
+| function | `noter_ukendt_udfald` | `(run_id, round_key, call_id, *, grund=…, receipt=…, tilstand=…)` | Persistér at et dispatchet kald endte med `unknown_outcome` eller `partial`. | [src](../../../core/services/execution_budget.py#L937) |
+| function | `afregn` | `(run_id, round_key, *, call_id, udfald, forbrugt_ms=…, receipt=…)` | Afregn ÉT kald — identitetsbaseret, idempotent og med `settled <= dispatched`. | [src](../../../core/services/execution_budget.py#L975) |
+| function | `operation_tilstand` | `(run_id, *, call_id=…, operation_key=…)` | Læs operationens tilstand på tværs af runder i samme run. | [src](../../../core/services/execution_budget.py#L1042) |
+| class | `ReconciliationEvidens` | `` | Struktureret, verificerbar evidens til reconciliation af ukendt/delvist udfald. | [src](../../../core/services/execution_budget.py#L1101) |
+| function | `afklar_operation` | `(run_id, operation_key, *, evidens, ny_tilstand=…)` | Eksplicit reconciliation af et ukendt/delvist udfald før fornyet udførelse. | [src](../../../core/services/execution_budget.py#L1129) |
+| function | `tilstand` | `(run_id, round_key)` | De fire tællere + de to lofter, som de faktisk står i ledgeren. | [src](../../../core/services/execution_budget.py#L1230) |
+| function | `run_tilstand` | `(run_id)` | Run-niveauets samlede tællere og lofter på tværs af alle runder. | [src](../../../core/services/execution_budget.py#L1254) |
+| function | `resterende` | `(run_id, round_key)` | Hvor mange kald der stadig må reserveres — strammeste af per-round, per-run og ancestor/shared. | [src](../../../core/services/execution_budget.py#L1281) |
+| function | `noter_admitted` | `(run_id, round_key, antal)` | Bogfør hvor mange kald admissionen slap igennem med. | [src](../../../core/services/execution_budget.py#L1347) |
 
 ## `core/services/execution_limits.py`
 _Model-facing wording of the runtime's execution limits — derived, never hard-coded in a prompt._

@@ -379,6 +379,75 @@ def test_agent_uden_daekkende_mandat_afvises(prod):
 
 
 # ── de faktiske tal Bjoern bad om (8/12-2026) ───────────────────────────────
+#
+# Bjoern 8/12-2026: «Maal inferenskald ved den autoritative inference-egress.
+# Nul netvaerksforbindelser udelukker ikke lokal inferens.» En socket-taelling
+# alene er derfor utilstraekkelig: en lokal model kan kaldes via loopback, via
+# en subprocess (CLI-rute) eller gennem en egress-graense der ikke er en socket.
+# Vi taeller derfor TRE uafhaengige graenser og kraever nul paa alle tre:
+#
+#   1. `central_llm_egress.observe` — den autoritative egress-rapportering som
+#      HVERT modelkald skal gaa gennem (record_cost, daemon_llm, hf_inference,
+#      openrouter, daemon_llm ...). Et kald der ikke rapporterer her, er netop
+#      den blinde plet maalingen skal afsloere.
+#   2. `socket.socket.connect` — ALLE forbindelser, inkl. loopback (127.0.0.1),
+#      saa en lokal ollama-model ikke kan slippe igennem som «ikke-netvaerk».
+#   3. `subprocess.Popen` — CLI-ruterne (claude-cli/agy-cli/codex-cli) starter
+#      en proces; det er inferens uden en socket i denne proces.
+
+
+class _Inferens:
+    """Taeller inferenskald paa alle tre graenser samtidig."""
+
+    def __init__(self) -> None:
+        self.egress: list = []
+        self.sockets: list = []
+        self.procs: list = []
+
+    @property
+    def total(self) -> int:
+        return len(self.egress) + len(self.sockets) + len(self.procs)
+
+
+def _tael_inferens():
+    """Kontekstmanager der taeller alle tre inferens-graenser. Yielder _Inferens."""
+    import contextlib
+    import socket
+    import subprocess
+
+    from core.services import central_llm_egress as _egress
+
+    @contextlib.contextmanager
+    def _cm():
+        t = _Inferens()
+        _orig_obs = _egress.observe
+        _orig_conn = socket.socket.connect
+        _orig_popen = subprocess.Popen
+
+        def _obs(*a, **kw):
+            t.egress.append(kw.get("lane") or (a[0] if a else ""))
+            return _orig_obs(*a, **kw)
+
+        def _conn(self, addr):
+            t.sockets.append(addr)
+            return _orig_conn(self, addr)
+
+        def _popen(self, *a, **kw):
+            t.procs.append(a[0] if a else kw.get("args"))
+            return _orig_popen(self, *a, **kw)
+
+        _egress.observe = _obs  # type: ignore[assignment]
+        socket.socket.connect = _conn  # type: ignore[assignment]
+        subprocess.Popen = _popen  # type: ignore[assignment]
+        try:
+            yield t
+        finally:
+            _egress.observe = _orig_obs  # type: ignore[assignment]
+            socket.socket.connect = _orig_conn  # type: ignore[assignment]
+            subprocess.Popen = _orig_popen  # type: ignore[assignment]
+
+    return _cm()
+
 
 def _caller(audience: str) -> "rc.AccessContext":
     return rc.AccessContext(user_id="bjorn", workspace_id="bjorn", audience=audience)
@@ -387,47 +456,35 @@ def _caller(audience: str) -> "rc.AccessContext":
 def test_maal_modelinput_klientpayload_og_inferenskald(prod, capsys):
     """Modelinput, klientpayload og antal inferenskald — maalt, ikke beskrevet.
 
-    Inferenskald maales som netvaerksforbindelser under hydreringen: et
-    modelkald kraever netvaerk, saa nul forbindelser er nul inferens. Det er en
-    staerkere maaling end at grep'e efter et funktionsnavn.
+    Inferens maales paa den autoritative egress PLUS loopback-sockets PLUS
+    subprocess-starter. Nul paa alle tre er nul inferens.
     """
-    import socket
-
     from core.services.jarvis_ui_guard import normalisér
 
     _live(prod)
     ref = _struktureret_reference(prod)
     tekst = _dil_med_reference(ref.id, ref.revision, "linje")
 
-    forbindelser: list = []
-    _orig = socket.socket.connect
-
-    def _talt(self, addr):
-        forbindelser.append(addr)
-        return _orig(self, addr)
-
-    socket.socket.connect = _talt  # type: ignore[assignment]
-    try:
+    with _tael_inferens() as t:
         ud = normalisér(tekst, run_id="run-maal")
-    finally:
-        socket.socket.connect = _orig  # type: ignore[assignment]
 
     assert "{ref:" not in ud, ud
-    assert forbindelser == [], f"netvaerkskald under hydrering: {forbindelser}"
+    assert t.total == 0, (
+        f"inferens under hydrering: egress={t.egress} sockets={t.sockets} procs={t.procs}"
+    )
 
     contract = rc.create_reference_contract(rc.JARVIS_HOME)
     model = contract.resolve(ref.id, caller=_caller("model"))
     client = contract.resolve(ref.id, caller=_caller("client"))
     with capsys.disabled():
         print(f"\nMAALT lille: model={model.status} klient={client.status} "
-              f"inferens={len(forbindelser)}")
+              f"inferens={t.total} (egress={len(t.egress)} sockets={len(t.sockets)} "
+              f"procs={len(t.procs)})")
     assert model.status == "ok" and client.status == "ok"
 
 
 def test_maal_stor_nyttelast_gennem_producenten(prod, capsys):
     """Stor nyttelast: modellen skal faa FORMEN, klienten dataene."""
-    import socket
-
     from core.services.jarvis_ui_guard import normalisér
 
     _live(prod)
@@ -449,29 +506,22 @@ def test_maal_stor_nyttelast_gennem_producenten(prod, capsys):
     model_stoerrelse = len(json.dumps(model.payload, default=str))
     klient_stoerrelse = len(json.dumps(client.payload, default=str))
 
-    forbindelser: list = []
-    _orig = socket.socket.connect
-
-    def _talt(self, addr):
-        forbindelser.append(addr)
-        return _orig(self, addr)
-
-    socket.socket.connect = _talt  # type: ignore[assignment]
-    try:
+    with _tael_inferens() as t:
         ud = normalisér(
             '```jarvis-ui\n{"type":"keyvalue","items":[{"key":"antal","value":'
             f'"{{ref:{ref_id}@{rev}.raekker}}"}}]}}\n```',
             run_id="run-maal-stor",
         )
-    finally:
-        socket.socket.connect = _orig  # type: ignore[assignment]
 
     with capsys.disabled():
         print(f"\nMAALT stor: model={model_stoerrelse} bytes | "
-              f"klient={klient_stoerrelse} bytes | inferens={len(forbindelser)}")
+              f"klient={klient_stoerrelse} bytes | inferens={t.total} "
+              f"(egress={len(t.egress)} sockets={len(t.sockets)} procs={len(t.procs)})")
         print(f"MAALT model-payload: {json.dumps(model.payload, default=str)[:300]}")
 
     assert klient_stoerrelse > 20_000
     assert model_stoerrelse < 2_000, f"modellen fik for meget: {model_stoerrelse}"
-    assert forbindelser == []
+    assert t.total == 0, (
+        f"inferens under hydrering: egress={t.egress} sockets={t.sockets} procs={t.procs}"
+    )
     assert "{ref:" not in ud, ud

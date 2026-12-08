@@ -620,10 +620,18 @@ def _guard_prod_shared_dir(request, monkeypatch, _prod_home_shield_dir):
     yield
 
 
-@pytest.fixture(scope="session")
-def _prod_state_shield_dir(tmp_path_factory):
-    """Én tmp-mappe pr. session som `state_store`s JSON-filer peges mod."""
-    return tmp_path_factory.mktemp("prod_state_shield")
+@pytest.fixture()
+def _prod_state_shield_dir(tmp_path):
+    """Én tmp-mappe pr. TEST som `state_store`s JSON-filer peges mod.
+
+    Var session-scoped indtil 8/12-2026. Det gav ÉN delt mappe for hele
+    suiten, saa et mandat skrevet af én test var aktiv i alle foelgende tests:
+    `session_mandates.json` ligger i `state_store` og blev derfor laest paa
+    tvaers af testfiler. En unik session i den enkelte test var ikke nok
+    isolation — lageret selv var delt. Per-test er den eneste grad der ikke
+    kan laekke, og den daekker ALLE state-filer, ikke kun mandaterne.
+    """
+    return tmp_path / "prod_state_shield"
 
 
 @pytest.fixture(autouse=True)

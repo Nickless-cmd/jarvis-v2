@@ -1859,7 +1859,7 @@ Generated from source. 11502/20758 functions/methods documented (55%). The list 
 - `core/services/recurring_tasks.py` :: `start_recurring_tasks_service` (L1192)
 - `core/services/recurring_tasks.py` :: `stop_recurring_tasks_service` (L1201)
 - `core/services/reference_contract.py` :: `ReferenceContract.put` (L618)
-- `core/services/reference_contract.py` :: `ReferenceContract.revoke_grant` (L913)
+- `core/services/reference_contract.py` :: `ReferenceContract.revoke_grant` (L921)
 - `core/services/reflection_cycle_daemon.py` :: `build_reflection_surface` (L146)
 - `core/services/reflection_cycle_daemon.py` :: `get_latest_reflection` (L142)
 - `core/services/reflection_signal_tracking.py` :: `build_runtime_reflection_signal_surface` (L51)

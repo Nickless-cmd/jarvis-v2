@@ -743,7 +743,15 @@ class ReferenceContract:
                 # fulde revision i stedet for en indholdslos summary. Under
                 # MODEL_INLINE_CHARS bevares direkte levering — der er intet at
                 # vinde ved at projicere et resultat man kunne have faaet helt.
-                if projection is None and len(raw) > MODEL_INLINE_CHARS:
+                # Kun STRUKTUREREDE nyttelaster projiceres. En raa tekst er
+                # allerede sin egen form, og modellen skal kunne side gennem
+                # den (offset/limit) — en projektion ville erstatte dataene
+                # med en beskrivelse af dem og goere paging umuligt.
+                if (
+                    projection is None
+                    and len(raw) > MODEL_INLINE_CHARS
+                    and isinstance(payload, (Mapping, list, tuple))
+                ):
                     projection = _dumps({
                         **semantic_projection(payload),
                         "full": f"{ref_id}@{revision}",

@@ -60,10 +60,25 @@ def test_manglende_identitet_giver_ikke_ejerprivilegier():
 
 
 def test_en_ai_kan_ikke_delegere_mere_end_den_har():
-    delegeret = ca.AgentIdentity(agent_id="a1", authority=ca.DELEGATED)
+    delegeret = ca.AgentIdentity(
+        agent_id="a1", authority=ca.DELEGATED, mandate_id="man-1"
+    )
     assert ca.may_delegate(delegeret, authority=ca.OWNER) is False
     assert ca.may_delegate(delegeret, authority=ca.DELEGATED) is True
     assert ca.may_delegate(delegeret, authority=ca.INTERNAL) is True
+
+
+def test_delegated_uden_bevist_mandat_giver_nul_delegerbar_myndighed():
+    """DELEGATED er en KLASSE, ikke en selvstaendig autorisation (Bjoern 8/12-2026).
+
+    En foraelder hvis mandat ikke kan bevises har nul delegerbar myndighed —
+    ellers blev »jeg er en agent« selv et privilegium. INTERNAL er stadig
+    tilladt: det er lagring som konsekvens af en autoriseret execution.
+    """
+    uden = ca.AgentIdentity(agent_id="a1", authority=ca.DELEGATED)
+    assert uden.mandate_id is None
+    assert ca.may_delegate(uden, authority=ca.DELEGATED) is False
+    assert ca.may_delegate(uden, authority=ca.INTERNAL) is True
 
 
 def test_agent_identitet_kraever_agent_id():

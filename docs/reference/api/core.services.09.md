@@ -120,11 +120,11 @@ _Et barn maa ikke laane foraeldrens autoritet — Fase 5._
 | function | `uden_foraeldrens_vaerktoejsscope` | `()` | Koer barnet uden foraeldrens INTERAKTIVE vaerktoejsscope. | [src](../../../core/services/child_authority.py#L43) |
 | function | `uden_foraeldrens_godkendelse` | `()` | Koer barnets arbejde UDEN foraeldrens ejer-godkendelse. | [src](../../../core/services/child_authority.py#L81) |
 | class | `AgentIdentity` | `` | Barnets identitet, baaret gennem dets assignment — ikke givet af kalderen. | [src](../../../core/services/child_authority.py#L125) |
-| method | `AgentIdentity.__post_init__` | `(self)` | — | [src](../../../core/services/child_authority.py#L134) |
-| function | `current_agent_identity` | `()` | Barnets identitet i dette scope — ``None`` uden for en agent-koersel. | [src](../../../core/services/child_authority.py#L146) |
-| function | `agent_identity_scope` | `(identity)` | Saet barnets identitet for blokken og nulstil den i ``finally``. | [src](../../../core/services/child_authority.py#L152) |
-| function | `identitet_for_agent` | `(agent_id, activation=…)` | Byg barnets identitet fra REGISTERET og aktiveringen. | [src](../../../core/services/child_authority.py#L165) |
-| function | `may_delegate` | `(parent, *, authority)` | En AI maa ikke delegere mere myndighed, end den selv har. | [src](../../../core/services/child_authority.py#L187) |
+| method | `AgentIdentity.__post_init__` | `(self)` | — | [src](../../../core/services/child_authority.py#L138) |
+| function | `current_agent_identity` | `()` | Barnets identitet i dette scope — ``None`` uden for en agent-koersel. | [src](../../../core/services/child_authority.py#L150) |
+| function | `agent_identity_scope` | `(identity)` | Saet barnets identitet for blokken og nulstil den i ``finally``. | [src](../../../core/services/child_authority.py#L156) |
+| function | `identitet_for_agent` | `(agent_id, activation=…)` | Byg barnets identitet fra REGISTERET og aktiveringen. | [src](../../../core/services/child_authority.py#L169) |
+| function | `may_delegate` | `(parent, *, authority)` | En AI maa ikke delegere mere myndighed, end den selv har. | [src](../../../core/services/child_authority.py#L209) |
 
 ## `core/services/child_failure_signal.py`
 _Et barn der doer, skal kunne SES — Fase 5._

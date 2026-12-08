@@ -130,6 +130,10 @@ class AgentIdentity:
     assignment_id: str | None = None
     parent_agent_id: str | None = None
     session_id: str | None = None
+    # Det BEVISTE foraeldermandat — ikke en paastand. DELEGATED er en KLASSE,
+    # ikke en selvstaendig autorisation: uden et mandat der kan verificeres i
+    # `session_mandate` har agenten nul delegerbar myndighed (Bjoern 8/12-2026).
+    mandate_id: str | None = None
 
     def __post_init__(self) -> None:
         if not str(self.agent_id or "").strip():
@@ -175,12 +179,30 @@ def identitet_for_agent(agent_id: str, activation: Mapping[str, Any] | None = No
     entry = get_agent_registry_entry(agent_id) or {}
     act = dict(activation or {})
     parent = str(entry.get("parent_agent_id") or "").strip() or None
+    session_id = str(entry.get("owner_session_id") or "").strip() or None
+    # Mandatet hentes fra det SAMME lager som `_require_mandate` laeser, saa
+    # der aldrig opstaar en parallel myndighed. Er der intet aktivt mandat,
+    # staar `mandate_id` tom — og saa giver `may_delegate` nul delegerbar
+    # myndighed (Bjoern 8/12-2026).
+    mandate_id = None
+    if session_id:
+        try:
+            from core.services import session_mandate as _sm
+
+            for _rec in _sm.active(session_id):
+                _mid = str(_rec.get("mandate_id") or "").strip()
+                if _mid:
+                    mandate_id = _mid
+                    break
+        except Exception:
+            mandate_id = None
     return AgentIdentity(
         agent_id=str(agent_id),
         authority=DELEGATED,
         assignment_id=str(act.get("assignment_id") or "").strip() or None,
         parent_agent_id=parent,
-        session_id=str(entry.get("owner_session_id") or "").strip() or None,
+        session_id=session_id,
+        mandate_id=mandate_id,
     )
 
 
@@ -194,5 +216,14 @@ def may_delegate(parent: AgentIdentity | None, *, authority: str) -> bool:
         return False
     if parent is None:
         return authority == INTERNAL
-    return _MYNDIGHED_RANG[authority] <= _MYNDIGHED_RANG[parent.authority]
+    if _MYNDIGHED_RANG[authority] > _MYNDIGHED_RANG[parent.authority]:
+        return False
+    # DELEGATED er en KLASSE, ikke en autorisation (Bjoern 8/12-2026). At
+    # delegere DELEGATED videre kraever at foraelderen kan BEVISE sit mandat —
+    # ellers ville en ukendt foraeldremandat give delegerbar myndighed, og saa
+    # var rangen alene et privilegie. INTERNAL er undtaget: det er lagring som
+    # konsekvens af en autoriseret execution, ikke en ny myndighed.
+    if authority == DELEGATED and not str(parent.mandate_id or "").strip():
+        return False
+    return True
 

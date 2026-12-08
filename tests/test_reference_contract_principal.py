@@ -94,11 +94,15 @@ def test_flag_af_lukker_ikke_eksisterende_kontrakt(store):
     assert store.resolve(ref, caller=caller).status == "ok"
 
 
-def test_asserted_principal_afvises_naar_flaget_er_taend(store, monkeypatch):
+def test_asserted_principal_afvises_uden_test_harness(store):
+    """Uden harness er kontrakten FAIL-CLOSED: en paastand er ikke et bevis.
+
+    Dette er produktionskonteksten — ingen runtime-identitet, ingen markoer.
+    """
     ref = _put(store)
-    _flag_on(monkeypatch)
     caller = rc.AccessContext(user_id="bjorn", workspace_id="ws-a", audience="client")
-    assert store.resolve(ref, caller=caller).status == "denied"
+    with rc.test_harness(False):
+        assert store.resolve(ref, caller=caller).status == "denied"
 
 
 def test_provenance_runtime_er_ikke_bevis_i_sig_selv(store, monkeypatch):
@@ -108,17 +112,16 @@ def test_provenance_runtime_er_ikke_bevis_i_sig_selv(store, monkeypatch):
     runtime-kontekst maa feltet ikke give adgang (Bjørn 8/12-2026).
     """
     ref = _put(store)
-    _flag_on(monkeypatch)
     caller = rc.AccessContext(
         user_id="bjorn", workspace_id="ws-a", audience="client", provenance="runtime"
     )
-    assert store.resolve(ref, caller=caller).status == "denied"
+    with rc.test_harness(False):
+        assert store.resolve(ref, caller=caller).status == "denied"
 
 
 def test_provenance_runtime_med_afvigende_bruger_afvises(store, monkeypatch):
     """Selv med en levende kontekst maa en afvigende principal ikke slippe ind."""
     ref = _put(store)
-    _flag_on(monkeypatch)
     _runtime_actor(monkeypatch)  # live: bjorn / ws-a / sess-1 / agent-1
     caller = rc.AccessContext(
         user_id="michelle", workspace_id="ws-a", audience="client", provenance="runtime"
@@ -129,20 +132,22 @@ def test_provenance_runtime_med_afvigende_bruger_afvises(store, monkeypatch):
 def test_matchende_runtime_principal_slipper_igennem(store, monkeypatch):
     """Beviset er sammenligningen med ContextVars — ikke feltet."""
     ref = _put(store)
-    _flag_on(monkeypatch)
     _runtime_actor(monkeypatch)
     caller = rc.principal_from_runtime("client")
     assert store.resolve(ref, caller=caller).status == "ok"
 
 
-def test_skrivevejen_kraever_runtime_principal(store, monkeypatch):
+def test_skrivevejen_kraever_runtime_principal(store):
+    """Hele skrivevejen — grant, revoke, pin, unpin — er fail-closed."""
     ref = _put(store)
-    _flag_on(monkeypatch)
     asserted = rc.AccessContext(user_id="bjorn", workspace_id="ws-a", audience="client")
-    with pytest.raises(PermissionError):
-        store.grant(ref, grantor=asserted, grantee_agent_id="agent-2", audience="model")
-    with pytest.raises(PermissionError):
-        store.revoke(ref, caller=asserted, reason="test")
+    with rc.test_harness(False):
+        with pytest.raises(PermissionError):
+            store.grant(ref, grantor=asserted, grantee_agent_id="agent-2", audience="model")
+        with pytest.raises(PermissionError):
+            store.revoke(ref, caller=asserted, reason="test")
+        with pytest.raises(PermissionError):
+            store.pin(ref, caller=asserted, holder_kind="session", holder_id="s-1")
 
 
 def test_produktion_kan_ikke_selv_erklaere_sig_klient(monkeypatch):

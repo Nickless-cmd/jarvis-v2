@@ -375,6 +375,25 @@ def pytest_terminal_summary(terminalreporter, config):
 
 
 @pytest.fixture(autouse=True)
+def _g2_test_harness():
+    """Markér at G2-referencelaget måles ISOLERET af test-infrastrukturen.
+
+    Kontrakten er FAIL-CLOSED som standard: en principal hvis identitet ingen
+    levende runtime-kontekst kan bekræfte får ingen adgang. Det låste
+    acceptgrundlag i ``tests/g2/`` konstruerer ``AccessContext`` direkte for at
+    måle kontrakten — ikke koblingen — og kræver derfor denne markør. Den
+    sættes KUN her; produktionskode har ingen vej til den (se
+    ``tests/test_reference_contract_production_entrypoints.py``). Tests der
+    bevidst simulerer produktionskonteksten slår den fra med
+    ``reference_contract.test_harness(False)``.
+    """
+    from core.services.reference_contract import test_harness
+
+    with test_harness(True):
+        yield
+
+
+@pytest.fixture(autouse=True)
 def _pin_deployment_env_for_tests(monkeypatch):
     """Ingen test må arve maskinens levende deploy-env (§20-sikkerhedsflag).
 

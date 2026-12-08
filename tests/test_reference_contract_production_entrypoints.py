@@ -295,3 +295,45 @@ def test_grant_uden_agentbinding_omgaar_ikke_producer(store, monkeypatch):
     )
     _live(monkeypatch, user="bjorn", workspace="ws-a", agent="agent-2")
     assert store.resolve(ref, caller=anden).status == "denied"
+
+
+def test_kun_test_infrastruktur_kan_slaa_harness_til():
+    """VAGT: produktionskoden har ingen vej til at slaa fail-closed fra.
+
+    Markoeren ``reference_test_harness`` saettes kun af ``tests/conftest.py``.
+    Findes navnet i en produktionsfil, er sikkerheden en indstilling igen —
+    praecis det Bjørn forbød 8/12-2026.
+    """
+    from pathlib import Path
+
+    rod = Path(__file__).resolve().parent.parent
+    produktions_roedder = ("core", "apps", "scripts")
+    fund: list[str] = []
+    for del_ in produktions_roedder:
+        for fil in (rod / del_).rglob("*.py"):
+            tekst = fil.read_text(errors="ignore")
+            if "reference_test_harness" in tekst or "_TEST_HARNESS" in tekst:
+                fund.append(str(fil.relative_to(rod)))
+    # Kontrakten selv EJER ContextVar'en; den maa ikke kunne SAETTE den udefra.
+    tilladte = {"core/services/reference_contract.py"}
+    fund = [f for f in fund if f not in tilladte]
+    assert fund == [], f"produktionskode refererer harness-markoeren: {fund}"
+
+
+def test_harness_er_af_uden_for_pytest():
+    """Kontrakten er fail-closed i en proces der ikke er pytest."""
+    import subprocess
+    import sys
+    from pathlib import Path
+
+    kode = (
+        "from core.services import reference_contract as rc;"
+        "print(rc._in_test_harness())"
+    )
+    # Traeet UNDER TEST — ikke en hardcodet sti. En fast sti gjorde at
+    # subprocessen importerede en anden kopi af kontrakten og målte intet.
+    rod = Path(__file__).resolve().parent.parent
+    ud = subprocess.run(
+        [sys.executable, "-c", kode], capture_output=True, text=True, cwd=str(rod)
+    )
+    assert ud.stdout.strip() == "False", ud.stdout + ud.stderr

@@ -7,6 +7,7 @@ den låste kontraktflade.
 """
 from __future__ import annotations
 
+import contextvars
 import threading
 import time
 from pathlib import Path
@@ -188,7 +189,13 @@ def test_samtidige_skrivninger_kan_ikke_begge_passere_loftet(contract, monkeypat
         except ValueError:
             udfald.append("afvist")
 
-    traade = [threading.Thread(target=worker, args=(i,)) for i in range(2)]
+    # ContextVars arves IKKE af nye traade — uden en kopi ville traaden se en
+    # tom runtime-kontekst og korrekt blive afvist (fail-closed). Testen maaler
+    # kvoten, ikke kontekst-arven, saa hver traad faar en kopi af konteksten.
+    traade = [
+        threading.Thread(target=contextvars.copy_context().run, args=(worker, i))
+        for i in range(2)
+    ]
     for t in traade:
         t.start()
     for t in traade:

@@ -173,15 +173,34 @@ class AccessContext:
     provenance: str = "asserted"
 
 
-def _require_runtime_principal() -> bool:
-    """Skal principalen BEVISES at komme fra runtime, frem for at være en påstand?
+#: Markør for at kontrakten måles ISOLERET af test-infrastrukturen.
+#: Default ``False`` = FAIL-CLOSED: en principal hvis identitet ingen levende
+#: runtime-kontekst kan bekræfte får ingen adgang. Kun ``tests/conftest.py``
+#: sætter den; produktionskode har ingen vej til det (en vagt-test afviser
+#: navnet uden for ``tests/``). Det er forskellen mellem en sikkerhed der er
+#: en EGENSKAB ved produktionsvejen og en der er en indstilling nogen kan slå
+#: fra — den forskel Bjørn krævede 8/12-2026.
+_TEST_HARNESS: contextvars.ContextVar[bool] = contextvars.ContextVar(
+    "reference_test_harness", default=False
+)
 
-    Default AF. Det låste acceptgrundlag (``tests/g2/``) konstruerer
-    ``AccessContext`` direkte, og et flag må ikke ændre den kontrakt det
-    måler. Flaget tændes når laget kobles på de rigtige flader, så
-    ``reference_require_runtime_principal=1`` i settings.
+
+@contextmanager
+def test_harness(active: bool = True) -> Iterator[None]:
+    """Kør kontrakten som test-infrastrukturen gør: uden runtime-kontekst.
+
+    Bruges af ``tests/conftest.py`` (autouse) og af de tests der bevidst
+    simulerer produktionskonteksten ved at slå den FRA.
     """
-    return bool(_configured_int("reference_require_runtime_principal", 0))
+    token = _TEST_HARNESS.set(bool(active))
+    try:
+        yield
+    finally:
+        _TEST_HARNESS.reset(token)
+
+
+def _in_test_harness() -> bool:
+    return bool(_TEST_HARNESS.get())
 
 
 #: Audience for det aktuelle entrypoint. Sættes af den AUTORITATIVE indgang
@@ -249,9 +268,11 @@ def _verify_principal(caller: Any) -> str | None:
     if live["actor_state"] in {"unauthenticated", "denied"}:
         return "runtime-konteksten er uautentificeret"
     if live["user_id"] is None:
-        # Ingen verificeret identitet i scope (bibliotek, CLI, test): der er
-        # intet at afvige fra, og principalens egne felter er eneste grundlag.
-        if _require_runtime_principal():
+        # Ingen verificeret identitet i scope. FAIL-CLOSED: principalens egne
+        # felter er en PÅSTAND, og en påstand er ikke et bevis. Undtagelsen er
+        # test-harnesset, som det låste acceptgrundlag kræver for at måle
+        # kontrakten isoleret.
+        if not _in_test_harness():
             return "principalen er ikke fra autoritativ runtime-kontekst"
         return None
     if str(getattr(caller, "user_id", "") or "").strip() != live["user_id"]:
@@ -269,9 +290,34 @@ def _verify_principal(caller: Any) -> str | None:
     declared = _entrypoint_audience.get()
     if declared and str(getattr(caller, "audience", "") or "") != declared:
         return "principalens audience afviger fra entrypointens"
-    if _require_runtime_principal() and getattr(caller, "provenance", "asserted") != "runtime":
-        return "principalen er ikke fra autoritativ runtime-kontekst"
+    # ``provenance`` gates der BEVIDST ikke på: feltet er en annotation enhver
+    # kalder kan skrive på sit eget objekt. Beviset er sammenligningen ovenfor.
     return None
+
+
+def _require_mandate(caller: Any, operation: str) -> str | None:
+    """Afvigelsesgrund hvis principalens mandat ikke dækker ``operation``.
+
+    Et menneske handler på sit EJERSKAB, som ``_owned`` håndhæver. En AGENT
+    handler på et MANDAT, og det skal være aktivt og dække operationen —
+    ellers ville en agentidentitet i sig selv være et ejerprivilegie, hvilket
+    den ikke er. Læses gennem ``session_mandate`` (samme lager som
+    ``mandate_grant``), så der ikke opstår en parallel myndighed.
+    """
+    if _in_test_harness():
+        return None
+    agent_id = str(getattr(caller, "agent_id", "") or "").strip()
+    if not agent_id:
+        # Menneske/klient: ejerskab er mandatet, og ``_owned`` håndhæver det.
+        return None
+    from core.services import session_mandate as _sm
+
+    session_id = str(getattr(caller, "session_id", "") or "").strip()
+    for record in _sm.active(session_id):
+        covers = record.get("covers") or []
+        if operation in covers or "*" in covers:
+            return None
+    return f"agentens mandat dækker ikke {operation}"
 
 
 def principal_from_runtime(audience: str | None = None, *, lane: str = "visible") -> AccessContext:
@@ -463,10 +509,17 @@ class ReferenceContract:
     ) -> ReferenceDescriptor:
         if not str(owner_user_id or "").strip() or not str(workspace_id or "").strip():
             raise ValueError("owner_user_id og workspace_id er påkrævet")
-        if caller is not None:
-            _deviation = _verify_principal(caller)
-            if _deviation:
-                raise PermissionError(_deviation)
+        if caller is None:
+            # Intet principal-argument: byg den fra runtime-konteksten frem for
+            # at springe kontrollen over. Et udeladt argument må ikke være en
+            # gratis omvej om sikkerheden.
+            caller = principal_from_runtime()
+        _deviation = _verify_principal(caller)
+        if _deviation:
+            raise PermissionError(_deviation)
+        _mandat = _require_mandate(caller, "reference:write")
+        if _mandat:
+            raise PermissionError(_mandat)
         # Findes der en verificeret identitet i scope, må ejer- og
         # workspace-påstanden ikke afvige fra den. Her bliver `put` fail-closed
         # i produktion uden at bryde bibliotekskald uden kontekst.
@@ -683,6 +736,9 @@ class ReferenceContract:
                 row_ids = _dumps(sorted(_row_ids(selection), key=repr))
             except _Refused as exc:
                 raise ValueError(exc.reason) from exc
+        _mandat = _require_mandate(grantor, "reference:grant")
+        if _mandat:
+            raise PermissionError(_mandat)
         with self._connect(write=True) as db:
             row = self._owned(db, ref_id, grantor)
             # En model må ikke give (sig selv) mere end den selv kan se.
@@ -725,6 +781,9 @@ class ReferenceContract:
 
     def revoke(self, ref_id: str, *, caller: Any, reason: str = "") -> None:
         """Tilbagekald alle revisioner. Kan ikke gøres af en model-kontekst."""
+        _mandat = _require_mandate(caller, "reference:revoke")
+        if _mandat:
+            raise PermissionError(_mandat)
         with self._connect(write=True) as db:
             self._owned(db, ref_id, caller)
             if caller.audience == "model":
@@ -756,6 +815,9 @@ class ReferenceContract:
             raise ValueError(f"ukendt holder_kind: {holder_kind!r}")
         if not str(holder_id or "").strip():
             raise ValueError("holder_id er påkrævet")
+        _mandat = _require_mandate(caller, "reference:pin")
+        if _mandat:
+            raise PermissionError(_mandat)
         cap = (
             _configured_min1(
                 f"reference_pin_max_days_{holder_kind}", _PIN_MAX_DAYS[holder_kind]
@@ -790,6 +852,9 @@ class ReferenceContract:
 
     def unpin(self, pin_id: str, *, caller: Any) -> None:
         """Frigiv en pin når holderen slettes. Kun ejer/audit."""
+        _mandat = _require_mandate(caller, "reference:unpin")
+        if _mandat:
+            raise PermissionError(_mandat)
         with self._connect(write=True) as db:
             pin = db.execute("SELECT ref_id FROM pins WHERE pin_id=?", (pin_id,)).fetchone()
             if pin is None:

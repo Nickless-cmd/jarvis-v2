@@ -7,3 +7,11 @@ The key now includes authToken and uses a JSON tuple to avoid separator ambiguit
 Validation: two new negative controls failed before the change (owner-only fixture text returned instead of unauthorized); 91 focused tests pass after, including real local-store logic with fake-indexeddb, sync and Composer integration. TypeScript and web production build pass. React act warnings in existing Composer tests remain. No model/API probes were made.
 
 This change covers resolver coalescing only. Real deployed Desk/PWA visual QA, component lifecycle behavior across identity changes, and standalone mobile support or direct owner-accepted blocker remain acceptance work. Browser inventory in this session had no open app tabs and no native-app access; it does not prove that no usable client exists on the machine.
+
+## Display lifecycle follow-up
+
+The shared PasteReferenceChip had a separate lifecycle gap: text remained in component state after credentials, server, reference or account changed. An outstanding request also retained the ability to replace new-account content. Its alive guard was set false during StrictMode cleanup and never restored on setup.
+
+The outer component now tracks those context values and advances an opaque numeric child key on change. React retries the guarded state adjustment before committing children; all old display, loading and error state is discarded together. Credentials are not put into React keys or DOM attributes. The old mount's cleanup blocks delayed results, and effect setup resets the live guard for StrictMode. Equivalent config objects preserve the existing cache and fold behavior.
+
+Seven component tests cover four context changes, a delayed old response after the new response, StrictMode, and equivalent-config folding without refetch. Six fail on the old source; all seven and the existing 91 focused paste tests pass after (98 total). TypeScript/web build passes. No inference calls or authenticated live paste probes. Desktop release 0.6.545 was already building separately when this patch was prepared; that existing tag does not contain these paste fixes and is not modified.

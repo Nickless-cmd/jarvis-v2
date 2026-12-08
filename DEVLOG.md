@@ -1,3 +1,7 @@
+## 2026-12-08 — Reset paste display at identity boundaries
+
+The shared paste chip now remounts its display/request state when the account/store, credentials, server or reference changes. Previously displayed text is removed before the changed context is committed, and delayed responses from the old mount are ignored. StrictMode effect replay also restores the live guard. Six synthetic component controls fail before repair; all 98 focused paste tests pass after. TypeScript/web production build pass. Authenticated client QA remains open; this is component-level evidence, not a production disclosure observation.
+
 ## 2026-12-08 — Isolate in-flight paste reads by credentials
 
 Concurrent paste cache misses now share a response only under the same API credentials, server, local scope and reference. Two synthetic cross-credential regressions returned the first account's text before the fix; all 91 focused store/sync/resolver/Composer tests pass after. TypeScript and web production build pass. No model calls. This proves resolver isolation, not live cross-client acceptance; real Desk/PWA QA and the standalone mobile dependency remain open.

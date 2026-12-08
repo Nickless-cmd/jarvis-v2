@@ -20479,7 +20479,7 @@
       ]
     },
     "execution_budget_calls": {
-      "digest": "61:94:73:32:72:f7:7d:7b:2b:e6:fd:2d:a2:6c:86:65:8f:9f:76:78:a9:8f:74:dc:29:37:c4:e8:ef:71:79:22",
+      "digest": "75:84:27:29:ce:e1:4d:9e:db:fc:92:f1:99:40:00:01:8a:d1:a0:81:38:16:dd:f6:bb:e6:31:53:94:df:ea:78",
       "schema": {
         "columns": [
           {
@@ -20511,6 +20511,14 @@
             "type": "INTEGER",
             "nullable": false,
             "default": "0",
+            "pk": 0,
+            "hidden": 0
+          },
+          {
+            "name": "idempotency_key",
+            "type": "TEXT",
+            "nullable": false,
+            "default": "''",
             "pk": 0,
             "hidden": 0
           },

@@ -57,6 +57,12 @@ wave ends -> the same path again
 `afgoer_segment_udfald` and the real `recover_due_once`; three checkpoints + a forced run limit continue in the same session with zero manual "continue"; paused/dismissed/mandate/cap/no-progress/unknown-outcome/other-user/forced never wake; duplicate agent
 wake merged; user-message race drops the wake; restart replay starts once; a wiring test asserts the production call sites). Six mutations (hook, preflight, own-wake exclusion, owner check, user priority, forced-exit guard) each turn tests red.
 
+## 4b. Evidence source (found and fixed during self-review)
+
+"Which tools did this run execute, and did any mutating call end with an unknown outcome?" is read from `tool.completed` events (`run_id`, `status`, `mutating`): the latest 3,000 of that kind (≈ 17 hours on the production host, 6 ms).
+The first version read the latest 600 events of *all* kinds, which on production span only ≈ 12 minutes — a long run's tool events would have fallen outside the window, turning real progress into "no progress" and, worse, a missed
+unknown outcome into "none". Unreadable evidence now **fails closed** (treated as an unknown outcome; the chain stops).
+
 ## 5. Known limits (not hidden)
 
 * The wave is a normal visible run with origin `agent-wake`: the Desk renders it as its own turn; there is no dedicated checkpoint/continuation card yet (data for one is in the events and `describe()`).

@@ -14,6 +14,7 @@ from core.services import visible_run_recovery_dispatcher as dispatcher
 from core.services.task_continuation_policy import HARD_MAX_WAVES
 
 OWNER, SESSION = "owner-1", "chat-sess-1"
+_REAL_RUN_TOOL_FACTS = tc.run_tool_facts            # the autouse fixture below stubs the module attribute; keep the real reader here
 
 
 @pytest.fixture(autouse=True)
@@ -300,3 +301,46 @@ def test_a_wave_is_recognised_by_its_journal_task_id_and_a_quiet_wave_counts_tow
     assert (second["action"], second["reason"]) == ("stop", "no-progress")
     assert side_tasks.get(sid)["status"] == "paused"                                         # the runtime parks it with a reason
     # a plain user run (no wake task id) with no tools is NOT a wave and is never counted as no-progress
+
+
+# ── the evidence reader (real events table) ──────────────────────────────────
+
+def _insert_events(rows):
+    import json
+    from core.runtime.db import connect
+    with connect() as conn:
+        for kind, payload in rows:
+            conn.execute("INSERT INTO events (kind, payload_json, created_at) VALUES (?, ?, ?)", (kind, json.dumps(payload), "2026-12-08T12:00:00+00:00"))
+        conn.commit()
+
+
+def test_run_tool_facts_reads_status_mutating_and_ignores_other_runs(isolated_runtime):
+    _insert_events([
+        ("tool.completed", {"run_id": "r-a", "tool": "bash", "status": "ok", "mutating": True}),
+        ("tool.completed", {"run_id": "r-a", "tool": "read_file", "status": "ok"}),
+        ("tool.completed", {"run_id": "r-a", "tool": "bash", "status": "timeout", "mutating": True}),
+        ("tool.completed", {"run_id": "r-a", "tool": "bash", "status": "approval_needed"}),
+        ("tool.completed", {"run_id": "r-b", "tool": "bash", "status": "ok"}),
+        ("tool.completed", {"run_id": "r-c", "tool": "bash", "status": "timeout", "mutating": False}),   # a read-only timeout is not an unknown EFFECT
+    ])
+    facts = _REAL_RUN_TOOL_FACTS("r-a")
+    assert (facts["ok"], facts["unknown_mutation"], facts["decision_pending"]) == (2, True, True)
+    quiet = {"ok": 0, "unknown_mutation": False, "decision_pending": False}
+    assert _REAL_RUN_TOOL_FACTS("r-c") == quiet and _REAL_RUN_TOOL_FACTS("") == quiet and _REAL_RUN_TOOL_FACTS("r-none") == quiet
+
+
+def test_run_tool_facts_still_sees_a_long_runs_events_behind_thousands_of_other_events(isolated_runtime):
+    """The first reader looked at the latest 600 events of ALL kinds (≈ 12 minutes in production) and would have missed this one."""
+    _insert_events([("tool.completed", {"run_id": "r-long", "tool": "bash", "status": "timeout", "mutating": True})]
+                   + [("heartbeat.tick", {"i": i}) for i in range(1500)])
+    assert _REAL_RUN_TOOL_FACTS("r-long")["unknown_mutation"] is True
+
+
+def test_unreadable_evidence_fails_closed_end_to_end(monkeypatch, world):
+    import core.runtime.db as db
+    monkeypatch.setattr(db, "connect", lambda *a, **k: (_ for _ in ()).throw(OSError("db nede")))
+    assert _REAL_RUN_TOOL_FACTS("r0")["unreadable"] is True
+    make_task()
+    monkeypatch.setattr(tc, "run_tool_facts", lambda rid: {"ok": 0, "unknown_mutation": False, "decision_pending": False, "unreadable": True})
+    res = end_run()
+    assert (res["reason"], res["notable"]) == ("unknown-outcome", True) and not wakes()

@@ -39,7 +39,7 @@ _FRAME = "[SYSTEM — opgavefortsættelse, ikke en besked fra brugeren]\n"
 _PENDING_DECISION = frozenset({"approval_needed", "approval_requested", "asked"})
 #: Statuses of a MUTATING tool call whose effect is not known.
 _UNKNOWN_EFFECT = frozenset({"timeout", "accepted"})
-_EVENT_WINDOW = 600
+_TOOL_EVENT_LIMIT = 3000
 
 
 def enabled() -> bool:
@@ -151,23 +151,32 @@ def _owner_user_id() -> str:
 # ── evidence ─────────────────────────────────────────────────────────────────
 
 def run_tool_facts(run_id: str) -> dict[str, Any]:
-    """Facts about the tools a run executed, from the event bus (`tool.completed` carries run_id, status, mutating)."""
-    facts = {"ok": 0, "unknown_mutation": False, "decision_pending": False}
+    """Facts about the tools a run executed, from `tool.completed` events (they carry run_id, status and `mutating`).
+
+    Reads the latest `_TOOL_EVENT_LIMIT` `tool.completed` events only (≈ 17 hours on the production host, 6 ms), NOT the latest events of
+    every kind: measured 8/12-2026, the last 600 events of all kinds span just ≈ 12 minutes, so a long run's tool events fall outside such
+    a window and a missing event would read as "no unknown outcome". If the evidence cannot be read at all, `unreadable` is set and the
+    caller stops (fail-closed)."""
+    facts: dict[str, Any] = {"ok": 0, "unknown_mutation": False, "decision_pending": False}
     rid = str(run_id or "")
     if not rid:
         return facts
     try:
-        from core.eventbus.bus import event_bus
-        events = event_bus.recent(limit=_EVENT_WINDOW)
+        import json
+        from core.runtime.db import connect
+        with connect() as conn:
+            rows = conn.execute("SELECT payload_json FROM events WHERE kind = 'tool.completed' ORDER BY id DESC LIMIT ?",
+                                (_TOOL_EVENT_LIMIT,)).fetchall()
     except Exception:
-        logger.warning("task-continuation: kunne ikke læse værktøjs-evidens for %s", rid[:24], exc_info=True)
+        logger.warning("task-continuation: kunne ikke læse værktøjs-evidens for %s — fortsættelse stoppes", rid[:24], exc_info=True)
         facts["unreadable"] = True
         return facts
-    for ev in events:
-        if str(ev.get("kind") or "") != "tool.completed":
+    for row in rows:
+        try:
+            payload = json.loads(row[0])
+        except (TypeError, ValueError):  # a malformed payload names no run: it cannot be this run's evidence
             continue
-        payload = ev.get("payload") if isinstance(ev.get("payload"), dict) else {}
-        if str(payload.get("run_id") or "") != rid:
+        if not isinstance(payload, dict) or str(payload.get("run_id") or "") != rid:
             continue
         status = str(payload.get("status") or "")
         if status == "ok":
@@ -235,14 +244,15 @@ def _build_inputs(*, task: dict[str, Any] | None, run_id: str, session_id: str, 
     except Exception:
         logger.warning("task-continuation: kunne ikke læse sessionens ejer", exc_info=True)
     # A wave is a run that was started from one of OUR wakes: its journal record carries that wake's task id.
-    progress = (facts["ok"] > 0) if parse_wake_task_id(recovery_task_id) is not None else None
+    progress = ((facts["ok"] > 0) if parse_wake_task_id(recovery_task_id) is not None and not facts.get("unreadable") else None)
     wrote = _user_wrote_after(session_id, _run_started_at(run_id)) if (task and check_user_activity) else False
     inputs = Inputs(
         switch_on=enabled(), autonomous=str(run_id).startswith("autonomous-"), exit_reason=str(exit_reason or ""),
         terminal_state=str(terminal_state or ""), task_status=(str(task.get("status") or "") if task else None),
         task_sleeping=bool(task and side_tasks.sovende(task)), continuation=cont, session_user=session_user,
         gate_ok=bool(gate_ok), gate_why=str(gate_why or ""), user_wrote_after_run_start=bool(wrote),
-        unknown_mutation=bool(facts["unknown_mutation"] or facts["decision_pending"]), progress_made=progress,
+        # Unreadable evidence is treated as an unknown outcome: continuing on evidence we could not read is the unsafe direction.
+        unknown_mutation=bool(facts["unknown_mutation"] or facts["decision_pending"] or facts.get("unreadable")), progress_made=progress,
         wake_pending=bool(task and _wake_pending(session_id, recovery_task_id)),
     )
     return inputs, facts

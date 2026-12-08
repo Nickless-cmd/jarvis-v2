@@ -143,3 +143,30 @@ def test_skrivevejen_kraever_runtime_principal(store, monkeypatch):
         store.grant(ref, grantor=asserted, grantee_agent_id="agent-2", audience="model")
     with pytest.raises(PermissionError):
         store.revoke(ref, caller=asserted, reason="test")
+
+
+def test_produktion_kan_ikke_selv_erklaere_sig_klient(monkeypatch):
+    """Uden entrypoint-derklaering maa en produktionsprincipal ikke vaelge «client».
+
+    «client» giver raa data og skriveadgang. Kan kalderen selv vaelge den, er
+    audience en paastand — praecis det kravet forbyder.
+    """
+    _runtime_actor(monkeypatch)
+    assert rc.principal_from_runtime("client").audience == "model"
+
+
+def test_entrypoint_kan_erklaere_klient(monkeypatch):
+    """Den autoritative indgang kan give «client» — og vinder over argumentet."""
+    _runtime_actor(monkeypatch)
+    with rc.entrypoint_audience("client"):
+        p = rc.principal_from_runtime("model")
+    assert p.audience == "client"
+
+
+def test_uden_kontekst_virker_argumentet_som_foer(monkeypatch):
+    """Bibliotekskald uden runtime-kontekst bevarer den gamle adfaerd."""
+    monkeypatch.setattr(_ws, "current_user_id", lambda: "")
+    monkeypatch.setattr(_ws, "current_workspace_name", lambda: "")
+    monkeypatch.setattr(_ws, "current_session_id", lambda: "")
+    monkeypatch.setattr(_ebc, "get_actor", lambda: None)
+    assert rc.principal_from_runtime("client").audience == "client"

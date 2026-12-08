@@ -85,7 +85,9 @@ def test_put_tillader_matchende_ejer(store, monkeypatch):
     _strict(monkeypatch)
     _live(monkeypatch, user="bjorn", workspace="ws-a")
     ref = _put(store)
-    assert store.resolve(ref, caller=rc.principal_from_runtime("client")).status == "ok"
+    with rc.entrypoint_audience("client"):
+        caller = rc.principal_from_runtime()
+    assert store.resolve(ref, caller=caller).status == "ok"
 
 
 def test_put_bevarer_bibliotekskontrakten_uden_kontekst(store):
@@ -118,8 +120,9 @@ def test_pin_kraever_autoritativ_identitet(store, monkeypatch):
     ref = _put(store)
     _strict(monkeypatch)
     _live(monkeypatch, user="bjorn", workspace="ws-a")
-    pin = store.pin(ref, caller=rc.principal_from_runtime("client"),
-                    holder_kind="session", holder_id="sess-1")
+    with rc.entrypoint_audience("client"):
+        caller = rc.principal_from_runtime()
+    pin = store.pin(ref, caller=caller, holder_kind="session", holder_id="sess-1")
     assert pin.startswith("pin-")
 
 
@@ -136,7 +139,8 @@ def test_unpin_kraever_autoritativ_identitet(store, monkeypatch):
     ref = _put(store)
     _strict(monkeypatch)
     _live(monkeypatch, user="bjorn", workspace="ws-a")
-    caller = rc.principal_from_runtime("client")
+    with rc.entrypoint_audience("client"):
+        caller = rc.principal_from_runtime()
     pin = store.pin(ref, caller=caller, holder_kind="session", holder_id="sess-1")
     store.unpin(pin, caller=caller)
 
@@ -145,15 +149,19 @@ def test_revoke_kraever_autoritativ_identitet(store, monkeypatch):
     ref = _put(store)
     _strict(monkeypatch)
     _live(monkeypatch, user="bjorn", workspace="ws-a")
-    store.revoke(ref, caller=rc.principal_from_runtime("client"), reason="test")
-    assert store.resolve(ref, caller=rc.principal_from_runtime("client")).status == "revoked"
+    with rc.entrypoint_audience("client"):
+        caller = rc.principal_from_runtime()
+    store.revoke(ref, caller=caller, reason="test")
+    assert store.resolve(ref, caller=caller).status == "revoked"
 
 
 def test_grant_kraever_autoritativ_identitet(store, monkeypatch):
     ref = _put(store)
     _strict(monkeypatch)
     _live(monkeypatch, user="bjorn", workspace="ws-a")
-    grant = store.grant(ref, grantor=rc.principal_from_runtime("client"),
+    with rc.entrypoint_audience("client"):
+        grantor = rc.principal_from_runtime()
+    grant = store.grant(ref, grantor=grantor,
                         grantee_agent_id="agent-9", audience="model")
     assert grant.startswith("grant-")
 
@@ -169,7 +177,8 @@ def test_raadighed_overlever_anden_producents_revision(store, monkeypatch):
     _strict(monkeypatch)
     _live(monkeypatch, user="bjorn", workspace="ws-a", agent="agent-1")
     ref = _put(store, agent="agent-1", logical="delt")
-    a = rc.principal_from_runtime("client")
+    with rc.entrypoint_audience("client"):
+        a = rc.principal_from_runtime()
     _live(monkeypatch, user="bjorn", workspace="ws-a", agent="agent-2")
     _put(store, agent="agent-2", logical="delt")
     # agent-1 er tilbage i sin egen kontekst og raader fortsat over revision 1,

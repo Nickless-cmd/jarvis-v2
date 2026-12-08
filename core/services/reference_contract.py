@@ -279,9 +279,19 @@ def principal_from_runtime(audience: str | None = None, *, lane: str = "visible"
     # fallback for kald uden for en entrypoint (CLI, tests) — ellers kunne en
     # kalder vælge sin egen audience og fx udgive sig for at være klienten.
     authoritative = _entrypoint_audience.get()
-    chosen = authoritative or (audience if audience in _AUDIENCES else "model")
+    live_user = str(_ws.current_user_id() or "").strip() or None
+    if authoritative:
+        chosen = authoritative
+    elif live_user is not None:
+        # Produktion uden en entrypoint-derklaering: kalderens argument maa
+        # IKKE eskalere til en bredere audience. «client» giver raa data og
+        # skriveadgang, saa den skal erklaeres af den autoritative indgang --
+        # ikke vaelges af den der kalder. «model» er den snaevreste.
+        chosen = "model"
+    else:
+        chosen = audience if audience in _AUDIENCES else "model"
     return AccessContext(
-        user_id=str(_ws.current_user_id() or "").strip() or None,
+        user_id=live_user,
         workspace_id=str(_ws.current_workspace_name() or "").strip() or None,
         audience=chosen,
         session_id=str(_ws.current_session_id() or "").strip() or None,

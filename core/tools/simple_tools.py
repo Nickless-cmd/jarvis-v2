@@ -1200,6 +1200,9 @@ def _execute_tool_impl(name: str, arguments: dict[str, Any]) -> dict[str, Any]:
     if not handler:
         result = {"error": f"Unknown tool: {name}", "status": "error"}
         _husk(result)
+        if not _intern:
+            from core.tools.tool_execution_gateway import _publish_undispatched
+            _publish_undispatched(name, arguments, result)
         return result
 
     # Serverside rolle-håndhævelse (Spor A, defense-in-depth): selv hvis model-
@@ -1334,6 +1337,9 @@ def _execute_tool_impl(name: str, arguments: dict[str, Any]) -> dict[str, Any]:
                     exc_info=True,
                 )
             _husk(result)
+            if not _intern:
+                from core.tools.tool_execution_gateway import _publish_undispatched
+                _publish_undispatched(name, arguments, result)
             return result
 
     # Trusted-folder gate: skrive/exec i ikke-betroet code-workspace → Execution-cluster 🔒
@@ -1354,6 +1360,9 @@ def _execute_tool_impl(name: str, arguments: dict[str, Any]) -> dict[str, Any]:
     if _trust_block:
         result = {"error": _trust_block, "status": "error", "blocked": "untrusted_workspace"}
         _husk(result)
+        if not _intern:
+            from core.tools.tool_execution_gateway import _publish_undispatched
+            _publish_undispatched(name, arguments, result)
         return result
 
     # Identiteten staar nu i payloadens ROD, ikke kun inde i argumenterne
@@ -1548,6 +1557,9 @@ def _execute_tool_force_impl(name: str, arguments: dict[str, Any]) -> dict[str, 
     if not handler:
         result = {"error": f"Unknown tool: {name}", "status": "error"}
         _record_tool_outcome_memory(name, arguments, result, mode="tool_force")
+        if not er_internt_kald():
+            from core.tools.tool_execution_gateway import _publish_undispatched
+            _publish_undispatched(name, arguments, result)
         return result
 
     # Emotional gate — can transform "execute" to escalate/verify/simplify
@@ -1598,6 +1610,9 @@ def _execute_tool_force_impl(name: str, arguments: dict[str, Any]) -> dict[str, 
                     "tool": name,
                 }
                 _record_tool_outcome_memory(name, arguments, result, mode="tool_force")
+                if not er_internt_kald():
+                    from core.tools.tool_execution_gateway import _publish_undispatched
+                    _publish_undispatched(name, arguments, result)
                 return result
     except Exception:
         # Aldrig blokér — men heller ikke tavst: et kast her betyder at
@@ -1668,23 +1683,7 @@ def _execute_tool_force_impl(name: str, arguments: dict[str, Any]) -> dict[str, 
     return result
 
 
-def _record_tool_outcome_memory(
-    name: str,
-    arguments: dict[str, Any],
-    result: dict[str, Any],
-    *,
-    mode: str,
-) -> None:
-    try:
-        from core.services.tool_outcome_memory import record_tool_outcome_memory
-        record_tool_outcome_memory(
-            tool_name=name,
-            arguments=arguments,
-            result=result,
-            mode=mode,
-        )
-    except Exception:  # self-safe: tool-outcome-memory ma ikke vælte tool-flow
-        pass
+from core.tools.tool_outcome_recording import _record_tool_outcome_memory  # noqa: E402,F401
 
 
 # ── Operator-bridge tools udskilt til simple_tools_operator.py (Boy Scout, 2026-07) ──

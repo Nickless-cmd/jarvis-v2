@@ -1,3 +1,7 @@
+## 2026-12-08 — Complete inner rejection event coverage
+
+Five inner early-return paths now emit one tool.completed with execution_started=false: unknown tool in normal/force dispatch, role denial, untrusted workspace and blocking emotional gate. Five new controls failed before repair; 135 focused executor, telemetry, enforcement, gate, outcome-memory and widget tests pass after. Internal system calls remain quiet. Before editing the oversized dispatcher, its independent outcome-memory helper was extracted and re-exported unchanged. Natural production coverage still awaits a matched measurement window.
+
 ## 2026-12-08 — Reach newer Nexus room messages
 
 Backward-compatible room.read offset/order parameters expose messages beyond the oldest 100, with next_offset and explicit end-of-page metadata. Real isolated storage tests cover 103 messages, recent-first reads, body suppression and membership revocation; 34 focused tests pass. Offset reads are not snapshots under concurrent mutation. Static audit distinguishes mandate expiry from JWT expiry; no credential changes. The six-part Muse task remains open.

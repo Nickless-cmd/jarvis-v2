@@ -83,8 +83,8 @@ Generated per-package reference for `core/`+`apps/`+`scripts/`. 20809 functions/
 - [`core.tools.01`](core.tools.01.md) — `__init__` … `file_tools_exec`
 - [`core.tools.02`](core.tools.02.md) — `force_handlers` … `nudge_broend_tools`
 - [`core.tools.03`](core.tools.03.md) — `nudge_tools` … `simple_tools_operator`
-- [`core.tools.04`](core.tools.04.md) — `simple_tools_web` … `workspace_capabilities_documents`
-- [`core.tools.05`](core.tools.05.md) — `workspace_capabilities_exec` … `world_model_tools`
+- [`core.tools.04`](core.tools.04.md) — `simple_tools_web` … `workspace_capabilities_const`
+- [`core.tools.05`](core.tools.05.md) — `workspace_capabilities_documents` … `world_model_tools`
 - [`core.tools.agent_dispatch_tool`](core.tools.agent_dispatch_tool.md)
 - [`core.tools.claude_dispatch`](core.tools.claude_dispatch.md)
 - [`core.undo`](core.undo.md)

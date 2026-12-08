@@ -285,6 +285,13 @@ _Grænser for værktøjs-kørsel — ét sted, så de to bash-stier ikke driver 
 | function | `bash_timeout_s` | `()` | Sekunder en enkelt bash-kommando må tage. Overstyres i runtime.json som | [src](../../../core/tools/tool_limits.py#L22) |
 | function | `timeout_note` | `(seconds, command=…)` | Besked når en kommando løber tør for tid. | [src](../../../core/tools/tool_limits.py#L35) |
 
+## `core/tools/tool_outcome_recording.py`
+_Self-safe persistence of tool outcomes, independent of dispatch._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_record_tool_outcome_memory` | `(name, arguments, result, *, mode)` | — | [src](../../../core/tools/tool_outcome_recording.py#L7) |
+
 ## `core/tools/tool_result_format.py`
 _Formatering af vaerktoejsresultater til modellen + verify-hints._
 
@@ -504,18 +511,4 @@ _`vis_widget` — en interaktiv flade i traaden, i en sandkasse._
 _Delte konstanter for workspace-capabilities._
 
 _(no top-level classes or functions)_
-
-## `core/tools/workspace_capabilities_documents.py`
-_Workspace-dokument-parsing (TOOLS.md / SKILLS.md → capability-sektioner)._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_approval_policy_for_execution_mode` | `(execution_mode)` | — | [src](../../../core/tools/workspace_capabilities_documents.py#L49) |
-| function | `_document_summary` | `(path, *, kind)` | — | [src](../../../core/tools/workspace_capabilities_documents.py#L87) |
-| function | `_document_sections` | `(path, *, kind)` | — | [src](../../../core/tools/workspace_capabilities_documents.py#L124) |
-| function | `_document_section_by_id` | `(path, *, kind, capability_id)` | — | [src](../../../core/tools/workspace_capabilities_documents.py#L163) |
-| function | `_section_summary` | `(section)` | — | [src](../../../core/tools/workspace_capabilities_documents.py#L170) |
-| function | `_runtime_capability_record` | `(item)` | — | [src](../../../core/tools/workspace_capabilities_documents.py#L289) |
-| function | `_normalize_body` | `(lines)` | — | [src](../../../core/tools/workspace_capabilities_documents.py#L312) |
-| function | `_slugify` | `(value)` | — | [src](../../../core/tools/workspace_capabilities_documents.py#L317) |
 

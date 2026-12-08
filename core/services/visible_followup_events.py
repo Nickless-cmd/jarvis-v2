@@ -88,6 +88,9 @@ class FollowupDone:
     # Must be threaded into the assistant message that joins the next
     # ToolExchange so multi-round agentic loops survive past round 1.
     reasoning_content: str = ""
+    # Optional provider thinking-block signature (DeepSeek Messages API).
+    # Preserved on same-route replay; stripped on cross-provider/model failover.
+    reasoning_signature: str = ""
     # Provider stream end reason: "" (unknown/legacy), "stop", "length", ...
     finish_reason: str = ""
     # Raw DSML requested a tool while structured tool calls were unavailable.
@@ -185,6 +188,8 @@ class ToolExchange:
     # Reasoning content from thinking-mode models — must be replayed in the
     # assistant message on followup turns (Deepseek requires this).
     reasoning_content: str = ""
+    # Optional provider thinking-block signature (DeepSeek Messages API).
+    reasoning_signature: str = ""
     # En ægte bruger-styring der landede MELLEM runder (Bjørn 7/10-2026).
     # Den hører i historikken, ikke i halen. Halen genopbygges hver runde, saa
     # en styring dér blev gensendt som en frisk brugerbesked i HVER runde —

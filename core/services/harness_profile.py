@@ -51,10 +51,12 @@ _API_FAMILIES: Final[dict[str, str]] = {
 }
 
 #: Kendte visible/runtime-adapter-protokoller for providere der ikke lever i
-#: ``CHEAP_PROVIDER_DEFAULTS`` (fx lokal/cloud ``ollama`` og ``github-copilot``).
+#: ``CHEAP_PROVIDER_DEFAULTS`` (fx lokal/cloud ``ollama``, ``github-copilot``
+#: og DeepSeeks officielle Anthropic Messages-rute ``deepseek-official``).
 _RUNTIME_ADAPTER_PROTOCOLS: Final[dict[str, str]] = {
     "ollama": "ollama",
     "github-copilot": "openai-chat",
+    "deepseek-official": "anthropic-messages",
 }
 
 #: Protokoller der dokumenteret understoetter strukturerede native tool-kald
@@ -231,7 +233,7 @@ def _reasoning_replay_and_field(
 
 def _prompt_cache_and_usage(provider: str, protocol: str, api_family: str) -> tuple[str, str]:
     """Afgoer (prompt_cache, usage_in_stream) ud fra maalte egenskaber."""
-    if provider == "deepseek" and api_family == "chat-completions":
+    if provider in ("deepseek", "deepseek-official") and api_family in ("chat-completions", "messages"):
         return "prefix", "supported"
     if protocol in ("ollama", "ollama-chat") or api_family == "responses":
         return "unsupported", "unsupported"

@@ -357,8 +357,20 @@ class OllamaFollowupAdapter:
             _pburl(provider="ollama", registry=_lprr()) or "http://127.0.0.1:11434"
         ).rstrip("/")
 
+        from core.services import provider_adapter as _pa
+        _profile = _pa.resolve_profile(self.provider_id, model)
         messages = (list(base_messages) + self._serialize_exchanges(exchanges)
                     + list(trailing_messages or []))
+        _adapted = _pa.adapt_messages_for_profile(
+            messages, target_profile=_profile,
+            has_tools=bool(tool_definitions), strict=False,
+        )
+        messages = _adapted.messages
+        if _adapted.unresolved_capabilities:
+            _log.warning(
+                "ollama followup round=%d model=%s uafklarede capabilities: %s",
+                round_index, model, ", ".join(_adapted.unresolved_capabilities),
+            )
 
         _options: dict[str, object] = {"num_ctx": 262_144}
         # Lav agentisk temperatur (anti-hallucination). Ollama læser sampling-
@@ -1511,8 +1523,19 @@ class CodexFollowupAdapter:
         profile = str(cfg.get("auth_profile") or "").strip() or "codex"
         base_url = str(cfg.get("base_url") or "").strip()
 
+        from core.services import provider_adapter as _pa
+        _profile = _pa.resolve_profile(self.provider_id, model)
+        _base_adapted = _pa.adapt_messages_for_profile(
+            base_messages, target_profile=_profile,
+            has_tools=bool(tool_definitions), strict=False,
+        )
+        if _base_adapted.unresolved_capabilities:
+            _log.warning(
+                "codex followup round=%d model=%s uafklarede capabilities: %s",
+                round_index, model, ", ".join(_base_adapted.unresolved_capabilities),
+            )
         input_items = self._build_input(
-            base_messages, exchanges, trailing_messages=trailing_messages)
+            _base_adapted.messages, exchanges, trailing_messages=trailing_messages)
         collected_tool_calls: list[dict] = []
         try:
             for ev in _iter_openai_codex_chat_events(

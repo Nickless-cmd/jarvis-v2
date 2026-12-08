@@ -83,6 +83,17 @@ def _execute_ollama_model(
 
     visible_input = _vm()._build_visible_input(message, session_id=session_id)
     messages = serialize_ollama_chat_messages(visible_input)
+    from core.services import provider_adapter as _pa
+    _profile = _pa.resolve_profile("ollama", model)
+    _adapted = _pa.adapt_messages_for_profile(
+        messages, target_profile=_profile, has_tools=True, strict=False,
+    )
+    messages = _adapted.messages
+    if _adapted.unresolved_capabilities:
+        logger.warning(
+            "visible-ollama uafklarede capabilities for %s: %s",
+            _profile.id, ", ".join(_adapted.unresolved_capabilities),
+        )
     from core.services.turens_vaerktoejer import vaerktoejer_for_turen
     tools = vaerktoejer_for_turen(
         get_tool_definitions(), user_message=message, session_id=session_id,
@@ -304,6 +315,17 @@ def _stream_ollama_model(
 
     visible_input = _vm()._build_visible_input(message, session_id=session_id)
     messages = serialize_ollama_chat_messages(visible_input)
+    from core.services import provider_adapter as _pa
+    _profile = _pa.resolve_profile("ollama", model)
+    _adapted = _pa.adapt_messages_for_profile(
+        messages, target_profile=_profile, has_tools=True, strict=False,
+    )
+    messages = _adapted.messages
+    if _adapted.unresolved_capabilities:
+        logger.warning(
+            "visible-ollama uafklarede capabilities for %s: %s",
+            _profile.id, ", ".join(_adapted.unresolved_capabilities),
+        )
     from core.services.turens_vaerktoejer import vaerktoejer_for_turen
     tools = vaerktoejer_for_turen(
         get_tool_definitions(), user_message=message, session_id=session_id,

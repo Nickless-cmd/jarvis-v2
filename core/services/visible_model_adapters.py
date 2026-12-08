@@ -617,6 +617,17 @@ def _run_openai_compatible_visible(
         provider=provider,
         model=model,
     )
+    from core.services import provider_adapter as _pa
+    _profile = _pa.resolve_profile(provider, model)
+    _adapted = _pa.adapt_messages_for_profile(
+        chat_messages, target_profile=_profile, has_tools=True, strict=False,
+    )
+    chat_messages = _adapted.messages
+    if _adapted.unresolved_capabilities:
+        logger.warning(
+            "visible-execute uafklarede capabilities for %s: %s",
+            _profile.id, ", ".join(_adapted.unresolved_capabilities),
+        )
     _assembly_ms = int((_time.monotonic() - _t_assembly) * 1000)
     from core.services.turens_vaerktoejer import vaerktoejer_for_turen
     tools = vaerktoejer_for_turen(

@@ -50,8 +50,61 @@ logger = logging.getLogger(__name__)
 MAX_PAYLOAD_BYTES = 64 * 1024 * 1024
 #: Så meget modellen får uden eksplicit ``model_projection`` pr. opslag.
 MODEL_INLINE_CHARS = 8_000
+#: Bløde lofter pr. (ejer, workspace). KONFIGURERBARE defaults — en skrivning
+#: over loftet afvises; intet slettes. Læses gennem retention-politikken.
+MAX_REFS_PER_SCOPE = 20_000
+MAX_BYTES_PER_SCOPE = 2 * 1024 * 1024 * 1024
+#: Pinning kan kun gøre retention KORTERE end holderens loft, aldrig længere.
+#: Uden dette loft ville en pin være implicit ubegrænset retention. Lofterne er
+#: konfigurerbare defaults; nøglen er ``reference_pin_max_days_<holder_kind>``.
+_PIN_MAX_DAYS = {"session": 30, "artifact": 365, "agent_task": 7, "manual": 90}
+#: Referencer uden eksplicit ``ttl_seconds`` får denne levetid. Uden den ville
+#: de aldrig udløbe — det er implicit ubegrænset retention, som ikke er tilladt.
+DEFAULT_REF_TTL_DAYS = 7
 
 _AUDIENCES = frozenset({"model", "client", "audit"})
+
+
+def _configured_int(key: str, default: int) -> int:
+    """Læs en konfigureret grænse gennem husets retention-politik.
+
+    Samme mekanisme som ``retention._configured_days``: værdien hentes fra
+    ``load_settings().extra``, ellers bruges defaulten.
+    """
+    try:
+        from core.runtime.settings import load_settings
+
+        return max(1, int(load_settings().extra.get(key, default)))
+    except Exception:  # en konfigurationsfejl maa ikke vaelte en laesning; default er sikker
+        return default
+
+
+def _enforce_quota(
+    db: sqlite3.Connection, owner_user_id: str, workspace_id: str, *, extra_bytes: int
+) -> None:
+    """Afvis skrivningen når (ejer, workspace) er over sit loft. Sletter intet.
+
+    Kaldes ALTID inde i en ``BEGIN IMMEDIATE``-transaktion, så tælling og
+    indsættelse er serialiseret: to samtidige skrivninger kan ikke begge
+    passere et loft som de tilsammen overskrider.
+    """
+    max_refs = _configured_int("reference_quota_max_refs", MAX_REFS_PER_SCOPE)
+    max_bytes = _configured_int("reference_quota_max_bytes", MAX_BYTES_PER_SCOPE)
+    row = db.execute(
+        "SELECT COUNT(*) AS n, COALESCE(SUM(bytes), 0) AS b FROM refs "
+        "WHERE owner_user_id=? AND workspace_id=?",
+        (owner_user_id, workspace_id),
+    ).fetchone()
+    if row["n"] >= max_refs:
+        raise ValueError(
+            f"referencekvoten er nået for {owner_user_id}/{workspace_id}: "
+            f"{row['n']} referencer (loft {max_refs})"
+        )
+    if row["b"] + extra_bytes > max_bytes:
+        raise ValueError(
+            f"referencekvoten er nået for {owner_user_id}/{workspace_id}: "
+            f"{row['b']} + {extra_bytes} bytes over loft {max_bytes}"
+        )
 #: Metadata der må vises til model/audit. Alt andet (stier, signerede URL'er,
 #: ukendte nøgler) holdes tilbage.
 _SAFE_METADATA = ("width", "height", "duration_ms", "page_count", "row_count")
@@ -82,6 +135,12 @@ CREATE TABLE IF NOT EXISTS grants (
     grantee_agent_id TEXT, grantee_workspace_id TEXT, audience TEXT NOT NULL,
     row_ids TEXT, revoked INTEGER NOT NULL DEFAULT 0
 );
+CREATE TABLE IF NOT EXISTS pins (
+    pin_id TEXT PRIMARY KEY, ref_id TEXT NOT NULL, revision INTEGER NOT NULL,
+    holder_kind TEXT NOT NULL, holder_id TEXT NOT NULL, policy TEXT,
+    expires_at REAL NOT NULL, created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS pins_ref ON pins (ref_id, revision);
 """
 
 
@@ -256,7 +315,14 @@ class ReferenceContract:
         provenance_json = _dumps(dict(provenance or {}))
         metadata_json = _dumps(dict(metadata or {}))
         created = datetime.now(UTC)
-        expires = None if ttl_seconds is None else created.timestamp() + ttl_seconds
+        # Enhver reference har en effektiv udløbspolitik. Uden en eksplicit TTL
+        # arves politikken for de gamle lag — ellers ville referencen aldrig udløbe.
+        effective_ttl = (
+            _configured_int("reference_default_ttl_days", DEFAULT_REF_TTL_DAYS) * 86_400
+            if ttl_seconds is None
+            else int(ttl_seconds)
+        )
+        expires = created.timestamp() + effective_ttl
         logical = str(logical_id).strip() if logical_id else None
 
         storage_key = tool_result_store.save_tool_result(
@@ -271,15 +337,30 @@ class ReferenceContract:
         )
         try:
             with self._connect(write=True) as db:
+                _enforce_quota(db, owner_user_id, workspace_id, extra_bytes=len(raw))
                 previous = None
+                reuse_id = None
+                next_revision = 1
                 if logical:
                     previous = db.execute(
                         "SELECT ref_id, revision FROM refs WHERE owner_user_id=? AND "
                         "workspace_id=? AND logical_id=? ORDER BY revision DESC LIMIT 1",
                         (owner_user_id, workspace_id, logical),
                     ).fetchone()
-                ref_id = previous["ref_id"] if previous else f"rr:tool_result:{uuid4().hex}"
-                revision = previous["revision"] + 1 if previous else 1
+                    if previous is not None:
+                        reuse_id = previous["ref_id"]
+                        next_revision = previous["revision"] + 1
+                        # En tilbagekaldt identitet må ikke genoplives af en ny
+                        # revision: så ville revocation kun gælde indtil næste
+                        # skrivning. Revisionstællingen fortsætter, ref_id frigives.
+                        if db.execute(
+                            "SELECT 1 FROM refs WHERE ref_id=? AND "
+                            "revoked_reason IS NOT NULL LIMIT 1",
+                            (reuse_id,),
+                        ).fetchone() is not None:
+                            reuse_id = None
+                ref_id = reuse_id or f"rr:tool_result:{uuid4().hex}"
+                revision = next_revision
                 db.execute(
                     "INSERT INTO refs (ref_id, revision, owner_user_id, workspace_id, "
                     "logical_id, storage_key, encoding, digest, kind, media_type, bytes, "
@@ -395,6 +476,15 @@ class ReferenceContract:
                 or grantee_workspace_id not in (None, row["workspace_id"])
             ):
                 raise PermissionError("model-kontekst kan ikke udvide sin egen adgang")
+            # Ingen kontekst må delegere data den ikke selv må se: audit ser kun
+            # metadata, og kan derfor ikke udstede et grant paa en client_only-
+            # eller projektionsreference.
+            if grantor.audience == "audit" and (
+                row["client_only"] or row["projection"] is not None
+            ):
+                raise PermissionError(
+                    "audit-kontekst kan ikke delegere data den ikke selv maa se"
+                )
             grant_id = f"grant-{uuid4().hex}"
             db.execute(
                 "INSERT INTO grants (grant_id, ref_id, revision, grantee_agent_id, "
@@ -412,6 +502,8 @@ class ReferenceContract:
             if grant is None:
                 raise PermissionError("ukendt grant")
             self._owned(db, grant["ref_id"], caller)
+            if caller.audience == "model":
+                raise PermissionError("model-kontekst kan ikke tilbagekalde grants")
             db.execute("UPDATE grants SET revoked=1 WHERE grant_id=?", (grant_id,))
 
     def revoke(self, ref_id: str, *, caller: Any, reason: str = "") -> None:
@@ -425,21 +517,109 @@ class ReferenceContract:
                 (reason or "tilbagekaldt", ref_id),
             )
 
-    def run_retention(self, *, now_epoch: float | None = None) -> int:
-        now = time.time() if now_epoch is None else now_epoch
+    # ── pinning (differentieret retention) ───────────────────────────────
+
+    def pin(
+        self,
+        ref_id: str,
+        *,
+        caller: Any,
+        holder_kind: str,
+        holder_id: str,
+        ttl_seconds: int | None = None,
+    ) -> str:
+        """Bind én konkret revision til en holder (samtale, artefakt, agentopgave).
+
+        Pinning beskytter revisionen mod oprydning og holder den læsbar indtil
+        pinnen udløber — men den kan ALDRIG genoplive en revokeret reference,
+        overtrumfe ejerens politik eller forlænge ud over holderens loft.
+        ``ttl_seconds`` kan kun gøre levetiden kortere end loftet.
+        """
+        if holder_kind not in _PIN_MAX_DAYS:
+            raise ValueError(f"ukendt holder_kind: {holder_kind!r}")
+        if not str(holder_id or "").strip():
+            raise ValueError("holder_id er påkrævet")
+        cap = (
+            _configured_int(
+                f"reference_pin_max_days_{holder_kind}", _PIN_MAX_DAYS[holder_kind]
+            )
+            * 86_400
+        )
+        ttl = cap if ttl_seconds is None else max(1, min(int(ttl_seconds), cap))
         with self._connect(write=True) as db:
-            due = db.execute(
+            row = self._owned(db, ref_id, caller)
+            if caller.audience == "model":
+                raise PermissionError("model-kontekst kan ikke pinne referencer")
+            if row["revoked_reason"] is not None:
+                raise PermissionError("en revokeret reference kan ikke pinnes")
+            # ``expired`` sættes først af retention-sweepen. En reference hvis
+            # TTL er passeret må ikke kunne genoplives ved at pinne den i vinduet
+            # før sweepen har kørt.
+            if row["expired"] or (
+                row["expires_at"] is not None and row["expires_at"] <= time.time()
+            ):
+                raise PermissionError("en udløbet reference kan ikke pinnes")
+            pin_id = f"pin-{uuid4().hex}"
+            db.execute(
+                "INSERT INTO pins (pin_id, ref_id, revision, holder_kind, holder_id, "
+                "policy, expires_at, created_at) VALUES (?,?,?,?,?,?,?,?)",
+                (
+                    pin_id, row["ref_id"], row["revision"], holder_kind, str(holder_id),
+                    f"{holder_kind}:{_PIN_MAX_DAYS[holder_kind]}d",
+                    time.time() + ttl, datetime.now(UTC).isoformat(),
+                ),
+            )
+        return pin_id
+
+    def unpin(self, pin_id: str, *, caller: Any) -> None:
+        """Frigiv en pin når holderen slettes. Kun ejer/audit."""
+        with self._connect(write=True) as db:
+            pin = db.execute("SELECT ref_id FROM pins WHERE pin_id=?", (pin_id,)).fetchone()
+            if pin is None:
+                raise PermissionError("ukendt pin")
+            self._owned(db, pin["ref_id"], caller)
+            if caller.audience == "model":
+                raise PermissionError("model-kontekst kan ikke frigive pins")
+            db.execute("DELETE FROM pins WHERE pin_id=?", (pin_id,))
+
+    @staticmethod
+    def _pinned(db: sqlite3.Connection, row: sqlite3.Row, *, now: float) -> bool:
+        return db.execute(
+            "SELECT 1 FROM pins WHERE ref_id=? AND revision=? AND expires_at>? LIMIT 1",
+            (row["ref_id"], row["revision"], now),
+        ).fetchone() is not None
+
+    def run_retention(self, *, now_epoch: float | None = None) -> int:
+        """Ryd udløbne og revokerede revisioner. Pinnede overlever til pinnen udløber.
+
+        En revokering overtrumfer altid en pin: sikkerhed går forud for historik.
+        """
+        now = time.time() if now_epoch is None else now_epoch
+        removed = 0
+        with self._connect(write=True) as db:
+            # 1. Revokerede ryddes straks — pinning må ikke tilsidesætte revocation.
+            revoked = db.execute(
                 "SELECT ref_id, revision, storage_key FROM refs "
-                "WHERE expired=0 AND expires_at IS NOT NULL AND expires_at<=?",
-                (now,),
+                "WHERE revoked_reason IS NOT NULL AND expired=0"
             ).fetchall()
-            for row in due:
+            # 2. Udløbne uden en gyldig pin.
+            due = db.execute(
+                "SELECT r.ref_id, r.revision, r.storage_key FROM refs r "
+                "WHERE r.expired=0 AND r.expires_at IS NOT NULL AND r.expires_at<=? "
+                "AND NOT EXISTS (SELECT 1 FROM pins p WHERE p.ref_id=r.ref_id "
+                "AND p.revision=r.revision AND p.expires_at>?)",
+                (now, now),
+            ).fetchall()
+            for row in list(revoked) + list(due):
                 self._payload_path(row["storage_key"]).unlink(missing_ok=True)
                 db.execute(
                     "UPDATE refs SET expired=1, projection=NULL WHERE ref_id=? AND revision=?",
                     (row["ref_id"], row["revision"]),
                 )
-        return len(due)
+                removed += 1
+            # 3. Udløbne pins ryddes, så indekset ikke vokser uden læser.
+            db.execute("DELETE FROM pins WHERE expires_at<=?", (now,))
+        return removed
 
     # ── læsning ──────────────────────────────────────────────────────────
 
@@ -558,11 +738,18 @@ class ReferenceContract:
                     raise _Refused("revision_not_found", "revisionen findes ikke")
                 direct = self._direct(row, caller)
                 grants = self._grants(db, row, caller)
+                pinned = self._pinned(db, row, now=time.time())
             if not (direct or grants):
                 raise _Refused("denied", "ingen adgang")
             if row["revoked_reason"] is not None:
                 raise _Refused("revoked", row["revoked_reason"])
-            if row["expired"] or (row["expires_at"] is not None and row["expires_at"] <= time.time()):
+            # En gyldig pin holder revisionen læsbar efter ref'ens egen TTL —
+            # men en revokering ovenfor overtrumfer altid pinnen.
+            if row["expired"] or (
+                row["expires_at"] is not None
+                and row["expires_at"] <= time.time()
+                and not pinned
+            ):
                 raise _Refused("expired", "referencen er udløbet")
             if audience == "model" and row["client_only"] and not grants:
                 raise _Refused("denied", "kun for klienten")

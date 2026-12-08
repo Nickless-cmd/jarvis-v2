@@ -37,6 +37,13 @@ const githubMark = new URL('../../assets/github.svg', import.meta.url).href
  *  hvem der ejer den; en delt context med to betydninger er den slags kobling
  *  der senere knækker stille. Derfor en dedikeret. */
 const FladeStreamingContext = createContext(false)
+/** Beskedens blok-identitet, båret gennem kontekst frem for prop.
+ *
+ *  `MarkdownBlok` er `memo`-iseret, og at sende `blokId` ned som prop brød
+ *  memoen (målt: frosne blokke blev re-parset ved hver delta). Kontekst
+ *  rammer ikke memo-sammenligningen, så fladen kan få sin identitet uden at
+ *  hele beskeden mister sin genbrug. */
+const FladeBlokContext = createContext<string | undefined>(undefined)
 
 /** Render markdown sikkert. INGEN rehype-raw → rå HTML renderes aldrig
  *  (XSS-guard mod fjendtligt tool-output). Links saniteres + åbnes eksternt.
@@ -74,11 +81,21 @@ const REHYPE_PLUGINS = [
  *  kræver et navn med stort begyndelsesbogstav. Lå hooken i en anonym
  *  `pre`-funktion, fejlede lint med 1 error (målt 30/10-2026), og CI kører lint.
  */
-function Pre({ children }: { children?: React.ReactNode }) {
+function Pre({ children, node }: {
+  children?: React.ReactNode
+  //: react-markdown giver kildenoden med. Dens startlinje er den eneste
+  //: STABILE, host-genererede forskel mellem to flader i samme markdown-blok:
+  //: `blokId` er fælles for dem alle, så uden linjen ville to identiske flader
+  //: i én blok dele identitet (GPT's review 8/12-2026).
+  node?: { position?: { start?: { line?: number } } }
+}) {
   // Hooken ligger FØR enhver betinget return. Lå den efter, ville antallet
   // af hooks skifte mellem renders og React ville rive hele beskeden ned —
   // den fejl der ser ud som om indholdet «forsvandt».
   const streaming = useContext(FladeStreamingContext)
+  // Fladens plads blandt beskedens flader — uden den kan to identiske flader
+  // i samme besked ikke skelnes, og de ville dele historik.
+  const blokId = useContext(FladeBlokContext)
   if (!isValidElement(children)) return <pre>{children}</pre>
   const props = children.props as { className?: string; children?: unknown }
   const code = typeof props.children === 'string' ? props.children : String(props.children ?? '')
@@ -143,7 +160,14 @@ function Pre({ children }: { children?: React.ReactNode }) {
     })()
     // DIL lag 4: NativeRichBlock ejer «sidst virkende» — også når det nyeste forsøg ikke kan
     // parses. Placeholderen/noten ovenfor bruges kun hvis der aldrig var en flade.
-    return <NativeRichBlock code={code} hostMessageIsStreaming={streaming} fallbackNode={fallbackNode} />
+    return (
+      <NativeRichBlock
+        code={code}
+        hostMessageIsStreaming={streaming}
+        fallbackNode={fallbackNode}
+        fladeInstans={`${blokId ?? ''}#L${node?.position?.start?.line ?? 0}`}
+      />
+    )
   }
   return <ChatCodeBlock code={code} lang={lang} className={props.className} />
 }
@@ -582,8 +606,20 @@ export function MarkdownRenderer({ text, streaming, hale = streaming, bevarBlokk
     [md, levende, bevarBlokke],
   )
   // Code Mode: dokument-global AST — se `GlobalAst`. Alle hooks er kørt.
-  if (bevarBlokke) return <GlobalAst md={md} streaming={streaming} hale={hale} blokId={blokId} />
-  if (!blokke) return <MarkdownBlok md={md} />
+  if (bevarBlokke) {
+    return (
+      <FladeBlokContext.Provider value={blokId}>
+        <GlobalAst md={md} streaming={streaming} hale={hale} blokId={blokId} />
+      </FladeBlokContext.Provider>
+    )
+  }
+  if (!blokke) {
+    return (
+      <FladeBlokContext.Provider value={blokId}>
+        <MarkdownBlok md={md} />
+      </FladeBlokContext.Provider>
+    )
+  }
   // Kun den SIDSTE blok er levende — de øvrige er frosne og færdige. Det er
   // samme antagelse delIBlokke selv bygger på (kun halen parses igen). Derfor
   // må et diagram i en frossen blok gerne tegnes straks, mens halen venter.
@@ -591,12 +627,12 @@ export function MarkdownRenderer({ text, streaming, hale = streaming, bevarBlokk
   // Noterne vises i den blok der citerer dem — kun den må beholde sektionen.
   const noterEjer = blokke.findIndex((b) => blokEjerNoter(b))
   return (
-    <>
+    <FladeBlokContext.Provider value={blokId}>
       {blokke.map((b, i) => (
         <MarkdownBlok key={i} md={b} streaming={streaming && i === sidste}
           hale={levende && i === sidste} dropFootnotes={i !== noterEjer} />
       ))}
-    </>
+    </FladeBlokContext.Provider>
   )
 }
 

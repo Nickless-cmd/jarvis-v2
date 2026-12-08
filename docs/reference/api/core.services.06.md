@@ -2,6 +2,25 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `core/services/central_dejavu.py`
+_Déjà Vu — ufrivillig erindring._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_present_context` | `()` | Hvad rører sig i nuet — hans nuværende fokus/fortælling som 'duften der trigger'. Self-safe. | [src](../../../core/services/central_dejavu.py#L31) |
+| class | `_UndersoegelseFejlede` | `` | Kandidaterne kunne ikke hentes — af en UVENTET grund. | [src](../../../core/services/central_dejavu.py#L46) |
+| method | `_UndersoegelseFejlede.__init__` | `(self, grund)` | — | [src](../../../core/services/central_dejavu.py#L59) |
+| function | `_candidates` | `(limit=…)` | Hent kandidater fra experiential memory — inden for ÉN autoritativ bruger-scope. | [src](../../../core/services/central_dejavu.py#L64) |
+| function | `surface_dejavu` | `(context=…, *, candidates=…, strong=…)` | Find ét associativt (svagt-bånd) minde der resonerer med nuet → ufrivilligt fragment. | [src](../../../core/services/central_dejavu.py#L103) |
+| function | `_observe` | `(frag)` | — | [src](../../../core/services/central_dejavu.py#L175) |
+| function | `build_dejavu_surface` | `()` | Seneste ufrivillige fragment + følt linje. Self-safe. | [src](../../../core/services/central_dejavu.py#L184) |
+| function | `_kv_get` | `(key, default)` | — | [src](../../../core/services/central_dejavu.py#L226) |
+| function | `_kv_set` | `(key, value)` | — | [src](../../../core/services/central_dejavu.py#L235) |
+| function | `_laes_daekning` | `()` | Den varige dækningsbegrænsning, hvis der er en. Self-safe. | [src](../../../core/services/central_dejavu.py#L257) |
+| function | `_noter_daekning` | `(grund, *, at=…)` | Bogfør en FORVENTET afvisning som varig tilstand. | [src](../../../core/services/central_dejavu.py#L263) |
+| function | `_luk_daekning` | `(*, at=…)` | Markér at begrænsningen ikke længere står i vejen — den KAN være væk. | [src](../../../core/services/central_dejavu.py#L283) |
+| function | `record_dejavu` | `(*, trigger=…, last_visible_at=…)` | Cadence: lad et fragment boble op — og lad et UVENTET tab af måleevne lande. | [src](../../../core/services/central_dejavu.py#L300) |
+
 ## `core/services/central_dissent.py`
 _HAL's Silence — den usagte uenighed._
 
@@ -709,19 +728,4 @@ _Mood Regulator — samtale-drevet humørregulering._
 | function | `_emit_mood_event` | `(payload)` | Publish a mood event to the eventbus under mood.<event>. | [src](../../../core/services/central_mood_regulator.py#L149) |
 | function | `_log_to_buffer` | `(kind, result)` | Keep a rolling buffer of recent mood regulations for MC. | [src](../../../core/services/central_mood_regulator.py#L165) |
 | function | `build_mood_regulator_surface` | `()` | Build MC surface for mood regulator. | [src](../../../core/services/central_mood_regulator.py#L177) |
-
-## `core/services/central_morpheus.py`
-_Morpheus 🕶️ — potentiale-scanner (Matrix-ensemble, 2026-07-10)._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_brewing` | `()` | Brewing-emergens (0.5-0.78) = mønstre på vej mod emergent. Self-safe → []. | [src](../../../core/services/central_morpheus.py#L24) |
-| function | `_oracle_approaching` | `()` | Oracle-linjer nær en tærskel (ETA). Self-safe → []. | [src](../../../core/services/central_morpheus.py#L40) |
-| function | `_near_mature_hypotheses` | `()` | Hypoteser Seraph ville afvise NU (grounded_fraction 0.4-0.6) men som klatrer. Self-safe → []. | [src](../../../core/services/central_morpheus.py#L55) |
-| function | `_gates_near_key` | `()` | Gates med høj ren track nær Keymakers ≥100-tærskel for en optjent nøgle. Self-safe → []. | [src](../../../core/services/central_morpheus.py#L82) |
-| function | `_skill_formation` | `()` | NY LINSE: capabilities brugt stigende ofte men endnu ikke en navngiven evne. | [src](../../../core/services/central_morpheus.py#L100) |
-| function | `scan_potentials` | `()` | Aggregér alle 5 potentiale-kilder → normaliseret liste. Ren, self-safe. | [src](../../../core/services/central_morpheus.py#L121) |
-| function | `_felt` | `(pots)` | — | [src](../../../core/services/central_morpheus.py#L132) |
-| function | `build_morpheus_surface` | `()` | Read-only surface til /central/morpheus + jc + ensemble-label. | [src](../../../core/services/central_morpheus.py#L139) |
-| function | `record_morpheus` | `(*, trigger=…, last_visible_at=…)` | Cadence run_fn: scan → egress-fri central().observe (kun tal/kilde-labels). Self-safe. | [src](../../../core/services/central_morpheus.py#L151) |
 

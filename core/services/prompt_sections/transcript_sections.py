@@ -633,6 +633,13 @@ def _build_structured_transcript_messages(
                 if len(r_content) > 2400:
                     r_content = r_content[:2397].rstrip() + "…"
                 assistant_msg["reasoning_content"] = r_content
+            # MN-004 (Bjoern 9/12-2026): kontinuitetstilstanden skal overleve at
+            # beskeden bygges forfra. Transcriptet laver et NYT dict med kun
+            # role/content/created_at, saa markeringen baeres eksplicit over —
+            # ellers laeses en tabt tur som bevaret i naeste gennemloeb.
+            for _felt in ("reasoning_provenance", "reasoning_translated"):
+                if _felt in item:
+                    assistant_msg[_felt] = item[_felt]
             merged.append(assistant_msg)
 
     # Halen: slutter vinduet midt i en cold-sekvens, ville den ellers forsvinde

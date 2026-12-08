@@ -2,6 +2,129 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `core/services/prompt_evolution.py`
+_Prompt evolution — versioning + rollback safety net for workspace prompts._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_now_iso` | `()` | — | [src](../../../core/services/prompt_evolution.py#L41) |
+| function | `_ensure_table` | `()` | Create workspace_prompt_versions table if missing. Idempotent. | [src](../../../core/services/prompt_evolution.py#L45) |
+| function | `snapshot_workspace_file` | `(*, filename, content, reason=…, workspace_id=…, created_by=…)` | Persist a snapshot of a workspace file. | [src](../../../core/services/prompt_evolution.py#L70) |
+| function | `list_prompt_history` | `(*, filename, limit=…)` | Return recent versions of a file, newest first. Excludes content | [src](../../../core/services/prompt_evolution.py#L145) |
+| function | `get_version` | `(*, version_id)` | Fetch a specific version including full content. | [src](../../../core/services/prompt_evolution.py#L171) |
+| function | `rollback_to_version` | `(*, workspace_dir, filename, version_id, snapshot_current_first=…)` | Restore a workspace file to a specific historical version. | [src](../../../core/services/prompt_evolution.py#L190) |
+| function | `recommend_rollback_after_change` | `(*, filename, hours=…)` | Score recent telemetry to assess whether the most recent change to | [src](../../../core/services/prompt_evolution.py#L248) |
+
+## `core/services/prompt_evolution_runtime.py`
+_Bounded runtime prompt evolution / self-authored prompt proposals light._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `run_prompt_evolution_runtime` | `(*, trigger=…, last_visible_at=…)` | Run one bounded prompt-evolution proposal pass. | [src](../../../core/services/prompt_evolution_runtime.py#L33) |
+| function | `build_prompt_evolution_from_inputs` | `(*, dream_articulation, dream_influence, self_model_surface, inner_voice_state, emergent_surface, embodied_state, loop_runtime, adaptive_learning, guided_learning, adaptive_reasoning, now=…)` | — | [src](../../../core/services/prompt_evolution_runtime.py#L229) |
+| function | `build_prompt_evolution_runtime_surface` | `()` | — | [src](../../../core/services/prompt_evolution_runtime.py#L473) |
+| function | `_load_runtime_inputs` | `()` | — | [src](../../../core/services/prompt_evolution_runtime.py#L535) |
+| function | `_adjacent_producer_block` | `(*, now, trigger)` | — | [src](../../../core/services/prompt_evolution_runtime.py#L573) |
+| function | `_latest_prompt_evolution_proposal` | `()` | — | [src](../../../core/services/prompt_evolution_runtime.py#L597) |
+| function | `_choose_proposal_type` | `(*, dream_articulation, dream_influence, self_model_surface, embodied_state, loop_runtime, adaptive_learning)` | — | [src](../../../core/services/prompt_evolution_runtime.py#L604) |
+| function | `_target_asset_from_proposal_type` | `(proposal_type)` | — | [src](../../../core/services/prompt_evolution_runtime.py#L650) |
+| function | `_prompt_target_from_proposal_type` | `(proposal_type)` | — | [src](../../../core/services/prompt_evolution_runtime.py#L660) |
+| function | `_build_semantic_key` | `(*, proposal_type, prompt_target, candidate_fragment)` | Stable dedup key: proposal_type + prompt_target + hash(normalized fragment). | [src](../../../core/services/prompt_evolution_runtime.py#L670) |
+| function | `_build_anchor` | `(*, dream_articulation, self_model_surface, loop_runtime)` | — | [src](../../../core/services/prompt_evolution_runtime.py#L688) |
+| function | `_build_rationale` | `(*, proposal_type, target_asset, learning_influence, dream_influence, candidate_fragment, fragment_co_influence)` | — | [src](../../../core/services/prompt_evolution_runtime.py#L718) |
+| function | `_proposal_state_from_type` | `(proposal_type)` | — | [src](../../../core/services/prompt_evolution_runtime.py#L772) |
+| function | `_confidence_from_inputs` | `(*, proposal_type, source_input_count, self_model_surface)` | — | [src](../../../core/services/prompt_evolution_runtime.py#L780) |
+| function | `_build_learning_influence` | `(adaptive_learning)` | — | [src](../../../core/services/prompt_evolution_runtime.py#L795) |
+| function | `_build_dream_influence_summary` | `(dream_influence)` | — | [src](../../../core/services/prompt_evolution_runtime.py#L805) |
+| function | `_build_fragment_co_influence` | `(*, adaptive_learning, dream_influence)` | — | [src](../../../core/services/prompt_evolution_runtime.py#L815) |
+| function | `_build_candidate_fragment` | `(*, proposal_type, target_asset, prompt_target, adaptive_learning, dream_influence, guided_learning, adaptive_reasoning, embodied_state)` | — | [src](../../../core/services/prompt_evolution_runtime.py#L839) |
+| function | `_build_fragment_grounding` | `(*, adaptive_learning, dream_influence, guided_learning, adaptive_reasoning, fragment_co_influence)` | — | [src](../../../core/services/prompt_evolution_runtime.py#L910) |
+| function | `_build_review_light` | `(*, proposal_type, prompt_target, adaptive_learning, dream_influence, guided_learning, adaptive_reasoning, embodied_state, fragment_co_influence)` | — | [src](../../../core/services/prompt_evolution_runtime.py#L941) |
+| function | `_sanitize_fragment` | `(text)` | — | [src](../../../core/services/prompt_evolution_runtime.py#L1048) |
+| function | `_support_fields_from_latest` | `(latest)` | — | [src](../../../core/services/prompt_evolution_runtime.py#L1052) |
+| function | `_learning_influence_from_latest` | `(latest)` | — | [src](../../../core/services/prompt_evolution_runtime.py#L1065) |
+| function | `_fragment_grounding_from_latest` | `(latest)` | — | [src](../../../core/services/prompt_evolution_runtime.py#L1078) |
+| function | `_dream_influence_from_latest` | `(latest)` | — | [src](../../../core/services/prompt_evolution_runtime.py#L1091) |
+| function | `_review_light_from_latest` | `(latest)` | — | [src](../../../core/services/prompt_evolution_runtime.py#L1103) |
+| function | `_blocked` | `(*, reason, cadence_state, trigger, now, reference)` | — | [src](../../../core/services/prompt_evolution_runtime.py#L1115) |
+| function | `_parse_dt` | `(raw)` | — | [src](../../../core/services/prompt_evolution_runtime.py#L1157) |
+
+## `core/services/prompt_heartbeat_self_knowledge.py`
+_Heartbeat self-knowledge section builder._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `build_heartbeat_self_knowledge_section` | `()` | Build a compact self-knowledge section for the heartbeat prompt. | [src](../../../core/services/prompt_heartbeat_self_knowledge.py#L28) |
+| function | `partition_heartbeat_self_knowledge_section` | `(section)` | Split the critical prefix from ordinary heartbeat self-knowledge. | [src](../../../core/services/prompt_heartbeat_self_knowledge.py#L779) |
+
+## `core/services/prompt_memory_recall.py`
+_Supplementary non-blocking recall during visible prompt assembly._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `append_background_recall` | `(user_message, session_id, _dyn_memory_recall, derived_inputs, _sec_err)` | Surface prepared associations only when they match the current message. | [src](../../../core/services/prompt_memory_recall.py#L18) |
+
+## `core/services/prompt_meta_learning.py`
+_Chat projection of explicitly classified, actionable behavior hypotheses._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `actionable_hypotheses` | `()` | Use memo provenance; unclassified history remains available in legacy views. | [src](../../../core/services/prompt_meta_learning.py#L7) |
+| function | `append_meta_learning` | `(*, mode, add, on_error)` | Extracted awareness call; other modes and switches retain the original producer. | [src](../../../core/services/prompt_meta_learning.py#L48) |
+
+## `core/services/prompt_mode_layout.py`
+_Reversible prompt-layout policy for the visible chat and code lanes._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `mode_layout_v2_enabled` | `()` | Return whether the cache-first mode layout is active. | [src](../../../core/services/prompt_mode_layout.py#L21) |
+| function | `scope_stable_blocks_v3_enabled` | `(*, scope=…)` | Route proven-stable blocks into the warmed chat/code prefix. | [src](../../../core/services/prompt_mode_layout.py#L43) |
+| function | `_drop_workshop_rules_for_chat` | `(text)` | — | [src](../../../core/services/prompt_mode_layout.py#L100) |
+| function | `filter_visible_rules` | `(text, *, scope)` | Keep universal rules in code mode and conversational rules in chat. | [src](../../../core/services/prompt_mode_layout.py#L111) |
+| function | `recency_anchor` | `(*, scope)` | A short cache-late reminder; stable contracts live cache-first in V2. | [src](../../../core/services/prompt_mode_layout.py#L136) |
+
+## `core/services/prompt_mutation_loop.py`
+_Prompt Mutation Loop — apply, score, auto-rollback on negative score._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_storage_path` | `()` | — | [src](../../../core/services/prompt_mutation_loop.py#L55) |
+| function | `_workspace_path` | `(target_file)` | — | [src](../../../core/services/prompt_mutation_loop.py#L59) |
+| function | `_load` | `()` | — | [src](../../../core/services/prompt_mutation_loop.py#L63) |
+| function | `_save` | `(items)` | — | [src](../../../core/services/prompt_mutation_loop.py#L77) |
+| class | `PromptMutationError` | `` | — | [src](../../../core/services/prompt_mutation_loop.py#L91) |
+| function | `_check_target` | `(target_file)` | Raise PromptMutationError if the target is not safely mutable. | [src](../../../core/services/prompt_mutation_loop.py#L95) |
+| function | `_active_mutation_for_file` | `(items, target_file)` | — | [src](../../../core/services/prompt_mutation_loop.py#L111) |
+| function | `_recent_mutation_for_file` | `(items, target_file, now)` | — | [src](../../../core/services/prompt_mutation_loop.py#L121) |
+| function | `_snapshot_signals` | `()` | — | [src](../../../core/services/prompt_mutation_loop.py#L139) |
+| function | `_score_mutation` | `(item)` | — | [src](../../../core/services/prompt_mutation_loop.py#L171) |
+| function | `apply_mutation` | `(*, target_file, new_content, source=…, reason=…, metadata=…)` | Write new_content to target_file, snapshotting previous content. | [src](../../../core/services/prompt_mutation_loop.py#L194) |
+| function | `rollback_mutation` | `(mutation_id, *, note=…, auto=…)` | Restore the file to its pre-mutation content. Returns True on success. | [src](../../../core/services/prompt_mutation_loop.py#L269) |
+| function | `record_mutation` | `(*, target_file, source=…, reason=…, metadata=…)` | Record that a mutation was applied externally (no file write). | [src](../../../core/services/prompt_mutation_loop.py#L321) |
+| function | `resolve_mutation` | `(mutation_id, *, outcome, note=…)` | — | [src](../../../core/services/prompt_mutation_loop.py#L359) |
+| function | `_update_and_maybe_auto_rollback` | `(item, now)` | Returns 'unchanged' | 'updated' | 'auto_rolled_back'. | [src](../../../core/services/prompt_mutation_loop.py#L376) |
+| function | `tick` | `(_seconds=…)` | — | [src](../../../core/services/prompt_mutation_loop.py#L423) |
+| function | `list_mutations` | `(*, status=…, limit=…)` | — | [src](../../../core/services/prompt_mutation_loop.py#L446) |
+| function | `get_mutation` | `(mutation_id, *, include_snapshot=…)` | — | [src](../../../core/services/prompt_mutation_loop.py#L457) |
+| function | `list_evolvable_files` | `()` | — | [src](../../../core/services/prompt_mutation_loop.py#L466) |
+| function | `list_protected_files` | `()` | — | [src](../../../core/services/prompt_mutation_loop.py#L470) |
+| function | `build_prompt_mutation_loop_surface` | `()` | — | [src](../../../core/services/prompt_mutation_loop.py#L476) |
+| function | `_surface_summary` | `(monitoring, adopted, rolled_back, auto_rolled)` | — | [src](../../../core/services/prompt_mutation_loop.py#L509) |
+| function | `build_prompt_mutation_loop_prompt_section` | `()` | — | [src](../../../core/services/prompt_mutation_loop.py#L529) |
+
+## `core/services/prompt_observer.py`
+_Prompt-cluster (Den Intelligente Central) — Phase 1: live on/off + trace for de_
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `load_overrides` | `()` | Læs ALLE eksplicit satte prompt-sektion-switches i ÉN query (pr. build). | [src](../../../core/services/prompt_observer.py#L127) |
+| function | `section_enabled` | `(label, *, blacklisted, overrides)` | Skal denne prompt-sektion med? | [src](../../../core/services/prompt_observer.py#L155) |
+| function | `observe_discarded_content` | `(label, content)` | En slukket sektions indhold blev netop kasseret — prøvetag det. | [src](../../../core/services/prompt_observer.py#L165) |
+| function | `observe_build` | `(*, lane, included, dropped_disabled, dropped_budget, dropped_error=…)` | Ét central.observe pr. prompt-build → trace af hvad der kom med + hvorfor noget | [src](../../../core/services/prompt_observer.py#L181) |
+| function | `observe_section_error` | `(label, error, *, lane=…)` | En enkelt prompt-sektion-builder kastede → observe straks (synlig + pollbar). | [src](../../../core/services/prompt_observer.py#L207) |
+| function | `set_section` | `(label, enabled)` | Slå en prompt-sektion ON/OFF LIVE (ingen genstart) — Bjørn/MC-kaldbar. | [src](../../../core/services/prompt_observer.py#L221) |
+| function | `list_overrides` | `()` | Read-only projektion af aktive overrides (til MC/debug). | [src](../../../core/services/prompt_observer.py#L229) |
+
 ## `core/services/prompt_overhead.py`
 _Den faste prompt-prefix' størrelse i tokens — DELT kilde for trigger og visning._
 
@@ -204,6 +327,28 @@ _Parser for prosa-emitterede tool-kald (cluster: tool-leak-fix 2026-06-21)._
 | function | `_match_json_object` | `(s, start)` | s[start] skal være '{'. Returnér (objekt-streng, slut-index) via brace-matching | [src](../../../core/services/prose_tool_calls.py#L26) |
 | function | `extract_prose_tool_calls` | `(text, valid_tool_names)` | Find `[navn]: {json}`-prosa-kald hvor navn er et kendt tool og args er et | [src](../../../core/services/prose_tool_calls.py#L55) |
 
+## `core/services/provider_adapter.py`
+_G3 provider-adapter — capability-styret kontinuitet og failover (MN-003 / MN-004)._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| class | `CapabilityDecisionError` | `` | Rejses når :class:`HarnessProfile` ikke kan afgøre en påkrævet capability. | [src](../../../core/services/provider_adapter.py#L53) |
+| method | `CapabilityDecisionError.__init__` | `(self, reason, *, provider=…, model=…, missing_capabilities=…)` | — | [src](../../../core/services/provider_adapter.py#L61) |
+| class | `ProviderRequestPlan` | `` | Capability-styret plan for én model-request (første pas eller followup). | [src](../../../core/services/provider_adapter.py#L81) |
+| method | `ProviderRequestPlan.as_dict` | `(self)` | — | [src](../../../core/services/provider_adapter.py#L93) |
+| class | `FailoverDecision` | `` | Eksplicit, logbar beslutning om kryds-provider failover. | [src](../../../core/services/provider_adapter.py#L109) |
+| method | `FailoverDecision.as_dict` | `(self)` | — | [src](../../../core/services/provider_adapter.py#L124) |
+| class | `AdaptedMessages` | `` | Resultatet af capability-styret besked-tilpasning. | [src](../../../core/services/provider_adapter.py#L143) |
+| method | `AdaptedMessages.as_dict` | `(self)` | — | [src](../../../core/services/provider_adapter.py#L152) |
+| class | `AdaptedExchanges` | `` | Resultatet af capability-styret failover af :class:`ToolExchange`-liste. | [src](../../../core/services/provider_adapter.py#L163) |
+| function | `resolve_profile` | `(provider, model)` | Slå :class:`HarnessProfile` op gennem det centrale capability-lag. | [src](../../../core/services/provider_adapter.py#L170) |
+| function | `request_options_for_profile` | `(profile, *, tool_choice=…, has_tools=…, strict=…)` | Udled request-optioner udelukkende fra ``profile``. | [src](../../../core/services/provider_adapter.py#L175) |
+| function | `_is_cross_provider_or_family` | `(src, dst)` | — | [src](../../../core/services/provider_adapter.py#L236) |
+| function | `evaluate_failover` | `(source_profile, target_profile, *, has_tools=…, has_exchanges=…, strict=…)` | Afgoer ud fra kilde- og maal-profil om en tur maa faile over, og hvordan. | [src](../../../core/services/provider_adapter.py#L243) |
+| function | `adapt_messages_for_profile` | `(messages, *, target_profile, source_profile=…, has_tools=…, strict=…)` | Tilpas en beskedliste til ``target_profile`` (med eller uden failover). | [src](../../../core/services/provider_adapter.py#L424) |
+| function | `adapt_exchanges_for_failover` | `(exchanges, *, source_profile, target_profile, has_tools=…, strict=…)` | Oversæt ``ToolExchange``-historik ved failover ud fra kilde- og mål-profil. | [src](../../../core/services/provider_adapter.py#L624) |
+| function | `select_failover_plan` | `(source_profile, candidates, *, has_tools=…, has_exchanges=…)` | Vælg første tilladte failover-kandidat ud fra :class:`HarnessProfile`. | [src](../../../core/services/provider_adapter.py#L676) |
+
 ## `core/services/provider_autodiscovery.py`
 _Provider auto-discovery (spec Fase C). Dagligt scan af providers' /models,_
 
@@ -341,6 +486,136 @@ _Provider selvhelbredelse (spec Fase C). To sikre auto-handlinger:_
 | function | `tick_provider_self_heal_daemon` | `()` | Fase C daemon-tick: 60min self-heal. Samler nede providers og eskalerer til Bjørn | [src](../../../core/services/provider_self_heal.py#L76) |
 | function | `handle_model_drift` | `(*, provider, model, status_code)` | 404 på en model = model-drift → fjern auto fra pool + log. Returnér True hvis fjernet. | [src](../../../core/services/provider_self_heal.py#L91) |
 
+## `core/services/ptc_bridge.py`
+_PT-004: broen mellem den indhegnede runtime og hostens værktøjs-gateway._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| class | `FrameError` | `` | En ramme der ikke kan genbygges. Bærer den navngivne grund. | [src](../../../core/services/ptc_bridge.py#L95) |
+| method | `FrameError.__init__` | `(self, message, *, call_id=…)` | — | [src](../../../core/services/ptc_bridge.py#L98) |
+| class | `_LosslessViolation` | `` | Markør for en værdi som ``json.loads`` så, men som ikke er tabsfri JSON. | [src](../../../core/services/ptc_bridge.py#L103) |
+| method | `_LosslessViolation.__init__` | `(self, reason)` | — | [src](../../../core/services/ptc_bridge.py#L108) |
+| class | `Call` | `` | Ét værktøjskald som programmet har bedt om. | [src](../../../core/services/ptc_bridge.py#L113) |
+| class | `DispatchResult` | `` | Hvad værten svarede. ``ok=False`` bliver en rejection i programmet. | [src](../../../core/services/ptc_bridge.py#L122) |
+| class | `BridgeOutcome` | `` | Resultatet af én bro-kørsel, uafhængigt af programmets eget udfald. | [src](../../../core/services/ptc_bridge.py#L131) |
+| method | `BridgeOutcome.call_count` | `(self)` | — | [src](../../../core/services/ptc_bridge.py#L149) |
+| function | `_finite_int` | `(value)` | Kun ægte heltal. ``True``/``1.0``/``nan`` er ikke en call-id. | [src](../../../core/services/ptc_bridge.py#L153) |
+| function | `_extract_call_id_prefix` | `(data)` | Udtræk et gyldigt call-id fra starten af en afvist/for stor ramme. | [src](../../../core/services/ptc_bridge.py#L162) |
+| function | `_parse_json_int` | `(raw_num)` | Afvis ``-0`` og heltal uden for JS' sikre heltalsområde under parsing. | [src](../../../core/services/ptc_bridge.py#L170) |
+| function | `_parse_json_float` | `(raw_num)` | Afvis ikke-endelige kommatal og ``-0.0`` under parsing. | [src](../../../core/services/ptc_bridge.py#L182) |
+| function | `_parse_json_constant` | `(raw_const)` | Afvis ikke-standard JSON-konstanter som ``NaN`` og ``Infinity``. | [src](../../../core/services/ptc_bridge.py#L194) |
+| function | `_validate_lossless_value` | `(root)` | Validér iterativt at ``root`` kan overføres tabsfrit som JSON til/fra JS. | [src](../../../core/services/ptc_bridge.py#L201) |
+| function | `parse_frame` | `(line)` | Validér og GENBYG én ramme. Kaster ``FrameError`` ved ugyldig ramme. | [src](../../../core/services/ptc_bridge.py#L259) |
+| function | `_safe_error_text` | `(text)` | Gør en fejltekst garanteret gyldig UTF-8 så fejlsvar aldrig kan kaste. | [src](../../../core/services/ptc_bridge.py#L315) |
+| function | `_encode_error_reply` | `(call_id, message)` | Byg et garanteret gyldigt JSON-fejlsvar inden for ``MAX_REPLY_BYTES``. | [src](../../../core/services/ptc_bridge.py#L325) |
+| function | `_serialize_reply` | `(call_id, result)` | Serialisér ét svar tabsfrit før kølægning; returnerer altid gyldig JSON-line. | [src](../../../core/services/ptc_bridge.py#L347) |
+| function | `encode_reply` | `(call_id, result)` | Byg ét svar. Felterne er eksplicitte, så intet fra et kald lækker med. | [src](../../../core/services/ptc_bridge.py#L376) |
+| function | `_reject_oversized_line` | `(head, outcome, limit)` | Registrér en linje over buffer-loftet og svar deterministisk ved gyldigt id. | [src](../../../core/services/ptc_bridge.py#L381) |
+| function | `accept_frame` | `(line, outcome, er_afbrudt)` | Tolk én linje: ``(behold, kald, øjeblikkeligt svar)``. | [src](../../../core/services/ptc_bridge.py#L392) |
+| function | `_handle_line` | `(line, dispatch, outcome, er_afbrudt)` | Synkron variant af én linje — bruges af tests og som serialiseret sti. | [src](../../../core/services/ptc_bridge.py#L434) |
+| function | `_drain_replies` | `(replies, outcome)` | Tøm svar-køen i LÆSER-tråden, så kun én tråd rører ``outcome``. | [src](../../../core/services/ptc_bridge.py#L450) |
+| function | `run_bridge` | `(proc, sinks, *, control_fd, in_fd, dispatch, deadline, er_afbrudt=…, max_parallel=…)` | Kør den interaktive transport indtil processen er færdig eller fristen ramt. | [src](../../../core/services/ptc_bridge.py#L466) |
+
+## `core/services/ptc_dispatch.py`
+_PT-005: ejeren af ``dispatch`` — subkald gennem den EKSISTERENDE gateway._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| class | `DispatchContext` | `` | Hvad et subkald arver fra den kørsel det lever i. | [src](../../../core/services/ptc_dispatch.py#L80) |
+| function | `authorized_bindings` | `(*, role, scope)` | De værktøjsnavne PTC-programmet må se — den AKTUELLE toolbox. | [src](../../../core/services/ptc_dispatch.py#L107) |
+| function | `for_run` | `(*, run_id, round_key, session_id=…, tool_scope=…, role=…, mandate=…, target=…, owner=…, workspace=…, allow_mutations=…, parent_call_id=…)` | Byg konteksten fra den kørende kørsel. | [src](../../../core/services/ptc_dispatch.py#L127) |
+| function | `_resolve_name` | `(call)` | Pak ``call_loaded_tool`` ud, så scope og effektklasse ser det egentlige navn. | [src](../../../core/services/ptc_dispatch.py#L168) |
+| function | `_outcome_of` | `(raw)` | (afregnings-udfald, ok, fejltekst) ud fra gatewayens svar. | [src](../../../core/services/ptc_dispatch.py#L180) |
+| class | `_ScheduledSlot` | `` | Én billet i den ordnede dispatch-kø. Sammenlignes altid på identitet. | [src](../../../core/services/ptc_dispatch.py#L197) |
+| method | `_ScheduledSlot.__init__` | `(self, *, exclusive)` | — | [src](../../../core/services/ptc_dispatch.py#L202) |
+| class | `_OrderedScheduler` | `` | Ordnet dispatch-scheduler med dynamisk ``exclusive_active``-barriere. | [src](../../../core/services/ptc_dispatch.py#L206) |
+| method | `_OrderedScheduler.__init__` | `(self, *, max_parallel=…)` | — | [src](../../../core/services/ptc_dispatch.py#L216) |
+| method | `_OrderedScheduler._can_prepare` | `(self, slot)` | — | [src](../../../core/services/ptc_dispatch.py#L225) |
+| method | `_OrderedScheduler.acquire_prepare` | `(self, *, exclusive, er_afbrudt=…)` | Stil kaldet i FIFO-kø og vent til barrieren og kapaciteten tillader start. | [src](../../../core/services/ptc_dispatch.py#L234) |
+| method | `_OrderedScheduler.abort_prepare` | `(self, slot)` | Frigiv ``prepare``-fasen hvis port 3 eller port 4 afviste eller fejlede. | [src](../../../core/services/ptc_dispatch.py#L269) |
+| method | `_OrderedScheduler.enter_flight` | `(self, slot)` | Skift fra serialiseret ``prepare`` til ``execute`` (port 5). | [src](../../../core/services/ptc_dispatch.py#L279) |
+| method | `_OrderedScheduler.commit_phase` | `(self)` | Serialisér port 6 (``afregn`` / ``noter_ukendt_udfald``). | [src](../../../core/services/ptc_dispatch.py#L294) |
+| method | `_OrderedScheduler.finish_flight` | `(self, slot)` | Frigiv ``in_flight`` og (for ``exclusive``) barrieren EFTER port 6. | [src](../../../core/services/ptc_dispatch.py#L299) |
+| function | `build_dispatch` | `(ctx, *, er_afbrudt=…, execute=…, max_parallel=…)` | Returnér den ``dispatch`` broen kalder — med alle porte og barriere håndhævet. | [src](../../../core/services/ptc_dispatch.py#L308) |
+| function | `bindings_for` | `(ctx)` | Bindingerne der eksponeres i programmet for netop denne kørsel. | [src](../../../core/services/ptc_dispatch.py#L475) |
+| function | `only_read_only` | `(names)` | Filtrér en navneliste til dem mutationsbarrieren vil slippe igennem. | [src](../../../core/services/ptc_dispatch.py#L492) |
+
+## `core/services/ptc_run_code.py`
+_PT-001/PT-003: ``run_code({code, description})``-overfladen._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_invalid` | `(reason)` | — | [src](../../../core/services/ptc_run_code.py#L39) |
+| function | `_validate` | `(arguments)` | — | [src](../../../core/services/ptc_run_code.py#L43) |
+| function | `_project` | `(values)` | (viste værdier i rækkefølge, antal der ikke er vist helt). | [src](../../../core/services/ptc_run_code.py#L56) |
+| function | `_store` | `(execution, references, caller)` | — | [src](../../../core/services/ptc_run_code.py#L73) |
+| function | `run_code` | `(arguments, *, references=…, caller=…, limits=…, dispatch_ctx=…, er_afbrudt=…)` | Validér, kør indhegnet og returnér modellens kompakte projektion. | [src](../../../core/services/ptc_run_code.py#L94) |
+| function | `_exec_run_code` | `(args)` | Handler: byg konteksten fra runtime og kør programmet gennem portene. | [src](../../../core/services/ptc_run_code.py#L189) |
+
+## `core/services/ptc_runtime.py`
+_PT-002/PT-004: indhegnet kørsel af ét TypeScript-program (programmatic tool calling)._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_prelude` | `(fd_out, fd_in=…, tools=…)` | Koden der kører før programmet, så programmets linjenumre bevares. | [src](../../../core/services/ptc_runtime.py#L161) |
+| class | `Limits` | `` | — | [src](../../../core/services/ptc_runtime.py#L190) |
+| class | `Execution` | `` | — | [src](../../../core/services/ptc_runtime.py#L204) |
+| class | `_Capture` | `` | Behold begyndelsen og slutningen inden for ``limit`` bytes; dræn resten. | [src](../../../core/services/ptc_runtime.py#L217) |
+| method | `_Capture.__init__` | `(self, limit, *, keep_tail=…)` | — | [src](../../../core/services/ptc_runtime.py#L220) |
+| method | `_Capture.feed` | `(self, chunk)` | — | [src](../../../core/services/ptc_runtime.py#L227) |
+| method | `_Capture.truncated` | `(self)` | — | [src](../../../core/services/ptc_runtime.py#L238) |
+| method | `_Capture.head` | `(self)` | — | [src](../../../core/services/ptc_runtime.py#L242) |
+| method | `_Capture.text` | `(self)` | — | [src](../../../core/services/ptc_runtime.py#L245) |
+| function | `_result` | `(status, *, stdout=…, stderr=…, exit_code=…, started=…, truncated=…)` | — | [src](../../../core/services/ptc_runtime.py#L256) |
+| function | `_argv` | `(workdir, limits, timeout_s, node)` | — | [src](../../../core/services/ptc_runtime.py#L265) |
+| function | `_kill_group` | `(proc)` | — | [src](../../../core/services/ptc_runtime.py#L304) |
+| function | `_pump` | `(proc, sinks, deadline)` | Læs alle rør til EOF og vent på processen. True hvis fristen blev ramt. | [src](../../../core/services/ptc_runtime.py#L311) |
+| function | `_refuse_constant` | `(name)` | — | [src](../../../core/services/ptc_runtime.py#L341) |
+| function | `_frames` | `(capture)` | (node startede, inspicerede værdier, noget mangler). Streng JSON pr. linje. | [src](../../../core/services/ptc_runtime.py#L345) |
+| function | `execute` | `(code, *, limits=…, bindings=…, dispatch=…, er_afbrudt=…)` | Kør ``code`` indhegnet. Kaster ikke ved fejl i programmet eller værten. | [src](../../../core/services/ptc_runtime.py#L365) |
+| function | `_execute_in` | `(workdir, source, limits, timeout_s, node, started, names, dispatch, er_afbrudt)` | — | [src](../../../core/services/ptc_runtime.py#L411) |
+| function | `_bridged_pump` | `(proc, sinks, in_fd, dispatch, deadline, er_afbrudt)` | Transporten med svar-kanal. Adskilt så den uden-bro-sti er urørt. | [src](../../../core/services/ptc_runtime.py#L496) |
+| function | `run_typescript` | `(code, *, limits=…)` | Kun det kanoniske resultat. | [src](../../../core/services/ptc_runtime.py#L518) |
+
+## `core/services/ptc_sdk.py`
+_Typet TypeScript-SDK genereret fra tool-registryet — MN-EIU PT-001._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| class | `ToolCallError` | `` | Deterministisk fejl fra et mislykket vaerktoejskald med eksplicit ``toolName``. | [src](../../../core/services/ptc_sdk.py#L95) |
+| method | `ToolCallError.__init__` | `(self, tool_name, message, *, code=…)` | — | [src](../../../core/services/ptc_sdk.py#L98) |
+| method | `ToolCallError.toolName` | `(self)` | JS/DSH-kompatibelt alias for ``tool_name``. | [src](../../../core/services/ptc_sdk.py#L107) |
+| function | `code_point_len` | `(text)` | Antal Unicode code points i ``text`` (maaler tegn, ikke raa bytes). | [src](../../../core/services/ptc_sdk.py#L112) |
+| function | `utf8_byte_len` | `(text)` | Antal UTF-8-bytes for ``text`` (erstatning ved enlige surrogater). | [src](../../../core/services/ptc_sdk.py#L117) |
+| function | `slice_code_points` | `(text, max_code_points, *, max_utf8_bytes=…)` | Klip ``text`` paa hele Unicode code points (og valgfrit UTF-8-byte-loft). | [src](../../../core/services/ptc_sdk.py#L122) |
+| class | `OutputSnapshot` | `` | Budgetteret model-projektion fra ``OutputLedger``. | [src](../../../core/services/ptc_sdk.py#L156) |
+| class | `OutputLedger` | `` | Code-point-sikkert output-regnskab med fejlprioritet foer logs. | [src](../../../core/services/ptc_sdk.py#L170) |
+| method | `OutputLedger.__init__` | `(self, *, max_code_points=…, max_utf8_bytes=…)` | — | [src](../../../core/services/ptc_sdk.py#L179) |
+| method | `OutputLedger.max_code_points` | `(self)` | Maksimalt antal Unicode code points tilladt i projektionen. | [src](../../../core/services/ptc_sdk.py#L196) |
+| method | `OutputLedger.max_utf8_bytes` | `(self)` | Valgfrit UTF-8-byte-loft haandhaevet paa hele code points. | [src](../../../core/services/ptc_sdk.py#L201) |
+| method | `OutputLedger.error` | `(self)` | Registreret fejlbesked, eller ``None``. | [src](../../../core/services/ptc_sdk.py#L206) |
+| method | `OutputLedger.record` | `(self, value)` | Tilfoej en inspiceret vaerdi eller log-post til regnskabet. | [src](../../../core/services/ptc_sdk.py#L210) |
+| method | `OutputLedger.set_error` | `(self, message)` | Registrer en fejlbesked — reserveres ALTID foer logs ved projektion. | [src](../../../core/services/ptc_sdk.py#L215) |
+| method | `OutputLedger.mark_truncated` | `(self)` | Markér at raa capture allerede blev afkortet opstroems. | [src](../../../core/services/ptc_sdk.py#L219) |
+| method | `OutputLedger.snapshot` | `(self, *, full_result=…)` | Byg en deterministisk, code-point-sikker projektion inden for budgettet. | [src](../../../core/services/ptc_sdk.py#L223) |
+| method | `OutputLedger.to_projection` | `(self, *, full_result=…)` | Returnér projektionen som et model-klart dict (bevarer 8K + ReferenceContract). | [src](../../../core/services/ptc_sdk.py#L296) |
+| class | `OmittedTool` | `` | — | [src](../../../core/services/ptc_sdk.py#L317) |
+| class | `PtcSdk` | `` | — | [src](../../../core/services/ptc_sdk.py#L323) |
+| class | `_Untypable` | `` | Skemaet kan ikke oversaettes; beskeden er den navngivne grund. | [src](../../../core/services/ptc_sdk.py#L329) |
+| function | `_literal` | `(value)` | — | [src](../../../core/services/ptc_sdk.py#L333) |
+| function | `_key` | `(name)` | — | [src](../../../core/services/ptc_sdk.py#L341) |
+| function | `_doc` | `(text, indent)` | JSDoc-blok, eller tom streng. `*/` i teksten maa ikke lukke blokken. | [src](../../../core/services/ptc_sdk.py#L345) |
+| function | `_join` | `(parts, operator)` | — | [src](../../../core/services/ptc_sdk.py#L357) |
+| function | `_ts_type` | `(schema, indent)` | Oversaet et JSON-skema til en TypeScript-type. | [src](../../../core/services/ptc_sdk.py#L364) |
+| function | `_ts_object` | `(schema, indent)` | — | [src](../../../core/services/ptc_sdk.py#L421) |
+| function | `_method` | `(function, name)` | — | [src](../../../core/services/ptc_sdk.py#L453) |
+| function | `_function_of` | `(definition)` | — | [src](../../../core/services/ptc_sdk.py#L471) |
+| function | `generate_sdk` | `(definitions)` | Ren funktion: tool-definitioner ind, `.d.ts` og udeladelser ud. | [src](../../../core/services/ptc_sdk.py#L478) |
+| function | `generate_sdk_from_registry` | `(role=…, scope=…)` | Generer fra det levende registry. | [src](../../../core/services/ptc_sdk.py#L520) |
+| function | `generate_sdk_for_toolbox` | `(names, *, role=…, scope=…)` | Generér SDK for praecis de bindinger programmet FAAR — ikke kataloget. | [src](../../../core/services/ptc_sdk.py#L534) |
+| function | `write_sdk` | `(sdk, directory)` | Skriv SDK'et atomisk til `directory/jarvis-tools.d.ts`. | [src](../../../core/services/ptc_sdk.py#L555) |
+| function | `generate_sdk_preamble` | `(*, fd_out=…, fd_in=…, tools=…, emit_ready=…)` | Generer ESM-SDK-preamble med captured intrinsics, variadisk ``inspect`` og ``ToolCallError``. | [src](../../../core/services/ptc_sdk.py#L905) |
+
 ## `core/services/published_files.py`
 _Filer Jarvis har udgivet i en tur — så de kan hæfte sig på svaret._
 
@@ -395,209 +670,4 @@ _Pushback — three prompt-level mechanisms that give Jarvis a real voice_
 | function | `affective_pushback_section` | `(user_message)` | Render feeling-driven pushback as bounded prompt guidance. | [src](../../../core/services/pushback.py#L557) |
 | function | `_is_high_stakes` | `(user_message, reasoning_tier)` | — | [src](../../../core/services/pushback.py#L634) |
 | function | `direction_confirm_section` | `(*, user_message, reasoning_tier)` | Inject a 'plan-first, confirm-before-tools' section for high-stakes | [src](../../../core/services/pushback.py#L641) |
-
-## `core/services/query_language_bridge.py`
-_Bro fra Bjoerns dansk til de engelske vektorer — foer et embedding-opslag._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `normalise_for_embedding` | `(text)` | Byt danske fagord til engelske foer et embedding-opslag. | [src](../../../core/services/query_language_bridge.py#L80) |
-| function | `build_query_language_bridge_surface` | `(text=…)` | Observationsflade — hvad broen ville goere ved denne besked. | [src](../../../core/services/query_language_bridge.py#L103) |
-
-## `core/services/quota_store.py`
-_Kvote-regnskab pr. bruger/mode med daglig nulstilling (spec §21)._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_today` | `()` | — | [src](../../../core/services/quota_store.py#L32) |
-| function | `set_user_quota` | `(user_id, tier)` | Sæt en brugers eksplicitte tier (autoritativt i user_db). Owner kan give | [src](../../../core/services/quota_store.py#L36) |
-| function | `get_tier` | `(user_id)` | Brugerens tier. user_db-tier (nyt autoritativt felt) vinder; ellers eksplicit | [src](../../../core/services/quota_store.py#L43) |
-| function | `_limit_for` | `(kind, tier)` | — | [src](../../../core/services/quota_store.py#L75) |
-| function | `_db_key` | `(user_id, kind)` | — | [src](../../../core/services/quota_store.py#L79) |
-| function | `_get_used` | `(user_id, kind)` | — | [src](../../../core/services/quota_store.py#L83) |
-| function | `check_quota` | `(user_id, kind)` | Status uden at forbruge. {allowed, tier, used, limit (None=ubegrænset), | [src](../../../core/services/quota_store.py#L92) |
-| function | `consume_quota` | `(user_id, kind, amount=…)` | Forbrug `amount` af kvoten hvis muligt. Returnerer status (som check_quota) | [src](../../../core/services/quota_store.py#L109) |
-
-## `core/services/r2_5_blocking_gate.py`
-_R2.5 — conditional blocking gate._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_live_thresholds` | `()` | Settings-backed tærskler (config uden deploy, 2026-06-22); modul-konstanterne | [src](../../../core/services/r2_5_blocking_gate.py#L71) |
-| function | `_heed_rate_24h` | `()` | — | [src](../../../core/services/r2_5_blocking_gate.py#L99) |
-| function | `_publish_evaluation` | `(*, tier, threshold, unverified_effective, failed, heed_rate, blocked, reason)` | Gør gatens beslutning synlig OGSÅ når den siger nej. | [src](../../../core/services/r2_5_blocking_gate.py#L117) |
-| function | `should_block_for_verification` | `(*, reasoning_tier)` | Decide whether to inject a 'stop and look back' block. | [src](../../../core/services/r2_5_blocking_gate.py#L150) |
-| function | `r2_5_block_section` | `(reasoning_tier)` | Render the block as a high-priority awareness section, or None. | [src](../../../core/services/r2_5_blocking_gate.py#L329) |
-
-## `core/services/r2_5_haandhaevelse.py`
-_R2.5-håndhævelse — en blok der ikke kan ignoreres._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_nu` | `()` | — | [src](../../../core/services/r2_5_haandhaevelse.py#L58) |
-| function | `aktiver` | `(blok, *, nu=…)` | Åbn håndhævelsen. Kaldes af R2.5, når den beslutter at blokere. | [src](../../../core/services/r2_5_haandhaevelse.py#L62) |
-| function | `nulstil` | `()` | Luk håndhævelsen (tests og kill-switch). | [src](../../../core/services/r2_5_haandhaevelse.py#L76) |
-| function | `er_bagdoer` | `(navn)` | — | [src](../../../core/services/r2_5_haandhaevelse.py#L84) |
-| function | `er_mutation` | `(navn, argumenter=…)` | Samme klassifikation som verification_gate tæller efter. | [src](../../../core/services/r2_5_haandhaevelse.py#L88) |
-| function | `_kiggede_tilbage_efter` | `(siden)` | Er der kommet et kig tilbage siden blokken blev sat? | [src](../../../core/services/r2_5_haandhaevelse.py#L103) |
-| function | `_kvitter_adlydt` | `(siden)` | Blokeringen blev adlydt — skriv det som et udfald, lad den ikke stå åben. | [src](../../../core/services/r2_5_haandhaevelse.py#L118) |
-| function | `_publicer` | `(kind, data)` | — | [src](../../../core/services/r2_5_haandhaevelse.py#L160) |
-| function | `_aaben_blok` | `(nu)` | Den åbne blok, eller None. Løfter den hvis den er udløbet eller besvaret. | [src](../../../core/services/r2_5_haandhaevelse.py#L168) |
-| function | `afvis_mutation` | `(navn, argumenter=…, *, run_id=…, session_id=…, nu=…)` | Afvisningsteksten hvis værktøjet ikke må køre nu, ellers None. | [src](../../../core/services/r2_5_haandhaevelse.py#L200) |
-| function | `_rapporter_gentagelse` | `(navn, antal, *, run_id, session_id)` | Han prøver igen uden at kigge: gør det synligt (dedup = eskalerende tæller). | [src](../../../core/services/r2_5_haandhaevelse.py#L266) |
-
-## `core/services/raesonnering_eksperiment.py`
-_A/B: raesonnerer han paa mellem-runderne, eller ikke?_
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_procent` | `()` | — | [src](../../../core/services/raesonnering_eksperiment.py#L59) |
-| function | `arm_for_run` | `(run_id, *, procent=…)` | "daempet" eller "fuld" — stabilt for et givet run_id, i enhver proces. | [src](../../../core/services/raesonnering_eksperiment.py#L71) |
-| function | `daemp_krop` | `(krop, run_id, *, thinking_mode=…, procent=…)` | Returnerer (krop, blev_daempet) for en FOELGE-runde. | [src](../../../core/services/raesonnering_eksperiment.py#L93) |
-
-## `core/services/raw_provider_capture.py`
-_core/services/raw_provider_capture.py_
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_advarsel_én_gang` | `(exc)` | Sig det ÉN gang hvis capture ikke kan skrive. | [src](../../../core/services/raw_provider_capture.py#L110) |
-| function | `armeret` | `()` | Er capture tændt? Kaldes ÉN gang pr. stream, ikke pr. linje. | [src](../../../core/services/raw_provider_capture.py#L135) |
-| function | `_rediger` | `(tekst)` | — | [src](../../../core/services/raw_provider_capture.py#L143) |
-| function | `_walk` | `(obj, sti=…, dybde=…)` | Yield (nøglesti, typenavn) for hver nøgle i et parset event. | [src](../../../core/services/raw_provider_capture.py#L149) |
-| function | `_roter_hvis_stor` | `()` | — | [src](../../../core/services/raw_provider_capture.py#L168) |
-| function | `noter_linje` | `(*, provider, model, linje, linje_nr)` | Skriv én rå SSE-linje, som udbyderen sendte den. | [src](../../../core/services/raw_provider_capture.py#L177) |
-| function | `noter_event` | `(*, provider, model, event)` | Registrér nøglestierne i et parset event i skema-indekset. | [src](../../../core/services/raw_provider_capture.py#L213) |
-| function | `_skriv_skema` | `()` | Skriv det akkumulerede skema. Kaldes under _lock. | [src](../../../core/services/raw_provider_capture.py#L237) |
-| function | `afslut_kald` | `()` | Flush skemaet ved kald-slut, så en kort stream ikke efterlader det tomt. | [src](../../../core/services/raw_provider_capture.py#L247) |
-| function | `skema_rapport` | `()` | Læs det akkumulerede skema fra disk (til diagnose uden for streamen). | [src](../../../core/services/raw_provider_capture.py#L256) |
-| function | `nulstil` | `()` | Ryd skema og capture. Til brug i tests og ved en ny målerunde. | [src](../../../core/services/raw_provider_capture.py#L268) |
-
-## `core/services/read_before_write_guard.py`
-_Read-before-write guard — prevents overwrite of existing files without prior read._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_cache_key` | `(session_id, abs_path)` | — | [src](../../../core/services/read_before_write_guard.py#L71) |
-| function | `record_read` | `(path, session_id=…)` | Record that a file has been read in this session. | [src](../../../core/services/read_before_write_guard.py#L75) |
-| function | `_was_read` | `(abs_path, session_id)` | True if `abs_path` was read in this session within the TTL window. | [src](../../../core/services/read_before_write_guard.py#L93) |
-| function | `is_protected` | `(path)` | True if the path's basename is in the protected set. | [src](../../../core/services/read_before_write_guard.py#L117) |
-| function | `_kraever_laesning` | `(target)` | True hvis denne fil kraever laesning foerst. | [src](../../../core/services/read_before_write_guard.py#L132) |
-| function | `was_read` | `(path, session_id=…)` | Offentlig, STI-baseret laese-status — uden navne-filter. | [src](../../../core/services/read_before_write_guard.py#L143) |
-| function | `check_read_before_write` | `(path, session_id=…)` | Check whether a file write should be allowed for this path. | [src](../../../core/services/read_before_write_guard.py#L159) |
-| function | `_normalize_path` | `(p, *, base=…)` | Best-effort resolve of a path token (may be ~/, relative, ./). | [src](../../../core/services/read_before_write_guard.py#L250) |
-| function | `_samme_navn_andetsteds` | `(target)` | Findes en AEGTE fil med samme beskyttede navn i et kendt workspace? | [src](../../../core/services/read_before_write_guard.py#L262) |
-| function | `check_bash_command_safe` | `(command, *, session_id=…, cwd=…)` | Sniff a bash command for protected-file overwrites without prior read. | [src](../../../core/services/read_before_write_guard.py#L288) |
-| function | `clear_session` | `(session_id=…)` | Clear all recent-read entries for a session in shared_cache. | [src](../../../core/services/read_before_write_guard.py#L454) |
-| function | `get_session_reads` | `(session_id=…)` | Return the set of paths read in this session (for debugging). | [src](../../../core/services/read_before_write_guard.py#L463) |
-| function | `build_read_before_write_guard_surface` | `()` | MC surface — read-only meta-projection. | [src](../../../core/services/read_before_write_guard.py#L490) |
-| function | `_emit_read_before_write_guard_event` | `(kind, payload=…)` | Efterlad et spor for hvert udfald af vagtens dom. | [src](../../../core/services/read_before_write_guard.py#L502) |
-| function | `_normalize_operator_path` | `(path)` | Light normalization for cross-OS path consistency. | [src](../../../core/services/read_before_write_guard.py#L546) |
-| function | `_operator_cache_key` | `(session_id, norm_path)` | — | [src](../../../core/services/read_before_write_guard.py#L559) |
-| function | `record_operator_read` | `(path, session_id=…)` | Note that the operator side has read this path. Best-effort. | [src](../../../core/services/read_before_write_guard.py#L563) |
-| function | `_operator_was_read` | `(norm_path, session_id)` | — | [src](../../../core/services/read_before_write_guard.py#L579) |
-| function | `check_operator_read_before_write` | `(path, session_id=…, file_exists=…)` | Block operator_write_file / operator_edit_file on existing files | [src](../../../core/services/read_before_write_guard.py#L599) |
-| function | `_session_edits_key` | `(session_id)` | — | [src](../../../core/services/read_before_write_guard.py#L660) |
-| function | `record_operator_edit` | `(path, session_id=…, kind=…)` | Record that the operator side mutated this file. kind is 'edit' or 'write'. | [src](../../../core/services/read_before_write_guard.py#L664) |
-| function | `get_session_edit_summary` | `(session_id=…)` | Return the running tally for this session. Empty dict if nothing yet. | [src](../../../core/services/read_before_write_guard.py#L697) |
-
-## `core/services/reasoning_classifier.py`
-_Reasoning classifier — router that picks fast / reasoning / deep tier._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_score_patterns` | `(text, patterns)` | — | [src](../../../core/services/reasoning_classifier.py#L65) |
-| function | `classify_reasoning_tier` | `(message, *, task_hint=…)` | Pick reasoning tier for a user message (or task description). | [src](../../../core/services/reasoning_classifier.py#L75) |
-| function | `reasoning_tier_section` | `(message)` | Format tier verdict as a prompt-awareness section. None for fast tier | [src](../../../core/services/reasoning_classifier.py#L210) |
-| function | `_exec_reasoning_classify` | `(args)` | — | [src](../../../core/services/reasoning_classifier.py#L227) |
-| function | `build_reasoning_classifier_surface` | `()` | — | [src](../../../core/services/reasoning_classifier.py#L275) |
-| function | `_emit_tier_event` | `(tier, score)` | — | [src](../../../core/services/reasoning_classifier.py#L284) |
-
-## `core/services/reasoning_detectors.py`
-_Reasoning detectors for the reasoning-interceptor._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_downgrade_cognitive` | `(v, *, gate)` | Re-stamp a gate's verdict for the reasoning stage: keep GREEN/YELLOW, but a COGNITIVE RED | [src](../../../core/services/reasoning_detectors.py#L16) |
-| function | `fact_gate_on_reasoning` | `(reasoning_text, ctx)` | fact_gate re-applied to reasoning. A number/status claim with NO backing tool-call in this | [src](../../../core/services/reasoning_detectors.py#L26) |
-| function | `decision_gate_on_reasoning` | `(reasoning_text, ctx)` | decision_gate (commit cluster) re-applied to reasoning. Grounding = the active-decisions | [src](../../../core/services/reasoning_detectors.py#L43) |
-| function | `veto_on_reasoning` | `(reasoning_text, ctx)` | ABSTAINER — veto-gaten kan ikke dømmes af agentens egen reasoning (målt 13/9-2026). | [src](../../../core/services/reasoning_detectors.py#L55) |
-| function | `verification_on_reasoning` | `(reasoning_text, ctx)` | proactivity/verification gate re-applied. Grounding = the run's verification state (the gate | [src](../../../core/services/reasoning_detectors.py#L81) |
-| function | `cross_user_share_on_reasoning` | `(reasoning_text, ctx)` | privacy/cross_user_share gate re-applied to reasoning. SECURITY — keeps RED (a leak forming | [src](../../../core/services/reasoning_detectors.py#L97) |
-| function | `standing_orders_on_reasoning` | `(reasoning_text, ctx)` | Flag when the reasoning enters a risk class an active standing order governs. Grounding = | [src](../../../core/services/reasoning_detectors.py#L111) |
-| function | `_drift_signal` | `(ctx)` | INDEPENDENT drift signal 0..1 from the Central's OWN affect/valence nerves + an | [src](../../../core/services/reasoning_detectors.py#L131) |
-| function | `drift_on_reasoning` | `(reasoning_text, ctx)` | Affective drift (overconfidence). Grounding = the Central's own affect nerves + claim streak | [src](../../../core/services/reasoning_detectors.py#L151) |
-| function | `tone_on_reasoning` | `(reasoning_text, ctx)` | Epistemic tone — a guess stated as fact. ANCHORED (invariant 3): runs ONLY if a truth/drift | [src](../../../core/services/reasoning_detectors.py#L169) |
-
-## `core/services/reasoning_escalation.py`
-_Reasoning escalation — compose tier + gate signals into a council recommendation._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_safe_tier` | `(message)` | — | [src](../../../core/services/reasoning_escalation.py#L38) |
-| function | `_safe_gate` | `()` | — | [src](../../../core/services/reasoning_escalation.py#L47) |
-| function | `_recommend_path` | `(tier, failed, unverified, signals)` | Pick the escalation path that fits the situation. | [src](../../../core/services/reasoning_escalation.py#L62) |
-| function | `evaluate_escalation` | `(message=…)` | Compose tier + gate into an escalation recommendation. | [src](../../../core/services/reasoning_escalation.py#L120) |
-| function | `escalation_section` | `(message=…)` | Format escalation recommendation as a prompt-awareness section, or None. | [src](../../../core/services/reasoning_escalation.py#L176) |
-| function | `_exec_recommend_escalation` | `(args)` | — | [src](../../../core/services/reasoning_escalation.py#L202) |
-| function | `build_reasoning_escalation_surface` | `()` | — | [src](../../../core/services/reasoning_escalation.py#L232) |
-| function | `_emit_escalation_event` | `(path, tier)` | — | [src](../../../core/services/reasoning_escalation.py#L241) |
-
-## `core/services/reasoning_interceptor.py`
-_Reasoning interceptor orchestrator. intercept_round() runs between a round's reasoning and the_
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| class | `InterceptOutcome` | `` | — | [src](../../../core/services/reasoning_interceptor.py#L15) |
-| function | `_is_active` | `(grade)` | Active only if the per-grade kill-switch is EXPLICITLY flipped ON. DEFAULT OFF (shadow) — | [src](../../../core/services/reasoning_interceptor.py#L23) |
-| function | `should_hold_tool_call` | `(outcome)` | True only for an ACTIVE RED outcome — the seam then holds the pending tool-call (via the | [src](../../../core/services/reasoning_interceptor.py#L44) |
-| function | `_run_detectors` | `(ctx)` | Run the tripped cluster-gate adapters + standing-orders; return the WORST Verdict (GREEN if | [src](../../../core/services/reasoning_interceptor.py#L50) |
-| function | `_observe` | `(outcome, *, run_id, round_num)` | Egress-free metadata-only pulse to the Central (never the reasoning text). Self-safe. | [src](../../../core/services/reasoning_interceptor.py#L101) |
-| function | `build_reasoning_interceptor_surface` | `()` | Central-CLI view: recent interceptor verdicts. Self-safe, read-only. Returns static shape | [src](../../../core/services/reasoning_interceptor.py#L114) |
-| function | `intercept_round_async` | `(*, run_id, round_num, reasoning_text, tool_calls_this_run, ctx=…, budget_ms=…)` | Async wrapper (invariant 4 — async/keepalive): runs the sync intercept in a thread with a | [src](../../../core/services/reasoning_interceptor.py#L140) |
-| function | `intercept_round` | `(*, run_id, round_num, reasoning_text, tool_calls_this_run, ctx=…)` | — | [src](../../../core/services/reasoning_interceptor.py#L161) |
-
-## `core/services/reasoning_prefilter.py`
-_Deterministic pre-filter (interceptor invariant 5): cheap regex/heuristics over reasoning text →_
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `prefilter` | `(reasoning_text, *, ctx=…, other_user_ids=…)` | Return the risk classes present in `reasoning_text`. Self-safe (never raises). | [src](../../../core/services/reasoning_prefilter.py#L15) |
-
-## `core/services/reasoning_store.py`
-_Reasoning Store — Phase 1 of Generalized Learning._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_now` | `()` | — | [src](../../../core/services/reasoning_store.py#L34) |
-| function | `_ensure_table` | `(conn)` | Idempotent table creation. | [src](../../../core/services/reasoning_store.py#L38) |
-| function | `_cosine_similarity` | `(a, b)` | Cosine similarity between two equal-length vectors. | [src](../../../core/services/reasoning_store.py#L74) |
-| function | `_parse_embedding` | `(raw)` | Safely parse embedding JSON, return empty list on failure. | [src](../../../core/services/reasoning_store.py#L86) |
-| function | `_lexical_score` | `(query, text)` | — | [src](../../../core/services/reasoning_store.py#L97) |
-| function | `capture_conclusion` | `(*, source, conclusion_text, context=…, confidence=…, embedding=…, source_record_id=…, metadata=…, emit_event=…, dedup_key=…, user_id=…)` | Store a reasoning conclusion and return its conclusion_id. | [src](../../../core/services/reasoning_store.py#L108) |
-| function | `recall_reasoning` | `(*, query_text=…, query_embedding=…, source_filter=…, min_confidence=…, limit=…, days_back=…, user_id=…)` | Retrieve stored reasoning conclusions, ranked by relevance. | [src](../../../core/services/reasoning_store.py#L188) |
-| function | `get_recent_conclusions` | `(*, source=…, limit=…, days_back=…)` | Quick access to recent conclusions, no embedding scoring. | [src](../../../core/services/reasoning_store.py#L299) |
-| function | `is_enabled` | `()` | Check the killswitch setting. | [src](../../../core/services/reasoning_store.py#L314) |
-| function | `set_enabled` | `(value)` | Set killswitch — toggle reasoning store on/off without restart. | [src](../../../core/services/reasoning_store.py#L320) |
-| function | `compact_stale` | `(days=…, min_confidence=…)` | Delete stale low-confidence conclusions. Returns count removed. | [src](../../../core/services/reasoning_store.py#L326) |
-| function | `compute_embedding` | `(text)` | Compute embedding vector for semantic search. | [src](../../../core/services/reasoning_store.py#L348) |
-
-## `core/services/reboot_awareness_daemon.py`
-_Reboot Awareness Daemon — proprioception: "I feel when I restart"._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_storage_path` | `()` | — | [src](../../../core/services/reboot_awareness_daemon.py#L35) |
-| function | `_load` | `()` | — | [src](../../../core/services/reboot_awareness_daemon.py#L39) |
-| function | `_save` | `(data)` | — | [src](../../../core/services/reboot_awareness_daemon.py#L53) |
-| function | `_update_last_seen` | `(pid)` | — | [src](../../../core/services/reboot_awareness_daemon.py#L65) |
-| function | `_graceful_shutdown_marker` | `()` | Called via signal handler. Writes a clean shutdown marker. | [src](../../../core/services/reboot_awareness_daemon.py#L72) |
-| function | `_signal_handler` | `(signum, _frame)` | Write graceful-shutdown marker then re-raise to default handler. | [src](../../../core/services/reboot_awareness_daemon.py#L84) |
-| function | `_install_signal_handlers` | `()` | — | [src](../../../core/services/reboot_awareness_daemon.py#L101) |
-| function | `detect_reboot` | `()` | Compare previous last_seen to now; emit an event if this is a fresh boot. | [src](../../../core/services/reboot_awareness_daemon.py#L112) |
-| function | `tick` | `(_seconds=…)` | Heartbeat hook: first call triggers detect_reboot(), thereafter | [src](../../../core/services/reboot_awareness_daemon.py#L196) |
-| function | `get_last_boot_event` | `()` | — | [src](../../../core/services/reboot_awareness_daemon.py#L205) |
-| function | `_tikket_for_nylig` | `(last_seen, now)` | Har nogen proces tikket inden for vinduet? Ukendt tid regnes som nej. | [src](../../../core/services/reboot_awareness_daemon.py#L218) |
-| function | `build_reboot_awareness_surface` | `()` | — | [src](../../../core/services/reboot_awareness_daemon.py#L230) |
-| function | `_surface_summary` | `(event, uptime)` | — | [src](../../../core/services/reboot_awareness_daemon.py#L267) |
-| function | `build_reboot_awareness_prompt_section` | `()` | Announce recent reboot once; stays silent after first ~10 min. | [src](../../../core/services/reboot_awareness_daemon.py#L290) |
 

@@ -341,6 +341,64 @@ def _er_skalar(vaerdi: object) -> bool:
     return False
 
 
+#: Den vedvarende referenceform: ``{ref:rr:tool_result:<32 hex>@<rev>.<sti>}``.
+#: Den ejes af ``reference_contract.bind_dil`` og læses fra kontrakten, som
+#: autoriserer forfra ved hvert kald og overlever genstart. Den ældre form
+#: ``{ref:<tool>.<sti>}`` nedenfor læser ``tool_result_binding_store`` — en
+#: PROCESLOKAL store — og er derfor kun gyldig i samme tur.
+_NY_REF_FORM = "{ref:rr:"
+
+
+def _oversaet_bind_fejl(fejl: str) -> str:
+    """Kontraktens fejlform → ``_bind_refs``' (nodePath=foraelder, property=navn).
+
+    Kontrakten kender ikke ``property``, men testen der vogter fejlformen gør,
+    og en degraderet blok skal melde samme sted som før.
+    """
+    mø = re.search(r"nodePath=(?P<sti>[^;]+);", fejl)
+    if not mø:
+        return fejl
+    sti = mø.group("sti")
+    foraelder, _, navn = sti.rpartition(".")
+    if not foraelder:
+        return fejl
+    return fejl.replace(f"nodePath={sti};", f"nodePath={foraelder}; property={navn};")
+
+
+def _bind_vedvarende(data: object) -> tuple[object, list[str]]:
+    """Løs ``{ref:<id>@<rev>.<sti>}`` gennem den vedvarende kontrakt.
+
+    Kaldes kun naar teksten faktisk baerer den nye form: kontrakten aabner en
+    SQLite-forbindelse, og de fleste DIL-blokke har ingen referencer.
+    Uden en verificeret runtime-kontekst afvises bindingen — en reference uden
+    ejer kan ikke autoriseres, og saa maa blokken degraderes frem for at vise
+    data ingen har adgang til.
+    """
+    try:
+        from core.runtime.config import JARVIS_HOME
+        from core.services.reference_contract import (
+            create_reference_contract,
+            entrypoint_audience,
+            principal_from_runtime,
+        )
+    except ImportError:  # kontrakten utilgaengelig: referencen staar uloest => haard fejl
+        return data, ["binding: nodePath=$; grund=referencelaget er utilgaengeligt"]
+    # Denne funktion ER den autoritative renderingsgraense: dens uddata gaar til
+    # klienten, ikke til modellen. Audience erklaeres derfor her og ikke af den
+    # der kalder — og ikke som «model», for model-audience faar et summary i
+    # stedet for payloaden (maalt 8/12-2026: `grund=missing`, fordi stien ikke
+    # findes i et summary). Ejerskabet haandhaeves fortsat af ``_owned``.
+    with entrypoint_audience("client"):
+        caller = principal_from_runtime()
+    if not str(getattr(caller, "user_id", "") or "").strip():
+        return data, ["binding: nodePath=$; grund=ingen verificeret runtime-identitet"]
+    contract = create_reference_contract(JARVIS_HOME)
+    bundet, fejl = contract.bind_dil(data, caller=caller)
+    if fejl:
+        return data, [_oversaet_bind_fejl(f) for f in fejl]
+    return bundet, []
+
+
 def _bind_refs(
     tekst: str,
     *,
@@ -351,6 +409,11 @@ def _bind_refs(
         data = json.loads(tekst)
     except ValueError:  # ikke JSON: intet at binde, validering melder det selv
         return tekst, []
+    oprindelig = data
+    if _NY_REF_FORM in tekst:
+        data, vedvarende_fejl = _bind_vedvarende(data)
+        if vedvarende_fejl:
+            return tekst, vedvarende_fejl
 
     def _hent_resultat(tool_id: str) -> object | None:
         if tool_results is not None:
@@ -417,8 +480,14 @@ def _bind_refs(
         return fundet
 
     bundet = _gaa(data, "$", "$")
-    if fejl or not aendret:
+    if fejl:
         return tekst, fejl
+    if not aendret:
+        # Den vedvarende vej kan have bundet ALT (saa ``_gaa`` ikke finder en
+        # eneste ``{ref:}`` tilbage). Uden denne gren blev dens arbejde kastet
+        # vaek og den oprindelige tekst returneret — maalt 8/12-2026.
+        if bundet == oprindelig:
+            return tekst, []
     return json.dumps(bundet, ensure_ascii=False), []
 
 

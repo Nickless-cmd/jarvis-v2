@@ -563,6 +563,8 @@ def execute_agent_task(*, agent_id: str, thread_id: str = "",
     """
     from core.runtime.db_agent_lease import agent_koersel_marker, agent_lease_scope
     from core.services.child_authority import (
+        agent_identity_scope,
+        identitet_for_agent,
         uden_foraeldrens_godkendelse,
         uden_foraeldrens_vaerktoejsscope,
     )
@@ -589,8 +591,14 @@ def execute_agent_task(*, agent_id: str, thread_id: str = "",
     # `current_assignment_id()`, som falder til "" naar leasen mister sin
     # gyldighed — og saa slap agentens bash ud paa Bjørns skrivebord
     # (16/10-2026).
+    # Barnets identitet saettes HER og kun her — fra registeret og det
+    # assignment aktiveringen netop aabnede. Den foelger assignmentets
+    # livscyklus (lease, cancellation, nested spawn) fordi den ligger i samme
+    # scope som leasen, og den nulstilles i `finally`, saa foraelderen ikke
+    # baerer barnets identitet bagefter. En agent faar DELEGATED, aldrig OWNER.
     with agent_lease_scope(agent_id), uden_foraeldrens_godkendelse(), \
-            uden_foraeldrens_vaerktoejsscope(), agent_koersel_marker():
+            uden_foraeldrens_vaerktoejsscope(), agent_koersel_marker(), \
+            agent_identity_scope(identitet_for_agent(agent_id, activation)):
         surface = _execute_agent_task_impl(agent_id=agent_id, thread_id=thread_id,
                                            execution_mode=execution_mode)
     # Kontraktbundne Task-agenter leverer gennem agent_result_outbox i den

@@ -329,6 +329,12 @@ def dispatch_agent(
     ``writes=True`` + ``workspace`` giver en kodeagent: den faar sit eget git-worktree (reserveret FOER
     den er accepteret) og kan kun skrive dér, gennem en sandbox (C5). Faar worktree'et ikke plads, er
     intet oprettet."""
+    if budget_decision:
+        # Facaden (agent_task_facade) har allerede klemt `budget_tokens` til den
+        # effektive graense; beslutningen er BEGRUNDELSEN for hvad der blev klemt.
+        # Den gaar nu med i `contract` -> `bind_new_agent` -> assignmentets
+        # `budget_json`, saa den er synlig i observability og lineage.
+        logger.info("dispatch: budget-beslutning %s", budget_decision)
     if (bad := _guard(owner_user_id, origin_session_id)):
         return bad
     if (bad := _recursive_external_refusal(owner_user_id, parent_agent_id)):
@@ -501,7 +507,11 @@ def dispatch_agent(
                      "parent_run_id": parent_run_id},
             contract={"idempotency_key": idempotency_key, "request_digest": digest,
                        "target": target, "expected_result": expected_result,
-                       "deadline_at": deadline_at},
+                       "deadline_at": deadline_at,
+                       # Beslutningen foelger med hele vejen til assignmentets
+                       # `budget_json` — ellers er den kun en log-linje, og en
+                       # nedjustering er usynlig for observability og lineage.
+                       "budget_decision": budget_decision},
         )
     except Exception as exc:
         logger.warning("dispatch_agent: spawn fejlede", exc_info=True)

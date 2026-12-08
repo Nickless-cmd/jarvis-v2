@@ -181,14 +181,13 @@ def test_ukendt_rolle_faar_fallback_budget_ikke_det_gamle_loft(monkeypatch):
     assert plan["budget_tokens"] != 8_000
 
 
-def test_eksplicit_budget_kan_saenke_men_ikke_haeve(monkeypatch):
-    """Modellen må vælge sit eget budget — men et tag-loft skal fange en tastefejl."""
+def test_eksplicit_budget_er_en_anmodning_og_kun_role_ceiling_klemmer(monkeypatch):
+    """Defaulten er udgangspunkt; kun det særskilte rolle-ceiling er loft."""
     from core.services import agent_task_facade as task
 
     assert _plan(task, monkeypatch, "researcher", 5_000)["budget_tokens"] == 5_000
-    # Et forsoeg paa at HAEVE budgettet skal ikke virke: en graense en agent selv
-    # kan haeve er ikke en graense. Kun saenkning er tilladt.
-    assert _plan(task, monkeypatch, "researcher", 999_999_999)["budget_tokens"] == 60_000
+    assert _plan(task, monkeypatch, "researcher", 90_000)["budget_tokens"] == 90_000
+    assert _plan(task, monkeypatch, "researcher", 999_999_999)["budget_tokens"] == 200_000
     assert _plan(task, monkeypatch, "researcher", -5)["budget_tokens"] == 60_000, "negativ = udeladt"
 
 
@@ -438,10 +437,107 @@ def test_guard_text_maales_i_stedet_for_hele_prompten(monkeypatch):
 
 
 def _task_kald(**extra):
-    return dict(
+    fields = dict(
         owner_user_id="bjorn", origin_session_id="s1", parent_run_id="r1",
         parent_agent_id="jarvis", description="Ret X", prompt="Gør Y",
-        subagent_type="researcher", model="", run_in_background=True, **extra)
+        subagent_type="researcher", model="", run_in_background=True)
+    fields.update(extra)
+    return fields
+
+
+def _bypass_budgetreservation(monkeypatch, task):
+    """Disse tests måler side-task/rute-sømmen, ikke budgetledgeren."""
+    monkeypatch.setattr(task, "_reserve_plan", lambda plan, **scope: None)
+
+
+def test_ukendt_budget_afvises_foer_dispatch(isolated_runtime, monkeypatch):
+    from core.services import agent_contract_service as service
+    from core.services import agent_task_facade as task
+
+    monkeypatch.setattr(task, "_session_scope", lambda owner, session: ("container", ""))
+    kaldt: list[dict] = []
+    monkeypatch.setattr(service, "dispatch_agent", lambda **kw: kaldt.append(kw) or {})
+
+    out = task.execute(**_task_kald(parent_agent_id="ukendt-parent"))
+
+    assert out["code"] == "BUDGET_UNKNOWN"
+    assert kaldt == [], "ukendt budget naaede dispatch"
+
+
+def test_opbrugt_budget_afvises_foer_dispatch(isolated_runtime, monkeypatch):
+    from core.runtime.db_agent_runtime import create_agent_registry_entry
+    from core.services import agent_contract_service as service
+    from core.services import agent_task_facade as task
+
+    create_agent_registry_entry(
+        agent_id="parent-opbrugt", budget_tokens=10, tokens_burned=10,
+    )
+    monkeypatch.setattr(task, "_session_scope", lambda owner, session: ("container", ""))
+    kaldt: list[dict] = []
+    monkeypatch.setattr(service, "dispatch_agent", lambda **kw: kaldt.append(kw) or {})
+
+    out = task.execute(**_task_kald(parent_agent_id="parent-opbrugt"))
+
+    assert out["code"] == "BUDGET_EXHAUSTED"
+    assert out["budget"]["state"] == "exhausted"
+    assert out["budget"]["unlimited_authorized"] is False
+    assert kaldt == [], "opbrugt budget naaede dispatch"
+
+
+def test_team_replay_frigiver_ikke_original_aktiv_reservation(isolated_runtime, monkeypatch):
+    from core.runtime.db_agent_runtime import create_agent_registry_entry
+    from core.services import agent_council
+    from core.services import agent_task_facade as task
+    from core.services.agent_budget import budget_snapshot
+
+    create_agent_registry_entry(agent_id="parent-team", budget_tokens=100_000)
+    monkeypatch.setattr(task, "_session_scope", lambda owner, session: ("container", ""))
+    fields = _task_kald(parent_agent_id="parent-team", budget_tokens=10_000)
+    fields["team"] = {"name": "hold", "members": [
+        {"role": "critic", "task": "a"}, {"role": "planner", "task": "b"},
+    ]}
+    plans = task.derive_team(**fields)
+    for plan in plans:
+        assert task._reserve_plan(plan, parent_agent_id="parent-team", parent_run_id="r1") is None
+    reserved = budget_snapshot("parent-team", "r1").reserved_tokens
+    monkeypatch.setattr(agent_council, "convene", lambda **kw: {
+        "status": "error", "code": "PROVISIONING_IN_PROGRESS", "error": "i gang",
+    })
+
+    replay = task.execute_team(**fields)
+
+    assert replay["code"] == "PROVISIONING_IN_PROGRESS"
+    assert reserved == 20_000
+    assert budget_snapshot("parent-team", "r1").reserved_tokens == reserved
+
+
+def test_legacy_replay_adopterer_ny_reservation(isolated_runtime, monkeypatch):
+    from core.runtime import db_agent_contract as contract
+    from core.runtime.db_agent_runtime import create_agent_registry_entry
+    from core.services import agent_contract_service as service
+    from core.services import agent_task_facade as task
+    from core.services.agent_budget import budget_snapshot
+
+    create_agent_registry_entry(agent_id="parent-legacy", budget_tokens=100)
+    create_agent_registry_entry(agent_id="old-agent", parent_agent_id="parent-legacy")
+    conn = contract._conn()
+    conn.execute("UPDATE agent_registry SET owner_user_id='bjorn' WHERE agent_id='old-agent'")
+    conn.commit()
+    old = contract.accept_assignment(
+        agent_id="old-agent", owner_user_id="bjorn", origin_session_id="s1",
+        goal="Gør Y", parent_agent_id="parent-legacy", parent_run_id="r1",
+        budget={"tokens": 100}, idempotency_key="old-key",
+    )
+    monkeypatch.setattr(task, "_session_scope", lambda owner, session: ("container", ""))
+    monkeypatch.setattr(service, "dispatch_agent", lambda **kw: {
+        "status": "accepted", "replayed": True, "agent_id": "old-agent",
+        "assignment_id": old["assignment_id"], "run_id": old["run_id"],
+    })
+
+    out = task.execute(**_task_kald(parent_agent_id="parent-legacy", budget_tokens=100))
+
+    assert out["replayed"] is True
+    assert budget_snapshot("parent-legacy", "r1").reserved_tokens == 100
 
 
 def test_task_kobler_side_opgaven_ved_accept(monkeypatch):
@@ -451,6 +547,7 @@ def test_task_kobler_side_opgaven_ved_accept(monkeypatch):
     from core.services import side_tasks
 
     monkeypatch.setattr(task, "_session_scope", lambda owner, session: ("container", ""))
+    _bypass_budgetreservation(monkeypatch, task)
     koblet: list = []
     monkeypatch.setattr(
         side_tasks, "kobl_agent",
@@ -474,6 +571,7 @@ def test_uden_side_task_kaldes_koblingen_ikke(monkeypatch):
     from core.services import side_tasks
 
     monkeypatch.setattr(task, "_session_scope", lambda owner, session: ("container", ""))
+    _bypass_budgetreservation(monkeypatch, task)
     koblet: list = []
     monkeypatch.setattr(
         side_tasks, "kobl_agent",
@@ -496,6 +594,7 @@ def test_side_task_id_naar_ikke_videre_til_dispatch(monkeypatch):
     from core.services import agent_task_facade as task
 
     monkeypatch.setattr(task, "_session_scope", lambda owner, session: ("container", ""))
+    _bypass_budgetreservation(monkeypatch, task)
     set_: dict = {}
 
     def _dispatch(**kw):
@@ -522,6 +621,7 @@ def test_en_cli_rute_er_et_krav_ikke_en_praeference(monkeypatch):
     from core.services import agent_task_facade as task
 
     monkeypatch.setattr(task, "_session_scope", lambda owner, session: ("container", ""))
+    _bypass_budgetreservation(monkeypatch, task)
     set_: dict = {}
 
     def _dispatch(**kw):
@@ -538,7 +638,15 @@ def test_en_cli_rute_er_et_krav_ikke_en_praeference(monkeypatch):
     assert set_.get("model_required") is False, "en tom modelstreng er ikke et krav"
 
 
-def test_oversized_budget_remains_visible_without_granting_extra_tokens(monkeypatch):
+def test_stort_budget_er_synligt_og_klemmes_kun_af_rolleloftet(monkeypatch):
+    """Erstatter main's gamle krav om at klemme til rollens default.
+
+    Kandidatens maalte rettelse (8/12-2026) er at defaulten er et UDGANGSPUNKT,
+    ikke et loft: et oenske paa 90.000 blev foer klemt til 60.000 uden spor, og
+    en opgave der kunne vaere fuldfoert dode paa loftet. Synligheden kravet
+    handlede om er nu baaret af ``budget_decision``, og det reelle vaern er
+    rolleloftet plus parentens atomiske reservation.
+    """
     from core.services import agent_task_facade as task
 
     monkeypatch.setattr(task, "_session_scope", lambda *a: ("repo", "/repo"))
@@ -548,4 +656,7 @@ def test_oversized_budget_remains_visible_without_granting_extra_tokens(monkeypa
                        subagent_type="critic", model="", run_in_background=True,
                        budget_tokens=60000)
     assert plan["requested_budget_tokens"] == 60000
-    assert plan["budget_tokens"] == plan["mandate"]["budget_tokens"] == 16000
+    assert plan["budget_decision"]["requested"] == 60000
+    assert plan["budget_tokens"] == plan["mandate"]["budget_tokens"] == 60000
+    # Loftet er det der klemmer — ikke defaulten.
+    assert plan["budget_decision"]["role_ceiling"] == 120_000

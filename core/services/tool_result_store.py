@@ -137,7 +137,27 @@ def get_tool_result(result_id: str, *,
     # felt må ikke læses som «ufuldstændig» — vi ved det ikke, og at gætte ville
     # gøre gammelt, komplet output mistænkeligt. `None` siger «ukendt».
     ejer = str(data.get("owner_user_id") or "").strip()
+    # ``None`` = bibliotekets default (ingen spoerger oplyst). En TOM streng er
+    # derimod et opkald der PÅSTÅR en identitet og ikke har nogen — den må ikke
+    # glide igennem som «anonym».
+    if user_id is not None and not str(user_id).strip():
+        logger.warning(
+            "tool_result_store: naegtede hentning af %s — tom spoerger", normalized
+        )
+        return None
     spoerger = str(user_id or "").strip()
+    # P6 (agent-review 8/12-2026, bekræftet): en post MED ejer maa ikke kunne
+    # laeses af en spoerger der ikke er identificeret. Foer gled `None` igennem
+    # som «bibliotekets default», saa en model uden runtime-id kunne hente en
+    # anden brugers raadata ved at kende id'et. Legacy-poster UDEN ejer slipper
+    # stadig igennem — deres beskyttelse er den private rod, og at afvise dem
+    # ville goere hele arkivet ulaeseligt.
+    if ejer and not spoerger:
+        logger.warning(
+            "tool_result_store: naegtede hentning af %s — posten har en ejer, "
+            "men spoergeren er ikke identificeret", normalized,
+        )
+        return None
     if ejer and spoerger and ejer != spoerger:
         # Ikke tavst: at en handle fra en anden brugers session bliver slaaet
         # op, er et signal — ikke et uheld.

@@ -14,7 +14,7 @@ import { BlocksRenderer } from './BlocksRenderer'
 import { JarvisRing } from '../shell/JarvisRing'
 import { SynteseLinje } from './LabelSkift'
 import { TitelCrossfade, TurHoved } from './TurHoved'
-import { FladeKontrolContext } from './NativeRichBlock'
+import { FladeApiContext, FladeKontrolContext, FladePraesentationContext } from './NativeRichBlock'
 import { FladeDeferredTurnContext } from '../../lib/fladeDeferredTurn'
 import { udførDeferredTool } from '../../lib/fladeHandling'
 import { RullendeTokens } from '../feedback/RullendeTal'
@@ -903,6 +903,14 @@ export function ChatFlowPresentation({
     // også dukke op i maskinrummet. Kontekstens default er falsk — glemmer
     // nogen at sætte flaget, forsvinder fladen frem for at dukke op forkert.
     <FladeKontrolContext.Provider value>
+    <FladeApiContext.Provider value={config}>
+    {/* Fladens præsentationsidentitet (8/12-2026). Uden den gemmer fladen
+        intet — den kan ikke skelnes fra en anden flade med samme struktur.
+        `instans` sættes af `NativeRichBlock` ud fra blokkens egen identitet,
+        så to identiske flader i samme besked ikke deler historik. */}
+    <FladePraesentationContext.Provider
+      value={{ sessionId: sessionId ?? '', beskedId: beskedId ?? '', instans: '' }}
+    >
     <FladeDeferredTurnContext.Provider value={deferredTurn}>
     <div className="chat-flow" data-chat-flow-mode={mode}>
       {visTurhoved ? (
@@ -1191,6 +1199,8 @@ export function ChatFlowPresentation({
       ) : null}
     </div>
     </FladeDeferredTurnContext.Provider>
+    </FladePraesentationContext.Provider>
+    </FladeApiContext.Provider>
     </FladeKontrolContext.Provider>
   )
 }

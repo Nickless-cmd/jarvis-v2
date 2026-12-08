@@ -36,6 +36,8 @@ def cn(isolated_runtime, monkeypatch):
     monkeypatch.setattr(M, "_facade", lambda: F())
     monkeypatch.setattr("core.services.agent_runtime_base._facade", lambda: F())
     svc.set_capability(True, role="owner")
+    from core.services.agent_budget import authorize_run_budget
+    authorize_run_budget(R, unlimited=True, authorized_by=f"owner:{O}")
 
     class H:
         A_, c_, store_, svc_ = A, c, store, svc
@@ -580,6 +582,8 @@ def test_done_naegtes_naar_parenten_ikke_er_vaekket(cn, monkeypatch):
 def test_et_raad_uden_parent_kan_godt_blive_done(cn):
     """Tom ``parent_run_id`` = der er ingen at vaekke. Saa maa DONE ikke blokere —
     ellers ville raadet forsoege igen for evigt paa en betingelse der aldrig kan opfyldes."""
+    from core.runtime.db_agent_runtime import create_agent_registry_entry
+    create_agent_registry_entry(agent_id="jarvis", budget_tokens=100_000)
     out = cn.convene(parent_run_id="")
     cn.run_all()
     assert [d["action"] for d in cn.A_.advance()] == ["synthesis_started"]

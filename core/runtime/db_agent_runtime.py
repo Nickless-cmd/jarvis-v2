@@ -423,6 +423,14 @@ def update_agent_registry_entry(
             import logging
             logging.getLogger(__name__).warning(
                 "settle_agent_status fejlede for %s", agent_id, exc_info=True)
+    if tokens_burned_delta:
+        try:
+            from core.services.agent_budget import reconcile_agent_consumption
+            reconcile_agent_consumption(agent_id)
+        except Exception:
+            import logging
+            logging.getLogger(__name__).warning(
+                "sen agentbudget-afregning fejlede for %s", agent_id, exc_info=True)
     return get_agent_registry_entry(agent_id)
 
 

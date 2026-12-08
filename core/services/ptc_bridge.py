@@ -71,6 +71,11 @@ MAX_REPLY_BYTES = 8 << 20
 #: kald end det ville bare flytte køen fra programmet til budget-ledgeren, hvor
 #: hver reservation er en ``BEGIN IMMEDIATE`` mod samme SQLite-fil.
 MAX_PARALLEL = 8
+#: Hvor længe et værtskald der ALLEREDE er inde i gatewayen må løbe
+#: videre efter fristen, før det rapporteres som efterladt. Vi kan ikke
+#: dræbe en Python-tråd, så kontrakten er: nye kald afvises straks, og
+#: igangværende kald tælles og navngives i udfaldet — aldrig tavst.
+ABANDON_GRACE_S = 2.0
 
 _ERROR_KINDS = frozenset({"exception", "invalid-output", "output-limit", "timeout", "abort"})
 
@@ -115,6 +120,9 @@ class BridgeOutcome:
     #: Hvor mange kald der faktisk var i gang samtidigt på noget tidspunkt.
     #: 1 betyder serialiseret; >1 er bevis på parallel execution.
     peak_concurrency: int = 0
+    #: Kald der var inde i værten da fristen ramte. Deres resultat blev
+    #: kasseret, men sideeffekten kan være sket — derfor tælles de.
+    abandoned_inflight: int = 0
 
     @property
     def call_count(self) -> int:
@@ -278,6 +286,7 @@ def run_bridge(
     buffer = bytearray()
     pending = bytearray()
     timed_out = False
+    stop = threading.Event()
     replies: "queue.Queue[tuple[int, DispatchResult]]" = queue.Queue()
 
     wake_r, wake_w = os.pipe()
@@ -287,6 +296,9 @@ def run_bridge(
 
     active = 0
     active_lock = threading.Lock()
+    #: Bestilte kald pr. future. Et kald der aldrig starter maa ikke
+    #: forsvinde tavst i ``cancel_futures`` — programmet venter paa et svar.
+    submitted: dict[Any, Call] = {}
 
     def _work(call: Call) -> None:
         nonlocal active
@@ -295,7 +307,14 @@ def run_bridge(
             if active > outcome.peak_concurrency:
                 outcome.peak_concurrency = active
         try:
-            result = dispatch(call)
+            if stop.is_set():
+                # Fristen ramte mens dette kald ventede i puljen. Det må ikke
+                # nå værten: et værktøjskald efter fristen er netop hvad
+                # deadline-kontrakten forbyder.
+                result = DispatchResult(
+                    False, error="fristen er ramt; kaldet blev aldrig sendt til værten")
+            else:
+                result = dispatch(call)
         except BaseException as exc:  # dispatch-ejerens kontrakt: den kaster ikke; gør den, er udfaldet ukendt
             result = DispatchResult(
                 False, error=f"værten kunne ikke afgøre kaldet: {type(exc).__name__}")
@@ -321,6 +340,7 @@ def run_bridge(
             while open_read or pending:
                 if not outcome.cancelled and er_afbrudt is not None and er_afbrudt():
                     outcome.cancelled = True
+                    stop.set()
                     try:
                         os.killpg(proc.pid, 9)
                     except (ProcessLookupError, PermissionError):
@@ -337,6 +357,7 @@ def run_bridge(
                         break
                     timed_out = True
                     outcome.timed_out = True
+                    stop.set()
                     try:
                         os.killpg(proc.pid, 9)
                     except (ProcessLookupError, PermissionError):
@@ -387,7 +408,7 @@ def run_bridge(
                                 key.data.feed(line + b"\n")
                             pending += reply
                             if call is not None:
-                                executor.submit(_work, call)
+                                submitted[executor.submit(_work, call)] = call
                     else:
                         key.data.feed(chunk)
 
@@ -397,10 +418,33 @@ def run_bridge(
                 except (KeyError, ValueError):  # allerede afmeldt i sloejfen; at afmelde igen er en no-op
                     pass
     finally:
-        # Et kald der stadig kører må ikke holde processen eller læseløkken
-        # fanget: puljen lukkes uden at vente, og kaldet afregnes af sin egen
-        # ejer (gatewayen har sin egen tidsgrænse).
-        executor.shutdown(wait=False, cancel_futures=True)
+        # Fristen skal håndhæves gennem HELE kæden, ikke kun ved at returnere
+        # en status: nye kald er allerede afvist af ``stop``, og her ventes
+        # afgrænset på dem der var inde i værten. Vi kan ikke dræbe en
+        # Python-tråd, så et kald der ikke når at vende tilbage navngives i
+        # ``dropped`` frem for at forsvinde — en tavs efterladt mutation er
+        # værre end en rapporteret.
+        # Kald der aldrig nåede at starte afvises EKSPLICIT. Uden dette ville
+        # ``cancel_futures`` fjerne dem tavst, og programmet ville vente på et
+        # svar der aldrig kom — en hæng forklædt som en timeout.
+        for future, _call in list(submitted.items()):
+            if future.cancel():
+                outcome.replies.append(DispatchResult(
+                    False, error="fristen er ramt; kaldet blev aldrig sendt til værten"))
+        executor.shutdown(wait=False)
+        drain_until = time.monotonic() + ABANDON_GRACE_S
+        while time.monotonic() < drain_until:
+            with active_lock:
+                still = active
+            if still <= 0:
+                break
+            time.sleep(0.01)
+        with active_lock:
+            outcome.abandoned_inflight = max(0, active)
+        if outcome.abandoned_inflight:
+            outcome.dropped.append(
+                f"{outcome.abandoned_inflight} værtskald kørte stadig "
+                f"{ABANDON_GRACE_S:g}s efter fristen; deres svar blev kasseret")
         for fd in (wake_r, wake_w):
             try:
                 os.close(fd)

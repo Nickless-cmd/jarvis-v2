@@ -1836,7 +1836,7 @@ Generated from source. 11577/20870 functions/methods documented (55%). The list 
 - `core/services/provider_adapter.py` :: `AdaptedMessages.as_dict` (L152)
 - `core/services/provider_adapter.py` :: `FailoverDecision.as_dict` (L124)
 - `core/services/provider_adapter.py` :: `ProviderRequestPlan.as_dict` (L93)
-- `core/services/ptc_bridge.py` :: `BridgeOutcome.call_count` (L120)
+- `core/services/ptc_bridge.py` :: `BridgeOutcome.call_count` (L128)
 - `core/services/push_dispatcher.py` :: `on_approval_requested` (L261)
 - `core/services/push_dispatcher.py` :: `on_initiative` (L249)
 - `core/services/push_dispatcher.py` :: `on_reminder` (L255)

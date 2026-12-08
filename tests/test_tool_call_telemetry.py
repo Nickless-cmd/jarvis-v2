@@ -559,3 +559,47 @@ def test_almindelige_vaerktoejer_faar_ikke_verify_felter():
     assert "verify_target" not in p
     assert "verify_expected" not in p
     assert "path" not in p
+
+# ── Fejl-aarsagen (8/12-2026) ────────────────────────────────────────────────
+# Maalt: `vis_widget` stod med 103 fejl af 311 kald, men completed-eventet bar
+# kun `{tool, status, run_id, tool_use_id}`. Fejlene kunne taelles, ikke
+# klassificeres. Samme fejlform som fil-stien (29/10) og verify-maalet
+# (17/11) — begge dokumenteret i modulet selv.
+
+
+def test_fejl_aarsagen_loeftes_op_i_eventet():
+    """En fejl skal baere HVORFOR den fejlede, ikke kun AT den gjorde."""
+    besked = "send et HTML-FRAGMENT uden <html>/<head>/<!doctype>"
+    p = t.byg_completed_payload(
+        "vis_widget", "error", {"html": "<html>x</html>"},
+        {"status": "error", "error": besked},
+    )
+    assert p["status"] == "error"
+    assert p["error"] == besked
+
+
+def test_et_vellykket_kald_faar_ikke_error_feltet():
+    """Feltet maa ikke smitte: et ok-kald har ingen aarsag at baere."""
+    p = t.byg_completed_payload(
+        "vis_widget", "ok", {"html": "<div>x</div>"},
+        {"status": "ok", "error": ""},
+    )
+    assert "error" not in p
+
+
+def test_en_accepteret_dispatch_taeller_som_succes():
+    """`accepted` er varig modtagelse, ikke en fejl — samme graense som
+    forbrugstaelleren bruger, saa de to maalinger ikke kan blive uenige."""
+    p = t.byg_completed_payload(
+        "Task", "accepted", {"description": "x"},
+        {"status": "accepted", "error": "burde ikke staa her"},
+    )
+    assert "error" not in p
+
+
+def test_aarsagen_klippes_ved_graensen():
+    lang = "x" * 900
+    p = t.byg_completed_payload(
+        "vis_widget", "error", {}, {"status": "error", "error": lang}
+    )
+    assert len(p["error"]) == t.ERROR_GRAENSE

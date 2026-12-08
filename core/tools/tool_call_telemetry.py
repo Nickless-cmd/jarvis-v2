@@ -245,6 +245,21 @@ VERIFY_TARGET_TOOLS = frozenset({"verify_service_active", "verify_endpoint_respo
 #: faktisk skrev.
 VERIFY_TEXT_GRAENSE = 200
 
+#: Fejl-aarsagen gemmes op til denne graense. Maalt 8/12-2026: `vis_widget`
+#: stod med 103 fejl af 311 kald i `tool_usage`, men completed-eventet var
+#: `{tool, status, run_id, tool_use_id}` — kun en TAALLER, ingen aarsag. 39 af
+#: fejlene kunne derfor ikke klassificeres bagud, og de resterende 64 havde
+#: slet intet event. Det er tredje gang samme fejlform i denne fil (fil-stien
+#: 29/10, verify-maalet 17/11): et event der ikke baerer det man vil maale.
+#: Graensen er mod en patologisk besked, ikke mod normal brug — de faktiske
+#: beskeder fra `widget_dokument` er 60-140 tegn.
+ERROR_GRAENSE = 300
+
+#: Statusser der betyder «kaldet lykkedes». Samme maengde som
+#: `tool_call_observation` bruger til forbrugstaelleren, saa de to maalinger
+#: ikke kan blive uenige om hvad en fejl er.
+_OK_STATUSSER = frozenset({"ok", "accepted", "completed", "noop"})
+
 
 def byg_completed_payload(
     name: str,
@@ -344,4 +359,11 @@ def byg_completed_payload(
             maal = _fra_args(args, "name") or _fra_args(args, "url")
         if maal:
             payload["verify_target"] = maal[:PATH_GRAENSE]
+    # Fejl-aarsagen (8/12-2026). `status` og `tool` alene gjorde fejlene
+    # UTALTE: 103 af 311 vis_widget-kald fejlede, og ingen af dem bar en
+    # aarsag bagud. Uden den kan en fejl-batch kun taelles, ikke rettes.
+    if isinstance(result, dict) and str(status) not in _OK_STATUSSER:
+        aarsag = str(result.get("error") or "").strip()
+        if aarsag:
+            payload["error"] = aarsag[:ERROR_GRAENSE]
     return payload

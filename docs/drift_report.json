@@ -1,32 +1,6 @@
 {
-  "generated_at": "2026-12-08T19:47:06.470449+00:00",
-  "hard": [
-    {
-      "generator": "api_docs_gen",
-      "kind": "stale",
-      "path": "docs/reference/api/core.services.35.md"
-    },
-    {
-      "generator": "api_docs_gen",
-      "kind": "stale",
-      "path": "docs/reference/api/apps.api.jarvis_api.routes.04.md"
-    },
-    {
-      "generator": "api_docs_gen",
-      "kind": "stale",
-      "path": "docs/reference/api/README.md"
-    },
-    {
-      "generator": "api_docs_gen",
-      "kind": "stale",
-      "path": "docs/reference/DOCSTRING_COVERAGE.md"
-    },
-    {
-      "generator": "api_reference_gen",
-      "kind": "stale",
-      "path": "docs/reference/API_REFERENCE.md"
-    }
-  ],
+  "generated_at": "2026-12-08T19:53:03.278090+00:00",
+  "hard": [],
   "soft": [
     {
       "doc": "docs/analysis/2026-12-07-model-native-execution-spec.md",
@@ -249,7 +223,7 @@
     }
   ],
   "counts": {
-    "hard": 5,
+    "hard": 0,
     "soft": 54
   }
 }

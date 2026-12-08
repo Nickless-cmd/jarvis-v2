@@ -110,9 +110,17 @@ _REV: dict[str, int] = {}
 _HASH: dict[str, str] = {}
 
 
+#: Felter der aendrer sig ved HVERT tick uden at vaere en aendring i indholdet.
+#: `tid` er maaletidspunktet, og dets eneste formaal er at vise hvornaar
+#: fladen sidst fik noget nyt. Stod det i hashen, steg revisionen hvert tick,
+#: og saa kunne «foraeldet» aldrig indtraede: der kom altid en frisk ramme.
+_FLYGTIGE_FELTER = ("tid",)
+
+
 def _revision_for(kilde: str, snapshot: dict[str, Any]) -> int:
+    indhold = {k: v for k, v in snapshot.items() if k not in _FLYGTIGE_FELTER}
     h = hashlib.sha256(
-        json.dumps(snapshot, sort_keys=True, default=str).encode("utf-8")
+        json.dumps(indhold, sort_keys=True, default=str).encode("utf-8")
     ).hexdigest()[:16]
     if _HASH.get(kilde) != h:
         _HASH[kilde] = h

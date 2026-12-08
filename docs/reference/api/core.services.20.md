@@ -606,7 +606,7 @@ _Nexus gateway operations for direct principal-to-principal messaging and shared
 | function | `_op_room_create` | `(mandate, params)` | — | [src](../../../core/services/nexus_ops_peer.py#L78) |
 | function | `_op_room_list` | `(mandate, params)` | — | [src](../../../core/services/nexus_ops_peer.py#L91) |
 | function | `_op_room_read` | `(mandate, params)` | — | [src](../../../core/services/nexus_ops_peer.py#L103) |
-| function | `_op_room_post` | `(mandate, params)` | — | [src](../../../core/services/nexus_ops_peer.py#L122) |
+| function | `_op_room_post` | `(mandate, params)` | — | [src](../../../core/services/nexus_ops_peer.py#L125) |
 
 ## `core/services/nexus_ops_reads.py`
 _Nexus read operations for evidence, workforce, decisions and outbox._

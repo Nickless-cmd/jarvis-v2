@@ -116,7 +116,10 @@ def _op_room_read(mandate: dict[str, Any] | None, params: dict[str, Any]) -> dic
     include_bodies = p.get("include_bodies", True)
     if not isinstance(include_bodies, bool):
         return {"status": "error", "code": "INVALID_PARAMS", "error": "include_bodies must be a boolean"}
-    return peer.read_room(mandate, room_id=room_id, limit=limit, include_bodies=include_bodies)
+    return peer.read_room(
+        mandate, room_id=room_id, limit=limit, include_bodies=include_bodies,
+        offset=p.get("offset", 0), order=p.get("order", "asc"),
+    )
 
 
 def _op_room_post(mandate: dict[str, Any] | None, params: dict[str, Any]) -> dict[str, Any]:
@@ -359,6 +362,8 @@ OPERATIONS: dict[str, Operation] = {
                 "room_id": {"type": "string"},
                 "limit": {"type": "integer", "minimum": 1, "maximum": peer.MAX_LIST_LIMIT},
                 "include_bodies": {"type": "boolean"},
+                "offset": {"type": "integer", "minimum": 0},
+                "order": {"type": "string", "enum": ["asc", "desc"]},
             },
             "additionalProperties": False,
         },
@@ -368,6 +373,10 @@ OPERATIONS: dict[str, Operation] = {
                 "status": {"type": "string"},
                 "room": {"type": "object"},
                 "message_count": {"type": "integer"},
+                "truncated": {"type": "boolean"},
+                "offset": {"type": "integer"},
+                "order": {"type": "string"},
+                "next_offset": {"type": ["integer", "null"]},
                 "messages": {"type": "array"},
             },
         },

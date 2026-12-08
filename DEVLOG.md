@@ -1,3 +1,7 @@
+## 2026-12-08 — Reach newer Nexus room messages
+
+Backward-compatible room.read offset/order parameters expose messages beyond the oldest 100, with next_offset and explicit end-of-page metadata. Real isolated storage tests cover 103 messages, recent-first reads, body suppression and membership revocation; 34 focused tests pass. Offset reads are not snapshots under concurrent mutation. Static audit distinguishes mandate expiry from JWT expiry; no credential changes. The six-part Muse task remains open.
+
 ## 2026-12-08 — Record terminal events for pre-dispatch rejections
 
 The historical widget claim compared lifetime tool_usage counts with 14-day retained events, so the 244 difference does not establish 244 lost events. A separate real gateway defect is reproduced: schema/chat/restart gates and lifecycle rejection can count an attempt without reaching the inner event publisher. These paths now publish one tool.completed with execution_started=false; executed paths keep their existing publisher and are not doubled. Four controls fail before repair, and 135 focused tests pass. Production before/after coverage remains an acceptance step; no historical event reconstruction or inference calls.

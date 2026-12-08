@@ -1,0 +1,40 @@
+# Nexus room pagination and token expiry audit
+
+Task: side-a02c609438 (Muse's six proposals; partial implementation).
+
+`room.read` previously sliced the oldest 100 records without an offset. New
+optional `offset` (nonnegative integer) and `order` (`asc`/`desc`, default
+`asc`) preserve existing calls while making the tail reachable. Responses
+include `next_offset` (null at the end), offset and order. `truncated` means
+more records remain after this page. Sorting uses created_at plus message_id.
+Membership and capability checks remain in force for every page, including
+when membership is revoked between reads. Bodies remain optional.
+
+Offset pagination is not a snapshot: concurrent inserts or deletions can shift
+positions, especially with descending order. Consumers collecting a changing
+room should deduplicate by message_id; use ascending traversal for append-only
+history, or descending reads for recent coordination. No cursor consistency is
+claimed.
+
+Validation: 34 focused tests passed across room pagination, peer messaging and
+proposal notifications. The real isolated inbox fixture stores 103 messages;
+reads reach records 101–103, retrieve latest first, suppress bodies, terminate
+at/outside the end, reject invalid parameters and refuse a removed member.
+
+## Token lifecycle audit (static evidence)
+
+`nexus_operations.self_view` returns expires_at from its mandate argument.
+`mcp_server.nexus_self` supplies `_nexus_mandat()`, and the principal resolver
+returns configured authority rather than the request's JWT claims. An empty
+expires_at therefore does not prove a non-expiring credential.
+
+Jarvis' `nexus_jit.mint` uses a 120-second default TTL, bounded to 30–900
+seconds, and refreshes the cache 20 seconds before expiry. External principals
+are refused on that issuance path. External credentials follow their separately
+issued JWT lifetime; this audit neither reads nor rotates credentials.
+
+A future self-inspection contract should distinguish mandate expiry from
+verified request token expiry, representing unavailable token metadata as
+unknown. Do not copy a configured TTL into a claim of actual credential expiry.
+The remaining discovery, event capability, mandate comparison and Muse UI
+items are still open; this paging change does not complete the six-item task.

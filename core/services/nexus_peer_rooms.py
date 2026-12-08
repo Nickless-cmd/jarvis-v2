@@ -262,6 +262,8 @@ def read_room(
     room_id: str,
     limit: int = 50,
     include_bodies: bool = True,
+    offset: int = 0,
+    order: str = "asc",
 ) -> dict[str, Any]:
     """Read a shared discussion room and its ordered messages. Non-members get ``not_found``."""
     from core.services import nexus_peer_messaging as peer
@@ -273,6 +275,10 @@ def read_room(
     assert principal is not None
     if not isinstance(include_bodies, bool):
         return {"status": "error", "code": "INVALID_PARAMS", "error": "include_bodies must be a boolean"}
+    if isinstance(offset, bool) or not isinstance(offset, int) or offset < 0:
+        return {"status": "error", "code": "INVALID_PARAMS", "error": "offset must be a nonnegative integer"}
+    if order not in ("asc", "desc"):
+        return {"status": "error", "code": "INVALID_PARAMS", "error": "order must be asc or desc"}
     bounded_limit = max(1, min(int(limit), MAX_LIST_LIMIT))
 
     rid = str(room_id or "").strip()
@@ -284,10 +290,10 @@ def read_room(
         rec for rec in nexus_inbox._load().values()
         if isinstance(rec, dict) and str(rec.get("room_id") or "") == rid
     ]
-    all_msgs.sort(key=lambda r: (float(r.get("created_at") or 0.0), str(r.get("message_id") or "")))
+    all_msgs.sort(key=lambda r: (float(r.get("created_at") or 0.0), str(r.get("message_id") or "")), reverse=order == "desc")
     outbox_rows = nexus_outbox._load()
     projected: list[dict[str, Any]] = []
-    for rec in all_msgs[:bounded_limit]:
+    for rec in all_msgs[offset:offset + bounded_limit]:
         row = _message_summary_row(rec)
         axes = peer._reconcile_status(rec, outbox_rows=outbox_rows)
         row["delivery_status"] = axes["delivery_status"]
@@ -311,7 +317,10 @@ def read_room(
             "state": str(room.get("state") or "active"),
         },
         "message_count": len(all_msgs),
-        "truncated": len(all_msgs) > bounded_limit,
+        "truncated": offset + bounded_limit < len(all_msgs),
+        "offset": offset,
+        "order": order,
+        "next_offset": offset + len(projected) if offset + len(projected) < len(all_msgs) else None,
         "messages": projected,
     }
 

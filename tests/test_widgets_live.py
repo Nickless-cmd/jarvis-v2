@@ -147,3 +147,33 @@ async def test_ukendt_live_kilde_giver_klar_404(live, monkeypatch):
 
     assert fejl.value.status_code == 404
     assert fejl.value.detail == "ukendt live-kilde: https://example.invalid/data"
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("uid,role", [("", ""), ("", "owner"), ("peer", "external"), ("guest", "guest")])
+async def test_live_stream_refuses_unbound_and_non_owner_before_reading(live, monkeypatch, uid, role):
+    from core.identity import users, workspace_context
+    from apps.api.jarvis_api.routes import central_auth
+
+    monkeypatch.setattr(workspace_context, "current_user_id", lambda: uid)
+    monkeypatch.setattr(workspace_context, "current_role", lambda: role)
+    monkeypatch.setattr(users, "find_user_by_discord_id", lambda _: SimpleNamespace(role="guest"))
+    monkeypatch.setattr(central_auth, "_unbound_owner_allowed", lambda: True)
+    calls = []
+    monkeypatch.setitem(live._KILDER, "system", lambda: calls.append(1) or {"load1": 1})
+    with pytest.raises(HTTPException) as error:
+        await live.widgets_live("system", instans="flade-1")
+    assert error.value.status_code == 403
+    assert calls == []
+
+
+@pytest.mark.asyncio
+async def test_live_stream_keeps_authenticated_owner_access(live, monkeypatch):
+    from core.identity import workspace_context
+
+    monkeypatch.setattr(workspace_context, "current_user_id", lambda: "owner-user")
+    monkeypatch.setattr(workspace_context, "current_role", lambda: "owner")
+    monkeypatch.setitem(live._KILDER, "system", lambda: {"load1": 1})
+    response = await live.widgets_live("system", instans="flade-1")
+    frame = await anext(response.body_iterator)
+    assert '"load1": 1' in frame
+    await response.body_iterator.aclose()

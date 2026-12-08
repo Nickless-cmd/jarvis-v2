@@ -1,3 +1,7 @@
+## 2026-12-08 — Require a bound owner for live widget streams
+
+The live widget route previously admitted an empty identity through the permissive Central gate. It now requires a nonempty identity before using the existing strict owner gate; the unbound development exception cannot open this stream. Two red-before controls demonstrate the old acceptance; peer/guest denials and a bound-owner data-frame control pass. 88 focused widget, epoch, document and composition tests pass. No instance/attachment/workspace authorization is claimed: the route documentation now states that the instance id is validated/echoed only. This is a partial checkpoint for side-a02c609438; the wider binding and native/live UI acceptance remain open.
+
 ## 2026-12-08 — Preserve Nexus message intake authority boundaries
 
 First implementation checkpoint for side-7871678ba6: accepting a Nexus message now records structured external-data provenance (authenticated sender, message/thread, source payload hash and owner-session lineage) through the existing side-task intake contract. Acceptance creates a pending obligation, not autonomous execution or owner approval. Missing/changed source provenance and deduplication against unclassified legacy tasks fail closed; existing jobs are not migrated implicitly. Mission Control projects `awaiting_mandate` and the current dispatch decision from the authoritative task store.

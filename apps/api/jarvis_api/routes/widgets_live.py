@@ -8,9 +8,9 @@ Kontrakten (8/12-2026, Bjoern) — de syv krav og hvor de bor:
 2. **Strukturerede data, ikke kode.** Streamen sender JSON; sandkassen kalder
    abonnenter med et objekt og afviser en streng.
 3. **Ingen direkte netvaerk fra fladen.** Se 1.
-4. **Binding til fladeinstans, workspace og autorisation.** `_require_owner`
-   er samme vaern som resten af API'et, og kilden er en whitelist — ikke en
-   adresse klienten selv kan vaelge.
+4. **Autorisation og kildevalg.** `_require_owner` kraever en bundet identitet
+   og den faelles strenge owner-gate. Kilden er en whitelist, ikke en adresse.
+   Instans-id'et valideres/ekkoes, men er endnu ikke en attachment/workspace-binding.
 5. **Revisioner, afmelding, reconnect, foraeldede data.** Revisionen stiger
    kun naar dataene aendrer sig; klienten afmelder ved unmount og genaabner
    med backoff; sandkassen viser foraeldelse naar den ikke har hoert noget.
@@ -40,9 +40,15 @@ router = APIRouter()
 
 
 def _require_owner() -> None:
-    from apps.api.jarvis_api.routes.central_auth import require_central_owner
+    from apps.api.jarvis_api.routes.central_auth import require_central_owner_strict
+    from core.identity.workspace_context import current_user_id
 
-    require_central_owner()
+    # A live data stream requires a concrete identity, including in dev mode.
+    # The shared legacy gate treats an unbound context as owner; that is not
+    # sufficient authorization for a widget to subscribe to runtime state.
+    if not str(current_user_id() or "").strip():
+        raise HTTPException(status_code=403, detail="Live-flader kraever en bekraeftet owner-identitet")
+    require_central_owner_strict()
 
 
 def _system_snapshot() -> dict[str, Any]:

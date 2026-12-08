@@ -37,3 +37,18 @@ TypeScript checks pass. Existing Desk tests produce act warnings also present
 before this change. No phase gate, live route, authorization rule or instance
 binding is changed by this patch. Coordination was sent to Jarvis in Nexus;
 message receipt is not treated as acknowledgement or acceptance.
+
+## Bound-owner stream admission follow-up
+
+The live route now rejects an empty identity before calling the shared strict
+owner gate, including when the development unbound-owner exception is enabled.
+Two negative controls failed before the correction. Peer/guest callers remain
+denied before snapshot reads; a bound owner receives a real generated SSE data
+frame in the isolated route test. The focused widget/epoch/document/composition
+suite passes 88 tests. These are route-level tests with injected identity, not
+credential-separated production UI acceptance.
+
+The instance regex still does not establish attachment/workspace ownership;
+that work remains open with Jarvis's broader presentation changes. The route's
+opening contract now says this explicitly rather than claiming a binding it
+does not enforce. Existing instance ids and client transport are unchanged.

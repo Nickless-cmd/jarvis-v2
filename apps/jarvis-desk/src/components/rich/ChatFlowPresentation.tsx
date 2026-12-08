@@ -381,15 +381,15 @@ export function ChatFlowPresentation({
     (block.type === 'file' || block.type === 'image' || block.type === 'video')
     && String(block.kilde || '') === 'generated'
     && !!String(block.attachment_id || '').trim()
-  // Leverancen holdes ALTID ude af svar-lanen — ikke kun mens pacen ruller.
+  // Leverancen holdes tilbage MENS pacen ruller — og slipper derefter ind i
+  // svar-lanen på sin EGEN plads.
   //
   // Målt 29/10-2026 (Bjørn: «widget bliver vist 2 gange nu? men i bunden af
-  // beskeden?»): filtreringen var gated på `venterPaaPace`, så i det øjeblik
-  // pacen sluttede blev `synligeSvar === answer`, og widgetten stod BÅDE i
-  // `.chat-flow-answer` og i leverance-blokken nedenfor. To instanser, begge
-  // i bunden. Repro: 4 forekomster af filnavnet i hver. Leverance-blokken er
-  // den eneste ejer, så svar-lanen må aldrig bære den.
-  const synligeSvar = answer.filter((block) => !erLeverance(block))
+  // beskeden?»): dengang blev leverancen filtreret ud af svar-lanen og
+  // genopstillet i en bundblok, så den stod to steder. Bundblokken er væk nu
+  // (se `tegnBlokke`), så der er ÉN ejer: den gruppe af leverance-blokke der
+  // står hvor rækkemodellen lagde den.
+  const synligeSvar = venterPaaLeverance ? answer.filter((block) => !erLeverance(block)) : answer
   // STABIL BLOKIDENTITET (28/11/2026). Hver leverance er sin egen
   // container med `blokId` som noegle — den uforanderlige identitet
   // runtime stempler. En delvis besvarelse beholder dermed sin node naar
@@ -407,6 +407,42 @@ export function ChatFlowPresentation({
     })
   }
   const ventendeLeverancer = venterPaaLeverance ? answer.filter(erLeverance) : []
+  // LEVERANCEN PÅ SIN EGEN PLADS (8/12-2026).
+  //
+  // Rækkemodellen løfter allerede enhver mediefil ind i svar-lanen dér hvor
+  // den blev skabt (`rolleFor` i `chatFlowModel`: `isDelivery → 'besvarelse'`),
+  // så rækkefølgen «tekst, flade, tekst» FINDES i både `answer` og
+  // `segment.blokke`. Men komponenten filtrerede leverancen ud to steder og
+  // genopstillede alle leverancer i én bundblok, så modellens rækkefølge
+  // aldrig blev brugt i denne rendervej (GPT, målt 8/12-2026).
+  //
+  // Her deles listen i sammenhængende grupper: tekst renderes som før, og en
+  // gruppe leverancer får sin egen container på den plads den stod. Det er
+  // stadig ÉN container pr. sammenhængende leverance, så «vist præcis ét
+  // sted» kan måles som før (29/10-2026). Nøglen er gruppens indeks: en ny
+  // leverance får en ny nøgle og fader ind, mens paceren rykker i teksten
+  // ovenover uden at røre containeren.
+  const tegnBlokke = (blokke: ContentBlock[], hale = false) => {
+    const grupper: Array<{ slags: 'tekst' | 'leverance'; blokke: ContentBlock[] }> = []
+    for (const block of blokke) {
+      const slags = erLeverance(block) ? 'leverance' : 'tekst'
+      const sidste = grupper[grupper.length - 1]
+      if (sidste && sidste.slags === slags) sidste.blokke.push(block)
+      else grupper.push({ slags, blokke: [block] })
+    }
+    return grupper.map((gruppe, i) => (gruppe.slags === 'leverance'
+      ? (venterPaaLeverance ? null : (
+        <div key={`leverance-${i}`} className="chat-flow-leverance" data-leverance="widget"
+          data-ankomst={faseErSlutsvar ? 'ankommet' : 'afbrudt'}>
+          <BlocksRenderer blocks={gruppe.blokke} density={density} streaming={streaming}
+            beskedId={beskedId} config={config} />
+        </div>
+      ))
+      : (
+        <BlocksRenderer key={`tekst-${i}`} blocks={gruppe.blokke} density={density}
+          streaming={streaming} hale={hale} beskedId={beskedId} config={config} />
+      )))
+  }
   const onAnswerPacedRef = useRef(onAnswerPaced)
   onAnswerPacedRef.current = onAnswerPaced
   useEffect(() => {
@@ -1068,8 +1104,7 @@ export function ChatFlowPresentation({
           {model.segmenter.filter((segment) => segment.slags === 'besvarelse' || segment.plassering === 'efter')
             .map((segment) => segment.slags === 'besvarelse' ? (
               <div key={segment.id} className="chat-flow-answer-text" data-segment="besvarelse">
-                <BlocksRenderer blocks={segment.blokke.filter((b) => !erLeverance(b))} density={density}
-                  streaming={streaming} hale={turenKoerer} beskedId={beskedId} config={config} />
+                {tegnBlokke(segment.blokke, turenKoerer)}
               </div>
             ) : efterSegmenter.includes(segment) ? (
               // `live` mens turen kører, `aaben`/`kollapset` bagefter — foldetilstanden
@@ -1107,8 +1142,7 @@ export function ChatFlowPresentation({
         <div className="chat-flow-answer">
           {svarDokumenter.map((dok) => (
             <div key={dok.noegle} className="chat-flow-answer-text" data-content-id={dok.noegle}>
-              <BlocksRenderer blocks={dok.blokke} density={density} streaming={streaming}
-                beskedId={beskedId} config={config} />
+              {tegnBlokke(dok.blokke)}
             </div>
           ))}
         </div>
@@ -1178,16 +1212,15 @@ export function ChatFlowPresentation({
       {/* Leverancen (widgetten) ankommer EFTER pacen — ikke midt i den.
           Bjørn 29/10-2026: «det bør kun tilføjes naturligt i enden af pacen».
           Pladsen reserveres mens den venter, så det er widgetten der fader
-          ind og ikke layoutet der hopper. */}
+          ind og ikke layoutet der hopper.
+
+          Bundblokken er VÆK (8/12-2026). Den samlede alle leverancer nederst
+          uanset hvor i turen de blev skabt, så rækkemodellens bevarede
+          rækkefølge blev overskrevet på det sidste stykke. Leverancen tegnes
+          nu af `tegnBlokke` på sin egen plads i svar-lanen; her står kun
+          pladsreservationen tilbage. */}
       {ventendeLeverancer.length > 0 ? (
         <div className="chat-flow-leverance-plads" data-leverance-plads aria-hidden="true" />
-      ) : null}
-      {!venterPaaLeverance && answer.some(erLeverance) ? (
-        <div className="chat-flow-leverance" data-leverance="widget"
-          data-ankomst={faseErSlutsvar ? 'ankommet' : 'afbrudt'}>
-          <BlocksRenderer blocks={answer.filter(erLeverance)} density={density}
-            streaming={streaming} beskedId={beskedId} config={config} />
-        </div>
       ) : null}
     </div>
     </FladeDeferredTurnContext.Provider>

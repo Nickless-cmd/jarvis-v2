@@ -112,13 +112,16 @@ describe('ChatFlowPresentation — widgetten ankommer efter pacen', () => {
     expect(widgetSynlig(view.container)).toBe(true)
   })
 
-  it('tegner widgetten ÉT sted — ikke både i svar-lanen og i leverance-blokken', () => {
+  it('tegner widgetten ÉT sted — ikke to', () => {
     // Målt 29/10-2026 (Bjørn: «widget bliver vist 2 gange nu? men i bunden af
-    // beskeden?»): `synligeSvar` filtrerede kun leverancen ud MENS pacen
-    // rullede, så i det øjeblik pacen sluttede stod widgetten både i
-    // `.chat-flow-answer` og i leverance-blokken — fire forekomster hvert
-    // sted. `widgetSynlig` er grøn trods dubletten, fordi den kun spørger OM
-    // der findes en leverance. Denne test tæller derfor FOREKOMSTER.
+    // beskeden?»): dengang blev leverancen filtreret ud af svar-lanen og
+    // genopstillet i en bundblok, så den stod to steder.
+    //
+    // 8/12-2026 flyttede leverancen IND i svar-lanen på sin egen plads, så
+    // den gamle påstand «nul forekomster i `.chat-flow-answer`» er ikke
+    // længere kontrakten. Den invariante der BETYDER noget er den samme:
+    // hver forekomst står inde i en leverance-container, og der findes
+    // præcis ÉN — ikke en i svaret og en i bunden.
     const view = render(
       <ChatFlowPresentation blocks={[widget, svar]} mode="living" density="compact"
         streaming={false} status="done" finalAnswerStarted runId="run-widget-dublet"
@@ -126,7 +129,47 @@ describe('ChatFlowPresentation — widgetten ankommer efter pacen', () => {
     )
     for (let i = 0; i < 400; i += 1) frame(50)
     const antal = (html: string | undefined): number => (html?.match(/flade\.html/g) ?? []).length
-    expect(antal(view.container.querySelector('.chat-flow-answer')?.innerHTML)).toBe(0)
-    expect(antal(view.container.querySelector('[data-leverance="widget"]')?.innerHTML)).toBeGreaterThan(0)
+    const containere = Array.from(view.container.querySelectorAll('[data-leverance="widget"]'))
+    expect(containere).toHaveLength(1)
+    const samlet = antal(view.container.innerHTML)
+    const iContainere = containere.reduce((n, node) => n + antal(node.innerHTML), 0)
+    expect(samlet).toBeGreaterThan(0)
+    expect(iContainere).toBe(samlet)
+  })
+
+  it('placerer en leverance hvor den blev skabt — ikke i bunden', () => {
+    // Komponenten samlede ALLE leverancer i én bundblok via
+    // `answer.filter(erLeverance)`, så en fil der blev skabt midt i svaret
+    // blev revet ud af sin rækkefølge og lagt under alt andet (GPT, målt
+    // 8/12-2026).
+    //
+    // Målt her på en PDF, ikke en widget: `leveranceIBunden` i
+    // `chatFlowModel` flytter bevidst en WIDGET ned under prosaen, fordi
+    // `vis_widget` kaldes i en runde før teksten skrives (Bjørns eget krav
+    // 27/10-2026: «den ligger stadig i toppen af din besked istedet for
+    // bunden»). Den regel er modellens og skal blive. En dokumentfil der
+    // derimod skabes MIDT i svaret har sin plads der — og den plads er hvad
+    // denne test måler.
+    const pdf: ContentBlock = {
+      type: 'file',
+      filename: 'rapport.pdf',
+      mime_type: 'application/pdf',
+      kilde: 'generated',
+      attachment_id: 'att-pdf',
+    }
+    const foer: ContentBlock = { type: 'text', text: 'FOER leverancen', phase: 'final_answer' }
+    const efter: ContentBlock = { type: 'text', text: 'EFTER leverancen', phase: 'final_answer' }
+    const view = render(
+      <ChatFlowPresentation blocks={[foer, pdf, efter]} mode="living" density="compact"
+        streaming={false} status="done" finalAnswerStarted runId="run-pdf-naturlig" />,
+    )
+    const html = view.container.querySelector('.chat-flow-answer')?.innerHTML ?? ''
+    const iFoer = html.indexOf('FOER leverancen')
+    const iLev = html.indexOf('data-leverance="widget"')
+    const iEfter = html.indexOf('EFTER leverancen')
+    expect(iFoer).toBeGreaterThanOrEqual(0)
+    expect(iEfter).toBeGreaterThanOrEqual(0)
+    expect(iLev).toBeGreaterThan(iFoer)
+    expect(iEfter).toBeGreaterThan(iLev)
   })
 })

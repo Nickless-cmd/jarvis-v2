@@ -38,3 +38,15 @@ verified request token expiry, representing unavailable token metadata as
 unknown. Do not copy a configured TTL into a claim of actual credential expiry.
 The remaining discovery, event capability, mandate comparison and Muse UI
 items are still open; this paging change does not complete the six-item task.
+
+## Existing event delivery (audit correction)
+
+An empty events domain in the operation registry does not establish missing
+push infrastructure. `nexus_events.asgi.EventsLayer` wraps FastMCP and handles
+JSON-RPC `events/list`, `events/subscribe` and `events/unsubscribe` through
+`nexus_events.rpc`. Subscriptions use callback validation, a signed challenge,
+a private durable store and the existing outbox/dispatcher. Their capability
+is `events.subscribe`. This is a separate protocol discovery surface and
+currently resolves external principals only. Registry discoverability and
+internal/external applicability still need explicit treatment; do not build a
+second delivery system based on the original absence claim.

@@ -55,7 +55,7 @@ async def stream_delivery(
         FollowupDelta, FollowupDone, FollowupFailed, FollowupToolCalls,
     )
     from core.services.run_trailing import runtime_instruction_message
-    from core.services.visible_text_scrub import StroemSkrubber, fjern_interne_markoerer
+    from core.services.visible_text_scrub import StroemSkrubber
     from core.services.visible_content_phases import ContentPhaseStream
     from core.services.visible_tool_echo import ToolEchoFilter
     from core.services.visible_model_types import VisibleModelStreamCancelled
@@ -150,8 +150,12 @@ async def stream_delivery(
                     yield DeliveryDelta(suffix)
                 full_parser = ContentPhaseStream()
                 full_echo = ToolEchoFilter()
-                full = fjern_interne_markoerer(full_echo.feed(''.join(text for _, text in (
+                # Use the streaming normalizer for both paths. The batch helper
+                # strips leading whitespace, which may already be visible in deltas.
+                full_scrubber = StroemSkrubber()
+                full = full_scrubber.foed(full_echo.feed(''.join(text for _, text in (
                     full_parser.feed(event.text) + full_parser.flush()))) + full_echo.flush())
+                full += full_scrubber.skyl()
                 if full.startswith(delivered):
                     remainder = full[len(delivered):]
                     if remainder:

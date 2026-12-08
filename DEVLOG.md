@@ -1,3 +1,9 @@
+## 2026-12-08 — Consistent delivery normalization (side-7309889e8f)
+
+**Demonstrated cause (b), local reproduction:** the streaming scrubber preserves leading whitespace, while the batch scrubber strips it. Identical Delta/Done content therefore triggered `delivery-provider-prefix-mismatch` for leading newlines/spaces and content-phase/internal-note prefixes. Done now uses the same streaming scrubber; already delivered bytes are preserved. Fifteen chunked cases failed before and pass after. Negative controls still reject changed content and `finish_reason=length` separately. 256 delivery, runtime, content-phase and scrub tests pass (network attempts intercepted by the test shield).
+
+**Historical evidence/limit:** read-only CT105 query on 2026-12-08 confirms 27 mismatch rows, all DeepSeek v4-flash. Twenty-five previews are empty, one begins with an answer marker and one with a newline. Target visible-df392d21547344ce81eb4fb42887a23c has an empty preview. Neither these rows nor the inspected events expose paired raw Delta/Done content; the cause of every historical run cannot be assigned or replayed. The fix covers a measured local normalization defect, not proof that all 27 shared it. Guard retained; no deployment or runtime rows changed. Task remains partially complete pending historical/live evidence.
+
 ## 2026-12-08 — CLI incomplete terminal stream (side-948e90d9c0)
 
 Codex delivery now requires a `turn.completed` event after the latest turn start/error. Exit zero and a populated final-message file no longer certify an incomplete stream. Recovered retries and duplicate completion events remain accepted; a rejected terminal stream saves an abort checkpoint. Three regressions failed before the fix; 224 CLI backend, adapter, stream, evidence, policy and routing tests pass. Tests simulate truncation; no live CLI failure is claimed. The broader workforce acceptance matrix and deployed end-to-end trials remain outstanding. Not deployed.

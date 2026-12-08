@@ -155,3 +155,45 @@ async def test_governed_compatible_fallback_delivers_without_activating_more_wor
     assert len(calls) == 1 and calls[0][0] == 'alibaba'
     assert calls[0][1]['tool_definitions'] is None and calls[0][1]['tool_choice'] == 'none'
     assert 'alibaba' not in followup.supported_followup_providers()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize('text', [
+    '\nAnswer.', '  Answer.', '[[jarvis:answer]] Answer.',
+    '[[jarvis:answer]]\nAnswer.', '[decision-signal: note]\n\nAnswer.',
+])
+@pytest.mark.parametrize('chunk_size', [1, 5, 1000])
+async def test_delivery_identical_delta_and_done_keep_identical_normalization(text, chunk_size):
+    """Same provider text must not fail solely because streaming preserves leading whitespace."""
+    def provider(**kwargs):
+        for start in range(0, len(text), chunk_size):
+            yield FollowupDelta(text[start:start + chunk_size])
+        yield FollowupDone(text)
+
+    items = [item async for item in stream_delivery(
+        run(), commit=DeliveryCommit.close_work(reason='finished'),
+        base_messages=[], exchanges=[], provider_stream=provider)]
+    assert isinstance(items[-1], DeliveryResult)
+    streamed = ''.join(item.text for item in items[:-1])
+    assert streamed == items[-1].text
+    assert streamed.strip() == 'Answer.'
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize('done, expected_error', [
+    (FollowupDone('Different answer.'), 'delivery-provider-prefix-mismatch'),
+    (FollowupDone('Actual', finish_reason='length'), 'delivery-provider-truncated'),
+])
+async def test_delivery_normalization_keeps_mismatch_and_truncation_distinct(done, expected_error):
+    def provider(**kwargs):
+        yield FollowupDelta('Actual answer.')
+        yield done
+
+    seen = []
+    with pytest.raises(RuntimeError, match=expected_error):
+        async for item in stream_delivery(
+            run(), commit=DeliveryCommit.close_work(reason='finished'),
+            base_messages=[], exchanges=[], provider_stream=provider):
+            if hasattr(item, 'text'):
+                seen.append(item.text)
+    assert ''.join(seen) == 'Actual answer.'

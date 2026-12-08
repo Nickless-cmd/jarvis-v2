@@ -620,12 +620,9 @@ def test_codex_item_id_kolliderer_ikke_paa_tvaers_af_runs(monkeypatch, tmp_path)
     assert alfa[0]["tool_call_id"] != beta[0]["tool_call_id"], "samme nøgle på tværs af runs"
 
 
-def test_codex_uden_json_events_udelader_total_tool_calls(monkeypatch, tmp_path):
-    """Manglende måling må ikke serialiseres som nul eller null.
-
-    Fitness-porten læser et tilstedeværende ``null`` som nul, så feltet skal
-    være helt fraværende, når Codex-versionen ikke leverer JSON-events.
-    """
+def test_codex_missing_terminal_rejects_exit_zero_and_nonempty_output(monkeypatch, tmp_path):
+    """Process success and an output file do not prove a completed CLI turn."""
+    import pytest
     import core.services.agent_cli_backend as b
 
     class FakeProc:
@@ -653,13 +650,15 @@ def test_codex_uden_json_events_udelader_total_tool_calls(monkeypatch, tmp_path)
     monkeypatch.setattr(b, "_working_root", lambda agent, asg: (str(tmp_path), False))
     monkeypatch.setattr(b.subprocess, "Popen", fake_popen)
 
-    ud = b.run_task_cli(
-        agent={"agent_id": "agent-x", "provider": "codex-cli", "model": "default",
-               "tool_policy": "read-only-runtime"},
-        prompt="svar", run_id="run-x",
-    )
-
-    assert "total_tool_calls" not in ud
+    checkpoints = []
+    monkeypatch.setattr(b, "_skriv_abort_checkpoint", lambda **kw: checkpoints.append(kw))
+    with pytest.raises(b.CliBackendError, match="turn.completed"):
+        b.run_task_cli(
+            agent={"agent_id": "agent-x", "provider": "codex-cli", "model": "default",
+                   "tool_policy": "read-only-runtime"},
+            prompt="svar", run_id="run-x",
+        )
+    assert checkpoints[-1]["grund"] == "terminal_failure"
 
 
 def _extract_codex_config_overrides(cmd: list[str]) -> dict[str, object]:

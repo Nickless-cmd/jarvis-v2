@@ -321,7 +321,7 @@ def test_codex_succes_uden_fejl_er_ikke_terminal():
 
     stdout = json.dumps({"type": "turn.completed", "usage": {}})
     assert _codex_terminal_failure(stdout) is None
-    assert _codex_terminal_failure("") is None
+    assert _codex_terminal_failure("") is not None
 
 
 def test_agy_tomt_error_objekt_er_ikke_observeret_success():
@@ -333,3 +333,34 @@ def test_agy_tomt_error_objekt_er_ikke_observeret_success():
     assert parsed["tool_results"][0]["is_error"] is None, (
         "et tomt error-objekt er ikke bevis for fravær af fejl"
     )
+
+
+
+def test_codex_partial_stream_cannot_claim_completion():
+    """Synthetic truncations of exec events, not live CLI failure captures."""
+    from core.services.agent_cli_backend import _codex_terminal_failure
+
+    for stdout in (
+        'warning: output unavailable',
+        json.dumps({"type": "turn.started"}),
+        json.dumps({"type": "item.completed", "item": {
+            "type": "agent_message", "text": "done"}}),
+        '{"type":"turn.completed"',
+        '\n'.join(json.dumps(e) for e in (
+            {"type": "turn.completed"}, {"type": "turn.started"})),
+        '\n'.join(json.dumps(e) for e in (
+            {"type": "turn.completed"}, {"type": "error", "message": "stream lost"})),
+    ):
+        assert _codex_terminal_failure(stdout) is not None
+
+
+def test_codex_duplicate_completion_and_recovered_retry_remain_valid():
+    from core.services.agent_cli_backend import _codex_terminal_failure
+
+    stdout = '\n'.join(json.dumps(e) for e in (
+        {"type": "turn.started"},
+        {"type": "error", "message": "retrying"},
+        {"type": "turn.completed"},
+        {"type": "turn.completed"},
+    ))
+    assert _codex_terminal_failure(stdout) is None

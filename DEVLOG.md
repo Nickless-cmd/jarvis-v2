@@ -1,3 +1,7 @@
+## 2026-12-08 — CLI incomplete terminal stream (side-948e90d9c0)
+
+Codex delivery now requires a `turn.completed` event after the latest turn start/error. Exit zero and a populated final-message file no longer certify an incomplete stream. Recovered retries and duplicate completion events remain accepted; a rejected terminal stream saves an abort checkpoint. Three regressions failed before the fix; 224 CLI backend, adapter, stream, evidence, policy and routing tests pass. Tests simulate truncation; no live CLI failure is claimed. The broader workforce acceptance matrix and deployed end-to-end trials remain outstanding. Not deployed.
+
 ## 2026-12-08 — Side-task source audit and existing paste verification
 
 side-8f240f73c7: added a pinned-source interim prompt-composition appendix. Actual request export, per-section measurements and Minimal benchmark ranking remain unverified. side-9264959262: 76 focused existing Desk paste tests pass. No deployment or runtime task closure.

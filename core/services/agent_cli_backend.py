@@ -969,7 +969,8 @@ def _codex_terminal_failure(stdout: str) -> str | None:
     ``turn.failed`` er turens egen slutning med fejl og er derfor terminal i sig
     selv. En ``error``-hændelse er det IKKE: den kan være midlertidig og blive
     indhentet, og så er turen leveret alligevel. Den tælles kun som terminal når
-    ``turn.completed`` aldrig kom — en uafsluttet tur med en fejl på vejen.
+    ``turn.completed`` ikke kom efter fejlen. En manglende afslutning er
+    også en uafsluttet tur selv uden en eksplicit error-hændelse.
     ``turn.completed`` er målt i den ægte capture; ``turn.failed`` er Codex'
     dokumenterede modstykke, ikke lokalt optaget.
     """
@@ -983,8 +984,12 @@ def _codex_terminal_failure(stdout: str) -> str | None:
         if not isinstance(event, dict):
             continue
         slags = event.get("type")
+        if slags == "turn.started":
+            så_vi_completed = False
+            continue
         if slags == "turn.completed":
             så_vi_completed = True
+            fejl_på_vejen.clear()
             continue
         if slags not in {"turn.failed", "error"}:
             continue
@@ -999,9 +1004,12 @@ def _codex_terminal_failure(stdout: str) -> str | None:
         tekst = f"{slags}: {besked[:300]}" if besked else str(slags)
         if slags == "turn.failed":
             return tekst
+        så_vi_completed = False
         fejl_på_vejen.append(tekst)
     if fejl_på_vejen and not så_vi_completed:
         return f"uafsluttet tur — {fejl_på_vejen[0]}"
+    if not så_vi_completed:
+        return "uafsluttet tur — mangler turn.completed"
     return None
 
 
@@ -1454,6 +1462,7 @@ def run_task_cli(*, agent: dict[str, Any], prompt: str, run_id: str,
             # Uden dette tjek blev en fejlet tur returneret som ``completed``.
             terminal = _codex_terminal_failure(stdout)
             if terminal:
+                _abort("terminal_failure")
                 detail = (stderr or "").strip()[-300:]
                 raise CliBackendError(
                     f"{provider} afsluttede turen med en fejl: {terminal}"

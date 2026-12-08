@@ -2,6 +2,68 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `core/services/recall_ownership_migration.py`
+_Signed, fail-closed ownership migration for legacy private recall data._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| class | `InvalidRecallOwnershipReport` | `` | — | [src](../../../core/services/recall_ownership_migration.py#L20) |
+| class | `RecallOwnershipSourceChanged` | `` | — | [src](../../../core/services/recall_ownership_migration.py#L24) |
+| class | `MigrationDisabled` | `` | — | [src](../../../core/services/recall_ownership_migration.py#L28) |
+| class | `OwnershipItem` | `` | — | [src](../../../core/services/recall_ownership_migration.py#L33) |
+| class | `RecallOwnershipReport` | `` | — | [src](../../../core/services/recall_ownership_migration.py#L42) |
+| method | `RecallOwnershipReport.authoritative_count` | `(self)` | — | [src](../../../core/services/recall_ownership_migration.py#L49) |
+| method | `RecallOwnershipReport.owner_fallback_count` | `(self)` | — | [src](../../../core/services/recall_ownership_migration.py#L53) |
+| method | `RecallOwnershipReport.conflict_count` | `(self)` | — | [src](../../../core/services/recall_ownership_migration.py#L57) |
+| method | `RecallOwnershipReport.destination_for` | `(self, source_kind, source_id)` | — | [src](../../../core/services/recall_ownership_migration.py#L60) |
+| method | `RecallOwnershipReport.reason_for` | `(self, source_kind, source_id)` | — | [src](../../../core/services/recall_ownership_migration.py#L67) |
+| class | `ApplyResult` | `` | — | [src](../../../core/services/recall_ownership_migration.py#L75) |
+| class | `RollbackResult` | `` | — | [src](../../../core/services/recall_ownership_migration.py#L82) |
+| function | `ensure_recall_ownership_migration_tables` | `(conn)` | — | [src](../../../core/services/recall_ownership_migration.py#L96) |
+| function | `_table_exists` | `(conn, table)` | — | [src](../../../core/services/recall_ownership_migration.py#L116) |
+| function | `_columns` | `(conn, table)` | — | [src](../../../core/services/recall_ownership_migration.py#L122) |
+| function | `_source_hash` | `(source_id)` | — | [src](../../../core/services/recall_ownership_migration.py#L126) |
+| function | `_state_path` | `()` | — | [src](../../../core/services/recall_ownership_migration.py#L130) |
+| function | `_report_dir` | `()` | — | [src](../../../core/services/recall_ownership_migration.py#L136) |
+| function | `report_path` | `(report_id)` | — | [src](../../../core/services/recall_ownership_migration.py#L142) |
+| function | `_master_key` | `()` | — | [src](../../../core/services/recall_ownership_migration.py#L149) |
+| function | `_derived_key` | `(label)` | — | [src](../../../core/services/recall_ownership_migration.py#L158) |
+| function | `_signature` | `(payload)` | — | [src](../../../core/services/recall_ownership_migration.py#L162) |
+| function | `_seal` | `(report_id, value)` | — | [src](../../../core/services/recall_ownership_migration.py#L168) |
+| function | `_open` | `(report_id, value)` | — | [src](../../../core/services/recall_ownership_migration.py#L174) |
+| function | `_linked_users` | `(conn, *, session_id=…, run_id=…, explicit=…)` | — | [src](../../../core/services/recall_ownership_migration.py#L182) |
+| function | `_classify` | `(users, owner_user_id)` | — | [src](../../../core/services/recall_ownership_migration.py#L210) |
+| function | `_candidate_rows` | `(conn, owner_user_id)` | — | [src](../../../core/services/recall_ownership_migration.py#L218) |
+| function | `_watermark` | `(rows)` | — | [src](../../../core/services/recall_ownership_migration.py#L303) |
+| function | `classify_recall_ownership` | `(conn, *, owner_user_id=…)` | — | [src](../../../core/services/recall_ownership_migration.py#L314) |
+| function | `_load_report` | `(report_id)` | — | [src](../../../core/services/recall_ownership_migration.py#L354) |
+| function | `_update_item` | `(conn, item, destination)` | — | [src](../../../core/services/recall_ownership_migration.py#L367) |
+| function | `_observation_backup_path` | `(report_id)` | — | [src](../../../core/services/recall_ownership_migration.py#L399) |
+| function | `_apply_observation_items` | `(report_id, items)` | — | [src](../../../core/services/recall_ownership_migration.py#L404) |
+| function | `apply_report` | `(report_id)` | — | [src](../../../core/services/recall_ownership_migration.py#L434) |
+| function | `rollback_report` | `(report_id)` | — | [src](../../../core/services/recall_ownership_migration.py#L502) |
+
+## `core/services/recall_scheduler.py`
+_core/services/recall_scheduler.py_
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `background_recall_enabled` | `()` | Er baggrunds-recall aktiv? Default True. Self-safe → True (den nye, hurtige sti). | [src](../../../core/services/recall_scheduler.py#L41) |
+| function | `_build_emotional_state` | `()` | Byg emotionel baseline til scoringen (samme kilde som cognitive_state_assembly). | [src](../../../core/services/recall_scheduler.py#L51) |
+| function | `_run_recall` | `(user_id, message_text, emotional_state)` | — | [src](../../../core/services/recall_scheduler.py#L64) |
+| function | `trigger_background_recall` | `(user_message, emotional_state=…)` | Kør ``recall_for_message`` i en baggrundstråd, kædet på den rigtige besked. | [src](../../../core/services/recall_scheduler.py#L75) |
+
+## `core/services/recurrence_loop_daemon.py`
+_Recurrence Loop — feeds inner voice output back as context input (Experiment 1: IIT/Φ)._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `tick_recurrence_loop_daemon` | `()` | Run one recurrence iteration. Returns dict with generated/reason/stability. | [src](../../../core/services/recurrence_loop_daemon.py#L23) |
+| function | `build_recurrence_surface` | `()` | MC surface for recurrence loop experiment. | [src](../../../core/services/recurrence_loop_daemon.py#L94) |
+| function | `_call_recurrence_llm` | `(content)` | Call cheap lane (Groq/etc.) first, Ollama fallback. Timeout 15s. | [src](../../../core/services/recurrence_loop_daemon.py#L135) |
+| function | `_extract_keywords` | `(text)` | Extract meaningful keywords from text (words >= 4 chars, deduped, max 20). | [src](../../../core/services/recurrence_loop_daemon.py#L212) |
+| function | `_jaccard_similarity` | `(a, b)` | Jaccard similarity between two keyword sets. Returns 1.0 if both empty. | [src](../../../core/services/recurrence_loop_daemon.py#L218) |
+
 ## `core/services/recurring_tasks.py`
 _Recurring tasks service — lets Jarvis schedule repeating reminders/actions._
 
@@ -115,16 +177,16 @@ _G2: den autoritative referencekontrakt (DATA-001..004)._
 | method | `ReferenceContract._scrub` | `(self, value, row)` | Fjern lagerroden og registrerede stier/URL'er fra det modellen får. | [src](../../../core/services/reference_contract.py#L1118) |
 | method | `ReferenceContract._summary` | `(self, row)` | Metadata uden indhold. | [src](../../../core/services/reference_contract.py#L1140) |
 | method | `ReferenceContract._model_view` | `(self, row, payload, *, path, offset, limit)` | Modellens syn: projektionen, ellers et afgrænset udsnit. | [src](../../../core/services/reference_contract.py#L1152) |
-| method | `ReferenceContract.resolve` | `(self, ref_id, *, caller, revision=…, path=…, selection=…, limit=…, offset=…)` | Eneste læseport. Autoriserer forfra ved hvert kald. | [src](../../../core/services/reference_contract.py#L1191) |
-| method | `ReferenceContract._descriptor` | `(self, row, *, redacted=…)` | — | [src](../../../core/services/reference_contract.py#L1297) |
-| method | `ReferenceContract.render_model_token` | `(self, ref)` | Ren funktion af den uforanderlige kuvert — intet disk-opslag, ingen sti. | [src](../../../core/services/reference_contract.py#L1313) |
-| method | `ReferenceContract.render_history_messages` | `(self, turns, *, compact_epoch=…)` | Fjern kun den interne ``ref``-nøgle. Alt andet bevares ordret. | [src](../../../core/services/reference_contract.py#L1320) |
-| method | `ReferenceContract.hydrate_for_html` | `(self, ref_id, *, revision, caller)` | Datapakke som parent-vinduet rækker videre til widgetten (ingen URL'er). | [src](../../../core/services/reference_contract.py#L1334) |
-| method | `ReferenceContract.bind_dil` | `(self, spec, *, caller)` | Indsæt skalarer for ``{ref:<id>@<rev>.<sti>}``. Én fejl => intet bindes. | [src](../../../core/services/reference_contract.py#L1356) |
-| function | `reference_from_tool_result` | `(*, tool_name, result, contract=…, kind=…, media_type=…, logical_id=…, ttl_seconds=…, metadata=…, model_projection=…, client_only=…, caller=…)` | Gør et tool-resultat til en autoriseret reference — eller ``None``. | [src](../../../core/services/reference_contract.py#L1411) |
-| class | `ReferenceViewRefused` | `` | En autoriseret reference blev afvist eller fejlede — den gamle vej maa IKKE aabnes. | [src](../../../core/services/reference_contract.py#L1473) |
-| function | `model_view_for_result` | `(tool_name, result, *, limit=…)` | Afgraenset modelvisning for et resultat der er blevet en reference. | [src](../../../core/services/reference_contract.py#L1484) |
-| function | `create_reference_contract` | `(storage_root)` | Kanonisk fabrik. I drift er ``storage_root`` Jarvis-hjemmet. | [src](../../../core/services/reference_contract.py#L1554) |
+| method | `ReferenceContract.resolve` | `(self, ref_id, *, caller, revision=…, path=…, selection=…, limit=…, offset=…)` | Eneste læseport. Autoriserer forfra ved hvert kald. | [src](../../../core/services/reference_contract.py#L1192) |
+| method | `ReferenceContract._descriptor` | `(self, row, *, redacted=…)` | — | [src](../../../core/services/reference_contract.py#L1298) |
+| method | `ReferenceContract.render_model_token` | `(self, ref)` | Ren funktion af den uforanderlige kuvert — intet disk-opslag, ingen sti. | [src](../../../core/services/reference_contract.py#L1314) |
+| method | `ReferenceContract.render_history_messages` | `(self, turns, *, compact_epoch=…)` | Fjern kun den interne ``ref``-nøgle. Alt andet bevares ordret. | [src](../../../core/services/reference_contract.py#L1321) |
+| method | `ReferenceContract.hydrate_for_html` | `(self, ref_id, *, revision, caller)` | Datapakke som parent-vinduet rækker videre til widgetten (ingen URL'er). | [src](../../../core/services/reference_contract.py#L1335) |
+| method | `ReferenceContract.bind_dil` | `(self, spec, *, caller)` | Indsæt skalarer for ``{ref:<id>@<rev>.<sti>}``. Én fejl => intet bindes. | [src](../../../core/services/reference_contract.py#L1357) |
+| function | `reference_from_tool_result` | `(*, tool_name, result, contract=…, kind=…, media_type=…, logical_id=…, ttl_seconds=…, metadata=…, model_projection=…, client_only=…, caller=…)` | Gør et tool-resultat til en autoriseret reference — eller ``None``. | [src](../../../core/services/reference_contract.py#L1414) |
+| class | `ReferenceViewRefused` | `` | En autoriseret reference blev afvist eller fejlede — den gamle vej maa IKKE aabnes. | [src](../../../core/services/reference_contract.py#L1476) |
+| function | `model_view_for_result` | `(tool_name, result, *, limit=…)` | Afgraenset modelvisning for et resultat der er blevet en reference. | [src](../../../core/services/reference_contract.py#L1487) |
+| function | `create_reference_contract` | `(storage_root)` | Kanonisk fabrik. I drift er ``storage_root`` Jarvis-hjemmet. | [src](../../../core/services/reference_contract.py#L1557) |
 
 ## `core/services/reflection_cycle_daemon.py`
 _Reflection cycle daemon — pure experience without action, every 10 minutes._
@@ -736,33 +798,4 @@ _Rhythm Engine — tidal model for attention and response style._
 | function | `_classify_phase` | `(hour)` | — | [src](../../../core/services/rhythm_engine.py#L96) |
 | function | `_derive_energy` | `(phase, idle_hours)` | — | [src](../../../core/services/rhythm_engine.py#L108) |
 | function | `_derive_social` | `(phase)` | — | [src](../../../core/services/rhythm_engine.py#L118) |
-
-## `core/services/role_model_resolver.py`
-_Role-model resolver — pick best-fit (provider, model) for a role + task._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_classify_goal_tier` | `(goal)` | Classify goal text → fast | reasoning | deep using R1 classifier. | [src](../../../core/services/role_model_resolver.py#L39) |
-| function | `resolve_role_model` | `(*, role, goal=…)` | Pick (provider, model) for this role and goal complexity. | [src](../../../core/services/role_model_resolver.py#L54) |
-
-## `core/services/role_registry.py`
-_Role registry — runtime-extensible agent roles._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_load_custom_roles` | `()` | — | [src](../../../core/services/role_registry.py#L33) |
-| function | `_builtin_roles` | `()` | — | [src](../../../core/services/role_registry.py#L47) |
-| function | `list_all_roles` | `()` | Return merged dict of role_name → template (builtin + custom). | [src](../../../core/services/role_registry.py#L55) |
-| function | `get_role` | `(name)` | Look up a single role by name (custom > built-in). | [src](../../../core/services/role_registry.py#L73) |
-| function | `register_custom_role` | `(*, role, title, system_prompt, default_tool_policy=…, extends=…, tags=…)` | Persist a new custom role to disk. Idempotent on (role) name. | [src](../../../core/services/role_registry.py#L79) |
-| function | `_exec_list_roles` | `(args)` | — | [src](../../../core/services/role_registry.py#L119) |
-| function | `_exec_register_custom_role` | `(args)` | — | [src](../../../core/services/role_registry.py#L138) |
-
-## `core/services/round_advisory_notes.py`
-_Rundens rådgivende noter i en agentisk tur — udskilt fra `visible_runs.py`._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_nexus_note` | `(run_id)` | — | [src](../../../core/services/round_advisory_notes.py#L42) |
-| function | `laeg_rundens_noter` | `(tur_hale, *, round_index, max_rounds, run_id, tool_scope)` | Læg rundens rådgivende noter i halen. Kaldes ikke på den afsluttende runde. | [src](../../../core/services/round_advisory_notes.py#L71) |
 

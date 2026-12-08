@@ -76,20 +76,27 @@ def test_aktoeren_staar_staerkest_naar_den_findes():
 
 # ── A: projektion er kontekstbesparelse, ikke autorisation ────────────────
 
-def test_path_peger_ind_i_projektionen_ikke_i_raadata(tmp_path):
-    """En projektion der skjuler felter maa ikke kunne omgaas med et path."""
+def test_path_naar_autoriseret_data_mens_standard_er_projektion(tmp_path):
+    """Projektionen er kontekstbesparelse, ikke autorisation (Bjoern 9/12-2026).
+
+    Standardvisningen (uden path) er projektionen; en eksplicit PTC-forespoergsel
+    arbejder paa de AUTORISEREDE data. Den egentlige autorisationsgraense er
+    ``client_only``/grants, som haandhaeves ovenfor — en projektion der kun
+    sparer kontekst skjuler ikke data for et path.
+    """
     store = rc.create_reference_contract(tmp_path)
     caller = rc.AccessContext(user_id="bjorn", workspace_id="bjorn", audience="model")
-    payload = {"synligt": {"a": 1}, "hemmeligt": {"b": 2}}
+    payload = {"synligt": {"a": 1}, "detaljer": {"b": 2}}
     ref = store.put(
         payload=payload, kind="tool_result", media_type="application/json",
         owner_user_id="bjorn", workspace_id="bjorn",
         provenance={"producer": "demo"},
         model_projection={"synligt": {"a": 1}},
     )
-    out = store.resolve(ref.id, caller=caller, path="hemmeligt")
-    # Stien findes ikke i projektionen → intet at hente, ikke raadata.
-    assert out.payload in (None, {}) or "b" not in json.dumps(out.payload or {})
+    default = store.resolve(ref.id, caller=caller)
+    assert default.payload == {"synligt": {"a": 1}}
+    by_path = store.resolve(ref.id, caller=caller, path="detaljer")
+    assert (by_path.status, by_path.payload) == ("ok", {"b": 2})
 
 
 # ── B: principalen er en del af cachenoeglen ─────────────────────────────

@@ -1157,21 +1157,22 @@ class ReferenceContract:
             if _sha256(row["projection"].encode("utf-8")) != row["projection_digest"]:
                 raise _Refused("corrupted", "model-projektionen matcher ikke referencen")
             # En EKSPLICIT sti eller et EKSPLICIT udsnit er en PTC-forespoergsel:
-            # kalderen peger paa de FAKTISKE data, ikke paa beskrivelsen af dem.
-            # Uden denne gren blev path/offset/limit virkningsloese saa snart
-            # referencen havde en projektion, og modellen kunne hverken
-            # inspicere, filtrere eller aggregere gennem referencen
-            # (uafhaengigt review 9/12-2026). Udsnittet er stadig afgraenset af
-            # MODEL_INLINE_CHARS, saa et enkelt kald kan ikke traekke hele
-            # datasaeettet ind i konteksten.
+            # kalderen vil arbejde paa de AUTORISEREDE data, ikke paa
+            # beskrivelsen af dem. Uden denne gren blev path/offset/limit
+            # virkningsloese saa snart referencen havde en projektion, og
+            # modellen kunne hverken inspicere, filtrere eller aggregere
+            # gennem referencen (uafhaengigt review 9/12-2026).
+            #
             # ADSKILLELSE (Bjoern 9/12-2026): projektionen er KONTEKSTBESPARELSE,
-            # ikke autorisation. Et `path` peger derfor ind i PROJEKTIONEN, ikke
-            # i raadata — ellers kunne en projektion der skjuler felter omgaas
-            # ved at pege paa dem. Autorisationsbegraensningen (client_only,
-            # grants, selektion) haandhaeves ovenfor og kan ikke omgaas herfra.
+            # ikke autorisation. Autorisationsbestemte raekke- og feltbegraensninger
+            # (client_only, grants, `_select_rows`) er allerede haandhaevet OVENFOR,
+            # saa `payload` er netop de data kalderen maa se. PTC-forespoergslen
+            # arbejder paa dem — men udsnittet der RETURNERES er stadig afgraenset
+            # af MODEL_INLINE_CHARS, saa et enkelt kald ikke traekker hele
+            # datasaeettet ind i konteksten. Projektionen bruges kun naar der IKKE
+            # er en eksplicit forespoergsel (standardvisningen).
             if path or offset or limit is not None:
-                base = json.loads(row["projection"])
-                view = _walk(base, path) if path else base
+                view = _walk(payload, path) if path else payload
                 view, everything = _page(view, offset, limit)
                 size = len(view) if isinstance(view, str) else len(_dumps(view))
                 if size > MODEL_INLINE_CHARS:
@@ -1405,7 +1406,9 @@ class ReferenceContract:
 #: Hvilke tool-resultater der maa blive referencer. Bevidst en liste og ikke
 #: «alt»: en reference er en varig, autoriseret kopi, og et vilkaarligt
 #: resultat maa ikke blive det ved et uheld.
-REFERENCE_KINDS = frozenset({"tool_result", "recall", "memory", "spill", "media"})
+REFERENCE_KINDS = frozenset(
+    {"tool_result", "recall", "memory", "spill", "media", "program-result"}
+)
 
 
 def reference_from_tool_result(

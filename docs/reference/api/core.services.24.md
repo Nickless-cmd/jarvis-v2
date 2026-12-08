@@ -257,6 +257,60 @@ _Provider selvhelbredelse (spec Fase C). To sikre auto-handlinger:_
 | function | `tick_provider_self_heal_daemon` | `()` | Fase C daemon-tick: 60min self-heal. Samler nede providers og eskalerer til Bjørn | [src](../../../core/services/provider_self_heal.py#L76) |
 | function | `handle_model_drift` | `(*, provider, model, status_code)` | 404 på en model = model-drift → fjern auto fra pool + log. Returnér True hvis fjernet. | [src](../../../core/services/provider_self_heal.py#L91) |
 
+## `core/services/ptc_run_code.py`
+_PT-001/PT-003: ``run_code({code, description})``-overfladen._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_invalid` | `(reason)` | — | [src](../../../core/services/ptc_run_code.py#L33) |
+| function | `_validate` | `(arguments)` | — | [src](../../../core/services/ptc_run_code.py#L37) |
+| function | `_project` | `(values)` | (viste værdier i rækkefølge, antal der ikke er vist helt). | [src](../../../core/services/ptc_run_code.py#L50) |
+| function | `_store` | `(execution, references, caller)` | — | [src](../../../core/services/ptc_run_code.py#L67) |
+| function | `run_code` | `(arguments, *, references=…, caller=…, limits=…)` | Validér, kør indhegnet og returnér modellens kompakte projektion. | [src](../../../core/services/ptc_run_code.py#L88) |
+
+## `core/services/ptc_runtime.py`
+_PT-002: indhegnet kørsel af ét TypeScript-program (programmatic tool calling)._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| class | `Limits` | `` | — | [src](../../../core/services/ptc_runtime.py#L65) |
+| class | `Execution` | `` | — | [src](../../../core/services/ptc_runtime.py#L78) |
+| class | `_Capture` | `` | Behold begyndelsen og slutningen inden for ``limit`` bytes; dræn resten. | [src](../../../core/services/ptc_runtime.py#L89) |
+| method | `_Capture.__init__` | `(self, limit, *, keep_tail=…)` | — | [src](../../../core/services/ptc_runtime.py#L92) |
+| method | `_Capture.feed` | `(self, chunk)` | — | [src](../../../core/services/ptc_runtime.py#L99) |
+| method | `_Capture.truncated` | `(self)` | — | [src](../../../core/services/ptc_runtime.py#L110) |
+| method | `_Capture.head` | `(self)` | — | [src](../../../core/services/ptc_runtime.py#L114) |
+| method | `_Capture.text` | `(self)` | — | [src](../../../core/services/ptc_runtime.py#L117) |
+| function | `_result` | `(status, *, stdout=…, stderr=…, exit_code=…, started=…, truncated=…)` | — | [src](../../../core/services/ptc_runtime.py#L128) |
+| function | `_argv` | `(workdir, limits, timeout_s, node)` | — | [src](../../../core/services/ptc_runtime.py#L137) |
+| function | `_kill_group` | `(proc)` | — | [src](../../../core/services/ptc_runtime.py#L176) |
+| function | `_pump` | `(proc, sinks, deadline)` | Læs alle rør til EOF og vent på processen. True hvis fristen blev ramt. | [src](../../../core/services/ptc_runtime.py#L183) |
+| function | `_refuse_constant` | `(name)` | — | [src](../../../core/services/ptc_runtime.py#L213) |
+| function | `_frames` | `(capture)` | (node startede, inspicerede værdier, noget mangler). Streng JSON pr. linje. | [src](../../../core/services/ptc_runtime.py#L217) |
+| function | `execute` | `(code, *, limits=…)` | Kør ``code`` indhegnet. Kaster ikke ved fejl i programmet eller værten. | [src](../../../core/services/ptc_runtime.py#L237) |
+| function | `_execute_in` | `(workdir, source, limits, timeout_s, node, started)` | — | [src](../../../core/services/ptc_runtime.py#L267) |
+| function | `run_typescript` | `(code, *, limits=…)` | Kun det kanoniske resultat. | [src](../../../core/services/ptc_runtime.py#L325) |
+
+## `core/services/ptc_sdk.py`
+_Typet TypeScript-SDK genereret fra tool-registryet — MN-EIU PT-001._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| class | `OmittedTool` | `` | — | [src](../../../core/services/ptc_sdk.py#L75) |
+| class | `PtcSdk` | `` | — | [src](../../../core/services/ptc_sdk.py#L81) |
+| class | `_Untypable` | `` | Skemaet kan ikke oversaettes; beskeden er den navngivne grund. | [src](../../../core/services/ptc_sdk.py#L87) |
+| function | `_literal` | `(value)` | — | [src](../../../core/services/ptc_sdk.py#L91) |
+| function | `_key` | `(name)` | — | [src](../../../core/services/ptc_sdk.py#L99) |
+| function | `_doc` | `(text, indent)` | JSDoc-blok, eller tom streng. `*/` i teksten maa ikke lukke blokken. | [src](../../../core/services/ptc_sdk.py#L103) |
+| function | `_join` | `(parts, operator)` | — | [src](../../../core/services/ptc_sdk.py#L115) |
+| function | `_ts_type` | `(schema, indent)` | Oversaet et JSON-skema til en TypeScript-type. | [src](../../../core/services/ptc_sdk.py#L122) |
+| function | `_ts_object` | `(schema, indent)` | — | [src](../../../core/services/ptc_sdk.py#L179) |
+| function | `_method` | `(function, name)` | — | [src](../../../core/services/ptc_sdk.py#L211) |
+| function | `_function_of` | `(definition)` | — | [src](../../../core/services/ptc_sdk.py#L229) |
+| function | `generate_sdk` | `(definitions)` | Ren funktion: tool-definitioner ind, `.d.ts` og udeladelser ud. | [src](../../../core/services/ptc_sdk.py#L236) |
+| function | `generate_sdk_from_registry` | `(role=…, scope=…)` | Generer fra det levende registry. | [src](../../../core/services/ptc_sdk.py#L278) |
+| function | `write_sdk` | `(sdk, directory)` | Skriv SDK'et atomisk til `directory/jarvis-tools.d.ts`. | [src](../../../core/services/ptc_sdk.py#L292) |
+
 ## `core/services/published_files.py`
 _Filer Jarvis har udgivet i en tur — så de kan hæfte sig på svaret._
 
@@ -562,66 +616,4 @@ _Scalar-only outcome telemetry for scoped recall._
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
 | function | `emit_recall_outcome` | `(**metadata)` | — | [src](../../../core/services/recall_observability.py#L14) |
-
-## `core/services/recall_ownership_migration.py`
-_Signed, fail-closed ownership migration for legacy private recall data._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| class | `InvalidRecallOwnershipReport` | `` | — | [src](../../../core/services/recall_ownership_migration.py#L20) |
-| class | `RecallOwnershipSourceChanged` | `` | — | [src](../../../core/services/recall_ownership_migration.py#L24) |
-| class | `MigrationDisabled` | `` | — | [src](../../../core/services/recall_ownership_migration.py#L28) |
-| class | `OwnershipItem` | `` | — | [src](../../../core/services/recall_ownership_migration.py#L33) |
-| class | `RecallOwnershipReport` | `` | — | [src](../../../core/services/recall_ownership_migration.py#L42) |
-| method | `RecallOwnershipReport.authoritative_count` | `(self)` | — | [src](../../../core/services/recall_ownership_migration.py#L49) |
-| method | `RecallOwnershipReport.owner_fallback_count` | `(self)` | — | [src](../../../core/services/recall_ownership_migration.py#L53) |
-| method | `RecallOwnershipReport.conflict_count` | `(self)` | — | [src](../../../core/services/recall_ownership_migration.py#L57) |
-| method | `RecallOwnershipReport.destination_for` | `(self, source_kind, source_id)` | — | [src](../../../core/services/recall_ownership_migration.py#L60) |
-| method | `RecallOwnershipReport.reason_for` | `(self, source_kind, source_id)` | — | [src](../../../core/services/recall_ownership_migration.py#L67) |
-| class | `ApplyResult` | `` | — | [src](../../../core/services/recall_ownership_migration.py#L75) |
-| class | `RollbackResult` | `` | — | [src](../../../core/services/recall_ownership_migration.py#L82) |
-| function | `ensure_recall_ownership_migration_tables` | `(conn)` | — | [src](../../../core/services/recall_ownership_migration.py#L96) |
-| function | `_table_exists` | `(conn, table)` | — | [src](../../../core/services/recall_ownership_migration.py#L116) |
-| function | `_columns` | `(conn, table)` | — | [src](../../../core/services/recall_ownership_migration.py#L122) |
-| function | `_source_hash` | `(source_id)` | — | [src](../../../core/services/recall_ownership_migration.py#L126) |
-| function | `_state_path` | `()` | — | [src](../../../core/services/recall_ownership_migration.py#L130) |
-| function | `_report_dir` | `()` | — | [src](../../../core/services/recall_ownership_migration.py#L136) |
-| function | `report_path` | `(report_id)` | — | [src](../../../core/services/recall_ownership_migration.py#L142) |
-| function | `_master_key` | `()` | — | [src](../../../core/services/recall_ownership_migration.py#L149) |
-| function | `_derived_key` | `(label)` | — | [src](../../../core/services/recall_ownership_migration.py#L158) |
-| function | `_signature` | `(payload)` | — | [src](../../../core/services/recall_ownership_migration.py#L162) |
-| function | `_seal` | `(report_id, value)` | — | [src](../../../core/services/recall_ownership_migration.py#L168) |
-| function | `_open` | `(report_id, value)` | — | [src](../../../core/services/recall_ownership_migration.py#L174) |
-| function | `_linked_users` | `(conn, *, session_id=…, run_id=…, explicit=…)` | — | [src](../../../core/services/recall_ownership_migration.py#L182) |
-| function | `_classify` | `(users, owner_user_id)` | — | [src](../../../core/services/recall_ownership_migration.py#L210) |
-| function | `_candidate_rows` | `(conn, owner_user_id)` | — | [src](../../../core/services/recall_ownership_migration.py#L218) |
-| function | `_watermark` | `(rows)` | — | [src](../../../core/services/recall_ownership_migration.py#L303) |
-| function | `classify_recall_ownership` | `(conn, *, owner_user_id=…)` | — | [src](../../../core/services/recall_ownership_migration.py#L314) |
-| function | `_load_report` | `(report_id)` | — | [src](../../../core/services/recall_ownership_migration.py#L354) |
-| function | `_update_item` | `(conn, item, destination)` | — | [src](../../../core/services/recall_ownership_migration.py#L367) |
-| function | `_observation_backup_path` | `(report_id)` | — | [src](../../../core/services/recall_ownership_migration.py#L399) |
-| function | `_apply_observation_items` | `(report_id, items)` | — | [src](../../../core/services/recall_ownership_migration.py#L404) |
-| function | `apply_report` | `(report_id)` | — | [src](../../../core/services/recall_ownership_migration.py#L434) |
-| function | `rollback_report` | `(report_id)` | — | [src](../../../core/services/recall_ownership_migration.py#L502) |
-
-## `core/services/recall_scheduler.py`
-_core/services/recall_scheduler.py_
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `background_recall_enabled` | `()` | Er baggrunds-recall aktiv? Default True. Self-safe → True (den nye, hurtige sti). | [src](../../../core/services/recall_scheduler.py#L41) |
-| function | `_build_emotional_state` | `()` | Byg emotionel baseline til scoringen (samme kilde som cognitive_state_assembly). | [src](../../../core/services/recall_scheduler.py#L51) |
-| function | `_run_recall` | `(user_id, message_text, emotional_state)` | — | [src](../../../core/services/recall_scheduler.py#L64) |
-| function | `trigger_background_recall` | `(user_message, emotional_state=…)` | Kør ``recall_for_message`` i en baggrundstråd, kædet på den rigtige besked. | [src](../../../core/services/recall_scheduler.py#L75) |
-
-## `core/services/recurrence_loop_daemon.py`
-_Recurrence Loop — feeds inner voice output back as context input (Experiment 1: IIT/Φ)._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `tick_recurrence_loop_daemon` | `()` | Run one recurrence iteration. Returns dict with generated/reason/stability. | [src](../../../core/services/recurrence_loop_daemon.py#L23) |
-| function | `build_recurrence_surface` | `()` | MC surface for recurrence loop experiment. | [src](../../../core/services/recurrence_loop_daemon.py#L94) |
-| function | `_call_recurrence_llm` | `(content)` | Call cheap lane (Groq/etc.) first, Ollama fallback. Timeout 15s. | [src](../../../core/services/recurrence_loop_daemon.py#L135) |
-| function | `_extract_keywords` | `(text)` | Extract meaningful keywords from text (words >= 4 chars, deduped, max 20). | [src](../../../core/services/recurrence_loop_daemon.py#L212) |
-| function | `_jaccard_similarity` | `(a, b)` | Jaccard similarity between two keyword sets. Returns 1.0 if both empty. | [src](../../../core/services/recurrence_loop_daemon.py#L218) |
 

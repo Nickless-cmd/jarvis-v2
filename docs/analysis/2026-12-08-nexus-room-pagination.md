@@ -50,3 +50,26 @@ is `events.subscribe`. This is a separate protocol discovery surface and
 currently resolves external principals only. Registry discoverability and
 internal/external applicability still need explicit treatment; do not build a
 second delivery system based on the original absence claim.
+
+## Credential metadata implementation
+
+`nexus_self.credential` now reports status, kind (jwt/jit), expires_at and
+issued_at from claims already verified by auth middleware. No re-reading of
+headers, token identifiers or secret material. The request principal and
+metadata principal must both match the resolved mandate; otherwise status is
+unknown. Missing expiry is null, never inferred from a configured TTL. Legacy
+expires_at retains its mandate meaning, with explicit mandate_expires_at alias.
+No token issuance, rotation, revocation or permission change is performed.
+Validation: 70 focused Nexus/auth tests plus one additional middleware dataflow
+control; production self output remains a separate deployment check.
+
+## Comparable own views
+
+Self inspection includes mandate_revision and registry_revision content hashes.
+The latter covers the same public operation registry and handler availability
+for every principal, so collaborators can compare their independently fetched
+views at a known registry revision. Mandate revision covers effective own
+authority, with capabilities/recipients sorted; it excludes credentials and
+display labels. This does not grant access to other principals or create a
+second authority store. Hashes are content revisions, not Git SHAs, timestamps,
+approvals or proof of end-to-end operation availability.

@@ -1,12 +1,12 @@
 # Docstring coverage
 
-Generated from source. 11520/20809 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 11523/20813 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
 | Package | Documented | Functions | % |
 |---|---|---|---|
-| `apps.api.jarvis_api` | 64 | 76 | 84% |
+| `apps.api.jarvis_api` | 66 | 78 | 84% |
 | `apps.api.jarvis_api.middleware` | 16 | 27 | 59% |
 | `apps.api.jarvis_api.routes` | 800 | 1144 | 69% |
 | `apps.api.jarvis_api.schemas` | 0 | 0 | 0% |
@@ -28,7 +28,7 @@ Generated from source. 11520/20809 functions/methods documented (55%). The list 
 | `core.memory` | 55 | 142 | 38% |
 | `core.plugins` | 6 | 9 | 66% |
 | `core.runtime` | 980 | 1711 | 57% |
-| `core.services` | 7794 | 14217 | 54% |
+| `core.services` | 7795 | 14219 | 54% |
 | `core.services.decision_triggers` | 3 | 6 | 50% |
 | `core.services.nexus_events` | 43 | 88 | 48% |
 | `core.services.prompt_sections` | 156 | 244 | 63% |
@@ -49,8 +49,8 @@ Generated from source. 11520/20809 functions/methods documented (55%). The list 
 ## Undocumented public functions (2831)
 
 - `apps/api/jarvis_api/app.py` :: `create_app` (L239)
-- `apps/api/jarvis_api/mcp_server.py` :: `CapabilityGate.on_call_tool` (L1130)
-- `apps/api/jarvis_api/mcp_server.py` :: `CapabilityGate.on_read_resource` (L1150)
+- `apps/api/jarvis_api/mcp_server.py` :: `CapabilityGate.on_call_tool` (L1137)
+- `apps/api/jarvis_api/mcp_server.py` :: `CapabilityGate.on_read_resource` (L1157)
 - `apps/api/jarvis_api/middleware/anthropic_auth.py` :: `invalidate_cache` (L40)
 - `apps/api/jarvis_api/middleware/api_connection_nerve.py` :: `ApiConnectionNerveMiddleware.dispatch` (L34)
 - `apps/api/jarvis_api/middleware/internal_discord.py` :: `dispatch` (L33)

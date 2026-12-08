@@ -568,12 +568,15 @@ def self_view(mandate: dict[str, Any] | None) -> dict[str, Any]:
     """Principal, mandate, capabilities and what the gateway can reach for them."""
     if not mandate:
         return _denied("NO_MANDATE", "no active Nexus mandate for this principal")
+    from core.services.nexus_contract_revisions import contract_revisions
+
     capabilities = _capabilities_for(mandate)
     reachable = [op.id for op in OPERATIONS.values() if _holds(capabilities, op.capability)]
     built = [op.id for op in OPERATIONS.values()
              if _holds(capabilities, op.capability) and op.load is not None]
     return {
         "status": "ok",
+        **contract_revisions(mandate, OPERATIONS),
         "principal": mandate.get("principal_id", ""),
         "client": mandate.get("client", ""),
         "state": mandate.get("state", ""),

@@ -452,6 +452,8 @@ async def jarvisx_user_routing_middleware(
     # HVEM der forbandt uden at gen-verificere tokenet. Metadata-only, self-safe. (6. jul)
     try:
         request.state.jarvis_user_id = user_id
+        from apps.api.jarvis_api.nexus_request_metadata import verified_token_metadata
+        request.state.jarvis_token_metadata = verified_token_metadata(token_claims)
     except Exception:  # state findes ikke uden for en request; metadata er valgfri
         pass
 

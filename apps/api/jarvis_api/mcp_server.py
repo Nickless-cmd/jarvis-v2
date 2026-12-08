@@ -723,7 +723,14 @@ def nexus_self() -> str:
     """
     from core.services import nexus_operations as ops
 
-    return json.dumps(ops.self_view(_nexus_mandat()), ensure_ascii=False, indent=2, default=str)
+    from apps.api.jarvis_api.nexus_request_metadata import current_token_metadata
+
+    mandate = _nexus_mandat()
+    result = ops.self_view(mandate)
+    if mandate:
+        result["credential"] = current_token_metadata(str(mandate.get("principal_id") or ""))
+        result["mandate_expires_at"] = result.get("expires_at", "")
+    return json.dumps(result, ensure_ascii=False, indent=2, default=str)
 
 
 @mcp.tool

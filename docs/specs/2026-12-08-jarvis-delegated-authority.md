@@ -1,6 +1,6 @@
 # Jarvis: direct owner authority and verified delegated authority
 
-Status: audited specification; delegated grant propagation is not implemented or deployed.
+Status: completed read-only audit/specification; delegated grant propagation is not implemented or deployed.
 Kind: read-only audit and implementation contract for side-6fad4f022d.
 Scope: Jarvis validates Nexus authority at intake, queue, dispatch, effect and recovery boundaries.
 Exclusions: no new runtime privileges or production effects; Nexus grant issuance belongs to the separate [Nexus contract](2026-12-08-nexus-delegated-authority.md).
@@ -67,7 +67,7 @@ Required paired tests must exercise the real boundary with an effect counter or 
 - Destructive/owner-only operation remains blocked for otherwise valid delegated authority; request payload cannot set owner approval ContextVar.
 - UI/evidence show issuer, root owner, chain and current reason. Independent review traces actual files/results and negative-control no-effect evidence.
 
-Current unit tests are recorded in DEVLOG/STATUS. The proposed protocol has no after-deployment evidence yet. Outstanding: Nexus verifier/epoch contract, exhaustive call-site coverage, fence-aware CLI/host boundaries, credential-separated E2E, live UI verification and independent implementation review. This specification neither creates a grant nor closes the runtime task.
+Current unit tests are recorded in DEVLOG/STATUS. The proposed protocol has no after-deployment evidence yet. Outstanding: Nexus verifier/epoch contract, exhaustive call-site coverage, fence-aware CLI/host boundaries, credential-separated E2E, live UI verification and independent implementation review. This specification creates no grant; audit completion is separate from future implementation acceptance.
 
 
 ## Additional intake boundary experiment (2026-12-08)
@@ -112,3 +112,33 @@ this propagates the legacy admission result rather than repairing provenance.
 classification must be fixed before claiming queue/recovery chain enforcement.
 These findings extend the audit; production grant-chain implementation and
 credential-separated effect tests remain outside this read-only deliverable.
+
+## Read-only delivery completion (2026-12-08)
+
+The requested deliverable is the audit and implementation specification. Its
+completion does not implement, authorize or certify the proposed grant-chain
+protocol. Real-credential effect tests above are acceptance gates for that
+future implementation, not evidence claimed by this audit. No authority code,
+credentials or production grants were changed for this deliverable.
+
+Final source review at 7d0f2fe82 additionally inspected:
+
+| Boundary | Observed contract and migration requirement |
+|---|---|
+| `central_core.Central.decide` | Runs the supplied policy nerve with SECURITY fail-closed verdicts, switches, breaker and trace. It is not an issuer or ancestor verifier; caller context/trace attribution cannot authenticate delegated authority. |
+| `agent_cli_backend.run_task_cli`, `_command`, `_cli_tools_for_policy` | Resolves assignment/worktree/policy and checks native resume ownership using the current lease fence. Codex resume explicitly carries sandbox mode; backend tool policy is propagated. These are execution constraints, not Nexus ancestor-chain validation. Revalidate the authoritative grant before both fresh and resumed effects. |
+| `agent_cli_agy.agy_command` | Read-only AGY requires bwrap and refuses missing confinement; writes use the writable command. Neither proves revocation-time write fencing. Keep read-only confinement and require an effect boundary before certifying new delegated writes. |
+| `agent_integration_policy.decide_integration` | Rechecks standing session mandate, integration approval kind/parent, complete file list, protected/deleted paths and unchanged diff before integration. Reference the new authoritative grant here rather than letting an agent result or session label stand in for it. |
+
+A bounded static search over core and apps/api found 20 definition/call-site
+references to authorize_by_owner, authorize_by_mandate, accept_handover,
+dispatch_gate, claim_autonomous, may_delegate_to and verify_coverage. They
+cover intake, autonomous claim, continuation and integration. This is a named
+API inventory, not proof against aliases, reflection or future producers. The
+full rollout inventory and independent implementation verification remain
+explicit gates before delegated effects are enabled.
+
+Final existing-boundary validation: 182 tests passed across principal mandate,
+Nexus collaboration/sender proof, session mandate, side-task mandate integrity,
+response gate, external agent pool and agent approval. These validate the
+current boundaries; no proposed grant-chain E2E result is claimed.

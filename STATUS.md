@@ -1,3 +1,15 @@
+## 2026-12-08 — Complete the two read-only authority deliverables
+
+Nexus side-fb3a13f45e and Jarvis side-6fad4f022d explicitly request audits/specifications and prohibit implementation under those proposals. Final review adds Central, CLI/resume/sandbox and integration-policy boundaries, a named-API call-site inventory and clear implementation acceptance limits. 182 existing-boundary tests pass. Deliverables can be closed as read-only audit/specifications; authenticated grant-chain implementation, real-credential effect E2E and independent implementation verification are not claimed. No authority code or production grant changed.
+
+## 2026-12-08 — Add comparable Nexus contract revisions
+
+Self inspection now includes separate stable hashes for the effective own mandate and the complete public operation registry (including handler availability). Principals can share their own views and establish whether counts came from the same registry without gaining access to another mandate. Set ordering and labels do not change authority revision; capability and registry changes affect separate axes. These are content revisions, not Git commits or grants. Fifty-six focused Nexus tests pass.
+
+## 2026-12-08 — Distinguish credential and mandate expiry in Nexus self
+
+Auth middleware projects only verified credential kind and issue/expiry timestamps into request metadata. nexus_self returns those under credential, bound to the same principal as its mandate; unavailable metadata is explicitly unknown. The legacy expires_at remains unchanged and is also named mandate_expires_at. No bearer, signing material or token id is exposed, and no credentials or permissions change. Seventy focused Nexus/auth tests plus one middleware-to-self-metadata integration control pass.
+
 ## 2026-12-08 — Complete inner rejection event coverage
 
 Five inner early-return paths now emit one tool.completed with execution_started=false: unknown tool in normal/force dispatch, role denial, untrusted workspace and blocking emotional gate. Five new controls failed before repair; 135 focused executor, telemetry, enforcement, gate, outcome-memory and widget tests pass after. Internal system calls remain quiet. Before editing the oversized dispatcher, its independent outcome-memory helper was extracted and re-exported unchanged. Natural production coverage still awaits a matched measurement window.

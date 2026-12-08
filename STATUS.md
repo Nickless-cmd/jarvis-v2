@@ -1,3 +1,7 @@
+## 2026-12-08 — DSH arm D registry identified
+
+Recovered the original benchmark artifact from 7b29d074d1d4 with A–C/raw data intact. The PTC runtime was enabled but its root registry was disabled; tools.ptc was the wrong switch. An isolated profile overlay selects the PTC registry. A built-package negative control and actual Node runtime smoke verify run_code plus nested execution with zero inference calls. Five-task model measurement remains open. Research artifacts only; no production dependency.
+
 ## 2026-12-08 — Inference audit reconciliation
 
 Reproduced the existing 79,035-row baseline and measured five explicit windows without provider calls. After the old cutoff, 12,486/17,764 rows have attempt IDs; none have provider request IDs. Aggregate evidence and limits are in docs/analysis/2026-12-08-inference-cost-ledger-audit.md. Full audit remains partial; no runtime policy changes.

@@ -1,0 +1,5 @@
+# Research profile only. PTC is a registry selection, not tools.ptc.
+- id: tool-registry-native
+  disabled: true
+- id: tool-registry-ptc
+  disabled: false

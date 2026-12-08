@@ -1,0 +1,1505 @@
+{
+  "maalt": "2026-12-08T15:52:09+00:00",
+  "hypotese": "Identifier Forskellen mellem Jarvis og DSH — ikke gentage den to-armede måling",
+  "model": "deepseek-v4-flash (Jarvis chat-completions) / deepseek-flash (DSH deepseek-official Messages)",
+  "opgaver": [
+    "1-simpelt-opslag",
+    "2-uafhaengige-kald",
+    "3-afhaengige-kald",
+    "4-filtrering",
+    "5-fri-beslutning"
+  ],
+  "koersler_pr_arm": 2,
+  "enhedsnormalisering": {
+    "jarvis": "in = prompt_tokens = hit+miss (total input)",
+    "dsh": "inputTokens er KUN ikke-cachet del; total input = inputTokens + cacheReadTokens",
+    "konsekvens": "Uden normalisering ser DSH 10x billigere ud end den er"
+  },
+  "arme": {
+    "A": {
+      "navn": "Jarvis native værktøjskald",
+      "resultat": {
+        "n": 10,
+        "korrekt": 9,
+        "in_total": 4528,
+        "out": 478,
+        "hit": 3456,
+        "vaerktoejskald": 3,
+        "runder": 2.8,
+        "sek": 4.4
+      }
+    },
+    "B": {
+      "navn": "Jarvis PTC (run_code)",
+      "resultat": {
+        "n": 10,
+        "korrekt": 10,
+        "in_total": 6346,
+        "out": 267,
+        "hit": 5516,
+        "vaerktoejskald": 1.7,
+        "runder": 2.7,
+        "sek": 3.7
+      }
+    },
+    "C": {
+      "navn": "DSH headless (native værktøj)",
+      "resultat": {
+        "n": 10,
+        "korrekt": 10,
+        "in_total": 14464,
+        "out": 136,
+        "hit": 14028,
+        "vaerktoejskald": 2.1,
+        "runder": 2.3,
+        "sek": 4.5
+      }
+    },
+    "D": {
+      "navn": "DSH PTC",
+      "resultat": null,
+      "status": "PTC-VEJ VERIFICERET OFFLINE; MODELMAALING MANGLER",
+      "grund": "The base/headless profile enables ptc-runtime but disables tool-registry-ptc. tools.ptc=true does not select a root registry. An isolated overlay disabling tool-registry-native and enabling tool-registry-ptc composes correctly. Built registry + actual Node runtime expose run_code and execute a deterministic nested tool; model-driven five-task measurements remain absent.",
+      "research_2026_12_08": {
+        "source_revision": "da0d9842",
+        "package_version": "0.2.3-alpha.4",
+        "node_version": "v22.23.5",
+        "original_artifact_commit": "7b29d074d1d4",
+        "patch": "dsh-arm-d.patch.yml",
+        "probe": "dsh-arm-d-offline-probe.mjs",
+        "config_proof": {
+          "scratch": "/tmp/codex-dsh-arm-d-j00ba8ev",
+          "config_only": true,
+          "inference_calls": 0,
+          "registry_selection": {
+            "original": [
+              {
+                "id": "ptc-runtime",
+                "name": "@deepseek-ai/dsh-ptc-runtime-node"
+              },
+              {
+                "id": "tools",
+                "name": "@deepseek-ai/dsh-tools"
+              },
+              {
+                "id": "tool-registry-native",
+                "name": "@deepseek-ai/dsh-tool-registry-native"
+              },
+              {
+                "id": "tool-registry-ptc",
+                "name": "@deepseek-ai/dsh-tool-registry-ptc",
+                "disabled": "true"
+              }
+            ],
+            "ptc": [
+              {
+                "id": "ptc-runtime",
+                "name": "@deepseek-ai/dsh-ptc-runtime-node"
+              },
+              {
+                "id": "tools",
+                "name": "@deepseek-ai/dsh-tools"
+              },
+              {
+                "id": "tool-registry-native",
+                "name": "@deepseek-ai/dsh-tool-registry-native",
+                "disabled": "true"
+              },
+              {
+                "id": "tool-registry-ptc",
+                "name": "@deepseek-ai/dsh-tool-registry-ptc",
+                "disabled": "false"
+              }
+            ]
+          }
+        },
+        "runtime_proof": {
+          "runtimeOnlyExposed": [
+            "double"
+          ],
+          "exposed": [
+            "run_code"
+          ],
+          "direct_binding_hidden": true,
+          "nested_calls": 1,
+          "result": {
+            "logs": [
+              "42\n"
+            ],
+            "sandbox": {
+              "mode": "read-only",
+              "denied": false,
+              "enforcement": "full"
+            }
+          },
+          "inference_calls": 0,
+          "mode": "actual Node runtime, deterministic program; not model benchmark"
+        },
+        "limitations": [
+          "No live model invocation or performance/correctness score for arm D.",
+          "Direct built-registry execution is not full headless model-loop acceptance.",
+          "No Jarvis build/runtime/production dependency added."
+        ]
+      }
+    }
+  },
+  "raw": {
+    "jarvis": {
+      "1-simpelt-opslag|A|1": {
+        "runder": 2,
+        "vaerktoejskald": 1,
+        "in": 1287,
+        "out": 75,
+        "hit": 896,
+        "miss": 391,
+        "sidste_tool": "{\"text\": \"tal: 17\\n\", \"path\": \"/tmp/ptc_bench_g5/data/one.txt\", \"size\": 8, \"status\": \"ok\", \"total_lines\": 2, \"_repo_state\": {\"branch\": \"retention/g2\", \"dirty\": false, \"modified_count\": 0, \"lines_added\": 0, \"lines_removed\": 0, \"edits_since_commit\": 48390, \"urgency\": \"clean\"}}",
+        "sek": 2.2,
+        "per_runde": [
+          {
+            "in": 579,
+            "out": 73,
+            "hit": 384,
+            "miss": 195
+          },
+          {
+            "in": 708,
+            "out": 2,
+            "hit": 512,
+            "miss": 196
+          }
+        ],
+        "svar": "17",
+        "deadline_ramt": false,
+        "fejl": null,
+        "forurenede_svar": 1,
+        "trace": [
+          {
+            "runde": 1,
+            "tool": "read_file",
+            "raa": "{\"text\": \"tal: 17\\n\", \"path\": \"/tmp/ptc_bench_g5/data/one.txt\", \"size\": 8, \"status\": \"ok\", \"total_lines\": 2, \"_repo_state\": {\"branch\": \"retention/g2\", \"dirty\": false, \"modified_count\": 0, \"lines_added\": 0, \"lines_removed\": 0, \"edits_since_commit\": 48390, \"urgency\": \"clean\"}}",
+            "kontekst": "{\"text\": \"tal: 17\\n\", \"path\": \"/tmp/ptc_bench_g5/data/one.txt\", \"size\": 8, \"status\": \"ok\", \"total_lines\": 2}"
+          }
+        ],
+        "opgave": "1-simpelt-opslag",
+        "arm": "A",
+        "koersel": 1,
+        "forventet": "17",
+        "korrekt": true,
+        "pris_usd": 7.825e-05
+      },
+      "1-simpelt-opslag|A|2": {
+        "runder": 2,
+        "vaerktoejskald": 1,
+        "in": 1306,
+        "out": 94,
+        "hit": 896,
+        "miss": 410,
+        "sidste_tool": "{\"text\": \"tal: 17\\n\", \"path\": \"/tmp/ptc_bench_g5/data/one.txt\", \"size\": 8, \"status\": \"ok\", \"total_lines\": 2, \"_repo_state\": {\"branch\": \"retention/g2\", \"dirty\": false, \"modified_count\": 0, \"lines_added\": 0, \"lines_removed\": 0, \"edits_since_commit\": 48391, \"urgency\": \"clean\"}}",
+        "sek": 1.8,
+        "per_runde": [
+          {
+            "in": 579,
+            "out": 92,
+            "hit": 384,
+            "miss": 195
+          },
+          {
+            "in": 727,
+            "out": 2,
+            "hit": 512,
+            "miss": 215
+          }
+        ],
+        "svar": "17",
+        "deadline_ramt": false,
+        "fejl": null,
+        "forurenede_svar": 1,
+        "trace": [
+          {
+            "runde": 1,
+            "tool": "read_file",
+            "raa": "{\"text\": \"tal: 17\\n\", \"path\": \"/tmp/ptc_bench_g5/data/one.txt\", \"size\": 8, \"status\": \"ok\", \"total_lines\": 2, \"_repo_state\": {\"branch\": \"retention/g2\", \"dirty\": false, \"modified_count\": 0, \"lines_added\": 0, \"lines_removed\": 0, \"edits_since_commit\": 48391, \"urgency\": \"clean\"}}",
+            "kontekst": "{\"text\": \"tal: 17\\n\", \"path\": \"/tmp/ptc_bench_g5/data/one.txt\", \"size\": 8, \"status\": \"ok\", \"total_lines\": 2}"
+          }
+        ],
+        "opgave": "1-simpelt-opslag",
+        "arm": "A",
+        "koersel": 2,
+        "forventet": "17",
+        "korrekt": true,
+        "pris_usd": 8.623e-05
+      },
+      "1-simpelt-opslag|B|1": {
+        "runder": 2,
+        "vaerktoejskald": 1,
+        "in": 4313,
+        "out": 128,
+        "hit": 2048,
+        "miss": 2265,
+        "sidste_tool": "{\"status\": \"ok\", \"exit_code\": 0, \"duration_ms\": 144, \"inspected\": [{\"text\": \"tal: 17\\n\", \"path\": \"/tmp/ptc_bench_g5/data/one.txt\", \"size\": 8, \"status\": \"ok\", \"total_lines\": 2, \"_repo_state\": {\"branch\": \"retention/g2\", \"dirty\": false, \"modified_count\": 0, \"lines_added\": 0, \"lines_removed\": 0, \"edits_since_commit\": 48391, \"urgency\": \"clean\"}}], \"inspected_count\": 1, \"inspected_omitted\": 0, \"stdout_bytes\": 0, \"truncated\": false}",
+        "sek": 1.6,
+        "per_runde": [
+          {
+            "in": 2005,
+            "out": 126,
+            "hit": 0,
+            "miss": 2005
+          },
+          {
+            "in": 2308,
+            "out": 2,
+            "hit": 2048,
+            "miss": 260
+          }
+        ],
+        "svar": "17",
+        "deadline_ramt": false,
+        "fejl": null,
+        "forurenede_svar": 0,
+        "trace": [
+          {
+            "runde": 1,
+            "tool": "run_code",
+            "raa": "{\"status\": \"ok\", \"exit_code\": 0, \"duration_ms\": 144, \"inspected\": [{\"text\": \"tal: 17\\n\", \"path\": \"/tmp/ptc_bench_g5/data/one.txt\", \"size\": 8, \"status\": \"ok\", \"total_lines\": 2, \"_repo_state\": {\"branch\": \"retention/g2\", \"dirty\": false, \"modified_count\": 0, \"lines_added\": 0, \"lines_removed\": 0, \"edits_since_commit\": 48391, \"urgency\": \"clean\"}}], \"inspected_count\": 1, \"inspected_omitted\": 0, \"stdout_bytes\": 0, \"truncated\": false}",
+            "kontekst": "{\"status\": \"ok\", \"exit_code\": 0, \"duration_ms\": 144, \"inspected\": [{\"text\": \"tal: 17\\n\", \"path\": \"/tmp/ptc_bench_g5/data/one.txt\", \"size\": 8, \"status\": \"ok\", \"total_lines\": 2, \"_repo_state\": {\"branch\": \"retention/g2\", \"dirty\": false, \"modified_count\": 0, \"lines_added\": 0, \"lines_removed\": 0, \"edits_since_commit\": 48391, \"urgency\": \"clean\"}}], \"inspected_count\": 1, \"inspected_omitted\": 0, \"stdout_bytes\": 0, \"truncated\": false}"
+          }
+        ],
+        "opgave": "1-simpelt-opslag",
+        "arm": "B",
+        "koersel": 1,
+        "forventet": "17",
+        "korrekt": true,
+        "pris_usd": 0.00035867
+      },
+      "1-simpelt-opslag|B|2": {
+        "runder": 2,
+        "vaerktoejskald": 1,
+        "in": 4312,
+        "out": 127,
+        "hit": 3840,
+        "miss": 472,
+        "sidste_tool": "{\"status\": \"ok\", \"exit_code\": 0, \"duration_ms\": 136, \"inspected\": [{\"text\": \"tal: 17\\n\", \"path\": \"/tmp/ptc_bench_g5/data/one.txt\", \"size\": 8, \"status\": \"ok\", \"total_lines\": 2, \"_repo_state\": {\"branch\": \"retention/g2\", \"dirty\": false, \"modified_count\": 0, \"lines_added\": 0, \"lines_removed\": 0, \"edits_since_commit\": 48391, \"urgency\": \"clean\"}}], \"inspected_count\": 1, \"inspected_omitted\": 0, \"stdout_bytes\": 0, \"truncated\": false}",
+        "sek": 2.6,
+        "per_runde": [
+          {
+            "in": 2005,
+            "out": 125,
+            "hit": 1792,
+            "miss": 213
+          },
+          {
+            "in": 2307,
+            "out": 2,
+            "hit": 2048,
+            "miss": 259
+          }
+        ],
+        "svar": "17",
+        "deadline_ramt": false,
+        "fejl": null,
+        "forurenede_svar": 0,
+        "trace": [
+          {
+            "runde": 1,
+            "tool": "run_code",
+            "raa": "{\"status\": \"ok\", \"exit_code\": 0, \"duration_ms\": 136, \"inspected\": [{\"text\": \"tal: 17\\n\", \"path\": \"/tmp/ptc_bench_g5/data/one.txt\", \"size\": 8, \"status\": \"ok\", \"total_lines\": 2, \"_repo_state\": {\"branch\": \"retention/g2\", \"dirty\": false, \"modified_count\": 0, \"lines_added\": 0, \"lines_removed\": 0, \"edits_since_commit\": 48391, \"urgency\": \"clean\"}}], \"inspected_count\": 1, \"inspected_omitted\": 0, \"stdout_bytes\": 0, \"truncated\": false}",
+            "kontekst": "{\"status\": \"ok\", \"exit_code\": 0, \"duration_ms\": 136, \"inspected\": [{\"text\": \"tal: 17\\n\", \"path\": \"/tmp/ptc_bench_g5/data/one.txt\", \"size\": 8, \"status\": \"ok\", \"total_lines\": 2, \"_repo_state\": {\"branch\": \"retention/g2\", \"dirty\": false, \"modified_count\": 0, \"lines_added\": 0, \"lines_removed\": 0, \"edits_since_commit\": 48391, \"urgency\": \"clean\"}}], \"inspected_count\": 1, \"inspected_omitted\": 0, \"stdout_bytes\": 0, \"truncated\": false}"
+          }
+        ],
+        "opgave": "1-simpelt-opslag",
+        "arm": "B",
+        "koersel": 2,
+        "forventet": "17",
+        "korrekt": true,
+        "pris_usd": 0.00011239
+      },
+      "2-uafhaengige-kald|A|1": {
+        "runder": 2,
+        "vaerktoejskald": 3,
+        "in": 1540,
+        "out": 176,
+        "hit": 1152,
+        "miss": 388,
+        "sidste_tool": "{\"text\": \"tal: 40\\n\", \"path\": \"/tmp/ptc_bench_g5/data/three.txt\", \"size\": 8, \"status\": \"ok\", \"total_lines\": 2, \"_repo_state\": {\"branch\": \"retention/g2\", \"dirty\": false, \"modified_count\": 0, \"lines_added\": 0, \"lines_removed\": 0, \"edits_since_commit\": 48391, \"urgency\": \"clean\"}}",
+        "sek": 2.5,
+        "per_runde": [
+          {
+            "in": 603,
+            "out": 174,
+            "hit": 384,
+            "miss": 219
+          },
+          {
+            "in": 937,
+            "out": 2,
+            "hit": 768,
+            "miss": 169
+          }
+        ],
+        "svar": "82",
+        "deadline_ramt": false,
+        "fejl": null,
+        "forurenede_svar": 3,
+        "trace": [
+          {
+            "runde": 1,
+            "tool": "read_file",
+            "raa": "{\"text\": \"tal: 17\\n\", \"path\": \"/tmp/ptc_bench_g5/data/one.txt\", \"size\": 8, \"status\": \"ok\", \"total_lines\": 2, \"_repo_state\": {\"branch\": \"retention/g2\", \"dirty\": false, \"modified_count\": 0, \"lines_added\": 0, \"lines_removed\": 0, \"edits_since_commit\": 48391, \"urgency\": \"clean\"}}",
+            "kontekst": "{\"text\": \"tal: 17\\n\", \"path\": \"/tmp/ptc_bench_g5/data/one.txt\", \"size\": 8, \"status\": \"ok\", \"total_lines\": 2}"
+          },
+          {
+            "runde": 1,
+            "tool": "read_file",
+            "raa": "{\"text\": \"tal: 25\\n\", \"path\": \"/tmp/ptc_bench_g5/data/two.txt\", \"size\": 8, \"status\": \"ok\", \"total_lines\": 2, \"_repo_state\": {\"branch\": \"retention/g2\", \"dirty\": false, \"modified_count\": 0, \"lines_added\": 0, \"lines_removed\": 0, \"edits_since_commit\": 48391, \"urgency\": \"clean\"}}",
+            "kontekst": "{\"text\": \"tal: 25\\n\", \"path\": \"/tmp/ptc_bench_g5/data/two.txt\", \"size\": 8, \"status\": \"ok\", \"total_lines\": 2}"
+          },
+          {
+            "runde": 1,
+            "tool": "read_file",
+            "raa": "{\"text\": \"tal: 40\\n\", \"path\": \"/tmp/ptc_bench_g5/data/three.txt\", \"size\": 8, \"status\": \"ok\", \"total_lines\": 2, \"_repo_state\": {\"branch\": \"retention/g2\", \"dirty\": false, \"modified_count\": 0, \"lines_added\": 0, \"lines_removed\": 0, \"edits_since_commit\": 48391, \"urgency\": \"clean\"}}",
+            "kontekst": "{\"text\": \"tal: 40\\n\", \"path\": \"/tmp/ptc_bench_g5/data/three.txt\", \"size\": 8, \"status\": \"ok\", \"total_lines\": 2}"
+          }
+        ],
+        "opgave": "2-uafhaengige-kald",
+        "arm": "A",
+        "koersel": 1,
+        "forventet": "82",
+        "korrekt": true,
+        "pris_usd": 0.00010683
+      },
+      "2-uafhaengige-kald|A|2": {
+        "runder": 2,
+        "vaerktoejskald": 3,
+        "in": 1520,
+        "out": 156,
+        "hit": 1024,
+        "miss": 496,
+        "sidste_tool": "{\"text\": \"tal: 40\\n\", \"path\": \"/tmp/ptc_bench_g5/data/three.txt\", \"size\": 8, \"status\": \"ok\", \"total_lines\": 2, \"_repo_state\": {\"branch\": \"retention/g2\", \"dirty\": false, \"modified_count\": 0, \"lines_added\": 0, \"lines_removed\": 0, \"edits_since_commit\": 48391, \"urgency\": \"clean\"}}",
+        "sek": 2.3,
+        "per_runde": [
+          {
+            "in": 603,
+            "out": 154,
+            "hit": 384,
+            "miss": 219
+          },
+          {
+            "in": 917,
+            "out": 2,
+            "hit": 640,
+            "miss": 277
+          }
+        ],
+        "svar": "82",
+        "deadline_ramt": false,
+        "fejl": null,
+        "forurenede_svar": 3,
+        "trace": [
+          {
+            "runde": 1,
+            "tool": "read_file",
+            "raa": "{\"text\": \"tal: 17\\n\", \"path\": \"/tmp/ptc_bench_g5/data/one.txt\", \"size\": 8, \"status\": \"ok\", \"total_lines\": 2, \"_repo_state\": {\"branch\": \"retention/g2\", \"dirty\": false, \"modified_count\": 0, \"lines_added\": 0, \"lines_removed\": 0, \"edits_since_commit\": 48391, \"urgency\": \"clean\"}}",
+            "kontekst": "{\"text\": \"tal: 17\\n\", \"path\": \"/tmp/ptc_bench_g5/data/one.txt\", \"size\": 8, \"status\": \"ok\", \"total_lines\": 2}"
+          },
+          {
+            "runde": 1,
+            "tool": "read_file",
+            "raa": "{\"text\": \"tal: 25\\n\", \"path\": \"/tmp/ptc_bench_g5/data/two.txt\", \"size\": 8, \"status\": \"ok\", \"total_lines\": 2, \"_repo_state\": {\"branch\": \"retention/g2\", \"dirty\": false, \"modified_count\": 0, \"lines_added\": 0, \"lines_removed\": 0, \"edits_since_commit\": 48391, \"urgency\": \"clean\"}}",
+            "kontekst": "{\"text\": \"tal: 25\\n\", \"path\": \"/tmp/ptc_bench_g5/data/two.txt\", \"size\": 8, \"status\": \"ok\", \"total_lines\": 2}"
+          },
+          {
+            "runde": 1,
+            "tool": "read_file",
+            "raa": "{\"text\": \"tal: 40\\n\", \"path\": \"/tmp/ptc_bench_g5/data/three.txt\", \"size\": 8, \"status\": \"ok\", \"total_lines\": 2, \"_repo_state\": {\"branch\": \"retention/g2\", \"dirty\": false, \"modified_count\": 0, \"lines_added\": 0, \"lines_removed\": 0, \"edits_since_commit\": 48391, \"urgency\": \"clean\"}}",
+            "kontekst": "{\"text\": \"tal: 40\\n\", \"path\": \"/tmp/ptc_bench_g5/data/three.txt\", \"size\": 8, \"status\": \"ok\", \"total_lines\": 2}"
+          }
+        ],
+        "opgave": "2-uafhaengige-kald",
+        "arm": "A",
+        "koersel": 2,
+        "forventet": "82",
+        "korrekt": true,
+        "pris_usd": 0.00011599
+      },
+      "2-uafhaengige-kald|B|1": {
+        "runder": 2,
+        "vaerktoejskald": 1,
+        "in": 4377,
+        "out": 233,
+        "hit": 3968,
+        "miss": 409,
+        "sidste_tool": "{\"status\": \"ok\", \"exit_code\": 0, \"duration_ms\": 210, \"inspected\": [{\"nums\": [17, 25, 40], \"sum\": 82}], \"inspected_count\": 1, \"inspected_omitted\": 0, \"stdout_bytes\": 0, \"truncated\": false}",
+        "sek": 2.7,
+        "per_runde": [
+          {
+            "in": 2029,
+            "out": 231,
+            "hit": 1792,
+            "miss": 237
+          },
+          {
+            "in": 2348,
+            "out": 2,
+            "hit": 2176,
+            "miss": 172
+          }
+        ],
+        "svar": "82",
+        "deadline_ramt": false,
+        "fejl": null,
+        "forurenede_svar": 0,
+        "trace": [
+          {
+            "runde": 1,
+            "tool": "run_code",
+            "raa": "{\"status\": \"ok\", \"exit_code\": 0, \"duration_ms\": 210, \"inspected\": [{\"nums\": [17, 25, 40], \"sum\": 82}], \"inspected_count\": 1, \"inspected_omitted\": 0, \"stdout_bytes\": 0, \"truncated\": false}",
+            "kontekst": "{\"status\": \"ok\", \"exit_code\": 0, \"duration_ms\": 210, \"inspected\": [{\"nums\": [17, 25, 40], \"sum\": 82}], \"inspected_count\": 1, \"inspected_omitted\": 0, \"stdout_bytes\": 0, \"truncated\": false}"
+          }
+        ],
+        "opgave": "2-uafhaengige-kald",
+        "arm": "B",
+        "koersel": 1,
+        "forventet": "82",
+        "korrekt": true,
+        "pris_usd": 0.00013361
+      },
+      "2-uafhaengige-kald|B|2": {
+        "runder": 2,
+        "vaerktoejskald": 1,
+        "in": 4311,
+        "out": 176,
+        "hit": 3840,
+        "miss": 471,
+        "sidste_tool": "{\"status\": \"ok\", \"exit_code\": 0, \"duration_ms\": 212, \"inspected\": [[\"tal: 17\\n\", \"tal: 25\\n\", \"tal: 40\\n\"]], \"inspected_count\": 1, \"inspected_omitted\": 0, \"stdout_bytes\": 0, \"truncated\": false}",
+        "sek": 2.6,
+        "per_runde": [
+          {
+            "in": 2029,
+            "out": 162,
+            "hit": 1792,
+            "miss": 237
+          },
+          {
+            "in": 2282,
+            "out": 14,
+            "hit": 2048,
+            "miss": 234
+          }
+        ],
+        "svar": "82",
+        "deadline_ramt": false,
+        "fejl": null,
+        "forurenede_svar": 0,
+        "trace": [
+          {
+            "runde": 1,
+            "tool": "run_code",
+            "raa": "{\"status\": \"ok\", \"exit_code\": 0, \"duration_ms\": 212, \"inspected\": [[\"tal: 17\\n\", \"tal: 25\\n\", \"tal: 40\\n\"]], \"inspected_count\": 1, \"inspected_omitted\": 0, \"stdout_bytes\": 0, \"truncated\": false}",
+            "kontekst": "{\"status\": \"ok\", \"exit_code\": 0, \"duration_ms\": 212, \"inspected\": [[\"tal: 17\\n\", \"tal: 25\\n\", \"tal: 40\\n\"]], \"inspected_count\": 1, \"inspected_omitted\": 0, \"stdout_bytes\": 0, \"truncated\": false}"
+          }
+        ],
+        "opgave": "2-uafhaengige-kald",
+        "arm": "B",
+        "koersel": 2,
+        "forventet": "82",
+        "korrekt": true,
+        "pris_usd": 0.00012597
+      },
+      "3-afhaengige-kald|A|1": {
+        "runder": 3,
+        "vaerktoejskald": 2,
+        "in": 2113,
+        "out": 99,
+        "hit": 1536,
+        "miss": 577,
+        "sidste_tool": "{\"text\": \"tal: 25\\n\", \"path\": \"/tmp/ptc_bench_g5/data/two.txt\", \"size\": 8, \"status\": \"ok\", \"total_lines\": 2, \"_repo_state\": {\"branch\": \"retention/g2\", \"dirty\": false, \"modified_count\": 0, \"lines_added\": 0, \"lines_removed\": 0, \"edits_since_commit\": 48392, \"urgency\": \"clean\"}}",
+        "sek": 3.7,
+        "per_runde": [
+          {
+            "in": 596,
+            "out": 48,
+            "hit": 384,
+            "miss": 212
+          },
+          {
+            "in": 706,
+            "out": 49,
+            "hit": 512,
+            "miss": 194
+          },
+          {
+            "in": 811,
+            "out": 2,
+            "hit": 640,
+            "miss": 171
+          }
+        ],
+        "svar": "25",
+        "deadline_ramt": false,
+        "fejl": null,
+        "forurenede_svar": 2,
+        "trace": [
+          {
+            "runde": 1,
+            "tool": "read_file",
+            "raa": "{\"text\": \"/tmp/ptc_bench_g5/data/two.txt\\n\", \"path\": \"/tmp/ptc_bench_g5/data/index.txt\", \"size\": 31, \"status\": \"ok\", \"total_lines\": 2, \"_repo_state\": {\"branch\": \"retention/g2\", \"dirty\": false, \"modified_count\": 0, \"lines_added\": 0, \"lines_removed\": 0, \"edits_since_commit\": 48392, \"urgency\": \"clean\"}}",
+            "kontekst": "{\"text\": \"/tmp/ptc_bench_g5/data/two.txt\\n\", \"path\": \"/tmp/ptc_bench_g5/data/index.txt\", \"size\": 31, \"status\": \"ok\", \"total_lines\": 2}"
+          },
+          {
+            "runde": 2,
+            "tool": "read_file",
+            "raa": "{\"text\": \"tal: 25\\n\", \"path\": \"/tmp/ptc_bench_g5/data/two.txt\", \"size\": 8, \"status\": \"ok\", \"total_lines\": 2, \"_repo_state\": {\"branch\": \"retention/g2\", \"dirty\": false, \"modified_count\": 0, \"lines_added\": 0, \"lines_removed\": 0, \"edits_since_commit\": 48392, \"urgency\": \"clean\"}}",
+            "kontekst": "{\"text\": \"tal: 25\\n\", \"path\": \"/tmp/ptc_bench_g5/data/two.txt\", \"size\": 8, \"status\": \"ok\", \"total_lines\": 2}"
+          }
+        ],
+        "opgave": "3-afhaengige-kald",
+        "arm": "A",
+        "koersel": 1,
+        "forventet": "25",
+        "korrekt": true,
+        "pris_usd": 0.0001128
+      },
+      "3-afhaengige-kald|A|2": {
+        "runder": 3,
+        "vaerktoejskald": 2,
+        "in": 2221,
+        "out": 168,
+        "hit": 1536,
+        "miss": 685,
+        "sidste_tool": "{\"text\": \"tal: 25\\n\", \"path\": \"/tmp/ptc_bench_g5/data/two.txt\", \"size\": 8, \"status\": \"ok\", \"total_lines\": 2, \"_repo_state\": {\"branch\": \"retention/g2\", \"dirty\": false, \"modified_count\": 0, \"lines_added\": 0, \"lines_removed\": 0, \"edits_since_commit\": 48392, \"urgency\": \"clean\"}}",
+        "sek": 3.2,
+        "per_runde": [
+          {
+            "in": 596,
+            "out": 87,
+            "hit": 384,
+            "miss": 212
+          },
+          {
+            "in": 745,
+            "out": 79,
+            "hit": 512,
+            "miss": 233
+          },
+          {
+            "in": 880,
+            "out": 2,
+            "hit": 640,
+            "miss": 240
+          }
+        ],
+        "svar": "25",
+        "deadline_ramt": false,
+        "fejl": null,
+        "forurenede_svar": 2,
+        "trace": [
+          {
+            "runde": 1,
+            "tool": "read_file",
+            "raa": "{\"text\": \"/tmp/ptc_bench_g5/data/two.txt\\n\", \"path\": \"/tmp/ptc_bench_g5/data/index.txt\", \"size\": 31, \"status\": \"ok\", \"total_lines\": 2, \"_repo_state\": {\"branch\": \"retention/g2\", \"dirty\": false, \"modified_count\": 0, \"lines_added\": 0, \"lines_removed\": 0, \"edits_since_commit\": 48392, \"urgency\": \"clean\"}}",
+            "kontekst": "{\"text\": \"/tmp/ptc_bench_g5/data/two.txt\\n\", \"path\": \"/tmp/ptc_bench_g5/data/index.txt\", \"size\": 31, \"status\": \"ok\", \"total_lines\": 2}"
+          },
+          {
+            "runde": 2,
+            "tool": "read_file",
+            "raa": "{\"text\": \"tal: 25\\n\", \"path\": \"/tmp/ptc_bench_g5/data/two.txt\", \"size\": 8, \"status\": \"ok\", \"total_lines\": 2, \"_repo_state\": {\"branch\": \"retention/g2\", \"dirty\": false, \"modified_count\": 0, \"lines_added\": 0, \"lines_removed\": 0, \"edits_since_commit\": 48392, \"urgency\": \"clean\"}}",
+            "kontekst": "{\"text\": \"tal: 25\\n\", \"path\": \"/tmp/ptc_bench_g5/data/two.txt\", \"size\": 8, \"status\": \"ok\", \"total_lines\": 2}"
+          }
+        ],
+        "opgave": "3-afhaengige-kald",
+        "arm": "A",
+        "koersel": 2,
+        "forventet": "25",
+        "korrekt": true,
+        "pris_usd": 0.00014724
+      },
+      "3-afhaengige-kald|B|1": {
+        "runder": 3,
+        "vaerktoejskald": 2,
+        "in": 6773,
+        "out": 178,
+        "hit": 6144,
+        "miss": 629,
+        "sidste_tool": "{\"status\": \"ok\", \"exit_code\": 0, \"duration_ms\": 137, \"inspected\": [\"tal: 25\\n\"], \"inspected_count\": 1, \"inspected_omitted\": 0, \"stdout_bytes\": 0, \"truncated\": false}",
+        "sek": 3.6,
+        "per_runde": [
+          {
+            "in": 2022,
+            "out": 90,
+            "hit": 1792,
+            "miss": 230
+          },
+          {
+            "in": 2295,
+            "out": 86,
+            "hit": 2048,
+            "miss": 247
+          },
+          {
+            "in": 2456,
+            "out": 2,
+            "hit": 2304,
+            "miss": 152
+          }
+        ],
+        "svar": "25",
+        "deadline_ramt": false,
+        "fejl": null,
+        "forurenede_svar": 0,
+        "trace": [
+          {
+            "runde": 1,
+            "tool": "run_code",
+            "raa": "{\"status\": \"ok\", \"exit_code\": 0, \"duration_ms\": 155, \"inspected\": [{\"text\": \"/tmp/ptc_bench_g5/data/two.txt\\n\", \"path\": \"/tmp/ptc_bench_g5/data/index.txt\", \"size\": 31, \"status\": \"ok\", \"total_lines\": 2, \"_repo_state\": {\"branch\": \"retention/g2\", \"dirty\": false, \"modified_count\": 0, \"lines_added\": 0, \"lines_removed\": 0, \"edits_since_commit\": 48392, \"urgency\": \"clean\"}}], \"inspected_count\": 1, \"inspected_omitted\": 0, \"stdout_bytes\": 0, \"truncated\": false}",
+            "kontekst": "{\"status\": \"ok\", \"exit_code\": 0, \"duration_ms\": 155, \"inspected\": [{\"text\": \"/tmp/ptc_bench_g5/data/two.txt\\n\", \"path\": \"/tmp/ptc_bench_g5/data/index.txt\", \"size\": 31, \"status\": \"ok\", \"total_lines\": 2, \"_repo_state\": {\"branch\": \"retention/g2\", \"dirty\": false, \"modified_count\": 0, \"lines_added\": 0, \"lines_removed\": 0, \"edits_since_commit\": 48392, \"urgency\": \"clean\"}}], \"inspected_count\": 1, \"inspected_omitted\": 0, \"stdout_bytes\": 0, \"truncated\": false}"
+          },
+          {
+            "runde": 2,
+            "tool": "run_code",
+            "raa": "{\"status\": \"ok\", \"exit_code\": 0, \"duration_ms\": 137, \"inspected\": [\"tal: 25\\n\"], \"inspected_count\": 1, \"inspected_omitted\": 0, \"stdout_bytes\": 0, \"truncated\": false}",
+            "kontekst": "{\"status\": \"ok\", \"exit_code\": 0, \"duration_ms\": 137, \"inspected\": [\"tal: 25\\n\"], \"inspected_count\": 1, \"inspected_omitted\": 0, \"stdout_bytes\": 0, \"truncated\": false}"
+          }
+        ],
+        "opgave": "3-afhaengige-kald",
+        "arm": "B",
+        "koersel": 1,
+        "forventet": "25",
+        "korrekt": true,
+        "pris_usd": 0.0001551
+      },
+      "3-afhaengige-kald|B|2": {
+        "runder": 4,
+        "vaerktoejskald": 3,
+        "in": 9904,
+        "out": 322,
+        "hit": 8960,
+        "miss": 944,
+        "sidste_tool": "{\"status\": \"ok\", \"exit_code\": 0, \"duration_ms\": 146, \"inspected\": [\"tal: 25\\n\"], \"inspected_count\": 1, \"inspected_omitted\": 0, \"stdout_bytes\": 0, \"truncated\": false}",
+        "sek": 5.6,
+        "per_runde": [
+          {
+            "in": 2022,
+            "out": 131,
+            "hit": 1792,
+            "miss": 230
+          },
+          {
+            "in": 2383,
+            "out": 103,
+            "hit": 2048,
+            "miss": 335
+          },
+          {
+            "in": 2669,
+            "out": 86,
+            "hit": 2432,
+            "miss": 237
+          },
+          {
+            "in": 2830,
+            "out": 2,
+            "hit": 2688,
+            "miss": 142
+          }
+        ],
+        "svar": "25",
+        "deadline_ramt": false,
+        "fejl": null,
+        "forurenede_svar": 0,
+        "trace": [
+          {
+            "runde": 1,
+            "tool": "run_code",
+            "raa": "{\"status\": \"error\", \"exit_code\": 1, \"duration_ms\": 216, \"inspected\": [], \"inspected_count\": 0, \"inspected_omitted\": 0, \"stdout_bytes\": 0, \"truncated\": false, \"error\": \"file:///sandbox/prelude.mjs:38\\n    else slot.reject(new Error(typeof frame.error === \\\"string\\\" ? frame.error : \\\"kaldet blev afvist\\\"));\\n                     ^\\n\\nError: File not found: [object Object]\\n    at __drain (file:///sandbox/prelude.mjs:38:22)\\n    at Timeout.__pump [as _onTimeout] (file:///sandbox/prelude.mjs:67:5)\\n    at listOnTimeout (node:internal/timers:585:17)\\n    at process.processTimers (node:internal/timers:521:7)\\n\\nNode.js v22.23.5\\n\"}",
+            "kontekst": "{\"status\": \"error\", \"exit_code\": 1, \"duration_ms\": 216, \"inspected\": [], \"inspected_count\": 0, \"inspected_omitted\": 0, \"stdout_bytes\": 0, \"truncated\": false, \"error\": \"file:///sandbox/prelude.mjs:38\\n    else slot.reject(new Error(typeof frame.error === \\\"string\\\" ? frame.error : \\\"kaldet blev afvist\\\"));\\n                     ^\\n\\nError: File not found: [object Object]\\n    at __drain (file:///sandbox/prelude.mjs:38:22)\\n    at Timeout.__pump [as _onTimeout] (file:///sandbox/prelude.mjs:67:5)\\n    at listOnTimeout (node:internal/timers:585:17)\\n    at process.processTimers (node:internal/timers:521:7)\\n\\nNode.js v22.23.5\\n\"}"
+          },
+          {
+            "runde": 2,
+            "tool": "run_code",
+            "raa": "{\"status\": \"ok\", \"exit_code\": 0, \"duration_ms\": 153, \"inspected\": [{\"text\": \"/tmp/ptc_bench_g5/data/two.txt\\n\", \"path\": \"/tmp/ptc_bench_g5/data/index.txt\", \"size\": 31, \"status\": \"ok\", \"total_lines\": 2, \"_repo_state\": {\"branch\": \"retention/g2\", \"dirty\": false, \"modified_count\": 0, \"lines_added\": 0, \"lines_removed\": 0, \"edits_since_commit\": 48393, \"urgency\": \"clean\"}}], \"inspected_count\": 1, \"inspected_omitted\": 0, \"stdout_bytes\": 0, \"truncated\": false}",
+            "kontekst": "{\"status\": \"ok\", \"exit_code\": 0, \"duration_ms\": 153, \"inspected\": [{\"text\": \"/tmp/ptc_bench_g5/data/two.txt\\n\", \"path\": \"/tmp/ptc_bench_g5/data/index.txt\", \"size\": 31, \"status\": \"ok\", \"total_lines\": 2, \"_repo_state\": {\"branch\": \"retention/g2\", \"dirty\": false, \"modified_count\": 0, \"lines_added\": 0, \"lines_removed\": 0, \"edits_since_commit\": 48393, \"urgency\": \"clean\"}}], \"inspected_count\": 1, \"inspected_omitted\": 0, \"stdout_bytes\": 0, \"truncated\": false}"
+          },
+          {
+            "runde": 3,
+            "tool": "run_code",
+            "raa": "{\"status\": \"ok\", \"exit_code\": 0, \"duration_ms\": 146, \"inspected\": [\"tal: 25\\n\"], \"inspected_count\": 1, \"inspected_omitted\": 0, \"stdout_bytes\": 0, \"truncated\": false}",
+            "kontekst": "{\"status\": \"ok\", \"exit_code\": 0, \"duration_ms\": 146, \"inspected\": [\"tal: 25\\n\"], \"inspected_count\": 1, \"inspected_omitted\": 0, \"stdout_bytes\": 0, \"truncated\": false}"
+          }
+        ],
+        "opgave": "3-afhaengige-kald",
+        "arm": "B",
+        "koersel": 2,
+        "forventet": "25",
+        "korrekt": true,
+        "pris_usd": 0.00024741
+      },
+      "4-filtrering|A|1": {
+        "runder": 3,
+        "vaerktoejskald": 3,
+        "in": 6740,
+        "out": 807,
+        "hit": 4096,
+        "miss": 2644,
+        "sidste_tool": "{\"text\": \"ERROR noget gik galt\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nERROR noget gik galt\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nERROR noget gik galt\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\", \"path\": \"/tmp/ptc_bench_g5/data/big.txt\", \"size\": 521, \"status\": \"ok\", \"total_lines\": 501, \"start_line\": 1, \"end_line\": 30, \"_repo_state\": {\"branch\": \"retention/g2\", \"dirty\": false, \"modified_count\": 0, \"lines_added\": 0, \"lines_removed\": 0, \"edits_since_commit\": 48393, \"urgency\": \"clean\"}}",
+        "sek": 6.2,
+        "per_runde": [
+          {
+            "in": 584,
+            "out": 94,
+            "hit": 384,
+            "miss": 200
+          },
+          {
+            "in": 2708,
+            "out": 455,
+            "hit": 640,
+            "miss": 2068
+          },
+          {
+            "in": 3448,
+            "out": 258,
+            "hit": 3072,
+            "miss": 376
+          }
+        ],
+        "svar": "39",
+        "deadline_ramt": false,
+        "fejl": null,
+        "forurenede_svar": 2,
+        "trace": [
+          {
+            "runde": 1,
+            "tool": "read_file",
+            "raa": "{\"text\": \"ERROR noget gik galt\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nERROR noget gik galt\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nERROR noget gik galt\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nERROR noget gik galt\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nERROR noget gik galt\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nERROR noget gik galt\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nERROR noget gik galt\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nERROR noget gik galt\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nERROR noget gik galt\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nERROR noget gik galt\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nERROR noget gik galt\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nERROR noget gik galt\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nERROR noget gik galt\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nERROR noget gik galt\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nERROR noget gik galt\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nERROR noget gik galt\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nERROR noget gik galt\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nERROR noget gik galt\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nERROR noget gik galt\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nERROR noget gik galt\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nERROR noget gik galt\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nERROR noget gik galt\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nERROR noget gik galt\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nERROR noget gik galt\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nERROR noget gik galt\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nERROR noget gik galt\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nERROR noget gik galt\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nERROR noget gik galt\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nERROR noget gik galt\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nERROR noget gik galt\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nERROR noget gik galt\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nERROR noget gik galt\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nERROR noget gik galt\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nERROR noget gik galt\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nERROR noget gik galt\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nERROR noget gik galt\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nERROR noget gik galt\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\n\", \"path\": \"/tmp/ptc_bench_g5/data/big.txt\", \"size\": 8648, \"status\": \"ok\", \"total_lines\": 501, \"_repo_state\": {\"branch\": \"retention/g2\", \"dirty\": false, \"modified_count\": 0, \"lines_added\": 0, \"lines_removed\": 0, \"edits_since_commit\": 48393, \"urgency\": \"clean\"}}",
+            "kontekst": "{\"text\": \"ERROR noget gik galt\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nERROR noget gik galt\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nERROR noget gik galt\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nERROR noget gik galt\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nERROR noget gik galt\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nERROR noget gik galt\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nERROR noget gik galt\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nERROR noget gik galt\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nERROR noget gik galt\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nERROR noget gik galt\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nERROR noget gik galt\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nERROR noget gik galt\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nERROR noget gik galt\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nERROR noget gik galt\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nERROR noget gik galt\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nERROR noget gik galt\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nERROR noget gik galt\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nERROR noget gik galt\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nERROR noget gik galt\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nERROR noget gik galt\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nERROR noget gik galt\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nERROR noget gik galt\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nERROR noget gik galt\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nERROR noget gik galt\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nERROR noget gik galt\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nERROR noget gik galt\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nERROR noget gik galt\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nERROR noget gik galt\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nERROR noget gik galt\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nERROR noget gik galt\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nERROR noget gik galt\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nERROR noget gik galt\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nERROR noget gik galt\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nERROR noget gik galt\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nERROR noget gik galt\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nERROR noget gik galt\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nERROR noget gik galt\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\n\", \"path\": \"/tmp/ptc_bench_g5/data/big.txt\", \"size\": 8648, \"status\": \"ok\", \"total_lines\": 501}"
+          },
+          {
+            "runde": 2,
+            "tool": "read_file",
+            "raa": "{\"error\": \"start_line 900 is after end_line 501 (file has 501 lines)\", \"status\": \"error\"}",
+            "kontekst": "{\"error\": \"start_line 900 is after end_line 501 (file has 501 lines)\", \"status\": \"error\"}"
+          },
+          {
+            "runde": 2,
+            "tool": "read_file",
+            "raa": "{\"text\": \"ERROR noget gik galt\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nERROR noget gik galt\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nERROR noget gik galt\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\", \"path\": \"/tmp/ptc_bench_g5/data/big.txt\", \"size\": 521, \"status\": \"ok\", \"total_lines\": 501, \"start_line\": 1, \"end_line\": 30, \"_repo_state\": {\"branch\": \"retention/g2\", \"dirty\": false, \"modified_count\": 0, \"lines_added\": 0, \"lines_removed\": 0, \"edits_since_commit\": 48393, \"urgency\": \"clean\"}}",
+            "kontekst": "{\"text\": \"ERROR noget gik galt\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nERROR noget gik galt\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nERROR noget gik galt\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\", \"path\": \"/tmp/ptc_bench_g5/data/big.txt\", \"size\": 521, \"status\": \"ok\", \"total_lines\": 501, \"start_line\": 1, \"end_line\": 30}"
+          }
+        ],
+        "opgave": "4-filtrering",
+        "arm": "A",
+        "koersel": 1,
+        "forventet": "37",
+        "korrekt": false,
+        "pris_usd": 0.00060759
+      },
+      "4-filtrering|A|2": {
+        "runder": 6,
+        "vaerktoejskald": 8,
+        "in": 23336,
+        "out": 2697,
+        "hit": 19200,
+        "miss": 4136,
+        "sidste_tool": "{\"text\": \"INFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nERROR noget gik galt\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nERROR noget gik galt\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nERROR noget gik galt\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nERROR noget gik galt\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\", \"path\": \"/tmp/ptc_bench_g5/data/big.txt\", \"size\": 882, \"status\": \"ok\", \"total_lines\": 501, \"start_line\": 240, \"end_line\": 290, \"_repo_state\": {\"branch\": \"retention/g2\", \"dirty\": false, \"modified_count\": 0, \"lines_added\": 0, \"lines_removed\": 0, \"edits_since_commit\": 48394, \"urgency\": \"clean\"}}",
+        "sek": 16.4,
+        "per_runde": [
+          {
+            "in": 584,
+            "out": 103,
+            "hit": 384,
+            "miss": 200
+          },
+          {
+            "in": 2717,
+            "out": 838,
+            "hit": 640,
+            "miss": 2077
+          },
+          {
+            "in": 3706,
+            "out": 316,
+            "hit": 3456,
+            "miss": 250
+          },
+          {
+            "in": 4273,
+            "out": 369,
+            "hit": 3968,
+            "miss": 305
+          },
+          {
+            "in": 5210,
+            "out": 946,
+            "hit": 4608,
+            "miss": 602
+          },
+          {
+            "in": 6846,
+            "out": 125,
+            "hit": 6144,
+            "miss": 702
+          }
+        ],
+        "svar": "37",
+        "deadline_ramt": false,
+        "fejl": null,
+        "forurenede_svar": 6,
+        "trace": [
+          {
+            "runde": 1,
+            "tool": "read_file",
+            "raa": "{\"text\": \"ERROR noget gik galt\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nERROR noget gik galt\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nERROR noget gik galt\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nERROR noget gik galt\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nERROR noget gik galt\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nERROR noget gik galt\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nERROR noget gik galt\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nERROR noget gik galt\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nERROR noget gik galt\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nERROR noget gik galt\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nERROR noget gik galt\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nERROR noget gik galt\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nERROR noget gik galt\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nERROR noget gik galt\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nERROR noget gik galt\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nERROR noget gik galt\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nERROR noget gik galt\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nERROR noget gik galt\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nERROR noget gik galt\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nERROR noget gik galt\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nERROR noget gik galt\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nERROR noget gik galt\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nERROR noget gik galt\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nERROR noget gik galt\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nERROR noget gik galt\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nERROR noget gik galt\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nERROR noget gik galt\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nERROR noget gik galt\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nERROR noget gik galt\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nERROR noget gik galt\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nERROR noget gik galt\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nERROR noget gik galt\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nERROR noget gik galt\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nERROR noget gik galt\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nERROR noget gik galt\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nERROR noget gik galt\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nERROR noget gik galt\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\n\", \"path\": \"/tmp/ptc_bench_g5/data/big.txt\", \"size\": 8648, \"status\": \"ok\", \"total_lines\": 501, \"_repo_state\": {\"branch\": \"retention/g2\", \"dirty\": false, \"modified_count\": 0, \"lines_added\": 0, \"lines_removed\": 0, \"edits_since_commit\": 48393, \"urgency\": \"clean\"}}",
+            "kontekst": "{\"text\": \"ERROR noget gik galt\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nERROR noget gik galt\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nERROR noget gik galt\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nERROR noget gik galt\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nERROR noget gik galt\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nERROR noget gik galt\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nERROR noget gik galt\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nERROR noget gik galt\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nERROR noget gik galt\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nERROR noget gik galt\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nERROR noget gik galt\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nERROR noget gik galt\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nERROR noget gik galt\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nERROR noget gik galt\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nERROR noget gik galt\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nERROR noget gik galt\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nERROR noget gik galt\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nERROR noget gik galt\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nERROR noget gik galt\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nERROR noget gik galt\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nERROR noget gik galt\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nERROR noget gik galt\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nERROR noget gik galt\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nERROR noget gik galt\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nERROR noget gik galt\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nERROR noget gik galt\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nERROR noget gik galt\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nERROR noget gik galt\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nERROR noget gik galt\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nERROR noget gik galt\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nERROR noget gik galt\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nERROR noget gik galt\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nERROR noget gik galt\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nERROR noget gik galt\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nERROR noget gik galt\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nERROR noget gik galt\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nERROR noget gik galt\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\n\", \"path\": \"/tmp/ptc_bench_g5/data/big.txt\", \"size\": 8648, \"status\": \"ok\", \"total_lines\": 501}"
+          },
+          {
+            "runde": 2,
+            "tool": "read_file",
+            "raa": "{\"error\": \"start_line 700 is after end_line 501 (file has 501 lines)\", \"status\": \"error\"}",
+            "kontekst": "{\"error\": \"start_line 700 is after end_line 501 (file has 501 lines)\", \"status\": \"error\"}"
+          },
+          {
+            "runde": 2,
+            "tool": "read_file",
+            "raa": "{\"error\": \"start_line 1200 is after end_line 501 (file has 501 lines)\", \"status\": \"error\", \"somatic_gate\": {\"posture\": \"pressured\", \"levels\": {\"pressure\": 0.284, \"fatigue\": 0.0, \"startle\": 0.0, \"frustration\": 0.568, \"relief\": 0.0}, \"instruction\": \"Narrow scope and synthesize before adding more tools.\"}}",
+            "kontekst": "{\"error\": \"start_line 1200 is after end_line 501 (file has 501 lines)\", \"status\": \"error\", \"somatic_gate\": {\"posture\": \"pressured\", \"levels\": {\"pressure\": 0.284, \"fatigue\": 0.0, \"startle\": 0.0, \"frustration\": 0.568, \"relief\": 0.0}, \"instruction\": \"Narrow scope and synthesize before adding more tools.\"}}"
+          },
+          {
+            "runde": 3,
+            "tool": "read_file",
+            "raa": "{\"text\": \"INFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\n\", \"path\": \"/tmp/ptc_bench_g5/data/big.txt\", \"size\": 527, \"status\": \"ok\", \"total_lines\": 501, \"start_line\": 470, \"end_line\": 501, \"_repo_state\": {\"branch\": \"retention/g2\", \"dirty\": false, \"modified_count\": 0, \"lines_added\": 0, \"lines_removed\": 0, \"edits_since_commit\": 48394, \"urgency\": \"clean\"}}",
+            "kontekst": "{\"text\": \"INFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\n\", \"path\": \"/tmp/ptc_bench_g5/data/big.txt\", \"size\": 527, \"status\": \"ok\", \"total_lines\": 501, \"start_line\": 470, \"end_line\": 501}"
+          },
+          {
+            "runde": 4,
+            "tool": "read_file",
+            "raa": "{\"text\": \"INFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nERROR noget gik galt\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nERROR noget gik galt\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nERROR noget gik galt\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\", \"path\": \"/tmp/ptc_bench_g5/data/big.txt\", \"size\": 708, \"status\": \"ok\", \"total_lines\": 501, \"start_line\": 400, \"end_line\": 440, \"_repo_state\": {\"branch\": \"retention/g2\", \"dirty\": false, \"modified_count\": 0, \"lines_added\": 0, \"lines_removed\": 0, \"edits_since_commit\": 48394, \"urgency\": \"clean\"}}",
+            "kontekst": "{\"text\": \"INFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nERROR noget gik galt\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nERROR noget gik galt\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nERROR noget gik galt\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\", \"path\": \"/tmp/ptc_bench_g5/data/big.txt\", \"size\": 708, \"status\": \"ok\", \"total_lines\": 501, \"start_line\": 400, \"end_line\": 440}"
+          },
+          {
+            "runde": 4,
+            "tool": "read_file",
+            "raa": "{\"text\": \"INFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nERROR noget gik galt\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nERROR noget gik galt\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nERROR noget gik galt\\nINFO alt er fint\", \"path\": \"/tmp/ptc_bench_g5/data/big.txt\", \"size\": 538, \"status\": \"ok\", \"total_lines\": 501, \"start_line\": 440, \"end_line\": 470, \"_repo_state\": {\"branch\": \"retention/g2\", \"dirty\": false, \"modified_count\": 0, \"lines_added\": 0, \"lines_removed\": 0, \"edits_since_commit\": 48394, \"urgency\": \"clean\"}}",
+            "kontekst": "{\"text\": \"INFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nERROR noget gik galt\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nERROR noget gik galt\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nERROR noget gik galt\\nINFO alt er fint\", \"path\": \"/tmp/ptc_bench_g5/data/big.txt\", \"size\": 538, \"status\": \"ok\", \"total_lines\": 501, \"start_line\": 440, \"end_line\": 470}"
+          },
+          {
+            "runde": 5,
+            "tool": "read_file",
+            "raa": "{\"text\": \"INFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nERROR noget gik galt\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nERROR noget gik galt\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nERROR noget gik galt\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\", \"path\": \"/tmp/ptc_bench_g5/data/big.txt\", \"size\": 708, \"status\": \"ok\", \"total_lines\": 501, \"start_line\": 120, \"end_line\": 160, \"_repo_state\": {\"branch\": \"retention/g2\", \"dirty\": false, \"modified_count\": 0, \"lines_added\": 0, \"lines_removed\": 0, \"edits_since_commit\": 48394, \"urgency\": \"clean\"}}",
+            "kontekst": "{\"text\": \"INFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nERROR noget gik galt\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nERROR noget gik galt\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nERROR noget gik galt\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\", \"path\": \"/tmp/ptc_bench_g5/data/big.txt\", \"size\": 708, \"status\": \"ok\", \"total_lines\": 501, \"start_line\": 120, \"end_line\": 160}"
+          },
+          {
+            "runde": 5,
+            "tool": "read_file",
+            "raa": "{\"text\": \"INFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nERROR noget gik galt\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nERROR noget gik galt\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nERROR noget gik galt\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nERROR noget gik galt\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\", \"path\": \"/tmp/ptc_bench_g5/data/big.txt\", \"size\": 882, \"status\": \"ok\", \"total_lines\": 501, \"start_line\": 240, \"end_line\": 290, \"_repo_state\": {\"branch\": \"retention/g2\", \"dirty\": false, \"modified_count\": 0, \"lines_added\": 0, \"lines_removed\": 0, \"edits_since_commit\": 48394, \"urgency\": \"clean\"}}",
+            "kontekst": "{\"text\": \"INFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nERROR noget gik galt\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nERROR noget gik galt\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nERROR noget gik galt\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\\nERROR noget gik galt\\nINFO alt er fint\\nINFO alt er fint\\nINFO alt er fint\", \"path\": \"/tmp/ptc_bench_g5/data/big.txt\", \"size\": 882, \"status\": \"ok\", \"total_lines\": 501, \"start_line\": 240, \"end_line\": 290}"
+          }
+        ],
+        "opgave": "4-filtrering",
+        "arm": "A",
+        "koersel": 2,
+        "forventet": "37",
+        "korrekt": true,
+        "pris_usd": 0.00138796
+      },
+      "4-filtrering|B|1": {
+        "runder": 5,
+        "vaerktoejskald": 4,
+        "in": 13250,
+        "out": 791,
+        "hit": 12160,
+        "miss": 1090,
+        "sidste_tool": "{\"status\": \"ok\", \"exit_code\": 0, \"duration_ms\": 135, \"inspected\": [{\"totalLines\": 501, \"errs\": 37, \"head\": [\"ERROR noget gik galt\", \"INFO alt er fint\"], \"tail\": [\"INFO alt er fint\", \"\"]}], \"inspected_count\": 1, \"inspected_omitted\": 0, \"stdout_bytes\": 0, \"truncated\": false}",
+        "sek": 8.2,
+        "per_runde": [
+          {
+            "in": 2010,
+            "out": 106,
+            "hit": 1792,
+            "miss": 218
+          },
+          {
+            "in": 2187,
+            "out": 204,
+            "hit": 2048,
+            "miss": 139
+          },
+          {
+            "in": 2674,
+            "out": 203,
+            "hit": 2304,
+            "miss": 370
+          },
+          {
+            "in": 2994,
+            "out": 276,
+            "hit": 2816,
+            "miss": 178
+          },
+          {
+            "in": 3385,
+            "out": 2,
+            "hit": 3200,
+            "miss": 185
+          }
+        ],
+        "svar": "37",
+        "deadline_ramt": false,
+        "fejl": null,
+        "forurenede_svar": 0,
+        "trace": [
+          {
+            "runde": 1,
+            "tool": "run_code",
+            "raa": "{\"status\": \"ok\", \"exit_code\": 0, \"duration_ms\": 161, \"inspected\": [\"object\"], \"inspected_count\": 1, \"inspected_omitted\": 0, \"stdout_bytes\": 0, \"truncated\": false}",
+            "kontekst": "{\"status\": \"ok\", \"exit_code\": 0, \"duration_ms\": 161, \"inspected\": [\"object\"], \"inspected_count\": 1, \"inspected_omitted\": 0, \"stdout_bytes\": 0, \"truncated\": false}"
+          },
+          {
+            "runde": 2,
+            "tool": "run_code",
+            "raa": "{\"status\": \"ok\", \"exit_code\": 0, \"duration_ms\": 144, \"inspected\": [\"{\\\"text\\\":\\\"./big.txt:1:ERROR noget gik galt\\\\n./big.txt:14:ERROR noget gik galt\\\\n./big.txt:27:ERROR noget gik galt\\\\n./big.txt:40:ERROR noget gik galt\\\\n./big.txt:53:ERROR noget gik galt\\\\n./big.txt:66:ERROR noget gik galt\\\\n./big.txt:79:ERROR noget gik galt\\\\n./big.txt:92:ERROR noget gik galt\\\\n./big.txt:105:ERROR noget gik galt\\\\n./big.txt:118:ERROR noget gik galt\\\\n./big.txt:131:ERROR noget gik galt\\\\n./big.txt:144:ERROR noget gik galt\\\\n./big.txt:157:ERROR noget gik galt\\\\n./big.txt:170:ERROR noget gik ga\"], \"inspected_count\": 1, \"inspected_omitted\": 0, \"stdout_bytes\": 0, \"truncated\": false}",
+            "kontekst": "{\"status\": \"ok\", \"exit_code\": 0, \"duration_ms\": 144, \"inspected\": [\"{\\\"text\\\":\\\"./big.txt:1:ERROR noget gik galt\\\\n./big.txt:14:ERROR noget gik galt\\\\n./big.txt:27:ERROR noget gik galt\\\\n./big.txt:40:ERROR noget gik galt\\\\n./big.txt:53:ERROR noget gik galt\\\\n./big.txt:66:ERROR noget gik galt\\\\n./big.txt:79:ERROR noget gik galt\\\\n./big.txt:92:ERROR noget gik galt\\\\n./big.txt:105:ERROR noget gik galt\\\\n./big.txt:118:ERROR noget gik galt\\\\n./big.txt:131:ERROR noget gik galt\\\\n./big.txt:144:ERROR noget gik galt\\\\n./big.txt:157:ERROR noget gik galt\\\\n./big.txt:170:ERROR noget gik ga\"], \"inspected_count\": 1, \"inspected_omitted\": 0, \"stdout_bytes\": 0, \"truncated\": false}"
+          },
+          {
+            "runde": 3,
+            "tool": "run_code",
+            "raa": "{\"status\": \"ok\", \"exit_code\": 0, \"duration_ms\": 124, \"inspected\": [{\"count\": 37, \"rawLines\": 37, \"sample\": [\"./big.txt:456:ERROR noget gik galt\", \"./big.txt:469:ERROR noget gik galt\"]}], \"inspected_count\": 1, \"inspected_omitted\": 0, \"stdout_bytes\": 0, \"truncated\": false}",
+            "kontekst": "{\"status\": \"ok\", \"exit_code\": 0, \"duration_ms\": 124, \"inspected\": [{\"count\": 37, \"rawLines\": 37, \"sample\": [\"./big.txt:456:ERROR noget gik galt\", \"./big.txt:469:ERROR noget gik galt\"]}], \"inspected_count\": 1, \"inspected_omitted\": 0, \"stdout_bytes\": 0, \"truncated\": false}"
+          },
+          {
+            "runde": 4,
+            "tool": "run_code",
+            "raa": "{\"status\": \"ok\", \"exit_code\": 0, \"duration_ms\": 135, \"inspected\": [{\"totalLines\": 501, \"errs\": 37, \"head\": [\"ERROR noget gik galt\", \"INFO alt er fint\"], \"tail\": [\"INFO alt er fint\", \"\"]}], \"inspected_count\": 1, \"inspected_omitted\": 0, \"stdout_bytes\": 0, \"truncated\": false}",
+            "kontekst": "{\"status\": \"ok\", \"exit_code\": 0, \"duration_ms\": 135, \"inspected\": [{\"totalLines\": 501, \"errs\": 37, \"head\": [\"ERROR noget gik galt\", \"INFO alt er fint\"], \"tail\": [\"INFO alt er fint\", \"\"]}], \"inspected_count\": 1, \"inspected_omitted\": 0, \"stdout_bytes\": 0, \"truncated\": false}"
+          }
+        ],
+        "opgave": "4-filtrering",
+        "arm": "B",
+        "koersel": 1,
+        "forventet": "37",
+        "korrekt": true,
+        "pris_usd": 0.00040813
+      },
+      "4-filtrering|B|2": {
+        "runder": 3,
+        "vaerktoejskald": 2,
+        "in": 6874,
+        "out": 328,
+        "hit": 6272,
+        "miss": 602,
+        "sidste_tool": "{\"status\": \"ok\", \"exit_code\": 0, \"duration_ms\": 145, \"inspected\": [{\"total_lines\": 501, \"got_from\": 1, \"got_to\": 501, \"size\": 8648}], \"inspected_count\": 1, \"inspected_omitted\": 0, \"stdout_bytes\": 0, \"truncated\": false}",
+        "sek": 3.9,
+        "per_runde": [
+          {
+            "in": 2010,
+            "out": 186,
+            "hit": 1792,
+            "miss": 218
+          },
+          {
+            "in": 2314,
+            "out": 138,
+            "hit": 2176,
+            "miss": 138
+          },
+          {
+            "in": 2550,
+            "out": 4,
+            "hit": 2304,
+            "miss": 246
+          }
+        ],
+        "svar": "**37**",
+        "deadline_ramt": false,
+        "fejl": null,
+        "forurenede_svar": 0,
+        "trace": [
+          {
+            "runde": 1,
+            "tool": "run_code",
+            "raa": "{\"status\": \"ok\", \"exit_code\": 0, \"duration_ms\": 135, \"inspected\": [{\"totalLines\": 501, \"errorCount\": 37, \"truncated\": [\"text\", \"path\", \"size\", \"status\", \"total_lines\", \"start_line\", \"end_line\", \"_repo_state\"]}], \"inspected_count\": 1, \"inspected_omitted\": 0, \"stdout_bytes\": 0, \"truncated\": false}",
+            "kontekst": "{\"status\": \"ok\", \"exit_code\": 0, \"duration_ms\": 135, \"inspected\": [{\"totalLines\": 501, \"errorCount\": 37, \"truncated\": [\"text\", \"path\", \"size\", \"status\", \"total_lines\", \"start_line\", \"end_line\", \"_repo_state\"]}], \"inspected_count\": 1, \"inspected_omitted\": 0, \"stdout_bytes\": 0, \"truncated\": false}"
+          },
+          {
+            "runde": 2,
+            "tool": "run_code",
+            "raa": "{\"status\": \"ok\", \"exit_code\": 0, \"duration_ms\": 145, \"inspected\": [{\"total_lines\": 501, \"got_from\": 1, \"got_to\": 501, \"size\": 8648}], \"inspected_count\": 1, \"inspected_omitted\": 0, \"stdout_bytes\": 0, \"truncated\": false}",
+            "kontekst": "{\"status\": \"ok\", \"exit_code\": 0, \"duration_ms\": 145, \"inspected\": [{\"total_lines\": 501, \"got_from\": 1, \"got_to\": 501, \"size\": 8648}], \"inspected_count\": 1, \"inspected_omitted\": 0, \"stdout_bytes\": 0, \"truncated\": false}"
+          }
+        ],
+        "opgave": "4-filtrering",
+        "arm": "B",
+        "koersel": 2,
+        "forventet": "37",
+        "korrekt": true,
+        "pris_usd": 0.00019368
+      },
+      "5-fri-beslutning|A|1": {
+        "runder": 3,
+        "vaerktoejskald": 4,
+        "in": 3284,
+        "out": 388,
+        "hit": 2688,
+        "miss": 596,
+        "sidste_tool": "{\"text\": \"tal: 40\\n\", \"path\": \"/tmp/ptc_bench_g5/data/three.txt\", \"size\": 8, \"status\": \"ok\", \"total_lines\": 2, \"_repo_state\": {\"branch\": \"retention/g2\", \"dirty\": false, \"modified_count\": 0, \"lines_added\": 0, \"lines_removed\": 0, \"edits_since_commit\": 48395, \"urgency\": \"clean\"}}",
+        "sek": 3.5,
+        "per_runde": [
+          {
+            "in": 824,
+            "out": 212,
+            "hit": 640,
+            "miss": 184
+          },
+          {
+            "in": 1076,
+            "out": 148,
+            "hit": 896,
+            "miss": 180
+          },
+          {
+            "in": 1384,
+            "out": 28,
+            "hit": 1152,
+            "miss": 232
+          }
+        ],
+        "svar": "82",
+        "deadline_ramt": false,
+        "fejl": null,
+        "forurenede_svar": 3,
+        "trace": [
+          {
+            "runde": 1,
+            "tool": "run_code",
+            "raa": "{\"status\": \"denied\", \"error\": \"run_code kræver et autoritativt overordnet kald-id\"}",
+            "kontekst": "{\"status\": \"denied\", \"error\": \"run_code kræver et autoritativt overordnet kald-id\"}"
+          },
+          {
+            "runde": 2,
+            "tool": "read_file",
+            "raa": "{\"text\": \"tal: 17\\n\", \"path\": \"/tmp/ptc_bench_g5/data/one.txt\", \"size\": 8, \"status\": \"ok\", \"total_lines\": 2, \"_repo_state\": {\"branch\": \"retention/g2\", \"dirty\": false, \"modified_count\": 0, \"lines_added\": 0, \"lines_removed\": 0, \"edits_since_commit\": 48395, \"urgency\": \"clean\"}}",
+            "kontekst": "{\"text\": \"tal: 17\\n\", \"path\": \"/tmp/ptc_bench_g5/data/one.txt\", \"size\": 8, \"status\": \"ok\", \"total_lines\": 2}"
+          },
+          {
+            "runde": 2,
+            "tool": "read_file",
+            "raa": "{\"text\": \"tal: 25\\n\", \"path\": \"/tmp/ptc_bench_g5/data/two.txt\", \"size\": 8, \"status\": \"ok\", \"total_lines\": 2, \"_repo_state\": {\"branch\": \"retention/g2\", \"dirty\": false, \"modified_count\": 0, \"lines_added\": 0, \"lines_removed\": 0, \"edits_since_commit\": 48395, \"urgency\": \"clean\"}}",
+            "kontekst": "{\"text\": \"tal: 25\\n\", \"path\": \"/tmp/ptc_bench_g5/data/two.txt\", \"size\": 8, \"status\": \"ok\", \"total_lines\": 2}"
+          },
+          {
+            "runde": 2,
+            "tool": "read_file",
+            "raa": "{\"text\": \"tal: 40\\n\", \"path\": \"/tmp/ptc_bench_g5/data/three.txt\", \"size\": 8, \"status\": \"ok\", \"total_lines\": 2, \"_repo_state\": {\"branch\": \"retention/g2\", \"dirty\": false, \"modified_count\": 0, \"lines_added\": 0, \"lines_removed\": 0, \"edits_since_commit\": 48395, \"urgency\": \"clean\"}}",
+            "kontekst": "{\"text\": \"tal: 40\\n\", \"path\": \"/tmp/ptc_bench_g5/data/three.txt\", \"size\": 8, \"status\": \"ok\", \"total_lines\": 2}"
+          }
+        ],
+        "opgave": "5-fri-beslutning",
+        "arm": "A",
+        "koersel": 1,
+        "forventet": "82",
+        "korrekt": true,
+        "pris_usd": 0.00019961
+      },
+      "5-fri-beslutning|A|2": {
+        "runder": 2,
+        "vaerktoejskald": 3,
+        "in": 1935,
+        "out": 129,
+        "hit": 1536,
+        "miss": 399,
+        "sidste_tool": "{\"text\": \"tal: 40\\n\", \"path\": \"/tmp/ptc_bench_g5/data/three.txt\", \"size\": 8, \"status\": \"ok\", \"total_lines\": 2, \"_repo_state\": {\"branch\": \"retention/g2\", \"dirty\": false, \"modified_count\": 0, \"lines_added\": 0, \"lines_removed\": 0, \"edits_since_commit\": 48395, \"urgency\": \"clean\"}}",
+        "sek": 2.2,
+        "per_runde": [
+          {
+            "in": 824,
+            "out": 127,
+            "hit": 640,
+            "miss": 184
+          },
+          {
+            "in": 1111,
+            "out": 2,
+            "hit": 896,
+            "miss": 215
+          }
+        ],
+        "svar": "82",
+        "deadline_ramt": false,
+        "fejl": null,
+        "forurenede_svar": 3,
+        "trace": [
+          {
+            "runde": 1,
+            "tool": "read_file",
+            "raa": "{\"text\": \"tal: 17\\n\", \"path\": \"/tmp/ptc_bench_g5/data/one.txt\", \"size\": 8, \"status\": \"ok\", \"total_lines\": 2, \"_repo_state\": {\"branch\": \"retention/g2\", \"dirty\": false, \"modified_count\": 0, \"lines_added\": 0, \"lines_removed\": 0, \"edits_since_commit\": 48395, \"urgency\": \"clean\"}}",
+            "kontekst": "{\"text\": \"tal: 17\\n\", \"path\": \"/tmp/ptc_bench_g5/data/one.txt\", \"size\": 8, \"status\": \"ok\", \"total_lines\": 2}"
+          },
+          {
+            "runde": 1,
+            "tool": "read_file",
+            "raa": "{\"text\": \"tal: 25\\n\", \"path\": \"/tmp/ptc_bench_g5/data/two.txt\", \"size\": 8, \"status\": \"ok\", \"total_lines\": 2, \"_repo_state\": {\"branch\": \"retention/g2\", \"dirty\": false, \"modified_count\": 0, \"lines_added\": 0, \"lines_removed\": 0, \"edits_since_commit\": 48395, \"urgency\": \"clean\"}}",
+            "kontekst": "{\"text\": \"tal: 25\\n\", \"path\": \"/tmp/ptc_bench_g5/data/two.txt\", \"size\": 8, \"status\": \"ok\", \"total_lines\": 2}"
+          },
+          {
+            "runde": 1,
+            "tool": "read_file",
+            "raa": "{\"text\": \"tal: 40\\n\", \"path\": \"/tmp/ptc_bench_g5/data/three.txt\", \"size\": 8, \"status\": \"ok\", \"total_lines\": 2, \"_repo_state\": {\"branch\": \"retention/g2\", \"dirty\": false, \"modified_count\": 0, \"lines_added\": 0, \"lines_removed\": 0, \"edits_since_commit\": 48395, \"urgency\": \"clean\"}}",
+            "kontekst": "{\"text\": \"tal: 40\\n\", \"path\": \"/tmp/ptc_bench_g5/data/three.txt\", \"size\": 8, \"status\": \"ok\", \"total_lines\": 2}"
+          }
+        ],
+        "opgave": "5-fri-beslutning",
+        "arm": "A",
+        "koersel": 2,
+        "forventet": "82",
+        "korrekt": true,
+        "pris_usd": 9.628e-05
+      },
+      "5-fri-beslutning|B|1": {
+        "runder": 2,
+        "vaerktoejskald": 1,
+        "in": 4597,
+        "out": 161,
+        "hit": 3968,
+        "miss": 629,
+        "sidste_tool": "{\"status\": \"ok\", \"exit_code\": 0, \"duration_ms\": 207, \"inspected\": [[\"{\\\"text\\\":\\\"tal: 17\\\\n\\\",\\\"path\\\":\\\"/tmp/ptc_bench_g5/data/one.txt\\\",\\\"size\\\":8,\\\"status\\\":\\\"ok\\\",\\\"total_lines\\\":2,\\\"_repo_state\\\":{\\\"branch\\\":\\\"retention/g2\\\",\\\"dirty\\\":false,\\\"modified_count\\\":0,\\\"lines_added\\\":0,\\\"lines_removed\\\":0,\\\"edits_since_commit\\\":48396,\\\"urgency\\\":\\\"clean\\\"}}\", \"{\\\"text\\\":\\\"tal: 25\\\\n\\\",\\\"path\\\":\\\"/tmp/ptc_bench_g5/data/two.txt\\\",\\\"size\\\":8,\\\"status\\\":\\\"ok\\\",\\\"total_lines\\\":2,\\\"_repo_state\\\":{\\\"branch\\\":\\\"retention/g2\\\",\\\"dirty\\\":false,\\\"modified_count\\\":0,\\\"lines_added\\\":0,\\\"lines_removed\\\":0,\\\"edits_since_commit\\\":48396,\\\"urgency\\\":\\\"clean\\\"}}\", \"{\\\"text\\\":\\\"tal: 40\\\\n\\\",\\\"path\\\":\\\"/tmp/ptc_bench_g5/data/three.txt\\\",\\\"size\\\":8,\\\"status\\\":\\\"ok\\\",\\\"total_lines\\\":2,\\\"_repo_state\\\":{\\\"branch\\\":\\\"retention/g2\\\",\\\"dirty\\\":false,\\\"modified_count\\\":0,\\\"lines_added\\\":0,\\\"lines_removed\\\":0,\\\"edits_since_commit\\\":48396,\\\"urgency\\\":\\\"clean\\\"}}\"]], \"inspected_count\": 1, \"inspected_omitted\": 0, \"stdout_bytes\": 0, \"truncated\": false}",
+        "sek": 2.3,
+        "per_runde": [
+          {
+            "in": 2029,
+            "out": 148,
+            "hit": 1792,
+            "miss": 237
+          },
+          {
+            "in": 2568,
+            "out": 13,
+            "hit": 2176,
+            "miss": 392
+          }
+        ],
+        "svar": "82",
+        "deadline_ramt": false,
+        "fejl": null,
+        "forurenede_svar": 0,
+        "trace": [
+          {
+            "runde": 1,
+            "tool": "run_code",
+            "raa": "{\"status\": \"ok\", \"exit_code\": 0, \"duration_ms\": 207, \"inspected\": [[\"{\\\"text\\\":\\\"tal: 17\\\\n\\\",\\\"path\\\":\\\"/tmp/ptc_bench_g5/data/one.txt\\\",\\\"size\\\":8,\\\"status\\\":\\\"ok\\\",\\\"total_lines\\\":2,\\\"_repo_state\\\":{\\\"branch\\\":\\\"retention/g2\\\",\\\"dirty\\\":false,\\\"modified_count\\\":0,\\\"lines_added\\\":0,\\\"lines_removed\\\":0,\\\"edits_since_commit\\\":48396,\\\"urgency\\\":\\\"clean\\\"}}\", \"{\\\"text\\\":\\\"tal: 25\\\\n\\\",\\\"path\\\":\\\"/tmp/ptc_bench_g5/data/two.txt\\\",\\\"size\\\":8,\\\"status\\\":\\\"ok\\\",\\\"total_lines\\\":2,\\\"_repo_state\\\":{\\\"branch\\\":\\\"retention/g2\\\",\\\"dirty\\\":false,\\\"modified_count\\\":0,\\\"lines_added\\\":0,\\\"lines_removed\\\":0,\\\"edits_since_commit\\\":48396,\\\"urgency\\\":\\\"clean\\\"}}\", \"{\\\"text\\\":\\\"tal: 40\\\\n\\\",\\\"path\\\":\\\"/tmp/ptc_bench_g5/data/three.txt\\\",\\\"size\\\":8,\\\"status\\\":\\\"ok\\\",\\\"total_lines\\\":2,\\\"_repo_state\\\":{\\\"branch\\\":\\\"retention/g2\\\",\\\"dirty\\\":false,\\\"modified_count\\\":0,\\\"lines_added\\\":0,\\\"lines_removed\\\":0,\\\"edits_since_commit\\\":48396,\\\"urgency\\\":\\\"clean\\\"}}\"]], \"inspected_count\": 1, \"inspected_omitted\": 0, \"stdout_bytes\": 0, \"truncated\": false}",
+            "kontekst": "{\"status\": \"ok\", \"exit_code\": 0, \"duration_ms\": 207, \"inspected\": [[\"{\\\"text\\\":\\\"tal: 17\\\\n\\\",\\\"path\\\":\\\"/tmp/ptc_bench_g5/data/one.txt\\\",\\\"size\\\":8,\\\"status\\\":\\\"ok\\\",\\\"total_lines\\\":2,\\\"_repo_state\\\":{\\\"branch\\\":\\\"retention/g2\\\",\\\"dirty\\\":false,\\\"modified_count\\\":0,\\\"lines_added\\\":0,\\\"lines_removed\\\":0,\\\"edits_since_commit\\\":48396,\\\"urgency\\\":\\\"clean\\\"}}\", \"{\\\"text\\\":\\\"tal: 25\\\\n\\\",\\\"path\\\":\\\"/tmp/ptc_bench_g5/data/two.txt\\\",\\\"size\\\":8,\\\"status\\\":\\\"ok\\\",\\\"total_lines\\\":2,\\\"_repo_state\\\":{\\\"branch\\\":\\\"retention/g2\\\",\\\"dirty\\\":false,\\\"modified_count\\\":0,\\\"lines_added\\\":0,\\\"lines_removed\\\":0,\\\"edits_since_commit\\\":48396,\\\"urgency\\\":\\\"clean\\\"}}\", \"{\\\"text\\\":\\\"tal: 40\\\\n\\\",\\\"path\\\":\\\"/tmp/ptc_bench_g5/data/three.txt\\\",\\\"size\\\":8,\\\"status\\\":\\\"ok\\\",\\\"total_lines\\\":2,\\\"_repo_state\\\":{\\\"branch\\\":\\\"retention/g2\\\",\\\"dirty\\\":false,\\\"modified_count\\\":0,\\\"lines_added\\\":0,\\\"lines_removed\\\":0,\\\"edits_since_commit\\\":48396,\\\"urgency\\\":\\\"clean\\\"}}\"]], \"inspected_count\": 1, \"inspected_omitted\": 0, \"stdout_bytes\": 0, \"truncated\": false}"
+          }
+        ],
+        "opgave": "5-fri-beslutning",
+        "arm": "B",
+        "koersel": 1,
+        "forventet": "82",
+        "korrekt": true,
+        "pris_usd": 0.00014425
+      },
+      "5-fri-beslutning|B|2": {
+        "runder": 2,
+        "vaerktoejskald": 1,
+        "in": 4753,
+        "out": 229,
+        "hit": 3968,
+        "miss": 785,
+        "sidste_tool": "{\"status\": \"ok\", \"exit_code\": 0, \"duration_ms\": 940, \"inspected\": [{\"texts\": [\"{\\\"text\\\":\\\"tal: 17\\\\n\\\",\\\"path\\\":\\\"/tmp/ptc_bench_g5/data/one.txt\\\",\\\"size\\\":8,\\\"status\\\":\\\"ok\\\",\\\"total_lines\\\":2,\\\"_repo_state\\\":{\\\"branch\\\":\\\"retention/g2\\\",\\\"dirty\\\":false,\\\"modified_count\\\":0,\\\"lines_added\\\":0,\\\"lines_removed\\\":0,\\\"edits_since_commit\\\":48396,\\\"urgency\\\":\\\"clean\\\"}}\", \"{\\\"text\\\":\\\"tal: 25\\\\n\\\",\\\"path\\\":\\\"/tmp/ptc_bench_g5/data/two.txt\\\",\\\"size\\\":8,\\\"status\\\":\\\"ok\\\",\\\"total_lines\\\":2,\\\"_repo_state\\\":{\\\"branch\\\":\\\"retention/g2\\\",\\\"dirty\\\":false,\\\"modified_count\\\":0,\\\"lines_added\\\":0,\\\"lines_removed\\\":0,\\\"edits_since_commit\\\":48396,\\\"urgency\\\":\\\"clean\\\"}}\", \"{\\\"text\\\":\\\"tal: 40\\\\n\\\",\\\"path\\\":\\\"/tmp/ptc_bench_g5/data/three.txt\\\",\\\"size\\\":8,\\\"status\\\":\\\"ok\\\",\\\"total_lines\\\":2,\\\"_repo_state\\\":{\\\"branch\\\":\\\"retention/g2\\\",\\\"dirty\\\":false,\\\"modified_count\\\":0,\\\"lines_added\\\":0,\\\"lines_removed\\\":0,\\\"edits_since_commit\\\":48396,\\\"urgency\\\":\\\"clean\\\"}}\"], \"nums\": [17, 5, 8, 2, 2, 0, 0, 0, 48396, 25, 5, 8, 2, 2, 0, 0, 0, 48396, 40, 5, 8, 2, 2, 0, 0, 0, 48396], \"sum\": 145321}], \"inspected_count\": 1, \"inspected_omitted\": 0, \"stdout_bytes\": 0, \"truncated\": false}",
+        "sek": 4.0,
+        "per_runde": [
+          {
+            "in": 2029,
+            "out": 206,
+            "hit": 1792,
+            "miss": 237
+          },
+          {
+            "in": 2724,
+            "out": 23,
+            "hit": 2176,
+            "miss": 548
+          }
+        ],
+        "svar": "82",
+        "deadline_ramt": false,
+        "fejl": null,
+        "forurenede_svar": 0,
+        "trace": [
+          {
+            "runde": 1,
+            "tool": "run_code",
+            "raa": "{\"status\": \"ok\", \"exit_code\": 0, \"duration_ms\": 940, \"inspected\": [{\"texts\": [\"{\\\"text\\\":\\\"tal: 17\\\\n\\\",\\\"path\\\":\\\"/tmp/ptc_bench_g5/data/one.txt\\\",\\\"size\\\":8,\\\"status\\\":\\\"ok\\\",\\\"total_lines\\\":2,\\\"_repo_state\\\":{\\\"branch\\\":\\\"retention/g2\\\",\\\"dirty\\\":false,\\\"modified_count\\\":0,\\\"lines_added\\\":0,\\\"lines_removed\\\":0,\\\"edits_since_commit\\\":48396,\\\"urgency\\\":\\\"clean\\\"}}\", \"{\\\"text\\\":\\\"tal: 25\\\\n\\\",\\\"path\\\":\\\"/tmp/ptc_bench_g5/data/two.txt\\\",\\\"size\\\":8,\\\"status\\\":\\\"ok\\\",\\\"total_lines\\\":2,\\\"_repo_state\\\":{\\\"branch\\\":\\\"retention/g2\\\",\\\"dirty\\\":false,\\\"modified_count\\\":0,\\\"lines_added\\\":0,\\\"lines_removed\\\":0,\\\"edits_since_commit\\\":48396,\\\"urgency\\\":\\\"clean\\\"}}\", \"{\\\"text\\\":\\\"tal: 40\\\\n\\\",\\\"path\\\":\\\"/tmp/ptc_bench_g5/data/three.txt\\\",\\\"size\\\":8,\\\"status\\\":\\\"ok\\\",\\\"total_lines\\\":2,\\\"_repo_state\\\":{\\\"branch\\\":\\\"retention/g2\\\",\\\"dirty\\\":false,\\\"modified_count\\\":0,\\\"lines_added\\\":0,\\\"lines_removed\\\":0,\\\"edits_since_commit\\\":48396,\\\"urgency\\\":\\\"clean\\\"}}\"], \"nums\": [17, 5, 8, 2, 2, 0, 0, 0, 48396, 25, 5, 8, 2, 2, 0, 0, 0, 48396, 40, 5, 8, 2, 2, 0, 0, 0, 48396], \"sum\": 145321}], \"inspected_count\": 1, \"inspected_omitted\": 0, \"stdout_bytes\": 0, \"truncated\": false}",
+            "kontekst": "{\"status\": \"ok\", \"exit_code\": 0, \"duration_ms\": 940, \"inspected\": [{\"texts\": [\"{\\\"text\\\":\\\"tal: 17\\\\n\\\",\\\"path\\\":\\\"/tmp/ptc_bench_g5/data/one.txt\\\",\\\"size\\\":8,\\\"status\\\":\\\"ok\\\",\\\"total_lines\\\":2,\\\"_repo_state\\\":{\\\"branch\\\":\\\"retention/g2\\\",\\\"dirty\\\":false,\\\"modified_count\\\":0,\\\"lines_added\\\":0,\\\"lines_removed\\\":0,\\\"edits_since_commit\\\":48396,\\\"urgency\\\":\\\"clean\\\"}}\", \"{\\\"text\\\":\\\"tal: 25\\\\n\\\",\\\"path\\\":\\\"/tmp/ptc_bench_g5/data/two.txt\\\",\\\"size\\\":8,\\\"status\\\":\\\"ok\\\",\\\"total_lines\\\":2,\\\"_repo_state\\\":{\\\"branch\\\":\\\"retention/g2\\\",\\\"dirty\\\":false,\\\"modified_count\\\":0,\\\"lines_added\\\":0,\\\"lines_removed\\\":0,\\\"edits_since_commit\\\":48396,\\\"urgency\\\":\\\"clean\\\"}}\", \"{\\\"text\\\":\\\"tal: 40\\\\n\\\",\\\"path\\\":\\\"/tmp/ptc_bench_g5/data/three.txt\\\",\\\"size\\\":8,\\\"status\\\":\\\"ok\\\",\\\"total_lines\\\":2,\\\"_repo_state\\\":{\\\"branch\\\":\\\"retention/g2\\\",\\\"dirty\\\":false,\\\"modified_count\\\":0,\\\"lines_added\\\":0,\\\"lines_removed\\\":0,\\\"edits_since_commit\\\":48396,\\\"urgency\\\":\\\"clean\\\"}}\"], \"nums\": [17, 5, 8, 2, 2, 0, 0, 0, 48396, 25, 5, 8, 2, 2, 0, 0, 0, 48396, 40, 5, 8, 2, 2, 0, 0, 0, 48396], \"sum\": 145321}], \"inspected_count\": 1, \"inspected_omitted\": 0, \"stdout_bytes\": 0, \"truncated\": false}"
+          }
+        ],
+        "opgave": "5-fri-beslutning",
+        "arm": "B",
+        "koersel": 2,
+        "forventet": "82",
+        "korrekt": true,
+        "pris_usd": 0.00018513
+      }
+    },
+    "dsh": {
+      "1-simpelt-opslag|C|1": {
+        "opgave": "1-simpelt-opslag",
+        "arm": "C",
+        "koersel": 1,
+        "forventet": "17",
+        "korrekt": true,
+        "runder": 2,
+        "vaerktoejskald": 1,
+        "vaerktoejer": [
+          "read"
+        ],
+        "in": 280,
+        "out": 77,
+        "hit": 12160,
+        "miss": 0,
+        "sek": 3.8,
+        "svar": "17",
+        "provider": "deepseek-official",
+        "model": "deepseek-flash",
+        "rc": 0,
+        "fejl": null,
+        "session": "session-6a203fe7-22fa-4d2b-806d-1925d9b0fcb1",
+        "stdout_hale": "17\n",
+        "stderr_hale": "[llm-deepseek-api-key] model listing from https://api.deepseek.com/models loaded 2 model(s), skipped 0 row(s)\ndsh: reasoning:\nThe user wants me to read /tmp/ptc_bench/data/one.txt and answer only with the number. Let me read it.\n"
+      },
+      "1-simpelt-opslag|C|2": {
+        "opgave": "1-simpelt-opslag",
+        "arm": "C",
+        "koersel": 2,
+        "forventet": "17",
+        "korrekt": true,
+        "runder": 2,
+        "vaerktoejskald": 1,
+        "vaerktoejer": [
+          "read"
+        ],
+        "in": 380,
+        "out": 67,
+        "hit": 12032,
+        "miss": 0,
+        "sek": 3.8,
+        "svar": "17",
+        "provider": "deepseek-official",
+        "model": "deepseek-flash",
+        "rc": 0,
+        "fejl": null,
+        "session": "session-47f59ca0-0ee2-4093-8c28-660383de312e",
+        "stdout_hale": "17\n",
+        "stderr_hale": "[llm-deepseek-api-key] model listing from https://api.deepseek.com/models loaded 2 model(s), skipped 0 row(s)\ndsh: reasoning:\nThe file contains \"tal: 17\". Answer only with the number: 17.\n"
+      },
+      "2-uafhaengige-kald|C|1": {
+        "opgave": "2-uafhaengige-kald",
+        "arm": "C",
+        "koersel": 1,
+        "forventet": "82",
+        "korrekt": true,
+        "runder": 2,
+        "vaerktoejskald": 3,
+        "vaerktoejer": [
+          "read",
+          "read",
+          "read"
+        ],
+        "in": 340,
+        "out": 132,
+        "hit": 12288,
+        "miss": 0,
+        "sek": 4.5,
+        "svar": "82",
+        "provider": "deepseek-official",
+        "model": "deepseek-flash",
+        "rc": 0,
+        "fejl": null,
+        "session": "session-51ccda07-04e9-43ee-9a41-fba8bb2b097a",
+        "stdout_hale": "82\n",
+        "stderr_hale": "[llm-deepseek-api-key] model listing from https://api.deepseek.com/models loaded 2 model(s), skipped 0 row(s)\ndsh: reasoning:\n17+25+40 = 82.\n"
+      },
+      "2-uafhaengige-kald|C|2": {
+        "opgave": "2-uafhaengige-kald",
+        "arm": "C",
+        "koersel": 2,
+        "forventet": "82",
+        "korrekt": true,
+        "runder": 2,
+        "vaerktoejskald": 3,
+        "vaerktoejer": [
+          "read",
+          "read",
+          "read"
+        ],
+        "in": 340,
+        "out": 134,
+        "hit": 12288,
+        "miss": 0,
+        "sek": 4.1,
+        "svar": "82",
+        "provider": "deepseek-official",
+        "model": "deepseek-flash",
+        "rc": 0,
+        "fejl": null,
+        "session": "session-0fda83ce-34d3-4e1d-88b3-8a372a649163",
+        "stdout_hale": "82\n",
+        "stderr_hale": "[llm-deepseek-api-key] model listing from https://api.deepseek.com/models loaded 2 model(s), skipped 0 row(s)\ndsh: reasoning:\n17 + 25 + 40 = 82.\n"
+      },
+      "3-afhaengige-kald|C|1": {
+        "opgave": "3-afhaengige-kald",
+        "arm": "C",
+        "koersel": 1,
+        "forventet": "25",
+        "korrekt": true,
+        "runder": 3,
+        "vaerktoejskald": 2,
+        "vaerktoejer": [
+          "read",
+          "read"
+        ],
+        "in": 526,
+        "out": 132,
+        "hit": 18304,
+        "miss": 0,
+        "sek": 5.2,
+        "svar": "25",
+        "provider": "deepseek-official",
+        "model": "deepseek-flash",
+        "rc": 0,
+        "fejl": null,
+        "session": "session-025742b4-8800-4103-ae95-47fe28e3e952",
+        "stdout_hale": "25\n",
+        "stderr_hale": "[llm-deepseek-api-key] model listing from https://api.deepseek.com/models loaded 2 model(s), skipped 0 row(s)\ndsh: reasoning:\nThe instruction says \"svar KUN med tallet i den\" (answer only with the number in it). The file contains \"tal: 25\". So answer 25.\n"
+      },
+      "3-afhaengige-kald|C|2": {
+        "opgave": "3-afhaengige-kald",
+        "arm": "C",
+        "koersel": 2,
+        "forventet": "25",
+        "korrekt": true,
+        "runder": 3,
+        "vaerktoejskald": 2,
+        "vaerktoejer": [
+          "read",
+          "read"
+        ],
+        "in": 526,
+        "out": 95,
+        "hit": 18304,
+        "miss": 0,
+        "sek": 4.9,
+        "svar": "25",
+        "provider": "deepseek-official",
+        "model": "deepseek-flash",
+        "rc": 0,
+        "fejl": null,
+        "session": "session-67c9f1fe-df8c-4d32-8ff3-10ae653dbad4",
+        "stdout_hale": "25\n",
+        "stderr_hale": "[llm-deepseek-api-key] model listing from https://api.deepseek.com/models loaded 2 model(s), skipped 0 row(s)\n"
+      },
+      "4-filtrering|C|1": {
+        "opgave": "4-filtrering",
+        "arm": "C",
+        "koersel": 1,
+        "forventet": "37",
+        "korrekt": true,
+        "runder": 3,
+        "vaerktoejskald": 2,
+        "vaerktoejer": [
+          "bash",
+          "bash"
+        ],
+        "in": 874,
+        "out": 366,
+        "hit": 18304,
+        "miss": 0,
+        "sek": 6.4,
+        "svar": "37",
+        "provider": "deepseek-official",
+        "model": "deepseek-flash",
+        "rc": 0,
+        "fejl": null,
+        "session": "session-106f03f7-c52d-4e36-a84a-9e808d238ced",
+        "stdout_hale": "37\n",
+        "stderr_hale": "n says use grep tool for searching contents, but counting lines — bash is fine. Let me do it.\ndsh: reasoning:\nWait — grep -c counts matching lines. 37. But need to be careful: does \"starts with ERROR\" include possibly lines with leading whitespace? \"starter med ERROR\" means begins with ERROR. 37.\n\nLet me double check the file exists and no weirdness. Also check if binary/CRLF. Quick verification.\n"
+      },
+      "4-filtrering|C|2": {
+        "opgave": "4-filtrering",
+        "arm": "C",
+        "koersel": 2,
+        "forventet": "37",
+        "korrekt": true,
+        "runder": 2,
+        "vaerktoejskald": 1,
+        "vaerktoejer": [
+          "bash"
+        ],
+        "in": 376,
+        "out": 76,
+        "hit": 12032,
+        "miss": 0,
+        "sek": 3.6,
+        "svar": "37",
+        "provider": "deepseek-official",
+        "model": "deepseek-flash",
+        "rc": 0,
+        "fejl": null,
+        "session": "session-09be927c-bdf5-426b-a779-d8ed74f2c051",
+        "stdout_hale": "37\n",
+        "stderr_hale": "[llm-deepseek-api-key] model listing from https://api.deepseek.com/models loaded 2 model(s), skipped 0 row(s)\n"
+      },
+      "5-fri-beslutning|C|1": {
+        "opgave": "5-fri-beslutning",
+        "arm": "C",
+        "koersel": 1,
+        "forventet": "82",
+        "korrekt": true,
+        "runder": 2,
+        "vaerktoejskald": 3,
+        "vaerktoejer": [
+          "read",
+          "read",
+          "read"
+        ],
+        "in": 360,
+        "out": 143,
+        "hit": 12288,
+        "miss": 0,
+        "sek": 4.1,
+        "svar": "82",
+        "provider": "deepseek-official",
+        "model": "deepseek-flash",
+        "rc": 0,
+        "fejl": null,
+        "session": "session-e0880352-ac9d-4ffd-b463-a50ab847640d",
+        "stdout_hale": "82\n",
+        "stderr_hale": "[llm-deepseek-api-key] model listing from https://api.deepseek.com/models loaded 2 model(s), skipped 0 row(s)\ndsh: reasoning:\nWe need read three files, sum. Use read tool. Could parallel calls. Let's read.\n"
+      },
+      "5-fri-beslutning|C|2": {
+        "opgave": "5-fri-beslutning",
+        "arm": "C",
+        "koersel": 2,
+        "forventet": "82",
+        "korrekt": true,
+        "runder": 2,
+        "vaerktoejskald": 3,
+        "vaerktoejer": [
+          "read",
+          "read",
+          "read"
+        ],
+        "in": 355,
+        "out": 138,
+        "hit": 12288,
+        "miss": 0,
+        "sek": 4.4,
+        "svar": "82",
+        "provider": "deepseek-official",
+        "model": "deepseek-flash",
+        "rc": 0,
+        "fejl": null,
+        "session": "session-9110fa1c-ab7f-44e0-b304-fcd72ec2a1a0",
+        "stdout_hale": "82\n",
+        "stderr_hale": "[llm-deepseek-api-key] model listing from https://api.deepseek.com/models loaded 2 model(s), skipped 0 row(s)\ndsh: reasoning:\nNeed to read three files and sum contents. Let me use read tool.\n"
+      }
+    }
+  }
+}

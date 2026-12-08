@@ -799,3 +799,54 @@ All paths relative to Jarvis repository, live observation head `cf1d79483ceba405
 ---
 
 **Final design rule:** One Jarvis, one server-owned execution truth, one policy gateway, one lineage, one coherent intelligent presentation ecosystem. Adapt the model interface to the model's actual capabilities. Let programs handle deterministic work, the client handle local interaction, and Jarvis spend intelligence where intelligence is needed.
+
+
+## Appendix D — Model-Native Prompt Composition (source verification, 2026-12-08)
+
+Tracking: side-8f240f73c7. This is a source-verified interim appendix, not a
+completed prompt-size experiment or evidence of production savings.
+
+The reference checkout at `/home/bs/refs/deepseek-harness` on CT105 was read at
+revision `da0d9842537f4ce472691d53ad9467eaa5a0b0a8` using `git show` for the
+following files. No harness or paid model request was executed.
+
+| Pinned source | Verified finding | Limit of inference |
+|---|---|---|
+| `packages/bundle/web-app/presets/minimal.patch.yml:11–23` | Minimal sets a short software-engineer persona, `complete: true`, and `includeRuntimeContext: false`. | Configuration does not establish that Minimal wins benchmarks; that claim remains unverified. It also does not show the entire assembled prompt. |
+| `packages/core/system-prompt/src/index.ts:190–244` | Allocated section positions include harness -1000, persona 0, PTC 800, bash 1000, SDK 5000, structured output 9900 and web 10100. Process-specific context has separate positions. | Deterministic ordering supports prefix reuse; actual provider cache savings are not measured here. |
+| `packages/core/tool-registry-ptc/src/index.ts:179–192` | The registry owns the PTC and SDK sections; both depend on whether it is declared for the tool step. | This is conditional capability guidance, not a permanent replacement for identity. |
+| `packages/core/tool-registry-ptc/src/ts-types.ts:250–337` | SDK guidance defines selective `inspect` output, dependency sequencing, error handling and overlapping independent reads. SDK declarations sort lexicographically by tool name. | The instruction alone does not prove execution isolation, authorization or measured token reductions. |
+| `packages/subagent/tool-subagent/README.md:168–184` | Delegation guidance describes starting independent delegations together, doing useful work while they run and ending the turn when only waiting remains. Guidance is omitted when no delegation tool is callable. | This depends on the harness child-notification/resumption contract. Do not copy its waiting behavior into a different runtime without that contract. |
+
+### Comparison with current Jarvis
+
+`core/services/prompt_assembly_runtime.py` owns the turn cache wrapper, rather
+than all prompt content. Its key includes session, latest user message,
+provider, model, name and current tool scope. `prompt_contract.py` remains the
+content builder. `prompt_assembly_telemetri.py` already labels assembled pieces
+from their content, preserves assembly order and emits size/cache telemetry.
+Use those existing measurements instead of introducing a second prompt ledger.
+
+The candidate change is to attach operational guidance to the capability that
+needs it and preserve stable ordering. Identity, personality, memory and policy
+authority are outside this proposed relocation. Conditional guidance must use
+the same authorized capability view as actual tool dispatch; prompt visibility
+must never become an authorization mechanism.
+
+### Outstanding measurements and acceptance
+
+1. Capture the built Jarvis prompt with per-section character counts, order,
+   scope and provider/model, using an isolated fixture or authorized read-only
+   production telemetry. No numeric size claim is made by this appendix.
+2. Compare repeated assemblies with unchanged capabilities and with one
+   capability added/removed. Distinguish application cache reuse from provider
+   prefix caching. Count exact bytes separately from character/token estimates.
+3. Identify duplicated instructions by content and owning capability. Absence
+   from one fixture cannot establish that a section is dead or never read.
+4. Export an actual assembled DSH model request at the pinned revision, with
+   secrets and user content excluded, without submitting a paid request.
+   Compare the request to the source-derived expectations above.
+5. Locate the Minimal benchmark dataset and results before repeating its
+   ranking claim. Measure Jarvis before/after before proposing any relocation.
+
+No prompt instructions or runtime switches are changed by this appendix.

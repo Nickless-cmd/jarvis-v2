@@ -1,3 +1,7 @@
+## 2026-12-08 — Side-task source audit and existing paste verification
+
+side-8f240f73c7: added a pinned-source interim prompt-composition appendix. Actual request export, per-section measurements and Minimal benchmark ranking remain unverified. side-9264959262: 76 focused existing Desk paste tests pass. No deployment or runtime task closure.
+
 ## 2026-12-08 — Side-task implementation batch: budget admission, reboot integrity and base isolation
 
 **side-efcf5f69f1:** requested/effective budgets and actual-route substitutions are returned and persisted at admission, including stable replay. Task still cannot enlarge its role ceiling; trusted direct dispatch uses its existing validated mandate. 120 facade/service/council tests passed. Provider-specific independent limits require a separate audit.

@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 11535/20812 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 11542/20820 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -28,7 +28,7 @@ Generated from source. 11535/20812 functions/methods documented (55%). The list 
 | `core.memory` | 55 | 142 | 38% |
 | `core.plugins` | 6 | 9 | 66% |
 | `core.runtime` | 979 | 1710 | 57% |
-| `core.services` | 7815 | 14234 | 54% |
+| `core.services` | 7822 | 14242 | 54% |
 | `core.services.decision_triggers` | 3 | 6 | 50% |
 | `core.services.nexus_events` | 43 | 88 | 48% |
 | `core.services.prompt_sections` | 156 | 244 | 63% |
@@ -46,7 +46,7 @@ Generated from source. 11535/20812 functions/methods documented (55%). The list 
 | `scripts.diagnostics` | 1 | 7 | 14% |
 | `scripts.pipelines` | 64 | 83 | 77% |
 
-## Undocumented public functions (2814)
+## Undocumented public functions (2815)
 
 - `apps/api/jarvis_api/app.py` :: `create_app` (L239)
 - `apps/api/jarvis_api/mcp_server.py` :: `CapabilityGate.on_call_tool` (L1130)
@@ -1833,6 +1833,7 @@ Generated from source. 11535/20812 functions/methods documented (55%). The list 
 - `core/services/proprioception_metrics.py` :: `recent_snapshots` (L143)
 - `core/services/proprioception_metrics.py` :: `reset_proprioception_metrics` (L216)
 - `core/services/proprioception_metrics.py` :: `tick` (L100)
+- `core/services/ptc_bridge.py` :: `BridgeOutcome.call_count` (L85)
 - `core/services/push_dispatcher.py` :: `on_approval_requested` (L261)
 - `core/services/push_dispatcher.py` :: `on_initiative` (L249)
 - `core/services/push_dispatcher.py` :: `on_reminder` (L255)

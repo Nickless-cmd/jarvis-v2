@@ -257,6 +257,22 @@ _Provider selvhelbredelse (spec Fase C). To sikre auto-handlinger:_
 | function | `tick_provider_self_heal_daemon` | `()` | Fase C daemon-tick: 60min self-heal. Samler nede providers og eskalerer til Bjørn | [src](../../../core/services/provider_self_heal.py#L76) |
 | function | `handle_model_drift` | `(*, provider, model, status_code)` | 404 på en model = model-drift → fjern auto fra pool + log. Returnér True hvis fjernet. | [src](../../../core/services/provider_self_heal.py#L91) |
 
+## `core/services/ptc_bridge.py`
+_PT-004: broen mellem den indhegnede runtime og hostens værktøjs-gateway._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| class | `FrameError` | `` | En ramme der ikke kan genbygges. Bærer den navngivne grund. | [src](../../../core/services/ptc_bridge.py#L50) |
+| class | `Call` | `` | Ét værktøjskald som programmet har bedt om. | [src](../../../core/services/ptc_bridge.py#L55) |
+| class | `DispatchResult` | `` | Hvad værten svarede. ``ok=False`` bliver en rejection i programmet. | [src](../../../core/services/ptc_bridge.py#L64) |
+| class | `BridgeOutcome` | `` | Resultatet af én bro-kørsel, uafhængigt af programmets eget udfald. | [src](../../../core/services/ptc_bridge.py#L73) |
+| method | `BridgeOutcome.call_count` | `(self)` | — | [src](../../../core/services/ptc_bridge.py#L85) |
+| function | `_finite_int` | `(value)` | Kun ægte heltal. ``True``/``1.0``/``nan`` er ikke en call-id. | [src](../../../core/services/ptc_bridge.py#L89) |
+| function | `parse_frame` | `(line)` | Validér og GENBYG én ramme. Kaster ``FrameError`` ved ugyldig ramme. | [src](../../../core/services/ptc_bridge.py#L98) |
+| function | `encode_reply` | `(call_id, result)` | Byg ét svar. Felterne er eksplicitte, så intet fra et kald lækker med. | [src](../../../core/services/ptc_bridge.py#L140) |
+| function | `_handle_line` | `(line, dispatch, outcome, er_afbrudt)` | Tolk én linje. | [src](../../../core/services/ptc_bridge.py#L157) |
+| function | `run_bridge` | `(proc, sinks, *, control_fd, in_fd, dispatch, deadline, er_afbrudt=…)` | Kør den interaktive transport indtil processen er færdig eller fristen ramt. | [src](../../../core/services/ptc_bridge.py#L196) |
+
 ## `core/services/ptc_run_code.py`
 _PT-001/PT-003: ``run_code({code, description})``-overfladen._
 
@@ -269,27 +285,29 @@ _PT-001/PT-003: ``run_code({code, description})``-overfladen._
 | function | `run_code` | `(arguments, *, references=…, caller=…, limits=…)` | Validér, kør indhegnet og returnér modellens kompakte projektion. | [src](../../../core/services/ptc_run_code.py#L88) |
 
 ## `core/services/ptc_runtime.py`
-_PT-002: indhegnet kørsel af ét TypeScript-program (programmatic tool calling)._
+_PT-002/PT-004: indhegnet kørsel af ét TypeScript-program (programmatic tool calling)._
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| class | `Limits` | `` | — | [src](../../../core/services/ptc_runtime.py#L65) |
-| class | `Execution` | `` | — | [src](../../../core/services/ptc_runtime.py#L78) |
-| class | `_Capture` | `` | Behold begyndelsen og slutningen inden for ``limit`` bytes; dræn resten. | [src](../../../core/services/ptc_runtime.py#L89) |
-| method | `_Capture.__init__` | `(self, limit, *, keep_tail=…)` | — | [src](../../../core/services/ptc_runtime.py#L92) |
-| method | `_Capture.feed` | `(self, chunk)` | — | [src](../../../core/services/ptc_runtime.py#L99) |
-| method | `_Capture.truncated` | `(self)` | — | [src](../../../core/services/ptc_runtime.py#L110) |
-| method | `_Capture.head` | `(self)` | — | [src](../../../core/services/ptc_runtime.py#L114) |
-| method | `_Capture.text` | `(self)` | — | [src](../../../core/services/ptc_runtime.py#L117) |
-| function | `_result` | `(status, *, stdout=…, stderr=…, exit_code=…, started=…, truncated=…)` | — | [src](../../../core/services/ptc_runtime.py#L128) |
-| function | `_argv` | `(workdir, limits, timeout_s, node)` | — | [src](../../../core/services/ptc_runtime.py#L137) |
-| function | `_kill_group` | `(proc)` | — | [src](../../../core/services/ptc_runtime.py#L176) |
-| function | `_pump` | `(proc, sinks, deadline)` | Læs alle rør til EOF og vent på processen. True hvis fristen blev ramt. | [src](../../../core/services/ptc_runtime.py#L183) |
-| function | `_refuse_constant` | `(name)` | — | [src](../../../core/services/ptc_runtime.py#L213) |
-| function | `_frames` | `(capture)` | (node startede, inspicerede værdier, noget mangler). Streng JSON pr. linje. | [src](../../../core/services/ptc_runtime.py#L217) |
-| function | `execute` | `(code, *, limits=…)` | Kør ``code`` indhegnet. Kaster ikke ved fejl i programmet eller værten. | [src](../../../core/services/ptc_runtime.py#L237) |
-| function | `_execute_in` | `(workdir, source, limits, timeout_s, node, started)` | — | [src](../../../core/services/ptc_runtime.py#L267) |
-| function | `run_typescript` | `(code, *, limits=…)` | Kun det kanoniske resultat. | [src](../../../core/services/ptc_runtime.py#L325) |
+| function | `_prelude` | `(fd_out, fd_in=…, tools=…)` | Koden der kører før programmet, så programmets linjenumre bevares. | [src](../../../core/services/ptc_runtime.py#L102) |
+| class | `Limits` | `` | — | [src](../../../core/services/ptc_runtime.py#L131) |
+| class | `Execution` | `` | — | [src](../../../core/services/ptc_runtime.py#L145) |
+| class | `_Capture` | `` | Behold begyndelsen og slutningen inden for ``limit`` bytes; dræn resten. | [src](../../../core/services/ptc_runtime.py#L158) |
+| method | `_Capture.__init__` | `(self, limit, *, keep_tail=…)` | — | [src](../../../core/services/ptc_runtime.py#L161) |
+| method | `_Capture.feed` | `(self, chunk)` | — | [src](../../../core/services/ptc_runtime.py#L168) |
+| method | `_Capture.truncated` | `(self)` | — | [src](../../../core/services/ptc_runtime.py#L179) |
+| method | `_Capture.head` | `(self)` | — | [src](../../../core/services/ptc_runtime.py#L183) |
+| method | `_Capture.text` | `(self)` | — | [src](../../../core/services/ptc_runtime.py#L186) |
+| function | `_result` | `(status, *, stdout=…, stderr=…, exit_code=…, started=…, truncated=…)` | — | [src](../../../core/services/ptc_runtime.py#L197) |
+| function | `_argv` | `(workdir, limits, timeout_s, node)` | — | [src](../../../core/services/ptc_runtime.py#L206) |
+| function | `_kill_group` | `(proc)` | — | [src](../../../core/services/ptc_runtime.py#L245) |
+| function | `_pump` | `(proc, sinks, deadline)` | Læs alle rør til EOF og vent på processen. True hvis fristen blev ramt. | [src](../../../core/services/ptc_runtime.py#L252) |
+| function | `_refuse_constant` | `(name)` | — | [src](../../../core/services/ptc_runtime.py#L282) |
+| function | `_frames` | `(capture)` | (node startede, inspicerede værdier, noget mangler). Streng JSON pr. linje. | [src](../../../core/services/ptc_runtime.py#L286) |
+| function | `execute` | `(code, *, limits=…, bindings=…, dispatch=…, er_afbrudt=…)` | Kør ``code`` indhegnet. Kaster ikke ved fejl i programmet eller værten. | [src](../../../core/services/ptc_runtime.py#L306) |
+| function | `_execute_in` | `(workdir, source, limits, timeout_s, node, started, names, dispatch, er_afbrudt)` | — | [src](../../../core/services/ptc_runtime.py#L352) |
+| function | `_bridged_pump` | `(proc, sinks, in_fd, dispatch, deadline, er_afbrudt)` | Transporten med svar-kanal. Adskilt så den uden-bro-sti er urørt. | [src](../../../core/services/ptc_runtime.py#L433) |
+| function | `run_typescript` | `(code, *, limits=…)` | Kun det kanoniske resultat. | [src](../../../core/services/ptc_runtime.py#L455) |
 
 ## `core/services/ptc_sdk.py`
 _Typet TypeScript-SDK genereret fra tool-registryet — MN-EIU PT-001._
@@ -609,11 +627,4 @@ _One recall path over every memory source (memory repair 2026-09-04, R5)._
 | function | `fuse` | `(query, candidates)` | Re-score candidates: 0.6 × native + 0.4 × BM25 (over the candidate texts), | [src](../../../core/services/recall.py#L253) |
 | function | `empty_message` | `(query)` | — | [src](../../../core/services/recall.py#L297) |
 | function | `recall` | `(query, *, limit=…, sources=…, session_id=…, min_score=…, per_source=…, deadline_s=…)` | Search every memory source with one fused ranking. | [src](../../../core/services/recall.py#L301) |
-
-## `core/services/recall_observability.py`
-_Scalar-only outcome telemetry for scoped recall._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `emit_recall_outcome` | `(**metadata)` | — | [src](../../../core/services/recall_observability.py#L14) |
 

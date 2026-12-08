@@ -1,4 +1,4 @@
-"""PT-002: indhegnet kørsel af ét TypeScript-program (programmatic tool calling).
+"""PT-002/PT-004: indhegnet kørsel af ét TypeScript-program (programmatic tool calling).
 
 Programmet er utroværdigt. Hvert kald får en frisk tmpdir og en frisk
 Node-proces inde i bubblewrap:
@@ -15,8 +15,16 @@ Node-proces inde i bubblewrap:
 Fail closed: kan isolationen ikke etableres, køres programmet IKKE. Der findes
 bevidst ingen uindespærret reservevej (modsat ``bash_sandbox.maybe_wrap``).
 
-Modulet kalder ingen værktøjer og ejer hverken loop eller run-identitet
-(MN-001); bindinger til gatewayen hører ikke hjemme her endnu.
+## Værktøjsbindinger
+
+Uden ``dispatch`` kalder programmet intet — det er den oprindelige overflade.
+Med ``dispatch`` åbnes en returkanal (fd 4), og programmet får ét globalt
+objekt med de navne kalderen autoriserede. Programmet kan kun *bede* om et
+kald; værten afgør om det må ske. Se ``ptc_bridge`` for protokollen.
+
+Modulet ejer hverken loop, run-identitet eller budget (MN-001). Det kalder
+aldrig et værktøj selv: ``dispatch`` er ejerens callback, og den håndhæver
+scope, mandat, budget, cancellation og mutationsbarrierer.
 
 TypeScript afvikles med Nodes type-stripping: kun syntaks der kan slettes
 (ingen ``enum``, ``namespace`` eller parameter-properties), og ingen typetjek.
@@ -34,6 +42,9 @@ import tempfile
 import time
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Any, Callable, Sequence
+
+from core.services import ptc_bridge
 
 NODE_PATH = "/usr/bin/node"
 BWRAP_PATH = "/usr/bin/bwrap"
@@ -42,23 +53,78 @@ PRLIMIT_PATH = "/usr/bin/prlimit"
 #: Loft uanset hvad kalderen beder om.
 MAX_TIMEOUT_S = 120.0
 MAX_CODE_BYTES = 256 * 1024
+#: Loft over hvor mange navne der må eksponeres som bindinger.
+MAX_BINDINGS = 512
 
 #: Node 22. Intet ``--allow-*`` ud over læsning af kaldets egen mappe.
 _PERMISSION_FLAGS = ("--experimental-permission", "--allow-fs-read=/sandbox/*")
 
-# Kører før programmet (``--import``), så programmets linjenumre bevares.
-# ``ready``-rammen beviser, at node faktisk startede: uden den er der ingen succes.
-_PRELUDE = """\
-import {{ writeSync }} from "node:fs";
-const send = (frame) => {{
-  const bytes = Buffer.from(frame + "\\n");
-  for (let n = 0; n < bytes.length; ) n += writeSync({fd}, bytes, n);
-}};
-send('{{"ready":true}}');
-Object.defineProperty(globalThis, "inspect", {{
-  value: (value) => send('{{"value":' + (JSON.stringify(value) ?? "null") + "}}"),
-}});
+_BRIDGE_HELPERS = """\
+const __readLine = (fd) => {
+  for (;;) {
+    const idx = __rx.data.indexOf(10, __rx.pos);
+    if (idx >= 0) {
+      const line = __rx.data.subarray(__rx.pos, idx);
+      __rx.pos = idx + 1;
+      return line;
+    }
+    const chunk = Buffer.alloc(65536);
+    const n = readSync(fd, chunk, 0, chunk.length, null);
+    if (n <= 0) throw new Error("vaerktoejsbroen blev lukket");
+    __rx.data = Buffer.concat([__rx.data.subarray(__rx.pos), chunk.subarray(0, n)]);
+    __rx.pos = 0;
+  }
+};
+let __seq = 0;
+const __rx = { data: Buffer.alloc(0), pos: 0 };
+const __call = (tool, args) => {
+  const id = ++__seq;
+  send('{"call":' + id + ',"tool":' + JSON.stringify(tool)
+       + ',"arguments":' + (JSON.stringify(args ?? {}) ?? "{}") + "}");
+  for (;;) {
+    const line = __readLine(__in);
+    if (!line.length) continue;
+    const frame = JSON.parse(line.toString("utf8"));
+    if (frame && frame.reply === id) {
+      if (frame.ok) return frame.value;
+      throw new Error(typeof frame.error === "string" ? frame.error : "kaldet blev afvist");
+    }
+  }
+};
+const __tools = Object.create(null);
+for (const name of __names) {
+  __tools[name] = (args) => __call(name, args);
+}
+Object.defineProperty(globalThis, "tools", { value: __tools, enumerable: false });
 """
+
+
+def _prelude(fd_out: int, fd_in: int | None = None,
+             tools: Sequence[str] = ()) -> str:
+    """Koden der kører før programmet, så programmets linjenumre bevares.
+
+    ``ready``-rammen beviser at node faktisk startede: uden den er der ingen
+    succes. Med ``fd_in`` tilføjes broen og det global objekt programmet ser.
+    """
+    head = (
+        'import { writeSync, readSync } from "node:fs";\n'
+        "const send = (frame) => {\n"
+        "  const bytes = Buffer.from(frame + \"\\n\");\n"
+        f"  for (let n = 0; n < bytes.length; ) n += writeSync({fd_out}, bytes, n);\n"
+        "};\n"
+        "send('{\"ready\":true}');\n"
+        "Object.defineProperty(globalThis, \"inspect\", {\n"
+        "  value: (value) => send('{\"value\":' + (JSON.stringify(value) ?? \"null\") + \"}\"),\n"
+        "});\n"
+    )
+    if fd_in is None:
+        return head
+    return (
+        head
+        + f"const __in = {fd_in};\n"
+        + "const __names = " + json.dumps(list(tools), ensure_ascii=False) + ";\n"
+        + _BRIDGE_HELPERS
+    )
 
 
 @dataclass(frozen=True)
@@ -72,6 +138,7 @@ class Limits:
     max_processes: int = 64  # tråde tæller med; pr. user-namespace
     max_open_files: int = 256
     tmp_bytes: int = 16 * 1024 * 1024
+    max_calls: int = ptc_bridge.MAX_CALLS
 
 
 @dataclass(frozen=True)
@@ -84,6 +151,8 @@ class Execution:
     inspect_incomplete: bool = False
     #: Antal bytes programmet skrev til stdout, før afkortning.
     stdout_bytes: int = 0
+    #: Transportens facit. ``None`` når programmet ikke fik nogen bindinger.
+    bridge: ptc_bridge.BridgeOutcome | None = None
 
 
 class _Capture:
@@ -234,7 +303,14 @@ def _frames(capture: _Capture) -> tuple[bool, tuple, bool]:
     return ready, tuple(values), incomplete
 
 
-def execute(code: str, *, limits: Limits | None = None) -> Execution:
+def execute(
+    code: str,
+    *,
+    limits: Limits | None = None,
+    bindings: Sequence[str] | None = None,
+    dispatch: Callable[[ptc_bridge.Call], ptc_bridge.DispatchResult] | None = None,
+    er_afbrudt: Callable[[], bool] | None = None,
+) -> Execution:
     """Kør ``code`` indhegnet. Kaster ikke ved fejl i programmet eller værten."""
     limits = limits or Limits()
     if not isinstance(code, str):
@@ -249,6 +325,14 @@ def execute(code: str, *, limits: Limits | None = None) -> Execution:
     if not timeout_s > 0:
         return Execution(_result("denied", stderr="timeout skal være positiv"))
 
+    names: tuple[str, ...] = ()
+    if dispatch is not None:
+        names = tuple(dict.fromkeys(str(n) for n in (bindings or ()) if str(n).strip()))
+        if not names:
+            return Execution(_result("denied", stderr="bindinger kræves når dispatch er sat"))
+        if len(names) > MAX_BINDINGS:
+            return Execution(_result("denied", stderr=f"flere end {MAX_BINDINGS} bindinger"))
+
     node = shutil.which(NODE_PATH)
     if node is None:
         return Execution(_result("error", stderr=f"node kan ikke startes: {NODE_PATH} findes ikke"))
@@ -259,47 +343,70 @@ def execute(code: str, *, limits: Limits | None = None) -> Execution:
     started = time.monotonic()
     try:
         with tempfile.TemporaryDirectory(prefix="ptc-") as workdir:
-            return _execute_in(workdir, source, limits, timeout_s, os.path.realpath(node), started)
+            return _execute_in(workdir, source, limits, timeout_s, os.path.realpath(node),
+                               started, names, dispatch, er_afbrudt)
     except OSError as exc:  # sandkassen kunne ikke startes (bwrap/node/tmpdir); `execute` kaster ALDRIG — fejlen bæres i resultatet med sin aarsag
         return Execution(_result("error", stderr=f"runtime kunne ikke startes: {exc}", started=started))
 
 
 def _execute_in(workdir: str, source: bytes, limits: Limits, timeout_s: float,
-                node: str, started: float) -> Execution:
+                node: str, started: float, names: Sequence[str],
+                dispatch: Callable[[ptc_bridge.Call], ptc_bridge.DispatchResult] | None,
+                er_afbrudt: Callable[[], bool] | None) -> Execution:
+    bridged = dispatch is not None
     read_fd, write_fd = os.pipe()
+    in_read_fd, in_write_fd = os.pipe() if bridged else (-1, -1)
+    proc = None
     try:
         Path(workdir, "main.mts").write_bytes(source)
-        Path(workdir, "prelude.mjs").write_text(_PRELUDE.format(fd=write_fd), encoding="utf-8")
+        Path(workdir, "prelude.mjs").write_text(
+            _prelude(write_fd, in_read_fd if bridged else None, names),
+            encoding="utf-8",
+        )
+        pass_fds = (write_fd, in_read_fd) if bridged else (write_fd,)
         proc = subprocess.Popen(
             _argv(workdir, limits, timeout_s, node),
             stdin=subprocess.DEVNULL,
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
             env={},
-            pass_fds=(write_fd,),
+            pass_fds=pass_fds,
             start_new_session=True,  # egen procesgruppe
         )
         os.close(write_fd)
         write_fd = -1
+        if bridged:
+            os.close(in_read_fd)
+            in_read_fd = -1
         out = _Capture(limits.max_stdout_bytes)
         err = _Capture(limits.max_stderr_bytes)
         # Kontrolkanalen beholder kun begyndelsen: halve rammer må ikke limes sammen.
         control = _Capture(limits.max_inspect_bytes, keep_tail=False)
+        sinks = {proc.stdout.fileno(): out, proc.stderr.fileno(): err, read_fd: control}
+        bridge_outcome = None
         try:
-            timed_out = _pump(
-                proc,
-                {proc.stdout.fileno(): out, proc.stderr.fileno(): err, read_fd: control},
-                started + timeout_s,
-            )
+            if bridged:
+                bridge_outcome = ptc_bridge.run_bridge(
+                    proc, sinks,
+                    control_fd=read_fd, in_fd=in_write_fd,
+                    dispatch=dispatch, deadline=started + timeout_s,
+                    er_afbrudt=er_afbrudt,
+                )
+                timed_out = bridge_outcome.timed_out
+            else:
+                timed_out = _pump(proc, sinks, started + timeout_s)
         finally:
             _kill_group(proc)
             proc.wait()
             proc.stdout.close()
             proc.stderr.close()
     finally:
-        os.close(read_fd)
-        if write_fd >= 0:
-            os.close(write_fd)
+        for fd in (read_fd, write_fd, in_read_fd, in_write_fd):
+            if fd >= 0:
+                try:
+                    os.close(fd)
+                except OSError:  # fd er allerede lukket i denne sti; at lukke igen er en no-op, ikke en fejl
+                    pass
 
     ready, inspected, incomplete = _frames(control)
     stderr = err.text()
@@ -319,6 +426,29 @@ def _execute_in(workdir: str, source: bytes, limits: Limits, timeout_s: float,
         inspected,
         incomplete,
         out.total,
+        bridge_outcome,
+    )
+
+
+def _bridged_pump(proc, sinks, in_fd: int, dispatch, deadline: float,
+                  er_afbrudt) -> ptc_bridge.BridgeOutcome:
+    """Transporten med svar-kanal. Adskilt så den uden-bro-sti er urørt."""
+    control_sink = sinks[ptc_bridge.PROTOCOL_FD_OUT] if ptc_bridge.PROTOCOL_FD_OUT in sinks else None
+    # Kontrolkanalen er den pipe vi selv oprettede; find den som den sink der er en _Capture
+    # med keep_tail=False (samme objekt som `control` i `_execute_in`).
+    targets: dict[int, Any] = {}
+    for fd, sink in sinks.items():
+        if sink is control_sink:
+            continue
+        targets[fd] = sink
+    control_fd = next(fd for fd, sink in sinks.items() if sink is control_sink)
+    return ptc_bridge.run_bridge(
+        proc,
+        {control_fd: bytearray(), **targets},
+        in_fd,
+        dispatch,
+        deadline=deadline,
+        er_afbrudt=er_afbrudt,
     )
 
 

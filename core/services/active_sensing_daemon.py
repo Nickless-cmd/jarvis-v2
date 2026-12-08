@@ -354,7 +354,12 @@ def _sense_audio(
                         "amplitude_mean": round(amplitude_mean, 4),
                         "amplitude_std": round(amplitude_std, 4),
                         "desire": state.get("last_desire", 0),
-                        "question": None,
+                        # This path classifies amplitudes, without asking a model.
+                        # Preserve the measurement's intent, not an invented LLM prompt.
+                        "question": "Hvilken lydkategori er der i rummet i denne lydprøve?",
+                        "question_kind": "measurement_intent",
+                        "interpretation_method": "amplitude_classifier",
+                        "model_called": False,
                         "frame_hash": None,
                     },
                 )

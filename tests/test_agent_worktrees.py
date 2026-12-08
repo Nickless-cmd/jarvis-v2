@@ -643,3 +643,35 @@ def test_a_decided_worktree_still_counts_toward_the_disk_byte_quota(wt, monkeypa
     with wt.c_._conn() as conn:
         assert wt.W_._holding_bytes(conn, "runtime-container") > 0
         assert "decided" in wt.W_.HOLDING and "decided" not in wt.W_.COUNTED
+
+
+def test_two_session_workspaces_pin_distinct_shas_even_when_source_advances(wt, monkeypatch):
+    """The session's checkout determines the base, not the main repo's HEAD."""
+    from pathlib import Path
+    from core.services import agent_task_facade as facade
+
+    repo = Path(wt.repo_)
+    other = repo.parent / "session-two"
+    sha_one = wt.head()
+    sh("git", "worktree", "add", "-b", "session-two", str(other), cwd=repo)
+    (other / "second.txt").write_text("session two\n")
+    sh("git", "add", "second.txt", cwd=other)
+    sh("git", "commit", "-m", "second", cwd=other)
+    sha_two = sh("git", "rev-parse", "HEAD", cwd=other).strip()
+    sessions = {"one": str(repo), "two": str(other)}
+    monkeypatch.setattr(facade, "_session_scope", lambda owner, sid: ("repo", sessions[sid]))
+    pinned = []
+    for session in sessions:
+        plan = facade.derive(owner_user_id="bjorn", origin_session_id=session,
+                             parent_run_id="parent", parent_agent_id="jarvis", description="Implement",
+                             prompt="Change the source", subagent_type="executor", model="", run_in_background=True)
+        assignment = wt.task("agent-" + session)
+        worktree, _ = wt.prov(assignment, repo=plan["workspace"])
+        pinned.append(worktree)
+    assert [w["base_commit"] for w in pinned] == [sha_one, sha_two]
+    (other / "second.txt").write_text("advanced\n")
+    sh("git", "add", "second.txt", cwd=other)
+    sh("git", "commit", "-m", "advance source", cwd=other)
+    assert sh("git", "rev-parse", "HEAD", cwd=other).strip() != sha_two
+    assert sh("git", "rev-parse", "HEAD", cwd=pinned[1]["path"]).strip() == sha_two
+    assert wt.W_.get(worktree_id=pinned[1]["worktree_id"])["base_commit"] == sha_two

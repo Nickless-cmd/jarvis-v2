@@ -1,3 +1,17 @@
+## 2026-12-08 — Side-task implementation batch: budget admission, reboot integrity and base isolation
+
+**side-efcf5f69f1:** requested/effective budgets and actual-route substitutions are returned and persisted at admission, including stable replay. Task still cannot enlarge its role ceiling; trusted direct dispatch uses its existing validated mandate. 120 facade/service/council tests passed. Provider-specific independent limits require a separate audit.
+
+**side-4750d5777a:** unexpected reboot schedules bounded read-only HEAD/connectivity checks outside boot. Results are published on the existing reboot event family. Twelve tests passed. Git 2.53.0 and persistent service journaling measured on CT105; fsync rollout commands documented, not applied. Not deployed or observed in a live reboot.
+
+**side-a339480c2d:** current main already derives the repository from the session workspace and stores a resolved SHA. The global-config workaround is absent from main. A real-Git/SQLite regression proves two session bases remain distinct and advancing the source branch does not move an assigned base. One new test passed; this does not certify retention/g2.
+
+**Existing-code verification:** 109 lease/model-policy/facade tests passed; the lease fix is already in 19dc256b6. Historical production outcomes still include 55 completed rows with error codes; no rows were rewritten. 111 delivery-runtime/continuation tests passed, including cancel-prefix persistence. These checks do not certify every acceptance condition in the larger continuation proposal. No live task was closed, no code pushed and no service restarted.
+
+## 2026-12-08 — side-665c1e4b7e — Audio measurement provenance
+
+The active audio path is a deterministic amplitude classifier, not an LLM call. Archive metadata now carries its measurement question, question_kind, interpretation_method and model_called=false. The new regression failed before the change; all 17 sensing tests pass. Not deployed; no live archive row has been created or rewritten.
+
 ## 2026-12-08 — In-session task continuation: built, tested, not yet observed in production
 
 - **Done:** measurement of real stop reasons, policy + glue + wiring + tools + events + kill switch, 102 new tests (end-to-end through real exit and dispatcher) + 15 for the measurement script, spec. **Not done:** a dedicated Desk card for checkpoint vs delivery (data is in events/`describe()`); a live end-to-end run on production; the independent review is recorded in the DEVLOG once finished.

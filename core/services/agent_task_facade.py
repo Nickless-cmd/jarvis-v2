@@ -235,6 +235,10 @@ def derive(*, owner_user_id: str, origin_session_id: str, parent_run_id: str,
 
     # Fixed, countable limits. A child Task cannot fan out in this first complete slice.
     role = _ROLE.get(kind, kind)
+    try:
+        requested_budget_tokens = max(0, int(budget_tokens or 0))
+    except (TypeError, ValueError):
+        requested_budget_tokens = 0
     budget_tokens = _budget_for(role, budget_tokens)
     max_turns = 12 if writes else 8
     deadline = (datetime.now(UTC) + timedelta(minutes=45 if writes else 30)).isoformat()
@@ -309,6 +313,7 @@ def derive(*, owner_user_id: str, origin_session_id: str, parent_run_id: str,
         "workspace": workspace if writes else "", "target": "runtime-container",
         "tool_policy": "worktree-write" if writes else "read-only-runtime",
         "allowed_tools": tools, "budget_tokens": budget_tokens, "max_turns": max_turns,
+        "requested_budget_tokens": requested_budget_tokens,
         "deadline_at": deadline, "idempotency_key": idem,
         "run_in_background": bool(run_in_background),
         "mandate": {

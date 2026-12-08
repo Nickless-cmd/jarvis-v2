@@ -536,3 +536,16 @@ def test_en_cli_rute_er_et_krav_ikke_en_praeference(monkeypatch):
     set_.clear()
     task.execute(**_task_kald())
     assert set_.get("model_required") is False, "en tom modelstreng er ikke et krav"
+
+
+def test_oversized_budget_remains_visible_without_granting_extra_tokens(monkeypatch):
+    from core.services import agent_task_facade as task
+
+    monkeypatch.setattr(task, "_session_scope", lambda *a: ("repo", "/repo"))
+    monkeypatch.setattr(task.os.path, "exists", lambda path: path == "/repo/.git")
+    plan = task.derive(owner_user_id="bjorn", origin_session_id="s", parent_run_id="r",
+                       parent_agent_id="jarvis", description="Review", prompt="Review sources",
+                       subagent_type="critic", model="", run_in_background=True,
+                       budget_tokens=60000)
+    assert plan["requested_budget_tokens"] == 60000
+    assert plan["budget_tokens"] == plan["mandate"]["budget_tokens"] == 16000

@@ -458,3 +458,21 @@ def test_mixed_siger_begge_dele_naar_begge_gav_indtryk(
     asd._sense_mixed({}, datetime.now(UTC))
 
     assert skrevet[0].startswith("Jeg så og lyttede samtidig."), skrevet[0]
+
+
+def test_active_audio_records_its_measurement_question_without_inventing_a_model_call(
+    isolated_runtime, monkeypatch,
+):
+    from core.services import active_sensing_daemon as asd
+    from core.services import ambient_sound_daemon as amb
+    from core.services import sensory_archive as archive
+
+    monkeypatch.setattr(amb, "_capture_sample", lambda **kw: ("talk", 0.02, 0.01, None))
+    recorded = []
+    monkeypatch.setattr(archive, "record_audio", lambda content, **kw: recorded.append(kw["metadata"]) or {"id": "audio-test"})
+    result = asd._sense_audio({}, datetime.now(UTC))
+    assert result["ok"]
+    assert recorded[0]["question"]
+    assert recorded[0]["question_kind"] == "measurement_intent"
+    assert recorded[0]["interpretation_method"] == "amplitude_classifier"
+    assert recorded[0]["model_called"] is False

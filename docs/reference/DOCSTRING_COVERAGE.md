@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 11496/20768 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 11498/20774 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -28,7 +28,7 @@ Generated from source. 11496/20768 functions/methods documented (55%). The list 
 | `core.memory` | 55 | 142 | 38% |
 | `core.plugins` | 6 | 9 | 66% |
 | `core.runtime` | 979 | 1710 | 57% |
-| `core.services` | 7776 | 14187 | 54% |
+| `core.services` | 7778 | 14193 | 54% |
 | `core.services.decision_triggers` | 3 | 6 | 50% |
 | `core.services.nexus_events` | 43 | 88 | 48% |
 | `core.services.prompt_sections` | 156 | 244 | 63% |
@@ -46,7 +46,7 @@ Generated from source. 11496/20768 functions/methods documented (55%). The list 
 | `scripts.diagnostics` | 1 | 7 | 14% |
 | `scripts.pipelines` | 64 | 83 | 77% |
 
-## Undocumented public functions (2822)
+## Undocumented public functions (2825)
 
 - `apps/api/jarvis_api/app.py` :: `create_app` (L239)
 - `apps/api/jarvis_api/mcp_server.py` :: `CapabilityGate.on_call_tool` (L1130)
@@ -779,6 +779,8 @@ Generated from source. 11496/20768 functions/methods documented (55%). The list 
 - `core/services/agency_cartographer.py` :: `start_agency_cartographer_daemon` (L200)
 - `core/services/agency_cartographer.py` :: `stop_agency_cartographer_daemon` (L210)
 - `core/services/agency_map.py` :: `build_agency_map_surface` (L15)
+- `core/services/agent_admission_metadata.py` :: `budget_view` (L7)
+- `core/services/agent_admission_metadata.py` :: `route_view` (L15)
 - `core/services/agent_approval_notify.py` :: `wake_message` (L28)
 - `core/services/agent_bridge.py` :: `human_resolve` (L390)
 - `core/services/agent_bridge.py` :: `idempotency_class` (L64)
@@ -791,7 +793,7 @@ Generated from source. 11496/20768 functions/methods documented (55%). The list 
 - `core/services/agent_contract_projection.py` :: `close` (L625)
 - `core/services/agent_contract_projection.py` :: `followup` (L600)
 - `core/services/agent_contract_projection.py` :: `mark_read` (L516)
-- `core/services/agent_contract_service.py` :: `list_approvals` (L1072)
+- `core/services/agent_contract_service.py` :: `list_approvals` (L1076)
 - `core/services/agent_integration_policy.py` :: `capability` (L55)
 - `core/services/agent_loop_core.py` :: `LoopIO.after_round` (L790)
 - `core/services/agent_loop_core.py` :: `LoopIO.after_tool` (L788)
@@ -826,7 +828,7 @@ Generated from source. 11496/20768 functions/methods documented (55%). The list 
 - `core/services/agent_skill_distiller.py` :: `distill_all_known_roles` (L133)
 - `core/services/agent_skill_library.py` :: `list_skill_mutations` (L217)
 - `core/services/agent_task_facade.py` :: `derive` (L195)
-- `core/services/agent_task_facade.py` :: `execute` (L443)
+- `core/services/agent_task_facade.py` :: `execute` (L448)
 - `core/services/agent_todos.py` :: `add_todo` (L196)
 - `core/services/agent_todos.py` :: `clear_session_todos` (L379)
 - `core/services/agent_todos.py` :: `list_todos` (L68)
@@ -1840,8 +1842,9 @@ Generated from source. 11496/20768 functions/methods documented (55%). The list 
 - `core/services/reasoning_classifier.py` :: `build_reasoning_classifier_surface` (L275)
 - `core/services/reasoning_escalation.py` :: `build_reasoning_escalation_surface` (L232)
 - `core/services/reasoning_interceptor.py` :: `intercept_round` (L161)
-- `core/services/reboot_awareness_daemon.py` :: `build_reboot_awareness_surface` (L227)
-- `core/services/reboot_awareness_daemon.py` :: `get_last_boot_event` (L202)
+- `core/services/reboot_awareness_daemon.py` :: `build_reboot_awareness_surface` (L230)
+- `core/services/reboot_awareness_daemon.py` :: `get_last_boot_event` (L205)
+- `core/services/reboot_repository_check.py` :: `check_repository` (L15)
 - `core/services/recall.py` :: `empty_message` (L297)
 - `core/services/recall_observability.py` :: `emit_recall_outcome` (L14)
 - `core/services/recall_ownership_migration.py` :: `RecallOwnershipReport.authoritative_count` (L49)

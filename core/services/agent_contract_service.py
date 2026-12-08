@@ -279,6 +279,7 @@ def dispatch_agent(
     context_mode: str = "fresh", context_excerpt: str = "", accept_fork_switch: bool = False,
     reasoning_effort: str = "",
     wake_parent: bool = True,
+    requested_budget_tokens: int | None = None,
     deadline_at: str = "", mandate: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Accepter en afgraenset opgave til en ny agent og returner id'er STRAKS.
@@ -353,9 +354,12 @@ def dispatch_agent(
             return _err("INVALID_SCOPE", "klienten annoncerer ingen af de oensede operator-vaerktoejer")
         tool_policy = tool_policy or ("client-operator" if any(t not in agent_bridge.READ_TOOLS for t in allowed_tools)
                                       else "read-only-client")
+    from core.services.agent_admission_metadata import budget_view, route_view, replay_route
+    budget_info = budget_view(budget_tokens, requested_budget_tokens)
     digest = _digest(goal=goal, role=role, description=description, tool_policy=tool_policy,
                      allowed_tools=allowed_tools or [], target=target, budget=budget_tokens,
                      turns=max_turns, expected=expected_result, model=model, model_required=model_required,
+                     **({"requested_budget": requested_budget_tokens} if budget_info["adjusted"] else {}),
                      parent=parent_agent_id, parent_run=parent_run_id, writes=writes, workspace=workspace,
                      # kun naar de afviger fra standarden: en gammel noegle skal stadig matche efter opgradering
                      **({"context": [context_mode, context_excerpt, accept_fork_switch, reasoning_effort]}
@@ -367,7 +371,8 @@ def dispatch_agent(
         if prior["request_digest"] != digest:
             return _err("IDEMPOTENCY_CONFLICT", idempotency_key)
         return {**_accept_view({"agent_id": prior["agent_id"], "assignment_id": prior["assignment_id"],
-                                "status": prior["status"], "replayed": True})}
+                                "status": prior["status"], "replayed": True}),
+                "route": replay_route(prior["assignment_id"])}
     if (unavailable := _worker_unavailable()):
         did = _record_refusal(
             owner_user_id=owner_user_id, code=unavailable["code"], detail=unavailable["error"],
@@ -429,7 +434,7 @@ def dispatch_agent(
             route=route, extra={"reasoning_effort": reasoning_effort},
         )
         return _with_decision_id(_err(exc.code, str(exc), "admission"), did)
-    route = dict(route, context_mode=plan["context_mode"], context_path=plan["plan_path"],
+    route = dict(route, budget=budget_info, context_mode=plan["context_mode"], context_path=plan["plan_path"],
                  reasoning_effort=plan["reasoning_effort"], effort_source=plan["effort_source"],
                  parent_provider=plan["parent_provider"], parent_model=plan["parent_model"],
                  parent_effort=plan["parent_effort"])
@@ -519,8 +524,7 @@ def dispatch_agent(
                             "ORDER BY attempt_no LIMIT 1", (a["assignment_id"],)).fetchone()
     view = _accept_view({"agent_id": agent_id, "assignment_id": a["assignment_id"],
                          "run_id": run["run_id"] if run else "", "status": a["status"]})
-    view["route"] = {"route_source": route["route_source"], "provider": route["provider"],
-                     "model": route["model"], "quota": route.get("quota") or {}}
+    view["route"] = route_view(route)
     view["context"] = fork.plan_view(plan)
     if worktree is not None:
         view["worktree"] = {"worktree_id": worktree["worktree_id"], "branch": worktree["branch"],

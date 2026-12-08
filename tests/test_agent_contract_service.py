@@ -519,3 +519,26 @@ def test_et_brugerstop_spaerrer_vaekningen_fra_en_dispatch(sv):
         "SELECT * FROM agent_wait_contracts WHERE origin_session_id=?", (S,)).fetchone()
     assert row["status"] == "stopped", row["status"]
     assert row["wake_task_id"] == ""
+
+
+def test_dispatch_exposes_and_persists_adjusted_budget_and_actual_route(sv, monkeypatch):
+    from core.services import agent_model_policy as policy
+    from core.runtime import db_agent_route
+
+    sv.on()
+    route = policy.decide_route(owner_user_id=O, role="critic", budget_tokens=16000)
+    substitution = {"requested": "unknown/model", "actual": f"{route['provider']}/{route['model']}", "reason": "ukendt_model"}
+    monkeypatch.setattr(policy, "decide_route", lambda **kw: {**route, "substitution": substitution})
+    args = dict(role="critic", model="unknown/model", budget_tokens=16000,
+                requested_budget_tokens=60000, idempotency_key="budget-visible")
+    out = sv.d(**args)
+    assert out["status"] == "accepted"
+    budget = out["route"]["budget"]
+    assert budget == {"requested_tokens": 60000, "effective_tokens": 16000,
+                      "adjusted": True, "reason": "runtime_policy_limit"}
+    assert out["route"]["substitution"] == substitution
+    decision = db_agent_route.attempts_for_assignment(out["assignment_id"])[0]["decision"]
+    assert decision["budget"] == budget
+    assert sv.d(**args)["route"] == out["route"]
+    assert len(sv.started) == 1
+    assert sv.d(**{**args, "requested_budget_tokens": 50000})["code"] == "IDEMPOTENCY_CONFLICT"

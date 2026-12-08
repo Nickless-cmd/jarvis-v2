@@ -184,6 +184,9 @@ def detect_reboot() -> dict[str, Any] | None:
     except Exception:
         pass
 
+    from core.services.reboot_repository_check import schedule_check
+    schedule_check(result)
+
     # Install signal handlers for graceful shutdown detection
     _install_signal_handlers()
 

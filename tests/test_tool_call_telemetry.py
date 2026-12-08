@@ -603,3 +603,35 @@ def test_aarsagen_klippes_ved_graensen():
         "vis_widget", "error", {}, {"status": "error", "error": lang}
     )
     assert len(p["error"]) == t.ERROR_GRAENSE
+
+
+def test_fejl_aarsagen_redigeres_foer_den_gemmes():
+    """300 tegn er en stoerrelsesgraense, ikke en sanitering (Bjoern 8/12-2026).
+
+    En fejlbesked kan baere en noegle — fx naar et vaerktoej citerer den
+    kommando eller det argument der fejlede. Redaktionen skal derfor koere
+    FOER klipningen: en noegle der klippes midt i mister sit praefiks og
+    undslipper dermed moenstret.
+    """
+    import core.tools.tool_call_telemetry as t
+
+    hemmelig = "sk-ant-api03-" + "A" * 40
+    p = t.byg_completed_payload(
+        "bash", "error",
+        {"command": "curl -H 'x-api-key: " + hemmelig + "'"},
+        {"status": "error", "error": "kald fejlede med noegle " + hemmelig + " afvist"},
+    )
+    assert "error" in p
+    assert hemmelig not in p["error"], "hemmeligheden stod urenset i eventet"
+    assert "kald fejlede" in p["error"], "resten af aarsagen skal stadig staa der"
+
+
+def test_en_noegle_der_staar_til_sidst_i_vinduet_overlever_ikke():
+    """Klippes FOER redaktion, kan en noegle hvis praefiks ligger uden for
+    vinduet staa tilbage som en ren vaerdi uden moenster at matche."""
+    import core.tools.tool_call_telemetry as t
+
+    hemmelig = "ghp_" + "B" * 36
+    aarsag = "x" * 290 + " " + hemmelig
+    p = t.byg_completed_payload("bash", "error", {}, {"status": "error", "error": aarsag})
+    assert hemmelig not in p["error"]

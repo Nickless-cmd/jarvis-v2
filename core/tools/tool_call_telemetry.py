@@ -365,5 +365,17 @@ def byg_completed_payload(
     if isinstance(result, dict) and str(status) not in _OK_STATUSSER:
         aarsag = str(result.get("error") or "").strip()
         if aarsag:
+            # Redaktion FOER klipning (8/12-2026, Bjoern: «afkortning til 300
+            # tegn er ikke sanitering»). Raekkefoelgen er ikke ligegyldig: en
+            # noegle der klippes midt i mister sit praefiks og undslipper
+            # dermed moenstret. Kan redaktionen ikke koere, gemmes INTET —
+            # hellere en utalt fejl end en urenset.
+            try:
+                from core.services.secret_redaction import redact as _redact
+                aarsag = _redact(aarsag)
+            except Exception:  # noqa: BLE001 — fail-closed, se ovenfor
+                logger.warning("kunne ikke redigere fejl-aarsagen — gemmer den ikke",
+                               exc_info=True)
+                aarsag = ""
             payload["error"] = aarsag[:ERROR_GRAENSE]
     return payload

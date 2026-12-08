@@ -19,6 +19,20 @@ from core.tools.widget_tools import _exec_vis_widget
 _FRAG = "<table><tr><td>94,2</td></tr></table>"
 
 
+@pytest.fixture(autouse=True)
+def _autoriseret_destination(monkeypatch):
+    """En samtale at vise fladen i — ellers afvises kaldet FOER valideringen.
+
+    Destinationen afgoeres foer der pakkes (8/12-2026), saa en test uden
+    samtale maaler gaten og ikke widgetten. Den test der bevidst maaler
+    «ingen destination» overstyrer denne patch i sin egen krop.
+    """
+    monkeypatch.setattr(
+        "core.services.session_context_resolve.aktiv_session_id",
+        lambda standard="": "chat-test",
+    )
+
+
 @pytest.fixture
 def rig(monkeypatch, tmp_path):
     import core.tools.widget_tools as W
@@ -114,7 +128,13 @@ def test_uden_samtale_siger_HVORFOR_og_lover_ikke_et_forsoeg_mere(monkeypatch, t
     )
     assert "ingen aktiv samtale" in tekst, "aarsagen skal staa i beskeden"
     assert "tekst" in tekst, "den skal sige hvad han kan gøre i stedet"
-    assert ud["path"], "filen er gemt — stien skal med, saa den ikke er tabt"
+    # 8/12-2026: der skrives INGEN fil. Foer blev HTML'en pakket og gemt FOER
+    # destinationen blev afgjort, saa hvert rutine-kald efterlod en foraeldroes
+    # fil i shared/generated/widgets. Uden en traad er der ingen visning at
+    # gemme til, og svaret skal sige det med det samme.
+    assert "path" not in ud, "der maa ikke gemmes en fil uden en destination"
+    assert not (tmp_path / "w").exists(), "der blev skrevet en foraeldroes fil"
+    assert ud.get("retryable") is False, "udfaldet skal vaere ikke-retrybart"
     assert noteret == []
 
 

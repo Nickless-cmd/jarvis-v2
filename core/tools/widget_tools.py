@@ -40,6 +40,22 @@ def _exec_vis_widget(args: dict[str, Any]) -> dict[str, Any]:
     """Pak, gem og laeg widget'en i traaden. Kaster aldrig."""
     from core.services.widget_dokument import WidgetFejl, pak
 
+    # Destinationen afgoeres FOER der pakkes eller skrives (8/12-2026, Bjoern).
+    # Maalt: rutiner kaldte vaerktoejet 3 gange i doegnet i tolv dage, og hver
+    # gang blev HTML-filen skrevet FOER det blev opdaget at der ikke var nogen
+    # traad at vise den i — filen laa tilbage som en foraeldroes fil. Uden en
+    # autoriseret destination findes der ingen visning, saa svaret skal vaere
+    # struktureret og IKKE-retrybart: et forsoeg mere giver praecis samme svar.
+    from core.services.session_context_resolve import aktiv_session_id
+
+    if not aktiv_session_id("").strip():
+        return {
+            "status": "error",
+            "retryable": False,
+            "error": ("der er ingen aktiv samtale at vise fladen i (fx et baggrundsrun "
+                      "eller en rutine) — skriv indholdet som tekst i svaret i stedet"),
+        }
+
     titel = str(args.get("titel") or "").strip()
     try:
         dokument = pak(str(args.get("html") or ""), titel=titel)
@@ -81,15 +97,8 @@ def _exec_vis_widget(args: dict[str, Any]) -> dict[str, Any]:
         # vaerktoej 16 gange i traek, fordi beskeden sagde «proev igen» om en
         # aarsag der er strukturel — uden en samtale findes der ingen traad at
         # saette fladen i. Et forsoeg mere giver praecis samme svar.
-        from core.services.session_context_resolve import aktiv_session_id
-
-        if not aktiv_session_id("").strip():
-            return {"status": "error",
-                    "error": "widget'en er gemt, men der er ingen aktiv samtale at vise den i "
-                             "(fx et baggrundsrun) — den kan derfor ikke vises her; "
-                             "skriv indholdet som tekst i svaret i stedet",
-                    "path": str(sti)}
         return {"status": "error",
+                "retryable": False,
                 "error": "widget'en blev gemt, men kunne ikke registreres som vedhaeftning "
                          "— den kan derfor ikke vises her",
                 "path": str(sti)}

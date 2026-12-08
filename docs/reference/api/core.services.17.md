@@ -775,33 +775,35 @@ _Normaliserer og validerer ``jarvis-ui``-blokke FØR de når chatten._
 | function | `_tekst` | `(vaerdi)` | Spejl rendererens ``text()``: kun strenge, trimmet, tom = falsk. | [src](../../../core/services/jarvis_ui_guard.py#L296) |
 | function | `_sti_dele` | `(sti)` | Python-spejl af ``gyldigBindSti`` i desk-klienten. | [src](../../../core/services/jarvis_ui_guard.py#L301) |
 | function | `_er_skalar` | `(vaerdi)` | — | [src](../../../core/services/jarvis_ui_guard.py#L336) |
-| function | `_bind_refs` | `(tekst, *, tool_results, run_id)` | — | [src](../../../core/services/jarvis_ui_guard.py#L344) |
-| class | `_KontrolFejl` | `` | — | [src](../../../core/services/jarvis_ui_guard.py#L450) |
-| function | `_er_tal` | `(v)` | — | [src](../../../core/services/jarvis_ui_guard.py#L454) |
-| function | `_sandhed` | `(v)` | — | [src](../../../core/services/jarvis_ui_guard.py#L458) |
-| function | `_er_each_element` | `(v)` | — | [src](../../../core/services/jarvis_ui_guard.py#L462) |
-| function | `_indsaet_element` | `(indre, navn, element)` | ``{navn}`` for skalarer, ``{navn.felt}``/``{navn.a[0]}`` for objekter. Mangler => uroert. | [src](../../../core/services/jarvis_ui_guard.py#L466) |
-| function | `_skalar_tekst` | `(v)` | — | [src](../../../core/services/jarvis_ui_guard.py#L485) |
-| function | `_tokens` | `(kilde)` | — | [src](../../../core/services/jarvis_ui_guard.py#L495) |
-| function | `_eval_udtryk` | `(kilde, scope)` | — | [src](../../../core/services/jarvis_ui_guard.py#L510) |
-| function | `_slaa_op` | `(dele, scope, sti)` | — | [src](../../../core/services/jarvis_ui_guard.py#L676) |
-| function | `_pars_kontrol` | `(tekst)` | Træ af ``("tekst", s)`` / ``("each", liste, navn, krop)`` / ``("if", udtryk, da, ellers)``. | [src](../../../core/services/jarvis_ui_guard.py#L690) |
-| function | `_udfold_noder` | `(noder, scope)` | — | [src](../../../core/services/jarvis_ui_guard.py#L737) |
-| function | `udfold_kontrol` | `(tekst, scope)` | Udfold kontrolstrukturer i én tekst. Kaster ``_KontrolFejl`` ved fejl. | [src](../../../core/services/jarvis_ui_guard.py#L761) |
-| function | `_udfold_indhold` | `(tekst)` | Udfold kontrolstrukturer i alle strenge i en flades JSON. Hård fejl pr. streng. | [src](../../../core/services/jarvis_ui_guard.py#L771) |
-| function | `_bind_indhold` | `(tekst, *, tool_results, run_id)` | Lag 1 (``{ref:…}``) og derefter lag 2 (``{#each}``/``{#if}``). | [src](../../../core/services/jarvis_ui_guard.py#L810) |
-| function | `_liste` | `(vaerdi, maks)` | Spejl rendererens ``list()``: kun objekter, afkortet til ``maks``. | [src](../../../core/services/jarvis_ui_guard.py#L826) |
-| function | `_endeligt_tal` | `(vaerdi)` | Et tal vi kan regne med. ``NaN`` og ``Infinity`` ER tal for Python, men | [src](../../../core/services/jarvis_ui_guard.py#L833) |
-| function | `_er_pakket_dokument` | `(html)` | Er dette allerede et komplet dokument fra ``widget_dokument.pak``? | [src](../../../core/services/jarvis_ui_guard.py#L842) |
-| function | `_diagnosticér` | `(data, dybde=…)` | Afgør om rendereren viser blokken. Returnerer (niveau, fejl). | [src](../../../core/services/jarvis_ui_guard.py#L862) |
-| function | `_validér` | `(tekst)` | — | [src](../../../core/services/jarvis_ui_guard.py#L1572) |
-| function | `_opdater_json_dybde` | `(linje, dybde, i_streng)` | Tæl ueskaperede ``{`` og ``}`` uden for JSON-strenge på én linje. | [src](../../../core/services/jarvis_ui_guard.py#L1592) |
-| function | `_ligner_json_fortsaettelse` | `(linje)` | True hvis linjen kan være næste linje i en flerlinje-JSON-blok. | [src](../../../core/services/jarvis_ui_guard.py#L1613) |
-| function | `_find_bar_blok_slut` | `(linjer, start_idx, foerste_json)` | Returnér eksklusivt slutindeks for en bar ``jarvis-ui``-blok. | [src](../../../core/services/jarvis_ui_guard.py#L1623) |
-| function | `normalisér` | `(text, *, run_id=…, tool_results=…)` | Normalisér alle ``jarvis-ui``-blokke i teksten. Returnerer ny tekst. | [src](../../../core/services/jarvis_ui_guard.py#L1635) |
-| function | `_normalisér_indre` | `(text, *, run_id, tool_results)` | — | [src](../../../core/services/jarvis_ui_guard.py#L1663) |
-| function | `_registrér` | `(aendringer, *, run_id)` | — | [src](../../../core/services/jarvis_ui_guard.py#L1840) |
-| function | `fejl_i_flader` | `(text, *, run_id=…, tool_results=…)` | Returnér de fejl der gør en ``jarvis-ui``-blok død eller ufuldstændig. | [src](../../../core/services/jarvis_ui_guard.py#L1860) |
+| function | `_oversaet_bind_fejl` | `(fejl)` | Kontraktens fejlform → ``_bind_refs``' (nodePath=foraelder, property=navn). | [src](../../../core/services/jarvis_ui_guard.py#L352) |
+| function | `_bind_vedvarende` | `(data)` | Løs ``{ref:<id>@<rev>.<sti>}`` gennem den vedvarende kontrakt. | [src](../../../core/services/jarvis_ui_guard.py#L368) |
+| function | `_bind_refs` | `(tekst, *, tool_results, run_id)` | — | [src](../../../core/services/jarvis_ui_guard.py#L402) |
+| class | `_KontrolFejl` | `` | — | [src](../../../core/services/jarvis_ui_guard.py#L519) |
+| function | `_er_tal` | `(v)` | — | [src](../../../core/services/jarvis_ui_guard.py#L523) |
+| function | `_sandhed` | `(v)` | — | [src](../../../core/services/jarvis_ui_guard.py#L527) |
+| function | `_er_each_element` | `(v)` | — | [src](../../../core/services/jarvis_ui_guard.py#L531) |
+| function | `_indsaet_element` | `(indre, navn, element)` | ``{navn}`` for skalarer, ``{navn.felt}``/``{navn.a[0]}`` for objekter. Mangler => uroert. | [src](../../../core/services/jarvis_ui_guard.py#L535) |
+| function | `_skalar_tekst` | `(v)` | — | [src](../../../core/services/jarvis_ui_guard.py#L554) |
+| function | `_tokens` | `(kilde)` | — | [src](../../../core/services/jarvis_ui_guard.py#L564) |
+| function | `_eval_udtryk` | `(kilde, scope)` | — | [src](../../../core/services/jarvis_ui_guard.py#L579) |
+| function | `_slaa_op` | `(dele, scope, sti)` | — | [src](../../../core/services/jarvis_ui_guard.py#L745) |
+| function | `_pars_kontrol` | `(tekst)` | Træ af ``("tekst", s)`` / ``("each", liste, navn, krop)`` / ``("if", udtryk, da, ellers)``. | [src](../../../core/services/jarvis_ui_guard.py#L759) |
+| function | `_udfold_noder` | `(noder, scope)` | — | [src](../../../core/services/jarvis_ui_guard.py#L806) |
+| function | `udfold_kontrol` | `(tekst, scope)` | Udfold kontrolstrukturer i én tekst. Kaster ``_KontrolFejl`` ved fejl. | [src](../../../core/services/jarvis_ui_guard.py#L830) |
+| function | `_udfold_indhold` | `(tekst)` | Udfold kontrolstrukturer i alle strenge i en flades JSON. Hård fejl pr. streng. | [src](../../../core/services/jarvis_ui_guard.py#L840) |
+| function | `_bind_indhold` | `(tekst, *, tool_results, run_id)` | Lag 1 (``{ref:…}``) og derefter lag 2 (``{#each}``/``{#if}``). | [src](../../../core/services/jarvis_ui_guard.py#L879) |
+| function | `_liste` | `(vaerdi, maks)` | Spejl rendererens ``list()``: kun objekter, afkortet til ``maks``. | [src](../../../core/services/jarvis_ui_guard.py#L895) |
+| function | `_endeligt_tal` | `(vaerdi)` | Et tal vi kan regne med. ``NaN`` og ``Infinity`` ER tal for Python, men | [src](../../../core/services/jarvis_ui_guard.py#L902) |
+| function | `_er_pakket_dokument` | `(html)` | Er dette allerede et komplet dokument fra ``widget_dokument.pak``? | [src](../../../core/services/jarvis_ui_guard.py#L911) |
+| function | `_diagnosticér` | `(data, dybde=…)` | Afgør om rendereren viser blokken. Returnerer (niveau, fejl). | [src](../../../core/services/jarvis_ui_guard.py#L931) |
+| function | `_validér` | `(tekst)` | — | [src](../../../core/services/jarvis_ui_guard.py#L1641) |
+| function | `_opdater_json_dybde` | `(linje, dybde, i_streng)` | Tæl ueskaperede ``{`` og ``}`` uden for JSON-strenge på én linje. | [src](../../../core/services/jarvis_ui_guard.py#L1661) |
+| function | `_ligner_json_fortsaettelse` | `(linje)` | True hvis linjen kan være næste linje i en flerlinje-JSON-blok. | [src](../../../core/services/jarvis_ui_guard.py#L1682) |
+| function | `_find_bar_blok_slut` | `(linjer, start_idx, foerste_json)` | Returnér eksklusivt slutindeks for en bar ``jarvis-ui``-blok. | [src](../../../core/services/jarvis_ui_guard.py#L1692) |
+| function | `normalisér` | `(text, *, run_id=…, tool_results=…)` | Normalisér alle ``jarvis-ui``-blokke i teksten. Returnerer ny tekst. | [src](../../../core/services/jarvis_ui_guard.py#L1704) |
+| function | `_normalisér_indre` | `(text, *, run_id, tool_results)` | — | [src](../../../core/services/jarvis_ui_guard.py#L1732) |
+| function | `_registrér` | `(aendringer, *, run_id)` | — | [src](../../../core/services/jarvis_ui_guard.py#L1909) |
+| function | `fejl_i_flader` | `(text, *, run_id=…, tool_results=…)` | Returnér de fejl der gør en ``jarvis-ui``-blok død eller ufuldstændig. | [src](../../../core/services/jarvis_ui_guard.py#L1929) |
 
 ## `core/services/jarvisx_bridge.py`
 _JarvisX tool-bridge — bidirectional dispatch over WebSocket._

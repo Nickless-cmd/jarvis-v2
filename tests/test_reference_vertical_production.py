@@ -64,6 +64,28 @@ def _tool_message(session_id, *, content="linje1\nlinje2", tool="recall"):
     )
 
 
+class _Ref:
+    """Det producenten faktisk annoncerede: id og revision fra beskeden."""
+
+    __slots__ = ("id", "revision")
+
+    def __init__(self, ref_id: str, revision: int) -> None:
+        self.id = ref_id
+        self.revision = revision
+
+
+def _producent_reference(monkeypatch) -> _Ref:
+    """Kør den FAKTISKE producent og læs den annoncerede reference tilbage."""
+    sid = _session()
+    row = _tool_message(sid)
+    content = str(row.get("content") or "")
+    assert "[ref:rr:tool_result:" in content, content[:400]
+    hale = content.split("[ref:", 1)[1]
+    ref_id, rest = hale.split("@", 1)
+    revision = int(rest.split(".", 1)[0].split()[0])
+    return _Ref(ref_id.strip(), revision)
+
+
 # ── 1. producenten skriver en reference fra autoritativ runtime ─────────
 
 def test_producenten_skriver_reference_fra_runtime(prod):
@@ -214,3 +236,143 @@ def test_resultatet_kan_stadig_laeses_gennem_den_gamle_store(prod):
     data = get_tool_result(ref["result_id"], user_id="bjorn")
     assert data is not None
     assert "gammel-vej-indhold" in str(data.get("result") or "")
+
+
+# ── 7. klienthydreringen loeser den NYE form uden harness ────────────────
+#
+# Foer 8/12-2026 havde ``bind_dil`` nul produktionskaldere: klienten laeste
+# ``tool_result_binding_store`` — en PROCESLOKAL store — gennem den gamle
+# ``{ref:<tool>.<sti>}``-form. Referencen fandtes, men naaede aldrig klienten.
+# Testene her gaar gennem ``normalisér``, som er produktionens hydreringsindgang.
+
+def _dil_med_reference(ref_id, revision, sti):
+    return (
+        "jarvis-ui "
+        + json.dumps(
+            {
+                # ``type`` og ikke ``kind``: det er hvad flade-validatoren
+                # kraever (maalt 8/12-2026 — en forkert noegle degraderede
+                # blokken og lignede en bindingsfejl).
+                "type": "keyvalue",
+                "items": [
+                    {"key": "vaerdi", "value": f"{{ref:{ref_id}@{revision}.{sti}}}"}
+                ],
+            }
+        )
+    )
+
+
+def _struktureret_reference(monkeypatch) -> _Ref:
+    """Producenten paa et STRUKTURERET resultat — det DIL kan pege ind i."""
+    sid = _session()
+    row = _tool_message(sid, content='{"linje": "vaerdi", "tal": 7}')
+    content = str(row.get("content") or "")
+    assert "[ref:rr:tool_result:" in content, content[:400]
+    hale = content.split("[ref:", 1)[1]
+    ref_id, rest = hale.split("@", 1)
+    return _Ref(ref_id.strip(), int(rest.split(".", 1)[0].split()[0]))
+
+
+def test_normaliser_loeser_den_vedvarende_reference(prod):
+    """Hydreringen laeser kontrakten, ikke den proceslokale store."""
+    from core.services.jarvis_ui_guard import normalisér
+
+    _live(prod)
+    ref = _struktureret_reference(prod)
+    tekst = _dil_med_reference(ref.id, ref.revision, "linje")
+
+    ud = normalisér(tekst, run_id="run-vertikal")
+
+    assert "{ref:" not in ud, ud
+    assert "vaerdi" in ud, ud
+
+
+def test_normaliser_degraderer_uden_runtime_identitet(prod):
+    """Uden verificeret identitet maa blokken degraderes, ikke vise data."""
+    from core.services.jarvis_ui_guard import normalisér
+
+    _live(prod)
+    ref = _producent_reference(prod)
+    tekst = _dil_med_reference(ref.id, ref.revision, "linje")
+    _live(prod, user=None)
+
+    ud = normalisér(tekst, run_id="run-vertikal")
+
+    assert "vaerdi" not in ud or "{ref:" in ud, ud
+
+
+def test_normaliser_afviser_fremmed_principal(prod):
+    """En anden brugers kontekst maa ikke loese referencen."""
+    from core.services.jarvis_ui_guard import normalisér
+
+    _live(prod)
+    ref = _producent_reference(prod)
+    tekst = _dil_med_reference(ref.id, ref.revision, "linje")
+    _live(prod, user="michelle")
+
+    ud = normalisér(tekst, run_id="run-vertikal")
+
+    assert "linje1" not in ud, ud
+
+
+# ── 8. mandatet udstedes, transporteres og haandhaeves ───────────────────
+
+def test_modellen_kan_ikke_udstede_maskinlaesbar_daekning(prod):
+    """En model-vendt indgang maa ikke kunne give sig selv myndighed."""
+    from core.services import session_mandate
+
+    _live(prod)
+    with pytest.raises(ValueError, match="daekning|covers"):
+        session_mandate.grant(
+            "skriv referencer",
+            scope="session",
+            session_id="sess-1",
+            covers=["reference:put"],
+        )
+
+
+def test_ejer_udstedt_daekning_haandhaeves(prod):
+    """Et mandat fra den autoritative ejer daekker — og kun det operationen."""
+    from core.services import session_mandate
+
+    _live(prod)
+    post = session_mandate.grant(
+        "skriv referencer",
+        scope="session",
+        session_id="sess-1",
+        covers=["reference:put"],
+        owner_role="owner",
+        owner_principal="bjorn",
+    )
+    assert post.get("covers") == ["reference:put"], post
+
+    ok, _ = session_mandate.verify_coverage(
+        post["mandate_id"], "reference:put", session_id="sess-1"
+    )
+    assert ok, "det udstedte mandat daekker ikke operationen"
+
+    # Daekningen er praecis: en anden operation er ikke daekket.
+    nej, _ = session_mandate.verify_coverage(
+        post["mandate_id"], "reference:delete", session_id="sess-1"
+    )
+    assert not nej, "mandatet daekkede mere end det blev udstedt til"
+
+
+def test_agent_uden_daekkende_mandat_afvises(prod):
+    """En agentidentitet er ikke i sig selv et ejerprivilegie."""
+    from core.services import reference_contract as _rc
+
+    _live(prod, agent="agent-1")
+    caller = _rc.principal_from_runtime()
+    assert caller.agent_id == "agent-1"
+
+    with pytest.raises(PermissionError, match="mandat"):
+        _rc.create_reference_contract(_rc.JARVIS_HOME).put(
+            payload={"a": 1},
+            kind="tool_result",
+            media_type="application/json",
+            owner_user_id="bjorn",
+            workspace_id="bjorn",
+            provenance={"producer": "test"},
+            caller=caller,
+        )

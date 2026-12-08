@@ -1192,15 +1192,30 @@ def append_chat_message(
         # DIL-bindingen og klienthydreringen laeser. Det gamle `tool-result-`
         # id bevares uaendret, saa alle eksisterende laesere (read_tool_result,
         # expand-kortet, GET-ruten) virker som foer.
+        # Det KANONISKE resultat: er teksten JSON, gemmes strukturen — ikke
+        # strengen. Uden det kan DIL-bindingen ikke pege ind i resultatet
+        # (`{ref:<id>@<rev>.<sti>}` kraever en sti), og klienten ville staa
+        # med en blob den ikke kan vise felter fra. Teksten bevares uaendret
+        # i den gamle store, saa alle eksisterende laesere er upaavirkede.
+        _ref_payload: object = _stored
+        _ref_media = "text/plain"
+        try:
+            _parsed = json.loads(_stored)
+        except (ValueError, TypeError):  # ikke JSON: teksten ER det kanoniske resultat, og det er gyldigt
+            pass
+        else:
+            if isinstance(_parsed, (dict, list)):
+                _ref_payload = _parsed
+                _ref_media = "application/json"
         _ref = None
         try:
             from core.services.reference_contract import reference_from_tool_result
 
             _ref = reference_from_tool_result(
                 tool_name=normalized_tool_name,
-                result=_stored,
+                result=_ref_payload,
                 kind="tool_result",
-                media_type="text/plain",
+                media_type=_ref_media,
                 metadata={"tool_name": normalized_tool_name},
             )
         except Exception:  # en reference er additiv; fejl maa ikke tabe resultatet

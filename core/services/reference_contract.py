@@ -42,7 +42,20 @@ from pathlib import Path
 from typing import Any, Iterator, Mapping
 from uuid import uuid4
 
-from core.runtime.config import JARVIS_HOME
+from core.runtime import config as _runtime_config
+
+
+def __getattr__(name: str):
+    """``JARVIS_HOME`` laeses DYNAMISK, ikke som en bundet kopi.
+
+    ``from core.runtime.config import JARVIS_HOME`` binder en kopi ved
+    modul-load, saa en monkeypatch af config-modulet (test-isolation) ikke
+    ramte kontrakten: producenten skrev til den AEGTE sti mens hydreringen
+    laeste test-stien, og referencen svarede ``missing`` (maalt 8/12-2026).
+    """
+    if name == "JARVIS_HOME":
+        return Path(_runtime_config.JARVIS_HOME)
+    raise AttributeError(name)
 from core.services import tool_result_store
 from core.services.jarvis_ui_guard import _er_skalar, _sti_dele
 
@@ -1273,7 +1286,11 @@ def reference_from_tool_result(
         return None
     if not str(getattr(principal, "workspace_id", "") or "").strip():
         return None
-    store = contract if contract is not None else create_reference_contract(JARVIS_HOME)
+    store = (
+        contract
+        if contract is not None
+        else create_reference_contract(Path(_runtime_config.JARVIS_HOME))
+    )
     provenance = {
         "producer": str(tool_name or "").strip() or "unknown",
         "agent_id": getattr(principal, "agent_id", None),

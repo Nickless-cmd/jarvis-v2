@@ -26,6 +26,12 @@ def _exec_mandate_grant(args: dict[str, Any]) -> dict[str, Any]:
             session_id=str(args.get("session_id") or ""),
             ttl_seconds=int(args.get("ttl_seconds") or 0),
             granted_by=str(args.get("granted_by") or "bjorn"),
+            # ``covers`` saettes BEVIDST ikke her. ``session_mandate.grant``
+            # kraever en verificeret ejer-rolle og -identitet for maskinlaesbar
+            # daekning, netop saa modellen ikke kan udstede et mandat til sig
+            # selv. En model-vendt indgang maa ikke vaere den der begaerer
+            # den slags myndighed — den skal komme fra den autoritative
+            # transport-graense.
         )
     except (ValueError, TypeError) as exc:  # kontrakt: ugyldigt argument bliver et svar til modellen, ikke en kastet fejl
         return {"status": "error", "error": str(exc)}

@@ -1,5 +1,9 @@
 ## 2026-12-08 — Show stale live widget data in both clients
 
+## 2026-12-08 — Model trust natural acceptance
+
+The deployed recovered-nudge correction now has natural production evidence: three completed recovered-nudge runs in the conservative post-deploy window, auto pin retained, clean streak31 and automatic strong promotion at20:07UTC. No provider probes or trust-row writes. See docs/analysis/2026-12-08-model-trust-recovered-nudges.md for exact event/run IDs and limits.
+
 WidgetBlock and WidgetFlade now display a client-owned stale indicator after disconnect or the descriptor timeout, including mobile fullscreen. Reconnection alone cannot clear it; a frame/heartbeat is required. Cleanup cancels timers and late callbacks, and status changes preserve the iframe instance. 40 Desk and 30 mobile tests pass; both TypeScript checks pass. Muse findings were retrieved through Nexus and re-reviewed against current source; remaining phase/instance/auth acceptance is explicit in docs/analysis/2026-12-08-muse-ui-followup.md. Native release and live UI acceptance are not claimed.
 
 ## 2026-12-08 — Align Nexus discovery with principal boundaries and existing events

@@ -1,6 +1,6 @@
 # Model trust: recovered hollow-promise nudges
 
-Status: implemented and locally verified; not deployed.
+Status: deployed; focused regression and natural production follow-up verified.
 Kind: measurement and change record for side-adc6aed110.
 Scope: earned-trust accounting only. No changes to working rounds, tool forcing, pacing, owner pins or no-progress control.
 
@@ -41,4 +41,19 @@ Recovery accounting uses the actual tool-call list, not success of telemetry pub
 - 35 focused trust, hollow-promise, runtime-delivery and wiring tests pass. Existing test guards blocked incidental background network/production-store attempts; no live provider call was made.
 - Owner weak/strong/auto pin behavior is preserved; storage regression verifies earned promotion can occur without overriding an owner weak pin.
 
-No production trust rows were recalculated, no historical streak was reconstructed, and no deployment was performed. Before/after production behavior and exhaustive producer telemetry remain open; the no-progress and terminal-status definitions were deliberately not broadened by this change.
+At initial implementation no production trust rows were recalculated, no historical streak was reconstructed, and deployment was still pending. The no-progress and terminal-status definitions were deliberately not broadened by this change. The production follow-up below supersedes the earlier deployment limitation; exhaustive producer telemetry is not claimed.
+
+
+## Natural production follow-up — 2026-12-08 22:04 UTC
+
+Read-only SQLite observation after deployment of 46edda92d. A conservative follow-up window starts at 19:47:33 UTC, later than the previously verified 19:47:33 CET deploy of its descendant 48f5f409b. No provider probes, trust-row writes or retrospective accounting repairs were performed.
+
+| Outcome event | Run | Tool calls after nudge | Terminal status |
+|---|---|---:|---|
+| 11384268 | visible-38efc85829d9479884167b2f56bc2315 | 1 | completed |
+| 11390327 | visible-cc50345e81c44d01b3434518dcf224ab | 2 | completed |
+| 11391234 | visible-53d79316012e4071a3c5be59e172c464 | 1 | completed |
+
+The current DeepSeek v4-flash row has `strength=strong`, `clean_streak=31`, `pin=auto`, promotion at 20:07:00.935190 UTC and last degeneration still at 18:05:02.429276 UTC. Thus natural recovered nudges occurred without the old unconditional streak reset, and automatic promotion occurred with the owner pin unchanged. Two additional recovered/completed runs occurred earlier at 18:39 and 19:33 UTC; these are excluded from this conservative window.
+
+This observation plus the real-loop mutation regression supports the narrow requested correction. The latest row is not a per-run accounting audit, does not certify semantic task success, and does not establish a causal improvement rate. No-progress and exhausted/final failures remain conservative; the earlier bounded producer measurements remain the basis for not broadening those definitions.

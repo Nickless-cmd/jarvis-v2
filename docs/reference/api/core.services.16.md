@@ -2,6 +2,25 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `core/services/graf_render.py`
+_Tegn en graf til PNG — saa den kan leveres som en almindelig billed-blok._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| class | `GrafFejl` | `` | En spec vi ikke kan tegne. Baerer en besked der kan vises til Jarvis. | [src](../../../core/services/graf_render.py#L42) |
+| function | `_tal_liste` | `(v, navn)` | — | [src](../../../core/services/graf_render.py#L46) |
+| function | `_validér` | `(spec)` | — | [src](../../../core/services/graf_render.py#L58) |
+| function | `tegn_graf` | `(spec)` | Spec → PNG-bytes. Kaster `GrafFejl` paa en spec vi ikke kan tegne. | [src](../../../core/services/graf_render.py#L90) |
+
+## `core/services/gratitude_tracker.py`
+_Gratitude Tracker — accumulated appreciation over time._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `track_gratitude` | `(*, trigger_event, detail=…)` | — | [src](../../../core/services/gratitude_tracker.py#L20) |
+| function | `detect_gratitude_from_interaction` | `(*, user_mood, outcome_status, was_corrected, autonomy_granted=…)` | — | [src](../../../core/services/gratitude_tracker.py#L44) |
+| function | `build_gratitude_surface` | `()` | — | [src](../../../core/services/gratitude_tracker.py#L59) |
+
 ## `core/services/ground_truth_registry.py`
 _Ground Truth Registry — Layer 3 of the Lying Engine._
 
@@ -175,6 +194,24 @@ _Hardware body — collects CPU/GPU/RAM/VRAM/disk/temp signals._
 | function | `run_hardware_body_tick` | `(*, trigger=…, last_visible_at=…)` | Cadence-producer: Jarvis mærker sin egen krop (rådets #1 — "start med kroppen"). | [src](../../../core/services/hardware_body.py#L213) |
 | function | `register_hardware_body_producer` | `()` | Registrér krop-sansningen som cadence-producer (~hvert 60s — hardware ændrer sig | [src](../../../core/services/hardware_body.py#L270) |
 | function | `_emit_body_event` | `(metric, value)` | — | [src](../../../core/services/hardware_body.py#L283) |
+
+## `core/services/harness_profile.py`
+_HarnessProfile — versionsstyret capability-lag pr. provider+model (MN-003)._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| class | `HarnessProfile` | `` | En routes capability. ``unknown`` er en gyldig og hyppig værdi. | [src](../../../core/services/harness_profile.py#L100) |
+| method | `HarnessProfile.as_dict` | `(self)` | Logbar form — det der skrives ved request-dump og route-trace. | [src](../../../core/services/harness_profile.py#L127) |
+| method | `HarnessProfile.unresolved_for` | `(self, *fields)` | Returnér de udpegede capability-felter som profilen ikke kan afgoere. | [src](../../../core/services/harness_profile.py#L131) |
+| function | `_protocol_for` | `(provider)` | (protocol, kilde) for provideren — katalogets eller runtime-adapterens angivelse. | [src](../../../core/services/harness_profile.py#L141) |
+| function | `_router_base_url` | `(provider)` | Base-URL fra provider-routerens registry — hvis provideren staar der. | [src](../../../core/services/harness_profile.py#L162) |
+| function | `_reasoning_continuity` | `(provider, model)` | Bevarer route provider-native reasoning gennem tool-udvekslinger? | [src](../../../core/services/harness_profile.py#L177) |
+| function | `_reasoning_replay_and_field` | `(provider, model, protocol, api_family, reasoning_continuity)` | Afgoer (requires_reasoning_replay, reasoning_field) fra verificeret metadata. | [src](../../../core/services/harness_profile.py#L194) |
+| function | `_prompt_cache_and_usage` | `(provider, protocol, api_family)` | Afgoer (prompt_cache, usage_in_stream) ud fra maalte egenskaber. | [src](../../../core/services/harness_profile.py#L234) |
+| function | `_tool_choice_none_honored` | `(provider, protocol)` | Afgoer om ``tool_choice='none'`` er maalt til at blive adlydt. | [src](../../../core/services/harness_profile.py#L243) |
+| function | `_max_context` | `(provider, model)` | — | [src](../../../core/services/harness_profile.py#L257) |
+| function | `resolve` | `(provider, model)` | Slå profilen op for en route. Ren laesning — ingen bivirkning. | [src](../../../core/services/harness_profile.py#L266) |
+| function | `build_harness_profile_surface` | `()` | Mission Control-surface: hvilke routes kender vi, og hvad ved vi ikke? | [src](../../../core/services/harness_profile.py#L317) |
 
 ## `core/services/heartbeat_action_hints.py`
 _Hvornår er en indre-livs-handling det rigtige valg? Vink til heartbeat-beslutningen._
@@ -571,46 +608,4 @@ _Identity mutation log — full audit trail for Tier 3 auto-mutations._
 | function | `_exec_list_identity_mutations` | `(args)` | — | [src](../../../core/services/identity_mutation_log.py#L230) |
 | function | `_exec_rollback_identity_mutation` | `(args)` | — | [src](../../../core/services/identity_mutation_log.py#L240) |
 | function | `_exec_identity_mutation_status` | `(args)` | — | [src](../../../core/services/identity_mutation_log.py#L244) |
-
-## `core/services/identity_sketch.py`
-_Persistent Identity Sketch — dynamic "who am I right now" document._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `get_identity_sketch` | `()` | Read current sketch from state file. Returns {} if never written. | [src](../../../core/services/identity_sketch.py#L48) |
-| function | `identity_sketch_surface` | `()` | Mission Control surface — current sketch status. | [src](../../../core/services/identity_sketch.py#L53) |
-| function | `update_identity_sketch` | `(trigger=…)` | Generate fresh sketch from live signals and persist it. | [src](../../../core/services/identity_sketch.py#L72) |
-| function | `_gather_signals` | `()` | Collect live signals for sketch generation. Gracefully handles failures. | [src](../../../core/services/identity_sketch.py#L112) |
-| function | `_generate_sketch_text` | `(signals)` | Call compact_llm to generate sketch text from signals. | [src](../../../core/services/identity_sketch.py#L202) |
-| function | `_fallback_sketch` | `(signals)` | Simple fallback sketch when compact_llm is unavailable. | [src](../../../core/services/identity_sketch.py#L250) |
-| function | `_is_stale` | `(updated_at, *, ttl_seconds=…)` | Check if sketch is older than ttl_seconds (default 6 hours). | [src](../../../core/services/identity_sketch.py#L276) |
-| function | `tick_identity_sketch_daemon` | `()` | Heartbeat daemon tick — refresh the sketch when stale (>6h). | [src](../../../core/services/identity_sketch.py#L295) |
-| function | `_now_iso` | `()` | — | [src](../../../core/services/identity_sketch.py#L340) |
-
-## `core/services/idle_consolidation.py`
-_Bounded sleep / idle consolidation light._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `run_idle_consolidation` | `(*, trigger=…, last_visible_at=…)` | Run one bounded idle consolidation pass. | [src](../../../core/services/idle_consolidation.py#L25) |
-| function | `build_idle_consolidation_from_inputs` | `(*, private_brain_context, witness_surface, emergent_surface, embodied_state, loop_runtime, inner_voice_state, now=…)` | Build a bounded consolidation plan from runtime truth inputs. | [src](../../../core/services/idle_consolidation.py#L183) |
-| function | `build_idle_consolidation_surface` | `()` | — | [src](../../../core/services/idle_consolidation.py#L312) |
-| function | `_load_runtime_inputs` | `()` | — | [src](../../../core/services/idle_consolidation.py#L342) |
-| function | `_adjacent_producer_block` | `(*, now, trigger)` | — | [src](../../../core/services/idle_consolidation.py#L368) |
-| function | `_latest_sleep_consolidation_record` | `()` | — | [src](../../../core/services/idle_consolidation.py#L393) |
-| function | `_classify_consolidation_state` | `(*, witness_surface, emergent_surface, embodied_state, loop_runtime)` | — | [src](../../../core/services/idle_consolidation.py#L400) |
-| function | `_choose_focus` | `(*, witness_summary, emergent_summary, loop_summary, embodied_state)` | — | [src](../../../core/services/idle_consolidation.py#L419) |
-| function | `_build_summary` | `(*, consolidation_state, source_inputs, loop_summary, embodied_state)` | — | [src](../../../core/services/idle_consolidation.py#L435) |
-| function | `_build_detail` | `(*, brain_summary, source_inputs, loop_summary, embodied_state)` | — | [src](../../../core/services/idle_consolidation.py#L451) |
-| function | `_is_near_duplicate` | `(summary, recent_records)` | — | [src](../../../core/services/idle_consolidation.py#L471) |
-| function | `_blocked` | `(*, reason, cadence_state, trigger, now, reference)` | — | [src](../../../core/services/idle_consolidation.py#L487) |
-| function | `_parse_dt` | `(value)` | — | [src](../../../core/services/idle_consolidation.py#L512) |
-
-## `core/services/idle_thinking.py`
-_Idle Thinking — Jarvis tænker frit når han er alene._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `run_idle_thought` | `()` | Run a single idle thought when in appropriate phase. | [src](../../../core/services/idle_thinking.py#L18) |
-| function | `build_idle_thinking_surface` | `()` | — | [src](../../../core/services/idle_thinking.py#L83) |
 

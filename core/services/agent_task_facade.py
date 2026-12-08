@@ -48,6 +48,33 @@ _BUDGET_DEFAULT: dict[str, int] = {
 }
 #: Ukendt rolle: critic/planner-niveau — ikke det gamle 8.000, som ingen rolle passer i.
 _BUDGET_FALLBACK = 16_000
+def _budget_decision(role: str, requested: int) -> dict[str, Any]:
+    """Rollens default og den EFFEKTIVE graense — adskilt, og synlig foer koersel.
+
+    Never-escalate staar fast: et model-suppleret tal kan kun SAENKE graensen. Men
+    rollens normale default er ikke det samme som den budget en opgave er
+    autoritativt tildelt, og naar de to klemmer hinanden skal det kunne SES i
+    assignmentet — ikke bare virke som et mindre tal. Maalt 8/12-2026: et oenske
+    paa 60.000 blev klemt til critic-defaulten 16.000 uden spor nogen steder.
+    """
+    default = _BUDGET_DEFAULT.get(str(role or "").strip().lower(), _BUDGET_FALLBACK)
+    try:
+        wanted = int(requested or 0)
+    except (TypeError, ValueError):
+        wanted = 0
+    if wanted <= 0:
+        return {"role": role, "role_default": default, "requested": 0,
+                "effective": default, "lowered_by": None}
+    if wanted < default:
+        return {"role": role, "role_default": default, "requested": wanted,
+                "effective": wanted, "lowered_by": "caller"}
+    if wanted > default:
+        return {"role": role, "role_default": default, "requested": wanted,
+                "effective": default, "lowered_by": "role_default"}
+    return {"role": role, "role_default": default, "requested": wanted,
+            "effective": default, "lowered_by": None}
+
+
 def _budget_for(role: str, requested: int) -> int:
     """Rollens maalte default — og et oenske der kun maa SAENKE den.
 
@@ -235,7 +262,8 @@ def derive(*, owner_user_id: str, origin_session_id: str, parent_run_id: str,
 
     # Fixed, countable limits. A child Task cannot fan out in this first complete slice.
     role = _ROLE.get(kind, kind)
-    budget_tokens = _budget_for(role, budget_tokens)
+    budget_beslutning = _budget_decision(role, budget_tokens)
+    budget_tokens = int(budget_beslutning["effective"])
     max_turns = 12 if writes else 8
     deadline = (datetime.now(UTC) + timedelta(minutes=45 if writes else 30)).isoformat()
     tools = _annoncerede_vaerktoejer(
@@ -309,6 +337,9 @@ def derive(*, owner_user_id: str, origin_session_id: str, parent_run_id: str,
         "workspace": workspace if writes else "", "target": "runtime-container",
         "tool_policy": "worktree-write" if writes else "read-only-runtime",
         "allowed_tools": tools, "budget_tokens": budget_tokens, "max_turns": max_turns,
+        # Den effektive graense OG hvad der klemte den — synligt i assignmentet
+        # foer execution, saa en nedjustering eller et loft ikke er usynligt.
+        "budget_decision": budget_beslutning,
         "deadline_at": deadline, "idempotency_key": idem,
         "run_in_background": bool(run_in_background),
         "mandate": {

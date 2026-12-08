@@ -223,24 +223,24 @@ _Agent runtime — spawn, execution, messaging, scheduling & lifecycle._
 | function | `_snapshot_tools` | `(agent)` | Det vaerktoejsskema agenten faktisk faar (tomt naar den koerer uden haender). | [src](../../../core/services/agent_runtime_spawn.py#L510) |
 | function | `_live_run` | `(run_id)` | Det runforsoeg der koerer nu (G): foelger en failover-kaede; aldrig en undtagelse. | [src](../../../core/services/agent_runtime_spawn.py#L534) |
 | function | `execute_agent_task` | `(*, agent_id, thread_id=…, execution_mode=…)` | Koer et barns arbejde. | [src](../../../core/services/agent_runtime_spawn.py#L554) |
-| function | `_execute_agent_task_impl` | `(*, agent_id, thread_id=…, execution_mode=…)` | — | [src](../../../core/services/agent_runtime_spawn.py#L610) |
-| function | `send_message_to_agent` | `(*, agent_id, content, role=…, kind=…, execution_mode=…, auto_execute=…)` | — | [src](../../../core/services/agent_runtime_spawn.py#L1203) |
-| function | `send_peer_message` | `(*, from_agent_id, to_agent_id, content, kind=…)` | — | [src](../../../core/services/agent_runtime_spawn.py#L1231) |
-| function | `_council_thread_id` | `(council_id)` | — | [src](../../../core/services/agent_runtime_spawn.py#L1259) |
-| function | `schedule_agent_task` | `(*, agent_id, schedule_kind=…, delay_seconds=…, schedule_expr=…, activate=…)` | — | [src](../../../core/services/agent_runtime_spawn.py#L1263) |
-| function | `cleanup_stale_agents` | `(*, waiting_timeout_minutes=…, failed_timeout_minutes=…, active_timeout_minutes=…, starting_timeout_minutes=…, blocked_timeout_minutes=…, max_per_run=…)` | Auto-cancel agents hanging in non-terminal states for too long. | [src](../../../core/services/agent_runtime_spawn.py#L1301) |
-| function | `run_due_agent_schedules` | `(*, limit=…)` | — | [src](../../../core/services/agent_runtime_spawn.py#L1521) |
-| function | `_check_spawn_limits` | `()` | — | [src](../../../core/services/agent_runtime_spawn.py#L1565) |
-| function | `_check_budget_and_expire` | `(agent_id, *, tokens_used)` | Expire agent if it has exceeded its token budget. Returns True if expired. | [src](../../../core/services/agent_runtime_spawn.py#L1574) |
-| function | `_check_max_turns_and_expire` | `(agent_id)` | Expire agent if it has reached its max_turns limit. Returns True if expired. | [src](../../../core/services/agent_runtime_spawn.py#L1613) |
-| function | `_schedule_retry_backoff` | `(agent_id, failure_count)` | Schedule a retry with exponential backoff. Returns delay seconds. | [src](../../../core/services/agent_runtime_spawn.py#L1643) |
-| function | `cancel_agent` | `(agent_id, *, note=…)` | — | [src](../../../core/services/agent_runtime_spawn.py#L1658) |
-| function | `suspend_agent` | `(agent_id, *, note=…)` | — | [src](../../../core/services/agent_runtime_spawn.py#L1677) |
-| function | `resume_agent` | `(agent_id)` | — | [src](../../../core/services/agent_runtime_spawn.py#L1694) |
-| function | `expire_agent` | `(agent_id, *, reason=…)` | — | [src](../../../core/services/agent_runtime_spawn.py#L1713) |
-| function | `promote_agent_result` | `(agent_id, *, note=…)` | File an autonomy proposal to promote the agent's latest result to Jarvis memory. | [src](../../../core/services/agent_runtime_spawn.py#L1735) |
-| function | `_frisk` | `(agent, *, minutter=…)` | Er raekken roert for nylig? Bruges KUN til at afgoere om et tomt | [src](../../../core/services/agent_runtime_spawn.py#L1775) |
-| function | `recover_crashed_agents` | `()` | Called on API startup: reset agents that were mid-execution when the process died. | [src](../../../core/services/agent_runtime_spawn.py#L1792) |
+| function | `_execute_agent_task_impl` | `(*, agent_id, thread_id=…, execution_mode=…)` | — | [src](../../../core/services/agent_runtime_spawn.py#L618) |
+| function | `send_message_to_agent` | `(*, agent_id, content, role=…, kind=…, execution_mode=…, auto_execute=…)` | — | [src](../../../core/services/agent_runtime_spawn.py#L1211) |
+| function | `send_peer_message` | `(*, from_agent_id, to_agent_id, content, kind=…)` | — | [src](../../../core/services/agent_runtime_spawn.py#L1239) |
+| function | `_council_thread_id` | `(council_id)` | — | [src](../../../core/services/agent_runtime_spawn.py#L1267) |
+| function | `schedule_agent_task` | `(*, agent_id, schedule_kind=…, delay_seconds=…, schedule_expr=…, activate=…)` | — | [src](../../../core/services/agent_runtime_spawn.py#L1271) |
+| function | `cleanup_stale_agents` | `(*, waiting_timeout_minutes=…, failed_timeout_minutes=…, active_timeout_minutes=…, starting_timeout_minutes=…, blocked_timeout_minutes=…, max_per_run=…)` | Auto-cancel agents hanging in non-terminal states for too long. | [src](../../../core/services/agent_runtime_spawn.py#L1309) |
+| function | `run_due_agent_schedules` | `(*, limit=…)` | — | [src](../../../core/services/agent_runtime_spawn.py#L1529) |
+| function | `_check_spawn_limits` | `()` | — | [src](../../../core/services/agent_runtime_spawn.py#L1573) |
+| function | `_check_budget_and_expire` | `(agent_id, *, tokens_used)` | Expire agent if it has exceeded its token budget. Returns True if expired. | [src](../../../core/services/agent_runtime_spawn.py#L1582) |
+| function | `_check_max_turns_and_expire` | `(agent_id)` | Expire agent if it has reached its max_turns limit. Returns True if expired. | [src](../../../core/services/agent_runtime_spawn.py#L1621) |
+| function | `_schedule_retry_backoff` | `(agent_id, failure_count)` | Schedule a retry with exponential backoff. Returns delay seconds. | [src](../../../core/services/agent_runtime_spawn.py#L1651) |
+| function | `cancel_agent` | `(agent_id, *, note=…)` | — | [src](../../../core/services/agent_runtime_spawn.py#L1666) |
+| function | `suspend_agent` | `(agent_id, *, note=…)` | — | [src](../../../core/services/agent_runtime_spawn.py#L1685) |
+| function | `resume_agent` | `(agent_id)` | — | [src](../../../core/services/agent_runtime_spawn.py#L1702) |
+| function | `expire_agent` | `(agent_id, *, reason=…)` | — | [src](../../../core/services/agent_runtime_spawn.py#L1721) |
+| function | `promote_agent_result` | `(agent_id, *, note=…)` | File an autonomy proposal to promote the agent's latest result to Jarvis memory. | [src](../../../core/services/agent_runtime_spawn.py#L1743) |
+| function | `_frisk` | `(agent, *, minutter=…)` | Er raekken roert for nylig? Bruges KUN til at afgoere om et tomt | [src](../../../core/services/agent_runtime_spawn.py#L1783) |
+| function | `recover_crashed_agents` | `()` | Called on API startup: reset agents that were mid-execution when the process died. | [src](../../../core/services/agent_runtime_spawn.py#L1800) |
 
 ## `core/services/agent_runtime_surfaces.py`
 _Agent runtime — read surfaces (agent + council/swarm projections)._
@@ -338,19 +338,20 @@ _The five-field model-facing Task facade over agent-contract-v1._
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| function | `_budget_for` | `(role, requested)` | Rollens maalte default — og et oenske der kun maa SAENKE den. | [src](../../../core/services/agent_task_facade.py#L51) |
-| function | `_kendte_vaerktoejer` | `()` | Runtime-registerets værktøjsnavne. Tomt sæt hvis det ikke kan læses: vagten | [src](../../../core/services/agent_task_facade.py#L69) |
-| function | `_vaerktoejer_for` | `(policy)` | Agentens værktøjer = policyens sæt + agent-kun-værktøjerne. | [src](../../../core/services/agent_task_facade.py#L80) |
-| function | `_cli_providers` | `()` | De ruter der kører en ekstern CLI frem for Jarvis' egen værktøjsflade. | [src](../../../core/services/agent_task_facade.py#L103) |
-| function | `_cli_rute` | `(model)` | Ruten en modelstreng faktisk peger paa — gennem den autoritative resolver. | [src](../../../core/services/agent_task_facade.py#L114) |
-| function | `_annoncerede_vaerktoejer` | `(policy, model, har_workspace)` | Hvilke værktøjer facaden må LOVe agenten — på den rute den faktisk kører. | [src](../../../core/services/agent_task_facade.py#L129) |
-| function | `_session_scope` | `(owner, session)` | — | [src](../../../core/services/agent_task_facade.py#L158) |
-| function | `derive` | `(*, owner_user_id, origin_session_id, parent_run_id, parent_agent_id, description, prompt, subagent_type, model, run_in_background, budget_tokens=…, team_id=…, member_index=…, guard_text=…, side_task_id=…)` | — | [src](../../../core/services/agent_task_facade.py#L195) |
-| function | `derive_team_id` | `(*, owner_user_id, origin_session_id, parent_run_id, description, prompt, team_name, members)` | Deterministisk ``team_id``, saa et gentaget ``Task(team=...)`` rammer den samme raekke. | [src](../../../core/services/agent_task_facade.py#L328) |
-| function | `_member_type` | `(team_type)` | Et teammedlems type — spaerringen ligger paa KIND, ikke paa rollenavnet. | [src](../../../core/services/agent_task_facade.py#L347) |
-| function | `derive_team` | `(*, owner_user_id, origin_session_id, parent_run_id, parent_agent_id, description, prompt, team, subagent_type=…, model=…, run_in_background=…, budget_tokens=…)` | Udled en plan pr. teammedlem — al validering sker FOER den foerste dispatch. | [src](../../../core/services/agent_task_facade.py#L363) |
-| function | `execute_team` | `(**fields)` | Dispatch et helt team — eller intet. | [src](../../../core/services/agent_task_facade.py#L418) |
-| function | `execute` | `(**fields)` | — | [src](../../../core/services/agent_task_facade.py#L443) |
+| function | `_budget_decision` | `(role, requested)` | Rollens default og den EFFEKTIVE graense — adskilt, og synlig foer koersel. | [src](../../../core/services/agent_task_facade.py#L51) |
+| function | `_budget_for` | `(role, requested)` | Rollens maalte default — og et oenske der kun maa SAENKE den. | [src](../../../core/services/agent_task_facade.py#L78) |
+| function | `_kendte_vaerktoejer` | `()` | Runtime-registerets værktøjsnavne. Tomt sæt hvis det ikke kan læses: vagten | [src](../../../core/services/agent_task_facade.py#L96) |
+| function | `_vaerktoejer_for` | `(policy)` | Agentens værktøjer = policyens sæt + agent-kun-værktøjerne. | [src](../../../core/services/agent_task_facade.py#L107) |
+| function | `_cli_providers` | `()` | De ruter der kører en ekstern CLI frem for Jarvis' egen værktøjsflade. | [src](../../../core/services/agent_task_facade.py#L130) |
+| function | `_cli_rute` | `(model)` | Ruten en modelstreng faktisk peger paa — gennem den autoritative resolver. | [src](../../../core/services/agent_task_facade.py#L141) |
+| function | `_annoncerede_vaerktoejer` | `(policy, model, har_workspace)` | Hvilke værktøjer facaden må LOVe agenten — på den rute den faktisk kører. | [src](../../../core/services/agent_task_facade.py#L156) |
+| function | `_session_scope` | `(owner, session)` | — | [src](../../../core/services/agent_task_facade.py#L185) |
+| function | `derive` | `(*, owner_user_id, origin_session_id, parent_run_id, parent_agent_id, description, prompt, subagent_type, model, run_in_background, budget_tokens=…, team_id=…, member_index=…, guard_text=…, side_task_id=…)` | — | [src](../../../core/services/agent_task_facade.py#L222) |
+| function | `derive_team_id` | `(*, owner_user_id, origin_session_id, parent_run_id, description, prompt, team_name, members)` | Deterministisk ``team_id``, saa et gentaget ``Task(team=...)`` rammer den samme raekke. | [src](../../../core/services/agent_task_facade.py#L359) |
+| function | `_member_type` | `(team_type)` | Et teammedlems type — spaerringen ligger paa KIND, ikke paa rollenavnet. | [src](../../../core/services/agent_task_facade.py#L378) |
+| function | `derive_team` | `(*, owner_user_id, origin_session_id, parent_run_id, parent_agent_id, description, prompt, team, subagent_type=…, model=…, run_in_background=…, budget_tokens=…)` | Udled en plan pr. teammedlem — al validering sker FOER den foerste dispatch. | [src](../../../core/services/agent_task_facade.py#L394) |
+| function | `execute_team` | `(**fields)` | Dispatch et helt team — eller intet. | [src](../../../core/services/agent_task_facade.py#L449) |
+| function | `execute` | `(**fields)` | — | [src](../../../core/services/agent_task_facade.py#L474) |
 
 ## `core/services/agent_task_requirements.py`
 _Hvilke værktøjer en opgaveprompt KRÆVER at agenten kalder._
@@ -611,10 +612,11 @@ _Small durable cache for read-only agentic tool results._
 | function | `_save` | `(records)` | — | [src](../../../core/services/agentic_tool_cache.py#L38) |
 | function | `_file_fingerprint` | `(arguments)` | — | [src](../../../core/services/agentic_tool_cache.py#L45) |
 | function | `_signature` | `(tool_name, arguments)` | — | [src](../../../core/services/agentic_tool_cache.py#L57) |
-| function | `_is_stale` | `(rec)` | True hvis posten er ældre end _MAX_AGE_SECONDS — eller uden brugbart tidsstempel. | [src](../../../core/services/agentic_tool_cache.py#L78) |
-| function | `get_cached_result` | `(tool_name, arguments)` | — | [src](../../../core/services/agentic_tool_cache.py#L92) |
-| function | `store_result` | `(*, tool_name, arguments, result_text, status)` | — | [src](../../../core/services/agentic_tool_cache.py#L106) |
-| function | `build_agentic_tool_cache_surface` | `()` | Mission Control-surface: hvad ligger der i cachen, og hvad er forældet? | [src](../../../core/services/agentic_tool_cache.py#L132) |
+| function | `_principal_key` | `()` | Den principal svaret blev produceret FOR — laest ved hvert kald. | [src](../../../core/services/agentic_tool_cache.py#L75) |
+| function | `_is_stale` | `(rec)` | True hvis posten er ældre end _MAX_AGE_SECONDS — eller uden brugbart tidsstempel. | [src](../../../core/services/agentic_tool_cache.py#L107) |
+| function | `get_cached_result` | `(tool_name, arguments)` | — | [src](../../../core/services/agentic_tool_cache.py#L121) |
+| function | `store_result` | `(*, tool_name, arguments, result_text, status)` | — | [src](../../../core/services/agentic_tool_cache.py#L135) |
+| function | `build_agentic_tool_cache_surface` | `()` | Mission Control-surface: hvad ligger der i cachen, og hvad er forældet? | [src](../../../core/services/agentic_tool_cache.py#L161) |
 
 ## `core/services/agentic_working_conclusions.py`
 _Durable working conclusions for interrupted agentic runs._

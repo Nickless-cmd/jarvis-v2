@@ -1181,17 +1181,75 @@ def append_chat_message(
                 scan_tool_output(_stored, source=normalized_tool_name)
             except Exception:  # scanningen er en registrering; den maa ikke tabe resultatet
                 pass
+        # ── G2: den foerste referenceproducerende vej (8/12-2026) ──────────
+        # Raekkefoelgen er med vilje: referencen skrives FOERST naar der findes
+        # en verificeret runtime-kontekst, og den gamle store er stadig
+        # fallback. `reference_from_tool_result` returnerer None uden en
+        # saadan kontekst (CLI, worker uden transport-graense), og saa sker
+        # praecis det samme som foer — ingen adfaerdsaendring dér.
+        #
+        # Referencen faar sit EGET id (`rr:tool_result:<32 hex>`), som er det
+        # DIL-bindingen og klienthydreringen laeser. Det gamle `tool-result-`
+        # id bevares uaendret, saa alle eksisterende laesere (read_tool_result,
+        # expand-kortet, GET-ruten) virker som foer.
+        # Det KANONISKE resultat: er teksten JSON, gemmes strukturen — ikke
+        # strengen. Uden det kan DIL-bindingen ikke pege ind i resultatet
+        # (`{ref:<id>@<rev>.<sti>}` kraever en sti), og klienten ville staa
+        # med en blob den ikke kan vise felter fra. Teksten bevares uaendret
+        # i den gamle store, saa alle eksisterende laesere er upaavirkede.
+        _ref_payload: object = _stored
+        _ref_media = "text/plain"
+        try:
+            _parsed = json.loads(_stored)
+        except (ValueError, TypeError):  # ikke JSON: teksten ER det kanoniske resultat, og det er gyldigt
+            pass
+        else:
+            if isinstance(_parsed, (dict, list)):
+                _ref_payload = _parsed
+                _ref_media = "application/json"
+        _ref = None
+        try:
+            from core.services.reference_contract import reference_from_tool_result
+
+            _ref = reference_from_tool_result(
+                tool_name=normalized_tool_name,
+                result=_ref_payload,
+                kind="tool_result",
+                media_type=_ref_media,
+                metadata={"tool_name": normalized_tool_name},
+            )
+        except Exception:  # en reference er additiv; fejl maa ikke tabe resultatet
+            _ref = None
+        # G2 (Bjoern 9/12-2026): en post hvor referenceproduktionen blev
+        # FORSOEGT men fejlede maa ikke se ud som en post der aldrig var
+        # kandidat. Uden markeringen tog `read_tool_result` den gamle gren og
+        # leverede hele blobben — praecis den alternative adgangsvej den nye
+        # vej skulle lukke. Markeringen goer at laeseren fejler LUKKET.
+        _ref_attempted = _ref is None and _ref_payload is not _stored
+        _extra = {}
+        if _ref is not None:
+            _extra = {"reference_id": _ref.id, "reference_revision": _ref.revision}
+        elif _ref_attempted:
+            _extra = {"reference_failed": True}
         result_id = save_tool_result(
             normalized_tool_name,
             tool_arguments or {},
             _stored,
             created_at=timestamp,
+            extra_fields=_extra or None,
         )
         normalized_content = build_tool_result_reference(
             result_id,
             tool_name=normalized_tool_name,
             summary=normalized_content,
         )
+        if _ref is not None:
+            # Referencen annonceres i samme blok som det gamle id, saa
+            # klienten kan hydrere uden en ekstra modelinferens.
+            normalized_content += (
+                f"\n[ref:{_ref.id}@{_ref.revision} — {_ref.kind}, "
+                f"{_ref.media_type}, {_ref.bytes} bytes]"
+            )
     message_id = f"message-{uuid4().hex}"
     # Genforsøg ved kortvarig skrivelås (20/9-2026). Blokken herunder er ÉN
     # transaktion: fejler en sætning, ruller den poolede forbindelse tilbage,

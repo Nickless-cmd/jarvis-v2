@@ -241,7 +241,10 @@ def compute_cost_usd(
     Cache-split ukendt (hit=miss=0) men input_tokens>0 → al input som cache_miss.
     Begge ukendt-regler peger samme vej: opad.
     """
-    p = PRICING.get((provider, _ALIAS.get(model, model)))
+    pricing_provider = (
+        "deepseek" if str(provider or "").strip().lower() == "deepseek-official" else provider
+    )
+    p = PRICING.get((pricing_provider, _ALIAS.get(model, model)))
     if not p:
         # ── OLLAMA-CLOUD (10/10-2026) ────────────────────────────────────────
         # Uden denne gren returnerede ALLE ollama-kald 0.0, og hver eneste

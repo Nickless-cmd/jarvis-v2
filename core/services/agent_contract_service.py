@@ -41,6 +41,25 @@ _SUPPORTED_TARGETS = ("runtime-container",)
 
 # --- kapabilitet ---------------------------------------------------------------
 
+
+def _worktree_base_ref() -> str:
+    """Hvilken ref en agent-worktree dannes fra.
+
+    ``provision`` defaulter til ``HEAD``, som er hovedrepoets gren — delt med
+    Codex-sessioner og derfor typisk ``main``. En agent der skulle arbejde på
+    en anden gren fik dermed et træ hvor modulerne slet ikke fandtes, og fire
+    agenter afviste korrekt at arbejde (målt 8/12-2026). ``agent_worktree_base_ref``
+    i runtime.json peger på den gren arbejdet foregår på; er den ikke sat,
+    bevares den gamle adfærd.
+    """
+    from core.runtime.secrets import read_runtime_key
+    try:
+        ref = read_runtime_key("agent_worktree_base_ref")
+    except Exception as exc:
+        logger.warning("kunne ikke laese agent_worktree_base_ref - bruger HEAD: %s", exc)
+        return "HEAD"
+    return (ref or "").strip() or "HEAD"
+
 def capability_enabled() -> bool:
     """Fail-CLOSED: enhver laesefejl er `False`. Starter slukket (§12.4)."""
     try:
@@ -280,6 +299,7 @@ def dispatch_agent(
     reasoning_effort: str = "",
     wake_parent: bool = True,
     deadline_at: str = "", mandate: dict[str, Any] | None = None,
+    budget_decision: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Accepter en afgraenset opgave til en ny agent og returner id'er STRAKS.
 
@@ -295,6 +315,13 @@ def dispatch_agent(
     ``writes=True`` + ``workspace`` giver en kodeagent: den faar sit eget git-worktree (reserveret FOER
     den er accepteret) og kan kun skrive dér, gennem en sandbox (C5). Faar worktree'et ikke plads, er
     intet oprettet."""
+    if budget_decision:
+        # Facaden (agent_task_facade) har allerede klemt `budget_tokens` til den
+        # effektive graense; beslutningen foelger med som BEGRUNDELSEN for hvad der
+        # blev klemt. Den accepteres her, saa et kald fra facaden ikke kaster, men
+        # gemmes endnu ikke i assignmentets `budget_json` — det er en aaben,
+        # afgraenset mangel, ikke en tavs (integration 8/12-2026).
+        logger.info("dispatch: budget-beslutning %s", budget_decision)
     if (bad := _guard(owner_user_id, origin_session_id)):
         return bad
     if (bad := _recursive_external_refusal(owner_user_id, parent_agent_id)):
@@ -488,7 +515,7 @@ def dispatch_agent(
         from core.services.agent_worktrees import provision
         try:
             worktree = provision(owner_user_id=owner_user_id, assignment_id=a["assignment_id"],
-                                 repo_path=workspace)
+                                 repo_path=workspace, base_ref=_worktree_base_ref())
         except ContractError as exc:
             c.discard_unstarted_assignment(agent_id=agent_id, owner_user_id=owner_user_id)
             return _err(exc.code, exc.detail)

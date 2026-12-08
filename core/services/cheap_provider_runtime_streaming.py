@@ -69,13 +69,18 @@ def _iter_openai_compatible_chat_events(
         "Content-Type": "application/json",
         "Accept": "text/event-stream",
     }
+    from core.services import provider_adapter as _pa_stream
     from core.services.followup_output_budget import followup_max_tokens
 
+    _stream_plan = _pa_stream.request_options_for_profile(
+        _pa_stream.resolve_profile(provider, model),
+        has_tools=bool(tools),
+        strict=False,
+    )
     payload: dict[str, object] = {
         "model": model,
         "messages": messages,
         "stream": True,
-        "stream_options": {"include_usage": True},
         # A4: stabiliser flash model med 1-min vindue. Uden max_tokens kan
         # deepseek-v4-flash generere uendeligt via sit 1M context-vindue.
         # 4096 er rigeligt til en enkelt reply for cheap-lane-providere — men
@@ -84,6 +89,8 @@ def _iter_openai_compatible_chat_events(
         # Samme provider-skalerede budget som følge-runderne.
         "max_tokens": followup_max_tokens(provider, model),
     }
+    if _stream_plan.include_usage_in_stream:
+        payload["stream_options"] = {"include_usage": True}
     # Lag 10 Phase 1 (2026-05-12): caller may pass modulated values.
     # When None, omit from payload so server-side defaults apply (cheap-lane
     # callers don't pass them; only visible-lane wrappers do).

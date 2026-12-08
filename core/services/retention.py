@@ -117,6 +117,21 @@ def run_retention_sweep(*, force: bool = False, now: datetime | None = None) -> 
     except Exception:
         logger.warning("retention: payload-prune fejlede", exc_info=True)
 
+    # G2-referencelaget: udløbne og revokerede revisioner ryddes; pinnede
+    # revisioner overlever indtil deres pin udløber. Kører her fordi sweep'en
+    # allerede er den eneste cadence-styrede oprydning — pinning skal arve den,
+    # ikke få sin egen daemon. `governed/`-undermappen rammes ikke af
+    # `cleanup_old_results`, som kun globber topniveauet.
+    try:
+        from core.runtime.config import JARVIS_HOME
+        from core.services.reference_contract import create_reference_contract
+
+        removed["g2_references"] = create_reference_contract(JARVIS_HOME).run_retention(
+            now_epoch=now.timestamp()
+        )
+    except Exception:
+        logger.warning("retention: G2-reference-oprydning fejlede", exc_info=True)
+
     try:
         set_runtime_state_value(_LAST_RUN_KEY, now.isoformat())
     except Exception:

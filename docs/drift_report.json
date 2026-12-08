@@ -1,16 +1,36 @@
 {
-  "generated_at": "2026-12-07T17:59:24.718303+00:00",
-  "hard": [
-    {
-      "generator": "api_docs_gen",
-      "kind": "stale",
-      "path": "docs/reference/api/core.services.02.md"
-    }
-  ],
+  "generated_at": "2026-12-08T16:08:51.665102+00:00",
+  "hard": [],
   "soft": [
     {
-      "kind": "requirement_missing",
-      "module": "CoreFoundation"
+      "doc": "docs/analysis/2026-12-07-model-native-execution-spec.md",
+      "kind": "prose_path",
+      "target": "scripts/ptx_research/waves.py"
+    },
+    {
+      "doc": "docs/analysis/2026-12-07-model-native-execution-verifikation.md",
+      "kind": "prose_path",
+      "target": "core/tools/jarvis_ui_guard.py"
+    },
+    {
+      "doc": "docs/analysis/2026-12-07-model-native-execution-verifikation.md",
+      "kind": "prose_path",
+      "target": "core/tools/widget_dokument.py"
+    },
+    {
+      "doc": "docs/analysis/dsh-provider-reasoning-gap.md",
+      "kind": "prose_path",
+      "target": "core/agent-loop/README.md"
+    },
+    {
+      "doc": "docs/analysis/dsh-provider-reasoning-gap.md",
+      "kind": "prose_path",
+      "target": "core/session-store/README.md"
+    },
+    {
+      "doc": "docs/analysis/dsh-provider-reasoning-gap.md",
+      "kind": "prose_path",
+      "target": "core/tools/README.md"
     },
     {
       "kind": "requirement_missing",
@@ -19,14 +39,6 @@
     {
       "kind": "requirement_missing",
       "module": "PyQt5"
-    },
-    {
-      "kind": "requirement_missing",
-      "module": "Quartz"
-    },
-    {
-      "kind": "requirement_missing",
-      "module": "TestMac"
     },
     {
       "kind": "requirement_missing",
@@ -46,15 +58,7 @@
     },
     {
       "kind": "requirement_missing",
-      "module": "badge"
-    },
-    {
-      "kind": "requirement_missing",
       "module": "binance"
-    },
-    {
-      "kind": "requirement_missing",
-      "module": "biplist"
     },
     {
       "kind": "requirement_missing",
@@ -63,10 +67,6 @@
     {
       "kind": "requirement_missing",
       "module": "central_cli"
-    },
-    {
-      "kind": "requirement_missing",
-      "module": "colors"
     },
     {
       "kind": "requirement_missing",
@@ -94,10 +94,6 @@
     },
     {
       "kind": "requirement_missing",
-      "module": "ds_store"
-    },
-    {
-      "kind": "requirement_missing",
       "module": "edge_tts"
     },
     {
@@ -115,10 +111,6 @@
     {
       "kind": "requirement_missing",
       "module": "googleapiclient"
-    },
-    {
-      "kind": "requirement_missing",
-      "module": "gyp"
     },
     {
       "kind": "requirement_missing",
@@ -142,10 +134,6 @@
     },
     {
       "kind": "requirement_missing",
-      "module": "mac_alias"
-    },
-    {
-      "kind": "requirement_missing",
       "module": "matplotlib"
     },
     {
@@ -158,19 +146,7 @@
     },
     {
       "kind": "requirement_missing",
-      "module": "parse_tfm"
-    },
-    {
-      "kind": "requirement_missing",
-      "module": "pkg_resources"
-    },
-    {
-      "kind": "requirement_missing",
       "module": "pptx"
-    },
-    {
-      "kind": "requirement_missing",
-      "module": "pretty_vcproj"
     },
     {
       "kind": "requirement_missing",
@@ -202,10 +178,6 @@
     },
     {
       "kind": "requirement_missing",
-      "module": "urlparse"
-    },
-    {
-      "kind": "requirement_missing",
       "module": "watchdog"
     },
     {
@@ -214,7 +186,7 @@
     }
   ],
   "counts": {
-    "hard": 1,
-    "soft": 51
+    "hard": 0,
+    "soft": 44
   }
 }

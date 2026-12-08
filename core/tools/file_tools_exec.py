@@ -12,6 +12,7 @@ opstår import-cyklus ved modul-load. Re-eksporteres fra simple_tools for bagudk
 """
 from __future__ import annotations
 
+import json
 from pathlib import Path
 from typing import Any
 
@@ -350,6 +351,77 @@ def _exec_read_tool_result(args: dict[str, Any]) -> dict[str, Any]:
         args.get("_runtime_user_id") or args.get("_user_id") or "") or None)
     if not record:
         return {"error": f"Tool result not found: {result_id}", "status": "error"}
+
+    # G2 (Bjoern 8/12-2026): den gamle vej maa IKKE foere raadata tilbage i
+    # modelkonteksten naar den nye vej allerede har leveret en afgraenset
+    # projektion. Uden dette kunne modellen hente hele blobben gennem det
+    # gamle id og dermed omgaa praecis det kontekst-loft referencen satte.
+    # Projektionen er modellens syn; den fulde revision er stadig adresserbar
+    # gennem referencen (PTC), saa intet er tabt — kun afgraenset.
+    ref_id = str(record.get("reference_id") or "").strip()
+    if ref_id:
+        try:
+            from pathlib import Path
+
+            from core.runtime import config as _runtime_config
+            from core.services.reference_contract import (
+                create_reference_contract,
+                principal_from_runtime,
+            )
+
+            contract = create_reference_contract(Path(_runtime_config.JARVIS_HOME))
+            caller = principal_from_runtime("model")
+            out = contract.resolve(ref_id, caller=caller)
+            if out.status == "ok" and out.payload is not None:
+                payload = out.payload
+                text = (
+                    payload if isinstance(payload, str)
+                    else json.dumps(payload, ensure_ascii=False, default=str)
+                )
+                return {
+                    "status": "ok",
+                    "text": text,
+                    "result_id": result_id,
+                    "reference_id": ref_id,
+                    "projection": True,
+                    "complete": out.complete,
+                    "tool_name": str(record.get("tool_name") or ""),
+                    "arguments": dict(record.get("arguments") or {}),
+                    "summary": str(record.get("summary") or ""),
+                    "created_at": str(record.get("created_at") or ""),
+                }
+        except Exception as exc:  # noqa: BLE001 — en post der PE GER paa en reference maa ikke falde tilbage til raa data: saa ville udloeb og revocation kun vaere kosmetik
+            return {
+                "status": "error",
+                "error": f"referencen kunne ikke laeses: {type(exc).__name__}: {exc}",
+                "result_id": result_id,
+                "reference_id": ref_id,
+                "tool_name": str(record.get("tool_name") or ""),
+            }
+        # Referencen FIN DES, men er ikke laesbar for denne kalder (udloebet,
+        # tilbagekaldt eller naegtet). Raadata maa ikke vaere fallback: den
+        # raa blob laa ellers stadig i modelkonteksten gennem det gamle id
+        # (uafhaengigt review 9/12-2026). Fail closed.
+        return {
+            "status": "error",
+            "error": f"referencen er ikke laesbar ({out.status})",
+            "result_id": result_id,
+            "reference_id": ref_id,
+            "tool_name": str(record.get("tool_name") or ""),
+        }
+
+    # G2 (Bjoern 9/12-2026): blev referenceproduktionen FORSOEGT og fejlede, er
+    # den raa blob ikke en legitim direkte levering — den er en post der skulle
+    # have vaeret afgraenset. At falde tilbage til den ville goere den nye vejs
+    # afgraensning til kosmetik. Kun poster der ALDRIG var kandidater (lille
+    # resultat, ingen runtime-kontekst) leveres direkte.
+    if record.get("reference_failed"):
+        return {
+            "status": "error",
+            "error": "referencen kunne ikke oprettes; raa data leveres ikke",
+            "result_id": result_id,
+            "tool_name": str(record.get("tool_name") or ""),
+        }
 
     return {
         "status": "ok",

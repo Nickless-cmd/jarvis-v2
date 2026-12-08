@@ -25,7 +25,7 @@ import { withoutPauseAsk } from '../lib/pauseAsk'
 import { threadBlocks } from '../lib/persistedBlocks'
 import { ThinkingSummary } from './ThinkingSummary'
 import { MessageAttachments } from './MessageAttachments'
-import { erWidget } from './WidgetVedhaeftning'
+import { erPraesentation } from './WidgetVedhaeftning'
 import { ToolResultCard } from './ToolResultCard'
 import { ImageGenerationCard } from './ImageGenerationCard'
 import { VideoGenerationCard } from './VideoGenerationCard'
@@ -473,7 +473,7 @@ export function buildStreamingRows(blocks: ContentBlock[], working = false, fina
         side: 'left',
       })
     }
-    else if (b.type === 'file' && !(erWidget(b as never) && !finalAnswerStarted)) {
+    else if (b.type === 'file' && !(erPraesentation(b as never) && working && !finalAnswerStarted)) {
       // En WIDGET er en LEVERANCE, ikke arbejde (Bjørn 8/12-2026).
       //
       // Grenen nedenfor tegner UDGIVET fil eller widget midt i streamen. For

@@ -362,10 +362,23 @@ export function ChatFlowPresentation({
   // færdig. Persisterede ture (`status !== 'active'`) har ingen fase, men er
   // terminale og viser straks. Pacen bevares som EKSTRA forsinkelse oven på
   // fasen: begge skal falde.
-  const faseErSlutsvar = finalAnswerStarted || status !== 'working'
-  const venterPaaLeverance = !faseErSlutsvar || (paceFinalAnswer && !svarFaerdigPacet)
-  const erLeverance = (block: ContentBlock): boolean => block.type === 'file'
-    && String(block.mime_type || '').toLowerCase().startsWith('text/html')
+  //
+  // To rettelser målt 8/12-2026 (GPT, efterprøvet mod koden):
+  //
+  // 1. `status !== 'working'` alene var forkert. `interrupted` og `error` er
+  //    OGSÅ «ikke working», så en afbrudt eller fejlet tur frigav præsentationen
+  //    automatisk — uden at noget svar nogensinde blev afleveret. En død tur
+  //    leverer ikke; dens flade vises mærket `afbrudt`, ikke som leverance.
+  // 2. Leverance var `text/html` alene. Et genereret billede, en video eller en
+  //    PDF er samme slags præsentation og faldt igennem gaten, så den blev
+  //    tegnet midt i arbejdsrunden. Definitionen er nu «genereret præsentation
+  //    med en vedhæftning», uanset medietype.
+  const turDoed = status === 'interrupted' || status === 'error'
+  const faseErSlutsvar = finalAnswerStarted || (status !== 'working' && !turDoed)
+  const venterPaaLeverance = (!faseErSlutsvar && !turDoed)
+    || (paceFinalAnswer && !svarFaerdigPacet && !turDoed)
+  const erLeverance = (block: ContentBlock): boolean =>
+    (block.type === 'file' || block.type === 'image' || block.type === 'video')
     && String(block.kilde || '') === 'generated'
     && !!String(block.attachment_id || '').trim()
   // Leverancen holdes ALTID ude af svar-lanen — ikke kun mens pacen ruller.
@@ -1170,7 +1183,8 @@ export function ChatFlowPresentation({
         <div className="chat-flow-leverance-plads" data-leverance-plads aria-hidden="true" />
       ) : null}
       {!venterPaaLeverance && answer.some(erLeverance) ? (
-        <div className="chat-flow-leverance" data-leverance="widget" data-ankomst="ankommet">
+        <div className="chat-flow-leverance" data-leverance="widget"
+          data-ankomst={faseErSlutsvar ? 'ankommet' : 'afbrudt'}>
           <BlocksRenderer blocks={answer.filter(erLeverance)} density={density}
             streaming={streaming} beskedId={beskedId} config={config} />
         </div>

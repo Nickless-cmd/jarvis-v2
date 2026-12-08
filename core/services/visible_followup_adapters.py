@@ -259,9 +259,10 @@ class OllamaFollowupAdapter:
                     results=results,
                     reasoning_content=exch.reasoning_content,
                     # Skal baeres igennem: ombygningen skaber et NYT objekt, og
-                    # uden dette felt forsvandt bruger-styringen sporloest i
-                    # Ollama-lanen (maalt 7/10-2026 af steer-testen).
+                    # uden disse felter forsvandt bruger-styringen og failover-
+                    # provenance sporloest i Ollama-lanen.
                     user_message=exch.user_message,
+                    reasoning_translated=exch.reasoning_translated,
                 )
             )
         return compacted
@@ -816,10 +817,16 @@ class OpenAICompatFollowupAdapter:
         if extra_body:
             payload.update(dict(extra_body))
         self._last_payload = payload
-        # include_usage → DeepSeek sender en afsluttende chunk med usage (inkl.
-        # prompt_cache_hit/miss_tokens) så cache_telemetri kan måle hver RUNDE.
-        # Kun deepseek (native cache); andre providere rører vi ikke.
-        if self.provider_id == "deepseek":
+        # include_usage styres af HarnessProfile (usage_in_stream == "supported")
+        # frem for en hardkodet provider-streng.
+        from core.services import provider_adapter as _pa_req
+        _req_plan = _pa_req.request_options_for_profile(
+            _pa_req.resolve_profile(self.provider_id, model),
+            tool_choice=tool_choice,
+            has_tools=bool(tool_definitions),
+            strict=False,
+        )
+        if _req_plan.include_usage_in_stream:
             payload["stream_options"] = {"include_usage": True}
         # Lav agentisk temperatur (anti-hallucination). DeepSeek thinking-modeller
         # ignorerer den server-side; non-thinking (deepseek-chat) + andre compat-
@@ -927,12 +934,14 @@ class OpenAICompatFollowupAdapter:
             _tcs = self._normalize_assistant_tool_calls(list(exch.tool_calls))
             if _tcs:
                 assistant_msg["tool_calls"] = _tcs
-            # Thinking-mode replay: Deepseek v4-pro/reasoner requires the
-            # reasoning_content from the prior assistant turn to be sent
-            # back verbatim, otherwise the API rejects with
-            # "reasoning_content must be passed back to the API".
             if exch.reasoning_content:
                 assistant_msg["reasoning_content"] = exch.reasoning_content
+            # MN-004: en exchange genbrugt efter provider-failover baerer sin
+            # provenance ind i beskedlisten, saa provider_adapter og
+            # ensure_continuity klassificerer den som oversat — aldrig bevaret.
+            if exch.reasoning_translated:
+                assistant_msg["reasoning_provenance"] = "translated"
+                assistant_msg["reasoning_translated"] = True
             messages.append(assistant_msg)
             _billeder: list[dict] = []
             for tr in exch.results:
@@ -1008,54 +1017,41 @@ class OpenAICompatFollowupAdapter:
                     "raesonnering-ab: run=%s runde=%d arm=daempet", run_id, round_index
                 )
 
-        # Legacy assistant-turns uden reasoning_content: Deepseek thinking-mode
-        # afviser hele requesten hvis feltet mangler. Tidligere strippede vi
-        # turn'en — det fjernede kontekst og fik Jarvis til at "glemme" prior
-        # samtale. Tilføjer placeholder reasoning i stedet så indholdet
-        # bevares. Strip kun fra base_messages — current-run exchanges har
-        # reasoning_content via _serialize_exchanges.
-        from core.services.deepseek_modelnavne import er_thinking_model
-        _is_thinking_model = er_thinking_model(model, provider=self.provider_id)
-        if _is_thinking_model:
-            from core.services.reasoning_continuity import ensure_continuity
-            base_messages, _continuity_base = ensure_continuity(
-                base_messages, model=model, provider=self.provider_id,
-            )
+        # G3/MN-004: kontinuitet og reasoning-krav styres af HarnessProfile via
+        # provider_adapter (aldrig hardkodede er_thinking_model-/provider-tjek).
+        from core.services import provider_adapter as _pa
+        _profile = _pa.resolve_profile(self.provider_id, model)
+        _base_adapted = _pa.adapt_messages_for_profile(
+            base_messages, target_profile=_profile,
+            has_tools=bool(tool_definitions), strict=False,
+        )
+        base_messages = _base_adapted.messages
+        _continuity_base = _base_adapted.report
 
-        # Halen haeftes paa EFTER historikken. Laa den i base_messages, sad den
-        # foran alle exchanges — og en besked der kommer og gaar dér forskyder
-        # hele resten og braekker praefiks-cachen. Se noten i visible_runs.
+        # Halen haeftes paa EFTER historikken saa praefiks-cachen forbliver hel.
         messages = (list(base_messages) + self._serialize_exchanges(exchanges)
                     + list(trailing_messages or []))
 
-        # Belt-and-suspenders: even after _is_thinking_model patch above
-        # covered base_messages, current-run exchanges can still arrive
-        # without reasoning_content (e.g., model returned empty reasoning,
-        # or a tool-call round captured no thinking trace). Deepseek
-        # thinking-mode rejects the entire request with HTTP 400 if ANY
-        # assistant message lacks reasoning_content. Patch the merged
-        # message list once, right before send.
-        from core.services.deepseek_modelnavne import er_thinking_model
-        if er_thinking_model(model, provider=self.provider_id):
-            from core.services.reasoning_continuity import ensure_continuity
-            messages, _continuity_merged = ensure_continuity(
-                messages, model=model, provider=self.provider_id,
+        # Belt-and-suspenders paa den samlede beskedliste inkl. exchanges:
+        # sikrer profil-kraevet reasoning-felt og fjerner fremmed reasoning for
+        # svagere providere. Uafklarede capabilities logges eksplicit.
+        _merged_adapted = _pa.adapt_messages_for_profile(
+            messages, target_profile=_profile,
+            has_tools=bool(tool_definitions), strict=False,
+        )
+        messages = _merged_adapted.messages
+        _continuity_merged = _merged_adapted.report
+        if _merged_adapted.unresolved_capabilities:
+            _log.warning(
+                "%s followup round=%d model=%s uafklarede capabilities: %s",
+                self.provider_id, round_index, model,
+                ", ".join(_merged_adapted.unresolved_capabilities),
             )
-
-        if self.provider_id == "deepseek":
-            _has_rc = sum(
-                1 for m in messages
-                if m.get("role") == "assistant" and str(m.get("reasoning_content") or "").strip()
+        if _profile.requires_reasoning_replay == "required" and _continuity_merged.lost:
+            _log.warning(
+                "%s followup round=%d model=%s lost reasoning continuity on %d assistant turn(s)",
+                self.provider_id, round_index, model, _continuity_merged.lost,
             )
-            _no_rc = sum(
-                1 for m in messages
-                if m.get("role") == "assistant" and not str(m.get("reasoning_content") or "").strip()
-            )
-            if _no_rc and er_thinking_model(model, provider=self.provider_id):
-                _log.warning(
-                    "deepseek followup round=%d model=%s missing reasoning_content on %d assistants — patching",
-                    round_index, model, _no_rc,
-                )
 
         # Sonde for tvungne runder — fyldes af _build_request, læses ved DONE.
         # SKAL stå før byggeren; første udgave satte den bagefter, hvilket

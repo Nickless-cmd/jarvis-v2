@@ -63,7 +63,8 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Any, Iterable, Mapping
 
-from core.services.deepseek_modelnavne import er_thinking_model
+from core.services import harness_profile as _hp
+from core.services.harness_profile import HarnessProfile
 
 #: Placeholder for en tur fra foer reasoning blev gemt.
 LEGACY_PLACEHOLDER = (
@@ -121,6 +122,10 @@ class ContinuityReport:
     lost_turns: list[int] = field(default_factory=list)
     #: Ture hvor markeringen og feltets indhold var uenige. Markeringen vandt.
     conflicts: list[int] = field(default_factory=list)
+    #: True hvis HarnessProfile ikke kunne afgoere ``requires_reasoning_replay``.
+    capability_unknown: bool = False
+    #: ID paa den HarnessProfile der styrede beslutningen.
+    profile_id: str = ""
 
     @property
     def state(self) -> str:
@@ -150,18 +155,26 @@ class ContinuityReport:
             "lost_turns": list(self.lost_turns),
             "conflicts": list(self.conflicts),
             "complete": self.complete,
+            "capability_unknown": self.capability_unknown,
+            "profile_id": self.profile_id,
         }
 
 
-def _reasoning_of(message: Mapping[str, Any]) -> str:
-    """Turens eget reasoning — begge feltnavne, fordi protokollerne er uenige.
+def _reasoning_of(message: Mapping[str, Any], *, extra_field: str = "") -> str:
+    """Turens eget reasoning — alle kendte feltnavne (og profilens eget felt).
 
     ``reasoning_content`` er DeepSeeks navn; ``thinking`` er Ollamas. En
     exchange serialiseret til Ollama baerer sit spor i ``thinking``. Uden
     begge navne ville et aegte spor blive laest som et tab og faa en
     placeholder oven paa — praecis den transformation MN-004 forbyder.
     """
+    fields: list[str] = []
+    if extra_field and extra_field not in ("unknown", "none"):
+        fields.append(extra_field)
     for felt in ("reasoning_content", "thinking"):
+        if felt not in fields:
+            fields.append(felt)
+    for felt in fields:
         text = str(message.get(felt) or "").strip()
         if text:
             return text
@@ -203,11 +216,22 @@ def classify(message: Mapping[str, Any]) -> str:
 def ensure_continuity(
     messages: Iterable[Mapping[str, Any]],
     *,
-    model: str,
+    model: str = "",
     provider: str = "deepseek",
     translated: bool = False,
+    profile: HarnessProfile | None = None,
+    strict_unknown: bool = False,
 ) -> tuple[list[dict[str, Any]], ContinuityReport]:
-    """Udfyld manglende ``reasoning_content``, saet provenance og rapportér.
+    """Udfyld manglende reasoning-felt ud fra :class:`HarnessProfile`, saet provenance og rapportér.
+
+    Capability-opslaget kommer fra ``profile`` (eller ``harness_profile.resolve``),
+    aldrig fra en hardkodet provider-streng:
+    - ``requires_reasoning_replay == "required"`` → haandhaever feltet angivet i
+      ``profile.reasoning_field`` (typisk ``reasoning_content``).
+    - ``requires_reasoning_replay == "unknown"`` → ``report.capability_unknown = True``
+      (og ved ``strict_unknown=True`` rejses :class:`CapabilityDecisionError` —
+      ingen tavs antagelse).
+    - ``optional`` / ``not_required`` → feltets fravaer er ikke et tab.
 
     ``translated=True`` bruges naar beskedlisten kommer fra en anden provider
     eller et andet protokol-lag end det der skal svare nu (failover). Ture
@@ -217,18 +241,45 @@ def ensure_continuity(
     En tur der allerede baerer en gyldig markering beholder den: en eksplicit
     ``preserved`` nedgraderes ikke af en bred ``translated``, for dens eget
     spor er stadig dens eget.
-
-    Er modellen ikke en thinking-model, returneres listen uroert med en
-    rapport hvor intet er tabt: feltet er ikke noedvendigt, saa dets fravaer
-    er ikke et tab.
     """
+    resolved = profile if profile is not None else _hp.resolve(provider, model)
     out: list[dict[str, Any]] = []
-    report = ContinuityReport()
+    report = ContinuityReport(profile_id=resolved.id)
 
-    if not er_thinking_model(model, provider=provider):
+    req_replay = resolved.requires_reasoning_replay
+    if req_replay == "unknown":
+        report.capability_unknown = True
+        if strict_unknown:
+            from core.services.provider_adapter import CapabilityDecisionError
+
+            raise CapabilityDecisionError(
+                "kan ikke afgoere om route kraever reasoning-replay",
+                provider=resolved.provider,
+                model=resolved.resolved_model,
+                missing_capabilities=("requires_reasoning_replay",),
+            )
         for message in messages:
             out.append(dict(message))
         return out, report
+
+    if req_replay != "required":
+        for message in messages:
+            out.append(dict(message))
+        return out, report
+
+    target_field = resolved.reasoning_field
+    if target_field in ("unknown", "none", ""):
+        report.capability_unknown = True
+        if strict_unknown:
+            from core.services.provider_adapter import CapabilityDecisionError
+
+            raise CapabilityDecisionError(
+                "profilen kraever reasoning-replay men mangler reasoning_field",
+                provider=resolved.provider,
+                model=resolved.resolved_model,
+                missing_capabilities=("reasoning_field",),
+            )
+        target_field = "reasoning_content"
 
     for index, message in enumerate(messages):
         item = dict(message)
@@ -238,7 +289,7 @@ def ensure_continuity(
 
         marked = provenance_of(item)
         state = classify(item)
-        text = _reasoning_of(item)
+        text = _reasoning_of(item, extra_field=target_field)
 
         # En liste der kommer gennem en protokoloversaettelse: ture uden egen
         # markering der ellers ville vaere tabt, er oversat i stedet.
@@ -265,7 +316,7 @@ def ensure_continuity(
         # der ikke allerede staar et aegte spor. Oversat og tabt faar HVER sin
         # streng, saa tilstanden kan laeses tilbage fra beskeden alene.
         if not text or is_placeholder(text):
-            item["reasoning_content"] = (
+            item[target_field] = (
                 TRANSLATED_PLACEHOLDER if state == TRANSLATED else MISSING_PLACEHOLDER
             )
 

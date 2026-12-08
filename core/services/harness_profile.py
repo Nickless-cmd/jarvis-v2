@@ -42,12 +42,56 @@ _API_FAMILIES: Final[dict[str, str]] = {
     "openai-chat-completions": "chat-completions",
     "chat-completions": "chat-completions",
     "openai-responses": "responses",
+    "openai-codex-responses": "responses",
     "responses": "responses",
     "anthropic-messages": "messages",
     "messages": "messages",
     "ollama": "other",
     "ollama-chat": "other",
 }
+
+#: Kendte visible/runtime-adapter-protokoller for providere der ikke lever i
+#: ``CHEAP_PROVIDER_DEFAULTS`` (fx lokal/cloud ``ollama`` og ``github-copilot``).
+_RUNTIME_ADAPTER_PROTOCOLS: Final[dict[str, str]] = {
+    "ollama": "ollama",
+    "github-copilot": "openai-chat",
+}
+
+#: Protokoller der dokumenteret understoetter strukturerede native tool-kald
+#: (inkl. Ollama /api/chat — se OllamaFollowupAdapter).
+_NATIVE_TOOL_PROTOCOLS: Final[frozenset[str]] = frozenset({
+    "openai-chat",
+    "openai-chat-completions",
+    "chat-completions",
+    "openai-responses",
+    "openai-codex-responses",
+    "responses",
+    "anthropic-messages",
+    "messages",
+    "ollama",
+    "ollama-chat",
+})
+
+#: Kendte non-thinking model-aliaser paa en thinking-provider (fx DeepSeeks
+#: dokumenterede compat-alias uden reasoning_content-krav).
+_EXPLICIT_NON_THINKING_MODELS: Final[dict[str, frozenset[str]]] = {
+    "deepseek": frozenset({"deepseek-chat"}),
+}
+
+#: Providere hvor HTTP-streaming er verificeret til IKKE at understoette
+#: mid-stream resume (afbrudt stream kraever boundary-resample).
+_NON_RESUMABLE_PROTOCOLS: Final[frozenset[str]] = frozenset({
+    "openai-chat",
+    "openai-chat-completions",
+    "chat-completions",
+    "openai-responses",
+    "openai-codex-responses",
+    "responses",
+    "anthropic-messages",
+    "messages",
+    "ollama",
+    "ollama-chat",
+})
 
 
 @dataclass(frozen=True)
@@ -69,24 +113,47 @@ class HarnessProfile:
     canonical_schema_version: str
     cache_policy_version: str
     source: str
+    # G3/MN-004 capability-felter til provider-adapter, kontinuitet og failover.
+    # Default er ``unknown`` saa intet kaldested nogensinde faar et gaet.
+    requires_reasoning_replay: str = "unknown"
+    reasoning_field: str = "unknown"
+    prompt_cache: str = "unknown"
+    stream_resume: str = "unknown"
+    tool_choice_none_honored: str = "unknown"
+    usage_in_stream: str = "unknown"
 
     def as_dict(self) -> dict[str, Any]:
         """Logbar form — det der skrives ved request-dump og route-trace."""
         return asdict(self)
 
+    def unresolved_for(self, *fields: str) -> tuple[str, ...]:
+        """Returnér de udpegede capability-felter som profilen ikke kan afgoere."""
+        missing: list[str] = []
+        for name in fields:
+            val = getattr(self, name, "unknown")
+            if val in ("unknown", "", None):
+                missing.append(name)
+        return tuple(missing)
+
 
 def _protocol_for(provider: str) -> tuple[str, str]:
-    """(protocol, kilde) for provideren — katalogets egen angivelse."""
+    """(protocol, kilde) for provideren — katalogets eller runtime-adapterens angivelse."""
+    provider_norm = str(provider or "").strip().lower()
+    if not provider_norm:
+        return "", ""
     try:
         from core.services.cheap_provider_catalogue import CHEAP_PROVIDER_DEFAULTS
 
-        entry = CHEAP_PROVIDER_DEFAULTS.get(str(provider or "").strip().lower())
+        entry = CHEAP_PROVIDER_DEFAULTS.get(provider_norm)
         if isinstance(entry, dict):
             protocol = str(entry.get("protocol") or "").strip()
             if protocol:
                 return protocol, "cheap_provider_catalogue"
     except Exception:  # noqa: BLE001 — kataloget kan ikke laeses; saa er svaret ukendt
         pass
+    runtime_proto = _RUNTIME_ADAPTER_PROTOCOLS.get(provider_norm)
+    if runtime_proto:
+        return runtime_proto, "runtime_adapter"
     return "", ""
 
 
@@ -122,6 +189,69 @@ def _reasoning_continuity(provider: str, model: str) -> str:
     return "unknown"
 
 
+def _reasoning_replay_and_field(
+    provider: str,
+    model: str,
+    protocol: str,
+    api_family: str,
+    reasoning_continuity: str,
+) -> tuple[str, str]:
+    """Afgoer (requires_reasoning_replay, reasoning_field) fra verificeret metadata.
+
+    Regel: Ukendt er ``unknown``, aldrig et gaet. En ukendt model paa en
+    thinking-provider (fx ``deepseek`` med ukendt modelnavn) forbliver
+    ``unknown``; en kendt non-thinking protokol uden reasoning-replay-krav
+    (fx ``ollama``, ``openai-codex``, eller standard ``chat-completions``
+    providere uden thinking-krav) afgoeres deterministisk fra protokollen.
+    """
+    if reasoning_continuity == "native":
+        if api_family == "chat-completions":
+            return "required", "reasoning_content"
+        if api_family == "messages":
+            return "required", "thinking"
+        return "required", "unknown"
+
+    if protocol in ("ollama", "ollama-chat"):
+        return "optional", "thinking"
+
+    if api_family == "responses":
+        return "not_required", "none"
+
+    if api_family == "chat-completions":
+        if provider == "deepseek":
+            if model in _EXPLICIT_NON_THINKING_MODELS.get("deepseek", frozenset()):
+                return "not_required", "none"
+            # Ukendt model paa en thinking-provider: vi maa IKKE gaette om den
+            # kraever reasoning_content eller ej.
+            return "unknown", "unknown"
+        return "not_required", "none"
+
+    return "unknown", "unknown"
+
+
+def _prompt_cache_and_usage(provider: str, protocol: str, api_family: str) -> tuple[str, str]:
+    """Afgoer (prompt_cache, usage_in_stream) ud fra maalte egenskaber."""
+    if provider == "deepseek" and api_family == "chat-completions":
+        return "prefix", "supported"
+    if protocol in ("ollama", "ollama-chat") or api_family == "responses":
+        return "unsupported", "unsupported"
+    return "unknown", "unknown"
+
+
+def _tool_choice_none_honored(provider: str, protocol: str) -> str:
+    """Afgoer om ``tool_choice='none'`` er maalt til at blive adlydt."""
+    if protocol in ("ollama", "ollama-chat"):
+        return "unsupported"
+    try:
+        from core.services.finalize_tool_policy import behold_vaerktoejer_paa_finalize
+
+        if behold_vaerktoejer_paa_finalize(provider):
+            return "supported"
+    except Exception:  # noqa: BLE001 — kan politikken ikke laeses, er svaret ukendt
+        pass
+    return "unknown"
+
+
 def _max_context(provider: str, model: str) -> int:
     try:
         from core.services.model_context import model_context_window
@@ -143,27 +273,42 @@ def resolve(provider: str, model: str) -> HarnessProfile:
     api_family = _API_FAMILIES.get(protocol, "unknown")
     # Tool-discovery er statisk i dag: hele registret sendes hver gang. Det er
     # ikke en paastand om at det er optimalt — kun om hvad der sker nu.
-    known_family = api_family in ("chat-completions", "responses", "messages")
+    known_tool_protocol = protocol in _NATIVE_TOOL_PROTOCOLS
+    rc_state = _reasoning_continuity(provider_norm, model_norm)
+    req_replay, rc_field = _reasoning_replay_and_field(
+        provider_norm, model_norm, protocol, api_family, rc_state,
+    )
+    prompt_cache, usage_in_stream = _prompt_cache_and_usage(
+        provider_norm, protocol, api_family,
+    )
+    stream_resume = "unsupported" if protocol in _NON_RESUMABLE_PROTOCOLS else "unknown"
+    tool_choice_none = _tool_choice_none_honored(provider_norm, protocol)
     return HarnessProfile(
         id=f"{provider_norm}:{model_norm}" if provider_norm else f"?:{model_norm}",
         version=PROFILE_VERSION,
         provider=provider_norm,
         resolved_model=model_norm,
         api_family=api_family,
-        native_tools="supported" if known_family else "unknown",
+        native_tools="supported" if known_tool_protocol else "unknown",
         # Ingen probe har maalt parallelle native kald. Et «supported» her ville
         # vaere en antagelse der senere blev citeret som en maaling.
         parallel_native="unknown",
         # PTC-runtimen er ikke bygget (G4). At sige andet ville love G4 i en
         # profil der beskriver G3's nu.
         ptc_presentation="none",
-        discovery="static" if known_family else "unknown",
-        reasoning_continuity=_reasoning_continuity(provider_norm, model_norm),
+        discovery="static" if known_tool_protocol else "unknown",
+        reasoning_continuity=rc_state,
         max_context=_max_context(provider_norm, model_norm),
         effort_policy="unknown",
         canonical_schema_version=CANONICAL_SCHEMA_VERSION,
         cache_policy_version=CACHE_POLICY_VERSION,
         source=source or "ukendt",
+        requires_reasoning_replay=req_replay,
+        reasoning_field=rc_field,
+        prompt_cache=prompt_cache,
+        stream_resume=stream_resume,
+        tool_choice_none_honored=tool_choice_none,
+        usage_in_stream=usage_in_stream,
     )
 
 

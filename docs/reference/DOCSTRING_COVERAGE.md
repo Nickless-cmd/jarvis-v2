@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 11557/20838 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 11569/20855 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -28,7 +28,7 @@ Generated from source. 11557/20838 functions/methods documented (55%). The list 
 | `core.memory` | 55 | 142 | 38% |
 | `core.plugins` | 6 | 9 | 66% |
 | `core.runtime` | 979 | 1710 | 57% |
-| `core.services` | 7832 | 14254 | 54% |
+| `core.services` | 7844 | 14271 | 54% |
 | `core.services.decision_triggers` | 3 | 6 | 50% |
 | `core.services.nexus_events` | 43 | 88 | 48% |
 | `core.services.prompt_sections` | 161 | 250 | 64% |
@@ -46,7 +46,7 @@ Generated from source. 11557/20838 functions/methods documented (55%). The list 
 | `scripts.diagnostics` | 1 | 7 | 14% |
 | `scripts.pipelines` | 64 | 83 | 77% |
 
-## Undocumented public functions (2817)
+## Undocumented public functions (2820)
 
 - `apps/api/jarvis_api/app.py` :: `create_app` (L239)
 - `apps/api/jarvis_api/mcp_server.py` :: `CapabilityGate.on_call_tool` (L1130)
@@ -1833,13 +1833,16 @@ Generated from source. 11557/20838 functions/methods documented (55%). The list 
 - `core/services/proprioception_metrics.py` :: `recent_snapshots` (L143)
 - `core/services/proprioception_metrics.py` :: `reset_proprioception_metrics` (L216)
 - `core/services/proprioception_metrics.py` :: `tick` (L100)
+- `core/services/provider_adapter.py` :: `AdaptedMessages.as_dict` (L152)
+- `core/services/provider_adapter.py` :: `FailoverDecision.as_dict` (L124)
+- `core/services/provider_adapter.py` :: `ProviderRequestPlan.as_dict` (L93)
 - `core/services/ptc_bridge.py` :: `BridgeOutcome.call_count` (L85)
 - `core/services/push_dispatcher.py` :: `on_approval_requested` (L261)
 - `core/services/push_dispatcher.py` :: `on_initiative` (L249)
 - `core/services/push_dispatcher.py` :: `on_reminder` (L255)
 - `core/services/r2_5_haandhaevelse.py` :: `er_bagdoer` (L84)
 - `core/services/reasoning_classifier.py` :: `build_reasoning_classifier_surface` (L275)
-- `core/services/reasoning_continuity.py` :: `ContinuityReport.as_dict` (L144)
+- `core/services/reasoning_continuity.py` :: `ContinuityReport.as_dict` (L149)
 - `core/services/reasoning_escalation.py` :: `build_reasoning_escalation_surface` (L232)
 - `core/services/reasoning_interceptor.py` :: `intercept_round` (L161)
 - `core/services/reboot_awareness_daemon.py` :: `build_reboot_awareness_surface` (L227)
@@ -2467,9 +2470,9 @@ Generated from source. 11557/20838 functions/methods documented (55%). The list 
 - `core/services/visible_first_pass_output.py` :: `FirstPassOutputFilter.flush` (L140)
 - `core/services/visible_first_pass_pump.py` :: `pump_first_pass` (L10)
 - `core/services/visible_first_pass_text.py` :: `FirstPassText.text` (L39)
-- `core/services/visible_followup_adapters.py` :: `CodexFollowupAdapter.stream_followup` (L1497)
-- `core/services/visible_followup_adapters.py` :: `OllamaFollowupAdapter.stream_followup` (L334)
-- `core/services/visible_followup_adapters.py` :: `OpenAICompatFollowupAdapter.stream_followup` (L955)
+- `core/services/visible_followup_adapters.py` :: `CodexFollowupAdapter.stream_followup` (L1493)
+- `core/services/visible_followup_adapters.py` :: `OllamaFollowupAdapter.stream_followup` (L335)
+- `core/services/visible_followup_adapters.py` :: `OpenAICompatFollowupAdapter.stream_followup` (L964)
 - `core/services/visible_followup_events.py` :: `FollowupAdapter.stream_followup` (L210)
 - `core/services/visible_followup_events.py` :: `er_fejlstatus` (L166)
 - `core/services/visible_followup_results.py` :: `to_followup_results` (L39)
@@ -2478,7 +2481,7 @@ Generated from source. 11557/20838 functions/methods documented (55%). The list 
 - `core/services/visible_model.py` :: `available_provider_models` (L177)
 - `core/services/visible_model.py` :: `execute_visible_model` (L269)
 - `core/services/visible_model.py` :: `stream_visible_model` (L330)
-- `core/services/visible_model_adapters.py` :: `visible_execution_readiness` (L710)
+- `core/services/visible_model_adapters.py` :: `visible_execution_readiness` (L701)
 - `core/services/visible_model_prompt.py` :: `visible_capability_continuity_summary` (L314)
 - `core/services/visible_model_prompt.py` :: `visible_continuity_summary` (L355)
 - `core/services/visible_model_prompt.py` :: `visible_session_continuity_summary` (L346)

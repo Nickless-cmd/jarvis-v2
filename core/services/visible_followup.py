@@ -224,8 +224,14 @@ def stream_visible_followup(
     # ind i `loop_control` RED (målt 27/11 og 3/12-2026: autonomous-adc638cc,
     # autonomous-ffae3871, autonomous-bd00b1f5).
     if tool_choice == "none" and _kwargs.get("tool_definitions"):
-        from core.services.finalize_tool_policy import behold_vaerktoejer_paa_finalize
-        if not behold_vaerktoejer_paa_finalize(normalized):
+        from core.services import provider_adapter as _pa_fin
+        _fin_plan = _pa_fin.request_options_for_profile(
+            _pa_fin.resolve_profile(normalized, model),
+            tool_choice=tool_choice,
+            has_tools=True,
+            strict=False,
+        )
+        if _fin_plan.strip_tools_on_finalize:
             _kwargs["tool_definitions"] = None
     if isinstance(adapter, OpenAICompatFollowupAdapter) and tool_choice is not None:
         _kwargs["tool_choice"] = tool_choice
@@ -269,12 +275,14 @@ def synthesize_nonthinking_rescue(
     stien så event-loopet ikke blokeres. Self-safe: kaster aldrig."""
     try:
         _pid = (provider or "").strip().lower()
-        # Kun DeepSeek thinking-modeller rammes af #1453. Andre providere (eller
-        # deepseek-chat selv) har ikke bug'en → ingen rescue (undgå dobbelt-svar).
-        if _pid != "deepseek":
-            return ""
-        from core.services.deepseek_modelnavne import er_thinking_model
-        if not er_thinking_model(model, provider=_pid):
+        # Kun chat-completions-routes der kraever reasoning-replay rammes af
+        # #1453-protokollen (afgjort fra HarnessProfile, ikke en hardkodet streng).
+        from core.services import provider_adapter as _pa_res
+        _res_profile = _pa_res.resolve_profile(_pid, model)
+        if (
+            _res_profile.api_family != "chat-completions"
+            or _res_profile.requires_reasoning_replay != "required"
+        ):
             return ""
         # Siden alias-pensioneringen 24/7 findes intet chat-alias at swappe til:
         # non-thinking er et REQUEST-param som adapteren sætter ud fra
@@ -587,40 +595,133 @@ def provider_failover_enabled() -> bool:
         return False
 
 
-def pick_failover_target(
-    current_provider: str, current_model: str
-) -> tuple[str, str] | None:
-    """Vælg en kendt-pålidelig fallback-provider for RESTEN af denne tur (S6/§11.2).
+def plan_failover_target(
+    current_provider: str,
+    current_model: str,
+    *,
+    has_tools: bool = True,
+    has_exchanges: bool = True,
+    candidate: tuple[str, str] | None = None,
+):
+    """Evaluér capability-kompatibilitet for failover via :mod:`provider_adapter`.
 
-    Returnerer ``(provider, model)`` eller ``None`` hvis ingen meningsfuld failover
-    findes (fx vi er ALLEREDE på fallback'en → undgå at faile over til os selv,
-    eller fallback'ens EGEN breaker er åben → den er også død).
+    Returnerer en :class:`core.services.provider_adapter.FailoverDecision`
+    (aldrig tavst ``None`` uden aarsag). Hvis failover afvises pga. samme
+    provider, aaben breaker, manglende adapter eller uafklarede/inkompatible
+    capabilities i :class:`HarnessProfile`, er ``decision.allowed == False``
+    med eksplicit ``reason`` og ``unresolved_capabilities``.
+    """
+    from core.services import provider_adapter as _pa
 
-    Default-målet er ``ollama``/``deepseek-v4.1-flash:cloud`` — samme model, men via
-    den GRATIS ollama-cloud-sti (Bjørns free-tier) i stedet for betalt deepseek
-    direkte. Self-safe: enhver fejl → None (→ graceful exhaustion)."""
+    cur_p = (current_provider or "").strip().lower()
+    fb_p, fb_m = candidate if candidate is not None else (
+        _FAILOVER_FALLBACK_PROVIDER, _FAILOVER_FALLBACK_MODEL,
+    )
+    fb_p = (fb_p or "").strip().lower()
+    src_profile = _pa.resolve_profile(cur_p, current_model)
+    dst_profile = _pa.resolve_profile(fb_p, fb_m)
+
+    if cur_p == fb_p:
+        return _pa.FailoverDecision(
+            allowed=False,
+            source_profile=src_profile,
+            target_profile=dst_profile,
+            reason=f"allerede på fallback-provider ({fb_p}) — ingen self-failover",
+            continuity_mode="blocked",
+            resume_strategy="blocked",
+        )
+
+    if fb_p not in {p.strip().lower() for p in supported_followup_providers()}:
+        return _pa.FailoverDecision(
+            allowed=False,
+            source_profile=src_profile,
+            target_profile=dst_profile,
+            reason=f"mål-provider ({fb_p}) har ingen registreret followup-adapter",
+            continuity_mode="blocked",
+            resume_strategy="blocked",
+        )
+
     try:
-        cur_p = (current_provider or "").strip().lower()
-        fb_p = _FAILOVER_FALLBACK_PROVIDER.strip().lower()
-        # Allerede på fallback'en (samme provider) → ingen meningsfuld failover.
-        if cur_p == fb_p:
-            return None
-        # Fallback'en skal selv være en understøttet followup-provider.
-        try:
-            if fb_p not in {p.strip().lower() for p in supported_followup_providers()}:
-                return None
-        except Exception:
-            pass
-        # Fallback'ens EGEN breaker åben → den er også død; ingen failover.
-        try:
-            from core.services import provider_circuit_breaker as _cb
-            if _cb.pp_is_open(fb_p):
-                return None
-        except Exception:
-            pass
-        return (_FAILOVER_FALLBACK_PROVIDER, _FAILOVER_FALLBACK_MODEL)
+        from core.services import provider_circuit_breaker as _cb
+        if _cb.pp_is_open(fb_p):
+            return _pa.FailoverDecision(
+                allowed=False,
+                source_profile=src_profile,
+                target_profile=dst_profile,
+                reason=f"mål-provider ({fb_p}) har åben circuit-breaker",
+                continuity_mode="blocked",
+                resume_strategy="blocked",
+            )
     except Exception:
+        pass
+
+    return _pa.evaluate_failover(
+        src_profile,
+        dst_profile,
+        has_tools=has_tools,
+        has_exchanges=has_exchanges,
+        strict=False,
+    )
+
+
+def pick_failover_target(
+    current_provider: str,
+    current_model: str,
+    *,
+    has_tools: bool = True,
+    has_exchanges: bool = True,
+) -> tuple[str, str] | None:
+    """Vælg en capability-verificeret fallback-provider for RESTEN af denne tur.
+
+    Styrer failover via :func:`plan_failover_target` og :class:`HarnessProfile`.
+    Returnerer ``(provider, model)`` når målet er tilladt og alle påkrævede
+    capabilities er afklarede; logger årsagen synligt og returnerer ``None``
+    hvis failover er blokeret (samme provider, åben breaker eller uafklarede/
+    inkompatible capabilities — aldrig et tavst gæt).
+    """
+    try:
+        decision = plan_failover_target(
+            current_provider,
+            current_model,
+            has_tools=has_tools,
+            has_exchanges=has_exchanges,
+        )
+        if not decision.allowed:
+            if decision.unresolved_capabilities:
+                _log.warning(
+                    "provider-failover blokeret (%s -> %s): %s [unresolved=%s]",
+                    decision.source_profile.id,
+                    decision.target_profile.id,
+                    decision.reason,
+                    ",".join(decision.unresolved_capabilities),
+                )
+            return None
+        return (decision.target_profile.provider, decision.target_profile.resolved_model)
+    except Exception as exc:
+        _log.warning("provider-failover planlægning fejlede: %s", exc)
         return None
+
+
+def apply_failover_exchanges(
+    exchanges: list[ToolExchange],
+    *,
+    from_provider: str,
+    from_model: str,
+    to_provider: str,
+    to_model: str,
+    has_tools: bool = True,
+    strict: bool = False,
+):
+    """Oversæt ``exchanges`` ved failover ud fra kilde- og mål-profil."""
+    from core.services import provider_adapter as _pa
+
+    return _pa.adapt_exchanges_for_failover(
+        exchanges,
+        source_profile=_pa.resolve_profile(from_provider, from_model),
+        target_profile=_pa.resolve_profile(to_provider, to_model),
+        has_tools=has_tools,
+        strict=strict,
+    )
 
 
 # ── Fejl-injektions-harness (Fase 0, P7) — TEST-ONLY, prod-no-op ─────────────

@@ -297,15 +297,8 @@ def _stream_openai_compatible_model(
             deepseek_request_for_thinking_mode,
         )
         model, _thinking_body = deepseek_request_for_thinking_mode(model, thinking_mode)
-    # Thinking-mode-modeller (deepseek-v4-flash thinking, deepseek-v4-pro,
-    # deepseek-reasoner) kræver at PRIOR assistant turns indeholder
-    # reasoning_content. Legacy chat-history rækker uden det vil fejle
-    # requesten. Strip assistant-messages uden reasoning_content når vi
-    # går til thinking-mode model. Pris: tab af gamle assistant-turns.
-    # Værdi: API'et accepterer requesten.
-    from core.services.deepseek_modelnavne import er_thinking_model
-    _is_thinking_model = er_thinking_model(model, provider=provider)
-    # NB: filtreringen anvendes nedenfor på chat_messages efter de er bygget
+    from core.services import provider_adapter as _pa
+    _profile = _pa.resolve_profile(provider, model)
     from core.tools.simple_tools import get_tool_definitions
     from core.services.turens_vaerktoejer import vaerktoejer_for_turen
 
@@ -328,19 +321,17 @@ def _stream_openai_compatible_model(
     chat_messages = _build_visible_chat_messages_for_github(
         message=message, session_id=session_id, provider=provider, model=model,
     )
-    # Legacy assistant-turns uden reasoning_content: Deepseek thinking-mode
-    # afviser requesten hvis et felt mangler. Vi STRIP'ede tidligere hele
-    # turn'en — det fjernede kontekst og fik Jarvis til at "glemme" prior
-    # samtale (Bjørn observerede 7. maj). Bedre: tilføj placeholder-reasoning
-    # så API'et accepterer requesten OG indholdet bevares. Verificeret at
-    # Deepseek accepterer placeholder og recall stadig virker.
-    if _is_thinking_model:
-        # Kontinuiteten er en TILSTAND, ikke en antagelse (MN-004). Den
-        # fælles funktion udfylder feltet OG rapporterer hvad der skete, saa
-        # et tabt baand kan aflæses i stedet for at forsvinde i en streng.
-        from core.services.reasoning_continuity import ensure_continuity
-        chat_messages, _continuity = ensure_continuity(
-            chat_messages, model=model, provider=provider,
+    # G3/MN-004: kontinuitet og reasoning-krav styres af HarnessProfile via
+    # provider_adapter — aldrig en hardkodet model- eller provider-streng.
+    _adapted = _pa.adapt_messages_for_profile(
+        chat_messages, target_profile=_profile, has_tools=True, strict=False,
+    )
+    chat_messages = _adapted.messages
+    _continuity = _adapted.report
+    if _adapted.unresolved_capabilities:
+        logger.warning(
+            "visible-stream uafklarede capabilities for %s: %s",
+            _profile.id, ", ".join(_adapted.unresolved_capabilities),
         )
     tools = vaerktoejer_for_turen(
         get_tool_definitions(), user_message=message, session_id=session_id,

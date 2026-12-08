@@ -2,6 +2,13 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `core/services/cheap_provider_reasoning_budget.py`
+_Cheap lane: skeln «modellen tænkte budgettet op» fra «modellen er død»._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `reasoning_exhausted` | `(data)` | Tomt svar fordi modellen tænkte budgettet op — ikke fordi den er død. | [src](../../../core/services/cheap_provider_reasoning_budget.py#L19) |
+
 ## `core/services/cheap_provider_runtime.py`
 
 _(no top-level classes or functions)_
@@ -771,22 +778,4 @@ _Forslag i komponisten — hvad der kunne skrives videre, mens man skriver._
 | function | `_tomt` | `()` | Intet forslag — og dermed intet at melde tilbage om. | [src](../../../core/services/composer_suggest.py#L108) |
 | function | `foreslaa_naeste` | `(session_id)` | Et bud på brugerens næste besked, eller `""`. | [src](../../../core/services/composer_suggest.py#L113) |
 | function | `foreslaa_naeste_detaljer` | `(session_id)` | Forslaget OG det klienten skal bruge for at kunne melde valget tilbage. | [src](../../../core/services/composer_suggest.py#L122) |
-
-## `core/services/composite_tools.py`
-_Composite tools — safe self-extension through composition only._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `propose` | `(*, name, description, input_schema, steps, created_by=…)` | Validate and store a proposal. Raises ValueError on invalid input. | [src](../../../core/services/composite_tools.py#L44) |
-| function | `approve` | `(name, *, approved_by=…)` | — | [src](../../../core/services/composite_tools.py#L115) |
-| function | `revoke` | `(name)` | — | [src](../../../core/services/composite_tools.py#L128) |
-| function | `delete` | `(name)` | — | [src](../../../core/services/composite_tools.py#L138) |
-| function | `get` | `(name)` | — | [src](../../../core/services/composite_tools.py#L148) |
-| function | `list_available` | `(*, status=…)` | — | [src](../../../core/services/composite_tools.py#L152) |
-| function | `invoke` | `(name, args)` | Execute an approved composite. Returns {status, steps, result}. | [src](../../../core/services/composite_tools.py#L156) |
-| function | `get_stats` | `()` | — | [src](../../../core/services/composite_tools.py#L224) |
-| function | `_substitute` | `(value, context)` | — | [src](../../../core/services/composite_tools.py#L237) |
-| function | `_resolve_string` | `(s, context)` | Resolve {{...}} templates. | [src](../../../core/services/composite_tools.py#L247) |
-| function | `_lookup` | `(path, context)` | — | [src](../../../core/services/composite_tools.py#L267) |
-| function | `build_composite_tools_surface` | `()` | Mission Control-surface: hvilke sammensatte vaerktoejer findes, og bruges de? | [src](../../../core/services/composite_tools.py#L288) |
 

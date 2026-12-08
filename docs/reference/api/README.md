@@ -1,6 +1,6 @@
 # Codebase API reference
 
-Generated per-package reference for `core/`+`apps/`+`scripts/`. 20802 functions/methods, 55% with docstrings. Undocumented public functions: see [`DOCSTRING_COVERAGE.md`](../DOCSTRING_COVERAGE.md).
+Generated per-package reference for `core/`+`apps/`+`scripts/`. 20803 functions/methods, 55% with docstrings. Undocumented public functions: see [`DOCSTRING_COVERAGE.md`](../DOCSTRING_COVERAGE.md).
 
 **Convention (code ↔ doc):** a module `<pkg>/<mod>.py` is documented on the page for its package (`docs/reference/api/<dotted pkg>[.chunk].md`), section `## \`<pkg>/<mod>.py\``. Each entry links back to the source at `file#Lline`.
 
@@ -35,41 +35,41 @@ Generated per-package reference for `core/`+`apps/`+`scripts/`. 20802 functions/
 - [`core.runtime.02`](core.runtime.02.md) — `db_composer_choice` … `db_runtime_initiatives`
 - [`core.runtime.03`](core.runtime.03.md) — `db_runtime_misc` … `session_ledger_crypto`
 - [`core.runtime.04`](core.runtime.04.md) — `settings` … `ws_auth`
-- [`core.services.01`](core.services.01.md) — `__init__` … `agent_message_receipt`
-- [`core.services.02`](core.services.02.md) — `agent_model_fitness` … `ambient_presence`
-- [`core.services.03`](core.services.03.md) — `ambient_sound_daemon` … `autonomous_run_digest`
-- [`core.services.04`](core.services.04.md) — `autonomous_run_failures` … `cadence_claims`
-- [`core.services.05`](core.services.05.md) — `cadence_producers` … `central_dissent`
-- [`core.services.06`](core.services.06.md) — `central_dream_action` … `central_mourning`
-- [`core.services.07`](core.services.07.md) — `central_noise_filter` … `central_terminal`
-- [`core.services.08`](core.services.08.md) — `central_test_contract` … `cheap_provider_reasoning_budget`
-- [`core.services.09`](core.services.09.md) — `cheap_provider_runtime` … `composite_tools`
-- [`core.services.10`](core.services.10.md) — `computer_use_policy` … `creative_projects`
-- [`core.services.11`](core.services.11.md) — `crisis_marker_detector` … `decisions_journal`
-- [`core.services.12`](core.services.12.md) — `deep_analyzer` … `dream_continuum`
-- [`core.services.13`](core.services.13.md) — `dream_distillation_daemon` … `epistemic_runtime_state`
-- [`core.services.14`](core.services.14.md) — `epistemics` … `followup_observer`
-- [`core.services.15`](core.services.15.md) — `followup_output_budget` … `graf_render`
-- [`core.services.16`](core.services.16.md) — `gratitude_tracker` … `idle_consolidation`
-- [`core.services.17`](core.services.17.md) — `idle_thinking` … `jarvis_ui_guard`
-- [`core.services.18`](core.services.18.md) — `jarvisx_bridge` … `mcp_manager`
-- [`core.services.19`](core.services.19.md) — `mcp_registry` … `model_pair_resolver`
-- [`core.services.20`](core.services.20.md) — `model_probe` … `nexus_ops_tests`
-- [`core.services.21`](core.services.21.md) — `nexus_ops_workspace` … `outcome_learning`
-- [`core.services.22`](core.services.22.md) — `outcome_payload_trim` … `private_inner_note_signal_tracking`
-- [`core.services.23`](core.services.23.md) — `private_state_snapshot_tracking` … `prompt_overhead`
-- [`core.services.24`](core.services.24.md) — `prompt_relevance_backend` … `reboot_repository_check`
-- [`core.services.25`](core.services.25.md) — `recall` … `retry_admissibility`
-- [`core.services.26`](core.services.26.md) — `retry_runtime` … `runtime_flows`
-- [`core.services.27`](core.services.27.md) — `runtime_guard` … `self_model_distiller`
-- [`core.services.28`](core.services.28.md) — `self_model_history` … `session_spawn`
-- [`core.services.29`](core.services.29.md) — `session_titling` … `skill_relevance_surface`
-- [`core.services.30`](core.services.30.md) — `skill_scanner` … `temporal_body`
-- [`core.services.31`](core.services.31.md) — `temporal_context` … `tool_result_store`
-- [`core.services.32`](core.services.32.md) — `tool_round_label` … `visible_capability_round`
-- [`core.services.33`](core.services.33.md) — `visible_chat_pragmatics` … `visible_run_recovery_dispatcher`
-- [`core.services.34`](core.services.34.md) — `visible_run_segment_exit` … `wakeup_dispatcher`
-- [`core.services.35`](core.services.35.md) — `wakeup_staleness` … `world_model_signal_tracking`
+- [`core.services.01`](core.services.01.md) — `__init__` … `agent_loop_core`
+- [`core.services.02`](core.services.02.md) — `agent_message_receipt` … `alarm_ud`
+- [`core.services.03`](core.services.03.md) — `ambient_presence` … `autonomous_outreach_daemon`
+- [`core.services.04`](core.services.04.md) — `autonomous_run_digest` … `cache_telemetry`
+- [`core.services.05`](core.services.05.md) — `cadence_claims` … `central_dejavu`
+- [`core.services.06`](core.services.06.md) — `central_dissent` … `central_morpheus`
+- [`core.services.07`](core.services.07.md) — `central_mourning` … `central_switches`
+- [`core.services.08`](core.services.08.md) — `central_terminal` … `cheap_provider_catalogue`
+- [`core.services.09`](core.services.09.md) — `cheap_provider_reasoning_budget` … `composer_suggest`
+- [`core.services.10`](core.services.10.md) — `composite_tools` … `creative_journal_runtime`
+- [`core.services.11`](core.services.11.md) — `creative_projects` … `decision_weight`
+- [`core.services.12`](core.services.12.md) — `decisions_journal` … `dream_consolidation_daemon`
+- [`core.services.13`](core.services.13.md) — `dream_continuum` … `epistemic_pragmatic`
+- [`core.services.14`](core.services.14.md) — `epistemic_runtime_state` … `flow_state_detection`
+- [`core.services.15`](core.services.15.md) — `followup_observer` … `governance_policy`
+- [`core.services.16`](core.services.16.md) — `graf_render` … `identity_sketch`
+- [`core.services.17`](core.services.17.md) — `idle_consolidation` … `jarvis_brain_visibility`
+- [`core.services.18`](core.services.18.md) — `jarvis_ui_guard` … `mcp_client`
+- [`core.services.19`](core.services.19.md) — `mcp_manager` … `model_context`
+- [`core.services.20`](core.services.20.md) — `model_pair_resolver` … `nexus_ops_task_shared`
+- [`core.services.21`](core.services.21.md) — `nexus_ops_tests` … `outbound_nudges`
+- [`core.services.22`](core.services.22.md) — `outcome_learning` … `private_inner_interplay_signal_tracking`
+- [`core.services.23`](core.services.23.md) — `private_inner_note_signal_tracking` … `prompt_observer`
+- [`core.services.24`](core.services.24.md) — `prompt_overhead` … `reboot_awareness_daemon`
+- [`core.services.25`](core.services.25.md) — `reboot_repository_check` … `retention_coverage`
+- [`core.services.26`](core.services.26.md) — `retry_admissibility` … `runtime_decision_engine`
+- [`core.services.27`](core.services.27.md) — `runtime_flows` … `self_model_blind_spots`
+- [`core.services.28`](core.services.28.md) — `self_model_distiller` … `session_prewarm`
+- [`core.services.29`](core.services.29.md) — `session_spawn` … `skill_gate_guard`
+- [`core.services.30`](core.services.30.md) — `skill_relevance_surface` … `temperament_tendency_signal_tracking`
+- [`core.services.31`](core.services.31.md) — `temporal_body` … `tool_result_binding_store`
+- [`core.services.32`](core.services.32.md) — `tool_result_store` … `visible_autonomous_run`
+- [`core.services.33`](core.services.33.md) — `visible_capability_round` … `visible_run_recovery_coordinator`
+- [`core.services.34`](core.services.34.md) — `visible_run_recovery_dispatcher` … `wake_gateway`
+- [`core.services.35`](core.services.35.md) — `wakeup_dispatcher` … `world_model_signal_tracking`
 - [`core.services.decision_triggers`](core.services.decision_triggers.md)
 - [`core.services.nexus_events`](core.services.nexus_events.md)
 - [`core.services.prompt_sections.01`](core.services.prompt_sections.01.md) — `__init__` … `transcript_sections`

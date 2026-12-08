@@ -2,6 +2,20 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `core/services/cadence_claims.py`
+_Ét krav ad gangen, og en nedkoeling der overlever en genstart._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| class | `ClaimResult` | `` | — | [src](../../../core/services/cadence_claims.py#L34) |
+| function | `_ensure` | `(conn)` | — | [src](../../../core/services/cadence_claims.py#L40) |
+| function | `_dt` | `(raa)` | — | [src](../../../core/services/cadence_claims.py#L64) |
+| function | `claim_producer` | `(name, *, cooldown_minutes, lease_seconds, now=…)` | Tag kravet paa en producent, hvis den er moden og ledig. | [src](../../../core/services/cadence_claims.py#L75) |
+| function | `complete_producer` | `(name, lease_token, *, succeeded, now=…)` | Giv kravet fri. KUN et gennemfoert pas saetter nedkoelings-maerket. | [src](../../../core/services/cadence_claims.py#L126) |
+| function | `claim_idempotency_key` | `(scope, key, *, now=…)` | Foerste kalder vinder. Returnerer False hvis noeglen er brugt foer. | [src](../../../core/services/cadence_claims.py#L162) |
+| function | `last_success_at` | `(name)` | Hvornaar loeb producenten sidst IGENNEM? Tom streng hvis aldrig. | [src](../../../core/services/cadence_claims.py#L183) |
+| function | `note_producer_ran` | `(name, *, now=…)` | Bogfoer et gennemfoert pas — uden at gaa gennem lease-dansen. | [src](../../../core/services/cadence_claims.py#L210) |
+
 ## `core/services/cadence_producers.py`
 _Cadence Producers — central orchestration for waking up dead MC fields._
 
@@ -636,15 +650,4 @@ _Déjà Vu — ufrivillig erindring._
 | function | `_noter_daekning` | `(grund, *, at=…)` | Bogfør en FORVENTET afvisning som varig tilstand. | [src](../../../core/services/central_dejavu.py#L263) |
 | function | `_luk_daekning` | `(*, at=…)` | Markér at begrænsningen ikke længere står i vejen — den KAN være væk. | [src](../../../core/services/central_dejavu.py#L283) |
 | function | `record_dejavu` | `(*, trigger=…, last_visible_at=…)` | Cadence: lad et fragment boble op — og lad et UVENTET tab af måleevne lande. | [src](../../../core/services/central_dejavu.py#L300) |
-
-## `core/services/central_dissent.py`
-_HAL's Silence — den usagte uenighed._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_rows` | `()` | — | [src](../../../core/services/central_dissent.py#L39) |
-| function | `list_dissents` | `(*, limit=…)` | Ikke-grønne domme på ikke-håndhævede gates = 'jeg var imod, men handlingen skete'. READ-ONLY. | [src](../../../core/services/central_dissent.py#L47) |
-| function | `build_dissent_surface` | `()` | De tavse indsigelser, anerkendt. Self-safe. | [src](../../../core/services/central_dissent.py#L68) |
-| function | `_observe` | `(n, total)` | — | [src](../../../core/services/central_dissent.py#L82) |
-| function | `record_dissent` | `(*, trigger=…, last_visible_at=…)` | Cadence: de tavse indsigelser — og hvad de kraever. | [src](../../../core/services/central_dissent.py#L91) |
 

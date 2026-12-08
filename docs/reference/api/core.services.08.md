@@ -2,6 +2,15 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `core/services/central_terminal.py`
+_central_terminal — en command-line ind i Den Intelligente Central (owner-terminal)._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_q` | `(action, **kw)` | — | [src](../../../core/services/central_terminal.py#L35) |
+| function | `_fmt_envelope` | `(env)` | central_query-envelope → terminal-linjer (kompakt, læsbar). | [src](../../../core/services/central_terminal.py#L40) |
+| function | `run_command` | `(line)` | Parse + udfør én terminal-kommando. Returnerer {ok, command, lines}. Self-safe. | [src](../../../core/services/central_terminal.py#L76) |
+
 ## `core/services/central_test_contract.py`
 _core/services/central_test_contract.py_
 
@@ -602,11 +611,4 @@ _Per-provider circuit-breaker adaptere for OllamaFreeAPI og Arko._
 _Kataloget over cheap-lane-udbydere — hvem findes, hvad koster de, hvad virker._
 
 _(no top-level classes or functions)_
-
-## `core/services/cheap_provider_reasoning_budget.py`
-_Cheap lane: skeln «modellen tænkte budgettet op» fra «modellen er død»._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `reasoning_exhausted` | `(data)` | Tomt svar fordi modellen tænkte budgettet op — ikke fordi den er død. | [src](../../../core/services/cheap_provider_reasoning_budget.py#L19) |
 

@@ -2,6 +2,17 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `core/services/ambient_presence.py`
+_Ambient presence — Jarvis' egen tilstand, synlig for ham selv._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `emit_ambient_signal` | `(*, kind, detail=…, priority=…)` | Emit a quiet ambient presence signal. Rate-limited to 30 min. | [src](../../../core/services/ambient_presence.py#L63) |
+| function | `emit_presence_rhythm` | `()` | Quiet hourly pulse — 'still here'. Separate rate limit from state signals. | [src](../../../core/services/ambient_presence.py#L95) |
+| function | `emit_state_shift` | `(from_phase, to_phase)` | Signal a genuine phase transition with a descriptive message. | [src](../../../core/services/ambient_presence.py#L114) |
+| function | `maybe_emit_phase_signal` | `(phase)` | Called from heartbeat when life phase is determined. | [src](../../../core/services/ambient_presence.py#L123) |
+| function | `emit_insight_signal` | `(insight)` | Called when a dream is confirmed or a value crystallizes. | [src](../../../core/services/ambient_presence.py#L154) |
+
 ## `core/services/ambient_sound_daemon.py`
 _Ambient Sound daemon — Layer 6½: background acoustic context._
 
@@ -607,17 +618,4 @@ _Autonomous Outreach Daemon — Jarvis reaches out on his own initiative._
 | function | `recent_log` | `(*, limit=…)` | — | [src](../../../core/services/autonomous_outreach_daemon.py#L356) |
 | function | `build_autonomous_outreach_surface` | `()` | — | [src](../../../core/services/autonomous_outreach_daemon.py#L360) |
 | function | `_surface_summary` | `(sent, skipped, last)` | — | [src](../../../core/services/autonomous_outreach_daemon.py#L378) |
-
-## `core/services/autonomous_run_digest.py`
-_Referat af en autonom koersel — kort, i hans egen samtale._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_slags_af` | `(session_id)` | — | [src](../../../core/services/autonomous_run_digest.py#L55) |
-| function | `_luk_markdown` | `(t)` | Fjern en uafsluttet markdown-token fra halen. | [src](../../../core/services/autonomous_run_digest.py#L66) |
-| function | `_klippet_paent` | `(t)` | Trim halen til sidste HELE ord og markér at noget blev skaaret. | [src](../../../core/services/autonomous_run_digest.py#L84) |
-| function | `_foerste_afsnit` | `(tekst)` | Hans egen konklusion, ikke hele udskriften. | [src](../../../core/services/autonomous_run_digest.py#L93) |
-| function | `_pænt_vaerktoej` | `(navn)` | — | [src](../../../core/services/autonomous_run_digest.py#L125) |
-| function | `byg_referat` | `(*, session_id, tool_calls=…, output=…, aendrede_filer=…, committet=…)` | Referatet, eller tom streng hvis der ikke er noget at fortaelle. | [src](../../../core/services/autonomous_run_digest.py#L129) |
-| function | `post_referat` | `(*, run_id, session_id, tool_calls=…, output=…, aendrede_filer=…, committet=…)` | Læg referatet i INDBOKKEN. Returnerer postens kilde-id ('' = intet skrevet). | [src](../../../core/services/autonomous_run_digest.py#L166) |
 

@@ -1023,6 +1023,10 @@ def test_tool_use_uden_matchende_resultat_bliver_ikke_ok_i_db(monkeypatch, tmp_p
         '{"type":"assistant","message":{"content":[{"type":"text","text":"partial"}]}}',
     ])),
     ("claude-cli", '{"type":"result","is_error":true,"result":"turn failed"}'),
+    ("claude-cli", '\n'.join([
+        '{"type":"assistant","message":{"content":[{"type":"text","text":"partial"}]}}',
+        '{"type":"result","subtype":"error_max_turns","is_error":false,"errors":["turn limit"]}',
+    ])),
     ("agy-cli", '{"event":"init","conversation_id":"native-session"}'),
     ("agy-cli", '{"event":"result","result":{"status":"ERROR","error":"turn failed"}}'),
 ])

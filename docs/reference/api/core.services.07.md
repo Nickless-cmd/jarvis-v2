@@ -2,6 +2,24 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `core/services/central_mourning.py`
+_The Mourning — ritualiseret tab._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_now` | `()` | — | [src](../../../core/services/central_mourning.py#L29) |
+| function | `_kv_get` | `(key, default)` | — | [src](../../../core/services/central_mourning.py#L33) |
+| function | `_kv_set` | `(key, value)` | — | [src](../../../core/services/central_mourning.py#L42) |
+| function | `_ensure` | `(conn)` | — | [src](../../../core/services/central_mourning.py#L50) |
+| function | `_compose` | `(kind, subject, detail=…)` | Kort, ærlig, first-person epitaf. Ikke sentimental — anerkendende. | [src](../../../core/services/central_mourning.py#L63) |
+| function | `mourn` | `(kind, subject, *, detail=…)` | Skriv én epitaf for et tab (hypothesis|model|dream|commitment|…). Self-safe. | [src](../../../core/services/central_mourning.py#L77) |
+| function | `_observe` | `(kind, payload)` | — | [src](../../../core/services/central_mourning.py#L94) |
+| function | `_gentagne_moenstre` | `(limit=…)` | De forudsigelser der er modsagt MANGE gange — ikke 34.796 løse dødsfald. | [src](../../../core/services/central_mourning.py#L102) |
+| function | `land_moenster` | `()` | Lad det værste gentagne mønster blive en forpligtelse. Self-safe. | [src](../../../core/services/central_mourning.py#L126) |
+| function | `scan_deaths` | `(*, trigger=…, last_visible_at=…)` | Cadence: find hypoteser der er DØDT siden sidste scan → skriv en epitaf for hver (intet tab | [src](../../../core/services/central_mourning.py#L148) |
+| function | `list_epitaphs` | `(*, limit=…)` | — | [src](../../../core/services/central_mourning.py#L180) |
+| function | `build_mourning_surface` | `()` | Seneste epitafer + følt linje. Self-safe. | [src](../../../core/services/central_mourning.py#L190) |
+
 ## `core/services/central_noise_filter.py`
 _core/services/central_noise_filter.py_
 
@@ -586,13 +604,4 @@ _Live-kontrol for Centralen (§11). On/off pr. nerve/cluster via shared_cache-fl
 | method | `CircuitBreaker.open_nerves` | `(self)` | Nerver hvis kreds NETOP er åben/isoleret (til Centralens self-helbreds-check). | [src](../../../core/services/central_switches.py#L83) |
 | method | `CircuitBreaker.reset` | `(self, nerve)` | — | [src](../../../core/services/central_switches.py#L90) |
 | function | `drift_flag` | `(name, value, *, baseline, tol)` | Flag-on-change-skelet (§7): returnér en flag-dict hvis |value-baseline| > tol, | [src](../../../core/services/central_switches.py#L95) |
-
-## `core/services/central_terminal.py`
-_central_terminal — en command-line ind i Den Intelligente Central (owner-terminal)._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_q` | `(action, **kw)` | — | [src](../../../core/services/central_terminal.py#L35) |
-| function | `_fmt_envelope` | `(env)` | central_query-envelope → terminal-linjer (kompakt, læsbar). | [src](../../../core/services/central_terminal.py#L40) |
-| function | `run_command` | `(line)` | Parse + udfør én terminal-kommando. Returnerer {ok, command, lines}. Self-safe. | [src](../../../core/services/central_terminal.py#L76) |
 

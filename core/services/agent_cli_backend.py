@@ -1068,6 +1068,7 @@ def _claude_parse(stdout: str) -> dict[str, Any]:
     svar der ser ud som succes er den fejl funktionen findes for at undgå.
     """
     from core.tools.claude_dispatch.stream import parse_stream_line
+    from core.services.agent_cli_claude_result import terminal_failure
 
     tekst = ""
     input_tokens = 0
@@ -1093,10 +1094,9 @@ def _claude_parse(stdout: str) -> dict[str, Any]:
         cost = float(blob.get("total_cost_usd") or 0.0)
         # En fejlblob er gyldig JSON. Uden dette tjek ville en CLI-fejl blive
         # returneret som en leverance — tavshed af den værste slags.
-        if blob.get("is_error"):
-            raise CliBackendError(
-                f"claude-cli rapporterede en fejl: {tekst[:200] or 'uden tekst'}"
-            )
+        failure = terminal_failure(blob)
+        if failure:
+            raise CliBackendError(f"claude-cli rapporterede en fejl: {failure}")
     else:
         # Form 2: stream-json — én hændelse pr. linje.
         assistant_tekst: list[str] = []
@@ -1124,10 +1124,9 @@ def _claude_parse(stdout: str) -> dict[str, Any]:
                 input_tokens = int(usage.get("input_tokens") or 0)
                 output_tokens = int(usage.get("output_tokens") or 0)
                 cost = float(raw.get("total_cost_usd") or 0.0)
-                if raw.get("is_error"):
-                    raise CliBackendError(
-                        f"claude-cli rapporterede en fejl: {tekst[:200] or 'uden tekst'}"
-                    )
+                failure = terminal_failure(raw)
+                if failure:
+                    raise CliBackendError(f"claude-cli rapporterede en fejl: {failure}")
         # (6/12-2026) En stream uden ``result``-hændelse er en AFBRUDT tur, ikke
         # en leverance. Uden dette tjek faldt vi tilbage til assistant-blokkene
         # og returnerede en halv sætning som «completed» — den tavshed

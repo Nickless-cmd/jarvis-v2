@@ -1,3 +1,7 @@
+## 2026-12-08 — Preserve Claude terminal error subtypes
+
+Fixed CLI acceptance of explicit error subtypes when is_error is absent/false. JSON and stream paths share bounded native diagnostics; partial assistant text cannot replace a failed terminal. Synthetic regression: 24 failures before repair (16 false acceptance, 8 missing diagnostics), 157 focused tests pass after. Real adapter checkpoint test preserves recovery evidence. No live model calls; broader workforce acceptance remains open. See docs/analysis/2026-12-08-claude-terminal-result.md.
+
 ## 2026-12-08 — DSH arm D registry identified
 
 Recovered the original benchmark artifact from 7b29d074d1d4 with A–C/raw data intact. The PTC runtime was enabled but its root registry was disabled; tools.ptc was the wrong switch. An isolated profile overlay selects the PTC registry. A built-package negative control and actual Node runtime smoke verify run_code plus nested execution with zero inference calls. Five-task model measurement remains open. Research artifacts only; no production dependency.

@@ -214,11 +214,11 @@ def record_hypothesis_sample(
     }
 
 
-def list_active_hypotheses(*, limit: int = 5) -> list[dict[str, Any]]:
+def list_active_hypotheses(*, limit: int = 5, include_source: bool = False) -> list[dict[str, Any]]:
     ensure_schema()
     with connect() as conn:
         rows = conn.execute(
-            "SELECT hypothesis_id, statement, sample_size_needed, created_at "
+            "SELECT hypothesis_id, statement, sample_size_needed, created_at, source_memo_id, candidate_idx, observation "
             "FROM meta_learning_hypotheses WHERE status='active' "
             "ORDER BY created_at DESC LIMIT ?",
             (int(limit),),
@@ -236,6 +236,9 @@ def list_active_hypotheses(*, limit: int = 5) -> list[dict[str, Any]]:
                 "samples_so_far": samples,
                 "created_at": r["created_at"],
             })
+            if include_source:
+                out[-1].update(source_memo_id=r["source_memo_id"],
+                               candidate_idx=r["candidate_idx"], observation=r["observation"])
         return out
 
 

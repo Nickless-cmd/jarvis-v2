@@ -2,6 +2,15 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `core/services/visible_run_segment_exit.py`
+_Afgoer hvad et agentisk segment blev til, og goer det durabelt._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `kaede_nr_eller_loft` | `(session_id, run_id=…)` | Hvor langt er genoptagelses-kaeden naaet for denne koersel? | [src](../../../core/services/visible_run_segment_exit.py#L46) |
+| function | `_journalens_kaede` | `(run_id)` | Hvilken OPGAVE koerslen fortsatte, og hvad der vaekkede den. | [src](../../../core/services/visible_run_segment_exit.py#L66) |
+| function | `afgoer_segment_udfald` | `(*, run_id, session_id, exit_reason, final_text=…, finish_reason=…, forced_finalize=…, pending_tool_intent=…, truncated=…)` | Skriv segmentets ophoer durabelt og giv dommen tilbage. | [src](../../../core/services/visible_run_segment_exit.py#L97) |
+
 ## `core/services/visible_run_segment_settlement.py`
 _Ét sted hvor et unormalt segment-ophør bliver durabelt — før noget lukkes._
 
@@ -549,16 +558,4 @@ _Wakeup dispatcher — autonomous fire of self-wakeups._
 | function | `_udloes_heartbeat_tick` | `()` | Kør heartbeat-tick'et UDEN for dispatchens kritiske sti (12/11-2026). | [src](../../../core/services/wakeup_dispatcher.py#L312) |
 | function | `dispatch_due_wakeups` | `()` | Find newly-fired wakeups, push them out via webchat + heartbeat tick. | [src](../../../core/services/wakeup_dispatcher.py#L337) |
 | function | `_exec_dispatch_due_wakeups` | `(args)` | — | [src](../../../core/services/wakeup_dispatcher.py#L531) |
-
-## `core/services/wakeup_staleness.py`
-_Mærk en fyret vækning: hvad er der sket siden den blev booket?_
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_dansk` | `(vaerdi)` | ISO-streng → «15/11 17:44» i dansk tid. Tom streng hvis ulæselig. | [src](../../../core/services/wakeup_staleness.py#L51) |
-| function | `_alder_tekst` | `(minutter)` | — | [src](../../../core/services/wakeup_staleness.py#L66) |
-| function | `_side_opgave_fakta` | `(record)` | Er den side-opgave posten peger på blevet lukket siden? Ellers ``None``. | [src](../../../core/services/wakeup_staleness.py#L75) |
-| function | `_senere_post_fakta` | `(record)` | Findes der en SENERE post om samme sag der allerede er afviklet? | [src](../../../core/services/wakeup_staleness.py#L98) |
-| function | `_samtale_fakta` | `(record)` | Hvor mange ture er der afsluttet i samtalen siden posten blev booket? | [src](../../../core/services/wakeup_staleness.py#L137) |
-| function | `maerk` | `(record, *, nu=…)` | Fakta om hvad der er sket siden posten blev booket — eller ``None``. | [src](../../../core/services/wakeup_staleness.py#L169) |
 

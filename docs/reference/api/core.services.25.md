@@ -2,6 +2,28 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `core/services/recall.py`
+_One recall path over every memory source (memory repair 2026-09-04, R5)._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_clip` | `(text, cap=…)` | — | [src](../../../core/services/recall.py#L63) |
+| function | `_dedupe_key` | `(text)` | — | [src](../../../core/services/recall.py#L68) |
+| function | `_terms` | `(text)` | — | [src](../../../core/services/recall.py#L73) |
+| function | `_lexical_coverage` | `(query, text)` | — | [src](../../../core/services/recall.py#L85) |
+| function | `_default_sources_for_query` | `(query)` | — | [src](../../../core/services/recall.py#L93) |
+| function | `_source_workspace` | `(query, limit)` | — | [src](../../../core/services/recall.py#L103) |
+| function | `_source_brain` | `(query, limit)` | — | [src](../../../core/services/recall.py#L119) |
+| function | `_source_private_brain` | `(query, limit)` | — | [src](../../../core/services/recall.py#L145) |
+| function | `_source_sensory` | `(query, limit)` | — | [src](../../../core/services/recall.py#L170) |
+| function | `_rank_score` | `(index)` | FTS5 bm25() giver 0,05-0,09 efter 1/(1+|rank|) — aldrig konkurrencedygtig | [src](../../../core/services/recall.py#L188) |
+| function | `_source_session_summary` | `(query, limit)` | — | [src](../../../core/services/recall.py#L195) |
+| function | `_source_chat` | `(query, limit)` | — | [src](../../../core/services/recall.py#L209) |
+| function | `_source_chronicle` | `(query, limit)` | — | [src](../../../core/services/recall.py#L223) |
+| function | `fuse` | `(query, candidates)` | Re-score candidates: 0.6 × native + 0.4 × BM25 (over the candidate texts), | [src](../../../core/services/recall.py#L253) |
+| function | `empty_message` | `(query)` | — | [src](../../../core/services/recall.py#L297) |
+| function | `recall` | `(query, *, limit=…, sources=…, session_id=…, min_score=…, per_source=…, deadline_s=…)` | Search every memory source with one fused ranking. | [src](../../../core/services/recall.py#L301) |
+
 ## `core/services/recall_observability.py`
 _Scalar-only outcome telemetry for scoped recall._
 
@@ -761,17 +783,4 @@ _Et ukendt udfald maa aldrig gentages automatisk — Fase 3, K7._
 | function | `_er_beviseligt_uskadeligt` | `(tool_name)` | Kun `read_only` — og kun naar den er ERKLAERET, ikke gaettet. | [src](../../../core/services/retry_admissibility.py#L49) |
 | function | `may_auto_retry` | `(tool_name, arguments)` | Maa dette kald gentages AUTOMATISK — uden at et menneske ser paa det? | [src](../../../core/services/retry_admissibility.py#L59) |
 | function | `advar_hvis_gentagelse` | `(tool_name, arguments)` | Sig hoejt at dette kald gentager noget med ukendt udfald. | [src](../../../core/services/retry_admissibility.py#L86) |
-
-## `core/services/retry_runtime.py`
-_`RetryRuntime` — genforsøg som en BEGRÆNSET beslutning, ikke en refleks._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| class | `Budget` | `` | Lofter for HELE turen. Failover nulstiller intet af det. | [src](../../../core/services/retry_runtime.py#L65) |
-| class | `Spent` | `` | Hvad turen allerede har brugt — på tværs af alle udbydere. | [src](../../../core/services/retry_runtime.py#L76) |
-| method | `Spent.plus_attempt` | `(self, *, wall_s=…, tokens=…, cost_usd=…, failover=…)` | — | [src](../../../core/services/retry_runtime.py#L85) |
-| class | `Decision` | `` | — | [src](../../../core/services/retry_runtime.py#L97) |
-| function | `_udtoemt` | `(b, s)` | Hvilket loft er nået? Tom streng hvis der er plads. | [src](../../../core/services/retry_runtime.py#L107) |
-| function | `backoff` | `(forsoeg, *, provider_hint_s=…, mindst=…, hoejst=…)` | Ventetid før næste forsøg. | [src](../../../core/services/retry_runtime.py#L126) |
-| function | `decide` | `(*, failure, budget, spent, cancelled=…, provider_hint_s=…, route_override=…)` | Skal der prøves igen? Ren funktion — ændrer ingenting. | [src](../../../core/services/retry_runtime.py#L139) |
 

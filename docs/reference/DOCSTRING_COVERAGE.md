@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 11507/20790 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 11509/20792 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -28,7 +28,7 @@ Generated from source. 11507/20790 functions/methods documented (55%). The list 
 | `core.memory` | 55 | 142 | 38% |
 | `core.plugins` | 6 | 9 | 66% |
 | `core.runtime` | 979 | 1710 | 57% |
-| `core.services` | 7787 | 14209 | 54% |
+| `core.services` | 7789 | 14211 | 54% |
 | `core.services.decision_triggers` | 3 | 6 | 50% |
 | `core.services.nexus_events` | 43 | 88 | 48% |
 | `core.services.prompt_sections` | 156 | 244 | 63% |
@@ -1549,8 +1549,8 @@ Generated from source. 11507/20790 functions/methods documented (55%). The list 
 - `core/services/mermaid_render.py` :: `find_mermaid` (L86)
 - `core/services/message_feedback.py` :: `markér_gennemgået` (L156)
 - `core/services/meta_learning_hypotheses.py` :: `list_active_hypotheses` (L217)
-- `core/services/meta_learning_retrospective.py` :: `fetch_memo_by_id` (L256)
-- `core/services/meta_learning_retrospective.py` :: `list_recent_memos` (L272)
+- `core/services/meta_learning_retrospective.py` :: `fetch_memo_by_id` (L266)
+- `core/services/meta_learning_retrospective.py` :: `list_recent_memos` (L282)
 - `core/services/meta_reflection_daemon.py` :: `build_meta_reflection_surface` (L340)
 - `core/services/meta_reflection_daemon.py` :: `get_latest_meta_insight` (L336)
 - `core/services/metabolism_state_signal_tracking.py` :: `build_runtime_metabolism_state_signal_surface` (L52)
@@ -1795,13 +1795,13 @@ Generated from source. 11507/20790 functions/methods documented (55%). The list 
 - `core/services/prompt_assembly_turn_cache.py` :: `store` (L39)
 - `core/services/prompt_cache_probe.py` :: `ProbeVerdict.as_line` (L61)
 - `core/services/prompt_chat_slim.py` :: `current_mode` (L16)
-- `core/services/prompt_contract.py` :: `build_future_agent_task_prompt_assembly` (L3753)
-- `core/services/prompt_contract.py` :: `build_heartbeat_prompt_assembly` (L3624)
-- `core/services/prompt_contract.py` :: `build_prompt_relevance_decision` (L3890)
+- `core/services/prompt_contract.py` :: `build_future_agent_task_prompt_assembly` (L3744)
+- `core/services/prompt_contract.py` :: `build_heartbeat_prompt_assembly` (L3615)
+- `core/services/prompt_contract.py` :: `build_prompt_relevance_decision` (L3881)
 - `core/services/prompt_contract.py` :: `build_runtime_inner_visible_prompt_bridge_surface` (L173)
 - `core/services/prompt_contract.py` :: `build_runtime_memory_selection_surface` (L121)
 - `core/services/prompt_contract.py` :: `build_runtime_relevance_decision_surface` (L148)
-- `core/services/prompt_contract.py` :: `prompt_mode_loader_summary` (L4973)
+- `core/services/prompt_contract.py` :: `prompt_mode_loader_summary` (L4964)
 - `core/services/prompt_evolution_runtime.py` :: `build_prompt_evolution_from_inputs` (L229)
 - `core/services/prompt_evolution_runtime.py` :: `build_prompt_evolution_runtime_surface` (L473)
 - `core/services/prompt_mutation_loop.py` :: `build_prompt_mutation_loop_prompt_section` (L529)

@@ -2294,18 +2294,9 @@ def _build_visible_chat_prompt_assembly_impl(
         )
     except Exception as _e:
         _sec_err("curiosity consolidation (weekly)", _e)
-    # Meta-læring Phase 2 (2026-05-13) — active hypotheses Jarvis is testing
-    try:
-        from core.services.meta_learning_hypotheses import (
-            format_active_hypotheses_for_awareness,
-        )
-        _awareness_add(
-            41,
-            "active hypotheses (meta-learning)",
-            format_active_hypotheses_for_awareness() or None,
-        )
-    except Exception as _e:
-        _sec_err("active hypotheses (meta-learning)", _e)
+    # Meta-learning keeps its legacy producer outside slim Chat.
+    from core.services.prompt_meta_learning import append_meta_learning
+    append_meta_learning(mode=_slim_mode, add=_awareness_add, on_error=_sec_err)
     # Lag 3 (2026-07-02) — Centralens SELV-GENEREREDE governed hypoteser om Jarvis selv (observe-only)
     try:
         from core.services.central_hypothesis_generator import (

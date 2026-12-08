@@ -59,6 +59,9 @@ def test_real_visible_builder_gates_and_restores_producer_output(isolated_runtim
 
     from core.services import self_model_predictive as predictive
     from core.services import agent_self_evaluation as evaluation
+    from core.services import prompt_meta_learning, meta_learning_hypotheses
+    monkeypatch.setattr(prompt_meta_learning, 'actionable_hypotheses', lambda: 'ACTIONABLE_META_SENTINEL')
+    monkeypatch.setattr(meta_learning_hypotheses, 'format_active_hypotheses_for_awareness', lambda: 'LEGACY_META_SENTINEL')
     evaluation_calls = []
     from core.services import prompt_sensory_state
     monkeypatch.setattr(prompt_sensory_state, 'build_sensory_state', lambda: 'SENSORY_STATE_SENTINEL')
@@ -88,6 +91,7 @@ def test_real_visible_builder_gates_and_restores_producer_output(isolated_runtim
     slim = build('chat')
     assert 'Self-signals: Decision adherence: 83% (reviewet 4/18).' in slim
     assert 'Who you *empirically* are' not in slim
+    assert 'ACTIONABLE_META_SENTINEL' in slim and 'LEGACY_META_SENTINEL' not in slim
     assert 'SENSORY_STATE_SENTINEL' in slim
     assert 'LEGACY_VISUAL_SENTINEL' not in slim
     assert 'LEGACY_AUDIO_SENTINEL' not in slim
@@ -96,12 +100,14 @@ def test_real_visible_builder_gates_and_restores_producer_output(isolated_runtim
     restored = build('chat')
     assert 'Who you *empirically* are' in restored
     assert all(marker in restored for marker in markers)
+    assert 'LEGACY_META_SENTINEL' in restored and 'ACTIONABLE_META_SENTINEL' not in restored
     assert 'SENSORY_STATE_SENTINEL' not in restored
     assert 'LEGACY_VISUAL_SENTINEL' in restored and 'LEGACY_AUDIO_SENTINEL' in restored
     switches.set_enabled('prompt_chat', 'slim', True)
     code = build('code')
     assert 'Who you *empirically* are' in code
     assert len(evaluation_calls) == 3
+    assert 'LEGACY_META_SENTINEL' in code and 'ACTIONABLE_META_SENTINEL' not in code
     assert 'SENSORY_STATE_SENTINEL' not in code
     assert 'LEGACY_VISUAL_SENTINEL' in code and 'LEGACY_AUDIO_SENTINEL' in code
     assert all(marker in code for marker in markers)

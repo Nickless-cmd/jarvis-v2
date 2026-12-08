@@ -51,22 +51,35 @@ def _resolve_worktree_base(workspace: str, explicit: str = "") -> str:
     arbejdet laa paa `retention/g2` (7b502f086); de afviste korrekt, men foerst
     EFTER modellen var startet, saa kvoten var braendt.
 
-    Raekkefoelgen er bevidst: den eksplicitte base (opgavens eget grundlag) vinder
-    over den konfigurerede standard, som vinder over `HEAD`. Kan ingen af dem
-    resolveres i repoet, kastes `ContractError` — opgaven afvises FOER dispatch
-    frem for at give agenten et trae hvor modulerne ikke findes.
+    Raekkefoelgen er acceptkriteriet, ikke en bekvemmelighed: den eksplicitte base
+    (opgavens eget grundlag) vinder, derefter den bestillende sessions EGEN
+    checkout, og den konfigurerede standard er KUN fallback for en session uden
+    et repo-workspace. Stod den globale noegle foerst, pegede den paa en anden
+    sessions aktive gren, og to samtidige sessioner kunne ikke delegere fra hver
+    sin gren. Kan ingen kandidat resolveres, kastes `ContractError` — opgaven
+    afvises FOER dispatch frem for at give agenten et trae hvor modulerne ikke
+    findes.
     """
     from core.services import agent_worktree_git as g
 
-    kandidater = [explicit.strip()] if (explicit or "").strip() else []
-    if not kandidater:
+    eksplicit = (explicit or "").strip()
+    if eksplicit:
+        # En eksplicit base er en instruks, ikke et forslag: kan den ikke
+        # resolveres, afvises opgaven frem for at give agenten et andet trae
+        # end det der blev bestilt.
+        kandidater = [eksplicit]
+    else:
+        kandidater = ["HEAD"] if (workspace or "").strip() else []
         from core.runtime.secrets import read_runtime_key
         try:
             konfigureret = str(read_runtime_key("agent_worktree_base_ref") or "").strip()
         except Exception as exc:  # noqa: BLE001 — en manglende noegle er ikke en fejl
             logger.warning("kunne ikke laese agent_worktree_base_ref: %s", exc)
             konfigureret = ""
-        kandidater = [konfigureret] if konfigureret else ["HEAD"]
+        if konfigureret and konfigureret not in kandidater:
+            kandidater.append(konfigureret)
+        if not kandidater:
+            kandidater = ["HEAD"]
 
     fejl: list[str] = []
     for ref in kandidater:

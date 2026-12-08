@@ -110,7 +110,7 @@ _Pak model-skrevet HTML i et dokument der ikke kan naa noget._
 | function | `_data_tag` | `(data)` | Autoritative data som DATA — ikke som tekst i eksekverbar HTML. | [src](../../../core/services/widget_dokument.py#L172) |
 | function | `_live_js` | `(kilde, stale_efter_ms)` | — | [src](../../../core/services/widget_dokument.py#L219) |
 | function | `_live_tag` | `(live)` | Deskriptoren klienten laeser for at aabne den autoriserede forbindelse. | [src](../../../core/services/widget_dokument.py#L223) |
-| function | `pak` | `(html, *, titel=…, luft=…, data=…, live=…)` | Model-HTML → et komplet dokument med CSP, klar til en sandkasse. | [src](../../../core/services/widget_dokument.py#L317) |
+| function | `pak` | `(html, *, titel=…, luft=…, data=…, live=…)` | Model-HTML → et komplet dokument med CSP, klar til en sandkasse. | [src](../../../core/services/widget_dokument.py#L323) |
 
 ## `core/services/witness_signal_tracking.py`
 

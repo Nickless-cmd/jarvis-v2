@@ -6,7 +6,7 @@ import { Maximize2, X } from 'lucide-react-native'
 import { tokens } from '../theme/tokens'
 import { useTheme } from '../theme/ThemeContext'
 import { byggWidgetPalet } from '../lib/widgetPalet'
-import { laesLiveDeskriptor, streamWidgetLive, type WidgetLiveRamme } from '../lib/widgetLive'
+import { laesLiveDeskriptor, streamWidgetLive, tilSandkasseRamme, type WidgetLiveRamme } from '../lib/widgetLive'
 
 /**
  * En widget paa telefonen: model-skrevet HTML i en WebView der ikke kan naa
@@ -191,9 +191,7 @@ export function WidgetFlade({ html, titel, config }: {
   const sendLive = () => {
     const r = senesteLive.current
     if (!r) return
-    const pakke = JSON.stringify({
-      type: 'jarvis-live', kilde: r.kilde, revision: r.revision, data: r.data,
-    })
+    const pakke = JSON.stringify(tilSandkasseRamme(r))
     try { inlineRef.current?.postMessage(pakke) } catch { /* webview vaek */ }
     try { fuldRef.current?.postMessage(pakke) } catch { /* webview vaek */ }
   }

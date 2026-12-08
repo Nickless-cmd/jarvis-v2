@@ -24,6 +24,30 @@ export interface WidgetLiveRamme {
   type?: 'data' | 'heartbeat'
 }
 
+/** Kuverten der sendes IND i sandkassen (9/12-2026, GPT-review).
+ *
+ *  Samme kontrakt som desk: `type: 'jarvis-live'` er transporten, rammens art
+ *  ligger i `ramme`, og `epoch` følger med. Mobilen sender kuverten som en
+ *  JSON-STRENG gennem WebView.postMessage; desk sender et objekt. Derfor
+ *  serialiseres den i komponenten, ikke her. */
+export function tilSandkasseRamme(r: WidgetLiveRamme): {
+  type: 'jarvis-live'
+  ramme: 'data' | 'heartbeat'
+  kilde: string
+  epoch?: string
+  revision: number
+  data?: unknown
+} {
+  return {
+    type: 'jarvis-live',
+    ramme: r.type === 'heartbeat' ? 'heartbeat' : 'data',
+    kilde: r.kilde,
+    epoch: r.epoch,
+    revision: r.revision,
+    data: r.data,
+  }
+}
+
 /** Læs deskriptoren serveren lagde i dokumentet. Uden den er fladen ikke
  *  levende, og det er en gyldig tilstand — ikke en fejl. */
 export function laesLiveDeskriptor(html: string): WidgetLiveDeskriptor | null {

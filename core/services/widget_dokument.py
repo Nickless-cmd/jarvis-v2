@@ -269,6 +269,12 @@ _LIVE_JS_TMPL = """
     if (typeof d === 'string') { try { d = JSON.parse(d); } catch (x) { return; } }
     if (!d || typeof d !== 'object' || d.type !== 'jarvis-live') return;
     if (d.kilde !== KILDE) return;
+    // TO TYPER, IKKE ÉN (9/12-2026, GPT-review). `type: 'jarvis-live'` er
+    // TRANSPORTEN — hvorfor beskeden kom ind i iframen. Rammens egen art
+    // ligger i `ramme`. Laa begge i `type`, kraevede heartbeat-grenen at typen
+    // var baade 'jarvis-live' og 'heartbeat' paa samme tid: den var
+    // utilgaengelig, og hver ramme blev afvist i linjen ovenfor.
+    if (d.ramme !== undefined && d.ramme !== 'data' && d.ramme !== 'heartbeat') return;
     // En NY servergeneration nulstiller revisionsregningen: revisionen er
     // proces-global og starter forfra ved genstart, mens denne iframe har
     // beholdt sin. Uden dette ville en frisk ramme efter en genstart blive
@@ -277,7 +283,7 @@ _LIVE_JS_TMPL = """
     if (ep && ep !== EPOCH) { EPOCH = ep; sidsteRev = -1; }
     // HEARTBEAT: forbindelsen lever, data er uaendrede. Nulstil uret — men
     // kald ALDRIG abonnenterne: der er ingen ny data at give dem.
-    if (d.type === 'heartbeat') { arm(); return; }
+    if (d.ramme === 'heartbeat') { arm(); return; }
     var rev = Number(d.revision);
     if (!isFinite(rev) || rev <= sidsteRev) return;
     var data = d.data;

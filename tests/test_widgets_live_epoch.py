@@ -68,15 +68,34 @@ def test_revisionen_er_stadig_en_aendringsdetektor(live):
 
 
 def test_sandkassen_skelner_heartbeat_fra_data(dok):
-    """Heartbeat skal nulstille uret UDEN at kalde abonnenterne med data."""
+    """Heartbeat skal nulstille uret UDEN at kalde abonnenterne med data.
+
+    Ret 9/12-2026 (GPT-review): rammens art ligger i `ramme`, ikke i `type`.
+    Laa begge i `type`, kraevede heartbeat-grenen at typen var baade
+    'jarvis-live' og 'heartbeat' — den var derfor utilgaengelig.
+    """
     js = dok._live_js("system", 20_000)
     assert "'heartbeat'" in js, "sandkassen skal kende heartbeat-typen"
     # Heartbeat-grenen skal staa FOER revisionsfilteret og returnere.
-    hb = js.find("d.type === 'heartbeat'")
+    hb = js.find("d.ramme === 'heartbeat'")
     rev_filter = js.find("rev <= sidsteRev")
-    assert hb != -1 and rev_filter != -1
+    assert hb != -1 and rev_filter != -1, "heartbeat skal laeses af `ramme`, ikke af `type`"
     assert hb < rev_filter, "heartbeat skal afgoeres foer revisionsfilteret"
     assert "arm(); return;" in js, "heartbeat skal nulstille uret og returnere"
+
+
+def test_transporttypen_og_rammetypen_er_adskilt(dok):
+    """`type` er TRANSPORTEN ('jarvis-live'); `ramme` er rammens art.
+
+    Det er praecis den fejl GPT fandt: én type kan ikke vaere baade
+    transporten og rammens art, og en gren der kraever begge er doed kode.
+    """
+    js = dok._live_js("system", 20_000)
+    assert "d.type !== 'jarvis-live'" in js, "transporttypen skal stadig kraeves"
+    assert "d.type === 'heartbeat'" not in js, (
+        "heartbeat maa ikke afgoeres paa transporttypen — grenen kan aldrig naas"
+    )
+    assert "d.ramme === 'heartbeat'" in js
 
 
 def test_sandkassen_nulstiller_revisionen_ved_ny_epoch(dok):

@@ -23,6 +23,33 @@ export interface WidgetLiveRamme {
   type?: 'data' | 'heartbeat'
 }
 
+/** Kuverten der sendes IND i sandkassen (9/12-2026, GPT-review).
+ *
+ *  To typer, ikke én: `type: 'jarvis-live'` er TRANSPORTEN — hvorfor beskeden
+ *  kom ind i iframen — og rammens egen art ligger i `ramme`. Da begge laa i
+ *  `type`, kraevede sandkassen at typen var baade 'jarvis-live' og 'heartbeat',
+ *  saa heartbeat-grenen var utilgaengelig og hver ramme blev afvist.
+ *
+ *  `epoch` skal MED. Uden den kan sandkassen ikke se en ny servergeneration, og
+ *  efter en genstart ville en frisk revision 1 blive afvist som foraeldet. */
+export function tilSandkasseRamme(r: WidgetLiveRamme): {
+  type: 'jarvis-live'
+  ramme: 'data' | 'heartbeat'
+  kilde: string
+  epoch?: string
+  revision: number
+  data?: unknown
+} {
+  return {
+    type: 'jarvis-live',
+    ramme: r.type === 'heartbeat' ? 'heartbeat' : 'data',
+    kilde: r.kilde,
+    epoch: r.epoch,
+    revision: r.revision,
+    data: r.data,
+  }
+}
+
 /** Læs deskriptoren serveren lagde i dokumentet.
  *
  *  Dokumentet ligger i `srcdoc` og kan ikke læses fra klienten — sandkassen har

@@ -1,6 +1,6 @@
 import { createContext, useContext, useEffect, useRef, useState } from 'react'
 import { useWidgetPalet } from '../../lib/widgetPalet'
-import { laesLiveDeskriptor, streamWidgetLive, type WidgetLiveRamme } from '../../lib/widgetLive'
+import { laesLiveDeskriptor, streamWidgetLive, tilSandkasseRamme, type WidgetLiveRamme } from '../../lib/widgetLive'
 import { fetchBlobWithAuth, type ApiConfig } from '../../lib/api'
 import { beskrivUdfald, normalisérUdfald, type FladeUdfald } from '../../lib/fladeHandling'
 
@@ -170,10 +170,11 @@ export function WidgetBlock({ block, config }: {
       if (!win || !senesteLive.current) return
       const r = senesteLive.current
       try {
-        win.postMessage(
-          { type: 'jarvis-live', kilde: r.kilde, revision: r.revision, data: r.data },
-          '*',
-        )
+        // Kuverten bygges ét sted (`tilSandkasseRamme`), saa desk og mobil ikke
+        // kan sende hver sin form. Den baerer transporttypen, rammens art og
+        // servergenerationen — uden `epoch` kan sandkassen ikke se en genstart,
+        // og uden `ramme` kan den ikke skelne data fra heartbeat.
+        win.postMessage(tilSandkasseRamme(r), '*')
       } catch {
         /* iframen er væk — intet at sende til */
       }

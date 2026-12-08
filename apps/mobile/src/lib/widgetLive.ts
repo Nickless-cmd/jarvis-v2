@@ -11,15 +11,15 @@
 
 export interface WidgetLiveDeskriptor {
   kilde: string
-  /** Server-afledt binding til DENNE flade. Klienten videresender den
-   *  blot — den kan ikke opfinde den, og uden den kan to flader i samme
-   *  session blande rammer. */
+  /** Server-generated document identity for frame correlation, not an
+   *  authorization credential. */
   instans: string
   stale_efter_s: number
 }
 
 export interface WidgetLiveRamme {
   kilde: string
+  instans?: string
   revision: number
   data?: unknown
   /** Servergenerationen. Skifter ved genstart, saa revisionen kan starte forfra. */
@@ -38,6 +38,7 @@ export function tilSandkasseRamme(r: WidgetLiveRamme): {
   type: 'jarvis-live'
   ramme: 'data' | 'heartbeat'
   kilde: string
+  instans?: string
   epoch?: string
   revision: number
   data?: unknown
@@ -46,6 +47,7 @@ export function tilSandkasseRamme(r: WidgetLiveRamme): {
     type: 'jarvis-live',
     ramme: r.type === 'heartbeat' ? 'heartbeat' : 'data',
     kilde: r.kilde,
+    instans: r.instans,
     epoch: r.epoch,
     revision: r.revision,
     data: r.data,
@@ -125,6 +127,8 @@ export function streamWidgetLive(
             try {
               const r = JSON.parse(linje.slice(5).trim()) as WidgetLiveRamme
               if (!r || typeof r !== 'object') continue
+              // Reject foreign frames before they can reset epoch/revision or freshness.
+              if (r.kilde !== kilde || r.instans !== instans) continue
               // Ny servergeneration: revisionen starter forfra, saa den
               // gamle taelling maa ikke afvise friske rammer.
               if (r.epoch && r.epoch !== sidsteEpoch) {

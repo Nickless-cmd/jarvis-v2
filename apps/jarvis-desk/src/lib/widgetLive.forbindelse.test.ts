@@ -30,7 +30,7 @@ function sandkasseJs(kilde: string, staleMs: number): string {
   const src = readFileSync(PY, 'utf8')
   const m = /_LIVE_JS_TMPL = """([\s\S]*?)"""/.exec(src)
   if (!m) throw new Error('fandt ikke _LIVE_JS_TMPL i widget_dokument.py')
-  return m[1]!.replace('%s', JSON.stringify(kilde)).replace('%d', String(staleMs))
+  return m[1]!.replace('%s', JSON.stringify(kilde)).replace('%d', String(staleMs)).replace('%s', JSON.stringify('ours'))
 }
 
 /** Start en flade. Unik kilde pr. test, saa lyttere fra en tidligere test ikke
@@ -42,7 +42,7 @@ function startFlade(kilde: string, staleMs = 20_000): void {
 function sendObjekt(kilde: string, ramme: Omit<WidgetLiveRamme, 'kilde'>): void {
   // Desk sender et OBJEKT gennem iframens postMessage.
   window.dispatchEvent(
-    new MessageEvent('message', { data: tilSandkasseRamme({ kilde, ...ramme }) }),
+    new MessageEvent('message', { data: tilSandkasseRamme({ kilde, instans: 'ours', ...ramme }) }),
   )
 }
 
@@ -50,7 +50,7 @@ function sendStreng(kilde: string, ramme: Omit<WidgetLiveRamme, 'kilde'>): void 
   // Mobilens WebView.postMessage leverer en STRENG.
   window.dispatchEvent(
     new MessageEvent('message', {
-      data: JSON.stringify(tilSandkasseRamme({ kilde, ...ramme })),
+      data: JSON.stringify(tilSandkasseRamme({ kilde, instans: 'ours', ...ramme })),
     }),
   )
 }
@@ -154,4 +154,39 @@ describe('den levende forbindelse ende-til-ende', () => {
 
     expect(set).toHaveLength(0)
   })
+})
+
+it.each(['object', 'string'] as const)('rejects foreign instance data and heartbeat in the %s sandbox transport', transport => {
+  vi.useFakeTimers()
+  try {
+    const source = `instance-${transport}`
+    startFlade(source)
+    const seen: Array<{ revision: number; data: unknown }> = []
+    flade().live.abonner(frame => seen.push(frame))
+    const send = transport === 'object' ? sendObjekt : sendStreng
+    send(source, { instans: 'ours', epoch: 'one', revision: 5, type: 'data', data: { n: 5 } })
+    vi.advanceTimersByTime(15_000)
+    send(source, { instans: 'other', epoch: 'foreign', revision: 999, type: 'data', data: { bad: true } })
+    send(source, { instans: 'other', epoch: 'foreign', revision: 1000, type: 'heartbeat' })
+    expect(flade().live.revision()).toBe(5)
+    expect(seen).toHaveLength(1)
+    vi.advanceTimersByTime(6_000)
+    expect(flade().live.erStale()).toBe(true)
+    send(source, { instans: 'ours', epoch: 'one', revision: 6, type: 'data', data: { n: 6 } })
+    expect(flade().live.erStale()).toBe(false)
+    expect(seen.at(-1)?.data).toEqual({ n: 6 })
+  } finally {
+    vi.useRealTimers()
+  }
+})
+
+
+it('keeps an older installed host envelope compatible during rollout', () => {
+  startFlade('legacy-host')
+  const seen: unknown[] = []
+  flade().live.abonner(frame => seen.push(frame.data))
+  window.dispatchEvent(new MessageEvent('message', {
+    data: { type: 'jarvis-live', ramme: 'data', kilde: 'legacy-host', epoch: 'one', revision: 1, data: { legacy: true } },
+  }))
+  expect(seen).toEqual([{ legacy: true }])
 })

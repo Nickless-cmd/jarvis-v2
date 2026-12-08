@@ -21,13 +21,12 @@ docstring dér for hvorfor husets «aldrig model-HTML»-regel kan vige her.
 
 from __future__ import annotations
 
-import hashlib
 import json
 import logging
-import re
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
+from uuid import uuid4
 
 logger = logging.getLogger(__name__)
 
@@ -132,16 +131,9 @@ def _exec_vis_widget(args: dict[str, Any]) -> dict[str, Any]:
             stale = int(live.get("stale_efter_s") or LIVE_STALE_EFTER_S)
         except (TypeError, ValueError):
             stale = LIVE_STALE_EFTER_S
-        # INSTANSBINDING (9/12-2026, GPT-review): et regex-validet id er
-        # ikke autorisation. Instansen udledes HER af den autoriserede run
-        # og fladens eget indhold, saa klienten aldrig kan opfinde et id
-        # der peger paa en anden flades stroem.
-        _run_del = re.sub(r"[^A-Za-z0-9_.-]", "", run_id)[:24] or "run"
-        _fra_tekst = f"{run_id}:{args.get('html') or ''}"
-        _instans = (
-            _run_del + "."
-            + hashlib.sha256(_fra_tekst.encode("utf-8")).hexdigest()[:12]
-        )
+        # One instance per delivered document, even for identical HTML in one
+        # run. This is correlation isolation, not an authorization credential.
+        _instans = uuid4().hex
         live_ud = {
             "kilde": kilde,
             "stale_efter_s": max(5, min(300, stale)),

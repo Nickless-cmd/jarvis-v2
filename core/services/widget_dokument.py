@@ -216,8 +216,8 @@ LIVE_KILDER: frozenset[str] = frozenset({"system", "visible_runs", "heartbeat"})
 LIVE_STALE_EFTER_S = 20
 
 
-def _live_js(kilde: str, stale_efter_ms: int) -> str:
-    return _LIVE_JS_TMPL % (_json.dumps(kilde), int(stale_efter_ms))
+def _live_js(kilde: str, stale_efter_ms: int, instans: str = "") -> str:
+    return _LIVE_JS_TMPL % (_json.dumps(kilde), int(stale_efter_ms), _json.dumps(instans).replace("<", "\\u003c"))
 
 
 def _live_tag(live: dict) -> str:
@@ -248,6 +248,7 @@ _LIVE_JS_TMPL = """
 (function () {
   var KILDE = %s;
   var STALE_MS = %d;
+  var INSTANS = %s;
   var subs = [];
   var sidsteRev = -1;
   var sidsteData = null;
@@ -269,6 +270,9 @@ _LIVE_JS_TMPL = """
     if (typeof d === 'string') { try { d = JSON.parse(d); } catch (x) { return; } }
     if (!d || typeof d !== 'object' || d.type !== 'jarvis-live') return;
     if (d.kilde !== KILDE) return;
+    // Older installed hosts omit instans in their envelope. Keep that legacy
+    // path until native clients are upgraded; modern hosts filter it upstream.
+    if (!INSTANS || (d.instans !== undefined && d.instans !== INSTANS)) return;
     // TO TYPER, IKKE ÉN (9/12-2026, GPT-review). `type: 'jarvis-live'` er
     // TRANSPORTEN — hvorfor beskeden kom ind i iframen. Rammens egen art
     // ligger i `ramme`. Laa begge i `type`, kraevede heartbeat-grenen at typen
@@ -367,7 +371,8 @@ def pak(html: str, *, titel: str = "", luft: bool = True, data: object = None,
         except (TypeError, ValueError):
             _stale_s = LIVE_STALE_EFTER_S
         _LIVE_JS = _live_js(
-            str(live.get("kilde") or ""), max(5, min(300, _stale_s)) * 1000
+            str(live.get("kilde") or ""), max(5, min(300, _stale_s)) * 1000,
+            str(live.get("instans") or "")
         )
         _LIVE_TAG = _live_tag(live)
         _LIVE_JS_TAG = f"<script>{_LIVE_JS}</script>\n"

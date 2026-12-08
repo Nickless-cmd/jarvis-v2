@@ -52,3 +52,33 @@ The instance regex still does not establish attachment/workspace ownership;
 that work remains open with Jarvis's broader presentation changes. The route's
 opening contract now says this explicitly rather than claiming a binding it
 does not enforce. Existing instance ids and client transport are unchanged.
+
+## Instance correlation through both clients
+
+A widget's document now gets a fresh UUID even when the same HTML is delivered
+twice in one run. Both live transports check source and instance before
+processing epoch, revision and heartbeat; both sandbox envelopes carry the
+instance. The generated sandbox script rejects a supplied mismatched instance
+before touching data, revision or its stale timer. This prevents a foreign
+high-revision frame from poisoning later valid data, and a foreign heartbeat
+from keeping the wrong document fresh.
+
+Five regressions failed before the change: one real generated-document
+collision test and four tests against the actual Desk and mobile transport
+implementations. Tests additionally execute the actual server JS template with
+both object and string envelopes, proving foreign frames cannot change data
+or freshness and subsequent valid frames recover. Validation: 73 Python,
+23 Desk/cross-client transport+template and 28 mobile component tests pass.
+Mobile typecheck passes. These are isolated tests, not installed-app proof.
+
+Compatibility: the existing server already includes instance in SSE frames.
+Updated clients keep working with older descriptors and documents. Older
+installed hosts omit instance when building sandbox envelopes, so the sandbox
+retains that legacy path during rollout; an explicit mismatch is rejected.
+New clients reject missing instance at the server transport boundary. Native
+clients must update to obtain that protection; full strict sandbox enforcement
+cannot be certified while the compatibility path remains. A specific test
+keeps the existing native-host envelope working with newly packed documents.
+Desk typecheck and web build also pass. The UUID is not a bearer credential and does not close
+the server attachment/workspace authorization gap. No instance registry or
+new permission store is introduced by this checkpoint.

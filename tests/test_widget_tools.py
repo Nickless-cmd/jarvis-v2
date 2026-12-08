@@ -309,3 +309,15 @@ def test_uden_data_er_dokumentet_uforandret(rig, tmp_path):
     assert ud["status"] == "ok", ud
     doc = next((tmp_path / "widgets").iterdir()).read_text(encoding="utf-8")
     assert "jarvis-data" not in doc
+
+
+def test_identical_live_widgets_in_one_run_have_distinct_instances(rig, tmp_path):
+    import json
+    import re
+
+    args = {"html": _FRAG, "live": {"kilde": "system"}, "_runtime_run_id": "same-run"}
+    assert _exec_vis_widget(args)["status"] == "ok"
+    assert _exec_vis_widget(args)["status"] == "ok"
+    docs = [p.read_text() for p in (tmp_path / "widgets").iterdir()]
+    descriptors = [json.loads(re.search(r'id="jarvis-live">([^<]*)</script>', doc)[1]) for doc in docs]
+    assert len({d["instans"] for d in descriptors}) == 2

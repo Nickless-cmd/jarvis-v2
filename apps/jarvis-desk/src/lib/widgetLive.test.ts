@@ -48,9 +48,9 @@ describe('streamWidgetLive', () => {
   it('kalder onRamme for hver ramme og springer foraeldede revisioner over', async () => {
     const fetchMock = vi.fn().mockResolvedValueOnce(
       sseSvar([
-        { kilde: 'system', revision: 3, data: { load1: 0.5 } },
-        { kilde: 'system', revision: 2, data: { load1: 9 } }, // foraeldet
-        { kilde: 'system', revision: 4, data: { load1: 0.7 } },
+        { kilde: 'system', instans: 'inst-1', revision: 3, data: { load1: 0.5 } },
+        { kilde: 'system', instans: 'inst-1', revision: 2, data: { load1: 9 } }, // foraeldet
+        { kilde: 'system', instans: 'inst-1', revision: 4, data: { load1: 0.7 } },
       ]),
     )
     vi.stubGlobal('fetch', fetchMock)
@@ -59,8 +59,8 @@ describe('streamWidgetLive', () => {
     await vi.waitFor(() => expect(set.length).toBe(2))
     ctrl.abort()
     expect(set).toEqual([
-      { kilde: 'system', revision: 3, data: { load1: 0.5 } },
-      { kilde: 'system', revision: 4, data: { load1: 0.7 } },
+      { kilde: 'system', instans: 'inst-1', revision: 3, data: { load1: 0.5 } },
+      { kilde: 'system', instans: 'inst-1', revision: 4, data: { load1: 0.7 } },
     ])
     vi.unstubAllGlobals()
   })
@@ -77,7 +77,7 @@ describe('streamWidgetLive', () => {
   })
 
   it('en uparsebar ramme lukker ikke broen', async () => {
-    const sseSvarRaa = new Response('data: {ikke json}\n\ndata: {"kilde":"system","revision":1,"data":{}}\n\n', {
+    const sseSvarRaa = new Response('data: {ikke json}\n\ndata: {"kilde":"system","instans":"inst-1","revision":1,"data":{}}\n\n', {
       status: 200,
       headers: { 'Content-Type': 'text/event-stream' },
     })

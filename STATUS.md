@@ -1,3 +1,9 @@
+## 2026-12-08 — Chat-only slim switches and curated-index folding
+
+side-4c82ed83a4: extracted the existing curated-index renderer before editing the large prompt assembler. Chat now folds exact dated archive-series entries into one discoverable line; unique/annotated topics and stored memory remain unchanged. Live central switches: prompt_chat/slim defaults ON; prompt_chat/curated_index defaults OFF (ON restores legacy). The same master plus agent_smith, central_hypotheses, room_entities and chronicle block switches gates those four representations only in Chat. Producers remain callable. Code, heartbeat, agent and unknown modes retain legacy behavior. The stable warmer and live assembly still share the same index builder.
+
+Validation: 71 prompt/prefix/budget/switch/index tests plus two heartbeat/scope tests pass. Tests cover actual Chat/Code assembly with restored producer output, byte-identical heartbeat output across master states, byte-exact legacy index restoration and untouched source memory. Replay of stored section SHA 685f74936889fbc08196261a59f204cff08ee8c04bd60e9cc37b9fad691bb932 folds 25 entries: 6272 → 4386 characters, saving 1886 (30.07%). This is one-block replay, not a full matched assembly or measured behavior improvement. Other slim blocks and live rounds/answer-length comparison remain open. Not yet deployed.
+
 ## 2026-12-08 — Preserve CLI recovery on rejected Claude/AGY output
 
 side-948e90d9c0: Claude and AGY parser failures now save the existing abort checkpoint before propagating the rejection, matching the Codex terminal-failure path. Previously an exit-zero process with missing/failed terminal output was rejected without saving this recovery checkpoint. Original mandate, assignment, native session and captured stdout are passed to the existing checkpoint writer; no acceptance or routing policy changes.

@@ -1,0 +1,107 @@
+from __future__ import annotations
+
+import pytest
+from core.services import central_switches as switches
+from core.services.prompt_chat_slim import use_slim_block
+
+
+def test_live_switches_default_and_rollback(isolated_runtime):
+    assert use_slim_block('curated_index', mode='chat')
+    switches.set_enabled('prompt_chat', 'curated_index', True)
+    assert not use_slim_block('curated_index', mode='chat')
+    switches.set_enabled('prompt_chat', 'curated_index', False)
+    assert use_slim_block('curated_index', mode='chat')
+    switches.set_enabled('prompt_chat', 'slim', False)
+    assert not use_slim_block('curated_index', mode='chat')
+    switches.set_enabled('prompt_chat', 'slim', True)
+    assert use_slim_block('curated_index', mode='chat')
+
+
+@pytest.mark.parametrize('mode', ['code', 'heartbeat', 'agent', '', 'visible_chat'])
+def test_other_modes_never_read_switches(monkeypatch, mode):
+    def forbidden(*args):
+        raise AssertionError('other lanes must not depend on chat switches')
+    monkeypatch.setattr(switches, 'is_enabled', forbidden)
+    assert not use_slim_block('curated_index', mode=mode)
+
+
+@pytest.mark.parametrize('label,name', [
+    ('agent smith', 'agent_smith'),
+    ('central self-generated hypotheses (Lag 3)', 'central_hypotheses'),
+    ('room entities', 'room_entities'),
+    ('chronicle', 'chronicle'),
+])
+def test_each_legacy_block_can_be_restored(isolated_runtime, label, name):
+    from core.services.prompt_chat_slim import section_visible
+    assert not section_visible(label, mode='chat')
+    assert section_visible(label, mode='code')
+    assert section_visible(label, mode='heartbeat')
+    switches.set_enabled('prompt_chat', name, True)
+    assert section_visible(label, mode='chat')
+    switches.set_enabled('prompt_chat', name, False)
+    switches.set_enabled('prompt_chat', 'slim', False)
+    assert section_visible(label, mode='chat')
+
+
+def test_operational_and_identity_sections_are_never_gated(isolated_runtime):
+    from core.services.prompt_chat_slim import section_visible
+    for label in ('pinned identity context', 'side tasks', 'decision adherence gate', 'tools'):
+        assert section_visible(label, mode='chat')
+
+
+def test_real_visible_builder_gates_and_restores_producer_output(isolated_runtime, monkeypatch):
+    from core.services import prompt_contract as pc
+    from core.services import central_agent_smith as smith
+    from core.services import central_hypothesis_generator as hypotheses
+    from core.services import spatial_entity_ledger as rooms
+    from core.services import prompt_observer, central_prompt_composer
+    from core.tools.tool_scoping import tool_scope
+
+    markers = ('SMITH_SENTINEL', 'HYPOTHESIS_SENTINEL', 'ROOM_SENTINEL', 'CHRONICLE_SENTINEL')
+    monkeypatch.setattr(smith, 'agent_smith_prompt_section', lambda: markers[0])
+    monkeypatch.setattr(hypotheses, 'format_governed_hypotheses_for_awareness', lambda: markers[1])
+    monkeypatch.setattr(rooms, 'room_entities_section', lambda: markers[2])
+    monkeypatch.setattr(pc, '_visible_chronicle_context_section', lambda: markers[3])
+    monkeypatch.setattr(prompt_observer, 'section_enabled', lambda *a, **k: True)
+    monkeypatch.setattr(central_prompt_composer, 'should_include', lambda *a: True)
+    monkeypatch.setattr(central_prompt_composer, 'should_include_tail', lambda *a: True)
+
+    def build(mode):
+        with tool_scope(mode):
+            return pc._build_visible_chat_prompt_assembly_impl(
+                provider='deepseek', model='deepseek-v4-flash', user_message='hej',
+                session_id='slim-integration',
+            ).text
+
+    slim = build('chat')
+    assert all(marker not in slim for marker in markers)
+    switches.set_enabled('prompt_chat', 'slim', False)
+    restored = build('chat')
+    assert all(marker in restored for marker in markers)
+    switches.set_enabled('prompt_chat', 'slim', True)
+    code = build('code')
+    assert all(marker in code for marker in markers)
+
+
+def test_heartbeat_prompt_is_byte_identical_across_switches(isolated_runtime, monkeypatch):
+    from core.services import prompt_contract as pc
+    from core.tools.tool_scoping import tool_scope
+    # Keep external runtime state fixed; compare the actual heartbeat builder.
+    monkeypatch.setattr(pc, '_heartbeat_runtime_truth_instruction', lambda context: 'fixed runtime')
+    monkeypatch.setattr(pc, '_recent_daily_memory_lines', lambda **kwargs: [])
+    monkeypatch.setattr(pc, '_workspace_memory_section', lambda *args, **kwargs: None)
+    with tool_scope('heartbeat'):
+        switches.set_enabled('prompt_chat', 'slim', False)
+        before = pc.build_heartbeat_prompt_assembly().text
+        switches.set_enabled('prompt_chat', 'slim', True)
+        after = pc.build_heartbeat_prompt_assembly().text
+    assert before == after
+
+
+def test_unknown_scope_retains_legacy(monkeypatch):
+    from core.services.prompt_chat_slim import current_mode
+    from core.tools import tool_scoping
+    def unavailable():
+        raise RuntimeError('unavailable')
+    monkeypatch.setattr(tool_scoping, 'current_tool_scope', unavailable)
+    assert current_mode() == ''

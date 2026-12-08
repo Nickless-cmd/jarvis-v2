@@ -389,29 +389,9 @@ def _honesty_rules_section(*, compact: bool) -> str:
     return ""
 
 
-_CURATED_LINE_RE = re.compile(r"^\s*-\s*\[(.+?)\]\(curated/(.+?)\.md\)(?:\s*—\s*(.*))?$")
-
-
-def _compact_curated_index(raw: str) -> str:
-    """Render the stored curated INDEX.md compactly for the prompt (audit #2,
-    2026-07-22). The store keeps '- [title](curated/slug.md) — hook' lines; the
-    hook is the topic body's first line at write-time, so it's usually broken
-    markdown (table headers, '**', mid-sentence) — pure noise in the prompt, and
-    the slug is duplicated inside the markdown link. We re-emit '- title · slug'
-    (title = the human hint, slug = the read_memory_topic key). ~48% smaller with
-    zero topic loss. Lines that don't match the pattern pass through unchanged."""
-    out: list[str] = []
-    for line in raw.splitlines():
-        if not line.strip():
-            continue
-        m = _CURATED_LINE_RE.match(line)
-        if not m:
-            out.append(line.rstrip())
-            continue
-        title = (m.group(1) or "").strip()
-        slug = (m.group(2) or "").strip()
-        out.append(f"- {title} · {slug}" if title and title != slug else f"- {slug}")
-    return "\n".join(out)
+from core.services.prompt_curated_index import (  # re-export legacy helpers
+    _CURATED_LINE_RE, _compact_curated_index,
+)
 
 
 # Budget for kontekst mellem sessioner (fase 10). MAALT 10/9-2026: indekset
@@ -472,6 +452,10 @@ def _curated_memory_index_section(name: str = "default") -> str:
         idx = _compact_curated_index(read_topic_index(name=name)).strip()
         if not idx:
             return ""
+        from core.services.prompt_chat_slim import use_slim_block, current_mode
+        if use_slim_block("curated_index", mode=current_mode()):
+            from core.services.prompt_curated_index import fold_archive_series
+            idx = fold_archive_series(idx)
         idx, udeladt = _budgetter_index(idx)
         hale = ""
         if udeladt:
@@ -1308,6 +1292,9 @@ def _build_visible_chat_prompt_assembly_impl(
         _cpc = None
         _turn_type_l2 = "samtale"
 
+    from core.services.prompt_chat_slim import current_mode, section_visible
+    _slim_mode = current_mode()
+
     def _awareness_add(priority: int, label: str, content: str | None) -> None:
         _now = _t_mod.monotonic()
         _elapsed_ms = int((_now - _last_awareness_t[0]) * 1000)
@@ -1315,6 +1302,9 @@ def _build_visible_chat_prompt_assembly_impl(
         _last_awareness_t[0] = _now
         if _tt is not None and _elapsed_ms > 5:
             _tt.mark("section", label, _elapsed_ms)
+        if not section_visible(label, mode=_slim_mode):
+            _dropped_disabled.append(label)
+            return
         # Prompt-cluster: live on/off pr. sektion (override vinder over hardcoded blacklist).
         if not _prompt_observer.section_enabled(
                 label, blacklisted=label in _DIAGNOSTIC_NOISE_LABELS,
@@ -1350,6 +1340,9 @@ def _build_visible_chat_prompt_assembly_impl(
     _dyn_memory_recall: list[str] = []
 
     def _tail_add(label: str, content: str | None) -> None:
+        if not section_visible(label, mode=_slim_mode):
+            _dropped_disabled.append(label)
+            return
         if not content:
             return
         if _cpc is not None:
@@ -2561,7 +2554,7 @@ def _build_visible_chat_prompt_assembly_impl(
     # after the flush, and were silently dropped.)
 
     chronicle_section = _visible_chronicle_context_section()
-    if chronicle_section:
+    if chronicle_section and section_visible("chronicle", mode=_slim_mode):
         # I HALEN: den baerer «(0 dage siden)» og et humoer-tal pr. post, og
         # begge skifter. Samme maaling som vaekke-blokken ovenfor.
         _dyn_tail.append(chronicle_section)

@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 11515/20772 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 11519/20778 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -28,7 +28,7 @@ Generated from source. 11515/20772 functions/methods documented (55%). The list 
 | `core.memory` | 55 | 142 | 38% |
 | `core.plugins` | 6 | 9 | 66% |
 | `core.runtime` | 979 | 1710 | 57% |
-| `core.services` | 7795 | 14194 | 54% |
+| `core.services` | 7799 | 14200 | 54% |
 | `core.services.decision_triggers` | 3 | 6 | 50% |
 | `core.services.nexus_events` | 43 | 88 | 48% |
 | `core.services.prompt_sections` | 156 | 244 | 63% |
@@ -46,7 +46,7 @@ Generated from source. 11515/20772 functions/methods documented (55%). The list 
 | `scripts.diagnostics` | 1 | 7 | 14% |
 | `scripts.pipelines` | 64 | 83 | 77% |
 
-## Undocumented public functions (2813)
+## Undocumented public functions (2814)
 
 - `apps/api/jarvis_api/app.py` :: `create_app` (L239)
 - `apps/api/jarvis_api/mcp_server.py` :: `CapabilityGate.on_call_tool` (L1130)
@@ -1838,6 +1838,7 @@ Generated from source. 11515/20772 functions/methods documented (55%). The list 
 - `core/services/push_dispatcher.py` :: `on_reminder` (L255)
 - `core/services/r2_5_haandhaevelse.py` :: `er_bagdoer` (L84)
 - `core/services/reasoning_classifier.py` :: `build_reasoning_classifier_surface` (L275)
+- `core/services/reasoning_continuity.py` :: `ContinuityReport.as_dict` (L88)
 - `core/services/reasoning_escalation.py` :: `build_reasoning_escalation_surface` (L232)
 - `core/services/reasoning_interceptor.py` :: `intercept_round` (L161)
 - `core/services/reboot_awareness_daemon.py` :: `build_reboot_awareness_surface` (L227)
@@ -2463,7 +2464,7 @@ Generated from source. 11515/20772 functions/methods documented (55%). The list 
 - `core/services/visible_first_pass_output.py` :: `FirstPassOutputFilter.flush` (L140)
 - `core/services/visible_first_pass_pump.py` :: `pump_first_pass` (L10)
 - `core/services/visible_first_pass_text.py` :: `FirstPassText.text` (L39)
-- `core/services/visible_followup_adapters.py` :: `CodexFollowupAdapter.stream_followup` (L1511)
+- `core/services/visible_followup_adapters.py` :: `CodexFollowupAdapter.stream_followup` (L1491)
 - `core/services/visible_followup_adapters.py` :: `OllamaFollowupAdapter.stream_followup` (L328)
 - `core/services/visible_followup_adapters.py` :: `OpenAICompatFollowupAdapter.stream_followup` (L949)
 - `core/services/visible_followup_events.py` :: `FollowupAdapter.stream_followup` (L205)
@@ -2474,7 +2475,7 @@ Generated from source. 11515/20772 functions/methods documented (55%). The list 
 - `core/services/visible_model.py` :: `available_provider_models` (L177)
 - `core/services/visible_model.py` :: `execute_visible_model` (L269)
 - `core/services/visible_model.py` :: `stream_visible_model` (L330)
-- `core/services/visible_model_adapters.py` :: `visible_execution_readiness` (L717)
+- `core/services/visible_model_adapters.py` :: `visible_execution_readiness` (L710)
 - `core/services/visible_model_prompt.py` :: `visible_capability_continuity_summary` (L314)
 - `core/services/visible_model_prompt.py` :: `visible_continuity_summary` (L355)
 - `core/services/visible_model_prompt.py` :: `visible_session_continuity_summary` (L346)

@@ -1,6 +1,6 @@
 # Codebase API reference
 
-Generated per-package reference for `core/`+`apps/`+`scripts/`. 20772 functions/methods, 55% with docstrings. Undocumented public functions: see [`DOCSTRING_COVERAGE.md`](../DOCSTRING_COVERAGE.md).
+Generated per-package reference for `core/`+`apps/`+`scripts/`. 20778 functions/methods, 55% with docstrings. Undocumented public functions: see [`DOCSTRING_COVERAGE.md`](../DOCSTRING_COVERAGE.md).
 
 **Convention (code ↔ doc):** a module `<pkg>/<mod>.py` is documented on the page for its package (`docs/reference/api/<dotted pkg>[.chunk].md`), section `## \`<pkg>/<mod>.py\``. Each entry links back to the source at `file#Lline`.
 
@@ -58,18 +58,18 @@ Generated per-package reference for `core/`+`apps/`+`scripts/`. 20772 functions/
 - [`core.services.21`](core.services.21.md) — `nexus_ops_workspace` … `outcome_learning`
 - [`core.services.22`](core.services.22.md) — `outcome_payload_trim` … `private_inner_note_signal_tracking`
 - [`core.services.23`](core.services.23.md) — `private_state_snapshot_tracking` … `prompt_section_reevaluation`
-- [`core.services.24`](core.services.24.md) — `prompt_section_stale_cache` … `recurring_tasks`
-- [`core.services.25`](core.services.25.md) — `recursion_guard` … `round_budget_notice`
-- [`core.services.26`](core.services.26.md) — `routine_authorization` … `runtime_resource_signal`
-- [`core.services.27`](core.services.27.md) — `runtime_self_knowledge` … `self_narrative_continuity_signal_tracking`
-- [`core.services.28`](core.services.28.md) — `self_narrative_self_model_review_bridge` … `session_wakeup`
-- [`core.services.29`](core.services.29.md) — `settlement_shadow` … `somatic_daemon`
-- [`core.services.30`](core.services.30.md) — `somatic_runtime_body` … `text_clip`
-- [`core.services.31`](core.services.31.md) — `text_resonance` … `totp_verifier`
-- [`core.services.32`](core.services.32.md) — `truth_gate_v2` … `visible_first_pass_results`
-- [`core.services.33`](core.services.33.md) — `visible_first_pass_text` … `visible_runs_approvals`
-- [`core.services.34`](core.services.34.md) — `visible_runs_capabilities` … `witness_signal_tracking`
-- [`core.services.35`](core.services.35.md) — `work_coordination` … `world_model_signal_tracking`
+- [`core.services.24`](core.services.24.md) — `prompt_section_stale_cache` … `recurrence_loop_daemon`
+- [`core.services.25`](core.services.25.md) — `recurring_tasks` … `round_advisory_notes`
+- [`core.services.26`](core.services.26.md) — `round_budget_notice` … `runtime_operational_memory`
+- [`core.services.27`](core.services.27.md) — `runtime_resource_signal` … `self_mutation_lineage`
+- [`core.services.28`](core.services.28.md) — `self_narrative_continuity_signal_tracking` … `session_view`
+- [`core.services.29`](core.services.29.md) — `session_wakeup` … `social_labilizer`
+- [`core.services.30`](core.services.30.md) — `somatic_daemon` … `terminal_sanitize`
+- [`core.services.31`](core.services.31.md) — `text_clip` … `tool_world_change`
+- [`core.services.32`](core.services.32.md) — `totp_verifier` … `visible_first_pass_pump`
+- [`core.services.33`](core.services.33.md) — `visible_first_pass_results` … `visible_runs`
+- [`core.services.34`](core.services.34.md) — `visible_runs_approvals` … `widget_dokument`
+- [`core.services.35`](core.services.35.md) — `witness_signal_tracking` … `world_model_signal_tracking`
 - [`core.services.decision_triggers`](core.services.decision_triggers.md)
 - [`core.services.nexus_events`](core.services.nexus_events.md)
 - [`core.services.prompt_sections.01`](core.services.prompt_sections.01.md) — `__init__` … `transcript_sections`

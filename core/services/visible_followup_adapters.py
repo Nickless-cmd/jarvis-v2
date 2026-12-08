@@ -1011,20 +1011,10 @@ class OpenAICompatFollowupAdapter:
         from core.services.deepseek_modelnavne import er_thinking_model
         _is_thinking_model = er_thinking_model(model, provider=self.provider_id)
         if _is_thinking_model:
-            _LEGACY_REASONING_PLACEHOLDER = (
-                "[legacy turn — reasoning trace not preserved before "
-                "reasoning_content persistence shipped]"
+            from core.services.reasoning_continuity import ensure_continuity
+            base_messages, _continuity_base = ensure_continuity(
+                base_messages, model=model, provider=self.provider_id,
             )
-            base_messages = [
-                (
-                    m if not (
-                        m.get("role") == "assistant"
-                        and not str(m.get("reasoning_content") or "").strip()
-                    )
-                    else {**m, "reasoning_content": _LEGACY_REASONING_PLACEHOLDER}
-                )
-                for m in base_messages
-            ]
 
         # Halen haeftes paa EFTER historikken. Laa den i base_messages, sad den
         # foran alle exchanges — og en besked der kommer og gaar dér forskyder
@@ -1041,20 +1031,10 @@ class OpenAICompatFollowupAdapter:
         # message list once, right before send.
         from core.services.deepseek_modelnavne import er_thinking_model
         if er_thinking_model(model, provider=self.provider_id):
-            _PLACEHOLDER = (
-                "[reasoning trace not captured for this turn — preserving "
-                "field so deepseek thinking-mode accepts the request]"
+            from core.services.reasoning_continuity import ensure_continuity
+            messages, _continuity_merged = ensure_continuity(
+                messages, model=model, provider=self.provider_id,
             )
-            messages = [
-                (
-                    m if not (
-                        m.get("role") == "assistant"
-                        and not str(m.get("reasoning_content") or "").strip()
-                    )
-                    else {**m, "reasoning_content": _PLACEHOLDER}
-                )
-                for m in messages
-            ]
 
         if self.provider_id == "deepseek":
             _has_rc = sum(

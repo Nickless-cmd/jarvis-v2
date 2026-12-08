@@ -335,20 +335,13 @@ def _stream_openai_compatible_model(
     # så API'et accepterer requesten OG indholdet bevares. Verificeret at
     # Deepseek accepterer placeholder og recall stadig virker.
     if _is_thinking_model:
-        _LEGACY_REASONING_PLACEHOLDER = (
-            "[legacy turn — reasoning trace not preserved before "
-            "reasoning_content persistence shipped]"
+        # Kontinuiteten er en TILSTAND, ikke en antagelse (MN-004). Den
+        # fælles funktion udfylder feltet OG rapporterer hvad der skete, saa
+        # et tabt baand kan aflæses i stedet for at forsvinde i en streng.
+        from core.services.reasoning_continuity import ensure_continuity
+        chat_messages, _continuity = ensure_continuity(
+            chat_messages, model=model, provider=provider,
         )
-        chat_messages = [
-            (
-                m if not (
-                    m.get("role") == "assistant"
-                    and not str(m.get("reasoning_content") or "").strip()
-                )
-                else {**m, "reasoning_content": _LEGACY_REASONING_PLACEHOLDER}
-            )
-            for m in chat_messages
-        ]
     tools = vaerktoejer_for_turen(
         get_tool_definitions(), user_message=message, session_id=session_id,
     )

@@ -7,6 +7,8 @@ import { fladeStatus, settleKontrol, vaelgVisning } from '../../lib/fladeVisning
 import { hentWidgetNonce, hoejdeScript, medNonce } from './WidgetBlock'
 import { logFlade } from '../../lib/fladeLog'
 import { WidgetPrompt } from './WidgetBlock'
+import type { ApiConfig } from '../../lib/api'
+import { gemFladeRevision, hentFladeRevision } from '../../lib/fladeRevision'
 import { DiffView } from './DiffView'
 import { beskrivUdfald, normalisérUdfald, type FladeUdfald } from '../../lib/fladeHandling'
 import { useWidgetPalet } from '../../lib/widgetPalet'
@@ -564,16 +566,53 @@ function Heading({ title }: { title: string }) { return title ? <h4 className="n
  *  forsvinder fladen i stedet for at dukke op det forkerte sted. */
 export const FladeKontrolContext = createContext(false)
 
+/** G5 lag 2: API-config til flade-revisioner.
+ *
+ *  `NativeRichBlock` fik før kun `code` og `streaming` — den kunne ikke tale
+ *  med serveren. Config kommer fra `ChatFlowPresentation`, som allerede har
+ *  den, og føres herned gennem en kontekst frem for som prop: fladen kan
+ *  sidde dybt i et træ, og hver mellemled skulle ellers bære den videre.
+ *
+ *  Default er `undefined`, og så gemmer fladen intet. Det er den sikre
+ *  retning: en flade uden config (code mode, tests, harness) skal ikke
+ *  skrive til en historik den ikke er en del af. */
+export const FladeApiContext = createContext<ApiConfig | undefined>(undefined)
+
+/**
+ * Fladens præsentationsidentitet — hvor den lever, ikke hvad den indeholder.
+ *
+ * Type + bind-navne er STRUKTUR. To flader med identiske bind-navne er to
+ * forskellige flader og må ikke dele historik (målt 8/12-2026: den gamle nøgle
+ * gjorde præcis det). Identiteten kræver derfor samtalen, beskeden og fladens
+ * plads blandt beskedens flader.
+ *
+ * `instans` er beskedens blok-identitet (`blokId`), som allerede er
+ * host-genereret og stabil — ikke et render-indeks, der flytter sig når
+ * grupperingen ændres.
+ *
+ * Default er `undefined`, og så gemmer fladen intet. Samme fail-closed regel
+ * som `FladeApiContext`: hellere ingen historik end forkert historik.
+ */
+export interface FladePraesentation {
+  sessionId: string
+  beskedId: string
+  instans: string
+}
+export const FladePraesentationContext = createContext<FladePraesentation | undefined>(undefined)
+
 export function NativeRichBlock({
   code,
   hostMessageIsStreaming = false,
   fallbackNode = null,
+  fladeInstans = '',
 }: {
   code: string
   /** Beskeden fladen sidder i streamer stadig. Kilden regnes som streamende indtil JSON'en er komplet. */
   hostMessageIsStreaming?: boolean
   /** Vises kun når der hverken er en ny eller en sidst virkende flade. */
   fallbackNode?: ReactNode
+  /** Beskedens blok-identitet — fladens plads blandt beskedens flader. */
+  fladeInstans?: string
 }) {
   // DIL lag 4. Et nyt program der fejler lader det SIDST VIRKENDE stå.
   const { spec: ny, program } = parseNativeRichProgram(code, hostMessageIsStreaming)
@@ -583,6 +622,11 @@ export function NativeRichBlock({
   // Kilden streamer så længe JSON'en ikke kan parses komplet (trunkeret eller helt ulæselig).
   const isSourceStreaming = hostMessageIsStreaming && (program === null || program.trunkeret)
   const [afvigelser, setAfvigelser] = useState<string[]>([])
+  // Hooken SKAL stå før alle betingede returns nedenfor — samme krav som de
+  // øvrige. Den læser den ydre præsentationskontekst og beriger den med
+  // blokkens egen identitet, så to identiske flader i samme besked ikke deler
+  // historik.
+  const ydrePraesentation = useContext(FladePraesentationContext)
   const domRef = useRef<HTMLDivElement | null>(null)
   const afsluttet = !isSourceStreaming && !hostMessageIsStreaming
 
@@ -612,7 +656,15 @@ export function NativeRichBlock({
   return (
     <>
       <div className="flade-ankomst" key={nøgle} ref={domRef}>
-        <FladeNode spec={visning.spec} />
+        <FladePraesentationContext.Provider
+          value={
+            ydrePraesentation
+              ? { ...ydrePraesentation, instans: fladeInstans || ydrePraesentation.instans }
+              : undefined
+          }
+        >
+          <FladeNode spec={visning.spec} />
+        </FladePraesentationContext.Provider>
       </div>
       {status ? <div className="flade-status" role="status" aria-live="polite">{status}</div> : null}
     </>
@@ -626,12 +678,93 @@ function FladeNode({ spec }: { spec: NativeSpec }) {
   const send = useContext(WidgetPrompt)
   const kontrolTilladt = useContext(FladeKontrolContext)
   const deferred = useContext(FladeDeferredTurnContext)
+  // G5 lag 2: fladens revisionshistorik. Hooken står før alle betingede
+  // returns — samme krav som de øvrige state-hooks ovenfor.
+  const apiConfig = useContext(FladeApiContext)
+  // Præsentationsidentiteten læses som PRIMITIVE værdier, ikke som objekt:
+  // kontekst-værdien er en ny reference ved hver render, og et objekt i en
+  // effekt-afhængighed ville få hentningen til at køre i ring.
+  const praesentation = useContext(FladePraesentationContext)
+  const pSes = praesentation?.sessionId ?? ''
+  const pBes = praesentation?.beskedId ?? ''
+  const pIns = praesentation?.instans ?? ''
   const widgetInstanceId = useId()
   // Lokal state for `control` (14/11-2026). Hooken SKAL stå før alle
   // betingede returns nedenfor: ellers ville hook-rækkefølgen skifte med
   // fladetypen, og React kaster ved næste render. Det er den fælde der gør
   // at en flade kan se rigtig ud én gang og dræbe visningen bagefter.
   const [kontrolVaerdier, setKontrolVaerdi] = useState<Record<string, number | string | boolean>>({})
+  // G5 lag 2: er fladens gemte revision hentet? Uden flaget ville et gem
+  // kunne sende brugerens første træk afsted FØR den gemte værdi er læst, og
+  // dermed overskrive historikken med fladens medfødte tal.
+  const [revisionHentet, setRevisionHentet] = useState(false)
+  const [gemtRevision, setGemtRevision] = useState<number | null>(null)
+  // `gemtRevision` vises som et lille mærke: en flade der gemmer sig selv skal
+  // kunne ses at have gjort det, ellers er historikken usynlig for brugeren.
+  // Gemmet er debounced: en slider der trækkes hen over 40 trin ville ellers
+  // give 40 POSTs og 40 revisioner af samme flade. 600 ms er længe nok til at
+  // brugeren har sluppet håndtaget, og kort nok til at det føles gemt.
+  const gemTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const gemSeneste = useRef<Record<string, number | string | boolean>>({})
+  // Fladens bind-navne — grundlaget for både hentning og gem. `null` betyder
+  // «denne fladetype har ingen lokal state», og så rører vi hverken netværk
+  // eller historik.
+  const revisionsBinds = (() => {
+    if (spec.type === 'control' || spec.type === 'form') {
+      const navne = spec.fields.filter((f) => 'bind' in f && f.bind).map((f) => String((f as { bind: string }).bind))
+      return navne.length ? navne.sort().join(',') : null
+    }
+    return null
+  })()
+  // Hent den gemte revision ÉN gang pr. flade. Uden `revisionHentet` ville
+  // effekten køre igen ved hvert træk og overskrive brugerens state med den
+  // gemte værdi midt i en interaktion.
+  useEffect(() => {
+    if (!apiConfig || !revisionsBinds || revisionHentet) return
+    let afbrudt = false
+    void (async () => {
+      const fundet = await hentFladeRevision(apiConfig, spec.type, revisionsBinds, {
+        identitet: { sessionId: pSes, beskedId: pBes, instans: pIns },
+      })
+      if (afbrudt) return
+      if (fundet) {
+        // Kun felter fladen faktisk har: en gammel revision kan mangle et
+        // bind der er kommet til siden, og et ukendt bind ville gøre
+        // `kontrolVaerdier` til en blanding af to flade-versioner.
+        const kendte = new Set(revisionsBinds.split(','))
+        const brugbar: Record<string, number | string | boolean> = {}
+        for (const [k, v] of Object.entries(fundet.state)) {
+          if (kendte.has(k) && (typeof v === 'number' || typeof v === 'string' || typeof v === 'boolean')) {
+            brugbar[k] = v
+          }
+        }
+        if (Object.keys(brugbar).length) setKontrolVaerdi((forrige) => ({ ...brugbar, ...forrige }))
+        setGemtRevision(fundet.revision)
+      }
+      setRevisionHentet(true)
+    })()
+    return () => { afbrudt = true }
+  }, [apiConfig, revisionsBinds, revisionHentet, spec.type, pSes, pBes, pIns])
+  // Gem brugerens ændring. Kaldes fra håndtagets onChange, så fladen gemmer
+  // sig selv uden et modelkald — det er hele pointen i G5.
+  const gemState = (naeste: Record<string, number | string | boolean>) => {
+    if (!apiConfig || !revisionsBinds) return
+    gemSeneste.current = naeste
+    if (gemTimer.current) clearTimeout(gemTimer.current)
+    gemTimer.current = setTimeout(() => {
+      void (async () => {
+        const gemt = await gemFladeRevision(apiConfig, spec.type, gemSeneste.current, {
+          identitet: { sessionId: pSes, beskedId: pBes, instans: pIns },
+        })
+        if (gemt) setGemtRevision(gemt.revision)
+      })()
+    }, 600)
+  }
+  // Ryd timeren ved unmount: ellers kan et gem fyre efter fladen er væk, og
+  // en sen tilbagevenden ville skrive en revision ingen har set.
+  useEffect(() => () => {
+    if (gemTimer.current) clearTimeout(gemTimer.current)
+  }, [])
   // Sortering for `table` (14/11-2026). Også en hook, og af samme grund som
   // ovenfor: den står før alle betingede returns, så rækkefølgen er konstant.
   // Sorteringen er LOKAL — den rører ikke data og sender intet afsted.
@@ -771,12 +904,21 @@ function FladeNode({ spec }: { spec: NativeSpec }) {
                 const n = Number(e.currentTarget.value)
                 // Samme værn som i parseren: `Number('')` er 0, og en NaN ville
                 // gøre håndtaget usynligt uden en fejl nogen steder.
-                if (Number.isFinite(n)) setKontrolVaerdi((forrige) => ({ ...forrige, [f.bind]: n }))
+                if (Number.isFinite(n)) {
+                  setKontrolVaerdi((forrige) => {
+                    const naeste = { ...forrige, [f.bind]: n }
+                    gemState(naeste)
+                    return naeste
+                  })
+                }
               }} />
             <output className="native-control-vaerdi">{aktuel(f.bind, f.value)}</output>
           </label>
         ) : <p key={`t-${i}`}>{interpolér(f.text)}</p>)}
       </div>
+      {gemtRevision !== null && (
+        <p className="native-control-gemt" aria-live="polite">Gemt som revision {gemtRevision}</p>
+      )}
     </section>
   }
   if (spec.type === 'html') {
@@ -931,7 +1073,13 @@ function FladeNode({ spec }: { spec: NativeSpec }) {
                 value={aktuelVaerdi}
                 onChange={(e) => {
                   const n = Number(e.currentTarget.value)
-                  if (Number.isFinite(n)) setKontrolVaerdi((forrige) => ({ ...forrige, [f.bind]: n }))
+                  if (Number.isFinite(n)) {
+                    setKontrolVaerdi((forrige) => {
+                      const naeste = { ...forrige, [f.bind]: n }
+                      gemState(naeste)
+                      return naeste
+                    })
+                  }
                 }} />
               <output className="native-control-vaerdi">{aktuelVaerdi}</output>
             </label>
@@ -1132,7 +1280,11 @@ function FladeNode({ spec }: { spec: NativeSpec }) {
                 // inde i opdateringsfunktionen — som kører under render, bagefter —
                 // er den `null`, og React kaster «Cannot read properties of null».
                 const v = e.currentTarget.value
-                setKontrolVaerdi((forrige) => ({ ...forrige, [f.bind]: v }))
+                setKontrolVaerdi((forrige) => {
+                  const naeste = { ...forrige, [f.bind]: v }
+                  gemState(naeste)
+                  return naeste
+                })
               }}>
               {f.options.map((o) => <option key={o} value={o}>{o}</option>)}
             </select>
@@ -1142,12 +1294,19 @@ function FladeNode({ spec }: { spec: NativeSpec }) {
               onChange={(e) => {
                 // Samme fælde som select: værdien skal ud af eventet FØR state-kaldet.
                 const v = e.currentTarget.checked
-                setKontrolVaerdi((forrige) => ({ ...forrige, [f.bind]: v }))
+                setKontrolVaerdi((forrige) => {
+                  const naeste = { ...forrige, [f.bind]: v }
+                  gemState(naeste)
+                  return naeste
+                })
               }} />
             <span>{f.label}</span>
           </label>
         })}
       </div>
+      {gemtRevision !== null && (
+        <p className="native-control-gemt" aria-live="polite">Gemt som revision {gemtRevision}</p>
+      )}
     </section>
   }
   if (spec.type === 'tree') {

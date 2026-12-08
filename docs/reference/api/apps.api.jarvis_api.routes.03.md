@@ -2,6 +2,11 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `apps/api/jarvis_api/routes/mission_control.py`
+_Mission Control routes — aggregator._
+
+_(no top-level classes or functions)_
+
 ## `apps/api/jarvis_api/routes/mission_control_agents.py`
 _Mission Control routes: agenter, watcher/agent-lineage, council/swarm-config og -runtime_
 
@@ -707,15 +712,4 @@ _Visning — serverer et lokalt billede til desk' rækkevisning._
 |---|---|---|---|---|
 | function | `_gammelt_analysebillede` | `(sti, besked_id, tool_use_id)` | Allow one old temp image only when the stored tool call names that path. | [src](../../../apps/api/jarvis_api/routes/visning.py#L66) |
 | function | `vis_billede` | `(sti, besked_id=…, tool_use_id=…)` | — | [src](../../../apps/api/jarvis_api/routes/visning.py#L104) |
-
-## `apps/api/jarvis_api/routes/voice_live.py`
-_POST /voice/samtale — åbn en ægte stemme-samtale med Jarvis (LiveKit/WebRTC)._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| class | `SamtaleRequest` | `` | — | [src](../../../apps/api/jarvis_api/routes/voice_live.py#L44) |
-| function | `_livekit_noegler` | `()` | — | [src](../../../apps/api/jarvis_api/routes/voice_live.py#L48) |
-| function | `livekit_billet` | `(api_key, api_secret, *, identitet, rum, navn=…, admin=…, ttl=…)` | LiveKit-adgangsbillet (JWT HS256, LiveKits eget format). | [src](../../../apps/api/jarvis_api/routes/voice_live.py#L56) |
-| function | `_send_agent` | `(api_key, api_secret, rum, metadata)` | Bed LiveKit sende voice-agenten ind i rummet med sin hemmelige metadata. | [src](../../../apps/api/jarvis_api/routes/voice_live.py#L70) |
-| function | `aabn_samtale` | `(body, request)` | — | [src](../../../apps/api/jarvis_api/routes/voice_live.py#L86) |
 

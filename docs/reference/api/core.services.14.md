@@ -665,15 +665,15 @@ _G5 lag 1: durable flade-revisioner._
 |---|---|---|---|---|
 | class | `RevisionFejl` | `` | Ugyldig revision — afvises før den når disken. | [src](../../../core/services/flade_revision.py#L58) |
 | class | `FladeRevision` | `` | Én nummereret tilstand af en flade, med sin oprindelse. | [src](../../../core/services/flade_revision.py#L63) |
-| method | `FladeRevision.til_json` | `(self)` | — | [src](../../../core/services/flade_revision.py#L76) |
-| method | `FladeRevision.fra_json` | `(cls, flade_id, typ, raa)` | — | [src](../../../core/services/flade_revision.py#L88) |
-| function | `flade_identitet` | `(typ, binds)` | Stabil identitet for en flade: type + sorterede bind-navne. | [src](../../../core/services/flade_revision.py#L103) |
-| function | `_valider_state` | `(state)` | — | [src](../../../core/services/flade_revision.py#L117) |
-| function | `_alle` | `(flade_id, *, owner, workspace)` | — | [src](../../../core/services/flade_revision.py#L145) |
-| function | `gem_revision` | `(typ, state, *, owner, workspace, mandate)` | Gem en ny revision af fladens state. Returnerer den gemte revision. | [src](../../../core/services/flade_revision.py#L165) |
-| function | `hent_seneste` | `(flade_id, *, owner, workspace)` | Nyeste revision for denne ejer/workspace, eller ``None``. | [src](../../../core/services/flade_revision.py#L228) |
-| function | `hent_revision` | `(flade_id, revision, *, owner, workspace)` | En bestemt revision — historikken kan læses tilbage, ikke kun seneste. | [src](../../../core/services/flade_revision.py#L236) |
-| function | `liste_revisioner` | `(flade_id, *, owner, workspace, limit=…)` | Revisioner nyeste først, højst ``limit``. | [src](../../../core/services/flade_revision.py#L246) |
+| method | `FladeRevision.til_json` | `(self)` | — | [src](../../../core/services/flade_revision.py#L78) |
+| method | `FladeRevision.fra_json` | `(cls, flade_id, typ, raa)` | — | [src](../../../core/services/flade_revision.py#L92) |
+| function | `flade_identitet` | `(typ, binds, *, session_id, besked_id, instans=…)` | Stabil, host-genereret identitet for én konkret flade-instans. | [src](../../../core/services/flade_revision.py#L109) |
+| function | `_valider_state` | `(state)` | — | [src](../../../core/services/flade_revision.py#L153) |
+| function | `_alle` | `(flade_id, *, owner, workspace)` | — | [src](../../../core/services/flade_revision.py#L181) |
+| function | `gem_revision` | `(typ, state, *, owner, workspace, mandate, session_id, besked_id, instans=…)` | Gem en ny revision af fladens state. Returnerer den gemte revision. | [src](../../../core/services/flade_revision.py#L201) |
+| function | `hent_seneste` | `(flade_id, *, owner, workspace)` | Nyeste revision for denne ejer/workspace, eller ``None``. | [src](../../../core/services/flade_revision.py#L285) |
+| function | `hent_revision` | `(flade_id, revision, *, owner, workspace)` | En bestemt revision — historikken kan læses tilbage, ikke kun seneste. | [src](../../../core/services/flade_revision.py#L293) |
+| function | `liste_revisioner` | `(flade_id, *, owner, workspace, limit=…)` | Revisioner nyeste først, højst ``limit``. | [src](../../../core/services/flade_revision.py#L303) |
 
 ## `core/services/flade_server_taeller.py`
 _Server-side tæller for degraderede ``jarvis-ui``-flader._

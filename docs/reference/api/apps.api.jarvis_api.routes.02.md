@@ -267,6 +267,20 @@ _Klientlog ved renderbeslutningen — fire målepunkter, ingen guard._
 | function | `_rotér_hvis_stor` | `()` | Rotér en fyldt fil væk — men kun hvis dens sidste linje er fra i går. | [src](../../../apps/api/jarvis_api/routes/flade_log.py#L151) |
 | function | `flade_log` | `(snapshot)` | Modtag ét snapshot og skriv det. Svarer altid 202. | [src](../../../apps/api/jarvis_api/routes/flade_log.py#L174) |
 
+## `apps/api/jarvis_api/routes/flade_revision_rute.py`
+_G5 lag 2: HTTP-fladen for durable flade-revisioner._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_owner_id` | `()` | Den autentificerede ejer. Samme kilde som `agent_pool_control._owner_id`. | [src](../../../apps/api/jarvis_api/routes/flade_revision_rute.py#L48) |
+| class | `RevisionGem` | `` | En redigeret flades state, sendt fra klienten. | [src](../../../apps/api/jarvis_api/routes/flade_revision_rute.py#L66) |
+| class | `RevisionSvar` | `` | — | [src](../../../apps/api/jarvis_api/routes/flade_revision_rute.py#L87) |
+| function | `_kraev_owner` | `()` | — | [src](../../../apps/api/jarvis_api/routes/flade_revision_rute.py#L94) |
+| function | `_kraev_workspace` | `(navn)` | Det AUTORISEREDE workspace for denne request — ikke et felt fra kroppen. | [src](../../../apps/api/jarvis_api/routes/flade_revision_rute.py#L101) |
+| function | `gem_flade_revision` | `(krop)` | Gem en ny revision af fladens state. | [src](../../../apps/api/jarvis_api/routes/flade_revision_rute.py#L128) |
+| function | `hent_flade_revision` | `(typ, binds, session_id, besked_id, workspace=…, instans=…, revision=…)` | Hent seneste (eller en bestemt) revision for en flade. | [src](../../../apps/api/jarvis_api/routes/flade_revision_rute.py#L176) |
+| function | `liste_flade_revisioner` | `(typ, binds, session_id, besked_id, workspace=…, instans=…, limit=…)` | Historikken for én flade, nyeste først — til revisionsvælgeren. | [src](../../../apps/api/jarvis_api/routes/flade_revision_rute.py#L215) |
+
 ## `apps/api/jarvis_api/routes/geo.py`
 _HTTP-indgang til Nominatim-opslagene (PWA har ingen Electron-bro)._
 
@@ -549,9 +563,4 @@ _JarvisX workspace + identity/mind route group._
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
 | function | `websocket_stream` | `(ws)` | — | [src](../../../apps/api/jarvis_api/routes/live.py#L21) |
-
-## `apps/api/jarvis_api/routes/mission_control.py`
-_Mission Control routes — aggregator._
-
-_(no top-level classes or functions)_
 

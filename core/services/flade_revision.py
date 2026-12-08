@@ -72,6 +72,8 @@ class FladeRevision:
     mandate: str
     foraelder: int | None
     created_at: str
+    session_id: str = ""
+    besked_id: str = ""
 
     def til_json(self) -> dict[str, Any]:
         return {
@@ -82,6 +84,8 @@ class FladeRevision:
             "mandate": self.mandate,
             "foraelder": self.foraelder,
             "created_at": self.created_at,
+            "session_id": self.session_id,
+            "besked_id": self.besked_id,
         }
 
     @classmethod
@@ -97,20 +101,52 @@ class FladeRevision:
             mandate=str(raa.get("mandate") or ""),
             foraelder=(int(foraelder) if foraelder is not None else None),
             created_at=str(raa.get("created_at") or ""),
+            session_id=str(raa.get("session_id") or ""),
+            besked_id=str(raa.get("besked_id") or ""),
         )
 
 
-def flade_identitet(typ: str, binds: list[str] | tuple[str, ...] | Mapping[str, Any]) -> str:
-    """Stabil identitet for en flade: type + sorterede bind-navne.
+def flade_identitet(
+    typ: str,
+    binds: list[str] | tuple[str, ...] | Mapping[str, Any],
+    *,
+    session_id: str,
+    besked_id: str,
+    instans: str = "0",
+) -> str:
+    """Stabil, host-genereret identitet for én konkret flade-instans.
+
+    Type + sorterede bind-navne beskriver fladens STRUKTUR — ikke dens
+    identitet. To flader med identiske bind-navne er to forskellige flader, og
+    de må ikke dele state, historik eller retention-loft (målt 8/12-2026: den
+    gamle nøgle gjorde præcis det).
+
+    Identiteten bindes derfor til den præsentation fladen lever i: samtalen,
+    beskeden og dens plads blandt beskedens flader. Det er den samme
+    præsentationsidentitet resten af flade-laget kender (`besked_id` findes
+    allerede i `flade_log` og i Desk's render-kontekst).
+
+    ``session_id`` og ``besked_id`` er PÅKRÆVET. Uden dem findes der ingen
+    autoritativ præsentationsidentitet — og så skal fladen ikke kunne gemme
+    frem for at falde tilbage til en delt nøgle. Det er den fail-closed
+    retning: hellere ingen historik end forkert historik.
 
     Bevidst IKKE en hash af indholdet: en redigeret værdi er samme flade, og
-    skal blive revision 2 — ikke en ny flade. Bevidst IKKE af owner/workspace:
-    to brugere kan se samme flade-struktur, og adskillelsen håndhæves ved
-    læsning, ikke ved identiteten.
+    skal blive revision 2 — ikke en ny flade.
     """
+    sid = str(session_id or "").strip()
+    bid = str(besked_id or "").strip()
+    if not sid or not bid:
+        raise RevisionFejl(
+            "flade-identitet kræver session_id og besked_id: uden dem er fladen "
+            "ikke entydigt identificeret, og to flader med samme struktur ville "
+            "dele historik"
+        )
     navne = list(binds.keys()) if isinstance(binds, Mapping) else list(binds)
     rene = sorted({str(b).strip() for b in navne if str(b).strip()})
-    raa = f"{str(typ).strip()}|{'|'.join(rene)}".encode("utf-8")
+    raa = (
+        f"{str(typ).strip()}|{'|'.join(rene)}|{sid}|{bid}|{str(instans or '0').strip()}"
+    ).encode("utf-8")
     return "flade:" + hashlib.sha256(raa).hexdigest()[:24]
 
 
@@ -169,6 +205,9 @@ def gem_revision(
     owner: str,
     workspace: str,
     mandate: str,
+    session_id: str,
+    besked_id: str,
+    instans: str = "0",
 ) -> FladeRevision:
     """Gem en ny revision af fladens state. Returnerer den gemte revision.
 
@@ -176,7 +215,9 @@ def gem_revision(
     to processer ikke kan give samme nummer til to forskellige tilstande.
     """
     rent = _valider_state(state)
-    flade_id = flade_identitet(typ, rent)
+    flade_id = flade_identitet(
+        typ, rent, session_id=session_id, besked_id=besked_id, instans=instans
+    )
     with med_laas(_STATE_NAVN):
         # `load_json` svarer `default` i BÅDE tilfældet «filen findes
         # ikke» og «filen er korrupt». For en læser er det rigtigt; for en
@@ -214,12 +255,28 @@ def gem_revision(
             mandate=str(mandate),
             foraelder=(seneste or None),
             created_at=datetime.now(timezone.utc).isoformat(),
+            session_id=str(session_id),
+            besked_id=str(besked_id),
         )
         revisioner.append(ny.til_json())
-        # Loftet klipper de ÆLDSTE — historikken skal bevares længst muligt,
-        # men filen må ikke vokse uden grænse.
+        # Loftet klipper de ÆLDSTE — men PR. EJER/WORKSPACE, ikke globalt.
+        # Målt 8/12-2026: et globalt snit betød at en flittig brugers
+        # aktivitet kunne fortrænge en andens historik, selv om de to aldrig
+        # så hinandens revisioner. Revisionstallet er stadig globalt (fladen
+        # er én ressource med én historik); det er kun RETENTIONEN der er
+        # adskilt.
+        grupper: dict[tuple[str, str], list[dict[str, Any]]] = {}
+        for r in revisioner:
+            if not isinstance(r, dict):
+                continue
+            noegle = (str(r.get("owner") or ""), str(r.get("workspace") or ""))
+            grupper.setdefault(noegle, []).append(r)
+        behold: list[dict[str, Any]] = []
+        for raekker in grupper.values():
+            behold.extend(raekker[-_MAX_REVISIONER_PR_FLADE:])
+        behold.sort(key=lambda r: int(r.get("revision") or 0))
         post["typ"] = str(typ)
-        post["revisioner"] = revisioner[-_MAX_REVISIONER_PR_FLADE:]
+        post["revisioner"] = behold
         raa[flade_id] = post
         save_json_strict(_STATE_NAVN, raa)
     return ny

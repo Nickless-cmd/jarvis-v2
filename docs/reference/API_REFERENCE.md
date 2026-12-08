@@ -1,6 +1,6 @@
 # API_REFERENCE
 
-> Generated 2026-12-08 from app.routes (live) — 753 routes. Regenerate: `python scripts/api_reference_gen.py`. DO NOT hand-edit.
+> Generated 2026-12-08 from app.routes (live) — 756 routes. Regenerate: `python scripts/api_reference_gen.py`. DO NOT hand-edit.
 
 | Method | Path | Response model | Source |
 |---|---|---|---|
@@ -415,6 +415,9 @@
 | POST | `/files/link` | dict | files |
 | GET | `/files/{filename}` |  | files |
 | POST | `/flade-log` |  | flade_log |
+| GET | `/flade/revision` |  | flade_revision_rute |
+| POST | `/flade/revision` | RevisionSvar | flade_revision_rute |
+| GET | `/flade/revisioner` | dict | flade_revision_rute |
 | GET | `/geo/reverse` | dict | geo |
 | GET | `/geo/search` | dict | geo |
 | GET | `/health` | HealthResponse | health |

@@ -20,13 +20,31 @@ def iso(tmp_path, monkeypatch):
     return tmp_path
 
 
-def _gem(state=None, *, typ="control", owner="bjorn", workspace="bjorn"):
+def _gem(
+    state=None,
+    *,
+    typ="control",
+    owner="bjorn",
+    workspace="bjorn",
+    session_id="s1",
+    besked_id="m1",
+    instans="0",
+):
     return fr.gem_revision(
         typ,
         state if state is not None else {"antal": 3},
         owner=owner,
         workspace=workspace,
         mandate="run-1",
+        session_id=session_id,
+        besked_id=besked_id,
+        instans=instans,
+    )
+
+
+def _fid(typ="control", binds=("antal",), *, session_id="s1", besked_id="m1", instans="0"):
+    return fr.flade_identitet(
+        typ, list(binds), session_id=session_id, besked_id=besked_id, instans=instans
     )
 
 
@@ -52,7 +70,7 @@ def test_hent_seneste_og_hent_revision_bevarer_historik(iso):
     _gem({"antal": 3})
     _gem({"antal": 7})
     _gem({"antal": 9})
-    fid = fr.flade_identitet("control", ["antal"])
+    fid = _fid()
 
     seneste = fr.hent_seneste(fid, owner="bjorn", workspace="bjorn")
     assert seneste is not None and seneste.revision == 3
@@ -68,7 +86,7 @@ def test_hent_seneste_og_hent_revision_bevarer_historik(iso):
 def test_liste_revisioner_nyeste_foerst(iso):
     for v in (1, 2, 3, 4):
         _gem({"antal": v})
-    fid = fr.flade_identitet("control", ["antal"])
+    fid = _fid()
     liste = fr.liste_revisioner(fid, owner="bjorn", workspace="bjorn")
     assert [r.revision for r in liste] == [4, 3, 2, 1]
     assert [r.revision for r in fr.liste_revisioner(
@@ -110,7 +128,7 @@ def test_ejer_isolation(iso):
     Læsningen er stadig ejer-filtreret.
     """
     _gem({"antal": 3}, owner="bjorn")
-    fid = fr.flade_identitet("control", ["antal"])
+    fid = _fid()
     assert fr.hent_seneste(fid, owner="mikkel", workspace="bjorn") is None
     r = _gem({"antal": 5}, owner="mikkel")
     assert r.revision == 2, "nummereringen er global pr. flade, ikke pr. ejer"
@@ -120,10 +138,55 @@ def test_ejer_isolation(iso):
 
 
 def test_flade_identitet_er_stabil_uanset_raekkefoelge():
-    a = fr.flade_identitet("control", ["b", "a"])
-    b = fr.flade_identitet("control", ["a", "b"])
-    c = fr.flade_identitet("control", {"a": 1, "b": 2})
-    assert a == b == c
+    a = _fid(binds=("b", "a"))
+    b = _fid(binds=("a", "b"))
+    assert a == b
+    # Bind-sættet må ikke være identiteten alene: samme struktur i en anden
+    # besked er en ANDEN flade (målt 8/12-2026 — den gamle nøgle delte dem).
+    assert _fid(besked_id="m2") != a
+
+
+def test_to_flader_med_identisk_struktur_i_samme_samtale_deler_ikke_historik(iso):
+    """Bjørns krav: to flader med samme bind-navne er to forskellige flader."""
+    a = _gem({"antal": 3}, besked_id="m1")
+    b = _gem({"antal": 5}, besked_id="m2")
+    assert a.flade_id != b.flade_id
+    assert (a.revision, b.revision) == (1, 1)
+    assert fr.hent_seneste(a.flade_id, owner="bjorn", workspace="bjorn").state == {"antal": 3}
+    assert fr.hent_seneste(b.flade_id, owner="bjorn", workspace="bjorn").state == {"antal": 5}
+
+
+def test_to_identiske_flader_i_samme_besked_skilles_af_instans(iso):
+    a = _gem({"antal": 3}, besked_id="m1", instans="0")
+    b = _gem({"antal": 5}, besked_id="m1", instans="1")
+    assert a.flade_id != b.flade_id
+    assert (a.revision, b.revision) == (1, 1)
+
+
+def test_pa_tvaers_af_samtaler_er_forskellige_flader(iso):
+    a = _gem({"antal": 3}, session_id="s1")
+    b = _gem({"antal": 5}, session_id="s2")
+    assert a.flade_id != b.flade_id
+    assert (a.revision, b.revision) == (1, 1)
+
+
+def test_identitet_uden_praesentationskontekst_afvises():
+    """Fail-closed: uden besked findes ingen entydig identitet — så gem ikke."""
+    with pytest.raises(fr.RevisionFejl):
+        _fid(besked_id="")
+    with pytest.raises(fr.RevisionFejl):
+        _fid(session_id="")
+
+
+def test_retention_fortraenger_ikke_en_anden_ejers_historik(iso, monkeypatch):
+    """Én brugers aktivitet må ikke klippe en andens historik væk."""
+    monkeypatch.setattr(fr, "_MAX_REVISIONER_PR_FLADE", 2)
+    for n in (1, 2, 3):
+        _gem({"antal": n}, owner="mikkel")
+    _gem({"antal": 9}, owner="bjorn")
+    assert fr.hent_seneste(_fid(), owner="bjorn", workspace="bjorn") is not None
+    mikkel = fr.liste_revisioner(_fid(), owner="mikkel", workspace="bjorn")
+    assert [r.revision for r in mikkel] == [3, 2]
 
 
 def test_korrupt_fil_naegtes_overskrevet(iso):

@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 11653/20986 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 11658/20992 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -8,7 +8,7 @@ Generated from source. 11653/20986 functions/methods documented (55%). The list 
 |---|---|---|---|
 | `apps.api.jarvis_api` | 64 | 76 | 84% |
 | `apps.api.jarvis_api.middleware` | 16 | 27 | 59% |
-| `apps.api.jarvis_api.routes` | 796 | 1138 | 69% |
+| `apps.api.jarvis_api.routes` | 801 | 1144 | 70% |
 | `apps.api.jarvis_api.schemas` | 0 | 0 | 0% |
 | `apps.central_cli.central_cli` | 70 | 172 | 40% |
 | `apps.desktop` | 6 | 7 | 85% |
@@ -1354,8 +1354,8 @@ Generated from source. 11653/20986 functions/methods documented (55%). The list 
 - `core/services/finitude_runtime.py` :: `run_finitude_ritual` (L213)
 - `core/services/flade_adoption.py` :: `noter_widget` (L158)
 - `core/services/flade_deferred_turn.py` :: `DeferredTurnAddress.public` (L24)
-- `core/services/flade_revision.py` :: `FladeRevision.fra_json` (L88)
-- `core/services/flade_revision.py` :: `FladeRevision.til_json` (L76)
+- `core/services/flade_revision.py` :: `FladeRevision.fra_json` (L92)
+- `core/services/flade_revision.py` :: `FladeRevision.til_json` (L78)
 - `core/services/flow_state_detection.py` :: `build_flow_state_surface` (L37)
 - `core/services/flow_state_detection.py` :: `get_flow_state` (L33)
 - `core/services/flow_state_detection.py` :: `update_flow_detection` (L11)

@@ -1077,6 +1077,10 @@ def create_app() -> FastAPI:
     # loopback-only og afviser proxy-forwarded, og desk'en taler gennem Caddy.
     from apps.api.jarvis_api.routes.flade_log import router as flade_log_router
     app.include_router(flade_log_router)
+    # G5 lag 2: durable flade-revisioner. Lageret er `core/services/
+    # flade_revision.py`; ruten er kun forbindelsen til Desk.
+    from apps.api.jarvis_api.routes.flade_revision_rute import router as flade_revision_router
+    app.include_router(flade_revision_router)
     app.include_router(chat_router)
     from apps.api.jarvis_api.routes.desk_operations import router as desk_operations_router
     app.include_router(desk_operations_router)

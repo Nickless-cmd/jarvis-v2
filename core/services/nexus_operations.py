@@ -382,9 +382,14 @@ def _brain_operations() -> dict[str, Operation]:
     return dict(nexus_ops_brain.OPERATIONS)
 
 
+def _event_operations() -> dict[str, Operation]:
+    from core.services.nexus_ops_events import OPERATIONS
+    return dict(OPERATIONS)
+
+
 def _build() -> dict[str, Operation]:
     registry: dict[str, Operation] = {}
-    for source in (_central_operations(), _implemented_operations(), _repo_operations(),
+    for source in (_event_operations(), _central_operations(), _implemented_operations(), _repo_operations(),
                    _inbox_operations(), _artifact_operations(), _test_operations(),
                    _read_operations(), _workspace_operations(),
                    _context_operations(), _evidence_review_operations(),
@@ -437,20 +442,20 @@ def _holds(capabilities: frozenset[str], capability: str) -> bool:
     return "*" in capabilities or capability in capabilities
 
 
-def _visible(operation_id: str, capabilities: frozenset[str]) -> Operation | None:
+def _visible(operation_id: str, capabilities: frozenset[str], principal_id: str | None = None) -> Operation | None:
     """An operation is visible only if the principal holds its capability."""
     op = OPERATIONS.get(str(operation_id or "").strip())
-    if op is None or not _holds(capabilities, op.capability):
+    if op is None or not _holds(capabilities, op.capability) or not op.applies_to(principal_id):
         return None
     return op
 
 
 # ── discovery (§4: selective, never authorising) ─────────────────────────
-def domains(capabilities: frozenset[str]) -> dict[str, Any]:
+def domains(capabilities: frozenset[str], *, principal_id: str | None = None) -> dict[str, Any]:
     """Domain overview — counts of what THIS principal can actually reach."""
     seen: dict[str, dict[str, int]] = {}
     for op in OPERATIONS.values():
-        if not _holds(capabilities, op.capability):
+        if not _holds(capabilities, op.capability) or not op.applies_to(principal_id):
             continue
         bucket = seen.setdefault(op.domain, {"operations": 0, "implemented": 0})
         bucket["operations"] += 1
@@ -461,7 +466,7 @@ def domains(capabilities: frozenset[str]) -> dict[str, Any]:
     ]}
 
 
-def search(query: str, capabilities: frozenset[str]) -> dict[str, Any]:
+def search(query: str, capabilities: frozenset[str], *, principal_id: str | None = None) -> dict[str, Any]:
     """Free-text match on id, summary and domain — filtered by capability."""
     needle = str(query or "").strip().lower()
     if not needle:
@@ -470,26 +475,26 @@ def search(query: str, capabilities: frozenset[str]) -> dict[str, Any]:
         {"id": op.id, "domain": op.domain, "summary": op.summary,
          "mutation": op.mutation, "status": op.status}
         for op in sorted(OPERATIONS.values(), key=lambda o: o.id)
-        if _holds(capabilities, op.capability)
+        if _holds(capabilities, op.capability) and op.applies_to(principal_id)
         and (needle in op.id.lower() or needle in op.summary.lower() or needle in op.domain.lower())
     ]
     return {"status": "ok", "query": needle, "results": hits[:100]}
 
 
-def describe(operation_id: str, capabilities: frozenset[str]) -> dict[str, Any]:
+def describe(operation_id: str, capabilities: frozenset[str], *, principal_id: str | None = None) -> dict[str, Any]:
     """The full contract for one operation the principal may reach."""
-    op = _visible(operation_id, capabilities)
+    op = _visible(operation_id, capabilities, principal_id)
     if op is None:
         return _denied("UNKNOWN_OPERATION", "unknown or unauthorised operation",
                        operation_id=operation_id)
     return {"status": "ok", "operation": op.public()}
 
 
-def catalogue(capabilities: frozenset[str]) -> dict[str, Any]:
+def catalogue(capabilities: frozenset[str], *, principal_id: str | None = None) -> dict[str, Any]:
     """Every operation this principal may reach, contract included."""
     return {"status": "ok", "operations": [
         op.public() for op in sorted(OPERATIONS.values(), key=lambda o: o.id)
-        if _holds(capabilities, op.capability)
+        if _holds(capabilities, op.capability) and op.applies_to(principal_id)
     ]}
 
 
@@ -571,9 +576,11 @@ def self_view(mandate: dict[str, Any] | None) -> dict[str, Any]:
     from core.services.nexus_contract_revisions import contract_revisions
 
     capabilities = _capabilities_for(mandate)
-    reachable = [op.id for op in OPERATIONS.values() if _holds(capabilities, op.capability)]
+    principal_id = str(mandate.get("principal_id") or "")
+    reachable = [op.id for op in OPERATIONS.values()
+                 if _holds(capabilities, op.capability) and op.applies_to(principal_id)]
     built = [op.id for op in OPERATIONS.values()
-             if _holds(capabilities, op.capability) and op.load is not None]
+             if op.id in reachable and op.load is not None]
     return {
         "status": "ok",
         **contract_revisions(mandate, OPERATIONS),
@@ -585,5 +592,5 @@ def self_view(mandate: dict[str, Any] | None) -> dict[str, Any]:
         "allowed_recipients": sorted(str(r) for r in (mandate.get("allowed_recipients") or ())),
         "operations_reachable": len(reachable),
         "operations_implemented": len(built),
-        "domains": domains(capabilities).get("domains", []),
+        "domains": domains(capabilities, principal_id=principal_id).get("domains", []),
     }

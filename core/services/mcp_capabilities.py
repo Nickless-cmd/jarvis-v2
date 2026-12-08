@@ -129,6 +129,9 @@ _CENTRAL_OPERATION_AREAS: Final[tuple[str, ...]] = (
 )
 
 OPERATION_CAPABILITIES: Final[dict[str, tuple[str, bool]]] = {
+    "events.list": ("events.subscribe", False),
+    "events.subscribe": ("events.subscribe", True),
+    "events.unsubscribe": ("events.subscribe", True),
     **{f"central.{area}": ("nexus.central.read", False) for area in _CENTRAL_OPERATION_AREAS},
     "inbox.status": ("collaboration.read", False),
     # External Agent Pool fase 1 — `nexus_ops_agent_pool`. Læsning og skrivning har hver sin

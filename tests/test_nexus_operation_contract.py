@@ -53,7 +53,7 @@ def test_public_eksponerer_aldrig_handleren() -> None:
     assert "load" not in exposed
     assert set(exposed) == {
         "id", "version", "domain", "summary", "capability", "mutation",
-        "approval", "object_boundary", "service", "evidence",
+        "approval", "object_boundary", "principal_scope", "service", "evidence",
         "input_schema", "output_schema", "limits", "status",
     }
     assert exposed["status"] == "tested"

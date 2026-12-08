@@ -701,15 +701,16 @@ def nexus_discover(query: str = "", domain: str = "", operation: str = "") -> st
                           ensure_ascii=False, indent=2)
     caps = frozenset(str(c) for c in (mandate.get("capabilities") or ()))
     if operation:
-        out = ops.describe(operation, caps)
+        out = ops.describe(operation, caps, principal_id=mandate["principal_id"])
     elif domain:
         found = [op.public() for op in sorted(ops.OPERATIONS.values(), key=lambda o: o.id)
-                 if op.domain == str(domain).strip().lower() and op.capability in caps]
+                 if op.domain == str(domain).strip().lower() and op.capability in caps
+                 and op.applies_to(mandate["principal_id"])]
         out = {"status": "ok", "domain": domain, "operations": found}
     elif query:
-        out = ops.search(query, caps)
+        out = ops.search(query, caps, principal_id=mandate["principal_id"])
     else:
-        out = ops.domains(caps)
+        out = ops.domains(caps, principal_id=mandate["principal_id"])
     return json.dumps(out, ensure_ascii=False, indent=2, default=str)
 
 

@@ -38,6 +38,17 @@ class Operation:
     # gateway answers NOT_IMPLEMENTED rather than pretending.
     load: Callable[[dict[str, Any] | None, dict[str, Any]], Any] | None = None
 
+    principal_scope: str = "any"
+
+    def applies_to(self, principal_id: str | None) -> bool:
+        """Known principal boundary for discovery; service authorization still applies."""
+        if principal_id is None or self.principal_scope == "any":
+            return True
+        if self.principal_scope == "external":
+            from core.runtime.db_agent_capacity import is_external_owner
+            return is_external_owner(principal_id)
+        return False
+
     def public(self) -> dict[str, Any]:
         """The contract as an external principal may see it — never the handler."""
         return {
@@ -49,6 +60,7 @@ class Operation:
             "mutation": self.mutation,
             "approval": self.approval,
             "object_boundary": self.object_boundary,
+            "principal_scope": self.principal_scope,
             "service": self.service,
             "evidence": self.evidence,
             "input_schema": self.input_schema,

@@ -73,3 +73,23 @@ authority, with capabilities/recipients sorted; it excludes credentials and
 display labels. This does not grant access to other principals or create a
 second authority store. Hashes are content revisions, not Git SHAs, timestamps,
 approvals or proof of end-to-end operation availability.
+
+## Principal applicability and event facade
+
+Operation contracts declare principal_scope (any/external). Authenticated
+discovery and self counts apply this known boundary as well as capabilities.
+Pool execution still uses its existing external-only guard; nothing grants
+Jarvis access to the external pool. Generic capability-only catalogue calls
+retain their previous behavior. Tested is implementation evidence, not a
+promise of current capacity or successful object-level authorization.
+
+The registry now exposes events.list through nexus_read and events.subscribe /
+events.unsubscribe through nexus_act, gated by existing events.subscribe and
+limited to external principals like the original protocol. They call the same
+RPC/service implementation, store, signed callback challenge, SSRF validation
+and deterministic principal-bound subscription IDs. A callback must be supplied
+and verified before delivery; no subscription was created in production by
+this change. The facade does not expose arbitrary event emission or owner-only
+event administration. An HTTP callback receipt still does not prove model
+activation. Internal Jarvis event delivery remains on its existing runtime
+path; the external subscription capability does not bypass that boundary.

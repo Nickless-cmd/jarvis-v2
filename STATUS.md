@@ -1,3 +1,7 @@
+## 2026-12-08 — Align Nexus discovery with principal boundaries and existing events
+
+External-only pool contracts now declare their principal scope; authenticated discovery and self counts respect it while the existing service authorization remains unchanged. The real MCP path no longer advertises pool operations to Jarvis. Three registry operations expose the existing events/list, subscribe and unsubscribe service for external principals, sharing its private store, signed challenge, callback SSRF guard, refresh and ownership semantics. No arbitrary event-emission capability is added. Ninety-eight focused tests pass, including cross-protocol refresh/unsubscribe, cross-principal refusal and private-network callback refusal. Production subscription delivery remains distinct from model activation.
+
 ## 2026-12-08 — Complete the two read-only authority deliverables
 
 Nexus side-fb3a13f45e and Jarvis side-6fad4f022d explicitly request audits/specifications and prohibit implementation under those proposals. Final review adds Central, CLI/resume/sandbox and integration-policy boundaries, a named-API call-site inventory and clear implementation acceptance limits. 182 existing-boundary tests pass. Deliverables can be closed as read-only audit/specifications; authenticated grant-chain implementation, real-credential effect E2E and independent implementation verification are not claimed. No authority code or production grant changed.

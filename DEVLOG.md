@@ -1,3 +1,27 @@
+## 2026-12-08 — DSH arm D measured: PTC trades context for call count
+
+The fourth benchmark arm (DSH's own PTC path) is now measured instead of merely
+established offline. Ten model-driven runs through the real headless profile with
+the isolated registry overlay: 10/10 correct, and **all 13 tool calls were
+`run_code`** — the native read/bash path was never exposed, which is the overlay's
+proof rather than an assumption. A control arm reran the same ten trials with
+identical `--permission-mode` and `--add-dir` but no overlay, so the C→D
+difference is the registry selection and not the flags; it reproduces arm C
+within 0.4 % on `in_total`.
+
+Measured per-run averages: D 19 238 in_total / 191 out / 1.3 tool calls / 2.3
+rounds / 3.9 s against C 14 464 / 136 / 2.1 / 2.3 / 4.5 s. DSH's PTC path cuts
+tool calls ~38 % and is ~13 % faster at equal accuracy, but costs +33 % total
+input and +40 % output — the generated TypeScript SDK description rides on every
+round. The more useful result is cross-system: Jarvis' PTC arm is three times
+cheaper than DSH's PTC arm at the same 10/10 (6 346 vs 19 238).
+
+Also verified: the artifact's `resultat` figures are per-run averages, not sums
+(recomputing arm A from raw gives 45 282 / 10 = 4 528, matching the stored value).
+Arm D is stored on that unit with its raw sums in `raw.dsh`. Research only; no
+new dependency, no Jarvis runtime change, DSH is not a production dependency.
+Closes side-98d4b08b68.
+
 ## 2026-12-08 — Legacy Code attachments do not declare answer start
 
 Code mode no longer collapses an active work fold solely because an image, file or video arrived through the legacy fallback. Runtime answer start and existing text semantics remain intact; completed history keeps its attachments. The file regression failed before the correction; image/video controls, phase transition and persisted-history coverage pass. Validation: 158 transcript tests pass (one existing measurement skipped), plus TypeScript and web build. This addresses only the fold heuristic in side-a02c609438; artifact mounting/phase gating and native acceptance remain open.

@@ -57,9 +57,18 @@
     },
     "D": {
       "navn": "DSH PTC",
-      "resultat": null,
-      "status": "PTC-VEJ VERIFICERET OFFLINE; MODELMAALING MANGLER",
-      "grund": "The base/headless profile enables ptc-runtime but disables tool-registry-ptc. tools.ptc=true does not select a root registry. An isolated overlay disabling tool-registry-native and enabling tool-registry-ptc composes correctly. Built registry + actual Node runtime expose run_code and execute a deterministic nested tool; model-driven five-task measurements remain absent.",
+      "status": "MAALT 8/12-2026 (denne koersel)",
+      "resultat": {
+        "n": 10,
+        "korrekt": 10,
+        "in_total": 19238,
+        "out": 191,
+        "hit": 18701,
+        "vaerktoejskald": 1.3,
+        "runder": 2.3,
+        "sek": 3.9
+      },
+      "grund": "DSH's PTC-vej maalt gennem den faktiske headless-profil med det isolerede registry-overlay (tool-registry-native disabled, tool-registry-ptc enabled). Alle 10 koersler svarede korrekt, og ALLE 13 vaerktoejskald var run_code — den native read/bash-vej var ikke eksponeret, hvilket er overlayets bevis.",
       "research_2026_12_08": {
         "source_revision": "da0d9842",
         "package_version": "0.2.3-alpha.4",
@@ -140,7 +149,24 @@
           "Direct built-registry execution is not full headless model-loop acceptance.",
           "No Jarvis build/runtime/production dependency added."
         ]
-      }
+      },
+      "maalt": "2026-12-08T22:58:20+00:00",
+      "kontrol": {
+        "navn": "DSH native, identiske flags (C2)",
+        "formaal": "Arm C blev maalt foer denne koersel. Uden en kontrol med PRAECIS samme --permission-mode og --add-dir ville forskellen mellem C og D kunne vaere mine flags og ikke PTC'en.",
+        "resultat": {
+          "n": 10,
+          "korrekt": 10,
+          "in_total": 14516,
+          "out": 126,
+          "hit": 14054,
+          "vaerktoejskald": 2.1,
+          "runder": 2.3,
+          "sek": 3.8
+        },
+        "reproduktion": "C2 gav in_total=14516 mod arkivets C=14464 (0.4% afvigelse) — kontrolarmen reproducerer arm C, saa D mod C er en aegte sammenligning."
+      },
+      "enhed": "Alle tal er GENNEMSNIT pr. koersel, som de tre andre arme. Maalt 8/12-2026: arkivets resultat-tal er gennemsnit (A: sum_in 45282 over 10 koersler = 4528), ikke summer. D's raa summer ligger i raw.dsh."
     }
   },
   "raw": {
@@ -1499,6 +1525,239 @@
         "session": "session-9110fa1c-ab7f-44e0-b304-fcd72ec2a1a0",
         "stdout_hale": "82\n",
         "stderr_hale": "[llm-deepseek-api-key] model listing from https://api.deepseek.com/models loaded 2 model(s), skipped 0 row(s)\ndsh: reasoning:\nNeed to read three files and sum contents. Let me use read tool.\n"
+      },
+      "1-simpelt-opslag|D|1": {
+        "opgave": "1-simpelt-opslag",
+        "arm": "D",
+        "koersel": 1,
+        "forventet": "17",
+        "korrekt": true,
+        "runder": 2,
+        "vaerktoejskald": 1,
+        "vaerktoejer": [
+          "run_code"
+        ],
+        "in": 354,
+        "out": 208,
+        "hit": 16256,
+        "miss": 354,
+        "sek": 3.8,
+        "svar": "17",
+        "provider": "deepseek-official",
+        "model": "deepseek-flash",
+        "rc": 0,
+        "fejl": null,
+        "stderr_hale": "[llm-deepseek-api-key] model listing from https://api.deepseek.com/models loaded 2 model(s), skipped 0 row(s)"
+      },
+      "1-simpelt-opslag|D|2": {
+        "opgave": "1-simpelt-opslag",
+        "arm": "D",
+        "koersel": 2,
+        "forventet": "17",
+        "korrekt": true,
+        "runder": 2,
+        "vaerktoejskald": 1,
+        "vaerktoejer": [
+          "run_code"
+        ],
+        "in": 343,
+        "out": 113,
+        "hit": 16256,
+        "miss": 343,
+        "sek": 3.2,
+        "svar": "17",
+        "provider": "deepseek-official",
+        "model": "deepseek-flash",
+        "rc": 0,
+        "fejl": null,
+        "stderr_hale": "[llm-deepseek-api-key] model listing from https://api.deepseek.com/models loaded 2 model(s), skipped 0 row(s)"
+      },
+      "2-uafhaengige-kald|D|1": {
+        "opgave": "2-uafhaengige-kald",
+        "arm": "D",
+        "koersel": 1,
+        "forventet": "82",
+        "korrekt": true,
+        "runder": 2,
+        "vaerktoejskald": 1,
+        "vaerktoejer": [
+          "run_code"
+        ],
+        "in": 598,
+        "out": 174,
+        "hit": 16128,
+        "miss": 598,
+        "sek": 3.5,
+        "svar": "82",
+        "provider": "deepseek-official",
+        "model": "deepseek-flash",
+        "rc": 0,
+        "fejl": null,
+        "stderr_hale": "[llm-deepseek-api-key] model listing from https://api.deepseek.com/models loaded 2 model(s), skipped 0 row(s)"
+      },
+      "2-uafhaengige-kald|D|2": {
+        "opgave": "2-uafhaengige-kald",
+        "arm": "D",
+        "koersel": 2,
+        "forventet": "82",
+        "korrekt": true,
+        "runder": 2,
+        "vaerktoejskald": 1,
+        "vaerktoejer": [
+          "run_code"
+        ],
+        "in": 459,
+        "out": 147,
+        "hit": 16256,
+        "miss": 459,
+        "sek": 3.4,
+        "svar": "82",
+        "provider": "deepseek-official",
+        "model": "deepseek-flash",
+        "rc": 0,
+        "fejl": null,
+        "stderr_hale": "[llm-deepseek-api-key] model listing from https://api.deepseek.com/models loaded 2 model(s), skipped 0 row(s)"
+      },
+      "3-afhaengige-kald|D|1": {
+        "opgave": "3-afhaengige-kald",
+        "arm": "D",
+        "koersel": 1,
+        "forventet": "25",
+        "korrekt": true,
+        "runder": 3,
+        "vaerktoejskald": 2,
+        "vaerktoejer": [
+          "run_code",
+          "run_code"
+        ],
+        "in": 895,
+        "out": 176,
+        "hit": 24320,
+        "miss": 895,
+        "sek": 4.5,
+        "svar": "25",
+        "provider": "deepseek-official",
+        "model": "deepseek-flash",
+        "rc": 0,
+        "fejl": null,
+        "stderr_hale": "[llm-deepseek-api-key] model listing from https://api.deepseek.com/models loaded 2 model(s), skipped 0 row(s)"
+      },
+      "3-afhaengige-kald|D|2": {
+        "opgave": "3-afhaengige-kald",
+        "arm": "D",
+        "koersel": 2,
+        "forventet": "25",
+        "korrekt": true,
+        "runder": 3,
+        "vaerktoejskald": 2,
+        "vaerktoejer": [
+          "run_code",
+          "run_code"
+        ],
+        "in": 553,
+        "out": 192,
+        "hit": 24576,
+        "miss": 553,
+        "sek": 4.5,
+        "svar": "25",
+        "provider": "deepseek-official",
+        "model": "deepseek-flash",
+        "rc": 0,
+        "fejl": null,
+        "stderr_hale": "[llm-deepseek-api-key] model listing from https://api.deepseek.com/models loaded 2 model(s), skipped 0 row(s)"
+      },
+      "4-filtrering|D|1": {
+        "opgave": "4-filtrering",
+        "arm": "D",
+        "koersel": 1,
+        "forventet": "37",
+        "korrekt": true,
+        "runder": 2,
+        "vaerktoejskald": 1,
+        "vaerktoejer": [
+          "run_code"
+        ],
+        "in": 684,
+        "out": 184,
+        "hit": 16000,
+        "miss": 684,
+        "sek": 3.6,
+        "svar": "37",
+        "provider": "deepseek-official",
+        "model": "deepseek-flash",
+        "rc": 0,
+        "fejl": null,
+        "stderr_hale": "[llm-deepseek-api-key] model listing from https://api.deepseek.com/models loaded 2 model(s), skipped 0 row(s)"
+      },
+      "4-filtrering|D|2": {
+        "opgave": "4-filtrering",
+        "arm": "D",
+        "koersel": 2,
+        "forventet": "37",
+        "korrekt": true,
+        "runder": 2,
+        "vaerktoejskald": 1,
+        "vaerktoejer": [
+          "run_code"
+        ],
+        "in": 366,
+        "out": 109,
+        "hit": 16256,
+        "miss": 366,
+        "sek": 3.3,
+        "svar": "37",
+        "provider": "deepseek-official",
+        "model": "deepseek-flash",
+        "rc": 0,
+        "fejl": null,
+        "stderr_hale": "[llm-deepseek-api-key] model listing from https://api.deepseek.com/models loaded 2 model(s), skipped 0 row(s)"
+      },
+      "5-fri-beslutning|D|1": {
+        "opgave": "5-fri-beslutning",
+        "arm": "D",
+        "koersel": 1,
+        "forventet": "82",
+        "korrekt": true,
+        "runder": 3,
+        "vaerktoejskald": 2,
+        "vaerktoejer": [
+          "run_code",
+          "run_code"
+        ],
+        "in": 664,
+        "out": 416,
+        "hit": 24704,
+        "miss": 664,
+        "sek": 5.3,
+        "svar": "82",
+        "provider": "deepseek-official",
+        "model": "deepseek-flash",
+        "rc": 0,
+        "fejl": null,
+        "stderr_hale": "[llm-deepseek-api-key] model listing from https://api.deepseek.com/models loaded 2 model(s), skipped 0 row(s)"
+      },
+      "5-fri-beslutning|D|2": {
+        "opgave": "5-fri-beslutning",
+        "arm": "D",
+        "koersel": 2,
+        "forventet": "82",
+        "korrekt": true,
+        "runder": 2,
+        "vaerktoejskald": 1,
+        "vaerktoejer": [
+          "run_code"
+        ],
+        "in": 461,
+        "out": 188,
+        "hit": 16256,
+        "miss": 461,
+        "sek": 3.5,
+        "svar": "82",
+        "provider": "deepseek-official",
+        "model": "deepseek-flash",
+        "rc": 0,
+        "fejl": null,
+        "stderr_hale": "[llm-deepseek-api-key] model listing from https://api.deepseek.com/models loaded 2 model(s), skipped 0 row(s)"
       }
     }
   }

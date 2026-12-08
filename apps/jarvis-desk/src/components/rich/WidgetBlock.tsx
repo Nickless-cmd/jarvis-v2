@@ -1,3 +1,4 @@
+import { observeWidgetFreshness } from "../../lib/widgetLiveFreshness"
 import { createContext, useContext, useEffect, useRef, useState } from 'react'
 import { useWidgetPalet } from '../../lib/widgetPalet'
 import { laesLiveDeskriptor, streamWidgetLive, tilSandkasseRamme, type WidgetLiveRamme } from '../../lib/widgetLive'
@@ -162,8 +163,10 @@ export function WidgetBlock({ block, config }: {
   // uden den er fladen ikke levende, og det er en gyldig tilstand.
   const live = html ? laesLiveDeskriptor(html) : null
   const senesteLive = useRef<WidgetLiveRamme | null>(null)
+  const [liveStale, setLiveStale] = useState(false)
   useEffect(() => {
-    if (!live) return
+    if (!live) { setLiveStale(false); return }
+    const freshness = observeWidgetFreshness(live.stale_efter_s, setLiveStale)
     const el = iframe.current
     const sendRamme = () => {
       const win = el?.contentWindow
@@ -183,14 +186,16 @@ export function WidgetBlock({ block, config }: {
     // den seneste igen paa `load`, hvor sandkassen lytter.
     el?.addEventListener('load', sendRamme)
     const stop = streamWidgetLive(config, live.kilde, live.instans, (r) => {
+      freshness.touch()
       senesteLive.current = r
       sendRamme()
-    })
+    }, freshness.status)
     return () => {
       el?.removeEventListener('load', sendRamme)
+      freshness.stop()
       stop.abort()
     }
-  }, [live?.kilde, html, config])
+  }, [live?.kilde, live?.instans, live?.stale_efter_s, html, config])
 
   // Højden kommer FRA widget'en: en iframe har ingen indholds-højde udefra, og
   // en fast højde ville give en rude med rullepanel midt i tråden. Vi tjekker
@@ -271,6 +276,7 @@ export function WidgetBlock({ block, config }: {
         srcDoc={medNonce(html + HOEJDE_SCRIPT, nonce)}
         style={{ width: '100%', height: hoejde, border: 0, display: 'block' }}
       />
+      {liveStale && <p role="status" data-testid="widget-live-stale" style={{ fontSize: "0.85em", margin: "0.5em 0" }}>Data kan være forældede</p>}
       {/* Handlingen nåede ikke frem (14/11-2026). Noten står UNDER rammen, så
           den ikke kan læses som om widget'en selv fejlede. */}
       {handlingFejl && <p className="rv-widget-handling-fejl" role="note">{handlingFejl}</p>}

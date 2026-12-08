@@ -1,3 +1,4 @@
+import { observeWidgetFreshness } from "../lib/widgetLiveFreshness"
 import { createContext, useContext, useEffect, useRef, useState, type ComponentRef } from 'react'
 import type { FladeUdfald } from '../lib/fladeHandling'
 import { Modal, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native'
@@ -188,6 +189,7 @@ export function WidgetFlade({ html, titel, config }: {
   // levende, og det er en gyldig tilstand — ikke en fejl.
   const live = laesLiveDeskriptor(html)
   const senesteLive = useRef<WidgetLiveRamme | null>(null)
+  const [liveStale, setLiveStale] = useState(false)
   const sendLive = () => {
     const r = senesteLive.current
     if (!r) return
@@ -196,13 +198,15 @@ export function WidgetFlade({ html, titel, config }: {
     try { fuldRef.current?.postMessage(pakke) } catch { /* webview vaek */ }
   }
   useEffect(() => {
-    if (!live || !config?.apiBaseUrl) return
+    if (!live || !config?.apiBaseUrl) { setLiveStale(!!live); return }
+    const freshness = observeWidgetFreshness(live.stale_efter_s, setLiveStale)
     const stop = streamWidgetLive(config, live.kilde, live.instans, (r) => {
+      freshness.touch()
       senesteLive.current = r
       sendLive()
-    })
-    return () => stop.abort()
-  }, [live?.kilde, html, config?.apiBaseUrl, config?.authToken])
+    }, freshness.status)
+    return () => { freshness.stop(); stop.abort() }
+  }, [live?.kilde, live?.instans, live?.stale_efter_s, html, config?.apiBaseUrl, config?.authToken])
 
   const vindue = useWindowDimensions()
   const bredde = Math.max(240, Math.round(vindue.width) - 2 * SIDE_LUFT)
@@ -315,6 +319,7 @@ export function WidgetFlade({ html, titel, config }: {
           <Maximize2 size={18} color={tokens.color.fg1} strokeWidth={2} />
         </Pressable>
       </View>
+      {liveStale ? <Text testID="widget-live-stale" accessibilityLiveRegion="polite" style={{ color: tokens.color.fg1, fontSize: 12, marginVertical: 6 }}>Data kan være forældede</Text> : null}
       <Modal visible={fuld} animationType="fade" onRequestClose={() => setFuld(false)}>
         {fuld ? (
           <View style={styles.fullRoot}>
@@ -331,6 +336,7 @@ export function WidgetFlade({ html, titel, config }: {
                 <X size={22} color={tokens.color.fg1} strokeWidth={2} />
               </Pressable>
             </View>
+            {liveStale ? <Text testID="widget-fullscreen-live-stale" accessibilityLiveRegion="polite" style={{ color: tokens.color.fg1, fontSize: 12 }}>Data kan være forældede</Text> : null}
             {flade('widget-fullscreen-webview', true)}
           </View>
         ) : null}

@@ -1,3 +1,7 @@
+## 2026-12-08 — Show stale live widget data in both clients
+
+WidgetBlock and WidgetFlade now display a client-owned stale indicator after disconnect or the descriptor timeout, including mobile fullscreen. Reconnection alone cannot clear it; a frame/heartbeat is required. Cleanup cancels timers and late callbacks, and status changes preserve the iframe instance. 40 Desk and 30 mobile tests pass; both TypeScript checks pass. Muse findings were retrieved through Nexus and re-reviewed against current source; remaining phase/instance/auth acceptance is explicit in docs/analysis/2026-12-08-muse-ui-followup.md. Native release and live UI acceptance are not claimed.
+
 ## 2026-12-08 — Align Nexus discovery with principal boundaries and existing events
 
 External-only pool contracts now declare their principal scope; authenticated discovery and self counts respect it while the existing service authorization remains unchanged. The real MCP path no longer advertises pool operations to Jarvis. Three registry operations expose the existing events/list, subscribe and unsubscribe service for external principals, sharing its private store, signed challenge, callback SSRF guard, refresh and ownership semantics. No arbitrary event-emission capability is added. Ninety-eight focused tests pass, including cross-protocol refresh/unsubscribe, cross-principal refusal and private-network callback refusal. Production subscription delivery remains distinct from model activation.

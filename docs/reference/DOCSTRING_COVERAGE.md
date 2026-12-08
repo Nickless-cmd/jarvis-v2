@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 11491/20746 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 11492/20747 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -28,7 +28,7 @@ Generated from source. 11491/20746 functions/methods documented (55%). The list 
 | `core.memory` | 55 | 142 | 38% |
 | `core.plugins` | 6 | 9 | 66% |
 | `core.runtime` | 979 | 1710 | 57% |
-| `core.services` | 7771 | 14168 | 54% |
+| `core.services` | 7772 | 14169 | 54% |
 | `core.services.decision_triggers` | 3 | 6 | 50% |
 | `core.services.nexus_events` | 43 | 88 | 48% |
 | `core.services.prompt_sections` | 156 | 244 | 63% |
@@ -1065,10 +1065,10 @@ Generated from source. 11491/20746 functions/methods documented (55%). The list 
 - `core/services/chat_session_private_metadata.py` :: `encrypt_session_text` (L8)
 - `core/services/chat_sessions.py` :: `append_chat_message` (L1048)
 - `core/services/chat_sessions.py` :: `create_chat_session` (L67)
-- `core/services/chat_sessions.py` :: `delete_chat_session` (L1919)
-- `core/services/chat_sessions.py` :: `recent_chat_session_messages` (L1535)
-- `core/services/chat_sessions.py` :: `recent_chat_tool_messages` (L1856)
-- `core/services/chat_sessions.py` :: `rename_chat_session` (L1888)
+- `core/services/chat_sessions.py` :: `delete_chat_session` (L1955)
+- `core/services/chat_sessions.py` :: `recent_chat_session_messages` (L1571)
+- `core/services/chat_sessions.py` :: `recent_chat_tool_messages` (L1892)
+- `core/services/chat_sessions.py` :: `rename_chat_session` (L1924)
 - `core/services/cheap_lane_admission.py` :: `acquire_admission` (L123)
 - `core/services/cheap_lane_admission.py` :: `admission_snapshot` (L102)
 - `core/services/cheap_lane_admission.py` :: `release_admission` (L155)
@@ -1858,8 +1858,8 @@ Generated from source. 11491/20746 functions/methods documented (55%). The list 
 - `core/services/recurring_tasks.py` :: `list_recurring_tasks` (L1006)
 - `core/services/recurring_tasks.py` :: `start_recurring_tasks_service` (L1192)
 - `core/services/recurring_tasks.py` :: `stop_recurring_tasks_service` (L1201)
-- `core/services/reference_contract.py` :: `ReferenceContract.put` (L511)
-- `core/services/reference_contract.py` :: `ReferenceContract.revoke_grant` (L796)
+- `core/services/reference_contract.py` :: `ReferenceContract.put` (L512)
+- `core/services/reference_contract.py` :: `ReferenceContract.revoke_grant` (L797)
 - `core/services/reflection_cycle_daemon.py` :: `build_reflection_surface` (L146)
 - `core/services/reflection_cycle_daemon.py` :: `get_latest_reflection` (L142)
 - `core/services/reflection_signal_tracking.py` :: `build_runtime_reflection_signal_surface` (L51)

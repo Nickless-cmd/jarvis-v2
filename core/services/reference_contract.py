@@ -42,6 +42,7 @@ from pathlib import Path
 from typing import Any, Iterator, Mapping
 from uuid import uuid4
 
+from core.runtime.config import JARVIS_HOME
 from core.services import tool_result_store
 from core.services.jarvis_ui_guard import _er_skalar, _sti_dele
 
@@ -1221,6 +1222,79 @@ class ReferenceContract:
 
         bound = visit(spec, "$")
         return (deepcopy(dict(spec)) if errors else bound), errors
+
+
+# ── producent-broen ───────────────────────────────────────────────────────
+# Den ENE vej fra et tool-resultat til en reference. Ligger her og ikke i den
+# enkelte producent, saa alle producenter (tool-gateway, spill storage, medier,
+# legacy-adaptere) faar samme principal, samme kvote og samme revisionstal.
+#
+# Principalen bygges af ``principal_from_runtime`` — der findes ingen
+# identitetsparametre, saa en producent kan ikke erklaere hvem den er. Er der
+# ingen verificeret runtime-kontekst, afvises skrivningen (fail-closed).
+
+#: Hvilke tool-resultater der maa blive referencer. Bevidst en liste og ikke
+#: «alt»: en reference er en varig, autoriseret kopi, og et vilkaarligt
+#: resultat maa ikke blive det ved et uheld.
+REFERENCE_KINDS = frozenset({"tool_result", "recall", "memory", "spill", "media"})
+
+
+def reference_from_tool_result(
+    *,
+    tool_name: str,
+    result: Any,
+    contract: ReferenceContract | None = None,
+    kind: str = "tool_result",
+    media_type: str = "application/json",
+    logical_id: str | None = None,
+    ttl_seconds: int | None = None,
+    metadata: Mapping[str, Any] | None = None,
+    model_projection: Any = None,
+    client_only: bool = False,
+    caller: Any = None,
+) -> ReferenceDescriptor | None:
+    """Gør et tool-resultat til en autoriseret reference — eller ``None``.
+
+    ``None`` betyder «denne vej producerer ikke referencer nu», og kalderen
+    falder tilbage til den gamle adfaerd. Det sker kun naar der ikke findes en
+    verificeret runtime-kontekst: en reference uden ejer ville vaere en fil
+    ingen kan autorisere adgang til.
+
+    Fejl der SKAL ses (kvote, ugyldig kind, TTL over loftet) kastes videre —
+    de er ikke «ingen reference», de er en afvist skrivning.
+    """
+    if kind not in REFERENCE_KINDS:
+        raise ValueError(f"ukendt reference-kind: {kind!r}")
+    principal = caller if caller is not None else principal_from_runtime()
+    # Uden bruger OG workspace kan referencen ikke ejes. Det er ikke en fejl i
+    # kalderen — det er en koersel uden for en verificeret kontekst (en CLI, en
+    # test, en worker uden transport-graense), og dér skal den gamle vej bruges.
+    if not str(getattr(principal, "user_id", "") or "").strip():
+        return None
+    if not str(getattr(principal, "workspace_id", "") or "").strip():
+        return None
+    store = contract if contract is not None else create_reference_contract(JARVIS_HOME)
+    provenance = {
+        "producer": str(tool_name or "").strip() or "unknown",
+        "agent_id": getattr(principal, "agent_id", None),
+        "run_id": getattr(principal, "run_id", None),
+        "session_id": getattr(principal, "session_id", None),
+        "lane": getattr(principal, "lane", "visible"),
+    }
+    return store.put(
+        payload=result,
+        kind=kind,
+        media_type=media_type,
+        owner_user_id=str(principal.user_id),
+        workspace_id=str(principal.workspace_id),
+        provenance={k: v for k, v in provenance.items() if v is not None},
+        model_projection=model_projection,
+        client_only=client_only,
+        logical_id=logical_id,
+        ttl_seconds=ttl_seconds,
+        metadata=dict(metadata or {}),
+        caller=principal,
+    )
 
 
 def create_reference_contract(storage_root: Path) -> ReferenceContract:

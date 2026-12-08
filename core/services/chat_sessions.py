@@ -1181,17 +1181,53 @@ def append_chat_message(
                 scan_tool_output(_stored, source=normalized_tool_name)
             except Exception:  # scanningen er en registrering; den maa ikke tabe resultatet
                 pass
+        # ── G2: den foerste referenceproducerende vej (8/12-2026) ──────────
+        # Raekkefoelgen er med vilje: referencen skrives FOERST naar der findes
+        # en verificeret runtime-kontekst, og den gamle store er stadig
+        # fallback. `reference_from_tool_result` returnerer None uden en
+        # saadan kontekst (CLI, worker uden transport-graense), og saa sker
+        # praecis det samme som foer — ingen adfaerdsaendring dér.
+        #
+        # Referencen faar sit EGET id (`rr:tool_result:<32 hex>`), som er det
+        # DIL-bindingen og klienthydreringen laeser. Det gamle `tool-result-`
+        # id bevares uaendret, saa alle eksisterende laesere (read_tool_result,
+        # expand-kortet, GET-ruten) virker som foer.
+        _ref = None
+        try:
+            from core.services.reference_contract import reference_from_tool_result
+
+            _ref = reference_from_tool_result(
+                tool_name=normalized_tool_name,
+                result=_stored,
+                kind="tool_result",
+                media_type="text/plain",
+                metadata={"tool_name": normalized_tool_name},
+            )
+        except Exception:  # en reference er additiv; fejl maa ikke tabe resultatet
+            _ref = None
         result_id = save_tool_result(
             normalized_tool_name,
             tool_arguments or {},
             _stored,
             created_at=timestamp,
+            extra_fields=(
+                {"reference_id": _ref.id, "reference_revision": _ref.revision}
+                if _ref is not None
+                else None
+            ),
         )
         normalized_content = build_tool_result_reference(
             result_id,
             tool_name=normalized_tool_name,
             summary=normalized_content,
         )
+        if _ref is not None:
+            # Referencen annonceres i samme blok som det gamle id, saa
+            # klienten kan hydrere uden en ekstra modelinferens.
+            normalized_content += (
+                f"\n[ref:{_ref.id}@{_ref.revision} — {_ref.kind}, "
+                f"{_ref.media_type}, {_ref.bytes} bytes]"
+            )
     message_id = f"message-{uuid4().hex}"
     # Genforsøg ved kortvarig skrivelås (20/9-2026). Blokken herunder er ÉN
     # transaktion: fejler en sætning, ruller den poolede forbindelse tilbage,

@@ -9,6 +9,22 @@
 
 ---
 
+## Implementation status — 2026-12-08 (measured)
+
+**EX-003 / EX-004 / EX-005 / EX-006 are implemented and running.** The execution control flow is no longer recursive: `_RoundExecPlan` owns the round, the wave loop is iterative, and `try/finally` closes the plan so an exception in a sub-wave cannot leave announced calls without a disposition. The authoritative order is enforced in code, measured at the frozen revision: `_etabler_kontekst` (visible_tool_exec.py:621) → tool resolution incl. `call_loaded_tool` (624) → `_prepare_round` with mandate, gates, dedup and cache (860) → `reserver` (965) → `noter_dispatch` (1053, 1144). Reservation therefore happens **after** gates: a rejected operation does not consume dispatch budget. `afregn` requires `dispatched = 1 AND settled = 0`, preserving `settled <= dispatched`. `partial` and `unknown_outcome` are carried from the local-tool broker through the HTTP transport (`_ToolResultItem.kind` → `resolve(kind=…)`) to the ledger. Owner limits are fail-closed: a negative, empty or non-finite value yields `utilgaengelig=True`; zero no longer means "unlimited".
+
+**Evidence.** Commit `fc1f707e2` (integration) + `20de01eb5` (regenerated API reference), pushed, local = remote. The acceptance suite `tests/test_budget_contract_execution_path.py` is bit-identical to the baseline (`sha256 6ae5fec8d9a7b9db…`) — no acceptance criterion was relaxed; test files were tightened instead. 163 green on integrated main (119 + 44); the baseline was 25/53 and 3/38, so the package discriminates.
+
+**Observed in drift** after an idle-deferred restart (`jarvis-api` 08:31:57, `jarvis-runtime` 08:32:05; production bytecode 06:58, i.e. imported, not stale): a live run booked three rounds (`<run_id>:round:0..2`), each 2 requested / 2 admitted / 2 dispatched / 2 settled with outcome `ok` — multi-wave execution, round identity from the round's birth, admission recording, and settlement by identity. `verify-sqlite-schema`: 375 tables, 0 differences.
+
+**Not observed in drift.** Cancellation (no `cancelled`/`unknown_outcome` row from the running code; the path is test-covered only) and a real client report of `unknown_outcome`/`partial` through the running endpoint (code-verified, not exercised live).
+
+**Open residual risk (bounded, deliberately not closed).** Reconciliation requires `call_id`, `receipt_id` and `verified_by`, and `receipt_id` must exist in the same run — but it is not yet bound to *that* unresolved operation, so an unrelated existing `call_id` can technically serve as evidence. It releases nothing to automatic re-dispatch without evidence, but the binding must be tightened before the item is closed.
+
+**Drift data, not cleaned.** Seven rows in the live budget tables have `settled > dispatched`; all belong to `visible-probe-9fbf1a` (4) and `visible-probe-e78295` (3), a string that appears nowhere in the repository, and none of the run ids exist in `visible_runs`. They are traces of an external or diagnostic run (`diag-dcf89752`, opened 7 Dec 22:10) — meaning the new code ran against production before the merge. Origin is unresolved; the rows are left untouched because they are the only trace.
+
+---
+
 ## 0. Executive decision
 
 Combine the best of DeepSeek Harness (DSH) with the best of Jarvis, rather than porting the DSH product or building another harness next to Jarvis. DeepSeek Flash is the principal model in Jarvis' expensive agentic execution path. Its official harness is therefore a strong reference for model-facing interfaces, canonical outputs, program execution, tool discovery, context construction and agent orchestration. It is not proof that any one preset is optimal for every workload. Preserve Jarvis' identity, cognitive architecture, Central, execution policy, event lineage, client presentation semantics, existing DIL and HTML runtime, and ownership boundaries.

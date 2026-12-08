@@ -350,8 +350,8 @@ _Mandat-værktøjer — så et mandat holder gennem flere ture._
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
 | function | `_exec_mandate_grant` | `(args)` | — | [src](../../../core/tools/mandate_tools.py#L18) |
-| function | `_exec_mandate_list` | `(args)` | — | [src](../../../core/tools/mandate_tools.py#L41) |
-| function | `_exec_mandate_revoke` | `(args)` | — | [src](../../../core/tools/mandate_tools.py#L50) |
+| function | `_exec_mandate_list` | `(args)` | — | [src](../../../core/tools/mandate_tools.py#L48) |
+| function | `_exec_mandate_revoke` | `(args)` | — | [src](../../../core/tools/mandate_tools.py#L57) |
 
 ## `core/tools/math_tools.py`
 _Precise math and unit conversion tools using sympy._

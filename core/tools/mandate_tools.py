@@ -25,7 +25,14 @@ def _exec_mandate_grant(args: dict[str, Any]) -> dict[str, Any]:
             scope=str(args.get("scope") or "session"),
             session_id=str(args.get("session_id") or ""),
             ttl_seconds=int(args.get("ttl_seconds") or 0),
-            granted_by=str(args.get("granted_by") or "bjorn"),
+            # ``granted_by`` saettes ALDRIG fra argumenterne (9/12-2026).
+            # Foer kunne en model sende ``granted_by="bjorn"`` og dermed faa
+            # ``verify_valid`` til at acceptere sit eget mandat som
+            # ejer-udstedt — altsaa udstede delegerbar myndighed til sig selv.
+            # Denne indgang er model-vendt: et mandat udstedt herfra baerer
+            # prompten, men daekker ingen gate. Ejermyndighed kan kun komme
+            # fra den autoritative transport-graense.
+            granted_by="model",
             # ``covers`` saettes BEVIDST ikke her. ``session_mandate.grant``
             # kraever en verificeret ejer-rolle og -identitet for maskinlaesbar
             # daekning, netop saa modellen ikke kan udstede et mandat til sig

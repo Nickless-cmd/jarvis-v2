@@ -352,25 +352,29 @@ def build_tool_executor(owner_user_id: str, *, run_id: str = "") -> Callable[[To
                 raw = execute_tool_force(call.name, dict(call.arguments or {}))
             except Exception as exc:  # noqa: BLE001 — fejlen skal til MODELLEN
                 return f"[Tool {call.name} error: {type(exc).__name__}: {exc}]"
-        if not isinstance(raw, dict):
-            raw = {"status": "ok", "text": str(raw)}
-        if str(raw.get("status") or "") == "approval_needed":
-            # En rutine har ingen at spørge. At parkere kørslen ville efterlade
-            # den halvt udført uden nogen der kan frigive den.
-            return f"[Tool {call.name} kræver godkendelse — ikke muligt i en rutine]"
-        # G2 (Bjoern 8/12-2026): den nye vej leverer en afgraenset projektion.
-        # Den gamle vej maa derfor ikke foere raadata tilbage i modelkonteksten
-        # for det samme resultat.
-        try:
-            from core.services.reference_contract import model_view_for_result
+            if not isinstance(raw, dict):
+                raw = {"status": "ok", "text": str(raw)}
+            if str(raw.get("status") or "") == "approval_needed":
+                # En rutine har ingen at spørge. At parkere kørslen ville
+                # efterlade den halvt udført uden nogen der kan frigive den.
+                return f"[Tool {call.name} kræver godkendelse — ikke muligt i en rutine]"
+            # G2 (Bjoern 8/12-2026): den nye vej leverer en afgraenset
+            # projektion. Den gamle vej maa derfor ikke foere raadata tilbage i
+            # modelkonteksten for det samme resultat.
+            # Kaldet ligger INDE i ejer-konteksten (rettet 9/12-2026): uden for
+            # den findes ingen verificeret principal, og projektionen faldt
+            # derfor altid tilbage til den gamle vej i drift — altsaa virkede
+            # den kun i test. Et vaern der ikke bliver kaldt, beskytter intet.
+            try:
+                from core.services.reference_contract import model_view_for_result
 
-            bounded = model_view_for_result(call.name, raw)
-            if bounded is not None:
-                return bounded
-        except Exception:  # noqa: BLE001 — projektionen er additiv: fejler den,
-            # skal rutinen stadig faa resultatet gennem den gamle vej
-            pass
-        return format_tool_result_for_model(call.name, raw)
+                bounded = model_view_for_result(call.name, raw)
+                if bounded is not None:
+                    return bounded
+            except Exception:  # noqa: BLE001 — projektionen er additiv: fejler den,
+                # skal rutinen stadig faa resultatet gennem den gamle vej
+                pass
+            return format_tool_result_for_model(call.name, raw)
 
     return _executér
 

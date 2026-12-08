@@ -204,6 +204,19 @@ def verify_coverage(
     return False, f"mandatet dækker ikke «{cap}»"
 
 
+def covers_for(mandate_id: str) -> list[str]:
+    """Mandatets maskinlæsbare dækning — tom liste hvis det ikke findes.
+
+    Offentlig fordi ``may_delegate`` skal kunne afgøre om et gyldigt mandat
+    overhovedet dækker NOGET: et mandat uden ``covers`` er en prompt-sektion,
+    ikke en autorisation, og må ikke give delegerbar myndighed.
+    """
+    record = _load().get(str(mandate_id or "").strip())
+    if not isinstance(record, dict):
+        return []
+    return [str(c).strip() for c in (record.get("covers") or []) if str(c).strip()]
+
+
 def _is_active(record: dict[str, Any], *, now: float, session_id: str) -> bool:
     if str(record.get("status") or "") != "active":
         return False

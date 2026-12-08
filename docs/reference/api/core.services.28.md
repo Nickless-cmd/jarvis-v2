@@ -533,11 +533,12 @@ _Session- eller tidsbundet mandat — så et mandat holder gennem flere ture._
 | function | `_seal` | `(record)` | Tamper-evident digest over the fields a gate relies on. | [src](../../../core/services/session_mandate.py#L134) |
 | function | `verify_valid` | `(mandate_id, *, session_id=…, now=…)` | Er mandatet ægte, aktivt og i scope — uafhængigt af hvad det dækker? | [src](../../../core/services/session_mandate.py#L151) |
 | function | `verify_coverage` | `(mandate_id, capability, *, session_id=…, now=…)` | Does ONE named mandate cover ``capability`` right now? | [src](../../../core/services/session_mandate.py#L180) |
-| function | `_is_active` | `(record, *, now, session_id)` | — | [src](../../../core/services/session_mandate.py#L207) |
-| function | `active` | `(session_id=…, *, now=…)` | Aktive, ikke-udløbne mandater der gælder for ``session_id``. | [src](../../../core/services/session_mandate.py#L218) |
-| function | `list_all` | `()` | Alle mandater, nyeste først — også udløbne og tilbagekaldte. | [src](../../../core/services/session_mandate.py#L230) |
-| function | `revoke` | `(mandate_id, *, reason=…)` | Tilbagekald ét mandat. Kræver en grund — et tavst tilbagekald er | [src](../../../core/services/session_mandate.py#L238) |
-| function | `section` | `(session_id=…, *, now=…)` | Prompt-sektionen, eller ``''`` når intet mandat er aktivt. | [src](../../../core/services/session_mandate.py#L263) |
+| function | `covers_for` | `(mandate_id)` | Mandatets maskinlæsbare dækning — tom liste hvis det ikke findes. | [src](../../../core/services/session_mandate.py#L207) |
+| function | `_is_active` | `(record, *, now, session_id)` | — | [src](../../../core/services/session_mandate.py#L220) |
+| function | `active` | `(session_id=…, *, now=…)` | Aktive, ikke-udløbne mandater der gælder for ``session_id``. | [src](../../../core/services/session_mandate.py#L231) |
+| function | `list_all` | `()` | Alle mandater, nyeste først — også udløbne og tilbagekaldte. | [src](../../../core/services/session_mandate.py#L243) |
+| function | `revoke` | `(mandate_id, *, reason=…)` | Tilbagekald ét mandat. Kræver en grund — et tavst tilbagekald er | [src](../../../core/services/session_mandate.py#L251) |
+| function | `section` | `(session_id=…, *, now=…)` | Prompt-sektionen, eller ``''`` når intet mandat er aktivt. | [src](../../../core/services/session_mandate.py#L276) |
 
 ## `core/services/session_milestones.py`
 _Session-milepæle (kapitler) til navigations-rail'en — som Claude Code's mark_chapter._

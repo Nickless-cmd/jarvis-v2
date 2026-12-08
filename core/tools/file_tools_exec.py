@@ -390,8 +390,25 @@ def _exec_read_tool_result(args: dict[str, Any]) -> dict[str, Any]:
                     "summary": str(record.get("summary") or ""),
                     "created_at": str(record.get("created_at") or ""),
                 }
-        except Exception:  # en projektion er additiv; fejl falder tilbage til raa
-            pass
+        except Exception as exc:  # noqa: BLE001 — en post der PE GER paa en reference maa ikke falde tilbage til raa data: saa ville udloeb og revocation kun vaere kosmetik
+            return {
+                "status": "error",
+                "error": f"referencen kunne ikke laeses: {type(exc).__name__}: {exc}",
+                "result_id": result_id,
+                "reference_id": ref_id,
+                "tool_name": str(record.get("tool_name") or ""),
+            }
+        # Referencen FIN DES, men er ikke laesbar for denne kalder (udloebet,
+        # tilbagekaldt eller naegtet). Raadata maa ikke vaere fallback: den
+        # raa blob laa ellers stadig i modelkonteksten gennem det gamle id
+        # (uafhaengigt review 9/12-2026). Fail closed.
+        return {
+            "status": "error",
+            "error": f"referencen er ikke laesbar ({out.status})",
+            "result_id": result_id,
+            "reference_id": ref_id,
+            "tool_name": str(record.get("tool_name") or ""),
+        }
 
     return {
         "status": "ok",

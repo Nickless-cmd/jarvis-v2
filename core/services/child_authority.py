@@ -241,6 +241,12 @@ def may_delegate(
         ok, _why = _sm.verify_valid(mandate_id, session_id=session_id)
         if not ok:
             return False
+        # Et mandat UDEN maskinlaesbar daekning daekker ingen gate — det er
+        # selve definitionen i ``grant()``. Uden dette tjek ville et tomt
+        # ``covers`` give delegerbar myndighed for ENHVER kapabilitet saa
+        # laenge blot mandatet var gyldigt (uafhaengigt review 9/12-2026).
+        if not _sm.covers_for(mandate_id):
+            return False
         if capability:
             covered, _why = _sm.verify_coverage(
                 mandate_id, capability, session_id=session_id

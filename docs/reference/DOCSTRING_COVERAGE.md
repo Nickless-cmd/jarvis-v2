@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 11505/20761 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 11506/20762 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -28,7 +28,7 @@ Generated from source. 11505/20761 functions/methods documented (55%). The list 
 | `core.memory` | 55 | 142 | 38% |
 | `core.plugins` | 6 | 9 | 66% |
 | `core.runtime` | 979 | 1710 | 57% |
-| `core.services` | 7785 | 14183 | 54% |
+| `core.services` | 7786 | 14184 | 54% |
 | `core.services.decision_triggers` | 3 | 6 | 50% |
 | `core.services.nexus_events` | 43 | 88 | 48% |
 | `core.services.prompt_sections` | 156 | 244 | 63% |
@@ -1958,24 +1958,24 @@ Generated from source. 11505/20761 functions/methods documented (55%). The list 
 - `core/services/routine_reconciler.py` :: `RoutineReconciler.sweep_retention` (L54)
 - `core/services/routine_run_recorder.py` :: `RoutineRunRecorder.append` (L10)
 - `core/services/routine_run_recorder.py` :: `RoutineRunRecorder.list` (L24)
-- `core/services/routine_runner.py` :: `RoutineRunRepository.assert_current` (L397)
-- `core/services/routine_runner.py` :: `RoutineRunRepository.claim` (L379)
-- `core/services/routine_runner.py` :: `RoutineRunRepository.complete_success` (L464)
-- `core/services/routine_runner.py` :: `RoutineRunRepository.get_failure_count` (L476)
-- `core/services/routine_runner.py` :: `RoutineRunRepository.get_run` (L415)
-- `core/services/routine_runner.py` :: `RoutineRunRepository.list_open_tool_effects` (L449)
-- `core/services/routine_runner.py` :: `RoutineRunRepository.next_queued_run` (L421)
-- `core/services/routine_runner.py` :: `RoutineRunRepository.reclaim` (L385)
-- `core/services/routine_runner.py` :: `RoutineRunRepository.record_tool_dispatch_started` (L425)
-- `core/services/routine_runner.py` :: `RoutineRunRepository.renew` (L407)
-- `core/services/routine_runner.py` :: `RoutineRunRepository.settle_tool_dispatch` (L437)
-- `core/services/routine_runner.py` :: `RoutineRunRepository.transition` (L452)
-- `core/services/routine_runner.py` :: `RoutineRunner.cancel` (L912)
-- `core/services/routine_runner.py` :: `RoutineRunner.dispatch_tool` (L636)
-- `core/services/routine_runner.py` :: `RoutineRunner.record_execution_failure` (L918)
-- `core/services/routine_runner.py` :: `RoutineRunner.record_execution_success` (L915)
-- `core/services/routine_runner.py` :: `RoutineRunner.run_next` (L843)
-- `core/services/routine_runner.py` :: `RoutineRunner.run_once` (L686)
+- `core/services/routine_runner.py` :: `RoutineRunRepository.assert_current` (L401)
+- `core/services/routine_runner.py` :: `RoutineRunRepository.claim` (L383)
+- `core/services/routine_runner.py` :: `RoutineRunRepository.complete_success` (L468)
+- `core/services/routine_runner.py` :: `RoutineRunRepository.get_failure_count` (L480)
+- `core/services/routine_runner.py` :: `RoutineRunRepository.get_run` (L419)
+- `core/services/routine_runner.py` :: `RoutineRunRepository.list_open_tool_effects` (L453)
+- `core/services/routine_runner.py` :: `RoutineRunRepository.next_queued_run` (L425)
+- `core/services/routine_runner.py` :: `RoutineRunRepository.reclaim` (L389)
+- `core/services/routine_runner.py` :: `RoutineRunRepository.record_tool_dispatch_started` (L429)
+- `core/services/routine_runner.py` :: `RoutineRunRepository.renew` (L411)
+- `core/services/routine_runner.py` :: `RoutineRunRepository.settle_tool_dispatch` (L441)
+- `core/services/routine_runner.py` :: `RoutineRunRepository.transition` (L456)
+- `core/services/routine_runner.py` :: `RoutineRunner.cancel` (L916)
+- `core/services/routine_runner.py` :: `RoutineRunner.dispatch_tool` (L640)
+- `core/services/routine_runner.py` :: `RoutineRunner.record_execution_failure` (L922)
+- `core/services/routine_runner.py` :: `RoutineRunner.record_execution_success` (L919)
+- `core/services/routine_runner.py` :: `RoutineRunner.run_next` (L847)
+- `core/services/routine_runner.py` :: `RoutineRunner.run_once` (L690)
 - `core/services/routine_runtime.py` :: `RoutineRuntime.claim_count_after_stop` (L116)
 - `core/services/routine_runtime.py` :: `RoutineRuntime.reconciler_is_alive` (L113)
 - `core/services/routine_runtime.py` :: `RoutineRuntime.start` (L91)

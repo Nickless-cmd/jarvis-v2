@@ -1,3 +1,7 @@
+## 2026-12-08 — Inference audit reconciliation
+
+Reproduced the existing 79,035-row baseline and measured five explicit windows without provider calls. After the old cutoff, 12,486/17,764 rows have attempt IDs; none have provider request IDs. Aggregate evidence and limits are in docs/analysis/2026-12-08-inference-cost-ledger-audit.md. Full audit remains partial; no runtime policy changes.
+
 ## 2026-12-08 — Chat slim acceptance evidence
 
 Extended real builder regression: byte-identical Chat rollback and unchanged Code/heartbeat. All 45 focused prompt tests pass; the guard blocked an incidental embedding network attempt. Controlled fixture: 46,526→46,223 chars, not production savings. Read-only baseline of 11 human Chat runs: median 2 observed rounds, 1,016 final-answer chars; zero after-deploy Chat samples. QUICK_FACTS: 17,198 chars reviewed; no facts removed. Task remains open for reviewed QF projection and production acceptance.

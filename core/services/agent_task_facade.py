@@ -14,6 +14,7 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from core.runtime.config import PROJECT_ROOT
+from core.services import agent_budget
 from core.services.agent_task_requirements import ufuldstaendige_vaerktoejer
 
 logger = logging.getLogger(__name__)
@@ -63,7 +64,7 @@ _BUDGET_CEILING_FALLBACK = 120_000
 
 
 def _budget_decision(
-    role: str, requested: int, *, parent_remaining: int = 0,
+    role: str, requested: int, *, parent_budget: agent_budget.BudgetSnapshot | None = None,
 ) -> dict[str, Any]:
     """De adskilte budgetlag — og det EFFEKTIVE budget, synligt foer dispatch.
 
@@ -76,14 +77,14 @@ def _budget_decision(
 
     ``role_default``   rollens maalte p90 — udgangspunktet
     ``requested``      hvad opgaven bad om (0 = intet oenske)
-    ``granted``        autoritativt tildelt: oensket, klemt af rollens LOFT
-    ``parent_remaining`` foraelderens resterende budget (0 = ukendt/ubegraenset)
-    ``effective``      det mindste af de to — det der faktisk maa forbruges
+    ``granted``        rolle-godkendt kandidat: oensket, klemt af rollens LOFT
+    ``parent_budget``  typet, autoritativ kilde; aldrig en tvetydig nul-sentinel
+    ``effective``      preview; reservationen fastlaegger den autoritative tildeling
 
-    Never-escalate staar fast: en MODEL-suppleret vaerdi kan kun saenke. Men
-    kalderen her er Jarvis selv med et mandat, ikke modellen der beskriver sin
-    egen opgave — derfor er et hoejere oenske en TILDELING, ikke en eskalering,
-    og den klemt af et loft der er sat for rollen.
+    Et model-suppleret tal er kun en ANMODNING. Det kan ligge over defaulten,
+    men bliver aldrig autoritet af den grund: kun den atomiske reservation fra
+    parentens målte pulje gør kandidaten til en tildeling, og role_ceiling er
+    det eneste rollelag der må klemme ønsket.
     """
     rolle = str(role or "").strip().lower()
     default = _BUDGET_DEFAULT.get(rolle, _BUDGET_FALLBACK)
@@ -92,11 +93,6 @@ def _budget_decision(
         wanted = int(requested or 0)
     except (TypeError, ValueError):
         wanted = 0
-    try:
-        parent = int(parent_remaining or 0)
-    except (TypeError, ValueError):
-        parent = 0
-
     if wanted <= 0:
         granted = default
         lowered_by = None
@@ -111,9 +107,24 @@ def _budget_decision(
         lowered_by = None
 
     effective = granted
-    if parent > 0 and parent < granted:
-        effective = parent
-        lowered_by = "parent_remaining"
+    parent_data = parent_budget.as_dict() if parent_budget is not None else {
+        "state": agent_budget.BudgetState.UNKNOWN.value,
+        "allocated_tokens": None,
+        "consumed_tokens": None,
+        "reserved_tokens": 0,
+        "remaining_tokens": None,
+        "unlimited_authorized": False,
+        "source": "none",
+        "reason": "budgetkilden er endnu ikke læst",
+    }
+    if parent_budget is not None:
+        if parent_budget.state is agent_budget.BudgetState.EXHAUSTED:
+            effective = 0
+            lowered_by = "parent_exhausted"
+        elif (parent_budget.state is agent_budget.BudgetState.ALLOCATED
+              and int(parent_budget.remaining_tokens or 0) < granted):
+            effective = int(parent_budget.remaining_tokens or 0)
+            lowered_by = "parent_remaining"
 
     return {
         "role": role,
@@ -121,29 +132,12 @@ def _budget_decision(
         "role_ceiling": ceiling,
         "requested": wanted,
         "granted": granted,
-        "parent_remaining": parent,
+        "parent_budget": parent_data,
         "effective": effective,
+        "authoritative_granted": None,
+        "reservation_id": "",
         "lowered_by": lowered_by,
     }
-
-
-def _budget_for(role: str, requested: int) -> int:
-    """Rollens maalte default — og et oenske der kun maa SAENKE den.
-
-    Budgettet er ikke en autoritet men en graense, og en graense en agent selv kan
-    haeve er ikke en graense. Derfor: defaulten kommer fra maalingen, og et
-    model-suppleret tal kan kun traekke forbruget NED (fx «denne opgave er lille»).
-    Det er samme regel som never-escalate — udledning maa kun nedgradere.
-    """
-    default = _BUDGET_DEFAULT.get(str(role or "").strip().lower(), _BUDGET_FALLBACK)
-    try:
-        wanted = int(requested or 0)
-    except (TypeError, ValueError):
-        wanted = 0
-    if wanted <= 0:
-        return default
-    return min(wanted, default)
-
 
 def _kendte_vaerktoejer() -> frozenset[str]:
     """Runtime-registerets værktøjsnavne. Tomt sæt hvis det ikke kan læses: vagten
@@ -274,7 +268,6 @@ def _session_scope(owner: str, session: str) -> tuple[str, str]:
 def derive(*, owner_user_id: str, origin_session_id: str, parent_run_id: str,
            parent_agent_id: str, description: str, prompt: str, subagent_type: str,
            model: str, run_in_background: bool, budget_tokens: int = 0,
-           parent_remaining: int = 0,
            team_id: str = "", member_index: int = 0,
            guard_text: str | None = None,
            side_task_id: str = "") -> dict[str, Any]:
@@ -315,7 +308,8 @@ def derive(*, owner_user_id: str, origin_session_id: str, parent_run_id: str,
 
     # Fixed, countable limits. A child Task cannot fan out in this first complete slice.
     role = _ROLE.get(kind, kind)
-    budget_beslutning = _budget_decision(role, budget_tokens, parent_remaining=parent_remaining)
+    parent_budget = agent_budget.budget_snapshot(parent_agent_id, parent_run_id)
+    budget_beslutning = _budget_decision(role, budget_tokens, parent_budget=parent_budget)
     budget_tokens = int(budget_beslutning["effective"])
     max_turns = 12 if writes else 8
     deadline = (datetime.now(UTC) + timedelta(minutes=45 if writes else 30)).isoformat()
@@ -499,6 +493,62 @@ def derive_team(*, owner_user_id: str, origin_session_id: str, parent_run_id: st
     return plans
 
 
+def _reserve_plan(
+    plan: dict[str, Any], *, parent_agent_id: str, parent_run_id: str,
+) -> dict[str, Any] | None:
+    """Turn a role-bounded request into an authoritative atomic allocation."""
+    decision = dict(plan.get("budget_decision") or {})
+    reserved = agent_budget.reserve(
+        parent_agent_id=parent_agent_id,
+        parent_run_id=parent_run_id,
+        reservation_id=str(plan["idempotency_key"]),
+        requested_tokens=int(decision.get("granted") or plan.get("budget_tokens") or 0),
+        decision=decision,
+    )
+    if not reserved.get("accepted"):
+        budget = dict(reserved.get("budget") or {})
+        state = str(budget.get("state") or agent_budget.BudgetState.UNKNOWN.value)
+        logger.info(
+            "agentbudget afvist FOER dispatch: reservation=%s state=%s reason=%s",
+            plan.get("idempotency_key"), state, reserved.get("reason"),
+        )
+        return {
+            "status": "error",
+            "code": "BUDGET_EXHAUSTED" if state == "exhausted" else "BUDGET_UNKNOWN",
+            "error": str(reserved.get("reason") or "agentbudget kunne ikke reserveres"),
+            "error_phase": "admission",
+            "budget": budget,
+        }
+
+    granted = int(reserved["granted_tokens"])
+    if granted < int(decision.get("granted") or granted):
+        decision["lowered_by"] = "parent_remaining"
+    decision.update({
+        "effective": granted,
+        "authoritative_granted": granted,
+        "reservation_id": str(reserved["reservation_id"]),
+        "reservation_reason": str(reserved.get("reason") or ""),
+        "reservation_replayed": bool(reserved.get("replayed")),
+        "parent_budget": dict(reserved.get("budget_before") or decision.get("parent_budget") or {}),
+    })
+    plan["budget_tokens"] = granted
+    plan["budget_decision"] = decision
+    plan["mandate"]["budget_tokens"] = granted
+    logger.info(
+        "agentbudget besluttet FOER dispatch: reservation=%s requested=%s granted=%s reason=%s",
+        decision["reservation_id"], decision.get("requested"), granted,
+        decision["reservation_reason"],
+    )
+    return None
+
+
+def _release_plans(plans: list[dict[str, Any]]) -> None:
+    for plan in plans:
+        reservation_id = str((plan.get("budget_decision") or {}).get("reservation_id") or "")
+        if reservation_id and not bool((plan.get("budget_decision") or {}).get("reservation_replayed")):
+            agent_budget.release(reservation_id)
+
+
 def execute_team(**fields: Any) -> dict[str, Any]:
     """Dispatch et helt team — eller intet.
 
@@ -513,14 +563,31 @@ def execute_team(**fields: Any) -> dict[str, Any]:
         plans = derive_team(**fields)
     except ValueError as exc:  # valideringen FOER dispatch er svaret, ikke en fejl at logge
         return service._err("INVALID_SCOPE", str(exc))
-    team_id = str(plans[0].get("team_id") or "") if plans else ""
-    spec = fields["team"]
-    out = agent_council.convene(
-        owner_user_id=fields["owner_user_id"], origin_session_id=fields["origin_session_id"],
-        parent_run_id=fields["parent_run_id"], parent_agent_id=fields["parent_agent_id"],
-        topic=fields["description"], facts=fields["prompt"], members=spec["members"],
-        budget_tokens=fields.get("budget_tokens", 0), idempotency_key=team_id,
-        derived_plans=plans)
+    reserved_plans: list[dict[str, Any]] = []
+    try:
+        for plan in plans:
+            refusal = _reserve_plan(
+                plan,
+                parent_agent_id=fields["parent_agent_id"],
+                parent_run_id=fields["parent_run_id"],
+            )
+            if refusal is not None:
+                _release_plans(reserved_plans)
+                return refusal
+            reserved_plans.append(plan)
+        team_id = str(plans[0].get("team_id") or "") if plans else ""
+        spec = fields["team"]
+        out = agent_council.convene(
+            owner_user_id=fields["owner_user_id"], origin_session_id=fields["origin_session_id"],
+            parent_run_id=fields["parent_run_id"], parent_agent_id=fields["parent_agent_id"],
+            topic=fields["description"], facts=fields["prompt"], members=spec["members"],
+            budget_tokens=fields.get("budget_tokens", 0), idempotency_key=team_id,
+            derived_plans=plans)
+    except BaseException:
+        _release_plans(reserved_plans)
+        raise
+    if out.get("status") != "accepted" or out.get("replayed"):
+        _release_plans(plans)
     return {**out, "team_id": team_id}
 
 
@@ -534,13 +601,30 @@ def execute(**fields: Any) -> dict[str, Any]:
         plan = derive(**fields)
     except ValueError as exc:  # facade validation is translated to the contract's stable error shape
         return service._err("INVALID_SCOPE", str(exc))
+    refusal = _reserve_plan(
+        plan,
+        parent_agent_id=fields["parent_agent_id"],
+        parent_run_id=fields["parent_run_id"],
+    )
+    if refusal is not None:
+        return refusal
     mandate = plan.pop("mandate")
     background = bool(plan.pop("run_in_background"))
-    result = service.dispatch_agent(
-        owner_user_id=fields["owner_user_id"], origin_session_id=fields["origin_session_id"],
-        parent_run_id=fields["parent_run_id"], parent_agent_id=fields["parent_agent_id"],
-        mandate=mandate, **plan,
-    )
+    try:
+        result = service.dispatch_agent(
+            owner_user_id=fields["owner_user_id"], origin_session_id=fields["origin_session_id"],
+            parent_run_id=fields["parent_run_id"], parent_agent_id=fields["parent_agent_id"],
+            mandate=mandate, **plan,
+        )
+    except BaseException:
+        _release_plans([plan])
+        raise
+    if result.get("status") != "accepted":
+        _release_plans([plan])
+    else:
+        reservation = str((plan.get("budget_decision") or {}).get("reservation_id") or "")
+        if reservation:
+            agent_budget.bind(reservation, str(result.get("assignment_id") or ""))
     # Koblingen sættes FØR den tidlige retur, så også baggrundskørsler binder
     # opgaven. Fejler den, er det en log-linje — ikke en grund til at afvise et
     # allerede accepteret assignment.

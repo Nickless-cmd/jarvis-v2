@@ -169,6 +169,8 @@ def test_task_facade_derives_and_persists_the_mandate(tl, tmp_path):
     from core.services.chat_sessions import create_chat_session
 
     tl.on()
+    from core.services.agent_budget import authorize_run_budget
+    authorize_run_budget("visible-task", unlimited=True, authorized_by="owner:bjorn")
     (tmp_path / ".git").mkdir()
     session = create_chat_session(title="Task contract", workspace_kind="container",
                                   workspace_root=str(tmp_path))
@@ -202,6 +204,8 @@ def test_task_koerer_til_terminalt_resultat_vaekker_og_leverer_til_parent(tl, tm
     from core.services.chat_sessions import create_chat_session
 
     tl.on()
+    from core.services.agent_budget import authorize_run_budget
+    authorize_run_budget("visible-e2e", unlimited=True, authorized_by="owner:bjorn")
     (tmp_path / ".git").mkdir()
     session = create_chat_session(title="Task e2e", workspace_kind="container",
                                   workspace_root=str(tmp_path))
@@ -245,6 +249,8 @@ def test_mandate_gate_is_mechanical_and_only_original_exceedance_reaches_bjorn(t
     from core.services.chat_sessions import create_chat_session
 
     tl.on()
+    from core.services.agent_budget import authorize_run_budget
+    authorize_run_budget("visible-gate", unlimited=True, authorized_by="owner:bjorn")
     (tmp_path / ".git").mkdir()
     inside = tmp_path / "inside.py"
     inside.write_text("x = 1\n")
@@ -331,6 +337,36 @@ def test_dispatch_tool_takes_the_owner_from_context_not_from_arguments(tl):
     assert (a["owner_user_id"], a["origin_session_id"], a["parent_run_id"]) == (
         "bjorn", "sess-1", "visible-p")
     assert tl.svc_.c.get_assignment(assignment_id=out["assignment_id"], owner_user_id="anden") is None
+
+
+def test_task_adapter_ownerautoriserer_kun_ukendt_rootbudget(tl, monkeypatch):
+    from core.services.agent_budget import BudgetState, budget_snapshot
+    from core.services import agent_task_facade as facade
+
+    monkeypatch.setattr(
+        facade, "execute",
+        lambda **fields: {"status": "captured", "parent_run_id": fields["parent_run_id"]},
+    )
+
+    out = tl.t_._exec_task(tl.args(description="d", prompt="p"))
+
+    assert out["status"] == "captured"
+    budget = budget_snapshot("jarvis", "visible-p")
+    assert budget.state is BudgetState.UNLIMITED
+    assert budget.unlimited_authorized is True
+
+
+def test_task_adapter_overskriver_ikke_endeligt_rootbudget(tl, monkeypatch):
+    from core.services.agent_budget import BudgetState, authorize_run_budget, budget_snapshot
+    from core.services import agent_task_facade as facade
+
+    authorize_run_budget("visible-p", allocated_tokens=5, authorized_by="runtime:test")
+    monkeypatch.setattr(facade, "execute", lambda **fields: {"status": "captured"})
+
+    assert tl.t_._exec_task(tl.args(description="d", prompt="p"))["status"] == "captured"
+    budget = budget_snapshot("jarvis", "visible-p")
+    assert budget.state is BudgetState.ALLOCATED
+    assert budget.allocated_tokens == 5
 
 
 def test_child_principal_requires_matching_fenced_assignment(tl):

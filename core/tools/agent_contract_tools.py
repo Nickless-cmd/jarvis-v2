@@ -78,7 +78,9 @@ AGENT_CONTRACT_TOOL_DEFINITIONS: list[dict[str, Any]] = [
          "run_in_background": {"type": "boolean",
                                "description": "True returns after acceptance; false waits up to 120 seconds."},
          "budget_tokens": {"type": "integer",
-                           "description": "Token budget; 0 or omitted = the role's MEASURED default "
+                           "description": "Requested token budget; runtime atomically grants it from "
+                                          "the parent's authoritative pool. 0 or omitted requests the "
+                                          "role's MEASURED default "
                                           "(researcher 60k, executor 32k, critic/planner/watcher 16k). "
                                           "A budget that runs out wastes the whole run: the agent is "
                                           "killed mid-work and its tokens are spent for nothing."},
@@ -313,6 +315,17 @@ def _exec_task(args: dict[str, Any]) -> dict[str, Any]:
     """Five model fields in; all authority-bearing fields come from runtime state."""
     owner, session, run = _principal(args)
     scoped = _scoped_parent(args)
+    if scoped is None:
+        # Den autentificerede owner-principal er runtime-autoriteten. Skriv kun
+        # ubegrænset ved UKENDT; en endelig/opbrugt tildeling overskrives aldrig.
+        from core.services.agent_budget import BudgetState, authorize_run_budget, budget_snapshot
+        if budget_snapshot("jarvis", run).state is BudgetState.UNKNOWN:
+            try:
+                authorize_run_budget(run, unlimited=True, authorized_by=f"owner:{owner}")
+            except PermissionError:
+                # En samtidig runtime-autorisation vandt racet. Dens endelige
+                # værdi er autoriteten; adapteren må ikke overskrive den.
+                pass
     from core.services.agent_task_facade import execute, execute_team
 
     fields = dict(

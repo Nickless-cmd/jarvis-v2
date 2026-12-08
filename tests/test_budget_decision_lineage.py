@@ -199,15 +199,36 @@ def test_loftet_klemmer_og_det_kan_ses_i_raekken(isolated_runtime):
 
 
 def test_parent_remaining_klemmer_under_rollens_loft():
-    """Foraelderens resterende budget er det sidste lag — og det kan ses."""
+    """En typet, autoritativ restpulje klemmer; nul betyder kun opbrugt."""
+    from core.services.agent_budget import BudgetSnapshot, BudgetState
     from core.services.agent_task_facade import _budget_decision
 
-    b = _budget_decision("researcher", 90_000, parent_remaining=40_000)
+    parent = BudgetSnapshot(
+        state=BudgetState.ALLOCATED, allocated_tokens=100_000,
+        consumed_tokens=40_000, reserved_tokens=20_000, remaining_tokens=40_000,
+        unlimited_authorized=False, source="agent_registry", reason="test",
+    )
+    b = _budget_decision("researcher", 90_000, parent_budget=parent)
     assert b["granted"] == 90_000
     assert b["effective"] == 40_000
     assert b["lowered_by"] == "parent_remaining"
+    assert b["parent_budget"]["state"] == "allocated"
 
-    # Uden et kendt foraelderbudget (0) er der intet at klemme med.
-    b2 = _budget_decision("researcher", 90_000, parent_remaining=0)
+    unlimited = BudgetSnapshot(
+        state=BudgetState.UNLIMITED, allocated_tokens=None, consumed_tokens=0,
+        reserved_tokens=0, remaining_tokens=None, unlimited_authorized=True,
+        source="execution_budget_runs", reason="owner-authoriseret",
+    )
+    b2 = _budget_decision("researcher", 90_000, parent_budget=unlimited)
     assert b2["effective"] == 90_000
     assert b2["lowered_by"] is None
+
+    exhausted = BudgetSnapshot(
+        state=BudgetState.EXHAUSTED, allocated_tokens=100_000,
+        consumed_tokens=100_000, reserved_tokens=0, remaining_tokens=0,
+        unlimited_authorized=False, source="agent_registry", reason="opbrugt",
+    )
+    b3 = _budget_decision("researcher", 90_000, parent_budget=exhausted)
+    assert b3["effective"] == 0
+    assert b3["lowered_by"] == "parent_exhausted"
+    assert b3["parent_budget"]["state"] != "unlimited"

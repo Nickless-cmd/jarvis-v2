@@ -526,6 +526,25 @@ def _ensure_run_row(
         (rid, prid, sbid, int(g.max_dispatched), int(adaptiv or 0),
          int(sloft), float(g.max_seconds or 0.0)),
     )
+    # En tokenautorisation kan have oprettet run-rækken før første runde. I så
+    # fald må INSERT OR IGNORE ikke fryse tom lineage eller nul-lofter. Opdater
+    # kun governancefelterne; tællerne og åbningstidspunktet bevares.
+    conn.execute(
+        "UPDATE execution_budget_runs SET "
+        "parent_run_id=CASE WHEN parent_run_id='' AND ?!='' THEN ? ELSE parent_run_id END, "
+        "shared_budget_id=CASE WHEN shared_budget_id='' AND ?!='' THEN ? ELSE shared_budget_id END, "
+        "haard_loft=CASE WHEN ? > 0 AND (haard_loft=0 OR ? < haard_loft) THEN ? ELSE haard_loft END, "
+        "adaptiv_loft=CASE WHEN ? > 0 AND (adaptiv_loft=0 OR ? < adaptiv_loft) THEN ? ELSE adaptiv_loft END, "
+        "shared_loft=CASE WHEN ? > 0 AND (shared_loft=0 OR ? < shared_loft) THEN ? ELSE shared_loft END, "
+        "max_seconds=CASE WHEN ? > 0 AND (max_seconds=0 OR ? < max_seconds) THEN ? ELSE max_seconds END "
+        "WHERE run_id=?",
+        (prid, prid, sbid, sbid,
+         int(g.max_dispatched), int(g.max_dispatched), int(g.max_dispatched),
+         int(adaptiv or 0), int(adaptiv or 0), int(adaptiv or 0),
+         int(sloft), int(sloft), int(sloft),
+         float(g.max_seconds or 0.0), float(g.max_seconds or 0.0), float(g.max_seconds or 0.0),
+         rid),
+    )
     if sbid:
         conn.execute(
             "INSERT OR IGNORE INTO execution_budget_runs "

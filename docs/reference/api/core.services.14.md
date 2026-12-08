@@ -658,6 +658,23 @@ _Bounded flade-repair for Chat Mode (side-41673c3b7e)._
 | function | `_stats_flade` | `(text)` | — | [src](../../../core/services/flade_repair.py#L60) |
 | function | `reparer_flade` | `(text, *, scope=…)` | Returnér ``text`` + højst én flade-blok, ellers ``text`` uændret. | [src](../../../core/services/flade_repair.py#L75) |
 
+## `core/services/flade_revision.py`
+_G5 lag 1: durable flade-revisioner._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| class | `RevisionFejl` | `` | Ugyldig revision — afvises før den når disken. | [src](../../../core/services/flade_revision.py#L58) |
+| class | `FladeRevision` | `` | Én nummereret tilstand af en flade, med sin oprindelse. | [src](../../../core/services/flade_revision.py#L63) |
+| method | `FladeRevision.til_json` | `(self)` | — | [src](../../../core/services/flade_revision.py#L76) |
+| method | `FladeRevision.fra_json` | `(cls, flade_id, typ, raa)` | — | [src](../../../core/services/flade_revision.py#L88) |
+| function | `flade_identitet` | `(typ, binds)` | Stabil identitet for en flade: type + sorterede bind-navne. | [src](../../../core/services/flade_revision.py#L103) |
+| function | `_valider_state` | `(state)` | — | [src](../../../core/services/flade_revision.py#L117) |
+| function | `_alle` | `(flade_id, *, owner, workspace)` | — | [src](../../../core/services/flade_revision.py#L145) |
+| function | `gem_revision` | `(typ, state, *, owner, workspace, mandate)` | Gem en ny revision af fladens state. Returnerer den gemte revision. | [src](../../../core/services/flade_revision.py#L165) |
+| function | `hent_seneste` | `(flade_id, *, owner, workspace)` | Nyeste revision for denne ejer/workspace, eller ``None``. | [src](../../../core/services/flade_revision.py#L228) |
+| function | `hent_revision` | `(flade_id, revision, *, owner, workspace)` | En bestemt revision — historikken kan læses tilbage, ikke kun seneste. | [src](../../../core/services/flade_revision.py#L236) |
+| function | `liste_revisioner` | `(flade_id, *, owner, workspace, limit=…)` | Revisioner nyeste først, højst ``limit``. | [src](../../../core/services/flade_revision.py#L246) |
+
 ## `core/services/flade_server_taeller.py`
 _Server-side tæller for degraderede ``jarvis-ui``-flader._
 
@@ -690,13 +707,4 @@ _Flade-frigivelsesgate — én autoritativ præsentationskontrakt på udgangen._
 | method | `FladeReleaseGate.flush` | `(self)` | Frigiv det sidste. En uafsluttet fence degraderes; en bar blok valideres. | [src](../../../core/services/flade_stream_gate.py#L349) |
 | method | `FladeReleaseGate._frigiv` | `(self, blok)` | Validér en komplet blok med den autoritative kontrakt. | [src](../../../core/services/flade_stream_gate.py#L366) |
 | method | `FladeReleaseGate._degrader` | `(self)` | — | [src](../../../core/services/flade_stream_gate.py#L380) |
-
-## `core/services/flow_state_detection.py`
-_Flow State Detection — when everything clicks._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `update_flow_detection` | `(*, recent_outcomes, correction_count=…, sustained_minutes=…)` | — | [src](../../../core/services/flow_state_detection.py#L11) |
-| function | `get_flow_state` | `()` | — | [src](../../../core/services/flow_state_detection.py#L33) |
-| function | `build_flow_state_surface` | `()` | — | [src](../../../core/services/flow_state_detection.py#L37) |
 

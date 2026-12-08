@@ -2,6 +2,15 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `core/services/flow_state_detection.py`
+_Flow State Detection — when everything clicks._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `update_flow_detection` | `(*, recent_outcomes, correction_count=…, sustained_minutes=…)` | — | [src](../../../core/services/flow_state_detection.py#L11) |
+| function | `get_flow_state` | `()` | — | [src](../../../core/services/flow_state_detection.py#L33) |
+| function | `build_flow_state_surface` | `()` | — | [src](../../../core/services/flow_state_detection.py#L37) |
+
 ## `core/services/followup_observer.py`
 _Followup-cluster — gør den agentiske followup-loop synlig i Den Intelligente Central._
 
@@ -525,17 +534,4 @@ _Governance bootstrap — idempotent setup of default windows, jobs handlers, au
 | function | `ensure_default_automations` | `()` | Seed a couple of baseline automations so the DSL surface has examples. | [src](../../../core/services/governance_bootstrap.py#L421) |
 | function | `ensure_warmup_job` | `()` | Enqueue a single low-priority warmup job on first boot so the | [src](../../../core/services/governance_bootstrap.py#L485) |
 | function | `bootstrap_all` | `()` | Run all idempotent bootstrap helpers. Safe at any startup. | [src](../../../core/services/governance_bootstrap.py#L510) |
-
-## `core/services/governance_policy.py`
-_Owner-controlled switches for the standing Nexus-intake / agent-integration policy._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `get` | `()` | — | [src](../../../core/services/governance_policy.py#L31) |
-| function | `_put` | `(update)` | — | [src](../../../core/services/governance_policy.py#L39) |
-| function | `intake_allowed` | `(principal_id)` | — | [src](../../../core/services/governance_policy.py#L47) |
-| function | `policy_integration_enabled` | `()` | — | [src](../../../core/services/governance_policy.py#L56) |
-| function | `emergency_stop` | `(reason)` | — | [src](../../../core/services/governance_policy.py#L60) |
-| function | `resume` | `(*, auto_intake=…, policy_integration=…)` | — | [src](../../../core/services/governance_policy.py#L68) |
-| function | `gate_report` | `()` | What the owner can read: which gates changed, which still hold. | [src](../../../core/services/governance_policy.py#L73) |
 

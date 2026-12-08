@@ -1,0 +1,255 @@
+"""G5 lag 1: durable flade-revisioner.
+
+DIL's ``control``, ``form`` og ``scene`` har lokal state — men den er FLYGTIG:
+den forsvinder ved re-render, og der findes ingen måde at gemme en redigeret
+flade eller hente den tilbage. Det er hullet mellem «lokal interaktion» og
+«redigerbare flader med revisioner».
+
+Denne fil lukker hullet med det mindste ærlige lag: en append-only liste af
+nummererede revisioner pr. flade-identitet, gemt gennem ``state_store`` og
+serialiseret med ``med_laas``, så ``jarvis-api`` og ``jarvis-runtime`` ikke
+overskriver hinandens skrivninger.
+
+Hvad den IKKE gør — og hvorfor det er bevidst
+----------------------------------------------
+* Den evaluerer ikke udtryk. Værdierne er allerede evalueret af DIL's
+  ``_eval_udtryk``/``vurderUdtryk``; her gemmes kun resultatet.
+* Den er ikke en ny sandhedskilde for fladens bytes. Kun state-laget.
+* Den validerer ikke mod fladens skema ud over bind-navne og skalartyper.
+  Skemaet kan ændre sig mellem versioner, og en gammel revision skal stadig
+  kunne læses tilbage — derfor er kontrollen strukturel, ikke semantisk.
+
+Historikken er append-only: en revision kan ikke ændres eller slettes. Det er
+den samme regel som ``execution_budget_transitions``, af samme grund: en
+redigeret flade skal kunne spores tilbage til hver tilstand den har haft.
+"""
+from __future__ import annotations
+
+import hashlib
+import re
+from dataclasses import dataclass
+from datetime import datetime, timezone
+from typing import Any, Mapping
+
+from core.runtime.state_store import (
+    er_ulaesbar,
+    load_json,
+    med_laas,
+    save_json_strict,
+)
+
+#: Filnavn uden endelse — ``state_store`` tilføjer ``.json`` og ``.lock``.
+_STATE_NAVN = "flade_revisioner"
+
+#: Samme navnerum som DIL's bind-stier (``udtryk.ts:gyldigBindSti``).
+_BIND = re.compile(r"^[a-zA-Z_][a-zA-Z0-9_]*$")
+
+#: ``state`` er reserveret i DIL — målt: «Invalid widget binding path "state"».
+#: En bind der hedder ``state`` ville kollidere med selve state-laget.
+_FORBUDTE = frozenset({"state"})
+
+_MAX_BINDS = 32
+_MAX_TEKST = 500
+_MAX_REVISIONER_PR_FLADE = 200
+
+Scalar = str | int | float | bool
+
+
+class RevisionFejl(ValueError):
+    """Ugyldig revision — afvises før den når disken."""
+
+
+@dataclass(frozen=True)
+class FladeRevision:
+    """Én nummereret tilstand af en flade, med sin oprindelse."""
+
+    flade_id: str
+    typ: str
+    revision: int
+    state: dict[str, Scalar]
+    owner: str
+    workspace: str
+    mandate: str
+    foraelder: int | None
+    created_at: str
+
+    def til_json(self) -> dict[str, Any]:
+        return {
+            "revision": self.revision,
+            "state": self.state,
+            "owner": self.owner,
+            "workspace": self.workspace,
+            "mandate": self.mandate,
+            "foraelder": self.foraelder,
+            "created_at": self.created_at,
+        }
+
+    @classmethod
+    def fra_json(cls, flade_id: str, typ: str, raa: Mapping[str, Any]) -> "FladeRevision":
+        foraelder = raa.get("foraelder")
+        return cls(
+            flade_id=flade_id,
+            typ=typ,
+            revision=int(raa["revision"]),
+            state=dict(raa.get("state") or {}),
+            owner=str(raa.get("owner") or ""),
+            workspace=str(raa.get("workspace") or ""),
+            mandate=str(raa.get("mandate") or ""),
+            foraelder=(int(foraelder) if foraelder is not None else None),
+            created_at=str(raa.get("created_at") or ""),
+        )
+
+
+def flade_identitet(typ: str, binds: list[str] | tuple[str, ...] | Mapping[str, Any]) -> str:
+    """Stabil identitet for en flade: type + sorterede bind-navne.
+
+    Bevidst IKKE en hash af indholdet: en redigeret værdi er samme flade, og
+    skal blive revision 2 — ikke en ny flade. Bevidst IKKE af owner/workspace:
+    to brugere kan se samme flade-struktur, og adskillelsen håndhæves ved
+    læsning, ikke ved identiteten.
+    """
+    navne = list(binds.keys()) if isinstance(binds, Mapping) else list(binds)
+    rene = sorted({str(b).strip() for b in navne if str(b).strip()})
+    raa = f"{str(typ).strip()}|{'|'.join(rene)}".encode("utf-8")
+    return "flade:" + hashlib.sha256(raa).hexdigest()[:24]
+
+
+def _valider_state(state: Mapping[str, Any]) -> dict[str, Scalar]:
+    if not isinstance(state, Mapping):
+        raise RevisionFejl("state skal være et objekt")
+    if len(state) > _MAX_BINDS:
+        raise RevisionFejl(f"state har {len(state)} nøgler (max {_MAX_BINDS})")
+    rent: dict[str, Scalar] = {}
+    for navn, vaerdi in state.items():
+        n = str(navn)
+        if not _BIND.match(n):
+            raise RevisionFejl(f"ugyldigt bind-navn: {n!r}")
+        if n in _FORBUDTE:
+            raise RevisionFejl(f"bind-navnet {n!r} er reserveret af DIL")
+        if isinstance(vaerdi, bool) or isinstance(vaerdi, (int, float)):
+            rent[n] = vaerdi
+        elif isinstance(vaerdi, str):
+            if len(vaerdi) > _MAX_TEKST:
+                raise RevisionFejl(f"tekstværdien for {n!r} er for lang")
+            rent[n] = vaerdi
+        else:
+            # Lister og objekter hører i `data`, ikke i state: en revision er
+            # et øjebliksbillede af de værdier brugeren kan flytte, ikke en
+            # kopi af hele fladen.
+            raise RevisionFejl(
+                f"værdien for {n!r} er {type(vaerdi).__name__}; kun skalarer"
+            )
+    return rent
+
+
+def _alle(flade_id: str, *, owner: str, workspace: str) -> list[FladeRevision]:
+    raa = load_json(_STATE_NAVN, {})
+    if not isinstance(raa, dict):
+        return []
+    post = raa.get(flade_id)
+    if not isinstance(post, dict):
+        return []
+    typ = str(post.get("typ") or "")
+    ud: list[FladeRevision] = []
+    for r in post.get("revisioner") or []:
+        if not isinstance(r, dict):
+            continue
+        if str(r.get("owner") or "") != str(owner):
+            continue
+        if str(r.get("workspace") or "") != str(workspace):
+            continue
+        ud.append(FladeRevision.fra_json(flade_id, typ, r))
+    return ud
+
+
+def gem_revision(
+    typ: str,
+    state: Mapping[str, Any],
+    *,
+    owner: str,
+    workspace: str,
+    mandate: str,
+) -> FladeRevision:
+    """Gem en ny revision af fladens state. Returnerer den gemte revision.
+
+    Atomisk: hele «læs, find næste nummer, skriv» ligger inde i ``med_laas``, så
+    to processer ikke kan give samme nummer til to forskellige tilstande.
+    """
+    rent = _valider_state(state)
+    flade_id = flade_identitet(typ, rent)
+    with med_laas(_STATE_NAVN):
+        # `load_json` svarer `default` i BÅDE tilfældet «filen findes
+        # ikke» og «filen er korrupt». For en læser er det rigtigt; for en
+        # skriver er det et tab af hele historikken. `er_ulaesbar` findes
+        # netop til at skelne dem, så vi spørger den FØRST.
+        if er_ulaesbar(_STATE_NAVN):
+            raise RevisionFejl(
+                f"state/{_STATE_NAVN}.json kan ikke læses — nægter at "
+                f"overskrive revisionshistorikken"
+            )
+        raa = load_json(_STATE_NAVN, {})
+        if not isinstance(raa, dict):
+            # Korrupt fil: vi nægter at overskrive den, fordi det ville slette
+            # alle eksisterende revisioner uden et spor.
+            raise RevisionFejl(
+                f"state/{_STATE_NAVN}.json er ikke et objekt — nægter at overskrive"
+            )
+        post = raa.get(flade_id)
+        if not isinstance(post, dict):
+            post = {"typ": str(typ), "revisioner": []}
+        revisioner = post.get("revisioner")
+        if not isinstance(revisioner, list):
+            revisioner = []
+        seneste = max(
+            (int(r.get("revision") or 0) for r in revisioner if isinstance(r, dict)),
+            default=0,
+        )
+        ny = FladeRevision(
+            flade_id=flade_id,
+            typ=str(typ),
+            revision=seneste + 1,
+            state=rent,
+            owner=str(owner),
+            workspace=str(workspace),
+            mandate=str(mandate),
+            foraelder=(seneste or None),
+            created_at=datetime.now(timezone.utc).isoformat(),
+        )
+        revisioner.append(ny.til_json())
+        # Loftet klipper de ÆLDSTE — historikken skal bevares længst muligt,
+        # men filen må ikke vokse uden grænse.
+        post["typ"] = str(typ)
+        post["revisioner"] = revisioner[-_MAX_REVISIONER_PR_FLADE:]
+        raa[flade_id] = post
+        save_json_strict(_STATE_NAVN, raa)
+    return ny
+
+
+def hent_seneste(
+    flade_id: str, *, owner: str, workspace: str
+) -> FladeRevision | None:
+    """Nyeste revision for denne ejer/workspace, eller ``None``."""
+    alle = _alle(flade_id, owner=owner, workspace=workspace)
+    return max(alle, key=lambda r: r.revision) if alle else None
+
+
+def hent_revision(
+    flade_id: str, revision: int, *, owner: str, workspace: str
+) -> FladeRevision | None:
+    """En bestemt revision — historikken kan læses tilbage, ikke kun seneste."""
+    for r in _alle(flade_id, owner=owner, workspace=workspace):
+        if r.revision == int(revision):
+            return r
+    return None
+
+
+def liste_revisioner(
+    flade_id: str, *, owner: str, workspace: str, limit: int = 50
+) -> list[FladeRevision]:
+    """Revisioner nyeste først, højst ``limit``."""
+    alle = sorted(
+        _alle(flade_id, owner=owner, workspace=workspace),
+        key=lambda r: r.revision,
+        reverse=True,
+    )
+    return alle[: max(1, int(limit))]

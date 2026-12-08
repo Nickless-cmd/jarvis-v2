@@ -111,6 +111,16 @@ def test_spawn_graensen_saetter_identiteten_i_scope(prod, monkeypatch):
         lambda aid, execution_mode="solo-task": {"status": "not_applicable"},
         raising=False,
     )
+    # Leasen er en REEl mekanisme, ikke en del af beviset. En anden koersel kan
+    # holde den samme agents assignment (LEASE_HELD), og det siger intet om
+    # identiteten. Vi erstatter derfor kun lease-scopet — identitets-scopet,
+    # som er det der bevises, er urørt.
+    import contextlib
+    monkeypatch.setattr(
+        "core.runtime.db_agent_lease.agent_lease_scope",
+        lambda *a, **k: contextlib.nullcontext(),
+        raising=False,
+    )
     ars.execute_agent_task(agent_id=agent_id)
 
     assert set_at_spawn, "spawn-graensen kaldte ikke impl"

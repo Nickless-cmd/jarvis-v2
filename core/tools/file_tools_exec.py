@@ -410,6 +410,19 @@ def _exec_read_tool_result(args: dict[str, Any]) -> dict[str, Any]:
             "tool_name": str(record.get("tool_name") or ""),
         }
 
+    # G2 (Bjoern 9/12-2026): blev referenceproduktionen FORSOEGT og fejlede, er
+    # den raa blob ikke en legitim direkte levering — den er en post der skulle
+    # have vaeret afgraenset. At falde tilbage til den ville goere den nye vejs
+    # afgraensning til kosmetik. Kun poster der ALDRIG var kandidater (lille
+    # resultat, ingen runtime-kontekst) leveres direkte.
+    if record.get("reference_failed"):
+        return {
+            "status": "error",
+            "error": "referencen kunne ikke oprettes; raa data leveres ikke",
+            "result_id": result_id,
+            "tool_name": str(record.get("tool_name") or ""),
+        }
+
     return {
         "status": "ok",
         "text": str(record.get("result") or "") or "[empty tool result]",

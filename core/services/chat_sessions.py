@@ -1220,16 +1220,23 @@ def append_chat_message(
             )
         except Exception:  # en reference er additiv; fejl maa ikke tabe resultatet
             _ref = None
+        # G2 (Bjoern 9/12-2026): en post hvor referenceproduktionen blev
+        # FORSOEGT men fejlede maa ikke se ud som en post der aldrig var
+        # kandidat. Uden markeringen tog `read_tool_result` den gamle gren og
+        # leverede hele blobben — praecis den alternative adgangsvej den nye
+        # vej skulle lukke. Markeringen goer at laeseren fejler LUKKET.
+        _ref_attempted = _ref is None and _ref_payload is not _stored
+        _extra = {}
+        if _ref is not None:
+            _extra = {"reference_id": _ref.id, "reference_revision": _ref.revision}
+        elif _ref_attempted:
+            _extra = {"reference_failed": True}
         result_id = save_tool_result(
             normalized_tool_name,
             tool_arguments or {},
             _stored,
             created_at=timestamp,
-            extra_fields=(
-                {"reference_id": _ref.id, "reference_revision": _ref.revision}
-                if _ref is not None
-                else None
-            ),
+            extra_fields=_extra or None,
         )
         normalized_content = build_tool_result_reference(
             result_id,

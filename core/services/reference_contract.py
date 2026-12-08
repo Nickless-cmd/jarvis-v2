@@ -134,7 +134,11 @@ def _enforce_quota(
 #: ukendte nøgler) holdes tilbage.
 _SAFE_METADATA = ("width", "height", "duration_ms", "page_count", "row_count")
 _SENSITIVE_KEY = re.compile(r"path|url|uri|token|ticket|secret|credential|signature", re.I)
-_KIND = re.compile(r"^[A-Za-z][A-Za-z0-9_-]{0,63}$")
+# G2 (Bjoern 9/12-2026): moensteret tillod ikke kolon, men selve id'et er
+# ``rr:tool_result:<32 hex>`` og `{ref:...}`-syntaksen tillader kolon. De to
+# moenstre var uenige, saa et id der blev ANNOUNCERET til modellen kunne ikke
+# slaaes op som kind. Kolon er nu tilladt i praecis den form id'et har.
+_KIND = re.compile(r"^[A-Za-z][A-Za-z0-9_:-]{0,63}$")
 _MEDIA_TYPE = re.compile(r"^[A-Za-z0-9.+-]{1,64}/[A-Za-z0-9.+-]{1,96}$")
 _DIL_REF = re.compile(
     r"^\{ref:(?P<id>rr:tool_result:[0-9a-f]{32})@(?P<rev>[0-9]{1,9})\.(?P<sti>[^{}]+)\}$"
@@ -246,6 +250,27 @@ def entrypoint_audience(audience: str) -> Iterator[None]:
         _entrypoint_audience.reset(token)
 
 
+def _agent_id_from_scope(actor: Mapping[str, Any]) -> str | None:
+    """Barnets agent-id: aktøren først, ellers `child_authority`s ContextVar.
+
+    Rækkefølgen er ikke kosmetik. Aktøren er den AUTHENTIFICEREDE principal og
+    staar stærkest naar den findes. Findes den ikke — hvilket er tilfaeldet i
+    drift — er ContextVar'en det eneste bevis paa at en agent faktisk kører,
+    og den saettes kun af spawn-graensen. Uden dette faldt et barn tilbage til
+    foraeldrens identitet, og en agent blev behandlet som ejeren.
+    """
+    direct = str(actor.get("agent_id") or actor.get("actor_id") or "").strip()
+    if direct:
+        return direct
+    try:
+        from core.services.child_authority import current_agent_identity
+
+        ident = current_agent_identity()
+    except Exception:  # noqa: BLE001 — en manglende identitet maa ikke kaste her; den giver None
+        return None
+    return str(getattr(ident, "agent_id", "") or "").strip() or None
+
+
 def _runtime_identity() -> dict[str, str | None]:
     """Den levende, autoritative identitet — læst ved HVERT kald.
 
@@ -267,11 +292,13 @@ def _runtime_identity() -> dict[str, str | None]:
         "user_id": actor_principal or str(_ws.current_user_id() or "").strip() or None,
         "workspace_id": str(_ws.current_workspace_name() or "").strip() or None,
         "session_id": str(_ws.current_session_id() or "").strip() or None,
-        # Der findes ingen agent-nøgle i produktionens aktør-dict. Feltet er
-        # derfor None i drift, og en kalder kan ikke bevise en agentidentitet.
-        "agent_id": str(
-            actor.get("agent_id") or actor.get("actor_id") or ""
-        ).strip() or None,
+        # Produktionens aktør-dict har ingen agent-nøgle (maalt 9/12-2026), saa
+        # et barns identitet naaede ALDRIG kontrakten: `child_authority` satte
+        # sin ContextVar, men her blev der laest fra aktøren. Barnet arvede
+        # dermed foraeldrens brugerkontekst og blev behandlet som ejeren.
+        # ContextVar'en er den autoritative kilde — den saettes kun af
+        # `execute_agent_task` ved spawn-graensen, ikke af en kalder.
+        "agent_id": _agent_id_from_scope(actor),
         "actor_state": str(actor.get("state") or "").strip().lower() or None,
     }
 
@@ -1137,8 +1164,14 @@ class ReferenceContract:
             # (uafhaengigt review 9/12-2026). Udsnittet er stadig afgraenset af
             # MODEL_INLINE_CHARS, saa et enkelt kald kan ikke traekke hele
             # datasaeettet ind i konteksten.
+            # ADSKILLELSE (Bjoern 9/12-2026): projektionen er KONTEKSTBESPARELSE,
+            # ikke autorisation. Et `path` peger derfor ind i PROJEKTIONEN, ikke
+            # i raadata — ellers kunne en projektion der skjuler felter omgaas
+            # ved at pege paa dem. Autorisationsbegraensningen (client_only,
+            # grants, selektion) haandhaeves ovenfor og kan ikke omgaas herfra.
             if path or offset or limit is not None:
-                view = _walk(payload, path) if path else payload
+                base = json.loads(row["projection"])
+                view = _walk(base, path) if path else base
                 view, everything = _page(view, offset, limit)
                 size = len(view) if isinstance(view, str) else len(_dumps(view))
                 if size > MODEL_INLINE_CHARS:

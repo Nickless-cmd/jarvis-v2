@@ -230,7 +230,36 @@ def may_delegate(
     if _MYNDIGHED_RANG[authority] > _MYNDIGHED_RANG[parent.authority]:
         return False
     if authority == INTERNAL:
-        return True
+        # INTERNAL er lagring som konsekvens af en ALLEREDE autoriseret
+        # execution — ikke en selvstaendig myndighed (Bjoern 9/12-2026).
+        # Derfor kraever den at executionen faktisk er autoriseret: enten et
+        # bevist mandat i scope, eller en ejer-godkendt handling. Uden det
+        # ville INTERNAL vaere en gratis indgang til lagring for enhver.
+        # Et ``mandate_id`` er en PAASSTAND indtil lageret bekraefter den —
+        # praecis som for DELEGATED. At stole paa at feltet er ikke-tomt ville
+        # goere en vilkaarlig streng til en gratis lagringsindgang.
+        mandate_id = str(parent.mandate_id or "").strip()
+        if mandate_id:
+            try:
+                from core.services import session_mandate as _sm
+
+                ok, _why = _sm.verify_valid(
+                    mandate_id, session_id=str(parent.session_id or "")
+                )
+                if ok:
+                    return True
+            except Exception:  # noqa: BLE001 — lageret kan ikke bekraefte mandatet;
+                # saa er der intet bevis, og vi falder videre til ejer-tjekket
+                # i stedet for at kaste. Et svar er altid nej-sikkert her.
+                pass
+        try:
+            from core.tools.owner_approval import er_ejer_godkendt
+
+            return bool(er_ejer_godkendt())
+        except Exception:  # noqa: BLE001 — kan ejer-tilstanden ikke laeses, er
+            # den ikke godkendt. At kaste ville goere et manglende svar til en
+            # aabning; at returnere False er den lukkede retning.
+            return False
     mandate_id = str(parent.mandate_id or "").strip()
     if not mandate_id:
         return False
@@ -247,12 +276,17 @@ def may_delegate(
         # laenge blot mandatet var gyldigt (uafhaengigt review 9/12-2026).
         if not _sm.covers_for(mandate_id):
             return False
-        if capability:
-            covered, _why = _sm.verify_coverage(
-                mandate_id, capability, session_id=session_id
-            )
-            return covered
-        return True
-    except Exception:
+        # Et gyldigt mandat giver ikke GENEREL myndighed (Bjoern 9/12-2026):
+        # delegering skal navngive den konkrete kapabilitet og bevises daekket.
+        # Uden kapabilitet er der intet at daekke, og svaret er nej.
+        if not str(capability or "").strip():
+            return False
+        covered, _why = _sm.verify_coverage(
+            mandate_id, capability, session_id=session_id
+        )
+        return covered
+    except Exception:  # noqa: BLE001 — enhver fejl i mandat-opslaget er et
+        # manglende bevis, og et manglende bevis er nej. Undtagelsen maa ikke
+        # boble op og goere kaldestedet ansvarligt for at huske at sige nej.
         return False
 

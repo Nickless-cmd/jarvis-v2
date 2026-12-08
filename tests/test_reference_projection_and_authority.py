@@ -78,9 +78,11 @@ def test_en_ai_kan_ikke_delegere_mere_end_den_har(isolated_runtime):
         mandate_id=rec["mandate_id"],
     )
     assert ca.may_delegate(delegeret, authority=ca.OWNER) is False
-    assert ca.may_delegate(delegeret, authority=ca.DELEGATED) is True
+    # Et gyldigt mandat giver ikke GENEREL myndighed (Bjoern 9/12-2026):
+    # delegering skal navngive kapabiliteten og bevises daekket.
+    assert ca.may_delegate(delegeret, authority=ca.DELEGATED) is False
     assert ca.may_delegate(delegeret, authority=ca.INTERNAL) is True
-    # Daekning skal håndhæves naar kapabiliteten er oplyst.
+    # Daekning håndhæves paa den konkrete kapabilitet.
     assert ca.may_delegate(
         delegeret, authority=ca.DELEGATED, capability="delegate"
     ) is True
@@ -99,7 +101,12 @@ def test_opdigtet_mandat_id_giver_nul_delegerbar_myndighed(isolated_runtime):
         agent_id="a1", authority=ca.DELEGATED, mandate_id="man-findes-ikke"
     )
     assert ca.may_delegate(falsk, authority=ca.DELEGATED) is False
-    assert ca.may_delegate(falsk, authority=ca.INTERNAL) is True
+    assert ca.may_delegate(
+        falsk, authority=ca.DELEGATED, capability="delegate"
+    ) is False
+    # INTERNAL er bundet til en ALLEREDE autoriseret execution (9/12-2026):
+    # et opdigtet mandat beviser ingen execution, saa svaret er nej.
+    assert ca.may_delegate(falsk, authority=ca.INTERNAL) is False
 
 
 def test_udloebet_mandat_giver_nul_delegerbar_myndighed(isolated_runtime):
@@ -117,9 +124,11 @@ def test_udloebet_mandat_giver_nul_delegerbar_myndighed(isolated_runtime):
     ident = ca.AgentIdentity(
         agent_id="a1", authority=ca.DELEGATED, mandate_id=rec["mandate_id"]
     )
-    assert ca.may_delegate(ident, authority=ca.DELEGATED) is True
-    sm.revoke(rec["mandate_id"], reason="test")
+    assert ca.may_delegate(ident, authority=ca.DELEGATED, capability="delegate") is True
+    # Et gyldigt mandat giver ikke GENEREL myndighed: uden kapabilitet er nej.
     assert ca.may_delegate(ident, authority=ca.DELEGATED) is False
+    sm.revoke(rec["mandate_id"], reason="test")
+    assert ca.may_delegate(ident, authority=ca.DELEGATED, capability="delegate") is False
 
 
 def test_delegated_uden_bevist_mandat_giver_nul_delegerbar_myndighed():
@@ -132,7 +141,9 @@ def test_delegated_uden_bevist_mandat_giver_nul_delegerbar_myndighed():
     uden = ca.AgentIdentity(agent_id="a1", authority=ca.DELEGATED)
     assert uden.mandate_id is None
     assert ca.may_delegate(uden, authority=ca.DELEGATED) is False
-    assert ca.may_delegate(uden, authority=ca.INTERNAL) is True
+    # Uden mandat OG uden ejer-godkendt handling er der ingen autoriseret
+    # execution at lagre som konsekvens af — INTERNAL er derfor nej.
+    assert ca.may_delegate(uden, authority=ca.INTERNAL) is False
 
 
 def test_agent_identitet_kraever_agent_id():

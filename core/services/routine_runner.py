@@ -365,15 +365,24 @@ def build_tool_executor(owner_user_id: str, *, run_id: str = "") -> Callable[[To
             # den findes ingen verificeret principal, og projektionen faldt
             # derfor altid tilbage til den gamle vej i drift — altsaa virkede
             # den kun i test. Et vaern der ikke bliver kaldt, beskytter intet.
-            try:
-                from core.services.reference_contract import model_view_for_result
+            from core.services.reference_contract import (
+                ReferenceViewRefused,
+                model_view_for_result,
+            )
 
+            try:
                 bounded = model_view_for_result(call.name, raw)
-                if bounded is not None:
-                    return bounded
-            except Exception:  # noqa: BLE001 — projektionen er additiv: fejler den,
-                # skal rutinen stadig faa resultatet gennem den gamle vej
-                pass
+            except ReferenceViewRefused as exc:
+                # Resultatet var stort nok til at vaere en reference, og
+                # referencen blev afvist. Den gamle vej maa derfor IKKE
+                # levere raadata — saa ville afvisningen vaere en alternativ
+                # adgangsvej til praecis det data referencen beskyttede.
+                return (
+                    f"[Tool {call.name}: resultatet kunne ikke leveres "
+                    f"autoriseret — {exc}]"
+                )
+            if bounded is not None:
+                return bounded
             return format_tool_result_for_model(call.name, raw)
 
     return _executér

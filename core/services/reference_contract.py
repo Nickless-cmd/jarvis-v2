@@ -1437,6 +1437,17 @@ def reference_from_tool_result(
     )
 
 
+class ReferenceViewRefused(Exception):
+    """En autoriseret reference blev afvist eller fejlede — den gamle vej maa IKKE aabnes.
+
+    Forskellen er hele pointen (Bjoern 9/12-2026): et LILLE resultat leveres
+    direkte, og det er legitimt. Men naar resultatet er stort NOK til at vaere
+    blevet en reference, og referencen derefter afvises, udloeber eller fejler,
+    maa den gamle vej ikke levere raadata — saa ville afvisningen vaere en
+    alternativ adgangsvej til praecis det data referencen beskyttede.
+    """
+
+
 def model_view_for_result(
     tool_name: str, result: Any, *, limit: int = MODEL_INLINE_CHARS
 ) -> str | None:
@@ -1447,10 +1458,17 @@ def model_view_for_result(
     tilbage i modelkonteksten selv naar den nye vej allerede har leveret en
     afgraenset projektion (Bjoern 8/12-2026).
 
-    Returnerer ``None`` naar resultatet er lille nok til direkte levering,
-    eller naar der ikke findes en verificeret runtime-kontekst — saa gaelder
-    den gamle vej uaendret. Naar den returnerer tekst, er raadata IKKE med:
-    den ligger i referencen og kan inspiceres gennem PTC.
+    Tre udfald, bevidst adskilt:
+
+    ``None``            resultatet er lille nok til direkte levering — den
+                        gamle vej gaelder uaendret. Det er den ENESTE grund
+                        til at returnere ``None``.
+    ``str``             referencen blev oprettet og laest; teksten er
+                        projektionen plus adressen til den fulde revision.
+    ``ReferenceViewRefused`` (kastet)
+                        resultatet var stort nok til at blive en reference,
+                        men referencen kunne ikke oprettes eller laeses.
+                        Kalderen skal fejle lukket — ikke falde tilbage.
     """
     try:
         raw_size = (
@@ -1462,24 +1480,37 @@ def model_view_for_result(
         return None
     if raw_size <= limit:
         return None
+
+    # Herfra er resultatet STORT: det skal gennem referencen, og enhver fejl
+    # er en afvisning — ikke en aabning tilbage til raadata.
     try:
         ref = reference_from_tool_result(
             tool_name=tool_name, result=result, kind="tool_result"
         )
-        if ref is None:
-            return None
+    except Exception as exc:  # noqa: BLE001 — afvist skrivning er en afvisning
+        raise ReferenceViewRefused(
+            f"referencen kunne ikke oprettes: {type(exc).__name__}: {exc}"
+        ) from exc
+    if ref is None:
+        raise ReferenceViewRefused(
+            "ingen verificeret runtime-kontekst — referencen blev ikke oprettet"
+        )
+    try:
         store = create_reference_contract(Path(_runtime_config.JARVIS_HOME))
         out = store.resolve(ref.id, caller=principal_from_runtime("model"))
-        if out.status != "ok" or out.payload is None:
-            return None
-        payload = out.payload
-        text = (
-            payload if isinstance(payload, str)
-            else json.dumps(payload, ensure_ascii=False, default=str)
+    except Exception as exc:  # noqa: BLE001 — en fejlet resolve er en afvisning
+        raise ReferenceViewRefused(
+            f"referencen kunne ikke laeses: {type(exc).__name__}: {exc}"
+        ) from exc
+    if out.status != "ok" or out.payload is None:
+        raise ReferenceViewRefused(
+            f"referencen blev afvist: status={out.status}"
         )
-    except Exception:  # noqa: BLE001 — referencen er additiv: fejler den, skal
-        # den gamle vej levere resultatet uaendret i stedet for at tabe det
-        return None
+    payload = out.payload
+    text = (
+        payload if isinstance(payload, str)
+        else json.dumps(payload, ensure_ascii=False, default=str)
+    )
     return (
         f"[{tool_name}] {text}\n"
         f"[ref:{ref.id}@{ref.revision} — {ref.kind}, {ref.media_type}, "

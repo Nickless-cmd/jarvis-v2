@@ -396,10 +396,15 @@ def save_media_artifact(
     try:
         from core.services.reference_contract import reference_from_tool_result
 
+        # OPAK reference (Bjoern 9/12-2026): den fysiske host-sti maa ikke
+        # eksponeres — hverken til modellen eller til en uautoriseret klient.
+        # Artifact-lageret er fortsat den autoritative kilde; referencen er
+        # kun en adresse til den, med eksakt revision. Hydreringen slaar
+        # artifactet op gennem ``attachment_id``/``generation_id``, ikke
+        # gennem en sti nogen kan gætte eller genbruge.
         _ref = reference_from_tool_result(
             tool_name="media_artifact",
             result={
-                "path": str(path),
                 "mime_type": resolved_mime,
                 "bytes": len(raw),
                 "sha256": sha256_hex,
@@ -407,11 +412,12 @@ def save_media_artifact(
                 "height": height,
                 "duration_seconds": duration_seconds,
                 "attachment_id": attachment_id,
+                "generation_id": gen_id,
             },
             kind="media",
             media_type=resolved_mime,
-            logical_id=str(path),
-            metadata={"path": str(path), "generation_id": gen_id},
+            logical_id=f"media:{gen_id}:{index}",
+            metadata={"generation_id": gen_id, "index": index},
         )
         if _ref is not None:
             reference_id = _ref.id

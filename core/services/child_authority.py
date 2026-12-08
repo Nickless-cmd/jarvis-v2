@@ -207,6 +207,35 @@ def identitet_for_agent(agent_id: str, activation: Mapping[str, Any] | None = No
     )
 
 
+def _execution_er_autoriseret() -> bool:
+    """Staar vi inde i en konkret, allerede autoriseret execution?
+
+    To beviser taeller, og kun dem:
+
+    1. `tool_execution_trace` har en aktiv execution-binding. Den saettes naar
+       et kald dispatches gennem gateway'en og nulstilles i `finally`, saa den
+       kan ikke opstaa uden for en handling der faktisk blev sat i gang.
+    2. Et menneske har godkendt præcis denne handling (`er_ejer_godkendt`).
+
+    Et mandat i lageret er derimod IKKE et bevis her: det siger at nogen
+    engang gav en bred tilladelse, ikke at den her handling er autoriseret.
+    Kan ingen af de to laeses, er svaret nej — den lukkede retning.
+    """
+    try:
+        from core.services import tool_execution_trace as _tx
+
+        if _tx._CURRENT_EXECUTION.get() is not None:
+            return True
+    except Exception:  # noqa: BLE001 — kan bindingen ikke laeses, er der intet bevis
+        pass
+    try:
+        from core.tools.owner_approval import er_ejer_godkendt
+
+        return bool(er_ejer_godkendt())
+    except Exception:  # noqa: BLE001 — ukendt ejer-tilstand er ikke en godkendelse
+        return False
+
+
 def may_delegate(
     parent: AgentIdentity | None, *, authority: str, capability: str = "",
 ) -> bool:
@@ -226,40 +255,23 @@ def may_delegate(
     if authority not in _MYNDIGHED_RANG:
         return False
     if parent is None:
-        return authority == INTERNAL
+        # Uden identitet er INTERNAL den eneste klasse der kan komme paa tale —
+        # men kun naar vi staar inde i en konkret, allerede autoriseret
+        # execution. Ellers ville en vilkaarlig kalder uden identitet kunne
+        # lagre resultater uden nogen autorisation overhovedet.
+        return authority == INTERNAL and _execution_er_autoriseret()
     if _MYNDIGHED_RANG[authority] > _MYNDIGHED_RANG[parent.authority]:
         return False
     if authority == INTERNAL:
         # INTERNAL er lagring som konsekvens af en ALLEREDE autoriseret
         # execution — ikke en selvstaendig myndighed (Bjoern 9/12-2026).
-        # Derfor kraever den at executionen faktisk er autoriseret: enten et
-        # bevist mandat i scope, eller en ejer-godkendt handling. Uden det
-        # ville INTERNAL vaere en gratis indgang til lagring for enhver.
-        # Et ``mandate_id`` er en PAASSTAND indtil lageret bekraefter den —
-        # praecis som for DELEGATED. At stole paa at feltet er ikke-tomt ville
-        # goere en vilkaarlig streng til en gratis lagringsindgang.
-        mandate_id = str(parent.mandate_id or "").strip()
-        if mandate_id:
-            try:
-                from core.services import session_mandate as _sm
-
-                ok, _why = _sm.verify_valid(
-                    mandate_id, session_id=str(parent.session_id or "")
-                )
-                if ok:
-                    return True
-            except Exception:  # noqa: BLE001 — lageret kan ikke bekraefte mandatet;
-                # saa er der intet bevis, og vi falder videre til ejer-tjekket
-                # i stedet for at kaste. Et svar er altid nej-sikkert her.
-                pass
-        try:
-            from core.tools.owner_approval import er_ejer_godkendt
-
-            return bool(er_ejer_godkendt())
-        except Exception:  # noqa: BLE001 — kan ejer-tilstanden ikke laeses, er
-            # den ikke godkendt. At kaste ville goere et manglende svar til en
-            # aabning; at returnere False er den lukkede retning.
-            return False
+        # Bindingen er det KONKRETE bevis: `tool_execution_trace` saetter sin
+        # ContextVar naar et kald dispatches gennem gateway'en, saa den kan
+        # ikke opstaa uden for en execution. «Der findes et mandat et sted» er
+        # derimod ikke en binding til noget bestemt — det var den svaghed der
+        # gjorde et hvilket som helst gyldigt mandat til en gratis
+        # lagringsindgang, uanset hvilken handling der faktisk blev udfoert.
+        return _execution_er_autoriseret()
     mandate_id = str(parent.mandate_id or "").strip()
     if not mandate_id:
         return False

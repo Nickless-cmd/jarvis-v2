@@ -124,7 +124,8 @@ _Et barn maa ikke laane foraeldrens autoritet — Fase 5._
 | function | `current_agent_identity` | `()` | Barnets identitet i dette scope — ``None`` uden for en agent-koersel. | [src](../../../core/services/child_authority.py#L151) |
 | function | `agent_identity_scope` | `(identity)` | Saet barnets identitet for blokken og nulstil den i ``finally``. | [src](../../../core/services/child_authority.py#L157) |
 | function | `identitet_for_agent` | `(agent_id, activation=…)` | Byg barnets identitet fra REGISTERET og aktiveringen. | [src](../../../core/services/child_authority.py#L170) |
-| function | `may_delegate` | `(parent, *, authority, capability=…)` | En AI maa ikke delegere mere myndighed, end den selv har. | [src](../../../core/services/child_authority.py#L210) |
+| function | `_execution_er_autoriseret` | `()` | Staar vi inde i en konkret, allerede autoriseret execution? | [src](../../../core/services/child_authority.py#L210) |
+| function | `may_delegate` | `(parent, *, authority, capability=…)` | En AI maa ikke delegere mere myndighed, end den selv har. | [src](../../../core/services/child_authority.py#L239) |
 
 ## `core/services/child_failure_signal.py`
 _Et barn der doer, skal kunne SES — Fase 5._

@@ -56,7 +56,21 @@ def test_tre_klasser_eksisterer_og_er_forskellige():
 def test_manglende_identitet_giver_ikke_ejerprivilegier():
     assert ca.may_delegate(None, authority=ca.OWNER) is False
     assert ca.may_delegate(None, authority=ca.DELEGATED) is False
-    assert ca.may_delegate(None, authority=ca.INTERNAL) is True
+    # INTERNAL er ikke gratis uden identitet (Bjoern 9/12-2026): den kraever en
+    # KONKRET autoriseret execution. Uden en saadan binding er svaret nej.
+    assert ca.may_delegate(None, authority=ca.INTERNAL) is False
+
+
+def test_intern_lagring_kraever_konkret_execution():
+    """INTERNAL maa ikke opstaa uden for en autoriseret handling."""
+    from core.services import tool_execution_trace as tx
+
+    with tx.bind_execution("tu-1", None, run_id="run-1"):
+        assert ca.may_delegate(None, authority=ca.INTERNAL) is True
+        delegeret = ca.AgentIdentity(agent_id="a1", authority=ca.DELEGATED)
+        assert ca.may_delegate(delegeret, authority=ca.INTERNAL) is True
+    # Uden bindingen — og uden ejer-godkendelse — er den lukket igen.
+    assert ca.may_delegate(None, authority=ca.INTERNAL) is False
 
 
 def test_en_ai_kan_ikke_delegere_mere_end_den_har(isolated_runtime):
@@ -81,7 +95,9 @@ def test_en_ai_kan_ikke_delegere_mere_end_den_har(isolated_runtime):
     # Et gyldigt mandat giver ikke GENEREL myndighed (Bjoern 9/12-2026):
     # delegering skal navngive kapabiliteten og bevises daekket.
     assert ca.may_delegate(delegeret, authority=ca.DELEGATED) is False
-    assert ca.may_delegate(delegeret, authority=ca.INTERNAL) is True
+    # INTERNAL kraever den KONKRETE execution — et mandat i lageret er ikke
+    # en binding til noget bestemt (Bjoern 9/12-2026).
+    assert ca.may_delegate(delegeret, authority=ca.INTERNAL) is False
     # Daekning håndhæves paa den konkrete kapabilitet.
     assert ca.may_delegate(
         delegeret, authority=ca.DELEGATED, capability="delegate"

@@ -63,6 +63,9 @@ _BRIDGE_HELPERS = """\
 const __pending = new Map();
 let __seq = 0;
 let __rx = { data: Buffer.alloc(0), pos: 0 };
+//: Loft over én uafsluttet ramme fra vaerten — samme stoerrelsesorden som
+//: vaertens eget svar-loft. Uden det voksede en frame uden newline ubegraenset.
+const __MAX_RX_BYTES = 8 * 1024 * 1024;
 
 const __failAll = (message) => {
   for (const slot of __pending.values()) slot.reject(new Error(message));
@@ -106,6 +109,12 @@ const __pump = () => {
     if (n <= 0) { __failAll("vaerktoejsbroen blev lukket"); return; }
     __rx.data = Buffer.concat([__rx.data.subarray(__rx.pos), chunk.subarray(0, n)]);
     __rx.pos = 0;
+    // En frame der aldrig faar sin newline voksede foer ubegraenset. Loftet er
+    // den samme stoerrelse som værten selv accepterer i ét svar.
+    if (__rx.data.length > __MAX_RX_BYTES) {
+      __failAll("vaerktoejsbroen sendte mere end " + __MAX_RX_BYTES + " bytes uden en afsluttet ramme");
+      return;
+    }
     __drain();
   }
 };
@@ -118,10 +127,27 @@ __poll.unref();
 const __call = (tool, args) => {
   const id = ++__seq;
   return new Promise((resolve, reject) => {
+    // Argumenterne serialiseres FOER pladsen laegges i __pending: en cirkulaer
+    // eller ikke-serialiserbar vaerdi kastede ellers efter pladsen fandtes, og
+    // programmets promise ventede til timeout paa et svar der aldrig kom.
+    let payload;
+    try {
+      payload = '{"call":' + id + ',"tool":' + JSON.stringify(tool)
+        + ',"arguments":' + (JSON.stringify(args ?? {}) ?? "{}") + "}";
+    } catch (e) {
+      reject(new Error("argumenterne til '" + tool + "' kunne ikke serialiseres: "
+                       + (e && e.message ? e.message : "ukendt")));
+      return;
+    }
     __pending.set(id, { resolve, reject });
     __poll.ref();
-    send('{"call":' + id + ',"tool":' + JSON.stringify(tool)
-         + ',"arguments":' + (JSON.stringify(args ?? {}) ?? "{}") + "}");
+    try { send(payload); }
+    catch (e) {
+      __pending.delete(id);
+      if (__pending.size === 0) __poll.unref();
+      reject(new Error("kaldet til '" + tool + "' kunne ikke sendes: "
+                       + (e && e.message ? e.message : "ukendt")));
+    }
   });
 };
 const __tools = Object.create(null);

@@ -946,3 +946,22 @@ def test_task_status_viser_resultat_og_ikke_lagersti(opgave_lager, mandat) -> No
     assert "side_tasks.json" not in raa, f"lagersti laekket: {raa}"
     assert "original" not in st["task"]["mandat"]
 
+
+
+def test_muse_has_peer_parity_and_bidirectional_addressing(monkeypatch):
+    monkeypatch.setattr(nx, "_revocations", lambda: frozenset())
+    muse = nx.resolve_external("external:muse")
+    assert muse and muse["display_name"] == "Muse"
+    for peer in ("external:chatgpt", "external:claude"):
+        other = nx.resolve_external(peer)
+        for field in ("capabilities", "max_side_effect", "runtime_authority", "delegation", "agent_pool"):
+            assert muse[field] == other[field]
+        assert nx.may_address(muse, peer)[0]
+        assert nx.may_address(other, "external:muse")[0]
+    assert nx.may_address(nx.resolve_principal("jarvis"), "external:muse")[0]
+    assert not nx.may_address(muse, "external:unknown")[0]
+    assert muse["runtime_authority"] == "none"
+    assert muse["max_side_effect"] == "none"
+    monkeypatch.setattr(nx, "_revocations", lambda: frozenset({"external:muse"}))
+    assert nx.resolve_external("external:muse") is None
+    assert nx.resolve_external("external:chatgpt") is not None

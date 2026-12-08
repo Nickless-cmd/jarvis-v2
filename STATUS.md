@@ -1,3 +1,7 @@
+## 2026-12-08 — Muse Nexus peer
+
+Owner requested Muse with the same external mandate and workspace facilities as GPT/Claude. Added external:muse using their shared capability tuple and reciprocal peer addressing. Runtime authority remains none. Token and live workspace provisioning are separate deployment steps; credentials are never committed.
+
 ## 2026-12-08 — Delegated-authority audit: alternate intake gap
 
 Read-only audit extended with an isolated real creator/flag/dispatch-gate experiment: Nexus message acceptance omits structured intake, leaving inspect-mode tasks on the legacy authorization path. Negative control with mandate_required rejects admission. No production task, model or effect created. Owner-session gate still applies; this is not a certified external exploit. Both separate authority specs now include the finding and migration acceptance; no grant-chain implementation was added.

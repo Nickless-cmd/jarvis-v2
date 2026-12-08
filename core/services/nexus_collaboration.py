@@ -270,7 +270,7 @@ EXTERNAL_PRINCIPALS: dict[str, dict[str, Any]] = {
         ),
         # Individual communication mandate: the exact principals this principal may address.
         # Wildcards are forbidden and rejected fail-closed in `resolve_external`.
-        "allowed_recipients": ("jarvis", "external:claude"),
+        "allowed_recipients": ("jarvis", "external:claude", "external:muse"),
         "max_side_effect": "none",
         "runtime_authority": "none",
         "delegation": "none",
@@ -290,7 +290,16 @@ EXTERNAL_PRINCIPALS: dict[str, dict[str, Any]] = {
 EXTERNAL_PRINCIPALS["external:claude"] = {
     **EXTERNAL_PRINCIPALS["external:chatgpt"],
     "display_name": "Claude",
-    "allowed_recipients": ("jarvis", "external:chatgpt"),
+    "allowed_recipients": ("jarvis", "external:chatgpt", "external:muse"),
+}
+
+
+# Owner-authorized 2026-12-08: Muse shares the existing external peer mandate.
+# Identity, token and private workspace remain separate; no runtime authority.
+EXTERNAL_PRINCIPALS["external:muse"] = {
+    **EXTERNAL_PRINCIPALS["external:chatgpt"],
+    "display_name": "Muse",
+    "allowed_recipients": ("jarvis", "external:chatgpt", "external:claude"),
 }
 
 
@@ -346,7 +355,7 @@ INTERNAL_PRINCIPALS: dict[str, dict[str, Any]] = {
             "tasks.read", "collaboration.read", "outbox.read", "results.read",
             "message.propose", "review.propose", "events.subscribe",
         ),
-        "allowed_recipients": ("jarvis", "external:chatgpt", "external:claude"),
+        "allowed_recipients": ("jarvis", "external:chatgpt", "external:claude", "external:muse"),
         "max_side_effect": "destructive",
         # Nexus authority is NOT runtime authority: a mandate here lets him use
         # the platform's surfaces, not start a visible run with auto-approved

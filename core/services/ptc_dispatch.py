@@ -387,10 +387,15 @@ def build_dispatch(
                 tool_scope=ctx.tool_scope,
             )
             try:
+                # Samme noegle som tjenesten selv ser — ikke en vi digter.
+                _idem = ""
+                if isinstance(args, dict):
+                    _idem = str(args.get("idempotency_key") or "").strip()
                 reserveret = _eb.reserver(
                     ctx.run_id, ctx.round_key, call_id,
                     operation_key=op_key, effect_class=eff, operation_scope=op_scope,
                     tool_name=str(name or ""),
+                    idempotency_key=_idem,
                 )
             except Exception:
                 logger.warning("PTC-dispatch: reservation fejlede — kaldet kører IKKE (fail-closed)",

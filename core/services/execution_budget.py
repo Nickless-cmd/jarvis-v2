@@ -774,9 +774,13 @@ def reserver(run_id: str, round_key: str, call_id: str, *,
                     # En identisk noegle er IKKE i sig selv et bevis: uden en
                     # tjeneste der selv haandhaever den ville et retry udfoere
                     # mutationen igen med noeglen som undskyldning.
+                    # En række UDEN dokumenteret værktøjsidentitet kan ikke
+                    # løfte bevisbyrden: et nyt navn må ikke give en gammel
+                    # række tillid (GPT, 8/12-2026). Begge sider skal navngive
+                    # det SAMME værktøj, og det skal håndhæve nøglen selv.
                     if (tidligere_idem and idem == tidligere_idem
-                            and haandhaever_idempotens(tool_name)
-                            and (not tidligere_navn or tidligere_navn == tool_name)):
+                            and tidligere_navn and tidligere_navn == tool_name
+                            and haandhaever_idempotens(tool_name)):
                         continue
                 conn.execute("ROLLBACK")
                 logger.warning(

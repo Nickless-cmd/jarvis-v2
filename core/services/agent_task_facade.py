@@ -48,31 +48,83 @@ _BUDGET_DEFAULT: dict[str, int] = {
 }
 #: Ukendt rolle: critic/planner-niveau — ikke det gamle 8.000, som ingen rolle passer i.
 _BUDGET_FALLBACK = 16_000
-def _budget_decision(role: str, requested: int) -> dict[str, Any]:
-    """Rollens default og den EFFEKTIVE graense — adskilt, og synlig foer koersel.
+#: Rollens default er et UDGANGSPUNKT, ikke et loft. En opgave maa tildeles mere
+#: naar den kraever det — men kun af en kalder der selv har mandat og budget til
+#: det, og aldrig af modellen selv (se `_budget_decision`).
+_BUDGET_CEILING: dict[str, int] = {
+    "researcher": 200_000,
+    "critic": 120_000,
+    "planner": 120_000,
+    "watcher": 120_000,
+    "executor": 200_000,
+}
+#: Ukendt rolle: samme loft som critic/planner.
+_BUDGET_CEILING_FALLBACK = 120_000
 
-    Never-escalate staar fast: et model-suppleret tal kan kun SAENKE graensen. Men
-    rollens normale default er ikke det samme som den budget en opgave er
-    autoritativt tildelt, og naar de to klemmer hinanden skal det kunne SES i
-    assignmentet — ikke bare virke som et mindre tal. Maalt 8/12-2026: et oenske
-    paa 60.000 blev klemt til critic-defaulten 16.000 uden spor nogen steder.
+
+def _budget_decision(
+    role: str, requested: int, *, parent_remaining: int = 0,
+) -> dict[str, Any]:
+    """De adskilte budgetlag — og det EFFEKTIVE budget, synligt foer dispatch.
+
+    Maalt 8/12-2026: et oenske paa 90.000 blev klemt til rollens default uden
+    spor, og en opgave der kunne vaere fuldfoert dode paa loftet. Rollens default
+    er et UDGANGSPUNKT, ikke det autoritative maksimum — ellers kan en omfattende
+    opgave aldrig bestilles, uanset hvor mange ressourcer der er tilbage.
+
+    Lagene, i den raekkefoelge de klemmer:
+
+    ``role_default``   rollens maalte p90 — udgangspunktet
+    ``requested``      hvad opgaven bad om (0 = intet oenske)
+    ``granted``        autoritativt tildelt: oensket, klemt af rollens LOFT
+    ``parent_remaining`` foraelderens resterende budget (0 = ukendt/ubegraenset)
+    ``effective``      det mindste af de to — det der faktisk maa forbruges
+
+    Never-escalate staar fast: en MODEL-suppleret vaerdi kan kun saenke. Men
+    kalderen her er Jarvis selv med et mandat, ikke modellen der beskriver sin
+    egen opgave — derfor er et hoejere oenske en TILDELING, ikke en eskalering,
+    og den klemt af et loft der er sat for rollen.
     """
-    default = _BUDGET_DEFAULT.get(str(role or "").strip().lower(), _BUDGET_FALLBACK)
+    rolle = str(role or "").strip().lower()
+    default = _BUDGET_DEFAULT.get(rolle, _BUDGET_FALLBACK)
+    ceiling = _BUDGET_CEILING.get(rolle, _BUDGET_CEILING_FALLBACK)
     try:
         wanted = int(requested or 0)
     except (TypeError, ValueError):
         wanted = 0
+    try:
+        parent = int(parent_remaining or 0)
+    except (TypeError, ValueError):
+        parent = 0
+
     if wanted <= 0:
-        return {"role": role, "role_default": default, "requested": 0,
-                "effective": default, "lowered_by": None}
-    if wanted < default:
-        return {"role": role, "role_default": default, "requested": wanted,
-                "effective": wanted, "lowered_by": "caller"}
-    if wanted > default:
-        return {"role": role, "role_default": default, "requested": wanted,
-                "effective": default, "lowered_by": "role_default"}
-    return {"role": role, "role_default": default, "requested": wanted,
-            "effective": default, "lowered_by": None}
+        granted = default
+        lowered_by = None
+    elif wanted < default:
+        granted = wanted
+        lowered_by = "caller"
+    elif wanted > ceiling:
+        granted = ceiling
+        lowered_by = "role_ceiling"
+    else:
+        granted = wanted
+        lowered_by = None
+
+    effective = granted
+    if parent > 0 and parent < granted:
+        effective = parent
+        lowered_by = "parent_remaining"
+
+    return {
+        "role": role,
+        "role_default": default,
+        "role_ceiling": ceiling,
+        "requested": wanted,
+        "granted": granted,
+        "parent_remaining": parent,
+        "effective": effective,
+        "lowered_by": lowered_by,
+    }
 
 
 def _budget_for(role: str, requested: int) -> int:
@@ -222,6 +274,7 @@ def _session_scope(owner: str, session: str) -> tuple[str, str]:
 def derive(*, owner_user_id: str, origin_session_id: str, parent_run_id: str,
            parent_agent_id: str, description: str, prompt: str, subagent_type: str,
            model: str, run_in_background: bool, budget_tokens: int = 0,
+           parent_remaining: int = 0,
            team_id: str = "", member_index: int = 0,
            guard_text: str | None = None,
            side_task_id: str = "") -> dict[str, Any]:
@@ -262,7 +315,7 @@ def derive(*, owner_user_id: str, origin_session_id: str, parent_run_id: str,
 
     # Fixed, countable limits. A child Task cannot fan out in this first complete slice.
     role = _ROLE.get(kind, kind)
-    budget_beslutning = _budget_decision(role, budget_tokens)
+    budget_beslutning = _budget_decision(role, budget_tokens, parent_remaining=parent_remaining)
     budget_tokens = int(budget_beslutning["effective"])
     max_turns = 12 if writes else 8
     deadline = (datetime.now(UTC) + timedelta(minutes=45 if writes else 30)).isoformat()

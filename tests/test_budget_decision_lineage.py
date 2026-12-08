@@ -43,10 +43,15 @@ def test_budget_decision_naar_assignmentets_budget():
     oprindelig = dbc.accept_assignment
     dbc.accept_assignment = _fake_accept
     try:
-        # 90.000 > researcher-default (60.000) → klemt af rollens default.
+        # 90.000 > researcher-default (60.000) men under rollens LOFT (200.000):
+        # et hoejere oenske er en TILDELING, ikke en eskalering. Defaulten er et
+        # udgangspunkt — ellers kan en omfattende opgave aldrig bestilles.
         beslutning = _budget_decision("researcher", 90_000)
-        assert beslutning["lowered_by"] == "role_default"
-        assert beslutning["effective"] == 60_000
+        assert beslutning["lowered_by"] is None
+        assert beslutning["effective"] == 90_000
+        assert beslutning["granted"] == 90_000
+        assert beslutning["role_default"] == 60_000
+        assert beslutning["role_ceiling"] == 200_000
         assert beslutning["requested"] == 90_000
 
         bridge.bind_new_agent(
@@ -64,15 +69,16 @@ def test_budget_decision_naar_assignmentets_budget():
 
     assert fanget, "accept_assignment blev aldrig kaldt — bindingen faldt igennem"
     budget = fanget.get("budget") or {}
-    assert budget.get("tokens") == 60_000, (
+    assert budget.get("tokens") == 90_000, (
         "den EFFEKTIVE graense skal staa i budgettet, ikke det oenskede tal"
     )
     assert "decision" in budget, (
         "beslutningen mangler i budgettet — saa er en nedjustering usynlig i "
         "observability og lineage"
     )
-    assert budget["decision"]["lowered_by"] == "role_default"
+    assert budget["decision"]["lowered_by"] is None
     assert budget["decision"]["requested"] == 90_000
+    assert budget["decision"]["role_ceiling"] == 200_000
     # Den skal kunne serialiseres: budget_json er en TEXT-kolonne.
     json.dumps(budget)
 
@@ -94,3 +100,114 @@ def test_budget_decision_lader_et_mindre_onske_saenke_graensen():
     d = _budget_decision("researcher", 5_000)
     assert d["lowered_by"] == "caller"
     assert d["effective"] == 5_000
+
+
+def test_budget_json_raekken_er_persisteret_i_en_isoleret_database(isolated_runtime):
+    """Den FAKTISKE række — ikke hvad der blev sendt til funktionen.
+
+    GPT's afgrænsning (8/12-2026): testen ovenfor monkeypatcher
+    ``accept_assignment`` og beviser dermed overleveringen, men ERSTATTER selve
+    databasefunktionen. En grøn test på den søm kan ikke se om INSERT'en skriver
+    beslutningen. Her køres den rigtige funktion mod en isoleret sqlite, og
+    rækken læses tilbage med SQL.
+    """
+    import json as _json
+
+    from core.runtime import db_agent_contract as dbc
+    from core.runtime.db_agent_runtime import create_agent_registry_entry
+    from core.services.agent_task_facade import _budget_decision
+
+    create_agent_registry_entry(agent_id="agent-budget-db", role="researcher", goal="g")
+    _c = dbc._conn()
+    _c.execute("UPDATE agent_registry SET owner_user_id='bjorn' WHERE agent_id='agent-budget-db'")
+    _c.commit()
+    _c.close()
+
+    beslutning = _budget_decision("researcher", 90_000)
+    assert beslutning["effective"] == 90_000
+
+    acc = dbc.accept_assignment(
+        agent_id="agent-budget-db",
+        owner_user_id="bjorn",
+        origin_session_id="sess-budget-db",
+        goal="bevis at raekken baerer beslutningen",
+        parent_agent_id="jarvis",
+        parent_run_id="run-parent",
+        budget={"tokens": beslutning["effective"], "decision": beslutning},
+    )
+    assert acc.get("assignment_id"), acc
+
+    conn = dbc._conn()
+    try:
+        row = conn.execute(
+            "SELECT budget_json FROM agent_assignments WHERE assignment_id = ?",
+            (acc["assignment_id"],),
+        ).fetchone()
+    finally:
+        conn.close()
+
+    assert row is not None, "assignmentet blev ikke skrevet"
+    budget = _json.loads(row[0])
+    assert budget["tokens"] == 90_000, "det effektive budget stod ikke i raekken"
+    assert budget["decision"]["requested"] == 90_000
+    assert budget["decision"]["role_default"] == 60_000
+    assert budget["decision"]["role_ceiling"] == 200_000
+    assert budget["decision"]["lowered_by"] is None
+
+
+def test_loftet_klemmer_og_det_kan_ses_i_raekken(isolated_runtime):
+    """Et oenske OVER loftet klemt til loftet — og begrundelsen staar i rækken."""
+    import json as _json
+
+    from core.runtime import db_agent_contract as dbc
+    from core.runtime.db_agent_runtime import create_agent_registry_entry
+    from core.services.agent_task_facade import _budget_decision
+
+    create_agent_registry_entry(agent_id="agent-budget-loft", role="critic", goal="g")
+    _c = dbc._conn()
+    _c.execute("UPDATE agent_registry SET owner_user_id='bjorn' WHERE agent_id='agent-budget-loft'")
+    _c.commit()
+    _c.close()
+
+    beslutning = _budget_decision("critic", 999_999)
+    assert beslutning["lowered_by"] == "role_ceiling"
+    assert beslutning["effective"] == 120_000
+
+    acc = dbc.accept_assignment(
+        agent_id="agent-budget-loft",
+        owner_user_id="bjorn",
+        origin_session_id="sess-budget-loft",
+        goal="bevis at loftet kan ses",
+        parent_agent_id="jarvis",
+        parent_run_id="run-parent",
+        budget={"tokens": beslutning["effective"], "decision": beslutning},
+    )
+
+    conn = dbc._conn()
+    try:
+        row = conn.execute(
+            "SELECT budget_json FROM agent_assignments WHERE assignment_id = ?",
+            (acc["assignment_id"],),
+        ).fetchone()
+    finally:
+        conn.close()
+
+    budget = _json.loads(row[0])
+    assert budget["tokens"] == 120_000
+    assert budget["decision"]["lowered_by"] == "role_ceiling"
+    assert budget["decision"]["requested"] == 999_999
+
+
+def test_parent_remaining_klemmer_under_rollens_loft():
+    """Foraelderens resterende budget er det sidste lag — og det kan ses."""
+    from core.services.agent_task_facade import _budget_decision
+
+    b = _budget_decision("researcher", 90_000, parent_remaining=40_000)
+    assert b["granted"] == 90_000
+    assert b["effective"] == 40_000
+    assert b["lowered_by"] == "parent_remaining"
+
+    # Uden et kendt foraelderbudget (0) er der intet at klemme med.
+    b2 = _budget_decision("researcher", 90_000, parent_remaining=0)
+    assert b2["effective"] == 90_000
+    assert b2["lowered_by"] is None

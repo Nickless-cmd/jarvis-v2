@@ -188,9 +188,10 @@ def test_task_facade_derives_and_persists_the_mandate(tl, tmp_path):
     assert mandate["granted_side_effect"] == "read"
     assert mandate["original_side_effect"] == "worktree-write"
     assert "write_file" not in mandate["allowed_tools"] and "bash" not in mandate["allowed_tools"]
-    # Modellen bad om 999.999; den maa kun SAENKE, saa den faar rollens maalte
-    # default — ikke sit eget tal.
-    assert mandate["budget_tokens"] == 60_000 and mandate["max_turns"] == 8
+    # Modellen bad om 999.999; det er over rollens LOFT (200.000), saa den
+    # klemt til loftet — ikke til sin egen default. Defaulten er et
+    # udgangspunkt, loftet er det autoritative maksimum.
+    assert mandate["budget_tokens"] == 200_000 and mandate["max_turns"] == 8
     assert mandate["expected_result"] == "A source-backed answer"
     assert mandate["return_address"].startswith("agent-inbox:bjorn:")
 

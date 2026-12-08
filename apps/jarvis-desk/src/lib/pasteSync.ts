@@ -117,7 +117,16 @@ export async function syncMany(deps: SyncDeps & { pastes: LocalPaste[] }): Promi
     const lead = out.get(firstByHash.get(f.contentHash)!.localId)
     if (lead?.status === 'synced') {
       const s = await deps.store.markSyncing(f.localId)
-      if (!s) { out.set(f.localId, { status: 'busy' }); continue }
+      if (!s) {
+        // Retry may include duplicates already confirmed by an earlier send attempt.
+        // Read current durable state instead of treating every refused lease as busy.
+        const current = await deps.store.get(f.localId)
+        out.set(f.localId, !current ? { status: 'gone' }
+          : current.state === 'synced' && current.reference && current.serverId
+            ? { status: 'synced', reference: current.reference, serverId: current.serverId }
+            : { status: 'busy' })
+        continue
+      }
       const done = await deps.store.markSynced(f.localId, { serverId: lead.serverId, reference: lead.reference })
       out.set(f.localId, done ? lead : { status: 'gone' })
     } else {

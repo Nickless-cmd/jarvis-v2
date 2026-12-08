@@ -1,3 +1,7 @@
+## 2026-12-08 — Retry already uploaded duplicate pastes
+
+A repeated multi-paste sync previously returned busy forever for a duplicate whose upload was already confirmed. Retries now reuse its durable canonical reference; missing duplicates are reported gone, and actual in-flight work remains busy. Two real-store negative controls fail before repair, including partial failure of a different paste; all 100 focused paste tests pass after. TypeScript/web production build pass. No extra upload of the duplicate, model call, or claim of authenticated live QA.
+
 ## 2026-12-08 — Chat behavior follow-up measured
 
 Five completed human Chat runs now follow the slim deployment. Median final answer length is 755 vs 1,016 characters before; observed content rounds remain 2 vs 2. Small unmatched cohorts do not establish causality. Exact run-ID joins, missing-data counts and per-run evidence are recorded in docs/analysis/2026-12-08-chat-slim-acceptance.md and the follow-up JSON. No model calls or workspace edits. QUICK_FACTS projection and production per-block measurement remain open.

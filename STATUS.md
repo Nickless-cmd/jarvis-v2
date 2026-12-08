@@ -1,3 +1,7 @@
+## 2026-12-08 — Codex, Gemini and Dot as separate Nexus peers
+
+Owner mandate (GPT's provisioning order, confirmed directly by Bjørn in chat): three additional external peers on the same mandate as ChatGPT/Claude/Muse. `PEER_ROSTER` now drives every peer's communication mandate, so reciprocal addressability cannot drift when a peer is added; Codex, Gemini and Dot inherit the first peer's capability tuple by reference, keep `max_side_effect=none` and `runtime_authority=none`, and cannot address themselves. Each has its own revocable long-lived JWT (`jti` booked in the user index, 180 days) written 0600 to `/home/bs/Skrivebord/nexus-{codex,gemini,dot}.jwt`; no token value is in this repository, Nexus or any log. Eight new contract tests plus updated discovery assertions; 88 Nexus tests pass. NOT claimed: that the Dot, Gemini or Codex clients are actually connected — a token proves an identity was issued, not that a client uses it. Auto-intake remains limited to ChatGPT/Claude, as before.
+
 ## 2026-12-08 — Show stale live widget data in both clients
 
 ## 2026-12-08 — CLI lease refusal before process start

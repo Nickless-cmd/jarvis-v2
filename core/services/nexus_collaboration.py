@@ -186,6 +186,45 @@ FORBIDDEN_FOR_EXTERNAL: frozenset[str] = frozenset(
 #: Mandate states. Only `active` authorises anything.
 MANDATE_STATES = ("active", "suspended", "revoked", "expired")
 
+#: The external peer roster. Every peer's communication mandate is built from
+#: THIS list, so reciprocal addressability cannot drift: a new peer is one line
+#: here, and every existing peer can address it and be addressed by it.
+#: Measured 8/12-2026: ChatGPT, Claude and Muse each carried a hand-written
+#: tuple of recipients, so adding a peer meant editing every other peer's entry
+#: — the exact shape where one gets forgotten and a peer is silently
+#: unreachable while its mandate looks complete.
+PEER_ROSTER: tuple[str, ...] = (
+    "external:chatgpt",
+    "external:claude",
+    "external:muse",
+    "external:codex",
+    "external:gemini",
+    "external:dot",
+)
+
+#: Display names, one per peer. A peer without an entry here is a configuration
+#: error the tests catch — never a silent fallback to the raw principal id.
+PEER_DISPLAY_NAMES: dict[str, str] = {
+    "external:chatgpt": "ChatGPT",
+    "external:claude": "Claude",
+    "external:muse": "Muse",
+    "external:codex": "Codex",
+    "external:gemini": "Gemini",
+    "external:dot": "Dot",
+}
+
+
+def peer_recipients(principal_id: str) -> tuple[str, ...]:
+    """Everyone this peer may address: the owner plus every OTHER peer.
+
+    The owner is always addressable; peers address each other reciprocally and
+    never themselves. This stays an explicit tuple built from one roster — a
+    wildcard is still refused fail-closed in `resolve_external`.
+    """
+    uid = str(principal_id or "").strip()
+    return ("jarvis",) + tuple(p for p in PEER_ROSTER if p != uid)
+
+
 #: External principals. Keyed by principal id, never by client name — the
 #: first supported collaborator happens to be ChatGPT, but the contract is
 #: about the identity, so a second one is a new entry, not a new code path.
@@ -270,7 +309,7 @@ EXTERNAL_PRINCIPALS: dict[str, dict[str, Any]] = {
         ),
         # Individual communication mandate: the exact principals this principal may address.
         # Wildcards are forbidden and rejected fail-closed in `resolve_external`.
-        "allowed_recipients": ("jarvis", "external:claude", "external:muse"),
+        "allowed_recipients": peer_recipients("external:chatgpt"),
         "max_side_effect": "none",
         "runtime_authority": "none",
         "delegation": "none",
@@ -281,26 +320,27 @@ EXTERNAL_PRINCIPALS: dict[str, dict[str, Any]] = {
     },
 }
 
-# 3/12-2026 (owner request): the second external peer. It gets the FIRST peer's
-# capability tuple BY REFERENCE, not a copy — a copy is the shape where the two
-# drift and one silently gains or loses a capability the other has. Only the
-# identity and its individual communication mandate (`allowed_recipients`)
-# differ; the mandate (no side effect, no runtime authority, no delegation) is
-# inherited unchanged.
-EXTERNAL_PRINCIPALS["external:claude"] = {
-    **EXTERNAL_PRINCIPALS["external:chatgpt"],
-    "display_name": "Claude",
-    "allowed_recipients": ("jarvis", "external:chatgpt", "external:muse"),
-}
-
-
-# Owner-authorized 2026-12-08: Muse shares the existing external peer mandate.
-# Identity, token and private workspace remain separate; no runtime authority.
-EXTERNAL_PRINCIPALS["external:muse"] = {
-    **EXTERNAL_PRINCIPALS["external:chatgpt"],
-    "display_name": "Muse",
-    "allowed_recipients": ("jarvis", "external:chatgpt", "external:claude"),
-}
+# The remaining peers. Each gets the FIRST peer's capability tuple BY
+# REFERENCE, not a copy — a copy is the shape where two peers drift and one
+# silently gains or loses a capability the other has. Only the identity and its
+# individual communication mandate (`allowed_recipients`) differ; the mandate
+# (no side effect, no runtime authority, no delegation) is inherited unchanged.
+#
+# 3/12-2026 (owner request): Claude. 8/12-2026 (owner request): Muse.
+# 8/12-2026 (owner mandate — GPT's provisioning order, confirmed directly by
+# Bjørn in chat): Codex, Gemini and Dot, each a SEPARATE revocable identity with
+# its own token and private workspace. No shared credential, no runtime
+# authority, no broader rights than the peers that already existed.
+EXTERNAL_PRINCIPALS.update(
+    {
+        peer_id: {
+            **EXTERNAL_PRINCIPALS["external:chatgpt"],
+            "display_name": PEER_DISPLAY_NAMES[peer_id],
+            "allowed_recipients": peer_recipients(peer_id),
+        }
+        for peer_id in PEER_ROSTER[1:]
+    }
+)
 
 
 # ── Internal principals ───────────────────────────────────────────────────
@@ -355,7 +395,7 @@ INTERNAL_PRINCIPALS: dict[str, dict[str, Any]] = {
             "tasks.read", "collaboration.read", "outbox.read", "results.read",
             "message.propose", "review.propose", "events.subscribe",
         ),
-        "allowed_recipients": ("jarvis", "external:chatgpt", "external:claude", "external:muse"),
+        "allowed_recipients": ("jarvis",) + PEER_ROSTER,
         "max_side_effect": "destructive",
         # Nexus authority is NOT runtime authority: a mandate here lets him use
         # the platform's surfaces, not start a visible run with auto-approved

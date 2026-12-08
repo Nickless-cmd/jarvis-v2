@@ -180,9 +180,10 @@ def test_raadighed_overlever_anden_producents_revision(store, monkeypatch):
     with rc.entrypoint_audience("client"):
         a = rc.principal_from_runtime()
     _live(monkeypatch, user="bjorn", workspace="ws-a", agent="agent-2")
-    _put(store, agent="agent-2", logical="delt")
-    # agent-1 er tilbage i sin egen kontekst og raader fortsat over revision 1,
-    # selv om agent-2 har skrevet en nyere revision paa samme ref_id.
+    ref_b = _put(store, agent="agent-2", logical="delt")
+    # Genbrug af en logisk identitet er bundet til SAMME producent: agent-2
+    # faar sin egen ref_id og kan derfor ikke kapre agent-1's identitet.
+    assert ref_b != ref
     _live(monkeypatch, user="bjorn", workspace="ws-a", agent="agent-1")
     assert store.resolve(ref, caller=a, revision=1).status == "ok"
     pin = store.pin(ref, caller=a, holder_kind="artifact", holder_id="art-1")
@@ -226,3 +227,71 @@ def test_gammel_get_vej_afviser_ugyldigt_id(monkeypatch):
     with pytest.raises(HTTPException) as exc:
         routes.get_tool_result("../etc/passwd")
     assert exc.value.status_code == 400
+
+
+# ── produktionens aktør-dict: principal_id + state (reviewerens F0) ────
+
+def test_fabrikken_laeser_produktionens_principal_id(monkeypatch):
+    """Aktør-dict'en i drift bruger ``principal_id``, ikke ``agent_id``.
+
+    Det var reviewerens F0: uden denne noegle var agent-tjekket død kode.
+    """
+    monkeypatch.setattr(_ws, "current_user_id", lambda: "")
+    monkeypatch.setattr(_ws, "current_workspace_name", lambda: "ws-a")
+    monkeypatch.setattr(_ws, "current_session_id", lambda: "")
+    monkeypatch.setattr(
+        _ebc, "get_actor", lambda: {"principal_id": "bjorn", "state": "authorized"}
+    )
+    p = rc.principal_from_runtime()
+    assert p.user_id == "bjorn"
+    assert p.agent_id is None
+
+
+def test_uautentificeret_aktoer_afvises(store, monkeypatch):
+    """Middleware kan efterlade state=unauthenticated — det maa ikke give adgang."""
+    ref = _put(store)
+    _strict(monkeypatch)
+    monkeypatch.setattr(_ws, "current_user_id", lambda: "")
+    monkeypatch.setattr(_ws, "current_workspace_name", lambda: "ws-a")
+    monkeypatch.setattr(_ws, "current_session_id", lambda: "")
+    monkeypatch.setattr(
+        _ebc, "get_actor", lambda: {"principal_id": "", "state": "unauthenticated"}
+    )
+    caller = rc.AccessContext(user_id="bjorn", workspace_id="ws-a", audience="client")
+    assert store.resolve(ref, caller=caller).status == "denied"
+
+
+def test_agent_paastand_afvises_naar_runtime_ikke_har_agent(store, monkeypatch):
+    """En principal maa ikke udgive sig for en agent runtime ikke kan bevise."""
+    _strict(monkeypatch)
+    _live(monkeypatch, user="bjorn", workspace="ws-a", agent="agent-1")
+    ref = _put(store, agent="agent-1")
+    _live(monkeypatch, user="bjorn", workspace="ws-a", agent=None)
+    falsk = rc.AccessContext(
+        user_id="bjorn", workspace_id="ws-a", audience="client", agent_id="agent-1"
+    )
+    assert store.resolve(ref, caller=falsk).status == "denied"
+
+
+def test_provenance_agent_id_kan_ikke_forfalskes(store, monkeypatch):
+    """put() maa ikke acceptere en producent konteksten ikke kan bekræfte."""
+    _strict(monkeypatch)
+    _live(monkeypatch, user="bjorn", workspace="ws-a", agent=None)
+    with pytest.raises(PermissionError, match="kan ikke bevises"):
+        _put(store, agent="agent-1")
+
+
+def test_grant_uden_agentbinding_omgaar_ikke_producer(store, monkeypatch):
+    """En grant uden grantee-agent maa ikke lade en anden laese agentens data."""
+    _strict(monkeypatch)
+    _live(monkeypatch, user="bjorn", workspace="ws-a", agent="agent-1")
+    ref = _put(store, agent="agent-1")
+    with rc.entrypoint_audience("client"):
+        ejer = rc.principal_from_runtime()
+    gid = store.grant(ref, grantor=ejer, audience="model")
+    anden = rc.AccessContext(
+        user_id="bjorn", workspace_id="ws-a", audience="model",
+        agent_id="agent-2", grants=(gid,),
+    )
+    _live(monkeypatch, user="bjorn", workspace="ws-a", agent="agent-2")
+    assert store.resolve(ref, caller=anden).status == "denied"

@@ -216,13 +216,21 @@ def _runtime_identity() -> dict[str, str | None]:
     from core.identity import workspace_context as _ws
 
     actor = get_actor() or {}
+    # Produktionens aktør-dict bruger ``principal_id`` og ``state``
+    # (mcp_server.py:1122, nexus_surface.py:107, nexus_events/asgi.py:178).
+    # Den er den AUTHENTIFICEREDE principal og stærkere end workspace_context,
+    # som middlewareen kun sætter når der findes en bruger.
+    actor_principal = str(actor.get("principal_id") or "").strip() or None
     return {
-        "user_id": str(_ws.current_user_id() or "").strip() or None,
+        "user_id": actor_principal or str(_ws.current_user_id() or "").strip() or None,
         "workspace_id": str(_ws.current_workspace_name() or "").strip() or None,
         "session_id": str(_ws.current_session_id() or "").strip() or None,
+        # Der findes ingen agent-nøgle i produktionens aktør-dict. Feltet er
+        # derfor None i drift, og en kalder kan ikke bevise en agentidentitet.
         "agent_id": str(
-            actor.get("agent_id") or actor.get("actor_id") or actor.get("id") or ""
+            actor.get("agent_id") or actor.get("actor_id") or ""
         ).strip() or None,
+        "actor_state": str(actor.get("state") or "").strip().lower() or None,
     }
 
 
@@ -236,10 +244,13 @@ def _verify_principal(caller: Any) -> str | None:
     principalen ikke afvige fra den — uanset hvad den påstår om sin oprindelse.
     """
     live = _runtime_identity()
+    # En aktør der selv melder «unauthenticated» må ikke give adgang — uanset
+    # hvad principalen påstår. Det er den gren middlewareen kan efterlade.
+    if live["actor_state"] in {"unauthenticated", "denied"}:
+        return "runtime-konteksten er uautentificeret"
     if live["user_id"] is None:
         # Ingen verificeret identitet i scope (bibliotek, CLI, test): der er
         # intet at afvige fra, og principalens egne felter er eneste grundlag.
-        # Produktionsveje har altid en kontekst og rammer derfor ikke denne gren.
         if _require_runtime_principal():
             return "principalen er ikke fra autoritativ runtime-kontekst"
         return None
@@ -249,9 +260,15 @@ def _verify_principal(caller: Any) -> str | None:
         str(getattr(caller, "workspace_id", "") or "").strip() != live["workspace_id"]
     ):
         return "principalens workspace afviger fra runtime-konteksten"
-    live_agent = live["agent_id"]
-    if live_agent and getattr(caller, "agent_id", None) not in (None, live_agent):
-        return "principalens agentidentitet afviger fra runtime-konteksten"
+    # En agentidentitet kan kun bruges hvis runtime KAN bevise den. Er der
+    # ingen agent i konteksten, må en påstand om at være én afvises — ellers
+    # kunne enhver kode i brugerens scope udgive sig for en vilkårlig agent.
+    claimed_agent = str(getattr(caller, "agent_id", "") or "").strip() or None
+    if claimed_agent and claimed_agent != live["agent_id"]:
+        return "principalens agentidentitet kan ikke bevises i runtime-konteksten"
+    declared = _entrypoint_audience.get()
+    if declared and str(getattr(caller, "audience", "") or "") != declared:
+        return "principalens audience afviger fra entrypointens"
     if _require_runtime_principal() and getattr(caller, "provenance", "asserted") != "runtime":
         return "principalen er ikke fra autoritativ runtime-kontekst"
     return None
@@ -270,19 +287,16 @@ def principal_from_runtime(audience: str | None = None, *, lane: str = "visible"
     from core.identity import workspace_context as _ws
     from core.tools.tool_scoping import current_tool_scope
 
-    actor = get_actor() or {}
-    agent_id = (
-        str(actor.get("agent_id") or actor.get("actor_id") or actor.get("id") or "").strip()
-        or None
-    )
+    # Samme laesning som verifikationen bruger — ellers kunne fabrikken og
+    # kontrollen se forskellige identiteter i den samme kontekst.
+    live = _runtime_identity()
     # Den autoritative entrypoint vinder over argumentet. Argumentet er kun en
     # fallback for kald uden for en entrypoint (CLI, tests) — ellers kunne en
-    # kalder vælge sin egen audience og fx udgive sig for at være klienten.
+    # kalder vaelge sin egen audience og fx udgive sig for at vaere klienten.
     authoritative = _entrypoint_audience.get()
-    live_user = str(_ws.current_user_id() or "").strip() or None
     if authoritative:
         chosen = authoritative
-    elif live_user is not None:
+    elif live["user_id"] is not None:
         # Produktion uden en entrypoint-derklaering: kalderens argument maa
         # IKKE eskalere til en bredere audience. «client» giver raa data og
         # skriveadgang, saa den skal erklaeres af den autoritative indgang --
@@ -291,11 +305,11 @@ def principal_from_runtime(audience: str | None = None, *, lane: str = "visible"
     else:
         chosen = audience if audience in _AUDIENCES else "model"
     return AccessContext(
-        user_id=live_user,
-        workspace_id=str(_ws.current_workspace_name() or "").strip() or None,
+        user_id=live["user_id"],
+        workspace_id=live["workspace_id"],
         audience=chosen,
-        session_id=str(_ws.current_session_id() or "").strip() or None,
-        agent_id=agent_id,
+        session_id=live["session_id"],
+        agent_id=live["agent_id"],
         lane=lane,
         provenance="runtime",
     )
@@ -462,6 +476,11 @@ class ReferenceContract:
                 raise PermissionError("ejeren afviger fra runtime-konteksten")
             if _live["workspace_id"] and str(workspace_id).strip() != _live["workspace_id"]:
                 raise PermissionError("workspace afviger fra runtime-konteksten")
+            _claimed = str(dict(provenance or {}).get("agent_id") or "").strip() or None
+            if _claimed and _claimed != _live["agent_id"]:
+                raise PermissionError(
+                    "provenance.agent_id kan ikke bevises i runtime-konteksten"
+                )
         if not _KIND.match(str(kind)) or not _MEDIA_TYPE.match(str(media_type)):
             raise ValueError("ugyldig kind eller media_type")
         encoding, stored, raw = _encode(payload)
@@ -498,14 +517,30 @@ class ReferenceContract:
                 reuse_id = None
                 next_revision = 1
                 if logical:
-                    previous = db.execute(
-                        "SELECT ref_id, revision FROM refs WHERE owner_user_id=? AND "
-                        "workspace_id=? AND logical_id=? ORDER BY revision DESC LIMIT 1",
+                    # Genbrug bindes til SAMME producent: ellers kunne en agent
+                    # skrive en ny revision paa en andens ref_id og dermed
+                    # kapre identiteten (og «seneste»-visningen).
+                    _mine = str(dict(provenance or {}).get("agent_id") or "")
+                    _cands = db.execute(
+                        "SELECT ref_id, revision, provenance FROM refs WHERE "
+                        "owner_user_id=? AND workspace_id=? AND logical_id=? "
+                        "ORDER BY revision DESC",
                         (owner_user_id, workspace_id, logical),
-                    ).fetchone()
+                    ).fetchall()
+                    if _cands:
+                        # Revisionstallet er FAELLES for den logiske identitet
+                        # (den unikke indeks er owner+workspace+logical+revision).
+                        # Kun ref_id-genbrug er bundet til samme producent.
+                        next_revision = max(int(r["revision"]) for r in _cands) + 1
+                        previous = next(
+                            (
+                                r for r in _cands
+                                if str(json.loads(r["provenance"]).get("agent_id") or "") == _mine
+                            ),
+                            None,
+                        )
                     if previous is not None:
                         reuse_id = previous["ref_id"]
-                        next_revision = previous["revision"] + 1
                         # En tilbagekaldt identitet må ikke genoplives af en ny
                         # revision: så ville revocation kun gælde indtil næste
                         # skrivning. Revisionstællingen fortsætter, ref_id frigives.
@@ -595,7 +630,10 @@ class ReferenceContract:
             if grant["grantee_agent_id"]:
                 if caller.agent_id != grant["grantee_agent_id"]:
                     continue
-            elif caller.agent_id and not self._is_producer(row, caller):
+            elif json.loads(row["provenance"]).get("agent_id") and not self._is_producer(row, caller):
+                # En grant UDEN agent-binding må ikke omgå producer-kravet:
+                # så kunne man fravælge agentidentitet og alligevel læse en
+                # anden agents data.
                 continue
             valid.append(grant)
         return valid

@@ -121,6 +121,12 @@ class _ToolResultItem(BaseModel):
     call_id: str
     content: str = ""
     is_error: bool = False
+    #: Hvordan kaldet endte, naar klienten selv kan se det: "partial" (noget
+    #: blev udfoert) eller "unknown_outcome" (klienten ved det ikke). Uden
+    #: feltet kunne klienten kun sige ok/fejl, saa et afbrudt kald midt i en
+    #: mutation blev laest som «fejlede» og inviterede til et gentag oven paa
+    #: en mulig virkning (arkitekt-fund 8, 8/12-2026).
+    kind: str = ""
 
 
 class _ToolResultsBody(BaseModel):
@@ -139,7 +145,8 @@ async def chat_tool_results(body: _ToolResultsBody) -> dict:
         # resultatet til den forkerte ejer, og et kendt call_id var nok.
         if local_tool_broker.resolve(item.call_id, item.content,
                                      is_error=item.is_error,
-                                     session_id=body.session_id):
+                                     session_id=body.session_id,
+                                     kind=item.kind):
             resolved += 1
     return {"resolved": resolved, "total": len(body.results), "session_id": body.session_id}
 

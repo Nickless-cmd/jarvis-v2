@@ -256,6 +256,11 @@ def test_gate_afviste_og_dubletter_taeller_ikke_som_udfoerte(monkeypatch):
     assert eb.reserver(run.run_id, rk, "call_dup") is False, (
         "samme call_id maa ikke reserveres to gange"
     )
+    # Afregning foer dispatch afvises: invarianten er settled <= dispatched.
+    assert eb.afregn(run.run_id, rk, call_id="call_dup", udfald="succeeded") is False, (
+        "et ikke-dispatchet kald maa ikke afregnes som afsluttet"
+    )
+    assert eb.noter_dispatch(run.run_id, rk, "call_dup") is True
     # Afregn det ene, og prov igen: nu er det afregnet og maa stadig afvises.
     assert eb.afregn(run.run_id, rk, call_id="call_dup", udfald="succeeded") is True
     assert eb.afregn(run.run_id, rk, call_id="call_dup", udfald="succeeded") is False, (
@@ -266,11 +271,8 @@ def test_gate_afviste_og_dubletter_taeller_ikke_som_udfoerte(monkeypatch):
     )
 
     st = eb.tilstand(run.run_id, rk)
-    # Kaldet blev reserveret og afregnet, men ALDRIG sendt afsted: pladsen er
-    # bundet (reserved = 1), mens dispatched staar paa 0. Det er forskellen
-    # mellem «vi har lovet pladsen» og «det skete» (review 8/12/2026).
     assert st["reserved"] == 1, f"dublet taeller ikke dobbelt: {st['reserved']}"
-    assert st["dispatched"] == 0
+    assert st["dispatched"] == 1
     assert st["settled"] == 1
 
 

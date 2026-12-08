@@ -42,7 +42,7 @@ async def test_live_chunks_are_yielded_before_executor_finishes(monkeypatch):
         [{"id": "call-1", "function": {"name": "bash", "arguments": "{}"}}],
         run=run,
         loop=asyncio.get_running_loop(),
-        tool_scope="chat",
+        tool_scope="",
         step_counter=0,
         heartbeat_interval_s=5,
         heartbeat_phase="test",
@@ -66,7 +66,7 @@ async def test_live_chunks_are_yielded_before_executor_finishes(monkeypatch):
 async def test_disabled_live_output_emits_no_delta_and_preserves_result(monkeypatch):
     def execute(_calls, *, output_buffer=None, **_kwargs):
         assert output_buffer is None
-        return [{"tool_name": "bash", "status": "ok", "result_text": "done"}]
+        return [{"tool_name": "bash", "status": "ok", "result_text": "done", "call_id": "call-2"}]
 
     monkeypatch.setattr(simple_tool_executor, "_execute_simple_tool_calls", execute)
     monkeypatch.setattr(
@@ -82,7 +82,7 @@ async def test_disabled_live_output_emits_no_delta_and_preserves_result(monkeypa
         [{"id": "call-2", "function": {"name": "bash", "arguments": "{}"}}],
         run=run,
         loop=asyncio.get_running_loop(),
-        tool_scope="chat",
+        tool_scope="",
         step_counter=0,
         heartbeat_interval_s=5,
         heartbeat_phase="test",
@@ -117,7 +117,7 @@ async def test_executor_exception_lukker_live_jobbet_foer_den_rejses(monkeypatch
             [{"id": "call-error", "function": {
                 "name": "bash", "arguments": '{"command":"npm test"}',
             }}],
-            run=run, loop=asyncio.get_running_loop(), tool_scope="chat",
+            run=run, loop=asyncio.get_running_loop(), tool_scope="",
             step_counter=0, heartbeat_interval_s=5, heartbeat_phase="test", out={},
         ):
             pass
@@ -158,7 +158,7 @@ async def test_start_event_foretraekker_modellens_jobbeskrivelse(monkeypatch):
         [{"id": "call-title", "function": {"name": "bash", "arguments": json.dumps({
             "command": "npm test", "description": "Kører Desk-tests",
         })}}],
-        run=run, loop=asyncio.get_running_loop(), tool_scope="chat",
+        run=run, loop=asyncio.get_running_loop(), tool_scope="",
         step_counter=0, heartbeat_interval_s=5, heartbeat_phase="test", out={},
     ):
         pass
@@ -190,7 +190,7 @@ async def test_mixed_stream_chunks_keep_global_sequence_order(monkeypatch):
     out = {}
     frames = [frame async for frame in run_tool_batch(
         [{"id": "call-mixed", "function": {"name": "operator_bash", "arguments": "{}"}}],
-        run=run, loop=asyncio.get_running_loop(), tool_scope="chat",
+        run=run, loop=asyncio.get_running_loop(), tool_scope="",
         step_counter=0, heartbeat_interval_s=5, heartbeat_phase="test", out=out,
     )]
     deltas = [payload for frame in frames

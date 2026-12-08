@@ -84,3 +84,37 @@ def test_doedt_svar_efter_timeout_afgoer_intet():
     ltb.register("c-sent", session_id="s6", name="bash")
     assert ltb.wait("c-sent", timeout=0.01)[2] == "timeout"
     assert ltb.resolve("c-sent", "for sent", session_id="s6") is False
+
+
+# ── klientens EGET udfald maa ikke do i transporten ─────────────────────────
+
+def test_klient_rapporteret_partial_bevares():
+    """Klienten ved bedst: noget blev udfoert. Det maa ikke blive «error».
+
+    Uden kind-feltet paa resolve() kunne klienten kun sige ok/fejl, og et
+    afbrudt kald midt i en mutation blev laest som en ren fejl — hvilket
+    inviterer til et gentag oven paa en mulig virkning (arkitekt-fund 8).
+    """
+    ltb.register("c-partial", session_id="s7", name="bash")
+    assert ltb.resolve("c-partial", "afbrudt efter 3 af 5 filer",
+                       is_error=True, session_id="s7", kind="partial")
+    _result, _is_error, kind = ltb.wait("c-partial", timeout=0.01)
+    assert kind == "partial"
+
+
+def test_klient_rapporteret_unknown_outcome_bevares():
+    """Klienten ved det ikke. Det er en anden tilstand end en rapporteret fejl."""
+    ltb.register("c-unknown", session_id="s8", name="bash")
+    assert ltb.resolve("c-unknown", "", is_error=True, session_id="s8",
+                       kind="unknown_outcome")
+    _result, _is_error, kind = ltb.wait("c-unknown", timeout=0.01)
+    assert kind == "unknown_outcome"
+
+
+def test_kind_follows_through_collect_results():
+    """Batch-formen maa heller ikke tabe klientens udfald."""
+    ltb.register("c-batch-partial", session_id="s9", name="bash")
+    ltb.resolve("c-batch-partial", "halvt", is_error=True, session_id="s9",
+                kind="partial")
+    ud = ltb.collect_results(["c-batch-partial"], timeout=0.01)
+    assert ud["c-batch-partial"][2] == "partial"

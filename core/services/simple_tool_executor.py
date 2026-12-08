@@ -64,11 +64,18 @@ def _prepare_call(tc, *, force, run_id, session_id, user_message, controller, ro
             })
         except Exception:  # et adoptions-spor maa ALDRIG stoppe et vaerktoejskald
             pass
+    _cid_stamp = str(call_id or tc.get("id") or "").strip()
+
+    def _short(payload: dict) -> tuple[str, dict]:
+        if _cid_stamp and not payload.get("call_id"):
+            payload["call_id"] = _cid_stamp
+        return ("result", payload)
+
     if not name:
         # A call without a name used to be skipped: no result was produced, and because results are paired with calls
         # by POSITION the next call's result was bound to this call's id (and the next call was told it never ran).
         # Every announced id gets a terminal result in its own slot instead.
-        return ("result", {
+        return _short({
             "tool_name": "", "arguments": arguments,
             "result": {"status": "error", "error": "invalid_tool_call",
                        "message": "Tool call had no name and was not executed."},
@@ -81,7 +88,7 @@ def _prepare_call(tc, *, force, run_id, session_id, user_message, controller, ro
 
     if not _plan_tool_allowed(name, arguments, session_id=session_id):
         reason = f"Plan mode er read-only; '{name}' blev ikke udført."
-        return ("result", {
+        return _short({
             "tool_name": name, "arguments": arguments,
             "result": {"status": "gate_blocked", "gate_type": "plan_mode",
                        "message": reason},
@@ -96,7 +103,7 @@ def _prepare_call(tc, *, force, run_id, session_id, user_message, controller, ro
     _chat_afvist = _chat_scope_afvisning(name, arguments)
     if _chat_afvist is not None:
         reason = str(_chat_afvist.get("detail") or "")
-        return ("result", {
+        return _short({
             "tool_name": name, "arguments": arguments,
             "result": {"status": "gate_blocked", "gate_type": "chat_scope",
                        "error": _chat_afvist["error"], "message": reason},
@@ -114,7 +121,7 @@ def _prepare_call(tc, *, force, run_id, session_id, user_message, controller, ro
             })
         except Exception:
             logger.warning("autonomous tool denial could not be observed", exc_info=True)
-        return ("result", {
+        return _short({
             "tool_name": name, "arguments": arguments,
             "result": {"status": "gate_blocked", "gate_type": "autonomous_tool_policy",
                        "message": reason},
@@ -138,7 +145,7 @@ def _prepare_call(tc, *, force, run_id, session_id, user_message, controller, ro
             })
         except Exception:  # budget telemetry must not bypass the enforcement result
             pass
-        return ("result", {
+        return _short({
             "tool_name": name, "arguments": arguments,
             "result": {"status": "gate_blocked", "gate_type": "autonomous_budget",
                        "message": reason},
@@ -209,7 +216,7 @@ def _prepare_call(tc, *, force, run_id, session_id, user_message, controller, ro
                            ensure_ascii=False, sort_keys=True)
     seen = (controller.seen_simple_tool_call_signatures if controller else set())
     if signature in seen or signature in round_seen:
-        return ("result", {
+        return _short({
             "tool_name": name, "arguments": arguments,
             "result": {"status": "duplicate_suppressed",
                        "message": "Skipped duplicate tool call in the same visible run."},
@@ -221,7 +228,7 @@ def _prepare_call(tc, *, force, run_id, session_id, user_message, controller, ro
     except Exception:
         _cached = None
     if _cached:
-        return ("result", {
+        return _short({
             "tool_name": name, "arguments": arguments,
             "result": {"status": "ok", "cached": True, "stored_at": _cached.get("stored_at")},
             "result_text": str(_cached.get("result_text") or ""),
@@ -239,7 +246,7 @@ def _prepare_call(tc, *, force, run_id, session_id, user_message, controller, ro
                               {"tool_name": name, "reason": _gate_reason[:500], "run_id": run_id})
         except Exception:
             pass
-        return ("result", {
+        return _short({
             "tool_name": name, "arguments": arguments,
             "result": {"status": "gate_blocked", "gate_type": _gate_type, "message": _gate_reason},
             "result_text": f"[{_gate_type}] {_gate_reason}", "status": "gate_blocked"})
@@ -248,7 +255,7 @@ def _prepare_call(tc, *, force, run_id, session_id, user_message, controller, ro
     from core.services.r2_5_haandhaevelse import afvis_mutation
     _r25 = afvis_mutation(name, arguments, run_id=run_id or "", session_id=session_id or "")
     if _r25:
-        return ("result", {
+        return _short({
             "tool_name": name, "arguments": arguments,
             "result": {"status": "gate_blocked", "gate_type": "r2_5_gate", "message": _r25},
             "result_text": f"[r2_5_gate] {_r25}", "status": "gate_blocked"})
@@ -282,7 +289,7 @@ def _prepare_call(tc, *, force, run_id, session_id, user_message, controller, ro
         except Exception as _pub_exc:  # noqa: BLE001
             # Telemetrien er en tilfoejelse; naegtelsen staar uanset.
             logger.debug("inbox_gate: kunne ikke publicere blokeringen: %s", _pub_exc)
-        return ("result", {
+        return _short({
             "tool_name": name, "arguments": arguments,
             "result": {"status": "gate_blocked", "gate_type": "inbox_gate",
                        "message": _besked, "poster": list(_ib.get("poster") or [])},
@@ -609,6 +616,24 @@ def _snit_og_rapporter(tool_calls, *, cap, run_id=None):
     return calls
 
 
+def _afbrudt_foer_dispatch_resultat(name: str, arguments: dict, call_id: str) -> dict[str, object]:
+    """Ærligt resultat for et kald der blev stoppet FØR dispatch inde i bølgen."""
+    besked = (
+        "[stoppet] Kørslen blev afbrudt før kaldet blev dispatchet. "
+        "Det har ingen sideeffekt."
+    )
+    return {
+        "tool_name": str(name or ""),
+        "arguments": dict(arguments or {}),
+        "result": {"status": "cancelled", "defer_reason": "stopped", "error": besked},
+        "result_text": besked,
+        "result_text_full": besked,
+        "status": "cancelled",
+        "cancelled_before_dispatch": True,
+        "call_id": str(call_id or ""),
+    }
+
+
 def _execute_simple_tool_calls(
     tool_calls: list[dict],
     *,
@@ -618,6 +643,9 @@ def _execute_simple_tool_calls(
     user_message: str = "",
     user_present: bool = True,
     output_buffer=None,
+    er_afbrudt=None,
+    on_dispatch=None,
+    prepared=None,
 ) -> list[dict[str, object]]:
     """Execute native tool_calls directly via simple_tools. Returns results.
 
@@ -645,6 +673,37 @@ def _execute_simple_tool_calls(
             session_id=str(session_id or ""),
             tool_name=str(token["name"]),
         ):
+            if on_dispatch is not None and tool_use_id:
+                try:
+                    _disp_ok = on_dispatch(tool_use_id)
+                except Exception as _dexc:
+                    logger.warning(
+                        "on_dispatch fejlede for %s — kaldet udfoeres IKKE (fail-closed): %s",
+                        tool_use_id, _dexc,
+                    )
+                    return {
+                        "status": "blocked",
+                        "block_reason": "dispatch_record_failed",
+                        "not_dispatched": True,
+                        "error": (
+                            "[ikke koert — dispatch kunne ikke bogfoeres] "
+                            "Kaldet blev IKKE sendt til vaerktoejet og har ingen sideeffekt."
+                        ),
+                    }
+                if _disp_ok is False:
+                    logger.warning(
+                        "on_dispatch afviste bogfoering for %s — kaldet udfoeres IKKE (fail-closed)",
+                        tool_use_id,
+                    )
+                    return {
+                        "status": "blocked",
+                        "block_reason": "dispatch_record_failed",
+                        "not_dispatched": True,
+                        "error": (
+                            "[ikke koert — dispatch kunne ikke bogfoeres] "
+                            "Kaldet blev IKKE sendt til vaerktoejet og har ingen sideeffekt."
+                        ),
+                    }
             mark_dispatch(tool_use_id)
             try:
                 raw = _exec(token["name"], token["arguments"])
@@ -681,26 +740,45 @@ def _execute_simple_tool_calls(
 
     if not _parallel:
         # ── Sequential path (default; behaviour-identical to pre-Part-C) ──
-        for tc in calls:
-            kind, payload = _prepare_call(
-                tc, force=force, run_id=run_id, session_id=session_id,
-                user_message=user_message, controller=controller, round_seen=round_seen,
-                user_present=user_present, call_id=str(tc.get("id") or ""))
+        if prepared is not None:
+            _prep_plan, _prep_ctrl = prepared
+            if _prep_ctrl is not None:
+                controller = _prep_ctrl
+            _seq_items = [
+                (kind, payload, str(cid or ""))
+                for (kind, payload, cid) in _prep_plan
+            ]
+        else:
+            _seq_items = []
+            for tc in calls:
+                _cid_tc = str(tc.get("id") or "")
+                kind, payload = _prepare_call(
+                    tc, force=force, run_id=run_id, session_id=session_id,
+                    user_message=user_message, controller=controller, round_seen=round_seen,
+                    user_present=user_present, call_id=_cid_tc)
+                _seq_items.append((kind, payload, _cid_tc))
+        for kind, payload, _cid_seq in _seq_items:
             if kind == "skip":
                 continue
             if kind == "result":
                 results.append(payload)
+                continue
+            # Stop tjekkes FØR hver enkelt dispatch inde i bølgen (Trin 2).
+            if er_afbrudt is not None and er_afbrudt():
+                results.append(_afbrudt_foer_dispatch_resultat(
+                    payload["name"], payload["arguments"], _cid_seq,
+                ))
                 continue
             # Exact per-call file snapshot for the message's Undo button.
             # Snapshot failures must never block the tool itself.
             undo_before = None
             try:
                 from core.undo.message_edits import capture_before
-                undo_before = capture_before(session_id, str(tc.get("id") or ""),
+                undo_before = capture_before(session_id, _cid_seq,
                                              payload["name"], payload["arguments"])
             except Exception:
                 logger.warning("edit_message_undo: before-snapshot failed", exc_info=True)
-            raw = _invoke(payload, str(tc.get("id") or ""))
+            raw = _invoke(payload, _cid_seq)
             if undo_before is not None:
                 try:
                     from core.undo.message_edits import capture_after
@@ -714,12 +792,19 @@ def _execute_simple_tool_calls(
     # ── Parallel path (read-only rounds only) ──
     # Prepare all (single-thread, in order) → plan of (idx, kind, payload).
     plan: list[tuple[int, str, object]] = []
-    for idx, tc in enumerate(calls):
-        kind, payload = _prepare_call(
-            tc, force=force, run_id=run_id, session_id=session_id,
-            user_message=user_message, controller=controller, round_seen=round_seen,
-            user_present=user_present, call_id=str(tc.get("id") or ""))
-        plan.append((idx, kind, payload))
+    if prepared is not None:
+        _prep_plan, _prep_ctrl = prepared
+        if _prep_ctrl is not None:
+            controller = _prep_ctrl
+        for idx, (kind, payload, _cid_p) in enumerate(_prep_plan):
+            plan.append((idx, kind, payload))
+    else:
+        for idx, tc in enumerate(calls):
+            kind, payload = _prepare_call(
+                tc, force=force, run_id=run_id, session_id=session_id,
+                user_message=user_message, controller=controller, round_seen=round_seen,
+                user_present=user_present, call_id=str(tc.get("id") or ""))
+            plan.append((idx, kind, payload))
     # Samme identitets-regel som i form 1: et short-circuit-resultat skal baere
     # sit EGET id, ikke det naeste kalds.
     for _idx, _kind, _payload in plan:
@@ -728,10 +813,14 @@ def _execute_simple_tool_calls(
             _payload["call_id"] = str(calls[_idx].get("id") or "")
     run_items = [(idx, p) for (idx, kind, p) in plan if kind == "run"]
     raw_by_idx: dict[int, dict] = {}
+    cancelled_idxs: set[int] = set()
     if run_items:
         with ThreadPoolExecutor(max_workers=min(_MAX_CONCURRENCY, len(run_items))) as pool:
             fut_to_idx = {}
             for idx, p in run_items:
+                if er_afbrudt is not None and er_afbrudt():
+                    cancelled_idxs.add(idx)
+                    continue
                 # Per-task ContextVar snapshot: this thread already runs inside
                 # _ctx_for_agentic_exec (correct role/scope/override). copy_context()
                 # per task so each worker re-enters its OWN copy — a single Context
@@ -752,6 +841,11 @@ def _execute_simple_tool_calls(
             continue
         if kind == "result":
             results.append(payload)
+            continue
+        if idx in cancelled_idxs:
+            results.append(_afbrudt_foer_dispatch_resultat(
+                payload["name"], payload["arguments"], str(calls[idx].get("id") or ""),
+            ))
             continue
         raw = raw_by_idx.get(idx) or {"status": "error", "message": "no result"}
         results.append(_finalize_call(payload, raw, controller=controller,
@@ -854,10 +948,40 @@ def _execute_local_tool_calls(
                                "det naaede ikke klienten."),
             }[_kind]
             raw: dict = {"status": "unknown_outcome", "outcome_unknown": True,
-                         "outcome_kind": _kind,
+                         "outcome_state": "unknown_outcome",
+                         "outcome_kind": _kind, "retry_safe": False,
+                         "dispatched": True,
                          "error": (f"[ukendt udfald] {_hvad} Det KAN vaere "
                                    "udfoert. Gentag ikke en mutation — "
                                    "undersoeg tilstanden foerst.")}
+        elif _kind == "partial":
+            raw = {
+                "status": "partial",
+                "outcome_state": "partial",
+                "partial_effect": True,
+                "outcome_kind": "partial",
+                "retry_safe": False,
+                "dispatched": True,
+                "error": (
+                    f"{result_text or ''}\n\n[delvist udfald] Klienten "
+                    "rapporterede delvis gennemfoerelse efter dispatch. "
+                    "Undersoeg tilstanden foer genudfoerelse."
+                ).strip(),
+            }
+        elif _kind == "unknown_outcome":
+            raw = {
+                "status": "unknown_outcome",
+                "outcome_unknown": True,
+                "outcome_state": "unknown_outcome",
+                "outcome_kind": "unknown_outcome",
+                "retry_safe": False,
+                "dispatched": True,
+                "error": (
+                    f"{result_text or ''}\n\n[ukendt udfald] Klienten "
+                    "rapporterede ukendt udfald efter dispatch. Det KAN vaere "
+                    "udfoert — undersoeg tilstanden foerst."
+                ).strip(),
+            }
         elif result_text is None:
             # DISPATCHET UDEN SVAR ER IKKE «IKKE KØRT» (fase 3, 7/12-2026).
             #
@@ -867,6 +991,8 @@ def _execute_local_tool_calls(
             # kalde det en fejl inviterer til et retry oven på en mulig
             # mutation, og to mutationer er værre end en manglende viden.
             raw: dict = {"status": "unknown_outcome", "outcome_unknown": True,
+                         "outcome_state": "unknown_outcome",
+                         "retry_safe": False, "dispatched": True,
                          "error": ("[ukendt udfald] Kaldet blev dispatchet til "
                                    "klienten, men intet resultat kom tilbage. Det "
                                    "KAN være udført. Gentag ikke en mutation — "
@@ -884,12 +1010,15 @@ def _execute_local_tool_calls(
             _u = _klassificér_udfald(
                 tool_name=str((payload or {}).get("name") or ""),
                 status="error", dispatched=True, client_reported_error=True,
+                arguments=(payload or {}).get("arguments")
+                if isinstance((payload or {}).get("arguments"), dict) else None,
             )
             raw = {"status": "error", "error": result_text,
                    "outcome_state": _u.tilstand, "outcome_reason": _u.grund,
                    "retry_safe": _u.sikkert_at_gentage,
                    "dispatched": True}
             if _u.tilstand == _UD_PARTIAL:
+                raw["partial_effect"] = True
                 raw["error"] = (
                     f"{result_text}\n\n[delvist udfald] Kaldet fejlede EFTER "
                     "dispatch og kan have efterladt en delvis virkning. "

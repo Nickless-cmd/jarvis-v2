@@ -20479,7 +20479,7 @@
       ]
     },
     "execution_budget_calls": {
-      "digest": "0b:f5:3e:a4:e2:d0:e5:0b:85:67:16:41:02:01:9c:58:b9:ae:de:6a:23:da:3f:88:56:c5:1d:41:44:a7:aa:73",
+      "digest": "61:94:73:32:72:f7:7d:7b:2b:e6:fd:2d:a2:6c:86:65:8f:9f:76:78:a9:8f:74:dc:29:37:c4:e8:ef:71:79:22",
       "schema": {
         "columns": [
           {
@@ -20491,7 +20491,63 @@
             "hidden": 0
           },
           {
+            "name": "dispatched",
+            "type": "INTEGER",
+            "nullable": false,
+            "default": "0",
+            "pk": 0,
+            "hidden": 0
+          },
+          {
+            "name": "effect_class",
+            "type": "TEXT",
+            "nullable": false,
+            "default": "'unknown'",
+            "pk": 0,
+            "hidden": 0
+          },
+          {
             "name": "forsog",
+            "type": "INTEGER",
+            "nullable": false,
+            "default": "0",
+            "pk": 0,
+            "hidden": 0
+          },
+          {
+            "name": "operation_key",
+            "type": "TEXT",
+            "nullable": false,
+            "default": "''",
+            "pk": 0,
+            "hidden": 0
+          },
+          {
+            "name": "operation_scope",
+            "type": "TEXT",
+            "nullable": false,
+            "default": "''",
+            "pk": 0,
+            "hidden": 0
+          },
+          {
+            "name": "outcome_state",
+            "type": "TEXT",
+            "nullable": false,
+            "default": "''",
+            "pk": 0,
+            "hidden": 0
+          },
+          {
+            "name": "receipt",
+            "type": "TEXT",
+            "nullable": false,
+            "default": "''",
+            "pk": 0,
+            "hidden": 0
+          },
+          {
+            "name": "reconciled",
             "type": "INTEGER",
             "nullable": false,
             "default": "0",
@@ -20558,7 +20614,7 @@
       "created_at_formats": []
     },
     "execution_budget_ledger": {
-      "digest": "a0:f9:d0:03:85:e1:4d:d3:52:5f:9f:95:e3:e3:95:78:6c:bf:14:64:71:01:a9:0f:a3:51:02:ca:ce:fd:38:5d",
+      "digest": "df:86:25:90:ac:00:62:49:5d:9c:ab:68:61:88:52:65:48:30:e8:5f:bd:d8:75:8a:5b:e3:a6:f3:11:07:da:33",
       "schema": {
         "columns": [
           {
@@ -20626,11 +20682,27 @@
             "hidden": 0
           },
           {
+            "name": "reserved",
+            "type": "INTEGER",
+            "nullable": false,
+            "default": "0",
+            "pk": 0,
+            "hidden": 0
+          },
+          {
             "name": "round_key",
             "type": "TEXT",
             "nullable": false,
             "default": null,
             "pk": 2,
+            "hidden": 0
+          },
+          {
+            "name": "round_loft",
+            "type": "INTEGER",
+            "nullable": false,
+            "default": "0",
+            "pk": 0,
             "hidden": 0
           },
           {
@@ -20664,6 +20736,123 @@
               },
               {
                 "column": "round_key",
+                "descending": false,
+                "key": true
+              },
+              {
+                "column": null,
+                "descending": false,
+                "key": false
+              }
+            ],
+            "sql": null
+          }
+        ]
+      },
+      "created_at_formats": []
+    },
+    "execution_budget_runs": {
+      "digest": "a3:2b:25:f8:c0:69:fa:d4:51:c6:24:86:6e:2a:c1:22:86:43:bd:d6:d0:e8:f9:c0:70:4a:60:c7:0b:09:3c:b9",
+      "schema": {
+        "columns": [
+          {
+            "name": "aabnet_at",
+            "type": "TEXT",
+            "nullable": false,
+            "default": "''",
+            "pk": 0,
+            "hidden": 0
+          },
+          {
+            "name": "adaptiv_loft",
+            "type": "INTEGER",
+            "nullable": false,
+            "default": "0",
+            "pk": 0,
+            "hidden": 0
+          },
+          {
+            "name": "dispatched",
+            "type": "INTEGER",
+            "nullable": false,
+            "default": "0",
+            "pk": 0,
+            "hidden": 0
+          },
+          {
+            "name": "haard_loft",
+            "type": "INTEGER",
+            "nullable": false,
+            "default": "0",
+            "pk": 0,
+            "hidden": 0
+          },
+          {
+            "name": "max_seconds",
+            "type": "REAL",
+            "nullable": false,
+            "default": "0",
+            "pk": 0,
+            "hidden": 0
+          },
+          {
+            "name": "parent_run_id",
+            "type": "TEXT",
+            "nullable": false,
+            "default": "''",
+            "pk": 0,
+            "hidden": 0
+          },
+          {
+            "name": "reserved",
+            "type": "INTEGER",
+            "nullable": false,
+            "default": "0",
+            "pk": 0,
+            "hidden": 0
+          },
+          {
+            "name": "run_id",
+            "type": "TEXT",
+            "nullable": false,
+            "default": null,
+            "pk": 1,
+            "hidden": 0
+          },
+          {
+            "name": "settled",
+            "type": "INTEGER",
+            "nullable": false,
+            "default": "0",
+            "pk": 0,
+            "hidden": 0
+          },
+          {
+            "name": "shared_budget_id",
+            "type": "TEXT",
+            "nullable": false,
+            "default": "''",
+            "pk": 0,
+            "hidden": 0
+          },
+          {
+            "name": "shared_loft",
+            "type": "INTEGER",
+            "nullable": false,
+            "default": "0",
+            "pk": 0,
+            "hidden": 0
+          }
+        ],
+        "indexes": [
+          {
+            "name": "sqlite_autoindex_execution_budget_runs_1",
+            "unique": true,
+            "origin": "pk",
+            "partial": false,
+            "parts": [
+              {
+                "column": "run_id",
                 "descending": false,
                 "key": true
               },

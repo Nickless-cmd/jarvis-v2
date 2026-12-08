@@ -39,6 +39,16 @@ def _widget_dir() -> Path:
     return shared_dir() / _WIDGET_REL
 
 
+def _plads_markoer(attachment_id: str) -> str:
+    """Markøren der bestemmer hvor fladen står i slutsvaret.
+
+    Formen er valgt så den er nem at skrive i prosa og umulig at forveksle med
+    markdown: `⟦flade:<attachment_id>⟧`. Læses af `_monter_paa_plads` i
+    `visible_runs_outcomes`, som splitter tekstblokken og sætter fladen dér.
+    """
+    return f"⟦flade:{attachment_id}⟧"
+
+
 def _exec_vis_widget(args: dict[str, Any]) -> dict[str, Any]:
     """Pak, gem og laeg widget'en i traaden. Kaster aldrig."""
     from core.services.widget_dokument import WidgetFejl, pak
@@ -70,11 +80,17 @@ def _exec_vis_widget(args: dict[str, Any]) -> dict[str, Any]:
     #
     # Fejler bindingen, afvises fladen. En widget der tegner med en reference
     # der ikke blev løst, ville vise et tal fra en anden kilde end den påstaaede.
+    # Run-id'et høres UDEN FOR begge grene (9/12-2026, GPT-review): det blev
+    # kun sat når `data` var givet, men live-grenen nedenfor bruger det til at
+    # udlede instansen. En flade med `live` og uden `data` gav derfor
+    # UnboundLocalError — og det er den hyppigste kombination for en tabel der
+    # følger en kilde.
+    run_id = str(args.get("_runtime_turn_id") or args.get("_runtime_run_id") or "")
+
     data = args.get("data")
     if data is not None:
         from core.services.jarvis_ui_guard import _bind_indhold
 
-        run_id = str(args.get("_runtime_turn_id") or args.get("_runtime_run_id") or "")
         try:
             raa_data = json.dumps(data, ensure_ascii=False)
         except (TypeError, ValueError) as exc:  # data er modellens argument: en fejl her er en dårlig bestilling, ikke en brækket server — svar den tilbage
@@ -203,10 +219,17 @@ def _exec_vis_widget(args: dict[str, Any]) -> dict[str, Any]:
         # Teksten er til HAM: fladen ER vist, saa han skal ikke gengive dens
         # indhold i prosa bagefter.
         "text": (f"Widget'en{' «' + titel + '»' if titel else ''} er vist i traaden "
-                 f"({len(raa)} bytes). Skriv kun det den ikke selv siger."),
+                 f"({len(raa)} bytes). Skriv kun det den ikke selv siger. "
+                 f"Vil du bestemme HVOR den staar i slutsvaret, skriv "
+                 f"«{_plads_markoer(attachment_id)}» paa sin egen linje dér."),
         "path": str(sti),
         "bytes": len(raa),
         "attachment_id": attachment_id,
+        # Placeringsmarkoeren (9/12-2026, Bjoern). Fladen monteres dér hvor
+        # den skrives i slutsvaret — se `_monter_paa_plads` i
+        # `visible_runs_outcomes`. Uden markoeren falder den tilbage til sit
+        # vaerktoejsanker, saa en flade aldrig kan forsvinde.
+        "plads": _plads_markoer(attachment_id),
     }
 
 

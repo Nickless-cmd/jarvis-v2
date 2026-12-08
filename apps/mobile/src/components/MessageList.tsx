@@ -713,7 +713,12 @@ export const MessageList = forwardRef<MessageListHandle, MessageListProps>(funct
         const afiler = attachmentBlocks(blocks)
         if (hasOrdering(blocks)) {
           const expanded: Row[] = []
-          const thread = threadBlocks(blocks!)
+          // Fil- og billedblokke bliver i rækkefølgen (9/12-2026, Bjørn):
+          // serveren monterer en flade på dens markørplads, og mobilen må ikke
+          // flytte den til turens sidste afsnit bagefter. `threadBlocks`
+          // filtrerer dem ud; her bygges tråden derfor af alle blokke undtagen
+          // værktøjsstøj, så en fil kan få sin egen række på sin egen plads.
+          const thread = (blocks ?? []).filter((b) => b.type !== 'progress')
           const lastTextIdx = thread.reduce(
             (acc, b, i) => (b.type === 'text' && (b.text ?? '').trim() ? i : acc),
             -1
@@ -732,10 +737,21 @@ export const MessageList = forwardRef<MessageListHandle, MessageListProps>(funct
                 // sted hører kilderne hjemme: én gang pr. tur, i bunden.
                 hideActions: bi !== lastTextIdx,
                 kildeBlokke: bi === lastTextIdx ? blocks : null,
-                // Filen hører til turens SIDSTE afsnit — samme sted som
-                // kilderne og som handlingsrækken sidder.
-                vedhaeftninger: bi === lastTextIdx && afiler.length ? afiler : undefined
+                // Filerne har nu deres EGEN række på deres plads, så de må
+                // ikke også hænges på det sidste afsnit.
+                vedhaeftninger: undefined
               })
+            } else if (b.type === 'file' || b.type === 'image') {
+              // Fladen står dér hvor den blev komponeret — ikke på turens
+              // sidste afsnit. Se `_monter_paa_plads` server-side.
+              if (((b.attachment_id ?? '') as string).trim() || ((b.url ?? '') as string).trim()) {
+                expanded.push({
+                  kind: 'attachments',
+                  key: `${m.id}-f${bi}`,
+                  items: [b],
+                  side: 'left',
+                })
+              }
             } else if (b.type === 'tool_use' && SKILL_VAERKTOEJER.has(String(b.name ?? ''))) {
               // Resultatet ligger i den tilhørende `tool_result`-blok, ikke i kaldet.
               const res = thread.find((r) => r.type === 'tool_result' && r.tool_use_id === b.id)
@@ -782,9 +798,10 @@ export const MessageList = forwardRef<MessageListHandle, MessageListProps>(funct
             }
           })
           // En tur UDEN tekstblokke (fx ren værktøjskørsel der ender med et
-          // billede) har ingen besked at hænge filen på. Så står den alene —
-          // det er bedre end at tabe den.
-          if (afiler.length && !expanded.some((r) => r.kind === 'msg')) {
+          // billede) har ingen besked at hænge filen på. Filen har nu sin egen
+          // række, så denne fallback må kun gælde når INGEN række blev bygget —
+          // ellers stod samme flade to gange.
+          if (afiler.length && !expanded.some((r) => r.kind === 'msg' || r.kind === 'attachments')) {
             expanded.push({ kind: 'attachments', key: `${m.id}-pub`, items: afiler, side: 'left' })
           }
           persisted.unshift(...expanded)

@@ -17,6 +17,7 @@ patch ses på kald-tidspunkt, ingen import-cyklus. ``time.sleep`` patches i test
 from __future__ import annotations
 
 import logging
+import re
 import threading
 import time
 from datetime import UTC, datetime
@@ -115,9 +116,10 @@ def _indsaet_ved_deres_vaerktoej(
     """
     if not filer:
         return blocks
-    medier = [f for f in filer if str(f.get("type") or "") in _SET_FOR_OEJET]
-    leverancer = [f for f in filer if str(f.get("type") or "") not in _SET_FOR_OEJET]
-    return _leverance_i_bunden(_indsat_ved_anker(blocks, medier), leverancer)
+    # Markøren går FØRST: en flade forfatteren selv har placeret skal ikke
+    # flyttes af en anker-regel bagefter.
+    blocks, filer = _monter_paa_plads(blocks, filer)
+    return _indsat_ved_anker(blocks, filer)
 
 
 def _indsat_ved_anker(blocks: list[dict], filer: list[dict]) -> list[dict]:
@@ -146,21 +148,88 @@ def _indsat_ved_anker(blocks: list[dict], filer: list[dict]) -> list[dict]:
     return ud + bagerst
 
 
-def _leverance_i_bunden(blocks: list[dict], filer: list[dict]) -> list[dict]:
-    """Læg leverancen efter den sidste blok der ikke er værktøjsstøj.
+_PLADS_RE = re.compile(r"⟦flade:([A-Za-z0-9_.:\-]{1,128})⟧")
 
-    Ikke efter `progress`: i den målte besked lå 26 sådanne blokke efter den
-    sidste prosa. «Bagerst i arrayet» ville dér være bagerst i data og ikke i
-    læsningen — og det var netop forskellen Bjørn pegede på.
+
+def _monter_paa_plads(
+    blocks: list[dict], filer: list[dict],
+) -> tuple[list[dict], list[dict]]:
+    """Montér hver flade dér hvor forfatteren satte dens markør.
+
+    ## Hvorfor placeringen flyttede ud af koden (9/12-2026, Bjørn)
+
+    Indtil nu havde placeringen ÉN ejer: en regel. En widget blev lagt i
+    bunden, fordi `vis_widget` typisk kaldes i en runde FØR teksten skrives,
+    så dens naturlige indeks var øverst. Reglen løste et ægte problem — men
+    den gjorde samtidig kompositionen umulig: tre flader genereret under
+    arbejdet endte altid i samme bunke, uanset hvad svaret handlede om.
+
+    Bjørn ophævede reglen: «Der er forskel på, hvornår en præsentation bliver
+    genereret, og hvor du vælger at placere den i slutsvaret.» Placeringen er
+    forfatterens valg, ikke værktøjskaldets indeks.
+
+    ## Hvorfor en markør i TEKSTEN
+
+    `vis_widget` returnerer `⟦flade:<attachment_id>⟧`. Skrives den i
+    slutsvaret, splittes tekstblokken og fladen monteres præcis der. Fordi
+    markøren ligger i tekstblokken og ikke i en sideordnet tabel, følger
+    placeringen med gennem persistens, replay og alle tre klienter uden at én
+    af dem behøver egen logik.
+
+    Ukendt id → markøren bliver stående i teksten. Et forsvundet id skal kunne
+    ses; en flade der stille forsvinder er værre end en synlig fejl.
     """
     if not filer:
-        return blocks
-    ud = list(blocks)
-    sidste = -1
-    for i, b in enumerate(ud):
-        if isinstance(b, dict) and b.get("type") != "progress":
-            sidste = i
-    return ud[: sidste + 1] + list(filer) + ud[sidste + 1 :]
+        return blocks, filer
+    efter_id: dict[str, dict] = {}
+    for f in filer:
+        aid = str(f.get("attachment_id") or "")
+        if aid:
+            efter_id.setdefault(aid, f)
+    if not efter_id:
+        return blocks, filer
+
+    ud: list[dict] = []
+    brugte: set[str] = set()
+    for b in blocks:
+        if not (isinstance(b, dict) and b.get("type") == "text"
+                and isinstance(b.get("text"), str)):
+            ud.append(b)
+            continue
+        tekst = b["text"]
+        if "⟦flade:" not in tekst:
+            ud.append(b)
+            continue
+
+        dele: list[dict] = []
+        sidste = 0
+        brugt_her = False
+        for m in _PLADS_RE.finditer(tekst):
+            aid = m.group(1)
+            fil = efter_id.get(aid)
+            if fil is None:
+                logger.warning(
+                    "visible_runs_outcomes: ukendt flade-markoer «%s» — "
+                    "markoeren bliver staaende", aid,
+                )
+                continue
+            foer = tekst[sidste:m.start()]
+            if foer.strip():
+                dele.append({**b, "text": foer})
+            dele.append(fil)
+            brugte.add(aid)
+            brugt_her = True
+            sidste = m.end()
+
+        if not brugt_her:
+            ud.append(b)
+            continue
+        rest = tekst[sidste:]
+        if rest.strip():
+            dele.append({**b, "text": rest})
+        ud.extend(dele or [b])
+
+    return ud, [f for f in filer if str(f.get("attachment_id") or "") not in brugte]
 
 
 def _with_thinking_block(

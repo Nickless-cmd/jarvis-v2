@@ -1129,10 +1129,22 @@ class ReferenceContract:
         if row["projection"] is not None:
             if _sha256(row["projection"].encode("utf-8")) != row["projection_digest"]:
                 raise _Refused("corrupted", "model-projektionen matcher ikke referencen")
+            # En EKSPLICIT sti eller et EKSPLICIT udsnit er en PTC-forespoergsel:
+            # kalderen peger paa de FAKTISKE data, ikke paa beskrivelsen af dem.
+            # Uden denne gren blev path/offset/limit virkningsloese saa snart
+            # referencen havde en projektion, og modellen kunne hverken
+            # inspicere, filtrere eller aggregere gennem referencen
+            # (uafhaengigt review 9/12-2026). Udsnittet er stadig afgraenset af
+            # MODEL_INLINE_CHARS, saa et enkelt kald kan ikke traekke hele
+            # datasaeettet ind i konteksten.
+            if path or offset or limit is not None:
+                view = _walk(payload, path) if path else payload
+                view, everything = _page(view, offset, limit)
+                size = len(view) if isinstance(view, str) else len(_dumps(view))
+                if size > MODEL_INLINE_CHARS:
+                    return {**self._summary(row), "truncated": True}, False
+                return view, everything and not path
             view = json.loads(row["projection"])
-            if path:
-                view = _walk(view, path)
-            view, _ = _page(view, offset, limit)
             return view, False
         if isinstance(payload, bytes):
             return self._summary(row), False

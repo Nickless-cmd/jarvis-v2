@@ -420,6 +420,59 @@ export function opdel(blokke: readonly ContentBlock[], underArbejde = false, sva
  * målte 27/11-2026 (ikon, ur og en løs tænke-linje uden for folden mod én
  * samlet linje inde i den).
  */
+/**
+ * En svar-sektions identitet.
+ *
+ * Målt 8/12-2026 (MN-EIU, persistent leveranceidentitet): nøglen faldt tilbage
+ * på en POSITIONSTÆLLER (`svar:0`, `svar:1`) når blokken ikke havde `blokId` —
+ * og medieblokke har den aldrig, fordi reduceren kun stempler tekst og
+ * tænkning. En sen runde der blev indskudt før svaret skubbede tælleren, React
+ * remountede fladen, og en åben widget eller et billede blinkede.
+ *
+ * Medieblokke får derfor deres nøgle fra blokkens EGEN reference —
+ * `attachment_id`, `url` eller `tool_use_id` — som er den samme i live-formen
+ * og i den persisterede form. Tekst beholder det hidtidige format: live-tekst
+ * har `blokId`, og persisteret tekst har en frossen liste, så positionstælleren
+ * er stabil dér.
+ */
+function stabilSektionsNoegle(blokke: readonly ContentBlock[], brugte: Map<string, number>): string {
+  const kerne = blokke.map(stabilBlokReference).filter(Boolean).join('|')
+  if (kerne) {
+    const basis = `svar:${kerne}`
+    const n = brugte.get(basis) ?? 0
+    brugte.set(basis, n + 1)
+    return n === 0 ? basis : `${basis}#${n}`
+  }
+  // Intet stabilt reference-felt: samme positionstæller som før, så en
+  // eksisterende nøgle ikke skifter betydning for ture der allerede er vist.
+  const n = brugte.get('__position') ?? 0
+  brugte.set('__position', n + 1)
+  return `svar:${n}`
+}
+
+function stabilBlokReference(b: ContentBlock): string {
+  if (b.type === 'text') return b.blokId ? String(b.blokId) : ''
+  if (b.type === 'image' || b.type === 'video') {
+    const ref = b.attachment_id || b.url || b.tool_use_id || b.filename
+    if (ref) return `${b.type}:${ref}`
+    return b.src ? `${b.type}:src:${kortHash(b.src)}` : ''
+  }
+  if (b.type === 'file') {
+    const ref = b.attachment_id || b.url || b.tool_use_id || b.filename
+    return ref ? `file:${ref}` : ''
+  }
+  return ''
+}
+
+function kortHash(tekst: string): string {
+  let h = 2166136261
+  for (let i = 0; i < tekst.length; i++) {
+    h ^= tekst.charCodeAt(i)
+    h = Math.imul(h, 16777619)
+  }
+  return (h >>> 0).toString(36)
+}
+
 function sektionerFraSvar(svar: readonly ContentBlock[], codeLifecycle = false, faerdig = false): SvarSektion[] {
   if (codeLifecycle && svarHarAutoritativeRunder(svar)) return sektionerFraSvarEfterRundeidentitet(svar, faerdig)
   const sektioner: SvarSektion[] = []
@@ -430,13 +483,14 @@ function sektionerFraSvar(svar: readonly ContentBlock[], codeLifecycle = false, 
   // indskydes, så et indeks i den samlede liste flytter sig og React remounter
   // paragraffen (målt 30/11-2026 i Chromium: både live→gemt og sen-merge tabte
   // svarparagraffen). Tælleren her ændrer sig ikke ved en indskudt runde.
-  let blokkeNr = 0
+  // Svar-sektionerne tælles for sig. Nøglen kommer fra blokkens EGEN reference
+  // (`stabilSektionsNoegle`), ikke fra en positionstæller: en indskudt runde
+  // flyttede tælleren, React remountede fladen, og en åben widget eller et
+  // billede blinkede (målt 8/12-2026).
+  const brugteNoegler = new Map<string, number>()
   const afslutBlokke = () => {
     if (blokke.length === 0) return
-    const foerste = blokke[0]!
-    const id = 'blokId' in foerste && foerste.blokId ? String(foerste.blokId) : ''
-    sektioner.push({ slags: 'blokke', blokke, noegle: `svar:${id || blokkeNr}` })
-    blokkeNr += 1
+    sektioner.push({ slags: 'blokke', blokke, noegle: stabilSektionsNoegle(blokke, brugteNoegler) })
     blokke = []
   }
   const afslutRunde = () => {
@@ -493,14 +547,11 @@ function sektionerFraSvarEfterRundeidentitet(svar: readonly ContentBlock[], faer
   const pladser = new Map<string, number>()
   const ventende = new Map<string, ArbejdsElement[]>()
   let blokke: ContentBlock[] = []
-  let blokkeNr = 0
   let senesteRunde: number | null = null
+  const brugteNoegler = new Map<string, number>()
   const afslutBlokke = () => {
     if (blokke.length === 0) return
-    const foerste = blokke[0]!
-    const id = 'blokId' in foerste && foerste.blokId ? String(foerste.blokId) : ''
-    sektioner.push({ slags: 'blokke', blokke, noegle: `svar:${id || blokkeNr}` })
-    blokkeNr += 1
+    sektioner.push({ slags: 'blokke', blokke, noegle: stabilSektionsNoegle(blokke, brugteNoegler) })
     blokke = []
   }
   // Strækning som i `opdelEfterRundeidentitet`: ingen tekst siden den seneste runde-sektion → samme linje.

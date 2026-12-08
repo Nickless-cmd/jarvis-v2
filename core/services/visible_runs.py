@@ -3596,6 +3596,20 @@ async def _stream_visible_run(
                                 _fo_from_p, _fo_from_m = _active_provider, _active_model
                                 _active_provider, _active_model = _fo_target
                                 _did_failover = True
+                                # MN-004 (Bjoern 9/12-2026): de exchanges der nu
+                                # genbruges, kommer fra den provider vi forlod.
+                                # Uden markeringen ser det ud som om modellen
+                                # husker sin EGEN taenkning, mens den laeser en
+                                # andens. Markeringen foelger med exchangen ind i
+                                # beskedlisten og overlever replay.
+                                try:
+                                    import dataclasses as _dc_fo
+                                    _followup_exchanges = [
+                                        _dc_fo.replace(_ex_fo, reasoning_translated=True)
+                                        for _ex_fo in _followup_exchanges
+                                    ]
+                                except Exception:
+                                    pass
                                 # Budget: a failover consumes a turn-retry slot so the
                                 # whole turn stays bounded even if the fallback also dies.
                                 _turn_total_retries += 1

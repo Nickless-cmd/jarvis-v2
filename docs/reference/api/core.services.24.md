@@ -433,13 +433,17 @@ _Reasoning-kontinuitet gennem et forloeb — ét sted, ikke tre kopier._
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| class | `ContinuityReport` | `` | Hvad der faktisk skete med reasoning-feltet i denne beskedliste. | [src](../../../core/services/reasoning_continuity.py#L60) |
-| method | `ContinuityReport.state` | `(self)` | Den samlede tilstand: det vaerste der skete vinder. | [src](../../../core/services/reasoning_continuity.py#L70) |
-| method | `ContinuityReport.complete` | `(self)` | Er hver eneste assistant-tur baaret af sin egen taenkning? | [src](../../../core/services/reasoning_continuity.py#L84) |
-| method | `ContinuityReport.as_dict` | `(self)` | — | [src](../../../core/services/reasoning_continuity.py#L88) |
-| function | `_reasoning_of` | `(message)` | — | [src](../../../core/services/reasoning_continuity.py#L99) |
-| function | `ensure_continuity` | `(messages, *, model, provider=…, translated=…)` | Udfyld manglende ``reasoning_content`` og rapportér hvad der skete. | [src](../../../core/services/reasoning_continuity.py#L103) |
-| function | `mark_translated` | `(messages)` | Markér en genbrugt beskedliste som oversat fra en anden provider. | [src](../../../core/services/reasoning_continuity.py#L150) |
+| class | `ContinuityReport` | `` | Hvad der faktisk skete med reasoning-feltet i denne beskedliste. | [src](../../../core/services/reasoning_continuity.py#L114) |
+| method | `ContinuityReport.state` | `(self)` | Den samlede tilstand: det vaerste der skete vinder. | [src](../../../core/services/reasoning_continuity.py#L126) |
+| method | `ContinuityReport.complete` | `(self)` | Er hver eneste assistant-tur baaret af sin egen taenkning? | [src](../../../core/services/reasoning_continuity.py#L140) |
+| method | `ContinuityReport.as_dict` | `(self)` | — | [src](../../../core/services/reasoning_continuity.py#L144) |
+| function | `_reasoning_of` | `(message)` | Turens eget reasoning — begge feltnavne, fordi protokollerne er uenige. | [src](../../../core/services/reasoning_continuity.py#L156) |
+| function | `is_placeholder` | `(text)` | Er teksten en kompatibilitets-placeholder frem for reasoning? | [src](../../../core/services/reasoning_continuity.py#L171) |
+| function | `provenance_of` | `(message)` | Den vedvarende markering, hvis den findes og er gyldig. | [src](../../../core/services/reasoning_continuity.py#L176) |
+| function | `classify` | `(message)` | Tilstanden for én assistant-tur — markeringen foerst, indholdet bagefter. | [src](../../../core/services/reasoning_continuity.py#L182) |
+| function | `ensure_continuity` | `(messages, *, model, provider=…, translated=…)` | Udfyld manglende ``reasoning_content``, saet provenance og rapportér. | [src](../../../core/services/reasoning_continuity.py#L203) |
+| function | `mark_translated` | `(messages)` | Markér en genbrugt beskedliste som oversat fra en anden provider. | [src](../../../core/services/reasoning_continuity.py#L278) |
+| function | `carry_provenance` | `(source, rebuilt, *, key=…)` | Baer provenance fra en kilde-liste over i en genopbygget liste. | [src](../../../core/services/reasoning_continuity.py#L304) |
 
 ## `core/services/reasoning_detectors.py`
 _Reasoning detectors for the reasoning-interceptor._

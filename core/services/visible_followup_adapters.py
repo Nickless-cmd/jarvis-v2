@@ -306,6 +306,12 @@ class OllamaFollowupAdapter:
             # `thinking` i assistant-beskeder for thinking-modeller.
             if exch.reasoning_content:
                 _asst["thinking"] = exch.reasoning_content
+            # MN-004: en exchange der blev genbrugt efter failover kommer fra en
+            # ANDEN provider. Markeringen baeres ind i beskeden, saa
+            # ensure_continuity klassificerer den som oversat — ikke bevaret.
+            if exch.reasoning_translated:
+                _asst["reasoning_provenance"] = "translated"
+                _asst["reasoning_translated"] = True
             messages.append(_asst)
             _billeder: list[dict] = []
             for tr in exch.results:

@@ -193,6 +193,11 @@ class ToolExchange:
     # bliver en del af det cachelagrede praefiks fra naeste runde. DeepSeeks
     # praefiks-cache roeres derfor ikke.
     user_message: str = ""
+    # MN-004 (Bjoern 9/12-2026): sat naar denne exchange blev genbrugt efter et
+    # provider-failover. Uden markeringen ser det ud som om modellen husker sin
+    # egen taenkning, mens den laeser en andens. Saettes med
+    # ``dataclasses.replace`` — klassen er frozen.
+    reasoning_translated: bool = False
 
 
 # ── Adapter protocol ─────────────────────────────────────────────────────────

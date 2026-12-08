@@ -5,31 +5,57 @@
 DeepSeek thinking-mode afviser en request med HTTP 400 hvis en tidligere
 assistant-tur mangler ``reasoning_content``. Tre steder i koden udfyldte
 derfor feltet med en placeholder, hver med sin egen streng og hver uden at
-sige til nogen at der var sket et tab. Resultatet var at kontinuiteten
-kunne gaa tabt uden at det kunne ses: modellen fik en request der blev
-accepteret, men baandet til dens egen tidligere taenkning var klippet.
+sige til nogen at der var sket et tab.
 
 MN-004 (Bjoern 8/12-2026) kraever at kontinuitet er en TILSTAND der kan
-aflaeses, ikke en antagelse. Dette modul er den ene funktion der baade
-udfylder feltet og returnerer hvad der faktisk skete.
+aflaeses, ikke en antagelse.
 
-## Tilstandene
+## Hvad den foerste version gjorde forkert (maalt 9/12-2026)
+
+Den klassificerede ethvert ikke-tomt ``reasoning_content`` som ``preserved``.
+Det gav to fejl der begge gjorde tilstanden vaerdiloes:
+
+1. En placeholder indsat i ét gennemloeb blev i det naeste laest som aegte
+   reasoning — tabet forsvandt ved replay.
+2. ``mark_translated`` skrev ``reasoning_translated``, som
+   ``ensure_continuity`` aldrig laeste. En oversat tur blev derfor
+   ``preserved``.
+
+## Tilstanden er PROVENANCE, ikke feltets indhold
+
+Hver assistant-tur baerer ``reasoning_provenance`` — en vedvarende markering
+af hvad der faktisk skete med dens reasoning:
 
 ``preserved``   turen havde sit eget reasoning — intet blev erstattet.
 ``lost``        turen manglede det og fik en placeholder. Baandet er brudt.
-``translated``  turen kom fra en ANDEN provider (fx failover til Ollama),
-                saa dens reasoning er ikke den samme slags. Baandet findes,
-                men det er oversat, ikke bevaret.
+``translated``  turen kom fra en ANDEN provider eller et andet protokol-lag
+                (fx failover til Ollama). Baandet findes, men det er oversat.
 
-``translated`` er med vilje ikke ``preserved``: en failover der genbruger
-exchanges uden at markere det faar det til at se ud som om modellen husker
-sin egen taenkning, mens den i virkeligheden laeser en andens.
+Markeringen vinder ALTID over feltets indhold. En tur der én gang er ``lost``
+bliver ikke ``preserved`` fordi en placeholder nu staar i feltet — praecis
+den fejl den foerste version gjorde. Er markeringen vaek (fx fordi en
+mellemregning byggede beskeden forfra), klassificeres der ud fra indholdet,
+og en kendt placeholder er da et TAB — aldrig en bevarelse.
+
+## Tilstanden overlever en DB-tur
+
+Naar beskeden gaar gennem ``chat_messages`` og tilbage, er det eneste der
+overlever ``reasoning_content`` selv. Derfor baerer HVER tilstand sin EGEN
+placeholder-streng: teksten er markeringen. En ``translated``-tur bliver ikke
+laest som ``lost`` blot fordi provenance-feltet ikke blev gemt.
+
+## De tre tilfaelde der skal kunne skelnes
+
+``manglende reasoning``          intet felt, ingen markering     -> lost
+``kompatibilitets-placeholder``  kendt streng i feltet            -> lost
+``faktisk protokoloversaettelse`` egen streng / ``translated=True`` -> translated
 
 ## Hvad modulet IKKE goer
 
-Det skriver ikke til disk, kalder ikke netvaerket og aendrer ikke
-beskederne ud over at tilfoeje det felt API'et kraever. Det er en ren
-funktion over beskedlisten.
+Det skriver ikke til disk, kalder ikke netvaerket og aendrer ikke beskedernes
+reasoning, ``signature`` eller ``tool_calls``. En placeholder indsaettes kun
+hvor feltet er tomt eller allerede er en placeholder — aldrig oven paa et
+aegte spor.
 """
 
 from __future__ import annotations
@@ -51,9 +77,37 @@ MISSING_PLACEHOLDER = (
     "field so deepseek thinking-mode accepts the request]"
 )
 
+#: Placeholder for en tur der kom gennem en protokoloversaettelse. Bevidst
+#: FORSKELLIG fra ``MISSING_PLACEHOLDER``: teksten er den vedvarende
+#: markering, saa tilstanden overlever en DB-tur uden et ekstra felt.
+TRANSLATED_PLACEHOLDER = (
+    "[reasoning trace translated from another provider or protocol — "
+    "continuity preserved as translation, not as this model's own trace]"
+)
+
 PRESERVED = "preserved"
 LOST = "lost"
 TRANSLATED = "translated"
+
+#: Feltet der baerer tilstanden gennem replay, retry og formattering.
+PROVENANCE_KEY = "reasoning_provenance"
+
+#: Aeldre markering; laeses stadig saa kode uden det nye felt virker.
+LEGACY_TRANSLATED_KEY = "reasoning_translated"
+
+_STATES = frozenset({PRESERVED, LOST, TRANSLATED})
+
+#: Kendte placeholder-strenge. De er kompatibilitet, ikke reasoning.
+PLACEHOLDERS = frozenset(
+    {LEGACY_PLACEHOLDER, MISSING_PLACEHOLDER, TRANSLATED_PLACEHOLDER}
+)
+
+#: Hvilken tilstand en given placeholder baerer. Teksten ER markeringen.
+_PLACEHOLDER_STATE = {
+    LEGACY_PLACEHOLDER: LOST,
+    MISSING_PLACEHOLDER: LOST,
+    TRANSLATED_PLACEHOLDER: TRANSLATED,
+}
 
 
 @dataclass(slots=True)
@@ -65,6 +119,8 @@ class ContinuityReport:
     translated: int = 0
     #: Indeks i den returnerede liste for de ture der mistede traaden.
     lost_turns: list[int] = field(default_factory=list)
+    #: Ture hvor markeringen og feltets indhold var uenige. Markeringen vandt.
+    conflicts: list[int] = field(default_factory=list)
 
     @property
     def state(self) -> str:
@@ -92,12 +148,56 @@ class ContinuityReport:
             "lost": self.lost,
             "translated": self.translated,
             "lost_turns": list(self.lost_turns),
+            "conflicts": list(self.conflicts),
             "complete": self.complete,
         }
 
 
 def _reasoning_of(message: Mapping[str, Any]) -> str:
-    return str(message.get("reasoning_content") or "").strip()
+    """Turens eget reasoning — begge feltnavne, fordi protokollerne er uenige.
+
+    ``reasoning_content`` er DeepSeeks navn; ``thinking`` er Ollamas. En
+    exchange serialiseret til Ollama baerer sit spor i ``thinking``. Uden
+    begge navne ville et aegte spor blive laest som et tab og faa en
+    placeholder oven paa — praecis den transformation MN-004 forbyder.
+    """
+    for felt in ("reasoning_content", "thinking"):
+        text = str(message.get(felt) or "").strip()
+        if text:
+            return text
+    return ""
+
+
+def is_placeholder(text: str) -> bool:
+    """Er teksten en kompatibilitets-placeholder frem for reasoning?"""
+    return text.strip() in PLACEHOLDERS
+
+
+def provenance_of(message: Mapping[str, Any]) -> str | None:
+    """Den vedvarende markering, hvis den findes og er gyldig."""
+    value = str(message.get(PROVENANCE_KEY) or "").strip().lower()
+    return value if value in _STATES else None
+
+
+def classify(message: Mapping[str, Any]) -> str:
+    """Tilstanden for én assistant-tur — markeringen foerst, indholdet bagefter.
+
+    Raekkefoelgen er selve vaernet: en ``lost``-tur hvis felt nu indeholder en
+    placeholder bliver ALDRIG ``preserved``. Uden en markering er en kendt
+    placeholder et tab, ikke en bevarelse — og en ``translated``-placeholder
+    siger stadig ``translated`` fordi teksten baerer tilstanden.
+    """
+    marked = provenance_of(message)
+    if marked is not None:
+        return marked
+    if message.get(LEGACY_TRANSLATED_KEY):
+        return TRANSLATED
+    text = _reasoning_of(message)
+    if not text:
+        return LOST
+    if is_placeholder(text):
+        return _PLACEHOLDER_STATE.get(text, LOST)
+    return PRESERVED
 
 
 def ensure_continuity(
@@ -107,12 +207,16 @@ def ensure_continuity(
     provider: str = "deepseek",
     translated: bool = False,
 ) -> tuple[list[dict[str, Any]], ContinuityReport]:
-    """Udfyld manglende ``reasoning_content`` og rapportér hvad der skete.
+    """Udfyld manglende ``reasoning_content``, saet provenance og rapportér.
 
     ``translated=True`` bruges naar beskedlisten kommer fra en anden provider
-    end den der skal svare nu (failover). Ture UDEN eget reasoning taeller da
-    som ``translated`` frem for ``lost``: baandet er ikke brudt, det er
-    oversat — og det skal kunne ses at det er tilfaeldet.
+    eller et andet protokol-lag end det der skal svare nu (failover). Ture
+    UDEN eget reasoning taeller da som ``translated`` frem for ``lost``:
+    baandet er ikke brudt, det er oversat — og det skal kunne ses.
+
+    En tur der allerede baerer en gyldig markering beholder den: en eksplicit
+    ``preserved`` nedgraderes ikke af en bred ``translated``, for dens eget
+    spor er stadig dens eget.
 
     Er modellen ikke en thinking-model, returneres listen uroert med en
     rapport hvor intet er tabt: feltet er ikke noedvendigt, saa dets fravaer
@@ -131,17 +235,41 @@ def ensure_continuity(
         if item.get("role") != "assistant":
             out.append(item)
             continue
-        if _reasoning_of(item):
+
+        marked = provenance_of(item)
+        state = classify(item)
+        text = _reasoning_of(item)
+
+        # En liste der kommer gennem en protokoloversaettelse: ture uden egen
+        # markering der ellers ville vaere tabt, er oversat i stedet.
+        if translated and marked is None and state == LOST:
+            state = TRANSLATED
+
+        # Markering siger tabt/oversat, men feltet baerer et aegte spor.
+        if state != PRESERVED and text and not is_placeholder(text):
+            report.conflicts.append(index)
+
+        if state == PRESERVED:
             report.preserved += 1
+            item[PROVENANCE_KEY] = PRESERVED
             out.append(item)
             continue
-        if translated:
+
+        if state == TRANSLATED:
             report.translated += 1
-            item["reasoning_content"] = MISSING_PLACEHOLDER
         else:
             report.lost += 1
             report.lost_turns.append(index)
-            item["reasoning_content"] = MISSING_PLACEHOLDER
+
+        # Placeholderen er kompatibilitet, ikke indhold: den maa kun ligge hvor
+        # der ikke allerede staar et aegte spor. Oversat og tabt faar HVER sin
+        # streng, saa tilstanden kan laeses tilbage fra beskeden alene.
+        if not text or is_placeholder(text):
+            item["reasoning_content"] = (
+                TRANSLATED_PLACEHOLDER if state == TRANSLATED else MISSING_PLACEHOLDER
+            )
+
+        item[PROVENANCE_KEY] = state
         out.append(item)
 
     return out, report
@@ -153,13 +281,58 @@ def mark_translated(
     """Markér en genbrugt beskedliste som oversat fra en anden provider.
 
     Failover genbruger exchanges uaendret. Uden en markering ser det ud som
-    om modellen husker sin egen taenkning. Markeringen ligger i et felt
-    API'et ignorerer, saa den kan ikke aendre requesten — kun aflaeses.
+    om modellen husker sin egen taenkning. Markeringen ligger i felter API'et
+    ignorerer, saa den kan ikke aendre requesten — kun aflaeses.
+
+    Baade det vedvarende ``reasoning_provenance`` og det aeldre
+    ``reasoning_translated`` saettes: det foerste overlever replay, det andet
+    laeses af kode der ikke kender det nye felt.
     """
     out: list[dict[str, Any]] = []
     for message in messages:
         item = dict(message)
         if item.get("role") == "assistant":
-            item["reasoning_translated"] = True
+            item[LEGACY_TRANSLATED_KEY] = True
+            # En tur der allerede ER bevaret maa ikke nedgraderes af en bred
+            # markering: dens eget spor er stadig dens eget.
+            if provenance_of(item) != PRESERVED:
+                item[PROVENANCE_KEY] = TRANSLATED
+        out.append(item)
+    return out
+
+
+def carry_provenance(
+    source: Iterable[Mapping[str, Any]],
+    rebuilt: Iterable[dict[str, Any]],
+    *,
+    key: str = "created_at",
+) -> list[dict[str, Any]]:
+    """Baer provenance fra en kilde-liste over i en genopbygget liste.
+
+    Naar en mellemregning bygger beskedlisten forfra (transcript, replay,
+    formattering) forsvinder ``reasoning_provenance``, fordi det nye dict kun
+    faar de felter byggeren kender. Uden dette trin ville en ``lost``-tur
+    blive klassificeret som ``preserved`` igen — praecis fejlen MN-004 skal
+    forhindre.
+
+    Sammenkoblingen er ``key`` (normalt ``created_at``), fordi det er den ene
+    vaerdi der overlever en genopbygning. Kan en post ikke parres, roeres den
+    ikke: en manglende markering er aerligere end en gaettet.
+    """
+    index: dict[str, Mapping[str, Any]] = {}
+    for message in source:
+        marker = str(message.get(key) or "").strip()
+        if marker and marker not in index:
+            index[marker] = message
+
+    out: list[dict[str, Any]] = []
+    for message in rebuilt:
+        item = dict(message)
+        marker = str(item.get(key) or "").strip()
+        original = index.get(marker) if marker else None
+        if original is not None and item.get("role") == "assistant":
+            for felt in (PROVENANCE_KEY, LEGACY_TRANSLATED_KEY):
+                if felt not in item and felt in original:
+                    item[felt] = original[felt]
         out.append(item)
     return out

@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 11519/20778 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 11524/20782 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -28,7 +28,7 @@ Generated from source. 11519/20778 functions/methods documented (55%). The list 
 | `core.memory` | 55 | 142 | 38% |
 | `core.plugins` | 6 | 9 | 66% |
 | `core.runtime` | 979 | 1710 | 57% |
-| `core.services` | 7799 | 14200 | 54% |
+| `core.services` | 7804 | 14204 | 54% |
 | `core.services.decision_triggers` | 3 | 6 | 50% |
 | `core.services.nexus_events` | 43 | 88 | 48% |
 | `core.services.prompt_sections` | 156 | 244 | 63% |
@@ -1838,7 +1838,7 @@ Generated from source. 11519/20778 functions/methods documented (55%). The list 
 - `core/services/push_dispatcher.py` :: `on_reminder` (L255)
 - `core/services/r2_5_haandhaevelse.py` :: `er_bagdoer` (L84)
 - `core/services/reasoning_classifier.py` :: `build_reasoning_classifier_surface` (L275)
-- `core/services/reasoning_continuity.py` :: `ContinuityReport.as_dict` (L88)
+- `core/services/reasoning_continuity.py` :: `ContinuityReport.as_dict` (L144)
 - `core/services/reasoning_escalation.py` :: `build_reasoning_escalation_surface` (L232)
 - `core/services/reasoning_interceptor.py` :: `intercept_round` (L161)
 - `core/services/reboot_awareness_daemon.py` :: `build_reboot_awareness_surface` (L227)
@@ -2464,10 +2464,10 @@ Generated from source. 11519/20778 functions/methods documented (55%). The list 
 - `core/services/visible_first_pass_output.py` :: `FirstPassOutputFilter.flush` (L140)
 - `core/services/visible_first_pass_pump.py` :: `pump_first_pass` (L10)
 - `core/services/visible_first_pass_text.py` :: `FirstPassText.text` (L39)
-- `core/services/visible_followup_adapters.py` :: `CodexFollowupAdapter.stream_followup` (L1491)
-- `core/services/visible_followup_adapters.py` :: `OllamaFollowupAdapter.stream_followup` (L328)
-- `core/services/visible_followup_adapters.py` :: `OpenAICompatFollowupAdapter.stream_followup` (L949)
-- `core/services/visible_followup_events.py` :: `FollowupAdapter.stream_followup` (L205)
+- `core/services/visible_followup_adapters.py` :: `CodexFollowupAdapter.stream_followup` (L1497)
+- `core/services/visible_followup_adapters.py` :: `OllamaFollowupAdapter.stream_followup` (L334)
+- `core/services/visible_followup_adapters.py` :: `OpenAICompatFollowupAdapter.stream_followup` (L955)
+- `core/services/visible_followup_events.py` :: `FollowupAdapter.stream_followup` (L210)
 - `core/services/visible_followup_events.py` :: `er_fejlstatus` (L166)
 - `core/services/visible_followup_results.py` :: `to_followup_results` (L39)
 - `core/services/visible_member_prompt.py` :: `build_member_prompt` (L30)
@@ -2494,14 +2494,14 @@ Generated from source. 11519/20778 functions/methods documented (55%). The list 
 - `core/services/visible_runs.py` :: `VisibleRunController.cancel` (L598)
 - `core/services/visible_runs.py` :: `VisibleRunController.clear_stream` (L595)
 - `core/services/visible_runs.py` :: `VisibleRunController.is_cancelled` (L605)
-- `core/services/visible_runs.py` :: `cancel_visible_run` (L7335)
-- `core/services/visible_runs.py` :: `get_active_visible_run` (L7360)
-- `core/services/visible_runs.py` :: `get_last_visible_capability_use` (L7398)
-- `core/services/visible_runs.py` :: `get_last_visible_run_outcome` (L7394)
-- `core/services/visible_runs.py` :: `get_visible_run_controller` (L7331)
-- `core/services/visible_runs.py` :: `register_visible_run` (L7293)
-- `core/services/visible_runs.py` :: `set_last_visible_capability_use` (L7415)
-- `core/services/visible_runs.py` :: `unregister_visible_run` (L7346)
+- `core/services/visible_runs.py` :: `cancel_visible_run` (L7349)
+- `core/services/visible_runs.py` :: `get_active_visible_run` (L7374)
+- `core/services/visible_runs.py` :: `get_last_visible_capability_use` (L7412)
+- `core/services/visible_runs.py` :: `get_last_visible_run_outcome` (L7408)
+- `core/services/visible_runs.py` :: `get_visible_run_controller` (L7345)
+- `core/services/visible_runs.py` :: `register_visible_run` (L7307)
+- `core/services/visible_runs.py` :: `set_last_visible_capability_use` (L7429)
+- `core/services/visible_runs.py` :: `unregister_visible_run` (L7360)
 - `core/services/visible_runs_learning_signals.py` :: `record_visible_run_learning_signals` (L53)
 - `core/services/visible_runs_outcomes.py` :: `set_last_visible_run_outcome` (L1081)
 - `core/services/visible_runs_sections/approval_wait.py` :: `unregister_live_approval` (L113)

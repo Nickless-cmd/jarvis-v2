@@ -584,10 +584,14 @@ def test_unknown_outcome_blokerer_mutation_men_ikke_read_only_eller_idempotensno
         run, rk1, "r2", operation_key="op-read", effect_class="read_only",
     ) is True
 
-    # 3. Mutation MED idempotensnøgle -> unknown_outcome -> TILLADT kun med SAMME nøgle.
+    # 3. Mutation MED idempotensnøgle -> unknown_outcome. Nøglen alene er IKKE et
+    #    bevis (8/12-2026): kun når den UDFØRENDE tjeneste selv håndhæver den, må
+    #    et retry slippe igennem. Ellers ville nøglen være en undskyldning for at
+    #    udføre mutationen igen.
     assert eb.reserver(
         run, rk0, "i1", operation_key="op-idem",
         effect_class="non_idempotent_write", idempotency_key="idem-key-42",
+        tool_name="nexus_post",
     ) is True
     assert eb.noter_dispatch(run, rk0, "i1") is True
     assert eb.noter_ukendt_udfald(run, rk0, "i1", tilstand="unknown_outcome") is True
@@ -601,7 +605,14 @@ def test_unknown_outcome_blokerer_mutation_men_ikke_read_only_eller_idempotensno
         run, rk1, "i3", operation_key="op-idem",
         effect_class="non_idempotent_write", idempotency_key="forkert-noegle",
     ) is False
+    # Samme nøgle, men INTET værktøj der beviseligt håndhæver den -> BLOKERET.
     assert eb.reserver(
         run, rk1, "i4", operation_key="op-idem",
         effect_class="non_idempotent_write", idempotency_key="idem-key-42",
+    ) is False
+    # Samme nøgle OG et værktøj hvis tjeneste selv håndhæver den -> TILLADT.
+    assert eb.reserver(
+        run, rk1, "i5", operation_key="op-idem",
+        effect_class="non_idempotent_write", idempotency_key="idem-key-42",
+        tool_name="nexus_post",
     ) is True

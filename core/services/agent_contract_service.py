@@ -317,10 +317,9 @@ def dispatch_agent(
     intet oprettet."""
     if budget_decision:
         # Facaden (agent_task_facade) har allerede klemt `budget_tokens` til den
-        # effektive graense; beslutningen foelger med som BEGRUNDELSEN for hvad der
-        # blev klemt. Den accepteres her, saa et kald fra facaden ikke kaster, men
-        # gemmes endnu ikke i assignmentets `budget_json` — det er en aaben,
-        # afgraenset mangel, ikke en tavs (integration 8/12-2026).
+        # effektive graense; beslutningen er BEGRUNDELSEN for hvad der blev klemt.
+        # Den gaar nu med i `contract` -> `bind_new_agent` -> assignmentets
+        # `budget_json`, saa den er synlig i observability og lineage.
         logger.info("dispatch: budget-beslutning %s", budget_decision)
     if (bad := _guard(owner_user_id, origin_session_id)):
         return bad
@@ -471,7 +470,11 @@ def dispatch_agent(
                      "parent_run_id": parent_run_id},
             contract={"idempotency_key": idempotency_key, "request_digest": digest,
                        "target": target, "expected_result": expected_result,
-                       "deadline_at": deadline_at},
+                       "deadline_at": deadline_at,
+                       # Beslutningen foelger med hele vejen til assignmentets
+                       # `budget_json` — ellers er den kun en log-linje, og en
+                       # nedjustering er usynlig for observability og lineage.
+                       "budget_decision": budget_decision},
         )
     except Exception as exc:
         logger.warning("dispatch_agent: spawn fejlede", exc_info=True)

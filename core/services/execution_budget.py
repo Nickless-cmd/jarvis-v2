@@ -145,6 +145,30 @@ def er_laesende(effect_class: str) -> bool:
     """Kun eksplicit og beviseligt `read_only` — alt andet behandles som skrivende."""
     return str(effect_class or "").strip() == "read_only"
 
+#: Vaerktoejer hvor den UDFOERENDE tjeneste selv haandhaever noeglen — dvs. et
+#: gentaget kald med samme noegle returnerer det SAMME resultat i stedet for at
+#: udfoere virkningen igen. Kun disse maa slippe en mutation igennem et uafklaret
+#: udfald paa en identisk noegle: en noegle VI skriver i ledgeren er ikke et bevis
+#: — beviset er haandhaevelsen i den anden ende.
+#:
+#: Hver post kraever et konkret sted i kilden der viser haandhaevelsen. Tilfoej
+#: aldrig et navn her fordi det «lyder idempotent».
+IDEMPOTENS_HAANDHAEVET: dict[str, str] = {
+    # UNIQUE-kolonne + opslag FOER oprettelse: samme noegle genbruger jobbet.
+    "veo_video_generate": "core/services/veo_job_store.py:30 (UNIQUE) + get_job_by_idempotency_key",
+    # principal+noegle hashes til besked-id; et retry finder og fuldfoerer SAMME besked.
+    "nexus_post": "core/services/nexus_inbox.py:20-26,279",
+}
+
+
+def haandhaever_idempotens(tool_name: str) -> bool:
+    """True kun naar den udfoerende tjeneste beviseligt haandhaever noeglen selv.
+
+    En tom vaerdi er et NEJ: et kald uden et kendt vaerktoejsnavn kan ikke loefte
+    bevisbyrden for at en mutation maa gentages.
+    """
+    return str(tool_name or "").strip() in IDEMPOTENS_HAANDHAEVET
+
 
 def byg_operationsnoegle(
     tool_name: str,
@@ -454,6 +478,9 @@ def _ensure(conn: sqlite3.Connection) -> None:
         "ALTER TABLE execution_budget_calls ADD COLUMN receipt TEXT NOT NULL DEFAULT ''",
         "ALTER TABLE execution_budget_calls ADD COLUMN reconciled INTEGER NOT NULL DEFAULT 0",
         "ALTER TABLE execution_budget_calls ADD COLUMN idempotency_key TEXT NOT NULL DEFAULT ''",
+        #: Hvilket vaerktoej operationen blev udfoert med. Noeglen alene siger
+        #: intet om hvorvidt nogen haandhaever den (8/12-2026).
+        "ALTER TABLE execution_budget_calls ADD COLUMN tool_name TEXT NOT NULL DEFAULT ''",
     ):
         try:
             conn.execute(_ddl)
@@ -618,7 +645,8 @@ def reserver(run_id: str, round_key: str, call_id: str, *,
              operation_key: str = "",
              effect_class: str = "unknown",
              operation_scope: dict[str, str] | str | None = None,
-             idempotency_key: str = "") -> bool:
+             idempotency_key: str = "",
+             tool_name: str = "") -> bool:
     """Reservér dispatch-plads for ÉT bestemt kald — atomisk og identitetsbaseret.
 
     True = reserveret, False = afvist. Afvisningen kan skyldes:
@@ -628,7 +656,8 @@ def reserver(run_id: str, round_key: str, call_id: str, *,
     * den logiske operation har et uafklaret udfald på tværs af runder (for
       tilstand 4 ``unknown_outcome`` blokeres retry automatisk når effektklassen
       ikke er beviseligt ``read_only`` og operationen ikke bærer samme
-      ``idempotency_key``)
+      ``idempotency_key`` *og* det udførende værktøj beviseligt håndhæver den
+      selv — se ``IDEMPOTENS_HAANDHAEVET``)
     * den logiske operation har brugt sine forsøg (``max_attempts``, på tværs af runder)
     * samme ``call_id`` er allerede reserveret/udført
 
@@ -725,7 +754,8 @@ def reserver(run_id: str, round_key: str, call_id: str, *,
             # Øvrige uafklarede tilstande (`dispatched`, `requested`, `partial`)
             # blokerer altid indtil afslutning eller eksplicit reconciliation.
             uafklarede = conn.execute(
-                "SELECT call_id, round_key, effect_class, outcome_state, idempotency_key "
+                "SELECT call_id, round_key, effect_class, outcome_state, idempotency_key, "
+                "       tool_name "
                 "FROM execution_budget_calls "
                 "WHERE run_id = ? AND operation_key = ? "
                 "  AND reconciled = 0 "
@@ -737,10 +767,16 @@ def reserver(run_id: str, round_key: str, call_id: str, *,
                 tidligere_eff = str(uafklaret[2] or "unknown")
                 tidligere_tilstand = str(uafklaret[3] or "")
                 tidligere_idem = str(uafklaret[4] or "").strip()
+                tidligere_navn = str(uafklaret[5] or "").strip()
                 if tidligere_tilstand == "unknown_outcome":
                     if er_laesende(tidligere_eff) and er_laesende(eff):
                         continue
-                    if tidligere_idem and idem == tidligere_idem:
+                    # En identisk noegle er IKKE i sig selv et bevis: uden en
+                    # tjeneste der selv haandhaever den ville et retry udfoere
+                    # mutationen igen med noeglen som undskyldning.
+                    if (tidligere_idem and idem == tidligere_idem
+                            and haandhaever_idempotens(tool_name)
+                            and (not tidligere_navn or tidligere_navn == tool_name)):
                         continue
                 conn.execute("ROLLBACK")
                 logger.warning(
@@ -791,9 +827,11 @@ def reserver(run_id: str, round_key: str, call_id: str, *,
             conn.execute(
                 "INSERT OR IGNORE INTO execution_budget_calls "
                 "(run_id, round_key, call_id, forsog, settled, operation_key, "
-                " effect_class, outcome_state, operation_scope, receipt, reconciled, idempotency_key) "
-                "VALUES (?, ?, ?, 0, 0, ?, ?, 'reserved', ?, '', 0, ?)",
-                (str(run_id), str(round_key), cid, op, eff, scope_json, idem),
+                " effect_class, outcome_state, operation_scope, receipt, reconciled, idempotency_key, "
+                " tool_name) "
+                "VALUES (?, ?, ?, 0, 0, ?, ?, 'reserved', ?, '', 0, ?, ?)",
+                (str(run_id), str(round_key), cid, op, eff, scope_json, idem,
+                 str(tool_name or "").strip()),
             )
             cur = conn.execute(
                 "UPDATE execution_budget_calls "

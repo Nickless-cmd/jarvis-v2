@@ -208,14 +208,14 @@ def _logisk_operation(tc: dict, *, run=None, tool_scope: str = "") -> str:
     """Identiteten på det ARBEJDE et kald udfører — bundet til owner/workspace,
     target/world og mandat/intent, overlever `round_key` (Trin 3).
     """
-    op_key, _scope, _eff = _operations_kontekst(tc, run=run, tool_scope=tool_scope)
+    op_key, _scope, _eff, _navn = _operations_kontekst(tc, run=run, tool_scope=tool_scope)
     return op_key
 
 
 def _operations_kontekst(
     tc: dict, *, run=None, tool_scope: str = "",
-) -> tuple[str, dict[str, str], str]:
-    """Udled `(operation_key, scope_dict, effect_class)` for ét værktøjskald.
+) -> tuple[str, dict[str, str], str, str]:
+    """Udled `(operation_key, scope_dict, effect_class, tool_name)` for ét værktøjskald.
 
     Pakker `call_loaded_tool` ud først og genbruger
     `execution_budget.byg_operationsnoegle` + `execution_budget.effektklasse`.
@@ -272,7 +272,7 @@ def _operations_kontekst(
         tool_scope=str(tool_scope or ""),
     )
     eff = _eb.effektklasse(navn, args if isinstance(args, dict) else None)
-    return op_key, scope, eff
+    return op_key, scope, eff, str(navn or "")
 
 
 _FASE_ORDEN: dict[str, int] = {
@@ -650,7 +650,7 @@ async def run_tool_batch(
             _cid_op = str(_tc_op.get("id") or "")
             if _cid_op:
                 try:
-                    _op_init, _sc_init, _ef_init = _operations_kontekst(
+                    _op_init, _sc_init, _ef_init, _n_init = _operations_kontekst(
                         _tc_op, run=run, tool_scope=tool_scope,
                     )
                     _round_plan.bind_operation(_cid_op, _op_init)
@@ -973,7 +973,7 @@ async def run_tool_batch(
                     _beholdt: list[dict] = []
                     for _tc_r in _wave_autoriseret:
                         _cid_r = str(_tc_r.get("id") or "")
-                        _op_r, _scope_r, _eff_r = _operations_kontekst(
+                        _op_r, _scope_r, _eff_r, _navn_r = _operations_kontekst(
                             _tc_r, run=run, tool_scope=tool_scope,
                         )
                         _round_plan.bind_operation(_cid_r, _op_r)
@@ -982,6 +982,9 @@ async def run_tool_batch(
                             operation_key=_op_r,
                             effect_class=_eff_r,
                             operation_scope=_scope_r,
+                            # Navnet afgoer om en identisk idempotensnoegle er
+                            # bevis eller blot en streng (8/12-2026).
+                            tool_name=_navn_r,
                         ):
                             _round_plan.fremryk(_cid_r, "reserveret")
                             _beholdt.append(_tc_r)

@@ -390,6 +390,7 @@ def build_dispatch(
                 reserveret = _eb.reserver(
                     ctx.run_id, ctx.round_key, call_id,
                     operation_key=op_key, effect_class=eff, operation_scope=op_scope,
+                    tool_name=str(name or ""),
                 )
             except Exception:
                 logger.warning("PTC-dispatch: reservation fejlede — kaldet kører IKKE (fail-closed)",

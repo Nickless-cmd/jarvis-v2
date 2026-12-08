@@ -145,8 +145,10 @@ def test_klientens_unknown_outcome_bliver_durabel_og_blokerer_retry(kæde):
                        effect_class="read_only") is True, \
         "en beviseligt sideeffektfri læsning må gentages"
 
-    # Og samme ikke-tomme idempotensnøgle er den dokumenterede vej til en
-    # bevidst gentagelse af en mutation.
+    # En idempotensnøgle er IKKE i sig selv et bevis (8/12-2026). Beviset er at
+    # den UDFØRENDE tjeneste selv håndhæver nøglen, så et retry returnerer samme
+    # resultat i stedet for at udføre virkningen igen. En filskrivning håndhæver
+    # intet: samme nøgle må derfor IKKE åbne den.
     op_idem = "op:edit:/tmp/fil2"
     assert eb.reserver(run_id, rk, "call_edit_3", operation_key=op_idem,
                        effect_class="write", idempotency_key="idem-1") is True
@@ -154,8 +156,27 @@ def test_klientens_unknown_outcome_bliver_durabel_og_blokerer_retry(kæde):
     assert eb.noter_ukendt_udfald(run_id, rk, "call_edit_3", grund="ukendt",
                                   tilstand="unknown_outcome") is True
     assert eb.reserver(run_id, rk, "call_edit_4", operation_key=op_idem,
-                       effect_class="write", idempotency_key="idem-1") is True, \
-        "samme idempotensnøgle skal tillade den bevidste gentagelse"
+                       effect_class="write", idempotency_key="idem-1",
+                       tool_name="write_file") is False, \
+        "en filskrivning håndhæver ingen nøgle — nøglen alene er ikke bevis"
+
+    # Den dokumenterede vej findes stadig: et værktøj hvis tjeneste beviseligt
+    # håndhæver nøglen (her `nexus_post`) må gentages med SAMME nøgle.
+    op_bevist = "op:post:nexus"
+    assert eb.reserver(run_id, rk, "call_post_1", operation_key=op_bevist,
+                       effect_class="write", idempotency_key="idem-2",
+                       tool_name="nexus_post") is True
+    assert eb.noter_dispatch(run_id, rk, "call_post_1") is True
+    assert eb.noter_ukendt_udfald(run_id, rk, "call_post_1", grund="ukendt",
+                                  tilstand="unknown_outcome") is True
+    assert eb.reserver(run_id, rk, "call_post_2", operation_key=op_bevist,
+                       effect_class="write", idempotency_key="idem-2",
+                       tool_name="nexus_post") is True, \
+        "et værktøj der selv håndhæver nøglen må gentages bevidst"
+    # ... men kun med samme nøgle. En anden nøgle er en ny mutation.
+    assert eb.reserver(run_id, rk, "call_post_3", operation_key=op_bevist,
+                       effect_class="write", idempotency_key="idem-3",
+                       tool_name="nexus_post") is False
 
 
 def test_afbrudt_klient_giver_ukendt_udfald_ikke_rapporteret_fejl(kæde):

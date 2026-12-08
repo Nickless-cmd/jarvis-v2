@@ -1472,7 +1472,13 @@ def run_task_cli(*, agent: dict[str, Any], prompt: str, run_id: str,
                     f"{provider} afsluttede turen med en fejl: {terminal}"
                     + (f" — {detail}" if detail else "")
                 )
-            text = Path(output_path).read_text(encoding="utf-8").strip()
+            try:
+                text = Path(output_path).read_text(encoding="utf-8").strip()
+            except (OSError, UnicodeError) as exc:
+                _abort("no_delivery")
+                raise CliBackendError(
+                    f"{provider}: slutfil kunne ikke læses ({type(exc).__name__})"
+                ) from exc
             input_tokens = max(1, len(prompt) // 4)
             output_tokens = max(1, len(text) // 4)
             # (6/12-2026) Codex-ruten var den ENESTE af de tre der ikke bogførte

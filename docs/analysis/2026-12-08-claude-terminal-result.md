@@ -38,3 +38,16 @@ the rejected terminal preserves the original mandate, native session, assignment
 run and stdout in exactly one abort checkpoint. No external CLI is invoked.
 Actual deployed behavior, subscription-only end-to-end trials and semantic delivery
 acceptance remain separate outstanding requirements of the larger task.
+
+## Codex final-artifact recovery
+
+A separate real-adapter regression reproduced two uncovered paths: a completed
+Codex stream with an exit-zero process but a removed final-message file, and a
+file containing invalid UTF-8. Both raised raw file/decode exceptions and skipped
+the abort checkpoint. These are synthetic I/O faults, not claims about captured
+production failures. The adapter now saves no_delivery recovery evidence and
+raises its typed CliBackendError with the original exception as cause.
+No partial stdout or prior output is substituted as final delivery.
+Both regressions failed before repair; the combined focused group now has
+159 passing tests. Original mandate, native session, assignment and captured
+stdout are retained exactly once. Actual deployment remains a separate check.

@@ -1,3 +1,7 @@
+## 2026-12-08 — Preserve Codex recovery on final-file failure
+
+Missing or invalid-UTF8 Codex final-message files now save no_delivery checkpoints and raise typed CLI errors instead of escaping as raw I/O exceptions. Two real-adapter synthetic regressions fail before the fix; all 159 focused CLI tests pass after. No external CLI/model calls. Broader workforce acceptance remains open.
+
 ## 2026-12-08 — Preserve Claude terminal error subtypes
 
 Fixed CLI acceptance of explicit error subtypes when is_error is absent/false. JSON and stream paths share bounded native diagnostics; partial assistant text cannot replace a failed terminal. Synthetic regression: 24 failures before repair (16 false acceptance, 8 missing diagnostics), 157 focused tests pass after. Real adapter checkpoint test preserves recovery evidence. No live model calls; broader workforce acceptance remains open. See docs/analysis/2026-12-08-claude-terminal-result.md.

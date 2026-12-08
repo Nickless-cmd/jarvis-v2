@@ -1065,3 +1065,51 @@ def test_failed_cli_parser_preserves_recovery_checkpoint(monkeypatch, tmp_path, 
     assert saved["run_id"] == "run-recovery"
     assert saved["stdout"] == stdout
     assert "inspect the original requirement" in saved["mandate"]
+
+
+@pytest.mark.parametrize('artifact_state', ['missing', 'invalid_utf8'])
+def test_codex_unreadable_final_artifact_preserves_checkpoint(monkeypatch, tmp_path, artifact_state):
+    """A completed stream cannot replace an unreadable final delivery file."""
+    from pathlib import Path
+    import core.services.agent_cli_backend as b
+    import core.services.cli_stream as stream
+
+    class FinishedProc:
+        returncode = 0
+        pid = 12345
+
+    def popen(cmd, **kwargs):
+        path = Path(cmd[cmd.index('--output-last-message') + 1])
+        if artifact_state == 'missing':
+            path.unlink()
+        else:
+            path.write_bytes(b'\xff\xfe')
+        return FinishedProc()
+
+    stdout = '\n'.join([
+        '{"type":"thread.started","thread_id":"native-codex-session"}',
+        '{"type":"turn.completed"}',
+    ])
+    monkeypatch.setattr(b, 'resolve_executable', lambda p: '/bin/true')
+    monkeypatch.setattr(b, 'admission_reason', lambda p: '')
+    monkeypatch.setattr(b, '_assignment', lambda aid: {'assignment_id': 'asg-final-artifact'})
+    monkeypatch.setattr(b, '_working_root', lambda agent, asg: (str(tmp_path), False))
+    monkeypatch.setattr(b, '_claude_spawn_env', lambda p: {})
+    monkeypatch.setattr(b.subprocess, 'Popen', popen)
+    monkeypatch.setattr(stream, 'stream_process', lambda *a, **k: {
+        'stdout': stdout, 'stderr': '', 'session_id': 'native-codex-session',
+        'cancelled': False, 'timed_out': False, 'still_running': False,
+    })
+    saved = []
+    monkeypatch.setattr(b, '_skriv_abort_checkpoint', lambda **kw: saved.append(kw))
+    with pytest.raises(b.CliBackendError, match='slutfil') as caught:
+        b.run_task_cli(agent={'agent_id': 'agent-output', 'provider': 'codex-cli',
+                             'model': 'default', 'tool_policy': 'read-only-runtime'},
+                       prompt='original task', run_id='run-output')
+    assert isinstance(caught.value.__cause__, (OSError, UnicodeError))
+    assert len(saved) == 1
+    assert saved[0]['grund'] == 'no_delivery'
+    assert saved[0]['session_id'] == 'native-codex-session'
+    assert saved[0]['assignment_id'] == 'asg-final-artifact'
+    assert saved[0]['stdout'] == stdout
+    assert saved[0]['mandate'] == 'original task'

@@ -1090,6 +1090,16 @@ def filter_tool_definitions(
         locked = set(locked) | set(hidden_contract_tools())
     except Exception:
         logger.warning("agent-kapabilitetsfilteret kunne ikke koere", exc_info=True)
+    # Presentation requires the same destination as the handler guard. Keep
+    # the static catalog intact: a later request may have a valid session.
+    try:
+        from core.services.session_context_resolve import aktiv_session_id
+        has_destination = bool(aktiv_session_id("").strip())
+    except Exception:
+        logger.warning("widget destination lookup failed; hiding vis_widget", exc_info=True)
+        has_destination = False
+    if not has_destination:
+        locked = set(locked) | {"vis_widget"}
     filtered = [d for d in defs if _fn_name(d) in allow and _fn_name(d) not in locked]
     # Plan mode er en smallere code-mode profil. Filtreringen her er UX-laget;
     # eksekveringsporten håndhæver samme regel igen, så en gammel session-lock

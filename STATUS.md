@@ -1,3 +1,7 @@
+## 2026-12-08 — Hide widgets without a conversation destination
+
+The dynamic role/scope tool filter now hides vis_widget when the same session resolver used by its handler has no destination. The static catalog remains intact, and later requests with a session still receive the tool subject to existing permissions. Lookup errors hide the tool. Two real-catalog owner/member controls fail before repair; 79 advertising, widget-handler and tool-scoping tests pass after. The handler's pre-write guard is unchanged.
+
 ## 2026-12-08 — Retire empty legacy execution-budget column
 
 No current execution-budget reader/writer uses idempotency_key; identity remains run/round/call plus operation_key. An explicit maintenance migration removes only an empty legacy column under BEGIN IMMEDIATE, preserving rows and refusing nonempty data or schema dependencies. Three migration controls plus 20 budget tests pass. CT105 dry-run found 3,462 rows and no nonempty values; live apply succeeded. The reviewed schema snapshot now matches the canonical fresh schema. No runtime budget semantics changed.

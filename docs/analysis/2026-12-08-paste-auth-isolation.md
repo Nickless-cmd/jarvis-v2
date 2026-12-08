@@ -27,3 +27,9 @@ A refused follower lease now reads current durable state: a complete synced refe
 Cleanup previously selected every synced record, including uploaded pastes whose message had not been sent. listDraft recovers drafts from those records, so age/size eviction also removed the pending chip and its only durable draft link. Two negative controls reproduce the deletion under 14-day retention and zero cache budget. They now preserve exact text/reference across a new store instance and permit eviction only after markSent. The actual first-use cleanup path is covered as well. Existing eviction fixtures now explicitly acknowledge their messages; genuine sent-cache eviction remains exercised.
 
 The filter requires state=synced, sentAt non-null and draftKey null. Unsent drafts can exceed the evictable-cache budget; deletion is not used to pretend that they fit. This does not impose a new hard storage quota. All 102 focused tests pass; desktop version 0.6.548 is prepared for the existing gated release workflow. Publication and authenticated visual QA must be verified separately.
+
+## Authenticated web QA and paste-only Send
+
+The owner logged into https://api.srvlab.dk/ on 2026-12-08. In a new Chat draft, pasting 25 synthetic lines produced one chip. The chip survived reload; removing it survived a second reload. No model turn was sent. The draft chip has no unfold action; history-chip and cross-client acceptance remain separate. Screenshot: session outputs/paste-live-draft-reload.png.
+
+The same live test exposed an actual UI blocker: the empty-content predicate ignored pasteItems, leaving the voice action (or disabled Send when voice is unavailable) for a paste-only draft. It now includes pending paste items. Two real Composer button-click tests fail before and pass after, covering voice enabled/disabled, one upload and one canonical-reference send to a mock callback. All 104 focused paste tests pass. This does not claim a live inference send.

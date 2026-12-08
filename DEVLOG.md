@@ -1,3 +1,7 @@
+## 2026-12-08 — Enable the visible Send button for paste-only drafts
+
+Authenticated web QA proved a 25-line draft survives reload and removal survives another reload, but revealed that paste-only content still selected the voice button. The empty-content predicate now counts pending paste items. Two button-click regressions (with and without voice) fail before the fix; 104 focused paste tests pass after. Tests use the real Composer/store/sync with a simulated server, not a model turn. Browser QA did not send anything. Desktop 0.6.549 carries the fix; publication and deployed recheck are separate acceptance steps.
+
 ## 2026-12-08 — Preserve uploaded unsent paste drafts
 
 Cleanup now requires both server sync and message acknowledgement (sentAt set, draftKey cleared). Upload alone no longer makes a draft evictable under age or cache-budget pressure. Two real-store red-before controls cover retention/budget and reload; first-use cleanup integration also preserves uploaded drafts while deleting sent cache entries. All 102 focused paste tests pass. Desktop version 0.6.548 includes this fix and the prior identity/retry fixes. Clarification: the earlier duplicate-retry failure was in syncMany; the current Composer hook filters already-synced entries, so a normal Composer send blockage was not demonstrated.

@@ -272,7 +272,6 @@ export function Composer({
   const ventPaaUploadRef = useRef(false)
   // Mobilen bruger `text || att.length`; det samme her, saa en vedhaeftning
   // uden tekst stadig er «noget at sende» og ikke en boelge-knap.
-  const tomt = !text.trim() && attachments.length === 0
   const [dragOver, setDragOver] = useState(false)
   // Paste-store (spec 2026-07-09 + local-first 2026-12-07): store pastes eksternaliseres og
   // vises som en fjernelig chip i stedet for en tekst-væg. Teksten ligger i det varige
@@ -292,6 +291,7 @@ export function Composer({
     items: pasteItems, sendState: pasteSendState, references: pasteReferences, available: pasteAvailable,
     add: pasteAdd, remove: pasteRemove, syncAll: pasteSyncAll, retry: pasteRetry, markSent: pasteMarkSent,
   } = pastes
+  const tomt = !text.trim() && attachments.length === 0 && pasteItems.length === 0
   const [pasteFejl, setPasteFejl] = useState<string | null>(null)
   const sendBegaeretRef = useRef(false)
   const doSendRef = useRef<() => void>(() => { /* sat nedenfor */ })

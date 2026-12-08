@@ -63,13 +63,14 @@ function installServer(): Server {
   return srv
 }
 
-function mount(opts: { role?: 'owner' | 'member'; withAuth?: boolean } = {}) {
+function mount(opts: { role?: 'owner' | 'member'; withAuth?: boolean; voice?: boolean } = {}) {
   const { role = 'owner', withAuth = true } = opts
   const onSend = vi.fn()
   const ui = (
     <SettingsContext.Provider value={withAuth ? settings(role) : (null as unknown as SettingsContextValue)}>
       <PermissionProvider>
         <Composer
+          voiceSupported={opts.voice} onVoice={opts.voice ? vi.fn() : undefined}
           streaming={false} onSend={onSend} onStop={vi.fn()} model="m"
           config={cfg} showPermissions={false} getSessionId={async () => 's1'}
           sessionId="s1" draftKey="chat" isOwner={role === 'owner'}
@@ -107,6 +108,18 @@ afterEach(() => {
 })
 
 describe('indsættelse', () => {
+  it.each([false, true])('paste-only draft exposes a working Send button (voice=%s)', async (voice) => {
+    const { onSend } = mount({ voice })
+    indsaet(stor())
+    const button = screen.getByRole('button', { name: /^Send$/ }) as HTMLButtonElement
+    expect(button.disabled).toBe(false)
+    expect(screen.queryByRole('button', { name: /^Start samtale$/ })).toBeNull()
+    fireEvent.click(button)
+    await waitFor(() => expect(onSend).toHaveBeenCalledTimes(1))
+    expect(onSend.mock.calls[0]![0]).toMatch(/\[paste:/)
+    expect(posts(server)).toBe(1)
+  })
+
   it('en stor paste bliver til en chip STRAKS; teksten kommer ikke ind i feltet', async () => {
     mount()
     indsaet(stor())

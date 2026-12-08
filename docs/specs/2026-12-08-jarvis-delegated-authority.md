@@ -105,7 +105,7 @@ paths against the real side-task store, queue claim and effect counter, with
 negative controls for missing, expired and revoked authority. Do not silently
 turn previously accepted jobs into direct-owner grants during migration.
 
-Additional source coverage: `autonomous_side_task_dispatcher.tick` obtains work
+Additional source coverage: `autonomous_side_task_dispatcher.dispatch_one` obtains work
 through `side_tasks.claim_autonomous`, whose selection checks `dispatch_gate`;
 this propagates the legacy admission result rather than repairing provenance.
 `task_continuation.preflight` rechecks the same gate on resumption. Thus intake

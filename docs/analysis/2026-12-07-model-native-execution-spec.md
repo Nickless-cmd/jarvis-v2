@@ -803,8 +803,9 @@ All paths relative to Jarvis repository, live observation head `cf1d79483ceba405
 
 ## Appendix D — Model-Native Prompt Composition (source verification, 2026-12-08)
 
-Tracking: side-8f240f73c7. This is a source-verified interim appendix, not a
-completed prompt-size experiment or evidence of production savings.
+Tracking: side-8f240f73c7. This appendix contains a pinned-source audit and
+recorded Jarvis section measurements. It is not a matched before/after
+experiment or evidence of production savings.
 
 The reference checkout at `/home/bs/refs/deepseek-harness` on CT105 was read at
 revision `da0d9842537f4ce472691d53ad9467eaa5a0b0a8` using `git show` for the
@@ -835,9 +836,9 @@ must never become an authorization mechanism.
 
 ### Outstanding measurements and acceptance
 
-1. Capture the built Jarvis prompt with per-section character counts, order,
-   scope and provider/model, using an isolated fixture or authorized read-only
-   production telemetry. No numeric size claim is made by this appendix.
+1. Recorded Jarvis prompt section counts, order, scope and provider/model are
+   reported below from read-only production telemetry. These are size baselines,
+   not a matched before/after comparison.
 2. Compare repeated assemblies with unchanged capabilities and with one
    capability added/removed. Distinguish application cache reuse from provider
    prefix caching. Count exact bytes separately from character/token estimates.
@@ -884,8 +885,8 @@ Selected chat measurements:
 | `[AGENT_SMITH]` | 155 |
 
 All section-level measurements are retained in the local evidence JSON. Mode is
-identified by the recorded mode-section label. These observations partially
-satisfy the size-measurement prerequisite for side-8f240f73c7 and provide a
+identified by the recorded mode-section label. These observations satisfy the recorded section-size baseline for
+side-8f240f73c7 and provide a
 baseline for side-4c82ed83a4; they do not complete the latter's requirement for
 matched before/after builds. The slim switch, compressions and per-block rollback
 are not implemented here. Response length/round count effects, semantic

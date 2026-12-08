@@ -23,3 +23,16 @@ def test_replay_preserves_first_admission_even_after_failover(monkeypatch):
     assert (report["provider"], report["model"]) == ("claude-cli", "sonnet")
     assert report["budget"] == first["budget"]
     assert "substitution" not in first  # projection must not rewrite durable input
+
+
+@pytest.mark.parametrize("provider,checks", [
+    ("claude-cli", "before_retry"), ("codex-cli", "before_retry"),
+    ("agy-cli", "before_retry"), ("copilot-premium", "between_tool_rounds_and_before_retry"),
+])
+def test_accounting_threshold_never_claims_a_verified_provider_ceiling(provider, checks):
+    info = admission.budget_enforcement(provider)
+    assert info["hard_token_cap"] is False
+    assert info["provider_token_limit"] is None
+    assert info["provider_token_limit_status"] == "not_verified"
+    assert info["checks"] == checks
+    assert info["warning"]

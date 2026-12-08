@@ -368,6 +368,43 @@ def test_en_eksplicit_base_vinder_over_den_konfigurerede_standard(cw, monkeypatc
     assert str(row["base_commit"]) != foerste
 
 
+def test_two_sessions_dispatch_from_own_head_despite_global_base(cw, monkeypatch, tmp_path):
+    from core.services import agent_task_facade as facade
+    from core.runtime import secrets
+    from pathlib import Path
+    first = cw.head()
+    second_root = Path(cw.repo_).parent / 'second-session'
+    sh('git', 'worktree', 'add', '-b', 'second-session', str(second_root), cwd=cw.repo_)
+    (second_root / 'second.txt').write_text('second session\n')
+    sh('git', 'add', 'second.txt', cwd=second_root)
+    sh('git', 'commit', '-m', 'second session', cwd=second_root)
+    second = sh('git', 'rev-parse', 'HEAD', cwd=second_root).strip()
+    roots = {'one': cw.repo_, 'two': str(second_root)}
+    monkeypatch.setattr(facade, '_session_scope', lambda owner, sid: ('repo', roots[sid]))
+    original = secrets.read_runtime_key
+    monkeypatch.setattr(secrets, 'read_runtime_key',
+                        lambda name, *a, **k: first if name == 'agent_worktree_base_ref' else original(name, *a, **k))
+    actual = []
+    for sid in roots:
+        plan = facade.derive(owner_user_id=O, origin_session_id=sid, parent_run_id=R,
+                             parent_agent_id='jarvis', description='Implement', prompt='Change source',
+                             subagent_type='executor', model='', run_in_background=True)
+        out = cw.d(writes=True, workspace=plan['workspace'], origin_session_id=sid)
+        assert out['status'] == 'accepted', out
+        row = cw.c_._conn().execute('SELECT base_commit FROM agent_assignments WHERE assignment_id=?',
+                                    (out['assignment_id'],)).fetchone()
+        assert row[0] == out['worktree']['base_commit']
+        actual.append(row[0])
+    assert actual == [first, second]
+    (second_root / 'second.txt').write_text('advanced after dispatch\n')
+    sh('git', 'add', 'second.txt', cwd=second_root)
+    sh('git', 'commit', '-m', 'advance after dispatch', cwd=second_root)
+    assert sh('git', 'rev-parse', 'HEAD', cwd=second_root).strip() != second
+    row = cw.c_._conn().execute('SELECT base_commit FROM agent_assignments WHERE assignment_id=?',
+                                (out['assignment_id'],)).fetchone()
+    assert row[0] == second
+
+
 def test_to_sessioner_faar_hver_sin_base_selv_naar_den_globale_noegle_er_sat(cw, monkeypatch, tmp_path):
     """Acceptkriteriet: sessionens EGEN checkout vinder over den globale standard.
 

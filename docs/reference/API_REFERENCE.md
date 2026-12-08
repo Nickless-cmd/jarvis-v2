@@ -1,6 +1,6 @@
 # API_REFERENCE
 
-> Generated 2026-12-08 from app.routes (live) — 753 routes. Regenerate: `python scripts/api_reference_gen.py`. DO NOT hand-edit.
+> Generated 2026-12-08 from app.routes (live) — 754 routes. Regenerate: `python scripts/api_reference_gen.py`. DO NOT hand-edit.
 
 | Method | Path | Response model | Source |
 |---|---|---|---|
@@ -748,6 +748,7 @@
 | GET | `/v1/models` |  | openai_compat |
 | GET | `/visning/billede` |  | visning |
 | POST | `/voice/samtale` | dict | voice_live |
+| GET | `/widgets/live/{kilde}` |  | widgets_live |
 | GET | `/workbench/checkpoints` | dict | workbench |
 | POST | `/workbench/checkpoints/rollback` | dict | workbench |
 | GET | `/workbench/context` | dict | workbench |

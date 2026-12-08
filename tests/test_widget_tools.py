@@ -240,7 +240,35 @@ def test_en_data_streng_kan_ikke_lukke_script_tagget(rig, tmp_path):
     # Praecis ÉT script-tag af application/json-typen; ingen ekstra script-start.
     assert doc.count('<script type="application/json"') == 1
     assert "<script>alert(1)</script>" not in doc
-    assert "<\\/script" in doc
+    # `<` escaperes til `\u003c` — gyldig JSON, og HTML-parseren ser intet `<`.
+    assert "\\u003c/script" in doc
+
+
+def test_en_html_kommentar_i_data_giver_stadig_gyldig_json(rig, tmp_path):
+    """Regression (GPT 8/12-2026): `<!--` i en datavaerdi blev escapt til
+    `<\\!--`, og `\\!` er IKKE en gyldig JSON-escape — JSON kender kun
+    \" \\\\ \\/ \\b \\f \\n \\r \\t og \\uXXXX. Hele tagget blev dermed ugyldigt
+    og `JSON.parse` kastede i klienten, saa fladen stod tom uden en synlig grund.
+    """
+    import json as _j
+
+    kommentar = "<!-- aabner en kommentar midt i data"
+    ud = _exec_vis_widget({
+        "html": "<p>x</p>",
+        "data": {"kommentar": kommentar, "efter": 1},
+        "_runtime_tool_use_id": "tu-k",
+    })
+    assert ud["status"] == "ok", ud
+    doc = next((tmp_path / "widgets").iterdir()).read_text(encoding="utf-8")
+    start = doc.index('id="jarvis-data">') + len('id="jarvis-data">')
+    slut = doc.index("</script>", start)
+    raa = doc[start:slut]
+    # Ingen ugyldig escape i tagget — `\!` maa ikke optraede nogen steder.
+    assert "\\!" not in raa
+    # Og tagget SKAL kunne parses: det er hele pointen.
+    data = _j.loads(raa)
+    assert data["kommentar"] == kommentar
+    assert data["efter"] == 1
 
 
 def test_en_reference_bindes_gennem_den_eksisterende_port(rig, tmp_path):

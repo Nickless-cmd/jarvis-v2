@@ -2,6 +2,16 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `apps/api/jarvis_api/routes/widgets_live.py`
+_Levende ressource-bro for flader: klienten ejer forbindelsen, fladen ser intet._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_require_owner` | `()` | — | [src](../../../apps/api/jarvis_api/routes/widgets_live.py#L40) |
+| function | `_system_snapshot` | `()` | Én laesning af systemets tilstand. | [src](../../../apps/api/jarvis_api/routes/widgets_live.py#L46) |
+| function | `_revision_for` | `(kilde, snapshot)` | — | [src](../../../apps/api/jarvis_api/routes/widgets_live.py#L113) |
+| function | `widgets_live` | `(kilde, interval_s=…)` | SSE: strukturerede opdateringer fra en autoriseret kilde. Owner-only. | [src](../../../apps/api/jarvis_api/routes/widgets_live.py#L124) |
+
 ## `apps/api/jarvis_api/routes/workbench.py`
 _Ruter til de værktøjer der blev bygget 6/9 men aldrig kunne nås fra en app._
 

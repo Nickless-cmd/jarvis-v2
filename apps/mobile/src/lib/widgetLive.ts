@@ -1,0 +1,112 @@
+/** Den levende ressource-bro for flader — MOBILEN (8/12-2026, Bjoern).
+ *
+ *  Samme kontrakt som `apps/jarvis-desk/src/lib/widgetLive.ts`: én
+ *  deskriptor-form, én ramme-form, én revisions-regel. To filer fordi det er to
+ *  apps, men de maa ikke drive fra hinanden — en flade der virker i desk skal
+ *  ogsaa vaere levende paa telefonen.
+ *
+ *  Klienten ejer forbindelsen. Fladen har ingen netvaerksadgang; data kommer
+ *  ind som STRUKTUREREDE rammer gennem WebView'ens postMessage.
+ */
+
+export interface WidgetLiveDeskriptor {
+  kilde: string
+  stale_efter_s: number
+}
+
+export interface WidgetLiveRamme {
+  kilde: string
+  revision: number
+  data: unknown
+}
+
+/** Læs deskriptoren serveren lagde i dokumentet. Uden den er fladen ikke
+ *  levende, og det er en gyldig tilstand — ikke en fejl. */
+export function laesLiveDeskriptor(html: string): WidgetLiveDeskriptor | null {
+  const m = /<script type="application\/json" id="jarvis-live">([^<]*)<\/script>/.exec(html)
+  if (!m) return null
+  try {
+    const d = JSON.parse(m[1]!) as Partial<WidgetLiveDeskriptor>
+    const kilde = typeof d.kilde === 'string' ? d.kilde.trim() : ''
+    if (!kilde) return null
+    const stale = Number(d.stale_efter_s)
+    return { kilde, stale_efter_s: Number.isFinite(stale) && stale > 0 ? stale : 20 }
+  } catch {
+    return null
+  }
+}
+
+/** Aabn den autoriserede forbindelse og kald `onRamme` for hver NY revision.
+ *  Genopretter sig selv med backoff, og `abort` lukker baade forbindelsen og
+ *  ventende genforsoeg. Revisionen skal STIGE — en foraeldet ramme maa ikke
+ *  overskrive en nyere. */
+export function streamWidgetLive(
+  config: { apiBaseUrl: string; authToken?: string | null },
+  kilde: string,
+  onRamme: (r: WidgetLiveRamme) => void,
+  onStatus?: (s: 'forbundet' | 'afbrudt') => void,
+): { abort: () => void } {
+  const ctrl = new AbortController()
+  let stoppet = false
+  let backoff = 1000
+
+  const soeg = async (): Promise<void> => {
+    const url = new URL(`/widgets/live/${encodeURIComponent(kilde)}`, config.apiBaseUrl)
+    url.searchParams.set('interval_s', '5')
+    const headers: Record<string, string> = { Accept: 'text/event-stream' }
+    if (config.authToken) headers.Authorization = `Bearer ${config.authToken}`
+    let resp: Response
+    try {
+      resp = await fetch(url.toString(), { headers, signal: ctrl.signal })
+    } catch {
+      return
+    }
+    if (!resp.ok || !resp.body) return
+    onStatus?.('forbundet')
+    backoff = 1000
+    const reader = resp.body.getReader()
+    const dec = new TextDecoder()
+    let buf = ''
+    let sidsteRev = -1
+    try {
+      for (;;) {
+        const { value, done } = await reader.read()
+        if (done) break
+        buf += dec.decode(value, { stream: true })
+        let i: number
+        while ((i = buf.indexOf('\n\n')) !== -1) {
+          const blok = buf.slice(0, i)
+          buf = buf.slice(i + 2)
+          for (const linje of blok.split('\n')) {
+            if (!linje.startsWith('data:')) continue
+            try {
+              const r = JSON.parse(linje.slice(5).trim()) as WidgetLiveRamme
+              if (!r || typeof r !== 'object') continue
+              if (typeof r.revision !== 'number' || r.revision <= sidsteRev) continue
+              sidsteRev = r.revision
+              onRamme(r)
+            } catch {
+              /* en uparsebar ramme lukker ikke broen */
+            }
+          }
+        }
+      }
+    } catch {
+      /* aborted eller netvaerksfejl — genforsoeg nedenfor */
+    } finally {
+      try { reader.releaseLock() } catch { /* noop */ }
+    }
+  }
+
+  const loekke = async () => {
+    while (!stoppet) {
+      await soeg()
+      if (stoppet) break
+      onStatus?.('afbrudt')
+      await new Promise((res) => setTimeout(res, backoff))
+      backoff = Math.min(backoff * 2, 30_000)
+    }
+  }
+  void loekke()
+  return { abort: () => { stoppet = true; ctrl.abort() } }
+}

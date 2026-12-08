@@ -89,8 +89,35 @@ def _exec_vis_widget(args: dict[str, Any]) -> dict[str, Any]:
             return {"status": "error", "retryable": False,
                     "error": f"den bundne data er ikke gyldig JSON: {str(exc)[:120]}"}
 
+    # Den levende bro (8/12-2026, Bjoern). Kilden er et SYMBOL fra en whitelist,
+    # ikke en adresse: klienten ejer forbindelsen, og en widget maa ikke kunne
+    # pege den mod noget serveren ikke har autoriseret.
+    #
+    # Adskillelsen holdes bevidst: `data` er det autoritative SNAPSHOT (bundet
+    # her, frosset ved pakning), `live` er en KANAL der senere kan bringe nye
+    # data — og widget'ens egen JS er den lokale brugerstate. Tre mekanismer,
+    # tre kilder, og ingen af dem overskriver de to andre.
+    live_ud: dict[str, Any] | None = None
+    live = args.get("live")
+    if live is not None:
+        from core.services.widget_dokument import LIVE_KILDER, LIVE_STALE_EFTER_S
+
+        if not isinstance(live, dict):
+            return {"status": "error", "retryable": False,
+                    "error": "live skal vaere et objekt med feltet 'kilde'"}
+        kilde = str(live.get("kilde") or "").strip()
+        if kilde not in LIVE_KILDER:
+            return {"status": "error", "retryable": False,
+                    "error": (f"ukendt live-kilde «{kilde}» — kendte: "
+                              + ", ".join(sorted(LIVE_KILDER)))}
+        try:
+            stale = int(live.get("stale_efter_s") or LIVE_STALE_EFTER_S)
+        except (TypeError, ValueError):
+            stale = LIVE_STALE_EFTER_S
+        live_ud = {"kilde": kilde, "stale_efter_s": max(5, min(300, stale))}
+
     try:
-        dokument = pak(str(args.get("html") or ""), titel=titel, data=data)
+        dokument = pak(str(args.get("html") or ""), titel=titel, data=data, live=live_ud)
     except WidgetFejl as exc:
         # Beskeden siger HVAD der er galt (tom, for stor, helt dokument), saa
         # han kan rette uden at braende en runde paa at gaette.
@@ -206,14 +233,47 @@ WIDGET_TOOL_DEFINITIONS: list[dict[str, Any]] = [
                             "JSON in a non-executable script tag; read it with "
                             "JSON.parse(document.getElementById('jarvis-data').textContent). "
                             "A string value may reference a tool result from THIS turn with "
-                            "{ref:<tool_use_id>.<path>} (dotted path into the result, "
-                            "e.g. {ref:tu_42.rows.0.count}). References and {#each}/{/each} "
+                            "{ref:<tool_use_id>.<path>} (path into the result: dotted for "
+                            "keys, [N] for array indexes — e.g. {ref:tu_42.rows[0].count}). "
+                            "References and {#each}/{/each} "
                             "and {#if}/{/if} blocks are resolved server-side before the "
                             "document is sealed; a reference that cannot be resolved is a "
                             "hard error, so the surface can never draw a number from a "
                             "source other than the one it claims. Resolved once: this is a "
                             "snapshot, not a live feed."
                         ),
+                    },
+                    "live": {
+                        "type": "object",
+                        "description": (
+                            "Opt-in live channel for the surface. The CLIENT owns the "
+                            "connection to the authorized source; the sandbox has no network. "
+                            "The widget subscribes with jarvis.live.abonner(cb) and receives "
+                            "{stale, revision, data, kilde} — data is an OBJECT, never code. "
+                            "Revision rises only when the data actually changed, so a delayed "
+                            "frame can never overwrite a newer one. When no update has arrived "
+                            "for stale_efter_s the callback fires with stale:true and the "
+                            "document gets data-jarvis-stale='1' so you can SHOW that it is old "
+                            "instead of looking live. This is NOT the snapshot: `data` is the "
+                            "authoritative snapshot frozen at pack time; `live` is a channel "
+                            "that may bring new data later; your own JS is local user state. "
+                            "No model call happens on an update. "
+                            "Example: {\"kilde\": \"system\", \"stale_efter_s\": 20}"
+                        ),
+                        "properties": {
+                            "kilde": {
+                                "type": "string",
+                                "description": (
+                                    "Authorized source name (whitelist). Currently: system "
+                                    "(load, memory, tool usage counters)."
+                                ),
+                            },
+                            "stale_efter_s": {
+                                "type": "integer",
+                                "description": "Seconds without an update before the surface is marked stale. Default 20, clamped 5..300.",
+                            },
+                        },
+                        "required": ["kilde"],
                     },
                 },
                 "required": ["html"],

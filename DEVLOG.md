@@ -1,3 +1,7 @@
+## 2026-12-08 — Delegated-authority audit: alternate intake gap
+
+Read-only audit extended with an isolated real creator/flag/dispatch-gate experiment: Nexus message acceptance omits structured intake, leaving inspect-mode tasks on the legacy authorization path. Negative control with mandate_required rejects admission. No production task, model or effect created. Owner-session gate still applies; this is not a certified external exploit. Both separate authority specs now include the finding and migration acceptance; no grant-chain implementation was added.
+
 ## 2026-12-08 — Chat self-signals retain one measured adherence signal
 
 side-4c82ed83a4 partial: extracted self-signal assembly from the large prompt orchestrator before changing it. Chat with prompt_chat/slim ON and self_signals OFF renders one adherence line with reviewed/total coverage. Unknown/unreviewed values remain unknown; tick-quality trend is not misrepresented as adherence trend. The full empirical model and evaluation/alarm producers still execute. Other modes and either legacy override preserve the old rendered block.

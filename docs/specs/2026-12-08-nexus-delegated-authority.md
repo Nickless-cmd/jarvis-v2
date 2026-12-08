@@ -81,3 +81,20 @@ Required tests and observable acceptance:
 | Verifier outage, malformed chain, legacy migration | Fail closed with actionable reason and preserved evidence |
 
 Existing tests run for this audit are recorded in DEVLOG/STATUS. They validate current contracts, not the proposed chain. Real credential-separated E2E, Director integration, cross-process fencing and UI presentation remain unperformed acceptance work. No tokens or authentication material were read for this audit.
+
+
+## Alternate message-acceptance intake (2026-12-08)
+
+The separate Jarvis audit now reproduces a provenance gap in
+`nexus_response_gate._default_task_creator`: accepted messages create an
+inspect-mode task without structured `intake`; the legacy side-task dispatch
+gate admits it without an authorization record. Its preceding owner-session
+check remains in force. This is a downstream admission experiment, not proof
+of an external caller bypassing authentication or producing a live effect.
+
+Include this path alongside `nexus_collaboration._auto_intake` and `hand_over`
+in migration. Nexus's authenticated message identity must remain distinct from
+a verified delegated grant. The existing message decision and proposal approval
+must bind to the same authority envelope when they authorize execution, while
+retaining their different provenance. The paired real-store/effect tests in the
+Jarvis specification are a prerequisite to certifying that convergence.

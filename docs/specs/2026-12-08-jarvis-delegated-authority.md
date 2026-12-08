@@ -68,3 +68,47 @@ Required paired tests must exercise the real boundary with an effect counter or 
 - UI/evidence show issuer, root owner, chain and current reason. Independent review traces actual files/results and negative-control no-effect evidence.
 
 Current unit tests are recorded in DEVLOG/STATUS. The proposed protocol has no after-deployment evidence yet. Outstanding: Nexus verifier/epoch contract, exhaustive call-site coverage, fence-aware CLI/host boundaries, credential-separated E2E, live UI verification and independent implementation review. This specification neither creates a grant nor closes the runtime task.
+
+
+## Additional intake boundary experiment (2026-12-08)
+
+Inspected at integration tree 03d693df4 (identical source tree to Jarvis's
+95ed135a3). `nexus_response_gate._default_task_creator` is a second intake path
+beside `nexus_collaboration._auto_intake`. On `decide(..., "accept")`, it calls
+`side_tasks.flag` with `autonomy_mode="inspect"`, but without structured
+`intake`. Consequently `flag` does not set `mandate_required`, and
+`side_tasks.dispatch_gate` returns `(True, "")` under its legacy contract.
+The external principal survives in prose/evidence, not a verified grant.
+
+A local in-memory experiment captured the actual creator arguments, passed
+them through the real `flag`, then the real `dispatch_gate`. Observed:
+`intake=null`, `autonomy_mode=inspect`, `authorization=null`, gate=true.
+Negative control: the same record with `mandate_required=true` and no
+authorization returned false with `awaiting_mandate`. Persistence, locks and
+message lookup were isolated; no task was created in production and no worker
+or model was dispatched. This measures the downstream admission gap, not an
+end-to-end external exploit.
+
+The preceding `decide` boundary requires the active verified owner session and
+records Jarvis's decision; it does not itself require a fresh human approval or
+validate a Nexus ancestor chain. Existing owner-session delegation policy must
+be accounted for before labeling this behavior unauthorized. However, session
+location alone does not meet the requested structured provenance contract.
+The formal proposal path already attaches `intake`, so the two paths must
+converge on that authoritative mechanism instead of adding another store.
+
+Implementation acceptance: preserve authenticated message/principal and
+payload binding in structured intake; classify the local acceptance explicitly
+as an authorized local decision or require a verified grant. Merely adding
+"external content is data" to prompt prose is insufficient. Verify both creator
+paths against the real side-task store, queue claim and effect counter, with
+negative controls for missing, expired and revoked authority. Do not silently
+turn previously accepted jobs into direct-owner grants during migration.
+
+Additional source coverage: `autonomous_side_task_dispatcher.tick` obtains work
+through `side_tasks.claim_autonomous`, whose selection checks `dispatch_gate`;
+this propagates the legacy admission result rather than repairing provenance.
+`task_continuation.preflight` rechecks the same gate on resumption. Thus intake
+classification must be fixed before claiming queue/recovery chain enforcement.
+These findings extend the audit; production grant-chain implementation and
+credential-separated effect tests remain outside this read-only deliverable.

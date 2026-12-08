@@ -233,6 +233,9 @@ def _exec_run_code(args: dict[str, Any]) -> dict[str, Any]:
         target="server:ptc",
         owner=str(caller.user_id or ""),
         workspace=str(caller.workspace_id or ""),
+        # Runtime-stemplet: modellen kan ikke saette `_runtime_`-noegler selv
+        # (simple_tool_executor skaerer navnerummet vaek foer stempling).
+        parent_call_id=str(args.get("_runtime_tool_use_id") or ""),
     )
     return run_code(
         args, references=references, caller=caller, dispatch_ctx=ctx,

@@ -214,3 +214,62 @@ def test_call_loaded_tool_is_unwrapped_before_scope_check(monkeypatch):
     dispatch(Call(1, "call_loaded_tool", {"navn": "write_file", "argumenter": {"path": "/x"}}))
 
     assert set_navne == ["write_file"], "scope skal se det indre navn, ikke indpakningen"
+
+
+# ── Kald-identitet paa tvaers af programmer i samme run+runde ─────────────
+# Bjoern 8/12-2026: «build_dispatch nulstiller seq, mens call_id dannes ud fra
+# run_id og seq. Bevis unik identitet ved flere PTC-programmer i samme run og
+# runde. Bind subcalls til det konkrete overordnede run_code-kald.»
+
+
+def test_to_programmer_i_samme_runde_faar_forskellige_call_ids(monkeypatch):
+    """Uden bindingen kolliderede det andet programs foerste kald med det foerstes."""
+    set_ids: list[str] = []
+    monkeypatch.setattr(
+        eb, "reserver",
+        lambda run_id, round_key, call_id, **kw: (set_ids.append(call_id), True)[1],
+    )
+    monkeypatch.setattr(eb, "noter_dispatch", lambda *a, **kw: True)
+    monkeypatch.setattr(eb, "afregn", lambda *a, **kw: True)
+
+    a = pd.build_dispatch(_ctx(parent_call_id="call-AAA"), execute=lambda n, x: {"status": "ok"})
+    b = pd.build_dispatch(_ctx(parent_call_id="call-BBB"), execute=lambda n, x: {"status": "ok"})
+    a(_call())
+    b(_call())
+
+    assert len(set_ids) == 2
+    assert set_ids[0] != set_ids[1], f"kollision: {set_ids}"
+    assert set_ids[0].startswith("call-AAA-")
+    assert set_ids[1].startswith("call-BBB-")
+
+
+def test_subkald_baerer_det_overordnede_kald(monkeypatch):
+    """Id'et skal pege paa det konkrete run_code-kald, ikke kun paa koerslen."""
+    set_ids: list[str] = []
+    monkeypatch.setattr(
+        eb, "reserver",
+        lambda run_id, round_key, call_id, **kw: (set_ids.append(call_id), True)[1],
+    )
+    monkeypatch.setattr(eb, "noter_dispatch", lambda *a, **kw: True)
+    monkeypatch.setattr(eb, "afregn", lambda *a, **kw: True)
+
+    dispatch = pd.build_dispatch(_ctx(parent_call_id="call-XYZ"), execute=lambda n, x: {"status": "ok"})
+    dispatch(_call())
+    dispatch(_call())
+
+    assert set_ids == ["call-XYZ-1", "call-XYZ-2"], set_ids
+
+
+def test_uden_overordnet_kald_falder_id_tilbage_paa_koerslen(monkeypatch):
+    """Uden et stempel maa id'et stadig vaere unikt pr. koersel — ikke tomt."""
+    set_ids: list[str] = []
+    monkeypatch.setattr(
+        eb, "reserver",
+        lambda run_id, round_key, call_id, **kw: (set_ids.append(call_id), True)[1],
+    )
+    monkeypatch.setattr(eb, "noter_dispatch", lambda *a, **kw: True)
+    monkeypatch.setattr(eb, "afregn", lambda *a, **kw: True)
+
+    pd.build_dispatch(_ctx(), execute=lambda n, x: {"status": "ok"})(_call())
+
+    assert set_ids and set_ids[0].startswith("ptc-"), set_ids

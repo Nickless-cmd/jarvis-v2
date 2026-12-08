@@ -924,6 +924,14 @@ def _build_visible_chat_prompt_assembly_impl(
     future_tool_discovery = _measured_submit(
         "tool_discovery_nudge", tool_discovery_nudge_section, user_message, session_id,
     )
+    # PTC-toolboxen: modellen kan ikke kalde et vaerktoej hun ikke ved findes.
+    # Maalt 8/12-2026 kostede PTC-vejen 2,5x den klassiske, fordi toolboxen
+    # aldrig blev erklaeret og modellen gaettede paa navne og signaturer.
+    # Sektionen er ren strengbygning — intet modelkald, intet embedding.
+    from core.services.prompt_sections.ptc_toolbox import ptc_toolbox_section
+    future_ptc_toolbox = _measured_submit(
+        "ptc_toolbox", ptc_toolbox_section, user_message, session_id,
+    )
     future_self_state = _measured_submit("self_state", _safe_build_self_state_block)
     future_frame = _measured_submit("frame", frame_fn)
     future_self_report = _measured_submit(
@@ -1916,6 +1924,13 @@ def _build_visible_chat_prompt_assembly_impl(
         )
     except Exception as _e:
         _sec_err("tool discovery nudge", _e)
+    try:
+        _awareness_add(
+            22, "ptc toolbox",
+            _timed_result(future_ptc_toolbox, "ptc_toolbox", default=""),
+        )
+    except Exception as _e:
+        _sec_err("ptc toolbox", _e)
     try:
         from core.services.decision_adherence_gate import decision_adherence_section
         _awareness_add(25, "decision adherence gate", decision_adherence_section())

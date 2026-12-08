@@ -64,6 +64,14 @@ class DispatchContext:
     #: Skrivninger er afvist som standard. Kun en eksplicit ejer-beslutning
     #: åbner dem, og den beslutning skal træffes uden for modelkoden.
     allow_mutations: bool = False
+    #: Det konkrete overordnede ``run_code``-kald. Subkaldets call_id bygges
+    #: oven paa det, saa to PTC-programmer i samme run OG runde ikke kan faa
+    #: samme id: uden bindingen blev seq nulstillet pr. program, og det andet
+    #: programs foerste kald kolliderede med det foerstes (budgettet afviste
+    #: det som genbrugt call-id — fail-closed, men hele programmet blev
+    #: blo keret). Vaerdien kommer fra ``_runtime_tool_use_id``, som runtime
+    #: stempler; modellen kan ikke saette den.
+    parent_call_id: str = ""
 
 
 def authorized_bindings(*, role: str, scope: str) -> tuple[str, ...]:
@@ -98,6 +106,7 @@ def for_run(
     owner: str = "",
     workspace: str = "",
     allow_mutations: bool = False,
+    parent_call_id: str = "",
 ) -> DispatchContext:
     """Byg konteksten fra den kørende kørsel. Tom identitet afvises af budgettet."""
     return DispatchContext(
@@ -111,6 +120,7 @@ def for_run(
         owner=str(owner or ""),
         workspace=str(workspace or ""),
         allow_mutations=bool(allow_mutations),
+        parent_call_id=str(parent_call_id or "").strip(),
     )
 
 
@@ -163,6 +173,9 @@ def build_dispatch(
     from core.tools.tool_scoping import is_tool_allowed
 
     seq = 0
+    # Unik identitet paa tvaers af programmer i samme run+runde: praefikset er
+    # det overordnede run_code-kald, ikke en taeler der starter forfra.
+    _base = (ctx.parent_call_id or "").strip() or f"ptc-{ctx.run_id[-8:] or 'run'}"
 
     def _dispatch(call: Call) -> DispatchResult:
         nonlocal seq
@@ -189,7 +202,7 @@ def build_dispatch(
 
         # 3. Budget — subkald forbruger af RUNDENS budget.
         seq += 1
-        call_id = f"ptc-{ctx.run_id[-8:] or 'run'}-{seq}"
+        call_id = f"{_base}-{seq}"
         op_key, op_scope = _eb.byg_operationsnoegle(
             name, args,
             owner=ctx.owner, workspace=ctx.workspace, target=ctx.target,

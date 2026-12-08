@@ -328,9 +328,24 @@ EXTERNAL_PRINCIPALS: dict[str, dict[str, Any]] = {
 #
 # 3/12-2026 (owner request): Claude. 8/12-2026 (owner request): Muse.
 # 8/12-2026 (owner mandate — GPT's provisioning order, confirmed directly by
-# Bjørn in chat): Codex, Gemini and Dot, each a SEPARATE revocable identity with
-# its own token and private workspace. No shared credential, no runtime
-# authority, no broader rights than the peers that already existed.
+# Bjørn in chat): Codex and Gemini, each a SEPARATE revocable identity with its
+# own token and private workspace. The order says explicitly "samme
+# external-peer-provisioneringsmønster og autorisationsgrænser som ChatGPT,
+# Claude og Muse" and "Undgå … bredere rettigheder end de eksisterende eksterne
+# peers" — so peer parity is the requirement for THESE two, not an accident.
+#
+# The tuple lists EVERY parity peer explicitly rather than slicing
+# `PEER_ROSTER[1:]`: the slice silently dropped Claude and Muse out of the
+# registry the moment Dot stopped belonging to the parity group (measured
+# 8/12-2026 — three tests failed with "external:claude staar i rosteren men ikke
+# i registeret"). An explicit list cannot lose a member when the roster grows.
+PEER_PARITY: tuple[str, ...] = (
+    "external:claude",
+    "external:muse",
+    "external:codex",
+    "external:gemini",
+)
+
 EXTERNAL_PRINCIPALS.update(
     {
         peer_id: {
@@ -338,9 +353,73 @@ EXTERNAL_PRINCIPALS.update(
             "display_name": PEER_DISPLAY_NAMES[peer_id],
             "allowed_recipients": peer_recipients(peer_id),
         }
-        for peer_id in PEER_ROSTER[1:]
+        for peer_id in PEER_PARITY
     }
 )
+
+# Dot is deliberately NOT in that group. Its own owner-approved plan
+# (`docs/specs/2026-12-08-dot-nexus-separation-plan.md`, side-6b94a49c06) asks
+# for the MINIMUM rights matrix and says in as many words: "Do not silently
+# duplicate the full ChatGPT mandate." Measured 8/12-2026 after the first
+# provisioning pass: Dot had inherited ChatGPT's full tuple by reference, which
+# is exactly the duplication the plan forbids. GPT caught it in review before
+# it mattered.
+#
+# What is granted below is the plan's "Intended access" column and nothing
+# else: own identity and contracts, own inbox/outbox, authorised replies to the
+# exact `allowed_recipients`, webhook subscriptions it owns, and READER access
+# to a shared workspace. Everything the plan puts in the "Deny" rows — runtime
+# execution, test runners, the agent pool, deployment, room management, every
+# `nexus.workspace.*` runner, and every share/restore/revoke capability — is
+# absent, and `tests/test_nexus_peer_provisioning.py` asserts the absence rather
+# than trusting a comment.
+#
+# A separate tuple is not a copy that can drift: it is a different contract, so
+# the parity test that binds Codex and Gemini to ChatGPT must NOT bind Dot. The
+# test names the distinction explicitly.
+DOT_CAPABILITIES: tuple[str, ...] = (
+    # Own identity and contracts (plan row 1). No grant editing.
+    "nexus.discover",
+    "nexus.self",
+    # The two gateway doors. The plan allows them "only with the enumerated
+    # domain rights" below — a door is not an operation grant.
+    "nexus.read",
+    "nexus.mutate",
+    # Own inbox/outbox (plan row 2).
+    "nexus.inbox.read",
+    "nexus.inbox.ack",
+    "nexus.thread.read",
+    "nexus.task.read",
+    "nexus.task.comment",
+    # Authorised replies as Dot only, bounded by `allowed_recipients` (row 3).
+    # Never a wildcard — `may_address` refuses that fail-closed.
+    "nexus.peer.read",
+    "nexus.peer.send",
+    "nexus.peer.ack",
+    # Webhook delivery: only Dot-owned subscriptions (row 6). No callback secret
+    # is copied from any other peer.
+    "events.subscribe",
+    # Owner-provisioned shared workspace as READER (row 5). Not `write`,
+    # `restore`, `share_private`, `share_public` or `revoke`: the plan notes the
+    # granularity gap where `nexus.shared.write` also permits creating another
+    # workspace, and says to start with reader unless the owner accepts that
+    # wider meaning.
+    "nexus.shared.read",
+)
+
+EXTERNAL_PRINCIPALS["external:dot"] = {
+    "kind": "external_peer",
+    "role": "external_peer",
+    "display_name": PEER_DISPLAY_NAMES["external:dot"],
+    "state": "active",
+    "capabilities": DOT_CAPABILITIES,
+    "allowed_recipients": peer_recipients("external:dot"),
+    "max_side_effect": "none",
+    "runtime_authority": "none",
+    "delegation": "none",
+    # The pool is a Deny row for Dot: it may neither observe nor delegate.
+    "agent_pool": {"delegation": "none", "max_side_effect": "none"},
+}
 
 
 # ── Internal principals ───────────────────────────────────────────────────

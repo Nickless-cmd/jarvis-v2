@@ -114,3 +114,80 @@ def test_data_tag_og_live_tag_er_json_ikke_kode(dok):
     assert "\\u003c" not in tag or "<" not in tag.split(">", 1)[1]
     indre = tag.split(">", 1)[1].rsplit("<", 1)[0]
     json.loads(indre)  # skal kunne parses — en ugyldig escape ville kaste her
+
+
+async def _foerste_ramme(response):
+    blok = await response.body_iterator.__anext__()
+    await response.body_iterator.aclose()
+    tekst = blok.decode() if isinstance(blok, bytes) else blok
+    assert tekst.startswith("data: ") and tekst.endswith("\n\n")
+    return json.loads(tekst[6:-2])
+
+
+@pytest.mark.asyncio
+async def test_reconnect_med_gammelt_epoch_faar_frisk_snapshot_revision_1(live, monkeypatch):
+    """Et brud ville lade klienten vente paa en delta fra en afsluttet generation."""
+    monkeypatch.setattr(live, "_require_owner", lambda: None)
+    monkeypatch.setitem(live._KILDER, "system", lambda: {"tid": "nu", "load1": 1.25})
+
+    response = await live.widgets_live(
+        "system", instans="flade-a", epoch="gammelt-epoch", siden_revision=17
+    )
+    ramme = await _foerste_ramme(response)
+
+    assert ramme == {
+        "kilde": "system",
+        "instans": "flade-a",
+        "epoch": live._EPOCH,
+        "type": "data",
+        "revision": 1,
+        "data": {"tid": "nu", "load1": 1.25},
+    }
+
+
+@pytest.mark.asyncio
+async def test_reconnect_med_aeldre_revision_faar_aktuelt_snapshot_straks(live, monkeypatch):
+    """Et brud ville lade en stale klient vente selv om serveren er foran."""
+    monkeypatch.setattr(live, "_require_owner", lambda: None)
+    live._revision_for("system", {"tid": "t1", "load1": 1.0})
+    aktuel = {"tid": "t2", "load1": 2.0}
+    assert live._revision_for("system", aktuel) == 2
+    monkeypatch.setitem(live._KILDER, "system", lambda: aktuel)
+
+    response = await live.widgets_live(
+        "system", instans="flade-b", epoch=live._EPOCH, siden_revision=1
+    )
+    ramme = await _foerste_ramme(response)
+
+    assert ramme["type"] == "data"
+    assert ramme["revision"] == 2
+    assert ramme["data"] == aktuel
+    assert ramme["instans"] == "flade-b"
+
+
+@pytest.mark.asyncio
+async def test_reconnect_med_aktuel_revision_faar_heartbeat_straks(live, monkeypatch):
+    """Et brud ville lade stale-uret fortsaette trods en levende forbindelse."""
+    monkeypatch.setattr(live, "_require_owner", lambda: None)
+    aktuel = {"tid": "t1", "load1": 1.0}
+    assert live._revision_for("system", aktuel) == 1
+    monkeypatch.setitem(live._KILDER, "system", lambda: aktuel)
+
+    response = await live.widgets_live(
+        "system", instans="flade-c", epoch=live._EPOCH, siden_revision=1
+    )
+    ramme = await _foerste_ramme(response)
+
+    assert ramme == {
+        "kilde": "system",
+        "instans": "flade-c",
+        "epoch": live._EPOCH,
+        "type": "heartbeat",
+        "revision": 1,
+    }
+
+
+def test_live_kilder_match_mellem_route_og_dokument(live, dok):
+    """Et brud ville tillade et symbol i dokumentet som routen ikke autoriserer."""
+    assert dok.LIVE_KILDER == frozenset(live._KILDER)
+    assert {"system", "visible_runs", "heartbeat"} <= dok.LIVE_KILDER

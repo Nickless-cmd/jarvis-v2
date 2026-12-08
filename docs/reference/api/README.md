@@ -1,6 +1,6 @@
 # Codebase API reference
 
-Generated per-package reference for `core/`+`apps/`+`scripts/`. 20811 functions/methods, 55% with docstrings. Undocumented public functions: see [`DOCSTRING_COVERAGE.md`](../DOCSTRING_COVERAGE.md).
+Generated per-package reference for `core/`+`apps/`+`scripts/`. 20813 functions/methods, 55% with docstrings. Undocumented public functions: see [`DOCSTRING_COVERAGE.md`](../DOCSTRING_COVERAGE.md).
 
 **Convention (code ↔ doc):** a module `<pkg>/<mod>.py` is documented on the page for its package (`docs/reference/api/<dotted pkg>[.chunk].md`), section `## \`<pkg>/<mod>.py\``. Each entry links back to the source at `file#Lline`.
 
@@ -54,22 +54,22 @@ Generated per-package reference for `core/`+`apps/`+`scripts/`. 20811 functions/
 - [`core.services.17`](core.services.17.md) — `idle_consolidation` … `jarvis_brain_visibility`
 - [`core.services.18`](core.services.18.md) — `jarvis_ui_guard` … `mcp_client`
 - [`core.services.19`](core.services.19.md) — `mcp_manager` … `model_context`
-- [`core.services.20`](core.services.20.md) — `model_pair_resolver` … `nexus_ops_task_shared`
-- [`core.services.21`](core.services.21.md) — `nexus_ops_tests` … `outbound_nudges`
-- [`core.services.22`](core.services.22.md) — `outcome_learning` … `private_inner_interplay_signal_tracking`
-- [`core.services.23`](core.services.23.md) — `private_inner_note_signal_tracking` … `prompt_observer`
-- [`core.services.24`](core.services.24.md) — `prompt_overhead` … `reboot_awareness_daemon`
-- [`core.services.25`](core.services.25.md) — `reboot_repository_check` … `retention_coverage`
-- [`core.services.26`](core.services.26.md) — `retry_admissibility` … `runtime_decision_engine`
-- [`core.services.27`](core.services.27.md) — `runtime_flows` … `self_model_blind_spots`
-- [`core.services.28`](core.services.28.md) — `self_model_distiller` … `session_prewarm`
-- [`core.services.29`](core.services.29.md) — `session_spawn` … `skill_gate_guard`
-- [`core.services.30`](core.services.30.md) — `skill_relevance_surface` … `temperament_tendency_signal_tracking`
-- [`core.services.31`](core.services.31.md) — `temporal_body` … `tool_result_binding_store`
-- [`core.services.32`](core.services.32.md) — `tool_result_store` … `visible_autonomous_run`
-- [`core.services.33`](core.services.33.md) — `visible_capability_round` … `visible_run_recovery_coordinator`
-- [`core.services.34`](core.services.34.md) — `visible_run_recovery_dispatcher` … `wake_gateway`
-- [`core.services.35`](core.services.35.md) — `wakeup_dispatcher` … `world_model_signal_tracking`
+- [`core.services.20`](core.services.20.md) — `model_pair_resolver` … `nexus_ops_task_relations`
+- [`core.services.21`](core.services.21.md) — `nexus_ops_task_shared` … `orb_phase`
+- [`core.services.22`](core.services.22.md) — `outbound_nudges` … `private_initiative_tension_signal_tracking`
+- [`core.services.23`](core.services.23.md) — `private_inner_interplay_signal_tracking` … `prompt_mutation_loop`
+- [`core.services.24`](core.services.24.md) — `prompt_observer` … `reasoning_store`
+- [`core.services.25`](core.services.25.md) — `reboot_awareness_daemon` … `retention`
+- [`core.services.26`](core.services.26.md) — `retention_coverage` … `runtime_cognitive_conductor`
+- [`core.services.27`](core.services.27.md) — `runtime_decision_engine` … `self_history_grounding`
+- [`core.services.28`](core.services.28.md) — `self_model_blind_spots` … `session_persistence_flag`
+- [`core.services.29`](core.services.29.md) — `session_prewarm` … `skill_engine`
+- [`core.services.30`](core.services.30.md) — `skill_gate_guard` … `telemetry_gate`
+- [`core.services.31`](core.services.31.md) — `temperament_tendency_signal_tracking` … `tool_result_aging`
+- [`core.services.32`](core.services.32.md) — `tool_result_binding_store` … `visible_agentic_toolbox`
+- [`core.services.33`](core.services.33.md) — `visible_autonomous_run` … `visible_run_presentation_invariants`
+- [`core.services.34`](core.services.34.md) — `visible_run_recovery_coordinator` … `voice_daemon`
+- [`core.services.35`](core.services.35.md) — `wake_gateway` … `world_model_signal_tracking`
 - [`core.services.decision_triggers`](core.services.decision_triggers.md)
 - [`core.services.nexus_events`](core.services.nexus_events.md)
 - [`core.services.prompt_sections.01`](core.services.prompt_sections.01.md) — `__init__` … `transcript_sections`

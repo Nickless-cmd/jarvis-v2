@@ -1,3 +1,7 @@
+## 2026-12-08 — Add comparable Nexus contract revisions
+
+Self inspection now includes separate stable hashes for the effective own mandate and the complete public operation registry (including handler availability). Principals can share their own views and establish whether counts came from the same registry without gaining access to another mandate. Set ordering and labels do not change authority revision; capability and registry changes affect separate axes. These are content revisions, not Git commits or grants. Fifty-six focused Nexus tests pass.
+
 ## 2026-12-08 — Distinguish credential and mandate expiry in Nexus self
 
 Auth middleware projects only verified credential kind and issue/expiry timestamps into request metadata. nexus_self returns those under credential, bound to the same principal as its mandate; unavailable metadata is explicitly unknown. The legacy expires_at remains unchanged and is also named mandate_expires_at. No bearer, signing material or token id is exposed, and no credentials or permissions change. Seventy focused Nexus/auth tests plus one middleware-to-self-metadata integration control pass.

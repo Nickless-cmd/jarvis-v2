@@ -62,3 +62,14 @@ expires_at retains its mandate meaning, with explicit mandate_expires_at alias.
 No token issuance, rotation, revocation or permission change is performed.
 Validation: 70 focused Nexus/auth tests plus one additional middleware dataflow
 control; production self output remains a separate deployment check.
+
+## Comparable own views
+
+Self inspection includes mandate_revision and registry_revision content hashes.
+The latter covers the same public operation registry and handler availability
+for every principal, so collaborators can compare their independently fetched
+views at a known registry revision. Mandate revision covers effective own
+authority, with capabilities/recipients sorted; it excludes credentials and
+display labels. This does not grant access to other principals or create a
+second authority store. Hashes are content revisions, not Git SHAs, timestamps,
+approvals or proof of end-to-end operation availability.

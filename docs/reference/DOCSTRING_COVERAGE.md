@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 11569/20855 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 11571/20857 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -28,7 +28,7 @@ Generated from source. 11569/20855 functions/methods documented (55%). The list 
 | `core.memory` | 55 | 142 | 38% |
 | `core.plugins` | 6 | 9 | 66% |
 | `core.runtime` | 979 | 1710 | 57% |
-| `core.services` | 7844 | 14271 | 54% |
+| `core.services` | 7846 | 14273 | 54% |
 | `core.services.decision_triggers` | 3 | 6 | 50% |
 | `core.services.nexus_events` | 43 | 88 | 48% |
 | `core.services.prompt_sections` | 161 | 250 | 64% |
@@ -1836,7 +1836,7 @@ Generated from source. 11569/20855 functions/methods documented (55%). The list 
 - `core/services/provider_adapter.py` :: `AdaptedMessages.as_dict` (L152)
 - `core/services/provider_adapter.py` :: `FailoverDecision.as_dict` (L124)
 - `core/services/provider_adapter.py` :: `ProviderRequestPlan.as_dict` (L93)
-- `core/services/ptc_bridge.py` :: `BridgeOutcome.call_count` (L85)
+- `core/services/ptc_bridge.py` :: `BridgeOutcome.call_count` (L120)
 - `core/services/push_dispatcher.py` :: `on_approval_requested` (L261)
 - `core/services/push_dispatcher.py` :: `on_initiative` (L249)
 - `core/services/push_dispatcher.py` :: `on_reminder` (L255)

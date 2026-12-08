@@ -14,6 +14,7 @@ import sqlite3
 import pytest
 
 from core.services import execution_budget as eb
+from core.services import ptc_bridge, ptc_runtime
 from core.services import ptc_dispatch as pd
 from core.services.ptc_bridge import Call
 
@@ -40,6 +41,9 @@ def _ctx(**over):
         run_id=RUN, round_key=ROUND, session_id="s1", tool_scope="",
         role="owner", mandate="m1", target="server:chat",
         owner="bjorn", workspace="bjorn",
+        # Produktionskravet: uden et autoritativt overordnet kald-id afvises
+        # konteksten, saa fixturet baerer det som runtime ville stemple det.
+        parent_call_id="call-TEST",
     )
     base.update(over)
     return pd.for_run(**base)
@@ -260,8 +264,14 @@ def test_subkald_baerer_det_overordnede_kald(monkeypatch):
     assert set_ids == ["call-XYZ-1", "call-XYZ-2"], set_ids
 
 
-def test_uden_overordnet_kald_falder_id_tilbage_paa_koerslen(monkeypatch):
-    """Uden et stempel maa id'et stadig vaere unikt pr. koersel — ikke tomt."""
+def test_uden_overordnet_kald_afvises_frem_for_at_gaette(monkeypatch):
+    """Et gættet id er værre end ingen kørsel: det kolliderer med et andet program.
+
+    Den tidligere version faldt tilbage på et run-id. Det gav et id der så
+    gyldigt ud, men som to programmer i samme runde kunne dele — og budgettet
+    ville afvise det andet som genbrugt call-id: en legitim afvisning der
+    skjulte en manglende identitet.
+    """
     set_ids: list[str] = []
     monkeypatch.setattr(
         eb, "reserver",
@@ -270,6 +280,72 @@ def test_uden_overordnet_kald_falder_id_tilbage_paa_koerslen(monkeypatch):
     monkeypatch.setattr(eb, "noter_dispatch", lambda *a, **kw: True)
     monkeypatch.setattr(eb, "afregn", lambda *a, **kw: True)
 
-    pd.build_dispatch(_ctx(), execute=lambda n, x: {"status": "ok"})(_call())
+    with pytest.raises(ValueError):
+        pd.for_run(run_id=RUN, round_key=ROUND, role="owner",
+                   owner="bjorn", workspace="bjorn")
 
-    assert set_ids and set_ids[0].startswith("ptc-"), set_ids
+    with pytest.raises(ValueError):
+        pd.build_dispatch(
+            pd.DispatchContext(run_id=RUN, round_key=ROUND, role="owner"),
+            execute=lambda n, x: {"status": "ok"},
+        )
+
+    assert set_ids == [], "intet kald maa naa budgettet uden et overordnet id"
+
+
+def test_parallelle_kald_koerer_samtidigt_paa_vaerten():
+    """Promise.all skal give SAMTIDIGE subkald — syntaks alene er ikke bevis.
+
+    Den tidligere pumpe dispatchede hvert kald synkront inde i select-løkken,
+    så fire kald i ét Promise.all blev fire sekventielle kald. Her måles det
+    faktiske antal kald der var i gang samtidigt.
+    """
+    import threading
+    import time as _t
+
+    aktive = 0
+    peak = 0
+    laas = threading.Lock()
+
+    def dispatch(call):
+        nonlocal aktive, peak
+        with laas:
+            aktive += 1
+            peak = max(peak, aktive)
+        _t.sleep(0.15)
+        with laas:
+            aktive -= 1
+        return ptc_bridge.DispatchResult(True, {"id": call.call_id})
+
+    execution = ptc_runtime.execute(
+        "const svar = await Promise.all([\n"
+        "  tools.echo({n: 1}), tools.echo({n: 2}),\n"
+        "  tools.echo({n: 3}), tools.echo({n: 4}),\n"
+        "]);\n"
+        "inspect(svar.length);\n",
+        bindings=["echo"], dispatch=dispatch,
+    )
+    assert execution.result["status"] == "ok", execution.result["stderr"]
+    assert execution.inspected == (4,)
+    assert execution.bridge is not None
+    assert execution.bridge.peak_concurrency > 1, (
+        f"kaldene blev serialiseret (peak={execution.bridge.peak_concurrency})")
+
+
+def test_blokerende_dispatch_kan_ikke_omgaa_fristen():
+    """Fristen blev foerst kontrolleret MELLEM to kald — et blokerende hang i 300 s."""
+    import time as _t
+
+    def dispatch(call):
+        _t.sleep(5.0)
+        return ptc_bridge.DispatchResult(True, 1)
+
+    started = _t.monotonic()
+    execution = ptc_runtime.execute(
+        "await tools.echo({});",
+        bindings=["echo"], dispatch=dispatch,
+        limits=ptc_runtime.Limits(timeout_s=1.0),
+    )
+    brugt = _t.monotonic() - started
+    assert execution.result["status"] == "timeout", execution.result
+    assert brugt < 4.0, f"fristen blev ikke haandhaevet: {brugt:.1f}s"

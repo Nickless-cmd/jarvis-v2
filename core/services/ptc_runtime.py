@@ -60,36 +60,69 @@ MAX_BINDINGS = 512
 _PERMISSION_FLAGS = ("--experimental-permission", "--allow-fs-read=/sandbox/*")
 
 _BRIDGE_HELPERS = """\
-const __readLine = (fd) => {
+const __pending = new Map();
+let __seq = 0;
+let __rx = { data: Buffer.alloc(0), pos: 0 };
+
+const __failAll = (message) => {
+  for (const slot of __pending.values()) slot.reject(new Error(message));
+  __pending.clear();
+};
+
+const __drain = () => {
   for (;;) {
     const idx = __rx.data.indexOf(10, __rx.pos);
-    if (idx >= 0) {
-      const line = __rx.data.subarray(__rx.pos, idx);
-      __rx.pos = idx + 1;
-      return line;
-    }
-    const chunk = Buffer.alloc(65536);
-    const n = readSync(fd, chunk, 0, chunk.length, null);
-    if (n <= 0) throw new Error("vaerktoejsbroen blev lukket");
-    __rx.data = Buffer.concat([__rx.data.subarray(__rx.pos), chunk.subarray(0, n)]);
-    __rx.pos = 0;
+    if (idx < 0) return;
+    const line = __rx.data.subarray(__rx.pos, idx).toString("utf8");
+    __rx.pos = idx + 1;
+    if (!line.length) continue;
+    let frame;
+    try { frame = JSON.parse(line); } catch (e) { continue; }
+    if (!frame || typeof frame.reply !== "number") continue;
+    const slot = __pending.get(frame.reply);
+    if (slot === undefined) continue;
+    __pending.delete(frame.reply);
+    if (frame.ok) slot.resolve(frame.value);
+    else slot.reject(new Error(typeof frame.error === "string" ? frame.error : "kaldet blev afvist"));
+    if (__pending.size === 0) __poll.unref();
   }
 };
-let __seq = 0;
-const __rx = { data: Buffer.alloc(0), pos: 0 };
+
+// Svar-kanalen er sat i O_NONBLOCK af vaerten FOER spawn, saa readSync kaster
+// EAGAIN i stedet for at blokere. Det er dét der goer at programmet kan afvente
+// flere svar samtidigt: en blokerende laesning ville serialisere dem, og
+// Promise.all ville vaere syntaks uden virkning.
+const __pump = () => {
+  for (;;) {
+    const chunk = Buffer.alloc(65536);
+    let n;
+    try { n = readSync(__in, chunk, 0, chunk.length, null); }
+    catch (e) {
+      if (e && (e.code === "EAGAIN" || e.code === "EWOULDBLOCK")) return;
+      __failAll("vaerktoejsbroen fejlede: " + (e && e.message ? e.message : "ukendt"));
+      return;
+    }
+    if (typeof n !== "number") return;
+    if (n <= 0) { __failAll("vaerktoejsbroen blev lukket"); return; }
+    __rx.data = Buffer.concat([__rx.data.subarray(__rx.pos), chunk.subarray(0, n)]);
+    __rx.pos = 0;
+    __drain();
+  }
+};
+
+// Timeren er unref'd naar intet venter, saa node afslutter af sig selv; den
+// ref'es kun mens programmet faktisk afventer et svar.
+const __poll = setInterval(__pump, 2);
+__poll.unref();
+
 const __call = (tool, args) => {
   const id = ++__seq;
-  send('{"call":' + id + ',"tool":' + JSON.stringify(tool)
-       + ',"arguments":' + (JSON.stringify(args ?? {}) ?? "{}") + "}");
-  for (;;) {
-    const line = __readLine(__in);
-    if (!line.length) continue;
-    const frame = JSON.parse(line.toString("utf8"));
-    if (frame && frame.reply === id) {
-      if (frame.ok) return frame.value;
-      throw new Error(typeof frame.error === "string" ? frame.error : "kaldet blev afvist");
-    }
-  }
+  return new Promise((resolve, reject) => {
+    __pending.set(id, { resolve, reject });
+    __poll.ref();
+    send('{"call":' + id + ',"tool":' + JSON.stringify(tool)
+         + ',"arguments":' + (JSON.stringify(args ?? {}) ?? "{}") + "}");
+  });
 };
 const __tools = Object.create(null);
 for (const name of __names) {
@@ -356,6 +389,10 @@ def _execute_in(workdir: str, source: bytes, limits: Limits, timeout_s: float,
     bridged = dispatch is not None
     read_fd, write_fd = os.pipe()
     in_read_fd, in_write_fd = os.pipe() if bridged else (-1, -1)
+    if bridged:
+        # Barnet arver den samme open file description, saa flaget gaelder
+        # ogsaa dets laesning af fd 4 — og skal derfor vaere sat FOER spawn.
+        os.set_blocking(in_read_fd, False)
     proc = None
     try:
         Path(workdir, "main.mts").write_bytes(source)

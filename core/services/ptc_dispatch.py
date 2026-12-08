@@ -27,9 +27,25 @@ næste har en sideeffekt:
 
 Modulet kalder ikke selv værktøjer uden om gatewayen, og det kan ikke udvide sin
 egen autorisation: den er læst fra runtime-konteksten ved hvert kald.
+
+## Parallel execution
+
+Portene 1-2 er rene læsninger og kan køre samtidigt. Port 3-6 har sideeffekter
+og serialiseres af SQLite selv (hver reservation er en ``BEGIN IMMEDIATE`` mod
+samme ledger), så parallelisme her kræver ingen egen lås ud over den der gør
+``call_id`` unikt.
+
+``call_id`` bygges af det overordnede ``run_code``-kald plus en tæller. Uden
+bindingen til det konkrete kald blev tælleren nulstillet pr. program, og to
+programmer i samme run og runde fik kolliderende id'er. Et manglende
+overordnet kald-id er derfor en AFVISNING, ikke en fallback: et gæt ville
+kollidere med et andet programs kald, og budgettet ville afvise det som
+genbrugt id — en legitim afvisning der skjuler en programmeringsfejl.
 """
 from __future__ import annotations
 
+import contextvars
+import itertools
 import logging
 from dataclasses import dataclass
 from typing import Any, Callable, Iterable
@@ -48,7 +64,7 @@ class DispatchContext:
     """Hvad et subkald arver fra den kørsel det lever i.
 
     Felterne er bevidst DATA, ikke ContextVars: broen kalder ``dispatch`` fra en
-    almindelig funktion, ikke fra request-konteksten, så identiteten skal bæres
+    almindelig funktion — og nu fra en arbejdstråd — så identiteten skal bæres
     eksplicit hele vejen. Den læses fra runtime-konteksten af ``for_run``.
     """
 
@@ -65,12 +81,9 @@ class DispatchContext:
     #: åbner dem, og den beslutning skal træffes uden for modelkoden.
     allow_mutations: bool = False
     #: Det konkrete overordnede ``run_code``-kald. Subkaldets call_id bygges
-    #: oven paa det, saa to PTC-programmer i samme run OG runde ikke kan faa
-    #: samme id: uden bindingen blev seq nulstillet pr. program, og det andet
-    #: programs foerste kald kolliderede med det foerstes (budgettet afviste
-    #: det som genbrugt call-id — fail-closed, men hele programmet blev
-    #: blo keret). Vaerdien kommer fra ``_runtime_tool_use_id``, som runtime
-    #: stempler; modellen kan ikke saette den.
+    #: oven på det, så to PTC-programmer i samme run OG runde ikke kan få
+    #: samme id. Værdien kommer fra ``_runtime_tool_use_id``, som runtime
+    #: stempler; modellen kan ikke sætte den. Tom værdi afvises.
     parent_call_id: str = ""
 
 
@@ -108,7 +121,18 @@ def for_run(
     allow_mutations: bool = False,
     parent_call_id: str = "",
 ) -> DispatchContext:
-    """Byg konteksten fra den kørende kørsel. Tom identitet afvises af budgettet."""
+    """Byg konteksten fra den kørende kørsel.
+
+    ``parent_call_id`` er påkrævet. Det er ikke en formalitet: uden det kan
+    subkaldets call_id ikke gøres unikt, og et gættet id ville blive afvist af
+    budgettet som genbrugt — en afvisning der ser legitim ud, men som i
+    virkeligheden er en manglende identitet. Derfor kastes her, hvor fejlen
+    hører til, i stedet for at blive til et svar til modellen.
+    """
+    if not str(parent_call_id or "").strip():
+        raise ValueError(
+            "PTC-dispatch kræver et autoritativt overordnet kald-id "
+            "(parent_call_id); uden det kan subkaldets call_id kollidere")
     return DispatchContext(
         run_id=str(run_id or ""),
         round_key=str(round_key or ""),
@@ -120,7 +144,7 @@ def for_run(
         owner=str(owner or ""),
         workspace=str(workspace or ""),
         allow_mutations=bool(allow_mutations),
-        parent_call_id=str(parent_call_id or "").strip(),
+        parent_call_id=str(parent_call_id).strip(),
     )
 
 
@@ -163,7 +187,18 @@ def build_dispatch(
 
     ``execute`` findes for testens skyld; i drift er den ``execute_tool``, så
     schema-preflight, lifecycle-hooks og den ydre observation kører uændret.
+
+    Kaldes fra en arbejdstråd (broens pulje). ContextVars følger ikke med en
+    tråd automatisk, så den kontekst der var gældende da dispatch blev bygget
+    kopieres ind i hvert kald: run-identitet, workspace, tool-scope og
+    autonomy-tilstand skal være de samme som i runde-kaldet, ellers ville et
+    subkald se en anden verden end det kald det lever i.
     """
+    if not str(ctx.parent_call_id or "").strip():
+        raise ValueError(
+            "PTC-dispatch kræver et autoritativt overordnet kald-id; "
+            "et gættet id kan kollidere med et andet programs kald")
+
     if execute is None:
         from core.tools.simple_tools import execute_tool as _execute_tool
 
@@ -172,13 +207,13 @@ def build_dispatch(
 
     from core.tools.tool_scoping import is_tool_allowed
 
-    seq = 0
-    # Unik identitet paa tvaers af programmer i samme run+runde: praefikset er
-    # det overordnede run_code-kald, ikke en taeler der starter forfra.
-    _base = (ctx.parent_call_id or "").strip() or f"ptc-{ctx.run_id[-8:] or 'run'}"
+    # `itertools.count` er atomisk i CPython, så to tråde kan ikke få samme
+    # nummer — hvilket er hele pointen med at parallelisere kaldene.
+    seq = itertools.count(1)
+    _base = ctx.parent_call_id
+    _caller_context = contextvars.copy_context()
 
     def _dispatch(call: Call) -> DispatchResult:
-        nonlocal seq
         if er_afbrudt is not None and er_afbrudt():
             return DispatchResult(False, error="kørslen blev afbrudt før kaldet")
 
@@ -201,8 +236,7 @@ def build_dispatch(
             )
 
         # 3. Budget — subkald forbruger af RUNDENS budget.
-        seq += 1
-        call_id = f"{_base}-{seq}"
+        call_id = f"{_base}-{next(seq)}"
         op_key, op_scope = _eb.byg_operationsnoegle(
             name, args,
             owner=ctx.owner, workspace=ctx.workspace, target=ctx.target,
@@ -235,9 +269,9 @@ def build_dispatch(
         if not bogfoert:
             return DispatchResult(False, error="kaldet kunne ikke bogføres som dispatchet")
 
-        # 5. Udførelse gennem gatewayen.
+        # 5. Udførelse gennem gatewayen — i kalderens kontekst-kopi.
         try:
-            raw = execute(name, args)
+            raw = _caller_context.copy().run(execute, name, args)
         except BaseException:
             # Ukendt udfald: kaldet KAN have haft en sideeffekt. Det må ikke
             # afregnes som en ren fejl der frit kan gentages.

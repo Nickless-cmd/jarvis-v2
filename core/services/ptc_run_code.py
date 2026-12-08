@@ -22,6 +22,7 @@ from core.services.reference_contract import (
     MODEL_INLINE_CHARS,
     AccessContext,
     ReferenceContract,
+    create_reference_contract,
     principal_from_runtime,
 )
 
@@ -209,17 +210,33 @@ def _exec_run_code(args: dict[str, Any]) -> dict[str, Any]:
         except Exception:  # RundeFindes = runden findes allerede, den oenskelige tilstand
             pass
 
-    try:
-        caller = principal_from_runtime("model")
-    except Exception:  # ingen autoritativ kontekst: afvis frem for at gætte en identitet
+    # Det overordnede kald-id er det der gør subkaldets call_id unikt på tværs af
+    # programmer i samme run og runde. Det stempler runtime — modellen kan ikke
+    # sætte `_runtime_`-nøgler (simple_tool_executor skærer navnerummet væk før
+    # stempling). Mangler stemplet, afvises kørslen: et gættet id ville kollidere
+    # med et andet programs kald, og budgettet ville afvise det som genbrugt id.
+    parent_call_id = str(args.get("_runtime_tool_use_id") or "").strip()
+    if not parent_call_id:
+        return {"status": "denied",
+                "error": "run_code kræver et autoritativt overordnet kald-id"}
+
+    # `principal_from_runtime` kaster IKKE ved manglende identitet — den
+    # returnerer en principal med `user_id=None`. Fraværet skal derfor læses af
+    # værdien, ikke fanges som en undtagelse: en `except Exception` her gjorde
+    # en programmeringsfejl til en legitim autorisationsafvisning (målt: et
+    # NameError blev rapporteret som «kunne ikke fastslå identitet»).
+    caller = principal_from_runtime("model")
+    if not caller.user_id:
         return {"status": "denied", "error": "kunne ikke fastslå kalderens identitet"}
 
     from core.identity.workspace_context import effective_role
     from core.tools.tool_scoping import current_tool_scope
 
+    # Kun lagerfejl er en legitim grund til at køre uden referencekontrakt.
+    # Alt andet er en fejl der skal ses, ikke skjules bag en fallback.
     try:
         references = create_reference_contract(Path(_runtime_config.JARVIS_HOME))
-    except Exception:
+    except OSError:
         logger.warning("run_code: kunne ikke åbne referencekontrakten", exc_info=True)
         references = None
 
@@ -233,9 +250,7 @@ def _exec_run_code(args: dict[str, Any]) -> dict[str, Any]:
         target="server:ptc",
         owner=str(caller.user_id or ""),
         workspace=str(caller.workspace_id or ""),
-        # Runtime-stemplet: modellen kan ikke saette `_runtime_`-noegler selv
-        # (simple_tool_executor skaerer navnerummet vaek foer stempling).
-        parent_call_id=str(args.get("_runtime_tool_use_id") or ""),
+        parent_call_id=parent_call_id,
     )
     return run_code(
         args, references=references, caller=caller, dispatch_ctx=ctx,

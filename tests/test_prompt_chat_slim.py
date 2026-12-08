@@ -81,6 +81,17 @@ def test_real_visible_builder_gates_and_restores_producer_output(isolated_runtim
     monkeypatch.setattr(central_prompt_composer, 'should_include', lambda *a: True)
     monkeypatch.setattr(central_prompt_composer, 'should_include_tail', lambda *a: True)
 
+    # Fixed clock producer: only policy changes between matched assemblies.
+    monkeypatch.setattr(pc, '_time_pin_section', lambda **kwargs: 'FIXED_TIME')
+    from core.services import central_matrix_ensemble as matrix
+    monkeypatch.setattr(matrix, 'tick_matrix_lifecycle', lambda: None)
+    monkeypatch.setattr(matrix, 'build_matrix_voices_section', lambda: 'FIXED_MATRIX')
+    monkeypatch.setattr(pc, '_safe_build_cognitive_state_for_prompt', lambda **kwargs: None)
+    from core.services import prompt_assembly_telemetri as telemetry
+    captured = []
+    monkeypatch.setattr(telemetry, 'rapporter_assembly',
+                        lambda parts, **kwargs: captured.append(list(parts)))
+
     def build(mode):
         with tool_scope(mode):
             return pc._build_visible_chat_prompt_assembly_impl(
@@ -88,6 +99,10 @@ def test_real_visible_builder_gates_and_restores_producer_output(isolated_runtim
                 session_id='slim-integration',
             ).text
 
+    # Prime one-time runtime registrations before the paired measurement.
+    build('chat')
+    captured.clear()
+    evaluation_calls.clear()
     slim = build('chat')
     assert 'Self-signals: Decision adherence: 83% (reviewet 4/18).' in slim
     assert 'Who you *empirically* are' not in slim
@@ -111,6 +126,34 @@ def test_real_visible_builder_gates_and_restores_producer_output(isolated_runtim
     assert 'SENSORY_STATE_SENTINEL' not in code
     assert 'LEGACY_VISUAL_SENTINEL' in code and 'LEGACY_AUDIO_SENTINEL' in code
     assert all(marker in code for marker in markers)
+    switches.set_enabled('prompt_chat', 'slim', False)
+    code_restored = build('code')
+    assert code_restored == code
+    restored_again = build('chat')
+    assert restored_again == restored
+    assert len(evaluation_calls) == 5
+
+    # Full assembled prompt and each section measured from the real builder.
+    # This fixture measures construction, not production behavior or causality.
+    import json
+    from collections import Counter
+    def sizes(parts):
+        totals = Counter()
+        for part in parts:
+            totals[telemetry.label_of(part)] += len(part)
+        return totals
+    before, after = sizes(captured[1]), sizes(captured[0])
+    measurement = {
+        'kind': 'matched controlled fixture; inference/network blocked by test guard',
+        'before_chars': len(restored), 'after_chars': len(slim),
+        'delta_chars': len(slim) - len(restored),
+        'sections': {key: {'before': before[key], 'after': after[key],
+                           'delta': after[key] - before[key]}
+                     for key in sorted(before.keys() | after.keys())},
+    }
+    assert 'FIXED_MATRIX' in slim and 'FIXED_MATRIX' in restored
+    assert len(slim) < len(restored)
+    print('MATCHED_PROMPT_MEASUREMENT=' + json.dumps(measurement, ensure_ascii=False))
 
 
 def test_heartbeat_prompt_is_byte_identical_across_switches(isolated_runtime, monkeypatch):

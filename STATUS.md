@@ -1,3 +1,7 @@
+## 2026-12-08 — Chat slim acceptance evidence
+
+Extended real builder regression: byte-identical Chat rollback and unchanged Code/heartbeat. All 45 focused prompt tests pass; the guard blocked an incidental embedding network attempt. Controlled fixture: 46,526→46,223 chars, not production savings. Read-only baseline of 11 human Chat runs: median 2 observed rounds, 1,016 final-answer chars; zero after-deploy Chat samples. QUICK_FACTS: 17,198 chars reviewed; no facts removed. Task remains open for reviewed QF projection and production acceptance.
+
 ## 2026-12-08 — Muse Nexus peer
 
 Owner requested Muse with the same external mandate and workspace facilities as GPT/Claude. Added external:muse using their shared capability tuple and reciprocal peer addressing. Runtime authority remains none. Token and live workspace provisioning are separate deployment steps; credentials are never committed.

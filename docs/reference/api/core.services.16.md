@@ -176,6 +176,20 @@ _Hardware body — collects CPU/GPU/RAM/VRAM/disk/temp signals._
 | function | `register_hardware_body_producer` | `()` | Registrér krop-sansningen som cadence-producer (~hvert 60s — hardware ændrer sig | [src](../../../core/services/hardware_body.py#L270) |
 | function | `_emit_body_event` | `(metric, value)` | — | [src](../../../core/services/hardware_body.py#L283) |
 
+## `core/services/harness_profile.py`
+_HarnessProfile — versionsstyret capability-lag pr. provider+model (MN-003)._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| class | `HarnessProfile` | `` | En routes capability. ``unknown`` er en gyldig og hyppig værdi. | [src](../../../core/services/harness_profile.py#L54) |
+| method | `HarnessProfile.as_dict` | `(self)` | Logbar form — det der skrives ved request-dump og route-trace. | [src](../../../core/services/harness_profile.py#L73) |
+| function | `_protocol_for` | `(provider)` | (protocol, kilde) for provideren — katalogets egen angivelse. | [src](../../../core/services/harness_profile.py#L78) |
+| function | `_router_base_url` | `(provider)` | Base-URL fra provider-routerens registry — hvis provideren staar der. | [src](../../../core/services/harness_profile.py#L93) |
+| function | `_reasoning_continuity` | `(provider, model)` | Bevarer route provider-native reasoning gennem tool-udvekslinger? | [src](../../../core/services/harness_profile.py#L108) |
+| function | `_max_context` | `(provider, model)` | — | [src](../../../core/services/harness_profile.py#L125) |
+| function | `resolve` | `(provider, model)` | Slå profilen op for en route. Ren laesning — ingen bivirkning. | [src](../../../core/services/harness_profile.py#L134) |
+| function | `build_harness_profile_surface` | `()` | Mission Control-surface: hvilke routes kender vi, og hvad ved vi ikke? | [src](../../../core/services/harness_profile.py#L170) |
+
 ## `core/services/heartbeat_action_hints.py`
 _Hvornår er en indre-livs-handling det rigtige valg? Vink til heartbeat-beslutningen._
 
@@ -605,12 +619,4 @@ _Bounded sleep / idle consolidation light._
 | function | `_is_near_duplicate` | `(summary, recent_records)` | — | [src](../../../core/services/idle_consolidation.py#L471) |
 | function | `_blocked` | `(*, reason, cadence_state, trigger, now, reference)` | — | [src](../../../core/services/idle_consolidation.py#L487) |
 | function | `_parse_dt` | `(value)` | — | [src](../../../core/services/idle_consolidation.py#L512) |
-
-## `core/services/idle_thinking.py`
-_Idle Thinking — Jarvis tænker frit når han er alene._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `run_idle_thought` | `()` | Run a single idle thought when in appropriate phase. | [src](../../../core/services/idle_thinking.py#L18) |
-| function | `build_idle_thinking_surface` | `()` | — | [src](../../../core/services/idle_thinking.py#L83) |
 

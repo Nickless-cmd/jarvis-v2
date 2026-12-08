@@ -1,6 +1,6 @@
 # Codebase API reference
 
-Generated per-package reference for `core/`+`apps/`+`scripts/`. 20765 functions/methods, 55% with docstrings. Undocumented public functions: see [`DOCSTRING_COVERAGE.md`](../DOCSTRING_COVERAGE.md).
+Generated per-package reference for `core/`+`apps/`+`scripts/`. 20772 functions/methods, 55% with docstrings. Undocumented public functions: see [`DOCSTRING_COVERAGE.md`](../DOCSTRING_COVERAGE.md).
 
 **Convention (code ↔ doc):** a module `<pkg>/<mod>.py` is documented on the page for its package (`docs/reference/api/<dotted pkg>[.chunk].md`), section `## \`<pkg>/<mod>.py\``. Each entry links back to the source at `file#Lline`.
 
@@ -50,26 +50,26 @@ Generated per-package reference for `core/`+`apps/`+`scripts/`. 20765 functions/
 - [`core.services.13`](core.services.13.md) — `dream_domains` … `epistemics`
 - [`core.services.14`](core.services.14.md) — `error_healers` … `followup_output_budget`
 - [`core.services.15`](core.services.15.md) — `forced_tool_choice_probe` … `gratitude_tracker`
-- [`core.services.16`](core.services.16.md) — `ground_truth_registry` … `idle_thinking`
-- [`core.services.17`](core.services.17.md) — `impulse_executor` … `jarvisx_bridge`
-- [`core.services.18`](core.services.18.md) — `jobs_engine` … `mcp_registry`
-- [`core.services.19`](core.services.19.md) — `mcp_trust` … `model_probe`
-- [`core.services.20`](core.services.20.md) — `model_trust` … `nexus_ops_workspace`
-- [`core.services.21`](core.services.21.md) — `nexus_peer_messaging` … `outcome_payload_trim`
-- [`core.services.22`](core.services.22.md) — `outcome_projector` … `private_state_snapshot_tracking`
-- [`core.services.23`](core.services.23.md) — `private_temporal_curiosity_state_tracking` … `prompt_section_stale_cache`
-- [`core.services.24`](core.services.24.md) — `prompt_support_signals` … `recursion_guard`
-- [`core.services.25`](core.services.25.md) — `reference_contract` … `routine_authorization`
-- [`core.services.26`](core.services.26.md) — `routine_classification` … `runtime_self_knowledge`
-- [`core.services.27`](core.services.27.md) — `runtime_self_model` … `self_narrative_self_model_review_bridge`
-- [`core.services.28`](core.services.28.md) — `self_repair_engine` … `settlement_shadow`
-- [`core.services.29`](core.services.29.md) — `shadow_counters` … `somatic_runtime_body`
-- [`core.services.30`](core.services.30.md) — `source_confidence_gate` … `text_resonance`
-- [`core.services.31`](core.services.31.md) — `theater_audit` … `truth_gate_v2`
-- [`core.services.32`](core.services.32.md) — `turens_vaerktoejer` … `visible_first_pass_text`
-- [`core.services.33`](core.services.33.md) — `visible_followup` … `visible_runs_capabilities`
-- [`core.services.34`](core.services.34.md) — `visible_runs_cognitive` … `work_coordination`
-- [`core.services.35`](core.services.35.md) — `workspace_crypto` … `world_model_signal_tracking`
+- [`core.services.16`](core.services.16.md) — `ground_truth_registry` … `idle_consolidation`
+- [`core.services.17`](core.services.17.md) — `idle_thinking` … `jarvis_ui_guard`
+- [`core.services.18`](core.services.18.md) — `jarvisx_bridge` … `mcp_manager`
+- [`core.services.19`](core.services.19.md) — `mcp_registry` … `model_pair_resolver`
+- [`core.services.20`](core.services.20.md) — `model_probe` … `nexus_ops_tests`
+- [`core.services.21`](core.services.21.md) — `nexus_ops_workspace` … `outcome_learning`
+- [`core.services.22`](core.services.22.md) — `outcome_payload_trim` … `private_inner_note_signal_tracking`
+- [`core.services.23`](core.services.23.md) — `private_state_snapshot_tracking` … `prompt_section_reevaluation`
+- [`core.services.24`](core.services.24.md) — `prompt_section_stale_cache` … `recurring_tasks`
+- [`core.services.25`](core.services.25.md) — `recursion_guard` … `round_budget_notice`
+- [`core.services.26`](core.services.26.md) — `routine_authorization` … `runtime_resource_signal`
+- [`core.services.27`](core.services.27.md) — `runtime_self_knowledge` … `self_narrative_continuity_signal_tracking`
+- [`core.services.28`](core.services.28.md) — `self_narrative_self_model_review_bridge` … `session_wakeup`
+- [`core.services.29`](core.services.29.md) — `settlement_shadow` … `somatic_daemon`
+- [`core.services.30`](core.services.30.md) — `somatic_runtime_body` … `text_clip`
+- [`core.services.31`](core.services.31.md) — `text_resonance` … `totp_verifier`
+- [`core.services.32`](core.services.32.md) — `truth_gate_v2` … `visible_first_pass_results`
+- [`core.services.33`](core.services.33.md) — `visible_first_pass_text` … `visible_runs_approvals`
+- [`core.services.34`](core.services.34.md) — `visible_runs_capabilities` … `witness_signal_tracking`
+- [`core.services.35`](core.services.35.md) — `work_coordination` … `world_model_signal_tracking`
 - [`core.services.decision_triggers`](core.services.decision_triggers.md)
 - [`core.services.nexus_events`](core.services.nexus_events.md)
 - [`core.services.prompt_sections.01`](core.services.prompt_sections.01.md) — `__init__` … `transcript_sections`

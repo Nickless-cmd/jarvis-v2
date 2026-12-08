@@ -52,21 +52,14 @@ def _resolve_worktree_base(workspace: str, explicit: str = "") -> str:
     EFTER modellen var startet, saa kvoten var braendt.
 
     Raekkefoelgen er bevidst: den eksplicitte base (opgavens eget grundlag) vinder
-    over den konfigurerede standard, som vinder over `HEAD`. Kan ingen af dem
+    over sessionens workspace-HEAD. Global agent_worktree_base_ref bruges ikke:
+    to sessions maa ikke arve hinandens gren. Kan grundlaget ikke
     resolveres i repoet, kastes `ContractError` — opgaven afvises FOER dispatch
     frem for at give agenten et trae hvor modulerne ikke findes.
     """
     from core.services import agent_worktree_git as g
 
-    kandidater = [explicit.strip()] if (explicit or "").strip() else []
-    if not kandidater:
-        from core.runtime.secrets import read_runtime_key
-        try:
-            konfigureret = str(read_runtime_key("agent_worktree_base_ref") or "").strip()
-        except Exception as exc:  # noqa: BLE001 — en manglende noegle er ikke en fejl
-            logger.warning("kunne ikke laese agent_worktree_base_ref: %s", exc)
-            konfigureret = ""
-        kandidater = [konfigureret] if konfigureret else ["HEAD"]
+    kandidater = [(explicit or "").strip() or "HEAD"]
 
     fejl: list[str] = []
     for ref in kandidater:

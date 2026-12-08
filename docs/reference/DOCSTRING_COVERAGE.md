@@ -793,7 +793,7 @@ Generated from source. 11512/20795 functions/methods documented (55%). The list 
 - `core/services/agent_contract_projection.py` :: `close` (L625)
 - `core/services/agent_contract_projection.py` :: `followup` (L600)
 - `core/services/agent_contract_projection.py` :: `mark_read` (L516)
-- `core/services/agent_contract_service.py` :: `list_approvals` (L1146)
+- `core/services/agent_contract_service.py` :: `list_approvals` (L1139)
 - `core/services/agent_integration_policy.py` :: `capability` (L55)
 - `core/services/agent_loop_core.py` :: `LoopIO.after_round` (L790)
 - `core/services/agent_loop_core.py` :: `LoopIO.after_tool` (L788)

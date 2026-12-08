@@ -25,3 +25,9 @@ resolver regression is retained alongside the real-dispatch regression. The
 merge keeps explicit-base-or-session-HEAD resolution: a broken session HEAD
 must fail closed rather than silently fall through to a global branch. Both
 authors' histories are preserved.
+
+Final integration: 186 focused agent tests passed after joining dbd4a21db.
+The later telemetry commit ed29f02cd was preserved; its 49 focused tests passed.
+Jarvis concurrently merged the same parents as 95ed135a3. The two resulting
+source trees were byte-identical; this merge joins their histories without
+dropping either author's commits.

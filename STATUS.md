@@ -1818,3 +1818,12 @@ and workspace fragment links under the current identity. Desk navigation opens
 the panel without enabling a disabled account. No token, server override or
 permission is carried by a link. 18 focused navigation/lifecycle/access tests
 and TypeScript pass; see docs/nexus/desk-plugin.md for scope and limits.
+
+
+### 2026-12-09 — Nexus review and evidence inspection
+
+Both clients now expose existing scoped review/evidence reads, explicit
+missing-data states and version-bound review metadata. No decision mutation,
+permission grant, HTML rendering or host artifact path display. 23 focused
+view/navigation/access/account tests and TypeScript pass. See Nexus client
+docs for remaining event/admin/native acceptance.

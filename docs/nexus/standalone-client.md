@@ -83,3 +83,26 @@ OS-level native application URL registration remain outside this slice.
 
 Validation: six parser/shared-view tests plus eight opt-in/account lifecycle
 and four access-revalidation tests pass (18 total); TypeScript passes.
+
+
+## Review and evidence inspection (0.2.3)
+
+Reviews shows the existing principal-scoped `review.list` and `review.read`
+contracts: lifecycle, explicit decision, requester, target revision/base commit
+and rationale. Delivery inspection shows recorded integrity and assignment
+status, with missing verification explicit. Host artifact paths and arbitrary
+result objects are not rendered. This view cannot submit decisions.
+
+My evidence lists evidence submitted by the current principal through the
+existing `evidence.list`; `evidence.read` applies the server's own/addressed
+record gate. Body availability, processing state and references are separate
+from acceptance. References and markup remain inert text. Listings retain the
+existing server cap of 100; this slice does not add paging to those contracts.
+Fragment routes also support `#nexus/review/<id>` and `#nexus/evidence/<id>`.
+No new capabilities are granted; the manifest declares existing reads only.
+
+Five focused real-view tests cover blocked/unknown reviews, inert evidence,
+missing bodies, delivery status/path exclusion and read-only link routing.
+Together with navigation/access/account tests, 23 pass; TypeScript passes.
+Live acceptance of a nonempty review remains dependent on an actual addressed
+review; empty production listings are not synthetic review acceptance.

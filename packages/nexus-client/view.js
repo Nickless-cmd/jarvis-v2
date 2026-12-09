@@ -1,3 +1,4 @@
+import { renderReviewEvidence } from './review-view.js';
 import { parseNexusLink, nexusLinkFor } from './links.js';
 import { renderWorkspace } from './workspace-view.js';
 
@@ -6,9 +7,9 @@ export function mountNexusWorkspace(app, { client, identity, onDisconnect, disco
   let selection = null, disposed = false, navigation = 0;
   let generation = 0, request = 0, timer, tab = 'inbox', failures = 0, inboxPages = [''];
   app.classList.add('nexus-client');
-const labels = { inbox: 'Inbox', rooms: 'Rooms', tasks: 'Tasks', peers: 'People', privateFiles: 'My files', sharedFiles: 'Shared files' };
+const labels = { inbox: 'Inbox', rooms: 'Rooms', tasks: 'Tasks', peers: 'People', reviews: 'Reviews', evidence: 'My evidence', privateFiles: 'My files', sharedFiles: 'Shared files' };
 const operations = { inbox: ['inbox.list', { limit: 50 }], rooms: ['room.list', { limit: 50 }],
-  tasks: ['tasks.list', { limit: 50 }], peers: ['peer.discover', {}], privateFiles: ['workspace.list', {}], sharedFiles: ['shared.workspace.list', {}] };
+  tasks: ['tasks.list', { limit: 50 }], reviews: ['review.list', {}], evidence: ['evidence.list', {}], peers: ['peer.discover', {}], privateFiles: ['workspace.list', {}], sharedFiles: ['shared.workspace.list', {}] };
 function el(tag, text, attrs = {}) {
   const node = document.createElement(tag);
   if (text !== undefined) node.textContent = text;
@@ -55,13 +56,13 @@ function badges(card, row) {
   card.append(line);
 }
 function rows(data) {
-  const records = data.messages ?? data.rooms ?? data.tasks ?? data.peers ?? data.workspaces ?? [];
+  const records = data.messages ?? data.rooms ?? data.tasks ?? data.peers ?? data.reviews ?? data.evidence ?? data.workspaces ?? [];
   if (!Array.isArray(records)) throw new Error('The server returned an unsupported view.');
   const items = app.querySelector('#items'); items.replaceChildren();
   if (!records.length) items.append(el('p', 'Nothing shared with this identity in this view yet.', { class: 'empty' }));
   for (const row of records) {
     const card = el('article');
-    card.append(el('h2', row.summary || row.title || row.name || row.display_name || row.principal_id || row.room_id || row.workspace_id || 'Untitled'));
+    card.append(el('h2', row.summary || row.title || row.name || row.display_name || row.review_id || row.principal_id || row.room_id || row.workspace_id || 'Untitled'));
     if (tab === 'inbox') {
       card.append(el('p', (row.sender_principal || 'Unknown sender') + ' → ' + (row.recipient_principal || 'Unknown recipient')));
       badges(card, row);
@@ -78,6 +79,13 @@ function rows(data) {
         card.append(button('Read discussion', () => detail('task.comments', { side_task_id: row.side_task_id, limit: 100 })));
         if (row.owned_by_caller === true) card.append(button('Inspect task', () => detail('task.read', { side_task_id: row.side_task_id })));
       }
+    } else if (tab === 'reviews') {
+      card.append(el('p', 'Status: ' + (row.status || 'unknown')), el('p', 'Decision: ' + (row.decision || 'not recorded')),
+        el('p', 'Target: ' + (row.target_ref || 'unknown')),
+        button('Read review', () => detail('review.read', { review_id: row.review_id })));
+    } else if (tab === 'evidence') {
+      card.append(el('p', 'Processing: ' + (row.processing_status || 'unknown')),
+        button('Read evidence', () => detail('evidence.read', { evidence_id: row.message_id })));
     } else if (tab === 'privateFiles' || tab === 'sharedFiles') {
       card.append(el('p', row.purpose || row.description || ''), el('p', 'Files: ' + (row.file_count ?? 'unknown')));
       if (row.your_role) card.append(el('p', 'Your role: ' + row.your_role));
@@ -110,6 +118,9 @@ async function detail(operation, params) {
       const content = el('div'); target.append(content);
       renderWorkspace(content, operation, params, result, { el, button, open: detail });
       return;
+    }
+    if (operation === 'review.read' || operation === 'evidence.read') {
+      renderReviewEvidence(target, operation, result, { el }); return;
     }
     if (operation === 'task.comments') {
       const comments = result.comments ?? [];

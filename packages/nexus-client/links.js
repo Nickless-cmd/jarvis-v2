@@ -1,5 +1,7 @@
 /** Fragment-only entity references. Links carry no server, credential or authority. */
 const routes = {
+  review: ['reviews', 'review.read', 'review_id', {}],
+  evidence: ['evidence', 'evidence.read', 'evidence_id', {}],
   message: ['inbox', 'inbox.read', 'message_id', {}],
   thread: ['inbox', 'thread.read', 'thread_id', { include_bodies: true }],
   room: ['rooms', 'room.read', 'room_id', { limit: 30, order: 'desc', include_bodies: true }],

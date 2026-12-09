@@ -58,7 +58,7 @@ def _visible_capability_truth_instruction(*, compact: bool) -> str | None:
         common.extend(chat_capability_lines_en())
     elif scope == "code":
         common.extend([
-            "- CODE MODE can inspect and mutate the active workspace with its exposed file and shell tools; use them directly when the task calls for action.",
+            "- CODE MODE does not itself grant tools. Use only native file, search, shell, or web tools actually exposed in this request; never infer one from the mode name.",
             "- Read concrete code and relevant tests before changing them, then verify the resulting state with tools.",
             "- Project root (source code): " + str(PROJECT_ROOT),
         ])
@@ -85,7 +85,7 @@ def _visible_capability_id_summary() -> str | None:
 
         return "\n".join(chat_capability_lines_en())
     elif scope == "code":
-        first = "CODE MODE tools: use the native file, search, shell and web capabilities exposed in this request."
+        first = "CODE MODE does not itself grant tools; use only capabilities actually exposed in this request."
     else:
         first = "Available tools are exactly the native functions exposed in this request; do not assume hidden write or shell access."
     return "\n".join([

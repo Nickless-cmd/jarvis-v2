@@ -63,3 +63,19 @@ def test_visible_prompt_assembly_uses_request_capability_truth(isolated_runtime)
     assert "Runtime capability truth:" in assembly.text
     assert "native tools exposed in this request are authoritative" in assembly.text
     assert "Available tools: read_file" not in assembly.text
+
+
+def test_code_mode_does_not_infer_tools_from_mode_name(monkeypatch) -> None:
+    from core.services.prompt_sections import visible_capability_truth as section
+
+    monkeypatch.setattr(section, "mode_layout_v2_enabled", lambda: True)
+    monkeypatch.setattr(section.tool_scoping, "current_tool_scope", lambda: "code")
+
+    text = section._visible_capability_truth_instruction(compact=False) or ""
+    summary = section._visible_capability_id_summary() or ""
+
+    assert "CODE MODE does not itself grant tools" in text
+    assert "actually exposed in this request" in text
+    assert "never infer one from the mode name" in text
+    assert "use only capabilities actually exposed in this request" in summary
+    assert "CODE MODE tools: use" not in summary

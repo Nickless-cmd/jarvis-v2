@@ -16,6 +16,10 @@ Nexus addendum is excluded because its attribution to Bjørn remains unverified.
 
 Still required by the authoritative A–F mandate: commit/task-to-capability matrix with source evidence; conflict/dedup review; exact Chat/Code/heartbeat/future-agent prompt and manifest outputs (including dynamic bytes/cache behavior); scoped operational rules; before/after evaluation and rollback/rest-scope; a persistent reconciliation check in an existing workflow. No broad reconciliation is claimed yet.
 
+### Same-day live prompt observation
+
+Read-only measurement from Jarvis' `visible_prompt_turns` table on 2026-12-09 (runtime checkout still at `37923f150`): the latest stored Code turn at `14:44:16Z` was 125,507 characters / 31,376 estimated tokens; the latest Chat turn at `14:32:52Z` was 121,694 characters / 30,423 estimated tokens. Both manifests include a separately measured dynamic tail and tool/capability sections; Quick Facts alone was 17,274 characters in both samples. This is one live sample per mode, not a before/after evaluation, and it says nothing about heartbeat or future-agent manifests. The stored Code tool guidance still names file/search/shell/web capabilities generically. A follow-up worktree change now says Code Mode does not grant tools by itself and tells the model to use only capabilities actually exposed in the request; its focused test passes (5 tests), but it is not merged or deployed. These observations strengthen the A–F audit; they do not complete it.
+
 ## Jarvis — Proactive Presence & Contextual Interaction
 
 | Original feature | Existing source | Verified gap |

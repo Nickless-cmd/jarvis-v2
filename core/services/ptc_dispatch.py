@@ -97,6 +97,13 @@ class DispatchContext:
     #: Skrivninger er afvist som standard. Kun en eksplicit ejer-beslutning
     #: åbner dem, og den beslutning skal træffes uden for modelkoden.
     allow_mutations: bool = False
+    #: Præsentation er en SNÆVER udvidelse af barrieren: den åbner KUN for
+    #: effektklassen ``presentation`` (flader, grafer, diagrammer), aldrig for
+    #: skrivende værktøjer. Den sættes af kørslen når ejeren er til stede —
+    #: ikke af modellen og ikke som en bred ``allow_mutations``. Uden den ville
+    #: ``presentation`` være en klasse intet kunne passere i drift (målt
+    #: 9/12-2026: ``allow_mutations`` blev kun sat i tests).
+    allow_presentation: bool = False
     #: Det konkrete overordnede ``run_code``-kald. Subkaldets call_id bygges
     #: oven på det, så to PTC-programmer i samme run OG runde ikke kan få
     #: samme id. Værdien kommer fra ``_runtime_tool_use_id``, som runtime
@@ -136,6 +143,7 @@ def for_run(
     owner: str = "",
     workspace: str = "",
     allow_mutations: bool = False,
+    allow_presentation: bool = False,
     parent_call_id: str = "",
 ) -> DispatchContext:
     """Byg konteksten fra den kørende kørsel.
@@ -161,6 +169,7 @@ def for_run(
         owner=str(owner or ""),
         workspace=str(workspace or ""),
         allow_mutations=bool(allow_mutations),
+        allow_presentation=bool(allow_presentation),
         parent_call_id=str(parent_call_id).strip(),
     )
 
@@ -359,7 +368,11 @@ def build_dispatch(
         # 2. Mutationsbarrieren — konservativ: kun beviseligt read_only.
         eff = _eb.effektklasse(name, args)
         is_read_only = _eb.er_laesende(eff)
-        if not is_read_only and not ctx.allow_mutations:
+        # `presentation` er ikke en skrivning: den tegner i den aktive samtale
+        # og rører ikke ejerens data. Den har sin EGEN snævre tilladelse, så
+        # den kan slippe igennem uden at `allow_mutations` åbnes bredt.
+        er_praesentation = eff == "presentation" and ctx.allow_presentation
+        if not is_read_only and not er_praesentation and not ctx.allow_mutations:
             return DispatchResult(
                 False,
                 error=(f"værktøjet '{name}' er '{eff}', ikke beviseligt read_only — "

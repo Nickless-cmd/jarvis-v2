@@ -240,6 +240,15 @@ def _exec_run_code(args: dict[str, Any]) -> dict[str, Any]:
         logger.warning("run_code: kunne ikke åbne referencekontrakten", exc_info=True)
         references = None
 
+    # Præsentation er ikke en skrivning: den tegner i den aktive samtale og
+    # rører ikke ejerens data. Den får derfor sin egen snævre tilladelse —
+    # udledt HER, uden for modelkoden: der skal være et menneske i den anden
+    # ende af kørslen, og kørslen må ikke være en autonom vækning. En autonom
+    # kørsel uden bruger må ikke tegne i en samtale ingen ser.
+    from core.services.run_autonomy_context import is_autonomous, user_present
+
+    tillad_praesentation = bool(user_present()) and not is_autonomous()
+
     ctx = _pd.for_run(
         run_id=run_id,
         round_key=round_key,
@@ -250,6 +259,7 @@ def _exec_run_code(args: dict[str, Any]) -> dict[str, Any]:
         target="server:ptc",
         owner=str(caller.user_id or ""),
         workspace=str(caller.workspace_id or ""),
+        allow_presentation=tillad_praesentation,
         parent_call_id=parent_call_id,
     )
     # Runtime stempler `_runtime_`-nøgler ind i argumenterne (fx

@@ -20487,7 +20487,7 @@
       ]
     },
     "execution_budget_calls": {
-      "digest": "61:94:73:32:72:f7:7d:7b:2b:e6:fd:2d:a2:6c:86:65:8f:9f:76:78:a9:8f:74:dc:29:37:c4:e8:ef:71:79:22",
+      "digest": "bb:fe:7f:c9:93:b5:6e:3b:8b:27:26:62:8d:4b:81:19:ff:5e:f2:9b:cd:f4:fb:ff:20:24:51:14:4c:d3:54:6e",
       "schema": {
         "columns": [
           {
@@ -20519,6 +20519,14 @@
             "type": "INTEGER",
             "nullable": false,
             "default": "0",
+            "pk": 0,
+            "hidden": 0
+          },
+          {
+            "name": "idempotency_key",
+            "type": "TEXT",
+            "nullable": false,
+            "default": "''",
             "pk": 0,
             "hidden": 0
           },
@@ -20583,6 +20591,14 @@
             "type": "INTEGER",
             "nullable": false,
             "default": "0",
+            "pk": 0,
+            "hidden": 0
+          },
+          {
+            "name": "tool_name",
+            "type": "TEXT",
+            "nullable": false,
+            "default": "''",
             "pk": 0,
             "hidden": 0
           }
@@ -51334,7 +51350,7 @@
         ]
       },
       "created_at_formats": [
-        "iso_utc_z"
+        "unobserved"
       ]
     },
     "user_flags": {

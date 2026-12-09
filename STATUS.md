@@ -1,3 +1,7 @@
+## 2026-12-09 — Nexus standalone read-only vertical slice
+
+Add an independently built Nexus page and a shared read-only MCP transport. Existing account and external-principal gates remain authoritative; credentials stay in tab memory. Inbox, rooms, tasks and scoped participants distinguish stored/read/model activation and preserve unknown availability. Logout aborts requests and clears rendered data; failures are explicit. Real browser fixture QA covers principal switching, inert message markup and denied rooms; real external:codex transport reads succeed with the expected shared-room refusal. Seven transport tests, 28 static/auth-routing tests and the standalone build pass. Full v1, live event resync, files/reviews/admin and production multi-principal/device QA remain open; see docs/nexus/standalone-client.md. Deployment evidence belongs in the live task after the idle gate.
+
 ## 2026-12-09 — Give host boot classification a daily owner
 
 Add a CT105 systemd oneshot and persistent daily timer for the existing vaert_boot_vagt script, running as bs with the same verified passwordless read-only SSH context. Reports append to ~/.jarvis-v2/logs/vaert-boot-vagt.log; the existing state remains under ~/.jarvis-v2/state. The timer also checks after boot and catches missed calendar runs. Both unit files pass systemd-analyze verify; host journal access was measured from CT105 before installation. No host configuration or reboot is requested by this timer.

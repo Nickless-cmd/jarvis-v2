@@ -194,10 +194,10 @@ _PUBLIC_PATHS = (
 # kraever stadig et token, saa login'et er ikke en formalitet: uden det viser
 # siden en login-skaerm og intet andet.
 _UI_SKAL = (
-    "/", "/index.html", "/favicon.ico", "/favicon.svg", "/vite.svg",
+    "/", "/index.html", "/nexus-client", "/nexus-client/", "/nexus-client/index.html", "/favicon.ico", "/favicon.svg", "/vite.svg",
     "/manifest.webmanifest", "/sw.js", "/icons/icon-192.png", "/icons/icon-512.png",
 )
-_UI_SKAL_PREFIX = ("/assets/",)
+_UI_SKAL_PREFIX = ("/assets/", "/nexus-client/assets/")
 
 
 def _er_lokal_afsender(request: "Request") -> bool:
@@ -235,9 +235,10 @@ def _er_offentlig_ui_skal(request: Request) -> bool:
     path = request.url.path
     if path in _UI_SKAL:
         return True
-    if not path.startswith("/assets/"):
+    prefix = next((p for p in _UI_SKAL_PREFIX if path.startswith(p)), "")
+    if not prefix:
         return False
-    navn = path.removeprefix("/assets/")
+    navn = path.removeprefix(prefix)
     return bool(navn and "/" not in navn and navn.endswith((".js", ".css")))
 
 

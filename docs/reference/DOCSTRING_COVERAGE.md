@@ -1,12 +1,12 @@
 # Docstring coverage
 
-Generated from source. 11528/20824 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 11528/20825 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
 | Package | Documented | Functions | % |
 |---|---|---|---|
-| `apps.api.jarvis_api` | 66 | 78 | 84% |
+| `apps.api.jarvis_api` | 66 | 79 | 83% |
 | `apps.api.jarvis_api.middleware` | 16 | 27 | 59% |
 | `apps.api.jarvis_api.routes` | 800 | 1144 | 69% |
 | `apps.api.jarvis_api.schemas` | 0 | 0 | 0% |
@@ -54,7 +54,7 @@ Generated from source. 11528/20824 functions/methods documented (55%). The list 
 - `apps/api/jarvis_api/middleware/anthropic_auth.py` :: `invalidate_cache` (L40)
 - `apps/api/jarvis_api/middleware/api_connection_nerve.py` :: `ApiConnectionNerveMiddleware.dispatch` (L34)
 - `apps/api/jarvis_api/middleware/internal_discord.py` :: `dispatch` (L33)
-- `apps/api/jarvis_api/middleware/jarvisx_user_routing.py` :: `jarvisx_user_routing_middleware` (L333)
+- `apps/api/jarvis_api/middleware/jarvisx_user_routing.py` :: `jarvisx_user_routing_middleware` (L334)
 - `apps/api/jarvis_api/middleware/security_headers.py` :: `HttpsRedirectMiddleware.dispatch` (L72)
 - `apps/api/jarvis_api/middleware/security_headers.py` :: `SecurityHeadersMiddleware.dispatch` (L85)
 - `apps/api/jarvis_api/middleware/security_headers.py` :: `SimpleRateLimitMiddleware.dispatch` (L202)
@@ -204,7 +204,7 @@ Generated from source. 11528/20824 functions/methods documented (55%). The list 
 - `apps/api/jarvis_api/routes/visning.py` :: `vis_billede` (L104)
 - `apps/api/jarvis_api/routes/voice_live.py` :: `aabn_samtale` (L86)
 - `apps/api/jarvis_api/routes/workbench.py` :: `operator_channel_close` (L69)
-- `apps/api/jarvis_api/ui_static.py` :: `DeskUiFiles.get_response` (L22)
+- `apps/api/jarvis_api/ui_static.py` :: `DeskUiFiles.get_response` (L30)
 - `apps/api/jarvis_api/ui_static.py` :: `ui_build_dir` (L10)
 - `apps/central_cli/central_cli/client.py` :: `CentralClient.close` (L70)
 - `apps/central_cli/central_cli/client.py` :: `CentralClient.get_json` (L39)

@@ -36,7 +36,20 @@ def _contract_db():
     return c, conn
 
 
-def _indsæt(conn, *, asg: str, agent: str, tekst: str = LEVERANCE) -> None:
+def _indsæt(
+    conn,
+    *,
+    asg: str,
+    agent: str,
+    tekst: str = LEVERANCE,
+    run_status: str = "completed",
+    provider_status: str = "",
+    output_payload: dict | None = None,
+    tool_calls: int = 0,
+    registry_status: str = "completed",
+) -> None:
+    import json
+
     conn.execute(
         "INSERT INTO agent_assignments (assignment_id, agent_id, owner_user_id, "
         "origin_session_id, goal, status, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?)",
@@ -44,16 +57,24 @@ def _indsæt(conn, *, asg: str, agent: str, tekst: str = LEVERANCE) -> None:
     conn.execute(
         "INSERT INTO agent_registry (agent_id, status, role, goal, provider, model, "
         "persistent, last_error, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?)",
-        (agent, "completed", "executor", "goal", "agy-cli", "default", 0, "", NU, NU))
+        (agent, registry_status, "executor", "goal", "agy-cli", "default", 0, "", NU, NU))
     conn.execute(
         "INSERT INTO agent_runs (run_id, agent_id, status, created_at, updated_at, "
-        "assignment_id, error_code, error_phase) VALUES (?,?,?,?,?,?,?,?)",
-        (f"run-{asg}", agent, "completed", NU, NU, asg, "", ""))
-    conn.execute(
-        "INSERT INTO agent_messages (message_id, thread_id, run_id, agent_id, direction, "
-        "role, content, kind, created_at) VALUES (?,?,?,?,?,?,?,?,?)",
-        (f"msg-{asg}", "th", f"run-{asg}", agent, "agent->jarvis", "assistant",
-         tekst, "result", NU))
+        "assignment_id, error_code, error_phase, provider_status, output_payload_json) "
+        "VALUES (?,?,?,?,?,?,?,?,?,?)",
+        (f"run-{asg}", agent, run_status, NU, NU, asg, "", "", provider_status,
+         json.dumps(output_payload or {})))
+    for i in range(tool_calls):
+        conn.execute(
+            "INSERT INTO agent_tool_calls (tool_call_id, run_id, agent_id, tool_name, "
+            "status, created_at) VALUES (?,?,?,?,?,?)",
+            (f"tc-{asg}-{i}", f"run-{asg}", agent, "read_file", "ok", NU))
+    if tekst:
+        conn.execute(
+            "INSERT INTO agent_messages (message_id, thread_id, run_id, agent_id, direction, "
+            "role, content, kind, created_at) VALUES (?,?,?,?,?,?,?,?,?)",
+            (f"msg-{asg}", "th", f"run-{asg}", agent, "agent->jarvis", "assistant",
+             tekst, "result", NU))
     conn.commit()
 
 
@@ -146,3 +167,201 @@ def test_uden_worktree_doemmes_agenten_ikke(isolated_runtime, monkeypatch):
     assert a["status"] == "completed", (
         f"en laese-agent uden worktree blev {a['status']!r} — der var intet "
         f"at skrive i")
+
+
+NOOP_KONKLUSION = (
+    "Undersøgelsen af core/runtime/db_agent_contract.py viser at rettelsen "
+    "allerede ligger på HEAD (commit abc1234). Ingen kodeændring nødvendig.\n\n"
+    "DÆKNING: leveret"
+)
+
+TOMT_WORKTREE = {
+    "worktree_id": "wt-noop",
+    "branch": "agent/asg-noop",
+    "base_commit": "abc",
+    "artifacts": {},
+    "errors": [],
+    "files": 0,
+    "commits": 0,
+    "diff_bytes": 0,
+}
+
+
+def test_noop_med_gyldig_konklusion_og_vaerktoejskald_bliver_completed(
+    isolated_runtime, monkeypatch
+):
+    """Vej (a): ægte no-op-leverance (undersøgte med værktøjer + afsluttende konklusion) → completed."""
+    import json
+    import core.runtime.db_agent_contract as c
+
+    conn = _contract_db()[1]
+    _indsæt(
+        conn,
+        asg="asg-noop",
+        agent="agent-noop",
+        tekst=NOOP_KONKLUSION,
+        run_status="completed",
+        provider_status="completed",
+        tool_calls=3,
+    )
+    _stub_snapshot(monkeypatch, dict(TOMT_WORKTREE))
+
+    c.settle_agent_status(agent_id="agent-noop", registry_status="completed")
+
+    a = conn.execute(
+        "SELECT status, outcome_json FROM agent_assignments WHERE assignment_id='asg-noop'"
+    ).fetchone()
+    assert a["status"] == "completed", (
+        f"gyldig 0-diff no-op-leverance blev fejlagtigt stemplet {a['status']!r}"
+    )
+    udfald = json.loads(a["outcome_json"] or "{}")
+    assert udfald.get("error_code") == "", f"uventet fejlkode: {udfald!r}"
+
+
+def test_noop_med_payload_tool_calls_og_solved_verdict_bliver_completed(
+    isolated_runtime, monkeypatch
+):
+    """Vej (a2): CLI-backend completed-signal + total_tool_calls + solved-dom i payload → completed."""
+    import json
+    import core.runtime.db_agent_contract as c
+
+    conn = _contract_db()[1]
+    _indsæt(
+        conn,
+        asg="asg-noop-cli",
+        agent="agent-noop-cli",
+        tekst="Triage-rapport: fejlen skyldes ekstern konfiguration, ingen kodeændring.\n\nDÆKNING: leveret",
+        run_status="completed",
+        provider_status="completed",
+        output_payload={
+            "status": "completed",
+            "total_tool_calls": 4,
+            "delivery_verdict": "solved",
+            "delivery_action": "integrate",
+        },
+        tool_calls=0,
+    )
+    _stub_snapshot(monkeypatch, dict(TOMT_WORKTREE, worktree_id="wt-noop-cli"))
+
+    c.settle_agent_status(agent_id="agent-noop-cli", registry_status="completed")
+
+    a = conn.execute(
+        "SELECT status, outcome_json FROM agent_assignments WHERE assignment_id='asg-noop-cli'"
+    ).fetchone()
+    assert a["status"] == "completed", f"CLI no-op med solved-dom blev {a['status']!r}"
+    udfald = json.loads(a["outcome_json"] or "{}")
+    assert udfald.get("error_code") == "", f"uventet fejlkode: {udfald!r}"
+
+
+def test_agent_der_doede_uden_svar_er_stadig_failed(isolated_runtime, monkeypatch):
+    """Vej (b1): agent der døde uden svar (registry=failed, tom besked) → stadig failed."""
+    import core.runtime.db_agent_contract as c
+
+    conn = _contract_db()[1]
+    _indsæt(
+        conn,
+        asg="asg-doed",
+        agent="agent-doed",
+        tekst="",
+        run_status="failed",
+        provider_status="failed",
+        registry_status="failed",
+        tool_calls=2,
+    )
+    _stub_snapshot(monkeypatch, dict(TOMT_WORKTREE, worktree_id="wt-doed"))
+
+    c.settle_agent_status(agent_id="agent-doed", registry_status="failed")
+
+    a = conn.execute(
+        "SELECT status FROM agent_assignments WHERE assignment_id='asg-doed'"
+    ).fetchone()
+    assert a["status"] == "failed", f"død agent uden svar blev {a['status']!r}"
+
+
+def test_completed_uden_svar_er_stadig_agent_no_write(isolated_runtime, monkeypatch):
+    """Vej (b2): selv hvis registry melder completed + værktøjskald, må tomt svar stadig fejle."""
+    import json
+    import core.runtime.db_agent_contract as c
+
+    conn = _contract_db()[1]
+    _indsæt(
+        conn,
+        asg="asg-tomt-svar",
+        agent="agent-tomt-svar",
+        tekst="",
+        run_status="completed",
+        provider_status="completed",
+        tool_calls=2,
+    )
+    _stub_snapshot(monkeypatch, dict(TOMT_WORKTREE, worktree_id="wt-tomt-svar"))
+
+    c.settle_agent_status(agent_id="agent-tomt-svar", registry_status="completed")
+
+    a = conn.execute(
+        "SELECT status, outcome_json FROM agent_assignments WHERE assignment_id='asg-tomt-svar'"
+    ).fetchone()
+    assert a["status"] == "failed"
+    udfald = json.loads(a["outcome_json"] or "{}")
+    assert udfald.get("error_code") == "AGENT_NO_WRITE", f"udfaldet bar {udfald!r}"
+
+
+def test_agent_der_gik_i_staa_med_arbejdsintention_er_stadig_agent_no_write(
+    isolated_runtime, monkeypatch
+):
+    """Vej (b3): 0-diff agent der sluttede midt i undersøgelsen ('Lad os tjekke ...') → AGENT_NO_WRITE."""
+    import json
+    import core.runtime.db_agent_contract as c
+
+    conn = _contract_db()[1]
+    _indsæt(
+        conn,
+        asg="asg-staa",
+        agent="agent-staa",
+        tekst="Jeg har læst db_agent_contract.py. Lad os tjekke testene nu.",
+        run_status="completed",
+        provider_status="completed",
+        tool_calls=3,
+    )
+    _stub_snapshot(monkeypatch, dict(TOMT_WORKTREE, worktree_id="wt-staa"))
+
+    c.settle_agent_status(agent_id="agent-staa", registry_status="completed")
+
+    a = conn.execute(
+        "SELECT status, outcome_json FROM agent_assignments WHERE assignment_id='asg-staa'"
+    ).fetchone()
+    assert a["status"] == "failed"
+    udfald = json.loads(a["outcome_json"] or "{}")
+    assert udfald.get("error_code") == "AGENT_NO_WRITE", f"udfaldet bar {udfald!r}"
+
+
+def test_noop_afvist_naar_delivery_verdict_er_partial(isolated_runtime, monkeypatch):
+    """Vej (b4): 0-diff med partial-dom fra leverance-dommeren → stadig AGENT_NO_WRITE."""
+    import json
+    import core.runtime.db_agent_contract as c
+
+    conn = _contract_db()[1]
+    _indsæt(
+        conn,
+        asg="asg-partial",
+        agent="agent-partial",
+        tekst=NOOP_KONKLUSION,
+        run_status="completed",
+        provider_status="completed",
+        output_payload={
+            "status": "completed",
+            "total_tool_calls": 4,
+            "delivery_verdict": "partial",
+            "delivery_action": "continue",
+        },
+        tool_calls=4,
+    )
+    _stub_snapshot(monkeypatch, dict(TOMT_WORKTREE, worktree_id="wt-partial"))
+
+    c.settle_agent_status(agent_id="agent-partial", registry_status="completed")
+
+    a = conn.execute(
+        "SELECT status, outcome_json FROM agent_assignments WHERE assignment_id='asg-partial'"
+    ).fetchone()
+    assert a["status"] == "failed"
+    udfald = json.loads(a["outcome_json"] or "{}")
+    assert udfald.get("error_code") == "AGENT_NO_WRITE", f"udfaldet bar {udfald!r}"

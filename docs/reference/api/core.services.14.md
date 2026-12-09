@@ -2,33 +2,6 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
-## `core/services/end_of_run_memory_consolidation.py`
-_End-of-run memory consolidation driven by the local model._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `consolidate_run_memory` | `(*, session_id=…, run_id=…, user_message=…, assistant_response=…, internal_context=…, human_user_message=…)` | — | [src](../../../core/services/end_of_run_memory_consolidation.py#L34) |
-| function | `_publish_consolidation_event` | `(result, *, session_id, run_id)` | — | [src](../../../core/services/end_of_run_memory_consolidation.py#L150) |
-| function | `_run_memory_consolidation_pass` | `(*, user_message, assistant_response, internal_context, current_memory, current_user, full_context)` | — | [src](../../../core/services/end_of_run_memory_consolidation.py#L176) |
-| function | `_run_local_consolidation_model` | `(prompt)` | Run consolidation prompt. Primary: heartbeat target. Fallback: direct Ollama. | [src](../../../core/services/end_of_run_memory_consolidation.py#L201) |
-| function | `_run_ollama_consolidation_fallback` | `(prompt)` | Direct Ollama generate call, trying available chat-capable models in order. | [src](../../../core/services/end_of_run_memory_consolidation.py#L244) |
-| function | `_build_consolidation_prompt` | `(*, user_message, assistant_response, internal_context, current_memory, current_user, full_context)` | — | [src](../../../core/services/end_of_run_memory_consolidation.py#L326) |
-| function | `_parse_decision` | `(raw)` | — | [src](../../../core/services/end_of_run_memory_consolidation.py#L411) |
-| function | `_normalize_memory_items` | `(raw_items)` | — | [src](../../../core/services/end_of_run_memory_consolidation.py#L426) |
-| function | `_persist_memory_candidates` | `(*, items, session_id, run_id)` | — | [src](../../../core/services/end_of_run_memory_consolidation.py#L474) |
-| function | `_count_repeated_asks` | `(items, *, session_id)` | Tæl anmodninger (spm. 2) og rettelser (spm. 3). Returnerer antal | [src](../../../core/services/end_of_run_memory_consolidation.py#L534) |
-| function | `_seen_in_another_session` | `(*, canonical_key, target, candidate_type, session_id)` | Har den SAMME konklusion været draget i en anden session før? | [src](../../../core/services/end_of_run_memory_consolidation.py#L562) |
-| function | `_candidate_canonical_key` | `(item)` | — | [src](../../../core/services/end_of_run_memory_consolidation.py#L585) |
-| function | `_append_daily_memory_log` | `(*, daily_memory_path, session_id, run_id, user_message, assistant_response, items)` | Append an end-of-run consolidation block to today's daily memory. | [src](../../../core/services/end_of_run_memory_consolidation.py#L596) |
-| function | `_normalize_evidence` | `(value)` | Modellens bevis-ord → ét af tre niveauer. | [src](../../../core/services/end_of_run_memory_consolidation.py#L649) |
-| function | `_evidence_class_for_source` | `(source)` | — | [src](../../../core/services/end_of_run_memory_consolidation.py#L676) |
-| function | `_normalize_line` | `(value)` | — | [src](../../../core/services/end_of_run_memory_consolidation.py#L680) |
-| function | `_normalize_sentence` | `(value)` | — | [src](../../../core/services/end_of_run_memory_consolidation.py#L696) |
-| function | `_normalize_confidence` | `(value)` | — | [src](../../../core/services/end_of_run_memory_consolidation.py#L703) |
-| function | `_summary_from_line` | `(line)` | — | [src](../../../core/services/end_of_run_memory_consolidation.py#L710) |
-| function | `_daily_excerpt` | `(value, *, limit)` | — | [src](../../../core/services/end_of_run_memory_consolidation.py#L717) |
-| function | `build_end_of_run_memory_consolidation_surface` | `()` | Mission Control-surface: hvad blev gemt ved run-slut? | [src](../../../core/services/end_of_run_memory_consolidation.py#L727) |
-
 ## `core/services/endpoint_usage_store.py`
 _API-endpoint forbrugs-statistik (parallel til tool_usage_store). Centralen holder styr på_
 
@@ -343,21 +316,20 @@ _Existential wonder daemon — open, unresolved questions from self-observation.
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
 | function | `tick_existential_wonder_daemon` | `(absence_hours, fragment_count, *, skip_event_gate=…)` | Maybe generate an existential wonder question. | [src](../../../core/services/existential_wonder_daemon.py#L51) |
-| function | `_maybe_propose_convening` | `(wonder)` | Offer this wonder to the Central reason-judge as a reason to convene the council. | [src](../../../core/services/existential_wonder_daemon.py#L146) |
-| function | `get_latest_wonder` | `()` | — | [src](../../../core/services/existential_wonder_daemon.py#L177) |
-| function | `_seneste_persisterede_wonder` | `()` | Seneste undren som den ligger i databasen — uafhængig af processens levetid. | [src](../../../core/services/existential_wonder_daemon.py#L181) |
-| function | `build_existential_wonder_surface` | `()` | — | [src](../../../core/services/existential_wonder_daemon.py#L214) |
-| function | `_parse_detail` | `(detail)` | Læs den strukturerede detail. Ældre poster har fri tekst ('ubesvaret'). | [src](../../../core/services/existential_wonder_daemon.py#L261) |
-| function | `_normaliser` | `(wonder)` | — | [src](../../../core/services/existential_wonder_daemon.py#L273) |
-| function | `open_wonders` | `(*, limit=…)` | De undren der IKKE er vurderet endnu, nyeste først. | [src](../../../core/services/existential_wonder_daemon.py#L277) |
-| function | `wonder_repeat_count` | `(wonder)` | Hvor mange gange er samme spørgsmål rejst? Vagten i trin 3. | [src](../../../core/services/existential_wonder_daemon.py#L318) |
-| function | `_wonder_handle_rows` | `(*, limit=…)` | Alle wonder-håndtag, nyeste først — grundlaget for at føre et håndtag tilbage. | [src](../../../core/services/existential_wonder_daemon.py#L338) |
-| function | `_resolve_wonder_id` | `(record_id)` | Før et håndtag tilbage til sin række. Returnerer (record_id, kandidater). | [src](../../../core/services/existential_wonder_daemon.py#L356) |
-| function | `set_wonder_verdict` | `(record_id, verdict, *, note=…, closed_by=…)` | Gem vurderingen som et udfald. Trin 2's eneste varige spor. | [src](../../../core/services/existential_wonder_daemon.py#L384) |
-| function | `build_wonder_prompt_section` | `(*, limit=…)` | Undren i prompt-halen, FØR [HUKOMMELSE] (trin 2). | [src](../../../core/services/existential_wonder_daemon.py#L469) |
-| function | `_generate_wonder_question` | `()` | — | [src](../../../core/services/existential_wonder_daemon.py#L518) |
-| function | `_baseline_kendskab` | `(wonder, *, limit=…)` | Hvad jeg vidste om emnet i det øjeblik spørgsmålet blev rejst. | [src](../../../core/services/existential_wonder_daemon.py#L537) |
-| function | `_store_wonder` | `(wonder, now, *, trigger=…)` | Persistér undren som en post der kan findes, tælles og aldersmåles. | [src](../../../core/services/existential_wonder_daemon.py#L561) |
+| function | `get_latest_wonder` | `()` | — | [src](../../../core/services/existential_wonder_daemon.py#L136) |
+| function | `_seneste_persisterede_wonder` | `()` | Seneste undren som den ligger i databasen — uafhængig af processens levetid. | [src](../../../core/services/existential_wonder_daemon.py#L140) |
+| function | `build_existential_wonder_surface` | `()` | — | [src](../../../core/services/existential_wonder_daemon.py#L173) |
+| function | `_parse_detail` | `(detail)` | Læs den strukturerede detail. Ældre poster har fri tekst ('ubesvaret'). | [src](../../../core/services/existential_wonder_daemon.py#L220) |
+| function | `_normaliser` | `(wonder)` | — | [src](../../../core/services/existential_wonder_daemon.py#L232) |
+| function | `open_wonders` | `(*, limit=…)` | De undren der IKKE er vurderet endnu, nyeste først. | [src](../../../core/services/existential_wonder_daemon.py#L236) |
+| function | `wonder_repeat_count` | `(wonder)` | Hvor mange gange er samme spørgsmål rejst? Vagten i trin 3. | [src](../../../core/services/existential_wonder_daemon.py#L277) |
+| function | `_wonder_handle_rows` | `(*, limit=…)` | Alle wonder-håndtag, nyeste først — grundlaget for at føre et håndtag tilbage. | [src](../../../core/services/existential_wonder_daemon.py#L297) |
+| function | `_resolve_wonder_id` | `(record_id)` | Før et håndtag tilbage til sin række. Returnerer (record_id, kandidater). | [src](../../../core/services/existential_wonder_daemon.py#L315) |
+| function | `set_wonder_verdict` | `(record_id, verdict, *, note=…, closed_by=…)` | Gem vurderingen som et udfald. Trin 2's eneste varige spor. | [src](../../../core/services/existential_wonder_daemon.py#L343) |
+| function | `build_wonder_prompt_section` | `(*, limit=…)` | Undren i prompt-halen, FØR [HUKOMMELSE] (trin 2). | [src](../../../core/services/existential_wonder_daemon.py#L428) |
+| function | `_generate_wonder_question` | `()` | — | [src](../../../core/services/existential_wonder_daemon.py#L477) |
+| function | `_baseline_kendskab` | `(wonder, *, limit=…)` | Hvad jeg vidste om emnet i det øjeblik spørgsmålet blev rejst. | [src](../../../core/services/existential_wonder_daemon.py#L496) |
+| function | `_store_wonder` | `(wonder, now, *, trigger=…)` | Persistér undren som en post der kan findes, tælles og aldersmåles. | [src](../../../core/services/existential_wonder_daemon.py#L520) |
 
 ## `core/services/experience_correction_listener.py`
 _Experience-episode correction enrichment — closes the negative-signal loop._
@@ -705,4 +677,20 @@ _Hvad gør vi når FØRSTE pas kom tilbage ubrugelig?_
 | function | `resend_target` | `(provider, model)` | (provider, model, thinking_mode) til ét gen-spørg efter et TOMT første pas. | [src](../../../core/services/first_pass_recovery.py#L35) |
 | function | `first_pass_is_hollow` | `(text, tool_calls)` | Lovede første pas en handling uden at kalde ét eneste værktøj? | [src](../../../core/services/first_pass_recovery.py#L57) |
 | function | `nudge_for_tool_calls` | `(*, message, provider, model, session_id, thinking_mode, tool_scope=…, local_exec=…)` | Spoerg ÉN gang mere, med nudget, ad en vej der ANNONCERER vaerktoejer. | [src](../../../core/services/first_pass_recovery.py#L79) |
+
+## `core/services/flade_adoption.py`
+_Adoption og ekspressivitet for ``jarvis-ui``-flader (B-skiven, 4/12-2026)._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_i_dag` | `()` | — | [src](../../../core/services/flade_adoption.py#L39) |
+| function | `_tael_i_dag` | `()` | Tæl dagens linjer. Filen er kronologisk; dagens linjer ligger i halen. | [src](../../../core/services/flade_adoption.py#L43) |
+| function | `_rotér_hvis_stor` | `()` | — | [src](../../../core/services/flade_adoption.py#L68) |
+| function | `_skriv` | `(post)` | — | [src](../../../core/services/flade_adoption.py#L84) |
+| function | `_gennemgaa` | `(node, ud, dybde=…)` | Saml type -> felter for en blok og alle dens børn (rekursivt, maks 6). | [src](../../../core/services/flade_adoption.py#L101) |
+| function | `udtraek_flader` | `(tekst)` | Bladtype -> felter brugt, for alle parsebare ``jarvis-ui``-blokke. | [src](../../../core/services/flade_adoption.py#L122) |
+| function | `noter_svar` | `(tekst, *, run_id=…)` | Ét assistent-svar ved udgangen: bar det en flade, og hvilke typer/felter. | [src](../../../core/services/flade_adoption.py#L133) |
+| function | `noter_valg` | `(*, opgave, valg, bygget, flade=…)` | ``vaelg_flade`` afgjorde noget. ``kvalificerer`` = valget var en flade. | [src](../../../core/services/flade_adoption.py#L147) |
+| function | `noter_widget` | `(*, titel=…)` | — | [src](../../../core/services/flade_adoption.py#L158) |
+| function | `maal` | `(dage=…, kendte_typer=…)` | Aggregér adoption og ekspressivitet over de seneste ``dage`` dage. | [src](../../../core/services/flade_adoption.py#L162) |
 

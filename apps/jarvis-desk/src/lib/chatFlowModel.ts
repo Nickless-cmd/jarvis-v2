@@ -1,4 +1,5 @@
 import type { ContentBlock } from './sseProtocol'
+import { answerBoundaryIndex, hasRuntimeAnswerContract } from './codeTurnPresentation'
 import type { StreamStatus } from './streamReducer'
 
 export interface ChatFlowInput {
@@ -397,9 +398,8 @@ function byggSegmenter(
   const ud: FlowSegment[] = []
   const sette = new Map<string, number>()
   let foersteBesvarelse = -1
-  const explicitProtocol = blokke.some((b) => b?.type === 'text' && b.code_answer_protocol === 1)
-  const answerIndex = blokke.findIndex((b) => b?.type === 'text'
-    && (b.code_answer_start || b.delivery === 'terminal' || (!explicitProtocol && b.phase === 'final_answer')))
+  const explicitProtocol = hasRuntimeAnswerContract(blokke)
+  const answerIndex = answerBoundaryIndex(blokke)
   for (let index = 0; index < blokke.length; index += 1) {
     const block = blokke[index]
     if (!block) continue

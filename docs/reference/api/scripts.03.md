@@ -133,7 +133,7 @@ _Peer model adapters for interlanguage validation experiment._
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| function | `_generate_claude` | `(prompt)` | Claude Sonnet 4.6 via GitHub Copilot. | [src](../../../scripts/peer_models.py#L34) |
+| function | `_generate_claude` | `(prompt)` | Claude Sonnet 5 via GitHub Copilot. | [src](../../../scripts/peer_models.py#L34) |
 | function | `_ollama_chat` | `(model, prompt, *, timeout=…)` | POST mod localhost Ollama /api/chat — virker for cloud-modeller routet via Ollama. | [src](../../../scripts/peer_models.py#L62) |
 | function | `_generate_glm` | `(prompt)` | GLM 5.1 via lokal Ollama cloud-route. | [src](../../../scripts/peer_models.py#L80) |
 | function | `_generate_ollama_local` | `(prompt)` | deepseek-v4.1-flash:cloud via lokal Ollama (samme model som Jarvis). | [src](../../../scripts/peer_models.py#L85) |

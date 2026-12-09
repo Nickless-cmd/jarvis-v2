@@ -802,7 +802,7 @@
       ]
     },
     "agent_assignment_mandates": {
-      "digest": "ec:cd:3e:86:f0:aa:25:87:6b:9c:b7:55:15:9a:e8:0e:39:2e:fe:ec:5a:44:94:a2:74:74:8f:bb:0a:73:24:4d",
+      "digest": "19:d5:95:14:0e:04:79:c9:c0:9d:ff:63:07:6c:0a:73:cd:5c:a1:03:38:17:84:49:86:f5:6c:b2:e5:68:54:da",
       "schema": {
         "columns": [
           {
@@ -818,6 +818,14 @@
             "type": "TEXT",
             "nullable": false,
             "default": null,
+            "pk": 0,
+            "hidden": 0
+          },
+          {
+            "name": "authority_kind",
+            "type": "TEXT",
+            "nullable": false,
+            "default": "'owner_direct'",
             "pk": 0,
             "hidden": 0
           },
@@ -846,6 +854,14 @@
             "hidden": 0
           },
           {
+            "name": "depth",
+            "type": "INTEGER",
+            "nullable": false,
+            "default": "0",
+            "pk": 0,
+            "hidden": 0
+          },
+          {
             "name": "expected_result",
             "type": "TEXT",
             "nullable": false,
@@ -854,10 +870,26 @@
             "hidden": 0
           },
           {
+            "name": "grant_id",
+            "type": "TEXT",
+            "nullable": false,
+            "default": "''",
+            "pk": 0,
+            "hidden": 0
+          },
+          {
             "name": "granted_side_effect",
             "type": "TEXT",
             "nullable": false,
             "default": null,
+            "pk": 0,
+            "hidden": 0
+          },
+          {
+            "name": "issuer_principal",
+            "type": "TEXT",
+            "nullable": false,
+            "default": "''",
             "pk": 0,
             "hidden": 0
           },
@@ -926,6 +958,14 @@
             "hidden": 0
           },
           {
+            "name": "parent_mandate_id",
+            "type": "TEXT",
+            "nullable": false,
+            "default": "''",
+            "pk": 0,
+            "hidden": 0
+          },
+          {
             "name": "parent_run_id",
             "type": "TEXT",
             "nullable": false,
@@ -938,6 +978,30 @@
             "type": "TEXT",
             "nullable": false,
             "default": null,
+            "pk": 0,
+            "hidden": 0
+          },
+          {
+            "name": "revoked_at",
+            "type": "TEXT",
+            "nullable": false,
+            "default": "''",
+            "pk": 0,
+            "hidden": 0
+          },
+          {
+            "name": "revoked_reason",
+            "type": "TEXT",
+            "nullable": false,
+            "default": "''",
+            "pk": 0,
+            "hidden": 0
+          },
+          {
+            "name": "root_mandate_id",
+            "type": "TEXT",
+            "nullable": false,
+            "default": "''",
             "pk": 0,
             "hidden": 0
           },
@@ -990,6 +1054,25 @@
               }
             ],
             "sql": "CREATE INDEX idx_agent_mandate_owner ON agent_assignment_mandates(owner_user_id, origin_session_id)"
+          },
+          {
+            "name": "idx_agent_mandate_parent",
+            "unique": false,
+            "origin": "c",
+            "partial": false,
+            "parts": [
+              {
+                "column": "parent_mandate_id",
+                "descending": false,
+                "key": true
+              },
+              {
+                "column": null,
+                "descending": false,
+                "key": false
+              }
+            ],
+            "sql": "CREATE INDEX idx_agent_mandate_parent ON agent_assignment_mandates(parent_mandate_id)"
           },
           {
             "name": "sqlite_autoindex_agent_assignment_mandates_1",

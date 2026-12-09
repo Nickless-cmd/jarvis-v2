@@ -106,3 +106,11 @@ def test_tom_besked_svarer():
 def test_beslutning_fejler_aldrig_med_exception():
     # decide_reply må aldrig kaste — en fejl i beslutningen er et svar.
     assert rd.decide_reply(None, enabled=True).reply is True  # type: ignore[arg-type]
+
+
+def test_settings_failure_keeps_reply_enabled(monkeypatch):
+    def broken_settings():
+        raise RuntimeError("settings unavailable")
+    monkeypatch.setattr("core.runtime.settings.load_settings", broken_settings)
+    assert rd.reply_skip_enabled() is False
+    assert rd.decide_reply("modtaget").reply is True

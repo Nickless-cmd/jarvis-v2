@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 11793/21208 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 11796/21212 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -8,7 +8,7 @@ Generated from source. 11793/21208 functions/methods documented (55%). The list 
 |---|---|---|---|
 | `apps.api.jarvis_api` | 66 | 79 | 83% |
 | `apps.api.jarvis_api.middleware` | 16 | 27 | 59% |
-| `apps.api.jarvis_api.routes` | 810 | 1159 | 69% |
+| `apps.api.jarvis_api.routes` | 811 | 1160 | 69% |
 | `apps.api.jarvis_api.schemas` | 0 | 0 | 0% |
 | `apps.central_cli.central_cli` | 70 | 172 | 40% |
 | `apps.desktop` | 6 | 7 | 85% |
@@ -27,8 +27,8 @@ Generated from source. 11793/21208 functions/methods documented (55%). The list 
 | `core.identity` | 85 | 175 | 48% |
 | `core.memory` | 55 | 142 | 38% |
 | `core.plugins` | 6 | 9 | 66% |
-| `core.runtime` | 985 | 1716 | 57% |
-| `core.services` | 8004 | 14520 | 55% |
+| `core.runtime` | 987 | 1718 | 57% |
+| `core.services` | 8004 | 14521 | 55% |
 | `core.services.decision_triggers` | 3 | 6 | 50% |
 | `core.services.nexus_events` | 43 | 88 | 48% |
 | `core.services.prompt_sections` | 163 | 252 | 64% |
@@ -439,7 +439,7 @@ Generated from source. 11793/21208 functions/methods documented (55%). The list 
 - `core/runtime/db_agent_bridge.py` :: `unresolved_for_client` (L156)
 - `core/runtime/db_agent_capacity.py` :: `ensure_capacity_columns` (L36)
 - `core/runtime/db_agent_capacity.py` :: `is_external_owner` (L32)
-- `core/runtime/db_agent_contract.py` :: `open_assignment_for_agent` (L1560)
+- `core/runtime/db_agent_contract.py` :: `open_assignment_for_agent` (L1641)
 - `core/runtime/db_agent_council.py` :: `create` (L96)
 - `core/runtime/db_agent_council.py` :: `ensure_council_tables` (L55)
 - `core/runtime/db_agent_council.py` :: `find_by_key` (L120)
@@ -751,9 +751,9 @@ Generated from source. 11793/21208 functions/methods documented (55%). The list 
 - `core/runtime/session_handle.py` :: `read_header` (L119)
 - `core/runtime/session_ledger_crypto.py` :: `protect_event` (L12)
 - `core/runtime/session_ledger_crypto.py` :: `reveal_event` (L34)
-- `core/runtime/settings.py` :: `RuntimeSettings.to_dict` (L749)
-- `core/runtime/settings.py` :: `load_settings` (L805)
-- `core/runtime/settings.py` :: `update_visible_execution_settings` (L1283)
+- `core/runtime/settings.py` :: `RuntimeSettings.to_dict` (L755)
+- `core/runtime/settings.py` :: `load_settings` (L811)
+- `core/runtime/settings.py` :: `update_visible_execution_settings` (L1292)
 - `core/runtime/work_ref.py` :: `fra_task` (L129)
 - `core/services/absence_daemon.py` :: `build_absence_surface` (L155)
 - `core/services/absence_daemon.py` :: `get_latest_absence` (L151)
@@ -791,8 +791,8 @@ Generated from source. 11793/21208 functions/methods documented (55%). The list 
 - `core/services/agent_budget.py` :: `BudgetSnapshot.as_dict` (L43)
 - `core/services/agent_budget.py` :: `budget_snapshot` (L263)
 - `core/services/agent_cli_agy.py` :: `bwrap_executable` (L72)
-- `core/services/agent_cli_backend.py` :: `is_cli_provider` (L410)
-- `core/services/agent_cli_backend.py` :: `resolve_executable` (L440)
+- `core/services/agent_cli_backend.py` :: `is_cli_provider` (L440)
+- `core/services/agent_cli_backend.py` :: `resolve_executable` (L470)
 - `core/services/agent_cli_evidence.py` :: `tool_path` (L348)
 - `core/services/agent_contract_bridge.py` :: `resolve_owner_and_session` (L18)
 - `core/services/agent_contract_projection.py` :: `close` (L625)
@@ -1280,7 +1280,7 @@ Generated from source. 11793/21208 functions/methods documented (55%). The list 
 - `core/services/dream_adoption_candidate_tracking.py` :: `track_runtime_dream_adoption_candidates_for_visible_turn` (L32)
 - `core/services/dream_articulation.py` :: `build_dream_articulation_from_inputs` (L165)
 - `core/services/dream_articulation.py` :: `build_dream_articulation_surface` (L332)
-- `core/services/dream_carry_over.py` :: `build_dream_carry_over_surface` (L633)
+- `core/services/dream_carry_over.py` :: `build_dream_carry_over_surface` (L627)
 - `core/services/dream_consolidation_daemon.py` :: `build_dream_consolidation_surface` (L889)
 - `core/services/dream_consolidation_daemon.py` :: `list_recent_dreams` (L885)
 - `core/services/dream_distillation_daemon.py` :: `build_dream_distillation_surface` (L168)
@@ -1335,8 +1335,8 @@ Generated from source. 11793/21208 functions/methods documented (55%). The list 
 - `core/services/executive_contradiction_signal_tracking.py` :: `build_runtime_executive_contradiction_signal_surface` (L70)
 - `core/services/executive_contradiction_signal_tracking.py` :: `refresh_runtime_executive_contradiction_signal_statuses` (L66)
 - `core/services/executive_contradiction_signal_tracking.py` :: `track_runtime_executive_contradiction_signals_for_visible_turn` (L40)
-- `core/services/existential_wonder_daemon.py` :: `build_existential_wonder_surface` (L214)
-- `core/services/existential_wonder_daemon.py` :: `get_latest_wonder` (L177)
+- `core/services/existential_wonder_daemon.py` :: `build_existential_wonder_surface` (L173)
+- `core/services/existential_wonder_daemon.py` :: `get_latest_wonder` (L136)
 - `core/services/experience_correction_listener.py` :: `stop_listener` (L358)
 - `core/services/experienced_time_daemon.py` :: `build_experienced_time_surface` (L149)
 - `core/services/experiential_runtime_context.py` :: `build_experiential_runtime_context_from_surfaces` (L61)

@@ -6,9 +6,9 @@ import { answerPresentationReady, codeVisibleBlocks } from './codeTurnPresentati
 const text = (value: string, answer = false): Extract<ContentBlock, { type: 'text' }> => ({ type: 'text', text: value, phase: answer ? 'final_answer' : 'commentary', blokId: value })
 const tool = (id: string): ContentBlock => ({ type: 'tool_use', id, name: 'read_file', input: {}, status: 'done', roundKey: `run:round:${id}` })
 describe('owner contract: chronology survives later terminal delivery', () => {
- it.each([false,true])('preserves first answer boundary (explicit=%s)', explicit => {
+ it.each(['start', 'terminal'])('preserves an authoritative first answer boundary (%s)', marker => {
   const blocks: ContentBlock[] = [text('Opening'),tool('1'),text('Answer A',true),tool('2'),text('New B')]
-  if(explicit) for(const b of blocks) if(b.type==='text') { b.code_answer_protocol=1; if(b.text==='Answer A') b.code_answer_start=true }
+  for(const b of blocks) if(b.type==='text') { b.code_answer_protocol=1; if(b.text==='Answer A') { if(marker === 'start') b.code_answer_start=true; else b.delivery='terminal' } }
   const appended: ContentBlock[] = [...blocks,{...text('New C',true),delivery:'terminal'}]
   const derive=(v:ContentBlock[])=>deriveChatFlow({blocks:v,finalAnswerStarted:true,status:'working'})
   const before=derive(blocks),after=derive(appended)

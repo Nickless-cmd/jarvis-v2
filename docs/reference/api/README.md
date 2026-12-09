@@ -1,6 +1,6 @@
 # Codebase API reference
 
-Generated per-package reference for `core/`+`apps/`+`scripts/`. 21208 functions/methods, 55% with docstrings. Undocumented public functions: see [`DOCSTRING_COVERAGE.md`](../DOCSTRING_COVERAGE.md).
+Generated per-package reference for `core/`+`apps/`+`scripts/`. 21212 functions/methods, 55% with docstrings. Undocumented public functions: see [`DOCSTRING_COVERAGE.md`](../DOCSTRING_COVERAGE.md).
 
 **Convention (code ↔ doc):** a module `<pkg>/<mod>.py` is documented on the page for its package (`docs/reference/api/<dotted pkg>[.chunk].md`), section `## \`<pkg>/<mod>.py\``. Each entry links back to the source at `file#Lline`.
 
@@ -37,30 +37,30 @@ Generated per-package reference for `core/`+`apps/`+`scripts/`. 21208 functions/
 - [`core.runtime.04`](core.runtime.04.md) — `settings` … `ws_auth`
 - [`core.services.01`](core.services.01.md) — `__init__` … `agent_integration_policy`
 - [`core.services.02`](core.services.02.md) — `agent_loop_core` … `agreement_streak`
-- [`core.services.03`](core.services.03.md) — `alarm_ud` … `autonomous_lease`
-- [`core.services.04`](core.services.04.md) — `autonomous_outreach_daemon` … `cache_maintenance_daemon`
-- [`core.services.05`](core.services.05.md) — `cache_telemetry` … `central_decentralization`
-- [`core.services.06`](core.services.06.md) — `central_dejavu` … `central_mood_regulator`
-- [`core.services.07`](core.services.07.md) — `central_morpheus` … `central_surgery`
-- [`core.services.08`](core.services.08.md) — `central_switches` … `cheap_provider_breaker_adapters`
-- [`core.services.09`](core.services.09.md) — `cheap_provider_catalogue` … `composer_moenster`
-- [`core.services.10`](core.services.10.md) — `composer_suggest` … `creative_impulse_daemon`
-- [`core.services.11`](core.services.11.md) — `creative_instinct_daemon` … `decision_signal_telemetry`
-- [`core.services.12`](core.services.12.md) — `decision_signals` … `dream_adoption_candidate_tracking`
-- [`core.services.13`](core.services.13.md) — `dream_articulation` … `encryption`
-- [`core.services.14`](core.services.14.md) — `end_of_run_memory_consolidation` … `first_pass_recovery`
-- [`core.services.15`](core.services.15.md) — `flade_adoption` … `goal_reporter`
-- [`core.services.16`](core.services.16.md) — `goal_signal_synthesizer` … `hollow_promise_guard`
-- [`core.services.17`](core.services.17.md) — `hollow_promise_round` … `internal_cadence_inner_life`
-- [`core.services.18`](core.services.18.md) — `internal_cadence_maintenance` … `loop_runtime`
-- [`core.services.19`](core.services.19.md) — `loyalty_gradient_signal_tracking` … `meta_learning_aggregator`
-- [`core.services.20`](core.services.20.md) — `meta_learning_hypotheses` … `nexus_operation_contract`
-- [`core.services.21`](core.services.21.md) — `nexus_operations` … `nudge_broend`
-- [`core.services.22`](core.services.22.md) — `oauth_expiry_watch` … `pfsense_syslog`
-- [`core.services.23`](core.services.23.md) — `phone_wake` … `prompt_assembly_runtime`
-- [`core.services.24`](core.services.24.md) — `prompt_assembly_telemetri` … `provider_circuit_breaker`
-- [`core.services.25`](core.services.25.md) — `provider_error_guard` … `reflection_cycle_daemon`
-- [`core.services.26`](core.services.26.md) — `reflection_signal_tracking` … `routine_crypto`
+- [`core.services.03`](core.services.03.md) — `alarm_ud` … `autonomous_outreach_daemon`
+- [`core.services.04`](core.services.04.md) — `autonomous_run_digest` … `cache_telemetry`
+- [`core.services.05`](core.services.05.md) — `cadence_claims` … `central_dejavu`
+- [`core.services.06`](core.services.06.md) — `central_dissent` … `central_morpheus`
+- [`core.services.07`](core.services.07.md) — `central_mourning` … `central_switches`
+- [`core.services.08`](core.services.08.md) — `central_terminal` … `cheap_provider_catalogue`
+- [`core.services.09`](core.services.09.md) — `cheap_provider_reasoning_budget` … `composer_suggest`
+- [`core.services.10`](core.services.10.md) — `composite_tools` … `creative_instinct_daemon`
+- [`core.services.11`](core.services.11.md) — `creative_journal_runtime` … `decision_signals`
+- [`core.services.12`](core.services.12.md) — `decision_weight` … `dream_articulation`
+- [`core.services.13`](core.services.13.md) — `dream_bias_engine` … `end_of_run_memory_consolidation`
+- [`core.services.14`](core.services.14.md) — `endpoint_usage_store` … `flade_adoption`
+- [`core.services.15`](core.services.15.md) — `flade_deferred_turn` … `goal_signal_synthesizer`
+- [`core.services.16`](core.services.16.md) — `goal_signal_tracking` … `hollow_promise_round`
+- [`core.services.17`](core.services.17.md) — `identity_canon` … `internal_cadence_maintenance`
+- [`core.services.18`](core.services.18.md) — `internal_cadence_matrix` … `loyalty_gradient_signal_tracking`
+- [`core.services.19`](core.services.19.md) — `mail_checker_daemon` … `meta_learning_hypotheses`
+- [`core.services.20`](core.services.20.md) — `meta_learning_retrospective` … `nexus_operations`
+- [`core.services.21`](core.services.21.md) — `nexus_ops_agent_pool` … `oauth_expiry_watch`
+- [`core.services.22`](core.services.22.md) — `oauth_flow` … `phone_wake`
+- [`core.services.23`](core.services.23.md) — `plan_mode` … `prompt_assembly_telemetri`
+- [`core.services.24`](core.services.24.md) — `prompt_assembly_turn_cache` … `provider_error_guard`
+- [`core.services.25`](core.services.25.md) — `provider_health_check` … `reflection_signal_tracking`
+- [`core.services.26`](core.services.26.md) — `reflection_to_plan` … `routine_crypto`
 - [`core.services.27`](core.services.27.md) — `routine_delivery` … `runtime_self_model_affect`
 - [`core.services.28`](core.services.28.md) — `runtime_self_model_boundary` … `self_review_cadence_signal_tracking`
 - [`core.services.29`](core.services.29.md) — `self_review_outcome_tracking` … `shadow_experiment_registry`

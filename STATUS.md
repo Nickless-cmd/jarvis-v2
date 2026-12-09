@@ -1,3 +1,15 @@
+## 2026-12-09 — Desk/PWA 0.6.562: retain delivery identity through history decoding
+
+Owner's second screenshot exposed a missing production path in the first regression tests: `foldToolResults` discarded persisted `delivery: terminal`. With the stricter boundary, historical answers were consequently hidden as work. PWA 0.6.561 was rolled back to 0.6.559 and its Desk release canceled. The decoder now preserves the existing terminal marker. Regression tests and the visual fixture pass through the real history decoder, including live-to-history renderer checks for Chat and Code. No provider, prompt, runtime or cache changes.
+
+## 2026-12-09 — Desk/PWA 0.6.561: release prerequisite
+
+The 0.6.560 tag inherits an existing main CI failure: undocumented fallback handlers in skip-reply. Documented their existing fail-open-to-reply rationale without changing behavior or the silent-except baseline; added a settings-failure regression. Version advanced instead of rewriting the existing tag. Fold implementation remains 423a1cef1. No runtime deployment is part of this frontend release.
+
+## 2026-12-09 — Desk/PWA 0.6.560: fold legacy work syntheses at the real delivery boundary
+
+Owner screenshot reproduced from persisted metadata: opening prose carried legacy `phase=final_answer`, followed by 12 work rounds and a terminal delivery. Shared Chat/Code boundary classification now requires the runtime answer contract for round-bearing text; heuristic phases cannot expose all earlier syntheses. Explicit partial-answer boundaries and later synthesis/work retain their slots. Phase-only legacy messages retain their compatibility fallback. Regression coverage includes every pre-delivery prefix, both models, both renderer transitions and manual reopening; 4,439 tests passed (39 existing skips), lint has no errors. Offline visual reproduction uses row view and smooth stream in both modes. Existing identity tests now declare genuine answers explicitly instead of treating heuristic phase as delivery authority. No backend, prompt, provider or warmer changes. Deployment evidence is recorded separately.
+
 ## 2026-12-09 — Desk/PWA 0.6.559: chronological fold and answer timing
 
 Frontend-only release candidate. Chat and Code retain one chronological answer/work sequence, start disclosure at the paced answer frontier, preserve manual fold memory and stopped openings, and ignore late fallback boundaries after an authoritative block declaration. Paired renderer tests cover early/late signals and stable answer DOM identity. Based on hovedfold spec §0.5: copy the stable ownership invariant, not unverified joinsFollowingItem semantics. Prompt, provider, warmer and conditional delivery changes are excluded. Installed-client acceptance and release status are tracked separately; no claim of deployed parity from unit tests.

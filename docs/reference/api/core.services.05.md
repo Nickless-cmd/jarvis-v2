@@ -2,23 +2,6 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
-## `core/services/cache_telemetry.py`
-_Per-request cache-telemetri for den synlige DeepSeek-lane (2026-06-30)._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_rotér` | `(sti)` | Rul filen ned gennem generationerne: `.3`→`.4`, `.2`→`.3`, `.1`→`.2`, fil→`.1`. | [src](../../../core/services/cache_telemetry.py#L51) |
-| function | `_generationer` | `(sti)` | Alle telemetri-filer, aeldste generation foerst. | [src](../../../core/services/cache_telemetry.py#L72) |
-| function | `telemetri_spaend` | `(*, sti=…)` | Det tidsrum telemetrien FAKTISK daekker — paa tvaers af alle generationer. | [src](../../../core/services/cache_telemetry.py#L79) |
-| function | `prefix_signature` | `(system_content, tools)` | Beregn (sha-prefix, længde) for det cachebare [system + tools]. | [src](../../../core/services/cache_telemetry.py#L147) |
-| function | `message_signatures` | `(messages)` | Ét fingeraftryk og én laengde pr. besked, i den raekkefoelge de sendes. | [src](../../../core/services/cache_telemetry.py#L173) |
-| function | `_tool_name` | `(tool)` | Navnet ud af en OpenAI-formet tool-definition — tolerant over for formen. | [src](../../../core/services/cache_telemetry.py#L245) |
-| function | `_remember_tool_names` | `(tools_sha, tools)` | Gem navnene bag deres hash, saa `record_visible_cache` kan slaa dem op. | [src](../../../core/services/cache_telemetry.py#L255) |
-| function | `_note_tools_churn` | `(lane, tools_sha)` | Skriv ÉN linje naar værktøjssættet ændrer sig: hvad kom, hvad gik. | [src](../../../core/services/cache_telemetry.py#L269) |
-| function | `component_signatures` | `(messages, tools)` | Fingerprint prompt regions separately, without recording their contents. | [src](../../../core/services/cache_telemetry.py#L322) |
-| function | `record_visible_cache` | `(*, run_id=…, round_index=…, autonomous=…, lane=…, provider=…, model=…, prefix_sha=…, prefix_len=…, cache_hit=…, cache_miss=…, session_id=…, system_sha=…, tools_sha=…, tail_sha=…, system_len=…, tools_len=…, tools_n=…, tail_len=…, system_chunks=…, msg_shas=…, msg_lens=…, msg_count=…)` | Append én telemetri-linje. Self-safe (sluger alt). | [src](../../../core/services/cache_telemetry.py#L359) |
-| function | `build_cache_telemetry_surface` | `(*, tail_bytes=…)` | Mission Control-surface: holder prefix-cachen, og hvornaar brød den sidst? | [src](../../../core/services/cache_telemetry.py#L449) |
-
 ## `core/services/cadence_claims.py`
 _Ét krav ad gangen, og en nedkoeling der overlever en genstart._
 
@@ -648,4 +631,23 @@ _Decentral agency (shadow-skridt 1) — mål Centralens chokepoint-skat + find s
 | function | `analyze_chokepoint` | `()` | Mål hvor meget af Centralens decide-load der er ren overhead, + sikre decentraliserings- | [src](../../../core/services/central_decentralization.py#L84) |
 | function | `_felt` | `(tax_pct, n_candidates)` | — | [src](../../../core/services/central_decentralization.py#L127) |
 | function | `record_chokepoint` | `()` | Observér chokepoint-skatten til Centralen (nerve system/decentralization) — den mærker | [src](../../../core/services/central_decentralization.py#L138) |
+
+## `core/services/central_dejavu.py`
+_Déjà Vu — ufrivillig erindring._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_present_context` | `()` | Hvad rører sig i nuet — hans nuværende fokus/fortælling som 'duften der trigger'. Self-safe. | [src](../../../core/services/central_dejavu.py#L31) |
+| class | `_UndersoegelseFejlede` | `` | Kandidaterne kunne ikke hentes — af en UVENTET grund. | [src](../../../core/services/central_dejavu.py#L46) |
+| method | `_UndersoegelseFejlede.__init__` | `(self, grund)` | — | [src](../../../core/services/central_dejavu.py#L59) |
+| function | `_candidates` | `(limit=…)` | Hent kandidater fra experiential memory — inden for ÉN autoritativ bruger-scope. | [src](../../../core/services/central_dejavu.py#L64) |
+| function | `surface_dejavu` | `(context=…, *, candidates=…, strong=…)` | Find ét associativt (svagt-bånd) minde der resonerer med nuet → ufrivilligt fragment. | [src](../../../core/services/central_dejavu.py#L103) |
+| function | `_observe` | `(frag)` | — | [src](../../../core/services/central_dejavu.py#L175) |
+| function | `build_dejavu_surface` | `()` | Seneste ufrivillige fragment + følt linje. Self-safe. | [src](../../../core/services/central_dejavu.py#L184) |
+| function | `_kv_get` | `(key, default)` | — | [src](../../../core/services/central_dejavu.py#L226) |
+| function | `_kv_set` | `(key, value)` | — | [src](../../../core/services/central_dejavu.py#L235) |
+| function | `_laes_daekning` | `()` | Den varige dækningsbegrænsning, hvis der er en. Self-safe. | [src](../../../core/services/central_dejavu.py#L257) |
+| function | `_noter_daekning` | `(grund, *, at=…)` | Bogfør en FORVENTET afvisning som varig tilstand. | [src](../../../core/services/central_dejavu.py#L263) |
+| function | `_luk_daekning` | `(*, at=…)` | Markér at begrænsningen ikke længere står i vejen — den KAN være væk. | [src](../../../core/services/central_dejavu.py#L283) |
+| function | `record_dejavu` | `(*, trigger=…, last_visible_at=…)` | Cadence: lad et fragment boble op — og lad et UVENTET tab af måleevne lande. | [src](../../../core/services/central_dejavu.py#L300) |
 

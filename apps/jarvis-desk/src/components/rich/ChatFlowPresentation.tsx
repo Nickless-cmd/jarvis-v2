@@ -9,7 +9,7 @@ import { useTurSekunder } from '../../lib/turTid'
 import { usePacingWorkLine } from '../../lib/usePacingWorkLine'
 import '../../styles/chat-flow.css'
 import { Arbejdsforloeb } from './RaekkeTranskript'
-import { codeVisibleBlocks, codeAnswerStarted, answerPresentationReady } from '../../lib/codeTurnPresentation'
+import { hasRuntimeAnswerContract, codeVisibleBlocks, codeAnswerStarted, answerPresentationReady } from '../../lib/codeTurnPresentation'
 import { BlocksRenderer } from './BlocksRenderer'
 import { JarvisRing } from '../shell/JarvisRing'
 import { SynteseLinje } from './LabelSkift'
@@ -153,7 +153,7 @@ export function ChatFlowPresentation({
     // der falder vi tilbage på `runId`, som er stabilt for en gemt besked.
     runId: turId ?? (turStart != null ? `tur-${turStart}` : runId),
   })
-  const explicitProtocol = blocks.some((b) => b?.type === 'text' && b.code_answer_protocol === 1)
+  const explicitProtocol = hasRuntimeAnswerContract(blocks)
   const pacedBlocks = codeVisibleBlocks(blocks, paced)
   const targetSvar = blocks.flatMap((block) => block && block.type === 'text' ? [block.text] : []).join('')
   const vistSvar = pacedBlocks.flatMap((block) => block && block.type === 'text' ? [block.text] : []).join('')

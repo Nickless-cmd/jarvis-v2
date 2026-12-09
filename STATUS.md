@@ -1,3 +1,7 @@
+## 2026-12-09 — Verify the production Nexus message boundary with two identities
+
+Independent human-owner and external:codex sessions both read an existing own-scope message and were both denied the other principal's private message. Sanitized evidence records no message content or credential. Earlier timeout/502 attempts are excluded. This is a transport-level message ACL proof, not browser account switching, recursive role/delegation or complete workspace isolation acceptance. Real restart QA cleared the PWA on unavailable validation and recovered after explicit reactivation; no seamless-outage claim. See docs/analysis/2026-12-09-nexus-two-principal.json.
+
 ## 2026-12-09 — Clear offline Nexus data and resync verified views
 
 Both clients now clear private content when the browser reports offline, pause polling, then verify authority before fetching the current page and selected detail again. Navigation, rapid connection changes and late responses cannot bypass the validation or restore obsolete content. Seven new view regressions pass (30 view +16 transport total); browser fixture QA proves revision1 disappears offline and revision2 replaces it after reconnect. This is snapshot resync, not a live event feed or physical-device network test. See the shared client docs; deploy evidence is recorded in the active runtime tasks.

@@ -162,3 +162,22 @@ All30 shared-view and16 transport tests pass. Isolated browser QA used explicit
 fixture buttons to dispatch offline/online events: revision1 disappeared offline
 and revision2 appeared in both list and retained detail on resync. This is a
 browser-event simulation, not physical network loss or native-device acceptance.
+
+
+## Production two-principal boundary evidence (2026-12-09)
+
+After the idle deployment settled, separate human-owner `/mcp/` and Codex
+`/nexus/` sessions verified distinct principals. Both read an existing message
+within their own scope; both were refused when requesting the other identity's
+private message. The two owned probe sessions were closed afterward. The proof
+contains no tokens, session IDs, message IDs or bodies, and made no model calls.
+The earlier attempts timed out or encountered502 around deployment and are not
+counted as successful ACL tests. Evidence:
+`docs/analysis/2026-12-09-nexus-two-principal.json`.
+
+This establishes the existing production message-read boundary for two
+principals. Browser account switching, recursive delegation, organization roles,
+workspace/file ACL combinations and credential revocation E2E remain open.
+The live PWA also demonstrated fail-closed clearing during the real server
+outage and successful reads after explicit reactivation. Seamless recovery is
+only established for expired-session404, not generic server unavailability.

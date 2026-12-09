@@ -1,0 +1,28 @@
+{
+  "captured_at": "2026-12-09T07:13:51.805Z",
+  "requests": [
+    {
+      "method": "POST",
+      "status": 200
+    },
+    {
+      "method": "POST",
+      "status": 202
+    },
+    {
+      "method": "POST",
+      "status": 200
+    },
+    {
+      "method": "POST",
+      "status": 200
+    },
+    {
+      "method": "DELETE",
+      "status": 200
+    }
+  ],
+  "closed_session_request_status": 404,
+  "scope": "One new owned MCP session; no application mutation or model call; no session identifier/credential retained.",
+  "identity": "existing registered human owner"
+}

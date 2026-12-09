@@ -4,5 +4,5 @@ export class NexusReadClient {
   connect(): Promise<{ principal: string }>;
   verifyIdentity(): Promise<{ principal: string; mandate_revision?: string }>;
   read(operation: string, params?: Record<string, unknown>): Promise<Record<string, unknown>>;
-  close(): void;
+  close(): Promise<void>;
 }

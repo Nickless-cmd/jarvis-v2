@@ -2,7 +2,7 @@
  * The server owns identity, capabilities and object ACLs. Credentials stay in RAM.
  */
 export class NexusReadClient {
-  #token; #session = ''; #id = 0; #abort = new AbortController(); #fetch;
+  #token; #session = ''; #cleanup = null; #id = 0; #abort = new AbortController(); #fetch;
   constructor({ baseUrl, token, external = false, fetchImpl = fetch }) {
     const base = new URL(baseUrl);
     if (base.protocol !== 'https:' && !(base.protocol === 'http:' && ['localhost', '127.0.0.1', '[::1]'].includes(base.hostname))) {
@@ -12,7 +12,26 @@ export class NexusReadClient {
     this.endpoint = new URL(external ? '/nexus/' : '/mcp/', base).href;
     this.#token = token; this.#fetch = (...args) => fetchImpl(...args);
   }
-  close() { this.#abort.abort(); this.#token = ''; this.#session = ''; }
+  close() {
+    if (this.#abort.signal.aborted) return this.#cleanup ?? Promise.resolve();
+    const session = this.#session, token = this.#token;
+    this.#abort.abort(); this.#token = ''; this.#session = '';
+    if (!session || !token) return Promise.resolve();
+    // MCP 2025-03-26 session termination; bounded best effort, never delay local disposal.
+    this.#cleanup = (async () => {
+      try {
+        const response = await this.#fetch(this.endpoint, { method: 'DELETE', redirect: 'error',
+          headers: { Authorization: `Bearer ${token}`, 'Mcp-Session-Id': session, 'MCP-Protocol-Version': '2025-03-26' },
+          signal: AbortSignal.timeout(3000) });
+        await response.body?.cancel();
+        if (!response.ok && response.status !== 404 && response.status !== 405)
+          console.warn('Nexus session cleanup was not confirmed; the local client is closed.');
+      } catch {
+        console.warn('Nexus session cleanup was unavailable; the local client is closed.');
+      }
+    })();
+    return this.#cleanup;
+  }
   async #rpc(method, params, notification = false) {
     if (this.#abort.signal.aborted) throw new Error('Connection closed.');
     const id = notification ? undefined : ++this.#id;
@@ -22,6 +41,7 @@ export class NexusReadClient {
     const response = await this.#fetch(this.endpoint, { method: 'POST', headers,
       signal: AbortSignal.any([this.#abort.signal, AbortSignal.timeout(30000)]), redirect: 'error',
       body: JSON.stringify({ jsonrpc: '2.0', method, params, ...(notification ? {} : { id }) }) });
+    if (this.#abort.signal.aborted) { await response.body?.cancel(); throw new Error('Connection closed.'); }
     if (!response.ok) throw new Error(response.status === 401 || response.status === 403
       ? 'This identity is not authorised. Sign in again or contact the owner.' : `Connection failed (${response.status}).`);
     const session = response.headers.get('mcp-session-id');
@@ -40,6 +60,7 @@ export class NexusReadClient {
         raw += decoder.decode();
       } finally { reader.releaseLock(); }
     }
+    if (this.#abort.signal.aborted) throw new Error('Connection closed.');
     if (!raw.trim()) return {};
     let payload;
     try {

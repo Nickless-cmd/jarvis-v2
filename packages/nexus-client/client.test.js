@@ -66,3 +66,49 @@ test('response stream is cancelled at the byte limit before consuming the rest',
   await assert.rejects(c.read('inbox.list'), /too large/);
   assert.equal(cancelled,true); assert.ok(produced<=3);
 });
+
+test('close deletes only its negotiated MCP session once, with bounded authenticated cleanup', async () => {
+  for (const status of [204, 404, 405]) {
+    const calls = [];
+    const c = new NexusReadClient({ baseUrl: 'https://example.test', token: 'fixture-only', // noqa: literal-credential — isolated test fixture
+      fetchImpl: async (url, opts) => {
+        calls.push({ url, opts });
+        if (opts.method === 'DELETE') return new Response(null, { status });
+        const body = JSON.parse(opts.body);
+        const r = response(body.id, tool({ result: {} })); r.headers.set('mcp-session-id', 'fixture-session-a'); return r;
+      } });
+    await c.read('inbox.list'); await c.close(); await c.close();
+    const deletes = calls.filter(c => c.opts.method === 'DELETE');
+    assert.equal(deletes.length, 1);
+    assert.equal(deletes[0].url, 'https://example.test/mcp/');
+    assert.equal(deletes[0].opts.headers['Mcp-Session-Id'], 'fixture-session-a');
+    assert.equal(deletes[0].opts.headers.Authorization, 'Bearer fixture-only');
+    assert.equal(deletes[0].opts.redirect, 'error');
+    assert.equal(deletes[0].opts.signal.aborted, false);
+    await assert.rejects(c.read('inbox.list'), /closed/);
+  }
+});
+test('a response arriving after close cannot establish or revive a session', async () => {
+  let release;
+  const calls = [];
+  const c = new NexusReadClient({ baseUrl: 'https://example.test', token: 'fixture-only', // noqa: literal-credential — isolated test fixture
+    fetchImpl: (url, opts) => { calls.push(opts); return new Promise(resolve => { release = resolve; }); } });
+  const pending = c.read('inbox.list'); await c.close();
+  const late = response(1, tool({ result: { private: 'late content' } })); late.headers.set('mcp-session-id', 'late-session');
+  release(late);
+  await assert.rejects(pending, /closed/);
+  await c.close(); assert.equal(calls.length, 1);
+});
+test('cleanup failures never expose credentials, response bodies or transport error messages', async () => {
+  const original = console.warn, messages = []; console.warn = (...args) => messages.push(args.join(' '));
+  try {
+    const c = new NexusReadClient({ baseUrl: 'https://example.test', token: 'fixture-only', // noqa: literal-credential — isolated test fixture
+      fetchImpl: async (_url, opts) => {
+        if (opts.method === 'DELETE') throw new Error('private-transport-error');
+        const r = response(1, tool({ result: {} })); r.headers.set('mcp-session-id', 'private-session-id'); return r;
+      } });
+    await c.read('inbox.list'); await c.close();
+    assert.equal(messages.length, 1);
+    assert.ok(!messages.join().includes('private-')); assert.ok(!messages.join().includes('fixture-only'));
+  } finally { console.warn = original; }
+});

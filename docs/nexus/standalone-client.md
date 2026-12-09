@@ -106,3 +106,23 @@ missing bodies, delivery status/path exclusion and read-only link routing.
 Together with navigation/access/account tests, 23 pass; TypeScript passes.
 Live acceptance of a nonempty review remains dependent on an actual addressed
 review; empty production listings are not synthetic review acceptance.
+
+
+## MCP session cleanup (0.2.4)
+
+Closing the client immediately aborts reads, clears its in-memory credential
+and fences late responses. For a known session it also sends one authenticated
+DELETE to the same MCP endpoint with a three-second deadline and redirects
+refused. Repeated close is idempotent. Cleanup cannot delay clearing private
+DOM content. Missing sessions and servers refusing DELETE are handled; network
+failure leaves expiry to the server and logs a fixed, non-sensitive diagnostic.
+A late initialization response cannot revive a disposed client; if no session
+ID was received before close, server-side expiry remains necessary.
+
+This follows the [MCP 2025-03-26 session-management contract](https://modelcontextprotocol.io/specification/2025-03-26/basic/transports#session-management).
+Three new controls fail before the fix and pass after it; all ten transport
+and 23 view/navigation/access tests pass. A live probe created one new owned
+MCP session, read its scoped review list and closed it: DELETE returned200;
+reuse of that closed session returned404. No model call, application mutation,
+credential or session identifier was recorded. Evidence is in
+`docs/analysis/2026-12-09-nexus-session-cleanup.json`.

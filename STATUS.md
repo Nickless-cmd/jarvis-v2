@@ -1832,3 +1832,12 @@ docs for remaining event/admin/native acceptance.
 ### 2026-12-09 — Host boot guard installation ownership
 
 Document non-truncating precreation of the bs-owned0600 append log before installing the existing timer. Systemd opens StandardOutput before User=bs takes effect; prior runtime ownership repair is preserved. No host configuration or scheduler changed. See docs/analysis/2026-12-09-host-boot-classification-install.md.
+
+
+### 2026-12-09 — Nexus MCP session termination
+
+Local disposal now also terminates its negotiated server session with one
+bounded DELETE. Late responses cannot revive it; cleanup diagnostics contain
+no secrets. Three red-before controls now pass (10 transport +23 view tests).
+Live owned-session probe: DELETE200, subsequent old-session request404, no
+model/application mutation. See Nexus client docs and session-cleanup evidence.

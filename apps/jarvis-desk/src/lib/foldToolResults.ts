@@ -26,6 +26,7 @@ export function foldToolResults(blocks: Array<Record<string, unknown>>): Content
           status: b.status === 'error' || b.is_error ? 'error' : 'done',
           result: String(b.content ?? ''),
           anomali: 'uden-kald',
+          ...(typeof b.round_key === 'string' && b.round_key ? { roundKey: b.round_key } : {}),
         })
         continue
       }
@@ -37,13 +38,16 @@ export function foldToolResults(blocks: Array<Record<string, unknown>>): Content
         ...tu, status, result: String(b.content ?? ''),
         ...(b.truncated ? { resultAfkortet: true, resultTegnIAlt: Number(b.total_chars) || undefined } : {}),
       }
-    } else if (b.type === 'tool_use_summary' && typeof b.summary === 'string' && b.summary.trim()) {
+    } else if (b.type === 'tool_use_summary' && (String(b.summary ?? '').trim() || String(b.thinking_summary ?? '').trim())) {
       // Rundens sætning (19/9-2026). Før blev den kun streamet og var væk
       // efter en genindlæsning; nu gemmer serveren den, og den må ikke falde
       // ud her som en ukendt type.
       out.push({
         type: 'tool_use_summary',
-        summary: b.summary,
+        summary: String(b.summary ?? ''),
+        // Tanke-resuméet gemmes af serveren og læses af `resumeerFraBlokke`.
+        // Blev det ikke båret med her, forsvandt det ved genindlæsning.
+        ...(typeof b.thinking_summary === 'string' && b.thinking_summary ? { thinking_summary: b.thinking_summary } : {}),
         preceding_tool_use_ids: Array.isArray(b.preceding_tool_use_ids)
           ? (b.preceding_tool_use_ids as unknown[]).map(String) : [],
       })

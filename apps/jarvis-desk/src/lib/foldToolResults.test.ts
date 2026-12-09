@@ -108,3 +108,21 @@ describe('foldToolResults', () => {
     expect((out[0] as any).filename).toBe('fil')
   })
 })
+
+describe('foldToolResults: gemte felter overlever genindlæsning', () => {
+  it('bærer rundeidentiteten på et resultat uden kald', () => {
+    const [blok] = foldToolResults([
+      { type: 'tool_result', tool_use_id: 'x', content: 'ud', round_key: 'run:round:3' },
+    ])
+    expect(blok).toMatchObject({ type: 'tool_use', anomali: 'uden-kald', roundKey: 'run:round:3' })
+  })
+
+  it('bærer tanke-resuméet, også når runden ingen sætning fik', () => {
+    const blokke = foldToolResults([
+      { type: 'tool_use_summary', summary: '', thinking_summary: 'Ville se filen', preceding_tool_use_ids: ['t1'] },
+    ])
+    expect(blokke).toEqual([
+      { type: 'tool_use_summary', summary: '', thinking_summary: 'Ville se filen', preceding_tool_use_ids: ['t1'] },
+    ])
+  })
+})

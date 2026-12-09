@@ -1,3 +1,4 @@
+import { NEXUS_OPEN_EVENT } from '../../plugins/nexus/manifest'
 import { useSettingsResource } from '../../hooks/useSettingsResource'
 import { SettingsState, SettingsActionError } from './SettingsState'
 import { useEffect, useState } from 'react'
@@ -102,6 +103,11 @@ export function PluginsPanel({ config }: { config: ApiConfig | undefined }) {
   return (
     <div className="plugins-panel">
       <h3>Plugins &amp; Kanaler</h3>
+      <section aria-label="Nexus">
+        <h4>Nexus · valgfrit plugin</h4>
+        <p>Indbakke, rum, opgaver og filer med din aktuelle konto. Aktiveres kun, når du vælger det.</p>
+        <button type="button" onClick={() => window.dispatchEvent(new Event(NEXUS_OPEN_EVENT))}>Åbn Nexus</button>
+      </section>
       <p className="plugins-note">
         Forbind Jarvis til dine egne Discord-servere via en lokal gateway —
         bot-token bliver <strong>lokalt på din maskine</strong>, aldrig på Jarvis' server.

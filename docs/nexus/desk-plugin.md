@@ -1,0 +1,44 @@
+# Optional Nexus Desk/PWA panel
+
+The existing PluginsPanel is a channel-ruleset editor, not a general extension
+loader (its source explicitly deferred that framework). This implementation adds
+a bundled, opt-in Nexus manifest and lazy panel using the existing navigation and
+host account. It does not introduce a second plugin registry, identity store or
+notification subscription. It is an initial read-only integration, not the full
+side-853b246c4e deliverable.
+
+## Use and lifecycle
+
+Open Nexus from Ctrl+K, or Settings → integrations → Plugins → Open Nexus.
+The panel initially makes no Nexus connection. Activate explicitly; activation
+lasts only while the panel stays open. Disable, navigation away, unmount and host
+credential changes dispose the view, abort its requests and clear its DOM.
+A late authentication result cannot mount after disable. The host token is passed
+only in memory to the existing account MCP endpoint; it is not shown or saved by
+the plugin. Disconnecting Nexus does not log the user out of Desk.
+
+The same packages/nexus-client view renders the standalone and host panel. CSS
+is scoped under .nexus-client, DOM lookups are scoped to the mounted root, and
+the host lazy-loads the client only after activation. Read operations continue
+through authoritative capability/object gates. A manifest is a declaration,
+not a new grant. No duplicate background notification system is started.
+
+## Validation, deployment and limits
+
+Seven transport tests and eighteen focused Desk lifecycle/navigation/account tests
+pass. Lifecycle tests use the actual shared view and prove opt-in, disable,
+account switch, late-login rejection and credential non-display. Standalone and
+web/PWA production builds pass, including TypeScript checks.
+
+Build both apps/nexus and apps/jarvis-desk (build:web), then use the canonical
+idle deployment script. A reviewed revert plus rebuild/idle deploy restores the
+prior web version. The native renderer can include the same component, but this
+change alone is not evidence that an installed Electron package was upgraded.
+The separate React Native mobile application does not consume this renderer.
+
+Remaining: persistent plugin installation/enable preference, entity deep links,
+event subscriptions/reconnect-resync, explicit live revocation notifications,
+review/approval/admin mutations, notification deduplication acceptance, and actual
+installed native/mobile QA. Polling is the bounded fallback, not an event stream.
+Revocation is checked by the server on each operation; already-rendered text
+cannot be remotely erased until the client refreshes or the panel is closed.

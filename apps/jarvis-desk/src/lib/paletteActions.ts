@@ -46,6 +46,8 @@ export const PALETTE_HANDLINGER: PaletteHandling[] = [
     ord: ['runtime', 'hooks', 'tool-hooks', 'sandbox', 'sandkasse', 'env'], ejer: true },
   { id: 'settings:about', navn: 'Indstillinger · Forbindelse og om', hvad: 'Server, model, version og tastaturgenveje',
     ord: ['about', 'help', 'hjælp', 'genvej', 'forbindelse', 'connection'] },
+  { id: 'surface:nexus', navn: 'Nexus', hvad: 'Valgfri samarbejdsvisning: rum, indbakke, opgaver og filer',
+    ord: ['nexus', 'samarbejde', 'peers', 'rum', 'plugin'] },
   { id: 'surface:memory', navn: 'Hukommelse', hvad: 'Det han husker',
     ord: ['memory', 'huske', 'minder'] },
   // «og artifacts» stod her, men galleriet har aldrig vist andet end billeder

@@ -2,8 +2,9 @@
 
 Initial vertical slice for side-394928f48f. It is an independent Vite build at
 /nexus-client/; it does not bundle Desk, Electron or a second auth/task store.
-The shared read transport is packages/nexus-client/client.js, available to a
-later Desk plugin. That plugin is not implemented by this slice.
+The transport, scoped DOM view, workspace renderer and CSS live in
+packages/nexus-client and are shared with the optional Desk/PWA panel.
+See desk-plugin.md for activation and compatibility limits.
 
 ## Setup and rollback
 

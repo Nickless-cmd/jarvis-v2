@@ -1,0 +1,60 @@
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { NexusView } from './NexusView'
+const state = vi.hoisted(() => ({ instances: [] as Array<{ close: ReturnType<typeof vi.fn> }>, hold: false, release: undefined as (() => void) | undefined }))
+vi.mock('../../../../packages/nexus-client/client.js', () => ({
+  NexusReadClient: class {
+    close = vi.fn()
+    principal: string
+    constructor(options: { token: string }) { this.principal = options.token.endsWith('a') ? 'principal-a' : 'principal-b'; state.instances.push(this) }
+    async connect() {
+      if (state.hold) await new Promise<void>(resolve => { state.release = resolve })
+      return { principal: this.principal }
+    }
+    async read() { return { messages: [{ message_id: 'test-message', summary: 'Only ' + this.principal, delivery_status: 'stored' }], total: 1 } }
+  },
+}))
+beforeEach(() => { state.instances.length = 0; state.hold = false; state.release = undefined })
+afterEach(cleanup)
+const config = { apiBaseUrl: 'https://example.test', authToken: 'test-user-a' }
+
+it('makes no Nexus connection until explicitly enabled, and refuses missing host auth', async () => {
+  const view = render(<NexusView config={undefined} />)
+  expect(screen.getByRole('button', { name: 'Aktivér Nexus' })).toBeDisabled()
+  view.rerender(<NexusView config={config} />)
+  expect(state.instances).toHaveLength(0)
+})
+
+it('disable closes the shared client, removes its content and stops its view', async () => {
+  render(<NexusView config={config} />)
+  fireEvent.click(screen.getByRole('button', { name: 'Aktivér Nexus' }))
+  await screen.findByText('Only principal-a')
+  expect(screen.getByText('Read: unknown')).toBeInTheDocument()
+  expect(document.body.textContent).not.toContain(config.authToken)
+  fireEvent.click(screen.getByRole('button', { name: 'Deaktivér Nexus' }))
+  expect(screen.queryByText('Only principal-a')).not.toBeInTheDocument()
+  expect(state.instances[0]!.close).toHaveBeenCalled()
+})
+
+it('host identity changes dispose A before showing the verified B view', async () => {
+  const view = render(<NexusView config={config} />)
+  fireEvent.click(screen.getByRole('button', { name: 'Aktivér Nexus' }))
+  await screen.findByText('Only principal-a')
+  view.rerender(<NexusView config={{ ...config, authToken: 'test-user-b' }} />)
+  expect(screen.queryByText('Only principal-a')).not.toBeInTheDocument()
+  await screen.findByText('Only principal-b')
+  expect(state.instances[0]!.close).toHaveBeenCalled()
+  view.unmount()
+  expect(state.instances[1]!.close).toHaveBeenCalled()
+})
+
+it('a late authentication result cannot mount after disable', async () => {
+  state.hold = true
+  render(<NexusView config={config} />)
+  fireEvent.click(screen.getByRole('button', { name: 'Aktivér Nexus' }))
+  await waitFor(() => expect(state.release).toBeTypeOf('function'))
+  fireEvent.click(screen.getByRole('button', { name: 'Deaktivér Nexus' }))
+  state.release!()
+  await waitFor(() => expect(state.instances[0]!.close).toHaveBeenCalled())
+  expect(screen.queryByText('Only principal-a')).not.toBeInTheDocument()
+})

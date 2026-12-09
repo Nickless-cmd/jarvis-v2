@@ -1,6 +1,6 @@
 import { Settings } from 'lucide-react'
 
-export type SecondarySurface = 'memory' | 'scheduling' | 'settings'
+export type SecondarySurface = 'memory' | 'scheduling' | 'settings' | 'nexus'
 
 /** Sekundær nav i sidebar-foden ved bruger-avataren.
  *

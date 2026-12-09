@@ -1,5 +1,5 @@
 import { GenoptagelsesVarselHost } from './components/feedback/GenoptagelsesVarselHost'
-import { useState, useEffect, useMemo, useCallback, type ReactNode } from 'react'
+import { useState, useEffect, useMemo, useCallback, lazy, Suspense, type ReactNode } from 'react'
 import { UpdateHost } from './components/shell/UpdateHost'
 import { DependencyCard } from './components/shell/DependencyCard'
 import { useSettings } from './hooks/useSettings'
@@ -47,6 +47,8 @@ import { BrowserCodeGate } from './components/code/BrowserCodeGate'
 import { BrowserDeviceApprovalHost } from './components/BrowserDeviceApprovalHost'
 import { ChatFlowProvider } from './contexts/ChatFlowContext'
 import { appGate } from './lib/appGate'
+import { NEXUS_OPEN_EVENT } from './plugins/nexus/manifest'
+const NexusView = lazy(() => import('./views/NexusView').then(m => ({ default: m.NexusView })))
 import { MemoryView } from './views/MemoryView'
 import { SchedulingView } from './views/SchedulingView'
 import { ImageGalleryView } from './views/ImageGalleryView'
@@ -301,6 +303,12 @@ function Shell({
   const [privacyOpen, setPrivacyOpen] = useState(false)
   const [settingsModal, setSettingsModal] = useState<SettingsOpenTarget | null>(null)
   useEffect(() => onOpenSettingsModal((target) => setSettingsModal(target)), [])
+  useEffect(() => {
+    const open = () => { setSettingsModal(null); setSurface('nexus') }
+    window.addEventListener(NEXUS_OPEN_EVENT, open)
+    return () => window.removeEventListener(NEXUS_OPEN_EVENT, open)
+  }, [setSurface])
+
   // Fejl-rapporten bor her og ikke i Sidebar, af samme grund som
   // privatlivs-dialogen: begge er `<dialog>`-elementer der skal ligge i
   // top-laget MIDT på skærmen, ikke inde i sidens kolonne-layout.
@@ -410,6 +418,7 @@ function Shell({
               />
             )
           )}
+          {surface === 'nexus' && <Suspense fallback={<p role="status">Åbner Nexus…</p>}><NexusView config={cfg} /></Suspense>}
           {surface === 'memory' && <MemoryView role={role} />}
           {surface === 'gallery' && <ImageGalleryView onOpenChat={() => setSurface('chat')} />}
           {surface === 'artifacts' && <ArtifactsView onOpenCode={() => setSurface('code')} />}

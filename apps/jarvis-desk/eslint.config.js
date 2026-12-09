@@ -138,7 +138,7 @@ export default tseslint.config(
     // `process`, `console`, `document`, `window`, `localStorage` og `URL` —
     // alle i `scripts/syntest.mjs`, som blev tilfoejet i 070310cff. Blokken er
     // valgt frem for et ignore, saa scriptet stadig bliver laest igennem.
-    files: ['scripts/**/*.{mjs,js}'],
+    files: ['scripts/**/*.{mjs,js}', 'proeve-flade-browser.mjs'],
     languageOptions: {
       sourceType: 'module',
       globals: {

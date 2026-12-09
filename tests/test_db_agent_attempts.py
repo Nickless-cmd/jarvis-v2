@@ -411,3 +411,42 @@ def test_retry_success_clears_old_lease_error_in_artifacts_and_outbox(at):
     assert payload['status'] == 'completed' and not payload['error_code']
     assert cn.execute('SELECT error_code FROM agent_runs WHERE run_id=?',
                       (acc['run_id'],)).fetchone()[0] == 'LEASE_EXPIRED'
+
+
+# ── klassifikation: en miljoefejl er ikke en modelfejl ──────────────────────
+
+
+def test_aarsag_klassifikation_kun_modelfejl_naar_modellen_svigtede():
+    """Maalt i drift 9/12-2026: 5 koersler bar aarsagen «agenten blev annulleret» og 3
+    «circuit breaker er aaben», men ALLE stod som MODEL_FAILOVER/model. Fejlposten
+    paastod at modellen havde svigtet, naar arbejdet var standset af noget andet."""
+    import core.runtime.db_agent_attempts as A
+
+    assert A.aarsag_klassifikation(
+        "copilot-premium/m1: kald:CANCELLED: agenten blev annulleret") == ("CANCELLED", "recovery")
+    assert A.aarsag_klassifikation(
+        "freetheai/gpt: kald:circuit breaker er aaben") == ("CIRCUIT_OPEN", "provider")
+    assert A.aarsag_klassifikation(
+        "executor: worktree /tmp/x findes ikke") == ("WORKTREE_UNAVAILABLE", "execution")
+    # Den aegte model-fejl beholder den etiket den skal have.
+    assert A.aarsag_klassifikation(
+        "copilot-premium/claude-sonnet-5: kald:CheapProviderError: The read operation timed out") == (
+        "MODEL_FAILOVER", "model")
+
+
+def test_annulleret_failover_baerer_annulleringen_i_fejlposten(at):
+    """DB-fejlposten og artefakten skal sige det SAMME — og det skal vaere sandheden."""
+    from pathlib import Path
+
+    ag, acc = at.agent()
+    at.A_.begin_failover_attempt(
+        from_run_id=acc['run_id'], decision=CHAIN[1],
+        reason="copilot-premium/m1: kald:CANCELLED: agenten blev annulleret")
+    cn = at.c_._conn()
+    row = cn.execute("SELECT error_code, error_phase FROM agent_runs WHERE run_id=?",
+                     (acc['run_id'],)).fetchone()
+    assert tuple(row) == ("CANCELLED", "recovery")
+    files = {r['name']: Path(r['path']) for r in cn.execute(
+        'SELECT name,path FROM agent_artifacts WHERE run_id=?', (acc['run_id'],))}
+    result = json.loads(files['result.json'].read_text())
+    assert (result['error_code'], result['error_phase']) == ("CANCELLED", "recovery")

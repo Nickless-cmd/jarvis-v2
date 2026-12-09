@@ -126,14 +126,15 @@ _Failover som nyt synligt runforsoeg (agent-contract-v1 G, spec 7.1 og 6)._
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| function | `cumulative_usage` | `(assignment_id)` | Samlet forbrug for et assignment paa tvaers af ALLE dets forsoeg — H4, 7/12-2026. | [src](../../../core/runtime/db_agent_attempts.py#L32) |
-| function | `retry_admission` | `(assignment_id)` | Skal endnu et forsoeg i samme assignment vaere tilladt? — H4, 7/12-2026. | [src](../../../core/runtime/db_agent_attempts.py#L54) |
-| function | `assignment_budget` | `(assignment_id)` | Er loftet naaet NU, mens det koerende forsoeg stadig arbejder? — H4, 7/12-2026. | [src](../../../core/runtime/db_agent_attempts.py#L85) |
-| function | `_fence` | `(conn, assignment_id)` | Den koerende traads lease skal stadig vaere den gaeldende - tjekket INDE i transaktionen. | [src](../../../core/runtime/db_agent_attempts.py#L100) |
-| function | `begin_failover_attempt` | `(*, from_run_id, decision, reason)` | Luk det svigtede forsoeg med en fejlpost og aabn det naeste (nyt ``run_id``, ``attempt_no`` + 1). | [src](../../../core/runtime/db_agent_attempts.py#L117) |
-| function | `_write_failed_attempt_artifact` | `(*, agent_id, run_id, assignment_id, owner, reason, successor, attempt_no)` | ``result.json`` for det svigtede forsoeg, saa manifestet viser det. Bedste indsats: en manglende | [src](../../../core/runtime/db_agent_attempts.py#L189) |
-| function | `live_run_id` | `(run_id)` | Foelg failover-kaeden fra ``run_id`` til det forsoeg der koerer nu. Et run der ikke er afloest af et | [src](../../../core/runtime/db_agent_attempts.py#L208) |
-| function | `attempts_for_assignment` | `(assignment_id)` | — | [src](../../../core/runtime/db_agent_attempts.py#L228) |
+| function | `aarsag_klassifikation` | `(reason)` | (error_code, error_phase) for det SVIGTEDE forsoeg — modelfejl kun naar den er det. | [src](../../../core/runtime/db_agent_attempts.py#L52) |
+| function | `cumulative_usage` | `(assignment_id)` | Samlet forbrug for et assignment paa tvaers af ALLE dets forsoeg — H4, 7/12-2026. | [src](../../../core/runtime/db_agent_attempts.py#L67) |
+| function | `retry_admission` | `(assignment_id)` | Skal endnu et forsoeg i samme assignment vaere tilladt? — H4, 7/12-2026. | [src](../../../core/runtime/db_agent_attempts.py#L89) |
+| function | `assignment_budget` | `(assignment_id)` | Er loftet naaet NU, mens det koerende forsoeg stadig arbejder? — H4, 7/12-2026. | [src](../../../core/runtime/db_agent_attempts.py#L120) |
+| function | `_fence` | `(conn, assignment_id)` | Den koerende traads lease skal stadig vaere den gaeldende - tjekket INDE i transaktionen. | [src](../../../core/runtime/db_agent_attempts.py#L135) |
+| function | `begin_failover_attempt` | `(*, from_run_id, decision, reason)` | Luk det svigtede forsoeg med en fejlpost og aabn det naeste (nyt ``run_id``, ``attempt_no`` + 1). | [src](../../../core/runtime/db_agent_attempts.py#L152) |
+| function | `_write_failed_attempt_artifact` | `(*, agent_id, run_id, assignment_id, owner, reason, successor, attempt_no, kode=…, fase=…)` | ``result.json`` for det svigtede forsoeg, saa manifestet viser det. Bedste indsats: en manglende | [src](../../../core/runtime/db_agent_attempts.py#L228) |
+| function | `live_run_id` | `(run_id)` | Foelg failover-kaeden fra ``run_id`` til det forsoeg der koerer nu. Et run der ikke er afloest af et | [src](../../../core/runtime/db_agent_attempts.py#L252) |
+| function | `attempts_for_assignment` | `(assignment_id)` | — | [src](../../../core/runtime/db_agent_attempts.py#L272) |
 
 ## `core/runtime/db_agent_bridge.py`
 _Varige bro-invocations for agenter paa et klient-target (agent-contract-v1 E, spec 8 + 8.1)._

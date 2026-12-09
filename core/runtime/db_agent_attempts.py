@@ -28,6 +28,41 @@ FAILOVER_CODE = "MODEL_FAILOVER"
 BUDGET_CODE = "BUDGET_EXHAUSTED"
 _RUN_OPEN = ("queued", "starting", "running", "active")
 
+#: Aarsager der naar failover-stien UDEN at modellen var problemet.
+#:
+#: Maalt i drift 9/12-2026: 5 koersler bar aarsagen «CANCELLED: agenten blev
+#: annulleret» og 3 «circuit breaker er aaben», men ALLE stod som
+#: ``MODEL_FAILOVER``/``model``. Fejlposten paastod dermed at modellen havde
+#: svigtet, naar arbejdet var standset af en annullering eller af en aaben
+#: breaker. Det er ikke kosmetik: den naeste der leder efter aarsagen leder det
+#: forkerte sted, og en miljoefejl der bliver kaldt en modelfejl bliver aldrig
+#: rettet — praecis den tavsgørelse ``partial_delivery_error`` blev skrevet imod.
+#:
+#: Et failover betyder «vi proevede en anden model». Det betyder ikke i sig selv
+#: at modellen var skylden: en manglende worktree og en afbrudt koersel naar her
+#: som et modelkald der ikke kunne gennemfoeres.
+_IKKE_MODEL_AARSAG = (
+    ("agenten blev annulleret", "CANCELLED", "recovery"),
+    ("cancelled", "CANCELLED", "recovery"),
+    ("circuit breaker", "CIRCUIT_OPEN", "provider"),
+    ("worktree", "WORKTREE_UNAVAILABLE", "execution"),
+)
+
+
+def aarsag_klassifikation(reason: str) -> tuple[str, str]:
+    """(error_code, error_phase) for det SVIGTEDE forsoeg — modelfejl kun naar den er det.
+
+    Samme raekkefoelge som husets andre klassifikatorer
+    (``partial_delivery_error``): den observerede aarsag foer den generiske
+    etikette. En ukendt aarsag bliver fortsat ``MODEL_FAILOVER``/``model`` — det
+    er den aerlige etikette for et modelkald vi ikke kunne gennemfoere.
+    """
+    tekst = str(reason or "").lower()
+    for praefiks, kode, fase in _IKKE_MODEL_AARSAG:
+        if praefiks in tekst:
+            return kode, fase
+    return FAILOVER_CODE, "model"
+
 
 def cumulative_usage(assignment_id: str) -> dict[str, Any]:
     """Samlet forbrug for et assignment paa tvaers af ALLE dets forsoeg — H4, 7/12-2026.
@@ -149,9 +184,13 @@ def begin_failover_attempt(*, from_run_id: str, decision: dict[str, Any], reason
         now = _now_iso()
         new_id = f"run-{uuid.uuid4().hex[:16]}"
         attempt_no = int(last["attempt_no"]) + 1
-        conn.execute("UPDATE agent_runs SET status='failed', failure_reason=?, error_phase='model', "
+        # Den OBSERVEREDE aarsag, ikke et fast stempel — se `aarsag_klassifikation`.
+        # En annulleret koersel er ikke en modelfejl, og en manglende worktree er en
+        # miljoefejl; begge naaede her som et modelkald der ikke kunne gennemfoeres.
+        fejl_kode, fejl_fase = aarsag_klassifikation(reason)
+        conn.execute("UPDATE agent_runs SET status='failed', failure_reason=?, error_phase=?, "
                      "error_code=?, provider_status='failed', finished_at=?, updated_at=? WHERE run_id=?",
-                     (reason[:300], FAILOVER_CODE, now, now, from_run_id))
+                     (reason[:300], fejl_fase, fejl_kode, now, now, from_run_id))
         conn.execute(
             "INSERT INTO agent_runs (run_id, agent_id, status, execution_mode, provider, model, "
             "input_summary, input_payload_json, started_at, created_at, updated_at, assignment_id, "
@@ -181,15 +220,20 @@ def begin_failover_attempt(*, from_run_id: str, decision: dict[str, Any], reason
         raise
     _write_failed_attempt_artifact(agent_id=old["agent_id"], run_id=from_run_id, assignment_id=aid,
                                    owner=a["owner_user_id"], reason=reason, successor=new_id,
-                                   attempt_no=int(last["attempt_no"]))
+                                   attempt_no=int(last["attempt_no"]), kode=fejl_kode, fase=fejl_fase)
     return {"run_id": new_id, "attempt_no": attempt_no, "failed_run_id": from_run_id,
             "assignment_id": aid, "route_attempt": int(n)}
 
 
 def _write_failed_attempt_artifact(*, agent_id: str, run_id: str, assignment_id: str, owner: str,
-                                   reason: str, successor: str, attempt_no: int) -> None:
+                                   reason: str, successor: str, attempt_no: int,
+                                   kode: str = FAILOVER_CODE, fase: str = "model") -> None:
     """``result.json`` for det svigtede forsoeg, saa manifestet viser det. Bedste indsats: en manglende
-    artefakt aendrer aldrig failoveret - DB-fejlposten ovenfor er sandheden."""
+    artefakt aendrer aldrig failoveret - DB-fejlposten ovenfor er sandheden.
+
+    ``kode``/``fase`` kommer fra :func:`aarsag_klassifikation`, saa artefakten siger det SAMME som
+    DB-fejlposten. Ellers ville de to kilder pege paa hver sin aarsag.
+    """
     import json
 
     try:
@@ -198,7 +242,7 @@ def _write_failed_attempt_artifact(*, agent_id: str, run_id: str, assignment_id:
             agent_id=agent_id, run_id=run_id, name="result.json", assignment_id=assignment_id,
             owner_user_id=owner,
             data=json.dumps({"status": "failed_attempt", "attempt_no": attempt_no, "run_id": run_id,
-                             "error_phase": "model", "error_code": FAILOVER_CODE, "reason": reason[:300],
+                             "error_phase": fase, "error_code": kode, "reason": reason[:300],
                              "successor_run_id": successor, "terminal": False},
                             ensure_ascii=False, indent=2))
     except Exception:

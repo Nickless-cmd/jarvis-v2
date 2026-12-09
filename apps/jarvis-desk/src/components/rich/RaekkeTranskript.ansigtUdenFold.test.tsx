@@ -255,15 +255,11 @@ describe('den fulde sekvens — runde, syntese, fold, slutbesked, runde, syntese
  it('keeps the head invisible until the answer folds the work', () => {
   const work = { type: 'text' as const, text: 'Jeg undersøger opgaven.', code_answer_protocol: 1 as const }
   const { container, rerender } = vis({ blocks: [work], streaming: true })
-  // 30/11-2026: forventningen var fra FØR 27/11-beslutningen, som denne fils
-  // eget hoved dokumenterer: «Fase 1 — før svaret begynder: … der er kun
-  // hovedet (`.rv-tur`), som er turens eneste ansigt og derfor også bærer
-  // turen fra første frame.» Hovedet SKAL altså stå fra første frame — uden
-  // fold (der er intet at folde endnu), derfor `rv-tur--statisk`.
+  // Explicit pre-answer prose is work, including before the first tool.
+  // Keep the prose visible; the disclosure takes over at answer start.
   const hoved = container.querySelector('.rv-tur:not([hidden])')
-  expect(hoved).not.toBeNull()
-  expect(hoved!.textContent).toContain('Arbejder')
-  expect(hoved!.className).toContain('rv-tur--statisk')
+  expect(hoved).toBeNull()
+  expect(container).toHaveTextContent('Jeg undersøger opgaven.')
   rerender(<SettingsProvider><RaekkeTranskript streaming blocks={[work, kald('bash', 'checked'),
     { type: 'text', text: 'Resultatet er klart.', code_answer_protocol: 1, code_answer_start: true },
   ]} /></SettingsProvider>)

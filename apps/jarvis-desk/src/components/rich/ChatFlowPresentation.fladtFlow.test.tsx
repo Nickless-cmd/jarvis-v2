@@ -1,30 +1,10 @@
-/**
- * DEN STABILE DOKUMENTSTRUKTUR — besvarelsen er ét dokument, hale-runderne
- * er deres egne containere under den.
- *
- * Bjørn 27/11-2026: «Stop med at kompensere for strukturskiftet gennem
- * animationer. Turhovedet, besvarelsen og runderne uden for hovedet skal have
- * hver deres uafhængige visuelle livscyklus i én stabil dokumentstruktur.»
- *
- * ## Hvad der blev afløst
- *
- * Filen hed før `ChatFlowPresentation.fladtFlow.test.tsx` og beviste den
- * FLADE gren: at `[data-segmenter="flat"]` overtog når et runde-segment lå
- * efter besvarelsen, og at rækkefølgen «besvarelse → runde → besvarelse» blev
- * tegnet som tre containere.
- *
- * Den gren var selve fejlen. Den skiftede besvarelsens INDRE struktur (fra
- * `BlocksRenderer`s rod til `.chat-flow-segmenter`), og dermed remountede hele
- * besvarelsen i det øjeblik runden ankom. Animationerne dækkede over det.
- *
- * Nu er der ingen gren: `.chat-flow-answer` er ALTID `BlocksRenderer`, og
- * hale-runderne er ALTID deres egne containere i `[data-runder-efter]`.
- * `plassering` — ikke en boolean — bærer hvor længe hver container lever.
- */
-import { describe, expect, it } from 'vitest'
+/** Ordered source segments retain their nodes; no bottom collection of late work. */
+import { describe, expect, it, vi } from 'vitest'
 import { render } from '@testing-library/react'
 import { ChatFlowPresentation } from './ChatFlowPresentation'
 import type { ContentBlock } from '../../lib/sseProtocol'
+
+vi.mock('../../lib/useChatPacedBlocks', () => ({ useChatPacedBlocks: (blocks: ContentBlock[]) => blocks }))
 
 const tekst = (text: string, phase?: 'commentary' | 'final_answer'): ContentBlock =>
   ({ type: 'text', text, ...(phase ? { phase } : {}) }) as ContentBlock
@@ -70,11 +50,11 @@ describe('stabil dokumentstruktur', () => {
     expect(svar).not.toBeNull()
 
     // Runden har sin egen container UNDER den — ikke inde i den.
-    const hale = container.querySelector('[data-runder-efter]')
+    const hale = container.querySelector('[data-segment="runde"][data-plassering="efter"]')
     expect(hale).not.toBeNull()
-    expect(svar!.contains(hale)).toBe(false)
+    expect(svar!.contains(hale)).toBe(true)
 
-    const runde = hale!.querySelector('[data-segment="runde"]')
+    const runde = hale
     expect(runde).not.toBeNull()
     expect(runde!.getAttribute('data-plassering')).toBe('efter')
   })
@@ -150,7 +130,7 @@ describe('stabil dokumentstruktur', () => {
         finalAnswerStarted
       />,
     )
-    expect(container.querySelector('[data-runder-efter]')).toBeNull()
+    expect(container.querySelector('[data-segment="runde"][data-plassering="efter"]')).toBeNull()
     expect(container.querySelector('.chat-flow-answer')).not.toBeNull()
   })
 
@@ -175,7 +155,7 @@ describe('stabil dokumentstruktur', () => {
       />,
     )
 
-    expect(container.querySelector('[data-runder-efter]')).toBeNull()
+    expect(container.querySelector('[data-segment="runde"][data-plassering="efter"]')).toBeNull()
     expect(container.querySelector('.chat-flow-answer')).not.toBeNull()
   })
 
@@ -191,7 +171,7 @@ describe('stabil dokumentstruktur', () => {
         finalAnswerStarted
       />,
     )
-    expect(container.querySelector('[data-runder-efter]')).not.toBeNull()
+    expect(container.querySelector('[data-segment="runde"][data-plassering="efter"]')).not.toBeNull()
   })
 
   it('containerens id kommer fra kilden — en reconnect der udfylder et hul rører den ikke', () => {
@@ -292,7 +272,7 @@ describe('levetiden — en hale-runde bliver stående til turen slutter', () => 
     expect(gruppe).not.toBeNull()
     expect(gruppe!.getAttribute('data-aaben')).toBe('false')
     // Og runden ER synlig — den ligger bare i sin egen container.
-    expect(efter.container.querySelector('[data-runder-efter]')).not.toBeNull()
+    expect(efter.container.querySelector('[data-segment="runde"][data-plassering="efter"]')).not.toBeNull()
   })
 
   it('MODPRØVE: under selve arbejdet ER hovedet åbent', () => {

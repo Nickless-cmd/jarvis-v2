@@ -80,7 +80,7 @@ describe('ChatFlowPresentation — widgetten ankommer efter pacen', () => {
     expect(widgetSynlig(view.container)).toBe(false)
   })
 
-  it('reserverer pladsen mens widgetten venter — layoutet maa ikke hoppe', () => {
+  it('viser ingen tom placeholder mens widgetten venter', () => {
     const view = render(
       <ChatFlowPresentation blocks={[widget, svar]} mode="living" density="compact"
         streaming={false} status="done" finalAnswerStarted runId="run-widget-plads"
@@ -88,7 +88,7 @@ describe('ChatFlowPresentation — widgetten ankommer efter pacen', () => {
     )
     frame()
     const plads = view.container.querySelector('[data-leverance-plads]')
-    expect(plads).not.toBeNull()
+    expect(plads).toBeNull()
   })
 
   it('slipper widgetten naar pacen er faerdig', () => {

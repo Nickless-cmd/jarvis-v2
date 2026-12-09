@@ -1,33 +1,16 @@
-/**
- * BROWSER-HARNESS — hovedfoldets ÆGTE åbn→luk-overgang.
- *
- * ## Hvorfor denne findes
- *
- * `turhoved.tsx` sender `streaming: false` i sin LIVE-tilstand. Med
- * `aaben = aabenManuelt ?? ((streaming || (explicitProtocol && !svarFaerdigPacet)) && …)`
- * er foldet derfor LUKKET fra første frame i den harness, og enhver måling af
- * en fold-animation dér har målt en container der aldrig var åben.
- *
- * Denne harness kan ÅBNE foldet, fordi den starter i den tilstand appen selv
- * starter i: `streaming: true`, `finalAnswerStarted: false`. Den går derefter
- * gennem præcis de tre faser produktionen gennemløber, så overgangen måles på
- * det tidspunkt den faktisk sker — ikke på et tidspunkt vi selv har opdigtet:
- *
- *   1. `arbejde` — turen kører, svaret er ikke begyndt. Foldet er ÅBENT.
- *   2. `svar`    — svaret begynder, transporten kører stadig. Foldet LUKKER.
- *   3. `slut`    — transporten er slut. Containeren skal fortsat findes.
- *
- * Fase 2 er den interessante: det er dér `aaben` skifter, mens containeren
- * stadig er i DOM'en. Falder `turenKoerer` i SAMME frame, afmonteres
- * containeren, og der er intet at animere — det er den hypotese der måles.
- *
- * `?mode=code` bruger den eksplicitte protokol (`code_answer_protocol`), så
- * begge præsentationsstier måles.
- */
+/** Isolated fold measurement using the real mode-specific MessageRow renderer. */
 import { StrictMode, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import '../styles/tokens.css'
-import { ChatFlowPresentation } from '../components/rich/ChatFlowPresentation'
+import { MessageRow } from '../components/rich/MessageRow'
+import { SettingsProvider } from '../contexts/SettingsContext'
+import { RAEKKE_KEY } from '../lib/visningsPref'
+import { PACE_MODE_KEY } from '../lib/streamPacing'
+import '../styles/app.css'
+import '../styles/raekkevisning.css'
+import '../styles/liveness.css'
+localStorage.setItem(RAEKKE_KEY, '1')
+localStorage.setItem(PACE_MODE_KEY, 'chat')
 import type { ContentBlock } from '../lib/sseProtocol'
 import type { StreamStatus } from '../lib/streamReducer'
 import type { ApiConfig } from '../lib/api'
@@ -38,16 +21,16 @@ const config: ApiConfig = {
 }
 
 const MODE = new URLSearchParams(location.search).get('mode') === 'code' ? 'code' : 'chat'
-const PROTOKOL = MODE === 'code' ? { code_answer_protocol: 1 as const } : {}
+const PROTOKOL = { code_answer_protocol: 1 as const }
 
 const SLUT: ContentBlock = {
   type: 'text',
-  text: 'Slutbeskeden, som skal begynde sin ordanimation EFTER foldet er gennemført.',
+  text: 'Slutbeskeden begynder efter foldstart og fortsætter mens folden glider.',
   phase: 'final_answer',
   ...PROTOKOL,
 }
 const SLUT_START: ContentBlock =
-  MODE === 'code' ? { ...SLUT, code_answer_start: true } : SLUT
+  { ...SLUT, code_answer_start: true }
 
 function rundeBlokke(runde = 0): ContentBlock[] {
   return Array.from({ length: 3 }, (_, i) => ({
@@ -78,10 +61,9 @@ function Harness() {
   w.__mode = MODE
 
   return (
-    <div className="transcript" style={{ padding: '24px', maxWidth: '760px' }}>
-      <ChatFlowPresentation
+    <SettingsProvider initialConfig={config}><div className="transcript" style={{ padding: '24px', maxWidth: '760px' }}>
+      <MessageRow role="assistant" presentation={MODE}
         blocks={blocks}
-        mode="living"
         density="full"
         // Fase 2 er kernen: transporten kører STADIG mens svaret begynder.
         streaming={!slut}
@@ -94,7 +76,7 @@ function Harness() {
         beskedId="fold-besked"
         config={config}
       />
-    </div>
+    </div></SettingsProvider>
   )
 }
 

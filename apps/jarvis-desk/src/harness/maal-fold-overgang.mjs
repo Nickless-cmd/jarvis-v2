@@ -29,7 +29,7 @@
  *   F3  Containeren bliver i DOM'en gennem HELE transitionen
  *   F4  Der blev faktisk animeret: højden falder over ≥3 frames, ikke i ét hop
  *   F5  Samme DOM-node før og efter (ingen remount)
- *   F6  Slutbeskedens tekst bliver ikke synlig før foldet er nede
+ *   F6  Foldstart før tekst; tekst før animationsslut (normal motion)
  *
  * Kør: node src/harness/maal-fold-overgang.mjs [chat|code]
  */
@@ -49,7 +49,7 @@ const sidefejl = []
 page.on('pageerror', (e) => sidefejl.push(String(e)))
 
 await page.goto(URL, { waitUntil: 'networkidle' })
-await page.waitForSelector('.chat-flow-gruppe-ydre', { timeout: 15000 })
+await page.waitForSelector('.chat-flow-gruppe-ydre, .rv-gruppe-ydre', { timeout: 15000 })
 
 // ── instrumentation i siden ────────────────────────────────────────────────
 await page.evaluate(() => {
@@ -57,7 +57,7 @@ await page.evaluate(() => {
   w.__prove = []
   w.__trans = []
   w.__stop = false
-  const gruppe = () => document.querySelector('.chat-flow-gruppe-ydre')
+  const gruppe = () => document.querySelector('.chat-flow-gruppe-ydre, .rv-gruppe-ydre')
   const foerste = gruppe()
   if (foerste) foerste.__maalId = 'g-start'
   w.__id0 = foerste ? foerste.__maalId : null
@@ -65,7 +65,7 @@ await page.evaluate(() => {
   const tick = () => {
     const el = gruppe()
     const cs = el ? getComputedStyle(el) : null
-    const svarEl = document.querySelector('.chat-flow-answer')
+    const svarEl = document.querySelector('.chat-flow-answer, .rv-svar')
     w.__prove.push({
       t: Math.round(performance.now()),
       findes: !!el,
@@ -85,7 +85,7 @@ await page.evaluate(() => {
   document.addEventListener(
     'transitionstart',
     (e) => {
-      if (e.target?.classList?.contains('chat-flow-gruppe-ydre')) {
+      if (e.target?.matches?.('.chat-flow-gruppe-ydre, .rv-gruppe-ydre')) {
         w.__trans.push({ k: 'start', p: e.propertyName, t: Math.round(performance.now()) })
       }
     },
@@ -94,7 +94,7 @@ await page.evaluate(() => {
   document.addEventListener(
     'transitionend',
     (e) => {
-      if (e.target?.classList?.contains('chat-flow-gruppe-ydre')) {
+      if (e.target?.matches?.('.chat-flow-gruppe-ydre, .rv-gruppe-ydre')) {
         w.__trans.push({ k: 'end', p: e.propertyName, t: Math.round(performance.now()) })
       }
     },
@@ -106,7 +106,7 @@ await page.evaluate(() => {
 await page.waitForTimeout(400)
 
 const foer = await page.evaluate(() => {
-  const el = document.querySelector('.chat-flow-gruppe-ydre')
+  const el = document.querySelector('.chat-flow-gruppe-ydre, .rv-gruppe-ydre')
   return {
     findes: !!el,
     aaben: el ? el.getAttribute('data-aaben') : null,
@@ -135,7 +135,7 @@ await page.evaluate(() => window.__fase('svar'))
 await page.waitForTimeout(1200)
 
 const midt = await page.evaluate(() => {
-  const el = document.querySelector('.chat-flow-gruppe-ydre')
+  const el = document.querySelector('.chat-flow-gruppe-ydre, .rv-gruppe-ydre')
   return {
     findes: !!el,
     aaben: el ? el.getAttribute('data-aaben') : null,
@@ -148,7 +148,7 @@ await page.evaluate(() => window.__fase('slut'))
 await page.waitForTimeout(900)
 
 const efter = await page.evaluate(() => {
-  const el = document.querySelector('.chat-flow-gruppe-ydre')
+  const el = document.querySelector('.chat-flow-gruppe-ydre, .rv-gruppe-ydre')
   return {
     findes: !!el,
     aaben: el ? el.getAttribute('data-aaben') : null,
@@ -204,13 +204,15 @@ k(
   `set=${[...ider].join(',')} forventet=${id0}`,
 )
 
-// ── F6: slutbeskeden bliver ikke synlig før foldet er nede ────────────────
+// F6: fold start precedes text; text must not wait for the fold to finish.
 const foersteSvar = efterLuk.find((p) => p.svar > 0 && p.svarSynlig)
+const foldStart = efterLuk.find((p) => p.aaben === 'false')
 const foldNede = efterLuk.find((p) => p.h !== null && p.h <= 1)
 k(
-  'F6 slutbeskeden bliver ikke synlig før foldet er nede',
-  !foersteSvar || !foldNede || foersteSvar.t >= foldNede.t,
-  foersteSvar && foldNede ? `svar t=${foersteSvar.t} fold-nede t=${foldNede.t}` : 'intet svar målt endnu',
+  'F6 foldstart før tekst, uden at vente på animationsslut',
+  !!foersteSvar && !!foldStart && !!foldNede
+    && foldStart.t < foersteSvar.t && foersteSvar.t < foldNede.t,
+  JSON.stringify({ foldStart: foldStart?.t, firstText: foersteSvar?.t, foldEnd: foldNede?.t }),
 )
 
 // ── dom ───────────────────────────────────────────────────────────────────

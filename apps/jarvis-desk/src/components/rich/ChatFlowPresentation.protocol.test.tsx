@@ -11,17 +11,26 @@ const text = (value: string, start = false): ContentBlock => ({ type: 'text', te
 const blocks = [tool('before'), text('Arbejdsnotat.'), text('Det oprindelige svar.', true), tool('lateA'), text('Syntese A.'), tool('lateB'), text('Syntese B.')]
 const props = { mode: 'living' as const, density: 'compact' as const, streaming: true, status: 'working' as const, finalAnswerStarted: true, blocks }
 
-it('folds when the terminal block is visible, not when it arrives in the source', () => {
-  shown = [blocks[0]!, blocks[1]!, { ...blocks[2], text: '' } as ContentBlock]
+it.each(['done', 'interrupted', 'error'] as const)('retains the opening when a turn stops before tools or an answer: %s', status => {
+  const opening = [text('Opening already seen.')]
+  const { container, rerender } = render(<ChatFlowPresentation {...props} blocks={opening} finalAnswerStarted={false} />)
+  rerender(<ChatFlowPresentation {...props} blocks={opening} finalAnswerStarted={false} streaming={false} status={status} />)
+  const head = container.querySelector('.rv-tur')!
+  expect(head).toBeVisible()
+  fireEvent.click(head)
+  expect(container.querySelector('.chat-flow-work-details')).toHaveTextContent('Opening already seen.')
+  expect(container.querySelector('.chat-flow-gruppe-ydre')).toHaveAttribute('data-aaben', 'true')
+})
+
+it('starts folding at the answer frontier before its first visible glyph', () => {
+  shown = [blocks[0]!, { ...blocks[1], text: 'A' } as ContentBlock, { ...blocks[2], text: '' } as ContentBlock]
   const { container, rerender } = render(<ChatFlowPresentation {...props} />)
   const fold = container.querySelector('.chat-flow-gruppe-ydre')!
-  // Den terminale blok er ANKOMMET i kilden, men paceren har endnu ikke malet
-  // ét eneste tegn. Folden bliver derfor ÅBEN (Bjørn 9/12-2026): den må ikke
-  // lukke før den aktive linje er afleveret. Her stod det modsatte — gaten
-  // læste `codeAnswerStarted(blocks)` og lukkede i samme frame som serveren
-  // leverede svaret; målt i harnessen 83 ms FØR linjen var afleveret.
   expect(fold).toHaveAttribute('data-aaben', 'true')
-  // Paceren maler det første tegn: besvarelsen er nu synlig, og folden lukker.
+  shown = [blocks[0]!, blocks[1]!, { ...blocks[2], text: '' } as ContentBlock]
+  rerender(<ChatFlowPresentation {...props} />)
+  expect(fold).toHaveAttribute('data-aaben', 'false')
+  expect(container.querySelector('.chat-flow-answer')).not.toHaveTextContent('Det oprindelige svar.')
   shown = [blocks[0]!, blocks[1]!, { ...blocks[2], text: 'D' } as ContentBlock]
   rerender(<ChatFlowPresentation {...props} />)
   expect(fold).toHaveAttribute('data-aaben', 'false')
@@ -72,4 +81,21 @@ it('retains revealed round details while the head closes', () => {
   fireEvent.click(container.querySelector('.rv-tur')!)
   expect(container.querySelector('.chat-flow-work-details')).toBe(details)
   expect(container.querySelector('.chat-flow-gruppe-ydre')).toHaveAttribute('inert')
+})
+
+it('keeps the late round active after mechanical completion until its successor has a visible glyph', () => {
+  const late = { ...tool('late'), roundComplete: true } as ContentBlock
+  const source = [tool('before'), text('Answer.', true), late, text('New finding.')]
+  shown = [source[0]!, source[1]!, source[2]!, { ...source[3], text: '' } as ContentBlock]
+  const { container, rerender } = render(<ChatFlowPresentation {...props} blocks={source} />)
+  const round = container.querySelector('.chat-flow-runde [data-code-round]')!
+  expect(round).toHaveAttribute('data-mechanical-complete', 'true')
+  expect(round).toHaveAttribute('data-round-state', 'active')
+  shown = [source[0]!, source[1]!, source[2]!, { ...source[3], text: 'N' } as ContentBlock]
+  rerender(<ChatFlowPresentation {...props} blocks={source} />)
+  expect(container.querySelector('.chat-flow-runde [data-code-round]')).toBe(round)
+  expect(round).not.toHaveAttribute('data-round-state', 'active')
+  // A caught-up buffer and a pause do not resurrect that round.
+  rerender(<ChatFlowPresentation {...props} blocks={shown} />)
+  expect(round).not.toHaveAttribute('data-round-state', 'active')
 })

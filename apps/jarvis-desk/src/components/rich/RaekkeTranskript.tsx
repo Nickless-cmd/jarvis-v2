@@ -26,7 +26,7 @@ import { Sparkles, Sparkle, ChevronDown, type LucideIcon } from 'lucide-react'
 import { FoldPil, TitelCrossfade, TurHoved } from './TurHoved'
 import type { ContentBlock } from '../../lib/sseProtocol'
 import type { ApiConfig } from '../../lib/api'
-import { codeAnswerStarted } from '../../lib/codeTurnPresentation'
+import { codeAnswerStarted, answerPresentationReady } from '../../lib/codeTurnPresentation'
 import { opdel, opdelArbejdsrunder, turFortalt, type ArbejdsElement } from '../../lib/raekkeModel'
 import { laesTitelVariant } from '../../lib/titelVariant'
 import { efterfoelgerSynlig, rundeTilstande, samlRunder, type RundeTilstand } from '../../lib/rundeModel'
@@ -649,7 +649,7 @@ function sammeRuntime(a?: RundeTilstand, b?: RundeTilstand): boolean {
 }
 
 /** Shared round-line view inside a turn's work fold. */
-export function Arbejdsforloeb({ blocks, streaming, hale = streaming, config, beskedId, rundeEtiketter = {}, tankeResumeer = {}, aktivLinje = true, codeLook = false, workingStep }: {
+export function Arbejdsforloeb({ blocks, streaming, hale = streaming, config, beskedId, rundeEtiketter = {}, tankeResumeer = {}, aktivLinje = true, codeLook = false, codeLifecycle = false, workingStep }: {
   blocks: ContentBlock[]; streaming: boolean; hale?: boolean; config?: ApiConfig; beskedId?: string
   rundeEtiketter?: Record<string, string>
   tankeResumeer?: Record<string, string>
@@ -667,6 +667,8 @@ export function Arbejdsforloeb({ blocks, streaming, hale = streaming, config, be
    *  styling) uden at give dem code mode's livscyklus. Bruges af chat mode
    *  uden for hoveds fold, hvor runderne laa som raa blokke. */
   codeLook?: boolean
+  /** Use the shared first-visible-successor handoff, independently of styling. */
+  codeLifecycle?: boolean
   /** Working steppet hoerer til den linje der ER aktiv — ogsaa naar den ligger
    *  her og ikke i den ydre linje. */
   workingStep?: string | null
@@ -697,7 +699,7 @@ export function Arbejdsforloeb({ blocks, streaming, hale = streaming, config, be
     return <Arbejdsrunde key={noegleForRunde(section.elementer) ?? index}
       elementer={section.elementer} streaming={streaming} hale={hale} sidste={erAktiv}
       workingStep={erAktiv ? workingStep : undefined}
-      codeLook={codeLook}
+      codeLook={codeLook} codeLifecycle={codeLifecycle}
       config={config} beskedId={beskedId} etiket={etiketFor(section.elementer, labels)} />
   })}</>
 }
@@ -929,7 +931,8 @@ const svarRullerAktiv = svarRuller ?? (streaming && (!terminalVisible || arbejde
       ? terminalContentVisible(blocks, finalAnswerStarted)
       : svar.some((b) => b.type === 'text' ? b.text.trim().length > 0
         : !streaming && (b.type === 'image' || b.type === 'file' || b.type === 'video'))))
-  const aaben = aabenManuelt ?? (arbejdeKoerer && !svarBegyndt)
+  const svarKlar = runtimeBlokke ? answerPresentationReady(runtimeBlokke, blocks) : svarBegyndt
+  const aaben = aabenManuelt ?? (arbejdeKoerer && !svarKlar)
   // Code Mode keeps content through the actual CSS transition, including
   // cancellation and reduced motion, without sharing the pacer's clock.
   const foldPresence = useCodeCollapsePresence(aaben)

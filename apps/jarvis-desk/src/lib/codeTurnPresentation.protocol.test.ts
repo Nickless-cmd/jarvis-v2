@@ -5,6 +5,12 @@ import { opdel } from './raekkeModel'
 import type { ContentBlock } from './sseProtocol'
 
 describe('explicit code protocol supersedes legacy length classification', () => {
+  it('keeps pre-answer prose in work even when no tool call precedes the declaration', () => {
+    const opening: ContentBlock = { type: 'text', text: 'Checking.', phase: 'final_answer', code_answer_protocol: 1 }
+    expect(opdel([opening], true, true).svar).toEqual([])
+    const answer: ContentBlock = { type: 'text', text: 'Result.', code_answer_protocol: 1, code_answer_start: true }
+    expect(opdel([opening, answer], false, true).svar).toEqual([answer])
+  })
   it('keeps even a long legacy-final synthesis in work until the declared answer', () => {
     const work: ContentBlock[] = [
       { type: 'tool_use', id: 'a', name: 'bash', input: {} },
@@ -37,4 +43,18 @@ describe('explicit code protocol supersedes legacy length classification', () =>
     const fallback = streamReducer(state, { type: 'system_event', kind: 'code_answer_boundary', payload: { run_id: 'other', index: 0 } })
     expect(fallback).toBe(state)
   })
+})
+
+it('recognizes a terminal block even when the separate boundary signal is late', () => {
+  const terminal: ContentBlock = { type: 'text', text: 'Result', code_answer_protocol: 1, delivery: 'terminal' }
+  expect(codeAnswerStarted([terminal])).toBe(true)
+  expect(codeHasLateWork([terminal, { type: 'tool_use', id: 'later', name: 'bash', input: {} }])).toBe(true)
+})
+it('retains the fallback when no authoritative block declaration exists', () => {
+  const state = { ...initialStreamState(), activeRunId: 'run', blocks: [
+    { type: 'text' as const, text: 'Legacy result', code_answer_protocol: 1 as const },
+  ] }
+  const next = streamReducer(state, { type: 'system_event', kind: 'code_answer_boundary', payload: { run_id: 'run', index: 0 } })
+  expect(codeAnswerStarted(next.blocks)).toBe(true)
+  expect(next.blocks[0]).toMatchObject({ text: 'Legacy result', code_answer_start: true })
 })

@@ -102,7 +102,7 @@ describe('deriveChatFlow', () => {
     expect(model.finalBlocks).toEqual([])
   })
 
-  it('lader eksplicitte tekstfaser overtrumfe timing og blokplacering', () => {
+  it('bevarer tekst efter første svar i svarbanen trods senere commentary-fase', () => {
     const answer: ContentBlock = { type: 'text', text: 'Autoritativt svar.', phase: 'final_answer' }
     const progress: ContentBlock = {
       type: 'progress', tool_use_id: 't1', parent_tool_use_id: null,
@@ -114,8 +114,8 @@ describe('deriveChatFlow', () => {
       blocks: [answer, progress, commentary],
     })
 
-    expect(model.finalBlocks).toEqual([answer])
-    expect(model.workBlocks).toEqual([progress, commentary])
+    expect(model.finalBlocks).toEqual([answer, commentary])
+    expect(model.workBlocks).toEqual([progress])
     expect(model.hasObservableWork).toBe(true)
   })
 

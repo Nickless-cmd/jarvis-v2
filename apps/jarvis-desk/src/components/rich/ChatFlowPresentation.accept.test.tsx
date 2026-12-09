@@ -282,12 +282,12 @@ describe('accepttest — én tur gennem hele forløbet', () => {
     const runder = view.container.querySelectorAll('.rv-arbejdsrunde')
     expect(runder.length).toBe(1)
     expect(
-      runder[0]!.closest('[data-runder-efter]'),
+      runder[0]!.closest('[data-segment="runde"][data-plassering="efter"]'),
     ).not.toBeNull()
     // Og hale-containeren ER den der ejer den.
-    expect(view.container.querySelector('[data-runder-efter]')).not.toBeNull()
+    expect(view.container.querySelector('[data-segment="runde"][data-plassering="efter"]')).not.toBeNull()
     expect(
-      view.container.querySelector('[data-runder-efter] [data-segment="runde"]')?.getAttribute('data-levetid'),
+      view.container.querySelector('[data-segment="runde"][data-plassering="efter"]')?.getAttribute('data-levetid'),
     ).toBe('live')
   })
 
@@ -304,6 +304,7 @@ describe('accepttest — én tur gennem hele forløbet', () => {
         finalAnswerStarted
       />,
     )
+    for (let i = 0; i < 60; i++) frame(16)
     const runde1 = view.container.querySelector('[data-segment="runde"]')
     expect(runde1).not.toBeNull()
     const id1 = runde1!.getAttribute('data-segment-id')
@@ -410,11 +411,10 @@ describe('accepttest — én tur gennem hele forløbet', () => {
     const svarTekst = view.container.querySelector('.chat-flow-answer')?.textContent ?? ''
     expect(svarTekst.length).toBeLessThan(lang.length)
 
-    const runde = view.container.querySelector('[data-segment="runde"]')
-    expect(runde).not.toBeNull()
-    // KERNEN: turen er server-done, men pacen kører. Containeren skal stadig
-    // være `live` — ellers fader arbejdet væk mens svaret endnu ruller.
-    expect(runde!.getAttribute('data-levetid')).not.toBe('kollapset')
+    // Work behind unread text has not reached the presentation frontier.
+    expect(view.container.querySelector('[data-segment="runde"]')).toBeNull()
+    for (let i = 0; i < 1000; i++) frame(16)
+    expect(view.container.querySelector('[data-segment="runde"]')).toHaveAttribute('data-levetid', 'kollapset')
   })
 
   // ═══════════════════════════════════════════════════════════════════════

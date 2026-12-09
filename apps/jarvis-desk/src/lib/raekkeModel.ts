@@ -261,34 +261,13 @@ export function opdel(blokke: readonly ContentBlock[], underArbejde = false, sva
   // begyndte. -1 = serveren har ikke sagt det, og klienten gætter ikke.
   // The persisted code boundary survives legacy phase normalisation. Read
   // block metadata even when the historical row has no transient live lock.
-  // ── DEN TERMINALE LEVERANCE EJER GRÆNSEN (28/11-2026) ────────────────────
-  //
-  // Runtime's `delivery === 'terminal'` er det eksplicitte løfte om hvilken
-  // blok der ER slutsvaret — det signal der allerede åbner folden
-  // (`terminalContentVisible`). Grænsen brugte det ikke: den faldt på den
-  // FØRSTE `code_answer_start`, og så blev hver syntese før slutsvaret
-  // klassificeret som svar og stod uden for folden for evigt.
-  //
-  // MÅLT 28/11-2026 på forløbet `r0 → Syntese-A → R1 → Syntese-B → R2 →
-  // Syntese-C` (Bjørn: «foldet i code mode tager kun runder før foldet, det
-  // skal også tage synteserne før foldet»): med grænsen på A gav `opdel`
-  // `FOLD=[r0]`, `SVAR=[A,R1,B,R2,C]`. Med grænsen på den terminale C giver
-  // den `FOLD=[r0,A,R1,B,R2]`, `SVAR=[C]` — synteserne hører til i folden,
-  // og kun slutsvaret står uden for den.
-  //
-  // Grænsen er stadig MONOTON: den terminale blok kan ikke komme før de blokke
-  // den følger, så en senere blok kan ikke skubbe noget ind i folden bagud.
-  // Findes der ingen terminal-slot (ældre relay, chat mode), gælder den gamle
-  // regel uændret.
+  // The first declared answer owns the boundary for the whole turn. A later
+  // terminal delivery must not pull previously visible answers/work backwards.
   const terminalIndeks = blokke.findIndex((b) => b?.type === 'text' && b.delivery === 'terminal')
-  let foersteSvar = terminalIndeks >= 0
-    ? terminalIndeks
-    : blokke.findIndex((b) => b?.type === 'text' && b.code_answer_start)
   const explicitProtocol = blokke.some((b) => b?.type === 'text' && b.code_answer_protocol === 1)
-  if (foersteSvar < 0 && !explicitProtocol) {
-    foersteSvar = blokke.findIndex((b) => b?.type === 'text' && b.phase === 'final_answer')
-  }
-  if (terminalIndeks < 0 && foersteSvar >= 0 && sidsteKald < 0) {
+  let foersteSvar = blokke.findIndex((b) => b?.type === 'text'
+    && (b.code_answer_start || b.delivery === 'terminal' || (!explicitProtocol && b.phase === 'final_answer')))
+  if (!explicitProtocol && terminalIndeks < 0 && foersteSvar >= 0 && sidsteKald < 0) {
     // A plain multi-block reply has no work boundary to hide earlier prose.
     foersteSvar = blokke.findIndex((b) => b?.type === 'text')
   }
@@ -357,7 +336,7 @@ export function opdel(blokke: readonly ContentBlock[], underArbejde = false, sva
     if (i > graense) {
       // En tekst efter et værktøj er først et slutsvar, når serveren sender
       // final_answer_start. Indtil da kan næste runde stadig følge efter.
-      if (b.type === 'text' && (underArbejde || explicitProtocol) && foersteSvar < 0 && sidsteKald >= 0) {
+      if (b.type === 'text' && foersteSvar < 0 && (explicitProtocol || (underArbejde && sidsteKald >= 0))) {
         const tekst = b.text.trim()
         if (tekst) arbejde.push({ slags: 'mellemsvar', tekst, ...(codeLifecycle ? { noegle: ('blokId' in b && b.blokId) || `tekst:${i}` } : {}) })
         continue

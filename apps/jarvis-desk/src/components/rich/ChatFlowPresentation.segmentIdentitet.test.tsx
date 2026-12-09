@@ -25,16 +25,19 @@ const visning = (blocks: ContentBlock[]) => (
 afterEach(() => { vi.useRealTimers() })
 
 describe('foldens livscyklus overlever et skift i kilde-id', () => {
-  it('en afmonteret hale-runde genopstår ikke', () => {
+  it('en lukket hale-runde beholder sin identitet ved indsættelse før svaret', () => {
     vi.useFakeTimers()
     const view = render(visning([svar, hale, kald]))
     const runde = () => view.container.querySelector('.chat-flow-runde[data-gruppe="run:round:1"]')
-    expect(runde()?.getAttribute('data-segment-id')).toBe('text:0')
+    const original = runde()
+    expect(original).toHaveAttribute('data-levetid', 'kollapset')
     act(() => { vi.advanceTimersByTime(1300) })
-    expect(runde()).toBeNull()
+    expect(runde()).toBe(original)
+    expect(runde()).toHaveAttribute('data-levetid', 'kollapset')
 
     // En tidligere runde indsættes: halens kilde-id går fra text:0 til text:1.
     view.rerender(visning([tidligere, svar, hale, kald]))
-    expect(runde()).toBeNull()
+    expect(runde()).toBe(original)
+    expect(runde()).toHaveAttribute('data-levetid', 'kollapset')
   })
 })

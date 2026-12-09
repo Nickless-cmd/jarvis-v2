@@ -2,7 +2,8 @@
  * SEGMENTIDENTITETEN (`nøgle`) = `gruppeId` + første bloks anker.
  *
  * Den afløser et løbenummer pr. gruppe, som forskubbede sig når et helt
- * segment blev indsat tidligere i samme runde.
+ * segment blev indsat tidligere i samme runde. Efter første svar er
+ * efterfølgende syntesetekst også svar; kun egentligt arbejde danner runder.
  */
 import { describe, expect, it } from 'vitest'
 import { deriveChatFlow } from './chatFlowModel'
@@ -25,7 +26,7 @@ const unikke = (n: string[]) => new Set(n).size === n.length
 
 describe('et helt segment indsat tidligere i samme roundKey', () => {
   it('rører ikke de eksisterende segmenters identitet', () => {
-    const eksisterende = [tekst('sen', { blokId: 'b1' }), svarTekst('b2'), kald('k2')]
+    const eksisterende = [kald('k1'), svarTekst('b2'), kald('k2')]
     const foer = noegler(eksisterende)
     const efter = noegler([tekst('tidlig', { blokId: 'b7' }), svarTekst('b8'), ...eksisterende])
     expect(efter).toHaveLength(foer.length + 2)
@@ -34,7 +35,7 @@ describe('et helt segment indsat tidligere i samme roundKey', () => {
   })
 
   it('heller ikke når det indsatte er et kald og de eksisterende er persisterede', () => {
-    const eksisterende = [tekst('persisteret'), svarTekst('b2'), kald('k2')]
+    const eksisterende = [kald('k1'), svarTekst('b2'), kald('k2')]
     const foer = noegler(eksisterende)
     const efter = noegler([kald('k0'), svarTekst('b8'), ...eksisterende])
     expect(efter.slice(2)).toEqual(foer)
@@ -44,13 +45,13 @@ describe('et helt segment indsat tidligere i samme roundKey', () => {
 describe('blandede keyed og unkeyed blokke', () => {
   it('levende blokke bruger blokId, persisterede den dokumenterede fallback', () => {
     expect(noegler([tekst('persisteret'), svarTekst('b2'), tekst('levende', { blokId: 'b3' })]))
-      .toEqual([`${R}|text:0`, 'b2', `${R}|b3`])
+      .toEqual([`${R}|text:0`, 'b2']) // Later synthesis remains answer content.
   })
 
   it('en indsat LEVENDE blok forskubber ikke de persisteredes forekomst', () => {
     const foer = noegler([tekst('persisteret')])
-    const efter = noegler([tekst('levende', { blokId: 'b3' }), svarTekst('b2'), tekst('persisteret')])
-    expect(efter[2]).toBe(foer[0])
+    const efter = noegler([tekst('levende', { blokId: 'b3', roundKey: 'other-round' }), tekst('persisteret')])
+    expect(efter[1]).toBe(foer[0])
   })
 
   it('forekomsten tælles pr. roundKey, så en anden runde foran ikke rykker nøglen', () => {
@@ -63,7 +64,8 @@ describe('blandede keyed og unkeyed blokke', () => {
 
   it('blokke helt uden roundKey bærer ankeret alene', () => {
     const blokke = [tekst('a', { roundKey: undefined }), svarTekst('b2'), tekst('b', { roundKey: undefined, blokId: 'b3' })]
-    expect(noegler(blokke)).toEqual(['text:0', 'b2', 'b3'])
+    expect(noegler(blokke)).toEqual(['text:0', 'b2'])
+    expect(segmenter(blokke)[1]!.blokke).toEqual(blokke.slice(1))
   })
 
   it('en ledende skill-flade lægger ikke sin identitet på segmentet', () => {
@@ -77,8 +79,8 @@ describe('flere segmenter med samme roundKey', () => {
   it('får unikke identiteter', () => {
     const s = segmenter([
       tekst('a', { blokId: 'b0' }), svarTekst('b1'),
-      tekst('b'), svarTekst('b2'),
-      tekst('c'), svarTekst('b3'),
+      kald('k2'), svarTekst('b2'),
+      kald('k3'), svarTekst('b3'),
       kald('k1'),
     ])
     expect(s.filter((x) => x.gruppeId === R)).toHaveLength(4)
@@ -126,7 +128,8 @@ describe('replay gennem den faktiske streamReducer', () => {
       expect(af(events.slice(0, i + 1).reduce(streamReducer, initialStreamState()))).toEqual(nu)
       forrige = nu
     })
-    expect(forrige).toHaveLength(3)
+    expect(forrige).toHaveLength(2)
+    expect(segmenter(liveChatBlokke(levende))[1]!.blokke.filter(b => b.type === 'text').map(b => b.text)).toEqual(['svar', 'mere'])
     expect(unikke(forrige)).toBe(true)
     // Genforbindelse: samme blokke sendt igen oven på den levende tilstand.
     expect(af(events.slice(1).reduce(streamReducer, levende))).toEqual(forrige)

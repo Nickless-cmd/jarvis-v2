@@ -31,9 +31,9 @@ describe('arbejdsrunder paa den fælles flade', () => {
     const blocks: ContentBlock[] = [tool('a', true), svar('a1', 'Answer A'), tool('b')]
     const { container, rerender } = render(view(blocks))
 
-    const efter = container.querySelector('[data-runder-efter]')
+    const efter = container.querySelector('[data-segment="runde"][data-plassering="efter"]')
     expect(efter).not.toBeNull()
-    const runde = efter!.querySelector('[data-segment="runde"]')
+    const runde = efter
     expect(runde).toHaveAttribute('data-plassering', 'efter')
     expect(runde).toHaveAttribute('data-levetid', 'live')
 
@@ -43,19 +43,19 @@ describe('arbejdsrunder paa den fælles flade', () => {
     expect(efter).not.toContainElement(tekst as HTMLElement)
 
     rerender(view(blocks, false))
-    expect(container.querySelector('[data-runder-efter]')).toBe(efter)
+    expect(container.querySelector('[data-segment="runde"][data-plassering="efter"]')).toBe(efter)
     expect(container.querySelector('[data-content-id="a1"]')).toBe(tekst)
   })
 
   it('beholder hale-runden i sin egen container gennem levetids-skiftet', () => {
     const blocks: ContentBlock[] = [tool('a', true), svar('a1', 'Answer A'), tool('b'), svar('b1', 'Answer B')]
     const { container, rerender } = render(view(blocks))
-    const efter = container.querySelector('[data-runder-efter]')!
-    const runde = efter.querySelector('[data-segment="runde"]')!
+    const efter = container.querySelector('[data-segment="runde"][data-plassering="efter"]')!
+    const runde = efter
     expect(runde).toHaveAttribute('data-levetid', 'live')
 
     rerender(view(blocks, false))
-    expect(container.querySelector('[data-runder-efter]')).toBe(efter)
+    expect(container.querySelector('[data-segment="runde"][data-plassering="efter"]')).toBe(efter)
     expect(container.querySelector('[data-segment="runde"]')).toBe(runde)
     // Besvarelsen har sin egen stabile container — den blev ikke revet ned.
     expect(container.querySelector('[data-content-id="a1"]')).toHaveTextContent('Answer A')

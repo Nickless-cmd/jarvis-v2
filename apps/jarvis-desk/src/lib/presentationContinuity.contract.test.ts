@@ -1,0 +1,29 @@
+import { describe, expect, it } from 'vitest'
+import type { ContentBlock } from './sseProtocol'
+import { deriveChatFlow } from './chatFlowModel'
+import { opdel } from './raekkeModel'
+import { answerPresentationReady, codeVisibleBlocks } from './codeTurnPresentation'
+const text = (value: string, answer = false): Extract<ContentBlock, { type: 'text' }> => ({ type: 'text', text: value, phase: answer ? 'final_answer' : 'commentary', blokId: value })
+const tool = (id: string): ContentBlock => ({ type: 'tool_use', id, name: 'read_file', input: {}, status: 'done', roundKey: `run:round:${id}` })
+describe('owner contract: chronology survives later terminal delivery', () => {
+ it.each([false,true])('preserves first answer boundary (explicit=%s)', explicit => {
+  const blocks: ContentBlock[] = [text('Opening'),tool('1'),text('Answer A',true),tool('2'),text('New B')]
+  if(explicit) for(const b of blocks) if(b.type==='text') { b.code_answer_protocol=1; if(b.text==='Answer A') b.code_answer_start=true }
+  const appended: ContentBlock[] = [...blocks,{...text('New C',true),delivery:'terminal'}]
+  const derive=(v:ContentBlock[])=>deriveChatFlow({blocks:v,finalAnswerStarted:true,status:'working'})
+  const before=derive(blocks),after=derive(appended)
+  expect(after.segmenter[0]?.nøgle).toBe(before.segmenter[0]?.nøgle)
+  expect(after.finalBlocks.filter(b=>b.type==='text').map(b=>b.text)).toEqual(['Answer A','New B','New C'])
+  const split=opdel(appended,false,true,true,false)
+  expect(split.arbejde.some(e=>e.slags==='mellemsvar'&&e.tekst.includes('Answer A'))).toBe(false)
+  expect(split.svar.filter(b=>b.type==='text').map(b=>b.text)).toEqual(['Answer A','New B','New C'])
+ })
+ it('starts disclosure at the frontier before glyphs without jumping earlier text',()=>{
+  const source=[text('Opening'),tool('1'),text('Answer',true)]
+  let paced=[{...source[0],text:'O'} as ContentBlock,source[1]!,{...source[2],text:''} as ContentBlock]
+  expect(answerPresentationReady(source,codeVisibleBlocks(source,paced))).toBe(false)
+  paced=[source[0]!,source[1]!,{...source[2],text:''} as ContentBlock]
+  expect(answerPresentationReady(source,codeVisibleBlocks(source,paced))).toBe(true)
+  expect((paced[2] as {text:string}).text).toBe('')
+ })
+})

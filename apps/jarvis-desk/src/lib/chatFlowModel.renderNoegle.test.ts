@@ -77,7 +77,7 @@ describe('render-nøglen: gruppe + første blok', () => {
     const model = svar([
       tekst('før', 'commentary', 'run:round:0'),
       tekst('slutsvar', 'final_answer'),
-      tekst('efter', 'commentary', 'run:round:0'),
+      kald('efter', 'run:round:0'),
     ])
     const runder = model.segmenter.filter((s) => s.slags === 'runde')
     expect(runder).toHaveLength(2)

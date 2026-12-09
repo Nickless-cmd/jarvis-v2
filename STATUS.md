@@ -1,3 +1,7 @@
+## 2026-12-09 — Desk/PWA 0.6.559: chronological fold and answer timing
+
+Frontend-only release candidate. Chat and Code retain one chronological answer/work sequence, start disclosure at the paced answer frontier, preserve manual fold memory and stopped openings, and ignore late fallback boundaries after an authoritative block declaration. Paired renderer tests cover early/late signals and stable answer DOM identity. Based on hovedfold spec §0.5: copy the stable ownership invariant, not unverified joinsFollowingItem semantics. Prompt, provider, warmer and conditional delivery changes are excluded. Installed-client acceptance and release status are tracked separately; no claim of deployed parity from unit tests.
+
 ## 2026-12-09 — Task continuation: tool-less waves are now settled
 
 A continuation wave that answered without any tool call never reached `afgoer_segment_udfald` (the hook lives in the tool-call branch), so the chain ended with no stored stop reason, the task stayed `running`, and the two-quiet-waves limit was unreachable. `stream_terminal_delivery` now calls `task_continuation.consider_text_only_wave` for that path, only for our own waves; an owner's own tool-less answer starts nothing. New `tests/test_task_continuation_three_checkpoints.py` covers the side-410243f5c8 scenario with real stores, run start row, evidence reader, segment exit and dispatcher; the model and run start are faked. Not yet observed in production: no `task_continuation.started` event exists there, and the live side-410243f5c8 run is still pending.

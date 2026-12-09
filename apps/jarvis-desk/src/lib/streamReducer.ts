@@ -821,6 +821,10 @@ export function streamReducer(state: StreamState, event: StreamEvent): StreamSta
         const index = Number(event.payload?.index)
         const runId = String(event.payload?.run_id ?? '')
         if ((runId && runId !== state.activeRunId) || !Number.isInteger(index)) return state
+        // This is a fallback for streams without a block declaration. A late
+        // or replayed fallback must not relocate an already declared answer.
+        if (state.blocks.some(b => b?.type === 'text'
+          && (b.code_answer_start || b.delivery === 'terminal'))) return state
         const current = state.blocks[index]
         if (current?.type !== 'text') return state
         const blocks = state.blocks.slice()

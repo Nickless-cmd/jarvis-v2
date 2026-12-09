@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef } from 'react'
 import type { ApiConfig } from '../../lib/api'
 import { deriveChatFlow } from '../../lib/chatFlowModel'
 import type { ContentBlock } from '../../lib/sseProtocol'
@@ -9,7 +9,7 @@ import { useTurSekunder } from '../../lib/turTid'
 import { usePacingWorkLine } from '../../lib/usePacingWorkLine'
 import '../../styles/chat-flow.css'
 import { Arbejdsforloeb } from './RaekkeTranskript'
-import { codeVisibleBlocks, codeAnswerStarted } from '../../lib/codeTurnPresentation'
+import { codeVisibleBlocks, codeAnswerStarted, answerPresentationReady } from '../../lib/codeTurnPresentation'
 import { BlocksRenderer } from './BlocksRenderer'
 import { JarvisRing } from '../shell/JarvisRing'
 import { SynteseLinje } from './LabelSkift'
@@ -93,30 +93,6 @@ function udenPladsMarkoer(text: string): string {
   return text.replace(PLADS_MARKOER, '')
 }
 
-function samletSvarMarkdown(blocks: ContentBlock[]): ContentBlock[] {
-  const samlet: ContentBlock[] = []
-  for (const raw of blocks) {
-    // Placeringsmarkøren er et kontroltegn, ikke indhold (9/12-2026). Serveren
-    // splitter tekstblokken og monterer fladen dér (`_monter_paa_plads`), så i
-    // den persisterede visning findes den ikke. Under streamen gør den — og
-    // dér må den ikke stå rå i prosaen.
-    const block = raw.type === 'text'
-      ? { ...raw, text: udenPladsMarkoer(raw.text) }
-      : raw
-    const previous = samlet.at(-1)
-    // HVERT LEVERINGSLOEFTE ER SIT DOKUMENT (28/11-2026). En delvis besvarelse
-    // og den terminale levering maa ikke dele blok: smeltes de, staar den
-    // gamle tekst inde i den nye bloks plads og laeses som svaret.
-    if (block.type === 'text' && previous?.type === 'text'
-      && (block.delivery ?? null) === (previous.delivery ?? null)) {
-      samlet[samlet.length - 1] = { ...previous, text: previous.text + block.text }
-    } else {
-      samlet.push(block)
-    }
-  }
-  return samlet
-}
-
 export function ChatFlowPresentation({
   blocks,
   mode,
@@ -178,49 +154,31 @@ export function ChatFlowPresentation({
     runId: turId ?? (turStart != null ? `tur-${turStart}` : runId),
   })
   const explicitProtocol = blocks.some((b) => b?.type === 'text' && b.code_answer_protocol === 1)
-  const pacedBlocks = explicitProtocol ? codeVisibleBlocks(blocks, paced) : paced
+  const pacedBlocks = codeVisibleBlocks(blocks, paced)
   const targetSvar = blocks.flatMap((block) => block && block.type === 'text' ? [block.text] : []).join('')
   const vistSvar = pacedBlocks.flatMap((block) => block && block.type === 'text' ? [block.text] : []).join('')
   const svarFaerdigPacet = targetSvar.length > 0 && targetSvar === vistSvar
-  const shownAnswerStarted = explicitProtocol ? codeAnswerStarted(pacedBlocks) : finalAnswerStarted
-  const model = deriveChatFlow({
-    blocks: pacedBlocks,
-    workingStep,
-    rundeEtiketter,
-    tankeResumeer,
-    finalAnswerStarted: shownAnswerStarted,
-    status,
-    arbejdeEfterSvar,
-  })
-  const targetModel = deriveChatFlow({
-    blocks,
-    workingStep,
-    rundeEtiketter,
-    tankeResumeer,
-    finalAnswerStarted,
-    status,
-    arbejdeEfterSvar,
-  })
-  const confirmedRef = useRef<{ runKey: string; texts: string[] }>({ runKey: '', texts: [] })
-  // Nøglen er TUREN, ikke runnet (26/11-2026). `runId` skifter ved hvert
-  // follow-up-run, så de bekræftede tekster blev nulstillet midt i turen — og
-  // så forsvandt en syntese der allerede stod på skærmen. `turId` er stabil
-  // gennem alle rundens frames; persisterede ture falder tilbage på `runId`.
   const runKey = turId ?? runId ?? '__historical-message__'
-  const priorConfirmed = confirmedRef.current.runKey === runKey ? confirmedRef.current.texts : []
-  let confirmedTexts = priorConfirmed
-  if (finalAnswerStarted) {
-    confirmedTexts = [...priorConfirmed]
-    for (const block of targetModel.finalBlocks) {
-      if (block.type !== 'text' || !block.text) continue
-      const related = confirmedTexts.findIndex((text) => text.startsWith(block.text) || block.text.startsWith(text))
-      if (related < 0) confirmedTexts.push(block.text)
-      else if (block.text.length > confirmedTexts[related]!.length) confirmedTexts[related] = block.text
-    }
-    confirmedRef.current = { runKey, texts: confirmedTexts }
-  } else if (confirmedRef.current.runKey !== runKey) {
-    confirmedRef.current = { runKey, texts: [] }
+  // Old messages lack a wire answer anchor. Remember its source position once
+  // observed, never text equality. Explicit protocol remains authoritative.
+  const legacyAnchor = useRef<{ key: string; index: number }>({ key: '', index: -1 })
+  if (legacyAnchor.current.key !== runKey) legacyAnchor.current = { key: runKey, index: -1 }
+  const rawModel = deriveChatFlow({ blocks, workingStep, rundeEtiketter, tankeResumeer,
+    finalAnswerStarted, status, arbejdeEfterSvar })
+  if (!explicitProtocol && legacyAnchor.current.index < 0 && finalAnswerStarted) {
+    legacyAnchor.current.index = blocks.findIndex(b => b.type === 'text' && rawModel.finalBlocks.includes(b))
   }
+  const anchor = explicitProtocol || blocks.some(b => b?.type === 'text' && b.phase === 'final_answer')
+    ? -1 : legacyAnchor.current.index
+  const anchorBlocks = (items: ContentBlock[]) => items.map((b, i) =>
+    i === anchor && b.type === 'text' ? { ...b, phase: 'final_answer' as const } : b)
+  const presentationSource = anchorBlocks(blocks)
+  const presentationBlocks = anchorBlocks(pacedBlocks)
+  const shownAnswerStarted = codeAnswerStarted(presentationBlocks)
+  const model = deriveChatFlow({ blocks: presentationBlocks, workingStep,
+    rundeEtiketter, tankeResumeer, finalAnswerStarted: shownAnswerStarted, status, arbejdeEfterSvar })
+  const targetModel = deriveChatFlow({ blocks: presentationSource, workingStep,
+    rundeEtiketter, tankeResumeer, finalAnswerStarted, status, arbejdeEfterSvar })
   // «Runder» er værktøjskald og arbejdsrapporter — ikke tekst.
   //
   // Bjørn 14/11-2026: «hvis ingen runder er kørt i turen bør turhoved forsvinde
@@ -243,66 +201,16 @@ export function ChatFlowPresentation({
   const harRunder = model.workBlocks.some(
     (blok) => blok.type !== 'text' && blok.type !== 'thinking',
   )
-  // Uden runder er der ingen fold at gemme syntesen i.
-  //
-  // MÅLT 14/11/2026 i Chromium: da hovedet blev fjernet, forsvandt syntesen
-  // «Lad mig se på det.» HELT fra DOM'en — den lå kun i gruppen under hovedet,
-  // og gruppen forsvinder sammen med det. Uden runder er syntesen ikke en
-  // arbejdsdetalje; den er en del af svaret og hører i svar-lanen, foran det.
-  //
-  // MEN kun når den levende visning er forbi: mens turen kører og slutsvaret
-  // ikke er begyndt, står syntesen i gruppen som `chat-flow-live-synthesis`.
-  // Flyttede jeg den samtidig, ville den stå to steder.
-  //
-  // Tænkeblokken følger IKKE med (rettet 14/11-2026, Bjørn: «hvorfor viser den
-  // tænke blokken?»). Første udgave flyttede den til svar-lanen sammen med
-  // syntesen, fordi den forsvandt fra DOM'en da hovedet blev fjernet. Det var
-  // forkert: tænkeblokken er min monolog, ikke en del af svaret. Uden runder er
-  // der ingen fold at lægge den i, og så skal den ikke vises — ikke flyttes ind
-  // i beskeden. Kun syntesen er mellemtekst der hører til brugeren.
-  const syntesenVisesLevende = streaming && !finalAnswerStarted
-  const udenArbejde = (harRunder || syntesenVisesLevende)
-    ? []
-    : model.workBlocks.filter((block) =>
-        block.type === 'text' && block.text.trim().length > 0)
-  // Flyttede blokke må ikke også stå i arbejdsvisningen — samme regel som
-  // `retainedWork` bruger for de bekræftede tekster: ét sted, aldrig to.
-  const flyttedeTekster = new Set(
-    udenArbejde.flatMap((block) => (block.type === 'text' ? [block.text] : [])),
-  )
-  const erFlyttetTilSvar = (block: ContentBlock): boolean =>
-    block.type === 'text' && flyttedeTekster.has(block.text)
-  const retainedWork = (finalAnswerStarted && confirmedTexts.length > 0
-    ? model.workBlocks.filter((block) => block.type !== 'text'
-        || !confirmedTexts.some((text) => text === block.text || text.startsWith(block.text) || block.text.startsWith(text)))
-    : model.workBlocks).filter((block) => !erFlyttetTilSvar(block))
+  // The first answer boundary owns subsequent text. Never recover content by
+  // comparing strings: equal prefixes may belong to distinct source blocks.
+  const retainedWork = model.workBlocks
   // Et blokerende spørgsmål er ikke en arbejdsdetalje der må gemmes bag
   // turhovedets fold. Det er en samtalebesked med et svarfelt og skal stå
   // inline, synligt og tastaturtilgængeligt mens resten af arbejdet fortsat
   // kan være kompakt.
   const inlineQuestions = retainedWork.filter((block) =>
     block.type === 'tool_use' && block.name === 'pause_and_ask')
-  // ── RUNDER EFTER BESVARELSEN — EGEN CONTAINER, EGEN LIVSCYKLUS ─────────
-  //
-  // Bjørn 27/11-2026: «Turhovedet, besvarelsen og runderne uden for hovedet
-  // skal have hver deres uafhængige visuelle livscyklus i én stabil
-  // dokumentstruktur.»
-  //
-  // Før var dette en BINÆR gren: så snart ét runde-segment lå efter
-  // besvarelsen, skiftede hele besvarelsens indre struktur fra
-  // `BlocksRenderer`s rod til `.chat-flow-segmenter`. Besvarelsen blev dermed
-  // remountet — og det er det blink brugeren ser. Animationerne dækkede over
-  // det i stedet for at fjerne det.
-  //
-  // Nu bærer `plassering` (fra `chatFlowModel`) hele sondringen, og der er
-  // ingen gren: besvarelsen er ALTID `BlocksRenderer` i `.chat-flow-answer`,
-  // og hale-runderne er ALTID deres egne containere under den. En runde der
-  // ankommer efter svaret tilføjes under besvarelsen — den flytter intet.
-  //
-  // `HALEBLOKKE_UDEN_RUNDE` bevares: `progress` samles sidst i `content_json`
-  // ved persistens, og en umatchet `approval` lægges sidst af `indsaetVedKald`.
-  // Ingen af dem er en ny runde, så et segment der KUN består af dem må ikke
-  // blive en synlig container.
+  // Late rounds keep their original slots between answer segments.
   const HALEBLOKKE_UDEN_RUNDE = new Set<ContentBlock['type']>(['progress', 'approval'])
   const efterSegmenter = model.segmenter.filter((segment) =>
     segment.slags === 'runde'
@@ -336,57 +244,7 @@ export function ChatFlowPresentation({
   const foldWork = retainedWork.filter((block) =>
     (block.type !== 'tool_use' || block.name !== 'pause_and_ask')
     && !efterBlokke.has(block))
-  // Bjørn 20/10-2026: «det hurtige svar skal aldrig vises».
-  //
-  // `confirmedTexts` er den RÅ tekst fra serveren. Da den blev lagt foran
-  // `model.finalBlocks`, stod hele svaret på skærmen i samme frame som turen
-  // vendte tilbage til værktøjsarbejde — mens pacen stadig var på de første
-  // tegn. Målt: 102 tegn vist mod 2 pacede.
-  //
-  // De bekræftede tekster findes OGSÅ i `model.workBlocks`, som er PACET.
-  // Vi henter dem der i stedet: samme tekster, samme ur, og ingen upacet vej
-  // ind i svar-lanen. `retainedWork` filtrerer præcis de samme blokke ud af
-  // arbejdsvisningen, så teksten vises ét sted — aldrig to.
-  const restoredText = finalAnswerStarted
-    ? model.workBlocks.filter((block): block is Extract<ContentBlock, { type: 'text' }> =>
-        block.type === 'text'
-        && block.text.length > 0
-        && confirmedTexts.some((text) => text === block.text
-          || text.startsWith(block.text)
-          || block.text.startsWith(text)))
-    : []
-  const answerBlocks = [...udenArbejde, ...restoredText, ...model.finalBlocks]
-  const answer = samletSvarMarkdown(answerBlocks)
-
-  // Bjørn 29/10-2026: «det bør kun tilføjes naturligt i enden af pacen altså
-  // ikk før pacen er slut med en levende forlængning? fade eller sådan noget?»
-  //
-  // Widgetten er en leverance og hører i bunden (se `leveranceIBunden`), men
-  // den skal ikke dukke op MIDT i pacen: den ankommer først når svaret er
-  // rullet færdigt. Imens står en PLACEHOLDER med reserveret højde, så det er
-  // widgetten der fader ind — ikke layoutet der hopper.
-  //
-  // `paceFinalAnswer` er kun sat i de flows der pacer svaret. Uden den var
-  // gaten falsk fra første frame, og en leverance der ankom MIDT i en
-  // arbejdsrunde blev tegnet med det samme.
-  //
-  // FASEN er derfor den egentlige port (Bjørn 8/12-2026): `finalAnswerStarted`
-  // kommer fra serverens `final_answer_start` (`visible_runs_sse_v2.py`), som
-  // kun udsendes fra et runtime-løfte — ikke fra et klient-gæt om at jeg er
-  // færdig. Persisterede ture (`status !== 'active'`) har ingen fase, men er
-  // terminale og viser straks. Pacen bevares som EKSTRA forsinkelse oven på
-  // fasen: begge skal falde.
-  //
-  // To rettelser målt 8/12-2026 (GPT, efterprøvet mod koden):
-  //
-  // 1. `status !== 'working'` alene var forkert. `interrupted` og `error` er
-  //    OGSÅ «ikke working», så en afbrudt eller fejlet tur frigav præsentationen
-  //    automatisk — uden at noget svar nogensinde blev afleveret. En død tur
-  //    leverer ikke; dens flade vises mærket `afbrudt`, ikke som leverance.
-  // 2. Leverance var `text/html` alene. Et genereret billede, en video eller en
-  //    PDF er samme slags præsentation og faldt igennem gaten, så den blev
-  //    tegnet midt i arbejdsrunden. Definitionen er nu «genereret præsentation
-  //    med en vedhæftning», uanset medietype.
+  // Generated attachments retain their original segment and delivery phase.
   const turDoed = status === 'interrupted' || status === 'error'
   // `hung` and `reconnecting` are unresolved transport states, not proof that
   // terminal delivery was committed. Keep generated presentations behind the
@@ -408,40 +266,18 @@ export function ChatFlowPresentation({
   // genopstillet i en bundblok, så den stod to steder. Bundblokken er væk nu
   // (se `tegnBlokke`), så der er ÉN ejer: den gruppe af leverance-blokke der
   // står hvor rækkemodellen lagde den.
-  const synligeSvar = venterPaaLeverance ? answer.filter((block) => !erLeverance(block)) : answer
-  // STABIL BLOKIDENTITET (28/11/2026). Hver leverance er sin egen
-  // container med `blokId` som noegle — den uforanderlige identitet
-  // runtime stempler. En delvis besvarelse beholder dermed sin node naar
-  // den terminale levering ankommer, i stedet for at blive revet ned.
-  const svarDokumenter: Array<{ noegle: string; blokke: ContentBlock[] }> = []
-  for (const block of synligeSvar) {
-    const sidste = svarDokumenter.at(-1)
-    const forrige = sidste?.blokke[sidste.blokke.length - 1]
-    const sammeDokument = !!sidste && (block.type !== 'text' || forrige?.type !== 'text'
-      || (forrige.delivery ?? null) === (block.delivery ?? null))
-    if (sammeDokument) sidste.blokke.push(block)
-    else svarDokumenter.push({
-      noegle: (block.type === 'text' && block.blokId) || `dok-${svarDokumenter.length}`,
-      blokke: [block],
-    })
-  }
-  const ventendeLeverancer = venterPaaLeverance ? answer.filter(erLeverance) : []
-  // LEVERANCEN PÅ SIN EGEN PLADS (8/12-2026).
-  //
-  // Rækkemodellen løfter allerede enhver mediefil ind i svar-lanen dér hvor
-  // den blev skabt (`rolleFor` i `chatFlowModel`: `isDelivery → 'besvarelse'`),
-  // så rækkefølgen «tekst, flade, tekst» FINDES i både `answer` og
-  // `segment.blokke`. Men komponenten filtrerede leverancen ud to steder og
-  // genopstillede alle leverancer i én bundblok, så modellens rækkefølge
-  // aldrig blev brugt i denne rendervej (GPT, målt 8/12-2026).
-  //
-  // Her deles listen i sammenhængende grupper: tekst renderes som før, og en
-  // gruppe leverancer får sin egen container på den plads den stod. Det er
-  // stadig ÉN container pr. sammenhængende leverance, så «vist præcis ét
-  // sted» kan måles som før (29/10-2026). Nøglen er gruppens indeks: en ny
-  // leverance får en ny nøgle og fader ind, mens paceren rykker i teksten
-  // ovenover uden at røre containeren.
-  const tegnBlokke = (blokke: ContentBlock[], hale = false) => {
+  const tegnBlokke = (raw: ContentBlock[], hale = false) => {
+    const blokke: ContentBlock[] = []
+    for (const rawBlock of raw) {
+      const b = rawBlock.type === 'text' ? { ...rawBlock, text: udenPladsMarkoer(rawBlock.text) } : rawBlock
+      const previous = blokke.at(-1)
+      // Transport fragments of one document stay one Markdown paragraph.
+      // Explicit block identities and delivery boundaries remain separate.
+      if (b.type === 'text' && previous?.type === 'text' && !b.blokId
+        && !previous.blokId && b.delivery === previous.delivery) {
+        blokke[blokke.length - 1] = { ...previous, text: previous.text + b.text }
+      } else blokke.push(b)
+    }
     const grupper: Array<{ slags: 'tekst' | 'leverance'; blokke: ContentBlock[] }> = []
     for (const block of blokke) {
       const slags = erLeverance(block) ? 'leverance' : 'tekst'
@@ -518,9 +354,7 @@ export function ChatFlowPresentation({
   // linjen bliver stående uanset hvor meget kilden er foran.
   const sidsteBlokChat = pacedBlocks[pacedBlocks.length - 1]
   const sidsteErTekstChat = sidsteBlokChat?.type === 'text' && sidsteBlokChat.text.trim().length > 0
-  const pacingManglerChat = targetSvar.length > 0 && targetSvar !== vistSvar
-  const synteseSkrivesChat = vistSvar.trim().length > 0
-    && (pacingManglerChat || (aktiv && sidsteErTekstChat))
+  const synteseSkrivesChat = (aktiv || paceFinalAnswer) && sidsteErTekstChat
   const skjulAktivRunde = usePacingWorkLine(synteseSkrivesChat)
   const activeLine = mode === 'calm'
     ? model.calmStatus
@@ -591,170 +425,12 @@ export function ChatFlowPresentation({
   // skal være der osse uden tool kald».) Derfor bæres det af tre ting: der er
   // arbejde at folde, turen kører, eller vi kender dens varighed.
   const harArbejde = model.hasObservableWork
-  // Hovedet bliver stående gennem HELE turen — også mens slutsvaret rulles ud
-  // efter `message_stop`.
-  //
-  // 29/10-2026 fjernede jeg det i pace-vinduet (`pacerSvar`), fordi Bjørn
-  // beskrev at «pacen kører først inde i hoved». Det var den forkerte læsning
-  // af symptomet: teksten lå dengang i ARBEJDSVISNINGEN under hovedet, fordi
-  // de bekræftede tekster blev hentet fra de RÅ blokke. Den vej er lukket
-  // siden — `restoredText` henter dem fra de PACEDE arbejdsblokke og lægger
-  // dem i svar-lanen, og `retainedWork` filtrerer præcis de samme blokke ud af
-  // arbejdet. Så pacen ruller allerede UDEN FOR hovedet.
-  //
-  // Målt 30/10-2026 (Bjørn: «nu forsvinder turhoved og skill linjen indtil
-  // svaret er færdig»): gaten fjernede ikke et problem, den fjernede turens
-  // skillestreg midt i turen. `.rv-tur` var væk fra DOM'en gennem hele
-  // pace-vinduet og dukkede først op da svaret var færdigt. Hovedet er turens
-  // vandrette streg — det er dét der fortæller at turen er én tur — så det må
-  // ikke forsvinde mens turen stadig løber.
-  //
-  // Foldet er lukket under pacen (`arbejdeKoerer` er falsk når `streaming` er
-  // falsk), så hovedet står som en stille streg over et svar der skriver sig.
-  //
-  // MED runder: uændret — hovedet bliver stående gennem hele turen, også mens
-  // slutsvaret rulles ud, fordi der ER arbejde at folde ud og en varighed at vise.
-  //
-  // UDEN runder: kun mens turen kører og slutsvaret ikke er begyndt. `streaming`
-  // er nødvendig i den gren — `finalAnswerStarted` er `false` som default for
-  // persisterede ture, så uden den ville historikkens direkte svar få et hoved
-  // de aldrig havde.
-  // OVERLEVERINGEN (Bjørn 14/11-2026): «turhoved skjules, og kun den aktive
-  // rundelinje vises indtil den skifter position til under den første syntese
-  // eller besked, og så når rundelinjen forsvinder morpher turhoved — som har
-  // kørt hele tiden — ind».
-  //
-  // Uden runder er hovedet under streamen en død etiket: der er intet at
-  // folde ud, og det eneste den bærer — uret — står også i rundelinjen. Så
-  // rundelinjen er turens ansigt indtil svaret begynder; derefter tager
-  // hovedet over med den varighed der blev optjent undervejs. Fordi uret har
-  // talt hele tiden, er der intet der starter op ved skiftet — det er dét der
-  // gør overgangen uden hop.
-  //
-  // VENDT 14/11-2026, anden gang samme dag: formiddagens regel var at hovedet
-  // helt FORSVANDT når svaret begyndte. Den var rigtig så længe der ikke var
-  // noget at overlevere TIL, men med rundelinjen som turens ansigt er der en
-  // naturlig arvtager — og et «Tænkte 8s» der først dukker op ved svarets
-  // start fortæller hvad turen kostede, ikke hvad der sker nu. Det er derfor
-  // det kun er den LEVENDE tur der morpher ind; en persisteret tur uden
-  // runder viser stadig intet hoved, for dér ville tallet stå stille på noget
-  // der allerede er sket.
-  // VENDT 14/11-2026, tredje gang samme dag (Bjørn): «skal vi gemme turhoved
-  // til det foldes? og lade den aktive rundelinje trække det levende indtil
-  // hoved foldes?»
-  //
-  // De to første regler var begge halve. Den første lod hovedet forsvinde når
-  // svaret begyndte — så var der intet at overlevere til. Den anden lod det
-  // morphe ind ved `finalAnswerStarted` — men dér er turen ikke slut, og
-  // hovedet stod dermed som en etiket over et svar der stadig skrev sig, mens
-  // rundelinjen under det sagde nogenlunde det samme.
-  //
-  // Den tredje regel er den ene: hovedet er et RESULTAT, ikke en status. Det
-  // findes først når turen er slut — når folden lukker (`arbejdeKoerer` falsk).
-  // Indtil da er rundelinjen turens ansigt, og den bærer uret, så intet tal
-  // går tabt ved skiftet. Fire grene bliver til én.
-  // ÉN regel (Bjørn 14/11-2026): «lad turhoved være som det er, gør det usynlig
-  // til hoved folder og slut beskeden sker». Hovedet er turens RESULTAT, ikke
-  // en status — det findes først når turen er slut. Persisteret historik uden
-  // runder får intet hoved: dér ville tallet stå stille på noget der allerede
-  // er sket.
-  // «Turen lever» og «hvad laver hovedet» er TO spørgsmål, og de må ikke
-  // besvares af samme boolean. Hovedet står gennem hele turen — også mens
-  // svaret skrives, hvor tilstanden er `formidlet` og ikke `aktiv`. Blandede
-  // man dem, forsvandt hovedet i det vindue (målt 18/11-2026).
+  // A turn can stop during its opening, before any tool or answer exists.
+  // Its observed content must still have a disclosure after streaming stops.
+  const harUafsluttetArbejde = model.finalBlocks.length === 0 && model.workBlocks.length > 0
+  // Keep the header through transport completion and the remaining paced text.
   const turenKoerer = streaming || arbejdeEfterSvar || (paceFinalAnswer && !svarFaerdigPacet)
 
-  // LIVSCYKLUSSEN: live → kollapset → unmount (Bjørn 27/11-2026).
-  //
-  // «Containeren skal først afmonteres efter den afsluttede transition, uden et
-  // efterfølgende layout-hop.»
-  //
-  // `kollapset` er ikke en slutning, men et OVERGANGSTRIN: rækken går til 0fr
-  // og gap'et neutraliseres over `--fold-varighed` (300ms). Først når det ur er
-  // gået, må noden fjernes — på det tidspunkt optager den nul plads, så
-  // fjernelsen ændrer ikke layoutet. Sætter man `display: none` mens
-  // transitionen kører, er der intet at animere, og så hopper det.
-  //
-  // Uret armes når turen bliver terminal, og RYDDES hvis den genoptages (et nyt
-  // run i samme tur): ellers ville en container der lige var på vej ud blive
-  // fjernet midt i en tur der stadig kører.
-  // AFMONTERINGEN ER PER CONTAINER, IKKE PER KOMPONENT (GPT, 27/11-2026:
-  // «Han bruger én fælles reference … Når dens transition afsluttes, sættes
-  // den fælles `afmonteret`-tilstand, og alle rundecontainere fjernes.»)
-  //
-  // MÅLT 27/11-2026 i Chromium med to selvstændige runde-containere: begge
-  // forsvandt efter 303 ms — SAMTIDIGT. Det er den fælles boolean. Det ser
-  // rigtigt ud så længe alle transitions starter og slutter i takt, men det er
-  // ikke en garanti: en container der kollapser senere (fx fordi dens indhold
-  // er højere, eller fordi den blev tilføjet midt i forløbet) ville blive
-  // fjernet før dens egen transition var færdig — og dét er præcis det
-  // layout-hop kommentaren ovenfor forbyder.
-  //
-  // Tilstanden er derfor et SÆT af segment-id'er: hver container melder sig
-  // selv færdig, når dens EGEN `transitionend` fyrer.
-  const [afmonterede, setAfmonterede] = useState<ReadonlySet<string>>(() => new Set())
-  const kollapsRefs = useRef(new Map<string, HTMLDivElement>())
-  // Begge er nøglet på `segment.nøgle` — SAMME identitet som React-key. Med
-  // kilde-id'et (`segment.id`) kunne containeren overleve et skift, mens folden
-  // glemte at den var afmonteret.
-  const markérAfmonteret = useCallback((noegle: string) => {
-    setAfmonterede((forrige) => {
-      if (forrige.has(noegle)) return forrige
-      const naeste = new Set(forrige)
-      naeste.add(noegle)
-      return naeste
-    })
-  }, [])
-  useEffect(() => {
-    // Et ÅBENT hoved ejer kronologien: så må intet i halen afmonteres. Uden
-    // denne gren blev en container der allerede var `unmount`et aldrig
-    // genskabt da folden åbnede — den var væk for altid (målt 27/11-2026).
-    if (turenKoerer || aaben) {
-      setAfmonterede((forrige) => (forrige.size === 0 ? forrige : new Set()))
-      return
-    }
-    // AFMONTERINGEN FØLGER TRANSITIONEN, IKKE ET GÆT (GPT, 27/11-2026:
-    // «Afmonteringens ur er hardcodet … CSS og JavaScript har stadig hver
-    // deres ur.»)
-    //
-    // Før stod der `setTimeout(…, 300)` — et JS-tal der SPEJLEDE
-    // `--dur-sheet`. To ure der beskriver den samme varighed divergerer den
-    // dag nogen justerer tokenet, og fejlen ville være usynlig: noden ville
-    // bare forsvinde midt i en transition der stadig kørte.
-    //
-    // Nu lyttes på den FAKTISKE `transitionend` fra HVER kollaps-wrapper. Den
-    // fyrer når browseren er færdig — uanset varighed, kurve og om brugeren
-    // har `prefers-reduced-motion` (hvor transitionen er slået af og
-    // hændelsen derfor aldrig kommer; derfor fallback-uret).
-    //
-    // FALLBACK: en afbrudt transition (turen genoptages, eller elementet
-    // fjernes fra DOM'en af en anden grund) fyrer ingen `transitionend`. Uden
-    // et loft ville containeren blive stående for evigt. Loftet er derfor
-    // kun et sikkerhedsnet, ikke uret — og det er PER container, så én der
-    // hænger ikke trækker de andre med.
-    const lyttere: Array<() => void> = []
-    const lofter: Array<ReturnType<typeof setTimeout>> = []
-    for (const [noegle, node] of kollapsRefs.current) {
-      let færdig = false
-      const afslut = () => {
-        if (færdig) return
-        færdig = true
-        markérAfmonteret(noegle)
-      }
-      const påTransition = (e: TransitionEvent) => {
-        // Kun wrapperens EGEN højde-transition — børnenes transitions bobler
-        // op og må ikke afmontere containeren midt i noget andet.
-        if (e.target === node && e.propertyName === 'grid-template-rows') afslut()
-      }
-      node.addEventListener('transitionend', påTransition)
-      lyttere.push(() => node.removeEventListener('transitionend', påTransition))
-      lofter.push(setTimeout(afslut, 1200))
-    }
-    return () => {
-      lyttere.forEach((fjern) => fjern())
-      lofter.forEach((loft) => clearTimeout(loft))
-    }
-  }, [turenKoerer, markérAfmonteret])
   // HOVEDET ER FIRE TILSTANDE, IKKE EN KOMPONENT MED EN FØDSEL OG EN DØD
   // (Bjørn 18/11-2026: «hvornår og hvorfor folder deres hoved? … det sker ofte
   // hovedets fold bliver til et blink»).
@@ -783,13 +459,14 @@ export function ChatFlowPresentation({
   // er den ærlige grænse mellem «denne tur har et forløb» og «den har ikke».
   const visTurhoved = turenKoerer
     || harRunder
+    || harUafsluttetArbejde
     || model.hovedTilstand === 'afbrudt'
     || model.hovedTilstand === 'fejlet'
   // Mens turen kører, er rundelinjen turens ansigt. Den ejer sin EGEN gate:
   // lå den inde i hovedets fragment, forsvandt den sammen med det hoved den
   // skulle overlevere til (målt 14/11-2026: `.rv-tur` var barn af samme gren,
   // og hele fragmentet var betinget af `visTurhoved`).
-  const visArbejdsgruppe = turenKoerer || harRunder
+  const visArbejdsgruppe = turenKoerer || harRunder || harUafsluttetArbejde
   // Rundelinjen må aldrig vise et internt tool-navn. Modellen filtrerer de
   // rå working_step-værdier; indtil den menneskelige etiket er klar, står en
   // rolig fallback i samme stabile celle UNDER syntesen — ikke i turhovedet.
@@ -835,7 +512,7 @@ export function ChatFlowPresentation({
   // afmonteres når turen slutter. `runId` er den fælles nøgle: den levende
   // række har `activeRunId`, og den persisterede besked bærer samme id i
   // `run_id`. Uden nøgle opfører den sig som før (rent lokal state).
-  const [aabenManuelt, setAabenManuelt] = useFoldHukommelse(runId ?? beskedId)
+  const [aabenManuelt, setAabenManuelt] = useFoldHukommelse(runId ?? beskedId, turId)
   // Låsen beskyttede SVARET, og 14/11-2026 blev folden bundet til TUREN fordi
   // hovedet dengang ikke fandtes under streamen: lukkede gruppen ved slutsvaret,
   // forsvandt både rundelinje og ur (målt: `data-aaben=false`).
@@ -846,82 +523,11 @@ export function ChatFlowPresentation({
   // Rundelinjen forsvinder ikke med den: den vises netop når folden er lukket
   // (se `!arbejdeAabent`-grenen nedenfor).
   const arbejdeKoerer = streaming || arbejdeEfterSvar
-  // FOLDEN LUKKER FØR DEN EKSTRA RUNDE (Bjørn 27/11-2026): «du skal folde
-  // hoved før du køre den extra runde».
-  //
-  // `aaben` fulgte `arbejdeKoerer`, og `arbejdeKoerer` er også sand i
-  // follow-up-vinduet. Så i det øjeblik den ekstra runde ankom, blev `aaben`
-  // sand og hovedet foldede UD igen — og foldede først sammen da HELE turen
-  // sluttede. Målt: brugeren skulle folde hovedet manuelt sammen for at se
-  // den ekstra runde og slutbeskeden.
-  //
-  // Folden hører til den FØRSTE del af turen: den lukker når slutsvaret er
-  // skrevet. Arbejde der ankommer EFTER svaret er ikke en genåbning af
-  // hovedet — det har sin egen container under besvarelsen
-  // (`[data-runder-efter]`), med sin egen levetid.
-  //
-  // `arbejdeKoerer` er UÆNDRET: uret og «kører»-markøren skal stadig vise at
-  // der arbejdes. Det er kun foldens tilstand der ikke må følge den.
-  //
-  // MEN kun når hale-containeren FAKTISK ejer arbejdet. Findes der ingen
-  // besvarelse at lægge runden under, bliver dens segment `'foer'` og ligger
-  // i folden — og så ville et lukket hoved gøre arbejdet usynligt alle steder.
-  const haleEjerArbejdet = arbejdeEfterSvar && efterSegmenter.length > 0
-  // FOLDEN LUKKER NÅR SLUTSVARET BEGYNDER (Bjørn 27/11-2026: «foldet skete
-  // stadig ikk før slut beskeden»).
-  //
-  // `streaming` er sand gennem HELE turen — også mens slutsvaret skrives. Den
-  // forrige gate (`streaming && !haleEjerArbejdet`) holdt derfor hovedet åbent
-  // indtil `message_stop`, altså til efter svaret. Folden kom baglæns.
-  //
-  // UNDTAGELSEN VAR SELV FEJLEN (målt 27/11-2026). Den lød
-  // `arbejdeEfterSvar && !haleEjerArbejdet`, men `arbejdeEfterSvar` bliver
-  // sand allerede ved det FØRSTE `run_frame` efter `svarLaast` — altså i det
-  // øjeblik slutsvaret begynder, længe før nogen hale-container findes. Så
-  // undtagelsen var sand gennem hele slutsvaret og holdt hovedet åbent: den
-  // «beskyttelse» jeg byggede, var den mekanisme der blokerede folden.
-  //
-  // Den ægte betingelse er ikke flaget, men om der findes arbejde der reelt
-  // ikke kan vises andre steder. To tilfælde:
-  //
-  //  1. Der findes INGEN besvarelse. Så ligger runde-arbejdet i folden, og et
-  //     lukket hoved ville gøre det usynligt alle steder (`svarLaast.test.tsx`
-  //     værner præcis dette: `blocks=[summary]` uden besvarelse).
-  //  2. Der findes arbejde EFTER besvarelsen som hverken er lagt i
-  //     hale-containeren eller vist i besvarelsen.
-  //
-  // Arbejde FØR besvarelsen hører i folden og er synligt via rundelinjen — det
-  // er ikke en grund til at holde hovedet åbent.
+  // One disclosure controls early work and the original slots of late rounds.
   const harBesvarelse = model.segmenter.some((segment) => segment.slags === 'besvarelse')
-  const arbejdeUdenContainer = arbejdeEfterSvar
-    && !haleEjerArbejdet
-    && (!harBesvarelse || model.segmenter.some((segment) =>
-      segment.slags === 'runde'
-      && segment.plassering === 'efter'
-      && segment.blokke.some((block) => block.type !== 'text' && block.type !== 'thinking')))
-  // ── Folden lukker på ANKOMST, ikke på pace (Bjørn 28/11-2026) ──────────
-  //
-  // Her stod `!svarFaerdigPacet` og `!shownAnswerStarted`, hvor
-  // `shownAnswerStarted` læser `pacedBlocks`. Begge er pacerens ur, så
-  // fold-animationen ventede på at paceren indhentede slutsvaret — og paceren
-  // skrev dermed bag en åben fold. Bjørns kontrakt er den modsatte: foldet er
-  // en visuel animation, det skal ikke styre paceren og paceren skal ikke
-  // styre foldet. Fold-animationen skal begynde FØR eller SAMTIDIG med
-  // slutbeskedens pacing.
-  //
-  // Signalet er den VISTE liste, ikke kilden (Bjørn 9/12-2026). Her stod
-  // `codeAnswerStarted(blocks)`. Målt i harnessen: folden kollapsede 83 ms
-  // FØR den aktive linje var afleveret i code mode — og tidligere i chat mode,
-  // hvor pacen er langsommere. Kommentaren ovenfor (28/11) valgte kilden for
-  // at paceren ikke skulle skrive bag en ÅBEN fold; det problem sad i
-  // `svarFaerdigPacet` (hele svaret færdigpacet), ikke i at læse den pacede
-  // liste. `arbejdeUdenContainer` holder stadig folden åben når der er arbejde
-  // uden container.
-  const answerStartedSynligt = explicitProtocol
-    ? codeAnswerStarted(pacedBlocks)
-    : (finalAnswerStarted || harBesvarelse)
-  const aaben = aabenManuelt ?? ((streaming || (explicitProtocol && !answerStartedSynligt))
-    && (!answerStartedSynligt || (!explicitProtocol && arbejdeUdenContainer)))
+  const answerStartedSynligt = answerPresentationReady(presentationSource, presentationBlocks)
+    || (!streaming && harBesvarelse)
+  const aaben = aabenManuelt ?? (turenKoerer && !answerStartedSynligt)
   // Arbejdsdetaljerne under rundelinjen. Mens der arbejdes er de foldet
   // sammen som udgangspunkt — den levende linje er nok — men Bjørn kan folde
   // dem ud UNDER streaming (17/10-2026: «runde linjen under streaming bør
@@ -945,6 +551,8 @@ export function ChatFlowPresentation({
   if (arbejdeAabent) detailsRunRef.current = runKey
   const detailsMounted = arbejdeAabent || !turenKoerer || detailsRunRef.current === runKey
 
+  const lastPresentedSegment = [...model.segmenter].reverse().find(segment =>
+    segment.blokke.some(b => b.type !== 'text' || b.text.trim().length > 0))
   // ── DET FLADE DOKUMENTFLOW (26/11-2026) ────────────────────────────────
   //
   // Bjørn: «det vigtigste er at gøre foldet irrelevant for pacens funktion»,
@@ -1000,7 +608,7 @@ export function ChatFlowPresentation({
           <TurHoved
           skjult={!shownAnswerStarted && aaben && (streaming || (explicitProtocol && !svarFaerdigPacet))}
             aaben={aaben}
-            foldbar={harArbejde}
+            foldbar={harArbejde || harUafsluttetArbejde}
             koerer={arbejdeKoerer}
             /* Uret er ikke bundet til `streaming` (14/11-2026): hovedet er
                turens RESULTAT og findes først når turen er slut — netop dér
@@ -1054,7 +662,7 @@ export function ChatFlowPresentation({
                 Nu styrer `visArbejdsgruppe` om indholdet FINDES, og `aaben`
                 styrer kun om det er SYNLIGT (via rammens rækkehøjde og
                 `aria-hidden`). Så glider det ud i stedet for at forsvinde. */}
-            {harArbejde || turenKoerer || levendeSyntese || model.arbejdsTilstand === 'placeholder' ? (
+            {!arbejdeAabent && (harArbejde || turenKoerer || levendeSyntese || model.arbejdsTilstand === 'placeholder') ? (
               <div className={`chat-flow-activity chat-flow-activity--${mode} chat-flow-activity--motion-safe`}
                 data-testid="chat-flow-activity" role="status" aria-live="polite" aria-atomic="true"
                 aria-label={[activeSynthesis, rundeTekst].filter(Boolean).join('. ')}>
@@ -1141,143 +749,35 @@ export function ChatFlowPresentation({
         </div>
       ) : null}
 
-      {/* ÉN STABIL DOKUMENTSTRUKTUR — NU UDEN GREN (Bjørn 27/11-2026).
-
-          GPT's krav 26/11 var at undgå et dynamisk skift mellem gammel og ny
-          renderer. Det blev løst halvt: `.chat-flow-answer` blev stabil, men
-          dens DIREKTE BARN skiftede mellem `BlocksRenderer`s rod og
-          `.chat-flow-segmenter` — så besvarelsen remountede alligevel.
-
-          Bjørns dom 27/11: «Stop med at kompensere for strukturskiftet gennem
-          animationer … hver deres uafhængige visuelle livscyklus i én stabil
-          dokumentstruktur.» Derfor er grenen væk. Besvarelsen er ALTID denne
-          ene `BlocksRenderer` i denne ene `.chat-flow-answer`, fra første tegn
-          til turen er slut. En hale-runde tilføjes UNDER den — den flytter
-          intet her. */}
-      {explicitProtocol ? (
+      {/* The same ordered segment tree is used live and in history. */}
+      {model.segmenter.some(s => s.slags === 'besvarelse' || s.plassering === 'efter') ? (
         <div className="chat-flow-answer chat-flow-answer--ordered">
           {model.segmenter.filter((segment) => segment.slags === 'besvarelse' || segment.plassering === 'efter')
             .map((segment) => segment.slags === 'besvarelse' ? (
-              <div key={segment.nøgle} className="chat-flow-answer-text" data-segment="besvarelse" data-gruppe={segment.gruppeId}>
+              <div key={segment.nøgle} className="chat-flow-answer-text" data-segment="besvarelse" data-gruppe={segment.gruppeId} data-content-id={segment.blokke[0]?.type === 'text' ? segment.blokke[0].blokId : undefined}>
                 {tegnBlokke(segment.blokke, turenKoerer)}
               </div>
             ) : efterSegmenter.includes(segment) ? (
               // `live` mens turen kører, `aaben`/`kollapset` bagefter — foldetilstanden
               // styrer KUN synlighed og animation af den plads runden allerede har.
-              <div key={segment.nøgle} className="chat-flow-runde" data-segment="runde" data-plassering="efter" data-gruppe={segment.gruppeId}
+              <div key={segment.nøgle} className="chat-flow-runde" data-segment="runde" data-plassering="efter" data-segment-id={segment.id} data-gruppe={segment.gruppeId}
                 data-levetid={turenKoerer ? 'live' : aaben ? 'aaben' : 'kollapset'}
                 aria-hidden={!turenKoerer && !aaben}
                 {...(turenKoerer || aaben ? {} : { inert: true })}>
                 <div className="chat-flow-runde-indhold rv-code-look raekkevisning">
-                  {/* ARBEJDSRUNDER OGSÅ HER (6/12-2026). Bjørn: «Chat mode skal
-                      bruge arbejdes runder i stedet for det der vises nu uden
-                      for hoveds foldet … når hoved folder falder runderne
-                      tilbage på den gamle visning».
-
-                      Hale-runderne lå uden for folden og blev derfor rendret
-                      med rå `BlocksRenderer` — den flade liste af kald. Inde i
-                      folden gik de samme blokke gennem `Arbejdsforloeb`, som
-                      samler dem i runder med synteser imellem. To visninger af
-                      samme slags arbejde, og den ene var den gamle.
-
-                      `aktivLinje={false}`: chat mode ejer sin EGEN aktive
-                      rundelinje under turhovedet. Uden det ville den sidste
-                      hale-runde også melde sig som aktiv, og der ville stå to
-                      linjer med hver sin titel — den dobbelthed `aktivLinje`
-                      blev indført for at fjerne (4/12-2026). */}
+                  {/* The current late round owns its live line in place. */}
                   <Arbejdsforloeb blocks={segment.blokke} streaming={streaming} hale={turenKoerer}
                     rundeEtiketter={rundeEtiketter} tankeResumeer={tankeResumeer}
-                    beskedId={beskedId} config={config} aktivLinje={false} codeLook />
+                    beskedId={beskedId} config={config}
+                    aktivLinje={turenKoerer && lastPresentedSegment === segment}
+                    workingStep={lastPresentedSegment === segment ? workingStep : null} codeLook codeLifecycle />
                 </div>
               </div>
             ) : null)}
         </div>
-      ) : <>
-      {synligeSvar.length > 0 ? (
-        <div className="chat-flow-answer">
-          {svarDokumenter.map((dok) => (
-            <div key={dok.noegle} className="chat-flow-answer-text" data-content-id={dok.noegle}>
-              {tegnBlokke(dok.blokke)}
-            </div>
-          ))}
-        </div>
+
       ) : null}
 
-      {/* RUNDER EFTER BESVARELSEN — EGEN LIVSCYKLUS, SAMME STRUKTUR.
-
-          Hver runde er sin egen container med `nøgle` som key (se
-          `saetNoegler`), så en reconnect der udfylder et hul eller en
-          præpendering ikke river den ned. `data-levetid` bærer fasen:
-          live → kollapset → unmount, præcis som før — men nu uden at nogen
-          anden container skifter struktur for at gøre plads. */}
-      {efterSegmenter.some((segment) => turenKoerer || aaben || !afmonterede.has(segment.nøgle)) ? (
-        <div className="chat-flow-runder-efter" data-runder-efter>
-          {efterSegmenter.map((segment) => {
-            // FOLDET UD ÅBNER OGSÅ HALEN (målt 27/11-2026). Denne gren gik
-            // `live → kollapset → unmount` og havde ingen `'aaben'`: når
-            // hovedet blev foldet ud, blev de sene runder stående kollapsede,
-            // så de aldrig «opstod på deres plads». Den ordnede gren havde
-            // tilstanden hele vejen; den uordnede manglede den.
-            const levetid = turenKoerer
-              ? 'live'
-              : aaben
-                ? 'aaben'
-                : afmonterede.has(segment.nøgle)
-                  ? 'unmount'
-                  : 'kollapset'
-            if (levetid === 'unmount') return null
-            return (
-              <div
-                key={segment.nøgle}
-                ref={(node) => {
-                  // Callback-ref PER segment: den registrerer sig selv i
-                  // kortet, så effekten ovenfor kan lytte på netop denne
-                  // containers transition. `null` betyder afmonteret.
-                  if (node) kollapsRefs.current.set(segment.nøgle, node)
-                  else kollapsRefs.current.delete(segment.nøgle)
-                }}
-                className="chat-flow-runde"
-                data-segment="runde"
-                data-plassering="efter"
-                data-levetid={levetid}
-                data-segment-id={segment.id}
-                data-gruppe={segment.gruppeId}
-              >
-                {/* ÉN RÆKKE, IKKE SEKS (målt 27/11-2026 i Chromium).
-                    `grid-template-rows: 1fr` gælder kun den FØRSTE række.
-                    `BlocksRenderer` giver flere søskende, så seks værktøjskald
-                    blev seks grid-børn og kun 1/6 af højden animerede. Med én
-                    wrapper findes der præcis én række. */}
-                <div className="chat-flow-runde-indhold rv-code-look raekkevisning">
-                  {/* Samme rettelse som den ordnede gren ovenfor — se dens
-                      kommentar. Den uordnede flade er den der faktisk bruges
-                      for persisterede ture uden `code_answer_protocol`, så
-                      uden denne gren var rettelsen usynlig i historikken. */}
-                  <Arbejdsforloeb blocks={segment.blokke} streaming={streaming} hale={turenKoerer}
-                    rundeEtiketter={rundeEtiketter} tankeResumeer={tankeResumeer}
-                    beskedId={beskedId} config={config} aktivLinje={false} codeLook />
-                </div>
-              </div>
-            )
-          })}
-        </div>
-      ) : null}
-
-      </>}
-
-      {/* Leverancen (widgetten) ankommer EFTER pacen — ikke midt i den.
-          Bjørn 29/10-2026: «det bør kun tilføjes naturligt i enden af pacen».
-          Pladsen reserveres mens den venter, så det er widgetten der fader
-          ind og ikke layoutet der hopper.
-
-          Bundblokken er VÆK (8/12-2026). Den samlede alle leverancer nederst
-          uanset hvor i turen de blev skabt, så rækkemodellens bevarede
-          rækkefølge blev overskrevet på det sidste stykke. Leverancen tegnes
-          nu af `tegnBlokke` på sin egen plads i svar-lanen; her står kun
-          pladsreservationen tilbage. */}
-      {ventendeLeverancer.length > 0 ? (
-        <div className="chat-flow-leverance-plads" data-leverance-plads aria-hidden="true" />
-      ) : null}
     </div>
     </FladeDeferredTurnContext.Provider>
     </FladePraesentationContext.Provider>

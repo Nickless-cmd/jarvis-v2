@@ -398,11 +398,12 @@ function byggSegmenter(
   const sette = new Map<string, number>()
   let foersteBesvarelse = -1
   const explicitProtocol = blokke.some((b) => b?.type === 'text' && b.code_answer_protocol === 1)
-  const answerIndex = blokke.findIndex((b) => b?.type === 'text' && b.code_answer_start)
+  const answerIndex = blokke.findIndex((b) => b?.type === 'text'
+    && (b.code_answer_start || b.delivery === 'terminal' || (!explicitProtocol && b.phase === 'final_answer')))
   for (let index = 0; index < blokke.length; index += 1) {
     const block = blokke[index]
     if (!block) continue
-    const rolle = explicitProtocol && block.type === 'text'
+    const rolle = block.type === 'text' && (explicitProtocol || answerIndex >= 0)
       ? (answerIndex >= 0 && index >= answerIndex ? 'besvarelse' : 'runde')
       : rolleFor(block, index, lastWorkIndex, finalAnswerStarted, terminalFallback)
     const basis = kildeNoegle(block, 0).replace(/:\d+$/, '')

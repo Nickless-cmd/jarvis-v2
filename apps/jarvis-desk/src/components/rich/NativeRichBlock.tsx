@@ -1274,41 +1274,74 @@ function FladeNode({ spec }: { spec: NativeSpec }) {
     </section>
   }
   if (spec.type === 'chart') {
-    // Inline SVG, ingen værktøjskald. Skalaen regnes fra data, så en serie der
-    // kun ændrer sig lidt stadig fylder hele højden — ellers ville to næsten
-    // identiske tal se ud som en flad streg.
+    // Inline SVG, ingen værktøjskald. Aksen og etiketterne regnes fra SAMME
+    // geometri som søjlerne (9/12-2026): før lå kategorierne i en separat
+    // flex-række med `space-between`, så de aldrig kunne flugte med
+    // søjlepositionerne. Nu tegnes de inde i SVG'en på kategoriens centrum.
     const alle = spec.series.flatMap((s) => s.values)
-    const min = Math.min(...alle)
-    const maks = Math.max(...alle)
-    const spaend = maks - min || 1
-    const B = 320, H = 120, P = 8
+    const dataMin = Math.min(...alle)
+    const dataMaks = Math.max(...alle)
+    // Søjler skal måles fra nul, ellers lyver højden om forholdet. Linjer
+    // må gerne bruge data-spændet, så små udsving stadig er synlige.
+    const nul = spec.kind === 'bar' ? Math.min(0, dataMin) : dataMin
+    const top = spec.kind === 'bar' ? Math.max(0, dataMaks) : dataMaks
+    const spaend = top - nul || 1
+    const B = 360, H = 176, L = 40, R = 10, T = 12, Bm = 24
+    const plotW = B - L - R
+    const plotH = H - T - Bm
     const antal = Math.max(...spec.series.map((s) => s.values.length))
-    const px = (i: number) => antal <= 1 ? B / 2 : P + (i / (antal - 1)) * (B - 2 * P)
-    const py = (v: number) => H - P - ((v - min) / spaend) * (H - 2 * P)
-    const bjBredde = (B - 2 * P) / Math.max(1, antal)
-    const perSerie = bjBredde / spec.series.length
+    const kategoriB = plotW / Math.max(1, antal)
+    const perSerie = kategoriB / spec.series.length
+    const px = (i: number) => antal <= 1 ? L + plotW / 2 : L + (i / (antal - 1)) * plotW
+    const py = (v: number) => T + plotH - ((v - nul) / spaend) * plotH
+    const xCenter = (i: number) => L + (i + 0.5) * kategoriB
+    const fmt = (v: number): string => {
+      if (Math.abs(v) >= 1000) return `${Math.round(v / 100) / 10}k`
+      if (Number.isInteger(v)) return String(v)
+      return String(Math.round(v * 10) / 10)
+    }
+    // Fire hjælpelinjer inkl. bund — nok til at aflæse, ikke så mange at de
+    // konkurrerer med data.
+    const gitter = [0, 0.25, 0.5, 0.75, 1].map((f) => nul + f * spaend)
     return <section className="native-rich native-chart" aria-label={spec.title || 'Graf'}>
       <Heading title={spec.title} />
       <svg viewBox={`0 0 ${B} ${H}`} className="native-chart-svg" role="img"
         aria-label={`${spec.kind === 'bar' ? 'Søjler' : 'Linje'}: ${spec.series.map((s) => s.name).join(', ')}`}>
-        <line x1={P} y1={H - P} x2={B - P} y2={H - P} className="native-chart-akse" />
+        {gitter.map((v, gi) => {
+          const y = py(v)
+          return <g key={`g${gi}`}>
+            <line x1={L} y1={y} x2={B - R} y2={y} className="native-chart-gitter" />
+            <text x={L - 6} y={y + 3.5} className="native-chart-akse-tekst" textAnchor="end">{fmt(v)}</text>
+          </g>
+        })}
+        <line x1={L} y1={H - Bm} x2={B - R} y2={H - Bm} className="native-chart-akse" />
         {spec.series.map((s, si) => s.values.length < 2 ? null : spec.kind === 'bar'
           ? s.values.map((v, i) => <rect key={`${si}-${i}`} className={`native-chart-soejle native-chart-serie-${si}`}
-              x={P + i * bjBredde + si * perSerie + perSerie * 0.1}
-              y={py(v)} width={Math.max(1, perSerie * 0.8)} height={Math.max(0, H - P - py(v))} />
+              x={xCenter(i) - (perSerie * spec.series.length) / 2 + si * perSerie + perSerie * 0.1}
+              y={py(Math.max(nul, v))} width={Math.max(1, perSerie * 0.8)}
+              height={Math.max(0, Math.abs(py(v) - py(nul)))}>
+              <title>{`${s.name || `Serie ${si + 1}`}: ${v}${spec.labels[i] ? ` (${spec.labels[i]})` : ''}`}</title>
+            </rect>
           )
-          : <polyline key={si} className={`native-chart-linje native-chart-serie-${si}`} fill="none"
-              points={s.values.map((v, i) => `${px(i)},${py(v)}`).join(' ')} />
+          : <g key={si}>
+              <polyline className={`native-chart-linje native-chart-serie-${si}`} fill="none"
+                points={s.values.map((v, i) => `${px(i)},${py(v)}`).join(' ')} />
+              {s.values.map((v, i) => <circle key={i} cx={px(i)} cy={py(v)} r={2.4}
+                className={`native-chart-punkt native-chart-serie-${si}`}>
+                <title>{`${s.name || `Serie ${si + 1}`}: ${v}${spec.labels[i] ? ` (${spec.labels[i]})` : ''}`}</title>
+              </circle>)}
+            </g>
         )}
+        {spec.labels.slice(0, 8).map((l, i) => antal <= 8 || i % Math.ceil(antal / 8) === 0
+          ? <text key={`x${i}`} x={spec.kind === 'bar' ? xCenter(i) : px(i)} y={H - 7}
+              className="native-chart-akse-tekst" textAnchor="middle">{l}</text>
+          : null)}
       </svg>
       <div className="native-chart-forklaring">
         {spec.series.map((s, i) => <span key={`${s.name}-${i}`} className={`native-chart-noegle native-chart-serie-${i}`}>
           {s.name || `Serie ${i + 1}`}
         </span>)}
       </div>
-      {spec.labels.length > 0 && <div className="native-chart-labels">
-        {spec.labels.slice(0, 6).map((l, i) => <span key={`${l}-${i}`}>{l}</span>)}
-      </div>}
     </section>
   }
   if (spec.type === 'form') {

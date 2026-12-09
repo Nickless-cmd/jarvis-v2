@@ -22,6 +22,7 @@ from typing import Any
 from urllib import error as urllib_error
 from urllib import request as urllib_request
 
+from core.tools.message_reaction_tools import MESSAGE_REACTION_TOOL_HANDLERS
 from core.eventbus.bus import event_bus
 from core.tools.tool_call_telemetry import (
     byg_completed_payload,
@@ -2200,6 +2201,7 @@ _TOOL_HANDLERS: dict[str, Any] = {
     **BREACH_CHECK_TOOL_HANDLERS,
     **THINK_LANGUAGE_TOOL_HANDLERS,
     **COMPOSER_SUGGEST_TOOL_HANDLERS,
+    **MESSAGE_REACTION_TOOL_HANDLERS,
     **GATE_OVERRIDE_TOOL_HANDLERS,
     **APP_CONTROL_TOOL_HANDLERS,
     **DESK_VIEW_TOOL_HANDLERS,
@@ -2438,33 +2440,7 @@ _TOOL_HANDLERS: dict[str, Any] = {
 # Bjørns valg 21/9-2026: ét kort første gang i en samtale, derefter frit i den
 # samtale. At LÆSE — skærmbillede, musens position, vindueslisten — er frit;
 # uden dem kan modellen ikke se hvor den skal pege, og de ændrer ingenting.
-def _med_samtykke(navn: str, fn):
-    def _indpakket(args: dict[str, Any]) -> dict[str, Any]:
-        try:
-            from core.services import computer_use_samtykke as cs
-            sid = str(args.get("_runtime_session_id") or "")
-            # `_runtime_trust_all` er den samme vej godkendelsen kommer tilbage
-            # ad som for phone_adb: kortet besvares, kaldet køres igen med
-            # flaget sat. Da noterer vi samtykket for resten af samtalen.
-            if bool(args.get("_runtime_trust_all")):
-                cs.giv_samtykke(sid)
-            elif not cs.har_samtykke(sid):
-                return {
-                    "status": "approval_needed",
-                    "tool_name": navn,
-                    "message": (
-                        "Jarvis vil styre din mus og dit tastatur. "
-                        "Siger du ja, gælder det resten af denne samtale — "
-                        "du kan altid afbryde i desk."
-                    ),
-                    "command": f"{navn} {args.get('x', '')} {args.get('y', '')}".strip(),
-                }
-        except Exception:
-            logger.warning("computer-use-samtykke kunne ikke afgøres for %s — "
-                           "kaldet slippes IKKE igennem", navn, exc_info=True)
-            return {"status": "error", "error": "samtykke kunne ikke afgøres"}
-        return fn(args)
-    return _indpakket
+from core.tools.computer_consent_wrapper import _med_samtykke
 
 
 try:

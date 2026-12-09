@@ -116,3 +116,14 @@ def chat_session_reactions(session_id: str) -> dict:
     return {"reactions": reaktioner_for_session(session_id=session_id, user_id=user_id)}
 
 
+
+@router.get("/sessions/{session_id}/assistant-reactions")
+def chat_session_assistant_reactions(session_id: str) -> dict:
+    """Read Jarvis expressions separately from human learning evidence."""
+    from core.identity.workspace_context import current_user_id
+    from core.services.message_feedback import jarvis_reaktioner_for_session
+    user_id = current_user_id() or ""
+    if not user_id:
+        raise HTTPException(status_code=401, detail="Login kræves")
+    kraev_adgang(session_id)
+    return {"reactions": jarvis_reaktioner_for_session(session_id=session_id, user_id=user_id)}

@@ -332,6 +332,31 @@ def reaktioner_for_session(*, session_id: str, user_id: str = "") -> dict[str, s
     return {str(r["message_id"]): str(r["reaction"]) for r in rows}
 
 
+def jarvis_reaktioner_for_session(*, session_id: str, user_id: str) -> dict[str, str]:
+    """Project latest assistant expressions, scoped to existing user messages."""
+    from core.runtime.db import connect
+    if not session_id or not user_id:
+        return {}
+    with connect() as conn:
+        _sikr_tabel(conn)
+        rows = conn.execute(
+            """SELECT e.message_id, e.reaction
+               FROM message_reaction_events e
+               JOIN chat_messages m ON m.message_id = e.message_id
+               WHERE e.session_id = ? AND e.scope_user_id = ?
+                 AND e.actor_kind = 'assistant' AND e.actor_id = 'jarvis'
+                 AND m.session_id = e.session_id AND m.role = 'user'
+                 AND (m.user_id = e.scope_user_id OR COALESCE(m.user_id, '') = '')
+                 AND e.revision = (
+                     SELECT MAX(newer.revision) FROM message_reaction_events newer
+                     WHERE newer.message_id = e.message_id
+                       AND newer.actor_kind = e.actor_kind AND newer.actor_id = e.actor_id
+                 ) AND e.reaction <> ''""",
+            (session_id, user_id),
+        ).fetchall()
+    return {str(row["message_id"]): str(row["reaction"]) for row in rows}
+
+
 def reaktionshistorik_for_session(
     *, session_id: str, user_id: str = "", actor_kind: str = "human",
 ) -> list[dict[str, Any]]:

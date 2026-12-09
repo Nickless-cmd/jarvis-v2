@@ -358,3 +358,19 @@ def test_feedback_routes_remain_registered_once():
         routes = [r for r in chat.router.routes if r.path == path and method in r.methods]
         assert len(routes) == 1
         assert routes[0].endpoint is handler
+
+
+def test_assistant_projection_is_scoped_latest_and_retractable(isolated_runtime):
+    _feedback_message('user-expression', 's', 'u', role='user')
+    def react(emoji):
+        return mf.registrer_jarvis_reaktion(message_id='user-expression', session_id='s',
+                                          scope_user_id='u', reaction=emoji)
+    react('😄')
+    react('🤔')
+    assert mf.jarvis_reaktioner_for_session(session_id='s', user_id='u') == {'user-expression': '🤔'}
+    assert mf.jarvis_reaktioner_for_session(session_id='other', user_id='u') == {}
+    assert mf.jarvis_reaktioner_for_session(session_id='s', user_id='other') == {}
+    assert mf.jarvis_reaktioner_for_session(session_id='s', user_id='') == {}
+    assert mf.reaktioner_for_session(session_id='s', user_id='u') == {}
+    react('')
+    assert mf.jarvis_reaktioner_for_session(session_id='s', user_id='u') == {}

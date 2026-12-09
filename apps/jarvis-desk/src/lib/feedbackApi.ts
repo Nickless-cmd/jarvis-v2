@@ -72,3 +72,12 @@ export async function hentSessionReactions(
   if (!raw || typeof raw !== 'object') return {}
   return Object.fromEntries(Object.entries(raw).filter((entry): entry is [string, string] => typeof entry[1] === 'string'))
 }
+
+export async function hentJarvisReactions(config: ApiConfig, sessionId: string): Promise<ReactionMap> {
+  const res = await apiFetch<{ reactions?: Record<string, unknown> }>(
+    config, `/chat/sessions/${encodeURIComponent(sessionId)}/assistant-reactions`,
+  )
+  return Object.fromEntries(Object.entries(res?.reactions ?? {}).filter(
+    (entry): entry is [string, string] => typeof entry[1] === 'string' && entry[1].length > 0,
+  ))
+}

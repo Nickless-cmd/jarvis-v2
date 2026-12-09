@@ -1,6 +1,6 @@
 # CAPABILITIES
 
-> Generated 2026-12-09 — 559 tools (8 mutating). Regenerate: `python scripts/capabilities_gen.py`. DO NOT hand-edit.
+> Generated 2026-12-09 — 560 tools (8 mutating). Regenerate: `python scripts/capabilities_gen.py`. DO NOT hand-edit.
 
 | Tool | Kind | Mutating |
 |---|---|---|
@@ -328,6 +328,7 @@
 | `push_initiative` | native | no |
 | `query_why` | native | no |
 | `queue_followup` | native | no |
+| `react_to_message` | native | no |
 | `read_archive` | native | no |
 | `read_attachment` | native | no |
 | `read_brain_entry` | native | no |

@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 
 const CATEGORIES: Array<{ name: string; items: Array<[string, string]> }> = [
   { name: 'Følelser', items: [
@@ -25,6 +25,9 @@ export function MessageReaction({ reaction, onChange }: {
   reaction?: string
   onChange?: (reaction: string) => Promise<boolean> | boolean | void
 }) {
+  const trigger = useRef<HTMLButtonElement>(null)
+  const pendingRef = useRef(false)
+  const [pending, setPending] = useState(false)
   const [open, setOpen] = useState(false)
   const [query, setQuery] = useState('')
   const [fejl, setFejl] = useState('')
@@ -33,25 +36,37 @@ export function MessageReaction({ reaction, onChange }: {
     items: category.items.filter(([emoji, label]) => !query || `${emoji} ${label} ${category.name}`.toLowerCase().includes(query.toLowerCase())),
   })).filter((category) => category.items.length), [query])
   const choose = async (emoji: string) => {
-    if (!onChange) return
+    if (!onChange || pendingRef.current) return
+    pendingRef.current = true
+    setPending(true)
     setFejl('')
     const next = emoji === reaction ? '' : emoji
-    if (await onChange(next) === false) { setFejl('Kunne ikke gemme reaktionen'); return }
-    setOpen(false)
+    try {
+      if (await onChange(next) === false) { setFejl('Kunne ikke gemme reaktionen'); return }
+      setOpen(false)
+      trigger.current?.focus()
+    } catch {
+      setFejl('Kunne ikke gemme reaktionen')
+    } finally {
+      pendingRef.current = false
+      setPending(false)
+    }
   }
   return (
     <div className="msg-reaction-anchor" data-testid="message-reaction">
       {reaction && <span className="msg-reaction-cloud" aria-label={`Reaktion ${reaction}`} title={`Reaktion ${reaction}`}>{reaction}</span>}
-      {onChange && <button type="button" className="msg-reaction-open" aria-label={reaction ? 'Skift reaktion' : 'Tilføj reaktion'} aria-expanded={open} onClick={() => setOpen((value) => !value)}>{reaction || '＋'}</button>}
-      {open && onChange && <section className="msg-reaction-picker" role="dialog" aria-label="Vælg reaktion">
+      {onChange && <button type="button" ref={trigger} className="msg-reaction-open" aria-label={reaction ? 'Skift reaktion' : 'Tilføj reaktion'} aria-expanded={open} onClick={() => setOpen((value) => !value)}>{reaction || '＋'}</button>}
+      {open && onChange && <section className="msg-reaction-picker" role="dialog" aria-label="Vælg reaktion" aria-busy={pending} onKeyDown={(event) => {
+        if (event.key === 'Escape') { event.stopPropagation(); setOpen(false); trigger.current?.focus() }
+      }}>
         <label className="msg-reaction-search">Søg emoji<input autoFocus type="search" value={query} onChange={(event) => setQuery(event.target.value)} /></label>
         <div className="msg-reaction-options">
           {visible.map((category) => <div key={category.name} className="msg-reaction-category">
             <h4>{category.name}</h4>
-            <div>{category.items.map(([emoji, label]) => <button key={`${emoji}-${label}`} type="button" title={label} aria-label={`Reager med ${label} ${emoji}`} onClick={() => void choose(emoji)}>{emoji}</button>)}</div>
+            <div>{category.items.map(([emoji, label]) => <button key={`${emoji}-${label}`} type="button" disabled={pending} title={label} aria-label={`Reager med ${label} ${emoji}`} onClick={() => void choose(emoji)}>{emoji}</button>)}</div>
           </div>)}
         </div>
-        {reaction && <button type="button" className="msg-reaction-remove" onClick={() => void choose('')}>Fjern reaktion</button>}
+        {reaction && <button type="button" disabled={pending} className="msg-reaction-remove" onClick={() => void choose('')}>Fjern reaktion</button>}
         {fejl && <span role="alert">{fejl}</span>}
       </section>}
     </div>

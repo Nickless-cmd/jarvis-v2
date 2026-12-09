@@ -12,6 +12,7 @@ eksisterende ``from core.tools.simple_tools import TOOL_DEFINITIONS`` virker.
 from __future__ import annotations
 
 from typing import Any
+from core.tools.message_reaction_tools import MESSAGE_REACTION_TOOL_DEFINITIONS
 
 from core.tools.kommando_beskrivelse import BESKRIVELSE_PARAM, RUNDE_ETIKET_PARAM
 from core.tools.browser_tools import (BROWSER_TOOL_DEFINITIONS)
@@ -3679,6 +3680,7 @@ TOOL_DEFINITIONS: list[dict[str, Any]] = [
     *BREACH_CHECK_TOOL_DEFINITIONS,
     *THINK_LANGUAGE_TOOL_DEFINITIONS,
     *COMPOSER_SUGGEST_TOOL_DEFINITIONS,
+    *MESSAGE_REACTION_TOOL_DEFINITIONS,
     *GATE_OVERRIDE_TOOL_DEFINITIONS,
     *APP_CONTROL_TOOL_DEFINITIONS,
     # Jarvis styrer desk-vinduet indefra — Claude Desktops ccd_view (19/9-2026).
@@ -3884,33 +3886,7 @@ TOOL_DEFINITIONS: list[dict[str, Any]] = [
 # Dedup-reglen er SIDST-VINDER, fordi handler-dict'en registreres sidst-vinder:
 # definitionen skal beskrive den handler der faktisk kører.
 
-def _til_openai_form(td: dict[str, Any]) -> dict[str, Any]:
-    """Anthropic-formet definition → OpenAI-formet. Andet passerer urørt."""
-    if td.get("function"):
-        return td if td.get("type") == "function" else {"type": "function", **td}
-    if not td.get("name"):
-        return td
-    return {
-        "type": "function",
-        "function": {
-            "name": td["name"],
-            "description": td.get("description", ""),
-            "parameters": td.get("input_schema") or td.get("parameters")
-            or {"type": "object", "properties": {}},
-        },
-    }
-
-
-def _ensret_tool_definitions(defs: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    ensrettet = [_til_openai_form(t) for t in defs]
-    sidste: dict[str, int] = {}
-    for i, t in enumerate(ensrettet):
-        navn = (t.get("function") or {}).get("name")
-        if navn:
-            sidste[navn] = i
-    beholdt = set(sidste.values())
-    return [t for i, t in enumerate(ensrettet)
-            if i in beholdt or not (t.get("function") or {}).get("name")]
+from core.tools.tool_definition_normalization import _til_openai_form, _ensret_tool_definitions
 
 
 TOOL_DEFINITIONS = _ensret_tool_definitions(TOOL_DEFINITIONS)

@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 11753/21140 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 11755/21143 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -8,7 +8,7 @@ Generated from source. 11753/21140 functions/methods documented (55%). The list 
 |---|---|---|---|
 | `apps.api.jarvis_api` | 66 | 79 | 83% |
 | `apps.api.jarvis_api.middleware` | 16 | 27 | 59% |
-| `apps.api.jarvis_api.routes` | 807 | 1152 | 70% |
+| `apps.api.jarvis_api.routes` | 808 | 1153 | 70% |
 | `apps.api.jarvis_api.schemas` | 0 | 0 | 0% |
 | `apps.central_cli.central_cli` | 70 | 172 | 40% |
 | `apps.desktop` | 6 | 7 | 85% |
@@ -28,7 +28,7 @@ Generated from source. 11753/21140 functions/methods documented (55%). The list 
 | `core.memory` | 55 | 142 | 38% |
 | `core.plugins` | 6 | 9 | 66% |
 | `core.runtime` | 983 | 1714 | 57% |
-| `core.services` | 7976 | 14475 | 55% |
+| `core.services` | 7977 | 14476 | 55% |
 | `core.services.decision_triggers` | 3 | 6 | 50% |
 | `core.services.nexus_events` | 43 | 88 | 48% |
 | `core.services.prompt_sections` | 162 | 251 | 64% |
@@ -36,7 +36,7 @@ Generated from source. 11753/21140 functions/methods documented (55%). The list 
 | `core.services.visible_runs_sections` | 35 | 53 | 66% |
 | `core.skills` | 0 | 0 | 0% |
 | `core.skills.voice` | 39 | 49 | 79% |
-| `core.tools` | 711 | 1348 | 52% |
+| `core.tools` | 711 | 1349 | 52% |
 | `core.tools.agent_dispatch_tool` | 0 | 1 | 0% |
 | `core.tools.claude_dispatch` | 10 | 37 | 27% |
 | `core.undo` | 2 | 18 | 11% |
@@ -46,7 +46,7 @@ Generated from source. 11753/21140 functions/methods documented (55%). The list 
 | `scripts.diagnostics` | 1 | 7 | 14% |
 | `scripts.pipelines` | 64 | 83 | 77% |
 
-## Undocumented public functions (2856)
+## Undocumented public functions (2857)
 
 - `apps/api/jarvis_api/app.py` :: `create_app` (L239)
 - `apps/api/jarvis_api/mcp_server.py` :: `CapabilityGate.on_call_tool` (L1139)
@@ -1557,7 +1557,7 @@ Generated from source. 11753/21140 functions/methods documented (55%). The list 
 - `core/services/memory_write_policy.py` :: `list_pending_reviews` (L176)
 - `core/services/memory_write_policy.py` :: `reject_review` (L194)
 - `core/services/mermaid_render.py` :: `find_mermaid` (L86)
-- `core/services/message_feedback.py` :: `markér_gennemgået` (L383)
+- `core/services/message_feedback.py` :: `markér_gennemgået` (L408)
 - `core/services/meta_learning_hypotheses.py` :: `list_active_hypotheses` (L217)
 - `core/services/meta_learning_retrospective.py` :: `fetch_memo_by_id` (L266)
 - `core/services/meta_learning_retrospective.py` :: `list_recent_memos` (L282)
@@ -2619,6 +2619,7 @@ Generated from source. 11753/21140 functions/methods documented (55%). The list 
 - `core/tools/identity_pin_tools.py` :: `add_pin` (L92)
 - `core/tools/identity_pin_tools.py` :: `list_pins` (L87)
 - `core/tools/identity_pin_tools.py` :: `remove_pin` (L118)
+- `core/tools/message_reaction_tools.py` :: `react_to_message` (L5)
 - `core/tools/native_tool_gate.py` :: `is_disabled` (L26)
 - `core/tools/notification_tools.py` :: `exec_get_notification_preferences` (L23)
 - `core/tools/operator_tools.py` :: `operator_browser_click_async` (L693)

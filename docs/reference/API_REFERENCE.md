@@ -1,6 +1,6 @@
 # API_REFERENCE
 
-> Generated 2026-12-09 from app.routes (live) — 759 routes. Regenerate: `python scripts/api_reference_gen.py`. DO NOT hand-edit.
+> Generated 2026-12-09 from app.routes (live) — 760 routes. Regenerate: `python scripts/api_reference_gen.py`. DO NOT hand-edit.
 
 | Method | Path | Response model | Source |
 |---|---|---|---|
@@ -344,6 +344,7 @@
 | GET | `/chat/sessions/search` | dict | chat |
 | DELETE | `/chat/sessions/{session_id}` | dict | chat |
 | GET | `/chat/sessions/{session_id}` |  | chat |
+| GET | `/chat/sessions/{session_id}/assistant-reactions` | dict | chat_feedback |
 | POST | `/chat/sessions/{session_id}/cancel-active` | dict | chat |
 | GET | `/chat/sessions/{session_id}/documents` | dict | chat_documents |
 | POST | `/chat/sessions/{session_id}/documents` | dict | chat_documents |

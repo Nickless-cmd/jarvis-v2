@@ -1105,7 +1105,7 @@ export function CodeView({
   const fastgjorte = useFastgjorte(sessionId)
   const stemmer = useBeskedStemmer(config, sessionId)
   const stemStabil = useSenesteFn(stemmer.stem)
-  const reaktioner = useBeskedReaktioner(config, sessionId)
+  const reaktioner = useBeskedReaktioner(config, sessionId, runLever)
   const reaktionStabil = useSenesteFn(reaktioner.setReaction)
   const chatFlow = useChatFlow()
   const railAnchors = useRailAnkre(
@@ -1559,7 +1559,7 @@ export function CodeView({
               vote: m.role === 'assistant' ? (stemmer.votes[m.id] ?? null) : undefined,
               onVote: m.role === 'assistant' && sessionId && m.clientStatus !== 'server_missing_keep_stream'
                 ? stemStabil : undefined,
-              reaction: chatFlow.state.message_reactions_enabled && m.role === 'assistant' ? reaktioner.reactions[m.id] : undefined,
+              reaction: chatFlow.state.message_reactions_enabled ? (m.role === 'assistant' ? reaktioner.reactions[m.id] : reaktioner.assistantReactions[m.id]) : undefined,
               onReaction: chatFlow.state.message_reactions_enabled && m.role === 'assistant' && sessionId && m.clientStatus !== 'server_missing_keep_stream'
                 ? reaktionStabil : undefined,
               onRewind: m.role === 'user' && sessionId && !m.id.startsWith('u-') && stream.status !== 'working'

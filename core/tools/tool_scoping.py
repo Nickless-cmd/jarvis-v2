@@ -379,7 +379,7 @@ CHAT_MODE_TOOLS_BASE: frozenset[str] = frozenset({
     # naeste skridt, skal det staa som et forslag — ikke som prosa. Uden
     # værktøjet i scopet kan jeg ikke levere det, uanset hvor mange gange
     # reglen staar i prompten.
-    "suggest_next_task", "pause_and_ask",
+    "suggest_next_task", "pause_and_ask", "react_to_message",
     # ── Beregning og hus (maalt 22/11-2026) ───────────────────────────────
     #
     # Begge stod i kataloget og i INGEN af mode-listerne — samme moenster som
@@ -565,7 +565,7 @@ CODE_MODE_TOOLS_BASE: frozenset[str] = frozenset({
     # `home_assistant` staar her af samme grund som i chat-listen: ejeren skal
     # se den, member/guest filtreres af permission_engine, og `partner` faar
     # den via `_PARTNER_BY_MODE`.
-    "find_usages", "find_symbol", "calculate", "home_assistant",
+    "find_usages", "find_symbol", "calculate", "home_assistant", "react_to_message",
 })
 CODE_MODE_OWNER_EXTRA: frozenset[str] = frozenset({
     "read_file", "write_file", "edit_file", "search", "find_files", "bash",
@@ -610,7 +610,7 @@ CODE_MODE_OWNER_EXTRA: frozenset[str] = frozenset({
     # opgave efterlader et konkret næste træk. `pause_and_ask` hører med:
     # de to er samme beslutning (forslag vs. spørgsmål) og skal kunne vælges
     # i samme mode, ellers tvinger porten mig til at gætte.
-    "suggest_next_task", "pause_and_ask",
+    "suggest_next_task", "pause_and_ask", "react_to_message",
     # ── Commit-vejen uden shell (maalt 27/11-2026) ─────────────────────────
     #
     # `commit_attributed` stod i kataloget og i INGEN scope-liste. Porten

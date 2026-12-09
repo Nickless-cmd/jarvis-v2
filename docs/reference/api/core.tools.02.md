@@ -2,6 +2,29 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `core/tools/file_tools_exec.py`
+_Fil-tool executors (read_file / write_file / edit_file / read_tool_result /_
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_ws_read_text` | `(path)` | Læs encryption-aware (member .enc transparent). None hvis intet findes. | [src](../../../core/tools/file_tools_exec.py#L23) |
+| function | `_ws_write_text` | `(path, content)` | Skriv encryption-aware (member → .enc når ENCRYPT_ON_WRITE on). | [src](../../../core/tools/file_tools_exec.py#L29) |
+| function | `_ws_path_exists` | `(path)` | Eksistens encryption-aware: plaintext eller member .enc. | [src](../../../core/tools/file_tools_exec.py#L35) |
+| function | `_record_active_file` | `(path, op, args)` | Live-highlight: notér at Jarvis (i brugerens kontekst) rører `path`, så | [src](../../../core/tools/file_tools_exec.py#L43) |
+| function | `_safe_readback` | `(path)` | Læs filen tilbage — selv-sikker. None = den kunne ikke læses. | [src](../../../core/tools/file_tools_exec.py#L74) |
+| function | `_disk_readback` | `(path, *, start_line, span=…, mark=…)` | Nummereret udsnit af filen som den står på disken EFTER skrivningen. | [src](../../../core/tools/file_tools_exec.py#L87) |
+| function | `_er_stor_almindelig_fil` | `(target)` | En almindelig fil over `MAX_FULD_LAESNING_BYTES`? Krypterede `.enc`-filer og alt | [src](../../../core/tools/file_tools_exec.py#L124) |
+| function | `_noter_laesning_guard` | `(path, args)` | Registrér `path` som LÆST i denne session — nøglen read-before-write-vagten slår op i. | [src](../../../core/tools/file_tools_exec.py#L133) |
+| function | `_noter_laesning` | `(target, args)` | Fælles for begge læsestier: read-before-write-guarden og live-fremhævningen. | [src](../../../core/tools/file_tools_exec.py#L165) |
+| function | `_laes_stor_fil` | `(target, args)` | Læs en STOR fil uden at indlæse den: afvis binære, stream et linjeinterval, ellers | [src](../../../core/tools/file_tools_exec.py#L171) |
+| function | `_exec_read_file` | `(args)` | — | [src](../../../core/tools/file_tools_exec.py#L254) |
+| function | `_exec_read_tool_result` | `(args)` | — | [src](../../../core/tools/file_tools_exec.py#L343) |
+| function | `_exec_read_self_docs` | `(args)` | — | [src](../../../core/tools/file_tools_exec.py#L437) |
+| function | `_trust_giver_adgang` | `(args)` | Har dette kald adgang til at springe «uden for workspace»-kortet over? | [src](../../../core/tools/file_tools_exec.py#L453) |
+| function | `_exec_write_file` | `(args)` | — | [src](../../../core/tools/file_tools_exec.py#L494) |
+| function | `linjetal` | `(gammel, ny, erstatninger)` | (tilføjet, fjernet) for én erstatning ganget op — git-diff-semantik. | [src](../../../core/tools/file_tools_exec.py#L585) |
+| function | `_exec_edit_file` | `(args)` | — | [src](../../../core/tools/file_tools_exec.py#L617) |
+
 ## `core/tools/force_handlers.py`
 _Force-handlere — værktøjer der kører EFTER et menneske har godkendt._
 
@@ -406,6 +429,13 @@ _`render_mermaid` — et diagram der også når telefonen._
 | function | `_svg_til_png` | `(svg)` | SVG → PNG. Rejser RuntimeError med en brugbar årsag. | [src](../../../core/tools/mermaid_tool.py#L84) |
 | function | `_exec_render_mermaid` | `(args)` | Mermaid-kilde → PNG i tråden, så diagrammet også ses på mobilen. | [src](../../../core/tools/mermaid_tool.py#L114) |
 
+## `core/tools/message_reaction_tools.py`
+_Optional expression in an existing visible turn; never human feedback._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `react_to_message` | `(args)` | — | [src](../../../core/tools/message_reaction_tools.py#L5) |
+
 ## `core/tools/meta_learning_tools.py`
 _Meta-læring tools — Phase 1 (AGI track #3)._
 
@@ -498,34 +528,4 @@ _Native tools til notifikations-præferencer (notif-routing spec §4)._
 | function | `_uid` | `(args)` | — | [src](../../../core/tools/notification_tools.py#L12) |
 | function | `exec_get_notification_preferences` | `(args)` | — | [src](../../../core/tools/notification_tools.py#L23) |
 | function | `exec_set_notification_preferences` | `(args)` | Args (alle valgfri): global, briefing, reminder, reach_out, team_invite, | [src](../../../core/tools/notification_tools.py#L36) |
-
-## `core/tools/notify_out_tools.py`
-_Unified outgoing notification pipeline — ntfy, Discord, Slack, generic webhooks._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_load` | `()` | — | [src](../../../core/tools/notify_out_tools.py#L14) |
-| function | `_save` | `(data)` | — | [src](../../../core/tools/notify_out_tools.py#L26) |
-| function | `_caller_uid` | `()` | user_id for medlem-kalderen, eller "" hvis kalderen er ejeren. | [src](../../../core/tools/notify_out_tools.py#L36) |
-| function | `_bucket` | `(data, uid, *, create=…)` | Kanal-dict for ``uid`` ("" = ejer). Muterbar kun hvis den findes/create. | [src](../../../core/tools/notify_out_tools.py#L63) |
-| function | `_send_ntfy` | `(message, title, priority)` | — | [src](../../../core/tools/notify_out_tools.py#L82) |
-| function | `_send_discord` | `(url, message, title)` | — | [src](../../../core/tools/notify_out_tools.py#L90) |
-| function | `_send_slack` | `(url, message, title)` | — | [src](../../../core/tools/notify_out_tools.py#L103) |
-| function | `_send_generic` | `(url, message, title, extra)` | — | [src](../../../core/tools/notify_out_tools.py#L117) |
-| function | `_send_ntfy_url` | `(url, message, title, priority)` | Medlems-ntfy: POST til medlemmets EGET topic-url (aldrig ejerens topic). | [src](../../../core/tools/notify_out_tools.py#L134) |
-| function | `_dispatch` | `(channel_cfg, message, title, priority, *, member=…)` | — | [src](../../../core/tools/notify_out_tools.py#L146) |
-| function | `_exec_notify_out` | `(args)` | — | [src](../../../core/tools/notify_out_tools.py#L167) |
-| function | `_exec_notify_channel_add` | `(args)` | — | [src](../../../core/tools/notify_out_tools.py#L207) |
-| function | `_exec_notify_channel_list` | `(args)` | — | [src](../../../core/tools/notify_out_tools.py#L231) |
-| function | `_exec_notify_channel_delete` | `(args)` | — | [src](../../../core/tools/notify_out_tools.py#L243) |
-
-## `core/tools/nudge_broend_tools.py`
-_Nudge-brønd tools — Jarvis inspicerer, sender og afviser nudges._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_exec_nudge_inspect` | `(args)` | Vis pending nudges. | [src](../../../core/tools/nudge_broend_tools.py#L12) |
-| function | `_exec_nudge_send` | `(args)` | Send en nudge via notify_user (webchat/Discord). | [src](../../../core/tools/nudge_broend_tools.py#L53) |
-| function | `_exec_nudge_dismiss` | `(args)` | Afvis ét eller alle nudges. | [src](../../../core/tools/nudge_broend_tools.py#L137) |
-| function | `_exec_nudge_vent` | `(args)` | Trin 4: saet en nudge i venter — ikke afvist, ikke gentaget. | [src](../../../core/tools/nudge_broend_tools.py#L172) |
 

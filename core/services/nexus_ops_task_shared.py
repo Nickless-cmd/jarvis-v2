@@ -32,6 +32,7 @@ The task is only READ here, to verify the caller may see it at all.
 
 from __future__ import annotations
 
+import json
 import logging
 from typing import Any
 
@@ -119,6 +120,17 @@ def list_shared_tasks(mandate: dict[str, Any] | None, params: dict[str, Any]) ->
     if err:
         return err
 
+    cursor = p.get("cursor")
+    anchor = None
+    if cursor is not None:
+        try:
+            anchor = json.loads(cursor) if isinstance(cursor, str) and len(cursor) <= 256 else None
+        except ValueError:  # malformed page input is rejected before store access
+            anchor = None
+        if not isinstance(anchor, list) or len(anchor) != 2 or not all(isinstance(v, str) for v in anchor):
+            return {"status": "error", "code": "INVALID_PARAMS", "error": "invalid cursor"}
+        anchor = tuple(anchor)
+
     if state_store.er_ulaesbar(side_tasks._STATE_KEY):
         return {"status": "error", "code": "TASK_UNREADABLE",
                 "error": "side-task store could not be read"}
@@ -143,9 +155,15 @@ def list_shared_tasks(mandate: dict[str, Any] | None, params: dict[str, Any]) ->
                 continue
         rows.append(_shared_row(rec, principal, own_proposals))
 
-    rows.sort(key=lambda r: (str(r.get("created_at") or ""), str(r.get("side_task_id") or "")),
-              reverse=True)
-    return {"status": "ok", "tasks": rows[:limit], "total": len(rows)}
+    key = lambda r: (str(r.get("created_at") or ""), str(r.get("side_task_id") or ""))
+    rows.sort(key=key, reverse=True)
+    total = len(rows)
+    if anchor is not None:
+        rows = [r for r in rows if key(r) < anchor]
+    page = rows[:limit]
+    more = len(rows) > limit
+    return {"status": "ok", "tasks": page, "total": total, "has_more": more,
+            "next_cursor": json.dumps(key(page[-1]), separators=(",", ":")) if more else None}
 
 
 def submit_comment(mandate: dict[str, Any] | None, params: dict[str, Any]) -> dict[str, Any]:
@@ -271,14 +289,27 @@ def read_comments(mandate: dict[str, Any] | None, params: dict[str, Any]) -> dic
         return {"status": "error", "code": "INVALID_PARAMS",
                 "error": f"limit must be between 1 and {MAX_COMMENT_LIMIT}"}
 
+    order = p.get("order", "asc")
+    raw_cursor = p.get("cursor")
+    cursor = None
+    if order not in ("asc", "desc"):
+        return {"status": "error", "code": "INVALID_PARAMS", "error": "order must be asc or desc"}
+    if raw_cursor is not None:
+        import re
+        if not isinstance(raw_cursor, str) or not re.fullmatch(
+            r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\.[0-9]{1,6})?Z\|[A-Za-z0-9_-]{1,120}", raw_cursor
+        ):
+            return {"status": "error", "code": "INVALID_PARAMS", "error": "invalid cursor"}
+        cursor = tuple(raw_cursor.split("|"))
+
     record, err = _require_visible_task(principal, side_task_id)
     if err:
         return err
     assert record is not None
 
     try:
-        rows = comment_store.list_comments(side_task_id, limit=raw_limit)
-        total = comment_store.count_comments(side_task_id)
+        page = comment_store.page_comments(side_task_id, limit=raw_limit, order=order, cursor=cursor)
+        rows, total = page["rows"], page["total"]
     except Exception as exc:  # noqa: BLE001 — an unreadable thread must not read as an empty one
         logger.warning("nexus task.comments: store read failed for %s: %s", side_task_id, exc)
         return {"status": "error", "code": "COMMENTS_UNREADABLE",
@@ -289,6 +320,9 @@ def read_comments(mandate: dict[str, Any] | None, params: dict[str, Any]) -> dic
         "side_task_id": side_task_id,
         "comments": [_comment_projection(r) for r in rows],
         "count": len(rows),
+        "order": order,
+        "has_more": page["has_more"],
+        "next_cursor": page["next_cursor"],
         "total": total,
         "boundary": "shared discussion only: the task's prompt, mandate, internal "
                     "evidence and history remain behind task.history and its "
@@ -320,6 +354,7 @@ OPERATIONS: dict[str, Operation] = {
         service="nexus_ops_task_shared.list_shared_tasks",
         evidence="live side-task store read, filtered by the same visibility rule as the chat card",
         input_schema=_schema({
+            "cursor": {"type": "string", "maxLength": 256},
             "query": {"type": "string", "maxLength": MAX_QUERY_LEN},
             "status": {"type": "string", "maxLength": 40},
             "limit": {"type": "integer", "minimum": 1, "maximum": 100},
@@ -370,6 +405,8 @@ OPERATIONS: dict[str, Operation] = {
         input_schema=_schema({
             "side_task_id": _TASK_ID_PROP,
             "limit": {"type": "integer", "minimum": 1, "maximum": MAX_COMMENT_LIMIT},
+            "order": {"type": "string", "enum": ["asc", "desc"], "default": "asc"},
+            "cursor": {"type": "string", "maxLength": 160},
         }, required=["side_task_id"]),
         limits={"max_rows": MAX_COMMENT_LIMIT},
         status="tested",

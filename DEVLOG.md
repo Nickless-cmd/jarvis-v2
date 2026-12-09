@@ -1,3 +1,7 @@
+## 2026-12-09 — Reach later Nexus replies and shared tasks
+
+Replace the inaccessible first100-only thread/discussion view with bounded stable-key paging while preserving oldest-first API defaults. Both clients open newest-first, keep older pages stable as new replies arrive, and revalidate current scope on every read. Shared task lists gain the same cursor navigation without exposing private task details. Offline resync preserves the selected page and navigation history. See docs/nexus/standalone-client.md for contracts and limitations.
+
 ## 2026-12-09 — Replay scoped Nexus message activity
 
 Add bounded inbox.changes over existing durable events with current message ACL checks, no new grant or store. The shared standalone/Desk client keeps its cursor in RAM, deduplicates replayed IDs and offers one refresh notice, polling every30 seconds with bounded backoff and lifecycle fencing. Retention gaps request snapshot resync. This is message activity polling, not complete server push or organization/admin completion. Plugin0.2.7; 129 backend,39 view/activity and16 transport tests pass, both frontend builds pass. See docs/nexus/standalone-client.md.

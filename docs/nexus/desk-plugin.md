@@ -203,3 +203,29 @@ Validation: 129 focused backend, 39 shared-view/activity and 16 transport tests
 pass; standalone and TypeScript-checked Desk builds pass. Browser fixture QA
 shows one activity button, refreshed revision2 and no repeated notice for the
 same event. Production deployment evidence belongs in the active runtime tasks.
+
+
+## Complete conversation and shared-task paging (2026-12-09, plugin 0.2.8)
+
+Thread reads and task discussions accept bounded `limit`, `order` and `cursor`.
+Existing callers retain oldest-first defaults. The clients request newest-first
+pages of30, with older/newer/newest controls and cursors retained through
+verified offline resync. The shared task queue also exposes cursor paging;
+older list pages pause automatic refresh. Navigation resets the page.
+
+Pages use timestamp plus stable identifier, not positional offsets. Equal
+timestamps are deterministic and later arrivals do not shift an older page.
+Every request rechecks current visibility before paging; a cursor grants no
+access. Task discussion still grants no private task inspection or execution.
+Counts are current per request, not a frozen multi-request snapshot; edits,
+deletions and visibility changes can change totals. Return to newest to see
+new arrivals. No production comments/messages were fabricated for testing.
+
+Validation: backend tests cover more than100 rows, equal timestamps, new
+arrivals, hidden/foreign records, malformed cursors and revoked capabilities.
+Shared-view tests cover navigation, refusal, late results and offline resync.
+
+Measured:147 focused backend tests and45 shared-view tests pass, including the
+new offline cursor control. Both frontend builds pass. Browser fixture reached
+all125 messages over five pages, then returned to newly arrived message126.
+Proof: outputs/nexus-conversation-pages-fixture.png in the Codex workspace.

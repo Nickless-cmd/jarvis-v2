@@ -21,6 +21,7 @@ export interface ChatFlowContextValue {
   setPreference: (preference: ChatFlowPreference) => Promise<void>
   setSuggestionsEnabled: (enabled: boolean) => Promise<void>
   setMessageReactionsEnabled: (enabled: boolean) => Promise<void>
+  setPresencePreferences: (value: { presence_enabled?: boolean; presence_timezone?: string; quiet_start?: number; quiet_end?: number }) => Promise<void>
   setFollowupsEnabled: (enabled: boolean) => Promise<void>
   setReactionLearningEnabled: (enabled: boolean) => Promise<void>
   claimOnboarding: (runId: string) => Promise<OnboardingClaim>
@@ -37,6 +38,7 @@ const FALLBACK: ChatFlowContextValue = {
   setMessageReactionsEnabled: async () => undefined,
   setReactionLearningEnabled: async () => undefined,
   setFollowupsEnabled: async () => undefined,
+  setPresencePreferences: async () => undefined,
   claimOnboarding: async () => ({ ...DEFAULT_CHAT_FLOW_STATE, claimed: false, claim_id: null }),
   acknowledgeOnboarding: async () => undefined,
   recordObservation: async () => undefined,
@@ -97,6 +99,7 @@ export function ChatFlowProvider({ config, identity, children }: {
     preference?: ChatFlowPreference
     suggestions_enabled?: boolean
     message_reactions_enabled?: boolean
+    presence_enabled?: boolean; presence_timezone?: string; quiet_start?: number; quiet_end?: number
     followups_enabled?: boolean
     reaction_learning_enabled?: boolean
   }) => {
@@ -131,6 +134,7 @@ export function ChatFlowProvider({ config, identity, children }: {
     setPreference: (preference) => mutate({ preference }),
     setSuggestionsEnabled: (enabled) => mutate({ suggestions_enabled: enabled }),
     setMessageReactionsEnabled: (enabled) => mutate({ message_reactions_enabled: enabled }),
+    setPresencePreferences: (value) => mutate(value),
     setFollowupsEnabled: (enabled) => mutate({ followups_enabled: enabled }),
     setReactionLearningEnabled: (enabled) => mutate({ reaction_learning_enabled: enabled }),
     claimOnboarding: (runId) => claimChatFlowOnboarding(config, runId),

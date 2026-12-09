@@ -1,3 +1,4 @@
+import { ProactiveOpening } from './ProactiveOpening'
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { ApiConfig } from '../../lib/api'
 import { getConnectors, startConnect, type Connector } from '../../lib/connectorsApi'
@@ -105,6 +106,8 @@ export function GreetingHero({
         <div className="greeting-hello">{g.hello}, {userName}</div>
         <div className="greeting-line">{g.line}</div>
       </div>
+
+      <ProactiveOpening config={config} />
 
       {hint && (
         <div className="greeting-hint">

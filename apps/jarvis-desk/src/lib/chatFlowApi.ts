@@ -9,6 +9,7 @@ export interface ChatFlowState {
   explicit_user_choice: boolean
   suggestions_enabled: boolean
   message_reactions_enabled: boolean
+  presence_enabled?: boolean; presence_timezone?: string; quiet_start?: number; quiet_end?: number
   followups_enabled?: boolean
   reaction_learning_enabled: boolean
   last_suggestion_kind: ActiveChatFlowMode | null
@@ -46,7 +47,8 @@ export function patchChatFlowState(
     preference?: ChatFlowPreference
     suggestions_enabled?: boolean
     message_reactions_enabled?: boolean
-    followups_enabled?: boolean
+    presence_enabled?: boolean; presence_timezone?: string; quiet_start?: number; quiet_end?: number
+  followups_enabled?: boolean
     reaction_learning_enabled?: boolean
   },
 ): Promise<ChatFlowState> {

@@ -65,6 +65,10 @@ def _state_from_row(row) -> dict[str, Any]:
         "message_reactions_enabled": bool(row["message_reactions_enabled"]),
         "reaction_learning_enabled": bool(row["reaction_learning_enabled"]),
         "followups_enabled": bool(row["followups_enabled"]),
+        "presence_enabled": bool(row["presence_enabled"]),
+        "presence_timezone": str(row["presence_timezone"]),
+        "quiet_start": int(row["quiet_start"]),
+        "quiet_end": int(row["quiet_end"]),
         "last_suggestion_kind": row["last_suggestion_kind"],
         "last_suggestion_at": row["last_suggestion_at"],
         "suggestion_rejections": int(row["suggestion_rejections"]),
@@ -95,6 +99,10 @@ def set_chat_flow_state(
     message_reactions_enabled: bool | None = None,
     reaction_learning_enabled: bool | None = None,
     followups_enabled: bool | None = None,
+    presence_enabled: bool | None = None,
+    presence_timezone: str | None = None,
+    quiet_start: int | None = None,
+    quiet_end: int | None = None,
     explicit: bool = False,
 ) -> dict[str, Any]:
     if preference is not None and preference not in VALID_PREFERENCES:
@@ -112,6 +120,16 @@ def set_chat_flow_state(
     if message_reactions_enabled is not None:
         assignments.append("message_reactions_enabled = ?")
         values.append(int(message_reactions_enabled))
+    if presence_timezone is not None:
+        from zoneinfo import ZoneInfo
+        ZoneInfo(presence_timezone)
+    for key, value in (('presence_enabled', presence_enabled), ('presence_timezone', presence_timezone),
+                       ('quiet_start', quiet_start), ('quiet_end', quiet_end)):
+        if value is not None:
+            if key.startswith('quiet_') and not 0 <= int(value) <= 23:
+                raise ValueError('quiet hour must be between 0 and 23')
+            assignments.append(f'{key} = ?')
+            values.append(int(value) if isinstance(value, bool) else value)
     if followups_enabled is not None:
         assignments.append("followups_enabled = ?")
         values.append(int(followups_enabled))

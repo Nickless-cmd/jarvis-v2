@@ -193,3 +193,17 @@ async def presence_state() -> dict:
     except Exception:
         return {"valence": {"tone": "neutral", "score": 0.0, "intensity": 0.0, "trend": None},
                 "self": {}, "generation": None}
+
+
+class OpeningBody(BaseModel):
+    busy: bool = False
+    composing: bool = False
+
+
+@router.post('/presence/opening')
+def presence_opening(body: OpeningBody) -> dict:
+    uid = _current_user()
+    if not uid:
+        raise HTTPException(status_code=401, detail='Login kræves')
+    from core.services.proactive_presence import claim_opening
+    return claim_opening(user_id=uid, busy=body.busy, composing=body.composing)

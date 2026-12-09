@@ -30,6 +30,7 @@ describe('ChatFlowSuggestion', () => {
       setMessageReactionsEnabled: vi.fn(),
       setReactionLearningEnabled: vi.fn(),
       setFollowupsEnabled: vi.fn(),
+      setPresencePreferences: vi.fn(),
       claimOnboarding: vi.fn(),
       acknowledgeOnboarding: vi.fn(),
       recordObservation: vi.fn(),

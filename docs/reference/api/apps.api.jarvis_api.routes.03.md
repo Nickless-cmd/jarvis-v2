@@ -529,6 +529,8 @@ _Device-presence + proaktive desktop-notifikationer. Scoper til auth'et bruger._
 | function | `notification_preferences_set` | `(body)` | app-UI sætter kanal-præferencer (global + per-type + quiet hours). | [src](../../../apps/api/jarvis_api/routes/presence.py#L122) |
 | function | `presence_debug` | `()` | — | [src](../../../apps/api/jarvis_api/routes/presence.py#L138) |
 | function | `presence_state` | `()` | Spec E / E0 — TILSTANDS-KONTRAKTEN: Centralens ægte valens + selv-tilstand → jarvis-desk kan | [src](../../../apps/api/jarvis_api/routes/presence.py#L168) |
+| class | `OpeningBody` | `` | — | [src](../../../apps/api/jarvis_api/routes/presence.py#L198) |
+| function | `presence_opening` | `(body)` | — | [src](../../../apps/api/jarvis_api/routes/presence.py#L204) |
 
 ## `apps/api/jarvis_api/routes/provider_registry.py`
 _Registret over udbydere og modeller — laesning OG skrivning. Owner-only._

@@ -421,6 +421,15 @@ def _ensure_chat_flow_preferences_table(conn) -> None:
     columns = {str(r[1]) for r in conn.execute("PRAGMA table_info(chat_flow_preferences)")}
     if "message_reactions_enabled" not in columns:
         conn.execute("ALTER TABLE chat_flow_preferences ADD COLUMN message_reactions_enabled INTEGER NOT NULL DEFAULT 1")
+    for name, declaration in (
+        ('presence_enabled', 'INTEGER NOT NULL DEFAULT 0'),
+        ('presence_timezone', "TEXT NOT NULL DEFAULT 'UTC'"),
+        ('quiet_start', 'INTEGER NOT NULL DEFAULT 22'),
+        ('quiet_end', 'INTEGER NOT NULL DEFAULT 8'),
+        ('last_opening_at', "TEXT NOT NULL DEFAULT ''"),
+    ):
+        if name not in columns:
+            conn.execute(f'ALTER TABLE chat_flow_preferences ADD COLUMN {name} {declaration}')
     if "followups_enabled" not in columns:
         conn.execute("ALTER TABLE chat_flow_preferences ADD COLUMN followups_enabled INTEGER NOT NULL DEFAULT 0")
     if "reaction_learning_enabled" not in columns:

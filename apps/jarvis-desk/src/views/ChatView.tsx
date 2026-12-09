@@ -1409,7 +1409,7 @@ export function ChatView({
           </Fragment>
         ))}
         <ContextualFollowups key={sessionId} config={raekkeConfig} sessionId={sessionId}
-          messageId={sessions.messages.at(-1)?.id} busy={runLever || bgActive} enabled={!!chatFlow.state.followups_enabled} onSend={resendStabil} />
+          messageId={sessions.messages.at(-1)?.id} busy={runLever || bgActive || afslutterSvarPacing} enabled={!!chatFlow.state.followups_enabled} onSend={resendStabil} />
         {/* Den levende tur tegnes fra det øjeblik den kører — også før den
             første blok findes, så turens hoved kan stå der med det samme.
             (Bjørn 17/10-2026: «tur hoved … skal være der osse uden tool

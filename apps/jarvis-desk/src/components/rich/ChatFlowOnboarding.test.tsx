@@ -48,6 +48,7 @@ describe('ChatFlowOnboarding', () => {
       setMessageReactionsEnabled: vi.fn(),
       setReactionLearningEnabled: vi.fn(),
       setFollowupsEnabled: vi.fn(),
+      setPresencePreferences: vi.fn(),
       claimOnboarding: claim,
       acknowledgeOnboarding: acknowledge,
       recordObservation: vi.fn(),

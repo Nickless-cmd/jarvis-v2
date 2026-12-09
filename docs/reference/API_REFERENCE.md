@@ -1,6 +1,6 @@
 # API_REFERENCE
 
-> Generated 2026-12-09 from app.routes (live) — 762 routes. Regenerate: `python scripts/api_reference_gen.py`. DO NOT hand-edit.
+> Generated 2026-12-09 from app.routes (live) — 763 routes. Regenerate: `python scripts/api_reference_gen.py`. DO NOT hand-edit.
 
 | Method | Path | Response model | Source |
 |---|---|---|---|
@@ -737,6 +737,7 @@
 | GET | `/plugins/rulesets/{plugin_id}` | dict | plugins |
 | PUT | `/plugins/rulesets/{plugin_id}` | dict | plugins |
 | GET | `/presence/debug` | dict | presence |
+| POST | `/presence/opening` | dict | presence |
 | POST | `/presence/ping` | dict | presence |
 | GET | `/presence/state` | dict | presence |
 | POST | `/push/register` | dict | push |

@@ -30,6 +30,10 @@ class PreferenceUpdate(_StrictModel):
     message_reactions_enabled: bool | None = None
     reaction_learning_enabled: bool | None = None
     followups_enabled: bool | None = None
+    presence_enabled: bool | None = None
+    presence_timezone: str | None = Field(default=None, max_length=100)
+    quiet_start: int | None = Field(default=None, ge=0, le=23)
+    quiet_end: int | None = Field(default=None, ge=0, le=23)
 
 
 class OnboardingClaim(_StrictModel):
@@ -68,8 +72,15 @@ def preferences_patch(payload: PreferenceUpdate) -> dict:
     if all(value is None for value in (
         payload.preference, payload.suggestions_enabled,
         payload.message_reactions_enabled, payload.reaction_learning_enabled, payload.followups_enabled,
+        payload.presence_enabled, payload.presence_timezone, payload.quiet_start, payload.quiet_end,
     )):
         raise HTTPException(status_code=400, detail="at least one preference is required")
+    if payload.presence_timezone is not None:
+        from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+        try:
+            ZoneInfo(payload.presence_timezone)
+        except (ValueError, ZoneInfoNotFoundError) as exc:
+            raise HTTPException(status_code=400, detail='Unknown timezone') from exc
     return set_chat_flow_state(
         _principal(),
         preference=payload.preference,
@@ -77,6 +88,9 @@ def preferences_patch(payload: PreferenceUpdate) -> dict:
         message_reactions_enabled=payload.message_reactions_enabled,
         reaction_learning_enabled=payload.reaction_learning_enabled,
         followups_enabled=payload.followups_enabled,
+        presence_enabled=payload.presence_enabled,
+        presence_timezone=payload.presence_timezone,
+        quiet_start=payload.quiet_start, quiet_end=payload.quiet_end,
         explicit=payload.preference is not None,
     )
 

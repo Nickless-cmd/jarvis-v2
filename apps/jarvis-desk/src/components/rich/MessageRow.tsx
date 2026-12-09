@@ -30,7 +30,7 @@ import { CODE_FOLD_MS, codeVisibleBlocks, codeAnswerStarted, codeHasLateWork } f
 import { fadeMsForRate, delayMsForFade } from '../../lib/paceFade'
 import type { MessageVote } from '../../lib/feedbackApi'
 
-function CodeAssistantTranscript({ blocks, density, streaming, finalAnswerStarted, arbejdeEfterSvar, beskedId, config,
+function CodeAssistantTranscript({ blocks, density, streaming, status, finalAnswerStarted, arbejdeEfterSvar, beskedId, config,
   rundeEtiketter, tankeResumeer, raekker, elapsedMs, tokens, varighedSekunder, runId, turId, onPaced, workingStep, workingStepRunde, rateUd }: {
   workingStep?: string | null
   workingStepRunde?: string | null
@@ -39,6 +39,7 @@ function CodeAssistantTranscript({ blocks, density, streaming, finalAnswerStarte
   blocks: ContentBlock[]
   density: 'compact' | 'full'
   streaming: boolean
+  status: StreamStatus
   finalAnswerStarted: boolean
   /** Der er kommet arbejde efter svar-låsen; runderne vises uden for hovedet. */
   arbejdeEfterSvar?: boolean
@@ -56,6 +57,11 @@ function CodeAssistantTranscript({ blocks, density, streaming, finalAnswerStarte
   /** Kaldes når pacingen har indhentet hele teksten (se `pacingFaerdig`). */
   onPaced?: () => void
 }) {
+  // En hængende eller genoprettende transport er stadig uafklaret. Behold
+  // Code-transskriptets live-fold indtil runtime enten starter svaret eller
+  // leverer en afsluttende status.
+  const awaitingTransport = (status === 'hung' || status === 'reconnecting') && !finalAnswerStarted
+  const presentationStreaming = streaming || awaitingTransport
   // ── To ure, ét valg (19/10-2026) ────────────────────────────────────────
   //
   // Begge hooks KALDES ubetinget — hooks-reglen forbyder en betinget call. Men
@@ -108,7 +114,7 @@ function CodeAssistantTranscript({ blocks, density, streaming, finalAnswerStarte
   // Sand fra turen starter til det SIDSTE tegn er vist, ogsaa efter
   // `message_stop` hvor paceren indhenter resten. Falsk for en persisteret
   // besked (alt er vist fra start) og for en tur uden tekst.
-  const svarRuller = streaming || (alleTekst.length > 0 && !pacingFaerdig)
+  const svarRuller = presentationStreaming || (alleTekst.length > 0 && !pacingFaerdig)
   // ── Er der stadig tekst UNDER ANKOMST? (målt 28/11-2026) ─────────────────
   //
   // `pacingFaerdig` betyder «paceren har indhentet alt MODTAGET indtil nu» —
@@ -158,7 +164,7 @@ function CodeAssistantTranscript({ blocks, density, streaming, finalAnswerStarte
   //     aktive linje indtil syntesens første indhold ankommer.
   const sidsteBlok = blocks[blocks.length - 1]
   const sidsteErTekst = sidsteBlok?.type === 'text' && sidsteBlok.text.trim().length > 0
-  const synteseSkrives = streaming && sidsteErTekst
+  const synteseSkrives = presentationStreaming && sidsteErTekst
   const skjulAktivRunde = usePacingWorkLine(synteseSkrives)
   const hasLateWork = raekker && codeHasLateWork(blocks)
   const onPacedRef = useRef(onPaced)
@@ -166,20 +172,20 @@ function CodeAssistantTranscript({ blocks, density, streaming, finalAnswerStarte
   useEffect(() => {
     // Kun EFTER strømmen er slut: undervejs indhenter paceren kilden hele
     // tiden, og et signal dér ville melde «færdig» midt i turen.
-    if (streaming || !pacingFaerdig) return
+    if (presentationStreaming || !pacingFaerdig) return
     // Keep the live row through the late rounds' exit, then hand over.
     const timer = window.setTimeout(() => onPacedRef.current?.(),
       hasLateWork ? CODE_FOLD_MS + 50 : 0)
     return () => window.clearTimeout(timer)
-  }, [streaming, pacingFaerdig, hasLateWork])
+  }, [presentationStreaming, streaming, pacingFaerdig, hasLateWork])
   return raekker
-    ? <RaekkeTranskript blocks={visible} runtimeBlokke={blocks} streaming={streaming} finalAnswerStarted={shownAnswerStarted}
+    ? <RaekkeTranskript blocks={visible} runtimeBlokke={blocks} streaming={presentationStreaming} finalAnswerStarted={shownAnswerStarted}
         svarRuller={svarRuller}
         arbejdeEfterSvar={arbejdeEfterSvar}
         beskedId={beskedId} runId={runId} turId={turId} config={config} rundeEtiketter={rundeEtiketter}
         elapsedMs={elapsedMs} tokens={tokens} varighedSekunder={varighedSekunder}
         skjulAktivRunde={skjulAktivRunde} workingStep={workingStep} workingStepRunde={workingStepRunde} />
-    : <BlocksRenderer blocks={paced} density={density} streaming={streaming} hale={svarRuller} bevarBlokke
+    : <BlocksRenderer blocks={paced} density={density} streaming={presentationStreaming} hale={svarRuller} bevarBlokke
         rundeEtiketter={rundeEtiketter} tankeResumeer={tankeResumeer}
         beskedId={beskedId} config={config} />
 }
@@ -416,7 +422,8 @@ function MessageRowImpl({
                   sessionId={sessionId}
                   paceFinalAnswer={paceFinalAnswer} flushFinalAnswer={flushFinalAnswer}
                   onAnswerPaced={onAnswerPaced} />
-              : <CodeAssistantTranscript key={turId ?? runId ?? beskedId} turId={turId} blocks={blocks} density={density} streaming={streaming} onPaced={onAnswerPaced}
+              : <CodeAssistantTranscript key={turId ?? runId ?? beskedId} turId={turId} blocks={blocks} density={density} streaming={streaming}
+                  status={status ?? (streaming ? 'working' : 'done')} onPaced={onAnswerPaced}
                   finalAnswerStarted={finalAnswerStarted} arbejdeEfterSvar={arbejdeEfterSvar} beskedId={beskedId} config={config}
                   rundeEtiketter={rundeEtiketter} tankeResumeer={tankeResumeer} raekker={raekker}
                   runId={runId} workingStep={workingStep} workingStepRunde={workingStepRunde} rateUd={paceRef}

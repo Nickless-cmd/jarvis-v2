@@ -4012,3 +4012,8 @@ history keeps its existing fallback. Eight focused phase tests and the related
 stream/media suites pass; the web build succeeds. This closes only the Desk
 transport-state gap in side-a02c609438; live browser and installed native
 acceptance remain open.
+
+Code presentation now applies the same unresolved-transport gate as Chat: a
+`hung` or `reconnecting` status keeps the transcript work fold open and prevents
+the pacing handoff until the runtime reports the final-answer phase. Regression
+cases cover both statuses; focused MessageRow and transcript tests pass.

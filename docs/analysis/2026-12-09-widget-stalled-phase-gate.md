@@ -16,10 +16,17 @@ the runtime-owned phase. `error` and `interrupted` retain their existing
 interrupted presentation behavior. Completed legacy history retains its
 status-based fallback for old persisted turns.
 
+Code presentation also keeps its work fold open and prevents its pacing handoff
+for `hung` and `reconnecting` until the runtime confirms the final-answer phase.
+
 ## Validation
 
 - `ChatFlowPresentation.afbrudt.test.tsx`: 8 passed, including new `hung` and
   `reconnecting` cases.
+- `MessageRow.test.tsx`: 26 passed, including Code-mode transport cases.
+- `RaekkeTranskript.mediaPhase.test.tsx`: 4 passed.
+- `streamAcceptance.test.ts`: 4 passed; its type guard uses an explicit narrow
+  cast for the legacy `tool_result` comparison.
 - Related Desk suites (`ChatFlowPresentation.afbrudt`,
   `RaekkeTranskript.mediaPhase`, `streamReducer`): 68 passed.
 - `npm run build:web`: passed. Existing Rollup dependency/chunk-size warnings

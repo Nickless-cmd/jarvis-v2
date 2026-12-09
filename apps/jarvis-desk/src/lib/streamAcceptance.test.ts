@@ -136,7 +136,7 @@ describe('streaming-accept: ægte emitter → ægte parser → ægte reducer', (
       liveBlokke(s).map((b) => {
         if (b.type === 'text') return `text:${(b as { text: string }).text}`
         if (b.type === 'tool_use') return `tool_use:${(b as { name: string }).name}`
-        if (b.type === 'tool_result') return `tool_result:${(b as { content: string }).content}`
+        if ((b as { type: string }).type === 'tool_result') return `tool_result:${(b as unknown as { content: string }).content}`
         return b.type
       })
 

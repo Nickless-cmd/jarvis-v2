@@ -47,6 +47,18 @@ describe('MessageRow', () => {
     } finally { localStorage.removeItem(RAEKKE_KEY) }
   })
 
+  it.each(['hung', 'reconnecting'] as const)('keeps Code work unresolved during %s', (status) => {
+    localStorage.setItem(RAEKKE_KEY, '1')
+    try {
+      const { container } = render(<SettingsProvider><MessageRow presentation="code" role="assistant" status={status}
+        blocks={[
+          { type: 'tool_use', id: `transport-${status}`, name: 'read_file', input: {}, status: 'done' },
+          { type: 'file', filename: 'report.txt', mime_type: 'text/plain', attachment_id: `file-${status}` },
+        ]} density="compact" streaming={false} /></SettingsProvider>)
+      expect(container.querySelector('.rv-gruppe-ydre')).toHaveAttribute('data-aaben', 'true')
+    } finally { localStorage.removeItem(RAEKKE_KEY) }
+  })
+
   it.each(['chat', 'code'] as const)('viser GitHub-ikon og klikbar bar hash i %s mode', (presentation) => {
     const { container } = render(<MessageRow presentation={presentation} chatMode="living" status="done"
       role="assistant" blocks={[{ type: 'text', text: 'Commit 442b3bc85 er deployet.' }]}

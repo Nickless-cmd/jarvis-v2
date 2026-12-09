@@ -1919,3 +1919,7 @@ status alone; the runtime phase signal remains authoritative. Focused phase,
 stream reducer and legacy media suites pass (68 tests), and the PWA/web build
 succeeds. The change does not establish live browser or installed native
 acceptance; side-a02c609438 remains open for its remaining gates.
+
+Code mode now also keeps the work fold open for `hung` and `reconnecting`
+transport states and withholds its completion handoff until final-answer
+confirmation. Both regression cases pass in the focused MessageRow suite.

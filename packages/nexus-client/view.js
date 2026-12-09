@@ -1,3 +1,4 @@
+import { renderAccess } from './access-view.js';
 import { watchInboxChanges } from './activity.js';
 import { renderReviewEvidence } from './review-view.js';
 import { parseNexusLink, nexusLinkFor } from './links.js';
@@ -8,9 +9,9 @@ export function mountNexusWorkspace(app, { client, identity, onDisconnect, disco
   let selection = null, disposed = false, navigation = 0;
   let offline = navigator.onLine === false, resyncing = false, resyncAgain = false;
   let stopActivity = () => {};
-  let generation = 0, request = 0, timer, tab = 'inbox', failures = 0, inboxPages = [''];
+  let generation = 0, request = 0, timer, tab = 'inbox', failures = 0, listPages = [''];
   app.classList.add('nexus-client');
-const labels = { inbox: 'Inbox', rooms: 'Rooms', tasks: 'Tasks', peers: 'People', reviews: 'Reviews', evidence: 'My evidence', privateFiles: 'My files', sharedFiles: 'Shared files' };
+const labels = { access: 'My access', inbox: 'Inbox', rooms: 'Rooms', tasks: 'Tasks', peers: 'People', reviews: 'Reviews', evidence: 'My evidence', privateFiles: 'My files', sharedFiles: 'Shared files' };
 const operations = { inbox: ['inbox.list', { limit: 50 }], rooms: ['room.list', { limit: 50 }],
   tasks: ['tasks.list', { limit: 50 }], reviews: ['review.list', {}], evidence: ['evidence.list', {}], peers: ['peer.discover', {}], privateFiles: ['workspace.list', {}], sharedFiles: ['shared.workspace.list', {}] };
 function el(tag, text, attrs = {}) {
@@ -37,7 +38,7 @@ function workspace(identity) {
   const header = el('header'); header.append(el('strong', 'NEXUS'), el('span', identity.principal, { class: 'identity' }), button(disconnectLabel, disconnect));
   const layout = el('div', undefined, { class: 'layout' }), nav = el('nav', undefined, { 'aria-label': 'Workspace' });
   for (const [key, label] of Object.entries(labels)) {
-    const item = button(label, () => { navigation++; tab = key; inboxPages = ['']; refresh(); }); item.dataset.tab = key; nav.append(item);
+    const item = button(label, () => { navigation++; tab = key; listPages = ['']; refresh(); }); item.dataset.tab = key; nav.append(item);
   }
   nav.append(el('p', 'Read-only preview', { class: 'muted' }));
   const main = el('main'), toolbar = el('div', undefined, { class: 'toolbar' });
@@ -62,6 +63,10 @@ function badges(card, row) {
   card.append(line);
 }
 function rows(data) {
+  if (tab === 'access') {
+    const target = app.querySelector('#items'); target.replaceChildren();
+    renderAccess(target, data, { el }); return;
+  }
   const records = data.messages ?? data.rooms ?? data.tasks ?? data.peers ?? data.reviews ?? data.evidence ?? data.workspaces ?? [];
   if (!Array.isArray(records)) throw new Error('The server returned an unsupported view.');
   const items = app.querySelector('#items'); items.replaceChildren();
@@ -75,14 +80,14 @@ function rows(data) {
       const date = new Date(typeof row.created_at === 'number' ? row.created_at * 1000 : row.created_at);
       card.append(el('time', Number.isNaN(date.valueOf()) ? 'Time unknown' : date.toLocaleString()),
         button('Read message', () => detail('inbox.read', { message_id: row.message_id })));
-      if (row.thread_id) card.append(button('Open thread', () => detail('thread.read', { thread_id: row.thread_id, include_bodies: true })));
+      if (row.thread_id) card.append(button('Open thread', () => detail('thread.read', { thread_id: row.thread_id, include_bodies: true, limit: 30, order: 'desc' })));
     } else if (tab === 'rooms') {
       card.append(el('p', row.description || 'Shared room'),
         button('Open room', () => detail('room.read', { room_id: row.room_id, limit: 30, order: 'desc', include_bodies: true })));
     } else if (tab === 'tasks') {
       card.append(el('p', 'Status: ' + (row.status || 'unknown')), el('p', row.tldr || ''), el('small', row.side_task_id || row.task_id || ''));
       if (row.side_task_id) {
-        card.append(button('Read discussion', () => detail('task.comments', { side_task_id: row.side_task_id, limit: 100 })));
+        card.append(button('Read discussion', () => detail('task.comments', { side_task_id: row.side_task_id, limit: 30, order: 'desc' })));
         if (row.owned_by_caller === true) card.append(button('Inspect task', () => detail('task.read', { side_task_id: row.side_task_id })));
       }
     } else if (tab === 'reviews') {
@@ -102,17 +107,34 @@ function rows(data) {
     items.append(card);
   }
   items.append(el('p', 'Showing ' + records.length + (Number.isFinite(data.total) ? ' of ' + data.total : '') + '.', { class: 'muted' }));
-  if (tab === 'inbox') {
-    const pages = el('div', undefined, { class: 'toolbar', 'aria-label': 'Inbox pages' });
-    if (inboxPages.length > 1) pages.append(button('Newer messages', () => { inboxPages.pop(); refresh(); }));
-    if (data.has_more && data.next_before) pages.append(button('Older messages', () => { inboxPages.push(data.next_before); refresh(); }));
+  if (tab === 'inbox' || tab === 'tasks') {
+    const tasks = tab === 'tasks';
+    const pages = el('div', undefined, { class: 'toolbar', 'aria-label': tasks ? 'Task pages' : 'Inbox pages' });
+    if (listPages.length > 1) pages.append(button(tasks ? 'Newer tasks' : 'Newer messages', () => { listPages.pop(); refresh(); }));
+    const next = tasks ? data.next_cursor : data.next_before;
+    if (data.has_more && typeof next === 'string') pages.append(button(tasks ? 'Older tasks' : 'Older messages', () => { listPages.push(next); refresh(); }));
     items.append(pages);
   }
 
 }
-async function detail(operation, params, verifiedResync = false) {
+function conversationPages(target, operation, params, result, pages) {
+  const controls = el('div', undefined, { class: 'toolbar', 'aria-label': 'Conversation pages' });
+  const openPage = next => {
+    const args = { ...params }; delete args.cursor;
+    if (next.at(-1)) args.cursor = next.at(-1);
+    void detail(operation, args, false, next);
+  };
+  if (pages.length > 1) {
+    controls.append(button('Newest messages', () => openPage([''])),
+      button('Newer messages', () => openPage(pages.slice(0, -1))));
+  }
+  if (result.has_more && typeof result.next_cursor === 'string')
+    controls.append(button('Older messages', () => openPage([...pages, result.next_cursor])));
+  target.append(controls);
+}
+async function detail(operation, params, verifiedResync = false, pages = ['']) {
   const epoch = generation, selectedTab = tab, target = app.querySelector('#detail'), serial = ++request;
-  selection = { operation, params };
+  selection = { operation, params, pages };
   if (offline) { unavailable(); return; }
   if (resyncing && verifiedResync !== true) return;
   target.replaceChildren(el('p', 'Loading…')); target.focus();
@@ -140,6 +162,7 @@ async function detail(operation, params, verifiedResync = false) {
         target.append(card);
       }
       target.append(el('p', 'Showing ' + comments.length + ' of ' + (result.total ?? comments.length) + ' shared comments. Private task details require ownership.', { class: 'muted' }));
+      conversationPages(target, operation, params, result, pages);
       return;
     }
     if (operation === 'task.read') {
@@ -154,6 +177,10 @@ async function detail(operation, params, verifiedResync = false) {
       const card = el('article'); card.append(el('h3', row.summary || row.sender_principal || 'Message'));
       badges(card, row); card.append(el('p', row.body || 'No message body available.', { class: 'body' })); target.append(card);
     }
+    if (operation === 'thread.read') {
+      target.append(el('p', 'Showing ' + (result.messages?.length ?? 0) + ' of ' + (result.message_count ?? 'unknown') + ' messages. Newest first.', { class: 'muted' }));
+      conversationPages(target, operation, params, result, pages);
+    }
     if (operation === 'room.read') {
       const offset = params.offset || 0, pages = el('div', undefined, { class: 'toolbar' });
       if (offset > 0) pages.append(button('Newer room messages', () => detail(operation, { ...params, offset: Math.max(0, offset - 30) })));
@@ -166,6 +193,7 @@ async function refresh(verifiedResync = false) {
   clearTimeout(timer); if (!client) return;
   const epoch = generation, selectedTab = tab, serial = ++request;
   app.querySelector('#title').textContent = labels[tab];
+  app.querySelector('[name=filter]').closest('label').hidden = tab === 'access';
   for (const item of app.querySelectorAll('nav button')) item.setAttribute('aria-current', item.dataset.tab === tab ? 'page' : 'false');
   selection = null;
   app.querySelector('#items').replaceChildren(); app.querySelector('#detail').replaceChildren();
@@ -174,14 +202,25 @@ async function refresh(verifiedResync = false) {
   if (resyncing && verifiedResync !== true) return;
   status.textContent = 'Refreshing…';
   try {
-    const [operation, defaults] = operations[selectedTab];
-    const params = selectedTab === 'inbox' && inboxPages.at(-1) ? { ...defaults, before: inboxPages.at(-1) } : defaults;
-    const result = await client.read(operation, params);
+    let result;
+    if (selectedTab === 'access') {
+      result = await client.verifyIdentity();
+      if (epoch !== generation || serial !== request) return;
+      if (result.principal !== identity.principal || result.mandate_revision !== identity.mandate_revision)
+        throw new Error('Nexus authority changed.');
+    } else {
+      const [operation, defaults] = operations[selectedTab];
+      const params = listPages.at(-1) ? { ...defaults, [selectedTab === 'tasks' ? 'cursor' : 'before']: listPages.at(-1) } : defaults;
+      result = await client.read(operation, params);
+    }
     if (epoch !== generation || serial !== request) return;
     app.querySelector('[name=filter]').value = '';
     rows(result); failures = 0; status.textContent = 'Updated ' + new Date().toLocaleTimeString() + '. Refreshes every minute while visible; pauses while reading or on older pages.';
   } catch (error) {
     if (epoch !== generation || serial !== request) return;
+    if (selectedTab === 'access') {
+      dispose(); onDisconnect('Nexus access could not be verified. The view was cleared; reconnect to continue.'); return;
+    }
     failures++; status.textContent = error.message + ' Updates unavailable; retrying shortly.';
   }
   if (epoch === generation) schedule();
@@ -200,7 +239,7 @@ function schedule() {
       const selected = selection;
       if (selected) await client.read(selected.operation, selected.params);
       if (epoch !== generation) return;
-      if (!document.hidden && inboxPages.length === 1 && !selection) { await refresh(); return; }
+      if (!document.hidden && listPages.length === 1 && !selection) { await refresh(); return; }
     } catch {
       if (epoch !== generation) return;
       dispose(); onDisconnect('Nexus access could not be verified. The view was cleared; reconnect to continue.'); return;
@@ -237,7 +276,7 @@ async function reconnected() {
     const nav = navigation, selected = selection;
     await refresh(true);
     if (disposed || epoch !== generation || nav !== navigation) return;
-    if (selected) await detail(selected.operation, selected.params, true);
+    if (selected) await detail(selected.operation, selected.params, true, selected.pages);
   } catch {
     if (disposed || epoch !== generation) return;
     dispose(); onDisconnect('Nexus access could not be verified. The view was cleared; reconnect to continue.');
@@ -252,7 +291,7 @@ async function openLocation() {
   const route = parseNexusLink(window.location.hash);
   if (!route || disposed) return;
   const serial = ++navigation;
-  tab = route.tab; inboxPages = [''];
+  tab = route.tab; listPages = [''];
   await refresh();
   if (disposed || serial !== navigation) return;
   await detail(route.operation, route.params);
@@ -271,7 +310,7 @@ if (Array.isArray(identity.capabilities) && identity.capabilities.includes('nexu
       if (initial && resyncRequired && tab === 'inbox' && !selection) { void refresh(); return; }
       const notice = app.querySelector('#activity-notice');
       notice.replaceChildren(button(resyncRequired ? 'Message history changed — refresh inbox' : 'New message activity — refresh inbox', () => {
-        notice.replaceChildren(); navigation++; tab = 'inbox'; inboxPages = ['']; void refresh();
+        notice.replaceChildren(); navigation++; tab = 'inbox'; listPages = ['']; void refresh();
       }));
     },
   });

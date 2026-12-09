@@ -1,3 +1,23 @@
+## 2026-12-09 — Bind feedback to the stored message and authorized session
+
+The contextual-reactions audit found that legacy feedback POST accepted a foreign or nonexistent message and trusted client session metadata. Extract the existing routes from chat.py, retain compatibility exports and paths, and require authenticated identity, the target message’s actual session access and assistant role. Reject conflicting session hints before set/change/remove. Eight red-before cases, missing-actor denial and route-registration coverage pass; 35 focused feedback/session/workspace tests pass. No emoji feature, learning activation or new inference is claimed. Integration gaps and reuse plan: docs/specs/2026-12-09-contextual-reactions-integration.md.
+
+## 2026-12-09 — Verify persisted mobile attachment placement by rendering
+
+Follow Jarvis CI repair 35c1a21fc without duplicating its changes. Add a rendered MessageList regression for a published file between two answer paragraphs: preserve placement and show it exactly once. Both attachment/list suites pass (54 tests), and mobile typecheck passes with dependencies matching the committed lockfile. This is component acceptance, not installed APK/process-kill acceptance; side-a02c609438 and mobile device gates remain open.
+
+## 2026-12-09 — Match the deployed credential metadata projection
+
+Live acceptance found that nexus_self intentionally omits the redundant nested credential principal after server-side binding. The initial My access view therefore hid verified lifetime. Accept that documented shape only after the existing top-level identity/revision check; keep refusing an explicitly conflicting nested principal. A red-before browser-view regression covers the real response. Plugin0.2.10.
+
+## 2026-12-09 — Inspect the verified Nexus mandate without exposing credentials
+
+Add My access to both shared clients using a fresh existing nexus_self call. Explicitly project identity, mandate/credential lifetime, capabilities, recipients and revisions; unknown expiry stays unknown and no token or arbitrary fields are shown. Changed authority/refusal clears and disconnects; late results cannot revive the view. Six negative/lifecycle regressions bring shared-view coverage to51 passing tests. This is inspection of current authority, not role/delegation administration.
+
+## 2026-12-09 — Reach later Nexus replies and shared tasks
+
+Replace the inaccessible first100-only thread/discussion view with bounded stable-key paging while preserving oldest-first API defaults. Both clients open newest-first, keep older pages stable as new replies arrive, and revalidate current scope on every read. Shared task lists gain the same cursor navigation without exposing private task details. Offline resync preserves the selected page and navigation history. See docs/nexus/standalone-client.md for contracts and limitations.
+
 ## 2026-12-09 — Replay scoped Nexus message activity
 
 Add bounded inbox.changes over existing durable events with current message ACL checks, no new grant or store. The shared standalone/Desk client keeps its cursor in RAM, deduplicates replayed IDs and offers one refresh notice, polling every30 seconds with bounded backoff and lifecycle fencing. Retention gaps request snapshot resync. This is message activity polling, not complete server push or organization/admin completion. Plugin0.2.7; 129 backend,39 view/activity and16 transport tests pass, both frontend builds pass. See docs/nexus/standalone-client.md.

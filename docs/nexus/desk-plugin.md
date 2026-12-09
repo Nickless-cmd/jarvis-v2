@@ -203,3 +203,52 @@ Validation: 129 focused backend, 39 shared-view/activity and 16 transport tests
 pass; standalone and TypeScript-checked Desk builds pass. Browser fixture QA
 shows one activity button, refreshed revision2 and no repeated notice for the
 same event. Production deployment evidence belongs in the active runtime tasks.
+
+
+## Complete conversation and shared-task paging (2026-12-09, plugin 0.2.8)
+
+Thread reads and task discussions accept bounded `limit`, `order` and `cursor`.
+Existing callers retain oldest-first defaults. The clients request newest-first
+pages of30, with older/newer/newest controls and cursors retained through
+verified offline resync. The shared task queue also exposes cursor paging;
+older list pages pause automatic refresh. Navigation resets the page.
+
+Pages use timestamp plus stable identifier, not positional offsets. Equal
+timestamps are deterministic and later arrivals do not shift an older page.
+Every request rechecks current visibility before paging; a cursor grants no
+access. Task discussion still grants no private task inspection or execution.
+Counts are current per request, not a frozen multi-request snapshot; edits,
+deletions and visibility changes can change totals. Return to newest to see
+new arrivals. No production comments/messages were fabricated for testing.
+
+Validation: backend tests cover more than100 rows, equal timestamps, new
+arrivals, hidden/foreign records, malformed cursors and revoked capabilities.
+Shared-view tests cover navigation, refusal, late results and offline resync.
+
+Measured:147 focused backend tests and45 shared-view tests pass, including the
+new offline cursor control. Both frontend builds pass. Browser fixture reached
+all125 messages over five pages, then returned to newly arrived message126.
+Proof: outputs/nexus-conversation-pages-fixture.png in the Codex workspace.
+
+
+## Inspect current access (2026-12-09, plugin 0.2.9)
+
+My access freshly calls the existing authenticated `nexus_self` operation. It
+shows the actual principal, mandate state and expiry, credential issue/expiry
+metadata, capabilities, permitted recipients and contract revisions. Missing
+expiry remains unknown. Credential metadata is already bound server-side to the verified top-level
+principal; an explicitly conflicting nested principal is rejected. No token, arbitrary response field, credential
+action or new grant is rendered. Capabilities and recipients are progressive
+disclosures; they are not organization roles or blanket workspace access.
+
+Changed principal/revision or failed verification clears the view and closes
+the session. Navigation/disposal fences late responses. Existing offline
+clearing and periodic verification also apply. Six additional view tests cover
+redaction, inert markup, identity mismatch, refusal and late results; all51
+shared-view tests pass. Organization hierarchy, role administration, delegation
+issuance and budget reservations remain separate unfinished work.
+
+Production contract correction (0.2.10): the current server intentionally omits
+the redundant nested credential principal. A red-before regression now covers
+that real shape; verified top-level identity/revision checks remain required.
+The initial0.2.9 view safely hid the lifetime instead of displaying it.

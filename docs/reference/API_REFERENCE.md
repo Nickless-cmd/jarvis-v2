@@ -1,6 +1,6 @@
 # API_REFERENCE
 
-> Generated 2026-12-08 from app.routes (live) — 757 routes. Regenerate: `python scripts/api_reference_gen.py`. DO NOT hand-edit.
+> Generated 2026-12-09 from app.routes (live) — 757 routes. Regenerate: `python scripts/api_reference_gen.py`. DO NOT hand-edit.
 
 | Method | Path | Response model | Source |
 |---|---|---|---|
@@ -326,7 +326,7 @@
 | POST | `/chat/git/create-pr` | dict | chat |
 | POST | `/chat/git/worktree` | dict | chat |
 | POST | `/chat/inbox/flag` | dict | chat_inbox |
-| POST | `/chat/messages/{message_id}/feedback` | dict | chat |
+| POST | `/chat/messages/{message_id}/feedback` | dict | chat_feedback |
 | GET | `/chat/messages/{message_id}/reasoning` | dict | chat |
 | GET | `/chat/messages/{message_id}/tool-result/{tool_use_id}` | dict | chat |
 | GET | `/chat/model-context` | dict | chat |
@@ -346,7 +346,7 @@
 | POST | `/chat/sessions/{session_id}/cancel-active` | dict | chat |
 | GET | `/chat/sessions/{session_id}/documents` | dict | chat_documents |
 | POST | `/chat/sessions/{session_id}/documents` | dict | chat_documents |
-| GET | `/chat/sessions/{session_id}/feedback` | dict | chat |
+| GET | `/chat/sessions/{session_id}/feedback` | dict | chat_feedback |
 | PATCH | `/chat/sessions/{session_id}/flags` | dict | chat |
 | GET | `/chat/sessions/{session_id}/follow` |  | chat_run_streams |
 | GET | `/chat/sessions/{session_id}/live` |  | chat_run_streams |

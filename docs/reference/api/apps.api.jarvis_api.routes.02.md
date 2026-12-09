@@ -2,6 +2,15 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `apps/api/jarvis_api/routes/chat_feedback.py`
+_Authenticated message feedback routes; target identity comes from stored messages._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| class | `MessageFeedbackRequest` | `` | — | [src](../../../apps/api/jarvis_api/routes/chat_feedback.py#L8) |
+| function | `chat_message_feedback` | `(message_id, req)` | Tommel op/ned på ét svar. | [src](../../../apps/api/jarvis_api/routes/chat_feedback.py#L16) |
+| function | `chat_session_feedback` | `(session_id)` | Brugerens eksisterende stemmer i en samtale, så reload viser serverens tilstand. | [src](../../../apps/api/jarvis_api/routes/chat_feedback.py#L54) |
+
 ## `apps/api/jarvis_api/routes/chat_flow_preferences.py`
 _Self-scoped API for Desk Chat Flow presentation preferences._
 
@@ -557,10 +566,4 @@ _JarvisX workspace + identity/mind route group._
 | function | `remove_identity_pin` | `(pin_id)` | Unpin by pin_id. Owner-only. | [src](../../../apps/api/jarvis_api/routes/jarvisx_workspace.py#L344) |
 | class | `_ChroniclePayload` | `` | — | [src](../../../apps/api/jarvis_api/routes/jarvisx_workspace.py#L354) |
 | function | `write_chronicle_entry` | `(payload)` | Append a new chronicle entry to the workspace's chronicle/ dir. | [src](../../../apps/api/jarvis_api/routes/jarvisx_workspace.py#L361) |
-
-## `apps/api/jarvis_api/routes/live.py`
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `websocket_stream` | `(ws)` | — | [src](../../../apps/api/jarvis_api/routes/live.py#L21) |
 

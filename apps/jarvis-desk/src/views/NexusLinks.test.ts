@@ -29,7 +29,7 @@ it('opens a message under the existing authenticated client and provides its fra
 })
 it('task links request shared discussion, never ownership-only task details', async () => {
   const { client } = mount('#nexus/task/side-a'); await tick()
-  expect(client.read).toHaveBeenCalledWith('task.comments', { side_task_id: 'side-a', limit: 100 })
+  expect(client.read).toHaveBeenCalledWith('task.comments', { side_task_id: 'side-a', limit: 30, order: 'desc' })
   expect(client.read.mock.calls.some(([op]) => op === 'task.read')).toBe(false)
 })
 it('keeps denied entities out of the DOM without bypass or alternate credentials', async () => {

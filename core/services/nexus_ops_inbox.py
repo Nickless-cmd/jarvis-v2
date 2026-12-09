@@ -509,6 +509,16 @@ def read_thread(mandate: dict[str, Any] | None, params: dict[str, Any]) -> dict[
     if not isinstance(include_bodies, bool):
         return {"status": "error", "code": "INVALID_PARAMS", "error": "include_bodies must be a boolean"}
 
+    limit, err = _parse_limit(p, default=MAX_LIMIT)
+    if err:
+        return err
+    order = p.get("order", "asc")
+    if order not in ("asc", "desc"):
+        return {"status": "error", "code": "INVALID_PARAMS", "error": "order must be asc or desc"}
+    cursor = p.get("cursor")
+    anchor = _parse_cursor(cursor) if isinstance(cursor, str) and len(cursor) <= 160 else None
+    if cursor is not None and anchor is None:
+        return {"status": "error", "code": "INVALID_PARAMS", "error": "invalid cursor"}
     data = nexus_inbox._load()
     msgs = [
         rec for rec in data.values()
@@ -516,10 +526,16 @@ def read_thread(mandate: dict[str, Any] | None, params: dict[str, Any]) -> dict[
     ]
     if not msgs:
         return {"status": "error", "code": "not_found", "error": "no such thread"}
-    msgs.sort(key=lambda r: (float(r.get("created_at") or 0.0), str(r.get("message_id") or "")))
+    key = lambda r: (float(r.get("created_at") or 0.0), str(r.get("message_id") or ""))
+    msgs.sort(key=key, reverse=order == "desc")
+    total = len(msgs)
+    if anchor is not None:
+        msgs = [r for r in msgs if (key(r) < anchor if order == "desc" else key(r) > anchor)]
+    page = msgs[:limit]
+    more = len(msgs) > limit
 
     projected: list[dict[str, Any]] = []
-    for rec in msgs[:MAX_LIMIT]:
+    for rec in page:
         row = _message_summary_row(rec)
         if include_bodies:
             body, body_available = _read_message_body(row["message_id"])
@@ -529,8 +545,11 @@ def read_thread(mandate: dict[str, Any] | None, params: dict[str, Any]) -> dict[
     return {
         "status": "ok",
         "thread_id": thread_id,
-        "message_count": len(msgs),
-        "truncated": len(msgs) > MAX_LIMIT,
+        "message_count": total,
+        "order": order,
+        "has_more": more,
+        "next_cursor": _format_cursor(key(page[-1])) if more else None,
+        "truncated": more,
         "messages": projected,
     }
 
@@ -958,7 +977,7 @@ OPERATIONS: dict[str, Operation] = {
         id="thread.read",
         version="1",
         domain="thread",
-        summary="One complete collaboration thread",
+        summary="One bounded page of a collaboration thread",
         capability="nexus.thread.read",
         mutation=False,
         approval="none",
@@ -971,6 +990,9 @@ OPERATIONS: dict[str, Operation] = {
             "properties": {
                 "thread_id": {"type": "string"},
                 "include_bodies": {"type": "boolean"},
+                "limit": {"type": "integer", "minimum": 1, "maximum": MAX_LIMIT},
+                "order": {"type": "string", "enum": ["asc", "desc"], "default": "asc"},
+                "cursor": {"type": "string", "maxLength": 160},
             },
             "additionalProperties": False,
         },

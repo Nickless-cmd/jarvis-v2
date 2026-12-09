@@ -580,3 +580,45 @@ def test_newest_first_pages_are_stable_across_new_arrivals_and_foreign_rows(isol
     assert ops_inbox.list_messages(mandate, {})["messages"][0]["message_id"] == newer
     for bad in [{"before": "broken"}, {"before": "nan|"}, {"before": "inf|"}, {"before": "100|", "after": "0|"}]:
         assert ops_inbox.list_messages(mandate, bad)["code"] == "INVALID_PARAMS"
+
+
+@pytest.mark.parametrize('order', ['asc', 'desc'])
+def test_thread_keyset_pages_equal_timestamps_and_current_acl(monkeypatch, order):
+    records = {f'm{i:03}': {'message_id': f'm{i:03}', 'thread_id': 'thr_page',
+        'created_at': 123.0, 'sender_principal': 'external:alpha'} for i in range(125)}
+    records['foreign'] = {'message_id': 'foreign', 'thread_id': 'thr_page', 'created_at': 123.0,
+                          'sender_principal': 'external:beta'}
+    monkeypatch.setattr(nexus_inbox, '_load', lambda: records)
+    mandate = _mandate('external:alpha', 'nexus.thread.read')
+    params = {'thread_id': 'thr_page', 'limit': 30, 'order': order, 'include_bodies': False}
+    seen = []
+    while True:
+        page = ops_inbox.read_thread(mandate, params)
+        seen.extend(r['message_id'] for r in page['messages'])
+        assert page['message_count'] == 125
+        if not page['has_more']: break
+        params['cursor'] = page['next_cursor']
+    assert seen == sorted((k for k in records if k != 'foreign'), reverse=order == 'desc')
+    assert len(set(seen)) == 125
+    records.clear()
+    assert ops_inbox.read_thread(mandate, params)['code'] == 'not_found'
+
+
+def test_thread_new_arrival_does_not_shift_older_page(monkeypatch):
+    records = {f'm{i}': {'message_id': f'm{i}', 'thread_id': 'thr_page', 'created_at': i,
+                        'sender_principal': 'external:alpha'} for i in range(5)}
+    monkeypatch.setattr(nexus_inbox, '_load', lambda: records)
+    m = _mandate('external:alpha', 'nexus.thread.read')
+    p = {'thread_id': 'thr_page', 'limit': 2, 'order': 'desc', 'include_bodies': False}
+    first = ops_inbox.read_thread(m, p)
+    records['new'] = {'message_id': 'new', 'thread_id': 'thr_page', 'created_at': 10,
+                      'sender_principal': 'external:alpha'}
+    second = ops_inbox.read_thread(m, {**p, 'cursor': first['next_cursor']})
+    assert [r['message_id'] for r in second['messages']] == ['m2', 'm1']
+
+
+@pytest.mark.parametrize('extra', [{'cursor': 'nan|x'}, {'cursor': True}, {'cursor': 'x'*161},
+                                  {'order': 'random'}, {'limit': True}, {'limit': 0}])
+def test_thread_rejects_bad_page_bounds(extra):
+    out = ops_inbox.read_thread(_mandate('external:alpha', 'nexus.thread.read'), {'thread_id': 'thr_a', **extra})
+    assert out['code'] == 'INVALID_PARAMS'

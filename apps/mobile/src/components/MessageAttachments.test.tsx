@@ -167,7 +167,7 @@ it('MessageList laegger assistentens filer fra sig FOER grenene', () => {
 // lavet landede derfor i brugerens boble og saa ud som om brugeren havde sendt
 // det. Siden er nu en prop — og koblingen skal kunne ses.
 
-it('assistentens filer bæres på turens sidste afsnit — ikke i egen række', () => {
+it('assistentens filer får deres EGEN række på deres plads', () => {
   const kilde = require('fs').readFileSync(
     require('path').join(__dirname, 'MessageList.tsx'), 'utf8') as string
 
@@ -178,12 +178,17 @@ it('assistentens filer bæres på turens sidste afsnit — ikke i egen række', 
   //
   // 27/9-2026: filerne flyttede fra deres EGEN række ind på beskedens sidste
   // afsnit, fordi en selvstændig række lander efter boblens handlingsrække.
-  // Linjen ligger inde i `thread.forEach`, altså EFTER `if (hasOrdering(...))`
-  // — derfor søges der i hele assistent-grenen.
+  //
+  // 9/12-2026 (986a2de45): den regel er ophævet. Serveren monterer fladen på
+  // dens markørplads, så mobilen må ikke flytte den bagefter — fil- og
+  // billedblokke får deres egen række dér hvor de står, og det sidste afsnit
+  // bærer dem ikke længere. Proeven kraever derfor BEGGE halvdele: at
+  // `vedhaeftninger` er tom i ordre-grenen, og at der bygges en række pr.
+  // blok. Kun den ene halvdel kan bestås ved at gøre ingenting.
   const iAssistent = kilde.split("if (m.role === 'assistant') {")[1] ?? ''
   const assistentGren = iAssistent.split("if (m.role === 'user') {")[0] ?? ''
-  expect(assistentGren)
-    .toContain('vedhaeftninger: bi === lastTextIdx && afiler.length ? afiler : undefined')
+  expect(assistentGren).toContain('vedhaeftninger: undefined')
+  expect(assistentGren).toContain('${m.id}-f${bi}')
 
   const iBruger = kilde.split("if (m.role === 'user') {")[1] ?? ''
   expect(iBruger.split("if (m.role === 'tool')")[0] ?? '')

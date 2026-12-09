@@ -3,9 +3,9 @@ const routes = {
   review: ['reviews', 'review.read', 'review_id', {}],
   evidence: ['evidence', 'evidence.read', 'evidence_id', {}],
   message: ['inbox', 'inbox.read', 'message_id', {}],
-  thread: ['inbox', 'thread.read', 'thread_id', { include_bodies: true }],
+  thread: ['inbox', 'thread.read', 'thread_id', { include_bodies: true, limit: 30, order: 'desc' }],
   room: ['rooms', 'room.read', 'room_id', { limit: 30, order: 'desc', include_bodies: true }],
-  task: ['tasks', 'task.comments', 'side_task_id', { limit: 100 }],
+  task: ['tasks', 'task.comments', 'side_task_id', { limit: 30, order: 'desc' }],
   workspace: ['privateFiles', 'workspace.list', 'workspace_id', { depth: 1 }],
   'shared-workspace': ['sharedFiles', 'shared.file.list', 'workspace_id', {}],
 };

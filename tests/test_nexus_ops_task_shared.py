@@ -228,3 +228,66 @@ def test_every_operation_declares_its_own_boundary_and_service():
         assert op.object_boundary
         assert op.service.startswith("nexus_ops_task_shared.")
         assert op.evidence
+
+
+@pytest.mark.parametrize('order', ['asc', 'desc'])
+def test_comment_pages_cover_equal_timestamps_without_cross_task_leak(db, task_store, monkeypatch, order):
+    from core.services.nexus_ops_task_shared import read_comments
+    monkeypatch.setattr(store, '_now', lambda: '2026-12-09T10:00:00Z')
+    expected = [store.add_comment(side_task_id='side-open000001', principal_id='peer', body=f'Comment {i}')['comment_id'] for i in range(105)]
+    store.add_comment(side_task_id='side-hidden0001', principal_id='peer', body='FOREIGN PRIVATE')
+    p = {'side_task_id': 'side-open000001', 'limit': 30, 'order': order}
+    seen = []
+    while True:
+        page = read_comments(_mandate('gpt', READ), p)
+        assert page['total'] == 105 and 'FOREIGN PRIVATE' not in str(page)
+        seen.extend(r['comment_id'] for r in page['comments'])
+        if not page['has_more']: break
+        p['cursor'] = page['next_cursor']
+    assert seen == sorted(expected, reverse=order == 'desc')
+    assert read_comments(_mandate('gpt', READ), {**p, 'side_task_id': 'side-hidden0001'})['status'] == 'error'
+    assert read_comments(_mandate('gpt'), p)['code'] == 'DENIED'
+
+
+def test_new_comment_does_not_shift_paging_and_default_order_stays(db, task_store, monkeypatch):
+    from core.services.nexus_ops_task_shared import read_comments
+    monkeypatch.setattr(store, '_now', lambda: '2026-12-09T10:00:00Z')
+    ids = sorted(store.add_comment(side_task_id='side-open000001', principal_id='peer', body=str(i))['comment_id'] for i in range(4))
+    m = _mandate('gpt', READ); p = {'side_task_id': 'side-open000001', 'limit': 2}
+    assert [r['comment_id'] for r in read_comments(m, p)['comments']] == ids[:2]
+    first = read_comments(m, {**p, 'order': 'desc'})
+    monkeypatch.setattr(store, '_now', lambda: '2026-12-09T11:00:00Z')
+    store.add_comment(side_task_id='side-open000001', principal_id='peer', body='New arrival')
+    second = read_comments(m, {**p, 'order': 'desc', 'cursor': first['next_cursor']})
+    assert [r['comment_id'] for r in second['comments']] == list(reversed(ids[:2]))
+
+
+@pytest.mark.parametrize('extra', [{'cursor': 1}, {'cursor': 'invalid'}, {'cursor': 'x'*161}, {'order': 'SQL DESC'}])
+def test_comment_page_rejects_bad_bounds(extra):
+    from core.services.nexus_ops_task_shared import read_comments
+    assert read_comments(_mandate('gpt', READ), {'side_task_id': 'side-open000001', **extra})['code'] == 'INVALID_PARAMS'
+
+
+def test_shared_task_pages_filter_before_cursor_and_recheck_visibility(monkeypatch, task_store):
+    tasks = [{'side_task_id': f'side-{i:03}', 'title': f'Task{i}', 'status': 'pending',
+              'created_at': '2026-12-09T10:00:00Z', 'skjult_i_chat': i == 70} for i in range(120)]
+    monkeypatch.setattr(side_tasks, '_load_all', lambda: tasks)
+    m = _mandate('gpt', READ)
+    first = list_shared_tasks(m, {'limit': 30})
+    assert first['total'] == 119
+    tasks.append({'side_task_id': 'side-new', 'title': 'New', 'status': 'pending', 'created_at': '2026-12-09T11:00:00Z'})
+    tasks[89]['skjult_i_chat'] = True
+    p = {'limit': 30, 'cursor': first['next_cursor']}; seen = [r['side_task_id'] for r in first['tasks']]
+    while True:
+        page = list_shared_tasks(m, p)
+        seen.extend(r['side_task_id'] for r in page['tasks'])
+        if not page['has_more']: break
+        p['cursor'] = page['next_cursor']
+    assert len(seen) == len(set(seen)) == 118
+    assert 'side-070' not in seen and 'side-089' not in seen and 'side-new' not in seen
+    assert list_shared_tasks(_mandate('gpt'), p)['code'] == 'DENIED'
+
+
+@pytest.mark.parametrize('cursor', [True, '', 'null', '[1,2]', '{}', 'x'*257])
+def test_shared_task_page_rejects_bad_cursor(cursor):
+    assert list_shared_tasks(_mandate('gpt', READ), {'cursor': cursor})['code'] == 'INVALID_PARAMS'

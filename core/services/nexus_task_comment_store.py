@@ -225,3 +225,35 @@ def count_comments(side_task_id: str) -> int:
             "SELECT COUNT(*) FROM nexus_task_comments WHERE side_task_id = ?",
             (side_task_id,)).fetchone()
     return int(row[0]) if row else 0
+
+
+def page_comments(side_task_id: str, *, limit: int, order: str, cursor: tuple[str, str] | None = None) -> dict[str, Any]:
+    """Read a bounded stable-key page and count from one SQLite snapshot.
+
+    Callers enforce task visibility. Cursor values are parameters, not SQL or authority.
+    Existing list_comments callers retain their oldest-first behavior.
+    """
+    if order not in ("asc", "desc") or not 1 <= limit <= 500:
+        raise ValueError("Invalid page bounds")
+    direction = "DESC" if order == "desc" else "ASC"
+    comparison = "<" if order == "desc" else ">"
+    sql = "SELECT * FROM nexus_task_comments WHERE side_task_id = ?"
+    args: list[Any] = [side_task_id]
+    if cursor is not None:
+        sql += f" AND (created_at, comment_id) {comparison} (?, ?)"
+        args.extend(cursor)
+    sql += f" ORDER BY created_at {direction}, comment_id {direction} LIMIT ?"
+    args.append(limit + 1)
+    with db_core.connect() as conn:
+        _ensure(conn)
+        # SAVEPOINT also works inside an existing caller transaction.
+        conn.execute("SAVEPOINT nexus_comment_page")
+        try:
+            total = conn.execute("SELECT COUNT(*) FROM nexus_task_comments WHERE side_task_id = ?", (side_task_id,)).fetchone()[0]
+            rows = conn.execute(sql, args).fetchall()
+        finally:
+            conn.execute("RELEASE nexus_comment_page")
+    page = [_row(r) for r in rows[:limit]]
+    more = len(rows) > limit
+    return {"rows": page, "total": total, "has_more": more,
+            "next_cursor": page[-1]["created_at"] + "|" + page[-1]["comment_id"] if more else None}

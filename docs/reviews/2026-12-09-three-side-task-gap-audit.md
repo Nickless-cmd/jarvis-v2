@@ -4,6 +4,27 @@ Pinned source revision: `0eb662113` (`main`, live on Jarvis at 2026-12-09 15:22 
 This is an implementation audit, not a completion claim. The proactive task's six-item
 Nexus addendum is excluded because its attribution to Bjørn remains unverified.
 
+## Current reconciliation checkpoint — 2026-12-09 16:22 CET
+
+The audit below is a historical source snapshot, not the current deployment. The
+isolated `codex/three-side-tasks-20261209` worktree was fast-forward-aligned by
+merge with `origin/main` through `3c9fb3bd1` (`0.6.552`) at merge commit
+`5c1205d2338927aab7bcaada94d43c7f381a3c89`. At this checkpoint, the production
+health endpoint reports `{"ok":true,"app":"jarvis-v2","environment":"dev","commit":"0338902bf"}`;
+the new branch commits are not deployed. SSH to the Jarvis host timed out, so no
+server checkout, active service, prompt-manifest, or deferred-restart state was
+read in this pass. The branch has been pushed for review; do not infer acceptance
+or deployment from that push.
+
+Nexus `tasks.list` confirms all three target cards remain `pending`. Current
+shared discussion evidence was added to each card: the capability card had zero
+prior shared comments; the proactivity card has only the prior audit and its
+unverified six-feature addendum; the reaction card's newest implementation note
+still describes a local, uninstalled mobile picker. These are coordination
+records, not changes to task status or mandate. The next A–F reconciliation
+step requires fresh runtime prompt/tool manifests and a run/task lineage export;
+the available network health response alone cannot establish those facts.
+
 ## Capability Awareness & Operational Guidelines Reconciliation
 
 | Requirement area | Evidence at pinned revision | Finding / remaining evidence |

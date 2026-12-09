@@ -3,6 +3,7 @@ import type { ContentBlock } from './sseProtocol'
 import { answerBoundaryIndex, answerPresentationReady, codeAnswerStarted, codeHasLateWork } from './codeTurnPresentation'
 import { deriveChatFlow } from './chatFlowModel'
 import { opdel } from './raekkeModel'
+import { messageToBlocks } from './normalizeMessage'
 
 // Sanitized production shape: opening marked final_answer, 12 work rounds,
 // an uncommitted completion, and then the actual terminal delivery.
@@ -43,4 +44,13 @@ describe('production legacy synthesis must stay before the fold', () => {
     expect(opdel(blocks, false, true, true).svar).toEqual([answer, late, terminal])
     expect(deriveChatFlow({ blocks, finalAnswerStarted: true, status: 'done' }).finalBlocks).toEqual([answer, terminal])
   })
+})
+
+// Exercise the real history decoder, not only already-normalized render blocks.
+it('preserves the terminal boundary through persisted history decoding', () => {
+  const persisted = [...work, candidate, terminal].map(b => ({ ...b, round_key: 'roundKey' in b ? b.roundKey : undefined }))
+  const decoded = messageToBlocks({ content: '', content_json: persisted })
+  expect(decoded.at(-1)).toMatchObject({ delivery: 'terminal', roundKey: 'run:round:12' })
+  expect(opdel(decoded, false, false, true, true).svar).toEqual([terminal])
+  expect(deriveChatFlow({ blocks: decoded, finalAnswerStarted: false, status: 'done' }).finalBlocks).toEqual([terminal])
 })

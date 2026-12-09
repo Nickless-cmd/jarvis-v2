@@ -10,6 +10,7 @@ import { measurePresentation } from './presentation-measurement'
 import { SettingsProvider } from '../contexts/SettingsContext'
 import { initialStreamState, liveBlokke, streamReducer } from '../lib/streamReducer'
 import type { ContentBlock, StreamEvent } from '../lib/sseProtocol'
+import { foldToolResults } from '../lib/foldToolResults'
 import { PACE_MODE_KEY } from '../lib/streamPacing'
 import { RAEKKE_KEY } from '../lib/visningsPref'
 import '../styles/tokens.css'
@@ -88,7 +89,7 @@ function Harness() {
     blocks.push({ type: 'text', text: 'Intern opsamling før leverancen.', phase: 'final_answer', roundKey: 'legacy:round:12' })
     blocks.push({ type: 'text', text: 'Slutbesked. Alle tolv kontroller er gennemført.', phase: 'final_answer', delivery: 'terminal', roundKey: 'legacy:round:12' })
     setId(`legacy-${nextMode}-${generation.current}`); setMode(nextMode); setSaved(true)
-    setSnapshot({ blocks, streaming: false, answer: true }); setReport('')
+    setSnapshot({ blocks: foldToolResults(blocks.map(b => ({ ...b, round_key: 'roundKey' in b ? b.roundKey : undefined }))), streaming: false, answer: true }); setReport('')
   }
   window.codeLifecycle = {
     reset: (next, nextMode = 'code') => {

@@ -1,3 +1,7 @@
+## 2026-12-09 — Desk/PWA 0.6.562: retain delivery identity through history decoding
+
+Owner's second screenshot exposed a missing production path in the first regression tests: `foldToolResults` discarded persisted `delivery: terminal`. With the stricter boundary, historical answers were consequently hidden as work. PWA 0.6.561 was rolled back to 0.6.559 and its Desk release canceled. The decoder now preserves the existing terminal marker. Regression tests and the visual fixture pass through the real history decoder, including live-to-history renderer checks for Chat and Code. No provider, prompt, runtime or cache changes.
+
 ## 2026-12-09 — Desk/PWA 0.6.561: release prerequisite
 
 The 0.6.560 tag inherits an existing main CI failure: undocumented fallback handlers in skip-reply. Documented their existing fail-open-to-reply rationale without changing behavior or the silent-except baseline; added a settings-failure regression. Version advanced instead of rewriting the existing tag. Fold implementation remains 423a1cef1. No runtime deployment is part of this frontend release.

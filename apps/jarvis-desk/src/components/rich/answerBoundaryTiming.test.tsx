@@ -2,6 +2,7 @@ import { fireEvent, render } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { ChatFlowPresentation } from './ChatFlowPresentation'
 import { RaekkeTranskript } from './RaekkeTranskript'
+import { foldToolResults } from '../../lib/foldToolResults'
 import { codeVisibleBlocks } from '../../lib/codeTurnPresentation'
 import { initialStreamState, streamReducer, type StreamState } from '../../lib/streamReducer'
 import type { ContentBlock } from '../../lib/sseProtocol'
@@ -53,6 +54,10 @@ describe.each(['Chat', 'Code'])('%s answer boundary timing', mode => {
     const reply = container.querySelector(answerSelector)!
     expect(reply).toHaveTextContent('Delivered result.')
     expect(reply).not.toHaveTextContent('synthesis')
+    shown = foldToolResults([...source, terminal].map(b => ({ ...b, round_key: 'roundKey' in b ? b.roundKey : undefined })))
+    rerender(view(shown, true))
+    expect(container.querySelector(answerSelector)).toHaveTextContent('Delivered result.')
+    expect(container.querySelector(answerSelector)).not.toHaveTextContent('synthesis')
     fireEvent.click(container.querySelector('button[aria-expanded]')!)
     expect(container.querySelector(foldSelector)).toHaveTextContent('Opening synthesis.')
     expect(container.querySelector(foldSelector)).toHaveTextContent('Middle synthesis.')

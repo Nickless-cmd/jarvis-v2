@@ -112,3 +112,23 @@ COMPOSER_SUGGEST_TOOL_DEFINITIONS: list[dict[str, Any]] = [
 COMPOSER_SUGGEST_TOOL_HANDLERS: dict[str, Any] = {
     "suggest_next_task": _exec_suggest_next_task,
 }
+
+
+def _exec_suggest_followups(args: dict[str, Any]) -> dict[str, Any]:
+    from core.services.contextual_followups import save_followups
+    return save_followups(session_id=str(args.get('_runtime_session_id') or ''),
+                          user_id=str(args.get('_runtime_user_id') or ''),
+                          run_id=str(args.get('_runtime_turn_id') or ''),
+                          suggestions=args.get('suggestions', []))
+
+
+COMPOSER_SUGGEST_TOOL_DEFINITIONS.append({'type': 'function', 'function': {
+    'name': 'suggest_followups',
+    'description': 'Optionally attach 1–3 short, diverse next user messages beneath this final answer. '
+                   'Use within the current turn; zero suggestions is valid. These are choices, never '
+                   'instructions to execute automatically, spending consent or task approval. No extra inference.',
+    'parameters': {'type': 'object', 'properties': {
+        'suggestions': {'type': 'array', 'maxItems': 3, 'items': {'type': 'string', 'maxLength': 120}},
+    }, 'required': ['suggestions'], 'additionalProperties': False},
+}})
+COMPOSER_SUGGEST_TOOL_HANDLERS['suggest_followups'] = _exec_suggest_followups

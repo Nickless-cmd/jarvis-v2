@@ -256,6 +256,18 @@ _Context window manager — strategies for keeping prompts within budget._
 | function | `_exec_context_pressure` | `(args)` | — | [src](../../../core/services/context_window_manager.py#L269) |
 | function | `_exec_manage_context_window` | `(args)` | Apply a chosen context-management strategy. | [src](../../../core/services/context_window_manager.py#L277) |
 
+## `core/services/contextual_followups.py`
+_Same-turn follow-up metadata in the existing composer suggestion store._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_schema` | `(conn)` | — | [src](../../../core/services/contextual_followups.py#L11) |
+| function | `save_followups` | `(*, session_id, user_id, run_id, suggestions)` | Store zero to three optional choices without invoking another model. | [src](../../../core/services/contextual_followups.py#L24) |
+| function | `bind_followups` | `(message_id, run_id)` | Called by the existing authoritative message/run persistence boundary. | [src](../../../core/services/contextual_followups.py#L59) |
+| function | `read_followups` | `(*, session_id, user_id)` | Only offer the current completed answer; replay is read-only. | [src](../../../core/services/contextual_followups.py#L71) |
+| function | `_read_current` | `(conn, session_id, user_id)` | — | [src](../../../core/services/contextual_followups.py#L82) |
+| function | `claim_followup` | `(*, session_id, user_id, suggestion_id, index)` | One cross-client claim. It returns text; it never submits a turn or approval. | [src](../../../core/services/contextual_followups.py#L101) |
+
 ## `core/services/continuity.py`
 _Continuity Kernel — state capsule + live update + graded wake-up._
 
@@ -603,30 +615,4 @@ _Creative Impulse — unasked-for creations._
 | function | `_select_best_unsurfaced` | `()` | Find the highest-confidence creation that hasn't been surfaced. | [src](../../../core/services/creative_impulse_daemon.py#L378) |
 | function | `surface_daily_seed` | `()` | Pick the best unsurfaced creation and mark it as surfaced. | [src](../../../core/services/creative_impulse_daemon.py#L392) |
 | function | `build_creative_seed_section` | `()` | Build a prompt-awareness section if there's an unsurfaced seed waiting. | [src](../../../core/services/creative_impulse_daemon.py#L428) |
-
-## `core/services/creative_instinct_daemon.py`
-_Creative Instinct — spontaneous idea-seeds written to INCUBATOR.md._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_storage_path` | `()` | — | [src](../../../core/services/creative_instinct_daemon.py#L39) |
-| function | `_incubator_path` | `()` | — | [src](../../../core/services/creative_instinct_daemon.py#L43) |
-| function | `_load` | `()` | — | [src](../../../core/services/creative_instinct_daemon.py#L47) |
-| function | `_save` | `(data)` | — | [src](../../../core/services/creative_instinct_daemon.py#L63) |
-| function | `_hours_since` | `(iso_str)` | — | [src](../../../core/services/creative_instinct_daemon.py#L75) |
-| function | `_recent_chat_topics` | `(limit=…)` | — | [src](../../../core/services/creative_instinct_daemon.py#L87) |
-| function | `_recent_dream_hypotheses` | `()` | — | [src](../../../core/services/creative_instinct_daemon.py#L105) |
-| function | `_recent_avoidances` | `()` | — | [src](../../../core/services/creative_instinct_daemon.py#L115) |
-| function | `_current_mood_label` | `()` | — | [src](../../../core/services/creative_instinct_daemon.py#L123) |
-| function | `_compose_spark` | `(source_phrases, mood)` | Combine two source phrases into a spark. | [src](../../../core/services/creative_instinct_daemon.py#L133) |
-| function | `_short_phrase` | `(text)` | — | [src](../../../core/services/creative_instinct_daemon.py#L154) |
-| function | `_generate_seeds` | `(*, max_new)` | — | [src](../../../core/services/creative_instinct_daemon.py#L161) |
-| function | `_write_incubator_md` | `(seeds)` | Overwrite INCUBATOR.md with current active seed list. | [src](../../../core/services/creative_instinct_daemon.py#L198) |
-| function | `_age_seeds` | `(seeds)` | Mature or wither seeds based on age. Returns True if any changed. | [src](../../../core/services/creative_instinct_daemon.py#L228) |
-| function | `tick` | `(_seconds=…)` | — | [src](../../../core/services/creative_instinct_daemon.py#L246) |
-| function | `list_seeds` | `(*, status=…)` | — | [src](../../../core/services/creative_instinct_daemon.py#L277) |
-| function | `mark_seed` | `(seed_id, *, status, adoption_reference=…)` | — | [src](../../../core/services/creative_instinct_daemon.py#L284) |
-| function | `build_creative_instinct_surface` | `()` | — | [src](../../../core/services/creative_instinct_daemon.py#L309) |
-| function | `_surface_summary` | `(active, adopted, withered)` | — | [src](../../../core/services/creative_instinct_daemon.py#L339) |
-| function | `build_creative_instinct_prompt_section` | `()` | — | [src](../../../core/services/creative_instinct_daemon.py#L356) |
 

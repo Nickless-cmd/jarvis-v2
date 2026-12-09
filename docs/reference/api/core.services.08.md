@@ -287,12 +287,12 @@ _Authenticated per-user presentation preferences for Desk Chat Mode._
 | function | `resolve_chat_flow_principal` | `()` | Resolve only token-backed identity; session elevation never changes owner. | [src](../../../core/services/chat_flow_preferences.py#L29) |
 | function | `_ensure_row` | `(conn, principal_id, *, now=…)` | — | [src](../../../core/services/chat_flow_preferences.py#L48) |
 | function | `_state_from_row` | `(row)` | — | [src](../../../core/services/chat_flow_preferences.py#L59) |
-| function | `get_chat_flow_state` | `(principal_id)` | — | [src](../../../core/services/chat_flow_preferences.py#L79) |
-| function | `set_chat_flow_state` | `(principal_id, *, preference=…, suggestions_enabled=…, message_reactions_enabled=…, reaction_learning_enabled=…, explicit=…)` | — | [src](../../../core/services/chat_flow_preferences.py#L89) |
-| function | `claim_chat_flow_onboarding` | `(principal_id, run_id, *, now=…)` | — | [src](../../../core/services/chat_flow_preferences.py#L129) |
-| function | `ack_chat_flow_onboarding` | `(principal_id, claim_id)` | — | [src](../../../core/services/chat_flow_preferences.py#L153) |
-| function | `record_chat_flow_observation` | `(principal_id, *, meaningful_steps, expanded_work, manual_override)` | — | [src](../../../core/services/chat_flow_preferences.py#L168) |
-| function | `record_chat_flow_suggestion` | `(principal_id, *, kind, outcome)` | — | [src](../../../core/services/chat_flow_preferences.py#L192) |
+| function | `get_chat_flow_state` | `(principal_id)` | — | [src](../../../core/services/chat_flow_preferences.py#L80) |
+| function | `set_chat_flow_state` | `(principal_id, *, preference=…, suggestions_enabled=…, message_reactions_enabled=…, reaction_learning_enabled=…, followups_enabled=…, explicit=…)` | — | [src](../../../core/services/chat_flow_preferences.py#L90) |
+| function | `claim_chat_flow_onboarding` | `(principal_id, run_id, *, now=…)` | — | [src](../../../core/services/chat_flow_preferences.py#L134) |
+| function | `ack_chat_flow_onboarding` | `(principal_id, claim_id)` | — | [src](../../../core/services/chat_flow_preferences.py#L158) |
+| function | `record_chat_flow_observation` | `(principal_id, *, meaningful_steps, expanded_work, manual_override)` | — | [src](../../../core/services/chat_flow_preferences.py#L173) |
+| function | `record_chat_flow_suggestion` | `(principal_id, *, kind, outcome)` | — | [src](../../../core/services/chat_flow_preferences.py#L197) |
 
 ## `core/services/chat_form_feedback.py`
 _Feedback i stedet for feedforward: mål FORRIGE svars form, vis ét tal._

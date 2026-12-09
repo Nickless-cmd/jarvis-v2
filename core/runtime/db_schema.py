@@ -421,6 +421,8 @@ def _ensure_chat_flow_preferences_table(conn) -> None:
     columns = {str(r[1]) for r in conn.execute("PRAGMA table_info(chat_flow_preferences)")}
     if "message_reactions_enabled" not in columns:
         conn.execute("ALTER TABLE chat_flow_preferences ADD COLUMN message_reactions_enabled INTEGER NOT NULL DEFAULT 1")
+    if "followups_enabled" not in columns:
+        conn.execute("ALTER TABLE chat_flow_preferences ADD COLUMN followups_enabled INTEGER NOT NULL DEFAULT 0")
     if "reaction_learning_enabled" not in columns:
         conn.execute("ALTER TABLE chat_flow_preferences ADD COLUMN reaction_learning_enabled INTEGER NOT NULL DEFAULT 0")
 

@@ -1,6 +1,6 @@
 # Codebase API reference
 
-Generated per-package reference for `core/`+`apps/`+`scripts/`. 21143 functions/methods, 55% with docstrings. Undocumented public functions: see [`DOCSTRING_COVERAGE.md`](../DOCSTRING_COVERAGE.md).
+Generated per-package reference for `core/`+`apps/`+`scripts/`. 21153 functions/methods, 55% with docstrings. Undocumented public functions: see [`DOCSTRING_COVERAGE.md`](../DOCSTRING_COVERAGE.md).
 
 **Convention (code ↔ doc):** a module `<pkg>/<mod>.py` is documented on the page for its package (`docs/reference/api/<dotted pkg>[.chunk].md`), section `## \`<pkg>/<mod>.py\``. Each entry links back to the source at `file#Lline`.
 
@@ -44,32 +44,32 @@ Generated per-package reference for `core/`+`apps/`+`scripts/`. 21143 functions/
 - [`core.services.07`](core.services.07.md) — `central_morpheus` … `central_surgery`
 - [`core.services.08`](core.services.08.md) — `central_switches` … `cheap_provider_breaker_adapters`
 - [`core.services.09`](core.services.09.md) — `cheap_provider_catalogue` … `composer_moenster`
-- [`core.services.10`](core.services.10.md) — `composer_suggest` … `creative_instinct_daemon`
-- [`core.services.11`](core.services.11.md) — `creative_journal_runtime` … `decision_signals`
-- [`core.services.12`](core.services.12.md) — `decision_weight` … `dream_articulation`
-- [`core.services.13`](core.services.13.md) — `dream_bias_engine` … `end_of_run_memory_consolidation`
-- [`core.services.14`](core.services.14.md) — `endpoint_usage_store` … `flade_adoption`
-- [`core.services.15`](core.services.15.md) — `flade_deferred_turn` … `goal_signal_synthesizer`
-- [`core.services.16`](core.services.16.md) — `goal_signal_tracking` … `hollow_promise_round`
-- [`core.services.17`](core.services.17.md) — `identity_canon` … `internal_cadence_maintenance`
-- [`core.services.18`](core.services.18.md) — `internal_cadence_matrix` … `loyalty_gradient_signal_tracking`
-- [`core.services.19`](core.services.19.md) — `mail_checker_daemon` … `meta_learning_retrospective`
-- [`core.services.20`](core.services.20.md) — `meta_reflection_daemon` … `nexus_ops_agent_pool`
-- [`core.services.21`](core.services.21.md) — `nexus_ops_artifacts` … `oauth_flow`
-- [`core.services.22`](core.services.22.md) — `oauth_store` … `plan_mode`
-- [`core.services.23`](core.services.23.md) — `plan_proposals` … `prompt_cache_probe`
-- [`core.services.24`](core.services.24.md) — `prompt_chat_slim` … `ptc_dispatch`
-- [`core.services.25`](core.services.25.md) — `ptc_run_code` … `relation_map`
-- [`core.services.26`](core.services.26.md) — `relation_state_signal_tracking` … `routine_service`
-- [`core.services.27`](core.services.27.md) — `routine_session` … `scheduled_inbox`
-- [`core.services.28`](core.services.28.md) — `scheduled_job_windows` … `self_wakeup`
-- [`core.services.29`](core.services.29.md) — `selfhood_proposal_tracking` … `shutdown_window_daemon`
-- [`core.services.30`](core.services.30.md) — `side_task_lifecycle` … `stream_sentinel`
-- [`core.services.31`](core.services.31.md) — `stream_settlement` … `tick_cache`
-- [`core.services.32`](core.services.32.md) — `tiny_webchat_execution_pilot` … `untrusted_fencing`
-- [`core.services.33`](core.services.33.md) — `upload_sandbox` … `visible_memory_grounding`
-- [`core.services.34`](core.services.34.md) — `visible_model` … `visible_self_state_summary`
-- [`core.services.35`](core.services.35.md) — `visible_sse_observations` … `world_model_signal_tracking`
+- [`core.services.10`](core.services.10.md) — `composer_suggest` … `creative_impulse_daemon`
+- [`core.services.11`](core.services.11.md) — `creative_instinct_daemon` … `decision_signal_telemetry`
+- [`core.services.12`](core.services.12.md) — `decision_signals` … `dream_adoption_candidate_tracking`
+- [`core.services.13`](core.services.13.md) — `dream_articulation` … `encryption`
+- [`core.services.14`](core.services.14.md) — `end_of_run_memory_consolidation` … `first_pass_recovery`
+- [`core.services.15`](core.services.15.md) — `flade_adoption` … `goal_reporter`
+- [`core.services.16`](core.services.16.md) — `goal_signal_synthesizer` … `hollow_promise_guard`
+- [`core.services.17`](core.services.17.md) — `hollow_promise_round` … `internal_cadence_inner_life`
+- [`core.services.18`](core.services.18.md) — `internal_cadence_maintenance` … `loop_runtime`
+- [`core.services.19`](core.services.19.md) — `loyalty_gradient_signal_tracking` … `meta_learning_hypotheses`
+- [`core.services.20`](core.services.20.md) — `meta_learning_retrospective` … `nexus_operations`
+- [`core.services.21`](core.services.21.md) — `nexus_ops_agent_pool` … `oauth_expiry_watch`
+- [`core.services.22`](core.services.22.md) — `oauth_flow` … `phone_wake`
+- [`core.services.23`](core.services.23.md) — `plan_mode` … `prompt_assembly_turn_cache`
+- [`core.services.24`](core.services.24.md) — `prompt_cache_probe` … `ptc_bridge`
+- [`core.services.25`](core.services.25.md) — `ptc_dispatch` … `relation_dynamics`
+- [`core.services.26`](core.services.26.md) — `relation_map` … `routine_scheduler`
+- [`core.services.27`](core.services.27.md) — `routine_service` … `rupture_repair`
+- [`core.services.28`](core.services.28.md) — `scheduled_inbox` … `self_system_code_awareness`
+- [`core.services.29`](core.services.29.md) — `self_wakeup` … `short_ttl_cache`
+- [`core.services.30`](core.services.30.md) — `shutdown_window_daemon` … `stream_failure_kind`
+- [`core.services.31`](core.services.31.md) — `stream_sentinel` … `thought_thread`
+- [`core.services.32`](core.services.32.md) — `tick_cache` … `unfinished_intent`
+- [`core.services.33`](core.services.33.md) — `untrusted_fencing` … `visible_member_prompt`
+- [`core.services.34`](core.services.34.md) — `visible_memory_grounding` … `visible_runs_watchdog`
+- [`core.services.35`](core.services.35.md) — `visible_self_state_summary` … `world_model_signal_tracking`
 - [`core.services.decision_triggers`](core.services.decision_triggers.md)
 - [`core.services.nexus_events`](core.services.nexus_events.md)
 - [`core.services.prompt_sections.01`](core.services.prompt_sections.01.md) — `__init__` … `tool_discovery_nudge`

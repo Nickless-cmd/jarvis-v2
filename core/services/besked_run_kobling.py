@@ -99,6 +99,11 @@ def noter(message_id: str, run_id: str) -> None:
     if not mid or not rid:
         return
     try:
+        from core.services.contextual_followups import bind_followups
+        bind_followups(mid, rid)
+    except Exception:
+        logger.warning("could not bind follow-up metadata", exc_info=True)
+    try:
         # Laas om HELE laes-aendr-gem: hver gemning skriver filen HEL, saa uden
         # den forsvinder den anden proces' kobling sporloest.
         with state_store.med_laas(NOEGLE):

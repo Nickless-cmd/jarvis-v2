@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 11755/21143 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 11759/21153 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -8,7 +8,7 @@ Generated from source. 11755/21143 functions/methods documented (55%). The list 
 |---|---|---|---|
 | `apps.api.jarvis_api` | 66 | 79 | 83% |
 | `apps.api.jarvis_api.middleware` | 16 | 27 | 59% |
-| `apps.api.jarvis_api.routes` | 808 | 1153 | 70% |
+| `apps.api.jarvis_api.routes` | 808 | 1156 | 69% |
 | `apps.api.jarvis_api.schemas` | 0 | 0 | 0% |
 | `apps.central_cli.central_cli` | 70 | 172 | 40% |
 | `apps.desktop` | 6 | 7 | 85% |
@@ -28,7 +28,7 @@ Generated from source. 11755/21143 functions/methods documented (55%). The list 
 | `core.memory` | 55 | 142 | 38% |
 | `core.plugins` | 6 | 9 | 66% |
 | `core.runtime` | 983 | 1714 | 57% |
-| `core.services` | 7977 | 14476 | 55% |
+| `core.services` | 7981 | 14482 | 55% |
 | `core.services.decision_triggers` | 3 | 6 | 50% |
 | `core.services.nexus_events` | 43 | 88 | 48% |
 | `core.services.prompt_sections` | 162 | 251 | 64% |
@@ -36,7 +36,7 @@ Generated from source. 11755/21143 functions/methods documented (55%). The list 
 | `core.services.visible_runs_sections` | 35 | 53 | 66% |
 | `core.skills` | 0 | 0 | 0% |
 | `core.skills.voice` | 39 | 49 | 79% |
-| `core.tools` | 711 | 1349 | 52% |
+| `core.tools` | 711 | 1350 | 52% |
 | `core.tools.agent_dispatch_tool` | 0 | 1 | 0% |
 | `core.tools.claude_dispatch` | 10 | 37 | 27% |
 | `core.undo` | 2 | 18 | 11% |
@@ -46,7 +46,7 @@ Generated from source. 11755/21143 functions/methods documented (55%). The list 
 | `scripts.diagnostics` | 1 | 7 | 14% |
 | `scripts.pipelines` | 64 | 83 | 77% |
 
-## Undocumented public functions (2857)
+## Undocumented public functions (2859)
 
 - `apps/api/jarvis_api/app.py` :: `create_app` (L239)
 - `apps/api/jarvis_api/mcp_server.py` :: `CapabilityGate.on_call_tool` (L1139)
@@ -88,12 +88,12 @@ Generated from source. 11755/21143 functions/methods documented (55%). The list 
 - `apps/api/jarvis_api/routes/chat_documents.py` :: `list_dokumenter` (L104)
 - `apps/api/jarvis_api/routes/chat_documents.py` :: `opdater_dokument` (L130)
 - `apps/api/jarvis_api/routes/chat_documents.py` :: `opret_dokument` (L111)
-- `apps/api/jarvis_api/routes/chat_flow_preferences.py` :: `observations_post` (L96)
-- `apps/api/jarvis_api/routes/chat_flow_preferences.py` :: `onboarding_ack` (L88)
-- `apps/api/jarvis_api/routes/chat_flow_preferences.py` :: `onboarding_claim` (L83)
-- `apps/api/jarvis_api/routes/chat_flow_preferences.py` :: `preferences_get` (L61)
-- `apps/api/jarvis_api/routes/chat_flow_preferences.py` :: `preferences_patch` (L66)
-- `apps/api/jarvis_api/routes/chat_flow_preferences.py` :: `suggestion_outcome` (L106)
+- `apps/api/jarvis_api/routes/chat_flow_preferences.py` :: `observations_post` (L98)
+- `apps/api/jarvis_api/routes/chat_flow_preferences.py` :: `onboarding_ack` (L90)
+- `apps/api/jarvis_api/routes/chat_flow_preferences.py` :: `onboarding_claim` (L85)
+- `apps/api/jarvis_api/routes/chat_flow_preferences.py` :: `preferences_get` (L62)
+- `apps/api/jarvis_api/routes/chat_flow_preferences.py` :: `preferences_patch` (L67)
+- `apps/api/jarvis_api/routes/chat_flow_preferences.py` :: `suggestion_outcome` (L108)
 - `apps/api/jarvis_api/routes/chat_projects.py` :: `bind_session_projekt` (L115)
 - `apps/api/jarvis_api/routes/chat_projects.py` :: `hent_session_projekt` (L105)
 - `apps/api/jarvis_api/routes/chat_projects.py` :: `list_projekter` (L80)
@@ -108,6 +108,8 @@ Generated from source. 11755/21143 functions/methods documented (55%). The list 
 - `apps/api/jarvis_api/routes/cheap_lane_control.py` :: `log_detail` (L177)
 - `apps/api/jarvis_api/routes/cheap_lane_control.py` :: `logs` (L129)
 - `apps/api/jarvis_api/routes/cheap_lane_control.py` :: `simulate` (L246)
+- `apps/api/jarvis_api/routes/composer_suggest_routes.py` :: `followups_claim` (L158)
+- `apps/api/jarvis_api/routes/composer_suggest_routes.py` :: `followups_get` (L152)
 - `apps/api/jarvis_api/routes/connectors.py` :: `delete_connector` (L46)
 - `apps/api/jarvis_api/routes/connectors.py` :: `get_connectors` (L27)
 - `apps/api/jarvis_api/routes/connectors.py` :: `post_enabled` (L35)
@@ -679,7 +681,7 @@ Generated from source. 11755/21143 functions/methods documented (55%). The list 
 - `core/runtime/db_scheduled_tasks.py` :: `get_scheduled_task` (L102)
 - `core/runtime/db_scheduled_tasks.py` :: `mark_scheduled_task_cancelled` (L139)
 - `core/runtime/db_scheduled_tasks.py` :: `mark_scheduled_task_fired` (L125)
-- `core/runtime/db_schema.py` :: `init_db` (L475)
+- `core/runtime/db_schema.py` :: `init_db` (L477)
 - `core/runtime/db_self_repair.py` :: `count_recent_attempts` (L287)
 - `core/runtime/db_self_repair.py` :: `delete_self_repair_pattern` (L247)
 - `core/runtime/db_self_repair.py` :: `get_self_repair_pattern` (L173)
@@ -1059,12 +1061,12 @@ Generated from source. 11755/21143 functions/methods documented (55%). The list 
 - `core/services/central_trace.py` :: `TraceSink.unsubscribe` (L76)
 - `core/services/central_trace.py` :: `sink` (L96)
 - `core/services/chat_crypto.py` :: `er_krypteret` (L150)
-- `core/services/chat_flow_preferences.py` :: `ack_chat_flow_onboarding` (L153)
-- `core/services/chat_flow_preferences.py` :: `claim_chat_flow_onboarding` (L129)
-- `core/services/chat_flow_preferences.py` :: `get_chat_flow_state` (L79)
-- `core/services/chat_flow_preferences.py` :: `record_chat_flow_observation` (L168)
-- `core/services/chat_flow_preferences.py` :: `record_chat_flow_suggestion` (L192)
-- `core/services/chat_flow_preferences.py` :: `set_chat_flow_state` (L89)
+- `core/services/chat_flow_preferences.py` :: `ack_chat_flow_onboarding` (L158)
+- `core/services/chat_flow_preferences.py` :: `claim_chat_flow_onboarding` (L134)
+- `core/services/chat_flow_preferences.py` :: `get_chat_flow_state` (L80)
+- `core/services/chat_flow_preferences.py` :: `record_chat_flow_observation` (L173)
+- `core/services/chat_flow_preferences.py` :: `record_chat_flow_suggestion` (L197)
+- `core/services/chat_flow_preferences.py` :: `set_chat_flow_state` (L90)
 - `core/services/chat_session_private_metadata.py` :: `decrypt_session_text` (L23)
 - `core/services/chat_session_private_metadata.py` :: `encrypt_session_text` (L8)
 - `core/services/chat_sessions.py` :: `append_chat_message` (L1048)

@@ -1,3 +1,4 @@
+import { ContextualFollowups } from '../components/rich/ContextualFollowups'
 import { maaPolle, AKTIVE_RUNS_LOFT_SYNLIG_MS } from '../lib/ro'
 import { useRammeReducer } from '../lib/useRammeReducer'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
@@ -1570,6 +1571,8 @@ export function CodeView({
             }) : null}
             follow={stream.status !== 'working' && bgActive && followState.status === 'working'
               ? liveCodeRow(followState, config, { elapsedMs: bgElapsedMs }) : null} />
+        <ContextualFollowups key={sessionId} config={config} sessionId={sessionId}
+          messageId={sessions.messages.at(-1)?.id} busy={runLever || bgActive} enabled={!!chatFlow.state.followups_enabled} onSend={resendStabil} />
           {/* Keep the existing single scroll anchor. */}
           <div className="bund-anker" aria-hidden="true" />
         </div>

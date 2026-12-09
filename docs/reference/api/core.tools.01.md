@@ -300,6 +300,7 @@ _Jarvis' eget forslag i komponisten — den næste OPGAVE, i Bjørns ord._
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
 | function | `_exec_suggest_next_task` | `(args)` | — | [src](../../../core/tools/composer_suggest_tools.py#L44) |
+| function | `_exec_suggest_followups` | `(args)` | — | [src](../../../core/tools/composer_suggest_tools.py#L117) |
 
 ## `core/tools/composites_tools.py`
 _Composite tools interface — self-extension for Jarvis._

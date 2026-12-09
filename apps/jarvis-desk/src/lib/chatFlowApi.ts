@@ -9,6 +9,7 @@ export interface ChatFlowState {
   explicit_user_choice: boolean
   suggestions_enabled: boolean
   message_reactions_enabled: boolean
+  followups_enabled?: boolean
   reaction_learning_enabled: boolean
   last_suggestion_kind: ActiveChatFlowMode | null
   last_suggestion_at: string | null
@@ -30,7 +31,7 @@ export interface OnboardingClaim extends ChatFlowState {
 export const DEFAULT_CHAT_FLOW_STATE: ChatFlowState = {
   preference: 'living', onboarding_seen: false, explicit_user_choice: false,
   suggestions_enabled: true, last_suggestion_kind: null, last_suggestion_at: null,
-  message_reactions_enabled: true, reaction_learning_enabled: false,
+  message_reactions_enabled: true, reaction_learning_enabled: false, followups_enabled: false,
   suggestion_rejections: 0, short_direct_runs: 0, multi_step_runs: 0,
   work_expansions: 0, living_overrides: 0, calm_overrides: 0, updated_at: '',
 }
@@ -45,6 +46,7 @@ export function patchChatFlowState(
     preference?: ChatFlowPreference
     suggestions_enabled?: boolean
     message_reactions_enabled?: boolean
+    followups_enabled?: boolean
     reaction_learning_enabled?: boolean
   },
 ): Promise<ChatFlowState> {

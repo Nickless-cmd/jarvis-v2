@@ -158,7 +158,12 @@ export function ThemeSection() {
         ))}
       </fieldset>
       <fieldset className="settings-mode-group chat-flow-settings">
-        <legend><h4>Reaktioner</h4></legend>
+        <legend><h4>Forslag og reaktioner</h4></legend>
+        <label>
+          <input type="checkbox" checked={!!chatFlow.state.followups_enabled}
+            onChange={(event) => void chatFlow.setFollowupsEnabled(event.target.checked)} />
+          Forslag til næste besked under Jarvis’ svar
+        </label>
         <label className="figur-indstilling">
           <input type="checkbox" checked={chatFlow.state.message_reactions_enabled}
             onChange={(event) => void chatFlow.setMessageReactionsEnabled(event.target.checked)} />

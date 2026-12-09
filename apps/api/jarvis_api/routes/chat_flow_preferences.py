@@ -29,6 +29,7 @@ class PreferenceUpdate(_StrictModel):
     suggestions_enabled: bool | None = None
     message_reactions_enabled: bool | None = None
     reaction_learning_enabled: bool | None = None
+    followups_enabled: bool | None = None
 
 
 class OnboardingClaim(_StrictModel):
@@ -66,7 +67,7 @@ def preferences_get() -> dict:
 def preferences_patch(payload: PreferenceUpdate) -> dict:
     if all(value is None for value in (
         payload.preference, payload.suggestions_enabled,
-        payload.message_reactions_enabled, payload.reaction_learning_enabled,
+        payload.message_reactions_enabled, payload.reaction_learning_enabled, payload.followups_enabled,
     )):
         raise HTTPException(status_code=400, detail="at least one preference is required")
     return set_chat_flow_state(
@@ -75,6 +76,7 @@ def preferences_patch(payload: PreferenceUpdate) -> dict:
         suggestions_enabled=payload.suggestions_enabled,
         message_reactions_enabled=payload.message_reactions_enabled,
         reaction_learning_enabled=payload.reaction_learning_enabled,
+        followups_enabled=payload.followups_enabled,
         explicit=payload.preference is not None,
     )
 

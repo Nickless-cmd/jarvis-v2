@@ -87,7 +87,7 @@ export interface ChatFlowPresentationProps {
  * pacing, phases and work/final classification unchanged.
  */
 /** Placeringsmarkøren `⟦flade:<id>⟧` — se `_monter_paa_plads` server-side. */
-const PLADS_MARKOER = /⟦flade:[A-Za-z0-9_.:\-]{1,128}⟧/g
+const PLADS_MARKOER = /⟦flade:[A-Za-z0-9_.:-]{1,128}⟧/g
 
 function udenPladsMarkoer(text: string): string {
   return text.replace(PLADS_MARKOER, '')

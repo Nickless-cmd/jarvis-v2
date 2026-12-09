@@ -2,6 +2,14 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `core/services/versioneret_json_svar.py`
+_Et færdigt HTTP-svar pr. version — serialiseret og komprimeret ÉN gang._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_vil_have_gzip` | `(accept_encoding)` | — | [src](../../../core/services/versioneret_json_svar.py#L35) |
+| function | `versioneret_json_svar` | `(*, noegle, version, etag, accept_encoding, indhold)` | Byg (eller genbrug) svaret for `version`. `indhold` kaldes kun ved ny version. | [src](../../../core/services/versioneret_json_svar.py#L44) |
+
 ## `core/services/veto_gate.py`
 _Adaptive veto gate — pre-execution hook that pauses tool calls when pushback is firm._
 
@@ -554,11 +562,4 @@ _Hvad afbrød et synligt run — til fejl-envelopen og Centralen._
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
 | function | `classify_visible_run_interruption` | `(error_message)` | — | [src](../../../core/services/visible_run_interruption.py#L17) |
-
-## `core/services/visible_run_journal.py`
-_Persist the visible run and its composer context for durable recovery._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `mark_visible_run_started` | `(run, *, tool_scope=…, force_user_id=…, recovery_task_id=…)` | Record the settings a resumed run needs to keep its original lane. | [src](../../../core/services/visible_run_journal.py#L9) |
 

@@ -2,6 +2,17 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `core/services/principal_mandate.py`
+_Principal mandate — the authority a verified principal carries into execution._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_normaliser` | `(rolle)` | — | [src](../../../core/services/principal_mandate.py#L101) |
+| function | `_narrower` | `(a, b, order)` | The more restrictive of two values in a ranked scale. | [src](../../../core/services/principal_mandate.py#L105) |
+| function | `resolve` | `(principal_id, role)` | The effective mandate for a verified principal — or ``None``. | [src](../../../core/services/principal_mandate.py#L112) |
+| function | `runtime_authority` | `(mandate)` | Approval mode a visible run must use — ``""`` means «deny». | [src](../../../core/services/principal_mandate.py#L174) |
+| function | `may_delegate_to` | `(mandate, agent_mandate)` | May this principal's mandate cover that agent assignment's mandate? | [src](../../../core/services/principal_mandate.py#L186) |
+
 ## `core/services/priors_feedback.py`
 _Priors feedback — surfaces past patterns relevant to NOW._
 
@@ -691,12 +702,4 @@ _Supplementary non-blocking recall during visible prompt assembly._
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
 | function | `append_background_recall` | `(user_message, session_id, _dyn_memory_recall, derived_inputs, _sec_err)` | Surface prepared associations only when they match the current message. | [src](../../../core/services/prompt_memory_recall.py#L18) |
-
-## `core/services/prompt_meta_learning.py`
-_Chat projection of explicitly classified, actionable behavior hypotheses._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `actionable_hypotheses` | `()` | Use memo provenance; unclassified history remains available in legacy views. | [src](../../../core/services/prompt_meta_learning.py#L7) |
-| function | `append_meta_learning` | `(*, mode, add, on_error)` | Extracted awareness call; other modes and switches retain the original producer. | [src](../../../core/services/prompt_meta_learning.py#L48) |
 

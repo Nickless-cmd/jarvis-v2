@@ -152,6 +152,7 @@ OPERATION_CAPABILITIES: Final[dict[str, tuple[str, bool]]] = {
     # answers DENIED (not "unknown") the moment a handler lands, and so the
     # capability split is reviewable before any code exists.
     "inbox.list": ("nexus.inbox.read", False),
+    "inbox.changes": ("nexus.inbox.read", False),
     "inbox.read": ("nexus.inbox.read", False),
     "inbox.ack": ("nexus.inbox.ack", True),
     "outbox.list": ("nexus.inbox.read", False),

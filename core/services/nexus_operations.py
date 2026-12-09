@@ -382,6 +382,11 @@ def _brain_operations() -> dict[str, Operation]:
     return dict(nexus_ops_brain.OPERATIONS)
 
 
+def _inbox_change_operations() -> dict[str, Operation]:
+    from core.services.nexus_inbox_changes import OPERATIONS
+    return dict(OPERATIONS)
+
+
 def _event_operations() -> dict[str, Operation]:
     from core.services.nexus_ops_events import OPERATIONS
     return dict(OPERATIONS)
@@ -389,7 +394,7 @@ def _event_operations() -> dict[str, Operation]:
 
 def _build() -> dict[str, Operation]:
     registry: dict[str, Operation] = {}
-    for source in (_event_operations(), _central_operations(), _implemented_operations(), _repo_operations(),
+    for source in (_inbox_change_operations(), _event_operations(), _central_operations(), _implemented_operations(), _repo_operations(),
                    _inbox_operations(), _artifact_operations(), _test_operations(),
                    _read_operations(), _workspace_operations(),
                    _context_operations(), _evidence_review_operations(),

@@ -1,3 +1,7 @@
+## 2026-12-09 — Replay scoped Nexus message activity
+
+Add bounded inbox.changes over existing durable events with current message ACL checks, no new grant or store. The shared standalone/Desk client keeps its cursor in RAM, deduplicates replayed IDs and offers one refresh notice, polling every30 seconds with bounded backoff and lifecycle fencing. Retention gaps request snapshot resync. This is message activity polling, not complete server push or organization/admin completion. Plugin0.2.7; 129 backend,39 view/activity and16 transport tests pass, both frontend builds pass. See docs/nexus/standalone-client.md.
+
 ## 2026-12-09 — Verify the production Nexus message boundary with two identities
 
 Independent human-owner and external:codex sessions both read an existing own-scope message and were both denied the other principal's private message. Sanitized evidence records no message content or credential. Earlier timeout/502 attempts are excluded. This is a transport-level message ACL proof, not browser account switching, recursive role/delegation or complete workspace isolation acceptance. Real restart QA cleared the PWA on unavailable validation and recovered after explicit reactivation; no seamless-outage claim. See docs/analysis/2026-12-09-nexus-two-principal.json.

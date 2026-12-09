@@ -1,3 +1,4 @@
+import { watchInboxChanges } from './activity.js';
 import { renderReviewEvidence } from './review-view.js';
 import { parseNexusLink, nexusLinkFor } from './links.js';
 import { renderWorkspace } from './workspace-view.js';
@@ -6,6 +7,7 @@ import { renderWorkspace } from './workspace-view.js';
 export function mountNexusWorkspace(app, { client, identity, onDisconnect, disconnectLabel = "Sign out" }) {
   let selection = null, disposed = false, navigation = 0;
   let offline = navigator.onLine === false, resyncing = false, resyncAgain = false;
+  let stopActivity = () => {};
   let generation = 0, request = 0, timer, tab = 'inbox', failures = 0, inboxPages = [''];
   app.classList.add('nexus-client');
 const labels = { inbox: 'Inbox', rooms: 'Rooms', tasks: 'Tasks', peers: 'People', reviews: 'Reviews', evidence: 'My evidence', privateFiles: 'My files', sharedFiles: 'Shared files' };
@@ -24,7 +26,7 @@ function field(label, type, name, value = '') {
 }
 
 function dispose() {
-  disposed = true; navigation++; generation++; request++; clearTimeout(timer);
+  disposed = true; stopActivity(); navigation++; generation++; request++; clearTimeout(timer);
   window.removeEventListener('hashchange', openLocation);
   window.removeEventListener('offline', disconnected); window.removeEventListener('online', reconnected); client.close();
   app.replaceChildren(); app.classList.remove('nexus-client');
@@ -47,6 +49,8 @@ function workspace(identity) {
   };
   main.append(toolbar, el('p', 'Only information shared with this identity is shown.', { class: 'muted' }), search,
     el('p', '', { id: 'connection', role: 'status', 'aria-live': 'polite' }),
+    el('p', '', { id: 'activity-status', role: 'status', 'aria-live': 'polite' }),
+    el('div', undefined, { id: 'activity-notice' }),
     el('section', undefined, { id: 'items', 'aria-label': 'Results' }),
     el('section', undefined, { id: 'detail', tabindex: '-1', 'aria-label': 'Selected conversation' }));
   layout.append(nav, main); app.append(header, layout);
@@ -207,6 +211,8 @@ function schedule() {
 
 function unavailable() {
   app.querySelector('#items').replaceChildren(); app.querySelector('#detail').replaceChildren();
+  app.querySelector('#activity-notice').replaceChildren();
+  app.querySelector('#activity-status').textContent = 'Message activity paused.';
   app.querySelector('#connection').textContent = 'Offline. Private content is cleared; updates resume after the connection is verified.';
 }
 function disconnected() {
@@ -256,5 +262,19 @@ window.addEventListener('hashchange', openLocation);
 window.addEventListener('offline', disconnected); window.addEventListener('online', reconnected);
 if (parseNexusLink(window.location.hash)) void openLocation();
 else void refresh();
+if (Array.isArray(identity.capabilities) && identity.capabilities.includes('nexus.inbox.read')) {
+  stopActivity = watchInboxChanges(client, {
+    isPaused: () => disposed || offline || resyncing || document.hidden,
+    onStatus: message => { if (!disposed) app.querySelector('#activity-status').textContent = message; },
+    onChanges: ({ initial, resyncRequired }) => {
+      if (disposed || offline) return;
+      if (initial && resyncRequired && tab === 'inbox' && !selection) { void refresh(); return; }
+      const notice = app.querySelector('#activity-notice');
+      notice.replaceChildren(button(resyncRequired ? 'Message history changed — refresh inbox' : 'New message activity — refresh inbox', () => {
+        notice.replaceChildren(); navigation++; tab = 'inbox'; inboxPages = ['']; void refresh();
+      }));
+    },
+  });
+}
 return dispose;
 }

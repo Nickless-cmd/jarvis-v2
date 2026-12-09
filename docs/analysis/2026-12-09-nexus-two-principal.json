@@ -1,0 +1,18 @@
+{
+  "timestamp": "2026-12-09T08:12:10.084Z",
+  "distinct_verified_principals": true,
+  "own_scoped_message_reads": 2,
+  "cross_principal_controls": [
+    {
+      "check": "human cannot read Codex-to-Jarvis message",
+      "denied": true
+    },
+    {
+      "check": "Codex cannot read human message",
+      "denied": true
+    }
+  ],
+  "content_exported": false,
+  "model_calls": 0,
+  "limits": "Transport E2E against two existing production identities, not browser account switching or delegation administration."
+}

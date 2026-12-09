@@ -1,0 +1,88 @@
+{
+  "timestamp": "2026-12-09T08:02:16.008Z",
+  "scope": "one newly owned MCP session, terminated then recovered; read-only production operations",
+  "same_principal": true,
+  "initializations": 2,
+  "explicit_session_termination_status": 200,
+  "successful_replayed_reads": 2,
+  "trace": [
+    {
+      "method": "POST",
+      "rpc": "initialize",
+      "tool": "",
+      "status": 200
+    },
+    {
+      "method": "POST",
+      "rpc": "notifications/initialized",
+      "tool": "",
+      "status": 202
+    },
+    {
+      "method": "POST",
+      "rpc": "tools/call",
+      "tool": "nexus_self",
+      "status": 200
+    },
+    {
+      "method": "POST",
+      "rpc": "tools/call",
+      "tool": "nexus_read",
+      "status": 200
+    },
+    {
+      "method": "POST",
+      "rpc": "tools/call",
+      "tool": "nexus_read",
+      "status": 404
+    },
+    {
+      "method": "POST",
+      "rpc": "tools/call",
+      "tool": "nexus_read",
+      "status": 404
+    },
+    {
+      "method": "POST",
+      "rpc": "initialize",
+      "tool": "",
+      "status": 200
+    },
+    {
+      "method": "POST",
+      "rpc": "notifications/initialized",
+      "tool": "",
+      "status": 202
+    },
+    {
+      "method": "POST",
+      "rpc": "tools/call",
+      "tool": "nexus_self",
+      "status": 200
+    },
+    {
+      "method": "POST",
+      "rpc": "tools/call",
+      "tool": "nexus_read",
+      "status": 200
+    },
+    {
+      "method": "POST",
+      "rpc": "tools/call",
+      "tool": "nexus_read",
+      "status": 200
+    },
+    {
+      "method": "POST",
+      "rpc": "tools/call",
+      "tool": "nexus_self",
+      "status": 200
+    },
+    {
+      "method": "DELETE",
+      "rpc": "",
+      "tool": "",
+      "status": 200
+    }
+  ]
+}

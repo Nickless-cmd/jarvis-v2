@@ -31,7 +31,7 @@ errors, not an empty successful list. Inbox pages use a stable newest-first befo
 ascending resume cursor. Room messages use the server offset. Task/participant
 lists remain bounded; filtering applies only to displayed rows.
 Polling occurs every minute while visible, pauses while reading a detail view or browsing older inbox pages,
-and backs off to two minutes after failure. Logout/navigation discard stale results.
+with access verification also running every minute. Logout/navigation discard stale results.
 Transport supports JSON/SSE RPC replies, a 30-second request deadline, a streamed
 2 MB response ceiling, and request-id matching under concurrency.
 
@@ -46,11 +46,10 @@ No production message bodies or credentials were saved as test artifacts.
 ## Remaining scope
 
 This is not full standalone v1. Live event subscriptions/reconnect-resync,
-review panels, organization navigation, complete list pagination,
+organization navigation, complete list pagination,
 assignment/admin/approval mutations, resource audit views, screen-reader/mobile
-device QA and a real second production principal E2E remain open. Text file/revision readers, thread reads and task mandate/evidence details are
-implemented. Binary/large-file previews are explicitly unavailable. No human
-production login or native/mobile Desk acceptance is claimed. Responsive CSS and
+device QA and broader multi-principal workspace/delegation E2E remain open. Text file/revision readers, thread reads and task mandate/evidence details are
+implemented. Binary/large-file previews are explicitly unavailable. Human production PWA login and scoped reads are verified; installed native/mobile Desk acceptance remains open. Responsive CSS and
 keyboard labels are implemented, but they are not a substitute for device QA.
 
 Newest-first paging has a red-before real-store regression covering equal timestamps,
@@ -126,3 +125,64 @@ MCP session, read its scoped review list and closed it: DELETE returned200;
 reuse of that closed session returned404. No model call, application mutation,
 credential or session identifier was recorded. Evidence is in
 `docs/analysis/2026-12-09-nexus-session-cleanup.json`.
+
+
+## Session recovery (0.2.5)
+
+A 404 for an established MCP session triggers one shared replacement handshake
+before retrying a read once. The replacement must verify the same principal and
+mandate revision; a changed authority or failed handshake closes the client.
+Concurrent expired reads share the handshake. 401/403, object ACL errors,
+network failures and a second 404 are not automatically replayed. Only the
+read/self operations can enter this recovery path; there are no mutations.
+Close during recovery aborts work and prevents late responses from reviving it.
+The current read is fetched afresh; this is not event-cursor resynchronization.
+
+Six focused recovery tests and ten existing transport tests pass, together with
+23 shared-view tests and both frontend builds. A real production probe created
+one owned session, explicitly terminated that session, then issued two parallel
+reads: both received404, exactly one new handshake verified the same identity,
+and both fresh reads returned200. The replacement session was deleted afterward.
+No other client session, server process, model or application state was changed.
+See `docs/analysis/2026-12-09-nexus-session-recovery.json` for sanitized evidence.
+
+
+## Browser connectivity resync (0.2.6)
+
+When the browser reports offline, the shared view clears private list/detail
+content, marks updates unavailable and pauses polling. It retains only the
+current selection parameters and in-memory transport, not an offline content
+cache. Online is a hint, not proof: access is verified again before refreshing
+the current page and selected detail. Failed or changed authority disconnects.
+Navigation cannot start data reads while that verification is pending. Repeated
+online notifications coalesce; offline/online flapping fences obsolete results
+and schedules one fresh validation. Disposal removes both connectivity listeners.
+This is snapshot resync after a browser network event, not an event stream or
+notification-delivery guarantee. A server outage without a browser offline event
+still follows ordinary request deadlines and the fail-closed periodic check.
+
+Seven real-view regression tests cover data removal, refreshed details, changed
+identity, late disposal/results, flapping and navigation during validation.
+All30 shared-view and16 transport tests pass. Isolated browser QA used explicit
+fixture buttons to dispatch offline/online events: revision1 disappeared offline
+and revision2 appeared in both list and retained detail on resync. This is a
+browser-event simulation, not physical network loss or native-device acceptance.
+
+
+## Production two-principal boundary evidence (2026-12-09)
+
+After the idle deployment settled, separate human-owner `/mcp/` and Codex
+`/nexus/` sessions verified distinct principals. Both read an existing message
+within their own scope; both were refused when requesting the other identity's
+private message. The two owned probe sessions were closed afterward. The proof
+contains no tokens, session IDs, message IDs or bodies, and made no model calls.
+The earlier attempts timed out or encountered502 around deployment and are not
+counted as successful ACL tests. Evidence:
+`docs/analysis/2026-12-09-nexus-two-principal.json`.
+
+This establishes the existing production message-read boundary for two
+principals. Browser account switching, recursive delegation, organization roles,
+workspace/file ACL combinations and credential revocation E2E remain open.
+The live PWA also demonstrated fail-closed clearing during the real server
+outage and successful reads after explicit reactivation. Seamless recovery is
+only established for expired-session404, not generic server unavailability.

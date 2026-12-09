@@ -1,3 +1,15 @@
+## 2026-12-09 — Verify the production Nexus message boundary with two identities
+
+Independent human-owner and external:codex sessions both read an existing own-scope message and were both denied the other principal's private message. Sanitized evidence records no message content or credential. Earlier timeout/502 attempts are excluded. This is a transport-level message ACL proof, not browser account switching, recursive role/delegation or complete workspace isolation acceptance. Real restart QA cleared the PWA on unavailable validation and recovered after explicit reactivation; no seamless-outage claim. See docs/analysis/2026-12-09-nexus-two-principal.json.
+
+## 2026-12-09 — Clear offline Nexus data and resync verified views
+
+Both clients now clear private content when the browser reports offline, pause polling, then verify authority before fetching the current page and selected detail again. Navigation, rapid connection changes and late responses cannot bypass the validation or restore obsolete content. Seven new view regressions pass (30 view +16 transport total); browser fixture QA proves revision1 disappears offline and revision2 replaces it after reconnect. This is snapshot resync, not a live event feed or physical-device network test. See the shared client docs; deploy evidence is recorded in the active runtime tasks.
+
+## 2026-12-09 — Recover expired Nexus sessions under the same authority
+
+The shared read-only client now negotiates one replacement session after an established session returns404, verifies the same principal and mandate revision, and retries each read once. Concurrent failures share the handshake; permission failures, changed authority and disposal cannot replay reads. Six recovery tests plus ten transport and23 shared-view tests pass; both frontends build. A scoped live probe measured two404 reads, one replacement handshake, two200 reads and final DELETE200 without restarting services or affecting other sessions. Full event feed/cursor resync and admin/native acceptance remain open. See docs/nexus/standalone-client.md and the sanitized recovery evidence.
+
 ## 2026-12-09 — Revalidate Nexus access while reading details
 
 The previous detail-view pause also deferred all access checks. The shared standalone/Desk view now verifies the current principal and mandate, then rechecks the selected object ACL every60 seconds. Refusal, changed authority or unavailable validation clears the private view and closes its transport, with an explicit reconnect message. Background timer throttling/request deadlines remain limits; this is not push revocation. Three red-before controls and four access tests cover revocation, object ACL removal, changed mandate and late disposal. Eleven view/lifecycle and seven transport tests pass; both frontends build. Plugin manifest0.2.1 declares its existing self/read operations.

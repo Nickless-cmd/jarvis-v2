@@ -5,6 +5,7 @@ import { renderWorkspace } from './workspace-view.js';
 /** Mount the shared, scoped read-only view. The host owns authentication and disposal. */
 export function mountNexusWorkspace(app, { client, identity, onDisconnect, disconnectLabel = "Sign out" }) {
   let selection = null, disposed = false, navigation = 0;
+  let offline = navigator.onLine === false, resyncing = false, resyncAgain = false;
   let generation = 0, request = 0, timer, tab = 'inbox', failures = 0, inboxPages = [''];
   app.classList.add('nexus-client');
 const labels = { inbox: 'Inbox', rooms: 'Rooms', tasks: 'Tasks', peers: 'People', reviews: 'Reviews', evidence: 'My evidence', privateFiles: 'My files', sharedFiles: 'Shared files' };
@@ -24,7 +25,8 @@ function field(label, type, name, value = '') {
 
 function dispose() {
   disposed = true; navigation++; generation++; request++; clearTimeout(timer);
-  window.removeEventListener('hashchange', openLocation); client.close();
+  window.removeEventListener('hashchange', openLocation);
+  window.removeEventListener('offline', disconnected); window.removeEventListener('online', reconnected); client.close();
   app.replaceChildren(); app.classList.remove('nexus-client');
 }
 function disconnect() { dispose(); onDisconnect(); }
@@ -104,9 +106,11 @@ function rows(data) {
   }
 
 }
-async function detail(operation, params) {
+async function detail(operation, params, verifiedResync = false) {
   const epoch = generation, selectedTab = tab, target = app.querySelector('#detail'), serial = ++request;
   selection = { operation, params };
+  if (offline) { unavailable(); return; }
+  if (resyncing && verifiedResync !== true) return;
   target.replaceChildren(el('p', 'Loading…')); target.focus();
   try {
     const result = await client.read(operation, params);
@@ -154,14 +158,17 @@ async function detail(operation, params) {
     }
   } catch (error) { if (epoch === generation && serial === request) target.replaceChildren(el('p', error.message, { role: 'alert' })); }
 }
-async function refresh() {
+async function refresh(verifiedResync = false) {
   clearTimeout(timer); if (!client) return;
   const epoch = generation, selectedTab = tab, serial = ++request;
   app.querySelector('#title').textContent = labels[tab];
   for (const item of app.querySelectorAll('nav button')) item.setAttribute('aria-current', item.dataset.tab === tab ? 'page' : 'false');
   selection = null;
   app.querySelector('#items').replaceChildren(); app.querySelector('#detail').replaceChildren();
-  const status = app.querySelector('#connection'); status.textContent = 'Refreshing…';
+  const status = app.querySelector('#connection');
+  if (offline) { unavailable(); schedule(); return; }
+  if (resyncing && verifiedResync !== true) return;
+  status.textContent = 'Refreshing…';
   try {
     const [operation, defaults] = operations[selectedTab];
     const params = selectedTab === 'inbox' && inboxPages.at(-1) ? { ...defaults, before: inboxPages.at(-1) } : defaults;
@@ -179,6 +186,7 @@ function schedule() {
   clearTimeout(timer);
   timer = setTimeout(async () => {
     const epoch = generation;
+    if (offline || resyncing) { schedule(); return; }
     try {
       const verified = await client.verifyIdentity();
       if (epoch !== generation) return;
@@ -197,6 +205,43 @@ function schedule() {
   }, 60000);
 }
 
+function unavailable() {
+  app.querySelector('#items').replaceChildren(); app.querySelector('#detail').replaceChildren();
+  app.querySelector('#connection').textContent = 'Offline. Private content is cleared; updates resume after the connection is verified.';
+}
+function disconnected() {
+  if (disposed) return;
+  offline = true; generation++; request++; navigation++;
+  unavailable(); schedule();
+}
+async function reconnected() {
+  if (disposed) return;
+  const wasOffline = offline; offline = false;
+  if (resyncing) { if (wasOffline) resyncAgain = true; return; }
+  resyncing = true; resyncAgain = false;
+  const epoch = ++generation;
+  request++; clearTimeout(timer);
+  app.querySelector('#items').replaceChildren(); app.querySelector('#detail').replaceChildren();
+  app.querySelector('#connection').textContent = 'Connection available. Verifying access before refreshing…';
+  try {
+    const verified = await client.verifyIdentity();
+    if (disposed || epoch !== generation) return;
+    if (verified.principal !== identity.principal || verified.mandate_revision !== identity.mandate_revision)
+      throw new Error('Nexus authority changed.');
+    const nav = navigation, selected = selection;
+    await refresh(true);
+    if (disposed || epoch !== generation || nav !== navigation) return;
+    if (selected) await detail(selected.operation, selected.params, true);
+  } catch {
+    if (disposed || epoch !== generation) return;
+    dispose(); onDisconnect('Nexus access could not be verified. The view was cleared; reconnect to continue.');
+  } finally {
+    resyncing = false;
+    if (!disposed && !offline && resyncAgain) void reconnected();
+    else if (!disposed) schedule();
+  }
+}
+
 async function openLocation() {
   const route = parseNexusLink(window.location.hash);
   if (!route || disposed) return;
@@ -208,6 +253,7 @@ async function openLocation() {
 }
 workspace(identity);
 window.addEventListener('hashchange', openLocation);
+window.addEventListener('offline', disconnected); window.addEventListener('online', reconnected);
 if (parseNexusLink(window.location.hash)) void openLocation();
 else void refresh();
 return dispose;

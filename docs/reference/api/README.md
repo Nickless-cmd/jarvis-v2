@@ -1,6 +1,6 @@
 # Codebase API reference
 
-Generated per-package reference for `core/`+`apps/`+`scripts/`. 21173 functions/methods, 55% with docstrings. Undocumented public functions: see [`DOCSTRING_COVERAGE.md`](../DOCSTRING_COVERAGE.md).
+Generated per-package reference for `core/`+`apps/`+`scripts/`. 21176 functions/methods, 55% with docstrings. Undocumented public functions: see [`DOCSTRING_COVERAGE.md`](../DOCSTRING_COVERAGE.md).
 
 **Convention (code ↔ doc):** a module `<pkg>/<mod>.py` is documented on the page for its package (`docs/reference/api/<dotted pkg>[.chunk].md`), section `## \`<pkg>/<mod>.py\``. Each entry links back to the source at `file#Lline`.
 
@@ -58,19 +58,19 @@ Generated per-package reference for `core/`+`apps/`+`scripts/`. 21173 functions/
 - [`core.services.21`](core.services.21.md) — `nexus_operations` … `nudge_broend`
 - [`core.services.22`](core.services.22.md) — `oauth_expiry_watch` … `pfsense_syslog`
 - [`core.services.23`](core.services.23.md) — `phone_wake` … `prompt_assembly_runtime`
-- [`core.services.24`](core.services.24.md) — `prompt_assembly_telemetri` … `provider_retry_policy`
-- [`core.services.25`](core.services.25.md) — `provider_self_heal` … `regulation_homeostasis_signal_tracking`
-- [`core.services.26`](core.services.26.md) — `relation_continuity_signal_tracking` … `routine_identity_migration`
-- [`core.services.27`](core.services.27.md) — `routine_inbox` … `runtime_self_model_surfaces`
-- [`core.services.28`](core.services.28.md) — `runtime_surface_cache` … `self_review_unified`
-- [`core.services.29`](core.services.29.md) — `self_surprise_detection` … `shared_language`
-- [`core.services.30`](core.services.30.md) — `shared_language_extended` … `state_file_retention`
-- [`core.services.31`](core.services.31.md) — `state_flag_store` … `thought_action_proposal_daemon`
-- [`core.services.32`](core.services.32.md) — `thought_leak_guard` … `ui_panel_store`
-- [`core.services.33`](core.services.33.md) — `unconscious_modulation` … `visible_followup_results`
-- [`core.services.34`](core.services.34.md) — `visible_inner_life` … `visible_runs_memory`
-- [`core.services.35`](core.services.35.md) — `visible_runs_outcomes` … `world_facts`
-- [`core.services.36`](core.services.36.md) — `world_model_auto_extraction` … `world_model_signal_tracking`
+- [`core.services.24`](core.services.24.md) — `prompt_assembly_telemetri` … `provider_registry_admin`
+- [`core.services.25`](core.services.25.md) — `provider_retry_policy` … `regret_engine`
+- [`core.services.26`](core.services.26.md) — `regulation_homeostasis_signal_tracking` … `routine_identity`
+- [`core.services.27`](core.services.27.md) — `routine_identity_migration` … `runtime_self_model_state`
+- [`core.services.28`](core.services.28.md) — `runtime_self_model_surfaces` … `self_review_signal_tracking`
+- [`core.services.29`](core.services.29.md) — `self_review_unified` … `shared_cache`
+- [`core.services.30`](core.services.30.md) — `shared_language` … `standing_orders_registry`
+- [`core.services.31`](core.services.31.md) — `state_file_retention` … `think_language`
+- [`core.services.32`](core.services.32.md) — `thought_action_proposal_daemon` … `turn_trace`
+- [`core.services.33`](core.services.33.md) — `ui_panel_store` … `visible_followup_lean`
+- [`core.services.34`](core.services.34.md) — `visible_followup_results` … `visible_runs_learning_signals`
+- [`core.services.35`](core.services.35.md) — `visible_runs_memory` … `workspace_trust`
+- [`core.services.36`](core.services.36.md) — `world_facts` … `world_model_signal_tracking`
 - [`core.services.decision_triggers`](core.services.decision_triggers.md)
 - [`core.services.nexus_events`](core.services.nexus_events.md)
 - [`core.services.prompt_sections.01`](core.services.prompt_sections.01.md) — `__init__` … `tool_discovery_nudge`

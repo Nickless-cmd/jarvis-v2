@@ -72,7 +72,7 @@ it('signs in and signs out through the auth store', async () => {
       authToken: 'token'
     })
   ;(global.fetch as jest.Mock).mockResolvedValue({
-    ok: true
+    ok: true, json: async () => ({ user_id: 'owner', canonical_user_id: 'canonical-owner' })
   })
   mockSaveAuthConfig.mockResolvedValue(undefined)
   mockClearAuthConfig.mockResolvedValue(undefined)
@@ -92,7 +92,8 @@ it('signs in and signs out through the auth store', async () => {
   await waitFor(() => expect(screen.getByText('https://api.srvlab.dk/|token')).toBeTruthy())
   expect(mockSaveAuthConfig).toHaveBeenCalledWith({
     apiBaseUrl: 'https://api.srvlab.dk/',
-    authToken: 'token'
+    authToken: 'token',
+    localUserId: 'canonical-owner'
   })
 
   await act(async () => {

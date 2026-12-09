@@ -770,3 +770,18 @@ it('foreløbige syntese-deltaer bruger samme render-begrænsning som tekst', asy
     now.mockRestore()
   }
 })
+it('reports send acceptance only once an actual run identity arrives', async () => {
+  const accepted = jest.fn(), rejected = jest.fn()
+  function ReceiptProbe() {
+    const { send } = useStream()
+    return <Text onPress={() => send(config, 'session-1', 'canonical paste', { onAccepted: accepted, onRejected: rejected })}>receipt-send</Text>
+  }
+  const screen = await render(<StreamProvider><ReceiptProbe /></StreamProvider>)
+  await act(async () => { screen.getByText('receipt-send').props.onPress() })
+  const handlers = mockStartStream.mock.calls[0][1] as StreamHandlers
+  expect(accepted).not.toHaveBeenCalled()
+  await act(async () => { handlers.onRunId?.('actual-run'); handlers.onRunId?.('actual-run') })
+  expect(accepted).toHaveBeenCalledTimes(1)
+  await act(async () => { handlers.onError?.(new Error('later stream failure')) })
+  expect(rejected).not.toHaveBeenCalled()
+})

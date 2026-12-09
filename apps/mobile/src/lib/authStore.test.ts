@@ -59,3 +59,10 @@ it('returns null for whitespace-only stored tokens', async () => {
 
   await expect(loadAuthConfig()).resolves.toBeNull()
 })
+it('keeps the verified local identity with exactly its server and credential', async () => {
+  const config = { apiBaseUrl: 'https://example.test/', authToken: 'fixture-a', localUserId: 'canonical-a' }
+  await saveAuthConfig(config)
+  await expect(loadAuthConfig()).resolves.toEqual(config)
+  await saveAuthConfig({ apiBaseUrl: 'https://other.test/', authToken: 'fixture-b' })
+  expect((await loadAuthConfig())?.localUserId).toBeUndefined()
+})

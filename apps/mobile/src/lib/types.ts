@@ -1,6 +1,8 @@
 export const DEFAULT_API_BASE_URL = 'https://api.srvlab.dk/'
 
 export interface ApiConfig {
+  /** Identity verified by this server and stored alongside its credential. */
+  localUserId?: string
   apiBaseUrl: string
   authToken: string
 }

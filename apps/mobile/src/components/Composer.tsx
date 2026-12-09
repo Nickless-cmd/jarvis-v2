@@ -1,3 +1,6 @@
+import { useNativePastes } from '../lib/useNativePastes'
+import { nativePasteInsertion } from '../lib/nativePasteInsertion'
+import { largePaste } from '../lib/nativePasteStore'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import {
   hentNaesteForslag,
@@ -37,6 +40,8 @@ import { UploadRing, samletUploadAndel } from './UploadRing'
 export function Composer({
   config,
   sessionId,
+  pasteWorkspace = 'chat',
+  pasteSendReady = true,
   disabled,
   working,
   modelLabel,
@@ -66,10 +71,12 @@ export function Composer({
   config?: ApiConfig | null
   /** Sessionen forslaget bygges på. Udeladt = ingen forslag. */
   sessionId?: string | null
+  pasteWorkspace?: string
+  pasteSendReady?: boolean
   disabled?: boolean
   working?: boolean
   modelLabel?: string
-  onSend: (text: string) => void | Promise<void>
+  onSend: (text: string, requireReceipt?: boolean) => void | Promise<void>
   onStop: () => void
   onPressModel?: () => void
   onAttach?: () => void
@@ -104,6 +111,11 @@ export function Composer({
   const styles = useStyles(makestyles)
   const tanke = thinkingMode ? TANKE_KORT[thinkingMode] : undefined
   const [text, setText] = useState('')
+  const pastes = useNativePastes(config, JSON.stringify([pasteWorkspace, sessionId || '_new']))
+  useEffect(() => { if (pastes.document !== null) setText(pastes.document) }, [pastes.document])
+  const captureLock = useRef(false)
+  const pasteGeneration = useRef(0)
+  useEffect(() => { pasteGeneration.current++; setText(''); return () => { pasteGeneration.current++ } }, [config?.authToken, config?.apiBaseUrl, sessionId, pasteWorkspace])
   const sidsteIndsaet = useRef(0)
 
   // ── Forslag i komponisten ────────────────────────────────────────────────
@@ -166,8 +178,16 @@ export function Composer({
    * mellemtilstand at få øje på.
    */
   function skriv(ny: string) {
-    setText(ny)
+    if (captureLock.current) return
     setForslag(INTET_FORSLAG)
+    const insertion = nativePasteInsertion(text, ny)
+    if (!insertion) { setText(ny); void pastes.edit(ny); if (!largePaste(ny)) pastes.clearError(); return }
+    captureLock.current = true
+    const generation = pasteGeneration.current
+    setText(insertion.remaining)
+    void pastes.capture(insertion.inserted, insertion).then(saved => {
+      if (!saved && generation === pasteGeneration.current) setText(ny)
+    }).finally(() => { captureLock.current = false })
   }
 
   // Forslaget hentes når feltet er TOMT og intet svar er i gang — bygget på
@@ -228,7 +248,7 @@ export function Composer({
   // null = ingen upload i gang. Vigtigt at kunne skelne fra 0 %, ellers
   // ville ringen staa tom paa skaermen naar der intet sker.
   const uploadAndel = samletUploadAndel(att)
-  const resting = !text && !focused && !wantFocus && att.length === 0 && !working && dictationState === 'idle'
+  const resting = !text && !pastes.rows.length && !pastes.busy && !pastes.error && !pastes.uncertain && !focused && !wantFocus && att.length === 0 && !working && dictationState === 'idle'
 
   // Arbejdsformen er lige monteret efter et tryk på hvilepillen → giv feltet
   // fokus, så tastaturet kommer frem uden et ekstra tryk.
@@ -244,9 +264,9 @@ export function Composer({
     const t = String(indsaet.tekst || '')
     // `erstat`: teksten ER feltet — fx beskeden man spolede tilbage fra, og
     // tom igen når tilbagespolingen fortrydes (Claude Desktop §8).
-    if (indsaet.erstat) { setText(t); if (t) setWantFocus(true); return }
+    if (indsaet.erstat) { setText(t); void pastes.edit(t); if (t) setWantFocus(true); return }
     if (!t) return
-    setText((prev) => (prev ? `${prev}\n${t}` : t))
+    skriv(text ? `${text}\n${t}` : t)
     setWantFocus(true)
   }, [indsaet])
 
@@ -259,14 +279,14 @@ export function Composer({
 
   // Under et svar: står der noget i feltet, lægger knappen det i kø; er feltet
   // tomt, er den stop. Så kan man både skrive videre og afbryde.
-  const koeer = !!working && (!!text.trim() || att.length > 0)
+  const koeer = !!working && (!!text.trim() || att.length > 0 || pastes.rows.length > 0)
   const stopper = !!working && !koeer
 
   const submit = async () => {
     const value = text.trim()
     // Tillad send når der er en vedhæftning, selv uden tekst.
     // Under et svar er send tilladt: ChatScreen lægger beskeden i kø.
-    if ((!value && att.length === 0) || disabled || submitting) return
+    if ((!value && att.length === 0 && !pastes.rows.length) || disabled || submitting || pastes.busy || pastes.uncertain || (pastes.rows.length > 0 && !pasteSendReady)) return
 
     // Sender han sin EGEN besked mens et forslag stod der, er forslaget
     // vraget. Kun ét bit: at det ikke blev brugt. Hans tekst følger aldrig med.
@@ -276,7 +296,7 @@ export function Composer({
     // trykker, ikke når serveren svarer.
     void haptik('send')
     try {
-      await onSend(value)
+      await pastes.send(value, message => pastes.rows.length > 0 ? onSend(message, true) : onSend(message))
       setText('')
     } catch {
       // Behold kladden hvis send fejler.
@@ -378,6 +398,21 @@ export function Composer({
             ))}
           </ScrollView>
         ) : null}
+        {pastes.rows.map((paste, index) => (
+          <View key={paste.id + ':' + index} style={styles.attachChip}>
+            <Text style={styles.attachName}>Indsat tekst · {paste.lines} linjer · gemt krypteret</Text>
+            <Pressable accessibilityRole="button" accessibilityLabel={`Fjern indsat tekst ${index + 1}`} disabled={pastes.busy || pastes.uncertain} onPress={() => { void pastes.remove(index) }}><Text style={styles.attachRemoveText}>×</Text></Pressable>
+          </View>
+        ))}
+        {pastes.busy ? <Text style={styles.attachName}>Gemmer eller synkroniserer indsat tekst…</Text> : null}
+        {pastes.rows.length > 0 && !pasteSendReady ? <Text style={styles.attachName}>Indsat tekst er gemt. Send når forbindelsen og samtalen er klar.</Text> : null}
+        {pastes.error ? <Text accessibilityRole="alert" style={styles.attachName}>{pastes.error}</Text> : null}
+        {pastes.error && largePaste(text) && !pastes.busy ? <Pressable accessibilityRole="button" accessibilityLabel="Gem indsat tekst igen" onPress={() => { const original = text; void pastes.capture(original, { prefix: '', suffix: '' }) }}><Text style={styles.attachName}>Gem indsat tekst igen</Text></Pressable> : null}
+        {pastes.uncertain && !pastes.busy ? <View>
+          <Text style={styles.attachName}>Afsendelsen er uafklaret. Kontrollér samtalen før et nyt forsøg.</Text>
+          <Pressable accessibilityRole="button" accessibilityLabel="Beskeden findes i samtalen" onPress={() => { void pastes.review(true).then(() => setText('')) }}><Text style={styles.attachName}>Beskeden findes i samtalen — ryd kladde</Text></Pressable>
+          <Pressable accessibilityRole="button" accessibilityLabel="Beskeden blev ikke sendt" onPress={() => { void pastes.review(false) }}><Text style={styles.attachName}>Beskeden blev ikke sendt — tillad nyt forsøg</Text></Pressable>
+        </View> : null}
         <DictationBar
           state={dictationState}
           elapsedMs={dictationElapsedMs}
@@ -412,7 +447,7 @@ export function Composer({
           onFocus={() => setFocused(true)}
           onBlur={() => { setFocused(false); setWantFocus(false) }}
           multiline
-          editable={!disabled}
+          editable={!disabled && !submitting && !pastes.busy && !pastes.uncertain}
           placeholder="Skriv til Jarvis"
           placeholderTextColor={tokens.color.fg3}
           style={styles.input}
@@ -455,7 +490,7 @@ export function Composer({
             <Pressable
               testID="composer-button"
               accessibilityRole="button"
-              disabled={(disabled && !stopper) || submitting}
+              disabled={(disabled && !stopper) || submitting || pastes.busy || pastes.uncertain || (pastes.rows.length > 0 && !pasteSendReady)}
               accessibilityLabel={stopper ? 'Stop svar' : koeer ? 'Læg i kø' : text || att.length ? 'Send' : 'Start samtale'}
               onPress={stopper ? () => { void haptik('stop'); onStop() } : text || att.length ? submit : onConversation}
               style={({ pressed }) => [
@@ -467,7 +502,7 @@ export function Composer({
             >
               {stopper ? (
                 <Square size={15} color={tokens.color.bg0} fill={tokens.color.bg0} strokeWidth={2} />
-              ) : text || att.length ? (
+              ) : text || att.length || pastes.rows.length ? (
                 <ArrowUp size={20} color={tokens.color.bg0} strokeWidth={2.5} />
               ) : (
                 <PulsIkon size={21} color={tokens.color.bg0} />

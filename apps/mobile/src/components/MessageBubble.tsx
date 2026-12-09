@@ -1,3 +1,4 @@
+import { NativePasteText } from './NativePasteText'
 import { Brain, Check, Copy, MoreHorizontal, Pin, PinOff, RotateCw, Share2, Square, TextCursorInput, ThumbsDown, ThumbsUp, Volume2, History } from 'lucide-react-native'
 import { memo, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import Markdown from 'react-native-markdown-display'
@@ -307,7 +308,7 @@ export const MessageBubble = memo(function MessageBubble({
           </Pressable>
         </View>
       ) : isUser ? (
-        <Text selectable style={styles.userText}>{message.content}</Text>
+        <NativePasteText text={message.content} config={config} style={styles.userText} />
       ) : (
         // Hold inde = markér hele svaret. Den naturlige bevægelse skal gøre
         // det rigtige; menupunktet «Markér tekst» findes stadig som den

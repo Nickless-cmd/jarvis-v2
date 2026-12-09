@@ -1,6 +1,6 @@
 {
   "name": "jarvis-mobile",
-  "version": "0.2.210",
+  "version": "0.2.211",
   "private": true,
   "main": "index.js",
   "scripts": {
@@ -21,6 +21,7 @@
     "expo-audio": "~56.0.12",
     "expo-camera": "^56.0.8",
     "expo-clipboard": "~56.0.4",
+    "expo-crypto": "~56.0.4",
     "expo-document-picker": "~56.0.4",
     "expo-file-system": "~56.0.8",
     "expo-haptics": "~56.0.3",

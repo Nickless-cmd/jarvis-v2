@@ -29,6 +29,8 @@ interface StreamContextValue {
     sessionId: string,
     message: string,
     opts?: {
+      onAccepted?: () => void
+      onRejected?: (error: Error) => void
       model?: string
       providerChoice?: string
       attachmentIds?: string[]
@@ -384,6 +386,8 @@ export function StreamProvider({ children }: { children: ReactNode }) {
         setReconnecting(false)
         updateState(initialStreamState())
         saetEjer(sessionId)
+        const handlers = lavHandlers(config, sessionId)
+        let acknowledged = false
         control.current = startStream(
           {
             config,
@@ -397,7 +401,10 @@ export function StreamProvider({ children }: { children: ReactNode }) {
             researchMode: opts?.researchMode,
             attachmentIds: opts?.attachmentIds
           },
-          lavHandlers(config, sessionId)
+          { ...handlers,
+            onRunId: (id) => { handlers.onRunId?.(id); if (id && !acknowledged) { acknowledged = true; opts?.onAccepted?.() } },
+            onError: (error) => { handlers.onError?.(error); if (!acknowledged) opts?.onRejected?.(error) },
+          }
         )
       },
       stop: async (config) => {

@@ -955,11 +955,12 @@ export function ChatScreen({
     return () => { levende = false }
   }, [sessions.activeId, config?.apiBaseUrl]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  const ensureSessionAndSend = async (text: string) => {
-    if (!config) return
+  const ensureSessionAndSend = async (text: string, requireReceipt = false) => {
+    if (!config) throw new Error('Log ind igen')
+    if (requireReceipt && (connectivity === 'offline' || stream.state.status === 'working' || serverBusy)) throw new Error('Indsat tekst er gemt. Send når forbindelsen og samtalen er klar.')
     setTilbagespolet(null) // fortryd lukker ved næste besked (Claude Desktop §8)
     setSpolFejl('')
-    if (pendingAttachments.some((a) => a.status === 'uploading')) return
+    if (pendingAttachments.some((a) => a.status === 'uploading')) throw new Error('Vent på vedhæftningerne')
     // Uploadene er FÆRDIGE her (en igangværende upload er afvist ovenfor), så
     // deres `attachment_id` kan hentes straks. Blokkene bygges derfor allerede
     // nu og følger med ind i den optimistiske besked. Uden dem stod brugerens
@@ -999,7 +1000,7 @@ export function ChatScreen({
       followups.enqueue(text, attachmentIds, tilStreamFelter(chatCfg, kodeTilstand), attachmentBlocks)
       return
     }
-    await sendNu(text, attachmentIds, undefined, attachmentBlocks)
+    await sendNu(text, attachmentIds, undefined, attachmentBlocks, requireReceipt)
   }
 
   const sendNu = async (
@@ -1007,16 +1008,21 @@ export function ChatScreen({
     attachmentIds?: string[],
     controls?: FollowupItem['controls'],
     attachmentBlocks?: PersistedBlock[],
+    requireReceipt = false,
   ) => {
     if (!config) throw new Error('Forbindelsen er ikke klar')
     const sessionId = sessions.activeId ?? (await opretSession()).id
     if (!sessions.activeId) void gemIndstillinger(sessionId, chatCfg)
     const cfg = controls ?? tilStreamFelter(chatCfg, kodeTilstand)
-    stream.send(config, sessionId, text, {
-      ...cfg,
-      attachmentIds,
-      attachmentBlocks,
-    })
+    if (requireReceipt) {
+      await new Promise<void>((resolve, reject) => {
+        const timer = setTimeout(() => reject(new Error('Kvittering mangler. Kontrollér samtalen før du prøver igen.')), 30000)
+        stream.send(config, sessionId, text, { ...cfg, attachmentIds, attachmentBlocks,
+          onAccepted: () => { clearTimeout(timer); resolve() },
+          onRejected: error => { clearTimeout(timer); reject(error) },
+        })
+      })
+    } else stream.send(config, sessionId, text, { ...cfg, attachmentIds, attachmentBlocks })
   }
 
   // Ref'en peger paa den NUVAERENDE sendNu, saa en widget sender med de valg
@@ -1485,6 +1491,8 @@ export function ChatScreen({
         <Composer
         config={config}
           sessionId={sessions.activeId}
+          pasteWorkspace={JSON.stringify([kodeTilstand ? 'code' : 'chat', ws.kind, ws.root])}
+          pasteSendReady={connectivity !== 'offline' && !arbejder && !serverBusy}
           indsaet={indsaet}
           disabled={!config || pendingAttachments.some((a) => a.status === 'uploading')}
           working={stream.state.status === 'working' || serverBusy}

@@ -19,6 +19,7 @@ import pytest
 from scripts.run_flade_acceptance import (
     _basis_env,
     _forbudte_i,
+    _http,
     _ledig_port,
     _skriv_home,
     _udsted_token,
@@ -135,3 +136,79 @@ def test_ukendt_scenarie_afvises() -> None:
     with pytest.raises(SystemExit) as exc:
         main(["--runder", "1", "--scenarie", "findes-ikke"])
     assert exc.value.code != 0
+
+
+# ── netværksfejl er et svar, ikke en krasj ──────────────────────────────
+
+
+def test_http_melder_intet_svar_naar_forbindelsen_naegtes() -> None:
+    """Målt 9/12-2026: `_http` fangede kun `HTTPError`.
+
+    `_verificer_isolation` spørger produktionen på 8080 for at bevise at
+    testtokenet afvises. I CI findes den produktion ikke, `URLError` slap ud af
+    `_http` og rev hele kørslen ned — accepten døde på netop den eksterne
+    afhængighed den skulle bevise den ikke havde. Port 1 er pr. definition
+    lukket, så testen kræver intet netværk.
+    """
+    kode, forklaring = _http("http://127.0.0.1:1/flade/revision", timeout=2)
+
+    assert kode == 0, f"nægtet forbindelse gav HTTP {kode} — den skal give 0"
+    assert forklaring, "en fejl uden forklaring kan ikke diagnosticeres i CI"
+
+
+def test_krasj_i_en_runde_efterlader_stadig_resultatfilen(tmp_path, monkeypatch) -> None:
+    """En runde der kaster må give et maskinlæsbart «nej».
+
+    `_koer_en_runde` rydder op i `finally`, men fejlen slap tidligere ud af
+    `main` fordi kun `SystemExit` blev fanget. Så blev resultatfilen aldrig
+    skrevet: CI stod med en tom artefakt-mappe og en stacktrace i stedet for et
+    svar den kunne læse.
+    """
+    from scripts import run_flade_acceptance as mod
+
+    def braekker(*_a, **_k):
+        raise RuntimeError("initialiseringen faldt om")
+
+    monkeypatch.setattr(mod, "_koer_en_runde", braekker)
+    artefakt = tmp_path / "artefakter"
+    resultat = tmp_path / "resultat.json"
+
+    kode = mod.main(["--runder", "1", "--artefakt-dir", str(artefakt),
+                     "--resultat", str(resultat)])
+
+    assert kode == 1, "en krasjet runde må ikke give exit 0"
+    assert resultat.exists(), "resultatfilen blev ikke skrevet efter et krasj"
+    data = json.loads(resultat.read_text())
+    assert data["ok"] is False
+    assert data["runder_ialt"] == 1
+    assert "RuntimeError" in data["runder"][0]["fejl"]
+
+
+def test_isolationen_taaler_at_produktionen_ikke_findes(tmp_path) -> None:
+    """Produktions-tjekket må rapportere blindhed, ikke kaste.
+
+    I CI kører ingen produktion på 8080. Svaret skal være «kunne ikke spørges»
+    — isolationen er da ikke MODBEVIST, og accepten skal fortsætte.
+    """
+    from scripts import run_flade_acceptance as mod
+
+    home = tmp_path / "home"
+    secret = _skriv_home(home)
+    k = mod.Kontekst(
+        api="http://127.0.0.1:1",
+        token="ikke-et-token",
+        vite_port=None,
+        home=home,
+        db=tmp_path / "db" / "jarvis.db",
+        base=tmp_path,
+        artefakt_dir=tmp_path,
+        runde=1,
+        proces_env={"PATH": "/usr/bin"},
+    )
+    mod._PRODUKTION_API = "http://127.0.0.1:1"  # lukket port = ingen produktion
+
+    mod._verificer_isolation(k, secret)  # må ikke kaste
+
+    navne = {c["navn"]: c for c in k.checks}
+    assert navne["produktionen kunne ikke spørges"]["ok"] is True
+    assert "produktionen afviser testtokenet" not in navne

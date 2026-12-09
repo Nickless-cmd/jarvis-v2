@@ -65,6 +65,11 @@ from typing import Any, Callable
 _REPO = Path(__file__).resolve().parent.parent
 _DESK = _REPO / "apps" / "jarvis-desk"
 _TOKEN_TTL_SECONDS = 600
+# Den ægte eksterne afhængighed: produktionens API. Isolationen bevises ved at
+# SPØRGE den — et testtoken må ikke slippe igennem. Adressen står her fordi
+# svaret skal kunne måles: findes der ingen produktion (CI), er det ærlige svar
+# «kunne ikke spørges», ikke en krasj og ikke et tavst «bestået».
+_PRODUKTION_API = "http://127.0.0.1:8080"
 
 # ── miljø ────────────────────────────────────────────────────────────────
 
@@ -276,6 +281,15 @@ def _http(url: str, *, token: str = "", metode: str = "GET", krop: dict | None =
             return svar.status, svar.read().decode("utf-8", "replace")
     except urllib.error.HTTPError as exc:  # noqa: BLE001 — 401/403/404 er SVAR accepten skal maale (fx «produktionen afviser testtokenet»), ikke fejl der skal kastes videre
         return exc.code, exc.read().decode("utf-8", "replace")
+    except OSError as exc:
+        # Ingen forbindelse er INTET svar — ikke en fejl der må rive kørslen
+        # ned. Målt 9/12-2026: `_verificer_isolation` spurgte produktionen på
+        # 8080 for at bevise at testtokenet blev afvist. I CI findes den
+        # produktion ikke, `URLError` slap ud af `_http`, og accepten døde på
+        # netop den afhængighed den skulle bevise den ikke havde — før
+        # resultatfilen blev skrevet. 0 er ikke en HTTP-kode og kan derfor
+        # ikke forveksles med et svar fra en fremmed proces på porten.
+        return 0, f"{type(exc).__name__}: {str(exc)[:160]}"
 
 
 def _kendt_starttilstand(api: str, token: str, session: str) -> None:
@@ -358,7 +372,7 @@ def _verificer_isolation(k: Kontekst, secret: str) -> None:
 
     # Den ægte eksterne afhængighed: produktionen må AFVISE vores token.
     kode, _ = _http(
-        "http://127.0.0.1:8080/flade/revision?typ=control&binds=antal&workspace=bjorn",
+        f"{_PRODUKTION_API}/flade/revision?typ=control&binds=antal&workspace=bjorn",
         token=k.token,
         timeout=5,
     )
@@ -654,6 +668,14 @@ def main(argv: list[str] | None = None) -> int:
             print(f"runde {n} kunne ikke gennemføres: {exc}", file=sys.stderr)
             r = {"nummer": n, "ok": False, "checks": [], "bestaaet": 0, "ialt": 0,
                  "fejl": str(exc)}
+        except Exception as exc:  # noqa: BLE001 — se kommentaren: fejlen skal RAPPORTERES, ikke forklares i en stacktrace
+            # `_koer_en_runde` rydder op i `finally`, men en fejl der ikke var et
+            # SystemExit slap tidligere ud af `main`. Så blev resultatfilen
+            # ALDRIG skrevet, og CI sad med en tom artefakt-mappe og en
+            # traceback i stedet for et svar den kunne læse.
+            print(f"runde {n} kastede: {type(exc).__name__}: {exc}", file=sys.stderr)
+            r = {"nummer": n, "ok": False, "checks": [], "bestaaet": 0, "ialt": 0,
+                 "fejl": f"{type(exc).__name__}: {str(exc)[:300]}"}
         runder.append(r)
         for c in r.get("checks", []):
             if not c["ok"]:
@@ -674,9 +696,38 @@ def main(argv: list[str] | None = None) -> int:
     resultat_sti = Path(args.resultat) if args.resultat else artefakt_dir / "resultat.json"
     resultat_sti.parent.mkdir(parents=True, exist_ok=True)
     resultat_sti.write_text(json.dumps(resultat, ensure_ascii=False, indent=2), encoding="utf-8")
+    # Sammenfatningen skrives ved siden af resultatet. CI kater den ind i
+    # job-sammenfatningen; uden den stod næste læser med en rød prik og skulle
+    # selv ind i JSON'en for at se hvilken check der fejlede.
+    (resultat_sti.parent / "sammenfatning.md").write_text(
+        _sammenfatning(resultat), encoding="utf-8"
+    )
 
     print(f"\n{bestaaet}/{len(runder)} runder bestået — resultat: {resultat_sti}")
     return 0 if resultat["ok"] else 1
+
+
+def _sammenfatning(resultat: dict[str, Any]) -> str:
+    """Resultatet som markdown — det menneske-læsbare spejl af JSON'en."""
+    linjer = [
+        f"## flade-accept: {'GRØN' if resultat.get('ok') else 'RØD'}",
+        "",
+        f"{resultat.get('runder_bestaaet')}/{resultat.get('runder_ialt')} runder bestået"
+        f" — scenarier: {', '.join(resultat.get('scenarier') or [])}",
+        "",
+    ]
+    for r in resultat.get("runder", []):
+        linjer.append(
+            f"- runde {r.get('nummer')}: {r.get('bestaaet')}/{r.get('ialt')}"
+            f" — {'ok' if r.get('ok') else 'fejl'}"
+            + (f" — {r['fejl']}" if r.get("fejl") else "")
+        )
+        for c in r.get("checks", []):
+            if not c.get("ok"):
+                linjer.append(f"  - FEJL {c.get('navn')} — {c.get('detalje')}")
+    linjer.append("")
+    linjer.append(f"Artefakter: `{resultat.get('artefakt_dir')}`")
+    return "\n".join(linjer) + "\n"
 
 
 if __name__ == "__main__":

@@ -55,3 +55,8 @@ tests/test_verify_sqlite_schema.py
 tests/test_verify_vaert_evner.py
 tests/test_enforce_test_coverage.py
 tests/test_vagtlisten_daekker_ci.py
+# Føjet til 9/12-2026: accept-orkestratorens kontrakt var kun dækket af tests
+# der aldrig kørte i CI. De er statiske (0,7 s, intet eksternt netværk): den
+# ene måler at en nægtet forbindelse bliver et svar i stedet for en krasj, den
+# anden at en krasjet runde stadig skriver sit resultat.
+tests/test_run_flade_acceptance.py

@@ -178,6 +178,71 @@ jobs:
           RUN_BROWSER_LAYOUT_MEASUREMENT: "1"
         run: npx vitest run
 
+  # Klientaccepten: flade, streaming, replay og mobil mod en ISOLERET API.
+  #
+  # Tilføjet 9/12-2026. Orkestratoren (scripts/run_flade_acceptance.py) fandtes
+  # og var grøn — men kun på den maskine hvor nogen huskede at kalde den. Det er
+  # samme fejlform som desk-jobbet blev tilføjet for at fjerne: en vagt der kun
+  # kører når nogen husker den, er ingen vagt. Jobbet kører ÉN runde (ikke to):
+  # den anden runde findes for at fange state-lækage mellem kørsler, og det
+  # måler CI's friske runner ikke bedre end runde 1 gør.
+  #
+  # ubuntu-24.04 af samme grund som desk-browser: Playwright 1.58 kan ikke
+  # installere Chromium på 26.04.
+  #
+  # Artefakterne uploades med `if: always()`: en fejlet accept er præcis den
+  # kørsel hvor api-, vite- og browser-loggen er værd at læse. Uden det står
+  # næste læser med en rød prik og ingen forklaring.
+  flade-accept:
+    name: flade-accept (isoleret klientaccept)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: requirements.txt
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: npm
+          cache-dependency-path: apps/jarvis-desk/package-lock.json
+      - name: Installer Python-afhængigheder
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+      - name: Installer desk-afhængigheder og Chromium
+        working-directory: apps/jarvis-desk
+        run: |
+          sudo grep -rl 'packages.microsoft.com' /etc/apt/sources.list.d/ 2>/dev/null \
+            | sudo xargs -r rm -f
+          npm ci
+          npx playwright install --with-deps chromium
+      - name: Kør accepten
+        run: |
+          python scripts/run_flade_acceptance.py \
+            --runder 1 \
+            --artefakt-dir "$RUNNER_TEMP/flade-accept" \
+            --resultat "$RUNNER_TEMP/flade-accept/resultat.json"
+      - name: Vis resultatet i job-sammenfatningen
+        if: always()
+        run: |
+          if [ -f "$RUNNER_TEMP/flade-accept/sammenfatning.md" ]; then
+            cat "$RUNNER_TEMP/flade-accept/sammenfatning.md" >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "## flade-accept: ingen sammenfatning — kørslen døde før den blev skrevet" \
+              >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+      - name: Upload diagnostiske artefakter
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: flade-accept
+          path: ${{ runner.temp }}/flade-accept
+          if-no-files-found: warn
+
   # Mobil-appen (apps/mobile) havde INGEN CI indtil 23/10-2026: desk blev
   # lintet, typetjekket og testet på hver push, men mobilen — den app Bjørn
   # faktisk bruger på telefonen — blev kun opdaget ved at bygge den i hånden.

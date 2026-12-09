@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 11741/21128 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 11742/21129 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -41,7 +41,7 @@ Generated from source. 11741/21128 functions/methods documented (55%). The list 
 | `core.tools.claude_dispatch` | 10 | 37 | 27% |
 | `core.undo` | 2 | 18 | 11% |
 | `core.util` | 12 | 13 | 92% |
-| `scripts` | 404 | 801 | 50% |
+| `scripts` | 405 | 802 | 50% |
 | `scripts.acceptance` | 3 | 7 | 42% |
 | `scripts.diagnostics` | 1 | 7 | 14% |
 | `scripts.pipelines` | 64 | 83 | 77% |
@@ -2860,9 +2860,9 @@ Generated from source. 11741/21128 functions/methods documented (55%). The list 
 - `scripts/retire_execution_budget_idempotency.py` :: `migrate` (L15)
 - `scripts/review_consent_registry.py` :: `main` (L19)
 - `scripts/rewrite_legacy_memory_provenance.py` :: `main` (L57)
-- `scripts/run_flade_acceptance.py` :: `Kontekst.fejlede` (L327)
-- `scripts/run_flade_acceptance.py` :: `Kontekst.sig` (L323)
-- `scripts/run_flade_acceptance.py` :: `main` (L621)
+- `scripts/run_flade_acceptance.py` :: `Kontekst.fejlede` (L341)
+- `scripts/run_flade_acceptance.py` :: `Kontekst.sig` (L337)
+- `scripts/run_flade_acceptance.py` :: `main` (L635)
 - `scripts/run_isolated_api.py` :: `main` (L59)
 - `scripts/ryd_ejerloese_kandidater.py` :: `main` (L33)
 - `scripts/score_frozen_predictions.py` :: `main` (L744)

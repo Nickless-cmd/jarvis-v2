@@ -4002,3 +4002,13 @@ chunked normalization comparison. Delivery now reconciles raw source text and
 keeps already visible deltas authoritative when sources match; true raw
 mismatches and `finish_reason=length` remain distinct. 29 focused delivery
 tests pass. See `docs/analysis/2026-12-09-delivery-prefix-mismatch.md`.
+
+### 2026-12-09 — Keep widget delivery gated during unresolved transport states
+
+Desk now keeps generated presentations hidden while a run is `hung` or
+`reconnecting`, until the runtime's final-answer phase arrives. A status label
+alone is not evidence that terminal delivery was committed. Completed legacy
+history keeps its existing fallback. Eight focused phase tests and the related
+stream/media suites pass; the web build succeeds. This closes only the Desk
+transport-state gap in side-a02c609438; live browser and installed native
+acceptance remain open.

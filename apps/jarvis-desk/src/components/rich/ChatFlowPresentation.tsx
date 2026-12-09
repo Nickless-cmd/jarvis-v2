@@ -388,7 +388,12 @@ export function ChatFlowPresentation({
   //    tegnet midt i arbejdsrunden. Definitionen er nu «genereret præsentation
   //    med en vedhæftning», uanset medietype.
   const turDoed = status === 'interrupted' || status === 'error'
-  const faseErSlutsvar = finalAnswerStarted || (status !== 'working' && !turDoed)
+  // `hung` and `reconnecting` are unresolved transport states, not proof that
+  // terminal delivery was committed. Keep generated presentations behind the
+  // same runtime-owned phase gate until `final_answer_start` arrives. A
+  // completed persisted legacy turn remains visible through the status fallback.
+  const turAfventerLeverance = status === 'working' || status === 'hung' || status === 'reconnecting'
+  const faseErSlutsvar = finalAnswerStarted || (!turAfventerLeverance && !turDoed)
   const venterPaaLeverance = (!faseErSlutsvar && !turDoed)
     || (paceFinalAnswer && !svarFaerdigPacet && !turDoed)
   const erLeverance = (block: ContentBlock): boolean =>

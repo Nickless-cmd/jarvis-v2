@@ -82,6 +82,16 @@ describe('ChatFlowPresentation — præsentationen er en del af slutsvaret', () 
     expect(ankomst(view.container)).toBe('afbrudt')
   })
 
+  it.each(['hung', 'reconnecting'] as const)(
+    'en %s transporttilstand frigiver ikke en uafleveret præsentation', (status) => {
+      const view = render(
+        <ChatFlowPresentation blocks={[htmlWidget, svar]} mode="living" density="compact"
+          streaming={false} status={status} finalAnswerStarted={false} runId={`run-${status}`} />,
+      )
+      expect(view.container.querySelector('[data-leverance="widget"]')).toBeNull()
+    },
+  )
+
   it('en afleveret tur maerkes ankommet', () => {
     const view = render(
       <ChatFlowPresentation blocks={[htmlWidget, svar]} mode="living" density="compact"

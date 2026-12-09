@@ -1911,3 +1911,11 @@ whose adapter builds Done text from the same delta parts. A reproducible
 chunk-boundary normalization mismatch is fixed without merging the distinct
 truncation error. Focused delivery tests pass; post-deploy counter verification
 remains pending.
+
+## 2026-12-09 — Widget delivery waits through unresolved transport states
+
+Desk does not release generated presentations from `hung` or `reconnecting`
+status alone; the runtime phase signal remains authoritative. Focused phase,
+stream reducer and legacy media suites pass (68 tests), and the PWA/web build
+succeeds. The change does not establish live browser or installed native
+acceptance; side-a02c609438 remains open for its remaining gates.

@@ -145,3 +145,25 @@ reads: both received404, exactly one new handshake verified the same identity,
 and both fresh reads returned200. The replacement session was deleted afterward.
 No other client session, server process, model or application state was changed.
 See `docs/analysis/2026-12-09-nexus-session-recovery.json` for sanitized evidence.
+
+
+## Browser connectivity resync (0.2.6)
+
+When the browser reports offline, the shared view clears private list/detail
+content, marks updates unavailable and pauses polling. It retains only the
+current selection parameters and in-memory transport, not an offline content
+cache. Online is a hint, not proof: access is verified again before refreshing
+the current page and selected detail. Failed or changed authority disconnects.
+Navigation cannot start data reads while that verification is pending. Repeated
+online notifications coalesce; offline/online flapping fences obsolete results
+and schedules one fresh validation. Disposal removes both connectivity listeners.
+This is snapshot resync after a browser network event, not an event stream or
+notification-delivery guarantee. A server outage without a browser offline event
+still follows ordinary request deadlines and the fail-closed periodic check.
+
+Seven real-view regression tests cover data removal, refreshed details, changed
+identity, late disposal/results, flapping and navigation during validation.
+All30 shared-view and16 transport tests pass. Isolated browser QA used explicit
+fixture buttons to dispatch offline/online events: revision1 disappeared offline
+and revision2 appeared in both list and retained detail on resync. This is a
+browser-event simulation, not physical network loss or native-device acceptance.

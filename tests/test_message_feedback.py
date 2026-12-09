@@ -225,8 +225,7 @@ def test_feedback_requires_authenticated_actor(isolated_runtime, monkeypatch):
 def test_reaktioner_bruger_en_feedbackrække_og_kan_skiftes_og_fjernes(isolated_runtime):
     # ZWJ (👨‍💻) and variation-selector (❤️) sequences are accepted as one
     # curated grapheme; adjacent reactions and arbitrary text are not.
-    assert mf.sæt_reaktion(message_id='m', session_id='s', user_id='u', reaction='👨‍💻') == {
-        'status': 'ok', 'reaction': '👨‍💻'}
+    assert mf.sæt_reaktion(message_id='m', session_id='s', user_id='u', reaction='👨‍💻')['reaction'] == '👨‍💻'
     assert mf.reaktioner_for_session(session_id='s', user_id='u') == {'m': '👨‍💻'}
     assert mf.sæt_reaktion(message_id='m', session_id='s', user_id='u', reaction='❤️')['reaction'] == '❤️'
     assert mf.reaktioner_for_session(session_id='s', user_id='u') == {'m': '❤️'}
@@ -234,6 +233,80 @@ def test_reaktioner_bruger_en_feedbackrække_og_kan_skiftes_og_fjernes(isolated_
     assert mf.reaktioner_for_session(session_id='s', user_id='u') == {}
     assert mf.sæt_reaktion(message_id='m', session_id='s', user_id='u', reaction='😄😂')['status'] == 'error'
     assert mf.sæt_reaktion(message_id='m', session_id='s', user_id='u', reaction='hej')['status'] == 'error'
+
+
+def test_reaktioners_historik_er_versionsbundet_idempotent_og_tombstoned(isolated_runtime):
+    first = mf.sæt_reaktion(message_id='m', session_id='s', user_id='u', reaction='😂')
+    again = mf.sæt_reaktion(message_id='m', session_id='s', user_id='u', reaction='😂')
+    replaced = mf.sæt_reaktion(message_id='m', session_id='s', user_id='u', reaction='🤔')
+    removed = mf.sæt_reaktion(message_id='m', session_id='s', user_id='u', reaction='')
+    history = mf.reaktionshistorik_for_session(session_id='s', user_id='u')
+
+    assert (first['revision'], first['event_kind'], first['changed']) == (1, 'set', True)
+    assert (again['revision'], again['changed']) == (1, False)
+    assert (replaced['revision'], replaced['event_kind']) == (2, 'replace')
+    assert (removed['revision'], removed['event_kind'], removed['reaction']) == (3, 'retract', '')
+    assert [row['revision'] for row in history] == [1, 2, 3]
+    assert [row['event_kind'] for row in history] == ['set', 'replace', 'retract']
+    assert all(row['scope_user_id'] == row['actor_id'] == 'u' for row in history)
+    assert all(row['direction'] == 'human_to_jarvis' for row in history)
+    assert all('uddrag' not in row and 'content' not in row for row in history)
+
+
+def test_samtidige_skift_faar_entydige_revisioner(isolated_runtime):
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Barrier
+
+    mf.sæt_reaktion(message_id='m', session_id='s', user_id='u', reaction='🙂')
+    barriere = Barrier(2)
+
+    def skift(emoji):
+        barriere.wait(timeout=2)
+        return mf.sæt_reaktion(message_id='m', session_id='s', user_id='u', reaction=emoji)
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        results = list(pool.map(skift, ['😂', '🤔']))
+    revisions = sorted(result['revision'] for result in results)
+    history = mf.reaktionshistorik_for_session(session_id='s', user_id='u')
+    assert revisions == [2, 3]
+    assert [row['revision'] for row in history] == [1, 2, 3]
+
+
+def test_reaktionshistorik_foelger_brugerens_samtale_og_fjernes_med_sessionen(isolated_runtime):
+    _feedback_message('answer', 's', 'u')
+    mf.sæt_reaktion(message_id='answer', session_id='s', user_id='u', reaction='😂')
+    mf.sæt_reaktion(message_id='answer', session_id='s', user_id='other', reaction='🤔')
+    assert len(mf.reaktionshistorik_for_session(session_id='s', user_id='u')) == 1
+    assert mf.reaktionshistorik_for_session(session_id='s', user_id='other')[0]['reaction'] == '🤔'
+
+    from core.services.chat_sessions import delete_chat_session
+    assert delete_chat_session('s') is True
+    assert mf.reaktionshistorik_for_session(session_id='s', user_id='u') == []
+    assert mf.reaktionshistorik_for_session(session_id='s', user_id='other') == []
+
+
+def test_jarvis_udtryk_holdes_adskilt_fra_menneskelig_feedback(isolated_runtime):
+    _feedback_message('user-message', 's', 'u', role='user')
+    first = mf.registrer_jarvis_reaktion(
+        message_id='user-message', session_id='s', scope_user_id='u', reaction='😄',
+    )
+    retry = mf.registrer_jarvis_reaktion(
+        message_id='user-message', session_id='s', scope_user_id='u', reaction='😄',
+    )
+    human = mf.reaktionshistorik_for_session(session_id='s', user_id='u')
+    assistant = mf.reaktionshistorik_for_session(session_id='s', user_id='u', actor_kind='assistant')
+
+    assert first['event_kind'] == 'set' and first['changed'] is True
+    assert retry['changed'] is False
+    assert human == []
+    assert len(assistant) == 1 and assistant[0]['direction'] == 'jarvis_to_human'
+    assert assistant[0]['actor_id'] == 'jarvis'
+    assert mf.ugennemgåede() == []
+
+    wrong_scope = mf.registrer_jarvis_reaktion(
+        message_id='user-message', session_id='s', scope_user_id='other', reaction='😂',
+    )
+    assert wrong_scope['status'] == 'error'
 
 
 def test_reaktioner_er_brugerscoped_og_gaar_ikke_i_tommelfingerreview(isolated_runtime):

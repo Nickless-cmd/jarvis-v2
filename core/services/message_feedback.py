@@ -74,6 +74,40 @@ def _sikr_tabel(conn) -> None:
         "CREATE UNIQUE INDEX IF NOT EXISTS idx_message_feedback_unik "
         "ON message_feedback(message_id, user_id)"
     )
+    # Mutable current state remains in message_feedback. This append-only
+    # lineage records human reactions without copying message text into a
+    # learning store. Its lifetime follows chat_messages: conversation rows
+    # are kept until the owner deletes/rewinds them (retention_coverage.py).
+    conn.execute(
+        """CREATE TABLE IF NOT EXISTS message_reaction_events (
+            event_id       INTEGER PRIMARY KEY AUTOINCREMENT,
+            message_id     TEXT NOT NULL,
+            session_id     TEXT NOT NULL,
+            scope_user_id  TEXT NOT NULL,
+            actor_kind     TEXT NOT NULL,
+            actor_id       TEXT NOT NULL,
+            direction      TEXT NOT NULL,
+            reaction       TEXT NOT NULL DEFAULT '',
+            revision       INTEGER NOT NULL,
+            event_kind     TEXT NOT NULL,
+            created_at     TEXT NOT NULL,
+            UNIQUE(message_id, actor_kind, actor_id, revision)
+        )"""
+    )
+    conn.execute(
+        "CREATE INDEX IF NOT EXISTS idx_reaction_events_scope "
+        "ON message_reaction_events(scope_user_id, session_id, message_id, revision)"
+    )
+    # A reaction's source message is its retention boundary. This trigger
+    # makes both explicit session deletion and rewind forget the lineage in
+    # the same SQLite transaction as deleting the source row.
+    conn.execute(
+        """CREATE TRIGGER IF NOT EXISTS trg_reaction_lineage_delete_message
+           AFTER DELETE ON chat_messages
+           BEGIN
+             DELETE FROM message_reaction_events WHERE message_id = OLD.message_id;
+           END"""
+    )
 
 
 def sæt_stemme(
@@ -153,8 +187,11 @@ def sæt_reaktion(
 ) -> dict[str, Any]:
     """Set, replace or retract one supported reaction on a message.
 
-    Reactions share the existing per-message/user feedback row, but do not
-    become thumbs votes or enter the current thumbs-only review consumer.
+    Reactions share the existing per-message/user current-state row, but do
+    not become thumbs votes or enter the current thumbs-only review consumer.
+    Each state change also appends a revision-bound, text-free observation.
+    Repeating the current value is idempotent; removal appends a tombstone so
+    consumers can detect that earlier revisions are no longer current.
     """
     from core.runtime.db import connect
     mid = str(message_id or "").strip()
@@ -167,6 +204,25 @@ def sæt_reaktion(
     uid = str(user_id or "")
     with connect() as conn:
         _sikr_tabel(conn)
+        conn.execute("BEGIN IMMEDIATE")
+        current = conn.execute(
+            "SELECT reaction FROM message_feedback WHERE message_id = ? AND user_id = ?",
+            (mid, uid),
+        ).fetchone()
+        old_emoji = str(current["reaction"] or "") if current else ""
+        latest = conn.execute(
+            """SELECT revision FROM message_reaction_events
+               WHERE message_id = ? AND actor_kind = 'human' AND actor_id = ?
+               ORDER BY revision DESC LIMIT 1""",
+            (mid, uid),
+        ).fetchone()
+        old_revision = int(latest["revision"]) if latest else 0
+        if old_emoji == emoji:
+            conn.commit()
+            return {"status": "ok", "reaction": emoji, "revision": old_revision,
+                    "event_kind": "noop", "changed": False}
+        revision = old_revision + 1
+        event_kind = "retract" if not emoji else ("replace" if old_emoji else "set")
         if not emoji:
             conn.execute(
                 "UPDATE message_feedback SET reaction = '', reaction_updated_at = ? "
@@ -188,8 +244,73 @@ def sæt_reaktion(
                        reaction_updated_at = excluded.reaction_updated_at""",
                 (mid, str(session_id or ""), uid, emoji, now, now),
             )
+        conn.execute(
+            """INSERT INTO message_reaction_events
+               (message_id, session_id, scope_user_id, actor_kind, actor_id,
+                direction, reaction, revision, event_kind, created_at)
+               VALUES (?, ?, ?, 'human', ?, 'human_to_jarvis', ?, ?, ?, ?)""",
+            (mid, str(session_id or ""), uid, uid, emoji, revision, event_kind, now),
+        )
         conn.commit()
-    return {"status": "ok", "reaction": emoji}
+    return {"status": "ok", "reaction": emoji, "revision": revision,
+            "event_kind": event_kind, "changed": True}
+
+
+def registrer_jarvis_reaktion(
+    *, message_id: str, session_id: str, scope_user_id: str, reaction: str,
+) -> dict[str, Any]:
+    """Record Jarvis' expressive reaction to an authenticated user's message.
+
+    This is deliberately separate from ``message_feedback``: assistant
+    expression is not human feedback and can never enter learning consumers.
+    The caller must pass the run's already-authorized principal; no new model
+    call or permission is created by this storage boundary.
+    """
+    from core.runtime.db import connect
+    mid = str(message_id or "").strip()
+    sid = str(session_id or "").strip()
+    uid = str(scope_user_id or "").strip()
+    emoji = str(reaction or "")
+    if not mid or not sid or not uid:
+        return {"status": "error", "error": "message, session og bruger kræves"}
+    if emoji and emoji not in SUPPORTED_REACTIONS:
+        return {"status": "error", "error": "reaktionen skal være ét understøttet emoji"}
+    now = _nu()
+    with connect() as conn:
+        _sikr_tabel(conn)
+        conn.execute("BEGIN IMMEDIATE")
+        target = conn.execute(
+            "SELECT session_id, role, user_id FROM chat_messages WHERE message_id = ?",
+            (mid,),
+        ).fetchone()
+        if (target is None or str(target["session_id"]) != sid
+                or str(target["role"]) != "user"
+                or (str(target["user_id"] or "") and str(target["user_id"]) != uid)):
+            return {"status": "error", "error": "beskeden er ikke brugerens i denne samtale"}
+        latest = conn.execute(
+            """SELECT reaction, revision FROM message_reaction_events
+               WHERE message_id = ? AND actor_kind = 'assistant' AND actor_id = 'jarvis'
+               ORDER BY revision DESC LIMIT 1""",
+            (mid,),
+        ).fetchone()
+        old_emoji = str(latest["reaction"] or "") if latest else ""
+        old_revision = int(latest["revision"]) if latest else 0
+        if old_emoji == emoji:
+            conn.commit()
+            return {"status": "ok", "reaction": emoji, "revision": old_revision,
+                    "event_kind": "noop", "changed": False}
+        revision = old_revision + 1
+        event_kind = "retract" if not emoji else ("replace" if old_emoji else "set")
+        conn.execute(
+            """INSERT INTO message_reaction_events
+               (message_id, session_id, scope_user_id, actor_kind, actor_id,
+                direction, reaction, revision, event_kind, created_at)
+               VALUES (?, ?, ?, 'assistant', 'jarvis', 'jarvis_to_human', ?, ?, ?, ?)""",
+            (mid, sid, uid, emoji, revision, event_kind, now),
+        )
+        conn.commit()
+    return {"status": "ok", "reaction": emoji, "revision": revision,
+            "event_kind": event_kind, "changed": True}
 
 
 def reaktioner_for_session(*, session_id: str, user_id: str = "") -> dict[str, str]:
@@ -209,6 +330,34 @@ def reaktioner_for_session(*, session_id: str, user_id: str = "") -> dict[str, s
             (str(user_id or ""), sid, sid),
         ).fetchall()
     return {str(r["message_id"]): str(r["reaction"]) for r in rows}
+
+
+def reaktionshistorik_for_session(
+    *, session_id: str, user_id: str = "", actor_kind: str = "human",
+) -> list[dict[str, Any]]:
+    """Return this user's revision history, including retraction tombstones.
+
+    Message text is intentionally not copied here; a future governed consumer
+    must resolve it through the authorized message/session boundary.
+    """
+    from core.runtime.db import connect
+    sid, uid = str(session_id or "").strip(), str(user_id or "")
+    kind = str(actor_kind or "human").strip()
+    if not sid or not uid or kind not in {"human", "assistant"}:
+        return []
+    with connect() as conn:
+        _sikr_tabel(conn)
+        rows = conn.execute(
+            """SELECT message_id, session_id, scope_user_id, actor_kind, actor_id,
+                      direction, reaction, revision, event_kind, created_at
+               FROM message_reaction_events
+               WHERE session_id = ? AND scope_user_id = ? AND actor_kind = ?
+               ORDER BY message_id, revision""",
+            (sid, uid, kind),
+        ).fetchall()
+    return [dict(row) for row in rows]
+
+
 
 
 def ugennemgåede(limit: int = _MAKS_I_ET_REVIEW) -> list[dict[str, Any]]:

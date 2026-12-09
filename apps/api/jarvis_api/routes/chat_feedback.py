@@ -99,7 +99,9 @@ def chat_message_reaction(message_id: str, req: MessageReactionRequest) -> dict:
     )
     if result.get("status") == "error":
         raise HTTPException(status_code=400, detail=result.get("error") or "Ugyldig reaktion")
-    return result
+    # Keep the existing public shape stable; revision lineage is consumed only
+    # through the scoped internal review API until its governed consumer ships.
+    return {"status": "ok", "reaction": result.get("reaction", "")}
 
 
 @router.get("/sessions/{session_id}/reactions")

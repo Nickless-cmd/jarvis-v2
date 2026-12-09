@@ -44,6 +44,22 @@ def test_fortryd_laegger_dem_tilbage_med_samme_id(samtale):
     assert [tuple(r) for r in efter] == [tuple(r) for r in foer]
 
 
+def test_rewind_fjerner_reaktionshistorik_for_beskeder_der_tages_ud_af_transkriptet(samtale):
+    sid, ids = samtale
+    from core.services import message_feedback
+
+    message_feedback.sæt_reaktion(
+        message_id=ids[3], session_id=sid, user_id="owner", reaction="😂",
+    )
+    assert len(message_feedback.reaktionshistorik_for_session(session_id=sid, user_id="owner")) == 1
+
+    rewind_id = cr.spol_tilbage(sid, ids[2])["rewind_id"]
+    assert message_feedback.reaktionshistorik_for_session(session_id=sid, user_id="owner") == []
+
+    assert cr.fortryd(sid, rewind_id)["genskabt"] == 3
+    assert message_feedback.reaktionshistorik_for_session(session_id=sid, user_id="owner") == []
+
+
 def test_fortryd_lukker_ved_naeste_besked(samtale):
     sid, ids = samtale
     rid = cr.spol_tilbage(sid, ids[2])["rewind_id"]

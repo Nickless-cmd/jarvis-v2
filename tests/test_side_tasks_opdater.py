@@ -43,6 +43,50 @@ def _post(state: list[dict], sid: str) -> dict:
     return next(r for r in state if r["side_task_id"] == sid)
 
 
+def test_reparation_regner_foraeldede_hashes_og_roerer_ikke_bindinger(lager):
+    """En post redigeret foer c59a72b2d bar sin gamle hash videre.
+
+    Reparationen maa kun rette det felt der PASTAAR at vaere indholdets hash.
+    `intake.payload_hash` (kilden) og `authorization.content_hash` (den
+    godkendte version) skal blive staaende — de peger med vilje paa noget
+    andet end det nuvaerende indhold.
+    """
+    sid = _opgave(intake={"payload_hash": "original-external-payload"})
+    post = _post(lager, sid)
+    post["prompt"] = "Legacy edit med foraeldet hash"
+    post["authorization"] = {"kind": "owner_accept", "accepted_by": "owner",
+                             "content_hash": post["content_hash"]}
+
+    res = side_tasks.reparer_foraeldede_hashes()
+
+    assert res["status"] == "ok"
+    assert res["antal"] == 1
+    post = _post(lager, sid)
+    assert post["content_hash"] == side_tasks.content_hash(post["title"], post["prompt"])
+    assert post["intake"]["payload_hash"] == "original-external-payload"
+    assert post["authorization"]["content_hash"] != post["content_hash"]
+    # Reparationen autoriserer intet: den godkendte version er stadig en anden.
+    assert side_tasks.dispatch_gate(post)[0] is False
+
+
+def test_reparation_opfinder_ikke_en_hash_paa_poster_uden(lager):
+    """Aeldre opgaver uden intake har ingen hash — den maa ikke opfindes."""
+    sid = _opgave()
+    assert "content_hash" not in _post(lager, sid)
+
+    res = side_tasks.reparer_foraeldede_hashes()
+
+    assert res["antal"] == 0
+    assert "content_hash" not in _post(lager, sid)
+
+
+def test_reparation_er_idempotent(lager):
+    sid = _opgave(intake={"payload_hash": "k"})
+    _post(lager, sid)["prompt"] = "aendret"
+    assert side_tasks.reparer_foraeldede_hashes()["antal"] == 1
+    assert side_tasks.reparer_foraeldede_hashes()["antal"] == 0
+
+
 def test_rediger_titel_og_prompt(lager):
     sid = _opgave()
     res = side_tasks.opdater(sid, title="Ny titel", prompt="Ny instruks")

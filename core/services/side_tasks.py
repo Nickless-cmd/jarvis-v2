@@ -343,6 +343,39 @@ def content_hash(title: str, prompt: str) -> str:
         f"{str(title or '').strip()}\x00{str(prompt or '').strip()}".encode("utf-8")).hexdigest()
 
 
+def reparer_foraeldede_hashes() -> dict[str, Any]:
+    """Genberegn ``content_hash`` på poster der blev redigeret før reglen fandtes.
+
+    ``opdater`` regner hashen når titel eller prompt ændres, men den regel kom
+    først ind med c59a72b2d (9/12-2026). En post redigeret inden da bar sin
+    gamle hash videre: et felt der ser autoritativt ud og måler noget andet
+    end det påstår. Målt 9/12-2026 var det præcis én post af 919.
+
+    Kun poster der ALLEREDE har et ``content_hash`` røres. De øvrige er
+    opgaver uden intake, hvor feltet ikke er en del af kontrakten — at
+    opfinde det ville være at påstå en binding der aldrig blev indgået.
+    ``intake.payload_hash`` (kilden) og ``authorization.content_hash`` (den
+    godkendte version) røres aldrig; de skal kunne pege på noget andet end
+    det nuværende indhold.
+    """
+    aendret: list[dict[str, str]] = []
+    with med_laas(_STATE_KEY):
+        items = _load_all()
+        for record in items:
+            gemt = record.get("content_hash")
+            if not gemt:
+                continue
+            frisk = content_hash(record.get("title"), record.get("prompt"))
+            if str(gemt) == frisk:
+                continue
+            record["content_hash"] = frisk
+            aendret.append({"side_task_id": str(record.get("side_task_id") or ""),
+                            "fra": str(gemt), "til": frisk})
+        if aendret:
+            _save_all(items)
+    return {"status": "ok", "antal": len(aendret), "aendret": aendret}
+
+
 MANDATE_CAPABILITY = "side_task.run"
 
 

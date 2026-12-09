@@ -1,3 +1,7 @@
+## 2026-12-09 — Match the deployed credential metadata projection
+
+Live acceptance found that nexus_self intentionally omits the redundant nested credential principal after server-side binding. The initial My access view therefore hid verified lifetime. Accept that documented shape only after the existing top-level identity/revision check; keep refusing an explicitly conflicting nested principal. A red-before browser-view regression covers the real response. Plugin0.2.10.
+
 ## 2026-12-09 — Inspect the verified Nexus mandate without exposing credentials
 
 Add My access to both shared clients using a fresh existing nexus_self call. Explicitly project identity, mandate/credential lifetime, capabilities, recipients and revisions; unknown expiry stays unknown and no token or arbitrary fields are shown. Changed authority/refusal clears and disconnects; late results cannot revive the view. Six negative/lifecycle regressions bring shared-view coverage to51 passing tests. This is inspection of current authority, not role/delegation administration.

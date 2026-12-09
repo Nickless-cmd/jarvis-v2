@@ -54,3 +54,10 @@ it('pending authority data cannot appear after navigation or disposal',async()=>
  click(root,'My access');await flush();dispose!();release({principal:'human-a',mandate_revision:'rev-a',state:'LATE'});await flush()
  expect(root.textContent).toBe('')
 })
+it('accepts the real server contract whose credential metadata is already bound to the top-level principal',async()=>{
+ const {root,client}=await mount()
+ client.verifyIdentity.mockResolvedValue({principal:'human-a',mandate_revision:'rev-a',credential:{status:'verified',kind:'jwt',expires_at:'2028-01-01T00:00:00Z'}})
+ click(root,'My access');await flush()
+ expect(root.textContent).toContain('2028')
+ expect(root.textContent).not.toContain('lifetime is not available')
+})

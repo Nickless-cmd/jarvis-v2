@@ -14,7 +14,10 @@ export function renderAccess(target, identity, { el }) {
   target.append(el('p', 'A missing expiry is unknown, not a promise of permanent access. Access is checked again by the server for every object and operation.', { class: 'muted' }));
   const credential = identity.credential;
   target.append(el('h2', 'Sign-in validity'));
-  if (credential?.status === 'verified' && credential.principal === identity.principal) {
+  // nexus_self already binds this projection to its verified top-level principal.
+  // Older/current servers omit a nested principal; reject a conflicting one if supplied.
+  if (credential?.status === 'verified'
+      && (!Object.hasOwn(credential, 'principal') || credential.principal === identity.principal)) {
     field('Credential type', credential.kind);
     field('Issued', date(credential.issued_at));
     field('Expires', date(credential.expires_at));

@@ -1,7 +1,7 @@
 /** Bundled opt-in client, not a third-party plugin installer or a new permission grant. */
 export const nexusManifest = Object.freeze({
   id: 'nexus',
-  version: '0.2.9',
+  version: '0.2.10',
   entry: 'surface:nexus',
   authentication: 'host-account',
   mode: 'read-only',

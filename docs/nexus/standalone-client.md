@@ -241,8 +241,8 @@ Proof: outputs/nexus-conversation-pages-fixture.png in the Codex workspace.
 My access freshly calls the existing authenticated `nexus_self` operation. It
 shows the actual principal, mandate state and expiry, credential issue/expiry
 metadata, capabilities, permitted recipients and contract revisions. Missing
-expiry remains unknown. Credential metadata is shown only when its verified
-principal matches the session. No token, arbitrary response field, credential
+expiry remains unknown. Credential metadata is already bound server-side to the verified top-level
+principal; an explicitly conflicting nested principal is rejected. No token, arbitrary response field, credential
 action or new grant is rendered. Capabilities and recipients are progressive
 disclosures; they are not organization roles or blanket workspace access.
 
@@ -252,3 +252,8 @@ clearing and periodic verification also apply. Six additional view tests cover
 redaction, inert markup, identity mismatch, refusal and late results; all51
 shared-view tests pass. Organization hierarchy, role administration, delegation
 issuance and budget reservations remain separate unfinished work.
+
+Production contract correction (0.2.10): the current server intentionally omits
+the redundant nested credential principal. A red-before regression now covers
+that real shape; verified top-level identity/revision checks remain required.
+The initial0.2.9 view safely hid the lifetime instead of displaying it.

@@ -1,5 +1,5 @@
 /**
- * RENDER-NØGLEN — gruppe + type, ikke segmentets første blok.
+ * RENDER-NØGLEN — gruppe + segmentets første bloks identitet.
  *
  * Bjørn 9/12-2026: «gruppeId er nu baseret på roundKey, men rendereren bruger
  * fortsat key={segment.id}. Verificér, at den nye gruppeidentitet faktisk får
@@ -12,11 +12,12 @@
  *   blokidentitet   `blokId` — stemplet ved fødslen, rører sig aldrig
  *   segmentidentitet `id`    — segmentets FØRSTE bloks kildeidentitet
  *   rundeidentitet  `gruppeId` — serverens `roundKey`
- *   render-nøgle    `nøgle`  — gruppe + første bloktype + løbenummer
+ *   render-nøgle    `nøgle`  — gruppe + første bloks anker
  *
- * `id` skifter når en tidligere blok i samme runde ankommer sent. `gruppeId`
- * gør ikke — men er ikke unik, fordi en runde kan have flere segmenter.
- * `nøgle` er begge dele, og det er den React ser.
+ * `gruppeId` er ikke unik, fordi en runde kan have flere segmenter. `nøgle` var
+ * gruppe + løbenummer, men et løbenummer forskubber sig når et helt segment
+ * indsættes tidligere i runden. Nu udledes den af første blok. Prisen: en blok
+ * der smelter ind FORAN i samme segment giver en ny nøgle.
  */
 import { describe, expect, it } from 'vitest'
 import { deriveChatFlow, type ChatFlowInput } from './chatFlowModel'
@@ -47,40 +48,32 @@ const svar = (blocks: ContentBlock[], over: Partial<ChatFlowInput> = {}) =>
 
 const noegler = (blocks: ContentBlock[]) => svar(blocks).segmenter.map((s) => s.nøgle)
 
-describe('render-nøglen er stabil hvor segment-id’et ikke er', () => {
-  it('INDSÆTTELSE af en tidligere manglende første blok: nøglen står stille, id’et skifter', () => {
-    // SSE adresserer blokke med indeks. En genforbindelse kan levere en
-    // TIDLIGERE blok i samme runde efter den senere er vist. Segmentets
-    // første blok skifter → `id` skifter → containeren ville remounte.
-    // `gruppeId` og `nøgle` er begge uændrede, så React beholder instansen.
-    const sent = [kald('k2', 'run:round:0')]
-    const tidligt = [kald('k1', 'run:round:0'), kald('k2', 'run:round:0')]
-    const a = svar(sent)
-    const b = svar(tidligt)
-    expect(a.segmenter).toHaveLength(1)
+describe('render-nøglen: gruppe + første blok', () => {
+  it('INDSÆTTELSE af en ny første blok i SAMME segment: ny nøgle, samme gruppe', () => {
+    // Kontrakten er ændret. Før forventedes nøglen uændret (gruppe +
+    // løbenummer). Den løbenummer-nøgle flyttede sig til gengæld når et HELT
+    // segment blev indsat foran. Nøglen følger nu første blok, så her skifter
+    // den — en kendt grænse, fastholdt så den ikke ændres ubemærket.
+    const a = svar([kald('k2', 'run:round:0')])
+    const b = svar([kald('k1', 'run:round:0'), kald('k2', 'run:round:0')])
     expect(b.segmenter).toHaveLength(1)
-    expect(b.segmenter[0]!.id).not.toBe(a.segmenter[0]!.id) // id'et flytter sig
-    expect(b.segmenter[0]!.nøgle).toBe(a.segmenter[0]!.nøgle) // nøglen gør ikke
+    expect(b.segmenter[0]!.nøgle).not.toBe(a.segmenter[0]!.nøgle)
     expect(b.segmenter[0]!.gruppeId).toBe(a.segmenter[0]!.gruppeId)
   })
 
-  it('en syntese der ankommer FORAN rundens arbejde remounter ikke arbejdet', () => {
-    // Runden har to præsentationssegmenter: syntese (text) og arbejde
-    // (tool_use). Diskriminatoren er første bloktype, så arbejdets nøgle er
-    // den samme før og efter syntesen lander.
-    const kunArbejde = svar([kald('k1', 'run:round:0')])
+  it('en syntese FORAN rundens arbejde i samme segment bliver segmentets anker', () => {
+    // Samme kontraktskifte som ovenfor: syntese og kald smelter til ét
+    // segment, og syntesen er nu dets første blok.
     const begge = svar([tekst('mellem', 'commentary', 'run:round:0'), kald('k1', 'run:round:0')])
-    expect(noegler([kald('k1', 'run:round:0')])).toEqual(kunArbejde.segmenter.map((s) => s.nøgle))
-    const arbejdeFoer = kunArbejde.segmenter.find((s) => s.slags === 'runde')!
-    const arbejdeEfter = begge.segmenter.find((s) => s.blokke.some((b) => b.type === 'tool_use'))!
-    expect(arbejdeEfter.nøgle).toBe(arbejdeFoer.nøgle)
+    expect(noegler([kald('k1', 'run:round:0')])).toEqual(['run:round:0|tool_use:k1'])
+    expect(begge.segmenter.map((s) => s.nøgle)).toEqual(['run:round:0|text:0'])
   })
 
   it('FLERE segmenter med samme roundKey får unikke nøgler', () => {
     // En runde kan have flere præsentationssegmenter: syntese → slutsvar →
     // MERE syntese i samme runde. De to `runde`-segmenter deler `gruppeId`,
-    // så gruppen alene er ikke en brugbar React-key — løbenummeret pr.
-    // første bloktype er det der gør dem unikke.
+    // så gruppen alene er ikke en brugbar React-key — første bloks anker er
+    // det der gør dem unikke.
     const model = svar([
       tekst('før', 'commentary', 'run:round:0'),
       tekst('slutsvar', 'final_answer'),

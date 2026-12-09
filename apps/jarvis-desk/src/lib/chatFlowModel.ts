@@ -296,6 +296,54 @@ function kildeNoegle(block: ContentBlock, forekomst: number): string {
 }
 
 /**
+ * Ankeret i et segments PRÆSENTATIONSIDENTITET (`nøgle`).
+ *
+ * Som `kildeNoegle` (`blokId` først, så protokollens egne id'er), men to
+ * bloktyper uden `blokId` bruger her deres eget id i stedet for forekomsten.
+ * `kildeNoegle` er urørt, så provenance (`id`) er uændret.
+ *
+ * FALLBACK for blokke uden `blokId` og uden eget id (persisteret tekst og
+ * tænkning m.fl.): `<type>:<forekomst>`, talt inden for blokkens `roundKey`.
+ * Den er kun stabil fordi den persisterede liste er frossen: indsættes der en
+ * ny blok UDEN `blokId` af samme type tidligere i samme gruppe, rykker den.
+ */
+function ankerNoegle(block: ContentBlock, forekomst: number): string {
+  if (block.type === 'image_generation_call') return `image_generation_call:${block.id}`
+  if (block.type === 'approval') return `approval:${block.approval_id}`
+  return kildeNoegle(block, forekomst)
+}
+
+/**
+ * Giver hvert segment dets `nøgle`: `gruppeId` + FØRSTE bloks anker.
+ *
+ * Ikke et løbenummer: et helt segment indsat tidligere i samme runde må ikke
+ * flytte de efterfølgende segmenters identitet. Kører efter grupperingen,
+ * fordi en ledende `skill_surface` kan overdrage `id`/`gruppeId` undervejs —
+ * den er derfor heller ikke anker, når segmentet har andet indhold.
+ *
+ * Grænse: smelter en sen blok ind FORAN segmentets første blok, er det en ny
+ * første blok og dermed en ny nøgle. Append rører den aldrig.
+ */
+function saetNoegler(segmenter: FlowSegment[]): void {
+  const sette = new Map<string, number>()
+  for (const segment of segmenter) {
+    let anker: string | undefined
+    let skillAnker: string | undefined
+    for (const block of segment.blokke) {
+      const rk = gruppeNoegle(block) ?? ''
+      const basis = `${rk}|${ankerNoegle(block, 0).replace(/:\d+$/, '')}`
+      const forekomst = sette.get(basis) ?? 0
+      sette.set(basis, forekomst + 1)
+      if (block.type === 'skill_surface') skillAnker ??= ankerNoegle(block, forekomst)
+      else anker ??= ankerNoegle(block, forekomst)
+    }
+    const eget = anker ?? skillAnker ?? segment.id
+    // Uden `roundKey` er `gruppeId` blot `id` — så bærer ankeret alene.
+    segment.nøgle = segment.gruppeId === segment.id ? eget : `${segment.gruppeId}|${eget}`
+  }
+}
+
+/**
  * Gruppens AUTORITATIVE identitet — serverens `roundKey` når den findes.
  *
  * ## Hvorfor (9/12-2026, Bjørn)
@@ -322,6 +370,8 @@ function gruppeNoegle(block: ContentBlock): string | undefined {
 /**
  * Grupperer blokkene i sammenhængende segmenter, så rækkefølgen bevares.
  *
+ * `nøgle` er præsentationens livscyklus-identitet (se `saetNoegler`).
+ *
  * `id` kommer fra segmentets FØRSTE bloks KILDEIDENTITET (se `kildeNoegle`),
  * ikke fra dets position. Det er hele forskellen: en reconnect der udfylder et
  * hul, eller en `skillFlade` der præpendes, forskubber positionen men rører
@@ -346,8 +396,6 @@ function byggSegmenter(
 ): FlowSegment[] {
   const ud: FlowSegment[] = []
   const sette = new Map<string, number>()
-  // Hvor mange segmenter gruppen har fået. Se `noegle`.
-  const gruppeTyper = new Map<string, number>()
   let foersteBesvarelse = -1
   const explicitProtocol = blokke.some((b) => b?.type === 'text' && b.code_answer_protocol === 1)
   const answerIndex = blokke.findIndex((b) => b?.type === 'text' && b.code_answer_start)
@@ -387,32 +435,10 @@ function byggSegmenter(
     const plassering: SegmentPlassering = rolle === 'besvarelse'
       ? (foersteBesvarelse < 0 ? 'foerste' : 'efter')
       : (foersteBesvarelse < 0 ? 'foer' : 'efter')
-    // ── RENDER-NØGLEN: gruppe + type, ikke segmentets første blok ────────
-    //
-    // `id` er segmentets KILDEIDENTITET (første bloks nøgle). Den skifter når
-    // en tidligere blok i samme runde ankommer sent — og så remountede React
-    // containeren midt i turen. `gruppeId` er stabil i præcis det tilfælde,
-    // men en runde kan have FLERE præsentationssegmenter, så gruppen alene
-    // er ikke unik (Bjørn 9/12-2026: «du må ikke bare erstatte alle
-    // React-keys med roundKey»).
-    //
-    // Diskriminatoren er et LØBENUMMER pr. gruppe — ikke blokkens type.
-    //
-    // Målt 9/12-2026: en syntese og et kald i samme runde smelter sammen til
-    // ÉT segment (`sammeLoefte` tillader text↔tool_use), så en type-baseret
-    // nøgle flyttede sig i det øjeblik syntesen ankom foran kaldet. Med et
-    // rent løbenummer står nøglen stille i begge de tilfælde der betyder
-    // noget:
-    //   [k1]        → g          [k1, k0]      → g          (indsat foran)
-    //   [k1]        → g          [t1, k1]      → g          (syntese foran)
-    // og den er unik når runden har flere segmenter (g, g#2, g#3).
-    const gruppeId = rk ?? id
-    const gruppeNr = gruppeTyper.get(gruppeId) ?? 0
-    gruppeTyper.set(gruppeId, gruppeNr + 1)
-    const noegle = gruppeNr === 0 ? gruppeId : `${gruppeId}#${gruppeNr + 1}`
-    ud.push({ slags: rolle, id, gruppeId, nøgle: noegle, plassering, blokke: [block] })
+    ud.push({ slags: rolle, id, gruppeId: rk ?? id, nøgle: '', plassering, blokke: [block] })
     if (rolle === 'besvarelse' && foersteBesvarelse < 0) foersteBesvarelse = ud.length - 1
   }
+  saetNoegler(ud)
   return ud
 }
 

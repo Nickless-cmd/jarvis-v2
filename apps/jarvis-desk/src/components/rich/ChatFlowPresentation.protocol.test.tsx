@@ -11,22 +11,24 @@ const text = (value: string, start = false): ContentBlock => ({ type: 'text', te
 const blocks = [tool('before'), text('Arbejdsnotat.'), text('Det oprindelige svar.', true), tool('lateA'), text('Syntese A.'), tool('lateB'), text('Syntese B.')]
 const props = { mode: 'living' as const, density: 'compact' as const, streaming: true, status: 'working' as const, finalAnswerStarted: true, blocks }
 
-it('folds on the terminal block arrival, not on the first paced word', () => {
+it('folds when the terminal block is visible, not when it arrives in the source', () => {
   shown = [blocks[0]!, blocks[1]!, { ...blocks[2], text: '' } as ContentBlock]
   const { container, rerender } = render(<ChatFlowPresentation {...props} />)
   const fold = container.querySelector('.chat-flow-gruppe-ydre')!
-  // Den terminale blok er ANKOMMET i kilden. Folden lukker straks — den er en
-  // animation og venter ikke på pacen (Bjørn 28/11/2026: «foldet skal ske før
-  // eller samtidig med slutbeskeden»). Paceren kører uafhængigt af det.
-  expect(fold).toHaveAttribute('data-aaben', 'false')
-  expect(container.querySelector('.rv-tur')).toBeVisible()
-  rerender(<ChatFlowPresentation {...props} streaming={false} status="done" paceFinalAnswer />)
-  expect(fold).toHaveAttribute('data-aaben', 'false')
+  // Den terminale blok er ANKOMMET i kilden, men paceren har endnu ikke malet
+  // ét eneste tegn. Folden bliver derfor ÅBEN (Bjørn 9/12-2026): den må ikke
+  // lukke før den aktive linje er afleveret. Her stod det modsatte — gaten
+  // læste `codeAnswerStarted(blocks)` og lukkede i samme frame som serveren
+  // leverede svaret; målt i harnessen 83 ms FØR linjen var afleveret.
+  expect(fold).toHaveAttribute('data-aaben', 'true')
+  // Paceren maler det første tegn: besvarelsen er nu synlig, og folden lukker.
   shown = [blocks[0]!, blocks[1]!, { ...blocks[2], text: 'D' } as ContentBlock]
-  rerender(<ChatFlowPresentation {...props} streaming={false} status="done" paceFinalAnswer />)
+  rerender(<ChatFlowPresentation {...props} />)
   expect(fold).toHaveAttribute('data-aaben', 'false')
   // Svaret paces SYNLIGT mens folden er nede — ingen skjult overflade at dumpe bag.
   expect(container.querySelector('.chat-flow-answer')).toHaveTextContent('D')
+  rerender(<ChatFlowPresentation {...props} streaming={false} status="done" paceFinalAnswer />)
+  expect(fold).toHaveAttribute('data-aaben', 'false')
 })
 
 it('keeps answer and both syntheses stable in order while only rounds collapse', () => {

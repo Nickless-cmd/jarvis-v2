@@ -694,11 +694,14 @@ export function ChatFlowPresentation({
   // selv færdig, når dens EGEN `transitionend` fyrer.
   const [afmonterede, setAfmonterede] = useState<ReadonlySet<string>>(() => new Set())
   const kollapsRefs = useRef(new Map<string, HTMLDivElement>())
-  const markérAfmonteret = useCallback((id: string) => {
+  // Begge er nøglet på `segment.nøgle` — SAMME identitet som React-key. Med
+  // kilde-id'et (`segment.id`) kunne containeren overleve et skift, mens folden
+  // glemte at den var afmonteret.
+  const markérAfmonteret = useCallback((noegle: string) => {
     setAfmonterede((forrige) => {
-      if (forrige.has(id)) return forrige
+      if (forrige.has(noegle)) return forrige
       const naeste = new Set(forrige)
-      naeste.add(id)
+      naeste.add(noegle)
       return naeste
     })
   }, [])
@@ -731,12 +734,12 @@ export function ChatFlowPresentation({
     // hænger ikke trækker de andre med.
     const lyttere: Array<() => void> = []
     const lofter: Array<ReturnType<typeof setTimeout>> = []
-    for (const [id, node] of kollapsRefs.current) {
+    for (const [noegle, node] of kollapsRefs.current) {
       let færdig = false
       const afslut = () => {
         if (færdig) return
         færdig = true
-        markérAfmonteret(id)
+        markérAfmonteret(noegle)
       }
       const påTransition = (e: TransitionEvent) => {
         // Kun wrapperens EGEN højde-transition — børnenes transitions bobler
@@ -906,13 +909,19 @@ export function ChatFlowPresentation({
   // styre foldet. Fold-animationen skal begynde FØR eller SAMTIDIG med
   // slutbeskedens pacing.
   //
-  // Signalet er derfor ankomsten i KILDEN: `codeAnswerStarted(blocks)` — den
-  // terminale blok lander, og folden begynder at glide i samme frame. Paceren
-  // kører uafhængigt af det, og `arbejdeUdenContainer` holder stadig folden
-  // åben når der er arbejde uden container (uændret).
-  const answerStartedIKilde = explicitProtocol ? codeAnswerStarted(blocks) : finalAnswerStarted
-  const aaben = aabenManuelt ?? ((streaming || (explicitProtocol && !answerStartedIKilde))
-    && (!answerStartedIKilde || (!explicitProtocol && arbejdeUdenContainer)))
+  // Signalet er den VISTE liste, ikke kilden (Bjørn 9/12-2026). Her stod
+  // `codeAnswerStarted(blocks)`. Målt i harnessen: folden kollapsede 83 ms
+  // FØR den aktive linje var afleveret i code mode — og tidligere i chat mode,
+  // hvor pacen er langsommere. Kommentaren ovenfor (28/11) valgte kilden for
+  // at paceren ikke skulle skrive bag en ÅBEN fold; det problem sad i
+  // `svarFaerdigPacet` (hele svaret færdigpacet), ikke i at læse den pacede
+  // liste. `arbejdeUdenContainer` holder stadig folden åben når der er arbejde
+  // uden container.
+  const answerStartedSynligt = explicitProtocol
+    ? codeAnswerStarted(pacedBlocks)
+    : (finalAnswerStarted || harBesvarelse)
+  const aaben = aabenManuelt ?? ((streaming || (explicitProtocol && !answerStartedSynligt))
+    && (!answerStartedSynligt || (!explicitProtocol && arbejdeUdenContainer)))
   // Arbejdsdetaljerne under rundelinjen. Mens der arbejdes er de foldet
   // sammen som udgangspunkt — den levende linje er nok — men Bjørn kan folde
   // dem ud UNDER streaming (17/10-2026: «runde linjen under streaming bør
@@ -947,8 +956,8 @@ export function ChatFlowPresentation({
   // A og B ligger i samme container og runden i en anden. Rækkefølgen findes
   // nu som data i `model.segmenter`, og her bliver den til DOM i den orden.
   //
-  // Hver container har sin egen React-key fra segmentets KILDEIDENTITET (se
-  // `kildeNoegl` i chatFlowModel) — ikke fra dets position. En reconnect der
+  // Hver container har sin egen React-key fra segmentets `nøgle` (se
+  // `saetNoegler` i chatFlowModel) — ikke fra dets position. En reconnect der
   // udfylder et hul, eller en `skillFlade` der præpendes, forskubber
   // positionen men ikke kilden, så containeren beholder sin instans.
   //
@@ -1196,12 +1205,12 @@ export function ChatFlowPresentation({
 
       {/* RUNDER EFTER BESVARELSEN — EGEN LIVSCYKLUS, SAMME STRUKTUR.
 
-          Hver runde er sin egen container med en key fra KILDEN (se
-          `kildeNoegl`), så en reconnect der udfylder et hul eller en
+          Hver runde er sin egen container med `nøgle` som key (se
+          `saetNoegler`), så en reconnect der udfylder et hul eller en
           præpendering ikke river den ned. `data-levetid` bærer fasen:
           live → kollapset → unmount, præcis som før — men nu uden at nogen
           anden container skifter struktur for at gøre plads. */}
-      {efterSegmenter.some((segment) => turenKoerer || aaben || !afmonterede.has(segment.id)) ? (
+      {efterSegmenter.some((segment) => turenKoerer || aaben || !afmonterede.has(segment.nøgle)) ? (
         <div className="chat-flow-runder-efter" data-runder-efter>
           {efterSegmenter.map((segment) => {
             // FOLDET UD ÅBNER OGSÅ HALEN (målt 27/11-2026). Denne gren gik
@@ -1213,7 +1222,7 @@ export function ChatFlowPresentation({
               ? 'live'
               : aaben
                 ? 'aaben'
-                : afmonterede.has(segment.id)
+                : afmonterede.has(segment.nøgle)
                   ? 'unmount'
                   : 'kollapset'
             if (levetid === 'unmount') return null
@@ -1224,8 +1233,8 @@ export function ChatFlowPresentation({
                   // Callback-ref PER segment: den registrerer sig selv i
                   // kortet, så effekten ovenfor kan lytte på netop denne
                   // containers transition. `null` betyder afmonteret.
-                  if (node) kollapsRefs.current.set(segment.id, node)
-                  else kollapsRefs.current.delete(segment.id)
+                  if (node) kollapsRefs.current.set(segment.nøgle, node)
+                  else kollapsRefs.current.delete(segment.nøgle)
                 }}
                 className="chat-flow-runde"
                 data-segment="runde"

@@ -68,6 +68,12 @@ async def presence_ping(body: PingBody) -> dict:
         battery_saver=body.battery_saver,
         location=body.location,
     )
+    if body.foreground and body.awake:
+        try:
+            from core.services.proactive_presence import note_foreground_presence
+            note_foreground_presence(uid)
+        except Exception:
+            logger.warning('foreground presence cursor unavailable', exc_info=True)
     # Stream-tempoet bogfoeres som et event, saa det kan laeses uden at spoerge
     # enheden igen. Self-safe: en maaling maa aldrig kunne vaelte et ping.
     if body.stream_tempo:

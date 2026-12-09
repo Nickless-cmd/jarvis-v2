@@ -409,3 +409,14 @@ def test_reaction_state_route_scope_and_conflict(isolated_runtime, monkeypatch):
     with pytest.raises(HTTPException) as unauthorized:
         route.chat_session_reaction_state('s')
     assert unauthorized.value.status_code == 401
+
+
+def test_legacy_reaction_without_lineage_survives_versioned_read(isolated_runtime):
+    from core.runtime.db import connect
+    _feedback_message('legacy','s','u')
+    with connect() as conn:
+        mf._sikr_tabel(conn)
+        conn.execute("INSERT INTO message_feedback(message_id,session_id,user_id,reaction,created_at) VALUES ('legacy','s','u','😂','2026-12-09')")
+        conn.commit()
+    assert mf.reaction_state_for_session(session_id='s',user_id='u') == {'reactions':{'legacy':'😂'},'revisions':{'legacy':0}}
+    assert mf.sæt_reaktion(message_id='legacy',session_id='s',user_id='u',reaction='🤔',expected_revision=0)['revision']==1

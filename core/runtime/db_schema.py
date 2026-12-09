@@ -427,6 +427,8 @@ def _ensure_chat_flow_preferences_table(conn) -> None:
         ('quiet_start', 'INTEGER NOT NULL DEFAULT 22'),
         ('quiet_end', 'INTEGER NOT NULL DEFAULT 8'),
         ('last_opening_at', "TEXT NOT NULL DEFAULT ''"),
+        ('presence_last_seen_at', "TEXT NOT NULL DEFAULT ''"),
+        ('presence_return_at', "TEXT NOT NULL DEFAULT ''"),
     ):
         if name not in columns:
             conn.execute(f'ALTER TABLE chat_flow_preferences ADD COLUMN {name} {declaration}')

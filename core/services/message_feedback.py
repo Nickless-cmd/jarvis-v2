@@ -348,8 +348,14 @@ def reaction_state_for_session(*, session_id: str, user_id: str) -> dict:
                WHERE e.session_id=? AND e.scope_user_id=? AND e.actor_kind='human' AND e.actor_id=?
                AND NOT EXISTS (SELECT 1 FROM message_reaction_events n
                  WHERE n.message_id=e.message_id AND n.actor_kind=e.actor_kind
-                 AND n.actor_id=e.actor_id AND n.revision>e.revision)""",
-            (session_id, user_id, user_id),
+                 AND n.actor_id=e.actor_id AND n.revision>e.revision)
+               UNION ALL
+               SELECT f.message_id,f.reaction,0 FROM message_feedback f
+               JOIN chat_messages m ON m.message_id=f.message_id
+               WHERE f.user_id=? AND m.session_id=? AND f.reaction<>''
+               AND NOT EXISTS (SELECT 1 FROM message_reaction_events n
+                 WHERE n.message_id=f.message_id AND n.actor_kind='human' AND n.actor_id=f.user_id)""",
+            (session_id, user_id, user_id, user_id, session_id),
         ).fetchall()
     return {'reactions': {str(r['message_id']): str(r['reaction']) for r in rows if r['reaction']},
             'revisions': {str(r['message_id']): int(r['revision']) for r in rows}}

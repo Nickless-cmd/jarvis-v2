@@ -28,3 +28,14 @@ it('does not interrupt composition that starts during the request', async () => 
   await act(async () => resolve({ shown: true, greeting: 'Godmorgen', pending: 0 }))
   expect(screen.queryByRole('complementary')).toBeNull()
 })
+it('checks a visible return and removes its listeners on unmount', async () => {
+  prefs.presence_enabled = true
+  vi.mocked(apiFetch).mockResolvedValueOnce({shown:false}).mockResolvedValueOnce({shown:true,greeting:'Velkommen tilbage',pending:1})
+  const view=render(<ProactiveOpening config={config} />)
+  await act(async () => {})
+  await act(async () => window.dispatchEvent(new Event('focus')))
+  expect(screen.getByText(/1 notifikationer/)).toBeTruthy()
+  view.unmount()
+  await act(async () => window.dispatchEvent(new Event('focus')))
+  expect(apiFetch).toHaveBeenCalledTimes(2)
+})

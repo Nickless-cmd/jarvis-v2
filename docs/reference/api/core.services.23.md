@@ -412,7 +412,9 @@ _Bounded opening snapshots using existing notification and preference state._
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| function | `claim_opening` | `(*, user_id, busy=…, composing=…, now=…)` | One daily/meaningful-return claim across clients; no model or new task. | [src](../../../core/services/proactive_presence.py#L12) |
+| function | `_touch_presence` | `(conn, principal, now)` | — | [src](../../../core/services/proactive_presence.py#L12) |
+| function | `note_foreground_presence` | `(user_id, *, now=…)` | Ride existing device pings; one durable write/minute, no new polling. | [src](../../../core/services/proactive_presence.py#L23) |
+| function | `claim_opening` | `(*, user_id, busy=…, composing=…, now=…)` | One daily/meaningful-return claim across clients; no model or new task. | [src](../../../core/services/proactive_presence.py#L35) |
 
 ## `core/services/proactive_question_gate_tracking.py`
 

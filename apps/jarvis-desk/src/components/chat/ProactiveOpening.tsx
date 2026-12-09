@@ -11,18 +11,31 @@ export function ProactiveOpening({ config }: { config?: ApiConfig }) {
   const token = config?.authToken
   useEffect(() => {
     setOpening(null)
-    if (!base || !state.presence_enabled || document.visibilityState === 'hidden') return
-    const active = document.activeElement
-    if (active instanceof HTMLInputElement || active instanceof HTMLTextAreaElement || (active instanceof HTMLElement && active.isContentEditable)) return
+    if (!base || !state.presence_enabled) return
     let live = true
-    void apiFetch<Opening>({ apiBaseUrl: base, authToken: token ?? null }, '/presence/opening', {
-      method: 'POST', body: { busy: false, composing: false }, retries: 0,
-    }).then(value => {
-      const focused = document.activeElement
-      const editing = focused instanceof HTMLInputElement || focused instanceof HTMLTextAreaElement || (focused instanceof HTMLElement && focused.isContentEditable)
-      if (live && !editing && document.visibilityState !== 'hidden') setOpening(value)
-    }).catch(() => undefined)
-    return () => { live = false }
+    let pending = false
+    const editing = () => {
+      const active = document.activeElement
+      return active instanceof HTMLInputElement || active instanceof HTMLTextAreaElement || (active instanceof HTMLElement && active.isContentEditable)
+    }
+    const check = () => {
+      if (document.visibilityState === 'hidden') { setOpening(null); return }
+      if (pending || editing()) return
+      pending = true
+      void apiFetch<Opening>({ apiBaseUrl: base, authToken: token ?? null }, '/presence/opening', {
+        method: 'POST', body: { busy: false, composing: false }, retries: 0,
+      }).then(value => {
+        if (live && !editing() && document.visibilityState !== 'hidden' && value.shown) setOpening(value)
+      }).catch(() => undefined).finally(() => { pending = false })
+    }
+    check()
+    document.addEventListener('visibilitychange', check)
+    window.addEventListener('focus', check)
+    return () => {
+      live = false
+      document.removeEventListener('visibilitychange', check)
+      window.removeEventListener('focus', check)
+    }
   }, [base, token, state.presence_enabled])
   if (!state.presence_enabled || !opening?.shown) return null
   return <aside className="greeting-hint" aria-label="Ved tilbagekomst">

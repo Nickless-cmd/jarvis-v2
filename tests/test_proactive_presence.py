@@ -27,3 +27,18 @@ def test_active_turn_suppresses_opening(isolated_runtime):
         conn.execute("INSERT INTO visible_runs(run_id,lane,provider,model,status,finished_at,user_id) VALUES ('r','visible','test','test','running','','u')")
         conn.commit()
     assert claim_opening(user_id='u')['reason']=='active_turn'
+
+
+def test_continuous_presence_is_not_a_return_after_four_hours(isolated_runtime, monkeypatch):
+    from core.services.proactive_presence import note_foreground_presence
+    from core.services import notifikationer_hydrering as notifications
+    monkeypatch.setattr(notifications,'feed',lambda *a,**kw: [])
+    now=datetime(2026,12,9,10,tzinfo=UTC)
+    set_chat_flow_state('user:u',presence_enabled=True,quiet_start=0,quiet_end=0)
+    assert claim_opening(user_id='u',now=now)['shown']
+    for minutes in range(10,301,10):
+        note_foreground_presence('u',now=now+timedelta(minutes=minutes))
+    assert claim_opening(user_id='u',now=now+timedelta(hours=5))['reason']=='deduplicated'
+    note_foreground_presence('u',now=now+timedelta(hours=6))
+    assert claim_opening(user_id='u',now=now+timedelta(hours=6))['greeting']=='Velkommen tilbage'
+    assert claim_opening(user_id='u',now=now+timedelta(hours=6))['reason']=='deduplicated'

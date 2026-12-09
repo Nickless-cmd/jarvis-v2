@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 11772/21171 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 11773/21173 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -28,7 +28,7 @@ Generated from source. 11772/21171 functions/methods documented (55%). The list 
 | `core.memory` | 55 | 142 | 38% |
 | `core.plugins` | 6 | 9 | 66% |
 | `core.runtime` | 983 | 1714 | 57% |
-| `core.services` | 7989 | 14490 | 55% |
+| `core.services` | 7990 | 14492 | 55% |
 | `core.services.decision_triggers` | 3 | 6 | 50% |
 | `core.services.nexus_events` | 43 | 88 | 48% |
 | `core.services.prompt_sections` | 163 | 252 | 64% |
@@ -165,10 +165,10 @@ Generated from source. 11772/21171 functions/methods documented (55%). The list 
 - `apps/api/jarvis_api/routes/openai_auth.py` :: `openai_oauth_callback` (L29)
 - `apps/api/jarvis_api/routes/openai_auth.py` :: `openai_oauth_launch` (L14)
 - `apps/api/jarvis_api/routes/plugins.py` :: `get_plugin_ruleset` (L110)
-- `apps/api/jarvis_api/routes/presence.py` :: `notifications_ack` (L105)
-- `apps/api/jarvis_api/routes/presence.py` :: `notifications_pending` (L97)
-- `apps/api/jarvis_api/routes/presence.py` :: `presence_debug` (L138)
-- `apps/api/jarvis_api/routes/presence.py` :: `presence_opening` (L204)
+- `apps/api/jarvis_api/routes/presence.py` :: `notifications_ack` (L111)
+- `apps/api/jarvis_api/routes/presence.py` :: `notifications_pending` (L103)
+- `apps/api/jarvis_api/routes/presence.py` :: `presence_debug` (L144)
+- `apps/api/jarvis_api/routes/presence.py` :: `presence_opening` (L210)
 - `apps/api/jarvis_api/routes/presence.py` :: `presence_ping` (L57)
 - `apps/api/jarvis_api/routes/push.py` :: `register` (L27)
 - `apps/api/jarvis_api/routes/push.py` :: `unregister` (L36)
@@ -682,7 +682,7 @@ Generated from source. 11772/21171 functions/methods documented (55%). The list 
 - `core/runtime/db_scheduled_tasks.py` :: `get_scheduled_task` (L102)
 - `core/runtime/db_scheduled_tasks.py` :: `mark_scheduled_task_cancelled` (L139)
 - `core/runtime/db_scheduled_tasks.py` :: `mark_scheduled_task_fired` (L125)
-- `core/runtime/db_schema.py` :: `init_db` (L486)
+- `core/runtime/db_schema.py` :: `init_db` (L488)
 - `core/runtime/db_self_repair.py` :: `count_recent_attempts` (L287)
 - `core/runtime/db_self_repair.py` :: `delete_self_repair_pattern` (L247)
 - `core/runtime/db_self_repair.py` :: `get_self_repair_pattern` (L173)
@@ -1560,7 +1560,7 @@ Generated from source. 11772/21171 functions/methods documented (55%). The list 
 - `core/services/memory_write_policy.py` :: `list_pending_reviews` (L176)
 - `core/services/memory_write_policy.py` :: `reject_review` (L194)
 - `core/services/mermaid_render.py` :: `find_mermaid` (L86)
-- `core/services/message_feedback.py` :: `markér_gennemgået` (L431)
+- `core/services/message_feedback.py` :: `markér_gennemgået` (L437)
 - `core/services/meta_learning_hypotheses.py` :: `list_active_hypotheses` (L217)
 - `core/services/meta_learning_retrospective.py` :: `fetch_memo_by_id` (L266)
 - `core/services/meta_learning_retrospective.py` :: `list_recent_memos` (L282)

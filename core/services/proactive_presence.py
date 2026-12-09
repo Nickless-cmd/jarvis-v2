@@ -9,6 +9,29 @@ from core.services.chat_flow_preferences import get_chat_flow_state
 logger = logging.getLogger(__name__)
 
 
+def _touch_presence(conn, principal: str, now: datetime) -> None:
+    row = conn.execute('SELECT presence_last_seen_at FROM chat_flow_preferences WHERE principal_id=?', (principal,)).fetchone()
+    previous = datetime.fromisoformat(row[0]) if row and row[0] else None
+    if previous and now-previous < timedelta(minutes=1):
+        return
+    returned = bool(previous and now-previous >= timedelta(minutes=30))
+    conn.execute("""UPDATE chat_flow_preferences SET presence_last_seen_at=?,
+        presence_return_at=CASE WHEN ? THEN ? ELSE presence_return_at END WHERE principal_id=?""",
+        (now.isoformat(),returned,now.isoformat(),principal))
+
+
+def note_foreground_presence(user_id: str, *, now: datetime | None = None) -> None:
+    """Ride existing device pings; one durable write/minute, no new polling."""
+    if not user_id:
+        return
+    principal = f'user:{user_id}'
+    get_chat_flow_state(principal)
+    with connect() as conn:
+        conn.execute('BEGIN IMMEDIATE')
+        _touch_presence(conn,principal,now or datetime.now(UTC))
+        conn.commit()
+
+
 def claim_opening(*, user_id: str, busy: bool = False, composing: bool = False,
                   now: datetime | None = None) -> dict:
     """One daily/meaningful-return claim across clients; no model or new task."""
@@ -19,6 +42,7 @@ def claim_opening(*, user_id: str, busy: bool = False, composing: bool = False,
     now = now or datetime.now(UTC)
     with connect() as conn:
         conn.execute('BEGIN IMMEDIATE')
+        _touch_presence(conn,principal,now)
         prefs = conn.execute('SELECT * FROM chat_flow_preferences WHERE principal_id=?', (principal,)).fetchone()
         reason = ''
         if not prefs['presence_enabled']:
@@ -37,9 +61,12 @@ def claim_opening(*, user_id: str, busy: bool = False, composing: bool = False,
         if not reason and last:
             previous = datetime.fromisoformat(last.replace('Z','+00:00'))
             same_day = previous.astimezone(ZoneInfo(prefs['presence_timezone'])).date() == local.date()
-            if same_day and now-previous < timedelta(hours=4):
+            returned = prefs['presence_return_at']
+            meaningful_return = bool(returned and datetime.fromisoformat(returned) > previous)
+            if same_day and (now-previous < timedelta(hours=4) or not meaningful_return):
                 reason = 'deduplicated'
         if reason:
+            conn.commit()
             return {'shown': False, 'reason': reason}
         conn.execute('UPDATE chat_flow_preferences SET last_opening_at=? WHERE principal_id=?', (now.isoformat(),principal))
         conn.commit()

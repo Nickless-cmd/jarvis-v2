@@ -1,3 +1,7 @@
+## 2026-12-09 — Meaningful return uses existing foreground pings
+
+Opening claims now require an observed absence of at least 30 minutes as well as the four-hour greeting cadence for same-day returns. Existing authenticated foreground/awake pings advance one shared cursor with at most one write per minute; no new polling loop is created. Continuous use no longer produces a new return greeting after four hours. Desk/PWA checks visibility/focus return, coalesces in-flight requests and removes listeners on unmount. Quiet hours, active turns and composition suppression remain in force. Focused API/service/UI tests pass.
+
 ## 2026-12-09 — Recall provenance and reaction content anchors
 
 Visible recall now preserves available source references, dates and authorship, including same-turn associations, with concise natural-use/uncertainty/correction guidance. It reuses the authorized recall call without extra inference. User reactions now anchor to the message content rather than the wrapper containing action buttons; the shared reaction styles were extracted from app.css before changing lower-right overlap geometry. Focused composition, scope and UI tests pass. This does not establish natural live recall, source-forget end-to-end behavior or authenticated visual acceptance.

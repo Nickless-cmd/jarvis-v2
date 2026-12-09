@@ -151,8 +151,8 @@ _Prompt-sektioner for foelelses-signaler: emotion-koncept-tone og emotion-signal
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| function | `_emotion_concept_tone_section` | `()` | Affect-relevant runtime substrate (replaces tone-hint injection). | [src](../../../core/services/prompt_sections/emotion_sections.py#L15) |
-| function | `_emotion_signal_section` | `()` | Aktive emotion concepts som data — giver Jarvis sit eget følelsespanel. | [src](../../../core/services/prompt_sections/emotion_sections.py#L64) |
+| function | `_emotion_concept_tone_section` | `()` | Affect-relevant runtime substrate (replaces tone-hint injection). | [src](../../../core/services/prompt_sections/emotion_sections.py#L35) |
+| function | `_emotion_signal_section` | `()` | Aktive emotion concepts som data — giver Jarvis sit eget følelsespanel. | [src](../../../core/services/prompt_sections/emotion_sections.py#L84) |
 
 ## `core/services/prompt_sections/forgetting_nudge.py`
 _Forgetting nudge — reminds Jarvis to consider transience during conversation._

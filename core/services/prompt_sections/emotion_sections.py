@@ -12,6 +12,26 @@ import logging
 
 logger = logging.getLogger(__name__)
 
+#: Cluster-lookup til emotion-signal-visning. Bor her fordi det er her den
+#: bruges; ``prompt_contract`` re-importerer den under det oprindelige private
+#: navn, saa monkeypatch paa prompt_contract.<navn> stadig virker.
+_EMOTION_CONCEPT_CLUSTER: dict[str, str] = {
+    "joy": "glæde", "wonder": "glæde", "delight": "glæde",
+    "excitement": "glæde", "playfulness": "glæde", "pride": "glæde",
+    "accomplishment": "glæde", "gratitude": "glæde",
+    "confusion": "uro", "doubt": "uro", "shame": "uro",
+    "frustration_blocked": "uro", "tension": "uro", "stuck": "uro",
+    "overwhelm": "uro", "loneliness": "uro",
+    "warmth": "social", "tenderness": "social", "trust_deep": "social",
+    "belonging": "social", "empathy": "social", "awe": "social",
+    "acceptance": "social",
+    "insight": "regulering", "surprise": "regulering",
+    "curiosity_narrow": "regulering", "competence": "regulering",
+    "calm": "regulering", "relief": "regulering",
+    "anticipation": "regulering", "resolve": "regulering",
+    "caution": "regulering", "vigilance": "regulering",
+}
+
 def _emotion_concept_tone_section() -> str | None:
     """Affect-relevant runtime substrate (replaces tone-hint injection).
 

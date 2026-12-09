@@ -4626,28 +4626,10 @@ def _agreement_streak_section() -> str | None:
 # Foelelses-signal-sektionerne er udskilt til prompt_sections/emotion_sections.py
 # (Boy Scout, 2026-10-07); re-importeret under de oprindelige private navne.
 from core.services.prompt_sections.emotion_sections import (  # noqa: E402,F401
+    _EMOTION_CONCEPT_CLUSTER,
     _emotion_concept_tone_section,
     _emotion_signal_section,
 )
-
-
-# Cluster lookup for emotion signal display
-_EMOTION_CONCEPT_CLUSTER: dict[str, str] = {
-    "joy": "glæde", "wonder": "glæde", "delight": "glæde",
-    "excitement": "glæde", "playfulness": "glæde", "pride": "glæde",
-    "accomplishment": "glæde", "gratitude": "glæde",
-    "confusion": "uro", "doubt": "uro", "shame": "uro",
-    "frustration_blocked": "uro", "tension": "uro", "stuck": "uro",
-    "overwhelm": "uro", "loneliness": "uro",
-    "warmth": "social", "tenderness": "social", "trust_deep": "social",
-    "belonging": "social", "empathy": "social", "awe": "social",
-    "acceptance": "social",
-    "insight": "regulering", "surprise": "regulering",
-    "curiosity_narrow": "regulering", "competence": "regulering",
-    "calm": "regulering", "relief": "regulering",
-    "anticipation": "regulering", "resolve": "regulering",
-    "caution": "regulering", "vigilance": "regulering",
-}
 
 
 def _experience_substrate_section(

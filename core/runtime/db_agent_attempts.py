@@ -19,6 +19,8 @@ import uuid
 from datetime import UTC, datetime
 from typing import Any
 
+from dataclasses import dataclass
+
 from core.runtime.db_agent_contract import (
     ASSIGNMENT_OPEN, ContractError, _conn, _now_iso, _row)
 
@@ -28,40 +30,95 @@ FAILOVER_CODE = "MODEL_FAILOVER"
 BUDGET_CODE = "BUDGET_EXHAUSTED"
 _RUN_OPEN = ("queued", "starting", "running", "active")
 
-#: Aarsager der naar failover-stien UDEN at modellen var problemet.
+#: Husets faelles etikette for «vi ved det ikke» — samme streng som
+#: ``close_derive.UNKNOWN``, ``tool_call_outcome.UNKNOWN`` og
+#: ``run_event_log.EJERSKAB_UNKNOWN``.
 #:
-#: Maalt i drift 9/12-2026: 5 koersler bar aarsagen «CANCELLED: agenten blev
-#: annulleret» og 3 «circuit breaker er aaben», men ALLE stod som
-#: ``MODEL_FAILOVER``/``model``. Fejlposten paastod dermed at modellen havde
-#: svigtet, naar arbejdet var standset af en annullering eller af en aaben
-#: breaker. Det er ikke kosmetik: den naeste der leder efter aarsagen leder det
-#: forkerte sted, og en miljoefejl der bliver kaldt en modelfejl bliver aldrig
-#: rettet — praecis den tavsgørelse ``partial_delivery_error`` blev skrevet imod.
+#: Fravaer af evidens er ikke evidens for en modelfejl. En fejlpost der paastaar
+#: det modsatte sender den naeste efterforsker det forkerte sted — og det var
+#: praecis hvad der skete 9/12-2026, hvor 5 koersler med aarsagen «agenten blev
+#: annulleret» stod som ``MODEL_FAILOVER``.
+UNKNOWN_CODE = "UNKNOWN"
+UNKNOWN_PHASE = "unknown"
+
+
+@dataclass(frozen=True)
+class Fejlaarsag:
+    """Fire adskilte svar paa «hvad gik galt» — de maa ikke klemmes i én etikette.
+
+    ``kode``      den OBSERVEREDE fejlaarsag, struktureret hvor kilden har en kode
+    ``fase``      det ANSVARLIGE systemlag (execution / recovery / provider / cancelled / …)
+    ``genstart``  BESLUTNINGEN om arbejdet maa genoptages gennem failover
+
+    Den fjerde akse — run- og providerstatus — saettes af
+    :func:`begin_failover_attempt`, ikke her: en annulleret koersel har en
+    annulleret provider, ikke en fejlet en.
+    """
+
+    kode: str
+    fase: str
+    genstart: bool
+
+
+#: Koder der IKKE maa genoptages gennem failover. Alt andet maa: et modelkald der
+#: ikke kunne gennemfoeres er netop hvad failover findes til.
 #:
-#: Et failover betyder «vi proevede en anden model». Det betyder ikke i sig selv
-#: at modellen var skylden: en manglende worktree og en afbrudt koersel naar her
-#: som et modelkald der ikke kunne gennemfoeres.
-_IKKE_MODEL_AARSAG = (
-    ("agenten blev annulleret", "CANCELLED", "recovery"),
-    ("cancelled", "CANCELLED", "recovery"),
+#: ``CANCELLED`` er den vigtigste. En eksplicit annullering fra ejer eller bruger
+#: er et tilsigtet stop; at aabne et nyt forsoeg ville genoplive arbejde nogen
+#: netop har stoppet. ``OUTCOME_UNKNOWN`` maa heller ikke gentages — en mulig
+#: effekt maa ikke udfoeres to gange (samme regel som
+#: ``retry_runtime.FARLIGT_AT_GENTAGE``). ``WORKTREE_UNAVAILABLE`` er en
+#: miljoefejl som en anden model ikke loeser.
+_GENSTART_IKKE = frozenset({
+    "CANCELLED", "APPROVAL_PENDING", "LEASE_LOST", "OUTCOME_UNKNOWN",
+    "WORKTREE_UNAVAILABLE", UNKNOWN_CODE,
+})
+
+#: Fritekst-fallback naar kalderen ikke har en struktureret kode. Raekkefoelgen er
+#: den observerede aarsag foer den generiske etikette — samme moenster som
+#: ``partial_delivery_error``.
+_AARSAG_TEKST = (
+    ("agenten blev annulleret", "CANCELLED", "cancelled"),
+    ("cancelled", "CANCELLED", "cancelled"),
     ("circuit breaker", "CIRCUIT_OPEN", "provider"),
     ("worktree", "WORKTREE_UNAVAILABLE", "execution"),
 )
 
 
-def aarsag_klassifikation(reason: str) -> tuple[str, str]:
-    """(error_code, error_phase) for det SVIGTEDE forsoeg — modelfejl kun naar den er det.
+def klassificer(reason: str, *, kode: str = "", modelkald: bool = False) -> Fejlaarsag:
+    """Observeret aarsag -> (kode, fase, genstart).
 
-    Samme raekkefoelge som husets andre klassifikatorer
-    (``partial_delivery_error``): den observerede aarsag foer den generiske
-    etikette. En ukendt aarsag bliver fortsat ``MODEL_FAILOVER``/``model`` — det
-    er den aerlige etikette for et modelkald vi ikke kunne gennemfoere.
+    ``kode`` er kildens STRUKTUREREDE fejlkode naar den findes
+    (``WorkerError.code``). Den foretraekkes frem for substring-soegning i
+    beskrivelsen: en tekst kan naevne «cancelled» i en bisætning uden at kaldet
+    blev annulleret.
+
+    ``modelkald`` siger om vi VED at det var et modelkald der svigtede (kalderen
+    kom fra ``ModelCallFailed``). Er den sand og intet andet kan siges, er
+    ``MODEL_FAILOVER``/``model`` den aerlige etikette. Er den falsk, er svaret
+    ``UNKNOWN`` — vi maa ikke opfinde en model som skyldner.
     """
+    from core.runtime.db_agent_contract import worker_error_kode
+
+    struktur = str(kode or "").strip()
+    if struktur:
+        w_kode, w_fase = worker_error_kode(struktur)
+        if w_kode:
+            return Fejlaarsag(w_kode, w_fase, w_kode not in _GENSTART_IKKE)
     tekst = str(reason or "").lower()
-    for praefiks, kode, fase in _IKKE_MODEL_AARSAG:
+    for praefiks, k, f in _AARSAG_TEKST:
         if praefiks in tekst:
-            return kode, fase
-    return FAILOVER_CODE, "model"
+            return Fejlaarsag(k, f, k not in _GENSTART_IKKE)
+    if modelkald:
+        return Fejlaarsag(FAILOVER_CODE, "model", True)
+    return Fejlaarsag(UNKNOWN_CODE, UNKNOWN_PHASE, False)
+
+
+def aarsag_klassifikation(reason: str, *, kode: str = "",
+                          modelkald: bool = False) -> tuple[str, str]:
+    """(error_code, error_phase) for det SVIGTEDE forsoeg — tynd wrapper om :func:`klassificer`."""
+    a = klassificer(reason, kode=kode, modelkald=modelkald)
+    return a.kode, a.fase
 
 
 def cumulative_usage(assignment_id: str) -> dict[str, Any]:
@@ -149,12 +206,79 @@ def _fence(conn: sqlite3.Connection, assignment_id: str) -> None:
         raise ContractError("LEASE_LOST", f"workerens lease for {assignment_id} er udloebet eller overtaget")
 
 
-def begin_failover_attempt(*, from_run_id: str, decision: dict[str, Any], reason: str) -> dict[str, Any]:
+#: Run- og providerstatus naar arbejdet IKKE genstartes. Fjerde akse, holdt adskilt fra
+#: aarsagen: en annulleret koersel har en ANNULLERET provider — ikke en fejlet en.
+#: ``not_called`` betyder at provideren aldrig kom til at arbejde (miljoefejl, ukendt aarsag).
+_LUK_UDEN_GENSTART: dict[str, tuple[str, str]] = {
+    "CANCELLED": ("cancelled", "cancelled"),
+    "APPROVAL_PENDING": ("waiting", "parked"),
+    "LEASE_LOST": ("failed", "rejected"),
+    "OUTCOME_UNKNOWN": ("failed", "unknown"),
+    "WORKTREE_UNAVAILABLE": ("failed", "not_called"),
+    UNKNOWN_CODE: ("failed", "not_called"),
+}
+
+
+def _luk_uden_genstart(*, from_run_id: str, aarsag: Fejlaarsag, reason: str) -> None:
+    """Luk forsoeget med den OBSERVEREDE aarsag — og opret INTET successor-run.
+
+    Fire akser, adskilt: aarsagen er ``aarsag.kode``, laget er ``aarsag.fase``, beslutningen
+    er «intet genstart», og run/provider-status beskriver hvad der faktisk skete. Der skrives
+    ingen artefakt: et forsoeg der ikke svigtede paa modellen skal ikke have et
+    ``failed_attempt``-manifest der paastaar det.
+    """
+    status, provider = _LUK_UDEN_GENSTART.get(aarsag.kode, ("failed", "not_called"))
+    now = _now_iso()
+    conn = _conn()
+    cur = conn.execute(
+        "UPDATE agent_runs SET status=?, failure_reason=?, error_phase=?, error_code=?, "
+        "provider_status=?, finished_at=?, updated_at=? WHERE run_id=?",
+        (status, str(reason or "")[:300], aarsag.fase, aarsag.kode, provider, now, now, from_run_id))
+    if cur.rowcount == 0:
+        raise ContractError("INVALID_SCOPE", f"runnet {from_run_id} findes ikke")
+    conn.commit()
+
+
+def begin_failover_attempt(*, from_run_id: str, decision: dict[str, Any], reason: str,
+                           kode: str = "", modelkald: bool = True) -> dict[str, Any]:
     """Luk det svigtede forsoeg med en fejlpost og aabn det naeste (nyt ``run_id``, ``attempt_no`` + 1).
 
-    ``decision`` er rutebeslutningen for det nye forsoeg (``provider``/``model``/``route_source``). Returnerer
-    ``{"run_id", "attempt_no", "failed_run_id", "assignment_id", "route_attempt"}``."""
+    ``decision`` er rutebeslutningen for det nye forsoeg (``provider``/``model``/``route_source``).
+    ``kode`` er kildens strukturerede fejlkode naar den findes (``WorkerError.code``).
+
+    ``modelkald`` er som udgangspunkt SAND, fordi funktionen ER model-failover-stien: dens
+    eneste produktionskalder kommer fra ``except ModelCallFailed``, saa vi VED at det var et
+    modelkald der svigtede. Det er ikke det samme som «en ukendt aarsag» — en aarsag vi ikke
+    kan genkende bliver ``UNKNOWN`` naar ``modelkald`` er falsk, og en ukendt aarsag
+    genstarter ikke arbejdet.
+
+    Genstartes arbejdet ikke (en annullering, en mistet lease, en ukendt aarsag), lukkes
+    forsoeget med den observerede aarsag og ``ContractError`` rejses — der oprettes INTET
+    successor-run. Returnerer ``{"run_id", "attempt_no", "failed_run_id", "assignment_id",
+    "route_attempt"}``."""
     from core.runtime import db_agent_route as route
+
+    # De fire akser: aarsagen og laget kommer fra `klassificer`, BESLUTNINGEN eksekveres
+    # her, og run-/providerstatus saettes af den vej der vaelges.
+    aarsag = klassificer(reason, kode=kode, modelkald=modelkald)
+
+    # Strukturen tjekkes FOER beslutningen, saa et afsluttet assignment giver
+    # INVALID_TRANSITION og ikke «ukendt aarsag». Transaktionen nedenfor gentjekker det
+    # samme under laas — dette er kun raekkefoelgen, ikke sandheden.
+    _chk = _conn().execute(
+        "SELECT r.status AS rstatus, r.assignment_id AS aid, a.status AS astatus "
+        "FROM agent_runs r LEFT JOIN agent_assignments a ON a.assignment_id = r.assignment_id "
+        "WHERE r.run_id=?", (from_run_id,)).fetchone()
+    if _chk is None or not _chk["aid"]:
+        raise ContractError("INVALID_SCOPE", "runnet findes ikke eller har intet assignment")
+    if _chk["astatus"] not in ASSIGNMENT_OPEN:
+        raise ContractError("INVALID_TRANSITION", f"assignmentet er {_chk['astatus'] or 'ukendt'}")
+    if _chk["rstatus"] not in _RUN_OPEN:
+        raise ContractError("INVALID_TRANSITION", f"{from_run_id} er allerede afsluttet eller afloest")
+    if not aarsag.genstart:
+        _luk_uden_genstart(from_run_id=from_run_id, aarsag=aarsag, reason=reason)
+        raise ContractError(aarsag.kode,
+                            f"arbejdet genstartes ikke gennem failover: {str(reason or '')[:200]}")
 
     # H4 (7/12-2026): et nyt forsoeg maa ikke faa det FULDE budget igen. Tjekket ligger FOER
     # transaktionen, saa en afvisning efterlader praecis den tilstand den kom fra — samme
@@ -184,13 +308,9 @@ def begin_failover_attempt(*, from_run_id: str, decision: dict[str, Any], reason
         now = _now_iso()
         new_id = f"run-{uuid.uuid4().hex[:16]}"
         attempt_no = int(last["attempt_no"]) + 1
-        # Den OBSERVEREDE aarsag, ikke et fast stempel — se `aarsag_klassifikation`.
-        # En annulleret koersel er ikke en modelfejl, og en manglende worktree er en
-        # miljoefejl; begge naaede her som et modelkald der ikke kunne gennemfoeres.
-        fejl_kode, fejl_fase = aarsag_klassifikation(reason)
         conn.execute("UPDATE agent_runs SET status='failed', failure_reason=?, error_phase=?, "
                      "error_code=?, provider_status='failed', finished_at=?, updated_at=? WHERE run_id=?",
-                     (reason[:300], fejl_fase, fejl_kode, now, now, from_run_id))
+                     (str(reason or "")[:300], aarsag.fase, aarsag.kode, now, now, from_run_id))
         conn.execute(
             "INSERT INTO agent_runs (run_id, agent_id, status, execution_mode, provider, model, "
             "input_summary, input_payload_json, started_at, created_at, updated_at, assignment_id, "
@@ -220,7 +340,8 @@ def begin_failover_attempt(*, from_run_id: str, decision: dict[str, Any], reason
         raise
     _write_failed_attempt_artifact(agent_id=old["agent_id"], run_id=from_run_id, assignment_id=aid,
                                    owner=a["owner_user_id"], reason=reason, successor=new_id,
-                                   attempt_no=int(last["attempt_no"]), kode=fejl_kode, fase=fejl_fase)
+                                   attempt_no=int(last["attempt_no"]), kode=aarsag.kode,
+                                   fase=aarsag.fase)
     return {"run_id": new_id, "attempt_no": attempt_no, "failed_run_id": from_run_id,
             "assignment_id": aid, "route_attempt": int(n)}
 

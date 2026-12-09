@@ -413,40 +413,98 @@ def test_retry_success_clears_old_lease_error_in_artifacts_and_outbox(at):
                       (acc['run_id'],)).fetchone()[0] == 'LEASE_EXPIRED'
 
 
-# ── klassifikation: en miljoefejl er ikke en modelfejl ──────────────────────
+# ── klassifikation: fire akser, ikke én etikette ───────────────────────────
 
 
-def test_aarsag_klassifikation_kun_modelfejl_naar_modellen_svigtede():
-    """Maalt i drift 9/12-2026: 5 koersler bar aarsagen «agenten blev annulleret» og 3
-    «circuit breaker er aaben», men ALLE stod som MODEL_FAILOVER/model. Fejlposten
-    paastod at modellen havde svigtet, naar arbejdet var standset af noget andet."""
+def test_ukendt_aarsag_er_unknown_ikke_modelfejl():
+    """Fravaer af evidens er ikke evidens for en modelfejl (GPT 9/12-2026).
+
+    Den gamle klassifikator faldt tilbage paa MODEL_FAILOVER/model for ALT den ikke
+    genkendte. Det goer en ukendt fejl til en paastand om at modellen svigtede — og
+    sender den naeste efterforsker det forkerte sted.
+    """
     import core.runtime.db_agent_attempts as A
 
-    assert A.aarsag_klassifikation(
-        "copilot-premium/m1: kald:CANCELLED: agenten blev annulleret") == ("CANCELLED", "recovery")
-    assert A.aarsag_klassifikation(
-        "freetheai/gpt: kald:circuit breaker er aaben") == ("CIRCUIT_OPEN", "provider")
-    assert A.aarsag_klassifikation(
-        "executor: worktree /tmp/x findes ikke") == ("WORKTREE_UNAVAILABLE", "execution")
-    # Den aegte model-fejl beholder den etiket den skal have.
-    assert A.aarsag_klassifikation(
-        "copilot-premium/claude-sonnet-5: kald:CheapProviderError: The read operation timed out") == (
-        "MODEL_FAILOVER", "model")
+    a = A.klassificer("noget vi slet ikke kan genkende")
+    assert (a.kode, a.fase, a.genstart) == ("UNKNOWN", "unknown", False)
+    assert A.aarsag_klassifikation("noget vi slet ikke kan genkende") == ("UNKNOWN", "unknown")
+
+    # Et BEKRAEFTET modelkald der svigtede beholder sin aerlige etikette — ellers
+    # ville rettelsen goere den hyppigste aegte fejl (provider-timeout) tavs.
+    b = A.klassificer("kald:CheapProviderError: The read operation timed out", modelkald=True)
+    assert (b.kode, b.fase, b.genstart) == ("MODEL_FAILOVER", "model", True)
 
 
-def test_annulleret_failover_baerer_annulleringen_i_fejlposten(at):
-    """DB-fejlposten og artefakten skal sige det SAMME — og det skal vaere sandheden."""
-    from pathlib import Path
+def test_struktureret_kode_gaar_forud_for_fritekst():
+    """En beskrivelse kan naevne «cancelled» i en bisætning uden at kaldet blev annulleret."""
+    import core.runtime.db_agent_attempts as A
+
+    a = A.klassificer("worktree mangler, forsoegte ikke cancelled-model", kode="TIMEOUT")
+    assert (a.kode, a.fase, a.genstart) == ("WORKER_TIMEOUT", "execution", True)
+    # WorkerError.CANCELLED er struktureret — den behoever ingen fritekst-soegning.
+    b = A.klassificer("", kode="CANCELLED")
+    assert (b.kode, b.fase, b.genstart) == ("CANCELLED", "cancelled", False)
+
+
+def test_eksplicit_annullering_genstarter_ikke_arbejdet(at):
+    """En annullering er et tilsigtet stop — failover maa ikke genoplive det.
+
+    Foer 9/12-2026 aabnede ``begin_failover_attempt`` et successor-run uanset aarsagen,
+    saa en annulleret koersel fortsatte paa en anden model. Det er ikke en
+    klassifikationsfejl: det er en adfaerdsfejl.
+    """
+    from core.runtime.db_agent_contract import ContractError
 
     ag, acc = at.agent()
-    at.A_.begin_failover_attempt(
+    with pytest.raises(ContractError) as f:
+        at.A_.begin_failover_attempt(
+            from_run_id=acc['run_id'], decision=CHAIN[1],
+            reason="copilot-premium/m1: kald:CANCELLED: agenten blev annulleret")
+    assert f.value.code == "CANCELLED"
+
+    cn = at.c_._conn()
+    row = cn.execute("SELECT status, error_code, error_phase, provider_status FROM agent_runs "
+                     "WHERE run_id=?", (acc['run_id'],)).fetchone()
+    assert tuple(row) == ("cancelled", "CANCELLED", "cancelled", "cancelled")
+    # INTET successor-run: arbejdet er ikke genoplivet.
+    assert cn.execute("SELECT COUNT(*) FROM agent_runs WHERE assignment_id=?",
+                      (acc['assignment_id'],)).fetchone()[0] == 1
+    # Ingen artefakt: et forsoeg der ikke svigtede paa modellen skal ikke paastaa det.
+    assert cn.execute("SELECT COUNT(*) FROM agent_artifacts WHERE run_id=?",
+                      (acc['run_id'],)).fetchone()[0] == 0
+
+
+def test_manglende_worktree_genstarter_ikke(at):
+    """En miljoefejl loeses ikke af en anden model — og skal ikke skjules bag et modelskift."""
+    from core.runtime.db_agent_contract import ContractError
+
+    ag, acc = at.agent()
+    with pytest.raises(ContractError) as f:
+        at.A_.begin_failover_attempt(
+            from_run_id=acc['run_id'], decision=CHAIN[1],
+            reason="executor: worktree /tmp/mneiu-merge2 findes ikke")
+    assert f.value.code == "WORKTREE_UNAVAILABLE"
+
+    cn = at.c_._conn()
+    row = cn.execute("SELECT status, error_code, error_phase, provider_status FROM agent_runs "
+                     "WHERE run_id=?", (acc['run_id'],)).fetchone()
+    assert tuple(row) == ("failed", "WORKTREE_UNAVAILABLE", "execution", "not_called")
+    assert cn.execute("SELECT COUNT(*) FROM agent_runs WHERE assignment_id=?",
+                      (acc['assignment_id'],)).fetchone()[0] == 1
+
+
+def test_aaben_circuit_breaker_failover_til_naeste_kandidat(at):
+    """En aaben breaker ER en provider-fejl: den naeste kandidat skal proeves."""
+    ag, acc = at.agent()
+    started = at.A_.begin_failover_attempt(
         from_run_id=acc['run_id'], decision=CHAIN[1],
-        reason="copilot-premium/m1: kald:CANCELLED: agenten blev annulleret")
+        reason="freetheai/gpt: kald:circuit breaker er aaben")
+
     cn = at.c_._conn()
     row = cn.execute("SELECT error_code, error_phase FROM agent_runs WHERE run_id=?",
                      (acc['run_id'],)).fetchone()
-    assert tuple(row) == ("CANCELLED", "recovery")
-    files = {r['name']: Path(r['path']) for r in cn.execute(
-        'SELECT name,path FROM agent_artifacts WHERE run_id=?', (acc['run_id'],))}
-    result = json.loads(files['result.json'].read_text())
-    assert (result['error_code'], result['error_phase']) == ("CANCELLED", "recovery")
+    assert tuple(row) == ("CIRCUIT_OPEN", "provider")
+    assert started["attempt_no"] == 2
+    nxt = cn.execute("SELECT status, provider, model FROM agent_runs WHERE run_id=?",
+                     (started["run_id"],)).fetchone()
+    assert tuple(nxt) == ("running", CHAIN[1]["provider"], CHAIN[1]["model"])

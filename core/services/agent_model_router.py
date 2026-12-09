@@ -89,7 +89,11 @@ def _switch(agent_id: str, latest: dict[str, Any], cand: dict[str, str], why: st
         # parentens effort arves kun ved samme rute: et failover til en anden model nulstiller den
         from core.services.agent_fork_policy import effort_after_failover
         decision.update(effort_after_failover(decision, cand["provider"], cand["model"]))
-    started = begin_failover_attempt(from_run_id=_current_run(latest, run_id), decision=decision, reason=why)
+    # ``modelkald=True``: vi kom her fra ``ModelCallFailed``, saa det ER et modelkald der
+    # svigtede. Uden flaget ville en ukendt aarsag blive ``UNKNOWN`` — og en aarsag vi ikke
+    # kan genkende skal ikke genstarte arbejdet (se ``db_agent_attempts._GENSTART_IKKE``).
+    started = begin_failover_attempt(from_run_id=_current_run(latest, run_id), decision=decision,
+                                     reason=why, modelkald=True)
     try:
         from core.eventbus.bus import event_bus
         event_bus.publish("agent.route_failover", {

@@ -1444,7 +1444,10 @@ async def run_tool_batch(
                 # så ledger-rækker ikke efterlades permanent uafgjorte.
                 if _budget_aabent and _round_plan.er_dispatchet(_cid_s):
                     try:
-                        _eb.afregn(run.run_id, _rk, call_id=_cid_s, udfald=_st_s)
+                        _eb.afregn(
+                            run.run_id, _rk, call_id=_cid_s,
+                            udfald=_eb.afregnings_udfald_for_status(_st_s),
+                        )
                         _round_plan.fremryk(_cid_s, "afregnet")
                     except Exception:
                         logger.warning("afregning af %s fejlede", _cid_s, exc_info=True)

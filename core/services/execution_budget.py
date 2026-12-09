@@ -1070,6 +1070,43 @@ _GYLDIGE_AFREGNINGS_UDFALD = frozenset({
 })
 
 
+#: Værktøjernes egne statusord -> afregningsudfald. `afregn` kender kun de
+#: dokumenterede udfald; en rå status udenfor sættet rejste ValueError og
+#: efterlod rækken `settled=0` uden disposition.
+#:
+#: Succes mappes til ``ok``, IKKE ``succeeded``: ``succeeded`` står i
+#: ``_REPLAY_BLOKERET`` og ville afvise næste identiske kald i samme run —
+#: også en ren læsning.
+VAERKTOEJSSTATUS_TIL_UDFALD: dict[str, str] = {
+    # Kaldet kørte. `nochange` = intet at gøre, ikke en fejl.
+    **dict.fromkeys(("executed", "nochange", "filed", "created"), "ok"),
+    # Intet blev udført.
+    **dict.fromkeys((
+        "rejected", "guard_blocked", "gate_blocked", "gated", "disabled",
+        "skipped", "no_repo", "mangler_input", "no_key",
+    ), "rejected_before_execution"),
+    "failed": "error",
+    # Sideeffekt mulig: må ikke se afregnet ud.
+    **dict.fromkeys((
+        "timeout", "unconfirmed", "pending", "queued", "runnable",
+        "unavailable", "empty",
+    ), "unknown_outcome"),
+}
+
+
+def afregnings_udfald_for_status(status: str) -> str:
+    """Oversæt en værktøjsstatus til et udfald `afregn` accepterer.
+
+    Allerede gyldige udfald (og ``partial``/``unknown_outcome``) passerer
+    uændret. Alt ukendt, også tom status, bliver ``unknown_outcome`` —
+    aldrig en ValueError og aldrig en stiltiende succes.
+    """
+    st_val = str(status or "").strip()
+    if st_val in _GYLDIGE_AFREGNINGS_UDFALD or st_val == "partial":
+        return st_val
+    return VAERKTOEJSSTATUS_TIL_UDFALD.get(st_val, "unknown_outcome")
+
+
 def _opdater_settled_taellere(
     conn: sqlite3.Connection, run_id: str, round_key: str, forbrugt_ms: float = 0.0,
 ) -> None:

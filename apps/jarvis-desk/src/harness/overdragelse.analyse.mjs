@@ -46,54 +46,71 @@ for (const fil of process.argv.slice(2)) {
     }
   }
 
-  // Syntese-noder: knyt til runde via tid. For hver syntese S{i} finder vi dens
-  // paced/synligt tidspunkter; runden er R{i} (samme indeks).
-  const synTider = new Map()
-  for (let i = 0; i < syn.length; i++) {
-    const s = syn[i]
-    const modtaget = T(s + ':foerste-delta')
-    let paced = null, synlig = null
-    for (const f of d.frames) {
-      const ft = f.t - t0
-      for (const it of f.items) {
-        if (it.k !== 'syntese' && it.k !== 'svar') continue
-        if (it.len > 0 && paced == null) paced = ft
-        if (it.foersteOrdO != null && it.foersteOrdO > 0.05 && synlig == null) synlig = ft
+  // ── Syntese-noder: PER DOM-NODE, ikke per frame ──────────────────────
+  //
+  // Første udgave tog «første frame hvor EN syntese-node har len>0». Det gav
+  // S0's tal for alle runder, fordi S0's node stadig stod i DOM'en. Hver node
+  // holdes derfor for sig, nøglet på dens DOM-id (WeakMap → nyt id ved
+  // remount), og knyttes til sin S{i} ved at matche fødslen til nærmeste
+  // `foerste-delta`.
+  const noder = new Map()
+  for (const f of d.frames) {
+    const ft = f.t - t0
+    for (const it of f.items) {
+      if (it.k !== 'syntese' && it.k !== 'svar') continue
+      if (it.id == null) continue
+      let n = noder.get(it.id)
+      if (!n) {
+        n = { id: it.id, k: it.k, foerst: ft, foersteLen: null, foersteSynligt: null,
+              maksLen: 0, maksSynligt: 0, fuldt: null, kollaps: null }
+        noder.set(it.id, n)
       }
-      if (synlig != null) break
+      const vis = it.synligt ?? 0
+      if (it.len > 0 && n.foersteLen == null) n.foersteLen = ft
+      if (vis > 0 && n.foersteSynligt == null) n.foersteSynligt = ft
+      if (vis > 0 && (it.vh ?? 0) <= 1 && n.kollaps == null) n.kollaps = ft
+      if (it.len > n.maksLen) n.maksLen = it.len
+      if (vis > n.maksSynligt) n.maksSynligt = vis
+      if (it.len > 0 && vis >= it.len && n.fuldt == null) n.fuldt = ft
     }
-    synTider.set(s, { modtaget, paced, synlig })
   }
+  const nodeListe = [...noder.values()].sort((a, b) => a.foerst - b.foerst)
+
+  // Hvor mange DISTINKTE syntese-noder sås i alt? Et remount giver et nyt
+  // DOM-id for samme logiske node, altså flere id'er end der er synteser.
+  console.log(`\nDOM-IDENTITET: ${nodeListe.length} distinkte syntese-noder set, ${syn.length} synteser i turen`)
+  console.log(`  ${nodeListe.length === syn.length ? 'OK — ingen remount' : 'AFVIGELSE — ' + (nodeListe.length - syn.length) + ' ekstra node-id(er), altså remount'}`)
 
   for (let i = 0; i < runder.length; i++) {
     const r = runder[i]
     const s = syn[i]
     if (!s) continue
-    const st = synTider.get(s)
-    // find rundenoden for denne runde: i rk-mode er rid `<run>:round:<i>`
-    // Fallback: tag runde-node hvis foerst ligger mellem R{i}'s start og næste rundes start.
+    const st = nodeListe[i] ?? { foersteLen: null, foersteSynligt: null, fuldt: null, kollaps: null, maksLen: 0, maksSynligt: 0 }
     const rStart = T(r + ':tool-start')
     const rNext = i + 1 < runder.length ? T(runder[i + 1] + ':tool-start') : Infinity
     let node = null
-    for (const [rid, n] of rundeNodes) {
-      if (rid && String(rid).includes(`:round:${i}`)) { node = n; break }
+    for (const [, n] of rundeNodes) {
+      if (String(n.rid ?? '').includes(`:round:${i}`)) { node = n; break }
     }
     if (!node) {
-      // fallback: node født i vindue [rStart, rNext)
-      let best = null
-      for (const [, n] of rundeNodes) {
-        if (n.foerst >= rStart && n.foerst < rNext) { best = n; break }
-      }
-      node = best
+      for (const [, n] of rundeNodes) if (n.foerst >= rStart && n.foerst < rNext) { node = n; break }
     }
-    if (!node) { console.log(`\n  ${r} → ${s}: INGEN runde-node fundet`); continue }
     const fmt = (v) => (v == null ? '—' : r0(v))
-    const dMod = (v) => (v != null && st.modtaget != null ? r0(v - st.modtaget) : '—')
+    const dMod = (v) => (v != null && T(s + ':foerste-delta') != null ? r0(v - T(s + ':foerste-delta')) : '—')
+    const modtaget = T(s + ':foerste-delta')
     console.log(`\n  ${r} → ${s}:`)
-    console.log(`    modtaget tegn      : ${fmt(st.modtaget)}`)
-    console.log(`    pacede tegn (len>0): ${fmt(st.paced)}   (Δ ${dMod(st.paced)} ms)`)
-    console.log(`    SYNLIGT tegn (ord) : ${fmt(st.synlig)}   (Δ ${dMod(st.synlig)} ms)`)
-    console.log(`    afvikling START    : ${fmt(node.afvikStart)}   (Δ modtaget ${dMod(node.afvikStart)} ms · Δ synligt ${node.afvikStart != null && st.synlig != null ? r0(node.afvikStart - st.synlig) : '—'} ms)`)
-    console.log(`    afvikling SLUT     : ${fmt(node.afvikSlut)}   (varighed ${node.afvikStart != null && node.afvikSlut != null ? r0(node.afvikSlut - node.afvikStart) : '—'} ms)`)
+    console.log(`    ── DE OTte BEGIVENHEDER, HVER FOR SIG ──`)
+    console.log(`    1 syntesetekst ankommer i kilden : ${fmt(modtaget)}`)
+    console.log(`    2 FOERSTE SYNLIGE TEGN (malet)   : ${fmt(st.foersteSynligt)}   (Δ fra kilden ${dMod(st.foersteSynligt)} ms)`)
+    console.log(`    3 aktiv rundelinje afleveret     : ${fmt(node?.afvikStart)}   (Δ fra synligt tegn ${node?.afvikStart != null && st.foersteSynligt != null ? r0(node.afvikStart - st.foersteSynligt) : '—'} ms)`)
+    console.log(`    4 syntese faerdigpraesenteret    : ${fmt(st.fuldt)}   (Δ fra synligt tegn ${st.fuldt != null && st.foersteSynligt != null ? r0(st.fuldt - st.foersteSynligt) : '—'} ms)`)
+    const næste = i + 1 < runder.length ? T(runder[i + 1] + ':tool-start') : null
+    console.log(`    5 naeste arbejdsrunde overtager  : ${næste == null ? '—' : r0(næste)}`)
+    console.log(`    6 runtime afslutter turen        : ${T('message_stop') == null ? '—' : r0(T('message_stop'))}`)
+    console.log(`    7 paceren afslutter hele turen   : ${T('onAnswerPaced') == null ? '—' : r0(T('onAnswerPaced'))}`)
+    console.log(`    8 live-besked overdrages         : ${T('onAnswerPaced') == null ? '—' : r0(T('onAnswerPaced'))}`)
+    console.log(`    ── GEOMETRI ──`)
+    console.log(`    tegn i kilden / synligt maks     : ${st.maksLen} / ${st.maksSynligt}  ${st.maksLen > 0 ? '(' + Math.round(100 * st.maksSynligt / st.maksLen) + '% af teksten blev synlig)' : ''}`)
+    console.log(`    container kollapset til 0 px     : ${st.kollaps == null ? 'nej' : 'JA @ ' + r0(st.kollaps) + ' ms'}`)
   }
 }

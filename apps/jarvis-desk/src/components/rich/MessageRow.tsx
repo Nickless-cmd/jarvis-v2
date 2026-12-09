@@ -26,7 +26,7 @@ import { ChatFlowPresentation } from './ChatFlowPresentation'
 import type { StreamStatus } from '../../lib/streamReducer'
 import type { ActiveChatFlowMode } from '../../lib/chatFlowApi'
 import { usePacingWorkLine } from '../../lib/usePacingWorkLine'
-import { CODE_FOLD_MS, codeVisibleBlocks, codeAnswerStarted, codeHasLateWork } from '../../lib/codeTurnPresentation'
+import { codeVisibleBlocks, codeAnswerStarted } from '../../lib/codeTurnPresentation'
 import { fadeMsForRate, delayMsForFade } from '../../lib/paceFade'
 import type { MessageVote } from '../../lib/feedbackApi'
 
@@ -162,22 +162,33 @@ function CodeAssistantTranscript({ blocks, density, streaming, status, finalAnsw
   //     for lang tid inden syntesen starter»). Den er fjernet: en runde der
   //     er mekanisk færdig men endnu ikke har faaet sin syntese, holder sin
   //     aktive linje indtil syntesens første indhold ankommer.
-  const sidsteBlok = blocks[blocks.length - 1]
+  // Læst fra den VISTE liste, ikke kilden (Bjørn 9/12-2026). `visible` er
+  // pacerens cursor projiceret gennem `codeVisibleBlocks` — det der faktisk
+  // står på skærmen. Læste vi `blocks`, var gaten sand i samme frame som
+  // serveren leverede syntesen, længe før det første tegn var malet, og den
+  // aktive rundelinje forlod runden for tidligt.
+  const sidsteBlok = visible[visible.length - 1]
   const sidsteErTekst = sidsteBlok?.type === 'text' && sidsteBlok.text.trim().length > 0
   const synteseSkrives = presentationStreaming && sidsteErTekst
   const skjulAktivRunde = usePacingWorkLine(synteseSkrives)
-  const hasLateWork = raekker && codeHasLateWork(blocks)
   const onPacedRef = useRef(onPaced)
   onPacedRef.current = onPaced
+  // ── Overdragelsen afhænger af PACEN, ikke af foldens varighed ──────────
+  //
+  // Her stod `hasLateWork ? CODE_FOLD_MS + 50 : 0`: når der var arbejde efter
+  // slutsvaret, ventede overdragelsen på at fold-animationen var færdig. Det
+  // er to ure for to forskellige begivenheder, og animationens ur må ikke
+  // styre overdragelsens (Bjørn 9/12-2026).
+  //
+  // Signalet er `pacingFaerdig` — pacerens cursor har indhentet kilden. Det er
+  // et semantisk faktum: der er ikke mere tekst at rulle ud. Overdragelsen
+  // ligger stadig EFTER strømmen og EFTER pacen; den er ikke fremrykket.
   useEffect(() => {
     // Kun EFTER strømmen er slut: undervejs indhenter paceren kilden hele
     // tiden, og et signal dér ville melde «færdig» midt i turen.
     if (presentationStreaming || !pacingFaerdig) return
-    // Keep the live row through the late rounds' exit, then hand over.
-    const timer = window.setTimeout(() => onPacedRef.current?.(),
-      hasLateWork ? CODE_FOLD_MS + 50 : 0)
-    return () => window.clearTimeout(timer)
-  }, [presentationStreaming, streaming, pacingFaerdig, hasLateWork])
+    onPacedRef.current?.()
+  }, [presentationStreaming, streaming, pacingFaerdig])
   return raekker
     ? <RaekkeTranskript blocks={visible} runtimeBlokke={blocks} streaming={presentationStreaming} finalAnswerStarted={shownAnswerStarted}
         svarRuller={svarRuller}

@@ -506,13 +506,20 @@ export function ChatFlowPresentation({
   // `usePacingWorkLine`, så den arver den nye kontrakt: linjen viger mens en
   // syntese skrives, og vender tilbage når den er færdigpræsenteret.
   //
-  // Signalet er strukturelt, ikke et ur: paceren mangler at indhente kilden,
-  // ELLER den sidste blok er stadig tekst mens turen kører (der kan komme
-  // flere deltas til netop den blok).
-  const sidsteBlokChat = blocks[blocks.length - 1]
-  const sidsteErTekstChat = sidsteBlokChat?.type === 'text'
+  // Signalet er den VISTE tekst, ikke kilden (Bjørn 9/12-2026).
+  //
+  // Her læste gaten `blocks` — de rå blokke. Den var derfor sand i samme frame
+  // som serveren leverede syntesen, længe før et eneste tegn var malet.
+  // Bjørns kontrakt er den modsatte: «den aktive rundelinje afleveres ved
+  // første faktisk synlige syntesetegn — ikke ved modtagelse af svaret».
+  //
+  // `vistSvar` er pacerens cursor projiceret gennem `codeVisibleBlocks`, altså
+  // det der faktisk står på skærmen. Er den tom, er der intet synligt tegn, og
+  // linjen bliver stående uanset hvor meget kilden er foran.
+  const sidsteBlokChat = pacedBlocks[pacedBlocks.length - 1]
+  const sidsteErTekstChat = sidsteBlokChat?.type === 'text' && sidsteBlokChat.text.trim().length > 0
   const pacingManglerChat = targetSvar.length > 0 && targetSvar !== vistSvar
-  const synteseSkrivesChat = targetSvar.length > 0
+  const synteseSkrivesChat = vistSvar.trim().length > 0
     && (pacingManglerChat || (aktiv && sidsteErTekstChat))
   const skjulAktivRunde = usePacingWorkLine(synteseSkrivesChat)
   const activeLine = mode === 'calm'
@@ -1142,13 +1149,13 @@ export function ChatFlowPresentation({
         <div className="chat-flow-answer chat-flow-answer--ordered">
           {model.segmenter.filter((segment) => segment.slags === 'besvarelse' || segment.plassering === 'efter')
             .map((segment) => segment.slags === 'besvarelse' ? (
-              <div key={segment.id} className="chat-flow-answer-text" data-segment="besvarelse">
+              <div key={segment.nøgle} className="chat-flow-answer-text" data-segment="besvarelse" data-gruppe={segment.gruppeId}>
                 {tegnBlokke(segment.blokke, turenKoerer)}
               </div>
             ) : efterSegmenter.includes(segment) ? (
               // `live` mens turen kører, `aaben`/`kollapset` bagefter — foldetilstanden
               // styrer KUN synlighed og animation af den plads runden allerede har.
-              <div key={segment.id} className="chat-flow-runde" data-segment="runde" data-plassering="efter"
+              <div key={segment.nøgle} className="chat-flow-runde" data-segment="runde" data-plassering="efter" data-gruppe={segment.gruppeId}
                 data-levetid={turenKoerer ? 'live' : aaben ? 'aaben' : 'kollapset'}
                 aria-hidden={!turenKoerer && !aaben}
                 {...(turenKoerer || aaben ? {} : { inert: true })}>
@@ -1212,7 +1219,7 @@ export function ChatFlowPresentation({
             if (levetid === 'unmount') return null
             return (
               <div
-                key={segment.id}
+                key={segment.nøgle}
                 ref={(node) => {
                   // Callback-ref PER segment: den registrerer sig selv i
                   // kortet, så effekten ovenfor kan lytte på netop denne
@@ -1225,6 +1232,7 @@ export function ChatFlowPresentation({
                 data-plassering="efter"
                 data-levetid={levetid}
                 data-segment-id={segment.id}
+                data-gruppe={segment.gruppeId}
               >
                 {/* ÉN RÆKKE, IKKE SEKS (målt 27/11-2026 i Chromium).
                     `grid-template-rows: 1fr` gælder kun den FØRSTE række.

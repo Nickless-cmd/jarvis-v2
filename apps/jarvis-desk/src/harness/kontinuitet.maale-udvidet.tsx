@@ -88,6 +88,37 @@ function synligRect(el: Element): { top: number; bottom: number } {
   }
   return { top, bottom: Math.max(top, bottom) }
 }
+/** TEGN DER FAKTISK KAN SES (Bjørn 9/12-2026).
+ *
+ * «En pacer, der producerer 142–151 tegn/s, beviser ikke alene, at brugeren
+ * ser tegnene, hvis deres container samtidig kollapser til 0 px.»
+ *
+ * Derfor tælles ikke `textContent.length` men de ORD-elementer hvis egen
+ * geometri ligger inde i den klippede synlige region, og hvis opacity-kæde
+ * gennem alle forfædre er over tærsklen. Et ord inde i en fold med
+ * `grid-template-rows: 0fr` har stadig o=1 og h>0 — det er FORFADEREN der
+ * klipper det væk, og `synligRect` regner netop det ud.
+ */
+function synligeTegn(el: Element): number {
+  const ord = Array.from(el.querySelectorAll('jarvis-stream-word, .streaming-word-tail'))
+  if (ord.length === 0) {
+    if (opac(el) <= 0.05) return 0
+    const r = el.getBoundingClientRect()
+    const v = synligRect(el)
+    return r.height > 0 && v.bottom - v.top > 0.5 ? (el.textContent ?? '').trim().length : 0
+  }
+  let n = 0
+  for (const o of ord) {
+    const t = (o.textContent ?? '').trim()
+    if (!t) continue
+    if (opac(o) <= 0.05) continue
+    const v = synligRect(o)
+    if (v.bottom - v.top <= 0.5) continue
+    n += t.length
+  }
+  return n
+}
+
 function snap() {
   const scroll = document.getElementById('scroll')!
   const sr = scroll.getBoundingClientRect()
@@ -101,6 +132,7 @@ function snap() {
     const lab = (el.querySelector('.rv-arbejdsindhold')?.textContent ?? '').replace(/\s+/g, ' ').trim()
     items.push({
       k: 'runde', id: idOf(el), wid: idOf(wrap), rid: el.getAttribute('data-round-id'), key: (wrap as HTMLElement).dataset?.noegle ?? null,
+      gruppe: (el.closest('[data-gruppe]') as HTMLElement | null)?.dataset.gruppe ?? null,
       lab: lab.slice(0, 40), aktiv: el.hasAttribute('data-aktiv-runde'), state: el.getAttribute('data-round-state'), mekFaerdig: el.hasAttribute('data-mechanical-complete'), skjult: el.hasAttribute('data-pacing-skjult'),
       koerer: !!el.querySelector('[data-koerer]'), shimmer: !!el.querySelector('.shimmer'),
       trin: el.querySelectorAll('.rv-trinRaekke').length, iFold: !!el.closest('.rv-gruppe-ydre'),
@@ -111,6 +143,8 @@ function snap() {
     const t = (el.textContent ?? '').replace(/\s+/g, ' ').trim()
     items.push({
       k: el.matches('.rv-mellem') ? 'syntese' : 'svar', id: idOf(el), lab: t.slice(0, 14), len: t.length,
+      synligt: synligeTegn(el),
+      gruppe: (el.closest('[data-gruppe]') as HTMLElement | null)?.dataset.gruppe ?? null,
       iFold: !!el.closest('.rv-gruppe-ydre'), o: opac(el), tail: el.querySelectorAll('.streaming-word-tail').length, ord: el.querySelectorAll('jarvis-stream-word').length, foersteOrdO: egenOpac(el.querySelector('.streaming-word-tail') ?? el.querySelector('jarvis-stream-word')), ...rel(el.getBoundingClientRect(), el),
     })
   })

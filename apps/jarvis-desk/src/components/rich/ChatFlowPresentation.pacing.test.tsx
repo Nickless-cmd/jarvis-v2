@@ -186,10 +186,14 @@ describe('ChatFlowPresentation — aktiv rundelinje under pacing', () => {
     frame()
     const linje = view.container.querySelector('[data-testid="chat-flow-round"]') as HTMLElement
     expect(linje).toBeInTheDocument()
-    // INGEN TÆRSKEL (målt 28/11-2026). Linjen viger i samme frame som syntesen
-    // begynder at skrive: synligheden er livscyklussen, ikke et ur. En pause
-    // mellem to deltas er ikke en afsluttet syntese, uanset om den varer 50
-    // eller 1.500 ms — en 420 ms-tærskel kunne ikke skelne dem.
+    // LINJEN VIGER VED DET FØRSTE FAKTISK SYNLIGE TEGN (Bjørn 9/12-2026).
+    //
+    // Her stod «i samme frame som pacen begynder» — men den gate læste KILDEN,
+    // så linjen forlod runden i samme frame som serveren leverede syntesen,
+    // længe før et tegn var malet. Nu er signalet den VISTE tekst: er den tom,
+    // er der intet at vige for, og linjen bliver stående.
+    expect(linje).not.toHaveAttribute('data-pacing-skjult')
+    for (let i = 0; i < 40 && !linje.hasAttribute('data-pacing-skjult'); i += 1) frame()
     expect(linje).toHaveAttribute('data-pacing-skjult')
     // Synteselinjen maa IKKE fade med: da begge fadede samtidig blev skaermen
     // tom (Bjørn 22/10-2026).
@@ -242,7 +246,8 @@ describe('ChatFlowPresentation — aktiv rundelinje under pacing', () => {
     )
     frame()
     const linje = view.container.querySelector('[data-testid="chat-flow-round"]') as HTMLElement
-    // Kort syntese: linjen viger straks — der er ingen tærskel at vente på.
+    // Kort syntese: linjen viger ved første synlige tegn — ingen tærskel.
+    for (let i = 0; i < 40 && !linje.hasAttribute('data-pacing-skjult'); i += 1) frame()
     expect(linje).toHaveAttribute('data-pacing-skjult')
     // Pacen indhenter 'Kort.' — men syntesen er stadig den SIDSTE blok og kan
     // modtage flere deltas. En midlertidigt indhentet buffer er ikke en
@@ -265,6 +270,10 @@ describe('ChatFlowPresentation — aktiv rundelinje under pacing', () => {
           streaming status="working" finalAnswerStarted={false} runId="run-ur" />,
       )
       frame()
+      const linjeFoer = view.container.querySelector('[data-testid="chat-flow-round"]') as HTMLElement
+      // Kør frames indtil paceren har malet det første tegn — det er først dér
+      // linjen må vige (Bjørn 9/12-2026).
+      for (let i = 0; i < 30 && !linjeFoer.hasAttribute('data-pacing-skjult'); i += 1) frame()
       const markoerFoer = view.container.querySelector(
         '[data-testid="chat-flow-round"] .jarvis-ring',
       ) as HTMLElement

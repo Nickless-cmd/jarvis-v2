@@ -3897,3 +3897,8 @@ missing-data states and version-bound review metadata. No decision mutation,
 permission grant, HTML rendering or host artifact path display. 23 focused
 view/navigation/access/account tests and TypeScript pass. See Nexus client
 docs for remaining event/admin/native acceptance.
+
+
+### 2026-12-09 — Host boot guard installation ownership
+
+Document non-truncating precreation of the bs-owned0600 append log before installing the existing timer. Systemd opens StandardOutput before User=bs takes effect; prior runtime ownership repair is preserved. No host configuration or scheduler changed. See docs/analysis/2026-12-09-host-boot-classification-install.md.

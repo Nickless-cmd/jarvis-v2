@@ -75,9 +75,27 @@ def main(argv: list[str] | None = None) -> int:
     from core.runtime import db_core
 
     db_core.DB_PATH = db_path
-    from core.runtime.db_schema import init_db
+    # Same import the app itself uses (``apps/api/jarvis_api/app.py``):
+    # ``core.runtime.db`` pulls ``db_users`` in the right order. Importing
+    # ``db_schema`` directly raised a circular import inside
+    # ``db_users._ensure_users_table`` and the launcher died before binding a
+    # port — the probe then talked to whatever else answered there.
+    from core.runtime.db import init_db
 
     init_db()
+
+    # Fail closed on a port someone else already owns: a probe must never
+    # measure a foreign process that happens to answer on the same port.
+    import socket
+
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as port_probe:
+        try:
+            port_probe.bind((args.host, args.port))
+        except OSError as exc:
+            raise SystemExit(
+                f"isolated API: {args.host}:{args.port} is already in use ({exc}); "
+                "pick a free port with --port"
+            ) from exc
 
     print(f"isolated API: db={db_path} port={args.port}", file=sys.stderr, flush=True)
 

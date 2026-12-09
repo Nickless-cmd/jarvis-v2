@@ -3874,3 +3874,8 @@ credential path must never be filled from a source whose type was not checked.
 **Two tools, exactly.** The tunnel exposes `sandbox_get_nonce` and
 `sandbox_append_note` — measured through the same stdio transport the tunnel
 uses. No production MCP, no Centralen, no memory, no runtime, no shell.
+
+
+### 2026-12-09 — Chat prompt production evidence
+
+Exact persisted manifests cover all 11 before / 5 after human Chat runs: median assembled chars 120617 → 116658, curated index 6272 → 4386, self-signals406 →59. Read-only, no inference or workspace edits; observational differences are not causal savings. QUICK_FACTS projection and ambiguously labelled producers remain open. See docs/analysis/2026-12-08-chat-slim-acceptance.md.

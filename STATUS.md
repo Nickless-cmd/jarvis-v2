@@ -1804,3 +1804,8 @@ namespace. `CREDENTIALS_DIRECTORY` is unset for the child, but that is not an
 OS boundary — a real one needs a separate unit and a socket. Production MCP is
 not reachable from this unit; `--mcp.command` starts the sandbox and nothing
 else.
+
+
+### 2026-12-09 — Chat prompt production evidence
+
+Exact persisted manifests cover all 11 before / 5 after human Chat runs: median assembled chars 120617 → 116658, curated index 6272 → 4386, self-signals406 →59. Read-only, no inference or workspace edits; observational differences are not causal savings. QUICK_FACTS projection and ambiguously labelled producers remain open. See docs/analysis/2026-12-08-chat-slim-acceptance.md.

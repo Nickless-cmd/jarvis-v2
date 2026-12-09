@@ -1,6 +1,6 @@
 # Chat slim: matched construction and behavior baseline
 
-Status: partial acceptance; production behavior effect remains unmeasured.
+Status: partial acceptance; production construction and behavior measured observationally, causal effect unproven.
 Kind: evidence for side-4c82ed83a4.
 Exclusions: no changes to Code/heartbeat/agent prompts, no live model probes,
 no removal of facts or memory, no claimed production savings from fixtures.
@@ -74,3 +74,44 @@ Prompt-round rows exist for 6/11 before and 4/5 after; missing records are unkno
 Evidence: `2026-12-08-chat-behavior-followup.json`, including per-run counts, cutoff and capture time. No inference calls were made.
 
 Read-only QUICK_FACTS recheck: 17,197 stripped characters, 144 lines; redacted source SHA-256 `45bf64ffe3c8cfc6b6d302da91e625ec33f238035344f3e2b695bfff585910c3`. The cache-evidence archive reference exists in QUICK_FACTS and its matching heading text exists in MEMORY. Measured-date lines still carry useful operational facts. This does not justify deleting those lines; no workspace bytes changed. A complete reviewed Chat-only QUICK_FACTS projection and actual per-block production prompt comparison remain open.
+
+
+## Exact production manifest comparison (9 December)
+
+All 16 runs in the existing human Chat cohort have a persisted prompt manifest.
+The read-only query joins **exact run_id** and verifies session identity: 11 before,
+5 after the same 8 December 19:01:48 UTC deployment cutoff. Each run contributes
+its last persisted assembly once. Journal prewarming and duplicate builds are
+excluded; this is not a timestamp-proximity attribution. No prompt builder or
+model was invoked, and no section text was exported.
+
+| Recorded metric, median | Before (11) | After (5) |
+| --- | ---: | ---: |
+| Full assembled prompt characters | 120,617 | 116,658 |
+| Section count | 67 | 62 |
+| QUICK_FACTS | 17,274 | 17,274 |
+| Curated memory index | 6,272 | 4,386 |
+| Self-signals | 406 | 59 |
+| Chronicle label | 900 | 0 |
+| Agent Smith label | 155 | 0 |
+| Room entities label | 0 | 0 |
+
+Room entities occur in 5/11 before manifests and 0/5 after; the median alone
+hides that difference. Zero means no matching recorded label, not evidence
+that its producer ran successfully. Content-derived labels can move with
+wrappers, so senses, meta-learning and central hypotheses are not assigned
+isolated savings from this export. The full ordered section counts are retained
+with hashed labels to avoid publishing private content from first lines.
+
+The full-prompt median difference is -3,959 characters (-3.28%). This is an
+observed cohort difference, not a causal saving: the tasks, sessions and runtime
+state differ. Block medians need not sum to the total median. Section characters
+come from secret-redacted storage; the full assembly count is recorded before
+redaction and includes separators. Neither number is a provider token count or
+invoice saving. The previous answer-length and round-count comparison remains
+valid with its stated limits.
+
+Evidence: `2026-12-09-chat-production-blocks.json`; reproducible aggregation in
+`2026-12-09-measure-chat-manifests.py`. The production per-block measurement gap
+is now narrowed to producers without unambiguous labels. The reviewed QUICK_FACTS
+projection is still outstanding; no facts or workspace bytes were removed.

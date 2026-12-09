@@ -454,6 +454,28 @@ _Fastlaast bro-dispatch til EN bestemt klient (agent-contract-v1 E, spec 8)._
 | function | `dispatch_pinned` | `(*, user_id, client_id, tool, args, timeout_s, extra=…, allow_cross_process=…)` | Send ``tool`` til netop ``client_id``. Aldrig failover til en anden klient. Rejser ikke. | [src](../../../core/services/agent_bridge_dispatch.py#L55) |
 | function | `_forward` | `(*, user_id, client_id, tool, args, timeout_s, extra)` | Til den proces presence siger holder KLIENTEN. Ingen presence -> klienten er ikke forbundet. | [src](../../../core/services/agent_bridge_dispatch.py#L97) |
 
+## `core/services/agent_budget.py`
+_Authoritative token budgets for delegated agents._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| class | `BudgetState` | `` | The authority state of a parent token pool. | [src](../../../core/services/agent_budget.py#L21) |
+| class | `BudgetSnapshot` | `` | Measured budget components; ``None`` means unknown/not finite, never zero. | [src](../../../core/services/agent_budget.py#L31) |
+| method | `BudgetSnapshot.as_dict` | `(self)` | — | [src](../../../core/services/agent_budget.py#L43) |
+| function | `ensure_schema` | `(conn)` | Add agent-token fields to the existing execution-budget schema. | [src](../../../core/services/agent_budget.py#L52) |
+| function | `_authorized_by` | `(value)` | — | [src](../../../core/services/agent_budget.py#L102) |
+| function | `authorize_run_budget` | `(run_id, *, allocated_tokens=…, unlimited=…, authorized_by)` | Persist explicit owner/runtime authority for a root run token pool. | [src](../../../core/services/agent_budget.py#L107) |
+| function | `_reservation_totals` | `(conn, parent_agent_id, parent_run_id, *, agent_exists)` | — | [src](../../../core/services/agent_budget.py#L167) |
+| function | `_snapshot_in_tx` | `(conn, parent_agent_id, parent_run_id)` | — | [src](../../../core/services/agent_budget.py#L186) |
+| function | `budget_snapshot` | `(parent_agent_id, parent_run_id)` | — | [src](../../../core/services/agent_budget.py#L263) |
+| function | `reserve` | `(*, parent_agent_id, parent_run_id, reservation_id, requested_tokens, decision=…)` | Atomically reserve up to the currently available authoritative tokens. | [src](../../../core/services/agent_budget.py#L270) |
+| function | `release` | `(reservation_id)` | Release an active reservation after dispatch was refused. | [src](../../../core/services/agent_budget.py#L374) |
+| function | `bind_in_tx` | `(conn, reservation_id, assignment_id)` | Bind during assignment admission using the caller's transaction. | [src](../../../core/services/agent_budget.py#L393) |
+| function | `bind` | `(reservation_id, assignment_id)` | Adopt a replayed/pre-upgrade assignment into its reservation. | [src](../../../core/services/agent_budget.py#L413) |
+| function | `reconcile_agent_consumption` | `(agent_id)` | Refresh a settled reservation when usage arrives after cancellation. | [src](../../../core/services/agent_budget.py#L437) |
+| function | `settle_assignment_in_tx` | `(conn, assignment_id, agent_id)` | Settle an assignment reservation on the caller's open transaction. | [src](../../../core/services/agent_budget.py#L465) |
+| function | `release_assignment_in_tx` | `(conn, assignment_id)` | Release only after the caller proved the bound assignment never started. | [src](../../../core/services/agent_budget.py#L520) |
+
 ## `core/services/agent_cli_agy.py`
 _Antigravity CLI (``agy``) som tredje CLI-rute for ``Task`` — kommando og output._
 
@@ -541,9 +563,9 @@ _Binder spawn_agent_task til agent-contract-v1 (leverance A2)._
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
 | function | `resolve_owner_and_session` | `(context)` | — | [src](../../../core/services/agent_contract_bridge.py#L18) |
-| function | `bind_new_agent` | `(*, agent_id, parent_agent_id, goal, persistent, context, budget_tokens=…, max_turns=…, result_contract=…, idempotency_key=…, request_digest=…, target=…, operation=…, expected_result=…, deadline_at=…)` | Opret agentens første assignment. Kaster aldrig: dispatch må ikke dø af bindingen. | [src](../../../core/services/agent_contract_bridge.py#L32) |
-| function | `_bind_persistent` | `(agent_id, owner, session)` | En persistent agent faar sin autentificerede ejer og oprindelsessession, men INTET assignment: de | [src](../../../core/services/agent_contract_bridge.py#L65) |
-| function | `_write_assignment_artifact` | `(agent_id, owner, acc, goal, parent_agent_id, context, target)` | ``assignment.json`` for foerste run (§9). Bedste-indsats: et manglende artefakt | [src](../../../core/services/agent_contract_bridge.py#L84) |
+| function | `bind_new_agent` | `(*, agent_id, parent_agent_id, goal, persistent, context, budget_tokens=…, max_turns=…, result_contract=…, idempotency_key=…, request_digest=…, target=…, operation=…, expected_result=…, deadline_at=…, budget_decision=…)` | Opret agentens første assignment. Kaster aldrig: dispatch må ikke dø af bindingen. | [src](../../../core/services/agent_contract_bridge.py#L32) |
+| function | `_bind_persistent` | `(agent_id, owner, session)` | En persistent agent faar sin autentificerede ejer og oprindelsessession, men INTET assignment: de | [src](../../../core/services/agent_contract_bridge.py#L71) |
+| function | `_write_assignment_artifact` | `(agent_id, owner, acc, goal, parent_agent_id, context, target)` | ``assignment.json`` for foerste run (§9). Bedste-indsats: et manglende artefakt | [src](../../../core/services/agent_contract_bridge.py#L90) |
 
 ## `core/services/agent_contract_projection.py`
 _Desks projektion af agentkontrakten (agent-contract-v1 G, spec 10)._
@@ -619,26 +641,26 @@ _agent-contract-v1: den ene motor bag dispatch og styring af agenter (leverance 
 | function | `_record_refusal` | `(**kw)` | Gem afvist dispatch-beslutning i ``agent_route_decisions`` uden at maskere afslaget. | [src](../../../core/services/agent_contract_service.py#L286) |
 | function | `_with_decision_id` | `(err, decision_id)` | — | [src](../../../core/services/agent_contract_service.py#L297) |
 | function | `dispatch_agent` | `(*, owner_user_id, origin_session_id, goal, parent_run_id=…, parent_agent_id=…, role=…, description=…, tool_policy=…, allowed_tools=…, target=…, budget_tokens=…, max_turns=…, expected_result=…, model=…, idempotency_key=…, writes=…, workspace=…, model_required=…, context_mode=…, context_excerpt=…, accept_fork_switch=…, reasoning_effort=…, wake_parent=…, requested_budget_tokens=…, deadline_at=…, mandate=…, budget_decision=…, base_commit=…)` | Accepter en afgraenset opgave til en ny agent og returner id'er STRAKS. | [src](../../../core/services/agent_contract_service.py#L303) |
-| function | `followup_agent` | `(*, owner_user_id, origin_session_id, agent_id, goal, parent_run_id=…, budget_tokens=…, expected_result=…, idempotency_key=…, operation=…, wake_parent=…)` | Ny opgave til SAMME agent-id: nyt assignment, nyt run. Ikke til en lukket agent. | [src](../../../core/services/agent_contract_service.py#L598) |
-| function | `send_message` | `(*, owner_user_id, origin_session_id, agent_id, content, sender=…, parent_run_id=…, idempotency_key=…)` | Information/styring til barnets aktuelle opgave, eller - er barnet ledigt - en | [src](../../../core/services/agent_contract_service.py#L696) |
-| function | `peer_agent_ids` | `(agent_id, owner)` | De ANDRE agenter i samme assignment-træ som `agent_id`: samme ejer og enten samme | [src](../../../core/services/agent_contract_service.py#L730) |
-| function | `send_agent_to_agent` | `(*, owner_user_id, origin_session_id, sender_agent_id, agent_id, content)` | En AGENT skriver til en anden agent i SAMME træ (`direction='agent->agent'`). | [src](../../../core/services/agent_contract_service.py#L756) |
-| function | `_inbox_text` | `(row)` | `[fra <afsender>] <indhold>` - agenten skal kunne se hvem der skrev. | [src](../../../core/services/agent_contract_service.py#L794) |
-| function | `make_inbox_drain` | `(agent_id, *, since=…)` | En `drain_inbox` til `run_tool_loop`: ny post til `agent_id` siden sidst, ellers []. | [src](../../../core/services/agent_contract_service.py#L807) |
-| function | `interrupt_agent` | `(*, owner_user_id, origin_session_id, agent_id, note=…)` | Anmod om stop af den aktuelle tur. `stop_requested`, aldrig et lovet `cancelled`. | [src](../../../core/services/agent_contract_service.py#L835) |
-| function | `_acknowledge_terminal` | `(*, agent_id, owner_user_id)` | Kvitter agentens TERMINALE assignments. Returnerer dem der faktisk blev kvitteret. | [src](../../../core/services/agent_contract_service.py#L852) |
-| function | `close_agent` | `(*, owner_user_id, origin_session_id, agent_id)` | Graceful lukning: `closing` straks (afviser nye opgaver); `closed` naar eget run og | [src](../../../core/services/agent_contract_service.py#L869) |
-| function | `settle_closing` | `(agent_id, owner_user_id)` | `closing` -> `closed`, naar agentens eget assignment og alle boerns er terminale. | [src](../../../core/services/agent_contract_service.py#L892) |
-| function | `list_agents` | `(*, owner_user_id, origin_session_id=…, status=…, limit=…)` | Ejerens agenter (aldrig en andens): status, rolle, target, ubehandlede resultater. | [src](../../../core/services/agent_contract_service.py#L910) |
-| function | `wait_agents` | `(*, owner_user_id, origin_session_id, assignment_ids, condition=…, timeout_seconds=…, wake_if_run_ends=…, parent_run_id=…, include_output=…, output_offset=…)` | Vent paa assignments. `timeout_seconds` blokerer kortvarigt (max 120 s); er betingelsen | [src](../../../core/services/agent_contract_service.py#L939) |
-| function | `_attach_outputs` | `(view, owner_user_id, offset)` | Fuldt output (``final.txt``) for terminale assignments, via den ejer-kontrollerede | [src](../../../core/services/agent_contract_service.py#L989) |
-| function | `_surface_worktree_decisions` | `()` | Gør bevarede worktrees UDEN beslutning synlige som en post i indbakken. | [src](../../../core/services/agent_contract_service.py#L1014) |
-| function | `supervise` | `()` | Supervisor-taek: udloeb approvals, genoptag parkerede agenter hvis approval er afgjort, overtag udloebne | [src](../../../core/services/agent_contract_service.py#L1079) |
-| function | `approval_view` | `(r)` | Det en klient/en model maa se: sikker visning + digest, ALDRIG de raa argumenter. | [src](../../../core/services/agent_contract_service.py#L1131) |
-| function | `list_approvals` | `(*, owner_user_id, status=…, origin_session_id=…)` | — | [src](../../../core/services/agent_contract_service.py#L1139) |
-| function | `decide_approval` | `(*, approval_id, decision, actor_user_id, actor_kind, digest, note=…, actor_session_id=…)` | Afgoer en approval (kun et menneske, jf. db_agent_approvals.decide) og genoptager straks det parkerede | [src](../../../core/services/agent_contract_service.py#L1149) |
-| function | `decide_approval_as_parent` | `(*, approval_id, decision, digest, note=…)` | Jarvis afgoer en af SINE EGNE agenters vaerktoejskald - uden et menneske imellem (14/10-2026). | [src](../../../core/services/agent_contract_service.py#L1186) |
-| function | `request_integration` | `(*, owner_user_id, origin_session_id, assignment_id)` | Jarvis beder om integration af et kodeassignments arbejde. Opretter KUN en approval - han kan ikke | [src](../../../core/services/agent_contract_service.py#L1214) |
+| function | `followup_agent` | `(*, owner_user_id, origin_session_id, agent_id, goal, parent_run_id=…, budget_tokens=…, expected_result=…, idempotency_key=…, operation=…, wake_parent=…)` | Ny opgave til SAMME agent-id: nyt assignment, nyt run. Ikke til en lukket agent. | [src](../../../core/services/agent_contract_service.py#L608) |
+| function | `send_message` | `(*, owner_user_id, origin_session_id, agent_id, content, sender=…, parent_run_id=…, idempotency_key=…)` | Information/styring til barnets aktuelle opgave, eller - er barnet ledigt - en | [src](../../../core/services/agent_contract_service.py#L706) |
+| function | `peer_agent_ids` | `(agent_id, owner)` | De ANDRE agenter i samme assignment-træ som `agent_id`: samme ejer og enten samme | [src](../../../core/services/agent_contract_service.py#L740) |
+| function | `send_agent_to_agent` | `(*, owner_user_id, origin_session_id, sender_agent_id, agent_id, content)` | En AGENT skriver til en anden agent i SAMME træ (`direction='agent->agent'`). | [src](../../../core/services/agent_contract_service.py#L766) |
+| function | `_inbox_text` | `(row)` | `[fra <afsender>] <indhold>` - agenten skal kunne se hvem der skrev. | [src](../../../core/services/agent_contract_service.py#L804) |
+| function | `make_inbox_drain` | `(agent_id, *, since=…)` | En `drain_inbox` til `run_tool_loop`: ny post til `agent_id` siden sidst, ellers []. | [src](../../../core/services/agent_contract_service.py#L817) |
+| function | `interrupt_agent` | `(*, owner_user_id, origin_session_id, agent_id, note=…)` | Anmod om stop af den aktuelle tur. `stop_requested`, aldrig et lovet `cancelled`. | [src](../../../core/services/agent_contract_service.py#L845) |
+| function | `_acknowledge_terminal` | `(*, agent_id, owner_user_id)` | Kvitter agentens TERMINALE assignments. Returnerer dem der faktisk blev kvitteret. | [src](../../../core/services/agent_contract_service.py#L862) |
+| function | `close_agent` | `(*, owner_user_id, origin_session_id, agent_id)` | Graceful lukning: `closing` straks (afviser nye opgaver); `closed` naar eget run og | [src](../../../core/services/agent_contract_service.py#L879) |
+| function | `settle_closing` | `(agent_id, owner_user_id)` | `closing` -> `closed`, naar agentens eget assignment og alle boerns er terminale. | [src](../../../core/services/agent_contract_service.py#L902) |
+| function | `list_agents` | `(*, owner_user_id, origin_session_id=…, status=…, limit=…)` | Ejerens agenter (aldrig en andens): status, rolle, target, ubehandlede resultater. | [src](../../../core/services/agent_contract_service.py#L920) |
+| function | `wait_agents` | `(*, owner_user_id, origin_session_id, assignment_ids, condition=…, timeout_seconds=…, wake_if_run_ends=…, parent_run_id=…, include_output=…, output_offset=…)` | Vent paa assignments. `timeout_seconds` blokerer kortvarigt (max 120 s); er betingelsen | [src](../../../core/services/agent_contract_service.py#L949) |
+| function | `_attach_outputs` | `(view, owner_user_id, offset)` | Fuldt output (``final.txt``) for terminale assignments, via den ejer-kontrollerede | [src](../../../core/services/agent_contract_service.py#L999) |
+| function | `_surface_worktree_decisions` | `()` | Gør bevarede worktrees UDEN beslutning synlige som en post i indbakken. | [src](../../../core/services/agent_contract_service.py#L1024) |
+| function | `supervise` | `()` | Supervisor-taek: udloeb approvals, genoptag parkerede agenter hvis approval er afgjort, overtag udloebne | [src](../../../core/services/agent_contract_service.py#L1089) |
+| function | `approval_view` | `(r)` | Det en klient/en model maa se: sikker visning + digest, ALDRIG de raa argumenter. | [src](../../../core/services/agent_contract_service.py#L1141) |
+| function | `list_approvals` | `(*, owner_user_id, status=…, origin_session_id=…)` | — | [src](../../../core/services/agent_contract_service.py#L1149) |
+| function | `decide_approval` | `(*, approval_id, decision, actor_user_id, actor_kind, digest, note=…, actor_session_id=…)` | Afgoer en approval (kun et menneske, jf. db_agent_approvals.decide) og genoptager straks det parkerede | [src](../../../core/services/agent_contract_service.py#L1159) |
+| function | `decide_approval_as_parent` | `(*, approval_id, decision, digest, note=…)` | Jarvis afgoer en af SINE EGNE agenters vaerktoejskald - uden et menneske imellem (14/10-2026). | [src](../../../core/services/agent_contract_service.py#L1196) |
+| function | `request_integration` | `(*, owner_user_id, origin_session_id, assignment_id)` | Jarvis beder om integration af et kodeassignments arbejde. Opretter KUN en approval - han kan ikke | [src](../../../core/services/agent_contract_service.py#L1224) |
 
 ## `core/services/agent_council.py`
 _Raad og review-kaede paa agentmotoren (agent-contract-v1 F5, spec 5.1 / 7.1 / 11)._
@@ -649,17 +671,17 @@ _Raad og review-kaede paa agentmotoren (agent-contract-v1 F5, spec 5.1 / 7.1 / 1
 | function | `_validate` | `(members)` | — | [src](../../../core/services/agent_council.py#L43) |
 | function | `_room_for` | `(owner, parent, n)` | — | [src](../../../core/services/agent_council.py#L58) |
 | function | `convene` | `(*, owner_user_id, origin_session_id, topic, facts, members, parent_run_id=…, parent_agent_id=…, budget_tokens=…, idempotency_key=…, synthesis_role=…, derived_plans=…)` | Indkald et raad. Accepteres helt eller slet ikke; svaret er ids, ikke et resultat. | [src](../../../core/services/agent_council.py#L68) |
-| function | `_abandon` | `(owner, session, cid, started, frm)` | Intet halvt raad: afbryd de medlemmer der allerede er startet og luk raadet. | [src](../../../core/services/agent_council.py#L139) |
-| function | `_interrupt_orphan_members` | `(owner, session, cid)` | Afbryd medlemmer der blev sendt afsted for et raad der aldrig blev samlet. | [src](../../../core/services/agent_council.py#L161) |
-| function | `_view` | `(c, *, replayed=…)` | — | [src](../../../core/services/agent_council.py#L184) |
-| function | `_outcomes` | `(owner, members)` | — | [src](../../../core/services/agent_council.py#L192) |
-| function | `synthesis_goal` | `(topic, outcomes)` | Syntesens opgave, delt i ``(instruktion, datagrundlag)``. | [src](../../../core/services/agent_council.py#L211) |
-| function | `_dispatch_synthesis` | `(c, outcomes)` | Syntesen gaar gennem ``derive()``, saa den faar sit EGET gemte mandat. | [src](../../../core/services/agent_council.py#L253) |
-| function | `advance` | `()` | Supervisor-taek: opret syntesen for raad hvis medlemmer alle er terminale, og luk raad hvis syntese er faerdig. | [src](../../../core/services/agent_council.py#L291) |
-| function | `_wake_parent_on_stalled` | `(c)` | Vaek parenten naar et raad er markeret ``stalled`` — praecis én gang. | [src](../../../core/services/agent_council.py#L361) |
-| function | `_wake_parent_on` | `(c, synthesis_assignment_id)` | Parenten vaekkes naar SYNTESEN er terminal (ikke ved hvert medlem). | [src](../../../core/services/agent_council.py#L383) |
-| function | `_read` | `(owner, assignment_id, name, limit)` | — | [src](../../../core/services/agent_council.py#L410) |
-| function | `dispatch_review` | `(*, owner_user_id, origin_session_id, builder_assignment_id, requirements, parent_run_id=…, budget_tokens=…, idempotency_key=…)` | Start en uafhaengig reviewer af en builders FAERDIGE arbejde. | [src](../../../core/services/agent_council.py#L419) |
+| function | `_abandon` | `(owner, session, cid, started, frm)` | Intet halvt raad: afbryd de medlemmer der allerede er startet og luk raadet. | [src](../../../core/services/agent_council.py#L143) |
+| function | `_interrupt_orphan_members` | `(owner, session, cid)` | Afbryd medlemmer der blev sendt afsted for et raad der aldrig blev samlet. | [src](../../../core/services/agent_council.py#L165) |
+| function | `_view` | `(c, *, replayed=…)` | — | [src](../../../core/services/agent_council.py#L188) |
+| function | `_outcomes` | `(owner, members)` | — | [src](../../../core/services/agent_council.py#L196) |
+| function | `synthesis_goal` | `(topic, outcomes)` | Syntesens opgave, delt i ``(instruktion, datagrundlag)``. | [src](../../../core/services/agent_council.py#L215) |
+| function | `_dispatch_synthesis` | `(c, outcomes)` | Syntesen gaar gennem ``derive()``, saa den faar sit EGET gemte mandat. | [src](../../../core/services/agent_council.py#L257) |
+| function | `advance` | `()` | Supervisor-taek: opret syntesen for raad hvis medlemmer alle er terminale, og luk raad hvis syntese er faerdig. | [src](../../../core/services/agent_council.py#L313) |
+| function | `_wake_parent_on_stalled` | `(c)` | Vaek parenten naar et raad er markeret ``stalled`` — praecis én gang. | [src](../../../core/services/agent_council.py#L383) |
+| function | `_wake_parent_on` | `(c, synthesis_assignment_id)` | Parenten vaekkes naar SYNTESEN er terminal (ikke ved hvert medlem). | [src](../../../core/services/agent_council.py#L405) |
+| function | `_read` | `(owner, assignment_id, name, limit)` | — | [src](../../../core/services/agent_council.py#L432) |
+| function | `dispatch_review` | `(*, owner_user_id, origin_session_id, builder_assignment_id, requirements, parent_run_id=…, budget_tokens=…, idempotency_key=…)` | Start en uafhaengig reviewer af en builders FAERDIGE arbejde. | [src](../../../core/services/agent_council.py#L441) |
 
 ## `core/services/agent_delivery_continuation.py`
 _Leverance-dommens udfald: afvis, fortsæt eller anmod om integration._
@@ -730,41 +752,4 @@ _Standing policy: Jarvis approves NORMAL integration of his own agents' work (si
 | function | `_review_ok` | `(builder_assignment_id, diff_hash)` | Latest verdict for THIS diff must be explicitly positive. A later non-positive one overrides. | [src](../../../core/services/agent_integration_policy.py#L98) |
 | function | `_run_tests` | `(argv, cwd)` | — | [src](../../../core/services/agent_integration_policy.py#L110) |
 | function | `decide_integration` | `(*, approval_id, mandate_id, test_argv, session_id=…)` | Jarvis' standing-policy decision on one integration approval; executes it when approved. | [src](../../../core/services/agent_integration_policy.py#L121) |
-
-## `core/services/agent_loop_core.py`
-_Agentens model-/vaerktoejsloekke som ren logik (agent-contract-v1 C6, spec 12.1)._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_budget_note` | `(rounds, max_rounds, messages)` | Rundebudget-noten, eller ``""`` naar den ikke skal injiceres. | [src](../../../core/services/agent_loop_core.py#L97) |
-| function | `_deadline_epoch` | `(deadline_at)` | Deadline som epoch-sekunder, eller ``0.0`` naar der ingen gyldig er. | [src](../../../core/services/agent_loop_core.py#L139) |
-| function | `_deadline_note` | `(minutter)` | — | [src](../../../core/services/agent_loop_core.py#L157) |
-| function | `_answers_directive` | `(unanswered)` | Ordre om at svare NU ud fra det agenten allerede har fundet (26/10-2026). | [src](../../../core/services/agent_loop_core.py#L164) |
-| function | `_promises_action` | `(text)` | True naar teksten lover en handling i stedet for at udfoere den. | [src](../../../core/services/agent_loop_core.py#L193) |
-| function | `_declared_coverage` | `(final_text)` | Spoergsmaalsnumrene agenten SELV erklaerer besvaret. ``None`` = ingen erklaering. | [src](../../../core/services/agent_loop_core.py#L268) |
-| function | `_own_task` | `(prompt)` | Kun den del af prompten der er DENNE agents opgave. | [src](../../../core/services/agent_loop_core.py#L295) |
-| function | `_question_numbers` | `(prompt)` | Spoergsmaalsnumrene i opgaven, uanset om de er skrevet med ord eller som ren nummerering. | [src](../../../core/services/agent_loop_core.py#L335) |
-| function | `_answered_numbers` | `(final_text, qs)` | Hvilke af opgavens spoergsmaalsnumre der faktisk er besvaret i resultatet. | [src](../../../core/services/agent_loop_core.py#L359) |
-| function | `_bullet_answers` | `(final_text)` | Antal punkter i svaret der baerer indhold. | [src](../../../core/services/agent_loop_core.py#L412) |
-| function | `_unanswered_questions` | `(prompt, final_text)` | Antal nummererede spoergsmaal i opgaven uden et NUMMERERET svar i resultatet. | [src](../../../core/services/agent_loop_core.py#L422) |
-| function | `_unanswered_detail` | `(prompt, final_text)` | (antal, ord) — tallet OG hvad der faktisk blev maalt. | [src](../../../core/services/agent_loop_core.py#L437) |
-| function | `_io_wrote_something` | `(io)` | Har agenten aendret sin worktree — uanset hvilket vaerktoej den brugte? | [src](../../../core/services/agent_loop_core.py#L505) |
-| function | `_blok_flag_paa` | `()` | Er blokeringssignalet slået til? Læses pr. kald, så en test kan skifte den. | [src](../../../core/services/agent_loop_core.py#L560) |
-| function | `_ud_felter` | `(ud)` | (status, exit, tekst) fra et værktøjssvar. | [src](../../../core/services/agent_loop_core.py#L566) |
-| function | `_ressourcer` | `(tekst)` | IPv4/CIDR og værtsnavne i en tekst — det anker der binder et kald til opgaven. | [src](../../../core/services/agent_loop_core.py#L592) |
-| function | `_daekker` | `(naal, ress)` | CIDR-indeslutning: ``10.0.0.2`` dækkes af ``10.0.0.0/24``. | [src](../../../core/services/agent_loop_core.py#L602) |
-| function | `_kaldet_fejlede` | `(felter)` | — | [src](../../../core/services/agent_loop_core.py#L616) |
-| function | `_blokerings_grund` | `(kald_log, *, prompt, expected_result, final_text)` | Grund til at en tom leverance var en ÆRLIG BLOKERING — eller ``""``. | [src](../../../core/services/agent_loop_core.py#L621) |
-| function | `_delivery_gap` | `(expected_result, final_text, total_tool_calls, prompt=…, write_calls=…, write_capable=…)` | Grunden til at leverancen ikke kan accepteres — eller ``""`` hvis den kan. | [src](../../../core/services/agent_loop_core.py#L679) |
-| function | `_delivery_nudge` | `(gap)` | Ordre til en agent hvis leverance ikke kan accepteres. Navngiver hullet, ikke dommen. | [src](../../../core/services/agent_loop_core.py#L753) |
-| class | `ApprovalPending` | `` | Et vaerktoejskald kraever en menneskelig godkendelse: loekken PARKERER (checkpoint) i stedet for at | [src](../../../core/services/agent_loop_core.py#L762) |
-| method | `ApprovalPending.__init__` | `(self, approval_id, tool_call_id=…)` | — | [src](../../../core/services/agent_loop_core.py#L766) |
-| function | `_drain_messages` | `(drain_inbox)` | Hent nye indgaaende beskeder. Fejler tavst-til-tom for RUNNET, men hoejt i loggen. | [src](../../../core/services/agent_loop_core.py#L771) |
-| class | `LoopIO` | `` | — | [src](../../../core/services/agent_loop_core.py#L782) |
-| method | `LoopIO.model` | `(self, *, messages, tools, requires_tools, provider, model)` | — | [src](../../../core/services/agent_loop_core.py#L783) |
-| method | `LoopIO.tool` | `(self, tc)` | — | [src](../../../core/services/agent_loop_core.py#L786) |
-| method | `LoopIO.after_tool` | `(self, tc, tool_out)` | — | [src](../../../core/services/agent_loop_core.py#L788) |
-| method | `LoopIO.after_round` | `(self, rounds, tool_calls)` | — | [src](../../../core/services/agent_loop_core.py#L790) |
-| function | `run_tool_loop` | `(io, *, prompt, tools_payload, requires_tools, provider, model, scout, max_rounds, synthesis_directive, resume=…, expected_result=…, deadline_at=…, drain_inbox=…)` | Koer loekken og returner raa tal + tekst. Kaster aldrig: en fejl bliver ``error_str``. | [src](../../../core/services/agent_loop_core.py#L793) |
-| function | `_outcome` | `(final_text, total_input, total_output, total_cost, total_tool_calls, rounds, error_str, t0, parked, incomplete=…, unanswered=…, unanswered_ord=…, stop_reason=…)` | — | [src](../../../core/services/agent_loop_core.py#L1143) |
 

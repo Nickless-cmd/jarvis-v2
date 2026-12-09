@@ -550,6 +550,11 @@
       "ejer": "core/services/visible_svar_dublet_taeller.py",
       "beskrivelse": "Observatør: hvor ofte en besked bærer nær-identisk gentaget tekst.",
       "registreret": "2026-12-02"
+    },
+    "flade_revisioner": {
+      "ejer": "core/services/flade_revision.py",
+      "beskrivelse": "G5 lag 1: append-only revisioner af en redigerbar flades lokale state (DIL control/form/scene).",
+      "registreret": "2026-12-08"
     }
   }
 }

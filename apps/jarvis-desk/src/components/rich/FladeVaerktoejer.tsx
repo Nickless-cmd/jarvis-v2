@@ -1,0 +1,211 @@
+/**
+ * Fladens værktøjslinje: eksport, historik, rollback og skabelon.
+ *
+ * ## Hvorfor den er en selvstændig komponent
+ *
+ * `NativeRichBlock` har allerede revisions-hent og -gem inde i `FladeNode`, men
+ * den kender kun SIN EGEN flade-instans. Værktøjslinjen skal kunne vise hele
+ * historikken og rulle tilbage til en vilkårlig revision — og den må ikke
+ * indføre en anden hook-rækkefølge i fladetræet. Den læser derfor selv de to
+ * kontekster og monteres som søskende til fladen, ikke inde i den.
+ *
+ * ## Hvorfor historikken hentes DOVENT
+ *
+ * Et panel der henter ved mount skaber og fastholder det det påstår at
+ * observere: hver flade i hver besked ville lave et netværkskald blot ved at
+ * blive vist, og to flader i samme besked ville lægge ekstra kald ind i
+ * fladens identitet (målt 9/12-2026: `fladeInstans.stabilitet` faldt fra 2 til
+ * 3 unikke kald). Historikken hentes derfor først når brugeren åbner den, og
+ * derefter igen efter hvert skriv.
+ *
+ * ## Ingen sekundær revisionstilstand
+ *
+ * Serveren er autoritativ. Historikken hentes ved åbning og efter hvert
+ * skriv; der findes ingen lokal kopi der kan komme ud af trit. En rollback er
+ * ikke en lokal tilbagerulning — den er en NY revision hvis indhold er den
+ * valgte revisions, med `expected_base_revision` sat til det vi så ved
+ * hentningen. Er der kommet en nyere imens, afviser serveren med 409 og vi
+ * viser det, frem for at overskrive i tavshed.
+ *
+ * ## Rollback rammer også den VISTE flade
+ *
+ * Et gem alene ændrer kun historikken. Den kørende `FladeNode` holder sin
+ * egen state og en 600 ms-debounce; uden at rydde den og lægge revisionens
+ * indhold ind ville fladen blive stående på de gamle tal, og den ventende
+ * debounce ville bagefter gemme dem oven på rollback-revisionen. Handtaget i
+ * `FladeRollbackContext` gør begge dele i én handling.
+ *
+ * ## Hvorfor intet vises uden identitet
+ *
+ * Uden `sessionId`/`beskedId` findes ingen entydig flade-identitet, og så
+ * gemmer og henter vi intet. Samme fail-closed regel som resten af G5: hellere
+ * ingen værktøjslinje end en der skriver historik det forkerte sted.
+ */
+import { useCallback, useContext, useEffect, useState } from 'react'
+import {
+  FladeApiContext,
+  FladePraesentationContext,
+  FladeRollbackContext,
+  type NativeSpec,
+} from './NativeRichBlock'
+import { eksportérSomHtml, eksportérSomJson, eksportérSomMarkdown } from '../../lib/fladeEksport'
+import { opretSkabelon } from '../../lib/fladeSkabeloner'
+import {
+  gemFladeRevision,
+  listFladeRevisioner,
+  type FladeRevisionPost,
+} from '../../lib/fladeRevision'
+import { frysSpec } from '../../lib/fladeRevisioner'
+
+type State = Record<string, number | string | boolean>
+
+/** Kun de fladetyper der har lokal state kan have en historik at vise. */
+function bindsFor(spec: NativeSpec): string | null {
+  if (spec.type !== 'control' && spec.type !== 'form' && spec.type !== 'scene') return null
+  const navne = spec.fields
+    .filter((f) => 'bind' in f && f.bind)
+    .map((f) => String((f as { bind: string }).bind))
+  return navne.length ? navne.sort().join(',') : null
+}
+
+function hentFil(navn: string, indhold: string, mimetype: string): void {
+  const blob = new Blob([indhold], { type: mimetype })
+  const url = URL.createObjectURL(blob)
+  const a = document.createElement('a')
+  a.href = url
+  a.download = navn
+  document.body.appendChild(a)
+  a.click()
+  a.remove()
+  // Uden revoke lækker hvert eksport et objekt-URL for sidens levetid.
+  URL.revokeObjectURL(url)
+}
+
+export function FladeVaerktoejer({ spec }: { spec: NativeSpec }) {
+  const config = useContext(FladeApiContext)
+  const praesentation = useContext(FladePraesentationContext)
+  const rollback = useContext(FladeRollbackContext)
+  const binds = bindsFor(spec)
+  const identitet = praesentation
+    ? { sessionId: praesentation.sessionId, beskedId: praesentation.beskedId, instans: praesentation.instans }
+    : undefined
+
+  const [historik, setHistorik] = useState<FladeRevisionPost[]>([])
+  const [aaben, setAaben] = useState(false)
+  const [konflikt, setKonflikt] = useState<string | null>(null)
+  const [arbejder, setArbejder] = useState(false)
+
+  const hentHistorik = useCallback(async () => {
+    if (!config || !binds || !identitet) return
+    const liste = await listFladeRevisioner(config, spec.type, binds, { identitet })
+    setHistorik(liste)
+  }, [config, binds, spec.type, identitet?.sessionId, identitet?.beskedId, identitet?.instans]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Dovent: intet netværk før brugeren faktisk åbner historikken.
+  useEffect(() => {
+    if (!aaben) return
+    void hentHistorik()
+  }, [aaben, hentHistorik])
+
+  // En flade uden lokal state har intet at rulle tilbage og intet at eksportere
+  // som JSON-skema med mening — men eksport af den viste flade gælder ALLE typer.
+  const eksportHtml = () => {
+    hentFil('flade.html', eksportérSomHtml(frysSpec(spec)), 'text/html;charset=utf-8')
+  }
+  const eksportJson = () => {
+    hentFil('flade.json', eksportérSomJson(frysSpec(spec)), 'application/json;charset=utf-8')
+  }
+  const eksportMarkdown = () => {
+    hentFil('flade.md', eksportérSomMarkdown(frysSpec(spec)), 'text/markdown;charset=utf-8')
+  }
+
+  /** Skabelon = den viste flade som grundflade plus dens bind som whitelist. */
+  const eksportSkabelon = () => {
+    // `fields` findes kun paa de tre state-fladetyper; union-typen kraever guarden.
+    const felter =
+      spec.type === 'control' || spec.type === 'form' || spec.type === 'scene'
+        ? spec.fields
+            .map((f, i) =>
+              'bind' in f && f.bind
+                ? { navn: String((f as { bind: string }).bind), sti: ['fields', i, 'value'] as (string | number)[] }
+                : null,
+            )
+            .filter((x): x is { navn: string; sti: (string | number)[] } => x !== null)
+        : []
+    const resultat = opretSkabelon(spec.title || 'flade', frysSpec(spec), felter)
+    if (!resultat.ok) {
+      setKonflikt(`Skabelon afvist: ${resultat.fejl.kode}`)
+      return
+    }
+    hentFil('flade-skabelon.json', JSON.stringify(resultat.skabelon, null, 2), 'application/json;charset=utf-8')
+  }
+
+  /**
+   * Rollback er FREMAD: den valgte revisions indhold gemmes som en ny revision.
+   *
+   * Rækkefølgen er det der gør den korrekt: vi gemmer FØRST, og først når
+   * serveren har accepteret, lægger vi revisionen ind i den viste flade. Gør
+   * vi det omvendt, står fladen på et indhold serveren ikke har — og ved en
+   * 409 ville brugeren se en tilbagerulning der ikke fandtes.
+   */
+  const rulTilbage = async (post: FladeRevisionPost) => {
+    if (!config || !binds || !identitet) return
+    setArbejder(true)
+    setKonflikt(null)
+    const nyeste = historik[0]?.revision ?? null
+    const gemt = await gemFladeRevision(config, spec.type, post.state, {
+      identitet,
+      expectedBaseRevision: nyeste,
+      onKonflikt: () => setKonflikt('En nyere revision blev skrevet imens — prøv igen.'),
+    })
+    setArbejder(false)
+    if (!gemt) return
+    // Handtaget rydder en ventende debounce og lægger revisionens state ind i
+    // den flade brugeren ser. Uden det ville fladen blive stående på de gamle
+    // tal, og debouncen ville gemme dem oven på den nye revision.
+    rollback?.current?.(post.state as State, gemt.revision)
+    await hentHistorik()
+  }
+
+  const knap = 'flade-vaerktoej-knap'
+  return (
+    <div className="flade-vaerktoejer" role="group" aria-label="Fladens værktøjer">
+      <div className="flade-vaerktoej-rack">
+        <button type="button" className={knap} onClick={eksportHtml}>HTML</button>
+        <button type="button" className={knap} onClick={eksportJson}>JSON</button>
+        <button type="button" className={knap} onClick={eksportMarkdown}>Markdown</button>
+        <button type="button" className={knap} onClick={eksportSkabelon}>Skabelon</button>
+        {binds && (
+          <button
+            type="button"
+            className={knap}
+            aria-expanded={aaben}
+            onClick={() => setAaben((v) => !v)}
+          >Historik</button>
+        )}
+      </div>
+      {aaben && binds && (
+        historik.length > 0 ? (
+          <ol className="flade-vaerktoej-historik">
+            {historik.slice(0, 10).map((post) => (
+              <li key={post.revision}>
+                <span>r{post.revision}</span>
+                <time dateTime={post.created_at}>{new Date(post.created_at).toLocaleTimeString('da-DK')}</time>
+                <button
+                  type="button"
+                  className={knap}
+                  disabled={arbejder}
+                  onClick={() => void rulTilbage(post)}
+                  aria-label={`Rul tilbage til revision ${post.revision}`}
+                >↺</button>
+              </li>
+            ))}
+          </ol>
+        ) : (
+          <p className="flade-vaerktoej-tom" role="status">Ingen revisioner endnu.</p>
+        )
+      )}
+      {konflikt && <p className="flade-vaerktoej-konflikt" role="status">{konflikt}</p>}
+    </div>
+  )
+}

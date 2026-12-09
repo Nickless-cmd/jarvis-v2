@@ -20,6 +20,7 @@ gør den — samme funktioner, ikke en efterligning af dem.
 """
 from __future__ import annotations
 
+import json
 import threading
 
 import pytest
@@ -52,6 +53,78 @@ def _isoleret_db(tmp_path, monkeypatch):
 def _run() -> str:
     import uuid
     return f"test-{uuid.uuid4().hex[:10]}"
+
+
+def _tool_completed_event(
+    *, run: str, round_key: str, call_id: str, operation_key: str,
+    scope: dict[str, str], status: str = "ok", tool: str = "verify_file_contains",
+    reconciliation_evidence: dict[str, str] | None = None,
+) -> None:
+    """Insert the real durable event shape into the same isolated SQLite source."""
+    payload = {
+        "tool": tool,
+        "status": status,
+        "run_id": run,
+        "round_key": round_key,
+        "tool_use_id": call_id,
+        "call_id": call_id,
+        "operation_key": operation_key,
+        "owner": scope.get("owner", ""),
+        "workspace": scope.get("workspace", ""),
+        "execution_target": scope.get("target", ""),
+        "mandate": scope.get("mandate", ""),
+    }
+    if reconciliation_evidence is not None:
+        payload["reconciliation_evidence"] = dict(reconciliation_evidence)
+    with eb._conn() as conn:
+        conn.execute(
+            "CREATE TABLE IF NOT EXISTS events ("
+            "id INTEGER PRIMARY KEY AUTOINCREMENT, kind TEXT NOT NULL, "
+            "payload_json TEXT NOT NULL, created_at TEXT NOT NULL)"
+        )
+        conn.execute(
+            "INSERT INTO events(kind, payload_json, created_at) VALUES (?,?,?)",
+            ("tool.completed", json.dumps(payload), "2026-12-08T12:00:00+00:00"),
+        )
+
+
+def _unknown_and_verifier(
+    *, verifier_scope: dict[str, str] | None = None,
+    evidence_conclusion: str = "confirmed_absent",
+    evidence_policy: str = "",
+):
+    run, rk = _run(), "rk-receipt"
+    target_scope = {
+        "owner": "bjorn", "workspace": "main", "target": "server:interactive",
+        "session_id": "s1", "mandate": "mandate-1", "tool_scope": "all",
+    }
+    verifier_scope = dict(verifier_scope or target_scope)
+    eb.aabn_runde(run, rk, bestilt=2)
+    assert eb.reserver(
+        run, rk, "target-1", operation_key="target-op",
+        effect_class="non_idempotent_write", operation_scope=target_scope,
+    )
+    assert eb.noter_dispatch(run, rk, "target-1")
+    assert eb.noter_ukendt_udfald(run, rk, "target-1")
+    assert eb.reserver(
+        run, rk, "verify-1", operation_key="verify-op",
+        effect_class="read_only", operation_scope=verifier_scope,
+    )
+    assert eb.noter_dispatch(run, rk, "verify-1")
+    assert eb.afregn(run, rk, call_id="verify-1", udfald="ok")
+    _tool_completed_event(
+        run=run, round_key=rk, call_id="verify-1", operation_key="verify-op",
+        scope=verifier_scope,
+        reconciliation_evidence={
+            "target_call_id": "target-1",
+            "target_operation_key": "target-op",
+            "conclusion": evidence_conclusion,
+            "detail": "målet findes ikke" if evidence_conclusion != "compensated"
+            else "rollback verificeret",
+            **({"compensation_policy": evidence_policy} if evidence_policy else {}),
+        },
+    )
+    return run, rk, target_scope, verifier_scope
 
 
 # ── 1. Kald-tælling: fire tal, ikke ét ───────────────────────────────────
@@ -411,3 +484,369 @@ def test_autonom_justering_uden_budget_giver_none(monkeypatch):
     kald, concurrent = eb.autonom_justering()
     assert kald is None
     assert concurrent is None
+
+
+# ── 10. Cancellation og fire durable udfaldstilstande ────────────────────
+
+
+def _call_row(run_id: str, call_id: str) -> dict:
+    with eb._conn() as conn:
+        eb._ensure(conn)
+        conn.row_factory = __import__("sqlite3").Row
+        row = conn.execute(
+            "SELECT call_id, dispatched, settled, outcome_state, receipt, "
+            "       effect_class, idempotency_key, reconciled "
+            "FROM execution_budget_calls WHERE run_id = ? AND call_id = ?",
+            (run_id, call_id),
+        ).fetchone()
+        return dict(row) if row is not None else {}
+
+
+def test_durable_tilstand_requested_bevarer_uafgjort_og_blokerer_retry():
+    """Tilstand 1 (`requested`): afbrydelse anmodet, kaldet kan stadig køre (`settled=0`)."""
+    run, rk = _run(), "rk-req"
+    eb.aabn_runde(run, rk, bestilt=2)
+    assert eb.reserver(
+        run, rk, "c1", operation_key="op-req", effect_class="non_idempotent_write",
+    ) is True
+    assert eb.noter_dispatch(run, rk, "c1") is True
+
+    assert eb.noter_ukendt_udfald(
+        run, rk, "c1", tilstand="requested", grund="user_abort", receipt="sig-abort-1",
+    ) is True
+
+    row = _call_row(run, "c1")
+    assert row["dispatched"] == 1
+    assert row["settled"] == 0
+    assert row["outcome_state"] == "requested"
+    assert row["receipt"] == "sig-abort-1"
+    st = eb.tilstand(run, rk)
+    assert (st["dispatched"], st["settled"], st["uafgjorte"]) == (1, 0, 1)
+    assert eb.operation_tilstand(run, operation_key="op-req")["outcome_state"] == "requested"
+    # `afregn` med `requested` må ikke afslutte rækken.
+    assert eb.afregn(run, rk, call_id="c1", udfald="requested") is False
+    # Mens kaldet stadig kan køre (`requested`), afvises retry gennem `reserver`.
+    assert eb.reserver(
+        run, rk, "c2", operation_key="op-req", effect_class="non_idempotent_write",
+    ) is False
+
+
+def test_durable_tilstand_requested_til_confirmed_afregner_og_aabner_retry():
+    """`confirmed_absent`: værten bekræftede stop UDEN effekt.
+
+    Kaldet er afsluttet (`settled=1`), men intet blev udført — så et nyt
+    autoriseret forsøg skal kunne åbnes. Den bare `confirmed` er den
+    legacy-etiket der betød præcis dette; den præcise tilstand er
+    `confirmed_absent` (GPT + Bjoern, 8/12-2026), og kun den åbner retry.
+    """
+    run, rk = _run(), "rk-conf"
+    eb.aabn_runde(run, rk, bestilt=2)
+    assert eb.reserver(
+        run, rk, "c1", operation_key="op-conf", effect_class="non_idempotent_write",
+    ) is True
+    assert eb.noter_dispatch(run, rk, "c1") is True
+    assert eb.noter_ukendt_udfald(run, rk, "c1", tilstand="requested", grund="abort") is True
+
+    assert eb.noter_ukendt_udfald(
+        run, rk, "c1", tilstand="confirmed_absent", receipt="host-stopped-clean",
+    ) is True
+
+    row = _call_row(run, "c1")
+    assert row["dispatched"] == 1
+    assert row["settled"] == 1
+    assert row["outcome_state"] == "confirmed_absent"
+    assert row["receipt"] == "host-stopped-clean"
+    st = eb.tilstand(run, rk)
+    assert (st["dispatched"], st["settled"], st["uafgjorte"]) == (1, 1, 0)
+    assert eb.run_tilstand(run)["settled"] == 1
+    # Idempotent: en gentagen `confirmed_absent` må ikke tælle dobbelt.
+    assert eb.noter_ukendt_udfald(run, rk, "c1", tilstand="confirmed_absent") is False
+    assert eb.tilstand(run, rk)["settled"] == 1
+    # Da intet blev udført, må operationen retries med nyt call_id.
+    assert eb.reserver(
+        run, rk, "c2", operation_key="op-conf", effect_class="non_idempotent_write",
+    ) is True
+
+
+def test_durable_tilstand_requested_til_known_effect_afregner_i_ledger():
+    """Tilstand 3 (`known_effect`): kaldet blev udført, effekten er kendt og afregnet."""
+    run, rk = _run(), "rk-known"
+    eb.aabn_runde(run, rk, bestilt=2)
+    assert eb.reserver(
+        run, rk, "c1", operation_key="op-known", effect_class="non_idempotent_write",
+    ) is True
+    assert eb.noter_dispatch(run, rk, "c1") is True
+    assert eb.noter_ukendt_udfald(run, rk, "c1", tilstand="requested", grund="abort") is True
+
+    assert eb.noter_ukendt_udfald(
+        run, rk, "c1", tilstand="known_effect", receipt="commit-sha-99",
+    ) is True
+
+    row = _call_row(run, "c1")
+    assert row["dispatched"] == 1
+    assert row["settled"] == 1
+    assert row["outcome_state"] == "known_effect"
+    assert row["receipt"] == "commit-sha-99"
+    st = eb.tilstand(run, rk)
+    assert (st["dispatched"], st["settled"], st["uafgjorte"]) == (1, 1, 0)
+    assert eb.run_tilstand(run)["settled"] == 1
+    # Terminal: må ikke ændres tilbage til requested eller unknown_outcome.
+    assert eb.noter_ukendt_udfald(run, rk, "c1", tilstand="unknown_outcome") is False
+    assert _call_row(run, "c1")["outcome_state"] == "known_effect"
+
+
+def test_durable_tilstand_unknown_outcome_kan_aldrig_afregnes_som_ren_fejl():
+    """Tilstand 4 (`unknown_outcome`) bevarer `settled=0` og afviser ren fejl-afregning."""
+    run, rk = _run(), "rk-unk"
+    eb.aabn_runde(run, rk, bestilt=2)
+    assert eb.reserver(
+        run, rk, "c1", operation_key="op-unk", effect_class="non_idempotent_write",
+    ) is True
+    assert eb.noter_dispatch(run, rk, "c1") is True
+    assert eb.noter_ukendt_udfald(run, rk, "c1", tilstand="requested", grund="timeout") is True
+    assert eb.noter_ukendt_udfald(
+        run, rk, "c1", tilstand="unknown_outcome", receipt="abandoned-after-grace",
+    ) is True
+
+    row = _call_row(run, "c1")
+    assert row["dispatched"] == 1
+    assert row["settled"] == 0
+    assert row["outcome_state"] == "unknown_outcome"
+    assert row["receipt"] == "abandoned-after-grace"
+
+    # Tilstand 4 må ALDRIG afregnes som en ren fejl eller nedgraderes uden reconciliation.
+    for udfald in ("error", "failed_documented", "cancelled", "confirmed", "unknown_outcome"):
+        assert eb.afregn(run, rk, call_id="c1", udfald=udfald) is False
+    assert eb.noter_ukendt_udfald(run, rk, "c1", tilstand="requested") is False
+    assert eb.noter_ukendt_udfald(run, rk, "c1", tilstand="confirmed") is False
+
+    row_efter = _call_row(run, "c1")
+    assert row_efter["settled"] == 0
+    assert row_efter["outcome_state"] == "unknown_outcome"
+    assert eb.tilstand(run, rk)["uafgjorte"] == 1
+
+
+def test_unknown_outcome_blokerer_mutation_men_ikke_read_only_eller_idempotensnoegle():
+    """Tilstand 4 blokerer replay af mutation uden idempotensnøgle, men tillader
+    beviseligt `read_only` og mutation med samme idempotensnøgle gennem `reserver`."""
+    run, rk0, rk1 = _run(), "rk-0", "rk-1"
+    eb.aabn_runde(run, rk0, bestilt=3)
+    eb.aabn_runde(run, rk1, bestilt=6)
+
+    # 1. Mutation uden idempotensnøgle -> unknown_outcome -> BLOKERET i reserver.
+    assert eb.reserver(
+        run, rk0, "m1", operation_key="op-mut", effect_class="non_idempotent_write",
+    ) is True
+    assert eb.noter_dispatch(run, rk0, "m1") is True
+    assert eb.noter_ukendt_udfald(run, rk0, "m1", tilstand="unknown_outcome") is True
+
+    assert eb.reserver(
+        run, rk1, "m2", operation_key="op-mut", effect_class="non_idempotent_write",
+    ) is False
+    # Må ikke omgås ved at omklassificere retry til read_only eller eftermontere nøgle.
+    assert eb.reserver(
+        run, rk1, "m3", operation_key="op-mut", effect_class="read_only",
+    ) is False
+    assert eb.reserver(
+        run, rk1, "m4", operation_key="op-mut",
+        effect_class="non_idempotent_write", idempotency_key="eftermonteret",
+    ) is False
+
+    # 2. Beviseligt `read_only`-kald -> unknown_outcome -> TILLADT i reserver.
+    assert eb.reserver(
+        run, rk0, "r1", operation_key="op-read", effect_class="read_only",
+    ) is True
+    assert eb.noter_dispatch(run, rk0, "r1") is True
+    assert eb.noter_ukendt_udfald(run, rk0, "r1", tilstand="unknown_outcome") is True
+
+    assert eb.reserver(
+        run, rk1, "r2", operation_key="op-read", effect_class="read_only",
+    ) is True
+
+    # 3. Mutation MED idempotensnøgle -> unknown_outcome. Nøglen alene er IKKE et
+    #    bevis (8/12-2026): kun når den UDFØRENDE tjeneste selv håndhæver den, må
+    #    et retry slippe igennem. Ellers ville nøglen være en undskyldning for at
+    #    udføre mutationen igen.
+    assert eb.reserver(
+        run, rk0, "i1", operation_key="op-idem",
+        effect_class="non_idempotent_write", idempotency_key="idem-key-42",
+        tool_name="nexus_post",
+    ) is True
+    assert eb.noter_dispatch(run, rk0, "i1") is True
+    assert eb.noter_ukendt_udfald(run, rk0, "i1", tilstand="unknown_outcome") is True
+    assert _call_row(run, "i1")["idempotency_key"] == "idem-key-42"
+
+    assert eb.reserver(
+        run, rk1, "i2", operation_key="op-idem",
+        effect_class="non_idempotent_write", idempotency_key="",
+    ) is False
+    assert eb.reserver(
+        run, rk1, "i3", operation_key="op-idem",
+        effect_class="non_idempotent_write", idempotency_key="forkert-noegle",
+    ) is False
+    # Samme nøgle, men INTET værktøj der beviseligt håndhæver den -> BLOKERET.
+    assert eb.reserver(
+        run, rk1, "i4", operation_key="op-idem",
+        effect_class="non_idempotent_write", idempotency_key="idem-key-42",
+    ) is False
+    # Samme nøgle OG et værktøj hvis tjeneste selv håndhæver den -> TILLADT.
+    assert eb.reserver(
+        run, rk1, "i5", operation_key="op-idem",
+        effect_class="non_idempotent_write", idempotency_key="idem-key-42",
+        tool_name="nexus_post",
+    ) is True
+
+
+def test_tool_completed_receipt_slaas_op_paa_call_og_operation_sammen():
+    """Mutation: lookup på kun call_id eller kun operation_key accepterer krydsbinding."""
+    run, rk, _target_scope, verifier_scope = _unknown_and_verifier()
+
+    receipt = eb.valider_tool_completed_receipt(
+        "verify-1", "verify-op", run_id=run,
+    )
+
+    assert receipt["call_id"] == "verify-1"
+    assert receipt["operation_key"] == "verify-op"
+    assert receipt["event_id"] > 0
+    assert receipt["owner"] == verifier_scope["owner"]
+    with pytest.raises(ValueError, match="operation"):
+        eb.valider_tool_completed_receipt("verify-1", "fremmed-op", run_id=run)
+    with pytest.raises(ValueError, match="call_id"):
+        eb.valider_tool_completed_receipt("fremmed-call", "verify-op", run_id=run)
+
+
+def test_reconciliation_evidens_bevarer_legacy_positional_felter():
+    """Mutation: indsæt nye felter før den gamle konklusion/detalje-signatur."""
+    evidence = eb.ReconciliationEvidens(
+        "target-1", "verify-1", "bjorn", "confirmed_applied", "applied",
+    )
+
+    assert evidence.konklusion == "confirmed_applied"
+    assert evidence.detalje == "applied"
+    assert evidence.receipt_operation_key == ""
+
+
+def test_tool_completed_receipt_afviser_tvetydige_dubletter():
+    """Mutation: vælg blot første event, når samme binding findes to gange."""
+    run, rk, _target_scope, verifier_scope = _unknown_and_verifier()
+    _tool_completed_event(
+        run=run, round_key=rk, call_id="verify-1", operation_key="verify-op",
+        scope=verifier_scope,
+    )
+
+    with pytest.raises(ValueError, match="tvetydig"):
+        eb.valider_tool_completed_receipt("verify-1", "verify-op", run_id=run)
+
+
+def test_completed_event_alene_er_ikke_bevis_for_ekstern_virkning():
+    """Selv callerens fritekst må ikke gøre en generisk `status=ok` til effektbevis."""
+    run, rk, _target_scope, verifier_scope = _unknown_and_verifier()
+    with eb._conn() as conn:
+        conn.execute(
+            "DELETE FROM events WHERE kind = 'tool.completed' AND "
+            "json_extract(payload_json, '$.call_id') = 'verify-1'"
+        )
+    _tool_completed_event(
+        run=run, round_key=rk, call_id="verify-1", operation_key="verify-op",
+        scope=verifier_scope,
+    )
+
+    with pytest.raises(ValueError, match="struktureret.*domænebevis"):
+        eb.afklar_operation(
+            run, "target-op",
+            evidens=eb.ReconciliationEvidens(
+                call_id="target-1", receipt_id="verify-1",
+                receipt_operation_key="verify-op", verified_by="bjorn",
+                konklusion="confirmed_applied", detalje="caller siger anvendt",
+            ),
+        )
+
+    assert eb.operation_tilstand(run, operation_key="target-op")["outcome_state"] == "unknown_outcome"
+
+
+def test_verifierens_domaenebevis_skal_matche_maal_og_konklusion():
+    """Mutation: accepter et struktureret bevis for en anden effektkonklusion."""
+    run, _rk, _target_scope, _verifier_scope = _unknown_and_verifier(
+        evidence_conclusion="confirmed_absent",
+    )
+
+    with pytest.raises(ValueError, match="mål-call.*mål-operation.*konklusion"):
+        eb.afklar_operation(
+            run, "target-op",
+            evidens=eb.ReconciliationEvidens(
+                call_id="target-1", receipt_id="verify-1",
+                receipt_operation_key="verify-op", verified_by="bjorn",
+                konklusion="confirmed_applied", detalje="caller siger anvendt",
+            ),
+        )
+
+    assert eb.operation_tilstand(run, operation_key="target-op")["outcome_state"] == "unknown_outcome"
+
+
+def test_verifikationsoperation_kraever_samme_autoritet_som_maaloperationen():
+    """Mutation: fjern sammenligningen af owner/workspace/target/mandat."""
+    foreign = {
+        "owner": "michelle", "workspace": "other", "target": "server:interactive",
+        "session_id": "s2", "mandate": "mandate-foreign", "tool_scope": "all",
+    }
+    run, _rk, _target_scope, _verifier_scope = _unknown_and_verifier(
+        verifier_scope=foreign,
+    )
+
+    with pytest.raises(ValueError, match="autoritet"):
+        eb.afklar_operation(
+            run, "target-op",
+            evidens=eb.ReconciliationEvidens(
+                call_id="target-1", receipt_id="verify-1",
+                receipt_operation_key="verify-op", verified_by="michelle",
+                konklusion="confirmed_absent", detalje="målet findes ikke",
+            ),
+        )
+
+    assert eb.operation_tilstand(run, operation_key="target-op")["outcome_state"] == "unknown_outcome"
+
+
+def test_autoriseret_verifier_kan_afklare_eksplicit_bundet_operation():
+    """Den positive kontrakt: target + verifier + receipt + autoritet er eksplicitte."""
+    run, _rk, _target_scope, _verifier_scope = _unknown_and_verifier()
+
+    changed = eb.afklar_operation(
+        run, "target-op",
+        evidens=eb.ReconciliationEvidens(
+            call_id="target-1", receipt_id="verify-1",
+            receipt_operation_key="verify-op", verified_by="bjorn",
+            konklusion="confirmed_absent", detalje="målet findes ikke",
+        ),
+    )
+
+    assert changed == 1
+    assert eb.operation_tilstand(run, operation_key="target-op")["outcome_state"] == ""
+    # Den afklarede række er ikke længere uafklaret; replay er åbent for absent.
+    assert eb.reserver(
+        run, "rk-receipt", "target-2", operation_key="target-op",
+        effect_class="non_idempotent_write", operation_scope=_target_scope,
+    ) is True
+
+
+def test_compensated_kraever_selvstaendig_policy_reference():
+    """Mutation: behandl compensation som en almindelig receipt-konklusion."""
+    policy = "policy:write-file-rollback:v1"
+    run, _rk, _target_scope, _verifier_scope = _unknown_and_verifier(
+        evidence_conclusion="compensated", evidence_policy=policy,
+    )
+    base = dict(
+        call_id="target-1", receipt_id="verify-1",
+        receipt_operation_key="verify-op", verified_by="bjorn",
+        konklusion="compensated", detalje="rollback verificeret",
+    )
+
+    with pytest.raises(ValueError, match="compensation_policy"):
+        eb.afklar_operation(run, "target-op", evidens=eb.ReconciliationEvidens(**base))
+    assert eb.operation_tilstand(run, operation_key="target-op")["outcome_state"] == "unknown_outcome"
+
+    assert eb.afklar_operation(
+        run, "target-op",
+        evidens=eb.ReconciliationEvidens(
+            **base, compensation_policy=policy,
+        ),
+    ) == 1

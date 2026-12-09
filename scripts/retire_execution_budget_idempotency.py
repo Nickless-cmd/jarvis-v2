@@ -22,6 +22,12 @@ def migrate(conn: sqlite3.Connection, *, apply: bool = False) -> dict:
             raise ValueError('execution_budget_calls does not exist')
         if 'idempotency_key' not in columns:
             result = {'status': 'already_absent'}
+        elif 'tool_name' in columns:
+            #: `tool_name` findes kun i det NYE skema, hvor `idempotency_key`
+            #: er genindfoert og faktisk bruges af afregningen (8/12-2026).
+            #: At fjerne den her ville slette en kolonne i brug — scriptet er
+            #: en engangs-migration for legacy-DB'er og skal naegte.
+            result = {'status': 'in_use'}
         else:
             if conn.execute("SELECT 1 FROM execution_budget_calls WHERE coalesce(idempotency_key, '') <> '' LIMIT 1").fetchone():
                 raise ValueError('refusing to discard nonempty idempotency_key values')

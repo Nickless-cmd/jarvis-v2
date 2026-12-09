@@ -375,6 +375,25 @@ def pytest_terminal_summary(terminalreporter, config):
 
 
 @pytest.fixture(autouse=True)
+def _g2_test_harness():
+    """Markér at G2-referencelaget måles ISOLERET af test-infrastrukturen.
+
+    Kontrakten er FAIL-CLOSED som standard: en principal hvis identitet ingen
+    levende runtime-kontekst kan bekræfte får ingen adgang. Det låste
+    acceptgrundlag i ``tests/g2/`` konstruerer ``AccessContext`` direkte for at
+    måle kontrakten — ikke koblingen — og kræver derfor denne markør. Den
+    sættes KUN her; produktionskode har ingen vej til den (se
+    ``tests/test_reference_contract_production_entrypoints.py``). Tests der
+    bevidst simulerer produktionskonteksten slår den fra med
+    ``reference_contract.test_harness(False)``.
+    """
+    from core.services.reference_contract import test_harness
+
+    with test_harness(True):
+        yield
+
+
+@pytest.fixture(autouse=True)
 def _pin_deployment_env_for_tests(monkeypatch):
     """Ingen test må arve maskinens levende deploy-env (§20-sikkerhedsflag).
 
@@ -601,10 +620,23 @@ def _guard_prod_shared_dir(request, monkeypatch, _prod_home_shield_dir):
     yield
 
 
-@pytest.fixture(scope="session")
-def _prod_state_shield_dir(tmp_path_factory):
-    """Én tmp-mappe pr. session som `state_store`s JSON-filer peges mod."""
-    return tmp_path_factory.mktemp("prod_state_shield")
+@pytest.fixture()
+def _prod_state_shield_dir(tmp_path):
+    """Én tmp-mappe pr. TEST som `state_store`s JSON-filer peges mod.
+
+    Var session-scoped indtil 8/12-2026. Det gav ÉN delt mappe for hele
+    suiten, saa et mandat skrevet af én test var aktiv i alle foelgende tests:
+    `session_mandates.json` ligger i `state_store` og blev derfor laest paa
+    tvaers af testfiler. En unik session i den enkelte test var ikke nok
+    isolation — lageret selv var delt. Per-test er den eneste grad der ikke
+    kan laekke, og den daekker ALLE state-filer, ikke kun mandaterne.
+    """
+    #: Mappen skal FINDES (ellers FileNotFoundError i stedet for isolation),
+    #: men den maa ikke ligge INDE i `tmp_path`: file_watch overvaager
+    #: `tmp_path` og talte den som en ekstra aendring (maalt 9/12-2026).
+    sti = tmp_path.parent / f"{tmp_path.name}-state" / "prod_state_shield"
+    sti.mkdir(parents=True, exist_ok=True)
+    return sti
 
 
 @pytest.fixture(autouse=True)

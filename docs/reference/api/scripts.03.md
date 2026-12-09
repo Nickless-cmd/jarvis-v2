@@ -2,6 +2,13 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `scripts/migrate_member_session_titles.py`
+_Encrypt existing member chat titles without printing private text._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `migrate` | `(*, dry_run=…, batch_size=…)` | — | [src](../../../scripts/migrate_member_session_titles.py#L10) |
+
 ## `scripts/migrate_recall_ownership.py`
 _Dry-run, apply or roll back a signed recall ownership migration._
 
@@ -363,7 +370,7 @@ _Retire the unused, empty legacy budget column without discarding data._
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
 | function | `migrate` | `(conn, *, apply=…)` | — | [src](../../../scripts/retire_execution_budget_idempotency.py#L15) |
-| function | `main` | `()` | — | [src](../../../scripts/retire_execution_budget_idempotency.py#L40) |
+| function | `main` | `()` | — | [src](../../../scripts/retire_execution_budget_idempotency.py#L46) |
 
 ## `scripts/review_consent_registry.py`
 _Read-only audit of CONSENT_REGISTRY.json. Deletes and modifies nothing._
@@ -424,11 +431,4 @@ _Seed cognitive state tables with initial values based on known context._
 | function | `seed_rhythm` | `()` | Seed rytme-tilstanden ud fra nuværende UTC-time. | [src](../../../scripts/seed_cognitive_state.py#L180) |
 | function | `seed_chronicle` | `()` | Seed en initial chronicle-post (2026-W14: narrativ, key_events, lessons). | [src](../../../scripts/seed_cognitive_state.py#L208) |
 | function | `main` | `()` | Kør alle seed-funktioner i rækkefølge og print samlet status. | [src](../../../scripts/seed_cognitive_state.py#L241) |
-
-## `scripts/setup_google_calendar.py`
-_One-time OAuth setup for Google Calendar._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `main` | `()` | — | [src](../../../scripts/setup_google_calendar.py#L17) |
 

@@ -5,6 +5,7 @@ Trin 5 (`duplicate_suppressed` skjuler aldrig et andet kalds ukendte udfald).
 from __future__ import annotations
 
 import asyncio
+import json
 import sqlite3
 import uuid
 
@@ -29,6 +30,32 @@ def _isoleret_db(tmp_path, monkeypatch):
 
 def _rid(prefix: str = "run") -> str:
     return f"{prefix}-{uuid.uuid4().hex[:8]}"
+
+
+def _completed_receipt(run, rk, call_id, op_key, scope, *, target_call, target_op):
+    payload = {
+        "tool": "verify_file_contains", "status": "ok", "run_id": run,
+        "round_key": rk, "tool_use_id": call_id, "call_id": call_id,
+        "operation_key": op_key, "owner": scope.get("owner", ""),
+        "workspace": scope.get("workspace", ""),
+        "execution_target": scope.get("target", ""),
+        "mandate": scope.get("mandate", ""),
+        "reconciliation_evidence": {
+            "target_call_id": target_call,
+            "target_operation_key": target_op,
+            "conclusion": "confirmed_absent",
+            "detail": "verificeret ikke skrevet",
+        },
+    }
+    with eb._conn() as conn:
+        conn.execute(
+            "CREATE TABLE IF NOT EXISTS events (id INTEGER PRIMARY KEY AUTOINCREMENT, "
+            "kind TEXT NOT NULL, payload_json TEXT NOT NULL, created_at TEXT NOT NULL)"
+        )
+        conn.execute(
+            "INSERT INTO events(kind, payload_json, created_at) VALUES (?,?,?)",
+            ("tool.completed", json.dumps(payload), "2026-12-08T12:00:00+00:00"),
+        )
 
 
 # ── Trin 3: Afgrænset operationsnøgle & cross-round unknown_outcome ──────
@@ -107,24 +134,33 @@ def test_ukendt_udfald_blokerer_genkoersel_paa_tvaers_af_runder_og_nyt_id():
     with pytest.raises(ValueError):
         eb.afklar_operation(run, op, evidens={"call_id": "call_0", "receipt_id": "call_0", "verified_by": "owner"})
     # En fri streng der ikke findes i ledgeren er ikke bevis.
+    # Verifikations-rækken er en SEPARAT, afsluttet operation. Dens completed-
+    # event er receipt-kilden; målforbindelsen bæres eksplicit i evidensen.
+    assert eb.reserver(run, rk1, "verify-1", operation_key="verify-op",
+                       effect_class="read_only", operation_scope=scope) is True
+    assert eb.noter_dispatch(run, rk1, "verify-1") is True
+    assert eb.afregn(run, rk1, call_id="verify-1", udfald="ok") is True
+    _completed_receipt(
+        run, rk1, "verify-1", "verify-op", scope,
+        target_call="call_0", target_op=op,
+    )
     with pytest.raises(ValueError):
         eb.afklar_operation(
             run, op,
             evidens=eb.ReconciliationEvidens(
-                call_id="call_0", receipt_id="verify-read-9", verified_by="owner",
+                call_id="call_0", receipt_id="verify-read-9",
+                receipt_operation_key="verify-op", verified_by="bjorn",
+                detalje="verificeret ikke skrevet",
             ),
         )
-
-    # En FAKTISK verifikations-raekke i ledgeren er det eneste der kan vaere bevis.
-    assert eb.reserver(run, rk1, "verify-1", operation_key="verify-op",
-                       effect_class="read_only", operation_scope=scope) is True
-    assert eb.noter_dispatch(run, rk1, "verify-1") is True
 
     # Rigtig receipt, forkert call_id → ingen raekke rammes.
     assert eb.afklar_operation(
         run, op,
         evidens=eb.ReconciliationEvidens(
-            call_id="forkert_id", receipt_id="verify-1", verified_by="owner",
+            call_id="forkert_id", receipt_id="verify-1",
+            receipt_operation_key="verify-op", verified_by="bjorn",
+            detalje="verificeret ikke skrevet",
         ),
     ) == 0
     assert eb.afklar_operation(
@@ -132,7 +168,8 @@ def test_ukendt_udfald_blokerer_genkoersel_paa_tvaers_af_runder_og_nyt_id():
         evidens=eb.ReconciliationEvidens(
             call_id="call_0",
             receipt_id="verify-1",
-            verified_by="owner",
+            receipt_operation_key="verify-op",
+            verified_by="bjorn",
             konklusion="confirmed_absent",
             detalje="verificeret ikke skrevet",
         ),
@@ -141,54 +178,73 @@ def test_ukendt_udfald_blokerer_genkoersel_paa_tvaers_af_runder_og_nyt_id():
                        effect_class=eff, operation_scope=scope) is True
 
 
-def test_read_only_maa_gentages_paa_tvaers_af_runder_men_ikke_ubegraenset(monkeypatch):
+def test_uafklaret_udfald_blokerer_mutation_indtil_reconciliation(monkeypatch):
+    """Et uafklaret ukendt udfald blokerer replay af en MUTATION, og kun en
+    faktisk kvitteringsraekke aabner for den.
+
+    Rettet ved integrationen 8/12-2026. Testen brugte oprindeligt en
+    ``read_file`` og kraevede at replay blev blokeret UBETINGET. Det strider mod
+    den kontrakt ledgeren faktisk haandhaever: en beviseligt ``read_only``
+    operation (baade den tidligere raekke og det nye kald) maa gentages, fordi
+    der ikke kan vaere nogen sideeffekt at gentage over. Den lempelse er daekket
+    af ``tests/test_execution_budget.py::test_unknown_outcome_blokerer_mutation_men_ikke_read_only_eller_idempotensnoegle``.
+    Sikkerhedsegenskaben her — at en mutation ikke maa gentages automatisk, og
+    ikke kan omdoebes til laesning for at slippe igennem — er uaendret.
+    """
     monkeypatch.setattr(eb, "haarde_graenser", lambda: eb.Graenser(
         max_dispatched=0, max_concurrent=5, max_attempts=2, max_seconds=0.0,
     ))
     run = _rid()
     rk0, rk1, rk2 = f"{run}:round:0", f"{run}:round:1", f"{run}:round:2"
     op, scope = eb.byg_operationsnoegle(
-        "read_file", {"path": "/tmp/foo"},
+        "write_file", {"path": "/tmp/foo"},
         owner="bjorn", workspace="bjorn", target="server", mandate=run,
     )
-    eff = eb.effektklasse("read_file", {"path": "/tmp/foo"})
-    assert eff == "read_only"
+    eff = eb.effektklasse("write_file", {"path": "/tmp/foo"})
+    assert not eb.er_laesende(eff), f"forudsaetning: mutation, fik {eff!r}"
 
-    eb.aabn_runde(run, rk0, bestilt=1)
+    eb.aabn_runde(run, rk0, bestilt=2)
     assert eb.reserver(run, rk0, "c0", operation_key=op,
                        effect_class=eff, operation_scope=scope) is True
     eb.noter_dispatch(run, rk0, "c0")
     eb.noter_ukendt_udfald(run, rk0, "c0", grund="timeout")
 
-    # Et uafklaret ukendt udfald blokerer replay UBETINGET — ogsaa for read_only.
-    # En læsning hvis udfald vi ikke kender maa ikke gentages frit; kun eksplicit
-    # reconciliation aabner for den.
+    # En mutation hvis udfald vi ikke kender maa ikke gentages automatisk; kun
+    # eksplicit reconciliation med en faktisk kvittering aabner for den.
     eb.aabn_runde(run, rk1, bestilt=1)
     assert eb.reserver(run, rk1, "c1", operation_key=op,
                        effect_class=eff, operation_scope=scope) is False
 
-    # Efter reconciliation maa læsningen gentages inden for det autoriserede budget...
+    assert eb.reserver(run, rk1, "verify-1", operation_key="verify-op",
+                       effect_class="read_only", operation_scope=scope) is True
+    assert eb.noter_dispatch(run, rk1, "verify-1") is True
+    assert eb.afregn(run, rk1, call_id="verify-1", udfald="ok") is True
+    _completed_receipt(
+        run, rk1, "verify-1", "verify-op", scope,
+        target_call="c0", target_op=op,
+    )
+
+    # Efter reconciliation maa kaldet gentages inden for det autoriserede budget...
     # Beviset skal vaere en FAKTISK raekke i ledgeren — ikke en fri streng, og ikke
     # det fejlede call_id selv.
     with pytest.raises(ValueError):
         eb.afklar_operation(
             run, op,
             evidens=eb.ReconciliationEvidens(
-                call_id="c0", receipt_id="c0", verified_by="owner",
-                konklusion="confirmed_absent",
+                call_id="c0", receipt_id="c0", receipt_operation_key="verify-op",
+                verified_by="bjorn", konklusion="confirmed_absent",
+                detalje="timeout, intet skrevet",
             ),
         )  # receipt_id == call_id er selv-reference og afvises
-    assert eb.reserver(run, rk1, "verify-1", operation_key="verify-op",
-                       effect_class="read_only", operation_scope=scope) is True
-    assert eb.noter_dispatch(run, rk1, "verify-1") is True
     assert eb.afklar_operation(
         run, op,
         evidens=eb.ReconciliationEvidens(
-            call_id="c0", receipt_id="verify-1", verified_by="owner",
+            call_id="c0", receipt_id="verify-1", receipt_operation_key="verify-op",
+            verified_by="bjorn",
             konklusion="confirmed_absent", detalje="timeout, intet skrevet",
         ),
     ) == 1
-    # Efter reconciliation maa laesningen gentages — forsøg 2 af 2.
+    # Efter reconciliation maa kaldet gentages — forsoeg 2 af 2.
     assert eb.reserver(run, rk1, "c1", operation_key=op,
                        effect_class=eff, operation_scope=scope) is True
     # ...men IKKE ubegraenset: forsøgsgraensen gaelder stadig paa tvaers af runder.

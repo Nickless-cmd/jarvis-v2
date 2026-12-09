@@ -59,8 +59,37 @@ def _signature(tool_name: str, arguments: dict[str, Any]) -> str:
         str(k): v for k, v in dict(arguments or {}).items()
         if not str(k).startswith("_runtime_")
     }
-    payload = {"tool_name": str(tool_name), "arguments": clean_args}
+    # G2 (Bjoern 9/12-2026): principalen SKAL ind i noeglen. Uden den kunne et
+    # svar gemt for én principal serveres for en anden — og for
+    # `read_tool_result` betoed det at autorisation, revocation og udloeb blev
+    # omgaaet i op til _MAX_AGE_SECONDS. Autorisation skal haandhaeves ved
+    # CACHE-HIT, ikke kun ved det foerste kald.
+    payload = {
+        "tool_name": str(tool_name),
+        "arguments": clean_args,
+        "principal": _principal_key(),
+    }
     return json.dumps(payload, ensure_ascii=False, sort_keys=True)
+
+
+def _principal_key() -> str:
+    """Den principal svaret blev produceret FOR — laest ved hvert kald.
+
+    Bruger og workspace er det der afgoer adgang i referencekontrakten, saa de
+    er det der afgoer om et cachet svar maa genbruges. Kan principalen ikke
+    fastslaas, giver noeglen en tom markering: saa rammer to ukendte principaler
+    hinandens poster, hvilket er praecis den gamle adfaerd — men kun for
+    kald uden identitet, hvor der ikke er noget at laekke imellem.
+    """
+    try:
+        from core.services.reference_contract import _runtime_identity
+
+        live = _runtime_identity()
+    except Exception:  # noqa: BLE001 — en manglende principal maa ikke kaste her
+        return ""
+    return "|".join(
+        str(live.get(k) or "") for k in ("user_id", "workspace_id", "agent_id")
+    )
 
 
 # Hvor længe et cachet svar må genbruges.

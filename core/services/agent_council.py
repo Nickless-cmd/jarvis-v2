@@ -126,6 +126,10 @@ def convene(*, owner_user_id: str, origin_session_id: str, topic: str, facts: st
                 owner_user_id=owner_user_id, origin_session_id=origin_session_id,
                 parent_run_id=parent_run_id, parent_agent_id=parent_agent_id,
                 mandate=mandate, wake_parent=False, **plan)
+            from core.services import agent_budget
+            reservation = str((plan.get("budget_decision") or {}).get("reservation_id") or "")
+            if out.get("status") == "accepted" and reservation:
+                agent_budget.bind(reservation, str(out.get("assignment_id") or ""))
         if out.get("status") != "accepted":
             _abandon(owner_user_id, origin_session_id, cid, started, store.PROVISIONING)
             return {**out, "council_id": cid, "failed_member": i, "council_status": store.CANCELLED,
@@ -259,7 +263,7 @@ def _dispatch_synthesis(c: dict[str, Any], outcomes: list[dict[str, Any]]) -> di
     ``team_id`` saettes til raadets id, saa to raad med identisk emne og identiske udfald
     ikke kolliderer paa samme ``mandate_id``.
     """
-    from core.services import agent_task_facade as facade
+    from core.services import agent_budget, agent_task_facade as facade
     instruktion, datagrundlag = synthesis_goal(c["topic"], outcomes)
     try:
         plan = facade.derive(
@@ -282,10 +286,28 @@ def _dispatch_synthesis(c: dict[str, Any], outcomes: list[dict[str, Any]]) -> di
     # Den eksplicitte noegle bevares: raadets identitet er stabil, ogsaa hvis et
     # medlemssvar indeholder noget der aendrer sig mellem to ticks.
     plan["idempotency_key"] = f"{c['council_id']}:synthesis"
-    return svc.dispatch_agent(
-        owner_user_id=c["owner_user_id"], origin_session_id=c["origin_session_id"],
-        parent_run_id=c["parent_run_id"], parent_agent_id=c["parent_agent_id"] or "jarvis",
-        mandate=mandate, wake_parent=False, **plan)
+    plan["mandate"] = mandate
+    refusal = facade._reserve_plan(
+        plan, parent_agent_id=c["parent_agent_id"] or "jarvis",
+        parent_run_id=c["parent_run_id"],
+    )
+    if refusal is not None:
+        return refusal
+    mandate = plan.pop("mandate")
+    try:
+        out = svc.dispatch_agent(
+            owner_user_id=c["owner_user_id"], origin_session_id=c["origin_session_id"],
+            parent_run_id=c["parent_run_id"], parent_agent_id=c["parent_agent_id"] or "jarvis",
+            mandate=mandate, wake_parent=False, **plan)
+    except BaseException:
+        facade._release_plans([plan])
+        raise
+    reservation = str((plan.get("budget_decision") or {}).get("reservation_id") or "")
+    if out.get("status") == "accepted" and reservation:
+        agent_budget.bind(reservation, str(out.get("assignment_id") or ""))
+    elif out.get("status") != "accepted":
+        facade._release_plans([plan])
+    return out
 
 
 def advance() -> list[dict[str, Any]]:

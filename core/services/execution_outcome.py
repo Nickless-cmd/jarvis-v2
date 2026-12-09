@@ -145,6 +145,26 @@ _LÆSENDE_KONTRAKT = frozenset({
     "central_query", "nexus_post", "video_budget_status",
 })
 
+#: Præsentationsværktøjer — de bygger en VISNING, ikke en tilstand.
+#:
+#: Målt 9/12-2026, før klassen fandtes: `vaelg_flade`, `vis_graf` og
+#: `render_mermaid` slog alle op som `unknown`, fordi de hverken stod i
+#: `_LÆSENDE_KONTRAKT` eller havde en post i kontraktopslaget. `unknown`
+#: behandles som skrivende, så PTC-toolboxen skar dem væk — og et program kunne
+#: ikke bygge en flade, uanset at det er hele pointen med PTC.
+#:
+#: Klassen er med vilje IKKE `read_only`. Verificeret i kilden: `vis_graf` og
+#: `render_mermaid` skriver en PNG i workspace'et, registrerer en vedhæftning og
+#: lægger en post på turen; `vaelg_flade` tæller adoption. De er
+#: ikke-destruktive og scope-lokale — ingen brugerdata, git, netværk eller
+#: systemtilstand røres — men de er heller ikke rene læsninger, og at kalde dem
+#: det ville gøre klassifikationen til en løgn. Derfor en særskilt klasse:
+#: toolboxen må EKSPONERE den, mutationsbarrieren må ikke behandle den som
+#: uskadelig (`_er_beviseligt_uskadeligt` kræver fortsat `read_only`).
+_PRÆSENTATIONS_KONTRAKT = frozenset({
+    "vaelg_flade", "vis_graf", "render_mermaid",
+})
+
 #: Værktøjer hvis argument afgør effekten — de skal inspiceres, ikke gættes.
 _SKAL_INSPICERES = frozenset({
     "bash", "operator_bash", "bash_session_run", "operator_bash_session_run",
@@ -201,6 +221,8 @@ def _effekt(tool_name: str, arguments: dict | None = None) -> str:
     navn = str(tool_name or "").strip()
     if navn in _LÆSENDE_KONTRAKT:
         return "read_only"
+    if navn in _PRÆSENTATIONS_KONTRAKT:
+        return "presentation"
     if navn in _SKAL_INSPICERES:
         args = dict(arguments or {})
         kommando = args.get("command") or args.get("cmd") or ""

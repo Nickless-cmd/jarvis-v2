@@ -267,6 +267,19 @@ side-8f240f73c7: added a pinned-source interim prompt-composition appendix. Actu
 ## 2026-12-08 — side-665c1e4b7e — Audio measurement provenance
 
 The active audio path is a deterministic amplitude classifier, not an LLM call. Archive metadata now carries its measurement question, question_kind, interpretation_method and model_called=false. The new regression failed before the change; all 17 sensing tests pass. Not deployed; no live archive row has been created or rewritten.
+## 2026-12-08 — Idempotency wired end to end, budget layers separated, decision visible before dispatch
+
+- **Done:** `idempotency_key` now flows from the tool arguments through `_operations_kontekst` to `reserver()` on **both** production paths (it was accepted but never passed — the idem branch was dead code in drift); a legacy row without a documented tool identity no longer borrows trust from a new name (both sides must name the same enforcing tool); budget layers separated into `role_default` / `requested` / `granted` (clamped by `role_ceiling`, not the default) / `parent_remaining` / `effective`, all persisted in `budget_json`; `parent_remaining` is a real parameter on `derive`. New `tests/test_idempotency_chain_e2e.py` (4 tests) drives the real executor and route — allowed and refused retries both measured there, not through direct ledger calls. Three budget tests now read the **actual row** from an isolated sqlite instead of monkeypatching `accept_assignment`. 173 passed on the affected regression; docs regenerated, drift clean.
+- **Not done:** `afklar_operation` still has zero production callers — reconciliation exists without a consumer; wiring it is a decision about authority and evidence, not a mechanical hook. Full 31,147-test suite runs in the background against a pinned baseline; not observed in drift with a live client.
+- **Decision recorded:** the role default is a **starting point**, not the authoritative maximum. A higher request from Jarvis with a mandate is an allocation clamped by a per-role ceiling; never-escalate still applies to model-supplied values.
+- **Next:** G5–G8 per `docs/analysis/2026-12-07-model-native-execution-spec.md` §12, including the Intelligent UI extension.
+
+## 2026-12-08 — retention/g2 integrated into main on an isolated candidate branch: verified in code, NOT observed live, main NOT moved
+
+- **Done:** integration worktree on `origin/main` (`a2d5b844b`); the shared checkout's 27 staged files from another session were exported to a patch before anything was touched and left untouched; `retention/g2` merged with conflicts in documentation only (zero conflict markers in code/tests, 125 files); both sides' execution, reference, retention and continuation mechanisms verified present by grep on the merged tree; docs regenerated from the merged tree, `docs_drift_check` clean (hard=0); the executor-driven e2e test closes the gap GPT named (`noter_ukendt_udfald` is called by the executor, never by the test); 435 passed / 1 skipped on the acceptance and regression suites.
+- **Not done:** the full 31,147-test suite was not completed on the candidate (1 core, ≈4 h); `main` was not moved; not deployed; not observed in drift with a live client.
+- **Decision recorded:** the two sides disagreed on whether an unresolved `unknown_outcome` blocks a provably `read_only` replay. `afklar_operation` has zero production callers, so the strict reading blocks a harmless read forever; the branch test's scenario was changed to a mutation instead of weakening the executor rule.
+- **Next:** G5–G8 per `docs/analysis/2026-12-07-model-native-execution-spec.md` §12, without re-implementing working mechanisms.
 
 ## 2026-12-08 — In-session task continuation: built, tested, not yet observed in production
 

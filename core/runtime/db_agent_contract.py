@@ -292,6 +292,9 @@ def accept_assignment(
         agent_id, goal, parent_agent_id, parent_run_id, input_refs or [],
         expected_result, target, deadline_at, budget or {})
     conn = _conn()
+    from core.services import agent_budget
+    agent_budget.ensure_schema(conn)
+    conn.commit()
     conn.execute("BEGIN IMMEDIATE")
     try:
         if idempotency_key:
@@ -353,6 +356,9 @@ def accept_assignment(
             "VALUES (?,?, 'queued', ?, ?, 1, ?, ?)",
             (run_id, agent_id, assignment_id, owner, now, now),
         )
+        reservation_id = str(((budget or {}).get("decision") or {}).get("reservation_id") or "")
+        if reservation_id and not agent_budget.bind_in_tx(conn, reservation_id, assignment_id):
+            raise ContractError("BUDGET_EXHAUSTED", "reservationen er ikke længere aktiv")
         conn.commit()
     except BaseException:
         conn.rollback()
@@ -441,6 +447,12 @@ def commit_terminal_outcome(
     if status not in ASSIGNMENT_TERMINAL:
         raise ContractError("INVALID_TRANSITION", f"{status} er ikke terminal")
     conn = _conn()
+    # Agentbudget-schemaet sikres FØR transaktionen. Inde i BEGIN IMMEDIATE
+    # bruges kun denne forbindelse; connect() midt i transaktionen kan rulle den
+    # åbne transaktion tilbage gennem den trådlokale pool.
+    from core.services import agent_budget
+    agent_budget.ensure_schema(conn)
+    conn.commit()
     conn.execute("BEGIN IMMEDIATE")
     try:
         a = conn.execute(
@@ -522,6 +534,7 @@ def commit_terminal_outcome(
         )
         from core.runtime.db_agent_wait import evaluate_in_tx
         fired = evaluate_in_tx(conn, assignment_id)  # ventekontrakter, samme transaktion
+        agent_budget.settle_assignment_in_tx(conn, assignment_id, str(a["agent_id"]))
         conn.commit()
     except BaseException:
         conn.rollback()
@@ -1619,6 +1632,8 @@ def discard_unstarted_assignment(*, agent_id: str, owner_user_id: str) -> bool:
         if started or sent or others:
             conn.rollback()
             return False
+        from core.services import agent_budget
+        agent_budget.release_assignment_in_tx(conn, aid)
         run_ids = [r["run_id"] for r in conn.execute("SELECT run_id FROM agent_runs WHERE assignment_id=?",
                                                      (aid,)).fetchall()]
         for rid in run_ids:

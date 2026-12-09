@@ -85,6 +85,25 @@ _Reproducérbart latency/concurrency-benchmark for Ollama-lanen._
 | function | `bench_concurrency` | `(model, ks=…)` | Concurrency-skalering: K parallelle kald, wall-clock pr. K. | [src](../../../scripts/bench_ollama_concurrency.py#L79) |
 | function | `main` | `()` | — | [src](../../../scripts/bench_ollama_concurrency.py#L93) |
 
+## `scripts/bench_ptc_five_tasks.py`
+_Femdelt benchmark: native værktøjsvej vs. PTC run_code._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_opsaet` | `()` | — | [src](../../../scripts/bench_ptc_five_tasks.py#L32) |
+| function | `_key` | `()` | — | [src](../../../scripts/bench_ptc_five_tasks.py#L64) |
+| function | `http` | `(messages, tools, timeout=…)` | Ét modelkald. ``timeout`` er kalderens restbudget, ikke en fast konstant. | [src](../../../scripts/bench_ptc_five_tasks.py#L69) |
+| function | `_pris_tabel` | `()` | Tabellen bor i cheap_provider_runtime_adapters, ikke central_cost_surface. | [src](../../../scripts/bench_ptc_five_tasks.py#L86) |
+| function | `_cost` | `(u, tabel)` | Pris ud fra tabellens EGNE noegler: cache_hit, cache_miss, output. | [src](../../../scripts/bench_ptc_five_tasks.py#L99) |
+| function | `_load` | `()` | — | [src](../../../scripts/bench_ptc_five_tasks.py#L108) |
+| function | `_save` | `(results)` | — | [src](../../../scripts/bench_ptc_five_tasks.py#L117) |
+| function | `_korrekt` | `(svar, forventet)` | — | [src](../../../scripts/bench_ptc_five_tasks.py#L123) |
+| function | `_rens_repo_state` | `(obj)` | Fjern Jarvis' egen ``_repo_state``-blok fra et vaerktoejssvar. | [src](../../../scripts/bench_ptc_five_tasks.py#L130) |
+| function | `_runde_loop` | `(prompt, tools, kald, system=…, max_runder=…)` | Kør én arm. Returnerer rå måling; kaster ikke — fejl bæres i resultatet. | [src](../../../scripts/bench_ptc_five_tasks.py#L153) |
+| function | `maal` | `(navn, prompt, forventet, arm, koersel, tools, toolbox_tekst)` | — | [src](../../../scripts/bench_ptc_five_tasks.py#L237) |
+| function | `main` | `()` | — | [src](../../../scripts/bench_ptc_five_tasks.py#L290) |
+| function | `_opsummer_alt` | `(results)` | Genberegn pris for ALLE raekker (ogsaa dem uden) og skriv tabellen. | [src](../../../scripts/bench_ptc_five_tasks.py#L321) |
+
 ## `scripts/block_literal_credentials.py`
 _Blokér credential-lignende NAVNE der får en literal streng-VÆRDI._
 
@@ -486,12 +505,4 @@ _Kør goal-reporteren: skriv tick-kvalitet, heed-rate og adherence til målet._
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
 | function | `main` | `(argv)` | — | [src](../../../scripts/goal_report.py#L17) |
-
-## `scripts/god_file_map.py`
-_Read-only god-fil-kort: alle egne .py-filer ≥1500 linjer, karakteriseret (linjer, funktioner,_
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `own_py_files` | `()` | — | [src](../../../scripts/god_file_map.py#L14) |
-| function | `blast` | `(dotted, target_rel)` | — | [src](../../../scripts/god_file_map.py#L24) |
 

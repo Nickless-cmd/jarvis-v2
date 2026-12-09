@@ -69,6 +69,13 @@ import math
 import sqlite3
 from dataclasses import dataclass
 
+from core.services.execution_reconciliation import (
+    ReconciliationEvidens,
+    _REPLAY_BLOKERET,
+    afklar_operation,
+    reconciliation_historik,
+)
+
 logger = logging.getLogger(__name__)
 
 
@@ -144,6 +151,41 @@ def effektklasse(tool_name: str, arguments: dict | None = None) -> str:
 def er_laesende(effect_class: str) -> bool:
     """Kun eksplicit og beviseligt `read_only` — alt andet behandles som skrivende."""
     return str(effect_class or "").strip() == "read_only"
+
+
+def er_praesentation(effect_class: str) -> bool:
+    """Præsentation: en visning bygges, ikke en tilstand.
+
+    Ikke det samme som `read_only` — `vis_graf` og `render_mermaid` skriver en
+    fil i workspace'et. Klassen findes fordi et PTC-program skal kunne bygge en
+    flade uden at toolboxen enten lyver om effekten eller skærer værktøjet væk.
+    Mutationsbarrieren bruger `er_laesende`, ikke denne.
+    """
+    return str(effect_class or "").strip() == "presentation"
+
+#: Vaerktoejer hvor den UDFOERENDE tjeneste selv haandhaever noeglen — dvs. et
+#: gentaget kald med samme noegle returnerer det SAMME resultat i stedet for at
+#: udfoere virkningen igen. Kun disse maa slippe en mutation igennem et uafklaret
+#: udfald paa en identisk noegle: en noegle VI skriver i ledgeren er ikke et bevis
+#: — beviset er haandhaevelsen i den anden ende.
+#:
+#: Hver post kraever et konkret sted i kilden der viser haandhaevelsen. Tilfoej
+#: aldrig et navn her fordi det «lyder idempotent».
+IDEMPOTENS_HAANDHAEVET: dict[str, str] = {
+    # UNIQUE-kolonne + opslag FOER oprettelse: samme noegle genbruger jobbet.
+    "veo_video_generate": "core/services/veo_job_store.py:30 (UNIQUE) + get_job_by_idempotency_key",
+    # principal+noegle hashes til besked-id; et retry finder og fuldfoerer SAMME besked.
+    "nexus_post": "core/services/nexus_inbox.py:20-26,279",
+}
+
+
+def haandhaever_idempotens(tool_name: str) -> bool:
+    """True kun naar den udfoerende tjeneste beviseligt haandhaever noeglen selv.
+
+    En tom vaerdi er et NEJ: et kald uden et kendt vaerktoejsnavn kan ikke loefte
+    bevisbyrden for at en mutation maa gentages.
+    """
+    return str(tool_name or "").strip() in IDEMPOTENS_HAANDHAEVET
 
 
 def byg_operationsnoegle(
@@ -453,6 +495,10 @@ def _ensure(conn: sqlite3.Connection) -> None:
         "ALTER TABLE execution_budget_calls ADD COLUMN operation_scope TEXT NOT NULL DEFAULT ''",
         "ALTER TABLE execution_budget_calls ADD COLUMN receipt TEXT NOT NULL DEFAULT ''",
         "ALTER TABLE execution_budget_calls ADD COLUMN reconciled INTEGER NOT NULL DEFAULT 0",
+        "ALTER TABLE execution_budget_calls ADD COLUMN idempotency_key TEXT NOT NULL DEFAULT ''",
+        #: Hvilket vaerktoej operationen blev udfoert med. Noeglen alene siger
+        #: intet om hvorvidt nogen haandhaever den (8/12-2026).
+        "ALTER TABLE execution_budget_calls ADD COLUMN tool_name TEXT NOT NULL DEFAULT ''",
     ):
         try:
             conn.execute(_ddl)
@@ -497,6 +543,25 @@ def _ensure_run_row(
         "VALUES (?, ?, ?, ?, ?, ?, ?, datetime('now'))",
         (rid, prid, sbid, int(g.max_dispatched), int(adaptiv or 0),
          int(sloft), float(g.max_seconds or 0.0)),
+    )
+    # En tokenautorisation kan have oprettet run-rækken før første runde. I så
+    # fald må INSERT OR IGNORE ikke fryse tom lineage eller nul-lofter. Opdater
+    # kun governancefelterne; tællerne og åbningstidspunktet bevares.
+    conn.execute(
+        "UPDATE execution_budget_runs SET "
+        "parent_run_id=CASE WHEN parent_run_id='' AND ?!='' THEN ? ELSE parent_run_id END, "
+        "shared_budget_id=CASE WHEN shared_budget_id='' AND ?!='' THEN ? ELSE shared_budget_id END, "
+        "haard_loft=CASE WHEN ? > 0 AND (haard_loft=0 OR ? < haard_loft) THEN ? ELSE haard_loft END, "
+        "adaptiv_loft=CASE WHEN ? > 0 AND (adaptiv_loft=0 OR ? < adaptiv_loft) THEN ? ELSE adaptiv_loft END, "
+        "shared_loft=CASE WHEN ? > 0 AND (shared_loft=0 OR ? < shared_loft) THEN ? ELSE shared_loft END, "
+        "max_seconds=CASE WHEN ? > 0 AND (max_seconds=0 OR ? < max_seconds) THEN ? ELSE max_seconds END "
+        "WHERE run_id=?",
+        (prid, prid, sbid, sbid,
+         int(g.max_dispatched), int(g.max_dispatched), int(g.max_dispatched),
+         int(adaptiv or 0), int(adaptiv or 0), int(adaptiv or 0),
+         int(sloft), int(sloft), int(sloft),
+         float(g.max_seconds or 0.0), float(g.max_seconds or 0.0), float(g.max_seconds or 0.0),
+         rid),
     )
     if sbid:
         conn.execute(
@@ -616,15 +681,20 @@ def genaabn_runde(run_id: str, round_key: str) -> None:
 def reserver(run_id: str, round_key: str, call_id: str, *,
              operation_key: str = "",
              effect_class: str = "unknown",
-             operation_scope: dict[str, str] | str | None = None) -> bool:
+             operation_scope: dict[str, str] | str | None = None,
+             idempotency_key: str = "",
+             tool_name: str = "") -> bool:
     """Reservér dispatch-plads for ÉT bestemt kald — atomisk og identitetsbaseret.
 
     True = reserveret, False = afvist. Afvisningen kan skyldes:
 
     * rundens/kørslens samlede plads er brugt (``max_dispatched``)
     * tidsgrænsen er overskredet (``max_seconds``)
-    * den logiske operation har et uafklaret ukendt/delvist udfald på tværs af
-      runder (kræver reconciliation før replay for alt ikke-beviseligt read_only)
+    * den logiske operation har et uafklaret udfald på tværs af runder (for
+      tilstand 4 ``unknown_outcome`` blokeres retry automatisk når effektklassen
+      ikke er beviseligt ``read_only`` og operationen ikke bærer samme
+      ``idempotency_key`` *og* det udførende værktøj beviseligt håndhæver den
+      selv — se ``IDEMPOTENS_HAANDHAEVET``)
     * den logiske operation har brugt sine forsøg (``max_attempts``, på tværs af runder)
     * samme ``call_id`` er allerede reserveret/udført
 
@@ -636,6 +706,7 @@ def reserver(run_id: str, round_key: str, call_id: str, *,
         return False
     op = str(operation_key or "").strip() or cid
     eff = str(effect_class or "unknown").strip() or "unknown"
+    idem = str(idempotency_key or "").strip()
     if isinstance(operation_scope, dict):
         scope_json = json.dumps(operation_scope, sort_keys=True, ensure_ascii=False)
     else:
@@ -713,32 +784,60 @@ def reserver(run_id: str, round_key: str, call_id: str, *,
                     )
                     return False
 
-            # 2a. Operationstilstand på tværs af runder (Trin 3):
-            # Har den logiske operation et uafklaret ukendt/delvist udfald i en
-            # tidligere bølge eller runde, blokeres replay for alt der ikke er
-            # beviseligt read_only — uanset nyt call_id eller ny round_key.
-            uafklaret = conn.execute(
-                "SELECT call_id, round_key, effect_class, outcome_state "
+            # 2a. Operationstilstand på tværs af runder (Trin 3 + C durable outcomes):
+            # Tilstand 4 (`unknown_outcome`) blokerer automatisk retry når
+            # effektklassen ikke er beviseligt `read_only` (på både tidligere og
+            # nyt kald) OG operationen ikke bærer samme ikke-tomme idempotensnøgle.
+            # Øvrige uafklarede tilstande (`dispatched`, `requested`, `partial`)
+            # blokerer altid indtil afslutning eller eksplicit reconciliation.
+            uafklarede = conn.execute(
+                "SELECT call_id, round_key, effect_class, outcome_state, idempotency_key, "
+                "       tool_name "
                 "FROM execution_budget_calls "
                 "WHERE run_id = ? AND operation_key = ? "
-                "  AND reconciled = 0 "
                 "  AND ((dispatched = 1 AND settled = 0) "
-                "       OR outcome_state IN ('unknown_outcome', 'partial')) "
-                "LIMIT 1",
+                "       OR outcome_state IN ('unknown_outcome', 'partial', 'requested', "
+                "                             'confirmed_applied', 'confirmed_partial', "
+                "                             'known_effect', 'succeeded', "
+                "                             'compensated', 'confirmed'))",
                 (str(run_id), op),
-            ).fetchone()
-            if uafklaret is not None:
+            ).fetchall()
+            for uafklaret in uafklarede:
                 tidligere_eff = str(uafklaret[2] or "unknown")
-                # Et uafklaret ukendt/delvist udfald blokerer replay UBETINGET —
-                # ogsaa for beviseligt read_only. Ellers kunne et kald hvis
-                # sideeffekt vi ikke kender gentages frit blot ved at klassificere
-                # baade det gamle og det nye som laesende. Kun eksplicit
-                # reconciliation (`afklar_operation`) aabner for replay.
+                tidligere_tilstand = str(uafklaret[3] or "")
+                tidligere_idem = str(uafklaret[4] or "").strip()
+                tidligere_navn = str(uafklaret[5] or "").strip()
+                if tidligere_tilstand in _REPLAY_BLOKERET:
+                    # Afklaret OG udfoert: kaldet er afsluttet, men operationen
+                    # maa ikke gentages. Replay-beskyttelsen overlever
+                    # reconciliation — det er to beslutninger (GPT, 8/12-2026).
+                    conn.execute("ROLLBACK")
+                    logger.warning(
+                        "budget: operation %s i run %s er afsluttet som %s og "
+                        "maa ikke gentages (call_id=%s)",
+                        op[:16], run_id, tidligere_tilstand, uafklaret[0],
+                    )
+                    return False
+                if tidligere_tilstand == "unknown_outcome":
+                    if er_laesende(tidligere_eff) and er_laesende(eff):
+                        continue
+                    # En identisk noegle er IKKE i sig selv et bevis: uden en
+                    # tjeneste der selv haandhaever den ville et retry udfoere
+                    # mutationen igen med noeglen som undskyldning.
+                    # En række UDEN dokumenteret værktøjsidentitet kan ikke
+                    # løfte bevisbyrden: et nyt navn må ikke give en gammel
+                    # række tillid (GPT, 8/12-2026). Begge sider skal navngive
+                    # det SAMME værktøj, og det skal håndhæve nøglen selv.
+                    if (tidligere_idem and idem == tidligere_idem
+                            and tidligere_navn and tidligere_navn == tool_name
+                            and haandhaever_idempotens(tool_name)):
+                        continue
                 conn.execute("ROLLBACK")
                 logger.warning(
                     "budget: operation %s i run %s blokeret af uafklaret "
-                    "ukendt udfald (call_id=%s, round=%s, effect=%s/%s)",
-                    op[:16], run_id, uafklaret[0], uafklaret[1], eff, tidligere_eff,
+                    "tilstand=%s (call_id=%s, round=%s, effect=%s/%s)",
+                    op[:16], run_id, tidligere_tilstand or "inflight",
+                    uafklaret[0], uafklaret[1], eff, tidligere_eff,
                 )
                 return False
 
@@ -782,18 +881,20 @@ def reserver(run_id: str, round_key: str, call_id: str, *,
             conn.execute(
                 "INSERT OR IGNORE INTO execution_budget_calls "
                 "(run_id, round_key, call_id, forsog, settled, operation_key, "
-                " effect_class, outcome_state, operation_scope, receipt, reconciled) "
-                "VALUES (?, ?, ?, 0, 0, ?, ?, 'reserved', ?, '', 0)",
-                (str(run_id), str(round_key), cid, op, eff, scope_json),
+                " effect_class, outcome_state, operation_scope, receipt, reconciled, idempotency_key, "
+                " tool_name) "
+                "VALUES (?, ?, ?, 0, 0, ?, ?, 'reserved', ?, '', 0, ?, ?)",
+                (str(run_id), str(round_key), cid, op, eff, scope_json, idem,
+                 str(tool_name or "").strip()),
             )
             cur = conn.execute(
                 "UPDATE execution_budget_calls "
                 "SET forsog = forsog + 1, operation_key = ?, effect_class = ?, "
-                "    outcome_state = 'reserved', "
+                "    outcome_state = 'reserved', idempotency_key = ?, "
                 "    operation_scope = CASE WHEN ? != '' THEN ? ELSE operation_scope END "
                 "WHERE run_id = ? AND round_key = ? AND call_id = ? "
                 "  AND settled = 0 AND forsog = 0",
-                (op, eff, scope_json, scope_json, str(run_id), str(round_key), cid),
+                (op, eff, idem, scope_json, scope_json, str(run_id), str(round_key), cid),
             )
             if cur.rowcount != 1:
                 conn.execute("ROLLBACK")
@@ -917,7 +1018,40 @@ def noter_dispatch(run_id: str, round_key: str, call_id: str) -> bool:
     return True
 
 
-_UAFKLAREDE_TILSTANDE = frozenset({"unknown_outcome", "partial"})
+#: De fire durable afbrydelses-/udfaldstilstande i ledgeren:
+#: 1. ``requested`` — afbrydelse anmodet, kaldet kan stadig være i gang (settled=0).
+#: 2. ``confirmed`` — legacy-label uden præcis effektsemantik (settled=1).
+#:    Målt 8/12-2026: ingen produktionsvej producerer labelen længere; den
+#:    accepteres kun bagudkompatibelt og behandles konservativt som
+#:    replay-blokerende. Nye producenter skal bruge ``confirmed_absent`` eller
+#:    ``confirmed_applied``.
+#: 3. ``known_effect`` — kaldet blev udført, effekten er kendt og afregnet (settled=1).
+#: 4. ``unknown_outcome`` — afbrydelse anmodet, udfaldet er ukendt; sideeffekt mulig (settled=0).
+DURABLE_UDFALDSTILSTANDE = frozenset({
+    "requested",
+    "confirmed",
+    "known_effect",
+    "unknown_outcome",
+})
+_UAFKLAREDE_TILSTANDE = frozenset({"unknown_outcome", "partial", "requested"})
+_AFSLUTTEDE_AFBRYDELSESTILSTANDE = frozenset({
+    "confirmed",
+    "known_effect",
+    # `confirmed_absent` afslutter kaldet (intet blev udfoert), men aabner
+    # samtidig for et nyt autoriseret forsoeg: settlement og retry-politik er
+    # to beslutninger (Bjoern + GPT, 8/12-2026). Den laa tidligere kun i det
+    # noterbare saet, saa tilstanden blev skrevet UDEN at saette `settled`.
+    "confirmed_absent",
+})
+_NOTERBARE_UDFALDSTILSTANDE = (
+    _UAFKLAREDE_TILSTANDE | _AFSLUTTEDE_AFBRYDELSESTILSTANDE
+)
+_TILLADTE_OVERGANGE: dict[str, frozenset[str]] = {
+    "dispatched": frozenset({"requested", "confirmed", "known_effect", "unknown_outcome", "partial"}),
+    "requested": frozenset({"requested", "confirmed", "confirmed_absent", "known_effect", "unknown_outcome", "partial"}),
+    "unknown_outcome": frozenset({"unknown_outcome"}),
+    "partial": frozenset({"partial", "unknown_outcome"}),
+}
 _GYLDIGE_AFREGNINGS_UDFALD = frozenset({
     "ok",
     "succeeded",
@@ -927,6 +1061,8 @@ _GYLDIGE_AFREGNINGS_UDFALD = frozenset({
     "approval_needed",
     "rejected_before_execution",
     "cancelled",
+    "confirmed",
+    "known_effect",
     "reconciled",
     "confirmed_absent",
     "confirmed_applied",
@@ -934,35 +1070,88 @@ _GYLDIGE_AFREGNINGS_UDFALD = frozenset({
 })
 
 
+def _opdater_settled_taellere(
+    conn: sqlite3.Connection, run_id: str, round_key: str, forbrugt_ms: float = 0.0,
+) -> None:
+    """Tæl `settled` op i runde-, run- og ancestor-ledgere i en åben transaktion."""
+    conn.execute(
+        "UPDATE execution_budget_ledger "
+        "SET settled = settled + 1, forbrugt_ms = forbrugt_ms + ? "
+        "WHERE run_id = ? AND round_key = ?",
+        (max(0.0, float(forbrugt_ms or 0.0)), run_id, round_key),
+    )
+    conn.execute(
+        "UPDATE execution_budget_runs SET settled = settled + 1 WHERE run_id = ?",
+        (run_id,),
+    )
+    for anc_id in _ancestor_keys(conn, run_id):
+        conn.execute(
+            "UPDATE execution_budget_runs SET settled = settled + 1 WHERE run_id = ?",
+            (anc_id,),
+        )
+
+
 def noter_ukendt_udfald(run_id: str, round_key: str, call_id: str, *,
                         grund: str = "", receipt: str = "",
-                        tilstand: str = "unknown_outcome") -> bool:
-    """Persistér at et dispatchet kald endte med `unknown_outcome` eller `partial`.
+                        tilstand: str = "unknown_outcome",
+                        forbrugt_ms: float = 0.0) -> bool:
+    """Persistér en af de fire durable udfalds-/afbrydelsestilstande (eller `partial`).
 
-    Bevarer `dispatched = 1, settled = 0` så `uafgjorte` forbliver sandt og
-    `partial` / `unknown_outcome` aldrig afregnes som rene fejl, og gemmer
-    tilstanden + kvittering i ledgeren så replay i næste runde eller efter
-    recovery ser det uafklarede udfald.
+    * ``requested`` / ``unknown_outcome`` / ``partial`` bevarer ``dispatched=1, settled=0``.
+    * ``confirmed`` / ``known_effect`` afslutter kaldet (``settled=1``) og opdaterer
+      ledgerens tællere, når overgangen fra ``dispatched`` eller ``requested`` er gyldig.
+    * Tilstand 4 (``unknown_outcome``) kan ikke nedgraderes eller afregnes som ren fejl;
+      den kræver eksplicit reconciliation (``afklar_operation``).
     """
     cid = str(call_id or "").strip()
     if not cid:
         return False
     st_val = str(tilstand or "unknown_outcome").strip()
-    if st_val not in _UAFKLAREDE_TILSTANDE:
+    if st_val not in _NOTERBARE_UDFALDSTILSTANDE:
         raise ValueError(
-            f"noter_ukendt_udfald kraever tilstand i {sorted(_UAFKLAREDE_TILSTANDE)}, fik {st_val!r}"
+            f"noter_ukendt_udfald kraever tilstand i {sorted(_NOTERBARE_UDFALDSTILSTANDE)}, "
+            f"fik {st_val!r}"
         )
     kvit = str(receipt or grund or st_val)[:500]
+    afslutter = st_val in _AFSLUTTEDE_AFBRYDELSESTILSTANDE
     with _conn() as conn:
         _ensure(conn)
         conn.execute("BEGIN IMMEDIATE")
         try:
+            row = conn.execute(
+                "SELECT dispatched, settled, outcome_state "
+                "FROM execution_budget_calls "
+                "WHERE run_id = ? AND round_key = ? AND call_id = ?",
+                (str(run_id), str(round_key), cid),
+            ).fetchone()
+            if row is None or int(row[0] or 0) != 1 or int(row[1] or 0) != 0:
+                conn.execute("ROLLBACK")
+                return False
+            raa_nuv = str(row[2] or "")
+            nuv = raa_nuv.strip() or "dispatched"
+            if st_val not in _TILLADTE_OVERGANGE.get(nuv, frozenset()):
+                conn.execute("ROLLBACK")
+                return False
+            if afslutter:
+                cur = conn.execute(
+                    "UPDATE execution_budget_calls "
+                    "SET settled = 1, outcome_state = ?, receipt = ? "
+                    "WHERE run_id = ? AND round_key = ? AND call_id = ? "
+                    "  AND dispatched = 1 AND settled = 0 AND outcome_state = ?",
+                    (st_val, kvit, str(run_id), str(round_key), cid, raa_nuv),
+                )
+                if cur.rowcount != 1:
+                    conn.execute("ROLLBACK")
+                    return False
+                _opdater_settled_taellere(conn, str(run_id), str(round_key), forbrugt_ms)
+                conn.execute("COMMIT")
+                return True
             cur = conn.execute(
                 "UPDATE execution_budget_calls "
                 "SET outcome_state = ?, receipt = ? "
                 "WHERE run_id = ? AND round_key = ? AND call_id = ? "
-                "  AND dispatched = 1 AND settled = 0",
-                (st_val, kvit, str(run_id), str(round_key), cid),
+                "  AND dispatched = 1 AND settled = 0 AND outcome_state = ?",
+                (st_val, kvit, str(run_id), str(round_key), cid, raa_nuv),
             )
             ok = cur.rowcount == 1
             conn.execute("COMMIT" if ok else "ROLLBACK")
@@ -981,8 +1170,10 @@ def afregn(run_id: str, round_key: str, *, call_id: str, udfald: str,
     rækken kræver ``dispatched = 1 AND settled = 0`` i WHERE. Et kald der
     aldrig blev dispatchet kan dermed aldrig afregnes som afsluttet.
 
-    ``partial`` og ``unknown_outcome`` afregnes ALDRIG som afsluttede fejl: de
-    bevares som egne uafklarede tilstande (`settled = 0`) og returnerer False.
+    ``requested``, ``partial`` og ``unknown_outcome`` afregnes ALDRIG som
+    afsluttede fejl: de bevares som uafklarede tilstande (`settled = 0`) og
+    returnerer False. En række der allerede er i ``unknown_outcome`` eller
+    ``partial`` kan ikke efterfølgende afregnes som en ren fejl.
     """
     udf = str(udfald or "").strip()
     if not udf:
@@ -1009,29 +1200,14 @@ def afregn(run_id: str, round_key: str, *, call_id: str, udfald: str,
                 "UPDATE execution_budget_calls "
                 "SET settled = 1, outcome_state = ?, receipt = ? "
                 "WHERE run_id = ? AND round_key = ? AND call_id = ? "
-                "  AND dispatched = 1 AND settled = 0",
+                "  AND dispatched = 1 AND settled = 0 "
+                "  AND outcome_state NOT IN ('unknown_outcome', 'partial')",
                 (udf, kvit, str(run_id), str(round_key), cid),
             )
             if cur.rowcount != 1:
                 conn.execute("ROLLBACK")
                 return False
-            conn.execute(
-                "UPDATE execution_budget_ledger "
-                "SET settled = settled + 1, forbrugt_ms = forbrugt_ms + ? "
-                "WHERE run_id = ? AND round_key = ?",
-                (max(0.0, float(forbrugt_ms or 0.0)), str(run_id), str(round_key)),
-            )
-            conn.execute(
-                "UPDATE execution_budget_runs SET settled = settled + 1 "
-                "WHERE run_id = ?",
-                (str(run_id),),
-            )
-            for anc_id in _ancestor_keys(conn, str(run_id)):
-                conn.execute(
-                    "UPDATE execution_budget_runs SET settled = settled + 1 "
-                    "WHERE run_id = ?",
-                    (anc_id,),
-                )
+            _opdater_settled_taellere(conn, str(run_id), str(round_key), forbrugt_ms)
             conn.execute("COMMIT")
         except Exception:
             conn.execute("ROLLBACK")
@@ -1049,21 +1225,21 @@ def operation_tilstand(run_id: str, *, call_id: str = "",
         uafklaret = None
         if op:
             uafklaret = conn.execute(
-                "SELECT call_id, round_key, effect_class, outcome_state, receipt "
+                "SELECT call_id, round_key, effect_class, outcome_state, receipt, idempotency_key "
                 "FROM execution_budget_calls "
                 "WHERE run_id = ? AND operation_key = ? AND reconciled = 0 "
                 "  AND ((dispatched = 1 AND settled = 0) "
-                "       OR outcome_state IN ('unknown_outcome', 'partial')) "
+                "       OR outcome_state IN ('unknown_outcome', 'partial', 'requested')) "
                 "LIMIT 1",
                 (str(run_id), op),
             ).fetchone()
         if uafklaret is None and cid:
             uafklaret = conn.execute(
-                "SELECT call_id, round_key, effect_class, outcome_state, receipt "
+                "SELECT call_id, round_key, effect_class, outcome_state, receipt, idempotency_key "
                 "FROM execution_budget_calls "
                 "WHERE run_id = ? AND call_id = ? AND reconciled = 0 "
                 "  AND ((dispatched = 1 AND settled = 0) "
-                "       OR outcome_state IN ('unknown_outcome', 'partial')) "
+                "       OR outcome_state IN ('unknown_outcome', 'partial', 'requested')) "
                 "LIMIT 1",
                 (str(run_id), cid),
             ).fetchone()
@@ -1092,139 +1268,27 @@ def operation_tilstand(run_id: str, *, call_id: str = "",
         "effect_class": str(uafklaret[2]) if uafklaret is not None else "unknown",
         "outcome_state": str(uafklaret[3]) if uafklaret is not None else "",
         "receipt": str(uafklaret[4]) if uafklaret is not None else "",
+        "idempotency_key": str(uafklaret[5]) if uafklaret is not None else "",
         "samme_call_id_brugt": samme_id_brugt,
         "forsog_i_alt": forsog_i_alt,
     }
 
 
-@dataclass(frozen=True)
-class ReconciliationEvidens:
-    """Struktureret, verificerbar evidens til reconciliation af ukendt/delvist udfald.
+def valider_tool_completed_receipt(
+    call_id: str, operation_key: str, *, run_id: str = "",
+) -> dict[str, object]:
+    """Validate an exact receipt in the existing durable event source.
 
-    En vilkårlig ikke-tom tekststreng er aldrig bevis. Reconciliation kræver:
-    - `call_id`: identiteten på det konkrete uafklarede kald i ledgeren
-    - `receipt_id`: faktisk kvittering, verifikations-call_id eller ekstern reference
-      (må ikke være identisk med det fejlede `call_id` selv)
-    - `verified_by`: hvem eller hvilket verifikationskald der dokumenterede tilstanden
-    - `konklusion`: dokumenteret sluttilstand fra det lukkede vokabular
+    This establishes provenance: a runtime ``tool.completed`` event belongs to
+    this exact call and operation.  It deliberately does **not** establish that
+    an external effect happened.  That conclusion needs explicit, authorized
+    domain evidence in :func:`afklar_operation`.
     """
+    from core.services.execution_receipts import validate_tool_completed_receipt
 
-    call_id: str
-    receipt_id: str
-    verified_by: str
-    konklusion: str = "confirmed_absent"
-    detalje: str = ""
-
-
-_GYLDIGE_RECONCILIATION_TILSTANDE = frozenset({
-    "reconciled",
-    "confirmed_absent",
-    "confirmed_applied",
-    "compensated",
-    "failed_documented",
-    "succeeded",
-})
-
-
-def afklar_operation(
-    run_id: str,
-    operation_key: str,
-    *,
-    evidens: ReconciliationEvidens | dict[str, object],
-    ny_tilstand: str = "",
-) -> int:
-    """Eksplicit reconciliation af et ukendt/delvist udfald før fornyet udførelse.
-
-    Kræver faktisk struktureret evidens (`ReconciliationEvidens` eller dict med
-    `call_id`, `receipt_id` og `verified_by`) bundet til den konkrete uafklarede
-    række i ledgeren. En vilkårlig ikke-tom tekststreng afvises.
-    """
-    op = str(operation_key or "").strip()
-    if not op:
-        raise ValueError("afklar_operation kraever operation_key")
-    if isinstance(evidens, ReconciliationEvidens):
-        ev_call_id = str(evidens.call_id or "").strip()
-        ev_receipt_id = str(evidens.receipt_id or "").strip()
-        ev_verified_by = str(evidens.verified_by or "").strip()
-        ev_konklusion = str(ny_tilstand or evidens.konklusion or "").strip()
-        ev_detalje = str(evidens.detalje or "").strip()
-    elif isinstance(evidens, dict):
-        ev_call_id = str(evidens.get("call_id") or "").strip()
-        ev_receipt_id = str(
-            evidens.get("receipt_id") or evidens.get("receipt") or ""
-        ).strip()
-        ev_verified_by = str(
-            evidens.get("verified_by") or evidens.get("kilde") or ""
-        ).strip()
-        ev_konklusion = str(
-            ny_tilstand or evidens.get("konklusion") or "reconciled"
-        ).strip()
-        ev_detalje = str(evidens.get("detalje") or "").strip()
-    else:
-        raise ValueError(
-            "afklar_operation kraever struktureret evidens (ReconciliationEvidens "
-            "eller dict med call_id, receipt_id og verified_by) — en vilkaarlig "
-            "streng er ikke bevis"
-        )
-    if not ev_call_id:
-        raise ValueError("afklar_operation kraever call_id paa det uafklarede kald")
-    if not ev_receipt_id:
-        raise ValueError("afklar_operation kraever en faktisk receipt_id/kvittering")
-    if ev_receipt_id == ev_call_id:
-        raise ValueError("receipt_id maa ikke vaere det fejlede call_id selv")
-    if not ev_verified_by:
-        raise ValueError("afklar_operation kraever verified_by (hvem/hvad der verificerede)")
-    if ev_konklusion not in _GYLDIGE_RECONCILIATION_TILSTANDE:
-        raise ValueError(
-            f"ugyldig reconciliation-tilstand {ev_konklusion!r}; skal vaere i "
-            f"{sorted(_GYLDIGE_RECONCILIATION_TILSTANDE)}"
-        )
-    # Kvitteringen skal vaere BUNDET til noget der faktisk findes i ledgeren for
-    # dette run — en vilkaarlig ikke-tom streng er ikke bevis. Vi accepterer kun
-    # en receipt_id der enten er et kendt call_id i runnet eller en receipt der
-    # allerede er registreret paa en raekke.
-    with _conn() as _bconn:
-        _ensure(_bconn)
-        _bundet = _bconn.execute(
-            "SELECT 1 FROM execution_budget_calls "
-            "WHERE run_id = ? AND (call_id = ? OR receipt = ?) LIMIT 1",
-            (str(run_id), ev_receipt_id, ev_receipt_id),
-        ).fetchone()
-    if _bundet is None:
-        raise ValueError(
-            f"receipt_id {ev_receipt_id!r} er ikke bundet til nogen raekke i run "
-            f"{run_id} — reconciliation kraever faktisk evidens, ikke en fri streng"
-        )
-    ev_payload = json.dumps(
-        {
-            "call_id": ev_call_id,
-            "receipt_id": ev_receipt_id,
-            "verified_by": ev_verified_by,
-            "konklusion": ev_konklusion,
-            **({"detalje": ev_detalje[:200]} if ev_detalje else {}),
-        },
-        sort_keys=True,
-        ensure_ascii=False,
-    )[:500]
-    with _conn() as conn:
-        _ensure(conn)
-        conn.execute("BEGIN IMMEDIATE")
-        try:
-            cur = conn.execute(
-                "UPDATE execution_budget_calls "
-                "SET reconciled = 1, outcome_state = ?, receipt = ? "
-                "WHERE run_id = ? AND operation_key = ? AND call_id = ? "
-                "  AND reconciled = 0 "
-                "  AND ((dispatched = 1 AND settled = 0) "
-                "       OR outcome_state IN ('unknown_outcome', 'partial'))",
-                (ev_konklusion, ev_payload, str(run_id), op, ev_call_id),
-            )
-            antal = int(cur.rowcount or 0)
-            conn.execute("COMMIT")
-        except Exception:
-            conn.execute("ROLLBACK")
-            raise
-    return antal
+    return validate_tool_completed_receipt(
+        _conn, call_id, operation_key, run_id=run_id,
+    )
 
 
 def tilstand(run_id: str, round_key: str) -> dict[str, int | float | bool]:
@@ -1362,6 +1426,7 @@ def noter_admitted(run_id: str, round_key: str, antal: int) -> None:
 
 
 __all__ = [
+    "DURABLE_UDFALDSTILSTANDE",
     "Graenser",
     "ReconciliationEvidens",
     "RundeFindes",
@@ -1376,7 +1441,9 @@ __all__ = [
     "afregn",
     "noter_ukendt_udfald",
     "operation_tilstand",
+    "valider_tool_completed_receipt",
     "afklar_operation",
+    "reconciliation_historik",
     "tilstand",
     "run_tilstand",
     "resterende",

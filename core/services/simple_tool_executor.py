@@ -222,17 +222,13 @@ def _prepare_call(tc, *, force, run_id, session_id, user_message, controller, ro
                        "message": "Skipped duplicate tool call in the same visible run."},
             "result_text": "[Duplicate tool call skipped in same visible run]",
             "status": "duplicate_suppressed"})
-    try:
-        from core.services.agentic_tool_cache import get_cached_result
-        _cached = get_cached_result(name, arguments)
-    except Exception:
-        _cached = None
-    if _cached:
-        return _short({
-            "tool_name": name, "arguments": arguments,
-            "result": {"status": "ok", "cached": True, "stored_at": _cached.get("stored_at")},
-            "result_text": str(_cached.get("result_text") or ""),
-            "status": "ok", "cached": True})
+    # G2 (Bjoern 9/12-2026): cache-opslaget ligger BEVIDST efter gate-laget.
+    # Foer laa det her, altsaa FOER `evaluate_commit_gates` og de oevrige
+    # forudsaetninger — og et cachet svar blev derfor serveret uden at
+    # autorisationen blev proevet. En tilbagekaldt adgang eller et blokeret
+    # kald kunne dermed leveres fra cachen i op til _MAX_AGE_SECONDS. Række-
+    # foelgen er ikke kosmetik: en cache maa aldrig vaere den der afgoer om et
+    # kald er tilladt.
     from core.services.commit_gate_arbiter import evaluate_commit_gates
     _cg = evaluate_commit_gates(name=name, arguments=arguments,
                                 user_message=user_message,
@@ -294,6 +290,21 @@ def _prepare_call(tc, *, force, run_id, session_id, user_message, controller, ro
             "result": {"status": "gate_blocked", "gate_type": "inbox_gate",
                        "message": _besked, "poster": list(_ib.get("poster") or [])},
             "result_text": f"[inbox_gate] {_besked}", "status": "gate_blocked"})
+    # Cache-opslaget hoerer HER: alle forudsaetninger er proevet, og et svar
+    # kan kun genbruges naar kaldet stadig er tilladt. Principalen indgaar i
+    # noeglen (agentic_tool_cache._signature), saa et svar aldrig krydser
+    # principaler.
+    try:
+        from core.services.agentic_tool_cache import get_cached_result
+        _cached = get_cached_result(name, arguments)
+    except Exception:
+        _cached = None
+    if _cached:
+        return _short({
+            "tool_name": name, "arguments": arguments,
+            "result": {"status": "ok", "cached": True, "stored_at": _cached.get("stored_at")},
+            "result_text": str(_cached.get("result_text") or ""),
+            "status": "ok", "cached": True})
     # Reserve the signature for within-round dedup (parallel: success unknown yet;
     # a same-round exact duplicate read is suppressed — benign for idempotent reads).
     round_seen.add(signature)

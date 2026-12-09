@@ -268,24 +268,29 @@ def get_tool_result(result_id: str) -> dict[str, Any]:
     Used by JarvisX's inline expand-card on `[tool_result:...]` refs in
     chat. Returns the raw stored payload so the UI can detect kind
     (edit_file → diff, bash → terminal, read_file → syntax-highlighted)
-    and render accordingly.
+    and render accordingly. Adgangen er bundet til den autoritative
+    runtime-identitet, ikke til kendskab til result_id.
     """
-    from core.runtime.config import TOOL_RESULTS_DIR
+    from core.identity.workspace_context import current_user_id
+    from core.services.tool_result_store import get_tool_result as _hent
+
     safe_id = result_id.strip()
     if not safe_id.replace("-", "").replace("_", "").isalnum():
         raise HTTPException(status_code=400, detail="invalid result_id")
-    p = (TOOL_RESULTS_DIR / f"{safe_id}.json").resolve()
-    try:
-        p.relative_to(Path(TOOL_RESULTS_DIR).resolve())
-    except ValueError:
-        raise HTTPException(status_code=400, detail="path escape")
-    if not p.is_file():
+    # Adgangen afgoeres af tool_result_stores eksisterende ejer-tjek mod den
+    # autoritative runtime-identitet -- ikke af om klienten kender id'et.
+    # En naegtet hentning svarer 404 som en ukendt, saa et gaet paa et id
+    # ikke kan bekreftes gennem rutens svar.
+    spoerger = str(current_user_id() or "").strip()
+    # FAIL-CLOSED: uden en verificeret identitet i runtime-konteksten er
+    # kendskab til result_id den eneste adgangskontrol der er tilbage — og et
+    # gæt er ikke en autorisation. 404 frem for 403, så svaret ikke bekræfter
+    # at id'et findes.
+    if not spoerger:
         raise HTTPException(status_code=404, detail="result not found")
-    import json as _json
-    try:
-        data = _json.loads(p.read_text(encoding="utf-8"))
-    except Exception as exc:
-        raise HTTPException(status_code=500, detail=f"parse failed: {exc}")
+    data = _hent(safe_id, user_id=spoerger)
+    if data is None:
+        raise HTTPException(status_code=404, detail="result not found")
     return data
 
 

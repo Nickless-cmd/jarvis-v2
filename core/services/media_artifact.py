@@ -388,6 +388,42 @@ def save_media_artifact(
             path, exc,
         )
 
+    # G2 (Bjoern 8/12-2026): mediet bliver en autoriseret reference, saa
+    # klienten kan hydrere filen og modellen kun faar METADATA — ikke bytes.
+    # `logical_id` er filstien, saa samme artifact altid peger paa samme
+    # reference i stedet for at skabe en ny ved hver gentaget skrivning.
+    reference_id = ""
+    try:
+        from core.services.reference_contract import reference_from_tool_result
+
+        # OPAK reference (Bjoern 9/12-2026): den fysiske host-sti maa ikke
+        # eksponeres — hverken til modellen eller til en uautoriseret klient.
+        # Artifact-lageret er fortsat den autoritative kilde; referencen er
+        # kun en adresse til den, med eksakt revision. Hydreringen slaar
+        # artifactet op gennem ``attachment_id``/``generation_id``, ikke
+        # gennem en sti nogen kan gætte eller genbruge.
+        _ref = reference_from_tool_result(
+            tool_name="media_artifact",
+            result={
+                "mime_type": resolved_mime,
+                "bytes": len(raw),
+                "sha256": sha256_hex,
+                "width": width,
+                "height": height,
+                "duration_seconds": duration_seconds,
+                "attachment_id": attachment_id,
+                "generation_id": gen_id,
+            },
+            kind="media",
+            media_type=resolved_mime,
+            logical_id=f"media:{gen_id}:{index}",
+            metadata={"generation_id": gen_id, "index": index},
+        )
+        if _ref is not None:
+            reference_id = _ref.id
+    except Exception:  # referencen er additiv; fejl maa ikke tabe artifactet
+        reference_id = ""
+
     return {
         "status": "ok",
         "path": str(path),
@@ -399,6 +435,7 @@ def save_media_artifact(
         "height": height,
         "duration_seconds": duration_seconds,
         "attachment_id": attachment_id,
+        "reference_id": reference_id,
         "metadata": metadata,
     }
 

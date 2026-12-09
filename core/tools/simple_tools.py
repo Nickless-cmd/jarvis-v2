@@ -793,6 +793,16 @@ from core.tools.github_pr_tools import (  # noqa: E402
 # Samles her, ikke i den fredede simple_tools_definitions.py.
 TOOL_DEFINITIONS.extend(GITHUB_PR_TOOL_DEFINITIONS)
 
+# PT-001: ``run_code`` — programmatisk værktøjskald. Definitionen bor i
+# service-modulet, så overfladen og dens håndhævelse ikke kan drive fra hinanden.
+from core.services.ptc_run_code import (  # noqa: E402
+    RUN_CODE_DEFINITION as _RUN_CODE_DEFINITION,
+    _exec_run_code,
+)
+
+if not any((d.get("function") or {}).get("name") == "run_code" for d in TOOL_DEFINITIONS):
+    TOOL_DEFINITIONS.append(_RUN_CODE_DEFINITION)
+
 
 # ── Permission classification ──────────────────────────────────────────
 
@@ -1921,6 +1931,7 @@ from core.tools.simple_tools_native import (  # noqa: E402,F401
 
 
 _TOOL_HANDLERS: dict[str, Any] = {
+    "run_code": _exec_run_code,
     "read_tool_result": _exec_read_tool_result,
     "read_self_docs": _exec_read_self_docs,
     "github_list_issues": _exec_github_list_issues,

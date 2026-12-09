@@ -1,3 +1,7 @@
+## 2026-12-09 — Verify persisted mobile attachment placement by rendering
+
+Follow Jarvis CI repair 35c1a21fc without duplicating its changes. Add a rendered MessageList regression for a published file between two answer paragraphs: preserve placement and show it exactly once. Both attachment/list suites pass (54 tests), and mobile typecheck passes with dependencies matching the committed lockfile. This is component acceptance, not installed APK/process-kill acceptance; side-a02c609438 and mobile device gates remain open.
+
 ## 2026-12-09 — Match the deployed credential metadata projection
 
 Live acceptance found that nexus_self intentionally omits the redundant nested credential principal after server-side binding. The initial My access view therefore hid verified lifetime. Accept that documented shape only after the existing top-level identity/revision check; keep refusing an explicitly conflicting nested principal. A red-before browser-view regression covers the real response. Plugin0.2.10.

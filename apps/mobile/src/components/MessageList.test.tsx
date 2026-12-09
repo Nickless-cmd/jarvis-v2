@@ -765,3 +765,32 @@ it('tanken ligger EFTER sit eget kald i folden — ikke samlet øverst', async (
   expect(r.indexOf('thinking-summary')).toBeGreaterThan(-1)
   expect(kald).toBeLessThan(r.indexOf('thinking-summary'))
 })
+
+
+it('bevarer en gemt fil mellem tekstafsnit uden at duplikere den på slutafsnittet', async () => {
+  const file = { type: 'file', attachment_id: 'placed-file', filename: 'rapport.pdf' }
+  const assistant = msg({ id: 'placed', role: 'assistant', content: 'Før. Efter.', content_json: [
+    { type: 'tool_use', id: 'publish', name: 'publish_file', input: {} },
+    { type: 'text', text: 'Før.' }, file, { type: 'text', text: 'Efter.' },
+  ] })
+  const view = await render(<MessageList messages={[assistant]} blocks={[]} visning="verbose" />)
+  const rendered: string[] = []
+  const visit = (node: unknown): void => {
+    if (typeof node === 'string') { rendered.push(node); return }
+    if (Array.isArray(node)) { node.forEach(visit); return }
+    if (!node || typeof node !== 'object') return
+    const item = node as { props?: { testID?: string }; children?: unknown }
+    if (item.props?.testID) rendered.push(item.props.testID)
+    visit(item.children)
+  }
+  visit(view.toJSON())
+  expect(view.getAllByTestId('attachment-file-placed-file')).toHaveLength(1)
+  // FlatList renders its inverted cells newest first. The file stays between
+  // the two paragraphs, instead of being appended to the final bubble.
+  const before = rendered.indexOf('Før.')
+  const fileAt = rendered.indexOf('attachment-file-placed-file')
+  const after = rendered.indexOf('Efter.')
+  expect(after).toBeGreaterThanOrEqual(0)
+  expect(fileAt).toBeGreaterThan(after)
+  expect(before).toBeGreaterThan(fileAt)
+})

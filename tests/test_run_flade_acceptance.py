@@ -156,6 +156,28 @@ def test_http_melder_intet_svar_naar_forbindelsen_naegtes() -> None:
     assert forklaring, "en fejl uden forklaring kan ikke diagnosticeres i CI"
 
 
+def test_vent_paa_baerer_aarsagen_naar_den_giver_op() -> None:
+    """Et timeout må ikke være tavst — årsagen skal stå i beskeden.
+
+    Målt 9/12-2026: `_vent_paa` kastede alle undtagelser væk. CI brugte 120
+    sekunder på «/flade-proeve.html svarede ikke», og bagefter var det
+    umuligt at afgøre om siden gav 404, om forbindelsen blev afvist, eller om
+    serveren aldrig startede. Port 1 er pr. definition lukket, så testen
+    kræver intet netværk.
+    """
+    from scripts.run_flade_acceptance import _vent_paa
+
+    with pytest.raises(SystemExit) as fejl:
+        _vent_paa("http://127.0.0.1:1/flade-proeve.html", timeout=0.5)
+
+    besked = str(fejl.value)
+    assert "svarede ikke" in besked
+    assert "sidste svar:" in besked, "en timeout uden årsag kan ikke diagnosticeres i CI"
+    assert "Connection" in besked or "URLError" in besked, (
+        f"den afviste forbindelse skal navngives, ikke skjules: {besked}"
+    )
+
+
 def test_krasj_i_en_runde_efterlader_stadig_resultatfilen(tmp_path, monkeypatch) -> None:
     """En runde der kaster må give et maskinlæsbart «nej».
 

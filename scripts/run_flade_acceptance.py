@@ -174,16 +174,26 @@ def _stop(proc: subprocess.Popen | None) -> None:
 
 
 def _vent_paa(url: str, timeout: float = 90.0, headers: dict[str, str] | None = None) -> None:
+    """Vent til `url` svarer 200 — og husk HVORFOR den ikke gjorde.
+
+    Målt 9/12-2026: her blev alle undtagelser kastet væk, så et 404, en
+    afvist forbindelse og en server der aldrig startede gav PRÆCIS samme
+    besked. CI brugte 120 sekunder på at sige «svarede ikke», og den
+    faktiske årsag var utilgængelig efterfølgende.
+    """
     deadline = time.time() + timeout
+    sidste_fejl = "intet forsøg nåede frem"
     while time.time() < deadline:
         try:
             req = urllib.request.Request(url, headers=headers or {})
             with urllib.request.urlopen(req, timeout=2) as svar:
                 if svar.status == 200:
                     return
-        except Exception:
-            time.sleep(0.3)
-    raise SystemExit(f"{url} svarede ikke inden {timeout:.0f}s")
+                sidste_fejl = f"HTTP {svar.status}"
+        except Exception as exc:  # noqa: BLE001 — årsagen gemmes og rapporteres nedenfor
+            sidste_fejl = f"{type(exc).__name__}: {exc}"
+        time.sleep(0.3)
+    raise SystemExit(f"{url} svarede ikke inden {timeout:.0f}s — sidste svar: {sidste_fejl}")
 
 
 # ── det isolerede miljø ──────────────────────────────────────────────────
@@ -577,8 +587,14 @@ def _koer_en_runde(n: int, scenarier: list[str], artefakt_dir: Path) -> dict[str
 
         behov_vite = any(s in ("flade", "mobil") for s in scenarier)
         if behov_vite:
+            # `--host 127.0.0.1` er ikke kosmetik: uden den lytter Vite på hvad
+            # `localhost` resolver til i det miljø den starter i. Målt 9/12-2026:
+            # på CheifOne peger `localhost` kun på 127.0.0.1, mens CI-runnerens
+            # /etc/hosts har både 127.0.0.1 og ::1 — og så venter `_vent_paa`
+            # nedenfor forgæves på en adresse serveren aldrig bandt til.
             vite = _start(
                 [str(_DESK / "node_modules" / ".bin" / "vite"),
+                 "--host", "127.0.0.1",
                  "--port", str(vite_port), "--strictPort"],
                 cwd=_DESK,
                 env={**_basis_env(), "VITE_PROBE_TOKEN": token, "VITE_PROBE_API": api_url},

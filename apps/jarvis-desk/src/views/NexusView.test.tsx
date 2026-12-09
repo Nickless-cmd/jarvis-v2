@@ -17,7 +17,7 @@ vi.mock('../../../../packages/nexus-client/client.js', () => ({
       return { messages: [{ message_id: 'test-message', summary: 'Only ' + this.principal, delivery_status: 'stored' }], total: 1 } }
   },
 }))
-beforeEach(() => { state.instances.length = 0; state.hold = false; state.release = undefined })
+beforeEach(() => { localStorage.clear(); state.instances.length = 0; state.hold = false; state.release = undefined })
 afterEach(cleanup)
 const config = { apiBaseUrl: 'https://example.test', authToken: 'test-user-a' }
 
@@ -45,6 +45,8 @@ it('host identity changes dispose A before showing the verified B view', async (
   await screen.findByText('Only principal-a')
   view.rerender(<NexusView config={{ ...config, authToken: 'test-user-b' }} />)
   expect(screen.queryByText('Only principal-a')).not.toBeInTheDocument()
+  expect(screen.queryByText('Only principal-b')).not.toBeInTheDocument()
+  fireEvent.click(screen.getByRole('button', { name: 'Aktivér Nexus' }))
   await screen.findByText('Only principal-b')
   expect(state.instances[0]!.close).toHaveBeenCalled()
   view.unmount()
@@ -72,4 +74,35 @@ it('shared tasks open discussion without offering private details', async () => 
   fireEvent.click(screen.getByRole('button', { name: 'Read discussion' }))
   await screen.findByText('<script>inert shared comment</script>')
   expect(document.querySelector('script')).toBeNull()
+})
+
+it('remembers opt-in only for the same verified account and removes it on disable', async () => {
+  let view = render(<NexusView config={config} currentUserId="user-a" />)
+  expect(state.instances).toHaveLength(0)
+  fireEvent.click(screen.getByRole('button', { name: 'Aktivér Nexus' }))
+  await screen.findByText('Only principal-a')
+  expect(Object.values(localStorage)).not.toContain(config.authToken)
+  view.unmount()
+  view = render(<NexusView config={config} currentUserId="user-a" />)
+  await screen.findByText('Only principal-a')
+  fireEvent.click(screen.getByRole('button', { name: 'Deaktivér Nexus' }))
+  view.unmount()
+  view = render(<NexusView config={config} currentUserId="user-a" />)
+  expect(screen.getByRole('button', { name: 'Aktivér Nexus' })).toBeInTheDocument()
+  view.unmount()
+  view = render(<NexusView config={config} currentUserId="user-b" />)
+  expect(screen.getByRole('button', { name: 'Aktivér Nexus' })).toBeInTheDocument()
+})
+
+it('storage failure keeps activation explicit and reports that it was not remembered', async () => {
+  const saved = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new Error('quota') })
+  try {
+    const view = render(<NexusView config={config} currentUserId="user-a" />)
+    fireEvent.click(screen.getByRole('button', { name: 'Aktivér Nexus' }))
+    await screen.findByText('Only principal-a')
+    expect(screen.getByText('Valget kunne ikke gemmes på denne enhed. Det gælder kun denne åbning.')).toBeInTheDocument()
+    view.unmount()
+    render(<NexusView config={config} currentUserId="user-a" />)
+    expect(screen.getByRole('button', { name: 'Aktivér Nexus' })).toBeInTheDocument()
+  } finally { saved.mockRestore() }
 })

@@ -1,3 +1,7 @@
+## 2026-12-09 — Remember Nexus activation per host account
+
+Persist only an opt-in boolean scoped by verified human account and server. Panel remount reconnects for that account; disable removes its preference, and a different identity stays disconnected unless independently enabled. Missing identity or storage failures retain session-only activation with a visible notice. No credentials, content, new grants or background subscriptions are stored. Seven actual shared-view lifecycle tests pass. Full plugin work remains open for events/resync, deep links, mutations and installed-client acceptance.
+
 ## 2026-12-09 — Port persistent pastes to the separate native client
 
 Implement encrypted account-scoped mobile storage, workspace/session drafts, exact-position sync to canonical server references and local-first history expansion. Add a stream acceptance callback and durable unresolved-delivery state so a lost acknowledgement cannot automatically submit the same turn again. Ordinary text/attachment callers retain their contract. Native large-delta capture keeps failed persistence visible and blocks silent inline fallback; verified identity survives credential renewal and logout fences pending writes. 154 focused mobile tests and 25 existing server paste-contract tests pass, alongside TypeScript, Android debug/release builds and Hermes export. The signed candidate includes its JS bundle. Candidate0.2.211/312 is not a production mobile release: installed-device and latency/process-kill acceptance remain pending. See docs/mobile/native-paste-store.md.

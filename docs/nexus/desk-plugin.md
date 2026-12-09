@@ -10,9 +10,7 @@ side-853b246c4e deliverable.
 ## Use and lifecycle
 
 Open Nexus from Ctrl+K, or Settings → integrations → Plugins → Open Nexus.
-The panel initially makes no Nexus connection. Activate explicitly; activation
-lasts only while the panel stays open. Disable, navigation away, unmount and host
-credential changes dispose the view, abort its requests and clear its DOM.
+The panel initially makes no Nexus connection. Explicit activation stores only an opt-in bit for the verified host account and server on this device. Reopening the panel reconnects only for that opted-in identity. Disable removes the preference; navigation away, unmount and host credential changes dispose the view, abort its requests and clear its DOM. A new account starts disabled unless it independently opted in. Missing identity or unavailable storage falls back to activation for this opening with an explicit notice.
 A late authentication result cannot mount after disable. The host token is passed
 only in memory to the existing account MCP endpoint; it is not shown or saved by
 the plugin. Disconnecting Nexus does not log the user out of Desk.
@@ -36,7 +34,7 @@ prior web version. The native renderer can include the same component, but this
 change alone is not evidence that an installed Electron package was upgraded.
 The separate React Native mobile application does not consume this renderer.
 
-Remaining: persistent plugin installation/enable preference, entity deep links,
+Remaining: general third-party plugin installation, entity deep links,
 event subscriptions/reconnect-resync, explicit live revocation notifications,
 review/approval/admin mutations, notification deduplication acceptance, and actual
 installed native/mobile QA. Polling is the bounded fallback, not an event stream.
@@ -54,3 +52,5 @@ both operation gateways enforce the effective profile before invoking a handler.
 Other human accounts still need separately authorised role/mandate provisioning.
 219 focused backend tests cover these boundaries; no broader owner-role fallback
 can turn this read profile into a Nexus mutation profile.
+
+Account-scoped activation follow-up (2026-12-09): seven actual shared-view tests cover persistence across remount, explicit disable, identity separation, storage failure, late authentication and credential non-display. No background connection, token storage or permission grant is introduced.

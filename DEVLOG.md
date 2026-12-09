@@ -3911,3 +3911,8 @@ bounded DELETE. Late responses cannot revive it; cleanup diagnostics contain
 no secrets. Three red-before controls now pass (10 transport +23 view tests).
 Live owned-session probe: DELETE200, subsequent old-session request404, no
 model/application mutation. See Nexus client docs and session-cleanup evidence.
+
+## 2026-12-09 — Recover expired Nexus sessions under the same authority
+
+The shared read-only client now negotiates one replacement session after an established session returns404, verifies the same principal and mandate revision, and retries each read once. Concurrent failures share the handshake; permission failures, changed authority and disposal cannot replay reads. Six recovery tests plus ten transport and23 shared-view tests pass; both frontends build. A scoped live probe measured two404 reads, one replacement handshake, two200 reads and final DELETE200 without restarting services or affecting other sessions. Full event feed/cursor resync and admin/native acceptance remain open. See docs/nexus/standalone-client.md and the sanitized recovery evidence.
+

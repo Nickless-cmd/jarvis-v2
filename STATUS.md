@@ -1,3 +1,7 @@
+## 2026-12-09 — Recover expired Nexus sessions under the same authority
+
+The shared read-only client now negotiates one replacement session after an established session returns404, verifies the same principal and mandate revision, and retries each read once. Concurrent failures share the handshake; permission failures, changed authority and disposal cannot replay reads. Six recovery tests plus ten transport and23 shared-view tests pass; both frontends build. A scoped live probe measured two404 reads, one replacement handshake, two200 reads and final DELETE200 without restarting services or affecting other sessions. Full event feed/cursor resync and admin/native acceptance remain open. See docs/nexus/standalone-client.md and the sanitized recovery evidence.
+
 ## 2026-12-09 — Revalidate Nexus access while reading details
 
 The previous detail-view pause also deferred all access checks. The shared standalone/Desk view now verifies the current principal and mandate, then rechecks the selected object ACL every60 seconds. Refusal, changed authority or unavailable validation clears the private view and closes its transport, with an explicit reconnect message. Background timer throttling/request deadlines remain limits; this is not push revocation. Three red-before controls and four access tests cover revocation, object ACL removal, changed mandate and late disposal. Eleven view/lifecycle and seven transport tests pass; both frontends build. Plugin manifest0.2.1 declares its existing self/read operations.

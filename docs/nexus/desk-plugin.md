@@ -120,3 +120,23 @@ MCP session, read its scoped review list and closed it: DELETE returned200;
 reuse of that closed session returned404. No model call, application mutation,
 credential or session identifier was recorded. Evidence is in
 `docs/analysis/2026-12-09-nexus-session-cleanup.json`.
+
+
+## Session recovery (0.2.5)
+
+A 404 for an established MCP session triggers one shared replacement handshake
+before retrying a read once. The replacement must verify the same principal and
+mandate revision; a changed authority or failed handshake closes the client.
+Concurrent expired reads share the handshake. 401/403, object ACL errors,
+network failures and a second 404 are not automatically replayed. Only the
+read/self operations can enter this recovery path; there are no mutations.
+Close during recovery aborts work and prevents late responses from reviving it.
+The current read is fetched afresh; this is not event-cursor resynchronization.
+
+Six focused recovery tests and ten existing transport tests pass, together with
+23 shared-view tests and both frontend builds. A real production probe created
+one owned session, explicitly terminated that session, then issued two parallel
+reads: both received404, exactly one new handshake verified the same identity,
+and both fresh reads returned200. The replacement session was deleted afterward.
+No other client session, server process, model or application state was changed.
+See `docs/analysis/2026-12-09-nexus-session-recovery.json` for sanitized evidence.

@@ -31,7 +31,7 @@ errors, not an empty successful list. Inbox pages use a stable newest-first befo
 ascending resume cursor. Room messages use the server offset. Task/participant
 lists remain bounded; filtering applies only to displayed rows.
 Polling occurs every minute while visible, pauses while reading a detail view or browsing older inbox pages,
-and backs off to two minutes after failure. Logout/navigation discard stale results.
+with access verification also running every minute. Logout/navigation discard stale results.
 Transport supports JSON/SSE RPC replies, a 30-second request deadline, a streamed
 2 MB response ceiling, and request-id matching under concurrency.
 
@@ -46,11 +46,10 @@ No production message bodies or credentials were saved as test artifacts.
 ## Remaining scope
 
 This is not full standalone v1. Live event subscriptions/reconnect-resync,
-review panels, organization navigation, complete list pagination,
+organization navigation, complete list pagination,
 assignment/admin/approval mutations, resource audit views, screen-reader/mobile
 device QA and a real second production principal E2E remain open. Text file/revision readers, thread reads and task mandate/evidence details are
-implemented. Binary/large-file previews are explicitly unavailable. No human
-production login or native/mobile Desk acceptance is claimed. Responsive CSS and
+implemented. Binary/large-file previews are explicitly unavailable. Human production PWA login and scoped reads are verified; installed native/mobile Desk acceptance remains open. Responsive CSS and
 keyboard labels are implemented, but they are not a substitute for device QA.
 
 Newest-first paging has a red-before real-store regression covering equal timestamps,
@@ -126,3 +125,23 @@ MCP session, read its scoped review list and closed it: DELETE returned200;
 reuse of that closed session returned404. No model call, application mutation,
 credential or session identifier was recorded. Evidence is in
 `docs/analysis/2026-12-09-nexus-session-cleanup.json`.
+
+
+## Session recovery (0.2.5)
+
+A 404 for an established MCP session triggers one shared replacement handshake
+before retrying a read once. The replacement must verify the same principal and
+mandate revision; a changed authority or failed handshake closes the client.
+Concurrent expired reads share the handshake. 401/403, object ACL errors,
+network failures and a second 404 are not automatically replayed. Only the
+read/self operations can enter this recovery path; there are no mutations.
+Close during recovery aborts work and prevents late responses from reviving it.
+The current read is fetched afresh; this is not event-cursor resynchronization.
+
+Six focused recovery tests and ten existing transport tests pass, together with
+23 shared-view tests and both frontend builds. A real production probe created
+one owned session, explicitly terminated that session, then issued two parallel
+reads: both received404, exactly one new handshake verified the same identity,
+and both fresh reads returned200. The replacement session was deleted afterward.
+No other client session, server process, model or application state was changed.
+See `docs/analysis/2026-12-09-nexus-session-recovery.json` for sanitized evidence.

@@ -2,6 +2,7 @@
  * The server owns identity, capabilities and object ACLs. Credentials stay in RAM.
  */
 export class NexusReadClient {
+  #identity = null; #reconnecting = null;
   #token; #session = ''; #cleanup = null; #id = 0; #abort = new AbortController(); #fetch;
   constructor({ baseUrl, token, external = false, fetchImpl = fetch }) {
     const base = new URL(baseUrl);
@@ -32,20 +33,28 @@ export class NexusReadClient {
     })();
     return this.#cleanup;
   }
-  async #rpc(method, params, notification = false) {
+  async #rpc(method, params, notification = false, recover = true) {
+    if (recover && this.#reconnecting) await this.#reconnecting;
     if (this.#abort.signal.aborted) throw new Error('Connection closed.');
     const id = notification ? undefined : ++this.#id;
     const headers = { 'Content-Type': 'application/json', Accept: 'application/json, text/event-stream',
       Authorization: `Bearer ${this.#token}`, 'MCP-Protocol-Version': '2025-03-26' };
-    if (this.#session) headers['Mcp-Session-Id'] = this.#session;
+    const requestedSession = this.#session;
+    if (requestedSession) headers['Mcp-Session-Id'] = requestedSession;
     const response = await this.#fetch(this.endpoint, { method: 'POST', headers,
       signal: AbortSignal.any([this.#abort.signal, AbortSignal.timeout(30000)]), redirect: 'error',
       body: JSON.stringify({ jsonrpc: '2.0', method, params, ...(notification ? {} : { id }) }) });
     if (this.#abort.signal.aborted) { await response.body?.cancel(); throw new Error('Connection closed.'); }
+    if (response.status === 404 && recover && requestedSession && this.#identity
+        && method === 'tools/call' && ['nexus_read', 'nexus_self'].includes(params.name)) {
+      await response.body?.cancel();
+      await this.#recover(requestedSession);
+      return this.#rpc(method, params, notification, false);
+    }
     if (!response.ok) throw new Error(response.status === 401 || response.status === 403
       ? 'This identity is not authorised. Sign in again or contact the owner.' : `Connection failed (${response.status}).`);
     const session = response.headers.get('mcp-session-id');
-    if (session) this.#session = session;
+    if (session && this.#session === requestedSession) this.#session = session;
     const reader = response.body?.getReader(), decoder = new TextDecoder();
     let raw = '', size = 0;
     if (reader) {
@@ -73,8 +82,8 @@ export class NexusReadClient {
     if (!payload || payload.id !== id || payload.error) throw new Error('Nexus could not complete this request.');
     return payload.result;
   }
-  async #tool(name, args) {
-    const result = await this.#rpc('tools/call', { name, arguments: args });
+  async #tool(name, args, recover = true) {
+    const result = await this.#rpc('tools/call', { name, arguments: args }, false, recover);
     if (!result || result.isError) throw new Error('Nexus refused this request.');
     let value = result.structuredContent?.result ?? result.content?.find(item => item.type === 'text')?.text;
     if (typeof value === 'string') {
@@ -83,11 +92,30 @@ export class NexusReadClient {
     if (!value || value.status === 'error') throw new Error('This information is not available to your identity.');
     return value;
   }
+  async #recover(expiredSession) {
+    if (this.#reconnecting) return this.#reconnecting;
+    if (this.#session !== expiredSession) return;
+    this.#session = '';
+    this.#reconnecting = (async () => {
+      try {
+        const verified = await this.#handshake();
+        if (verified.principal !== this.#identity.principal
+            || verified.mandate_revision !== this.#identity.mandate_revision)
+          throw new Error('Nexus authority changed. Reconnect to continue.');
+      } catch (error) { void this.close(); throw error; }
+    })();
+    try { await this.#reconnecting; } finally { this.#reconnecting = null; }
+  }
   async connect() {
+    const identity = await this.#handshake();
+    this.#identity = { principal: identity.principal, mandate_revision: identity.mandate_revision };
+    return identity;
+  }
+  async #handshake() {
     await this.#rpc('initialize', { protocolVersion: '2025-03-26', capabilities: {},
-      clientInfo: { name: 'nexus-human-client', version: '0.1.0' } });
-    await this.#rpc('notifications/initialized', {}, true);
-    const identity = await this.verifyIdentity();
+      clientInfo: { name: 'nexus-human-client', version: '0.1.0' } }, false, false);
+    await this.#rpc('notifications/initialized', {}, true, false);
+    const identity = await this.#tool('nexus_self', {}, false);
     if (!identity.principal) throw new Error('No verified Nexus identity was returned.');
     return identity;
   }

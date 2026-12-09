@@ -35,7 +35,7 @@ function BubbleChat({ sessionId, title }: { sessionId: string; title: string }) 
         {title || 'Jarvis'}
       </Text>
       <View style={styles.list}>
-        <MessageList messages={sessions.messages} blocks={visibleStreamBlocks(stream.state)} working={stream.state.status === 'working'} skillFlade={stream.state.skillFlade} />
+        <MessageList sessionId={sessionId} messages={sessions.messages} blocks={visibleStreamBlocks(stream.state)} working={stream.state.status === 'working'} skillFlade={stream.state.skillFlade} />
       </View>
       <Composer
       config={config}

@@ -4017,3 +4017,15 @@ Code presentation now applies the same unresolved-transport gate as Chat: a
 `hung` or `reconnecting` status keeps the transcript work fold open and prevents
 the pacing handoff until the runtime reports the final-answer phase. Regression
 cases cover both statuses; focused MessageRow and transcript tests pass.
+
+## 2026-12-09 — Native mobile reaction parity (first slice)
+
+The mobile chat now reads the signed-in user's session reactions, respects the
+shared `message_reactions_enabled` preference, and offers a searchable 112-item
+picker to set, replace or retract a reaction through the existing authenticated
+reaction endpoints. Optimistic changes roll back on request failure. The
+selection does not create a chat turn. Focused API, MessageBubble and MessageList
+tests pass (98 tests before the added rejection case); TypeScript passes. This
+is fixture-level client proof only: installed-device visual/accessibility QA,
+cross-device races, same-turn Jarvis-authored reactions and governed learning
+consumption remain open for side-257605b5e7.

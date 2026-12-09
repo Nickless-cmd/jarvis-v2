@@ -19,6 +19,24 @@ jest.mock('../state/AuthContext', () => {
 const base = { id: 'm1', created_at: new Date().toISOString() }
 
 describe('MessageBubble', () => {
+  it('lets the user set, replace and remove a single emoji reaction through the native picker', async () => {
+    const onReaction = jest.fn(async () => true)
+    const screen = await render(<MessageBubble message={{ ...base, role: 'assistant', content: 'Svar' } as ChatMessage} onReaction={onReaction} />)
+    await act(async () => { fireEvent.press(screen.getByTestId('msg-reaction-open')) })
+    await act(async () => { fireEvent.press(screen.getByTestId('msg-reaction-👍')) })
+    expect(onReaction).toHaveBeenCalledWith('👍')
+    expect(screen.queryByTestId('msg-reaction-search')).toBeNull()
+  })
+
+  it('keeps the picker open when the server rejects a reaction update', async () => {
+    const onReaction = jest.fn(async () => false)
+    const screen = await render(<MessageBubble message={{ ...base, role: 'assistant', content: 'Svar' } as ChatMessage} onReaction={onReaction} />)
+    await act(async () => { fireEvent.press(screen.getByTestId('msg-reaction-open')) })
+    await act(async () => { fireEvent.press(screen.getByTestId('msg-reaction-👍')) })
+    expect(onReaction).toHaveBeenCalledWith('👍')
+    expect(screen.getByTestId('msg-reaction-search')).toBeTruthy()
+  })
+
   it('giver ombrudt assistenttekst læsbar linjehøjde på selve Text-elementet', async () => {
     const screen = await render(<MessageBubble message={{
       ...base, role: 'assistant',

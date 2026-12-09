@@ -368,8 +368,8 @@ _Device-presence pr. bruger. Lever i hukommelsen — og OVERLEVER en genstart._
 | function | `rank` | `(user_id)` | — | [src](../../../core/services/device_presence.py#L267) |
 | function | `prune` | `(user_id=…)` | — | [src](../../../core/services/device_presence.py#L340) |
 | function | `summary` | `(user_id)` | — | [src](../../../core/services/device_presence.py#L353) |
-| function | `location_for` | `(user_id)` | Bedst-kendte lokation for en bruger på tværs af enheder (til geo-tools). | [src](../../../core/services/device_presence.py#L392) |
-| function | `debug_snapshot` | `(user_id)` | Diagnostik: live presence-tilstande + rank-resultat for én bruger. | [src](../../../core/services/device_presence.py#L412) |
+| function | `location_for` | `(user_id)` | Bedst-kendte lokation for en bruger på tværs af enheder (til geo-tools). | [src](../../../core/services/device_presence.py#L395) |
+| function | `debug_snapshot` | `(user_id)` | Diagnostik: live presence-tilstande + rank-resultat for én bruger. | [src](../../../core/services/device_presence.py#L415) |
 
 ## `core/services/device_tokens.py`
 _Per-bruger FCM device-tokens. Egen tabel — rører ikke db.py's 33k linjer._

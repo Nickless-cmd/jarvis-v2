@@ -351,7 +351,10 @@ def prune(user_id: str | None = None) -> None:
 
 
 def summary(user_id: str) -> str:
-    ranked = rank(user_id)
+    uid = str(user_id or "").strip()
+    if not uid:
+        return ""
+    ranked = rank(uid)
     if not ranked:
         return "Ingen aktiv enhed lige nu."
     best = ranked[0]

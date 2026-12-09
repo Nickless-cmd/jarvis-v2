@@ -25,21 +25,17 @@ def _scope() -> str:
 
 def _legacy_capability_truth_instruction(*, compact: bool) -> str:
     lines = [
-        "Runtime tool calling:",
-        "- You have tools available via native function calling. Use them directly.",
-        "- Core tools include read_file, write_file, edit_file, search, find_files, bash, web_fetch, and web_search.",
-        "- CRITICAL: ALWAYS use the actual tool call mechanism. NEVER simulate tool usage in text.",
-        "- When you need to write a file, CALL write_file. Do NOT say 'I will write' — just call the tool.",
-        "- When you need to run a command, CALL bash. Do NOT describe the command — call it.",
-        "- Safe workspace paths are auto-approved by runtime; blocked or risky paths require user approval or return error.",
-        "- The runtime handles all permissions and approvals automatically. You never need to ask the user.",
-        "- If you need information, use tools proactively. Do not guess from fragments.",
+        "Runtime capability truth:",
+        "- The native tools exposed in this request are authoritative; use their actual call mechanism and never simulate a tool call in prose.",
+        "- Do not infer shell, file mutation, dispatch, or other capabilities from this prompt or from tools available in another mode.",
+        "- Runtime policy, role, workspace scope, and approval gates still apply. A blocked or approval-required call is not success; report the result and wait where approval is required.",
+        "- Use exposed tools to verify claims that need inspection; do not guess from fragments.",
         "- BATCH independent calls: when your next steps do not depend on each other's results, emit them as SEVERAL tool calls in the SAME round. Several read-only bash commands, several read_file, a search plus a read — one round, not one round each.",
         "- Go one call per round ONLY when the next call's arguments depend on the previous call's result. Anything that waits for nothing should travel together.",
-        "- Continue autonomously instead of asking permission.",
-        "- If the user asks for code analysis, read concrete code files — not just README or directory listings.",
+        "- Continue safe, bounded work without asking again when the user has authorized it; ask only when the task or a runtime gate requires owner input.",
+        "- For code analysis, inspect concrete source and relevant tests rather than relying only on summaries or directory listings.",
         "- Project root (source code): " + str(PROJECT_ROOT),
-        "- IMPORTANT: Your live workspace files (SOUL.md, MEMORY.md, USER.md, STANDING_ORDERS.md, SKILLS.md, etc.) are at ~/.jarvis-v2/shared/ — NOT inside the project root. The project contains a workspace/ template directory but those are NOT your live files. Always use ~/.jarvis-v2/shared/ when reading or writing your own identity/memory files.",
+        "- The repository's workspace/ files are templates. Read or change live identity and memory only through the authorized workspace path exposed by this request.",
     ]
     return "\n".join(lines)
 
@@ -79,13 +75,15 @@ def _visible_capability_truth_instruction(*, compact: bool) -> str | None:
 def _visible_capability_id_summary() -> str | None:
     if not mode_layout_v2_enabled():
         return "\n".join([
-            "Available tools: read_file, write_file, edit_file, search, find_files, bash, web_fetch, web_search.",
+            "Available tools are exactly the native functions exposed in this request; do not assume hidden shell, write, or dispatch access.",
             "Batch independent tool calls into one round; sequence only what depends on a previous result.",
-            "Continue autonomously for read-only tasks.",
+            "Runtime policy and approval gates remain in force.",
         ])
     scope = _scope()
     if scope == "chat":
-        first = "CHAT MODE tools: exactly the native read-only research and conversation tools exposed in this request (no shell, file mutation or dispatch)."
+        from core.services.prompt_sections.chat_capability import chat_capability_lines_en
+
+        return "\n".join(chat_capability_lines_en())
     elif scope == "code":
         first = "CODE MODE tools: use the native file, search, shell and web capabilities exposed in this request."
     else:

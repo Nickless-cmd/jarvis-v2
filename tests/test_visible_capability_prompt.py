@@ -21,34 +21,45 @@ def test_visible_prompt_surfaces_tool_calling_instructions(isolated_runtime) -> 
 
 
 def test_legacy_capability_instruction_still_carries_its_contract() -> None:
-    """Legacy-grenen er stadig kode der kan køre — dens kontrakt må ikke rådne.
-
-    Uden denne test ville et brud i legacy-grenen være uset, fordi den aktive
-    gren er v2. Testen kalder legacy-funktionen direkte, ikke gennem flaget.
-    """
+    """Legacy must remain honest about the actual request catalog and gates."""
     from core.services.prompt_sections.visible_capability_truth import (
         _legacy_capability_truth_instruction,
     )
 
     text = _legacy_capability_truth_instruction(compact=False)
 
-    assert "Runtime tool calling:" in text
-    assert "native function calling" in text
-    assert "read_file" in text
-    assert "auto-approved" in text or "auto-approve" in text
-    assert "user approval" in text
+    assert "Runtime capability truth:" in text
+    assert "native tools exposed in this request are authoritative" in text
+    assert "approval gates still apply" in text
+    assert "Do not infer shell" in text
+    assert "auto-approved" not in text
+    assert "never need to ask the user" not in text
+    assert "Continue autonomously instead of asking permission" not in text
 
 
-def test_visible_prompt_assembly_includes_tool_info(isolated_runtime) -> None:
-    prompt_contract = isolated_runtime.prompt_contract
+def test_legacy_capability_summary_does_not_invent_a_tool_catalog(monkeypatch) -> None:
+    monkeypatch.setenv("JARVIS_PROMPT_MODE_LAYOUT_V2", "0")
 
-    assembly = prompt_contract.build_visible_chat_prompt_assembly(
+    from core.services.prompt_sections.visible_capability_truth import (
+        _visible_capability_id_summary,
+    )
+
+    text = _visible_capability_id_summary() or ""
+
+    assert "exactly the native functions exposed" in text
+    assert "read_file" not in text
+    assert "bash" not in text
+    assert "approval gates remain in force" in text
+
+
+def test_visible_prompt_assembly_uses_request_capability_truth(isolated_runtime) -> None:
+    assembly = isolated_runtime.prompt_contract.build_visible_chat_prompt_assembly(
         provider="openai",
         model="gpt-5",
         user_message="Kan du bruge tools her?",
         session_id=None,
     )
 
-    assert "read_file" in assembly.text
-    assert "search" in assembly.text
-    assert "bash" in assembly.text
+    assert "Runtime capability truth:" in assembly.text
+    assert "native tools exposed in this request are authoritative" in assembly.text
+    assert "Available tools: read_file" not in assembly.text

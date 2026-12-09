@@ -24,8 +24,8 @@ def test_capability_truth_is_scoped_to_chat_or_code(monkeypatch):
     # begge — og ikke en bestemt ordlyd der aendrer sig med kataloget.
     assert "no generic shell" in chat
     assert "file write/edit" in chat
-    assert "no shell" in chat_ids
-    assert "file mutation" in chat_ids
+    assert "no generic shell" in chat_ids
+    assert "file write/edit" in chat_ids
     assert "inspect and mutate" in code
     assert "file, search, shell" in code_ids
 

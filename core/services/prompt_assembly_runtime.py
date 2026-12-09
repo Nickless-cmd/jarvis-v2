@@ -77,11 +77,14 @@ def build_with_turn_cache(
 
     build_started = time.monotonic()
     try:
-        result = builder(
-            provider=provider, model=model, user_message=user_message,
-            session_id=session_id, name=name,
-            runtime_self_report_context=runtime_self_report_context,
-        )
+        from core.services.semantic_memory import prompt_assembly_local_only
+
+        with prompt_assembly_local_only():
+            result = builder(
+                provider=provider, model=model, user_message=user_message,
+                session_id=session_id, name=name,
+                runtime_self_report_context=runtime_self_report_context,
+            )
     finally:
         rapporter_cache_lookup(
             key=key, outcome=lookup.outcome, cache_age_ms=lookup.age_ms,

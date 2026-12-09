@@ -115,6 +115,11 @@ def test_summary_no_devices(monkeypatch):
     assert "ingen" in dp.summary("bjorn").lower()
 
 
+def test_summary_without_user_does_not_query_presence_sources(monkeypatch):
+    monkeypatch.setattr(dp, "rank", lambda uid: [])
+    assert dp.summary("") == ""
+
+
 # ── Geolocation (opt-in) ────────────────────────────────────────────────────
 def test_location_stored_and_in_summary(monkeypatch):
     box = {"t": 1000.0}

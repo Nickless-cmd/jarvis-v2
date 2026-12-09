@@ -18,6 +18,8 @@ from __future__ import annotations
 
 import hashlib
 import logging
+from contextlib import contextmanager
+from contextvars import ContextVar
 from typing import Any, Callable
 
 import numpy as np
@@ -44,6 +46,24 @@ _MAX_CONTENT_CHARS = 4000  # clip anything longer to keep embeddings stable
 # assembly-timeout'et (kerneårsagen til "kan ikke huske hvem han er"). Kill-switch:
 # runtime-key `embed_backend`="ollama" tvinger den gamle HTTP-sti.
 _FASTEMBED_MODEL = "nomic-ai/nomic-embed-text-v1.5"
+_PROMPT_ASSEMBLY_LOCAL_ONLY: ContextVar[bool] = ContextVar(
+    "semantic_memory_prompt_assembly_local_only", default=False
+)
+
+
+@contextmanager
+def prompt_assembly_local_only():
+    """Prevent prompt composition from downloading or calling embedding services.
+
+    Prompt assembly may use a cached vector or an already-loaded local model. A
+    cold local model and remote fallback both return unknown for this turn; the
+    request path must never perform network I/O just to compose context.
+    """
+    token = _PROMPT_ASSEMBLY_LOCAL_ONLY.set(True)
+    try:
+        yield
+    finally:
+        _PROMPT_ASSEMBLY_LOCAL_ONLY.reset(token)
 
 
 # ---------------------------------------------------------------------------
@@ -207,6 +227,8 @@ def _get_fastembed():
     global _FASTEMBED
     if _FASTEMBED is not None:
         return _FASTEMBED or None
+    if _PROMPT_ASSEMBLY_LOCAL_ONLY.get():
+        return None
     if not _fastembed_enabled():
         return None
     with _FASTEMBED_LOCK:
@@ -271,6 +293,10 @@ def _embed_ollama(text: str) -> np.ndarray | None:
             _EMBED_CACHE[text] = v
         _tt_embed("single fastembed", int((_t_e.monotonic() - _t0_e) * 1000))
         return v
+
+    if _PROMPT_ASSEMBLY_LOCAL_ONLY.get():
+        _tt_embed("prompt local-only miss", int((_t_e.monotonic() - _t0_e) * 1000))
+        return None
 
     # Fallback: ollama-HTTP (samme vektor-rum).
     try:
@@ -426,6 +452,11 @@ def _embed_ollama_batch(texts: list[str]) -> list["np.ndarray | None"]:
         _tt_embed(f"batch fastembed n={len(rest)}/{len(texts)}",
                   int((_t_e.monotonic() - _t0_e) * 1000))
         return _flet(fe)
+
+    if _PROMPT_ASSEMBLY_LOCAL_ONLY.get():
+        _tt_embed(f"prompt local-only batch miss n={len(rest)}/{len(texts)}",
+                  int((_t_e.monotonic() - _t0_e) * 1000))
+        return ud
 
     # Fallback: ollamas batch-endpoint (samme vektor-rum) — i BIDDER.
     #

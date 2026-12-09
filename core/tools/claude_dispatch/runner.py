@@ -16,9 +16,9 @@ from core.tools.claude_dispatch.audit import (
     start_audit_row, finalize_audit_row,
 )
 from core.tools.claude_dispatch.budget import BudgetTracker
-from core.services.dispatch_quota import quota_preflight
+from core.services.dispatch_quota import invalidate_cache, quota_preflight
 from core.tools.claude_dispatch.failure import (
-    NONE, classify_dispatch_failure,
+    NONE, QUOTA_EXHAUSTED, classify_dispatch_failure,
 )
 from core.tools.claude_dispatch.host_oauth import find_host_oauth_token
 from core.tools.claude_dispatch.spec import TaskSpec
@@ -321,6 +321,8 @@ def run_dispatch(spec: TaskSpec, eventbus: Any) -> dict[str, Any]:
             exit_code=exit_code,
         )
         failure_kind = failure.kind
+        if failure_kind == QUOTA_EXHAUSTED:
+            invalidate_cache("claude")
         action = failure.action
         needs_human = failure.needs_human
         if error is None:

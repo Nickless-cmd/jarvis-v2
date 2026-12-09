@@ -159,6 +159,27 @@ def reset_cache() -> None:
     _RENEWAL_FAILED.clear()
 
 
+def invalidate_cache(backend: str) -> int:
+    """Invalider den cachede kvotemåling for netop én backend.
+
+    Kaldes når en CLI-kørsel observerer 429 / ``CLI_QUOTA_EXHAUSTED``, så næste
+    ``quota_preflight`` inden for ``CACHE_TTL_SECONDS`` genmåler den sande
+    tilstand i stedet for at returnere et forældet «der er plads»-svar.
+
+    Claude-cachen er nøglet pr. credential (``claude:<fingerprint>``), mens
+    Codex og AGY bruger backend-navnet direkte. Begge former ryddes; andre
+    backends og ``_DEAD_TOKENS`` røres ikke. Returnerer antal fjernede poster.
+    """
+    navn = str(backend or "").strip()
+    if not navn:
+        return 0
+    prefix = f"{navn}:"
+    to_drop = [key for key in _CACHE if key == navn or key.startswith(prefix)]
+    for key in to_drop:
+        _CACHE.pop(key, None)
+    return len(to_drop)
+
+
 def _cached(backend: str, loader: Callable[[], QuotaReading]) -> QuotaReading:
     hit = _CACHE.get(backend)
     if hit is not None and (time.monotonic() - hit[0]) < CACHE_TTL_SECONDS:

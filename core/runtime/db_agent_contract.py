@@ -1327,6 +1327,75 @@ def latest_agent_reply(conn: Any, agent_id: str) -> str:
     return failure
 
 
+def _seneste_run_signal(conn: Any, assignment_id: str) -> dict[str, Any] | None:
+    """Sidste runs status, backend-status, leverance-dom og målte værktøjskald."""
+    row = conn.execute(
+        "SELECT run_id, status, provider_status, output_payload_json "
+        "FROM agent_runs WHERE assignment_id=? "
+        "ORDER BY attempt_no DESC, created_at DESC LIMIT 1",
+        (assignment_id,),
+    ).fetchone()
+    if row is None:
+        return None
+    payload: dict[str, Any] = {}
+    try:
+        parsed = json.loads(row["output_payload_json"] or "{}")
+        if isinstance(parsed, dict):
+            payload = parsed
+    except Exception:
+        payload = {}
+    recorded_calls = int(conn.execute(
+        "SELECT COUNT(*) FROM agent_tool_calls WHERE run_id=?",
+        (row["run_id"],),
+    ).fetchone()[0] or 0)
+    payload_calls = 0
+    for key in ("total_tool_calls", "tool_calls"):
+        val = payload.get(key)
+        if isinstance(val, int) and not isinstance(val, bool) and val > payload_calls:
+            payload_calls = val
+    return {
+        "run_id": str(row["run_id"] or ""),
+        "status": str(row["status"] or ""),
+        "provider_status": str(row["provider_status"] or ""),
+        "payload_status": str(payload.get("status") or "").strip().lower(),
+        "delivery_verdict": str(payload.get("delivery_verdict") or "").strip().lower(),
+        "delivery_action": str(payload.get("delivery_action") or "").strip().lower(),
+        "tool_calls": max(recorded_calls, payload_calls),
+    }
+
+
+def _er_gyldig_noop_leverance(conn: Any, *, assignment_id: str, full: str) -> bool:
+    """Er et 0-diff worktree en legitim afsluttet no-op-leverance (fx allerede på HEAD / triage)?
+
+    Skelner en ægte undersøgelses-/no-op-konklusion fra en agent der døde, gik i stå
+    eller aldrig kaldte et værktøj — udelukkende ud fra eksisterende signaler:
+      1. ikke-tom, afsluttende tekst (ingen ``UFULDSTÆNDIG``-markering og ingen
+         fremadrettet arbejdsintention i halen)
+      2. det seneste run afsluttede som ``completed`` uden fejlstatus fra backend
+      3. leverance-dommen modsiger ikke leverancen (ikke ``not_solved``/``partial``)
+      4. mindst ét målt værktøjskald på det afsluttende run (``agent_tool_calls`` eller
+         run-payloadens ``total_tool_calls``/``tool_calls``)
+    """
+    tekst = str(full or "").strip()
+    if not tekst or "UFULDSTÆNDIG" in tekst:
+        return False
+    from core.services.agent_loop_core import _FORWARD_TAIL_CHARS, _FORWARD_TAIL_RE
+    if _FORWARD_TAIL_RE.search(tekst[-_FORWARD_TAIL_CHARS:]):
+        return False
+    sig = _seneste_run_signal(conn, assignment_id)
+    if sig is None or sig["status"] != "completed":
+        return False
+    if sig["provider_status"] and sig["provider_status"] != "completed":
+        return False
+    if sig["payload_status"] and sig["payload_status"] != "completed":
+        return False
+    if sig["delivery_verdict"] in ("not_solved", "partial"):
+        return False
+    if sig["delivery_action"] in ("reject", "continue"):
+        return False
+    return sig["tool_calls"] > 0
+
+
 def settle_agent_status(*, agent_id: str, registry_status: str) -> dict[str, Any] | None:
     """Kaldes når agentens registry-status bliver terminal. Fastlægger det åbne
     assignments udfald og den ene terminalbesked. `None` når intet skal ske."""
@@ -1455,16 +1524,28 @@ def settle_agent_status(*, agent_id: str, registry_status: str) -> dict[str, Any
     #   2. assignmentet HAVDE et worktree          - ellers var der intet at skrive i
     #   3. diff-maalingen fejlede ikke             - en fejlet maaling er ikke et nul
     #   4. nul filer, nul commits, nul diff-bytes  - det maalte faktum
+    # 9/12-2026: ubetinget 0-diff-stempling ramte 5 gyldige leverancer (4 no-op +
+    # 1 triage-rapport). Skelnen bygger kun på eksisterende signaler i DB (se
+    # `_er_gyldig_noop_leverance`): et afsluttet run der faktisk kaldte værktøjer
+    # og leverede en afsluttende konklusion uden afvisning fra leverance-dommeren
+    # bevarer `completed`; en agent der døde, gik i stå eller aldrig kaldte et
+    # værktøj stemples stadig `failed`/`AGENT_NO_WRITE`.
     if (target == "completed" and wt_summary is not None
             and not wt_summary.get("errors")
             and not wt_summary.get("files") and not wt_summary.get("commits")
             and not wt_summary.get("diff_bytes")):
-        logger.warning(
-            "settle_agent_status: %s meldte completed men skrev intet "
-            "(worktree %s, 0 filer, 0 commits, 0 diff-bytes) — stemplet AGENT_NO_WRITE",
-            a["assignment_id"], wt_summary.get("worktree_id", "?"))
-        target = "failed"
-        _error_code, _error_phase = "AGENT_NO_WRITE", "delivery"
+        if _er_gyldig_noop_leverance(conn, assignment_id=a["assignment_id"], full=full):
+            logger.info(
+                "settle_agent_status: %s fuldførte som gyldig 0-diff no-op-leverance "
+                "(worktree %s, 0 filer, 0 commits, 0 diff-bytes)",
+                a["assignment_id"], wt_summary.get("worktree_id", "?"))
+        else:
+            logger.warning(
+                "settle_agent_status: %s meldte completed men skrev intet "
+                "(worktree %s, 0 filer, 0 commits, 0 diff-bytes) — stemplet AGENT_NO_WRITE",
+                a["assignment_id"], wt_summary.get("worktree_id", "?"))
+            target = "failed"
+            _error_code, _error_phase = "AGENT_NO_WRITE", "delivery"
     art = write_terminal_artifacts(
         agent_id=agent_id, assignment_id=a["assignment_id"], owner_user_id=owner, status=target,
         reply=full, summary=full[:500], error_code=_error_code,

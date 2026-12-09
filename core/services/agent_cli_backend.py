@@ -65,12 +65,42 @@ _QUOTA_FAILURE_MARKERS = (
 )
 
 
+_QUOTA_FAILURE_RE = re.compile(
+    r"you(?:'ve| have) hit your (?:[a-z0-9-]+ )*limit"
+)
+
+
+def _is_quota_failure_text(text: str) -> bool:
+    normalized = " ".join(str(text or "").lower().split())
+    return (
+        any(marker in normalized for marker in _QUOTA_FAILURE_MARKERS)
+        or bool(_QUOTA_FAILURE_RE.search(normalized))
+    )
+
+
+def _invalidate_quota_cache(provider: str) -> None:
+    """Ryd preflight-cachen for backenden efter et observeret 429/kvote-afslag."""
+    backend = _QUOTA_BACKEND.get(str(provider or "").strip())
+    if not backend:
+        return
+    from core.services.dispatch_quota import invalidate_cache
+
+    invalidate_cache(backend)
+
+
 def _cli_failure(provider: str, returncode: int, stdout: str, stderr: str) -> CliBackendError:
     detail = (stderr or stdout or "ukendt CLI-fejl").strip()[-2000:]
-    normalized = " ".join(detail.lower().split())
-    if any(marker in normalized for marker in _QUOTA_FAILURE_MARKERS):
+    if _is_quota_failure_text(detail):
         return CliBackendError(
             f"{provider} har opbrugt eller ramt sin kvote: {detail}",
+            error_code="CLI_QUOTA_EXHAUSTED",
+            error_phase="provider",
+            provider_status="quota_exhausted",
+        )
+    if stderr and stdout and _is_quota_failure_text(stdout[-2000:]):
+        stdout_detail = stdout.strip()[-2000:]
+        return CliBackendError(
+            f"{provider} har opbrugt eller ramt sin kvote: {stdout_detail}",
             error_code="CLI_QUOTA_EXHAUSTED",
             error_phase="provider",
             provider_status="quota_exhausted",
@@ -1473,7 +1503,10 @@ def run_task_cli(*, agent: dict[str, Any], prompt: str, run_id: str,
             )
         if proc.returncode != 0:
             _abort(f"exit_{proc.returncode}")
-            raise _cli_failure(provider, proc.returncode, stdout, stderr)
+            err = _cli_failure(provider, proc.returncode, stdout, stderr)
+            if err.error_code == "CLI_QUOTA_EXHAUSTED":
+                _invalidate_quota_cache(provider)
+            raise err
         # (6/12-2026) Hver rute bærer sin EGEN native session-identitet ud, så
         # et afbrudt run kan genoptages i stedet for at starte forfra. Kilden er
         # forskellig pr. CLI (Codex: thread.started.thread_id, Claude:
@@ -1484,8 +1517,16 @@ def run_task_cli(*, agent: dict[str, Any], prompt: str, run_id: str,
         if provider == "claude-cli":
             try:
                 parsed = _claude_parse(stdout)
-            except CliBackendError:
+            except CliBackendError as exc:
                 _abort("terminal_failure")
+                if _is_quota_failure_text(f"{exc} {stderr}"):
+                    _invalidate_quota_cache(provider)
+                    raise CliBackendError(
+                        str(exc),
+                        error_code="CLI_QUOTA_EXHAUSTED",
+                        error_phase="provider",
+                        provider_status="quota_exhausted",
+                    ) from exc
                 raise
             text = parsed["text"]
             input_tokens = parsed["input_tokens"]
@@ -1507,7 +1548,16 @@ def run_task_cli(*, agent: dict[str, Any], prompt: str, run_id: str,
                 _abort("terminal_failure")
                 # CLI'ens egen forklaring (fx en afvist tilladelse) står paa stderr, ikke i strømmen.
                 detail = (stderr or "").strip()[-300:]
-                raise CliBackendError(f"agy-cli: {exc}" + (f" — {detail}" if detail else "")) from exc
+                msg = f"agy-cli: {exc}" + (f" — {detail}" if detail else "")
+                if _is_quota_failure_text(msg):
+                    _invalidate_quota_cache(provider)
+                    raise CliBackendError(
+                        msg,
+                        error_code="CLI_QUOTA_EXHAUSTED",
+                        error_phase="provider",
+                        provider_status="quota_exhausted",
+                    ) from exc
+                raise CliBackendError(msg) from exc
             text = parsed["text"]
             input_tokens = parsed["input_tokens"]
             output_tokens = parsed["output_tokens"]
@@ -1522,10 +1572,19 @@ def run_task_cli(*, agent: dict[str, Any], prompt: str, run_id: str,
             if terminal:
                 _abort("terminal_failure")
                 detail = (stderr or "").strip()[-300:]
-                raise CliBackendError(
+                msg = (
                     f"{provider} afsluttede turen med en fejl: {terminal}"
                     + (f" — {detail}" if detail else "")
                 )
+                if _is_quota_failure_text(msg):
+                    _invalidate_quota_cache(provider)
+                    raise CliBackendError(
+                        msg,
+                        error_code="CLI_QUOTA_EXHAUSTED",
+                        error_phase="provider",
+                        provider_status="quota_exhausted",
+                    )
+                raise CliBackendError(msg)
             try:
                 text = Path(output_path).read_text(encoding="utf-8").strip()
             except (OSError, UnicodeError) as exc:

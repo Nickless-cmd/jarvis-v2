@@ -1,6 +1,6 @@
 # Codebase API reference
 
-Generated per-package reference for `core/`+`apps/`+`scripts/`. 21208 functions/methods, 55% with docstrings. Undocumented public functions: see [`DOCSTRING_COVERAGE.md`](../DOCSTRING_COVERAGE.md).
+Generated per-package reference for `core/`+`apps/`+`scripts/`. 21218 functions/methods, 55% with docstrings. Undocumented public functions: see [`DOCSTRING_COVERAGE.md`](../DOCSTRING_COVERAGE.md).
 
 **Convention (code ↔ doc):** a module `<pkg>/<mod>.py` is documented on the page for its package (`docs/reference/api/<dotted pkg>[.chunk].md`), section `## \`<pkg>/<mod>.py\``. Each entry links back to the source at `file#Lline`.
 
@@ -60,17 +60,17 @@ Generated per-package reference for `core/`+`apps/`+`scripts/`. 21208 functions/
 - [`core.services.23`](core.services.23.md) — `phone_wake` … `prompt_assembly_runtime`
 - [`core.services.24`](core.services.24.md) — `prompt_assembly_telemetri` … `provider_circuit_breaker`
 - [`core.services.25`](core.services.25.md) — `provider_error_guard` … `reflection_cycle_daemon`
-- [`core.services.26`](core.services.26.md) — `reflection_signal_tracking` … `routine_crypto`
-- [`core.services.27`](core.services.27.md) — `routine_delivery` … `runtime_self_model_affect`
-- [`core.services.28`](core.services.28.md) — `runtime_self_model_boundary` … `self_review_cadence_signal_tracking`
-- [`core.services.29`](core.services.29.md) — `self_review_outcome_tracking` … `shadow_experiment_registry`
-- [`core.services.30`](core.services.30.md) — `shadow_ledger_writer` … `spaced_repetition`
-- [`core.services.31`](core.services.31.md) — `spatial_entity_ledger` … `text_resonance`
-- [`core.services.32`](core.services.32.md) — `theater_audit` … `truth_gate_v2`
-- [`core.services.33`](core.services.33.md) — `turens_vaerktoejer` … `visible_first_pass_text`
-- [`core.services.34`](core.services.34.md) — `visible_followup` … `visible_runs`
-- [`core.services.35`](core.services.35.md) — `visible_runs_approvals` … `weighted_slot_health`
-- [`core.services.36`](core.services.36.md) — `widget_dokument` … `world_model_signal_tracking`
+- [`core.services.26`](core.services.26.md) — `reflection_signal_tracking` … `routine_classification`
+- [`core.services.27`](core.services.27.md) — `routine_crypto` … `runtime_self_model`
+- [`core.services.28`](core.services.28.md) — `runtime_self_model_affect` … `self_repair_engine`
+- [`core.services.29`](core.services.29.md) — `self_review_cadence_signal_tracking` … `shadow_counters`
+- [`core.services.30`](core.services.30.md) — `shadow_experiment_registry` … `source_confidence_gate`
+- [`core.services.31`](core.services.31.md) — `spaced_repetition` … `text_clip`
+- [`core.services.32`](core.services.32.md) — `text_resonance` … `totp_verifier`
+- [`core.services.33`](core.services.33.md) — `truth_gate_v2` … `visible_first_pass_results`
+- [`core.services.34`](core.services.34.md) — `visible_first_pass_text` … `visible_run_wire`
+- [`core.services.35`](core.services.35.md) — `visible_runs` … `weekly_manifest`
+- [`core.services.36`](core.services.36.md) — `weighted_slot_health` … `world_model_signal_tracking`
 - [`core.services.decision_triggers`](core.services.decision_triggers.md)
 - [`core.services.nexus_events`](core.services.nexus_events.md)
 - [`core.services.prompt_sections.01`](core.services.prompt_sections.01.md) — `__init__` … `tool_discovery_nudge`

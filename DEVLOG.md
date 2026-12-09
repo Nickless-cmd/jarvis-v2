@@ -1,3 +1,7 @@
+## 2026-12-09 — Inspect the verified Nexus mandate without exposing credentials
+
+Add My access to both shared clients using a fresh existing nexus_self call. Explicitly project identity, mandate/credential lifetime, capabilities, recipients and revisions; unknown expiry stays unknown and no token or arbitrary fields are shown. Changed authority/refusal clears and disconnects; late results cannot revive the view. Six negative/lifecycle regressions bring shared-view coverage to51 passing tests. This is inspection of current authority, not role/delegation administration.
+
 ## 2026-12-09 — Reach later Nexus replies and shared tasks
 
 Replace the inaccessible first100-only thread/discussion view with bounded stable-key paging while preserving oldest-first API defaults. Both clients open newest-first, keep older pages stable as new replies arrive, and revalidate current scope on every read. Shared task lists gain the same cursor navigation without exposing private task details. Offline resync preserves the selected page and navigation history. See docs/nexus/standalone-client.md for contracts and limitations.

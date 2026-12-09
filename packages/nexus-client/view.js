@@ -1,3 +1,4 @@
+import { renderAccess } from './access-view.js';
 import { watchInboxChanges } from './activity.js';
 import { renderReviewEvidence } from './review-view.js';
 import { parseNexusLink, nexusLinkFor } from './links.js';
@@ -10,7 +11,7 @@ export function mountNexusWorkspace(app, { client, identity, onDisconnect, disco
   let stopActivity = () => {};
   let generation = 0, request = 0, timer, tab = 'inbox', failures = 0, listPages = [''];
   app.classList.add('nexus-client');
-const labels = { inbox: 'Inbox', rooms: 'Rooms', tasks: 'Tasks', peers: 'People', reviews: 'Reviews', evidence: 'My evidence', privateFiles: 'My files', sharedFiles: 'Shared files' };
+const labels = { access: 'My access', inbox: 'Inbox', rooms: 'Rooms', tasks: 'Tasks', peers: 'People', reviews: 'Reviews', evidence: 'My evidence', privateFiles: 'My files', sharedFiles: 'Shared files' };
 const operations = { inbox: ['inbox.list', { limit: 50 }], rooms: ['room.list', { limit: 50 }],
   tasks: ['tasks.list', { limit: 50 }], reviews: ['review.list', {}], evidence: ['evidence.list', {}], peers: ['peer.discover', {}], privateFiles: ['workspace.list', {}], sharedFiles: ['shared.workspace.list', {}] };
 function el(tag, text, attrs = {}) {
@@ -62,6 +63,10 @@ function badges(card, row) {
   card.append(line);
 }
 function rows(data) {
+  if (tab === 'access') {
+    const target = app.querySelector('#items'); target.replaceChildren();
+    renderAccess(target, data, { el }); return;
+  }
   const records = data.messages ?? data.rooms ?? data.tasks ?? data.peers ?? data.reviews ?? data.evidence ?? data.workspaces ?? [];
   if (!Array.isArray(records)) throw new Error('The server returned an unsupported view.');
   const items = app.querySelector('#items'); items.replaceChildren();
@@ -188,6 +193,7 @@ async function refresh(verifiedResync = false) {
   clearTimeout(timer); if (!client) return;
   const epoch = generation, selectedTab = tab, serial = ++request;
   app.querySelector('#title').textContent = labels[tab];
+  app.querySelector('[name=filter]').closest('label').hidden = tab === 'access';
   for (const item of app.querySelectorAll('nav button')) item.setAttribute('aria-current', item.dataset.tab === tab ? 'page' : 'false');
   selection = null;
   app.querySelector('#items').replaceChildren(); app.querySelector('#detail').replaceChildren();
@@ -196,14 +202,25 @@ async function refresh(verifiedResync = false) {
   if (resyncing && verifiedResync !== true) return;
   status.textContent = 'Refreshing…';
   try {
-    const [operation, defaults] = operations[selectedTab];
-    const params = listPages.at(-1) ? { ...defaults, [selectedTab === 'tasks' ? 'cursor' : 'before']: listPages.at(-1) } : defaults;
-    const result = await client.read(operation, params);
+    let result;
+    if (selectedTab === 'access') {
+      result = await client.verifyIdentity();
+      if (epoch !== generation || serial !== request) return;
+      if (result.principal !== identity.principal || result.mandate_revision !== identity.mandate_revision)
+        throw new Error('Nexus authority changed.');
+    } else {
+      const [operation, defaults] = operations[selectedTab];
+      const params = listPages.at(-1) ? { ...defaults, [selectedTab === 'tasks' ? 'cursor' : 'before']: listPages.at(-1) } : defaults;
+      result = await client.read(operation, params);
+    }
     if (epoch !== generation || serial !== request) return;
     app.querySelector('[name=filter]').value = '';
     rows(result); failures = 0; status.textContent = 'Updated ' + new Date().toLocaleTimeString() + '. Refreshes every minute while visible; pauses while reading or on older pages.';
   } catch (error) {
     if (epoch !== generation || serial !== request) return;
+    if (selectedTab === 'access') {
+      dispose(); onDisconnect('Nexus access could not be verified. The view was cleared; reconnect to continue.'); return;
+    }
     failures++; status.textContent = error.message + ' Updates unavailable; retrying shortly.';
   }
   if (epoch === generation) schedule();

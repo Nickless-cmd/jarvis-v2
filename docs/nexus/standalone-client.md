@@ -234,3 +234,21 @@ Measured:147 focused backend tests and45 shared-view tests pass, including the
 new offline cursor control. Both frontend builds pass. Browser fixture reached
 all125 messages over five pages, then returned to newly arrived message126.
 Proof: outputs/nexus-conversation-pages-fixture.png in the Codex workspace.
+
+
+## Inspect current access (2026-12-09, plugin 0.2.9)
+
+My access freshly calls the existing authenticated `nexus_self` operation. It
+shows the actual principal, mandate state and expiry, credential issue/expiry
+metadata, capabilities, permitted recipients and contract revisions. Missing
+expiry remains unknown. Credential metadata is shown only when its verified
+principal matches the session. No token, arbitrary response field, credential
+action or new grant is rendered. Capabilities and recipients are progressive
+disclosures; they are not organization roles or blanket workspace access.
+
+Changed principal/revision or failed verification clears the view and closes
+the session. Navigation/disposal fences late responses. Existing offline
+clearing and periodic verification also apply. Six additional view tests cover
+redaction, inert markup, identity mismatch, refusal and late results; all51
+shared-view tests pass. Organization hierarchy, role administration, delegation
+issuance and budget reservations remain separate unfinished work.

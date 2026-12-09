@@ -194,6 +194,33 @@ def scope_is_current() -> bool:
     return ok
 
 
+def _deadline_passed(deadline_at: str) -> bool:
+    """Tom = ingen frist. En frist der ikke kan laeses (eller mangler tidszone) behandles som
+    overskredet, samme fail-closed som approval-gaten."""
+    if not deadline_at.strip():
+        return False
+    try:
+        deadline = _parse(deadline_at)
+    except ValueError:
+        logger.warning("ulaeselig deadline_at %r - behandles som overskredet", deadline_at)
+        return True
+    return deadline.tzinfo is None or _now(None) >= deadline
+
+
+def write_denial() -> str:
+    """Hvorfor den NUVAERENDE traad ikke maa skrive: ``LEASE_LOST``, ``DEADLINE_EXPIRED`` eller "".
+
+    Til de steder hvor der skrives i worktree'et (processtart og loebende proces). Den spaerrer
+    IKKE kontraktens egen terminalskrivning: et attempt over fristen skal stadig kunne aflevere
+    sit udfald, saa ``scope_is_current`` er uaendret. Uden scope (legacy) er svaret ""."""
+    sc = _scope.get()
+    if sc is None:
+        return ""
+    if not scope_is_current():
+        return "LEASE_LOST"
+    return "DEADLINE_EXPIRED" if _deadline_passed(sc["deadline_at"]) else ""
+
+
 #: Er denne traad inde i en agent-koersel? Sat UBETINGET — ogsaa naar leasen er
 #: en no-op (legacy-agent uden assignment).
 #:
@@ -248,6 +275,7 @@ def agent_lease_scope(agent_id: str, *, lease_seconds: float = LEASE_SECONDS,
     holder = holder_identity()
     token = acquire(assignment_id=a["assignment_id"], holder=holder, lease_seconds=lease_seconds)
     sc: dict[str, Any] = {"assignment_id": a["assignment_id"], "holder": holder, "token": token,
+                          "deadline_at": str(a["deadline_at"] or ""),
                           "lost": threading.Event(), "stop": threading.Event()}
 
     def _renewer() -> None:

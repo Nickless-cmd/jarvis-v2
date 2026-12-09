@@ -49,6 +49,32 @@ Trin 0 er nu **mål kontrolvarianten (instant) før nogen animation vurderes**. 
 
 ---
 
+## 0.6 Trin 0 — kontrolvarianten er målt (9/12-2026)
+
+**Målt, ikke udledt.** Ægte `ChatFlowPresentation` monteret i Chromium gennem harnessen `src/harness/turhoved.html`, samme instans pr. variant, kun `--fold-varighed` skiftet (379 ms → 0 ms). Playwright 1.58, Chromium 1208.
+
+| Kollaps | Variant | Mellemframes | Største hop/frame | Sidste bevægelse |
+|---|---|---|---|---|
+| Lukket runde (72,8 px) | animeret 379 ms | 22 | **7,29 px** | 344 ms |
+| Lukket runde (72,8 px) | instant 0 ms | 0 | **72,8 px** (ét spring) | 0 ms |
+| Udfoldet runde (222 px) | animeret 379 ms | 22 | **22,15 px** | 374 ms |
+| Udfoldet runde (222 px) | instant 0 ms | 0 | **222 px** (ét spring) | 0 ms |
+
+**Svar på trin 0's spørgsmål:** det instant skift giver **ikke** et værre *scrollhop* — `scrollY` flyttede sig 0 px i alle fire målinger. Det instant skift giver et større **frame-hop** (222 px på én frame mod 22,15 px fordelt over 22 frames). Animationens eneste målte gevinst er altså at fordele højdeændringen over frames, **ikke** at undgå et scrollspring. Det er en anden begrundelse end den spec'en hidtil har givet, og den skal stå sådan.
+
+**Bekræftet i samme måling:**
+
+- **Ingen remount af besvarelsen** i nogen variant (`isSameNode` = sand gennem hele kollapset). Blink-hypotesen blev ikke udløst af et rent fold.
+- **`transitionrun`/`transitionstart`/`transitionend` fyrer korrekt** for alle tre properties (`grid-template-rows`, `margin-bottom`, `opacity`) — både ved 72,8 og 222 px.
+- **Containerhøjden er uafhængig af indholdsmængde** i lukket tilstand: 1 kald og 6 kald giver begge 72,8 px. Folden gør sit arbejde; det var ikke en utæt harness.
+- **`transitioncancel` blev ikke fyret** i det afbrudte scenarie — fordi tilstanden blev *vendt* (terminal → live), ikke afbrudt. Containeren kom tilbage til 73 px, og `transitionend` fyrede normalt efter 366 ms. Hypotesen er derfor **ikke bekræftet** ved en tilbagevenden; den kræver et scenarie hvor elementet fjernes fra DOM'en eller en anden transition overtager. Det er stadig en åben test, ikke et afvist fund.
+
+**Hvad det betyder for rækkefølgen:** animationen er nu et *valg med en målt pris og en målt gevinst*, ikke en forudsætning. Den kan slås fra uden at pacen eller scroll-positionen påvirkes — hvilket er præcis den invariant Bjørn satte: foldet må ikke påvirke pacen.
+
+**Begrænsning:** målingen er på harnessen med syntetiske blokke, ikke på en ægte tur med pacing i gang. De tre handoff-tal (429 ms-overdragelsen) er stadig ikke målt separat.
+
+---
+
 ## 1. Verifikationsniveau — læs dette først
 
 | Faktum | Niveau | Hvordan |

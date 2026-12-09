@@ -250,6 +250,43 @@ def _override_v2_response(
     )
 
 
+def _skipped_v2_response(
+    reason: str, reaction: str, *, session_id: str, model: str, provider: str, lane: str
+) -> StreamingResponse:
+    """Protokol-korrekt v2-SSE-svar for en sprunget tur (ingen content-blok).
+
+    Klienten forlader kun 'working' på message_stop — derfor SKAL hele
+    sekvensen emitteres, præcis som override-kvitteringen. Forskellen:
+    der åbnes INGEN content-blok, så der vises ingen assistent-boble.
+    `reply_skipped` er en ny system_event-kind; klienter der ikke kender
+    den, ignorerer den trygt (dokumenteret i SystemEvent). Ingen
+    assistent-række persisteres — stilhed er stilhed, ikke et tomt svar.
+    """
+    from apps.api.jarvis_api.sse_v2_events import (
+        MessageStart, MessageDelta, MessageStop, SystemEvent,
+    )
+
+    async def _gen():
+        yield MessageStart(run_id="skipped", model=model, provider=provider,
+                           lane=lane, session_id=session_id).to_sse_line()
+        yield SystemEvent(kind="reply_skipped", payload={
+            "reason": reason, "reaction": reaction,
+        }).to_sse_line()
+        yield MessageDelta(stop_reason="end_turn").to_sse_line()
+        yield MessageStop().to_sse_line()
+
+    return StreamingResponse(
+        _gen(),
+        media_type="text/event-stream",
+        headers={
+            "Cache-Control": "no-cache",
+            "Connection": "keep-alive",
+            "X-Stream-Protocol": "v2-anthropic",
+            "X-Run-Id": "skipped",
+        },
+    )
+
+
 @router.post("/stream/v2")
 async def chat_stream_v2(request: ChatStreamRequest) -> StreamingResponse:
     """Anthropic-style streaming alternative til /chat/stream.
@@ -315,7 +352,7 @@ async def chat_stream_v2(request: ChatStreamRequest) -> StreamingResponse:
     except Exception:
         _att_json = None  # aldrig blokere en besked på en visnings-detalje
 
-    append_chat_message(
+    _user_msg = append_chat_message(
         session_id=session_id,
         role="user",
         content=request.message,
@@ -411,6 +448,47 @@ async def chat_stream_v2(request: ChatStreamRequest) -> StreamingResponse:
               f"action={_guard.get('action')}", flush=True)
         return _override_v2_response(
             _greply, session_id=session_id,
+            model=settings.visible_model_name,
+            provider=settings.visible_model_provider,
+            lane=settings.primary_model_lane,
+        )
+
+    # Skip-reply (Bjørn 2026-12-09: svar kun når der er noget at svare
+    # på): samme beslutning som Discord-kanalen. En ren kvittering
+    # starter INTET run og persisterer INGEN assistent-række — svaret er
+    # et protokol-korrekt v2-stream uden content-blok, så klienten ikke
+    # viser en tom boble (streamReducer: message_start sætter kun
+    # status 'working'; message_stop finaliserer kun eksisterende
+    # blokke; ukendte system_event-kinds ignoreres). Emoji-kvitteringen
+    # registreres via den eksisterende registrer_jarvis_reaktion og kan
+    # hentes via GET /sessions/{id}/assistant-reactions.
+    # Kører EFTER override- og identity-guard, så de aldrig rammes.
+    # En fejl i beslutningen eller registreringen må aldrig spærre
+    # turen: så svares der som normalt.
+    try:
+        from core.services.reply_decision import decide_reply
+        _beslutning = decide_reply(
+            effective_message,
+            has_attachments=bool(request.attachment_ids),
+        )
+    except Exception:
+        _beslutning = None
+    if _beslutning is not None and not _beslutning.reply:
+        if _beslutning.reaction:
+            try:
+                from core.services.message_feedback import registrer_jarvis_reaktion
+                registrer_jarvis_reaktion(
+                    message_id=str((_user_msg or {}).get("id") or ""),
+                    session_id=session_id,
+                    scope_user_id=_uid or "",
+                    reaction=_beslutning.reaction,
+                )
+            except Exception:
+                logger.debug("chat/stream/v2: reaktion kunne ikke registreres", exc_info=True)
+        print(f"[chat/stream/v2] springer svar over ({_beslutning.reason}) session={session_id[:20]}", flush=True)
+        return _skipped_v2_response(
+            _beslutning.reason, _beslutning.reaction or "",
+            session_id=session_id,
             model=settings.visible_model_name,
             provider=settings.visible_model_provider,
             lane=settings.primary_model_lane,

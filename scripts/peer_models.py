@@ -4,7 +4,7 @@ Hver peer kalder generate(prompt, peer_id) og får et expression-string
 tilbage. Adapter-laget abstraherer model-API-forskelle.
 
 Modelvalg (2026-05-16):
-- claude / claude_jp: claude-sonnet-4.6 via GitHub Copilot proxy
+- claude / claude_jp: claude-sonnet-5 via GitHub Copilot proxy
   (Anthropic-arkitektur, anden end Jarvis' deepseek)
 - glm / glm_jp: glm-5.1:cloud via lokal Ollama
   (Zhipu-arkitektur, anden end Jarvis OG Claude)
@@ -32,7 +32,7 @@ COPILOT_PROFILE = "copilot"
 # ---------------------------------------------------------------------------
 
 def _generate_claude(prompt: str) -> str:
-    """Claude Sonnet 4.6 via GitHub Copilot.
+    """Claude Sonnet 5 via GitHub Copilot.
 
     Bruger _post_github_copilot_chat_completion fra eksisterende
     non_visible_lane_execution-service (samme route som Jarvis selv
@@ -44,7 +44,7 @@ def _generate_claude(prompt: str) -> str:
     )
     data = _post_github_copilot_chat_completion(
         payload={
-            "model": "claude-sonnet-4.6",
+            "model": "claude-sonnet-5",
             "messages": [{"role": "user", "content": prompt}],
             "stream": False,
             "max_tokens": 200,

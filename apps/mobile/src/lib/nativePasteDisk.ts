@@ -3,11 +3,48 @@ import type { ApiConfig } from './types'
 const stores = new Map<string, Promise<NativePasteStore>>()
 const scopeFor = (c: ApiConfig) => c.localUserId ? JSON.stringify([c.apiBaseUrl.replace(/\/+$/, ''), c.localUserId]) : ''
 
+/** Shown wherever encrypted pastes cannot be stored, so the state is never silent. */
+export const PASTE_STORAGE_UNAVAILABLE =
+  'Sikker lagring er ikke tilgængelig i denne build. Indsat tekst bliver kun i skrivefeltet — den gemmes ikke og sendes ikke som fil.'
+
+/**
+ * Native modules are resolved at USE time so a build without them only disables the
+ * encrypted paste store instead of taking the app down at startup. A successful
+ * require is not proof the native module exists — the probe performs one real digest
+ * before the store is declared usable. The requires stay literal: Metro resolves them
+ * statically and a variable would break that.
+ */
+async function nativeModules(): Promise<{
+  crypto: typeof import('expo-crypto')
+  secure: typeof import('expo-secure-store')
+  fs: typeof import('expo-file-system')
+}> {
+  let modules: {
+    crypto: typeof import('expo-crypto')
+    secure: typeof import('expo-secure-store')
+    fs: typeof import('expo-file-system')
+  }
+  try {
+    modules = {
+      crypto: require('expo-crypto'),
+      secure: require('expo-secure-store'),
+      fs: require('expo-file-system'),
+    }
+  } catch {
+    throw new Error(PASTE_STORAGE_UNAVAILABLE)
+  }
+  try {
+    await modules.crypto.digestStringAsync(modules.crypto.CryptoDigestAlgorithm.SHA256, 'jarvis.paste.probe')
+  } catch {
+    throw new Error(PASTE_STORAGE_UNAVAILABLE)
+  }
+  return modules
+}
+
 /** SDK 56 AES-GCM; only a per-account key goes into SecureStore, never paste text. */
 async function createDisk(scope: string): Promise<PasteDisk> {
-  const crypto = require('expo-crypto') as typeof import('expo-crypto')
-  const secure = require('expo-secure-store') as typeof import('expo-secure-store')
-  const { Directory, File, Paths } = require('expo-file-system') as typeof import('expo-file-system')
+  const { crypto, secure, fs } = await nativeModules()
+  const { Directory, File, Paths } = fs
   const hash = (value: string) => crypto.digestStringAsync(crypto.CryptoDigestAlgorithm.SHA256, value)
   const scopeHash = await hash(scope), keyName = 'jarvis.mobile.paste.' + scopeHash
   const directory = new Directory(Paths.document, 'paste-v1', scopeHash)
@@ -42,9 +79,21 @@ export function nativePasteStore(config: ApiConfig): Promise<NativePasteStore> {
   }
   return store
 }
-export async function purgeNativePastes(config: ApiConfig) {
-  if (!scopeFor(config)) return
-  const store = await nativePasteStore(config)
-  try { await store.closeAndPurge() }
-  finally { stores.delete(scopeFor(config)) }
+/**
+ * Never throws: a missing crypto module must not block sign-in or sign-out. Returns
+ * `false` when encrypted data could not be removed, so the caller can surface it
+ * instead of the retention happening silently.
+ */
+export async function purgeNativePastes(config: ApiConfig): Promise<boolean> {
+  const scope = scopeFor(config)
+  if (!scope) return true
+  try {
+    const store = await nativePasteStore(config)
+    try { await store.closeAndPurge() }
+    finally { stores.delete(scope) }
+    return true
+  } catch {
+    stores.delete(scope)
+    return false
+  }
 }

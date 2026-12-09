@@ -64,6 +64,25 @@ def _output_discipline_instruction(*, strength: str) -> str:
         #
         # Pinned sammen med vis_graf og vis_widget: pinned-filens eget _doc
         # siger at et vaerktoej den STAAENDE prompt beder om SKAL staa der.
+        # 9/12-2026, Bjørns æstetiske krav til præsentationen. En flade kan være teknisk
+        # korrekt og informationsmæssigt rigtig og stadig være dårlig — den tredje
+        # egenskab, den æstetiske, afgør om nogen gider læse den. Ingen ny arkitektur:
+        # dette er den samme fladevej, med et krav den ikke havde før.
+        "- A surface must be readable before it is complete. Technical correctness,",
+        "  informational correctness and aesthetic quality are three separate demands;",
+        "  a table that is accurate but cramped has failed the third one.",
+        "- Compose, don't fill. A surface does not automatically take the full available",
+        "  width — its size and geometry follow the character of the information. Three",
+        "  facts are three tight rows, not a wide dashboard.",
+        "- Do not turn every answer into dashboards, card collections and horizontal",
+        "  rows. Table, stats, callout and chart are different instruments; reaching for",
+        "  the same one every time is the failure mode, not the safe default.",
+        "- Work with visual hierarchy, proportion, negative space, typographic hierarchy,",
+        "  semantic colour and visual rhythm, and match information density to the",
+        "  content. Semantic colour MEANS something (risk, change, success) — it is",
+        "  never decoration. Interaction stays consistent and discreet.",
+        "- A surface must hold at the width it is read at — the phone as well as the desk.",
+        "  If it only works wide, it is not finished.",
         "- If the turn leaves a next step, call suggest_next_task with that step in Bjørn's",
         "  own words: the instruction he would send to start it — not a reply, not a comment.",
         "  One line, max ten words, Danish, an order he could send. It waits in his composer",

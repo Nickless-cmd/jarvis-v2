@@ -71,7 +71,10 @@ function rows(data) {
         button('Open room', () => detail('room.read', { room_id: row.room_id, limit: 30, order: 'desc', include_bodies: true })));
     } else if (tab === 'tasks') {
       card.append(el('p', 'Status: ' + (row.status || 'unknown')), el('p', row.tldr || ''), el('small', row.side_task_id || row.task_id || ''));
-      if (row.side_task_id) card.append(button('Inspect task', () => detail('task.read', { side_task_id: row.side_task_id })));
+      if (row.side_task_id) {
+        card.append(button('Read discussion', () => detail('task.comments', { side_task_id: row.side_task_id, limit: 100 })));
+        if (row.owned_by_caller === true) card.append(button('Inspect task', () => detail('task.read', { side_task_id: row.side_task_id })));
+      }
     } else if (tab === 'privateFiles' || tab === 'sharedFiles') {
       card.append(el('p', row.purpose || row.description || ''), el('p', 'Files: ' + (row.file_count ?? 'unknown')));
       if (row.your_role) card.append(el('p', 'Your role: ' + row.your_role));
@@ -100,6 +103,18 @@ async function detail(operation, params) {
     if (operation.startsWith('workspace.') || operation.startsWith('shared.')) {
       const content = el('div'); target.append(content);
       renderWorkspace(content, operation, params, result, { el, button, open: detail });
+      return;
+    }
+    if (operation === 'task.comments') {
+      const comments = result.comments ?? [];
+      if (!comments.length) target.append(el('p', 'No shared discussion yet.'));
+      for (const row of comments) {
+        const card = el('article');
+        card.append(el('h3', row.principal_id || 'Unknown author'), el('p', row.body || '', { class: 'body' }));
+        for (const ref of row.evidence_refs ?? []) card.append(el('p', String(ref), { class: 'body' }));
+        target.append(card);
+      }
+      target.append(el('p', 'Showing ' + comments.length + ' of ' + (result.total ?? comments.length) + ' shared comments. Private task details require ownership.', { class: 'muted' }));
       return;
     }
     if (operation === 'task.read') {

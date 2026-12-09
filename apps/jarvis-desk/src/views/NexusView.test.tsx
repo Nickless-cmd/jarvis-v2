@@ -11,7 +11,10 @@ vi.mock('../../../../packages/nexus-client/client.js', () => ({
       if (state.hold) await new Promise<void>(resolve => { state.release = resolve })
       return { principal: this.principal }
     }
-    async read() { return { messages: [{ message_id: 'test-message', summary: 'Only ' + this.principal, delivery_status: 'stored' }], total: 1 } }
+    async read(operation: string) {
+      if (operation === 'tasks.list') return { tasks: [{ side_task_id: 'shared-task', title: 'Shared task', owned_by_caller: false }] }
+      if (operation === 'task.comments') return { comments: [{ principal_id: 'peer-a', body: '<script>inert shared comment</script>' }], total: 1 }
+      return { messages: [{ message_id: 'test-message', summary: 'Only ' + this.principal, delivery_status: 'stored' }], total: 1 } }
   },
 }))
 beforeEach(() => { state.instances.length = 0; state.hold = false; state.release = undefined })
@@ -57,4 +60,16 @@ it('a late authentication result cannot mount after disable', async () => {
   state.release!()
   await waitFor(() => expect(state.instances[0]!.close).toHaveBeenCalled())
   expect(screen.queryByText('Only principal-a')).not.toBeInTheDocument()
+})
+
+it('shared tasks open discussion without offering private details', async () => {
+  render(<NexusView config={config} />)
+  fireEvent.click(screen.getByRole('button', { name: 'Aktivér Nexus' }))
+  await screen.findByText('Only principal-a')
+  fireEvent.click(screen.getByRole('button', { name: 'Tasks' }))
+  await screen.findByText('Shared task')
+  expect(screen.queryByRole('button', { name: 'Inspect task' })).not.toBeInTheDocument()
+  fireEvent.click(screen.getByRole('button', { name: 'Read discussion' }))
+  await screen.findByText('<script>inert shared comment</script>')
+  expect(document.querySelector('script')).toBeNull()
 })

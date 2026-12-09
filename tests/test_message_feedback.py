@@ -416,7 +416,7 @@ def test_legacy_reaction_without_lineage_survives_versioned_read(isolated_runtim
     _feedback_message('legacy','s','u')
     with connect() as conn:
         mf._sikr_tabel(conn)
-        conn.execute("INSERT INTO message_feedback(message_id,session_id,user_id,reaction,created_at) VALUES ('legacy','s','u','😂','2026-12-09')")
+        conn.execute("INSERT INTO message_feedback(message_id,session_id,user_id,vote,reaction,created_at) VALUES ('legacy','s','u','','😂','2026-12-09')")
         conn.commit()
     assert mf.reaction_state_for_session(session_id='s',user_id='u') == {'reactions':{'legacy':'😂'},'revisions':{'legacy':0}}
     assert mf.sæt_reaktion(message_id='legacy',session_id='s',user_id='u',reaction='🤔',expected_revision=0)['revision']==1

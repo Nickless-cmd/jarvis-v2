@@ -85,6 +85,6 @@ export async function hentJarvisReactions(config: ApiConfig, sessionId: string):
 
 
 export interface ReactionState { reactions: ReactionMap; revisions: Record<string, number> }
-export function hentReactionState(config: ApiConfig, sessionId: string): Promise<ReactionState> {
+export async function hentReactionState(config: ApiConfig, sessionId: string): Promise<ReactionState> {
   return apiFetch(config, `/chat/sessions/${encodeURIComponent(sessionId)}/reaction-state`)
 }

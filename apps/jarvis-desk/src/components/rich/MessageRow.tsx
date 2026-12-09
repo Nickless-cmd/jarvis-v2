@@ -2,6 +2,7 @@ import { memo, useEffect, useRef } from 'react'
 import type { ContentBlock } from '../../lib/sseProtocol'
 import { BlocksRenderer } from './BlocksRenderer'
 import { MessageActions } from './MessageActions'
+import { MessageReaction } from './MessageReaction'
 import { ArtifactAffordance } from './ArtifactAffordance'
 import { detectArtifacts } from '../../lib/artifacts'
 import { blocksToPlainText } from '../../lib/formatTime'
@@ -225,6 +226,8 @@ function MessageRowImpl({
   canUndo,
   vote,
   onVote,
+  reaction,
+  onReaction,
 }: {
   role: 'user' | 'assistant'
   blocks: ContentBlock[]
@@ -288,6 +291,9 @@ function MessageRowImpl({
   vote?: MessageVote | null
   /** Kun assistent-svar: stabil callback til at stemme op/ned på `beskedId`. */
   onVote?: (messageId: string, vote: MessageVote) => Promise<boolean> | boolean | void
+  /** Aktuel brugerreaktion; den samme badgeplacering bruges på begge afsendere. */
+  reaction?: string
+  onReaction?: (messageId: string, reaction: string) => Promise<boolean> | boolean | void
 }) {
   // denseBlocks ÉN gang ved indgangen: state.blocks/content kan være SPARSOMT
   // (foldede tool_result-content-blok-indices → undefined-huller). ALLE nedstrøms-
@@ -382,6 +388,7 @@ function MessageRowImpl({
             onRewind={onRewind}
           />
         )}
+        {reaction && <MessageReaction reaction={reaction} />}
       </div>
     )
   }
@@ -425,6 +432,8 @@ function MessageRowImpl({
             ))}
           </InlineErrorBoundary>
         </div>
+        {!streaming && <MessageReaction reaction={reaction}
+          onChange={onReaction && beskedId ? (value) => onReaction(beskedId, value) : undefined} />}
       </article>
       {/* 25/10-2026 (Bjørn), to ting med samme rod:
           1. «Redigerede N filer» hører til maskinrummet — i en samtale står

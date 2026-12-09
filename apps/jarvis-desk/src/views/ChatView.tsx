@@ -78,6 +78,7 @@ import { useRailAnkre } from '../lib/useRailAnkre'
 import { skalGenhente } from '../lib/komprimeringsVagt'
 import { useFastgjorte } from '../hooks/useFastgjorte'
 import { useBeskedStemmer } from '../hooks/useBeskedStemmer'
+import { useBeskedReaktioner } from '../hooks/useBeskedReaktioner'
 import { GodkendelsesKort } from '../components/feedback/GodkendelsesKort'
 import { PauseAskKort } from '../components/feedback/PauseAskKort'
 import { CompactionNotice } from '../components/transcript/CompactionNotice'
@@ -922,6 +923,8 @@ export function ChatView({
   )
   const stemmer = useBeskedStemmer(raekkeConfig, sessionId)
   const stemStabil = useSenesteFn(stemmer.stem)
+  const reaktioner = useBeskedReaktioner(raekkeConfig, sessionId)
+  const reaktionStabil = useSenesteFn(reaktioner.setReaction)
 
   const composer = (
     <>
@@ -1397,6 +1400,8 @@ export function ChatView({
             onTogglePin={sessionId ? pinFor(m.id) : undefined}
             vote={m.role === 'assistant' ? (stemmer.votes[m.id] ?? null) : undefined}
             onVote={m.role === 'assistant' && sessionId && m.clientStatus !== 'server_missing_keep_stream' ? stemStabil : undefined}
+            reaction={chatFlow.state.message_reactions_enabled && m.role === 'assistant' ? reaktioner.reactions[m.id] : undefined}
+            onReaction={chatFlow.state.message_reactions_enabled && m.role === 'assistant' && sessionId && m.clientStatus !== 'server_missing_keep_stream' ? reaktionStabil : undefined}
             onRewind={m.role === 'user' && sessionId && !m.id.startsWith('u-') && stream.status !== 'working' ? rewindFor(m.id) : undefined}
           />
           </div>

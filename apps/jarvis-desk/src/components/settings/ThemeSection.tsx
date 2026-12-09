@@ -157,6 +157,19 @@ export function ThemeSection() {
           </label>
         ))}
       </fieldset>
+      <fieldset className="settings-mode-group chat-flow-settings">
+        <legend><h4>Reaktioner</h4></legend>
+        <label className="figur-indstilling">
+          <input type="checkbox" checked={chatFlow.state.message_reactions_enabled}
+            onChange={(event) => void chatFlow.setMessageReactionsEnabled(event.target.checked)} />
+          <span><strong>Vis emoji-reaktioner</strong><span className="account-google-hint">Vis eller skjul reaktionsmærker og emoji-vælgeren ved beskeder.</span></span>
+        </label>
+        <label className="figur-indstilling">
+          <input type="checkbox" checked={chatFlow.state.reaction_learning_enabled}
+            onChange={(event) => void chatFlow.setReactionLearningEnabled(event.target.checked)} />
+          <span><strong>Brug mine reaktioner som feedback</strong><span className="account-google-hint">Separat tilvalg. Slået fra som standard; reaktioner indgår ikke i læring, før du slår det til.</span></span>
+        </label>
+      </fieldset>
     </div>
   )
 }

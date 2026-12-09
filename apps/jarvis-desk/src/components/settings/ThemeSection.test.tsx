@@ -2,10 +2,14 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen, fireEvent } from '@testing-library/react'
 
 const setPreference = vi.fn()
+const setMessageReactionsEnabled = vi.fn()
+const setReactionLearningEnabled = vi.fn()
 vi.mock('../../hooks/useChatFlow', () => ({
   useChatFlow: () => ({
-    state: { preference: 'living' },
+    state: { preference: 'living', message_reactions_enabled: true, reaction_learning_enabled: false },
     setPreference,
+    setMessageReactionsEnabled,
+    setReactionLearningEnabled,
   }),
 }))
 
@@ -33,6 +37,7 @@ import { ThemeSection } from './ThemeSection'
 describe('ThemeSection', () => {
   beforeEach(() => {
     saveTheme.mockClear(); saveAccent.mockClear(); applyTheme.mockClear(); setPreference.mockClear()
+    setMessageReactionsEnabled.mockClear(); setReactionLearningEnabled.mockClear()
   })
 
   it('valg af Lyst gemmer og anvender temaet', () => {
@@ -73,5 +78,17 @@ describe('ThemeSection', () => {
     fireEvent.click(screen.getByRole('radio', { name: /rolig/i }))
     expect(setPreference).toHaveBeenCalledWith('calm')
     expect(localStorage.getItem('jarvis-desk:raekkevisning')).toBe('1')
+  })
+
+  it('keeps visible reactions and learning as separate user controls', () => {
+    render(<ThemeSection />)
+    const visual = screen.getByRole('checkbox', { name: /vis emoji-reaktioner/i })
+    const learning = screen.getByRole('checkbox', { name: /brug mine reaktioner som feedback/i })
+    expect(visual).toBeChecked()
+    expect(learning).not.toBeChecked()
+    fireEvent.click(visual)
+    fireEvent.click(learning)
+    expect(setMessageReactionsEnabled).toHaveBeenCalledWith(false)
+    expect(setReactionLearningEnabled).toHaveBeenCalledWith(true)
   })
 })

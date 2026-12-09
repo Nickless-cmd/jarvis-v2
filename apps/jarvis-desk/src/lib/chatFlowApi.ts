@@ -8,6 +8,8 @@ export interface ChatFlowState {
   onboarding_seen: boolean
   explicit_user_choice: boolean
   suggestions_enabled: boolean
+  message_reactions_enabled: boolean
+  reaction_learning_enabled: boolean
   last_suggestion_kind: ActiveChatFlowMode | null
   last_suggestion_at: string | null
   suggestion_rejections: number
@@ -28,6 +30,7 @@ export interface OnboardingClaim extends ChatFlowState {
 export const DEFAULT_CHAT_FLOW_STATE: ChatFlowState = {
   preference: 'living', onboarding_seen: false, explicit_user_choice: false,
   suggestions_enabled: true, last_suggestion_kind: null, last_suggestion_at: null,
+  message_reactions_enabled: true, reaction_learning_enabled: false,
   suggestion_rejections: 0, short_direct_runs: 0, multi_step_runs: 0,
   work_expansions: 0, living_overrides: 0, calm_overrides: 0, updated_at: '',
 }
@@ -38,7 +41,12 @@ export function getChatFlowState(config: ApiConfig): Promise<ChatFlowState> {
 
 export function patchChatFlowState(
   config: ApiConfig,
-  body: { preference?: ChatFlowPreference; suggestions_enabled?: boolean },
+  body: {
+    preference?: ChatFlowPreference
+    suggestions_enabled?: boolean
+    message_reactions_enabled?: boolean
+    reaction_learning_enabled?: boolean
+  },
 ): Promise<ChatFlowState> {
   return apiFetch(config, '/api/chat-flow/preferences', { method: 'PATCH', body })
 }

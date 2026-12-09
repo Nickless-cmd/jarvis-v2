@@ -20,6 +20,8 @@ export interface ChatFlowContextValue {
   activeModeForRun: (runId: string) => ActiveChatFlowMode
   setPreference: (preference: ChatFlowPreference) => Promise<void>
   setSuggestionsEnabled: (enabled: boolean) => Promise<void>
+  setMessageReactionsEnabled: (enabled: boolean) => Promise<void>
+  setReactionLearningEnabled: (enabled: boolean) => Promise<void>
   claimOnboarding: (runId: string) => Promise<OnboardingClaim>
   acknowledgeOnboarding: (claimId: string) => Promise<void>
   recordObservation: (input: { meaningful_steps: number; expanded_work: boolean; manual_override?: ActiveChatFlowMode }) => Promise<void>
@@ -31,6 +33,8 @@ const FALLBACK: ChatFlowContextValue = {
   activeModeForRun: () => 'living',
   setPreference: async () => undefined,
   setSuggestionsEnabled: async () => undefined,
+  setMessageReactionsEnabled: async () => undefined,
+  setReactionLearningEnabled: async () => undefined,
   claimOnboarding: async () => ({ ...DEFAULT_CHAT_FLOW_STATE, claimed: false, claim_id: null }),
   acknowledgeOnboarding: async () => undefined,
   recordObservation: async () => undefined,
@@ -87,7 +91,12 @@ export function ChatFlowProvider({ config, identity, children }: {
     return () => { alive = false; window.removeEventListener('storage', storage) }
   }, [accept, config, key])
 
-  const mutate = useCallback(async (body: { preference?: ChatFlowPreference; suggestions_enabled?: boolean }) => {
+  const mutate = useCallback(async (body: {
+    preference?: ChatFlowPreference
+    suggestions_enabled?: boolean
+    message_reactions_enabled?: boolean
+    reaction_learning_enabled?: boolean
+  }) => {
     const owner = keyRef.current
     try {
       const next = await patchChatFlowState(config, body)
@@ -118,6 +127,8 @@ export function ChatFlowProvider({ config, identity, children }: {
     },
     setPreference: (preference) => mutate({ preference }),
     setSuggestionsEnabled: (enabled) => mutate({ suggestions_enabled: enabled }),
+    setMessageReactionsEnabled: (enabled) => mutate({ message_reactions_enabled: enabled }),
+    setReactionLearningEnabled: (enabled) => mutate({ reaction_learning_enabled: enabled }),
     claimOnboarding: (runId) => claimChatFlowOnboarding(config, runId),
     acknowledgeOnboarding: async (claimId) => {
       const owner = keyRef.current

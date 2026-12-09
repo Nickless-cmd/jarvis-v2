@@ -27,6 +27,8 @@ describe('ChatFlowSuggestion', () => {
       activeModeForRun: () => state.preference === 'calm' ? 'calm' : 'living',
       setPreference,
       setSuggestionsEnabled,
+      setMessageReactionsEnabled: vi.fn(),
+      setReactionLearningEnabled: vi.fn(),
       claimOnboarding: vi.fn(),
       acknowledgeOnboarding: vi.fn(),
       recordObservation: vi.fn(),

@@ -57,6 +57,8 @@ import { useRailAnkre } from '../lib/useRailAnkre'
 import { skalGenhente } from '../lib/komprimeringsVagt'
 import { useFastgjorte } from '../hooks/useFastgjorte'
 import { useBeskedStemmer } from '../hooks/useBeskedStemmer'
+import { useBeskedReaktioner } from '../hooks/useBeskedReaktioner'
+import { useChatFlow } from '../hooks/useChatFlow'
 import { GreetingHero } from '../components/chat/GreetingHero'
 import { erKodeSamtale } from '../lib/sessionGroups'
 import { erDesk } from '../lib/vaert'
@@ -1103,6 +1105,9 @@ export function CodeView({
   const fastgjorte = useFastgjorte(sessionId)
   const stemmer = useBeskedStemmer(config, sessionId)
   const stemStabil = useSenesteFn(stemmer.stem)
+  const reaktioner = useBeskedReaktioner(config, sessionId)
+  const reaktionStabil = useSenesteFn(reaktioner.setReaction)
+  const chatFlow = useChatFlow()
   const railAnchors = useRailAnkre(
     settings ? { apiBaseUrl: settings.apiBaseUrl, authToken: settings.authToken } : null,
     sessionId, sessions.messages, stream.status === 'idle', fastgjorte.pins,
@@ -1554,6 +1559,9 @@ export function CodeView({
               vote: m.role === 'assistant' ? (stemmer.votes[m.id] ?? null) : undefined,
               onVote: m.role === 'assistant' && sessionId && m.clientStatus !== 'server_missing_keep_stream'
                 ? stemStabil : undefined,
+              reaction: chatFlow.state.message_reactions_enabled && m.role === 'assistant' ? reaktioner.reactions[m.id] : undefined,
+              onReaction: chatFlow.state.message_reactions_enabled && m.role === 'assistant' && sessionId && m.clientStatus !== 'server_missing_keep_stream'
+                ? reaktionStabil : undefined,
               onRewind: m.role === 'user' && sessionId && !m.id.startsWith('u-') && stream.status !== 'working'
                 ? rewindFor(m.id) : undefined,
             })}

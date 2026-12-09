@@ -811,10 +811,12 @@ button.sidebar-group svg { flex: none; opacity: .7; }
 }
 
 .msg-user-wrap {
+  position: relative;
   display: flex;
   flex-direction: column;
   align-items: flex-end;
   gap: 4px;
+  padding-bottom: 12px;
 }
 .bubble {
   background: var(--user-bubble);
@@ -826,6 +828,7 @@ button.sidebar-group svg { flex: none; opacity: .7; }
   line-height: 1.5;
   white-space: pre-wrap;
   word-wrap: break-word;
+  padding-bottom: 20px;
 }
 
 .msg-actions {
@@ -872,10 +875,35 @@ button.sidebar-group svg { flex: none; opacity: .7; }
   gap: 4px;
 }
 .msg-jarvis {
+  position: relative;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   min-width: 0;
+  padding-bottom: 12px;
 }
+.msg-reaction-anchor { position: absolute; right: 8px; bottom: 0; z-index: 4; display: flex; align-items: center; gap: 4px; }
+.msg-reaction-cloud, .msg-reaction-open {
+  min-width: 28px; height: 26px; padding: 2px 7px; display: inline-flex; align-items: center; justify-content: center;
+  border: 1px solid color-mix(in srgb, var(--line) 75%, transparent); border-radius: 999px;
+  background: color-mix(in srgb, var(--bg-1) 78%, transparent); color: var(--fg-1);
+  box-shadow: 0 2px 8px color-mix(in srgb, #000 12%, transparent); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
+  font-size: 15px; line-height: 1; cursor: default;
+}
+.msg-reaction-open { cursor: pointer; color: var(--fg-3); font-size: 13px; }
+.msg-reaction-open:hover, .msg-reaction-open:focus-visible { color: var(--fg-1); border-color: var(--accent); outline: none; }
+.msg-reaction-picker {
+  position: absolute; right: 0; bottom: 32px; width: min(320px, 82vw); max-height: 340px; overflow: hidden;
+  display: flex; flex-direction: column; padding: 10px; border: 1px solid var(--line); border-radius: var(--radius-lg);
+  background: var(--bg-1); color: var(--fg-1); box-shadow: 0 8px 28px color-mix(in srgb, #000 22%, transparent);
+}
+.msg-reaction-search { display: grid; gap: 5px; font-size: 11px; color: var(--fg-2); }
+.msg-reaction-search input { width: 100%; padding: 7px 9px; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--bg-0); color: var(--fg-1); }
+.msg-reaction-options { overflow-y: auto; overscroll-behavior: contain; }
+.msg-reaction-category h4 { margin: 10px 0 4px; color: var(--fg-3); font-size: 10px; font-weight: 600; }
+.msg-reaction-category > div { display: flex; flex-wrap: wrap; gap: 2px; }
+.msg-reaction-category button { width: 32px; height: 32px; border: 0; border-radius: var(--radius-sm); background: transparent; font-size: 19px; cursor: pointer; }
+.msg-reaction-category button:hover, .msg-reaction-category button:focus-visible { background: var(--bg-3); outline: 2px solid var(--accent); }
+.msg-reaction-remove { margin-top: 6px; padding: 6px; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--bg-2); color: var(--fg-1); cursor: pointer; }
 .jarvis-name {
   font-size: 12.5px;
   color: var(--fg-3);

@@ -45,6 +45,8 @@ describe('ChatFlowOnboarding', () => {
       activeModeForRun: () => 'living',
       setPreference,
       setSuggestionsEnabled: vi.fn(),
+      setMessageReactionsEnabled: vi.fn(),
+      setReactionLearningEnabled: vi.fn(),
       claimOnboarding: claim,
       acknowledgeOnboarding: acknowledge,
       recordObservation: vi.fn(),

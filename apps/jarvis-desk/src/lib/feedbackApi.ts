@@ -2,6 +2,7 @@ import { apiFetch, type ApiConfig } from './api'
 
 export type MessageVote = 'up' | 'down'
 export type VoteMap = Record<string, MessageVote>
+export type ReactionMap = Record<string, string>
 
 /**
  * Send tommel op/ned på ét assistent-svar. Tom streng fortryder (sletter
@@ -44,4 +45,30 @@ export async function hentSessionFeedback(
     if (v === 'up' || v === 'down') ud[id] = v
   }
   return ud
+}
+
+export async function sendMessageReaction(
+  config: ApiConfig,
+  messageId: string,
+  reaction: string,
+  sessionId: string,
+): Promise<{ status: string; reaction: string }> {
+  return apiFetch<{ status: string; reaction: string }>(
+    config,
+    `/chat/messages/${encodeURIComponent(messageId)}/reaction`,
+    { method: 'POST', body: { reaction, session_id: sessionId }, retries: 0 },
+  )
+}
+
+export async function hentSessionReactions(
+  config: ApiConfig,
+  sessionId: string,
+): Promise<ReactionMap> {
+  const res = await apiFetch<{ reactions?: Record<string, unknown> }>(
+    config,
+    `/chat/sessions/${encodeURIComponent(sessionId)}/reactions`,
+  )
+  const raw = res?.reactions
+  if (!raw || typeof raw !== 'object') return {}
+  return Object.fromEntries(Object.entries(raw).filter((entry): entry is [string, string] => typeof entry[1] === 'string'))
 }

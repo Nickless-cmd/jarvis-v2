@@ -40,3 +40,11 @@ def test_historical_repair_preserves_live_and_terminal_rows_and_timestamps(isola
         rows = {r['run_id']: (r['status'],r['finished_at']) for r in conn.execute('SELECT * FROM visible_work_units')}
     assert rows == {'old':('interrupted','finish'), 'other':('interrupted','finish'),
                     'live':('recovering','finish'), 'done':('completed','finish')}
+
+
+def test_outcomes_imports_in_a_fresh_interpreter():
+    import subprocess
+    import sys
+    result = subprocess.run([sys.executable, '-c', 'import core.services.visible_runs_outcomes'],
+                            capture_output=True, text=True, timeout=30)
+    assert result.returncode == 0, result.stderr

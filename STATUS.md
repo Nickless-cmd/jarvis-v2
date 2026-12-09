@@ -1,3 +1,7 @@
+## 2026-12-09 — Make outcome-module import order safe
+
+Canonical deployment of fd345663c restarted both services but rejected the direct import smoke check: importing visible_runs_outcomes first caused visible_runs to re-export symbols before they existed. Bind the facade after the outcome definitions, retaining the same module object and monkeypatch seams. A fresh-interpreter regression now checks the deployment import path; 74 focused outcome/recovery/boot tests pass. Historical work-state repair remains deferred until the follow-up deployment is verified.
+
 ## 2026-12-09 — Settle work projections when their parent is interrupted
 
 The interrupted/superseded stamp paths now settle existing running/recovering work units and work notes in the same transaction as the parent run. Existing completion timestamps and already terminal projections are preserved; a parent still recovering is untouched. `visible_work_settlement.settle_terminal_work` also supports explicit idempotent historical repair, with an optional run-id scope and no model/event side effects. Two red-before controls reproduce both stamp paths; 73 focused outcome/recovery/boot tests pass, including repair scope, idempotency, timestamps and live-parent negative controls. Live baseline is 526 work units and 526 work notes with terminal parents; production repair follows canonical deployment and retains before/after evidence under runtime logs.

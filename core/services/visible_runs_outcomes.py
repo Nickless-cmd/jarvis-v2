@@ -22,7 +22,6 @@ import threading
 import time
 from datetime import UTC, datetime
 
-import core.services.visible_runs as _vr
 
 from core.eventbus.bus import event_bus
 from core.memory.private_layer_pipeline import write_private_terminal_layers
@@ -1707,3 +1706,8 @@ def _persist_visible_run_outcome(
             )
         ),
     )
+
+
+# Bind the facade after exports exist: importing this module first must not
+# make visible_runs re-export symbols from a partially initialized module.
+import core.services.visible_runs as _vr  # noqa: E402

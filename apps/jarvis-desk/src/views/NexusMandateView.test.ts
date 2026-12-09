@@ -46,7 +46,7 @@ it('refused verification clears all content without displaying a private error',
  expect(disconnect).toHaveBeenCalledWith(expect.not.stringContaining('PRIVATE FIXTURE VALUE'))
 })
 it('pending authority data cannot appear after navigation or disposal',async()=>{
- const {root,client}=await mount();let release!:(v:object)=>void
+ const {root,client}=await mount();let release!:(v:Record<string,unknown>)=>void
  client.verifyIdentity.mockImplementation(()=>new Promise(resolve=>{release=resolve}))
  click(root,'My access');await flush();click(root,'Inbox');await flush()
  release({principal:'human-a',mandate_revision:'rev-a',state:'OBSOLETE'});await flush()

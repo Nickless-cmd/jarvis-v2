@@ -1474,6 +1474,50 @@ async def _run_client(config: dict) -> None:
                 workspace_name=workspace_name,
             )
 
+            # Skip-reply (Bjørn 2026-12-09: svar kun når der er noget at
+            # svare på): en ren kvittering starter INTET run. Beskeden er
+            # allerede persisteret ovenfor, så historikken mister intet.
+            # Beslutningen er deterministisk og fail-closed — ved tvivl
+            # svares der. Kører FØR session-annonce, typing og run-start,
+            # så en sprunget tur ikke efterlader en aktiv session uden run.
+            # Override-gaten ovenfor kører først, så `!override` rammes aldrig.
+            try:
+                from core.services.reply_decision import decide_reply
+                _beslutning = decide_reply(
+                    content, has_attachments=bool(message.attachments)
+                )
+            except Exception:
+                _beslutning = None
+            if _beslutning is not None and not _beslutning.reply:
+                if _beslutning.reaction:
+                    try:
+                        from core.services.message_feedback import (
+                            registrer_jarvis_reaktion,
+                        )
+                        registrer_jarvis_reaktion(
+                            message_id=str(_user_msg.get("id") or ""),
+                            session_id=session_id,
+                            scope_user_id=author_id_str,
+                            reaction=_beslutning.reaction,
+                        )
+                    except Exception:
+                        logger.debug(
+                            "discord on_message: reaktion kunne ikke registreres",
+                            exc_info=True,
+                        )
+                    try:
+                        await message.add_reaction(_beslutning.reaction)
+                    except Exception:
+                        logger.debug(
+                            "discord on_message: discord-reaktion fejlede",
+                            exc_info=True,
+                        )
+                logger.info(
+                    "discord on_message: springer svar over (%s) session=%s",
+                    _beslutning.reason, session_id,
+                )
+                return
+
             # Spor B (16. jun): annoncér brugerbeskeden som channel.chat_message_appended,
             # så session_inbox ser Discord-sessionen som AKTIV (ellers springer daemon-
             # notifikationer køen over og afbryder midt i et run) + så de kognitive pollere

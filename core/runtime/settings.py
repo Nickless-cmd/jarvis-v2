@@ -119,6 +119,12 @@ class RuntimeSettings:
     # ripping the tool out of the schema. Default on; flip to False if
     # the gate fires too aggressively or HF embed latency hurts UX.
     skill_gate_enabled: bool = True
+    # Skip-reply (Bjørn 2026-12-09): Jarvis må vælge IKKE at svare på en
+    # ren kvittering ("modtaget", "tak", kun emoji) i stedet for altid at
+    # starte et run. Default on; flip til False for at vende tilbage til
+    # altid-svar. Beslutningen selv er fail-closed (ved tvivl svares der),
+    # så flaget styrer kun om den overhovedet spørges.
+    reply_skip_enabled: bool = True
     # Governs jarvis-code skill auto-surfacing (catalog injection + client
     # auto-call restricted to the owner-approved allowlist in
     # skill_autosurface.json). Default OFF: the whole Fase 3 skill-trigger
@@ -940,6 +946,9 @@ def load_settings() -> RuntimeSettings:
         ),
         skill_gate_enabled=_som_bool(
             data.get("skill_gate_enabled", defaults.skill_gate_enabled)
+        ),
+        reply_skip_enabled=_som_bool(
+            data.get("reply_skip_enabled", defaults.reply_skip_enabled)
         ),
         skill_autosurface_enabled=_som_bool(
             data.get("skill_autosurface_enabled", defaults.skill_autosurface_enabled)

@@ -54,8 +54,8 @@ export function MessageReaction({ reaction, onChange }: {
   }
   return (
     <div className="msg-reaction-anchor" data-testid="message-reaction">
-      {reaction && <span className="msg-reaction-cloud" aria-label={`Reaktion ${reaction}`} title={`Reaktion ${reaction}`}>{reaction}</span>}
-      {onChange && <button type="button" ref={trigger} className="msg-reaction-open" aria-label={reaction ? 'Skift reaktion' : 'Tilføj reaktion'} aria-expanded={open} onClick={() => setOpen((value) => !value)}>{reaction || '＋'}</button>}
+      {reaction && !onChange && <span className="msg-reaction-cloud" aria-label={`Reaktion ${reaction}`} title={`Reaktion ${reaction}`}>{reaction}</span>}
+      {onChange && <button type="button" ref={trigger} className={reaction ? "msg-reaction-cloud msg-reaction-open" : "msg-reaction-open"} title={reaction ? `Reaktion ${reaction}` : undefined} aria-label={reaction ? 'Skift reaktion' : 'Tilføj reaktion'} aria-expanded={open} onClick={() => setOpen((value) => !value)}>{reaction || '＋'}</button>}
       {open && onChange && <section className="msg-reaction-picker" role="dialog" aria-label="Vælg reaktion" aria-busy={pending} onKeyDown={(event) => {
         if (event.key === 'Escape') { event.stopPropagation(); setOpen(false); trigger.current?.focus() }
       }}>

@@ -16,6 +16,12 @@ describe('MessageReaction', () => {
     await waitFor(() => expect(change).toHaveBeenLastCalledWith(''))
   })
 
+  it('shows only one emoji when the badge is editable', () => {
+    render(<MessageReaction reaction="💻" onChange={() => true} />)
+    expect(screen.getAllByText('💻')).toHaveLength(1)
+    expect(screen.getByRole('button', { name: 'Skift reaktion' }).textContent).toBe('💻')
+  })
+
   it('renders the same read-only badge contract without a picker', () => {
     render(<MessageReaction reaction="👨‍💻" />)
     expect(screen.getByLabelText('Reaktion 👨‍💻')).toBeTruthy()

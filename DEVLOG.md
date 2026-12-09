@@ -1,3 +1,11 @@
+## 2026-12-09 — Opt-in home opening snapshot
+
+Desk/PWA home now offers a shared, authenticated opening claim with local timezone, quiet hours, cross-client deduplication and active-turn/composition suppression. Counts come from the existing scoped notification feed; missing data remains unknown. No model call is made on opening. This is a bounded home snapshot, not complete absence detection or the full living-card/recall acceptance. Follow-ups also wait for answer pacing to finish. Focused Python/UI tests and the web build pass.
+
+## 2026-12-09 — Same-turn contextual follow-ups in Desk/PWA
+
+Added opt-in typed follow-up choices to the existing composer store and tool family. Metadata binds at the authoritative answer persistence boundary; reads require the completed current answer, authenticated scope and enabled preference. Claims serialize duplicate clicks across clients and return ordinary message text without executing tools or granting approvals. Chat and Code show editable choices after the turn; session changes fence pending responses. No second inference is introduced. Focused backend and UI tests cover incomplete turns, disabled preference, new-message staleness, duplicate claim and cross-session response races. Full Proactive Presence acceptance remains open.
+
 # 2026-12-09 — Add the first scoped web contextual-reaction slice
 
 Keep emoji feedback on the existing message-feedback row, with authenticated session/assistant-target checks, a curated exact-string repertoire, per-user session reads, and set/change/retract behavior. Add independent visual and learning preferences; learning remains off by default and has no consumer in this slice. Validation: 42 focused backend tests, 13 focused Desk tests and a successful web build. Mobile parity, versioned lineage/revocation, review/Dream consumption and evaluated learning remain open; see `docs/specs/2026-12-09-contextual-reactions-integration.md`.

@@ -11,14 +11,17 @@ graensen er mount-namespacet.
 """
 from __future__ import annotations
 
+import contextvars
 import logging
 import os
 import signal
 import subprocess
 import sys
+import threading
 import time
 from typing import Any
 
+from core.runtime.db_agent_lease import write_denial
 from core.services import agent_sandbox as sb
 from core.services import agent_worktree_git as g
 from core.services import agent_worktree_gitdir as agd
@@ -32,6 +35,7 @@ MAX_OUTPUT = 20_000
 MAX_WRITE_BYTES = 1024 * 1024
 _FILE_SIZE_LIMIT = 256 * 1024 * 1024
 _ADDRESS_SPACE = 4 * 1024 ** 3
+_FENCE_POLL_S = 0.2
 
 _WRITE_SCRIPT = (
     "import os, sys\n"
@@ -85,17 +89,42 @@ def _clip(data: bytes) -> tuple[str, bool]:
     return (text[:MAX_OUTPUT], len(text) > MAX_OUTPUT)
 
 
+def _refuse_if_expired(code: str, hvornaar: str) -> None:
+    if code:
+        raise ExecError(code, f"attemptet er udloebet eller overtaget - {hvornaar}")
+
+
+def _fence_watch(proc: subprocess.Popen, done: threading.Event, denied: list[str]) -> None:
+    """Draeb sandboxen hvis attemptet mister sin skriveret mens kommandoen koerer. Gruppe-kill tager
+    bwrap, og ``--die-with-parent`` + pid-namespacet tager alle efterkommere (ogsaa ``setsid``)."""
+    while not done.wait(_FENCE_POLL_S):
+        code = write_denial()
+        if code:
+            denied.append(code)
+            try:
+                os.killpg(proc.pid, signal.SIGKILL)
+            except ProcessLookupError:
+                logger.debug("sandbox-gruppen %s var allerede vaek", proc.pid)
+            return
+
+
 def _run(wt: dict[str, Any], command: list[str], *, timeout_s: float, stdin_bytes: bytes | None = None,
          with_git: bool = False) -> dict[str, Any]:
     timeout_s = max(1.0, min(float(timeout_s or DEFAULT_TIMEOUT_S), MAX_TIMEOUT_S))
     t0 = time.monotonic()
     mounts = agd.sandbox_mounts(wt["repo_path"], wt["path"]) if with_git else None
+    _refuse_if_expired(write_denial(), "kommandoen blev ikke startet")
     proc = sb.spawn_in_sandbox(
         command, stdin=subprocess.PIPE if stdin_bytes is not None else None,
         stdout=subprocess.PIPE, stderr=subprocess.PIPE, worker_files={}, rw_binds={wt["path"]: "/work"},
         chdir="/work", address_space=_ADDRESS_SPACE, cpu_seconds=int(timeout_s) + 5,
         file_size=_FILE_SIZE_LIMIT, pids_limit=sb.PIDS_COMMAND, mounts=mounts, extra_env=agd.sandbox_env() if mounts else None)
     timed_out = False
+    done, denied = threading.Event(), []
+    # Leasen ligger i en ContextVar: vagttraaden skal have kalderens kontekst for at se den.
+    watcher = threading.Thread(target=contextvars.copy_context().run, args=(_fence_watch, proc, done, denied),
+                               daemon=True, name="agent-write-fence")
+    watcher.start()
     try:
         out, err = proc.communicate(input=stdin_bytes, timeout=timeout_s)
     except subprocess.TimeoutExpired:
@@ -106,6 +135,8 @@ def _run(wt: dict[str, Any], command: list[str], *, timeout_s: float, stdin_byte
             logger.debug("sandbox-gruppen %s var allerede vaek", proc.pid)
         out, err = proc.communicate(timeout=10)
     finally:
+        done.set()
+        watcher.join(timeout=5)
         if proc.poll() is None:
             try:
                 os.killpg(proc.pid, signal.SIGKILL)
@@ -115,6 +146,7 @@ def _run(wt: dict[str, Any], command: list[str], *, timeout_s: float, stdin_byte
     so, sc = _clip(out)
     se, ec = _clip(err)
     growth = wtm.check_growth(worktree_id=wt["worktree_id"])
+    _refuse_if_expired(denied[0] if denied else "", "kommandoen blev draebt undervejs")
     return {"exit_code": proc.returncode, "stdout": so, "stderr": se, "truncated": sc or ec,
             "timed_out": timed_out, "duration_ms": int((time.monotonic() - t0) * 1000),
             "over_quota": growth["over_quota"]}

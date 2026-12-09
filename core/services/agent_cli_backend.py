@@ -1214,13 +1214,23 @@ def _bogfoer_cli_vaerktoejskald(
     return skrevet
 
 
+def _expired_error(code: str) -> CliBackendError:
+    """``write_denial``-koden som CLI-fejl. Fristen faar samme etiket som loekkens deadline-stop."""
+    if code == "LEASE_LOST":
+        return CliBackendError("CLI-attemptet har tabt sin assignment-lease",
+                               error_code="LEASE_LOST", error_phase="lease", provider_status="rejected")
+    return CliBackendError("CLI-attemptet har overskredet assignmentets deadline",
+                           error_code="AGENT_BUDGET_EXHAUSTED", error_phase="capacity",
+                           provider_status="rejected")
+
+
 def _validate_cli_lease(assignment_id: str) -> dict[str, Any] | None:
     """Reject stale or mismatched authority before preparing a child process.
 
-    This is an admission check, not OS fencing of a process already running.
+    This is the admission check; a running process is fenced in ``run_task_cli``.
     Legacy callers without a lease retain their existing contract.
     """
-    from core.runtime.db_agent_lease import current_lease
+    from core.runtime.db_agent_lease import current_lease, write_denial
 
     lease = current_lease()
     if lease is not None and (
@@ -1230,6 +1240,9 @@ def _validate_cli_lease(assignment_id: str) -> dict[str, Any] | None:
             "CLI-processen må ikke starte med en tabt eller forkert assignment-lease",
             error_code="LEASE_LOST", error_phase="lease", provider_status="rejected",
         )
+    denial = write_denial()
+    if denial:
+        raise _expired_error(denial)
     return lease
 
 
@@ -1390,12 +1403,23 @@ def run_task_cli(*, agent: dict[str, Any], prompt: str, run_id: str,
                 fencing_token=fencing_token, assignment_id=assignment_id,
             )
 
+        from core.runtime.db_agent_lease import write_denial
+
+        denied: list[str] = []
+
+        def _skal_stoppes() -> bool:
+            code = write_denial()
+            if code:
+                denied.append(code)
+                return True
+            return _cancelled(str(agent.get("agent_id") or ""))
+
         strøm = stream_process(
             proc,
             provider=provider,
             on_session=_gem_session,
             timeout_s=timeout_s,
-            cancelled=lambda: _cancelled(str(agent.get("agent_id") or "")),
+            cancelled=_skal_stoppes,
         )
         stdout, stderr = str(strøm["stdout"]), str(strøm["stderr"])
         # (6/12-2026) Skrivesiden for arbejdscheckpointet. Læsesiden
@@ -1418,6 +1442,16 @@ def run_task_cli(*, agent: dict[str, Any], prompt: str, run_id: str,
                 grund=grund,
             )
 
+        if denied:
+            # Draeb FOER checkpointet, og draeb hele gruppen ogsaa naar lederen allerede er
+            # afsluttet (``_stop`` springer over da, og et baggrundsbarn ville skrive videre).
+            try:
+                os.killpg(proc.pid, signal.SIGKILL)
+            except ProcessLookupError:  # hele gruppen var allerede vaek
+                logger.debug("cli-gruppen %s var allerede vaek", proc.pid)
+            proc.wait(timeout=10)
+            _abort(denied[0].lower())
+            raise _expired_error(denied[0])
         if strøm["cancelled"]:
             _abort("cancelled")
             _stop(proc)

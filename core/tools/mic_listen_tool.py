@@ -10,17 +10,24 @@ Two transcription backends:
 - 'local' — faster-whisper tiny via core.skills.voice.stt, offline + private
   but poor quality on Danish
 
-Audio captured via sounddevice/ALSA. The device is chosen by NAME, not by
-index, and the capture runs at the device's NATIVE sample rate before being
-resampled to 16 kHz for transcription.
+Audio captured via sounddevice/ALSA. The device is chosen by MEASURED signal
+(a short probe of each hardware input), with a name list only as tie-breaker,
+and the capture runs at the device's NATIVE sample rate before being resampled
+to 16 kHz for transcription.
 
 History (measured 16/10-2026): the tool used to shell out to `parec` against
 a PipeWire source name (`alsa_input.usb-NOS_X500_...`). Both halves of that
-were dead: the NOS X500 is no longer attached, and there is no PulseAudio/
+were dead: the NOS X500 was not attached at the time, and there is no PulseAudio/
 PipeWire daemon inside the container (`pactl` → Connection refused), so
 `parec` could never connect. The fallback then called `sd.rec()` with no
 device, which resolved to ALSA `default` — also silent. Net effect: the tool
 reported success while capturing digital silence.
+
+Measured 9/12-2026 (4 s per card, int16 rms): PRO headset 2, onboard
+ALCS1200A analog 25, NOS X500 (attached again) 15. The name list from 16/10
+pointed at the weakest of the three, hence the probe. All three are very weak,
+and a probe cannot tell a quiet microphone from the hiss of an empty jack —
+set JARVIS_MIC_DEVICE when you know which input is the right one.
 """
 from __future__ import annotations
 
@@ -28,6 +35,7 @@ import logging
 import os
 import shutil
 import tempfile
+import time
 import wave
 from datetime import UTC, datetime
 from pathlib import Path
@@ -40,17 +48,26 @@ _SAMPLE_RATE = 16000
 _DEFAULT_DURATION = 8.0
 _MAX_DURATION = 60.0
 
-#: Substring matched against ALSA device names, in priority order. The first
-#: device whose name contains one of these wins. Names are used instead of
-#: indices because ALSA indices shift when devices are plugged/unplugged —
-#: an index that works today can silently point at a different card tomorrow.
+#: Substring matched against ALSA device names, in priority order. Only a
+#: tie-breaker: it decides when no probed input carries any signal, or when
+#: there is no hardware input to compare. Names are used instead of indices
+#: because ALSA indices shift when devices are plugged/unplugged.
 #: Override with JARVIS_MIC_DEVICE (a name substring or an exact index).
 _MIC_DEVICE_PREFERENCES = (
-    "PRO: USB Audio",       # Logitech PRO — the only device measured with signal
-    "BUA-200M: USB Audio",  # Plantronics headset (measured silent 16/10-2026)
+    "PRO: USB Audio",       # Logitech PRO headset
+    "BUA-200M: USB Audio",  # Plantronics headset
     "USB Camera2: Audio",
 )
 _MIC_DEVICE_ENV = "JARVIS_MIC_DEVICE"
+
+#: Probe: the first second is thrown away (the camera mic has a start-up pop,
+#: measured 15/10-2026, that would otherwise win every comparison).
+_PROBE_WARMUP_S = 1.0
+_PROBE_WINDOW_S = 0.5
+#: How long a probed choice is reused. The probe costs 1.5 s per input.
+_PROBE_CACHE_TTL_S = 600.0
+#: (candidate set, chosen index, monotonic time) or None.
+_probe_cache: tuple[tuple[tuple[int, str], ...], int, float] | None = None
 
 _RECORDINGS_REL = "memory/generated/mic"
 
@@ -190,8 +207,83 @@ def _recording_dir() -> Path:
 
 # ─── Device selection ─────────────────────────────────────────────────
 
+def _preference_rank(name: str) -> int:
+    for rank, pref in enumerate(_MIC_DEVICE_PREFERENCES):
+        if pref.lower() in name.lower():
+            return rank
+    return len(_MIC_DEVICE_PREFERENCES)
+
+
+def _probe_level(sd: Any, idx: int, rate: int) -> float | None:
+    """AC rms (int16 units) of a short recording, or None if it cannot record.
+
+    Standard deviation rather than plain rms, so a DC offset on an analog
+    input does not count as signal.
+    """
+    import numpy as np
+
+    device_errors = (OSError, ValueError, getattr(sd, "PortAudioError", OSError))
+    try:
+        samples = sd.rec(
+            int((_PROBE_WARMUP_S + _PROBE_WINDOW_S) * rate),
+            samplerate=rate,
+            channels=1,
+            dtype="int16",
+            device=idx,
+            blocking=True,
+        )
+    except device_errors as exc:
+        logger.warning("mic: probe failed on device %s: %s", idx, exc)
+        return None
+    window = np.asarray(samples).reshape(-1)[int(_PROBE_WARMUP_S * rate):]
+    return float(np.std(window.astype(np.float64))) if window.size else None
+
+
+def _pick_by_signal(sd: Any, devices: list[Any]) -> int | None:
+    """Index of the hardware input with the most signal, or None.
+
+    None means there is nothing to decide by measurement (fewer than two
+    hardware inputs, or none of them carries any signal).
+    """
+    global _probe_cache
+
+    candidates = []
+    for idx, d in enumerate(devices):
+        name = str(d.get("name") or "")
+        low = name.lower()
+        # Only real hardware: virtual ALSA devices and loopbacks are not mics.
+        if (int(d.get("max_input_channels") or 0) > 0 and "(hw:" in low
+                and "loopback" not in low and "monitor" not in low):
+            candidates.append((idx, name))
+    if len(candidates) < 2:
+        return None
+
+    key = tuple(candidates)
+    if _probe_cache is not None:
+        cached_key, cached_idx, at = _probe_cache
+        if cached_key == key and time.monotonic() - at < _PROBE_CACHE_TTL_S:
+            return cached_idx
+
+    measured: list[tuple[float, int, int]] = []
+    for idx, name in candidates:
+        level = _probe_level(sd, idx, int(devices[idx].get("default_samplerate") or _SAMPLE_RATE))
+        if level is not None and level > 0.0:
+            measured.append((level, -_preference_rank(name), idx))
+    if not measured:
+        _probe_cache = None
+        logger.warning("mic: no hardware input carries any signal")
+        return None
+
+    best = max(measured)[2]
+    _probe_cache = (key, best, time.monotonic())
+    return best
+
+
 def _pick_input_device(sd: Any) -> tuple[int | None, str, int]:
-    """Choose an input device by NAME. Returns (index, name, native_rate).
+    """Choose an input device. Returns (index, name, native_rate).
+
+    Order: JARVIS_MIC_DEVICE, then the hardware input with the most measured
+    signal, then the name list, then the system default.
 
     ``index`` is None when nothing usable was found. The rate is the device's
     own default — capturing at a rate the hardware does not support is what
@@ -220,6 +312,11 @@ def _pick_input_device(sd: Any) -> tuple[int | None, str, int]:
                 if _usable(d) and override.lower() in str(d.get("name") or "").lower():
                     return idx, str(d.get("name") or ""), int(d.get("default_samplerate") or _SAMPLE_RATE)
         logger.warning("mic_listen: %s=%r matched no usable device — falling back", _MIC_DEVICE_ENV, override)
+
+    strongest = _pick_by_signal(sd, devices)
+    if strongest is not None:
+        d = devices[strongest]
+        return strongest, str(d.get("name") or ""), int(d.get("default_samplerate") or _SAMPLE_RATE)
 
     for pref in _MIC_DEVICE_PREFERENCES:
         for idx, d in enumerate(devices):
@@ -296,6 +393,8 @@ def _capture_sounddevice(duration: float) -> tuple[bytes | None, str]:
             blocking=True,
         )
     except Exception as exc:
+        global _probe_cache
+        _probe_cache = None  # the chosen device may be gone — measure again
         logger.debug("mic_listen: capture failed on device %s (%s): %s", idx, name, exc)
         return None, f"capture-failed:{name}"
 

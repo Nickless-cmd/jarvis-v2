@@ -327,6 +327,9 @@ def _sense_audio(
         category, amplitude_mean, amplitude_std, _wav = _capture_sample(save_wav=False)
         if category is None:
             return {"ok": False, "preview": "no_audio_device", "reason": "audio_no_device"}
+        if category == "intet_signal":
+            # Et input under instrumentets gulv er ikke et lyt i rummet.
+            return {"ok": False, "preview": "no_audio_signal", "reason": "audio_no_signal"}
 
         preview = f"category={category} amplitude={amplitude_mean:.4f}"
         # Amplituden hoerer i metadata — ikke i indtrykket.

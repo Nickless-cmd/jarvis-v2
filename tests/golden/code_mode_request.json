@@ -1,6 +1,6 @@
 {
-  "system_sha256": "2bc9bb59adcb45af3252315f3249552d8da1306a5999aa4aa259b573df130460",
-  "tools_sha256": "a697fb823bd6396c291de7afada2c74d55d8e0602d4b8adc17873200e3e8c4e3",
+  "system_sha256": "c47bf781cf9dce31c62dc493f50517c92bf3658f3e5ff9eb3122169790b37716",
+  "tools_sha256": "b8351048c81cfe3c944e7317831b66b68adcb6658db424e02bc2af069b0c66b2",
   "tool_names": [
     "activate_side_task",
     "bash",
@@ -112,6 +112,7 @@
     "search_memory",
     "send_message_to_agent",
     "snooze_side_task",
+    "suggest_followups",
     "suggest_next_task",
     "todo_add",
     "todo_list",
@@ -142,6 +143,7 @@
     "STANDING_ORDERS.md",
     "USER.md",
     "Runtime_capability_truth",
+    "Output_discipline",
     "⟦◆DYNAMIC-TAIL-DO-NOT-CACHE◆⟧",
     "Use_only_as_subordinate_support._Runtime_and_vis",
     "🚫═══_KOMMUNIKATIONS-GRÆNSER_═══🚫",
@@ -166,7 +168,7 @@
     "KERNE-VÆRKTØJER_(grupperet_—_de_mest_brugte)._Du",
     "⏰═══════════════════════════════════⏰"
   ],
-  "system_chars_masked": 34650,
+  "system_chars_masked": 38425,
   "code_path_source": {
     "branch:core.tools.tool_scoping.allowed_tool_names": "9bcb664526a5bdfc547d5775edd2504aa29b34c45d984832245cc14b999f9d8f",
     "branch:core.services.prompt_sections.chat_mode._visible_mode_orientation_instruction": "6aec49f9195ec59ae1500b5ab784c24ca9a9fe5b5ffe3fa67b9f5fb3227e8622",
@@ -176,8 +178,8 @@
     "module:core.services.prompt_sections.code_mode": "e2d8e247967803c97a8948ea1020f23252eaefcf35f9000e4aed1ae045a0aa5d",
     "module:core.services.prompt_sections.agent_orchestration": "47a5595946938eda43352701e999c84ab33fcfa4965771bfd0eee11ef5486e8f",
     "module:core.tools.genstart_vagt": "47a581e7a41bcd7c602cb31841e9d9877922d49e10b722057e2153165ed39503",
-    "toolset:CODE_MODE_TOOLS_BASE": "38ae4b147817ab6ff2fe4f9931a9db9587328a5fec4a2a926a2a2231f4dbd1c6",
-    "toolset:CODE_MODE_OWNER_EXTRA": "b33091a33c5531d11d7132903ae7f773c251ba12dac5de581453ed99e25aac7c",
+    "toolset:CODE_MODE_TOOLS_BASE": "861df4874f697fcda42d43499b3cccdb9d3133fbeb4169d3a6fabe7a9270f1dc",
+    "toolset:CODE_MODE_OWNER_EXTRA": "bf560a4a797a3edc4cf2326ec47c101ad804e78976c6acae8ba5833c70badb0e",
     "toolset:COMPUTER_USE_TOOLS": "6928ca33a393931541ee4e4f25186ba5a3e3a99cd675fab0d0e68242229e60f5",
     "toolset:LOCAL_EXEC_ONLY_TOOLS": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
   },

@@ -612,6 +612,27 @@ def build_visible_stable_prefix(
     if _capability_truth:
         parts.append(_capability_truth)
 
+    # Output-disciplinen er deterministisk af scope + modelstyrke og ligger i
+    # live-stien lige efter capability truth, før hale-markøren. Uden den her
+    # stoppede varmeren 5.364 tegn før den cachebare grænse (målt 9/12-2026),
+    # så præcis det stykke stod koldt hver gang. Samme krav som milepæle og
+    # capability truth ovenfor: byte-identisk position med live-stien.
+    try:
+        from core.services.model_trust import model_strength as _ms
+        _od_strength = _ms(model or "")
+    except Exception:
+        _od_strength = "weak"
+    try:
+        from core.tools import tool_scoping as _ts
+        _od_scope = str(_ts.current_tool_scope() or "").strip().lower()
+    except Exception:
+        _od_scope = ""
+    _od_section = _output_discipline_instruction(
+        strength=_od_strength, scope=_od_scope
+    )
+    if _od_section:
+        parts.append(_od_section)
+
     return "\n\n".join(part for part in parts if part).strip()
 
 
@@ -996,9 +1017,21 @@ def _build_visible_chat_prompt_assembly_impl(
     # its own budget-controlled section below (next to capability_truth).
     try:
         from core.services.model_trust import model_strength as _model_strength
-        _output_discipline = _output_discipline_instruction(strength=_model_strength(model or ""))
+        _od_strength = _model_strength(model or "")
     except Exception:
-        _output_discipline = _output_discipline_instruction(strength="weak")
+        _od_strength = "weak"
+    # Scope afgør om de to blokke der duplikeres af `code_mode.py` regel 15-16
+    # skal med. I code mode bærer kontrakten dem allerede; i chat mode findes
+    # kontrakten ikke. Målt 9/12-2026: sektionen blev droppet i 100 % af
+    # prompterne fordi den manglede en budget-post — se `attention_budget.py`.
+    try:
+        from core.tools import tool_scoping as _tool_scoping
+        _od_scope = str(_tool_scoping.current_tool_scope() or "").strip().lower()
+    except Exception:
+        _od_scope = ""
+    _output_discipline = _output_discipline_instruction(
+        strength=_od_strength, scope=_od_scope
+    )
 
     visible_rules = _visible_chat_rules_instruction(workspace_dir=workspace_dir)
     if visible_rules:

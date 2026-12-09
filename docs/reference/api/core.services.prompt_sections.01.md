@@ -319,7 +319,8 @@ _Output discipline guidance for visible model prompts._
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| function | `_output_discipline_instruction` | `(*, strength)` | Return the output guidance appropriate to a model's strength. | [src](../../../core/services/prompt_sections/output_discipline.py#L4) |
+| function | `_output_discipline_instruction` | `(*, strength, scope=…)` | Return the output guidance appropriate to a model's strength and room. | [src](../../../core/services/prompt_sections/output_discipline.py#L4) |
+| function | `_uden_code_dubletter` | `(text)` | Fjern de to blokke som ``code_mode.py`` regel 15-16 allerede bærer. | [src](../../../core/services/prompt_sections/output_discipline.py#L136) |
 
 ## `core/services/prompt_sections/pattern_counterfactuals.py`
 _Surface pattern-counterfactual hypotheses in the prompt._

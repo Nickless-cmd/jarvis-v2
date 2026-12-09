@@ -56,6 +56,15 @@ class AttentionBudget:
     critical_self_knowledge: SectionBudget = SectionBudget(
         max_chars=0, max_items=0, must_include=False, priority=9
     )
+    #: Output-disciplinen: svarlaner, værktøjsvalg og de æstetiske principper.
+    #: Default = slukket, så heartbeat er urørt; de to visible-profiler tænder
+    #: den i V2. Målt 9/12-2026: sektionen blev sendt ind i `raw_sections` men
+    #: havde ingen post her — og løkken i `select_sections_under_budget`
+    #: itererer kun over dens EGEN dict, så den blev droppet i stilhed. Den
+    #: stod 0 gange i 1.186 prompt-manifester.
+    output_discipline: SectionBudget = SectionBudget(
+        max_chars=0, max_items=0, must_include=False, priority=9
+    )
 
 
 # Pre-defined budget profiles
@@ -167,16 +176,30 @@ BUDGET_HEARTBEAT = AttentionBudget(
 # sektioner ikke bliver fattigere af ændringen.
 BUDGET_VISIBLE_COMPACT_V2 = replace(
     BUDGET_VISIBLE_COMPACT,
-    total_char_target=34000,
+    # 34000 → 40000 (9/12-2026). Loftet er en CAP, ikke en fyldning: code mode
+    # har kun ~20.3k i orientering og vokser derfor ikke af hævningen. Det er
+    # chat mode (orientering ~32.0k) der skal have plads til output_discipline
+    # (5.364 tegn), som hidtil blev droppet i stilhed i 100 % af prompterne.
+    total_char_target=40000,
     mode_orientation=SectionBudget(
         max_chars=32500, max_items=40, must_include=True, priority=0,
+    ),
+    # Prioritet 2 = efter orientering (0) og capability_truth (1). Ikke
+    # must_include: i code mode er sektionen kortere (dubletter fjernet), og
+    # en tom sektion skal ikke tvinges ind.
+    output_discipline=SectionBudget(
+        max_chars=6000, max_items=80, must_include=False, priority=2,
     ),
 )
 BUDGET_VISIBLE_FULL_V2 = replace(
     BUDGET_VISIBLE_FULL,
-    total_char_target=34500,
+    # Se noten i compact-V2 ovenfor.
+    total_char_target=40500,
     mode_orientation=SectionBudget(
         max_chars=32500, max_items=60, must_include=True, priority=0,
+    ),
+    output_discipline=SectionBudget(
+        max_chars=6000, max_items=80, must_include=False, priority=2,
     ),
 )
 
@@ -446,6 +469,10 @@ def select_sections_under_budget(
         # fælde som mode_orientation blev fanget i 22/10-2026.
         "chat_tone": budget.chat_tone,
         "critical_self_knowledge": budget.critical_self_knowledge,
+        # Samme fælde som mode_orientation (22/10-2026) og chat_tone: uden en
+        # linje her droppes sektionen i stilhed. Målt 9/12-2026 stod
+        # output_discipline 0 gange i 1.186 prompt-manifester.
+        "output_discipline": budget.output_discipline,
     }
 
     # Sort by priority (lowest number = highest priority)

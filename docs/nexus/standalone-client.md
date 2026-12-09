@@ -61,3 +61,25 @@ shared revision history. File markup remains literal text.
 ## Periodic access validation (2026-12-09)
 
 The shared view rechecks the verified principal/mandate and the currently selected object every60 seconds, including while detail reading pauses list refresh. Failure clears private content, aborts the client and returns to login with a visible explanation. This bounds stale access during an active page; background browser throttling and request deadlines still apply. It is not a push revocation feed. Three negative controls fail before the change, four access tests pass afterward, and the same view is exercised through Desk.
+
+
+## Entity links (0.2.2)
+
+Both clients accept fragment links `#nexus/message/<id>`, `thread/<id>`,
+`room/<id>`, `task/<id>`, `workspace/<id>` and `shared-workspace/<id>`
+(the latter forms also follow `#nexus/`). Open an entity, then use its
+“Link to this entity/discussion” anchor. The same fragment works after the
+standalone `/nexus-client/` URL or Desk/PWA root URL.
+
+Links identify an entity only; they carry no server, credentials or grants.
+The current authenticated client performs ordinary scoped reads. Task links
+open shared comments, not private ownership-only task details. Desk opens
+the optional panel but does not enable a disabled account. Signing in to
+standalone preserves the requested fragment. Disable removes navigation
+listeners and fences pending reads. Only bounded opaque IDs and the six
+whitelisted read routes are accepted; paths, arbitrary operations and URL
+credentials are not accepted as route parameters. File/revision links and
+OS-level native application URL registration remain outside this slice.
+
+Validation: six parser/shared-view tests plus eight opt-in/account lifecycle
+and four access-revalidation tests pass (18 total); TypeScript passes.

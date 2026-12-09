@@ -107,3 +107,12 @@ it('storage failure keeps activation explicit and reports that it was not rememb
     expect(screen.getByRole('button', { name: 'Aktivér Nexus' })).toBeInTheDocument()
   } finally { saved.mockRestore() }
 })
+
+it('an entity URL never enables a disabled account or grants access', async () => {
+  history.replaceState(null, '', '/#nexus/message/nxm_a')
+  try {
+    render(<NexusView config={config} currentUserId="human-a" />)
+    expect(state.instances).toHaveLength(0)
+    expect(screen.getByRole('button', { name: 'Aktivér Nexus' })).toBeEnabled()
+  } finally { history.replaceState(null, '', '/') }
+})

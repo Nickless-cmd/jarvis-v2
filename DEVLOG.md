@@ -3879,3 +3879,12 @@ uses. No production MCP, no Centralen, no memory, no runtime, no shell.
 ### 2026-12-09 — Chat prompt production evidence
 
 Exact persisted manifests cover all 11 before / 5 after human Chat runs: median assembled chars 120617 → 116658, curated index 6272 → 4386, self-signals406 →59. Read-only, no inference or workspace edits; observational differences are not causal savings. QUICK_FACTS projection and ambiguously labelled producers remain open. See docs/analysis/2026-12-08-chat-slim-acceptance.md.
+
+
+### 2026-12-09 — Scoped Nexus entity links
+
+The shared standalone/Desk view opens message, thread, room, task-discussion
+and workspace fragment links under the current identity. Desk navigation opens
+the panel without enabling a disabled account. No token, server override or
+permission is carried by a link. 18 focused navigation/lifecycle/access tests
+and TypeScript pass; see docs/nexus/desk-plugin.md for scope and limits.

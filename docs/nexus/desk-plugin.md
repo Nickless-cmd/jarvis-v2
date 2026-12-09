@@ -55,3 +55,25 @@ can turn this read profile into a Nexus mutation profile.
 Account-scoped activation follow-up (2026-12-09): seven actual shared-view tests cover persistence across remount, explicit disable, identity separation, storage failure, late authentication and credential non-display. No background connection, token storage or permission grant is introduced.
 
 Access validation follow-up (2026-12-09): three controls fail on the prior shared view and pass after the change (revocation, selected-object ACL removal, changed mandate). A fourth proves late validation after disposal cannot revive the view or invoke logout. Eleven view/lifecycle tests and seven transport tests pass; both frontends build. Production account revocation was not induced for testing.
+
+
+## Entity links (0.2.2)
+
+Both clients accept fragment links `#nexus/message/<id>`, `thread/<id>`,
+`room/<id>`, `task/<id>`, `workspace/<id>` and `shared-workspace/<id>`
+(the latter forms also follow `#nexus/`). Open an entity, then use its
+“Link to this entity/discussion” anchor. The same fragment works after the
+standalone `/nexus-client/` URL or Desk/PWA root URL.
+
+Links identify an entity only; they carry no server, credentials or grants.
+The current authenticated client performs ordinary scoped reads. Task links
+open shared comments, not private ownership-only task details. Desk opens
+the optional panel but does not enable a disabled account. Signing in to
+standalone preserves the requested fragment. Disable removes navigation
+listeners and fences pending reads. Only bounded opaque IDs and the six
+whitelisted read routes are accepted; paths, arbitrary operations and URL
+credentials are not accepted as route parameters. File/revision links and
+OS-level native application URL registration remain outside this slice.
+
+Validation: six parser/shared-view tests plus eight opt-in/account lifecycle
+and four access-revalidation tests pass (18 total); TypeScript passes.

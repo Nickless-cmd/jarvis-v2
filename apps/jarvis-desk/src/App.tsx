@@ -47,6 +47,7 @@ import { BrowserCodeGate } from './components/code/BrowserCodeGate'
 import { BrowserDeviceApprovalHost } from './components/BrowserDeviceApprovalHost'
 import { ChatFlowProvider } from './contexts/ChatFlowContext'
 import { appGate } from './lib/appGate'
+import { parseNexusLink } from '../../../packages/nexus-client/links.js'
 import { NEXUS_OPEN_EVENT } from './plugins/nexus/manifest'
 const NexusView = lazy(() => import('./views/NexusView').then(m => ({ default: m.NexusView })))
 import { MemoryView } from './views/MemoryView'
@@ -305,8 +306,11 @@ function Shell({
   useEffect(() => onOpenSettingsModal((target) => setSettingsModal(target)), [])
   useEffect(() => {
     const open = () => { setSettingsModal(null); setSurface('nexus') }
+    const openLink = () => { if (parseNexusLink(window.location.hash)) open() }
     window.addEventListener(NEXUS_OPEN_EVENT, open)
-    return () => window.removeEventListener(NEXUS_OPEN_EVENT, open)
+    window.addEventListener('hashchange', openLink)
+    openLink()
+    return () => { window.removeEventListener(NEXUS_OPEN_EVENT, open); window.removeEventListener('hashchange', openLink) }
   }, [setSurface])
 
   // Fejl-rapporten bor her og ikke i Sidebar, af samme grund som

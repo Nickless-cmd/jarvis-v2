@@ -1,8 +1,9 @@
+import { parseNexusLink, nexusLinkFor } from './links.js';
 import { renderWorkspace } from './workspace-view.js';
 
 /** Mount the shared, scoped read-only view. The host owns authentication and disposal. */
 export function mountNexusWorkspace(app, { client, identity, onDisconnect, disconnectLabel = "Sign out" }) {
-  let selection = null;
+  let selection = null, disposed = false, navigation = 0;
   let generation = 0, request = 0, timer, tab = 'inbox', failures = 0, inboxPages = [''];
   app.classList.add('nexus-client');
 const labels = { inbox: 'Inbox', rooms: 'Rooms', tasks: 'Tasks', peers: 'People', privateFiles: 'My files', sharedFiles: 'Shared files' };
@@ -21,7 +22,8 @@ function field(label, type, name, value = '') {
 }
 
 function dispose() {
-  generation++; request++; clearTimeout(timer); client.close();
+  disposed = true; navigation++; generation++; request++; clearTimeout(timer);
+  window.removeEventListener('hashchange', openLocation); client.close();
   app.replaceChildren(); app.classList.remove('nexus-client');
 }
 function disconnect() { dispose(); onDisconnect(); }
@@ -30,7 +32,7 @@ function workspace(identity) {
   const header = el('header'); header.append(el('strong', 'NEXUS'), el('span', identity.principal, { class: 'identity' }), button(disconnectLabel, disconnect));
   const layout = el('div', undefined, { class: 'layout' }), nav = el('nav', undefined, { 'aria-label': 'Workspace' });
   for (const [key, label] of Object.entries(labels)) {
-    const item = button(label, () => { tab = key; inboxPages = ['']; refresh(); }); item.dataset.tab = key; nav.append(item);
+    const item = button(label, () => { navigation++; tab = key; inboxPages = ['']; refresh(); }); item.dataset.tab = key; nav.append(item);
   }
   nav.append(el('p', 'Read-only preview', { class: 'muted' }));
   const main = el('main'), toolbar = el('div', undefined, { class: 'toolbar' });
@@ -102,6 +104,8 @@ async function detail(operation, params) {
     const result = await client.read(operation, params);
     if (epoch !== generation || selectedTab !== tab || serial !== request) return;
     target.replaceChildren(el('h2', 'Details'), button('Close details', () => { request++; selection = null; target.replaceChildren(); }));
+    const link = nexusLinkFor(operation, params);
+    if (link) target.append(el('a', 'Link to this ' + (operation === 'task.comments' ? 'discussion' : 'entity'), { href: link }));
     if (operation.startsWith('workspace.') || operation.startsWith('shared.')) {
       const content = el('div'); target.append(content);
       renderWorkspace(content, operation, params, result, { el, button, open: detail });
@@ -182,7 +186,18 @@ function schedule() {
   }, 60000);
 }
 
+async function openLocation() {
+  const route = parseNexusLink(window.location.hash);
+  if (!route || disposed) return;
+  const serial = ++navigation;
+  tab = route.tab; inboxPages = [''];
+  await refresh();
+  if (disposed || serial !== navigation) return;
+  await detail(route.operation, route.params);
+}
 workspace(identity);
-void refresh();
+window.addEventListener('hashchange', openLocation);
+if (parseNexusLink(window.location.hash)) void openLocation();
+else void refresh();
 return dispose;
 }

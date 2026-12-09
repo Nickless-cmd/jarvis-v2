@@ -92,7 +92,7 @@ def reply_skip_enabled() -> bool:
     try:
         from core.runtime.settings import load_settings
         return bool(load_settings().reply_skip_enabled)
-    except Exception:
+    except Exception:  # Missing/broken settings must disable skipping, so the owner still gets a reply.
         return False
 
 
@@ -149,7 +149,7 @@ def _kun_emoji(text: str) -> str | None:
     """
     try:
         from core.services.message_feedback import SUPPORTED_REACTIONS
-    except Exception:
+    except Exception:  # Without the curated repertoire no emoji can safely authorize silence.
         return None
     tokens = text.split()
     if len(tokens) != 1:

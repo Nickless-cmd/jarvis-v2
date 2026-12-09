@@ -1,3 +1,7 @@
+## 2026-12-09 — Desk/PWA 0.6.561: release prerequisite
+
+The 0.6.560 tag inherits an existing main CI failure: undocumented fallback handlers in skip-reply. Documented their existing fail-open-to-reply rationale without changing behavior or the silent-except baseline; added a settings-failure regression. Version advanced instead of rewriting the existing tag. Fold implementation remains 423a1cef1. No runtime deployment is part of this frontend release.
+
 ## 2026-12-09 — Desk/PWA 0.6.560: fold legacy work syntheses at the real delivery boundary
 
 Owner screenshot reproduced from persisted metadata: opening prose carried legacy `phase=final_answer`, followed by 12 work rounds and a terminal delivery. Shared Chat/Code boundary classification now requires the runtime answer contract for round-bearing text; heuristic phases cannot expose all earlier syntheses. Explicit partial-answer boundaries and later synthesis/work retain their slots. Phase-only legacy messages retain their compatibility fallback. Regression coverage includes every pre-delivery prefix, both models, both renderer transitions and manual reopening; 4,439 tests passed (39 existing skips), lint has no errors. Offline visual reproduction uses row view and smooth stream in both modes. Existing identity tests now declare genuine answers explicitly instead of treating heuristic phase as delivery authority. No backend, prompt, provider or warmer changes. Deployment evidence is recorded separately.

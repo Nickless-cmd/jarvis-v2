@@ -2,6 +2,13 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `core/services/visible_lifecycle_stream.py`
+_Project runtime lifecycle and content roles onto every visible SSE channel._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `work_content_stream` | `(function)` | Classify work output incrementally; only runtime commitment permits delivery. | [src](../../../core/services/visible_lifecycle_stream.py#L11) |
+
 ## `core/services/visible_member_prompt.py`
 _Bounded visible prompt for a member's own chat session._
 
@@ -537,11 +544,4 @@ _Persistence + terminal outcome for visible runs (fail/cancel forbliver i main).
 | function | `stamp_visible_run_interrupted` | `(run_id, *, reason=…)` | Stempl en ``running``-række som ``interrupted`` — kun hvis den stadig kører. | [src](../../../core/services/visible_runs_outcomes.py#L1323) |
 | function | `stamp_visible_run_superseded` | `(run_id, *, reason=…)` | Luk en afløst række hvis genoptagelse skete under et andet run_id. | [src](../../../core/services/visible_runs_outcomes.py#L1391) |
 | function | `_persist_visible_run_outcome` | `(run, *, status, finished_at, text_preview=…, error=…, no_model_call=…)` | — | [src](../../../core/services/visible_runs_outcomes.py#L1468) |
-
-## `core/services/visible_runs_sse_v2.py`
-_Translator: legacy SSE-events → Anthropic-style v2-protokol._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `translate_to_v2` | `(legacy_iter, *, run_id=…, model=…, provider=…, lane=…, session_id=…, origin=…, ping_interval_s=…)` | Konverter legacy SSE-stream til Anthropic-style v2 protokol. | [src](../../../core/services/visible_runs_sse_v2.py#L89) |
 

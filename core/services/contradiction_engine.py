@@ -82,7 +82,7 @@ def _fetch_recent_self_reviews(*, hours: int = 48, limit: int = 12) -> list[dict
                 """
                 SELECT id, lessons_json, next_focus, risk_level, created_at
                 FROM cognitive_self_reviews
-                WHERE created_at >= ?
+                WHERE created_at >= ? AND period != 'reaction-scoped'
                 ORDER BY created_at DESC
                 LIMIT ?
                 """,

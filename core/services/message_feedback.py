@@ -184,6 +184,7 @@ def stemmer_for_session(*, session_id: str, user_id: str = "") -> dict[str, str]
 
 def sæt_reaktion(
     *, message_id: str, session_id: str, user_id: str, reaction: str,
+    expected_revision: int | None = None,
 ) -> dict[str, Any]:
     """Set, replace or retract one supported reaction on a message.
 
@@ -217,6 +218,8 @@ def sæt_reaktion(
             (mid, uid),
         ).fetchone()
         old_revision = int(latest["revision"]) if latest else 0
+        if expected_revision is not None and expected_revision != old_revision:
+            return {"status": "conflict", "reaction": old_emoji, "revision": old_revision}
         if old_emoji == emoji:
             conn.commit()
             return {"status": "ok", "reaction": emoji, "revision": old_revision,
@@ -330,6 +333,26 @@ def reaktioner_for_session(*, session_id: str, user_id: str = "") -> dict[str, s
             (str(user_id or ""), sid, sid),
         ).fetchall()
     return {str(r["message_id"]): str(r["reaction"]) for r in rows}
+
+
+def reaction_state_for_session(*, session_id: str, user_id: str) -> dict:
+    """One snapshot of current human reactions and removal versions for CAS."""
+    from core.runtime.db import connect
+    if not session_id or not user_id:
+        return {'reactions': {}, 'revisions': {}}
+    with connect() as conn:
+        _sikr_tabel(conn)
+        rows = conn.execute(
+            """SELECT e.message_id, e.reaction, e.revision FROM message_reaction_events e
+               JOIN chat_messages m ON m.message_id=e.message_id AND m.session_id=e.session_id
+               WHERE e.session_id=? AND e.scope_user_id=? AND e.actor_kind='human' AND e.actor_id=?
+               AND NOT EXISTS (SELECT 1 FROM message_reaction_events n
+                 WHERE n.message_id=e.message_id AND n.actor_kind=e.actor_kind
+                 AND n.actor_id=e.actor_id AND n.revision>e.revision)""",
+            (session_id, user_id, user_id),
+        ).fetchall()
+    return {'reactions': {str(r['message_id']): str(r['reaction']) for r in rows if r['reaction']},
+            'revisions': {str(r['message_id']): int(r['revision']) for r in rows}}
 
 
 def jarvis_reaktioner_for_session(*, session_id: str, user_id: str) -> dict[str, str]:

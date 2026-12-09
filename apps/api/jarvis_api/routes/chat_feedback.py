@@ -15,6 +15,7 @@ class MessageFeedbackRequest(BaseModel):
 class MessageReactionRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
     reaction: str = Field(default="", max_length=32)
+    expected_revision: int | None = Field(default=None, ge=0)
     session_id: str = Field(default="", max_length=200)
 
 
@@ -96,12 +97,13 @@ def chat_message_reaction(message_id: str, req: MessageReactionRequest) -> dict:
         session_id=session_id,
         user_id=user_id,
         reaction=req.reaction,
+        expected_revision=req.expected_revision,
     )
     if result.get("status") == "error":
         raise HTTPException(status_code=400, detail=result.get("error") or "Ugyldig reaktion")
-    # Keep the existing public shape stable; revision lineage is consumed only
-    # through the scoped internal review API until its governed consumer ships.
-    return {"status": "ok", "reaction": result.get("reaction", "")}
+    if result.get("status") == "conflict":
+        raise HTTPException(status_code=409, detail=result)
+    return {"status": "ok", "reaction": result.get("reaction", ""), "revision": result["revision"]}
 
 
 @router.get("/sessions/{session_id}/reactions")
@@ -127,3 +129,27 @@ def chat_session_assistant_reactions(session_id: str) -> dict:
         raise HTTPException(status_code=401, detail="Login kræves")
     kraev_adgang(session_id)
     return {"reactions": jarvis_reaktioner_for_session(session_id=session_id, user_id=user_id)}
+
+
+@router.get("/sessions/{session_id}/reaction-state")
+def chat_session_reaction_state(session_id: str) -> dict:
+    """Authenticated tombstones for optimistic concurrency; no message text."""
+    from core.identity.workspace_context import current_user_id
+    from core.services.message_feedback import reaction_state_for_session
+    user_id = current_user_id() or ""
+    if not user_id:
+        raise HTTPException(status_code=401, detail="Login kræves")
+    kraev_adgang(session_id)
+    return reaction_state_for_session(session_id=session_id, user_id=user_id)
+
+
+@router.get("/sessions/{session_id}/reaction-reviews")
+def chat_session_reaction_reviews(session_id: str) -> dict:
+    """Private tentative review provenance, revalidated against live evidence."""
+    from core.identity.workspace_context import current_user_id
+    from core.services.reaction_review import read_reviews
+    user_id = current_user_id() or ""
+    if not user_id:
+        raise HTTPException(status_code=401, detail="Login kræves")
+    kraev_adgang(session_id)
+    return {"reviews": read_reviews(user_id, session_id)}

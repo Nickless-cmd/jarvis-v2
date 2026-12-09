@@ -9,11 +9,13 @@ _Authenticated message feedback routes; target identity comes from stored messag
 |---|---|---|---|---|
 | class | `MessageFeedbackRequest` | `` | — | [src](../../../apps/api/jarvis_api/routes/chat_feedback.py#L8) |
 | class | `MessageReactionRequest` | `` | — | [src](../../../apps/api/jarvis_api/routes/chat_feedback.py#L15) |
-| function | `chat_message_feedback` | `(message_id, req)` | Tommel op/ned på ét svar. | [src](../../../apps/api/jarvis_api/routes/chat_feedback.py#L22) |
-| function | `chat_session_feedback` | `(session_id)` | Brugerens eksisterende stemmer i en samtale, så reload viser serverens tilstand. | [src](../../../apps/api/jarvis_api/routes/chat_feedback.py#L60) |
-| function | `chat_message_reaction` | `(message_id, req)` | Set, replace or remove the current user's emoji reaction to a reply. | [src](../../../apps/api/jarvis_api/routes/chat_feedback.py#L73) |
-| function | `chat_session_reactions` | `(session_id)` | Read the authenticated user's current reactions for one session. | [src](../../../apps/api/jarvis_api/routes/chat_feedback.py#L108) |
-| function | `chat_session_assistant_reactions` | `(session_id)` | Read Jarvis expressions separately from human learning evidence. | [src](../../../apps/api/jarvis_api/routes/chat_feedback.py#L121) |
+| function | `chat_message_feedback` | `(message_id, req)` | Tommel op/ned på ét svar. | [src](../../../apps/api/jarvis_api/routes/chat_feedback.py#L23) |
+| function | `chat_session_feedback` | `(session_id)` | Brugerens eksisterende stemmer i en samtale, så reload viser serverens tilstand. | [src](../../../apps/api/jarvis_api/routes/chat_feedback.py#L61) |
+| function | `chat_message_reaction` | `(message_id, req)` | Set, replace or remove the current user's emoji reaction to a reply. | [src](../../../apps/api/jarvis_api/routes/chat_feedback.py#L74) |
+| function | `chat_session_reactions` | `(session_id)` | Read the authenticated user's current reactions for one session. | [src](../../../apps/api/jarvis_api/routes/chat_feedback.py#L110) |
+| function | `chat_session_assistant_reactions` | `(session_id)` | Read Jarvis expressions separately from human learning evidence. | [src](../../../apps/api/jarvis_api/routes/chat_feedback.py#L123) |
+| function | `chat_session_reaction_state` | `(session_id)` | Authenticated tombstones for optimistic concurrency; no message text. | [src](../../../apps/api/jarvis_api/routes/chat_feedback.py#L135) |
+| function | `chat_session_reaction_reviews` | `(session_id)` | Private tentative review provenance, revalidated against live evidence. | [src](../../../apps/api/jarvis_api/routes/chat_feedback.py#L147) |
 
 ## `apps/api/jarvis_api/routes/chat_flow_preferences.py`
 _Self-scoped API for Desk Chat Flow presentation preferences._

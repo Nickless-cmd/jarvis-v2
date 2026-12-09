@@ -325,7 +325,7 @@ def test_reaktionsrute_tjekker_login_ejerskab_rolle_og_session(isolated_runtime,
     monkeypatch.setattr(wc, 'current_role', lambda: 'user')
     _feedback_message('answer', 's', 'reader')
     assert chat.chat_message_reaction('answer', chat.MessageReactionRequest(reaction='😂')) == {
-        'status': 'ok', 'reaction': '😂'}
+        'status': 'ok', 'reaction': '😂', 'revision': 1}
     assert chat.chat_session_reactions('s') == {'reactions': {'answer': '😂'}}
     with pytest.raises(HTTPException) as exc:
         chat.chat_message_reaction('answer', chat.MessageReactionRequest(reaction='🤔', session_id='other'))
@@ -374,3 +374,38 @@ def test_assistant_projection_is_scoped_latest_and_retractable(isolated_runtime)
     assert mf.reaktioner_for_session(session_id='s', user_id='u') == {}
     react('')
     assert mf.jarvis_reaktioner_for_session(session_id='s', user_id='u') == {}
+
+
+def test_reaction_compare_and_swap_rejects_stale_client(isolated_runtime):
+    _feedback_message('cas', 's', 'u')
+    args = dict(message_id='cas', session_id='s', user_id='u')
+    first = mf.sæt_reaktion(**args, reaction='😂', expected_revision=0)
+    assert first['revision'] == 1
+    assert mf.sæt_reaktion(**args, reaction='🤔', expected_revision=0)['status'] == 'conflict'
+    assert mf.reaction_state_for_session(session_id='s', user_id='u') == {'reactions': {'cas':'😂'}, 'revisions': {'cas':1}}
+    assert mf.sæt_reaktion(**args, reaction='', expected_revision=1)['revision'] == 2
+    assert mf.sæt_reaktion(**args, reaction='😂', expected_revision=1)['status'] == 'conflict'
+    assert mf.reaction_state_for_session(session_id='s', user_id='u') == {'reactions': {}, 'revisions': {'cas':2}}
+    assert mf.reaction_state_for_session(session_id='s', user_id='other') == {'reactions': {}, 'revisions': {}}
+
+
+def test_reaction_state_route_scope_and_conflict(isolated_runtime, monkeypatch):
+    from fastapi import HTTPException
+    from apps.api.jarvis_api.routes import chat_feedback as route
+    import core.identity.workspace_context as wc
+    monkeypatch.setattr(wc, 'current_user_id', lambda: 'u')
+    monkeypatch.setattr(wc, 'current_role', lambda: 'user')
+    _feedback_message('versioned', 's', 'u')
+    route.chat_message_reaction('versioned', route.MessageReactionRequest(reaction='😂', expected_revision=0))
+    with pytest.raises(HTTPException) as conflict:
+        route.chat_message_reaction('versioned', route.MessageReactionRequest(reaction='🤔', expected_revision=0))
+    assert conflict.value.status_code == 409
+    assert route.chat_session_reaction_state('s')['revisions'] == {'versioned':1}
+    monkeypatch.setattr(wc, 'current_user_id', lambda: 'other')
+    with pytest.raises(HTTPException) as forbidden:
+        route.chat_session_reaction_state('s')
+    assert forbidden.value.status_code in {403,404}
+    monkeypatch.setattr(wc, 'current_user_id', lambda: '')
+    with pytest.raises(HTTPException) as unauthorized:
+        route.chat_session_reaction_state('s')
+    assert unauthorized.value.status_code == 401

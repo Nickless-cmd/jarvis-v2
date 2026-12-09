@@ -1,3 +1,7 @@
+## 2026-12-09 — Revision checks and private scheduled reaction review
+
+Desk now submits expected reaction revisions and refreshes authoritative snapshots on focus, reconnect and visibility return. Stale writes return 409, including after retraction; native legacy writes remain compatible and do not yet send revisions. The existing daily self-review can consume one consented, exactly owned session instead of making an additional call. Review payloads are encrypted with the existing user key and stored in cognitive_self_reviews, excluded from global lessons/continuity/contradiction consumers. Readers revalidate source/context hashes, revisions, opt-out and seven-day expiry. Even failed inference consumes the shared cadence. Reviews remain tentative and do not apply behavioral changes. Dream/Meta/User Model promotion, evaluated improvement and authenticated visual acceptance remain open; this is not task completion.
+
 ## 2026-12-09 — Opt-in home opening snapshot
 
 Desk/PWA home now offers a shared, authenticated opening claim with local timezone, quiet hours, cross-client deduplication and active-turn/composition suppression. Counts come from the existing scoped notification feed; missing data remains unknown. No model call is made on opening. This is a bounded home snapshot, not complete absence detection or the full living-card/recall acceptance. Follow-ups also wait for answer pacing to finish. Focused Python/UI tests and the web build pass.

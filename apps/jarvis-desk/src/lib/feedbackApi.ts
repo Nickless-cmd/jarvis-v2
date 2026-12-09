@@ -52,11 +52,12 @@ export async function sendMessageReaction(
   messageId: string,
   reaction: string,
   sessionId: string,
-): Promise<{ status: string; reaction: string }> {
-  return apiFetch<{ status: string; reaction: string }>(
+  expectedRevision?: number,
+): Promise<{ status: string; reaction: string; revision?: number }> {
+  return apiFetch<{ status: string; reaction: string; revision?: number }>(
     config,
     `/chat/messages/${encodeURIComponent(messageId)}/reaction`,
-    { method: 'POST', body: { reaction, session_id: sessionId }, retries: 0 },
+    { method: 'POST', body: { reaction, session_id: sessionId, expected_revision: expectedRevision }, retries: 0 },
   )
 }
 
@@ -80,4 +81,10 @@ export async function hentJarvisReactions(config: ApiConfig, sessionId: string):
   return Object.fromEntries(Object.entries(res?.reactions ?? {}).filter(
     (entry): entry is [string, string] => typeof entry[1] === 'string' && entry[1].length > 0,
   ))
+}
+
+
+export interface ReactionState { reactions: ReactionMap; revisions: Record<string, number> }
+export function hentReactionState(config: ApiConfig, sessionId: string): Promise<ReactionState> {
+  return apiFetch(config, `/chat/sessions/${encodeURIComponent(sessionId)}/reaction-state`)
 }

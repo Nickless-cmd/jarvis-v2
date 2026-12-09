@@ -1,6 +1,6 @@
 # Codebase API reference
 
-Generated per-package reference for `core/`+`apps/`+`scripts/`. 21161 functions/methods, 55% with docstrings. Undocumented public functions: see [`DOCSTRING_COVERAGE.md`](../DOCSTRING_COVERAGE.md).
+Generated per-package reference for `core/`+`apps/`+`scripts/`. 21169 functions/methods, 55% with docstrings. Undocumented public functions: see [`DOCSTRING_COVERAGE.md`](../DOCSTRING_COVERAGE.md).
 
 **Convention (code ↔ doc):** a module `<pkg>/<mod>.py` is documented on the page for its package (`docs/reference/api/<dotted pkg>[.chunk].md`), section `## \`<pkg>/<mod>.py\``. Each entry links back to the source at `file#Lline`.
 
@@ -59,17 +59,18 @@ Generated per-package reference for `core/`+`apps/`+`scripts/`. 21161 functions/
 - [`core.services.22`](core.services.22.md) — `oauth_flow` … `phone_wake`
 - [`core.services.23`](core.services.23.md) — `plan_mode` … `prompt_assembly_telemetri`
 - [`core.services.24`](core.services.24.md) — `prompt_assembly_turn_cache` … `provider_self_heal`
-- [`core.services.25`](core.services.25.md) — `ptc_bridge` … `relation_creative_state_surface`
-- [`core.services.26`](core.services.26.md) — `relation_dynamics` … `routine_run_recorder`
-- [`core.services.27`](core.services.27.md) — `routine_scheduler` … `runtime_tasks`
-- [`core.services.28`](core.services.28.md) — `rupture_repair` … `self_surprise_expectation`
-- [`core.services.29`](core.services.29.md) — `self_system_code_awareness` … `shell_confinement_report`
-- [`core.services.30`](core.services.30.md) — `short_ttl_cache` … `stream_degeneration`
-- [`core.services.31`](core.services.31.md) — `stream_failure_kind` … `thought_stream_daemon`
-- [`core.services.32`](core.services.32.md) — `thought_thread` … `unconscious_temperature_field`
-- [`core.services.33`](core.services.33.md) — `unfinished_intent` … `visible_lifecycle_stream`
-- [`core.services.34`](core.services.34.md) — `visible_member_prompt` … `visible_runs_sse_v2`
-- [`core.services.35`](core.services.35.md) — `visible_runs_watchdog` … `world_model_signal_tracking`
+- [`core.services.25`](core.services.25.md) — `ptc_bridge` … `relation_continuity_signal_tracking`
+- [`core.services.26`](core.services.26.md) — `relation_creative_state_surface` … `routine_inbox`
+- [`core.services.27`](core.services.27.md) — `routine_run_recorder` … `runtime_surface_cache`
+- [`core.services.28`](core.services.28.md) — `runtime_tasks` … `self_surprise_detection`
+- [`core.services.29`](core.services.29.md) — `self_surprise_expectation` … `shared_language_extended`
+- [`core.services.30`](core.services.30.md) — `shell_confinement_report` … `state_flag_store`
+- [`core.services.31`](core.services.31.md) — `stream_degeneration` … `thought_leak_guard`
+- [`core.services.32`](core.services.32.md) — `thought_stream_daemon` … `unconscious_modulation`
+- [`core.services.33`](core.services.33.md) — `unconscious_temperature_field` … `visible_inner_life`
+- [`core.services.34`](core.services.34.md) — `visible_lifecycle_stream` … `visible_runs_outcomes`
+- [`core.services.35`](core.services.35.md) — `visible_runs_sse_v2` … `world_model_auto_extraction`
+- [`core.services.36`](core.services.36.md) — `world_model_signal_tracking` … `world_model_signal_tracking`
 - [`core.services.decision_triggers`](core.services.decision_triggers.md)
 - [`core.services.nexus_events`](core.services.nexus_events.md)
 - [`core.services.prompt_sections.01`](core.services.prompt_sections.01.md) — `__init__` … `tool_discovery_nudge`

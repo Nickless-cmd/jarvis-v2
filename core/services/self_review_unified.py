@@ -358,6 +358,11 @@ def maybe_run_self_review(*, min_hours_between: int = 24) -> dict[str, Any]:
                 return {"outcome": "skipped", "reason": "cadence_not_met"}
         except Exception:
             pass
+    # Reuse this scheduled call, never wake or infer when an emoji is written.
+    from core.services import reaction_review
+    evidence = reaction_review.candidate()
+    if evidence:
+        return reaction_review.run_review(evidence, min_hours_between=min_hours_between)
     review = run_self_review(period="daily")
     return {"outcome": "completed", "review": review}
 
@@ -367,7 +372,7 @@ def list_self_reviews(*, limit: int = 20) -> list[dict[str, Any]]:
     lim = max(1, min(int(limit or 20), 200))
     with connect() as conn:
         rows = conn.execute(
-            "SELECT * FROM cognitive_self_reviews ORDER BY id DESC LIMIT ?",
+            "SELECT * FROM cognitive_self_reviews WHERE period != 'reaction-scoped' ORDER BY id DESC LIMIT ?",
             (lim,),
         ).fetchall()
     out: list[dict[str, Any]] = []

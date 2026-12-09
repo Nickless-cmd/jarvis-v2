@@ -76,7 +76,11 @@ describe('streaming-accept: ægte emitter → ægte parser → ægte reducer', (
   it('leverer eventsekvensen i den raekkefoelge emitteren skrev den', async () => {
     const events = await gennemKlienten(fixture.frames)
     const typer = events.map((e) => e.type)
-    expect(typer[0]).toBe('message_start')
+    // Fixturen indleder med run-identiteten — det er den frame klienten
+    // genforbinder til — derefter kommer Anthropic-sekvensen.
+    expect(typer[0]).toBe('system_event')
+    expect(typer).toContain('message_start')
+    expect(typer.indexOf('message_start')).toBeLessThan(typer.indexOf('content_block_start'))
     expect(typer.at(-1)).toBe('message_stop')
     // Rækkefølgen er kontrakten: et tool_use skal komme før sit tool_result.
     const brug = typer.indexOf('content_block_start')
@@ -136,7 +140,6 @@ describe('streaming-accept: ægte emitter → ægte parser → ægte reducer', (
       liveBlokke(s).map((b) => {
         if (b.type === 'text') return `text:${(b as { text: string }).text}`
         if (b.type === 'tool_use') return `tool_use:${(b as { name: string }).name}`
-        if ((b as { type: string }).type === 'tool_result') return `tool_result:${(b as unknown as { content: string }).content}`
         return b.type
       })
 

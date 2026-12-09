@@ -505,7 +505,9 @@ _Genererer en deterministisk SSE-fixture fra den AEGTE server-emitter._
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
-| function | `_frames` | `()` | Den kanoniske sekvens — runde 1 med vaerktoej, runde 2 med syntese. | [src](../../../scripts/generer_stream_fixture.py#L39) |
-| function | `_afbrudspunkt` | `(frames)` | Indeks efter tool_result — her klippes forbindelsen i reconnect-testen. | [src](../../../scripts/generer_stream_fixture.py#L58) |
-| function | `main` | `()` | — | [src](../../../scripts/generer_stream_fixture.py#L66) |
+| function | `_stempl_round_key` | `(frames, key)` | Saet rundens noegle paa content_block_start som serverens translator goer. | [src](../../../scripts/generer_stream_fixture.py#L44) |
+| function | `_wrap` | `(kind, frame)` | Wrap en legacy-frame som `system_event`, praecis som sse_v2 goer. | [src](../../../scripts/generer_stream_fixture.py#L63) |
+| function | `_frames` | `()` | Den kanoniske sekvens — runde 1 med vaerktoej, runde 2 med syntese. | [src](../../../scripts/generer_stream_fixture.py#L77) |
+| function | `_afbrudspunkt` | `(frames)` | Indeks efter tool_result — her klippes forbindelsen i reconnect-testen. | [src](../../../scripts/generer_stream_fixture.py#L115) |
+| function | `main` | `()` | — | [src](../../../scripts/generer_stream_fixture.py#L123) |
 

@@ -1097,6 +1097,103 @@ button.sidebar-group svg { flex: none; opacity: .7; }
 .native-tab:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .native-tabs-indhold { display: flex; flex-direction: column; gap: 10px; }
 .native-tabs-indhold > .native-rich { margin: 0; }
+/* --- Fladens værktøjslinje (9/12-2026) -------------------------------
+ * Målt: `.flade-vaerktoej-knap` havde NUL CSS, så browserens hvide
+ * standardknap stod igennem og brød designsproget. Her får racken samme
+ * sprog som resten af fladen: tokens, diskrete kanter, rolig hover.
+ * Primær handling er synlig; sekundære ligger i en overflow-menu, så
+ * linjen ikke bliver seks lige tunge knapper. */
+.flade-vaerktoejer { margin: 4px 0 14px; }
+/* Diskret interaktion (princip 9): på enheder med mus vises værktøjslinjen
+ * først når fladen har fokus eller musen er over den — ellers stod der to
+ * knapper under HVER flade i en samtale og skabte en monoton række. På touch
+ * er der ingen hover, så der står den altid. Layoutet skifter ikke: kun
+ * opacity, så intet hopper når linjen dukker op. */
+@media (hover: hover) and (pointer: fine) {
+  .flade-ankomst { position: relative; }
+  /* Flydende pille i stedet for en pladsholder: en skjult linje der stadig
+   * holdt sin højde efterlod ~90 px tomt mellem hver flade (målt 9/12-2026).
+   * Nu reserverer den ingen plads, og pillen har egen baggrund så den læses
+   * over indholdet når den dukker op. */
+  .flade-vaerktoejer {
+    position: absolute;
+    top: calc(100% - 6px);
+    right: 0;
+    z-index: 5;
+    margin: 0;
+    padding: 4px;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-md);
+    background: var(--bg-2);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity var(--dur-fast) var(--ease-out);
+  }
+  .flade-ankomst:hover .flade-vaerktoejer,
+  .flade-vaerktoejer:focus-within,
+  .flade-vaerktoejer:has(.flade-vaerktoej-menu) { opacity: 1; pointer-events: auto; }
+}
+.flade-vaerktoej-rack { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.flade-vaerktoej-menu-holder { position: relative; display: inline-flex; }
+.flade-vaerktoej-knap {
+  min-height: 30px;
+  padding: 5px 11px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--fg-2);
+  font: inherit;
+  font-size: 0.86em;
+  line-height: 1;
+  cursor: pointer;
+  transition: background var(--dur-fast) var(--ease-out),
+              border-color var(--dur-fast) var(--ease-out),
+              color var(--dur-fast) var(--ease-out);
+}
+.flade-vaerktoej-knap:hover:not(:disabled) { background: var(--bg-3); color: var(--fg-1); border-color: var(--bg-4); }
+.flade-vaerktoej-knap:active:not(:disabled) { background: var(--bg-4); }
+.flade-vaerktoej-knap:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.flade-vaerktoej-knap:disabled { opacity: .5; cursor: default; }
+/* Primær: den ene handling der bærer vægt. Accent-kant, ikke accent-fyld —
+ * fladen skal stadig læses som en del af samtalen, ikke som en app. */
+.flade-vaerktoej-knap--primaer { color: var(--accent-text); border-color: color-mix(in srgb, var(--accent) 45%, var(--line)); }
+.flade-vaerktoej-knap--primaer:hover:not(:disabled) { background: color-mix(in srgb, var(--accent) 12%, transparent); color: var(--accent-text); }
+.flade-vaerktoej-knap--ikon { padding: 5px 9px; letter-spacing: .04em; font-size: 0.98em; }
+/* Menuen: hævet panel med samme skygge og kant som de øvrige overlays. */
+.flade-vaerktoej-menu {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  z-index: 30;
+  min-width: 172px;
+  padding: 5px;
+  border: 1px solid var(--overlay-line);
+  border-radius: var(--radius-md);
+  background: var(--overlay-bg);
+  box-shadow: var(--overlay-shadow);
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+.flade-vaerktoej-menu-post {
+  padding: 8px 10px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--fg-2);
+  font: inherit;
+  font-size: 0.88em;
+  text-align: left;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.flade-vaerktoej-menu-post:hover, .flade-vaerktoej-menu-post:focus-visible { background: var(--bg-3); color: var(--fg-0); outline: none; }
+.flade-vaerktoej-historik { margin: 10px 0 0 !important; padding: 0 !important; list-style: none; display: flex; flex-direction: column; gap: 4px; font-size: 0.86em; }
+.flade-vaerktoej-historik li { display: flex; align-items: center; gap: 10px; color: var(--fg-3); }
+.flade-vaerktoej-historik time { font-variant-numeric: tabular-nums; }
+.flade-vaerktoej-tom { margin: 10px 0 0; color: var(--fg-3); font-size: 0.86em; }
+.flade-vaerktoej-konflikt { margin: 8px 0 0; color: var(--warn-fg); font-size: 0.86em; }
+.flade-redigering-panel { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line); display: flex; flex-direction: column; gap: 10px; align-items: flex-start; }
 /* --- Anden bølge (14/11-2026): table · chart · form · tree · diff --- */
 /* `table`: sorterbar. Kolonne-knappen er en rigtig knap, ikke en div, så
  * tastatur og skærmlæser virker uden ekstra arbejde. */
@@ -1109,10 +1206,15 @@ button.sidebar-group svg { flex: none; opacity: .7; }
 .native-table-sorter:hover { color: var(--fg-0); }
 .native-table-sorter:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 /* `chart`: inline SVG. Højden er låst i viewBox, så den skalerer med bredden. */
-.native-chart-svg { display: block; width: 100%; max-width: 520px; height: auto; }
+.native-chart-svg { display: block; width: 100%; max-width: 560px; height: auto; }
 .native-chart-akse { stroke: var(--line); stroke-width: 1; }
+.native-chart-gitter { stroke: var(--line); stroke-width: 1; opacity: .45; stroke-dasharray: 2 3; }
+/* Akseværdierne skal kunne aflæses uden at konkurrere med data: lille,
+ * dæmpet, tabular-nums så de ikke hopper når tallet skifter bredde. */
+.native-chart-akse-tekst { fill: var(--fg-3); font-size: 9px; font-variant-numeric: tabular-nums; }
 .native-chart-linje { stroke: currentColor; stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
 .native-chart-soejle { fill: currentColor; }
+.native-chart-punkt { fill: currentColor; }
 .native-chart-serie-0 { color: var(--accent); opacity: 1; }
 .native-chart-serie-1 { color: var(--accent); opacity: 0.66; }
 .native-chart-serie-2 { color: var(--accent); opacity: 0.44; }

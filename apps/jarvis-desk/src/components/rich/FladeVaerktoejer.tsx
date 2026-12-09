@@ -41,7 +41,7 @@
  * gemmer og henter vi intet. Samme fail-closed regel som resten af G5: hellere
  * ingen værktøjslinje end en der skriver historik det forkerte sted.
  */
-import { useCallback, useContext, useEffect, useState } from 'react'
+import { useCallback, useContext, useEffect, useRef, useState } from 'react'
 import {
   FladeApiContext,
   FladePraesentationContext,
@@ -103,6 +103,24 @@ export function FladeVaerktoejer({
   const [konflikt, setKonflikt] = useState<string | null>(null)
   const [arbejder, setArbejder] = useState(false)
   const [redigerer, setRedigerer] = useState(false)
+  const [menuAaben, setMenuAaben] = useState(false)
+  const menuRef = useRef<HTMLDivElement | null>(null)
+
+  // Overflow-menuen lukker på Escape og på klik udenfor. Uden dette ville
+  // menuen blive stående oven på samtalen efter et fejlet klik.
+  useEffect(() => {
+    if (!menuAaben) return
+    const paaTast = (e: KeyboardEvent) => { if (e.key === 'Escape') setMenuAaben(false) }
+    const paaKlik = (e: MouseEvent) => {
+      if (menuRef.current && !menuRef.current.contains(e.target as Node)) setMenuAaben(false)
+    }
+    document.addEventListener('keydown', paaTast)
+    document.addEventListener('mousedown', paaKlik)
+    return () => {
+      document.removeEventListener('keydown', paaTast)
+      document.removeEventListener('mousedown', paaKlik)
+    }
+  }, [menuAaben])
 
   const hentHistorik = useCallback(async () => {
     if (!config || !identitet) return
@@ -199,26 +217,45 @@ export function FladeVaerktoejer({
   return (
     <div className="flade-vaerktoejer" role="group" aria-label="Fladens værktøjer">
       <div className="flade-vaerktoej-rack">
-        <button type="button" className={knap} onClick={eksportHtml}>HTML</button>
-        <button type="button" className={knap} onClick={eksportJson}>JSON</button>
-        <button type="button" className={knap} onClick={eksportMarkdown}>Markdown</button>
-        <button type="button" className={knap} onClick={eksportSkabelon}>Skabelon</button>
-        {binds && (
-          <button
-            type="button"
-            className={knap}
-            aria-expanded={aaben}
-            onClick={() => setAaben((v) => !v)}
-          >Historik</button>
-        )}
+        {/* Primær handling står synlig: det er den brugeren oftest vil.
+            Alt sekundært (eksport, historik) samles i overflow-menuen, så
+            racken ikke bliver seks hvide standardknapper på rad. */}
         {onRediger && (
           <button
             type="button"
-            className={knap}
+            className={`${knap} ${knap}--primaer`}
             aria-expanded={redigerer}
             onClick={() => setRedigerer((v) => !v)}
           >Redigér</button>
         )}
+        <div className="flade-vaerktoej-menu-holder">
+          <button
+            type="button"
+            className={`${knap} ${knap}--ikon`}
+            aria-haspopup="menu"
+            aria-expanded={menuAaben}
+            aria-label="Flere handlinger"
+            title="Flere handlinger"
+            onClick={() => setMenuAaben((v) => !v)}
+          >⋯</button>
+          {menuAaben && (
+            <div className="flade-vaerktoej-menu" role="menu" ref={menuRef}>
+              <button type="button" role="menuitem" className="flade-vaerktoej-menu-post"
+                onClick={() => { setMenuAaben(false); eksportHtml() }}>Eksportér HTML</button>
+              <button type="button" role="menuitem" className="flade-vaerktoej-menu-post"
+                onClick={() => { setMenuAaben(false); eksportJson() }}>Eksportér JSON</button>
+              <button type="button" role="menuitem" className="flade-vaerktoej-menu-post"
+                onClick={() => { setMenuAaben(false); eksportMarkdown() }}>Eksportér Markdown</button>
+              <button type="button" role="menuitem" className="flade-vaerktoej-menu-post"
+                onClick={() => { setMenuAaben(false); eksportSkabelon() }}>Gem som skabelon</button>
+              {binds && (
+                <button type="button" role="menuitem" className="flade-vaerktoej-menu-post"
+                  aria-expanded={aaben}
+                  onClick={() => { setMenuAaben(false); setAaben((v) => !v) }}>Vis historik</button>
+              )}
+            </div>
+          )}
+        </div>
       </div>
       {aaben && binds && (
         historik.length > 0 ? (

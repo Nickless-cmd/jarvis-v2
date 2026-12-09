@@ -83,7 +83,10 @@ describe('rollback rammer den viste flade', () => {
     expect(screen.getByRole('slider')).toHaveValue('55')
 
     // 2. Inden debouncen fyrer, åbner brugeren historikken og ruller tilbage.
-    fireEvent.click(screen.getByRole('button', { name: 'Historik' }))
+    //    Historikken ligger nu i overflow-menuen (9/12-2026), så testen går
+    //    samme vej som brugeren: åbn menuen, vælg «Vis historik».
+    fireEvent.click(screen.getByRole('button', { name: 'Flere handlinger' }))
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Vis historik' }))
     const rulTilbage = await screen.findByRole('button', { name: /Rul tilbage til revision 1/ })
     fireEvent.click(rulTilbage)
 

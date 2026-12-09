@@ -1,8 +1,12 @@
 """Output discipline guidance for visible model prompts."""
 
 
-def _output_discipline_instruction(*, strength: str) -> str:
-    """Return the output guidance appropriate to a model's strength."""
+def _output_discipline_instruction(*, strength: str, scope: str = "chat") -> str:
+    """Return the output guidance appropriate to a model's strength and room.
+
+    ``scope`` afgør om de to blokke der duplikeres af ``code_mode.py`` regel
+    15-16 skal med: i code mode bærer kontrakten dem allerede.
+    """
     lines = [
         "Output discipline:",
         "- A tool-assisted turn has two visible lanes. Call the first tool BEFORE writing prose.",
@@ -123,4 +127,32 @@ def _output_discipline_instruction(*, strength: str) -> str:
     # ikke laengere teksten. En parameter der ikke goer noget er aerligere end
     # en der goer noget usynligt.
     _ = strength
-    return "\n".join(lines)
+    text = "\n".join(lines)
+    if scope == "code":
+        text = _uden_code_dubletter(text)
+    return text
+
+
+def _uden_code_dubletter(text: str) -> str:
+    """Fjern de to blokke som ``code_mode.py`` regel 15-16 allerede bærer.
+
+    I code mode gentager de ordret det der står i code-kontrakten, så
+    sektionen ville koste ~1.600 tegn uden at tilføje en regel. I chat mode
+    findes code-kontrakten ikke, og blokkene skal derfor blive der.
+
+    Målt 9/12-2026: answer-marker-blokken er 489 tegn, suggest/pause-blokken
+    1.102 tegn — 5.364 → 3.773 tegn i code mode.
+    """
+    ud: list[str] = []
+    spring = False
+    for linje in text.split("\n"):
+        if linje.startswith("- Immediately BEFORE your closing answer"):
+            spring = True
+        elif linje.startswith("- If the turn leaves a next step"):
+            spring = True
+        if spring:
+            if "Keep commentary concise." in linje or "ORDER is the ranking." in linje:
+                spring = False
+            continue
+        ud.append(linje)
+    return "\n".join(ud)

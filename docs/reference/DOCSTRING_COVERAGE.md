@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 11770/21169 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 11771/21170 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -31,7 +31,7 @@ Generated from source. 11770/21169 functions/methods documented (55%). The list 
 | `core.services` | 7988 | 14489 | 55% |
 | `core.services.decision_triggers` | 3 | 6 | 50% |
 | `core.services.nexus_events` | 43 | 88 | 48% |
-| `core.services.prompt_sections` | 162 | 251 | 64% |
+| `core.services.prompt_sections` | 163 | 252 | 64% |
 | `core.services.trading` | 4 | 20 | 20% |
 | `core.services.visible_runs_sections` | 35 | 53 | 66% |
 | `core.skills` | 0 | 0 | 0% |
@@ -922,10 +922,10 @@ Generated from source. 11770/21169 functions/methods documented (55%). The list 
 - `core/services/attachment_topology_signal_tracking.py` :: `build_runtime_attachment_topology_signal_surface` (L85)
 - `core/services/attachment_topology_signal_tracking.py` :: `refresh_runtime_attachment_topology_signal_statuses` (L81)
 - `core/services/attachment_topology_signal_tracking.py` :: `track_runtime_attachment_topology_signals_for_visible_turn` (L44)
-- `core/services/attention_budget.py` :: `AttentionTrace.included_sections` (L233)
-- `core/services/attention_budget.py` :: `AttentionTrace.omitted_sections` (L237)
-- `core/services/attention_budget.py` :: `AttentionTrace.summary` (L244)
-- `core/services/attention_budget.py` :: `AttentionTrace.trimmed_sections` (L241)
+- `core/services/attention_budget.py` :: `AttentionTrace.included_sections` (L256)
+- `core/services/attention_budget.py` :: `AttentionTrace.omitted_sections` (L260)
+- `core/services/attention_budget.py` :: `AttentionTrace.summary` (L267)
+- `core/services/attention_budget.py` :: `AttentionTrace.trimmed_sections` (L264)
 - `core/services/attention_contour.py` :: `build_attention_contour_surface` (L123)
 - `core/services/attention_contour.py` :: `describe_attention` (L115)
 - `core/services/attention_contour.py` :: `format_attention_for_prompt` (L119)
@@ -1809,13 +1809,13 @@ Generated from source. 11770/21169 functions/methods documented (55%). The list 
 - `core/services/prompt_assembly_turn_cache.py` :: `store` (L39)
 - `core/services/prompt_cache_probe.py` :: `ProbeVerdict.as_line` (L61)
 - `core/services/prompt_chat_slim.py` :: `current_mode` (L16)
-- `core/services/prompt_contract.py` :: `build_future_agent_task_prompt_assembly` (L3770)
-- `core/services/prompt_contract.py` :: `build_heartbeat_prompt_assembly` (L3641)
-- `core/services/prompt_contract.py` :: `build_prompt_relevance_decision` (L3907)
+- `core/services/prompt_contract.py` :: `build_future_agent_task_prompt_assembly` (L3803)
+- `core/services/prompt_contract.py` :: `build_heartbeat_prompt_assembly` (L3674)
+- `core/services/prompt_contract.py` :: `build_prompt_relevance_decision` (L3940)
 - `core/services/prompt_contract.py` :: `build_runtime_inner_visible_prompt_bridge_surface` (L173)
 - `core/services/prompt_contract.py` :: `build_runtime_memory_selection_surface` (L121)
 - `core/services/prompt_contract.py` :: `build_runtime_relevance_decision_surface` (L148)
-- `core/services/prompt_contract.py` :: `prompt_mode_loader_summary` (L4872)
+- `core/services/prompt_contract.py` :: `prompt_mode_loader_summary` (L4905)
 - `core/services/prompt_evolution_runtime.py` :: `build_prompt_evolution_from_inputs` (L229)
 - `core/services/prompt_evolution_runtime.py` :: `build_prompt_evolution_runtime_surface` (L473)
 - `core/services/prompt_mutation_loop.py` :: `build_prompt_mutation_loop_prompt_section` (L529)

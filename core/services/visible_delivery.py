@@ -107,6 +107,7 @@ async def stream_delivery(
     scrubber = StroemSkrubber()
     content = ContentPhaseStream()
     delivered = ''
+    raw_deltas: list[str] = []
     saw_done = False
     try:
         while True:
@@ -130,6 +131,7 @@ async def stream_delivery(
             if isinstance(event, FollowupFailed):
                 raise RuntimeError(f'delivery-provider-failed: {event.error}')
             if isinstance(event, FollowupDelta):
+                raw_deltas.append(event.delta)
                 text = scrubber.foed(echo.feed(''.join(text for _, text in content.feed(event.delta))))
                 if text:
                     delivered += text
@@ -143,26 +145,38 @@ async def stream_delivery(
                     raise RuntimeError('tool intent rejected after delivery commitment')
                 if event.finish_reason == 'length':
                     raise RuntimeError('delivery-provider-truncated')
-                # A nonstreaming adapter may only supply Done. Keep the streamed prefix.
-                suffix = scrubber.foed(echo.feed(''.join(text for _, text in content.flush())) + echo.flush()) + scrubber.skyl()
+                # Adapters that stream text define Done.text from those same raw
+                # deltas. Comparing a second, whole-text normalization with the
+                # already visible chunk-normalized output is invalid: scrubber
+                # state can settle whitespace/partial markers at chunk boundaries.
+                # Keep the visible stream authoritative when the raw sources agree.
+                raw_prefix = ''.join(raw_deltas)
+                done_text = str(event.text or '')
+                if raw_prefix and done_text and done_text.startswith(raw_prefix):
+                    raw_suffix = done_text[len(raw_prefix):]
+                elif raw_prefix and done_text == raw_prefix:
+                    raw_suffix = ''
+                elif raw_prefix and done_text:
+                    raise RuntimeError('delivery-provider-prefix-mismatch')
+                elif not raw_prefix:
+                    # Nonstreaming adapters may supply only Done; route it through
+                    # the same incremental pipeline as ordinary deltas.
+                    raw_suffix = done_text
+                else:
+                    raw_suffix = ''
+                if raw_suffix:
+                    text = scrubber.foed(echo.feed(''.join(
+                        text for _, text in content.feed(raw_suffix)
+                    )))
+                    if text:
+                        delivered += text
+                        yield DeliveryDelta(text)
+                suffix = scrubber.foed(
+                    echo.feed(''.join(text for _, text in content.flush())) + echo.flush()
+                ) + scrubber.skyl()
                 if suffix:
                     delivered += suffix
                     yield DeliveryDelta(suffix)
-                full_parser = ContentPhaseStream()
-                full_echo = ToolEchoFilter()
-                # Use the streaming normalizer for both paths. The batch helper
-                # strips leading whitespace, which may already be visible in deltas.
-                full_scrubber = StroemSkrubber()
-                full = full_scrubber.foed(full_echo.feed(''.join(text for _, text in (
-                    full_parser.feed(event.text) + full_parser.flush()))) + full_echo.flush())
-                full += full_scrubber.skyl()
-                if full.startswith(delivered):
-                    remainder = full[len(delivered):]
-                    if remainder:
-                        delivered += remainder
-                        yield DeliveryDelta(remainder)
-                elif full and full.rstrip() != delivered.rstrip():
-                    raise RuntimeError('delivery-provider-prefix-mismatch')
             elif event is None:
                 if not saw_done:
                     raise RuntimeError('delivery-provider-ended-without-completion')

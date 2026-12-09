@@ -180,6 +180,33 @@ async def test_delivery_identical_delta_and_done_keep_identical_normalization(te
 
 
 @pytest.mark.asyncio
+async def test_delivery_identical_raw_text_survives_chunk_boundary_normalization():
+    # A partial internal marker split across deltas makes the streaming scrubber
+    # settle its trailing whitespace differently from one-shot normalization.
+    text = '2026-12-07T16:19:46Z\n[[jarvis:commentary]][[decision-signal: note]'
+    sizes = [9, 2, 11, 10, 8, 4, 10, 3, 8, 1]
+    chunks = []
+    cursor = 0
+    for size in sizes:
+        chunks.append(text[cursor:cursor + size])
+        cursor += size
+
+    def provider(**kwargs):
+        for chunk in chunks:
+            yield FollowupDelta(chunk)
+        yield FollowupDone(text)
+
+    items = [item async for item in stream_delivery(
+        run(), commit=DeliveryCommit.close_work(reason='finished'),
+        base_messages=[], exchanges=[], provider_stream=provider,
+    )]
+    assert isinstance(items[-1], DeliveryResult)
+    streamed = ''.join(item.text for item in items[:-1])
+    assert items[-1].text == streamed
+
+
+
+@pytest.mark.asyncio
 @pytest.mark.parametrize('done, expected_error', [
     (FollowupDone('Different answer.'), 'delivery-provider-prefix-mismatch'),
     (FollowupDone('Actual', finish_reason='length'), 'delivery-provider-truncated'),

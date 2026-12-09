@@ -3992,3 +3992,13 @@ secret redaction, and preserves legacy bytes when disabled or outside Chat.
 53 focused tests pass; no model call. Production savings and behavior remain
 open until after-deploy human Chat manifests are recorded. See
 `docs/analysis/2026-12-08-chat-slim-acceptance.md`.
+
+### 2026-12-09 — Delivery prefix mismatch root cause
+
+Read-only runtime inspection found all 27 historical mismatch rows on the
+DeepSeek adapter; its Done text is assembled from the same raw deltas. A
+same-source fake stream reproduces the failure in the downstream whole-text vs
+chunked normalization comparison. Delivery now reconciles raw source text and
+keeps already visible deltas authoritative when sources match; true raw
+mismatches and `finish_reason=length` remain distinct. 29 focused delivery
+tests pass. See `docs/analysis/2026-12-09-delivery-prefix-mismatch.md`.

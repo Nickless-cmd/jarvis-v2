@@ -1903,3 +1903,11 @@ markers and all unmatched operational facts, and leaves non-Chat and rollback
 paths byte-identical. Production per-block savings and answer/round effects
 remain unmeasured until naturally occurring post-deploy human Chat manifests
 exist; side-4c82ed83a4 remains open.
+
+## 2026-12-09 — Delivery prefix mismatch
+
+The 27 historical `delivery-provider-prefix-mismatch` rows are all DeepSeek,
+whose adapter builds Done text from the same delta parts. A reproducible
+chunk-boundary normalization mismatch is fixed without merging the distinct
+truncation error. Focused delivery tests pass; post-deploy counter verification
+remains pending.

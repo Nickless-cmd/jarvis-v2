@@ -476,3 +476,28 @@ def test_active_audio_records_its_measurement_question_without_inventing_a_model
     assert recorded[0]["question_kind"] == "measurement_intent"
     assert recorded[0]["interpretation_method"] == "amplitude_classifier"
     assert recorded[0]["model_called"] is False
+
+
+def test_tick_audio_question_survives_the_archive_in_the_same_form_as_visual(
+    isolated_runtime, monkeypatch,
+):
+    """Læst tilbage fra arkivet: lydpostens `question` er en tekst, som billedets."""
+    from core.services import active_sensing_daemon as asd
+    from core.services import ambient_sound_daemon as amb
+    from core.services import sensory_archive as archive
+
+    _fjern_maetning(monkeypatch)
+    monkeypatch.setattr(asd, "_choose_modality", lambda state, now: "audio")
+    monkeypatch.setattr(amb, "_capture_sample", lambda **kw: ("talk", 0.02, 0.01, None))
+
+    assert asd.tick_active_sensing_daemon()["sensed"] is True
+    archive.record_visual("Lyset ligger blødt over bordet.", metadata={"question": "Hvad ser du?"})
+
+    (lyd,) = archive.list_recent(modality="audio")
+    (syn,) = archive.list_recent(modality="visual")
+    for post in (lyd, syn):
+        spoergsmaal = post["metadata"]["question"]
+        assert isinstance(spoergsmaal, str)
+        assert spoergsmaal and spoergsmaal == spoergsmaal.strip()
+    assert lyd["metadata"]["source"] == "active_sensing_daemon"
+    assert lyd["metadata"]["question_kind"] == "measurement_intent"

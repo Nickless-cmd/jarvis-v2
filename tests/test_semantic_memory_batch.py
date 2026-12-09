@@ -93,6 +93,23 @@ def test_en_fejlet_tekst_cachces_IKKE(monkeypatch):
     assert float(sm._embed_ollama_batch(["a"])[0][0]) == 7.0
 
 
+def test_prompt_assembly_kold_embedding_giver_unknown_uden_http(monkeypatch):
+    """Prompt composition may use warm cache/local models, but never bootstraps a backend."""
+    import httpx
+
+    sm._EMBED_CACHE.clear()
+    monkeypatch.setattr(sm, "_FASTEMBED", None)
+    monkeypatch.setattr(sm, "_embed_fastembed", lambda _texts: None)
+    monkeypatch.setattr(httpx, "post", lambda *a, **k: pytest.fail("prompt assembly called HTTP"))
+
+    with sm.prompt_assembly_local_only():
+        assert sm._embed_ollama("cold prompt query") is None
+        batch = sm._embed_ollama_batch(["cold prompt query", "another cold query"])
+
+    assert batch == [None, None]
+    assert sm._PROMPT_ASSEMBLY_LOCAL_ONLY.get() is False
+
+
 def test_loftet_daekker_arbejdssaettet():
     """256 var under MEMORY.md's 5.095 linjer, saa cachen smed ud hele tiden
     og naaede aldrig at hjaelpe — maalt hitrate 0,9 %.

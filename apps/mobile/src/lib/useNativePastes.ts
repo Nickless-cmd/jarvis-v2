@@ -17,7 +17,7 @@ export function useNativePastes(config: ApiConfig | null | undefined, draftKey: 
     edits.current++
     setReady(!config?.localUserId)
     setRows([]); setError(''); setUncertain(false); setBusy(false); setDocument(null); setCaptureFailed(false); locked.current = false
-    if (config?.localUserId) void nativePasteStore(config).then(async s => ({ rows: await s.draft(draftKey), uncertain: await s.uncertain(draftKey), document: await s.text(draftKey) })).then(r => { if (epoch.current === generation) { setRows(r.rows); setUncertain(r.uncertain); if (r.document) setDocument(r.document) } }).catch(() => { if (epoch.current === generation) setError('Det lokale paste-lager kunne ikke læses') }).finally(() => { if (epoch.current === generation) setReady(true) })
+    if (config?.localUserId) void nativePasteStore(config).then(async s => ({ rows: await s.draft(draftKey), uncertain: await s.uncertain(draftKey), document: await s.text(draftKey) })).then(r => { if (epoch.current === generation) { setRows(r.rows); setUncertain(r.uncertain); if (r.document) setDocument(r.document) } }).catch(e => { if (epoch.current === generation) setError(e instanceof Error ? e.message : 'Det lokale paste-lager kunne ikke læses') }).finally(() => { if (epoch.current === generation) setReady(true) })
     return () => { epoch.current++ }
   }, [config?.apiBaseUrl, config?.authToken, config?.localUserId, draftKey])
   async function capture(text: string, insertion?: { prefix: string; suffix: string }): Promise<boolean> {
@@ -32,7 +32,7 @@ export function useNativePastes(config: ApiConfig | null | undefined, draftKey: 
       const next = await store.draft(draftKey), nextDocument = await store.text(draftKey)
       if (epoch.current !== generation) return false
       setRows(next); setDocument(nextDocument); setCaptureFailed(false); setError(''); return true
-    } catch { if (epoch.current === generation) { setCaptureFailed(true); setError('Indsat tekst er kun i skrivefeltet: sikker lagring mislykkedes. Prøv igen før send.'); } return false }
+    } catch (e) { if (epoch.current === generation) { setCaptureFailed(true); setError(e instanceof Error ? e.message : 'Indsat tekst er kun i skrivefeltet: sikker lagring mislykkedes. Prøv igen før send.'); } return false }
     finally { if (epoch.current === generation) { locked.current = false; setBusy(false) } }
   }
   async function remove(index: number) {

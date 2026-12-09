@@ -289,3 +289,16 @@ describe('artifact-badge hører til code mode, ikke samtalen', () => {
   })
 })
 })
+
+
+it('anchors both reactions inside message content, excluding action rows', () => {
+  const user=render(<MessageRow role="user" blocks={[{type:'text',text:'Question'}]} density="compact" streaming={false} reaction="🤔" />)
+  const anchor=user.container.querySelector('.msg-reaction-anchor')
+  expect(anchor?.parentElement?.className).toBe('msg-user-content')
+  expect(anchor?.parentElement?.querySelector('.msg-actions')).toBeNull()
+  user.unmount()
+  const assistant=render(<MessageRow role="assistant" presentation="chat" blocks={[{type:'text',text:'Answer'}]} density="compact" streaming={false} reaction="😂" />)
+  const other=assistant.container.querySelector('.msg-reaction-anchor')
+  expect(other?.parentElement?.className).toBe('msg-jarvis')
+  expect(other?.parentElement?.querySelector('.msg-actions')).toBeNull()
+})

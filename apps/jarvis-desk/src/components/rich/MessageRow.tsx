@@ -350,6 +350,7 @@ function MessageRowImpl({
     const images = blocks.filter((b): b is Extract<ContentBlock, { type: 'image' }> => b.type === 'image')
     return (
       <div className="msg-user-wrap">
+        <div className="msg-user-content">
         {images.length > 0 && (
           <div className="msg-user-images">
             {/* Bruger-egne billeder. To slags kilder, og de skal håndteres hver
@@ -384,6 +385,8 @@ function MessageRowImpl({
             )
             : <div className="bubble">{text}</div>
         )}
+        {reaction && <MessageReaction reaction={reaction} />}
+        </div>
         {!streaming && (
           <MessageActions
             text={text}
@@ -394,7 +397,6 @@ function MessageRowImpl({
             onRewind={onRewind}
           />
         )}
-        {reaction && <MessageReaction reaction={reaction} />}
       </div>
     )
   }

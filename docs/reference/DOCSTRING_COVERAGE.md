@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 11771/21170 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 11772/21171 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -28,7 +28,7 @@ Generated from source. 11771/21170 functions/methods documented (55%). The list 
 | `core.memory` | 55 | 142 | 38% |
 | `core.plugins` | 6 | 9 | 66% |
 | `core.runtime` | 983 | 1714 | 57% |
-| `core.services` | 7988 | 14489 | 55% |
+| `core.services` | 7989 | 14490 | 55% |
 | `core.services.decision_triggers` | 3 | 6 | 50% |
 | `core.services.nexus_events` | 43 | 88 | 48% |
 | `core.services.prompt_sections` | 163 | 252 | 64% |
@@ -1866,7 +1866,7 @@ Generated from source. 11771/21170 functions/methods documented (55%). The list 
 - `core/services/reboot_awareness_daemon.py` :: `build_reboot_awareness_surface` (L230)
 - `core/services/reboot_awareness_daemon.py` :: `get_last_boot_event` (L205)
 - `core/services/reboot_repository_check.py` :: `check_repository` (L15)
-- `core/services/recall.py` :: `empty_message` (L297)
+- `core/services/recall.py` :: `empty_message` (L299)
 - `core/services/recall_observability.py` :: `emit_recall_outcome` (L14)
 - `core/services/recall_ownership_migration.py` :: `RecallOwnershipReport.authoritative_count` (L49)
 - `core/services/recall_ownership_migration.py` :: `RecallOwnershipReport.conflict_count` (L57)

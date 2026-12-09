@@ -216,6 +216,8 @@ def _source_chat(query: str, limit: int) -> list[dict[str, Any]]:
             "score": _rank_score(i),
             "text": _clip(f"[{str(r.get('created_at') or '')[:10]} {r.get('role')}] {r.get('content') or ''}"),
             "ref": str(r.get("message_id") or ""),
+            "source_role": str(r.get("role") or ""),
+            "source_at": str(r.get("created_at") or ""),
         })
     return out
 

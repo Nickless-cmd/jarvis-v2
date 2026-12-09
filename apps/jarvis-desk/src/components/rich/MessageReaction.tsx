@@ -1,3 +1,4 @@
+import './messageReaction.css'
 import { useMemo, useRef, useState } from 'react'
 
 const CATEGORIES: Array<{ name: string; items: Array<[string, string]> }> = [
@@ -21,8 +22,9 @@ const CATEGORIES: Array<{ name: string; items: Array<[string, string]> }> = [
   ]},
 ]
 
-export function MessageReaction({ reaction, onChange }: {
+export function MessageReaction({ reaction, onChange, variant = 'glass' }: {
   reaction?: string
+  variant?: 'glass' | 'pastel'
   onChange?: (reaction: string) => Promise<boolean> | boolean | void
 }) {
   const trigger = useRef<HTMLButtonElement>(null)
@@ -54,8 +56,8 @@ export function MessageReaction({ reaction, onChange }: {
   }
   return (
     <div className="msg-reaction-anchor" data-testid="message-reaction">
-      {reaction && !onChange && <span className="msg-reaction-cloud" aria-label={`Reaktion ${reaction}`} title={`Reaktion ${reaction}`}>{reaction}</span>}
-      {onChange && <button type="button" ref={trigger} className={reaction ? "msg-reaction-cloud msg-reaction-open" : "msg-reaction-open"} title={reaction ? `Reaktion ${reaction}` : undefined} aria-label={reaction ? 'Skift reaktion' : 'Tilføj reaktion'} aria-expanded={open} onClick={() => setOpen((value) => !value)}>{reaction || '＋'}</button>}
+      {reaction && !onChange && <span data-variant={variant} className="msg-reaction-cloud" aria-label={`Reaktion ${reaction}`} title={`Reaktion ${reaction}`}>{reaction}</span>}
+      {onChange && <button type="button" data-variant={variant} ref={trigger} className={reaction ? "msg-reaction-cloud msg-reaction-open" : "msg-reaction-open"} title={reaction ? `Reaktion ${reaction}` : undefined} aria-label={reaction ? 'Skift reaktion' : 'Tilføj reaktion'} aria-expanded={open} onClick={() => setOpen((value) => !value)}>{reaction || '＋'}</button>}
       {open && onChange && <section className="msg-reaction-picker" role="dialog" aria-label="Vælg reaktion" aria-busy={pending} onKeyDown={(event) => {
         if (event.key === 'Escape') { event.stopPropagation(); setOpen(false); trigger.current?.focus() }
       }}>

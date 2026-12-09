@@ -512,10 +512,11 @@ def build_same_turn_association_section(
     selected = select_same_turn_associations(query, recall_results, limit=limit)
     if not selected:
         return "", []
+    from core.services.memory_recall_provenance import source_label
     lines = ["[ASSOCIATIONER – AKTUEL BESKED]"]
     for item in selected:
         text = " ".join(str(item.get("text") or "").split())[:180]
-        source = str(item.get("source") or "memory")
+        source = source_label(item)
         strength = max(
             float(item.get("native_score") or 0.0),
             float(item.get("score") or 0.0),

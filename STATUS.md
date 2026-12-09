@@ -1,3 +1,7 @@
+## 2026-12-09 — Close the widget telemetry audit with comparable measurements
+
+Controlled replay of the actual pre-fix gateway and corrected gateway measures0/4 to4/4 terminal events across the same counted rejection paths; handlers and production sinks are never invoked. The read-only natural post-baseline window now has3 counted calls and3 matching events. The original244-call subtraction mixed lifetime usage with14-day retention and cannot identify individual lost calls. Preserve that limitation rather than fabricate history. Evidence and runnable harness are in docs/analysis/2026-12-08-widget-event-coverage.md; deployed9195f8a53/9684a2d25 and135 earlier focused tests remain the implementation evidence.
+
 ## 2026-12-09 — Remember Nexus activation per host account
 
 Persist only an opt-in boolean scoped by verified human account and server. Panel remount reconnects for that account; disable removes its preference, and a different identity stays disconnected unless independently enabled. Missing identity or storage failures retain session-only activation with a visible notice. No credentials, content, new grants or background subscriptions are stored. Seven actual shared-view lifecycle tests pass. Full plugin work remains open for events/resync, deep links, mutations and installed-client acceptance.

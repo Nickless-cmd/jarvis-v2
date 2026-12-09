@@ -15,3 +15,34 @@ publisher, excluding internal calls. Five regression controls failed before
 repair; 135 focused tests pass after. Outcome-memory persistence was extracted
 unchanged and re-exported before the oversized dispatcher edit. This does not
 reconstruct expired events or constitute natural production-window proof.
+
+## Controlled before/after and natural post-deployment closure (2026-12-09)
+
+The identical isolated harness now executes the actual gateway source from
+3532e6aad and the deployed corrected gateway, changing only that source. Each
+version runs normal lifecycle, forced lifecycle, chat and restart rejections.
+All handlers are forbidden and both event/usage sinks are captured in memory:
+no model, real widget, production counter or historical event is created.
+Before: four counted attempts, zero terminal events (0/4). After: four counted
+attempts, four terminal events (4/4). This directly measures the repaired cause;
+it is not a recreated historical production window.
+
+The read-only CT105 snapshot at 06:42:28Z compares against the recorded baseline
+at 2026-12-08 21:12:59Z: usage increased 316/103 to 319/106, and exactly three
+new matching tool.completed events exist (11411840, 11412622, 11412916).
+All three explain that there was no active conversation. Natural post-baseline
+coverage is therefore 3/3; the sample is small and establishes no broad trend.
+
+Evidence: [controlled counts](2026-12-09-widget-rejection-before-after.json),
+[reproduction harness](2026-12-09-measure-widget-rejections.py), and
+[natural snapshot](2026-12-09-widget-event-natural-after.json). Existing
+outer/inner regression tests prove single publication and no handler execution;
+135 focused tests previously passed. The corrected gateway and inner publisher
+are already deployed (9195f8a53 and 9684a2d25).
+
+The audit and repair are complete on that evidence. The original 244-call
+subtraction is invalid because the windows differ, corroborated by the older
+calculate usage with no retained events. It cannot be used to identify 244
+individual losses, and no such reconstruction is claimed. Historical retained
+before/after coverage cannot be recovered from aggregate lifetime counters;
+the controlled before/after comparison supplies the causal validation instead.

@@ -1,0 +1,61 @@
+{
+  "method": "Same isolated sinks and dependencies; only gateway source changes. No production writes, model calls or actual widget execution.",
+  "paths": [
+    {
+      "version": "before_3532e6aad",
+      "path": "normal_hook",
+      "counted_attempts": 1,
+      "terminal_events": 0,
+      "status": "error"
+    },
+    {
+      "version": "before_3532e6aad",
+      "path": "force_hook",
+      "counted_attempts": 1,
+      "terminal_events": 0,
+      "status": "error"
+    },
+    {
+      "version": "before_3532e6aad",
+      "path": "chat",
+      "counted_attempts": 1,
+      "terminal_events": 0,
+      "status": "error"
+    },
+    {
+      "version": "before_3532e6aad",
+      "path": "restart",
+      "counted_attempts": 1,
+      "terminal_events": 0,
+      "status": "error"
+    },
+    {
+      "version": "after_67e3e3911",
+      "path": "normal_hook",
+      "counted_attempts": 1,
+      "terminal_events": 1,
+      "status": "error"
+    },
+    {
+      "version": "after_67e3e3911",
+      "path": "force_hook",
+      "counted_attempts": 1,
+      "terminal_events": 1,
+      "status": "error"
+    },
+    {
+      "version": "after_67e3e3911",
+      "path": "chat",
+      "counted_attempts": 1,
+      "terminal_events": 1,
+      "status": "error"
+    },
+    {
+      "version": "after_67e3e3911",
+      "path": "restart",
+      "counted_attempts": 1,
+      "terminal_events": 1,
+      "status": "error"
+    }
+  ]
+}

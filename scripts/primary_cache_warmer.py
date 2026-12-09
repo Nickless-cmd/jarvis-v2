@@ -294,27 +294,29 @@ def _touch_last_run() -> None:
 # ---------------------------------------------------------------------------
 
 
-def _nyeste_session_id() -> str | None:
-    """Den senest opdaterede samtale — den mest sandsynlige næste tur.
+def _nyeste_session_id(*, workspace_name: str, user_id: str,
+                       tool_scope: str) -> str | None:
+    """Select an active session belonging to this user/workspace and mode.
 
-    Værktøjssættet er IKKE workspace-afhængigt (definitionerne er globale), så
-    ét session-opslag kan bruges til alle de workspaces der varmes. Det er
-    præcis hvad der gør det muligt at ramme en rigtig tur uden at kende
-    brugerens næste besked.
+    Never borrow another user's pin or fabricate session affordances.
+    Membership follows the chat-message ownership relation used by sessions.
     """
+    if not user_id or not workspace_name:
+        return None
     try:
-        _repo_root = Path(__file__).resolve().parents[1]
-        if str(_repo_root) not in sys.path:
-            sys.path.insert(0, str(_repo_root))
         from core.runtime.db import connect
         with connect() as c:
             row = c.execute(
-                "SELECT session_id FROM chat_sessions "
-                "WHERE archived = 0 ORDER BY updated_at DESC LIMIT 1"
+                "SELECT s.session_id FROM chat_sessions s "
+                "WHERE s.archived = 0 AND s.kind = ? AND EXISTS ("
+                "SELECT 1 FROM chat_messages m WHERE m.session_id = s.session_id "
+                "AND m.user_id = ? AND m.workspace_name = ?) "
+                "ORDER BY s.updated_at DESC, s.id DESC LIMIT 1",
+                (tool_scope, user_id, workspace_name),
             ).fetchone()
         return str(row[0]) if row and row[0] else None
     except Exception as exc:
-        logger.debug("kunne ikke finde nyeste session: %s", exc)
+        logger.debug("could not find owned warmer session: %s", exc)
         return None
 
 
@@ -396,6 +398,9 @@ def _build_payload(
         "temperature": DEFAULT_TEMPERATURE,
         "stream": False,
     }
+    from core.services.cheap_provider_runtime_adapters import deepseek_request_for_thinking_mode
+    payload["model"], extra = deepseek_request_for_thinking_mode(DEFAULT_MODEL, "fast")
+    payload.update(extra)
     tools = _fetch_warmer_tools(session_id=session_id, tool_scope=tool_scope)
     if tools:
         payload["tools"] = tools
@@ -722,7 +727,8 @@ def _bruger_id_for_workspace(workspace_name: str) -> str:
     return ""
 
 
-def _sæt_warmer_kontekst(workspace_name: str, *, user_id: str | None = None):
+def _sæt_warmer_kontekst(workspace_name: str, *, user_id: str | None = None,
+                         session_id: str | None = None):
     """Sæt BRUGERKONTEKSTEN for én workspace — ikke kun tool-scopet.
 
     Værktøjslisten indeholder de forbundne apps' værktøjer, og de læses via
@@ -746,7 +752,12 @@ def _sæt_warmer_kontekst(workspace_name: str, *, user_id: str | None = None):
                 workspace_name,
             )
             return None
-        return set_context(workspace_name=workspace_name, user_id=uid)
+        from core.identity.users import find_user_by_discord_id
+        user = find_user_by_discord_id(uid)
+        if user is None or user.workspace != workspace_name:
+            return None
+        return set_context(workspace_name=workspace_name, user_id=uid,
+                           role=user.role, session_id=session_id or "")
     except Exception as exc:  # noqa: BLE001
         logger.debug("kunne ikke sætte brugerkontekst for %r: %s", workspace_name, exc)
         return None
@@ -872,13 +883,7 @@ def main(argv: list[str] | None = None) -> int:
     logger.info("Warmer multi-user run: %d workspaces (%s)",
                 len(workspaces), ", ".join(workspaces))
 
-    # Værktøjssættet afhænger af SESSIONEN (hver samtale har sin egen låste
-    # liste) OG af BRUGEREN (de forbundne apps' værktøjer læses via
-    # `current_user_id()`). Session-opslaget gøres derfor ÉN gang, mens
-    # brugerkonteksten sættes per workspace i loopet nedenfor.
-    session_id = _nyeste_session_id()
-    logger.info("Varmer med værktøjssættet fra session %s", session_id or "(intet — prunerens fald)")
-
+    # Resolve each user/mode session before building either prefix or schemas.
     _brugere = _brugere_pr_workspace()
     for ws in workspaces:
         # Uden en bruger bag workspacet er der ingen tur der kan ramme
@@ -890,19 +895,24 @@ def main(argv: list[str] | None = None) -> int:
         if _uid == "":
             logger.info("Springer %r over: ingen bruger knyttet til workspacet", ws)
             continue
-        _ctx_token = _sæt_warmer_kontekst(ws, user_id=_uid)
-        try:
-            for _scope in _WARM_SCOPES:
-                try:
-                    _warm_one_workspace(
-                        ws, api_key=api_key, base_url=base_url, dry_run=dry_run,
-                        tool_scope=_scope, session_id=session_id,
-                    )
-                except Exception as exc:
-                    # En enkelt brugers fejl må ikke afbryde de andre.
-                    logger.error("[%s/%s] uventet fejl: %s — fortsætter", ws, _scope, exc)
-        finally:
-            _nulstil_warmer_kontekst(_ctx_token)
+        uid = _uid or _bruger_id_for_workspace(ws)
+        for _scope in _WARM_SCOPES:
+            sid = _nyeste_session_id(workspace_name=ws, user_id=uid or "",
+                                     tool_scope=_scope)
+            if not sid:
+                logger.info("[%s/%s] no owned active session; skip speculative warm", ws, _scope)
+                continue
+            token = _sæt_warmer_kontekst(ws, user_id=uid, session_id=sid)
+            if token is None:
+                logger.warning("[%s/%s] context unavailable; skip warm", ws, _scope)
+                continue
+            try:
+                _warm_one_workspace(ws, api_key=api_key, base_url=base_url,
+                                    dry_run=dry_run, tool_scope=_scope, session_id=sid)
+            except Exception as exc:
+                logger.error("[%s/%s] warm failed: %s", ws, _scope, exc)
+            finally:
+                _nulstil_warmer_kontekst(token)
 
     if not dry_run:
         _touch_last_run()

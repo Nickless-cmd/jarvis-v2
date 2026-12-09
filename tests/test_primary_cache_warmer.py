@@ -348,6 +348,9 @@ class TestMainEntryPoint:
     @pytest.fixture(autouse=True)
     def _mock_prompt(self, monkeypatch):
         """Mock _fetch_system_prompt so main() doesn't try to import core (12s delay)."""
+        monkeypatch.setattr("scripts.primary_cache_warmer._nyeste_session_id", lambda **kw: "fixture-session")
+        monkeypatch.setattr("scripts.primary_cache_warmer._sæt_warmer_kontekst", lambda *a, **kw: object())
+        monkeypatch.setattr("scripts.primary_cache_warmer._nulstil_warmer_kontekst", lambda token: None)
         monkeypatch.setattr(
             "scripts.primary_cache_warmer._fetch_system_prompt",
             # **kwargs: warmeren er multi-user → kalder med workspace_name=...
@@ -517,6 +520,9 @@ def test_foraeldroese_workspaces_varmes_ikke(_fake_home, _fake_env, monkeypatch)
     """
     import scripts.primary_cache_warmer as w
 
+    monkeypatch.setattr(w, "_nyeste_session_id", lambda **kw: "owned-session")
+    monkeypatch.setattr(w, "_sæt_warmer_kontekst", lambda *a, **kw: object())
+    monkeypatch.setattr(w, "_nulstil_warmer_kontekst", lambda token: None)
     monkeypatch.setattr(w, "_fetch_system_prompt", lambda *a, **kw: "prompt")
     monkeypatch.setattr(w, "_discover_active_workspaces", lambda: ["bjorn", "foraeldroes"])
     monkeypatch.setattr(w, "_brugere_pr_workspace", lambda: {"bjorn": "uid-bjorn"})
@@ -539,6 +545,9 @@ def test_fejlende_brugeropslag_slukker_ikke_varmeren(_fake_home, _fake_env, monk
     """
     import scripts.primary_cache_warmer as w
 
+    monkeypatch.setattr(w, "_nyeste_session_id", lambda **kw: "owned-session")
+    monkeypatch.setattr(w, "_sæt_warmer_kontekst", lambda *a, **kw: object())
+    monkeypatch.setattr(w, "_nulstil_warmer_kontekst", lambda token: None)
     monkeypatch.setattr(w, "_fetch_system_prompt", lambda *a, **kw: "prompt")
     monkeypatch.setattr(w, "_discover_active_workspaces", lambda: ["bjorn", "lotte"])
     monkeypatch.setattr(w, "_brugere_pr_workspace", lambda: None)

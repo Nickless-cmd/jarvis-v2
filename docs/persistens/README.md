@@ -54,3 +54,7 @@ hver tabel. Den prøvesamling fanger almindelig fremadrettet drift, men beviser
 ikke at alle historiske rækker har samme format. `unobserved` betyder ingen
 værdi endnu; `unknown` kræver manuel undersøgelse. Kode der sammenligner datoer
 på tværs af tabeller skal normalisere tidsstemplerne.
+
+## Native mobile paste format (2026-12-09)
+
+The new version-1 encrypted client store and the same-version optional auth identity field are documented in [native-paste-store](../mobile/native-paste-store.md). This client-side format is outside the Python state_store scanner; its owner is apps/mobile/src/lib/nativePasteDisk.ts.

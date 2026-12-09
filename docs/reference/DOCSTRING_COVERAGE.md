@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 11776/21176 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 11783/21196 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -28,7 +28,7 @@ Generated from source. 11776/21176 functions/methods documented (55%). The list 
 | `core.memory` | 55 | 142 | 38% |
 | `core.plugins` | 6 | 9 | 66% |
 | `core.runtime` | 983 | 1714 | 57% |
-| `core.services` | 7993 | 14495 | 55% |
+| `core.services` | 8000 | 14515 | 55% |
 | `core.services.decision_triggers` | 3 | 6 | 50% |
 | `core.services.nexus_events` | 43 | 88 | 48% |
 | `core.services.prompt_sections` | 163 | 252 | 64% |
@@ -46,7 +46,7 @@ Generated from source. 11776/21176 functions/methods documented (55%). The list 
 | `scripts.diagnostics` | 1 | 7 | 14% |
 | `scripts.pipelines` | 64 | 83 | 77% |
 
-## Undocumented public functions (2863)
+## Undocumented public functions (2872)
 
 - `apps/api/jarvis_api/app.py` :: `create_app` (L239)
 - `apps/api/jarvis_api/mcp_server.py` :: `CapabilityGate.on_call_tool` (L1139)
@@ -1808,16 +1808,19 @@ Generated from source. 11776/21176 functions/methods documented (55%). The list 
 - `core/services/prompt_assembly_turn_cache.py` :: `lookup` (L26)
 - `core/services/prompt_assembly_turn_cache.py` :: `store` (L39)
 - `core/services/prompt_cache_probe.py` :: `ProbeVerdict.as_line` (L61)
+- `core/services/prompt_capture_store.py` :: `digest` (L22)
+- `core/services/prompt_capture_store.py` :: `encoded` (L26)
 - `core/services/prompt_chat_slim.py` :: `current_mode` (L16)
-- `core/services/prompt_contract.py` :: `build_future_agent_task_prompt_assembly` (L3789)
-- `core/services/prompt_contract.py` :: `build_heartbeat_prompt_assembly` (L3660)
-- `core/services/prompt_contract.py` :: `build_prompt_relevance_decision` (L3926)
-- `core/services/prompt_contract.py` :: `build_runtime_inner_visible_prompt_bridge_surface` (L173)
-- `core/services/prompt_contract.py` :: `build_runtime_memory_selection_surface` (L121)
-- `core/services/prompt_contract.py` :: `build_runtime_relevance_decision_surface` (L148)
-- `core/services/prompt_contract.py` :: `prompt_mode_loader_summary` (L4891)
+- `core/services/prompt_contract.py` :: `build_future_agent_task_prompt_assembly` (L3774)
+- `core/services/prompt_contract.py` :: `build_heartbeat_prompt_assembly` (L3645)
+- `core/services/prompt_contract.py` :: `build_prompt_relevance_decision` (L3911)
+- `core/services/prompt_contract.py` :: `build_runtime_inner_visible_prompt_bridge_surface` (L174)
+- `core/services/prompt_contract.py` :: `build_runtime_memory_selection_surface` (L122)
+- `core/services/prompt_contract.py` :: `build_runtime_relevance_decision_surface` (L149)
+- `core/services/prompt_contract.py` :: `prompt_mode_loader_summary` (L4876)
 - `core/services/prompt_evolution_runtime.py` :: `build_prompt_evolution_from_inputs` (L229)
 - `core/services/prompt_evolution_runtime.py` :: `build_prompt_evolution_runtime_surface` (L473)
+- `core/services/prompt_future_resolution.py` :: `resolve_future` (L10)
 - `core/services/prompt_mutation_loop.py` :: `build_prompt_mutation_loop_prompt_section` (L529)
 - `core/services/prompt_mutation_loop.py` :: `build_prompt_mutation_loop_surface` (L476)
 - `core/services/prompt_mutation_loop.py` :: `get_mutation` (L457)
@@ -1831,6 +1834,11 @@ Generated from source. 11776/21176 functions/methods documented (55%). The list 
 - `core/services/prompt_relevance_backend.py` :: `load_visible_relevance_prompt` (L675)
 - `core/services/prompt_relevance_backend.py` :: `run_bounded_nl_memory_entry_selection` (L598)
 - `core/services/prompt_relevance_backend.py` :: `run_bounded_nl_prompt_relevance` (L502)
+- `core/services/prompt_section_accounting.py` :: `collect` (L37)
+- `core/services/prompt_section_accounting.py` :: `final_parts` (L47)
+- `core/services/prompt_section_accounting.py` :: `note` (L20)
+- `core/services/prompt_section_accounting.py` :: `persist` (L60)
+- `core/services/prompt_section_accounting.py` :: `snapshot` (L53)
 - `core/services/prompt_section_impact.py` :: `estimate_section_impact` (L35)
 - `core/services/prompt_section_impact.py` :: `observe_answer_impact` (L50)
 - `core/services/prompt_section_impact.py` :: `observe_last_prompt_answer_impact` (L86)
@@ -2494,11 +2502,12 @@ Generated from source. 11776/21176 functions/methods documented (55%). The list 
 - `core/services/visible_first_pass_output.py` :: `FirstPassOutputFilter.flush` (L140)
 - `core/services/visible_first_pass_pump.py` :: `pump_first_pass` (L10)
 - `core/services/visible_first_pass_text.py` :: `FirstPassText.text` (L39)
-- `core/services/visible_followup_adapters.py` :: `CodexFollowupAdapter.stream_followup` (L1505)
+- `core/services/visible_followup_adapters.py` :: `CodexFollowupAdapter.stream_followup` (L1339)
 - `core/services/visible_followup_adapters.py` :: `OllamaFollowupAdapter.stream_followup` (L335)
-- `core/services/visible_followup_adapters.py` :: `OpenAICompatFollowupAdapter.stream_followup` (L976)
+- `core/services/visible_followup_adapters.py` :: `OpenAICompatFollowupAdapter.stream_followup` (L802)
 - `core/services/visible_followup_events.py` :: `FollowupAdapter.stream_followup` (L215)
 - `core/services/visible_followup_events.py` :: `er_fejlstatus` (L169)
+- `core/services/visible_followup_request.py` :: `build_request` (L6)
 - `core/services/visible_followup_results.py` :: `to_followup_results` (L39)
 - `core/services/visible_member_prompt.py` :: `build_member_prompt` (L30)
 - `core/services/visible_model.py` :: `available_ollama_models_for_visible_target` (L404)

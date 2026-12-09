@@ -46,6 +46,7 @@ def build_with_turn_cache(
     caller_phase: str,
 ) -> Any:
     from core.services.prompt_assembly_telemetri import rapporter_cache_lookup
+    from core.services import prompt_section_accounting as audit
 
     # Scope hoerer i noeglen: samme besked bygget i chat og i code er to
     # forskellige prompts. Maalt 22/10-2026 stod scope uden for noeglen, saa en
@@ -73,18 +74,24 @@ def build_with_turn_cache(
             key=key, outcome=lookup.outcome, cache_age_ms=lookup.age_ms,
             lookup_ms=lookup_ms, build_ms=None, caller_phase=caller_phase,
         )
+        audit.persist(lookup.value, cache_hit=True, provider=provider, model=model, session_id=session_id)
         return lookup.value
 
     build_started = time.monotonic()
     try:
         from core.services.semantic_memory import prompt_assembly_local_only
 
-        with prompt_assembly_local_only():
+        with prompt_assembly_local_only(), audit.collect() as account:
             result = builder(
                 provider=provider, model=model, user_message=user_message,
                 session_id=session_id, name=name,
                 runtime_self_report_context=runtime_self_report_context,
             )
+            if account is not None:
+                try:
+                    result.section_audit = audit.snapshot(account)
+                except Exception:
+                    pass  # Diagnostics must never fail prompt assembly.
     finally:
         rapporter_cache_lookup(
             key=key, outcome=lookup.outcome, cache_age_ms=lookup.age_ms,
@@ -94,4 +101,5 @@ def build_with_turn_cache(
         )
     if key is not None:
         turn_cache.store(key, result, now=now)
+    audit.persist(result, cache_hit=False, provider=provider, model=model, session_id=session_id)
     return result

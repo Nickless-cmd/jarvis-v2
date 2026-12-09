@@ -22,6 +22,10 @@ from __future__ import annotations
 import json
 import os
 
+# Scoped captures are independent of the legacy global sentinel. Re-export
+# through this existing observation surface; no new prompt engine/registry.
+from core.services.prompt_request_capture import capture_request, capture_result, compare_wire
+
 _SENTINEL = "/tmp/jarvis-prompt-dump"
 _DUMP_DIR = "/tmp/jarvis-prompt-dumps"
 

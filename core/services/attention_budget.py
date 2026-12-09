@@ -516,6 +516,19 @@ def select_sections_under_budget(
         total_chars += section_result.chars_used
 
     trace.total_chars_used = total_chars
+    # Accounting observes the existing decision, including unknown input keys;
+    # it never changes selection or promotes an unknown section into the prompt.
+    from core.services.prompt_section_accounting import note
+    for name in sections.keys() - section_budgets.keys():
+        note(name, "attention-budget", "unmapped", sections[name], reason="no budget entry")
+    for item in trace.sections:
+        before, after = sections.get(item.name), result.get(item.name)
+        outcome = "included" if after else "excluded"
+        if not before:
+            outcome = "empty"
+        elif after and before != after:
+            outcome = "truncated"
+        note(item.name, "attention-budget", outcome, after, reason=item.omission_reason or "")
     if total_chars > budget.total_char_target:
         trace.budget_overshoot = True
         trace.overshoot_chars = total_chars - budget.total_char_target

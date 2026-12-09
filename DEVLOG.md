@@ -4049,3 +4049,12 @@ tests pass (98 tests before the added rejection case); TypeScript passes. This
 is fixture-level client proof only: installed-device visual/accessibility QA,
 cross-device races, same-turn Jarvis-authored reactions and governed learning
 consumption remain open for side-257605b5e7.
+
+
+## 2026-12-09 — Prompt architecture read-only audit
+
+Audited deployed source 302f68ab6 in an isolated worktree. V2/V3 are enabled in observed production config. Reviewable design and measurement gates: docs/analysis/2026-12-09-prompt-architecture-audit.md. Added only synthetic transport-capture tests and documentation; no runtime layout change. Test groups: 133 passed, 3 baseline failures (including reproducible golden system-hash mismatch). Candidate/rollout acceptance remains incomplete; no golden regeneration or deployment.
+
+## 2026-12-09 — approved scoped prompt measurement implementation
+
+Implemented run-allowlisted final-request capture and observational section accounting in the isolated worktree. Owner approval covers this instrumentation scope. Focused validation: 138 passed; compileall and diff checks passed. The isolated Code golden suite retains its pre-existing system-hash mismatch (3 passed, 1 failed); golden unchanged. No production deployment/activation or prompt layout change. See `docs/analysis/2026-12-09-prompt-capture-implementation.md` for controls, evidence limits and remaining rollout gate.

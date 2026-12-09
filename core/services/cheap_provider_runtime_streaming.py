@@ -161,6 +161,7 @@ def _iter_openai_compatible_chat_events(
     import time as _stime
     _t_aabnet = _stime.monotonic()
     _har_data = False
+    _capture_first_ms = None
     # Rå provider-capture (26/11-2026): fanger SSE-linjen FØR filteret
     # `startswith("data: ")` nedenfor, så `event:`-linjer, keepalives og
     # udbyder-specifikke felter også bliver set. Vi har 26.558 gemte payloads,
@@ -170,6 +171,9 @@ def _iter_openai_compatible_chat_events(
     from core.services import raw_provider_capture as _rpc
     _rpc_arm = _rpc.armeret()
     _rpc_nr = 0
+
+    from core.services.prompt_dump import capture_request, capture_result
+    _capture = capture_request(payload, provider=provider, phase="first-pass", encoding="httpx-json")
 
     try:
         with httpx.stream(
@@ -223,6 +227,9 @@ def _iter_openai_compatible_chat_events(
                             ),
                         )
                     continue
+                if not _har_data:
+                    _capture_first_ms = ((_stime.monotonic() - _capture.started) * 1000
+                                         if _capture is not None else None)
                 _har_data = True
                 data_str = line[6:]
                 if data_str == "[DONE]":
@@ -402,6 +409,8 @@ def _iter_openai_compatible_chat_events(
             )
     except Exception:
         pass
+    capture_result(_capture, usage=final_usage, observed_model=_observed_model,
+                   first_event_ms=_capture_first_ms, outcome="stream-returned")
     enriched_usage = dict(final_usage)
     if provider == "deepseek":
         enriched_usage.setdefault("model", model)

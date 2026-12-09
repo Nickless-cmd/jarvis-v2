@@ -5,6 +5,7 @@ import threading as _threading_mod
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from pathlib import Path
+from core.services.prompt_section_accounting import note as _audit_note
 
 from core.services.chat_sessions import (
     chat_session_messages_since_last_compact,
@@ -253,6 +254,7 @@ class PromptAssembly:
     # When populated, these should be inserted as separate chat messages between
     # the system prompt and the current user message — NOT as flat text in system.
     transcript_messages: list[dict[str, str]] | None = None
+    section_audit: dict | None = None  # measurement only; never rendered
 
 
 @dataclass(slots=True)
@@ -845,40 +847,9 @@ def _build_visible_chat_prompt_assembly_impl(
         return executor.submit(_ctx.run, _wrapped)
 
     def _timed_result(_future, _name: str, *, default=None, max_s: float | None = None):
-        """Resolve a future MED hård deadline (Bjørn 2026-06-23, CUT-OFF-RODEN).
-
-        Hænget flytter mellem ALLE phase-futures (frame/cognitive_state/recall/
-        relevance) fordi de hver laver et ollama/LLM-kald der kø'er 28-91s når ollama
-        er optaget af det synlige svar. Med --workers 1 fryser ÉN hængende future hele
-        API'en → cut-off. Cap derfor HVER future: hænger den >deadline, brug `default`
-        (sektionen springes over — berigelse, ikke load-bearing) og fortsæt turen.
-        Synlig i Centralen via prompt/phase_timeout. Ægte exceptions propagerer som før.
-
-        _future=None (adaptiv assembly: builden blev sprunget over for denne tur-type)
-        → returnér default med det samme; ingen build, ingen ventetid.
-        """
-        if _future is None:
-            return default
-        import concurrent.futures as _cf
-        # Globalt budget: cap mod RESTEN af _ASSEMBLY_BUDGET_S, ikke 10s pr. future.
-        # Flere sekventielle faser lagde sig før sammen til 16-26s selvom hver var
-        # <10s. Nu: når totalbudgettet er brugt, returnerer resterende futures default
-        # straks → hele assembly capper hårdt (~12s) uanset hvor mange der hænger.
-        _elapsed = _t_mod.monotonic() - _t_assembly_start
-        _timeout = _phase_timeout(_elapsed, max_s=max_s)
-        try:
-            return _future.result(timeout=_timeout)
-        except _cf.TimeoutError:
-            try:
-                from core.services.central_core import central
-                central().observe({
-                    "cluster": "prompt", "nerve": "phase_timeout",
-                    "phase": _name, "timeout_s": round(_timeout, 1),
-                    "elapsed_s": round(_elapsed, 1),
-                })
-            except Exception:
-                pass
-            return default
+        from core.services.prompt_future_resolution import resolve_future
+        return resolve_future(_future, _name, started=_t_assembly_start,
+                              phase_timeout=_phase_timeout, default=default, max_s=max_s)
 
     frame_fn = _micro_cognitive_frame_section if compact else _cognitive_frame_section
 
@@ -1354,12 +1325,14 @@ def _build_visible_chat_prompt_assembly_impl(
         if _tt is not None and _elapsed_ms > 5:
             _tt.mark("section", label, _elapsed_ms)
         if not section_visible(label, mode=_slim_mode):
+            _audit_note(label, "awareness-gate", "excluded", content, reason="scope-or-observer")
             _dropped_disabled.append(label)
             return
         # Prompt-cluster: live on/off pr. sektion (override vinder over hardcoded blacklist).
         if not _prompt_observer.section_enabled(
                 label, blacklisted=label in _DIAGNOSTIC_NOISE_LABELS,
                 overrides=_section_overrides):
+            _audit_note(label, "awareness-gate", "excluded", content, reason="scope-or-observer")
             _dropped_disabled.append(label)
             _prompt_observer.observe_discarded_content(label, content)
             return
@@ -1368,12 +1341,15 @@ def _build_visible_chat_prompt_assembly_impl(
         if _cpc is not None:
             try:
                 if not _cpc.should_include(_turn_type_l2, label):
+                    _audit_note(label, "awareness-gate", "excluded", content, reason="composer")
                     _dropped_disabled.append(label)
                     return
             except Exception:
                 pass
         if not content:
+            _audit_note(label, "awareness-gate", "empty", content)
             return
+        _audit_note(label, "awareness-gate", "selected", content)
         _awareness.append((priority, label, content))
 
     # ── Tail-anchored dynamiske sektioner (2026-06-13, cache-fix) ──────
@@ -1392,13 +1368,16 @@ def _build_visible_chat_prompt_assembly_impl(
 
     def _tail_add(label: str, content: str | None) -> None:
         if not section_visible(label, mode=_slim_mode):
+            _audit_note(label, "tail-gate", "excluded", content, reason="scope-or-observer")
             _dropped_disabled.append(label)
             return
         if not content:
+            _audit_note(label, "tail-gate", "empty", content)
             return
         if _cpc is not None:
             try:
                 if not _cpc.should_include_tail(_turn_type_l2, label):
+                    _audit_note(label, "tail-gate", "excluded", content, reason="composer")
                     _dropped_disabled.append(label)
                     return
             except Exception:
@@ -1406,9 +1385,11 @@ def _build_visible_chat_prompt_assembly_impl(
         if not _prompt_observer.section_enabled(
                 label, blacklisted=label in _TAIL_NOISE_LABELS,
                 overrides=_section_overrides):
+            _audit_note(label, "tail-gate", "excluded", content, reason="scope-or-observer")
             _dropped_disabled.append(label)
             _prompt_observer.observe_discarded_content(label, content)
             return
+        _audit_note(label, "tail-gate", "selected", content)
         _tail_dynamic.append(content)
         derived_inputs.append(f"{label} (tail-anchored)")
 
@@ -2506,6 +2487,7 @@ def _build_visible_chat_prompt_assembly_impl(
         # derfor tabt fra HVER visible prompt — samme bug-klasse som 2026-07-06-noten
         # advarer om, blot for sektioner der ikke kan tilføjes før flushen.
         nonlocal _used, _last_category
+        _audit_note(_label, "awareness-placement", "considered", _content)
         _category = _awareness_category_for(_label)
         if _category == "indre":
             _inner_buffer.append(_content)
@@ -2531,6 +2513,7 @@ def _build_visible_chat_prompt_assembly_impl(
         # dem, ikke omvendt.
         _never_drop = _label in _NEVER_DROP_LABELS
         if not _never_drop and _used > 0 and _used + _needed > _AWARENESS_BUDGET:
+            _audit_note(_label, "awareness-budget", "excluded", _content, reason="budget")
             _dropped.append(_label)
             return
         # Audit #3 (2026-07-22): keep the category header ATTACHED to its first
@@ -3645,6 +3628,8 @@ def _build_visible_chat_prompt_assembly_impl(
         parts=len([p for p in parts if p]),
     )
 
+    from core.services.prompt_section_accounting import final_parts
+    final_parts(parts)
     return PromptAssembly(
         mode="visible_chat",
         text=_assembled_text,

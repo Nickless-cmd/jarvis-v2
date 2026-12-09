@@ -640,6 +640,10 @@ export function NativeRichBlock({
   // Kilden streamer så længe JSON'en ikke kan parses komplet (trunkeret eller helt ulæselig).
   const isSourceStreaming = hostMessageIsStreaming && (program === null || program.trunkeret)
   const [afvigelser, setAfvigelser] = useState<string[]>([])
+  // Brugerens redigerede form. Nulstilles når kilden skifter, så en ny flade
+  // ikke arver den forrige beskedens redigering.
+  const [redigeret, setRedigeret] = useState<NativeSpec | null>(null)
+  useEffect(() => { setRedigeret(null) }, [code])
   // Hooken SKAL stå før alle betingede returns nedenfor — samme krav som de
   // øvrige. Den læser den ydre præsentationskontekst og beriger den med
   // blokkens egen identitet, så to identiske flader i samme besked ikke deler
@@ -685,11 +689,14 @@ export function NativeRichBlock({
                 : undefined
             }
           >
-            <FladeNode spec={visning.spec} />
+            <FladeNode spec={redigeret ?? visning.spec} />
             {/* Værktøjslinjen står INDE i provideren: den skal se samme
                 instans som fladen, ellers deler to flader i samme besked
-                historik (målt 9/12-2026). */}
-            {!isSourceStreaming ? <FladeVaerktoejer spec={visning.spec} /> : null}
+                historik (målt 9/12-2026). Den får den VISTE form, så et gem
+                skriver det brugeren står med — ikke det fladen startede med. */}
+            {!isSourceStreaming ? (
+              <FladeVaerktoejer spec={redigeret ?? visning.spec} onRediger={setRedigeret} />
+            ) : null}
           </FladePraesentationContext.Provider>
         </FladeRollbackContext.Provider>
       </div>

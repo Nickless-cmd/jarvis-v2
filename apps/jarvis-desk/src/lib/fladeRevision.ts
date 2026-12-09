@@ -26,12 +26,15 @@ export interface FladeRevision {
   flade_id: string
   revision: number
   state: Record<string, string | number | boolean>
+  /** Fladens form efter en visuel redigering; `null` = kun state ændret. */
+  spec?: Record<string, unknown> | null
   created_at: string
 }
 
 export interface FladeRevisionPost {
   revision: number
   state: Record<string, string | number | boolean>
+  spec?: Record<string, unknown> | null
   created_at: string
   foraelder: number | null
 }
@@ -74,6 +77,8 @@ export async function gemFladeRevision(
     workspace?: string
     fladeId?: string
     identitet?: FladeIdentitet
+    /** Fladens form efter en visuel redigering. Udelades ved ren state-ændring. */
+    spec?: Record<string, unknown>
     /** Revisionen brugeren redigerede oven på. `null` = fladen har ingen historik endnu. */
     expectedBaseRevision?: number | null
     /** Kaldes når serveren afviser fordi grundlaget er forældet (409). */
@@ -87,6 +92,9 @@ export async function gemFladeRevision(
       body: {
         typ,
         state,
+        // Formen efter en visuel redigering. Serveren gemmer den i SAMME
+        // revision som state, så en rollback rammer både form og værdier.
+        spec: opts.spec ?? null,
         workspace: opts.workspace ?? 'bjorn',
         flade_id: opts.fladeId ?? '',
         session_id: opts.identitet.sessionId,
@@ -121,7 +129,7 @@ export async function hentFladeRevision(
   binds: string,
   opts: { workspace?: string; identitet?: FladeIdentitet } = {},
 ): Promise<FladeRevision | null> {
-  if (!config || !binds || !_identitetOk(opts.identitet)) return null
+  if (!config || !_identitetOk(opts.identitet)) return null
   try {
     const q = new URLSearchParams({
       typ,

@@ -56,6 +56,7 @@ import {
   type FladeRevisionPost,
 } from '../../lib/fladeRevision'
 import { frysSpec } from '../../lib/fladeRevisioner'
+import { FladeRedigering } from './FladeRedigering'
 
 type State = Record<string, number | string | boolean>
 
@@ -81,7 +82,14 @@ function hentFil(navn: string, indhold: string, mimetype: string): void {
   URL.revokeObjectURL(url)
 }
 
-export function FladeVaerktoejer({ spec }: { spec: NativeSpec }) {
+export function FladeVaerktoejer({
+  spec,
+  onRediger,
+}: {
+  spec: NativeSpec
+  /** Sætter den form brugeren redigerer ind i den VISTE flade. */
+  onRediger?: (ny: NativeSpec) => void
+}) {
   const config = useContext(FladeApiContext)
   const praesentation = useContext(FladePraesentationContext)
   const rollback = useContext(FladeRollbackContext)
@@ -94,10 +102,11 @@ export function FladeVaerktoejer({ spec }: { spec: NativeSpec }) {
   const [aaben, setAaben] = useState(false)
   const [konflikt, setKonflikt] = useState<string | null>(null)
   const [arbejder, setArbejder] = useState(false)
+  const [redigerer, setRedigerer] = useState(false)
 
   const hentHistorik = useCallback(async () => {
-    if (!config || !binds || !identitet) return
-    const liste = await listFladeRevisioner(config, spec.type, binds, { identitet })
+    if (!config || !identitet) return
+    const liste = await listFladeRevisioner(config, spec.type, binds ?? '', { identitet })
     setHistorik(liste)
   }, [config, binds, spec.type, identitet?.sessionId, identitet?.beskedId, identitet?.instans]) // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -164,7 +173,26 @@ export function FladeVaerktoejer({ spec }: { spec: NativeSpec }) {
     // den flade brugeren ser. Uden det ville fladen blive stående på de gamle
     // tal, og debouncen ville gemme dem oven på den nye revision.
     rollback?.current?.(post.state as State, gemt.revision)
+    // En revision kan bære en redigeret FORM. Uden at lægge den ind ville
+    // fladen vise den nye state oven på den gamle form.
+    if (post.spec && onRediger) onRediger(post.spec as unknown as NativeSpec)
     await hentHistorik()
+  }
+
+  /** Gem den form brugeren står med. State bevares fra nyeste revision. */
+  const gemForm = async () => {
+    if (!config || !identitet) return
+    setArbejder(true)
+    setKonflikt(null)
+    const nyeste = historik[0]?.revision ?? null
+    const gemt = await gemFladeRevision(config, spec.type, (historik[0]?.state ?? {}) as State, {
+      identitet,
+      expectedBaseRevision: nyeste,
+      spec: spec as unknown as Record<string, unknown>,
+      onKonflikt: () => setKonflikt('En nyere revision blev skrevet imens — prøv igen.'),
+    })
+    setArbejder(false)
+    if (gemt) await hentHistorik()
   }
 
   const knap = 'flade-vaerktoej-knap'
@@ -182,6 +210,14 @@ export function FladeVaerktoejer({ spec }: { spec: NativeSpec }) {
             aria-expanded={aaben}
             onClick={() => setAaben((v) => !v)}
           >Historik</button>
+        )}
+        {onRediger && (
+          <button
+            type="button"
+            className={knap}
+            aria-expanded={redigerer}
+            onClick={() => setRedigerer((v) => !v)}
+          >Redigér</button>
         )}
       </div>
       {aaben && binds && (
@@ -204,6 +240,17 @@ export function FladeVaerktoejer({ spec }: { spec: NativeSpec }) {
         ) : (
           <p className="flade-vaerktoej-tom" role="status">Ingen revisioner endnu.</p>
         )
+      )}
+      {redigerer && onRediger && (
+        <div className="flade-redigering-panel">
+          <FladeRedigering spec={spec} onRediger={onRediger} />
+          <button
+            type="button"
+            className={knap}
+            disabled={arbejder}
+            onClick={() => void gemForm()}
+          >Gem revision</button>
+        </div>
       )}
       {konflikt && <p className="flade-vaerktoej-konflikt" role="status">{konflikt}</p>}
     </div>

@@ -26,6 +26,7 @@ redigeret flade skal kunne spores tilbage til hver tilstand den har haft.
 from __future__ import annotations
 
 import hashlib
+import json
 import re
 from dataclasses import dataclass
 from datetime import datetime, timezone
@@ -51,6 +52,16 @@ _FORBUDTE = frozenset({"state"})
 _MAX_BINDS = 32
 _MAX_TEKST = 500
 _MAX_REVISIONER_PR_FLADE = 200
+
+#: Et helt flade-snapshot efter en visuel redigering.
+#:
+#: ``state`` bærer de scalarværdier brugeren kan flytte. En visuel redigering
+#: ændrer fladens FORM — tekst, rækkefølge, geometri — og den kan ikke presses
+#: ned i state uden at miste det den beskriver (state afviser lister og
+#: objekter med vilje). Snapshottet ligger derfor ved siden af state i SAMME
+#: revision: rollback af form og værdier hører til samme nummer, og der findes
+#: stadig kun ét lager.
+_MAX_SPEC_BYTES = 128 * 1024
 
 Scalar = str | int | float | bool
 
@@ -83,11 +94,14 @@ class FladeRevision:
     created_at: str
     session_id: str = ""
     besked_id: str = ""
+    #: Fladens form efter en visuel redigering. ``None`` = uændret form.
+    spec: dict[str, Any] | None = None
 
     def til_json(self) -> dict[str, Any]:
         return {
             "revision": self.revision,
             "state": self.state,
+            "spec": self.spec,
             "owner": self.owner,
             "workspace": self.workspace,
             "mandate": self.mandate,
@@ -112,6 +126,7 @@ class FladeRevision:
             created_at=str(raa.get("created_at") or ""),
             session_id=str(raa.get("session_id") or ""),
             besked_id=str(raa.get("besked_id") or ""),
+            spec=(dict(raa["spec"]) if isinstance(raa.get("spec"), dict) else None),
         )
 
 
@@ -191,6 +206,26 @@ def _valider_state(state: Mapping[str, Any]) -> dict[str, Scalar]:
     return rent
 
 
+def _valider_spec(spec: Mapping[str, Any] | None) -> dict[str, Any] | None:
+    """Et helt flade-snapshot, eller ``None`` når formen ikke er ændret.
+
+    Snapshotet er klientens eget billede af fladen, så det valideres på form og
+    størrelse — ikke på indhold. Det er stadig kun ET lager: revisionen bærer
+    både state og form, så en rollback altid rammer begge.
+    """
+    if spec is None:
+        return None
+    if not isinstance(spec, Mapping):
+        raise RevisionFejl("spec skal være et objekt")
+    raa = json.dumps(dict(spec), ensure_ascii=False, separators=(",", ":"))
+    if len(raa.encode("utf-8")) > _MAX_SPEC_BYTES:
+        raise RevisionFejl(f"spec er for stor (max {_MAX_SPEC_BYTES} bytes)")
+    ud: Any = json.loads(raa)
+    if not isinstance(ud, dict):
+        raise RevisionFejl("spec skal være et JSON-objekt")
+    return ud
+
+
 def _alle(flade_id: str, *, owner: str, workspace: str) -> list[FladeRevision]:
     raa = load_json(_STATE_NAVN, {})
     if not isinstance(raa, dict):
@@ -222,6 +257,7 @@ def gem_revision(
     besked_id: str,
     instans: str = "0",
     expected_base_revision: int | None = None,
+    spec: Mapping[str, Any] | None = None,
 ) -> FladeRevision:
     """Gem en ny revision af fladens state. Returnerer den gemte revision.
 
@@ -229,6 +265,7 @@ def gem_revision(
     to processer ikke kan give samme nummer til to forskellige tilstande.
     """
     rent = _valider_state(state)
+    rent_spec = _valider_spec(spec)
     flade_id = flade_identitet(
         typ, rent, session_id=session_id, besked_id=besked_id, instans=instans
     )
@@ -271,6 +308,7 @@ def gem_revision(
             typ=str(typ),
             revision=seneste + 1,
             state=rent,
+            spec=rent_spec,
             owner=str(owner),
             workspace=str(workspace),
             mandate=str(mandate),

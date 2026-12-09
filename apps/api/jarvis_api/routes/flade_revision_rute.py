@@ -80,6 +80,9 @@ class RevisionGem(BaseModel):
 
     typ: str = Field(min_length=1, max_length=40)
     state: dict[str, Any]
+    #: Fladens form efter en visuel redigering (tekst, rækkefølge, geometri).
+    #: ``None`` betyder «kun state er ændret» — en ren håndtagsflytning.
+    spec: dict[str, Any] | None = None
     #: Præsentationsidentiteten. Uden disse kan fladen ikke identificeres
     #: entydigt, og to flader med samme struktur ville dele historik.
     session_id: str = Field(min_length=1, max_length=200)
@@ -104,6 +107,7 @@ class RevisionSvar(BaseModel):
     flade_id: str
     revision: int
     state: dict[str, Any]
+    spec: dict[str, Any] | None = None
     created_at: str
 
 
@@ -176,6 +180,7 @@ async def gem_flade_revision(krop: RevisionGem) -> RevisionSvar:
             besked_id=krop.besked_id,
             instans=krop.instans,
             expected_base_revision=krop.expected_base_revision,
+            spec=krop.spec,
         )
     except fr.RevisionKonflikt as exc:
         raise HTTPException(
@@ -190,6 +195,7 @@ async def gem_flade_revision(krop: RevisionGem) -> RevisionSvar:
         flade_id=ny.flade_id,
         revision=ny.revision,
         state=ny.state,
+        spec=ny.spec,
         created_at=ny.created_at,
     )
 
@@ -212,8 +218,10 @@ async def hent_flade_revision(
     owner = _kraev_owner()
     ws = _kraev_workspace(workspace)
     navne = [b.strip() for b in str(binds or "").split(",") if b.strip()]
-    if not navne:
-        raise HTTPException(status_code=400, detail="binds er tom")
+    # Tomme binds er gyldige: en flade uden lokal state (fx `keyvalue`) har
+    # ingen bind, men kan stadig have en visuelt redigeret form. Identiteten
+    # bærer fortsat typ + session + besked + instans, så to flader deler ikke
+    # historik af den grund.
     flade_id = fr.flade_identitet(
         typ, navne, session_id=session_id, besked_id=besked_id, instans=instans
     )
@@ -229,6 +237,7 @@ async def hent_flade_revision(
         flade_id=fundet.flade_id,
         revision=fundet.revision,
         state=fundet.state,
+        spec=fundet.spec,
         created_at=fundet.created_at,
     )
 
@@ -259,6 +268,7 @@ async def liste_flade_revisioner(
             {
                 "revision": r.revision,
                 "state": r.state,
+                "spec": r.spec,
                 "created_at": r.created_at,
                 "foraelder": r.foraelder,
             }

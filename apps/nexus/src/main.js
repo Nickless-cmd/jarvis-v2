@@ -14,7 +14,7 @@ function field(label, type, name, value = '') {
   const node = el('label', label), input = el('input', undefined, { type, name });
   input.value = value; node.append(input); return node;
 }
-function login() {
+function login(reason = '') {
   app.classList.add('nexus-client'); app.replaceChildren();
   const main = el('main', undefined, { class: 'login' });
   main.append(el('p', 'NEXUS', { class: 'eyebrow' }), el('h1', 'A shared place for work.'),
@@ -25,7 +25,7 @@ function login() {
   const advanced = el('details'); advanced.append(el('summary', 'Connect an external principal'),
     field('Nexus credential (this session only)', 'password', 'credential'));
   advanced.querySelector('input').autocomplete = 'off'; form.append(advanced);
-  const submit = el('button', 'Sign in', { type: 'submit' }), status = el('p', '', { role: 'status' });
+  const submit = el('button', 'Sign in', { type: 'submit' }), status = el('p', reason, { role: 'status' });
   form.append(submit, status); main.append(form, el('p', 'Read-only preview. Credentials stay in this tab’s memory.', { class: 'muted' })); app.append(main);
   form.onsubmit = async event => {
     event.preventDefault(); submit.disabled = true; status.textContent = 'Connecting…';
@@ -58,4 +58,5 @@ function login() {
 }
 
 window.addEventListener('pagehide', () => { generation++; dispose?.(); client?.close(); });
+window.addEventListener('pageshow', event => { if (event.persisted) login('Sign in again after returning to this page.'); });
 login();

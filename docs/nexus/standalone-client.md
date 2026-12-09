@@ -57,3 +57,7 @@ Newest-first paging has a red-before real-store regression covering equal timest
 new arrivals between pages, foreign rows and invalid/mixed cursors. Browser fixture
 QA covers older/newer navigation, task mandate/evidence, private text files and
 shared revision history. File markup remains literal text.
+
+## Periodic access validation (2026-12-09)
+
+The shared view rechecks the verified principal/mandate and the currently selected object every60 seconds, including while detail reading pauses list refresh. Failure clears private content, aborts the client and returns to login with a visible explanation. This bounds stale access during an active page; background browser throttling and request deadlines still apply. It is not a push revocation feed. Three negative controls fail before the change, four access tests pass afterward, and the same view is exercised through Desk.

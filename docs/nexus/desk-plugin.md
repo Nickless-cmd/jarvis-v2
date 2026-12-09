@@ -38,8 +38,7 @@ Remaining: general third-party plugin installation, entity deep links,
 event subscriptions/reconnect-resync, explicit live revocation notifications,
 review/approval/admin mutations, notification deduplication acceptance, and actual
 installed native/mobile QA. Polling is the bounded fallback, not an event stream.
-Revocation is checked by the server on each operation; already-rendered text
-cannot be remotely erased until the client refreshes or the panel is closed.
+Revocation is checked by the server on each operation. While the panel is mounted, the shared client revalidates its identity/mandate and any selected object every 60 seconds, even when reading pauses list refresh. A refusal, changed authority or unavailable validation closes the client and clears private DOM content; reconnect is explicit. Background browser timer throttling and the bounded request deadline can delay that check. This is periodic verification, not instantaneous push revocation.
 
 
 ## Human owner admission
@@ -54,3 +53,5 @@ Other human accounts still need separately authorised role/mandate provisioning.
 can turn this read profile into a Nexus mutation profile.
 
 Account-scoped activation follow-up (2026-12-09): seven actual shared-view tests cover persistence across remount, explicit disable, identity separation, storage failure, late authentication and credential non-display. No background connection, token storage or permission grant is introduced.
+
+Access validation follow-up (2026-12-09): three controls fail on the prior shared view and pass after the change (revocation, selected-object ACL removal, changed mandate). A fourth proves late validation after disposal cannot revive the view or invoke logout. Eleven view/lifecycle tests and seven transport tests pass; both frontends build. Production account revocation was not induced for testing.

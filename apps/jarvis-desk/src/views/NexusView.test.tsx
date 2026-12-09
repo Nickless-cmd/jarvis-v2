@@ -11,6 +11,7 @@ vi.mock('../../../../packages/nexus-client/client.js', () => ({
       if (state.hold) await new Promise<void>(resolve => { state.release = resolve })
       return { principal: this.principal }
     }
+    async verifyIdentity() { return { principal: this.principal } }
     async read(operation: string) {
       if (operation === 'tasks.list') return { tasks: [{ side_task_id: 'shared-task', title: 'Shared task', owned_by_caller: false }] }
       if (operation === 'task.comments') return { comments: [{ principal_id: 'peer-a', body: '<script>inert shared comment</script>' }], total: 1 }

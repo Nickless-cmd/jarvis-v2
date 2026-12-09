@@ -1,3 +1,7 @@
+## 2026-12-09 — Revalidate Nexus access while reading details
+
+The previous detail-view pause also deferred all access checks. The shared standalone/Desk view now verifies the current principal and mandate, then rechecks the selected object ACL every60 seconds. Refusal, changed authority or unavailable validation clears the private view and closes its transport, with an explicit reconnect message. Background timer throttling/request deadlines remain limits; this is not push revocation. Three red-before controls and four access tests cover revocation, object ACL removal, changed mandate and late disposal. Eleven view/lifecycle and seven transport tests pass; both frontends build. Plugin manifest0.2.1 declares its existing self/read operations.
+
 ## 2026-12-09 — Close the widget telemetry audit with comparable measurements
 
 Controlled replay of the actual pre-fix gateway and corrected gateway measures0/4 to4/4 terminal events across the same counted rejection paths; handlers and production sinks are never invoked. The read-only natural post-baseline window now has3 counted calls and3 matching events. The original244-call subtraction mixed lifetime usage with14-day retention and cannot identify individual lost calls. Preserve that limitation rather than fabricate history. Evidence and runnable harness are in docs/analysis/2026-12-08-widget-event-coverage.md; deployed9195f8a53/9684a2d25 and135 earlier focused tests remain the implementation evidence.

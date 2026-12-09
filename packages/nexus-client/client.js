@@ -66,10 +66,11 @@ export class NexusReadClient {
     await this.#rpc('initialize', { protocolVersion: '2025-03-26', capabilities: {},
       clientInfo: { name: 'nexus-human-client', version: '0.1.0' } });
     await this.#rpc('notifications/initialized', {}, true);
-    const identity = await this.#tool('nexus_self', {});
+    const identity = await this.verifyIdentity();
     if (!identity.principal) throw new Error('No verified Nexus identity was returned.');
     return identity;
   }
+  async verifyIdentity() { return this.#tool('nexus_self', {}); }
   async read(operation, params = {}) {
     const envelope = await this.#tool('nexus_read', { operation, params });
     if (envelope.result?.status === 'error') throw new Error('This information is not available to your identity.');

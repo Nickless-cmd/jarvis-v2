@@ -37,7 +37,7 @@ export function NexusView({ config, currentUserId = '' }: { config: ApiConfig | 
       client = new transport.NexusReadClient({ baseUrl: config.apiBaseUrl, token: config.authToken! })
       const identity = await client.connect()
       if (cancelled) { client.close(); return }
-      dispose = view.mountNexusWorkspace(target, { client, identity, onDisconnect: () => setEnabled(false), disconnectLabel: 'Afbryd Nexus' })
+      dispose = view.mountNexusWorkspace(target, { client, identity, onDisconnect: reason => { setEnabled(false); setStatus(reason || '') }, disconnectLabel: 'Afbryd Nexus' })
       setStatus('')
     }).catch(() => {
       client?.close()
@@ -57,7 +57,7 @@ export function NexusView({ config, currentUserId = '' }: { config: ApiConfig | 
       </button>
       {!enabled && <p>Ingen Nexus-forbindelse er aktiv. Aktivér for at huske valget for din konto på denne enhed.</p>}
       {preferenceError && <p role="status">{preferenceError}</p>}
-      {enabled && status && <p role="status">{status}</p>}
+      {status && <p role="status">{status}</p>}
     </div>
     <div ref={root} />
   </section>

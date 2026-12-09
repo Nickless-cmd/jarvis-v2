@@ -2,6 +2,7 @@ import { renderWorkspace } from './workspace-view.js';
 
 /** Mount the shared, scoped read-only view. The host owns authentication and disposal. */
 export function mountNexusWorkspace(app, { client, identity, onDisconnect, disconnectLabel = "Sign out" }) {
+  let selection = null;
   let generation = 0, request = 0, timer, tab = 'inbox', failures = 0, inboxPages = [''];
   app.classList.add('nexus-client');
 const labels = { inbox: 'Inbox', rooms: 'Rooms', tasks: 'Tasks', peers: 'People', privateFiles: 'My files', sharedFiles: 'Shared files' };
@@ -95,11 +96,12 @@ function rows(data) {
 }
 async function detail(operation, params) {
   const epoch = generation, selectedTab = tab, target = app.querySelector('#detail'), serial = ++request;
+  selection = { operation, params };
   target.replaceChildren(el('p', 'Loading…')); target.focus();
   try {
     const result = await client.read(operation, params);
     if (epoch !== generation || selectedTab !== tab || serial !== request) return;
-    target.replaceChildren(el('h2', 'Details'), button('Close details', () => { request++; target.replaceChildren(); }));
+    target.replaceChildren(el('h2', 'Details'), button('Close details', () => { request++; selection = null; target.replaceChildren(); }));
     if (operation.startsWith('workspace.') || operation.startsWith('shared.')) {
       const content = el('div'); target.append(content);
       renderWorkspace(content, operation, params, result, { el, button, open: detail });
@@ -142,6 +144,7 @@ async function refresh() {
   const epoch = generation, selectedTab = tab, serial = ++request;
   app.querySelector('#title').textContent = labels[tab];
   for (const item of app.querySelectorAll('nav button')) item.setAttribute('aria-current', item.dataset.tab === tab ? 'page' : 'false');
+  selection = null;
   app.querySelector('#items').replaceChildren(); app.querySelector('#detail').replaceChildren();
   const status = app.querySelector('#connection'); status.textContent = 'Refreshing…';
   try {
@@ -159,7 +162,24 @@ async function refresh() {
 }
 function schedule() {
   clearTimeout(timer);
-  timer = setTimeout(() => { if (!document.hidden && inboxPages.length === 1 && !app.querySelector('#detail')?.childElementCount) refresh(); else schedule(); }, Math.min(120000, 60000 * (failures + 1)));
+  timer = setTimeout(async () => {
+    const epoch = generation;
+    try {
+      const verified = await client.verifyIdentity();
+      if (epoch !== generation) return;
+      if (verified.principal !== identity.principal || (identity.mandate_revision && verified.mandate_revision !== identity.mandate_revision))
+        throw new Error('Nexus authority changed.');
+      // Room membership/object ACL can change without changing the principal's mandate.
+      const selected = selection;
+      if (selected) await client.read(selected.operation, selected.params);
+      if (epoch !== generation) return;
+      if (!document.hidden && inboxPages.length === 1 && !selection) { await refresh(); return; }
+    } catch {
+      if (epoch !== generation) return;
+      dispose(); onDisconnect('Nexus access could not be verified. The view was cleared; reconnect to continue.'); return;
+    }
+    if (epoch === generation) schedule();
+  }, 60000);
 }
 
 workspace(identity);

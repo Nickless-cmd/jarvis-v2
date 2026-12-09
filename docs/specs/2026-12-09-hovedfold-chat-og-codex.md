@@ -73,6 +73,8 @@ Trin 0 er nu **mål kontrolvarianten (instant) før nogen animation vurderes**. 
 
 **Begrænsning:** målingen er på harnessen med syntetiske blokke, ikke på en ægte tur med pacing i gang. De tre handoff-tal (429 ms-overdragelsen) er stadig ikke målt separat.
 
+**Verificeret mod repoets egen kode (samme dag).** Den første kørsel ramte en vite-dev-server der servede en anden worktree (`/tmp/mneiu-merge2`), hvor `ChatFlowPresentation.tsx` afviger i leverings-gaten (`faseErSlutsvar`/`turAfventerLeverance`). Målingen blev derfor kørt igen mod repoets eget træ på en frisk port: **22,03 px** største frame-hop animeret (22 mellemframes, sidste bevægelse 391 ms) mod **221,58 px på én frame** instant, `maxScrollHop` 0 i begge, og besvarelsen findes uændret efter kollapset. Tallene ovenfor holder inden for måleusikkerhed.
+
 ---
 
 ## 1. Verifikationsniveau — læs dette først

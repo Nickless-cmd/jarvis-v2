@@ -3,6 +3,10 @@ import { AlertCircle, FileText, Loader2 } from 'lucide-react'
 import type { LocalPasteStore } from '../../lib/localPasteStore'
 import type { ApiConfig } from '../../lib/api'
 import { getLocalPasteStore, pastePersistAllowed, pasteScopeFor } from '../../lib/pasteScope'
+import { MarkdownRenderer } from './MarkdownRenderer'
+
+/** Markdown-struktur vi genkender: tabel, overskrift, hegn eller liste. */
+const MD_STRUKTUR = /(^|\n)\s*(#{1,6}\s|\|.*\||```|[-*+]\s|\d+[.)]\s)/
 import { resolvePaste, type PasteResolveErrorKind } from '../../lib/pasteResolution'
 import { SettingsContext } from '../../contexts/SettingsContext'
 
@@ -95,7 +99,13 @@ function BoundPasteReferenceChip({ pasteId, lineCount, config, store }: PasteRef
         <button type="button" className="paste-ref-retry" onClick={load}>Prøv igen</button>
       )}
       {expanded && text !== null && (
-        <pre id={bodyId} className="paste-ref-body">{text}</pre>
+        // En indsat tekst er ofte Markdown — tabeller, overskrifter, lister. Som rå <pre>
+        // stod den som pipe-tegn og var ikke til at læse (målt 9/12-2026: de tre gemte
+        // GPT-reviews er alle tabeller). Ren tekst og logs beholder <pre>, så linjeskift
+        // og mono-typografi ikke går tabt.
+        MD_STRUKTUR.test(text)
+          ? <div id={bodyId} className="paste-ref-body paste-ref-markdown"><MarkdownRenderer text={text} streaming={false} /></div>
+          : <pre id={bodyId} className="paste-ref-body">{text}</pre>
       )}
     </span>
   )

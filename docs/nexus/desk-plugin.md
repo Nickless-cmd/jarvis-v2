@@ -42,3 +42,15 @@ review/approval/admin mutations, notification deduplication acceptance, and actu
 installed native/mobile QA. Polling is the bounded fallback, not an event stream.
 Revocation is checked by the server on each operation; already-rendered text
 cannot be remotely erased until the client refreshes or the panel is closed.
+
+
+## Human owner admission
+
+The first production browser check exposed NO_MANDATE for the ordinary house
+owner. A follow-up resolves the existing owner registry entry to that person's
+own principal with explicit read-only Nexus capabilities. It does not borrow
+Jarvis or an external peer identity. Shared revocation checks run first, and
+both operation gateways enforce the effective profile before invoking a handler.
+Other human accounts still need separately authorised role/mandate provisioning.
+219 focused backend tests cover these boundaries; no broader owner-role fallback
+can turn this read profile into a Nexus mutation profile.

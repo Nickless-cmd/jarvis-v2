@@ -508,6 +508,11 @@ def resolve_principal(principal_id: str | None) -> dict[str, Any] | None:
         return None
     post = INTERNAL_PRINCIPALS.get(uid)
     if not post:
+        if uid not in EXTERNAL_PRINCIPALS:
+            from core.services.nexus_human_mandate import resolve_registered_owner
+            human = resolve_registered_owner(uid)
+            if human:
+                return human
         return resolve_external(uid)
     state = str(post.get("state") or "").strip().lower()
     if state != "active":

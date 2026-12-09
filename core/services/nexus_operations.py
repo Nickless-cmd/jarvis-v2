@@ -542,6 +542,8 @@ def read(mandate: dict[str, Any] | None, role: str | None, principal_uid: str | 
     ok, reason = gate.authorize_operation(role, op.id, principal_uid)
     if not ok:
         return _denied("DENIED", reason, operation_id=op.id)
+    if not _holds(_capabilities_for(mandate), op.capability):
+        return _denied("DENIED", "the active mandate does not grant this operation", operation_id=op.id)
     return _execute(op, mandate, dict(params or {}))
 
 
@@ -566,6 +568,8 @@ def act(mandate: dict[str, Any] | None, role: str | None, principal_uid: str | N
     ok, reason = gate.authorize_operation(role, op.id, principal_uid)
     if not ok:
         return _denied("DENIED", reason, operation_id=op.id)
+    if not _holds(_capabilities_for(mandate), op.capability):
+        return _denied("DENIED", "the active mandate does not grant this operation", operation_id=op.id)
     return _execute(op, mandate, dict(params or {}))
 
 

@@ -2,6 +2,20 @@
 
 > Generated from source (AST). Regenerate: `python scripts/api_docs_gen.py`. DO NOT hand-edit.
 
+## `core/services/side_task_tools.py`
+_Tool definitions and LLM tool executors for side tasks._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_exec_flag_side_task` | `(args)` | — | [src](../../../core/services/side_task_tools.py#L17) |
+| function | `_exec_list_side_tasks` | `(_args)` | — | [src](../../../core/services/side_task_tools.py#L55) |
+| function | `_exec_dismiss_side_task` | `(args)` | — | [src](../../../core/services/side_task_tools.py#L67) |
+| function | `_exec_activate_side_task` | `(args)` | — | [src](../../../core/services/side_task_tools.py#L81) |
+| function | `_set_continuation` | `(sid, decision, args, aktiv_session_id, aktivt_run_id)` | Switch bounded in-session continuation on/off. The actor is the session's authenticated user (runtime), never an argument. | [src](../../../core/services/side_task_tools.py#L105) |
+| function | `_exec_update_side_task` | `(args)` | Ret en åben sideopgave på plads — id og finding_key bevares. | [src](../../../core/services/side_task_tools.py#L126) |
+| function | `_exec_snooze_side_task` | `(args)` | Udskyd en sideopgave til et tidspunkt (16/10-2026). | [src](../../../core/services/side_task_tools.py#L142) |
+| function | `_exec_wake_side_task` | `(args)` | Væk en sovende opgave før tid — modstykket til `snooze`. | [src](../../../core/services/side_task_tools.py#L158) |
+
 ## `core/services/side_tasks.py`
 _Side-task flag — keep the main thread focused._
 
@@ -640,14 +654,4 @@ _`StreamSettlement` — ét sted der afgør hvad et udbyder-forsøg BLEV til._
 | method | `AttemptLedger.settled` | `(self, attempt_id)` | — | [src](../../../core/services/stream_settlement.py#L286) |
 | method | `AttemptLedger.is_settled` | `(self, attempt_id)` | — | [src](../../../core/services/stream_settlement.py#L289) |
 | method | `AttemptLedger.guard` | `(self, attempt_id)` | Kaster hvis forsøget er afregnet. Til pumper der vil skrive. | [src](../../../core/services/stream_settlement.py#L292) |
-
-## `core/services/streaming_capability.py`
-_Streaming og perceived performance — fra skøn til måling._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_median` | `(values)` | — | [src](../../../core/services/streaming_capability.py#L51) |
-| function | `_percentil` | `(values, p)` | — | [src](../../../core/services/streaming_capability.py#L60) |
-| function | `_confidence_for` | `(median_ms)` | — | [src](../../../core/services/streaming_capability.py#L68) |
-| function | `measure` | `(*, limit=…, write=…)` | Mål streaming-evnen på de faktiske TTFT-målinger. | [src](../../../core/services/streaming_capability.py#L75) |
 

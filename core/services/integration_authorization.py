@@ -295,6 +295,46 @@ def consume_authorizations(
         raise
 
 
+def consume_authorized_commits(
+    *, repo: str, target_ref_commits: list[tuple[str, str]]
+) -> bool:
+    """Consume one authorizing row per commit — an approval record OR a recovery.
+
+    Measured 9/12-2026: the gate authorized a fast-forward through an owner
+    recovery and then refused it here, because this step only knew
+    ``agent_integration_authorizations``. Both provenances are consumed in ONE
+    transaction, so a refused update can never burn a recovery row and leave the
+    ref where it was. A commit with neither row is a hard failure, not a pass.
+    """
+    from core.runtime.db_agent_contract import _conn, _now_iso
+    from core.services.integration_recovery import RECOVERY_TABLE
+
+    conn = _conn()
+    if conn.in_transaction:
+        conn.commit()
+    repo_path = os.path.realpath(repo)
+    conn.execute("BEGIN IMMEDIATE")
+    try:
+        for target_ref, commit in target_ref_commits:
+            for table in ("agent_integration_authorizations", RECOVERY_TABLE):
+                cur = conn.execute(
+                    f"UPDATE {table} SET consumed_at=? "
+                    "WHERE repo_path=? AND target_ref=? AND integrate_commit=? "
+                    "AND consumed_at IS NULL",
+                    (_now_iso(), repo_path, target_ref, commit),
+                )
+                if cur.rowcount == 1:
+                    break
+            else:
+                conn.rollback()
+                return False
+        conn.commit()
+        return True
+    except BaseException:
+        conn.rollback()
+        raise
+
+
 def find_authorization(
     *, repo: str, target_ref: str, integrate_commit: str
 ) -> dict[str, Any] | None:

@@ -1,0 +1,93 @@
+"""Start the API against a throwaway database — for the standalone live probes.
+
+The pytest suite isolates itself through ``tests/conftest.py``. The probes that
+drive a real browser against a real API have no such fixture: they start a
+server, and that server would otherwise open the production database and run
+its migrations against it. Measured 9/12-2026: an E2E run reached the live
+database, and the probe that follows the same path would have done the same.
+
+This launcher is the isolation for that path. It patches ``db_core.DB_PATH``
+BEFORE the app is imported, refuses any path that resolves to the production
+database, and builds the schema in the temp file. The production database is
+never opened, so a probe can never migrate it.
+
+Usage:
+    python scripts/run_isolated_api.py --port 8099
+    JARVIS_ISOLATED_DB=/tmp/x/jarvis.db python scripts/run_isolated_api.py
+"""
+
+from __future__ import annotations
+
+import argparse
+import os
+import sys
+import tempfile
+from pathlib import Path
+
+_REPO_ROOT = Path(__file__).resolve().parent.parent
+if str(_REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(_REPO_ROOT))
+
+
+def production_db_path() -> Path:
+    """The live database, resolved the same way the runtime resolves it."""
+    return (Path.home() / ".jarvis-v2" / "state" / "jarvis.db").resolve()
+
+
+def resolve_db_path(explicit: str | None = None) -> Path:
+    """Return an isolated database path; refuse the production one.
+
+    A probe that points at the live database is not a probe — it is a migration
+    of production state under test. This fails closed instead.
+    """
+    if explicit:
+        candidate = Path(explicit).expanduser()
+        if not candidate.is_absolute():
+            raise RuntimeError(f"isolated DB path must be absolute: {explicit}")
+    else:
+        candidate = Path(tempfile.mkdtemp(prefix="jarvis-probe-")) / "jarvis.db"
+    resolved = candidate.resolve()
+    prod = production_db_path()
+    if resolved == prod or resolved.parent == prod.parent:
+        raise RuntimeError(
+            f"refusing to run the API against the production database ({prod}); "
+            "point JARVIS_ISOLATED_DB at a throwaway file"
+        )
+    return resolved
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--port", type=int, default=8099)
+    parser.add_argument("--host", default="127.0.0.1")
+    parser.add_argument(
+        "--db",
+        default=os.environ.get("JARVIS_ISOLATED_DB"),
+        help="absolute path to a throwaway database (default: a fresh temp dir)",
+    )
+    args = parser.parse_args(argv)
+
+    db_path = resolve_db_path(args.db)
+    db_path.parent.mkdir(parents=True, exist_ok=True)
+
+    # Patch BEFORE the app is imported: any module that binds DB_PATH at import
+    # time must bind the isolated path, not the production one.
+    from core.runtime import db_core
+
+    db_core.DB_PATH = db_path
+    from core.runtime.db_schema import init_db
+
+    init_db()
+
+    print(f"isolated API: db={db_path} port={args.port}", file=sys.stderr, flush=True)
+
+    import uvicorn
+
+    uvicorn.run(
+        "apps.api.jarvis_api.app:app", host=args.host, port=args.port, log_level="warning"
+    )
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

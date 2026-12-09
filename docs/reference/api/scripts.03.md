@@ -327,6 +327,18 @@ _Læg en ny mobil-APK op — og behold præcis én version tilbage._
 | function | `apk_version` | `(apk)` | (versionCode, versionName) læst ud af APK'ens EGEN manifest. | [src](../../../scripts/publish_mobile_apk.py#L118) |
 | function | `hovedet` | `(argv=…)` | — | [src](../../../scripts/publish_mobile_apk.py#L145) |
 
+## `scripts/record_integration_recovery.py`
+_Register an owner-authorized recovery for an integration that landed without a record._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `_git` | `(repo, *args)` | — | [src](../../../scripts/record_integration_recovery.py#L54) |
+| function | `_first_parent` | `(repo, commit)` | — | [src](../../../scripts/record_integration_recovery.py#L60) |
+| function | `_diff_sha256` | `(repo, base, commit)` | sha256 of the commit's own diff against its first parent. | [src](../../../scripts/record_integration_recovery.py#L70) |
+| function | `_is_on_origin_main` | `(repo, commit)` | The deviation this recovers is 'landed on origin/main without a record'. | [src](../../../scripts/record_integration_recovery.py#L90) |
+| function | `_already_recorded` | `(repo, commit)` | — | [src](../../../scripts/record_integration_recovery.py#L100) |
+| function | `main` | `(argv=…)` | — | [src](../../../scripts/record_integration_recovery.py#L113) |
+
 ## `scripts/regenerate_tier1.py`
 _Regenerate TIER_1_ALWAYS_ON in copilot_tool_pruning.py from 30-day usage data._
 
@@ -387,48 +399,19 @@ _Bulk-rewrite legacy `[MEMORY.md]` / `[USER.md]` prefixes in daily memory._
 | function | `rewrite_file` | `(path, *, dry_run)` | Return (matched_lines, rewritten_lines). | [src](../../../scripts/rewrite_legacy_memory_provenance.py#L36) |
 | function | `main` | `()` | — | [src](../../../scripts/rewrite_legacy_memory_provenance.py#L57) |
 
+## `scripts/run_isolated_api.py`
+_Start the API against a throwaway database — for the standalone live probes._
+
+| Kind | Name | Signature | Summary | Source |
+|---|---|---|---|---|
+| function | `production_db_path` | `()` | The live database, resolved the same way the runtime resolves it. | [src](../../../scripts/run_isolated_api.py#L32) |
+| function | `resolve_db_path` | `(explicit=…)` | Return an isolated database path; refuse the production one. | [src](../../../scripts/run_isolated_api.py#L37) |
+| function | `main` | `(argv=…)` | — | [src](../../../scripts/run_isolated_api.py#L59) |
+
 ## `scripts/ryd_ejerloese_kandidater.py`
 _Ryd ejerløse kandidater i runtime_contract_candidates._
 
 | Kind | Name | Signature | Summary | Source |
 |---|---|---|---|---|
 | function | `main` | `()` | — | [src](../../../scripts/ryd_ejerloese_kandidater.py#L33) |
-
-## `scripts/score_frozen_predictions.py`
-_Scor frosne forudsigelser om min egen adfaerd — mekanisk, ikke paa hukommelse._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `_kanonisk` | `(post, version=…)` | — | [src](../../../scripts/score_frozen_predictions.py#L118) |
-| function | `frozen_hash` | `(post, version=…)` | Fingerprint af de felter der ikke maa aendres efter frysning. | [src](../../../scripts/score_frozen_predictions.py#L129) |
-| function | `udfalds_hash` | `(post)` | Fingerprint af det udfald der blev SKREVET — None hvis intet er skrevet. | [src](../../../scripts/score_frozen_predictions.py#L148) |
-| function | `_post_version` | `(post)` | Hvilken hash-regel posten blev forseglet under. | [src](../../../scripts/score_frozen_predictions.py#L162) |
-| function | `_nu` | `()` | — | [src](../../../scripts/score_frozen_predictions.py#L179) |
-| function | `_parse` | `(ts)` | — | [src](../../../scripts/score_frozen_predictions.py#L183) |
-| function | `verificer_forsegling` | `(poster, forsegling)` | Id'er hvis frosne felter er aendret siden forseglingen blev skrevet. | [src](../../../scripts/score_frozen_predictions.py#L194) |
-| function | `_arkiv_aeldste` | `()` | Foerste (aeldste) arkiverede hash pr. post-id fra governance_ledger. | [src](../../../scripts/score_frozen_predictions.py#L222) |
-| function | `_arkiv_udfald` | `()` | Foerste (aeldste) arkiverede UDFALDS-hash pr. post-id. | [src](../../../scripts/score_frozen_predictions.py#L247) |
-| function | `arkiver_udfald` | `(poster, ids)` | Arkivér udfaldet for netop de poster der blev scoret i DENNE koersel. | [src](../../../scripts/score_frozen_predictions.py#L272) |
-| function | `stemple_versioner` | `(data)` | Saet ``_forsegling_version`` paa poster forseglet under den gamle regel. | [src](../../../scripts/score_frozen_predictions.py#L314) |
-| function | `arkiver_forsegling` | `(poster)` | Skriv hashes til governance_ledger for poster der ikke er arkiveret endnu. | [src](../../../scripts/score_frozen_predictions.py#L346) |
-| function | `_hent_tal` | `(conn, sql)` | Koer én laesende spoergring og returnér foerste kolonne som tal. | [src](../../../scripts/score_frozen_predictions.py#L379) |
-| function | `_hent_fra_state` | `(spec)` | Laes en aggregeret vaerdi fra en state_store JSON-noegle. | [src](../../../scripts/score_frozen_predictions.py#L391) |
-| function | `evaluer` | `(post, conn, nu=…)` | Afgoer om én post kan scores nu, og i saa fald om den ramte. | [src](../../../scripts/score_frozen_predictions.py#L420) |
-| function | `kalibrering` | `(poster)` | Kalibrering paa HAENDELSE-niveau, ikke post-niveau. | [src](../../../scripts/score_frozen_predictions.py#L450) |
-| function | `score` | `(fil=…, db=…, *, dry_run=…, nu=…, arkiver=…)` | Scor alle modne poster. Skriver kun til filen hvis noget faktisk blev scoret. | [src](../../../scripts/score_frozen_predictions.py#L537) |
-| function | `_vis` | `(resultat)` | — | [src](../../../scripts/score_frozen_predictions.py#L692) |
-| function | `main` | `()` | — | [src](../../../scripts/score_frozen_predictions.py#L744) |
-
-## `scripts/seed_cognitive_state.py`
-_Seed cognitive state tables with initial values based on known context._
-
-| Kind | Name | Signature | Summary | Source |
-|---|---|---|---|---|
-| function | `seed_personality_vector` | `()` | Seed personality-vektoren (confidence/stil/præferencer/fejl/styrker/baseline). | [src](../../../scripts/seed_cognitive_state.py#L33) |
-| function | `seed_taste_profile` | `()` | Seed taste-profilen (kode-/design-/kommunikations-smag + evidence_count). | [src](../../../scripts/seed_cognitive_state.py#L84) |
-| function | `seed_relationship_texture` | `()` | Seed relations-teksturen (humor, inside-referencer, korrektions-mønstre, | [src](../../../scripts/seed_cognitive_state.py#L118) |
-| function | `seed_compass` | `()` | Seed kompas-tilstanden (bearing, rationale, open_loop_count). | [src](../../../scripts/seed_cognitive_state.py#L164) |
-| function | `seed_rhythm` | `()` | Seed rytme-tilstanden ud fra nuværende UTC-time. | [src](../../../scripts/seed_cognitive_state.py#L180) |
-| function | `seed_chronicle` | `()` | Seed en initial chronicle-post (2026-W14: narrativ, key_events, lessons). | [src](../../../scripts/seed_cognitive_state.py#L208) |
-| function | `main` | `()` | Kør alle seed-funktioner i rækkefølge og print samlet status. | [src](../../../scripts/seed_cognitive_state.py#L241) |
 

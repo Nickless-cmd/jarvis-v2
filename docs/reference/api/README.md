@@ -1,6 +1,6 @@
 # Codebase API reference
 
-Generated per-package reference for `core/`+`apps/`+`scripts/`. 21080 functions/methods, 55% with docstrings. Undocumented public functions: see [`DOCSTRING_COVERAGE.md`](../DOCSTRING_COVERAGE.md).
+Generated per-package reference for `core/`+`apps/`+`scripts/`. 21097 functions/methods, 55% with docstrings. Undocumented public functions: see [`DOCSTRING_COVERAGE.md`](../DOCSTRING_COVERAGE.md).
 
 **Convention (code ↔ doc):** a module `<pkg>/<mod>.py` is documented on the page for its package (`docs/reference/api/<dotted pkg>[.chunk].md`), section `## \`<pkg>/<mod>.py\``. Each entry links back to the source at `file#Lline`.
 
@@ -51,25 +51,25 @@ Generated per-package reference for `core/`+`apps/`+`scripts/`. 21080 functions/
 - [`core.services.14`](core.services.14.md) — `endpoint_usage_store` … `flade_adoption`
 - [`core.services.15`](core.services.15.md) — `flade_deferred_turn` … `goal_signal_synthesizer`
 - [`core.services.16`](core.services.16.md) — `goal_signal_tracking` … `hollow_promise_round`
-- [`core.services.17`](core.services.17.md) — `identity_canon` … `internal_cadence_matrix`
-- [`core.services.18`](core.services.18.md) — `internal_opposition_signal_tracking` … `mail_checker_daemon`
-- [`core.services.19`](core.services.19.md) — `malware_scan` … `meta_reflection_daemon`
-- [`core.services.20`](core.services.20.md) — `metabolism_state_signal_tracking` … `nexus_ops_artifacts`
-- [`core.services.21`](core.services.21.md) — `nexus_ops_brain` … `oauth_store`
-- [`core.services.22`](core.services.22.md) — `offline_recomposition_engine` … `plan_proposals`
-- [`core.services.23`](core.services.23.md) — `plugin_ruleset` … `prompt_chat_slim`
-- [`core.services.24`](core.services.24.md) — `prompt_contract` … `ptc_runtime`
-- [`core.services.25`](core.services.25.md) — `ptc_sdk` … `relational_warmth`
-- [`core.services.26`](core.services.26.md) — `relationship_texture` … `routine_types`
-- [`core.services.27`](core.services.27.md) — `rule_definitions` … `scheduled_task_runner`
-- [`core.services.28`](core.services.28.md) — `scheduled_tasks` … `selvmodel`
-- [`core.services.29`](core.services.29.md) — `selvmodel_kobling` … `side_task_tools`
-- [`core.services.30`](core.services.30.md) — `side_tasks` … `streaming_capability`
-- [`core.services.31`](core.services.31.md) — `structured_content_flag` … `tool_call_outcome`
-- [`core.services.32`](core.services.32.md) — `tool_calling_evidence` … `user_activity`
-- [`core.services.33`](core.services.33.md) — `user_contradiction_tracker` … `visible_model_adapters`
-- [`core.services.34`](core.services.34.md) — `visible_model_observe` … `visible_stream_gate`
-- [`core.services.35`](core.services.35.md) — `visible_stream_gate_wrapper` … `world_model_signal_tracking`
+- [`core.services.17`](core.services.17.md) — `identity_canon` … `internal_cadence_maintenance`
+- [`core.services.18`](core.services.18.md) — `internal_cadence_matrix` … `loyalty_gradient_signal_tracking`
+- [`core.services.19`](core.services.19.md) — `mail_checker_daemon` … `meta_learning_retrospective`
+- [`core.services.20`](core.services.20.md) — `meta_reflection_daemon` … `nexus_ops_agent_pool`
+- [`core.services.21`](core.services.21.md) — `nexus_ops_artifacts` … `oauth_flow`
+- [`core.services.22`](core.services.22.md) — `oauth_store` … `plan_mode`
+- [`core.services.23`](core.services.23.md) — `plan_proposals` … `prompt_cache_probe`
+- [`core.services.24`](core.services.24.md) — `prompt_chat_slim` … `ptc_run_code`
+- [`core.services.25`](core.services.25.md) — `ptc_runtime` … `relation_state_signal_tracking`
+- [`core.services.26`](core.services.26.md) — `relational_warmth` … `routine_session`
+- [`core.services.27`](core.services.27.md) — `routine_types` … `scheduled_job_windows`
+- [`core.services.28`](core.services.28.md) — `scheduled_task_runner` … `selfhood_proposal_tracking`
+- [`core.services.29`](core.services.29.md) — `selvmodel` … `side_task_lifecycle`
+- [`core.services.30`](core.services.30.md) — `side_task_tools` … `stream_settlement`
+- [`core.services.31`](core.services.31.md) — `streaming_capability` … `tiny_webchat_execution_pilot`
+- [`core.services.32`](core.services.32.md) — `tool_call_outcome` … `upload_sandbox`
+- [`core.services.33`](core.services.33.md) — `user_activity` … `visible_model`
+- [`core.services.34`](core.services.34.md) — `visible_model_adapters` … `visible_sse_observations`
+- [`core.services.35`](core.services.35.md) — `visible_stream_gate` … `world_model_signal_tracking`
 - [`core.services.decision_triggers`](core.services.decision_triggers.md)
 - [`core.services.nexus_events`](core.services.nexus_events.md)
 - [`core.services.prompt_sections.01`](core.services.prompt_sections.01.md) — `__init__` … `tool_discovery_nudge`
@@ -91,8 +91,8 @@ Generated per-package reference for `core/`+`apps/`+`scripts/`. 21080 functions/
 - [`core.util`](core.util.md)
 - [`scripts.01`](scripts.01.md) — `__init__` … `goal_report`
 - [`scripts.02`](scripts.02.md) — `god_file_map` … `migrate_emotional_memory`
-- [`scripts.03`](scripts.03.md) — `migrate_member_session_titles` … `seed_cognitive_state`
-- [`scripts.04`](scripts.04.md) — `setup_google_calendar` … `verify_vagt_graenser`
+- [`scripts.03`](scripts.03.md) — `migrate_member_session_titles` … `ryd_ejerloese_kandidater`
+- [`scripts.04`](scripts.04.md) — `score_frozen_predictions` … `verify_vagt_graenser`
 - [`scripts.acceptance`](scripts.acceptance.md)
 - [`scripts.diagnostics`](scripts.diagnostics.md)
 - [`scripts.pipelines`](scripts.pipelines.md)

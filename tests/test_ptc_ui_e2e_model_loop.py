@@ -149,6 +149,25 @@ def _executor_fra_rigtig_handler() -> object:
 
 @pytest.fixture()
 def rigtig_run(monkeypatch, tmp_path, request):
+    """Egen database pr. test — kandidatkoden maa ALDRIG migrere prod-basen.
+
+    Maalt 9/12-2026: ``_eb.aabn_runde`` gaar gennem ``db_core.connect()``, og
+    uden en eksplicit repointing ramte koerslen den LEVENDE base. ``_ensure``
+    koerte kandidatgrenens ALTER-linjer mod prod, saa to kolonner der var
+    pensioneret paa main kom tilbage som bivirkning af en test. conftest's
+    ``_guard_prod_db_path`` daekker kun den modul-instans der ligger i
+    ``sys.modules`` naar testen starter; her peger vi stien selv, foer noget
+    aabnes, saa baade ``_conn`` og pool'en ser den nye sti.
+    """
+    from core.runtime import db_core as _dbc
+
+    test_db = tmp_path / "e2e.jarvis.db"
+    monkeypatch.setattr(_dbc, "DB_PATH", test_db)
+    _dbc.close_pooled_connection()
+    from core.runtime.db_schema import init_db
+
+    init_db()
+
     """Run-kontekst som runtime selv sætter den — og en isoleret referencekontrakt.
 
     Hver test får sin EGEN koersel: et delt run-id ville give samme kald-id i

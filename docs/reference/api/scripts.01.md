@@ -136,13 +136,14 @@ _Block local branch rewrites that can preserve stale actor attribution._
 | function | `_any_registered_agent_commit` | `(oids)` | — | [src](../../../scripts/block_unattributed_ref_rewrite.py#L157) |
 | function | `_commit_is_validly_attributed` | `(commit)` | — | [src](../../../scripts/block_unattributed_ref_rewrite.py#L163) |
 | function | `_repo_path` | `()` | Main repository path (the key integration approvals are stored under). | [src](../../../scripts/block_unattributed_ref_rewrite.py#L169) |
-| function | `_integration_is_authorized` | `(commit, old, new, ref)` | Exact-OID approval record, bound to ref and to the approved base. | [src](../../../scripts/block_unattributed_ref_rewrite.py#L180) |
-| function | `_is_on_live_origin_main` | `(commit)` | Is ``commit`` an ancestor of the CURRENT origin/main (live ls-remote)? | [src](../../../scripts/block_unattributed_ref_rewrite.py#L221) |
-| function | `_consume_integrations` | `(commits)` | Single use, ATOMIC: consume every authorizing record or none. | [src](../../../scripts/block_unattributed_ref_rewrite.py#L234) |
-| function | `_authorize_protected_update` | `(old, new, ref, used=…)` | Gate updates of protected refs; unprotected refs always pass. | [src](../../../scripts/block_unattributed_ref_rewrite.py#L256) |
-| function | `_creation_descends_from_origin` | `(new)` | Creating a protected ref must fast-forward the live origin tip (fail closed). | [src](../../../scripts/block_unattributed_ref_rewrite.py#L319) |
-| function | `_is_ancestor` | `(old, new)` | — | [src](../../../scripts/block_unattributed_ref_rewrite.py#L328) |
-| function | `main` | `(argv=…, *, input_text=…)` | — | [src](../../../scripts/block_unattributed_ref_rewrite.py#L338) |
+| function | `_recovery_is_authorized` | `(commit, ref)` | Owner-authorized recovery for an integration that landed without a record. | [src](../../../scripts/block_unattributed_ref_rewrite.py#L180) |
+| function | `_integration_is_authorized` | `(commit, old, new, ref)` | Exact-OID approval record, bound to ref and to the approved base. | [src](../../../scripts/block_unattributed_ref_rewrite.py#L213) |
+| function | `_is_on_live_origin_main` | `(commit)` | Is ``commit`` an ancestor of the CURRENT origin/main (live ls-remote)? | [src](../../../scripts/block_unattributed_ref_rewrite.py#L258) |
+| function | `_consume_integrations` | `(commits)` | Single use, ATOMIC: consume every authorizing record or none. | [src](../../../scripts/block_unattributed_ref_rewrite.py#L271) |
+| function | `_authorize_protected_update` | `(old, new, ref, used=…)` | Gate updates of protected refs; unprotected refs always pass. | [src](../../../scripts/block_unattributed_ref_rewrite.py#L293) |
+| function | `_creation_descends_from_origin` | `(new)` | Creating a protected ref must fast-forward the live origin tip (fail closed). | [src](../../../scripts/block_unattributed_ref_rewrite.py#L356) |
+| function | `_is_ancestor` | `(old, new)` | — | [src](../../../scripts/block_unattributed_ref_rewrite.py#L365) |
+| function | `main` | `(argv=…, *, input_text=…)` | — | [src](../../../scripts/block_unattributed_ref_rewrite.py#L375) |
 
 ## `scripts/brain_salience_reset.py`
 _One-off: cap runaway salience_bumps in Jarvis' brain (memory repair 2026-09-04, R1)._

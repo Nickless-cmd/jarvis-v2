@@ -2578,6 +2578,164 @@
         "iso_utc_z"
       ]
     },
+    "agent_integration_recoveries": {
+      "digest": "07:f1:34:a2:01:2b:28:99:b8:f1:20:a1:c4:92:d2:92:53:85:8d:72:1b:a0:61:d3:83:7b:79:65:f1:2d:fc:a8",
+      "schema": {
+        "columns": [
+          {
+            "name": "approval_id",
+            "type": "TEXT",
+            "nullable": false,
+            "default": null,
+            "pk": 0,
+            "hidden": 0
+          },
+          {
+            "name": "consumed_at",
+            "type": "TEXT",
+            "nullable": true,
+            "default": null,
+            "pk": 0,
+            "hidden": 0
+          },
+          {
+            "name": "created_at",
+            "type": "TEXT",
+            "nullable": false,
+            "default": null,
+            "pk": 0,
+            "hidden": 0
+          },
+          {
+            "name": "deviation",
+            "type": "TEXT",
+            "nullable": false,
+            "default": null,
+            "pk": 0,
+            "hidden": 0
+          },
+          {
+            "name": "diff_sha256",
+            "type": "TEXT",
+            "nullable": false,
+            "default": null,
+            "pk": 0,
+            "hidden": 0
+          },
+          {
+            "name": "integrate_commit",
+            "type": "TEXT",
+            "nullable": false,
+            "default": null,
+            "pk": 3,
+            "hidden": 0
+          },
+          {
+            "name": "measured_at",
+            "type": "TEXT",
+            "nullable": false,
+            "default": null,
+            "pk": 0,
+            "hidden": 0
+          },
+          {
+            "name": "recovery_id",
+            "type": "TEXT",
+            "nullable": false,
+            "default": null,
+            "pk": 0,
+            "hidden": 0
+          },
+          {
+            "name": "repo_path",
+            "type": "TEXT",
+            "nullable": false,
+            "default": null,
+            "pk": 1,
+            "hidden": 0
+          },
+          {
+            "name": "target_commit",
+            "type": "TEXT",
+            "nullable": false,
+            "default": null,
+            "pk": 0,
+            "hidden": 0
+          },
+          {
+            "name": "target_ref",
+            "type": "TEXT",
+            "nullable": false,
+            "default": null,
+            "pk": 2,
+            "hidden": 0
+          }
+        ],
+        "indexes": [
+          {
+            "name": "idx_agent_integration_recovery_ref",
+            "unique": false,
+            "origin": "c",
+            "partial": false,
+            "parts": [
+              {
+                "column": "repo_path",
+                "descending": false,
+                "key": true
+              },
+              {
+                "column": "target_ref",
+                "descending": false,
+                "key": true
+              },
+              {
+                "column": "integrate_commit",
+                "descending": false,
+                "key": true
+              },
+              {
+                "column": null,
+                "descending": false,
+                "key": false
+              }
+            ],
+            "sql": "CREATE INDEX idx_agent_integration_recovery_ref ON agent_integration_recoveries(repo_path, target_ref, integrate_commit)"
+          },
+          {
+            "name": "sqlite_autoindex_agent_integration_recoveries_1",
+            "unique": true,
+            "origin": "pk",
+            "partial": false,
+            "parts": [
+              {
+                "column": "repo_path",
+                "descending": false,
+                "key": true
+              },
+              {
+                "column": "target_ref",
+                "descending": false,
+                "key": true
+              },
+              {
+                "column": "integrate_commit",
+                "descending": false,
+                "key": true
+              },
+              {
+                "column": null,
+                "descending": false,
+                "key": false
+              }
+            ],
+            "sql": null
+          }
+        ]
+      },
+      "created_at_formats": [
+        "iso_utc_z"
+      ]
+    },
     "agent_integration_reviews": {
       "digest": "4a:24:74:bf:ec:dc:91:0d:d9:4e:8e:4e:44:3f:4d:a6:36:50:5f:11:32:01:7a:1b:05:f2:b4:e7:f5:ea:40:9e",
       "schema": {

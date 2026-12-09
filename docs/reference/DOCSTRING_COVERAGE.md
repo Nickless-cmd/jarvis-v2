@@ -1,6 +1,6 @@
 # Docstring coverage
 
-Generated from source. 11709/21080 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
+Generated from source. 11720/21097 functions/methods documented (55%). The list below is the **mangler** for functions — public (non-`_`) undocumented functions, the target of a future docstring gap-fill.
 
 ## Coverage by package
 
@@ -28,7 +28,7 @@ Generated from source. 11709/21080 functions/methods documented (55%). The list 
 | `core.memory` | 55 | 142 | 38% |
 | `core.plugins` | 6 | 9 | 66% |
 | `core.runtime` | 980 | 1711 | 57% |
-| `core.services` | 7963 | 14458 | 55% |
+| `core.services` | 7969 | 14465 | 55% |
 | `core.services.decision_triggers` | 3 | 6 | 50% |
 | `core.services.nexus_events` | 43 | 88 | 48% |
 | `core.services.prompt_sections` | 162 | 251 | 64% |
@@ -41,12 +41,12 @@ Generated from source. 11709/21080 functions/methods documented (55%). The list 
 | `core.tools.claude_dispatch` | 10 | 37 | 27% |
 | `core.undo` | 2 | 18 | 11% |
 | `core.util` | 12 | 13 | 92% |
-| `scripts` | 384 | 769 | 49% |
+| `scripts` | 389 | 779 | 49% |
 | `scripts.acceptance` | 3 | 7 | 42% |
 | `scripts.diagnostics` | 1 | 7 | 14% |
 | `scripts.pipelines` | 64 | 83 | 77% |
 
-## Undocumented public functions (2849)
+## Undocumented public functions (2852)
 
 - `apps/api/jarvis_api/app.py` :: `create_app` (L239)
 - `apps/api/jarvis_api/mcp_server.py` :: `CapabilityGate.on_call_tool` (L1138)
@@ -1450,7 +1450,8 @@ Generated from source. 11709/21080 functions/methods documented (55%). The list 
 - `core/services/inner_voice_shadow.py` :: `AppraisalRecord.to_dict` (L127)
 - `core/services/inner_voice_shadow.py` :: `shadow_helpful_signal` (L449)
 - `core/services/integration_authorization.py` :: `ensure_integration_authorization_tables` (L164)
-- `core/services/integration_authorization.py` :: `is_authorized` (L313)
+- `core/services/integration_authorization.py` :: `is_authorized` (L353)
+- `core/services/integration_recovery.py` :: `ensure_recovery_table` (L89)
 - `core/services/internal_opposition_signal_tracking.py` :: `build_runtime_internal_opposition_signal_surface` (L73)
 - `core/services/internal_opposition_signal_tracking.py` :: `refresh_runtime_internal_opposition_signal_statuses` (L69)
 - `core/services/internal_opposition_signal_tracking.py` :: `track_runtime_internal_opposition_signals_for_visible_turn` (L61)
@@ -2670,7 +2671,7 @@ Generated from source. 11709/21080 functions/methods documented (55%). The list 
 - `scripts/bench_ptc_five_tasks.py` :: `main` (L290)
 - `scripts/block_literal_credentials.py` :: `check` (L125)
 - `scripts/block_unattributed_rebase.py` :: `main` (L9)
-- `scripts/block_unattributed_ref_rewrite.py` :: `main` (L338)
+- `scripts/block_unattributed_ref_rewrite.py` :: `main` (L375)
 - `scripts/brain_salience_reset.py` :: `main` (L65)
 - `scripts/cache_break_report.py` :: `main` (L88)
 - `scripts/cache_rate_monitor.py` :: `append_log` (L120)
@@ -2849,6 +2850,7 @@ Generated from source. 11709/21080 functions/methods documented (55%). The list 
 - `scripts/publish_mobile_apk.py` :: `find_apksigner` (L51)
 - `scripts/publish_mobile_apk.py` :: `hovedet` (L145)
 - `scripts/publish_mobile_apk.py` :: `kontroller_apk_signatur` (L56)
+- `scripts/record_integration_recovery.py` :: `main` (L113)
 - `scripts/repro_streaming_fault.py` :: `main` (L77)
 - `scripts/requirements_gen.py` :: `main` (L46)
 - `scripts/requirements_gen.py` :: `scan` (L29)
@@ -2858,6 +2860,7 @@ Generated from source. 11709/21080 functions/methods documented (55%). The list 
 - `scripts/retire_execution_budget_idempotency.py` :: `migrate` (L15)
 - `scripts/review_consent_registry.py` :: `main` (L19)
 - `scripts/rewrite_legacy_memory_provenance.py` :: `main` (L57)
+- `scripts/run_isolated_api.py` :: `main` (L59)
 - `scripts/ryd_ejerloese_kandidater.py` :: `main` (L33)
 - `scripts/score_frozen_predictions.py` :: `main` (L744)
 - `scripts/setup_google_calendar.py` :: `main` (L17)

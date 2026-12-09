@@ -177,8 +177,45 @@ def _repo_path() -> str:
     )
 
 
+def _recovery_is_authorized(commit: str, ref: str) -> bool:
+    """Owner-authorized recovery for an integration that landed without a record.
+
+    Deliberately narrow: a recovery row is bound to the exact OID, the exact
+    ref and the exact first parent, and it is consumed by the same atomic
+    call as approvals.  It is NOT a general exemption - an integration with
+    neither a record nor a recovery is still refused.  The provenance is
+    printed so an update that leans on a recovery is never silent.
+    """
+    if _REPO_ROOT not in sys.path:
+        sys.path.insert(0, _REPO_ROOT)
+    from core.services.integration_recovery import find_recovery
+
+    record = find_recovery(repo=_repo_path(), target_ref=ref, integrate_commit=commit)
+    if record is None:
+        return False
+    parents = _git(["rev-list", "--parents", "-n", "1", commit]).stdout.split()[1:]
+    if not parents or parents[0] != record["target_commit"]:
+        print(
+            "integration recovery: base mismatch - recovered base "
+            f"{record['target_commit']} is not first parent of {commit}",
+            file=sys.stderr,
+        )
+        return False
+    print(
+        f"integration recovery: {commit} authorized by recovery "
+        f"{record['recovery_id']} (owner approval {record['approval_id']}, "
+        f"deviation measured {record['measured_at']})",
+        file=sys.stderr,
+    )
+    return True
+
+
 def _integration_is_authorized(commit: str, old: str, new: str, ref: str) -> bool:
-    """Exact-OID approval record, bound to ref and to the approved base."""
+    """Exact-OID approval record, bound to ref and to the approved base.
+
+    Falls back to an owner-authorized recovery row when no approval record
+    exists - see ``_recovery_is_authorized``.
+    """
     if _REPO_ROOT not in sys.path:
         sys.path.insert(0, _REPO_ROOT)
     from core.services.integration_authorization import find_authorization
@@ -187,7 +224,7 @@ def _integration_is_authorized(commit: str, old: str, new: str, ref: str) -> boo
         repo=_repo_path(), target_ref=ref, integrate_commit=commit
     )
     if record is None:
-        return False
+        return _recovery_is_authorized(commit, ref)
     parents = _git(["rev-list", "--parents", "-n", "1", commit]).stdout.split()[1:]
     if not parents or parents[0] != record["target_commit"]:
         print(
@@ -238,12 +275,12 @@ def _consume_integrations(commits: list[tuple[str, str]]) -> bool:
     core.services.integration_authorization.  ``committed``/``aborted`` are
     delivered by git but intentionally ignored (``main`` returns 0 for them).
     """
-    from core.services.integration_authorization import consume_authorizations
+    from core.services.integration_authorization import consume_authorized_commits
 
     # (commit, ref) pairs -> (ref, commit); de-duplicate so one OID entering
     # via two refs in one transaction is judged per (ref, commit) record.
     pairs = list(dict.fromkeys((ref, commit) for commit, ref in commits))
-    if not consume_authorizations(repo=_repo_path(), target_ref_commits=pairs):
+    if not consume_authorized_commits(repo=_repo_path(), target_ref_commits=pairs):
         print(
             "integration authorization: a record is missing or already "
             "consumed; nothing was consumed",

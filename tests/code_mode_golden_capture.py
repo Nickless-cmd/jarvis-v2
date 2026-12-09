@@ -14,10 +14,16 @@ from pathlib import Path
 
 GOLDEN_PATH = Path(__file__).parent / "golden" / "code_mode_request.json"
 
-#: Nøgler der er frosne tekster, ikke målinger. De beregnes ikke af capture'en og
-#: skal bevares ved en genfangst — ellers sletter `GOLDEN_REFANG` dem tavst, og de
-#: to vagter der læser dem fejler på en manglende nøgle i stedet for på indhold.
-_BEVAREDE_NOEGLER: tuple[str, ...] = ("code_path_source", "code_routing_hint")
+#: Nøgler der er frosne TEKSTER, ikke målinger. De beregnes ikke af capture'en og
+#: skal bevares ved en genfangst — ellers sletter `GOLDEN_REFANG` dem tavst, og den
+#: vagt der læser dem fejler på en manglende nøgle i stedet for på indhold.
+#:
+#: `code_path_source` stod her indtil 9/12-2026, og det var en fejl: den er en
+#: MÅLING (`code_mode_source_guard.compute_all()`). Ved at bevare den gamle værdi
+#: frøs en genfangst en tilstand der ikke længere var sand. Målt i et rent worktree
+#: på 762407d01: både byte-vagten og kildevagten var røde FØR nogen ændring, fordi
+#: referencen var ældre end kilden. Nu skrives den af samme funktion der måler den.
+_BEVAREDE_NOEGLER: tuple[str, ...] = ("code_routing_hint",)
 
 _MASKS: list[tuple[re.Pattern[str], str]] = [
     (re.compile(r"\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}(:\d{2})?(\.\d+)?(Z|[+-]\d{2}:?\d{2})?"), "<TS>"),
@@ -74,6 +80,13 @@ def mask_volatile(text: str) -> str:
 
 def _sha(text: str) -> str:
     return hashlib.sha256(text.encode("utf-8")).hexdigest()
+
+
+def _compute_path_source() -> dict[str, str]:
+    """Fingeraftrykkene af Code-scope-stien — målt, ikke bevaret."""
+    from tests.code_mode_source_guard import compute_all
+
+    return compute_all()
 
 
 def capture_code_request(monkeypatch, tmp_path, capsys) -> dict:
@@ -162,6 +175,10 @@ def capture_code_request(monkeypatch, tmp_path, capsys) -> dict:
         "tool_names": sorted(d["function"]["name"] for d in dumped["tools"]),
         "sections": labels or sections,
         "system_chars_masked": len(mask_volatile(system_text)),
+        # `code_path_source` er en MÅLING af Code-scope-stien, ikke en frossen
+        # tekst: den skrives af præcis den funktion `test_code_path_source_guard`
+        # måler med, så en genfangst ikke kan fryse en forældet tilstand fast.
+        "code_path_source": _compute_path_source(),
     }
     # Genfangst-vej (6/12-2026). Der fandtes ingen, så en genfangst blev kørt
     # gennem en håndskrevet runner der ikke brugte testens fixtures — og skrev

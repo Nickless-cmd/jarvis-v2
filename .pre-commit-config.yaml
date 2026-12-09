@@ -14,6 +14,12 @@ repos:
               |\.git/.*
               |.*\.ipynb
               |.*/__pycache__/.*
+              # Golden-referencen indeholder SHA-256-fingeraftryk som DESIGN —
+              # hex-strenge med høj entropi. De kan ikke være en hemmelighed, og
+              # de skifter ved hver autoriseret genfangst, så en baseline skulle
+              # audit-godkendes på ny hver gang. Undtagelsen er filens natur, ikke
+              # en lempelse af vagten: alt andet scannes som før.
+              |tests/golden/.*\.json
           )$
 
   # Pre-push only: runs jarvis-runtime startup path (lifespan) without
@@ -117,6 +123,18 @@ repos:
         pass_filenames: false
         always_run: true
         stages: [pre-commit]
+
+      # Commit-msg: nye eller ændrede tool-kontrakter skal vurderes mod
+      # prompt/guidelines. En manglende vurdering var fejlformen der gjorde
+      # at værktøjer blev nævnt i prompten uden at være i værktøjssættet.
+      # Nævnes et ændret værktøj i promptlaget, kræves en `Capability:`-linje.
+      - id: verify-capability-reconciliation
+        name: Tool-kontrakt ændret? Vurder prompten og skriv Capability:-linje
+        entry: /opt/conda/envs/ai/bin/python scripts/verify_capability_reconciliation.py
+        language: system
+        pass_filenames: false
+        always_run: true
+        stages: [commit-msg]
 
       # Pre-commit: en slugt undtagelse skal kunne forklares.
       # DeepSeek-harness' regel (20/9-2026): «An empty catch names the error

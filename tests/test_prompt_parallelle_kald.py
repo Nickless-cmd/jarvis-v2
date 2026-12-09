@@ -7,6 +7,12 @@ code-kontrakten fandtes allerede (16/11-2026) — og alligevel blev over halvdel
 sekventeret. Chat mode havde slet ingen regel (24 runder målt; tallet er for tyndt til en
 dom, men reglen manglede).
 
+9/12-2026 blev målingerne flyttet UD af selve reglen: en permanent promptregel skal sige
+hvad der gælder nu, ikke hvad der blev målt engang. Genmålingen 9/12 viste hvorfor —
+51,9 % af runderne var enkeltkald, men kun 3,3 % af dem blev fulgt af endnu et læsekald,
+så det oprindelige tal beskrev en fejlrate der ikke fandtes i den form. Testen vogter nu
+betingelsen («et enkelt kald er kun en fejl når …») og forbyder et procenttal i reglen.
+
 Testen vogter at reglen står i den PRODUCEREDE orientering (ikke blot i en kildefil), i fuld
 OG kompakt form, og at den indeholder de tre dele der gør den til en regel frem for et ønske:
 standarden, en test man kan anvende før hver runde, og undtagelsen med dens begrundelse.
@@ -46,9 +52,15 @@ def test_code_mode_regel_14_er_standard_test_og_undtagelse(compact):
     # Testen man kan anvende FØR hver runde (konkret, ikke «overvej at …»):
     assert "Før hver runde" in r or "Før HVER runde" in r
     assert "argumenter" in r and "resultat" in r
-    # Det der gør den skarp: det målte tal, og at man bestiller ALT man ved man skal bruge.
-    assert "43 %" in r
+    # Det der gør den skarp: at et enkelt kald er en fejl PÅ EN BETINGELSE, og at man
+    # bestiller ALT man ved man skal bruge. Reglen bærer ingen historisk måling —
+    # 9/12-2026 blev «Målt 7/12: kun 43 % …» flyttet ud af den, fordi et tal bliver
+    # forældet uden at reglen gør. Vagten her er derfor: et procenttal i reglen ER
+    # en måling, og den hører i telemetrien.
+    assert "kun en fejl" in r
+    assert "kende resultatet" in r
     assert "ALLE" in r
+    assert "%" not in r
     # Undtagelsen er stadig præcis — muterende kald og samme fil batcher ikke:
     assert "to skrivninger på samme fil" in r
     assert "mellemregning" in r

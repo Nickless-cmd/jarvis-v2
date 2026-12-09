@@ -11049,7 +11049,7 @@
         ]
       },
       "created_at_formats": [
-        "iso_utc_offset"
+        "unobserved"
       ]
     },
     "cheap_lane_admission_state": {
@@ -20668,6 +20668,170 @@
         "iso_utc_offset"
       ]
     },
+    "execution_budget_agent_reservations": {
+      "digest": "0a:2e:aa:b5:89:01:e3:99:56:83:63:6e:ed:ac:77:32:44:67:1f:dd:20:2f:9d:56:39:f0:15:1b:58:b5:b5:bd",
+      "schema": {
+        "columns": [
+          {
+            "name": "assignment_id",
+            "type": "TEXT",
+            "nullable": false,
+            "default": "''",
+            "pk": 0,
+            "hidden": 0
+          },
+          {
+            "name": "baseline_tokens",
+            "type": "INTEGER",
+            "nullable": false,
+            "default": "0",
+            "pk": 0,
+            "hidden": 0
+          },
+          {
+            "name": "consumed_tokens",
+            "type": "INTEGER",
+            "nullable": false,
+            "default": "0",
+            "pk": 0,
+            "hidden": 0
+          },
+          {
+            "name": "created_at",
+            "type": "TEXT",
+            "nullable": false,
+            "default": null,
+            "pk": 0,
+            "hidden": 0
+          },
+          {
+            "name": "decision_json",
+            "type": "TEXT",
+            "nullable": false,
+            "default": "'{}'",
+            "pk": 0,
+            "hidden": 0
+          },
+          {
+            "name": "granted_tokens",
+            "type": "INTEGER",
+            "nullable": false,
+            "default": null,
+            "pk": 0,
+            "hidden": 0
+          },
+          {
+            "name": "late_usage_pending",
+            "type": "INTEGER",
+            "nullable": false,
+            "default": "0",
+            "pk": 0,
+            "hidden": 0
+          },
+          {
+            "name": "parent_agent_id",
+            "type": "TEXT",
+            "nullable": false,
+            "default": "''",
+            "pk": 0,
+            "hidden": 0
+          },
+          {
+            "name": "parent_run_id",
+            "type": "TEXT",
+            "nullable": false,
+            "default": "''",
+            "pk": 0,
+            "hidden": 0
+          },
+          {
+            "name": "requested_tokens",
+            "type": "INTEGER",
+            "nullable": false,
+            "default": null,
+            "pk": 0,
+            "hidden": 0
+          },
+          {
+            "name": "reservation_id",
+            "type": "TEXT",
+            "nullable": true,
+            "default": null,
+            "pk": 1,
+            "hidden": 0
+          },
+          {
+            "name": "settled_at",
+            "type": "TEXT",
+            "nullable": false,
+            "default": "''",
+            "pk": 0,
+            "hidden": 0
+          },
+          {
+            "name": "status",
+            "type": "TEXT",
+            "nullable": false,
+            "default": null,
+            "pk": 0,
+            "hidden": 0
+          }
+        ],
+        "indexes": [
+          {
+            "name": "idx_execution_agent_budget_parent",
+            "unique": false,
+            "origin": "c",
+            "partial": false,
+            "parts": [
+              {
+                "column": "parent_agent_id",
+                "descending": false,
+                "key": true
+              },
+              {
+                "column": "parent_run_id",
+                "descending": false,
+                "key": true
+              },
+              {
+                "column": "status",
+                "descending": false,
+                "key": true
+              },
+              {
+                "column": null,
+                "descending": false,
+                "key": false
+              }
+            ],
+            "sql": "CREATE INDEX idx_execution_agent_budget_parent ON execution_budget_agent_reservations(parent_agent_id, parent_run_id, status)"
+          },
+          {
+            "name": "sqlite_autoindex_execution_budget_agent_reservations_1",
+            "unique": true,
+            "origin": "pk",
+            "partial": false,
+            "parts": [
+              {
+                "column": "reservation_id",
+                "descending": false,
+                "key": true
+              },
+              {
+                "column": null,
+                "descending": false,
+                "key": false
+              }
+            ],
+            "sql": null
+          }
+        ]
+      },
+      "created_at_formats": [
+        "iso_utc_z"
+      ]
+    },
     "execution_budget_calls": {
       "digest": "bb:fe:7f:c9:93:b5:6e:3b:8b:27:26:62:8d:4b:81:19:ff:5e:f2:9b:cd:f4:fb:ff:20:24:51:14:4c:d3:54:6e",
       "schema": {
@@ -20958,7 +21122,7 @@
       "created_at_formats": []
     },
     "execution_budget_runs": {
-      "digest": "a3:2b:25:f8:c0:69:fa:d4:51:c6:24:86:6e:2a:c1:22:86:43:bd:d6:d0:e8:f9:c0:70:4a:60:c7:0b:09:3c:b9",
+      "digest": "a0:a3:03:20:53:1c:18:0e:d5:32:ce:a5:96:e6:e0:ad:11:fc:8b:28:3f:45:3d:4e:97:8c:e3:a4:22:da:e3:23",
       "schema": {
         "columns": [
           {
@@ -21046,6 +21210,30 @@
             "type": "INTEGER",
             "nullable": false,
             "default": "0",
+            "pk": 0,
+            "hidden": 0
+          },
+          {
+            "name": "token_budget_allocated",
+            "type": "INTEGER",
+            "nullable": false,
+            "default": "0",
+            "pk": 0,
+            "hidden": 0
+          },
+          {
+            "name": "token_budget_authorized_by",
+            "type": "TEXT",
+            "nullable": false,
+            "default": "''",
+            "pk": 0,
+            "hidden": 0
+          },
+          {
+            "name": "token_budget_mode",
+            "type": "TEXT",
+            "nullable": false,
+            "default": "'unknown'",
             "pk": 0,
             "hidden": 0
           }

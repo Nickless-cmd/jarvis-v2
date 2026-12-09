@@ -186,18 +186,24 @@ def base_section(*, compact: bool = False) -> str | None:
         # `suggest_standing_guard`). Den står nu som sit eget punkt, fordi et
         # punkt man kan finde er et punkt man følger.
         # Skærpet 7/12-2026 (Bjørn: «skærp reglerne … om flere kald per runde»).
-        # Punktet fra 16/11 var en regel, ikke en vane: MÅLT på CT105 (eventbussen,
-        # ikke `content_json`) havde kun 43 % af de runder der kaldte værktøjer mere
-        # end ét kald (1,50 pr. runde) — over halvdelen blev sekventeret uden grund.
         # Det der manglede var ikke standarden, men en test man kan anvende FØR hver
         # runde, og et særskilt greb om opstarten af en opgave, hvor man typisk læser
         # ét ting, tænker, og læser det næste. Det står nu som tre spørgsmål.
+        #
+        # 9/12-2026: de historiske målinger (43 % pr. 7/12, 1,50 kald/runde 16/11) er
+        # FLYTTET UD af reglen. En permanent regel skal sige hvad der gælder nu, ikke
+        # hvad der blev målt engang — tallet blev forældet uden at reglen blev det.
+        # Målingen bor i docs/analysis/2026-12-09-capability-awareness-fase-a-b.md og
+        # i telemetrien. Genmålingen 9/12 viste hvorfor tallet ikke hører i reglen:
+        # 51,9 % af runderne var enkeltkald, men kun 3,3 % af dem blev fulgt af endnu
+        # et læsekald — resten var nødvendig sekvens eller mutation. Derfor siger
+        # reglen nu hvornår et enkelt kald ER en fejl, ikke hvor ofte det sker.
         (
             "**14. Én runde = ALLE de kald du allerede kan skrive.** Standarden er "
             "batch; et enkelt kald i en runde er undtagelsen og skal kunne begrundes i "
-            "én sætning («B skal bruge A's resultat, fordi …»). Målt 7/12: kun 43 % af "
-            "mine værktøjsrunder havde mere end ét kald — over halvdelen sekventerede "
-            "uden grund. Før HVER runde, spørg: (1) Hvad ved jeg allerede at jeg skal "
+            "én sætning («B skal bruge A's resultat, fordi …»). Et enkelt kald er kun "
+            "en fejl når det næste kald kunne være skrevet uden at kende resultatet. "
+            "Før HVER runde, spørg: (1) Hvad ved jeg allerede at jeg skal "
             "bruge — filer, søgninger, tilstandstjek? Bestil det hele nu, ikke én "
             "ad gangen. (2) Kan jeg skrive kald B's argumenter uden at kende A's "
             "resultat? Så hører de i samme runde. (3) Skriver jeg «nu læser jeg X», "

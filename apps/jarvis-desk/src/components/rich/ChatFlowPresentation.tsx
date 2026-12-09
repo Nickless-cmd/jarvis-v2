@@ -9,7 +9,7 @@ import { useTurSekunder } from '../../lib/turTid'
 import { usePacingWorkLine } from '../../lib/usePacingWorkLine'
 import '../../styles/chat-flow.css'
 import { Arbejdsforloeb } from './RaekkeTranskript'
-import { CODE_FOLD_MS, codeVisibleBlocks, codeAnswerStarted } from '../../lib/codeTurnPresentation'
+import { codeVisibleBlocks, codeAnswerStarted } from '../../lib/codeTurnPresentation'
 import { BlocksRenderer } from './BlocksRenderer'
 import { JarvisRing } from '../shell/JarvisRing'
 import { SynteseLinje } from './LabelSkift'
@@ -464,11 +464,23 @@ export function ChatFlowPresentation({
   }
   const onAnswerPacedRef = useRef(onAnswerPaced)
   onAnswerPacedRef.current = onAnswerPaced
+  // ── Overdragelsen er AFKOBLET foldens varighed (Bjørn 9/12-2026) ──────
+  //
+  // Her stod `setTimeout(…, CODE_FOLD_MS + 50)`: overdragelsen fra den levende
+  // række til den persisterede ventede på at fold-animationen var færdig. Det
+  // er to ure for den samme begivenhed, og det ene (animationens) må ikke
+  // styre det andet (pacingens).
+  //
+  // Signalet er `svarFaerdigPacet` — pacerens EGEN cursor har indhentet
+  // kilden. Det er et semantisk faktum, ikke et ur: der er ikke mere tekst at
+  // rulle ud. Trin 0 målte at et instant skift giver 0 px scrollhop, så der
+  // er intet layout-hop at skjule bag en forsinkelse.
+  //
+  // Konsekvensen er den Bjørn bad om: overdragelsen sker i samme frame som
+  // pacen er færdig, uanset om fold-varigheden er 379 ms, 200 ms eller 0.
   useEffect(() => {
     if (!paceFinalAnswer || !svarFaerdigPacet || streaming || arbejdeEfterSvar) return
-    if (!efterSegmenter.length) { onAnswerPacedRef.current?.(); return }
-    const timer = window.setTimeout(() => onAnswerPacedRef.current?.(), CODE_FOLD_MS + 50)
-    return () => window.clearTimeout(timer)
+    onAnswerPacedRef.current?.()
   }, [paceFinalAnswer, svarFaerdigPacet, streaming, arbejdeEfterSvar, efterSegmenter.length])
   // «Aktiv» er arbejdsfasen: Jarvis kører og har ikke begyndt at svare endnu.
   // Uden for den er turen enten afsluttet eller svaret er begyndt — og så
